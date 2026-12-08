@@ -27,7 +27,8 @@ const (
 
 // Job stages (jobs.stage) — the progress event's coarse position. The
 // stage names the pipeline step the job is in; Job.Progress carries the
-// job-WIDE position (see Job), so a stage's value range is fixed:
+// job-WIDE position (see Job). The table below gives each stage's OWN 0..1
+// point (what the stage reports); StageRanges maps it onto the job-wide bar:
 //
 //	queued  0.00        claimed, nothing read yet (indeterminate)
 //	hash    0 → 1       sha256 bytes read ÷ file size
@@ -51,8 +52,8 @@ const (
 	StageHash = "hash"
 	// StageCopy is copy-on-import: the raw demo landing in the managed
 	// demo dir (skipped when the copy already exists, and never emitted
-	// when the copy_on_import setting is off — hash 0.10 → decompress 0.20
-	// then hand over with no copy stage in between).
+	// when the copy_on_import setting is off: hash hands over to decompress
+	// with no copy stage in between).
 	StageCopy       = "copy"
 	StageQueued     = "queued"
 	StageDecompress = "decompress"
@@ -69,6 +70,67 @@ const (
 	StageAnalyze = "analyze"
 	StageDone    = "done"
 )
+
+// StageRange is one stage's span of the job-wide bar: the stage's own 0..1
+// point maps to Lo + point*(Hi-Lo). A stage with no point of its own (build,
+// store, analyze_wait) holds Lo until the next stage begins.
+type StageRange struct{ Lo, Hi float64 }
+
+// JobCeiling is the highest job-wide point a running job reaches. The last
+// stage stops here, so the bar never reads full before the job is really done
+// (the done stage is the only 1.00).
+const JobCeiling = 0.98
+
+// jobStageCost is each stage's share of a job's work, in seconds measured on
+// the golden demo (one import per run, the real
+// parser, a RAM-backed copy dir):
+//
+//	copy on  (total 122.8 s): hash 1.7 · copy 0.2 · parse 112.4 · build 2.6 · store 3.7 · analyze 2.3
+//	copy off (total 133.7 s): hash 1.6 ·  —   · parse 121.5 · build 2.2 · store 3.8 · analyze 4.5
+//
+// The weights are the rounded midpoints of the two runs; analyze_wait is zero
+// (it only waits when another analysis holds the lock). A copy on a real disk
+// costs more than the RAM figure, so copy is weighted a little above it.
+// jobStageCost is the table StageRanges lays out.
+var jobStageCost = []struct {
+	stage string
+	cost  float64
+	copy  bool
+}{
+	{StageHash, 1.7, false},
+	{StageCopy, 0.5, true},
+	{StageDecompress, 0, false},
+	{StageParse, 117, false},
+	{StageBuild, 2.4, false},
+	{StageStore, 3.7, false},
+	{StageAnalyzeWait, 0, false},
+	{StageAnalyze, 3.4, false},
+}
+
+// StageRanges lays a job's stages over 0..JobCeiling in pipeline order, each
+// stage's width proportional to its cost over the stages that run. copies says
+// whether the job copies its demo (copy-on-import, or a reprocess that needs a
+// new copy). A stage with zero cost sits at the point where it starts.
+func StageRanges(copies bool) map[string]StageRange {
+	total := 0.0
+	for _, st := range jobStageCost {
+		if st.copy && !copies {
+			continue
+		}
+		total += st.cost
+	}
+	out := make(map[string]StageRange, len(jobStageCost))
+	at := 0.0
+	for _, st := range jobStageCost {
+		if st.copy && !copies {
+			continue
+		}
+		w := st.cost / total * JobCeiling
+		out[st.stage] = StageRange{Lo: at, Hi: at + w}
+		at += w
+	}
+	return out
+}
 
 // Event kinds (events.kind). The timeline filter and round views key off
 // these strings; keep them stable once shipped.
@@ -505,11 +567,12 @@ type SoundEventPresence struct {
 	ByKind  map[string]int `json:"byKind"`
 }
 
-// Job is one import/reprocess unit (jobs table). Progress is 0..1 for the
-// CURRENT stage: each stage fills its own bar from 0 to 100%, and the next
-// stage starts over at 0. 0 at a stage's start is a real point (the bar is
-// empty); the UI draws the indeterminate bar only for a job with no point yet
-// (queued). The emitter is internal/library's progress reporter.
+// Job is one import/reprocess unit (jobs table). Progress is the job-wide
+// 0..1 point: every stage maps its own point into its StageRange (StageRanges),
+// so the value never moves backward and never reaches 1 before the job is
+// done (JobCeiling). 0 means indeterminate, the UI's moving bar, and is only
+// seen before the first stage starts (queued); a stage that starts at 0 still
+// shows the same 0 point. The emitter is internal/library's progress reporter.
 type Job struct {
 	ID         int64      `json:"id"`
 	Kind       string     `json:"kind"` // "import" | "reprocess"

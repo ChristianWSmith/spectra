@@ -1137,12 +1137,29 @@ mark {
 }
 
 .chip-bar {
+  position: relative;
   display: inline-block;
   width: 44px;
   height: 5px;
   background: rgba(255, 255, 255, 0.08);
   border-radius: 3px;
   overflow: hidden;
+}
+
+/* The sheen: a band that crosses the bar on a loop while the chip is active, so a fill that has
+   stopped at a number still visibly moves (StatusChip). An overlay: it adds no width. */
+.chip-bar-sheen {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.4), transparent);
+  transform: translateX(-100%);
+  animation: chip-sheen 1.6s ease-in-out infinite;
+}
+
+@keyframes chip-sheen {
+  to {
+    transform: translateX(100%);
+  }
 }
 
 .chip-bar-fill {
@@ -1166,10 +1183,13 @@ mark {
   }
 }
 
-/* Reduced motion: the indeterminate sweep slows to a crawl; the full-width bar stays visible. */
+/* Reduced motion: the indeterminate sweep and the sheen slow to a crawl; they keep moving. */
 @media (prefers-reduced-motion: reduce) {
   .chip-bar-fill.indeterminate {
     animation-duration: 4s;
+  }
+  .chip-bar-sheen {
+    animation-duration: 4.8s;
   }
 }
 
@@ -1217,6 +1237,45 @@ mark {
   transition: stroke-dashoffset 0.2s;
 }
 
+/* The glint that circles the ring while the chip is active (StatusChip block mode). Rotation runs
+   from the 12 o'clock start through one turn, so the glint's sweep matches the arc's. */
+.chip-ring-sheen {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.45);
+  transform-box: view-box;
+  transform-origin: 14px 14px;
+  animation: chip-ring-turn 2.4s linear infinite;
+}
+
+/* Indeterminate: the accent arc itself turns (a fixed quarter arc, no number to show). The element
+   and its size are the same as the determinate ring; only this class differs. */
+.chip-ring.indeterminate .chip-ring-fill {
+  transform-box: view-box;
+  transform-origin: 14px 14px;
+  animation: chip-ring-turn 0.9s linear infinite;
+}
+
+@keyframes chip-ring-turn {
+  from {
+    transform: rotate(-90deg);
+  }
+  to {
+    transform: rotate(270deg);
+  }
+}
+
+/* Reduced motion: the ring and the glint slow down, they never stop. */
+@media (prefers-reduced-motion: reduce) {
+  .chip-ring-sheen {
+    animation-duration: 7.2s;
+  }
+  .chip-ring.indeterminate .chip-ring-fill {
+    animation-duration: 2.7s;
+  }
+}
+
+/* Spinners (.chip-spin and the LoadBox busy spinner) turn with one shared keyframe. Reduced motion
+   turns them at a third of the speed; they keep turning. */
 .chip-spin {
   box-sizing: border-box;
   width: 28px;
@@ -1260,8 +1319,6 @@ mark {
   }
 }
 
-/* Reduced motion: the spinners (.chip-spin and the LoadBox busy spinner) turn at a third of the
-   speed; the ring and its accent arc stay visible. */
 @media (prefers-reduced-motion: reduce) {
   .chip-spin,
   .load-box.load-busy:not(:has(.load-busy))::after {

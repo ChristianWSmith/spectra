@@ -74,11 +74,11 @@ const (
 // emitted separately and never throttled.
 const progressMinInterval = 100 * time.Millisecond
 
-// Per-phase progress: every phase fills its own 0..1 bar. A phase starts at 0
-// and reports 1 when it completes; the next phase starts over at 0. Within a
-// phase the points are monotone (a late byte tick cannot walk the bar back).
-// Store and analyze have no byte counter, so they report 0 when they start
-// and 1 when they finish.
+// Job-wide progress: a stage's point is its own 0..1 fraction (bytes read,
+// analytics steps), and the progressReporter maps it into the stage's range on
+// the one job bar (models.StageRanges). The bar never moves backward and never
+// reaches 1 before the job is done. Stages with no point of their own (build,
+// store, analyze_wait) hold their range's start until the next stage begins.
 
 // errShuttingDown is the refusal Reprocess surfaces once Shutdown has
 // begun: no worker will ever claim anything new, so a job created now
@@ -131,48 +131,62 @@ func (c *countingReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
-// progressReporter serializes one job's progress points. Each point is the
-// current phase's own 0..1 fraction. When the phase changes, the clamp resets
-// to 0, so the bar restarts. Points are written to the jobs row
-// (store.UpdateJobProgress only touches a running job, so a point racing a
-// Cancel cannot resurrect it) and announced as spectra:job-progress. Within a
-// phase, writes are clamped monotone.
+// progressReporter serializes one job's progress points onto the job-wide
+// bar. Each point is a stage's own 0..1 fraction, mapped through plan (the
+// stage ranges of this job, models.StageRanges). The mapped value is clamped
+// monotone for the whole job, so the bar never walks back, and it stays below
+// models.JobCeiling until the job's done event writes 1. Points are written to
+// the jobs row (store.UpdateJobProgress only touches a running job, so a point
+// racing a Cancel cannot resurrect it) and announced as spectra:job-progress.
 type progressReporter struct {
 	mu        sync.Mutex
 	im        *Importer
 	jobID     int64
 	matchID   int64
+	plan      map[string]models.StageRange
 	lastNano  int64
-	lastPct   float64
-	stage     string // phase the last point was emitted for
-	tickStage string // stage a byte tick was last emitted for
+	lastPct   float64 // the job-wide point: monotone for the whole job
+	tickStage string  // stage a byte tick was last emitted for
 }
 
-// phaseClamp returns the clamped value for a point in stage, resetting the
-// monotone floor when the stage changes. Callers hold r.mu.
-func (r *progressReporter) phaseClamp(stage string, pct float64) float64 {
-	if stage != r.stage {
-		r.stage = stage
-		r.lastPct = 0
-	}
-	if pct > r.lastPct {
-		r.lastPct = pct
+// setPlan installs the stage layout for this job: copies says whether the
+// job copies its demo. A reprocess decides that after hashing, so its plan is
+// re-normalized then; the job-wide point stays monotone across the change.
+func (r *progressReporter) setPlan(copies bool) {
+	r.mu.Lock()
+	r.plan = models.StageRanges(copies)
+	r.mu.Unlock()
+}
+
+// mapPoint maps a stage's own point onto the job-wide bar and returns the
+// monotone job-wide point. A stage missing from the plan (it does not run in
+// this job) contributes no movement. Callers hold r.mu.
+func (r *progressReporter) mapPoint(stage string, frac float64) float64 {
+	if rng, ok := r.plan[stage]; ok {
+		if frac < 0 {
+			frac = 0
+		} else if frac > 1 {
+			frac = 1
+		}
+		if pct := rng.Lo + frac*(rng.Hi-rng.Lo); pct > r.lastPct {
+			r.lastPct = pct
+		}
 	}
 	return r.lastPct
 }
 
-// emit records a phase transition (or a forced point) at pct.
-func (r *progressReporter) emit(stage string, pct float64) {
+// emit records a stage transition (or a forced point) at the stage's own frac.
+func (r *progressReporter) emit(stage string, frac float64) {
 	r.mu.Lock()
 	r.lastNano = time.Now().UnixNano()
-	pct = r.phaseClamp(stage, pct)
+	pct := r.mapPoint(stage, frac)
 	r.mu.Unlock()
 	r.im.writeProgress(r.jobID, r.matchID, stage, pct)
 }
 
 // tick records a byte-derived point, throttled per stage (the first tick
 // of a stage is not).
-func (r *progressReporter) tick(stage string, pct float64) {
+func (r *progressReporter) tick(stage string, frac float64) {
 	now := time.Now().UnixNano()
 	r.mu.Lock()
 	if r.tickStage == stage && now-r.lastNano < int64(progressMinInterval) {
@@ -181,7 +195,7 @@ func (r *progressReporter) tick(stage string, pct float64) {
 	}
 	r.tickStage = stage
 	r.lastNano = now
-	pct = r.phaseClamp(stage, pct)
+	pct := r.mapPoint(stage, frac)
 	r.mu.Unlock()
 	r.im.writeProgress(r.jobID, r.matchID, stage, pct)
 }
@@ -762,8 +776,9 @@ func (im *Importer) push(item queueItem) bool {
 // concurrency slot for the whole call. Stage machine: queued (emitted at
 // entry) → hash → (import only) copy → decompress sniff → parse → store
 // → analyze → done, with any error or cancellation collapsing to
-// failed/cancelled. Progress is per phase (see progressReporter): each phase
-// fills its own 0..1 bar and the next phase restarts at 0.
+// failed/cancelled. Progress is ONE job-wide bar (see progressReporter): each
+// stage reports its own 0..1 point and the reporter maps it into the stage's
+// range (models.StageRanges), so the bar never restarts.
 //
 // ctx/cancel come from the worker's claim (im.cancels holds cancel until
 // this returns); the deferred cleanup below releases both on every exit.
@@ -782,7 +797,12 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 	// Every progress point below funnels through one reporter: stage
 	// transitions straight through, byte ticks throttled (first tick of a
 	// stage forced), all clamped monotone — see progressReporter.
+	// The copy-on-import decision for THIS job: read when the job runs,
+	// never at Enqueue/Reprocess time, so a Settings toggle applies to
+	// jobs already queued (see Options.CopyEnabled).
+	copyOn := im.copyOn()
 	rep := &progressReporter{im: im, jobID: jobID, matchID: matchID}
+	rep.setPlan(copyOn)
 
 	// Hash the file as it sits on disk (compressed bytes for .zst) — the
 	// first stage with determinate progress (bytes read ÷ file size).
@@ -809,6 +829,11 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 	}
 	rep.emit(models.StageHash, 1)
 	sha := hex.EncodeToString(hasher.Sum(nil))
+	// A reprocess whose managed copy already exists skips the copy stage: its
+	// bar re-normalizes over the stages that run (the job-wide point stays put).
+	if kind != jobKindImport && copyOn && im.ManagedDemoPath(sha) != "" {
+		rep.setPlan(false)
+	}
 
 	// Per-sha admission (shagate.go): with concurrent workers two jobs
 	// can hash identical bytes from different paths (or an import can
@@ -831,11 +856,6 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 		}
 	}
 	defer release()
-
-	// The copy-on-import decision for THIS job: read when the job runs,
-	// never at Enqueue/Reprocess time, so a Settings toggle applies to
-	// jobs already queued (see Options.CopyEnabled).
-	copyOn := im.copyOn()
 
 	// Delete-on-fail: a copy THIS job created (createdCopy) survives only
 	// once its match row reached SaveExtracted (matchSaved). Any earlier
@@ -881,8 +901,8 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 		// instead. Bytes written ÷ file size drives the copy stage (a
 		// reused copy returns without reading, so the stage just passes
 		// through). With the pref off no copy is made and StageCopy is
-		// never emitted — hash (≤0.10) → decompress (0.20) stays
-		// monotone without the stage in between.
+		// never emitted — hash hands over to decompress with no copy
+		// stage in between, and the plan for this job has no copy range.
 		if copyOn {
 			hadCopy := im.ManagedDemoPath(sha) != ""
 			rep.emit(models.StageCopy, 0)
@@ -951,9 +971,10 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 	// Sniff the zstd magic and wrap the stream; extract.Parse always sees
 	// a raw .dem reader. The hash pass left f at EOF — rewind BEFORE the
 	// sniff, and rewind again after it so the raw path also starts at 0.
-	// The stage entry carries the parse range's START (0.20): the byte
-	// counter below runs over the FILE stream (compressed bytes for a
-	// .zst), so decompress+parse are one continuum up to 0.90.
+	// The stage entry holds the parse range's START on the job bar (the
+	// decompress range is zero-width): the byte counter below runs over the
+	// FILE stream (compressed bytes for a .zst), so decompress and parse are
+	// one continuum across the parse range.
 	rep.emit(models.StageDecompress, 0)
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		im.failJob(jobID, matchID, models.StageDecompress, err.Error(), ctx.Err() != nil)

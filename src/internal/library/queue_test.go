@@ -485,10 +485,10 @@ func jobByID(t *testing.T, st *store.Store, id int64) models.Job {
 	return models.Job{}
 }
 
-// TestJobProgressPerPhase pins per-phase progress: every spectra:job-progress
-// point is in 0..1; within a phase points never regress; each phase starts at 0
-// and ends at 1 (the next phase restarts at 0); byte phases report determinate
-// points inside themselves; the finished job reads progress 1 / done.
+// TestJobProgressPerPhase pins the job-wide bar for a copy-on import: every
+// spectra:job-progress point is within 0..JobCeiling and the whole job never
+// walks backward; byte stages report determinate points inside themselves; the
+// finished job reads progress 1 / done.
 func TestJobProgressPerPhase(t *testing.T) {
 	var mu sync.Mutex
 	var seen []JobProgressEvent
@@ -511,7 +511,7 @@ func TestJobProgressPerPhase(t *testing.T) {
 
 	mu.Lock()
 	defer mu.Unlock()
-	checkPerPhase(t, seen, []string{models.StageHash, models.StageCopy, models.StageParse, models.StageStore, models.StageAnalyze})
+	checkJobWide(t, seen, []string{models.StageHash, models.StageCopy, models.StageParse, models.StageStore, models.StageAnalyze})
 	for _, stage := range []string{models.StageHash, models.StageCopy, models.StageParse} {
 		if !hasDeterminate(seen, stage) {
 			t.Errorf("stage %q never reported a determinate point inside (0,1)", stage)
@@ -522,58 +522,86 @@ func TestJobProgressPerPhase(t *testing.T) {
 	}
 }
 
-// checkPerPhase verifies the per-phase contract on a sequence of progress
-// events. Only stages in want are checked; queued is allowed.
-func checkPerPhase(t *testing.T, seen []JobProgressEvent, want []string) {
-	t.Helper()
-	known := map[string]bool{}
-	for _, w := range want {
-		known[w] = true
+// TestJobProgressJobWideAcrossRuns pins the job-wide bar across the job kinds
+// that lay out different stages: an import with copy-on-import on and off, and
+// a reprocess with copy off and with an existing managed copy (its copy stage
+// is skipped, so the bar re-normalizes). Each job's progress is one monotone
+// value that stays at or below models.JobCeiling until the job is done.
+func TestJobProgressJobWideAcrossRuns(t *testing.T) {
+	cases := []struct {
+		name      string
+		copyOn    bool
+		reprocess bool
+		want      []string
+	}{
+		{"import copy on", true, false, []string{models.StageHash, models.StageCopy, models.StageParse, models.StageStore, models.StageAnalyze}},
+		{"import copy off", false, false, []string{models.StageHash, models.StageParse, models.StageStore, models.StageAnalyze}},
+		{"reprocess copy off", false, true, []string{models.StageHash, models.StageParse, models.StageStore, models.StageAnalyze}},
+		{"reprocess with copy present", true, true, []string{models.StageHash, models.StageParse, models.StageStore, models.StageAnalyze}},
 	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var mu sync.Mutex
+			var seen []JobProgressEvent
+			im, st := newTestImporterWith(t, Options{
+				Parse:       fakeParse,
+				CopyEnabled: func() bool { return tc.copyOn },
+				Emit: func(name string, data any) {
+					if ev, ok := data.(JobProgressEvent); ok && name == EventJobProgress {
+						mu.Lock()
+						seen = append(seen, ev)
+						mu.Unlock()
+					}
+				},
+			})
+			path := writeDemo(t, "jobwide.dem", strings.Repeat("demo-bytes ", 4096))
+			jobID := im.Enqueue([]string{path})[0]
+			job := waitStatus(t, st, jobID, models.JobDone)
+			if tc.reprocess {
+				reID, err := im.Reprocess(job.MatchID)
+				if err != nil {
+					t.Fatalf("Reprocess: %v", err)
+				}
+				jobID = reID
+				waitStatus(t, st, reID, models.JobDone)
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			var own []JobProgressEvent
+			for _, ev := range seen {
+				if ev.JobID == jobID {
+					own = append(own, ev)
+				}
+			}
+			checkJobWide(t, own, tc.want)
+		})
+	}
+}
+
+// checkJobWide verifies the job-wide progress contract on one job's progress
+// sequence (in emission order): every point is within 0..JobCeiling (the done
+// event is the only 1), the whole sequence never walks backward, and every
+// wanted stage reports at least one point.
+func checkJobWide(t *testing.T, seen []JobProgressEvent, want []string) {
+	t.Helper()
 	if len(seen) == 0 {
 		t.Fatal("no spectra:job-progress events")
 	}
-	stage := ""
+	reported := map[string]bool{}
 	var last float64
-	starts := map[string]float64{}
-	ends := map[string]float64{}
 	for _, ev := range seen {
-		if ev.Progress < 0 || ev.Progress > 1 {
-			t.Errorf("stage %q progress %v outside 0..1", ev.Stage, ev.Progress)
-		}
-		if ev.Stage == models.StageQueued || ev.Stage == models.StageDecompress || ev.Stage == models.StageAnalyzeWait {
-			// queued has no bar; decompress is the sniff that opens the
-			// parse run (its points are not part of a bar of their own);
-			// analyze_wait is the label-only wait for the shared compute lock.
-			continue
-		}
-		if !known[ev.Stage] {
-			t.Errorf("unexpected stage %q", ev.Stage)
-			continue
-		}
-		if ev.Stage != stage {
-			stage = ev.Stage
-			last = 0
-			if _, seenBefore := starts[stage]; !seenBefore {
-				starts[stage] = ev.Progress
-			}
+		if ev.Progress < 0 || ev.Progress > models.JobCeiling {
+			t.Errorf("stage %q progress %v outside 0..%v", ev.Stage, ev.Progress, models.JobCeiling)
 		}
 		if ev.Progress < last {
-			t.Errorf("stage %q regressed within itself: %v → %v", ev.Stage, last, ev.Progress)
+			t.Errorf("progress walked back at stage %q: %v → %v", ev.Stage, last, ev.Progress)
 		}
 		last = ev.Progress
-		ends[ev.Stage] = ev.Progress
+		reported[ev.Stage] = true
 	}
 	for _, w := range want {
-		if _, ok := ends[w]; !ok {
-			t.Errorf("no progress event for stage %q", w)
-			continue
-		}
-		if starts[w] != 0 {
-			t.Errorf("stage %q started at %v, want 0 (its own bar)", w, starts[w])
-		}
-		if ends[w] != 1 {
-			t.Errorf("stage %q ended at %v, want 1", w, ends[w])
+		if !reported[w] {
+			t.Errorf("no progress point for stage %q", w)
 		}
 	}
 }
