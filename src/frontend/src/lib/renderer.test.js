@@ -94,6 +94,7 @@ import {
 } from './replay/renderer.js';
 import { dropEvidenceAt, dropWindow } from './replay/drops.js';
 import { buildKitEvidence } from './replay/kits.js';
+import { buildElevation } from './replay/elevation.js';
 // The canonical synthetic-bot-id shape (the disconnect-line bot pin
 // below asserts its fixture really is a bot key).
 import { isBotId } from './players.js';
@@ -6098,8 +6099,8 @@ test('decoy throw arc ends at the REST position; the blast animates from the unp
 // ITS OWN layer's panel, and the CS2 T/⊥ elevation marks (orientation
 // SETTLED 2026-11-08:
 // above → ⊥ BELOW the marker, below → T ABOVE it) draw behind the entity
-// ONLY when an elevation_regions box claims its XY (region-only — there
-// is no per-floor threshold anymore). The single-layer path keeps
+// ONLY when the pack's learned floors (setElevation, elevation.js) say the
+// XY is stacked and the entity stands at the top or bottom of it. The single-layer path keeps
 // its exact pre-layers geometry. (The panel NAME labels — "Upper"/
 // "Lower" over the radar — were removed by owner ruling 2026-12-07: the
 // panel an entity lands on is its floor, so nothing draws the name.)
@@ -6203,7 +6204,24 @@ test('multi-layer pack: side-by-side panels, no layer labels, per-layer projecti
 // rule it enforced has no writer; the band itself is unchanged for the
 // score box / kill feed. The multi-layer test above pins the absence.
 
-test('elevation indicators: ⊥ below the marker when above, T above when below — region boxes only', () => {
+// setFloors — the learned-floor index (elevation.js) for one box, the
+// stand-in for what the server learns (GET /api/elevation/<map>): one 16u
+// column per grid cell whose centre lies in [x, x+w] × [y, y+h], every
+// column standing on the heights zs. Replaces the old hand-drawn region
+// box: the mark now comes from the floors, never from a box.
+// reference_z −1 (entities at z 0 are ABOVE) → floors [−100, 0];
+// reference_z +1 (z 0 is BELOW) → floors [0, 100].
+function setFloors(r, x, y, w, h, zs) {
+  const columns = [];
+  for (let gx = Math.ceil(x / 16); gx * 16 <= x + w; gx++) {
+    for (let gy = Math.ceil(y / 16); gy * 16 <= y + h; gy++) columns.push([gx, gy, zs]);
+  }
+  r.setElevation(buildElevation({ cell: 16, offX: 0, offY: 0, columns }, null));
+}
+const FLOORS_ABOVE = [-100, 0];
+const FLOORS_BELOW = [0, 100];
+
+test('elevation indicators: ⊥ below the marker when above, T above when below — learned floors only', () => {
   headlessGlobals();
   const data = synthStore(1300, 2);
   const engine = createEngine(data, 64);
@@ -6219,7 +6237,7 @@ test('elevation indicators: ⊥ below the marker when above, T above when below 
       (e) => e.args[0] === 'alice' && Math.abs(e.args[1] - c().x) < 1e-6,
     );
 
-  // Configured 'above': a region box over alice's spot, reference_z −1
+  // Configured 'above': learned floors over alice's spot, floors −100/0
   // (strict bounds — the exact-threshold case is layers.test.js's). The
   // mark is ⊥ drawn BELOW the marker, clearing the name label below the
   // dot.
@@ -6227,12 +6245,10 @@ test('elevation indicators: ⊥ below the marker when above, T above when below 
     {
       radar: { file: 'radar.png', width: 1024, height: 1024 },
       transform: { pos_x: 0, pos_y: 0, scale: 1 },
-      elevation_regions: [
-        { x: 0, y: 0, w: 100, h: 100, reference_z: -1, above: 0, below: 0 },
-      ],
     },
     img,
   );
+  setFloors(r, 0, 0, 100, 100, FLOORS_ABOVE);
   r.resize();
   let mark = canvas.log.length;
   r.draw();
@@ -6275,12 +6291,10 @@ test('elevation indicators: ⊥ below the marker when above, T above when below 
     {
       radar: { file: 'radar.png', width: 1024, height: 1024 },
       transform: { pos_x: 0, pos_y: 0, scale: 1 },
-      elevation_regions: [
-        { x: 0, y: 0, w: 100, h: 100, reference_z: 1, above: 0, below: 0 },
-      ],
     },
     img,
   );
+  setFloors(r, 0, 0, 100, 100, FLOORS_BELOW);
   mark = canvas.log.length;
   r.draw();
   marks = elevMarks(canvas.log, mark);
@@ -6301,8 +6315,9 @@ test('elevation indicators: ⊥ below the marker when above, T above when below 
   assert.ok(nBelow, "the T entity's name label still draws");
   assert.equal(nBelow.args[2], c().y + 27, 'T → same drop: baseline centre+27 (the condition is "mark present")');
 
-  // NOT configured → no marks at all (region-only: no box, no indicator
+  // NOT configured → no marks at all (no learned floors, no indicator
   // — also the single-layer default).
+  r.setElevation(null);
   r.setPack(
     {
       radar: { file: 'radar.png', width: 1024, height: 1024 },
@@ -6312,7 +6327,7 @@ test('elevation indicators: ⊥ below the marker when above, T above when below 
   );
   mark = canvas.log.length;
   r.draw();
-  assert.equal(elevMarks(canvas.log, mark).length, 0, 'no region boxes → no indicators');
+  assert.equal(elevMarks(canvas.log, mark).length, 0, 'no learned floors → no indicators');
   // No mark → NO nudge: the label keeps the plain baseline cy+r+13
   // (DOT_R 9 → cy+22), exactly where it sat before the name nudge.
   const nNone = nameLabel(mark);
@@ -6331,39 +6346,35 @@ test('elevation indicators: ⊥ below the marker when above, T above when below 
   );
   mark = canvas.log.length;
   r.draw();
-  assert.equal(elevMarks(canvas.log, mark).length, 0, 'a stale elevation key draws nothing (region-only contract)');
+  assert.equal(elevMarks(canvas.log, mark).length, 0, 'a stale elevation key draws nothing (floors only)');
   r.destroy();
 });
 
-test('elevation indicators: elevation_regions flow through the pack config as the only threshold source', () => {
+test('elevation indicators: learned floors (setElevation) are the mark source', () => {
   headlessGlobals();
   const data = synthStore(1300, 2);
   const engine = createEngine(data, 64);
   const canvas = recordingCanvas();
   const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
   const img = { width: 1024, height: 1024, src: 'radar.png' };
-  // NO layer/top-level elevation exists anymore — only a region box
-  // covering alice's spot (10,10): the region alone must produce the
-  // mark, proving the meta.elevation_regions → makeTransform → panels →
-  // draw path.
+  // Only the learned floors over alice's spot (10,10) exist: they alone
+  // must produce the mark (setElevation → elevationAt → draw path).
   r.setPack(
     {
       radar: { file: 'radar.png', width: 1024, height: 1024 },
       transform: { pos_x: 0, pos_y: 0, scale: 1 },
-      elevation_regions: [
-        { x: 0, y: 0, w: 100, h: 100, reference_z: -1, above: 0, below: 0 },
-      ],
     },
     img,
   );
+  setFloors(r, 0, 0, 100, 100, FLOORS_ABOVE);
   r.resize();
   const mark = canvas.log.length;
   r.draw();
   const c = r.worldToScreen(10, 10);
   const marks = elevMarks(canvas.log, mark);
   const inBox = marks.find((m) => Math.abs(m.x - c.x) < 1e-6);
-  assert.ok(inBox, 'a region box with thresholds produces the mark');
-  assert.equal(inBox.dir, 'above', "the region's reference_z decides the direction");
+  assert.ok(inBox, 'learned floors over the entity produce the mark');
+  assert.equal(inBox.dir, 'above', "the floor the entity stands on decides the direction");
   // bob at (50,50) is ALSO inside the box (0..100) → also marked; the
   // box's thresholds, the only thresholds there are.
   const c2 = r.worldToScreen(50, 50);
@@ -6430,12 +6441,10 @@ test('elevation indicators: drawn as canvas strokes — extracted glyphs and tex
     {
       radar: { file: 'radar.png', width: 1024, height: 1024 },
       transform: { pos_x: 0, pos_y: 0, scale: 1 },
-      elevation_regions: [
-        { x: 0, y: 0, w: 100, h: 100, reference_z: -1, above: 0, below: 0 },
-      ],
     },
     img,
   );
+  setFloors(r, 0, 0, 100, 100, FLOORS_ABOVE);
   // A pack extracted when mappack still had elevIconTable ships these
   // two glyphs in its icon manifest — the renderer must ignore them:
   // the mark is drawn from canvas paths (user decision 2026-11-08, the
@@ -6921,17 +6930,19 @@ test('util elevation marks: only the LANDED decoy is marked — never the in-fli
   const canvas = recordingCanvas();
   const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
   const img = { width: 1024, height: 1024, src: 'radar.png' };
-  // A region box covering ONLY the decoy's corner ((70,70)→(90,90) ⊂
-  // 60..120): the players at (10,10)/(50,50) stay outside it, so any
-  // ⊥/T in the log belongs to the util and nothing else.
+  // Learned floors at the decoy's corner only: the players at
+  // (10,10)/(50,50) stay out of reach, so any ⊥/T in the log belongs to
+  // the util and nothing else.
   r.setPack(
     {
       radar: { file: 'radar.png', width: 1024, height: 1024 },
       transform: { pos_x: 0, pos_y: 0, scale: 1 },
-      elevation_regions: [{ x: 60, y: 60, w: 60, h: 60, reference_z: -1, above: 0, below: 0 }],
     },
     img,
   );
+  // One column at (80,80) only: it touches the decoy at (70,70) and no
+  // player dot (10,10)/(50,50) (50,50) is 30 from (80,80) on x, outside the 24u touch box).
+  r.setElevation(buildElevation({ cell: 16, offX: 0, offY: 0, columns: [[5, 5, FLOORS_ABOVE]] }, null));
   const mk = (ev) => normalizeEvent(ev, {});
   r.setLandmarks([
     mk({ id: 1, seq: 1, tick: 50, round: 1, kind: 'grenade_throw', attacker: '1', weapon: 'Decoy Grenade', posX: 70, posY: 70, posZ: 0 }),
@@ -6952,7 +6963,7 @@ test('util elevation marks: only the LANDED decoy is marked — never the in-fli
   assert.equal(marks(mark).length, 0, 'the in-flight nade draws NO indicator');
 
   // LANDED (rest window [100, 500)): the rest icon is marked — ⊥ below
-  // it (z=0 is strictly above the region's reference −1).
+  // it (z=0 stands on the top floor).
   engine.seekTick(200);
   mark = canvas.log.length;
   r.draw();
@@ -7354,7 +7365,7 @@ test('drop layer: a post-round drop draws in the round-over tail and dies AT the
 // from drawNorm too) and the kit icon loaded. `layers` → setDropLayers,
 // `buyEnds` → buildKitEvidence's buy boundary, `pack` → setPack (the
 // elevation case).
-function kitHarness(rows, { layers, buyEnds = new Map(), pack } = {}) {
+function kitHarness(rows, { layers, buyEnds = new Map(), pack, floors } = {}) {
   headlessGlobals();
   const data = synthStore(1300, 2);
   const engine = createEngine(data, 64);
@@ -7366,6 +7377,7 @@ function kitHarness(rows, { layers, buyEnds = new Map(), pack } = {}) {
   r.setIcons({ 'Defuse Kit': { width: 32, height: 32, src: 'kit.svg' } });
   if (layers) r.setDropLayers(layers);
   if (pack) r.setPack(pack, { width: 1024, height: 1024, src: 'radar.png' });
+  if (floors) setFloors(r, ...floors);
   r.resize();
   return { engine, canvas, r };
 }
@@ -7483,8 +7495,8 @@ test('KIT_MATCH_MAX: a far pickup never claims a drop', () => {
   h.r.destroy();
 });
 
-test('kit marker: the elevation indicator paints BEHIND the icon (region boxes only)', () => {
-  // The region claims the KIT's XY (700,700) and NOT the two player
+test('kit marker: the elevation indicator paints BEHIND the icon (learned floors only)', () => {
+  // The learned floors stand at the KIT's XY (700,700) and NOT the two player
   // dots at (10,10)/(50,50) — so the only mark in this draw is the
   // kit's, and it must sit under the icon (the behind-the-entity rule).
   const rows = [kRs(0), kitDrop(200, 700, 700), kRe(1000)];
@@ -7493,12 +7505,12 @@ test('kit marker: the elevation indicator paints BEHIND the icon (region boxes o
     pack: {
       radar: { file: 'radar.png', width: 1024, height: 1024 },
       transform: { pos_x: 0, pos_y: 0, scale: 1 },
-      elevation_regions: [{ x: 600, y: 600, w: 200, h: 200, reference_z: -1, above: 0, below: 0 }],
     },
+    floors: [600, 600, 200, 200, FLOORS_ABOVE],
   });
   const seq = dropSeek(h, 300);
   const marks = elevMarks(seq);
-  assert.equal(marks.length, 1, 'exactly one region-box indicator — the kit\'s');
+  assert.equal(marks.length, 1, 'exactly one elevation indicator — the kit\'s');
   const MARK = h.r.worldToScreen(700, 700, 0);
   assert.ok(Math.abs(marks[0].x - MARK.x) < 1e-6, 'at the kit\'s screen position');
   const body = kitBody(seq);

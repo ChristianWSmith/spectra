@@ -228,6 +228,12 @@ for (const rel of [
   // card graph fails to link (its own deps, landmarks.js + bullets.js,
   // are already in this list).
   'loadout.js',
+  // elevation.js is the learned-floor elevation index (preload.js builds
+  // it from GET /api/elevation/<map>, renderer.js queries elevationAt per
+  // entity) — copy it or the preload and renderer graphs fail to link.
+  // It imports layers.js (the radar Z-band rule), copied first.
+  'layers.js',
+  'elevation.js',
   // preload.js is the pre-emptive replay bundle (Replay's load() awaits
   // it; the memo is reset before every mount below) — copy it or the
   // view graph fails to link above.
@@ -827,6 +833,11 @@ writeFileSync(
       // side channels); null = no stream → every door at its closed
       // lump pose.
       globalThis.__doorRuns = v || null;
+    },
+    setElevation(v) {
+      // The learned elevation index rides the pack stage (Replay pushes it
+      // beside setDoorGeom); null = no learned floors → no elevation marks.
+      globalThis.__elevation = v || null;
     },
     setKitEvidence(v) {
       // Recorded so the driver can pin the kit-evidence wiring: the

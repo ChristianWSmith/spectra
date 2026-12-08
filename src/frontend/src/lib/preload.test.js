@@ -79,8 +79,14 @@ LibraryService.GetGenericEvents = rec('GetGenericEvents');
 // empty pack, so no Image decode runs in node).
 // metaFetches counts the sidecar meta.json reads (the one meta read per visit).
 let metaFetches = 0;
+// elevScript — the scripted answer for GET /api/elevation/<map> (null = 404).
+let elevScript = null;
 globalThis.fetch = async (url) => {
   const u = String(url);
+  if (u.includes('/api/elevation/')) {
+    if (elevScript) return elevScript();
+    return { ok: false, status: 404 };
+  }
   if (u.includes('/positions')) {
     return {
       ok: true,
@@ -116,6 +122,34 @@ function fresh() {
   for (const k of Object.keys(handlers)) delete handlers[k];
   resetCalls();
 }
+
+test('the elevation fetch is fail-soft: a 404, a throw or a malformed body is null and never fails the bundle', async () => {
+  fresh();
+  handlers.GetReplayMeta = () => ({ hasSidecar: true, tickRate: 64, frames: 0, players: [] });
+  handlers.GetMatch = () => ({ map: 'de_nuke', sideSwitches: 1 });
+  handlers.GetRounds = () => [];
+  handlers.GetTeamNames = () => ({ ct: 'Alpha', t: 'Bravo' });
+  handlers.GetEvents = () => [];
+  handlers.GetDropDetails = () => [];
+  handlers.GetGenericEvents = () => [];
+  handlers.GetChat = () => [];
+  handlers.GetBlindDurations = () => [];
+  const cases = [
+    () => ({ ok: false, status: 404 }),
+    () => {
+      throw new Error('network down');
+    },
+    () => ({ ok: true, status: 200, json: async () => ({ columns: 'nope' }) }),
+  ];
+  for (const script of cases) {
+    elevScript = script;
+    resetReplayPreload();
+    const bundle = await preloadReplay(98, { force: true });
+    assert.ok(bundle.meta && bundle.meta.hasSidecar, 'the bundle still resolves');
+    assert.equal(bundle.elevation, null, 'no elevation index: no marks, no error');
+  }
+  elevScript = null;
+});
 
 test('a FULL bundle resolves with ZERO pref reads — prefs are never memoized', async () => {
   fresh();

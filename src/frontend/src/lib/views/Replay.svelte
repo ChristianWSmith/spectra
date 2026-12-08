@@ -412,6 +412,10 @@
   // fail-soft null): pushed to the renderer beside the pack in
   // startEngine. Plain let, like radarImg.
   let doorGeom = null;
+  // The map's learned elevation index (pack stage — GET /api/elevation/<map>,
+  // built by replay/elevation.js, fail-soft null): pushed to the renderer
+  // beside the pack in startEngine. Plain let, like doorGeom.
+  let elevation = null;
 
   const frames = $derived(data ? data.frames : (meta?.frames || 0));
 
@@ -2386,6 +2390,7 @@
           radarImg = p ? p.img : null;
           layerImgs = p ? p.layerImgs : null;
           doorGeom = (p && p.doors) || null;
+          elevation = (p && p.elevation) || null;
           maybeStart();
         },
       });
@@ -2521,6 +2526,8 @@
     // draw with the timeline pushed just below — either arrival order
     // recomposes the renderer's draw list.
     renderer.setDoorGeom(doorGeom);
+    // The learned elevation index (fail-soft null: no marks).
+    renderer.setElevation(elevation);
     // THE world pushes (landmarks + kit evidence + the decoy plan) — one
     // call, one world object, ONCE per startEngine (never on a filter
     // edit: the dataset has no filter dependency). load() always
