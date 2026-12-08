@@ -1576,23 +1576,64 @@ export function setMapsSelected(cs2Dir, names, selected) {
   });
 }
 
+// THE "extracted CS2 data changed" signal. Fired by extractAll's wrapper
+// once the icon/sound memos and the read cache are reset, so a listener
+// that re-reads gets fresh data. It fires when a run ENDS, success or
+// failure: the run is atomic on the Go side, but a failed run can still
+// have promoted data (a partial promote), so a failure must refresh too.
+// Views that hold a once-loaded CS2-derived value subscribe here and
+// re-read on each call (Settings: analysis config + equipment catalog;
+// Library and the builtin panels: the icon manifest via
+// iconmanifest.svelte.js). Unsubscribe in onDestroy / $effect cleanup.
+// Listeners run in-app only (no Wails event): the backend's
+// spectra:asset-progress fires too early to re-read.
+const assetsChangedListeners = new Set();
+
+export function onAssetsChanged(callback) {
+  assetsChangedListeners.add(callback);
+  return () => {
+    assetsChangedListeners.delete(callback);
+  };
+}
+
+function notifyAssetsChanged() {
+  for (const cb of [...assetsChangedListeners]) {
+    try {
+      cb();
+    } catch (e) {
+      console.error('onAssetsChanged listener failed', e);
+    }
+  }
+}
+
 // extractAll is THE in-app CS2 extraction: one call into
 // MapPackService.ExtractAll, which runs the same runCS2Extraction the CLI
 // runs (map packs + render geometry, icons, sounds, weapons). Resolves with
 // the step report {cs2Dir, steps: [{name, count, items, errors}]}. The
-// icon and sound memos reset on success.
+// icon and sound memos and the read cache reset when the run ends (success
+// or failure), then onAssetsChanged listeners fire.
 export function extractAll(cs2Dir) {
+  const ended = () => {
+    resetIconManifest();
+    resetSoundManifest();
+    // Extraction rewrites the equipment prices GetEquipmentCatalog
+    // reads (they come off the extracted game files), so the read
+    // cache flushes with the manifests above.
+    invalidate();
+    notifyAssetsChanged();
+  };
   return runWork(
     'assets',
-    MapPackService.ExtractAll(cs2Dir || '').then((r) => {
-      resetIconManifest();
-      resetSoundManifest();
-      // Extraction rewrites the equipment prices GetEquipmentCatalog
-      // reads (they come off the extracted game files), so the read
-      // cache flushes with the manifests above.
-      invalidate();
-      return r;
-    }),
+    MapPackService.ExtractAll(cs2Dir || '').then(
+      (r) => {
+        ended();
+        return r;
+      },
+      (e) => {
+        ended();
+        throw e;
+      },
+    ),
   );
 }
 

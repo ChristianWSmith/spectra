@@ -1,8 +1,8 @@
 <script>
   import { fmtPercent, S } from 'spectra/helpers';
   import { EmptyTableRow, MetricCell, MetricTd } from 'spectra/helpers';
-  import { WeaponCell, loadIconManifest } from 'spectra/helpers';
-  import { splitTable, sortRows, sortHeaders, SortTh, whileCurrent } from 'spectra/helpers';
+  import { WeaponCell, liveIconManifest } from 'spectra/helpers';
+  import { splitTable, sortRows, sortHeaders, SortTh } from 'spectra/helpers';
   // Weapons (builtin profile panel): the headshot and accuracy rates and the hit-location
   // share per weapon (the kill, damage, shot and hit counts pick the top rows and are not shown), each cell one stored partitioned read for the context's player
   // (the dim is the weapon; the hit-location dim is "weapon · hitgroup"). The top
@@ -42,14 +42,8 @@
 
   // The icon manifest, loaded once for the view: the weapon cells draw the gun icon, or the name
   // when there is none (null until it loads).
-  let icons = $state(null);
-  $effect(() =>
-    whileCurrent((isCurrent) => {
-      loadIconManifest().then((m) => {
-        if (isCurrent()) icons = m;
-      });
-    }),
-  );
+  const iconHolder = liveIconManifest();
+  const icons = $derived(iconHolder.value);
   const defs = $derived(table.defs);
   const reads = $derived(table.reads);
   const { cellFor, rawValue } = table;

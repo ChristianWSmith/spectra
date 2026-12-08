@@ -1979,6 +1979,52 @@ console.log('N2. pricesAvailable false: the cards show the setup note instead of
   await sleep(150);
 }
 
+console.log('N3. first-run extraction: the loadout cards re-read the prices and catalog with no remount and no Settings button');
+{
+  // Mounted on a fresh install: no extracted prices, empty catalog.
+  unmount();
+  const wasValuesM = RULES.values;
+  const wasAvailableM = RULES.pricesAvailable;
+  RULES.pricesAvailable = false;
+  RULES.values = null;
+  bindings.handlers.GetEquipmentCatalog = () => [];
+  const t3 = document.createElement('div');
+  document.body.appendChild(t3);
+  inst = mount(mod.default, { target: t3, props: { openDocs: () => {} } });
+  await sleep(150);
+  const cardsM = () => [...t3.querySelectorAll('.lo-card')];
+  check(
+    'N3: the first-run mount shows the run-extraction note on every card',
+    cardsM().length === 4 && cardsM().every((c) => /Read CS2 data in the CS2 data section/.test(c.textContent)),
+  );
+  // First-run extraction through the wrapper MapPackPrompt calls (not the
+  // Settings button, whose own copy of the re-read never runs here).
+  RULES.pricesAvailable = wasAvailableM;
+  RULES.values = wasValuesM;
+  bindings.handlers.GetEquipmentCatalog = () => EQUIPMENT;
+  bindings.handlers.ExtractAll = () => ({ steps: [] });
+  const servicesM = await import(fileURL('src/lib/services.js'));
+  await servicesM.extractAll('/cs2');
+  await sleep(150);
+  check(
+    'N3: after first-run extraction the run-extraction note is gone without a remount',
+    cardsM().length === 4 && cardsM().every((c) => !/Read CS2 data in the CS2 data section/.test(c.textContent)),
+    cardsM().map((c) => c.textContent.replace(/\s+/g, ' ').slice(0, 80)).join(' || '),
+  );
+  check(
+    'N3: the cards show dollar values again',
+    cardsM().some((c) => /\$\d/.test(c.textContent)),
+  );
+  delete bindings.handlers.ExtractAll;
+  unmount();
+  t3.remove();
+  inst = mount(mod.default, {
+    target,
+    props: { openDocs: (s) => (globalThis.__docs = [...(globalThis.__docs || []), s]) },
+  });
+  await sleep(150);
+}
+
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
 unmount();
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');

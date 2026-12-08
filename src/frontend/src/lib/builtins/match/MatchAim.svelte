@@ -6,7 +6,7 @@
   import { teamBlocks } from 'spectra/helpers';
   import { namesOf, rosterOf, whileCurrent, progressive, S, fmtMetric, isSteam, groupWeapons, weaponTypeLabel } from 'spectra/helpers';
   import { SQL_ROSTER, SQL_TEAMS, teamClass, unitAsReady, readDimUnitAsReady, PENDING_UNIT, dimPres, cellValue, matchPres, MetricTd } from 'spectra/helpers';
-  import { WeaponCell, loadIconManifest } from 'spectra/helpers';
+  import { WeaponCell, liveIconManifest } from 'spectra/helpers';
 
   // M11 aim (DESIGN 6.13), in two sub-tabs (CR-090): Encounters, the player aim table (one row per player,
   // grouped by team, with the match-scope aim metrics); and Weapons, the per-weapon table (CR3-070: the old
@@ -165,14 +165,8 @@
 
   // The icon manifest, loaded once for the view: the weapon cells draw the gun icon, or the name
   // when there is none (null until it loads).
-  let icons = $state(null);
-  $effect(() =>
-    whileCurrent((isCurrent) => {
-      loadIconManifest().then((m) => {
-        if (isCurrent()) icons = m;
-      });
-    }),
-  );
+  const iconHolder = liveIconManifest();
+  const icons = $derived(iconHolder.value);
 
   // The best value per marked column: the highest stored value, or the lowest where the column is
   // lower-is-better. A tie marks every tied row.
