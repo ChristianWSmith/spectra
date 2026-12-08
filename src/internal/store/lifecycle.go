@@ -307,6 +307,10 @@ func (s *Store) SaveExtracted(matchID int64, em *models.ExtractedMatch) error {
 			return fmt.Errorf("saving the match data: %w", err)
 		}
 	}
+	// A reprocess changes the match's facts, so its floor scan is stale.
+	if _, err := tx.Exec(`DELETE FROM floor_scans WHERE match_id = ?`, matchID); err != nil {
+		return fmt.Errorf("saving the match data: %w", err)
+	}
 
 	teamsStmt, err := tx.Prepare(
 		`INSERT INTO teams (match_id, side, name, flag, score)
@@ -678,6 +682,10 @@ func (s *Store) DeleteMatchData(id int64) error {
 		if _, err := tx.Exec(`DELETE FROM `+table+` WHERE match_id = ?`, id); err != nil {
 			return fmt.Errorf("couldn't delete the match data: %w", err)
 		}
+	}
+	// Floor spots are NOT deleted here: they belong to the map (see schema.sql).
+	if _, err := tx.Exec(`DELETE FROM floor_scans WHERE match_id = ?`, id); err != nil {
+		return fmt.Errorf("couldn't delete the match data: %w", err)
 	}
 	if _, err := tx.Exec(`DELETE FROM matches WHERE id = ?`, id); err != nil {
 		return fmt.Errorf("couldn't delete the match data: %w", err)

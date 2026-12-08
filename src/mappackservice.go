@@ -134,6 +134,9 @@ type MapPackService struct {
 	// (main.go). It is reported through GetMapPackStatus so the frontend can
 	// hide the first-run prompt; it changes no data and no other field.
 	skipFirstRunPrompt bool
+	// onCS2Read, when set, runs after each CS2 data read (the floor scan
+	// rescans against any new floor files). nil = nothing.
+	onCS2Read func()
 }
 
 // MapPackStatus reports what the frontend needs to decide whether to
@@ -246,6 +249,9 @@ func (s *MapPackService) extractAll(cs2Dir string, app *application.App) Extract
 		}
 	}
 	rep := runCS2Extraction(cs2Dir, progress, s.budget)
+	if s.onCS2Read != nil {
+		s.onCS2Read()
+	}
 	out := ExtractAllOutcome{CS2Dir: rep.CS2Dir, PromoteError: rep.PromoteError}
 	for _, st := range rep.Steps {
 		out.Steps = append(out.Steps, ExtractStepOutcome(st))

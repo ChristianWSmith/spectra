@@ -3256,3 +3256,31 @@ CREATE TABLE IF NOT EXISTS player_avatars (
 	requested_at INTEGER NOT NULL,
 	status TEXT NOT NULL DEFAULT ''
 );
+
+-- Confirmed floor spots (internal/floorlearn): one row per floor a match's
+-- position samples proved someone stood on, stored as the column centre and
+-- the height where it was standing. A spot is a PLACE, never a floor id:
+-- re-extraction renumbers floors, so a spot resolves against the current
+-- <map>.floors file at read time. A spot that no longer lands on a floor is
+-- ignored, not deleted. match_id is provenance only. There is deliberately NO
+-- foreign key to matches and the row is NOT in the match delete lists: the
+-- confirmed floors belong to the map, and they must survive deleting the
+-- match that found them (the "forever" rule).
+CREATE TABLE IF NOT EXISTS floor_spots (
+	map TEXT NOT NULL,
+	x REAL NOT NULL,
+	y REAL NOT NULL,
+	z REAL NOT NULL,
+	match_id INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_floor_spots_map ON floor_spots(map);
+
+-- The floor file hash each match was last scanned against (internal/floorlearn).
+-- A match is rescanned only when its map's current hash differs, or when it has
+-- no row. A row goes with its match (DeleteMatchData) and with a reprocess
+-- (SaveExtracted), so a reprocessed match is scanned again. No row is written
+-- for a map with no floor file: there is nothing to scan against yet.
+CREATE TABLE IF NOT EXISTS floor_scans (
+	match_id INTEGER PRIMARY KEY,
+	floor_hash TEXT NOT NULL
+);

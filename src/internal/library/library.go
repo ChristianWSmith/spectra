@@ -603,6 +603,14 @@ func (im *Importer) Cancel(jobID int64) error {
 	return nil
 }
 
+// Busy reports whether any import is queued or running. Background work
+// (the floor scan) yields while it is true.
+func (im *Importer) Busy() bool {
+	im.mu.Lock()
+	defer im.mu.Unlock()
+	return len(im.queue) > 0 || im.running > 0
+}
+
 // Shutdown stops the pool: queued jobs are abandoned (store.Open marks
 // them interrupted on next launch), every running parse is cancelled
 // (the cancel-all loop iterates im.cancels — whatever N jobs hold one),
