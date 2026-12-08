@@ -495,6 +495,28 @@ function deltaSteps(cells) {
   return steps.length ? steps : null;
 }
 
+// journalExtentU — the far-edge distance (world u) from `origin` to the
+// outermost point of ANY cell the journal ever adds, over its whole life
+// (a later-removed cell still counts: the lifetime timer is sized to the
+// shape's largest extent, so it only ever shrinks). 0 for an empty
+// journal. The renderer caches the result per journal.
+export function journalExtentU(journal, origin) {
+  if (!journal || !journal.steps) return 0;
+  const det = journal.det;
+  let max = 0;
+  for (const s of journal.steps) {
+    for (const idx of s.added || []) {
+      const [x, y] = idxToCell(idx);
+      const dx = det.x + (x - VOX_CENTER) * VOX_CELL_U - origin.x;
+      const dy = det.y + (y - VOX_CENTER) * VOX_CELL_U - origin.y;
+      const d = Math.hypot(dx, dy);
+      if (d > max) max = d;
+    }
+  }
+  // the cell's far corner: half its side times sqrt 2
+  return max ? max + VOX_CELL_U * Math.SQRT1_2 : 0;
+}
+
 // journalCellsAt — ONE smoke's cloud at tick T: apply every step at or
 // before T (binary search over the steps' ticks), then map the set to
 // WORLD positions (det + (cell − 15.5) · 20 per axis — the pinned grid
