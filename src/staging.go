@@ -141,28 +141,41 @@ func (r *stagingRun) end() {
 	extractRunMu.Unlock()
 }
 
-// carryOver keeps the remembered maps of the map and render units. Each
-// remembered map is carried WHOLE: its map directory (maps unit) or its
-// <map>.render file (render unit) is hard-linked into the staging root when
-// this run staged no entry of that name. A map this run did stage is fresh and
-// is never merged with the live copy, so its files are exactly what this run
-// wrote. Names must pass mappack.IsMapName; other live entries (absent.txt) are
-// rewritten by every run and are not carried.
+// carryOver keeps the remembered maps of the map and render units, one group
+// per map at a time. A group is every live entry of one map: the map directory
+// (maps unit), or every file named <map>.<anything> in the render directory
+// (<map>.render, its .mats sidecar, <map>.doors, ...). A group is carried whole
+// only when this run staged no entry of that map, so a map is either all from
+// this run or all from the previous data, never mixed. Names must pass
+// mappack.IsMapName; other live entries (absent.txt) are not carried.
 func (r *stagingRun) carryOver(units ...extractUnit) error {
 	for _, u := range units {
 		if !u.isDir() {
 			continue
 		}
-		if err := carryWholeMaps(r.live.of(u), r.staged.of(u)); err != nil {
+		if err := carryMapGroups(r.live.of(u), r.staged.of(u), mapGroupKey(u)); err != nil {
 			return fmt.Errorf("carry over %s: %w", u.name(), err)
 		}
 	}
 	return nil
 }
 
-// carryWholeMaps links into staged every whole map entry of live that staged
-// lacks. An entry is a map directory or a <map>.render file.
-func carryWholeMaps(live, staged string) error {
+// mapGroupKey returns the map an entry of a map unit belongs to. In the maps
+// unit an entry is the map directory itself; in the render unit it is the
+// part of the file name before the first dot.
+func mapGroupKey(u extractUnit) func(name string) (string, bool) {
+	if u == unitRender {
+		return func(name string) (string, bool) {
+			stem, _, dotted := strings.Cut(name, ".")
+			return stem, dotted && mappack.IsMapName(stem)
+		}
+	}
+	return func(name string) (string, bool) { return name, mappack.IsMapName(name) }
+}
+
+// carryMapGroups links into staged every whole map group of live that staged
+// has no entry for. Groups are keyed by key; a staged group wins.
+func carryMapGroups(live, staged string, key func(string) (string, bool)) error {
 	entries, err := os.ReadDir(live)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -170,16 +183,20 @@ func carryWholeMaps(live, staged string) error {
 		}
 		return err
 	}
+	stagedKeys := map[string]bool{}
+	if staged, err := os.ReadDir(staged); err == nil {
+		for _, e := range staged {
+			if k, ok := key(e.Name()); ok {
+				stagedKeys[k] = true
+			}
+		}
+	}
 	for _, e := range entries {
-		stem := strings.TrimSuffix(e.Name(), ".render")
-		if !mappack.IsMapName(stem) {
+		k, ok := key(e.Name())
+		if !ok || stagedKeys[k] {
 			continue
 		}
-		dst := filepath.Join(staged, e.Name())
-		if _, err := os.Lstat(dst); err == nil {
-			continue
-		}
-		if err := linkTree(filepath.Join(live, e.Name()), dst); err != nil {
+		if err := linkTree(filepath.Join(live, e.Name()), filepath.Join(staged, e.Name())); err != nil {
 			return fmt.Errorf("%s: %w", e.Name(), err)
 		}
 	}

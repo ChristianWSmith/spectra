@@ -994,7 +994,7 @@ func (dt *devTool) cmdWorldcol(args []string) int {
 	}
 	maps := SupportedWorldCollisionMaps()
 	if want != "" {
-		if !supportedMaps[want] {
+		if !IsMapName(want) {
 			dt.errorf("worldcol: %q is not a supported map (have: %s)\n",
 				want, strings.Join(maps, " "))
 			return 1

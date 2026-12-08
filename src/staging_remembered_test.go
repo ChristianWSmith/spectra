@@ -147,7 +147,7 @@ func TestPartialPoolMapKeepsOldPairTogether(t *testing.T) {
 	defer run.end()
 	// This run wrote a new pack, then the geometry failed partway.
 	writeStagingTestFile(t, filepath.Join(run.staged.Maps, "de_zeta", "meta.json"), "v3")
-	writeStagingTestFile(t, filepath.Join(run.staged.Render, "de_zeta.render.tmp"), "half")
+	writeStagingTestFile(t, filepath.Join(run.staged.Render, "de_zeta.mats"), "half")
 	dropPartialPoolOutput(run.staged, []string{"de_zeta: geometry: broke"})
 	if err := run.carryOver(unitMaps, unitRender); err != nil {
 		t.Fatal(err)
@@ -172,5 +172,43 @@ func TestCopyFileFallbackCopiesContent(t *testing.T) {
 	}
 	if got := readStagingTestFile(t, dst); got != "bytes" {
 		t.Errorf("copy = %q, want bytes", got)
+	}
+}
+
+// TestRenderGroupCarriedWholeOrNotAtAll pins the per-map group rule: every file
+// named <map>.<anything> in the render directory moves as one group. A map this
+// run staged any render file for keeps none of its old files; a map it did not
+// stage carries all of them (.render, .mats, .doors).
+func TestRenderGroupCarriedWholeOrNotAtAll(t *testing.T) {
+	useTempXDG(t)
+	if err := data.EnsureDirs(); err != nil {
+		t.Fatal(err)
+	}
+	live := dirsUnder(data.RootDir())
+	for _, f := range []string{"de_zeta.render", "de_zeta.mats", "de_zeta.doors", "de_yankee.render", "de_yankee.mats"} {
+		writeStagingTestFile(t, filepath.Join(live.Render, f), "old "+f)
+	}
+	run, err := beginStagingRun()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer run.end()
+	// This run re-extracted de_zeta's render only (no mats, no doors).
+	writeStagingTestFile(t, filepath.Join(run.staged.Render, "de_zeta.render"), "new")
+	if err := run.carryOver(unitRender); err != nil {
+		t.Fatal(err)
+	}
+	if got := readStagingTestFile(t, filepath.Join(run.staged.Render, "de_zeta.render")); got != "new" {
+		t.Errorf("de_zeta.render = %q, want the fresh one", got)
+	}
+	for _, f := range []string{"de_zeta.mats", "de_zeta.doors"} {
+		if got := readStagingTestFile(t, filepath.Join(run.staged.Render, f)); got != "<absent>" {
+			t.Errorf("%s = %q, want no old file mixed into the fresh map", f, got)
+		}
+	}
+	for _, f := range []string{"de_yankee.render", "de_yankee.mats"} {
+		if got := readStagingTestFile(t, filepath.Join(run.staged.Render, f)); got != "old "+f {
+			t.Errorf("%s = %q, want the whole old group carried", f, got)
+		}
 	}
 }

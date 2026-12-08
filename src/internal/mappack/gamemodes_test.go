@@ -176,6 +176,7 @@ func TestRealInstallPoolOverlapsTheTen(t *testing.T) {
 		t.Skip("no local CS2 install found")
 	}
 	pool := ActiveDutyPool(cs2Dir)
+	t.Logf("real install active-duty pool (%d): %v", len(pool), pool)
 	if len(pool) == 0 {
 		t.Fatal("real install yielded an empty pool")
 	}

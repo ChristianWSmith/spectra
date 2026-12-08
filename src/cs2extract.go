@@ -235,7 +235,7 @@ func rememberedMaps(mapsDir, renderDir string) []string {
 	}
 	if entries, err := os.ReadDir(renderDir); err == nil {
 		for _, e := range entries {
-			if name, ok := strings.CutSuffix(e.Name(), ".render"); ok && !e.IsDir() && mappack.IsMapName(name) {
+			if name, ok := mapGroupKey(unitRender)(e.Name()); ok && !e.IsDir() {
 				set[name] = true
 			}
 		}
@@ -293,7 +293,14 @@ func dropPartialPoolOutput(d extractDirs, errs []string) {
 			continue
 		}
 		_ = os.RemoveAll(filepath.Join(d.Maps, name))
-		_ = os.Remove(filepath.Join(d.Render, name+".render"))
+		key := mapGroupKey(unitRender)
+		if entries, err := os.ReadDir(d.Render); err == nil {
+			for _, e := range entries {
+				if k, ok := key(e.Name()); ok && k == name {
+					_ = os.Remove(filepath.Join(d.Render, e.Name()))
+				}
+			}
+		}
 	}
 }
 
