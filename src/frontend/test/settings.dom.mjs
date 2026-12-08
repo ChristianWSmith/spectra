@@ -298,6 +298,11 @@ let iconManifestMock = {
 };
 let soundManifestMock = { count: 0, note: '' };
 bindings.MapPackService.GetMapPackStatus = () => Promise.resolve(mpStatusMock);
+// The map list (MapChoices) reads the probe through the same service; no
+// maps offered here keeps the list empty and the Read button's reason shown.
+bindings.MapPackService.GetMapChoices = () =>
+  Promise.resolve({ cs2Dir: '', found: false, err: '', selected: 0, maps: [] });
+bindings.MapPackService.SetMapsSelected = () => Promise.resolve();
 bindings.IconService.GetIconManifest = () => Promise.resolve(iconManifestMock);
 bindings.SoundService.GetSoundManifest = () => Promise.resolve(soundManifestMock);
 
@@ -1800,12 +1805,12 @@ console.log('N. loadout editor: categories, quantities, the order block both way
   );
   check(
     'the accepted card reads Unsaved, the other three stay Saved',
-    /Unsaved/.test(cardsOf()[0].textContent) &&
+    /unsaved/.test(cardsOf()[0].textContent) &&
       cardsOf()
         .slice(1)
-        .every((c) => /Saved/.test(c.textContent) && !/Unsaved/.test(c.textContent)),
+        .every((c) => /saved/.test(c.textContent) && !/unsaved/.test(c.textContent)),
     cardsOf()
-      .map((c) => /Unsaved/.test(c.textContent))
+      .map((c) => /unsaved/.test(c.textContent))
       .join(','),
   );
   check(
@@ -1830,9 +1835,9 @@ console.log('N. loadout editor: categories, quantities, the order block both way
   );
   check(
     'both accepted cards read Unsaved',
-    /Unsaved/.test(cardsOf()[0].textContent) && /Unsaved/.test(cardsOf()[1].textContent),
+    /unsaved/.test(cardsOf()[0].textContent) && /unsaved/.test(cardsOf()[1].textContent),
     cardsOf()
-      .map((c) => (/Unsaved/.test(c.textContent) ? 'U' : 'S'))
+      .map((c) => (/unsaved/.test(c.textContent) ? 'U' : 'S'))
       .join(''),
   );
 
@@ -1863,7 +1868,7 @@ console.log('N. loadout editor: categories, quantities, the order block both way
   );
   check(
     'every card reads Saved again after the commit',
-    cardsOf().every((c) => /Saved/.test(c.textContent) && !/Unsaved/.test(c.textContent)),
+    cardsOf().every((c) => /saved/.test(c.textContent) && !/unsaved/.test(c.textContent)),
     cardsOf()
       .map((c) => c.textContent.replace(/\s+/g, ' ').slice(0, 40))
       .join(' | '),
@@ -1897,7 +1902,7 @@ console.log('N. loadout editor: categories, quantities, the order block both way
   );
   check(
     'the staged edit survives the rejection (card still Unsaved)',
-    /Unsaved/.test(cardsOf()[0].textContent),
+    /unsaved/.test(cardsOf()[0].textContent),
     cardsOf()[0].textContent.replace(/\s+/g, ' ').slice(0, 120),
   );
   setConfigImpl = goodImpl;
@@ -1912,7 +1917,7 @@ console.log('N. loadout editor: categories, quantities, the order block both way
   await sleep(30);
   check(
     'reverting to the stored definition clears the chip',
-    !/Unsaved/.test(cardsOf()[0].textContent) && saveBtn().disabled,
+    !/unsaved/.test(cardsOf()[0].textContent) && saveBtn().disabled,
     cardsOf()[0].textContent.replace(/\s+/g, ' ').slice(0, 120),
   );
 }
