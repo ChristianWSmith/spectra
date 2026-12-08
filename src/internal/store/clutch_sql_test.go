@@ -101,13 +101,13 @@ func TestClutchRowsFixture(t *testing.T) {
 	}
 	a, b := got[0], got[1]
 	if a.SteamID != "A" || a.Size != 2 || a.StartTick != 200 || a.EndTick != 400 || !a.Won ||
-		a.HPLeft != 100 || a.Equip != 4000 || a.BombState != "carried" || a.KillTicks != "[300,400]" ||
+		a.Equip != 4000 || a.BombState != "carried" || a.KillTicks != "[300,400]" ||
 		a.Name != "Alice" || a.ReplayAnchor != 200 || a.MatchID != id {
-		t.Errorf("A clutch = %+v, want 1v2 won from tick 200 to 400, hp 100, equip 4000, kills [300,400]", a)
+		t.Errorf("A clutch = %+v, want 1v2 won from tick 200 to 400, equip 4000, kills [300,400]", a)
 	}
 	if b.SteamID != "B" || b.Size != 1 || b.StartTick != 300 || b.EndTick != 400 || b.Won ||
-		b.HPLeft != 0 || b.Equip != 3000 || b.KillTicks != "null" {
-		t.Errorf("B clutch = %+v, want 1v1 lost from tick 300 to 400, hp 0, equip 3000, no kills", b)
+		b.Equip != 3000 || b.KillTicks != "null" {
+		t.Errorf("B clutch = %+v, want 1v1 lost from tick 300 to 400, equip 3000, no kills", b)
 	}
 
 	// The clutch family (round-grain, binds :round) must agree with the rows.
@@ -123,8 +123,8 @@ func TestClutchRowsFixture(t *testing.T) {
 	n := 0
 	for famRows.Next() {
 		var subj, dim, bomb, kill, name string
-		var v, round, size, start, end, won, hp, equip, replay float64
-		if err := famRows.Scan(&subj, &dim, &v, &round, &size, &start, &end, &won, &hp, &bomb, &equip, &kill, &name, &replay); err != nil {
+		var v, round, size, start, end, won, equip, replay float64
+		if err := famRows.Scan(&subj, &dim, &v, &round, &size, &start, &end, &won, &bomb, &equip, &kill, &name, &replay); err != nil {
 			t.Fatalf("scan family: %v", err)
 		}
 		if n >= len(got) {
@@ -132,9 +132,9 @@ func TestClutchRowsFixture(t *testing.T) {
 		}
 		c := got[n]
 		if subj != c.SteamID || int(size) != c.Size || int(start) != c.StartTick || int(end) != c.EndTick ||
-			(won == 1) != c.Won || int(hp) != c.HPLeft || bomb != c.BombState || int(equip) != c.Equip || kill != c.KillTicks {
-			t.Errorf("family row %d = %s size %v start %v end %v won %v hp %v bomb %s equip %v kills %s; ClutchRows %+v",
-				n, subj, size, start, end, won, hp, bomb, equip, kill, c)
+			(won == 1) != c.Won || bomb != c.BombState || int(equip) != c.Equip || kill != c.KillTicks {
+			t.Errorf("family row %d = %s size %v start %v end %v won %v bomb %s equip %v kills %s; ClutchRows %+v",
+				n, subj, size, start, end, won, bomb, equip, kill, c)
 		}
 		n++
 	}
@@ -149,7 +149,6 @@ func TestClutchRowsFixture(t *testing.T) {
 		// Each subject has 1 clutch situation (clutches above): A won it, B lost it (no minimum).
 		"match_clutch_win_rate":  {"A": 1, "B": 0},
 		"match_clutch_avg_size":  {"A": 2, "B": 1},
-		"match_clutch_avg_hp":    {"A": 100, "B": 0},
 		"match_clutch_avg_equip": {"A": 4000, "B": 3000},
 	}
 	for name, subjects := range want {

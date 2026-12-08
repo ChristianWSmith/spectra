@@ -6,7 +6,7 @@
   import { DASH, S, entryLoopSpanAround, matchRecord, cellText, fmtMetric } from 'spectra/helpers';
   import { EmptyTableRow } from 'spectra/helpers';
   // Combat · Clutches. The detected 1vN
-  // situations of the match (size, player, outcome, bomb state, HP left).
+  // situations of the match (size, player, outcome, bomb state).
   // The won / lost toggles select which outcomes are listed: won ON and lost
   // OFF by default. It reads the match from `context`; the loop-length pref
   // stays a plain pref (ruling 33).
@@ -299,7 +299,6 @@
           <th scope="col">{S.combat.thPlayer}</th>
           <th scope="col">{S.combat.thOutcome}</th>
           {#if showBomb}<th scope="col">{S.combat.thBomb}</th>{/if}
-          <th scope="col" class="num def" title={S.combat.hpTitle}>{S.combat.thHpLeft}</th>
         </tr>
       {/snippet}
       {#snippet tbody()}
@@ -344,10 +343,9 @@
                 {/if}
               </td>
             {/if}
-            <td class="num">{c.hpLeft}</td>
           </tr>
         {:else}
-          <EmptyTableRow colspan={showBomb ? 7 : 6} text={clutchEmptyText} />
+          <EmptyTableRow colspan={showBomb ? 6 : 5} text={clutchEmptyText} />
         {/each}
       {/snippet}
     </DataTable>

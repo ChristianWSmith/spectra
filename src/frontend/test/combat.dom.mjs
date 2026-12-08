@@ -346,14 +346,14 @@ const base = {
     { tick: 10704, round: 7, kind: 'untraded', aSteam: 'B', aName: 'bob', bSteam: 'A', bName: 'alice', distance: 0, wonBy: 't' },
   ],
   clutches: [
-    { id: 1, round: 7, size: 2, steamId: 'D', name: 'dave', won: false, hpLeft: 1, bombState: 'none', replayAnchorTick: 10500, startTick: 10400, endTick: 10700, killTicks: '[10480]' },
+    { id: 1, round: 7, size: 2, steamId: 'D', name: 'dave', won: false, bombState: 'none', replayAnchorTick: 10500, startTick: 10400, endTick: 10700, killTicks: '[10480]' },
     // The WON clutch mirrors the GOLDEN round-7 shape: its span (10200 →
     // 10960 — the making kill → the resolution) is far wider than the
     // SOLO's kills inside it (10700, 10900 — killTicks, ClutchRow's
     // "solo's kills after start"). The ▶ keeps the anchor SEEK
     // (replayAnchorTick) but loops the KILL span padded by the loop
     // length (default 5 s — 10700−320, 10900+320) — never the raw span.
-    { id: 2, round: 7, size: 1, steamId: 'C', name: 'carol', won: true, hpLeft: 42, bombState: 'planted', replayAnchorTick: 10600, startTick: 10200, endTick: 10960, killTicks: '[10700,10900]' },
+    { id: 2, round: 7, size: 1, steamId: 'C', name: 'carol', won: true, bombState: 'planted', replayAnchorTick: 10600, startTick: 10200, endTick: 10960, killTicks: '[10700,10900]' },
   ],
 };
 
@@ -570,8 +570,8 @@ check('CR-056: the clutch name cell is coloured by team (carol, T: team-b; no si
   clutchRows[0]?.innerHTML.slice(0, 240) || 'no row');
 check('won clutch shown', clutchSec?.textContent.includes('carol'), '');
 check('lost clutch dropped by default', !clutchSec?.textContent.includes('dave'), '');
-check('lost clutch HP-left (1) gone with it', !clutchRows.some((r) => r.textContent.includes('1v2')), '');
-check('HP left column kept', clutchRows[0]?.textContent.includes('42'), clutchRows[0]?.textContent);
+check('lost clutch (1v2) gone with it', !clutchRows.some((r) => r.textContent.includes('1v2')), '');
+check('no HP left column in the clutch table', !clutchSec?.textContent.includes('HP left'), clutchSec?.textContent.slice(0, 240));
 check(
   'default toggle state: won active, lost inactive',
   [...clutchSec.querySelectorAll('.comb-kinds .comb-kind')].map(
@@ -959,10 +959,10 @@ const rootH = await render({
     // — never the bare span. killTicks is Go's NIL-slice wire form
     // ("null" — json.Marshal of a nil []int); "[]", "" and garbage all
     // take this same no-kills path (clutchKillTicks never guesses).
-    { id: 3, round: 7, size: 1, steamId: 'C', name: 'carol', won: true, hpLeft: 42, bombState: 'planted', replayAnchorTick: 10600, startTick: 10480, endTick: 10960, killTicks: 'null' },
+    { id: 3, round: 7, size: 1, steamId: 'C', name: 'carol', won: true, bombState: 'planted', replayAnchorTick: 10600, startTick: 10480, endTick: 10960, killTicks: 'null' },
     // Unstatable bounds (never-a-promise): no ?loop= at all, the seek
     // still fires.
-    { id: 4, round: 7, size: 2, steamId: 'D', name: 'dave', won: true, hpLeft: 1, bombState: 'none', replayAnchorTick: 10500, startTick: undefined, endTick: undefined, killTicks: '' },
+    { id: 4, round: 7, size: 2, steamId: 'D', name: 'dave', won: true, bombState: 'none', replayAnchorTick: 10500, startTick: undefined, endTick: undefined, killTicks: '' },
   ],
 });
 const hRows = rows(sections(rootH, 'Clutches')[0]?.querySelector('table:not(.clutch-size-table)') || document.createElement('table'));

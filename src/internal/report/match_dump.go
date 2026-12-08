@@ -603,7 +603,7 @@ func duelsTable(m *metricSet, players []matchPlayer, nameOf map[string]string) S
 }
 
 // clutchesTable is the Clutches table: each clutch situation with its player,
-// size, outcome, bomb state, health left and equipment, then the team totals.
+// size, outcome, bomb state and equipment, then the team totals.
 func clutchesTable(m *metricSet, rep *MatchReport) Section {
 	var rows [][]string
 	for _, c := range rep.Clutches {
@@ -613,10 +613,10 @@ func clutchesTable(m *metricSet, rep *MatchReport) Section {
 		}
 		rows = append(rows, mdRow(
 			strconv.Itoa(c.Round), c.Name, fmt.Sprintf("1v%d", c.Size), outcome,
-			orDash(c.BombState), strconv.Itoa(c.HPLeft), strconv.Itoa(c.Equip),
+			orDash(c.BombState), strconv.Itoa(c.Equip),
 		))
 	}
-	out := tableSec(0, "", []string{"Round", "Player", "Size", "Outcome", "Bomb", "HP left", "Equip"}, rows)
+	out := tableSec(0, "", []string{"Round", "Player", "Size", "Outcome", "Bomb", "Equip"}, rows)
 	return out
 }
 

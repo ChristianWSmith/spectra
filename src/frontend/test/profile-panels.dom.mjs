@@ -181,7 +181,6 @@ const DEFS = [
   { id: 248, name: 'match_dmg_no_kill', title: 'Damage no kill', scope: 'profile', format: 'int', doc: '' },
   { id: 249, name: 'match_rounds_with_assist', title: 'Assist rounds', scope: 'profile', format: 'int', doc: '' },
   { id: 250, name: 'career_clutch_avg_size', title: 'Avg clutch size', scope: 'profile', format: 'float1', doc: '' },
-  { id: 251, name: 'career_clutch_avg_hp', title: 'Avg clutch HP', scope: 'profile', format: 'float1', doc: '' },
   { id: 252, name: 'career_clutch_avg_equip', title: 'Avg clutch equip', scope: 'profile', format: 'currency', doc: '' },
   { id: 253, name: 'career_map_kpr', title: 'Kills per round', scope: 'profile', format: 'float2', partition: 'map', doc: '' },
   { id: 254, name: 'career_map_dpr', title: 'Deaths per round', scope: 'profile', format: 'float2', partition: 'map', doc: '' },
@@ -985,7 +984,7 @@ console.log('K. openings (P4) and clutches (P5): headline values, per-match rate
   const m = await mountComponent(panels['profile-clutches'], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
   const avgRows = [...m.target.querySelectorAll('.prof-clutch-avg .stat-cell')].map((c) => [text(c.querySelector('.field-label')), text(c.querySelector('.stat-value'))]);
-  check('clutch averages: size, HP and equipment as cards above the by-size cards, each in its own format', JSON.stringify(avgRows) === JSON.stringify([['Avg clutch size', '1.8'], ['Avg clutch HP', '45.0'], ['Avg clutch equip', '$2,100']]), JSON.stringify(avgRows));
+  check('clutch averages: size and equipment as cards above the by-size cards, each in its own format', JSON.stringify(avgRows) === JSON.stringify([['Avg clutch size', '1.8'], ['Avg clutch equip', '$2,100']]), JSON.stringify(avgRows));
   check('clutches: the sizes are cards, the situation list is its own table (the career clutch count and win rate are the Career tiles, PF-06)', m.target.querySelectorAll('.prof-cards .stat-cell').length === 5 && m.target.querySelectorAll('table').length === 0);
   const sizeRows = [...m.target.querySelectorAll('.prof-cards .stat-cell')].map((c) => [text(c.querySelector('.field-label')), text(c.querySelector('.stat-value')), ...[...c.querySelectorAll('.prof-clutch-totals > span')].map(text)]);
   check(
@@ -1017,9 +1016,9 @@ console.log('K2. clutch situation list: one row per fetched clutch; no clutches 
   invalidate(); // the K reads above cached the default (null) answer for these args
   bindings.ProfileService.GetProfileClutches = (sid) =>
     Promise.resolve(sid === A ? [
-      { matchId: 11, date: '2026-02-01', round: 3, size: 2, steamId: A, name: 'Alice', startTick: 200, endTick: 400, bombState: 'carried', hpLeft: 100, equip: 4000, won: true, killTicks: '[300,400]' },
-      { matchId: 11, date: '2026-02-01', round: 7, size: 1, steamId: A, name: 'Alice', startTick: 300, endTick: 400, bombState: 'none', hpLeft: 0, equip: 3000, won: false, killTicks: 'null' },
-      { matchId: 12, date: '2026-03-05', round: 2, size: 4, steamId: A, name: 'Alice', startTick: 50, endTick: 90, bombState: 'planted', hpLeft: 60, equip: 2500, won: true, killTicks: '[60]' },
+      { matchId: 11, date: '2026-02-01', round: 3, size: 2, steamId: A, name: 'Alice', startTick: 200, endTick: 400, bombState: 'carried', equip: 4000, won: true, killTicks: '[300,400]' },
+      { matchId: 11, date: '2026-02-01', round: 7, size: 1, steamId: A, name: 'Alice', startTick: 300, endTick: 400, bombState: 'none', equip: 3000, won: false, killTicks: 'null' },
+      { matchId: 12, date: '2026-03-05', round: 2, size: 4, steamId: A, name: 'Alice', startTick: 50, endTick: 90, bombState: 'planted', equip: 2500, won: true, killTicks: '[60]' },
     ] : []);
   const m = await mountComponent(panels['profile-clutches'], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
@@ -1400,8 +1399,8 @@ console.log('C3. clutches: the situation list and each match row fill in as thei
   const prevList = bindings.ProfileService.GetProfileClutches;
   bindings.ProfileService.GetProfileClutches = (sid) =>
     Promise.resolve(sid === A ? [
-      { matchId: 11, date: '2026-02-01', round: 3, size: 2, steamId: A, name: 'Alice', startTick: 200, endTick: 400, bombState: 'carried', hpLeft: 100, equip: 4000, won: true, killTicks: '[300,400]' },
-      { matchId: 12, date: '2026-03-05', round: 2, size: 4, steamId: A, name: 'Alice', startTick: 50, endTick: 90, bombState: 'planted', hpLeft: 60, equip: 2500, won: true, killTicks: '[60]' },
+      { matchId: 11, date: '2026-02-01', round: 3, size: 2, steamId: A, name: 'Alice', startTick: 200, endTick: 400, bombState: 'carried', equip: 4000, won: true, killTicks: '[300,400]' },
+      { matchId: 12, date: '2026-03-05', round: 2, size: 4, steamId: A, name: 'Alice', startTick: 50, endTick: 90, bombState: 'planted', equip: 2500, won: true, killTicks: '[60]' },
     ] : []);
   const list = holdReads(bindings.ProfileService, 'GetProfileClutches');
   const matchRead = holdReads(bindings.MatchService, 'GetMatch');

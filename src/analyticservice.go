@@ -48,7 +48,6 @@ type ClutchRow struct {
 	StartTick    int    `json:"startTick"`
 	EndTick      int    `json:"endTick"`
 	BombState    string `json:"bombState"` // planted|carried|dropped|none
-	HPLeft       int    `json:"hpLeft"`
 	Equip        int    `json:"equip"`
 	Won          bool   `json:"won"`
 	KillTicks    string `json:"killTicks"` // JSON array of int
@@ -880,7 +879,7 @@ func (s *AnalyticsService) GetClutches(matchID int64) ([]ClutchRow, error) {
 	for i, r := range rows {
 		out[i] = ClutchRow{
 			ID: int64(i + 1), Round: r.Round, Size: r.Size, SteamID: r.SteamID, Name: r.Name,
-			StartTick: r.StartTick, EndTick: r.EndTick, BombState: r.BombState, HPLeft: r.HPLeft,
+			StartTick: r.StartTick, EndTick: r.EndTick, BombState: r.BombState,
 			Equip: r.Equip, Won: r.Won, KillTicks: r.KillTicks, ReplayAnchor: r.ReplayAnchor,
 		}
 	}

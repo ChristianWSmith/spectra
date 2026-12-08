@@ -53,8 +53,6 @@ export const combat = {
   thPlayer: 'Player',
   thOutcome: 'Outcome',
   thBomb: 'Bomb',
-  thHpLeft: 'HP left',
-  hpTitle: 'Remaining HP of the solo player when the clutch resolved: the last recorded health before the round ended (rows without that detail fall back to damage arithmetic, and a dead solo reads 0)',
   watchClutch: 'Watch this clutch in the replay',
   bombPrefix: 'bomb ',
   kastDialogTitle: 'KAST rounds for {name}',
