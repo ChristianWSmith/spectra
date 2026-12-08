@@ -305,20 +305,24 @@ of its own, so a player's trade rate can never exceed 100%.`,
     blocks: `The replay is Spectra's 2D viewer: a radar map of the demo playing out in real time, no CS2
 install required.
 
-With **Colorblind mode** on, the map adds shapes and dashes to the colours: T players are diamonds and CT players circles, T tracers are dotted, grenade flight lines use long dashes for CT and short dots for T, smokes show whose they are (a CT or T label, or a dashed outline for T), a defuse arc and a damaged door are dashed, and kill-feed names carry a CT or T tag.
+With **Colorblind mode** on, the map adds shapes and dashes to the colours: T players are diamonds and CT players circles, T tracers are dotted, grenade flight lines use long dashes for CT and short dots for T, a smoke cloud gets a CT or T label at its centre, a plain smoke circle gets a dashed outline for T, a defuse arc and a damaged door are dashed, T deaths get a diamond around their X, and kill-feed names carry a CT or T tag.
 
 **Above** and **below** marks show where two floors overlap on one radar picture. A player, or a dropped item, standing on the upper floor of such a spot gets a ⊥ mark under it; one standing on the lower floor gets a T mark above it. The marks come from floors that players have stood on in any imported match on that map. Spectra learns them in the background, so more matches on a map can only add to them. They need your CS2 data to have been read: after you upgrade Spectra, read the CS2 data once (**Settings → CS2 data**) for the marks to appear. Where a spot has three or more floors, only the top and bottom ones are marked.
 
 # Opening it
 
 - **Watch replay** in a match header.
-- Any ▶ or watch button in the analysis views, round details — an event-level drill loops around that event for the length set in **Settings → Replay** and often starts the camera following a specific player; a round-level one plays the round from its start. The replay's own event feed does the same in place, without leaving the replay.
+- Any ▶ or watch button in the analysis views, round details — an event-level drill loops around that event for the length set in **Settings → Replay** and often starts the camera following a specific player; a round-level one starts at the round's start and loops the round. The replay's own event feed does the same in place, without leaving the replay.
 - A roster or scoreboard row click — opens the replay following that player.
 
 Leaving the replay does not stop it: it collapses into a small dock in the bottom-right corner
 and keeps its place. **Minimize** puts it back in the dock; the dock's **✕** closes it for good
 (it reloads when reopened); the dock's own play/pause works without expanding. Theater mode
 hides the top bar and the transport for a clean view.
+
+# Top bar
+
+**Close**, **Minimize** and **Theater** sit on the left, the round ribbon is in the middle, and the **?** help and the event-feed toggle are on the right. **Close** leaves the replay and unloads it. **Minimize** goes back to where you came from and keeps the replay in the dock.
 
 # Transport
 
@@ -341,7 +345,7 @@ Two columns of player cards (finished-CT left, finished-T right) show each playe
 armour, dead/follow state, a speaking dot while voice plays, and — for the audio — a **mute
 button per player** and a **team mute** (the team's button sits in its column's header, beside the team name). Toggle overlays individually: **Score/timer**, **Kill
 feed**, **Chat** (the in-game chat rendered in the scene) and **Stage indicators**. **Drops**
-shows dropped guns, utility and defuse kits on the map (off by default).
+Clicking a card follows that player, and clicking the followed player's card again releases the camera. **Drops** opens a popover with **Guns**, **Utility** and **Kits** checkboxes that show dropped weapons, utility and defuse kits on the map. All three are off by default.
 
 # Volume popover
 
@@ -377,9 +381,9 @@ Where a map has doors, the radar draws each one as a thin black line along the d
 actually had it — shut, swung open, or part-way through a swing — turning on its hinge while it moves.
 That angle always comes from the demo: where the demo recorded none, the door stays at the closed
 position it was placed in — and on a multi-level map each door draws on the floor it belongs to. A door the
-demo shows destroyed (its entity removed mid-round) is not drawn until the next round starts, when every
-door comes back. A door whose model the demo shows changed from its original one (the door is damaged) is
-drawn as a yellow line instead of a black one (dashed in colorblind mode), until it is destroyed or the round restarts. A map with no
+demo shows destroyed (its entity removed mid-round) is not drawn until a door stands at its spot again or the
+next round starts, when every door comes back. A door whose model the demo shows changed from its original one (the door is damaged) is
+drawn as a yellow line instead of a black one (dashed in colorblind mode), until it is destroyed, its model goes back to the original, or the round restarts. A map with no
 door data of its own draws no doors at all.
 
 # Status rows
@@ -388,29 +392,29 @@ The bottom-right of the stage lists the controls that are not at their default, 
 when everything is at default: **Following <name>** while a player is followed; **loop: from–to** while a loop
 is set; **skip freeze: on** while skip freeze is on; **camera: Free** while the camera is in Free (a Follow with no
 player to follow shows **camera: Follow** instead; while a player is followed, the camera row is left out because the
-follow row already says so); and a note when the match's map has no radar image, and the stage falls back to a
-plain grid. For a map Spectra does not support, or one whose CS2 data is not read, the note is the same text as the match's content notice (see **Understanding a match**); otherwise it says the map has no radar image. Smart, the default camera, has no row. The rows are the **Stage indicators** overlay, so turning that
+follow row already says so); and a note when the match's map has no radar image or its name is unknown, and the stage falls back to a
+plain grid. For a map Spectra does not support, or one whose CS2 data is not read, the note is the same text as the match's content notice (see **Understanding a match**); otherwise it says the map has no radar image, or that the map name is unknown. Smart, the default camera, has no row. The rows are the **Stage indicators** overlay, so turning that
 overlay off hides them. They are display only: change the controls themselves.
 
 # Sound
 
 The transport's volume button opens a popover with faders — **voice, guns, utility, C4, announcer, footsteps** — each
-with its own mute (footsteps ship muted). The same faders live in Settings → Audio & voice and
+with its own mute (footsteps ship muted, at 80 % volume). The same faders live in Settings → Audio & voice and
 survive restarts. Sound effects come from your own CS2 install; voice is decoded as the replay
 plays and stays in sync, with no extra disk space. Some demo sources record no voice at all.
 
 # Capturing
 
 - **Snapshot** (\`S\`) saves a PNG of the current frame.
-- **Record clip** records a WebM clip — the loop range if one is set, otherwise 10 seconds from the playhead. The clip is picture only, with no sound. On Linux, WebM encoding needs the GStreamer \`gst-plugins-good\` package; the button says so if it's missing.
+- **Record clip** records a WebM clip — the loop range if one is set, otherwise 10 seconds from the playhead. The clip is picture only unless voice is on, in which case the voice mix is recorded with it; guns and the other sound effects are not. A chip beside the button shows the clip's state, and an error there, such as a missing encoder, is shown in full. On Linux, WebM encoding needs the GStreamer \`gst-plugins-good\` package.
 
 # The event feed
 
 The rail on the right is the event browser for the match. One **Filters** toggle reveals
 everything: a **Categories** multi-select (kills, deaths, round wins, round starts, bomb,
 grenade throws/detonations/landings/bounces, dropped items, damage, flashes & blinds, joins &
-leaves, buys, footsteps — round starts are on by default), then round range, player, side, team, weapon,
-distance range, headshot and a **Position** row where the world-space bounds are typed in
+leaves, buys, footsteps — round starts are on by default), then round range, player, side, start side, weapon,
+distance range (**Dist**), **Headshots only** and a **Position** row where the world-space bounds are typed in
 directly (minimum and maximum on each axis) or cleared, plus **saved filter presets** (save, apply,
 delete, reset). The loaded feed exports as **CSV or JSON**. Selecting an event opens its detail
 pane with the participants, a filter over its payload keys and a raw-JSON toggle. The row's play
@@ -436,7 +440,7 @@ If a match has no replay data, the stage says so and offers **Go to Library** �
     title: 'Profiles',
     blocks: `**Profiles** (sidebar) is the directory of every human player in your library — *click a row for
 their profile* — with a search box, a live count, and sortable **Player / ADR / Last
-import** columns. Empty states say *No players yet* (with a pointer to importing) or *No players
+import** columns, plus a **Matches** column. Every column sorts. Empty states say *No players yet* (with a pointer to importing) or *No players
 match "…"*. The sidebar's **Profiles** tab opens this directory the first time you use it, then
 takes you back to the last player you had open.
 
@@ -452,17 +456,17 @@ shows only its own panels.
   **Deaths per round**, **K/D**, **ADR** (with its σ), **Win %**, **KAST**, **Opening success %** and **Clutch win %**.
   The Opening and Clutch cards open the **Combat** tab, and the Kills per round, Deaths per round, Win % and KAST cards
   scroll to the **Trend** panel. Each card shows a number, a yellow dot when there is no data for this player, a blue
-  dot while a value with no stored number yet is being recomputed, or a red dot when it failed.
+  dot while a value is still being read or computed, or a red dot when it failed.
 - **Trend** — any match-scope metric you have (ADR, KAST%, K/D, HS%, …) across the player's matches: search the metric
   picker for the one you want, then click a point to open that match. The Trend is the one panel that follows the
-  profile's scope controls.
-- **Sides** — CT vs T rounds, win rate, ADR, KAST, K/D.
+  profile's scope controls: **Matches** (last 30 by default, or all matches), **Map** and **Side** (Both, T or CT), with **Clear all**.
+- **Sides** — a CT row and a T row with rounds, round win %, ADR, APR, KAST %, K/D, KPR and DPR.
 
 # Aim
 
 Two sub-tabs. **Encounters** holds the player's aim cards: time to damage, time to kill, time to first shot, crosshair
-placement, accuracy, head accuracy, spray accuracy, and spotted accuracy and spotted head accuracy (the spotted figures
-count shots fired inside an encounter window). **Weapons** holds the headshot and accuracy rates and the hit-location
+placement, accuracy, head accuracy, spray accuracy, spotted accuracy, spotted head accuracy and counter-strafe rate (the spotted figures
+count shots fired inside an encounter window). Below the cards, a by-weapon table gives time to damage and time to kill for each weapon. **Weapons** holds the headshot and accuracy rates and the hit-location
 share for each weapon.
 
 # Utility
@@ -478,7 +482,7 @@ The player's career heatmap on one map. The panel has its own map control; the p
 
 Three sub-tabs. **Openings** gives the career opening rates in a headline table and the opening rates match by match.
 **Trades** gives the career trade figures, including the trade rate (see **Trade kills** under **Match analysis**).
-**Clutches** gives one card per size, from 1v1 to 1v5, with the win rate and the number of situations.
+**Clutches** gives one card per size, from 1v1 to 1v5, with the win rate and the number of situations. Below the cards, a list of the clutch situations (date, match, round, size and outcome) has **won** and **lost** toggles.
 
 # Economy
 
@@ -493,8 +497,8 @@ each one. The difference shown is one subtraction of two stored values.
 # Matches
 
 Three sub-tabs. **History** lists the matches, most recent first: import date (CS2 demos record no played time, so this is
-when Spectra read the file), map, win or loss, score, starting side, K/D/A, ADR and KAST%. Click a row to open the match.
-**Maps** gives matches, win rate and ADR per map; click a row to open the Library filtered to that player and map.
+when Spectra read the file), map, win or loss, score, starting side, K/D, ADR and KAST%. Click a row to open the match.
+**Maps** gives matches, win rate, ADR, KPR, DPR, APR and K/D per map; click a row to open the Library filtered to that player and map.
 **Records** shows the player's all-time records, each with the match that set it.
 
 # Reports
