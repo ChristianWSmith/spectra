@@ -241,7 +241,7 @@ const FLOW_DEFS = ['match_round_score'].map((name, i) => ({ id: 101 + i, name, d
 // The round detail's metric reads (MatchRounds.svelte loadDetail): spectra.metric resolves a name through
 // this catalog, so each name the expansion reads is listed (a name not listed throws "No metric named").
 const DETAIL_DEFS = [
-  ['raw_round_score_through', 'Formula: count(counted rounds 1..round with winner = side) — the side\'s cumulative round wins through this round.'],
+  ['raw_round_score_through', 'Formula: count(counted rounds 1..round whose winner\'s team = team) — the team\'s cumulative round wins through this round.'],
   ['raw_round_kills_total', 'Formula: count(kill events of the round).'],
   ['raw_round_xvy', 'Formula: players per side still alive at each kill tick of the round (XvY).'],
   ['raw_round_side_money_mean', 'Formula: money_sampled_sum / money_samples per side per round, the mean sampled money per player.'],

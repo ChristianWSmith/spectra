@@ -336,7 +336,7 @@
         {#if d.mvpReason}({d.mvpReason}){/if}
         <span class="round-detail-score" title={S.match.scoreCountedTitle}>
           {S.match.scoreLabel}
-          {#if n >= 1}<span class="ct"><Slot read={valueRead(d.score.ct)} /></span>–<span class="t"><Slot read={valueRead(d.score.t)} /></span>{:else}<Slot read={NODATA_READ} />{/if}
+          {#if n >= 1}<span class={teamClass('ct')}><Slot read={valueRead(d.score.ct)} /></span>–<span class={teamClass('t')}><Slot read={valueRead(d.score.t)} /></span>{:else}<Slot read={NODATA_READ} />{/if}
         </span>
       </p>
       <div class="round-detail-grid">
@@ -503,7 +503,7 @@
         <th scope="col">{COPY.colMvp}</th>
         <th scope="col">{COPY.firstBloodLabel}</th>
         <th scope="col" class="num">{COPY.colKills}</th>
-        <th scope="col" class="num">{COPY.colRoundScore}</th>
+        <th scope="col" class="num" title={S.match.scoreCountedTitle}>{COPY.colRoundScore}</th>
       </tr>
     {/snippet}
     {#snippet tbody()}
