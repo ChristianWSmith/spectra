@@ -5,17 +5,19 @@
 //
 // A bulk import finishes many jobs close together, so the job-done events are
 // gathered for a quiet window and checked together: one fetch per distinct
-// match, and one report per window. A job is counted once (its id is kept), so
+// match, and at most one report per window. Imports usually finish further apart
+// than that, so the flagged matches add up across windows until the user dismisses
+// the line. A job is counted once (its id is kept), so
 // a repeated event never refetches, and a match finished twice in one window is
 // read once. A failed read is silent: it never reports, never throws, and never
 // holds up the import result, which the caller settles on its own path.
 
 export const IMPORT_NOTICE_QUIET_MS = 1500;
 
-// createImportNotice returns { jobDone, flush }. fetchNotices(matchId) resolves
-// the match's notices (an array, empty when clean); report(count) is called with
-// how many of the gathered matches have notices, once per window, and only when
-// that count is above zero.
+// createImportNotice returns { jobDone, flush, dismiss }. fetchNotices(matchId)
+// resolves the match's notices (an array, empty when clean); report(count) is
+// called with how many matches have notices since the last dismiss, whenever a
+// window finds a match with notices or clears one it had counted.
 export function createImportNotice({
   fetchNotices,
   report,
@@ -24,6 +26,7 @@ export function createImportNotice({
   clearTimer = clearTimeout,
 }) {
   const seenJobs = new Set();
+  const flagged = new Set();
   let pending = new Set();
   let timer = null;
 
@@ -32,18 +35,29 @@ export function createImportNotice({
     const ids = [...pending];
     pending = new Set();
     if (ids.length === 0) return;
-    const flagged = await Promise.all(
+    let changed = false;
+    await Promise.all(
       ids.map(async (id) => {
         try {
           const notices = await fetchNotices(id);
-          return Array.isArray(notices) && notices.length > 0;
+          if (Array.isArray(notices) && notices.length > 0) {
+            flagged.add(id);
+            changed = true;
+          } else if (flagged.delete(id)) {
+            changed = true;
+          }
         } catch {
-          return false; // a failed read is silent
+          // a failed read is silent
         }
       }),
     );
-    const count = flagged.filter(Boolean).length;
-    if (count > 0) report(count);
+    if (changed) report(flagged.size);
+  }
+
+  // dismiss starts the count over: only matches finished from here on are shown.
+  function dismiss() {
+    flagged.clear();
+    report(0);
   }
 
   // jobDone takes the spectra:job-done payload. Only a finished job with a
@@ -57,5 +71,5 @@ export function createImportNotice({
     timer = setTimer(flush, quietMs);
   }
 
-  return { jobDone, flush };
+  return { jobDone, flush, dismiss };
 }

@@ -107,3 +107,31 @@ test('a later job restarts the quiet window', async () => {
   await t.fire();
   assert.deepEqual(reports, [2]);
 });
+
+test('matches that finish in separate windows add up until dismissed', async () => {
+  const reports = [];
+  const t = manualTimers();
+  const n = createImportNotice({ fetchNotices: fetchOf([]), report: (c) => reports.push(c), ...t });
+  for (const [jobId, matchId] of [[1, 7], [2, 8], [3, 9]]) {
+    n.jobDone({ jobId, matchId, status: 'done' });
+    await t.fire();
+  }
+  assert.deepEqual(reports, [1, 2], 'the clean match between them changes nothing');
+  n.dismiss();
+  n.jobDone({ jobId: 4, matchId: 9, status: 'done' });
+  await t.fire();
+  assert.deepEqual(reports, [1, 2, 0, 1], 'the count starts over after a dismiss');
+});
+
+test('a counted match that comes back clean is taken off the count', async () => {
+  const reports = [];
+  const t = manualTimers();
+  let notices = [{ kind: 'map', name: 'de_new', missing: true }];
+  const n = createImportNotice({ fetchNotices: async () => notices, report: (c) => reports.push(c), ...t });
+  n.jobDone({ jobId: 1, matchId: 7, status: 'done' });
+  await t.fire();
+  notices = [];
+  n.jobDone({ jobId: 2, matchId: 7, status: 'done' });
+  await t.fire();
+  assert.deepEqual(reports, [1, 0]);
+});

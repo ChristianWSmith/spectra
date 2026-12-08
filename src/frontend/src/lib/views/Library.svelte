@@ -1068,7 +1068,7 @@
   {#if importNoticeCount > 0}
     <p class="note-amber" role="status">
       {importNoticeCount === 1 ? S.library.importNoticeOne : S.fill(S.library.importNoticeMany, { n: importNoticeCount })}
-      <button class="btn small" aria-label={S.library.dismissImportNotice} onclick={() => (importNoticeCount = 0)}>
+      <button class="btn small" aria-label={S.library.dismissImportNotice} onclick={() => importNotice.dismiss()}>
         <span class="codicon codicon-close" aria-hidden="true"></span>
       </button>
     </p>
