@@ -270,14 +270,6 @@
   line-height: 1;
 }
 
-.econ-strip-mark.hold {
-  color: var(--success);
-}
-
-.econ-strip-mark.upset {
-  color: var(--danger);
-}
-
 .econ-strip-note {
   font-size: 0.8em;
   display: flex;

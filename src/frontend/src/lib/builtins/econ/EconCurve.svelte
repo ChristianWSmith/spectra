@@ -280,7 +280,7 @@
           onclick={() => openRound(r.round)}
         >
           <span class="econ-strip-num">{r.round}</span>
-          <span class="econ-strip-mark" class:hold={mark(r) === '✓'} class:upset={mark(r) === '✗'}>
+          <span class="econ-strip-mark">
             {#if mark(r) === '✓'}<span class="codicon codicon-check"></span>{:else if mark(r) === '✗'}<span
                 class="codicon codicon-error"
               ></span>{:else if mark(r) === '='}<span class="codicon codicon-grabber"></span>{:else}<span
