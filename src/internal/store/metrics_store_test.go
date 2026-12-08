@@ -144,15 +144,12 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	"career_opening_death_rate":        {"profile", "percent", ""},
 	"career_traded_opening_death_rate": {"profile", "percent", ""},
 	"career_clutch_win_rate_by_size":   {"profile", "percent", ""},
-	"match_clutch_avg_hp":              {"match", "float1", ""},
 	"match_clutch_avg_equip":           {"match", "currency", ""},
-	// 4.5 career clutch averages (2026-12-01): the match clutch size, HP and equip totals are the
+	// 4.5 career clutch averages (2026-12-01): the match clutch size and equip totals are the
 	// numerators; the career averages are pooled over every clutch (sum / clutches).
 	"match_clutch_size_sum":   {"match", "int", ""},
-	"match_clutch_hp_sum":     {"match", "int", ""},
 	"match_clutch_equip_sum":  {"match", "int", ""},
 	"career_clutch_avg_size":  {"profile", "float1", ""},
-	"career_clutch_avg_hp":    {"profile", "float1", ""},
 	"career_clutch_avg_equip": {"profile", "currency", ""},
 	"match_util_nades":        {"match", "int", ""},
 	"match_util_dmg":          {"match", "int", ""},

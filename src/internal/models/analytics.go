@@ -163,7 +163,6 @@ type Clutch struct {
 	StartTick    int    `json:"startTick"` // last-teammate death tick
 	EndTick      int    `json:"endTick"`   // resolution tick (round end fallback)
 	BombState    string `json:"bombState"` // planted|carried|dropped|none
-	HPLeft       int    `json:"hpLeft"`    // reconstructed (see analytics clutch notes)
 	Equip        int    `json:"equip"`
 	Won          bool   `json:"won"`
 	KillTicks    string `json:"killTicks"`    // JSON array of int
@@ -379,7 +378,6 @@ type ProfileClutch struct {
 	StartTick int    `json:"startTick"`
 	EndTick   int    `json:"endTick"`
 	BombState string `json:"bombState"`
-	HPLeft    int    `json:"hpLeft"`
 	Equip     int    `json:"equip"`
 	Won       bool   `json:"won"`
 	KillTicks string `json:"killTicks"`

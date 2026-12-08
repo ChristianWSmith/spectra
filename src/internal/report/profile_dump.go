@@ -136,7 +136,7 @@ func profileCareerNames() []string {
 		"career_team_flash_rate", "career_unused_utility_per_round", "career_unused_utility_value_per_death", "career_utility_enabled_kill_share")
 	out = append(out, "career_opening_attempt_pct", "career_opening_death_rate", "career_traded_opening_death_rate")
 	out = append(out, "career_trade_rate", "career_trade_attempt_rate", "career_trade_involvement_per_round", "career_kill_after_death_share", "career_trade_rate_deaths")
-	out = append(out, "career_clutch_situations_by_size", "career_clutch_win_rate_by_size", "career_clutch_avg_equip", "career_clutch_avg_hp", "career_clutch_avg_size")
+	out = append(out, "career_clutch_situations_by_size", "career_clutch_win_rate_by_size", "career_clutch_avg_equip", "career_clutch_avg_size")
 	out = append(out, "career_buy_class_rounds", "career_buy_class_win_rate")
 	out = append(out, "career_teammate_matches", "career_teammate_win_with", "career_teammate_win_without")
 	out = append(out, "career_matchup_matches", "career_matchup_kd", "career_opponent_win_with", "career_opponent_win_without")
@@ -210,7 +210,7 @@ func buildProfileSections(st *store.Store, steamID string, hist []models.Profile
 	out = append(out, headingSec(3, "Clutches"))
 	out = append(out, clutchSizeSection(m, steamID))
 	out = append(out, tableSec(0, "", []string{"Stat", "Value"}, m.statRows(steamID,
-		"career_clutch_avg_equip", "career_clutch_avg_hp", "career_clutch_avg_size")))
+		"career_clutch_avg_equip", "career_clutch_avg_size")))
 	clutches, err := clutchSituations(st, steamID)
 	if err != nil {
 		return nil, err

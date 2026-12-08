@@ -13,7 +13,7 @@
 
 **Highlight rules — already derivable from stored data (no new detector):**
 
-- **Clutches:** the canonical detector already exists — `src/internal/analytics/clutches.go` writes the `clutches` table (`StartTick`/`EndTick`/`KillTicks`/`ReplayAnchor`/`Won`/`HPLeft`), surfaced today by the Combat tab's Clutches card with a provenance chip and tick seek. Highlight detection must **consume this table, never fork it** (AGENTS canonical-homes rule).
+- **Clutches:** the canonical detector already exists — `src/internal/analytics/clutches.go` writes the `clutches` table (`StartTick`/`EndTick`/`KillTicks`/`ReplayAnchor`/`Won`), surfaced today by the Combat tab's Clutches card with a provenance chip and tick seek. Highlight detection must **consume this table, never fork it** (AGENTS canonical-homes rule).
 - **No-scopes:** `events.noscope` is stored per kill (extract pairs the raw `player_death` payload), plus `events.weapon`. The frontend already has the scoped-sniper gate twin (`renderer.js` `NOSCOPE_WEAPONS` = AWP/SSG 08/SCAR-20/G3SG1) and the `EventFlags.svelte` `NS` badge — a highlight rule is a one-line predicate over stored rows.
 - **Aces:** `player_stats.five_k` (and `four_k`) exist but are per-match counts with no tick. The tick needs a small read-side derivation: kills grouped by `(round, attacker)` from `events` — the exact-tier semantics live in extract's `buildMultiKills` / CS2.md "Multi-kill columns" and must be reused, not re-expressed.
 - Kill flags generally (`wallbang`, `through_smoke`, `attacker_blind`, `attacker_inair`, `headshot`, `distance`) are stored per kill — free future highlight seeds.

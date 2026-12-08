@@ -13,7 +13,7 @@ import (
 // is the trend's (known patches ascending, unknown patch last, then
 // extracted_at, then match id), then round and start_tick.
 var profileClutchesSQL = `WITH ms AS (SELECT DISTINCT ps.match_id AS match_id FROM player_stats ps JOIN matches m ON m.id = ps.match_id WHERE ps.steam_id = :steam_id AND m.extracted_at IS NOT NULL AND ` + HumanOnlyBySteamID(":steam_id") + `), ` + ClutchSetFold("ms") + `
-SELECT c.match_id, COALESCE(strftime('%Y-%m-%d', mt.extracted_at), '') AS date, c.round, c.size, c.steam_id, COALESCE(c.name, '') AS name, c.start_tick, c.end_tick, c.bomb_state, c.hp_left, c.equip, c.won, c.kill_ticks
+SELECT c.match_id, COALESCE(strftime('%Y-%m-%d', mt.extracted_at), '') AS date, c.round, c.size, c.steam_id, COALESCE(c.name, '') AS name, c.start_tick, c.end_tick, c.bomb_state, c.equip, c.won, c.kill_ticks
 FROM clutch c JOIN matches mt ON mt.id = c.match_id
 WHERE c.steam_id = :steam_id
 ORDER BY (mt.patch_version = 0) ASC, mt.patch_version ASC, mt.extracted_at ASC, mt.id ASC, c.round ASC, c.start_tick ASC`
@@ -33,7 +33,7 @@ func (s *Store) GetProfileClutches(steamID string) ([]models.ProfileClutch, erro
 		var r models.ProfileClutch
 		var won int
 		if err := rows.Scan(&r.MatchID, &r.Date, &r.Round, &r.Size, &r.SteamID, &r.Name, &r.StartTick, &r.EndTick,
-			&r.BombState, &r.HPLeft, &r.Equip, &won, &r.KillTicks); err != nil {
+			&r.BombState, &r.Equip, &won, &r.KillTicks); err != nil {
 			return nil, fmt.Errorf("couldn't load the profile clutches: %w", err)
 		}
 		r.Won = won != 0

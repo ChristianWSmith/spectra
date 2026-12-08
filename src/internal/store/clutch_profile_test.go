@@ -62,7 +62,7 @@ func TestGetProfileClutchesOrdersAcrossMatches(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetProfileClutches B: %v", err)
 	}
-	if len(b) != 3 || b[0].Size != 1 || b[0].Won || b[0].StartTick != 300 || b[0].HPLeft != 0 {
+	if len(b) != 3 || b[0].Size != 1 || b[0].Won || b[0].StartTick != 300 {
 		t.Errorf("GetProfileClutches(B) = %+v, want three 1v1 lost clutches from tick 300", b)
 	}
 

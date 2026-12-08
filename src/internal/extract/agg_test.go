@@ -407,7 +407,7 @@ func TestDamageCappedDmgStamp(t *testing.T) {
 		victimKey: 2, victimName: "vic", victimSide: "t",
 		weapon: "AK-47", healthDamage: 60, healthDamageTaken: 60, health: 40, hitgroup: "Chest",
 	})
-	a.hurt(hurtInfo{ // 80 raw into 40 HP left → 40 credited
+	a.hurt(hurtInfo{ // 80 raw into 40 HP remaining → 40 credited
 		tick: 11, real: true,
 		attackerKey: 3, attackerName: "atk2", attackerSide: "ct",
 		victimKey: 2, victimName: "vic", victimSide: "t",
