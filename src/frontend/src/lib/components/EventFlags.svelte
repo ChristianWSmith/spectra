@@ -21,6 +21,6 @@
 </script>
 
 {#each FLAGS as [key, code, title] (code)}
-  {#if e[key]}<span class="chip flag" {title}>{code}</span>{/if}
+  {#if e[key]}<span class="chip keep-case flag" {title}>{code}</span>{/if}
 {/each}
 {#if none && !FLAGS.some(([key]) => e[key])}<span class="muted">{S.common.eventFlagsNone}</span>{/if}

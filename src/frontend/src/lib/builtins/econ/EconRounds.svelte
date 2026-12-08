@@ -419,7 +419,7 @@
             </td>
             <td>
               {#if winnerSide(r)}
-                <span class="chip side {winnerSide(r)}">{winnerSide(r).toUpperCase()}</span>
+                <span class="chip keep-case side {winnerSide(r)}">{winnerSide(r).toUpperCase()}</span>
               {/if}
               <WinnerCell name={winnerName(r)} team={winnerTeam(r)} winner={r.winner} />
             </td>

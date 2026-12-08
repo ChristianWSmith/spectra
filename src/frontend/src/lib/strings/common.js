@@ -205,7 +205,7 @@ export const common = {
   playerCardNoStateTitle: 'No player state for this match', // the whole-card tooltip when no state stream exists
   playerCardFollowTitle: 'Camera follows this player', // the follow marker's tooltip
   playerCardDeadTitle: 'Dead — showing last-known state', // the DEAD chip's tooltip
-  playerCardDeadLabel: 'DEAD', // the DEAD chip's text
+  playerCardDeadLabel: 'dead', // the DEAD chip's text
   playerCardNoStreamTitle: 'This replay has no player state stream', // the "no state" marker's tooltip
   playerCardNoStateLabel: 'no state', // the "no state" marker's text
   playerCardMuteLabel: 'Mute {name}', // the mute button's aria-label (fill: name = the player)
