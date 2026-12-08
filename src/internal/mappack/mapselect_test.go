@@ -36,8 +36,8 @@ func TestSelectMapsIsPoolPlusExtractedPlusOnMinusOff(t *testing.T) {
 }
 
 func TestSelectMapsWithoutPoolIsExtractedPlusOn(t *testing.T) {
-	got := SelectMaps(nil, []string{"de_c"}, []string{"cs_office"}, nil)
-	if want := []string{"cs_office", "de_c"}; !reflect.DeepEqual(got, want) {
+	got := SelectMaps(nil, []string{"de_c"}, []string{"de_nuke"}, nil)
+	if want := []string{"de_c", "de_nuke"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("selection = %v, want %v", got, want)
 	}
 }
@@ -65,12 +65,12 @@ func TestToggleMapDeltaKeepsOnlyDifferences(t *testing.T) {
 		t.Fatalf("back to default: on=%v off=%v, want none", on, off)
 	}
 	// Default off (not in the pool): turning it on records an on delta.
-	on, off = ToggleMapDelta(nil, nil, false, "cs_office", true)
-	if !reflect.DeepEqual(on, []string{"cs_office"}) || len(off) != 0 {
+	on, off = ToggleMapDelta(nil, nil, false, "de_nuke", true)
+	if !reflect.DeepEqual(on, []string{"de_nuke"}) || len(off) != 0 {
 		t.Fatalf("on a default-off map: on=%v off=%v", on, off)
 	}
 	// Turning on then off again removes the delta.
-	on, off = ToggleMapDelta(on, off, false, "cs_office", false)
+	on, off = ToggleMapDelta(on, off, false, "de_nuke", false)
 	if len(on) != 0 || len(off) != 0 {
 		t.Fatalf("back to default off: on=%v off=%v, want none", on, off)
 	}

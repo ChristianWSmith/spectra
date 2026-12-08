@@ -128,3 +128,68 @@ func parseActiveDutyPoolForTest(data []byte) ([]string, error) {
 	}
 	return activeDutyPool(groups), nil
 }
+
+// TestCompetitiveGroupsDropsNonDefuseMaps: a non-defuse map in the competitive
+// template (a cs_ group) is never returned, in either pool.
+func TestCompetitiveGroupsDropsNonDefuseMaps(t *testing.T) {
+	const body = `"GameModes.txt"
+{
+	"templates#include"
+	{
+		"competitive"
+		{
+			"mg_de_alpha"		"1"
+			"mg_cs_office"		"2"
+		}
+	}
+	"mapgroups"
+	{
+		"mg_de_alpha"
+		{
+			"grouptype"		"active"
+			"maps"
+			{
+				"de_alpha"	""
+			}
+		}
+		"mg_cs_office"
+		{
+			"grouptype"		"reserves"
+			"maps"
+			{
+				"cs_office"	""
+				"de_office"	""
+			}
+		}
+	}
+}
+`
+	groups, err := parseCompetitiveGroups([]byte(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var all []string
+	for _, g := range groups {
+		all = append(all, g.Maps...)
+	}
+	if want := []string{"de_alpha", "de_office"}; !reflect.DeepEqual(sortedStrings(all), want) {
+		t.Errorf("maps = %v, want %v", all, want)
+	}
+	if got := activeDutyPool(groups); !reflect.DeepEqual(got, []string{"de_alpha"}) {
+		t.Errorf("pool = %v, want de_alpha", got)
+	}
+}
+
+// TestIsMapNameIsTheDefuseRule pins the predicate table.
+func TestIsMapNameIsTheDefuseRule(t *testing.T) {
+	cases := map[string]bool{
+		"de_dust2": true, "de_ancient_2": true, "de_": false, "de_Dust2": false,
+		"cs_office": false, "cs_italy": false, "ar_shoots": false, "de-dust2": false,
+		"de_dust2.vpk": false, "workshop/123/de_foo": false, "": false,
+	}
+	for name, want := range cases {
+		if got := IsMapName(name); got != want {
+			t.Errorf("IsMapName(%q) = %v, want %v", name, got, want)
+		}
+	}
+}

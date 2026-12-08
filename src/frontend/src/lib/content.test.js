@@ -18,8 +18,8 @@ test('a map the install does not offer names its missing radar and zone data, an
 });
 
 test('a map the install offers but that is not extracted says to turn it on under Maps', () => {
-  const text = contentNoticeText({ kind: 'map', name: 'cs_office', missing: true });
-  assert.match(text, /cs_office/);
+  const text = contentNoticeText({ kind: 'map', name: 'de_nuke', missing: true });
+  assert.match(text, /de_nuke/);
   assert.match(text, /Turn it on under Maps/);
 });
 

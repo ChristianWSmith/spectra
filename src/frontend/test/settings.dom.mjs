@@ -307,7 +307,7 @@ bindings.MapPackService.GetMapChoices = () =>
     selected: 1,
     maps: [
       { name: 'de_mirage', activeDuty: true, offered: true, extracted: true, selected: true },
-      { name: 'cs_italy', activeDuty: false, groupType: 'hostage', offered: true, extracted: false, selected: false },
+      { name: 'de_overpass', activeDuty: false, groupType: 'reserves', offered: true, extracted: false, selected: false },
     ],
   });
 bindings.MapPackService.SetMapsSelected = () => Promise.resolve();

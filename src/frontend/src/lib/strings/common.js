@@ -164,7 +164,6 @@ export const common = {
   mapChoiceFilter: 'Filter maps',
   mapChoiceData: 'data',
   mapChoiceNotOffered: 'not in this install',
-  mapChoiceHostage: 'hostage',
   mapChoiceNone: 'Select at least one map to read.',
   mapChoiceApplies: 'Applies at the next read. Turning a map off keeps its data.',
   mapDataName: 'Map data', // radar images + the map shapes for sight-line checks

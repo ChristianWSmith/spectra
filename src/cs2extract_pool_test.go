@@ -20,12 +20,12 @@ var testSelection = mapSelection{
 // outside the Active Duty pool that fails to extract is a note, and the run's
 // errors stay empty.
 func TestNonPoolFailureIsANoteNotAnError(t *testing.T) {
-	failed, notes := splitPoolFailures([]string{"cs_office: unknown format"}, testSelection.Pool, nil)
+	failed, notes := splitPoolFailures([]string{"de_nuke: unknown format"}, testSelection.Pool, nil)
 	if len(failed) != 0 {
 		t.Errorf("non-pool failure became an error: %v", failed)
 	}
-	if len(notes) != 1 || !strings.Contains(notes[0], "cs_office") {
-		t.Errorf("notes = %v, want one note naming cs_office", notes)
+	if len(notes) != 1 || !strings.Contains(notes[0], "de_nuke") {
+		t.Errorf("notes = %v, want one note naming de_nuke", notes)
 	}
 }
 
@@ -51,7 +51,7 @@ func TestActiveDutyFailureStaysAnErrorWhenRemembered(t *testing.T) {
 // TestRememberedMapFailureIsANote pins the fallback: a map the user already has
 // outside Active Duty, whose re-extract fails, keeps its previous data.
 func TestRememberedMapFailureIsANote(t *testing.T) {
-	failed, notes := splitPoolFailures([]string{"cs_italy: parse error"}, testSelection.Pool, []string{"cs_italy"})
+	failed, notes := splitPoolFailures([]string{"de_overpass: parse error"}, testSelection.Pool, []string{"de_overpass"})
 	if len(failed) != 0 || len(notes) != 1 || !strings.Contains(notes[0], "previous data kept") {
 		t.Errorf("failed = %v notes = %v, want a previous-data note only", failed, notes)
 	}
@@ -91,7 +91,7 @@ func TestNoReadableMapIsAnErrorInPlainWords(t *testing.T) {
 	if err := data.EnsureDirs(); err != nil {
 		t.Fatal(err)
 	}
-	sel := mapSelection{Pool: nil, Selected: []string{"cs_office"}}
+	sel := mapSelection{Pool: nil, Selected: []string{"de_nuke"}}
 	rep := runCS2Extraction(t.TempDir(), sel, nil, nil)
 	if !rep.Failed(stepNameMapPacks) {
 		t.Fatalf("no readable map passed: %+v", rep.Steps)

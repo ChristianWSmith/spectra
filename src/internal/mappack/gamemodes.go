@@ -8,14 +8,13 @@ import (
 	"sort"
 )
 
+// defuseMapPattern is the defuse rule on a map's base name: Spectra supports
+// defuse maps only, and every such map name starts with de_.
+var defuseMapPattern = regexp.MustCompile(`^de_[a-z0-9_]+$`)
+
 // gamemodesPath is the KeyValues file in pak01 that defines the game modes,
 // the competitive queue's map template and every map group.
 const gamemodesPath = "gamemodes.txt"
-
-// mapNamePattern is the sanity limit on names read from the install: anything
-// else in the file is ignored, so a malformed or hostile entry never becomes a
-// map name.
-var mapNamePattern = regexp.MustCompile(`^(de|cs)_[a-z0-9_]+$`)
 
 // MapGroup is one map group the "competitive" template of gamemodes.txt
 // names: its key, its grouptype ("active", "reserves", "hostage", ...) and its
@@ -30,7 +29,7 @@ type MapGroup struct {
 // template of a gamemodes.txt body, sorted by group key. The template is the
 // Competitive queue's map list; it references each group by its mapgroups
 // key. Groups outside the template (stale or variant groups) are never
-// returned. The maps of each group are sorted and pass mapNamePattern.
+// returned. The maps of each group are sorted and pass IsMapName.
 func parseCompetitiveGroups(data []byte) ([]MapGroup, error) {
 	root, err := parseKV(data)
 	if err != nil {
@@ -56,7 +55,7 @@ func parseCompetitiveGroups(data []byte) ([]MapGroup, error) {
 		mg := MapGroup{Name: groupName, GroupType: gt}
 		maps, _ := g["maps"].(map[string]kvValue)
 		for m := range maps {
-			if mapNamePattern.MatchString(m) {
+			if IsMapName(m) {
 				mg.Maps = append(mg.Maps, m)
 			}
 		}
@@ -174,9 +173,12 @@ func sortedSet(set map[string]bool) []string {
 	return out
 }
 
-// IsMapName reports whether name passes the sanity limit on map names read
-// from an install (^(de|cs)_[a-z0-9_]+$). It does not check the install.
-func IsMapName(name string) bool { return mapNamePattern.MatchString(name) }
+// IsMapName is the one gate on map names: the defuse rule (^de_[a-z0-9_]+$).
+// Spectra supports defuse maps only, so a name that fails it is never offered,
+// extracted or read. A name read from the install that fails it is ignored, so
+// a malformed or hostile entry never becomes a map name. It does not check the
+// install.
+func IsMapName(name string) bool { return defuseMapPattern.MatchString(name) }
 
 // MapAllowed reports whether a map may be read from this install: a
 // sanity-checked name with its own VPK in the install. It is the one guard the

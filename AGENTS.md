@@ -266,7 +266,7 @@ paths (everything else) — resolve project paths against `src/`.
 | `internal/floorlearn` | confirms floors from match position samples (`Confirm`, `Resolve`), the background scan (`Service`: one match at a time, a work token, yields to imports, rescans only when a map's floor hash changes) and the `/api/elevation/<map>` document (`elevation.go` is the route) |
 | `internal/data` | XDG data-dir paths (db, per-match sidecars, tmp) |
 | `internal/integration` | golden-demo acceptance test (repo-root `golden/de_cache.dem.zst`, skip-if-absent/pointer, `-update` fixture regen) |
-| `internal/mappack/mapselect.go` + `src/mapselection.go` | the map list: `ProbeMaps` (the competitive template's groups, read from the install; no map list in the code), `SelectMaps` = (pool ∪ on-disk ∪ on) − off, and the user's deltas in prefs (`mappack_maps_on` / `mappack_maps_off`). `MapChoices.svelte` is the one UI for it (first-run prompt and Settings). |
+| `internal/mappack/mapselect.go` + `src/mapselection.go` | the map list: `ProbeMaps` (the competitive template's groups, read from the install; no map list in the code), `SelectMaps` = (pool ∪ on-disk ∪ on) − off, `ProbeMaps` offers only the competitive template's groups (defuse maps only: `mappack.IsMapName`, the `^de_[a-z0-9_]+$` rule), and the user's deltas in prefs (`mappack_maps_on` / `mappack_maps_off`). `MapChoices.svelte` is the one UI for it (first-run prompt and Settings). |
 | `internal/mappack` | CS2 radar extraction: Steam install detection → VPK v2 reader → vtex_c decode → map packs in the data dir (never ships Valve IP — PRODUCT.md; see `mappackservice.go` + `frontend/public/maps/README.md`) |
 | `cmd/cs2find` + `internal/mappack/devtool.go` | the in-repo dev tool `cs2find` — READ-ONLY search/decode of the local CS2 install and dump of the canonical tables; engine sits beside the mappack internals (no export churn, never a second decoder) |
 | `prefs.go` | preference keys + window-size helpers (backed by the v3 `kvstore` service) |
@@ -675,7 +675,8 @@ Canonical homes (extend these, don't fork them):
 | Metric save gate | `internal/metrics` `CheckRawSave` (over `GateSQL`; `metricservice.go` forwards to it) — THE one validation (one read-only statement, no `CREATE VIEW`, every table on the metric-readable allowlist, touched tables derived), shared by the Builder's live check, save, preview and sweep; no call site re-validates |
 | Round-grain statistics | Round-grain statistics are metrics keyed by round (owner ruling 2026-11-18). Round records (`player_round_stats` read through the one `getPlayerRounds` fetch) are displayed as records; a side with no player rows in a round shows a dash, never a guessed 0 |
 
-- **Domain rules live in one place:** side-parity arithmetic in
+- **Domain rules live in one place:** the defuse-map rule (`mappack.IsMapName`,
+  `^de_[a-z0-9_]+$`) is the one gate on map names; side-parity arithmetic in
   `internal/rules` (frontend twin `lib/sideparity.js`, both pinned to
   `internal/rules/testdata/sideparity.json`); the trade window in the analytics pass
   (`analytics.Compute` recomputes `player_stats.trade_kills`); the eco
