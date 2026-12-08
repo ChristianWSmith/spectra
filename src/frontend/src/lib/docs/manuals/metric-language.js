@@ -205,6 +205,8 @@ The built-in list grows with each release, so this chapter does not count it.`,
 | \`{{SUBJECT_RATIO:num:den}}\` | the ratio of two stored metrics for each subject |
 | \`{{DIM_SUM:name}}\`, \`{{DIM_RATIO:num:den}}\` | the sum, and the ratio of two sums, of a stored metric for each \`dim\` |
 | \`{{SIDE_JOIN:alias:src:col}}\` | joins the player-side row for \`src.col\`, under the name \`alias\` |
+| \`{{SIDE_CLASS_JOIN:alias:src}}\` | joins the side-class row (\`round_side_classes\`, with its class and team) of a player-side row \`src\`, under the name \`alias\` |
+| \`{{TEAM_ROUND_UTIL:agg}}\` | the whole team-by-round statement of a utility aggregate \`agg\` over the throw row \`ue\`: one row per team and round, 0 included, humans only |
 | \`{{HUMAN:col}}\`, \`{{HUMAN:col:key}}\` | a guard that keeps only humans, on a SteamID column |
 | \`{{ROLLUP_HUMAN_CLOSE:col}}\` | the close of a per-match rollup, with the humans-only guard on \`col\` |
 | \`{{MATCH_ROUNDS:alias}}\` | the number of rounds in the match named \`alias\` |

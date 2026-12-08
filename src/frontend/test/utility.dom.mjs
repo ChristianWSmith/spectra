@@ -168,16 +168,46 @@ const SUMMARY_METRIC_NAMES = [
   'match_util_dmg', 'match_util_flash_ms', 'match_flashed_times', 'team_flashes', 'team_flash_time',
   'match_unused_smoke_total', 'match_unused_he_total', 'match_unused_molotov_total',
   'match_unused_incendiary_total', 'match_unused_decoy_total', 'match_unused_utility_total',
+  'team_round_util_damage', 'team_round_util_blind_ms', 'team_round_smokes_thrown',
 ];
+// The team-by-round metrics (the Go statements' counting over the throw rows): the value of one throw.
+const TEAM_ROUND_VALUE = {
+  team_round_util_damage: (r) => r.damage,
+  team_round_util_blind_ms: (r) => r.flashMsTotal,
+  team_round_smokes_thrown: (r) => (r.kind === 'smoke' ? 1 : 0),
+};
+// One metric's rows over every round: subject = the roster side (the team's final side), dim = the round.
+function teamRoundRows(name) {
+  const side = new Map(scoreboard.map((p) => [p.steamId, p.side]));
+  const out = [];
+  for (const round of rounds) {
+    for (const key of ['ct', 't']) {
+      let value = 0;
+      for (const r of rows) if (r.round === round.number && side.get(r.thrower) === key) value += TEAM_ROUND_VALUE[name](r);
+      out.push({ subjectKey: key, dim: String(round.number), value });
+    }
+  }
+  return out;
+}
 const SUMMARY_METRICS = SUMMARY_METRIC_NAMES.map((name, i) => ({
-  id: 1001 + i, name, title: name, scope: name.startsWith('team_') ? 'team' : 'match',
+  id: 1001 + i, name, title: name, scope: name.startsWith('team_') && !name.startsWith('team_round_') ? 'team' : 'match',
   format: '', doc: '', origin: 'builtin', expr: '', shortName: '', denominator: '', pluginId: '',
 }));
 const reads = {
   listMetrics: async () => SUMMARY_METRICS,
   // The summary's metrics are stored and fresh for the match: each row has one value per roster player.
-  getMetricValuesForMatch: async (matchId, metricIds) =>
-    metricIds.flatMap((metricId) => scoreboard.map((p) => ({ metricId, subjectKey: p.steamId, value: 1, valueKey: '' }))),
+  // The team-by-round metrics the charts read have one row per (team's final side, round), 0 included.
+  // __metricGate (section O) holds the team-by-round reads until its test opens it, to pin the charts' first paint.
+  // __metricGate (section O) holds the team-by-round reads until its test opens it, to pin the charts' first paint.
+  getMetricValuesForMatch: async (matchId, metricIds) => {
+    const defOf = (metricId) => SUMMARY_METRICS.find((m) => m.id === metricId);
+    if (metricIds.some((id) => defOf(id) && TEAM_ROUND_VALUE[defOf(id).name]) && globalThis.__metricGate) await globalThis.__metricGate();
+    return metricIds.flatMap((metricId) => {
+      const def = defOf(metricId);
+      if (def && TEAM_ROUND_VALUE[def.name]) return teamRoundRows(def.name).map((x) => ({ metricId, ...x, valueKey: '' }));
+      return scoreboard.map((p) => ({ metricId, subjectKey: p.steamId, value: 1, valueKey: '' }));
+    });
+  },
   getMetricValuesForRound: async () => [],
   getMetricValuesForPlayer: async () => [],
   getMetricComputeState: async () => [],
@@ -692,8 +722,8 @@ check(
 );
 await setKinds(['he']);
 check(
-  'no blind time in the filter → the blind card hides entirely (no placeholder line) while the damage chart still draws',
-  !$('.util-card-blind') &&
+  'the charts are the match, not the filter: a kind filter with no blind time leaves the blind card drawn (no placeholder)',
+  !!$('.util-card-blind') &&
     !root.textContent.includes('No blind time in this selection.') &&
     !!$('.util-card-damage'),
   `blind=${!!$('.util-card-blind')} damage=${!!$('.util-card-damage')}`,
@@ -701,7 +731,7 @@ check(
 // CR3-052: every kind starts checked, so checking all of them again is the no-filter state.
 await setKinds(['flash', 'he', 'smoke']);
 check(
-  'clearing the filter (every kind checked again) brings the blind-time card back as a chart',
+  'clearing the filter (every kind checked again) leaves the blind-time chart drawn',
   !!$('.util-card-blind .plot[role="img"]'),
   $('.util-card-blind') ? 'card present' : 'no card',
 );
@@ -725,11 +755,11 @@ throwerSel.value = 'C';
 throwerSel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
 await sleep();
 check(
-  'no grenades in the filter → its own line, both summary cards hide, and the retired "Turn on a round" copy never renders',
+  'no grenades in the filter → its own line, the summary charts stay (they are the match), and the retired "Turn on a round" copy never renders',
   ($('.util-throwlog')?.textContent || '').includes('No grenades match the current filters.') &&
     $$('.util-nade').length === 0 &&
-    !$('.util-card-damage') &&
-    !$('.util-card-blind') &&
+    !!$('.util-card-damage') &&
+    !!$('.util-card-blind') &&
     !($('.util-throwlog')?.textContent || '').includes('Turn on a round'),
   ($('.util-throwlog')?.textContent || '').replace(/\s+/g, ' ').slice(0, 160),
 );
@@ -847,7 +877,7 @@ console.log('O. first paint: the frame draws at once, and each read fills in its
     const p = new Promise((r) => (open = r));
     return { p, open };
   };
-  const gates = { util: gateOf(), rounds: gateOf(), match: gateOf(), teams: gateOf(), roster: gateOf() };
+  const gates = { util: gateOf(), rounds: gateOf(), match: gateOf(), teams: gateOf(), roster: gateOf(), metric: gateOf() };
   const gateKey = (sql) =>
     /FROM utility_events/.test(sql) ? 'util'
     : /FROM rounds/.test(sql) ? 'rounds'
@@ -859,13 +889,14 @@ console.log('O. first paint: the frame draws at once, and each read fills in its
     const k = gateKey(sql);
     if (k) await gates[k].p;
   };
+  globalThis.__metricGate = () => gates.metric.p;
   const held = await show();
   check('O the frame is drawn with its throw log and filters, with no load-busy',
     !!held.querySelector('.util-throwlog .util-filters') && held.querySelectorAll('.load-busy').length === 0,
     String(held.querySelector('.load-busy')?.className));
   check('O the throw log shows a pending marker, not the "no grenades" note, while its read is held',
     !!held.querySelector('.util-throwlog .pending-dot') && !held.textContent.includes('No grenades match'));
-  check('O the two bar charts reserve their cards with pending markers while the grenades are held',
+  check('O the two bar charts reserve their cards with pending markers while their stored values are held',
     !!held.querySelector('.util-card-damage .pending-dot') && !!held.querySelector('.util-card-blind .pending-dot'));
   check('O the summary table draws its frame (metric rows) before its roster arrives',
     !!held.querySelector('table.utility-summary') && held.querySelectorAll('table.utility-summary tbody th.metric-label').length > 0);
@@ -877,11 +908,13 @@ console.log('O. first paint: the frame draws at once, and each read fills in its
   gates.match.open();
   gates.teams.open();
   gates.roster.open();
+  gates.metric.open();
   await settle();
   check('O every section is filled in once all five reads land: no pending marker left',
     held.querySelectorAll('.pending-dot').length === 0, String(held.querySelectorAll('.pending-dot').length));
   check('O the held frame has no load-busy after the reads land', held.querySelectorAll('.load-busy').length === 0);
   globalThis.__utilityGate = null;
+  globalThis.__metricGate = null;
 }
 
 console.log('K. a route request (openUtilityLog): ?kinds=smoke&round=13 opens the log filtered, round 13 expanded');

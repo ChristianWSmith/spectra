@@ -1,11 +1,14 @@
 <script>
-  import { PendingDot } from 'spectra/helpers';
-  import { groupBy, sideBySteam, S, EChart, chartToken, colorblindOn, teamBarItemStyle, teamKeyAt, teamClass, openUtilityLog, roundCutClasses } from 'spectra/helpers';
+  import { Slot, S, EChart, chartToken, colorblindOn, teamBarItemStyle, teamKeyAt, teamClass, openUtilityLog, roundCutClasses, readDimUnitAsReady, dimPres, PENDING_UNIT, progressive, whileCurrent } from 'spectra/helpers';
   // Utility per-round bars, one card per measure: `measure` is 'damage' (utility
   // damage), 'blind' (blind time) or 'smokes' (smokes thrown). One bar per team per round, its colour the
-  // team (lime or magenta, owner ruling R5); the colourblind mode adds a stripe to team-b. The card hides when the
-  // filtered throws have nothing to draw. The bars are an EChart over every round of the
-  // match, so the round ribbon under each chart shares their round axis.
+  // team (lime or magenta, owner ruling R5); the colourblind mode adds a stripe to team-b. The bars are the
+  // stored team-by-round metric of the measure (team_round_util_damage, team_round_util_blind_ms,
+  // team_round_smokes_thrown: subject = the team's final side, dim = round), read for the whole match: the
+  // view sums nothing, and the throw log's filters do not reach the charts. A round the read has no row for
+  // draws no bar. The card hides when the match has nothing to draw; a read still pending, or not fresh with
+  // no value, shows its state instead. The bars are an EChart over every round of the match, so the round
+  // ribbon under each chart shares their round axis.
   import {
     fmtMs,
     roundIndexLabel,
@@ -16,15 +19,15 @@
     spectra,
     context,
     measure = 'damage',
-    rows = [],
     rounds = [],
-    players = [],
     names = { ct: S.match.summaryTeam1, t: S.match.summaryTeam2 },
     sideSwitches = 0,
-    pending = false,
   } = $props();
 
   const MEASURE = $derived(measure);
+  const METRIC = $derived(
+    MEASURE === 'damage' ? 'team_round_util_damage' : MEASURE === 'smokes' ? 'team_round_smokes_thrown' : 'team_round_util_blind_ms',
+  );
   const COPY = $derived(
     MEASURE === 'damage'
       ? {
@@ -54,7 +57,6 @@
   );
 
   const rbn = $derived(roundsByNumber(rounds));
-  const teamBySteam = $derived(sideBySteam(players));
   // Team colours (owner ruling R5): the bars and legend are per TEAM, never per side.
   const clsCT = teamClass('ct');
   const clsT = teamClass('t');
@@ -70,12 +72,6 @@
   // Colourblind mode: team-b's bars are striped (a decal) and the legend below names the teams.
   const CB = $derived(colorblindOn());
 
-  function amount(r) {
-    if (MEASURE === 'damage') return r.damage || 0;
-    if (MEASURE === 'smokes') return r.kind === 'smoke' ? 1 : 0;
-    return r.flashMsTotal || 0;
-  }
-
   function valueText(v) {
     return MEASURE === 'blind' ? fmtMs(v) + COPY.unit : v + COPY.unit;
   }
@@ -88,18 +84,21 @@
     return roundIndexLabel(rbn.get(round) ?? round);
   }
 
-  const groups = $derived.by(() => {
-    const m = groupBy(rows, (r) => r.round);
-    return [...m.entries()].sort((a, b) => a[0] - b[0]);
-  });
+  // The stored values of this card's metric for the match, read untracked (the frame never waits on it).
+  // Its rows are per (team, round): a missing row is no data, never a zero.
+  let unit = $state(PENDING_UNIT);
+  $effect(() =>
+    whileCurrent((isCurrent) => {
+      const matchId = context.matchId;
+      unit = PENDING_UNIT;
+      if (matchId == null) return;
+      const reads = progressive({ isCurrent });
+      reads.add('values', () => readDimUnitAsReady(spectra, METRIC), { apply: (u) => (unit = u) });
+    }),
+  );
 
-  // Every round of the match, in order: the round ribbon's axis. A round with no throws in the
-  // filter keeps its slot with empty bars.
-  const roundNumbers = $derived.by(() => {
-    const set = new Set(rounds.map((r) => r.number));
-    for (const [round] of groups) set.add(round);
-    return [...set].sort((a, b) => a - b);
-  });
+  // Every round of the match, in order: the round ribbon's axis.
+  const roundNumbers = $derived([...new Set(rounds.map((r) => r.number))].sort((a, b) => a - b));
 
   // The round ribbon under the chart (the Economy curve's pattern, EconCurve's strip): one button
   // per round on the chart's own category axis, cut corner to corner (the shared .rcut look,
@@ -118,33 +117,24 @@
   // A round button opens the throw log filtered to this card's grenades, with the round expanded.
   const openRound = (round) => openUtilityLog(spectra, context.matchId, { kinds: LOG_KINDS, round });
 
+  // One team's stored value in one round: a number, or null where the read has no row (no bar).
+  function valueOf(team, round) {
+    const p = dimPres(unit, team, String(round));
+    return p.kind === 'value' ? Number(p.value) || 0 : null;
+  }
+
   const bars = $derived.by(() => {
-    const per = groups.map(([round, list]) => {
-      let ct = 0;
-      let t = 0;
-      for (const r of list) {
-        const team = teamBySteam.get(r.thrower) || '';
-        if (team === 'ct') ct += amount(r);
-        else if (team === 't') t += amount(r);
-      }
-      return { round, ct, t };
-    });
+    const per = roundNumbers.map((round) => ({ round, ct: valueOf('ct', round), t: valueOf('t', round) }));
     let max = 0;
-    for (const p of per) max = Math.max(max, p.ct, p.t);
+    for (const p of per) max = Math.max(max, p.ct ?? 0, p.t ?? 0);
     return { per, max: max || 1, any: max > 0 };
   });
 
-  // The per-round team totals on the shared axis (0 where a round has no throws).
+  // The per-round team values on the shared axis (null, no bar, where a round has no row).
   const series = $derived.by(() => {
-    const byRound = new Map(bars.per.map((p) => [p.round, p]));
-    const cts = [];
-    const ts = [];
-    for (const round of roundNumbers) {
-      const p = byRound.get(round);
-      cts.push(p ? p.ct : 0);
-      ts.push(p ? p.t : 0);
-    }
-    // The max bar carries its value label: the first team bar that reaches the max, as before.
+    const cts = bars.per.map((p) => p.ct);
+    const ts = bars.per.map((p) => p.t);
+    // The max bar carries its value label: the first team bar that reaches the max.
     let maxAt = null;
     for (let i = 0; i < roundNumbers.length && maxAt === null; i++) {
       if (cts[i] === bars.max) maxAt = { team: 'ct', i };
@@ -183,10 +173,10 @@
 
 </script>
 
-{#if pending}
+{#if unit.pending || (unit.state !== 'fresh' && unit.map.size === 0)}
   <div class={COPY.panelClass}>
     <h2>{COPY.heading}</h2>
-    <PendingDot box />
+    <Slot read={unit.pending ? undefined : { state: unit.state, value: null, error: unit.error }} box={true} />
   </div>
 {:else if bars.any}
   <div class={COPY.panelClass}>

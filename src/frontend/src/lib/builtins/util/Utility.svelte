@@ -13,10 +13,10 @@
     "SELECT tick, detail_json FROM events WHERE match_id = :match_id AND kind = 'grenade_throw'";
 
   // Utility view: the grenades, rounds, roster and match facts, loaded once. The
-  // log and the two bar charts mount with this frame's context and the same data;
-  // the charts get the rows the filters leave.
+  // log mounts with this frame's context and the same data; the three bar charts read their stored
+  // match metrics, so the filters leave them alone.
   // `sub` (owner ruling R-SUB, the Match Utility tab's sub-tab): the one panel to show, 'log',
-  // 'charts' (the damage and blind-time charts together) or 'summary'. Null shows all of them.
+  // 'charts' (the three bar charts together) or 'summary'. Null shows all of them.
   // expandRound / kinds: the route's request from a chart's bar (?round=N&kinds=a,b, openUtilityLog): the
   // round the log expands and scrolls to, and the grenade types it shows. Both belong to the log sub-tab.
   let { spectra, context, back = '', filters = null, onfilters = null, sub = null, expandRound = null, kinds = null } = $props();
@@ -148,11 +148,6 @@
     }),
   );
 
-  // The throws the kind and thrower filters leave: what the two charts draw.
-  const filtered = $derived(
-    view.rows.filter((r) => !filt.kindOff.includes(r.kind) && (filt.throwerF === '' || r.thrower === filt.throwerF)),
-  );
-
   // The log's expanded rounds (rowexpand.js: one at a time, the shared default). Kept here, not in the
   // log, so an open round survives the log being hidden and shown again.
   let open = $state([]);
@@ -205,36 +200,27 @@
         name="match-utility-damage"
         props={{
           measure: 'damage',
-          rows: filtered,
           rounds: view.rounds,
-          players: view.players,
           names: view.names,
           sideSwitches: view.sideSwitches,
-          pending: utilPending,
         }}
       />
       <spectra.Child
         name="match-utility-blind"
         props={{
           measure: 'blind',
-          rows: filtered,
           rounds: view.rounds,
-          players: view.players,
           names: view.names,
           sideSwitches: view.sideSwitches,
-          pending: utilPending,
         }}
       />
       <spectra.Child
         name="match-utility-smokes"
         props={{
           measure: 'smokes',
-          rows: filtered,
           rounds: view.rounds,
-          players: view.players,
           names: view.names,
           sideSwitches: view.sideSwitches,
-          pending: utilPending,
         }}
       />
     </div>
