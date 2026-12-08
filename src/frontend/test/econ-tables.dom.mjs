@@ -1012,8 +1012,8 @@ check(
     JSON.stringify(rdNav),
   );
 }
-// W3a loss-bonus pips: five slots per Loss cell, filled to the side's
-// stored bonus in that SIDE's colour (fixture: CT 1400 → one filled, T
+// W3a loss-bonus pips: five slots per Loss cell, filled to the team's
+// stored bonus in that TEAM's colour (fixture: CT 1400 → one filled, T
 // 1900 → two), the exact amount kept in the cell title, and the retired
 // `econ-pip` class name never resurrected (checked above).
 {
@@ -1023,15 +1023,15 @@ check(
   const filledOf = (cell, cls) =>
     cell ? [...cell.querySelectorAll('.econ-loss-pip')].filter((p) => p.classList.contains(cls)).length : -1;
   check(
-    'Loss cells render five pips, filled to the side’s bonus in the side colours (CT 1900 → 2, T 1900 → 2; derived from the round winners)',
+    'Loss cells render five pips, filled to the team’s bonus in the team colours (Alpha team-a 1900 → 2, Beta team-b 1900 → 2; round 1 Alpha held T)',
     !!ctCell &&
       !!tCell &&
       ctCell.querySelectorAll('.econ-loss-pip').length === 5 &&
       tCell.querySelectorAll('.econ-loss-pip').length === 5 &&
-      filledOf(ctCell, 'ct') === 2 &&
-      filledOf(tCell, 't') === 2 &&
-      filledOf(ctCell, 't') === 0 &&
-      filledOf(tCell, 'ct') === 0,
+      filledOf(ctCell, 'team-a') === 2 &&
+      filledOf(tCell, 'team-b') === 2 &&
+      filledOf(ctCell, 'team-b') === 0 &&
+      filledOf(tCell, 'team-a') === 0,
     `ct=${ctCell?.textContent}/${ctCell?.querySelectorAll('.econ-loss-pip').length} t=${tCell?.textContent}`,
   );
   check(
@@ -1076,9 +1076,9 @@ check(
   );
   const heads = headerTexts(table);
   check(
-    'Equip CT / Equip T were replaced by CT Deaths / T Deaths',
-    heads.includes('CT Deaths') &&
-      heads.includes('T Deaths') &&
+    'Equip CT / Equip T were replaced by the two team columns: Alpha Deaths / Beta Deaths',
+    heads.includes('Alpha Deaths') &&
+      heads.includes('Beta Deaths') &&
       !heads.some((h) => h.startsWith('Equip')),
     JSON.stringify(heads),
   );
@@ -1105,19 +1105,26 @@ check(
     }));
   };
   const d1 = deathCells(1);
+  // The team columns keep their team across the swap: Alpha's buy cell reads its side that round.
+  const sideChipOf = (n, col) => rowFor(table, n)?.children[col]?.querySelector('.chip.side')?.textContent.trim() ?? null;
   check(
-    'round 1 deaths: CT 2 · T 1 as sr-only numbers and titles (hand-computed from the per-round player rows)',
-    !!d1 && d1[0].text === '2' && d1[0].title === '2' && d1[1].text === '1' && d1[1].title === '1',
+    'the Alpha buy column reads T in round 1 and CT in round 13 (the side chip shows the side the team held)',
+    sideChipOf(1, 3) === 'T' && sideChipOf(13, 3) === 'CT',
+    `${sideChipOf(1, 3)}/${sideChipOf(13, 3)}`,
+  );
+  check(
+    'round 1 deaths by team: Alpha (held T) 1 · Beta (held CT) 2 as sr-only numbers and titles (hand-computed from the per-round player rows)',
+    !!d1 && d1[0].text === '1' && d1[0].title === '1' && d1[1].text === '2' && d1[1].title === '2',
     JSON.stringify(d1),
   );
   check(
-    'round 1 deaths draw one skull per death: CT 2 skulls, T 1 skull',
-    !!d1 && d1[0].skulls === 2 && d1[1].skulls === 1,
+    'round 1 deaths draw one skull per death: Alpha 1 skull, Beta 2 skulls',
+    !!d1 && d1[0].skulls === 1 && d1[1].skulls === 2,
     JSON.stringify(d1),
   );
   const d13 = deathCells(13);
   check(
-    'round 13 deaths: CT 1 · T 2 (side-keyed — the halftime switch swaps the columns, not the players)',
+    'round 13 deaths by team: Alpha (CT after the switch) 1 · Beta (T) 2 — each team keeps its own column across the halftime swap',
     !!d13 && d13[0].text === '1' && d13[1].text === '2' && d13[0].skulls === 1 && d13[1].skulls === 2,
     JSON.stringify(d13),
   );
@@ -1127,7 +1134,7 @@ check(
   check(
     'both death headers carry the same hover explaining what is counted',
     deathTitles.length === 2 &&
-      deathTitles.every((th) => /Deaths suffered by that side/.test(th.getAttribute('title') || '')),
+      deathTitles.every((th) => /Deaths suffered by this team/.test(th.getAttribute('title') || '')),
     JSON.stringify(deathTitles.map((th) => th.getAttribute('title'))),
   );
 }
@@ -1240,10 +1247,18 @@ console.log('E2. Economy rounds: the row expansion — one 6-column gear table, 
   const body = nt ? [...nt.tBodies[0].rows] : [];
   check('two paired rows + the totals row', body.length === 2, String(body.length));
   const p1 = cells(body[0] || document.createElement('tr'));
+  // Round 1 (sideSwitches=1, era 0): Alpha finished CT and held T; Beta held CT. The columns
+  // are teams, so the left column is Alpha (bob, T, $1,400) and the right is Beta (alice, CT, $3,600).
   check(
-    'row 1 pairs alice against bob, each with her own equipment value',
-    p1.length === 6 && p1[0] === 'alice' && p1[5] === 'bob' && p1[1] === '$3,600' && p1[4] === '$1,400',
+    'row 1 pairs bob (Alpha, held T) against alice (Beta, held CT), each with his or her own equipment value',
+    p1.length === 6 && p1[0] === 'bob' && p1[5] === 'alice' && p1[1] === '$1,400' && p1[4] === '$3,600',
     JSON.stringify(p1),
+  );
+  check(
+    'the gear names carry their team colour: Alpha’s column team-a, Beta’s team-b',
+    body[0]?.querySelector('td button.name-link')?.classList.contains('team-a') === true &&
+      [...body[0]?.querySelectorAll('td button.name-link') || []].at(-1)?.classList.contains('team-b') === true,
+    JSON.stringify([...body[0]?.querySelectorAll('td button.name-link') || []].map((b) => b.className)),
   );
   // The CT loadout is the reverse of the canonical order (the midline end is the primary):
   // utility, armor, primary, left to right; the knife and the C4 are never shown.
@@ -1252,20 +1267,26 @@ console.log('E2. Economy rounds: the row expansion — one 6-column gear table, 
   const tCell = body[0]?.querySelectorAll('td')[3];
   const ctItems = itemsOf(ctCell);
   const tItems = itemsOf(tCell);
+  // Two lines per loadout: the guns and armour first, the rest (grenades, kit, Zeus) under them.
+  // The left column reads right to left from the midline: bob's utility and Zeus sit left of his primary.
   check(
-    'alice (CT) loadout reads utility, armor, primary: the reverse of the canonical order',
-    ctItems.length === 3 && ctItems[0].includes('Flashbang') && ctItems[0].includes('×2') && ctItems[1].includes('Kevlar + Helmet') && ctItems[2].includes('AK-47'),
+    'bob (left, Alpha) loadout: the primary alone on line one, Zeus and utility under it, reading from the midline',
+    ctItems.length === 3 && ctItems[0].includes('Galil AR') && ctItems[1].includes('Smoke Grenade') && ctItems[2].includes('Zeus x27') &&
+      ctCell?.querySelectorAll('.econ-gear-line').length === 2 &&
+      ctCell?.querySelectorAll('.econ-gear-line')[0]?.querySelectorAll('.econ-gear-item').length === 1,
     JSON.stringify(ctItems),
+  );
+  check(
+    'alice (right, Beta) loadout: the primary and armour on line one, the grenades under them',
+    tItems.length === 3 && tItems[0].includes('AK-47') && tItems[1].includes('Kevlar + Helmet') && tItems[2].includes('Flashbang') && tItems[2].includes('×2') &&
+      tCell?.querySelectorAll('.econ-gear-line')[0]?.querySelectorAll('.econ-gear-item').length === 2 &&
+      tCell?.querySelectorAll('.econ-gear-line')[1]?.querySelectorAll('.econ-gear-item').length === 1,
+    JSON.stringify(tItems),
   );
   check(
     'the knife and the C4 are absent from the gear table',
     !nt.textContent.includes('Knife') && !nt.textContent.includes('C4'),
     (nt.textContent || '').replace(/\s+/g, ' ').slice(0, 200),
-  );
-  check(
-    'bob (T) loadout reads primary, secondary/Zeus, utility: Galil AR, Zeus x27, Smoke Grenade',
-    tItems.length === 3 && tItems[0].includes('Galil AR') && tItems[1].includes('Zeus x27') && tItems[2].includes('Smoke Grenade'),
-    JSON.stringify(tItems),
   );
   check(
     'the midline split is the loadout pair: each side has its three columns, headers included',
@@ -1280,7 +1301,7 @@ console.log('E2. Economy rounds: the row expansion — one 6-column gear table, 
   const tot = cells(body[1] || document.createElement('tr'));
   check(
     'the totals row: -, team total, -, -, team total, -',
-    tot.length === 6 && tot[0] === '—Team total' && tot[1] === '$3,600' && tot[2] === '—' && tot[3] === '—' && tot[4] === '$1,400' && tot[5] === '—',
+    tot.length === 6 && tot[0] === '—Team total' && tot[1] === '$1,400' && tot[2] === '—' && tot[3] === '—' && tot[4] === '$3,600' && tot[5] === '—',
     JSON.stringify(tot),
   );
   check(
@@ -1307,8 +1328,8 @@ console.log('E2. Economy rounds: the row expansion — one 6-column gear table, 
   };
   const p3 = cells(rowsOfTable(gear[0])[0] || document.createElement('tr'));
   check(
-    'round 3: bob keeps his value; a loadout of only a knife and the C4 is the dash (never a fabricated item)',
-    p3[3] === '—' && p3[4] === '$1,400',
+    'round 3: bob keeps his value; a loadout of only a knife and the C4 is the dash with no line drawn (never a fabricated item)',
+    p3[2] === '—' && p3[1] === '$1,400' && rowsOfTable(gear[0])[0]?.children[2]?.querySelectorAll('.econ-gear-line').length === 0,
     JSON.stringify(p3),
   );
 
@@ -1321,11 +1342,11 @@ console.log('E2. Economy rounds: the row expansion — one 6-column gear table, 
   const pad = cells(body2[0] || document.createElement('tr'));
   const tot2 = cells(body2[1] || document.createElement('tr'));
   check(
-    'round 2 pads the absent side with the dash cells',
-    pad.length === 6 && pad[3] === '—' && pad[4] === '—' && pad[5] === '—',
+    'round 2 pads the absent side (Alpha held T and is missing) with the dash cells',
+    pad.length === 6 && pad[0] === '—' && pad[1] === '—' && pad[2] === '—' && pad[4] === '$3,600',
     JSON.stringify(pad),
   );
-  check('…and its total is the dash, never a fabricated $0', tot2[4] === '—' && tot2[1] === '$3,600', JSON.stringify(tot2));
+  check('…and its total is the dash, never a fabricated $0', tot2[1] === '—' && tot2[4] === '$3,600', JSON.stringify(tot2));
 
   click(roundRow(2));
   await sleep();
@@ -1826,7 +1847,7 @@ console.log('S. per-round death columns: no stored round rows (or NULL values) �
     const trS = tableS ? rowFor(tableS, 1) : null;
     check(
       `${label}: the table renders with its death columns intact`,
-      !!tableS && headerTexts(tableS).includes('CT Deaths') && headerTexts(tableS).includes('T Deaths'),
+      !!tableS && headerTexts(tableS).includes('Alpha Deaths') && headerTexts(tableS).includes('Beta Deaths'),
       tableS ? JSON.stringify(headerTexts(tableS)) : 'no .econ-table',
     );
     // No data is the yellow dot (a metric state goes through the slot, never a dash text), never a 0.

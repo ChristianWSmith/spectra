@@ -426,9 +426,8 @@
 }
 
 /* Loss-bonus pips (W3a): the ladder's five rungs as small rounded
-   squares — filled up to the side's bonus IN THAT SIDE's colour (the
-   column IS the side: --ct for Loss CT, --t for Loss T), unfilled slots
-   neutral gray. The count comes from lib/econ.js lossPips() (never
+   squares — filled up to the team's bonus in that TEAM's colour (team-a /
+   team-b, the column's team), unfilled slots neutral gray. The count comes from lib/econ.js lossPips() (never
    re-derived here) and the exact amount stays in the cell's title. The
    class is deliberately NOT `econ-pip` — that name belongs to the
    retired yellow pistol pip (pinned gone by econ-tables.dom.mjs). */
@@ -441,12 +440,12 @@
   background: var(--border);
 }
 
-.econ-loss-pip.ct {
-  background: var(--ct);
+.econ-loss-pip.team-a {
+  background: var(--team-a);
 }
 
-.econ-loss-pip.t {
-  background: var(--t);
+.econ-loss-pip.team-b {
+  background: var(--team-b);
 }
 
 .econ-loss .chip {

@@ -3,7 +3,7 @@
   import { DataTable } from 'spectra/helpers';
   import { bySide, openReplay, matchTab, openRoundsTab, economySource, whileCurrent, progressive, errText, S } from 'spectra/helpers';
   import { EmptyNote } from 'spectra/helpers';
-  import { WinnerCell, sideAtRound } from 'spectra/helpers';
+  import { WinnerCell, sideAtRound, teamClass } from 'spectra/helpers';
   import { openRow, CONTROL_SELECTOR, toggleExpanded, seedExpanded, loadThen, openPlayer, WeaponCell } from 'spectra/helpers';
   import {
   fmtInt,
@@ -18,15 +18,20 @@
   lossPips,
   entryLoopSpan,
   DASH,
-  teamKeyAt,
   gearLoadout,
+  gearLoadoutLines,
 } from 'spectra/helpers';
 
   // Economy rounds: one row per counted round. Deaths are the stored round-grain
   // metric raw_player_round_deaths, read per round and summed per side; a round
   // with no stored value shows a dash.
+  // The table is keyed by TEAM, not by side: the two team columns are named after
+  // the teams (lib/teams.js: a team is keyed by the side it finished on, 'ct' or
+  // 't') and keep their team colour all match. Sides swap at halftime, so each
+  // round maps a team to the side it held that round (sideAtRound); a team whose
+  // side cannot be placed shows a dash, never a guessed side.
   // A row is expandable: it opens the round's gear breakdown — the loadout both
-  // sides held at freeze time end, one column per side (rowexpand.js's one-row-
+  // teams held at freeze time end, one column per team (rowexpand.js's one-row-
   // at-a-time rule). `expandRound` is the round the URL asks open (?round=N), the
   // same route state the Rounds tab's expansion is seeded from.
   // Mounted by a composer, the economy comes from it (the props below). Mounted alone (a component preview),
@@ -104,6 +109,7 @@
   // text is the same number as shown, kept for the title and the screen reader.
   // read is the cell's state object (the Slot's read): pending until the round's read settles, failed when it
   // failed (its map entry is null), no data when no side's count is stored, else the side's value.
+  // A side '' (the team's side could not be placed) has no stored count: no data.
   function deathCell(round, side) {
     const by = deaths.get(round);
     const n = !by || by[side] == null ? null : by[side];
@@ -117,7 +123,28 @@
     return { n, text: n == null ? '' : fmtInt(n), read };
   }
 
-  // --- The gear expansion: one round's loadout per side --------------------
+  // --- The team mapping -----------------------------------------------------
+
+  // The side a TEAM held in one round ('ct' | 't'), '' when the round cannot place it.
+  function sideOf(r, team) {
+    return sideAtRound(rounds, sideSwitches, r.round, team) || '';
+  }
+
+  // The team that held a SIDE in one round (keyed by its finish side), '' when unknown.
+  function teamOf(r, side) {
+    if (side !== 'ct' && side !== 't') return '';
+    const ctSide = sideAtRound(rounds, sideSwitches, r.round, 'ct');
+    if (!ctSide) return '';
+    return side === ctSide ? 'ct' : 't';
+  }
+
+  // A team's display name: the match's name for that team, the side label when the
+  // name is not known yet (the same fallback the rest of the Economy view uses).
+  function teamName(team) {
+    return (names && names[team]) || (team === 'ct' ? S.match.sideCt : S.match.sideT);
+  }
+
+  // --- The gear expansion: one round's loadout per team --------------------
 
   // SQL_GEAR: one round's freeze-end roster — each playing human's equipment
   // value (round_player_freeze_equip) with their items (round_player_freeze_gear,
@@ -196,8 +223,8 @@
     if (next.length) open = next;
   });
 
-  // gearState: one round's gear rows → the two per-side rosters and the team
-  // totals. Each roster is sorted by equipment value, HIGHEST FIRST (the owner's
+  // gearState: one round's gear rows → the two per-side rosters and the side totals.
+  // Each roster is sorted by equipment value, HIGHEST FIRST (the owner's
   // ruling) so the sides pair positionally; the totals are the sum of the SHOWN
   // rows — never round_economy.equip_value — so a bot-laden match can never
   // disagree with what is on screen. A round with no rows at all is nodata: the
@@ -227,18 +254,18 @@
     return { state: 'value', value: { ct, t, totalCT: total(ct), totalT: total(t) }, error: '' };
   }
 
-  // The paired rows of an open round: both sides zip-joined positionally, the
-  // shorter side padded with the canonical dash cells.
-  function gearPairs(v) {
-    const n = Math.max(v.ct.length, v.t.length);
-    return Array.from({ length: n }, (_, i) => ({ l: v.ct[i] || null, r: v.t[i] || null }));
+  // One team's side of a loaded round: its roster (the side's players, highest
+  // equipment first) and its total. A side that cannot be placed has no roster.
+  function teamGear(v, side) {
+    if (side !== 'ct' && side !== 't') return { roster: [], total: null };
+    return { roster: v[side], total: side === 'ct' ? v.totalCT : v.totalT };
   }
 
-  // The team each side's column belongs to AT this round (its final-side name
-  // through side parity); the side itself when the team cannot be placed.
-  function gearTeamName(side, index) {
-    const key = teamKeyAt(side, index, rows.length, sideSwitches);
-    return (key && names[key]) || side.toUpperCase();
+  // The paired rows of an open round: both teams zip-joined positionally, the
+  // shorter side padded with the canonical dash cells.
+  function gearPairs(left, right) {
+    const n = Math.max(left.length, right.length);
+    return Array.from({ length: n }, (_, i) => ({ l: left[i] || null, r: right[i] || null }));
   }
 
   function toggleGear(round) {
@@ -250,7 +277,7 @@
   function winnerName(r) {
     return roundWinnerName(rounds, sideSwitches, r.round, r.winner, names);
   }
-  // The winning team's final side (its team colour), '' when the round cannot place it.
+  // The winning team's final side (its team colour class key), '' when the round cannot place it.
   function winnerTeam(r) {
     return roundWinnerTeam(rounds, sideSwitches, r.round, r.winner);
   }
@@ -261,14 +288,24 @@
     return team ? sideAtRound(rounds, sideSwitches, r.round, team) || '' : '';
   }
 
-  function classChip(side, r) {
-    const cls = bySide(side, r.classCT, r.classT);
-    const why = bySide(side, r.classWhyCT, r.classWhyT);
-    return { cls: cls || 'unknown', why: why || S.economy.noExplanation, rule: r.ruleVersion };
+  // One team's buy class in a round: the side it held picks the stored class.
+  // side '' (not placed) reads as no class: never the other side's value.
+  function classChip(team, r) {
+    const side = sideOf(r, team);
+    const cls = side ? bySide(side, r.classCT, r.classT) : '';
+    const why = side ? bySide(side, r.classWhyCT, r.classWhyT) : '';
+    return { side, cls: cls || 'unknown', why: why || S.economy.noExplanation, rule: r.ruleVersion };
   }
 
-  function toggleWhy(r, side) {
-    const key = r.round + ':' + side;
+  // One team's loss bonus in a round: its pip count and the exact amount for the title.
+  function lossOf(team, r) {
+    const side = sideOf(r, team);
+    const value = side ? bySide(side, r.lossBonusCT, r.lossBonusT) : null;
+    return { pips: lossPips(value), title: side ? fmtMoney(value) : DASH };
+  }
+
+  function toggleWhy(r, team) {
+    const key = r.round + ':' + team;
     whyOpen = whyOpen === key ? '' : key;
   }
 
@@ -283,18 +320,60 @@
 
   const whyText = $derived.by(() => {
     if (!whyOpen) return null;
-    const [rs, side] = whyOpen.split(':');
+    const [rs, team] = whyOpen.split(':');
     const r = rows.find((x) => String(x.round) === rs);
     if (!r) return null;
-    return { side, why: bySide(side, r.classWhyCT, r.classWhyT), rule: r.ruleVersion };
+    const side = sideOf(r, team);
+    return {
+      team,
+      side,
+      cls: side ? bySide(side, r.classCT, r.classT) || 'unknown' : 'unknown',
+      why: side ? bySide(side, r.classWhyCT, r.classWhyT) : null,
+      rule: r.ruleVersion,
+    };
   });
 </script>
 
-<!-- The expansion's content: the round's two team columns (one per side, each
-     roster sorted by equipment value and paired positionally) with the totals
-     row of the shown rows. Declared before the table renders it. -->
-{#snippet gearBlock(r, ri)}
+<!-- The team header: the team's name in its team colour (ellipsis, the full name in the
+     title) over the column's kind. Declared before the table renders it. -->
+{#snippet teamHead(team, kind)}
+  <span class="econ-col-team {teamClass(team)}" title={teamName(team)}>{teamName(team)}</span>
+  <span class="econ-col-kind">{kind}</span>
+{/snippet}
+
+<!-- One loadout cell's content: the guns and armour on the first line, everything else
+     (kit, Zeus, grenades) on the second. An empty line is not drawn, so a player with
+     nothing on one line leaves no gap. Declared before the gear table renders it. -->
+{#snippet loadoutLines(items, side)}
+  {@const ln = gearLoadoutLines(items, side)}
+  <span class="econ-gear-list">
+    {#if ln.top.length}
+      <span class="econ-gear-line">
+        {#each ln.top as it (it.name)}
+          <span class="econ-gear-item"><WeaponCell name={it.name} manifest={icons} />{#if it.qty > 1}<span class="econ-gear-qty">×{it.qty}</span>{/if}</span>
+        {/each}
+      </span>
+    {/if}
+    {#if ln.rest.length}
+      <span class="econ-gear-line">
+        {#each ln.rest as it (it.name)}
+          <span class="econ-gear-item"><WeaponCell name={it.name} manifest={icons} />{#if it.qty > 1}<span class="econ-gear-qty">×{it.qty}</span>{/if}</span>
+        {/each}
+      </span>
+    {/if}
+    {#if !ln.top.length && !ln.rest.length}{DASH}{/if}
+  </span>
+{/snippet}
+
+<!-- The expansion's content: the round's two team columns (one per team, each
+     roster the side that team held that round, sorted by equipment value and paired
+     positionally) with the totals row of the shown rows. Declared before the table renders it. -->
+{#snippet gearBlock(r)}
   {@const g = gear[r.round]}
+  {@const lSide = sideOf(r, 'ct')}
+  {@const rSide = sideOf(r, 't')}
+  {@const L = g && g.state === 'value' ? teamGear(g.value, lSide) : null}
+  {@const R = g && g.state === 'value' ? teamGear(g.value, rSide) : null}
   <table class="data-table econ-gear">
     <caption class="sr-only">{S.economy.gearCaption}</caption>
     <colgroup>
@@ -307,42 +386,30 @@
     </colgroup>
     <thead>
       <tr>
-        <th scope="col" class="econ-gear-ct">{gearTeamName('ct', ri)}</th>
+        <th scope="col" class="econ-gear-ct {teamClass('ct')}" title={teamName('ct')}><span class="econ-col-team">{teamName('ct')}</span></th>
         <th scope="col" class="num econ-gear-ct">{S.economy.gearColValue}</th>
         <th scope="col" class="econ-gear-ct econ-gear-loadout">{S.economy.gearColLoadout}</th>
         <th scope="col" class="econ-gear-t econ-gear-loadout">{S.economy.gearColLoadout}</th>
         <th scope="col" class="econ-gear-t">{S.economy.gearColValue}</th>
-        <th scope="col" class="econ-gear-t">{gearTeamName('t', ri)}</th>
+        <th scope="col" class="econ-gear-t {teamClass('t')}" title={teamName('t')}><span class="econ-col-team">{teamName('t')}</span></th>
       </tr>
     </thead>
     <tbody>
       {#if g && g.state === 'value'}
-        {#each gearPairs(g.value) as p, i (i)}
+        {#each gearPairs(L.roster, R.roster) as p, i (i)}
           <tr>
             <td class="econ-gear-ct">
               {#if p.l}
-                <button class="btn ghost small name-link" onclick={() => openPlayer(spectra, p.l.steamId)}>{p.l.name}</button>
+                <button class="btn ghost small name-link {teamClass('ct')}" onclick={() => openPlayer(spectra, p.l.steamId)}>{p.l.name}</button>
               {:else}{DASH}{/if}
             </td>
             <td class="num mono econ-gear-ct">{p.l ? fmtMoney(p.l.equip) : DASH}</td>
-            <td class="econ-gear-ct econ-gear-loadout">
-              <span class="econ-gear-list">
-                {#each gearLoadout(p.l?.items, 'ct') as it (it.name)}
-                  <span class="econ-gear-item"><WeaponCell name={it.name} manifest={icons} />{#if it.qty > 1}<span class="econ-gear-qty">×{it.qty}</span>{/if}</span>
-                {:else}{DASH}{/each}
-              </span>
-            </td>
-            <td class="econ-gear-t econ-gear-loadout">
-              <span class="econ-gear-list">
-                {#each gearLoadout(p.r?.items, 't') as it (it.name)}
-                  <span class="econ-gear-item"><WeaponCell name={it.name} manifest={icons} />{#if it.qty > 1}<span class="econ-gear-qty">×{it.qty}</span>{/if}</span>
-                {:else}{DASH}{/each}
-              </span>
-            </td>
+            <td class="econ-gear-ct econ-gear-loadout">{@render loadoutLines(p.l?.items, 'ct')}</td>
+            <td class="econ-gear-t econ-gear-loadout">{@render loadoutLines(p.r?.items, 't')}</td>
             <td class="mono econ-gear-t">{p.r ? fmtMoney(p.r.equip) : DASH}</td>
             <td class="econ-gear-t">
               {#if p.r}
-                <button class="btn ghost small name-link" onclick={() => openPlayer(spectra, p.r.steamId)}>{p.r.name}</button>
+                <button class="btn ghost small name-link {teamClass('t')}" onclick={() => openPlayer(spectra, p.r.steamId)}>{p.r.name}</button>
               {:else}{DASH}{/if}
             </td>
           </tr>
@@ -351,10 +418,10 @@
              total), so a bot-laden match cannot disagree with the table. -->
         <tr class="econ-gear-totals">
           <td class="econ-gear-ct">{DASH}<span class="sr-only">{S.economy.gearTotal}</span></td>
-          <td class="num mono econ-gear-ct">{g.value.totalCT == null ? DASH : fmtMoney(g.value.totalCT)}</td>
+          <td class="num mono econ-gear-ct">{L.total == null ? DASH : fmtMoney(L.total)}</td>
           <td class="econ-gear-ct econ-gear-loadout">{DASH}</td>
           <td class="econ-gear-t econ-gear-loadout">{DASH}</td>
-          <td class="mono econ-gear-t">{g.value.totalT == null ? DASH : fmtMoney(g.value.totalT)}</td>
+          <td class="mono econ-gear-t">{R.total == null ? DASH : fmtMoney(R.total)}</td>
           <td class="econ-gear-t">{DASH}</td>
         </tr>
       {:else}
@@ -377,20 +444,22 @@
           <th scope="col"><span class="sr-only">{S.match.colWatch}</span></th>
           <th scope="col" class="num">{S.match.colRd}</th>
           <th scope="col">{S.match.colWinner}</th>
-          <th scope="col">{S.economy.colCtBuy}</th>
-          <th scope="col">{S.economy.colTBuy}</th>
-          <th scope="col" class="num" title={S.economy.titleDeaths}>{S.economy.colCtDeaths}</th>
-          <th scope="col" class="num" title={S.economy.titleDeaths}>{S.economy.colTDeaths}</th>
-          <th scope="col" class="num">{S.economy.colCtLoss}</th>
-          <th scope="col" class="num">{S.economy.colTLoss}</th>
+          <th scope="col" class="econ-team-col">{@render teamHead('ct', S.economy.colBuy)}</th>
+          <th scope="col" class="econ-team-col">{@render teamHead('t', S.economy.colBuy)}</th>
+          <th scope="col" class="num econ-team-col" title={S.economy.titleDeaths}>{@render teamHead('ct', S.economy.colDeaths)}</th>
+          <th scope="col" class="num econ-team-col" title={S.economy.titleDeaths}>{@render teamHead('t', S.economy.colDeaths)}</th>
+          <th scope="col" class="num econ-team-col">{@render teamHead('ct', S.economy.colLoss)}</th>
+          <th scope="col" class="num econ-team-col">{@render teamHead('t', S.economy.colLoss)}</th>
         </tr>
       {/snippet}
       {#snippet tbody()}
         {#each rows as r, ri (r.round)}
           {@const ctc = classChip('ct', r)}
           {@const tc = classChip('t', r)}
-          {@const dCT = deathCell(r.round, 'ct')}
-          {@const dT = deathCell(r.round, 't')}
+          {@const dCT = deathCell(r.round, sideOf(r, 'ct'))}
+          {@const dT = deathCell(r.round, sideOf(r, 't'))}
+          {@const lCT = lossOf('ct', r)}
+          {@const lT = lossOf('t', r)}
           <tr
             class="clickable"
             class:split-before={ri > 0 && sepFlags[ri - 1]}
@@ -423,27 +492,33 @@
               {/if}
               <WinnerCell name={winnerName(r)} team={winnerTeam(r)} winner={r.winner} />
             </td>
-            <td>
-              <button
-                class="chip econ-cls {ctc.cls}"
-                title={ctc.why + S.economy.ruleOpen + ctc.rule + S.economy.ruleClose}
-                aria-expanded={whyOpen === r.round + ':ct'}
-                onclick={() => toggleWhy(r, 'ct')}
-              >
-                {ctc.cls}
-              </button>
+            <td class="econ-team-col">
+              {#if ctc.side}
+                <span class="chip keep-case side {ctc.side}">{ctc.side.toUpperCase()}</span>
+                <button
+                  class="chip econ-cls {ctc.cls}"
+                  title={ctc.why + S.economy.ruleOpen + ctc.rule + S.economy.ruleClose}
+                  aria-expanded={whyOpen === r.round + ':ct'}
+                  onclick={() => toggleWhy(r, 'ct')}
+                >
+                  {ctc.cls}
+                </button>
+              {:else}{DASH}{/if}
             </td>
-            <td>
-              <button
-                class="chip econ-cls {tc.cls}"
-                title={tc.why + S.economy.ruleOpen + tc.rule + S.economy.ruleClose}
-                aria-expanded={whyOpen === r.round + ':t'}
-                onclick={() => toggleWhy(r, 't')}
-              >
-                {tc.cls}
-              </button>
+            <td class="econ-team-col">
+              {#if tc.side}
+                <span class="chip keep-case side {tc.side}">{tc.side.toUpperCase()}</span>
+                <button
+                  class="chip econ-cls {tc.cls}"
+                  title={tc.why + S.economy.ruleOpen + tc.rule + S.economy.ruleClose}
+                  aria-expanded={whyOpen === r.round + ':t'}
+                  onclick={() => toggleWhy(r, 't')}
+                >
+                  {tc.cls}
+                </button>
+              {:else}{DASH}{/if}
             </td>
-            <td class="num" title={dCT.text}>
+            <td class="num econ-team-col" title={dCT.text}>
               {#if dCT.n > 0 && skullSrc}
                 <span class="econ-skulls" aria-hidden="true">
                   {#each Array.from({ length: dCT.n }, (_, i) => i) as i (i)}
@@ -455,7 +530,7 @@
                 <Slot read={dCT.read} format={fmtInt} />
               {/if}
             </td>
-            <td class="num" title={dT.text}>
+            <td class="num econ-team-col" title={dT.text}>
               {#if dT.n > 0 && skullSrc}
                 <span class="econ-skulls" aria-hidden="true">
                   {#each Array.from({ length: dT.n }, (_, i) => i) as i (i)}
@@ -467,14 +542,14 @@
                 <Slot read={dT.read} format={fmtInt} />
               {/if}
             </td>
-            <td class="num econ-loss" title={fmtMoney(r.lossBonusCT)}>
+            <td class="num econ-loss econ-team-col" title={lCT.title}>
               {#each PIP_SLOTS as pip (pip)}
-                <span class="econ-loss-pip" class:ct={pip <= lossPips(r.lossBonusCT)}></span>
+                <span class="econ-loss-pip {pip <= lCT.pips ? teamClass('ct') : ''}"></span>
               {/each}
             </td>
-            <td class="num econ-loss" title={fmtMoney(r.lossBonusT)}>
+            <td class="num econ-loss econ-team-col" title={lT.title}>
               {#each PIP_SLOTS as pip (pip)}
-                <span class="econ-loss-pip" class:t={pip <= lossPips(r.lossBonusT)}></span>
+                <span class="econ-loss-pip {pip <= lT.pips ? teamClass('t') : ''}"></span>
               {/each}
             </td>
           </tr>
@@ -482,8 +557,11 @@
             <tr class="econ-why-row">
               <td colspan="9">
                 <div class="econ-why">
-                  <span class="chip econ-cls {whyText?.side === 'ct' ? ctc.cls : tc.cls}">
-                    {whyText?.side === 'ct' ? ctc.cls : tc.cls}
+                  {#if whyText?.side}
+                    <span class="chip keep-case side {whyText.side}">{whyText.side.toUpperCase()}</span>
+                  {/if}
+                  <span class="chip econ-cls {whyText?.cls ?? 'unknown'}">
+                    {whyText?.cls ?? 'unknown'}
                   </span>
                   <span class="econ-why-text">{whyText?.why || S.economy.noExplanation}</span>
                   <span class="spacer"></span>
@@ -503,7 +581,7 @@
           {/if}
           {#if open.includes(r.round)}
             <tr class="econ-gear-row">
-              <td colspan="9">{@render gearBlock(r, ri)}</td>
+              <td colspan="9">{@render gearBlock(r)}</td>
             </tr>
           {/if}
         {/each}
@@ -561,12 +639,21 @@
   .econ-gear .econ-gear-t.econ-gear-loadout {
     padding-left: 1.25rem;
   }
+  /* A loadout cell: two lines at most (guns and armour, then the rest), each drawn only when
+     it has items, so an empty line leaves no gap. */
   .econ-gear-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .econ-gear-line {
     display: flex;
     flex-wrap: wrap;
     gap: 4px 12px;
   }
-  .econ-gear-ct .econ-gear-list {
+  .econ-gear-ct .econ-gear-list,
+  .econ-gear-ct .econ-gear-line {
+    align-items: flex-end;
     justify-content: flex-end;
   }
   .econ-gear-totals td {
@@ -582,6 +669,21 @@
   }
   .econ-gear-qty {
     font-size: 0.8em;
+    color: var(--muted);
+  }
+  /* A team's name in a column header or a gear header: one line, ellipsis at the cell's edge
+     (the full name is in the header's title). The kind (Buy, Deaths, Loss) sits under it. */
+  .econ-col-team {
+    display: inline-block;
+    max-width: 11em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    vertical-align: bottom;
+  }
+  .econ-col-kind {
+    display: block;
+    font-weight: normal;
     color: var(--muted);
   }
   /* The pending marker (a read still in flight): the MetricCell dot, in the CT side colour. */
