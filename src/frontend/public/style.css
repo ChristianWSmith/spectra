@@ -89,6 +89,14 @@
   --t: #e6a35a;
   --team-a: #94cd2b;
   --team-b: #ef3cb3;
+  /* Fills of the round-button cut (.rcut, below): the full, bright side and team colours in BOTH
+     themes (the light theme darkens --t and --team-a for text, which would mute them). Colorblind
+     mode swaps them (style-m3b.css). --on-fill is the text on every fill (5.2:1 or more). */
+  --ct-fill: #5aa9e6;
+  --t-fill: #e6a35a;
+  --team-a-fill: #94cd2b;
+  --team-b-fill: #ef3cb3;
+  --on-fill: #111111;
   --success: #4caf7d;
   --danger: #e05b5b;
   --nodata: #e8b923; /* no-data dot: its own yellow, not a team colour */
@@ -1892,38 +1900,49 @@ mark {
 /* THE round-button cut (shared by the replay/match round ribbon, the Economy curve strip and the
    Utility chart ribbons; the classes come from lib/teams.js roundCutClasses). Each button is cut
    corner to corner: the upper-left half is the winning TEAM's colour (rcut-team-a / rcut-team-b),
-   the lower-right half is the SIDE that team played that round (rcut-side-ct / rcut-side-t). Both
-   halves are tints over the panel, so the number and the marks read on either half, in both themes
-   and every palette; a thin panel-coloured line marks the cut and a halo keeps the text legible.
-   An unknown half keeps the neutral tint: never a guessed colour. The button selector outranks the
-   per-view button rules in the m3 sheets. */
+   the lower-right half is the SIDE that team played that round (rcut-side-ct / rcut-side-t). The
+   halves are the full, bright fills (--team-a-fill etc., the same in both themes), with near-black
+   text (--on-fill) on either half. There is no line between the halves: a ~1px blend anti-aliases
+   the diagonal. A known half next to an unknown one: the unknown half is a neutral solid. Both
+   unknown: the plain tint with --text. The button selector outranks the per-view button rules in
+   the m3 sheets. */
 button.rcut {
-  --rcut-team: color-mix(in srgb, var(--muted) 14%, var(--panel));
-  --rcut-side: color-mix(in srgb, var(--muted) 14%, var(--panel));
+  --rcut-unknown: color-mix(in srgb, var(--muted) 14%, var(--panel));
+  --rcut-team: var(--rcut-unknown);
+  --rcut-side: var(--rcut-unknown);
   position: relative;
   isolation: isolate;
   background-color: var(--panel);
-  background-image:
-    linear-gradient(to bottom right, transparent calc(50% - 0.6px), var(--panel) calc(50% - 0.6px), var(--panel) calc(50% + 0.6px), transparent calc(50% + 0.6px)),
-    linear-gradient(to bottom right, var(--rcut-team) 49%, var(--rcut-side) 51%);
+  background-image: linear-gradient(
+    to bottom right,
+    var(--rcut-team) calc(50% - 0.5px),
+    var(--rcut-side) calc(50% + 0.5px)
+  );
+  background-repeat: no-repeat;
+  background-origin: border-box;
+  background-clip: border-box;
   color: var(--text);
-  text-shadow: 0 0 2px var(--panel), 0 0 1px var(--panel);
+}
+
+button.rcut:is(.rcut-team-a, .rcut-team-b, .rcut-side-ct, .rcut-side-t) {
+  --rcut-unknown: #c4c8cf;
+  color: var(--on-fill);
 }
 
 button.rcut.rcut-team-a {
-  --rcut-team: color-mix(in srgb, var(--team-a) 42%, var(--panel));
+  --rcut-team: var(--team-a-fill);
 }
 
 button.rcut.rcut-team-b {
-  --rcut-team: color-mix(in srgb, var(--team-b) 42%, var(--panel));
+  --rcut-team: var(--team-b-fill);
 }
 
 button.rcut.rcut-side-ct {
-  --rcut-side: color-mix(in srgb, var(--ct) 42%, var(--panel));
+  --rcut-side: var(--ct-fill);
 }
 
 button.rcut.rcut-side-t {
-  --rcut-side: color-mix(in srgb, var(--t) 42%, var(--panel));
+  --rcut-side: var(--t-fill);
 }
 
 /* The current round: a thicker accent ring and a bold number, so the playhead's round reads on any cut. */
