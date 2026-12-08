@@ -203,6 +203,7 @@ saying how many of the finished matches have such content; open the match to see
 Some tabs hold sub-tabs, shown as a row under the tab bar: **Rounds** (Match rounds, Round events), **Economy**
 (Economy overview, Economy rounds), **Combat** (Kill tags, Openings, Trades, Duels, Clutches), **Utility** (Summary,
 Charts, Utility throw log) and **Aim** (Encounters, Weapons). Overview, Positioning and Reports have none.
+Each tab remembers its own sub-tab for the match while the app is open, so switching tabs and coming back keeps your choice.
 The tab you are on travels with you: open a round, the replay or a player's
 profile from a tab, go back, and you land on that same tab again.
 

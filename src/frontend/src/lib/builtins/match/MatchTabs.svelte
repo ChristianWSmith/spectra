@@ -17,7 +17,7 @@
   // the active tab with its select, `tab` and `ontab`, which only the URL can
   // supply (see the note at `tab` below).
   import { onMount, untrack } from 'svelte';
-  import { matchPath, matchTab, loadLoopSecs, S, MATCH_TABS, matchTabSlug, LOOP_SECS_DEFAULT, seed, remember, matchKey, SubTabs, PREMOUNT_TAB_STEP_MS, PREMOUNT_SUBTAB_STEP_MS } from 'spectra/helpers';
+  import { matchPath, matchTab, loadLoopSecs, S, MATCH_TABS, matchTabSlug, LOOP_SECS_DEFAULT, seed, remember, matchKey, matchRecord, SubTabs, PREMOUNT_TAB_STEP_MS, PREMOUNT_SUBTAB_STEP_MS } from 'spectra/helpers';
 
   let {
     spectra,
@@ -76,8 +76,8 @@
   });
   // Sub-tabs: a Match tab that holds more than one panel shows one panel at a time, with one
   // sub-tab per panel, labelled with the panel's title. Each tab's list is its own panels
-  // in display order. The choice is kept per tab and per match: a tab or a match change shows the
-  // first sub-tab again. Only the active tab's choice is read; an inactive pane shows its first.
+  // in display order. Each tab remembers its own sub-tab for the match (see picks below); a tab
+  // with no choice yet shows its first sub-tab.
   const SUBS = Object.freeze({
     [TAB.scoreboard]: [{ id: 'scoreboard', label: S.match.panelScoreboardLabel }],
     [TAB.rounds]: [
@@ -105,20 +105,38 @@
       { id: 'weapons', label: S.match.aimSubWeapons },
     ],
   });
-  // The URL's sub-tab wins when the user has not picked one since the URL last changed. A pick
-  // is kept only for the tab and match it was made on; a new route sub (or tab, or match) clears it.
-  let picked = $state({ key: '', id: '' });
-  $effect(() => {
-    void sub;
-    picked = { key: '', id: '' };
+  // Each tab remembers its own sub-tab for the match (picks: tab → sub-tab id). The record is the
+  // view registry's (matchRecord, keyed by the match), so it survives a tab switch and a match
+  // change without a remount. The URL's sub-tab wins for the active tab: a link that names one
+  // opens it, and that choice is recorded as the tab's pick.
+  const subRec = matchRecord('subtabs', () => matchId, {
+    defaults: () => ({ subs: {} }),
+    read: () => ({ subs: picks }),
+    write: (s) => {
+      picks = s.subs;
+    },
   });
-  const subKey = $derived(`${tab}|${matchId}`);
+  let picks = $state(subRec.subs);
+  const validSub = (t, id) => !!id && !!SUBS[t]?.some((s) => s.id === id);
   const subOf = (t) => {
-    if (t !== tab) return SUBS[t]?.[0]?.id;
-    if (picked.key === subKey && picked.id) return picked.id;
-    if (sub && SUBS[t]?.some((s) => s.id === sub)) return sub;
+    if (t === tab && validSub(t, sub)) return sub;
+    if (validSub(t, picks[t])) return picks[t];
     return SUBS[t]?.[0]?.id;
   };
+  // A sub-tab the URL names is recorded for its tab. A tab shown with no sub in its URL but a
+  // remembered pick gets that pick written into the hash (replaceState, no new history entry).
+  $effect(() => {
+    const t = tab;
+    const s = sub;
+    if (!SUBS[t]) return;
+    untrack(() => {
+      if (validSub(t, s)) {
+        if (picks[t] !== s) picks = { ...picks, [t]: s };
+      } else if (validSub(t, picks[t])) {
+        writeSubHash(picks[t]);
+      }
+    });
+  });
   // Writes the picked sub-tab into the hash, keeping the query, with no new history entry. Only
   // when the hash is this match's route (a warm, off-route mount never rewrites another route).
   function writeSubHash(id) {
@@ -134,7 +152,7 @@
     // The sub-tab being left stays mounted (hidden), as a pre-mounted one does.
     const left = subPanelKey(tab, subOf(tab));
     if (!subSeen[left]) subSeen = { ...subSeen, [left]: true };
-    picked = { key: subKey, id };
+    picks = { ...picks, [tab]: id };
     writeSubHash(id);
   }
 
