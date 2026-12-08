@@ -21,6 +21,7 @@
   // `players` stays humans-only for the Player picker.
   let roster = $state([]);
   let rounds = $state([]);
+  let sideSwitches = $state(0);
   let map = $state('');
   // The map the radar draws: the select's value. The select is hidden (owner decision, a hack):
   // it stays in the DOM, set to the match's map, and still drives the radar if it is ever shown.
@@ -39,6 +40,7 @@
         Promise.all([settled(spectra.stateful.getMatch(id)), settled(spectra.stateful.getScoreboard(id, 'match_kills', true)), settled(spectra.stateful.getRounds(id))]),
         ([m, sb, rs]) => {
           map = (m && m.map) || '';
+          sideSwitches = (m && m.sideSwitches) || 0;
           players = listedPlayers(sb) || [];
           roster = Array.isArray(sb) ? sb : [];
           rounds = rs || [];
@@ -82,6 +84,7 @@
   {players}
   {roster}
   {rounds}
+  {sideSwitches}
   {teamLabels}
   loaded={matchLoaded}
   {generate}

@@ -13,14 +13,17 @@ import (
 
 // matchRoundExtraSQL extends the round grid fixture (round_grid_test.go) with the rounds
 // table, the buy classes and the round economy that the M4 round flow and the M5 economy
-// view read. Round 1 is a t win, round 2 a ct win, round 3 a t win (no player rows), so
-// the stored scores are ct 1 and t 2. Round 1: Ann and Cy on ct (eco), Ben and Dee on t
-// (full). Round 2: Ann on ct (force), Cy on t (eco).
+// view read. Round 1 is a t win, round 2 a ct win, round 3 a t win (no player rows). The teams
+// swap at the halftime after round 2 (team ct finished CT, so it played T in round 3): the
+// side scores would read ct 1 and t 2, the team scores (match_round_score) read ct 2 and t 1.
+// Round 1: Ann and Cy on ct (eco), Ben and Dee on t (full). Round 2: Ann on ct (force), Cy on
+// t (eco). Round 3 has no buy class, only its team mapping.
 const matchRoundExtraSQL = `
 INSERT INTO rounds (match_id, number, winner) VALUES (1, 1, 't'), (1, 2, 'ct'), (1, 3, 't');
-UPDATE matches SET score_ct = 1, score_t = 2 WHERE id = 1;
-INSERT INTO round_side_classes (match_id, round, side, class) VALUES
- (1, 1, 'ct', 'eco'), (1, 1, 't', 'full'), (1, 2, 'ct', 'force'), (1, 2, 't', 'eco');
+UPDATE matches SET score_ct = 2, score_t = 1 WHERE id = 1;
+INSERT INTO round_side_classes (match_id, round, side, class, team) VALUES
+ (1, 1, 'ct', 'eco', 'ct'), (1, 1, 't', 'full', 't'), (1, 2, 'ct', 'force', 'ct'), (1, 2, 't', 'eco', 't'),
+ (1, 3, 'ct', '', 't'), (1, 3, 't', '', 'ct');
 INSERT INTO round_economy (match_id, round, side, equip_value) VALUES
  (1, 1, 'ct', 3000), (1, 1, 't', 4000), (1, 2, 'ct', 2500), (1, 2, 't', 1000);
 `
@@ -120,12 +123,15 @@ func checkMatchRoundValues(t *testing.T, name string, got map[string]any, want m
 
 // TestMatchRoundScoreKnownAnswer: the running count of counted round wins per side. The last
 // round's value is the match's stored side score (matches.score_ct and score_t).
+// TestMatchRoundScoreKnownAnswer: the running score is by TEAM (subject = the team's final side),
+// so the halftime swap after round 2 counts round 3's t-side win for team ct. The last round equals
+// the match's stored final score (ct 2, t 1).
 func TestMatchRoundScoreKnownAnswer(t *testing.T) {
 	st := matchRoundStore(t)
 	got := runMatchRoundMetric(t, st, "match_round_score")
 	checkMatchRoundValues(t, "match_round_score", got, map[string]any{
-		"ct|1": 0.0, "ct|2": 1.0, "ct|3": 1.0,
-		"t|1": 1.0, "t|2": 1.0, "t|3": 2.0,
+		"ct|1": 0.0, "ct|2": 1.0, "ct|3": 2.0,
+		"t|1": 1.0, "t|2": 1.0, "t|3": 1.0,
 	})
 	res, err := st.RunReadOnly(`SELECT score_ct, score_t FROM matches WHERE id = 1`, nil, 1, 5000)
 	if err != nil {
@@ -181,4 +187,29 @@ INSERT INTO round_economy (match_id, round, side, equip_value) VALUES (1, 4, 'ct
 	checkMatchRoundValues(t, "team_buy_class_avg_equip", equip, map[string]any{
 		"ct|eco": 3000.0, "ct|force": 2500.0, "t|full": 4000.0, "t|eco": 1000.0,
 	})
+}
+
+// TestMatchRoundScoreOvertimeSwapKnownAnswer: the overtime swap. After the fixture's halftime
+// swap, the teams swap sides again from round 4 (an overtime half), so team ct plays T and team t
+// plays CT. Side wins would read ct 3 and t 2 through round 5; the team scores read ct 2 and t 3,
+// and the last round equals the stored final score (set to ct 2, t 3 here).
+func TestMatchRoundScoreOvertimeSwapKnownAnswer(t *testing.T) {
+	st := matchRoundStoreWith(t, `
+INSERT INTO rounds (match_id, number, winner) VALUES (1, 4, 'ct'), (1, 5, 'ct');
+UPDATE matches SET score_ct = 2, score_t = 3 WHERE id = 1;
+INSERT INTO round_side_classes (match_id, round, side, class, team) VALUES
+ (1, 4, 'ct', '', 't'), (1, 4, 't', '', 'ct'), (1, 5, 'ct', '', 't'), (1, 5, 't', '', 'ct');
+`)
+	got := runMatchRoundMetric(t, st, "match_round_score")
+	checkMatchRoundValues(t, "match_round_score", got, map[string]any{
+		"ct|1": 0.0, "ct|2": 1.0, "ct|3": 2.0, "ct|4": 2.0, "ct|5": 2.0,
+		"t|1": 1.0, "t|2": 1.0, "t|3": 1.0, "t|4": 2.0, "t|5": 3.0,
+	})
+	res, err := st.RunReadOnly(`SELECT score_ct, score_t FROM matches WHERE id = 1`, nil, 1, 5000)
+	if err != nil {
+		t.Fatalf("read match scores: %v", err)
+	}
+	if toFloat(got["ct|5"]) != toFloat(res.Rows[0][0]) || toFloat(got["t|5"]) != toFloat(res.Rows[0][1]) {
+		t.Errorf("last round ct %v t %v, stored match score ct %v t %v", got["ct|5"], got["t|5"], res.Rows[0][0], res.Rows[0][1])
+	}
 }

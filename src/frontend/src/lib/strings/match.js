@@ -96,7 +96,7 @@ export const match = {
   retryBtn: 'Retry',
   roundInfoHeading: 'Round info',
   scoreLabel: 'Resulting score',
-  scoreCountedTitle: 'Counted-round wins through this round',
+  scoreCountedTitle: 'Counted-round wins by team through this round: the first number is the team that finished on CT, the second the team that finished on T',
   noKills: 'No kills this round.',
   colTime: 'Time',
   colKiller: 'Killer',

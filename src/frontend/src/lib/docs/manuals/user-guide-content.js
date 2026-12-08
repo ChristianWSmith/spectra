@@ -235,7 +235,7 @@ open the scoreboard in the Component builder and edit it. **Restore to default**
 opens the replay at that round's own start with the round's span looped and a return to this tab;
 clicking the row (or pressing Enter on it) expands it in place to the round's details — one round
 expands at a time, expanding another collapses the one you had open: the kill feed, the bomb timeline
-and the round's chat, with the scoreline and the MVP's reason in its header. The kill feed and the bomb
+and the round's chat, with the scoreline and the MVP's reason in its header. The scoreline counts each team's round wins (the team that finished on CT first, then the team that finished on T), so it follows the teams across the halftime swap. The kill feed and the bomb
 timeline each start with a ▶ that watches that event. A dash is a round fact the demo does not
 record, such as a round with no bomb site. The rounds table is a component like the scoreboard:
 to change its columns or its layout, open it in the Component builder and edit it. The **Round events**

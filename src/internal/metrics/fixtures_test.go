@@ -18,6 +18,13 @@ import (
 // property and perf suites share it.
 func seededStore(t *testing.T) *store.Store {
 	t.Helper()
+	return seededStoreWith(t, "")
+}
+
+// seededStoreWith is seededStore with extra SQL run after the seed loads (the round-team
+// fixtures of round_score_test.go write round_side_classes rows this way).
+func seededStoreWith(t *testing.T, extra string) *store.Store {
+	t.Helper()
 	path := filepath.Join(t.TempDir(), "seed.db")
 	st, err := store.Open(path)
 	if err != nil {
@@ -33,6 +40,11 @@ func seededStore(t *testing.T) *store.Store {
 	}
 	if err := LoadSeed(db); err != nil {
 		t.Fatalf("LoadSeed: %v", err)
+	}
+	if extra != "" {
+		if _, err := db.Exec(extra); err != nil {
+			t.Fatalf("seed extra: %v", err)
+		}
 	}
 	_ = db.Close()
 	return st
@@ -2228,9 +2240,9 @@ var builtinSeed = []struct {
 		rows:           0,
 	},
 	{
-		name: "match_round_score", expr: `WITH sd AS (SELECT 'ct' AS side UNION ALL SELECT 't') SELECT sd.side AS subject_key, CAST(rd.number AS TEXT) AS dim, SUM(CASE WHEN rd.winner = sd.side THEN 1 ELSE 0 END) OVER (PARTITION BY sd.side ORDER BY rd.number) AS value FROM sd CROSS JOIN rounds AS rd WHERE rd.match_id = :match_id AND rd.number >= 1`,
+		name: "match_round_score", expr: `WITH sd AS (SELECT 'ct' AS side UNION ALL SELECT 't'), rt AS (SELECT w.number AS number, w.wteam AS wteam, CASE WHEN w.winner IN ('ct', 't') AND (w.wteam IS NULL OR w.wteam NOT IN ('ct', 't')) THEN 1 ELSE 0 END AS unk FROM (SELECT rd.number AS number, rd.winner AS winner, (SELECT rsc.team FROM round_side_classes AS rsc WHERE rsc.match_id = rd.match_id AND rsc.round = rd.number AND rsc.side = rd.winner) AS wteam FROM rounds AS rd WHERE rd.match_id = :match_id AND rd.number >= 1) AS w) SELECT sd.side AS subject_key, CAST(rt.number AS TEXT) AS dim, CASE WHEN SUM(rt.unk) OVER (PARTITION BY sd.side ORDER BY rt.number) > 0 THEN NULL ELSE SUM(CASE WHEN rt.wteam = sd.side THEN 1 ELSE 0 END) OVER (PARTITION BY sd.side ORDER BY rt.number) END AS value FROM sd CROSS JOIN rt`,
 		scope: "match", subject: "match", partition: "round", format: "int", shortName: "",
-		interpretation: "Per side per match, dim = round: the side's running total of counted round wins.",
+		interpretation: "Per team per match, dim = round: the team's running total of counted round wins (NULL once a round's winner has no known team).",
 		rows:           0,
 	},
 	{

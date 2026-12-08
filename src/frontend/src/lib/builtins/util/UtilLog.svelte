@@ -24,6 +24,7 @@
     rows = [],
     rounds = [],
     players = [],
+    sideSwitches = 0,
     tickRate = 64,
     back = '',
     filt,
@@ -193,7 +194,7 @@
             <td>
               <span class="codicon {isOpen ? 'codicon-chevron-down' : 'codicon-chevron-right'}" aria-hidden="true"></span>
             </td>
-            <td class="util-round-label">{roundScoreLabel(rounds, round)}</td>
+            <td class="util-round-label">{roundScoreLabel(rounds, round, sideSwitches)}</td>
             <td class="num util-round-count">
               {list.length}{S.utility.grenadeWord}{plural(list.length)}
             </td>

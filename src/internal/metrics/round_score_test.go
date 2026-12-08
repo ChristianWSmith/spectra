@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"math"
 	"testing"
+
+	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
 // The round-grain scoreline, kill total and side money mean (2026-11-28: the
@@ -12,8 +14,46 @@ import (
 // stored (match, round) value is compared with an independent oracle written
 // directly against the rounds, events and round_economy tables.
 
+// roundTeamsSQL stamps every synthetic (round, side) with its team (rows the seed lacks are added): the team that finished CT
+// keeps CT through round 12 and plays T from round 13 (the halftime swap), so the side and the
+// team scores differ from round 13 on. The oracle below applies the same rule independently.
+const roundTeamsSQL = `
+INSERT INTO round_side_classes (match_id, round, side, class, team)
+SELECT match_id, number, 'ct', '', CASE WHEN number <= 12 THEN 'ct' ELSE 't' END FROM rounds WHERE true
+ON CONFLICT (match_id, round, side) DO UPDATE SET team = excluded.team;
+INSERT INTO round_side_classes (match_id, round, side, class, team)
+SELECT match_id, number, 't', '', CASE WHEN number <= 12 THEN 't' ELSE 'ct' END FROM rounds WHERE true
+ON CONFLICT (match_id, round, side) DO UPDATE SET team = excluded.team;
+`
+
+// oracleTeamScore is the team scoreline through round r of one match, from the rounds'
+// winners and the halftime rule above: each winning side's team wins the round.
+func oracleTeamScore(t *testing.T, st *store.Store, matchID int64, round int) map[string]float64 {
+	t.Helper()
+	res, err := st.RunReadOnly(
+		`SELECT number, winner FROM rounds WHERE match_id = ? AND number >= 1 AND number <= ? ORDER BY number`,
+		[]any{matchID, round}, 100, 5000)
+	if err != nil {
+		t.Fatalf("oracle rounds (match %d round %d): %v", matchID, round, err)
+	}
+	want := map[string]float64{"ct": 0, "t": 0}
+	for _, r := range res.Rows {
+		n := int(toFloat(r[0]))
+		w, _ := r[1].(string)
+		if w != "ct" && w != "t" {
+			continue
+		}
+		team := w
+		if n > 12 {
+			team = map[string]string{"ct": "t", "t": "ct"}[w]
+		}
+		want[team]++
+	}
+	return want
+}
+
 func TestRoundScoreThroughMatchesOracle(t *testing.T) {
-	st := seededStore(t)
+	st := seededStoreWith(t, roundTeamsSQL)
 	m, err := st.GetMetricByName("raw_round_score_through")
 	if err != nil {
 		t.Fatalf("GetMetricByName: %v", err)
@@ -25,21 +65,9 @@ func TestRoundScoreThroughMatchesOracle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadyRounds: %v", err)
 	}
-	checked := 0
+	checked, swapped := 0, false
 	for _, k := range keys {
-		// Oracle: counted rounds 1..round, wins per side, ties and unknown winners to neither.
-		orc, err := st.RunReadOnly(
-			`SELECT winner, COUNT(*) FROM rounds WHERE match_id = ? AND number >= 1 AND number <= ? GROUP BY winner`,
-			[]any{k.MatchID, k.Round}, 10, 5000)
-		if err != nil {
-			t.Fatalf("oracle (match %d round %d): %v", k.MatchID, k.Round, err)
-		}
-		want := map[string]float64{"ct": 0, "t": 0}
-		for _, r := range orc.Rows {
-			if w, _ := r[0].(string); w == "ct" || w == "t" {
-				want[w] = toFloat(r[1])
-			}
-		}
+		want := oracleTeamScore(t, st, k.MatchID, k.Round)
 		stored, err := st.RunReadOnly(
 			`SELECT subject_key, value FROM metric_values WHERE metric_id = ? AND match_id = ? AND scope_round = ? AND scope_steam_id = ''`,
 			[]any{m.ID, k.MatchID, k.Round}, 10, 5000)
@@ -50,13 +78,19 @@ func TestRoundScoreThroughMatchesOracle(t *testing.T) {
 			t.Fatalf("match %d round %d: %d stored rows, want 2 (ct and t)", k.MatchID, k.Round, len(stored.Rows))
 		}
 		for _, r := range stored.Rows {
-			side, _ := r[0].(string)
+			team, _ := r[0].(string)
 			if r[1] == nil {
-				t.Errorf("match %d round %d side %s: NULL score, want %v", k.MatchID, k.Round, side, want[side])
+				t.Errorf("match %d round %d team %s: NULL score, want %v", k.MatchID, k.Round, team, want[team])
 				continue
 			}
-			if got := toFloat(r[1]); got != want[side] {
-				t.Errorf("match %d round %d side %s: stored %v, oracle %v", k.MatchID, k.Round, side, got, want[side])
+			if got := toFloat(r[1]); got != want[team] {
+				t.Errorf("match %d round %d team %s: stored %v, oracle %v", k.MatchID, k.Round, team, got, want[team])
+			}
+		}
+		if k.Round > 12 {
+			side := oracleSideScore(t, st, k.MatchID, k.Round)
+			if side["ct"] != want["ct"] {
+				swapped = true
 			}
 		}
 		checked++
@@ -64,6 +98,28 @@ func TestRoundScoreThroughMatchesOracle(t *testing.T) {
 	if checked == 0 {
 		t.Fatal("the synthetic corpus has no ready rounds")
 	}
+	if !swapped {
+		t.Fatal("the halftime swap never changed a team score: the fixture does not test the team rule")
+	}
+}
+
+// oracleSideScore is the side scoreline through round r (the pre-team rule), used only to show
+// that the fixture's halftime swap makes the team and side scores differ.
+func oracleSideScore(t *testing.T, st *store.Store, matchID int64, round int) map[string]float64 {
+	t.Helper()
+	res, err := st.RunReadOnly(
+		`SELECT winner, COUNT(*) FROM rounds WHERE match_id = ? AND number >= 1 AND number <= ? GROUP BY winner`,
+		[]any{matchID, round}, 10, 5000)
+	if err != nil {
+		t.Fatalf("side oracle (match %d round %d): %v", matchID, round, err)
+	}
+	want := map[string]float64{"ct": 0, "t": 0}
+	for _, r := range res.Rows {
+		if w, _ := r[0].(string); w == "ct" || w == "t" {
+			want[w] = toFloat(r[1])
+		}
+	}
+	return want
 }
 
 func TestRoundKillTotalMatchesOracle(t *testing.T) {

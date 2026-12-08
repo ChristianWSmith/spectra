@@ -134,7 +134,7 @@
         >
           <option value="all">{S.combat.allRounds}</option>
           {#each engRoundOptions as n (n)}
-            <option value={String(n)}>{roundScoreLabel(rounds, n)}</option>
+            <option value={String(n)}>{roundScoreLabel(rounds, n, sideSwitches)}</option>
           {/each}
         </select>
       </label>

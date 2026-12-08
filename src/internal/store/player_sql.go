@@ -61,3 +61,15 @@ const sideDomainSQL = "sd AS (SELECT 'ct' AS side UNION ALL SELECT 't')"
 
 // sideDomainPlaceholder marks the side-domain CTE inside a schema.sql metric expr.
 const sideDomainPlaceholder = "{{SIDE_DOMAIN}}"
+
+// roundTeamWinsSQL is the per-round team winner as a CTE (rt): one row per counted round
+// (number >= 1) of :match_id. wteam is the team (its final side) that won the round, read from
+// round_side_classes.team of the winning side; NULL with no winner or no side-class row.
+// unk = 1 when the round has a winner whose team is not known ('ct' or 't'), so a running
+// score through that round cannot be stated and must read as no data, never as a guess.
+// Team-based scores (match_round_score, raw_round_score_through) read it; a round with no
+// winner (a tie or an unknown winner) adds no win and is never unknown.
+const roundTeamWinsSQL = "rt AS (SELECT w.number AS number, w.wteam AS wteam, CASE WHEN w.winner IN ('ct', 't') AND (w.wteam IS NULL OR w.wteam NOT IN ('ct', 't')) THEN 1 ELSE 0 END AS unk FROM (SELECT rd.number AS number, rd.winner AS winner, (SELECT rsc.team FROM round_side_classes AS rsc WHERE rsc.match_id = rd.match_id AND rsc.round = rd.number AND rsc.side = rd.winner) AS wteam FROM rounds AS rd WHERE rd.match_id = :match_id AND rd.number >= 1) AS w)"
+
+// roundTeamWinsPlaceholder marks the round-team winner CTE inside a schema.sql metric expr.
+const roundTeamWinsPlaceholder = "{{ROUND_TEAM_WINS}}"
