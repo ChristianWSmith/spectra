@@ -74,6 +74,10 @@ WebKitGTK 6.0 dev packages:
     make dev          # hot reload
     make package      # distributable for this OS
 
+`make run` and `make dev` use a development instance under `.xdg/` in the
+checkout, so your personal install's library and settings are untouched.
+Add `PERSONAL=1` (`make run PERSONAL=1`) to run against the personal install.
+
 See [AGENTS.md](AGENTS.md) for development details.
 
 ## License

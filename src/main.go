@@ -225,6 +225,9 @@ func main() {
 		Assets: application.AssetOptions{
 			Handler: assetsHandler,
 		},
+		Windows: application.WindowsOptions{
+			WebviewUserDataPath: webviewUserDataPath(),
+		},
 	})
 	svc.app = app
 
@@ -361,6 +364,22 @@ func main() {
 	if err := app.Run(); err != nil {
 		log.Fatal(err)
 	}
+}
+
+// webviewUserDataPath is the WebView2 profile folder on Windows. Empty (the
+// Wails default, %APPDATA%\spectra.exe, shared by every spectra.exe) unless
+// XDG_DATA_HOME is set, which is how a development instance is selected
+// (see src/Makefile). Then the profile lives in that instance's data dir, so
+// a dev build never shares web storage with the personal install.
+func webviewUserDataPath() string {
+	if os.Getenv("XDG_DATA_HOME") == "" {
+		return ""
+	}
+	dir := filepath.Join(data.RootDir(), "webview")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return ""
+	}
+	return dir
 }
 
 // initialURL is the window's startup URL: the stock "/" unless
