@@ -1343,8 +1343,8 @@ check('scrubber sits on the scrub line', !!scrub.querySelector('.scrubber-wrap >
 const readout = scrub.querySelector('.replay-readout');
 check('game-time readout rides with the scrubber', !!readout);
 check(
-  'visible text is overall game time (m:ss / m:ss), never ticks',
-  /^\d+:\d\d \/ \d+:\d\d$/.test(readout?.textContent.trim() || ''),
+  'visible text is the round + overall game time (R1 | MM:SS / MM:SS), never ticks',
+  /^(R\d+ \| )?\d\d:\d\d \/ \d\d:\d\d$/.test(readout?.textContent.trim() || ''),
   readout?.textContent,
 );
 check(

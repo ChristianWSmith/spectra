@@ -2983,13 +2983,24 @@ button.rcut.rcut-side-t {
    the ONLY tick marks on the scrubber (the owner's ruling): they are
    drawn from the round ROWS themselves (Replay's markers pass 1),
    unconditionally, and the round-win tick is removed — landmarks.
-   scrubberMarkerClass maps 'round' to no marker. */
+   scrubberMarkerClass maps 'round' to no marker. The loop bounds are
+   the one other tick family: 'loop' mirrors 'tall' on the BOTTOM edge
+   (Replay's loopMarkers, drawn only while the loop is on). */
 .scrub-marker.tall {
   background: #d7dce8;
   border-radius: 1px;
   width: 3px;
   height: 9px;
   top: 0;
+}
+
+.scrub-marker.loop {
+  background: var(--accent);
+  border-radius: 1px;
+  width: 3px;
+  height: 9px;
+  top: auto;
+  bottom: 0;
 }
 
 /* --- Landmark feed (lm-) — Replay's canonical event browser --------------- */

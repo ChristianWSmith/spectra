@@ -7,6 +7,8 @@ import assert from 'node:assert/strict';
 
 import {
   fmtClock,
+  fmtMatchClock,
+  fmtRoundReadout,
   parseClock,
   tickSeconds,
   fmtDuration,
@@ -58,6 +60,25 @@ test('fmtClock composes with tickSeconds at the match tickrate', () => {
   assert.equal(fmtClock(tickSeconds(19200, 128)), '2:30');
   // Unknown/invalid tickrate falls back to 64 (tickSeconds contract).
   assert.equal(fmtClock(tickSeconds(64, 0)), '0:01');
+});
+
+test('fmtMatchClock pads the minutes of the m:ss shape to two digits', () => {
+  assert.equal(fmtMatchClock(0), '00:00');
+  assert.equal(fmtMatchClock(5), '00:05');
+  assert.equal(fmtMatchClock(125.4), '02:05');
+  assert.equal(fmtMatchClock(40 * 60), '40:00');
+  // The h:mm:ss shape is left as fmtClock renders it.
+  assert.equal(fmtMatchClock(3725), '1:02:05');
+  assert.equal(fmtMatchClock(NaN), fmtClock(NaN));
+});
+
+test('fmtRoundReadout prefixes the round at the playhead and omits it when unknown', () => {
+  assert.equal(fmtRoundReadout(1, 5, 1900), 'R1 | 00:05 / 31:40');
+  assert.equal(fmtRoundReadout(12, 3725, 3725), 'R12 | 1:02:05 / 1:02:05');
+  assert.equal(fmtRoundReadout(null, 65, 600), '01:05 / 10:00');
+  assert.equal(fmtRoundReadout(undefined, 65, 600), '01:05 / 10:00');
+  assert.equal(fmtRoundReadout(0, 65, 600), '01:05 / 10:00');
+  assert.equal(fmtRoundReadout(-2, 65, 600), '01:05 / 10:00');
 });
 
 test('parseClock reads back exactly what fmtClock renders (round trip)', () => {
