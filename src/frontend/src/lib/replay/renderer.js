@@ -5519,6 +5519,11 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     // follow re-centre above and BEFORE drawRadar so it reads the same
     // camera/camSeen state drawRadar would paint with.
     const rkey = radarLayerKey();
+    // A MOVING camera misses on the next frame too (its key changes with
+    // every eased step), so copying the layer now buys nothing: only a
+    // settled frame is snapshotted. Read before drawRadar, which records
+    // camSeen and would answer false.
+    const movingNow = radarMoving();
     let tS = probeStart(); // frameprobe: per-section timers (no-op when off)
     if (radarCache.key === rkey) {
       frameProbe.mark('radar.hit');
@@ -5529,9 +5534,11 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       frameProbe.mark('radar.miss');
       ctx.clearRect(0, 0, cssW, cssH);
       if (drawRadar()) {
-        const ts = probeStart();
-        snapshotRadarCache(rkey);
-        probeEnd('radar.snapshot', ts);
+        if (!movingNow) {
+          const ts = probeStart();
+          snapshotRadarCache(rkey);
+          probeEnd('radar.snapshot', ts);
+        }
       } else drawGrid();
     }
     tS = probeEnd('draw.radar', tS);
