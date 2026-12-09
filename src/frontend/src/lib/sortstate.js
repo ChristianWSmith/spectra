@@ -23,3 +23,30 @@ export function toggleSortStack(stack, key) {
 export function compareAsc(a, b) {
   return a < b ? -1 : a > b ? 1 : 0;
 }
+
+// The chained sort: each stack entry is applied
+// to the sequence the earlier entries produced, so the newest key is the
+// primary and the earlier keys break its ties. Every step breaks ties on
+// the incoming index, so a key whose values are all tied moves nothing. A
+// missing value sorts last in both directions; strings compare by locale,
+// numbers by value.
+export function sortRows(rows, stack, valueOf) {
+  let out = rows;
+  for (const entry of stack) {
+    const keyed = out.map((p, i) => ({ p, i, v: valueOf(entry.key, p) }));
+    keyed.sort((a, b) => {
+      if (a.v == null || b.v == null) {
+        if (a.v == null && b.v == null) return a.i - b.i;
+        return a.v == null ? 1 : -1;
+      }
+      let c =
+        typeof a.v === 'string' || typeof b.v === 'string'
+          ? String(a.v).localeCompare(String(b.v))
+          : compareAsc(a.v, b.v);
+      if (entry.desc) c = -c;
+      return c !== 0 ? c : a.i - b.i;
+    });
+    out = keyed.map((x) => x.p);
+  }
+  return out;
+}

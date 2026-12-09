@@ -142,3 +142,14 @@ export function cutClassesOf(winner, index, count, sideSwitches) {
   const side = winner === 'ct' || winner === 't' ? winner : '';
   return roundCutClasses(side, side ? teamKeyAt(side, index, count, sideSwitches) : '');
 }
+
+// The team blocks of a player list: CT, then T, then anyone with no side (side ''), each block
+// keeping the list's order, and a block with no row is dropped. A panel passes its rows already
+// sorted, so each block keeps the table's sort.
+const TEAM_SIDES = ['ct', 't'];
+export function teamBlocks(rows) {
+  return [...TEAM_SIDES, ''].map((side) => ({
+    side,
+    rows: rows.filter((p) => (side === '' ? !TEAM_SIDES.includes(p.side) : p.side === side)),
+  })).filter((b) => b.rows.length > 0);
+}

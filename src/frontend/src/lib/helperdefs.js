@@ -346,14 +346,16 @@ export function economyReads(spectra, matchId, { isCurrent = () => true, errText
 }
 
 // Re-exports for the built-ins: a built-in takes every app helper it uses from this module.
-export { compareAsc, toggleSortStack } from './sortstate.js';
+export { compareAsc, sortRows, toggleSortStack } from './sortstate.js';
+export { teamBlocks } from './teams.js';
+export { bestMarks, isBestMark, markBestFn, bestDimMarks, isBestDim } from './bestmarks.js';
 export { latestOnly, loadForMatch, loadThen, whileCurrent } from './current.js';
 export { progressive } from './progressive.js';
 export { errText } from './services.js';
 export { listedPlayers } from './players.js';
 export { matchKey, matchRecord, remember, seed } from './viewstate.svelte.js';
 export { DEFAULT_CARDS, composedSequence, inSequence, isRawId, rawItems, sigmaOf } from './metricorder.js';
-export { liveMetricState, metricPresentation, metricStateTitle, metricStateWord } from './metricstate.js';
+export { cellValue, liveMetricState, metricPresentation, metricStateTitle, metricStateWord } from './metricstate.js';
 export { liveMetrics } from './metricslive.svelte.js';
 export { economySource } from './economysource.svelte.js';
 export { iconURL } from './replay/icons.js';
@@ -469,7 +471,7 @@ export function replayAround(spectra, matchId, tick, tickRate, { follow, back } 
 }
 
 // ---- wave 1 re-exports: the pure helpers of the lib modules ------------------
-export { rollingMean, positiveMax, percentOfMax, zipLongest, runsBy, nullableRatio, nullableSum } from './series.js';
+export { rollingMean, positiveMax, percentOfMax, zipLongest, runsBy, nullableRatio, nullableSum, sumDims, weightedRate } from './series.js';
 export { linePath, xOf, yOf } from './chartgeom.js';
 export { ringSlices } from './rings.js';
 export { sqrtShade } from './heatramp.js';
