@@ -2,23 +2,36 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fitRadar, radarCapPx, trailingPx, RADAR_MIN_PX } from './fitradar.js';
 
-// A fake layout: the radar's top edge is fixed at `wrapTop`, its bottom follows the cap it is given
-// (the radar fills its cap), the card's root ends `belowRoot` under the radar, and the chain of
-// boxes up to the scroller (a panel, optionally) adds its trailing padding and border.
-function fakeLayout({ limit = 900, wrapTop = 300, belowRoot = 0, panel = { paddingBottom: '12px', borderBottomWidth: '1px' } }) {
+// A fake layout in the scroll area's coordinates. The scroll area is a 900px box at the viewport's top
+// with 16px bottom padding, so its content ends at 884 at scroll offset 0. The radar's top is
+// `wrapContentTop` in content coordinates (the viewport position is that less the scroll offset), its
+// bottom follows the cap it is given, the card's root ends `belowRoot` under the radar, and the chain of
+// boxes from the root up to the scroll area adds the panel's padding and border under the card.
+// `observed` records the boxes fitRadar watches; `fire()` delivers their size changes to it.
+function fakeLayout({ wrapContentTop = 300, belowRoot = 0, panel = { paddingBottom: '12px', borderBottomWidth: '1px' } } = {}) {
   const vars = {};
   const queue = [];
-  const observers = [];
+  const observed = [];
+  let callback = null;
   const cs = (o) => ({ paddingBottom: '0px', borderBottomWidth: '0px', marginBottom: '0px', ...o });
-  const wrapBottom = () => wrapTop + (parseFloat(vars['--radar-h']) || 0);
-  const wrap = { getBoundingClientRect: () => ({ top: wrapTop, bottom: wrapBottom() }) };
-  const state = { limit };
-  const scroller = { cs: cs({ paddingBottom: '16px' }), getBoundingClientRect: () => ({ bottom: state.limit }), parentElement: null };
-  const outer = panel ? { cs: cs(panel), parentElement: scroller, getBoundingClientRect: () => ({ bottom: 0 }) } : null;
+  const state = { wrapContentTop, scrollTop: 0, belowRoot };
+  const wrapBottom = () => state.wrapContentTop - state.scrollTop + (parseFloat(vars['--radar-h']) || 0);
+  const wrap = { getBoundingClientRect: () => ({ top: state.wrapContentTop - state.scrollTop, bottom: wrapBottom() }) };
+  const scroller = {
+    cs: cs({ paddingBottom: '16px' }),
+    clientTop: 0,
+    clientHeight: 900,
+    get scrollTop() {
+      return state.scrollTop;
+    },
+    getBoundingClientRect: () => ({ top: 0, bottom: 900 }),
+    parentElement: null,
+  };
+  const outer = panel ? { cs: cs(panel), parentElement: scroller, getBoundingClientRect: () => ({ top: 0, bottom: 0 }) } : null;
   const root = {
     cs: cs(),
     parentElement: outer ?? scroller,
-    getBoundingClientRect: () => ({ bottom: wrapBottom() + belowRoot }),
+    getBoundingClientRect: () => ({ top: 0, bottom: wrapBottom() + state.belowRoot }),
   };
   const node = {
     style: { setProperty: (k, v) => (vars[k] = v) },
@@ -32,16 +45,19 @@ function fakeLayout({ limit = 900, wrapTop = 300, belowRoot = 0, panel = { paddi
   globalThis.cancelAnimationFrame = () => {};
   globalThis.ResizeObserver = class {
     constructor(cb) {
-      this.cb = cb;
-      observers.push(this);
+      callback = cb;
     }
-    observe() {}
+    observe(el) {
+      observed.push(el);
+    }
     disconnect() {}
   };
   const flush = () => {
     while (queue.length) queue.shift()();
   };
-  return { node, vars, observers, flush, wrapBottom, state };
+  // A box's size changed: the observer delivers, the write waits for the frame.
+  const fire = () => callback([]);
+  return { node, root, outer, scroller, vars, observed, flush, fire, state, wrapBottom };
 }
 
 test('radarCapPx: the radar top to the limit, less what sits under the radar; never under the minimum', () => {
@@ -56,34 +72,72 @@ test('trailingPx: the bottom padding, bottom border and bottom margin of a box',
 });
 
 test('fitRadar: the radar ends at the scroller limit, less the trailing padding and border of the panel around the card', () => {
-  const f = fakeLayout({ limit: 900 });
+  const f = fakeLayout();
   fitRadar(f.node);
-  // The scroller's content ends at 884 (900 less its 16px padding). The panel adds 13px under the card,
-  // so the radar's cap is 884 - 300 - 13 = 571px and the panel's bottom lands exactly on 884.
+  // The content ends at 884. The panel adds 13px under the card: the cap is 884 - 300 - 13 = 571px.
   assert.equal(f.vars['--radar-h'], '571px');
   assert.equal(f.wrapBottom() + 13, 884);
 });
 
 test('fitRadar: a card with no panel around it has only its own remainder under the radar', () => {
-  const f = fakeLayout({ limit: 900, panel: null, belowRoot: 40 });
+  const f = fakeLayout({ panel: null, belowRoot: 40 });
   fitRadar(f.node);
   // 884 - 300 - 40 = 544px.
   assert.equal(f.vars['--radar-h'], '544px');
 });
 
-test('fitRadar: the write is not made inside the ResizeObserver callback, and an unchanged value is not written again', () => {
-  const f = fakeLayout({ limit: 900 });
+test('fitRadar: the cap is the same at any scroll offset of the scroll area', () => {
+  const f = fakeLayout();
+  f.state.scrollTop = 120;
   fitRadar(f.node);
   assert.equal(f.vars['--radar-h'], '571px');
-  // The scroller shrinks; the observer delivers. The new cap waits for the frame.
-  f.state.limit = 800;
-  f.observers[0].cb([]);
+});
+
+test('fitRadar: content that fills in above the card re-measures it, with no resize of the card', () => {
+  const f = fakeLayout();
+  fitRadar(f.node);
+  assert.equal(f.vars['--radar-h'], '571px');
+  // A warnings panel lands above the tab bar: the card moves down 200px, its size and the scroll area's do not change.
+  f.state.wrapContentTop += 200;
+  f.fire();
+  f.flush();
+  assert.equal(f.vars['--radar-h'], '371px');
+  assert.equal(f.wrapBottom() + 13, 884);
+});
+
+test('fitRadar: every box from the card up to the scroll area is observed', () => {
+  const f = fakeLayout();
+  fitRadar(f.node);
+  assert.ok(f.observed.includes(f.node));
+  assert.ok(f.observed.includes(f.root));
+  assert.ok(f.observed.includes(f.outer));
+  assert.ok(f.observed.includes(f.scroller));
+});
+
+test('fitRadar: a card measured while its pane is hidden is measured again when the pane shows', () => {
+  const f = fakeLayout({ wrapContentTop: 40 });
+  fitRadar(f.node);
+  // Hidden: the pane is out of the flow, so the card's measured top is not its place on the screen.
+  assert.equal(f.vars['--radar-h'], '831px');
+  f.state.wrapContentTop = 300;
+  f.fire();
+  f.flush();
+  assert.equal(f.vars['--radar-h'], '571px');
+});
+
+test('fitRadar: the write is not made inside the ResizeObserver callback, and an unchanged value is not written again', () => {
+  const f = fakeLayout();
+  fitRadar(f.node);
+  assert.equal(f.vars['--radar-h'], '571px');
+  // A header grows: the observer delivers. The new cap waits for the frame.
+  f.state.wrapContentTop += 200;
+  f.fire();
   assert.equal(f.vars['--radar-h'], '571px');
   f.flush();
-  assert.equal(f.vars['--radar-h'], '471px');
+  assert.equal(f.vars['--radar-h'], '371px');
   // Delivered again with nothing changed: no write.
   f.vars['--radar-h'] = 'marker';
-  f.observers[0].cb([]);
+  f.fire();
   f.flush();
   assert.equal(f.vars['--radar-h'], 'marker');
 });
