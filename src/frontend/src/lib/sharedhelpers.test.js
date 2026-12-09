@@ -19,11 +19,10 @@ registerHooks({
 });
 const {
   S, DEFAULT_TICK_RATE, tickRateOf, dimKey, readAsReady, settledValue, sortedRoster, toList, parseJsonArray,
-  toggleIn, filterSummary, replayAround, NODATA_READ,
+  toggleIn, filterSummary, replayAround, NODATA_READ, markBestFn, bestDimMarks, isBestDim, sumDims, weightedRate,
 } = await import('./helperdefs.js');
 const {
-  PENDING_READ, valueRead, unitRead, metricTitle, markBestFn, bestDimMarks, isBestDim, dimNumber,
-  scalarOf, unitMax, sumDims, weightedRate, valueOrNull,
+  PENDING_READ, valueRead, unitRead, metricTitle, dimNumber, scalarOf, unitMax, valueOrNull,
 } = await import('./builtins/match/panelhelpers.js');
 
 test('tickRateOf keeps a positive stored rate and falls back to the default', () => {

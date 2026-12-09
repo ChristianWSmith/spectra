@@ -149,3 +149,8 @@ export function metricProgressStage(progressMap, metricId) {
   const p = progressMap && progressMap.get(metricId);
   return (p && p.stage) || '';
 }
+
+// cellValue is one subject's stored value in a unit, or null unless the unit is fresh and holds it.
+export function cellValue(u, key) {
+  return u && u.state === 'fresh' && u.map.has(key) ? u.map.get(key) : null;
+}

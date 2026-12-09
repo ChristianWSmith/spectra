@@ -2,8 +2,7 @@
   import { Slot } from 'spectra/helpers';
   import { teamNameOf } from 'spectra/helpers';
   import { ProfileLink } from 'spectra/helpers';
-  import { bestMarks, isBestMark } from 'spectra/helpers';
-  import { teamBlocks } from 'spectra/helpers';
+  import { markBestFn, teamBlocks, TeamBlock, reportSlot, nullableRatio, nullableSum, diffTone, toggleSortStack, metricTitle, PENDING_READ } from 'spectra/helpers';
   import { SortTh } from 'spectra/helpers';
   import { namesOf, rosterOf, openRow, CONTROL_SELECTOR, whileCurrent, progressive, S, fmtMetric, fmtInt } from 'spectra/helpers';
   import { metricCatalog, metricHeader } from 'spectra/helpers';
@@ -65,10 +64,10 @@
     match_assists: (g) => g('match_side_assists'),
     match_total_damage: (g) => g('match_side_dmg'),
     match_plus_minus: (g) => g('match_side_plus_minus'),
-    match_adr: (g) => ratio(g('match_side_dmg'), g('match_side_rounds')),
-    match_kast: (g) => ratio(g('match_side_kast'), g('match_side_rounds')),
+    match_adr: (g) => nullableRatio(g('match_side_dmg'), g('match_side_rounds')),
+    match_kast: (g) => nullableRatio(g('match_side_kast'), g('match_side_rounds')),
     match_kd: (g) => perDeath(g('match_side_kills'), g('match_side_deaths')),
-    match_kda: (g) => perDeath(sum2(g('match_side_kills'), g('match_side_assists')), g('match_side_deaths')),
+    match_kda: (g) => perDeath(nullableSum(g('match_side_kills'), g('match_side_assists')), g('match_side_deaths')),
   };
   const SIDE_INPUTS = {
     match_adr: ['match_side_dmg', 'match_side_rounds'],
@@ -76,14 +75,11 @@
     match_kd: ['match_side_kills', 'match_side_deaths'],
     match_kda: ['match_side_kills', 'match_side_assists', 'match_side_deaths'],
   };
-  const ratio = (n, d) => (n == null || !d ? null : n / d);
   const perDeath = (n, d) => (n == null || d == null ? null : n / Math.max(d, 1));
-  const sum2 = (a, b) => (a == null || b == null ? null : a + b);
 
   // The reads, each its own slot: the roster, the team names, the stored team scores, one unit per column and one
   // unit per side metric. The table draws at once; each cell, header and score fills in as its read arrives.
   // A read's state object, the one shape a Slot reads: pending until it settles, then its word.
-  const PENDING_READ = { state: 'pending', value: null, error: '' };
   let roster = $state(null);
   let teams = $state(null);
   let scores = $state(null);
@@ -147,7 +143,7 @@
       catalog = null;
       if (matchId == null) return;
       const reads = progressive({ isCurrent });
-      const failed = (_, slot) => spectra.report(slot.cause);
+      const failed = reportSlot(spectra);
       reads.add('catalog', () => metricCatalog(spectra), { apply: (m) => (catalog = m) });
       reads.add('roster', () => spectra.queryAsReady(SQL_ROSTER), {
         apply: (r) => {
@@ -220,25 +216,16 @@
   // A click on the newest key reverses it; a click on any other key pushes it
   // on top of the chain, so the keys already sorted keep ordering its ties.
   function toggleSort(key) {
-    const last = sortStack[sortStack.length - 1];
-    if (last.key === key) sortStack = [...sortStack.slice(0, -1), { key, desc: !last.desc }];
-    else sortStack = [...sortStack, { key, desc: true }];
+    sortStack = toggleSortStack(sortStack, key);
   }
 
   // A metric header's tooltip: its formula (the catalog's doc, else the metric
   // name), plus the engine's error when it failed.
-  function headerTitle(metric) {
-    const u = byMetric.get(metric);
-    return u ? (u.doc || metric) + (u.error ? S.builtins.couldntCalculate + u.error : '') : metric;
-  }
 
   // The best value per column, as an ordering fact: the highest shown value,
   // or the lowest where the column is lower-is-better. A tie marks every tied row. It is taken over
   // every player, so the Side filter's hidden players do not move it; the Side filter swaps the shown values, so it does.
-  const bestByMetric = $derived(
-    bestMarks(COLUMNS.map((c) => c.metric), rows, (m) => shown.get(m), LOWER_IS_BETTER),
-  );
-  const isBest = (metric, steam) => isBestMark(bestByMetric, metric, shown.get(metric), steam);
+  const isBest = $derived(markBestFn(COLUMNS.map((c) => c.metric), rows, (m) => shown.get(m), LOWER_IS_BETTER));
 
   // A signed column shows a plus sign on a positive value; the rest is fmtMetric's text.
   function fmtCell(format, v) {
@@ -248,8 +235,7 @@
   // A signed column's cell is coloured by the sign of its stored value: favourable above zero,
   // unfavourable below, neutral at zero or with no value. The class is chosen from the sign alone.
   function signCls(format, v) {
-    if (format !== 'signed') return '';
-    return v > 0 ? 'cmp-good' : v < 0 ? 'cmp-bad' : '';
+    return format === 'signed' ? diffTone(v) : '';
   }
 
   const follow = (steam) => spectra.followPlayer(steam, back);
@@ -276,18 +262,16 @@
         <tr>
           <SortTh label={S.match.colName} cls="num" ariaSort={ariaSort('name')} active={sortKey === 'name'} desc={sortDesc} onclick={() => toggleSort('name')} />
           {#each COLUMNS as c (c.metric)}
-            <SortTh label={headerOf(c)} cls="num" title={headerTitle(c.metric)} ariaSort={ariaSort(c.metric)} active={sortKey === c.metric} desc={sortDesc} onclick={() => toggleSort(c.metric)} />
+            <SortTh label={headerOf(c)} cls="num" title={metricTitle(byMetric.get(c.metric), c.metric)} ariaSort={ariaSort(c.metric)} active={sortKey === c.metric} desc={sortDesc} onclick={() => toggleSort(c.metric)} />
           {/each}
         </tr>
       </thead>
       {#each blocks as b (b.side)}
-        <tbody class="team-block">
-          <tr class="team-head">
-            <th class={teamClass(b.side)} scope="colgroup" colspan={COLUMNS.length + 1}>
-              <span class="team-name"><Slot read={teamNameRead(b.side)} /></span>
-              <span class="team-score"><Slot read={teamScoreRead(b.side)} /></span>
-            </th>
-          </tr>
+        <TeamBlock side={b.side} colspan={COLUMNS.length + 1}>
+          {#snippet head()}
+            <span class="team-name"><Slot read={teamNameRead(b.side)} /></span>
+            <span class="team-score"><Slot read={teamScoreRead(b.side)} /></span>
+          {/snippet}
           {#each b.rows as p (p.steam)}
             {@const cls = teamClass(p.side)}
             <tr
@@ -315,7 +299,7 @@
               {/each}
             </tr>
           {/each}
-        </tbody>
+        </TeamBlock>
       {/each}
     </table>
 </div>
@@ -332,39 +316,15 @@
     align-items: center;
     gap: 0.4rem;
   }
-  .scoreboard tbody.team-block + tbody.team-block td {
+  /* The team blocks are TeamBlock's tbody and head row, so the table reaches them globally. */
+  :global(.scoreboard tbody.team-block + tbody.team-block td) {
     border-top: 1px solid var(--border, currentColor);
   }
-  .scoreboard tr.team-head th {
-    text-align: left;
-    font-weight: 600;
+  :global(.scoreboard tr.team-head th) {
     padding-top: 0.6rem;
   }
   .scoreboard .team-score {
     margin-left: 0.6rem;
     font-variant-numeric: tabular-nums;
-  }
-  .scoreboard td.best {
-    position: relative;
-    padding-right: 1.1rem;
-  }
-  /* The sign colours (the favourable and unfavourable pair the other comparisons use). */
-  .scoreboard td.cmp-good {
-    color: var(--success);
-  }
-  .scoreboard td.cmp-bad {
-    color: var(--danger);
-  }
-  /* The best-in-column dot: 6 px, at the cell's right edge, not a border. */
-  .scoreboard td.best::after {
-    content: '';
-    position: absolute;
-    right: 0.35rem;
-    top: 50%;
-    width: 6px;
-    height: 6px;
-    margin-top: -3px;
-    border-radius: 50%;
-    background: var(--success);
   }
 </style>

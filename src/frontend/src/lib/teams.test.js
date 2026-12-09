@@ -150,10 +150,18 @@ test('roundCutClasses cuts a round button into the winning team and the side it 
   assert.equal(roundCutClasses('', 'ct'), 'rcut rcut-team-a');
 });
 
-import { cutClassesOf } from './teams.js';
+import { cutClassesOf, teamBlocks } from './teams.js';
 import { teamKeyAt as keyAt } from './sideparity.js';
 test('cutClassesOf is the ribbon classes of a round: its winner and the side it played', () => {
   assert.equal(cutClassesOf('ct', 0, 3, 0), roundCutClasses('ct', keyAt('ct', 0, 3, 0)));
   assert.equal(cutClassesOf('', 0, 3, 0), roundCutClasses('', ''));
   assert.equal(cutClassesOf('nope', 1, 3, 0), roundCutClasses('', ''));
+});
+
+test('teamBlocks groups a player list into CT, T and no-side blocks, keeping each block order, dropping empty ones', () => {
+  const rows = [{ name: 'x', side: 'ct' }, { name: 'y', side: '' }, { name: 'z', side: 't' }, { name: 'w', side: 'ct' }];
+  const blocks = teamBlocks(rows);
+  assert.deepEqual(blocks.map((b) => b.side), ['ct', 't', '']);
+  assert.deepEqual(blocks[0].rows.map((p) => p.name), ['x', 'w']);
+  assert.deepEqual(teamBlocks([{ name: 'q', side: 't' }]).map((b) => b.side), ['t']);
 });

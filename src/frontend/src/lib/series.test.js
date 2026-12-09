@@ -1,7 +1,7 @@
 // Tests for lib/series.js: the list arithmetic the charts and panels share.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { rollingMean, positiveMax, percentOfMax, zipLongest, runsBy, nullableRatio, nullableSum } from './series.js';
+import { rollingMean, positiveMax, percentOfMax, zipLongest, runsBy, nullableRatio, nullableSum, sumDims, weightedRate } from './series.js';
 
 test('rollingMean is null until w values exist, then the mean of the last w', () => {
   assert.deepEqual(rollingMean([1, 2, 3, 4], 2), [null, 1.5, 2.5, 3.5]);
@@ -45,4 +45,15 @@ test('nullableRatio and nullableSum are null when a part is missing', () => {
   assert.equal(nullableRatio(null, 2), null);
   assert.equal(nullableSum(1, 2), 3);
   assert.equal(nullableSum(null, 2), null);
+});
+
+test('sumDims adds the present values, or is null when none is present', () => {
+  assert.equal(sumDims([1, null, 2]), 3);
+  assert.equal(sumDims([null, null]), null);
+  assert.equal(sumDims([]), null);
+});
+
+test('weightedRate is the ratio of the totals over the pairs with a positive denominator', () => {
+  assert.equal(weightedRate([{ den: 2, num: 1 }, { den: 2, num: null }, { den: 0, num: 5 }]), 0.25);
+  assert.equal(weightedRate([{ den: null, num: 1 }, { den: 0, num: 1 }]), null);
 });

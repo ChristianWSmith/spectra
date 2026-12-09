@@ -4,6 +4,7 @@
   import { ProfileLink, namesOf, rosterOf, whileCurrent, progressive, S, fmtMetric, isSteam } from 'spectra/helpers';
   import { SQL_ROSTER, SQL_TEAMS, readDimUnitAsReady, PENDING_UNIT, dimPres, teamClass, DASH } from 'spectra/helpers';
   import { openRoundsTab, openRow, fill } from 'spectra/helpers';
+  import { sortedRoster, reportSlot, unitRead, valueRead, PENDING_READ, sqrtShade, runsBy } from 'spectra/helpers';
 
   // The round-events grid (DESIGN 4.15), on the Rounds tab, transposed (R-GRID): one row per round, one column
   // per player (the match's human roster, grouped by team under a team header row), the round number as the
@@ -18,13 +19,9 @@
   // ?round=N route the economy curve's round buttons take (openRoundsTab),
   // never the replay.
 
-  const SIDE_RANK = { ct: 0, t: 1 };
-
   // The reads, each its own slot: the roster and the team names, the round-events grid, and then
   // the per-round counts (one slot per round and count, started once the grid names the rounds). A unit still in
   // flight is PENDING_UNIT, and a count not yet arrived is pending; the grid draws its frame at once.
-  // A read's state object, the one shape a Slot reads: pending until it settles, then its word.
-  const PENDING_READ = { state: 'pending', value: null, error: '' };
   let roster = $state(null);
   let teams = $state(null);
   // The roster and team reads as state objects: a failed one shows in the team's header.
@@ -44,7 +41,7 @@
       counts = new Map();
       if (matchId == null) return;
       const reads = progressive({ isCurrent });
-      const failed = (_, slot) => spectra.report(slot.cause);
+      const failed = reportSlot(spectra);
       reads.add('roster', () => spectra.queryAsReady(SQL_ROSTER), {
         apply: (r) => {
           roster = r.rows;
@@ -98,26 +95,12 @@
     counts = next;
   }
 
-  const players = $derived.by(() => {
-    if (!roster) return [];
-    const list = rosterOf(roster).map((p) => ({ steam: p.steamId, name: p.name, side: p.side }));
-    // The rows: CT, then T, then anyone with no side; within a side, by name.
-    const rank = (s) => (s in SIDE_RANK ? SIDE_RANK[s] : 2);
-    list.sort((a, b) => rank(a.side) - rank(b.side) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-    return list;
-  });
+  // The rows: CT, then T, then anyone with no side; within a side, by name.
+  const players = $derived(roster ? sortedRoster(roster) : []);
   const rounds = $derived([...new Set(grid.rows.filter((r) => r.subject !== '' && r.dim !== '').map((r) => Number(r.dim)))].filter(Number.isFinite).sort((a, b) => a - b));
   const max = $derived(grid.rows.find((r) => r.subject === '' && r.dim === 'max'));
   // The groups: a header per team (CT, T, no side), then the players of that side.
-  const groups = $derived.by(() => {
-    const out = [];
-    for (const p of players) {
-      const last = out[out.length - 1];
-      if (last && last.side === p.side) last.players.push(p);
-      else out.push({ side: p.side, players: [p] });
-    }
-    return out;
-  });
+  const groups = $derived(runsBy(players, (p) => p.side));
   const teamNames = $derived(teams && roster ? namesOf(teams, rosterOf(roster)) : null);
   const data = $derived({
     id: context.matchId,
@@ -134,27 +117,13 @@
   function countRead(round, kind, steam) {
     const map = counts.get(round)?.[kind];
     if (!map) return PENDING_READ;
-    const v = map.get(steam);
-    return v == null ? { state: 'nodata', value: null, error: '' } : { state: 'value', value: v, error: '' };
-  }
-
-  // The shade of a damage cell: the square root of the stored value over the stored maximum, 0 to 1.
-  function shadeOf(value) {
-    if (!(data.max > 0) || !(value > 0)) return 0;
-    return Math.min(1, Math.sqrt(value / data.max));
+    return valueRead(map.get(steam));
   }
 
   // The Match rounds table expanded at this round — the same ?round=N route
   // the economy curve's round buttons take (openRoundsTab), never the replay.
   const openRound = (round) => openRoundsTab(spectra, data.id, round);
 
-  // One cell of the grid as the state its Slot reads (the metric presentation's precedence: pending while the
-  // unit is in flight, failed with its error, else the subject's stored value or no data).
-  function cellRead(u, key) {
-    if (!u || u.pending || u.state === 'processing') return PENDING_READ;
-    if (u.state === 'failed') return { state: 'failed', value: null, error: u.error };
-    return u.map.has(key) ? { state: 'value', value: u.map.get(key), error: '' } : { state: 'nodata', value: null, error: '' };
-  }
   const intOf = (v) => fmtMetric(v, 'int');
   // A team's header name, as the state its Slot reads: pending while the team names are in flight, failed when a name read failed.
   const teamNameRead = (side) => {
@@ -171,8 +140,8 @@
         <thead>
           <tr class="team-head">
             <th scope="col" rowspan="2" class="num round-col">{S.match.colRd}</th>
-            {#each data.groups as g (g.side)}
-              <th class={teamClass(g.side)} colspan={g.players.length} scope="colgroup"><Slot read={teamNameRead(g.side)} /></th>
+            {#each data.groups as g (g.key)}
+              <th class={teamClass(g.key)} colspan={g.items.length} scope="colgroup"><Slot read={teamNameRead(g.key)} /></th>
             {/each}
           </tr>
           <tr>
@@ -200,11 +169,11 @@
                   class:tint-b={teamClass(p.side) === 'team-b'}
                   tabindex="0"
                   title={fill(S.match.roundGridOpenRound, { round })}
-                  style:--shade={shadeOf(pres.kind === 'value' ? pres.value : 0)}
+                  style:--shade={sqrtShade(pres.kind === 'value' ? pres.value : 0, data.max)}
                   {...openRow(() => openRound(round), { enterOnly: true })}
                 >
                   <span class="round-dmg" title={S.match.roundGridDamageTitle}>
-                    <Slot read={cellRead(data.grid, dimKey(p.steam, String(round)))} format={intOf} />
+                    <Slot read={unitRead(data.grid, dimKey(p.steam, String(round)))} format={intOf} />
                   </span>
                   <span class="round-marks">
                     <span title={S.match.roundGridKillsTitle}>{S.match.roundGridKillsShort} <Slot read={countRead(round, 'kills', p.steam)} format={intOf} /></span>

@@ -1,8 +1,8 @@
 <script>
-  import { PendingDot } from 'spectra/helpers';
+  import { PendingDot, TeamBlock } from 'spectra/helpers';
   import { teamNameOf } from 'spectra/helpers';
   import { ProfileLink } from 'spectra/helpers';
-  import { teamBlocks } from 'spectra/helpers';
+  import { teamBlocks, sortedRoster, onceReporter, PENDING_PRES } from 'spectra/helpers';
   import { namesOf, rosterOf, whileCurrent, progressive, errText, unitAsReady, readDimUnitAsReady, SQL_ROSTER, SQL_TEAMS, SQL_SWITCHES, S, fmtMetric, sideSwitchesOf, isSteam } from 'spectra/helpers';
   import { sideClassOf, teamClass, dimPres, matchPres, MetricTd, MetricCell, DASH } from 'spectra/helpers';
   // Combat · Openings and Duels (M6, DESIGN 6.8; CR-052, CR-050). Two sub-tabs, one panel each. The openings
@@ -32,16 +32,6 @@
   // The killed-by share in each duel cell: the share of the victim's deaths the killer made (subject = victim,
   // dim = killer), shown beneath the kill count.
   const PAIR_SHARE = 'match_pair_share';
-  const SIDE_RANK = { ct: 0, t: 1 };
-  const PENDING = { kind: 'pending', label: S.profiles.p1PendingLabel };
-
-  // The roster sorted for the table: CT, then T, then anyone with no side; within a side, by name.
-  function sortedPlayers(rows) {
-    const players = rosterOf(rows).map((x) => ({ steam: x.steamId, name: x.name, side: x.side }));
-    const rank = (s) => (s in SIDE_RANK ? SIDE_RANK[s] : 2);
-    players.sort((a, b) => rank(a.side) - rank(b.side) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-    return players;
-  }
 
   // The panel's data, each piece filled in as it lands (null players: the roster has not arrived yet).
   let data = $state(emptyData());
@@ -60,12 +50,7 @@
       data = emptyData();
       if (matchId == null) return;
       // One failure is one report to the frame (the panel's banner), however many of its reads fail.
-      let reported = false;
-      const report = (msg, slot) => {
-        if (!isCurrent() || reported) return;
-        reported = true;
-        spectra.report(slot.cause);
-      };
+      const report = onceReporter(spectra, isCurrent);
       const set = progressive({ isCurrent, errText });
       const rosterP = spectra.queryAsReady(SQL_ROSTER);
       const teamsP = spectra.queryAsReady(SQL_TEAMS);
@@ -75,7 +60,7 @@
         apply: (r) => patch({ switches: sideSwitchesOf(r) }),
         fail: report,
       });
-      set.add('players', (ros) => sortedPlayers(ros.rows), { after: roster, apply: (p) => patch({ players: p }), fail: report });
+      set.add('players', (ros) => sortedRoster(ros.rows), { after: roster, apply: (p) => patch({ players: p }), fail: report });
       set.add('names', (ros) => teamsP.then((t) => namesOf(t.rows, rosterOf(ros.rows))), {
         after: roster,
         apply: (n) => patch({ teams: n }),
@@ -110,9 +95,9 @@
     colTu: data.totalUnits.get(KILL_GRID.colTotal),
   });
   // A rate cell's presentation, or the pending marker until its read lands.
-  const rateP = (metric, steam) => (data.rateUnits.has(metric) ? matchPres(data.rateUnits.get(metric), steam) : PENDING);
-  const sideP = (metric, steam, side) => (data.sideUnits.has(metric) ? dimPres(data.sideUnits.get(metric), steam, side) : PENDING);
-  const totalP = (u, steam) => (u ? matchPres(u, steam) : PENDING);
+  const rateP = (metric, steam) => (data.rateUnits.has(metric) ? matchPres(data.rateUnits.get(metric), steam) : PENDING_PRES);
+  const sideP = (metric, steam, side) => (data.sideUnits.has(metric) ? dimPres(data.sideUnits.get(metric), steam, side) : PENDING_PRES);
+  const totalP = (u, steam) => (u ? matchPres(u, steam) : PENDING_PRES);
   // The team name of a side, or a dash for a player with no side.
   const teamOf = (side) => teamNameOf(data.teams, side, DASH);
 
@@ -144,10 +129,8 @@
         </tr>
       </thead>
       {#each blocks as b (b.side)}
-        <tbody class="team-block">
-          <tr class="team-head">
-            <th class={teamClass(b.side)} colspan={1 + RATES.length + SIDES.length * 2} scope="colgroup">{b.side === '' ? S.match.rosterOther : teamOf(b.side)}</th>
-          </tr>
+        <TeamBlock side={b.side} colspan={1 + RATES.length + SIDES.length * 2}>
+          {#snippet head()}{b.side === '' ? S.match.rosterOther : teamOf(b.side)}{/snippet}
           {#each b.rows as p (p.steam)}
             <tr>
               <td class="name-cell {teamClass(p.side)}">
@@ -166,7 +149,7 @@
               {/each}
             </tr>
           {/each}
-        </tbody>
+        </TeamBlock>
       {/each}
       {#if !data.players}
         <tbody>
@@ -197,10 +180,8 @@
         </tr>
       </thead>
       {#each blocks as b (b.side)}
-        <tbody class="team-block">
-          <tr class="team-head">
-            <th class={teamClass(b.side)} colspan={players.length + 2} scope="colgroup">{b.side === '' ? S.match.rosterOther : teamOf(b.side)}</th>
-          </tr>
+        <TeamBlock side={b.side} colspan={players.length + 2}>
+          {#snippet head()}{b.side === '' ? S.match.rosterOther : teamOf(b.side)}{/snippet}
           {#each b.rows as r (r.steam)}
             <tr>
               <th scope="row" class="name-cell {teamClass(r.side)}">
@@ -214,16 +195,16 @@
                 {#if c.steam === r.steam}
                   <td class="num diag"></td>
                 {:else}
-                  {@const sh = grid.shareU ? dimPres(grid.shareU, c.steam, r.steam) : PENDING}
+                  {@const sh = grid.shareU ? dimPres(grid.shareU, c.steam, r.steam) : PENDING_PRES}
                   <td class="num" title={grid.u?.error || undefined}>
-                    <MetricCell pres={grid.u ? dimPres(grid.u, r.steam, c.steam) : PENDING} format={(v) => fmtMetric(v, grid.g.format)} />{#if sh.kind === 'value'}<span class="duel-share" title={grid.shareU.doc || PAIR_SHARE}>{' '}{fmtMetric(sh.value, 'percent')}</span>{/if}
+                    <MetricCell pres={grid.u ? dimPres(grid.u, r.steam, c.steam) : PENDING_PRES} format={(v) => fmtMetric(v, grid.g.format)} />{#if sh.kind === 'value'}<span class="duel-share" title={grid.shareU.doc || PAIR_SHARE}>{' '}{fmtMetric(sh.value, 'percent')}</span>{/if}
                   </td>
                 {/if}
               {/each}
               <MetricTd pres={totalP(grid.rowTu, r.steam)} format={(v) => fmtMetric(v, 'int')} title={grid.rowTu?.error} />
             </tr>
           {/each}
-        </tbody>
+        </TeamBlock>
       {/each}
       {#if !data.players}
         <tbody>
@@ -245,17 +226,15 @@
 {/if}
 
 <style>
-  /* The pending marker (a read still in flight): the MetricCell dot, in the CT side colour. */
   .duel-matrix tfoot th,
   .duel-matrix tfoot td {
     border-top: 1px solid var(--border, currentColor);
   }
-  .openings-table tbody.team-block + tbody.team-block td {
+  /* The team blocks are TeamBlock's tbody and head row, so the table reaches them globally. */
+  :global(.openings-table tbody.team-block + tbody.team-block td) {
     border-top: 1px solid var(--border, currentColor);
   }
-  .openings-table tr.team-head th {
-    text-align: left;
-    font-weight: 600;
+  :global(.openings-table tr.team-head th) {
     padding-top: 0.6rem;
   }
   .duel-matrix td.diag {

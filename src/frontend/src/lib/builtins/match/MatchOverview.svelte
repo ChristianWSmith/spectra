@@ -3,6 +3,7 @@
   import { ProfileLink, PlayerAvatar } from 'spectra/helpers';
   import { S, SQL_ROSTER, STATE_WORD, isSteam, whileCurrent, progressive, fmtMetric } from 'spectra/helpers';
   import { SQL_TEAMS, namesOf, rosterOf, cellValue, sortRows, DASH, teamClass, unitAsReady } from 'spectra/helpers';
+  import { reportSlot, unitRead, unitMax, percentOfMax, PENDING_READ } from 'spectra/helpers';
   import { CardPile } from 'spectra/helpers';
 
   // The Overview: the big picture of the match. Its one block of stats is the top players, each
@@ -35,8 +36,6 @@
   // Before the ranking: the card places, each with its pending marker, so the row already has its space.
   const HELD = Array.from({ length: TOP_PLAYERS }, (_, i) => i);
 
-  // A read's state object, the one shape a Slot reads: pending until it settles, then its word.
-  const PENDING_READ = { state: 'pending', value: null, error: '' };
   // The reads, each its own slot: the teams and the roster, the adr (the tie-break) and each z-score and
   // base value. Null (or missing) until it arrives. teamsRead is the teams read as a state object (the team names' Slot).
   let roster = $state(null);
@@ -53,7 +52,7 @@
       units = {};
       if (matchId == null) return;
       const reads = progressive({ isCurrent });
-      const failed = (_, slot) => spectra.report(slot.cause);
+      const failed = reportSlot(spectra);
       reads.add('teams', () => spectra.queryAsReady(SQL_TEAMS), {
         apply: (r) => {
           teams = r.rows;
@@ -72,25 +71,6 @@
     }),
   );
 
-  // The lobby's largest stored value of one base metric (the bar's full length); null when the
-  // read is not fresh or holds no number.
-  function lobbyMaxOf(u) {
-    if (u.state !== 'fresh') return null;
-    let max = null;
-    for (const v of u.map.values()) {
-      const n = Number(v);
-      if (Number.isFinite(n) && (max == null || n > max)) max = n;
-    }
-    return max;
-  }
-
-  // One subject's value in a unit, as the state object its Slot reads: pending while the unit is in flight,
-  // failed with the unit's error (the metric presentation's precedence), else the subject's row or no data.
-  function cellRead(u, key) {
-    if (!u || u.pending || u.state === 'processing') return PENDING_READ;
-    if (u.state === 'failed') return { state: 'failed', value: null, error: u.error };
-    return u.map.has(key) ? { state: 'value', value: u.map.get(key), error: '' } : { state: 'nodata', value: null, error: '' };
-  }
   const fmtOf = (format) => (v) => fmtMetric(v, format);
 
   const zUnits = $derived(Z_METRICS.map((c) => units[c.z]));
@@ -111,7 +91,8 @@
         };
       })
       .filter((p) => p.zSum != null);
-    const lobbyMax = baseUnits.map((u) => (u ? lobbyMaxOf(u) : null));
+    // Each bar is a share of the lobby's largest stored value of its base metric.
+    const lobbyMax = baseUnits.map((u) => (u ? unitMax(u) : null));
     const top = sortRows(candidates, TOP_ORDER, (k, p) => p[k]).slice(0, TOP_PLAYERS).map((p) => {
       // The two favourable metrics with the largest z-score; a z of zero or below is not favourable.
       // Each shows its stored value with a bar: the value's share of the lobby's largest one.
@@ -122,9 +103,9 @@
           key: c.z,
           label: c.label,
           z: cellValue(zUnits[i], p.steam),
-          value: cellRead(baseUnits[i], p.steam),
+          value: unitRead(baseUnits[i], p.steam),
           format: c.format,
-          pct: v != null && max > 0 ? Math.min(100, Math.max(0, (v / max) * 100)) : null,
+          pct: percentOfMax(v, max),
         };
       }).filter((f) => f.z != null && f.z > 0);
       const ranks = sortRows(favs, [{ key: 'z', desc: true }], (k, f) => f[k]).slice(0, FAVOURABLE);

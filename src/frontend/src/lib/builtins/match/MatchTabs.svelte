@@ -18,6 +18,7 @@
   // supply (see the note at `tab` below).
   import { untrack } from 'svelte';
   import { matchPath, matchTab, S, MATCH_TABS, matchTabSlug, seed, remember, matchKey, matchRecord, SubTabs, PREMOUNT_TAB_STEP_MS, PREMOUNT_SUBTAB_STEP_MS } from 'spectra/helpers';
+  import { withSubHash } from 'spectra/helpers';
 
   let {
     spectra,
@@ -153,20 +154,8 @@
   // other params (back=…) stay.
   function writeSubHash(id, keepQuery = true) {
     const hash = window.location.hash;
-    const [, route, routeId] = hash.replace(/^#/, '').split(/[/?]/);
-    if (matchId == null || route !== 'match' || routeId !== String(matchId)) return;
-    const q = hash.indexOf('?');
-    let query = q >= 0 ? hash.slice(q) : '';
-    if (!keepQuery && query) {
-      const params = new URLSearchParams(query.slice(1));
-      params.delete('kinds');
-      params.delete('round');
-      const rest = params.toString();
-      query = rest ? `?${rest}` : '';
-    }
-    const path = ['', 'match', matchId, matchTabSlug(tab), id.toLowerCase()].join('/');
-    const next = `#${path}${query}`;
-    if (next !== hash) window.location.replace(next);
+    const next = withSubHash(hash, matchId, tab, id, keepQuery);
+    if (next !== null && next !== hash) window.location.replace(next);
   }
   function pickSub(id) {
     // The sub-tab being left stays mounted (hidden), as a pre-mounted one does.

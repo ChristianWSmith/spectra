@@ -110,9 +110,6 @@ export function cellText(u, key, format) {
   return STATE_WORD[p.state] || p.state;
 }
 
-export function cellValue(u, key) {
-  return u && u.state === 'fresh' && u.map.has(key) ? u.map.get(key) : null;
-}
 
 // readDimUnitAsReady is unitAsReady partitioned by subject and dim: one metric read for this match, rows keyed by subject and dim.
 export function readDimUnitAsReady(spectra, name) {
@@ -126,70 +123,12 @@ export function dimPres(u, subject, dim) {
   return metricPresentation(u.state, u.map.has(key) ? { value: u.map.get(key) } : null, false);
 }
 
-// The team blocks of a player list: CT, then T, then anyone with no side (side ''), each block
-// keeping the list's order, and a block with no row is dropped. A panel passes its rows already
-// sorted, so each block keeps the table's sort.
-const TEAM_SIDES = ['ct', 't'];
-export function teamBlocks(rows) {
-  return [...TEAM_SIDES, ''].map((side) => ({
-    side,
-    rows: rows.filter((p) => (side === '' ? !TEAM_SIDES.includes(p.side) : p.side === side)),
-  })).filter((b) => b.rows.length > 0);
-}
 
-// bestMarks is the best stored value of each metric over a player list: the lowest where the
-// metric is lower-is-better (a Set of metric names), else the highest. unitOf(metric) is the
-// metric's read. A metric with no finite value has no best.
-export function bestMarks(metrics, players, unitOf, lowerIsBetter) {
-  const out = new Map();
-  for (const metric of metrics) {
-    const u = unitOf(metric);
-    const vals = players.map((p) => cellValue(u, p.steam)).filter((v) => Number.isFinite(v));
-    if (vals.length) out.set(metric, lowerIsBetter.has(metric) ? Math.min(...vals) : Math.max(...vals));
-  }
-  return out;
-}
 
-// isBestMark: a player's cell is the best when its stored value is its metric's best (a tie marks every tied cell).
-export function isBestMark(bests, metric, u, steam) {
-  const best = bests.get(metric);
-  return best !== undefined && cellValue(u, steam) === best;
-}
 
-// The chained sort: each stack entry is applied
-// to the sequence the earlier entries produced, so the newest key is the
-// primary and the earlier keys break its ties. Every step breaks ties on
-// the incoming index, so a key whose values are all tied moves nothing. A
-// missing value sorts last in both directions; strings compare by locale,
-// numbers by value.
-export function sortRows(rows, stack, valueOf) {
-  let out = rows;
-  for (const entry of stack) {
-    const keyed = out.map((p, i) => ({ p, i, v: valueOf(entry.key, p) }));
-    keyed.sort((a, b) => {
-      if (a.v == null || b.v == null) {
-        if (a.v == null && b.v == null) return a.i - b.i;
-        return a.v == null ? 1 : -1;
-      }
-      let c =
-        typeof a.v === 'string' || typeof b.v === 'string'
-          ? String(a.v).localeCompare(String(b.v))
-          : compareAsc(a.v, b.v);
-      if (entry.desc) c = -c;
-      return c !== 0 ? c : a.i - b.i;
-    });
-    out = keyed.map((x) => x.p);
-  }
-  return out;
-}
 
 // {placeholder} fill for catalog copy: the strings catalog's fill.
 export const fill = S.fill;
-
-export function roundLabel(n) {
-  if (n >= 1) return String(n);
-  return n === -2 ? S.builtins.roundLabelKnife : S.builtins.roundLabelWarmup;
-}
 
 // The round row of a rounds read, shaped for the panel.
 const ROUND_SPEC = {
@@ -264,35 +203,8 @@ export function metricTitle(u, metric, label = '') {
   return head + (u.doc || metric) + (u.error ? S.builtins.couldntCalculate + u.error : '');
 }
 
-// markBestFn is the best-mark test of a player list: isBest(metric, steam) for a cell of bestMarks.
-export function markBestFn(metrics, players, unitOf, lowerIsBetter) {
-  const bests = bestMarks(metrics, players, unitOf, lowerIsBetter);
-  return (metric, steam) => isBestMark(bests, metric, unitOf(metric), steam);
-}
 
-// bestDimMarks is the best stored value of each (metric, dim) over the rows of the fresh units: the lowest
-// where the metric is lower-is-better (a Set of metric names), else the highest. A metric with no unit or
-// no finite value has no best.
-export function bestDimMarks(metrics, unitOf, lowerIsBetter) {
-  const out = new Map();
-  for (const metric of metrics) {
-    const u = unitOf(metric);
-    if (!u || u.state !== 'fresh') continue;
-    for (const r of u.rows) {
-      if (!r.dim || !Number.isFinite(r.value)) continue;
-      const k = metric + '\u0002' + r.dim;
-      const cur = out.get(k);
-      if (cur === undefined || (lowerIsBetter.has(metric) ? r.value < cur : r.value > cur)) out.set(k, r.value);
-    }
-  }
-  return out;
-}
 
-// isBestDim: a (metric, dim) cell's value is the best mark of that pair (a tie marks every tied cell).
-export function isBestDim(bests, metric, dim, value) {
-  const best = bests.get(metric + '\u0002' + dim);
-  return best !== undefined && value === best;
-}
 
 // dimNumber is one (subject, dim) cell's stored number, or null when absent or not a number.
 export function dimNumber(u, subject, dim) {
@@ -318,25 +230,7 @@ export function unitMax(u) {
   return max;
 }
 
-// sumDims is the sum of the values that are present (not null), or null when none is.
-export function sumDims(values) {
-  let sum = null;
-  for (const v of values) if (v !== null) sum = (sum ?? 0) + v;
-  return sum;
-}
 
-// weightedRate is the ratio of the totals over the pairs { den, num } with a positive den (a null num counts
-// as 0); null when no pair has a positive den.
-export function weightedRate(pairs) {
-  let num = 0;
-  let den = 0;
-  for (const p of pairs) {
-    if (p.den === null || p.den <= 0) continue;
-    den += p.den;
-    num += p.num ?? 0;
-  }
-  return den > 0 ? num / den : null;
-}
 
 // valueOrNull is a presentation's value when it is a value, else null.
 export function valueOrNull(pres) {

@@ -47,3 +47,23 @@ export function nullableRatio(n, d) {
 export function nullableSum(a, b) {
   return a == null || b == null ? null : a + b;
 }
+
+// sumDims is the sum of the values that are present (not null), or null when none is.
+export function sumDims(values) {
+  let sum = null;
+  for (const v of values) if (v !== null) sum = (sum ?? 0) + v;
+  return sum;
+}
+
+// weightedRate is the ratio of the totals over the pairs { den, num } with a positive den (a null num counts
+// as 0); null when no pair has a positive den.
+export function weightedRate(pairs) {
+  let num = 0;
+  let den = 0;
+  for (const p of pairs) {
+    if (p.den === null || p.den <= 0) continue;
+    den += p.den;
+    num += p.num ?? 0;
+  }
+  return den > 0 ? num / den : null;
+}
