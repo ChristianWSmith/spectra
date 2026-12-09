@@ -60,6 +60,7 @@ var (
 // expandSetMacros applies the set-form macros. The builders' text is written as a seed literal
 // (quotes doubled), like every other seed expansion.
 func expandSetMacros(seed string) string {
+	seed = expandUnusedUtilMacros(seed)
 	seed = expandMacro(seed, killsSetMacro, func(g []string) string {
 		return sqlLiteral(killsCountedCTEOver(g[1]))
 	})
@@ -81,6 +82,7 @@ func expandSetMacros(seed string) string {
 // Each is documented where it is defined; this is the catalogue.
 //
 //	expandSetMacros (this file, before the fragments are spliced)
+//	  {{UNUSED_UTIL_FOLD:KEY}}     the join of a player's deaths to the unused value of one grenade kind
 //	  {{KILLS_SET:name}}           the counted-kill fold over the matches of set CTE name
 //	  {{DAMAGE_SET:name}}          the counted-damage pair over the matches of set CTE name
 //	  {{FLASH_SET:name}}           the flash-blind link over the matches of set CTE name
@@ -92,7 +94,18 @@ func expandSetMacros(seed string) string {
 //	  {{SIDE_JOIN:alias:src:col}}  the round_player_sides join for src.col
 //	  {{SIDE_CLASS_JOIN:alias:src}} the round_side_classes join of a round_player_sides-shaped src
 //	  {{EXISTS_STORED:name}}       career guard: the stored metric has a row
+//	expandProfileMacros (this file, first)
+//	  {{PROFILE_STYLE_FOLD_CTES}}  the kill, damage and utility-death CTEs of the profile style and utility metrics
 //	expandRowMacros (this file)
+//	  {{PROFILE_WINDOW_LIMIT}}     the profile window's row cap
+//	  {{PROFILE_WINDOW_SET}}       the window_set CTE: the matches inside the window
+//	  {{PROFILE_BASELINE_SET}}     the baseline_set CTE: the matches the window is compared with
+//	  {{NOT_SAME_SIDE:a:b}}        the two side-joined rows a and b are not a team pair
+//	  {{TEAM_FREE:alias}}          the not-a-team-kill rule of a row aliased alias
+//	  {{TEAM_CLASS_WIN:CLASS}}     a team's round win rate in one buy class
+//	  {{ZSCORE:name}}              the z-score of a stored metric across the match's players
+//	  {{DIM_RATE_ZERO_FILL:num:den}} per dim, den over num, a missing den counting as 0
+//	  {{BUY_RANK:col}}             the buy-class order of a class column (pistol 0 to full 4)
 //	  {{DIM_SUM:name}}             per-dim sum of a stored metric (career grain)
 //	  {{DIM_RATIO:num:den}}        per-dim ratio of two such sums (NULL on zero)
 //	  {{ROUND_LABEL_COUNT:x}}      per-player count of counted rounds labelled x
@@ -189,6 +202,27 @@ func teamRoundUtilText(agg string) string {
 func expandRowMacros(seed string) string {
 	seed = strings.ReplaceAll(seed, "{{TEAM_FREE}}", teamFreeText)
 	seed = strings.ReplaceAll(seed, "{{PROFILE_WINDOW_MINE}}", profileWindowMineText)
+	seed = strings.ReplaceAll(seed, "{{PROFILE_WINDOW_SET}}", profileWindowSetText)
+	seed = strings.ReplaceAll(seed, "{{PROFILE_BASELINE_SET}}", profileBaselineSetText)
+	seed = strings.ReplaceAll(seed, "{{PROFILE_WINDOW_LIMIT}}", profileWindowLimitText)
+	seed = expandMacro(seed, notSameSideMacro, func(g []string) string {
+		return notSameSideText(g[1], g[2])
+	})
+	seed = expandMacro(seed, teamFreeAliasMacro, func(g []string) string {
+		return teamFreeAliasText(g[1])
+	})
+	seed = expandMacro(seed, teamClassWinMacro, func(g []string) string {
+		return teamClassWinText(g[1])
+	})
+	seed = expandMacro(seed, zScoreMacro, func(g []string) string {
+		return zScoreText(g[1])
+	})
+	seed = expandMacro(seed, dimRateZeroFillMacro, func(g []string) string {
+		return dimRateZeroFillText(g[1], g[2])
+	})
+	seed = expandMacro(seed, buyRankMacro, func(g []string) string {
+		return buyRankText(g[1])
+	})
 	seed = strings.ReplaceAll(seed, "{{TRADE_OPPS}}", tradeOppsJoinText)
 	seed = strings.ReplaceAll(seed, "{{ROUND_CLASS_ROUNDS_JOIN}}", roundClassRoundsJoinText)
 	seed = expandMacro(seed, dimSumMacro, func(g []string) string {
@@ -283,6 +317,7 @@ func expandStoredSumMacros(seed string) string {
 // seedMacroPasses are the seed-time macro expanders, in order. Each sees the text the
 // earlier ones left, so one macro may expand into another's placeholder.
 var seedMacroPasses = []func(string) string{
+	expandProfileMacros,
 	expandRatioMacros,
 	expandSideJoinMacros,
 	expandRowMacros,
@@ -304,4 +339,119 @@ func expandSeedMacros(seed string) string {
 // ratioExpr is the ratio of two SQL values, NULL when the denominator is zero.
 func ratioExpr(num, den string) string {
 	return "1.0 * " + num + " / NULLIF(" + den + ", 0)"
+}
+
+// notSameSideMacro expands `{{NOT_SAME_SIDE:a:b}}`: the rule that two side-joined rows (aliases a
+// and b) are not a team pair, that is, their sides are not both known and equal.
+var notSameSideMacro = regexp.MustCompile(`\{\{NOT_SAME_SIDE:(\w+):(\w+)\}\}`)
+
+// notSameSideText is the not-a-team-pair rule over the side column of two rows.
+func notSameSideText(a, b string) string {
+	return "NOT (COALESCE(" + a + ".side, '''') <> '''' AND " + a + ".side = " + b + ".side)"
+}
+
+// teamFreeAliasMacro expands `{{TEAM_FREE:alias}}`: teamFreeText for a row aliased alias, whose
+// sides are alias.a_side (the attacker's) and alias.v_side (the victim's).
+var teamFreeAliasMacro = regexp.MustCompile(`\{\{TEAM_FREE:(\w+)\}\}`)
+
+// teamFreeAliasText is the not-a-team-kill rule for a row aliased alias.
+func teamFreeAliasText(alias string) string {
+	return "NOT (COALESCE(" + alias + ".a_side, '''') <> '''' AND " + alias + ".a_side = " + alias + ".v_side)"
+}
+
+// profileWindowLimitText is the profile window's row cap, as the window's SQL: every match for
+// window all, else the first window matches of the newest-first ranking.
+const profileWindowLimitText = "CASE WHEN :window = ''all'' THEN 2147483647 ELSE CAST(:window AS INTEGER) END"
+
+// profileWindowSetText is the window_set CTE of the profile window: the matches inside the window.
+const profileWindowSetText = "window_set AS ( SELECT match_id, won, entry_kills, entry_deaths FROM mine WHERE rn <= {{PROFILE_WINDOW_LIMIT}} )"
+
+// profileBaselineSetText is the baseline_set CTE: the matches the window is compared with, by the
+// baseline choice (all other matches, the other matches on the same map, or the window before it).
+const profileBaselineSetText = "baseline_set AS ( SELECT match_id, won, entry_kills, entry_deaths FROM mine WHERE CASE :baseline WHEN ''all_other'' THEN rn > {{PROFILE_WINDOW_LIMIT}} WHEN ''same_map'' THEN rn > {{PROFILE_WINDOW_LIMIT}} WHEN ''previous'' THEN rn > CAST(:window AS INTEGER) AND rn <= 2 * CAST(:window AS INTEGER) ELSE 0 END )"
+
+// teamClassWinMacro expands `{{TEAM_CLASS_WIN:CLASS}}`: the whole rollup statement of a team's win
+// rate in the rounds it bought CLASS (round_side_classes.class), addressed per team.
+var teamClassWinMacro = regexp.MustCompile(`\{\{TEAM_CLASS_WIN:(\w+)\}\}`)
+
+// teamClassWinText is the TEAM_CLASS_WIN statement for one class. The rollup open and close are
+// written as their SQL, since this pass runs after the fragments are spliced.
+func teamClassWinText(class string) string {
+	return sqlLiteral(rollupOpenSQL) + "round_side_classes.match_id AS mid, round_side_classes.team AS grp, " +
+		"1.0*(SUM(CASE WHEN ((round_side_classes.class = ''" + class + "'') AND (rounds.winner = round_side_classes.side)) THEN 1 ELSE 0 END)) / " +
+		"NULLIF((SUM(CASE WHEN (round_side_classes.class = ''" + class + "'') THEN 1 ELSE 0 END)), 0) AS v " +
+		"FROM round_side_classes " + roundClassRoundsJoinText + " " +
+		"WHERE round_side_classes.match_id = :match_id AND (round_side_classes.team <> '''') " + sqlLiteral(rollupCloseSQL)
+}
+
+// zScoreMacro expands `{{ZSCORE:name}}`: the z-score of a stored metric across the match's players,
+// (x - mean) over the population sd, NULL when the sd is 0.
+var zScoreMacro = regexp.MustCompile(`\{\{ZSCORE:(\w+)\}\}`)
+
+// zScoreText is the ZSCORE statement of one stored metric.
+func zScoreText(name string) string {
+	return "WITH b AS (SELECT m.subject_key AS sid, m.value AS x FROM " + metricSeedRef(name) + " AS m " +
+		"JOIN player_stats AS ps ON ps.match_id = :match_id AND ps.steam_id = m.subject_key WHERE m.value IS NOT NULL), " +
+		"mu AS (SELECT AVG(x) AS m FROM b), " +
+		"sd AS (SELECT SQRT(AVG((b.x - mu.m) * (b.x - mu.m))) AS s FROM b, mu) " +
+		"SELECT b.sid AS subject_key, '''' AS dim, CASE WHEN sd.s > 1e-9 THEN (b.x - mu.m) / sd.s END AS value FROM b, mu, sd"
+}
+
+// dimRateZeroFillMacro expands `{{DIM_RATE_ZERO_FILL:num:den}}`: per dim, den's sum over num's sum,
+// where a dim with no den counts as 0. It is the career per-map and per-side rate.
+var dimRateZeroFillMacro = regexp.MustCompile(`\{\{DIM_RATE_ZERO_FILL:(\w+):(\w+)\}\}`)
+
+// dimRateZeroFillText is the DIM_RATE_ZERO_FILL statement of two stored metrics.
+func dimRateZeroFillText(num, den string) string {
+	return "SELECT :steam_id AS subject_key, n.dim AS dim, 1.0 * COALESCE(k.s, 0) / n.s AS value FROM " +
+		"(SELECT dim, SUM(value) AS s FROM " + metricSeedRef(num) + " GROUP BY dim) n " +
+		"LEFT JOIN (SELECT dim, SUM(value) AS s FROM " + metricSeedRef(den) + " GROUP BY dim) k ON k.dim = n.dim"
+}
+
+// buyRankMacro expands `{{BUY_RANK:col}}`: the buy-class order of the class in col (pistol 0 to
+// full 4); NULL for any other class.
+var buyRankMacro = regexp.MustCompile(`\{\{BUY_RANK:([\w.]+)\}\}`)
+
+// buyRankText is the BUY_RANK CASE for one class column.
+func buyRankText(col string) string {
+	return "CASE " + col + " WHEN ''pistol'' THEN 0 WHEN ''eco'' THEN 1 WHEN ''hero'' THEN 2 WHEN ''force'' THEN 3 WHEN ''full'' THEN 4 END"
+}
+
+// profileStyleFoldCTEsMacro expands `{{PROFILE_STYLE_FOLD_CTES}}`: the kill, damage and utility-death
+// CTEs (kk, dmgu, dinv) that the profile style and utility metrics fold over the window and the
+// baseline. It runs before the other seed passes, since its text holds their macros.
+var profileStyleFoldCTEsMacro = regexp.MustCompile(`\{\{PROFILE_STYLE_FOLD_CTES\}\}`)
+
+// expandProfileMacros applies the profile-level macros, before the other seed passes.
+func expandProfileMacros(seed string) string {
+	return profileStyleFoldCTEsMacro.ReplaceAllLiteralString(seed, profileStyleFoldCTEsText)
+}
+
+// profileStyleFoldCTEsText is the CTE text of PROFILE_STYLE_FOLD_CTES (kk, dmgu, dinv), as the
+// profile style and utility metrics wrote it inline.
+const profileStyleFoldCTEsText = `kk AS (SELECT e.match_id AS match_id, e.round AS round, e.tick AS tick, e.attacker AS attacker, e.victim AS victim, sa.side AS a_side, sv.side AS v_side FROM events AS e {{SIDE_JOIN:sa:e:attacker}} {{SIDE_JOIN:sv:e:victim}} WHERE e.match_id IN (SELECT match_id FROM union_set) AND {{LIVE_EVENT:e:kill}} AND e.attacker <> '''' AND e.victim <> '''' AND e.attacker <> e.victim AND {{NOT_SAME_SIDE:sa:sv}}), dmgu AS (SELECT e.match_id AS match_id, e.round AS round, e.attacker AS attacker, e.victim AS victim, e.weapon AS weapon, e.capped_dmg AS capped_dmg, e.tick AS tick FROM events AS e {{SIDE_JOIN:sa:e:attacker}} {{SIDE_JOIN:sv:e:victim}} WHERE e.match_id IN (SELECT match_id FROM union_set) AND {{LIVE_EVENT:e:damage}} AND e.attacker <> '''' AND e.attacker <> e.victim AND {{NOT_SAME_SIDE:sa:sv}}), dinv AS (SELECT match_id, round, steam_id, SUM(CASE item WHEN ''Flashbang'' THEN 200 WHEN ''Smoke Grenade'' THEN 300 WHEN ''HE Grenade'' THEN 300 WHEN ''Molotov'' THEN 400 WHEN ''Incendiary Grenade'' THEN 500 WHEN ''Decoy Grenade'' THEN 50 END) AS price FROM death_inventory WHERE match_id IN (SELECT match_id FROM union_set) AND kind = ''util'' GROUP BY match_id, round, steam_id)`
+
+// unusedUtilFoldMacro expands `{{UNUSED_UTIL_FOLD:KEY}}`: the join of a player's death rows to the
+// value of one grenade kind (KEY) they died holding, unused. The per-death total is the join's util
+// column. It is expanded before the fragments are spliced, since its text holds {{KILLS_CTE}}.
+var unusedUtilFoldMacro = regexp.MustCompile(`\{\{UNUSED_UTIL_FOLD:(\w+)\}\}`)
+
+// unusedUtilItems is the death-inventory item name of each UNUSED_UTIL_FOLD key.
+var unusedUtilItems = map[string]string{
+	"SMOKE":      "Smoke Grenade",
+	"HE":         "HE Grenade",
+	"MOLOTOV":    "Molotov",
+	"INCENDIARY": "Incendiary Grenade",
+	"DECOY":      "Decoy Grenade",
+}
+
+// expandUnusedUtilMacros applies the unused-utility macro.
+func expandUnusedUtilMacros(seed string) string {
+	return expandMacro(seed, unusedUtilFoldMacro, func(g []string) string {
+		item, ok := unusedUtilItems[g[1]]
+		if !ok {
+			return g[0]
+		}
+		return "LEFT JOIN (WITH {{KILLS_CTE}} SELECT k.match_id, k.victim AS steam_id, COUNT(*) AS deaths, SUM(COALESCE(u.price, 0)) AS util FROM k LEFT JOIN (SELECT match_id, round, steam_id, SUM(CASE WHEN item = ''" + item + "'' THEN {{CONST:UTIL_PRICE_" + g[1] + "}} ELSE 0 END) AS price FROM death_inventory WHERE match_id = :match_id AND kind = ''util'' GROUP BY match_id, round, steam_id) u ON u.match_id = k.match_id AND u.round = k.round AND u.steam_id = k.victim WHERE k.victim <> '''' GROUP BY k.match_id, k.victim) {{PLAYER_FOLD_JOIN}}"
+	})
 }
