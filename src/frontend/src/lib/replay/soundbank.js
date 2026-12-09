@@ -21,6 +21,12 @@
 //                       decode (concurrent requests share ONE decode), or a
 //                       fresh decode through the bank's slot limiter.
 //                       Rejects on failure; failures are not cached.
+//   • ensureDecoded(urls, {timeoutMs}) — a replay is about to start: raise
+//                       urgency for its URLs and resolve once every one is
+//                       decoded or failed, or when timeoutMs elapses, whichever
+//                       is first. Never rejects. Urgency is released on
+//                       settle; any URL still decoding keeps going in the
+//                       background at the idle limit.
 //   • getBuffer(url)  — the cached buffer or null (never decodes).
 //   • reset()         — drop everything. Called when an extraction ends: a
 //                       re-extraction can rewrite files under the same URL,
@@ -51,17 +57,30 @@ export const URGENT_CONCURRENCY = 6;
 // requestIdleCallback's own deadline: an idle slot that never comes still
 // starts the warm pass within this many ms.
 const IDLE_TIMEOUT_MS = 3000;
+// ensureDecoded's default deadline: the replay's load gate never waits longer
+// than this, even when the bank is far behind (the rest keeps decoding).
+export const ENSURE_DECODED_TIMEOUT_MS = 8000;
+
+function offlineContextCtor() {
+  const root = globalThis.window || globalThis;
+  return root.OfflineAudioContext || root.webkitOfflineAudioContext || null;
+}
+
+// Audio decoding is possible only where an OfflineAudioContext exists.
+export function canDecodeAudio() {
+  return typeof offlineContextCtor() === 'function';
+}
 
 function defaultDecodeContext() {
-  const root = globalThis.window || globalThis;
-  const Ctor = root.OfflineAudioContext || root.webkitOfflineAudioContext;
+  const Ctor = offlineContextCtor();
   return new Ctor(1, 1, BANK_RATE);
 }
 
 const yieldToEventLoop = () => new Promise((r) => setTimeout(r, 0));
 
-// Every distinct URL the manifest lists, in manifest order.
-function manifestUrls(manifest) {
+// manifestSoundUrls — every distinct URL the manifest lists, in manifest order.
+// The replay's sound set: sfx preload and ensureDecoded both read it here.
+export function manifestSoundUrls(manifest) {
   const seen = new Set();
   if (manifest && manifest.sounds) {
     for (const urls of Object.values(manifest.sounds)) {
@@ -82,6 +101,7 @@ export function createSoundBank({
   urgentConcurrency = URGENT_CONCURRENCY,
   yieldFn = yieldToEventLoop,
   now = () => performance.now(),
+  canDecode = canDecodeAudio,
 } = {}) {
   const buffers = new Map(); // url → AudioBuffer
   const inflight = new Map(); // url → Promise<AudioBuffer> (one decode per URL)
@@ -227,7 +247,7 @@ export function createSoundBank({
           // The manifest memo: after an extraction it has been reset, so this
           // refetches and the new URLs are picked up here.
           const manifest = await loadManifest().catch(() => null);
-          enqueue(manifestUrls(manifest), false);
+          enqueue(manifestSoundUrls(manifest), false);
           if (draining) await draining;
         } while (rerun);
       } finally {
@@ -239,7 +259,7 @@ export function createSoundBank({
     return warming;
   }
 
-  return {
+  const api = {
     warm,
     whenDecoded,
     // prioritize(urls) — move these URLs (in the given order) to the front of
@@ -261,6 +281,25 @@ export function createSoundBank({
         urgentCount--;
         kick();
       };
+    },
+    // ensureDecoded(urls, {timeoutMs}) — see the header. Resolves at once when
+    // nothing is missing (or audio cannot decode here); otherwise it waits for
+    // every missing URL to settle or for the deadline, whichever is first.
+    ensureDecoded(urls, { timeoutMs = ENSURE_DECODED_TIMEOUT_MS } = {}) {
+      const missing = [...new Set(urls || [])].filter((u) => !buffers.has(u));
+      if (missing.length === 0 || !canDecode()) return Promise.resolve();
+      const release = api.beginUrgent(missing);
+      let timer = null;
+      const deadline = new Promise((resolve) => {
+        timer = setTimeout(resolve, timeoutMs);
+      });
+      // A failed decode counts as settled: its rejection is swallowed here
+      // (the failure is already counted in stats and reported by the caller).
+      const settled = Promise.all(missing.map((u) => api.whenDecoded(u).catch(() => null)));
+      return Promise.race([settled, deadline]).then(() => {
+        clearTimeout(timer);
+        release();
+      });
     },
     getBuffer(url) {
       return buffers.get(url) || null;
@@ -289,6 +328,7 @@ export function createSoundBank({
       };
     },
   };
+  return api;
 }
 
 // The app's one bank.
@@ -306,6 +346,11 @@ export function getBuffer(url) {
 
 export function whenDecoded(url) {
   return soundBank.whenDecoded(url);
+}
+
+// ensureDecoded — see the header: the replay load gate. Never rejects.
+export function ensureDecoded(urls, opts) {
+  return soundBank.ensureDecoded(urls, opts);
 }
 
 export function resetSoundBank() {
