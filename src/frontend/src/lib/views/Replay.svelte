@@ -3152,7 +3152,11 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // popover stays shut — opening it would bury the one-click off), and
   // only while it is off does a click open the range popover.
   function onLoopButton() {
-    if (uiLoopOn) {
+    // An open popover is dismissed first; only a click with it closed
+    // cancels an active loop.
+    if (loopOpen) {
+      loopOpen = false;
+    } else if (uiLoopOn) {
       loopOpen = false;
       toggleLoop();
     } else {

@@ -1826,6 +1826,16 @@ check(
   loopBtn.getAttribute('title') === 'Loop on (L) — click to turn the loop off',
   loopBtn.getAttribute('title'),
 );
+// The popover is still open from arming: the first trigger click only
+// dismisses it — the loop stays ON.
+check('the popover is open after arming from it', loopBtn.getAttribute('aria-expanded') === 'true', loopBtn.getAttribute('aria-expanded'));
+click(loopBtn);
+await sleep();
+check(
+  'a trigger click with the popover open dismisses it and keeps the loop on',
+  loopBtn.getAttribute('aria-pressed') === 'true' && loopBtn.getAttribute('aria-expanded') === 'false',
+  `${loopBtn.getAttribute('aria-pressed')} ${loopBtn.getAttribute('aria-expanded')}`,
+);
 click(loopBtn);
 await sleep();
 check(
