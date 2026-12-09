@@ -848,7 +848,7 @@ var builtinSeed = []struct {
 		rows:           0,
 	},
 	{
-		name: "team_buy_class_rounds", expr: `WITH pc AS (SELECT rsc.team AS team, rsc.class AS cls, CASE WHEN rd.winner = rsc.side THEN 1 ELSE 0 END AS won, re.equip_value AS equip FROM round_side_classes AS rsc JOIN rounds AS rd ON rd.match_id = rsc.match_id AND rd.number = rsc.round LEFT JOIN round_economy AS re ON re.match_id = rsc.match_id AND re.round = rsc.round AND re.side = rsc.side WHERE rsc.match_id = :match_id AND rsc.side <> '' AND rsc.class <> '' AND rsc.team <> '' AND rd.winner <> '') SELECT pc.team AS subject_key, pc.cls AS dim, COUNT(*) AS value FROM pc GROUP BY pc.team, pc.cls`,
+		name: "team_buy_class_rounds", expr: `WITH pc AS (SELECT rsc.team AS team, rsc.class AS cls, CASE WHEN rd.winner = rsc.side THEN 1 ELSE 0 END AS won, re.equip_value AS equip FROM round_side_classes AS rsc JOIN rounds AS rd ON rd.match_id = rsc.match_id AND rd.number = rsc.round LEFT JOIN round_economy AS re ON re.match_id = rsc.match_id AND re.round = rsc.round AND re.side = rsc.side WHERE rsc.match_id = :match_id AND rsc.side <> '' AND rsc.class <> '' AND rsc.team <> '') SELECT pc.team AS subject_key, pc.cls AS dim, COUNT(*) AS value FROM pc GROUP BY pc.team, pc.cls`,
 		scope: "match", subject: "team", partition: "class", format: "int", shortName: "",
 		interpretation: "Rounds by buy class — rounds with a recorded winner that team played in each class (dim = class), over the joined sources.",
 		rows:           0,
@@ -1762,7 +1762,7 @@ var builtinSeed = []struct {
 		rows: 8, wantValues: []float64{1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0},
 	},
 	{
-		name: "career_buy_class_rounds", expr: `WITH pr AS (SELECT rsc.class AS cls, CASE WHEN rd.winner = me.side THEN 1 ELSE 0 END AS won FROM round_player_sides AS me JOIN rounds AS rd ON rd.match_id = me.match_id AND rd.number = me.round JOIN round_side_classes AS rsc ON rsc.match_id = me.match_id AND rsc.round = me.round AND rsc.side = me.side WHERE me.steam_id = :steam_id AND me.side <> '' AND rd.winner <> '' AND rsc.class <> '') SELECT :steam_id AS subject_key, pr.cls AS dim, COUNT(*) AS value FROM pr GROUP BY pr.cls`,
+		name: "career_buy_class_rounds", expr: `WITH pr AS (SELECT rsc.class AS cls FROM round_player_sides AS me JOIN rounds AS rd ON rd.match_id = me.match_id AND rd.number = me.round JOIN round_side_classes AS rsc ON rsc.match_id = me.match_id AND rsc.round = me.round AND rsc.side = me.side WHERE me.steam_id = :steam_id AND me.side <> '' AND rsc.class <> '') SELECT :steam_id AS subject_key, pr.cls AS dim, COUNT(*) AS value FROM pr GROUP BY pr.cls`,
 		scope: "profile", format: "int", shortName: "",
 		partition: "class",
 		// Each of the eight players holds six force rounds (matches 2 and 3, rounds 2-4), all with a winner.
