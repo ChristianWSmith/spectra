@@ -7,7 +7,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { nextReplayAlive, shouldResumeOnReturn, backOrigin } from './keepalive.js';
+import {
+  nextReplayAlive,
+  nextDocked,
+  nextMiniStep,
+  miniSizePx,
+  MINI_STEPS,
+  shouldResumeOnReturn,
+  backOrigin,
+} from './keepalive.js';
 
 // Route shapes exactly as parseHash produces them (router.js).
 const replay = (id) => ({ name: 'replay', id });
@@ -42,23 +50,48 @@ test('same-id match routes keep the instance and FREEZE the captured hash', () =
   assert.equal(nextReplayAlive(prev, match(5, 'Rounds'), '#/match/5/rounds'), prev);
 });
 
-test('any other route destroys the instance (unmount cleanup runs as before)', () => {
+test('any other route KEEPS the instance (hash frozen); only no-route / cold start holds nothing', () => {
   const prev = { id: 5, hash: '#/replay/5' };
 
-  // Another match id, even a match route — out of scope.
-  assert.equal(nextReplayAlive(prev, match(6), '#/match/6'), null);
-  assert.equal(nextReplayAlive(prev, match(6, 'Rounds'), '#/match/6/rounds?round=1'), null);
-  // Non-match destinations: library, compare (even SAME id), player,
-  // settings and friends — none of them stay in scope.
-  assert.equal(nextReplayAlive(prev, { name: 'library' }, '#/library'), null);
-  assert.equal(nextReplayAlive(prev, { name: 'settings' }, '#/settings'), null);
-  assert.equal(nextReplayAlive(prev, { name: 'player', steamId: '76561198012345678' }, '#/player/76561198012345678'), null);
+  // Another match id, even a match route: the record survives, untouched.
+  assert.equal(nextReplayAlive(prev, match(6), '#/match/6'), prev);
+  assert.equal(nextReplayAlive(prev, match(6, 'Rounds'), '#/match/6/rounds?round=1'), prev);
+  // Top-level tabs and friends: the dock/hidden instance follows the user.
+  assert.equal(nextReplayAlive(prev, { name: 'library' }, '#/library'), prev);
+  assert.equal(nextReplayAlive(prev, { name: 'settings' }, '#/settings'), prev);
+  assert.equal(nextReplayAlive(prev, { name: 'player', steamId: '76561198012345678' }, '#/player/76561198012345678'), prev);
 
   // Cold start on a non-replay route: nothing alive, nothing created.
   assert.equal(nextReplayAlive(null, match(5), '#/match/5'), null);
   assert.equal(nextReplayAlive(null, { name: 'library' }, '#/library'), null);
   // Defensive: no route at all → no instance.
   assert.equal(nextReplayAlive({ id: 5, hash: 'x' }, undefined, ''), null);
+});
+
+test('nextDocked: minimize docks, any replay route expands (clears), other routes keep the state', () => {
+  // Minimize (App sets it true, then the nav lands on the origin route).
+  assert.equal(nextDocked(true, match(5), undefined), true);
+  assert.equal(nextDocked(true, { name: 'library' }, undefined), true);
+  // A top-level tab straight from the expanded replay: hidden, not docked.
+  assert.equal(nextDocked(false, { name: 'library' }, undefined), false);
+  assert.equal(nextDocked(false, match(5), undefined), false);
+  // The dock follows the user across views until it is expanded again.
+  assert.equal(nextDocked(true, { name: 'settings' }, undefined), true);
+  // Expanding (arriving on the replay route) always clears the dock.
+  assert.equal(nextDocked(true, replay(5), undefined), false);
+  assert.equal(nextDocked(true, null, undefined), false);
+});
+
+test('mini size: 4 steps from the 320x220 minimum to about twice that, clamped', () => {
+  assert.equal(MINI_STEPS, 4);
+  assert.equal(nextMiniStep(0, -1), 0); // the minimum stays the minimum
+  assert.equal(nextMiniStep(0, 1), 1);
+  assert.equal(nextMiniStep(MINI_STEPS, 1), MINI_STEPS); // the maximum stays the maximum
+  assert.equal(nextMiniStep(2, -1), 1);
+  assert.equal(nextMiniStep(undefined, 1), 1);
+  assert.deepEqual(miniSizePx(0), { w: 320, h: 220 });
+  assert.deepEqual(miniSizePx(MINI_STEPS), { w: 640, h: 440 });
+  assert.deepEqual(miniSizePx(99), { w: 640, h: 440 });
 });
 
 test('the resume rule: an in-flight load or a playing engine resumes; a deliberate pause does not', () => {

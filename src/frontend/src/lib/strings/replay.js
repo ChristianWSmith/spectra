@@ -130,7 +130,8 @@ export const replay = {
 
   // mini dock
   playheadTitle: 'Playhead',
-  clickToExpand: 'Click to expand',
+  miniSmaller: 'Smaller',
+  miniLarger: 'Larger',
 
   // event feed — toolbar + filters
   eventFeedAria: 'Event feed',

@@ -121,7 +121,7 @@
   import { isSteam, entrySeed, entrySeedPlan, LOOP_SECS } from '../nav.js';
   // Keep-alive resume rule (the mini-player dock): THE one predicate for
   // "leaving should remember this as a play-on-return" — see keepalive.js.
-  import { shouldResumeOnReturn } from '../keepalive.js';
+  import { shouldResumeOnReturn, MINI_STEPS } from '../keepalive.js';
   import { buildHash } from '../router.js';
   import FilterBar from '../components/FilterBar.svelte';
   import LandmarkRow from '../components/LandmarkRow.svelte';
@@ -148,7 +148,21 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // the topbar Close cell shares ONE path instead of forking it. Only
   // Close calls it (Minimize keeps the instance); App always passes it,
   // the DOM drivers opt in to pin the wiring.
-  let { id = 0, query = {}, nav = () => {}, active = true, openDocs = () => {}, onClose = null } = $props();
+  // onMinimize — App's dock hook: Minimize calls it before navigating back
+  // (the instance docks instead of hiding). miniStep / onMiniResize — the
+  // dock's −/+ size step (App owns it, session-only); the caption only shows
+  // the buttons, the CSS variables live on App's wrapper.
+  let {
+    id = 0,
+    query = {},
+    nav = () => {},
+    active = true,
+    openDocs = () => {},
+    onClose = null,
+    onMinimize = null,
+    miniStep = 0,
+    onMiniResize = null,
+  } = $props();
 
   let meta = $state(null);
   let matchMap = $state('');
@@ -935,6 +949,13 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // on each dock cycle.
   function goBack() {
     nav(backPath ? '/' + backPath : `/match/${id}`);
+  }
+
+  // Minimize — the topbar button: the dock hook first (App docks the
+  // instance), then the same back-origin exit goBack performs.
+  function minimize() {
+    onMinimize?.();
+    goBack();
   }
 
   // closeInstance — the topbar Close cell (the cluster's leftmost):
@@ -2831,6 +2852,13 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // the toggle in a real browser (jsdom never synthesizes it). Nothing
   // here touches setOverlaysVisible: the world-only dock rule holds
   // through a dock-play.
+  // stopDockEvent — the caption bar's controls live inside the expand
+  // target (App's .rp-keepalive panel): their clicks and keys must never
+  // bubble up and expand the dock (the scrubber, the −/+ buttons).
+  function stopDockEvent(e) {
+    e.stopPropagation();
+  }
+
   function onMiniToggle(e) {
     e.stopPropagation();
     if (!engine) return; // pre-engine load over the dock: inert until ready
@@ -3471,7 +3499,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
         <button class="btn rp-close" aria-label={S.replay.closeLabel} title={S.replay.closeLabel} onclick={closeInstance}>
           <span class="codicon codicon-close" aria-hidden="true"></span>
         </button>
-        <button class="btn rp-minimize" aria-label={S.replay.minimizeLabel} title={S.replay.minimizeLabel} onclick={goBack}>
+        <button class="btn rp-minimize" aria-label={S.replay.minimizeLabel} title={S.replay.minimizeLabel} onclick={minimize}>
           <span class="codicon codicon-chrome-minimize" aria-hidden="true"></span>
         </button>
         <button
@@ -4306,8 +4334,14 @@ import { copyText as copyClipboard } from '../clipboard.js';
          never touches the canvas overlays — the world-only dock rule
          (setOverlaysVisible) stays until expand. -->
     {#if !active}
-      <div class="rp-mini-bar">
-        <span class="mono rp-mini-time" title={S.replay.playheadTitle}>{scrubTime}</span>
+      <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+      <div
+        class="rp-mini-bar"
+        role="group"
+        aria-label={S.replay.transportAria}
+        onclick={stopDockEvent}
+        onkeydown={stopDockEvent}
+      >
         <button
           class="btn primary rp-mini-toggle"
           aria-label={uiPlaying ? S.replay.pause : S.replay.play}
@@ -4319,7 +4353,32 @@ import { copyText as copyClipboard } from '../clipboard.js';
             aria-hidden="true"
           ></span></button
         >
-        <span class="rp-mini-hint">{S.replay.clickToExpand}</span>
+        <span class="mono rp-mini-time" title={S.replay.playheadTitle}>{scrubTime}</span>
+        <!-- The mini scrubber: the main scrubber's own handler (onScrub)
+             seeks — no tick marks, no second seek path. -->
+        <input
+          class="scrubber rp-mini-scrub"
+          type="range"
+          min="0"
+          max={Math.max(0, frames - 1)}
+          value={uiFrame}
+          oninput={onScrub}
+          aria-label={S.replay.frameAria}
+        />
+        <button
+          class="btn rp-mini-size"
+          aria-label={S.replay.miniSmaller}
+          title={S.replay.miniSmaller}
+          disabled={miniStep <= 0}
+          onclick={() => onMiniResize?.(-1)}><span class="codicon codicon-remove" aria-hidden="true"></span></button
+        >
+        <button
+          class="btn rp-mini-size"
+          aria-label={S.replay.miniLarger}
+          title={S.replay.miniLarger}
+          disabled={miniStep >= MINI_STEPS}
+          onclick={() => onMiniResize?.(1)}><span class="codicon codicon-add" aria-hidden="true"></span></button
+        >
       </div>
     {/if}
   </div>

@@ -3,11 +3,12 @@
 // Leaving the replay route used to destroy Replay (App.svelte's view
 // {#if} chain), so every return re-ran the whole load chain (replay meta
 // + sidecar fetch/parse + engine rebuild) and lost the playhead. The
-// keep-alive keeps ONE Replay component mounted while the route is
-// `replay/:id` or a SAME-id match route (`match/:id`, its tab routes,
-// `match/:id/round/:n`), collapsing it into a fixed bottom-right
-// mini-player panel instead; any other route destroys the instance and
-// the component's own cleanup runs exactly as before.
+// keep-alive keeps ONE Replay component mounted for the life of the
+// record: the replay route is the expanded view, and ANY other route
+// keeps the instance alive too — minimized (the dock) it floats over
+// every view, reached by a top-level tab it is hidden and paused until
+// the user returns to that match's replay. Only the dock's close (X),
+// a different replay id, or cold start destroys it.
 //
 // Everything here is pure (prev state + route + hash → next state) so
 // the scope rules and the resume rule are unit-testable:
@@ -21,10 +22,9 @@
 // holds anything that is or should be a link, and this dock's record
 // stays exactly where it belongs, in App.svelte's $state.
 
-// nextReplayAlive — THE keep-alive transition (this function IS the
-// scope predicate): given the previous instance record (null = none),
-// the parsed current route and the raw location hash, returns the
-// record to hold:
+// nextReplayAlive — THE keep-alive transition: given the previous
+// instance record (null = none), the parsed current route and the raw
+// location hash, returns the record to hold:
 //   replay/:id          → { id, hash }: created fresh, or REFRESHED when
 //                         an instance for that id already exists — the
 //                         captured hash is the live replay hash (filter,
@@ -36,18 +36,48 @@
 //                         always carries the latest state. Same id ⇒ App's {#key id} does NOT
 //                         remount: a filter change (or a
 //                         same-id jump) keeps the running instance.
-//   same-id match route → prev UNCHANGED: the instance survives and its
+//   any other route     → prev UNCHANGED: the instance survives and its
 //                         hash stays FROZEN at leave-time (expanding
 //                         later rewrites only ?back= — see
-//                         nav.expandReplayHash).
-//   anything else       → null: out of scope ⇒ destroy the instance.
+//                         nav.expandReplayHash). A different match's
+//                         route, a top-level tab, anything.
+//   no route            → null (defensive: nothing to hold).
 export function nextReplayAlive(prev, route, hash) {
   if (!route) return null;
   if (route.name === 'replay') return { id: route.id, hash: String(hash ?? '') };
-  if (prev && prev.id === route.id && route.name === 'match') {
-    return prev;
-  }
-  return null;
+  return prev ?? null;
+}
+
+// nextDocked — whether the kept-alive instance is shown as the mini dock
+// (true) or hidden (false) on a non-replay route. Minimize sets it true
+// (App's onMinimize, before the navigation back to the origin); arriving
+// on the replay route always clears it (the expanded view owns the
+// screen); any other route leaves it as it was, so a top-level tab
+// reached straight from the expanded replay hides the instance instead
+// of docking it.
+export function nextDocked(prev, route, minimized) {
+  if (!route || route.name === 'replay') return false;
+  return minimized === true || prev === true;
+}
+
+// Mini-dock size: MINI_STEPS steps from the minimum (step 0, the
+// original 320×220 panel) up to roughly twice that (step 4 = 640×440).
+// The aspect ratio of the frame is kept. Session-only (App's $state).
+export const MINI_STEPS = 4;
+const MINI_MIN_W = 320;
+const MINI_STEP_W = 80;
+const MINI_ASPECT = 220 / 320;
+
+// nextMiniStep — clamp(step + delta) into 0…MINI_STEPS; non-numbers → 0.
+export function nextMiniStep(step, delta) {
+  const s = Number.isFinite(step) ? step : 0;
+  return Math.min(MINI_STEPS, Math.max(0, s + delta));
+}
+
+// miniSizePx — { w, h } in px for a step (clamped first).
+export function miniSizePx(step) {
+  const w = MINI_MIN_W + nextMiniStep(step, 0) * MINI_STEP_W;
+  return { w, h: Math.round(w * MINI_ASPECT) };
 }
 
 // shouldResumeOnReturn — THE resume rule of the dock (the same "never
