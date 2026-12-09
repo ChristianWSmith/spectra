@@ -33,6 +33,7 @@ export const profiles = {
   tryDifferentName: 'Try a different name.',
   thPlayer: 'Player',
   thMatches: 'Matches',
+  thMatchesPlayed: 'Matches played',
   thAdr: 'ADR',
   thLastImport: 'Last import',
 

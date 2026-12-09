@@ -209,18 +209,18 @@ test('lockstep: every view file (src/lib/views/*.svelte) maps to a guide section
   for (const f of viewFiles) assertCovered(`view ${f}`, VIEW_SECTIONS[f]);
 });
 
-// Grep-style pin (no runtime harness for the roster here): the roster's ADR
-// column reads the STORED career_adr bucket in ONE batched read, sorts on
-// the stored value, and never reads the library-wide compute state. The
-// guide's Profiles section lists ADR as sortable, matching the screen.
-test('Profiles roster: ADR is one stored bucket read; no compute-state read on the screen', () => {
+// Grep-style pin (no runtime harness for the roster here): the roster reads
+// no metric on the screen (the ADR column is gone; the Matches count is the
+// list read's own field), sorts on that count, and never reads the
+// library-wide compute state. The guide's Profiles section lists the same
+// sortable columns the screen shows.
+test('Profiles roster: no metric read on the screen; Matches sorts on the list count', () => {
   const src = readFileSync(new URL('./views/Profiles.svelte', import.meta.url), 'utf8');
   assert.ok(!/getMetricComputeState/.test(src), 'Profiles.svelte must not call or import getMetricComputeState');
   assert.ok(!/subscribeMetricProgress|metricstate\.js/.test(src), 'no library-wide progress or metric-state presentation on the roster');
-  const bucketReads = src.match(/getMetricValuesForPlayer\(/g) || [];
-  assert.equal(bucketReads.length, 1, 'exactly one stored bucket read on the roster');
-  assert.ok(/getMetricValuesForPlayer\(\s*'',\s*\[def\.id\]\)/.test(src), 'the read is the career bucket for the career_adr id');
-  assert.ok(/key === 'adr' \? adrValue\(a\) : a\[key\]/.test(src), 'the ADR sort reads the stored value');
+  assert.equal((src.match(/getMetricValuesForPlayer\(/g) || []).length, 0, 'the roster reads no metric values');
+  assert.ok(!/career_adr|adrText|adrValue/.test(src), 'the roster has no ADR column or career_adr read');
+  assert.ok(/key === .*\? .* : a\[key\]|const av = a\[key\]/.test(src), 'the sort reads the row field for the column key');
   const guide = readFileSync(new URL('./docs/manuals/user-guide-content.js', import.meta.url), 'utf8');
-  assert.ok(/sortable \*\*Player \/ ADR \/ Last/.test(guide), 'the guide lists ADR as a sortable Profiles column');
+  assert.ok(/sortable \*\*Player \/ Matches played \/ Last import\*\*/.test(guide), 'the guide lists the sortable Profiles columns');
 });

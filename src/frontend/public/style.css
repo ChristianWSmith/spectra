@@ -3630,6 +3630,11 @@ button.rcut.rcut-side-t {
   font-size: 0.9em;
 }
 
+.pf-who {
+  display: flex;
+  align-items: center;
+}
+
 .pf-name {
   font-weight: 600;
 }
