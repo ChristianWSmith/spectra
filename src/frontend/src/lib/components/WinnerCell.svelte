@@ -1,6 +1,7 @@
 <script>
   import { DASH } from '../fmt.js';
   import { teamClass } from '../teams.js';
+  import SideChip from './SideChip.svelte';
   // Winner cell — the shared "who won this round" chip for the match
   // details tables (Match's Rounds tab, Economy's buy-types table). The
   // markup is the EXISTING side chip (`.chip.side {winner}` — already
@@ -26,6 +27,10 @@
   const teamed = $derived(!!name && !!teamClass(team));
 </script>
 
-<span class="chip keep-case {teamed ? teamClass(team) : `side ${winner || 'none'}`}" {title}>
-  {name || (winner ? winner.toUpperCase() : DASH)}
-</span>
+{#if teamed || name}
+  <span class="chip keep-case {teamed ? teamClass(team) : `side ${winner || 'none'}`}" {title}>{name}</span>
+{:else if winner}
+  <SideChip side={winner} {title} />
+{:else}
+  <span class="chip side none" {title}>{DASH}</span>
+{/if}

@@ -18,6 +18,7 @@
   import * as S from '../strings/index.js'; // chrome copy (strings-audit Check B)
   import Popover from './Popover.svelte';
   import Slot from './Slot.svelte';
+  import SideChip from './SideChip.svelte';
 
   // players: ProfileSummary rows (ProfileService.ListPlayers) — steamId,
   // name, matches, lastSeen (neither a career count nor ADR: the Go DTO
@@ -245,7 +246,7 @@
     {#if cur}
       <span class="pp-trigger-name">{cur.name || cur.steamId}</span>
       {#if curRow}
-        <span class="chip keep-case side {curRow.side}">{(curRow.side || '?').toUpperCase()}</span>
+        <SideChip side={curRow.side} />
       {/if}
       <span class="pp-trigger-id mono muted">{cur.steamId}</span>
     {:else}
@@ -288,7 +289,7 @@
               <span class="pp-line1">
                 <span class="pp-name">{p.name || p.steamId}</span>
                 {#if row}
-                  <span class="chip keep-case side {row.side}">{(row.side || '?').toUpperCase()}</span>
+                  <SideChip side={row.side} />
                 {/if}
                 <span class="spacer"></span>
                 {#if row}

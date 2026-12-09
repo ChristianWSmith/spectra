@@ -6,7 +6,8 @@
   //   tone 'plugin': a row a plugin owns (dashed outline);
   //   tone 'bad': a row that cannot run (its plugin is switched off).
   // The compute-state chip is StatusChip (its own palette), not this one.
-  //   keepCase: the text keeps its own case (a name, a code, CT/T); the chip rule is lowercase.
+  //   keepCase: the text keeps its own case (a team or player name); the chip rule is lowercase.
+  //   A CT/T side chip is SideChip, never this one.
   let { tone = '', title = undefined, keepCase = false, children } = $props();
 </script>
 

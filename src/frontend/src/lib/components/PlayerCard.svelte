@@ -1,6 +1,7 @@
 <script>
   import { DASH } from '../fmt.js';
   import VoicePopover from './VoicePopover.svelte';
+  import SideChip from './SideChip.svelte';
   // PlayerCard — ONE player's live card beside the replay render area:
   // name (+ the voice live dot), HP + bar with the armor/helmet chip at
   // the row's right edge, the equipped weapon (icon + mag/reserve ammo —
@@ -239,7 +240,7 @@
     <!-- The side as text for the colourblind mode (CSS shows it; hidden otherwise). aria-hidden:
          the name is the card's announcement, and the side has never been announced here. -->
     {#if side === 'ct' || side === 't'}
-      <span class="chip keep-case side {side} pc-side" aria-hidden="true">{side === 'ct' ? 'CT' : 'T'}</span>
+      <SideChip {side} class="pc-side" aria-hidden="true" />
     {/if}
     <span class="pc-name" title={name}>{name}</span>
     {#if speaking}

@@ -341,6 +341,7 @@ export const BUILTIN_HELPERS = Object.freeze({
     PendingDot: 'the pending marker, a read still in flight: a 6 px CT dot inline in text, or with box, filling a box it is given and centred in it (a component)',
     Slot: 'one value from one read: the blue dot while pending, the value, the yellow dot for no data, the red dot for failed or not applicable (a component; read, format, fallback, failed, box)',
     WinnerCell: 'the winner chip of a round: the team name, or the side',
+    SideChip: 'the CT or T side chip: the side word, capitalized (a component; side, label, title)',
     RetryButton: 'the button a panel shows beside a failed read, to load it again',
     SortTh: 'a sortable table header cell (the view keeps its own sort state)',
     MetricTd: 'a numeric table cell that shows one stored value',

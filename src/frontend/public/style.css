@@ -1115,9 +1115,9 @@ mark {
   text-transform: lowercase;
 }
 
-/* The escape hatch from the lowercase chip rule: team names, player names, CT/T, W/L,
-   kill-flag codes, round labels (RD7, R7), user-typed tokens, SQL column types, error text.
-   Every use is listed with its reason in src/lib/chipcase.test.js. */
+/* The escape hatch from the lowercase chip rule (owner, 2026-12-09): team and player names,
+   and the CT/T side chip (components/SideChip.svelte). Every use is listed with its reason
+   in src/lib/chipcase.test.js. */
 .chip.keep-case {
   text-transform: none;
 }
