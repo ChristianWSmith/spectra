@@ -420,12 +420,19 @@ export function finalizeZones(zones) {
     z.pos = done.length;
     done.push(z);
   }
-  return cur.map((z) => ({
-    name: z.g.pieces[0].name,
-    label: z.g.label,
-    anchors: labelAnchors(z.region, z.holes),
-    loops: regionLoops(z.region).concat(z.holes),
-  }));
+  return cur.map((z) => {
+    const areas = labelAreas(z.region, z.holes);
+    return {
+      name: z.g.pieces[0].name,
+      label: z.g.label,
+      anchors: areas.map((a) => a.anchor),
+      // Each label area: its own outline loops (world space), its anchor and its
+      // world-space size. The label placer (zonelabel.js) reads these.
+      areas: areas.map((a) => ({ loops: regionLoops(a.pieces), anchor: a.anchor, size: a.size })),
+      holes: z.holes,
+      loops: regionLoops(z.region).concat(z.holes),
+    };
+  });
 }
 
 // A separate area this small (a share of the group's total area below this) is
@@ -434,23 +441,24 @@ const LABEL_MIN_SHARE = 0.02;
 // Two pieces touch when their outlines lie within this distance (world units).
 const TOUCH_EPS = 0.5;
 
-// labelAnchors: the label points of one group's final region. The region's
+// labelAreas: the labelled areas of one group's final region. The region's
 // pieces are split into areas (connected through touching pieces); each area
 // gets one anchor, a point inside the area and outside the holes: the centroid
 // of its largest piece that qualifies, else the best sampled point (the one
 // farthest from every edge). An area with no such point gets none. The largest
 // area always keeps its label; a smaller one keeps its label only when its
-// share of the group's area reaches LABEL_MIN_SHARE.
-function labelAnchors(region, holes) {
+// share of the group's area reaches LABEL_MIN_SHARE. Returns [{ pieces, size,
+// anchor }], largest first.
+function labelAreas(region, holes) {
   if (!region.length) return [];
   const total = region.reduce((s, p) => s + areaOf(p), 0);
   const found = [];
   for (const pieces of touchingAreas(region)) {
     const anchor = areaAnchor(pieces, holes);
-    if (anchor) found.push({ area: pieces.reduce((s, p) => s + areaOf(p), 0), anchor });
+    if (anchor) found.push({ pieces, size: pieces.reduce((s, p) => s + areaOf(p), 0), anchor });
   }
-  found.sort((a, b) => b.area - a.area);
-  return found.filter((f, i) => i === 0 || f.area >= LABEL_MIN_SHARE * total).map((f) => f.anchor);
+  found.sort((a, b) => b.size - a.size);
+  return found.filter((f, i) => i === 0 || f.size >= LABEL_MIN_SHARE * total);
 }
 
 // touchingAreas: the pieces grouped into connected areas (a piece joins every
@@ -540,7 +548,7 @@ function segDist([px, py], [ax, ay], [bx, by]) {
 }
 
 // inPoly: even-odd point-in-outline test (any simple outline, convex or not).
-function inPoly([x, y], poly) {
+export function inPoly([x, y], poly) {
   let inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
     const [xi, yi] = poly[i];
