@@ -25,6 +25,7 @@
   import TokenSelect from './TokenSelect.svelte';
   import { listMetrics, listReportTemplates, listComponents, buildPluginBundle, errText } from '../services.js';
   import { saveText } from '../save.js';
+  import { bundleFileName } from '../bundlename.js';
   import * as S from '../strings/index.js';
 
   let { open = false, onClose = () => {} } = $props();
@@ -129,13 +130,16 @@
     error = '';
     try {
       const text = await buildPluginBundle(name.trim(), version.trim(), metricSel, tplSel, componentSel);
-      // The native save dialog: default spectra-plugin.json. A picked
+      // The native save dialog defaults to <id>-<version>.json (the
+      // bundle's own id and version, e.g. myplugin-1.0.0.json). A picked
       // location (a non-empty path) means the file was written — the
       // native dialog closing IS the confirmation, so the dialog closes
       // behind it via the canonical onClose (the same path the ✕ and
       // Escape take). "" (the user cancelled) is a silent no-op
       // (save.js's contract), never an error line, and stays open.
-      const path = await saveText('spectra-plugin.json', 'json', text, 'application/json');
+      const bundle = JSON.parse(text);
+      const fileName = bundleFileName(bundle.id, bundle.version);
+      const path = await saveText(fileName, 'json', text, 'application/json');
       if (path) onClose();
     } catch (e) {
       error = errText(e);

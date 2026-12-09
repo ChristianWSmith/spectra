@@ -1748,6 +1748,7 @@
       <div class="sett-plugins">
         {#each plugins as p (p.manifest.id)}
           {@const op = pluginOp[p.manifest.id]}
+          {@const comps = (p.manifest.components || []).length}
           <div class="plugin-row" class:plugin-disabled={!p.enabled}>
             <span class="plugin-name">
               <strong>{p.manifest.name || p.manifest.id}</strong>
@@ -1756,6 +1757,9 @@
             <span class="chip" title={S.settings.metricsContributedTitle}>{(p.manifest.metrics || []).length} {S.settings.metricsWord}</span>
             <span class="chip" title={S.settings.reportTplsContributedTitle}
               >{(p.manifest.reportTpls || []).length} {S.settings.templatesWord}</span
+            >
+            <span class="chip" title={S.settings.componentsContributedTitle}
+              >{comps} {comps === 1 ? S.settings.componentWord : S.settings.componentsWord}</span
             >
             {#if p.error}
               <span class="error-text" title={p.error}>{S.settings.invalid}</span>
