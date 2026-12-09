@@ -60,6 +60,10 @@ CREATE TABLE IF NOT EXISTS matches (
 	-- until its analyze stage re-stamps it.
 	analyzed_rule_version INTEGER NOT NULL DEFAULT 0
 );
+-- Exact-name map lookups (the raw header spelling). The maps pillar groups
+-- by models.MapID in Go, so this serves the equality reads only; no index
+-- on status, the ready scan is a small-table read.
+CREATE INDEX IF NOT EXISTS idx_matches_map ON matches(map);
 
 CREATE TABLE IF NOT EXISTS teams (
 	match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,

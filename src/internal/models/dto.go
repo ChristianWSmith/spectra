@@ -316,3 +316,14 @@ type WarningListPage struct {
 	Messages []string `json:"messages"`
 	Total    int      `json:"total"`
 }
+
+// MapSummary is one map's aggregate across the library's ready matches (the
+// maps pillar's list row and header). Map is the normalized id (models.MapID).
+// RoundCount sums real_rounds; LastImportedAt is the newest imported_at or
+// extracted_at of the map's matches, nil when none carries a stamp.
+type MapSummary struct {
+	Map            string     `json:"map"`
+	MatchCount     int        `json:"matchCount"`
+	RoundCount     int        `json:"roundCount"`
+	LastImportedAt *time.Time `json:"lastImportedAt"`
+}

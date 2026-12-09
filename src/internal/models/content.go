@@ -123,8 +123,5 @@ func isRawWeaponName(name string) bool {
 // workshop copy of a stock map reads as that map (the radar and zone data
 // key on the bare name).
 func mapBaseName(header string) string {
-	if i := strings.LastIndex(header, "/"); i >= 0 {
-		return header[i+1:]
-	}
-	return header
+	return MapID(header)
 }
