@@ -241,7 +241,6 @@ const FLOW_DEFS = ['match_round_score'].map((name, i) => ({ id: 101 + i, name, d
 // The round detail's metric reads (MatchRounds.svelte loadDetail): spectra.metric resolves a name through
 // this catalog, so each name the expansion reads is listed (a name not listed throws "No metric named").
 const DETAIL_DEFS = [
-  ['raw_round_score_through', 'Formula: count(counted rounds 1..round whose winner\'s team = team) — the team\'s cumulative round wins through this round.'],
   ['raw_round_kills_total', 'Formula: count(kill events of the round).'],
   ['raw_round_xvy', 'Formula: players per side still alive at each kill tick of the round (XvY).'],
   ['raw_round_side_money_mean', 'Formula: money_sampled_sum / money_samples per side per round, the mean sampled money per player.'],
@@ -347,9 +346,13 @@ let r1 = tableRows(root)[0];
 check('round 1: RD, reason, duration, site and kills',
   r1[1] === '1' && r1[3] === 'Bomb defused' && r1[4] === '1m46s' && r1[5] === 'B' && r1[8] === '3',
   JSON.stringify(r1));
-check('round 1: the winner is the team that played the other side in round 1 (team_Charlie)', r1[2] === 'team_Charlie', r1[2]);
+check('round 1: the winner is the team that played the other side in round 1 (team_Charlie), after the side it won on', /^(CT|T) team_Charlie$/.test(r1[2]), r1[2]);
 check('round 1: no MVP shows a dash', r1[6] === '—', r1[6]);
 check('round 1: the running score is CT–T through the round (1–0), the round table column (match_round_score)', r1[9] === '1–0' && tableRows(root)[13][9] === '8–6', JSON.stringify([r1[9], tableRows(root)[13][9]]));
+const scoreSpans = [...rowsOf(root)[13].children[9].querySelectorAll('span')];
+check('round 14: each number of the score wears its team colour',
+  scoreSpans.length === 2 && scoreSpans[0].classList.contains('team-a') && text(scoreSpans[0]) === '8' && scoreSpans[1].classList.contains('team-b') && text(scoreSpans[1]) === '6',
+  rowsOf(root)[13].children[9].innerHTML);
 check('round 1: first blood names the killer and the victim', r1[7] === 'Alpha killed Charlie', r1[7]);
 const r2 = tableRows(root)[1];
 check('round 2: a NULL duration shows a dash, never a zero', r2[4] === '—' && r2[5] === '—', JSON.stringify(r2));
@@ -357,7 +360,7 @@ check('round 2: a round with no first blood shows a dash', r2[7] === '—', r2[7
 check('round 2: the MVP is named', r2[6] === 'Bravo', r2[6]);
 check('round 2: a zero kill count is shown as 0', r2[8] === '0', r2[8]);
 const r13 = tableRows(root)[12];
-check('round 13: after the switch the winner is the team on the CT side (Alpha Squad)', r13[2] === 'Alpha Squad', r13[2]);
+check('round 13: after the switch the winner is the team on the CT side (Alpha Squad)', r13[2] === 'CT Alpha Squad', r13[2]);
 
 // --- B. the side switch -----------------------------------------------------------------------
 console.log('B. team colour of the MVP after the switch');
@@ -431,12 +434,12 @@ check('match 9: every stored row renders (2 pre-match + 13 counted, no pref)', r
 check('match 9: the pre-match rows carry the K and W labels in the Rd cell',
   text(r9[0].children[1]) === 'K' && text(r9[1].children[1]) === 'W', `${text(r9[0].children[1])} / ${text(r9[1].children[1])}`);
 const winnerChip = (i) => r9[i].children[2].querySelector('.chip');
-check('match 9: round 1 (CT win, era 0) names the final-T team', text(r9[2].children[2]) === 'Charlie Crew', text(r9[2].children[2]));
+check('match 9: round 1 (CT win, era 0) names the final-T team', text(r9[2].children[2]) === 'CT Charlie Crew', text(r9[2].children[2]));
 const chip5r = winnerChip(6);
 check('match 9: round 5 (no winner) falls back to the neutral bare chip',
   !!chip5r && chip5r.classList.contains('none') && text(chip5r) === '—', chip5r ? chip5r.className + ' "' + text(chip5r) + '"' : 'missing');
-check('match 9: round 12 (era 0, CT win) names the final-T team', text(r9[13].children[2]) === 'Charlie Crew', text(r9[13].children[2]));
-check('match 9: round 13 (era 1, CT win) names the final-CT team', text(r9[14].children[2]) === 'Alpha Squad', text(r9[14].children[2]));
+check('match 9: round 12 (era 0, CT win) names the final-T team', text(r9[13].children[2]) === 'CT Charlie Crew', text(r9[13].children[2]));
+check('match 9: round 13 (era 1, CT win) names the final-CT team', text(r9[14].children[2]) === 'CT Alpha Squad', text(r9[14].children[2]));
 const splits9 = r9.map((tr, i) => (tr.classList.contains('split-before') ? i + 1 : 0)).filter(Boolean);
 check('match 9: the boundary rides round 13 (1-based row 15), not shifted by the pre-match rows',
   JSON.stringify(splits9) === '[15]', JSON.stringify(splits9));

@@ -456,7 +456,7 @@ check('the strip highlights no pistol round', !strip[0].classList.contains('pist
 check('the round number opens the Rounds tab with that round expanded',
   (() => {
     click(trs[2].querySelector('button.econ-rd'));
-    return navCalls.at(-1) === '/match/9/rounds?round=3';
+    return navCalls.at(-1) === '/match/9/rounds/rounds?round=3';
   })(),
   navCalls.at(-1));
 // The watch button of a round opens the replay at its start, the round as the loop.

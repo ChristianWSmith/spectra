@@ -19,7 +19,6 @@ export { SQL_ROSTER, SQL_TEAMS } from '../../helperdefs.js';
 // :round bind is set with :match_id on every call — an explicit bind set replaces
 // the context's, so both are passed).
 export const SQL_MATCH_TICK_RATE = 'SELECT tick_rate FROM matches WHERE id = :match_id';
-export const SQL_ROUND_MVP_REASON = 'SELECT mvp_reason FROM rounds WHERE match_id = :match_id AND number = :round';
 export const SQL_ROUND_KILLS =
   "SELECT e.id, e.tick, e.attacker, COALESCE(ap.name, ''), e.victim, COALESCE(vp.name, ''), e.weapon, " +
   'e.headshot, e.wallbang, e.noscope, e.through_smoke, e.attacker_blind, e.assisted_flash ' +

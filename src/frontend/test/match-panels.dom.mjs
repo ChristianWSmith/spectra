@@ -1453,13 +1453,14 @@ check('R: a missing round for a player shows the no-data dot, not a zero (Delta,
 check('R: a round with no stored count shows the no-data dot in each of its marks',
   roundGridCell('Alpha', 2).querySelectorAll('.round-marks .pending-dot-nodata').length === 3, text(roundGridCell('Alpha', 2).querySelector('.round-marks')));
 check('R: a stored zero shows as 0, not a dash (Delta, round 1 damage)', text(roundGridCell('Delta', 1).querySelector('.round-dmg')) === '0', text(roundGridCell('Delta', 1).querySelector('.round-dmg')));
+check('R: a cell is tinted in its player\'s team colour', roundGridCell('Alpha', 1).classList.contains('tint-a') && !roundGridCell('Alpha', 1).classList.contains('tint-b'), roundGridCell('Alpha', 1).className);
 // a cell click opens the Match rounds table EXPANDED at that round — the same
 // ?round=N route the economy curve's round buttons take (openRoundsTab), never
 // the replay (owner, 2026-12-07)
 navCalls.length = 0;
 roundGridCell('Alpha', 2).click();
 check('R: a cell click opens the Match rounds table expanded at round 2',
-  navCalls.length === 1 && navCalls[0] === '/match/7/rounds?round=2',
+  navCalls.length === 1 && navCalls[0] === '/match/7/rounds/rounds?round=2',
   navCalls.join(' | '));
 
 // --- MH. the match header draws as its reads arrive: the view is not held -------------

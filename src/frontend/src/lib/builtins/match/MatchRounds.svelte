@@ -11,7 +11,6 @@
     SQL_SWITCHES,
     SQL_ROUNDS,
     SQL_MATCH_TICK_RATE,
-    SQL_ROUND_MVP_REASON,
     SQL_ROUND_KILLS,
     SQL_ROUND_BOMBS,
     SQL_ROUND_CHAT,
@@ -160,13 +159,11 @@
   // The round's detail reads: the same SQL the other match tabs use, scoped to this round.
   async function loadDetail(matchId, n) {
     const bind = { match_id: matchId, round: n };
-    const [mrows, mvp, kills, bombs, chat, score, killTotal, alive] = await Promise.all([
+    const [mrows, kills, bombs, chat, killTotal, alive] = await Promise.all([
       spectra.queryAsReady(SQL_MATCH_TICK_RATE, { match_id: matchId }),
-      spectra.queryAsReady(SQL_ROUND_MVP_REASON, bind),
       spectra.queryAsReady(SQL_ROUND_KILLS, bind),
       spectra.queryAsReady(SQL_ROUND_BOMBS, bind),
       spectra.queryAsReady(SQL_ROUND_CHAT, bind),
-      spectra.metricAsReady('raw_round_score_through', bind),
       spectra.metricAsReady('raw_round_kills_total', bind),
       // The XvY count: one row per side per kill tick. A failed read reads as dashes in the kill feed.
       spectra.metricAsReady('raw_round_xvy', bind).catch((e) => {
@@ -185,9 +182,8 @@
       }
     }
     // The round's metric values: a read that is not fresh shows a dash, never a guessed zero.
-    // A match-wide metric (no subject) passes no subject and reads its one row.
-    const valueOf = (m, subject) => {
-      const row = m && m.state === 'fresh' ? m.rows.find((x) => subject === undefined || x.subject === subject) : null;
+    const valueOf = (m) => {
+      const row = m && m.state === 'fresh' ? m.rows[0] : null;
       return row && row.value != null ? Number(row.value) : null;
     };
     return {
@@ -196,8 +192,6 @@
       // no ServerInfo and no playback time), or the match row is missing. It is not a guess for 128-tick
       // demos. A stored -1 is truthy and passes through unchanged. Display code normalises <= 0 to 64 too.
       tickRate: Number((mrows.rows[0] || [0])[0]) || 64,
-      mvpReason: (mvp.rows[0] || [''])[0] || '',
-      score: { ct: valueOf(score, 'ct'), t: valueOf(score, 't') },
       killTotal: valueOf(killTotal),
       alive: aliveAt,
       kills: kills.rows.map((r) => ({
@@ -269,7 +263,7 @@
     if (ct.kind !== 'value' || t.kind !== 'value') return NODATA_READ;
     return { state: 'value', value: { ct: ct.value, t: t.value }, error: '' };
   }
-  const scoreFmt = (v) => `${fmtMetric(v.ct, 'int')}–${fmtMetric(v.t, 'int')}`;
+  const scoreText = (v) => fmtMetric(v, 'int');
   // A round-detail value as the read its Slot draws: the stored number, or no data where the read had none.
   const NODATA_READ = { state: 'nodata', value: null, error: '' };
   const valueRead = (v) => (v == null ? NODATA_READ : { state: 'value', value: v, error: '' });
@@ -319,26 +313,9 @@
   {:else if d.failed}
     <EmptyNote>{COPY.roundDetailFailed}</EmptyNote>
   {:else}
-    {@const info = data.rounds.find((x) => x.number === n)}
     {@const rbn = roundsByNumber(data.rounds)}
     {@const clock = (tick) => roundClock(tick, rbn.get(n), d.tickRate)}
     <div class="round-detail">
-      <p class="muted round-detail-meta">
-        {fmtDuration(info.durationS)}
-        {S.match.siteMeta}
-        {info.bombSite || DASH}
-        {S.match.mvpMeta}
-        {#if info.mvpName}
-          {@render playerLink(info.mvp, info.mvpName, playerCls(info.mvp, info.mvpName))}
-        {:else}
-          {DASH}
-        {/if}
-        {#if d.mvpReason}({d.mvpReason}){/if}
-        <span class="round-detail-score" title={S.match.scoreCountedTitle}>
-          {S.match.scoreLabel}
-          {#if n >= 1}<span class={teamClass('ct')}><Slot read={valueRead(d.score.ct)} /></span>–<span class={teamClass('t')}><Slot read={valueRead(d.score.t)} /></span>{:else}<Slot read={NODATA_READ} />{/if}
-        </span>
-      </p>
       <div class="round-detail-grid">
         <div class="round-detail-col">
           <section>
@@ -508,6 +485,7 @@
     {/snippet}
     {#snippet tbody()}
       {#each data.rounds as r, ri (r.number)}
+        {@const score = scoreRead(data, r.number)}
         <tr
           class="clickable"
           class:split-before={ri > 0 && data.seps[ri - 1]}
@@ -526,7 +504,7 @@
             </button>
           </td>
           <td class="num">{roundLabel(r.number)}</td>
-          <td>{#if data.teams}<WinnerCell name={winnerName(data, r)} team={winnerTeam(data, r)} winner={r.winner} />{:else}<Slot read={winnerRead} />{/if}</td>
+          <td>{#if data.teams}{#if r.winner && winnerName(data, r)}<span class="chip side {r.winner}">{r.winner === 'ct' ? S.match.sideCt : S.match.sideT}</span>{' '}{/if}<WinnerCell name={winnerName(data, r)} team={winnerTeam(data, r)} winner={r.winner} />{:else}<Slot read={winnerRead} />{/if}</td>
           <td>{r.reason || DASH}</td>
           <td class="num">{fmtDuration(r.durationS)}</td>
           <td>{r.bombSite || DASH}</td>
@@ -555,7 +533,13 @@
             {/if}
           </td>
           <td class="num">{r.kills}</td>
-          <td class="num"><Slot read={scoreRead(data, r.number)} format={scoreFmt} /></td>
+          <td class="num">
+            {#if score.state === 'value'}
+              <span class={teamClass('ct')}>{scoreText(score.value.ct)}</span>–<span class={teamClass('t')}>{scoreText(score.value.t)}</span>
+            {:else}
+              <Slot read={score} />
+            {/if}
+          </td>
         </tr>
         {#if open.includes(r.number)}
           <tr class="round-expand">

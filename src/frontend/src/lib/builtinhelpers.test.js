@@ -242,5 +242,6 @@ test('openMatch and openRoundsTab navigate to routes the router reads', async ()
   assert.equal(matchRoute.id, 7);
   assert.equal(roundsRoute.name, 'match');
   assert.equal(roundsRoute.tab, 'Rounds');
+  assert.equal(roundsRoute.sub, 'rounds');
   assert.equal(roundsRoute.query.round, '3');
 });

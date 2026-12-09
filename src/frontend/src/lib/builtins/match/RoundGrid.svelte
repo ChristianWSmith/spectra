@@ -8,7 +8,7 @@
   // The round-events grid (DESIGN 4.15), on the Rounds tab, transposed (R-GRID): one row per round, one column
   // per player (the match's human roster, grouped by team under a team header row), the round number as the
   // frozen first column. A cell is the stored round_events_grid row for that player and
-  // round: its value is the capped damage, shaded from zero to the match maximum (the stored 'max' row).
+  // round: its value is the capped damage, shaded in the player's team colour from zero to the match maximum (the stored 'max' row).
   // The kills, assists and deaths are the stored round-grain metrics raw_round_kills, raw_round_assists and
   // raw_round_deaths, read per round (the same counting rules as the grid's row_json; a panel cannot read
   // row_json). A missing value is a dash, never a zero. The view orders, groups, formats and labels; it
@@ -196,6 +196,8 @@
                 {@const pres = dimPres(data.grid, p.steam, String(round))}
                 <td
                   class="num round-cell clickable"
+                  class:tint-a={teamClass(p.side) === 'team-a'}
+                  class:tint-b={teamClass(p.side) === 'team-b'}
                   tabindex="0"
                   title={fill(S.match.roundGridOpenRound, { round })}
                   style:--shade={shadeOf(pres.kind === 'value' ? pres.value : 0)}
@@ -219,14 +221,21 @@
 </div>
 
 <style>
+  /* The team's colour, up to a wash the normal text stays readable on. */
   .round-cell {
-    background: color-mix(in srgb, var(--accent) calc(var(--shade, 0) * 45%), transparent);
+    background: color-mix(in srgb, var(--cell-team, transparent) calc(var(--shade, 0) * 30%), transparent);
+    color: var(--text);
     white-space: nowrap;
+  }
+  .tint-a {
+    --cell-team: var(--team-a);
+  }
+  .tint-b {
+    --cell-team: var(--team-b);
   }
   .round-marks {
     display: block;
     font-size: 0.75em;
-    opacity: 0.8;
   }
   .round-marks > span {
     margin-left: 0.25rem;

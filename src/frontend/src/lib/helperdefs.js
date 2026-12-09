@@ -49,8 +49,9 @@ export function matchPath(matchId) {
 export function matchTab(matchId, tab) {
   return matchPath(matchId) + '/' + tab;
 }
+// The route names the Match rounds sub-tab: without it the Rounds tab reopens the sub-tab last picked.
 export function roundsTabHash(matchId, round) {
-  return hashOf('/' + matchTab(matchId, 'rounds'), { round });
+  return hashOf('/' + matchTab(matchId, 'rounds') + '/rounds', { round });
 }
 // openReplay navigates to a match's replay with the given route extras (tick, loop,
 // follow, back); a missing or empty extra is left out of the route.

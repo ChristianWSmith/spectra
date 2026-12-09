@@ -1008,7 +1008,7 @@ check(
   const rdNav = (globalThis.__nav || []).slice();
   check(
     'the RD cell opens the Rounds tab with that round expanded',
-    rdNav.length === 1 && rdNav[0] === '/match/3/rounds?round=1',
+    rdNav.length === 1 && rdNav[0] === '/match/3/rounds/rounds?round=1',
     JSON.stringify(rdNav),
   );
 }
