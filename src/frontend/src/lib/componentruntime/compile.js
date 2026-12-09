@@ -112,6 +112,7 @@ export const BUILTIN_HELPERS = Object.freeze({
     fmtDisplayValue: 'a value already at display scale (a percent is 0 to 100) formatted by its format tag',
     escapeHtml: 'text escaped for HTML (its characters as numeric entities)',
     tickRateOf: 'a match’s tick rate, or the default 64 when the stored one is not positive',
+    DEFAULT_TICK_RATE: 'the default tick rate, 64 (CS2’s fixed simulation rate), for a match with no stored one',
     readAsReady: 'one metric read for this match as a progressive unit, keyed by subject or a chosen key; it never fails, a failed read is state failed',
     settledValue: 'a stateful read’s settled value; a failed slot rejects with its cause',
     reportSlot: 'a progressive slot’s fail handler: report the failure to the frame',
