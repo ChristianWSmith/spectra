@@ -83,9 +83,9 @@
   // would take its title from the page ("JavaScript - wails://…").
   let confirmDlg = $state(null);
 
-  // Settings → About → Check for Updates: hands off to the framework's
-  // update window (it reports "up to date" and failures itself), so this
-  // only guards the button while the check is kicked off.
+  // Settings → About → Check for Updates: the in-app update dialog shows the
+  // outcome (up to date, a release, an error or a development build), so this
+  // only guards the button while the check is started.
   async function checkForUpdates() {
     error = ''; // clears-on-retry: a new attempt starts with a clean banner
     updateBusy = true;

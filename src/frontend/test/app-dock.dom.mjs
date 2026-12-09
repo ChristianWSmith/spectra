@@ -233,6 +233,17 @@ writeStub(
 `,
 );
 
+// UpdateDialog — App mounts it once, held back by setupActive; this driver
+// stubs it (the dialog's own contract lives in test/update-dialog.dom.mjs).
+writeStub(
+  'lib/components/UpdateDialog.svelte',
+  `<script>
+  let { blocked = false } = $props();
+</script>
+<div class="stub-updatedialog" data-blocked={String(blocked)} />
+`,
+);
+
 // App.svelte → its ./lib/**/*.svelte imports resolve to the stubs above
 // (rewritten to .js like every other harness); everything else (svelte,
 // the bindings, the real pure lib files) resolves through the hooks /

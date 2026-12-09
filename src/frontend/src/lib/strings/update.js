@@ -1,0 +1,31 @@
+// Copy for the in-app update dialog (components/UpdateDialog.svelte).
+// {version} is the release version; {done}, {total} and {rate} are byte
+// amounts already formatted by updatestate.js.
+export const update = {
+  heading: 'Software update',
+  checkingHeading: 'Checking for updates',
+  upToDateHeading: 'Spectra is up to date',
+  upToDateBody: 'Version {version} is the latest release.',
+  availableHeading: 'Update {version} is available',
+  noNotes: 'This release has no notes.',
+  downloadingHeading: 'Downloading {version}',
+  downloadProgress: '{done} of {total} · {rate}/s',
+  downloadPending: 'Starting the download…',
+  verifyingHeading: 'Verifying {version}',
+  verifyingBody: 'Checking the download against its published checksum.',
+  installingHeading: 'Installing {version}',
+  installingBody: 'Staging the new version. This takes a moment.',
+  readyHeading: 'Update {version} is ready',
+  readyBody: 'Restart Spectra to finish the update.',
+  errorCheckHeading: 'Could not check for updates',
+  errorInstallHeading: 'The update did not install',
+  devHeading: 'Development build',
+  devBody: 'Development builds do not check for updates.',
+  install: 'Install',
+  skip: 'Skip this version',
+  later: 'Later',
+  cancel: 'Cancel',
+  restart: 'Restart now',
+  tryAgain: 'Try again',
+  close: 'Close',
+};

@@ -1120,6 +1120,10 @@ const EXPECTED = {
   // clear). Sections A–H, J, L–N keep their counts.
   // utility 74 → 77 (2026-12-08, the round table): the one-at-a-time and Enter checks (I2) and the
   // route-request checks (K: ?kinds= and ?round= open the log filtered and expanded).
+  // update-dialog 46 (2026-12-08, in-app update dialog): the Go update state over
+  // the dialog — opens and closes, each phase's buttons and bindings, the
+  // setupActive gate, sanitized notes, and the mount-time read.
+  'update-dialog.dom.mjs': 46,
   'utility.dom.mjs': 77,
   // voice-engine 7 → 8 (2026-11-17, first-load audio resume): +1 the
   // enable-withdrawal pin — setEnabled(false) while suspended tears the

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"log/slog"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -15,6 +14,7 @@ import (
 type AppService struct {
 	app *application.App
 	kvs *kvstore.KVStoreService
+	upd *updateFlow // set in main once the app and its updater exist
 }
 
 // GetVersion returns the release this binary was built from; the frontend
@@ -36,47 +36,51 @@ func (s *AppService) SaveWindowSize(w, h int) {
 	}
 }
 
-// maybeCheckForUpdates checks for a newer release on launch, silently. Any
-// failure or "no update" is swallowed — a nagging dialog on a network blip
-// is worse than missing an update until the next launch. Dev/unstamped
-// builds never hit the network; Settings → About → Check for Updates
-// bypasses that gate.
+// maybeCheckForUpdates runs the silent launch check. Only a found release
+// reaches the update dialog; failures and "up to date" stay in the log.
+// Dev/unstamped builds never hit the network.
 func (s *AppService) maybeCheckForUpdates() {
 	if !shouldCheckUpdate(version) {
 		return
 	}
-	go func() {
-		rel, err := s.app.Updater.Check(context.Background())
-		if err != nil {
-			slog.Info("update check failed", "error", err)
-			return
-		}
-		if rel == nil {
-			return
-		}
-		// An update exists: open the framework's update window, which walks
-		// download → verify → stage and waits for the user to restart.
-		if err := s.app.Updater.CheckAndInstall(context.Background()); err != nil {
-			slog.Info("update flow failed", "error", err)
-		}
-	}()
+	go s.upd.launchCheck()
 }
 
-// CheckForUpdateNow is the Settings → About → Check for Updates action.
-// Unlike the startup check it always reports an outcome: CheckAndInstall
-// opens the update window even when the app is already up to date (or the
-// check failed), so local builds and opted-out users get feedback too.
-// Exported — the frontend calls it through the generated bindings.
+// CheckForUpdateNow is the Settings → Check for Updates action. It opens the
+// in-app update dialog with the outcome: up to date, a release, an error, or
+// the development-build notice.
 func (s *AppService) CheckForUpdateNow() {
-	go func() {
-		if err := s.app.Updater.CheckAndInstall(context.Background()); err != nil {
-			slog.Info("update flow failed", "error", err)
-		}
-	}()
+	go s.upd.checkNow()
 }
 
-// shouldCheckUpdate gates the startup update check: dev/unstamped builds
-// never hit the network. The Help → Check for Updates action bypasses it.
+// GetUpdateState returns the update dialog's current state. The dialog asks
+// for it on mount because the launch check can finish before it listens.
+func (s *AppService) GetUpdateState() UpdateState {
+	return s.upd.snapshot()
+}
+
+// InstallUpdate starts downloading and verifying the offered release.
+func (s *AppService) InstallUpdate() {
+	s.upd.install()
+}
+
+// CancelUpdate aborts a running download; the release stays offered.
+func (s *AppService) CancelUpdate() {
+	s.upd.cancelInstall()
+}
+
+// RestartForUpdate swaps the staged release in and relaunches the app.
+func (s *AppService) RestartForUpdate() {
+	s.upd.restart()
+}
+
+// SkipUpdateVersion marks the offered release as skipped (until next launch).
+func (s *AppService) SkipUpdateVersion() {
+	s.upd.skip()
+}
+
+// shouldCheckUpdate gates every update check: dev/unstamped builds never hit
+// the network, and "dev" would otherwise compare older than every release.
 func shouldCheckUpdate(current string) bool {
 	return current != "" && current != "dev"
 }
