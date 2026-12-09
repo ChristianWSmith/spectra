@@ -7,7 +7,7 @@
 //   sortRows(rows, head.stack, valueOf)
 //   <SortTh ariaSort={head.ariaSort('name')} active={head.key === 'name'} desc={head.desc} onclick={() => head.onSort('name')} />
 
-import { toggleSortStack } from '../match/panelhelpers.js';
+import { toggleSortStack } from '../../helperdefs.js';
 
 export function sortHeaders(defaultStack, defaultDesc = {}) {
   let stack = $state(defaultStack);

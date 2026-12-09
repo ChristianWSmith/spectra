@@ -8,7 +8,7 @@
   import { MetricTd } from 'spectra/helpers';
   import { EmptyTableRow } from 'spectra/helpers';
 
-  import { historyRead, matchCell } from 'spectra/helpers';
+  import { historyRead, matchCell, resultLetter } from 'spectra/helpers';
 
   let { spectra, context } = $props();
   const steamId = $derived(context.steamId);
@@ -95,7 +95,7 @@
             <td>{h.map || DASH}</td>
             <td>
               <span class="chip keep-case status {h.win ? 'ok' : 'bad'}">
-                {h.win ? S.profiles.winLetter : S.profiles.lossLetter}
+                {resultLetter(h.win)}
               </span>
             </td>
             <td class="num" title={sc.title}>

@@ -1,4 +1,4 @@
-  import { whileCurrent, metricStateTitle, liveMetrics, progressive } from '../../helperdefs.js';
+import { whileCurrent, metricStateTitle, liveMetrics, progressive, reportSlot, settledValue, readAsReady, listedPlayers, NODATA_READ } from '../../helperdefs.js';
 // splittable.svelte.js — the data of a profile split table (sides, maps,
 // weapons): the catalog and the seed metrics' reads for the context's player.
 // The table reloads when the player changes or a metric finishes, and a player
@@ -19,14 +19,32 @@
 
 import { cell, dimValue, emptyChip, pendingCell } from './shared.js';
 
-// settled is the promise of a stateful read's settled value: a failed slot rejects with its cause, as the raw read did.
-const settled = (slot) => slot.done.then((s) => (s.state === 'failed' ? Promise.reject(s.cause ?? new Error(s.error)) : s.value));
-
-// readSeed reads one seed through readMetricsAsReady, which is not a tracked read: a tracked spectra.metric
-// holds the whole panel behind its busy frame until the seed arrives. The read settles as a MetricRead
-// (a failure is its failed read), so the promise always resolves with it.
-function readSeed(spectra, name) {
-  return new Promise((resolve) => spectra.readMetricsAsReady([name], (_, read) => resolve(read)));
+// playerNames is the library's player list as names by steam id (bots are never listed). The list is one
+// progressive slot: a name shows as its pending marker until the list lands. nameRead is the read of a
+// name cell: the failed list as it is, no data once the list has settled without the player, else pending.
+export function playerNames(spectra) {
+  let names = $state(new Map());
+  let slot = $state(undefined);
+  $effect(() =>
+    whileCurrent((isCurrent) => {
+      progressive({ isCurrent }).add('players', () => settledValue(spectra.stateful.listPlayers('')), {
+        apply: (rows, s) => {
+          names = new Map(listedPlayers(rows || []).map((r) => [r.steamId, r.name || '']));
+          slot = s;
+        },
+        fail: (e, s) => {
+          slot = s;
+          spectra.report(s.cause);
+        },
+      });
+    }),
+  );
+  return {
+    nameOf: (sid) => names.get(sid) || '',
+    get nameRead() {
+      return slot?.state === 'failed' ? slot : slot && slot.state !== 'pending' ? NODATA_READ : undefined;
+    },
+  };
 }
 
 export function splitTable(getInputs) {
@@ -50,18 +68,18 @@ export function splitTable(getInputs) {
         reads = new Map(reads).set(name, read);
       };
       const table = progressive({ isCurrent, errText });
-            const catalog = table.add('catalog', () => settled(spectra.stateful.listMetrics()), {
+            const catalog = table.add('catalog', () => settledValue(spectra.stateful.listMetrics()), {
         apply: (rows) => {
           defs = new Map((rows || []).filter((d) => d && seeds.includes(d.name)).map((d) => [d.name, d]));
         },
         // A failed catalog is the frame's banner (no retry here): an empty table would otherwise lie.
-        fail: (_, slot) => spectra.report(slot.cause),
+        fail: reportSlot(spectra),
       });
       table.each(
         seeds,
         (name) => name,
         // The catalog's rows name the seeds it carries: a seed it does not carry is read as no data.
-        (name, rows) => ((rows || []).some((d) => d && d.name === name) ? readSeed(spectra, name) : null),
+        (name, rows) => ((rows || []).some((d) => d && d.name === name) ? readAsReady(spectra, name) : null),
         {
           after: catalog,
           apply: (read, slot) => setRead(slot.name, read),

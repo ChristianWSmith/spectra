@@ -1,7 +1,5 @@
-import { S, metricStateTitle, metricPresentation, DEFAULT_CARDS, composedSequence, fmtMetric, fmtPercent, progressive } from '../../helperdefs.js';
+import { S, metricStateTitle, metricPresentation, DEFAULT_CARDS, composedSequence, fmtMetric, fmtPercent, progressive, settledValue, PENDING_PRES, displayScale } from '../../helperdefs.js';
 
-// settled is the promise of a stateful read's settled value: a failed slot rejects with its cause, as the raw read did.
-const settled = (slot) => slot.done.then((s) => (s.state === 'failed' ? Promise.reject(s.cause ?? new Error(s.error)) : s.value));
 // shared.js — the presentation rules the Profile panels share. A panel reads
 // its values through `spectra.metric()` (a MetricRead: state, value, rows),
 // and this module maps one read onto what a cell shows: a value, the honest
@@ -27,11 +25,16 @@ export function cellFormat(defs, name, unit = '') {
 
 const NO_DATA_TITLE = 'no data for this player';
 
+// resultLetter is a match's result letter: W for a win, L for a loss.
+export function resultLetter(win) {
+  return win ? S.profiles.winLetter : S.profiles.lossLetter;
+}
+
 // pendingCell: the cell of a read that has not arrived yet. It is neither the dash (a true no-data) nor
 // a chip (a compute is not running): MetricCell draws the pending marker for it. Only the progressive
 // panels (CareerPanel) build one; a read that is missing from a Map that is complete is the dash, as before.
 export function pendingCell() {
-  return { kind: 'pending', title: '', label: S.profiles.p1PendingLabel };
+  return PENDING_PRES;
 }
 
 // awaitedCell is one cell of a read that may still be in flight: the pending marker until `reads` has
@@ -110,11 +113,11 @@ export function matchSlots(spectra, reads, { sid, ids, names, after, store }) {
 // sinks: catalog(Map by name), history(list), match(matchId, Map by name), failed(error).
 export function historyRead(spectra, sid, names, isCurrent, sinks) {
   const reads = progressive({ isCurrent });
-  const catalog = reads.add('catalog', () => settled(spectra.stateful.listMetrics()), {
+  const catalog = reads.add('catalog', () => settledValue(spectra.stateful.listMetrics()), {
     apply: (rows) => sinks.catalog(new Map((rows || []).filter((d) => d).map((d) => [d.name, d]))),
     fail: (_, slot) => sinks.failed(slot.cause),
   });
-  reads.add('profile', () => settled(spectra.stateful.getProfile(sid)), {
+  reads.add('profile', () => settledValue(spectra.stateful.getProfile(sid)), {
     apply: (profile) => {
       const list = profile ? profile.history || [] : [];
       sinks.history(list);
@@ -139,7 +142,7 @@ export function matchCell(byMatch, matchId, def, name, progress) {
 export function dimValue(def, read, dim) {
   const row = read && read.rows ? read.rows.find((r) => r.dim === dim) : null;
   if (!row || row.value == null) return null;
-  return def && def.format === 'percent' ? row.value * 100 : row.value;
+  return displayScale(row.value, def?.format);
 }
 
 // dimsOf is the union of the dims the fresh reads carry, in first-seen order.

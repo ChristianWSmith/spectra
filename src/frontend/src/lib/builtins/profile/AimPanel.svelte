@@ -1,5 +1,5 @@
 <script>
-  import { S, fmtMetric, fmtPercent, compareAsc, dimsOf, MetricTd } from 'spectra/helpers';
+  import { S, cellFormat, compareAsc, dimsOf, MetricTd } from 'spectra/helpers';
   import { splitTable } from 'spectra/helpers';
   import { WeaponCell, liveIconManifest } from 'spectra/helpers';
   // Aim and engagements (builtin profile panel, DESIGN 5.12 P8): the aim_* values for
@@ -54,12 +54,6 @@
   // The weapons with a by-weapon value, by name.
   const weapons = $derived(dimsOf(reads, BY_WEAPON).sort(compareAsc));
 
-  // A card formats the percent-scaled value (fmtPercent); other formats go through fmtMetric.
-  const cellFormat = (name) => {
-    const f = defs.get(name)?.format;
-    const unit = UNITS[name] ?? '';
-    return f === 'percent' ? (v) => fmtPercent(v) : (v) => fmtMetric(v, f) + (Number.isFinite(v) ? unit : '');
-  };
 </script>
 
 <div>
@@ -70,12 +64,12 @@
           {#snippet valueSlot()}
             {#each row as name, i (name)}
               {#if i > 0}<span class="prof-sigma-sep">{S.profiles.p1SigmaSymbol}</span>{/if}
-              <MetricCell pres={cellFor(name, '')} format={cellFormat(name)} />
+              <MetricCell pres={cellFor(name, '')} format={cellFormat(defs, name, UNITS[name])} />
             {/each}
           {/snippet}
         </StatCard>
       {:else}
-        <MetricStatCard name={row} {defs} pres={cellFor(row, '')} format={cellFormat(row)} />
+        <MetricStatCard name={row} {defs} pres={cellFor(row, '')} format={cellFormat(defs, row, UNITS[row])} />
       {/if}
     {/each}
   </CardPile>
@@ -95,7 +89,7 @@
             <tr>
               <td class="mono"><WeaponCell name={w} manifest={icons} /></td>
               {#each BY_WEAPON as name (name)}
-                <MetricTd pres={cellFor(name, w)} format={cellFormat(name)} />
+                <MetricTd pres={cellFor(name, w)} format={cellFormat(defs, name, UNITS[name])} />
               {/each}
             </tr>
           {/each}

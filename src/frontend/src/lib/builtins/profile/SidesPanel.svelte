@@ -1,7 +1,7 @@
 <script>
   import { fmt1, fmt2, fmtInt, fmtPercent, S } from 'spectra/helpers';
   import { EmptyTableRow } from 'spectra/helpers';
-  import { splitTable } from 'spectra/helpers';
+  import { splitTable, dimsOf } from 'spectra/helpers';
   // CT / T breakdown (builtin profile panel): rounds, round win %, ADR, KAST %
   // and K/D per side, each cell one stored partitioned read for the context's
   // player (the dim is the side).
@@ -27,9 +27,9 @@
   const reads = $derived(table.reads);
   const { cellFor } = table;
 
-  const hasDim = (dim) => SEEDS.some((n) => reads.get(n)?.rows?.some((r) => r.dim === dim));
+  const dims = $derived(dimsOf(reads, SEEDS));
   // The two sides draw at once; a side with no data is dropped only once the reads have settled.
-  const sideRows = $derived(table.pendingOf(SEEDS) ? ['ct', 't'] : ['ct', 't'].filter(hasDim));
+  const sideRows = $derived(table.pendingOf(SEEDS) ? ['ct', 't'] : ['ct', 't'].filter((d) => dims.includes(d)));
   const empty = $derived(table.empty);
 </script>
 

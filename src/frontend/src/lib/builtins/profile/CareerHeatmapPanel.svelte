@@ -1,4 +1,5 @@
 <script>
+  import { reportSlot, settledValue } from 'spectra/helpers';
   import { S, HeatmapCard, progressive, whileCurrent, HEAT_GRENADE_THROW_KINDS, HEAT_GRENADE_DET_KINDS } from 'spectra/helpers';
   // Positioning (builtin profile panel): the context's player's career heatmap on ONE map,
   // drawn by the shared heatmap card (components/HeatmapCard.svelte) that the Match Heatmaps
@@ -8,8 +9,6 @@
 
   let { spectra, context } = $props();
   const steamId = $derived(context.steamId);
-  // settled is the promise of a stateful read's settled value: a failed slot rejects with its cause, as the raw read did.
-  const settled = (slot) => slot.done.then((s) => (s.state === 'failed' ? Promise.reject(s.cause ?? new Error(s.error)) : s.value));
 
   // The kinds the career raster's Go entry point takes: presence (the pooled sidecar positions, the
   // match side's presence kind), the three event kinds, and kd (the signed kills-minus-deaths raster
@@ -26,9 +25,9 @@
   let mapPick = $state('all');
   $effect(() =>
     whileCurrent((isCurrent) => {
-      progressive({ isCurrent }).add('maps', () => settled(spectra.stateful.listMapNames()), {
+      progressive({ isCurrent }).add('maps', () => settledValue(spectra.stateful.listMapNames()), {
         apply: (names) => (maps = names || []),
-        fail: (e, slot) => spectra.report(slot.cause),
+        fail: reportSlot(spectra),
       });
     }),
   );
@@ -38,7 +37,7 @@
   const blockedHint = $derived(map ? '' : S.profiles.careerHeatmapNeedsMap);
   // The viewstate key carries the map, so a raster drawn on one map never restores under another.
   const key = $derived(`profile:${steamId}:positioning:${map}`);
-  const generate = (kind, filter) => settled(spectra.stateful.getCareerHeatmap(steamId, 'all', map, 'all', kind, filter));
+  const generate = (kind, filter) => settledValue(spectra.stateful.getCareerHeatmap(steamId, 'all', map, 'all', kind, filter));
 
 </script>
 
