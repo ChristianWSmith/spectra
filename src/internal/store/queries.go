@@ -200,9 +200,19 @@ var eventRowFrom = ` FROM events e
 // ("" when the SteamID is absent or unknown). Every stored round is
 // counted play (knife/warmup rounds are discarded at ingest), so no
 // warmup/pregame columns exist to select.
+//
+// The duration is the round's own span: from its start to the next
+// round's start (a round owns every tick before the next one). The last
+// round runs to the demo's last tick (matches.duration_ticks, the same
+// ingame-tick base as the rounds) and falls back to its win tick only when
+// that tick is not past the round's start. Never from end_tick: that is
+// the tick the round was won.
 var roundRowSelect = `SELECT r.number, r.winner, r.reason,
-	COALESCE((SELECT CASE WHEN r.start_tick > 0 AND r.end_tick > r.start_tick AND m2.tick_rate > 0
-		THEN CAST(r.end_tick - r.start_tick AS REAL) / m2.tick_rate ELSE 0 END
+	COALESCE((SELECT CASE WHEN r.start_tick > 0 AND m2.tick_rate > 0
+		THEN CAST(MAX(0, COALESCE(
+			(SELECT MIN(n.start_tick) FROM rounds n WHERE n.match_id = r.match_id AND n.start_tick > r.start_tick),
+			CASE WHEN m2.duration_ticks > r.start_tick THEN m2.duration_ticks END,
+			r.end_tick) - r.start_tick) AS REAL) / m2.tick_rate ELSE 0 END
 		FROM matches m2 WHERE m2.id = r.match_id), 0), r.bomb_site,
 	r.mvp, COALESCE(mp.name, ''), r.mvp_reason, r.equip_ct, r.equip_t,
 	(SELECT COUNT(*) FROM events e WHERE e.match_id = r.match_id AND e.round = r.number AND e.kind = 'kill'),
