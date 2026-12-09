@@ -219,15 +219,16 @@ const BEEP_DRIFT_S = 0.05; // re-anchor threshold, replay seconds
 // lookahead legitimately holds dozens of them).
 const BEEP_TRACK_CAP = 256;
 // The bomb-countdown song (manifest group "bomb ten seconds", the CS2
-// default music kit's bombtenseccount — 12.0 s, measured 2026-12-09). It
-// opens BOMB_SONG_LEAD_S replay-seconds before the blast and plays until
-// the bomb stops ticking (defuse, round end or blast). The window is at
-// most 10 s long, so the 12 s file never reaches its own end inside it.
+// default music kit's bombtenseccount). It is queued to END on the blast
+// tick: its window opens `duration` replay-seconds before the fuse ends
+// (the decoded buffer's length) and plays until the bomb stops ticking
+// (defuse, round end or blast). BOMB_SONG_FALLBACK_S is the measured
+// length (12.0 s, 2026-12-09), used only until the buffer is decoded.
 // It rides the C4 bus through its own node at BOMB_SONG_GAIN, so the
 // C4 fader/mute still govern it and the song sits as a bed under the
 // beeps and the blast (a judgment call, not measured).
 export const BOMB_SONG_GROUP = 'bomb ten seconds';
-export const BOMB_SONG_LEAD_S = 10;
+export const BOMB_SONG_FALLBACK_S = 12;
 const BOMB_SONG_GAIN = 0.5;
 
 // SOUND_DETONATION_BUCKETS — the drawable grenade buckets that MAKE a
@@ -1300,13 +1301,16 @@ export function c4BombAt(bombRows, tick, tr) {
 }
 
 // bombSongWindow — the replay-tick window the countdown song covers for a
-// ticking bomb (c4BombAt's result): [fuseEnd − BOMB_SONG_LEAD_S, stop).
-// A defuse (or the round's end) before the window opens leaves it empty,
-// so no song at all; a defuse inside the window cuts it at the defuse.
+// ticking bomb (c4BombAt's result): [fuseEnd − duration·tr, stop), so the
+// song's last sample lands on the blast tick. `duration` is the song's
+// length in seconds (the decoded buffer's, or BOMB_SONG_FALLBACK_S). A
+// defuse (or the round's end) before the window opens leaves it empty, so
+// no song at all; a defuse inside the window cuts it at the defuse.
 // Null when there is no bomb or the window is empty. Pure.
-export function bombSongWindow(bomb, tr) {
+export function bombSongWindow(bomb, tr, duration) {
   if (!bomb || !Number.isFinite(tr) || tr <= 0) return null;
-  const start = bomb.fuseEnd - BOMB_SONG_LEAD_S * tr;
+  if (!Number.isFinite(duration) || duration <= 0) return null;
+  const start = bomb.fuseEnd - duration * tr;
   if (!Number.isFinite(start) || !(bomb.stop > start)) return null;
   return { start, end: bomb.stop };
 }
@@ -2070,18 +2074,22 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
   // file. Pause, a seek/jump, leaving the window, a speed change and a
   // window change all stop it; a play/seek that lands back inside the
   // window restarts it at the new offset. A same-tick redraw while
-  // playing finds the source live and leaves it alone.
+  // playing finds the source live and leaves it alone. The window is
+  // sized from the decoded buffer's duration, so it moves once when the
+  // buffer finishes decoding (the fallback length applies until then).
   function updateBombSong(st, jump, running) {
     if (destroyed || !ctx) return;
     const bomb = running ? c4BombAt(bombRows, st.tick, tr) : null;
-    const win = bomb ? bombSongWindow(bomb, tr) : null;
+    const buf = bomb ? pickReady(BOMB_SONG_GROUP) : null;
+    const win = bomb
+      ? bombSongWindow(bomb, tr, buf ? buf.duration : BOMB_SONG_FALLBACK_S)
+      : null;
     const key = win ? `${bomb.plant.tick}|${win.start}|${win.end}` : '';
     const inWindow = st.playing && running && bombSongOffset(win, st.tick, tr) !== null;
     if (songLive.length && (!inWindow || jump || key !== songKey || st.speed !== songSpeed)) {
       stopBombSong();
     }
     if (!inWindow || songLive.length) return;
-    const buf = pickReady(BOMB_SONG_GROUP);
     if (!buf) return; // not extracted / not decoded yet — silent
     // A seek into the tail of the window past the file's end starts nothing.
     const offset = bombSongOffset(win, st.tick, tr, buf.duration);
