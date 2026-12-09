@@ -1,5 +1,5 @@
 <script>
-  import { Slot, S, EChart, chartToken, colorblindOn, teamBarItemStyle, teamKeyAt, teamClass, openUtilityLog, roundCutClasses, readDimUnitAsReady, dimPres, PENDING_UNIT, progressive, whileCurrent } from 'spectra/helpers';
+  import { Slot, S, EChart, chartToken, colorblindOn, teamBarItemStyle, teamClass, openUtilityLog, cutClassesOf, escapeHtml, positiveMax, readDimUnitAsReady, dimPres, PENDING_UNIT, progressive, whileCurrent } from 'spectra/helpers';
   // Utility per-round bars, one card per measure: `measure` is 'damage' (utility
   // damage), 'blind' (blind time) or 'smokes' (smokes thrown). One bar per team per round, its colour the
   // team (lime or magenta, owner ruling R5); the colourblind mode adds a stripe to team-b. The bars are the
@@ -76,10 +76,6 @@
     return MEASURE === 'blind' ? fmtMs(v) + COPY.unit : v + COPY.unit;
   }
 
-  function escapeHtml(s) {
-    return String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
-  }
-
   function roundLabel(round) {
     return roundIndexLabel(rbn.get(round) ?? round);
   }
@@ -102,17 +98,15 @@
 
   // The round ribbon under the chart (the Economy curve's pattern, EconCurve's strip): one button
   // per round on the chart's own category axis, cut corner to corner (the shared .rcut look,
-  // lib/teams.js roundCutClasses): the winning team upper-left, the side it played lower-right.
+  // lib/teams.js cutClassesOf): the winning team upper-left, the side it played lower-right.
   // No money-based symbols. A click opens the round.
-  const ribbon = $derived.by(() => {
-    const n = roundNumbers.length;
-    return roundNumbers.map((round, i) => {
-      const winner = rbn.get(round)?.winner || '';
-      const side = winner === 'ct' || winner === 't' ? winner : '';
-      const key = side ? teamKeyAt(side, i, n, sideSwitches) : '';
-      return { round, label: roundLabel(round), cut: roundCutClasses(side, key) };
-    });
-  });
+  const ribbon = $derived(
+    roundNumbers.map((round, i) => ({
+      round,
+      label: roundLabel(round),
+      cut: cutClassesOf(rbn.get(round)?.winner || '', i, roundNumbers.length, sideSwitches),
+    })),
+  );
 
   // A round button opens the throw log filtered to this card's grenades, with the round expanded.
   const openRound = (round) => openUtilityLog(spectra, context.matchId, { kinds: LOG_KINDS, round });
@@ -125,9 +119,8 @@
 
   const bars = $derived.by(() => {
     const per = roundNumbers.map((round) => ({ round, ct: valueOf('ct', round), t: valueOf('t', round) }));
-    let max = 0;
-    for (const p of per) max = Math.max(max, p.ct ?? 0, p.t ?? 0);
-    return { per, max: max || 1, any: max > 0 };
+    const all = per.flatMap((p) => [p.ct ?? 0, p.t ?? 0]);
+    return { per, max: positiveMax(all), any: all.some((v) => v > 0) };
   });
 
   // The per-round team values on the shared axis (null, no bar, where a round has no row).

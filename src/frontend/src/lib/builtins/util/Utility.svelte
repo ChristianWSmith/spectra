@@ -1,5 +1,5 @@
 <script>
-  import { SQL_ROSTER, SQL_TEAMS, SQL_ROUND_SPANS, roundsOf, rosterOf, namesOf, whileCurrent, progressive, toggleExpanded, seedExpanded, S, loadMapPack, zoneAt, parseThrow, throwKey, utilKindOfWeapon } from 'spectra/helpers';
+  import { SQL_ROSTER, SQL_TEAMS, SQL_ROUND_SPANS, roundsOf, rosterOf, namesOf, whileCurrent, progressive, toggleExpanded, seedExpanded, S, loadMapPack, zoneAt, throwKey, throwsByKey, reportSlot, toList, tickRateOf } from 'spectra/helpers';
   const SQL_UTIL =
     'SELECT seq, tick, throw_tick, round, thrower, thrower_name, kind, throw_x, throw_y, det_x, det_y, ' +
     'damage, flash_ms, affected, site, trajectory_ref, ' +
@@ -27,12 +27,6 @@
   const TEAMS_SQL = SQL_TEAMS;
   const ROSTER_SQL = SQL_ROSTER;
 
-  // The kinds the kind multi-select leaves out: a list; [] (the default) leaves none out, so every kind
-  // is checked and shown. A single kind held as a string reads as a one-kind list.
-  function kindList(v) {
-    return Array.isArray(v) ? v : v ? [v] : [];
-  }
-
   // The reads, each its own slot (queryAsReady: untracked, so the frame never waits on them). Each one fills in
   // its part of the view as it lands; until then its part is empty and the panels draw their reserved space.
   let util = $state(null); // the grenade rows, raw; null until they arrive
@@ -51,7 +45,7 @@
     rounds: rounds ? roundsOf(rounds) : [],
     players,
     names: teams && roster ? namesOf(teams, players) : { ct: S.match.summaryTeam1, t: S.match.summaryTeam2 },
-    tickRate: head && Number(head[0]) > 0 ? Number(head[0]) : 64,
+    tickRate: tickRateOf(Number(head?.[0])),
     sideSwitches: head ? Number(head[1]) || 0 : 0,
   });
   // The grenade log is pending until its read settles: its empty state would otherwise read as "no grenades".
@@ -61,7 +55,7 @@
   // The seed is read once, at init: seedFilters is called from the initial value and never again.
   function seedFilters() {
     return {
-      kindOff: kindList(filters && filters.kindOff),
+      kindOff: toList(filters && filters.kindOff),
       throwerF: (filters && filters.throwerF) || '',
       roundSel: (filters && filters.roundSel) || '',
     };
@@ -122,12 +116,12 @@
       mapName = '';
       if (matchId == null) return;
       const reads = progressive({ isCurrent });
-      const failed = (_, slot) => spectra.report(slot.cause);
+      const failed = reportSlot(spectra);
       reads.add('util', () => spectra.queryAsReady(UTIL_SQL), {
         apply: (r) => (util = r.rows),
-        fail: (_, slot) => {
+        fail: (msg, slot) => {
           utilFailed = true;
-          spectra.report(slot.cause);
+          failed(msg, slot);
         },
       });
       reads.add('rounds', () => spectra.queryAsReady(ROUNDS_SQL), { apply: (r) => (rounds = r.rows), fail: failed });
@@ -141,14 +135,7 @@
       reads.add('teams', () => spectra.queryAsReady(TEAMS_SQL), { apply: (r) => (teams = r.rows), fail: failed });
       reads.add('roster', () => spectra.queryAsReady(ROSTER_SQL), { apply: (r) => (roster = r.rows), fail: failed });
       reads.add('throws', () => spectra.queryAsReady(SQL_THROWS), {
-        apply: (r) => {
-          const m = new Map();
-          for (const row of r.rows || []) {
-            const key = throwKey(row[0], row[1], utilKindOfWeapon(row[2]));
-            if (!m.has(key)) m.set(key, parseThrow(row[3]));
-          }
-          throwMap = m;
-        },
+        apply: (r) => (throwMap = throwsByKey(r.rows)),
         fail: failed,
       });
     }),

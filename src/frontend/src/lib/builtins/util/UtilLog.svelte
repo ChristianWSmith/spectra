@@ -1,6 +1,6 @@
 <script>
   import { DataTable, PendingDot, ProfileLink, KindFilter, EmptyNote, openRow, CONTROL_SELECTOR } from 'spectra/helpers';
-  import { groupBy, openReplay, playerTeamClass, plural, S, throwChips, dirGlyph, setposCommand, copyText } from 'spectra/helpers';
+  import { groupBy, playerTeamClass, plural, S, throwChips, dirGlyph, setposCommand, copyText, kindMix, toggleIn, filterSummary, parseJsonArray, replayAround } from 'spectra/helpers';
   import { matchTab } from 'spectra/helpers';
   import {
     DASH,
@@ -10,7 +10,6 @@
     roundIndexLabel,
     roundScoreLabel,
     roundsByNumber,
-    entryLoopAround,
   } from 'spectra/helpers';
 
   // Utility throw log: the kind and thrower filters, the count, and one row per round
@@ -52,12 +51,8 @@
   // and shown). The checked kinds are the match's kinds less those.
   const kindOff = $derived(Array.isArray(filt.kindOff) ? filt.kindOff : []);
   const kinds = $derived(kindOptions.filter((k) => !kindOff.includes(k)));
-  const kindSummary = $derived(
-    kindOff.length === 0 ? S.utility.allKinds : kinds.length === 0 ? S.utility.noKinds : kinds.join(', '),
-  );
-  function toggleKind(k) {
-    update({ kindOff: kindOff.includes(k) ? kindOff.filter((x) => x !== k) : [...kindOff, k] });
-  }
+  const kindSummary = $derived(filterSummary(kindOptions, kinds, S.utility.allKinds, S.utility.noKinds));
+  const toggleKind = (k) => update({ kindOff: toggleIn(kindOff, k) });
 
   const filtered = $derived(
     rows.filter(
@@ -71,18 +66,6 @@
     const m = groupBy(filtered, (r) => r.round);
     return [...m.entries()].sort((a, b) => a[0] - b[0]);
   });
-
-  // The kind mix of a round: counts per kind, the kinds present only, in the
-  // order of KIND_ORDER (unknown kinds after, by name).
-  const KIND_ORDER = ['smoke', 'molotov', 'flash', 'he', 'decoy', 'incendiary'];
-  const kindRank = (k) => (KIND_ORDER.indexOf(k) < 0 ? KIND_ORDER.length : KIND_ORDER.indexOf(k));
-  function kindMix(list) {
-    const counts = new Map();
-    for (const r of list) if (r.kind) counts.set(r.kind, (counts.get(r.kind) || 0) + 1);
-    return [...counts.entries()].sort(
-      (a, b) => kindRank(a[0]) - kindRank(b[0]) || a[0].localeCompare(b[0]),
-    );
-  }
 
   function update(patch) {
     setFilt({ ...filt, ...patch });
@@ -129,27 +112,9 @@
     );
   }
 
-  function affectedCount(json) {
-    if (!json) return 0;
-    try {
-      const a = JSON.parse(json);
-      return Array.isArray(a) ? a.length : 0;
-    } catch {
-      return 0;
-    }
-  }
-
   const zoneCell = (zone) => zone || DASH;
 
-  function replayRow(r) {
-    const t = effTick(r);
-    openReplay(spectra, context.matchId, {
-      tick: t,
-      loop: entryLoopAround(t, tickRate),
-      follow: r.thrower || undefined,
-      back: origin(),
-    });
-  }
+  const replayRow = (r) => replayAround(spectra, context.matchId, effTick(r), tickRate, { follow: r.thrower, back: origin() });
 </script>
 
 <div class="util-throwlog" bind:this={root}>
@@ -297,7 +262,7 @@
                           {r.flashMsTotal > 0 ? fmtMs(r.flashMsTotal) : DASH}
                         </td>
                         <td class="num util-num muted" title={S.utility.titleAffected}>
-                          {fmtZeroDash(affectedCount(r.affected), S.utility.unitAffected)}
+                          {fmtZeroDash(parseJsonArray(r.affected).length, S.utility.unitAffected)}
                         </td>
                         <td class="util-zone muted" title={S.utility.titleDetonation}>{zoneCell(r.detZone)}</td>
                         <td class="util-pos muted" title={S.utility.titlePosition}>

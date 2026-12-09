@@ -1,10 +1,10 @@
 <script>
   import { teamNameOf } from 'spectra/helpers';
   import { ProfileLink } from 'spectra/helpers';
-  import { bestMarks, isBestMark } from 'spectra/helpers';
+  import { markBestFn, metricTitle, sortedRoster, reportSlot } from 'spectra/helpers';
   import { teamBlocks } from 'spectra/helpers';
   import { namesOf, rosterOf, whileCurrent, progressive, S, fmtMetric, isSteam } from 'spectra/helpers';
-  import { SQL_ROSTER, SQL_TEAMS, teamClass, unitAsReady, cellValue, matchPres, MetricTd } from 'spectra/helpers';
+  import { SQL_ROSTER, SQL_TEAMS, teamClass, unitAsReady, matchPres, MetricTd } from 'spectra/helpers';
 
   // M8 utility summary: one column per player (the match's human roster), one row per metric: the grenades
   // each player threw, what each one achieved, and the utility value each one still held at death. Every
@@ -52,7 +52,6 @@
   // The unused-at-death rows are lower-is-better (DESIGN 4.7: "Unused utility value at death ... Lower"), and so
   // are the count of times a player was flashed and the teammate blinds and blind time a player's flashes caused.
   const LOWER_IS_BETTER = new Set([...WASTE.map((c) => c.metric), 'match_flashed_times', 'team_flashes', 'team_flash_time']);
-  const SIDE_RANK = { ct: 0, t: 1 };
 
   // The reads, each its own slot: the roster and the team names, and one unit per metric row. The table draws at
   // once: a player column and a metric cell fill in as their reads arrive, and a row's label is there from the start.
@@ -68,7 +67,7 @@
       byMetric = new Map();
       if (matchId == null) return;
       const reads = progressive({ isCurrent });
-      const failed = (_, slot) => spectra.report(slot.cause);
+      const failed = reportSlot(spectra);
       reads.add('teams', () => spectra.queryAsReady(SQL_TEAMS), { apply: (r) => (teams = r.rows), fail: failed });
       reads.add('roster', () => spectra.queryAsReady(SQL_ROSTER), { apply: (r) => (roster = r.rows), fail: failed });
       for (const n of ROWS.map((c) => c.metric)) {
@@ -78,25 +77,11 @@
   );
 
   // The player columns: CT then T, then anyone with no side; within a side, by name. Empty until the roster arrives.
-  const players = $derived.by(() => {
-    if (!roster) return [];
-    const list = rosterOf(roster).map((p) => ({ steam: p.steamId, name: p.name, side: p.side }));
-    // The player columns: CT then T, then anyone with no side; within a side, by name.
-    const rank = (s) => (s in SIDE_RANK ? SIDE_RANK[s] : 2);
-    list.sort((a, b) => rank(a.side) - rank(b.side) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-    return list;
-  });
+  const players = $derived(roster ? sortedRoster(roster) : []);
   const teamNames = $derived(teams && roster ? namesOf(teams, rosterOf(roster)) : null);
   // The best value per metric row: the highest stored value, or the lowest where the row is
   // lower-is-better. A tie marks every tied player.
-  const bestByMetric = $derived(bestMarks(ROWS.map((c) => c.metric), players, (m) => byMetric.get(m), LOWER_IS_BETTER));
-  const isBest = (metric, steam) => isBestMark(bestByMetric, metric, byMetric.get(metric), steam);
-
-  // A metric row's tooltip: its formula (the catalog's doc, else the metric name), plus the engine's error.
-  function headerTitle(metric) {
-    const u = byMetric.get(metric);
-    return u ? (u.doc || metric) + (u.error ? S.builtins.couldntCalculate + u.error : '') : metric;
-  }
+  const isBest = $derived(markBestFn(ROWS.map((c) => c.metric), players, (m) => byMetric.get(m), LOWER_IS_BETTER));
 
   // The player columns grouped by team (CT, T, no side), each block named by its team in a header row.
   // The players arrive already in that order, so the blocks keep the table's sort.
@@ -135,7 +120,7 @@
           {#each g.cols as c (c.metric)}
             {@const u = byMetric.get(c.metric)}
             <tr>
-              <th scope="row" class="metric-label" title={headerTitle(c.metric)}>{c.label}</th>
+              <th scope="row" class="metric-label" title={metricTitle(byMetric.get(c.metric), c.metric)}>{c.label}</th>
               {#each flatPlayers as p (p.steam)}
                 <MetricTd
                   pres={matchPres(u, p.steam)}
@@ -160,21 +145,5 @@
   .utility-summary th.metric-label {
     text-align: left;
     font-weight: 400;
-  }
-  .utility-summary :global(td.best) {
-    position: relative;
-    padding-right: 1.1rem;
-  }
-  /* The best-in-row dot: 6 px, at the cell's right edge, not a border (as the Match scoreboard). */
-  .utility-summary :global(td.best)::after {
-    content: '';
-    position: absolute;
-    right: 0.35rem;
-    top: 50%;
-    width: 6px;
-    height: 6px;
-    margin-top: -3px;
-    border-radius: 50%;
-    background: var(--success);
   }
 </style>

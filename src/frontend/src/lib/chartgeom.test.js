@@ -1,7 +1,14 @@
 // Tests for lib/chartgeom.js: the SVG path of a line chart series.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { linePath } from './chartgeom.js';
+import { linePath, xOf, yOf } from './chartgeom.js';
+
+test('xOf and yOf place a slot and a value on the box', () => {
+  assert.equal(xOf(0, 4, 100), 12.5);
+  assert.equal(xOf(0, 0, 100), 0);
+  assert.equal(yOf(5, 10, { h: 20, padTop: 2, padBottom: 2 }), 10);
+  assert.equal(yOf(10, 10, { h: 20 }), 0);
+});
 
 test('linePath draws the points at their slot centres, scaled to the maximum', () => {
   assert.equal(linePath([0, 10], { w: 100, h: 20, max: 10 }), 'M25.0,20.0 L75.0,0.0');
