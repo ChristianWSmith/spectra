@@ -3,7 +3,7 @@
 // Layers, bottom → top: radar (or world grid) → movement trails → grenade
 // landmarks (lingering smoke/fire areas → utility flight with the
 // extracted icon → per-type detonation pops) → death markers (the victim's
-// team-color X, until the round ends) → bomb (pulse ring + the extracted
+// team-color X, until the next round starts) → bomb (pulse ring + the extracted
 // C4 icon — the dropped/planted C4 renders ABOVE the death markers, so an
 // X can never overlap it) → tracers (the bullet tracer — a short
 // side-colored DASH sliding from where it was fired out r+MUZZLE_REACH,
@@ -468,10 +468,6 @@ const ELEV_NAME_DROP = 5; // px — drawPlayers drops the player name label
 const ELEV_IND_TINT = '#d0d6e0'; // neutral light body (the game's #CCC) —
 //                                // never a team color; the dark halo pass
 //                                // gives it contrast on radar + light theme
-const KILL_MARKER_FALLBACK_S = 180; // s — death-X cleanup when the round's
-//                                    round_end row was never loaded
-//                                    (longer than any round: it can
-//                                    never cut a live round short)
 // --- Kill feed (drawKillFeed — the top-right overlay) ------------------------
 const KILL_FEED_MAX = 6; // entries shown — the NEWEST 6 (the cap drops the
 //                          OLDEST, so a new kill never evicts a fresh row)
@@ -1114,31 +1110,17 @@ export function shotBloom(tick, startTick, tickRate, anchorR) {
 // nothing to re-seed across a scrub). Shot derivation and its own
 // continuity rules are pinned by src/lib/bullets.test.js.
 
-// killEndTick — the death-marker lifetime (spec 28): the bomb.js
-// bombEndTick rule over `roundEnds` (bucket 'round') and `roundStarts`
-// (bucket 'start') rows — an X drawn for a kill in round N stays while
-// the playhead is inside round N and clears at the EARLIER of that
-// round's FIRST round_end at/after the kill and the NEXT round's first
-// round_start after it (a pure function of tick, so scrubbing backwards
-// into round N shows it again — nothing sticky). The round_start
-// terminator matters for kills stamped round N that land AFTER round
-// N's round_end (the C4-detonation kill: round 2's round_end at 14930,
-// the kill at 14963) — without it the X would survive on its own round's
-// end alone into the next round. Terminators from before the kill are
-// ignored; with NEITHER a same-round round_end nor a later round_start
-// in the loaded rows (the truncated final round) the fallback —
-// deliberately LONGER than any round — keeps the marker from outliving
-// the demo without ever cutting a live round short.
-//
-// The cut is roundcut.js roundCutTick — the next round_start (the end of
-// the post-round extra time), so a death marker stays through the round's
-// end and clears when the next freeze time begins. Pure — head-tested in
+// killEndTick — the death-marker lifetime (spec 28): an X drawn for a kill
+// in round N stays while the playhead is inside round N and clears at the
+// NEXT round's first round_start after the kill (a pure function of tick,
+// so scrubbing backwards shows it again). The round's win is an event
+// inside the round, not its end, so a kill after the win stays until the
+// next freeze time begins. The last round of a match has no following
+// start: no cut, the X runs to the last tick. Pure — head-tested in
 // src/lib/renderer.test.js; drawn by drawDeaths.
-export function killEndTick(row, tickRate, roundEnds, roundStarts) {
+export function killEndTick(row, roundStarts) {
   if (!row || !Number.isFinite(row.tick)) return 0;
-  const tr = tickRate > 0 ? tickRate : 64;
-  const cut = roundCutTick(row, roundEnds, roundStarts);
-  return cut === null ? row.tick + KILL_MARKER_FALLBACK_S * tr : cut;
+  return roundCutTick(row, roundStarts) ?? Infinity;
 }
 
 // --- Top-box HUD layout (pure) -----------------------------------------------
@@ -1281,23 +1263,22 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
   let defuses = [];
   let drops = []; // bomb_drop evidence rows (carrier position — bomb.js)
   let pickups = []; // bomb_pickup evidence rows
-  let roundEnds = []; // round_end rows — the round-end bomb terminator
   // round_start rows (bucket 'start') — the death-X NEXT-round
   // terminator killEndTick reads (never drawn as a world marker).
   let roundStarts = [];
   // The dropped-C4 evidence bundle consumed by bomb.js bombEvidenceAt
   // (the smart camera's bomb point and drawBomb's dropped marker).
   // roundStarts rides along: bombEvidenceAt's round scope is the
-  // canonical roundcut.js roundCutTick (next round_start, else round_end).
-  let bombEv = { drops: [], pickups: [], plants: [], roundEnds: [], roundStarts: [] };
+  // canonical roundcut.js roundCutTick (the next round_start).
+  let bombEv = { drops: [], pickups: [], plants: [], roundStarts: [] };
   // The death-drop evidence (lib/replay/drops.js dropEvidenceAt) —
   // weapon_drop / weapon_pickup rows in their OWN 'wdrop'/'wpickup'
-  // buckets, never mixed with the C4 lists above. roundEnds/roundStarts
-  // are shared with the bomb bundle (one boundary row serves every
-  // consumer; roundcut.js is the one terminator home).
+  // buckets, never mixed with the C4 lists above. roundStarts is shared
+  // with the bomb bundle (one boundary row serves every consumer;
+  // roundcut.js is the one terminator home).
   let wdrops = [];
   let wpickups = [];
-  let wdropEv = { drops: [], pickups: [], roundEnds: [], roundStarts: [] };
+  let wdropEv = { drops: [], pickups: [], roundStarts: [] };
   // Derived INDICES over the match-static rows (both rebuilt in
   // setLandmarks, both pure lookups at draw time):
   //   dropWins — each drop row → its visibility window (drops.js
@@ -1723,7 +1704,6 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     pickups = [];
     wdrops = [];
     wpickups = [];
-    roundEnds = [];
     roundStarts = [];
     kills = [];
     disconnects = [];
@@ -1868,8 +1848,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
           wpickups.push(l);
           break;
         case 'round':
-          roundEnds.push(l);
-          break;
+          break; // round_end: the win is an event inside the round, never a cut
         case 'start':
           // Stored ONLY for the next-round cutoffs — killEndTick (death
           // X) and bombEndTick (planted C4) — a round_start row is never
@@ -1896,23 +1875,22 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     // planted round-end cleanup). One rebuild per setLandmarks call —
     // the per-frame paths only scan these small arrays. roundStarts
     // rides along for bombEvidenceAt's round scope (roundcut.js
-    // roundCutTick — the next round_start, else the same-round round_end).
-    bombEv = { drops, pickups, plants, roundEnds, roundStarts };
+    // roundCutTick — the next round_start, none for the last round).
+    bombEv = { drops, pickups, plants, roundStarts };
     // The drop-layer evidence bundle (drops.js dropEvidenceAt) — built
-    // with the bomb one above; roundEnds/roundStarts are the shared
-    // round cleanup (the ONE roundcut.js composition, never scanned
-    // here).
-    wdropEv = { drops: wdrops, pickups: wpickups, roundEnds, roundStarts };
+    // with the bomb one above; roundStarts is the shared round cleanup
+    // (the ONE roundcut.js composition, never scanned here).
+    wdropEv = { drops: wdrops, pickups: wpickups, roundStarts };
     // Derived lookups for the per-frame paths (all over match-static
     // rows — pure functions of these buckets, rebuilt whenever they are):
     //   dropWins — drops.js buildDropWindows: each drop row → its
     //              [from, to) visibility window, so drawDrops is O(1)
     //              per row (it used to run a one-row dropEvidenceAt
-    //              query — a pickups + round_end rescan — per row per
+    //              query — a pickups + round_start rescan — per row per
     //              frame);
     //   killEnds — killEndTick per kill row: the death-X cutoff, so
     //              drawDeaths is a Map read per kill (it used to rescan
-    //              the round_end/round_start rows per kill per frame);
+    //              the round_start rows per kill per frame);
     //   roundCuts — roundcut.js ROUND_POLICY + entityEndTick per
     //              policy row: the P1 area cutoffs (min(own end —
     //              areaOwnEndTick, the recorded areaEndTick or the
@@ -1920,12 +1898,10 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     //              cutoffs (the next round_start), plus the decoy plan's
     //              window cut — so drawGrenades/drawBomb gate on one Map
     //              read per row.
-    // tickRate is the engine's own (killEndTick defaults an invalid one
-    // to 64 exactly as drawDeaths' live call would).
     dropWins = buildDropWindows(wdropEv);
     killEnds = new Map();
     for (const k of kills) {
-      killEnds.set(k, killEndTick(k, engine ? engine.tickRate : 0, roundEnds, roundStarts));
+      killEnds.set(k, killEndTick(k, roundStarts));
     }
     rebuildRoundCuts();
     // Pairing pool: detonations AND landings. A landing row's weapon is
@@ -2067,13 +2043,12 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
           entityEndTick(
             l,
             { policy: 'area', endTick: areaOwnEndTick(l), tickRate: tr },
-            roundEnds,
             roundStarts,
           ),
         );
       }
       if (rules.includes('pop')) {
-        popCuts.set(l, entityEndTick(l, { policy: 'pop' }, roundEnds, roundStarts));
+        popCuts.set(l, entityEndTick(l, { policy: 'pop' }, roundStarts));
       }
     }
     decoyCuts = new Map();
@@ -2082,7 +2057,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       // rest tick, not a bucketed row, so the cut is computed from
       // landTick with the same helper — the decoy's rest/noise window
       // never survives the next round_start either.
-      decoyCuts.set(p, entityEndTick({ tick: p.landTick }, { policy: 'pop' }, roundEnds, roundStarts));
+      decoyCuts.set(p, entityEndTick({ tick: p.landTick }, { policy: 'pop' }, roundStarts));
     }
   }
 
@@ -2098,14 +2073,13 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       entityEndTick(
         l,
         { policy: 'area', endTick: areaOwnEndTick(l), tickRate: engine ? engine.tickRate : 0 },
-        roundEnds,
         roundStarts,
       )
     );
   }
 
   function popEnd(l) {
-    return popCuts.get(l) ?? entityEndTick(l, { policy: 'pop' }, roundEnds, roundStarts);
+    return popCuts.get(l) ?? entityEndTick(l, { policy: 'pop' }, roundStarts);
   }
 
   function setData(newData) {
@@ -2373,7 +2347,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       // boundary-stuck risk here (unlike drawBomb): easing a camera
       // point is not a painted marker, so the death-X `>=` rule does not
       // apply — see drawBomb for the drawing boundary.
-      if (tick >= l.tick && tick <= bombEndTick(l, tr, explodes, defuses, roundEnds, roundStarts)) {
+      if (tick >= l.tick && tick <= bombEndTick(l, tr, explodes, defuses, roundStarts)) {
         add(l.x, l.y, l.z);
       }
     }
@@ -2905,7 +2879,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       // of its OWN end (the demo-recorded areaEndTick when world.js
       // paired one — smokegrenade_expired — else the 1412-tick natural
       // fallback, see SMOKE_AREA_FALLBACK_TICKS) and the round cut
-      // (the next round_start, else round_end) — gone AT the cutoff, its
+      // (the next round_start; none in the last round) — gone AT the cutoff, its
       // own tick always draws, so a paused seek to the boundary clears it
       // and a backwards scrub re-derives it (nothing sticky).
       const end = areaEnd(l);
@@ -3174,9 +3148,8 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       if (tick < pl.from.tick) continue;
       if (pl.to && tick > pl.to.tick) continue;
       // P2 (roundcut.js): an arc that outlives its round is cut at the
-      // NEXT round_start only — round_end deliberately never terminates a
-      // pop/arc (bomb_explode-on-end_tick rule), and with no round rows
-      // loaded there is no cut at all.
+      // NEXT round_start only — the round's win never terminates a
+      // pop/arc, and the last round of a match has no cut at all.
       const cut = popEnd(pl.from);
       if (cut != null && tick >= cut && tick !== pl.from.tick) continue;
       const a = worldToScreen(pl.from.x, pl.from.y, pl.from.z, scr1);
@@ -3287,7 +3260,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       // every other pop/arc, read from the precomputed decoyCuts map.
       const cut =
         decoyCuts.get(p) ??
-        entityEndTick({ tick: p.landTick }, { policy: 'pop' }, roundEnds, roundStarts);
+        entityEndTick({ tick: p.landTick }, { policy: 'pop' }, roundStarts);
       if (cut != null && tick >= cut && tick !== p.landTick) continue;
       if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
       const c = worldToScreen(p.x, p.y, p.z, scr1); // p.z → its radar layer
@@ -3329,8 +3302,8 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     // their bloom hands the area off to it). Every branch is a function
     // of the event tick: scrubbing replays it, nothing is sticky.
     // P2 (roundcut.js): a pop that outlives its round dies at the NEXT
-    // round_start — never at round_end (bomb_explode sits exactly on the
-    // end_tick, and a post-round detonation gets its freezetime grace).
+    // round_start — never at the win (a post-round detonation gets its
+    // freezetime grace).
     for (const l of dets) {
       if (!hasPos(l)) continue;
       const cut = popEnd(l);
@@ -3558,18 +3531,17 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     const tr = engine.tickRate;
     for (const l of plants) {
       if (!hasPos(l)) continue;
-      // Visible from plant until the first terminator — detonation,
-      // defuse, the ROUND END, or the next round's start (the planted-C4
-      // cleanup: a round that ends before the bomb resolves no longer
-      // keeps the marker on screen, and a plant past its round's end
-      // dies with the next round). bomb.js bombEndTick owns the rule; the
-      // 40 s C4 timer is its no-terminator fallback.
-      const endTick = bombEndTick(l, tr, explodes, defuses, roundEnds, roundStarts);
+      // Visible from plant until the first terminator — detonation or
+      // defuse — capped by the next round's start. The round's win is no
+      // terminator: a C4 still ticking after the win stays on the map
+      // until it explodes. bomb.js bombEndTick owns the rule; the 40 s C4
+      // timer is its no-terminator fallback.
+      const endTick = bombEndTick(l, tr, explodes, defuses, roundStarts);
       // The boundary is the DEATH-X fix's (drawDeaths, commit 5dc0f93):
       // gone AT the cutoff, not one tick after it — a paused seek to the
       // ribbon's next-round startTick must clear the marker, and the
       // plant's OWN tick always draws even when the cutoff lands on it
-      // (a plant stamped on its round_end/bomb_explode tick still marks
+      // (a plant stamped on its bomb_explode tick still marks
       // the spot for that one tick; `tick !== l.tick` also keeps a
       // NaN-tick row — bombEndTick → 0 — from ever drawing).
       if (tick < l.tick || (tick >= endTick && tick !== l.tick)) continue;
@@ -3613,8 +3585,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     }
     // The blast ring and the defuse pop are POPS (roundcut.js P2): the
     // 3 s / 2 s windows are their own, and a round that ends while they
-    // play only cuts them at the NEXT round_start — a round_end cut would
-    // kill the blast ring on bomb_explode's own end_tick.
+    // play only cuts them at the NEXT round_start, never at the win.
     for (const l of explodes) {
       if (!hasPos(l)) continue;
       const cut = popEnd(l);
@@ -3823,9 +3794,9 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
   }
 
   // drawDeaths — the death markers (spec 28): an X in the VICTIM's team
-  // color where their dot was, drawn from the kill's tick until that
-  // round's round_end (killEndTick — a pure function of tick + rows, so
-  // scrubbing backwards into the round redraws the X and nothing is ever
+  // color where their dot was, drawn from the kill's tick until the next
+  // round's first round_start (killEndTick — a pure function of tick + rows,
+  // so scrubbing backwards into the round redraws the X and nothing is ever
   // remembered across rounds). The side is read at the tick BEFORE the
   // kill: at the kill tick the victim may already be unalived (no side
   // bits) and the final-side fallback would be wrong across halftime.
@@ -3840,7 +3811,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       // with the old `tick > end` test the boundary X still drew and,
       // paused, never cleared (the stuck blue X repro). The kill's OWN
       // tick always draws even when the cutoff lands on it: a kill
-      // stamped on the round_end tick (golden demo round 1, tick 7626
+      // stamped on a round_end tick (golden demo round 1, tick 7626
       // — kill and round_end share the tick) must still mark the spot
       // for that one tick. `tick !== k.tick` also keeps a NaN-tick row
       // (killEndTick → 0) from ever drawing.
@@ -3849,7 +3820,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       // terminator scan per kill per frame); the fallback keeps the
       // canonical function as the answer for any row the index somehow
       // does not hold (it never happens — both are built together).
-      const end = killEnds.get(k) ?? killEndTick(k, tr, roundEnds, roundStarts);
+      const end = killEnds.get(k) ?? killEndTick(k, roundStarts);
       if (tick >= end && tick !== k.tick) continue;
       const slot = slotOfSteam.get(String(k.victim || ''));
       if (slot == null || slot >= store.slots.length) continue; // no dot to mark
@@ -4474,7 +4445,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     for (const l of plants) {
       if (!l || l.round !== roundNumber || !Number.isFinite(l.tick)) continue;
       if (tick < l.tick) continue;
-      const end = bombEndTick(l, tr, explodes, defuses, roundEnds, roundStarts);
+      const end = bombEndTick(l, tr, explodes, defuses, roundStarts);
       if (tick <= end) return end;
     }
     return null;
@@ -4500,7 +4471,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     for (const l of plants) {
       if (!l || l.round !== roundNumber || !Number.isFinite(l.tick)) continue;
       if (tick < l.tick) continue;
-      const end = bombEndTick(l, tr, explodes, defuses, roundEnds, roundStarts);
+      const end = bombEndTick(l, tr, explodes, defuses, roundStarts);
       if (tick <= end) continue; // still ticking — plantedEndAt covers it
       for (const e of explodes) {
         if (e && e.round === l.round && e.tick >= l.tick && e.tick === end) return true;

@@ -2369,8 +2369,9 @@ func TestBuiltinSeedMetrics(t *testing.T) {
 		// xvy raw seed (restored 2026-11-30; its known answers are TestXvYRosterRule).
 		// match_kills_by_weapon and match_raw_rounds_played were raw fold seeds renamed to
 		// the match scope (2026-11-30, PV-07): no fixture row here; their values are
-		// covered by the scoreboard and analytics store tests.
-		`SELECT name, run_expr, doc, format, short_name FROM metrics WHERE origin = 'builtin' AND name NOT LIKE 'raw\_%' ESCAPE '\' AND name NOT IN ('raw_round_clutch', 'raw_round_xvy', 'match_kills_by_weapon', 'match_raw_rounds_played') ORDER BY name`,
+		// covered by the scoreboard and analytics store tests. career_role_* are locked by
+		// TestRoleWinRates.
+		`SELECT name, run_expr, doc, format, short_name FROM metrics WHERE origin = 'builtin' AND name NOT LIKE 'raw\_%' ESCAPE '\' AND name NOT IN ('raw_round_clutch', 'raw_round_xvy', 'match_kills_by_weapon', 'match_raw_rounds_played', 'career_role_win_rate', 'career_role_rounds') ORDER BY name`,
 		nil, 400, 5000,
 	)
 	if err != nil {

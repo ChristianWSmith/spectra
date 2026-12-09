@@ -3,7 +3,7 @@
   import { DataTable } from 'spectra/helpers';
   import { bySide, openReplay, matchTab, openRoundsTab, economySource, whileCurrent, progressive, errText, S } from 'spectra/helpers';
   import { EmptyNote } from 'spectra/helpers';
-  import { WinnerCell, sideAtRound, teamClass } from 'spectra/helpers';
+  import { WinnerCell, sideAtRound, sideClassOf, teamClass, PENDING_READ, valueRead, zipLongest } from 'spectra/helpers';
   import { openRow, CONTROL_SELECTOR, toggleExpanded, seedExpanded, loadThen, openPlayer, WeaponCell } from 'spectra/helpers';
   import {
   fmtInt,
@@ -109,13 +109,7 @@
   function deathCell(round, side) {
     const by = deaths.get(round);
     const n = !by || by[side] == null ? null : by[side];
-    const read = !deaths.has(round)
-      ? { state: 'pending', value: null, error: '' }
-      : by === null
-        ? { state: 'failed', value: null, error: '' }
-        : n == null
-          ? { state: 'nodata', value: null, error: '' }
-          : { state: 'value', value: n, error: '' };
+    const read = !deaths.has(round) ? PENDING_READ : by === null ? { state: 'failed', value: null, error: '' } : valueRead(n);
     return { n, text: n == null || n === 0 ? '' : fmtInt(n), read };
   }
 
@@ -251,10 +245,7 @@
 
   // The paired rows of an open round: both teams zip-joined positionally, the
   // shorter side padded with the canonical dash cells.
-  function gearPairs(left, right) {
-    const n = Math.max(left.length, right.length);
-    return Array.from({ length: n }, (_, i) => ({ l: left[i] || null, r: right[i] || null }));
-  }
+  const gearPairs = (left, right) => zipLongest(left, right).map(([l, r]) => ({ l: l || null, r: r || null }));
 
   function toggleGear(round) {
     open = toggleExpanded(open, round);
@@ -268,11 +259,6 @@
   // The winning team's final side (its team colour class key), '' when the round cannot place it.
   function winnerTeam(r) {
     return roundWinnerTeam(rounds, sideSwitches, r.round, r.winner);
-  }
-
-  // The colour class for a loadout of one side ('side-ct' | 'side-t'), '' when the side is not placed.
-  function sideTint(side) {
-    return side === 'ct' || side === 't' ? 'side-' + side : '';
   }
 
   // One team's buy class in a round: the side it held picks the stored class.
@@ -407,8 +393,8 @@
               {:else}{DASH}{/if}
             </td>
             <td class="num mono econ-gear-ct">{p.l ? fmtMoney(p.l.equip) : DASH}</td>
-            <td class="econ-gear-ct econ-gear-loadout">{@render loadoutLines(p.l?.items, 'ct', sideTint(lSide))}</td>
-            <td class="econ-gear-t econ-gear-loadout">{@render loadoutLines(p.r?.items, 't', sideTint(rSide))}</td>
+            <td class="econ-gear-ct econ-gear-loadout">{@render loadoutLines(p.l?.items, 'ct', sideClassOf(lSide))}</td>
+            <td class="econ-gear-t econ-gear-loadout">{@render loadoutLines(p.r?.items, 't', sideClassOf(rSide))}</td>
             <td class="mono econ-gear-t">{p.r ? fmtMoney(p.r.equip) : DASH}</td>
             <td class="econ-gear-t">
               {#if p.r}

@@ -253,6 +253,12 @@ export function fmtPercent(x) {
   return `${round1(x)}%`;
 }
 
+// fmtDisplayValue formats a value already at display scale (a percent is 0..100, not a fraction) by its
+// format tag: fmtPercent for a percent, else fmtMetric.
+export function fmtDisplayValue(v, format) {
+  return format === 'percent' ? fmtPercent(v) : fmtMetric(v, format);
+}
+
 // neverExtracted — THE "has this row ever extracted?" test: the Go zero
 // time.Time behind a NULL matches.extracted_at, serialized as
 // "0001-01-01T00:00:00Z" — what a queued/parsing/failed row carries

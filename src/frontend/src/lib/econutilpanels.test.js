@@ -160,7 +160,7 @@ test('the Economy overview cards read the stored team-keyed buy-class metrics by
   for (const name of ['avg_equip_gap', 'team_lost_equip', 'team_force_wins', 'team_pistol_won']) {
     assert.ok(!cards.includes(`'${name}'`), `cards no longer read ${name}`);
   }
-  assert.ok(cards.includes('verdictRanks'), 'the favourite and underdog rates reuse the curve verdict (verdictRanks)');
+  assert.ok(cards.includes('rolesByTeam'), 'the favourite and underdog rates reuse the curve verdict (rolesByTeam, econ.js)');
 });
 
 test('the Economy composer owns no card set: the cards panel does', () => {

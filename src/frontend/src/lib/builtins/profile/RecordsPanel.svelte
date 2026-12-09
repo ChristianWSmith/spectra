@@ -1,12 +1,10 @@
 <script>
+  import { NODATA_READ, settledValue } from 'spectra/helpers';
   import { S, DASH, fmtDate, fmtMetric, MetricCell, RateRing, StatCard, CardPile, progressive, whileCurrent, splitTable, readCell, percentCell, openMatch, PendingDot, Slot } from 'spectra/helpers';
   import { untrack } from 'svelte';
   import { awaitedCell } from 'spectra/helpers';
   // A match with no id (or none in the read) is no data: the yellow dot.
-  const NO_DATA = { state: 'nodata', value: null, error: '' };
 
-  // settled is the promise of a stateful read's settled value: a failed slot rejects with its cause, as the raw read did.
-  const settled = (slot) => slot.done.then((s) => (s.state === 'failed' ? Promise.reject(s.cause ?? new Error(s.error)) : s.value));
   // Records (builtin profile panel, DESIGN 5.17 P13): the five all-time record metrics
   // for the context's player, one card each. The holder is the player the profile
   // shows; the value is the stored record read. Each card also shows the match that sets
@@ -52,7 +50,7 @@
       const fresh = untrack(() => ids.filter((id) => !matchRows.has(id)));
       if (fresh.length === 0) return;
       const slots = progressive({ isCurrent });
-      slots.each(fresh, (id) => id, (id) => settled(spectra.stateful.getMatch(id)), {
+      slots.each(fresh, (id) => id, (id) => settledValue(spectra.stateful.getMatch(id)), {
         apply: (row, slot) => (matchRows = new Map(matchRows).set(slot.name, row ?? null)),
         fail: (_, slot) => (matchRows = new Map(matchRows).set(slot.name, null)),
       });
@@ -83,11 +81,11 @@
               onclick={() => openMatch(spectra, mid)}>{matchRows.get(mid)?.map || DASH}</button
             >
           {:else}
-            <Slot read={NO_DATA} />
+            <Slot read={NODATA_READ} />
           {/if}
         </span>
         <span class="prof-record-date" title={S.profilePanels.recordDateTitle}>
-          {#if mid == null}<Slot read={NO_DATA} />{:else if matchRows.has(mid)}{fmtDate(matchRows.get(mid)?.extractedAt)}{:else}<PendingDot />{/if}
+          {#if mid == null}<Slot read={NODATA_READ} />{:else if matchRows.has(mid)}{fmtDate(matchRows.get(mid)?.extractedAt)}{:else}<PendingDot />{/if}
         </span>
       {/snippet}
     </StatCard>

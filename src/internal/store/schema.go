@@ -78,6 +78,10 @@ func (s *Store) applySchema() error {
 		_ = tx.Rollback()
 		return fmt.Errorf("couldn't initialize the database: %w", err)
 	}
+	if err := pruneRetiredBuiltins(tx); err != nil {
+		_ = tx.Rollback()
+		return fmt.Errorf("couldn't initialize the database: %w", err)
+	}
 	// Each builtin's run form is its expanded macro form (the same expansion a user statement gets).
 	if err := fillRunExprs(tx); err != nil {
 		_ = tx.Rollback()

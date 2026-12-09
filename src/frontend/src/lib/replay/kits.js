@@ -12,7 +12,7 @@
 //      renderer's per-frame O(1) lookup, exactly drops.js
 //      buildDropWindows' contract.
 //
-//   2. kitWindow(dropRow, pickup, roundEnds, roundStarts) — the
+//   2. kitWindow(dropRow, pickup, roundStarts) — the
 //      half-open [from, to) visibility rule for ONE drop (the mirror of
 //      drops.js dropWindow, same gate structure), exported so the rule
 //      is testable on its own. The ROUND terminator is delegated to
@@ -47,10 +47,9 @@
 //               position at the kill — extract agg.kill}
 //   kitPickups  weapon_pickup rows with weapon KIT_WEAPON {tick, round,
 //               steamId = the picker, x/y/z = the picker's position}
-//   roundEnds / roundStarts  the boundary rows (the round TERMINATOR
-//               is roundcut.js roundCutTick's composition over them —
-//               this module never scans them itself; roundStarts also
-//               feeds roundContaining below)
+//   roundStarts  the boundary rows (the round TERMINATOR is roundcut.js
+//               roundCutTick over them — this module never scans them
+//               itself; roundStarts also feeds the round-of-tick lookup below)
 //   buyEnds     Map<round, tick> of that round's `buytime_ended` generic
 //               row (buyEndsFromRows converts the one
 //               getGenericEvents(id, 'buytime_ended', …) call's rows)
@@ -68,6 +67,7 @@
 // Pure, seek-safe — unit-tested by src/lib/kits.test.js.
 import { hasDropPos } from './drops.js';
 import { roundCutTick } from './roundcut.js';
+import { roundAtTick } from '../rounds.js';
 
 // KIT_WEAPON — THE canonical kit spelling on events.weapon (the Go twin
 // is models.DefuseKitName; demoinfocs' EquipmentType.String() for
@@ -139,21 +139,6 @@ function buyEndOf(buyEnds, round) {
   return Number.isFinite(v) ? v : 0;
 }
 
-// roundContaining — the round NUMBER a tick falls in: the one stamped on
-// the LAST round_start at/before the tick (so the round-over tail after
-// a round_end still belongs to the round just played — the same reading
-// drops.js gives a drop in that tail). null when no round_start row is
-// at/before the tick (before the first round, or no rows loaded) — an
-// unknown answer, never a guessed round 1.
-function roundContaining(tick, roundStarts) {
-  let best = null;
-  for (const s of roundStarts || []) {
-    if (!s || !Number.isFinite(s.tick)) continue;
-    if (s.tick > tick) continue;
-    if (!best || s.tick > best.tick) best = s;
-  }
-  return best && Number.isFinite(best.round) ? best.round : null;
-}
 
 // kitWindow — the half-open VISIBILITY WINDOW [from, to) for ONE kit
 // drop, the structural mirror of drops.js dropWindow (same gate
@@ -167,14 +152,11 @@ function roundContaining(tick, roundStarts) {
 //                    - the matched pickup's tick (the nearest-death
 //                      winner — buildKitEvidence resolves `pickup`;
 //                      null for a drop nobody claimed), and
-//                    - roundCutTick(d, roundEnds, roundStarts) — the
-//                      canonical round boundary (roundcut.js): the
-//                      next round_start after d.tick (the freeze time
-//                      that ends the post-round extra time), else the
-//                      same-round round_end (the match's last round),
-//                      else null for a live/truncated round
-//                      (kept as Infinity — never a fabricated
-//                      boundary). The two layers (drops/kits) can never
+//                    - roundCutTick(d, roundStarts) — the canonical
+//                      round boundary (roundcut.js): the next
+//                      round_start after d.tick (the freeze time that
+//                      ends the post-round extra time); none for the
+//                      match's last round. The two layers (drops/kits) can never
 //                      disagree about when a round's items vanish:
 //                      they run the SAME composition;
 //                  Infinity when neither exists (lives until the demo
@@ -182,10 +164,10 @@ function roundContaining(tick, roundStarts) {
 // Half-open: visible at tick === from, gone at tick === to (pinned by
 // the boundary test). `roundStarts` is OPTIONAL (a 4th arg): omitted /
 // empty it contributes no fallback cut, exactly like no boundary rows.
-export function kitWindow(dropRow, pickup, roundEnds, roundStarts) {
+export function kitWindow(dropRow, pickup, roundStarts) {
   const d = dropRow;
   if (!d || !Number.isFinite(d.tick) || !kitPos(d)) return null;
-  const cut = roundCutTick(d, roundEnds, roundStarts);
+  const cut = roundCutTick(d, roundStarts);
   let to = cut !== null ? cut : Infinity;
   if (pickup && Number.isFinite(pickup.tick) && pickup.tick > d.tick && pickup.tick < to) {
     to = pickup.tick;
@@ -291,21 +273,19 @@ function matchKits(kitDrops, kitPickups, buyEnds, tickRate) {
 export function buildKitEvidence(rows, buyEnds, tickRate) {
   const kitDrops = [];
   const kitPickups = [];
-  const roundEnds = [];
   const roundStarts = [];
   for (const r of rows || []) {
     if (!r || !Number.isFinite(r.tick)) continue;
     const kind = String(r.kind || '');
     if (kind === 'weapon_drop' && r.dropCat === 'kit') kitDrops.push(r);
     else if (kind === 'weapon_pickup' && r.weapon === KIT_WEAPON) kitPickups.push(r);
-    else if (kind === 'round_end') roundEnds.push(r);
     else if (kind === 'round_start') roundStarts.push(r);
   }
   const claimed = matchKits(kitDrops, kitPickups, buyEnds, tickRate);
 
   const drops = new Map();
   for (const d of kitDrops) {
-    const w = kitWindow(d, claimed.get(d) || null, roundEnds, roundStarts);
+    const w = kitWindow(d, claimed.get(d) || null, roundStarts);
     if (w) drops.set(d, w);
   }
 
@@ -328,7 +308,8 @@ export function buildKitEvidence(rows, buyEnds, tickRate) {
   function hasKitAt(steamId, tick) {
     const sid = steamId == null ? '' : String(steamId);
     if (!sid || !Number.isFinite(tick)) return null;
-    const round = roundContaining(tick, roundStarts);
+    const best = roundAtTick(roundStarts, tick, (s) => s.tick);
+    const round = best && Number.isFinite(best.round) ? best.round : null;
     if (round === null) return null;
     let gains = 0;
     let lastGain = -Infinity;

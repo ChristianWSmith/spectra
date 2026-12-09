@@ -152,6 +152,8 @@ test('the shipped user guide: exact section order, every section is real content
       'match-analysis',
       'replay',
       'profiles',
+      'reports',
+      'settings',
       'metric-builder',
       'metric-cancel',
       'metric-language',
@@ -168,14 +170,12 @@ test('the shipped user guide: exact section order, every section is real content
       'macros',
       'worked-examples',
       'common-errors',
-      'reports',
       'reports-builder',
       'component-builder',
       'component-helpers',
       'sql-console',
-      'settings',
     ],
-    'the TOC order the popup renders (the researched guide sections bracketing the metric chapter)',
+    'the TOC order the popup renders: player sections, then the authoring reference (the metric chapter sits between them)',
   );
   const real = guide.sections.filter((s) => !s.placeholder);
   assert.equal(real.length, 30, 'every section is written since the content onboarding (30 with macros)');

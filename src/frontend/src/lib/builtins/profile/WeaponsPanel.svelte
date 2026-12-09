@@ -10,7 +10,7 @@
   // sort (sortHeaders: a column's default direction, then the flip) orders those rows. Weapon damage is a
   // tick-join builtin (ruling 24). The hit shares are drawn as pie (donut) charts; the
   // view computes nothing: every value is a fetched metric cell.
-  import { dimsOf } from 'spectra/helpers';
+  import { dimsOf, valueOrNull } from 'spectra/helpers';
 
   let { spectra, context } = $props();
   const steamId = $derived(context.steamId);
@@ -93,11 +93,8 @@
   );
   const empty = $derived(table.empty);
 
-  // The circle's share: a stored value. No data (no hit row, no fabricated 0) and every other state are not a circle:
-  // they draw the MetricCell's state dot (the yellow no-data dot, the blue pending dot, the red failed dot).
-  function pieValue(pres) {
-    return pres.kind === 'value' ? pres.value : null;
-  }
+  // The circle's share is the stored value. No data (no hit row, no fabricated 0) and every other state are not a
+  // circle: they draw the MetricCell's state dot (the yellow no-data dot, the blue pending dot, the red failed dot).
 
 </script>
 
@@ -127,7 +124,7 @@
             {#each HIT_GROUPS as [group, label] (group)}
               {@const dim = hitDims.get(w)?.get(group) ?? ''}
               {@const pres = cellFor(HIT, dim)}
-              {@const pie = pieValue(pres)}
+              {@const pie = valueOrNull(pres)}
               <td class="num">
                 {#if pie != null}
                   <svg class="prof-pie" viewBox="0 0 36 36" role="img" aria-label="{label}: {fmtPercent(pie)}">

@@ -19,8 +19,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { isCounted, pistolRounds, roundStartTick, roundEndTick, roundPlayRange, roundIndexLabel, roundScoreLabel, scoreThrough, inFreezeTime, freezeWindowAt, freezeWindows, seekTargetTick, separatorAfter, separatorFlags, moneyResetIndexes } from './rounds.js';
+import { isCounted, pistolRounds, roundStartTick, roundEndTick, roundAtTick, roundsByNumber, roundPlayRange, roundIndexLabel, roundScoreLabel, scoreThrough, inFreezeTime, freezeWindowAt, freezeWindows, seekTargetTick, separatorAfter, separatorFlags, moneyResetIndexes } from './rounds.js';
 import { flipIndexes } from './sideparity.js';
+import { LAST_TICK } from './nav.js';
 
 const ROUNDS = [
   { number: -2, startTick: 100 }, // knife
@@ -335,10 +336,10 @@ test('roundPlayRange: a middle round runs to the tick before the next round star
   assert.deepEqual(roundPlayRange(PLAY_ROUNDS, -2), { from: 100, to: 399 });
 });
 
-test('roundPlayRange: the last round runs to its own end tick (the demo end is not known here)', () => {
-  assert.deepEqual(roundPlayRange(PLAY_ROUNDS, 3), { from: 41000, to: 60000 });
-  // No end tick and no next round: the range keeps its start, with no end to state.
-  assert.deepEqual(roundPlayRange([{ number: 1, startTick: 1200 }], 1), { from: 1200, to: null });
+test('roundPlayRange: the last round ends at LAST_TICK (the demo end is the replay’s to resolve)', () => {
+  assert.deepEqual(roundPlayRange(PLAY_ROUNDS, 3), { from: 41000, to: LAST_TICK });
+  // Still LAST_TICK without an end tick: the end is never a guess.
+  assert.deepEqual(roundPlayRange([{ number: 1, startTick: 1200 }], 1), { from: 1200, to: LAST_TICK });
 });
 
 test('roundPlayRange: the next round is the lowest later start tick, whatever the row order', () => {
@@ -365,9 +366,8 @@ test('roundPlayRange returns null instead of a guessed range', () => {
   assert.equal(roundPlayRange([{ number: 3, endTick: 90 }], 3), null); // no startTick
 });
 
-// roundEndTick is the closing twin: the second bound of a round-span
-// link (nav.entryLoopSpan — RoundDetail's "Watch round", Combat's round
-// chips and "Replay start" loop over the whole round, freeze included).
+// roundEndTick is the WIN twin of roundStartTick: the tick the round was
+// won, not where the round stops (a play-the-round bound is roundPlayRange).
 // Same never-a-guess contract.
 const END_ROUNDS = [
   { number: -2, startTick: 100, endTick: 380 }, // knife
@@ -697,4 +697,41 @@ test('freezeWindows: the list form of the SAME usable-window predicate', () => {
   assert.deepEqual(freezeWindows([{ number: 1, startTick: 1000, freezeEndTick: 900 }]), [], 'corrupt fe ≤ start excluded');
   assert.deepEqual(freezeWindows(null), []);
   assert.deepEqual(freezeWindows(undefined), []);
+});
+
+// --- one round-of-tick lookup, one number index -------------------------------
+
+test('roundAtTick: the last round whose start is at/before the tick owns it', () => {
+  const rounds = [
+    { number: 1, startTick: 1000, endTick: 2000 }, // won at 2000
+    { number: 2, startTick: 3000, endTick: 4000 },
+  ];
+  assert.equal(roundAtTick(rounds, 999), null, 'before the first round');
+  assert.equal(roundAtTick(rounds, 1000).number, 1, 'the first tick is the round’s own');
+  assert.equal(roundAtTick(rounds, 2500).number, 1, 'the win does not end the round: the post-round tail is round 1');
+  assert.equal(roundAtTick(rounds, 3000).number, 2, 'the next round’s first tick starts round 2');
+  assert.equal(roundAtTick(rounds, 9999).number, 2, 'the last round runs on');
+  assert.equal(roundAtTick([], 5), null);
+  assert.equal(roundAtTick(null, 5), null);
+});
+
+test('roundAtTick: a custom start key reads round_start landmark rows', () => {
+  const starts = [
+    { kind: 'round_start', tick: 100, round: 1 },
+    { kind: 'round_start', tick: 500, round: 2 },
+  ];
+  assert.equal(roundAtTick(starts, 300, (s) => s.tick).round, 1);
+  assert.equal(roundAtTick(starts, 500, (s) => s.tick).round, 2);
+  assert.equal(roundAtTick(starts, 50, (s) => s.tick), null);
+  // rows without a finite start never match
+  assert.equal(roundAtTick([{ round: 3, tick: NaN }], 5, (s) => s.tick), null);
+});
+
+test('roundsByNumber: a number → row index that skips rows without a finite number', () => {
+  const rounds = [{ number: 1, winner: 'ct' }, { number: -2 }, { winner: 't' }, null, { number: NaN }];
+  const byNumber = roundsByNumber(rounds);
+  assert.equal(byNumber.size, 2);
+  assert.equal(byNumber.get(1).winner, 'ct');
+  assert.equal(byNumber.get(-2).number, -2);
+  assert.equal(roundsByNumber(null).size, 0);
 });

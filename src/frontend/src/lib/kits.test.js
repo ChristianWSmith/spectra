@@ -75,7 +75,7 @@ test('only kit rows bucket: gun drops and non-kit pickups are ignored', () => {
     kit,
     otherPickup,
     kpickup(6000, 10, 10),
-    roundEnd(9000),
+    roundStart(9000, 8),
   ];
   const { drops } = build(rows);
   assert.equal(drops.size, 1, 'exactly the one cat:"kit" drop buckets');
@@ -84,12 +84,12 @@ test('only kit rows bucket: gun drops and non-kit pickups are ignored', () => {
 
 // --- nearest-death disambiguation -----------------------------------------
 
-test('nearest death claims the pickup; the farther one stays to round end', () => {
+test('nearest death claims the pickup; the farther one stays to next round', () => {
   const near = kdrop(4800, 100, 0, { steamId: 'CT_NEAR' });
   const far = kdrop(4600, 0, 0, { steamId: 'CT_FAR' });
   // The picker stands ON the nearer body (dist 10 vs dist 90).
   const pickup = kpickup(5000, 90, 0);
-  const end = roundEnd(9000);
+  const end = roundStart(9000, 8);
   const { drops } = build([roundStart(0), far, near, pickup, end]);
 
   assert.ok(
@@ -98,7 +98,7 @@ test('nearest death claims the pickup; the farther one stays to round end', () =
     'the winner IS the nearer death',
   );
   assert.equal(drops.get(near).to, 5000, 'the NEAREST death ends at the pickup tick');
-  assert.equal(drops.get(far).to, 9000, 'the farther death was never picked up → round end');
+  assert.equal(drops.get(far).to, 9000, 'the farther death was never picked up → next round');
   assert.equal(drops.get(near).from, 4800, 'from = the death tick');
 });
 
@@ -109,7 +109,7 @@ test('LAMBDA breaks the tie: an older-NEAR death loses to a newer-FAR one', () =
   const old = kdrop(1000, 100, 0, { steamId: 'CT_OLD' });
   const fresh = kdrop(9000, 300, 0, { steamId: 'CT_FRESH' });
   const pickup = kpickup(10000, 0, 0);
-  const end = roundEnd(20000);
+  const end = roundStart(20000, 8);
   const { drops } = build([roundStart(0), old, fresh, pickup, end]);
 
   assert.ok(
@@ -118,7 +118,7 @@ test('LAMBDA breaks the tie: an older-NEAR death loses to a newer-FAR one', () =
     'the loser IS the nearer drop — only the time term explains the win',
   );
   assert.equal(drops.get(fresh).to, 10000, 'the newer death claims the pickup');
-  assert.equal(drops.get(old).to, 20000, 'the older near death stays to round end');
+  assert.equal(drops.get(old).to, 20000, 'the older near death stays to next round');
 });
 
 test('distance still dominates when the gap is large (LAMBDA is a tie-breaker)', () => {
@@ -127,7 +127,7 @@ test('distance still dominates when the gap is large (LAMBDA is a tie-breaker)',
   const near = kdrop(1000, 10, 0, { steamId: 'CT_NEAR' });
   const far = kdrop(9900, 900, 0, { steamId: 'CT_FAR' });
   const pickup = kpickup(10000, 0, 0);
-  const { drops } = build([roundStart(0), near, far, pickup, roundEnd(20000)]);
+  const { drops } = build([roundStart(0), near, far, pickup, roundStart(20000, 8)]);
 
   assert.equal(drops.get(near).to, 10000, 'the near death claims it despite its age');
   assert.equal(drops.get(far).to, 20000, 'the far death stays on the ground');
@@ -138,10 +138,10 @@ test('KIT_MATCH_MAX refusal: a far pickup never claims a drop', () => {
   // 5000 wu away — past the 4096 hard filter, even though it is the
   // only candidate and long after buytime.
   const pickup = kpickup(6000, 5000, 0);
-  const end = roundEnd(9000);
+  const end = roundStart(9000, 8);
   const { drops, hasKitAt } = build([roundStart(0), drop, pickup, end], new Map());
 
-  assert.equal(drops.get(drop).to, 9000, 'unmatched → the drop stays to round end');
+  assert.equal(drops.get(drop).to, 9000, 'unmatched → the drop stays to next round');
   // …and the pickup is still a plain GAIN for its picker.
   assert.equal(hasKitAt('CT_PICK', 7000), true, 'an unmatched pickup is still a kit gain');
 });
@@ -150,7 +150,7 @@ test('a pickup before the drop, or in another round, never claims it', () => {
   const drop = kdrop(5000, 0, 0);
   const early = kpickup(1000, 5, 0); // same round, BEFORE the death
   const nextRound = kpickup(7000, 5, 0, { round: 8 }); // later round
-  const end = roundEnd(9000);
+  const end = roundEnd(9000); // the round-7 win is no cut
   const start8 = roundStart(10000, 8);
   const end8 = roundEnd(19000, 8);
   const { drops } = build([roundStart(0), drop, early, nextRound, end, start8, end8]);
@@ -166,17 +166,17 @@ test('a buy INSIDE buytime never terminates a drop', () => {
   // ground pickup; only buytime tells them apart.
   const drop = kdrop(2000, 0, 0);
   const buy = kpickup(3000, 10, 0);
-  const end = roundEnd(9000);
+  const end = roundStart(9000, 8);
   const buyEnds = new Map([[7, 4000]]);
   const { drops, hasKitAt } = build([roundStart(0), drop, buy, end], buyEnds);
 
-  assert.equal(drops.get(drop).to, 9000, 'the buy leaves the drop visible to round end');
+  assert.equal(drops.get(drop).to, 9000, 'the buy leaves the drop visible to next round');
   assert.equal(hasKitAt('CT_PICK', 3500), true, 'a bought kit is still a gain');
 });
 
 test('a pickup AFTER buytime with no earlier drop is a plain gain', () => {
   const pickup = kpickup(6000, 0, 0); // no kit death happened this round
-  const end = roundEnd(9000);
+  const end = roundStart(9000, 8);
   const { drops, hasKitAt } = build([roundStart(0), pickup, end], new Map([[7, 4000]]));
 
   assert.equal(drops.size, 0, 'nothing to terminate');
@@ -198,7 +198,7 @@ test('buyEndsFromRows keeps the first row per round and skips malformed ones', (
   // A round with NO buytime row reads as 0 (open bound: post-buytime).
   const drop = kdrop(1000, 0, 0);
   const { drops, hasKitAt } = build(
-    [roundStart(0), drop, kpickup(2000, 5, 0), roundEnd(9000)],
+    [roundStart(0), drop, kpickup(2000, 5, 0), roundStart(9000, 8)],
     new Map(),
   );
   assert.equal(drops.get(drop).to, 2000, 'no buy evidence → the pickup counts as ground');
@@ -214,7 +214,7 @@ test('a position-less drop is never drawn and never claimed', () => {
   // position-less candidate can never be scored, so it is skipped and
   // the placed drop claims instead.
   const pickup = kpickup(5000, 30, 0);
-  const { drops } = build([roundStart(0), noPos, placed, pickup, roundEnd(9000)]);
+  const { drops } = build([roundStart(0), noPos, placed, pickup, roundStart(9000, 8)]);
 
   assert.equal(drops.has(noPos), false, 'no window entry → the renderer draws nothing');
   assert.equal(drops.get(placed).to, 5000, 'the drawable drop claims the pickup');
@@ -224,24 +224,24 @@ test('a position-less drop is never drawn and never claimed', () => {
 test('a position-less pickup never claims (no honest distance)', () => {
   const drop = kdrop(1000, 0, 0);
   const pickup = kpickup(5000, null, null);
-  const end = roundEnd(9000);
+  const end = roundStart(9000, 8);
   const { drops } = build([roundStart(0), drop, pickup, end]);
-  assert.equal(drops.get(drop).to, 9000, 'unmatched → round end');
+  assert.equal(drops.get(drop).to, 9000, 'unmatched → next round');
 });
 
-test('no round_end rows → the window lives to Infinity', () => {
+test('no following round_start (the last round) → the window lives to Infinity; a round_end is no cut', () => {
   const drop = kdrop(1000, 0, 0);
   const { drops } = build([roundStart(0), drop]);
   assert.equal(drops.get(drop).to, Infinity);
+  const won = kdrop(1000, 0, 0);
+  assert.equal(build([roundStart(0), won, roundEnd(9000)]).drops.get(won).to, Infinity);
 });
 
 test('a kit dropped AFTER its round ended cuts at the next round_start (the post-round tail)', () => {
-  // The golden round-2 shape for kits: round 7's round_end (9000)
-  // PRECEDES the drop (9500), so a round_end-only scan finds no
-  // terminator; the canonical cut (roundcut.js roundCutTick) falls
-  // through to the next round_start (10000).
+  // The golden round-2 shape for kits: the drop (9500) lands after the
+  // round's win (round_end 9000); the cut is the next round_start (10000).
   const drop = kdrop(9500, 0, 0);
-  const { drops } = build([roundStart(0), roundEnd(9000), drop, roundStart(10000, 8)]);
+  const { drops } = build([roundStart(0), roundStart(9000, 8), drop, roundStart(10000, 8)]);
   const w = drops.get(drop);
   assert.equal(w.to, 10000, 'the next round_start is the round terminator');
   assert.ok(kitVisibleAt(w, 9999), 'visible in the round-over tail');
@@ -253,7 +253,7 @@ test('a kit dropped AFTER its round ended cuts at the next round_start (the post
 test('window [from,to) boundary equality', () => {
   const drop = kdrop(1000, 0, 0);
   const pickup = kpickup(5000, 5, 0);
-  const win = kitWindow(drop, pickup, [roundEnd(9000)]);
+  const win = kitWindow(drop, pickup, [roundStart(9000, 8)]);
   assert.deepEqual(win, { from: 1000, to: 5000 });
 
   assert.equal(kitVisibleAt(win, 999), false, 'before the death → not visible');
@@ -283,7 +283,7 @@ test('hasKitAt: gain, death-loss, gain-again, round reset, unknown player', () =
   assert.equal(hasKitAt('CT1', 5000), false, 'the death at 5000 is the ONLY loss channel');
   assert.equal(hasKitAt('CT1', 6999), false, 'still lost after the death');
   assert.equal(hasKitAt('CT1', 7000), true, 'gain AFTER the loss → has it again');
-  assert.equal(hasKitAt('CT1', 8999), true, 'holds it to the round end');
+  assert.equal(hasKitAt('CT1', 8999), true, 'holds it to the next round');
   assert.equal(hasKitAt('CT1', 12000), false, 'round-scoped: no cross-round carry');
   assert.equal(hasKitAt('OTHER', 1000), false, 'a player with no kit rows → false (evidence is complete)');
 });

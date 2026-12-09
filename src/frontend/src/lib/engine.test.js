@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 
 import { createEngine, parsePositions } from './replay/engine.js';
 import { freezeWindowAt } from './rounds.js';
+import { LAST_TICK } from './nav.js';
 
 // --- headless clock --------------------------------------------------------
 // loop(now) is rAF-driven and seeds lastT from performance.now(): capture
@@ -430,4 +431,14 @@ test('seekRelative runs the loop-exit guard: out-of-range landing cancels, in-ra
   e.seekTick(512);
   e.seekRelative(64); // 512 + 64 = 576 → frame 9 ∈ [8, 16]
   assert.equal(e.state.loopEnabled, true, 'an in-range landing keeps the loop');
+});
+
+test('setLoopTicks: LAST_TICK as the end is the demo’s last frame; bounds only, never enables', () => {
+  const e = fresh();
+  e.setLoopTicks(512, LAST_TICK);
+  assert.equal(e.state.loopFrom, F(512));
+  assert.equal(e.state.loopTo, TICKS.length - 1, 'the open end is the last frame');
+  assert.equal(e.state.loopEnabled, false, 'bounds never arm the loop');
+  e.setLoopTicks(512, 1984);
+  assert.equal(e.state.loopTo, F(1984), 'a concrete end resolves as frames do');
 });

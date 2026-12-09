@@ -97,7 +97,7 @@ func TestEveryBuiltinPassesTheGate(t *testing.T) {
 		t.Fatal("no builtins")
 	}
 	for _, m := range ms {
-		if liveBuiltinBind.MatchString(m.Expr) {
+		if liveBuiltinBind.MatchString(m.RunExpr) {
 			continue
 		}
 		g, perr, err := CheckRawSave(st, m.Expr)

@@ -2,14 +2,14 @@
   import { Slot } from 'spectra/helpers';
   import { economySource, whileCurrent, progressive, errText, S, fmtMetric, teamClass, readDimUnitAsReady, cellValue, dimKey, barRow } from 'spectra/helpers';
   import { StatCard, CardPile } from 'spectra/helpers';
-  import { verdictRanks, winnerTeamKey } from 'spectra/helpers';
+  import { rolesByTeam } from 'spectra/helpers';
   // The Economy overview cards (the Economy overview sub-tab, under the curve): one paired card per buy
   // class (Pistol, Eco, Hero, Force, Full buy), each with a win-rate bar per team, then, on a line of
   // their own, the favourite, underdog and even win rates of the decided rounds. The buy-class values
   // read the stored team-keyed buy-class metrics (team_buy_class_*, dim = class): the bar is the team's
   // win rate in that class. A class with no stored value shows a dash for each team. The role rates are
   // split per team (CR3-030): each team's wins in the role over its rounds in the role, from the economy
-  // rows with the curve's own verdict logic (verdictRanks in econ.js).
+  // rows with the curve's own verdict logic (rolesByTeam in econ.js).
   const BUY_CARDS = [
     { key: 'pistol', label: S.economy.classPistol, dim: 'pistol' },
     { key: 'eco', label: S.economy.classEco, dim: 'eco' },
@@ -71,37 +71,8 @@
   }
   const percentText = (v) => fmtMetric(v, 'percent');
 
-  // Each team's rounds (n) and wins (won) in each role (CR3-030). A decided round (a winner, both buy
-  // classes known) is a favourite round for the team whose class ranks above the other's, an underdog
-  // round for the lower one, and an even round for both when the classes are equal. Keyed by the team's
-  // final side ('ct' | 't') and the role ('fav' | 'und' | 'even').
-  const teamRoles = $derived.by(() => {
-    const zero = () => ({ fav: { n: 0, won: 0 }, und: { n: 0, won: 0 }, even: { n: 0, won: 0 } });
-    const out = { ct: zero(), t: zero() };
-    for (const r of rows) {
-      const rr = verdictRanks(r);
-      if (!rr || rr[0] === null || rr[1] === null) continue;
-      const won = winnerTeamKey(src.rounds, src.sideSwitches, r.round, r.winner);
-      const ctTeam = winnerTeamKey(src.rounds, src.sideSwitches, r.round, 'ct');
-      if (!won || !ctTeam) continue;
-      const tTeam = ctTeam === 'ct' ? 't' : 'ct';
-      if (rr[0] === rr[1]) {
-        out[ctTeam].even.n += 1;
-        out[tTeam].even.n += 1;
-        out[won].even.won += 1;
-        continue;
-      }
-      const ctRank = r.winner === 'ct' ? rr[0] : rr[1];
-      const tRank = r.winner === 'ct' ? rr[1] : rr[0];
-      const fav = ctRank > tRank ? ctTeam : tTeam;
-      const und = fav === ctTeam ? tTeam : ctTeam;
-      out[fav].fav.n += 1;
-      if (won === fav) out[fav].fav.won += 1;
-      out[und].und.n += 1;
-      if (won === und) out[und].und.won += 1;
-    }
-    return out;
-  });
+  // Each team's rounds and wins in each role (rolesByTeam): keyed by the team's final side, then the role.
+  const teamRoles = $derived(rolesByTeam(rows, src.rounds, src.sideSwitches));
 
   // A rate card's bars: one row per team, its wins over its rounds in the role ('fav' | 'und' | 'even'),
   // scaled to the full bar. A team with no round in the role shows a dash and an empty bar.

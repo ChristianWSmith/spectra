@@ -1,10 +1,9 @@
 <script>
+  import { reportSlot, settledValue } from 'spectra/helpers';
   import { ProfileScope } from 'spectra/helpers';
-  import { EmptyNote, EChart, ErrorBanner, PendingDot, openMatch, whileCurrent, latestOnly, progressive, errText, inSequence, fmtMetric, fmtPercent, fmtDate, fmtPatch, S, seed, remember } from 'spectra/helpers';
-  import { chartToken, colorblindOn, rollingMean } from 'spectra/helpers';
+  import { EmptyNote, EChart, ErrorBanner, PendingDot, openMatch, whileCurrent, latestOnly, progressive, errText, inSequence, fmtDate, fmtPatch, S, seed, remember } from 'spectra/helpers';
+  import { chartToken, colorblindOn, rollingMean, displayScale, escapeHtml, readAsReady, fmtDisplayValue, resultLetter } from 'spectra/helpers';
 
-  // settled is the promise of a stateful read's settled value: a failed slot rejects with its cause, as the raw read did.
-  const settled = (slot) => slot.done.then((s) => (s.state === 'failed' ? Promise.reject(s.cause ?? new Error(s.error)) : s.value));
   // Trend (builtin profile panel, DESIGN 5.6): one match-scope metric across the
   // context's player's matches in the Profile's scope window (CR-112). The chart plots the fetched per-match series,
   // a rolling mean of the last ROLL matches (smoothing of the fetched series),
@@ -52,7 +51,7 @@
   // Each read is its own slot: the catalog, the match history (the strip and tooltips) and the trend. Nothing waits on another.
   $effect(() =>
     whileCurrent((isCurrent) => {
-      progressive({ isCurrent }).add('catalog', () => settled(spectra.stateful.listMetrics()), {
+      progressive({ isCurrent }).add('catalog', () => settledValue(spectra.stateful.listMetrics()), {
         apply: (defs) => (trendDefs = defs || []),
         // A failed catalog read offers nothing (never a guess), and the frame says why.
         fail: (e, slot) => {
@@ -71,12 +70,12 @@
       history = new Map();
       historyDone = false;
       if (!sid) return;
-      progressive({ isCurrent }).add('history', () => settled(spectra.stateful.getProfile(sid)), {
+      progressive({ isCurrent }).add('history', () => settledValue(spectra.stateful.getProfile(sid)), {
         apply: (p) => {
           history = new Map((p?.history ?? []).map((h) => [h.matchId, h]));
           historyDone = true;
         },
-        fail: (e, slot) => spectra.report(slot.cause),
+        fail: reportSlot(spectra),
       });
     }),
   );
@@ -115,7 +114,7 @@
     trendPending = !!sid;
     if (!sid) return;
     runTrend(
-      settled(spectra.stateful.getCareerTrend(sid, m, scope)),
+      settledValue(spectra.stateful.getCareerTrend(sid, m, scope)),
       (rows) => {
         trend = rows || [];
         trendError = '';
@@ -141,9 +140,9 @@
       const known = name != null && trendDefs.some((d) => d.name === name);
       windowRead = null;
       if (!sid || !known) return;
-      progressive({ isCurrent }).add('window', () => new Promise((resolve) => spectra.readMetricsAsReady([name], (_, r) => resolve(r))), {
+      progressive({ isCurrent }).add('window', () => readAsReady(spectra, name), {
         apply: (r) => (windowRead = r ?? null),
-        fail: (e, slot) => spectra.report(slot.cause),
+        fail: reportSlot(spectra),
       });
     }),
   );
@@ -159,15 +158,8 @@
     const wPct = wFormat === 'percent';
     const tPct = trendFormat === 'percent';
     if (wPct !== tPct) return null;
-    return wPct ? r.value * 100 : r.value;
+    return displayScale(r.value, wFormat);
   });
-
-  // The trend serves values at display scale already (percent 0..100), so
-  // percent is the one divergence from the shared fmtMetric.
-  function fmtTrendValue(v, format) {
-    if (format === 'percent') return fmtPercent(v);
-    return fmtMetric(v, format);
-  }
 
   // Outcome of one match from the history: 'win', 'loss', or 'none' (not in the history).
   function outcomeOf(matchId) {
@@ -176,15 +168,9 @@
     if (!h) return 'none';
     return h.win ? 'win' : 'loss';
   }
-  const letterOf = (outcome) => (outcome === 'win' ? S.profiles.winLetter : outcome === 'loss' ? S.profiles.lossLetter : '');
+  const letterOf = (outcome) => (outcome === 'win' || outcome === 'loss' ? resultLetter(outcome === 'win') : '');
 
-  // The map name comes from the match record, so the tooltip (rendered as HTML)
-  // escapes it. Numeric entities keep the escape table plain text.
-  const ESCAPES = { '&': '&#38;', '<': '&#60;', '>': '&#62;', '"': '&#34;', "'": '&#39;' };
-  function escapeHtml(s) {
-    return String(s).replace(/[&<>"']/g, (c) => ESCAPES[c]);
-  }
-
+  // The map name comes from the match record, so the tooltip (rendered as HTML) is escaped.
   // The tooltip text of one point, on one line: the patch and the honest import
   // date, the value, then the map, score and result when the history has the match.
   function tipOf(p) {
@@ -192,7 +178,7 @@
     const head = S.fill(S.profiles.trendImportedTitle, {
       patch: fmtPatch(p.patch),
       date: fmtDate(p.extractedAt),
-      value: fmtTrendValue(p.value, trendFormat),
+      value: fmtDisplayValue(p.value, trendFormat),
     });
     if (!h) return head;
     const score = S.fill(S.profiles.trendTip, { map: h.map, ct: h.scoreCT, t: h.scoreT, result: letterOf(outcomeOf(p.matchId)) });
@@ -254,7 +240,7 @@
       });
     }
     return {
-      summary: S.fill(S.profiles.trendSummary, { label: trendLabel, min: fmtTrendValue(min, trendFormat), max: fmtTrendValue(max, trendFormat), win: ROLL }),
+      summary: S.fill(S.profiles.trendSummary, { label: trendLabel, min: fmtDisplayValue(min, trendFormat), max: fmtDisplayValue(max, trendFormat), win: ROLL }),
       option: {
         tooltip: { trigger: 'axis', formatter: (params) => escapeHtml(tipOf(pts[params[0].dataIndex])) },
         legend: { data: series.map((s) => s.name) },

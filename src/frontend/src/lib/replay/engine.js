@@ -14,6 +14,7 @@
 
 import { normTickRate } from '../fmt.js';
 import { freezeWindowAt, seekTargetTick } from '../rounds.js';
+import { LAST_TICK } from '../nav.js';
 // The additive frame-time probe (frameprobe.js — what it measures and
 // how to dump it is documented at the top of that module). The cadence
 // sample lives in loop(); playback semantics are untouched.
@@ -183,7 +184,7 @@ export function createEngine(data, tickRate) {
     // stream's last tick stops playback there. Knife-round freezes are
     // skipped like any other (they carry a real window); a warmup row
     // ships fe = 0 → no window → never skipped (data-driven). The
-    // round-over gap (endTick → next startTick) is NOT a window and is
+    // round-over gap (the win tick → next startTick) is NOT a window and is
     // never skipped.
     if (state.skipFreeze) {
       const w = freezeWindowAt(rounds, tickF);
@@ -339,6 +340,15 @@ export function createEngine(data, tickRate) {
     emit();
   }
 
+  // setLoopTicks(fromTick, toTick): the loop by TICKS — the one place the
+  // LAST_TICK end resolves (to the demo's last tick, known once the frames
+  // exist). Bounds only, like setLoop: never enables.
+  function setLoopTicks(fromTick, toTick) {
+    if (frames === 0) return;
+    const to = toTick === LAST_TICK ? ticks[frames - 1] : toTick;
+    setLoop(frameForTick(fromTick), frameForTick(to));
+  }
+
   // setLoopEnabled(on): the explicit arm/disarm — the one way code
   // CHANGES the loop state without toggle's ambiguity (toggleLoop while
   // off would ENABLE, so callers that mean "turn it off" must not
@@ -457,6 +467,7 @@ export function createEngine(data, tickRate) {
     seekFrame,
     step,
     setLoop,
+    setLoopTicks,
     setLoopEnabled,
     toggleLoop,
     setRounds,

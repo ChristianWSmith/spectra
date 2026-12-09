@@ -346,7 +346,7 @@ export function economyReads(spectra, matchId, { isCurrent = () => true, errText
 }
 
 // Re-exports for the built-ins: a built-in takes every app helper it uses from this module.
-export { compareAsc } from './sortstate.js';
+export { compareAsc, toggleSortStack } from './sortstate.js';
 export { latestOnly, loadForMatch, loadThen, whileCurrent } from './current.js';
 export { progressive } from './progressive.js';
 export { errText } from './services.js';
@@ -368,7 +368,7 @@ export { DEATH_STOPS, HEAT_STOPS, rampCss, signedRampCss } from './heatramp.js';
 export { loadMapPack } from './components/mapxform.js';
 export { zoneOutlines } from './components/zonefootprint.js';
 export { runWork } from './workstate.svelte.js';
-export { entryLoopSpanAround } from './nav.js';
+export { LAST_TICK, entryLoopSpanAround } from './nav.js';
 export { KILL_TAG_DIST_DEF, KILL_TAG_KIND_TITLES } from './definitions.js';
 export { MATCH_TABS, matchTabSlug } from './router.js';
 export { S };
@@ -394,15 +394,21 @@ export function dimKey(subject, dim) {
   return subject + '\u0001' + dim;
 }
 
-// readAsReady is one metric read for this match as a unit for a progressive slot: its state, error, doc,
-// rows and the map of each row's value by keyOf(row) (default: its subject). Read untracked, so the read
-// does not hold the frame. It always resolves: a failed read is a unit in state 'failed'.
+// PENDING_PRES is the presentation of a cell still in flight (the pending marker).
+export const PENDING_PRES = Object.freeze({ kind: 'pending', title: '', label: S.profiles.p1PendingLabel });
+
+// NODATA_READ is the read of a cell with no stored value (the yellow no-data dot).
+export const NODATA_READ = Object.freeze({ state: 'nodata', value: null, error: '' });
+
+// readAsReady is one metric read as a unit for a progressive slot: its state, error, doc, value, rows and
+// the map of each row's value by keyOf(row) (default: its subject). Read untracked, so the read does not
+// hold the frame. It always resolves: a failed read is a unit in state 'failed'.
 export function readAsReady(spectra, name, keyOf = (r) => r.subject) {
   return new Promise((resolve) =>
     spectra.readMetricsAsReady([name], (_, m) => {
       const map = new Map();
       for (const r of m.rows) map.set(keyOf(r), r.value);
-      resolve({ state: m.state, error: m.error || '', doc: m.doc || '', rows: m.rows, map });
+      resolve({ state: m.state, error: m.error || '', doc: m.doc || '', value: m.value, rows: m.rows, map });
     }),
   );
 }
@@ -464,7 +470,7 @@ export function replayAround(spectra, matchId, tick, tickRate, { follow, back } 
 
 // ---- wave 1 re-exports: the pure helpers of the lib modules ------------------
 export { rollingMean, positiveMax, percentOfMax, zipLongest, runsBy, nullableRatio, nullableSum } from './series.js';
-export { linePath } from './chartgeom.js';
+export { linePath, xOf, yOf } from './chartgeom.js';
 export { ringSlices } from './rings.js';
 export { sqrtShade } from './heatramp.js';
 export { verdictOutcome, rolesByTeam } from './econ.js';
@@ -473,4 +479,4 @@ export { cutClassesOf } from './teams.js';
 export { withSubHash } from './nav.js';
 export { throwsByKey, kindMix } from './throwfacts.js';
 export { onceReporter } from './progressive.js';
-export { signedFmt1, diffTone, pairDiff, displayScale, escapeHtml } from './fmt.js';
+export { signedFmt1, diffTone, pairDiff, displayScale, escapeHtml, fmtDisplayValue } from './fmt.js';

@@ -530,7 +530,7 @@ const USER_ATTRS = new Set(['title', 'aria-label', 'placeholder', 'alt', 'label'
 // existing d/fill/stroke entries. Blast radius = the three ring-geometry
 // sites in the tree (StatusChip ×1, PlayerCard ×2) — StatusChip's ONLY
 // counted literal, which is what lets it drain to 0 with no extraction.
-const SKIP_ATTRS = new Set(['class', 'style', 'href', 'src', 'd', 'viewBox', 'fill', 'stroke', 'id', 'role', 'tabindex', 'type', 'width', 'height', 'min', 'max', 'step', 'for', 'name', 'value', 'key', 'ref', 'target', 'rel', 'datetime', 'transform']);
+const SKIP_ATTRS = new Set(['scope', 'class', 'style', 'href', 'src', 'd', 'viewBox', 'fill', 'stroke', 'id', 'role', 'tabindex', 'type', 'width', 'height', 'min', 'max', 'step', 'for', 'name', 'value', 'key', 'ref', 'target', 'rel', 'datetime', 'transform']);
 const isCopy = (s) => /[A-Za-z]{3}/.test(s) && s.trim().length > 0;
 
 function collectSvelte(file) {
@@ -1453,10 +1453,6 @@ const isBuiltinSvelte = (file) => file.startsWith('frontend/src/lib/builtins/') 
 // and mandatory `why`, liveness pinned in Check F. Empty until a real non-copy
 // hit needs one.
 const BUILTIN_NONCOPY = {
-  'frontend/src/lib/builtins/econ/EconCurve.svelte': [
-    { text: 'M', kind: 'code-syntax', why: 'the SVG path command (move-to) of the curve line — drawing syntax, not copy' },
-    { text: 'L', kind: 'code-syntax', why: 'the SVG path command (line-to) of the curve line — drawing syntax, not copy' },
-  ],
   'frontend/src/lib/helperdefs.js': [
   ],
   'frontend/src/lib/builtins/match/panelhelpers.js': [

@@ -1,10 +1,8 @@
 <script>
+  import { NODATA_READ, settledValue } from 'spectra/helpers';
   import { LoadMore, createPager, S, fmtDate, splitTable, MetricCell, PendingDot, Slot, StatCard, EmptyNote, openMatch, openRow, progressive, whileCurrent, cellFormat, RateRing, CardPile, OutcomeChip, ClutchToggles } from 'spectra/helpers';
   // A row whose match is known but has no stored row is no data: the yellow dot.
-  const NO_DATA = { state: 'nodata', value: null, error: '' };
 
-  // settled is the promise of a stateful read's settled value: a failed slot rejects with its cause, as the raw read did.
-  const settled = (slot) => slot.done.then((s) => (s.state === 'failed' ? Promise.reject(s.cause ?? new Error(s.error)) : s.value));
   // Clutches (builtin profile panel, DESIGN 5.9 P5). One card per size, 1v1 to 1v5: the
   // win rate as a percent ring, with the situation count (its denominator) underneath. All are
   // stored profile-scope reads partitioned by size, for the context's player. Under them, the
@@ -37,14 +35,14 @@
       listSlot = undefined;
       if (!sid) return;
       const reads = progressive({ isCurrent });
-      reads.add('list', () => settled(spectra.stateful.getProfileClutches(sid)), {
+      reads.add('list', () => settledValue(spectra.stateful.getProfileClutches(sid)), {
         apply: (rows, slot) => {
           const list = rows || [];
           clutchList = list;
           listSlot = slot;
           // A match that fails to load shows the dash; it does not hide the list.
           const ids = [...new Set(list.map((c) => c.matchId))];
-          reads.each(ids, (id) => id, (id) => settled(spectra.stateful.getMatch(id)), {
+          reads.each(ids, (id) => id, (id) => settledValue(spectra.stateful.getMatch(id)), {
             apply: (row, slot) => (matches = new Map(matches).set(slot.name, row ?? null)),
             fail: (_, slot) => (matches = new Map(matches).set(slot.name, null)),
           });
@@ -155,7 +153,7 @@
                     onclick={(e) => {
                       e.stopPropagation();
                       openMatch(spectra, c.matchId);
-                    }}>{#if m?.map}{m.map}{:else}<Slot read={NO_DATA} />{/if}</button
+                    }}>{#if m?.map}{m.map}{:else}<Slot read={NODATA_READ} />{/if}</button
                   >
                 {:else}
                   <PendingDot />
@@ -163,7 +161,7 @@
               </td>
               <td>
                 {#if matches.has(c.matchId)}
-                  {#if m}{fmtDate(m.extractedAt)}{:else}<Slot read={NO_DATA} />{/if}
+                  {#if m}{fmtDate(m.extractedAt)}{:else}<Slot read={NODATA_READ} />{/if}
                 {:else}
                   <PendingDot />
                 {/if}

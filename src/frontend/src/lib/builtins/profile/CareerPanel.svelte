@@ -1,10 +1,8 @@
 <script>
+  import { NODATA_READ, reportSlot, settledValue } from 'spectra/helpers';
   import { whileCurrent, liveMetrics, fmtMetric, fmtInt, S, StatCard, MetricCell, RateRing, CardPile, progressive, readCell, percentCell, awaitedCell, sigmaOf, Slot } from 'spectra/helpers';
   // A count with no value: no data, the yellow dot.
-  const NO_DATA = { state: 'nodata', value: null, error: '' };
 
-  // settled is the promise of a stateful read's settled value: a failed slot rejects with its cause, as the raw read did.
-  const settled = (slot) => slot.done.then((s) => (s.state === 'failed' ? Promise.reject(s.cause ?? new Error(s.error)) : s.value));
   // Summary cells (builtin profile panel, DESIGN 5.5): the headline rates,
   // each a stored career metric for the context's player, all time (the Profile's
   // scope does not reach this panel). A cell shows its value (with its sigma, when
@@ -60,7 +58,7 @@
         reads = new Map();
       }
       if (!sid) return;
-      progressive({ isCurrent }).add('catalog', () => settled(spectra.stateful.listMetrics()), {
+      progressive({ isCurrent }).add('catalog', () => settledValue(spectra.stateful.listMetrics()), {
         apply: (rows) => {
           defs = rows || [];
           const have = new Set(defs.map((d) => d.name));
@@ -71,7 +69,7 @@
             if (isCurrent()) reads = new Map(reads).set(name, read);
           });
         },
-        fail: (e, slot) => spectra.report(slot.cause),
+        fail: reportSlot(spectra),
       });
     }),
   );
@@ -166,7 +164,7 @@
           {/each}
         {/snippet}
         {#snippet subSlot()}
-          {#if cell.sampleText}<span class="prof-sample">{cell.sampleText}</span>{:else if cell.sampleNoData}<span class="prof-sample"><Slot read={NO_DATA} /></span>{/if}
+          {#if cell.sampleText}<span class="prof-sample">{cell.sampleText}</span>{:else if cell.sampleNoData}<span class="prof-sample"><Slot read={NODATA_READ} /></span>{/if}
         {/snippet}
       </StatCard>
     {/each}
