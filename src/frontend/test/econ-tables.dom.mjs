@@ -8,7 +8,15 @@ globalThis.fetch = (url, opts) =>
   String(url).endsWith('/api/icons/manifest.json')
     ? Promise.resolve(
         new Response(
-          JSON.stringify({ extracted: true, count: 1, icons: { teamcounter_skull: '/api/icons/teamcounter_skull_png.png' } }),
+          JSON.stringify({
+            extracted: true,
+            count: 1,
+            icons: {
+              teamcounter_skull: '/api/icons/teamcounter_skull_png.png',
+              'AK-47': '/api/icons/ak47_png.png',
+              'Galil AR': '/api/icons/galilar_png.png',
+            },
+          }),
           { status: 200, headers: { 'content-type': 'application/json' } },
         ),
       )
@@ -385,7 +393,7 @@ const playerRoundsFor = (countedN) =>
     const bobSide = n <= 12 ? 't' : 'ct';
     return [
       { round: n, steamId: 'A', name: 'alice', side: aliceSide, deaths: n === 1 || n === 13 ? 2 : 1 },
-      { round: n, steamId: 'B', name: 'bob', side: bobSide, deaths: 1 },
+      { round: n, steamId: 'B', name: 'bob', side: bobSide, deaths: n === 2 ? 0 : 1 },
     ];
   }).flat();
 // The stored round read's rows for one round: the metric's shape (subject
@@ -974,6 +982,34 @@ check(
   chips[4] ? chips[4].textContent.trim() : 'missing',
 );
 check('yellow pistol pip is gone from the table', !root.querySelector('.econ-pip'));
+// The Winner column carries the team chip only (no separate CT/T side chip).
+check(
+  'the Winner column has no CT or T chip beside the team chip (the neutral dash chip for a round with no winner stays)',
+  rowsOf(table).filter((tr) => !tr.classList.contains('econ-why-row')).every((tr) => !tr.querySelector('td:nth-child(3) .chip.side.ct, td:nth-child(3) .chip.side.t')),
+);
+// The team pairs mirror: the CT column (left) reads right-justified with its parts reversed, the T
+// column (right) left-justified; headers carry the same alignment as their columns.
+{
+  const pairRows = rowsOf(table).filter((tr) => !tr.classList.contains('econ-why-row') && !tr.classList.contains('econ-gear-row'));
+  const heads = [...table.querySelectorAll('thead th')];
+  check(
+    'the pair headers are aligned to their side: CT columns right, T columns left, from Buy to Loss',
+    heads.slice(3).map((th) => (th.classList.contains('econ-col-left') ? 'L' : th.classList.contains('econ-col-right') ? 'R' : '-')).join('') === 'LRLRLR',
+    heads.slice(3).map((th) => th.className).join(' | '),
+  );
+  check(
+    'every pair cell after Winner carries its side’s alignment class',
+    pairRows.every((tr) => [3, 5, 7].every((i) => tr.children[i].classList.contains('econ-col-left')) && [4, 6, 8].every((i) => tr.children[i].classList.contains('econ-col-right'))),
+  );
+  const buyLeft = pairRows[0]?.children[3];
+  const buyRight = pairRows[0]?.children[4];
+  check(
+    'a buy cell’s parts reverse in the CT column: buy class first, then the side chip (the T column keeps side first)',
+    buyLeft?.firstElementChild?.classList.contains('econ-cls') && buyLeft?.lastElementChild?.classList.contains('side') &&
+      buyRight?.firstElementChild?.classList.contains('side') && buyRight?.lastElementChild?.classList.contains('econ-cls'),
+    `${buyLeft?.innerHTML} | ${buyRight?.innerHTML}`,
+  );
+}
 // W3a: the far-left watch column and the RD cell's return stamp.
 check(
   'the buy-types table opens with the far-left watch column (sr-only Watch header + one ghost ▶ per row)',
@@ -1120,7 +1156,27 @@ check(
     !!d1 && d1[0].skulls === 1 && d1[1].skulls === 2,
     JSON.stringify(d1),
   );
+  // Skulls are team-coded: Alpha's (the CT column) in team-a, Beta's (the T column) in team-b.
+  const skullTeams = (n) => {
+    const tr = rowFor(table, n);
+    return [tr?.children[5], tr?.children[6]].map((td) =>
+      [...(td?.querySelectorAll('.econ-skulls .icon-tint') || [])].map((el) => (el.classList.contains('team-a') ? 'a' : el.classList.contains('team-b') ? 'b' : '?')).join(''),
+    );
+  };
+  check(
+    'round 1 skulls are team-coded: Alpha’s skulls team-a, Beta’s team-b',
+    JSON.stringify(skullTeams(1)) === '["a","bb"]',
+    JSON.stringify(skullTeams(1)),
+  );
   const d13 = deathCells(13);
+  // A real zero is an empty cell: round 2's CT-side deaths are 0 (no text, no skulls, no number).
+  const zero = rowFor(table, 2)?.children;
+  check(
+    'round 2: a real zero reads as an empty cell (no text, no skulls), the other team keeps its skull',
+    !!zero && zero[5].textContent.trim() === '' && zero[5].querySelectorAll('img').length === 0 &&
+      zero[6].querySelectorAll('.econ-skulls img.econ-skull').length === 1,
+    `${JSON.stringify(zero?.[5]?.textContent)} ${JSON.stringify(zero?.[6]?.textContent)}`,
+  );
   check(
     'round 13 deaths by team: Alpha (CT after the switch) 1 · Beta (T) 2 — each team keeps its own column across the halftime swap',
     !!d13 && d13[0].text === '1' && d13[1].text === '2' && d13[0].skulls === 1 && d13[1].skulls === 2,
@@ -1265,6 +1321,13 @@ console.log('E2. Economy rounds: the row expansion — one 6-column gear table, 
   const tCell = body[0]?.querySelectorAll('td')[3];
   const ctItems = itemsOf(ctCell);
   const tItems = itemsOf(tCell);
+  // Loadout icons take the side the team held in round 1: Alpha (left) held T, Beta (right) held CT.
+  const tinted = (cell, side) => [...(cell?.querySelectorAll('.icon-tint') || [])].filter((el) => el.classList.contains(side)).length;
+  check(
+    'loadout icons are side-tinted by the side the player’s team held: the left (T) loadout in side-t, the right (CT) in side-ct',
+    tinted(ctCell, 'side-t') === 1 && tinted(ctCell, 'side-ct') === 0 && tinted(tCell, 'side-ct') === 1 && tinted(tCell, 'side-t') === 0,
+    `${tinted(ctCell, 'side-t')}/${tinted(ctCell, 'side-ct')}/${tinted(tCell, 'side-ct')}/${tinted(tCell, 'side-t')}`,
+  );
   // Two lines per loadout: the guns and armour first, the rest (grenades, kit, Zeus) under them.
   // The left column reads right to left from the midline: bob's utility and Zeus sit left of his primary.
   check(

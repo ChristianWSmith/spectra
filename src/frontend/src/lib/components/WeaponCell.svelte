@@ -9,11 +9,16 @@
   //
   //   name      — the canonical weapon name ('AK-47'); '' shows the dash
   //   manifest  — the icon manifest from loadIconManifest() (null until it loads)
-  let { name = '', manifest = null } = $props();
+  //   tint      — optional colour class ('side-ct', 'team-a') that paints the icon in that colour
+  //               (the icon's shape is the mask; see .icon-tint in style.css). '' keeps the art.
+  let { name = '', manifest = null, tint = '' } = $props();
   const src = $derived(iconURL(name, manifest));
 </script>
 
-{#if src}
+{#if src && tint}
+  <span class="icon-tint {tint}" style="--icon: url('{src}')" title={name} aria-hidden="true"><img class="weapon-icon" {src} alt="" /></span>
+  <span class="sr-only">{name}</span>
+{:else if src}
   <img class="weapon-icon" {src} alt="" aria-hidden="true" title={name} />
   <span class="sr-only">{name}</span>
 {:else}

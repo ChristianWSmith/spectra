@@ -9,7 +9,7 @@ await warm();
 //      favourite and underdog win rates of the decided rounds (CR-042, CR-043, CR-044);
 //   B. the economy curve has one strip cell per round, in winner colours;
 //   C. the rounds table: winners by team name, buy chips, deaths from the stored
-//      round metric (a dash where none is stored, a real 0 as 0), loss pips,
+//      round metric (a dash where none is stored, a real 0 as nothing), loss pips,
 //      and a round click opens the round;
 //   D. the Utility throw log: round scope preselected to the first round with
 //      throws, the count, one row per throw with its clock, damage, blind, the
@@ -441,11 +441,11 @@ check('the scale runs to the largest equip value (4500), as money', text(root.qu
 console.log('C. economy rounds (match 9)');
 const rows = tableRows(root);
 check('four rounds, numbered 1-4', rows.map((r) => r[1]).join(',') === '1,2,3,4', rows.map((r) => r[1]).join(','));
-check('the winners are named by their team, each with the CT or T chip of the side that team held (CR3-031)',
-  rows.map((r) => r[2]).join('|') === 'CT Alpha Squad|T team_Charlie|CT Alpha Squad|T team_Charlie', rows.map((r) => r[2]).join('|'));
-check('the buy chips show each team’s class with the side it held (Alpha is CT in every round here: no switch)', rows.map((r) => r[3] + '/' + r[4]).join('|') === 'CT full/T eco|CT eco/T full|CT force/T force|CT full/T full', rows.map((r) => r[3] + '/' + r[4]).join('|'));
-check('deaths come from the stored round metric; a missing value is a no-data dot, a zero is 0',
-  rows.map((r) => r[5] + '/' + r[6]).join('|') === '3/4|5/0|/2|/' && root.querySelectorAll('table:not(.buy-matrix) .pending-dot-nodata').length === 3,
+check('the winners are named by their team, with no side chip in the Winner column (CR3-031)',
+  rows.map((r) => r[2]).join('|') === 'Alpha Squad|team_Charlie|Alpha Squad|team_Charlie', rows.map((r) => r[2]).join('|'));
+check('the buy cells show each team’s class with the side it held (Alpha is CT in every round here: no switch); the CT cell reads class then side', rows.map((r) => r[3] + '/' + r[4]).join('|') === 'full CT/T eco|eco CT/T full|force CT/T force|full CT/T full', rows.map((r) => r[3] + '/' + r[4]).join('|'));
+check('deaths come from the stored round metric; a missing value is a no-data dot, a real zero is empty',
+  rows.map((r) => r[5] + '/' + r[6]).join('|') === '3/4|5/|/2|/' && root.querySelectorAll('table:not(.buy-matrix) .pending-dot-nodata').length === 3,
   rows.map((r) => r[5] + '/' + r[6]).join('|'));
 const trs = [...root.querySelectorAll('table:not(.buy-matrix) tbody tr')].filter((tr) => !tr.classList.contains('econ-why-row'));
 // The pips are the TEAM colours: team-a is Alpha (finished CT), team-b is Charlie (finished T).
