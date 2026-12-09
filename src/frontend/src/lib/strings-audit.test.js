@@ -1453,10 +1453,6 @@ const isBuiltinSvelte = (file) => file.startsWith('frontend/src/lib/builtins/') 
 // and mandatory `why`, liveness pinned in Check F. Empty until a real non-copy
 // hit needs one.
 const BUILTIN_NONCOPY = {
-  'frontend/src/lib/builtins/econ/EconCurve.svelte': [
-    { text: 'M', kind: 'code-syntax', why: 'the SVG path command (move-to) of the curve line — drawing syntax, not copy' },
-    { text: 'L', kind: 'code-syntax', why: 'the SVG path command (line-to) of the curve line — drawing syntax, not copy' },
-  ],
   'frontend/src/lib/helperdefs.js': [
   ],
   'frontend/src/lib/builtins/match/panelhelpers.js': [
