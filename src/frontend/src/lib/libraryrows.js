@@ -147,7 +147,9 @@ export function deriveLibraryRows(state, input) {
   for (const m of matches) {
     const jobId = links.get(m.id);
     const owner = jobId != null && jobById.has(jobId) ? jobById.get(jobId) : null;
-    const job = owner || activeByMatch.get(m.id) || null;
+    // The running job wins over the linked import: a reprocess of an imported (or interrupted)
+    // match shows its own progress. The key stays the import's, so the row does not remount.
+    const job = activeByMatch.get(m.id) || owner;
     push({
       key: jobId != null ? keyOfJob(jobId) : rowKey.match(m.id),
       jobId: jobId || 0,

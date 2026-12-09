@@ -271,3 +271,15 @@ test('an alias is pruned once its job leaves the snapshot', () => {
   const r2 = runWith(r1, { jobs: [], matches: [], starting: [] });
   assert.equal(r2.aliases.size, 0);
 });
+
+test('a reprocess of a match whose import was interrupted drives the row, under the same key', () => {
+  const failed = job({ id: 1, status: 'failed', matchId: 10, progress: 0.4, error: 'interrupted by restart' });
+  const before = deriveLibraryRows({}, { jobs: [failed], matches: [match({ id: 10, status: 'failed' })] });
+  const r = deriveLibraryRows(before, {
+    jobs: [failed, job({ id: 7, kind: 'reprocess', status: 'running', matchId: 10, progress: 0.2 })],
+    matches: [match({ id: 10, status: 'parsing' })],
+  });
+  assert.equal(r.rows.length, 1);
+  assert.equal(r.rows[0].job.id, 7);
+  assert.equal(r.rows[0].key, before.rows[0].key);
+});
