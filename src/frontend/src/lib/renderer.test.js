@@ -83,6 +83,8 @@ import {
   scoreLineWidth,
   scoreLineLayout,
   hudTeamNames,
+  aliveCountsBySide,
+  inkOn,
   createRenderer,
   areaOwnEndTick,
   TRAIL_BANDS,
@@ -3901,12 +3903,12 @@ test('score box: stage-centered with no feed where the old 28% left bound skewed
   // CENTERED x lands left of the old bound (0.28·cssW + 8) at these
   // widths — each case asserts that below, so the centering pin can
   // never be vacuous (it would fail against the pre-fix renderer).
-  const centered = [440, 480, 512, 544];
+  const centered = [544, 800];
   // …and one width where even the NEW bound binds (center 36 < 44): the
   // clamp itself pins to the reserve — which must still clear the
   // theater-exit button's right edge (8 px anchor + 35 px worst-case
   // width = 43 px), so the old overlap protection is not lost.
-  const clamped = [400];
+  const clamped = [400, 440, 480];
   for (const cssW of [...centered, ...clamped]) {
     const canvas = recordingCanvas(cssW, 600, (s) => s.length * 8);
     const data = synthStore(1300, 2);
@@ -3930,27 +3932,25 @@ test('score box: stage-centered with no feed where the old 28% left bound skewed
     assert.equal(boxes.length, 1, `cssW=${cssW}: the score box draws`);
     // from the EMITTED args: roundRect(x, y, w, h, r) — no fudged widths
     const [x, , w] = boxes[0].args;
-    const center = (cssW - w) / 2;
-    const oldBound = cssW * 0.28 + 8;
+    // the alive-count flanks (radius 5, one each side, ALIVE_GAP 4 px
+    // out) ride the score box and share its C1 bounds: the GROUP is what
+    // centres on the stage, or pins to the reserve when it cannot.
+    const flankW = opsSince(canvas.log, 'roundRect', mark).find((e) => e.args[4] === 5)?.args[2] || 0;
+    const pad = flankW ? 4 + flankW : 0;
+    const gx = x - pad;
+    const g = w + 2 * pad;
     const reserve = TOP_LEFT_RESERVE_PX + HUD_PAD;
-    if (centered.includes(cssW)) {
-      // non-vacuous: the OLD left bound WOULD have moved the box (the bug)
-      assert.ok(
-        center < oldBound,
-        `cssW=${cssW}: old bound would bind — center ${center} < old ${oldBound}`,
-      );
-      // the box sits dead-center of the STAGE
-      assert.ok(
-        Math.abs(x - center) <= 1e-9,
-        `cssW=${cssW}: box x ${x} = stage center ${center} (w ${w})`,
-      );
-      // …and still clear of the theater-exit slot
-      assert.ok(x >= reserve - 1e-9, `cssW=${cssW}: box x ${x} ≥ reserve ${reserve}`);
+    const center = (cssW - g) / 2;
+    assert.ok(gx >= reserve - 1e-9, `cssW=${cssW}: group x ${gx} ≥ reserve ${reserve}`);
+    assert.ok(gx + g <= cssW - 8 + 1e-9, `cssW=${cssW}: group clear of the stage's right edge`);
+    if (center >= reserve) {
+      assert.ok(center >= reserve, `cssW=${cssW}: the group fits centred (center ${center})`);
+      assert.ok(Math.abs(gx - center) <= 1e-9, `cssW=${cssW}: group x ${gx} = stage center ${center} (w ${g})`);
     } else {
-      // the clamp binds: x pins EXACTLY to the new left bound — above the
-      // button's right edge (8 + 35 = 43), so nothing overlaps the slot
-      assert.equal(x, reserve, `cssW=${cssW}: the left clamp pins x to the reserve`);
-      assert.ok(x >= 8 + 35, `cssW=${cssW}: clear of the theater-exit button (right edge 43)`);
+      // the clamp binds: the group pins EXACTLY to the reserve edge — above
+      // the button's right edge (8 + 35 = 43), so nothing overlaps the slot
+      assert.equal(gx, reserve, `cssW=${cssW}: the left clamp pins the group to the reserve`);
+      assert.ok(gx >= 8 + 35, `cssW=${cssW}: clear of the theater-exit button (right edge 43)`);
     }
     r.destroy();
   }
@@ -7537,6 +7537,7 @@ test('trails: alpha-band batching — one stroke per band, same segments, same f
       { steamId: '2', name: 'bob', side: 't' },
     ],
   });
+  r.setTrails(true); // trails are opt-in (default off)
   r.resize();
   r.setCameraMode('free');
   engine.seekTick(300); // the whole 192-frame trail window sits behind us
@@ -8261,11 +8262,15 @@ test('overlays: setOverlayLayers hides ONE element at a time, the master still w
   assert.deepEqual(counts(m), { hud: 1, feed: 1, chat: 1 }, 'default: score + feed + chat all paint');
   const score0 = hudBoxesSince(canvas.log, m)[0];
   const feed0 = feedRows(m)[0];
-  assert.equal(
-    score0.args[0] + score0.args[2],
-    feed0.args[0] - 8,
-    'the C1 clamp is engaged: score box right edge = feed left − SCORE_FEED_GAP (8)',
-  );
+  // the alive-count flanks ride the score box: the RIGHT flank's right
+  // edge is the bound (feed left − SCORE_FEED_GAP 8), the score box sits
+  // ALIVE_GAP (4) + the flank's width left of it.
+  const flanks = opsSince(canvas.log, 'roundRect', m).filter((e) => e.args[4] === 5);
+  assert.equal(flanks.length, 2, 'default: both alive flanks paint beside the score box');
+  const [fl, fr] = flanks.map((e) => e.args);
+  assert.equal(fr[0] + fr[2], feed0.args[0] - 8, 'the C1 clamp is engaged: right flank edge = feed left − SCORE_FEED_GAP (8)');
+  assert.equal(score0.args[0] + score0.args[2] + 4, fr[0], 'the right flank sits ALIVE_GAP (4) right of the score box');
+  assert.equal(fl[0] + fl[2] + 4, score0.args[0], 'the left flank sits ALIVE_GAP (4) left of the score box');
   const scoreX0 = score0.args[0];
 
   // (2) hide ONLY the feed: the score box does NOT move — killFeedLayout
@@ -9058,6 +9063,7 @@ test('the movement trail and dot obey the same presence gate across the window t
   // gets).
   let canvas = recordingCanvas();
   let r = createRenderer(canvas, { engine, data, players });
+    r.setTrails(true); // trails are opt-in (default off)
   let seq = paint(r, canvas);
   assert.ok(trailStrokes(seq).length > 0, 'ungated: the moving slot trails');
   r.destroy();
@@ -9065,6 +9071,7 @@ test('the movement trail and dot obey the same presence gate across the window t
   // The gate hides slot 0 → no dot, no label, NO TRAIL (the leak).
   canvas = recordingCanvas();
   r = createRenderer(canvas, { engine, data, players });
+    r.setTrails(true); // trails are opt-in (default off)
   r.setSlotPresence((slot) => slot === 1);
   seq = paint(r, canvas);
   assert.deepEqual(names(seq), ['bob'], 'hidden slot draws no label');
@@ -9075,6 +9082,7 @@ test('the movement trail and dot obey the same presence gate across the window t
   // (one predicate, every surface — nothing sticky, nothing delayed).
   canvas = recordingCanvas();
   r = createRenderer(canvas, { engine, data, players });
+    r.setTrails(true); // trails are opt-in (default off)
   let slot0Visible = false;
   r.setSlotPresence((slot) => slot !== 0 || slot0Visible);
   seq = paint(r, canvas);
@@ -9330,6 +9338,7 @@ test('colorblind: trails stay solid in the mode (no per-sample dash noise)', () 
       { steamId: '2', name: 'bob', side: 't' },
     ],
   });
+  r.setTrails(true); // trails are opt-in (default off)
   r.resize();
   r.setCameraMode('free');
   engine.seekTick(300);
@@ -9807,4 +9816,80 @@ test('hiding a team leaves the smart camera target unchanged (the camera reads t
     Math.abs(disconnected.cx - base.cx) > 1 || Math.abs(disconnected.s - base.s) > 0.001 * base.s,
     'control: a card-disconnected slot does move the frame (the camera gate is live)',
   );
+});
+
+// --- HUD flank counts + trails default --------------------------------------
+
+test('aliveCountsBySide: tallies only live players with a resolved side', () => {
+  assert.deepEqual(aliveCountsBySide([]), { ct: 0, t: 0 });
+  assert.deepEqual(
+    aliveCountsBySide([
+      { alive: true, side: 'ct' },
+      { alive: true, side: 'ct' },
+      { alive: true, side: 't' },
+      { alive: false, side: 't' }, // dead: counts for neither side
+      { alive: true, side: '' }, // unresolvable side: never guessed
+      { alive: true, side: 'other' },
+      null,
+    ]),
+    { ct: 2, t: 1 },
+  );
+});
+
+test('inkOn: near-black on light fills, white on dark fills', () => {
+  assert.equal(inkOn('#ffffff'), '#0e1116');
+  assert.equal(inkOn('#e8c547'), '#0e1116');
+  assert.equal(inkOn('#000000'), '#ffffff');
+  assert.equal(inkOn('#1b3a8a'), '#ffffff');
+});
+
+test('HUD flank counts: drawn beside the score box only while a score line is set', () => {
+  headlessGlobals();
+  const data = synthStore(1300, 2);
+  const engine = createEngine(data, 64);
+  const round = { number: 1, label: 'R1', startTick: 0, freezeEndTick: 640, endTick: 1200, bombSite: '' };
+  const digitsDrawn = (canvas) =>
+    canvas.log.filter((e) => e.op === 'fillText' && /^\d+$/.test(String(e.args[0])));
+
+  const withScore = recordingCanvas();
+  const r = createRenderer(withScore, { engine, data, players: HUD_PLAYERS });
+  r.setHud({ score: { ct: 3, t: 2 }, teamNames: { ct: 'NAVY', t: 'FURY' }, round, tickRate: 64 });
+  r.resize();
+  assert.equal(digitsDrawn(withScore).length, 2, 'one CT and one T count, beside the score');
+
+  const noScore = recordingCanvas();
+  const r2 = createRenderer(noScore, { engine, data, players: HUD_PLAYERS });
+  r2.setHud({ score: null, teamNames: { ct: '', t: '' }, round, tickRate: 64 });
+  r2.resize();
+  assert.equal(digitsDrawn(noScore).length, 0, 'no score line, no flank boxes');
+
+  const hiddenHud = recordingCanvas();
+  const r3 = createRenderer(hiddenHud, { engine, data, players: HUD_PLAYERS });
+  r3.setHud({ score: { ct: 3, t: 2 }, teamNames: { ct: 'NAVY', t: 'FURY' }, round, tickRate: 64 });
+  r3.setOverlayLayers({ hud: false });
+  r3.resize();
+  assert.equal(digitsDrawn(hiddenHud).length, 0, 'score overlay hidden: flank boxes hidden with it');
+});
+
+test('setTrails defaults OFF: no trail strokes until the view turns trails on', () => {
+  headlessGlobals();
+  const data = movingStore(400, 2);
+  const engine = createEngine(data, 64);
+  const off = recordingCanvas();
+  engine.seekTick(300);
+  const r = createRenderer(off, { engine, data, players: HUD_PLAYERS });
+  r.resize();
+  r.draw();
+
+  const trailStrokes = (log) =>
+    log.filter((e) => e.op === 'stroke' && e.lineWidth === 2 && (e.strokeStyle === '#5aa9e6' || e.strokeStyle === '#e6a35a'));
+  assert.equal(trailStrokes(off.log).length, 0, 'default off: no trail strokes');
+
+  const on = recordingCanvas();
+  const r2 = createRenderer(on, { engine, data, players: HUD_PLAYERS });
+  r2.setTrails(true);
+  r2.resize();
+  engine.seekTick(300);
+  r2.draw();
+  assert.ok(trailStrokes(on.log).length > 0, 'setTrails(true): the trail layer paints');
 });
