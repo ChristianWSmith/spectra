@@ -248,6 +248,10 @@ for (const rel of [
   // Identity-preserving card and stats reuse (Replay's cardColumns and
   // statsBySteam): pure, no I/O.
   'reuse.js',
+  // probereport.js is the probe's report sink Replay.svelte arms per engine
+  // (a no-op unless the probe is armed, which the harness never does); it
+  // imports frameprobe.js beside it — copy both or the view graph fails.
+  'probereport.js',
 ]) {
   writeFileSync(join(dir, 'replay', rel), readFileSync(join('src/lib/replay', rel), 'utf8'));
 }

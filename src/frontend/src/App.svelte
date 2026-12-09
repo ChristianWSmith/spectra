@@ -397,13 +397,18 @@
   // __spectraFrameProbe.showHud; while the param was never seen there
   // is no timer and no DOM at all.
   let probeLatched = $state(probeEnabled(firstRoute.query));
+  // The report sink (probereport.js) arms with the latch: frameProbe.armed.
+  frameProbe.armed = probeEnabled(firstRoute.query);
   let probeHud = $state(false);
   let probeLine = $state('');
   // The suspect-marks line (frameprobe marksLine) — the strip's second
   // line; '' hides it (showMarks = false).
   let probeMarks = $state('');
   $effect(() => {
-    if (probeEnabled(route.query)) probeLatched = true;
+    if (probeEnabled(route.query)) {
+      probeLatched = true;
+      frameProbe.armed = true;
+    }
   });
   $effect(() => {
     if (!probeLatched) return; // no ?probe=1 → zero cost, no strip

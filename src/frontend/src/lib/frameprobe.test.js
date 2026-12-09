@@ -20,6 +20,9 @@ import {
   RASTER_SAMPLE_EVERY,
   PHASE_LABELS,
   phaseBucket,
+  TIMELINE_CAP,
+  MARK_EVENT_CAP,
+  PENDING_MARK_CAP,
 } from './replay/frameprobe.js';
 import { parseHash } from './router.js';
 
@@ -565,4 +568,153 @@ test('reset() clears the marks; the showMarks toggle defaults on', () => {
   p.mark('x', 1);
   p.reset();
   assert.equal(p.summarize().marks.length, 0);
+});
+
+// --- timeline (per-tick record, bounded) -------------------------------------
+
+test('timeline: nothing is recorded before the play stamp', () => {
+  let t = 0;
+  const p = createFrameProbe({ now: () => t });
+  t = 10;
+  p.mark('early', 1);
+  p.recordFrame(16);
+  p.recordDraw(2);
+  const snap = p.timelineSnapshot();
+  assert.equal(snap.frames.length, 0);
+  assert.equal(snap.markEvents.events.length, 0);
+});
+
+test('timeline: each rAF tick is an entry carrying the marks since the previous tick', () => {
+  let t = 0;
+  const p = createFrameProbe({ now: () => t });
+  t = 100;
+  p.notePlayStart();
+  t = 110;
+  p.mark('a', 2);
+  p.mark('b'); // count-only
+  t = 116;
+  p.recordFrame(16); // entry 1: t = 16 since play, marks a + b
+  t = 117;
+  p.recordDraw(3);
+  t = 118;
+  p.recordDraw(1.5); // two draw() calls in one tick: summed
+  t = 120;
+  p.mark('c', 1);
+  t = 132;
+  p.recordFrame(16); // entry 2: t = 32, marks c only
+  const { frames } = p.timelineSnapshot();
+  assert.equal(frames.length, 2);
+  assert.deepEqual(frames[0], {
+    t: 16,
+    ms: 16,
+    draw: 4.5,
+    marks: [
+      { name: 'a', ms: 2 },
+      { name: 'b', ms: null },
+    ],
+  });
+  assert.equal(frames[1].t, 32);
+  assert.equal(frames[1].draw, null, 'no draw() in that window: null, not 0');
+  assert.deepEqual(frames[1].marks, [{ name: 'c', ms: 1 }]);
+});
+
+test('timeline: gap ticks are kept with a skip tag, out of the frame series', () => {
+  let t = 0;
+  const p = createFrameProbe({ now: () => t });
+  p.notePlayStart();
+  t = 500;
+  p.recordFrame(300); // resume gap beyond the 250 ms bound
+  const s = p.summarize();
+  assert.equal(s.frames.count, 0, 'the gap is not a frame');
+  assert.equal(s.gaps, 1);
+  const { frames } = p.timelineSnapshot();
+  assert.equal(frames.length, 1);
+  assert.equal(frames[0].skip, 'gap');
+  assert.equal(frames[0].ms, 300);
+});
+
+test('timeline: bounded at TIMELINE_CAP; the overflow is counted, not kept', () => {
+  let t = 0;
+  const p = createFrameProbe({ now: () => t });
+  t = 1;
+  p.notePlayStart();
+  for (let i = 0; i < TIMELINE_CAP + 5; i++) {
+    t += 16;
+    p.recordFrame(16);
+  }
+  const snap = p.timelineSnapshot();
+  assert.equal(snap.frames.length, TIMELINE_CAP);
+  assert.equal(snap.dropped, 5);
+  assert.equal(snap.cap, TIMELINE_CAP);
+  assert.equal(p.summarize().frames.count, TIMELINE_CAP + 5, 'the aggregates still see every frame');
+});
+
+test('timeline: the mark-event log is bounded and stamped relative to play start', () => {
+  let t = 0;
+  const p = createFrameProbe({ now: () => t });
+  t = 1000;
+  p.notePlayStart();
+  t = 1250;
+  p.mark('x', 4);
+  t = 1300;
+  p.mark('y');
+  const { markEvents } = p.timelineSnapshot();
+  assert.deepEqual(markEvents.events, [
+    { t: 250, name: 'x', ms: 4 },
+    { t: 300, name: 'y', ms: null },
+  ]);
+  assert.equal(markEvents.cap, MARK_EVENT_CAP);
+  assert.equal(markEvents.dropped, 0);
+  for (let i = 0; i < MARK_EVENT_CAP + 3; i++) p.mark('z', 1);
+  const after = p.timelineSnapshot().markEvents;
+  assert.equal(after.events.length, MARK_EVENT_CAP);
+  assert.equal(after.dropped, 5, 'overflow counted (2 earlier events + CAP+3 = CAP+5, CAP kept)');
+});
+
+test('timeline: a window with more marks than PENDING_MARK_CAP truncates the list and counts it', () => {
+  let t = 0;
+  const p = createFrameProbe({ now: () => t });
+  p.notePlayStart();
+  for (let i = 0; i < PENDING_MARK_CAP + 4; i++) p.mark('m', 1);
+  t = 16;
+  p.recordFrame(16);
+  const snap = p.timelineSnapshot();
+  assert.equal(snap.frames[0].marks.length, PENDING_MARK_CAP);
+  assert.equal(snap.markOverflow, 4);
+});
+
+test('timeline: a disabled probe records nothing and reads no clock', () => {
+  let reads = 0;
+  const p = createFrameProbe({ now: () => (reads++, 0) });
+  p.notePlayStart();
+  const before = reads;
+  p.enabled = false;
+  p.mark('x', 5);
+  p.recordFrame(16);
+  p.recordDraw(3);
+  assert.equal(reads, before, 'no clock reads while disabled');
+  p.enabled = true;
+  const snap = p.timelineSnapshot();
+  assert.equal(snap.frames.length, 0);
+  assert.equal(snap.markEvents.events.length, 0);
+});
+
+test('timeline: beginSession() and reset() clear it', () => {
+  let t = 0;
+  const p = createFrameProbe({ now: () => t });
+  p.notePlayStart();
+  t = 16;
+  p.mark('x', 1);
+  p.recordFrame(16);
+  assert.equal(p.timelineSnapshot().frames.length, 1);
+  p.beginSession();
+  assert.equal(p.timelineSnapshot().frames.length, 0);
+  assert.equal(p.timelineSnapshot().markEvents.events.length, 0);
+  p.notePlayStart();
+  t = 40;
+  p.mark('y');
+  p.recordFrame(16);
+  p.reset();
+  assert.equal(p.timelineSnapshot().frames.length, 0);
+  assert.equal(p.timelineSnapshot().markEvents.events.length, 0);
 });

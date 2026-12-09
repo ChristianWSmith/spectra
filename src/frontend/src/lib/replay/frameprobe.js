@@ -113,6 +113,18 @@
 //      (`summary()` = the same numbers as an object, `line()` = the
 //      string without logging; a series with no samples prints n/a.)
 //
+// REPORT FILE + SCRIPTED RUN — no human input needed. For an ARMED probe
+// (frameProbe.armed, latched by ?probe=1) probereport.js POSTs the report
+// (summary, timeline, markEvents, environment) at 10 s and 30 s after play
+// start, on exit, on replay close and on beforeunload; the Go sink
+// (src/probesink.go) writes <data dir>/probe/latest.json plus a timestamped
+// copy and prints the path. From the repo root:
+//   make probe-matches                       (recent match ids, read-only)
+//   make probe-run MATCH=<id> [SECS=20]      (build, launch, autoplay,
+//                                             quit SECS s after play start)
+//   then read <dev data dir>/probe/latest.json (make probe-run prints it).
+// See AGENTS.md "Commands".
+
 // PERCENTILE BOOKKEEPING — exact over a capped window (no reservoir, no
 // buckets): count/min/mean/max are incremental EXACT totals over the
 // whole session; p50/p95/p99 are nearest-rank EXACT percentiles over a
@@ -170,6 +182,25 @@
 // `__spectraFrameProbe.rasterEvery = 0` disables the split entirely
 // without touching the rest of the probe.
 
+// TIMELINE — the per-frame record for stall correlation. After the play
+// stamp, every rAF tick (recordFrame call) appends one entry:
+//   { t, ms, draw, marks[, skip] }
+//   t     — ms since play start, at the rAF tick
+//   ms    — the raw rAF gap (same value the frame series sees; a resume
+//           gap or quarantined frame carries skip: 'gap' | 'quarantined'
+//           and is NOT in the frame series)
+//   draw  — summed draw() JS ms that ran after this tick and before the
+//           next (null = no draw call in that window)
+//   marks — the marks that fired since the PREVIOUS tick, as {name, ms}
+//           (ms null for a count-only mark): the work that ran in the
+//           window that ended at this tick, i.e. what preceded the gap.
+// markEvents is the flat log of every mark call after the play stamp:
+// {t, name, ms} with t relative to play start. Both are bounded (TIMELINE_CAP,
+// MARK_EVENT_CAP): entries past the cap are counted in `dropped`, never
+// recorded. Nothing is collected before the play stamp, and a new session
+// (beginSession/reset) clears them. Disabled = the record methods return
+// before any of this runs.
+
 // The percentile window: 4096 samples ≈ 68 s of 60 Hz frames — a
 // 60-second measurement session is fully inside it.
 export const FRAME_PROBE_CAP = 4096;
@@ -184,6 +215,16 @@ export const RASTER_SAMPLE_EVERY = 60;
 // bucket is open-ended. Labels are the line's bucket names.
 export const PHASE_LABELS = ['0-1', '1-3', '3-10', '10+'];
 export const PHASE_EDGES_MS = [1000, 3000, 10000];
+// Timeline bounds (see the TIMELINE header below): one entry per rAF tick
+// after the play stamp, capped — a 60 s session at 60 Hz is ~3600 frames,
+// so the cap is the hard memory bound, not a sampling rate. Mark events
+// (the timestamped log of every mark call after play start) are capped
+// separately; marks fire ~10x per frame in the draw sections.
+export const TIMELINE_CAP = 4000;
+export const MARK_EVENT_CAP = 8000;
+// Marks buffered between two rAF ticks; beyond this a tick's mark list is
+// truncated (counted in timeline.markOverflow, never silently lost).
+export const PENDING_MARK_CAP = 512;
 
 // phaseBucket(ms) — the bucket index of a time since play start, or -1 for
 // a non-finite/negative input (a sample before the stamp is not bucketed).
@@ -311,6 +352,17 @@ export function createFrameProbe({
   // suspect marks: name → { n, after, timed, max, total }. Entries are
   // created on a name's first call only.
   const marks = new Map();
+  // timeline state (see TIMELINE above). pendName/pendMs are the marks
+  // buffered since the last rAF tick (parallel arrays, reused: no
+  // per-mark allocation); lastEntry is the entry draw() ms attach to.
+  const timeline = [];
+  let timelineDropped = 0;
+  let lastEntry = null;
+  const pendName = [];
+  const pendMs = [];
+  let pendOverflow = 0;
+  const markEvents = [];
+  let markEventsDropped = 0;
 
   const touch = (t) => {
     if (firstAt == null) firstAt = t;
@@ -340,6 +392,35 @@ export function createFrameProbe({
     for (const s of phaseFrames) s.clear();
     for (const s of phaseDraws) s.clear();
     playStartAt = null;
+    // The timeline is relative to the play stamp, so it clears with it.
+    timeline.length = 0;
+    timelineDropped = 0;
+    lastEntry = null;
+    pendName.length = 0;
+    pendMs.length = 0;
+    pendOverflow = 0;
+    markEvents.length = 0;
+    markEventsDropped = 0;
+  };
+
+  // timelinePush(t, ms, skip) — one rAF tick → one timeline entry (caller
+  // has checked the probe is enabled). Before the play stamp: nothing.
+  const timelinePush = (t, ms, skip) => {
+    if (playStartAt == null || !(t >= playStartAt)) return;
+    const entry = { t: t - playStartAt, ms, draw: null, marks: [] };
+    if (skip) entry.skip = skip;
+    for (let i = 0; i < pendName.length; i++) {
+      entry.marks.push({ name: pendName[i], ms: pendMs[i] });
+    }
+    pendName.length = 0;
+    pendMs.length = 0;
+    if (timeline.length >= TIMELINE_CAP) {
+      timelineDropped++;
+      lastEntry = null; // draw ms after a dropped tick have no entry
+      return;
+    }
+    timeline.push(entry);
+    lastEntry = entry;
   };
 
   const probe = {
@@ -351,6 +432,9 @@ export function createFrameProbe({
     // The HUD's second line (the suspect marks, marksLine()). Default ON
     // whenever the strip itself is up (?probe=1); false hides only this line.
     showMarks: true,
+    // The ?probe=1 latch (App.svelte sets it): the report sink
+    // (probereport.js) sends only when armed. Default false = no reports.
+    armed: false,
     // Raster-split sampling rate: every rasterEvery-th draw is followed
     // by the forced-sync readback pair (renderer.js draw()). Default
     // RASTER_SAMPLE_EVERY (60 ≈ 1/s at 60 Hz); 0 disables the split
@@ -369,6 +453,7 @@ export function createFrameProbe({
       draws.record(ms);
       const b = phaseOf(t);
       if (b >= 0) phaseDraws[b].record(ms);
+      if (lastEntry !== null) lastEntry.draw = (lastEntry.draw ?? 0) + ms;
     },
 
     // notePlayStart() — called by engine play(). Only the session's FIRST
@@ -401,11 +486,27 @@ export function createFrameProbe({
           marks.set(name, m);
         }
         m.n++;
-        if (playStartAt != null && t >= playStartAt) m.after++;
-        if (typeof ms === 'number' && ms >= 0) {
+        const after = playStartAt != null && t >= playStartAt;
+        if (after) m.after++;
+        const timed = typeof ms === 'number' && ms >= 0;
+        if (timed) {
           m.timed = true;
           m.total += ms;
           if (ms > m.max) m.max = ms;
+        }
+        if (after) {
+          const v = timed ? ms : null;
+          if (pendName.length < PENDING_MARK_CAP) {
+            pendName.push(name);
+            pendMs.push(v);
+          } else {
+            pendOverflow++;
+          }
+          if (markEvents.length < MARK_EVENT_CAP) {
+            markEvents.push({ t: t - playStartAt, name, ms: v });
+          } else {
+            markEventsDropped++;
+          }
         }
       } catch {
         // never throw from instrumentation
@@ -440,6 +541,8 @@ export function createFrameProbe({
     recordFrame(ms) {
       if (!probe.enabled) return;
       const invalid = !(ms >= 0) || ms > gapMaxMs;
+      // timeline: every tick is an entry (see TIMELINE above); the skip tag
+      // says why a tick is absent from the frame series.
       // Raster quarantine: this gap measures [now − ms, now] — the ONLY
       // window that can contain a sampled forced-flush (the probe runs
       // synchronously between two rAFs). A gap starting AFTER the sample
@@ -452,11 +555,13 @@ export function createFrameProbe({
         lastRasterAt = null;
         if (carries && !invalid) {
           rasterQuarantined++;
+          if (playStartAt != null) timelinePush(t, ms, 'quarantined');
           return;
         }
       }
       if (invalid) {
         gaps++;
+        if (playStartAt != null) timelinePush(now(), ms, 'gap');
         return;
       }
       const t = now();
@@ -464,6 +569,7 @@ export function createFrameProbe({
       frames.record(ms);
       const b = phaseOf(t);
       if (b >= 0) phaseFrames[b].record(ms);
+      timelinePush(t, ms, null);
     },
 
     recordLongTask(ms) {
@@ -491,6 +597,22 @@ export function createFrameProbe({
       lastAt = null;
       clearPhases();
       marks.clear();
+    },
+
+    // timelineSnapshot() — the bounded timeline and mark-event log as plain
+    // data (copies: the caller may hold them across further samples).
+    timelineSnapshot() {
+      return {
+        cap: TIMELINE_CAP,
+        dropped: timelineDropped,
+        markOverflow: pendOverflow,
+        frames: timeline.slice(),
+        markEvents: {
+          cap: MARK_EVENT_CAP,
+          dropped: markEventsDropped,
+          events: markEvents.slice(),
+        },
+      };
     },
 
     summarize() {
