@@ -3891,8 +3891,9 @@ import { copyText as copyClipboard } from '../clipboard.js';
               class="btn"
               aria-label={`Camera mode: ${camLabel}`}
               aria-expanded={camOpen}
-              title={S.replay.cameraHelpTitle}
-              onclick={() => (camOpen = !camOpen)}>{camLabel}</button
+              title={`Camera mode: ${camLabel} — ${S.replay.cameraHelpTitle}`}
+              onclick={() => (camOpen = !camOpen)}
+              ><span class="codicon codicon-device-camera-video" aria-hidden="true"></span></button
             >
             <Popover open={camOpen} anchor={camAnchor} onClose={() => (camOpen = false)}>
               <div class="rp-pop rp-cam-pop" role="group" aria-label={S.replay.cameraModeAria}>

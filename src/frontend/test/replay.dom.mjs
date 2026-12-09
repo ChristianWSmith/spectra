@@ -1429,10 +1429,12 @@ check(
     !controls.querySelector('#rp-follow select') && !controls.querySelector('select#rp-follow'),
 );
 check(
-  'camera trigger reads the ACTIVE mode (Smart) and reports collapsed',
-  controls.querySelector('#rp-cam button')?.textContent.trim() === 'Smart' &&
+  'camera trigger is a video-camera icon naming the ACTIVE mode (Smart) and reports collapsed',
+  controls.querySelector('#rp-cam button')?.getAttribute('aria-label') === 'Camera mode: Smart' &&
+    !controls.querySelector('#rp-cam button')?.textContent.trim() &&
+    !!controls.querySelector('#rp-cam button .codicon-device-camera-video') &&
     controls.querySelector('#rp-cam button')?.getAttribute('aria-expanded') === 'false',
-  controls.querySelector('#rp-cam button')?.textContent,
+  controls.querySelector('#rp-cam button')?.outerHTML,
 );
 check(
   'speed trigger reads the current step in the select\'s own "1×" format',
@@ -1440,11 +1442,10 @@ check(
   controls.querySelector('#rp-speed button')?.textContent,
 );
 check(
-  'camera trigger keeps the select\'s title, with no icon class/codicon beside it',
-  !!controls.querySelector('#rp-cam button[title^="Smart keeps every player"]') &&
+  'camera trigger title carries the mode name ahead of the mode help',
+  !!controls.querySelector('#rp-cam button[title^="Camera mode: Smart — Smart keeps every player"]') &&
     !controls.querySelector('.rp-cam-wrap') &&
-    !controls.querySelector('#rp-cam ~ .codicon-device-camera-video') &&
-    !controls.querySelector('#rp-cam .codicon'),
+    !controls.querySelector('#rp-cam ~ .codicon-device-camera-video'),
 );
 // The follow selector hosts with the MODE (only while Follow is armed,
 // exactly where the old <select> sat) — so a fresh replay has no
@@ -1915,9 +1916,9 @@ check(
   !!controls.querySelector('#rp-follow button') && !controls.querySelector('#rp-follow select'),
 );
 check(
-  'camera trigger still reads the chosen mode',
-  controls.querySelector('#rp-cam button')?.textContent.trim() === 'Follow',
-  controls.querySelector('#rp-cam button')?.textContent,
+  'camera trigger still names the chosen mode',
+  controls.querySelector('#rp-cam button')?.getAttribute('aria-label') === 'Camera mode: Follow',
+  controls.querySelector('#rp-cam button')?.getAttribute('aria-label'),
 );
 // Follow must never rest on the "Follow player…" placeholder: with no
 // ?follow= in the route it lands on a real player (slot 0), and a
