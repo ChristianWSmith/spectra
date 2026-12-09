@@ -8,6 +8,7 @@
   import { createLoadState } from '../loadstate.svelte.js';
   import LoadBox from '../components/LoadBox.svelte';
   import * as S from '../strings/index.js';
+  import ConfirmDialog from '../components/ConfirmDialog.svelte';
   import {
     listMetricsPage,
     listMetrics,
@@ -655,8 +656,18 @@
     return m.enabled ? S.builder.toggleOnTitle : S.builder.toggleOffTitle;
   }
 
+  // The one confirmation modal (ConfirmDialog.svelte) gates every metric
+  // delete; cancel, Escape and a backdrop click leave the metric untouched.
+  let confirmDlg = $state(null);
+
   async function removeMetric(m) {
     saveError = '';
+    const ok = await confirmDlg?.ask({
+      title: S.builder.deleteConfirmTitle,
+      message: S.fill(S.builder.deleteConfirmMessage, { name: m.name }),
+      confirmLabel: S.builder.deleteConfirmLabel,
+    });
+    if (!ok) return;
     try {
       await deleteMetric(m.id);
       if (form.id === m.id) newMetric();
@@ -1547,4 +1558,5 @@
   </div>
 
   <RunningMetricsDialog open={runningOpen} onClose={() => (runningOpen = false)} />
+  <ConfirmDialog bind:this={confirmDlg} />
 </div>

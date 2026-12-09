@@ -1924,6 +1924,79 @@ check(
 );
 bindings.handlers.ListMetricsPage = prevMetricsPage;
 
+console.log('P. delete asks first through the shared ConfirmDialog (list row and editor): cancel, Escape and a backdrop click send nothing; a confirmed delete calls DeleteMetric');
+{
+  // The dialog renders into the document, so its lookups go through document.
+  const cfOpen = () => !!document.querySelector('.cf-actions');
+  const cfBtn = (label) => {
+    const bar = document.querySelector('.cf-actions');
+    return bar && [...bar.querySelectorAll('button')].find((b) => b.textContent.trim() === label);
+  };
+  const deleteCalls = () => bindings.calls.filter((c) => c.method === 'DeleteMetric');
+  // The filter state carries over from the earlier sections: start from the
+  // default view (the seeded Custom + Plugin partition) so both user rows list.
+  viewstate.resetViewState();
+  const pr = await mountBuilder();
+  const rowDelete = () => rowNamed(pr, 'adr_avg')?.querySelector('[aria-label="Delete adr_avg"]');
+  click(rowDelete());
+  await sleep(40);
+  check(
+    'row delete opens the ConfirmDialog naming the metric; nothing is deleted yet',
+    cfOpen() &&
+      document.body.textContent.includes('Delete metric?') &&
+      document.body.textContent.includes('"adr_avg"') &&
+      deleteCalls().length === 0,
+    `open=${cfOpen()} calls=${deleteCalls().length}`,
+  );
+  click(cfBtn('Cancel'));
+  await sleep(40);
+  check(
+    'cancel dismisses the prompt, deletes nothing, and the row stays',
+    !cfOpen() && deleteCalls().length === 0 && !!rowNamed(pr, 'adr_avg'),
+    `open=${cfOpen()} calls=${deleteCalls().length}`,
+  );
+  click(rowDelete());
+  await sleep(40);
+  document
+    .querySelector('.dlg-panel')
+    ?.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  await sleep(40);
+  check('Escape dismisses the prompt and deletes nothing', !cfOpen() && deleteCalls().length === 0, `calls=${deleteCalls().length}`);
+  click(rowDelete());
+  await sleep(40);
+  click(document.querySelector('.dlg-back'));
+  await sleep(40);
+  check('a backdrop click dismisses the prompt and deletes nothing', !cfOpen() && deleteCalls().length === 0, `calls=${deleteCalls().length}`);
+  click(rowDelete());
+  await sleep(40);
+  click(cfBtn('Delete'));
+  await sleep(120);
+  check(
+    'a confirmed row delete calls DeleteMetric with the metric id',
+    deleteCalls().length === 1 && deleteCalls()[0].args[0] === 2 && !cfOpen(),
+    JSON.stringify(deleteCalls().map((c) => c.args)),
+  );
+  // The editor's footer delete takes the same gate.
+  click(rowNamed(pr, 'my_kd')?.querySelector('button.bld-row-main'));
+  await sleep(40);
+  const editorDelete = () => pr.querySelector('.bld-actions .btn.danger');
+  click(editorDelete());
+  await sleep(40);
+  check('the editor delete opens the ConfirmDialog and sends nothing yet', cfOpen() && deleteCalls().length === 1, `open=${cfOpen()}`);
+  click(cfBtn('Cancel'));
+  await sleep(40);
+  check('cancel on the editor delete keeps the metric loaded and sends nothing', !cfOpen() && deleteCalls().length === 1 && pr.querySelector('#bld-name')?.value === 'my_kd', `calls=${deleteCalls().length}`);
+  click(editorDelete());
+  await sleep(40);
+  click(cfBtn('Delete'));
+  await sleep(120);
+  check('a confirmed editor delete calls DeleteMetric for the loaded metric', deleteCalls().length === 2 && deleteCalls()[1].args[0] === 3, JSON.stringify(deleteCalls().map((c) => c.args)));
+  await unmount(inst);
+  inst = null;
+  root.remove();
+  root = null;
+}
+
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
 if (inst) await unmount(inst);
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');

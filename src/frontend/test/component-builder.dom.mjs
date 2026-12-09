@@ -15,8 +15,10 @@ import './compile-worker-node.mjs';
 //      a checked source saves, and the saved name is loaded;
 //   E. error display: a refused source's line; a preview that fails while
 //      it runs shows its failure inside the preview's own frame;
-//   F. delete: a refused delete shows its reason in the page's error slot
-//      (dismissible); a delete that succeeds clears the editor;
+//   F. delete: every delete asks through the ConfirmDialog — cancel, Escape
+//      and a backdrop click send nothing; a confirmed refused delete shows its
+//      reason in the page's error slot (dismissible); a confirmed delete that
+//      succeeds clears the editor;
 //   G. viewstate round-trip: the open component survives a remount.
 //
 // Run (from frontend/):  node test/component-builder.dom.mjs
@@ -497,6 +499,13 @@ unmounted();
 
 // --- F. delete -----------------------------------------------------------------
 console.log('F. delete');
+// Every delete asks first through the shared ConfirmDialog (its panel
+// renders into the document, so the lookups go through document).
+const cfOpen = () => !!document.querySelector('.cf-actions');
+const cfBtn = (label) => {
+  const bar = document.querySelector('.cf-actions');
+  return bar && [...bar.querySelectorAll('button')].find((b) => b.textContent.trim() === label);
+};
 COMPONENTS = [{ name: 'Mine', source: OK_SOURCE }];
 bindings.handlers.DeleteComponent = (name) => {
   deleteCalls.push(name);
@@ -506,6 +515,29 @@ await mounted();
 click(rowNamed('Mine', '.cb-yours'));
 await settle(10);
 click(q('.cb-delete'));
+await settle(10);
+check(
+  'delete asks first: the ConfirmDialog names the component and sends nothing yet',
+  cfOpen() && document.body.textContent.includes('Delete component?') && document.body.textContent.includes('"Mine"') && deleteCalls.length === 0,
+  document.body.textContent.slice(0, 200),
+);
+click(cfBtn('Cancel'));
+await settle(10);
+check('cancel dismisses the prompt, sends no delete, and keeps the editor', !cfOpen() && deleteCalls.length === 0 && q('#cb-name')?.value === 'Mine', `open=${cfOpen()} calls=${deleteCalls.length}`);
+click(q('.cb-delete'));
+await settle(10);
+const cfPanel = document.querySelector('.dlg-panel');
+cfPanel?.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+await settle(10);
+check('Escape dismisses the prompt and sends no delete', !cfOpen() && deleteCalls.length === 0 && q('#cb-name')?.value === 'Mine', `open=${cfOpen()} calls=${deleteCalls.length}`);
+click(q('.cb-delete'));
+await settle(10);
+click(document.querySelector('.dlg-back'));
+await settle(10);
+check('a backdrop click dismisses the prompt and sends no delete', !cfOpen() && deleteCalls.length === 0, `open=${cfOpen()} calls=${deleteCalls.length}`);
+click(q('.cb-delete'));
+await settle(10);
+click(cfBtn('Delete'));
 await settle(10);
 check('a refused delete names the placement', alertIn('.cb-action-error').includes('placed on the Match view'), alertIn('.cb-action-error'));
 check('the refused component stays open', q('#cb-name')?.value === 'Mine');
@@ -517,11 +549,15 @@ bindings.handlers.DeleteComponent = (name) => {
   COMPONENTS = COMPONENTS.filter((c) => c.name !== name);
   return null;
 };
+deleteCalls.length = 0;
 click(q('.cb-delete'));
 await settle(10);
-check('a delete that succeeds sends the name', deleteCalls.at(-1) === 'Mine', JSON.stringify(deleteCalls));
+click(cfBtn('Delete'));
+await settle(10);
+check('a confirmed delete that succeeds sends the name', deleteCalls.at(-1) === 'Mine' && deleteCalls.length === 1, JSON.stringify(deleteCalls));
 check('the editor clears after a delete', q('#cb-name')?.value === '');
 check('the deleted component leaves the list', !rowNamed('Mine', '.cb-yours'));
+check('the confirm prompt is gone after a confirmed delete', !cfOpen());
 unmounted();
 
 // --- G. viewstate round-trip -------------------------------------------------------
