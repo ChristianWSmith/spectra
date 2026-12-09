@@ -95,6 +95,8 @@ const (
 	// The replay-audio starting mutes (mute_voice, mute_guns, mute_utility, mute_c4,
 	// mute_announcer, mute_footsteps; booleans, footsteps default true) are frontend-owned
 	// too: every replay opens with them, and Settings writes them.
+	// The Library's dismissed import-problem mark (library_problems_dismissed: {id, at})
+	// is frontend-owned too: read and written through the kvstore service (importproblems.js).
 )
 
 // prefsFilename returns the path of the on-disk prefs file, creating the

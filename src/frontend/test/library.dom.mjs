@@ -1168,10 +1168,10 @@ check(
 );
 
 {
-  // Recent import problems — dismiss (owner, 2026-11-17): session-
-  // transient plain view state (Match's warningsDismissed pattern — no
-  // pref, no URL, no registry), and a NEW problem re-shows the panel so
-  // a later error is never silently muted. The main ListJobs stub
+  // Recent import problems — dismiss (owner, 2026-11-17; persisted
+  // 2026-12-08): the dismissal is the kvstore pref library_problems_dismissed,
+  // so it survives a restart, and a NEW problem still re-shows the panel,
+  // listing only the problems not yet dismissed. The main ListJobs stub
   // carries no failed job, so this block scripts its own snapshots and
   // restores the stub after.
   const prevJobsD = bindings.LibraryService.ListJobs;
@@ -1220,15 +1220,22 @@ check(
   );
   click(x);
   await sleep(20);
-  check('dismiss hides the panel (session-transient view state)', !panel());
+  check('dismiss hides the panel', !panel());
+  const saved = bindings.calls.filter((c) => c.method === 'SetPref' && c.args[0] === 'library_problems_dismissed');
+  const mark = saved.length ? saved[saved.length - 1].args[1] : null;
+  check(
+    'dismiss persists the mark (highest dismissed job id + its creation time), not a session flag',
+    !!mark && mark.id === 16 && mark.at === Date.parse('2026-01-05T00:00:05Z'),
+    JSON.stringify(mark),
+  );
   const failedJob2 = { ...failedJob, id: 17, path: '/imports/corrupt.dem' };
   bindings.LibraryService.ListJobs = withJobs([failedJob, failedJob2]);
   fire('spectra:library-changed');
   await sleep(80);
   const p2 = panel();
   check(
-    'a NEW import problem re-shows a dismissed panel (never silently muted)',
-    !!p2 && p2.textContent.includes('corrupt.dem'),
+    'a NEW import problem re-shows the panel (never silently muted), listing only the undismissed one',
+    !!p2 && p2.textContent.includes('corrupt.dem') && !p2.textContent.includes('broken.dem'),
     p2 ? p2.textContent.replace(/\s+/g, ' ').slice(0, 120) : 'still dismissed',
   );
   // Baseline for the sections below: the original job snapshot (no
