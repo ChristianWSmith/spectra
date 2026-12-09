@@ -179,7 +179,14 @@ const promptSrc = readFileSync('src/lib/components/MapPackPrompt.svelte', 'utf8'
   .replace("from '../strings/index.js'", `from '${pathToFileURL('src/lib/strings/index.js').href}'`);
 const mapChoicesSrc = readFileSync('src/lib/components/MapChoices.svelte', 'utf8')
   .replace("'../services.js'", "'./services-stub.js'")
-  .replace("from '../strings/index.js'", `from '${pathToFileURL('src/lib/strings/index.js').href}'`);
+  .replace("'../listnav.js'", `'${pathToFileURL('src/lib/listnav.js').href}'`)
+  .replace("from '../strings/index.js'", `from '${pathToFileURL('src/lib/strings/index.js').href}'`)
+  .replace("'./Popover.svelte'", "'./popover-bundle.js'");
+svelteCompile(
+  readFileSync('src/lib/components/Popover.svelte', 'utf8'),
+  'Popover.svelte',
+  join(dir, 'popover-bundle.js'),
+);
 svelteCompile(mapChoicesSrc, 'MapChoices.svelte', join(dir, 'mapchoices-bundle.js'));
 svelteCompile(
   promptSrc.replace("'./MapChoices.svelte'", "'./mapchoices-bundle.js'"),
@@ -509,6 +516,12 @@ click(byShortcut('Active Duty only'));
 await sleep(60);
 check('Active Duty only turns the others off in one call', globalThis.__stub.setMapsCalls[1]?.selected === false && JSON.stringify(globalThis.__stub.setMapsCalls[1].names) === '["de_nuke","de_cbble"]', JSON.stringify(globalThis.__stub.setMapsCalls));
 check('back to three selected', line().textContent.includes('Maps: 3 selected'), line().textContent);
+// The popover floats: Escape closes it and leaves the dialog open (the Dialog's own Escape would dismiss it).
+check('the popover takes focus when it opens', document.activeElement?.id === 'maps-choice-panel');
+document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+await sleep(20);
+check('Escape closes the popover (aria-expanded false)', line().getAttribute('aria-expanded') === 'false' && $('.maps-panel').length === 0);
+check('Escape leaves the dialog open', open());
 
 console.log('M. zero selected disables Read and says why');
 globalThis.__stub = allPresent();

@@ -478,10 +478,13 @@ settSrc = rewrite(settSrc, '../components/PluginBuildDialog.svelte', './plugindi
 svelteCompile(
   readFileSync('src/lib/components/MapChoices.svelte', 'utf8')
     .replace("from '../services.js'", `from '${fileURL('src/lib/services.js')}'`)
-    .replace("from '../strings/index.js'", `from '${fileURL('src/lib/strings/index.js')}'`),
+    .replace("from '../listnav.js'", `from '${fileURL('src/lib/listnav.js')}'`)
+    .replace("from '../strings/index.js'", `from '${fileURL('src/lib/strings/index.js')}'`)
+    .replace("from './Popover.svelte'", "from './popover.js'"),
   'MapChoices.svelte',
   join(dir, 'mapchoices.js'),
 );
+svelteCompile(readFileSync('src/lib/components/Popover.svelte', 'utf8'), 'Popover.svelte', join(dir, 'popover.js'));
 settSrc = rewrite(settSrc, '../components/MapChoices.svelte', './mapchoices.js');
 // The load state (a runes module) and the shell (a component) the view imports, compiled beside it.
 writeFileSync(join(dir, 'loadstate.svelte.js'), compileModule(readFileSync('src/lib/loadstate.svelte.js', 'utf8'), { filename: 'loadstate.svelte.js', generate: 'client' }).js.code);
