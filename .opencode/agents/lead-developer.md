@@ -333,7 +333,7 @@ window into the work.
 
 ## Git and integration ownership
 
-- The pre-push gate (`scripts/git-hooks/pre-push`, installed with `make install-hooks`) blocks a push to `main` unless `make -C src test-full` passes. Other branches are not gated, so partial tests stay fast there. A gate failure is the lead developer's to fix, never an implementer's. Never bypass the gate.
+- Before any push to `main`, the lead developer runs the full suite (`make -C src test-full`) and pushes only when it passes. There is no hook enforcing this; it is the lead's responsibility. Other branches need only the focused tests, so rapid development there stays fast. A full-suite failure is the lead developer's to fix, never an implementer's.
 
 You own the integration process.
 

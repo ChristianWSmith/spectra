@@ -46,7 +46,6 @@ make artifact       # produce the release asset the updater downloads for this O
 make artifact-name  # print that asset's name (CI uses it for the artifact name)
 make deps           # ensure dev toolchain: wails3 CLI at go.mod's pin, Node 22+
 make linux-deps     # apt install GTK4 + WebKitGTK 6.0 build deps (Linux only)
-make install-hooks  # once per clone: pre-push gate runs make test-full before any push to main (other branches are not gated)
 make cs2find ARGS='find --prefix sounds/weapons/c4/'  # in-repo dev tool (read-only VPK search/decode; cs2find --help)
 make deep-clean CONFIRM=1   # DESTRUCTIVE: wipes the dev instance's data+config+cache dirs (library DB included); add PERSONAL=1 for the personal install; prints a dry-run listing and refuses without CONFIRM=1 or while spectra runs
 ```
