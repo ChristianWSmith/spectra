@@ -403,7 +403,67 @@ export function seekTargetTick(rounds, fromTick, delta) {
   if (!Number.isFinite(fromTick) || !Number.isFinite(delta) || delta === 0) {
     return fromTick + delta;
   }
+  return walkLiveTicks(freezeWindows(rounds), fromTick, delta);
+}
+
+// loopAroundSkippingFreeze — the quick loop's window around `tick` with
+// skip-freeze ON: `halfTicks` of LIVE time on each side of the playhead,
+// so the window always spans 2×halfTicks of live play. Freeze windows
+// are zero-length (the same rule seekTargetTick uses), and the backward
+// side never reaches past the live start of the round the playhead is in
+// (its freeze end — the previous round's play is not this round's), so
+// backward distance that cannot be spent is added to the forward side,
+// and forward distance that cannot be spent (the stream's last tick,
+// `lastTick`) is added to the backward side. A playhead inside a freeze
+// is first moved to that freeze's end (the live start it would land on).
+// Owner example: the playhead on the first live tick of a round gets
+// [start, start + 2×halfTicks] of that round, not a window shoved back
+// into the freeze. Returns { from, to } in ticks (to is inclusive of
+// the forward budget; the caller clamps to frames as before).
+export function loopAroundSkippingFreeze(rounds, tick, halfTicks, lastTick = Infinity) {
+  if (!Number.isFinite(tick) || !Number.isFinite(halfTicks) || halfTicks <= 0) {
+    return { from: tick, to: tick };
+  }
   const wins = freezeWindows(rounds);
+  // The live floor: the end of the latest window starting at/before tick
+  // (this round's live start), or 0 when no round precedes the playhead.
+  let floor = 0;
+  let at = tick;
+  for (const w of wins) {
+    if (w.start > tick) break;
+    if (tick < w.end) at = w.end; // inside a freeze: the live start it lands on
+    floor = w.end;
+  }
+  // Live ticks between a and b (a ≤ b): the span less any freeze overlap.
+  const live = (a, b) => {
+    if (!(b > a)) return 0;
+    let frozen = 0;
+    for (const w of wins) {
+      if (w.end <= a) continue;
+      if (w.start >= b) break;
+      frozen += Math.min(b, w.end) - Math.max(a, w.start);
+    }
+    return b - a - frozen;
+  };
+  const total = 2 * halfTicks;
+  const availBack = live(Math.min(floor, at), at);
+  const availFwd = Number.isFinite(lastTick) ? live(at, Math.max(at, lastTick)) : Infinity;
+  // Split the total: backward takes up to half (what is spendable), forward
+  // takes what it can, and backward absorbs any forward shortfall (the
+  // stream end) — never more than its own spendable distance.
+  let back = Math.min(halfTicks, availBack);
+  let fwd = Math.min(total - back, availFwd);
+  back = Math.min(total - fwd, availBack);
+  const from = walkLiveTicks(wins, at, -back);
+  const to = walkLiveTicks(wins, at, fwd);
+  return { from, to };
+}
+
+// walkLiveTicks — the ONE freeze-zero walk over a merged window list
+// (freezeWindows output): seekTargetTick and loopAroundSkippingFreeze both
+// spend their budget through it, so the two can never disagree.
+function walkLiveTicks(wins, fromTick, delta) {
+  if (delta === 0) return fromTick;
   if (delta < 0) {
     let rem = -delta;
     let pos = fromTick;

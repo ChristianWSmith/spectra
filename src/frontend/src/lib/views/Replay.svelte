@@ -117,7 +117,7 @@
   import { toCSV } from '../csv.js';
   import { chatClock, chatTag, prettyJson, fmtClock, parseClock, tickSeconds, normTickRate, fmtBytes } from '../fmt.js';
   import { playerSideAt, teamNames as neutralTeamNames } from '../teams.js';
-  import { isCounted, roundAtTick, roundStartTick, roundIndexLabel, scoreThrough } from '../rounds.js';
+  import { isCounted, roundAtTick, roundStartTick, roundIndexLabel, scoreThrough, loopAroundSkippingFreeze } from '../rounds.js';
   import { isSteam, entrySeed, entrySeedPlan, LOOP_SECS } from '../nav.js';
   // Keep-alive resume rule (the mini-player dock): THE one predicate for
   // "leaving should remember this as a play-on-return" — see keepalive.js.
@@ -2947,12 +2947,20 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // loopAroundTicks — THE one in-session derivation of the loop-length
   // window AROUND a tick, in TICKS: ± LOOP_SECS at the match tick rate,
   // the `from` side floored at 0 (a negative bound is never legal — the
-  // same clamp as nav.entryLoopAround). Both armLoopAroundTick (bounds →
-  // arm) and armLoopAroundSeek (the landing = this window's START) read
-  // it — the frame clamping stays in armLoopAroundTick, where it belongs.
+  // same clamp as nav.entryLoopAround). With skip-freeze ON the window is
+  // LIVE time (rounds.js loopAroundSkippingFreeze): freeze time is not
+  // counted, so a ±LOOP_SECS loop started on a round's first live tick
+  // still covers that round's first 10 s instead of reaching back into
+  // the freeze. Both armLoopAroundTick (bounds → arm) and
+  // armLoopAroundSeek (the landing = this window's START) read it — the
+  // frame clamping stays in armLoopAroundTick, where it belongs.
   function loopAroundTicks(tick) {
     const tr = normTickRate(meta?.tickRate);
     const half = LOOP_SECS * tr;
+    if (uiSkipFreeze) {
+      const lastTick = data?.frames ? data.ticks[data.frames - 1] : Infinity;
+      return loopAroundSkippingFreeze(rounds, tick, half, lastTick);
+    }
     return { from: Math.max(0, tick - half), to: tick + half };
   }
 
