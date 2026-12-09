@@ -2360,9 +2360,20 @@ at the end of the section.
   forms — full (left-click), lob/short (right-click), medium (both buttons;
   two orders give a longer L→R and shorter R→L medium), plus jump-throw,
   and run-throw: **player movement velocity is added to the grenade's
-  initial velocity** (running forward throws further/flatter). None of this
-  is recorded in the demo — a stored throw type would have to be INFERRED
-  from the projectile's first position samples, never asserted.
+  initial velocity** (running forward throws further/flatter). The DEMO
+  DOES RECORD the strength: the held grenade's weapon entity carries
+  `m_flThrowStrength` (1 = left click, 0 = right click, strictly between =
+  middle). Measured on golden de_nuke, 440 throws, read in the last
+  FrameDone before the projectile is created (at the event the weapon may
+  be gone): 1 → 407, 0 → 19, between (0.46–0.52) → 14. The same frame's
+  thrower pawn gives, for those 440: crouch 8 (`Flags().Ducking()` and
+  `m_pMovementServices.m_flDuckAmount ≠ 0` agree), airborne 47, horizontal
+  speed still (exactly 0) 73, walking (≤ 130 u/s) 69, running 298, and a
+  direction relative to view yaw (f 350, fl 7, l 1, bl 1, b 6, br 1, r 1,
+  fr 0; none for the 73 still). `Player.Velocity()` reads exactly 0 until
+  the parser has tracked a player on demos without networked velocity
+  (demoinfocs' lazy tracking), so speed is differenced from the thrower's
+  own consecutive origins over the real tick gap instead.
   SMOKE VOLUME: the cloud releases "instantly after a very short fuse
   time" that starts ONLY on landing (never midair — so a smoke's
   `smokegrenade_detonate` position ≈ its rest position). The volume

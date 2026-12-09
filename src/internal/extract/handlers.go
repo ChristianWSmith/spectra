@@ -1,8 +1,6 @@
 package extract
 
 import (
-	"math"
-
 	demoinfocs "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
@@ -401,8 +399,10 @@ func registerHandlers(p *demoinfocs.Parser, a *agg) {
 		}
 		key, name, _, _ := participantRow(e.Projectile.Thrower, newRemap(p.GameState()))
 		weapon := "Unknown"
+		eq := common.EqUnknown
 		if e.Projectile.WeaponInstance != nil {
 			weapon = eventWeaponName(e.Projectile.WeaponInstance)
+			eq = e.Projectile.WeaponInstance.Type
 		}
 		var px, py, pz *float64
 		if e.Projectile.Entity != nil {
@@ -417,16 +417,8 @@ func registerHandlers(p *demoinfocs.Parser, a *agg) {
 		if e.Projectile.Entity != nil {
 			entity = e.Projectile.Entity.ID()
 		}
-		a.grenadeThrown(p.GameState().IngameTick(), key, name, entity, weapon, px, py, pz)
-		// The thrower's release-time state — the inferred throw form's
-		// second input (throwform.go): airborne (jump throw) and
-		// horizontal speed (a run-throw ADDS the player's velocity to
-		// the grenade's, CS2.md). A thrower the demo did not transmit
-		// records nothing: unknown is never read as "standing".
-		if entity > 0 && e.Projectile.Thrower != nil {
-			v := e.Projectile.Thrower.Velocity()
-			a.noteThrowerState(entity, e.Projectile.Thrower.IsAirborne(), math.Hypot(v.X, v.Y))
-		}
+		tick := p.GameState().IngameTick()
+		a.grenadeThrown(tick, key, name, entity, weapon, px, py, pz, a.throwFacts(key, tick, eq))
 	})
 
 	// ---- drops (weapon_drop / weapon_pickup) ----
@@ -459,6 +451,8 @@ func registerHandlers(p *demoinfocs.Parser, a *agg) {
 		// controlled pawn and noted under the controlling human's key
 		// (the death-drop util rule keys the victim of a later kill —
 		// which during a takeover is the human).
+		tick := p.GameState().IngameTick()
+		tickRate := p.TickRate()
 		targetBuf = appendTargets(targetBuf[:0], p.GameState().Participants().Playing(), demoinfocsControls)
 		for _, t := range targetBuf {
 			if !t.pawn.IsAlive() {
@@ -466,6 +460,9 @@ func registerHandlers(p *demoinfocs.Parser, a *agg) {
 			}
 			if w := t.pawn.ActiveWeapon(); w != nil && isUtilityEquipment(w.Type) {
 				a.noteHeldUtil(playerKey(t.identity), wepName(w))
+				if h, ok := readHeldGrenade(t.pawn, w, tick); ok {
+					a.noteHeldGrenade(playerKey(t.identity), h, tickRate)
+				}
 			}
 		}
 		// The control edge: one pass over EVERY participant (All, not
