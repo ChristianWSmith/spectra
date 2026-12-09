@@ -4,12 +4,12 @@
   import { StatCard, CardPile } from 'spectra/helpers';
   import { verdictRanks, winnerTeamKey } from 'spectra/helpers';
   // The Economy overview cards (the Economy overview sub-tab, under the curve): one paired card per buy
-  // class (Pistol, Eco, Hero, Force, Full buy), each with a win-rate bar per team, then the favourite and
-  // underdog win rates of the decided rounds. The buy-class values read the stored team-keyed buy-class
-  // metrics (team_buy_class_*, dim = class): the bar is the team's win rate in that class, with its
-  // A class with no stored value shows a dash for each team. The favourite and underdog rates
-  // are split per team (CR3-030): each team's wins as favourite (or underdog) over its rounds as favourite
-  // (or underdog), from the economy rows with the curve's own upset logic (verdictRanks in econ.js).
+  // class (Pistol, Eco, Hero, Force, Full buy), each with a win-rate bar per team, then, on a line of
+  // their own, the favourite, underdog and even win rates of the decided rounds. The buy-class values
+  // read the stored team-keyed buy-class metrics (team_buy_class_*, dim = class): the bar is the team's
+  // win rate in that class. A class with no stored value shows a dash for each team. The role rates are
+  // split per team (CR3-030): each team's wins in the role over its rounds in the role, from the economy
+  // rows with the curve's own verdict logic (verdictRanks in econ.js).
   const BUY_CARDS = [
     { key: 'pistol', label: S.economy.classPistol, dim: 'pistol' },
     { key: 'eco', label: S.economy.classEco, dim: 'eco' },
@@ -71,38 +71,44 @@
   }
   const percentText = (v) => fmtMetric(v, 'percent');
 
-  // Each team's rounds as favourite and as underdog, and its wins in each role (CR3-030). A team is the
-  // favourite in a decided round when its buy class ranks above the other's, the underdog when below; an
-  // even buy has neither. Keyed by the team's final side ('ct' | 't').
+  // Each team's rounds (n) and wins (won) in each role (CR3-030). A decided round (a winner, both buy
+  // classes known) is a favourite round for the team whose class ranks above the other's, an underdog
+  // round for the lower one, and an even round for both when the classes are equal. Keyed by the team's
+  // final side ('ct' | 't') and the role ('fav' | 'und' | 'even').
   const teamRoles = $derived.by(() => {
-    const out = { ct: { fav: 0, favWon: 0, und: 0, undWon: 0 }, t: { fav: 0, favWon: 0, und: 0, undWon: 0 } };
+    const zero = () => ({ fav: { n: 0, won: 0 }, und: { n: 0, won: 0 }, even: { n: 0, won: 0 } });
+    const out = { ct: zero(), t: zero() };
     for (const r of rows) {
       const rr = verdictRanks(r);
-      if (!rr || rr[0] === null || rr[1] === null || rr[0] === rr[1]) continue;
+      if (!rr || rr[0] === null || rr[1] === null) continue;
       const won = winnerTeamKey(src.rounds, src.sideSwitches, r.round, r.winner);
       const ctTeam = winnerTeamKey(src.rounds, src.sideSwitches, r.round, 'ct');
       if (!won || !ctTeam) continue;
       const tTeam = ctTeam === 'ct' ? 't' : 'ct';
+      if (rr[0] === rr[1]) {
+        out[ctTeam].even.n += 1;
+        out[tTeam].even.n += 1;
+        out[won].even.won += 1;
+        continue;
+      }
       const ctRank = r.winner === 'ct' ? rr[0] : rr[1];
       const tRank = r.winner === 'ct' ? rr[1] : rr[0];
       const fav = ctRank > tRank ? ctTeam : tTeam;
       const und = fav === ctTeam ? tTeam : ctTeam;
-      out[fav].fav += 1;
-      if (won === fav) out[fav].favWon += 1;
-      out[und].und += 1;
-      if (won === und) out[und].undWon += 1;
+      out[fav].fav.n += 1;
+      if (won === fav) out[fav].fav.won += 1;
+      out[und].und.n += 1;
+      if (won === und) out[und].und.won += 1;
     }
     return out;
   });
 
-  // A rate card's bars: one row per team, its wins over its rounds in the role, scaled to the full bar. A
-  // team with no round in the role shows a dash and an empty bar.
+  // A rate card's bars: one row per team, its wins over its rounds in the role ('fav' | 'und' | 'even'),
+  // scaled to the full bar. A team with no round in the role shows a dash and an empty bar.
   function rateBars(role) {
     return ['ct', 't'].map((team) => {
       if (src.pending) return { team, read: { state: 'pending', value: null, error: '' }, ...barRow(null), title: '' };
-      const c = teamRoles[team];
-      const n = role === 'fav' ? c.fav : c.und;
-      const won = role === 'fav' ? c.favWon : c.undWon;
+      const { n, won } = teamRoles[team][role];
       const v = n > 0 ? won / n : null;
       return {
         team,
@@ -125,11 +131,14 @@
   const rateCards = $derived([
     { key: 'favorite', label: S.economy.cardFavoriteWinLabel, bars: rateBars('fav'), title: S.economy.cardFavoriteWinDoc },
     { key: 'underdog', label: S.economy.cardUnderdogWinLabel, bars: rateBars('und'), title: S.economy.cardUnderdogWinDoc },
+    { key: 'even', label: S.economy.cardEvenWinLabel, bars: rateBars('even'), title: S.economy.cardEvenWinDoc },
   ]);
 </script>
 
 <CardPile cls="econ-summary">
-  {#each [...buyCards, ...rateCards] as c (c.key)}
+  {#each [buyCards, rateCards] as group, gi (gi)}
+    {#if gi > 0}<div class="econ-summary-break" aria-hidden="true"></div>{/if}
+    {#each group as c (c.key)}
     {#snippet buyValue()}
       <span class="pair-bars">
         {#each c.bars as t (t.team)}{' '}
@@ -145,6 +154,7 @@
       </span>
     {/snippet}
     <StatCard label={c.label} value="" valueSlot={buyValue} title={c.title} cls="no-drill" />
+    {/each}
   {/each}
 </CardPile>
 
@@ -187,6 +197,13 @@
   .pair-num {
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
+  }
+  /* The line break between the buy-class cards and the role cards: a full-width zero-height item. */
+  .card-pile > .econ-summary-break {
+    flex: 1 0 100%;
+    max-width: none;
+    height: 0;
+    margin: 0;
   }
   /* The pending marker (a read still in flight): the MetricCell dot, in the CT side colour. */
 </style>

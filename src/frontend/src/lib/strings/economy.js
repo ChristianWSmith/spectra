@@ -26,6 +26,12 @@ export const economy = {
   cardFavoriteWinDoc: "Formula: each team's rounds as favourite (both buy classes known, its class higher) that it won ÷ its rounds as favourite. A percent per team; even buys are left out.",
   cardUnderdogWinLabel: 'Underdog win %',
   cardUnderdogWinDoc: "Formula: each team's rounds as underdog (both buy classes known, its class lower) that it won ÷ its rounds as underdog. A percent per team; even buys are left out.",
+  cardEvenWinLabel: 'Even win %',
+  cardEvenWinDoc: "Formula: each team's rounds with even buy classes (both known, equal) that it won ÷ its even rounds. A percent per team; a round with no verdict is left out.",
+  // The profile economy's role cards (the same favourite, underdog and even rounds, per player).
+  roleFavoriteLabel: 'Favorite',
+  roleUnderdogLabel: 'Underdog',
+  roleEvenLabel: 'Even',
 
   // summary stat cards (label + sub + drill tooltip formula)
   pistolSub: 'pistol wins held next round',
@@ -69,10 +75,10 @@ export const economy = {
   verdictFavorite: "favourite won",
   noRows: "No economy rows for this match.",
   watchRoundSuffix: " from its start in the replay",
-  stripUpset: "upset (underdog won) ·",
+  stripUpset: "underdog won ·",
   cardPistolSub: "pistol wins held next round",
   verdictUnknown: "unknown buy type — neutral",
-  verdictUpset: "upset (underdog won)",
+  verdictUpset: "underdog won",
   curveHeadNetWorth: "Team net worth per round",
   curveHeadEquip: "Equip value per round",
   stripEven: "even buy ·",

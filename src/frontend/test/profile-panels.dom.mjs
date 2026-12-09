@@ -159,6 +159,9 @@ const DEFS = [
   { id: 170, name: 'career_buy_class_win_rate', title: 'Round win % by buy class', scope: 'profile', format: 'percent', partition: 'class', doc: 'buy class doc' },
   { id: 171, name: 'career_buy_class_rounds', title: 'Rounds by buy class', scope: 'profile', format: 'int', partition: 'class', doc: 'buy class rounds doc' },
   { id: 172, name: 'career_buy_class_avg_equip', title: 'Average equipment by buy class', scope: 'profile', format: 'currency', partition: 'class', doc: 'buy class equip doc' },
+  // P6 economy roles: the round win rate and rounds by favourite, underdog and even (dim = role).
+  { id: 301, name: 'career_role_win_rate', title: 'Round win % by favourite, underdog and even', scope: 'profile', format: 'percent', partition: 'role', doc: 'role win doc' },
+  { id: 302, name: 'career_role_rounds', title: 'Rounds by favourite, underdog and even', scope: 'profile', format: 'int', partition: 'role', doc: 'role rounds doc' },
   // Surfaced metrics (PV-01 seeds): one definition each, the formats the stored catalog carries.
   { id: 230, name: 'career_side_kpr', title: 'Kills per round', scope: 'profile', format: 'float2', partition: 'side', doc: 'side kpr doc' },
   { id: 231, name: 'career_side_dpr', title: 'Deaths per round', scope: 'profile', format: 'float2', partition: 'side', doc: 'side dpr doc' },
@@ -288,6 +291,11 @@ const CAREER = [
   { metricId: 172, subjectKey: A, dim: 'eco', value: 1000, valueKey: '', n: 5 },
   { metricId: 172, subjectKey: A, dim: 'full', value: 3000, valueKey: '', n: 8 },
   { metricId: 172, subjectKey: B, dim: 'force', value: 2200, valueKey: '', n: 4 },
+  // P6 economy roles: player A has favourite and underdog rounds, no even row (the dash).
+  { metricId: 301, subjectKey: A, dim: 'favorite', value: 0.5, valueKey: '', n: 4 },
+  { metricId: 301, subjectKey: A, dim: 'underdog', value: 0.25, valueKey: '', n: 4 },
+  { metricId: 302, subjectKey: A, dim: 'favorite', value: 4, valueKey: '', n: 4 },
+  { metricId: 302, subjectKey: A, dim: 'underdog', value: 4, valueKey: '', n: 4 },
   // Surfaced metrics: player A's stored values for the new panel cells (B has none).
   { metricId: 230, subjectKey: A, dim: 'ct', value: 0.8, valueKey: '', n: 10 },
   { metricId: 230, subjectKey: A, dim: 't', value: 0.6, valueKey: '', n: 12 },
@@ -1147,6 +1155,17 @@ console.log('P6. economy (P6): the win rate and rounds per buy class, the no-dat
     JSON.stringify(cells.map((c) => c.querySelector('.pending-dot-nodata') ? 'dot' : text(c.querySelector('.stat-value')))),
   );
   check('economy: the card pile has no heading (the cards are the panel)', !m.target.querySelector('h2'), text(m.target.querySelector('h2')));
+  const roleRows = [...m.target.querySelectorAll('.prof-role-cards .stat-cell')].map((c) => [text(c.querySelector('.field-label')), text(c.querySelector('.stat-value')), text(c.querySelector('.prof-clutch-totals'))]);
+  // Favorite and underdog rates from the stored role rows; the even role has no row, so it is the no-data dot.
+  check(
+    'economy role cards: favourite, underdog and even, in that order; the even card is the no-data dot, never 0%',
+    JSON.stringify(roleRows) === JSON.stringify([
+      ['Favorite', '50%', 'Rounds 4'],
+      ['Underdog', '25%', 'Rounds 4'],
+      ['Even', '', 'Rounds'],
+    ]) && !!m.target.querySelectorAll('.prof-role-cards .stat-cell')[2].querySelector('.pending-dot-nodata'),
+    JSON.stringify(roleRows),
+  );
   m.cleanup();
 }
 {

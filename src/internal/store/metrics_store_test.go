@@ -292,6 +292,8 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	"career_eco_force_win_rate":  {"profile", "percent", ""},
 	"career_buy_class_rounds":    {"profile", "int", ""},
 	"career_buy_class_avg_equip": {"profile", "currency", ""},
+	"career_role_win_rate":       {"profile", "percent", ""},
+	"career_role_rounds":         {"profile", "int", ""},
 	// addendum — the M7 weapon rows (3, profile, partition='weapon') —
 	// plan §8 (M7 row), 2026-11-17: the two columns the golden gate
 	// proved exactly equal to the fold; the damage column escalated,
