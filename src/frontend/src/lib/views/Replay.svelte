@@ -400,6 +400,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
 
   let stageEl = $state(null);
   let canvasEl = $state(null);
+  let bodyEl = $state(null); // .replay-body: the stage + its two team-card columns
   let ready = $state(false); // engine+renderer live (template gate)
   let live = true; // false after unmount — drops late async results
   // Keep-alive resume flag (mini-player dock): recorded on DEACTIVATION —
@@ -2594,6 +2595,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
     // The smart camera frames by the card rule ALONE: a radar hide never
     // changes what it frames (pushRadarPresence is the radar's gate only).
     renderer.setCameraPresence(playerConnected);
+    syncSideInsets();
     renderer.setStateIndex(stateIndex);
     // Tracer rows: the ONE bullet derivation (lib/replay/bullets.js —
     // gun-only, freeze-filtered, `draw` picks the lines) over the
@@ -3059,6 +3061,38 @@ import { copyText as copyClipboard } from '../clipboard.js';
     loopOpen = speedOpen = camOpen = followOpen = volOpen = uiOpen = false;
   }
 
+  // Theater mode floats the two team-card columns over the stage's edges
+  // (style.css: .replay-view.theater .replay-body > .tc-col). The smart
+  // camera must fit in the band they leave open, so syncSideInsets measures
+  // each column (its width + the CSS edge offset) and pushes the pair to the
+  // renderer. Outside theater, or with the cards unmounted (the collapsed
+  // dock), both insets are 0 and the fit is the full canvas again.
+  const THEATER_CARD_EDGE = 8; // px — the .tc-col inset from the stage edge (style.css)
+  function syncSideInsets() {
+    if (!renderer) return;
+    if (!theater || !bodyEl) {
+      renderer.setSideInsets(0, 0);
+      return;
+    }
+    const cols = [...bodyEl.children].filter((c) => c.classList.contains('tc-col'));
+    const insetOf = (col) => (col ? col.offsetWidth + 2 * THEATER_CARD_EDGE : 0);
+    renderer.setSideInsets(insetOf(cols[0]), insetOf(cols[cols.length - 1]));
+  }
+  // Re-measure whenever theater, the card mount (active) or the columns'
+  // own widths change; the observer only exists while theater is on.
+  $effect(() => {
+    const on = theater;
+    const body = bodyEl;
+    void active;
+    syncSideInsets();
+    if (!on || !body) return;
+    const cardObs = new ResizeObserver(() => syncSideInsets());
+    for (const col of body.children) {
+      if (col.classList.contains('tc-col')) cardObs.observe(col);
+    }
+    return () => cardObs.disconnect();
+  });
+
   // setUiLayer — ONE popover row's checkbox (the E3 rework of the old
   // single toggleHud): flips that element's flag and pushes the whole
   // triple (the setDropLayers push pattern — one flag, one push; the
@@ -3502,7 +3536,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
   ];
 </script>
 
-<div class="view replay-view" data-no-animate>
+<div class="view replay-view" class:theater data-no-animate>
   <!-- Main column — the FIRST child of the view (the landmark rail
        joins as its sibling when expanded, so both columns' headers
        share the same top line). Its first line is the top bar: the
@@ -3633,7 +3667,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
           {S.replay.frameMismatchLead} {data.frames}{S.replay.frameMismatchMid} {meta.frames}
         </p>
       {/if}
-      <div class="replay-body">
+      <div class="replay-body" bind:this={bodyEl}>
         <!-- Player-card columns (spec 19): finished-CT LEFT, finished-T
              RIGHT (the grouping is stable across halftime); each column's
              side — and with it the team name color AND every card tint —
