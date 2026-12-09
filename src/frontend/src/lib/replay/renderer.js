@@ -686,6 +686,24 @@ export function smartCamTarget(box, cssW, cssH, cfg = {}) {
   return { cx, cy, s };
 }
 
+// radarDeviceRect — a radar panel's drawn rectangle in DEVICE pixels, as
+// [left, top, right, bottom] integers. geo = { cssW, cssH, cx, cy, s, dpr }
+// (s = the css scale, fit·zoom). Each edge is rounded ONCE from its exact
+// position — css x = cssW/2 + (offsetX − cx)·s, css y = cssH/2 − cy·s, × dpr
+// — and the size is the rounded far edge minus the rounded near edge. Two
+// panels that share a world edge therefore get the SAME rounded device edge:
+// no gap, no overlap, at every scale and fraction (the layered pack's
+// seams). The top edge is common to every panel (the radar layers share one
+// row), so it rounds identically for all of them.
+export function radarDeviceRect(p, { cssW, cssH, cx, cy, s, dpr }) {
+  const y = cssH / 2 - cy * s;
+  const l = Math.round((cssW / 2 + (p.offsetX - cx) * s) * dpr);
+  const r = Math.round((cssW / 2 + (p.offsetX + p.width - cx) * s) * dpr);
+  const t = Math.round(y * dpr);
+  const b = Math.round((y + p.height * s) * dpr);
+  return [l, t, r, b];
+}
+
 // easeValue — one exponential-approach step toward target: the smoothing
 // that keeps smart pan/zoom from ever snapping (the caller clamps dt).
 export function easeValue(cur, target, dt, tau) {
@@ -1513,7 +1531,9 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
   // NOT cached: the grid is a few dozen strokes with no resample to save,
   // and its readiness token ('0' per panel) can never equal a stored radar
   // key, so a stale entry can never serve over a grid frame anyway.
-  const radarCache = { key: null, canvas: null, ctx: null, residue: null, dead: false };
+  // prevKey — the previous draw's key (every draw, hit or miss): a miss is
+  // snapshotted only when the key held still since the frame before it.
+  const radarCache = { key: null, prevKey: null, canvas: null, ctx: null, residue: null, dead: false };
   // PREPARED RADAR LEVELS — each panel's source image resampled ONCE at high
   // quality to the device size it occupies at the current fit (level 0),
   // plus a 2× level for zoomed-in views (capped at the source size). A
@@ -2493,6 +2513,28 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       ),
     );
     cam.zoom = s / cam.fit;
+    // Snap-on-converge: once the remaining move is invisible — under a
+    // quarter DEVICE pixel at the canvas edge AND inside the zoom tolerance —
+    // land exactly on the target. Nothing visible jumps (the step is sub-
+    // pixel), but a paused or static view now holds bitwise-identical
+    // floats, so the radar layer's rounded key stops drifting and hits.
+    // Checked against the target, not against the previous frame, so a
+    // view that is still moving never snaps.
+    const dCx = Math.abs(cam.cx - target.cx);
+    const dCy = Math.abs(cam.cy - target.cy);
+    const dS = Math.abs(s - target.s);
+    const halfDiag = Math.hypot(cssW, cssH) / 2;
+    const snapPx = 0.25 / dpr; // css px
+    if (
+      dCx * target.s <= snapPx &&
+      dCy * target.s <= snapPx &&
+      dS * halfDiag <= snapPx &&
+      dS <= SMART_EPS_ZOOM * Math.max(target.s, 1e-9)
+    ) {
+      cam.cx = target.cx;
+      cam.cy = target.cy;
+      cam.zoom = target.s / cam.fit;
+    }
     smartConverged = camConverged(
       { cx: cam.cx, cy: cam.cy, s: cam.fit * cam.zoom },
       target,
@@ -2589,15 +2631,19 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
   // pixels read (see the cache block by tintCache for the design).
   //   size     — CSS size AND the device-pixel backing store (a dpr change
   //              resizes canvas.width even when the CSS size holds)
-  //   camera   — cx, cy, zoom AND fit (the drawn scale is fit·zoom)
+  //   rects    — each panel's DEVICE-pixel rect (radarPanelRect): the
+  //              quantized geometry drawRadar paints. The raw camera floats
+  //              are NOT in the key: a sub-pixel drift that moves no device
+  //              edge leaves the drawn layer identical, so it must hit.
   //   epoch    — packEpoch: the panels' identity (images, offsets,
   //              extents — bumped by every reproject)
   //   quality  — radarMoving()'s 'h'/'m', the smoothing policy drawRadar
-  //              applies (camSeen only advances inside drawRadar, so this
-  //              pre-draw read is exactly the value drawRadar would use;
-  //              a 'medium' entry is unreachable on the next frame —
-  //              camSeen == cam by then → 'h' → miss → one re-emit at
-  //              'high' → hits from then on, by design)
+  //              applies, but ONLY when a panel draws the direct path
+  //              (an incomplete image, or no offscreen factory): a
+  //              prepared level is drawn at 'low' whatever the camera
+  //              does, so the motion flag must not split its hits. '-'
+  //              otherwise. (camSeen only advances inside drawRadar, so
+  //              this pre-draw read is exactly the value drawRadar uses.)
   //   ready    — per-panel image-readiness token: '0' absent, '1'
   //              complete === false (an async decode still in flight),
   //              '2' ready — a load completing flips the token, so a
@@ -2605,13 +2651,23 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
   //              arrives (the full path re-emits instead).
   function radarLayerKey() {
     let ready = '';
-    for (const p of panels) ready += !p.img ? '0' : p.img.complete === false ? '1' : '2';
+    let rects = '';
+    const s = cam.fit * cam.zoom;
+    for (const p of panels) {
+      ready += !p.img ? '0' : p.img.complete === false ? '1' : '2';
+      if (p.img) rects += `${radarPanelRect(p, s).join(',')};`;
+    }
+    const direct = radarPrep.dead || ready.includes('1');
     return (
-      `${cssW}x${cssH}#${canvas.width}x${canvas.height}` +
-      `#${cam.cx},${cam.cy},${cam.zoom},${cam.fit}` +
-      `#${packEpoch}#${radarMoving() ? 'm' : 'h'}#${ready}`
+      `${cssW}x${cssH}#${canvas.width}x${canvas.height}#dpr${dpr}` +
+      `#${rects}` +
+      `#${packEpoch}#${direct ? (radarMoving() ? 'm' : 'h') : '-'}#${ready}`
     );
   }
+
+  // radarPanelRect — panel p's drawn rectangle at the current camera (see
+  // radarDeviceRect, the pure rounding rule).
+  const radarPanelRect = (p, s) => radarDeviceRect(p, { cssW, cssH, cx: cam.cx, cy: cam.cy, s, dpr });
 
   // blitRadarCache — the cache HIT: clear the visible canvas and paint
   // the cached layer back 1:1. The identity transform matters: the cache
@@ -2710,7 +2766,6 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
   function drawRadar() {
     if (!panels.length) return false;
     const s = cam.fit * cam.zoom;
-    const y = cssH / 2 - cam.cy * s;
     ctx.imageSmoothingEnabled = true;
     // RESAMPLE QUALITY POLICY (approved): 'high' while the camera is
     // settled, 'medium' while it eases/moves (smart ease, follow, a
@@ -2736,14 +2791,22 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     let drew = false;
     for (const p of panels) {
       if (!p.img) continue;
-      const x = cssW / 2 + (p.offsetX - cam.cx) * s;
-      const lvl = preparedRadarLevel(p, s);
+      // Quantized to the device-pixel grid (radarPanelRect): the layer is
+      // then a pure function of the rounded rects, which is what the cache
+      // key reads. ctx carries the dpr transform, so device px ÷ dpr is the
+      // css coordinate that lands exactly on the device edge.
+      const [l, t, r, b] = radarPanelRect(p, s);
+      const x = l / dpr;
+      const y = t / dpr;
+      const w = (r - l) / dpr;
+      const h = (b - t) / dpr;
+      const lvl = preparedRadarLevel(p, r - l);
       if (lvl) {
         ctx.imageSmoothingQuality = 'low';
-        ctx.drawImage(lvl.canvas, x, y, p.width * s, p.height * s);
+        ctx.drawImage(lvl.canvas, x, y, w, h);
       } else {
         ctx.imageSmoothingQuality = policy;
-        ctx.drawImage(p.img, x, y, p.width * s, p.height * s);
+        ctx.drawImage(p.img, x, y, w, h);
       }
       drew = true;
     }
@@ -2760,7 +2823,10 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
   // the image changes (async arrival — an incomplete image never builds),
   // the device pixel ratio changes, or the fit changes (canvas resize).
   // Pan and zoom never invalidate: they only pick the level.
-  function preparedRadarLevel(p, s) {
+  // devW is the panel's DEVICE width as drawn (radarPanelRect), so the level
+  // choice is a function of the quantized rect too — a level switch can never
+  // hide behind an unchanged cache key.
+  function preparedRadarLevel(p, devW) {
     if (radarPrep.dead || p.img.complete === false) return null;
     let prep = p.prep;
     if (!prep || prep.img !== p.img || prep.epoch !== packEpoch || prep.dpr !== dpr || prep.fit !== cam.fit) {
@@ -2774,7 +2840,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       prep = { img: p.img, epoch: packEpoch, dpr, fit: cam.fit, levels };
       p.prep = prep;
     }
-    const need = p.width * s * dpr;
+    const need = devW;
     let lvl = prep.levels[prep.levels.length - 1];
     for (const l of prep.levels) {
       if (l.w + 1 >= need) {
@@ -5597,10 +5663,16 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     // follow re-centre above and BEFORE drawRadar so it reads the same
     // camera/camSeen state drawRadar would paint with.
     const rkey = radarLayerKey();
-    // A MOVING camera misses on the next frame too (its key changes with
-    // every eased step), so copying the layer now buys nothing: only a
-    // settled frame is snapshotted. Read before drawRadar, which records
-    // camSeen and would answer false.
+    // STABLE geometry: this frame's rounded key equals the previous frame's,
+    // so the layer has held still for two frames in a row. Only then is it
+    // worth copying: a layer whose key changes on the next frame would be
+    // a wasted snapshot (every drift frame). Read before drawRadar, and
+    // updated on every draw so "previous" is always the prior frame.
+    const stable = rkey === radarCache.prevKey;
+    radarCache.prevKey = rkey;
+    // missMoving: the camera is easing (radarMoving, the same signal the
+    // resample policy reads); miss: a settled view changed (or a resize /
+    // pack swap). Read before drawRadar, which records camSeen.
     const movingNow = radarMoving();
     let tS = probeStart(); // frameprobe: per-section timers (no-op when off)
     if (radarCache.key === rkey) {
@@ -5609,12 +5681,10 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       blitRadarCache();
       probeEnd('radar.blit', tb);
     } else {
-      // missMoving: the camera is easing (every eased step misses, so this
-      // is the per-frame cost while moving); miss: a settled view changed.
       frameProbe.mark(movingNow ? 'radar.missMoving' : 'radar.miss');
       ctx.clearRect(0, 0, cssW, cssH);
       if (drawRadar()) {
-        if (!movingNow) {
+        if (stable) {
           const ts = probeStart();
           snapshotRadarCache(rkey);
           probeEnd('radar.snapshot', ts);
