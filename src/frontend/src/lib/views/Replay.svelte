@@ -93,7 +93,8 @@
   import { replayStages, onReplayPreloadProgress, dropRejectedReplayPreload } from '../replay/preload.js';
   import { progressive } from '../progressive.js';
   import { loadIconManifest, preloadIcons } from '../replay/icons.js';
-  import { frameProbe } from '../replay/frameprobe.js';
+  import { frameProbe, probeTimed } from '../replay/frameprobe.js';
+  import { reuseIfEqual, mapsShallowEqual } from '../replay/reuse.js';
   import {
     AUDIO_VOL_DEFAULT,
     FOOTSTEPS_VOL_DEFAULT,
@@ -611,7 +612,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // a stale answer that lands after the filter changed.
   function pullFeed(f, job, offset, append, my) {
     return runFeedJob(id, f, job, offset)
-      .then((page) => {
+      .then((page) => probeTimed('feed.commit', () => {
         if (my !== gen) return;
         const prev = feedPages[job.key];
         feedPages = {
@@ -622,7 +623,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
             hasMore: page.hasMore,
           },
         };
-      })
+      }))
       .catch((e) => {
         if (my === gen) feedError = errText(e);
       });
@@ -1573,12 +1574,21 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // derived — it must outlive individual evaluations — and the derived
   // still returns a fresh Map every evaluation, so every card re-renders.
   const statsCursor = createLiveStatsCursor();
+  // The last emitted Map is kept (plain, not reactive): a rebuild whose
+  // content is unchanged returns THE SAME Map, so the cards that read a
+  // steam's stats keep their prop identity on frames the stats did not move.
+  let statsPrev = null;
   const statsBySteam = $derived(
-    liveStatsIncremental(statsCursor, drawNorm, {
+    probeTimed('derive.statsBySteam', () => {
+      const next = liveStatsIncremental(statsCursor, drawNorm, {
       rounds,
       tick: uiTick,
       sideAt: sideAtTick,
       steamIds: players.map((p) => (p && p.steamId != null ? String(p.steamId) : '')),
+      });
+      if (mapsShallowEqual(statsPrev, next)) return statsPrev;
+      statsPrev = next;
+      return next;
     }),
   );
 
@@ -1713,7 +1723,11 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // TeamColumn's keyed each-block simply renders one card fewer (and one
   // more on a reconnect) — no placeholder card, no unmounted-then-
   // remounted row.
-  const cardColumns = $derived.by(() => {
+  // cardCache — the last card object per slot (plain, not reactive). A card
+  // rebuilt with the same content comes back as the SAME object (reuseIfEqual),
+  // so TeamColumn's each-block keeps every unchanged card's item identity.
+  const cardCache = new Map();
+  const cardColumns = $derived.by(() => probeTimed('derive.cardColumns', () => {
     const frame = uiFrame;
     const tick = uiTick;
     const build = (slots, col) =>
@@ -1742,7 +1756,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
           // nor DEAD.
           const sampled = (firstPayloadFrame[slot] ?? -1) >= 0 && frame >= firstPayloadFrame[slot];
           const sid = p.steamId != null ? String(p.steamId) : '';
-          return {
+          const card = reuseIfEqual(cardCache.get(slot), {
             player: players[slot] || {},
             playerColor: colorHexOf(p.color),
             speaking: sid && speakIdx ? speakingAt(speakIdx, sid, tick) : false,
@@ -1774,10 +1788,12 @@ import { copyText as copyClipboard } from '../clipboard.js';
             // Card click → follow/release that slot (the stable-closure
             // handler above — TeamColumn spreads it through).
             onFollow: followHandlerFor(slot),
-          };
+          });
+          cardCache.set(slot, card);
+          return card;
         });
     return { left: build(cardGroups.left, 'left'), right: build(cardGroups.right, 'right') };
-  });
+  }));
 
   // --- Camera mode (ONE dropdown: 'smart' | 'free' | 'follow') --------------
   // 'smart' (the DEFAULT) keeps every alive player + the active bomb on
@@ -2563,11 +2579,60 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // sfx are normally null here; startEngine pushes the real ones).
   function pushPreEngine() {
     renderer?.setStateIndex(stateIndex);
-    renderer?.setBullets(deriveBullets(stateIndex, { ticks: data?.ticks, rounds, tickRate: meta?.tickRate }));
-    sfx?.setBullets(deriveBullets(stateIndex, { ticks: data?.ticks, rounds, tickRate: meta?.tickRate }));
+    // ONE derivation feeds both consumers (same rows, read-only).
+    const bullets = deriveBullets(stateIndex, { ticks: data?.ticks, rounds, tickRate: meta?.tickRate });
+    renderer?.setBullets(bullets);
+    sfx?.setBullets(bullets);
     renderer?.setDecoyPlan(decoyPlanFor());
     sfx?.setDecoyPlan(decoyPlanFor());
     sfx?.setRounds(rounds);
+  }
+
+  // afterFrames(fn) — run fn after two animation frames, so the DOM that the
+  // engine's state change just wrote has been painted before the work runs.
+  // A hidden tab stops rAF, so a 500 ms timer is the backstop. Runs at most
+  // once; callers re-check their own session (live / engine identity).
+  function afterFrames(fn) {
+    let done = false;
+    const run = () => {
+      if (done) return;
+      done = true;
+      fn();
+    };
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => requestAnimationFrame(run));
+    }
+    setTimeout(run, 500);
+  }
+
+  // deferAutoplay(eng) — the first-launch autoplay, started after the first
+  // DOM flush has settled (Svelte's tick, then two frames) instead of inside
+  // startEngine, so the first played frame is not stacked on the mount work.
+  // Same semantics as the synchronous play it replaces:
+  //   - the user pressing play/pause meanwhile wins: any playing change seen
+  //     on the engine cancels the autoplay (the watch is removed either way);
+  //   - a deactivated instance (collapsed dock) is never started: the
+  //     "would have played" record is set, so expanding resumes playback;
+  //   - a torn-down or replaced engine is a no-op (engine identity + live).
+  // engine.play() is idempotent, so an activation resume racing this call
+  // can never double-play.
+  function deferAutoplay(eng) {
+    let userPlayed = false;
+    const offWatch = eng.onChange((st) => {
+      if (st.playing) userPlayed = true;
+    });
+    svelteTick().then(() =>
+      afterFrames(() => {
+        offWatch();
+        if (!live || engine !== eng) return;
+        if (userPlayed) return;
+        if (!active) {
+          wasPlaying = true;
+          return;
+        }
+        probeTimed('engine.play', () => eng.play());
+      }),
+    );
   }
 
   // frameprobe: the startEngine span (pre-play, for reference). The body is
@@ -2650,10 +2715,13 @@ import { copyText as copyClipboard } from '../clipboard.js';
     // gun-only, freeze-filtered, `draw` picks the lines) over the
     // position ticks + rounds already loaded. deriveBullets(null, …)
     // yields [] — always push, so a match without a state stream clears
-    // any rows from a previous push. The sfx engine gets the SAME rows.
-    renderer.setBullets(
+    // any rows from a previous push. The sfx engine gets the SAME array
+    // (sessionBullets, captured by the deferred sfx construction): the
+    // stream is walked once per engine session, never once per consumer.
+    const sessionBullets = probeTimed('bullets.render', () =>
       deriveBullets(stateIndex, { ticks: data.ticks, rounds, tickRate: meta?.tickRate }),
     );
+    renderer.setBullets(sessionBullets);
     // (The decoy plan rides pushWorldToRenderer above — the SAME
     // derivation for both consumers, engine exists now so resolveFrame
     // resolves; always pushed, so a match without decoys/state clears
@@ -2677,7 +2745,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
     renderer.setOverlayLayers({ hud: uiHud.score, feed: uiHud.feed, chat: uiHud.chat });
     renderer.setTrails(uiTrails); // the overlays popover's trails row (off by default)
     renderer.setOverlaysVisible(active);
-    offChange = engine.onChange((st) => {
+    offChange = engine.onChange((st) => probeTimed('onChange.total', () => {
       uiFrame = st.frame;
       uiTick = st.tick;
       uiPlaying = st.playing;
@@ -2703,13 +2771,19 @@ import { copyText as copyClipboard } from '../clipboard.js';
       }
       // setHud carries the score/round payload AND redraws (one draw per
       // engine change — it replaces the plain draw() that lived here).
-      renderer.setHud(hudFor(st.tick));
+      probeTimed('onChange.hud', () => renderer.setHud(hudFor(st.tick)));
       if (recState === 'recording') {
         const done = Math.min(recLenSec, Math.max(0, (st.tick - recStartTick) / recTickRate));
         recElapsed = Math.max(recElapsed, done);
       }
       if (recState === 'recording' && recEndFrame >= 0 && st.frame >= recEndFrame) stopClip();
-    });
+      // svelte.flush: the DOM patch Svelte schedules for this change. Queued
+      // after the state writes above, so it runs once the flush has drained.
+      if (frameProbe.enabled) {
+        const tf = performance.now();
+        queueMicrotask(() => frameProbe.mark('svelte.flush', performance.now() - tf));
+      }
+    }));
     input = attachReplayInput({
       canvas: canvasEl,
       engine,
@@ -2795,7 +2869,10 @@ import { copyText as copyClipboard } from '../clipboard.js';
     // EARLIER (load()'s prime — inside the opening click's activation
     // window) and is adopted here through audioContext.
     const startedEngine = engine;
-    loadSoundManifest().then((sm) => {
+    // The sound engine is built AFTER two frames (afterFrames), so its
+    // construction never lands inside the first played frames. The guards
+    // run again inside: a teardown or unmount before it fires is a no-op.
+    loadSoundManifest().then((sm) => afterFrames(() => probeTimed('sfx.ctor', () => {
       if (!live || engine !== startedEngine || sfx || !sm) return;
       if (!sm.count) {
         closePrimeContext(); // no sounds → the primed context is never adopted
@@ -2822,9 +2899,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
       // Gun cues: bullets.js' ONE derivation of the state stream (the
       // renderer's tracers read the same rows) — guns-only and
       // freeze-filtered upstream, so the sound engine just plays them.
-      sfx.setBullets(
-        deriveBullets(stateIndex, { ticks: data.ticks, rounds, tickRate: meta?.tickRate }),
-      );
+      probeTimed('sfx.bullets', () => sfx.setBullets(sessionBullets));
       sfx.setVolume(uiGunsVol);
       sfx.setUtilityVolume(uiUtilVol);
       sfx.setC4Volume(uiC4Vol);
@@ -2838,7 +2913,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
       sfx.setMuted('c4', uiC4Muted);
       sfx.setMuted('announcer', uiAnnouncerMuted);
       sfx.setMuted('footsteps', uiStepsMuted);
-    });
+    })));
     // Entry position rides the URL — durable and deep-linkable.
     // entrySeed is the ONE resolution (nav.entrySeed → entrySeekTick):
     // ?tick= is the only position SOURCE — the round scope
@@ -2901,7 +2976,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
     //     played") and starts it;
     //   user returns FIRST → active is already true here, so the play
     //     lands exactly like a fresh entry.
-    if (active) engine.play();
+    if (active) deferAutoplay(engine);
   }
 
   function togglePlay() {
