@@ -536,6 +536,20 @@ export function sideFromFlags(flagsByte, finalSide = '') {
   return (b === 1 ? 't' : b === 2 ? 'ct' : '') || finalSide || '';
 }
 
+// aliveCountsBySide — THE per-side alive tally behind the score box's
+// flank counts. `entries` is one {alive, side} per slot at the playhead
+// (side = sideAtFrame, the canonical rule). A dead slot, or one whose
+// side resolves to neither 'ct' nor 't', counts for neither side: no
+// side is ever guessed. Pure; exported for the headless test in
+// src/lib/renderer.test.js.
+export function aliveCountsBySide(entries) {
+  const n = { ct: 0, t: 0 };
+  for (const e of entries) {
+    if (e && e.alive && (e.side === 'ct' || e.side === 't')) n[e.side] += 1;
+  }
+  return n;
+}
+
 function hasPos(l) {
   return l && Number.isFinite(l.x) && Number.isFinite(l.y);
 }
@@ -1191,6 +1205,18 @@ export function hudTeamNames(names, leftSide, rightSide) {
   // only the OTHER column carries a side (two teams: right ct ⇒ left t)
   const leftOnT = leftSide === 't' || rightSide === 'ct';
   return leftOnT ? { ct: right, t: left } : { ct: left, t: right };
+}
+
+// inkOn — the count's ink on a '#rrggbb' fill: near-black on a light
+// fill, white on a dark one (relative luminance, WCAG-style threshold).
+export function inkOn(hex) {
+  const n = parseInt(String(hex).slice(1), 16);
+  const lin = (c) => {
+    const v = c / 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  };
+  const L = 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255);
+  return L > 0.35 ? '#0e1116' : '#ffffff';
 }
 
 // hudTeamSlots — which TEAM each HUD slot holds at the playhead, by team identity: 'a' is the
@@ -4738,6 +4764,87 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     draw();
   }
 
+  // setTrails(on): the player-trail layer's toggle. DEFAULT OFF — a fresh
+  // renderer draws no trails until the view pushes true (the toolbar's
+  // trails switch). Redraws only when the value actually changes.
+  let trailsOn = false;
+  function setTrails(on) {
+    const next = on === true;
+    if (next === trailsOn) return;
+    trailsOn = next;
+    if (drawDirty) return; // the pending frame paints the burst's latest
+    draw();
+  }
+
+  // ALIVE_GAP — px between the score box and each alive-count flank box.
+  // FLANK_R — the flank's corner radius: a count chip, not the 6 px HUD
+  // panel (the panel-box readers key on radius 6; the feed/chat on 4).
+  const ALIVE_GAP = 4;
+  const FLANK_R = 5;
+  // line0IsScore — the score line leads `top` only when the payload has a
+  // score; the flank counts belong to that line and nothing else.
+  function line0IsScore(top) {
+    return !!(hud && hud.score) && top.length > 0 && !!top[0].scoreAnchor;
+  }
+  // hudAliveFlank — the flank boxes' geometry for a box of height bh:
+  // {ct, t} the two alive-count strings (CT left, T right), {font} the
+  // number's font, {w} one SQUARE box width (= bh, so the group's width
+  // is fixed by the score line's height, never by the text). A count is
+  // at most two digits: the font is 0.8·bh, so two monospace digits
+  // (1.2 em) still fit the square. Counts come from the engine at the
+  // playhead (see hudAliveCounts).
+  function hudAliveFlank(bh) {
+    const counts = hudAliveCounts();
+    // The LEFT card column is always team 'a' (the team that finished CT,
+    // hudTeamSlots); it is on CT when the ct slot holds 'a'. The left box
+    // shows that column's CURRENT side's count and tone; the right box the other.
+    const leftSide = (hud.teamSlots || { ct: 'a' }).ct === 'a' ? 'ct' : 't';
+    const rightSide = leftSide === 'ct' ? 't' : 'ct';
+    const font = `bold ${Math.round(bh * 0.8)}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+    return {
+      leftSide,
+      rightSide,
+      left: String(counts[leftSide]),
+      right: String(counts[rightSide]),
+      font,
+      w: bh,
+    };
+  }
+  // hudAliveCounts — alive players per side at the playhead, through the
+  // canonical lerpAt + sideAtFrame reads (the same ones drawPlayers uses).
+  function hudAliveCounts() {
+    if (!store || !(store.frames > 0)) return { ct: 0, t: 0 };
+    const st = engine.state;
+    const entries = [];
+    for (let slot = 0; slot < store.slots.length; slot++) {
+      if (slotPresence && !slotPresence(slot, st.tick)) continue;
+      engine.lerpAt(slot, tmp);
+      entries.push({ alive: tmp.alive, side: sideAtFrame(slot, st.frame) });
+    }
+    return aliveCountsBySide(entries);
+  }
+  // drawFlankBox — one filled box with its centred count. The ink flips
+  // between white and near-black on the fill's luminance so the number
+  // reads on every side tone (incl. the colour-blind palette).
+  function drawFlankBox(x, y, w, h, fill, text) {
+    ctx.fillStyle = fill;
+    ctx.strokeStyle = 'rgba(35, 42, 55, 0.9)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    if (typeof ctx.roundRect === 'function') {
+      ctx.roundRect(x, y, w, h, FLANK_R);
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      ctx.fillRect(x, y, w, h);
+      ctx.strokeRect(x, y, w, h);
+    }
+    ctx.fillStyle = inkOn(fill);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, x + w / 2, y + h / 2);
+  }
+
   function drawHUD(feed) {
     const st = engine.state;
     const tr = engine.tickRate;
@@ -4777,6 +4884,19 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
         // metrics for its centering instead of re-measuring each line.
         let ms = top.map(measureLine);
         let w = boxWidthOf(ms);
+        // The FLANK boxes (alive counts): one square box either side
+        // of the score box, the score line's height. The left box is the
+        // LEFT card column's team: its current side's tone and count (see
+        // hudAliveFlank); the right box the other side. The score line's
+        // own order is untouched.
+        // They exist only beside a score line, so they hide with it.
+        // Their width (one shared width, so the score box stays centred
+        // in a symmetric group) reserves ALIVE_GAP + aliveW on each side
+        // of the C1 bounds below: the group never crosses the top-left
+        // reserve or the feed's gap.
+        const bh = hudBoxHeight(top.length);
+        const flank = line0IsScore(top) ? hudAliveFlank(bh) : null;
+        const flankInset = flank ? ALIVE_GAP + flank.w : 0;
         // C1 — the box lays into the gap the region map leaves: the
         // top-left DOM region's right bound (TOP_LEFT_RESERVE_PX — the
         // theater-exit button's width) on the left, the kill feed's
@@ -4788,8 +4908,8 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
         // `feed` was measured FIRST this frame (killFeedLayout, called
         // by draw() before this); with no feed in scope the stage's own
         // right edge bounds the box.
-        const rightBound = (feed ? feed.left : cssW) - SCORE_FEED_GAP;
-        const leftBound = TOP_LEFT_RESERVE_PX + HUD_PAD;
+        const rightBound = (feed ? feed.left : cssW) - SCORE_FEED_GAP - flankInset;
+        const leftBound = TOP_LEFT_RESERVE_PX + HUD_PAD + flankInset;
         const line = top[0];
         if (w > rightBound - leftBound && line.scoreAnchor && ms[0].segs) {
           // The gap is too narrow for the line: cut the LONGER team
@@ -4815,6 +4935,12 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
         // test pins at every stage width.
         const x = Math.min(Math.max((cssW - w) / 2, leftBound), rightBound - w);
         hudBox(top, x, HUD_PAD, w, 'center', ms);
+        if (flank) {
+          ctx.font = flank.font;
+          drawFlankBox(x - ALIVE_GAP - flank.w, HUD_PAD, flank.w, bh, sideTone()[flank.leftSide], flank.left);
+          drawFlankBox(x + w + ALIVE_GAP, HUD_PAD, flank.w, bh, sideTone()[flank.rightSide], flank.right);
+          ctx.font = '12px ui-monospace, SFMono-Regular, Menlo, monospace';
+        }
       }
     }
   }
@@ -5311,7 +5437,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     // into the static layer).
     drawDoors(st.tick);
     if (store && store.frames > 0) {
-      drawTrails(st.frame);
+      if (trailsOn) drawTrails(st.frame);
       drawGrenades(st.tick);
       // Death X UNDER the bomb layer: the dropped/planted C4 icon and
       // its rings must render ABOVE a victim's X (an X overlapping the
@@ -5397,6 +5523,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     setHud,
     setOverlaysVisible,
     setOverlayLayers,
+    setTrails,
     setIcons,
     setVoices,
     setSlotPresence,
