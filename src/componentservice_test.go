@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ChristianWSmith/spectra/internal/plugin"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
@@ -23,7 +24,7 @@ func TestComponentServiceRefusals(t *testing.T) {
 		{"   ", "<p>x</p>", "a component needs a name"},
 		{"fine", "   ", "a component needs source"},
 		{"match", "<p>x</p>", "built-in component"},
-		{strings.Repeat("n", maxComponentName+1), "<p>x</p>", "at most 60 characters"},
+		{strings.Repeat("n", plugin.MaxComponentName+1), "<p>x</p>", "at most 60 characters"},
 	}
 	for _, c := range cases {
 		if _, err := svc.SaveComponent("", c.name, c.source, ComponentRefs{}); err == nil || !strings.Contains(err.Error(), c.want) {

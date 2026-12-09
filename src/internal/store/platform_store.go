@@ -62,6 +62,9 @@ type PluginMetricDef struct {
 	Expr   string
 	Format string
 	Doc    string
+	// Deps are the metric names the statement reads (its metric() references), the
+	// dependency edges the row carries. The plugin loader gets them from the gate.
+	Deps []string
 }
 
 // metricsTableDDL is the exact coordination contract (see file doc).
@@ -243,6 +246,16 @@ func (s *Store) ReplacePluginMetrics(pluginID string, defs []PluginMetricDef) er
 	if err := s.CheckBuiltinMetricCollisions(defs); err != nil {
 		return err
 	}
+	// The run form is the expanded statement, the same one the save path stores: a macro
+	// metric that ran unexpanded would fail the gate at every run.
+	runs := make([]string, len(defs))
+	for i, d := range defs {
+		run, err := ExpandMetricMacros(d.Expr)
+		if err != nil {
+			return fmt.Errorf("couldn't save the plugin's metrics: %w", err)
+		}
+		runs[i] = run
+	}
 	tx, err := s.db.Begin()
 	if err != nil {
 		return fmt.Errorf("couldn't save the plugin's metrics: %w", err)
@@ -276,12 +289,20 @@ func (s *Store) ReplacePluginMetrics(pluginID string, defs []PluginMetricDef) er
 		return fmt.Errorf("couldn't save the plugin's metrics: %w", err)
 	}
 	defer stmt.Close()
-	for _, d := range defs {
+	for i, d := range defs {
 		if _, err := stmt.Exec(
-			scrub(d.Name), scrub(d.Title), scrub(d.Expr), scrub(d.Expr),
+			scrub(d.Name), scrub(d.Title), scrub(d.Expr), scrub(runs[i]),
 			scrub(d.Format), scrub(d.Doc), scrub(pluginID), time.Now(),
 		); err != nil {
 			return fmt.Errorf("couldn't save the plugin's metrics: %w", err)
+		}
+		// The edges follow the row: an upsert keeps the id, so the old edges are replaced too.
+		var id int64
+		if err := tx.QueryRow(`SELECT id FROM metrics WHERE name = ?`, scrub(d.Name)).Scan(&id); err != nil {
+			return fmt.Errorf("couldn't save the plugin's metrics: %w", err)
+		}
+		if err := replaceMetricDeps(tx, id, d.Deps); err != nil {
+			return err
 		}
 	}
 	if err := tx.Commit(); err != nil {

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
@@ -123,20 +124,18 @@ func rawExists(st *store.Store) RefLookup {
 	}
 }
 
-// CheckRawSave gates a raw statement at save and at the Builder's live
-// check: the gate's statement rules, the scope shape, and every metric()
-// reference resolving to an existing metric. It returns the gate result
-// (touched tables, binds and references) on success. The cycle check needs
-// the saved metric's own name, so the save path runs it separately.
-func CheckRawSave(st *store.Store, expr string) (Gate, *GateError, error) {
-	// The macros expand first: the gate reads the statement that will run, so a macro can
-	// add nothing the gate would not check. Positions in a gate error are offsets into the
-	// expanded statement.
+// CheckStatement is THE metric gate: every path that accepts a raw statement (a save, the
+// Builder's live check, a plugin bundle, a plugin install or enable) runs it, so the four
+// cannot disagree. The macros expand first: the gate reads the statement that will run, so a
+// macro can add nothing the gate would not check. Then GateSQL (statement, binds, and every
+// metric() reference through exists), then the scope shape. Positions in a gate error are
+// offsets into the expanded statement. The returned Gate carries Expanded (the run form).
+func CheckStatement(expr string, exists RefLookup) (Gate, *GateError, error) {
 	expanded, err := store.ExpandMetricMacros(expr)
 	if err != nil {
 		return Gate{}, gateErr(0, "%s", err.Error()), nil
 	}
-	g, perr, err := GateSQL(expanded, rawExists(st), allRawBinds)
+	g, perr, err := GateSQL(expanded, exists, allRawBinds)
 	if err != nil || perr != nil {
 		return Gate{}, perr, err
 	}
@@ -145,6 +144,28 @@ func CheckRawSave(st *store.Store, expr string) (Gate, *GateError, error) {
 		return Gate{}, gateErr(0, "%s", err.Error()), nil
 	}
 	return g, nil, nil
+}
+
+// BuiltinLookup resolves a metric() reference to a built-in metric only. A plugin installs on
+// another machine, where the built-ins ship with the app, so a bundle may read them; a user
+// metric does not travel with the plugin and is refused.
+func BuiltinLookup(st *store.Store) RefLookup {
+	return func(name string) (bool, error) {
+		row, err := st.GetMetricByName(name)
+		if errors.Is(err, store.ErrNotFound) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		return row.Origin == "builtin", nil
+	}
+}
+
+// CheckRawSave gates a statement against the stored catalog: a save and the Builder's live
+// check call it. It is CheckStatement with the catalog as the reference lookup.
+func CheckRawSave(st *store.Store, expr string) (Gate, *GateError, error) {
+	return CheckStatement(expr, rawExists(st))
 }
 
 // RefNames returns the distinct metric names a gate result references, in
@@ -174,22 +195,76 @@ func rewriteRawRefs(expr string, g Gate, ruleVersion int) string {
 	return out
 }
 
-// Validate gates an expression without a catalog (a plugin manifest is
-// checked at install, before any metric row exists): the statement rules
-// and the bind rule. A metric() reference is refused here because there is
-// no catalog to resolve it against, so the install path never needs one.
-func Validate(expr string) *GateError {
-	g, perr, err := GateSQL(expr, func(string) (bool, error) { return false, nil }, allRawBinds)
-	if err != nil {
-		return gateErr(0, "%s", err.Error())
+// MetricNamePattern is the one rule for a metric's name. A plugin manifest, a user save and
+// a built-in seed all pass it: names are column keys, so snake_case-like with a 64-char ceiling.
+const MetricNamePattern = `^[a-z0-9][a-z0-9_-]{0,63}$`
+
+var metricNameRe = regexp.MustCompile(MetricNamePattern)
+
+// ValidMetricName reports whether name satisfies MetricNamePattern.
+func ValidMetricName(name string) bool { return metricNameRe.MatchString(name) }
+
+// BundleMetric is one metric of a plugin bundle, as the bundle gate reads it.
+type BundleMetric struct {
+	Name string
+	Expr string
+}
+
+// BundleCheck is one bundled metric's gate result: the run form the store keeps (the expanded
+// statement) and the metric names it reads (its dependency edges).
+type BundleCheck struct {
+	RunExpr string
+	Deps    []string
+}
+
+// CheckBundle gates every metric of a plugin bundle with CheckStatement. A bundle is installed on
+// its own, so a metric() reference resolves against the bundle's own metric names, or against
+// the built-in metrics (builtin, see BuiltinLookup). Any other reference is refused with the
+// message to include that metric in the bundle. Duplicate names and cycles among the bundled
+// metrics are refused too. The result is in input order.
+func CheckBundle(ms []BundleMetric, builtin RefLookup) ([]BundleCheck, error) {
+	names := make(map[string]bool, len(ms))
+	for _, m := range ms {
+		if !ValidMetricName(m.Name) {
+			return nil, fmt.Errorf("metric %q: name must match %s", m.Name, MetricNamePattern)
+		}
+		if names[m.Name] {
+			return nil, fmt.Errorf("metric %q is listed twice", m.Name)
+		}
+		names[m.Name] = true
 	}
-	if perr != nil {
-		return perr
+	lookup := func(name string) (bool, error) {
+		if names[name] {
+			return true, nil
+		}
+		ok, err := builtin(name)
+		if err != nil {
+			return false, err
+		}
+		if ok {
+			return true, nil
+		}
+		return false, gateErr(0, "reads metric %q, which isn't in this plugin: include that metric in the plugin too (a plugin reads its own metrics and the built-in ones)", name)
 	}
-	if len(g.Refs) > 0 {
-		return gateErr(g.Refs[0].Pos, "a plugin's metric() references can't be checked at install; read the tables directly")
+	out := make([]BundleCheck, len(ms))
+	edges := make(map[string][]string, len(ms))
+	for i, m := range ms {
+		g, perr, err := CheckStatement(m.Expr, lookup)
+		if err != nil {
+			return nil, fmt.Errorf("metric %q: %w", m.Name, err)
+		}
+		if perr != nil {
+			return nil, fmt.Errorf("metric %q: %s", m.Name, perr.Message)
+		}
+		out[i] = BundleCheck{RunExpr: g.Expanded, Deps: RefNames(g)}
+		edges[m.Name] = out[i].Deps
 	}
-	return nil
+	for _, m := range ms {
+		if cycle := FindCycle(m.Name, edges); cycle != nil {
+			return nil, fmt.Errorf("metric %q would reference itself through a cycle (%s); remove one of the references", m.Name, strings.Join(cycle, " -> "))
+		}
+	}
+	return out, nil
 }
 
 // RawScopes enumerates the runs a raw statement needs for one sweep, from

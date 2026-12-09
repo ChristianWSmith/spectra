@@ -137,16 +137,16 @@ func (m *Manager) stateFor(row store.PluginRow) State {
 // provided, copies the manifest into the plugin directory as the installed
 // bundle, records the registry row, and upserts the plugin's metric rows
 // (enabled installs only). Reinstalling keeps the previous enabled state.
-// validateMetricExprs runs the metric gate on every bundled metric so a
-// plugin cannot persist a statement the engine would refuse at save (the
-// structural manifest checks live in manifest.go).
-func validateMetricExprs(man Manifest) error {
+// CheckMetrics runs the shared metric gate (metrics.CheckBundle) on every metric of a bundle, so
+// a plugin cannot persist a statement the engine would refuse at save. Bundle composition and
+// install/enable all call it, with builtin the catalog's built-in lookup (metrics.BuiltinLookup).
+// The result is in manifest order: the run form and dependency edges each stored metric row carries.
+func CheckMetrics(man Manifest, builtin metrics.RefLookup) ([]metrics.BundleCheck, error) {
+	ms := make([]metrics.BundleMetric, 0, len(man.Metrics))
 	for _, d := range man.Metrics {
-		if pe := metrics.Validate(d.Expr); pe != nil {
-			return fmt.Errorf("plugin %q metric %q: %s", man.ID, d.Name, pe.Message)
-		}
+		ms = append(ms, metrics.BundleMetric{Name: d.Name, Expr: d.Expr})
 	}
-	return nil
+	return metrics.CheckBundle(ms, builtin)
 }
 
 func (m *Manager) Install(sourcePath string) (State, error) {
@@ -168,15 +168,16 @@ func (m *Manager) Install(sourcePath string) (State, error) {
 	if err != nil {
 		return State{}, err
 	}
-	if err := validateMetricExprs(man); err != nil {
-		return State{}, err
+	checks, err := CheckMetrics(man, metrics.BuiltinLookup(m.st))
+	if err != nil {
+		return State{}, fmt.Errorf("plugin %q: %w", man.ID, err)
 	}
 	// The builtin-collision guard BEFORE anything is written: the bundle
 	// copy and the registry row below must not land for a bundle whose
 	// metric would replace a built-in row (ReplacePluginMetrics runs the
 	// same check as the writer's choke point — this early one keeps a
 	// refused install from half-installing).
-	if err := m.st.CheckBuiltinMetricCollisions(metricDefs(man)); err != nil {
+	if err := m.st.CheckBuiltinMetricCollisions(metricDefs(man, checks)); err != nil {
 		return State{}, err
 	}
 	if err := m.st.CheckPluginComponentNames(man.ID, componentDefs(man)); err != nil {
@@ -219,7 +220,7 @@ func (m *Manager) Install(sourcePath string) (State, error) {
 		return State{}, err
 	}
 	if enabled {
-		if err := m.st.ReplacePluginMetrics(man.ID, metricDefs(man)); err != nil {
+		if err := m.st.ReplacePluginMetrics(man.ID, metricDefs(man, checks)); err != nil {
 			return State{}, err
 		}
 		if err := m.st.ReplacePluginComponents(man.ID, componentDefs(man)); err != nil {
@@ -242,10 +243,11 @@ func (m *Manager) SetEnabled(id string, enabled bool) (State, error) {
 		if err != nil {
 			return State{}, fmt.Errorf("plugin %q: cannot enable: %w", id, err)
 		}
-		if err := validateMetricExprs(man); err != nil {
-			return State{}, err
+		checks, err := CheckMetrics(man, metrics.BuiltinLookup(m.st))
+		if err != nil {
+			return State{}, fmt.Errorf("plugin %q: %w", id, err)
 		}
-		if err := m.st.ReplacePluginMetrics(id, metricDefs(man)); err != nil {
+		if err := m.st.ReplacePluginMetrics(id, metricDefs(man, checks)); err != nil {
 			return State{}, err
 		}
 		if err := m.st.ReplacePluginComponents(id, componentDefs(man)); err != nil {
@@ -292,12 +294,12 @@ func (m *Manager) Remove(id string) error {
 
 // metricDefs converts validated manifest metrics into store rows (the
 // structural name/expr checks already ran in ValidateManifest).
-func metricDefs(man Manifest) []store.PluginMetricDef {
+func metricDefs(man Manifest, checks []metrics.BundleCheck) []store.PluginMetricDef {
 	defs := make([]store.PluginMetricDef, 0, len(man.Metrics))
-	for _, d := range man.Metrics {
+	for i, d := range man.Metrics {
 		defs = append(defs, store.PluginMetricDef{
 			Name: d.Name, Title: d.Title, Expr: d.Expr,
-			Format: d.Format, Doc: d.Doc,
+			Format: d.Format, Doc: d.Doc, Deps: checks[i].Deps,
 		})
 	}
 	return defs

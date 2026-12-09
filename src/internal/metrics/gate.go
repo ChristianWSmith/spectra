@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"errors"
 	"fmt"
 	"sort"
 
@@ -76,7 +77,8 @@ type Gate struct {
 	Expanded string
 }
 
-// RefLookup reports whether a metric with this name exists (any origin).
+// RefLookup reports whether a metric with this name exists (any origin). A lookup may refuse a
+// reference with its own *GateError (its message is used verbatim, positioned at the reference).
 type RefLookup func(name string) (bool, error)
 
 // GateSQL gates one statement. supplied names the binds the engine
@@ -102,6 +104,11 @@ func GateSQL(sql string, exists RefLookup, supplied map[string]bool) (Gate, *Gat
 	g := Gate{Touched: st.Touched, Binds: st.Binds}
 	for _, r := range st.Refs {
 		ok, err := exists(r.Name)
+		var ge *GateError
+		if errors.As(err, &ge) {
+			// A lookup that refuses the reference with its own message (the bundle lookup).
+			return Gate{}, gateErr(r.Pos, "%s", ge.Message), nil
+		}
 		if err != nil {
 			return Gate{}, nil, err
 		}

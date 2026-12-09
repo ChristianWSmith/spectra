@@ -342,6 +342,11 @@ func (s *MetricsService) saveMetric(m models.MetricRow, ov *store.MetricOverride
 	if m.Name == "" {
 		return models.MetricRow{}, errors.New("metric name is required")
 	}
+	// The one name rule a plugin bundle enforces too (metrics.MetricNamePattern): a name that
+	// fails it would save here and then refuse to bundle, so it is refused at save.
+	if !metrics.ValidMetricName(m.Name) {
+		return models.MetricRow{}, fmt.Errorf("metric name %q must be 1 to 64 characters: lowercase letters, digits, - or _, starting with a letter or digit", m.Name)
+	}
 	m.Title = strings.TrimSpace(m.Title)
 	if m.Title == "" {
 		m.Title = m.Name
