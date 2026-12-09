@@ -305,7 +305,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // Skip-freeze mirror (the same transport-bar mirror as uiLoopOn): the
   // ENGINE owns the jump (skipFreeze + the rounds pushed in startEngine),
   // this drives the toolbar button and is persisted in the frontend-owned
-  // `skip_freeze` pref (the camera_mode pattern — such keys are not in
+  // `skip_freeze` pref (a kvstore key the view owns — such keys are not in
   // prefs.go). Default OFF; load() reads the pref before startEngine.
   let uiSkipFreeze = $state(false);
   let eventsOpen = $state(false); // a fresh replay opens with the feed collapsed
@@ -316,13 +316,14 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // per-element — or by the control group, so there is no softlock path
   // out).
   let theater = $state(false);
-  // UI-overlay visibility (session-only): ONE object, FOUR independent
-  // elements — score/timer + kill feed + chat (canvas layers, pushed to
+  // UI-overlay visibility: ONE object, FOUR independent elements —
+  // score/timer + kill feed + chat (canvas layers, pushed to
   // renderer.setOverlayLayers as {score→hud, feed, chat}) and ctrl (the
   // stage's .rp-ctrl-list status rows — view-side only, gated in the
-  // template). Defaults all ON; no pref, no route query, no viewstate
-  // registry entry (it is transient view state — the state-placement
-  // rule keeps it out of all three). The master renderer gate
+  // template). Defaults all ON when no pref is stored. Persisted in the
+  // frontend-owned `ui_layers` pref together with the player-trails flag
+  // (see restoreUiLayers / persistUiLayers); no route query, no viewstate
+  // registry entry. The master renderer gate
   // (setOverlaysVisible) is NOT this: it is boolean `active` (the
   // keep-alive dock rule), and each element hides independently beneath
   // it. The button's armed look (eye-closed + warn) is a SUMMARY of the
@@ -335,9 +336,9 @@ import { copyText as copyClipboard } from '../clipboard.js';
   let uiOpen = $state(false);
   let uiAnchor = $state(null);
   // Player trails (renderer.setTrails): a UI row of the overlays popover,
-  // OFF by default and session-only like the other UI rows (no pref). The
-  // renderer owns the drawing; this flag is the view-side mirror pushed on
-  // change and on renderer init.
+  // OFF by default. Persisted with the other UI rows in the `ui_layers`
+  // pref. The renderer owns the drawing; this flag is the view-side mirror
+  // pushed on change and on renderer init.
   let uiTrails = $state(false);
   // The trigger's SUMMARY state (documented on the button too): armed
   // (eye-closed + .warn) whenever ANY of the four elements is hidden,
@@ -383,7 +384,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // dropGuns/dropUtil/dropKits gate renderer.setDropLayers; ALL are OFF
   // by default (an unset pref = the feature is invisible), persisted in
   // one kvstore pref (drop_layers — a comma list, the frontend-owned
-  // camera_mode pattern).
+  // kvstore pref pattern).
   let dropGuns = $state(false);
   let dropUtil = $state(false);
   let dropKits = $state(false);
@@ -1755,12 +1756,10 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // renderer recenters every frame; smart resumes the moment follow
   // releases).
   //
-  // Pref `camera_mode` (frontend-owned kvstore, the same pattern as
-  // font_size) stores ONLY 'smart' | 'free':
-  // Follow is NOT persisted — it needs a player and is entry/route state
-  // (it rides ?follow=), so the pref keeps the last explicit Smart/Free
-  // choice and a session's Follow can never stick across entries. Unset
-  // or unknown reads as 'smart'; a stored 'free' is respected as-is.
+  // The camera mode is SESSION-ONLY (owner ruling, 2026-12-09): it is not
+  // stored in any pref, so every replay entry starts in the default 'smart'
+  // camera, whatever the user picked last time. Follow is likewise entry
+  // or route state (it rides ?follow=).
   //
   // Reconciliation rule (never leave followSlot set with a mode that
   // fights it): whenever the ENGINE's follow state and this dropdown
@@ -1768,8 +1767,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // directly — the dropdown follows the engine (see the onChange mirror
   // in startEngine): following renders 'follow' over the smart camera, a
   // release returns to 'smart'. A manual pan (renderer onUserCamera)
-  // releases follow and drops to 'free' for the SESSION only (the pref
-  // keeps whatever the user picked explicitly); the wheel ZOOM is
+  // releases follow and drops to 'free' for the session; the wheel ZOOM is
   // exempt — it scales around the followed player and keeps follow
   // (renderer zoomAt).
   let camMode = $state('smart');
@@ -1849,25 +1847,6 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // renderer only knows 'smart' | 'free', and follow always rides smart.
   const rendererCam = () => (camMode === 'follow' ? 'smart' : camMode);
 
-  $effect(() => {
-    let live = true;
-    getPref('camera_mode')
-      .then((v) => {
-        if (!live) return;
-        // Never clobber an active Follow (the pref resolves late on a
-        // ?follow= entry; follow wins, the pref applies to the next one).
-        if ((v === 'free' || v === 'smart') && camMode !== 'follow') {
-          camMode = v;
-          renderer?.setCameraMode(v); // the engine may be up already
-        }
-        // unset / unknown → the 'smart' default stands
-      })
-      .catch(() => {
-        /* unreadable store → smart */
-      });
-    return () => (live = false);
-  });
-
   function onCamMode(e) {
     const v = e.currentTarget.value;
     if (v === 'follow') {
@@ -1885,21 +1864,20 @@ import { copyText as copyClipboard } from '../clipboard.js';
             ? followSlot
             : 0;
       if (players[want]) engine?.setFollow(want);
-      return; // the pref keeps its last explicit smart/free choice
+      return;
     }
     const m = v === 'free' ? 'free' : 'smart';
     camMode = m;
     engine?.setFollow(null); // Smart/Free releases follow (lastFollowed stays)
     renderer?.setCameraMode(m);
-    setPref('camera_mode', m).catch(() => {}); // durable explicit choice
   }
 
-  // Pref `drop_layers` (frontend-owned kvstore, the camera_mode pattern):
+  // Pref `drop_layers` (frontend-owned kvstore pref):
   // a comma list of the ON layers ("guns", "util", "kits",
   // "guns,util", …); unset /
   // unreadable / unknown tokens → ALL OFF (the default — the drop layer
-  // is opt-in). Applied once on entry like camera_mode; the renderer may
-  // not exist yet (startEngine pushes the current state too).
+  // is opt-in). Applied once on entry; the renderer may not exist yet
+  // (startEngine pushes the current state too).
   $effect(() => {
     let live = true;
     getPref('drop_layers')
@@ -2289,6 +2267,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
         () =>
           Promise.all([
             getPref('skip_freeze').catch(() => null),
+            getPref('ui_layers').catch(() => null),
             getPref('voice_volume').catch(() => null),
             getPref('guns_volume').catch(() => null),
             getPref('utility_volume').catch(() => null),
@@ -2298,9 +2277,12 @@ import { copyText as copyClipboard } from '../clipboard.js';
             ...Object.values(MUTE_PREFS).map((k) => getPref(k).catch(() => null)),
           ]),
         {
-          apply: ([skipPref, vv, gv, uv, cv, av, sv, ...mv]) => {
+          apply: ([skipPref, uiLayersPref, vv, gv, uv, cv, av, sv, ...mv]) => {
             // Skip-freeze: unset / unreadable → OFF (the freeze skip is opt-in).
             uiSkipFreeze = skipPref === true;
+            // Visibility settings (ui_layers): restored before the first
+            // draw — startEngine pushes uiHud + uiTrails to the renderer.
+            restoreUiLayers(uiLayersPref);
             // Replay-audio faders: null maps through prefVolume's per-key default.
             uiVoiceVol = prefVolume(vv);
             uiGunsVol = prefVolume(gv);
@@ -2546,8 +2528,8 @@ import { copyText as copyClipboard } from '../clipboard.js';
       engine,
       data,
       players,
-      // Manual pan/zoom: drop to Free for the session (the pref keeps
-      // its explicit value; only the selector follows) — and, per spec
+      // Manual pan/zoom: drop to Free for the session (the selector
+      // follows; nothing is persisted) — and, per spec
       // 17, a drag while FOLLOWING releases follow too (the engine can
       // never keep a followSlot under a camera mode that fights it).
       // The WHEEL is exempt: renderer zoomAt changes only the scale and
@@ -2610,7 +2592,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
     // resolves; always pushed, so a match without decoys/state clears
     // any rows from a previous push.)
     renderer.resize();
-    renderer.setCameraMode(rendererCam()); // default 'smart' unless the pref says free
+    renderer.setCameraMode(rendererCam()); // the session's camera mode (smart on every entry)
     // Drop-layer visibility (all off unless the pref said otherwise —
     // the pref effect may have run before the renderer existed, so the
     // CURRENT state is pushed here like every other setter).
@@ -3093,6 +3075,28 @@ import { copyText as copyClipboard } from '../clipboard.js';
     return () => cardObs.disconnect();
   });
 
+  // Pref `ui_layers` (frontend-owned kvstore pref, the drop_layers encoding):
+  // a comma list of the ON tokens, from score / feed / chat / ctrl / trails.
+  // Any token not listed is OFF. An UNSET pref (null/undefined — the kvstore
+  // returns nil for a missing key) keeps the defaults: the four elements
+  // ON, trails OFF. A stored "" is a real choice (everything off).
+  const UI_LAYER_TOKENS = ['score', 'feed', 'chat', 'ctrl', 'trails'];
+  function restoreUiLayers(v) {
+    if (v == null) return; // unset → defaults stand
+    const on = String(v).split(',');
+    uiHud = {
+      score: on.includes('score'),
+      feed: on.includes('feed'),
+      chat: on.includes('chat'),
+      ctrl: on.includes('ctrl'),
+    };
+    uiTrails = on.includes('trails');
+  }
+  function persistUiLayers() {
+    const on = UI_LAYER_TOKENS.filter((t) => (t === 'trails' ? uiTrails : uiHud[t]));
+    setPref('ui_layers', on.join(',')).catch(() => {});
+  }
+
   // setUiLayer — ONE popover row's checkbox (the E3 rework of the old
   // single toggleHud): flips that element's flag and pushes the whole
   // triple (the setDropLayers push pattern — one flag, one push; the
@@ -3101,21 +3105,23 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // .rp-ctrl-list rows) is DOM-only — it gates the template directly and
   // never reaches the renderer. The master gate is untouched here:
   // setOverlaysVisible belongs to the keep-alive dock rule (boolean
-  // `active`), never to an element. Session-only: no pref write (like
-  // theater, it is not a durable setting), so payloads keep flowing
-  // while an element is hidden (setHud's additive semantics) and
-  // re-checking repaints without a re-push.
+  // `active`), never to an element. The flag is persisted in `ui_layers`
+  // (durable across entries and reloads), and payloads keep flowing while
+  // an element is hidden (setHud's additive semantics) so re-checking
+  // repaints without a re-push.
   function setUiLayer(key) {
     uiHud[key] = !uiHud[key];
     if (key !== 'ctrl') renderer?.setOverlayLayers({ hud: uiHud.score, feed: uiHud.feed, chat: uiHud.chat });
+    persistUiLayers();
   }
 
   // toggleTrails — the overlays popover's player-trails row: flip the
-  // flag and push it (renderer.setTrails, the same one-flag push as the
-  // drop layers). Session-only, like the other UI rows.
+  // flag, push it (renderer.setTrails, the same one-flag push as the
+  // drop layers) and persist it with the other UI rows.
   function toggleTrails() {
     uiTrails = !uiTrails;
     renderer?.setTrails(uiTrails);
+    persistUiLayers();
   }
 
   // toggleSkipFreeze — view state + engine push + durable write, all in
@@ -3909,8 +3915,8 @@ import { copyText as copyClipboard } from '../clipboard.js';
                playback — the loop trigger's markup minus the popover: an
                icon-only toggle in the SAME cluster slot family, armed
                state in .warn + aria-pressed. OFF by default, persisted in
-               the frontend-owned `skip_freeze` pref (the camera_mode
-               pattern); the ENGINE owns the jump (freezeWindowAt over the
+               the frontend-owned `skip_freeze` pref (a view-owned kvstore
+               key); the ENGINE owns the jump (freezeWindowAt over the
                rounds pushed in startEngine), so paused scrubbing/stepping
                still inspects a freeze freely. -->
           <button
@@ -3999,8 +4005,8 @@ import { copyText as copyClipboard } from '../clipboard.js';
                player list appears as a second (native) dropdown only
                while Follow is selected. The option button carries
                `value`, so the SAME onCamMode handler the select used
-               runs unchanged (it persists the camera_mode pref for
-               Smart/Free; Follow stays session state). -->
+               runs unchanged (the camera mode is session state: every
+               entry starts Smart). -->
           <span class="rp-pop-host" id="rp-cam" bind:this={camAnchor}>
             <button
               class="btn"
@@ -4075,7 +4081,8 @@ import { copyText as copyClipboard } from '../clipboard.js';
                (eye-closed + .warn) is a SUMMARY of the four overlay elements
                only: trails and drops are opt-in and never arm it. Icon-only,
                between the camera selector and the volume. Overlay flags and
-               trails are session-only (no pref); the rows reuse .rp-drop-item. -->
+               trails persist in the frontend-owned `ui_layers` pref; the rows
+               reuse .rp-drop-item. -->
           <span class="rp-pop-host" bind:this={uiAnchor}>
             <button
               class="btn"
