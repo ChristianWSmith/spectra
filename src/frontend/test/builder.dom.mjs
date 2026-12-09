@@ -1141,8 +1141,43 @@ console.log('D. a built-in row loads with its expression editable (owner ruling 
     `disabled=${saveBtn()?.disabled}`,
   );
   // Restore to default: the override goes, the shipped expression is back.
-  const restoreBtn = [...r.querySelectorAll('.bld-actions button')].find((b) => b.textContent.trim() === 'Restore to default');
-  click(restoreBtn);
+  // Restore to default asks first through the shared ConfirmDialog: cancel,
+  // Escape and a backdrop click send no restore and keep the edit; only the
+  // Restore button in the prompt restores the shipped expression.
+  const rcOpen = () => !!document.querySelector('.cf-actions');
+  const rcBtn = (label) => {
+    const bar = document.querySelector('.cf-actions');
+    return bar && [...bar.querySelectorAll('button')].find((b) => b.textContent.trim() === label);
+  };
+  const restoreControl = () => [...r.querySelectorAll('.bld-actions button')].find((b) => b.textContent.trim() === 'Restore to default');
+  const restoreCalls = () => builtinCalls.filter((c) => c.op === 'restore');
+  click(restoreControl());
+  await sleep(40);
+  check(
+    'Restore to default opens the ConfirmDialog naming the metric and the lost changes; nothing is restored yet',
+    rcOpen() && document.body.textContent.includes('Restore to default?') &&
+      document.body.textContent.includes('"match_trade_rate"') &&
+      document.body.textContent.includes('Your changes will be lost.') && restoreCalls().length === 0,
+    `open=${rcOpen()} calls=${restoreCalls().length}`,
+  );
+  click(rcBtn('Cancel'));
+  await sleep(40);
+  check('cancel dismisses the restore prompt and keeps the edit', !rcOpen() && restoreCalls().length === 0 && !!restoreControl(), `open=${rcOpen()} calls=${restoreCalls().length}`);
+  click(restoreControl());
+  await sleep(40);
+  document
+    .querySelector('.dlg-panel')
+    ?.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  await sleep(40);
+  check('Escape dismisses the restore prompt and restores nothing', !rcOpen() && restoreCalls().length === 0, `calls=${restoreCalls().length}`);
+  click(restoreControl());
+  await sleep(40);
+  click(document.querySelector('.dlg-back'));
+  await sleep(40);
+  check('a backdrop click dismisses the restore prompt and restores nothing', !rcOpen() && restoreCalls().length === 0, `calls=${restoreCalls().length}`);
+  click(restoreControl());
+  await sleep(40);
+  click(rcBtn('Restore'));
   await sleep(80);
   const restoreCall = builtinCalls.at(-1);
   check(

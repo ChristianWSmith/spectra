@@ -92,6 +92,9 @@ export const builder = {
   builtinEditedNote: 'Edited. Restore to default brings back the shipped expression.',
   restoreDefault: 'Restore to default',
   restoreTitle: 'Discard your edit and use the shipped expression',
+  restoreConfirmTitle: 'Restore to default?',
+  restoreConfirmMessage: 'Restore "{name}" to default? Your changes will be lost.',
+  restoreConfirmLabel: 'Restore',
   pluginImmutable:
     'Plugin metrics are immutable — saving stores a copy of this definition as your own metric.',
   fieldName: 'Name',

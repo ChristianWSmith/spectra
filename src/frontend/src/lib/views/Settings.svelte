@@ -49,7 +49,7 @@
   import { catalogMap, loadoutOrder, loadoutValue, TEAM_SIZE } from '../loadoutdefs.js';
   import { probeAudio } from '../replay/audio.js';
   import { AUDIO_VOL_DEFAULT, FOOTSTEPS_VOL_DEFAULT, MUTE_DEFAULTS, MUTE_PREFS, prefMute, prefVolume } from '../replay/sfx.js';
-  import { fmtBytes } from '../fmt.js';
+  import { fmtBytes, plural } from '../fmt.js';
   import { getTheme, applyTheme, reconcileTheme, PREF as THEME_PREF } from '../theme.js';
   import { getFontSize, applyFontSize, reconcileFontSize, FONT_SIZES } from '../fontsize.js';
   import { getColorblind, applyColorblind, reconcileColorblind } from '../colorblind.js';
@@ -1749,17 +1749,21 @@
         {#each plugins as p (p.manifest.id)}
           {@const op = pluginOp[p.manifest.id]}
           {@const comps = (p.manifest.components || []).length}
+          {@const metrics = (p.manifest.metrics || []).length}
+          {@const tpls = (p.manifest.reportTpls || []).length}
           <div class="plugin-row" class:plugin-disabled={!p.enabled}>
             <span class="plugin-name">
               <strong>{p.manifest.name || p.manifest.id}</strong>
               <span class="mono muted"> {p.manifest.id} · v{p.manifest.version}</span>
             </span>
-            <span class="chip" title={S.settings.metricsContributedTitle}>{(p.manifest.metrics || []).length} {S.settings.metricsWord}</span>
+            <span class="chip" title={S.settings.metricsContributedTitle}
+              >{metrics} {plural(metrics, S.settings.metricWord, S.settings.metricsWord)}</span
+            >
             <span class="chip" title={S.settings.reportTplsContributedTitle}
-              >{(p.manifest.reportTpls || []).length} {S.settings.templatesWord}</span
+              >{tpls} {plural(tpls, S.settings.templateWord, S.settings.templatesWord)}</span
             >
             <span class="chip" title={S.settings.componentsContributedTitle}
-              >{comps} {comps === 1 ? S.settings.componentWord : S.settings.componentsWord}</span
+              >{comps} {plural(comps, S.settings.componentWord, S.settings.componentsWord)}</span
             >
             {#if p.error}
               <span class="error-text" title={p.error}>{S.settings.invalid}</span>

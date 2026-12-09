@@ -482,9 +482,40 @@ console.log('E. built-ins edit in place (owner ruling 44); plugin rows fork on s
     [...r.querySelectorAll('.rb-destructive button')].some((b) => b.textContent.trim() === 'Restore to default'),
     '');
 
-  // Restore to default: the override is deleted and the shipped text comes back.
-  const restoreBtn = [...r.querySelectorAll('.rb-destructive button')].find((b) => b.textContent.trim() === 'Restore to default');
-  click(restoreBtn);
+  // Restore to default asks first through the shared ConfirmDialog: cancel,
+  // Escape and a backdrop click send no restore and keep the edit; only the
+  // Restore button in the prompt restores the shipped text.
+  const rcOpen = () => !!document.querySelector('.cf-actions');
+  const rcBtn = (label) => {
+    const bar = document.querySelector('.cf-actions');
+    return bar && [...bar.querySelectorAll('button')].find((b) => b.textContent.trim() === label);
+  };
+  const restoreControl = () => [...r.querySelectorAll('.rb-destructive button')].find((b) => b.textContent.trim() === 'Restore to default');
+  const restoreCalls = () => builtinCalls.filter((c) => c.op === 'restore');
+  click(restoreControl());
+  await sleep();
+  check('Restore to default opens the ConfirmDialog naming the template and the lost changes; nothing is restored yet',
+    rcOpen() && document.body.textContent.includes('Restore to default?') &&
+      document.body.textContent.includes('"Match report"') &&
+      document.body.textContent.includes('Your changes will be lost.') && restoreCalls().length === 0,
+    `open=${rcOpen()} calls=${restoreCalls().length}`);
+  click(rcBtn('Cancel'));
+  await sleep();
+  check('cancel dismisses the restore prompt, restores nothing, and keeps the edit',
+    !rcOpen() && restoreCalls().length === 0 && !!restoreControl(), `open=${rcOpen()} calls=${restoreCalls().length}`);
+  click(restoreControl());
+  await sleep();
+  document.querySelector('.dlg-panel')?.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  await sleep();
+  check('Escape dismisses the restore prompt and restores nothing', !rcOpen() && restoreCalls().length === 0, `calls=${restoreCalls().length}`);
+  click(restoreControl());
+  await sleep();
+  click(document.querySelector('.dlg-back'));
+  await sleep();
+  check('a backdrop click dismisses the restore prompt and restores nothing', !rcOpen() && restoreCalls().length === 0, `calls=${restoreCalls().length}`);
+  click(restoreControl());
+  await sleep();
+  click(rcBtn('Restore'));
   await sleep(80);
   const restoreCall = builtinCalls.at(-1);
   check('Restore to default calls RestoreBuiltinReport and the shipped text is back in the editor',

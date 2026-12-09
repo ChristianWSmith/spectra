@@ -31,6 +31,9 @@ export const componentbuilder = {
   // as the built-in's override; restore brings the shipped source back.
   restoreDefault: 'Restore to default',
   restoreTitle: 'Discard your edit and use the shipped version',
+  restoreConfirmTitle: 'Restore to default?',
+  restoreConfirmMessage: 'Restore "{name}" to default? Your changes will be lost.',
+  restoreConfirmLabel: 'Restore',
   // Use as my view (owner ruling 43): a surface renders the placed component.
   viewsNeedSave: 'Save the component to use it as a view.',
   surfaceMatch: 'Match View',

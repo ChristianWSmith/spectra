@@ -2130,6 +2130,43 @@ console.log('N3. first-run extraction: the loadout cards re-read the prices and 
   await sleep(150);
 }
 
+console.log('I2. plugin chip counts read singular for one and plural otherwise (metrics, templates, components)');
+{
+  // Remount the view over each fixture: one of each (singular) and two of each (plural).
+  const chipsFor = async (manifest) => {
+    pluginList = [{ ...PLUGIN, manifest: { ...PLUGIN.manifest, ...manifest } }];
+    unmount(inst);
+    const t4 = document.createElement('div');
+    document.body.appendChild(t4);
+    inst = mount(mod.default, { target: t4, props: { openDocs: () => {} } });
+    await sleep(150);
+    const row = t4.querySelectorAll('.plugin-row')[0];
+    return row ? [...row.querySelectorAll('.chip')].map((c) => c.textContent.replace(/\s+/g, ' ').trim()) : [];
+  };
+  const one = await chipsFor({
+    metrics: [{ name: 'a' }],
+    reportTpls: [{ title: 'a' }],
+    components: [{ name: 'hud', source: '' }],
+  });
+  check(
+    'one of each reads singular: "1 metric", "1 template", "1 component"',
+    one.length === 3 && one[0] === '1 metric' && one[1] === '1 template' && one[2] === '1 component',
+    JSON.stringify(one),
+  );
+  const many = await chipsFor({
+    metrics: [{ name: 'a' }, { name: 'b' }],
+    reportTpls: [{ title: 'a' }, { title: 'b' }],
+    components: [{ name: 'hud', source: '' }, { name: 'map', source: '' }],
+  });
+  check(
+    'two of each reads plural: "2 metrics", "2 templates", "2 components"',
+    many.length === 3 && many[0] === '2 metrics' && many[1] === '2 templates' && many[2] === '2 components',
+    JSON.stringify(many),
+  );
+  pluginList = [PLUGIN];
+  unmount(inst);
+}
+
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
 unmount();
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');

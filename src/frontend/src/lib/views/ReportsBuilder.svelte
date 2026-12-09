@@ -270,10 +270,16 @@
     }
   }
 
-  // Restore to default (owner ruling 44): the built-in's override is deleted
-  // and the editor shows the shipped text again.
+  // Restore to default (owner ruling 44, asks first through ConfirmDialog): the
+  // built-in's override is deleted and the editor shows the shipped text again.
   async function restoreBuiltin() {
     saveError = '';
+    const ok = await confirmDlg?.ask({
+      title: S.reportbuilder.restoreConfirmTitle,
+      message: S.fill(S.reportbuilder.restoreConfirmMessage, { name: form.title }),
+      confirmLabel: S.reportbuilder.restoreConfirmLabel,
+    });
+    if (!ok) return;
     saving = true;
     try {
       const shipped = await restoreBuiltinReport(form.id);
