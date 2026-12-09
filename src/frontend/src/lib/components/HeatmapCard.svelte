@@ -554,15 +554,15 @@
     {/if}
 
     <div class="heat-foot">
-      <p class="heat-hint muted">
-        {#if grid}
+      {#if grid}
+        <p class="heat-hint muted">
           {#if heatRegionTakesBBox(src.kind)}
             {S.heatmaps.bboxHint}
           {:else}
             {src.kind}{S.heatmaps.noRowsSuffix}
           {/if}
-        {/if}
-      </p>
+        </p>
+      {/if}
 
       <div class="heat-float">
         <!-- T32: the "controls changed" note sits ABOVE the Generate button (same text). -->

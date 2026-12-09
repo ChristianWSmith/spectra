@@ -33,7 +33,14 @@ export const ATTRIBUTED_EVENTS = Object.freeze([
 let owner = null; // the report fn of the frame owning the current dispatch
 let installed = false;
 
+// The browser's ResizeObserver notice (a layout that changed after the observers ran) is not an error
+// in any component: it is not routed to a frame, and the browser still logs it.
+export function isResizeObserverNotice(ev) {
+  return /^ResizeObserver loop/.test(ev?.message || '');
+}
+
 function onWindowError(ev) {
+  if (isResizeObserverNotice(ev)) return;
   if (!owner) return;
   const report = owner;
   report(ev.error instanceof Error ? ev.error : new Error(ev.message || String(ev.error)));

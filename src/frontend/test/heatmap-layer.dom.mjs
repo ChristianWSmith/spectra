@@ -1174,7 +1174,7 @@ console.log('P. Heatmaps view: floor <select>, controls+content card, floating G
   );
   const m3aNorm = m3a.replace(/\s+/g, ' ');
   check(
-    'Save positioning: the .heat-float cluster sits at the foot row’s right, in flow (Save left of Generate)',
+    'Save positioning: the .heat-float cluster sits at the foot row’s right, over the radar (Save left of Generate)',
     /\.heat-view \.panel \{ position: relative; \}/.test(m3aNorm) &&
       /\.heat-float \{ position: relative;/.test(m3aNorm) &&
       /\.heat-save \{ background: var\(--panel\);/.test(m3aNorm) &&

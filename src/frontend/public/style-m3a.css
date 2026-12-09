@@ -768,15 +768,26 @@
   position: relative;
 }
 
-/* The foot row under the radar: the hint text at the left, the button cluster at the right. Both sit
-   in one flex row and the row wraps, so the cluster never runs under the hint at any width (on a
-   narrow window the cluster drops below the hint). */
+/* The card's bottom edge is the radar's bottom edge: the foot row FLOATS over the bottom of the
+   radar (absolute, out of the flow), so it reserves no height and the radar fills the room the card
+   has. The hint is at the left, the button cluster at the right; the row wraps on a narrow card. Only
+   the buttons take the pointer, so the rest of the radar stays usable under the row. */
+.heat-view section {
+  position: relative;
+}
+
 .heat-foot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: flex-end;
   gap: 8px 12px;
+  padding: 8px;
+  pointer-events: none;
 }
 
 /* W17 — the bottom-right CLUSTER: Generate, and Save image to its LEFT once a raster exists
@@ -953,17 +964,24 @@ canvas.heat-canvas {
   font-size: 0.86em;
 }
 
-/* Reserved row under the radar (empty until a raster lands). Left-justified: the cluster is at the right. */
 .heat-hint {
   margin: 0;
   text-align: left;
-  min-height: 1.5em;
   overflow-wrap: anywhere;
 }
 
+/* The hint over the radar sits on the opaque card surface so it reads over the map art. */
 .heat-foot .heat-hint {
-  flex: 1 1 0;
   min-width: 0;
+  max-width: 100%;
+  padding: 4px 8px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.heat-float {
+  pointer-events: auto;
 }
 
 .heat-stale {
