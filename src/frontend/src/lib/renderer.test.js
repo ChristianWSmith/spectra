@@ -67,6 +67,7 @@ import assert from 'node:assert/strict';
 import {
   trailConnects,
   smartCamTarget,
+  radarDeviceRect,
   smartMarginFor,
   easeValue,
   camConverged,
@@ -6220,9 +6221,11 @@ test('multi-layer pack: side-by-side panels, no layer labels, per-layer projecti
   assert.equal(radarSrc(radars[1].args[0]), 'radar_lower.png', 'then the lower layer');
   const s = radars[0].args[3] / 1024; // drawn px per image px (fit scale)
   const gapX = radars[1].args[1] - radars[0].args[1];
+  // The panel edges are quantized to the device-pixel grid (radarPanelRect):
+  // the exact pitch rounds to within one device px of the drawn gap.
   assert.ok(
-    Math.abs(gapX - (1024 + 32) * s) < 1e-6,
-    `panel offset = (width + LAYER_GAP)·s, got ${gapX} vs ${(1024 + 32) * s}`,
+    Math.abs(gapX - (1024 + 32) * s) <= 1,
+    `panel offset = (width + LAYER_GAP)·s to the device px, got ${gapX} vs ${(1024 + 32) * s}`,
   );
   assert.equal(radars[0].args[2], radars[1].args[2], 'panels share the top edge');
 
@@ -6238,7 +6241,7 @@ test('multi-layer pack: side-by-side panels, no layer labels, per-layer projecti
   // identical across panels.
   const up = r.worldToScreen(10, 10);
   const lo = r.worldToScreen(10, 10, -600);
-  assert.ok(Math.abs(lo.x - up.x - gapX) < 1e-6, 'lower-band z shifts by the panel pitch');
+  assert.ok(Math.abs(lo.x - up.x - gapX) <= 1, 'lower-band z shifts by the panel pitch (to the device px)');
   assert.equal(lo.y, up.y, 'shared transform → same y on both panels');
   assert.equal(r.worldToScreen(10, 10, null).x, up.x, 'unknown z → the default panel');
   assert.equal(r.worldToScreen(10, 10, -495).x, up.x, 'the shared bound -495 → default (its zMin)');
@@ -6638,7 +6641,7 @@ test('cross-layer nade flight: the line splits at the band edge instead of cross
   // the upper-panel copy of the crossing sits exactly one pitch LEFT of
   // it — same world XY, other panel, never a line through the gutter.
   assert.ok(
-    Math.abs(seg0End.args[0] - seg1Start.args[0] - pitch) < 1e-6,
+    Math.abs(seg0End.args[0] - seg1Start.args[0] - pitch) <= 1,
     `the spans meet at the same XY on the two panels (off by ${seg0End.args[0] - seg1Start.args[0]}, pitch ${pitch})`,
   );
   assert.equal(seg1Start.args[1], seg0End.args[1], 'shared transform → identical y');
@@ -6970,7 +6973,7 @@ test('multi-segment nade flight: flightSplits runs PER HOP (flat hop = 1 span, c
   const s = radarDraw.args[3] / 1024; // fit scale
   const pitch = (1024 + 32) * s;
   assert.ok(
-    Math.abs(dashed[3].args[0] - dashed[4].args[0] - pitch) < 1e-6,
+    Math.abs(dashed[3].args[0] - dashed[4].args[0] - pitch) <= 1,
     `the crossing repeats one pitch apart (off by ${dashed[3].args[0] - dashed[4].args[0]}, pitch ${pitch})`,
   );
   assert.equal(dashed[3].args[1], dashed[4].args[1], 'shared transform → identical y at the crossing');
@@ -7745,13 +7748,22 @@ test('radar layer cache: a static second draw BLITS the cached raster instead of
   assert.equal(coldOps.filter(radarOp).length, 1, 'the cold draw emits the full radar path');
   assert.equal(coldOps.filter(blitOp).length, 0, '…and nothing to blit yet');
 
-  // WARM — identical key: the radar image is NOT re-emitted (the resample
+  // SECOND identical frame — the geometry has held still for one frame, so
+  // this is the first frame worth copying: it re-runs the radar path and
+  // SNAPSHOTS it (no blit yet).
+  const second = canvas.log.length;
+  r.draw();
+  const secondOps = canvas.log.slice(second);
+  assert.equal(secondOps.filter(radarOp).length, 1, 'the second identical draw re-runs drawRadar…');
+  assert.equal(secondOps.filter(blitOp).length, 0, '…and snapshots it (no blit yet)');
+
+  // THIRD — identical key: the radar image is NOT re-emitted (the resample
   // is the work being skipped); the layer arrives as ONE 1:1 blit of the
   // cached offscreen raster instead.
   const warm = canvas.log.length;
   r.draw();
   const warmOps = canvas.log.slice(warm);
-  assert.equal(warmOps.filter(radarOp).length, 0, 'the warm draw does NOT re-run drawRadar');
+  assert.equal(warmOps.filter(radarOp).length, 0, 'the third draw does NOT re-run drawRadar');
   const blits = warmOps.filter(blitOp);
   assert.equal(blits.length, 1, '…it blits the cached layer exactly once');
   assert.deepEqual(blits[0].args.slice(1), [0, 0], 'the blit is the 1:1 copy at the origin');
@@ -7774,6 +7786,7 @@ test('radar layer cache: camera move / canvas resize / pack swap each re-emit th
   const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
   r.setPack(singlePackMeta(), { width: 1024, height: 1024, src: 'radar.png' });
   r.resize(); // cold miss…
+  r.draw(); // …the second identical frame: re-runs and snapshots…
   r.draw(); // …then a static warm frame: the baseline below really is a hit
   assert.equal(canvas.log.filter(blitOp).length, 1, 'baseline: the static frame hits');
 
@@ -7855,13 +7868,159 @@ test('radar layer cache: the async radar image arriving invalidates the key (a p
   );
   assert.equal(ops.filter(blitOp).length, 0, '…never a blit of the pre-load raster');
 
-  // From here the key is stable: the ready render caches and hits.
+  // From here the key is stable: the second identical ready frame caches
+  // (snapshot), and the one after it hits.
+  r.draw();
   const mark2 = canvas.log.length;
   r.draw();
   const ops2 = canvas.log.slice(mark2);
   assert.equal(ops2.filter(radarOp).length, 0, 'the ready frame no longer re-emits');
   assert.equal(ops2.filter(blitOp).length, 1, '…it serves the ready render from the cache');
   r.destroy();
+});
+
+// --- radar geometry quantized to the device-pixel grid ----------------------
+// The radar draws its panels at DEVICE-pixel edges (radarDeviceRect), and the
+// cache key reads those rounded rects, not the raw camera floats. So a
+// sub-pixel camera drift that moves no device edge is a HIT, a drift across an
+// edge misses, adjacent panels share an edge exactly, and a settled view
+// snapshots on the second identical frame only.
+
+test('radar device-px grid: a sub-pixel camera drift that moves no device edge is a cache HIT', () => {
+  headlessGlobals();
+  const data = synthStore(1300, 2);
+  const engine = createEngine(data, 64);
+  const canvas = recordingCanvas();
+  const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
+  r.setPack(singlePackMeta(), { width: 1024, height: 1024, src: 'radar.png' });
+  r.resize(); // cold miss
+  r.draw(); // second identical frame: the snapshot
+
+  const cx0 = r.getCam().cx;
+  const mark = canvas.log.length;
+  r.panBy(0.0001, 0); // a 1e-4 css px drift: far below one device pixel
+  r.draw();
+  const ops = canvas.log.slice(mark);
+  assert.notEqual(r.getCam().cx, cx0, 'the camera really moved (the raw key would have changed)');
+  assert.equal(ops.filter(radarOp).length, 0, 'the sub-pixel drift does NOT re-run drawRadar');
+  assert.equal(ops.filter(blitOp).length, 1, '…it blits the cached layer');
+  r.destroy();
+});
+
+test('radar device-px grid: a drift that crosses a device-pixel edge misses', () => {
+  headlessGlobals();
+  const data = synthStore(1300, 2);
+  const engine = createEngine(data, 64);
+  const canvas = recordingCanvas();
+  const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
+  r.setPack(singlePackMeta(), { width: 1024, height: 1024, src: 'radar.png' });
+  r.resize();
+  r.draw(); // snapshot
+  r.draw(); // hit
+  const mark = canvas.log.length;
+  r.panBy(1.5, 0); // 1.5 css px = 1.5 device px at dpr 1: every panel edge moves
+  r.draw();
+  const ops = canvas.log.slice(mark);
+  assert.equal(ops.filter(radarOp).length, 1, 'a device-edge move re-emits the radar');
+  assert.equal(ops.filter(blitOp).length, 0, '…never a blit of the pre-move layer');
+  r.destroy();
+});
+
+test('radar device-px grid: adjacent panels share their edge exactly — no gap, no overlap, at every fraction', () => {
+  // The rounding rule (radarDeviceRect): a world edge rounds to ONE device
+  // edge, so the far edge of panel A and the near edge of panel B (the same
+  // world X) are the same integer. Swept over scales, centres and dpr.
+  const A = { offsetX: 0, width: 1024, height: 1024 };
+  const B = { offsetX: 1024, width: 1024, height: 1024 }; // abuts A exactly
+  let checked = 0;
+  for (const dpr of [1, 1.25, 2]) {
+    for (let s = 0.2; s < 2.5; s += 0.0137) {
+      for (const cx of [300.3, 512, 777.77]) {
+        const geo = { cssW: 800, cssH: 600, cx, cy: 512.5, s, dpr };
+        const a = radarDeviceRect(A, geo);
+        const b = radarDeviceRect(B, geo);
+        assert.equal(a[2], b[0], `shared edge (dpr ${dpr}, s ${s.toFixed(4)}, cx ${cx})`);
+        assert.equal(a[1], b[1], 'the top edge is common to every panel');
+        assert.equal(a[3], b[3], 'and so is the bottom (equal heights)');
+        assert.ok(a[2] > a[0] && b[2] > b[0], 'no collapsed panel');
+        checked++;
+      }
+    }
+  }
+  assert.ok(checked > 500, 'the sweep covers fractional pitches, not just exact ones');
+});
+
+test('radar device-px grid: the layered pack draws whole device-pixel rects (gutter within one px of the exact pitch)', () => {
+  headlessGlobals();
+  const data = synthStore(1300, 2);
+  const engine = createEngine(data, 64);
+  const canvas = recordingCanvas(); // 800×600, dpr 1
+  const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
+  const upper = { width: 1024, height: 1024, src: 'radar.png' };
+  const lower = { width: 1024, height: 1024, src: 'radar_lower.png' };
+  r.setPack(layerMeta(), upper, null, [upper, lower]);
+  r.resize();
+  const radars = opsSince(canvas.log, 'drawImage').filter(
+    (e) => e.args[0] && (radarSrc(e.args[0]) === 'radar.png' || radarSrc(e.args[0]) === 'radar_lower.png'),
+  );
+  assert.equal(radars.length, 2, 'both layers draw');
+  for (const e of radars) {
+    for (const v of e.args.slice(1)) assert.ok(Number.isInteger(v), `device-px edge ${v} is a whole pixel`);
+  }
+  const s = radars[0].args[3] / 1024;
+  const exactGap = 32 * s; // LAYER_GAP = 32 image px, the gutter between the panels
+  const gap = radars[1].args[1] - (radars[0].args[1] + radars[0].args[3]);
+  assert.ok(Math.abs(gap - exactGap) <= 1, `the gutter is the exact pitch to one device px (${gap} vs ${exactGap})`);
+  r.destroy();
+});
+
+test('radar device-px grid: a drift frame never snapshots; the snapshot waits for the second identical frame', () => {
+  headlessGlobals();
+  const made = scratchRecorder();
+  const data = synthStore(1300, 2);
+  const engine = createEngine(data, 64);
+  const canvas = recordingCanvas();
+  const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
+  r.setPack(singlePackMeta(), { width: 1024, height: 1024, src: 'radar.png' });
+  r.resize(); // first frame: nothing to compare against
+  assert.equal(snapshotDraws(made, canvas), 0, 'the first frame is never snapshotted');
+  r.draw(); // the second identical frame: snapshot
+  assert.equal(snapshotDraws(made, canvas), 1, 'the second identical frame is snapshotted');
+  r.draw(); // hit: no new snapshot
+  assert.equal(snapshotDraws(made, canvas), 1, 'a hit never snapshots');
+
+  // A drifting camera: every frame's rects differ from the one before, so no
+  // frame is ever "identical to the previous" — none is snapshotted.
+  for (let i = 0; i < 4; i++) {
+    r.panBy(3, 0);
+    r.draw();
+  }
+  assert.equal(snapshotDraws(made, canvas), 1, 'drift frames are never snapshotted');
+  r.destroy();
+});
+
+test('stepSmart snaps exactly onto the target once the remaining move is sub-pixel', (t) => {
+  const teardown = smartClock();
+  t.after(teardown);
+  headlessGlobals();
+  const h = smartHarness();
+  const settled = h.at(300); // 100 eased draws: converged, and snapped
+  // The same framed box the convergence pin uses (smartCamTarget, 800×600).
+  const expected = smartCamTarget(
+    { minX: 135, minY: 495, maxX: 495, maxY: 855 },
+    800,
+    600,
+    { extW: 990, extH: 990 },
+  );
+  assert.ok(Math.abs(settled.cx - expected.cx) < 1e-6, `centre lands on the target (${settled.cx} vs ${expected.cx})`);
+  assert.ok(Math.abs(settled.cy - expected.cy) < 1e-6, 'and the vertical centre');
+  assert.ok(Math.abs(settled.s - expected.s) < 1e-6 * expected.s, 'and the screen scale');
+  // Snapped means BITWISE still: another eased draw on the static target
+  // moves nothing, so the radar key holds.
+  const again = h.at(300, {}, 3);
+  assert.equal(again.cx, settled.cx, 'the snapped centre is bitwise stable');
+  assert.equal(again.cy, settled.cy, 'the snapped vertical centre is bitwise stable');
+  assert.equal(again.s, settled.s, 'the snapped scale is bitwise stable');
 });
 
 test('radar prepared levels: built ONCE at high quality, then reused across pans and zooms', () => {
@@ -8073,9 +8232,18 @@ test('radar layer cache: a hit replays the radar layer context residue (layers a
   // recording context's defaults on this first frame.
   const missAt = canvas.log.length;
   r.resize();
-  const missStroke = firstTrailStroke(missAt);
-  assert.equal(missStroke.fillStyle, '', 'sanity: no label residue — nothing has written a fillStyle yet');
-  assert.equal(missStroke.font, '', 'sanity: …and no font either');
+  const coldStroke = firstTrailStroke(missAt);
+  assert.equal(coldStroke.fillStyle, '', 'sanity: no label residue — nothing has written a fillStyle yet');
+  assert.equal(coldStroke.font, '', 'sanity: …and no font either');
+
+  // The second identical frame: a MISS that re-runs the radar pass and
+  // snapshots it. Its trail stroke is the reference — the state the layer
+  // enters with on a settled frame (the previous frame's end state, which
+  // ctx carries across draws; the radar pass writes none of it).
+  const snapAt = canvas.log.length;
+  r.draw();
+  const missStroke = firstTrailStroke(snapAt);
+  assert.equal(canvas.log.slice(snapAt).filter(radarOp).length, 1, 'sanity: the second identical frame re-runs the radar pass');
 
   // HIT (static camera): the same layer must see the SAME residue.
   const hitAt = canvas.log.length;
@@ -8133,13 +8301,14 @@ test('radar probe: a miss while the camera eases is radar.missMoving; a settled 
     const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
     r.setPack(singlePackMeta(), { width: 1024, height: 1024, src: 'radar.png' });
     r.resize(); // settled miss (first draw) + the one-time level build
+    r.draw(); // settled miss: the second identical frame (snapshot)
     r.draw(); // hit
     r.panBy(40, 0);
     r.draw(); // the camera moved: a moving miss
-    r.draw(); // settled at the new view: a miss, then…
+    r.draw(); // settled at the new view: a miss (snapshot), then…
     r.draw(); // …hits
     const count = (name) => fp.summarize().marks.find((m) => m.name === name)?.n ?? 0;
-    assert.equal(count('radar.miss'), 2, 'two settled misses (the first draw, and the view once it settles)');
+    assert.equal(count('radar.miss'), 3, 'three settled misses (the first draw, the snapshot frame, and the view once it settles)');
     assert.equal(count('radar.missMoving'), 1, 'the eased frame is a moving miss');
     assert.equal(count('radar.hit'), 2, 'the static frames hit');
     assert.equal(count('radar.prep'), 1, 'the prepared level is built once');
