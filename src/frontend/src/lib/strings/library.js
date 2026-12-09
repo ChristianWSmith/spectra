@@ -32,6 +32,8 @@ export const library = {
   clearFilters: 'Clear filters',
   problemsLabel: 'Recent import problems',
   problemsHeading: 'Recent import problems',
+  // The problem row's kind tag for a re-parse (a job that re-reads a match already in the library).
+  problemReparse: 'Re-parse',
   // Dismiss control on that panel (owner, 2026-11-17): icon-only ✕ —
   // the aria is tier 1, the title a tier-2 hint (title= derivation).
   dismissProblems: 'Dismiss import problems',

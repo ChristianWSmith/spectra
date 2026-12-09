@@ -15,6 +15,8 @@
     evictDemoCopy,
     reprocess,
     cancelJob,
+    getPref,
+    setPref,
     subscribeJobProgress,
     onJobDone,
     onLibraryChanged,
@@ -39,6 +41,13 @@
   import { createImportNotice } from '../importnotice.js';
   import StatusChip from '../components/StatusChip.svelte';
   import { deriveLibraryRows, nextHeld, inFlightIds } from '../libraryrows.js';
+  import {
+    PROBLEMS_PREF,
+    problemEntries,
+    parseDismissed,
+    unseenProblems,
+    dismissMark,
+  } from '../importproblems.js';
   import SortTh from '../components/SortTh.svelte';
   import ConfirmDialog from '../components/ConfirmDialog.svelte';
   import SuggestInput from '../components/SuggestInput.svelte';
@@ -68,10 +77,6 @@
     rounds: true,
     status: false,
   };
-
-  // Recent import problems: the newest PROBLEM_MAX failed or cancelled jobs
-  // (a count window, no age cutoff). Dismissal is client-side.
-  const PROBLEM_MAX = 10;
 
   // Window size for the match list: one page per fetch, one more page per
   // Load-more click (backend default store.ListMatchesPageSize is the
@@ -494,36 +499,30 @@
     return parts.join(' + ');
   });
 
-  const problemJobs = $derived(
-    jobs
-      .filter((j) => {
-        // A cancel that never started is a pure DEQUEUE (the user removed
-        // a waiting job): not a problem — its synthetic row is already
-        // gone and nothing was interrupted. Cancelled jobs that did run
-        // stay (their parse was cut short).
-        if (j.status === 'cancelled' && !j.startedAt) return false;
-        // No age cutoff (owner ruling 2026-11-29: windows are counts, not
-        // dates): the PROBLEM_MAX newest problems, from the newest-first list.
-        return j.status === 'failed' || j.status === 'cancelled';
+  // Recent import problems (importproblems.js): the live problems not yet dismissed. The
+  // dismissal mark is a kvstore pref, so it survives a restart. problemMark stays undefined until
+  // that pref is read: the panel waits for it, so a dismissed panel never flashes at launch.
+  let problemMark = $state(undefined);
+  $effect(() => {
+    let live = true;
+    getPref(PROBLEMS_PREF)
+      .then((v) => {
+        if (live) problemMark = parseDismissed(v);
       })
-      .slice(0, PROBLEM_MAX),
-  );
-
-  // Recent import problems — dismissal (owner, 2026-11-17):
-  // session-transient view state, exactly Match's warningsDismissed
-  // pattern (plain $state — no pref, no URL, no registry; the next
-  // launch shows the panel again if problems remain). The dismissal
-  // covers the problem ids present when it was set: the panel re-shows
-  // the moment the set gains an entry no dismissal ever saw — a NEW
-  // import problem is never silently suppressed (the background
-  // indicator's clearDismissed rule, kept local to this panel).
-  let dismissedProblems = $state(null); // null = nothing dismissed
-  const problemsShown = $derived(
-    problemJobs.length > 0 &&
-      !(dismissedProblems && problemJobs.every((j) => dismissedProblems.has(j.id))),
+      .catch(() => {
+        if (live) problemMark = null;
+      });
+    return () => {
+      live = false;
+    };
+  });
+  const problemsUnseen = $derived(
+    problemMark === undefined ? [] : unseenProblems(problemEntries(jobs, matches), problemMark),
   );
   function dismissProblems() {
-    dismissedProblems = new Set(problemJobs.map((j) => j.id));
+    const next = dismissMark(problemMark, problemsUnseen);
+    problemMark = next;
+    setPref(PROBLEMS_PREF, next).catch((e) => (error = errText(e)));
   }
 
   function jobView(j) {
@@ -1114,15 +1113,13 @@
     </p>
   {/if}
 
-  {#if problemsShown}
+  {#if problemsUnseen.length > 0}
     <section class="panel problems" aria-label={S.library.problemsLabel}>
       <div class="row-between">
         <h2>{S.library.problemsHeading}</h2>
-        <!-- Session-transient dismiss (owner, 2026-11-17): the house
-             icon-only ✕ (Match's warnings-dismiss shape). Dismissal
-             covers today's problems only — a new one re-shows the
-             panel (dismissedProblems above), so an error indication is
-             dismissible, never permanently muted. -->
+        <!-- The house icon-only ✕ (Match's warnings-dismiss shape). A
+             new problem re-shows the panel (problemsUnseen above), so an
+             error indication is dismissible, never permanently muted. -->
         <button
           class="btn small"
           aria-label={S.library.dismissProblems}
@@ -1132,11 +1129,14 @@
           <span class="codicon codicon-close" aria-hidden="true"></span>
         </button>
       </div>
-      {#each problemJobs as job (job.id)}
+      {#each problemsUnseen as p (p.id)}
         <div class="problem-row">
-          <StatusChip status={job.status} />
-          <span class="mono path" title={job.path}>{basename(job.path)}</span>
-          <span class="error-text">{job.error || S.library.noDetails}</span>
+          <StatusChip status={p.job.status} />
+          {#if p.reparse}
+            <span class="problem-kind">{S.library.problemReparse}</span>
+          {/if}
+          <span class="mono path" title={p.file}>{p.name}</span>
+          <span class="error-text">{p.job.error || S.library.noDetails}</span>
         </div>
       {/each}
     </section>

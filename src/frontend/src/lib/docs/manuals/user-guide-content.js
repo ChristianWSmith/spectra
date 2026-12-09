@@ -164,8 +164,8 @@ just short of full until the import is finished. Depending on the row's state yo
 
 # Problems and empty states
 
-**Recent import problems** lists the most recent failed or cancelled imports with their status and the
-reason. When the library is empty the panel says *No matches yet* and points at the Import button
+**Recent import problems** lists the most recent failed or cancelled imports and re-parses by file name, with their status and the
+reason, and drops a problem once a later import or re-parse of the same match succeeds. When the library is empty the panel says *No matches yet* and points at the Import button
 or a drag-and-drop — and a failed load never masquerades as an empty library; the error is shown
 instead.`,
   },
