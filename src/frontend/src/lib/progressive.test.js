@@ -194,3 +194,17 @@ test('a duplicate slot name is an error, not a silent overwrite', () => {
   reads.add('x', () => Promise.resolve(1));
   assert.throws(() => reads.add('x', () => Promise.resolve(2)), /already defined/);
 });
+
+import { onceReporter } from './progressive.js';
+test('onceReporter reports only the first failure, and none once the panel is no longer current', () => {
+  const calls = [];
+  const spectra = { report: (e) => calls.push(e) };
+  const report = onceReporter(spectra, () => true);
+  report('m', { cause: 'a' });
+  report('m', { cause: 'b' });
+  assert.deepEqual(calls, ['a']);
+  const stale = [];
+  const late = onceReporter({ report: (e) => stale.push(e) }, () => false);
+  late('m', { cause: 'c' });
+  assert.deepEqual(stale, []);
+});

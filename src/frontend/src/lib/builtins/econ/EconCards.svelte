@@ -1,6 +1,6 @@
 <script>
   import { Slot } from 'spectra/helpers';
-  import { economySource, whileCurrent, progressive, errText, S, fmtMetric, teamClass, dimUnitAsReady, cellValue, dimKey, barRow } from 'spectra/helpers';
+  import { economySource, whileCurrent, progressive, errText, S, fmtMetric, teamClass, readDimUnitAsReady, cellValue, dimKey, barRow } from 'spectra/helpers';
   import { StatCard, CardPile } from 'spectra/helpers';
   import { verdictRanks, winnerTeamKey } from 'spectra/helpers';
   // The Economy overview cards (the Economy overview sub-tab, under the curve): one paired card per buy
@@ -34,7 +34,7 @@
       reads = {};
       if (matchId == null || BUY_METRICS.length === 0) return;
       const set = progressive({ isCurrent, errText });
-      set.each(BUY_METRICS, (n) => n, (n) => dimUnitAsReady(spectra, n), {
+      set.each(BUY_METRICS, (n) => n, (n) => readDimUnitAsReady(spectra, n), {
         apply: (u, slot) => {
           reads = { ...reads, [slot.name]: u };
         },

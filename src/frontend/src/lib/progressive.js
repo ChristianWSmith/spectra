@@ -159,3 +159,14 @@ export function progressive({ isCurrent = () => true, errText = defaultErrText }
     },
   };
 }
+
+// onceReporter is a failure reporter that reports only the first failure while isCurrent() holds, however
+// many of a panel's reads fail: the frame's one banner. Use it as a slot's fail handler.
+export function onceReporter(spectra, isCurrent) {
+  let reported = false;
+  return (_, slot) => {
+    if (!isCurrent() || reported) return;
+    reported = true;
+    spectra.report(slot.cause);
+  };
+}

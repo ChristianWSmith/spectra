@@ -301,3 +301,11 @@ test('signed legend and plain legend take the stops they are given (the mode ram
   assert.ok(signed.includes('rgba(26, 80, 237, 1) 0.0%'), 'deaths stay blue');
 });
 
+
+import { sqrtShade } from './heatramp.js';
+test('sqrtShade is the square root of the value over the maximum, 0 to 1', () => {
+  assert.equal(sqrtShade(4, 16), 0.5);
+  assert.equal(sqrtShade(100, 4), 1);
+  assert.equal(sqrtShade(0, 5), 0);
+  assert.equal(sqrtShade(5, 0), 0);
+});

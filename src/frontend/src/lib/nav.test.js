@@ -631,3 +631,11 @@ test('expandReplayHash passes a non-replay hash through unchanged (never mints o
   assert.equal(expandReplayHash('', 'match/5'), '');
   assert.equal(expandReplayHash(undefined, 'match/5'), undefined);
 });
+
+import { withSubHash } from './nav.js';
+test('withSubHash writes a match sub-tab into its hash, and is null off the match route', () => {
+  assert.equal(withSubHash('#/match/5/utility', 5, 'utility', 'Log', true), '#/match/5/utility/log');
+  assert.equal(withSubHash('#/match/5/utility?kinds=he&round=3&back=x', 5, 'utility', 'Log', false), '#/match/5/utility/log?back=x');
+  assert.equal(withSubHash('#/library', 5, 'utility', 'Log', true), null);
+  assert.equal(withSubHash('#/match/6/utility', 5, 'utility', 'Log', true), null);
+});

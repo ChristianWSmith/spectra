@@ -14,3 +14,30 @@
 <td class="num {cls}" title={tip || undefined}>
   <MetricCell {pres} {format} />
 </td>
+
+<style>
+  /* The marks a cell takes from its caller: best (the column's best, a dot at the right edge) and the
+     favourable / unfavourable sign colours. Global, because a table's own styles cannot reach a cell's
+     scope. */
+  :global(td.num.best) {
+    position: relative;
+    padding-right: 1.1rem;
+  }
+  :global(td.num.best::after) {
+    content: '';
+    position: absolute;
+    right: 0.35rem;
+    top: 50%;
+    width: 6px;
+    height: 6px;
+    margin-top: -3px;
+    border-radius: 50%;
+    background: var(--success);
+  }
+  :global(td.num.cmp-good) {
+    color: var(--success);
+  }
+  :global(td.num.cmp-bad) {
+    color: var(--danger);
+  }
+</style>

@@ -6,10 +6,6 @@
 // trade rows of analytics/tradeopps.go).
 export const KILL_TAG_KINDS = ['opening', 'trade', 'traded', 'untraded'];
 
-// The tick rate a match with no recorded rate is read at (the Combat view's
-// long-standing default).
-export const DEFAULT_TICK_RATE = 64;
-
 // groupKillTags merges the rows of one kill into ONE row per KILL: the
 // grouping key is round | tick | killer | victim, and the row keeps the
 // fetch's order (first appearance) with its distinct kinds in fetch order.

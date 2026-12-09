@@ -468,3 +468,28 @@ test('fmtPatch: an unexpected digit length returns the raw number, never a guess
   assert.equal(fmtPatch(140101), '140101'); // 6 digits — a 2-digit component
   assert.equal(fmtPatch(7), '7');
 });
+
+import { signedFmt1, diffTone, pairDiff, displayScale, escapeHtml } from './fmt.js';
+test('signedFmt1 carries a plus, or a minus sign for a negative value', () => {
+  assert.equal(signedFmt1(2), '+' + fmt1(2));
+  assert.equal(signedFmt1(-2), '−' + fmt1(2));
+  assert.equal(signedFmt1(0), fmt1(0));
+});
+test('diffTone is favourable above zero, unfavourable below, neutral otherwise', () => {
+  assert.equal(diffTone(1), 'cmp-good');
+  assert.equal(diffTone(-1), 'cmp-bad');
+  assert.equal(diffTone(0), '');
+  assert.equal(diffTone(null), '');
+  assert.equal(diffTone(NaN), '');
+});
+test('pairDiff subtracts, and is null when either side is missing', () => {
+  assert.equal(pairDiff(3, 1), 2);
+  assert.equal(pairDiff(null, 1), null);
+});
+test('displayScale shows a percent at 0..100, other formats as they are', () => {
+  assert.equal(displayScale(0.5, 'percent'), 50);
+  assert.equal(displayScale(2, 'int'), 2);
+});
+test('escapeHtml writes the markup characters as numeric entities', () => {
+  assert.equal(escapeHtml(`<a href="x">'&'`), '&#60;a href=&#34;x&#34;&#62;&#39;&#38;&#39;');
+});

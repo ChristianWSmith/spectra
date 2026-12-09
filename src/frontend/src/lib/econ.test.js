@@ -203,3 +203,20 @@ test('isKnifeOrC4 matches the C4 and knife spellings, not the guns', () => {
     assert.equal(isKnifeOrC4(n), false, n);
   }
 });
+
+import { verdictOutcome, rolesByTeam } from './econ.js';
+test('verdictOutcome reads the buy classes of a decided round', () => {
+  assert.equal(verdictOutcome({ winner: 'ct', classCT: 'full', classT: 'eco' }), 'favorite');
+  assert.equal(verdictOutcome({ winner: 't', classCT: 'full', classT: 'eco' }), 'upset');
+  assert.equal(verdictOutcome({ winner: 'ct', classCT: 'eco', classT: 'eco' }), 'even');
+  assert.equal(verdictOutcome({ winner: 'ct', classCT: 'unknown', classT: 'eco' }), 'unknown');
+  assert.equal(verdictOutcome({ winner: '', classCT: 'full', classT: 'eco' }), 'noWinner');
+});
+test('rolesByTeam counts each team’s favourite and underdog rounds, with the wins', () => {
+  const rounds = [1, 2].map((n) => ({ number: n, winner: 'ct' }));
+  const rows = [{ round: 1, winner: 'ct', classCT: 'full', classT: 'eco' }];
+  const roles = rolesByTeam(rows, rounds, 0);
+  assert.deepEqual(roles.ct.fav, { n: 1, won: 1 });
+  assert.deepEqual(roles.t.und, { n: 1, won: 0 });
+  assert.deepEqual(roles.ct.und, { n: 0, won: 0 });
+});

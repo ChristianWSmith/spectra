@@ -97,3 +97,25 @@ export function setposCommand(pos, ang) {
   const f = (n) => Number(n).toFixed(6);
   return `setpos_exact ${f(pos[0])} ${f(pos[1])} ${f(pos[2])};setang_exact ${f(ang[0])} ${f(ang[1])} 0.000000`;
 }
+
+// throwsByKey maps each grenade throw row (tick, thrower, weapon, detail JSON) by its throwKey; the first
+// row of a key wins.
+export function throwsByKey(rows) {
+  const m = new Map();
+  for (const row of rows || []) {
+    const key = throwKey(row[0], row[1], utilKindOfWeapon(row[2]));
+    if (!m.has(key)) m.set(key, parseThrow(row[3]));
+  }
+  return m;
+}
+
+// The grenade kinds in their display order; an unknown kind sorts after them, by name.
+const KIND_ORDER = ['smoke', 'molotov', 'flash', 'he', 'decoy', 'incendiary'];
+const kindRank = (k) => (KIND_ORDER.indexOf(k) < 0 ? KIND_ORDER.length : KIND_ORDER.indexOf(k));
+
+// kindMix counts a list of throws by kind: [kind, count] for each kind present, in KIND_ORDER.
+export function kindMix(list) {
+  const counts = new Map();
+  for (const r of list) if (r.kind) counts.set(r.kind, (counts.get(r.kind) || 0) + 1);
+  return [...counts.entries()].sort((a, b) => kindRank(a[0]) - kindRank(b[0]) || a[0].localeCompare(b[0]));
+}

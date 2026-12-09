@@ -376,3 +376,99 @@ export { fmtMoney as money, fmtInt as count, fmtInt as adr, fmtMs as ms, fmtCloc
 export { rate, ratio, perRound, angle, delta, date } from './specformat.js';
 // Value-cell states (displaystate.js, DESIGN 7.3). cellText is not re-exported here: panelhelpers.js already exports a cellText.
 export { cellState } from './displaystate.js';
+
+// ---- shared helpers (wave 1) ------------------------------------------------
+
+// The default tick rate (CS2's fixed simulation rate), used where a match has no stored one.
+export const DEFAULT_TICK_RATE = 64;
+
+// tickRateOf is a match's stored tick rate, or the default when the stored one is not positive.
+export function tickRateOf(v) {
+  return v > 0 ? v : DEFAULT_TICK_RATE;
+}
+
+// dimKey is the map key of one (subject, dim) pair.
+export function dimKey(subject, dim) {
+  return subject + '\u0001' + dim;
+}
+
+// readAsReady is one metric read for this match as a unit for a progressive slot: its state, error, doc,
+// rows and the map of each row's value by keyOf(row) (default: its subject). Read untracked, so the read
+// does not hold the frame. It always resolves: a failed read is a unit in state 'failed'.
+export function readAsReady(spectra, name, keyOf = (r) => r.subject) {
+  return new Promise((resolve) =>
+    spectra.readMetricsAsReady([name], (_, m) => {
+      const map = new Map();
+      for (const r of m.rows) map.set(keyOf(r), r.value);
+      resolve({ state: m.state, error: m.error || '', doc: m.doc || '', rows: m.rows, map });
+    }),
+  );
+}
+
+// settledValue is a stateful read's settled value; a failed slot rejects with its cause.
+export function settledValue(slot) {
+  return slot.done.then((s) => (s.state === 'failed' ? Promise.reject(s.cause ?? new Error(s.error)) : s.value));
+}
+
+// reportSlot is a progressive slot's fail handler: the failure goes to the frame's banner.
+export function reportSlot(spectra) {
+  return (_, slot) => spectra.report(slot.cause);
+}
+
+// sortedRoster is a roster read as player rows ({ steam, name, side }): CT, then T, then anyone with no
+// side; within a side, by name.
+export function sortedRoster(rows) {
+  const rank = (s) => (s === 'ct' ? 0 : s === 't' ? 1 : 2);
+  const players = rosterOf(rows).map((p) => ({ steam: p.steamId, name: p.name, side: p.side }));
+  players.sort((a, b) => rank(a.side) - rank(b.side) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  return players;
+}
+
+// toList is a value as a list: an array as it is, a single value as a one-item list, nothing as [].
+export function toList(v) {
+  return Array.isArray(v) ? v : v ? [v] : [];
+}
+
+// parseJsonArray is the JSON array a string holds; anything else (not a string, not JSON, not an array) is [].
+export function parseJsonArray(raw) {
+  if (typeof raw !== 'string' || raw === '') return [];
+  try {
+    const v = JSON.parse(raw);
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+}
+
+// toggleIn adds an item to a list when it is absent and removes it when present; a new list either way.
+export function toggleIn(list, item) {
+  return list.includes(item) ? list.filter((x) => x !== item) : [...list, item];
+}
+
+// filterSummary is the closed state's wording for a checkbox filter: allText when every option is checked,
+// noneText (default allText) when none is, else the checked options' names in option order.
+export function filterSummary(options, checked, allText, noneText = allText) {
+  const on = options.filter((o) => checked.includes(o));
+  if (on.length === options.length) return allText;
+  if (on.length === 0) return noneText;
+  return on.join(', ');
+}
+
+// replayAround opens a match's replay at a tick, looped around the entry at that tick, following a player
+// and returning to back.
+export function replayAround(spectra, matchId, tick, tickRate, { follow, back } = {}) {
+  openReplay(spectra, matchId, { tick, loop: entryLoopAround(tick, tickRate), follow: follow || undefined, back });
+}
+
+// ---- wave 1 re-exports: the pure helpers of the lib modules ------------------
+export { rollingMean, positiveMax, percentOfMax, zipLongest, runsBy, nullableRatio, nullableSum } from './series.js';
+export { linePath } from './chartgeom.js';
+export { ringSlices } from './rings.js';
+export { sqrtShade } from './heatramp.js';
+export { verdictOutcome, rolesByTeam } from './econ.js';
+export { matchWinnerKey } from './sideparity.js';
+export { cutClassesOf } from './teams.js';
+export { withSubHash } from './nav.js';
+export { throwsByKey, kindMix } from './throwfacts.js';
+export { onceReporter } from './progressive.js';
+export { signedFmt1, diffTone, pairDiff, displayScale, escapeHtml } from './fmt.js';

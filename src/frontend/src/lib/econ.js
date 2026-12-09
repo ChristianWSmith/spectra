@@ -1,6 +1,7 @@
 import { fmtMetric } from './fmt.js';
 import { isPrimaryWeapon, isSecondaryWeapon } from './replay/loadout.js';
 import { GRENADE_ORDER, isGrenade } from './weapontypes.js';
+import { winnerTeamKey } from './sideparity.js';
 // Canonical economy math for the Economy view: the two per-team series
 // the chart plots (EconCurve), the two columns its hover tooltip shows,
 // and the loss-bonus pip count the buy-types table's Loss cells render
@@ -159,4 +160,46 @@ export function gearLoadout(items, side = 't') {
     .sort((a, b) => gearCompare(a.it.name, b.it.name) || a.i - b.i)
     .map((x) => x.it);
   return side === 'ct' ? ordered.reverse() : ordered;
+}
+
+// verdictOutcome is a round's buy verdict: 'favorite' (the winner bought the higher class), 'upset' (the
+// lower class), 'even' (the same class), 'unknown' (a buy class is missing) or 'noWinner'.
+export function verdictOutcome(r) {
+  if (!r.winner) return 'noWinner';
+  const rr = verdictRanks(r);
+  if (rr[0] === null || rr[1] === null) return 'unknown';
+  if (rr[0] > rr[1]) return 'favorite';
+  if (rr[0] < rr[1]) return 'upset';
+  return 'even';
+}
+
+// rolesByTeam is each team's rounds and wins in each buy role over the decided rounds: fav when its
+// buy class ranked above the other's, und when below, even when equal. Keyed by the team's final side
+// ('ct' | 't'), then the role ('fav' | 'und' | 'even'), each { n, won }.
+export function rolesByTeam(rows, rounds, sideSwitches) {
+  const zero = () => ({ fav: { n: 0, won: 0 }, und: { n: 0, won: 0 }, even: { n: 0, won: 0 } });
+  const out = { ct: zero(), t: zero() };
+  for (const r of rows) {
+    const rr = verdictRanks(r);
+    if (!rr || rr[0] === null || rr[1] === null) continue;
+    const won = winnerTeamKey(rounds, sideSwitches, r.round, r.winner);
+    const ctTeam = winnerTeamKey(rounds, sideSwitches, r.round, 'ct');
+    if (!won || !ctTeam) continue;
+    const tTeam = ctTeam === 'ct' ? 't' : 'ct';
+    if (rr[0] === rr[1]) {
+      out[ctTeam].even.n += 1;
+      out[tTeam].even.n += 1;
+      out[won].even.won += 1;
+      continue;
+    }
+    const ctRank = r.winner === 'ct' ? rr[0] : rr[1];
+    const tRank = r.winner === 'ct' ? rr[1] : rr[0];
+    const fav = ctRank > tRank ? ctTeam : tTeam;
+    const und = fav === ctTeam ? tTeam : ctTeam;
+    out[fav].fav.n += 1;
+    if (won === fav) out[fav].fav.won += 1;
+    out[und].und.n += 1;
+    if (won === und) out[und].und.won += 1;
+  }
+  return out;
 }

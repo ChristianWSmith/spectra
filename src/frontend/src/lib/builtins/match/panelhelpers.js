@@ -3,7 +3,7 @@
 // registry lists which names a panel may take. Formatting follows lib/fmt.js,
 // lib/teams.js and lib/rounds.js (the rules the panels always showed); a
 // missing or NULL stored value is a dash, never a zero (ruling 23).
-  import { DASH, SQL_ROSTER, SQL_TEAMS, asTick, rowOf, S, fmtMetric, fmtBytes, fmtDate, fmtDuration, metricPresentation, compareAsc } from '../../helperdefs.js';
+  import { DASH, SQL_ROSTER, SQL_TEAMS, asTick, rowOf, S, fmtMetric, fmtBytes, fmtDate, fmtDuration, metricPresentation, compareAsc, readAsReady, dimKey } from '../../helperdefs.js';
 export { fmtBytes, fmtDate, fmtDuration };
 // The team colour class of a team by its final side (lib/teams.js teamClass).
 export { teamClass } from '../../helperdefs.js';
@@ -63,17 +63,9 @@ export const STATE_WORD = {
   behind: S.builtins.stateOutOfDate,
 };
 
-// unitOf is one MetricRead as a unit (the map keyed by keyOf(row)).
-function unitOf(m, keyOf) {
-  const map = new Map();
-  for (const r of m.rows) map.set(keyOf(r), r.value);
-  return { state: m.state, error: m.error || '', doc: m.doc || '', rows: m.rows, map };
-}
-
-// unitAsReady is one metric read for this match as a unit (the map keyed by keyOf(row)) for a progressive slot, read untracked (readMetricsAsReady), so
-// the read does not hold the frame. It always resolves: a failed read is a unit in state 'failed'.
+// unitAsReady is readAsReady (helperdefs.js), keyed by subject by default.
 export function unitAsReady(spectra, name, keyOf = (r) => r.subject) {
-  return new Promise((resolve) => spectra.readMetricsAsReady([name], (_, m) => resolve(unitOf(m, keyOf))));
+  return readAsReady(spectra, name, keyOf);
 }
 
 // metricCatalog is the metric catalog (spectra.stateful.listMetrics) as a Map by name, for a panel whose headers read
@@ -96,7 +88,7 @@ export function metricHeader(def, name) {
 // PENDING_UNIT is the unit of a read still in flight: no rows, every cell pending. A panel seeds its unit maps with it,
 // so each slot's unit replaces it when the read settles.
 export const PENDING_UNIT = Object.freeze({ state: 'pending', error: '', doc: '', rows: [], map: new Map(), pending: true });
-const PENDING_PRES = Object.freeze({ kind: 'pending', title: '', label: S.profiles.p1PendingLabel });
+export const PENDING_PRES = Object.freeze({ kind: 'pending', title: '', label: S.profiles.p1PendingLabel });
 
 // A unit not read yet (undefined, or PENDING_UNIT) is the pending marker.
 export function matchPres(u, key) {
@@ -125,12 +117,7 @@ export function cellValue(u, key) {
 
 // readDimUnitAsReady is unitAsReady partitioned by subject and dim: one metric read for this match, rows keyed by subject and dim.
 export function readDimUnitAsReady(spectra, name) {
-  return unitAsReady(spectra, name, (r) => dimKey(r.subject, r.dim));
-}
-
-// dimKey is the map key of one (subject, dim) pair.
-export function dimKey(subject, dim) {
-  return subject + '\u0001' + dim;
+  return readAsReady(spectra, name, (r) => dimKey(r.subject, r.dim));
 }
 
 // dimPres is one (subject, dim) cell's presentation: the value, the dash, or the state.
@@ -263,3 +250,107 @@ const WEAPON_TYPE_LABEL = Object.freeze({
   other: S.match.weaponTypeOther,
 });
 export const weaponTypeLabel = (type) => WEAPON_TYPE_LABEL[type] ?? WEAPON_TYPE_LABEL.other;
+
+// NODATA_READ and PENDING_READ are the reads of a cell with no stored value and of a cell still in flight.
+export const NODATA_READ = Object.freeze({ state: 'nodata', value: null, error: '' });
+export const PENDING_READ = Object.freeze({ state: 'pending', value: null, error: '' });
+
+// valueRead is a cell's read of one stored value: no data when it is missing.
+export function valueRead(v) {
+  return v == null ? NODATA_READ : { state: 'value', value: v, error: '' };
+}
+
+// unitRead is one cell of a unit as its read: pending while the unit is in flight, failed with its error,
+// else the subject's stored value or no data.
+export function unitRead(u, key) {
+  if (!u || u.pending || u.state === 'processing') return PENDING_READ;
+  if (u.state === 'failed') return { state: 'failed', value: null, error: u.error };
+  return u.map.has(key) ? { state: 'value', value: u.map.get(key), error: '' } : NODATA_READ;
+}
+
+// metricTitle is a cell's or header's tooltip: its formula (the catalog doc, else the metric name) plus the
+// engine's error, after an optional label.
+export function metricTitle(u, metric, label = '') {
+  const head = label ? label + ': ' : '';
+  if (!u) return head + metric;
+  return head + (u.doc || metric) + (u.error ? S.builtins.couldntCalculate + u.error : '');
+}
+
+// markBestFn is the best-mark test of a player list: isBest(metric, steam) for a cell of bestMarks.
+export function markBestFn(metrics, players, unitOf, lowerIsBetter) {
+  const bests = bestMarks(metrics, players, unitOf, lowerIsBetter);
+  return (metric, steam) => isBestMark(bests, metric, unitOf(metric), steam);
+}
+
+// bestDimMarks is the best stored value of each (metric, dim) over the rows of the fresh units: the lowest
+// where the metric is lower-is-better (a Set of metric names), else the highest. A metric with no unit or
+// no finite value has no best.
+export function bestDimMarks(metrics, unitOf, lowerIsBetter) {
+  const out = new Map();
+  for (const metric of metrics) {
+    const u = unitOf(metric);
+    if (!u || u.state !== 'fresh') continue;
+    for (const r of u.rows) {
+      if (!r.dim || !Number.isFinite(r.value)) continue;
+      const k = metric + '\u0002' + r.dim;
+      const cur = out.get(k);
+      if (cur === undefined || (lowerIsBetter.has(metric) ? r.value < cur : r.value > cur)) out.set(k, r.value);
+    }
+  }
+  return out;
+}
+
+// isBestDim: a (metric, dim) cell's value is the best mark of that pair (a tie marks every tied cell).
+export function isBestDim(bests, metric, dim, value) {
+  const best = bests.get(metric + '\u0002' + dim);
+  return best !== undefined && value === best;
+}
+
+// dimNumber is one (subject, dim) cell's stored number, or null when absent or not a number.
+export function dimNumber(u, subject, dim) {
+  if (!u) return null;
+  const v = u.map.get(dimKey(subject, dim));
+  return Number.isFinite(v) ? v : null;
+}
+
+// scalarOf is a one-row metric read's value as a number: null unless the read is fresh and holds a value.
+export function scalarOf(read) {
+  const row = read && read.state === 'fresh' ? read.rows[0] : null;
+  return row && row.value != null ? Number(row.value) : null;
+}
+
+// unitMax is the largest finite stored value of a unit; null when the unit is not fresh or holds no number.
+export function unitMax(u) {
+  if (u.state !== 'fresh') return null;
+  let max = null;
+  for (const v of u.map.values()) {
+    const n = Number(v);
+    if (Number.isFinite(n) && (max == null || n > max)) max = n;
+  }
+  return max;
+}
+
+// sumDims is the sum of the values that are present (not null), or null when none is.
+export function sumDims(values) {
+  let sum = null;
+  for (const v of values) if (v !== null) sum = (sum ?? 0) + v;
+  return sum;
+}
+
+// weightedRate is the ratio of the totals over the pairs { den, num } with a positive den (a null num counts
+// as 0); null when no pair has a positive den.
+export function weightedRate(pairs) {
+  let num = 0;
+  let den = 0;
+  for (const p of pairs) {
+    if (p.den === null || p.den <= 0) continue;
+    den += p.den;
+    num += p.num ?? 0;
+  }
+  return den > 0 ? num / den : null;
+}
+
+// valueOrNull is a presentation's value when it is a value, else null.
+export function valueOrNull(pres) {
+  return pres.kind === 'value' ? pres.value : null;
+}

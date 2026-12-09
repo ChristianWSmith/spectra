@@ -265,3 +265,10 @@ export function renderHeatField(cells, w, h, max, signed, outW, outH, colorblind
   }
   return out;
 }
+
+// sqrtShade is a cell's shade from 0 to 1: the square root of its value over the maximum (0 without a
+// positive value or a positive maximum).
+export function sqrtShade(value, max) {
+  if (!(max > 0) || !(value > 0)) return 0;
+  return Math.min(1, Math.sqrt(value / max));
+}

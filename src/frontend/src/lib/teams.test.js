@@ -149,3 +149,11 @@ test('roundCutClasses cuts a round button into the winning team and the side it 
   assert.equal(roundCutClasses('t', ''), 'rcut rcut-side-t');
   assert.equal(roundCutClasses('', 'ct'), 'rcut rcut-team-a');
 });
+
+import { cutClassesOf } from './teams.js';
+import { teamKeyAt as keyAt } from './sideparity.js';
+test('cutClassesOf is the ribbon classes of a round: its winner and the side it played', () => {
+  assert.equal(cutClassesOf('ct', 0, 3, 0), roundCutClasses('ct', keyAt('ct', 0, 3, 0)));
+  assert.equal(cutClassesOf('', 0, 3, 0), roundCutClasses('', ''));
+  assert.equal(cutClassesOf('nope', 1, 3, 0), roundCutClasses('', ''));
+});
