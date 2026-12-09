@@ -218,3 +218,62 @@ test('sendProbeReport: keepalive only for bodies under the 64 KiB keepalive limi
   assert.equal(seen[1].keepalive, false, 'a big report must not use keepalive (the engine would refuse it)');
   assert.equal(seen[1].method, 'POST');
 });
+
+test('pagehide also sends one compact unload report (beforeunload then pagehide = one report)', () => {
+  const env = fakeEnv();
+  const eng = fakeEngine();
+  const h = startProbeReport({ engine: eng, matchId: 'm', probe: armed(), now: () => 0, ...env });
+  assert.ok(env.listeners.has('pagehide'), 'pagehide listener armed');
+  env.listeners.get('pagehide')();
+  env.listeners.get('beforeunload')?.();
+  const unloads = env.posts.filter((p) => p.body.reason === 'unload');
+  assert.equal(unloads.length, 1);
+  assert.equal(unloads[0].body.compact, true);
+  h.stop();
+  assert.equal(env.listeners.size, 0, 'both page listeners removed on stop');
+});
+
+test('unload: the compact report fits the keepalive limit even after a long session', () => {
+  let t = 0;
+  const probe = createFrameProbe({ now: () => t });
+  probe.armed = true;
+  probe.notePlayStart();
+  for (let i = 0; i < 3000; i++) {
+    t += 16;
+    probe.mark('replay.draw', 1.5);
+    probe.recordFrame(16);
+  }
+  const env = fakeEnv();
+  const eng = fakeEngine();
+  const h = startProbeReport({ engine: eng, matchId: 'm', probe, now: () => t, ...env });
+  eng.emit({ playing: true });
+  env.listeners.get('pagehide')();
+  const body = JSON.stringify(env.posts.at(-1).body);
+  assert.ok(body.length <= PROBE_KEEPALIVE_MAX_BYTES, `compact unload is ${body.length} bytes`);
+  assert.deepEqual(env.posts.at(-1).body.timeline.frames, []);
+  h.stop();
+});
+
+test('each open gets its own reporter and a clean probe (samples reset per open)', () => {
+  let t = 0;
+  const probe = createFrameProbe({ now: () => t });
+  probe.armed = true;
+  // Open 1: some samples, then its teardown (close) report.
+  const env1 = fakeEnv();
+  const eng1 = fakeEngine();
+  probe.recordDraw(7); // before the open: dropped by the open's reset
+  const h1 = startProbeReport({ engine: eng1, matchId: 1, probe, now: () => t, ...env1 });
+  probe.recordDraw(9);
+  h1.stop('close');
+  const first = env1.posts.at(-1).body;
+  assert.equal(first.reason, 'close');
+  assert.equal(first.summary.draws.count, 1, 'open 1 reports its own draws (the pre-open sample was reset away)');
+  // Open 2 on the same probe: starts from zero, not from open 1's samples.
+  const env2 = fakeEnv();
+  const eng2 = fakeEngine();
+  const h2 = startProbeReport({ engine: eng2, matchId: 2, probe, now: () => t, ...env2 });
+  h2.stop('close');
+  const second = env2.posts.at(-1).body;
+  assert.equal(second.matchId, '2');
+  assert.equal(second.summary.draws.count, 0, 'open 2 starts clean');
+});

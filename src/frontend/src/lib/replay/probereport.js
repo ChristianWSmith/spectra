@@ -5,13 +5,18 @@
 // read from disk (`make probe-run`, see AGENTS.md "Commands").
 //
 // WHEN a report is sent, for an ARMED probe (frameProbe.armed, set by
-// App.svelte when ?probe=1 latches) and only from a replay that is open:
+// App.svelte when ?probe=1 latches anywhere in the session's start hash) and
+// once PER REPLAY OPEN (one startProbeReport per engine; each open starts
+// from a clean probe, so its numbers are its own):
 //   '10s' / '30s' — 10 s and 30 s after play start;
 //   'exit'        — at SPECTRA_PROBE_EXIT_AFTER seconds after play start,
 //                   when the backend asked for it (GET /api/probe/config);
 //                   the backend quits on this one;
-//   'close'       — replay teardown / unmount;
-//   'unload'      — beforeunload (best effort: keepalive fetch).
+//   'close'       — replay teardown / unmount (a re-open tears the previous
+//                   engine down first, so its final report is written too);
+//   'unload'      — pagehide / beforeunload, once per reporter: a COMPACT
+//                   report (summary + environment; no timeline or mark
+//                   events) so it fits the keepalive limit below.
 // Disabled or not armed: every function here is a no-op (no fetch, no
 // timer, no listener).
 //
@@ -47,6 +52,10 @@ const r2 = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 
 
 // buildProbeReport — the pure report object (no clock reads except through
 // the injected probe). Exported for tests.
+// compact — the unload report: summary + environment only. The timeline and
+// the mark events are what make a report large (a full session is ~1 MB), and
+// an unload send can only ride keepalive under PROBE_KEEPALIVE_MAX_BYTES.
+// `compact: true` on the report says the arrays were left out on purpose.
 export function buildProbeReport({
   reason,
   matchId,
@@ -54,9 +63,10 @@ export function buildProbeReport({
   playStarted,
   environment,
   probe = frameProbe,
+  compact = false,
 }) {
   const snap = probe.timelineSnapshot();
-  return {
+  const report = {
     schema: 1,
     reason: String(reason),
     matchId: matchId == null ? '' : String(matchId),
@@ -64,22 +74,29 @@ export function buildProbeReport({
     playStarted: playStarted === true,
     environment: environment ?? {},
     summary: probe.summarize(),
-    timeline: {
-      cap: snap.cap,
-      dropped: snap.dropped,
-      markOverflow: snap.markOverflow,
-      frames: snap.frames.map((e) => {
-        const out = { t: r2(e.t), ms: r2(e.ms), draw: r2(e.draw), marks: e.marks.map((m) => ({ name: m.name, ms: r2(m.ms) })) };
-        if (e.skip) out.skip = e.skip;
-        return out;
-      }),
-    },
-    markEvents: {
-      cap: snap.markEvents.cap,
-      dropped: snap.markEvents.dropped,
-      events: snap.markEvents.events.map((ev) => ({ t: r2(ev.t), name: ev.name, ms: r2(ev.ms) })),
-    },
   };
+  if (compact) {
+    report.compact = true;
+    report.timeline = { cap: snap.cap, dropped: snap.dropped, markOverflow: snap.markOverflow, frames: [] };
+    report.markEvents = { cap: snap.markEvents.cap, dropped: snap.markEvents.dropped, events: [] };
+    return report;
+  }
+  report.timeline = {
+    cap: snap.cap,
+    dropped: snap.dropped,
+    markOverflow: snap.markOverflow,
+    frames: snap.frames.map((e) => {
+      const out = { t: r2(e.t), ms: r2(e.ms), draw: r2(e.draw), marks: e.marks.map((m) => ({ name: m.name, ms: r2(m.ms) })) };
+      if (e.skip) out.skip = e.skip;
+      return out;
+    }),
+  };
+  report.markEvents = {
+    cap: snap.markEvents.cap,
+    dropped: snap.markEvents.dropped,
+    events: snap.markEvents.events.map((ev) => ({ t: r2(ev.t), name: ev.name, ms: r2(ev.ms) })),
+  };
+  return report;
 }
 
 // sendProbeReport — POST the report. keepalive lets a beforeunload send
@@ -123,6 +140,10 @@ export function startProbeReport({
   now = () => performance.now(),
 } = {}) {
   if (!probe || !probe.armed || !probe.enabled || !engine) return NOOP;
+  // A new open starts from a clean probe: the samples, the phase buckets and
+  // the timeline of the previous replay are gone (the previous reporter's
+  // 'close' report went out at its teardown, before this call).
+  if (typeof probe.reset === 'function') probe.reset();
 
   let playAt = null; // clock origin: the first play, or the fallback (engine ready)
   let playStarted = false; // true once the engine was seen playing
@@ -131,7 +152,7 @@ export function startProbeReport({
   const timers = [];
   let offChange = null;
 
-  const emit = (reason) => {
+  const emit = (reason, compact = false) => {
     const report = buildProbeReport({
       reason,
       matchId,
@@ -139,6 +160,7 @@ export function startProbeReport({
       playStarted,
       environment: environment(),
       probe,
+      compact,
     });
     sendProbeReport(report, fetchImpl);
   };
@@ -158,7 +180,14 @@ export function startProbeReport({
     scheduleExit();
   };
 
-  const onUnload = () => emit('unload');
+  // pagehide and beforeunload both mean the page is going away; one compact
+  // unload report per reporter (the second event would only repeat it).
+  let unloadSent = false;
+  const onUnload = () => {
+    if (unloadSent || stopped) return;
+    unloadSent = true;
+    emit('unload', true);
+  };
 
   // Config first (the backend arms its exit backstop on this GET, and
   // accepts reports only after it). Failure = no exit, reports still go.
@@ -188,6 +217,7 @@ export function startProbeReport({
   timers.push(fallbackTimer);
   if (win && typeof win.addEventListener === 'function') {
     win.addEventListener('beforeunload', onUnload);
+    win.addEventListener('pagehide', onUnload);
   }
 
   return {
@@ -199,6 +229,7 @@ export function startProbeReport({
       if (offChange) offChange();
       if (win && typeof win.removeEventListener === 'function') {
         win.removeEventListener('beforeunload', onUnload);
+        win.removeEventListener('pagehide', onUnload);
       }
       emit(reason);
     },

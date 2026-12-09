@@ -11,6 +11,12 @@ package main
 //	                          frontend makes when a replay opens. It arms the
 //	                          sink for this process (reports are refused until
 //	                          then) and, when N > 0, starts the exit backstop.
+//	GET  /api/probe/nav     → {"hash": "#/replay/7"} from SPECTRA_PROBE_NAV
+//	                          (dev-only; "" when unset). The frontend applies
+//	                          it through the router ~2 s after boot in a probe
+//	                          session, so a scripted run exercises in-app
+//	                          navigation (make probe-run NAV=1), not the start
+//	                          route.
 //	POST /api/probe/report  → the JSON report. Refused (409) until armed,
 //	                          413 past probeReportMaxBytes, 400 when not JSON.
 //	                          Writes <dir>/latest.json (overwritten) and
@@ -53,9 +59,14 @@ const probeBackstopExtraSec = 20
 // probeSinkEnv names the env var that requests a scripted exit.
 const probeSinkEnv = "SPECTRA_PROBE_EXIT_AFTER"
 
+// probeNavEnv names the dev-only env var holding a hash the frontend navigates
+// to after boot (see handleNav).
+const probeNavEnv = "SPECTRA_PROBE_NAV"
+
 type probeSink struct {
 	dir       string // the probe directory (created on first write)
 	exitAfter int    // seconds; 0 = no scripted exit
+	navHash   string // dev-only in-app navigation target ("" = none)
 	quit      func() // quits the app; nil in tests
 
 	mu       sync.Mutex
@@ -86,11 +97,34 @@ func probeExitAfterFromEnv() int {
 	return n
 }
 
+// probeNavFromEnv reads SPECTRA_PROBE_NAV with the same validation as the
+// start hash (initialURL): "#" + non-empty content, no control bytes. Anything
+// else is logged and ignored.
+func probeNavFromEnv() string {
+	v := strings.TrimSpace(os.Getenv(probeNavEnv))
+	if v == "" {
+		return ""
+	}
+	if len(v) < 2 || v[0] != '#' {
+		log.Printf("probe: %s=%q is not a hash (#/...); ignored", probeNavEnv, v)
+		return ""
+	}
+	for i := 0; i < len(v); i++ {
+		if c := v[i]; c < 0x20 || c == 0x7f {
+			log.Printf("probe: %s has control bytes; ignored", probeNavEnv)
+			return ""
+		}
+	}
+	return v
+}
+
 // serve dispatches /api/probe/<path>.
 func (p *probeSink) serve(w http.ResponseWriter, r *http.Request, path string) {
 	switch path {
 	case "config":
 		p.handleConfig(w, r)
+	case "nav":
+		p.handleNav(w, r)
 	case "report":
 		p.handleReport(w, r)
 	default:
@@ -117,6 +151,17 @@ func (p *probeSink) handleConfig(w http.ResponseWriter, r *http.Request) {
 	p.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]int{"exitAfterSec": p.exitAfter})
+}
+
+// handleNav answers the dev-only navigation target. It arms nothing and starts
+// no timer: it is a plain read of the env value captured at start.
+func (p *probeSink) handleNav(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		reject(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]string{"hash": p.navHash})
 }
 
 func (p *probeSink) handleReport(w http.ResponseWriter, r *http.Request) {

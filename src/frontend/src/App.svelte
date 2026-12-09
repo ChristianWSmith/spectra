@@ -410,6 +410,22 @@
       frameProbe.armed = true;
     }
   });
+  // Dev-only probe navigation (SPECTRA_PROBE_NAV → GET /api/probe/nav, see
+  // src/probesink.go): a probe session started on the library route gets
+  // the named hash applied through the router 2 s after boot, so scripted
+  // runs exercise the in-app navigation path (make probe-run NAV=1). Absent
+  // the env the endpoint answers "" and nothing navigates.
+  if (probeEnabled(firstRoute.query)) {
+    setTimeout(() => {
+      fetch('/api/probe/nav')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((c) => {
+          const h = c && typeof c.hash === 'string' ? c.hash : '';
+          if (h.length > 1 && h[0] === '#') location.hash = h;
+        })
+        .catch(() => {});
+    }, 2000);
+  }
   $effect(() => {
     if (!probeLatched) return; // no ?probe=1 → zero cost, no strip
     probeHud = frameProbe.showHud !== false;
