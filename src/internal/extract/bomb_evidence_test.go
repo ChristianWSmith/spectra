@@ -97,3 +97,34 @@ func TestBombPickupEvidence(t *testing.T) {
 		t.Errorf("detail = %v, want source=bomb player=picker", detail)
 	}
 }
+
+// TestBombHandoutBelongsToTheStartingRound: the C4 hand-out on a round's start
+// tick arrives before its RoundStart, and is that round's row, never a pickup
+// after the previous round's explosion.
+func TestBombHandoutBelongsToTheStartingRound(t *testing.T) {
+	const carrier = 76561198000000002
+	pickups := func(a *agg) (rounds []int) {
+		for _, ev := range a.events {
+			if ev.Kind == models.EventBombPickup {
+				rounds = append(rounds, ev.Round)
+			}
+		}
+		return rounds
+	}
+	a := newAgg()
+	a.roundStart(100, false, false, 115, "BOMB TARGET")
+	a.bombPickedUp(300, carrier, "c", nil, nil, nil, "bomb") // a real pickup
+	a.roundEnd(900, "t", "Bomb exploded", "", 64)
+	a.bombPickedUp(1000, carrier, "c", nil, nil, nil, "bomb")
+	a.roundStart(1000, false, false, 115, "BOMB TARGET")
+	if got := pickups(a); len(got) != 2 || got[0] != 1 || got[1] != 2 {
+		t.Fatalf("pickup rounds = %v, want [1 2]", got)
+	}
+	// A round that is not stored takes its hand-out with it.
+	a.roundEnd(1900, "t", "Elimination", "", 64)
+	a.bombPickedUp(2000, carrier, "c", nil, nil, nil, "bomb")
+	a.roundStart(2000, true, false, 115, "BOMB TARGET")
+	if got := pickups(a); len(got) != 2 {
+		t.Fatalf("pickup rounds = %v, want the discarded round's hand-out gone", got)
+	}
+}
