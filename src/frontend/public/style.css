@@ -3937,3 +3937,18 @@ button.rcut.rcut-side-t {
 .card-expand {
   margin-left: auto;
 }
+
+/* Dev-only experiment (expflags.js `nodomfx`): no CSS filters, backdrop
+   filters, box-shadows or animations under the replay. Inert unless the
+   Replay root carries .exp-nodomfx (never set in a normal session). */
+.replay-main.exp-nodomfx,
+.replay-main.exp-nodomfx *,
+.replay-main.exp-nodomfx *::before,
+.replay-main.exp-nodomfx *::after {
+  animation: none !important;
+  transition: none !important;
+  filter: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+}

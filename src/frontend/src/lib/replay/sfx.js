@@ -2271,6 +2271,15 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
   }
 
   return {
+    // prepareCues(tick) — build the cue lists NOW (the deferred step after
+    // construction, before play) instead of inside the first engine emit:
+    // the first onChange would otherwise pay the whole rebuild (~47 ms on
+    // a real match, the probe's sfx.rebuildCues) in the first played frame.
+    // Same flushCues the engine emit runs; a repeat call is a no-op.
+    prepareCues(tick) {
+      if (destroyed) return;
+      flushCues(tick);
+    },
     get state() {
       return {
         ready: total > 0 && loaded >= total && buffers.size > 0,

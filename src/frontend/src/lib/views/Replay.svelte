@@ -147,6 +147,10 @@
   import Popover from '../components/Popover.svelte';
   import RoundStrip from '../components/RoundStrip.svelte';
   import TeamColumn from '../components/TeamColumn.svelte';
+  import { expOn } from '../replay/expflags.js';
+  // Dev-only experiment switches (expflags.js; inert without &exp=).
+  const EXP_NOCARDS = expOn('nocards');
+  const EXP_NODOMFX = expOn('nodomfx');
   import HelpButton from '../components/HelpButton.svelte';
 import { copyText as copyClipboard } from '../clipboard.js';
 
@@ -2978,6 +2982,9 @@ import { copyText as copyClipboard } from '../clipboard.js';
       sfx.setMuted('c4', uiC4Muted);
       sfx.setMuted('announcer', uiAnnouncerMuted);
       sfx.setMuted('footsteps', uiStepsMuted);
+      // Cue lists built here, before play, so the first engine emit does
+      // not pay sfx.rebuildCues inside the first played frame.
+      sfx.prepareCues(startedEngine.state.tick);
     })));
     // Entry position rides the URL — durable and deep-linkable.
     // entrySeed is the ONE resolution (nav.entrySeed → entrySeekTick):
@@ -3771,7 +3778,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
        plus the {#if !eventsOpen} gate: when the rail is open its
        aside header owns the toggle instead, at the same height as this
        bar. -->
-  <div class="replay-main">
+  <div class="replay-main" class:exp-nodomfx={EXP_NODOMFX}>
     <!-- {#if !theater && active} — theater mode hides the WHOLE top line
          (the jsdom harness loads no CSS, so display:none would keep these
          focusable: the gate is structural). The cluster, ribbon and the
@@ -3891,7 +3898,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
              STAGE below is deliberately NEVER gated — the renderer holds
              the canvas element across the dock round trip, so an
              unmount here would leave it drawing into a detached node. -->
-        {#if active}
+        {#if active && !EXP_NOCARDS}
         <TeamColumn
           teamName={leftTeamName}
           finalSide="ct"
@@ -3986,7 +3993,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
             </div>
           {/if}
         </div>
-        {#if active}
+        {#if active && !EXP_NOCARDS}
         <TeamColumn
           teamName={rightTeamName}
           finalSide="t"

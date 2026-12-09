@@ -123,6 +123,13 @@
 //   make probe-run MATCH=<id> [SECS=20]      (build, launch, autoplay,
 //                                             quit SECS s after play start)
 //   then read <dev data dir>/probe/latest.json (make probe-run prints it).
+// JANK METRIC — summary().jank: the share of play-timeline frames at or
+// above 25 ms after the first 3 s (JANK_AFTER_MS / JANK_MS), with p50/p95.
+// DEV EXPERIMENT SWITCHES — `make probe-run MATCH=<id> EXP=a,b` adds
+// `&exp=a,b` to the start hash; lib/replay/expflags.js reads it once
+// (inert without probe=1). Flags: noshadow, nosmoke, nofire, nofx,
+// nodomfx, nocards, nofeed, cardmut (DOM mutations under the side cards,
+// counted into `cm.<node>.<attr>` marks). summary().exp lists the active set.
 // See AGENTS.md "Commands".
 
 // PERCENTILE BOOKKEEPING — exact over a capped window (no reservoir, no
@@ -203,6 +210,8 @@
 
 // The percentile window: 4096 samples ≈ 68 s of 60 Hz frames — a
 // 60-second measurement session is fully inside it.
+import { expActive } from './expflags.js';
+
 export const FRAME_PROBE_CAP = 4096;
 // Resume-gap bound: a rAF gap beyond this is a tab-switch/background
 // resume, not a frame (mirrors the dt clamp in engine.js loop()).
@@ -214,6 +223,38 @@ export const RASTER_SAMPLE_EVERY = 60;
 // Play-start phase buckets (see the header): upper edges in ms; the last
 // bucket is open-ended. Labels are the line's bucket names.
 export const PHASE_LABELS = ['0-1', '1-3', '3-10', '10+'];
+
+// JANK — the headline stutter metric: frames at or above JANK_MS, counted
+// over the play-timeline entries at or after JANK_AFTER_MS (the first
+// seconds carry the play-start cost; the steady state is what the owner
+// sees). Computed from the timeline (a skipped tick — quarantined or a
+// gap — is not a frame and is left out), so it reads the same numbers the
+// timeline carries. `share` is slow/frames (null with no frames).
+export const JANK_AFTER_MS = 3000;
+export const JANK_MS = 25;
+
+// jankSummary(entries) — pure (tested): { afterMs, thresholdMs, frames,
+// slow, share, p50, p95 } over the timeline entries. Nearest-rank p50/p95.
+export function jankSummary(entries, afterMs = JANK_AFTER_MS, thresholdMs = JANK_MS) {
+  const ms = [];
+  let slow = 0;
+  for (const e of entries) {
+    if (e.skip || !(e.t >= afterMs)) continue;
+    ms.push(e.ms);
+    if (e.ms >= thresholdMs) slow++;
+  }
+  const frames = ms.length;
+  ms.sort((a, b) => a - b);
+  return {
+    afterMs,
+    thresholdMs,
+    frames,
+    slow,
+    share: frames === 0 ? null : slow / frames,
+    p50: frames === 0 ? null : nearestRank(ms, 50),
+    p95: frames === 0 ? null : nearestRank(ms, 95),
+  };
+}
 export const PHASE_EDGES_MS = [1000, 3000, 10000];
 // Timeline bounds (see the TIMELINE header below): one entry per rAF tick
 // after the play stamp, capped — a 60 s session at 60 Hz is ~3600 frames,
@@ -639,6 +680,8 @@ export function createFrameProbe({
           draw: phaseDraws.map((s) => s.summary()),
         },
         marks: markRows(),
+        jank: jankSummary(timeline),
+        exp: expActive(),
       };
     },
 
