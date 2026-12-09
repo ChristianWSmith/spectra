@@ -110,6 +110,24 @@ export function fmtClock(seconds) {
   return `${m}:${String(sec).padStart(2, '0')}`;
 }
 
+// fmtMatchClock is fmtClock with a two-digit minute field in the m:ss
+// shape ("02:05", "10:00"); the h:mm:ss shape is unchanged. Only the
+// scrubber readout uses it: the owner's "R1 | MM:SS / MM:SS" format.
+export function fmtMatchClock(seconds) {
+  const s = fmtClock(seconds);
+  return s.split(':').length === 2 && s.indexOf(':') === 1 ? `0${s}` : s;
+}
+
+// fmtRoundReadout — THE scrubber / mini-bar timer: "R1 | 02:05 / 31:40"
+// (round at the playhead, then elapsed / total game time). The round
+// prefix is omitted when no round is known (null, undefined, or a
+// non-positive round number — the K/W labels are not round numbers).
+export function fmtRoundReadout(roundNumber, elapsedSeconds, totalSeconds) {
+  const clock = `${fmtMatchClock(elapsedSeconds)} / ${fmtMatchClock(totalSeconds)}`;
+  const n = Number(roundNumber);
+  return Number.isFinite(n) && n >= 1 ? `R${n} | ${clock}` : clock;
+}
+
 // parseClock — THE inverse of fmtClock (same file, same grammar): it
 // accepts the clock shapes fmtClock renders — "m:ss" ("1:00", "1:05"),
 // "h:mm:ss" from one hour on ("1:02:03") — plus what a user may TYPE

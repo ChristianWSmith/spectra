@@ -115,7 +115,7 @@
   import { presentAt, indexConnections, reloadProgress } from '../replay/playercard.js';
   import { downloadBlob, downloadText } from '../download.js';
   import { toCSV } from '../csv.js';
-  import { chatClock, chatTag, prettyJson, fmtClock, parseClock, tickSeconds, normTickRate, fmtBytes } from '../fmt.js';
+  import { chatClock, chatTag, prettyJson, fmtClock, fmtRoundReadout, parseClock, tickSeconds, normTickRate, fmtBytes } from '../fmt.js';
   import { playerSideAt, teamNames as neutralTeamNames } from '../teams.js';
   import { isCounted, roundAtTick, roundStartTick, roundIndexLabel, scoreThrough } from '../rounds.js';
   import { isSteam, entrySeed, entrySeedPlan, LOOP_SECS } from '../nav.js';
@@ -420,15 +420,17 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // Scrubber timer (spec 15): OVERALL GAME TIME — elapsed / total,
   // computed from the position stream (data.ticks[0] →
   // data.ticks[frames-1]) at the match tick rate and rendered m:ss /
-  // m:ss by the canonical fmt.js fmtClock. The frame/tick detail rides
-  // the readout's title tooltip only.
+  // m:ss by the canonical fmt.js fmtClock (MM:SS via fmtRoundReadout).
+  // The round at the playhead leads: "R1 | 02:05 / 31:40" (the mini bar
+  // renders this same string). The frame/tick detail rides the readout's
+  // title tooltip only.
   const scrubTime = $derived.by(() => {
     if (!data || !data.frames || !data.ticks) return '—';
     const tr = normTickRate(meta?.tickRate);
     const t0 = data.ticks[0];
     const t1 = data.ticks[data.frames - 1];
     const cur = data.ticks[Math.min(Math.max(0, uiFrame), data.frames - 1)];
-    return `${fmtClock(tickSeconds(cur - t0, tr))} / ${fmtClock(tickSeconds(t1 - t0, tr))}`;
+    return fmtRoundReadout(roundAtTick(rounds, cur)?.number, tickSeconds(cur - t0, tr), tickSeconds(t1 - t0, tr));
   });
 
   // Loop bounds are typed as TIME, not frames: the popover's inputs and
@@ -743,6 +745,22 @@ import { copyText as copyClipboard } from '../clipboard.js';
       if (!cls) continue;
       if (l.tick < t0 || l.tick > t1) continue;
       out.push({ cls, pct: ((l.tick - t0) / span) * 100 });
+    }
+    return out;
+  });
+
+  // Loop-bound ticks (the bottom edge of the scrubber, mirroring the
+  // round-start ticks above it). Only while the loop is on; the bounds
+  // are FRAMES (uiLoopFrom/uiLoopTo, -1 when unset), so they take the
+  // scrubber's own frame→percent mapping: the range input runs 0 …
+  // frames-1 linearly.
+  const loopMarkers = $derived.by(() => {
+    if (!uiLoopOn || !data || !data.frames) return [];
+    const span = Math.max(1, data.frames - 1);
+    const out = [];
+    for (const f of [uiLoopFrom, uiLoopTo]) {
+      if (f < 0) continue;
+      out.push({ pct: (Math.min(f, span) / span) * 100 });
     }
     return out;
   });
@@ -3693,6 +3711,9 @@ import { copyText as copyClipboard } from '../clipboard.js';
                    (undefined omits the attribute) — the DOM twin of the
                    ruling: every tall tick is a round start. -->
               <span class="scrub-marker {m.cls}" data-round={m.round} style="left:{m.pct}%"></span>
+            {/each}
+            {#each loopMarkers as m, i (i)}
+              <span class="scrub-marker loop" style="left:{m.pct}%"></span>
             {/each}
           </div>
           <span class="mono replay-readout" title={S.fill(S.replay.readoutTitle, { frame: uiFrame + 1, frames, tick: uiTick })}
