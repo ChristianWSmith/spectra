@@ -45,8 +45,8 @@ ship with Spectra.
 
 - If Spectra cannot find CS2, click **Choose folder…** and point it at your install.
 - **Retry** appears only when Spectra could not check your install. It runs the check again.
-- Spectra reads defuse maps only. The Active Duty maps are on by default. Use the **Maps** list here or in
-  **Settings → CS2 data** to turn other maps on or off. A map you turn off keeps its data but stops being refreshed.
+- Spectra reads defuse maps only. The Active Duty maps are on by default. Use the **Maps: N selected** button here or in
+  **Settings → CS2 data** to turn other maps on or off. It opens a list of the same choices. A map you turn off keeps its data but stops being refreshed.
 - Read the CS2 data again after each CS2 update. It is safe to repeat.
 
 **2. Import a demo.** See **Importing demos** below.
@@ -175,7 +175,7 @@ chips, side columns and bars, to show which side a team was on that round.
 A number that is not there shows a coloured dot instead:
 
 - **Yellow**: no data for this player.
-- **Blue**: the value is still being worked out.
+- **Blue**: the value is still being worked out. The dot pulses while it loads.
 - **Red**: the calculation failed. Hover over the dot to read why.
 
 # The tabs
@@ -307,7 +307,7 @@ The kinds are grouped as:
 - **Grenade thrown**: one for each grenade type, such as *Flash Thrown*.
 - **Grenade detonation**: one for each grenade type, such as *Flash Detonation*.
 
-The grenade types are HE, Flash, Smoke, Molotov/Incendiary and Decoy.
+The grenade types are HE, Flash, Smoke, Fire (Molotov and Incendiary together) and Decoy.
 
 On a kind with events, drag a box over the map to open the replay filtered to what happened inside it. A click
 opens the area around that cell. Presence has no events, so clicking it does nothing.
@@ -332,8 +332,14 @@ kills, headshots, shots, hits, accuracy and the time to damage and time to kill.
 - A **▶** or watch button in an analysis view. An event opens five seconds either side of it and often follows a player. A round opens at the round's start and loops the whole round, from its start to the tick before the next round starts. The last round loops to the end of the demo.
 - Clicking a row in a roster or scoreboard opens the replay following that player.
 
-Leaving the replay does not stop it. It shrinks into a dock in the bottom-right corner, where it keeps its place.
-**Minimize** sends it to the dock. The dock's **✕** closes it, and it reloads when you open it again.
+Leaving the replay does not stop it. If you go to another view with **Minimize**, it shrinks into a dock in the
+bottom-right corner and stays there over every view, where it keeps its place. If you leave through a top-level
+tab instead, the replay stays loaded and paused, and coming back restores the same playhead.
+The dock's **✕** closes the replay, and it reloads when you open it again.
+
+The dock has its own play button, the time in the same **R | MM:SS / MM:SS** form, a scrubber, and **−** and **+**
+buttons that change its size, up to twice the default size. The size lasts only for this session. Hover over the
+dock to see a full-screen icon, and click the video to expand the replay.
 
 # Top bar
 
@@ -341,13 +347,17 @@ Leaving the replay does not stop it. It shrinks into a dock in the bottom-right 
 the dock. **Theater** hides the top bar and the transport for a clean view. The round ribbon sits in the middle,
 with the current round outlined. **?** and the event-feed toggle are on the right.
 
+In theater mode the picture spans the full width of the screen. The player cards float over it, vertically
+centred, and the smart camera keeps players clear of them. The exit button stays on top, so you can always leave.
+
 # Transport
 
-- A scrubber with event markers and the playhead time.
+- A scrubber with event markers and the playhead time, shown as **R<round> | MM:SS / MM:SS**. While a loop is on, tick marks below the scrubber show its start and end.
 - Play and pause, frame step, back and forward five seconds, previous and next round.
 - Speed from 0.25× to 8×.
-- **Skip freeze time** jumps over the pre-round freeze during playback.
-- **Loop range**: set a start and an end, or loop five seconds either side of the playhead.
+- **Skip freeze time** jumps over the pre-round freeze during playback. Your choice is remembered.
+- **Loop range**: set a start and an end, or loop five seconds either side of the playhead. With skip freeze time on, freeze time does not count toward those five seconds, so a loop started on a round's first live tick covers that round's first 10 seconds.
+- Clicking **Loop** while a loop is on turns it off. While it is off, the same button opens the loop range.
 - Camera mode, follow player, overlays, markers, volume, snapshot, clip recording and a keyboard shortcut list.
 
 # Camera
@@ -355,6 +365,7 @@ with the current round outlined. **?** and the event-feed toggle are on the righ
 - **Smart** keeps every player and the bomb on screen. Dragging or scrolling switches to Free.
 - **Free** is fully manual.
 - **Follow** locks onto one player. Pick the player from the list. Dragging releases the camera.
+- The camera button shows a video-camera icon. Its tooltip names the current mode.
 
 # On stage
 
@@ -362,8 +373,12 @@ Two columns of player cards show each player's health, armor, whether they are d
 they are speaking. Click a card to follow that player. Click the followed player's card again to release the camera.
 
 - **Mute** on each player and on each team. The team's mute sits in its column header.
-- **Overlays**: **Score/timer**, **Kill feed**, **Chat** and **Stage indicators**. Stage indicators shows the replay's controls that are not at their default.
-- **Drops** shows dropped **Guns**, **Utility** and **Kits**. All are off by default.
+- **Overlays**: the eye button opens one popover with two sections.
+  - **UI** shows or hides **Score/timer**, **Kill feed**, **Chat**, **Stage indicators** and **Player trails**. The score/timer
+    also shows each team's alive count in a box beside it, one on each side. Stage indicators shows the replay's controls that are not at their default.
+    Player trails are off by default.
+  - **Drops** shows dropped **Guns**, **Utility** and **Kits**. All are off by default.
+  - The overlay, trail and skip-freeze choices are remembered.
 - The eye button on each team hides that team on the radar except when an enemy can see its players. The camera still frames everyone.
 
 Mutes and team hiding last only for this replay. They are not saved.
@@ -373,6 +388,10 @@ Mutes and team hiding last only for this replay. They are not saved.
 The volume button in the transport opens faders for **voice**, **guns**, **utility**, **C4**, **announcer** and
 **footsteps**. Footsteps start muted. The same faders are in **Settings → Audio & voice**, and they are saved.
 Sound effects come from your CS2 install. Voice is decoded as the replay plays. Some demos have no voice.
+
+After a bomb is planted, the bomb countdown plays CS2's default bomb music, timed so it ends on the explosion. Seeking
+into the countdown starts the music partway through. Pausing, seeking away, a defuse or the end of the round stops it.
+The music follows the **C4** fader and its mute.
 
 # Smoke, fire and doors
 
@@ -497,8 +516,8 @@ heading, each sub-tab a subheading, and each panel a table. Charts, heatmaps and
 - **Import dirs** — **Add folder…**, **Remove** for each folder, and **Reset to defaults**. The **Copy demos into Spectra's data folder** switch is on by default. See **Importing demos**.
 - **Data** — where Spectra keeps your database, matches and demo copies, with the number and size of the copies, the parser version, and **Free all demo copies**. See **Importing demos**.
 - **Background work** — **Parallel work** sets how many heavy tasks run at once. **Memory headroom** holds new tasks back while free memory is below the amount you set, and the background-work indicator says so. Queued re-runs show as **queued**, and a finished re-run shows **updating profiles** while the profiles are rebuilt.
-- **CS2 data** — finds your CS2 install and shows the status of the CS2 data: **Ready**, **Missing**, or **Reading…**. **Maps** lists the maps Spectra reads. **Choose folder…** points Spectra at your install, and **Read CS2 data** reads it again. Re-run it after a CS2 update.
-- **Plugins** — **Build plugin…** packs your own metrics, report templates and components into a plugin file you can share. **Browse…** picks a plugin file, and **Install from path** installs it. Enable, disable or remove plugins here. Install only plugins you built or got from someone you trust. Plugins do not update themselves.
+- **CS2 data** — finds your CS2 install and shows the status of the CS2 data: **Ready**, **Missing**, or **Reading…**. **Maps: N selected** opens a list of the maps Spectra reads. **Choose folder…** points Spectra at your install, and **Read CS2 data** reads it again. Re-run it after a CS2 update.
+- **Plugins** — **Build plugin…** packs your own metrics, report templates and components into a plugin file you can share. Bundling runs the same checks as saving, so a metric that saves can be bundled, including copies of built-in metrics and metrics that use macros. A bundled metric may read built-in metrics and other metrics in the same plugin. A reference to any other metric of yours is refused, with a message to include that metric in the plugin. **Browse…** picks a plugin file, and **Install from path** installs it. Enable, disable or remove plugins here. Install only plugins you built or got from someone you trust. Plugins do not update themselves.
 - **Custom CSS** — a stylesheet applied on top of the theme and **UI scale**. Changes apply as you type. **Reset overrides** empties it.`,
   },
   {
@@ -514,7 +533,7 @@ metric, and **Running metrics** lists the metrics being computed now.
 
 The **editor** on the right has:
 
-- **Name**: the identifier other formulas use. **Title**: the label shown. **Short name** (optional): up to thirty characters, for narrow columns.
+- **Name**: the identifier other formulas use. It is lowercase letters, digits, \`_\` or \`-\`, starts with a letter or digit, and is at most 64 characters; saving enforces this. **Title**: the label shown. **Short name** (optional): up to thirty characters, for narrow columns.
 - **Scope** is set by the statement, not by you. A statement that reads \`:steam_id\` is a career (profile) metric, with one value per player. Any other metric is a match metric.
 - **Format**: auto, int, float1, float2, percent or currency.
 - **Doc**: the plain-language formula shown beside the metric's title. It is required.
