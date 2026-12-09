@@ -75,9 +75,10 @@ func TestPlacementListNamesSurfaces(t *testing.T) {
 		{Surface: "match-view"},
 		{Surface: "reports-appendix"},
 		{Surface: "profile-view:7656"},
+		{Surface: "maps-view"},
 		{Surface: "other-surface"},
 	})
-	want := "the Match view, the Reports appendix, a Profile view, other-surface"
+	want := "the Match view, the Reports appendix, a Profile view, the Maps view, other-surface"
 	if got != want {
 		t.Fatalf("placementList = %q, want %q", got, want)
 	}

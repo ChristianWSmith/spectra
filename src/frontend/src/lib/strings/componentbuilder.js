@@ -38,6 +38,7 @@ export const componentbuilder = {
   viewsNeedSave: 'Save the component to use it as a view.',
   surfaceMatch: 'Match View',
   surfaceProfile: 'Profile View',
+  surfaceMaps: 'Maps View',
   useAsView: 'Use as my...',
   originLabel: 'Origin',
   filterBuiltIn: 'Built-in',

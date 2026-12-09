@@ -381,10 +381,14 @@ export const MATCH_FAMILY = new Set(['match', 'replay']);
 // anywhere in the helpers).
 export const PROFILE_FAMILY = new Set(['profiles', 'player']);
 
+// MAPS_FAMILY — the Maps action's partition, the same shape as PROFILE_FAMILY: the
+// map directory and one map's page. The Maps action remembers the last place in the family.
+export const MAPS_FAMILY = new Set(['maps', 'map']);
+
 // resolveNavTarget / isNavEnabled — THE shared decision pair for a nav
 // action's click, consumed by App.svelte's rail so the disabled state and
 // the click's target can never disagree (L4). `ctx` is
-// { lastMatchHash, lastProfilesHash }: App's SESSION-SCOPED memory of
+// { lastMatchHash, lastProfilesHash, lastMapsHash }: App's SESSION-SCOPED memory of
 // the last hash in each memory-backed action's family — the FULL
 // path+query, so the tab returns to the exact page/tab/filter the user
 // left (no pref, no viewstate, no route query; a link-shaped value
@@ -492,6 +496,17 @@ export const NAV_ACTIONS = [
     // tab again returns to the last place in it (the profile's back
     // button still returns to the list, profileBackTarget).
     active: (r) => PROFILE_FAMILY.has(r.name),
+  },
+  // The Maps pillar (a top-level view beside Match and Profiles): the map directory, and a map's
+  // own page (#/map/:name). Memory-backed like Profiles ('fallback'): always enabled.
+  {
+    label: 'Maps',
+    icon: 'codicon-map',
+    hash: '/maps', // fallback only — the live target is the remembered hash (see above)
+    memory: 'fallback',
+    family: MAPS_FAMILY,
+    memoryKey: 'lastMapsHash',
+    active: (r) => MAPS_FAMILY.has(r.name),
   },
   { label: 'Metric builder', icon: 'codicon-symbol-operator', hash: '/builder', active: (r) => r.name === 'builder' },
   // The Reports builder authors report templates (its own top-level

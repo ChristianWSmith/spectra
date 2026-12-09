@@ -27,6 +27,7 @@ import { resetIconManifest } from './replay/icons.js';
 import { resetSoundManifest } from './replay/sfx.js';
 import { createMetricValueDrainer } from './metricvaluedrainer.js';
 import { LIVE_OWNER } from './componentruntime/owner.js';
+import { mapIdFromName } from './maps.js';
 // Background-work aggregation (the floating indicator): THE one source
 // wrapper runWork — see lib/workstate.svelte.js for the module contract
 // and the source list. The deliberate ⇄ cycle with this file is documented
@@ -265,6 +266,20 @@ export function countMatches(query, filter) {
 // import flushes the cache through the spectra:* listeners above.
 export function listMapNames() {
   return recordIn('library', 'ListMapNames', [], {}, () => LibraryService.ListMapNames());
+}
+
+// loadMapNames is the Maps pillar's map list: the distinct map ids in the library
+// (maps.js mapIdFromName: workshop prefix stripped, invalid names dropped), A to Z.
+// TODO(maps-service): when the MapService (ListMaps / GetMap) lands, swap the read
+// below for it. This is the only place the Maps pillar fetches the list.
+export async function loadMapNames() {
+  const rows = (await listMapNames()) || [];
+  const ids = new Set();
+  for (const r of rows) {
+    const id = mapIdFromName(r);
+    if (id) ids.add(id);
+  }
+  return [...ids].sort();
 }
 
 // deleteMatch removes a match's extracted data; deleteDemo also removes

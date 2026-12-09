@@ -21,6 +21,7 @@ The sidebar takes you around:
 - **Library**: every match you have imported. Start here.
 - **Match**: the match you have open. Opening any Library row takes you to it.
 - **Profiles**: every player in your library, with a career page for each.
+- **Maps**: every map in your library, with a page for each.
 - **Help**: opens this guide. It sits just above Settings, and the \`?\` buttons in most view headers open the section for that view.
 - **Settings**: at the bottom of the sidebar.
 - **Power-user tabs**: the code button above Help opens a folder with the Metric builder, Reports builder, Component builder and SQL console. You can ignore these until you want to customize Spectra or query your data directly.
@@ -489,6 +490,17 @@ the number of rounds under it. Below them, three cards for the rounds the player
 # Reports
 
 The **Reports** tab makes the **Career report** for this player. See **Reports**.`,
+  },
+  {
+    id: 'maps',
+    title: 'Maps',
+    blocks: `**Maps** in the sidebar lists every map in your library. Click a map to open its page. The list shows each
+map's logo when Spectra has extracted it from your CS2 install, and the map's name when it has not.
+
+A map page opens with a back button to the list, then the map's logo and name. The page is where everything known about
+one map will gather across your library. It does not show any statistics yet: for now it says so.
+
+The map name in a match's header also opens that map's page.`,
   },
   {
     id: 'reports',

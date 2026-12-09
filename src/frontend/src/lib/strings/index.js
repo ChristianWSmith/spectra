@@ -26,6 +26,7 @@ export { library } from './library.js';
 export { settings } from './settings.js';
 export { builder } from './builder.js';
 export { profiles } from './profiles.js';
+export { maps } from './maps.js';
 export { reports } from './reports.js';
 export { reportbuilder } from './reportbuilder.js';
 export { economy } from './economy.js';

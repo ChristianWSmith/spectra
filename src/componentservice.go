@@ -123,6 +123,8 @@ func surfaceLabel(surface string) string {
 		return "the Match view"
 	case surface == "profile-view" || strings.HasPrefix(surface, "profile-view:"):
 		return "a Profile view"
+	case surface == "maps-view":
+		return "the Maps view"
 	case surface == "reports-appendix":
 		return "the Reports appendix"
 	}

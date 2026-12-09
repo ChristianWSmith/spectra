@@ -25,6 +25,7 @@ import {
   NAV_ACTIONS,
   MATCH_FAMILY,
   PROFILE_FAMILY,
+  MAPS_FAMILY,
   isNavEnabled,
   resolveNavTarget,
   entrySeekTick,
@@ -150,6 +151,8 @@ test('sidebar active(): exactly one action lights up per route', () => {
     'replay',
     'player',
     'profiles',
+    'maps',
+    'map',
     'builder',
     'reportbuilder',
     'componentbuilder',
@@ -665,3 +668,26 @@ test('withSubHash writes a match sub-tab into its hash, and is null off the matc
   assert.equal(withSubHash('#/library', 5, 'utility', 'Log', true), null);
   assert.equal(withSubHash('#/match/6/utility', 5, 'utility', 'Log', true), null);
 });
+
+// The Maps action (the Maps pillar): one family {maps, map}, memory-backed like Profiles
+// (always enabled, remembers the last place in the family), and it lights up for exactly those.
+test('Maps action: family {maps, map}, fallback memory, active() agrees', () => {
+  assert.deepEqual([...MAPS_FAMILY].sort(), ['map', 'maps']);
+  const mapsAction = NAV_ACTIONS.find((a) => a.label === 'Maps');
+  assert.ok(mapsAction, 'the Maps action exists');
+  assert.equal(mapsAction.hash, '/maps');
+  assert.equal(mapsAction.memory, 'fallback');
+  assert.equal(mapsAction.family, MAPS_FAMILY);
+  assert.equal(mapsAction.memoryKey, 'lastMapsHash');
+  assert.equal(mapsAction.icon, 'codicon-map');
+  for (const name of ['maps', 'map']) assert.equal(mapsAction.active({ name }), true, `Maps on ${name}`);
+  assert.equal(mapsAction.active({ name: 'profiles' }), false);
+  // Placed after Profiles in the rail.
+  const labels = NAV_ACTIONS.map((a) => a.label);
+  assert.equal(labels.indexOf('Maps'), labels.indexOf('Profiles') + 1);
+  // Always enabled, and the target is the remembered map place or the directory.
+  assert.equal(isNavEnabled(mapsAction, { lastMapsHash: '' }), true);
+  assert.equal(resolveNavTarget(mapsAction, { lastMapsHash: '' }), '/maps');
+  assert.equal(resolveNavTarget(mapsAction, { lastMapsHash: '#/map/de_mirage' }), '#/map/de_mirage');
+});
+

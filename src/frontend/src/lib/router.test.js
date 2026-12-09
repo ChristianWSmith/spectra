@@ -262,3 +262,18 @@ test('buildHash renders path + query; "/" stays readable, empties drop', () => {
     query: { cat: 'kills,chat', back: 'match/5/aim' },
   });
 });
+
+// The Maps pillar: the directory and one map's page. The map name is a map id (MAP_RE);
+// anything else is not a map route and falls through to the library default.
+test('parseHash: #/maps is the map directory; #/map/:name is one map', () => {
+  assert.deepEqual(parseHash('#/maps'), { name: 'maps' });
+  assert.deepEqual(parseHash('#/map/de_mirage'), { name: 'map', mapName: 'de_mirage' });
+  assert.deepEqual(parseHash('#/map/cs_office?back=maps'), { name: 'map', mapName: 'cs_office', query: { back: 'maps' } });
+});
+
+test('parseHash: an invalid map name or a map sub-path is not a map route', () => {
+  assert.deepEqual(parseHash('#/map/De_Mirage'), { name: 'library' });
+  assert.deepEqual(parseHash('#/map/'), { name: 'library' });
+  assert.deepEqual(parseHash('#/map/de_mirage/extra'), { name: 'library' });
+  assert.deepEqual(parseHash('#/mapsfoo'), { name: 'library' });
+});

@@ -23,6 +23,7 @@ import OpponentsPanel from './profile/OpponentsPanel.svelte';
 import RecordsPanel from './profile/RecordsPanel.svelte';
 // The Positioning tab's career heatmap: the shared heatmap card on the player's career, on one map.
 import CareerHeatmapPanel from './profile/CareerHeatmapPanel.svelte';
+import MapPanel from './map/MapPanel.svelte';
 import ReportsView from './reports/ReportsView.svelte';
 // The Match view's Heatmaps content (the Positioning tab's heatmap panel) and the Openings, Trades and Weapons tabs: each tab
 // is a composition, and its panels are mounted by the tab through Child.
@@ -58,6 +59,8 @@ import MatchScoreboard from './match/MatchScoreboard.svelte';
 import MatchRounds from './match/MatchRounds.svelte';
 
 export const PROFILE_VIEW_ID = 'profile';
+// The Maps view's fallback (the map page's placed-or-default body; Phase 0 placeholder).
+export const MAP_VIEW_ID = 'map-view';
 const REPORTS_VIEW_ID = 'match-reports';
 
 // The Match tabs' component ids (the Match view mounts the tab components
@@ -88,6 +91,7 @@ const MATCH_ROUNDS_ID = 'match-rounds';
 
 export const BUILTIN_PANELS = Object.freeze({
   [PROFILE_VIEW_ID]: ProfileView,
+  [MAP_VIEW_ID]: MapPanel,
   'profile-career': CareerPanel,
   'profile-trend': TrendPanel,
   'profile-sides': SidesPanel,
