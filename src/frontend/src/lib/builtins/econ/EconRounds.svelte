@@ -3,7 +3,7 @@
   import { DataTable } from 'spectra/helpers';
   import { bySide, openReplay, matchTab, openRoundsTab, economySource, whileCurrent, progressive, errText, S } from 'spectra/helpers';
   import { EmptyNote } from 'spectra/helpers';
-  import { WinnerCell, sideAtRound, sideClassOf, teamClass, PENDING_READ, valueRead, zipLongest } from 'spectra/helpers';
+  import { WinnerCell, SideChip, sideAtRound, sideClassOf, teamClass, PENDING_READ, valueRead, zipLongest } from 'spectra/helpers';
   import { openRow, CONTROL_SELECTOR, toggleExpanded, seedExpanded, loadThen, openPlayer, WeaponCell } from 'spectra/helpers';
   import {
   fmtInt,
@@ -488,12 +488,12 @@
                 >
                   {ctc.cls}
                 </button>
-                <span class="chip keep-case side {ctc.side}">{ctc.side.toUpperCase()}</span>
+                <SideChip side={ctc.side} />
               {:else}{DASH}{/if}
             </td>
             <td class="econ-team-col econ-col-right">
               {#if tc.side}
-                <span class="chip keep-case side {tc.side}">{tc.side.toUpperCase()}</span>
+                <SideChip side={tc.side} />
                 <button
                   class="chip econ-cls {tc.cls}"
                   title={tc.why + S.economy.ruleOpen + tc.rule + S.economy.ruleClose}
@@ -522,7 +522,7 @@
               <td colspan="9">
                 <div class="econ-why">
                   {#if whyText?.side}
-                    <span class="chip keep-case side {whyText.side}">{whyText.side.toUpperCase()}</span>
+                    <SideChip side={whyText.side} />
                   {/if}
                   <span class="chip econ-cls {whyText?.cls ?? 'unknown'}">
                     {whyText?.cls ?? 'unknown'}

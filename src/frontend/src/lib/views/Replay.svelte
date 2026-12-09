@@ -4281,7 +4281,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
                  renders — cancel and success settle null and clear it — and
                  the ✕ (the clip chip's dismiss button) clears it in place. -->
             {#if snapError}
-              <span class="chip keep-case bad" role="alert" title={snapError}>{snapError}</span>
+              <span class="chip bad" role="alert" title={snapError}>{snapError}</span>
               <button
                 class="btn small ghost"
                 aria-label={S.replay.dismissSnapshotErrorAria}
@@ -4301,7 +4301,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
             >
             {#if recState !== 'idle'}
               <span
-                class="chip keep-case clip-state {recState === 'recording'
+                class="chip clip-state {recState === 'recording'
                   ? 'recording'
                   : recState === 'encoding' || recState === 'saving'
                     ? 'busy'
@@ -4610,7 +4610,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
               <span class="mono">#{selected.seq}</span>
             {/if}
             <span class="mono muted">{S.fill(S.replay.tickLabel, { tick: selected.tick })}</span>
-            <span class="chip keep-case round-chip">{selected.round >= 1 ? `R${selected.round}` : roundIndexLabel(rbn.get(selected.round) ?? selected.round)}</span>
+            <span class="chip round-chip">{selected.round >= 1 ? `R${selected.round}` : roundIndexLabel(rbn.get(selected.round) ?? selected.round)}</span>
             <div class="spacer"></div>
             {#if voicePresence && voicePresence.hasVoice}
               <button

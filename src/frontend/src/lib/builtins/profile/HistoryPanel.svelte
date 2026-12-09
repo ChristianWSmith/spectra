@@ -1,12 +1,12 @@
 <script>
-  import { LoadMore, createPager, openMatch, DASH, whileCurrent, openRow, liveMetrics, fmt1, fmtDate, fmtMetric, sideClassOf, S } from 'spectra/helpers';
+  import { LoadMore, createPager, openMatch, DASH, whileCurrent, openRow, liveMetrics, fmt1, fmtDate, fmtMetric, S } from 'spectra/helpers';
   // Match history (builtin profile panel), most recent first. The match rows
   // (import date, map, result, score, starting side) are the player's recorded
   // history. The K/D, ADR and KAST cells are stored match-scope rates read
   // for the context's player in ONE read: metricsByMatch takes the series of
   // every metric (one call) and each match's compute state (one call per row).
   import { MetricTd } from 'spectra/helpers';
-  import { EmptyTableRow } from 'spectra/helpers';
+  import { EmptyTableRow, SideChip } from 'spectra/helpers';
 
   import { historyRead, matchCell, resultLetter } from 'spectra/helpers';
 
@@ -94,7 +94,7 @@
             <td>{fmtDate(h.extractedAt)}</td>
             <td>{h.map || DASH}</td>
             <td>
-              <span class="chip keep-case status {h.win ? 'ok' : 'bad'}">
+              <span class="chip status {h.win ? 'ok' : 'bad'}">
                 {resultLetter(h.win)}
               </span>
             </td>
@@ -104,9 +104,7 @@
                    side colour (side-ct / side-t), never a team colour. The start
                    side sits in the score cell (PF-13) to keep the table within
                    the default width; no value is dropped. -->
-              <span class="chip keep-case {sideClassOf(h.startSide)}" title={S.profiles.startSideTitle}>
-                {(h.startSide || DASH).toUpperCase()}
-              </span>
+              <SideChip side={h.startSide} title={S.profiles.startSideTitle} />
             </td>
             <MetricTd pres={kd} format={(v) => fmtMetric(v, 'float2')} />
             <MetricTd pres={adr} format={(v) => fmt1(v)} />

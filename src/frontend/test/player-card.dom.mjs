@@ -142,11 +142,23 @@ svelteCompile(
   { css: 'injected' },
 );
 
+// The card's CT/T side marker is SideChip (components/SideChip.svelte), compiled the same way.
+svelteCompile(
+  readFileSync('src/lib/components/SideChip.svelte', 'utf8').replace(
+    "from '../strings/index.js'",
+    `from '${pathToFileURL('src/lib/strings/index.js').href}'`,
+  ),
+  'SideChip.svelte',
+  join(dir, 'components', 'SideChip.js'),
+  { css: 'injected' },
+);
+
 svelteCompile(
   // plumbing (Strings Stage 3): the card imports the strings catalog —
   // resolve it from the real tree.
   readFileSync('src/lib/components/PlayerCard.svelte', 'utf8')
     .replace("from './VoicePopover.svelte'", "from './VoicePopover.js'")
+    .replace("from './SideChip.svelte'", "from './SideChip.js'")
     .replace("from '../strings/index.js'", `from '${pathToFileURL('src/lib/strings/index.js').href}'`),
   'PlayerCard.svelte',
   join(dir, 'components', 'PlayerCard.js'),

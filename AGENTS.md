@@ -832,7 +832,7 @@ Canonical homes (extend these, don't fork them):
   `.field-label`, `.note-amber`, `.chip.ok/.bad/.busy/.idle`, `.toolbar`,
   `.view <name>-view`, `--fs-section`. Do not add a prefixed synonym for
   an existing concept.
-- **Chips are lowercase** (owner, 2026-12-08): the base `.chip` rule in `style.css` lowercases every chip's text. Keep a chip's case only for a name, code or value that owns its case (team and player names, CT/T, W/L, kill-flag codes, round labels, user-typed tokens, SQL types): add `keep-case` (or `keepCase` on `<Chip>`) and list it with a reason in `src/lib/chipcase.test.js`.
+- **Chips are lowercase** (owner, 2026-12-08; exceptions ratified 2026-12-09): the base `.chip` rule in `style.css` lowercases every chip's text. The ratified exceptions are: **T and CT stay capitalized** on chips (drawn only by `components/SideChip.svelte`, so the economy, rounds, profile and picker views match), and **player names and team names** on chips, which match their source. Every other chip is always lowercase, including kill-flag codes, W/L, round labels and SQL types. A chip keeps its case only through `keep-case` (or `keepCase` on `<Chip>`) for those exceptions, and each use is listed with its reason in `src/lib/chipcase.test.js`.
   Write chip-only catalog strings in lowercase; the test fails a capitalized one in a chip's text position.
 - **Design language — color vs pattern:** the side pair is "CT blue"
   (`--ct`) / T-orange (`--t`). In the Match view, player and team names

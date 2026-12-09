@@ -26,7 +26,7 @@
     replayAround,
     DEFAULT_TICK_RATE,
   } from 'spectra/helpers';
-  import { WinnerCell } from 'spectra/helpers';
+  import { WinnerCell, SideChip } from 'spectra/helpers';
   import { readDimUnitAsReady, PENDING_UNIT, dimPres, fmtMetric, progressive } from 'spectra/helpers';
   import { ProfileLink } from 'spectra/helpers';
   import { WeaponCell, liveIconManifest } from 'spectra/helpers';
@@ -366,7 +366,7 @@
                       </td>
                       <td>
                         {#each FLAGS as [col, code, title] (code)}{#if k.flags[col]}<span
-                              class="chip keep-case flag"
+                              class="chip flag"
                               {title}
                             >
                               {code}
@@ -497,7 +497,7 @@
             </button>
           </td>
           <td class="num">{roundIndexLabel(r.number)}</td>
-          <td>{#if data.teams}{#if r.winner && winnerName(data, r)}<span class="chip side {r.winner}">{r.winner === 'ct' ? S.match.sideCt : S.match.sideT}</span>{' '}{/if}<WinnerCell name={winnerName(data, r)} team={winnerTeam(data, r)} winner={r.winner} />{:else}<Slot read={winnerRead} />{/if}</td>
+          <td>{#if data.teams}{#if r.winner && winnerName(data, r)}<SideChip side={r.winner} />{' '}{/if}<WinnerCell name={winnerName(data, r)} team={winnerTeam(data, r)} winner={r.winner} />{:else}<Slot read={winnerRead} />{/if}</td>
           <td>{r.reason || DASH}</td>
           <td class="num">{fmtDuration(r.durationS)}</td>
           <td>{r.bombSite || DASH}</td>

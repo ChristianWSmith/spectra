@@ -682,7 +682,7 @@ Three variants draw a panel that fills in piece by piece, without a spinner hold
 | \`ui.StatCard\` | A labelled figure, with an optional sub-line | \`label\`, \`labelTitle\`, \`value\`, \`sub\`, \`title\`, \`cls\`, \`subCls\`, \`badge\`, \`onclick\`, and the \`subSlot\` and \`valueSlot\` slots |
 | \`ui.StatusChip\` | A status chip, with optional progress | \`status\`, \`progress\`, \`stage\`, \`block\`, \`detail\`, \`title\` |
 
-Chips are lowercase, because the global \`chip\` class sets it. A chip whose text is a name or a code, such as a team, keeps its case when its markup adds the \`keep-case\` class. Plugin components get both through the same classes.
+Chips are lowercase, because the global \`chip\` class sets it. Two things keep their capitals: T and CT (the side chips), and player and team names, which match their source. Those chips add the \`keep-case\` class. Plugin components get both through the same classes.
 
 Other helpers: \`spectra.openMatch(matchId)\` and \`spectra.openPlayer(steamId)\` open a match or a player's profile. \`spectra.fmtDate(d)\` and \`spectra.fmtDuration(seconds)\` format a timestamp and a span. \`spectra.onMetricDone(callback)\` runs the callback each time a metric finishes, and returns an unsubscribe function. \`spectra.saveText(filename, mime, text)\` and \`spectra.saveCanvasPNG(canvas, filename)\` save through the native save dialog, and resolve to an empty string when the user cancels. \`spectra.freeDemoCopy(matchId)\` frees Spectra's own copy of a match's demo, the one write a component can make.
 

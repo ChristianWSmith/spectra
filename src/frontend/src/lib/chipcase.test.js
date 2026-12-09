@@ -1,9 +1,10 @@
 // chipcase.test.js — the "chips are lowercase" rule (AGENTS.md, Style; owner,
-// 2026-12-08). Every chip is lowercase: the base `.chip` rule in public/style.css
-// sets text-transform: lowercase. A chip whose text keeps its own case (a team
-// or player name, CT/T, W/L, kill-flag codes, round labels, user-typed tokens,
-// SQL column types, error text) takes the `keep-case` class (raw markup) or the
-// `keepCase` prop (components/Chip.svelte); `.chip.keep-case` sets none.
+// 2026-12-08; ratified 2026-12-09). Every chip is lowercase: the base `.chip` rule
+// in public/style.css sets text-transform: lowercase. The only exceptions: T and CT
+// (owner ruling, 2026-12-09: they stay capitalized, drawn by components/SideChip.svelte),
+// and player and team names, which match their source. A chip with one of those
+// takes the `keep-case` class (raw markup) or the `keepCase` prop
+// (components/Chip.svelte); `.chip.keep-case` sets text-transform: none.
 //
 // What this pins, and what it cannot see:
 //   1. CSS: no chip rule (`.chip`, or a chip-like class listed in CHIP_LIKE) sets a
@@ -42,19 +43,10 @@ const CHIP_LIKE = ['econ-cls', 'comb-kind-chip', 'util-kind', 'lm-cat', 'tk-tok'
 // The escape hatch, each use with its reason. Counts are of `keep-case` and `keepCase`
 // occurrences in the file (markup, script and comments alike).
 const KEEP_CASE_LEDGER = {
-  'components/Chip.svelte': { n: 4, why: 'the keepCase prop that renders the keep-case class (its doc comment and declaration included)' },
-  'components/EventFlags.svelte': { n: 1, why: 'kill-flag codes HS WB NS SMK BLD AFL' },
-  'components/WinnerCell.svelte': { n: 1, why: 'winning team names (team colour) and the CT/T side label when no team name resolves' },
-  'components/TokenSelect.svelte': { n: 1, why: 'user-typed tokens: player, map and metric names' },
-  'components/PlayerCard.svelte': { n: 1, why: 'the CT/T side marker' },
-  'components/PlayerPicker.svelte': { n: 2, why: 'the CT/T/? side marker on the picker chip and its rows' },
-  'components/LandmarkRow.svelte': { n: 2, why: 'round labels RD7 / R7 and the W/K letters of warmup and knife rounds' },
-  'builtins/econ/EconRounds.svelte': { n: 3, why: 'the CT/T side label on each team’s buy cell and why row' },
-  'builtins/profile/HistoryPanel.svelte': { n: 2, why: 'W/L match outcome letters and the CT/T start-side marker' },
-  'builtins/profile/SidesPanel.svelte': { n: 1, why: 'the CT/T side label' },
-  'builtins/match/MatchRounds.svelte': { n: 1, why: 'kill-flag codes HS WB NS SMK BLD AFL' },
-  'views/Replay.svelte': { n: 3, why: 'the snapshot error text, the clip state line (file names and error text) and the round label R7' },
-  'views/SqlConsole.svelte': { n: 1, why: 'SQL column types as the database reports them' },
+  'components/Chip.svelte': { n: 4, why: 'the keepCase prop (team and player names) that renders the keep-case class, its doc comment and declaration included' },
+  'components/SideChip.svelte': { n: 1, why: 'the CT/T side chip: T and CT stay capitalized (owner ruling, 2026-12-09)' },
+  'components/WinnerCell.svelte': { n: 1, why: 'a resolved team name (team colour); the CT/T side chip is SideChip' },
+  'components/TokenSelect.svelte': { n: 1, why: 'typed tokens echo user input (player names, and any source text the user typed), which counts as source text' },
 };
 
 function walk(dir, out = []) {
@@ -128,6 +120,7 @@ test('Keep-case ledger — every keep-case / keepCase use is listed with its rea
   }
   for (const [f, entry] of Object.entries(KEEP_CASE_LEDGER)) {
     assert.ok(entry.why && !entry.why.includes('\n'), `${f}: the ledger needs a one-line reason`);
+    assert.ok(/name|CT\/T|side/i.test(entry.why), `${f}: the only keep-case exceptions are names and CT/T side chips`);
   }
   assert.deepEqual(problems, [], 'update KEEP_CASE_LEDGER (with the reason) when a keep-case use is added or removed');
 });
@@ -153,6 +146,7 @@ test('Chip strings — a catalog string in a chip\'s text position is not capita
       const window = lines.slice(i, i + 3);
       if (window.some((l) => /\bkeep-case\b|\bkeepCase\b/.test(l))) return;
       for (const wl of window) {
+        if (/\.toUpperCase\(\)/.test(wl)) problems.push(`${relLib(file)}:${i + 1}: chip text uppercased in code; only keep-case chips (names, T/CT) may`);
         for (const m of wl.matchAll(/S\.([a-zA-Z]\w*)\.(\w+)/g)) {
           if (!inTextPosition(wl, m.index)) continue;
           const value = S[m[1]]?.[m[2]];

@@ -39,6 +39,7 @@ export { default as MetricCell } from './components/MetricCell.svelte';
 export { default as PendingDot } from './components/PendingDot.svelte';
 export { default as Slot } from './components/Slot.svelte';
 export { default as WinnerCell } from './components/WinnerCell.svelte';
+export { default as SideChip } from './components/SideChip.svelte';
 export { default as RetryButton } from './components/RetryButton.svelte';
 export { default as SortTh } from './components/SortTh.svelte';
 export { default as MetricTd } from './components/MetricTd.svelte';
