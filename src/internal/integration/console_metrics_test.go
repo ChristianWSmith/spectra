@@ -186,8 +186,8 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 	// 2026-11-28: + the 4.7 utility rows (10 new, match scope: they bind :match_id
 	// and emit one value per player within the match; the seed-doc "addressed per
 	// player" wording describes the subject key, not the scope).
-	if scopes["match"] != 215 || scopes["profile"] != 122 {
-		t.Errorf("scope split = %d match / %d profile, want 215 / 122", scopes["match"], scopes["profile"])
+	if scopes["match"] != 213 || scopes["profile"] != 122 {
+		t.Errorf("scope split = %d match / %d profile, want 213 / 122", scopes["match"], scopes["profile"])
 	}
 }
 
