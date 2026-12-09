@@ -43,6 +43,9 @@
   const sideSwitches = $derived(src.sideSwitches);
 
   const PIP_SLOTS = [1, 2, 3, 4, 5];
+  // The left (CT) loss column is right-aligned, so its pips come in reverse: pip 1 is the rightmost,
+  // next to the centre, and the fill grows outward.
+  const PIP_SLOTS_REVERSED = [5, 4, 3, 2, 1];
   const origin = () => back || matchTab(context.matchId, 'economy');
 
   let whyOpen = $state('');
@@ -520,7 +523,7 @@
             {@render deathsCell(dCT, 'ct', 'econ-col-left')}
             {@render deathsCell(dT, 't', 'econ-col-right')}
             <td class="num econ-loss econ-team-col econ-col-left" title={lCT.title}>
-              {#each PIP_SLOTS as pip (pip)}
+              {#each PIP_SLOTS_REVERSED as pip (pip)}
                 <span class="econ-loss-pip {pip <= lCT.pips ? teamClass('ct') : ''}"></span>
               {/each}
             </td>
@@ -569,13 +572,15 @@
 
 <style>
   /* The team pairs after Winner: the left (CT) column reads from its right edge, the right (T)
-     column from its left edge, headers included, so the pair mirrors across its centre. */
-  .econ-table th.econ-col-left,
-  .econ-table td.econ-col-left {
+     column from its left edge, headers included, so the pair mirrors across its centre. The table
+     is DataTable's element, so it is named :global: a scoped .econ-table never matches it. The
+     extra class weight beats the shared .data-table .num alignment. */
+  :global(.data-table) th.econ-col-left,
+  :global(.data-table) td.econ-col-left {
     text-align: right;
   }
-  .econ-table th.econ-col-right,
-  .econ-table td.econ-col-right {
+  :global(.data-table) th.econ-col-right,
+  :global(.data-table) td.econ-col-right {
     text-align: left;
   }
   /* The gear expansion: one table, centred in the expanded row and capped in width so the
@@ -672,6 +677,12 @@
     display: block;
     font-weight: normal;
     color: var(--muted);
+  }
+  /* The left loss column's pips are right-aligned: the gap sits on each pip's right, so the
+     column's inner edge matches the right column's. */
+  .econ-col-left .econ-loss-pip {
+    margin-left: 0;
+    margin-right: 3px;
   }
   /* The pending marker (a read still in flight): the MetricCell dot, in the CT side colour. */
   .econ-skulls {
