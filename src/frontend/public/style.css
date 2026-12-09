@@ -2504,6 +2504,39 @@ button.rcut.rcut-side-t {
   flex: 0 0 auto;
 }
 
+/* Theater mode (.replay-view.theater, set by Replay while theater is on):
+   the stage takes the whole render area — the rail and the top bar and
+   the transport are already unmounted, and the cards leave the flex flow
+   so the stage's flex: 1 fills the full width. The two team-card columns
+   float over the stage's left and right edges, centred vertically, one
+   z-index tier above the stage's HUD and below the theater-exit button
+   (.rp-theater-exit, z-index 4), so that button stays clickable on small
+   screens. A column taller than the stage scrolls. Renderer's smart camera
+   reads the columns' widths (Replay's syncSideInsets) and fits in the band
+   between them. */
+.replay-view.theater .replay-body {
+  position: relative;
+}
+
+.replay-view.theater .replay-body > .tc-col {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  max-height: calc(100% - 16px);
+  overflow-y: auto;
+  z-index: 3;
+  background: var(--stage-bg);
+  border-radius: var(--radius);
+}
+
+.replay-view.theater .replay-body > .tc-col:first-child {
+  left: 8px;
+}
+
+.replay-view.theater .replay-body > .tc-col:last-child {
+  right: 8px;
+}
+
 .replay-stage {
   flex: 1;
   min-width: 0;
@@ -2639,13 +2672,14 @@ button.rcut.rcut-side-t {
    outside every overlay gate — master (setOverlaysVisible) and
    per-element (setOverlayLayers) alike: hiding it would softlock the
    view (the
-   transport is unmounted in theater mode). z-index 2 is the control
-   group's tier — the two never overlap (bottom-right vs top-left). */
+   transport is unmounted in theater mode). z-index 4 sits ABOVE the
+   theater's floating team-card columns (z-index 3, see .replay-view.theater
+   above), so a tall column can never cover the way out on a small screen. */
 .rp-theater-exit {
   position: absolute;
   top: 8px;
   left: 8px;
-  z-index: 2;
+  z-index: 4;
   padding: 6px 8px;
   background: var(--panel);
   border: 1px solid var(--border);

@@ -615,7 +615,12 @@ export function smartMarginFor(cssW, cssH) {
 
 // smartCamTarget — the smart camera's FIT algorithm (pure; head-tested
 // in renderer.test.js). `box` is the entity bounding box in IMAGE px,
-// cssW/cssH the canvas size, cfg { margin, minZoom, maxZoom, extW, extH }.
+// cssW/cssH the canvas size, cfg { margin, minZoom, maxZoom, extW, extH,
+// sideL, sideR }. sideL/sideR (CSS px, default 0) are the opaque bands
+// the host paints over the stage's left and right edges (theater mode's
+// floating player-card columns): the fit runs in the band between them
+// and the view centres the framed box in that band, so nothing the camera
+// frames sits under a card. Zero insets reproduce the plain fit exactly.
 // Returns the target camera state { cx, cy, s } where s is the ABSOLUTE
 // scale (screen px per image px = cam.fit * cam.zoom): the box is padded
 // by `margin` on every side (cfg override; the default is the
@@ -628,13 +633,19 @@ export function smartCamTarget(box, cssW, cssH, cfg = {}) {
   const margin = cfg.margin ?? smartMarginFor(cssW, cssH);
   const minS = cfg.minZoom ?? SMART_ZOOM_MIN;
   const maxS = cfg.maxZoom ?? SMART_ZOOM_MAX;
+  const sideL = cfg.sideL ?? 0;
+  const sideR = cfg.sideR ?? 0;
   const w = Math.max(1e-6, box.maxX - box.minX);
   const h = Math.max(1e-6, box.maxY - box.minY);
-  const availW = Math.max(1, cssW - 2 * margin);
+  const availW = Math.max(1, cssW - 2 * margin - sideL - sideR);
   const availH = Math.max(1, cssH - 2 * margin);
   const s = Math.min(maxS, Math.max(minS, Math.min(availW / w, availH / h)));
   let cx = (box.minX + box.maxX) / 2;
   let cy = (box.minY + box.maxY) / 2;
+  // The screen maps sx = cssW/2 + (ix - cx) * s, so moving cx by
+  // -(sideL - sideR) / (2s) puts the box centre at the middle of the band
+  // the insets leave open (the centre of [sideL, cssW - sideR]).
+  cx -= (sideL - sideR) / (2 * s);
   const halfW = cssW / (2 * s);
   const halfH = cssH / (2 * s);
   if (Number.isFinite(cfg.extW)) {
@@ -1376,6 +1387,10 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
   // changes what the camera frames: a hidden team still pulls the frame
   // exactly as if nothing were hidden. null = every slot counts.
   let cameraPresence = null;
+  // sideInsets: CSS px the host paints over the stage's left/right edges
+  // (theater mode's floating card columns; setSideInsets). The smart fit
+  // runs in the band between them. 0/0 = the full canvas, the default.
+  const sideInsets = { left: 0, right: 0 };
   // stateIndex: lib/replay/state.js buildStateIndex output (or null — an
   // older import with no state stream: the carried-C4 badge degrades to
   // nothing). Consumed through slotStateAt in drawPlayers (the badge);
@@ -2161,6 +2176,21 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     draw();
   }
 
+  // setSideInsets(left, right): the CSS px the host covers at the stage's
+  // left and right edges (theater mode's floating player-card columns). The
+  // smart camera fits and centres in the band they leave open, so a framed
+  // player is never hidden under a card. Non-finite or negative values count
+  // as 0; 0/0 restores the full-canvas fit. A change re-eases smart mode.
+  function setSideInsets(left, right) {
+    const l = Number.isFinite(left) && left > 0 ? left : 0;
+    const r = Number.isFinite(right) && right > 0 ? right : 0;
+    if (l === sideInsets.left && r === sideInsets.right) return;
+    sideInsets.left = l;
+    sideInsets.right = r;
+    if (camMode === 'smart') smartConverged = false;
+    draw();
+  }
+
   // setBlinds(rows): the flash-white overlay input — [{slot, tick, ms}]
   // rows (the view joined the blind events with the narrow flash-duration
   // read by seq and resolved each victim to its slot). Bucketed per slot
@@ -2380,7 +2410,12 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     const ev = bombEvidenceAt(bombEv, tick);
     if (ev && ev.state === 'dropped' && hasBombPos(ev)) add(ev.x, ev.y, ev.z);
     if (!(minX <= maxX)) return null;
-    return smartCamTarget({ minX, minY, maxX, maxY }, cssW, cssH, { extW, extH });
+    return smartCamTarget({ minX, minY, maxX, maxY }, cssW, cssH, {
+      extW,
+      extH,
+      sideL: sideInsets.left,
+      sideR: sideInsets.right,
+    });
   }
 
   // stepSmart eases cam one step toward the fitted target (log-space
@@ -5528,6 +5563,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     setVoices,
     setSlotPresence,
     setCameraPresence,
+    setSideInsets,
     setBlinds,
     setChat,
     setBullets,

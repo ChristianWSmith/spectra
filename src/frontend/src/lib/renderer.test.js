@@ -374,6 +374,38 @@ test('smartCamTarget margin: identical framing at full size, tighter at the dock
   assert.equal(smartMarginFor(NaN, 600), 56);
 });
 
+// Side insets (theater mode's floating card columns): the fit runs in the
+// band the insets leave open, and the framed box is centred in that band.
+// Zero insets are the plain fit, bit-identical.
+test('smartCamTarget side insets: zero insets are the plain fit', () => {
+  const box = { minX: 0, minY: 0, maxX: 100, maxY: 50 };
+  const plain = smartCamTarget(box, 800, 600, { maxZoom: 10 });
+  const zero = smartCamTarget(box, 800, 600, { maxZoom: 10, sideL: 0, sideR: 0 });
+  assert.deepEqual(zero, plain);
+});
+
+test('smartCamTarget side insets: the fit shrinks to the uncovered band and centres in it', () => {
+  const box = { minX: 0, minY: 0, maxX: 100, maxY: 50 };
+  const L = 240;
+  const R = 240;
+  const t = smartCamTarget(box, 1000, 600, { maxZoom: 10, sideL: L, sideR: R });
+  // Width fit: the band is 1000 − 2·56 − 480 = 408 px wide.
+  assert.equal(t.s, (1000 - 2 * 56 - L - R) / 100);
+  // Symmetric insets: the box centre stays at the canvas centre (the band's
+  // centre is the canvas centre too), so cx is the box centre.
+  assert.equal(t.cx, 50);
+  // Asymmetric insets: the box centre renders at the middle of [L, cssW − R].
+  const a = smartCamTarget(box, 1000, 600, { maxZoom: 10, sideL: 300, sideR: 100 });
+  const screenX = 1000 / 2 + (50 - a.cx) * a.s;
+  assert.ok(Math.abs(screenX - (300 + (1000 - 100)) / 2) < 1e-9, `screenX=${screenX}`);
+});
+
+test('smartCamTarget side insets: non-finite or missing insets count as 0', () => {
+  const box = { minX: 0, minY: 0, maxX: 100, maxY: 50 };
+  const plain = smartCamTarget(box, 800, 600, { maxZoom: 10 });
+  assert.deepEqual(smartCamTarget(box, 800, 600, { maxZoom: 10, sideL: undefined, sideR: undefined }), plain);
+});
+
 test('easeValue: exponential approach — smooth, bounded, never a snap', () => {
   // One tau of time covers ~63.2% of the distance.
   const step = easeValue(0, 10, 0.18, 0.18);

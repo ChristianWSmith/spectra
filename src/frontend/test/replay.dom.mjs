@@ -895,6 +895,12 @@ writeFileSync(
       // The smart camera's framing gate (the card rule only); the harness
       // keeps no record of it — the radar gate above is what it pins.
     },
+    setSideInsets(l, r) {
+      // Theater's floating card columns: section I pins that theater pushes
+      // the measured column insets and that leaving theater clears them.
+      globalThis.__sideInsets = [l, r];
+      globalThis.__sideInsetCalls = (globalThis.__sideInsetCalls || 0) + 1;
+    },
     setStateIndex() {},
     resize() {
       // Recorded so section J3 can pin the keep-alive activation
@@ -3547,9 +3553,30 @@ check(
   'the team columns stay (spec scope: theater hides chrome, not the cards)',
   !!main.querySelector('.replay-body > .tc-col'),
 );
+check(
+  'theater applies the .theater class to the replay view',
+  !!view && view.classList.contains('theater'),
+);
+check(
+  'theater pushes the measured card insets to the smart camera (both sides, non-negative)',
+  Array.isArray(globalThis.__sideInsets) &&
+    globalThis.__sideInsets.length === 2 &&
+    globalThis.__sideInsets.every((v) => Number.isFinite(v) && v >= 0) &&
+    globalThis.__sideInsets[0] > 0 &&
+    globalThis.__sideInsets[1] > 0,
+  JSON.stringify(globalThis.__sideInsets),
+);
 check('entering writes no navigation', (globalThis.__nav || []).length === navBaseT, String((globalThis.__nav || []).length - navBaseT));
 click(stage.querySelector('.rp-theater-exit'));
 await sleep();
+check(
+  'exiting clears the theater class and the card insets (smart camera back to the full canvas)',
+  !!view && !view.classList.contains('theater') &&
+    Array.isArray(globalThis.__sideInsets) &&
+    globalThis.__sideInsets[0] === 0 &&
+    globalThis.__sideInsets[1] === 0,
+  JSON.stringify(globalThis.__sideInsets),
+);
 check(
   'exiting restores the top bar, the transport and the feed aside',
   !!target.querySelector('.replay-topbar') &&
