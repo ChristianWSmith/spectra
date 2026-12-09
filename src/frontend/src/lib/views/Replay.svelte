@@ -132,6 +132,7 @@
   import RoundStrip from '../components/RoundStrip.svelte';
   import TeamColumn from '../components/TeamColumn.svelte';
   import HelpButton from '../components/HelpButton.svelte';
+import { copyText as copyClipboard } from '../clipboard.js';
 
   // active — App's keep-alive activation flag: false while this instance
   // is collapsed into the mini-player dock (the route sits on a same-id
@@ -871,7 +872,7 @@
 
   async function copyText(text) {
     try {
-      await navigator.clipboard.writeText(text);
+      await copyClipboard(text);
       copied = true;
       setTimeout(() => (copied = false), 1500);
     } catch (e) {

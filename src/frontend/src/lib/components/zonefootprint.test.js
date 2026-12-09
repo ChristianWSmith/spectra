@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { zoneOutlines, zonesInBand, groupZones, polyArea, finalizeZones, finalZoneGroups } from './zonefootprint.js';
+import { zoneOutlines, zonesInBand, groupZones, polyArea, finalizeZones, finalZoneGroups, zoneAt, ZONE_PROBE_UP } from './zonefootprint.js';
 import { unionRects } from './zoneunion.js';
 
 const square = [[0, 0], [10, 0], [10, 10], [0, 10]];
@@ -400,4 +400,44 @@ test('finalZoneGroups: a repeat lookup with equal meta content is served from th
   const changed = finalZoneGroups('/maps/cachetest', meta(12), null, null);
   assert.notEqual(changed, first);
   assert.equal(finalZoneGroups('/maps/cachetest', null, null, null).length, 0);
+});
+
+// zoneAt: an axis-aligned box [0,w]x[0,w]x[z0,z1] as a place (planes n·p <= d, footprint its XY square).
+function boxPlace(name, w, z0, z1, cx = w / 2) {
+  return {
+    name,
+    label: name,
+    centroid: [cx, w / 2, (z0 + z1) / 2],
+    footprint: [[0, 0], [w, 0], [w, w], [0, w]],
+    planes: [[1, 0, 0, w], [-1, 0, 0, 0], [0, 1, 0, w], [0, -1, 0, 0], [0, 0, 1, z1], [0, 0, -1, -z0]],
+  };
+}
+
+test('zoneAt tests the hull a little above the point and returns the smallest zone containing it', () => {
+  const meta = { places: [boxPlace('Big', 100, 0, 100), boxPlace('Small', 20, 0, 50)] };
+  assert.equal(zoneAt(meta, 10, 10, 0), 'Small');
+  assert.equal(zoneAt(meta, 50, 50, 0), 'Big');
+});
+
+test('zoneAt lifts the point by ZONE_PROBE_UP: a point on the floor of a box is inside it', () => {
+  const meta = { places: [boxPlace('Floor', 10, 0, 40)] };
+  assert.equal(zoneAt(meta, 5, 5, -ZONE_PROBE_UP + 1), 'Floor');
+  assert.equal(zoneAt(meta, 5, 5, -ZONE_PROBE_UP - 1), 'Floor'); // outside the box: nearest centroid answers
+});
+
+test('zoneAt returns the zone with the nearest centroid when no zone contains the point', () => {
+  const meta = { places: [boxPlace('West', 10, 0, 10, 0), boxPlace('East', 10, 0, 10, 500)] };
+  assert.equal(zoneAt(meta, 300, 5, 0), 'East');
+});
+
+test('zoneAt with no z tests the footprint in 2D', () => {
+  const meta = { places: [boxPlace('Wide', 100, 0, 10), boxPlace('Tight', 10, 0, 10)] };
+  assert.equal(zoneAt(meta, 5, 5, undefined), 'Tight');
+  assert.equal(zoneAt(meta, 50, 50, null), 'Wide');
+});
+
+test('zoneAt is null with no named zones, no point, or no meta', () => {
+  assert.equal(zoneAt({ places: [] }, 1, 1, 1), null);
+  assert.equal(zoneAt(null, 1, 1, 1), null);
+  assert.equal(zoneAt({ places: [boxPlace('A', 10, 0, 10)] }, NaN, 1, 1), null);
 });

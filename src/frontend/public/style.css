@@ -1217,16 +1217,6 @@ mark {
   border-style: dashed;
 }
 
-/* Fact/inference badge (PRD §6.1): the throw log's inferred form chip. The computed twin
-   (.chip.badge-computed) had no user and is gone. Its case is the chip rule's (lowercase). */
-.chip.badge-inferred {
-  color: var(--warn);
-  border-color: var(--warn-50);
-  border-style: dashed;
-  letter-spacing: 0.05em;
-  font-size: 0.66em;
-  padding: 0 6px;
-}
 
 /* Dotted underline marks a definition tooltip (header cells, ⓘ cells). */
 .def {

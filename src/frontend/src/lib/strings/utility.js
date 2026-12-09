@@ -64,16 +64,30 @@ export const utility = {
   blindTeamTitle: "Team blind time per round",
   panelDamage: "Utility damage per round",
   loading: "Loading utility events…",
-  titleCoords: "throw world coordinates",
-  // The inferred throw form (extract throwform.go): the demo records
-  // none of the input forms, so the chip's label is DERIVED and says so
-  // in its tooltip — never an asserted throw type.
-  formTitle: "inferred throw type — derived from the throw's first flight samples",
-  formJump: "jump",
-  formRun: "run",
-  formFull: "full",
-  formMedium: "medium",
-  formLob: "lob",
+  // The throw chips (UtilLog.svelte): the strength, stance, jump and movement words, and the
+  // direction chip's accessible name.
+  chipLeft: "left",
+  chipMiddle: "middle",
+  chipRight: "right",
+  chipStanding: "standing",
+  chipCrouching: "crouching",
+  chipJumping: "jumping",
+  chipStill: "still",
+  chipWalking: "walking",
+  chipRunning: "running",
+  dirForward: "moving forward",
+  dirForwardLeft: "moving forward-left",
+  dirLeft: "moving left",
+  dirBackLeft: "moving back-left",
+  dirBack: "moving back",
+  dirBackRight: "moving back-right",
+  dirRight: "moving right",
+  dirForwardRight: "moving forward-right",
+  // The copy button beside a throw position: the console commands that put the player there.
+  copySetpos: "Copy the commands that reproduce this throw",
+  copiedSetpos: "Copied",
+  titlePosition: "the zone the throw was made from",
+  titleDetonation: "the zone the grenade detonated in",
   panelBlind: "Blind time per round",
   panelSmokes: "Smokes thrown per round",
   smokesTeamTitle: "Team smokes thrown per round",
@@ -105,7 +119,8 @@ export const utility = {
   colDamage: "Dmg",
   colBlind: "Blind",
   colAffected: "Aff.",
-  colPosition: "Position",
+  colPosition: "Throw position",
+  colDetPosition: "Detonation position",
   ofSeparator: " of ",
 
   // Builtin panel copy.

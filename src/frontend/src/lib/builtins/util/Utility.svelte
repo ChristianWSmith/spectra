@@ -1,16 +1,17 @@
 <script>
-  import { SQL_ROSTER, SQL_TEAMS, SQL_ROUND_SPANS, roundsOf, rosterOf, namesOf, whileCurrent, progressive, toggleExpanded, seedExpanded, S } from 'spectra/helpers';
+  import { SQL_ROSTER, SQL_TEAMS, SQL_ROUND_SPANS, roundsOf, rosterOf, namesOf, whileCurrent, progressive, toggleExpanded, seedExpanded, S, loadMapPack, zoneAt, parseThrow, throwKey, utilKindOfWeapon } from 'spectra/helpers';
   const SQL_UTIL =
     'SELECT seq, tick, throw_tick, round, thrower, thrower_name, kind, throw_x, throw_y, det_x, det_y, ' +
-    'damage, flash_ms, affected, site, trajectory_ref FROM utility_events WHERE match_id = :match_id ORDER BY seq ASC';
-  const SQL_MATCH = 'SELECT tick_rate, side_switches FROM matches WHERE id = :match_id';
-  // The inferred throw form (extract throwform.go): one (throw tick, form)
-  // pair per grenade_throw row whose detail_json carries the derived
-  // label. Joined onto the log rows by the PAIRED THROW's tick — a row
-  // with no throw (throw_tick 0) has no label, and a failed read leaves
-  // every chip off (unknown is never a guessed form).
-  const SQL_THROW_FORMS =
-    "SELECT tick, detail_json FROM events WHERE match_id = :match_id AND kind = 'grenade_throw'";
+    'damage, flash_ms, affected, site, trajectory_ref, ' +
+    "(SELECT json_extract(e.detail_json, '$.z') FROM events e WHERE e.match_id = utility_events.match_id " +
+    "AND e.kind = 'grenade' AND e.tick = utility_events.tick AND e.attacker = utility_events.thrower " +
+    'ORDER BY (e.pos_x IS utility_events.det_x AND e.pos_y IS utility_events.det_y) DESC LIMIT 1) AS det_z ' +
+    'FROM utility_events WHERE match_id = :match_id ORDER BY seq ASC';
+  const SQL_MATCH = 'SELECT tick_rate, side_switches, map FROM matches WHERE id = :match_id';
+  // The throw contract: one grenade_throw row per throw (throwfacts.js). Joined onto the log rows by
+  // the throw tick, the thrower and the kind. A failed read leaves every chip and position off.
+  const SQL_THROWS =
+    "SELECT tick, attacker, weapon, detail_json FROM events WHERE match_id = :match_id AND kind = 'grenade_throw'";
 
   // Utility view: the grenades, rounds, roster and match facts, loaded once. The
   // log mounts with this frame's context and the same data; the three bar charts read their stored
@@ -40,11 +41,13 @@
   let head = $state(null); // the match's [tick_rate, side_switches] row
   let teams = $state(null);
   let roster = $state(null);
-  let throwForms = $state(null); // throw tick → inferred form; null until the read settles
+  let throwMap = $state(null); // throwKey → the parsed throw contract; null until the read settles
+  let mapName = $state(''); // the match's map; its pack's zones name the positions
+  let pack = $state(null); // the map pack (loadMapPack), null until it loads
   const players = $derived(roster ? rosterOf(roster) : []);
   // Empty until the data lands: the panels mount with it and reserve their space while it loads.
   const view = $derived({
-    rows: util ? util.map((r) => ({ ...utilRow(r), form: formFor(r[2]) })) : [],
+    rows: util ? util.map(rowOf) : [],
     rounds: rounds ? roundsOf(rounds) : [],
     players,
     names: teams && roster ? namesOf(teams, players) : { ct: S.match.summaryTeam1, t: S.match.summaryTeam2 },
@@ -70,6 +73,21 @@
     if (onfilters) onfilters(next);
   }
 
+  // One grenade-log row: the UTIL_SQL columns, the paired throw's contract and the zone names of
+  // the throw and the detonation (null until the map pack is in, or where the position is unknown).
+  function rowOf(r) {
+    const row = utilRow(r);
+    const t = throwMap && row.throwTick > 0 ? throwMap.get(throwKey(row.throwTick, row.thrower, row.kind)) || null : null;
+    const meta = pack && pack.meta;
+    const tp = t && t.pos;
+    return {
+      ...row,
+      throw: t,
+      throwZone: meta ? (tp ? zoneAt(meta, tp[0], tp[1], tp[2]) : zoneAt(meta, row.throwX, row.throwY, null)) : null,
+      detZone: meta ? zoneAt(meta, row.detX, row.detY, row.detZ) : null,
+    };
+  }
+
   // One grenade-log row, from the UTIL_SQL columns.
   function utilRow(r) {
     return {
@@ -85,28 +103,10 @@
       damage: Number(r[11]) || 0,
       flashMsTotal: Number(r[12]) || 0,
       affected: r[13] || '',
+      detX: r[9] == null ? null : Number(r[9]),
+      detY: r[10] == null ? null : Number(r[10]),
+      detZ: r[16] == null ? null : Number(r[16]),
     };
-  }
-
-  // detail_json → its `form` label (extract throwform.go): "" when the
-  // row carries none (or the payload does not parse) — a missing label
-  // shows NO chip, never a guessed one.
-  function formOfDetail(json) {
-    if (!json) return '';
-    try {
-      const f = JSON.parse(json).form;
-      return typeof f === 'string' && f ? f : '';
-    } catch {
-      return '';
-    }
-  }
-
-  // The inferred form for one log row: joined by the PAIRED THROW's tick
-  // (r[2] = utility_events.throw_tick). No paired throw → no label.
-  function formFor(throwTick) {
-    const t = Number(throwTick);
-    if (!throwForms || !Number.isFinite(t) || t <= 0) return '';
-    return throwForms.get(t) || '';
   }
 
   $effect(() =>
@@ -118,7 +118,8 @@
       head = null;
       teams = null;
       roster = null;
-      throwForms = null;
+      throwMap = null;
+      mapName = '';
       if (matchId == null) return;
       const reads = progressive({ isCurrent });
       const failed = (_, slot) => spectra.report(slot.cause);
@@ -130,29 +131,46 @@
         },
       });
       reads.add('rounds', () => spectra.queryAsReady(ROUNDS_SQL), { apply: (r) => (rounds = r.rows), fail: failed });
-      reads.add('match', () => spectra.queryAsReady(MATCH_SQL), { apply: (r) => (head = r.rows[0] || [0, 0]), fail: failed });
+      reads.add('match', () => spectra.queryAsReady(MATCH_SQL), {
+        apply: (r) => {
+          head = r.rows[0] || [0, 0, ''];
+          mapName = head[2] || '';
+        },
+        fail: failed,
+      });
       reads.add('teams', () => spectra.queryAsReady(TEAMS_SQL), { apply: (r) => (teams = r.rows), fail: failed });
       reads.add('roster', () => spectra.queryAsReady(ROSTER_SQL), { apply: (r) => (roster = r.rows), fail: failed });
-      reads.add('forms', () => spectra.queryAsReady(SQL_THROW_FORMS), {
+      reads.add('throws', () => spectra.queryAsReady(SQL_THROWS), {
         apply: (r) => {
           const m = new Map();
           for (const row of r.rows || []) {
-            const tick = Number(row[0]);
-            const form = formOfDetail(row[1]);
-            if (form && Number.isFinite(tick) && tick > 0) m.set(tick, form);
+            const key = throwKey(row[0], row[1], utilKindOfWeapon(row[2]));
+            if (!m.has(key)) m.set(key, parseThrow(row[3]));
           }
-          throwForms = m;
+          throwMap = m;
         },
         fail: failed,
       });
     }),
   );
 
-  // The log's expanded rounds (rowexpand.js: one at a time, the shared default). Kept here, not in the
+  // The map pack is loaded for the match's map (as HeatmapCard does); it names the zones.
+  $effect(() =>
+    whileCurrent((isCurrent) => {
+      const m = mapName;
+      pack = null;
+      if (!m) return;
+      loadMapPack(m).then((p) => {
+        if (isCurrent()) pack = p;
+      });
+    }),
+  );
+
+  // The log's expanded rounds (rowexpand.js; several may be open). Kept here, not in the
   // log, so an open round survives the log being hidden and shown again.
   let open = $state([]);
   const toggleRound = (round) => {
-    open = toggleExpanded(open, round);
+    open = toggleExpanded(open, round, { multiple: true });
   };
   // The focus request: the round a route asked for, scrolled into view once per request.
   let focus = $state(null);

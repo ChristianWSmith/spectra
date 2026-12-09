@@ -1,6 +1,6 @@
 <script>
   import { DataTable, PendingDot, ProfileLink, KindFilter, EmptyNote, openRow, CONTROL_SELECTOR } from 'spectra/helpers';
-  import { groupBy, openReplay, playerTeamClass, plural, S } from 'spectra/helpers';
+  import { groupBy, openReplay, playerTeamClass, plural, S, throwChips, dirGlyph, setposCommand, copyText } from 'spectra/helpers';
   import { matchTab } from 'spectra/helpers';
   import {
     DASH,
@@ -15,7 +15,7 @@
 
   // Utility throw log: the kind and thrower filters, the count, and one row per round
   // (the throw count and the kind mix). A round row is expandable (the shared rowexpand.js
-  // mechanism, as the Rounds and Economy tables): its throws show in a table inside it.
+  // mechanism, as the Rounds and Economy tables; several rounds may be open): its throws show in a table inside it.
   // The filters, the open rounds and the focus request live in the Utility panel (filt /
   // setFilt, open / ontoggle, focus), so a chart's bar can set them from the route.
   let {
@@ -91,19 +91,43 @@
   // A thrower's name is coloured by their team (the final side), as the other match tables do.
   const playerCls = (steam, name) => playerTeamClass(players, steam, name);
 
-  // The inferred throw form's label (extract throwform.go → the throw
-  // row's detail_json `form`, joined in Utility.svelte). An unknown
-  // value renders NOTHING: a label the catalog does not know is never
-  // guessed into English, and the chip's tooltip always says the value
-  // is inferred.
-  const FORM_LABELS = {
-    jump: S.utility.formJump,
-    run: S.utility.formRun,
-    full: S.utility.formFull,
-    medium: S.utility.formMedium,
-    lob: S.utility.formLob,
+  // The throw's chips (throwfacts.js); each one is shown only when the demo recorded it.
+  const chipsOf = (r) => throwChips(r.throw);
+  const CHIP_TEXT = {
+    left: S.utility.chipLeft,
+    middle: S.utility.chipMiddle,
+    right: S.utility.chipRight,
+    standing: S.utility.chipStanding,
+    crouching: S.utility.chipCrouching,
+    jumping: S.utility.chipJumping,
+    still: S.utility.chipStill,
+    walking: S.utility.chipWalking,
+    running: S.utility.chipRunning,
   };
-  const formLabel = (f) => FORM_LABELS[f] || '';
+  const DIR_TEXT = {
+    f: S.utility.dirForward,
+    fl: S.utility.dirForwardLeft,
+    l: S.utility.dirLeft,
+    bl: S.utility.dirBackLeft,
+    b: S.utility.dirBack,
+    br: S.utility.dirBackRight,
+    r: S.utility.dirRight,
+    fr: S.utility.dirForwardRight,
+  };
+
+  // The copied row (its seq) for the brief check on the copy button.
+  let copiedSeq = $state(null);
+  function copySetup(r, cmd) {
+    copyText(cmd).then(
+      () => {
+        copiedSeq = r.seq;
+        setTimeout(() => {
+          if (copiedSeq === r.seq) copiedSeq = null;
+        }, 1500);
+      },
+      (e) => spectra.report(e),
+    );
+  }
 
   function affectedCount(json) {
     if (!json) return 0;
@@ -115,13 +139,7 @@
     }
   }
 
-  function coordCell(r) {
-    const x = r.throwX;
-    const y = r.throwY;
-    if (!Number.isFinite(x) || !Number.isFinite(y)) return DASH;
-    if (x === 0 && y === 0) return DASH;
-    return '(' + Math.round(x) + ', ' + Math.round(y) + ')';
-  }
+  const zoneCell = (zone) => zone || DASH;
 
   function replayRow(r) {
     const t = effTick(r);
@@ -219,12 +237,14 @@
                       <th scope="col" class="num">{S.utility.colDamage}</th>
                       <th scope="col" class="num">{S.utility.colBlind}</th>
                       <th scope="col" class="num">{S.utility.colAffected}</th>
+                      <th scope="col">{S.utility.colDetPosition}</th>
                       <th scope="col">{S.utility.colPosition}</th>
                     </tr>
                   {/snippet}
                   {#snippet tbody()}
                     {#each list as r, i (r.tick + ':' + i)}
                       {@const name = r.throwerName || r.thrower}
+                      {@const cmd = setposCommand(r.throw?.pos, r.throw?.ang)}
                       <tr class="util-nade">
                         <td class="util-actions">
                           <button
@@ -246,9 +266,20 @@
                             cls="util-thrower {playerCls(r.thrower, r.throwerName)}"
                             title={S.utility.openPrefix + name + S.utility.profileSuffix}
                           />
-                          {#if formLabel(r.form)}
-                            <span class="chip badge-inferred" title={S.utility.formTitle}>{formLabel(r.form)}</span>
-                          {/if}
+                          {#each chipsOf(r) as c (c.aspect)}
+                            {#if c.aspect === 'direction' && dirGlyph(c.value)}
+                              {@const g = dirGlyph(c.value)}
+                              <span class="chip util-dir" title={DIR_TEXT[c.value]} aria-label={DIR_TEXT[c.value]}>
+                                <span
+                                  class="codicon codicon-{g.icon}"
+                                  style:transform={g.transform}
+                                  aria-hidden="true"
+                                ></span>
+                              </span>
+                            {:else if c.aspect !== 'direction'}
+                              <span class="chip util-throw-chip">{CHIP_TEXT[c.value]}</span>
+                            {/if}
+                          {/each}
                         </td>
                         <td
                           class="mono muted util-tick"
@@ -268,7 +299,22 @@
                         <td class="num util-num muted" title={S.utility.titleAffected}>
                           {fmtZeroDash(affectedCount(r.affected), S.utility.unitAffected)}
                         </td>
-                        <td class="util-coord muted mono" title={S.utility.titleCoords}>{coordCell(r)}</td>
+                        <td class="util-zone muted" title={S.utility.titleDetonation}>{zoneCell(r.detZone)}</td>
+                        <td class="util-pos muted" title={S.utility.titlePosition}>
+                          <span class="util-pos-cell">
+                            <span>{zoneCell(r.throwZone)}</span>
+                            {#if cmd}
+                              <button
+                                class="btn small ghost"
+                                title={copiedSeq === r.seq ? S.utility.copiedSetpos : S.utility.copySetpos}
+                                aria-label={copiedSeq === r.seq ? S.utility.copiedSetpos : S.utility.copySetpos}
+                                onclick={() => copySetup(r, cmd)}
+                              >
+                                <span class="codicon {copiedSeq === r.seq ? 'codicon-check' : 'codicon-copy'}" aria-hidden="true"></span>
+                              </button>
+                            {/if}
+                          </span>
+                        </td>
                       </tr>
                     {/each}
                   {/snippet}
@@ -281,3 +327,15 @@
     </DataTable>
   {/if}
 </div>
+
+<style>
+  .util-pos-cell {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+  }
+  .util-dir .codicon {
+    display: inline-block;
+    font-size: 0.9em;
+  }
+</style>

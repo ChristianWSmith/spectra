@@ -47,6 +47,95 @@ export function zoneOutlines(meta) {
   return { status, zones };
 }
 
+// zoneAt names the zone a point stands in. The test point is ZONE_PROBE_UP units above
+// the given z: a player's feet are on the floor, and a zone's hull starts at its floor.
+// Several zones contain the point: the one with the smallest hull (its bounding box).
+// None does: the zone with the nearest centroid. A missing z tests the footprint in 2D.
+// Returns the zone label (or name), or null when the map has no named zones or x/y is missing.
+export const ZONE_PROBE_UP = 8;
+const PLANE_EPS = 0.5;
+const zoneCache = new WeakMap();
+
+function hullBoxVolume(planes) {
+  const verts = [];
+  const n = planes.length;
+  for (let i = 0; i < n; i++)
+    for (let j = i + 1; j < n; j++)
+      for (let k = j + 1; k < n; k++) {
+        const [a, b, c] = [planes[i], planes[j], planes[k]];
+        const bc = cross(b, c);
+        const det = dot3(a, bc);
+        if (Math.abs(det) < 1e-9) continue;
+        const ca = cross(c, a);
+        const ab = cross(a, b);
+        const p = [0, 1, 2].map((t) => (a[3] * bc[t] + b[3] * ca[t] + c[3] * ab[t]) / det);
+        if (planes.every((q) => dot3(q, p) <= q[3] + 1e-3)) verts.push(p);
+      }
+  if (!verts.length) return 0;
+  const box = [0, 1, 2].map((t) => {
+    const vs = verts.map((v) => v[t]);
+    return Math.max(...vs) - Math.min(...vs);
+  });
+  return box[0] * box[1] * box[2];
+}
+const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+
+// placeZones: the named places with a footprint, each with its hull planes (or none) and size.
+function placeZones(meta) {
+  if (!meta || typeof meta !== 'object') return [];
+  if (zoneCache.has(meta)) return zoneCache.get(meta);
+  const out = [];
+  for (const p of Array.isArray(meta.places) ? meta.places : []) {
+    if (!p || typeof p !== 'object') continue;
+    const name = typeof p.name === 'string' ? p.name : '';
+    const label = typeof p.label === 'string' && p.label ? p.label : name;
+    const poly = Array.isArray(p.footprint) ? p.footprint.filter(isPair) : [];
+    const c = Array.isArray(p.centroid) ? p.centroid : p.origin;
+    if (!label || poly.length < 3 || !Array.isArray(c) || !isFiniteN(c[0]) || !isFiniteN(c[1])) continue;
+    const planes = Array.isArray(p.planes) ? p.planes.filter((q) => Array.isArray(q) && q.length >= 4 && q.slice(0, 4).every(isFiniteN)) : [];
+    out.push({
+      label,
+      cx: c[0],
+      cy: c[1],
+      cz: isFiniteN(c[2]) ? c[2] : null,
+      poly,
+      planes,
+      size: planes.length ? hullBoxVolume(planes) : Math.abs(areaOf(poly)),
+    });
+  }
+  zoneCache.set(meta, out);
+  return out;
+}
+
+export function zoneAt(meta, x, y, z) {
+  if (!isFiniteN(x) || !isFiniteN(y)) return null;
+  const zones = placeZones(meta);
+  if (!zones.length) return null;
+  const has3 = isFiniteN(z);
+  const pz = has3 ? z + ZONE_PROBE_UP : null;
+  const p3 = has3 && zones.some((zn) => zn.planes.length);
+  let best = null;
+  for (const zn of zones) {
+    const inside = p3
+      ? zn.planes.length > 0 && zn.planes.every((q) => q[0] * x + q[1] * y + q[2] * pz <= q[3] + PLANE_EPS)
+      : pointInConvex(zn.poly, [x, y]);
+    if (inside && (!best || zn.size < best.size)) best = zn;
+  }
+  if (best) return best.label;
+  let near = null;
+  let nd = Infinity;
+  for (const zn of zones) {
+    const dz = p3 && pz !== null && zn.cz !== null ? pz - zn.cz : 0;
+    const d = (x - zn.cx) ** 2 + (y - zn.cy) ** 2 + dz * dz;
+    if (d < nd) {
+      nd = d;
+      near = zn;
+    }
+  }
+  return near ? near.label : null;
+}
+
 // zonesInBand keeps the zones whose centroid lies in a floor's world-Z band
 // ([zMin, zMax], from the pack's layers[]). A layer without a band, or a zone
 // without a Z, is not filtered out: the band only hides zones it can place
