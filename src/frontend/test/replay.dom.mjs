@@ -707,7 +707,7 @@ export function createEngine(data, tickRate) {
     cancelLoopIfOutside(frameForTick(t));
     emit?.(state);
   }
-  return {
+  const api = {
     state,
     tickRate,
     onChange(cb) {
@@ -792,13 +792,29 @@ export function createEngine(data, tickRate) {
       emit = null;
     },
   };
+  // Section Q drives the stub engine directly (play/seek while docked).
+  globalThis.__stubEngine = api;
+  return api;
 }
 `,
 );
 
 writeFileSync(
   join(dir, 'replay', 'renderer.js'),
-  `export function createRenderer() {
+  `let presenceFn = null;
+let cameraFn = null;
+// The REAL renderer's draw() calls the presence predicates (the smart
+// camera's framing gate, the marker gate) synchronously; those callbacks read
+// Replay's $state. The stub makes the same calls so section Q can prove the
+// keep-alive effect does not track them.
+function probeCallbacks() {
+  const tick = globalThis.__stubEngine ? globalThis.__stubEngine.state.tick : 0;
+  for (let slot = 0; slot < 10; slot++) {
+    if (cameraFn) cameraFn(slot, tick);
+    if (presenceFn && presenceFn(slot, tick)) globalThis.__probeLive = (globalThis.__probeLive || 0) + 1;
+  }
+}
+export function createRenderer() {
   return {
     setPack() {},
     setLandmarks(v) {
@@ -861,7 +877,11 @@ writeFileSync(
         kits: !!(v && v.kits),
       };
     },
-    setHud() {},
+    setHud() {
+      // The real renderer's setHud redraws (the engine's onChange path), so
+      // the presence callbacks run on every engine change too.
+      probeCallbacks();
+    },
     setOverlaysVisible(v) {
       // Recorded so the driver can pin the wiring: startEngine pushes
       // boolean active, collapse pushes false / expand true (the
@@ -890,10 +910,12 @@ writeFileSync(
       // playercard.js presentAt) — owner ruling 2026-11-17: the
       // covering bot's dot lives in exactly its card's window.
       globalThis.__slotPresence = v || null;
+      presenceFn = v || null;
     },
-    setCameraPresence() {
+    setCameraPresence(v) {
       // The smart camera's framing gate (the card rule only); the harness
       // keeps no record of it — the radar gate above is what it pins.
+      cameraFn = v || null;
     },
     setSideInsets(l, r) {
       // Theater's floating card columns: section I pins that theater pushes
@@ -908,8 +930,11 @@ writeFileSync(
       // (the view's activation effect pushes a resize in BOTH
       // directions) — and while PAUSED nothing else would repaint it.
       globalThis.__resizes = (globalThis.__resizes || 0) + 1;
+      probeCallbacks();
     },
-    draw() {},
+    draw() {
+      probeCallbacks();
+    },
     // The scrub-drag draw coalescing mark (renderer.requestDraw): a no-op
     // here — this harness's engine/renderer are inert — but the METHOD
     // must exist, or Replay's onScrub would throw on the very first
@@ -925,6 +950,26 @@ writeFileSync(
 export function sideFromFlags(flagsByte, finalSide = '') {
   const b = (flagsByte >> 2) & 3;
   return (b === 1 ? 't' : b === 2 ? 'ct' : '') || finalSide || '';
+}
+// …and the column side Replay's columnSideAt resolves (the real one is
+// renderer.js columnSideFromFlags, unit-tested in src/lib/renderer.test.js).
+export function columnSideFromFlags(flagsList, frame, floor = 0) {
+  const lists = (flagsList || []).filter((f) => f && f.length);
+  if (!lists.length || !Number.isInteger(frame)) return '';
+  const top = Math.min(frame, Math.max(...lists.map((f) => f.length)) - 1);
+  const scan = (lo) => {
+    for (let f = top; f >= lo; f--) {
+      for (const flags of lists) {
+        if (f < flags.length) {
+          const side = sideFromFlags(flags[f]);
+          if (side) return side;
+        }
+      }
+    }
+    return '';
+  };
+  const lo = Number.isInteger(floor) && floor > 0 ? floor : 0;
+  return scan(lo) || (lo > 0 ? scan(0) : '');
 }
 // …and the HUD team-name pairing Replay's hudFor calls (same caveat: the
 // real implementation lives in renderer.js, unit-tested in
@@ -5683,6 +5728,92 @@ yBoxes[2].click();
 await sleep();
 check('Y: the default ui_layers list is restored in the profile', globalThis.__prefs['ui_layers'] === 'score,feed', JSON.stringify(globalThis.__prefs['ui_layers']));
 delete globalThis.__prefs['camera_mode'];
+
+// Section KA: the keep-alive activation effect tracks ONLY `active`. The
+// renderer stub's draw/resize/setHud call the presence callbacks
+// synchronously (as the real renderer does), and those callbacks read
+// Replay's $state (teamHidden, connRows, data). The effect's tracked reads
+// are whatever those callbacks touch on the run that last executed, so the
+// fixture first seeks to a frame where a card is live (the callbacks then
+// read the team state), re-runs the effect there with a real transition, and
+// changes that state:
+//   - expanded + playing: a team-hide toggle causes no resize, pause or play;
+//   - docked + playing: engine ticks and renderer callbacks never pause or resize.
+console.log('KA. keep-alive effect tracks only `active`: renderer-callback state changes never pause, resize or play');
+const target9 = document.createElement('div');
+document.body.appendChild(target9);
+const harness9Src = `<script>
+  import Replay from './views/Replay.js';
+  let active = $state(true);
+  globalThis.__setActive9 = (v) => (active = v);
+</script>
+<Replay id={1} query={{}} {active} nav={() => {}} />`;
+const harness9Out = join(dir, 'harness9.js');
+svelteCompile(harness9Src, 'harness9.svelte', harness9Out);
+const mod9 = await import(pathToFileURL(harness9Out).href);
+resetReplayPreload();
+mount(mod9.default, { target: target9 });
+await sleep();
+await sleep();
+const snap9 = () => ({
+  pauses: globalThis.__pauses || 0,
+  resizes: globalThis.__resizes || 0,
+  plays: globalThis.__plays || 0,
+});
+const delta9 = (b) => {
+  const n = snap9();
+  return { pauses: n.pauses - b.pauses, resizes: n.resizes - b.resizes, plays: n.plays - b.plays };
+};
+let liveFrame9 = -1;
+for (let k = 0; k < 40 && liveFrame9 < 0; k++) {
+  const before = globalThis.__probeLive || 0;
+  globalThis.__stubEngine.seekFrame(k);
+  if ((globalThis.__probeLive || 0) > before) liveFrame9 = k;
+}
+check('KA: a frame with a live card exists (the renderer callbacks read the team state there)', liveFrame9 >= 0, `frame ${liveFrame9}`);
+globalThis.__stubEngine.seekFrame(Math.max(0, liveFrame9));
+globalThis.__stubEngine.play();
+await sleep();
+// A real transition re-runs the activation effect AT the live frame.
+globalThis.__setActive9(false);
+await sleep();
+globalThis.__setActive9(true);
+await sleep();
+check('KA: expanded again and still playing', globalThis.__stubEngine.state.playing === true);
+const hideEye9 = target9.querySelector('.tc-hide');
+check('KA: the expanded view shows a team-hide eye to change renderer-read state', !!hideEye9);
+const b9a = snap9();
+click(hideEye9);
+await sleep();
+await sleep();
+check('KA: the team-hide eye toggles (aria-pressed flips)', target9.querySelector('.tc-hide')?.getAttribute('aria-pressed') === 'true');
+const d9a = delta9(b9a);
+check(
+  'KA: active + playing: a team-hide toggle (a $state the renderer callbacks read) causes no resize, pause or play',
+  d9a.resizes === 0 && d9a.pauses === 0 && d9a.plays === 0,
+  `resize ${d9a.resizes}, pause ${d9a.pauses}, play ${d9a.plays}`,
+);
+// Collapse while playing: the one expected pause and the world-only resize.
+globalThis.__setActive9(false);
+await sleep();
+check('KA: collapsing a playing replay pauses it', globalThis.__stubEngine.state.playing === false);
+globalThis.__stubEngine.play(); // the dock's own play button
+await sleep();
+check('KA: docked + playing (the dock play button) is running', globalThis.__stubEngine.state.playing === true);
+const b9b = snap9();
+for (let k = 0; k < 4; k++) {
+  globalThis.__stubEngine.seekFrame(liveFrame9 + k); // engine ticks: onChange → setHud → draw → callbacks
+  await sleep();
+}
+const d9b = delta9(b9b);
+check(
+  'KA: docked + playing: engine ticks and renderer callbacks never pause or resize the dock',
+  d9b.pauses === 0 && d9b.resizes === 0,
+  `pause ${d9b.pauses}, resize ${d9b.resizes}`,
+);
+check('KA: docked + playing: the replay keeps playing (no pause from the effect)', globalThis.__stubEngine.state.playing === true);
+globalThis.__stubEngine.pause();
+await sleep();
 
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
 console.log(failures ?`\n${failures} FAILURE(S)` : '\nALL PASS');

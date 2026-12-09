@@ -83,6 +83,7 @@ import {
   scoreLineWidth,
   scoreLineLayout,
   hudTeamNames,
+  columnSideFromFlags,
   aliveCountsBySide,
   inkOn,
   createRenderer,
@@ -9953,4 +9954,87 @@ test('setTrails defaults OFF: no trail strokes until the view turns trails on', 
   engine.seekTick(300);
   r2.draw();
   assert.ok(trailStrokes(on.log).length > 0, 'setTrails(true): the trail layer paints');
+});
+
+// columnSideFromFlags — the column side at the playhead when members may be
+// dead (side bits 0). Bits: 1 = t, 2 = ct, stored at flags bits 2-3.
+test('columnSideFromFlags: all members dead mid-half keeps the pre-death side', () => {
+  const CT = 2 << 2;
+  const DEAD = 0;
+  // Two members, alive as CT for frames 0-5, dead from frame 6 on.
+  const a = [CT, CT, CT, CT, CT, CT, DEAD, DEAD, DEAD, DEAD];
+  const b = [CT, CT, CT, CT, CT, CT, DEAD, DEAD, DEAD, DEAD];
+  assert.equal(columnSideFromFlags([a, b], 8, 0), 'ct');
+  assert.equal(columnSideFromFlags([a, b], 9, 0), 'ct');
+  // Round started at frame 6 (after the death): the window is empty, the walk reopens.
+  assert.equal(columnSideFromFlags([a, b], 8, 6), 'ct');
+});
+
+test('columnSideFromFlags: after a halftime swap the current half side wins over the final side', () => {
+  const CT = 2 << 2;
+  const T = 1 << 2;
+  const DEAD = 0;
+  // First half (frames 0-4) CT; second half (frames 5-12) T; the whole team
+  // dies at frame 9. The round starts at frame 5 (second half). The final
+  // side is T here; the helper must answer the current half, which is T.
+  // Make the first half distinguishable: CT, then T.
+  const a = [CT, CT, CT, CT, CT, T, T, T, T, DEAD, DEAD, DEAD, DEAD];
+  const b = [CT, CT, CT, CT, CT, T, T, T, T, DEAD, DEAD, DEAD, DEAD];
+  assert.equal(columnSideFromFlags([a, b], 11, 5), 't', 'bounded at the round start');
+  assert.equal(columnSideFromFlags([a, b], 11, 0), 't', 'unbounded walk agrees');
+  // A first-half frame still reads the first-half side.
+  assert.equal(columnSideFromFlags([a, b], 3, 0), 'ct');
+});
+
+test('columnSideFromFlags: a round with no bits reopens the walk to the whole stream', () => {
+  const CT = 2 << 2;
+  const DEAD = 0;
+  const a = [CT, CT, CT, CT, DEAD, DEAD, DEAD, DEAD];
+  const b = [CT, CT, CT, CT, DEAD, DEAD, DEAD, DEAD];
+  // Round starts at frame 4, all dead from there: the bounded window is
+  // empty, so the walk falls back to frame 3's CT.
+  assert.equal(columnSideFromFlags([a, b], 7, 4), 'ct');
+});
+
+test('columnSideFromFlags: no bits anywhere gives empty (the caller uses the final side)', () => {
+  const DEAD = 0;
+  const a = [DEAD, DEAD, DEAD];
+  const b = [DEAD, DEAD, DEAD];
+  assert.equal(columnSideFromFlags([a, b], 2, 0), '');
+  assert.equal(columnSideFromFlags([null, undefined], 2, 0), '');
+  assert.equal(columnSideFromFlags([], 0, 0), '');
+});
+
+test('columnSideFromFlags: a living member at the playhead speaks for the team', () => {
+  const CT = 2 << 2;
+  const T = 1 << 2;
+  const a = [CT, CT, T, T];
+  const b = [0, 0, T, 0];
+  assert.equal(columnSideFromFlags([b, a], 3, 0), 't');
+  assert.equal(columnSideFromFlags([b, a], 1, 0), 'ct');
+});
+
+// resize() with an UNCHANGED stage size keeps the camera (a spurious resize
+// from a keep-alive effect must not zoom the map back out); a real size
+// change still refits it.
+test('resize with an unchanged size keeps the camera; a real size change refits it', () => {
+  const { canvas, r } = followFixture();
+  canvas.clientWidth = 1200;
+  canvas.clientHeight = 700;
+  r.resize();
+  r.setCameraMode('free');
+  r.zoomAt(1.5, 300, 200);
+  r.panBy(60, -40);
+  const moved = { cx: r.getCam().cx, cy: r.getCam().cy, zoom: r.getCam().zoom };
+  assert.notEqual(moved.zoom, 1, 'fixture sanity: the camera moved off the fit');
+  r.resize(); // same CSS size: no fit
+  assert.deepEqual(
+    { cx: r.getCam().cx, cy: r.getCam().cy, zoom: r.getCam().zoom },
+    moved,
+    'an unchanged resize leaves the camera where the user or smart mode put it',
+  );
+  canvas.clientWidth = 1000;
+  r.resize(); // a real size change refits
+  assert.equal(r.getCam().zoom, 1, 'a real size change refits (zoom back to 1)');
+  r.destroy();
 });
