@@ -117,7 +117,7 @@
   import { toCSV } from '../csv.js';
   import { chatClock, chatTag, prettyJson, fmtClock, fmtRoundReadout, parseClock, tickSeconds, normTickRate, fmtBytes } from '../fmt.js';
   import { playerSideAt, teamNames as neutralTeamNames } from '../teams.js';
-  import { isCounted, roundAtTick, roundStartTick, roundIndexLabel, scoreThrough } from '../rounds.js';
+  import { isCounted, roundAtTick, roundStartTick, roundIndexLabel, scoreThrough, loopAroundSkippingFreeze } from '../rounds.js';
   import { isSteam, entrySeed, entrySeedPlan, LOOP_SECS } from '../nav.js';
   // Keep-alive resume rule (the mini-player dock): THE one predicate for
   // "leaving should remember this as a play-on-return" — see keepalive.js.
@@ -329,11 +329,16 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // four: it wears it whenever ANY element is hidden.
   let uiHud = $state({ score: true, feed: true, chat: true, ctrl: true });
   // The popover itself: same session-only flag + anchor pair as the
-  // loop/speed/camera/drops popovers above (reset in enterTheater AND
+  // loop/speed/camera/overlays popovers above (reset in enterTheater AND
   // the keep-alive deactivation — a panel open at unmount time would
   // remount open over the stage).
   let uiOpen = $state(false);
   let uiAnchor = $state(null);
+  // Player trails (renderer.setTrails): a UI row of the overlays popover,
+  // OFF by default and session-only like the other UI rows (no pref). The
+  // renderer owns the drawing; this flag is the view-side mirror pushed on
+  // change and on renderer init.
+  let uiTrails = $state(false);
   // The trigger's SUMMARY state (documented on the button too): armed
   // (eye-closed + .warn) whenever ANY of the four elements is hidden,
   // the plain open eye only when all four show — one glance, four
@@ -370,16 +375,15 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // while camMode is 'follow'.
   let followOpen = $state(false);
   let followAnchor = $state(null);
-  // The drop-layer popover (between the camera selector and the volume):
-  // the SAME .rp-pop-host / Popover / .rp-pop pattern as the camera pop,
+  // The drop layers live in the overlays popover (the eye button, between
+  // the camera selector and the volume): the SAME .rp-pop-host / Popover /
+  // .rp-pop pattern as the camera pop,
   // but MULTI-select — checkboxes over exactly Guns / Utility / Kits (the
   // Categories .lm-cat-item checkbox rows are the row reference).
   // dropGuns/dropUtil/dropKits gate renderer.setDropLayers; ALL are OFF
   // by default (an unset pref = the feature is invisible), persisted in
   // one kvstore pref (drop_layers — a comma list, the frontend-owned
   // camera_mode pattern).
-  let dropsOpen = $state(false);
-  let dropsAnchor = $state(null);
   let dropGuns = $state(false);
   let dropUtil = $state(false);
   let dropKits = $state(false);
@@ -393,7 +397,6 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // third layer), and the count is derived from the same object so the
   // two can never disagree.
   const dropLayerOn = $derived({ guns: dropGuns, util: dropUtil, kits: dropKits });
-  const dropLayerCount = $derived(Object.values(dropLayerOn).filter(Boolean).length);
 
   let stageEl = $state(null);
   let canvasEl = $state(null);
@@ -2008,7 +2011,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
       renderer?.resize();
       return;
     }
-    loopOpen = speedOpen = camOpen = followOpen = dropsOpen = volOpen = catsOpen = uiOpen = false;
+    loopOpen = speedOpen = camOpen = followOpen = volOpen = catsOpen = uiOpen = false;
     wasPlaying = shouldResumeOnReturn(!!engine, engine?.state.playing === true);
     if (engine?.state.playing) engine.pause();
     renderer?.setOverlaysVisible(false); // the dock shows the world only
@@ -2621,6 +2624,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
     // beside it, so a load while inactive leaves the flags intact under
     // the closed master.
     renderer.setOverlayLayers({ hud: uiHud.score, feed: uiHud.feed, chat: uiHud.chat });
+    renderer.setTrails(uiTrails); // the overlays popover's trails row (off by default)
     renderer.setOverlaysVisible(active);
     offChange = engine.onChange((st) => {
       uiFrame = st.frame;
@@ -2978,15 +2982,35 @@ import { copyText as copyClipboard } from '../clipboard.js';
     engine?.toggleLoop();
   }
 
+  // The loop trigger: while a loop is ACTIVE a click turns it off (the
+  // popover stays shut — opening it would bury the one-click off), and
+  // only while it is off does a click open the range popover.
+  function onLoopButton() {
+    if (uiLoopOn) {
+      loopOpen = false;
+      toggleLoop();
+    } else {
+      loopOpen = !loopOpen;
+    }
+  }
+
   // loopAroundTicks — THE one in-session derivation of the loop-length
   // window AROUND a tick, in TICKS: ± LOOP_SECS at the match tick rate,
   // the `from` side floored at 0 (a negative bound is never legal — the
-  // same clamp as nav.entryLoopAround). Both armLoopAroundTick (bounds →
-  // arm) and armLoopAroundSeek (the landing = this window's START) read
-  // it — the frame clamping stays in armLoopAroundTick, where it belongs.
+  // same clamp as nav.entryLoopAround). With skip-freeze ON the window is
+  // LIVE time (rounds.js loopAroundSkippingFreeze): freeze time is not
+  // counted, so a ±LOOP_SECS loop started on a round's first live tick
+  // still covers that round's first 10 s instead of reaching back into
+  // the freeze. Both armLoopAroundTick (bounds → arm) and
+  // armLoopAroundSeek (the landing = this window's START) read it — the
+  // frame clamping stays in armLoopAroundTick, where it belongs.
   function loopAroundTicks(tick) {
     const tr = normTickRate(meta?.tickRate);
     const half = LOOP_SECS * tr;
+    if (uiSkipFreeze) {
+      const lastTick = data?.frames ? data.ticks[data.frames - 1] : Infinity;
+      return loopAroundSkippingFreeze(rounds, tick, half, lastTick);
+    }
     return { from: Math.max(0, tick - half), to: tick + half };
   }
 
@@ -3032,7 +3056,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // with no toolbar around them.
   function enterTheater() {
     theater = true;
-    loopOpen = speedOpen = camOpen = followOpen = dropsOpen = volOpen = uiOpen = false;
+    loopOpen = speedOpen = camOpen = followOpen = volOpen = uiOpen = false;
   }
 
   // setUiLayer — ONE popover row's checkbox (the E3 rework of the old
@@ -3050,6 +3074,14 @@ import { copyText as copyClipboard } from '../clipboard.js';
   function setUiLayer(key) {
     uiHud[key] = !uiHud[key];
     if (key !== 'ctrl') renderer?.setOverlayLayers({ hud: uiHud.score, feed: uiHud.feed, chat: uiHud.chat });
+  }
+
+  // toggleTrails — the overlays popover's player-trails row: flip the
+  // flag and push it (renderer.setTrails, the same one-flag push as the
+  // drop layers). Session-only, like the other UI rows.
+  function toggleTrails() {
+    uiTrails = !uiTrails;
+    renderer?.setTrails(uiTrails);
   }
 
   // toggleSkipFreeze — view state + engine push + durable write, all in
@@ -3872,8 +3904,8 @@ import { copyText as copyClipboard } from '../clipboard.js';
               aria-pressed={uiLoopOn}
               aria-expanded={loopOpen}
               aria-label={S.replay.loopRangeAria}
-              title={S.replay.loopRangeTitle}
-              onclick={() => (loopOpen = !loopOpen)}
+              title={uiLoopOn ? S.replay.loopRangeOnTitle : S.replay.loopRangeTitle}
+              onclick={onLoopButton}
               ><span class="codicon codicon-sync" aria-hidden="true"></span></button
             >
             <Popover open={loopOpen} anchor={loopAnchor} onClose={() => (loopOpen = false)}>
@@ -3940,8 +3972,9 @@ import { copyText as copyClipboard } from '../clipboard.js';
               class="btn"
               aria-label={`Camera mode: ${camLabel}`}
               aria-expanded={camOpen}
-              title={S.replay.cameraHelpTitle}
-              onclick={() => (camOpen = !camOpen)}>{camLabel}</button
+              title={`Camera mode: ${camLabel} — ${S.replay.cameraHelpTitle}`}
+              onclick={() => (camOpen = !camOpen)}
+              ><span class="codicon codicon-device-camera-video" aria-hidden="true"></span></button
             >
             <Popover open={camOpen} anchor={camAnchor} onClose={() => (camOpen = false)}>
               <div class="rp-pop rp-cam-pop" role="group" aria-label={S.replay.cameraModeAria}>
@@ -3962,13 +3995,13 @@ import { copyText as copyClipboard } from '../clipboard.js';
 
           {#if camMode === 'follow'}
             <!-- Follow player (spec 17): the old native <select> as the
-                 toolbar's popover pattern (the speed/camera/drops
+                 toolbar's popover pattern (the speed/camera/overlays
                  controls): a trigger showing the followed player in the
                  select's own option format, the player list inside the
                  panel. The option button carries `value`, so the SAME
                  onFollowPlayer handler runs unchanged; only rendered
                  while camMode is 'follow' — exactly where the select
-                 sat, between the camera control and the drops popover. -->
+                 sat, between the camera control and the overlays popover. -->
             <span class="rp-pop-host" id="rp-follow" bind:this={followAnchor}>
               <button
                 class="btn"
@@ -4000,23 +4033,15 @@ import { copyText as copyClipboard } from '../clipboard.js';
             </span>
           {/if}
 
-          <!-- UI overlays — a POPOVER of four per-element checkboxes
-               (the owner's rework of the old one-for-all toggle): Score/
-               timer + Kill feed + Chat (canvas layers →
-               renderer.setOverlayLayers, {score→hud}) and Stage
-               indicators (the stage's .rp-ctrl-list rows — view-side
-               only). Gameplay layers and the theater-exit button are
-               never offered. Icon-only trigger, between the camera
-               selector and the drops selector in every cam mode (the
-               follow popover's slot is conditional; this one is not),
-               on the canonical .rp-pop-host / Popover / .rp-pop family
-               exactly like the drops control below (the checkbox rows
-               reuse .rp-drop-item — ONE spelling for a popover checkbox
-               row). The armed look is a SUMMARY: eye-closed + .warn
-               while ANY element is hidden, the plain open eye when all
-               four show (aria-expanded/aria-haspopup advertise the
-               panel). Session-only: no pref write, no URL, no viewstate
-               (the setDropLayers push pattern, one flag → the triple). -->
+          <!-- Overlays AND drops — ONE popover on the eye button, two headed
+               groups: UI (the four per-element overlay checkboxes — score/timer,
+               kill feed, chat, stage indicators — then player trails) and
+               drops (the guns/utility/kits multi-select, persisted in the
+               drop_layers pref, ALL OFF by default). The trigger's armed look
+               (eye-closed + .warn) is a SUMMARY of the four overlay elements
+               only: trails and drops are opt-in and never arm it. Icon-only,
+               between the camera selector and the volume. Overlay flags and
+               trails are session-only (no pref); the rows reuse .rp-drop-item. -->
           <span class="rp-pop-host" bind:this={uiAnchor}>
             <button
               class="btn"
@@ -4031,59 +4056,42 @@ import { copyText as copyClipboard } from '../clipboard.js';
             >
             <Popover open={uiOpen} anchor={uiAnchor} onClose={() => (uiOpen = false)}>
               <div class="rp-pop rp-ui-pop" role="group" aria-label={S.replay.uiOverlaysAria}>
-                <label class="rp-drop-item" title={S.replay.overlayScoreTitle}>
-                  <input type="checkbox" checked={uiHud.score} onchange={() => setUiLayer('score')} />
-                  {S.replay.overlayScore}
-                </label>
-                <label class="rp-drop-item" title={S.replay.overlayFeedTitle}>
-                  <input type="checkbox" checked={uiHud.feed} onchange={() => setUiLayer('feed')} />
-                  {S.replay.overlayFeed}
-                </label>
-                <label class="rp-drop-item" title={S.replay.overlayChatTitle}>
-                  <input type="checkbox" checked={uiHud.chat} onchange={() => setUiLayer('chat')} />
-                  {S.replay.overlayChat}
-                </label>
-                <label class="rp-drop-item" title={S.replay.overlayStageTitle}>
-                  <input type="checkbox" checked={uiHud.ctrl} onchange={() => setUiLayer('ctrl')} />
-                  {S.replay.overlayStage}
-                </label>
-              </div>
-            </Popover>
-          </span>
-
-          <!-- Drops (spec: dropped guns/util/kits on the map): a
-               MULTI-select popover between the camera selector and the
-               volume — the camera pop's .rp-pop-host/.rp-pop family, but
-               checkbox rows (the Categories .lm-cat-item rows are the
-               reference) over exactly Guns / Utility / Kits. ALL OFF by
-               default (the unset drop_layers pref); each toggle persists
-               the pref and pushes renderer.setDropLayers. The trigger
-               shows the label + chevron and the live on-count. -->
-          <span class="rp-pop-host" id="rp-drops" bind:this={dropsAnchor}>
-            <button
-              class="btn"
-              aria-expanded={dropsOpen}
-              aria-haspopup="true"
-              aria-label={S.replay.dropMarkersAria}
-              title={S.replay.dropMarkersTitle}
-              onclick={() => (dropsOpen = !dropsOpen)}
-            >
-              {S.replay.dropsLabel}
-              <span class="muted rp-drops-count">{dropLayerCount}</span>
-              <span class="codicon codicon-chevron-down" aria-hidden="true"></span>
-            </button>
-            <Popover open={dropsOpen} anchor={dropsAnchor} onClose={() => (dropsOpen = false)}>
-              <div class="rp-pop rp-drops-pop" role="group" aria-label={S.replay.dropMarkersAria}>
-                {#each DROP_LAYERS as l (l.key)}
-                  <label class="rp-drop-item" title={`Show dropped ${l.label.toLowerCase()} on the map`}>
-                    <input
-                      type="checkbox"
-                      checked={!!dropLayerOn[l.key]}
-                      onchange={() => toggleDropLayer(l.key)}
-                    />
-                    {l.label}
+                <div class="rp-pop-group" role="group" aria-label={S.replay.overlaysHeadUi}>
+                  <div class="rp-pop-head">{S.replay.overlaysHeadUi}</div>
+                  <label class="rp-drop-item" title={S.replay.overlayScoreTitle}>
+                    <input type="checkbox" checked={uiHud.score} onchange={() => setUiLayer('score')} />
+                    {S.replay.overlayScore}
                   </label>
-                {/each}
+                  <label class="rp-drop-item" title={S.replay.overlayFeedTitle}>
+                    <input type="checkbox" checked={uiHud.feed} onchange={() => setUiLayer('feed')} />
+                    {S.replay.overlayFeed}
+                  </label>
+                  <label class="rp-drop-item" title={S.replay.overlayChatTitle}>
+                    <input type="checkbox" checked={uiHud.chat} onchange={() => setUiLayer('chat')} />
+                    {S.replay.overlayChat}
+                  </label>
+                  <label class="rp-drop-item" title={S.replay.overlayStageTitle}>
+                    <input type="checkbox" checked={uiHud.ctrl} onchange={() => setUiLayer('ctrl')} />
+                    {S.replay.overlayStage}
+                  </label>
+                  <label class="rp-drop-item" title={S.replay.overlayTrailsTitle}>
+                    <input type="checkbox" checked={uiTrails} onchange={toggleTrails} />
+                    {S.replay.overlayTrails}
+                  </label>
+                </div>
+                <div class="rp-pop-group" role="group" aria-label={S.replay.dropMarkersAria}>
+                  <div class="rp-pop-head">{S.replay.dropsLabel}</div>
+                  {#each DROP_LAYERS as l (l.key)}
+                    <label class="rp-drop-item" title={`Show dropped ${l.label.toLowerCase()} on the map`}>
+                      <input
+                        type="checkbox"
+                        checked={!!dropLayerOn[l.key]}
+                        onchange={() => toggleDropLayer(l.key)}
+                      />
+                      {l.label}
+                    </label>
+                  {/each}
+                </div>
               </div>
             </Popover>
           </span>

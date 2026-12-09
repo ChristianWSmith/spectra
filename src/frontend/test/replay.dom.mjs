@@ -877,6 +877,11 @@ writeFileSync(
       // keeps its previous value).
       globalThis.__overlayLayers = { ...(globalThis.__overlayLayers || { hud: true, feed: true, chat: true }), ...v };
     },
+    setTrails(v) {
+      // The overlays popover's player-trails row (off by default): the
+      // view pushes the flag on renderer init and on every row toggle.
+      globalThis.__trails = !!v;
+    },
     setIcons() {},
     setVoices() {},
     setSlotPresence(v) {
@@ -1429,10 +1434,12 @@ check(
     !controls.querySelector('#rp-follow select') && !controls.querySelector('select#rp-follow'),
 );
 check(
-  'camera trigger reads the ACTIVE mode (Smart) and reports collapsed',
-  controls.querySelector('#rp-cam button')?.textContent.trim() === 'Smart' &&
+  'camera trigger is a video-camera icon naming the ACTIVE mode (Smart) and reports collapsed',
+  controls.querySelector('#rp-cam button')?.getAttribute('aria-label') === 'Camera mode: Smart' &&
+    !controls.querySelector('#rp-cam button')?.textContent.trim() &&
+    !!controls.querySelector('#rp-cam button .codicon-device-camera-video') &&
     controls.querySelector('#rp-cam button')?.getAttribute('aria-expanded') === 'false',
-  controls.querySelector('#rp-cam button')?.textContent,
+  controls.querySelector('#rp-cam button')?.outerHTML,
 );
 check(
   'speed trigger reads the current step in the select\'s own "1×" format',
@@ -1440,11 +1447,10 @@ check(
   controls.querySelector('#rp-speed button')?.textContent,
 );
 check(
-  'camera trigger keeps the select\'s title, with no icon class/codicon beside it',
-  !!controls.querySelector('#rp-cam button[title^="Smart keeps every player"]') &&
+  'camera trigger title carries the mode name ahead of the mode help',
+  !!controls.querySelector('#rp-cam button[title^="Camera mode: Smart — Smart keeps every player"]') &&
     !controls.querySelector('.rp-cam-wrap') &&
-    !controls.querySelector('#rp-cam ~ .codicon-device-camera-video') &&
-    !controls.querySelector('#rp-cam .codicon'),
+    !controls.querySelector('#rp-cam ~ .codicon-device-camera-video'),
 );
 // The follow selector hosts with the MODE (only while Follow is armed,
 // exactly where the old <select> sat) — so a fresh replay has no
@@ -1751,6 +1757,30 @@ check(
   loopBtn.getAttribute('aria-pressed') === 'true',
   loopBtn.getAttribute('aria-pressed'),
 );
+// The trigger is a switch while a loop is active: one click turns the loop
+// OFF and leaves the popover shut (it does not open), and its tooltip says so.
+check(
+  'the active loop trigger says a click turns the loop off',
+  loopBtn.getAttribute('title') === 'Loop on (L) — click to turn the loop off',
+  loopBtn.getAttribute('title'),
+);
+click(loopBtn);
+await sleep();
+check(
+  'a click on the loop trigger while looping turns the loop off (popover stays shut)',
+  loopBtn.getAttribute('aria-pressed') === 'false' && !controls.querySelector('#rp-loop-from') &&
+    loopBtn.getAttribute('aria-expanded') === 'false',
+  `${loopBtn.getAttribute('aria-pressed')} ${loopBtn.getAttribute('aria-expanded')}`,
+);
+click(loopBtn);
+await sleep();
+click(controls.querySelector('button[title="Toggle loop (L)"]'));
+await sleep();
+check(
+  'the loop re-arms from the popover after the trigger switched it off',
+  loopBtn.getAttribute('aria-pressed') === 'true',
+  loopBtn.getAttribute('aria-pressed'),
+);
 const fromNow = controls.querySelector('#rp-loop-from');
 fromNow.value = '0:01';
 fromNow.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
@@ -1810,7 +1840,7 @@ check('second click disarms it', skipBtn.getAttribute('aria-pressed') === 'false
 // (B) LOOP AUTO-CANCEL: arm the edited range (frames 1–2), then seek
 // PAST it with +15s — the engine's seek guard drops the flag, the
 // bounds RETAIN (one click re-arms) and the trigger un-warns.
-click(loopToggle);
+click(controls.querySelector('button[title="Toggle loop (L)"]'));
 await sleep();
 check(
   'the edited range re-arms for the seek-exit check',
@@ -1915,9 +1945,9 @@ check(
   !!controls.querySelector('#rp-follow button') && !controls.querySelector('#rp-follow select'),
 );
 check(
-  'camera trigger still reads the chosen mode',
-  controls.querySelector('#rp-cam button')?.textContent.trim() === 'Follow',
-  controls.querySelector('#rp-cam button')?.textContent,
+  'camera trigger still names the chosen mode',
+  controls.querySelector('#rp-cam button')?.getAttribute('aria-label') === 'Camera mode: Follow',
+  controls.querySelector('#rp-cam button')?.getAttribute('aria-label'),
 );
 // Follow must never rest on the "Follow player…" placeholder: with no
 // ?follow= in the route it lands on a real player (slot 0), and a
@@ -2149,25 +2179,18 @@ check(
 );
 check('disarming dropped the loop row again', !ctrlTexts().some((t) => t.startsWith('loop:')), JSON.stringify(ctrlTexts()));
 
-console.log('E2. drop-layer popover: multi-select between the camera selector and the volume, off by default, pref-persisted');
-const dropHost = controls.querySelector('#rp-drops');
+console.log('E2. overlays + drops: ONE popover (headed UI / drops groups), no drops button, trails off by default');
+check('the drops button is gone from the transport', !controls.querySelector('#rp-drops') && !controls.querySelector('.rp-drops-count'));
+const uiHost2 = controls.querySelector('#rp-ui')?.parentElement;
 const camHost2 = controls.querySelector('#rp-cam');
 const volHost2 = controls.querySelector('.rp-vol');
 const ctlKids = [...controls.children];
 check(
-  'the drop popover sits between the camera selector and the volume',
-  !!dropHost &&
-    ctlKids.indexOf(dropHost) > ctlKids.indexOf(camHost2) &&
-    ctlKids.indexOf(dropHost) < ctlKids.indexOf(volHost2),
+  'the overlays popover sits between the camera selector and the volume',
+  !!uiHost2 &&
+    ctlKids.indexOf(uiHost2) > ctlKids.indexOf(camHost2) &&
+    ctlKids.indexOf(uiHost2) < ctlKids.indexOf(volHost2),
   ctlKids.map((el) => el.id || el.className || el.tagName).join(' | '),
-);
-const dropBtn2 = dropHost?.querySelector('button');
-check(
-  'trigger: the Drops label + chevron with the live on-count',
-  !!dropBtn2 &&
-    dropBtn2.textContent.includes('Drops') &&
-    !!dropBtn2.querySelector('.codicon-chevron-down') &&
-    !!dropBtn2.querySelector('.rp-drops-count'),
 );
 check(
   'fresh profile: the drop_layers pref is unset',
@@ -2178,11 +2201,6 @@ check(
   'the view READ drop_layers on mount — the same store a reload would read back',
   (globalThis.__prefReads || []).includes('drop_layers'),
   JSON.stringify(globalThis.__prefReads),
-);
-check(
-  'all three layers off: the trigger count starts at 0',
-  dropBtn2?.querySelector('.rp-drops-count')?.textContent.trim() === '0',
-  dropBtn2?.querySelector('.rp-drops-count')?.textContent,
 );
 check(
   'startEngine pushed the default (all off) to renderer.setDropLayers',
@@ -2197,21 +2215,32 @@ check(
   !!globalThis.__kitEvidence,
   String(globalThis.__kitEvidence),
 );
-check('no panel until the popover opens', !controls.querySelector('.rp-drops-pop'));
+check('no panel until the popover opens', !controls.querySelector('.rp-ui-pop'));
 
-click(dropBtn2);
+const uiBtn2 = controls.querySelector('#rp-ui');
+click(uiBtn2);
 await sleep();
-const dropPop = controls.querySelector('.rp-drops-pop');
-check('popover opens a checkbox list (multi-select)', !!dropPop);
-const dropBoxes = dropPop ? [...dropPop.querySelectorAll('input[type="checkbox"]')] : [];
-const dropLabel = (cb) => (cb.closest('label')?.textContent || '').trim();
+const uiGroups = [...controls.querySelectorAll('.rp-ui-pop .rp-pop-group')];
+const uiHeads = [...controls.querySelectorAll('.rp-ui-pop .rp-pop-head')].map((h) => h.textContent.trim());
+check('the popover is headed "UI" then "Drops"', JSON.stringify(uiHeads) === '["UI","Drops"]', JSON.stringify(uiHeads));
+const rowLabel = (cb) => (cb.closest('label')?.textContent || '').trim();
+const uiRows = uiGroups[0] ? [...uiGroups[0].querySelectorAll('input[type="checkbox"]')] : [];
 check(
-  'exactly Guns, Utility and Kits, in that order',
+  'the UI group: score, feed, chat, stage, then player trails',
+  JSON.stringify(uiRows.map(rowLabel)) === '["Score/timer","Kill feed","Chat","Stage indicators","Player trails"]',
+  JSON.stringify(uiRows.map(rowLabel)),
+);
+const trailsBox = uiRows.find((cb) => rowLabel(cb) === 'Player trails');
+check('player trails is OFF by default and the renderer got setTrails(false) on init', trailsBox?.checked === false && globalThis.__trails === false, `${trailsBox?.checked} ${globalThis.__trails}`);
+const dropBoxes = uiGroups[1] ? [...uiGroups[1].querySelectorAll('input[type="checkbox"]')] : [];
+const dropLabel = rowLabel;
+check(
+  'the drops group holds exactly Guns, Utility and Kits, in that order',
   JSON.stringify(dropBoxes.map(dropLabel)) === '["Guns","Utility","Kits"]',
   JSON.stringify(dropBoxes.map(dropLabel)),
 );
 check(
-  'all three options unchecked by default (the kit filter is OFF)',
+  'all three drop options unchecked by default (the kit filter is OFF)',
   dropBoxes.filter((cb) => cb.checked).length === 0,
   JSON.stringify(dropBoxes.map((cb) => cb.checked)),
 );
@@ -2224,7 +2253,7 @@ const setDropBox = async (label) => {
 await setDropBox('Guns');
 check(
   'toggling Guns checks it and the panel STAYS open (multi-select)',
-  !!controls.querySelector('.rp-drops-pop') && dropBoxes[0].checked === true,
+  !!controls.querySelector('.rp-ui-pop') && dropBoxes[0].checked === true,
   String(dropBoxes[0].checked),
 );
 check(
@@ -2239,21 +2268,11 @@ check(
     globalThis.__dropLayers?.kits === false,
   JSON.stringify(globalThis.__dropLayers),
 );
-check(
-  'the trigger count follows',
-  dropBtn2?.querySelector('.rp-drops-count')?.textContent.trim() === '1',
-  dropBtn2?.querySelector('.rp-drops-count')?.textContent,
-);
 await setDropBox('Utility');
 check(
   'both on: pref = "guns,util" and the renderer got both',
   globalThis.__prefs['drop_layers'] === 'guns,util' && globalThis.__dropLayers?.guns && globalThis.__dropLayers?.util,
   `${JSON.stringify(globalThis.__prefs['drop_layers'])} / ${JSON.stringify(globalThis.__dropLayers)}`,
-);
-check(
-  'the trigger count reads 2',
-  dropBtn2?.querySelector('.rp-drops-count')?.textContent.trim() === '2',
-  dropBtn2?.querySelector('.rp-drops-count')?.textContent,
 );
 await setDropBox('Guns');
 check(
@@ -2270,8 +2289,7 @@ check(
   JSON.stringify(globalThis.__prefs['drop_layers']),
 );
 // The THIRD layer: Kits toggles independently of Guns/Utility and lands
-// in the same durable comma list (the default-OFF contract is the
-// "unchecked above" pin; this is the wiring).
+// in the same durable comma list.
 await setDropBox('Kits');
 check(
   'kits toggles independently: pref = "util,kits", renderer got kits:true',
@@ -2281,11 +2299,6 @@ check(
     globalThis.__dropLayers?.guns === false,
   `${JSON.stringify(globalThis.__prefs['drop_layers'])} / ${JSON.stringify(globalThis.__dropLayers)}`,
 );
-check(
-  'the trigger count follows the third layer (2)',
-  dropBtn2?.querySelector('.rp-drops-count')?.textContent.trim() === '2',
-  dropBtn2?.querySelector('.rp-drops-count')?.textContent,
-);
 await setDropBox('Kits'); // back off — later sections count layers as off
 check(
   'unchecking Kits leaves Utility on (three independent flags)',
@@ -2294,9 +2307,27 @@ check(
     dropBoxes[1].checked === true,
   `${JSON.stringify(globalThis.__prefs['drop_layers'])} / ${JSON.stringify(dropBoxes.map((cb) => cb.checked))}`,
 );
-click(dropBtn2); // close — later sections count toolbar chrome
+// Player trails: the UI row flips the flag and pushes renderer.setTrails;
+// it never touches the drops pref.
+const prefBeforeTrails = globalThis.__prefs['drop_layers'];
+trailsBox?.click();
 await sleep();
-check('the popover closes on its trigger', !controls.querySelector('.rp-drops-pop'));
+check(
+  'the trails row turns trails ON and pushes renderer.setTrails(true)',
+  trailsBox?.checked === true && globalThis.__trails === true,
+  `${trailsBox?.checked} ${globalThis.__trails}`,
+);
+check('trails leaves the drops pref alone', globalThis.__prefs['drop_layers'] === prefBeforeTrails);
+trailsBox?.click(); // back OFF — later sections expect the default
+await sleep();
+check('the trails row turns them back OFF', globalThis.__trails === false && trailsBox?.checked === false);
+check(
+  'the overlays popover stays open across the drops and trails rows',
+  !!controls.querySelector('.rp-ui-pop'),
+);
+click(uiBtn2); // close — later sections count toolbar chrome
+await sleep();
+check('the popover closes on its trigger', !controls.querySelector('.rp-ui-pop'));
 
 // --- E3: the UI-overlays POPOVER (the owner's rework of the one-for-all
 // toggle, 2026-11-12) --------------------------------------------------------
@@ -2308,10 +2339,11 @@ check('the popover closes on its trigger', !controls.querySelector('.rp-drops-po
 // globalThis.__overlays alone. Helpers are ROOT-scoped because several
 // Replay instances stay mounted at once — #rp-ui/.rp-ui-pop must never be
 // resolved against the whole document.
-const UI_OVERLAY_ROWS = ['Score/timer', 'Kill feed', 'Chat', 'Stage indicators'];
+const UI_OVERLAY_ROWS = ['Score/timer', 'Kill feed', 'Chat', 'Stage indicators', 'Player trails'];
 const uiHostOf = (root) => root.querySelector('#rp-ui')?.parentElement || null;
 const uiPanelOf = (root) => root.querySelector('.rp-ui-pop');
-const uiBoxesOf = (root) => [...(uiPanelOf(root)?.querySelectorAll('input[type="checkbox"]') || [])];
+// The UI group only (the drops group is the second headed group).
+const uiBoxesOf = (root) => [...(uiPanelOf(root)?.querySelector('.rp-pop-group')?.querySelectorAll('input[type="checkbox"]') || [])];
 const uiLabelOf = (cb) => (cb.closest('label')?.textContent || '').trim();
 const uiLayerState = () => ({ ...globalThis.__overlayLayers });
 async function openUiPanel(root) {
@@ -2336,12 +2368,12 @@ async function uiSetAll(root, on) {
   for (const label of UI_OVERLAY_ROWS) await uiRow(root, label, on);
 }
 
-console.log('E3. UI overlays popover: four per-element checkboxes (score/timer, kill feed, chat, stage), no pref');
+console.log('E3. overlays popover: four per-element checkboxes (score/timer, kill feed, chat, stage), no pref');
 const uiHost = uiHostOf(controls);
 const uiBtn = controls.querySelector('#rp-ui');
 check(
-  'the trigger host sits immediately before the drops selector',
-  !!uiBtn && uiHost?.nextElementSibling === dropHost,
+  'the trigger host sits immediately before the volume control',
+  !!uiBtn && uiHost?.nextElementSibling === controls.querySelector('.rp-vol'),
   uiBtn ? `next = ${uiHost?.nextElementSibling?.id || uiHost?.nextElementSibling?.className}` : 'missing #rp-ui',
 );
 check(
@@ -2375,13 +2407,13 @@ const prefsBefore = prefKeys();
 const uiPop = await openUiPanel(controls);
 const uiBoxes = uiBoxesOf(controls);
 check(
-  'the panel opens with exactly four rows, in order',
+  'the UI group opens with the four overlay rows, then player trails, in order',
   !!uiPop && JSON.stringify(uiBoxes.map(uiLabelOf)) === JSON.stringify(UI_OVERLAY_ROWS),
   JSON.stringify(uiBoxes.map(uiLabelOf)),
 );
 check(
-  'all four start CHECKED (every element shows by default)',
-  uiBoxes.length === 4 && uiBoxes.every((cb) => cb.checked),
+  'the four overlay rows start CHECKED and trails starts OFF',
+  uiBoxes.length === 5 && uiBoxes.slice(0, 4).every((cb) => cb.checked) && uiBoxes[4].checked === false,
   JSON.stringify(uiBoxes.map((cb) => cb.checked)),
 );
 check(
@@ -3623,6 +3655,11 @@ check(
   loopBtn2?.getAttribute('aria-pressed') === 'true',
   loopBtn2?.getAttribute('aria-pressed'),
 );
+// The entry loop is ON, so the trigger's click switches it OFF (the popover
+// stays shut): a second click opens the popover to read the bounds, then the
+// toggle re-arms the loop for the sections below.
+click(loopBtn2);
+await sleep();
 click(loopBtn2);
 await sleep();
 check(
@@ -3631,6 +3668,8 @@ check(
     controls2.querySelector('#rp-loop-to')?.value === '0:05',
   `${controls2.querySelector('#rp-loop-from')?.value}–${controls2.querySelector('#rp-loop-to')?.value}`,
 );
+click(controls2.querySelector('button[title="Toggle loop (L)"]'));
+await sleep();
 // Filter churn PRESERVES the entry loop (exactly like tick/back —
 // navigateFilter re-pins query.loop): the rail's category dropdown is
 // the cheapest filter navigation.
@@ -4304,22 +4343,16 @@ check(
   loopBtn4?.getAttribute('aria-pressed') === 'true' && seeksDelta() === 4,
   `pressed=${loopBtn4?.getAttribute('aria-pressed')} seeks=+${seeksDelta()}`,
 );
-// Same-value churn must not re-arm: turn the loop OFF (the popover's
-// Loop button — engine state only, the URL keeps ?loop=), then churn the
-// query with the SAME range. A re-apply would flip it back on.
+// Same-value churn must not re-arm: turn the loop OFF (the trigger's one
+// click while armed — engine state only, the URL keeps ?loop=), then churn
+// the query with the SAME range. A re-apply would flip it back on.
 click(loopBtn4);
 await sleep();
-const loopOff4 = controls4?.querySelector('.rp-loop-pop button[title="Toggle loop (L)"]');
-check('the popover offers the Loop toggle while armed', !!loopOff4, String(!!loopOff4));
-click(loopOff4);
-await sleep();
 check(
-  'the toggle turns the entry loop off',
-  loopBtn4.getAttribute('aria-pressed') === 'false',
+  'the armed trigger turns the entry loop off in one click (popover stays shut)',
+  loopBtn4.getAttribute('aria-pressed') === 'false' && !controls4?.querySelector('.rp-loop-pop'),
   loopBtn4.getAttribute('aria-pressed'),
 );
-click(loopBtn4); // close the popover (section H's pattern)
-await sleep();
 globalThis.__setQuery({ loop: '0,320', cat: 'kills' });
 await sleep();
 check(

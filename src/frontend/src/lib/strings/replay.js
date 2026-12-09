@@ -48,7 +48,8 @@ export const replay = {
   skipFreezeAria: 'Skip freeze time',
   skipFreezeTitle: 'Skip freeze time — auto-jump the pre-round freeze during playback (X)',
   loopRangeAria: 'Loop range',
-  loopRangeTitle: 'Loop range (L) — set the from/to times and toggle the loop',
+  loopRangeTitle: 'Loop range (L) — set the from/to times, then turn the loop on',
+  loopRangeOnTitle: 'Loop on (L) — click to turn the loop off',
   loopStartTime: 'Loop start time',
   loopStartPlaceholder: 'start',
   loopStopTime: 'Loop stop time',
@@ -67,9 +68,12 @@ export const replay = {
   followPlayerAria: 'Follow player',
   followPlayerTitle:
     'The player the camera follows — 1-9, 0 picks one, F toggles follow, dragging releases',
-  uiOverlaysAria: 'UI overlays',
+  uiOverlaysAria: 'Overlays and drops',
   uiOverlaysTitle:
-    'Show/hide individual overlays — score/timer, kill feed, chat and stage indicators (never hides the theater-exit button)',
+    'Overlays and drops — show/hide the score, kill feed, chat, stage indicators and player trails; pick dropped guns, utility or kits (never hides the theater-exit button)',
+  overlaysHeadUi: 'UI',
+  overlayTrails: 'Player trails',
+  overlayTrailsTitle: "Draw each player's trail on the map (off by default)",
   overlayScoreTitle: 'Show the team score and round clock',
   overlayScore: 'Score/timer',
   overlayFeedTitle: 'Show the kill feed',
@@ -79,7 +83,6 @@ export const replay = {
   overlayStageTitle: "Show the stage's status rows (following, loop, map-pack note)",
   overlayStage: 'Stage indicators',
   dropMarkersAria: 'Drop markers',
-  dropMarkersTitle: 'Show dropped guns, utility and defuse kits on the map (off by default)',
   dropsLabel: 'Drops',
 
   // volume popover

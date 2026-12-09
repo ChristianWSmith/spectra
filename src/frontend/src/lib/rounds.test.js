@@ -19,7 +19,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { isCounted, pistolRounds, roundStartTick, roundEndTick, roundAtTick, roundsByNumber, roundPlayRange, roundIndexLabel, roundScoreLabel, scoreThrough, inFreezeTime, freezeWindowAt, freezeWindows, seekTargetTick, separatorAfter, separatorFlags, moneyResetIndexes } from './rounds.js';
+import { isCounted, pistolRounds, roundStartTick, roundEndTick, roundAtTick, roundsByNumber, roundPlayRange, roundIndexLabel, roundScoreLabel, scoreThrough, inFreezeTime, freezeWindowAt, freezeWindows, seekTargetTick, loopAroundSkippingFreeze, separatorAfter, separatorFlags, moneyResetIndexes } from './rounds.js';
 import { flipIndexes } from './sideparity.js';
 import { LAST_TICK } from './nav.js';
 
@@ -734,4 +734,52 @@ test('roundsByNumber: a number → row index that skips rows without a finite nu
   assert.equal(byNumber.get(1).winner, 'ct');
   assert.equal(byNumber.get(-2).number, -2);
   assert.equal(roundsByNumber(null).size, 0);
+});
+
+// loopAroundSkippingFreeze: the ±half quick loop with skip-freeze on. Ticks
+// are abstract here; half = 500 ticks, so the live width is 1000.
+test('loopAroundSkippingFreeze: a playhead on the first live tick covers the round\'s first 10 s', () => {
+  // Round 2 freezes 5000..6000; the playhead sits on its first live tick.
+  const rounds = [
+    { number: 1, startTick: 0, freezeEndTick: 1000 },
+    { number: 2, startTick: 5000, freezeEndTick: 6000 },
+  ];
+  assert.deepEqual(loopAroundSkippingFreeze(rounds, 6000, 500), { from: 6000, to: 7000 });
+});
+
+test('loopAroundSkippingFreeze: a mid-round playhead keeps 2×half of live time, shifting the unspendable backward half forward', () => {
+  const rounds = [
+    { number: 1, startTick: 0, freezeEndTick: 1000 },
+    { number: 2, startTick: 5000, freezeEndTick: 6000 },
+  ];
+  // 300 ticks past the live start: only 300 of the backward half is
+  // spendable before the round's live start, so the forward side takes 700.
+  assert.deepEqual(loopAroundSkippingFreeze(rounds, 6300, 500), { from: 6000, to: 7000 });
+  // Far enough in that both halves are spendable: the plain ±half window.
+  assert.deepEqual(loopAroundSkippingFreeze(rounds, 6900, 500), { from: 6400, to: 7400 });
+});
+
+test('loopAroundSkippingFreeze: a backward walk across an earlier freeze counts that freeze as zero', () => {
+  const rounds = [
+    { number: 1, startTick: 0, freezeEndTick: 1000 },
+    { number: 2, startTick: 5000, freezeEndTick: 6000 },
+  ];
+  // Playhead at 6300 is in round 2's live time; the half-window back to 5800
+  // is fine, but a 2×half window must still total 1000 live ticks: the
+  // freeze never counts against it.
+  const w = loopAroundSkippingFreeze(rounds, 6300, 500);
+  assert.equal(w.to - w.from, 1000);
+  // Playhead just past round 1's freeze, with round 2's freeze ahead: the
+  // forward half crosses 5000..6000 at zero cost and lands 300 past 6000.
+  assert.deepEqual(loopAroundSkippingFreeze(rounds, 4800, 500), { from: 4300, to: 6300 });
+});
+
+test('loopAroundSkippingFreeze: forward shortfall at the stream end moves to the backward side', () => {
+  // No rounds: the stream ends 200 ticks past the playhead.
+  assert.deepEqual(loopAroundSkippingFreeze([], 1000, 500, 1200), { from: 200, to: 1200 });
+});
+
+test('loopAroundSkippingFreeze: a playhead inside a freeze starts the window at the live start', () => {
+  const rounds = [{ number: 1, startTick: 0, freezeEndTick: 1000 }];
+  assert.deepEqual(loopAroundSkippingFreeze(rounds, 400, 500), { from: 1000, to: 2000 });
 });
