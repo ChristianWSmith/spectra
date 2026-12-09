@@ -31,6 +31,7 @@ import './compile-worker-node.mjs';
 //   node --conditions browser test/heatmap-layer.dom.mjs
 // (must be run with frontend/ as the working directory)
 import { registerHooks } from 'node:module';
+import { copyClosure } from './copy-closure.mjs';
 
 // svelte's package exports pick the SERVER build without the `browser`
 // condition (mount() then throws "lifecycle_function_unavailable"), so
@@ -223,7 +224,7 @@ writeFileSync(
 // heatkinds.js is HeatmapLayer's drill predicate (heatRegionTakesBBox);
 // heatselect.js is its pointer/selection math — both plain ESM with no
 // further app imports beyond heatkinds' own chain (replay/landmarks.js →
-// rounds.js), the same verbatim-copy chain the other drivers use.
+// rounds.js → nav.js …), copied as a closure so a new import never breaks it.
 // chartcolors.svelte.js: the colorblind-mode read (runes, so compiled) over its plain half.
 writeFileSync(join(dir, 'chartcolors.js'), readFileSync('src/lib/chartcolors.js', 'utf8'));
 writeFileSync(
@@ -234,13 +235,7 @@ writeFileSync(
   }).js.code,
 );
 mkdirSync(join(dir, 'replay'), { recursive: true });
-for (const rel of ['heatkinds.js', 'heatselect.js', 'rounds.js', 'sideparity.js']) {
-  writeFileSync(join(dir, rel), readFileSync(join('src/lib', rel), 'utf8'));
-}
-writeFileSync(
-  join(dir, 'replay', 'landmarks.js'),
-  readFileSync('src/lib/replay/landmarks.js', 'utf8'),
-);
+copyClosure({ dir, entries: ['heatkinds.js', 'heatselect.js', 'rounds.js', 'sideparity.js', 'replay/landmarks.js'] });
 compileTo(
   // plumbing (Strings Stage 3): the component imports the strings catalog
   // — resolve it from the real tree (the compiled file sits in components/).
