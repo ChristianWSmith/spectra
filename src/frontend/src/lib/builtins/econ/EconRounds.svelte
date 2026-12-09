@@ -100,6 +100,7 @@
 
   // One side's deaths in a round: n is the count (null when nothing is stored),
   // text is the same number as shown, kept for the title and the screen reader.
+  // A real 0 shows nothing (text '', no skulls); a missing count keeps its no-data marker.
   // read is the cell's state object (the Slot's read): pending until the round's read settles, failed when it
   // failed (its map entry is null), no data when no side's count is stored, else the side's value.
   // A side '' (the team's side could not be placed) has no stored count: no data.
@@ -113,7 +114,7 @@
         : n == null
           ? { state: 'nodata', value: null, error: '' }
           : { state: 'value', value: n, error: '' };
-    return { n, text: n == null ? '' : fmtInt(n), read };
+    return { n, text: n == null || n === 0 ? '' : fmtInt(n), read };
   }
 
   // --- The team mapping -----------------------------------------------------
@@ -267,10 +268,9 @@
     return roundWinnerTeam(rounds, sideSwitches, r.round, r.winner);
   }
 
-  // The side the winning team held that round (CR3-031), 'ct' | 't' | '' when the round cannot place it.
-  function winnerSide(r) {
-    const team = winnerTeam(r);
-    return team ? sideAtRound(rounds, sideSwitches, r.round, team) || '' : '';
+  // The colour class for a loadout of one side ('side-ct' | 'side-t'), '' when the side is not placed.
+  function sideTint(side) {
+    return side === 'ct' || side === 't' ? 'side-' + side : '';
   }
 
   // One team's buy class in a round: the side it held picks the stored class.
@@ -326,23 +326,40 @@
   <span class="econ-col-kind">{kind}</span>
 {/snippet}
 
+<!-- One team's deaths cell: one team-coloured skull per death; a real 0 is empty, a missing count
+     the read's own marker. Declared before the table renders it. -->
+{#snippet deathsCell(d, team, align)}
+  <td class="num econ-team-col {align}" title={d.text}>
+    {#if d.n > 0 && skullSrc}
+      <span class="econ-skulls" aria-hidden="true">
+        {#each Array.from({ length: d.n }, (_, i) => i) as i (i)}
+          <span class="icon-tint {teamClass(team)}" style="--icon: url('{skullSrc}')"><img class="econ-skull" src={skullSrc} alt="" /></span>
+        {/each}
+      </span>
+      <span class="sr-only">{d.text}</span>
+    {:else if d.n !== 0}
+      <Slot read={d.read} format={fmtInt} />
+    {/if}
+  </td>
+{/snippet}
+
 <!-- One loadout cell's content: the guns and armour on the first line, everything else
      (kit, Zeus, grenades) on the second. An empty line is not drawn, so a player with
      nothing on one line leaves no gap. Declared before the gear table renders it. -->
-{#snippet loadoutLines(items, side)}
+{#snippet loadoutLines(items, side, tint)}
   {@const ln = gearLoadoutLines(items, side)}
   <span class="econ-gear-list">
     {#if ln.top.length}
       <span class="econ-gear-line">
         {#each ln.top as it (it.name)}
-          <span class="econ-gear-item"><WeaponCell name={it.name} manifest={icons} />{#if it.qty > 1}<span class="econ-gear-qty">×{it.qty}</span>{/if}</span>
+          <span class="econ-gear-item"><WeaponCell name={it.name} manifest={icons} tint={tint} />{#if it.qty > 1}<span class="econ-gear-qty">×{it.qty}</span>{/if}</span>
         {/each}
       </span>
     {/if}
     {#if ln.rest.length}
       <span class="econ-gear-line">
         {#each ln.rest as it (it.name)}
-          <span class="econ-gear-item"><WeaponCell name={it.name} manifest={icons} />{#if it.qty > 1}<span class="econ-gear-qty">×{it.qty}</span>{/if}</span>
+          <span class="econ-gear-item"><WeaponCell name={it.name} manifest={icons} tint={tint} />{#if it.qty > 1}<span class="econ-gear-qty">×{it.qty}</span>{/if}</span>
         {/each}
       </span>
     {/if}
@@ -389,8 +406,8 @@
               {:else}{DASH}{/if}
             </td>
             <td class="num mono econ-gear-ct">{p.l ? fmtMoney(p.l.equip) : DASH}</td>
-            <td class="econ-gear-ct econ-gear-loadout">{@render loadoutLines(p.l?.items, 'ct')}</td>
-            <td class="econ-gear-t econ-gear-loadout">{@render loadoutLines(p.r?.items, 't')}</td>
+            <td class="econ-gear-ct econ-gear-loadout">{@render loadoutLines(p.l?.items, 'ct', sideTint(lSide))}</td>
+            <td class="econ-gear-t econ-gear-loadout">{@render loadoutLines(p.r?.items, 't', sideTint(rSide))}</td>
             <td class="mono econ-gear-t">{p.r ? fmtMoney(p.r.equip) : DASH}</td>
             <td class="econ-gear-t">
               {#if p.r}
@@ -429,12 +446,12 @@
           <th scope="col"><span class="sr-only">{S.match.colWatch}</span></th>
           <th scope="col" class="num">{S.match.colRd}</th>
           <th scope="col">{S.match.colWinner}</th>
-          <th scope="col" class="econ-team-col">{@render teamHead('ct', S.economy.colBuy)}</th>
-          <th scope="col" class="econ-team-col">{@render teamHead('t', S.economy.colBuy)}</th>
-          <th scope="col" class="num econ-team-col" title={S.economy.titleDeaths}>{@render teamHead('ct', S.economy.colDeaths)}</th>
-          <th scope="col" class="num econ-team-col" title={S.economy.titleDeaths}>{@render teamHead('t', S.economy.colDeaths)}</th>
-          <th scope="col" class="num econ-team-col">{@render teamHead('ct', S.economy.colLoss)}</th>
-          <th scope="col" class="num econ-team-col">{@render teamHead('t', S.economy.colLoss)}</th>
+          <th scope="col" class="econ-team-col econ-col-left">{@render teamHead('ct', S.economy.colBuy)}</th>
+          <th scope="col" class="econ-team-col econ-col-right">{@render teamHead('t', S.economy.colBuy)}</th>
+          <th scope="col" class="num econ-team-col econ-col-left" title={S.economy.titleDeaths}>{@render teamHead('ct', S.economy.colDeaths)}</th>
+          <th scope="col" class="num econ-team-col econ-col-right" title={S.economy.titleDeaths}>{@render teamHead('t', S.economy.colDeaths)}</th>
+          <th scope="col" class="num econ-team-col econ-col-left">{@render teamHead('ct', S.economy.colLoss)}</th>
+          <th scope="col" class="num econ-team-col econ-col-right">{@render teamHead('t', S.economy.colLoss)}</th>
         </tr>
       {/snippet}
       {#snippet tbody()}
@@ -472,14 +489,10 @@
               </button>
             </td>
             <td>
-              {#if winnerSide(r)}
-                <span class="chip keep-case side {winnerSide(r)}">{winnerSide(r).toUpperCase()}</span>
-              {/if}
-              <WinnerCell name={winnerName(r)} team={winnerTeam(r)} winner={r.winner} />
+              <WinnerCell name={winnerName(r)} team={winnerTeam(r)} winner={winnerName(r) ? r.winner : ''} />
             </td>
-            <td class="econ-team-col">
+            <td class="econ-team-col econ-col-left">
               {#if ctc.side}
-                <span class="chip keep-case side {ctc.side}">{ctc.side.toUpperCase()}</span>
                 <button
                   class="chip econ-cls {ctc.cls}"
                   title={ctc.why + S.economy.ruleOpen + ctc.rule + S.economy.ruleClose}
@@ -488,9 +501,10 @@
                 >
                   {ctc.cls}
                 </button>
+                <span class="chip keep-case side {ctc.side}">{ctc.side.toUpperCase()}</span>
               {:else}{DASH}{/if}
             </td>
-            <td class="econ-team-col">
+            <td class="econ-team-col econ-col-right">
               {#if tc.side}
                 <span class="chip keep-case side {tc.side}">{tc.side.toUpperCase()}</span>
                 <button
@@ -503,36 +517,14 @@
                 </button>
               {:else}{DASH}{/if}
             </td>
-            <td class="num econ-team-col" title={dCT.text}>
-              {#if dCT.n > 0 && skullSrc}
-                <span class="econ-skulls" aria-hidden="true">
-                  {#each Array.from({ length: dCT.n }, (_, i) => i) as i (i)}
-                    <img class="econ-skull" src={skullSrc} alt="" />
-                  {/each}
-                </span>
-                <span class="sr-only">{dCT.text}</span>
-              {:else}
-                <Slot read={dCT.read} format={fmtInt} />
-              {/if}
-            </td>
-            <td class="num econ-team-col" title={dT.text}>
-              {#if dT.n > 0 && skullSrc}
-                <span class="econ-skulls" aria-hidden="true">
-                  {#each Array.from({ length: dT.n }, (_, i) => i) as i (i)}
-                    <img class="econ-skull" src={skullSrc} alt="" />
-                  {/each}
-                </span>
-                <span class="sr-only">{dT.text}</span>
-              {:else}
-                <Slot read={dT.read} format={fmtInt} />
-              {/if}
-            </td>
-            <td class="num econ-loss econ-team-col" title={lCT.title}>
+            {@render deathsCell(dCT, 'ct', 'econ-col-left')}
+            {@render deathsCell(dT, 't', 'econ-col-right')}
+            <td class="num econ-loss econ-team-col econ-col-left" title={lCT.title}>
               {#each PIP_SLOTS as pip (pip)}
                 <span class="econ-loss-pip {pip <= lCT.pips ? teamClass('ct') : ''}"></span>
               {/each}
             </td>
-            <td class="num econ-loss econ-team-col" title={lT.title}>
+            <td class="num econ-loss econ-team-col econ-col-right" title={lT.title}>
               {#each PIP_SLOTS as pip (pip)}
                 <span class="econ-loss-pip {pip <= lT.pips ? teamClass('t') : ''}"></span>
               {/each}
@@ -576,6 +568,16 @@
 </div>
 
 <style>
+  /* The team pairs after Winner: the left (CT) column reads from its right edge, the right (T)
+     column from its left edge, headers included, so the pair mirrors across its centre. */
+  .econ-table th.econ-col-left,
+  .econ-table td.econ-col-left {
+    text-align: right;
+  }
+  .econ-table th.econ-col-right,
+  .econ-table td.econ-col-right {
+    text-align: left;
+  }
   /* The gear expansion: one table, centred in the expanded row and capped in width so the
      columns stay near the midline. The midline is the table's centre: CT's three columns end there, T's three start there. Fixed layout:
      the name and value columns take a fixed share (names wrap), the two loadout columns
