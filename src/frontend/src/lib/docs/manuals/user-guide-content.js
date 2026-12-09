@@ -231,17 +231,17 @@ A row click opens the replay following that player, and the name cell opens thei
 The scoreboard always opens in this one-row-per-player layout. To get a different layout,
 open the scoreboard in the Component builder and edit it. **Restore to default** there brings the shipped layout back.
 
-**Rounds** — one row per round: a ▶ that watches the round in the replay, the number, winner, win reason, duration, bomb site, MVP, the first blood, and the kill count. The ▶
+**Rounds** — one row per round: a ▶ that watches the round in the replay, the number, the winner (the side it won on, then the team), win reason, duration, bomb site, MVP, the first blood, the kill count, and the score after the round, each number in its team's colour. The score follows the teams across the halftime swap. The ▶
 opens the replay at that round's own start with the round's span looped and a return to this tab;
 clicking the row (or pressing Enter on it) expands it in place to the round's details — one round
 expands at a time, expanding another collapses the one you had open: the kill feed, the bomb timeline
-and the round's chat, with the scoreline and the MVP's reason in its header. The scoreline counts each team's round wins (the team that finished on CT first, then the team that finished on T), so it follows the teams across the halftime swap. The kill feed and the bomb
+and the round's chat. The kill feed and the bomb
 timeline each start with a ▶ that watches that event. A dash is a round fact the demo does not
 record, such as a round with no bomb site. The rounds table is a component like the scoreboard:
 to change its columns or its layout, open it in the Component builder and edit it. The **Round events**
 sub-tab beside it draws one row per round and one column per player (the roster grouped by team), each
-cell that player's capped damage in that round shaded toward the match maximum, with the round's kill,
-assist and death counts; a cell opens the Match rounds table expanded at that round — never the replay.
+cell that player's capped damage in that round shaded in the team's colour toward the match maximum, with the round's kill,
+assist and death counts; click a cell to open that round in **Match rounds**, expanded.
 `,
   },
   {

@@ -1651,14 +1651,6 @@ canvas.heat-canvas {
   background: var(--panel);
 }
 
-.round-detail-meta {
-  margin: 0 0 10px;
-}
-
-.round-detail-score {
-  margin-left: 12px;
-}
-
 .round-detail-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
