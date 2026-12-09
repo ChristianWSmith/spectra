@@ -113,6 +113,12 @@ class FakeAudioContext {
   }
 }
 window.AudioContext = FakeAudioContext;
+// The session sound bank decodes through an OfflineAudioContext (soundbank.js).
+window.OfflineAudioContext = class {
+  decodeAudioData(raw) {
+    return Promise.resolve({ url: raw && raw.url });
+  }
+};
 
 // The manifest is a SINGLE cue-able group (the C4 beep — the same
 // scheduler path src/lib/sfx.test.js drives); the sound URLs resolve

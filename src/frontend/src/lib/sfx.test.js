@@ -105,7 +105,10 @@ const {
   BOMB_SONG_FALLBACK_S,
   createSfxEngine,
   resetSoundManifest,
+  cueGroupOrder,
+  CUE_PRIORITY_S,
 } = await import('./replay/sfx.js');
+const { resetSoundBank, soundBank } = await import('./replay/soundbank.js');
 
 // --- utility cues ----------------------------------------------------------
 
@@ -1670,7 +1673,22 @@ const BEEP_MANIFEST = {
 // createSfxEngine builds its own context from window.AudioContext (no
 // window in Node — sfx.js's constructor swallows the failure, so this
 // section installs the fake first).
-globalThis.window = { AudioContext: FakeAudioContext };
+// The sound bank decodes through an OfflineAudioContext (soundbank.js); the
+// fake counts every decode so the tests can prove a replay decodes nothing
+// once the bank is warm.
+class FakeOfflineAudioContext {
+  constructor(channels, length, rate) {
+    this.sampleRate = rate;
+  }
+  decodeAudioData(raw) {
+    const url = raw && raw.url;
+    FakeOfflineAudioContext.decodes.push(url);
+    return Promise.resolve({ url, duration: SOUND_DURATIONS[url] });
+  }
+}
+FakeOfflineAudioContext.decodes = [];
+
+globalThis.window = { AudioContext: FakeAudioContext, OfflineAudioContext: FakeOfflineAudioContext };
 
 const fakeEngine = () => {
   let cb = null;
@@ -1691,6 +1709,7 @@ const fakeEngine = () => {
 // makeSfx — one engine with the manifest stubbed in and its preload
 // drained (state.ready), plus the fake AudioContext it was built on.
 async function makeSfx() {
+  resetSoundBank(); // each engine starts from an empty bank (cold decode path)
   const engine = fakeEngine();
   const errors = [];
   const sfx = createSfxEngine({ engine, matchId: 1, onError: (m) => errors.push(m) });
@@ -2710,6 +2729,124 @@ test('engine: a defuse before the window opens plays no song at all', async () =
     engine.emit({ playing: true, speed: 1, tick: C4_PLANT + S(7) });
     assert.equal(songSources(ctx).length, 0);
     sfx.destroy();
+  } finally {
+    restoreFetch();
+  }
+});
+
+// --- session sound bank + coalesced cue rebuild ------------------------------
+
+test('cueGroupOrder: groups within the priority window come first, then by first tick', () => {
+  const tr = 64;
+  const window = CUE_PRIORITY_S * tr;
+  const order = cueGroupOrder(
+    [[{ tick: 1000 * tr, name: 'late' }, { tick: 10, name: 'soon' }, { tick: window + 1, name: 'edge' }]],
+    0,
+    tr,
+  );
+  assert.deepEqual(order, ['soon', 'edge', 'late']);
+});
+
+test('engine: a replay preload uses the warm bank and decodes nothing', async () => {
+  resetSoundManifest();
+  resetSoundBank();
+  const restoreFetch = stubManifestFetch();
+  try {
+    await soundBank.warm();
+    const warmed = soundBank.progress().ready;
+    assert.equal(warmed, Object.values(BEEP_MANIFEST.sounds).flat().length, 'the bank holds every URL');
+    FakeOfflineAudioContext.decodes.length = 0;
+    const engine = fakeEngine();
+    const sfx = createSfxEngine({ engine, matchId: 1, onError: () => assert.fail('no error') });
+    for (let i = 0; i < 500 && !sfx.state.ready; i++) await new Promise((r) => setTimeout(r, 1));
+    assert.ok(sfx.state.ready, JSON.stringify(sfx.state));
+    assert.equal(FakeOfflineAudioContext.decodes.length, 0, 'preload awaited cached buffers only');
+  } finally {
+    restoreFetch();
+  }
+});
+
+test('engine: a replay opening mid-warm goes urgent, and ends urgency when its preload settles', async () => {
+  resetSoundManifest();
+  resetSoundBank();
+  const prev = globalThis.fetch;
+  // One sample is held until the test opens it, so the preload stays pending
+  // long enough to observe the urgent window.
+  let openHeld = () => {};
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.includes('manifest.json')) return { ok: true, json: async () => BEEP_MANIFEST };
+    if (u.includes('c4_beep2')) await new Promise((r) => (openHeld = r));
+    return { ok: true, arrayBuffer: async () => ({ url: u }) };
+  };
+  try {
+    const engine = fakeEngine();
+    const sfx = createSfxEngine({ engine, matchId: 1, onError: () => {} });
+    for (let i = 0; i < 50 && soundBank.progress().urgent === 0; i++) await new Promise((r) => setTimeout(r, 1));
+    assert.equal(soundBank.progress().urgent, 1, 'the open went urgent while its preload ran');
+    assert.equal(soundBank.progress().limit, 6, 'urgent limit = the old preload pool size');
+    openHeld();
+    for (let i = 0; i < 500 && !sfx.state.ready; i++) await new Promise((r) => setTimeout(r, 1));
+    assert.ok(sfx.state.ready);
+    assert.equal(soundBank.progress().urgent, 0, 'urgency ends with the preload');
+    assert.equal(soundBank.progress().limit, 2, 'back to idle');
+  } finally {
+    globalThis.fetch = prev;
+  }
+});
+
+test('engine: a cue whose buffer is not decoded yet is silent and never throws', async () => {
+  resetSoundManifest();
+  resetSoundBank();
+  const prev = globalThis.fetch;
+  // The beep sample never arrives: its URL stays pending for the whole test.
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.includes('manifest.json')) return { ok: true, json: async () => BEEP_MANIFEST };
+    if (u.includes('c4_beep2')) return new Promise(() => {});
+    return { ok: true, arrayBuffer: async () => ({ url: u }) };
+  };
+  try {
+    const engine = fakeEngine();
+    const errors = [];
+    const sfx = createSfxEngine({ engine, matchId: 1, onError: (m) => errors.push(m) });
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(sfx.state.ready, false, 'the stalled group keeps the engine un-ready');
+    assert.equal(sfx.playGroup('C4 beep A'), false, 'no buffer → no source, no throw');
+    assert.doesNotThrow(() => engine.emit({ playing: true, speed: 1, tick: 1000 }));
+    assert.equal(errors.length, 0);
+  } finally {
+    globalThis.fetch = prev;
+  }
+});
+
+test('engine: five setter pushes rebuild the cue lists once, at the next engine change', async () => {
+  resetSoundManifest();
+  const restoreFetch = stubManifestFetch();
+  const { frameProbe } = await import('./replay/frameprobe.js');
+  try {
+    const { sfx, engine } = await makeSfx();
+    engine.emit({ playing: false, speed: 1, tick: 0 }); // flush the preload's pending rebuild
+    const real = frameProbe.mark;
+    let rebuilds = 0;
+    frameProbe.mark = (name, ms) => {
+      if (name === 'sfx.rebuildCues') rebuilds++;
+      return real.call(frameProbe, name, ms);
+    };
+    try {
+      sfx.setLandmarks(c4Rows('A'));
+      sfx.setLandmarks(c4Rows('A'));
+      sfx.setRounds(null);
+      sfx.setSoundEvents([]);
+      sfx.setBullets([]);
+      assert.equal(rebuilds, 0, 'the setters only mark the lists stale');
+      engine.emit({ playing: false, speed: 1, tick: 0 });
+      assert.equal(rebuilds, 1, 'one rebuild for the whole batch');
+      engine.emit({ playing: false, speed: 1, tick: 0 });
+      assert.equal(rebuilds, 1, 'no further rebuild without new pushes');
+    } finally {
+      frameProbe.mark = real;
+    }
   } finally {
     restoreFetch();
   }
