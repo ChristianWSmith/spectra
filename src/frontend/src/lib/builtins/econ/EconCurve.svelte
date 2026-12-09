@@ -1,5 +1,5 @@
 <script>
-  import { openEconRoundsTab, openRow, economySource, S, verdictRanks } from 'spectra/helpers';
+  import { openEconRoundsTab, openRow, economySource, S, verdictOutcome, linePath, xOf, yOf, positiveMax, cutClassesOf } from 'spectra/helpers';
   import { EmptyNote } from 'spectra/helpers';
   import { DASH } from 'spectra/helpers';
   import { WinnerCell } from 'spectra/helpers';
@@ -10,7 +10,6 @@
   teamClass,
   econColumns,
   econValue,
-  roundCutClasses,
 } from 'spectra/helpers';
 
   // Economy curve: hand-drawn SVG, one line per team, the winner strip under it.
@@ -37,7 +36,6 @@
   const series = $derived.by(() => {
     const ct = [];
     const tr = [];
-    let max = 0;
     for (let i = 0; i < n; i++) {
       const r = rows[i];
       const ctKey = teamKeyAt('ct', i, n, sideSwitches);
@@ -47,11 +45,8 @@
       const b = ctKey === 'ct' ? tVal : ctVal;
       ct.push(a);
       tr.push(b);
-      if (a > max) max = a;
-      if (b > max) max = b;
     }
-    if (max <= 0) max = 1;
-    return { ct, tr, max };
+    return { ct, tr, max: positiveMax([...ct, ...tr]) };
   });
 
   // The team colours (owner ruling R5): each line and legend entry is its TEAM, keyed by
@@ -64,22 +59,8 @@
   const hoverRow = $derived(hover >= 0 ? rows[hover] || null : null);
   const hoverPct = $derived(n > 0 && hover >= 0 ? ((hover + 0.5) / n) * 100 : 50);
 
-  function xAt(i) {
-    return n > 0 ? ((i + 0.5) / n) * W : 0;
-  }
-
-  function yAt(v) {
-    return PAD_TOP + (1 - v / series.max) * (H - PAD_TOP - PAD_BOTTOM);
-  }
-
-  function vertex(vals, i) {
-    return xAt(i).toFixed(1) + ',' + yAt(vals[i]).toFixed(1);
-  }
-
-  function pathOf(points) {
-    const pts = points.length === 1 ? [points[0], points[0]] : points;
-    return pts.map((p, i) => (i === 0 ? 'M' : 'L') + p).join(' ');
-  }
+  const xAt = (i) => xOf(i, n, W);
+  const yAt = (v) => yOf(v, series.max, { h: H, padTop: PAD_TOP, padBottom: PAD_BOTTOM });
 
   // One path per team per money era: never drawn across a money reset. Both lines are solid.
   const segments = $derived.by(() => {
@@ -91,9 +72,8 @@
         const from = bounds[j];
         const to = bounds[j + 1] - 1;
         if (from > to) continue;
-        const pts = [];
-        for (let i = from; i <= to; i++) pts.push(vertex(vals, i));
-        out.push({ d: pathOf(pts), cls: 'econ-line ' + teamClass(key) });
+        const d = linePath(vals, { n, w: W, h: H, padTop: PAD_TOP, padBottom: PAD_BOTTOM, max: series.max, from, to });
+        out.push({ d, cls: 'econ-line ' + teamClass(key) });
       }
     }
     return out;
@@ -102,21 +82,20 @@
   const gridLines = $derived([0, 0.25, 0.5, 0.75, 1].map((f) => yAt(series.max * f)));
 
   // The buy-class verdict: the favourite held, the upset, an even buy or no verdict.
+  const MARK = { favorite: '✓', upset: '✗', even: '=' };
+  const VERDICT_TEXT = {
+    noWinner: S.economy.verdictNoWinner,
+    unknown: S.economy.verdictUnknown,
+    favorite: S.economy.verdictFavorite,
+    upset: S.economy.verdictUpset,
+    even: S.economy.verdictEven,
+  };
   function mark(r) {
-    const rr = verdictRanks(r);
-    if (!rr || rr[0] === null || rr[1] === null) return '·';
-    if (rr[0] > rr[1]) return '✓';
-    if (rr[0] < rr[1]) return '✗';
-    return '=';
+    return MARK[verdictOutcome(r)] ?? '·';
   }
 
   function verdict(r) {
-    if (!r.winner) return S.economy.verdictNoWinner;
-    const rr = verdictRanks(r);
-    if (rr[0] === null || rr[1] === null) return S.economy.verdictUnknown;
-    if (rr[0] > rr[1]) return S.economy.verdictFavorite;
-    if (rr[0] < rr[1]) return S.economy.verdictUpset;
-    return S.economy.verdictEven;
+    return VERDICT_TEXT[verdictOutcome(r)];
   }
 
   function cellTitle(r) {
@@ -141,17 +120,8 @@
   // expansion of THIS table, not the Rounds tab's round detail.
   const openRound = (round) => openEconRoundsTab(spectra, context.matchId, round);
 
-  // The strip button's cut (the shared .rcut look, lib/teams.js roundCutClasses): the winning
-  // side, and the team that held it at this round (teamKeyAt maps the side to the team's final side).
-  // An unknown winner keeps both halves neutral.
-  function cutOf(r, i) {
-    const side = r.winner === 'ct' || r.winner === 't' ? r.winner : '';
-    return roundCutClasses(side, side ? teamKeyAt(side, i, n, sideSwitches) : '');
-  }
-
-  function columns(r, key) {
-    return econColumns(r, key);
-  }
+  // The strip button's cut (the shared .rcut look, lib/teams.js cutClassesOf).
+  const cutOf = (r, i) => cutClassesOf(r.winner, i, n, sideSwitches);
 
   function onMove(e) {
     if (n <= 0) return;
@@ -241,8 +211,8 @@
       </svg>
 
       {#if hoverRow}
-        {@const ctCols = columns(hoverRow, 'ct')}
-        {@const tCols = columns(hoverRow, 't')}
+        {@const ctCols = econColumns(hoverRow, 'ct')}
+        {@const tCols = econColumns(hoverRow, 't')}
         <div class="econ-tooltip" style="left:{hoverPct}%">
           <div class="econ-tip-head">
             <strong>{S.economy.cellRound}{hoverRow.round}</strong>

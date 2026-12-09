@@ -92,6 +92,8 @@ export const BUILTIN_HELPERS = Object.freeze({
     nullableRatio: 'n over d, or null when n is missing or d is missing or zero',
     nullableSum: 'a plus b, or null when either is missing',
     linePath: 'the SVG path of a series on a chart box (slot centres, scaled to a maximum, with top and bottom padding)',
+    xOf: 'the x of slot i among n on a chart box of width w (slot centres)',
+    yOf: 'the y of a value on a chart box of height h, scaled to a maximum, with top and bottom padding',
     ringSlices: 'the arcs of values on a ring (length and dash offset of each share of the total)',
     sqrtShade: 'a cell’s 0 to 1 shade: the square root of its value over the maximum',
     verdictOutcome: 'a round’s buy verdict: favorite, upset, even, unknown or noWinner',
