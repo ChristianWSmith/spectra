@@ -553,8 +553,8 @@ export const deleteSavedFilter = () => Promise.resolve(null);
 // setPref persists into it and getPref both records the KEYS the view
 // reads (the mount-time drop_layers read IS the reload path) and serves
 // the stored value back. Only the drop-layer test writes here; every
-// other pref read (camera_mode, skip_freeze, the volumes) still resolves
-// undefined on a fresh profile.
+// other pref read (skip_freeze, ui_layers, the volumes) still resolves
+// undefined on a fresh profile. (Camera mode is session-only: no pref.)
 const PREFS = (globalThis.__prefs = globalThis.__prefs || {});
 const PREF_READS = (globalThis.__prefReads = globalThis.__prefReads || []);
 export const getPref = (key) => {
@@ -3939,6 +3939,11 @@ check(
   `${globalThis.__overlays} / ${JSON.stringify(uiLayerState())}`,
 );
 check('the stage indicator list is gone with Stage indicators hidden', !target3.querySelector('.rp-ctrl-list'));
+// The layers stay hidden on purpose for the legs below. ui_layers persists
+// them (owner ruling 2026-12-09), so the profile would hand these hidden flags
+// to every later mount — drop the stored pref so later sections start from the
+// default layers, as a fresh profile does.
+delete globalThis.__prefs['ui_layers'];
 click(target3.querySelector('#rp-ui')); // close the panel — the legs below only need the flags
 await sleep();
 const playBtn3 = target3.querySelector('.replay-transport button[aria-label="Pause"]');
@@ -5540,6 +5545,107 @@ check('Z: the open end arms the loop from FROM to the last frame (frames 1 to 9)
   zState.loopFrom === 1 && zState.loopTo === 9 && zState.loopEnabled === true,
   JSON.stringify({ from: zState.loopFrom, to: zState.loopTo, on: zState.loopEnabled }));
 delete globalThis.__replayQuery;
+
+// --- Y. Visibility, skip-freeze and camera persistence (owner ruling, 2026-12-09:
+// "persist the visibility settings in the replay view, as well as skip freeze
+// time. Camera mode shouldn't be persisted.")
+console.log('Y. ui_layers + skip_freeze restore on entry and are written on toggle; camera_mode is never read or written');
+globalThis.__prefs['ui_layers'] = 'feed,chat,trails';
+globalThis.__prefs['skip_freeze'] = true;
+globalThis.__prefs['camera_mode'] = 'free';
+globalThis.__prefReads.length = 0; // the harness holds this array by reference
+globalThis.__overlayLayers = undefined;
+globalThis.__trails = undefined;
+resetReplayPreload();
+const optsBeforeY = (globalThis.__replayInputOpts || []).length;
+const yTarget = document.createElement('div');
+document.body.appendChild(yTarget);
+const yMod = await import(pathToFileURL(harnessOut).href);
+mount(yMod.default, { target: yTarget });
+await sleep(200);
+const yReads = globalThis.__prefReads || [];
+check('Y: the camera_mode pref is never READ on entry', !yReads.includes('camera_mode'), JSON.stringify(yReads));
+check(
+  'Y: the camera restarts on Smart even though a stored camera_mode is free',
+  yTarget.querySelector('#rp-cam > button')?.getAttribute('aria-label') === 'Camera mode: Smart',
+  yTarget.querySelector('#rp-cam > button')?.getAttribute('aria-label'),
+);
+check('Y: the stored ui_layers pref is read on entry', yReads.includes('ui_layers'), JSON.stringify(yReads));
+check(
+  'Y: the renderer receives the restored layers (score off, feed and chat on)',
+  globalThis.__overlayLayers?.hud === false && globalThis.__overlayLayers?.feed === true && globalThis.__overlayLayers?.chat === true,
+  JSON.stringify(globalThis.__overlayLayers),
+);
+check('Y: the renderer receives the restored trails flag (on)', globalThis.__trails === true, String(globalThis.__trails));
+check('Y: the stage indicators (ctrl) are hidden by the restored pref', !yTarget.querySelector('.rp-ctrl-list'));
+const yBtn = yTarget.querySelector('#rp-skip-freeze');
+check(
+  'Y: skip_freeze restores ON (aria-pressed true, armed look)',
+  yBtn?.getAttribute('aria-pressed') === 'true' && yBtn.classList.contains('on'),
+  yBtn?.getAttribute('aria-pressed'),
+);
+await openUiPanel(yTarget);
+const yBoxes = uiBoxesOf(yTarget);
+check(
+  'Y: the eye popover rows show the restored state (score off, feed on, chat on, stage off, trails on)',
+  JSON.stringify(yBoxes.map((cb) => cb.checked)) === '[false,true,true,false,true]',
+  JSON.stringify(yBoxes.map((cb) => cb.checked)),
+);
+// Score on: the whole ui_layers list is written (token order: score,feed,chat,ctrl,trails).
+yBoxes[0].click();
+await sleep();
+check(
+  'Y: toggling a UI row writes the full ui_layers list',
+  globalThis.__prefs['ui_layers'] === 'score,feed,chat,trails',
+  JSON.stringify(globalThis.__prefs['ui_layers']),
+);
+check('Y: the score row pushed hud=true to the renderer', globalThis.__overlayLayers?.hud === true);
+// Trails off: written, and the renderer is pushed false.
+yBoxes[4].click();
+await sleep();
+check(
+  'Y: toggling trails writes ui_layers without trails and pushes setTrails(false)',
+  globalThis.__prefs['ui_layers'] === 'score,feed,chat' && globalThis.__trails === false,
+  `${JSON.stringify(globalThis.__prefs['ui_layers'])} / ${globalThis.__trails}`,
+);
+// Camera: choosing Smart (the mode already in force) must not write the camera pref.
+yTarget.querySelector('#rp-cam > button')?.click();
+await sleep();
+const smartBtn = [...yTarget.querySelectorAll('.rp-cam-pop button')].find((b) => b.textContent.trim() === 'Smart');
+smartBtn?.click();
+await sleep();
+check(
+  'Y: choosing a camera mode writes nothing (camera_mode pref untouched)',
+  !!smartBtn && globalThis.__prefs['camera_mode'] === 'free',
+  `${!!smartBtn} ${JSON.stringify(globalThis.__prefs['camera_mode'])}`,
+);
+// Skip freeze via the X key: input.js is stubbed in this harness (its key
+// ladder is pinned by src/lib/input.test.js), so the X path is checked at the
+// wiring the view hands it — the onSkipFreeze callback of THIS mount's
+// attachReplayInput call — which must flip the view and persist the pref.
+const yBefore = yBtn?.getAttribute('aria-pressed');
+const yOpts = (globalThis.__replayInputOpts || []).slice(optsBeforeY).at(-1);
+check('Y: the view hands input.js an onSkipFreeze callback (the X key)', typeof yOpts?.onSkipFreeze === 'function');
+yOpts?.onSkipFreeze();
+await sleep();
+check(
+  'Y: the X-key callback toggles skip_freeze on the view and persists it',
+  yTarget.querySelector('#rp-skip-freeze')?.getAttribute('aria-pressed') !== yBefore &&
+    globalThis.__prefs['skip_freeze'] === (yTarget.querySelector('#rp-skip-freeze')?.getAttribute('aria-pressed') === 'true'),
+  `${yBefore} -> ${yTarget.querySelector('#rp-skip-freeze')?.getAttribute('aria-pressed')} pref=${JSON.stringify(globalThis.__prefs['skip_freeze'])}`,
+);
+click(yBtn);
+await sleep();
+check(
+  'Y: the toolbar button toggles skip_freeze back and persists it',
+  yBtn?.getAttribute('aria-pressed') === yBefore && globalThis.__prefs['skip_freeze'] === (yBefore === 'true'),
+  `${yBtn?.getAttribute('aria-pressed')} pref=${JSON.stringify(globalThis.__prefs['skip_freeze'])}`,
+);
+// Back to the defaults (stage indicators on) for the sections after this one.
+yBoxes[3].click();
+await sleep();
+check('Y: the default ui_layers list is restored in the profile', globalThis.__prefs['ui_layers'] === 'score,feed,chat,ctrl', JSON.stringify(globalThis.__prefs['ui_layers']));
+delete globalThis.__prefs['camera_mode'];
 
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
 console.log(failures ?`\n${failures} FAILURE(S)` : '\nALL PASS');
