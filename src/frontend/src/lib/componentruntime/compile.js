@@ -298,7 +298,6 @@ export const BUILTIN_HELPERS = Object.freeze({
     dimKey: 'the key of one (subject, dim) stored value in a partitioned read',
     barRow: 'one team’s bar of a card: a 0..1 fraction as its percent text and a clamped width',
     dimPres: 'one (subject, dim) stored value’s cell presentation (value, dash or state)',
-    roundLabel: 'a round’s number label',
     roundOf: 'one stored round row, shaped for the panel',
     sortRows: 'the chained sort of the scoreboard',
     teamBlocks: 'a player list grouped into its CT, T and no-side blocks, in that order',

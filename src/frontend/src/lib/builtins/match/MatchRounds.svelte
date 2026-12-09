@@ -16,9 +16,15 @@
     SQL_ROUND_BOMBS,
     SQL_ROUND_CHAT,
     fill,
-    roundLabel,
+    roundIndexLabel,
     fmtDuration,
     roundOf,
+    reportSlot,
+    scalarOf,
+    valueRead,
+    NODATA_READ,
+    replayAround,
+    DEFAULT_TICK_RATE,
   } from 'spectra/helpers';
   import { WinnerCell } from 'spectra/helpers';
   import { readDimUnitAsReady, PENDING_UNIT, dimPres, fmtMetric, progressive } from 'spectra/helpers';
@@ -30,7 +36,7 @@
   roundWinnerName,
   roundWinnerTeam,
   roundClock,
-  entryLoopAround,
+
   roundsByNumber,
   chatClock,
   chatTag,
@@ -126,7 +132,7 @@
       score = PENDING_UNIT;
       if (id == null) return;
       const reads = progressive({ isCurrent });
-      const failed = (_, slot) => spectra.report(slot.cause);
+      const failed = reportSlot(spectra);
       reads.add('rounds', () => spectra.queryAsReady(SQL_ROUNDS), {
         apply: (r) => {
           rounds = r.rows.map(roundOf);
@@ -182,18 +188,14 @@
         aliveAt.get(tick)[x.subject] = Number(x.value);
       }
     }
-    // The round's metric values: a read that is not fresh shows a dash, never a guessed zero.
-    const valueOf = (m) => {
-      const row = m && m.state === 'fresh' ? m.rows[0] : null;
-      return row && row.value != null ? Number(row.value) : null;
-    };
     return {
       // Fallback to 64 (CS2's fixed simulation rate), kept by owner ruling R11 and documented here.
       // It applies only when the demo has no stored tickrate: the stored value is 0 (the parser found
       // no ServerInfo and no playback time), or the match row is missing. It is not a guess for 128-tick
       // demos. A stored -1 is truthy and passes through unchanged. Display code normalises <= 0 to 64 too.
-      tickRate: Number((mrows.rows[0] || [0])[0]) || 64,
-      killTotal: valueOf(killTotal),
+      tickRate: Number((mrows.rows[0] || [0])[0]) || DEFAULT_TICK_RATE,
+      // The round's metric value: a read that is not fresh shows a dash, never a guessed zero.
+      killTotal: scalarOf(killTotal),
       alive: aliveAt,
       kills: kills.rows.map((r) => ({
         id: r[0],
@@ -265,9 +267,6 @@
     return { state: 'value', value: { ct: ct.value, t: t.value }, error: '' };
   }
   const scoreText = (v) => fmtMetric(v, 'int');
-  // A round-detail value as the read its Slot draws: the stored number, or no data where the read had none.
-  const NODATA_READ = { state: 'nodata', value: null, error: '' };
-  const valueRead = (v) => (v == null ? NODATA_READ : { state: 'value', value: v, error: '' });
   // The winning team's final side (its team colour), '' when the round cannot place it.
   function winnerTeam(d, r) {
     return roundWinnerTeam(d.rounds, d.switches, r.number, r.winner);
@@ -287,12 +286,7 @@
     return teamClass(row ? row[2] : '');
   }
   function watchEvent(tickRate, tick, follow) {
-    openReplay(spectra, data.id, {
-      tick,
-      loop: entryLoopAround(tick, tickRate),
-      follow: follow || undefined,
-      back,
-    });
+    replayAround(spectra, data.id, tick, tickRate, { follow, back });
   }
   // The side a chat speaker held this round (team chat tags it); '' when unknown.
   function sideOfSpeaker(n, c) {
@@ -502,7 +496,7 @@
               <span class="codicon codicon-play"></span>
             </button>
           </td>
-          <td class="num">{roundLabel(r.number)}</td>
+          <td class="num">{roundIndexLabel(r.number)}</td>
           <td>{#if data.teams}{#if r.winner && winnerName(data, r)}<span class="chip side {r.winner}">{r.winner === 'ct' ? S.match.sideCt : S.match.sideT}</span>{' '}{/if}<WinnerCell name={winnerName(data, r)} team={winnerTeam(data, r)} winner={r.winner} />{:else}<Slot read={winnerRead} />{/if}</td>
           <td>{r.reason || DASH}</td>
           <td class="num">{fmtDuration(r.durationS)}</td>

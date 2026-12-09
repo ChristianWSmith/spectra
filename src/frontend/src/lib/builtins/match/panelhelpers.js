@@ -197,11 +197,6 @@ export function toggleSortStack(stack, key) {
 // {placeholder} fill for catalog copy: the strings catalog's fill.
 export const fill = S.fill;
 
-export function roundLabel(n) {
-  if (n >= 1) return String(n);
-  return n === -2 ? S.builtins.roundLabelKnife : S.builtins.roundLabelWarmup;
-}
-
 // The round row of a rounds read, shaped for the panel.
 const ROUND_SPEC = {
   number: [0, 'raw'],

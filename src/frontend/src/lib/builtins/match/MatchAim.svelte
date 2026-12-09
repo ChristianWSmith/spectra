@@ -1,9 +1,8 @@
 <script>
   import { PendingDot, Slot } from 'spectra/helpers';
   import { teamNameOf } from 'spectra/helpers';
-  import { ProfileLink } from 'spectra/helpers';
-  import { bestMarks, isBestMark } from 'spectra/helpers';
-  import { teamBlocks } from 'spectra/helpers';
+  import { ProfileLink, TeamBlock } from 'spectra/helpers';
+  import { markBestFn, bestDimMarks, isBestDim, dimNumber, sumDims, weightedRate, metricTitle, teamBlocks, sortedRoster, reportSlot, PENDING_READ, PENDING_PRES } from 'spectra/helpers';
   import { namesOf, rosterOf, whileCurrent, progressive, S, fmtMetric, isSteam, isKnife, groupWeapons, weaponTypeLabel } from 'spectra/helpers';
   import { SQL_ROSTER, SQL_TEAMS, teamClass, unitAsReady, readDimUnitAsReady, PENDING_UNIT, dimPres, cellValue, matchPres, MetricTd } from 'spectra/helpers';
   import { WeaponCell, liveIconManifest } from 'spectra/helpers';
@@ -70,12 +69,8 @@
     // (a missing hit row is no hit).
     match_weapon_accuracy: { den: 'match_weapon_shots', num: 'match_weapon_hits', gate: 'match_weapon_shots' },
   };
-  const SIDE_RANK = { ct: 0, t: 1 };
-
   // The reads, each its own slot: the roster and the team names, one unit per match metric and one per weapon
   // column. A unit still in flight is PENDING_UNIT: its cells draw the pending marker until it arrives.
-  // A read's state object, the one shape a Slot reads: pending until it settles, then its word.
-  const PENDING_READ = { state: 'pending', value: null, error: '' };
   let roster = $state(null);
   let teams = $state(null);
   // The roster and team reads as state objects: a failed one shows in the team's header.
@@ -88,13 +83,7 @@
   let open = $state({});
 
   // The players: CT, then T, then anyone with no side; within a side, by name. Empty until the roster arrives.
-  const players = $derived.by(() => {
-    if (!roster) return [];
-    const list = rosterOf(roster).map((p) => ({ steam: p.steamId, name: p.name, side: p.side }));
-    const rank = (s) => (s in SIDE_RANK ? SIDE_RANK[s] : 2);
-    list.sort((a, b) => rank(a.side) - rank(b.side) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-    return list;
-  });
+  const players = $derived(roster ? sortedRoster(roster) : []);
   const teamNames = $derived(teams && roster ? namesOf(teams, rosterOf(roster)) : null);
   const idleKnife = (steam, weapon) => {
     const u = byWeapon.get('match_weapon_damage');
@@ -138,7 +127,7 @@
       byWeapon = new Map(DIM_COLUMNS.map((c) => [c.metric, PENDING_UNIT]));
       if (matchId == null) return;
       const reads = progressive({ isCurrent });
-      const failed = (_, slot) => spectra.report(slot.cause);
+      const failed = reportSlot(spectra);
       reads.add('roster', () => spectra.queryAsReady(SQL_ROSTER), {
         apply: (r) => {
           roster = r.rows;
@@ -184,45 +173,29 @@
         .map((c) => [c.metric, c]),
     ).values(),
   ];
-  const bestByMetric = $derived(
-    data
-      ? bestMarks(
-          MARKED.map((c) => c.metric),
-          data.players,
-          (m) => data.byMetric.get(m),
-          new Set(MARKED.filter((c) => c.mark === 'lower').map((c) => c.metric)),
-        )
-      : new Map(),
+  const isBest = $derived(
+    markBestFn(
+      MARKED.map((c) => c.metric),
+      data.players,
+      (m) => data.byMetric.get(m),
+      new Set(MARKED.filter((c) => c.mark === 'lower').map((c) => c.metric)),
+    ),
   );
-  const isBest = (metric, steam) => isBestMark(bestByMetric, metric, data.byMetric.get(metric), steam);
 
   // The per-weapon columns' best marks, within each weapon: over the (weapon, player) rows of one
   // weapon, the lowest (or highest) stored value. A tie marks every tied row.
-  const bestByWeapon = $derived.by(() => {
-    const out = new Map();
-    if (!data) return out;
-    for (const c of DIM_COLUMNS) {
-      const u = data.byWeapon.get(c.metric);
-      if (u.state !== 'fresh') continue;
-      for (const r of u.rows) {
-        if (!r.dim || !Number.isFinite(r.value)) continue;
-        const k = c.metric + '\u0002' + r.dim;
-        const cur = out.get(k);
-        if (cur === undefined || (c.mark === 'lower' ? r.value < cur : r.value > cur)) out.set(k, r.value);
-      }
-    }
-    return out;
-  });
-  const isBestWeapon = (metric, weapon, steam) => {
-    const best = bestByWeapon.get(metric + '\u0002' + weapon);
-    return best !== undefined && data.byWeapon.get(metric).map.get(steam + '\u0001' + weapon) === best;
-  };
+  const bestByWeapon = $derived(
+    bestDimMarks(
+      DIM_COLUMNS.map((c) => c.metric),
+      (m) => data.byWeapon.get(m),
+      new Set(DIM_COLUMNS.filter((c) => c.mark === 'lower').map((c) => c.metric)),
+    ),
+  );
+  const isBestWeapon = (metric, weapon, steam) =>
+    isBestDim(bestByWeapon, metric, weapon, data.byWeapon.get(metric).map.get(steam + '\u0001' + weapon));
 
   // A player's stored value of one weapon column with one weapon (null when absent).
-  const dimVal = (metric, steam, weapon) => {
-    const v = data.byWeapon.get(metric).map.get(steam + '\u0001' + weapon);
-    return Number.isFinite(v) ? v : null;
-  };
+  const dimVal = (metric, steam, weapon) => dimNumber(data.byWeapon.get(metric), steam, weapon);
   // A player's stored kills with one weapon, the sort key of its type group (null when not fresh or absent).
   const killsOf = (steam, weapon) => {
     const u = data.byWeapon.get('match_weapon_kills');
@@ -243,40 +216,23 @@
   function summaryValue(p, metric) {
     if (COUNT_METRICS.has(metric)) {
       if (data.byWeapon.get(metric).state !== 'fresh') return null;
-      let sum = null;
-      for (const w of p.weapons) {
-        const v = dimVal(metric, p.steam, w);
-        if (v !== null) sum = (sum ?? 0) + v;
-      }
-      return sum;
+      return sumDims(p.weapons.map((w) => dimVal(metric, p.steam, w)));
     }
     const part = RATE_PARTS[metric];
     if (!part) return null;
     if ([part.den, part.num].some((m) => data.byWeapon.get(m).state !== 'fresh')) return null;
-    let num = 0;
-    let den = 0;
-    for (const w of p.weapons) {
-      const d = dimVal(part.gate, p.steam, w);
-      if (d === null || d <= 0) continue;
-      den += d;
-      num += dimVal(part.num, p.steam, w) ?? 0;
-    }
-    return den > 0 ? num / den : null;
+    return weightedRate(p.weapons.map((w) => ({ den: dimVal(part.gate, p.steam, w), num: dimVal(part.num, p.steam, w) })));
   }
   // A summary cell's presentation: the total or rate, a time column's match-scope value, or the state.
   function summaryPres(p, c) {
     if (c.summary) return matchPres(data.byMetric.get(c.summary), p.steam);
     const u = data.byWeapon.get(c.metric);
-    if (u.pending) return { kind: 'pending', title: '', label: S.profiles.p1PendingLabel };
+    if (u.pending) return PENDING_PRES;
     const v = summaryValue(p, c.metric);
     if (v !== null) return { kind: 'value', value: v };
     return u.state === 'failed' ? { kind: 'failed', title: '' } : { kind: 'nodata' };
   }
 
-  // A header's tooltip: its full name, then its formula (the catalog's doc, else the metric name), plus the engine's error.
-  function headerTitle(label, metric, u = data.byMetric.get(metric)) {
-    return label + ': ' + (u.doc || metric) + (u.error ? S.builtins.couldntCalculate + u.error : '');
-  }
 
   // A team block's name: undefined while the teams are in flight (the pending marker).
   // A team's header name, as the state its Slot reads: pending while the team names are in flight, failed when a name read failed.
@@ -302,15 +258,13 @@
             <tr>
               <th scope="col">{S.match.colName}</th>
               {#each WEAPON_COLUMNS as c (c.metric)}
-                <th scope="col" class="num" aria-label={c.label} title={headerTitle(c.label, c.metric, data.byWeapon.get(c.metric))}>{c.short}</th>
+                <th scope="col" class="num" aria-label={c.label} title={metricTitle(data.byWeapon.get(c.metric), c.metric, c.label)}>{c.short}</th>
               {/each}
             </tr>
           </thead>
           {#each teamBlocks(data.weaponPlayers) as b (b.side)}
-            <tbody class="weapon-team-block">
-              <tr class="team-head">
-                <th class={teamClass(b.side)} colspan={1 + WEAPON_COLUMNS.length} scope="colgroup"><Slot read={headRead(b.side)} /></th>
-              </tr>
+            <TeamBlock side={b.side} colspan={1 + WEAPON_COLUMNS.length} cls="weapon-team-block">
+              {#snippet head()}<Slot read={headRead(b.side)} />{/snippet}
               {#each b.rows as p (p.steam)}
                 {@const cls = teamClass(p.side)}
                 <tr class="player-row">
@@ -364,7 +318,7 @@
                   {/each}
                 {/if}
               {/each}
-            </tbody>
+            </TeamBlock>
           {/each}
         </table>
       {/if}
@@ -374,15 +328,13 @@
           <tr>
             <th scope="col">{S.match.colName}</th>
             {#each COLUMNS as c (c.metric)}
-              <th scope="col" class="num" aria-label={c.label} title={headerTitle(c.label, c.metric)}>{c.short}</th>
+              <th scope="col" class="num" aria-label={c.label} title={metricTitle(data.byMetric.get(c.metric), c.metric, c.label)}>{c.short}</th>
             {/each}
           </tr>
         </thead>
         {#each teamBlocks(data.players) as b (b.side)}
-          <tbody class="team-block">
-            <tr class="team-head">
-              <th class={teamClass(b.side)} colspan={COLUMNS.length + 1} scope="colgroup"><Slot read={headRead(b.side)} /></th>
-            </tr>
+          <TeamBlock side={b.side} colspan={COLUMNS.length + 1}>
+            {#snippet head()}<Slot read={headRead(b.side)} />{/snippet}
             {#each b.rows as p (p.steam)}
               {@const cls = teamClass(p.side)}
               <tr>
@@ -405,7 +357,7 @@
                 {/each}
               </tr>
             {/each}
-          </tbody>
+          </TeamBlock>
         {/each}
       </table>
     {/if}
@@ -413,13 +365,6 @@
 </div>
 
 <style>
-  .aim-table td.best,
-  .aim-weapon-table td.best {
-    position: relative;
-    padding-right: 1.1rem;
-  }
-  .aim-table tr.team-head th,
-  .aim-weapon-table tr.team-head th,
   .aim-weapon-table tr.weapon-type-head th {
     text-align: left;
     font-weight: 600;
@@ -433,18 +378,5 @@
   /* The player's summary cells (the totals and time values) are muted against the weapon rows beneath them. */
   .aim-weapon-table tr.player-row td.num {
     color: var(--muted, currentColor);
-  }
-  /* The best-in-column dot: 6 px, at the cell's right edge, not a border (as the Match scoreboard). */
-  .aim-table td.best::after,
-  .aim-weapon-table td.best::after {
-    content: '';
-    position: absolute;
-    right: 0.35rem;
-    top: 50%;
-    width: 6px;
-    height: 6px;
-    margin-top: -3px;
-    border-radius: 50%;
-    background: var(--success);
   }
 </style>

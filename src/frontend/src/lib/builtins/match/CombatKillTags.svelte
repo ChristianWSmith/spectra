@@ -13,7 +13,7 @@
   import { EventPlay } from 'spectra/helpers';
   import { ProfileLink } from 'spectra/helpers';
   import { combatPanel } from 'spectra/helpers';
-  import { KindFilter, KILL_TAG_KINDS, groupKillTags } from 'spectra/helpers';
+  import { KindFilter, KILL_TAG_KINDS, groupKillTags, toggleIn, filterSummary } from 'spectra/helpers';
 
   let { spectra, context } = $props();
   const id = $derived(context.matchId);
@@ -90,16 +90,12 @@
   // Each check adds its kind to the selection or removes it; unchecking
   // everything lands back on the no-filter default.
   function toggleEngKind(k) {
-    engKinds = engKinds.includes(k) ? engKinds.filter((x) => x !== k) : [...engKinds, k];
+    engKinds = toggleIn(engKinds, k);
   }
 
   // The closed state's wording: the EFFECTIVE filter. No checked kind and all
   // four checked both read "All kinds".
-  const kindSummary = $derived(
-    engKinds.length === 0 || engKinds.length === KILL_TAG_KINDS.length
-      ? S.combat.allKinds
-      : KILL_TAG_KINDS.filter((k) => engKinds.includes(k)).join(', '),
-  );
+  const kindSummary = $derived(filterSummary(KILL_TAG_KINDS, engKinds, S.combat.allKinds));
 
   // Deep link into the replay at a tick, with an optional entry-only loop.
   // `follow` is the row's killer: never a filter.

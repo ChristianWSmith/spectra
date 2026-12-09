@@ -15,9 +15,6 @@ export const builtins = {
   // a metric's failure detail, appended to the failed cell's title
   couldntCalculate: ' — couldn’t calculate: ',
 
-  // round labels: a legacy negative round row shows K (knife) or W (warmup)
-  roundLabelKnife: 'K',
-  roundLabelWarmup: 'W',
   // the round picker's option label prefix: RD<n> | <ct>-<t>
   roundScorePrefix: 'RD',
 

@@ -10,7 +10,7 @@
 //     apply: (list) => (clutches = list),
 //   });
 
-import { playerTeamClass, openReplay, matchTab, errText, whileCurrent, progressive } from '../../helperdefs.js';
+import { playerTeamClass, openReplay, matchTab, errText, whileCurrent, progressive, onceReporter, DEFAULT_TICK_RATE } from '../../helperdefs.js';
 import { combatSideReads } from './combatdata.js';
 
 export function combatPanel(getSpectra, getMatchId, { read, apply }) {
@@ -18,7 +18,7 @@ export function combatPanel(getSpectra, getMatchId, { read, apply }) {
   let players = $state([]);
   let sideSwitches = $state(0);
   let rounds = $state([]);
-  let tickRate = $state(64);
+  let tickRate = $state(DEFAULT_TICK_RATE);
   // The list is pending until its read settles (the panel draws its frame and a pending marker at once).
   let listPending = $state(true);
   // The name colour class of a player (the team colour, never the side): by steam id, else by name.
@@ -35,16 +35,13 @@ export function combatPanel(getSpectra, getMatchId, { read, apply }) {
       players = [];
       sideSwitches = 0;
       rounds = [];
-      tickRate = 64;
+      tickRate = DEFAULT_TICK_RATE;
       // One failure is the panel's error and one report to the frame, however many of its reads fail.
-      let reported = false;
+      const report = onceReporter(getSpectra(), isCurrent);
       const fail = (msg, slot) => {
         if (!isCurrent()) return;
-        if (!reported) {
-          reported = true;
-          error = msg;
-          getSpectra().report(slot.cause);
-        }
+        if (error === '') error = msg;
+        report(msg, slot);
       };
       const reads = progressive({ isCurrent, errText });
       reads.add('list', () => read(matchId), {

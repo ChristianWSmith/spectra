@@ -1,12 +1,9 @@
 <script>
-  import { PendingDot } from 'spectra/helpers';
-  import { teamNameOf } from 'spectra/helpers';
-  import { ProfileLink } from 'spectra/helpers';
-  import { bestMarks, isBestMark } from 'spectra/helpers';
-  import { teamBlocks } from 'spectra/helpers';
+  import { PendingDot, TeamBlock, ProfileLink, MetricTd } from 'spectra/helpers';
+  import { teamNameOf, markBestFn, metricTitle, onceReporter, PENDING_PRES, sortedRoster, teamBlocks } from 'spectra/helpers';
   import { namesOf, rosterOf, whileCurrent, progressive, errText, unitAsReady, SQL_ROSTER, SQL_TEAMS, S, fmtMetric, isSteam } from 'spectra/helpers';
   import { metricCatalog, metricHeader } from 'spectra/helpers';
-  import { teamClass, MetricTd, matchPres } from 'spectra/helpers';
+  import { teamClass, matchPres } from 'spectra/helpers';
   // Combat · Trades (M7, DESIGN 6.9). One row per player (the match's human roster): the trade
   // opportunities, trade kills, trade success rate, trade attempt rate, traded deaths, traded-death
   // rate and trade involvement per round. Every number is a stored match-scope metric; this panel only orders, groups, formats and labels
@@ -30,16 +27,6 @@
   ];
   // The columns whose DESIGN 4.4 direction is Higher: only these carry a best mark.
   const HIGHER_IS_BETTER = new Set(['match_trade_kills', 'match_trade_rate']);
-  const SIDE_RANK = { ct: 0, t: 1 };
-  const PENDING = { kind: 'pending', label: S.profiles.p1PendingLabel };
-
-  // The roster sorted for the table: CT, then T, then anyone with no side; within a side, by name.
-  function sortedPlayers(rows) {
-    const players = rosterOf(rows).map((p) => ({ steam: p.steamId, name: p.name, side: p.side }));
-    const rank = (s) => (s in SIDE_RANK ? SIDE_RANK[s] : 2);
-    players.sort((a, b) => rank(a.side) - rank(b.side) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-    return players;
-  }
 
   // null until each piece lands: players (the roster's rows), teams (the names by side), byMetric (a unit per column).
   let players = $state(null);
@@ -54,19 +41,14 @@
       catalog = null;
       if (matchId == null) return;
       // One failure is one report to the frame (the panel's banner), however many of its reads fail.
-      let reported = false;
-      const report = (msg, slot) => {
-        if (!isCurrent() || reported) return;
-        reported = true;
-        spectra.report(slot.cause);
-      };
+      const report = onceReporter(spectra, isCurrent);
       const set = progressive({ isCurrent, errText });
       set.add('catalog', () => metricCatalog(spectra), { apply: (m) => (catalog = m) });
       const rosterP = spectra.queryAsReady(SQL_ROSTER);
       const teamsP = spectra.queryAsReady(SQL_TEAMS);
       const roster = set.add('roster', () => rosterP, { fail: report });
       set.add('teams', () => teamsP, { fail: report });
-      set.add('players', (ros) => sortedPlayers(ros.rows), { after: roster, apply: (p) => (players = p), fail: report });
+      set.add('players', (ros) => sortedRoster(ros.rows), { after: roster, apply: (p) => (players = p), fail: report });
       set.add('names', (ros) => teamsP.then((t) => namesOf(t.rows, rosterOf(ros.rows))), {
         after: roster,
         apply: (n) => (teams = n),
@@ -81,25 +63,10 @@
     }),
   );
   // The best value per higher-is-better column that has landed: the highest stored value. A tie marks every tied row.
-  const bestByMetric = $derived(
-    players
-      ? bestMarks(
-          COLUMNS.map((c) => c.metric).filter((m) => HIGHER_IS_BETTER.has(m) && byMetric.has(m)),
-          players,
-          (m) => byMetric.get(m),
-          new Set(),
-        )
-      : new Map(),
-  );
-  const isBest = (metric, steam) => byMetric.has(metric) && isBestMark(bestByMetric, metric, byMetric.get(metric), steam);
-  // A metric header's tooltip: its formula (the catalog's doc, else the metric name), plus the engine's error.
-  function headerTitle(metric) {
-    const u = byMetric.get(metric);
-    if (!u) return metric;
-    return (u.doc || metric) + (u.error ? S.builtins.couldntCalculate + u.error : '');
-  }
+  // A column not yet landed has no unit, so it has no best.
+  const isBest = $derived(markBestFn(COLUMNS.map((c) => c.metric).filter((m) => HIGHER_IS_BETTER.has(m)), players || [], (m) => byMetric.get(m), new Set()));
   // The cell's presentation: the pending marker until its column has landed.
-  const cellPres = (metric, steam) => (byMetric.has(metric) ? matchPres(byMetric.get(metric), steam) : PENDING);
+  const cellPres = (metric, steam) => (byMetric.has(metric) ? matchPres(byMetric.get(metric), steam) : PENDING_PRES);
   // The team blocks (CT, T, no side) of the rows, each named by its team in a header row. The rows
   // arrive already in that order, so the blocks keep the table's sort.
   const blocks = $derived(players ? teamBlocks(players) : []);
@@ -114,15 +81,13 @@
         <tr>
           <th scope="col">{S.match.colName}</th>
           {#each COLUMNS as c (c.metric)}
-            <th scope="col" class="num" title={headerTitle(c.metric)}>{headerOf(c)}</th>
+            <th scope="col" class="num" title={metricTitle(byMetric.get(c.metric), c.metric)}>{headerOf(c)}</th>
           {/each}
         </tr>
       </thead>
       {#each blocks as b (b.side)}
-        <tbody class="team-block">
-          <tr class="team-head">
-            <th class={teamClass(b.side)} colspan={COLUMNS.length + 1} scope="colgroup">{headOf(b.side)}</th>
-          </tr>
+        <TeamBlock side={b.side} colspan={COLUMNS.length + 1}>
+          {#snippet head()}{headOf(b.side)}{/snippet}
           {#each b.rows as p (p.steam)}
             {@const cls = teamClass(p.side)}
             <tr>
@@ -145,7 +110,7 @@
               {/each}
             </tr>
           {/each}
-        </tbody>
+        </TeamBlock>
       {/each}
       {#if !players}
         <tbody>
@@ -157,26 +122,8 @@
 </div>
 
 <style>
-  /* The pending marker (a read still in flight): the MetricCell dot, in the CT side colour. */
-  .trades-table tr.team-head th {
-    text-align: left;
-    font-weight: 600;
+  /* The team head sits in TeamBlock's markup, so the table reaches it globally. */
+  :global(.trades-table tr.team-head th) {
     padding-top: 0.6rem;
-  }
-  .trades-table td.best {
-    position: relative;
-    padding-right: 1.1rem;
-  }
-  /* The best-in-column dot: 6 px, at the cell's right edge, not a border (as the Match scoreboard). */
-  .trades-table td.best::after {
-    content: '';
-    position: absolute;
-    right: 0.35rem;
-    top: 50%;
-    width: 6px;
-    height: 6px;
-    margin-top: -3px;
-    border-radius: 50%;
-    background: var(--success);
   }
 </style>

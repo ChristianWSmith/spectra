@@ -3,7 +3,7 @@
   import { DataTable } from 'spectra/helpers';
   import { ClutchToggles, OutcomeChip } from 'spectra/helpers';
   import { EmptyNote } from 'spectra/helpers';
-  import { DASH, S, entryLoopSpanAround, matchRecord, cellText, fmtMetric } from 'spectra/helpers';
+  import { DASH, S, entryLoopSpanAround, matchRecord, cellText, fmtMetric, ringSlices, matchWinnerKey, onceReporter, valueRead, NODATA_READ } from 'spectra/helpers';
   import { EmptyTableRow } from 'spectra/helpers';
   // Combat · Clutches. The detected 1vN
   // situations of the match (size, player, outcome, bomb state).
@@ -14,7 +14,6 @@
   import { combatPanel } from 'spectra/helpers';
   import { clutchKillTicks } from 'spectra/helpers';
   import { playerTeamClass, teamClass, cellValue, namesOf, rosterOf, whileCurrent, progressive, errText, unitAsReady, SQL_ROSTER, SQL_TEAMS } from 'spectra/helpers';
-  import { isCounted, winnerTeamKey } from 'spectra/helpers';
 
   let { spectra, context } = $props();
   const id = $derived(context.matchId);
@@ -40,7 +39,7 @@
   // The match winner: the team (ct or t) with more counted round wins. Each round's
   // winning side is mapped to its team by winnerTeamKey (the side-switch rule the other
   // panels use). '' on a tie or when no round is decided yet (the rounds not loaded).
-  const matchWinner = $derived(matchWinnerTeam(rounds, sideSwitches));
+  const matchWinner = $derived(matchWinnerKey(rounds, sideSwitches));
   // CR-056: a player's name takes its team's colour (the final side's team class), not the side of the round.
   const nameCls = (steam, name) => playerTeamClass(players, steam, name);
 
@@ -119,12 +118,7 @@
       teamRate = null;
       if (matchId == null) return;
       // One failure is one report to the frame (the panel's banner), however many of its reads fail.
-      let reported = false;
-      const report = (msg, slot) => {
-        if (!isCurrent() || reported) return;
-        reported = true;
-        spectra.report(slot.cause);
-      };
+      const report = onceReporter(spectra, isCurrent);
       const set = progressive({ isCurrent, errText });
       const rosterP = spectra.queryAsReady(SQL_ROSTER);
       const teamsP = spectra.queryAsReady(SQL_TEAMS);
@@ -154,7 +148,6 @@
   const PIE_SIDES = ['ct', 't'];
   // One pie's data: its slices (team, stored count, dash length and offset), or the read its Slot draws when not fresh.
   // A side with no stored value is no data: the yellow dot (NODATA_READ).
-  const NODATA_READ = { state: 'nodata', value: null, error: '' };
   function pieOf(metric) {
     const u = teamUnits.get(metric);
     if (!u) return { pending: true, title: '' };
@@ -162,12 +155,9 @@
     const vals = PIE_SIDES.map((k) => ({ key: k, n: cellValue(u, k) }));
     if (!vals.every((v) => Number.isFinite(v.n)) || vals[0].n + vals[1].n <= 0) return { read: NODATA_READ, title: '' };
     const total = vals[0].n + vals[1].n;
-    let acc = 0;
-    const slices = vals.map((v) => {
-      const frac = v.n / total;
-      const s = { key: v.key, n: v.n, cls: teamClass(v.key), name: teamsOf[v.key] || DASH, len: frac * PIE_C, off: -acc * PIE_C };
-      acc += frac;
-      return s;
+    const slices = ringSlices(vals.map((v) => v.n), PIE_RING, total).map((s) => {
+      const v = vals[s.i];
+      return { key: v.key, n: v.n, cls: teamClass(v.key), name: teamsOf[v.key] || DASH, len: s.len, off: s.off };
     });
     const aria = vals.map((v) => `${teamsOf[v.key] || DASH}: ${v.n}`).join(', ');
     return { slices, aria, title: u.doc || metric };
@@ -179,18 +169,6 @@
   // stored rate of its own circumference, so a ring reads as a percentage of a full turn.
   const RING_RADII = [42, 26];
   const RING_WIDTH = 8;
-  // The match winner's team key from the counted rounds, or '' on a tie or with no decided round.
-  function matchWinnerTeam(list, switches) {
-    let ct = 0;
-    let t = 0;
-    for (const r of list) {
-      if (!isCounted(r)) continue;
-      const key = winnerTeamKey(list, switches, r.number, r.winner);
-      if (key === 'ct') ct++;
-      else if (key === 't') t++;
-    }
-    return ct === t ? '' : ct > t ? 'ct' : 't';
-  }
   function rateRingsOf() {
     const u = teamRate;
     if (!u) return { pending: true, title: '' };
@@ -201,8 +179,8 @@
     const ordered = matchWinner ? [vals.find((v) => v.key === matchWinner), vals.find((v) => v.key !== matchWinner)] : ranked;
     const rings = ordered.map((v, i) => {
       const r = RING_RADII[i];
-      const c = 2 * Math.PI * r;
-      return { key: v.key, cls: teamClass(v.key), r, c, len: v.r * c };
+      const s = ringSlices([v.r], r, 1)[0];
+      return { key: v.key, cls: teamClass(v.key), r, c: s.c, len: s.len };
     });
     const aria = PIE_SIDES.map((k) => `${teamsOf[k] || DASH}: ${cellText(u, k, 'percent')}`).join(', ');
     return { rings, aria, title: u.doc || TEAM_CLUTCH_RATE };
@@ -213,8 +191,7 @@
   function sideRateRead(u, side) {
     if (!u) return undefined;
     if (u.state !== 'fresh') return u;
-    const v = cellValue(u, side);
-    return v == null ? NODATA_READ : { state: 'value', value: v, error: '' };
+    return valueRead(cellValue(u, side));
   }
   const pctOf = (v) => fmtMetric(v, 'percent');
 </script>
