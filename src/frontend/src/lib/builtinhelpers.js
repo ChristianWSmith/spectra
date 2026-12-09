@@ -10,6 +10,7 @@ export { getPref } from './services.js';
 export { PREMOUNT_TAB_STEP_MS, PREMOUNT_SUBTAB_STEP_MS } from './warm.js';
 export { replayHash } from './nav.js';
 export { combatPanel } from './builtins/match/combatpanel.svelte.js';
+export { matchReads } from './builtins/match/matchreads.svelte.js';
 export { splitTable, playerNames } from './builtins/profile/splittable.svelte.js';
 export { createPager } from './builtins/profile/paging.svelte.js';
 export { default as LoadMore } from './builtins/profile/LoadMore.svelte';

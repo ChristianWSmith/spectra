@@ -1,9 +1,9 @@
 <script>
   import { PendingDot, Slot } from 'spectra/helpers';
   import { ProfileLink, PlayerAvatar } from 'spectra/helpers';
-  import { S, SQL_ROSTER, STATE_WORD, isSteam, whileCurrent, progressive, fmtMetric } from 'spectra/helpers';
-  import { SQL_TEAMS, namesOf, rosterOf, cellValue, sortRows, DASH, teamClass, unitAsReady } from 'spectra/helpers';
-  import { reportSlot, unitRead, unitMax, percentOfMax, PENDING_READ } from 'spectra/helpers';
+  import { S, STATE_WORD, isSteam, whileCurrent, progressive, fmtMetric, matchReads } from 'spectra/helpers';
+  import { rosterOf, cellValue, sortRows, DASH, teamClass, unitAsReady } from 'spectra/helpers';
+  import { unitRead, unitMax, percentOfMax } from 'spectra/helpers';
   import { CardPile } from 'spectra/helpers';
 
   // The Overview: the big picture of the match. Its one block of stats is the top players, each
@@ -37,33 +37,19 @@
   const HELD = Array.from({ length: TOP_PLAYERS }, (_, i) => i);
 
   // The reads, each its own slot: the teams and the roster, the adr (the tie-break) and each z-score and
-  // base value. Null (or missing) until it arrives. teamsRead is the teams read as a state object (the team names' Slot).
-  let roster = $state(null);
-  let teams = $state(null);
-  let teamsRead = $state(PENDING_READ);
+  // base value. Null (or missing) until it arrives.
+  const teamReads = matchReads(spectra);
+  const roster = $derived(teamReads.roster);
   let units = $state({});
 
   $effect(() =>
     whileCurrent((isCurrent) => {
       const matchId = context.matchId;
-      roster = null;
-      teams = null;
-      teamsRead = PENDING_READ;
+      teamReads.reset();
       units = {};
       if (matchId == null) return;
       const reads = progressive({ isCurrent });
-      const failed = reportSlot(spectra);
-      reads.add('teams', () => spectra.queryAsReady(SQL_TEAMS), {
-        apply: (r) => {
-          teams = r.rows;
-          teamsRead = { state: 'value', value: r.rows, error: '' };
-        },
-        fail: (e, slot) => {
-          failed(e, slot);
-          teamsRead = { state: 'failed', value: null, error: slot.error };
-        },
-      });
-      reads.add('roster', () => spectra.queryAsReady(SQL_ROSTER), { apply: (r) => (roster = r.rows), fail: failed });
+      teamReads.add(reads);
       // Each name is one slot (match_adr is both the tie-break and the ADR card's base value).
       for (const name of new Set(['match_adr', ...Z_METRICS.map((c) => c.z), ...Z_METRICS.map((c) => c.metric)])) {
         reads.add(name, () => unitAsReady(spectra, name), { apply: (u) => (units = { ...units, [name]: u }) });
@@ -75,7 +61,7 @@
 
   const zUnits = $derived(Z_METRICS.map((c) => units[c.z]));
   const baseUnits = $derived(Z_METRICS.map((c) => units[c.metric]));
-  const names = $derived(teams && roster ? namesOf(teams, rosterOf(roster)) : null);
+  const names = $derived(teamReads.names);
   // The ranking needs the roster, the adr tie-break and every z-score; a base value only fills its cell.
   const ranked = $derived.by(() => {
     if (!roster || !units.match_adr || zUnits.some((u) => !u)) return null;
@@ -113,10 +99,10 @@
         steam: p.steam,
         name: p.name,
         side: p.side,
-        // The team name's state: the name once the teams have arrived, else the teams read itself (pending or failed).
+        // The team name's state: the name once the teams have arrived, else the pending or failed state of the team reads.
         teamRead: names
           ? { state: 'value', value: p.side === 'ct' ? names.ct || S.match.summaryTeam1 : names.t || S.match.summaryTeam2, error: '' }
-          : teamsRead,
+          : teamReads.nameRead(p.side, ''),
         // Every card shows the same number of metric rows: a missing one is an empty row.
         favs: Array.from({ length: FAVOURABLE }, (_, i) => ranks[i] ?? null),
       };
