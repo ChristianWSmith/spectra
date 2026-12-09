@@ -14,7 +14,8 @@
     failed: S.components.slotFailed,
     na: S.components.slotNotApplicable,
   };
-  const cls = $derived(tone === 'pending' ? 'pending-dot' : `pending-dot pending-dot-${tone}`);
+  // pending is the loading tone: it alone pulses (style.css .pending-dot-loading).
+  const cls = $derived(tone === 'pending' ? 'pending-dot pending-dot-loading' : `pending-dot pending-dot-${tone}`);
 </script>
 
 {#if box}

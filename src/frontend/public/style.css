@@ -1094,6 +1094,38 @@ mark {
 .pending-dot-failed,
 .pending-dot-na { background: var(--danger); }
 
+/* Loading (PendingDot tone=pending, the only tone that is in flight): the dot sends out a ring, the
+   same bloom the replay draws for a talking player (renderer.js voiceBloom): a ring from the dot's
+   centre, growing past its edge and fading, one loop per 0.85 s. The replay draws on a canvas, not in
+   CSS, so no keyframes are shared; the timing is copied here. No-data, failed and n/a stay still.
+   Reduced motion: the ring is dropped. */
+.pending-dot-loading { position: relative; }
+.pending-dot-loading::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1px solid var(--muted);
+  pointer-events: none;
+  animation: pending-dot-bloom 0.85s linear infinite;
+}
+@keyframes pending-dot-bloom {
+  0% {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(4.3);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pending-dot-loading::after {
+    animation: none;
+    opacity: 0;
+  }
+}
+
 /* --- Chips ----------------------------------------------------------------- */
 
 .chip {
