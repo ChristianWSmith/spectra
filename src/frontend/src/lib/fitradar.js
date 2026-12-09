@@ -3,14 +3,19 @@
 // width cap is --radar-h times its aspect (style-m3a.css .heat-canvas-wrap), so the radar keeps
 // its aspect and is limited by whichever of width and height is smaller.
 //
-// The cap runs from the radar's top edge down to the scroll area's bottom edge. Whatever sits
-// below the radar counts against it: the card's own remainder, and the bottom padding and
-// border of every box between the card and the scroll area (a panel's padding, for one). The
-// measure never depends on the radar's own height, so setting the cap cannot feed back into it.
+// The cap runs from the radar's top edge down to the scroll area's bottom edge, both at scroll
+// offset 0. Whatever sits below the radar counts against it: the card's own remainder, and the
+// bottom padding and border of every box between the card and the scroll area (a panel's
+// padding, for one). The measure never depends on the radar's own height, so setting the cap
+// cannot feed back into it.
 //
-// The write happens in an animation frame, never inside a ResizeObserver callback: the card's
-// box changes when the cap changes, and a size change made inside the observer's delivery is
-// reported as a loop. Writes are skipped when the value is unchanged.
+// The card is re-measured when any box from the card up to the scroll area changes size, so a
+// header that fills in above it, or a hidden pane that is shown, moves the radar's top and the
+// cap follows. The write happens in an animation frame, never inside a ResizeObserver callback:
+// the card's box changes when the cap changes, and a size change made inside the observer's
+// delivery is reported as a loop. Writes are skipped when the value is unchanged.
+//
+// The smallest radar the cap allows. When a tall header leaves less room than this, the scroll area scrolls.
 export const RADAR_MIN_PX = 220;
 
 // radarCapPx: the cap that puts the radar's bottom edge at `limit` minus `chromeBelow`, the
@@ -34,13 +39,16 @@ export function fitRadar(node) {
     frame = 0;
     const wrap = node.querySelector('.heat-canvas-wrap');
     if (!wrap) return;
-    const wrapTop = wrap.getBoundingClientRect().top;
+    // Positions in the scroll area's own coordinates at scroll offset 0: the cap then fits the
+    // radar at the top of the area, whatever the area's current scroll.
+    const origin = scroller ? scroller.getBoundingClientRect().top + scroller.clientTop - scroller.scrollTop : 0;
+    const wrapTop = wrap.getBoundingClientRect().top - origin;
     // Below the radar: what the card holds under it, then the trailing space of the card and of
     // every box up to the scroll area (the scroll area's own padding is part of the limit).
     let chromeBelow = root.getBoundingClientRect().bottom - wrap.getBoundingClientRect().bottom + trailingPx(getComputedStyle(root));
     let limit = window.innerHeight;
     if (scroller) {
-      limit = scroller.getBoundingClientRect().bottom - (parseFloat(getComputedStyle(scroller).paddingBottom) || 0);
+      limit = scroller.clientHeight - (parseFloat(getComputedStyle(scroller).paddingBottom) || 0);
       for (let el = root.parentElement; el && el !== scroller; el = el.parentElement) {
         chromeBelow += trailingPx(getComputedStyle(el));
       }
@@ -57,8 +65,13 @@ export function fitRadar(node) {
   apply();
   const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule);
   if (ro) {
-    ro.observe(root);
-    if (scroller) ro.observe(scroller);
+    // Every box from the card up to the scroll area. Content above the card (a header filling in,
+    // a hidden pane shown) moves the card without resizing it, and resizes the box that holds it.
+    const stop = scroller ?? root;
+    for (let el = node; el; el = el.parentElement) {
+      ro.observe(el);
+      if (el === stop) break;
+    }
   }
   window.addEventListener('resize', schedule);
   return {
