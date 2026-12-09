@@ -110,6 +110,9 @@ export const SPEEDS = [0.25, 0.5, 1, 2, 4, 8];
 // every change, including every rAF advance while playing — the renderer
 // redraws from it.
 export function createEngine(data, tickRate) {
+  // frameprobe: a new engine is a new replay session — clear the play-start
+  // phase buckets (no-op when the probe is disabled).
+  frameProbe.beginSession();
   const frames = data.frames;
   const ticks = data.ticks;
   const tr = normTickRate(tickRate);
@@ -224,6 +227,7 @@ export function createEngine(data, tickRate) {
     }
     state.playing = true;
     lastT = performance.now();
+    frameProbe.notePlayStart(); // frameprobe: the session's first play stamp
     raf = requestAnimationFrame(loop);
     emit();
   }

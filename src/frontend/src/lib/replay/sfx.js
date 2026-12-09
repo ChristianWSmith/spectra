@@ -133,6 +133,7 @@ import { GST_AUDIO_HINT } from './audio.js';
 // THE resume retry (gesture listeners + the RESUME_MS race) — shared
 // with replay/audio.js; see audioresume.js's header.
 import { createResumeRetry } from './audioresume.js';
+import { frameProbe } from './frameprobe.js';
 
 // Default fader level for the five 0.8-default categories — the kvstore
 // prefs voice_volume/guns_volume/utility_volume/c4_volume/announcer_volume
@@ -1621,6 +1622,9 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
   // front so the parallel pool cannot reshuffle it). Per-file failures are
   // swallowed after the ONE onError report; the rest keep loading.
   async function preload() {
+    // frameprobe: total preload span (manifest + every fetch/decode) — the
+    // mark lands after the pool drains, on any path that reaches the end.
+    const preloadT0 = performance.now();
     const manifest = await loadSoundManifest().catch(() => null);
     if (destroyed || !ctx || !manifest || !manifest.sounds) return;
     const tasks = [];
@@ -1637,7 +1641,10 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
     // known, so cues pushed before the manifest arrived are re-gated.
     manifestKeys = new Set(buffers.keys());
     rebuildCues();
-    if (total === 0) return;
+    if (total === 0) {
+      frameProbe.mark('sfx.preload', performance.now() - preloadT0);
+      return;
+    }
     let next = 0;
     const worker = async () => {
       for (;;) {
@@ -1648,7 +1655,9 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
           const res = await fetch(t.url, { cache: 'force-cache' });
           if (!res.ok) throw new Error(`sound unavailable (HTTP ${res.status})`);
           const raw = await res.arrayBuffer();
+          const decodeT0 = performance.now();
           const audio = await ctx.decodeAudioData(raw);
+          frameProbe.mark('sfx.decode', performance.now() - decodeT0); // per decode; after = landed post-play
           if (destroyed) return;
           t.slots[t.i] = audio;
         } catch (e) {
@@ -1658,6 +1667,7 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
       }
     };
     await Promise.all(Array.from({ length: Math.min(PRELOAD_POOL, tasks.length) }, worker));
+    frameProbe.mark('sfx.preload', performance.now() - preloadT0);
   }
   preload();
 
@@ -2158,6 +2168,7 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
   // rebuilt here: it arrives pre-derived through setDecoyPlan
   // (lib/replay/decoy.js).
   function rebuildCues() {
+    const cuesT0 = performance.now(); // frameprobe: 'sfx.rebuildCues' span
     // The util list merges detonations, BOUNCES and the FIRE CUES
     // (bounceCues/fireCues carry bucket 'utility') — one tick-sorted
     // list → the ONE window selector (utilCuesInRange) serves all three,
@@ -2191,6 +2202,7 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
       ...matchPointList,
     ].sort((a, b) => a.tick - b.tick);
     bombRows = c4BeepRows(landmarkRows);
+    frameProbe.mark('sfx.rebuildCues', performance.now() - cuesT0);
   }
 
   return {

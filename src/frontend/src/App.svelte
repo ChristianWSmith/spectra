@@ -398,6 +398,9 @@
   let probeLatched = $state(probeEnabled(firstRoute.query));
   let probeHud = $state(false);
   let probeLine = $state('');
+  // The suspect-marks line (frameprobe marksLine) — the strip's second
+  // line; '' hides it (showMarks = false).
+  let probeMarks = $state('');
   $effect(() => {
     if (probeEnabled(route.query)) probeLatched = true;
   });
@@ -405,8 +408,10 @@
     if (!probeLatched) return; // no ?probe=1 → zero cost, no strip
     probeHud = frameProbe.showHud !== false;
     probeLine = frameProbe.line();
+    probeMarks = frameProbe.showMarks !== false ? frameProbe.marksLine() : '';
     const id = setInterval(() => {
       probeLine = frameProbe.line();
+      probeMarks = frameProbe.showMarks !== false ? frameProbe.marksLine() : '';
       probeHud = frameProbe.showHud !== false;
     }, 1000);
     return () => clearInterval(id);
@@ -792,6 +797,6 @@
        layer (30/40), below the modal backdrop (.dlg-back 60). The text
        is frameProbe.line() from the 1 s effect — never per-frame. -->
   {#if probeHud}
-    <div class="probe-hud mono" aria-hidden="true">{probeLine}</div>
+    <div class="probe-hud mono" aria-hidden="true">{probeLine}{#if probeMarks}<br>{probeMarks}{/if}</div>
   {/if}
 </div>

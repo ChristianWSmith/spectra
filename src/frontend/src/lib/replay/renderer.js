@@ -2175,9 +2175,11 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
   // redraws when the canvas is already sized). Absent/null entries fall
   // back to the text/vector drawing; this never fetches anything.
   function setIcons(map) {
+    const t0 = probeStart(); // frameprobe: includes the synchronous draw()
     icons = map || Object.create(null);
     tintCache.clear();
     draw();
+    probeEnd('icons.setIcons', t0);
   }
 
   // setVoices({ colors, speaking }): the voice assignment — colors is
@@ -3493,7 +3495,11 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     const h = Math.max(1, Math.round(size));
     const key = `${color}|${w}x${h}|${img.src || img.width + 'x' + img.height}`;
     const hit = tintCache.get(key);
-    if (hit) return hit;
+    if (hit) {
+      frameProbe.mark('icons.tintHit'); // count-only: a cached tint
+      return hit;
+    }
+    const tintT0 = probeStart(); // frameprobe: a BUILD (cache miss) is timed
     let cv = null;
     try {
       if (typeof document !== 'undefined' && document.createElement) {
@@ -3515,6 +3521,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       return null;
     }
     tintCache.set(key, cv);
+    probeEnd('icons.tint', tintT0);
     return cv;
   }
 
@@ -4630,6 +4637,9 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
   // glyph has to be measured in the codicon family so its advance
   // matches what the centered layout actually draws. Restores ctx.font.
   function measureHudSeg(seg) {
+    // frameprobe: a count-only tally of the HUD/feed/chat text measures
+    // (there is no measure cache here — every call is a real measureText).
+    frameProbe.mark('text.measure');
     const prev = ctx.font;
     if (seg.font) ctx.font = seg.font;
     const w = ctx.measureText(seg.text).width;
@@ -5434,6 +5444,20 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     ctx.restore();
   }
 
+  // probeStart / probeEnd — the per-section draw timers (frameprobe marks).
+  // probeStart returns 0 when the probe is off (no clock read); probeEnd
+  // records `name` = now − t0 and returns now, so consecutive sections
+  // chain: `t = probeEnd(name, t)`. With the probe off both are no-ops.
+  function probeStart() {
+    return frameProbe.enabled ? performance.now() : 0;
+  }
+  function probeEnd(name, t0) {
+    if (!(t0 > 0) || !frameProbe.enabled) return 0;
+    const t = performance.now();
+    frameProbe.mark(name, t - t0);
+    return t;
+  }
+
   function draw() {
     if (!cssW || !cssH) return;
     cbMode = readColorblindMode();
@@ -5495,21 +5519,33 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     // follow re-centre above and BEFORE drawRadar so it reads the same
     // camera/camSeen state drawRadar would paint with.
     const rkey = radarLayerKey();
+    let tS = probeStart(); // frameprobe: per-section timers (no-op when off)
     if (radarCache.key === rkey) {
+      frameProbe.mark('radar.hit');
+      const tb = probeStart();
       blitRadarCache();
+      probeEnd('radar.blit', tb);
     } else {
+      frameProbe.mark('radar.miss');
       ctx.clearRect(0, 0, cssW, cssH);
-      if (drawRadar()) snapshotRadarCache(rkey);
-      else drawGrid();
+      if (drawRadar()) {
+        const ts = probeStart();
+        snapshotRadarCache(rkey);
+        probeEnd('radar.snapshot', ts);
+      } else drawGrid();
     }
+    tS = probeEnd('draw.radar', tS);
     // Doors — map furniture under every gameplay layer: each leaf at
     // its pose for this tick, drawn OUTSIDE the radar-layer cache (it
     // animates with the playhead, so its pixels must never be captured
     // into the static layer).
     drawDoors(st.tick);
+    tS = probeEnd('draw.doors', tS);
     if (store && store.frames > 0) {
       if (trailsOn) drawTrails(st.frame);
-      drawGrenades(st.tick);
+      tS = probeEnd('draw.trails', tS);
+      drawGrenades(st.tick); // incl. smoke / fire areas
+      tS = probeEnd('draw.grenades', tS);
       // Death X UNDER the bomb layer: the dropped/planted C4 icon and
       // its rings must render ABOVE a victim's X (an X overlapping the
       // bomb read as a stray mark on it).
@@ -5520,6 +5556,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       // slot they've always had over death markers.
       drawDrops(st.tick); // the inferred death drops (opt-in layer)
       drawBomb(st.tick, now);
+      tS = probeEnd('draw.misc', tS); // deaths + drops + bomb
       // Bullet tracers UNDER the players, painted WITH the hit-shot
       // tracer: both must read as coming out of the shooter's dot, and
       // a line painted over the dots would cross both faces and their
@@ -5528,7 +5565,9 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       // trace from the fire position, not a per-dot stub).
       drawBulletTracers(st.tick);
       drawHitTracers(st.tick);
+      tS = probeEnd('draw.tracers', tS);
       drawPlayers();
+      tS = probeEnd('draw.players', tS);
     }
     // The feed is laid out BEFORE the HUD paints (its leftmost edge is
     // the score box's right-hand bound — drawHUD's C1 clamp) and then
@@ -5546,9 +5585,13 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     if (overlaysVisible) {
       const feed = killFeedLayout();
       const chat = chatLayout();
+      tS = probeEnd('draw.layout', tS);
       if (overlayLayers.hud) drawHUD(feed);
+      tS = probeEnd('draw.hud', tS);
       if (overlayLayers.feed) drawKillFeed(feed);
+      tS = probeEnd('draw.feed', tS);
       if (overlayLayers.chat) drawChat(chat); // in-game chat — the same overlay group as the kill feed
+      tS = probeEnd('draw.chat', tS);
     }
     // Arm the settle loop when smart is still short of its target — a
     // paused seek (or a mode switch) has no other redraw driver. draw()
