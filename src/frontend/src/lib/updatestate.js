@@ -28,11 +28,11 @@ export function initialModel() {
 // reduce takes a model and an event ({type:'snapshot', snap} or
 // {type:'close'}) and returns the next model. A snapshot opens the dialog
 // when it carries a state the user has not dismissed (the launch check
-// reports a found release this way); an idle snapshot closes it.
+// reports a found release this way); an idle or phaseless snapshot closes it.
 export function reduce(model, event) {
   if (event.type === 'snapshot') {
     const snap = event.snap;
-    if (!snap || snap.phase === 'idle') return { ...model, snap, open: false };
+    if (!snap?.phase || snap.phase === 'idle') return { ...model, snap, open: false };
     // The state the user dismissed stays closed; any other state opens, and
     // clears the record so that its own later repeat is not mistaken for it.
     if (checkKey(snap) === model.dismissed) return { ...model, snap };

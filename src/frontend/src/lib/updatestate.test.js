@@ -10,6 +10,7 @@ const feed = (model, s) => reduce(model, { type: 'snapshot', snap: s });
 test('an idle snapshot never opens the dialog', () => {
   const m = feed(initialModel(), snap({}));
   assert.equal(m.open, false);
+  assert.equal(feed(initialModel(), snap({ phase: '' })).open, false, 'no phase is idle too');
 });
 
 test('a found release opens the dialog (the launch check reports it this way)', () => {

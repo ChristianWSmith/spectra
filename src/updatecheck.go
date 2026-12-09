@@ -78,6 +78,7 @@ func newUpdateFlow(app *application.App, current string) *updateFlow {
 		backend: app.Updater,
 		emit:    func(name string, data any) { app.Event.Emit(name, data) },
 		current: current,
+		state:   UpdateState{Phase: updatePhaseIdle, Current: current},
 	}
 	app.Event.On(updater.EventDownloadProgress, func(ev *application.CustomEvent) {
 		if p, ok := ev.Data.(updater.Progress); ok {
