@@ -2033,7 +2033,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
     // false) seeks nothing at all.
     if (plan.applySeek) engine.seekTick(seed.loop != null ? seed.loop.from : seed.seek);
     if (plan.applyLoop) {
-      engine.setLoop(engine.frameForTick(seed.loop.from), engine.frameForTick(seed.loop.to));
+      engine.setLoopTicks(seed.loop.from, seed.loop.to);
       engine.setLoopEnabled(true);
     }
     appliedSeed = seed;
@@ -2796,7 +2796,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
     // (onLoopTime) owns every later change, stripping ?loop= from the
     // URL as it goes.
     if (seed0.loop) {
-      engine.setLoop(engine.frameForTick(seed0.loop.from), engine.frameForTick(seed0.loop.to));
+      engine.setLoopTicks(seed0.loop.from, seed0.loop.to);
       engine.setLoopEnabled(true);
     }
     // Seed the ONE last-applied record both paths write: the MOUNT

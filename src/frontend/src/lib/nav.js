@@ -95,7 +95,7 @@ export function expandReplayHash(replayHashValue, backPath) {
 //                   range (rounds.roundPlayRange: its start tick to the
 //                   tick before the next round's start — freeze and the
 //                   dead time after the end included; the last round ends
-//                   at its own end tick). Padding it by the loop length
+//                   at LAST_TICK, the demo's last tick). Padding it by the loop length
 //                   would bleed into the previous round, so the range is
 //                   the right bound. Sites: the Economy and Match round
 //                   rows' "Watch round" (and the row click).
@@ -121,11 +121,12 @@ export function expandReplayHash(replayHashValue, backPath) {
 // (null/"" — Number(null) would silently read 0), non-finite, negative
 // or inverted (from > to) — yield undefined, which buildHash drops: a
 // link never promises a loop it cannot state (the seek still happens on
-// its own).
+// its own). toTick === LAST_TICK is a legal end: "to the demo's last tick".
 export function entryLoopSpan(fromTick, toTick) {
   const from = asTick(fromTick);
   const to = asTick(toTick);
-  if (!Number.isFinite(from) || !Number.isFinite(to) || from < 0 || from > to) return undefined;
+  if (!Number.isFinite(from) || !Number.isFinite(to) || from < 0) return undefined;
+  if (to !== LAST_TICK && (to < 0 || from > to)) return undefined;
   return `${from},${to}`;
 }
 
@@ -135,6 +136,12 @@ export function entryLoopSpan(fromTick, toTick) {
 export function asTick(v) {
   return v == null || v === '' ? NaN : Number(v);
 }
+
+// LAST_TICK — the loop END that means "the demo's last tick" (?loop=FROM,-1).
+// Legal only as a loop's end; the replay resolves it where the demo's last
+// tick is known (engine.setLoopTicks), so it never reaches a loop bound, a
+// label or the URL as a tick.
+export const LAST_TICK = -1;
 
 // LOOP_SECS — THE loop length in SECONDS: the width an event-level ?loop=
 // anchor pads around its tick, and the width of the replay's ±skip and
@@ -243,12 +250,13 @@ export function entrySeekTick(query) {
 // promise. Never guesses — each of these resolves to null:
 //   - absent / empty / a value that is not exactly two comma-separated
 //     numbers (including an empty half: "1," / ",1" / "1,2,3" / "x,9"),
-//   - a non-finite or negative bound, or an inverted range (from > to),
+//   - a non-finite or negative bound (LAST_TICK is the one negative
+//     legal, as the END only), or an inverted range (from > to),
 //   - "an unknown round": when the round list is loaded and knows its
 //     own tick span, a range lying ENTIRELY outside it names no known
 //     round and is not a promise (roundSpan returns null when there is
 //     no span to check against — then the explicit finite bounds stand
-//     on their own).
+//     on their own). An open end (LAST_TICK) checks only its start.
 // Independent of entrySeekTick: ?tick= never reads ?loop= to decide
 // WHAT it loops over (the round scope is feed-filter state and never a
 // position) — the resolvers stay mutually independent; what they do
@@ -267,9 +275,9 @@ export function entryLoopRange(query, rounds) {
   const nums = parts.map((p) => Number(p.trim()));
   if (nums.some((n) => !Number.isFinite(n))) return null;
   const [from, to] = nums;
-  if (from < 0 || from > to) return null;
+  if (from < 0 || (to < 0 && to !== LAST_TICK) || (to !== LAST_TICK && from > to)) return null;
   const span = roundSpan(rounds);
-  if (span && (to < span.first || from > span.last)) return null;
+  if (span && ((to !== LAST_TICK && to < span.first) || from > span.last)) return null;
   return { from, to };
 }
 

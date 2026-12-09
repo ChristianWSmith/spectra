@@ -1,4 +1,5 @@
 import { winnerTeamKey } from './sideparity.js';
+import { LAST_TICK } from './nav.js';
 // Round helpers — the ONE frontend home for round rules: the
 // round-number predicate (isCounted), the true-pistol-round rule
 // (pistolRounds — round 1 + the first side flip), the round-number → start/end-tick
@@ -255,9 +256,9 @@ export function roundEndTick(rounds, number) {
 // the one with the lowest start tick above this round's, whatever its
 // kind (knife, warmup and legacy rows carry their own start ticks and
 // are ordered by them, not by number). The last round has no next start:
-// it runs to its own end tick, as the round-span links always did.
-// Returns { from, to } where `to` is null when the row has no usable end
-// (and no next round), or null when the round or its start is unknown —
+// its `to` is LAST_TICK (-1), "to the demo's last tick", whatever its end
+// tick says — the replay resolves it, the views never see a tick there.
+// Returns { from, to }, or null when the round or its start is unknown —
 // callers then stamp no tick and no loop, never a guess.
 export function roundPlayRange(rounds, number) {
   const n = Number(number);
@@ -270,7 +271,7 @@ export function roundPlayRange(rounds, number) {
     if (next == null || x.startTick < next) next = x.startTick;
   }
   if (next != null) return { from: r.startTick, to: next - 1 };
-  return { from: r.startTick, to: Number.isFinite(r.endTick) ? r.endTick : null };
+  return { from: r.startTick, to: LAST_TICK };
 }
 
 // usableWindow — the ONE usable-window predicate: the {start, end}

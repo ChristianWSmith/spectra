@@ -35,6 +35,7 @@ import {
   entryLoopAround,
   entryLoopSpanAround,
   LOOP_SECS,
+  LAST_TICK,
   expandReplayHash,
 } from './nav.js';
 
@@ -351,10 +352,21 @@ test('entryLoopRange: malformed pairs → null (never a half-parsed range)', () 
 });
 
 test('entryLoopRange: a negative or inverted range → null (never a guessed order)', () => {
-  assert.equal(entryLoopRange({ loop: '-1,100' }, LOOP_ROUNDS), null); // negative bound
+  assert.equal(entryLoopRange({ loop: '-1,100' }, LOOP_ROUNDS), null); // LAST_TICK is no start
+  assert.equal(entryLoopRange({ loop: '-2,100' }, LOOP_ROUNDS), null); // negative bound
+  assert.equal(entryLoopRange({ loop: '1200,-2' }, LOOP_ROUNDS), null); // the only negative end is -1
   assert.equal(entryLoopRange({ loop: '2400,1200' }, LOOP_ROUNDS), null); // from > to
   // Equal bounds are a legal (zero-width) range, not an inversion.
   assert.deepEqual(entryLoopRange({ loop: '1200,1200' }, LOOP_ROUNDS), { from: 1200, to: 1200 });
+});
+
+test('entryLoopRange: FROM,-1 is the open end — the demo’s last tick, kept raw for the replay to resolve', () => {
+  assert.deepEqual(entryLoopRange({ loop: '1200,-1' }, LOOP_ROUNDS), { from: 1200, to: LAST_TICK });
+  assert.deepEqual(entryLoopRange({ loop: '1200,-1' }, []), { from: 1200, to: LAST_TICK });
+  // The span gate still rejects a start outside the match…
+  assert.equal(entryLoopRange({ loop: '40000,-1' }, LOOP_ROUNDS), null);
+  // …and an open end that reaches the span passes it.
+  assert.deepEqual(entryLoopRange({ loop: '24500,-1' }, LOOP_ROUNDS), { from: 24500, to: LAST_TICK });
 });
 
 test('entryLoopRange: a well-formed pair resolves to raw ticks', () => {
@@ -523,6 +535,9 @@ test('entryLoopSpan stamps a round/clutch span, or nothing when unstatable', () 
   assert.equal(entryLoopSpan(NaN, 100), undefined);
   assert.equal(entryLoopSpan(100, undefined), undefined);
   assert.equal(entryLoopSpan(null, null), undefined); // Number(null) is 0 — never a bound
+  assert.equal(entryLoopSpan(-1, 100), undefined); // LAST_TICK is an end only, never a start
+  assert.equal(entryLoopSpan(100, -2), undefined); // the only negative end is LAST_TICK
+  assert.equal(entryLoopSpan(1200, LAST_TICK), '1200,-1'); // open end: the demo's last tick
   assert.equal(entryLoopSpan('', ''), undefined); // Number('') is 0 too
 });
 

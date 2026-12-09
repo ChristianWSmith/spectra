@@ -619,6 +619,7 @@ export function createEngine(data, tickRate) {
     loopEnabled: false,
   };
   let emit = null;
+  globalThis.__engineState = state;
   // Rounds only satisfy the view's startEngine push (setRounds): this
   // stub never pumps loop(), so the freeze skip itself — a PLAYBACK rule
   // — is pinned in src/lib/engine.test.js against the real engine.
@@ -648,6 +649,11 @@ export function createEngine(data, tickRate) {
     state.loopTo = fb;
     if (fa < 0 || fb < 0 || fa > fb) state.loopEnabled = false;
     emit?.(state);
+  }
+  // Mirrors the real engine's setLoopTicks: -1 as the end is the last tick.
+  function setLoopTicks(fromTick, toTick) {
+    const to = toTick === -1 ? data.ticks[data.frames - 1] : toTick;
+    setLoop(frameForTick(fromTick), frameForTick(to));
   }
   function setLoopEnabled(on) {
     const next = !!on;
@@ -767,6 +773,7 @@ export function createEngine(data, tickRate) {
       emit?.(state);
     },
     setLoop,
+    setLoopTicks,
     setLoopEnabled,
     toggleLoop,
     frameForTick,
@@ -1058,7 +1065,7 @@ svelteCompile(replaySrc, 'Replay.svelte', join(dir, 'views', 'Replay.js'));
 const harnessSrc = `<script>
   import Replay from './views/Replay.js';
 </script>
-<Replay id={1} query={{}} nav={(h) => (globalThis.__nav = (globalThis.__nav || []).concat(h))} openDocs={(s) => (globalThis.__docs = (globalThis.__docs || []).concat(s))} onClose={(e) => (globalThis.__closes = (globalThis.__closes || []).concat(e))} />`;
+<Replay id={1} query={globalThis.__replayQuery || {}} nav={(h) => (globalThis.__nav = (globalThis.__nav || []).concat(h))} openDocs={(s) => (globalThis.__docs = (globalThis.__docs || []).concat(s))} onClose={(e) => (globalThis.__closes = (globalThis.__closes || []).concat(e))} />`;
 const harnessOut = join(dir, 'harness.js');
 svelteCompile(harnessSrc, 'harness.svelte', harnessOut);
 
@@ -5450,6 +5457,21 @@ console.log('W. per-team show/hide: default shown; a hidden team draws only whil
   delete globalThis.__enemyVis;
 }
 
+// --- Z. ?loop=FROM,-1 opens looped to the demo's last tick (stub ticks end at 576 = frame 9)
+console.log('Z. entry ?loop=FROM,-1 resolves its open end to the last tick');
+globalThis.__replayQuery = { tick: '64', loop: '64,-1' };
+resetReplayPreload();
+const zTarget = document.createElement('div');
+document.body.appendChild(zTarget);
+const zMod = await import(pathToFileURL(harnessOut).href);
+mount(zMod.default, { target: zTarget });
+await sleep(200);
+const zState = globalThis.__engineState;
+check('Z: the open end arms the loop from FROM to the last frame (frames 1 to 9), enabled',
+  zState.loopFrom === 1 && zState.loopTo === 9 && zState.loopEnabled === true,
+  JSON.stringify({ from: zState.loopFrom, to: zState.loopTo, on: zState.loopEnabled }));
+delete globalThis.__replayQuery;
+
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
-console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');
+console.log(failures ?`\n${failures} FAILURE(S)` : '\nALL PASS');
 process.exit(failures || errors.length ? 1 : 0);

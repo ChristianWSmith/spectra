@@ -21,6 +21,7 @@ import assert from 'node:assert/strict';
 
 import { isCounted, pistolRounds, roundStartTick, roundEndTick, roundPlayRange, roundIndexLabel, roundScoreLabel, scoreThrough, inFreezeTime, freezeWindowAt, freezeWindows, seekTargetTick, separatorAfter, separatorFlags, moneyResetIndexes } from './rounds.js';
 import { flipIndexes } from './sideparity.js';
+import { LAST_TICK } from './nav.js';
 
 const ROUNDS = [
   { number: -2, startTick: 100 }, // knife
@@ -335,10 +336,10 @@ test('roundPlayRange: a middle round runs to the tick before the next round star
   assert.deepEqual(roundPlayRange(PLAY_ROUNDS, -2), { from: 100, to: 399 });
 });
 
-test('roundPlayRange: the last round runs to its own end tick (the demo end is not known here)', () => {
-  assert.deepEqual(roundPlayRange(PLAY_ROUNDS, 3), { from: 41000, to: 60000 });
-  // No end tick and no next round: the range keeps its start, with no end to state.
-  assert.deepEqual(roundPlayRange([{ number: 1, startTick: 1200 }], 1), { from: 1200, to: null });
+test('roundPlayRange: the last round ends at LAST_TICK (the demo end is the replay’s to resolve)', () => {
+  assert.deepEqual(roundPlayRange(PLAY_ROUNDS, 3), { from: 41000, to: LAST_TICK });
+  // Still LAST_TICK without an end tick: the end is never a guess.
+  assert.deepEqual(roundPlayRange([{ number: 1, startTick: 1200 }], 1), { from: 1200, to: LAST_TICK });
 });
 
 test('roundPlayRange: the next round is the lowest later start tick, whatever the row order', () => {
