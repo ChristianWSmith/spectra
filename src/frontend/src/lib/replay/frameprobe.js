@@ -140,7 +140,8 @@
 //
 // SUSPECT MARKS — probe.mark(name, ms?) times the replay-open suspects
 // (sfx preload / decodes / cue rebuilds, icon preload + setIcons, radar
-// cache hit/miss + snapshot + the one-time prepared-level build (radar.prep), startEngine, world load, and the per-section
+// cache hit / miss (miss while the camera moves: radar.missMoving) + snapshot +
+// the one-time prepared-level build (radar.prep), startEngine, world load, and the per-section
 // draw() timers). Per name it keeps: n (calls), after (calls that landed
 // AFTER the play start) and max/total of the timed calls. Omitting ms makes
 // a count-only tally (shown as `-`). O(1) per call; the first call of a

@@ -8120,6 +8120,36 @@ test('raster sync-probe: a sampled draw performs the readback pair and records f
   }
 });
 
+test('radar probe: a miss while the camera eases is radar.missMoving; a settled change is radar.miss; the level build is radar.prep', () => {
+  headlessGlobals();
+  const fp = frameProbe;
+  const prevEnabled = fp.enabled;
+  fp.reset();
+  fp.enabled = true;
+  try {
+    const data = synthStore(1300, 2);
+    const engine = createEngine(data, 64);
+    const canvas = recordingCanvas();
+    const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
+    r.setPack(singlePackMeta(), { width: 1024, height: 1024, src: 'radar.png' });
+    r.resize(); // settled miss (first draw) + the one-time level build
+    r.draw(); // hit
+    r.panBy(40, 0);
+    r.draw(); // the camera moved: a moving miss
+    r.draw(); // settled at the new view: a miss, then…
+    r.draw(); // …hits
+    const count = (name) => fp.summarize().marks.find((m) => m.name === name)?.n ?? 0;
+    assert.equal(count('radar.miss'), 2, 'two settled misses (the first draw, and the view once it settles)');
+    assert.equal(count('radar.missMoving'), 1, 'the eased frame is a moving miss');
+    assert.equal(count('radar.hit'), 2, 'the static frames hit');
+    assert.equal(count('radar.prep'), 1, 'the prepared level is built once');
+    r.destroy();
+  } finally {
+    fp.enabled = prevEnabled;
+    fp.reset();
+  }
+});
+
 test('chat: the cut is cached per row + width — the measure loop runs once', () => {
   headlessGlobals();
   const data = synthStore(1300, 2);

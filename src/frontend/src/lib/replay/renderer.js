@@ -5609,7 +5609,9 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       blitRadarCache();
       probeEnd('radar.blit', tb);
     } else {
-      frameProbe.mark('radar.miss');
+      // missMoving: the camera is easing (every eased step misses, so this
+      // is the per-frame cost while moving); miss: a settled view changed.
+      frameProbe.mark(movingNow ? 'radar.missMoving' : 'radar.miss');
       ctx.clearRect(0, 0, cssW, cssH);
       if (drawRadar()) {
         if (!movingNow) {
