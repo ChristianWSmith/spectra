@@ -117,7 +117,7 @@
   import { toCSV } from '../csv.js';
   import { chatClock, chatTag, prettyJson, fmtClock, parseClock, tickSeconds, normTickRate, fmtBytes } from '../fmt.js';
   import { playerSideAt, teamNames as neutralTeamNames } from '../teams.js';
-  import { isCounted, roundStartTick, roundIndexLabel, scoreThrough } from '../rounds.js';
+  import { isCounted, roundAtTick, roundStartTick, roundIndexLabel, scoreThrough } from '../rounds.js';
   import { isSteam, entrySeed, entrySeedPlan, LOOP_SECS } from '../nav.js';
   // Keep-alive resume rule (the mini-player dock): THE one predicate for
   // "leaving should remember this as a play-on-return" — see keepalive.js.
@@ -1139,18 +1139,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
   }
 
   // --- Round ribbon (spec 13) + HUD score/round context ---------------------
-  // The round CONTAINING a tick: rounds arrive in chronological order
-  // (= number order), so the last row whose startTick is at/before the
-  // tick is the current one; null before the first round.
-  function roundContaining(tick) {
-    let hit = null;
-    for (const r of rounds) {
-      if (r && Number.isFinite(r.startTick) && r.startTick <= tick) hit = r;
-    }
-    return hit;
-  }
-
-  const roundAtPlayhead = $derived(roundContaining(uiTick));
+  const roundAtPlayhead = $derived(roundAtTick(rounds, uiTick));
 
   // The ribbon's click: the canonical round → start-tick lookup
   // (lib/rounds.js roundStartTick) — an unknown round keeps the current
@@ -1212,11 +1201,11 @@ import { copyText as copyClipboard } from '../clipboard.js';
   //           roundIndexLabel formatter), or null before round 1.
   // The bomb/planted evidence is NOT passed: the renderer already holds
   // it from setLandmarks and applies bomb.js bombEndTick there — the
-  // same terminators as the death markers (round_end, plus the next
-  // round's round_start — the killEndTick fix) — so no rule is ever
+  // same terminators as the death markers (the next round's round_start —
+  // the killEndTick fix) — so no rule is ever
   // duplicated here.
   function hudFor(tick) {
-    const r = roundContaining(tick);
+    const r = roundAtTick(rounds, tick);
     let ended = 0;
     for (const x of rounds) {
       if (x && Number.isFinite(x.endTick) && x.endTick > 0 && x.endTick <= tick) {
@@ -1370,7 +1359,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
     let ranges = null;
     if (hidden) {
       const sid = players[slot] && players[slot].steamId != null ? String(players[slot].steamId) : '';
-      ranges = sid ? rangesForPlayer(enemyVis, sid, roundContaining(tick)?.number ?? 0) : [];
+      ranges = sid ? rangesForPlayer(enemyVis, sid, roundAtTick(rounds, tick)?.number ?? 0) : [];
     }
     return radarShowsSlot(hidden, ranges, tick);
   }

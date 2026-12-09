@@ -113,7 +113,8 @@
 //     lib/replay/audio.js), picks each sample deterministically by
 //     site, re-seeds on a seek/loop wrap (cueGapJump — a scrub never
 //     fast-forwards through missed beeps) and stops while paused or
-//     once the bomb is defused/round's over (bombEndTick);
+//     once the bomb is defused, detonated or the next round starts
+//     (bombEndTick);
 //   - a seek / loop wrap / paused scrub advances the compare point
 //     WITHOUT playing (cueGapJump — the renderer's fireJump idea), so
 //     scrubbing never machine-guns the cues it crossed — except the
@@ -125,7 +126,7 @@
 // frontend/src/lib/sfx.test.js.
 
 import { errText } from '../services.js';
-import { inFreezeTime, isCounted } from '../rounds.js';
+import { inFreezeTime, isCounted, roundsByNumber } from '../rounds.js';
 import { DETONATION_BUCKETS } from './landmarks.js';
 import { bombEndTick, ACTION_KINDS } from './bomb.js';
 import { GST_AUDIO_HINT } from './audio.js';
@@ -254,7 +255,7 @@ export const SFX_CUE_KINDS = [
   'bomb_plant_begin', // bombActionCues (plant start)
   'bomb_defuse', // bombAnnouncerCues + bombActionCues (defuse complete) + c4BeepRows (bucket 'defuse')
   'bomb_defuse_start', // bombActionCues (defuse start)
-  'round_end', // roundEndCues + c4BeepRows (bucket 'round')
+  'round_end', // roundEndCues (the win is an event, never a bomb cut)
   'round_start', // matchPointCues + c4BeepRows (bucket 'start')
 ];
 
@@ -763,18 +764,9 @@ export function slotAliveHelmetAt(index, slot, frame) {
 // dink and a bare-head kill can share a tick — a trade — and stay two
 // cues; a duplicated dispatch collapses). Pure — unit-tested by
 // src/lib/sfx.test.js.
-// numberedRounds keys a rounds list by round number, skipping rows without a finite
-// number (the cue builders read rounds that way).
-function numberedRounds(rounds) {
-  const byNumber = new Map();
-  for (const r of rounds || []) {
-    if (r && Number.isFinite(r.number)) byNumber.set(r.number, r);
-  }
-  return byNumber;
-}
 
 export function headshotKillCues(rows, rounds) {
-  const byNumber = numberedRounds(rounds);
+  const byNumber = roundsByNumber(rounds);
   const seen = new Set();
   const out = [];
   for (const row of rows || []) {
@@ -929,7 +921,7 @@ export function announcerOrder(cues) {
 // the plant/defuse cues below. Deduped by (tick, name) like every other
 // cue list. Pure — unit-tested by src/lib/sfx.test.js.
 export function roundEndCues(rows, rounds) {
-  const byNumber = numberedRounds(rounds);
+  const byNumber = roundsByNumber(rounds);
   const seen = new Set();
   const out = [];
   for (const row of rows || []) {
@@ -983,7 +975,7 @@ export function bombAnnouncerCues(rows, rounds) {
     [ACTION_KINDS.plant.complete]: 'bombpl',
     [ACTION_KINDS.defuse.complete]: 'bombdef',
   };
-  const byNumber = numberedRounds(rounds);
+  const byNumber = roundsByNumber(rounds);
   const seen = new Set();
   const out = [];
   for (const row of rows || []) {
@@ -1125,7 +1117,7 @@ function scorelineBefore(rounds, number) {
 // re-fire-per-crossing behaviour — loops included; only the jump path
 // consults the set.
 export function matchPointCues(rows, rounds) {
-  const byNumber = numberedRounds(rounds);
+  const byNumber = roundsByNumber(rounds);
   const seen = new Set();
   const out = [];
   for (const row of rows || []) {
@@ -1245,7 +1237,7 @@ export function decoyCuesInRange(cues, fromTick, toTick) {
 // lists the beep scheduler consumes, keyed by the PRE-BUCKETED landmark
 // buckets (landmarks.js drawBucket — no second classification here).
 export function c4BeepRows(rows) {
-  const out = { plants: [], explodes: [], defuses: [], roundEnds: [], roundStarts: [] };
+  const out = { plants: [], explodes: [], defuses: [], roundStarts: [] };
   for (const r of rows || []) {
     if (!r || !Number.isFinite(r.tick)) continue;
     switch (String(r.bucket || '')) {
@@ -1258,9 +1250,6 @@ export function c4BeepRows(rows) {
       case 'defuse':
         out.defuses.push(r);
         break;
-      case 'round':
-        out.roundEnds.push(r);
-        break;
       case 'start':
         out.roundStarts.push(r);
         break;
@@ -1271,8 +1260,8 @@ export function c4BeepRows(rows) {
 
 // c4BombAt — the bomb that is TICKING at `tick`: the last plant at or
 // before it, plus
-//   stop    — when beeping must STOP (defuse / detonation / round end /
-//             next round start / the 40 s timer): bombEndTick, THE
+//   stop    — when beeping must STOP (defuse / detonation / next round
+//             start / the 40 s timer): bombEndTick, THE
 //             planted-C4 termination rule from lib/replay/bomb.js — it
 //             is imported, never re-implemented here;
 //   fuseEnd — the detonation timeline the cadence is measured AGAINST:
@@ -1293,16 +1282,9 @@ export function c4BombAt(bombRows, tick, tr) {
     if (p && Number.isFinite(p.tick) && p.tick <= tick) plant = p;
   }
   if (!plant) return null;
-  const stop = bombEndTick(
-    plant,
-    tr,
-    bombRows.explodes,
-    bombRows.defuses,
-    bombRows.roundEnds,
-    bombRows.roundStarts,
-  );
+  const stop = bombEndTick(plant, tr, bombRows.explodes, bombRows.defuses, bombRows.roundStarts);
   if (!(tick < stop)) return null;
-  const fuseEnd = bombEndTick(plant, tr, bombRows.explodes, null, null, null);
+  const fuseEnd = bombEndTick(plant, tr, bombRows.explodes, null, null);
   return { plant, stop, fuseEnd, site: String(plant.site || '') };
 }
 

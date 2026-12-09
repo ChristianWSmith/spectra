@@ -560,65 +560,34 @@ test('voiceBloom: white bloom from the dot center — bounded, periodic, tick-pu
 // tick over pre-derived rows). Shot derivation (magAmmo steps, gun/freeze
 // filtering) is pinned by frontend/src/lib/bullets.test.js.
 
-test('killEndTick: the death X lives exactly as long as its round', () => {
+test('killEndTick: the death X lives until the next round_start; the round win is no cut', () => {
   const tr = 64;
   const kill = { round: 3, tick: 1000 };
-  const ends = [
-    { round: 2, tick: 900 }, // an earlier round's end — ignored
-    { round: 3, tick: 800 }, // before the kill — ignored
-    { round: 3, tick: 5000 }, // THE round end
-    { round: 4, tick: 9000 }, // a later round's end — ignored
-  ];
   const starts = [
     { round: 2, tick: 950 }, // before the kill — ignored
     { round: 4, tick: 6000 }, // the NEXT round's start
   ];
-  // no round_starts handed in → exactly the round_end rule (callers
-  // without them, and the pre-fix behavior, are unchanged)
-  assert.equal(killEndTick(kill, tr, ends), 5000);
-  assert.equal(killEndTick(kill, tr, ends, []), 5000);
-  // with round_starts the cutoff is the next round_start (the end of the
-  // post-round extra time), 6000 — past the round end at 5000…
-  assert.equal(killEndTick(kill, tr, ends, starts), 6000);
-  // …and a same-round round_end AFTER the next round's start is irrelevant
-  // (the only same-round end left here is 7000 > the 6000 start)
-  assert.equal(
-    killEndTick(kill, tr, [ends[0], ends[1], ends[3], { round: 3, tick: 7000 }], starts),
-    6000,
-  );
-  // only earlier/other-round round_ends → the next round_start (else the
-  // deliberately-long no-terminator fallback)
-  const fallback = 1000 + 180 * tr;
-  assert.equal(killEndTick(kill, tr, [ends[0], ends[1], ends[3]], starts), 6000);
-  assert.equal(killEndTick(kill, tr, [ends[0], ends[1], ends[3]], [{ round: 9, tick: 999 }]), fallback);
-  assert.equal(killEndTick(kill, tr, [ends[0], ends[1], ends[3]]), fallback);
-  assert.equal(killEndTick(kill, tr, [], []), fallback);
-  assert.equal(killEndTick(kill, tr, null, null), fallback);
+  assert.equal(killEndTick(kill, starts), 6000);
+  // no following start (the last round of the match) → no cut: the X runs to the last tick
+  assert.equal(killEndTick(kill, []), Infinity);
+  assert.equal(killEndTick(kill, null), Infinity);
+  assert.equal(killEndTick(kill, [{ round: 9, tick: 999 }]), Infinity);
   // invalid row → 0 (draw nothing)
-  assert.equal(killEndTick(null, tr, ends, starts), 0);
-  assert.equal(killEndTick({ round: 3 }, tr, ends, starts), 0);
+  assert.equal(killEndTick(null, starts), 0);
+  assert.equal(killEndTick({ round: 3 }, starts), 0);
 });
 
-test("killEndTick: a post-round_end kill (the C4 detonation) dies with the next round_start", () => {
-  const tr = 64;
-  // The golden demo's verified leak: the C4-detonation kill at tick
-  // 14963 is stamped round 2 but happens AFTER round 2's round_end
-  // (14930), so no same-round round_end could terminate it and the X
-  // survived on the +180 s fallback — visible through round 3.
+test('killEndTick: a post-round kill (the C4 detonation) dies with the next round_start', () => {
+  // The golden demo: the C4-detonation kill at tick 14963 is stamped round 2
+  // and happens AFTER round 2 was won (14930). The round owns every tick up
+  // to the next round's start, so the X clears there and nowhere earlier.
   const kill = { round: 2, tick: 14963 };
-  const ends = [
-    { round: 1, tick: 12000 },
-    { round: 2, tick: 14930 }, // BEFORE the kill — cannot terminate it
-  ];
   const starts = [
     { round: 2, tick: 13000 }, // round 2's own start — before the kill
     { round: 3, tick: 15200 }, // THE next round's start
   ];
-  const fallback = 14963 + 180 * tr;
-  assert.equal(killEndTick(kill, tr, ends), fallback); // the leak, unpinned
-  assert.equal(killEndTick(kill, tr, ends, starts), 15200); // fixed
-  // no round_starts loaded either (truncated feed) → still the fallback
-  assert.equal(killEndTick(kill, tr, ends, []), fallback);
+  assert.equal(killEndTick(kill, starts), 15200);
+  assert.equal(killEndTick(kill, []), Infinity);
 });
 
 // --- end-to-end draw over a recording 2D context ----------------------------
@@ -1465,7 +1434,7 @@ test('death X: gone AT the next round_start (the ribbon seek), a kill on the rou
   r.destroy();
 });
 
-test('planted C4: drawn before its cutoff, gone AT round_end / bomb_explode / the next round_start', () => {
+test('planted C4: drawn before its cutoff, gone AT bomb_explode / the next round_start; the win is no cut', () => {
   // The planted-marker mirror of the death-X regression above (drawDeaths
   // got both fixes first: the round_start terminator, commit 5b21c4f, and
   // the gone-AT-the-boundary test, commit 5dc0f93). The old drawBomb
@@ -1488,7 +1457,7 @@ test('planted C4: drawn before its cutoff, gone AT round_end / bomb_explode / th
   });
   const mk = (ev) => normalizeEvent(ev, {});
   r.setLandmarks([
-    // round 1: planted at 192, terminated by round 1's round_end (400)
+    // round 1: planted at 192, won at 400 (no cut), cut by round 2's start (450)
     mk({ id: 1, seq: 1, tick: 192, round: 1, kind: 'bomb_plant', posX: 50, posY: 50 }),
     mk({ id: 2, seq: 2, tick: 400, round: 1, kind: 'round_end' }),
     mk({ id: 3, seq: 3, tick: 450, round: 2, kind: 'round_start' }),
@@ -1496,8 +1465,8 @@ test('planted C4: drawn before its cutoff, gone AT round_end / bomb_explode / th
     mk({ id: 4, seq: 4, tick: 500, round: 2, kind: 'bomb_plant', posX: 60, posY: 60 }),
     mk({ id: 5, seq: 5, tick: 600, round: 2, kind: 'bomb_explode' }),
     mk({ id: 6, seq: 6, tick: 650, round: 3, kind: 'round_start' }),
-    // round 3: planted at 700 with NO round_end loaded — the next
-    // round's round_start (800) is its only cutoff (the leak case)
+    // round 3: planted at 700 — the next round's round_start (800) is its
+    // only cutoff (the last round of the fixture has no win cut either)
     mk({ id: 7, seq: 7, tick: 700, round: 3, kind: 'bomb_plant', posX: 70, posY: 70 }),
     mk({ id: 8, seq: 8, tick: 800, round: 4, kind: 'round_start' }),
   ]);
@@ -1515,16 +1484,17 @@ test('planted C4: drawn before its cutoff, gone AT round_end / bomb_explode / th
     return plantedRing(m).length;
   };
 
-  // --- the round_end cutoff ---------------------------------------------
+  // --- the win is no cutoff: the C4 keeps ticking through round_end ------
   assert.ok(at(200) > 0, 'drawn after the plant, before the round_end');
   assert.ok(at(399) > 0, 'still drawn the tick before the round_end');
-  assert.equal(at(400), 0, 'gone AT round_end — not one tick after it');
-  assert.equal(at(401), 0, 'and still gone a tick into the next frame');
+  assert.ok(at(400) > 0, 'the win at round_end does not cut the C4');
+  assert.ok(at(449) > 0, 'still drawn right up to the next round_start');
+  assert.equal(at(450), 0, 'gone AT the next round_start');
   // --- the bomb_explode cutoff ------------------------------------------
   assert.ok(at(550) > 0, "round 2's plant draws before its explosion");
   assert.equal(at(600), 0, 'gone AT the bomb_explode tick');
-  // --- the next round_start cutoff (no round_end loaded) -----------------
-  assert.ok(at(750) > 0, 'the no-round_end plant draws (the leak case)');
+  // --- the next round_start cutoff ----------------------------------------
+  assert.ok(at(750) > 0, 'the plant draws up to the next round_start');
   assert.equal(at(800), 0, 'gone AT the next round_start — never the 40 s fallback');
   // scrubbing back re-derives it (nothing sticky, like the death X)
   assert.ok(at(760) > 0, 'a backwards scrub redraws the marker');
@@ -7461,7 +7431,7 @@ test('kit windows come from the nearest-death evidence (not drops.js)', () => {
   const near = kitDrop(200, 100, 100, { attacker: '1' });
   const far = kitDrop(250, 600, 600, { attacker: '2' });
   const pickup = kitPick(500, 100, 100); // 400 ticks after buytime (400)
-  const h = kitHarness([kRs(0), near, far, pickup, kRe(1000)], {
+  const h = kitHarness([kRs(0), near, far, pickup, kRs(1000, 2)], {
     layers: { kits: true },
     buyEnds: new Map([[1, 400]]),
   });
@@ -7478,9 +7448,9 @@ test('kit windows come from the nearest-death evidence (not drops.js)', () => {
     'the survivor is the FAR drop',
   );
 
-  // Round-end cleanup, then a backward scrub re-derives (nothing sticky).
-  assert.equal(kitBody(dropSeek(h, 999)).length, 1, 'the far drop holds to the round end');
-  assert.equal(kitBody(dropSeek(h, 1000)).length, 0, 'gone AT the round_end tick');
+  // Next-round cleanup, then a backward scrub re-derives (nothing sticky).
+  assert.equal(kitBody(dropSeek(h, 999)).length, 1, 'the far drop holds to the next round');
+  assert.equal(kitBody(dropSeek(h, 1000)).length, 0, 'gone AT the next round_start tick');
   assert.equal(kitBody(dropSeek(h, 300)).length, 2, 'a backwards scrub re-derives both');
   h.r.destroy();
 });
@@ -7488,21 +7458,21 @@ test('kit windows come from the nearest-death evidence (not drops.js)', () => {
 test('a kit BUY inside buytime never terminates a drop', () => {
   // Same position, same round — but the pickup lands INSIDE the round's
   // buytime (ended 600), so it is a purchase and must leave the drop.
-  const rows = [kRs(0), kitDrop(200, 100, 100), kitPick(500, 100, 100), kRe(1000)];
+  const rows = [kRs(0), kitDrop(200, 100, 100), kitPick(500, 100, 100), kRs(1000, 2)];
   const h = kitHarness(rows, { layers: { kits: true }, buyEnds: new Map([[1, 600]]) });
   assert.equal(kitBody(dropSeek(h, 500)).length, 1, 'still on the ground at the buy');
-  assert.equal(kitBody(dropSeek(h, 999)).length, 1, '…all the way to the round end');
-  assert.equal(kitBody(dropSeek(h, 1000)).length, 0, 'gone AT round_end');
+  assert.equal(kitBody(dropSeek(h, 999)).length, 1, '…all the way to the next round');
+  assert.equal(kitBody(dropSeek(h, 1000)).length, 0, 'gone AT the next round_start');
   h.r.destroy();
 });
 
 test('KIT_MATCH_MAX: a far pickup never claims a drop', () => {
   // 5000 wu away — past the 4096 hard filter, so the drop stays even
   // though the pickup is the only candidate and well after buytime.
-  const rows = [kRs(0), kitDrop(200, 100, 100), kitPick(500, 5100, 100), kRe(1000)];
+  const rows = [kRs(0), kitDrop(200, 100, 100), kitPick(500, 5100, 100), kRs(1000, 2)];
   const h = kitHarness(rows, { layers: { kits: true }, buyEnds: new Map([[1, 400]]) });
-  assert.equal(kitBody(dropSeek(h, 500)).length, 1, 'unmatched → the drop stays to round end');
-  assert.equal(kitBody(dropSeek(h, 1000)).length, 0, '…and still cleans up at round_end');
+  assert.equal(kitBody(dropSeek(h, 500)).length, 1, 'unmatched → the drop stays to the next round');
+  assert.equal(kitBody(dropSeek(h, 1000)).length, 0, '…and still cleans up at the next round_start');
   h.r.destroy();
 });
 
@@ -8556,16 +8526,15 @@ test('the planted bomb frames only inside bombEndTick: framed in-window and AT t
   const teardown = smartClock();
   t.after(teardown);
   headlessGlobals();
-  // Plant at 192; round 1's round_end at 400 is its ONLY terminator
-  // (no bomb_explode / bomb_defuse / round_start rows → bombEndTick =
-  // 400), so the window is [192, 400] INCLUSIVE — the deliberate
-  // `tick <= end` at smartTarget, whose comment contrasts it with
-  // drawBomb's `>=` rule (the MARKER is already gone AT 400 — pinned by
-  // the planted-C4 boundary test above; this is the CAMERA keeping the
-  // blast framed for that last tick).
+  // Plant at 192; round 2's round_start at 400 is its ONLY cutoff (no
+  // bomb_explode / bomb_defuse rows → bombEndTick = 400), so the window
+  // is [192, 400] INCLUSIVE — the deliberate `tick <= end` at smartTarget,
+  // whose comment contrasts it with drawBomb's `>=` rule (the MARKER is
+  // already gone AT 400 — pinned by the planted-C4 boundary test above;
+  // this is the CAMERA keeping the blast framed for that last tick).
   const rows = [
     { id: 1, seq: 1, tick: 192, round: 1, kind: 'bomb_plant', posX: 90, posY: 90, posZ: 0 },
-    { id: 2, seq: 2, tick: 400, round: 1, kind: 'round_end' },
+    { id: 2, seq: 2, tick: 400, round: 2, kind: 'round_start' },
   ];
   const baseH = smartHarness(); // control: the same players, no rows
   const base = baseH.at(401, { bomb: [90, 90] });
