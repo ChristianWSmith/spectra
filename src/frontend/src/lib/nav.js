@@ -468,7 +468,7 @@ export const NAV_ACTIONS = [
   },
   {
     label: 'Match',
-    icon: 'codicon-history', // "return to where you were": this tab goes back to the last match view
+    icon: 'codicon-vm', // this tab goes back to the last match view
     hash: '/library', // fallback only — the live target is the remembered hash (see above)
     memory: 'gate',
     family: MATCH_FAMILY,
@@ -493,7 +493,7 @@ export const NAV_ACTIONS = [
     // button still returns to the list, profileBackTarget).
     active: (r) => PROFILE_FAMILY.has(r.name),
   },
-  { label: 'Metric builder', icon: 'codicon-wand', hash: '/builder', active: (r) => r.name === 'builder' },
+  { label: 'Metric builder', icon: 'codicon-symbol-operator', hash: '/builder', active: (r) => r.name === 'builder' },
   // The Reports builder authors report templates (its own top-level
   // route — see router.js: NOT a /reports sub-path). Single-route action,
   // so — like Builder and the SQL console — it carries NO `memory`
@@ -510,11 +510,11 @@ export const NAV_ACTIONS = [
   // action: no `memory` field, always enabled, like Reports builder.
   {
     label: 'Component builder',
-    icon: 'codicon-symbol-class',
+    icon: 'codicon-layout',
     hash: '/componentbuilder',
     active: (r) => r.name === 'componentbuilder',
   },
-  { label: 'SQL console', icon: 'codicon-terminal', hash: '/sql', active: (r) => r.name === 'sql' },
+  { label: 'SQL console', icon: 'codicon-database', hash: '/sql', active: (r) => r.name === 'sql' },
   {
     label: 'Settings',
     icon: 'codicon-settings-gear',
