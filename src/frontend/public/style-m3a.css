@@ -796,6 +796,7 @@
 .heat-float {
   position: relative;
   flex: 0 0 auto;
+  margin-left: auto; /* right even without the hint, or wrapped under it */
   display: flex;
   flex-direction: column;
   align-items: flex-end;
