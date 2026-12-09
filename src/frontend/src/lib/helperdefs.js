@@ -368,7 +368,7 @@ export { DEATH_STOPS, HEAT_STOPS, rampCss, signedRampCss } from './heatramp.js';
 export { loadMapPack } from './components/mapxform.js';
 export { zoneOutlines } from './components/zonefootprint.js';
 export { runWork } from './workstate.svelte.js';
-export { entryLoopSpanAround } from './nav.js';
+export { LAST_TICK, entryLoopSpanAround } from './nav.js';
 export { KILL_TAG_DIST_DEF, KILL_TAG_KIND_TITLES } from './definitions.js';
 export { MATCH_TABS, matchTabSlug } from './router.js';
 export { S };

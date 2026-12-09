@@ -1036,6 +1036,20 @@ check(
   );
 }
 {
+  // The last round's ▶ loops to the demo's last tick: the end is -1, never a tick.
+  globalThis.__nav = [];
+  rowsOf(table).at(-1)
+    ?.querySelector('td:first-child button')
+    ?.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+  await sleep();
+  const lastNav = (globalThis.__nav || []).slice();
+  check(
+    'the last round’s ▶ loops from its start to -1 (the demo’s last tick)',
+    lastNav.length === 1 && /[?&]loop=\d+,-1(&|$)/.test(lastNav[0]),
+    JSON.stringify(lastNav),
+  );
+}
+{
   globalThis.__nav = [];
   rowsOf(table)[0]
     ?.querySelector('.econ-rd')
