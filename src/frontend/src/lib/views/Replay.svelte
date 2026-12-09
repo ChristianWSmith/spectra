@@ -39,7 +39,13 @@
   import { rangesForPlayer } from '../replay/encounterwindows.js';
   import { radarShowsSlot } from '../replay/teamhide.js';
   import { contentNoticeText } from '../content.js';
-  import { createRenderer, sideFromFlags, hudTeamNames, hudTeamSlots } from '../replay/renderer.js';
+  import {
+    createRenderer,
+    sideFromFlags,
+    columnSideFromFlags,
+    hudTeamNames,
+    hudTeamSlots,
+  } from '../replay/renderer.js';
   import {
     CATEGORIES,
     categoryById,
@@ -1451,14 +1457,21 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // back to the final side only when NO member's frame carries side
   // bits — the renderer's documented fallback (dead frames / unassigned
   // teams report 0, and the final-side table is all there is).
+  // A dead team (every member's frames carry side bits 0) walks back to
+  // the last frame that carries bits, bounded at the current round's
+  // start: the round's opening frames have every member alive, so the
+  // walk finds the half's side without ever reaching the final side.
   function columnSideAt(slots, frame) {
-    for (const s of slots) {
+    const flagsList = slots.map((s) => {
       const slotData = data && data.slots && data.slots[s];
-      if (slotData && slotData.flags && frame >= 0 && frame < slotData.flags.length) {
-        const cur = sideFromFlags(slotData.flags[frame]); // bits only
-        if (cur) return cur; // a member with payload this frame speaks for the team
-      }
-    }
+      return slotData && slotData.flags ? slotData.flags : null;
+    });
+    let floor = 0;
+    const tick = data && data.ticks ? data.ticks[frame] : undefined;
+    const round = Number.isFinite(tick) ? roundAtTick(rounds, tick) : null;
+    if (round && Number.isFinite(round.startTick)) floor = engine ? engine.frameForTick(round.startTick) : 0;
+    const cur = columnSideFromFlags(flagsList, frame, floor);
+    if (cur) return cur;
     for (const s of slots) {
       const fin = players[s] && players[s].side;
       if (fin) return fin;
@@ -1949,9 +1962,14 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // selection can never be clobbered by an unchanged param.
   $effect(() => {
     const slot = followSlot;
-    if (!ready || !engine) return;
-    const want = slot >= 0 && players[slot] ? slot : null;
-    if (engine.state.followSlot !== want) engine.setFollow(want);
+    // engine.setFollow emits onChange synchronously (→ setHud → draw): its
+    // reads must not subscribe this effect, so only the follow intent and
+    // the roster are tracked.
+    untrack(() => {
+      if (!ready || !engine) return;
+      const want = slot >= 0 && players[slot] ? slot : null;
+      if (engine.state.followSlot !== want) engine.setFollow(want);
+    });
   });
 
   // Release the follow camera AND drop ?follow= from the route (entry
@@ -1997,22 +2015,36 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // fixed box; resize draws engine state even while paused, and the
   // ResizeObserver covers every later size change) — the canvas must
   // never go blank.
+  // The effect's ONLY tracked read is `active`. Everything below runs
+  // inside untrack: engine.play()/pause() and renderer.resize()/draw()
+  // call back synchronously (onChange → setHud → draw → the presence and
+  // side callbacks, which read $state), and any of those reads would
+  // otherwise subscribe this effect to the match's live state. A
+  // transition is acted on once: lastActive is plain (non-reactive)
+  // memory of the last value applied, so a re-run with the same value
+  // does nothing.
+  let lastActive = null;
   $effect(() => {
-    if (active) {
-      const resume = untrack(() => wasPlaying);
-      wasPlaying = false;
-      if (resume) engine?.play();
-      const h = untrack(() => uiHud);
-      renderer?.setOverlayLayers({ hud: h.score, feed: h.feed, chat: h.chat }); // the user's per-element flags survive the round trip
-      renderer?.setOverlaysVisible(true); // master = active (expanded)
+    const on = active;
+    untrack(() => {
+      if (on === lastActive) return;
+      lastActive = on;
+      if (on) {
+        const resume = wasPlaying;
+        wasPlaying = false;
+        if (resume) engine?.play();
+        const h = uiHud;
+        renderer?.setOverlayLayers({ hud: h.score, feed: h.feed, chat: h.chat }); // the user's per-element flags survive the round trip
+        renderer?.setOverlaysVisible(true); // master = active (expanded)
+        renderer?.resize();
+        return;
+      }
+      loopOpen = speedOpen = camOpen = followOpen = volOpen = catsOpen = uiOpen = false;
+      wasPlaying = shouldResumeOnReturn(!!engine, engine?.state.playing === true);
+      if (engine?.state.playing) engine.pause();
+      renderer?.setOverlaysVisible(false); // the dock shows the world only
       renderer?.resize();
-      return;
-    }
-    loopOpen = speedOpen = camOpen = followOpen = volOpen = catsOpen = uiOpen = false;
-    wasPlaying = shouldResumeOnReturn(!!engine, engine?.state.playing === true);
-    if (engine?.state.playing) engine.pause();
-    renderer?.setOverlaysVisible(false); // the dock shows the world only
-    renderer?.resize();
+    });
   });
 
   // --- Keep-alive entry seed (entry-once PER DISTINCT SEED) -----------------
@@ -2054,17 +2086,22 @@ import { copyText as copyClipboard } from '../clipboard.js';
   $effect(() => {
     const seed = entrySeed(query, rounds);
     if (!engine) return; // load still in flight: startEngine applies + records the mount seed
-    const plan = untrack(() => entrySeedPlan(appliedSeed, seed));
-    // The same loop-start landing rule as startEngine (the two appliers
-    // must agree): a seed carrying both promises seeks to the LOOP's
-    // start; a tick-only seed seeks itself; a loop-only seed (applySeek
-    // false) seeks nothing at all.
-    if (plan.applySeek) engine.seekTick(seed.loop != null ? seed.loop.from : seed.seek);
-    if (plan.applyLoop) {
-      engine.setLoopTicks(seed.loop.from, seed.loop.to);
-      engine.setLoopEnabled(true);
-    }
-    appliedSeed = seed;
+    // Only `query` and `rounds` (via entrySeed above) are tracked. The seek
+    // and loop calls emit onChange synchronously (→ setHud → draw), so they
+    // run untracked; entrySeedPlan dedups identical seeds.
+    untrack(() => {
+      const plan = entrySeedPlan(appliedSeed, seed);
+      // The same loop-start landing rule as startEngine (the two appliers
+      // must agree): a seed carrying both promises seeks to the LOOP's
+      // start; a tick-only seed seeks itself; a loop-only seed (applySeek
+      // false) seeks nothing at all.
+      if (plan.applySeek) engine.seekTick(seed.loop != null ? seed.loop.from : seed.seek);
+      if (plan.applyLoop) {
+        engine.setLoopTicks(seed.loop.from, seed.loop.to);
+        engine.setLoopEnabled(true);
+      }
+      appliedSeed = seed;
+    });
   });
 
   // teardown releases the engine/input/observer without marking the view dead
@@ -3084,7 +3121,9 @@ import { copyText as copyClipboard } from '../clipboard.js';
     const on = theater;
     const body = bodyEl;
     void active;
-    syncSideInsets();
+    // syncSideInsets → renderer.setSideInsets draws when a inset changed;
+    // that draw's callbacks must not subscribe this effect.
+    untrack(() => syncSideInsets());
     if (!on || !body) return;
     const cardObs = new ResizeObserver(() => syncSideInsets());
     for (const col of body.children) {

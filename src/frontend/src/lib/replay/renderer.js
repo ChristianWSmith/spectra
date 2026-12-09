@@ -536,6 +536,35 @@ export function sideFromFlags(flagsByte, finalSide = '') {
   return (b === 1 ? 't' : b === 2 ? 'ct' : '') || finalSide || '';
 }
 
+// columnSideFromFlags(flagsList, frame, floor) — the team's side AT
+// `frame` read from its members' per-frame bits (bits only, no final
+// side: the caller owns that fallback). flagsList is one flags array per
+// member (null for an unknown slot). A dead member's frames carry side
+// bits 0, so when EVERY member is dead the frame itself says nothing:
+// walk back frame by frame (never before `floor`, the current round's
+// start frame) and take the most recent frame where any member carries
+// bits. If the round window holds none, the walk reopens to the whole
+// stream (floor 0) before giving up. Returns '' when no bits exist at
+// all, which is the caller's cue to use the final side.
+export function columnSideFromFlags(flagsList, frame, floor = 0) {
+  const lists = (flagsList || []).filter((f) => f && f.length);
+  if (!lists.length || !Number.isInteger(frame)) return '';
+  const top = Math.min(frame, Math.max(...lists.map((f) => f.length)) - 1);
+  const scan = (lo) => {
+    for (let f = top; f >= lo; f--) {
+      for (const flags of lists) {
+        if (f < flags.length) {
+          const side = sideFromFlags(flags[f]);
+          if (side) return side;
+        }
+      }
+    }
+    return '';
+  };
+  const lo = Number.isInteger(floor) && floor > 0 ? floor : 0;
+  return scan(lo) || (lo > 0 ? scan(0) : '');
+}
+
 // aliveCountsBySide — THE per-side alive tally behind the score box's
 // flank counts. `entries` is one {alive, side} per slot at the playhead
 // (side = sideAtFrame, the canonical rule). A dead slot, or one whose
@@ -1699,15 +1728,22 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     cam.fit = Number.isFinite(s) && s > 0 ? s : 1;
   }
 
+  // resize() refits the camera only on a real CSS-size change (or the first
+  // sizing): fit() puts the smart camera back on the whole map, so a
+  // spurious resize with an unchanged stage must not zoom out. The backing
+  // store and the repaint still run every time.
   function resize() {
     dpr = window.devicePixelRatio || 1;
+    const prevW = cssW;
+    const prevH = cssH;
     cssW = canvas.clientWidth;
     cssH = canvas.clientHeight;
+    const sizeChanged = !prevW || !prevH || cssW !== prevW || cssH !== prevH;
     canvas.width = Math.max(1, Math.round(cssW * dpr));
     canvas.height = Math.max(1, Math.round(cssH * dpr));
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     chatFitCache.clear(); // the stage width is half of every cache key
-    fit();
+    if (sizeChanged) fit();
     draw();
   }
 
