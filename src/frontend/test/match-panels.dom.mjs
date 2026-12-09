@@ -989,7 +989,7 @@ check('the team blocks: CT (Alice, Alpha, Bravo), T (Charlie, Delta), no side (E
   JSON.stringify(teamHeads) === JSON.stringify([['Name', 1], ['Alpha Squad', 3], ['team_Charlie', 2], ['Other', 1]]), JSON.stringify(teamHeads));
 const groupHeads = [...root.querySelectorAll('tbody tr.group-head th')].map((th) => text(th));
 check('the metric groups in order: Thrown, Effect and Waste at death', JSON.stringify(groupHeads) === JSON.stringify(['Thrown', 'Effect', 'Waste at death']), groupHeads.join('|'));
-const UTIL_COLS = ['Flashes thrown', 'Smokes thrown', 'HE thrown', 'Molotovs and incendiaries thrown', 'Decoys thrown', 'Grenades thrown',
+const UTIL_COLS = ['Flashes thrown', 'Smokes thrown', 'HE thrown', 'Fire thrown', 'Decoys thrown', 'Grenades thrown',
   'Flash success %', 'Enemies blinded per flash', 'Enemy blind time per flash (s)', 'Blind kills', 'Flash assists',
   'HE damage per HE', 'Utility damage dealt', 'Blind time (ms)', 'Times flashed', 'Unused smoke at death', 'Unused HE at death', 'Unused molotov at death',
   'Unused incendiary at death', 'Unused decoy at death', 'Unused utility at death'];
@@ -1005,7 +1005,7 @@ const cellOf = (name, label) => {
   return tr ? text(tr.children[playerHeads.indexOf(name) + 1]) : undefined;
 };
 check('Alpha: the thrown counts are the stored counts',
-  cellOf('Alpha', 'Flashes thrown') === '5' && cellOf('Alpha', 'Smokes thrown') === '4' && cellOf('Alpha', 'Molotovs and incendiaries thrown') === '2',
+  cellOf('Alpha', 'Flashes thrown') === '5' && cellOf('Alpha', 'Smokes thrown') === '4' && cellOf('Alpha', 'Fire thrown') === '2',
   JSON.stringify(cellOf('Alpha', 'Flashes thrown')));
 check('Alpha: the effect values are formatted by their kind',
   cellOf('Alpha', 'Flash success %') === '60%' && cellOf('Alpha', 'Enemies blinded per flash') === '1.40',

@@ -1,7 +1,7 @@
 <script>
   import { DataTable, PendingDot, ProfileLink, KindFilter, EmptyNote, openRow, CONTROL_SELECTOR } from 'spectra/helpers';
   import { groupBy, playerTeamClass, plural, S, throwChips, dirGlyph, setposCommand, copyText, kindMix, toggleIn, filterSummary, parseJsonArray, replayAround } from 'spectra/helpers';
-  import { matchTab } from 'spectra/helpers';
+  import { matchTab, utilKindLabel } from 'spectra/helpers';
   import {
     DASH,
     fmtMs,
@@ -51,7 +51,9 @@
   // and shown). The checked kinds are the match's kinds less those.
   const kindOff = $derived(Array.isArray(filt.kindOff) ? filt.kindOff : []);
   const kinds = $derived(kindOptions.filter((k) => !kindOff.includes(k)));
-  const kindSummary = $derived(filterSummary(kindOptions, kinds, S.utility.allKinds, S.utility.noKinds));
+  const kindSummary = $derived(
+    filterSummary(kindOptions.map(utilKindLabel), kinds.map(utilKindLabel), S.utility.allKinds, S.utility.noKinds),
+  );
   const toggleKind = (k) => update({ kindOff: toggleIn(kindOff, k) });
 
   const filtered = $derived(
@@ -128,6 +130,7 @@
         summary={kindSummary}
         label={S.utility.colKind}
         ontoggle={toggleKind}
+        labelOf={utilKindLabel}
         hostClass="util-kind-host"
         panelClass="util-kind-pop"
       />
@@ -184,7 +187,7 @@
             <td>
               <span class="util-mix">
                 {#each kindMix(list) as [k, n] (k)}
-                  <span class="chip util-kind {k}">{k} {n}</span>
+                  <span class="chip util-kind {k}">{utilKindLabel(k)} {n}</span>
                 {/each}
               </span>
             </td>
@@ -221,7 +224,7 @@
                             <span class="codicon codicon-play"></span>
                           </button>
                         </td>
-                        <td><span class="chip util-kind {r.kind}">{r.kind}</span></td>
+                        <td><span class="chip util-kind {r.kind}">{utilKindLabel(r.kind)}</span></td>
                         <td>
                           <ProfileLink
                             steam={r.thrower}

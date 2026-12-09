@@ -134,7 +134,7 @@ var matchUtilitySummary = []struct {
 		{"match_flashes_thrown", "Flashes thrown", "int"},
 		{"match_smokes_thrown", "Smokes thrown", "int"},
 		{"match_he_thrown", "HE thrown", "int"},
-		{"match_molotovs_thrown", "Molotovs thrown", "int"},
+		{"match_molotovs_thrown", "Fire thrown", "int"},
 		{"match_decoys_thrown", "Decoys thrown", "int"},
 		{"match_util_nades", "Grenades thrown", "int"},
 	}},

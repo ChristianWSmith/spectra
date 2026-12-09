@@ -29,15 +29,23 @@ export const HEAT_KINDS = [
   ...HEAT_GRENADE_DET_KINDS,
 ];
 
-// Display names for the grenade types — "molotov" says both spellings
-// because the type IS both (Molotov ≡ Incendiary).
+// Display names for the grenade types — "molotov" is the union the
+// player calls "fire" (Molotov ≡ Incendiary, one stored kind).
 const TYPE_LABELS = {
   he: 'HE',
   flash: 'Flash',
   smoke: 'Smoke',
-  molotov: 'Molotov/Incendiary',
+  molotov: 'Fire',
   decoy: 'Decoy',
 };
+
+// utilKindLabel — the lowercase chip/filter text for a stored utility kind
+// (the utility log's kind chips and kind filter), read from TYPE_LABELS so
+// the grenade names have one spelling: "molotov" reads "fire", "he" reads
+// "he". A kind not listed here passes through verbatim.
+export function utilKindLabel(kind) {
+  return (TYPE_LABELS[kind] ?? kind).toLowerCase();
+}
 
 // Display names for the core kinds — TITLE CASE selector text (the
 // dropdown reads as English, not raw ids). An id not listed here passes
