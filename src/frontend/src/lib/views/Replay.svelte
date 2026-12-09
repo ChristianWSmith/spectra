@@ -93,7 +93,7 @@
   import { replayStages, onReplayPreloadProgress, dropRejectedReplayPreload } from '../replay/preload.js';
   import { progressive } from '../progressive.js';
   import { loadIconManifest, preloadIcons } from '../replay/icons.js';
-  import { frameProbe } from '../replay/frameprobe.js';
+  import { frameProbe, probeTimed } from '../replay/frameprobe.js';
   import {
     AUDIO_VOL_DEFAULT,
     FOOTSTEPS_VOL_DEFAULT,
@@ -611,7 +611,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // a stale answer that lands after the filter changed.
   function pullFeed(f, job, offset, append, my) {
     return runFeedJob(id, f, job, offset)
-      .then((page) => {
+      .then((page) => probeTimed('feed.commit', () => {
         if (my !== gen) return;
         const prev = feedPages[job.key];
         feedPages = {
@@ -622,7 +622,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
             hasMore: page.hasMore,
           },
         };
-      })
+      }))
       .catch((e) => {
         if (my === gen) feedError = errText(e);
       });
@@ -1574,12 +1574,12 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // still returns a fresh Map every evaluation, so every card re-renders.
   const statsCursor = createLiveStatsCursor();
   const statsBySteam = $derived(
-    liveStatsIncremental(statsCursor, drawNorm, {
+    probeTimed('derive.statsBySteam', () => liveStatsIncremental(statsCursor, drawNorm, {
       rounds,
       tick: uiTick,
       sideAt: sideAtTick,
       steamIds: players.map((p) => (p && p.steamId != null ? String(p.steamId) : '')),
-    }),
+    })),
   );
 
   // The renderer's speaking callback — STABLE identity (the renderer
@@ -1713,7 +1713,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // TeamColumn's keyed each-block simply renders one card fewer (and one
   // more on a reconnect) — no placeholder card, no unmounted-then-
   // remounted row.
-  const cardColumns = $derived.by(() => {
+  const cardColumns = $derived.by(() => probeTimed('derive.cardColumns', () => {
     const frame = uiFrame;
     const tick = uiTick;
     const build = (slots, col) =>
@@ -1777,7 +1777,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
           };
         });
     return { left: build(cardGroups.left, 'left'), right: build(cardGroups.right, 'right') };
-  });
+  }));
 
   // --- Camera mode (ONE dropdown: 'smart' | 'free' | 'follow') --------------
   // 'smart' (the DEFAULT) keeps every alive player + the active bomb on
@@ -2651,8 +2651,10 @@ import { copyText as copyClipboard } from '../clipboard.js';
     // position ticks + rounds already loaded. deriveBullets(null, …)
     // yields [] — always push, so a match without a state stream clears
     // any rows from a previous push. The sfx engine gets the SAME rows.
-    renderer.setBullets(
-      deriveBullets(stateIndex, { ticks: data.ticks, rounds, tickRate: meta?.tickRate }),
+    probeTimed('bullets.render', () =>
+      renderer.setBullets(
+        deriveBullets(stateIndex, { ticks: data.ticks, rounds, tickRate: meta?.tickRate }),
+      ),
     );
     // (The decoy plan rides pushWorldToRenderer above — the SAME
     // derivation for both consumers, engine exists now so resolveFrame
@@ -2677,7 +2679,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
     renderer.setOverlayLayers({ hud: uiHud.score, feed: uiHud.feed, chat: uiHud.chat });
     renderer.setTrails(uiTrails); // the overlays popover's trails row (off by default)
     renderer.setOverlaysVisible(active);
-    offChange = engine.onChange((st) => {
+    offChange = engine.onChange((st) => probeTimed('onChange.total', () => {
       uiFrame = st.frame;
       uiTick = st.tick;
       uiPlaying = st.playing;
@@ -2703,13 +2705,19 @@ import { copyText as copyClipboard } from '../clipboard.js';
       }
       // setHud carries the score/round payload AND redraws (one draw per
       // engine change — it replaces the plain draw() that lived here).
-      renderer.setHud(hudFor(st.tick));
+      probeTimed('onChange.hud', () => renderer.setHud(hudFor(st.tick)));
       if (recState === 'recording') {
         const done = Math.min(recLenSec, Math.max(0, (st.tick - recStartTick) / recTickRate));
         recElapsed = Math.max(recElapsed, done);
       }
       if (recState === 'recording' && recEndFrame >= 0 && st.frame >= recEndFrame) stopClip();
-    });
+      // svelte.flush: the DOM patch Svelte schedules for this change. Queued
+      // after the state writes above, so it runs once the flush has drained.
+      if (frameProbe.enabled) {
+        const tf = performance.now();
+        queueMicrotask(() => frameProbe.mark('svelte.flush', performance.now() - tf));
+      }
+    }));
     input = attachReplayInput({
       canvas: canvasEl,
       engine,
@@ -2795,7 +2803,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
     // EARLIER (load()'s prime — inside the opening click's activation
     // window) and is adopted here through audioContext.
     const startedEngine = engine;
-    loadSoundManifest().then((sm) => {
+    loadSoundManifest().then((sm) => probeTimed('sfx.ctor', () => {
       if (!live || engine !== startedEngine || sfx || !sm) return;
       if (!sm.count) {
         closePrimeContext(); // no sounds → the primed context is never adopted
@@ -2822,8 +2830,10 @@ import { copyText as copyClipboard } from '../clipboard.js';
       // Gun cues: bullets.js' ONE derivation of the state stream (the
       // renderer's tracers read the same rows) — guns-only and
       // freeze-filtered upstream, so the sound engine just plays them.
-      sfx.setBullets(
-        deriveBullets(stateIndex, { ticks: data.ticks, rounds, tickRate: meta?.tickRate }),
+      probeTimed('sfx.bullets', () =>
+        sfx.setBullets(
+          deriveBullets(stateIndex, { ticks: data.ticks, rounds, tickRate: meta?.tickRate }),
+        ),
       );
       sfx.setVolume(uiGunsVol);
       sfx.setUtilityVolume(uiUtilVol);
@@ -2838,7 +2848,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
       sfx.setMuted('c4', uiC4Muted);
       sfx.setMuted('announcer', uiAnnouncerMuted);
       sfx.setMuted('footsteps', uiStepsMuted);
-    });
+    }));
     // Entry position rides the URL — durable and deep-linkable.
     // entrySeed is the ONE resolution (nav.entrySeed → entrySeekTick):
     // ?tick= is the only position SOURCE — the round scope
@@ -2901,7 +2911,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
     //     played") and starts it;
     //   user returns FIRST → active is already true here, so the play
     //     lands exactly like a fresh entry.
-    if (active) engine.play();
+    if (active) probeTimed('engine.play', () => engine.play());
   }
 
   function togglePlay() {

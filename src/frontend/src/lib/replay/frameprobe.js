@@ -610,5 +610,18 @@ function installLongTaskTally(probe) {
 //   .showHud = false   (hide the ?probe=1 strip; see probeEnabled) /
 //   .rasterEvery = 0   (disable the raster split; = 15 samples denser)
 export const frameProbe = createFrameProbe();
+
+// probeTimed(name, fn) — run fn and record its synchronous duration as one
+// timed mark. Disabled = a plain call (no clock read). Returns fn's value;
+// exceptions propagate (the mark is still recorded).
+export function probeTimed(name, fn) {
+  if (!frameProbe.enabled) return fn();
+  const t0 = performance.now();
+  try {
+    return fn();
+  } finally {
+    frameProbe.mark(name, performance.now() - t0);
+  }
+}
 installLongTaskTally(frameProbe);
 globalThis.__spectraFrameProbe = frameProbe;

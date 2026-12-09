@@ -133,7 +133,7 @@ import { GST_AUDIO_HINT } from './audio.js';
 // THE resume retry (gesture listeners + the RESUME_MS race) — shared
 // with replay/audio.js; see audioresume.js's header.
 import { createResumeRetry } from './audioresume.js';
-import { frameProbe } from './frameprobe.js';
+import { frameProbe, probeTimed } from './frameprobe.js';
 import { loadSoundManifest } from './soundmanifest.js';
 import { soundBank } from './soundbank.js';
 
@@ -1565,7 +1565,7 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
   let prevTick = null;
   let lastPlaying = false; // play-START edge → one silent resume retry
 
-  const offChange = engine.onChange(onEngineChange);
+  const offChange = engine.onChange((st) => probeTimed('sfx.onEngineChange', () => onEngineChange(st)));
 
   function fail(msg) {
     if (reported || destroyed) return;
