@@ -1605,17 +1605,17 @@ check(
 );
 const miniView = ruleBody('.rp-keepalive-mini .replay-view {');
 check(
-  'the dock override still fixes the collapsed panel (220px / 100% / margin 0)',
+  'the dock override still fixes the collapsed panel (mini height var, 220px floor / 100% / margin 0)',
   !!miniView &&
-    /height:\s*220px/.test(miniView) &&
+    /height:\s*var\(--rp-mini-h,\s*220px\)/.test(miniView) &&
     /width:\s*100%/.test(miniView) &&
     /margin:\s*0/.test(miniView),
   miniView ? miniView.trim() : 'dock rule not found',
 );
 check(
-  'the dock wrapper still fixes the 320px box the 100% resolves against',
-  /width:\s*320px/.test(ruleBody('.rp-keepalive.rp-keepalive-mini {') || ''),
-  'no width:320px on .rp-keepalive.rp-keepalive-mini',
+  'the dock wrapper still fixes the sized box the 100% resolves against (mini width var, 320px floor)',
+  /width:\s*var\(--rp-mini-w,\s*320px\)/.test(ruleBody('.rp-keepalive.rp-keepalive-mini {') || ''),
+  'no width:var(--rp-mini-w, 320px) on .rp-keepalive.rp-keepalive-mini',
 );
 const mediaBlock = /@media \(max-width: 1000px\) \{[\s\S]*?\.replay-view \{[^}]*\}/.exec(css);
 check(
