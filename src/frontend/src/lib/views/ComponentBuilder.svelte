@@ -43,6 +43,7 @@
   //   * delete is for your components only, and the service refuses it
   //     while a placement references the component, naming the places.
   import * as S from '../strings/index.js';
+  import ConfirmDialog from '../components/ConfirmDialog.svelte';
   import {
     listComponents,
     saveComponent,
@@ -450,8 +451,18 @@
     }
   }
 
+  // The one confirmation modal (ConfirmDialog.svelte) gates every component
+  // delete; cancel, Escape and a backdrop click leave the component untouched.
+  let confirmDlg = $state(null);
+
   async function remove(name) {
     actionError = '';
+    const ok = await confirmDlg?.ask({
+      title: S.componentbuilder.deleteConfirmTitle,
+      message: S.fill(S.componentbuilder.deleteConfirmMessage, { name }),
+      confirmLabel: S.componentbuilder.deleteConfirmLabel,
+    });
+    if (!ok) return;
     try {
       await deleteComponent(name);
       if (form.original === name) newComponent();
@@ -873,6 +884,8 @@
     </div>
   </div>
 </div>
+
+<ConfirmDialog bind:this={confirmDlg} />
 
 <style>
   /* The builders share one list column width; the list fills the view height and its rows scroll. */

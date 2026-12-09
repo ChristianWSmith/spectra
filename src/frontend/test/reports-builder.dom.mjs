@@ -15,7 +15,9 @@ import { copyClosure } from './copy-closure.mjs';
 //      chip's title, no delete anywhere) and plugin rows fork on save
 //      (payload id "") — the metric editor's rule;
 //   F. delete is the user-row control, bottom-LEFT in the actions line
-//      while Save stays right (Preview lives in the preview card);
+//      while Save stays right (Preview lives in the preview card); every
+//      delete asks first (ConfirmDialog) — cancel, Escape and a backdrop
+//      click send nothing;
 //   G. create flow: New → an empty editor → Save sends id "" and the
 //      minted row lands in the list, active;
 //   H. preview gating: disabled with no target (never fabricated),
@@ -540,8 +542,40 @@ console.log('F. delete is the user control — bottom-left, positives right');
   check('the user row offers NO read-only chip',
     r.querySelector('.rb-editor .row-between .chip.accent') === null,
     r.querySelector('.rb-editor .row-between .chip.accent')?.textContent.trim());
+  // Every delete asks first through the shared ConfirmDialog (the dialog
+  // renders into the document): cancel, Escape and a backdrop click send
+  // nothing and the row stays; only the confirm button deletes.
+  const cfOpen = () => !!document.querySelector('.cf-actions');
+  const cfBtn = (label) => {
+    const bar = document.querySelector('.cf-actions');
+    return bar && [...bar.querySelectorAll('button')].find((b) => b.textContent.trim() === label);
+  };
+  const delBtn = () => $('.rb-actions .rb-destructive button')[0];
+  const userRowLeft = () => $('.rb-row').some((x) => x.querySelector('.rb-row-title').textContent.trim() === 'My summary');
   const before = deletedIds.length;
-  click(actions.querySelector('.rb-destructive button'));
+  click(delBtn());
+  await sleep();
+  check('the editor delete opens the ConfirmDialog naming the template; nothing is sent yet',
+    cfOpen() && document.body.textContent.includes('Delete template?') &&
+      document.body.textContent.includes('"My summary"') && deletedIds.length === before,
+    document.body.textContent.slice(0, 160));
+  click(cfBtn('Cancel'));
+  await sleep();
+  check('cancel dismisses the prompt, sends no delete, and the row stays',
+    !cfOpen() && deletedIds.length === before && userRowLeft(), `open=${cfOpen()} calls=${deletedIds.length - before}`);
+  click(delBtn());
+  await sleep();
+  document.querySelector('.dlg-panel')?.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  await sleep();
+  check('Escape dismisses the prompt and sends no delete', !cfOpen() && deletedIds.length === before, `calls=${deletedIds.length - before}`);
+  click(delBtn());
+  await sleep();
+  click(document.querySelector('.dlg-back'));
+  await sleep();
+  check('a backdrop click dismisses the prompt and sends no delete', !cfOpen() && deletedIds.length === before, `calls=${deletedIds.length - before}`);
+  click(delBtn());
+  await sleep();
+  click(cfBtn('Delete'));
   await sleep(120);
   check('deleting calls DeleteReportTemplate with the row id and the row leaves',
     deletedIds.length === before + 1 && deletedIds[before] === 'my-summary' &&

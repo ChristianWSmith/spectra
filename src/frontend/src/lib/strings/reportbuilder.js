@@ -33,6 +33,9 @@ export const reportbuilder = {
   // same spelling the Reports template cards show)
   deleteTemplate: 'Delete template',
   deleteAria: 'Delete {name}',
+  deleteConfirmTitle: 'Delete template?',
+  deleteConfirmMessage: 'Deletes "{name}". This can\'t be undone.',
+  deleteConfirmLabel: 'Delete',
 
   // editor form
   editTemplate: 'Edit template',

@@ -29,6 +29,7 @@
   //     side): templates number in single digits, so the Builder's
   //     server-side windowing + cursor machinery would buy nothing.
   import * as S from '../strings/index.js';
+  import ConfirmDialog from '../components/ConfirmDialog.svelte';
   import {
     listReportTemplates,
     saveReportTemplate,
@@ -248,10 +249,18 @@
   // Delete is the USER-row control (the row's trash glyph and the
   // editor's bottom-left button — positive actions stay right): built-ins
   // are guarded server-side and plugins belong to their bundle, so
-  // neither ever offers one (Builder's removeMetric precedent — no
-  // confirm dialog on a template either).
+  // neither ever offers one. Every delete asks first (ConfirmDialog.svelte);
+  // cancel, Escape and a backdrop click leave the template untouched.
+  let confirmDlg = $state(null);
+
   async function remove(t) {
     saveError = '';
+    const ok = await confirmDlg?.ask({
+      title: S.reportbuilder.deleteConfirmTitle,
+      message: S.fill(S.reportbuilder.deleteConfirmMessage, { name: t.title }),
+      confirmLabel: S.reportbuilder.deleteConfirmLabel,
+    });
+    if (!ok) return;
     try {
       await deleteReportTemplate(t.id);
       if (form.id === t.id) newTemplate();
@@ -680,3 +689,5 @@
     </div>
   </div>
 </div>
+
+<ConfirmDialog bind:this={confirmDlg} />
