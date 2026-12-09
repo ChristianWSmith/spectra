@@ -2572,6 +2572,23 @@ import { copyText as copyClipboard } from '../clipboard.js';
     sfx?.setRounds(rounds);
   }
 
+  // afterFrames(fn) — run fn after two animation frames, so the DOM that the
+  // engine's state change just wrote has been painted before the work runs.
+  // A hidden tab stops rAF, so a 500 ms timer is the backstop. Runs at most
+  // once; callers re-check their own session (live / engine identity).
+  function afterFrames(fn) {
+    let done = false;
+    const run = () => {
+      if (done) return;
+      done = true;
+      fn();
+    };
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => requestAnimationFrame(run));
+    }
+    setTimeout(run, 500);
+  }
+
   // frameprobe: the startEngine span (pre-play, for reference). The body is
   // unchanged in startEngineBody; the wrapper times it on every path.
   function startEngine() {
@@ -2806,7 +2823,10 @@ import { copyText as copyClipboard } from '../clipboard.js';
     // EARLIER (load()'s prime — inside the opening click's activation
     // window) and is adopted here through audioContext.
     const startedEngine = engine;
-    loadSoundManifest().then((sm) => probeTimed('sfx.ctor', () => {
+    // The sound engine is built AFTER two frames (afterFrames), so its
+    // construction never lands inside the first played frames. The guards
+    // run again inside: a teardown or unmount before it fires is a no-op.
+    loadSoundManifest().then((sm) => afterFrames(() => probeTimed('sfx.ctor', () => {
       if (!live || engine !== startedEngine || sfx || !sm) return;
       if (!sm.count) {
         closePrimeContext(); // no sounds → the primed context is never adopted
@@ -2847,7 +2867,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
       sfx.setMuted('c4', uiC4Muted);
       sfx.setMuted('announcer', uiAnnouncerMuted);
       sfx.setMuted('footsteps', uiStepsMuted);
-    }));
+    })));
     // Entry position rides the URL — durable and deep-linkable.
     // entrySeed is the ONE resolution (nav.entrySeed → entrySeekTick):
     // ?tick= is the only position SOURCE — the round scope
