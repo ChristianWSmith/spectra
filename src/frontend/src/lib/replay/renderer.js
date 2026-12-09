@@ -1514,6 +1514,16 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
   // and its readiness token ('0' per panel) can never equal a stored radar
   // key, so a stale entry can never serve over a grid frame anyway.
   const radarCache = { key: null, canvas: null, ctx: null, residue: null, dead: false };
+  // PREPARED RADAR LEVELS — each panel's source image resampled ONCE at high
+  // quality to the device size it occupies at the current fit (level 0),
+  // plus a 2× level for zoomed-in views (capped at the source size). A
+  // frame draws from the smallest level that covers the panel's device
+  // width, at 'low' quality, so a cache miss never re-resamples the 2048 px
+  // source. Stored ON the panel (p.prep): reproject() rebuilds the panels on
+  // every pack / layout change, which drops the levels with them. The
+  // remaining invalidators (image, dpr, fit) are checked in preparedRadarLevel.
+  // `dead` = no offscreen factory: every panel takes the direct path.
+  const radarPrep = { dead: false };
   // packEpoch — bumped by reproject() (THE panel rebuild: setPack, resize
   // and setData all funnel through fit() → reproject), the cache's
   // "which pack / images / panel geometry" identity component.
@@ -2715,19 +2725,87 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     camSeen.cy = cam.cy;
     camSeen.zoom = cam.zoom;
     // The extractor ships radar PNGs above their logical size (2× as of
-    // the owner's 2026-11 upscale matrix); the
-    // webview downscales at fit/low zoom (aliasing) and upscales when
-    // zoomed (blur). The context default is 'low' (plain bilinear) —
-    // ask for the browser's best filter while it is worth it.
-    ctx.imageSmoothingQuality = moving ? 'medium' : 'high';
+    // the owner's 2026-11 upscale matrix); the webview downscales at
+    // fit/low zoom (aliasing) and upscales when zoomed (blur). A panel
+    // draws from its prepared level (already resampled at high quality,
+    // so 'low' bilinear is enough); the direct path — no offscreen factory,
+    // or an image still decoding — keeps the original policy: 'high' when
+    // settled, 'medium' while the camera moves.
+    const policy = moving ? 'medium' : 'high';
+    ctx.imageSmoothingQuality = policy; // the state a radar pass leaves when no panel draws
     let drew = false;
     for (const p of panels) {
       if (!p.img) continue;
       const x = cssW / 2 + (p.offsetX - cam.cx) * s;
-      ctx.drawImage(p.img, x, y, p.width * s, p.height * s);
+      const lvl = preparedRadarLevel(p, s);
+      if (lvl) {
+        ctx.imageSmoothingQuality = 'low';
+        ctx.drawImage(lvl.canvas, x, y, p.width * s, p.height * s);
+      } else {
+        ctx.imageSmoothingQuality = policy;
+        ctx.drawImage(p.img, x, y, p.width * s, p.height * s);
+      }
       drew = true;
     }
     return drew;
+  }
+
+  // preparedRadarLevel — the prepared canvas panel p should draw from at
+  // css scale s (fit·zoom), or null for the direct path. The level is the
+  // smallest one whose device width covers the panel's device width at s
+  // (zoomed in past the level-0 size → the 2× level; past that, the largest
+  // available). Levels are built lazily: the first frame that needs one
+  // pays its one-time high-quality resample (probe mark radar.prep).
+  // Invalidated when the panel object changes (pack / layout: reproject),
+  // the image changes (async arrival — an incomplete image never builds),
+  // the device pixel ratio changes, or the fit changes (canvas resize).
+  // Pan and zoom never invalidate: they only pick the level.
+  function preparedRadarLevel(p, s) {
+    if (radarPrep.dead || p.img.complete === false) return null;
+    let prep = p.prep;
+    if (!prep || prep.img !== p.img || prep.epoch !== packEpoch || prep.dpr !== dpr || prep.fit !== cam.fit) {
+      const srcW = p.img.naturalWidth || p.img.width || p.width;
+      const srcH = p.img.naturalHeight || p.img.height || p.height;
+      const w0 = Math.max(1, Math.ceil(p.width * cam.fit * dpr));
+      const h0 = Math.max(1, Math.ceil(p.height * cam.fit * dpr));
+      const levels = [{ w: w0, h: h0, canvas: null }];
+      const w1 = Math.min(2 * w0, srcW);
+      if (w1 > w0) levels.push({ w: w1, h: Math.min(2 * h0, srcH), canvas: null });
+      prep = { img: p.img, epoch: packEpoch, dpr, fit: cam.fit, levels };
+      p.prep = prep;
+    }
+    const need = p.width * s * dpr;
+    let lvl = prep.levels[prep.levels.length - 1];
+    for (const l of prep.levels) {
+      if (l.w + 1 >= need) {
+        lvl = l;
+        break;
+      }
+    }
+    if (!lvl.canvas) {
+      const tp = probeStart(); // frameprobe: one-time level build
+      let cv = null;
+      try {
+        if (typeof document !== 'undefined' && document.createElement) cv = document.createElement('canvas');
+      } catch {
+        cv = null; // no document here (exotic host): the direct path below
+      }
+      const c2 = cv ? cv.getContext('2d') : null;
+      if (!c2) {
+        // No offscreen factory: fail soft to the direct path for good, as the
+        // radar snapshot cache does (draws never throw mid-frame).
+        radarPrep.dead = true;
+        return null;
+      }
+      cv.width = lvl.w;
+      cv.height = lvl.h;
+      c2.imageSmoothingEnabled = true;
+      c2.imageSmoothingQuality = 'high';
+      c2.drawImage(p.img, 0, 0, lvl.w, lvl.h);
+      lvl.canvas = cv;
+      probeEnd('radar.prep', tp);
+    }
+    return lvl;
   }
 
   // sideAtFrame resolves a slot's side at frame f through the ONE
@@ -5519,6 +5597,11 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     // follow re-centre above and BEFORE drawRadar so it reads the same
     // camera/camSeen state drawRadar would paint with.
     const rkey = radarLayerKey();
+    // A MOVING camera misses on the next frame too (its key changes with
+    // every eased step), so copying the layer now buys nothing: only a
+    // settled frame is snapshotted. Read before drawRadar, which records
+    // camSeen and would answer false.
+    const movingNow = radarMoving();
     let tS = probeStart(); // frameprobe: per-section timers (no-op when off)
     if (radarCache.key === rkey) {
       frameProbe.mark('radar.hit');
@@ -5526,12 +5609,16 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       blitRadarCache();
       probeEnd('radar.blit', tb);
     } else {
-      frameProbe.mark('radar.miss');
+      // missMoving: the camera is easing (every eased step misses, so this
+      // is the per-frame cost while moving); miss: a settled view changed.
+      frameProbe.mark(movingNow ? 'radar.missMoving' : 'radar.miss');
       ctx.clearRect(0, 0, cssW, cssH);
       if (drawRadar()) {
-        const ts = probeStart();
-        snapshotRadarCache(rkey);
-        probeEnd('radar.snapshot', ts);
+        if (!movingNow) {
+          const ts = probeStart();
+          snapshotRadarCache(rkey);
+          probeEnd('radar.snapshot', ts);
+        }
       } else drawGrid();
     }
     tS = probeEnd('draw.radar', tS);

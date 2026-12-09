@@ -792,7 +792,11 @@ function headlessGlobals() {
     createElement: () => {
       const cv = { width: 0, height: 0 };
       cv.getContext = () => ({
-        drawImage() {},
+        // a prepared radar level records the image it was resampled from
+        // (radarSrc reads it back when a draw paints the level)
+        drawImage(img) {
+          if (img && img.src) cv.fromSrc = img.src;
+        },
         clearRect() {},
         fillRect() {
           iconTints.push({ color: this.fillStyle, w: cv.width, h: cv.height });
@@ -804,6 +808,46 @@ function headlessGlobals() {
     },
   };
 }
+
+// radarSrc — the image a radar draw paints from: the pack image itself on
+// the direct path, or the prepared level's scratch canvas, which remembers
+// the source it was resampled from (headlessGlobals' scratch canvas).
+const radarSrc = (arg) => (arg ? arg.src || arg.fromSrc : undefined);
+
+// scratchRecorder — replaces the document canvas factory with one that
+// records every drawImage a scratch canvas receives (the prepared radar
+// levels and the snapshot cache): {img, rest, quality, w, h} per call.
+// Returns the list of scratch canvases made, in creation order.
+function scratchRecorder() {
+  const made = [];
+  globalThis.document = {
+    createElement: () => {
+      const cv = { width: 0, height: 0, draws: [] };
+      cv.getContext = () => {
+        const c2 = {
+          imageSmoothingQuality: 'low',
+          drawImage(img, ...rest) {
+            cv.draws.push({ img, rest, quality: c2.imageSmoothingQuality, w: cv.width, h: cv.height });
+            if (img && img.src) cv.fromSrc = img.src;
+          },
+          clearRect() {},
+          fillRect() {},
+          globalCompositeOperation: '',
+          fillStyle: '',
+        };
+        return c2;
+      };
+      made.push(cv);
+      return cv;
+    },
+  };
+  return made;
+}
+
+// The scratch canvases that hold a prepared level of the image `src`.
+const preparedFor = (made, src) => made.filter((cv) => cv.draws.length && cv.draws[0].img && cv.draws[0].img.src === src);
+// Snapshot copies: scratch draws whose source is the main canvas itself.
+const snapshotDraws = (made, canvas) => made.reduce((n, cv) => n + cv.draws.filter((d) => d.img === canvas).length, 0);
 
 // synthStore: `frames` one-tick-apart frames (the sidecar samples 1:1
 // with demo frames) with both slots alive; slot 0 is CT, slot 1 T
@@ -6169,11 +6213,11 @@ test('multi-layer pack: side-by-side panels, no layer labels, per-layer projecti
 
   // BOTH panels drawn, default (upper) first, lower to its right.
   const radars = opsSince(canvas.log, 'drawImage').filter(
-    (e) => e.args[0] && (e.args[0].src === 'radar.png' || e.args[0].src === 'radar_lower.png'),
+    (e) => e.args[0] && (radarSrc(e.args[0]) === 'radar.png' || radarSrc(e.args[0]) === 'radar_lower.png'),
   );
   assert.equal(radars.length, 2, 'both layer images draw');
-  assert.equal(radars[0].args[0].src, 'radar.png', 'default layer first');
-  assert.equal(radars[1].args[0].src, 'radar_lower.png', 'then the lower layer');
+  assert.equal(radarSrc(radars[0].args[0]), 'radar.png', 'default layer first');
+  assert.equal(radarSrc(radars[1].args[0]), 'radar_lower.png', 'then the lower layer');
   const s = radars[0].args[3] / 1024; // drawn px per image px (fit scale)
   const gapX = radars[1].args[1] - radars[0].args[1];
   assert.ok(
@@ -6416,21 +6460,21 @@ test('single-layer pack: one panel at the legacy geometry, no labels, no indicat
   // fit = min(800,600)/1024 = 0.5859375 → x = 400 − 512·fit = 100,
   // y = 300 − 512·fit = 0, w = h = 600. (Exact binary values — the
   // assertion pins the LEGACY geometry to the pixel.)
-  const radars = opsSince(canvas.log, 'drawImage').filter((e) => e.args[0] && e.args[0].src === 'radar.png');
+  const radars = opsSince(canvas.log, 'drawImage').filter((e) => e.args[0] && radarSrc(e.args[0]) === 'radar.png');
   assert.equal(radars.length, 1, 'a single-layer pack draws ONE panel');
   assert.deepEqual(
     radars[0].args.slice(1),
     [100, 0, 600, 600],
     'the exact pre-layers drawImage box (no offsets, no gutters)',
   );
-  // drawRadar pins the smoothing QUALITY too: the context default is
-  // 'low' (plain bilinear), which aliases the extractor's oversized
-  // radar PNG when the webview downscales it at fit zoom. The recording
-  // ctx's set trap stores property writes, so this is observable.
+  // The panel paints from its PREPARED level (the 2048 px source was
+  // resampled once at 'high'; see the prepared-level pins), so the frame
+  // itself asks for 'low' bilinear — the cheap filter on a bitmap that is
+  // already at the panel's device size.
   assert.equal(
     canvas.getContext().imageSmoothingQuality,
-    'high',
-    'drawRadar asks for high-quality image smoothing before blitting the radar',
+    'low',
+    'drawRadar paints the prepared level at low quality (it was resampled once, at high)',
   );
 
   const mark = canvas.log.length;
@@ -6584,7 +6628,7 @@ test('cross-layer nade flight: the line splits at the band edge instead of cross
   // projected through the other panel, shifts by exactly the panel
   // pitch — never a line drawn THROUGH the gutter.
   const radarDraw = opsSince(canvas.log, 'drawImage').find(
-    (e) => e.args[0] && e.args[0].src === 'radar.png',
+    (e) => e.args[0] && radarSrc(e.args[0]) === 'radar.png',
   );
   const s = radarDraw.args[3] / 1024; // fit scale
   const pitch = (1024 + 32) * s;
@@ -6921,7 +6965,7 @@ test('multi-segment nade flight: flightSplits runs PER HOP (flat hop = 1 span, c
   // gutter), and it ENDS on the upper panel.
   assert.ok(Math.abs(dashed[2].args[0] - b1Lo.x) < 1e-6 && Math.abs(dashed[2].args[1] - b1Lo.y) < 1e-6, 'hop 2 starts at bounce 1 (lower panel)');
   const radarDraw = opsSince(canvas.log, 'drawImage').find(
-    (e) => e.args[0] && e.args[0].src === 'radar.png',
+    (e) => e.args[0] && radarSrc(e.args[0]) === 'radar.png',
   );
   const s = radarDraw.args[3] / 1024; // fit scale
   const pitch = (1024 + 32) * s;
@@ -7621,8 +7665,15 @@ test('trails: alpha-band batching — one stroke per band, same segments, same f
   r.destroy();
 });
 
-test('radar smoothing: HIGH while the camera is settled, MEDIUM while it moves', () => {
+test('radar smoothing (no offscreen factory, direct path): HIGH while the camera is settled, MEDIUM while it moves', () => {
   headlessGlobals();
+  // No scratch canvas: the prepared levels cannot exist, so every panel
+  // resamples the source directly — the pre-prepared policy, unchanged.
+  globalThis.document = {
+    createElement: () => {
+      throw new Error('no offscreen factory in this host');
+    },
+  };
   const data = synthStore(1300, 2);
   const engine = createEngine(data, 64);
   const canvas = recordingCanvas();
@@ -7670,7 +7721,7 @@ test('radar smoothing: HIGH while the camera is settled, MEDIUM while it moves',
 // blitOp  — the cache HIT's blit (3-arg onto the offscreen cache canvas;
 //           every production drawImage is 5-arg, so 3-arg is the blit's
 //           signature, and an image fake always carries .src).
-const radarOp = (e) => e.op === 'drawImage' && e.args[0] && e.args[0].src === 'radar.png';
+const radarOp = (e) => e.op === 'drawImage' && e.args[0] && radarSrc(e.args[0]) === 'radar.png';
 const blitOp = (e) => e.op === 'drawImage' && e.args.length === 3 && !e.args[0].src;
 
 const singlePackMeta = () => ({
@@ -7716,6 +7767,7 @@ test('radar layer cache: a static second draw BLITS the cached raster instead of
 
 test('radar layer cache: camera move / canvas resize / pack swap each re-emit the full radar path', () => {
   headlessGlobals();
+  const made = scratchRecorder();
   const data = synthStore(1300, 2);
   const engine = createEngine(data, 64);
   const canvas = recordingCanvas();
@@ -7725,24 +7777,27 @@ test('radar layer cache: camera move / canvas resize / pack swap each re-emit th
   r.draw(); // …then a static warm frame: the baseline below really is a hit
   assert.equal(canvas.log.filter(blitOp).length, 1, 'baseline: the static frame hits');
 
-  // CAMERA — panBy moves cx/cy → key change → full re-emit, never a
-  // blit of the stale view.
+  // CAMERA — panBy moves cx/cy → key change → the radar is drawn again,
+  // never a blit of the stale view. The MOVING frame paints from the
+  // prepared level and is NOT snapshotted: a moving camera misses on the
+  // next frame too, so copying the layer would be wasted work.
   let mark = canvas.log.length;
+  const snapsBeforePan = snapshotDraws(made, canvas);
   r.panBy(40, 0);
   r.draw();
   let ops = canvas.log.slice(mark);
-  assert.equal(ops.filter(radarOp).length, 1, 'a camera move re-emits the radar');
+  assert.equal(ops.filter(radarOp).length, 1, 'a camera move re-emits the radar, from the prepared level');
   assert.equal(ops.filter(blitOp).length, 0, '…never a blit of the pre-pan view');
+  assert.equal(snapshotDraws(made, canvas), snapsBeforePan, 'a moving frame is never snapshotted');
 
-  // …and settled again. The PAN frame cached at 'medium' — the quality
-  // drawRadar actually applied — so the first settled frame re-emits at
-  // 'high' (today's pixels exactly: a 'medium' render must never be
-  // served to a 'high' frame) and only THEN does the static camera hit.
+  // …and settled again. The first settled frame paints from the prepared
+  // level too, and it IS snapshotted; only the frame after it hits.
   mark = canvas.log.length;
   r.draw();
   ops = canvas.log.slice(mark);
-  assert.equal(ops.filter(radarOp).length, 1, `the first settled frame re-emits at 'high' (the quality policy is part of the key)`);
-  assert.equal(ops.filter(blitOp).length, 0, '…never a blit of the medium-quality render');
+  assert.equal(ops.filter(radarOp).length, 1, 'the first settled frame re-emits the radar');
+  assert.equal(ops.filter(blitOp).length, 0, '…never a blit of the pre-pan view');
+  assert.equal(snapshotDraws(made, canvas), snapsBeforePan + 1, 'the settled frame is snapshotted');
   mark = canvas.log.length;
   r.draw();
   ops = canvas.log.slice(mark);
@@ -7766,7 +7821,7 @@ test('radar layer cache: camera move / canvas resize / pack swap each re-emit th
   r.draw();
   ops = canvas.log.slice(mark);
   assert.equal(
-    ops.filter((e) => e.op === 'drawImage' && e.args[0] && e.args[0].src === 'radar2.png').length,
+    ops.filter((e) => e.op === 'drawImage' && e.args[0] && radarSrc(e.args[0]) === 'radar2.png').length,
     1,
     'the swapped pack’s image re-emits (packEpoch is in the key)',
   );
@@ -7806,6 +7861,133 @@ test('radar layer cache: the async radar image arriving invalidates the key (a p
   const ops2 = canvas.log.slice(mark2);
   assert.equal(ops2.filter(radarOp).length, 0, 'the ready frame no longer re-emits');
   assert.equal(ops2.filter(blitOp).length, 1, '…it serves the ready render from the cache');
+  r.destroy();
+});
+
+test('radar prepared levels: built ONCE at high quality, then reused across pans and zooms', () => {
+  headlessGlobals();
+  const made = scratchRecorder();
+  const data = synthStore(1300, 2);
+  const engine = createEngine(data, 64);
+  const canvas = recordingCanvas();
+  const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
+  r.setPack(singlePackMeta(), { width: 1024, height: 1024, src: 'radar.png' });
+  r.resize();
+  const levels = preparedFor(made, 'radar.png');
+  assert.equal(levels.length, 1, 'the first draw builds the fit-size level (one scratch canvas)');
+  assert.equal(levels[0].draws.length, 1, 'the level is one resample of the source');
+  assert.equal(levels[0].draws[0].quality, 'high', 'the one-time build is the high-quality resample');
+  assert.equal(levels[0].draws[0].rest[2], levels[0].width, 'the source is drawn to the level size');
+  // The main canvas paints the panel FROM that level, at low quality.
+  const paint = canvas.log.find(radarOp);
+  assert.equal(paint.args[0], levels[0], 'the frame draws the prepared canvas, not the source');
+  assert.equal(canvas.getContext().imageSmoothingQuality, 'low', 'the frame asks for low bilinear');
+
+  r.panBy(60, -30);
+  r.draw();
+  r.zoomAt(0.8, 400, 300); // zoom OUT: still covered by the fit-size level
+  r.draw();
+  r.panBy(-20, 10);
+  r.draw();
+  assert.equal(preparedFor(made, 'radar.png').length, 1, 'pans and zooms reuse the level — no rebuild');
+  assert.equal(levels[0].draws.length, 1, 'and never resample the source again');
+  r.destroy();
+});
+
+test('radar prepared levels: zoomed in past the fit size, the 2x level is chosen (built lazily)', () => {
+  headlessGlobals();
+  const made = scratchRecorder();
+  const data = synthStore(1300, 2);
+  const engine = createEngine(data, 64);
+  const canvas = recordingCanvas();
+  const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
+  r.setPack(singlePackMeta(), { width: 1024, height: 1024, src: 'radar.png' });
+  r.resize();
+  const fitLevel = preparedFor(made, 'radar.png')[0];
+  assert.ok(fitLevel.width < 1024, `fixture: the fit-size level is smaller than the source (${fitLevel.width})`);
+
+  const mark = canvas.log.length;
+  r.zoomAt(1.6, 400, 300); // device width at 1.6× ≈ 960 px: the fit level cannot cover it
+  r.draw();
+  const twoX = preparedFor(made, 'radar.png').find((cv) => cv !== fitLevel);
+  assert.ok(twoX, 'zooming in builds the 2x level');
+  assert.equal(twoX.width, Math.min(2 * fitLevel.width, 1024), 'the 2x level is twice the fit size, capped at the source');
+  assert.equal(canvas.log.slice(mark).find(radarOp).args[0], twoX, 'the zoomed frame draws the 2x level');
+  assert.equal(twoX.draws.length, 1, 'the 2x level is built once');
+  r.draw();
+  assert.equal(preparedFor(made, 'radar.png').length, 2, 'the next zoomed frame reuses it');
+  r.destroy();
+});
+
+test('radar prepared levels: rebuilt on image arrival, pack swap, dpr change and fit-size change', () => {
+  headlessGlobals();
+  const made = scratchRecorder();
+  const data = synthStore(1300, 2);
+  const engine = createEngine(data, 64);
+  const canvas = recordingCanvas();
+  const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
+  // ARRIVAL: an image still decoding draws the direct path (a no-op in the
+  // browser) and builds nothing; the same object completing builds its level.
+  const img = { width: 1024, height: 1024, src: 'radar.png', complete: false };
+  r.setPack(singlePackMeta(), img);
+  r.resize();
+  assert.equal(preparedFor(made, 'radar.png').length, 0, 'an incomplete image builds no level');
+  assert.equal(canvas.log.filter(radarOp).length, 1, 'the loading frame draws the source directly');
+  img.complete = true;
+  r.draw();
+  assert.equal(preparedFor(made, 'radar.png').length, 1, 'the image arriving builds its level');
+
+  // PACK SWAP: a new pack rebuilds the panels, so the level is rebuilt from the new image.
+  r.setPack(singlePackMeta(), { width: 1024, height: 1024, src: 'radar2.png', complete: true });
+  r.draw();
+  assert.equal(preparedFor(made, 'radar2.png').length, 1, 'the swapped pack gets its own level');
+  const before = preparedFor(made, 'radar2.png')[0];
+
+  // DPR: same CSS size, doubled backing store → the fit level is rebuilt at device size.
+  const w0 = (fit) => Math.max(1, Math.ceil(1024 * fit * 1));
+  const cssW = canvas.clientWidth;
+  const cssH = canvas.clientHeight;
+  const fit = Math.min(cssW / 1024, cssH / 1024);
+  assert.equal(before.width, w0(fit), 'fixture: the level is the fit size at dpr 1');
+  window.devicePixelRatio = 2;
+  r.resize();
+  r.draw();
+  const dprLevel = preparedFor(made, 'radar2.png').at(-1);
+  assert.notEqual(dprLevel, before, 'a dpr change builds a new level');
+  assert.equal(dprLevel.width, Math.ceil(1024 * fit * 2), 'the new level is the fit size at the new dpr');
+
+  // FIT: a canvas resize that changes the fit rebuilds the level at the new fit size.
+  canvas.clientWidth = 640;
+  canvas.clientHeight = 480;
+  r.resize();
+  r.draw();
+  const fit2 = Math.min(640 / 1024, 480 / 1024);
+  const fitLevel = preparedFor(made, 'radar2.png').at(-1);
+  assert.notEqual(fitLevel, dprLevel, 'a fit change builds a new level');
+  assert.equal(fitLevel.width, Math.ceil(1024 * fit2 * 2), 'the new level matches the new fit at dpr 2');
+  window.devicePixelRatio = 1;
+  r.destroy();
+});
+
+test('radar prepared levels: no offscreen factory → the direct path, nothing prepared, no throw', () => {
+  headlessGlobals();
+  globalThis.document = {
+    createElement: () => {
+      throw new Error('no offscreen factory in this host');
+    },
+  };
+  const data = synthStore(1300, 2);
+  const engine = createEngine(data, 64);
+  const canvas = recordingCanvas();
+  const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
+  r.setPack(singlePackMeta(), { width: 1024, height: 1024, src: 'radar.png' });
+  r.resize();
+  r.panBy(40, 0);
+  r.draw();
+  const radars = canvas.log.filter(radarOp);
+  assert.ok(radars.length >= 1, 'the radar still draws');
+  assert.ok(radars.every((e) => e.args[0].src === 'radar.png'), 'every radar draw reads the source image itself');
+  assert.equal(canvas.getContext().imageSmoothingQuality, 'medium', 'the direct path keeps its moving policy');
   r.destroy();
 });
 
@@ -7933,6 +8115,36 @@ test('raster sync-probe: a sampled draw performs the readback pair and records f
     r.destroy();
   } finally {
     fp.rasterEvery = prevEvery;
+    fp.enabled = prevEnabled;
+    fp.reset();
+  }
+});
+
+test('radar probe: a miss while the camera eases is radar.missMoving; a settled change is radar.miss; the level build is radar.prep', () => {
+  headlessGlobals();
+  const fp = frameProbe;
+  const prevEnabled = fp.enabled;
+  fp.reset();
+  fp.enabled = true;
+  try {
+    const data = synthStore(1300, 2);
+    const engine = createEngine(data, 64);
+    const canvas = recordingCanvas();
+    const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
+    r.setPack(singlePackMeta(), { width: 1024, height: 1024, src: 'radar.png' });
+    r.resize(); // settled miss (first draw) + the one-time level build
+    r.draw(); // hit
+    r.panBy(40, 0);
+    r.draw(); // the camera moved: a moving miss
+    r.draw(); // settled at the new view: a miss, then…
+    r.draw(); // …hits
+    const count = (name) => fp.summarize().marks.find((m) => m.name === name)?.n ?? 0;
+    assert.equal(count('radar.miss'), 2, 'two settled misses (the first draw, and the view once it settles)');
+    assert.equal(count('radar.missMoving'), 1, 'the eased frame is a moving miss');
+    assert.equal(count('radar.hit'), 2, 'the static frames hit');
+    assert.equal(count('radar.prep'), 1, 'the prepared level is built once');
+    r.destroy();
+  } finally {
     fp.enabled = prevEnabled;
     fp.reset();
   }
