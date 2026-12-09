@@ -213,7 +213,13 @@ The built-in list grows with each release, so this chapter does not count it.`,
 | \`{{MATCH_ROUNDS:alias}}\` | the number of rounds in the match named \`alias\` |
 | \`{{LIVE_EVENT:alias:kind}}\` | an event of one kind that is not after the match |
 | \`{{FAKE_KILL}}\` | a leaver's disconnect self-kill is a death, not a suicide |
-| \`{{TEAM_FREE}}\` | the rule that a kill is not a team kill |
+| \`{{TEAM_FREE}}\`, \`{{TEAM_FREE:alias}}\` | the rule that a kill is not a team kill; with \`alias\`, for a row whose sides are \`alias.a_side\` (the attacker's) and \`alias.v_side\` (the victim's) |
+| \`{{NOT_SAME_SIDE:a:b}}\` | the two side-joined rows \`a\` and \`b\` are not a team pair (their sides are not both known and equal) |
+| \`{{TEAM_CLASS_WIN:CLASS}}\` | the whole team statement of a team's round win rate in the rounds it bought \`CLASS\` (\`force\`, \`pistol\`, \`eco\`, \`full\` or \`hero\`) |
+| \`{{ZSCORE:metric}}\` | the whole statement of a stored metric's z-score across the match's players (population standard deviation; NULL when it is 0) |
+| \`{{DIM_RATE_ZERO_FILL:num:den}}\` | the whole statement of, for each \`dim\`, the sum of \`den\` over the sum of \`num\`, with a \`dim\` that has no \`den\` counting as 0 |
+| \`{{BUY_RANK:col}}\` | the buy-class order of a class column, inside a \`CASE\`: pistol 0, eco 1, hero 2, force 3, full 4 |
+| \`{{UNUSED_UTIL_FOLD:KEY}}\` | the join of a player's deaths to the value of one unused grenade kind they died holding; \`KEY\` is \`SMOKE\`, \`HE\`, \`MOLOTOV\`, \`INCENDIARY\` or \`DECOY\` |
 | \`{{PROFILE_WINDOW_MINE}}\` | the profile window's ranked matches, the \`mine\` CTE of the profile delta statements |
 | \`{{TRADE_OPPS}}\` | the join of a player's row to their trade opportunities (\`match_trade_opps\`) |
 | \`{{ROUND_CLASS_ROUNDS_JOIN}}\` | the join of a round side class (\`round_side_classes\`) to its round |
@@ -227,6 +233,8 @@ The built-in list grows with each release, so this chapter does not count it.`,
 - \`{{KILLS_SET:name}}\`, \`{{DAMAGE_SET:name}}\`, \`{{FLASH_SET:name}}\`, \`{{CLUTCH_SET:name}}\`, \`{{ALIVE_SET:name}}\`: the kill, damage, flash, clutch and alive-count rule over a set of matches, where \`name\` is a CTE in your statement whose \`match_id\` column lists the matches.
 - \`{{FLASH_PAIR_CTE}}\`: links each flash detonation to the blinds it caused.
 - \`{{BUY_CLASS_ROUNDS}}\`: one row per round a player played on a side with a classified buy, with the buy class and whether that side won.
+- \`{{BUY_CLASS_PLAYED}}\`: the same rounds without the rule that the round has a recorded winner, so every round played counts, won or not. It is a \`WITH\` list with one column, \`cls\`, the buy class.
+- \`{{PROFILE_WINDOW_LIMIT}}\`, \`{{PROFILE_WINDOW_SET}}\`, \`{{PROFILE_BASELINE_SET}}\`, \`{{PROFILE_STYLE_FOLD_CTES}}\`: the profile window's row cap, its matches, the matches it is compared with, and the kill, damage and utility-death rules over both. They read the profile's window and baseline settings, which a metric statement cannot set (it binds only \`:match_id\`, \`:steam_id\` and \`:round\`), so they are for the built-in profile metrics. Copy one of those to use them.
 - \`{{AIM_ANGLE}}\`, \`{{AIM_ENGAGED}}\`, \`{{AIM_CROSSHAIR_CTE}}\`, \`{{AIM_HITS_CTE}}\`, \`{{AIM_SHOTS_CTE}}\`, \`{{AIM_BURST_CTES}}\`, \`{{AIM_SPOTTED_HITS_CTE}}\`, \`{{AIM_SPOTTED_SHOTS_CTE}}\` and their \`_MATCH\` forms: the aim building blocks (view angle, engagement, crosshair, counted hits, fired shots, bursts, and the shots inside encounter windows). The plain forms read \`:steam_id\`, the \`_MATCH\` forms read \`:match_id\`.
 - \`{{RATIO_STORED_FLOOR:num:den}}\`: as \`{{RATIO_STORED:num:den}}\`, but the denominator is floored at one, the K/D convention.
 - \`{{WEAPON_KEY_VALUES}}\`: the display-name to weapon-key pairs, as a \`VALUES\` list.

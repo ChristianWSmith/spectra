@@ -207,7 +207,7 @@ counts (2K to 5K), Entry %, opening kills, opening deaths, opening plus-minus, t
 # Rounds
 
 One row per round. Each row shows the winner, how the round ended, its duration, the bomb site, the MVP, the
-first kill, the kill count and the score after the round. The **▶** watches the round in the replay.
+first kill, the kill count and the score after the round. A round runs from its start to the tick before the next round starts, and the last round runs to the end of the demo. Its duration is measured the same way. The **▶** watches the round in the replay.
 
 Click a row, or press Enter on it, to expand it. The expanded row shows the kill feed and the bomb timeline. Each
 event has its own **▶** to watch it. A dash means the demo does not record that fact, such as a bomb site for a
@@ -329,7 +329,7 @@ kills, headshots, shots, hits, accuracy and the time to damage and time to kill.
 # Opening it
 
 - **Watch replay** in a match header.
-- A **▶** or watch button in an analysis view. An event opens five seconds either side of it and often follows a player. A round opens at the round's start and loops the round.
+- A **▶** or watch button in an analysis view. An event opens five seconds either side of it and often follows a player. A round opens at the round's start and loops the whole round, from its start to the tick before the next round starts. The last round loops to the end of the demo.
 - Clicking a row in a roster or scoreboard opens the replay following that player.
 
 Leaving the replay does not stop it. It shrinks into a dock in the bottom-right corner, where it keeps its place.
@@ -347,7 +347,7 @@ with the current round outlined. **?** and the event-feed toggle are on the righ
 - Play and pause, frame step, back and forward five seconds, previous and next round.
 - Speed from 0.25× to 8×.
 - **Skip freeze time** jumps over the pre-round freeze during playback.
-- **Loop range**: set a start and an end, or loop five seconds either side of the playhead.
+- **Loop range**: set a start and an end, or loop five seconds either side of the playhead. An end of -1 means the demo's last tick.
 - Camera mode, follow player, overlays, markers, volume, snapshot, clip recording and a keyboard shortcut list.
 
 # Camera
@@ -690,10 +690,13 @@ Other helpers: \`spectra.openMatch(matchId)\` and \`spectra.openPlayer(steamId)\
 
 A component imports named helpers from \`'spectra/helpers'\`. The helpers are grouped below. Add a name to the group that fits it.
 
-- **Formatters**: \`fmt1\`, \`fmtInt\`, \`fmtMoney\`, \`fmtMs\`, and the rest of the number formatters.
-- **Routes and replay**: \`matchPath\`, \`openReplay\`, \`replayHash\`, and the other route and replay helpers.
-- **Display pieces as components**: \`ErrorBanner\`, \`EmptyNote\`, \`EmptyTableRow\`, \`StatCard\`, \`CardPile\`, \`RateRing\`, \`MetricStatCard\`, and the rest.
-- **Progressive reads**: \`progressive\`, \`unitAsReady\`, \`readMetrics\`, \`readMetricsAsReady\`.
+- **Formatters**: \`fmt1\`, \`fmtInt\`, \`fmtMoney\`, \`fmtMs\`, and the rest of the number formatters. \`signedFmt1\` puts a plus or minus sign on a number to one decimal. \`fmtDisplayValue\` formats a value already at display scale, where a percent is 0 to 100, and \`displayScale\` brings a stored value to that scale. \`diffTone\` gives a signed value its colour class: favourable above zero, unfavourable below. \`escapeHtml\` escapes text for HTML.
+- **Routes and replay**: \`matchPath\`, \`openReplay\`, \`replayHash\`, and the other route and replay helpers. \`withSubHash\` builds a match sub-tab's route, keeping or dropping the query. \`replayAround\` opens the replay at a tick, looped around it and following a player. \`roundPlayRange\` gives a round's replay range, from its start to the tick before the next round starts; the last round runs to the demo's last tick. \`entryLoopSpan\` and \`entryLoopAround\` give a loop between two ticks, or around one.
+- **Display pieces as components**: \`ErrorBanner\`, \`EmptyNote\`, \`EmptyTableRow\`, \`StatCard\`, \`CardPile\`, \`RateRing\`, \`MetricStatCard\`, and the rest. \`TeamBlock\` draws one team's block of a player table: a head row in the team colour, then its rows.
+- **Progressive reads**: \`progressive\`, \`unitAsReady\`, \`readMetrics\`, \`readMetricsAsReady\`. \`readDimUnitAsReady\` reads one metric's dimensions as a piece that fills in. \`readAsReady\` reads one metric for a match as a piece that fills in when it settles. \`valueRead\` and \`unitRead\` turn a stored value, or one cell of a metric, into its read: pending, failed, the value, or no data. \`NODATA_READ\`, \`PENDING_READ\` and \`PENDING_PRES\` are the reads of a cell with no data, one still in flight, and its marker. \`settledValue\` gives a stateful read's settled value, and rejects with the cause when it failed. \`reportSlot\` reports a failure to the frame, and \`onceReporter\` reports only a panel's first failure while it is current. \`valueOrNull\` gives a presentation's value, or null.
+- **Charts**: \`linePath\` draws a series as an SVG path on a chart box, and \`xOf\` and \`yOf\` give the position of a slot and of a value on that box. \`ringSlices\` gives the arcs of a ring, one per share. \`sqrtShade\` gives a cell's shade from 0 to 1 on a square-root scale. \`positiveMax\` gives an axis top: the largest value, or 1 when none is above zero. \`rollingMean\` gives the mean of each value and the ones before it. \`zipLongest\` pairs two lists by position, to the longer one's length. \`runsBy\` splits a list into runs of the same key.
+- **Tables and metric cells**: \`sortRows\` sorts rows by a stack of columns, and \`toggleSortStack\` adds or removes a column in that stack. \`dimKey\` gives the key of a (subject, dimension) cell. \`sortedRoster\` gives a roster as player rows: CT, then T, then no side. \`metricTitle\` gives a cell's tooltip: its formula or name, and any error. \`cellFormat\` and \`cellValue\` give a cell's format and value. \`bestMarks\` marks the best value in each column, lowest where lower is better, and \`isBestMark\` tests one value. \`markBestFn\` and \`isBestDim\` do the same for a player list and for one (metric, dim) cell. \`bestDimMarks\` finds those best values. \`dimNumber\` and \`scalarOf\` give a stored number, and \`unitMax\` gives the largest value in a unit. \`sumDims\` sums the present values, and \`weightedRate\` gives the ratio of the totals. \`nullableRatio\` and \`nullableSum\` return null when a part is missing. \`pairDiff\` gives the difference of two values, or null. \`percentOfMax\` gives a value as a percent of a maximum.
+- **Match data and lists**: \`tickRateOf\` gives a match's tick rate, or 64 when none is stored. \`DEFAULT_TICK_RATE\` is that 64, CS2's fixed tick rate. \`resultLetter\` gives W or L for a match result. \`roundEndTick\` gives the tick a round was won, and \`roundIndexLabel\` gives a round's number label. \`verdictOutcome\` gives a round's buy verdict: favorite, upset, even, unknown or noWinner. \`rolesByTeam\` counts each team's rounds and wins as favourite, underdog and even buy rounds. \`matchWinnerKey\` gives the team that won the most counted rounds. \`cutClassesOf\` gives a round's ribbon classes: the winning team and the side it played. \`throwsByKey\` and \`kindMix\` count a throw read by grenade kind. \`playerNames\` gives the library's player list as names. \`teamBlocks\` splits a roster into its team blocks. \`toList\` and \`parseJsonArray\` make a list from a value or a JSON array. \`toggleIn\` adds or removes an item in a list. \`filterSummary\` gives a checkbox filter's closed wording.
 - **Other**: \`listedPlayers\`, \`errText\`, \`fill\`, and the strings catalog as \`S\`.
 
 A component can also import the public Svelte modules: \`svelte\`, \`svelte/store\`, \`svelte/motion\`, \`svelte/transition\`, \`svelte/easing\`, \`svelte/animate\`, \`svelte/events\` and \`svelte/reactivity\`. Nothing else can be imported. The save gate refuses any other import, and any name the helper list does not have.
