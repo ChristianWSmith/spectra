@@ -37,7 +37,7 @@ const ACTIONS = [
   'setDemoDirs', 'resetDemoDirs', 'chooseDemoDir', 'setDemoCopyOnImport', 'setParallelWork',
   'setMemoryHeadroom',
   'deleteDemoFile', 'freeAllDemoCopies', 'setAnalysisConfig', 'recomputeAnalysis', 'recomputeAll',
-  'checkForUpdateNow', 'saveFilter', 'deleteSavedFilter', 'saveMetric', 'deleteMetric',
+  'checkForUpdateNow', 'installUpdate', 'cancelUpdate', 'restartForUpdate', 'skipUpdateVersion', 'saveFilter', 'deleteSavedFilter', 'saveMetric', 'deleteMetric',
   'setMetricEnabled', 'saveBuiltinMetric', 'restoreBuiltinMetric', 'cancelMetric',
   'saveComponent', 'deleteComponent', 'saveBuiltinOverride', 'deleteBuiltinOverride',
   'setPlacements', 'resetPlacements', 'saveQuery', 'updateQuery', 'deleteQuery',

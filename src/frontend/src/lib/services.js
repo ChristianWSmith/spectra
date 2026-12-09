@@ -160,7 +160,7 @@ export function checkForUpdateNow() {
 }
 
 export function getUpdateState() {
-  return AppService.GetUpdateState();
+  return metricValues.readRecordIn('library', 'GetUpdateState', {}, () => AppService.GetUpdateState());
 }
 
 export function installUpdate() {
