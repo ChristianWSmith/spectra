@@ -89,12 +89,22 @@ import { journalCellsAt, journalExtentU, smokeVoxKey, VOX_CELL_U, VOX_CENTER } f
 import { chatTag } from '../fmt.js';
 import { chartToken, onChartThemeChange } from '../chartcolors.js';
 import { teamNames } from '../teams.js';
+import { expOn } from './expflags.js';
 
 // The canvas paints its own dark ground in BOTH themes, so every tone it draws reads the STAGE
 // tokens (style.css :root, redefined for colorblind mode in style-m3b.css), never the theme's
 // --ct/--t/--team-*/--success/--danger, which are tuned for the light surface too. The tokens are
 // read once per (data-theme, data-colorblind) pair and kept; a change to either redraws via
 // onChartThemeChange (chartcolors.js) and the next read picks up the new values.
+// Dev-only experiment gates (expflags.js; every one is false in a normal
+// session, so the draw is unchanged): a canvas shadow's blur radius, and
+// the skipped layers of the jank hunt. Read once at module load.
+const SHADOW_BLUR = expOn('noshadow') ? 0 : 3;
+const EXP_NOSMOKE = expOn('nosmoke');
+const EXP_NOFIRE = expOn('nofire');
+const EXP_NOFX = expOn('nofx');
+const EXP_NOFEED = expOn('nofeed');
+
 const STAGE_TOKEN = {
   ct: '--stage-ct',
   t: '--stage-t',
@@ -2919,7 +2929,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.shadowColor = 'rgba(0,0,0,0.9)';
-    ctx.shadowBlur = 3;
+    ctx.shadowBlur = SHADOW_BLUR;
     ctx.fillStyle = 'rgba(240, 242, 246, 0.95)';
     ctx.fillText(side === 'ct' ? 'CT' : 'T', x, y);
     ctx.restore();
@@ -3114,7 +3124,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
   function drawGrenades(tick) {
     const tr = engine.tickRate;
     // smoke / fire areas first (under the lines)
-    for (const l of smokes) {
+    for (const l of EXP_NOSMOKE ? [] : smokes) {
       if (!hasPos(l)) continue;
       const age = (tick - l.tick) / tr;
       if (age < 0) continue;
@@ -3258,7 +3268,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       // the circle path in place, so the timer clips to it.
       drawLifetimeTimer(c.x, c.y, r, remainingLifetimeFraction(l.tick, end, tick));
     }
-    for (const l of fires) {
+    for (const l of EXP_NOFIRE ? [] : fires) {
       if (!hasPos(l)) continue;
       const age = (tick - l.tick) / tr;
       if (age < 0) continue;
@@ -3547,7 +3557,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     // P2 (roundcut.js): a pop that outlives its round dies at the NEXT
     // round_start — never at the win (a post-round detonation gets its
     // freezetime grace).
-    for (const l of dets) {
+    for (const l of EXP_NOFX ? [] : dets) {
       if (!hasPos(l)) continue;
       const cut = popEnd(l);
       if (cut != null && tick >= cut && tick !== l.tick) continue;
@@ -3926,7 +3936,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
         ctx.font = 'bold 8px ui-monospace, monospace';
         ctx.textAlign = 'center';
         ctx.shadowColor = 'rgba(0,0,0,0.9)';
-        ctx.shadowBlur = 3;
+        ctx.shadowBlur = SHADOW_BLUR;
         ctx.fillStyle = '#d7dde8';
         ctx.fillText(String(row.weapon || '?'), c.x, c.y + 3);
         ctx.shadowBlur = 0;
@@ -3936,7 +3946,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
         ctx.font = '9px ui-monospace, monospace';
         ctx.textAlign = 'center';
         ctx.shadowColor = 'rgba(0,0,0,0.9)';
-        ctx.shadowBlur = 3;
+        ctx.shadowBlur = SHADOW_BLUR;
         ctx.fillStyle = '#d7dde8'; // neutral — ammo belongs to no side
         ctx.fillText(
           `${row.dropAmmo.mag}/${row.dropAmmo.reserve}`,
@@ -4415,7 +4425,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
           const a = blindAlpha(tick, blindsFor[i].tick, tr, blindsFor[i].ms);
           if (a > flash) flash = a;
         }
-        if (flash > 0) {
+        if (flash > 0 && !EXP_NOFX) {
           ctx.globalAlpha = flash;
           ctx.fillStyle = '#ffffff';
           bodyPath(c.x, c.y, r, side);
@@ -4520,7 +4530,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       ctx.font = '11px system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.shadowColor = 'rgba(0,0,0,0.9)';
-      ctx.shadowBlur = 3;
+      ctx.shadowBlur = SHADOW_BLUR;
       ctx.fillStyle = '#d7dde8';
       ctx.fillText(name, c.x, c.y + r + 13 + (elev ? ELEV_NAME_DROP : 0));
       ctx.shadowBlur = 0;
@@ -5745,7 +5755,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       tS = probeEnd('draw.layout', tS);
       if (overlayLayers.hud) drawHUD(feed);
       tS = probeEnd('draw.hud', tS);
-      if (overlayLayers.feed) drawKillFeed(feed);
+      if (overlayLayers.feed && !EXP_NOFEED) drawKillFeed(feed);
       tS = probeEnd('draw.feed', tS);
       if (overlayLayers.chat) drawChat(chat); // in-game chat — the same overlay group as the kill feed
       tS = probeEnd('draw.chat', tS);

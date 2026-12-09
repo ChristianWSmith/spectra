@@ -72,7 +72,9 @@ report carries `reason`, `matchId`, `summary` (aggregates, `phases`, `marks`),
 `timeline` (per-frame entries with the marks before each frame) and
 `markEvents`. Mechanics: `src/probesink.go` and
 `frontend/src/lib/replay/probereport.js`; the probe itself is documented in
-`frontend/src/lib/replay/frameprobe.js`.
+`frontend/src/lib/replay/frameprobe.js`. `EXP=a,b` on probe-run enables dev-only
+experiment switches (`frontend/src/lib/replay/expflags.js`; `summary.jank` is the
+frames-≥25 ms share after 3 s).
 
 ### The canonical full suite
 

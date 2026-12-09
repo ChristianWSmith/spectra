@@ -23,6 +23,9 @@ import {
   TIMELINE_CAP,
   MARK_EVENT_CAP,
   PENDING_MARK_CAP,
+  jankSummary,
+  JANK_AFTER_MS,
+  JANK_MS,
 } from './replay/frameprobe.js';
 import { parseHash } from './router.js';
 
@@ -717,4 +720,37 @@ test('timeline: beginSession() and reset() clear it', () => {
   p.reset();
   assert.equal(p.timelineSnapshot().frames.length, 0);
   assert.equal(p.timelineSnapshot().markEvents.events.length, 0);
+});
+
+// jankSummary — the headline stutter metric over the play timeline: frames
+// at or after JANK_AFTER_MS, slow = ms >= JANK_MS, skipped ticks excluded.
+test('jankSummary: counts only frames after the warm-up, skips quarantined/gap ticks', () => {
+  const e = (t, ms, skip) => (skip ? { t, ms, skip } : { t, ms });
+  const entries = [
+    e(0, 90), // warm-up: before JANK_AFTER_MS, never counted
+    e(JANK_AFTER_MS - 1, 80),
+    e(JANK_AFTER_MS, 16),
+    e(JANK_AFTER_MS + 17, 33),
+    e(JANK_AFTER_MS + 50, 40, 'quarantined'), // not a frame
+    e(JANK_AFTER_MS + 60, 500, 'gap'), // not a frame
+    e(JANK_AFTER_MS + 90, 24.9),
+    e(JANK_AFTER_MS + 120, JANK_MS),
+  ];
+  const j = jankSummary(entries);
+  assert.equal(j.afterMs, JANK_AFTER_MS);
+  assert.equal(j.thresholdMs, JANK_MS);
+  assert.equal(j.frames, 4);
+  assert.equal(j.slow, 2); // 33 and exactly 25
+  assert.equal(j.share, 0.5);
+  assert.equal(j.p50, 24.9);
+  assert.equal(j.p95, 33);
+});
+
+test('jankSummary: no frames after the warm-up gives null share and percentiles', () => {
+  const j = jankSummary([{ t: 10, ms: 30 }]);
+  assert.equal(j.frames, 0);
+  assert.equal(j.slow, 0);
+  assert.equal(j.share, null);
+  assert.equal(j.p50, null);
+  assert.equal(j.p95, null);
 });

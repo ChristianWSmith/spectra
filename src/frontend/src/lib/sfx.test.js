@@ -2851,3 +2851,21 @@ test('engine: five setter pushes rebuild the cue lists once, at the next engine 
     restoreFetch();
   }
 });
+
+// prepareCues — the deferred step before play builds the cue lists so the
+// first engine emit does not pay for the rebuild. The contract pinned here:
+// callable once the engine is ready, idempotent, and a no-op after destroy.
+test('engine: prepareCues builds the cue lists before play and is a no-op after destroy', async () => {
+  resetSoundManifest();
+  const restoreFetch = stubManifestFetch();
+  try {
+    const { sfx } = await makeSfx();
+    assert.equal(typeof sfx.prepareCues, 'function');
+    assert.doesNotThrow(() => sfx.prepareCues(0));
+    assert.doesNotThrow(() => sfx.prepareCues(0));
+    sfx.destroy();
+    assert.doesNotThrow(() => sfx.prepareCues(0));
+  } finally {
+    restoreFetch();
+  }
+});

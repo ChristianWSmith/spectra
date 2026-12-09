@@ -44,6 +44,9 @@
   import PlayerCard from './PlayerCard.svelte';
   import VoicePopover from './VoicePopover.svelte';
   import { teamClass } from '../teams.js';
+  import { onMount } from 'svelte';
+  import { expOn } from '../replay/expflags.js';
+  import { frameProbe } from '../replay/frameprobe.js';
   import * as S from '../strings/index.js'; // chrome copy (strings-audit Check B)
 
   let {
@@ -62,9 +65,27 @@
   // Roster identity keys the each-block; a row without a steam id falls
   // back to its index (stable while the caller keeps roster order).
   const keyOf = (p, i) => (p && p.player && p.player.steamId ? p.player.steamId : i);
+
+  // DEV-ONLY (expflags `cardmut`): count DOM mutations under the column per
+  // target/attribute into probe marks (`cm.<node>.<attr>`), so the probe
+  // report shows which card bindings change every frame. Inert otherwise.
+  let colEl = null;
+  onMount(() => {
+    if (!expOn('cardmut') || !colEl || typeof MutationObserver === 'undefined') return;
+    const obs = new MutationObserver((recs) => {
+      for (const r of recs) {
+        const t = r.target;
+        const node = (typeof t.className === 'string' ? t.className : t.nodeName || '').split(' ')[0] || t.nodeName;
+        const key = `cm.${node}.${r.type === 'attributes' ? r.attributeName : r.type}`;
+        frameProbe.mark(key);
+      }
+    });
+    obs.observe(colEl, { subtree: true, childList: true, attributes: true, characterData: true });
+    return () => obs.disconnect();
+  });
 </script>
 
-<div class="tc-col">
+<div class="tc-col" bind:this={colEl}>
   <div class="tc-head">
     <span
       class="tc-name {teamClass(finalSide)}"
