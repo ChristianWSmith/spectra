@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { unionRects, convexMinus, convexOverlap, convexContains, areaOf, pointInConvex } from './zoneunion.js';
+import { unionRects, unionPieces, convexMinus, convexOverlap, convexContains, areaOf, pointInConvex } from './zoneunion.js';
 
 const rect = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
 
@@ -118,4 +118,27 @@ test('convexMinus pieces cover a minus b exactly: no sampled point is in two pie
       assert.equal(n, want, `point ${x},${y}`);
     }
   }
+});
+
+test('unionPieces: touching pieces at any angle are one loop, with no border between them', () => {
+  const loops = unionPieces([
+    [[0, 0], [10, 0], [10, 10], [0, 10]],
+    [[10, 2], [16, 5], [10, 8]], // its edge lies along part of the square's side
+  ]);
+  assert.equal(loops.length, 1);
+  assert.ok(Math.abs(areaOf(loops[0]) - 118) < 1e-6);
+  assert.equal(loops[0].length, 7);
+});
+
+test('unionPieces: a cut octagon corner leaves no inner lines, and apart pieces stay apart', () => {
+  const cut = convexMinus([[0, 0], [20, 0], [20, 20], [0, 20]], [[15, 25], [25, 15], [30, 30]]);
+  assert.ok(cut.length >= 1);
+  const loops = unionPieces([...cut, [[40, 0], [50, 0], [45, 10]]]);
+  assert.equal(loops.length, 2);
+});
+
+test('unionPieces: a ring of pieces keeps its hole as a loop', () => {
+  const ring = convexMinus([[0, 0], [30, 0], [30, 30], [0, 30]], [[10, 10], [20, 10], [15, 20]]);
+  const loops = unionPieces(ring);
+  assert.deepEqual(loops.map((l) => Math.round(areaOf(l))).sort((a, b) => a - b), [50, 900]);
 });

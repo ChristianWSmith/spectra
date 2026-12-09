@@ -1,4 +1,4 @@
-import { unionRects, convexMinus, convexContains, isConvex, areaOf, centroidOf, pointInConvex } from './zoneunion.js';
+import { unionRects, unionPieces, convexMinus, convexContains, isConvex, areaOf, centroidOf, pointInConvex } from './zoneunion.js';
 
 // Zone outlines for the radar overlay. Each extracted map pack carries its
 // named zones (meta.places); the extractor writes each zone's XY footprint
@@ -324,7 +324,7 @@ export function finalizeZones(zones) {
       }
       pieces.push(...cs);
     }
-    z.region = pieces.filter((p) => areaOf(p) > 1e-6);
+    z.region = pieces.filter((p) => areaOf(p) > 1); // under a square unit is a rounding sliver
     z.holes = maximal
       .flatMap((h) => h.region)
       .filter((q) => z.region.some((p) => pointInConvex(p, centroidOf(q))));
@@ -461,12 +461,11 @@ function inPoly([x, y], poly) {
   return inside;
 }
 
-// regionLoops: the outline loops of disjoint region pieces, merged into one
-// loop set when they are all axis-aligned (unionRects), else the pieces.
+// regionLoops: the outline loops of disjoint region pieces, with no border
+// between pieces that touch.
 function regionLoops(polys) {
   if (!polys.length) return [];
-  const u = unionRects(polys);
-  return u === null ? polys : u;
+  return unionRects(polys) ?? unionPieces(polys);
 }
 
 // insideGroup: every outline of a group lies in some outline of another
