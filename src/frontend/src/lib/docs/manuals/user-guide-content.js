@@ -338,8 +338,8 @@ tab instead, the replay stays loaded and paused, and coming back restores the sa
 The dock's **✕** closes the replay, and it reloads when you open it again.
 
 The dock has its own play button, the time in the same **R | MM:SS / MM:SS** form, a scrubber, and **−** and **+**
-buttons that change its size, up to twice the default size. The size lasts only for this session. Hover over the
-dock to see a full-screen icon, and click the video to expand the replay.
+buttons that change its size in three steps: the default size, a middle size, and twice the default size. The size lasts
+only for this session. Hover over the video in the dock to see a full-screen icon, and click the video to expand the replay.
 
 # Top bar
 
@@ -376,7 +376,8 @@ they are speaking. Click a card to follow that player. Click the followed player
 - **Overlays**: the eye button opens one popover with two sections.
   - **UI** shows or hides **Score/timer**, **Kill feed**, **Chat**, **Stage indicators** and **Player trails**. The score/timer
     also shows each team's alive count in a box beside it, one on each side. Stage indicators shows the replay's controls that are not at their default.
-    Player trails are off by default.
+    By default only Score/timer and Kill feed are on. Chat, Stage indicators and Player trails start off.
+    The eye button shows a closed, highlighted eye only when every UI row is off.
   - **Drops** shows dropped **Guns**, **Utility** and **Kits**. All are off by default.
   - The overlay, trail and skip-freeze choices are remembered.
 - The eye button on each team hides that team on the radar except when an enemy can see its players. The camera still frames everyone.
@@ -431,7 +432,7 @@ If a match has no replay data, the stage says so and offers **Go to Library**. R
     id: 'profiles',
     title: 'Profiles',
     blocks: `**Profiles** in the sidebar lists every human player in your library. Use the search box to find someone.
-Click a row to open that player's profile. The columns are sortable **Player / Matches played / Last import**.
+Click a row to open that player's profile. Each row shows the player's profile picture beside the name. The columns are sortable **Player / Matches played / Last import**.
 
 A profile opens with a back button, the player's name and Steam ID, and a search box to jump to someone else. A row
 of tabs sits below the header: **Overview · Aim · Utility · Positioning · Combat · Economy · Others · Matches · Reports**.
@@ -517,7 +518,7 @@ heading, each sub-tab a subheading, and each panel a table. Charts, heatmaps and
 - **Data** — where Spectra keeps your database, matches and demo copies, with the number and size of the copies, the parser version, and **Free all demo copies**. See **Importing demos**.
 - **Background work** — **Parallel work** sets how many heavy tasks run at once. **Memory headroom** holds new tasks back while free memory is below the amount you set, and the background-work indicator says so. Queued re-runs show as **queued**, and a finished re-run shows **updating profiles** while the profiles are rebuilt.
 - **CS2 data** — finds your CS2 install and shows the status of the CS2 data: **Ready**, **Missing**, or **Reading…**. **Maps: N selected** opens a list of the maps Spectra reads. **Choose folder…** points Spectra at your install, and **Read CS2 data** reads it again. Re-run it after a CS2 update.
-- **Plugins** — **Build plugin…** packs your own metrics, report templates and components into a plugin file you can share. Bundling runs the same checks as saving, so a metric that saves can be bundled, including copies of built-in metrics and metrics that use macros. A bundled metric may read built-in metrics and other metrics in the same plugin. A reference to any other metric of yours is refused, with a message to include that metric in the plugin. **Browse…** picks a plugin file, and **Install from path** installs it. Enable, disable or remove plugins here. Install only plugins you built or got from someone you trust. Plugins do not update themselves.
+- **Plugins** — **Build plugin…** packs your own metrics, report templates and components into a plugin file you can share. The save dialog suggests a file name such as my-plugin-1.0.0.json, from the plugin's id and version. Bundling runs the same checks as saving, so a metric that saves can be bundled, including copies of built-in metrics and metrics that use macros. A bundled metric may read built-in metrics and other metrics in the same plugin. A reference to any other metric of yours is refused, with a message to include that metric in the plugin. **Browse…** picks a plugin file, and **Install from path** installs it. Each plugin row shows how many metrics, report templates and components it adds. Enable, disable or remove plugins here. Install only plugins you built or got from someone you trust. Plugins do not update themselves.
 - **Custom CSS** — a stylesheet applied on top of the theme and **UI scale**. Changes apply as you type. **Reset overrides** empties it.`,
   },
   {
@@ -539,7 +540,7 @@ The **editor** on the right has:
 - **Doc**: the plain-language formula shown beside the metric's title. It is required.
 - **Expression**: the statement itself. The live check reads *checking…*, then *Valid*, or the error and where it is in your text.
 
-The actions line holds the validity check, then **Preview**, then **Save metric**. A metric you created has a trash button.
+The actions line holds the validity check, then **Preview**, then **Save metric**. A metric you created has a trash button. Deleting a metric asks you to confirm first.
 
 **Raw SQL.** Every expression is one read-only SQL statement, checked when you save. A write, a second statement, a table
 a metric may not read, or a \`metric()\` reference to a metric that does not exist is refused, and nothing is saved.
@@ -587,7 +588,7 @@ export const guideSectionsAfterManual = [
 
 The **left panel** lists every template with its title and a **scope** chip, *match* or *profile*. A built-in or plugin template
 shows a marker naming its origin. **New** starts a fresh template. The search box matches titles, and the **Filters** dropdown groups
-**Origin** and **Scope**. Click a row to load it into the editor. A template you created has a trash button.
+**Origin** and **Scope**. Click a row to load it into the editor. A template you created has a trash button. Deleting a template asks you to confirm first.
 
 The **editor** has **Title**, **Scope** (**match**, one match, or **profile**, one player across all their matches) and the **Template body**. The body is the document itself, written with \`{{ … }}\` placeholders that fill in from the match or the player the report is for.
 
@@ -626,7 +627,7 @@ The **editor** has the **Name** and the **Source** of the component. The button 
 
 Checking runs as you type. Saving and loading the preview show progress in the background-work indicator at the bottom right. **Cancel** stops a check, a save or a preview load, and nothing is saved. When a component fails while it runs, its own box shows the error and the rest of the screen keeps working. **Try again** redraws a component whose display failed, and the box's ✕ dismisses the error.
 
-**Delete** removes one of yours, from the red button in the editor or the trash button on the row. A component that a view uses cannot be deleted until that view stops using it, and the message names the view.
+**Delete** removes one of yours, from the red button in the editor or the trash button on the row. A component that a view uses cannot be deleted until that view stops using it, and the message names the view. Deleting asks you to confirm first.
 
 **Use as my…** sets a view to one component. The menu lists **Match View** and **Profile View**, and marks the view this component already shows. Choosing a view sets it. Choosing the view the component already shows removes the setting, and the view goes back to its default. **Match View** replaces the tabs below the match header, and **Profile View** replaces the profile's panels. A component you have not saved cannot be used as a view.
 
