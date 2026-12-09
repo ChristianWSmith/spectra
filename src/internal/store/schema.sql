@@ -1424,18 +1424,6 @@ fold AS (
  'currency',
  'Formula: avg(clutches.equip) — the mean equipment value the player held in their clutches, in whole dollars, addressed per player.',
  'builtin', CURRENT_TIMESTAMP),
--- Clutch size and equip totals per match: the numerators of the career clutch averages (the
--- career mean is sum over matches / sum of clutches, a weighted mean, never a mean of match means).
-('match_clutch_size_sum', 'Clutch size total', '',
- '{{CLUTCH_CTE}} {{CLUTCH_STAT:SUM(c.size)}}',
- 'int',
- 'Formula: sum(clutches.size) — the sizes of this player''s clutches in this match added together, addressed per player — the numerator of the career Avg clutch size.',
- 'builtin', CURRENT_TIMESTAMP),
-('match_clutch_equip_sum', 'Clutch equip total', '',
- '{{CLUTCH_CTE}} {{CLUTCH_STAT:SUM(c.equip)}}',
- 'int',
- 'Formula: sum(clutches.equip) — the equipment value this player held in their clutches in this match, in whole dollars, added together, addressed per player — the numerator of the career Avg clutch equip.',
- 'builtin', CURRENT_TIMESTAMP),
 ('match_util_nades', 'Nades thrown', '',
  '{{ROLLUP_OPEN}}match_id AS mid, thrower AS grp, COUNT(*) AS v FROM utility_events WHERE utility_events.match_id = :match_id AND ({{HUMAN:thrower:utility_events.thrower}}) {{ROLLUP_CLOSE}}',
  'int',
@@ -1458,10 +1446,6 @@ fold AS (
  'builtin', CURRENT_TIMESTAMP),
 -- ---- inferred set, profile scope (1 row).
 ('career_clutches', 'Clutches', '', '{{CAREER_HEAD}}{{SUM_STORED:match_clutches}} AS value {{EXISTS_STORED:match_clutches}}', 'int', 'Formula: sum(clutches) — the player''s career 1vN clutch count, addressed per player — the profile''s Clutches number; the list stays a match detail.', 'builtin', CURRENT_TIMESTAMP),
--- Career clutch averages (profile scope): pooled over every clutch of the career, weighted by clutch
--- count. NULL with no clutches.
-('career_clutch_avg_size', 'Avg clutch size', '', '{{CAREER_HEAD}}{{RATIO_STORED:match_clutch_size_sum:match_clutches}} AS value {{EXISTS_STORED:match_clutches}}', 'float1', 'Formula: sum(clutches.size) / sum(clutches) — the mean size of the player''s career clutches, pooled over every clutch (weighted by clutch count, not a mean of per-match means), addressed per player. NULL with no clutches.', 'builtin', CURRENT_TIMESTAMP),
-('career_clutch_avg_equip', 'Avg clutch equip', '', '{{CAREER_HEAD}}{{RATIO_STORED:match_clutch_equip_sum:match_clutches}} AS value {{EXISTS_STORED:match_clutches}}', 'currency', 'Formula: sum(clutches.equip) / sum(clutches) — the mean equipment value the player held in their career clutches, in whole dollars, pooled over every clutch, addressed per player. NULL with no clutches.', 'builtin', CURRENT_TIMESTAMP),
 -- ---- inferred set, T2 (10 rows): counts over the stored analysis-rule
 -- outputs — a round label and a per-side buy class are round-grain
 -- text, so a metric counts them per player and never renders them.

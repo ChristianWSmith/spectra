@@ -1289,11 +1289,15 @@ mark {
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  text-transform: lowercase; /* the StatusChip block form is a chip: its detail words follow the chip rule */
 }
 
 .chip-detail {
   text-align: center;
+}
+
+/* Sentence case: the first part may be a lower-case stage name. */
+.chip-detail::first-letter {
+  text-transform: uppercase;
 }
 
 .chip-ring {

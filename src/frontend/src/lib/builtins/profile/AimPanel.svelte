@@ -11,7 +11,7 @@
   const steamId = $derived(context.steamId);
 
   // The crosshair placement card: the median and the spread, two values on one card (the
-  // Career ADR card's pattern: the values in a row, a separator between them).
+  // Career ADR card's pattern: the values in a row, a sigma between them).
   const CROSSHAIR = ['career_aim_crosshair_median_deg', 'career_aim_crosshair_spread_deg'];
   // The shown cards, in DESIGN order. A string is one metric's card; an array is a
   // multi-value card, one value per name.
@@ -69,7 +69,7 @@
         <StatCard label={S.profiles.aimCrosshairHeading} labelTitle={defs.get(row[0])?.doc} title={defs.get(row[0])?.doc}>
           {#snippet valueSlot()}
             {#each row as name, i (name)}
-              {#if i > 0}<span class="prof-pair-sep">{S.profiles.p1PairSep}</span>{/if}
+              {#if i > 0}<span class="prof-sigma-sep">{S.profiles.p1SigmaSymbol}</span>{/if}
               <MetricCell pres={cellFor(name, '')} format={cellFormat(name)} />
             {/each}
           {/snippet}
@@ -106,7 +106,7 @@
 </div>
 
 <style>
-  .prof-pair-sep {
+  .prof-sigma-sep {
     margin: 0 4px;
   }
 </style>

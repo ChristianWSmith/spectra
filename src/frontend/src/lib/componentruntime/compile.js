@@ -129,6 +129,7 @@ export const BUILTIN_HELPERS = Object.freeze({
     isSteam: 'a SteamID64 (17 digits): a link target, else not one',
     scoreThrough: 'the scoreline through a round',
     sideAtRound: 'the side a team held in a round',
+    isKnife: 'whether a weapon name is a knife',
     lossPips: 'the loss-bonus pips of an equip value',
     gearLoadout: 'one player’s gear for the gear table: knives and the C4 left out, in its side’s order',
     gearLoadoutLines: 'one player’s gear split for the gear table: the guns and armour line, then the rest',

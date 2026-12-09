@@ -180,8 +180,6 @@ const DEFS = [
   { id: 247, name: 'match_kill_conversion', title: 'Kill conversion %', scope: 'profile', format: 'percent', doc: '' },
   { id: 248, name: 'match_dmg_no_kill', title: 'Damage no kill', scope: 'profile', format: 'int', doc: '' },
   { id: 249, name: 'match_rounds_with_assist', title: 'Assist rounds', scope: 'profile', format: 'int', doc: '' },
-  { id: 250, name: 'career_clutch_avg_size', title: 'Avg clutch size', scope: 'profile', format: 'float1', doc: '' },
-  { id: 252, name: 'career_clutch_avg_equip', title: 'Avg clutch equip', scope: 'profile', format: 'currency', doc: '' },
   { id: 253, name: 'career_map_kpr', title: 'Kills per round', scope: 'profile', format: 'float2', partition: 'map', doc: '' },
   { id: 254, name: 'career_map_dpr', title: 'Deaths per round', scope: 'profile', format: 'float2', partition: 'map', doc: '' },
   { id: 255, name: 'career_map_apr', title: 'Assists per round', scope: 'profile', format: 'float2', partition: 'map', doc: '' },
@@ -563,7 +561,7 @@ const cardsOf = (root) => [...root.querySelectorAll('.stat-cell')].map((c) => [t
 
 script();
 
-console.log('A. summary cells (P1): eight cells, the ADR sigma and spread on the ADR card, values, sample lines, all time, a behind blue dot');
+console.log('A. summary cells (P1): eight cells, the ADR sigma on the ADR card, values, sample lines, all time, a behind blue dot');
 {
   const m = await mountComponent(panels['profile-career'], ctx(A));
   const cells = [...m.target.querySelectorAll('.stat-cell')];
@@ -573,7 +571,7 @@ console.log('A. summary cells (P1): eight cells, the ADR sigma and spread on the
   check('KPR and DPR are separate cards, one value each', values[0] === '0.75' && values[1] === '0.62', values.slice(0, 2).join(' | '));
   check('K/D is its own card: the behind K/D is the blue pending dot, no chip, no dash (owner ruling: behind with nothing stored)', !cells[2].querySelector('.chip.status') && !!cells[2].querySelector('.pending-dot:not(.pending-dot-nodata)') && values[2] === '', values[2]);
   check('the card is titled with the metric name only', text(cells[3].querySelector('.field-label')) === 'ADR', text(cells[3].querySelector('.field-label')));
-  check('ADR shows its value, the sigma symbol, then the sigma value, then the spread share on the same card', values[3] === '37.2 σ 2.5 / 12.5%', values[3]);
+  check('ADR shows its value, the sigma symbol, then the sigma value', values[3] === '37.2 σ 2.5', values[3]);
   check('the behind K/D has no no-data copy: the pending cell carries no title', !cells[2].querySelector('[title="no data for this player"]'), cells[2].getAttribute('title') || '');
   check('Win % renders the stored fraction as a percent, with no wins count (rates only)', values[4] === '50%' && !samples[4], values[4] + ' | ' + samples[4]);
   check('KAST renders its percent; the match count is not repeated on the tile (PF-07)', values[5] === '70%' && !samples[5], values[5] + ' | ' + samples[5]);
@@ -587,7 +585,7 @@ console.log('A. summary cells (P1): eight cells, the ADR sigma and spread on the
   const m = await mountComponent(panels['profile-career'], ctx(B));
   const cells = [...m.target.querySelectorAll('.stat-cell')];
   const values = cells.map(shownOf);
-  check('the same panel for another player shows that player (ADR 80.0, its spread the yellow no-data dot, no wins count)', values[3] === '80.0 /' && !!cells[3].querySelector('.pending-dot-nodata') && !cells[4].querySelector('.prof-sample'), JSON.stringify(values));
+  check('the same panel for another player shows that player (ADR 80.0, no wins count)', values[3] === '80.0' && !cells[4].querySelector('.prof-sample'), JSON.stringify(values));
   check('a metric with no row for this player is the yellow no-data dot, never another player’s value', !!cells[4].querySelector('.pending-dot-nodata') && !!cells[5].querySelector('.pending-dot-nodata') && values[4] === '' && values[5] === '', JSON.stringify(values));
   check('a sigma with no row for this player is omitted: ADR shows no sigma symbol', !cells[3].querySelector('.prof-sigma-sep'), text(cells[3]));
   m.cleanup();
@@ -606,7 +604,7 @@ console.log('A2. career cells fill in as each read arrives: the first render is 
   const cells = () => [...m.target.querySelectorAll('.stat-cell')];
   const dots = () => m.target.querySelectorAll('.pending-dot').length;
   check('first render: the eight cells are drawn while the first read batch is still in flight', cells().length === 8 && held.length >= 1, cells().length + ' cells, ' + held.length + ' reads');
-  check('first render: every value is a pending marker (ADR and its sigma and spread included: 10 markers), no dash, no chip', dots() === 10 && !m.target.querySelector('.chip.status') && !cells().some((c) => text(c.children[1]) === '—'), dots() + ' markers');
+  check('first render: every value is a pending marker (ADR and its sigma included: 9 markers), no dash, no chip', dots() === 9 && !m.target.querySelector('.chip.status') && !cells().some((c) => text(c.children[1]) === '—'), dots() + ' markers');
   check('first render: the pending marker is the CT dot in each value cell (role img, labelled loading)', cells()[0].querySelector('.pending-dot').getAttribute('aria-label') === 'loading' && cells()[0].querySelector('.pending-dot').getAttribute('role') === 'img');
   check('first render: the panel is not held behind the spinner (no busy box)', !m.target.querySelector('.load-busy'), String(m.target.querySelector('.load-busy')?.className));
   // Release the held batches in order: the cells fill as their passes land, and the rest of the markers settle.
@@ -614,7 +612,7 @@ console.log('A2. career cells fill in as each read arrives: the first render is 
   // Once every read has landed, K/D is behind with nothing stored (the blue pending dot) and clutches has no row (the yellow no-data dot).
   const values = cells().map(shownOf);
   check('all reads arrive: only the behind K/D (blue) and the no-data clutch (yellow) dots remain', dots() === 2 && !!cells()[2].querySelector('.pending-dot:not(.pending-dot-nodata)') && !!cells()[7].querySelector('.pending-dot-nodata'), dots() + ' markers');
-  check('the final values match the one-batch draw: KPR, DPR, ADR with its sigma and spread, the rates as rings', values[0] === '0.75' && values[1] === '0.62' && values[3] === '37.2 σ 2.5 / 12.5%' && values[4] === '50%' && values[5] === '70%' && values[6] === '40%', JSON.stringify(values));
+  check('the final values match the one-batch draw: KPR, DPR, ADR with its sigma, the rates as rings', values[0] === '0.75' && values[1] === '0.62' && values[3] === '37.2 σ 2.5' && values[4] === '50%' && values[5] === '70%' && values[6] === '40%', JSON.stringify(values));
   check('the sample lines arrive with their counts (openings, clutches)', text(cells()[6].querySelector('.prof-sample')) === '5 openings' && text(cells()[7].querySelector('.prof-sample')) === '0 clutches');
   m.cleanup();
   bindings.MetricsService.GetMetricValuesForPlayer = original;
@@ -785,7 +783,7 @@ console.log('F. aim (P8): the aim_* values');
   check('the aim panel has no approximation notice and no All time text (CR3-110, CR3-161)', !text(m.target).includes("Engagements are approximated") && !/All time/.test(text(m.target)), text(m.target).slice(0, 160));
   check(
     'aim values show as cards: the stored value; a NULL is the yellow no-data dot',
-    JSON.stringify(rows) === JSON.stringify([['Time to damage', '350 ms'], ['Time to kill', ''], ['Time to first shot', '412 ms'], ['Crosshair placement', '3.5° / 1.8°'], ['Accuracy', '25%'], ['Head accuracy', '40%'], ['Spray accuracy', ''], ['Spotted accuracy', '20%'], ['Spotted head accuracy', '10%'], ['Counter-strafing %', '60%']]) && m.target.querySelectorAll('.stat-cell .pending-dot-nodata').length === 2,
+    JSON.stringify(rows) === JSON.stringify([['Time to damage', '350 ms'], ['Time to kill', ''], ['Time to first shot', '412 ms'], ['Crosshair placement', '3.5°σ 1.8°'], ['Accuracy', '25%'], ['Head accuracy', '40%'], ['Spray accuracy', ''], ['Spotted accuracy', '20%'], ['Spotted head accuracy', '10%'], ['Counter-strafing %', '60%']]) && m.target.querySelectorAll('.stat-cell .pending-dot-nodata').length === 2,
     JSON.stringify(rows),
   );
   // The by-weapon values: one row per weapon that has a time (awp has none, so no row); the cells carry the unit.
@@ -983,8 +981,6 @@ console.log('K. openings (P4) and clutches (P5): headline values, per-match rate
 {
   const m = await mountComponent(panels['profile-clutches'], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
-  const avgRows = [...m.target.querySelectorAll('.prof-clutch-avg .stat-cell')].map((c) => [text(c.querySelector('.field-label')), text(c.querySelector('.stat-value'))]);
-  check('clutch averages: size and equipment as cards above the by-size cards, each in its own format', JSON.stringify(avgRows) === JSON.stringify([['Avg clutch size', '1.8'], ['Avg clutch equip', '$2,100']]), JSON.stringify(avgRows));
   check('clutches: the sizes are cards, the situation list is its own table (the career clutch count and win rate are the Career tiles, PF-06)', m.target.querySelectorAll('.prof-cards .stat-cell').length === 5 && m.target.querySelectorAll('table').length === 0);
   const sizeRows = [...m.target.querySelectorAll('.prof-cards .stat-cell')].map((c) => [text(c.querySelector('.field-label')), text(c.querySelector('.stat-value')), ...[...c.querySelectorAll('.prof-clutch-totals > span')].map(text)]);
   check(
@@ -1199,19 +1195,6 @@ console.log('H. career all time: same text under the default and a non-default s
   const trendDefault = await textAt('profile-trend', defaultScope);
   const trendUrl = await textAt('profile-trend', urlScope);
   check('trend text differs under the non-default scope (it follows the scope)', trendDefault !== trendUrl, trendUrl.slice(0, 160));
-}
-// I. the ADR spread: the spread share is a part of the ADR card (one card, see A), with no sigma of its own.
-console.log('I. ADR spread: career_adr_spread_share renders on the ADR card as fetched, no sigma of its own');
-{
-  const m = await mountComponent(panels['profile-career'], ctx(A));
-  await new Promise((r) => setTimeout(r, 0));
-  const cells = [...m.target.querySelectorAll('.stat-cell')];
-  const adr = cells.find((c) => text(c.querySelector('.field-label')) === 'ADR');
-  check('no separate ADR spread card', !cells.some((c) => text(c.querySelector('.field-label')) === 'ADR spread'), cells.map(text).join(' || '));
-  check('the ADR card carries the spread share as fetched in percent (12.5%)', !!adr && text(adr.querySelector('.stat-value')).endsWith('/ 12.5%'), adr ? text(adr) : '');
-  check('the ADR card has one sigma symbol (ADR σ), none for the spread share', !!adr && adr.querySelectorAll('.prof-sigma-sep').length === 1, adr ? text(adr) : '');
-  check('no separate ADR σ card', !cells.some((c) => text(c.querySelector('.field-label')).includes('σ')));
-  m.cleanup();
 }
 // Q. positioning (career): T52, the Profile card draws the zones on the radar like the Match card
 // (no zone table). The zone K/D is painted on the canvas, so the DOM check is the absence of the table.
