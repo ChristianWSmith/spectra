@@ -23,7 +23,7 @@
   const headerOf = (c) => (catalog ? metricHeader(catalog.get(c.key), c.key) : '');
 
   // The reads, each its own slot: the roster and the team names, and one unit per stat. Null until it arrives.
-  const teamReads = matchReads(spectra);
+  const teamReads = matchReads(() => spectra);
   const roster = $derived(teamReads.roster);
   let units = $state({});
 

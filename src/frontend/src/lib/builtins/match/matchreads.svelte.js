@@ -4,7 +4,7 @@ import { PENDING_READ, teamNameOf } from './panelhelpers.js';
 // players or name. The two reads join the panel's own progressive set, so they draw with its other
 // reads. A failed read shows in the team's name and reports to the frame's banner.
 //
-//   const teamReads = matchReads(spectra);      // once, at the component's top level
+//   const teamReads = matchReads(() => spectra); // once, at the component's top level
 //   const roster = $derived(teamReads.roster);  // rows, or null until they land
 //   const names = $derived(teamReads.names);    // { ct, t } team names, or null until both land
 //   // in the match effect, after the panel's own resets:
@@ -13,7 +13,7 @@ import { PENDING_READ, teamNameOf } from './panelhelpers.js';
 //   teamReads.add(reads);
 //   <Slot read={teamReads.nameRead(side, fallback)} />   the team's name as a Slot state
 
-export function matchReads(spectra) {
+export function matchReads(getSpectra) {
   let roster = $state(null);
   let teams = $state(null);
   // The two reads as state objects: a failed one is the team name's read.
@@ -34,6 +34,7 @@ export function matchReads(spectra) {
       teamsRead = PENDING_READ;
     },
     add(reads) {
+      const spectra = getSpectra();
       const failed = reportSlot(spectra);
       reads.add('roster', () => spectra.queryAsReady(SQL_ROSTER), {
         apply: (r) => {

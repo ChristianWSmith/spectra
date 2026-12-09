@@ -22,7 +22,7 @@
   // The reads, each its own slot: the roster and the team names, the round-events grid, and then
   // the per-round counts (one slot per round and count, started once the grid names the rounds). A unit still in
   // flight is PENDING_UNIT, and a count not yet arrived is pending; the grid draws its frame at once.
-  const teamReads = matchReads(spectra);
+  const teamReads = matchReads(() => spectra);
   const roster = $derived(teamReads.roster);
   let grid = $state(PENDING_UNIT);
   let counts = $state(new Map()); // round -> { kills, assists, deaths }: each a Map of subject -> value

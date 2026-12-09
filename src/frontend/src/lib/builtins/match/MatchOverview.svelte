@@ -38,7 +38,7 @@
 
   // The reads, each its own slot: the teams and the roster, the adr (the tie-break) and each z-score and
   // base value. Null (or missing) until it arrives.
-  const teamReads = matchReads(spectra);
+  const teamReads = matchReads(() => spectra);
   const roster = $derived(teamReads.roster);
   let units = $state({});
 

@@ -31,7 +31,7 @@
   const empty = $derived(table.empty);
 
   // Names come from the player list; a name shows as its pending marker until the list lands.
-  const players = playerNames(spectra);
+  const players = playerNames(() => spectra);
   const nameOf = players.nameOf;
 
   // The rule that picks the top opponents: matches faced desc, then name asc. The

@@ -79,7 +79,7 @@
   // The reads, each its own slot: the roster, the team names, the stored team scores, one unit per column and one
   // unit per side metric. The table draws at once; each cell, header and score fills in as its read arrives.
   // A read's state object, the one shape a Slot reads: pending until it settles, then its word.
-  const teamReads = matchReads(spectra);
+  const teamReads = matchReads(() => spectra);
   const roster = $derived(teamReads.roster);
   let scores = $state(null);
   // The score read as a state object (a failure shows in the team's score).

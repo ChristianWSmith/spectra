@@ -70,7 +70,7 @@
   };
   // The reads, each its own slot: the roster and the team names, one unit per match metric and one per weapon
   // column. A unit still in flight is PENDING_UNIT: its cells draw the pending marker until it arrives.
-  const teamReads = matchReads(spectra);
+  const teamReads = matchReads(() => spectra);
   const roster = $derived(teamReads.roster);
   const SCALAR_NAMES = [...new Set([...COLUMNS.map((c) => c.metric), ...WEAPON_COLUMNS.map((c) => c.summary).filter(Boolean)])];
   let byMetric = $state(new Map(SCALAR_NAMES.map((n) => [n, PENDING_UNIT])));

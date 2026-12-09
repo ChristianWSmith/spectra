@@ -28,7 +28,7 @@
   const empty = $derived(table.empty);
 
   // Names come from the player list; a name shows as its pending marker until the list lands.
-  const players = playerNames(spectra);
+  const players = playerNames(() => spectra);
   const nameOf = players.nameOf;
 
   // The difference: with minus without, in percentage points. Both operands are the

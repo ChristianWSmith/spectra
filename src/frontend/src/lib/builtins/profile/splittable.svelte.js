@@ -19,14 +19,15 @@ import { whileCurrent, metricStateTitle, liveMetrics, progressive, reportSlot, s
 
 import { cell, dimValue, emptyChip, pendingCell } from './shared.js';
 
-// playerNames is the library's player list as names by steam id (bots are never listed). The list is one
+// playerNames(() => spectra) is the library's player list as names by steam id (bots are never listed). The list is one
 // progressive slot: a name shows as its pending marker until the list lands. nameRead is the read of a
 // name cell: the failed list as it is, no data once the list has settled without the player, else pending.
-export function playerNames(spectra) {
+export function playerNames(getSpectra) {
   let names = $state(new Map());
   let slot = $state(undefined);
   $effect(() =>
     whileCurrent((isCurrent) => {
+      const spectra = getSpectra();
       progressive({ isCurrent }).add('players', () => settledValue(spectra.stateful.listPlayers('')), {
         apply: (rows, s) => {
           names = new Map(listedPlayers(rows || []).map((r) => [r.steamId, r.name || '']));
