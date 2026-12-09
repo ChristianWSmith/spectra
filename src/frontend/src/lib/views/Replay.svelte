@@ -320,15 +320,33 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // score/timer + kill feed + chat (canvas layers, pushed to
   // renderer.setOverlayLayers as {score→hud, feed, chat}) and ctrl (the
   // stage's .rp-ctrl-list status rows — view-side only, gated in the
-  // template). Defaults all ON when no pref is stored. Persisted in the
-  // frontend-owned `ui_layers` pref together with the player-trails flag
-  // (see restoreUiLayers / persistUiLayers); no route query, no viewstate
-  // registry entry. The master renderer gate
+  // template). Persisted in the frontend-owned `ui_layers` pref together
+  // with the player-trails flag (see restoreUiLayers / persistUiLayers); no
+  // route query, no viewstate registry entry. The master renderer gate
   // (setOverlaysVisible) is NOT this: it is boolean `active` (the
   // keep-alive dock rule), and each element hides independently beneath
   // it. The button's armed look (eye-closed + warn) is a SUMMARY of the
-  // four: it wears it whenever ANY element is hidden.
-  let uiHud = $state({ score: true, feed: true, chat: true, ctrl: true });
+  // five UI rows: it wears it only when ALL of them are off (uiAllOff).
+  //
+  // ONE source of truth for the defaults: UI_LAYER_DEFAULT_ON is the token
+  // list used whenever no `ui_layers` pref is stored (null/undefined), and
+  // parseUiLayers builds both the initial state and the restore path.
+  const UI_LAYER_TOKENS = ['score', 'feed', 'chat', 'ctrl', 'trails'];
+  const UI_LAYER_DEFAULT_ON = 'score,feed';
+  function parseUiLayers(v) {
+    const on = String(v ?? UI_LAYER_DEFAULT_ON).split(',');
+    return {
+      hud: {
+        score: on.includes('score'),
+        feed: on.includes('feed'),
+        chat: on.includes('chat'),
+        ctrl: on.includes('ctrl'),
+      },
+      trails: on.includes('trails'),
+    };
+  }
+  const uiLayersInit = parseUiLayers(null);
+  let uiHud = $state(uiLayersInit.hud);
   // The popover itself: same session-only flag + anchor pair as the
   // loop/speed/camera/overlays popovers above (reset in enterTheater AND
   // the keep-alive deactivation — a panel open at unmount time would
@@ -339,12 +357,12 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // OFF by default. Persisted with the other UI rows in the `ui_layers`
   // pref. The renderer owns the drawing; this flag is the view-side mirror
   // pushed on change and on renderer init.
-  let uiTrails = $state(false);
+  let uiTrails = $state(uiLayersInit.trails);
   // The trigger's SUMMARY state (documented on the button too): armed
-  // (eye-closed + .warn) whenever ANY of the four elements is hidden,
-  // the plain open eye only when all four show — one glance, four
-  // independent flags.
-  const uiAnyHidden = $derived(!uiHud.score || !uiHud.feed || !uiHud.chat || !uiHud.ctrl);
+  // (eye-closed + .warn) only when EVERY UI row of the popover is off
+  // (score, feed, chat, stage, trails). Any row on → the plain open eye.
+  // The Drops rows never count.
+  const uiAllOff = $derived(!uiHud.score && !uiHud.feed && !uiHud.chat && !uiHud.ctrl && !uiTrails);
   // ONE toggle governs every filter surface in the panel (the Filters
   // button): the category dropdown, the game-events name picker, the
   // FilterBar scope, the saved-preset controls and Reset all show/hide
@@ -3076,21 +3094,15 @@ import { copyText as copyClipboard } from '../clipboard.js';
   });
 
   // Pref `ui_layers` (frontend-owned kvstore pref, the drop_layers encoding):
-  // a comma list of the ON tokens, from score / feed / chat / ctrl / trails.
-  // Any token not listed is OFF. An UNSET pref (null/undefined — the kvstore
-  // returns nil for a missing key) keeps the defaults: the four elements
-  // ON, trails OFF. A stored "" is a real choice (everything off).
-  const UI_LAYER_TOKENS = ['score', 'feed', 'chat', 'ctrl', 'trails'];
+  // a comma list of the ON tokens, from score / feed / chat / ctrl / trails
+  // (UI_LAYER_TOKENS, declared with the state above). Any token not listed
+  // is OFF. An UNSET pref (null/undefined — the kvstore returns nil for a
+  // missing key) takes UI_LAYER_DEFAULT_ON. A stored "" is a real choice
+  // (everything off).
   function restoreUiLayers(v) {
-    if (v == null) return; // unset → defaults stand
-    const on = String(v).split(',');
-    uiHud = {
-      score: on.includes('score'),
-      feed: on.includes('feed'),
-      chat: on.includes('chat'),
-      ctrl: on.includes('ctrl'),
-    };
-    uiTrails = on.includes('trails');
+    const s = parseUiLayers(v);
+    uiHud = s.hud;
+    uiTrails = s.trails;
   }
   function persistUiLayers() {
     const on = UI_LAYER_TOKENS.filter((t) => (t === 'trails' ? uiTrails : uiHud[t]));
@@ -3700,6 +3712,16 @@ import { copyText as copyClipboard } from '../clipboard.js';
         {/if}
         <div class="replay-stage" bind:this={stageEl}>
           <canvas bind:this={canvasEl} aria-label={S.replay.canvasAria}></canvas>
+          <!-- The dock's click-to-expand cue: a veil over the RENDER (this
+               stage) only, never the caption (.rp-mini-bar sits below the
+               stage). Collapsed only; the .replay-stage:hover rule in
+               style.css shows it, and pointer-events:none lets the click
+               fall through to the expand target (App's .rp-keepalive). -->
+          {#if !active}
+            <span class="rp-mini-expand-cue" aria-hidden="true"
+              ><span class="codicon codicon-screen-full"></span></span
+            >
+          {/if}
           <!-- The canvas area until its stages land (positions, pack, state,
                world, events, voice): the frame above is already drawn; this
                placeholder is the only thing that waits on the data. -->
@@ -4078,8 +4100,8 @@ import { copyText as copyClipboard } from '../clipboard.js';
                kill feed, chat, stage indicators — then player trails) and
                drops (the guns/utility/kits multi-select, persisted in the
                drop_layers pref, ALL OFF by default). The trigger's armed look
-               (eye-closed + .warn) is a SUMMARY of the four overlay elements
-               only: trails and drops are opt-in and never arm it. Icon-only,
+               (eye-closed + .warn) is a SUMMARY of the five UI rows: it arms
+               only when every UI row is off (uiAllOff). Drops never count. Icon-only,
                between the camera selector and the volume. Overlay flags and
                trails persist in the frontend-owned `ui_layers` pref; the rows
                reuse .rp-drop-item. -->
@@ -4087,13 +4109,13 @@ import { copyText as copyClipboard } from '../clipboard.js';
             <button
               class="btn"
               id="rp-ui"
-              class:warn={uiAnyHidden}
+              class:warn={uiAllOff}
               aria-expanded={uiOpen}
               aria-haspopup="true"
               aria-label={S.replay.uiOverlaysAria}
               title={S.replay.uiOverlaysTitle}
               onclick={() => (uiOpen = !uiOpen)}
-              ><span class="codicon {uiAnyHidden ? 'codicon-eye-closed' : 'codicon-eye'}" aria-hidden="true"></span></button
+              ><span class="codicon {uiAllOff ? 'codicon-eye-closed' : 'codicon-eye'}" aria-hidden="true"></span></button
             >
             <Popover open={uiOpen} anchor={uiAnchor} onClose={() => (uiOpen = false)}>
               <div class="rp-pop rp-ui-pop" role="group" aria-label={S.replay.uiOverlaysAria}>
