@@ -495,23 +495,23 @@ const nadeCells = (li) => ({
   damage: text(li.querySelectorAll('.util-num')[0]),
   blind: text(li.querySelectorAll('.util-num')[1]),
   aff: text(li.querySelectorAll('.util-num')[2]),
-  coord: text(li.querySelector('.util-coord')),
+  coord: text(li.querySelector('.util-pos')),
 });
-check('row 1: the flash by Alpha, into round 1 at 0:10, blind 2.5s, 2 affected, coordinate (100, 0)',
-  JSON.stringify(nadeCells(nades[0])) === JSON.stringify({ kind: 'flash', name: 'Alpha', clock: '0:10', damage: '—', blind: '2.5s', aff: '2 aff', coord: '(100, 0)' }),
+check('row 1: the flash by Alpha, into round 1 at 0:10, blind 2.5s, 2 affected, throw position dashed (no map pack)',
+  JSON.stringify(nadeCells(nades[0])) === JSON.stringify({ kind: 'flash', name: 'Alpha', clock: '0:10', damage: '—', blind: '2.5s', aff: '2 aff', coord: '—' }),
   JSON.stringify(nadeCells(nades[0])));
-check('row 2: the unpaired throw falls back to its detonation tick (0:03), 45 damage, no coordinate',
+check('row 2: the unpaired throw falls back to its detonation tick (0:03), 45 damage, throw position dashed',
   JSON.stringify(nadeCells(nades[1])) === JSON.stringify({ kind: 'he', name: 'Charlie', clock: '0:03', damage: '45 dmg', blind: '—', aff: '—', coord: '—' }),
   JSON.stringify(nadeCells(nades[1])));
-// CR-062: no round select; every round is listed. One round expands at a time (rowexpand.js): opening
-// round 2 collapses round 1, and round 1 is opened again for the filter checks below.
+// CR-062: no round select; every round is listed. Rounds expand independently (rowexpand.js): opening
+// round 2 keeps round 1 open, and round 2 is closed again before the filter checks below.
 check('no round select in the throw log', !root.querySelector('#util-round'));
 click(root.querySelectorAll('.util-round')[1]);
 await settle(6);
-check('one round at a time: round 2 open, round 1 collapsed', root.querySelectorAll('.util-round')[1].getAttribute('aria-expanded') === 'true' && root.querySelectorAll('.util-round')[0].getAttribute('aria-expanded') === 'false' && root.querySelectorAll('[aria-expanded="true"]').length === 1);
-click(root.querySelectorAll('.util-round')[0]);
+check('several rounds open: round 2 open and round 1 still open', root.querySelectorAll('.util-round')[1].getAttribute('aria-expanded') === 'true' && root.querySelectorAll('.util-round')[0].getAttribute('aria-expanded') === 'true');
+click(root.querySelectorAll('.util-round')[1]);
 await settle(6);
-check('round 1 open again: its two throws', root.querySelectorAll('.util-nade').length === 2, String(root.querySelectorAll('.util-nade').length));
+check('round 2 closed again: round 1 keeps its two throws', root.querySelectorAll('.util-round')[1].getAttribute('aria-expanded') === 'false' && root.querySelectorAll('.util-nade').length === 2, String(root.querySelectorAll('.util-nade').length));
 
 // The damage and blind charts are EChart (drawn by ECharts, with no per-bar DOM), and the
 // "View as table" toggle is gone (T20, T24, T46), so their values are not readable here: the

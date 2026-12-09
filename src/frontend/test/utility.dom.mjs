@@ -509,13 +509,17 @@ check(
   JSON.stringify(nadeCells('[title="total blind time"]')),
 );
 
-console.log('F. coordinates: the THROW origin renders, dash only when both components are 0');
-const coords = nadeCells('.util-coord');
+console.log('F. positions: zone names (the fixture loads no map pack, so every zone dashes) and no copy button without a throw contract');
+const throwPos = nadeCells('.util-pos');
+const detPos = nadeCells('.util-zone');
 check(
-  'throw coordinates (8, 15) / (-95, 295) render; the unpaired row and the both-zero throw dash — the stored det coords never show',
-  JSON.stringify(coords) === JSON.stringify(['—', '(8, 15)', '—']),
-  JSON.stringify(coords),
+  'the throw position and detonation position cells dash, and no coordinate text renders',
+  JSON.stringify(throwPos) === JSON.stringify(['—', '—', '—']) &&
+    JSON.stringify(detPos) === JSON.stringify(['—', '—', '—']) &&
+    !$('.util-coord'),
+  JSON.stringify([throwPos, detPos]),
 );
+check('no setpos copy button without a recorded position and angle', !$('.util-pos button'));
 
 console.log('G. the dead site column is gone (markup + CSS)');
 check('no .util-site cell renders (the fixture even carries site values)', !$('.util-site'));
@@ -641,30 +645,34 @@ check(
   $('.util-filters .muted')?.textContent.trim() || 'missing',
 );
 
-console.log('I2. one round at a time: a click on round 13 collapses round 1; Enter on a head toggles it');
+console.log('I2. rounds expand independently: a click on round 13 keeps round 1 open; Enter on a head toggles it');
 // The filter section rebuilt the table (carol had no throws, so the rows left and came back): re-read the heads.
 heads = $$('.util-round');
+const r1Open = heads[0]?.getAttribute('aria-expanded') === 'true';
 await clickRow(heads[1]);
 check(
-  'round 13 expanded (its one throw, 30 dmg) and round 1 collapsed: one row at a time',
+  'round 13 expanded (its one throw, 30 dmg) and round 1 still open: several rows may be open',
   heads[1]?.getAttribute('aria-expanded') === 'true' &&
-    heads[0]?.getAttribute('aria-expanded') === 'false' &&
-    $$('.util-throws').length === 1 &&
-    JSON.stringify(nadeCells('[title="damage dealt"]')) === JSON.stringify(['30 dmg']),
+    heads[0]?.getAttribute('aria-expanded') === (r1Open ? 'true' : 'false') &&
+    $$('.util-throws').length === (r1Open ? 2 : 1) &&
+    nadeCells('[title="damage dealt"]').includes('30 dmg'),
   `${heads[0]?.getAttribute('aria-expanded')} / ${heads[1]?.getAttribute('aria-expanded')} / ${$$('.util-nade').length} rows`,
 );
+const rowsWithBoth = $$('.util-nade').length;
 heads[1]?.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
 await sleep();
 check(
-  'Enter on the open round head collapses it (the keyboard toggles like a click)',
-  heads[1]?.getAttribute('aria-expanded') === 'false' && $$('.util-nade').length === 0,
+  'Enter on the open round head collapses it and leaves the other rounds as they were',
+  heads[1]?.getAttribute('aria-expanded') === 'false' &&
+    heads[0]?.getAttribute('aria-expanded') === (r1Open ? 'true' : 'false') &&
+    $$('.util-nade').length === rowsWithBoth - 1,
   `${heads[1]?.getAttribute('aria-expanded')} / ${$$('.util-nade').length} rows`,
 );
 heads[0]?.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
 await sleep();
 check(
-  'Enter on the round 1 head expands it (3 rows)',
-  heads[0]?.getAttribute('aria-expanded') === 'true' && $$('.util-nade').length === 3,
+  'Enter on the round 1 head toggles it (the keyboard toggles like a click)',
+  heads[0]?.getAttribute('aria-expanded') === (r1Open ? 'false' : 'true') && $$('.util-nade').length === (r1Open ? 0 : 3),
   `${heads[0]?.getAttribute('aria-expanded')} / ${$$('.util-nade').length} rows`,
 );
 
