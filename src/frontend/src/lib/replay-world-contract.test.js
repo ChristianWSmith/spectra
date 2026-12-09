@@ -142,18 +142,19 @@ test('marker presence IS the card predicate (setSlotPresence(playerConnected))',
     'playerConnected must delegate to playercard.js presentAt with the coverage-time side resolver (the ONE card rule)',
   );
   const rsrc = read('renderer.js');
-  // FOUR draw paths consume the radar gate — a hidden slot must draw
+  // FIVE draw paths consume the radar gate — a hidden slot must draw
   // NOTHING of itself (owner report 2026-11-17: the trail leaked past
   // the dot/card): the dots/labels (drawPlayers), the movement trails
   // (drawTrails) and both tracer origins at their row's tick
-  // (drawBulletTracers, drawHitTracers). Event-derived markers (death X,
+  // (drawBulletTracers, drawHitTracers), plus the HUD's alive-count
+  // flanks (hudAliveFlank: a hidden slot is not counted). Event-derived markers (death X,
   // kill feed, chat, grenades/drops/bomb) are the RECORD of what happened
   // and stay ungated by stance — see the audit in the w44 wave report.
   // The smart camera's framing (smartTarget) is NOT a draw path: it reads
   // its own gate, the card rule alone (cameraPresence, pushed as
   // playerConnected), so a radar hide never changes what the camera frames.
   const gates = rsrc.match(/slotPresence && !slotPresence\(slot, [^)]+\)/g) || [];
-  assert.equal(gates.length, 4, `all four draw paths must gate on slotPresence (${gates.length})`);
+  assert.equal(gates.length, 5, `all five draw paths must gate on slotPresence (${gates.length})`);
   const camGates = rsrc.match(/cameraPresence && !cameraPresence\(slot, [^)]+\)/g) || [];
   assert.equal(camGates.length, 1, `the smart camera framing must gate on cameraPresence (${camGates.length})`);
   assert.ok(
