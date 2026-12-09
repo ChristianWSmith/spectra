@@ -2011,6 +2011,32 @@ check(
 // as "camera: Follow"), and the group carries NO controls (display-only
 // — the camera controls own release).
 console.log('E1. stage control group: one row per non-default control state, the ONE copy of each line, no controls');
+// The defaults (no ui_layers pref stored, owner 2026-12-09): score + feed ON,
+// chat, stage indicators and trails OFF. Checked here, before the stage row
+// is switched on below, because the group under test renders only with it.
+const e1Ui = target.querySelector('#rp-ui');
+const e1Row = (label) =>
+  [...target.querySelectorAll('.rp-ui-pop .rp-pop-group input[type="checkbox"]')].find(
+    (c) => c.closest('label')?.textContent.trim() === label,
+  );
+click(e1Ui);
+await sleep();
+check(
+  'defaults: score + feed ON, chat / stage indicators / trails OFF, and the trigger is not armed',
+  globalThis.__overlayLayers?.hud === true &&
+    globalThis.__overlayLayers?.feed === true &&
+    globalThis.__overlayLayers?.chat === false &&
+    e1Row('Chat')?.checked === false &&
+    e1Row('Stage indicators')?.checked === false &&
+    e1Row('Player trails')?.checked === false &&
+    !stage.querySelector('.rp-ctrl-list') &&
+    !e1Ui.classList.contains('warn'),
+  `${JSON.stringify(globalThis.__overlayLayers)} ctrl=${!!stage.querySelector('.rp-ctrl-list')} warn=${e1Ui.classList.contains('warn')}`,
+);
+e1Row('Stage indicators')?.click();
+await sleep();
+click(e1Ui);
+await sleep();
 const ctrlList = () => stage.querySelector('.rp-ctrl-list');
 const ctrlRowEls = () => [...(ctrlList()?.querySelectorAll('.rp-ctrl-row') || [])];
 const ctrlTexts = () => ctrlRowEls().map((r) => r.textContent.trim());
@@ -2396,15 +2422,15 @@ check(
   `expanded=${uiBtn?.getAttribute('aria-expanded')} haspopup=${uiBtn?.getAttribute('aria-haspopup')}`,
 );
 check(
-  'startEngine pushed the default (master shown + all four elements on)',
+  'startEngine pushed the defaults (master shown, score + feed on, chat off)',
   globalThis.__overlays === true &&
     globalThis.__overlayLayers?.hud === true &&
     globalThis.__overlayLayers?.feed === true &&
-    globalThis.__overlayLayers?.chat === true,
+    globalThis.__overlayLayers?.chat === false,
   `${globalThis.__overlays} / ${JSON.stringify(globalThis.__overlayLayers)}`,
 );
 check(
-  'the control group is on screen to hide (the ever-present packNote row)',
+  'the control group is on screen to hide (E1 switched the stage row on)',
   !!ctrlList(),
   ctrlTexts().join(' | '),
 );
@@ -2418,8 +2444,8 @@ check(
   JSON.stringify(uiBoxes.map(uiLabelOf)),
 );
 check(
-  'the four overlay rows start CHECKED and trails starts OFF',
-  uiBoxes.length === 5 && uiBoxes.slice(0, 4).every((cb) => cb.checked) && uiBoxes[4].checked === false,
+  'the rows show the defaults with the stage row on (E1): score + feed checked, chat and trails OFF',
+  uiBoxes.length === 5 && JSON.stringify(uiBoxes.map((cb) => cb.checked)) === '[true,true,false,true,false]',
   JSON.stringify(uiBoxes.map((cb) => cb.checked)),
 );
 check(
@@ -2446,8 +2472,8 @@ check(
   ctrlTexts().join(' | '),
 );
 check(
-  'the trigger arms as soon as ANY element is hidden (eye-closed + warn)',
-  uiBtn.classList.contains('warn') && !!uiBtn.querySelector('.codicon-eye-closed'),
+  'the trigger stays plain while ANY UI row is still on (score and feed show: no warn, open eye)',
+  !uiBtn.classList.contains('warn') && !!uiBtn.querySelector('.codicon-eye') && !uiBtn.querySelector('.codicon-eye-closed'),
   `warn=${uiBtn.classList.contains('warn')} expanded=${uiBtn.getAttribute('aria-expanded')}`,
 );
 check('the panel stays open across the row clicks (multi-select)', !!controls.querySelector('.rp-ui-pop'));
@@ -2467,6 +2493,12 @@ check(
   `${globalThis.__overlays} / ${JSON.stringify(uiLayerState())} ctrl=${!!stage.querySelector('.rp-ctrl-list')}`,
 );
 check('still NO pref after four flips', prefKeys() === prefsBefore, `${prefsBefore} → ${prefKeys()}`);
+// Every UI row now off (chat and trails were already off): the trigger arms.
+check(
+  'every UI row off (chat + trails already off): the trigger arms (eye-closed + warn)',
+  uiBtn.classList.contains('warn') && !!uiBtn.querySelector('.codicon-eye-closed'),
+  `warn=${uiBtn.classList.contains('warn')}`,
+);
 
 // …and back: every element returns, the summary eye opens again.
 await uiSetAll(controls, true);
@@ -4681,6 +4713,11 @@ check(
 // never counts — so the PLAY leg is a real transition instead of a no-op
 // against an already-running stub.
 console.log('N2. event-card play — the row ▶ seeks to the LOOP START, STARTS playback, and arms the loop length around the event');
+// Stage indicators default OFF: switch the row on so the loop row (a .rp-ctrl-list
+// row) renders for this instance.
+await uiRow(target6, 'Stage indicators', true);
+click(target6.querySelector('#rp-ui'));
+await sleep();
 const transportN2 = target6.querySelector('.replay-transport');
 const glyphN2 = () =>
   transportN2?.querySelector('button[aria-label="Play"]') ? 'play'
@@ -5641,10 +5678,10 @@ check(
   yBtn?.getAttribute('aria-pressed') === yBefore && globalThis.__prefs['skip_freeze'] === (yBefore === 'true'),
   `${yBtn?.getAttribute('aria-pressed')} pref=${JSON.stringify(globalThis.__prefs['skip_freeze'])}`,
 );
-// Back to the defaults (stage indicators on) for the sections after this one.
-yBoxes[3].click();
+// Back to the defaults (score + feed on; chat off) for the sections after this one.
+yBoxes[2].click();
 await sleep();
-check('Y: the default ui_layers list is restored in the profile', globalThis.__prefs['ui_layers'] === 'score,feed,chat,ctrl', JSON.stringify(globalThis.__prefs['ui_layers']));
+check('Y: the default ui_layers list is restored in the profile', globalThis.__prefs['ui_layers'] === 'score,feed', JSON.stringify(globalThis.__prefs['ui_layers']));
 delete globalThis.__prefs['camera_mode'];
 
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));

@@ -61,11 +61,12 @@ export function nextDocked(prev, route, minimized) {
 }
 
 // Mini-dock size: MINI_STEPS steps from the minimum (step 0, the
-// original 320×220 panel) up to roughly twice that (step 4 = 640×440).
-// The aspect ratio of the frame is kept. Session-only (App's $state).
-export const MINI_STEPS = 4;
+// original 320×220 panel) up to roughly twice that (step 2 = 640×440),
+// with one midpoint step (step 1 = 480×330). The aspect ratio of the frame
+// is kept. Session-only (App's $state).
+export const MINI_STEPS = 2;
 const MINI_MIN_W = 320;
-const MINI_STEP_W = 80;
+const MINI_STEP_W = 160;
 const MINI_ASPECT = 220 / 320;
 
 // nextMiniStep — clamp(step + delta) into 0…MINI_STEPS; non-numbers → 0.

@@ -659,6 +659,16 @@ check(
   /\.rp-keepalive\s*\{\s*display:\s*contents/s.test(cssF),
   'no .rp-keepalive { display: contents } rule',
 );
+// The hover cue covers the RENDER only: it is sized to its containing stage
+// (inset 0), never from --rp-mini-h (the whole panel height, caption
+// included), and it lights up on the stage's hover, not the panel's.
+check(
+  'style.css: the expand cue fills its stage (inset 0), is not sized from --rp-mini-h, and shows on .replay-stage:hover',
+  /\.rp-mini-expand-cue\s*\{[^}]*inset:\s*0[^}]*\}/s.test(cssF) &&
+    !/\.rp-mini-expand-cue\s*\{[^}]*rp-mini-h/s.test(cssF) &&
+    /\.rp-keepalive-mini\s+\.replay-stage:hover\s+\.rp-mini-expand-cue\s*\{[^}]*opacity:\s*1/s.test(cssF),
+  'the .rp-mini-expand-cue rules changed (stage-sized cue, stage hover trigger)',
+);
 
 console.log('G. the Match sidebar tab (L4): the session memory resolves the click, and the disabled state is styled');
 // The remembered target is the FULL hash — tab AND query, so the return

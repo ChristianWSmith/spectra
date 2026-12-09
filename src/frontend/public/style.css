@@ -2916,15 +2916,17 @@ button.rcut.rcut-side-t {
 }
 
 /* The hover cue over the dock's render area: a translucent veil with a
-   centred screen-full glyph. pointer-events none — the click falls through
-   to the expand target (the wrapper). Shown only while the dock is hovered.
-   It covers the frame (the top --rp-mini-h), never the caption. */
+   centred screen-full glyph. It is a child of .replay-stage (the render
+   area, position: relative, overflow hidden), so inset 0 covers exactly
+   the render and never the caption (.rp-mini-bar is a sibling of the
+   stage, below it). The cue is NOT sized from --rp-mini-h: that height is
+   the whole panel (frame + caption), which is why it used to cover the
+   bar. pointer-events none — the click falls through to the expand target
+   (the .rp-keepalive wrapper). Shown only while the RENDER is hovered
+   (.replay-stage:hover), so hovering the caption shows no cue. */
 .rp-mini-expand-cue {
   position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: var(--rp-mini-h, 220px);
+  inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2936,7 +2938,7 @@ button.rcut.rcut-side-t {
   pointer-events: none;
 }
 
-.rp-keepalive-mini:hover .rp-mini-expand-cue {
+.rp-keepalive-mini .replay-stage:hover .rp-mini-expand-cue {
   opacity: 1;
 }
 

@@ -82,14 +82,16 @@ test('nextDocked: minimize docks, any replay route expands (clears), other route
   assert.equal(nextDocked(true, null, undefined), false);
 });
 
-test('mini size: 4 steps from the 320x220 minimum to about twice that, clamped', () => {
-  assert.equal(MINI_STEPS, 4);
+test('mini size: 3 steps (min, midpoint, max) from 320x220 to 640x440, clamped', () => {
+  assert.equal(MINI_STEPS, 2);
   assert.equal(nextMiniStep(0, -1), 0); // the minimum stays the minimum
   assert.equal(nextMiniStep(0, 1), 1);
+  assert.equal(nextMiniStep(1, 1), 2);
   assert.equal(nextMiniStep(MINI_STEPS, 1), MINI_STEPS); // the maximum stays the maximum
   assert.equal(nextMiniStep(2, -1), 1);
   assert.equal(nextMiniStep(undefined, 1), 1);
   assert.deepEqual(miniSizePx(0), { w: 320, h: 220 });
+  assert.deepEqual(miniSizePx(1), { w: 480, h: 330 });
   assert.deepEqual(miniSizePx(MINI_STEPS), { w: 640, h: 440 });
   assert.deepEqual(miniSizePx(99), { w: 640, h: 440 });
 });

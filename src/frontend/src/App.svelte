@@ -643,14 +643,6 @@
           />
         {/key}
         {#if dockShown}
-          <!-- Hover cue over the dock's render area: a centred
-               screen-full glyph, pointer-events none so the click still
-               reaches the expand target underneath. -->
-          <span class="rp-mini-expand-cue" aria-hidden="true"
-            ><span class="codicon codicon-screen-full"></span></span
-          >
-        {/if}
-        {#if dockShown}
           <!-- Close (X): the panel's TOP-RIGHT corner, collapsed state
                ONLY — the full replay view's single way out is its Back
                button, so this can never appear there. It sits inside
