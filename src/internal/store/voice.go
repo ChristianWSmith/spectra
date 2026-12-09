@@ -9,18 +9,21 @@ import (
 // internal/sidecar — so this package never reads it (and must NOT import
 // sidecar: sidecar is the lower layer, importing it here would be a cycle).
 
-// RoundForTick returns the round number whose [StartTick, EndTick] range
-// contains tick, and whether any round did (false → 0 — a tick outside
-// every round, e.g. before the first freeze). Rounds are chronological and
-// non-overlapping; a warmup-less gap between rounds attributes to the
-// preceding round via inclusive EndTick. The one implementation: the
+// RoundForTick returns the round that owns tick: the round with the latest
+// StartTick at or before it, and whether any round did (false → 0 — a tick
+// before the first round). A round owns every tick up to the next round's
+// start, so the win (EndTick) plays no part. The one implementation: the
 // heatmap's tick→round lookup; a voice index read that needs a round
 // derives it here too (the index stores ticks only).
 func RoundForTick(rounds []models.Round, tick int) (int, bool) {
-	for _, r := range rounds {
-		if tick >= r.StartTick && tick <= r.EndTick {
-			return r.Number, true
+	best := -1
+	for i, r := range rounds {
+		if r.StartTick <= tick && (best < 0 || r.StartTick > rounds[best].StartTick) {
+			best = i
 		}
 	}
-	return 0, false
+	if best < 0 {
+		return 0, false
+	}
+	return rounds[best].Number, true
 }

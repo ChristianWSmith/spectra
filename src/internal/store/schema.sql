@@ -132,6 +132,9 @@ CREATE TABLE IF NOT EXISTS rounds (
 	winner TEXT NOT NULL DEFAULT '',
 	reason TEXT NOT NULL DEFAULT '',
 	start_tick INTEGER NOT NULL DEFAULT 0,
+	-- The tick the round was WON (the win event), not the round's end: a round
+	-- owns every tick up to the next round's start_tick (the last round to the
+	-- demo's last tick). Scoring reads this; durations and spans do not.
 	end_tick INTEGER NOT NULL DEFAULT 0,
 	mvp TEXT NOT NULL DEFAULT '',
 	mvp_reason TEXT NOT NULL DEFAULT '',
