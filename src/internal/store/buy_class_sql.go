@@ -10,6 +10,14 @@ const buyClassRoundsCTE = `pr AS (SELECT rsc.class AS cls, CASE WHEN rd.winner =
 // buyClassRoundsPlaceholder marks the buy-class round fold inside a schema.sql metric expr.
 const buyClassRoundsPlaceholder = "{{BUY_CLASS_ROUNDS}}"
 
+// buyClassPlayedCTE is the per-round buy-class fold of one player for the count of rounds
+// played: buyClassRoundsCTE without the recorded-winner rule. A round played is a round,
+// won or not; the win rates keep buyClassRoundsCTE. cls is the only column.
+const buyClassPlayedCTE = `pr AS (SELECT rsc.class AS cls FROM round_player_sides AS me JOIN rounds AS rd ON rd.match_id = me.match_id AND rd.number = me.round JOIN round_side_classes AS rsc ON rsc.match_id = me.match_id AND rsc.round = me.round AND rsc.side = me.side WHERE me.steam_id = :steam_id AND me.side <> '' AND rsc.class <> '')`
+
+// buyClassPlayedPlaceholder marks the played-round fold inside a schema.sql metric expr.
+const buyClassPlayedPlaceholder = "{{BUY_CLASS_PLAYED}}"
+
 // buyRoleRoundsCTE is the per-round favourite, underdog and even fold of one player: one row
 // per round the subject played on a side, with a recorded winner and both sides' buy classes
 // known (round_side_classes). role is 'favorite' when the subject's class ranks above the other

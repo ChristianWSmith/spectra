@@ -927,7 +927,8 @@ at the end of the section.
   default **1.92 min = 1:55 = 115 s**; when it expires with no plant CTs
   win). A planted C4 counts **40 s** (`mp_c4timer`, already recorded
   under the bomb entry). spectra stores each round's ACTUAL
-  `startTick`/`freezeEndTick`/`endTick`, so a clock reads the freeze
+  `startTick`/`freezeEndTick` and `endTick` (the tick the round was WON, not
+  its end: the round runs to the next round's start), so a clock reads the freeze
   countdown from `freezeEndTick` (never an assumed duration), then 115 s
   minus the time since freeze end, and a planted C4 as the time to
   `bombEndTick` (`lib/replay/bomb.js` — canonical terminator rule, 40 s

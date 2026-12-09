@@ -193,11 +193,23 @@ func shotSeeds(m *models.ExtractedMatch) []encounter.Shot {
 }
 
 // roundRanges maps each counted round to its tick span, for the gate's
-// tick→round resolution and Build's round bounds.
+// tick→round resolution and Build's round bounds. A round owns every tick
+// from its start up to the tick before the next round's start (inclusive
+// range); the last round runs to the demo's last tick. EndTick is the win,
+// not the round's end, so it is never the bound.
 func roundRanges(m *models.ExtractedMatch) map[int]encounter.Range {
 	rounds := make(map[int]encounter.Range, len(m.Rounds))
-	for _, r := range m.Rounds {
-		rounds[r.Number] = encounter.Range{Start: r.StartTick, End: r.EndTick}
+	sorted := append([]models.Round(nil), m.Rounds...)
+	sort.Slice(sorted, func(i, j int) bool { return sorted[i].StartTick < sorted[j].StartTick })
+	for i, r := range sorted {
+		end := m.Match.DurationTicks - 1
+		if i+1 < len(sorted) {
+			end = sorted[i+1].StartTick - 1
+		}
+		if end < r.StartTick {
+			end = r.EndTick
+		}
+		rounds[r.Number] = encounter.Range{Start: r.StartTick, End: end}
 	}
 	return rounds
 }

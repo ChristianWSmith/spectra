@@ -384,11 +384,14 @@ type PlayerStats struct {
 // demos never emit round-MVP data (the golden demo does not) — empty
 // means "absent", not zero.
 type Round struct {
-	MatchID         int64  `json:"matchId"`
-	Number          int    `json:"number"`
-	Winner          string `json:"winner"` // "ct" | "t" | "" (unresolved)
-	Reason          string `json:"reason"` // CTWin | TerroristsWin | BombDefused | TargetBombed | …
-	StartTick       int    `json:"startTick"`
+	MatchID   int64  `json:"matchId"`
+	Number    int    `json:"number"`
+	Winner    string `json:"winner"` // "ct" | "t" | "" (unresolved)
+	Reason    string `json:"reason"` // CTWin | TerroristsWin | BombDefused | TargetBombed | …
+	StartTick int    `json:"startTick"`
+	// EndTick is the tick the round was WON, not the round's end: the round
+	// owns every tick up to the next round's StartTick (the last round up to
+	// the demo's last tick). Scoring reads it; spans and durations do not.
 	EndTick         int    `json:"endTick"`
 	MVP             string `json:"mvp"` // SteamID64, may be empty
 	MVPReason       string `json:"mvpReason"`

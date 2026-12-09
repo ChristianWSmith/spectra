@@ -165,9 +165,9 @@ func TestMatchRoundKillDiffKnownAnswer(t *testing.T) {
 }
 
 // TestTeamBuyClassKnownAnswer: rounds, win rate and average equipment per team (subject) and buy
-// class (dim). Team = side here. Round 4 has classified buys but no recorded winner, so it is not
-// counted (owner ruling 2026-11-29): ct eco (equip 2000) would otherwise move ct|eco to 2 rounds
-// and an average of 2500.
+// class (dim). Team = side here. Round 4 has classified buys but no recorded winner: it is a round
+// played, so the count includes it (ct|eco 2), while the win rate keeps the recorded-winner rule
+// (ct|eco stays 0.0 from round 2 alone) and the average equipment keeps it out (equip 2000).
 func TestTeamBuyClassKnownAnswer(t *testing.T) {
 	st := matchRoundStoreWith(t, `
 UPDATE round_side_classes SET team = side WHERE match_id = 1;
@@ -177,7 +177,7 @@ INSERT INTO round_economy (match_id, round, side, equip_value) VALUES (1, 4, 'ct
 `)
 	rounds := runMatchRoundMetric(t, st, "team_buy_class_rounds")
 	checkMatchRoundValues(t, "team_buy_class_rounds", rounds, map[string]any{
-		"ct|eco": 1.0, "ct|force": 1.0, "t|full": 1.0, "t|eco": 1.0,
+		"ct|eco": 2.0, "ct|force": 1.0, "t|full": 1.0, "t|eco": 1.0,
 	})
 	rate := runMatchRoundMetric(t, st, "team_buy_class_win_rate")
 	checkMatchRoundValues(t, "team_buy_class_win_rate", rate, map[string]any{

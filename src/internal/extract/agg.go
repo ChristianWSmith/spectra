@@ -457,7 +457,7 @@ func (a *agg) roundStart(tick int, warmup, pregame bool, timeLimit int, objectiv
 		// and raw events) belongs to it and goes with it.
 		a.dropPrefix()
 	}
-	a.claimHandout(tick, counted)
+	a.claimBoundary(tick, counted)
 	a.currentRound++
 	a.discarding = !counted
 	if counted {
@@ -483,32 +483,78 @@ func (a *agg) roundStart(tick int, warmup, pregame bool, timeLimit int, objectiv
 	}, "round_start")
 }
 
-// claimHandout gives the round now starting its C4 hand-out: the game hands
-// the bomb to a T on the round's start tick, but the pickup arrives before
-// the RoundStart event, so it was stamped with the round before. A round that
-// is not stored takes its hand-out with it.
-func (a *agg) claimHandout(tick int, counted bool) {
+// claimBoundary gives every row on the round's start tick to the round now
+// starting. The game dispatches some of them (C4 hand-out, round-prestart and
+// -poststart raw events, item and step rows) before RoundStart in the same
+// frame, so they were stamped with the round before. A round that is not
+// stored takes its boundary rows with it. Kill and damage rows keep the round
+// they were counted in: the round's first-kill, entry and per-round stats
+// were already credited there, so moving the row alone would make them
+// disagree. No such row sits on a start tick in the golden demos (de_nuke,
+// de_dust2), so the exception is defensive.
+func (a *agg) claimBoundary(tick int, counted bool) {
+	next := a.currentRound + 1
+	keep := func(kind string) bool {
+		return kind == models.EventKill || kind == models.EventDamage
+	}
+	drop := make(map[int]bool)
 	for i := len(a.events) - 1; i >= 0 && a.events[i].Tick == tick; i-- {
-		if a.events[i].Kind != models.EventBombPickup {
+		if keep(a.events[i].Kind) {
 			continue
 		}
 		if counted {
-			a.events[i].Round = a.currentRound + 1
-			continue
+			a.events[i].Round = next
+		} else {
+			drop[i] = true
 		}
-		a.events = append(a.events[:i], a.events[i+1:]...)
-		kept := a.frameTyped[:0]
-		for _, w := range a.frameTyped {
-			if w.idx == i {
+	}
+	if len(drop) > 0 {
+		remap := make([]int, len(a.events))
+		kept := a.events[:0]
+		for i, ev := range a.events {
+			if drop[i] {
+				remap[i] = -1
 				continue
 			}
-			if w.idx > i {
-				w.idx--
-			}
-			kept = append(kept, w)
+			remap[i] = len(kept)
+			kept = append(kept, ev)
 		}
-		a.frameTyped = kept
+		a.events = kept
+		fw := a.frameTyped[:0]
+		for _, w := range a.frameTyped {
+			if remap[w.idx] < 0 {
+				continue
+			}
+			w.idx = remap[w.idx]
+			fw = append(fw, w)
+		}
+		a.frameTyped = fw
 	}
+	if !counted {
+		a.generic = trimTickTail(a.generic, tick, func(g models.GenericEvent) int { return g.Tick })
+		a.chatRows = trimTickTail(a.chatRows, tick, func(c models.Chat) int { return c.Tick })
+		a.soundEvents = trimTickTail(a.soundEvents, tick, func(s models.SoundEvent) int { return s.Tick })
+		return
+	}
+	for i := len(a.generic) - 1; i >= 0 && a.generic[i].Tick == tick; i-- {
+		a.generic[i].Round = next
+	}
+	for i := len(a.chatRows) - 1; i >= 0 && a.chatRows[i].Tick == tick; i-- {
+		a.chatRows[i].Round = next
+	}
+	for i := len(a.soundEvents) - 1; i >= 0 && a.soundEvents[i].Tick == tick; i-- {
+		a.soundEvents[i].Round = next
+	}
+}
+
+// trimTickTail drops the rows at the end of a tick-ordered slice that sit on
+// tick: the rows a discarded round's start claimed.
+func trimTickTail[T any](rows []T, tick int, at func(T) int) []T {
+	n := len(rows)
+	for n > 0 && at(rows[n-1]) == tick {
+		n--
+	}
+	return rows[:n]
 }
 
 // dropPrefix wipes every row accumulated before the demo's first

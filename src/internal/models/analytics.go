@@ -61,7 +61,7 @@ type RoundInfo struct {
 	Number        int    `json:"number"`
 	Winner        string `json:"winner"` // "ct" | "t" | ""
 	StartTick     int    `json:"startTick"`
-	EndTick       int    `json:"endTick"`
+	EndTick       int    `json:"endTick"` // the win tick, not the round's end
 	FreezeEndTick int    `json:"freezeEndTick"`
 	EquipCT       int    `json:"equipCT"`
 	EquipT        int    `json:"equipT"`

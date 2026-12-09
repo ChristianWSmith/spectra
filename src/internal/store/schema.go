@@ -44,6 +44,7 @@ var schemaFragments = []struct {
 	{roundTeamWinsPlaceholder, roundTeamWinsSQL},
 	{disconnectJoinPlaceholder, disconnectJoinSQL},
 	{buyClassRoundsPlaceholder, buyClassRoundsCTE},
+	{buyClassPlayedPlaceholder, buyClassPlayedCTE},
 	{buyRoleRoundsPlaceholder, buyRoleRoundsCTE},
 }
 

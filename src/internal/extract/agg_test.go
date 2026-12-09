@@ -1003,3 +1003,48 @@ func TestDisconnectSelfKillCountsAsDeath(t *testing.T) {
 		t.Fatalf("stored rows: kill=%d disconnect=%d, want 1 and 1 (the self-kill is recorded)", kills, disconnects)
 	}
 }
+
+// Rows on a round's start tick that the game dispatches before RoundStart
+// belong to the round starting there; a discarded round takes them away.
+// Kill rows stay with the round whose stats they were credited to.
+func TestBoundaryRowsFollowNextRound(t *testing.T) {
+	a := newAgg()
+	a.roundStart(1000, false, false, 115, "BOMB TARGET")
+	a.roundEnd(1500, "ct", "CTWin", "", 64)
+	a.addEvent(models.Event{Tick: 2000, Kind: models.EventFadeOut}, "")
+	a.genericEvent("round_prestart", 2000, `{}`)
+	a.kill(killInfo{tick: 2000, real: true, victimKey: 1, victimName: "v", killerKey: 2, killerName: "k", victimSide: "t", killerSide: "ct"})
+	a.roundStart(2000, false, false, 115, "BOMB TARGET")
+
+	for _, ev := range a.events {
+		if ev.Tick != 2000 {
+			continue
+		}
+		want := 2
+		if ev.Kind == models.EventKill {
+			want = 1
+		}
+		if ev.Round != want {
+			t.Errorf("%s on start tick: round = %d, want %d", ev.Kind, ev.Round, want)
+		}
+	}
+	if len(a.generic) != 1 || a.generic[0].Round != 2 {
+		t.Errorf("generic prestart round = %+v, want round 2", a.generic)
+	}
+
+	// A discarded next round takes its boundary rows with it.
+	b := newAgg()
+	b.roundStart(1000, false, false, 115, "BOMB TARGET")
+	b.roundEnd(1500, "ct", "CTWin", "", 64)
+	b.addEvent(models.Event{Tick: 2000, Kind: models.EventFadeOut}, "")
+	b.genericEvent("round_prestart", 2000, `{}`)
+	b.roundStart(2000, true, false, 115, "BOMB TARGET")
+	for _, ev := range b.events {
+		if ev.Tick == 2000 {
+			t.Errorf("boundary row %s survived a discarded round", ev.Kind)
+		}
+	}
+	if len(b.generic) != 0 {
+		t.Errorf("generic rows = %d, want 0 after a discarded boundary", len(b.generic))
+	}
+}

@@ -5,7 +5,7 @@
 - MVP: {{.Detail.Round.MVPName}} ({{.Detail.Round.MVPReason}})
 - First kill: {{.Detail.Round.FirstKillName}} on {{.Detail.Round.FirstDeathName}}
 - Equip: CT {{.Detail.Round.EquipCT}} / T {{.Detail.Round.EquipT}}
-- Ticks: {{.Detail.Round.StartTick}} → {{.Detail.Round.EndTick}} (freeze end {{.Detail.Round.FreezeEndTick}})
+- Ticks: start {{.Detail.Round.StartTick}}, won at {{.Detail.Round.EndTick}} (freeze end {{.Detail.Round.FreezeEndTick}})
 
 ## Economy
 
