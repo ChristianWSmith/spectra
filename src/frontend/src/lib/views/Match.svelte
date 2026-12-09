@@ -21,6 +21,7 @@
   import StatCard from '../components/StatCard.svelte';
   import HelpButton from '../components/HelpButton.svelte';
   import { mapIconURL } from '../replay/icons.js';
+  import { mapPath } from '../maps.js';
   import { liveIconManifest } from '../iconmanifest.svelte.js';
   // Tier 1 of the loading ladder (PRODUCT.md "### Defaults"): the
   // replay's data bundle, warmed in the BACKGROUND from this screen.
@@ -87,6 +88,8 @@
   const iconHolder = liveIconManifest();
   let logoBroken = $state('');
   const mapLogo = $derived(match ? mapIconURL(match.map, iconHolder.value) : null);
+  // The map's own page (the Maps pillar); null when the stored name is not a valid map id.
+  const mapLink = $derived(match ? mapPath(match.map) : null);
   // The logo sits at the window's centre (the header's own centre is the content pane's, which starts
   // right of the 52px sidebar and may lose a scrollbar). logoDx is the measured offset from the header's
   // centre to the window's centre (CSS falls back to -26px); logoClear hides the logo when its centred box
@@ -426,7 +429,11 @@
           >
             <span class="codicon codicon-play" aria-hidden="true"></span> {S.match.watchReplay}
           </button>
-          {match.map || '—'}
+          {#if mapLink}
+            <button type="button" class="btn small ghost match-map" title={S.fill(S.maps.openMapTitle, { map: match.map })} onclick={() => nav(mapLink)}>{match.map}</button>
+          {:else}
+            {match.map || '—'}
+          {/if}
           · {fmtDuration(match.playbackTimeS)}
           {S.match.patchLabel} {fmtPatch(match.patchVersion)}
           · <StatusChip status={match.status || 'ready'} title={match.error || ''} />

@@ -24,12 +24,12 @@ export const PREMOUNT_SUBTAB_STEP_MS = 250;
 export const WARM_VIEWS = [
   'library',
   'profiles',
+  'maps',
   'settings',
   'sql',
   'builder',
   'reportbuilder',
   'componentbuilder',
-  'explorer',
   'reports',
 ];
 

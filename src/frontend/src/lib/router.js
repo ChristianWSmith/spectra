@@ -3,6 +3,8 @@
 // table is unit-testable headlessly; App.svelte owns the hashchange
 // wiring and the view switch.
 //
+//   #/maps                   the map directory (Maps pillar)
+//   #/map/:name              one map's page (name = a map id, MAP_RE)
 //   #/library                default (also: "", "#", unknown hashes)
 //   #/match/:id              the match view, Overview tab (the default)
 //   #/match/:id/<tab-slug>   any match tab — slug = tab name lowercased
@@ -70,6 +72,8 @@
 // tabs — their content lives in Replay's landmark feed, and their legacy
 // slugs redirect to #/replay/:id above instead of parsing as tabs. Details
 // (the import details and diagnostics) and Reports are tabs of the match view.
+import { MAP_RE } from './profilescope.js';
+
 export const MATCH_TABS = [
   'Overview',
   'Scoreboard',
@@ -250,6 +254,11 @@ export function parseHash(hash) {
   // Reports builder's (a sibling top-level view, not a sub-path).
   if (path.startsWith('/componentbuilder')) return withQuery({ name: 'componentbuilder' });
   if (path.startsWith('/sql')) return withQuery({ name: 'sql' });
+  // The Maps pillar: the map directory (exact #/maps) and one map (#/map/:name). The name is a map
+  // id (profilescope.js MAP_RE, the same rule the scope's map uses); an invalid name is not a route.
+  if (path === '/maps') return withQuery({ name: 'maps' });
+  m = path.match(/^\/map\/([^/]+)$/);
+  if (m && MAP_RE.test(m[1])) return withQuery({ name: 'map', mapName: m[1] });
   // The player directory (the sidebar's Profiles entry) — prefix route,
   // no params; a row click drills into /player/:steamid instead.
   if (path.startsWith('/profiles')) return withQuery({ name: 'profiles' });

@@ -17,6 +17,8 @@
   import SqlConsole from './lib/views/SqlConsole.svelte';
   import Reports from './lib/views/Reports.svelte';
   import Profiles from './lib/views/Profiles.svelte';
+  import Maps from './lib/views/Maps.svelte';
+  import MapView from './lib/views/MapView.svelte';
   import MapPackPrompt from './lib/components/MapPackPrompt.svelte';
   import UpdateDialog from './lib/components/UpdateDialog.svelte';
   import DocsPopup from './lib/components/DocsPopup.svelte';
@@ -30,6 +32,7 @@
     NAV_ACTIONS,
     MATCH_FAMILY,
     PROFILE_FAMILY,
+    MAPS_FAMILY,
     expandReplayHash,
     isNavEnabled,
     resolveNavTarget,
@@ -125,6 +128,9 @@
   // no route query. Profiles is a 'fallback' policy (lib/nav.js): always
   // enabled, so an empty memory simply targets the directory.
   let lastProfilesHash = $state(PROFILE_FAMILY.has(firstRoute.name) ? location.hash : '');
+  // The Maps tab's TARGET memory: the exact twin of the Profiles memory above, over the Maps
+  // family (the map directory or one map's page). Session-scoped, a 'fallback' policy (lib/nav.js).
+  let lastMapsHash = $state(MAPS_FAMILY.has(firstRoute.name) ? location.hash : '');
   let lastHash = location.hash;
   let mapPackPrompt = $state(null); // MapPackPrompt instance (bind:this)
   // The required CS2 data screen is up (MapPackPrompt binds it). While it is,
@@ -232,6 +238,12 @@
     if (viewRoute && viewRoute.name === 'player') {
       keptPlayer = { steamId: viewRoute.steamId, query: viewRoute.query || {} };
     }
+  });
+  // The map page kept mounted the same way (the Maps pillar's twin of keptPlayer): its map id is
+  // remembered from the last map route, so the hidden instance keeps its prop.
+  let keptMap = $state(null);
+  $effect(() => {
+    if (viewRoute && viewRoute.name === 'map') keptMap = { mapName: viewRoute.mapName };
   });
   // Pre-warming (lib/warm.js): the view panes mount one per step. The match and
   // profile are no longer pre-warmed; the first click on each builds its own.
@@ -383,7 +395,7 @@
   // isNavEnabled/resolveNavTarget): derived so the rail's disabled
   // states, tooltips and targets re-evaluate the moment the memory flips
   // — one object for the rail.
-  const navCtx = $derived({ lastMatchHash, lastProfilesHash });
+  const navCtx = $derived({ lastMatchHash, lastProfilesHash, lastMapsHash });
 
   // Frame-probe HUD — the ?probe=1 operator readout (App-level so it
   // shows over whatever view is active; procedure in frameprobe.js).
@@ -475,6 +487,8 @@
       // its way back. lib/nav.js validates what the stored value must
       // still parse to; storing needs only the family.
       if (PROFILE_FAMILY.has(next.name)) lastProfilesHash = location.hash;
+      // The Maps twin: same flush, same rule, over the Maps family.
+      if (MAPS_FAMILY.has(next.name)) lastMapsHash = location.hash;
       route = next;
     };
     window.addEventListener('hashchange', onChange);
@@ -731,6 +745,12 @@
           <PlayerProfile steamId={keptPlayer.steamId} query={keptPlayer.query} origin={originHash} {nav} />
         </div>
       {/if}
+      {#if keptMap != null && keptMap.mapName}
+        {@const onMap = viewRoute && viewRoute.name === 'map'}
+        <div class="kept-map" style:display={onMap ? 'contents' : 'none'}>
+          <MapView mapName={keptMap.mapName} {nav} />
+        </div>
+      {/if}
       {/key}
       <!-- Warm panes (lib/warm.js): every view in WARM_VIEWS is mounted
            hidden once its step comes, and the current route's pane is shown. -->
@@ -742,6 +762,8 @@
               <Library {nav} {openDocs} query={current ? viewRoute.query || {} : {}} />
             {:else if name === 'profiles'}
               <Profiles {nav} />
+            {:else if name === 'maps'}
+              <Maps {nav} />
             {:else if name === 'settings'}
               <Settings {openDocs} />
             {:else if name === 'sql'}

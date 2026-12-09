@@ -27,7 +27,8 @@ export const PROFILE_SCOPE_DEFAULTS = Object.freeze({
 export const WINDOW_MAX = 2147483647;
 
 const SIDES = ['all', 't', 'ct'];
-const MAP_RE = /^[a-z0-9_]{1,64}$/;
+// MAP_RE: a map id (the route segment and the scope's map): lowercase letters, digits, underscore.
+export const MAP_RE = /^[a-z0-9_]{1,64}$/;
 const WINDOW_RE = /^[1-9][0-9]*$/;
 
 /**

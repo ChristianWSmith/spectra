@@ -6,7 +6,7 @@
   import PreviewOverlay from '../components/PreviewOverlay.svelte';
   import Chip from '../components/Chip.svelte';
   import { formatComponentSource } from '../format/format.js';
-  import { MATCH_TABS_ID, PROFILE_VIEW_ID } from '../builtins/panels.js';
+  import { MATCH_TABS_ID, PROFILE_VIEW_ID, MAP_VIEW_ID } from '../builtins/panels.js';
   const editorPanel = expandable();
   // The preview renders full screen (PreviewOverlay) from the Preview control on the editor card.
   let previewOpen = $state(false);
@@ -25,7 +25,7 @@
   //     it is mounted), and Restore to default deletes the override and
   //     loads the shipped source. Its name is fixed;
   //   * "Use as my view" writes one placement for a surface (match-view,
-  //     profile-view) that points at the open component; Reset removes it;
+  //     profile-view, maps-view) that points at the open component; Reset removes it;
   //   * the live check is gateComponentSave (componentruntime/savegate.js),
   //     debounced. Save stays disabled until it passes, and the refusal
   //     shows with its line. services.js saveComponent runs the same gate
@@ -121,8 +121,8 @@
   let showCustom = $state(true);
   // The view filter: a component on a view shows while that view's box is on; a component on
   // no view shows while "no view" is on. Every box starts on.
-  let showMatchView = $state(true);
-  let showProfileView = $state(true);
+  // One box per view surface (VIEW_SURFACES below), keyed by surface; every box starts on.
+  let viewShown = $state({ 'match-view': true, 'profile-view': true, 'maps-view': true });
   let showNoView = $state(true);
   let filterOpen = $state(false);
   let filterAnchor = $state(null);
@@ -134,11 +134,11 @@
   function closeFiltersOutside() {
     filterOpen = false;
   }
-  // The view filter (see showMatchView): the views a component shows on decide whether it lists.
+  // The view filter (see viewShown): the views a component shows on decide whether it lists.
   function passesViewFilter(name) {
     const onViews = VIEW_SURFACES.filter((v) => surfaceComponents(v.surface).includes(name));
     if (!onViews.length) return showNoView;
-    return onViews.some((v) => (v.surface === 'match-view' ? showMatchView : showProfileView));
+    return onViews.some((v) => viewShown[v.surface]);
   }
   const shownBuiltins = $derived(
     !showBuiltin
@@ -171,7 +171,7 @@
 
   // The component a surface shows right now: its placed rows, or, with none placed, its shipped default
   // (the match view's tabs, the profile view). The chip follows that, so it is there before anything is set.
-  const SURFACE_DEFAULT = { 'match-view': MATCH_TABS_ID, 'profile-view': PROFILE_VIEW_ID };
+  const SURFACE_DEFAULT = { 'match-view': MATCH_TABS_ID, 'profile-view': PROFILE_VIEW_ID, 'maps-view': MAP_VIEW_ID };
   function surfaceComponents(surface) {
     const rows = placements[surface];
     return rows.length ? rows.map((p) => p.component) : [SURFACE_DEFAULT[surface]];
@@ -218,8 +218,9 @@
   const VIEW_SURFACES = [
     { surface: 'match-view', label: S.componentbuilder.surfaceMatch, chip: S.common.chipViewMatch },
     { surface: 'profile-view', label: S.componentbuilder.surfaceProfile, chip: S.common.chipViewProfile },
+    { surface: 'maps-view', label: S.componentbuilder.surfaceMaps, chip: S.common.chipViewMaps },
   ];
-  let placements = $state({ 'match-view': [], 'profile-view': [] });
+  let placements = $state({ 'match-view': [], 'profile-view': [], 'maps-view': [] });
   let viewBusy = $state(false);
 
   async function refreshOverrides() {
@@ -634,12 +635,16 @@
               <div class="bld-filter-group" role="group" aria-label={S.componentbuilder.viewLabel}>
                 <span class="filt-lab">{S.componentbuilder.viewLabel}</span>
                 <label class="filt-check"
-                  ><input type="checkbox" checked={showMatchView} onchange={(e) => (showMatchView = e.currentTarget.checked)} />
+                  ><input type="checkbox" checked={viewShown['match-view']} onchange={(e) => (viewShown['match-view'] = e.currentTarget.checked)} />
                   {S.common.chipViewMatch}</label
                 >
                 <label class="filt-check"
-                  ><input type="checkbox" checked={showProfileView} onchange={(e) => (showProfileView = e.currentTarget.checked)} />
+                  ><input type="checkbox" checked={viewShown['profile-view']} onchange={(e) => (viewShown['profile-view'] = e.currentTarget.checked)} />
                   {S.common.chipViewProfile}</label
+                >
+                <label class="filt-check"
+                  ><input type="checkbox" checked={viewShown['maps-view']} onchange={(e) => (viewShown['maps-view'] = e.currentTarget.checked)} />
+                  {S.common.chipViewMaps}</label
                 >
                 <label class="filt-check"
                   ><input type="checkbox" checked={showNoView} onchange={(e) => (showNoView = e.currentTarget.checked)} />

@@ -114,9 +114,17 @@ test('a context match id of 0 is unset: it never becomes a bind', () => {
   assert.deepEqual(resolveBinds(undefined, { matchId: 4, steamId: '', round: null }), { match_id: 4 });
 });
 
-test('frozenContext fills the three fields and cannot be written', () => {
+test('frozenContext fills the four fields and cannot be written', () => {
   const c = frozenContext({ matchId: 3, steamId: '765' });
-  assert.deepEqual({ ...c }, { matchId: 3, steamId: '765', round: null });
+  assert.deepEqual({ ...c }, { matchId: 3, steamId: '765', round: null, mapName: null });
   assert.ok(Object.isFrozen(c));
-  assert.deepEqual({ ...frozenContext(null) }, { matchId: null, steamId: null, round: null });
+  assert.deepEqual({ ...frozenContext(null) }, { matchId: null, steamId: null, round: null, mapName: null });
+});
+
+test('frozenContext carries a map surface\'s mapName; no read bind is implied for it', () => {
+  const c = frozenContext({ matchId: null, steamId: null, round: null, mapName: 'de_mirage' });
+  assert.equal(c.mapName, 'de_mirage');
+  // The metric gate accepts no :map_name bind, so the context never maps it to one.
+  assert.deepEqual(resolveBinds(undefined, c), {});
+  assert.equal(frozenContext({ mapName: '' }).mapName, null);
 });

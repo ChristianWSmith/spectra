@@ -24,6 +24,7 @@ export const common = {
   chipReadOnly: 'read-only source', // a plugin row: it can be copied, not edited
   chipViewMatch: 'match view', // a component the user placed on the match view
   chipViewProfile: 'profile view', // a component the user placed on the profile view
+  chipViewMaps: 'maps view', // a component the user placed on the maps view
   // docs popup (DocsPopup.svelte — routed at merge, strings Stage 1 ∥ docs wave)
   closeHelp: 'Close help',
   tocLabel: 'Contents',
