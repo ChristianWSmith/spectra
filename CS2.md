@@ -2634,3 +2634,15 @@ at the end of the section.
   (`pkg/demoinfocs/common/equipment.go`, `knife.go`, v6.0.0-rc.2), read
   2026-12-07; the golden observation is from a parse on 2026-12-07 (the
   `TestGoldenContentNotices` run).
+
+- **Bomb-countdown song (`Music.BombTenSecCount`, the ~10 s music before the
+  blast)** — the file behind the default music kit's countdown. **Answer** —
+  `sounds/music/valve_cs2_01/bombtenseccount.vsnd_c` (the CS2 default kit's
+  `valve_cs2_01` set; replays carry no music-kit choice). Decoded it is a
+  **12.0 s** MP3, 44.1 kHz stereo. spectra plays it from 10 s before the
+  blast (the `bomb ten seconds` manifest group, sfx.js `bombSongWindow`). The
+  10 s start is the owner's observation of the game, not a documented value.
+  **Source** — local `cs2find sound` extraction of pak01_dir.vpk plus
+  `ffprobe` (2026-12-09). The soundevent name `Music.BombTenSecCount` came
+  from the session's research pass and was not re-verified. No web source was
+  checked.
