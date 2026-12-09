@@ -133,7 +133,7 @@ export const profiles = {
 
   // The Positioning tab's career heatmap (builtins/profile/CareerHeatmapPanel.svelte):
   // its own map control, which the profile scope does not reach.
-  positioningHeading: 'Positioning',
+  positioningHeading: 'Heatmaps',
   careerHeatmapMapLabel: 'Map',
   careerHeatmapMapPick: 'Choose a map',
   careerHeatmapNeedsMap: 'Choose a map to draw this career heatmap.',
