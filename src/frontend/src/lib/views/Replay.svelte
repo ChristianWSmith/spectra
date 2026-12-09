@@ -2563,8 +2563,10 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // sfx are normally null here; startEngine pushes the real ones).
   function pushPreEngine() {
     renderer?.setStateIndex(stateIndex);
-    renderer?.setBullets(deriveBullets(stateIndex, { ticks: data?.ticks, rounds, tickRate: meta?.tickRate }));
-    sfx?.setBullets(deriveBullets(stateIndex, { ticks: data?.ticks, rounds, tickRate: meta?.tickRate }));
+    // ONE derivation feeds both consumers (same rows, read-only).
+    const bullets = deriveBullets(stateIndex, { ticks: data?.ticks, rounds, tickRate: meta?.tickRate });
+    renderer?.setBullets(bullets);
+    sfx?.setBullets(bullets);
     renderer?.setDecoyPlan(decoyPlanFor());
     sfx?.setDecoyPlan(decoyPlanFor());
     sfx?.setRounds(rounds);
@@ -2650,12 +2652,13 @@ import { copyText as copyClipboard } from '../clipboard.js';
     // gun-only, freeze-filtered, `draw` picks the lines) over the
     // position ticks + rounds already loaded. deriveBullets(null, …)
     // yields [] — always push, so a match without a state stream clears
-    // any rows from a previous push. The sfx engine gets the SAME rows.
-    probeTimed('bullets.render', () =>
-      renderer.setBullets(
-        deriveBullets(stateIndex, { ticks: data.ticks, rounds, tickRate: meta?.tickRate }),
-      ),
+    // any rows from a previous push. The sfx engine gets the SAME array
+    // (sessionBullets, captured by the deferred sfx construction): the
+    // stream is walked once per engine session, never once per consumer.
+    const sessionBullets = probeTimed('bullets.render', () =>
+      deriveBullets(stateIndex, { ticks: data.ticks, rounds, tickRate: meta?.tickRate }),
     );
+    renderer.setBullets(sessionBullets);
     // (The decoy plan rides pushWorldToRenderer above — the SAME
     // derivation for both consumers, engine exists now so resolveFrame
     // resolves; always pushed, so a match without decoys/state clears
@@ -2830,11 +2833,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
       // Gun cues: bullets.js' ONE derivation of the state stream (the
       // renderer's tracers read the same rows) — guns-only and
       // freeze-filtered upstream, so the sound engine just plays them.
-      probeTimed('sfx.bullets', () =>
-        sfx.setBullets(
-          deriveBullets(stateIndex, { ticks: data.ticks, rounds, tickRate: meta?.tickRate }),
-        ),
-      );
+      probeTimed('sfx.bullets', () => sfx.setBullets(sessionBullets));
       sfx.setVolume(uiGunsVol);
       sfx.setUtilityVolume(uiUtilVol);
       sfx.setC4Volume(uiC4Vol);
