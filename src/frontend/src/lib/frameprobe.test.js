@@ -18,6 +18,8 @@ import {
   FRAME_PROBE_CAP,
   FRAME_GAP_MAX_MS,
   RASTER_SAMPLE_EVERY,
+  PHASE_LABELS,
+  phaseBucket,
 } from './replay/frameprobe.js';
 import { parseHash } from './router.js';
 
@@ -385,4 +387,182 @@ test('raster split: a disabled probe records nothing; reset() clears the raster 
   assert.equal(p.summarize().frames.count, 0, '…with every other sample');
   assert.equal(p.rasterEvery, 1, 'reset keeps the wiring (the rate survives)');
   assert.equal(p.enabled, true, '…enabled too');
+});
+
+// --- play-start phase buckets ------------------------------------------------
+
+test('phaseBucket: the 0-1 / 1-3 / 3-10 / 10+ edges, and -1 for before-the-stamp', () => {
+  assert.deepEqual(PHASE_LABELS, ['0-1', '1-3', '3-10', '10+']);
+  assert.equal(phaseBucket(0), 0);
+  assert.equal(phaseBucket(999.9), 0);
+  assert.equal(phaseBucket(1000), 1);
+  assert.equal(phaseBucket(2999), 1);
+  assert.equal(phaseBucket(3000), 2);
+  assert.equal(phaseBucket(9999), 2);
+  assert.equal(phaseBucket(10000), 3);
+  assert.equal(phaseBucket(1e9), 3);
+  assert.equal(phaseBucket(-1), -1, 'before the stamp: not bucketed');
+  assert.equal(phaseBucket(NaN), -1);
+});
+
+test('phases: samples before the play stamp stay whole-session only; after it they file by time since play', () => {
+  let t = 0;
+  const p = createFrameProbe({ now: () => t });
+  t = 100;
+  p.recordDraw(5); // before play: session only
+  t = 500;
+  p.notePlayStart(); // stamp at 500
+  t = 900;
+  p.recordFrame(16); // +400 → 0-1
+  t = 2500;
+  p.recordFrame(40); // +2000 → 1-3
+  t = 4500;
+  p.recordDraw(7); // +4000 → 3-10
+  t = 20500;
+  p.recordFrame(30); // +20000 → 10+
+  const s = p.summarize();
+  assert.equal(s.frames.count, 3, 'session series unchanged');
+  assert.equal(s.draws.count, 2);
+  assert.deepEqual(s.phases.labels, ['0-1', '1-3', '3-10', '10+']);
+  assert.equal(s.phases.frame[0].count, 1);
+  assert.equal(s.phases.frame[1].count, 1);
+  assert.equal(s.phases.frame[2].count, 0);
+  assert.equal(s.phases.frame[3].count, 1);
+  assert.equal(s.phases.frame[1].max, 40);
+  assert.equal(s.phases.draw[0].count, 0, 'the pre-stamp draw is not in any bucket');
+  assert.equal(s.phases.draw[2].count, 1);
+  assert.equal(s.phases.draw[2].p95, 7);
+});
+
+test('phases: only the FIRST play stamp counts; the segment is absent until a bucket has a sample', () => {
+  let t = 0;
+  const p = createFrameProbe({ now: () => t });
+  assert.equal(p.line().includes(' | ph '), false, 'no samples: no ph segment');
+  t = 1000;
+  p.notePlayStart();
+  t = 5000;
+  p.notePlayStart(); // a resume does not move the stamp
+  t = 1500;
+  p.recordFrame(20); // +500 from the FIRST stamp → 0-1
+  assert.equal(p.summarize().phases.frame[0].count, 1);
+  assert.match(p.line(), / \| ph f95 0-1:20 1-3:- 3-10:- 10\+:- d95 0-1:- 1-3:- 3-10:- 10\+:-$/);
+});
+
+test('phases: the line keeps its old bytes up to the new segment (appended last)', () => {
+  // Two probes fed the same samples at the same clock stamps; only one has
+  // a play stamp. The stamped line must be the unstamped line plus a
+  // trailing ph segment — nothing before it may move.
+  const run = (stamp) => {
+    let t = 0;
+    const p = createFrameProbe({ now: () => t });
+    if (stamp) p.notePlayStart(); // stamp at t = 0
+    t = 10;
+    p.recordFrame(16);
+    t = 20;
+    p.recordFrame(16);
+    return p.line();
+  };
+  const plain = run(false);
+  const stamped = run(true);
+  assert.equal(plain.includes(' | ph '), false);
+  assert.equal(stamped.startsWith(plain), true, 'old bytes unchanged');
+  assert.match(stamped.slice(plain.length), / \| ph f95 0-1:16 /, 'the phase segment is appended last');
+});
+
+test('phases: reset() and beginSession() clear the buckets and the stamp', () => {
+  let t = 0;
+  const p = createFrameProbe({ now: () => t });
+  p.notePlayStart();
+  t = 500;
+  p.recordFrame(16);
+  assert.equal(p.summarize().phases.frame[0].count, 1);
+  p.beginSession();
+  let s = p.summarize();
+  assert.equal(s.phases.frame[0].count, 0, 'beginSession clears the buckets');
+  t = 600;
+  p.recordFrame(16); // no stamp any more: not bucketed
+  assert.equal(p.summarize().phases.frame[0].count, 0);
+  p.notePlayStart();
+  t = 700;
+  p.recordFrame(16);
+  assert.equal(p.summarize().phases.frame[0].count, 1, 'a new play stamp re-arms the buckets');
+  p.reset();
+  assert.equal(p.summarize().phases.frame[0].count, 0, 'reset clears the buckets');
+  t = 800;
+  p.recordFrame(16);
+  assert.equal(p.summarize().phases.frame[0].count, 0, 'reset also clears the stamp');
+});
+
+// --- suspect marks -----------------------------------------------------------
+
+test('mark: n / after / max / total per name; count-only marks show - and no fabricated numbers', () => {
+  let t = 0;
+  const p = createFrameProbe({ now: () => t });
+  t = 100;
+  p.mark('sfx.decode', 30); // before play
+  p.notePlayStart(); // stamp at 100
+  t = 200;
+  p.mark('sfx.decode', 10); // after
+  t = 300;
+  p.mark('sfx.decode', 50); // after
+  p.mark('radar.hit'); // count-only
+  const m = p.summarize().marks;
+  const dec = m.find((r) => r.name === 'sfx.decode');
+  assert.deepEqual(
+    { n: dec.n, after: dec.after, max: dec.max, total: dec.total },
+    { n: 3, after: 2, max: 50, total: 90 },
+  );
+  const hit = m.find((r) => r.name === 'radar.hit');
+  assert.equal(hit.n, 1);
+  assert.equal(hit.after, 1);
+  assert.equal(hit.max, null);
+  assert.equal(hit.total, null);
+  assert.match(p.marksLine(), /^marks sfx\.decode 3\/2 50\.0 90\.0 \| radar\.hit 1\/1 - -$/);
+});
+
+test('mark: marksLine shows only the TOP 3 draw.* sections by total, then the other marks', () => {
+  const p = createFrameProbe({ now: () => 0 });
+  p.mark('draw.a', 1);
+  p.mark('draw.b', 9);
+  p.mark('draw.c', 5);
+  p.mark('draw.d', 3);
+  p.mark('sfx.preload', 7);
+  const line = p.marksLine();
+  assert.equal(
+    line,
+    'marks draw.b 1/0 9.0 9.0 | draw.c 1/0 5.0 5.0 | draw.d 1/0 3.0 3.0 | sfx.preload 1/0 7.0 7.0',
+  );
+  assert.equal(p.summarize().marks.length, 5, 'the full set stays in summary()');
+  assert.equal(createFrameProbe({ now: () => 0 }).marksLine(), 'marks none');
+});
+
+test('mark: a disabled probe records nothing and never reads the clock', () => {
+  let reads = 0;
+  const p = createFrameProbe({ now: () => (reads++, 0) });
+  p.enabled = false;
+  p.mark('x', 5);
+  p.mark('x');
+  assert.equal(reads, 0);
+  assert.equal(p.summarize().marks.length, 0);
+});
+
+test('mark: never throws on hostile input', () => {
+  const p = createFrameProbe({ now: () => 0 });
+  assert.doesNotThrow(() => {
+    p.mark(undefined, 'nope');
+    p.mark(null, -3);
+    p.mark('ok', NaN);
+    p.beginSession();
+    p.notePlayStart();
+    p.marksLine();
+  });
+  assert.equal(p.summarize().marks.find((r) => r.name === 'ok').timed, false, 'NaN is not a timing');
+});
+
+test('reset() clears the marks; the showMarks toggle defaults on', () => {
+  const p = createFrameProbe({ now: () => 0 });
+  assert.equal(p.showMarks, true);
+  p.mark('x', 1);
+  p.reset();
+  assert.equal(p.summarize().marks.length, 0);
 });

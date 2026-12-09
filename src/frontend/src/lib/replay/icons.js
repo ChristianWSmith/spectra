@@ -24,6 +24,8 @@
 // frontend/src/lib/icons.test.js.
 
 // The fail-soft empty manifest — frozen so callers can share it safely.
+import { frameProbe } from './frameprobe.js';
+
 const EMPTY_MANIFEST = Object.freeze({
   extracted: false,
   count: 0,
@@ -130,6 +132,7 @@ export function mapIconURL(mapName, manifest) {
 // a name that appears twice is one image. Usable directly by the canvas
 // renderer: draw image if present, else fillText(name).
 export async function preloadIcons(names) {
+  const iconsT0 = performance.now(); // frameprobe: 'icons.preload' span
   const manifest = await loadIconManifest();
   const out = new Map();
   await Promise.all(
@@ -155,5 +158,6 @@ export async function preloadIcons(names) {
         }),
     ),
   );
+  frameProbe.mark('icons.preload', performance.now() - iconsT0);
   return out;
 }

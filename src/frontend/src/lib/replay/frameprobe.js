@@ -123,6 +123,41 @@
 // simply stop counting). Sorting happens only when you read
 // (summary()/line()); recording is O(1) with no per-sample allocation.
 //
+// PLAY-START PHASE BUCKETS — where in a replay session the samples land.
+// engine.js play() calls notePlayStart(): the FIRST stamp of the session
+// wins. createEngine() calls beginSession(), which clears the buckets and
+// the stamp. Each frame and draw sample recorded AFTER the stamp is also
+// filed by its time since play start:
+//   0-1 = [0, 1 s)   1-3 = [1 s, 3 s)   3-10 = [3 s, 10 s)   10+ = [10 s, …)
+// Samples before the stamp (paused scrubbing on open) stay in the
+// whole-session series only. summary().phases carries count/p50/p95/max
+// per bucket. The line's trailing segment (appended ONLY once some bucket
+// holds a sample, so the earlier format is unchanged) reads, e.g.:
+//   | ph f95 0-1:45 1-3:30 3-10:18 10+:17 d95 0-1:26 1-3:14 3-10:9 10+:8
+// = frame-gap p95 per bucket (f95) and draw-ms p95 per bucket (d95), whole
+// ms, `-` for an empty bucket. Read it as: how the chug's frame cost
+// falls off over the first seconds of playback.
+//
+// SUSPECT MARKS — probe.mark(name, ms?) times the replay-open suspects
+// (sfx preload / decodes / cue rebuilds, icon preload + setIcons, radar
+// cache hit/miss + snapshot, startEngine, world load, and the per-section
+// draw() timers). Per name it keeps: n (calls), after (calls that landed
+// AFTER the play start) and max/total of the timed calls. Omitting ms makes
+// a count-only tally (shown as `-`). O(1) per call; the first call of a
+// name allocates its entry, later calls do not. Marks are PAGE-LOAD scoped
+// (reset() clears them; a new replay session does not), so pre-play loads
+// are still counted. summary().marks and marksLine() carry them, and the
+// HUD's second line shows the marks: `name n/after max total` per entry.
+// showMarks = false hides that line. The draw() SECTION timers are the
+// `draw.*` marks (radar, doors, trails, grenades, misc = deaths/drops/bomb,
+// tracers, players, layout, hud, feed, chat; radar.blit / radar.snapshot
+// and icons.tint are nested inside them). The HUD line lists only the TOP 3
+// draw sections by total ms, then the other marks; the full set is in
+// summary().marks. Sections are chained (each starts where the last ended),
+// so unmeasured glue between them is attributed to the next section.
+// READING IT: the phase segment says WHEN a frame cost lands (0-1 s vs
+// later); the marks say WHICH part of the work it is (highest total wins).
+//
 // COST / ON-OFF STORY: collection is ALWAYS ON by default — per frame
 // that is two performance.now() reads and O(1) ring writes (negligible).
 // `__spectraFrameProbe.enabled = false` stops it: the draw call site
@@ -144,6 +179,20 @@ export const FRAME_GAP_MAX_MS = 250;
 // 0 disables the split. Runtime-tunable:
 //   __spectraFrameProbe.rasterEvery = 0 | 15 | 60 | …
 export const RASTER_SAMPLE_EVERY = 60;
+// Play-start phase buckets (see the header): upper edges in ms; the last
+// bucket is open-ended. Labels are the line's bucket names.
+export const PHASE_LABELS = ['0-1', '1-3', '3-10', '10+'];
+export const PHASE_EDGES_MS = [1000, 3000, 10000];
+
+// phaseBucket(ms) — the bucket index of a time since play start, or -1 for
+// a non-finite/negative input (a sample before the stamp is not bucketed).
+export function phaseBucket(ms) {
+  if (!(ms >= 0)) return -1;
+  for (let i = 0; i < PHASE_EDGES_MS.length; i++) {
+    if (ms < PHASE_EDGES_MS[i]) return i;
+  }
+  return PHASE_EDGES_MS.length;
+}
 
 // probeEnabled — THE ?probe=1 gate for the on-screen readout: true only
 // for the literal value "1" on an ALREADY-PARSED route query (router.js
@@ -253,10 +302,43 @@ export function createFrameProbe({
   let longTaskTotalMs = 0;
   let firstAt = null; // clock stamp of the first recorded sample
   let lastAt = null; // …and of the latest — span = last − first
+  // play-start phase buckets: one frame + one draw series per PHASE_LABELS
+  // bucket; playStartAt is the session's first play stamp (null = none yet).
+  const phaseFrames = PHASE_LABELS.map(() => createSeries(cap));
+  const phaseDraws = PHASE_LABELS.map(() => createSeries(cap));
+  let playStartAt = null;
+  // suspect marks: name → { n, after, timed, max, total }. Entries are
+  // created on a name's first call only.
+  const marks = new Map();
 
   const touch = (t) => {
     if (firstAt == null) firstAt = t;
     lastAt = t;
+  };
+
+  // markRows — the marks as plain rows, in insertion order (max/total are
+  // null for a count-only mark, never a fabricated zero).
+  const markRows = () => {
+    const rows = [];
+    for (const [name, m] of marks) {
+      rows.push({
+        name,
+        n: m.n,
+        after: m.after,
+        timed: m.timed,
+        max: m.timed ? m.max : null,
+        total: m.timed ? m.total : null,
+      });
+    }
+    return rows;
+  };
+
+  // phaseOf(t) — the bucket index for a sample stamped at clock t, or -1.
+  const phaseOf = (t) => (playStartAt == null ? -1 : phaseBucket(t - playStartAt));
+  const clearPhases = () => {
+    for (const s of phaseFrames) s.clear();
+    for (const s of phaseDraws) s.clear();
+    playStartAt = null;
   };
 
   const probe = {
@@ -265,6 +347,9 @@ export function createFrameProbe({
     // The on-screen HUD's runtime toggle (App.svelte's 1 s tick reads
     // it): false hides the ?probe=1 strip without touching collection.
     showHud: true,
+    // The HUD's second line (the suspect marks, marksLine()). Default ON
+    // whenever the strip itself is up (?probe=1); false hides only this line.
+    showMarks: true,
     // Raster-split sampling rate: every rasterEvery-th draw is followed
     // by the forced-sync readback pair (renderer.js draw()). Default
     // RASTER_SAMPLE_EVERY (60 ≈ 1/s at 60 Hz); 0 disables the split
@@ -278,8 +363,52 @@ export function createFrameProbe({
     // with a monotonic clock) is dropped rather than poisoning the sums.
     recordDraw(ms) {
       if (!probe.enabled || !(ms >= 0)) return;
-      touch(now());
+      const t = now();
+      touch(t);
       draws.record(ms);
+      const b = phaseOf(t);
+      if (b >= 0) phaseDraws[b].record(ms);
+    },
+
+    // notePlayStart() — called by engine play(). Only the session's FIRST
+    // stamp counts; later plays (pause/resume) leave it alone.
+    notePlayStart() {
+      if (!probe.enabled || playStartAt != null) return;
+      playStartAt = now();
+    },
+
+    // beginSession() — called by createEngine(): a new replay session. Clears
+    // the phase buckets and the play stamp (marks are page-scoped; see the
+    // header).
+    beginSession() {
+      try {
+        clearPhases();
+      } catch {
+        // never throw from instrumentation
+      }
+    },
+
+    // mark(name, ms?) — one suspect-timer sample. ms omitted = count-only.
+    // Never throws; disabled = returns before the clock read.
+    mark(name, ms) {
+      try {
+        if (!probe.enabled || typeof name !== 'string') return;
+        const t = now();
+        let m = marks.get(name);
+        if (m === undefined) {
+          m = { n: 0, after: 0, timed: false, max: 0, total: 0 };
+          marks.set(name, m);
+        }
+        m.n++;
+        if (playStartAt != null && t >= playStartAt) m.after++;
+        if (typeof ms === 'number' && ms >= 0) {
+          m.timed = true;
+          m.total += ms;
+          if (ms > m.max) m.max = ms;
+        }
+      } catch {
+        // never throw from instrumentation
+      }
     },
 
     // shouldSampleRaster — the draw-site gate for the raster split: true
@@ -329,8 +458,11 @@ export function createFrameProbe({
         gaps++;
         return;
       }
-      touch(now());
+      const t = now();
+      touch(t);
       frames.record(ms);
+      const b = phaseOf(t);
+      if (b >= 0) phaseFrames[b].record(ms);
     },
 
     recordLongTask(ms) {
@@ -356,6 +488,8 @@ export function createFrameProbe({
       longTaskTotalMs = 0;
       firstAt = null;
       lastAt = null;
+      clearPhases();
+      marks.clear();
     },
 
     summarize() {
@@ -376,7 +510,29 @@ export function createFrameProbe({
           readback: rasterReadback.summary(),
           quarantined: rasterQuarantined,
         },
+        phases: {
+          labels: PHASE_LABELS.slice(),
+          frame: phaseFrames.map((s) => s.summary()),
+          draw: phaseDraws.map((s) => s.summary()),
+        },
+        marks: markRows(),
       };
+    },
+
+    // marksLine() — the HUD's second line: `marks name n/after max total …`
+    // (max/total `-` for a count-only mark). The draw sections (`draw.*`)
+    // contribute only their TOP 3 by total ms; the full list is in
+    // summary().marks. Then the other marks in insertion order.
+    marksLine() {
+      const rows = markRows();
+      const sec = rows.filter((r) => r.name.startsWith('draw.'));
+      sec.sort((a, b) => (b.total ?? 0) - (a.total ?? 0));
+      const other = rows.filter((r) => !r.name.startsWith('draw.'));
+      const parts = [...sec.slice(0, 3), ...other].map(
+        (r) =>
+          `${r.name} ${r.n}/${r.after} ${r.timed ? f1(r.max) : '-'} ${r.timed ? f1(r.total) : '-'}`,
+      );
+      return parts.length === 0 ? 'marks none' : `marks ${parts.join(' | ')}`;
     },
 
     line() {
@@ -395,9 +551,21 @@ export function createFrameProbe({
         s.raster.flush.count > 0
           ? ` | ${seg('raster', s.raster.flush)} readback p50=${f1(s.raster.readback.p50)}`
           : '';
+      // The phase segment is appended LAST and only once a bucket holds a
+      // sample, so the line stays byte-identical to the earlier format
+      // until a play start has been recorded.
+      const hasPh =
+        s.phases.frame.some((x) => x.count > 0) || s.phases.draw.some((x) => x.count > 0);
+      const r0 = (v) => (v == null ? '-' : String(Math.round(v)));
+      const ph = hasPh
+        ? ' | ph f95 ' +
+          PHASE_LABELS.map((lab, i) => `${lab}:${r0(s.phases.frame[i].p95)}`).join(' ') +
+          ' d95 ' +
+          PHASE_LABELS.map((lab, i) => `${lab}:${r0(s.phases.draw[i].p95)}`).join(' ')
+        : '';
       return (
         `${seg('frame', s.frames)} | ${seg('draw', s.draws)}${rast} | ${lt}` +
-        ` | gaps=${s.gaps} | span=${Math.round(s.sessionMs)}ms`
+        ` | gaps=${s.gaps} | span=${Math.round(s.sessionMs)}ms${ph}`
       );
     },
 

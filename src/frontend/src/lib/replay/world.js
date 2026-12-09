@@ -44,6 +44,7 @@ import { buildKitEvidence, buyEndsFromRows } from './kits.js';
 import { parseFiresDoc, parseFireOuts, fireCellKey } from './firecells.js';
 import { parseSmokeVoxDoc } from './smokevoxels.js';
 import { parseDoorRuns } from './doors.js';
+import { frameProbe } from './frameprobe.js';
 
 // The grenade kinds whose rows carry a projectile entity (the bulk
 // EventDetail read hydrates it — see hydrateGrenadeEntities).
@@ -134,7 +135,18 @@ const HYDRATION_UNIT = 'grenade reads';
 //               finish — the denominator counts the hydration reads; the
 //               stage completes when the whole load resolves — honest,
 //               since every counted id was really attempted.
-export async function loadWorld({ matchId, players, stateIndex, ticks, tickRate, onProgress }) {
+// frameprobe: the world-load span (every path, success or throw) — the
+// body is unchanged in loadWorldBody below.
+export async function loadWorld(opts) {
+  const worldT0 = performance.now();
+  try {
+    return await loadWorldBody(opts);
+  } finally {
+    frameProbe.mark('world.load', performance.now() - worldT0);
+  }
+}
+
+async function loadWorldBody({ matchId, players, stateIndex, ticks, tickRate, onProgress }) {
   const [rows, dropDetails] = await Promise.all([
     getEvents({ matchId, kinds: DRAW_KINDS, offset: 0, limit: 0 }).catch(() => []),
     getDropDetails(matchId).catch(() => []),

@@ -93,6 +93,7 @@
   import { replayStages, onReplayPreloadProgress, dropRejectedReplayPreload } from '../replay/preload.js';
   import { progressive } from '../progressive.js';
   import { loadIconManifest, preloadIcons } from '../replay/icons.js';
+  import { frameProbe } from '../replay/frameprobe.js';
   import {
     AUDIO_VOL_DEFAULT,
     FOOTSTEPS_VOL_DEFAULT,
@@ -2569,7 +2570,18 @@ import { copyText as copyClipboard } from '../clipboard.js';
     sfx?.setRounds(rounds);
   }
 
+  // frameprobe: the startEngine span (pre-play, for reference). The body is
+  // unchanged in startEngineBody; the wrapper times it on every path.
   function startEngine() {
+    const engineT0 = performance.now();
+    try {
+      startEngineBody();
+    } finally {
+      frameProbe.mark('replay.startEngine', performance.now() - engineT0);
+    }
+  }
+
+  function startEngineBody() {
     teardown();
     if (!canvasEl || !data || !data.frames) return;
     engine = createEngine(data, meta.tickRate);
