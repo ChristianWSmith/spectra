@@ -49,7 +49,7 @@ const KEEP_CASE_LEDGER = {
   'components/PlayerCard.svelte': { n: 1, why: 'the CT/T side marker' },
   'components/PlayerPicker.svelte': { n: 2, why: 'the CT/T/? side marker on the picker chip and its rows' },
   'components/LandmarkRow.svelte': { n: 2, why: 'round labels RD7 / R7 and the W/K letters of warmup and knife rounds' },
-  'builtins/econ/EconRounds.svelte': { n: 4, why: 'the CT/T side label on the round winner chip and on each team’s buy cell and why row' },
+  'builtins/econ/EconRounds.svelte': { n: 3, why: 'the CT/T side label on each team’s buy cell and why row' },
   'builtins/profile/HistoryPanel.svelte': { n: 2, why: 'W/L match outcome letters and the CT/T start-side marker' },
   'builtins/profile/SidesPanel.svelte': { n: 1, why: 'the CT/T side label' },
   'builtins/match/MatchRounds.svelte': { n: 1, why: 'kill-flag codes HS WB NS SMK BLD AFL' },
