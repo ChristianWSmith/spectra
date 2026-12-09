@@ -2907,11 +2907,20 @@ button.rcut.rcut-side-t {
   min-width: 0;
 }
 
-/* The −/+ size buttons: compact cells in the caption (the same tight
-   sizing as the play button). */
+/* The −/+ size buttons: codicon-only square cells in the caption. The
+   glyph is a flex item centred on both axes (align-items / justify-content),
+   so font metrics and the codicon's baseline offset cannot push it off-centre;
+   the square box sits level with the play button's cell. */
 .rp-mini-size {
   flex: 0 0 auto;
-  padding: 1px 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 1.9em;
+  height: 1.9em;
+  padding: 0;
+  line-height: 1;
   font-size: 0.9em;
 }
 
