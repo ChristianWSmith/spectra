@@ -10,7 +10,7 @@
 
 <tbody>
   <tr class="team-head">
-    <th class={teamClass(side)} {colspan} scope="colgroup">{@render head()}</th>
+    <th class={teamClass(side)} colspan={colspan} scope="colgroup">{@render head()}</th>
   </tr>
   {@render children()}
 </tbody>
