@@ -2932,6 +2932,18 @@ import { copyText as copyClipboard } from '../clipboard.js';
     engine?.toggleLoop();
   }
 
+  // The loop trigger: while a loop is ACTIVE a click turns it off (the
+  // popover stays shut — opening it would bury the one-click off), and
+  // only while it is off does a click open the range popover.
+  function onLoopButton() {
+    if (uiLoopOn) {
+      loopOpen = false;
+      toggleLoop();
+    } else {
+      loopOpen = !loopOpen;
+    }
+  }
+
   // loopAroundTicks — THE one in-session derivation of the loop-length
   // window AROUND a tick, in TICKS: ± LOOP_SECS at the match tick rate,
   // the `from` side floored at 0 (a negative bound is never legal — the
@@ -3823,8 +3835,8 @@ import { copyText as copyClipboard } from '../clipboard.js';
               aria-pressed={uiLoopOn}
               aria-expanded={loopOpen}
               aria-label={S.replay.loopRangeAria}
-              title={S.replay.loopRangeTitle}
-              onclick={() => (loopOpen = !loopOpen)}
+              title={uiLoopOn ? S.replay.loopRangeOnTitle : S.replay.loopRangeTitle}
+              onclick={onLoopButton}
               ><span class="codicon codicon-sync" aria-hidden="true"></span></button
             >
             <Popover open={loopOpen} anchor={loopAnchor} onClose={() => (loopOpen = false)}>

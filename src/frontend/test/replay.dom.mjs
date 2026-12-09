@@ -1752,6 +1752,30 @@ check(
   loopBtn.getAttribute('aria-pressed') === 'true',
   loopBtn.getAttribute('aria-pressed'),
 );
+// The trigger is a switch while a loop is active: one click turns the loop
+// OFF and leaves the popover shut (it does not open), and its tooltip says so.
+check(
+  'the active loop trigger says a click turns the loop off',
+  loopBtn.getAttribute('title') === 'Loop on (L) — click to turn the loop off',
+  loopBtn.getAttribute('title'),
+);
+click(loopBtn);
+await sleep();
+check(
+  'a click on the loop trigger while looping turns the loop off (popover stays shut)',
+  loopBtn.getAttribute('aria-pressed') === 'false' && !controls.querySelector('#rp-loop-from') &&
+    loopBtn.getAttribute('aria-expanded') === 'false',
+  `${loopBtn.getAttribute('aria-pressed')} ${loopBtn.getAttribute('aria-expanded')}`,
+);
+click(loopBtn);
+await sleep();
+click(controls.querySelector('button[title="Toggle loop (L)"]'));
+await sleep();
+check(
+  'the loop re-arms from the popover after the trigger switched it off',
+  loopBtn.getAttribute('aria-pressed') === 'true',
+  loopBtn.getAttribute('aria-pressed'),
+);
 const fromNow = controls.querySelector('#rp-loop-from');
 fromNow.value = '0:01';
 fromNow.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
@@ -1811,7 +1835,7 @@ check('second click disarms it', skipBtn.getAttribute('aria-pressed') === 'false
 // (B) LOOP AUTO-CANCEL: arm the edited range (frames 1–2), then seek
 // PAST it with +15s — the engine's seek guard drops the flag, the
 // bounds RETAIN (one click re-arms) and the trigger un-warns.
-click(loopToggle);
+click(controls.querySelector('button[title="Toggle loop (L)"]'));
 await sleep();
 check(
   'the edited range re-arms for the seek-exit check',
@@ -3624,6 +3648,11 @@ check(
   loopBtn2?.getAttribute('aria-pressed') === 'true',
   loopBtn2?.getAttribute('aria-pressed'),
 );
+// The entry loop is ON, so the trigger's click switches it OFF (the popover
+// stays shut): a second click opens the popover to read the bounds, then the
+// toggle re-arms the loop for the sections below.
+click(loopBtn2);
+await sleep();
 click(loopBtn2);
 await sleep();
 check(
@@ -3632,6 +3661,8 @@ check(
     controls2.querySelector('#rp-loop-to')?.value === '0:05',
   `${controls2.querySelector('#rp-loop-from')?.value}–${controls2.querySelector('#rp-loop-to')?.value}`,
 );
+click(controls2.querySelector('button[title="Toggle loop (L)"]'));
+await sleep();
 // Filter churn PRESERVES the entry loop (exactly like tick/back —
 // navigateFilter re-pins query.loop): the rail's category dropdown is
 // the cheapest filter navigation.
@@ -4296,22 +4327,16 @@ check(
   loopBtn4?.getAttribute('aria-pressed') === 'true' && seeksDelta() === 4,
   `pressed=${loopBtn4?.getAttribute('aria-pressed')} seeks=+${seeksDelta()}`,
 );
-// Same-value churn must not re-arm: turn the loop OFF (the popover's
-// Loop button — engine state only, the URL keeps ?loop=), then churn the
-// query with the SAME range. A re-apply would flip it back on.
+// Same-value churn must not re-arm: turn the loop OFF (the trigger's one
+// click while armed — engine state only, the URL keeps ?loop=), then churn
+// the query with the SAME range. A re-apply would flip it back on.
 click(loopBtn4);
 await sleep();
-const loopOff4 = controls4?.querySelector('.rp-loop-pop button[title="Toggle loop (L)"]');
-check('the popover offers the Loop toggle while armed', !!loopOff4, String(!!loopOff4));
-click(loopOff4);
-await sleep();
 check(
-  'the toggle turns the entry loop off',
-  loopBtn4.getAttribute('aria-pressed') === 'false',
+  'the armed trigger turns the entry loop off in one click (popover stays shut)',
+  loopBtn4.getAttribute('aria-pressed') === 'false' && !controls4?.querySelector('.rp-loop-pop'),
   loopBtn4.getAttribute('aria-pressed'),
 );
-click(loopBtn4); // close the popover (section H's pattern)
-await sleep();
 globalThis.__setQuery({ loop: '0,320', cat: 'kills' });
 await sleep();
 check(
