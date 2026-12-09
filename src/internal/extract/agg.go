@@ -465,6 +465,7 @@ func (a *agg) roundStart(tick int, warmup, pregame bool, timeLimit int, objectiv
 		// and raw events) belongs to it and goes with it.
 		a.dropPrefix()
 	}
+	a.claimHandout(tick, counted)
 	a.currentRound++
 	a.discarding = !counted
 	if counted {
@@ -488,6 +489,34 @@ func (a *agg) roundStart(tick int, warmup, pregame bool, timeLimit int, objectiv
 		Kind:       models.EventRoundStart,
 		DetailJSON: detailJSON(map[string]any{"timeLimit": timeLimit, "objective": objective}),
 	}, "round_start")
+}
+
+// claimHandout gives the round now starting its C4 hand-out: the game hands
+// the bomb to a T on the round's start tick, but the pickup arrives before
+// the RoundStart event, so it was stamped with the round before. A round that
+// is not stored takes its hand-out with it.
+func (a *agg) claimHandout(tick int, counted bool) {
+	for i := len(a.events) - 1; i >= 0 && a.events[i].Tick == tick; i-- {
+		if a.events[i].Kind != models.EventBombPickup {
+			continue
+		}
+		if counted {
+			a.events[i].Round = a.currentRound + 1
+			continue
+		}
+		a.events = append(a.events[:i], a.events[i+1:]...)
+		kept := a.frameTyped[:0]
+		for _, w := range a.frameTyped {
+			if w.idx == i {
+				continue
+			}
+			if w.idx > i {
+				w.idx--
+			}
+			kept = append(kept, w)
+		}
+		a.frameTyped = kept
+	}
 }
 
 // dropPrefix wipes every row accumulated before the demo's first

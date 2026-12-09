@@ -945,7 +945,9 @@ at the end of the section.
   reason that clears the owner: manual drop AND death drop (demoinfocs
   dispatches it from the entity property update, not the game event;
   `BombPickup` fires when the owner changes to a new carrier — and also
-  on the round-start bomb hand-out to the first holder). Empirically on
+  on the round-start bomb hand-out to the first holder,
+  on the round's start tick but BEFORE its `RoundStart` event, in every
+  round of the nuke and cache golden demos). Empirically on
   the golden demo (`extract.TestDiagBombEvidence`, 42 drops / 10
   carriers): 16 drops land within ±3 ticks of the carrier's death (7
   with the carrier already dead at the event) — **death drops DO fire
