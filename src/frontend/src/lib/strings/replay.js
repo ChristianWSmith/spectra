@@ -23,6 +23,9 @@ export const replay = {
   frameMismatchLead: 'frame count mismatch: stream has',
   frameMismatchMid: ', meta says',
 
+  // loading placeholder (the sound gate's status line)
+  preparingSounds: 'Preparing sounds…',
+
   // stage
   canvasAria: 'Replay canvas',
   exitTheaterLabel: 'Exit theater mode',

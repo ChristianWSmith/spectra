@@ -94,6 +94,12 @@
   import { progressive } from '../progressive.js';
   import { loadIconManifest, preloadIcons } from '../replay/icons.js';
   import { frameProbe, probeTimed } from '../replay/frameprobe.js';
+  import {
+    canDecodeAudio,
+    ensureDecoded,
+    manifestSoundUrls,
+    ENSURE_DECODED_TIMEOUT_MS,
+  } from '../replay/soundbank.js';
   import { reuseIfEqual, mapsShallowEqual } from '../replay/reuse.js';
   import {
     AUDIO_VOL_DEFAULT,
@@ -2244,6 +2250,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // formatter). unit 'bytes' is the Content-Length-denominated positions
   // stream; the only other determinate unit is the radar image count.
   const loadDetail = $derived.by(() => {
+    if (soundsPending) return ` ${S.replay.preparingSounds}`;
     const p = preloadProgress;
     if (!p || !p.stage) return '';
     if (p.total > 0 && p.unit === 'bytes') {
@@ -2255,6 +2262,34 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // The bar's figure is the preload's overall pct (monotone across stages);
   // the detail line above keeps the head stage's own count.
   const loadPct = $derived(preloadProgress && preloadProgress.pct > 0 ? Math.min(1, preloadProgress.pct) : 0);
+
+  // soundsPending — the load gate's wait for the replay's sounds (awaitSounds):
+  // true while the loading placeholder shows "Preparing sounds…".
+  let soundsPending = $state(false);
+
+  // awaitSounds — the sound gate: every sound the replay can play is decoded
+  // into the session bank BEFORE playback starts, so no decode lands in the
+  // first seconds of play (the owner's probe: ~94 decodes, 120–280 ms frame
+  // stalls, when a replay opened before the idle warm-up finished). Resolves
+  // when the decodes settle or ENSURE_DECODED_TIMEOUT_MS elapses (the rest
+  // keep decoding in the background); never rejects. Skipped (resolves at
+  // once) when the manifest is empty or missing, or audio cannot decode here.
+  // The URL set is the bank's manifestSoundUrls — the same listing sfx preload
+  // uses for its urgent set. Resolves without starting anything when the
+  // replay was closed meanwhile: the caller checks `live`.
+  async function awaitSounds() {
+    const manifest = await loadSoundManifest().catch(() => null);
+    const urls = manifestSoundUrls(manifest);
+    if (urls.length === 0 || !canDecodeAudio() || !live) return;
+    const t0 = performance.now();
+    soundsPending = true;
+    try {
+      await ensureDecoded(urls, { timeoutMs: ENSURE_DECODED_TIMEOUT_MS });
+    } finally {
+      soundsPending = false;
+      frameProbe.mark('sfx.gate', performance.now() - t0);
+    }
+  }
 
   async function load() {
     loading = true;
@@ -2323,11 +2358,16 @@ import { copyText as copyClipboard } from '../clipboard.js';
           if (!s || s.state === 'pending') return;
         }
         engineStarted = true;
-        loading = false;
-        svelteTick().then(() => {
+        // The sound gate (awaitSounds) holds the loading state until the
+        // replay's sounds are decoded; the engine then starts as before.
+        awaitSounds().then(() => {
           if (!live || loadError) return;
-          pushPreEngine();
-          startEngine();
+          loading = false;
+          svelteTick().then(() => {
+            if (!live || loadError) return;
+            pushPreEngine();
+            startEngine();
+          });
         });
       };
 
@@ -3851,7 +3891,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
           <!-- The canvas area until its stages land (positions, pack, state,
                world, events, voice): the frame above is already drawn; this
                placeholder is the only thing that waits on the data. -->
-          {#if !data}
+          {#if !data || soundsPending}
             <div class="replay-stage-wait">
               <p class="muted load-progress" role="status">{'Loading replay…' + loadDetail}</p>
             </div>

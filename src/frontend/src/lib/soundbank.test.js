@@ -38,6 +38,7 @@ function fakeBank({ manifest, gated = false, idleConcurrency, urgentConcurrency 
     yieldFn: async () => {},
     idleConcurrency,
     urgentConcurrency,
+    canDecode: () => true,
   });
   return { bank, state };
 }
@@ -187,4 +188,94 @@ test('bank: cues nearest the playhead are decoded first', async () => {
     state.fetched.slice(2, 5),
     ['/api/sounds/q5.wav', '/api/sounds/q3.wav', '/api/sounds/q4.wav'],
   );
+});
+
+// ensureDecoded: the replay load gate. It must resolve at once when nothing is
+// missing, wait for the decodes it needs, never reject, and release its urgency.
+const settle = (p) => {
+  const out = { done: false };
+  p.then(() => (out.done = true));
+  return out;
+};
+
+test('ensureDecoded: resolves at once and fetches nothing when every URL is cached', async () => {
+  const urls = ['/a.wav', '/b.wav'];
+  const { bank, state } = fakeBank({ manifest: manifestOf(...urls) });
+  await Promise.all(urls.map((u) => bank.whenDecoded(u)));
+  const before = state.fetched.length;
+  const p = bank.ensureDecoded(urls, { timeoutMs: 1000 });
+  const out = settle(p);
+  await flush();
+  assert.equal(out.done, true, 'settled without waiting for a timer');
+  assert.equal(state.fetched.length, before, 'no fetch for cached URLs');
+  assert.equal(bank.progress().urgent, 0, 'no urgency taken when nothing is missing');
+});
+
+test('ensureDecoded: waits for the in-flight and queued decodes, then resolves with every buffer cached', async () => {
+  const urls = ['/a.wav', '/b.wav', '/c.wav'];
+  const { bank, state } = fakeBank({ manifest: manifestOf(...urls), gated: true });
+  const first = bank.whenDecoded('/a.wav'); // already in flight, held by the gate
+  const p = bank.ensureDecoded(urls, { timeoutMs: 5000 });
+  const out = settle(p);
+  await flush();
+  assert.equal(out.done, false, 'still waiting while decodes are held');
+  await openAll(state, 3);
+  await p;
+  await first;
+  for (const u of urls) assert.ok(bank.getBuffer(u), `${u} is decoded`);
+  assert.equal(state.decodes, 3, 'one decode per URL');
+});
+
+test('ensureDecoded: resolves at the timeout without rejecting, and the rest keeps decoding', async () => {
+  const { bank, state } = fakeBank({ manifest: manifestOf('/slow.wav'), gated: true });
+  const t0 = Date.now();
+  await bank.ensureDecoded(['/slow.wav'], { timeoutMs: 20 });
+  assert.ok(Date.now() - t0 < 2000, 'resolved at the deadline, not when the decode finishes');
+  assert.equal(bank.getBuffer('/slow.wav'), null, 'the decode is still outstanding');
+  assert.equal(bank.progress().urgent, 0, 'urgency released at the timeout');
+  // The decode is not cancelled: it lands in the bank when its fetch opens.
+  await openAll(state, 1);
+  assert.ok(bank.getBuffer('/slow.wav'), 'the background decode still lands');
+});
+
+test('ensureDecoded: a failed decode counts as settled and never rejects', async () => {
+  const bank = createSoundBank({
+    loadManifest: async () => manifestOf(),
+    fetchFn: async (url) => ({ ok: url !== '/bad.wav', status: 404, arrayBuffer: async () => ({ url }) }),
+    makeDecodeContext: () => ({ decodeAudioData: async (raw) => ({ url: raw.url }) }),
+    yieldFn: async () => {},
+    canDecode: () => true,
+  });
+  await bank.whenDecoded('/good.wav');
+  await assert.doesNotReject(bank.ensureDecoded(['/good.wav', '/bad.wav'], { timeoutMs: 5000 }));
+  assert.equal(bank.getBuffer('/bad.wav'), null, 'a failure is not cached');
+  assert.equal(bank.progress().failed, 1);
+  assert.equal(bank.progress().urgent, 0, 'urgency released after a failure');
+});
+
+test('ensureDecoded: releases its urgency once it settles, so the limit drops back to idle', async () => {
+  const { bank, state } = fakeBank({ manifest: manifestOf('/a.wav', '/b.wav'), gated: true });
+  const p = bank.ensureDecoded(['/a.wav', '/b.wav'], { timeoutMs: 5000 });
+  await flush();
+  assert.equal(bank.progress().urgent, 1, 'urgent while the gate waits');
+  assert.equal(bank.progress().limit, URGENT_CONCURRENCY);
+  await openAll(state, 2);
+  await p;
+  assert.equal(bank.progress().urgent, 0);
+  assert.equal(bank.progress().limit, WARM_CONCURRENCY);
+});
+
+test('ensureDecoded: without an audio decoder it resolves at once and fetches nothing', async () => {
+  const fetched = [];
+  const bare = createSoundBank({
+    loadManifest: async () => manifestOf('/a.wav'),
+    fetchFn: async (url) => {
+      fetched.push(url);
+      return { ok: true, arrayBuffer: async () => ({}) };
+    },
+    canDecode: () => false,
+  });
+  await bare.ensureDecoded(['/a.wav'], { timeoutMs: 5000 });
+  assert.equal(fetched.length, 0, 'no fetch when audio cannot decode');
+  assert.equal(bare.progress().urgent, 0);
 });

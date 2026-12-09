@@ -135,7 +135,7 @@ import { GST_AUDIO_HINT } from './audio.js';
 import { createResumeRetry } from './audioresume.js';
 import { frameProbe, probeTimed } from './frameprobe.js';
 import { loadSoundManifest } from './soundmanifest.js';
-import { soundBank } from './soundbank.js';
+import { soundBank, manifestSoundUrls } from './soundbank.js';
 
 // The sound-manifest memo lives in soundmanifest.js; re-exported so existing
 // importers keep their path.
@@ -1689,7 +1689,7 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
     const missingAtOpen = new Set(
       tasks.filter((t) => !soundBank.getBuffer(t.url) && !soundBank.isDecoding(t.url)).map((t) => t.url),
     );
-    endUrgent = soundBank.beginUrgent(tasks.map((t) => t.url));
+    endUrgent = soundBank.beginUrgent(manifestSoundUrls(manifest));
     try {
       await Promise.all(
         tasks.map(async (t) => {
