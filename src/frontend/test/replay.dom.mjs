@@ -3762,9 +3762,18 @@ const miniGlyph3 = () => {
   return g?.classList.contains('codicon-debug-pause') ? 'pause' : g?.classList.contains('codicon-play') ? 'play' : 'none';
 };
 check(
-  'collapsed: the dock caption renders (playhead time + expand hint)',
-  !!miniBar3 && miniBar3.textContent.includes('Click to expand'),
-  miniBar3 ? miniBar3.textContent : 'no .rp-mini-bar',
+  'collapsed: the dock caption renders (play, playhead time, scrubber, −/+) — no "click to expand" text',
+  !!miniBar3 && !miniBar3.textContent.includes('Click to expand') && !!miniBar3.querySelector('input.rp-mini-scrub') &&
+    miniBar3.querySelectorAll('.rp-mini-size').length === 2 && !!miniBar3.querySelector('.rp-mini-time'),
+  miniBar3 ? miniBar3.innerHTML : 'no .rp-mini-bar',
+);
+check(
+  'the caption order: the play button is LEFT of the time, the scrubber and the −/+ follow it; NO tick marks on the mini scrubber',
+  !!miniBar3 && miniBar3.children[0]?.classList.contains('rp-mini-toggle') &&
+    miniBar3.children[1]?.classList.contains('rp-mini-time') &&
+    miniBar3.querySelector('.rp-mini-scrub')?.nextElementSibling?.classList.contains('rp-mini-size') &&
+    !miniBar3.querySelector('.scrub-marker'),
+  miniBar3 ? [...miniBar3.children].map((c) => c.className).join(' | ') : 'no .rp-mini-bar',
 );
 check(
   'the caption is a child of the main column — the column whose 10px flex gap was the dead space (app-dock E pins the zeroing rule)',

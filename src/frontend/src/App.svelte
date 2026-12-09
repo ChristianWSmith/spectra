@@ -33,7 +33,7 @@
     isNavEnabled,
     resolveNavTarget,
   } from './lib/nav.js';
-  import { nextReplayAlive, backOrigin } from './lib/keepalive.js';
+  import { nextReplayAlive, nextDocked, nextMiniStep, miniSizePx, backOrigin } from './lib/keepalive.js';
   import { arbitrate, captureScroll, scrollTopFor } from './lib/viewstate.svelte.js';
   // THE background-work aggregate behind the floating indicator — plain
   // module state read through subscribeWork into the $state below (the
@@ -91,6 +91,12 @@
   // view-state exception is the process-scoped registry
   // (lib/viewstate.svelte.js) — non-nav state, process-lifetime only.
   let alive = $state(nextReplayAlive(null, firstRoute, location.hash));
+  // docked — the record is shown as the mini dock (minimized) rather than
+  // hidden (left through a top-level tab). Set by Replay's Minimize
+  // (onMinimize), cleared on every replay-route arrival (nextDocked).
+  // miniStep — the dock's −/+ size (session-only: App's $state; no pref).
+  let docked = $state(false);
+  let miniStep = $state(0);
   // In-app origin for views that return "where you came from":
   // PlayerProfile's back button resolves it through profileBackTarget
   // (lib/nav.js). Recorded on every hashchange — the hash BEFORE the
@@ -160,6 +166,10 @@
   // Deactivating (→ same-id match route) collapses Replay into the dock;
   // activating restores it. Replay reads this as its `active` prop.
   const replayActive = $derived(!!alive && route.name === 'replay');
+  // The mini dock: minimized AND on a non-replay route (any view). A
+  // record that is neither expanded nor docked is hidden + paused.
+  const dockShown = $derived(!!alive && docked && route.name !== 'replay');
+  const miniPx = $derived(miniSizePx(miniStep));
   // The query Replay consumes: taken from the CAPTURED replay hash —
   // while active it equals the live route query; while collapsed it stays
   // frozen at the last replay state (filter/scope/loop context), never the
@@ -290,6 +300,18 @@
   function closeReplay(e) {
     e.stopPropagation();
     alive = null;
+    docked = false;
+  }
+
+  // onMinimize — Replay's Minimize calls this BEFORE its navigation back
+  // to the origin (lib/keepalive.js nextDocked): the instance docks and
+  // follows the user across views instead of hiding.
+  function onMinimize() {
+    docked = true;
+  }
+
+  function resizeMini(delta) {
+    miniStep = nextMiniStep(miniStep, delta);
   }
 
   function onDockCloseKey(e) {
@@ -412,6 +434,7 @@
       // create/refresh the captured hash, same-id match routes keep the
       // record (hash frozen), everything else drops it → unmount.
       alive = nextReplayAlive(alive, next, location.hash);
+      docked = nextDocked(docked, next);
       // The Match tab's target memory — SAME flush as `route` (it is the
       // "where I was" twin of the highlight the flip below re-renders):
       // any match-family route overwrites it with the FULL live hash
@@ -588,26 +611,46 @@
     {#if alive}
       <!-- svelte-ignore a11y_no_noninteractive_tabindex (both ends are
            DYNAMIC through ternaries the compiler cannot pair up: while
-           collapsed this element is the dock's role=button with
+           docked this element is the dock's role=button with
            tabindex 0; while expanded it is the overlay container with
            tabindex -1 and NO role — the focus target the $effect above
            lands on. The ignore covers the expanded, role-less case.) -->
       <div
         class="rp-keepalive"
         class:rp-keepalive-cover={replayActive}
-        class:rp-keepalive-mini={!replayActive}
+        class:rp-keepalive-mini={dockShown}
+        class:rp-keepalive-hidden={!replayActive && !dockShown}
+        style="--rp-mini-w: {miniPx.w}px; --rp-mini-h: {miniPx.h}px"
         bind:this={keepAliveEl}
-        role={!replayActive ? 'button' : undefined}
-        tabindex={replayActive ? -1 : 0}
-        aria-label={!replayActive ? S.common.appExpandReplayLabel : undefined}
-        title={!replayActive ? S.common.appExpandReplayLabel : undefined}
-        onclick={replayActive ? null : expandReplay}
-        onkeydown={replayActive ? null : onDockKey}
+        role={dockShown ? 'button' : undefined}
+        tabindex={replayActive ? -1 : dockShown ? 0 : undefined}
+        aria-label={dockShown ? S.common.appExpandReplayLabel : undefined}
+        title={dockShown ? S.common.appExpandReplayLabel : undefined}
+        onclick={dockShown ? expandReplay : null}
+        onkeydown={dockShown ? onDockKey : null}
       >
         {#key alive.id}
-          <Replay id={alive.id} query={replayQuery} active={replayActive} {nav} {openDocs} onClose={closeReplay} />
+          <Replay
+            id={alive.id}
+            query={replayQuery}
+            active={replayActive}
+            {nav}
+            {openDocs}
+            onClose={closeReplay}
+            {onMinimize}
+            miniStep={miniStep}
+            onMiniResize={resizeMini}
+          />
         {/key}
-        {#if !replayActive}
+        {#if dockShown}
+          <!-- Hover cue over the dock's render area: a centred
+               screen-full glyph, pointer-events none so the click still
+               reaches the expand target underneath. -->
+          <span class="rp-mini-expand-cue" aria-hidden="true"
+            ><span class="codicon codicon-screen-full"></span></span
+          >
+        {/if}
+        {#if dockShown}
           <!-- Close (X): the panel's TOP-RIGHT corner, collapsed state
                ONLY — the full replay view's single way out is its Back
                button, so this can never appear there. It sits inside

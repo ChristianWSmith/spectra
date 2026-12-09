@@ -2753,7 +2753,8 @@ button.rcut.rcut-side-t {
   position: fixed;
   right: 26px;
   bottom: 26px;
-  width: 320px;
+  /* the −/+ size step (App's miniPx): 320px wide at the minimum */
+  width: var(--rp-mini-w, 320px);
   z-index: 30;
   background: var(--panel);
   border: 1px solid var(--border);
@@ -2774,6 +2775,10 @@ button.rcut.rcut-side-t {
    target, so Enter/Space on the focused X must CLOSE, never expand.
    z-index 1 keeps it above the canvas (the caption bar is a flex
    sibling below, never overlapping). */
+.rp-keepalive.rp-keepalive-hidden {
+  display: none; /* kept alive, not shown: a tab left from the expanded replay */
+}
+
 .rp-keepalive-close {
   position: absolute;
   top: 6px;
@@ -2797,7 +2802,7 @@ button.rcut.rcut-side-t {
    body's stage drops the narrow-window min-height so the panel never
    grows past caption + frame. */
 .rp-keepalive-mini .replay-view {
-  height: 220px;
+  height: var(--rp-mini-h, 220px);
   width: 100%;
   margin: 0;
 }
@@ -2859,14 +2864,42 @@ button.rcut.rcut-side-t {
   font-size: 0.9em;
 }
 
-.rp-mini-hint {
+.rp-mini-scrub {
   flex: 1 1 auto;
   min-width: 0;
-  text-align: right;
-  color: var(--muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+}
+
+/* The −/+ size buttons: compact cells in the caption (the same tight
+   sizing as the play button). */
+.rp-mini-size {
+  flex: 0 0 auto;
+  padding: 1px 5px;
+  font-size: 0.9em;
+}
+
+/* The hover cue over the dock's render area: a translucent veil with a
+   centred screen-full glyph. pointer-events none — the click falls through
+   to the expand target (the wrapper). Shown only while the dock is hovered.
+   It covers the frame (the top --rp-mini-h), never the caption. */
+.rp-mini-expand-cue {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--rp-mini-h, 220px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--overlay-55);
+  color: var(--text);
+  font-size: 32px;
+  opacity: 0;
+  transition: opacity 0.12s;
+  pointer-events: none;
+}
+
+.rp-keepalive-mini:hover .rp-mini-expand-cue {
+  opacity: 1;
 }
 
 .side-toggle {
@@ -3652,7 +3685,7 @@ button.rcut.rcut-side-t {
 /* Corner occupied → raise (the block comment above: the keep-alive
    block or the Compare float holds right 26 / bottom 26; one rule for
    either or both, so there is no order to get wrong). */
-.shell:has(.rp-keepalive) .wk-pill {
+.shell:has(.rp-keepalive:not(.rp-keepalive-hidden)) .wk-pill {
   bottom: 264px;
 }
 

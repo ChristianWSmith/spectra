@@ -199,14 +199,17 @@ for (const name of [
 writeStub(
   'lib/views/Replay.svelte',
   `<script>
-  let { id = 0, query = {}, nav = () => {}, active = true, onClose = null } = $props();
+  let { id = 0, query = {}, nav = () => {}, active = true, onClose = null, onMinimize = null, miniStep = 0 } = $props();
   globalThis.__replayMounts = (globalThis.__replayMounts || 0) + 1;
   // The teardown half of the TOPBAR Close: App hands Replay its own
   // closeReplay through this prop (replay.dom.mjs pins the real button
   // calling it; section D here exercises the prop against App's wiring).
   globalThis.__replayClose = (e) => onClose?.(e);
+  // The Minimize half (Replay's minimize(): the dock hook, then the nav
+  // back to the origin — the harness drives the hook, then the nav).
+  globalThis.__replayMinimize = () => onMinimize?.();
 </script>
-<div class="stub-replay" data-id={String(id)} data-active={String(active)} />
+<div class="stub-replay" data-id={String(id)} data-active={String(active)} data-ministep={String(miniStep)} />
 `,
 );
 // MapPackPrompt — App calls mapPackPrompt?.maybePrompt() on mount (the
@@ -281,6 +284,11 @@ const pressEnter = (el) =>
 const go = async (hash) => {
   location.hash = hash;
   await sleep();
+};
+// minimize: Replay's Minimize = the dock hook, then the back-origin nav.
+const minimizeTo = async (hash) => {
+  globalThis.__replayMinimize?.();
+  await go(hash);
 };
 const wrapper = () => document.querySelector('.rp-keepalive');
 const closeBtn = () => wrapper()?.querySelector('.rp-keepalive-close');
@@ -374,7 +382,7 @@ check(
 );
 
 console.log('B. a same-id match route collapses the SAME instance (keep-alive) and the X appears only while collapsed');
-await go('#/match/1');
+await minimizeTo('#/match/1');
 check(
   'collapsed: the wrapper wears the mini class',
   wrapper()?.classList.contains('rp-keepalive-mini'),
@@ -415,7 +423,7 @@ check(
   location.hash,
 );
 check('expanding keeps the SAME instance (no remount)', mounts() === 1, `mounts=${mounts()}`);
-await go('#/match/1');
+await minimizeTo('#/match/1');
 pressEnter(wrapper());
 await sleep();
 check(
@@ -426,7 +434,7 @@ check(
 check('Enter-expanding keeps the SAME instance', mounts() === 1, `mounts=${mounts()}`);
 
 console.log("C. the X's event isolation: Enter closes-never-expands, a click closes and stays");
-await go('#/match/1');
+await minimizeTo('#/match/1');
 const xBefore = closeBtn();
 check('the X is there for the isolation round', !!xBefore, 'no X');
 pressEnter(xBefore);
@@ -471,7 +479,7 @@ check(
 // BEFORE onClose so query.back is still live), so here the teardown
 // half alone must destroy exactly like the dock X did — NOT collapse (a
 // dock would keep the wrapper alive), route untouched, next entry fresh.
-await go('#/match/1'); // compose with the exit half: land on the match route first
+await minimizeTo('#/match/1'); // compose with the exit half: land on the match route first
 check(
   'collapsed for the prop-teardown leg (the keep-alive holds)',
   wrapper()?.classList.contains('rp-keepalive-mini'),
@@ -553,7 +561,7 @@ check(
 // back-absent minimize falls back to goBack's /match/:id. The match view is
 // kept mounted, so the same match is reused — never remounted.
 const mSameMatch = viewMounts('Match');
-await go('#/match/1');
+await minimizeTo('#/match/1');
 check(
   'back-absent minimize reuses the kept match view (no remount)',
   viewMounts('Match') === mSameMatch,
@@ -590,7 +598,7 @@ check(
 // THE pin: minimize (goBack's exact destination — '/' + back, the very
 // string viewRoute parsed at expand) → same branch, same props → the
 // displaced instance BECOMES the live view: no remount, inert off.
-await go('#/match/1');
+await minimizeTo('#/match/1');
 check(
   'MINIMIZE: the underlying view did NOT remount (THE pin)',
   viewMounts('Match') === mKept,
@@ -615,7 +623,7 @@ check(
   viewMounts('Match') === mKept,
   `Match mounts ${mKept} → ${viewMounts('Match')}`,
 );
-await go('#/match/1'); // Close's exit half (goBack)
+await minimizeTo('#/match/1'); // Close's exit half (goBack)
 const mBeforeClose = viewMounts('Match');
 globalThis.__replayClose(new dom.window.MouseEvent('click', { bubbles: true }));
 await sleep();
@@ -642,8 +650,8 @@ check(
   'no .rp-keepalive.rp-keepalive-cover { position:fixed; left:52px; padding:16px 20px } rule',
 );
 check(
-  'style.css: the collapsed dock rule is still its own fixed 320px panel (untouched)',
-  /\.rp-keepalive\.rp-keepalive-mini\s*\{[^}]*position:\s*fixed[^}]*width:\s*320px/s.test(cssF),
+  'style.css: the collapsed dock rule is its own fixed panel, width from the size variable (320px minimum)',
+  /\.rp-keepalive\.rp-keepalive-mini\s*\{[^}]*position:\s*fixed[^}]*width:\s*var\(--rp-mini-w,\s*320px\)/s.test(cssF),
   'the .rp-keepalive.rp-keepalive-mini fixed panel rule changed',
 );
 check(
@@ -815,7 +823,7 @@ check('the ✕ dismisses the held failure', !pill());
 check(
   'style.css: the pill sits at the window corner (fixed right 26px / bottom 26px / z-index 45) and raises to bottom 264px while .rp-keepalive holds the corner',
   /\.wk-pill\s*\{[^}]*position:\s*fixed[^}]*right:\s*26px[^}]*bottom:\s*26px[^}]*z-index:\s*45/s.test(cssI) &&
-    /\.shell:has\(\.rp-keepalive\)\s+\.wk-pill\s*\{\s*bottom:\s*264px;\s*\}/s.test(
+    /\.shell:has\(\.rp-keepalive:not\(\.rp-keepalive-hidden\)\)\s+\.wk-pill\s*\{\s*bottom:\s*264px;\s*\}/s.test(
       cssI,
     ),
   'no corner-default .wk-pill rule or conditional 264px raise rule',
@@ -942,5 +950,47 @@ const POWER_ORDER = ['Reports builder', 'Component builder', 'Metric builder', '
 }
 
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
+// --- K: the keep-alive survives every route (owner items 9 and 12) --------
+// Minimized, the dock follows the user to ANY view (a top-level tab, not
+// only the match tab). Left from the EXPANDED replay through a top-level
+// tab (no minimize), the instance is kept but hidden and paused, and
+// returning to that replay restores the SAME instance (no remount).
+console.log('K. the keep-alive survives every route: minimized docks everywhere; a tab left from the expanded replay hides');
+await go('#/replay/1');
+const kMounts = mounts();
+const hidden = (w) => !!w && w.classList.contains('rp-keepalive-hidden') && !w.classList.contains('rp-keepalive-mini');
+await go('#/library');
+check('a top-level tab from the expanded replay keeps the instance (wrapper present)', !!wrapper(), 'wrapper gone');
+check('...but HIDDEN (no dock shown): rp-keepalive-hidden, no mini class', hidden(wrapper()), wrapper() ? wrapper().className : 'no wrapper');
+check('...the hidden instance reads INACTIVE (paused, not expanded)', stubReplay()?.getAttribute('data-active') === 'false', stubReplay()?.getAttribute('data-active'));
+check('...the hidden instance is not destroyed (same mount)', mounts() === kMounts, `mounts ${kMounts} → ${mounts()}`);
+await go('#/replay/1');
+check('returning to the same match replay restores the SAME instance (no remount)', mounts() === kMounts && stubReplay()?.getAttribute('data-active') === 'true', `mounts ${kMounts} → ${mounts()}, active=${stubReplay()?.getAttribute('data-active')}`);
+check('...and it is expanded again (no dock class)', !!wrapper() && !wrapper().classList.contains('rp-keepalive-mini') && !hidden(wrapper()), wrapper() ? wrapper().className : 'no wrapper');
+
+await minimizeTo('#/library');
+check('MINIMIZE from the replay docks the instance over the Library tab', !!wrapper() && wrapper().classList.contains('rp-keepalive-mini'), wrapper() ? wrapper().className : 'no wrapper');
+check('...the dock carries the expand affordance (role=button)', wrapper()?.getAttribute('role') === 'button', wrapper()?.getAttribute('role'));
+await go('#/settings');
+check('the dock follows the user to Settings', !!wrapper() && wrapper().classList.contains('rp-keepalive-mini'), wrapper() ? wrapper().className : 'no wrapper');
+await go('#/match/1');
+check('the dock follows the user to a match tab too', !!wrapper() && wrapper().classList.contains('rp-keepalive-mini'), wrapper() ? wrapper().className : 'no wrapper');
+check('the dock instance is the same mount (no remount across views)', mounts() === kMounts, `mounts ${kMounts} → ${mounts()}`);
+click(wrapper());
+await sleep();
+check('clicking the dock over a match tab expands the same replay', location.hash.startsWith('#/replay/1') && !wrapper().classList.contains('rp-keepalive-mini'), location.hash);
+check('...without remounting', mounts() === kMounts, `mounts ${kMounts} → ${mounts()}`);
+
+await minimizeTo('#/library');
+globalThis.__replayClose(new dom.window.MouseEvent('click', { bubbles: true }));
+await sleep();
+check('the dock close (X) destroys the docked instance over any view', !wrapper() && !stubReplay(), wrapper() ? 'wrapper' : 'stub');
+await go('#/replay/1');
+check('FRESH after the close (a new mount)', mounts() === kMounts + 1, `mounts=${mounts()}`);
+await go('#/library');
+check('a replay record that is hidden is replaced by a DIFFERENT replay id (fresh instance)', hidden(wrapper()), wrapper() ? wrapper().className : 'no wrapper');
+await go('#/replay/2');
+check('a different replay id replaces the hidden instance (new mount, expanded)', mounts() === kMounts + 2 && stubReplay()?.getAttribute('data-id') === '2', `mounts=${mounts()}`);
+
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');
 process.exit(failures || errors.length ? 1 : 0);
