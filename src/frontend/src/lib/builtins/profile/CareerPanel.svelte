@@ -27,8 +27,7 @@
     { key: 'kpr', label: 'p1LabelKpr', parts: ['career_kpr'], sample: 'career_matches', line: 'matches', trend: true },
     { key: 'dpr', label: 'p1LabelDpr', parts: ['career_dpr'], sample: 'career_matches', line: 'matches', trend: true },
     { key: 'kd', label: 'p1LabelKd', parts: ['career_kd'], sample: 'career_matches', line: 'matches', trend: false },
-    // The ADR card: the mean (its sigma pairs through sigmaOf) and the ADR spread share (DESIGN 4.13).
-    { key: 'adr', label: 'p1LabelAdr', parts: ['career_adr', 'career_adr_spread_share'], sample: 'career_matches', line: 'matches', trend: false },
+    { key: 'adr', label: 'p1LabelAdr', parts: ['career_adr'], sample: 'career_matches', line: 'matches', trend: false },
     { key: 'win', label: 'p1LabelWin', parts: ['career_win_pct'], sample: 'career_matches', line: 'matches', trend: true },
     { key: 'match_kast', label: 'p1LabelKast', parts: ['career_kast'], sample: 'career_matches', line: 'matches', trend: true },
     { key: 'opening', label: 'p1LabelOpening', parts: ['career_opening_rate'], sample: 'career_openings', line: 'openings', trend: false, tab: 'combat' },

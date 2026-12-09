@@ -37,7 +37,7 @@ const STYLESHEETS = ['style.css', 'style-m3a.css', 'style-m3b.css'];
 
 // Chip-like classes that are not `.chip` but wear a chip's look or text. Their rules
 // fall under the same text-transform rule as `.chip`.
-const CHIP_LIKE = ['econ-cls', 'comb-kind-chip', 'util-kind', 'lm-cat', 'tk-tok', 'chip-block'];
+const CHIP_LIKE = ['econ-cls', 'comb-kind-chip', 'util-kind', 'lm-cat', 'tk-tok'];
 
 // The escape hatch, each use with its reason. Counts are of `keep-case` and `keepCase`
 // occurrences in the file (markup, script and comments alike).

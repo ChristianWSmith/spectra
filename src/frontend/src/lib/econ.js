@@ -107,7 +107,11 @@ const RANK = { primary: 0, secondary: 1, armor: 2, kit: 3, zeus: 4, utility: 5, 
 // 'knife' / 'bayonet' substrings.
 export function isKnifeOrC4(name) {
   const n = String(name || '').toLowerCase().replace(/^weapon_/, '');
-  if (n === 'c4' || n === 'planted_c4') return true;
+  return n === 'c4' || n === 'planted_c4' || isKnife(n);
+}
+
+export function isKnife(name) {
+  const n = String(name || '').toLowerCase();
   return ['knife', 'bayonet', 'karambit', 'daggers'].some((w) => n.includes(w));
 }
 

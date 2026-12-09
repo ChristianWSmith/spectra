@@ -1,5 +1,5 @@
 <script>
-  import { LoadMore, createPager, S, fmtDate, splitTable, MetricCell, PendingDot, Slot, StatCard, EmptyNote, openMatch, openRow, progressive, whileCurrent, cellFormat, MetricStatCard, RateRing, CardPile, OutcomeChip, ClutchToggles } from 'spectra/helpers';
+  import { LoadMore, createPager, S, fmtDate, splitTable, MetricCell, PendingDot, Slot, StatCard, EmptyNote, openMatch, openRow, progressive, whileCurrent, cellFormat, RateRing, CardPile, OutcomeChip, ClutchToggles } from 'spectra/helpers';
   // A row whose match is known but has no stored row is no data: the yellow dot.
   const NO_DATA = { state: 'nodata', value: null, error: '' };
 
@@ -7,8 +7,7 @@
   const settled = (slot) => slot.done.then((s) => (s.state === 'failed' ? Promise.reject(s.cause ?? new Error(s.error)) : s.value));
   // Clutches (builtin profile panel, DESIGN 5.9 P5). One card per size, 1v1 to 1v5: the
   // win rate as a percent ring, with the situation count (its denominator) underneath. All are
-  // stored profile-scope reads partitioned by size, for the context's player. Above them, the career
-  // clutch averages (size, equip; profile scope, pooled over every clutch). Under them, the
+  // stored profile-scope reads partitioned by size, for the context's player. Under them, the
   // situation list: one row per clutch across the player's matches (GetProfileClutches, in
   // match order). Each row names its match by the match's map and imported date, read through
   // getMatch (one read per distinct match). The view orders, labels and formats the fetched
@@ -58,11 +57,7 @@
     }),
   );
 
-  // The career clutch averages (profile scope, no partition): the size and equipment of a clutch,
-  // pooled over every clutch of the player's career (the career_* metrics read the summed inputs).
-  const AVERAGES = ['career_clutch_avg_size', 'career_clutch_avg_equip'];
-
-  const table = splitTable(() => ({ spectra, steamId, seeds: [SITUATIONS, WIN_RATE, ...AVERAGES] }));
+  const table = splitTable(() => ({ spectra, steamId, seeds: [SITUATIONS, WIN_RATE] }));
   const sweep = table.sweep;
   const defs = $derived(table.defs);
   const { cellFor, rawValue } = table;
@@ -98,11 +93,6 @@
 </script>
 
 <div class="prof-clutches">
-  <CardPile cls="prof-clutch-avg" label={S.profilePanels.clutchesHeading}>
-    {#each AVERAGES as name (name)}
-      <MetricStatCard name={name} {defs} pres={cellFor(name, '')} />
-    {/each}
-  </CardPile>
   <CardPile cls="prof-cards" label={S.profilePanels.clutchSizeHeading}>
     {#each sizes as row (row.dim)}
       {@const win = cellFor(WIN_RATE, row.dim)}

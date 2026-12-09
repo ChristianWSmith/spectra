@@ -147,14 +147,10 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	"match_clutch_avg_equip":           {"match", "currency", ""},
 	// 4.5 career clutch averages (2026-12-01): the match clutch size and equip totals are the
 	// numerators; the career averages are pooled over every clutch (sum / clutches).
-	"match_clutch_size_sum":   {"match", "int", ""},
-	"match_clutch_equip_sum":  {"match", "int", ""},
-	"career_clutch_avg_size":  {"profile", "float1", ""},
-	"career_clutch_avg_equip": {"profile", "currency", ""},
-	"match_util_nades":        {"match", "int", ""},
-	"match_util_dmg":          {"match", "int", ""},
-	"match_util_flash_ms":     {"match", "int", ""},
-	"match_weapon_drops":      {"match", "int", ""},
+	"match_util_nades":    {"match", "int", ""},
+	"match_util_dmg":      {"match", "int", ""},
+	"match_util_flash_ms": {"match", "int", ""},
+	"match_weapon_drops":  {"match", "int", ""},
 	// inferred set — profile scope (1).
 	"career_clutches": {"profile", "int", ""},
 	// inferred set — T2 (10): counts over the stored round/side labels.

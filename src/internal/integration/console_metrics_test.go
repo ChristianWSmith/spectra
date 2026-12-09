@@ -89,8 +89,6 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 		"match_clutches": true, "match_clutch_win_rate": true, "match_clutch_avg_size": true,
 		"match_clutch_avg_equip": true,
 		"career_clutches":        true, "career_clutch_win_rate": true,
-		"career_clutch_avg_size": true, "career_clutch_avg_equip": true,
-		"match_clutch_size_sum": true, "match_clutch_equip_sum": true,
 		"match_clutch_wins": true,
 		// The corpus holds no encounter windows, so the match aim rows (DESIGN.md 6.13) have no
 		// rows. Their values are proven on synthetic matches in the store known-answer test.

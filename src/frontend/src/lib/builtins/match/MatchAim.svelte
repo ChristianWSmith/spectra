@@ -4,7 +4,7 @@
   import { ProfileLink } from 'spectra/helpers';
   import { bestMarks, isBestMark } from 'spectra/helpers';
   import { teamBlocks } from 'spectra/helpers';
-  import { namesOf, rosterOf, whileCurrent, progressive, S, fmtMetric, isSteam, groupWeapons, weaponTypeLabel } from 'spectra/helpers';
+  import { namesOf, rosterOf, whileCurrent, progressive, S, fmtMetric, isSteam, isKnife, groupWeapons, weaponTypeLabel } from 'spectra/helpers';
   import { SQL_ROSTER, SQL_TEAMS, teamClass, unitAsReady, readDimUnitAsReady, PENDING_UNIT, dimPres, cellValue, matchPres, MetricTd } from 'spectra/helpers';
   import { WeaponCell, liveIconManifest } from 'spectra/helpers';
 
@@ -96,9 +96,14 @@
     return list;
   });
   const teamNames = $derived(teams && roster ? namesOf(teams, rosterOf(roster)) : null);
+  const idleKnife = (steam, weapon) => {
+    const u = byWeapon.get('match_weapon_damage');
+    return isKnife(weapon) && u.state === 'fresh' && !(u.map.get(steam + '\u0001' + weapon) > 0);
+  };
   // Whether every weapon column has arrived: until then the weapon list is not known (no "no weapons" note).
   const weaponsReady = $derived(DIM_COLUMNS.every((c) => byWeapon.get(c.metric) !== PENDING_UNIT && byWeapon.has(c.metric)));
-  // Each player's weapons: every weapon any weapon column carries for that player, in name order.
+  // Each player's weapons: every weapon any weapon column carries for that player, in name order. A knife
+  // that did no damage was only swung, so it is left out.
   const weaponPlayers = $derived.by(() => {
     if (!weaponsReady) return [];
     const weaponsOf = new Map();
@@ -116,7 +121,8 @@
       ...[...weaponsOf.keys()].filter((s) => !known.has(s)).sort().map((s) => ({ steam: s, name: s, side: '' })),
     ]
       .filter((p) => weaponsOf.has(p.steam))
-      .map((p) => ({ ...p, weapons: [...weaponsOf.get(p.steam)].sort() }));
+      .map((p) => ({ ...p, weapons: [...weaponsOf.get(p.steam)].filter((w) => !idleKnife(p.steam, w)).sort() }))
+      .filter((p) => p.weapons.length > 0);
   });
   const data = $derived({ players, teams: teamNames, byMetric, byWeapon, weaponPlayers });
 

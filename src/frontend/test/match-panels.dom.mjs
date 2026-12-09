@@ -243,6 +243,11 @@ const WEAPON = {
     [ALPHA]: { match_weapon_kills: 2, match_weapon_headshots: 2, match_weapon_damage: 200, match_weapon_shots: 6, match_weapon_hits: 3, match_weapon_accuracy: 0.5, match_weapon_hs_pct: 1, match_weapon_dpr: 13.5, match_weapon_head_accuracy: 0.5 },
     [DELTA]: { match_weapon_kills: 1, match_weapon_headshots: 0, match_weapon_damage: 90, match_weapon_shots: 5, match_weapon_hits: 1, match_weapon_accuracy: 0.2, match_weapon_dpr: 18 },
   },
+  // A knife swung with no damage is left out; one that did damage stays.
+  Knife: {
+    [DELTA]: { match_weapon_shots: 9 },
+    [BRAVO]: { match_weapon_shots: 4, match_weapon_hits: 1, match_weapon_damage: 40 },
+  },
   // CR3-072: a weapon with only zeros for the player (no shots, kills or damage) is a blank row, left out of the expansion.
   'Desert Eagle': {
     [DELTA]: { match_weapon_kills: 0, match_weapon_headshots: 0, match_weapon_damage: 0, match_weapon_shots: 0, match_weapon_hits: 0 },
@@ -1090,7 +1095,7 @@ check('one team block per side, each headed by its team name (Alpha Squad, then 
 // The damage-per-round column is per weapon, so its summary cell is blank (no player total of it).
 const SUMMARY = [
   ['Alpha', '800', '', '7', '4', '57.1%', '46', '21', '45.7%', '50%', '350', '900'],
-  ['Bravo', '300', '', '2', '1', '50%', '30', '9', '30%', '25%', '420', '980'],
+  ['Bravo', '340', '', '2', '1', '50%', '34', '10', '29.4%', '25%', '420', '980'],
   ['Charlie', '420', '', '4', '3', '75%', '40', '12', '30%', '40%', '300', '850'],
   ['Delta', '90', '', '1', '0', '0%', '5', '1', '20%', '0%', 'no-data dot', '960'],
 ];
@@ -1129,6 +1134,9 @@ await setOpen('Delta', true);
 check('CR3-072: the blank Desert Eagle row (zeros only) is left out; Delta shows its AWP alone',
   JSON.stringify(weaponRowsAll().filter((tr) => ownerOf(tr) === 'Delta').map((tr) => text(tr.children[0]))) === JSON.stringify(['AWP']),
   JSON.stringify(weaponRowsAll().filter((tr) => ownerOf(tr) === 'Delta').map((tr) => text(tr.children[0]))));
+check('a knife that did damage stays (Bravo); one only swung is left out (Delta, above), its swings out of the totals too',
+  JSON.stringify(weaponRowsAll().filter((tr) => ownerOf(tr) === 'Bravo').map((tr) => text(tr.children[0]))) === JSON.stringify(['AK-47', 'Knife']),
+  JSON.stringify(weaponRowsAll().filter((tr) => ownerOf(tr) === 'Bravo').map((tr) => text(tr.children[0]))));
 check('the summary stays in place when expanded: the name leads each player line, the totals stay',
   JSON.stringify(summaryRows()) === JSON.stringify(SUMMARY), JSON.stringify(summaryRows()));
 // The best marks are within each weapon: the highest value among the rows of one weapon, as 'player/weapon'.
@@ -1142,11 +1150,11 @@ check('Headshots: the highest within each weapon (Charlie, AK-47; Alpha, AWP)', 
 check('Shots: a tie within AK-47 marks both tied rows (Alpha and Charlie), AWP is Alpha', weaponBestOf('Shots') === 'Alpha/AK-47|Alpha/AWP|Charlie/AK-47', weaponBestOf('Shots'));
 check('Accuracy: the highest within each weapon (Alpha, AK-47; Alpha, AWP)', weaponBestOf('Accuracy %') === 'Alpha/AK-47|Alpha/AWP', weaponBestOf('Accuracy %'));
 check('HS %: the highest within each weapon (Charlie, AK-47; Alpha, AWP)', weaponBestOf('HS %') === 'Alpha/AWP|Charlie/AK-47', weaponBestOf('HS %'));
-check('Damage: the highest within each weapon (Alpha, AK-47; Alpha, AWP)', weaponBestOf('Damage') === 'Alpha/AK-47|Alpha/AWP', weaponBestOf('Damage'));
+check('Damage: the highest within each weapon (Alpha, AK-47; Alpha, AWP)', weaponBestOf('Damage') === 'Alpha/AK-47|Alpha/AWP|Bravo/Knife', weaponBestOf('Damage'));
 // Fifteen count and rate marks (one per weapon per column, two on the AK-47 shots), four time marks within the weapons
 // (the lowest per weapon: AK-47 and AWP on each time column) and the two summary time marks.
 check('the per-weapon head accuracy marks are within each weapon: Alpha (AWP), Charlie (AK-47), in row order', weaponBestOf('Head accuracy %') === 'Alpha/AWP|Charlie/AK-47', weaponBestOf('Head accuracy %'));
-check('the best marks: fifteen count and rate marks, two damage-per-round marks (AK-47 Alpha, AWP Delta), six time and head marks within the weapons (two per time column, two per-weapon head accuracy), three on the summaries (Charlie on both time totals, Alpha on the head accuracy): twenty-six', root.querySelectorAll('tbody td.best').length === 26, String(root.querySelectorAll('tbody td.best').length));
+check('the best marks: fifteen count and rate marks, two damage-per-round marks (AK-47 Alpha, AWP Delta), six time and head marks within the weapons (two per time column, two per-weapon head accuracy), three on the summaries (Charlie on both time totals, Alpha on the head accuracy), one on Bravo\'s knife damage and one on its hits: twenty-eight', root.querySelectorAll('tbody td.best').length === 28, String(root.querySelectorAll('tbody td.best').length));
 
 // --- M. the M6 duels: the openings table, the kill and killed-by matrices -------------
 console.log('M. duels (match 7)');
@@ -1382,6 +1390,7 @@ check('expanded: one row per (player, weapon) under each player, with the stored
     ['AK-47', '600', '40.0', '5', '2', '40%', '40', '18', '45%', '20%', '300', '900'],
     ['AWP', '200', '13.5', '2', '2', '100%', '6', '3', '50%', '50%', '500', 'no-data dot'],
     ['AK-47', '300', '20.0', '2', '1', '50%', '30', '9', '30%', '50%', '420', '980'],
+    ['Knife', '40', 'no-data dot', 'no-data dot', 'no-data dot', 'no-data dot', '4', '1', 'no-data dot', 'no-data dot', 'no-data dot', 'no-data dot'],
     ['AK-47', '420', '28.0', '4', '3', '75%', '40', '12', '30%', '60%', '250', 'no-data dot'],
     ['AWP', '90', '18.0', '1', '0', 'no-data dot', '5', '1', '20%', 'no-data dot', 'no-data dot', '700'],
   ]), JSON.stringify(subWeaponRows().map((tr) => [...tr.children].map((td) => text(td)))));
