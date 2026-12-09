@@ -175,7 +175,7 @@ chips, side columns and bars, to show which side a team was on that round.
 A number that is not there shows a coloured dot instead:
 
 - **Yellow**: no data for this player.
-- **Blue**: the value is still being worked out. The dot pulses while it loads.
+- **Grey**: the value is still being worked out. The dot pulses while it loads.
 - **Red**: the calculation failed. Hover over the dot to read why.
 
 # The tabs
