@@ -4795,8 +4795,20 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
   // playhead (see hudAliveCounts).
   function hudAliveFlank(bh) {
     const counts = hudAliveCounts();
+    // The LEFT card column is always team 'a' (the team that finished CT,
+    // hudTeamSlots); it is on CT when the ct slot holds 'a'. The left box
+    // shows that column's CURRENT side's count and tone; the right box the other.
+    const leftSide = (hud.teamSlots || { ct: 'a' }).ct === 'a' ? 'ct' : 't';
+    const rightSide = leftSide === 'ct' ? 't' : 'ct';
     const font = `bold ${Math.round(bh * 0.8)}px ui-monospace, SFMono-Regular, Menlo, monospace`;
-    return { ct: String(counts.ct), t: String(counts.t), font, w: bh };
+    return {
+      leftSide,
+      rightSide,
+      left: String(counts[leftSide]),
+      right: String(counts[rightSide]),
+      font,
+      w: bh,
+    };
   }
   // hudAliveCounts — alive players per side at the playhead, through the
   // canonical lerpAt + sideAtFrame reads (the same ones drawPlayers uses).
@@ -4873,8 +4885,10 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
         let ms = top.map(measureLine);
         let w = boxWidthOf(ms);
         // The FLANK boxes (alive counts): one square box either side
-        // of the score box, the score line's height, side-coloured (left =
-        // the CT slot, right = the T slot — the score line's own order).
+        // of the score box, the score line's height. The left box is the
+        // LEFT card column's team: its current side's tone and count (see
+        // hudAliveFlank); the right box the other side. The score line's
+        // own order is untouched.
         // They exist only beside a score line, so they hide with it.
         // Their width (one shared width, so the score box stays centred
         // in a symmetric group) reserves ALIVE_GAP + aliveW on each side
@@ -4923,8 +4937,8 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
         hudBox(top, x, HUD_PAD, w, 'center', ms);
         if (flank) {
           ctx.font = flank.font;
-          drawFlankBox(x - ALIVE_GAP - flank.w, HUD_PAD, flank.w, bh, sideTone().ct, flank.ct);
-          drawFlankBox(x + w + ALIVE_GAP, HUD_PAD, flank.w, bh, sideTone().t, flank.t);
+          drawFlankBox(x - ALIVE_GAP - flank.w, HUD_PAD, flank.w, bh, sideTone()[flank.leftSide], flank.left);
+          drawFlankBox(x + w + ALIVE_GAP, HUD_PAD, flank.w, bh, sideTone()[flank.rightSide], flank.right);
           ctx.font = '12px ui-monospace, SFMono-Regular, Menlo, monospace';
         }
       }

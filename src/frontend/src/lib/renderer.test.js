@@ -9843,6 +9843,35 @@ test('inkOn: near-black on light fills, white on dark fills', () => {
   assert.equal(inkOn('#1b3a8a'), '#ffffff');
 });
 
+test('HUD flank: the left box is the LEFT card column team\'s current side (tone + count)', () => {
+  headlessGlobals();
+  const data = synthStore(1300, 2);
+  const engine = createEngine(data, 64);
+  const round = { number: 1, label: 'R1', startTick: 0, freezeEndTick: 640, endTick: 1200, bombSite: '' };
+  const flanks = (teamSlots) => {
+    const canvas = recordingCanvas();
+    const r = createRenderer(canvas, { engine, data, players: HUD_PLAYERS });
+    r.setHud({ score: { ct: 3, t: 2 }, teamNames: { ct: 'NAVY', t: 'FURY' }, teamSlots, round, tickRate: 64 });
+    r.resize();
+    engine.seekTick(100);
+    const mark = canvas.log.length;
+    r.draw();
+    const boxes = opsSince(canvas.log, 'roundRect', mark).filter((e) => e.args[4] === 5);
+    const texts = opsSince(canvas.log, 'fillText', mark).filter((e) => /^\d+$/.test(String(e.args[0])));
+    assert.equal(boxes.length, 2, 'two flanks');
+    return { left: { fill: boxes[0].fillStyle, text: texts[0].args[0] }, right: { fill: boxes[1].fillStyle, text: texts[1].args[0] } };
+  };
+  const ctTone = flanks({ ct: 'a', t: 'b' }); // left column = team a on CT
+  const swapped = flanks({ ct: 'b', t: 'a' }); // left column = team a on T
+  // the left column's fill and count follow its CURRENT side
+  assert.notEqual(ctTone.left.fill, ctTone.right.fill, 'the two sides carry different tones');
+  // when a flips to T, the left box takes the tone the right box had (T)
+  assert.equal(swapped.left.fill, ctTone.right.fill, 'a on T: the left box is T-coloured');
+  assert.equal(swapped.right.fill, ctTone.left.fill, 'a on T: the right box is CT-coloured');
+  assert.equal(swapped.left.text, ctTone.right.text, 'left count = T count when a is on T');
+  assert.equal(swapped.right.text, ctTone.left.text, 'right count = CT count when a is on T');
+});
+
 test('HUD flank counts: drawn beside the score box only while a score line is set', () => {
   headlessGlobals();
   const data = synthStore(1300, 2);
