@@ -85,7 +85,7 @@ import { copyClosure } from './copy-closure.mjs';
 //      chip picks landing in the fields, the Save gating (a name AND at
 //      least one pick; codicon-save leads the label), the
 //      BuildPluginBundle hand-off with exactly the picked ids and the
-//      version, the native save receiving spectra-plugin.json with the
+//      version, the native save defaulting to id-version.json with the
 //      composed text landing and a successful save CLOSING the dialog
 //      behind it (w26 — the native dialog closing is the confirmation;
 //      no status line remains), a cancel resolving "" leaving the
@@ -202,7 +202,7 @@ bindings.LibraryService.SetMemoryHeadroom = (mb) => {
 // RemovePlugin empties the fixture so the confirm flow below can pin the
 // row actually leaving (the list is re-read after every mutation).
 const PLUGIN = {
-  manifest: { id: 'demo', name: 'Demo', version: '1.0.0', metrics: [], reportTpls: [] },
+  manifest: { id: 'demo', name: 'Demo', version: '1.0.0', metrics: [], reportTpls: [], components: [{ name: 'hud', source: '' }] },
   path: '/plugins/demo',
   enabled: true,
   error: '',
@@ -995,12 +995,14 @@ console.log('I. plugin rows (the fixture renders them — structure, the text to
     toggle ? toggle.outerHTML.slice(0, 240) : 'no toggle',
   );
   check(
-    'the row names the plugin and both contributed counts',
+    'the row names the plugin and all three contributed counts (one component, singular)',
     !!row &&
       row.textContent.includes('Demo') &&
       row.textContent.includes('demo · v1.0.0') &&
       row.textContent.includes('0 metrics') &&
-      row.textContent.includes('0 templates'),
+      row.textContent.includes('0 templates') &&
+      row.textContent.includes('1 component') &&
+      !row.textContent.includes('1 components'),
     row ? row.textContent.replace(/\s+/g, ' ').slice(0, 160) : 'no row',
   );
   check(
@@ -1288,7 +1290,7 @@ console.log('K. Build plugin… (w23): the trigger, anatomy, user-only offer; th
   );
 
   // 12–14 — the hand-off: exactly the picked ids reach the server, the
-  // native save receives spectra-plugin.json, and the composed text
+  // native save receives my-plugin-1.0.0.json (id-version), and the composed text
   // lands on the chosen path — behind which the dialog CLOSES (w26):
   // the native save dialog closing is the confirmation, so no
   // in-dialog success state remains.
@@ -1304,8 +1306,8 @@ console.log('K. Build plugin… (w23): the trigger, anatomy, user-only offer; th
     );
     const saves = bindings.calls.filter((c) => c.method === 'SaveFile');
     check(
-      'the native save dialog receives spectra-plugin.json with the json filter',
-      saves.length === 1 && saves[0].args[0] === 'spectra-plugin.json' &&
+      'the native save dialog defaults to id-version.json with the json filter',
+      saves.length === 1 && saves[0].args[0] === 'my-plugin-1.0.0.json' &&
         JSON.stringify(saves[0].args[1]) === '["json"]',
       JSON.stringify(saves.map((c) => c.args)),
     );
