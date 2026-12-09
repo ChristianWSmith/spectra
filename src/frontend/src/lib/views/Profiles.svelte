@@ -12,24 +12,17 @@
   // 17-digit Steam id (isSteam — bots/rows without one are inert).
   // The TABLE is sortable on every column and defaults to matches DESC
   // (owner ruling: a player seen in many matches is the common case in a
-  // single-player import list, so they sit on top). The ADR column is
-  // metric-backed: it reads the stored `career_adr` metric row (the canonical
-  // career read, ONE batched bucket read for the whole list) — `player_career`
-  // holds raw counts only, so the player list read carries no ADR number.
-  import { plural, fmt1 } from '../fmt.js';
-  import {
-    listPlayers,
-    listMetrics,
-    getMetricValuesForPlayer,
-    onMetricDone,
-    onLibraryChanged,
-    errText,
-  } from '../services.js';
+  // single-player import list, so they sit on top). The Matches count is the
+  // list read's own `matches` field (no metric read on this screen); the
+  // player's profile picture sits inside the Player cell, not in a column.
+  import { plural, fmtInt } from '../fmt.js';
+  import { listPlayers, onLibraryChanged, errText } from '../services.js';
   import { isSteam, openProfile } from '../nav.js';
   import { listedPlayers } from '../players.js';
   import SuggestInput from '../components/SuggestInput.svelte';
   import { openRow } from '../keys.js';
   import SortTh from '../components/SortTh.svelte';
+  import PlayerAvatar from '../components/PlayerAvatar.svelte';
   import { seed, remember } from '../viewstate.svelte.js';
   import { createLoadState } from '../loadstate.svelte.js';
   import LoadBox from '../components/LoadBox.svelte';
@@ -84,64 +77,9 @@
     };
   });
 
-  // --- The ADR column reads the STORED career_adr metric row -----------
-  // The column is a metric (the owner ruling of 2026-11-17: the metrics
-  // system IS the gameplay-statistics layer): `career_adr`, resolved by NAME
-  // through the catalog, then served by ONE batched getMetricValuesForPlayer
-  // read (empty subject, the career_adr id) for the WHOLE list (the career bucket returns every player's
-  // row; never per-player calls). The rows are keyed by steamId. Per value
-  // only: a player with a stored row shows its value (fmt1), a player with no
-  // row shows the dash (the same rule the search dropdown uses). No library-
-  // wide compute state is read here, so no library-wide pending or failed
-  // word is shown; a failed read shows the error line below.
-  // Refetched on spectra:metric-done (the sweep replaced the stored rows).
-  let adrRows = $state(new Map()); // steamId → the stored career_adr row
+  // The search dropdown (SuggestInput) reads its own ADR per suggestion; a
+  // failure of that read lands here, in the alert below.
   let adrError = $state('');
-  let adrReload = $state(0);
-
-  $effect(() => onMetricDone(() => (adrReload += 1)));
-
-  $effect(() => {
-    adrReload; // spectra:metric-done → refetch
-    let live = true;
-    adrRows = new Map();
-    adrError = '';
-    // A definition gone from the catalog → every cell is the dash (not an error).
-    listMetrics()
-      .then((defs) => {
-        const def = (defs || []).find((d) => d && d.name === 'career_adr' && (d.scope || 'match') === 'profile');
-        if (!def) return null;
-        return getMetricValuesForPlayer('', [def.id]).then((values) => {
-          if (!live) return;
-          // Keep only THIS metric's rows: the read is narrowed server-side, and the filter keeps the map honest if it ever widens.
-          const bySteam = new Map();
-          for (const v of values || []) {
-            if (v.metricId === def.id) bySteam.set(v.subjectKey, v);
-          }
-          adrRows = bySteam;
-        });
-      })
-      .catch((e) => {
-        if (live) {
-          adrRows = new Map();
-          adrError = errText(e);
-        }
-      });
-    return () => (live = false);
-  });
-
-  // The ADR sort key: the stored metric value, or null for a gap (the
-  // sort below keeps nulls last in both directions).
-  function adrValue(p) {
-    const row = adrRows.get(p.steamId);
-    return row ? row.value : null;
-  }
-
-  // One ADR cell: the stored value formatted as before, else the dash.
-  function adrText(p) {
-    const row = adrRows.get(p.steamId);
-    return row ? fmt1(row.value) : '—';
-  }
 
   // Client-side name filter (case-insensitive; an empty query keeps the
   // fetched list as-is). The order here is only the FILTER's — the table
@@ -161,7 +99,6 @@
   const SORT_DEFAULT_DESC = {
     name: false,
     matches: true,
-    adr: true,
     lastSeen: true,
   };
   let sortKey = $state('matches');
@@ -170,16 +107,9 @@
   // Search first, THEN sort: `filtered` narrows the fetched list and the
   // sort orders what survives it. Sort semantics per column — Player →
   // p.name (localeCompare; an empty name '' sorts first ascending and
-  // renders '—'), Matches → p.matches numeric (no column shows it; the
-  // default DESC order still rides the list read's own count), ADR → the STORED
-  // `career_adr` metric value for that player (adrValue — never the fmt1 string
-  // in the cell), the import-date column (field `lastSeen`, header "Last
-  // import") → p.lastSeen string compare (zero-padded YYYY-MM-DD, so
-  // lexicographic = chronological; '' renders '—').
-  //
-  // A player with NO fresh ADR row sorts LAST in both directions: a gap is not
-  // a zero, so it must not win the ascending sort by pretending to be the
-  // smallest value.
+  // renders '—'), Matches → p.matches numeric, the import-date column (field
+  // `lastSeen`, header "Last import") → p.lastSeen string compare
+  // (zero-padded YYYY-MM-DD, so lexicographic = chronological; '' renders '—').
   //
   // Ties are the SERVICE's order: Array#sort is stable (ES2019) over a
   // copy of the service-ordered array, so equal values fall back to
@@ -193,8 +123,8 @@
     const direction = desc;
     const rows = [...filtered];
     rows.sort((a, b) => {
-      const av = key === 'adr' ? adrValue(a) : a[key];
-      const bv = key === 'adr' ? adrValue(b) : b[key];
+      const av = a[key];
+      const bv = b[key];
       let c;
       if (typeof av === 'string' || typeof bv === 'string') {
         c = String(av ?? '').localeCompare(String(bv ?? ''));
@@ -300,7 +230,13 @@
         {#snippet thead()}
           <tr>
             <SortTh label={S.profiles.thPlayer} active={sortKey === 'name'} {desc} onclick={() => toggleSort('name')} />
-            <SortTh label={S.profiles.thAdr} cls="num" active={sortKey === 'adr'} {desc} onclick={() => toggleSort('adr')} />
+            <SortTh
+              label={S.profiles.thMatchesPlayed}
+              cls="num"
+              active={sortKey === 'matches'}
+              {desc}
+              onclick={() => toggleSort('matches')}
+            />
             <SortTh
               label={S.profiles.thLastImport}
               title={LAST_IMPORT_TITLE}
@@ -319,10 +255,15 @@
               tabindex={isSteam(p.steamId) ? 0 : undefined}
             >
               <td>
-                <span class="pf-name">{p.name || '—'}</span>
-                <span class="muted mono pf-steam">{p.steamId}</span>
+                <span class="pf-who">
+                  <PlayerAvatar steam={p.steamId} />
+                  <span>
+                    <span class="pf-name">{p.name || '—'}</span>
+                    <span class="muted mono pf-steam">{p.steamId}</span>
+                  </span>
+                </span>
               </td>
-              <td class="num">{adrText(p)}</td>
+              <td class="num">{fmtInt(p.matches)}</td>
               <td>{fmtLastSeen(p)}</td>
             </tr>
           {/each}

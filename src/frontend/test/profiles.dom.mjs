@@ -36,8 +36,8 @@ import './compile-worker-node.mjs';
 //      (Matches, Win%) LEADS the eleven DEFAULT-pinned metric tiles
 //      (the Opening-duels rate and the Clutches count among them) in
 //      DEFAULT order over a reversed catalog, and the Profiles list's
-//      ADR column reading the stored `career_adr` bucket row (value,
-//      honest gap, behind chip, metric-value sort).
+//      Matches played column reading the list read's own count (no
+//      metric read on that screen; the column sorts on the count).
 //   K. PlayerProfile's trend picker: the four-button stat set is gone —
 //      the card offers EVERY match-scope metric (never a profile-scope
 //      one) through the shared SuggestInput in metricorder sequence,
@@ -346,7 +346,7 @@ console.log('A. default order = matches DESC; SortTh headers; the Part-2 "Last i
 const root = await renderProfiles();
 check(
   'headers are the sortable set with the honest date label',
-  JSON.stringify(headers(root)) === JSON.stringify(['Player', 'ADR', 'Last import']),
+  JSON.stringify(headers(root)) === JSON.stringify(['Player', 'Matches played', 'Last import']),
   JSON.stringify(headers(root)),
 );
 check(
@@ -362,7 +362,15 @@ check(
 }
 {
   const playerBtn = headerBtn(root, 'Player');
-  check('no Matches column: the headers start inactive', !playerBtn.classList.contains('sorted'));
+  check('the Player header starts inactive (the default sort is the Matches column)', !playerBtn.classList.contains('sorted'));
+  check(
+    'the Matches played cell renders the list count (amy: 1, not an ADR value)',
+    [...table(root).querySelectorAll('tbody tr')].find((tr) => tr.querySelector('.pf-name')?.textContent.trim() === 'amy')?.children[1]?.textContent.trim() === '1',
+  );
+  check(
+    'the player avatar sits inside the Player cell, never as a column of its own',
+    table(root).querySelectorAll('thead th').length === 3 && table(root).querySelector('tbody tr td .pf-who') !== null,
+  );
 }
 {
   const th = [...table(root).querySelectorAll('thead th')].find((t) =>
@@ -750,7 +758,7 @@ console.log('H. rung-3 loading lines render the canonical block spinner (never a
 // metrics by name; a cell's sample line reads a count metric. The catalog holds
 // every cell part and count metric, one unpinned profile metric and one
 // match-scope metric (neither may surface). The rows are the stored career
-// values of three players; the Profiles list's ADR column reads the same rows.
+// values of three players; the Profiles list reads no metric; its Matches column is the list count.
 const P1_CATALOG = [
   { id: 57, name: 'career_matches', title: 'Matches played', scope: 'profile', format: 'int', doc: 'Formula: count(player_stats) over the library', origin: 'builtin' },
   { id: 58, name: 'career_win_pct', title: 'Win %', scope: 'profile', format: 'percent', doc: 'Formula: sum(player_stats.won) / count()', origin: 'builtin' },
@@ -903,7 +911,7 @@ console.log('I. PlayerProfile P1 summary (DESIGN 5.5): the six cells read STORED
 }
 
 console.log(
-  'J. inferred W3a: the Profiles ADR column is metric-backed; the P1 summary cells are the stored values',
+  'J. inferred W3a: the P1 summary cells are the stored values; the Profiles Matches played column sorts on the list count',
 );
 {
   // --- J1: the P1 summary: six stat cells over the stored career rows (DESIGN 5.5)
@@ -975,11 +983,11 @@ console.log(
   );
   document.body.removeChild(j1);
 
-  // --- J2: the Profiles ADR column reads the career bucket row --------
+  // --- J2: the Profiles Matches played column reads the list's own count; sorts on it
   const j2 = document.createElement('div');
   document.body.appendChild(j2);
   mount(profilesMod.default, { target: j2, props: { nav: () => {} } });
-  await sleep(120); // mount + listPlayers + the metric read
+  await sleep(120); // mount + listPlayers (no metric read on this screen)
 
   const j2Cells = () => {
     const rows = [...j2.querySelectorAll('table.data-table tbody tr')];
@@ -993,36 +1001,24 @@ console.log(
   {
     const cells = j2Cells();
     check(
-      'the ADR cell renders the STORED metric value, never ListPlayers\' adrAvg',
-      cells.get('amy') === '63.5' && cells.get('zoe') === '55.0' && cells.get('bob') === '40.0',
+      'the Matches played cell renders the stored list count (zoe 5, bob 5, dan 3, amy 1)',
+      cells.get('zoe') === '5' && cells.get('bob') === '5' && cells.get('dan') === '3' && cells.get('amy') === '1',
       JSON.stringify([...cells]),
-    );
-    check(
-      'a player with no fresh row renders the honest dash (never a fabricated 0)',
-      cells.get('dan') === '—',
-      JSON.stringify([...cells]),
-    );
-    check(
-      'a fresh cell never wears a state chip',
-      ![...j2.querySelectorAll('table.data-table tbody tr')].some((tr) =>
-        tr.children[1]?.querySelector('.chip.status'),
-      ),
-      'a chip appeared beside a fresh value',
     );
   }
-  // ADR sorts on the METRIC value, gaps last in both directions.
-  click(headerBtn(j2, 'ADR'));
+  // Matches is the active default sort (DESC); the first click on the active header flips it to ASC, the second back to DESC.
+  click(headerBtn(j2, 'Matches played'));
   await sleep(40);
   check(
-    'first click on ADR sorts the stored values DESC with the gap last',
-    JSON.stringify(rowNames(j2)) === JSON.stringify(['amy', 'zoe', 'bob', 'dan']),
+    'first click on the active Matches played header sorts the counts ASC (ties keep the service order)',
+    JSON.stringify(rowNames(j2)) === JSON.stringify(['amy', 'dan', 'zoe', 'bob']),
     JSON.stringify(rowNames(j2)),
   );
-  click(headerBtn(j2, 'ADR'));
+  click(headerBtn(j2, 'Matches played'));
   await sleep(40);
   check(
-    'second click sorts ASC and the gap STILL sorts last (a gap is not a zero)',
-    JSON.stringify(rowNames(j2)) === JSON.stringify(['bob', 'zoe', 'amy', 'dan']),
+    'second click sorts the counts DESC again',
+    JSON.stringify(rowNames(j2)) === JSON.stringify(['zoe', 'bob', 'dan', 'amy']),
     JSON.stringify(rowNames(j2)),
   );
   document.body.removeChild(j2);
@@ -1041,12 +1037,11 @@ console.log(
     const cells = [...j3.querySelectorAll('table.data-table tbody tr')].map(
       (tr) => tr.children[1],
     );
-    const chips = cells.map((c) => c?.querySelector('.chip.status'));
     check(
-      'a BEHIND career_adr draws no chip in any ADR cell: the plain dash, never a number',
+      'a BEHIND career_adr changes nothing on the list: no chip, and the Matches cells keep their counts',
       cells.length === 4 &&
-        chips.every((c) => !c) &&
-        cells.every((c) => c.textContent.trim() === DASH_TEXT),
+        cells.every((c) => !c.querySelector('.chip.status')) &&
+        cells.every((c) => /^\d+$/.test(c.textContent.trim())),
       JSON.stringify(cells.map((c) => c?.textContent.trim())),
     );
   }
@@ -1251,7 +1246,7 @@ console.log('L. the sample line reads the career_matches seed row (never profile
 // bucket read / the match-grain series read): the raw counts behind
 // them (the list read's `matches`, ps.kills / ps.deaths) are the
 // characterization these pins prove gone.
-console.log('M. the Profiles list reads ADR from its seed row (no Matches column); the history K/D halves read their seed rows');
+console.log('M. the Profiles list shows Matches played from the list read (no metric read); the history K/D halves read their seed rows');
 {
   const CATALOG = [
     { id: 61, name: 'career_adr', title: 'ADR', scope: 'profile', format: 'float1',
@@ -1305,22 +1300,26 @@ console.log('M. the Profiles list reads ADR from its seed row (no Matches column
     return row ? row.children[idx] : null;
   };
 
-  // --- M1: the list has no Matches column; ADR reads its seed in one batch
+  // --- M1: the list shows Matches played from the list read; no career-bucket read
   const m1 = document.createElement('div');
   document.body.appendChild(m1);
   mount(profilesMod.default, { target: m1, props: { nav: () => {} } });
   await sleep(160); // mount + listPlayers + the catalog + the ONE career read
   {
     const heads = [...m1.querySelectorAll('table.data-table thead th')].map((th) => th.textContent.trim());
-    check('the Profiles list has no Matches column', !heads.includes('Matches'), JSON.stringify(heads));
     check(
-      'the ADR cell renders the STORED career_adr row (63.5), the first metric cell after the name',
-      cellOf(m1, 'amy', 1)?.textContent.trim() === '63.5',
+      'the Profiles list heads are Player / Matches played / Last import (no ADR)',
+      JSON.stringify(heads) === JSON.stringify(['Player', 'Matches played', 'Last import']),
+      JSON.stringify(heads),
+    );
+    check(
+      'the Matches played cell renders the list count (amy: 1), the first cell after the name',
+      cellOf(m1, 'amy', 1)?.textContent.trim() === '1',
       cellOf(m1, 'amy', 1)?.textContent.trim(),
     );
     check(
-      'ONE batched bucket read serves the whole list — never a per-player call',
-      bucketReads === 1 && perPlayerReads === 0,
+      'the Profiles list reads no career bucket and no per-player metric (the count is the list read)',
+      bucketReads === 0 && perPlayerReads === 0,
       `bucket=${bucketReads} perPlayer=${perPlayerReads}`,
     );
   }
@@ -1850,8 +1849,8 @@ console.log('N2. PlayerProfile: a sub-tab panel stays mounted once shown; switch
 
 // --- First paint: the list frame draws at once; the rows and ADR cells fill in ---
 // Owner ruling (nothing holds first paint): with the player list read held, the
-// frame and skeleton rows draw at once and no empty claim shows; the ADR column's
-// three reads (catalog, compute states, values) are independent slots, so the
+// frame and skeleton rows draw at once and no empty claim shows; the Matches column's
+// reads (catalog, compute states, values) are independent slots, so the
 // compute states land without waiting for the catalog, and the rows fill in when
 // the list lands.
 console.log('First paint: the player list draws at once and fills in');

@@ -431,7 +431,7 @@ If a match has no replay data, the stage says so and offers **Go to Library**. R
     id: 'profiles',
     title: 'Profiles',
     blocks: `**Profiles** in the sidebar lists every human player in your library. Use the search box to find someone.
-Click a row to open that player's profile. The columns are sortable **Player / ADR / Last import**, and **Matches**.
+Click a row to open that player's profile. The columns are sortable **Player / Matches played / Last import**.
 
 A profile opens with a back button, the player's name and Steam ID, and a search box to jump to someone else. A row
 of tabs sits below the header: **Overview · Aim · Utility · Positioning · Combat · Economy · Others · Matches · Reports**.
