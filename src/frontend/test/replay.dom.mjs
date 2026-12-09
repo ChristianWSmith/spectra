@@ -621,7 +621,12 @@ export function createEngine(data, tickRate) {
     loopTo: -1,
     loopEnabled: false,
   };
-  let emit = null;
+  // Subscribers form a Set, like engine.js onChange: the view and the
+  // autoplay watch listen at once, so one listener never replaces another.
+  const subs = new Set();
+  const emit = (st) => {
+    for (const fn of subs) fn(st);
+  };
   globalThis.__engineState = state;
   // Rounds only satisfy the view's startEngine push (setRounds): this
   // stub never pumps loop(), so the freeze skip itself — a PLAYBACK rule
@@ -714,9 +719,9 @@ export function createEngine(data, tickRate) {
     state,
     tickRate,
     onChange(cb) {
-      emit = cb;
+      subs.add(cb);
       return () => {
-        emit = null;
+        subs.delete(cb);
       };
     },
     seekTick,
@@ -792,7 +797,7 @@ export function createEngine(data, tickRate) {
       emit?.(state);
     },
     destroy() {
-      emit = null;
+      subs.clear();
     },
   };
   // Section Q drives the stub engine directly (play/seek while docked).

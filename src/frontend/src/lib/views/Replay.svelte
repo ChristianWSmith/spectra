@@ -2589,6 +2589,36 @@ import { copyText as copyClipboard } from '../clipboard.js';
     setTimeout(run, 500);
   }
 
+  // deferAutoplay(eng) — the first-launch autoplay, started after the first
+  // DOM flush has settled (Svelte's tick, then two frames) instead of inside
+  // startEngine, so the first played frame is not stacked on the mount work.
+  // Same semantics as the synchronous play it replaces:
+  //   - the user pressing play/pause meanwhile wins: any playing change seen
+  //     on the engine cancels the autoplay (the watch is removed either way);
+  //   - a deactivated instance (collapsed dock) is never started: the
+  //     "would have played" record is set, so expanding resumes playback;
+  //   - a torn-down or replaced engine is a no-op (engine identity + live).
+  // engine.play() is idempotent, so an activation resume racing this call
+  // can never double-play.
+  function deferAutoplay(eng) {
+    let userPlayed = false;
+    const offWatch = eng.onChange((st) => {
+      if (st.playing) userPlayed = true;
+    });
+    svelteTick().then(() =>
+      afterFrames(() => {
+        offWatch();
+        if (!live || engine !== eng) return;
+        if (userPlayed) return;
+        if (!active) {
+          wasPlaying = true;
+          return;
+        }
+        probeTimed('engine.play', () => eng.play());
+      }),
+    );
+  }
+
   // frameprobe: the startEngine span (pre-play, for reference). The body is
   // unchanged in startEngineBody; the wrapper times it on every path.
   function startEngine() {
@@ -2930,7 +2960,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
     //     played") and starts it;
     //   user returns FIRST → active is already true here, so the play
     //     lands exactly like a fresh entry.
-    if (active) probeTimed('engine.play', () => engine.play());
+    if (active) deferAutoplay(engine);
   }
 
   function togglePlay() {
