@@ -1,10 +1,10 @@
 <script>
   import { Slot } from 'spectra/helpers';
   import { ProfileLink } from 'spectra/helpers';
-  import { namesOf, rosterOf, openRow, CONTROL_SELECTOR, whileCurrent, progressive, S, fmtMetric } from 'spectra/helpers';
-  import { SQL_ROSTER, SQL_TEAMS, teamClass, unitAsReady } from 'spectra/helpers';
+  import { openRow, CONTROL_SELECTOR, whileCurrent, progressive, S, fmtMetric } from 'spectra/helpers';
+  import { matchReads, teamClass, unitAsReady } from 'spectra/helpers';
   import { metricCatalog, metricHeader } from 'spectra/helpers';
-  import { reportSlot, unitRead, PENDING_READ } from 'spectra/helpers';
+  import { unitRead } from 'spectra/helpers';
 
   // Match rosters, on the Overview: each side's players, with their K, D, A and ADR. Players sit in
   // the default order (kills, then name). The "Other" table appears only when a player has no
@@ -23,46 +23,20 @@
   const headerOf = (c) => (catalog ? metricHeader(catalog.get(c.key), c.key) : '');
 
   // The reads, each its own slot: the roster and the team names, and one unit per stat. Null until it arrives.
-  // rosterRead and teamsRead are the two name reads as state objects (a failure shows in the team's name).
-  let roster = $state(null);
-  let teams = $state(null);
-  let rosterRead = $state(PENDING_READ);
-  let teamsRead = $state(PENDING_READ);
+  const teamReads = matchReads(spectra);
+  const roster = $derived(teamReads.roster);
   let units = $state({});
 
   $effect(() =>
     whileCurrent((isCurrent) => {
       const matchId = context.matchId;
-      roster = null;
-      teams = null;
-      rosterRead = PENDING_READ;
-      teamsRead = PENDING_READ;
+      teamReads.reset();
       units = {};
       catalog = null;
       if (matchId == null) return;
       const reads = progressive({ isCurrent });
-      const failed = reportSlot(spectra);
       reads.add('catalog', () => metricCatalog(spectra), { apply: (m) => (catalog = m) });
-      reads.add('roster', () => spectra.queryAsReady(SQL_ROSTER), {
-        apply: (r) => {
-          roster = r.rows;
-          rosterRead = { state: 'value', value: r.rows, error: '' };
-        },
-        fail: (e, slot) => {
-          failed(e, slot);
-          rosterRead = { state: 'failed', value: null, error: slot.error };
-        },
-      });
-      reads.add('teams', () => spectra.queryAsReady(SQL_TEAMS), {
-        apply: (r) => {
-          teams = r.rows;
-          teamsRead = { state: 'value', value: r.rows, error: '' };
-        },
-        fail: (e, slot) => {
-          failed(e, slot);
-          teamsRead = { state: 'failed', value: null, error: slot.error };
-        },
-      });
+      teamReads.add(reads);
       for (const c of STAT_COLS) {
         reads.add(c.key, () => unitAsReady(spectra, c.key), { apply: (u) => (units = { ...units, [c.key]: u }) });
       }
@@ -73,15 +47,9 @@
 
   const mapRow = (r) => ({ steam: r[0], name: r[1], side: r[2] });
   // The team blocks: CT and T always (their names pending until the teams arrive), and Other when a player has no side.
-  const names = $derived(roster && teams ? namesOf(teams, rosterOf(roster)) : null);
   const sideOf = (s) => (roster ? roster.filter((r) => r[2] === s).map(mapRow) : null);
   const other = $derived(roster ? roster.filter((r) => r[2] !== 'ct' && r[2] !== 't').map(mapRow) : []);
-  // A team's name as the state its Slot reads: the first failed name read, else the name once both have arrived.
-  const nameRead = (side) => {
-    const failedRead = [teamsRead, rosterRead].find((r) => r.state === 'failed');
-    if (failedRead) return failedRead;
-    return names?.[side] == null ? PENDING_READ : { state: 'value', value: names[side], error: '' };
-  };
+  const nameRead = (side) => teamReads.nameRead(side, '');
   const TEAMS = $derived([
     { side: 'ct', name: nameRead('ct'), players: sideOf('ct') },
     { side: 't', name: nameRead('t'), players: sideOf('t') },

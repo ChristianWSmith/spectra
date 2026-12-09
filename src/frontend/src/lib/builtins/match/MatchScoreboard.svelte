@@ -1,12 +1,11 @@
 <script>
   import { Slot } from 'spectra/helpers';
-  import { teamNameOf } from 'spectra/helpers';
   import { ProfileLink } from 'spectra/helpers';
   import { markBestFn, teamBlocks, TeamBlock, reportSlot, nullableRatio, nullableSum, diffTone, toggleSortStack, metricTitle, PENDING_READ } from 'spectra/helpers';
   import { SortTh } from 'spectra/helpers';
-  import { namesOf, rosterOf, openRow, CONTROL_SELECTOR, whileCurrent, progressive, S, fmtMetric, fmtInt } from 'spectra/helpers';
+  import { openRow, CONTROL_SELECTOR, whileCurrent, progressive, S, fmtMetric, fmtInt } from 'spectra/helpers';
   import { metricCatalog, metricHeader } from 'spectra/helpers';
-  import { SQL_ROSTER, SQL_TEAMS, SQL_MATCH_SCORES, teamClass, unitAsReady, readDimUnitAsReady, cellValue, matchPres, sortRows } from 'spectra/helpers';
+  import { matchReads, SQL_MATCH_SCORES, teamClass, unitAsReady, readDimUnitAsReady, cellValue, matchPres, sortRows } from 'spectra/helpers';
   import { MetricTd } from 'spectra/helpers';
   import { isSteam } from 'spectra/helpers';
   // The columns, in their order, all shown (no column toggles).
@@ -80,12 +79,10 @@
   // The reads, each its own slot: the roster, the team names, the stored team scores, one unit per column and one
   // unit per side metric. The table draws at once; each cell, header and score fills in as its read arrives.
   // A read's state object, the one shape a Slot reads: pending until it settles, then its word.
-  let roster = $state(null);
-  let teams = $state(null);
+  const teamReads = matchReads(spectra);
+  const roster = $derived(teamReads.roster);
   let scores = $state(null);
-  // The roster, team and score reads as state objects (a failure shows in the team's name or score).
-  let rosterRead = $state(PENDING_READ);
-  let teamsRead = $state(PENDING_READ);
+  // The score read as a state object (a failure shows in the team's score).
   let scoresRead = $state(PENDING_READ);
   let byMetric = $state(new Map());
   let sideByMetric = $state(new Map());
@@ -132,11 +129,8 @@
       const matchId = context.matchId;
       sortStack = [{ key: 'match_kills', desc: true }];
       sideFilter = 'both';
-      roster = null;
-      teams = null;
+      teamReads.reset();
       scores = null;
-      rosterRead = PENDING_READ;
-      teamsRead = PENDING_READ;
       scoresRead = PENDING_READ;
       byMetric = new Map();
       sideByMetric = new Map();
@@ -145,26 +139,7 @@
       const reads = progressive({ isCurrent });
       const failed = reportSlot(spectra);
       reads.add('catalog', () => metricCatalog(spectra), { apply: (m) => (catalog = m) });
-      reads.add('roster', () => spectra.queryAsReady(SQL_ROSTER), {
-        apply: (r) => {
-          roster = r.rows;
-          rosterRead = { state: 'value', value: r.rows, error: '' };
-        },
-        fail: (e, slot) => {
-          failed(e, slot);
-          rosterRead = { state: 'failed', value: null, error: slot.error };
-        },
-      });
-      reads.add('teams', () => spectra.queryAsReady(SQL_TEAMS), {
-        apply: (r) => {
-          teams = r.rows;
-          teamsRead = { state: 'value', value: r.rows, error: '' };
-        },
-        fail: (e, slot) => {
-          failed(e, slot);
-          teamsRead = { state: 'failed', value: null, error: slot.error };
-        },
-      });
+      teamReads.add(reads);
       reads.add('scores', () => spectra.queryAsReady(SQL_MATCH_SCORES), {
         apply: (r) => {
           const [ct = null, t = null] = r.rows[0] || [];
@@ -200,12 +175,7 @@
   const blocks = $derived(teamBlocks(visible));
   // A team block's name, and its stored score, each as the state object its Slot reads. The score of the
   // no-side block has no score: no data; a team's score with no stored value has no data.
-  const teamNameRead = (side) => {
-    const failedRead = [teamsRead, rosterRead].find((r) => r.state === 'failed');
-    if (failedRead) return failedRead;
-    if (!teams || !roster) return PENDING_READ;
-    return { state: 'value', value: teamNameOf(namesOf(teams, rosterOf(roster)), side, S.match.rosterOther), error: '' };
-  };
+  const teamNameRead = (side) => teamReads.nameRead(side, S.match.rosterOther);
   const teamScoreRead = (side) => {
     if (scoresRead.state !== 'value') return scoresRead;
     if (side !== 'ct' && side !== 't') return { state: 'nodata', value: null, error: '' };

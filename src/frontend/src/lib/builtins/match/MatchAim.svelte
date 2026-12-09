@@ -1,10 +1,9 @@
 <script>
   import { PendingDot, Slot } from 'spectra/helpers';
-  import { teamNameOf } from 'spectra/helpers';
   import { ProfileLink, TeamBlock } from 'spectra/helpers';
-  import { markBestFn, bestDimMarks, isBestDim, dimNumber, sumDims, weightedRate, metricTitle, teamBlocks, sortedRoster, reportSlot, PENDING_READ, PENDING_PRES } from 'spectra/helpers';
-  import { namesOf, rosterOf, whileCurrent, progressive, S, fmtMetric, isSteam, isKnife, groupWeapons, weaponTypeLabel } from 'spectra/helpers';
-  import { SQL_ROSTER, SQL_TEAMS, teamClass, unitAsReady, readDimUnitAsReady, PENDING_UNIT, dimPres, cellValue, matchPres, MetricTd } from 'spectra/helpers';
+  import { markBestFn, bestDimMarks, isBestDim, dimNumber, sumDims, weightedRate, metricTitle, teamBlocks, sortedRoster, PENDING_PRES } from 'spectra/helpers';
+  import { whileCurrent, progressive, S, fmtMetric, isSteam, isKnife, groupWeapons, weaponTypeLabel } from 'spectra/helpers';
+  import { matchReads, teamClass, unitAsReady, readDimUnitAsReady, PENDING_UNIT, dimPres, cellValue, matchPres, MetricTd } from 'spectra/helpers';
   import { WeaponCell, liveIconManifest } from 'spectra/helpers';
 
   // M11 aim (DESIGN 6.13), in two sub-tabs (CR-090): Encounters, the player aim table (one row per player,
@@ -71,11 +70,8 @@
   };
   // The reads, each its own slot: the roster and the team names, one unit per match metric and one per weapon
   // column. A unit still in flight is PENDING_UNIT: its cells draw the pending marker until it arrives.
-  let roster = $state(null);
-  let teams = $state(null);
-  // The roster and team reads as state objects: a failed one shows in the team's header.
-  let rosterRead = $state(PENDING_READ);
-  let teamsRead = $state(PENDING_READ);
+  const teamReads = matchReads(spectra);
+  const roster = $derived(teamReads.roster);
   const SCALAR_NAMES = [...new Set([...COLUMNS.map((c) => c.metric), ...WEAPON_COLUMNS.map((c) => c.summary).filter(Boolean)])];
   let byMetric = $state(new Map(SCALAR_NAMES.map((n) => [n, PENDING_UNIT])));
   let byWeapon = $state(new Map(DIM_COLUMNS.map((c) => [c.metric, PENDING_UNIT])));
@@ -84,7 +80,7 @@
 
   // The players: CT, then T, then anyone with no side; within a side, by name. Empty until the roster arrives.
   const players = $derived(roster ? sortedRoster(roster) : []);
-  const teamNames = $derived(teams && roster ? namesOf(teams, rosterOf(roster)) : null);
+  const teamNames = $derived(teamReads.names);
   const idleKnife = (steam, weapon) => {
     const u = byWeapon.get('match_weapon_damage');
     return isKnife(weapon) && u.state === 'fresh' && !(u.map.get(steam + '\u0001' + weapon) > 0);
@@ -119,35 +115,12 @@
     whileCurrent((isCurrent) => {
       const matchId = context.matchId;
       open = {};
-      roster = null;
-      teams = null;
-      rosterRead = PENDING_READ;
-      teamsRead = PENDING_READ;
+      teamReads.reset();
       byMetric = new Map(SCALAR_NAMES.map((n) => [n, PENDING_UNIT]));
       byWeapon = new Map(DIM_COLUMNS.map((c) => [c.metric, PENDING_UNIT]));
       if (matchId == null) return;
       const reads = progressive({ isCurrent });
-      const failed = reportSlot(spectra);
-      reads.add('roster', () => spectra.queryAsReady(SQL_ROSTER), {
-        apply: (r) => {
-          roster = r.rows;
-          rosterRead = { state: 'value', value: r.rows, error: '' };
-        },
-        fail: (e, slot) => {
-          failed(e, slot);
-          rosterRead = { state: 'failed', value: null, error: slot.error };
-        },
-      });
-      reads.add('teams', () => spectra.queryAsReady(SQL_TEAMS), {
-        apply: (r) => {
-          teams = r.rows;
-          teamsRead = { state: 'value', value: r.rows, error: '' };
-        },
-        fail: (e, slot) => {
-          failed(e, slot);
-          teamsRead = { state: 'failed', value: null, error: slot.error };
-        },
-      });
+      teamReads.add(reads);
       for (const n of SCALAR_NAMES) {
         reads.add(n, () => unitAsReady(spectra, n), { apply: (u) => (byMetric = new Map(byMetric).set(n, u)) });
       }
@@ -234,13 +207,8 @@
   }
 
 
-  // A team block's name: undefined while the teams are in flight (the pending marker).
-  // A team's header name, as the state its Slot reads: pending while the team names are in flight, failed when a name read failed.
-  const headRead = (side) => {
-    const failedRead = [teamsRead, rosterRead].find((r) => r.state === 'failed');
-    if (failedRead) return failedRead;
-    return teamNames ? { state: 'value', value: teamNameOf(teamNames, side, S.match.rosterOther), error: '' } : PENDING_READ;
-  };
+  // A team block's header name, as the state its Slot reads: pending while the team names are in flight.
+  const headRead = (side) => teamReads.nameRead(side, S.match.rosterOther);
 </script>
 
 <div class="aim-view">
