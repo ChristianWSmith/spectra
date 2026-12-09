@@ -1713,7 +1713,7 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
 ('team_buy_class_rounds', 'Rounds by buy class', '',
  'WITH pc AS (SELECT rsc.team AS team, rsc.class AS cls, CASE WHEN rd.winner = rsc.side THEN 1 ELSE 0 END AS won, re.equip_value AS equip FROM round_side_classes AS rsc JOIN rounds AS rd ON rd.match_id = rsc.match_id AND rd.number = rsc.round LEFT JOIN round_economy AS re ON re.match_id = rsc.match_id AND re.round = rsc.round AND re.side = rsc.side WHERE rsc.match_id = :match_id AND rsc.side <> '''' AND rsc.class <> '''' AND rsc.team <> '''') SELECT pc.team AS subject_key, pc.cls AS dim, COUNT(*) AS value FROM pc GROUP BY pc.team, pc.cls',
  'int',
- 'Formula: count of rounds that team played in each buy class (won or not), dim = class, addressed per team, over the joined sources — a count. in each buy class, dim = class, addressed per team, over the joined sources — a count.',
+ 'Formula: count of rounds that team played in each buy class (won or not), dim = class, addressed per team, over the joined sources — a count.',
  'builtin', CURRENT_TIMESTAMP),
 ('team_buy_class_avg_equip', 'Average equipment by buy class', '',
  'WITH pc AS (SELECT rsc.team AS team, rsc.class AS cls, CASE WHEN rd.winner = rsc.side THEN 1 ELSE 0 END AS won, re.equip_value AS equip FROM round_side_classes AS rsc JOIN rounds AS rd ON rd.match_id = rsc.match_id AND rd.number = rsc.round LEFT JOIN round_economy AS re ON re.match_id = rsc.match_id AND re.round = rsc.round AND re.side = rsc.side WHERE rsc.match_id = :match_id AND rsc.side <> '''' AND rsc.class <> '''' AND rsc.team <> '''' AND rd.winner <> '''') SELECT pc.team AS subject_key, pc.cls AS dim, AVG(pc.equip) AS value FROM pc GROUP BY pc.team, pc.cls',
