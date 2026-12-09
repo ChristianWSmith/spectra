@@ -1030,7 +1030,7 @@ check(
     ecoNav.length === 1 &&
       ecoNav[0].includes('/replay/3?') &&
       ecoNav[0].includes('tick=1000') &&
-      ecoNav[0].includes('loop=1000,2900') &&
+      ecoNav[0].includes('loop=1000,2999') &&
       ecoNav[0].includes('back=match/3/economy'),
     JSON.stringify(ecoNav),
   );

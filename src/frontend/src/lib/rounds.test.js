@@ -19,7 +19,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { isCounted, pistolRounds, roundStartTick, roundEndTick, roundIndexLabel, roundScoreLabel, scoreThrough, inFreezeTime, freezeWindowAt, freezeWindows, seekTargetTick, separatorAfter, separatorFlags, moneyResetIndexes } from './rounds.js';
+import { isCounted, pistolRounds, roundStartTick, roundEndTick, roundPlayRange, roundIndexLabel, roundScoreLabel, scoreThrough, inFreezeTime, freezeWindowAt, freezeWindows, seekTargetTick, separatorAfter, separatorFlags, moneyResetIndexes } from './rounds.js';
 import { flipIndexes } from './sideparity.js';
 
 const ROUNDS = [
@@ -315,6 +315,54 @@ test('roundStartTick returns null instead of a guessed time', () => {
   assert.equal(roundStartTick(null, 1), null);
   assert.equal(roundStartTick([{ number: 3 }], 3), null); // no startTick
   assert.equal(roundStartTick([{ number: 3, startTick: NaN }], 3), null);
+});
+
+// roundPlayRange is the whole-round loop: from the round's start tick to
+// the tick before the NEXT round's start, whatever that next row's kind.
+const PLAY_ROUNDS = [
+  { number: -2, startTick: 100, endTick: 380 }, // knife
+  { number: -1, startTick: 400, endTick: 900 }, // warmup
+  { number: 1, startTick: 1200, endTick: 24000 },
+  { number: 2, startTick: 24500, endTick: 40000 },
+  { number: 3, startTick: 41000, endTick: 60000 }, // a gap after round 2
+];
+
+test('roundPlayRange: a middle round runs to the tick before the next round starts', () => {
+  assert.deepEqual(roundPlayRange(PLAY_ROUNDS, 1), { from: 1200, to: 24499 });
+  assert.deepEqual(roundPlayRange(PLAY_ROUNDS, '2'), { from: 24500, to: 40999 });
+  // Demo order, not number order decides the end: the warmup row starts
+  // next, so the knife's range stops before it.
+  assert.deepEqual(roundPlayRange(PLAY_ROUNDS, -2), { from: 100, to: 399 });
+});
+
+test('roundPlayRange: the last round runs to its own end tick (the demo end is not known here)', () => {
+  assert.deepEqual(roundPlayRange(PLAY_ROUNDS, 3), { from: 41000, to: 60000 });
+  // No end tick and no next round: the range keeps its start, with no end to state.
+  assert.deepEqual(roundPlayRange([{ number: 1, startTick: 1200 }], 1), { from: 1200, to: null });
+});
+
+test('roundPlayRange: the next round is the lowest later start tick, whatever the row order', () => {
+  const shuffled = [PLAY_ROUNDS[3], PLAY_ROUNDS[0], PLAY_ROUNDS[2], PLAY_ROUNDS[4], PLAY_ROUNDS[1]];
+  assert.deepEqual(roundPlayRange(shuffled, 1), { from: 1200, to: 24499 });
+});
+
+test('roundPlayRange: rows without a usable start tick are not a next round', () => {
+  const rows = [
+    { number: 1, startTick: 1200, endTick: 24000 },
+    { number: 2 }, // no start tick at all
+    { number: 3, startTick: NaN },
+    { number: 4, startTick: 24500, endTick: 40000 },
+  ];
+  assert.deepEqual(roundPlayRange(rows, 1), { from: 1200, to: 24499 });
+});
+
+test('roundPlayRange returns null instead of a guessed range', () => {
+  assert.equal(roundPlayRange(PLAY_ROUNDS, 0), null); // round 0 never exists
+  assert.equal(roundPlayRange(PLAY_ROUNDS, 9), null); // unknown round
+  assert.equal(roundPlayRange(PLAY_ROUNDS, 'x'), null); // NaN round
+  assert.equal(roundPlayRange([], 1), null); // rounds not loaded
+  assert.equal(roundPlayRange(null, 1), null);
+  assert.equal(roundPlayRange([{ number: 3, endTick: 90 }], 3), null); // no startTick
 });
 
 // roundEndTick is the closing twin: the second bound of a round-span

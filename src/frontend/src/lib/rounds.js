@@ -248,6 +248,31 @@ export function roundEndTick(rounds, number) {
   return r && Number.isFinite(r.endTick) ? r.endTick : null;
 }
 
+// roundPlayRange — the replay range of a whole round, the bounds every
+// "play this round" button loops: from its start tick to the tick BEFORE
+// the next round's start, so the freeze, the round's end and the dead
+// time up to the next round are all inside the loop. The next round is
+// the one with the lowest start tick above this round's, whatever its
+// kind (knife, warmup and legacy rows carry their own start ticks and
+// are ordered by them, not by number). The last round has no next start:
+// it runs to its own end tick, as the round-span links always did.
+// Returns { from, to } where `to` is null when the row has no usable end
+// (and no next round), or null when the round or its start is unknown —
+// callers then stamp no tick and no loop, never a guess.
+export function roundPlayRange(rounds, number) {
+  const n = Number(number);
+  const list = rounds || [];
+  const r = list.find((x) => x && x.number === n);
+  if (!r || !Number.isFinite(r.startTick)) return null;
+  let next = null;
+  for (const x of list) {
+    if (!x || !Number.isFinite(x.startTick) || x.startTick <= r.startTick) continue;
+    if (next == null || x.startTick < next) next = x.startTick;
+  }
+  if (next != null) return { from: r.startTick, to: next - 1 };
+  return { from: r.startTick, to: Number.isFinite(r.endTick) ? r.endTick : null };
+}
+
 // usableWindow — the ONE usable-window predicate: the {start, end}
 // bounds a round row contributes, or null when the row cannot say a
 // real one (the warmup row ships start/freezeEnd 0 → fe ≤ start, a

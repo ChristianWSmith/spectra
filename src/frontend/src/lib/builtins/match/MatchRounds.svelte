@@ -2,6 +2,7 @@
   import { DataTable } from 'spectra/helpers';
   import { openReplay, matchPath, entryLoopSpan, openRow, CONTROL_SELECTOR, whileCurrent, S, toggleExpanded, seedExpanded } from 'spectra/helpers';
   import { sideSwitchesOf } from 'spectra/helpers';
+  import { roundPlayRange } from 'spectra/helpers';
   import { EmptyNote } from 'spectra/helpers';
   import { Slot } from 'spectra/helpers';
   import { playerSideAt, teamClass, namesOf, rosterOf } from 'spectra/helpers';
@@ -272,12 +273,10 @@
     return roundWinnerTeam(d.rounds, d.switches, r.number, r.winner);
   }
 
-  // The replay at the round's start, its span looped, back to this tab.
+  // The replay at the round's start, looped over the whole round (to the tick before the next round), back to this tab.
   function watchRound(n) {
-    const r = data.rounds.find((x) => x.number === n);
-    const start = r && Number.isFinite(r.startTick) ? r.startTick : null;
-    const end = r && Number.isFinite(r.endTick) ? r.endTick : null;
-    openReplay(spectra, data.id, { tick: start, loop: entryLoopSpan(start, end), back: backTo() });
+    const range = roundPlayRange(data.rounds, n);
+    openReplay(spectra, data.id, { tick: range?.from ?? null, loop: entryLoopSpan(range?.from, range?.to), back: backTo() });
   }
 
   // A player's name is coloured by their team (the final side, CR3-020), not the side of the round.

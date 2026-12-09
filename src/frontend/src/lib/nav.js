@@ -91,14 +91,14 @@ export function expandReplayHash(replayHashValue, backPath) {
 // THE WATCH-LOOP CATEGORIES — the owner's rule for every "watch this
 // thing in the replay" button; these three stampers are THE ways a link
 // states its loop:
-//   round-level   — the round IS the sequence: ?loop= is the round's own
-//                   start→end span (entryLoopSpan over the round row's
-//                   startTick/endTick — freeze included; padding the
-//                   round's edges by the loop length would bleed into
-//                   the previous round's end / the next round's freeze,
-//                   so the round span is the right bound). Sites:
-//                   RoundDetail's "Watch round", CompareRounds' "Replay
-//                   start", Economy's stat-card drill.
+//   round-level   — the round IS the sequence: ?loop= is the round's play
+//                   range (rounds.roundPlayRange: its start tick to the
+//                   tick before the next round's start — freeze and the
+//                   dead time after the end included; the last round ends
+//                   at its own end tick). Padding it by the loop length
+//                   would bleed into the previous round, so the range is
+//                   the right bound. Sites: the Economy and Match round
+//                   rows' "Watch round" (and the row click).
 //   long event    — first-occurrence −loop → last-occurrence +loop (a
 //                   clutch, an kill tag sequence): entryLoopSpanAround
 //                   below.

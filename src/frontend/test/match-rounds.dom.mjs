@@ -378,13 +378,13 @@ const watch1 = rowsOf(root)[0].querySelector('button[aria-label]');
 check('the watch button names its round', watch1 && watch1.getAttribute('aria-label') === 'Watch round 1', watch1 && watch1.getAttribute('aria-label'));
 click(watch1);
 await settle(4);
-const want1 = nav.replayHash(7, {}, { tick: 100, loop: '100,1000', back: 'match/7/rounds' });
-check('the watch link is the replay at the round start, looped to its end, back to the tab',
+const want1 = nav.replayHash(7, {}, { tick: 100, loop: '100,1099', back: 'match/7/rounds' });
+check('the watch link is the replay at the round start, looped to the tick before the next round, back to the tab',
   navCalls.length === 1 && navCalls[0] === want1, JSON.stringify(navCalls) + ' want ' + want1);
 click(rowsOf(root)[1].querySelector('button[aria-label]'));
 await settle(4);
-const want2 = nav.replayHash(7, {}, { tick: 1100, back: 'match/7/rounds' });
-check('a round with no end tick opens the replay at its start, with no loop',
+const want2 = nav.replayHash(7, {}, { tick: 1100, loop: '1100,1499', back: 'match/7/rounds' });
+check('a round with no end tick loops to the tick before the next round starts',
   navCalls.length === 2 && navCalls[1] === want2, JSON.stringify(navCalls));
 
 // --- E. the round row ---------------------------------------------------------------------------------

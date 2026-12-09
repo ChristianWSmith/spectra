@@ -465,7 +465,7 @@ check('the round number opens the Rounds tab with that round expanded',
 // The watch button of a round opens the replay at its start, the round as the loop.
 click(trs[0].querySelector('button[aria-label="Watch round 1"]'));
 check('a round’s watch button opens the replay at its start with the round span',
-  navCalls.at(-1) === '/replay/9?tick=1000&loop=1000,1900&back=match/9/economy', navCalls.at(-1));
+  navCalls.at(-1) === '/replay/9?tick=1000&loop=1000,1999&back=match/9/economy', navCalls.at(-1));
 
 // The why chip expands the explanation row.
 click(trs[0].querySelector('button.econ-cls'));
