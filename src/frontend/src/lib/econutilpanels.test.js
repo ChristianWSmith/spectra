@@ -166,3 +166,17 @@ test('the Economy overview cards read the stored team-keyed buy-class metrics by
 test('the Economy composer owns no card set: the cards panel does', () => {
   assert.ok(!sourceOf('match-economy').includes('pistol_hold'), 'the composer loads rows only');
 });
+
+// The pair alignment rules are scoped: a rule on `.econ-table` never matches, because the class
+// is passed to DataTable and the <table> it renders has no scope class. The rules name the table
+// by `.data-table` (the cells carry the scope class themselves).
+test('the Economy rounds pair alignment is scoped to a class the table has', async () => {
+  const { compile } = await import('svelte/compiler');
+  const css = compile(sourceOf('match-economy-rounds'), { generate: 'client', css: 'external', runes: true, filename: 'EconRounds.svelte' }).css.code;
+  const pairRules = css.split('}').filter((r) => /econ-col-(left|right)\b/.test(r) && r.includes('text-align'));
+  assert.ok(pairRules.length >= 2, 'the pair alignment rules are in the component');
+  for (const r of pairRules) {
+    assert.ok(!r.includes('.econ-table'), `a pair rule names a class the table does not carry: ${r.trim()}`);
+    assert.ok(r.includes('.data-table'), `a pair rule names the table DataTable renders: ${r.trim()}`);
+  }
+});

@@ -1075,6 +1075,15 @@ check(
     ctCell?.getAttribute('title') === '$1,900' && tCell?.getAttribute('title') === '$1,900',
     `${ctCell?.getAttribute('title')} | ${tCell?.getAttribute('title')}`,
   );
+  // The mirror: the CT loss pips run from the right edge (pip 1 is last in DOM order, so the
+  // filled ones are the last), the T pips from the left.
+  const filledIdx = (cell, cls) =>
+    cell ? [...cell.querySelectorAll('.econ-loss-pip')].flatMap((p, i) => (p.classList.contains(cls) ? [i] : [])) : null;
+  check(
+    'the CT loss pips fill from the right edge (the filled ones are last in DOM order), the T pips from the left',
+    JSON.stringify(filledIdx(ctCell, 'team-a')) === '[3,4]' && JSON.stringify(filledIdx(tCell, 'team-b')) === '[0,1]',
+    `ct=${JSON.stringify(filledIdx(ctCell, 'team-a'))} t=${JSON.stringify(filledIdx(tCell, 'team-b'))}`,
+  );
 }
 check(
   'boundary rides the round-13 row',
