@@ -17,6 +17,7 @@
   import Reports from './lib/views/Reports.svelte';
   import Profiles from './lib/views/Profiles.svelte';
   import MapPackPrompt from './lib/components/MapPackPrompt.svelte';
+  import UpdateDialog from './lib/components/UpdateDialog.svelte';
   import DocsPopup from './lib/components/DocsPopup.svelte';
   // The floating background-work indicator's chip — App-level inline
   // markup (no wrapper component): StatusChip is THE progress widget
@@ -702,6 +703,8 @@
     </div>
   </main>
   <MapPackPrompt bind:this={mapPackPrompt} bind:active={setupActive} />
+  <!-- The in-app update dialog: held back while the required CS2 data screen is up. -->
+  <UpdateDialog blocked={setupActive} />
   <!-- The help side-sheet — transient overlay state (see openDocs
        above), mounted beside the other App-level overlays. -->
   <DocsPopup open={docsOpen} section={docsSection} token={docsToken} onClose={closeDocs} />

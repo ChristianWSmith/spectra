@@ -333,6 +333,7 @@ func main() {
 	app.RegisterService(application.NewService(&DialogService{app: app, serve: serveHandler(assetsHandler)}))
 
 	initUpdater(app)
+	svc.upd = newUpdateFlow(app, version)
 
 	win := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:     windowTitle,
@@ -356,7 +357,8 @@ func main() {
 
 	// No native application menu: the update-check action lives in
 	// Settings → About (Settings.svelte), which calls
-	// AppService.CheckForUpdateNow.
+	// AppService.CheckForUpdateNow. The updater is headless; the in-app
+	// update dialog renders its state (updatecheck.go).
 
 	svc.maybeCheckForUpdates()
 
@@ -1291,6 +1293,7 @@ func initUpdater(app *application.App) {
 	if err := app.Updater.Init(updater.Config{
 		CurrentVersion: version,
 		Providers:      []updater.Provider{gh},
+		Window:         updater.WindowNone,
 	}); err != nil {
 		log.Fatalf("updater: %v", err)
 	}

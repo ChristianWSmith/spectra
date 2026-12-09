@@ -152,11 +152,37 @@ export function getVersion() {
   return metricValues.readRecordIn('library', 'GetVersion', {}, () => AppService.GetVersion());
 }
 
-// Immediate update check (Settings → About → Check for Updates). Unlike the
-// silent startup check this always reports an outcome — the framework's
-// update window opens even when already up to date.
+// Settings → About → Check for Updates. The check always reports an outcome
+// in the update dialog (UpdateDialog.svelte), which opens on its 'checking'
+// state. Go owns the state (updatecheck.go); these are its actions.
 export function checkForUpdateNow() {
   return AppService.CheckForUpdateNow();
+}
+
+export function getUpdateState() {
+  return AppService.GetUpdateState();
+}
+
+export function installUpdate() {
+  return AppService.InstallUpdate();
+}
+
+export function cancelUpdate() {
+  return AppService.CancelUpdate();
+}
+
+export function restartForUpdate() {
+  return AppService.RestartForUpdate();
+}
+
+export function skipUpdateVersion() {
+  return AppService.SkipUpdateVersion();
+}
+
+// onUpdateState subscribes to the update dialog's state snapshots; returns
+// the unsubscribe fn.
+export function onUpdateState(callback) {
+  return onEvent('spectra:update-state', callback);
 }
 
 // --- LibraryService -----------------------------------------------------------

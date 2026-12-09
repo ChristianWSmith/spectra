@@ -27,7 +27,18 @@ export function resetCalls() {
 
 // Only the methods the cache tests invoke need real entries; the rest of
 // services.js references them lazily inside function bodies.
-export const AppService = { GetVersion: rec('GetVersion'), SaveWindowSize: rec('SaveWindowSize') };
+export const AppService = {
+  GetVersion: rec('GetVersion'),
+  SaveWindowSize: rec('SaveWindowSize'),
+  // The update dialog's actions (updatecheck.go); GetUpdateState answers the
+  // dialog's mount-time snapshot read.
+  CheckForUpdateNow: rec('CheckForUpdateNow'),
+  GetUpdateState: rec('GetUpdateState'),
+  InstallUpdate: rec('InstallUpdate'),
+  CancelUpdate: rec('CancelUpdate'),
+  RestartForUpdate: rec('RestartForUpdate'),
+  SkipUpdateVersion: rec('SkipUpdateVersion'),
+};
 export const MetricsService = {
   // Library-wide metric definitions (listMetrics — the read-cache tests).
   ListMetrics: rec('ListMetrics'),
