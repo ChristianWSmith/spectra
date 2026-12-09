@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 // probeArm performs the replay-open handshake (GET /api/probe/config).
@@ -189,4 +191,53 @@ func TestProbeSinkExitReportQuits(t *testing.T) {
 		t.Fatal("config with exitAfter > 0 must arm the backstop")
 	}
 	p.backstop.Stop()
+}
+
+func TestProbeNavFromEnv(t *testing.T) {
+	cases := map[string]string{
+		"":                   "",
+		"   ":                "",
+		"/replay/7":          "",
+		"#":                  "",
+		"#/replay/7":         "#/replay/7",
+		"#/replay/7\x01":     "",
+		"#/replay/7?probe=1": "#/replay/7?probe=1",
+	}
+	for in, want := range cases {
+		t.Setenv(probeNavEnv, in)
+		if got := probeNavFromEnv(); got != want {
+			t.Errorf("probeNavFromEnv(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestProbeSinkNavRoute(t *testing.T) {
+	p := newProbeSink(t.TempDir(), 0)
+	p.navHash = "#/replay/7"
+	w := httptest.NewRecorder()
+	p.serve(w, httptest.NewRequest(http.MethodGet, "/api/probe/nav", nil), "nav")
+	if w.Code != http.StatusOK {
+		t.Fatalf("nav status %d", w.Code)
+	}
+	var got map[string]string
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || got["hash"] != "#/replay/7" {
+		t.Fatalf("nav body %q (%v)", w.Body.String(), err)
+	}
+	// The nav route arms nothing: a report is still refused.
+	w = httptest.NewRecorder()
+	p.serve(w, httptest.NewRequest(http.MethodPost, "/api/probe/report", strings.NewReader(`{"matchId":1}`)), "report")
+	if w.Code != http.StatusConflict {
+		t.Fatalf("report after nav only: status %d, want 409", w.Code)
+	}
+}
+
+func TestWindowStartState(t *testing.T) {
+	if windowStartState("1") != application.WindowStateFullscreen {
+		t.Error(`"1" should start fullscreen`)
+	}
+	for _, v := range []string{"", "0", "true", "yes"} {
+		if windowStartState(v) != application.WindowStateNormal {
+			t.Errorf("%q should keep the normal start state", v)
+		}
+	}
 }

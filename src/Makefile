@@ -54,12 +54,15 @@ run: build
 # ?probe=1, autoplays it, and quits by itself SECS seconds after play start
 # (the sink's 'exit' report; a backstop quits at SECS+20 from replay open).
 # The report lands in <dev data dir>/probe/latest.json (and a timestamped copy).
-#   make probe-run MATCH=<match id> [SECS=20] [EXP=noshadow,nofire]
+#   make probe-run MATCH=<match id> [SECS=20] [EXP=noshadow,nofire] [NAV=1] [FULLSCREEN=1]
 #                                            (find ids: make probe-matches; EXP = dev
-#                                            experiment switches, frontend expflags.js)
+#                                            experiment switches, frontend expflags.js;
+#                                            NAV=1 starts on #/?probe=1 and navigates to
+#                                            the replay 2 s after boot, the in-app path;
+#                                            FULLSCREEN=1 starts the window fullscreen)
 probe-run:
 	@test -n "$(MATCH)" || { echo "usage: make probe-run MATCH=<match id> [SECS=20]" >&2; exit 2; }
-	SPECTRA_START_HASH='#/replay/$(MATCH)?probe=1$(if $(EXP),&exp=$(EXP))' SPECTRA_PROBE_EXIT_AFTER='$(or $(SECS),20)' $(MAKE) run
+	SPECTRA_START_HASH='$(if $(NAV),#/?probe=1$(if $(EXP),&exp=$(EXP)),#/replay/$(MATCH)?probe=1$(if $(EXP),&exp=$(EXP)))' SPECTRA_PROBE_NAV='$(if $(NAV),#/replay/$(MATCH))' SPECTRA_WINDOW_FULLSCREEN='$(if $(FULLSCREEN),1)' SPECTRA_PROBE_EXIT_AFTER='$(or $(SECS),20)' $(MAKE) run
 	@echo "probe report: $(APP_DATA)/probe/latest.json"
 
 # probe-matches — the most recent matches in the dev library (id, map, server,

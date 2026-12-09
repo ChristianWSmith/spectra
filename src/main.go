@@ -182,6 +182,7 @@ func main() {
 	// The frame probe's file sink (probesink.go): armed by the frontend's
 	// ?probe=1 handshake; quit wired below once the app exists.
 	probes := newProbeSink(filepath.Join(data.RootDir(), "probe"), probeExitAfterFromEnv())
+	probes.navHash = probeNavFromEnv()
 	assetsHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if p := strings.TrimPrefix(r.URL.Path, "/api/probe/"); p != r.URL.Path {
 			probes.serve(w, r, p)
@@ -352,6 +353,9 @@ func main() {
 		// SPECTRA_START_HASH seeds the initial hash (e.g. '#/?probe=1'
 		// → the frameprobe HUD); unset/malformed → the stock "/".
 		URL: initialURL(os.Getenv("SPECTRA_START_HASH")),
+		// SPECTRA_WINDOW_FULLSCREEN=1 (dev-only repro switch, make probe-run
+		// FULLSCREEN=1) starts the window fullscreen; unset = normal.
+		StartState: windowStartState(os.Getenv("SPECTRA_WINDOW_FULLSCREEN")),
 		// Native file drag-and-drop: the JS runtime only forwards drops
 		// (from elements marked data-file-drop-target) when this flag is on;
 		// we re-emit them as a normal event the frontend subscribes to.
@@ -389,6 +393,16 @@ func webviewUserDataPath() string {
 		return ""
 	}
 	return dir
+}
+
+// windowStartState maps SPECTRA_WINDOW_FULLSCREEN to the window's start state:
+// "1" → fullscreen (the frame-jank repro needs the owner's fullscreen case);
+// anything else → the normal state, exactly as before the switch existed.
+func windowStartState(v string) application.WindowState {
+	if strings.TrimSpace(v) == "1" {
+		return application.WindowStateFullscreen
+	}
+	return application.WindowStateNormal
 }
 
 // initialURL is the window's startup URL: the stock "/" unless
