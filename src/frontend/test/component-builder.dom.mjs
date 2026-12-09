@@ -306,6 +306,13 @@ for (const id of PROFILE_BUILTINS) {
 }
 unmounted();
 
+// Restore to default asks first through the shared ConfirmDialog (its panel
+// renders into the document, so the lookups go through document).
+const rcOpen = () => !!document.querySelector('.cf-actions');
+const rcBtn = (label) => {
+  const bar = document.querySelector('.cf-actions');
+  return bar && [...bar.querySelectorAll('button')].find((b) => b.textContent.trim() === label);
+};
 // --- C. a built-in edited in place (owner ruling 43) ---------------------------
 console.log('C. built-in edited in place; restore to default');
 COMPONENTS = [];
@@ -342,6 +349,30 @@ check('the built-in row shows the edited chip', rowNamed(PLACEHOLDER_ID, '.cb-bu
 check('Restore to default is enabled once edited', q('.cb-restore')?.disabled === false);
 check('no user component was written by an edit', saveCalls.length === 0);
 click(q('.cb-restore'));
+await settle(10);
+check(
+  'restore asks first: the ConfirmDialog names the built-in and the lost changes; nothing is deleted yet',
+  rcOpen() && document.body.textContent.includes('Restore to default?') &&
+    document.body.textContent.includes(`"${PLACEHOLDER_ID}"`) &&
+    document.body.textContent.includes('Your changes will be lost.') && overrideDeleteCalls.length === 0,
+  `open=${rcOpen()} calls=${overrideDeleteCalls.length}`,
+);
+click(rcBtn('Cancel'));
+await settle(10);
+check('cancel dismisses the restore prompt, deletes nothing, and keeps the edit', !rcOpen() && overrideDeleteCalls.length === 0 && !!q('.cb-restore') && q('.cb-restore').disabled === false, `open=${rcOpen()} calls=${overrideDeleteCalls.length}`);
+click(q('.cb-restore'));
+await settle(10);
+document.querySelector('.dlg-panel')?.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+await settle(10);
+check('Escape dismisses the restore prompt and deletes nothing', !rcOpen() && overrideDeleteCalls.length === 0, `open=${rcOpen()} calls=${overrideDeleteCalls.length}`);
+click(q('.cb-restore'));
+await settle(10);
+click(document.querySelector('.dlg-back'));
+await settle(10);
+check('a backdrop click dismisses the restore prompt and deletes nothing', !rcOpen() && overrideDeleteCalls.length === 0, `open=${rcOpen()} calls=${overrideDeleteCalls.length}`);
+click(q('.cb-restore'));
+await settle(10);
+click(rcBtn('Restore'));
 await settle(10);
 check('Restore to default deletes the override', overrideDeleteCalls.length === 1 && overrideDeleteCalls[0] === PLACEHOLDER_ID);
 check('Restore to default brings back the shipped source', q('#cb-source')?.value.includes('<script>') && !q('#cb-source')?.value.includes('EDITED BUILTIN'));
@@ -380,6 +411,8 @@ check(
 );
 check('the Career row shows the edited chip', rowNamed(careerLabel, '.cb-builtins')?.textContent.includes(S.common.chipEdited));
 click(q('.cb-restore'));
+await settle(10);
+click(rcBtn('Restore'));
 await settle(10);
 check('Restore to default deletes the Career override', overrideDeleteCalls.length === 1 && overrideDeleteCalls[0] === CAREER_ID);
 check('Restore to default brings the Career shipped source back', q('#cb-source')?.value === careerShipped);

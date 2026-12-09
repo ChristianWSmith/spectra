@@ -657,7 +657,8 @@
   }
 
   // The one confirmation modal (ConfirmDialog.svelte) gates every metric
-  // delete; cancel, Escape and a backdrop click leave the metric untouched.
+  // delete and every restore to default; cancel, Escape and a backdrop click
+  // leave the metric untouched.
   let confirmDlg = $state(null);
 
   async function removeMetric(m) {
@@ -719,6 +720,12 @@
   // SQL is back in the form, and the metric recomputes with it.
   async function restoreBuiltin() {
     saveError = '';
+    const ok = await confirmDlg?.ask({
+      title: S.builder.restoreConfirmTitle,
+      message: S.fill(S.builder.restoreConfirmMessage, { name: form.name }),
+      confirmLabel: S.builder.restoreConfirmLabel,
+    });
+    if (!ok) return;
     saving = true;
     try {
       const shipped = await restoreBuiltinMetric(form.id);

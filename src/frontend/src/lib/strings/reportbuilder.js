@@ -46,6 +46,9 @@ export const reportbuilder = {
   builtinEditedNote: 'Edited. Restore to default brings back the shipped text.',
   restoreDefault: 'Restore to default',
   restoreTitle: 'Discard your edit and use the shipped text',
+  restoreConfirmTitle: 'Restore to default?',
+  restoreConfirmMessage: 'Restore "{name}" to default? Your changes will be lost.',
+  restoreConfirmLabel: 'Restore',
   pluginImmutable:
     'Plugin templates are read-only — saving one stores a copy of this template as your own.',
   fieldTitle: 'Title',

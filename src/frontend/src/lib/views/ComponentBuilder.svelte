@@ -391,11 +391,17 @@
     }
   }
 
-  // Restore to default: the built-in's edit is deleted and the editor shows
-  // the shipped source again.
+  // Restore to default (asks first, through the same ConfirmDialog as delete):
+  // the built-in's edit is deleted and the editor shows the shipped source again.
   async function restoreDefault() {
     if (!builtin) return;
     actionError = '';
+    const ok = await confirmDlg?.ask({
+      title: S.componentbuilder.restoreConfirmTitle,
+      message: S.fill(S.componentbuilder.restoreConfirmMessage, { name: builtin.id }),
+      confirmLabel: S.componentbuilder.restoreConfirmLabel,
+    });
+    if (!ok) return;
     saving = true;
     try {
       await deleteBuiltinOverride(builtin.id);
