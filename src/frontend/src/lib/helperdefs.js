@@ -36,7 +36,9 @@ import { asTick, entryLoopAround, entryLoopSpan, isSteam, openProfile, replayHas
 import { moneyResetIndexes, pistolRounds, roundEndTick, roundIndexLabel, roundScoreLabel, roundStartTick, scoreThrough, separatorAfter, separatorFlags } from './rounds.js';
 import { eraOf, flipIndexes, sideAtRound, sideInEra, startSideFor, teamKeyAt, winnerTeamKey } from './sideparity.js';
 import { synthTeamName, teamNames, teamClass, roundCutClasses } from './teams.js';
+import { roundPlayRange } from './rounds.js';
 export { econColumns, econValue, gearLoadout, gearLoadoutLines, verdictRanks, entryLoopAround, entryLoopSpan, eraOf, flipIndexes, isKnife, isSteam, lossPips, moneyResetIndexes, roundEndTick, roundIndexLabel, roundScoreLabel, roundStartTick, scoreThrough, separatorAfter, separatorFlags, sideAtRound, sideInEra, startSideFor, synthTeamName, teamKeyAt, teamNames, teamClass, roundCutClasses, winnerTeamKey };
+export { roundPlayRange };
 export { BUY_CLASSES, barRow, bySide, pickPlayer, resolveSide, roundsByNumber, asTick, sideClassOf, playerSideAt, playerTeamClass, round1, fmtInt, fmt1, fmt2, fmtMoney, fmtMs, fmtClock, fmtZeroDash, tickSeconds, normTickRate, roundClock, chatClock, isCounted };
 export { DASH, chatTag } from './fmt.js';
 // Match routes: the match's route, its tab, and the rounds tab opened at a round.

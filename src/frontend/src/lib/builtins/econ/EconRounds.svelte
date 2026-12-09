@@ -9,8 +9,7 @@
   fmtInt,
   fmtMoney,
   separatorFlags,
-  roundStartTick,
-  roundEndTick,
+  roundPlayRange,
   iconURL,
   liveIconManifest,
   roundWinnerName,
@@ -301,9 +300,8 @@
 
   function watchRound(round) {
     if (!round) return;
-    const start = roundStartTick(rounds, round);
-    const end = roundEndTick(rounds, round);
-    openReplay(spectra, context.matchId, { tick: start, loop: entryLoopSpan(start, end), back: origin() });
+    const range = roundPlayRange(rounds, round);
+    openReplay(spectra, context.matchId, { tick: range?.from ?? null, loop: entryLoopSpan(range?.from, range?.to), back: origin() });
   }
 
   const whyText = $derived.by(() => {

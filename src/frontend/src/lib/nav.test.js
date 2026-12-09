@@ -377,6 +377,17 @@ test('entryLoopRange: a range naming no known round → null (loaded rounds gate
   assert.deepEqual(entryLoopRange({ loop: '100,200' }, [{ number: 1 }]), { from: 100, to: 200 });
 });
 
+test('entryLoopRange: a whole-round play range survives the span gate', () => {
+  // The round play range (rounds.roundPlayRange) runs past the round's own end
+  // into the dead time before the next start: the gate lets it through.
+  const rounds = [
+    { number: 1, startTick: 400, endTick: 30000 },
+    { number: 2, startTick: 30500, endTick: 60000 },
+  ];
+  assert.deepEqual(entryLoopRange({ loop: '400,30499' }, rounds), { from: 400, to: 30499 });
+  assert.deepEqual(entryLoopRange({ loop: '30500,60000' }, rounds), { from: 30500, to: 60000 });
+});
+
 test('entryLoopRange: independent of the entry seek priority', () => {
   // ?tick= decides WHERE the replay starts (the round scope decides
   // nothing — feed filter only); the loop range is a separate promise
