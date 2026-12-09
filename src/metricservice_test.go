@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -120,14 +121,10 @@ func TestSaveMetricShortNameCap(t *testing.T) {
 	t.Cleanup(func() { _ = st.Close() })
 	svc := &MetricsService{st: st}
 
+	// The name is a fixed, rule-conforming one: the short label is the field under test.
 	base := func(short string) models.MetricRow {
 		return models.MetricRow{
-			Name: "cap_" + strings.Map(func(r rune) rune {
-				if r == ' ' || r == '%' {
-					return '_'
-				}
-				return r
-			}, short),
+			Name: "cap_short",
 			Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE match_id = :match_id", Format: "int",
 			Origin: "user", ShortName: short,
 		}
@@ -137,9 +134,7 @@ func TestSaveMetricShortNameCap(t *testing.T) {
 	// characters round-trip.
 	for _, short := range []string{"", "Trade%", strings.Repeat("a", 30)} {
 		m := base(short)
-		if short == "" {
-			m.Name = "cap_empty"
-		}
+		m.Name = fmt.Sprintf("cap_short_%d", len(short))
 		saved, err := svc.SaveMetric(m)
 		if err != nil {
 			t.Errorf("SaveMetric(short=%q): %v (empty and thirty characters must save)", short, err)
@@ -152,7 +147,9 @@ func TestSaveMetricShortNameCap(t *testing.T) {
 
 	// Rune count, not byte count: thirty multibyte characters pass (60
 	// bytes), thirty-one fail — a byte cap would answer the opposite way.
-	if _, err := svc.SaveMetric(base(strings.Repeat("σ", 30))); err != nil {
+	multi := base(strings.Repeat("σ", 30))
+	multi.Name = "cap_thirty_multibyte"
+	if _, err := svc.SaveMetric(multi); err != nil {
 		t.Errorf("thirty multibyte characters rejected: %v (the cap counts runes)", err)
 	}
 	over := base(strings.Repeat("σ", 31))
@@ -442,5 +439,25 @@ func TestListMetricsPageArity(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s filter %q: err = %v, want the store's %s", tc.slot, tc.word, err, tc.want)
 		}
+	}
+}
+
+// TestSaveMetricNameRule pins that a save refuses a name the bundle would refuse: the one name
+// rule (metrics.MetricNamePattern) is what a manifest checks too.
+func TestSaveMetricNameRule(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "metricname.db"))
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	svc := &MetricsService{st: st}
+	expr := "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE match_id = :match_id"
+	for _, bad := range []string{"My Metric", "Caps_Name", "-leading", "has.dot", strings.Repeat("a", 65)} {
+		if _, err := svc.SaveMetric(models.MetricRow{Name: bad, Title: "t", Expr: expr, Format: "int", Origin: "user"}); err == nil {
+			t.Errorf("SaveMetric(%q) succeeded, want the name rule to refuse it", bad)
+		}
+	}
+	if _, err := svc.SaveMetric(models.MetricRow{Name: "my_metric-2", Title: "t", Expr: expr, Format: "int", Origin: "user"}); err != nil {
+		t.Errorf("SaveMetric(my_metric-2): %v", err)
 	}
 }

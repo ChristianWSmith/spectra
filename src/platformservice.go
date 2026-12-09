@@ -630,8 +630,8 @@ func renderTemplateDoc(st *store.Store, tpl report.Template, matchID int64, stea
 // install; plugin rows belong to their own bundle), so the frontend never
 // decides what goes in. The composed bytes are validated exactly like an
 // incoming bundle: plugin.ValidateManifest (id slug, name, version, metric
-// names/exprs/scopes, template ids/scope/format/body) plus the metrics
-// engine's Validate on every expression — a failure is returned verbatim
+// names/exprs/scopes, template ids/scope/format/body) plus the shared metric
+// gate on every expression — a failure is returned verbatim
 // through errText. version defaults to 1.0.0. hash stays EMPTY on purpose:
 // a single file hashes to its own bytes, so a pin it carried could never
 // match ComputeBundleHash and every install would fail on a mismatch.
@@ -733,13 +733,11 @@ func (s *PlatformService) BuildPluginBundle(name, version string, metricIDs []in
 		man.Components = append(man.Components, plugin.ComponentDef{Name: row.Name, Source: row.Source})
 	}
 
-	// The metrics engine's full grammar check — the same pass
-	// plugin.Manager.Install runs on an incoming bundle, so a plugin that
-	// would fail to install can never be written out.
-	for _, d := range man.Metrics {
-		if pe := metrics.Validate(d.Expr); pe != nil {
-			return "", fmt.Errorf("metric %q: %s", d.Name, pe.Message)
-		}
+	// The metrics gate — the same pass plugin.Manager.Install runs on an
+	// incoming bundle, so a plugin that would fail to install can never be
+	// written out.
+	if _, err := plugin.CheckMetrics(man, metrics.BuiltinLookup(s.st)); err != nil {
+		return "", err
 	}
 	data, err := json.MarshalIndent(man, "", "  ")
 	if err != nil {

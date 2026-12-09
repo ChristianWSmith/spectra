@@ -6,9 +6,9 @@
 // bundles; installs are user-driven, never auto-updated.
 //
 // Manifest metrics get only a structural sanity check here (name + expr
-// non-empty); full expression validation belongs to the metrics engine
-// when the metric is previewed/used (no cross-service dependency on
-// internal/metrics — the plugin metric call budget lives there).
+// non-empty). The full expression gate is metrics.CheckBundle, run by
+// CheckMetrics at bundle composition and at install/enable: the same gate a
+// save passes, so a bundle refuses exactly what a save refuses.
 package plugin
 
 import (
@@ -21,6 +21,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/ChristianWSmith/spectra/internal/metrics"
 )
 
 // ManifestName is the bundle manifest file name.
@@ -37,9 +39,9 @@ var slugRe = regexp.MustCompile(`^[a-z0-9-]{2,40}$`)
 // it so a saved template never needs re-shaping to be bundled later.
 func ValidSlug(s string) bool { return slugRe.MatchString(s) }
 
-// metricNameRe is looser than slugRe: metric names are column keys, so
-// snake_case (and a 64-char ceiling) is allowed.
-var metricNameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
+// MaxComponentName is the longest component name in characters (runes). A user save
+// (componentservice) and a bundle's manifest check both read it, so the two cannot disagree.
+const MaxComponentName = 60
 
 // allowedCapabilities is the v1 capability whitelist (metrics + report
 // templates only). Manifests parsed into a raw map must
@@ -132,8 +134,8 @@ func ValidateManifest(data []byte) (Manifest, error) {
 		return Manifest{}, fmt.Errorf("plugin %q: version is required", m.ID)
 	}
 	for i, d := range m.Metrics {
-		if !metricNameRe.MatchString(d.Name) {
-			return Manifest{}, fmt.Errorf("plugin %q: metrics[%d] name %q must match %s", m.ID, i, d.Name, metricNameRe.String())
+		if !metrics.ValidMetricName(d.Name) {
+			return Manifest{}, fmt.Errorf("plugin %q: metrics[%d] name %q must match %s", m.ID, i, d.Name, metrics.MetricNamePattern)
 		}
 		// Structural sanity only — the metrics engine fully validates the
 		// expression when the metric is previewed/used (documented above).
@@ -158,8 +160,8 @@ func ValidateManifest(data []byte) (Manifest, error) {
 		if name == "" {
 			return Manifest{}, fmt.Errorf("plugin %q: components[%d] has no name", m.ID, i)
 		}
-		if len([]rune(name)) > 60 {
-			return Manifest{}, fmt.Errorf("plugin %q: components[%d] name %q is longer than 60 characters", m.ID, i, name)
+		if len([]rune(name)) > MaxComponentName {
+			return Manifest{}, fmt.Errorf("plugin %q: components[%d] name %q is longer than %d characters", m.ID, i, name, MaxComponentName)
 		}
 		if seen[name] {
 			return Manifest{}, fmt.Errorf("plugin %q: component %q is listed twice", m.ID, name)

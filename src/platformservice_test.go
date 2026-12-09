@@ -592,8 +592,8 @@ func TestBuildPluginBundle(t *testing.T) {
 		man.ReportTpls[0].Body != "map={{.Match.Map}}" || man.ReportTpls[0].Scope != "match" {
 		t.Errorf("inlined templates = %+v, want the one stored user template", man.ReportTpls)
 	}
-	if pe := metrics.Validate(man.Metrics[0].Expr); pe != nil {
-		t.Errorf("inlined expression fails the engine: %s", pe.Message)
+	if _, err := plugin.CheckMetrics(man, metrics.BuiltinLookup(st)); err != nil {
+		t.Errorf("inlined expression fails the metric gate: %v", err)
 	}
 
 	// The composed file installs back cleanly (the save dialog's payload
@@ -743,4 +743,118 @@ func pluginMetricCount(st *store.Store, pluginID string) (int, error) {
 		}
 	}
 	return n, nil
+}
+
+// TestBundleSharedGate pins that a bundle validates what save accepts: a user copy of a built-in
+// saves, bundles and installs (its metric() reads a built-in, which ships with the app); a macro
+// metric bundles and installs with its expanded run form stored; a metric that reads a metric the
+// bundle carries bundles and installs, with the dependency edge; a metric that reads an unbundled
+// user metric is refused with the message that names the fix.
+func TestBundleSharedGate(t *testing.T) {
+	useTempXDG(t)
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	defer func() { _ = st.Close() }()
+	svc := &PlatformService{st: st}
+	msvc := &MetricsService{st: st}
+
+	// installComposed writes a composed bundle to disk and installs it through the service.
+	installComposed := func(t *testing.T, out string) {
+		t.Helper()
+		mp := filepath.Join(t.TempDir(), plugin.ManifestName)
+		if err := os.WriteFile(mp, []byte(out), 0o644); err != nil {
+			t.Fatalf("write composed manifest: %v", err)
+		}
+		if _, err := svc.InstallPlugin(mp); err != nil {
+			t.Fatalf("InstallPlugin(composed): %v", err)
+		}
+	}
+
+	// (a) A user copy of the built-in career_adr: the same statement, a new name.
+	builtin, err := st.GetMetricByName("career_adr")
+	if err != nil {
+		t.Fatalf("GetMetricByName(career_adr): %v", err)
+	}
+	copyRow, err := msvc.SaveMetric(models.MetricRow{
+		Name: "career_adr_2", Title: "Career ADR 2", Expr: builtin.Expr, Format: builtin.Format, Origin: "user",
+	})
+	if err != nil {
+		t.Fatalf("SaveMetric(user copy of career_adr): %v", err)
+	}
+	out, err := svc.BuildPluginBundle("Career Copy", "", []int64{copyRow.ID}, nil, nil)
+	if err != nil {
+		t.Fatalf("BuildPluginBundle(user copy of career_adr): %v", err)
+	}
+	installComposed(t, out)
+	if n, err := pluginMetricCount(st, "career-copy"); err != nil || n != 1 {
+		t.Fatalf("installed metric rows = %d, %v, want 1", n, err)
+	}
+	installed, err := st.GetMetricByName("career_adr_2")
+	if err != nil {
+		t.Fatalf("GetMetricByName(career_adr_2): %v", err)
+	}
+	if installed.Origin != "plugin" || installed.RunExpr == "" || strings.Contains(installed.RunExpr, "{{") {
+		t.Errorf("installed career_adr_2 = origin %q, run form %q; want a plugin row carrying the expanded statement",
+			installed.Origin, installed.RunExpr)
+	}
+
+	// (b) A user metric using a macro bundles and installs; its run form is the expansion.
+	macro, err := msvc.SaveMetric(models.MetricRow{
+		Name: "kills_macro", Title: "Kills", Expr: "WITH {{KILLS_CTE}} SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM k WHERE match_id = :match_id",
+		Format: "int", Origin: "user",
+	})
+	if err != nil {
+		t.Fatalf("SaveMetric(macro): %v", err)
+	}
+	out, err = svc.BuildPluginBundle("Macro Plugin", "", []int64{macro.ID}, nil, nil)
+	if err != nil {
+		t.Fatalf("BuildPluginBundle(macro metric): %v", err)
+	}
+	installComposed(t, out)
+	if got, err := st.GetMetricByName("kills_macro"); err != nil || strings.Contains(got.RunExpr, "{{") || got.RunExpr == "" {
+		t.Errorf("installed kills_macro run form = %q, %v; want the expanded statement", got.RunExpr, err)
+	}
+
+	// (c) A metric reading a metric the bundle carries bundles and installs; reading an unbundled
+	// user metric is refused, and the message names the fix.
+	base, err := msvc.SaveMetric(models.MetricRow{
+		Name: "chain_base", Title: "Chain base", Format: "int", Origin: "user",
+		Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE match_id = :match_id",
+	})
+	if err != nil {
+		t.Fatalf("SaveMetric(chain_base): %v", err)
+	}
+	top, err := msvc.SaveMetric(models.MetricRow{
+		Name: "chain_top", Title: "Chain top", Format: "int", Origin: "user",
+		Expr: "SELECT subject_key, dim, value + 1 AS value FROM metric('chain_base') WHERE :match_id > 0",
+	})
+	if err != nil {
+		t.Fatalf("SaveMetric(chain_top): %v", err)
+	}
+	_, err = svc.BuildPluginBundle("Chain", "", []int64{top.ID}, nil, nil)
+	if err == nil || !strings.Contains(err.Error(), `reads metric "chain_base"`) ||
+		!strings.Contains(err.Error(), "include that metric in the plugin") {
+		t.Fatalf("BuildPluginBundle(top without base) = %v, want the include-that-metric message", err)
+	}
+	out, err = svc.BuildPluginBundle("Chain", "", []int64{top.ID, base.ID}, nil, nil)
+	if err != nil {
+		t.Fatalf("BuildPluginBundle(top with base): %v", err)
+	}
+	installComposed(t, out)
+	if n, err := pluginMetricCount(st, "chain"); err != nil || n != 2 {
+		t.Fatalf("installed chain rows = %d, %v, want 2", n, err)
+	}
+	deps, err := st.MetricDependents("chain_base")
+	if err != nil {
+		t.Fatalf("MetricDependents: %v", err)
+	}
+	var reads bool
+	for _, d := range deps {
+		reads = reads || d.Name == "chain_top"
+	}
+	if !reads {
+		t.Errorf("chain_top is not a dependent of chain_base after install (deps = %+v)", deps)
+	}
 }

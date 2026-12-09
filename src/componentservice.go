@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/ChristianWSmith/spectra/internal/plugin"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
@@ -23,9 +24,6 @@ import (
 type ComponentService struct {
 	st *store.Store
 }
-
-// maxComponentName bounds a component's name (it is a label in lists).
-const maxComponentName = 60
 
 // Component is one stored user component (the frontend contract).
 type Component struct {
@@ -55,8 +53,8 @@ func validComponentName(name string) (string, error) {
 	if name == "" {
 		return "", fmt.Errorf("a component needs a name")
 	}
-	if len([]rune(name)) > maxComponentName {
-		return "", fmt.Errorf("a component name can be at most %d characters", maxComponentName)
+	if len([]rune(name)) > plugin.MaxComponentName {
+		return "", fmt.Errorf("a component name can be at most %d characters", plugin.MaxComponentName)
 	}
 	return name, nil
 }
