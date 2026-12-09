@@ -386,9 +386,9 @@ let root = await mountPanel({ source: panels.ECONOMY_SOURCE, context: CTX, props
 const labelOf = (c) => text(c.querySelector('.field-label')).replace(/computed|inferred/g, '').trim();
 const cardBy = (label) => [...root.querySelectorAll('.stat-cell')].find((c) => labelOf(c) === label);
 const cardVal = (label) => text(cardBy(label)?.querySelector('.stat-value'));
-check('overview cards, in order: every buy class, then favourite and underdog win rates',
+check('overview cards, in order: every buy class, then favourite, underdog and even win rates',
   [...root.querySelectorAll('.stat-cell')].map(labelOf).join('|') ===
-    'Pistol|Eco|Hero|Force|Full buy|Favorite win %|Underdog win %',
+    'Pistol|Eco|Hero|Force|Full buy|Favorite win %|Underdog win %|Even win %',
   [...root.querySelectorAll('.stat-cell')].map(labelOf).join('|'));
 check('pistol: the stored team win rate per team in the class (Alpha 100%, Charlie 0%)',
   cardVal('Pistol').startsWith('Alpha Squad Win % 100%') && cardVal('Pistol').includes('team_Charlie Win % 0%'), cardVal('Pistol'));
@@ -407,6 +407,9 @@ check('favorite win rate: each team’s wins as favourite over its favourite rou
   cardVal('Favorite win %') === 'Alpha Squad Win % 100% team_Charlie Win % 100%', cardVal('Favorite win %'));
 check('underdog win rate: each team’s wins as underdog over its underdog rounds (Alpha 0 of 1, Charlie 0 of 1)',
   cardVal('Underdog win %') === 'Alpha Squad Win % 0% team_Charlie Win % 0%', cardVal('Underdog win %'));
+// Rounds 3 and 4 are even buys (force v force, full v full): each team won one of its two even rounds.
+check('even win rate: each team’s wins over its even rounds (Alpha 1 of 2, Charlie 1 of 2)',
+  cardVal('Even win %') === 'Alpha Squad Win % 50% team_Charlie Win % 50%', cardVal('Even win %'));
 check('the overview cards are computed (the tooltip says so); none is inferred',
   root.querySelectorAll('.stat-cell .badge-inferred').length === 0 && /^Formula: /.test(cardBy('Favorite win %')?.getAttribute('title') || ''),
   JSON.stringify([...root.querySelectorAll('.stat-cell')].map((c) => c.getAttribute('title'))));
@@ -590,7 +593,7 @@ instance = mount(Harness, { target, props: { source: panels.ECONOMY_SOURCE, cont
 // The panel compiles before it mounts (the reads it starts stay held): wait for the compile, not the reads.
 await sleep();
 flushSync();
-check('first paint: the economy cards draw before any read has settled', target.querySelectorAll('.stat-cell').length === 7, String(target.querySelectorAll('.stat-cell').length));
+check('first paint: the economy cards draw before any read has settled', target.querySelectorAll('.stat-cell').length === 8, String(target.querySelectorAll('.stat-cell').length));
 check('first paint: no load-busy class on the frame while its reads are in flight', document.querySelectorAll('.load-busy').length === 0);
 check('first paint: a pending marker stands where each value will be', target.querySelectorAll('.pending-dot').length > 0, String(target.querySelectorAll('.pending-dot').length));
 check('first paint: the rounds table has no rows yet (its frame is there, its rows are not)', tableRows(target).length === 0);

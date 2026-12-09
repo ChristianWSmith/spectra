@@ -44,6 +44,7 @@ var schemaFragments = []struct {
 	{roundTeamWinsPlaceholder, roundTeamWinsSQL},
 	{disconnectJoinPlaceholder, disconnectJoinSQL},
 	{buyClassRoundsPlaceholder, buyClassRoundsCTE},
+	{buyRoleRoundsPlaceholder, buyRoleRoundsCTE},
 }
 
 // spliceFragments replaces every fragment placeholder in a seed text with the

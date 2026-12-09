@@ -220,6 +220,7 @@ const HINT_KEYS = {
   'economy.cardBuyDoc': 'a card formula tooltip — the economy card’s definition on hover',
   'economy.cardFavoriteWinDoc': 'a card formula tooltip — the economy card’s definition on hover',
   'economy.cardUnderdogWinDoc': 'a card formula tooltip — the economy card’s definition on hover',
+  'economy.cardEvenWinDoc': 'a card formula tooltip — the economy card’s definition on hover',
   // content notices: each line is an in-place note under the panel title, saying what the
   // unsupported content affects and whether a Spectra update or a CS2 data read clears it
   'match.contentMapUnsupported': 'an in-place note under the content panel — the effect of an unsupported map',

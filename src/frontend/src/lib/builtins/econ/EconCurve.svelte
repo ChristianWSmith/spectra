@@ -283,7 +283,7 @@
             {#if mark(r) === '✓'}<span class="codicon codicon-check"></span>{:else if mark(r) === '✗'}<span
                 class="codicon codicon-error"
               ></span>{:else if mark(r) === '='}<span class="codicon codicon-grabber"></span>{:else}<span
-                class="codicon codicon-circle-small"
+                class="codicon codicon-question"
               ></span>{/if}
           </span>
         </button>
@@ -293,8 +293,7 @@
       <span class="econ-strip-key"><span class="codicon codicon-check"></span> {S.economy.stripFavorite}</span>
       <span class="econ-strip-key"><span class="codicon codicon-error"></span> {S.economy.stripUpset}</span>
       <span class="econ-strip-key"><span class="codicon codicon-grabber"></span> {S.economy.stripEven}</span>
-      <span class="econ-strip-key"><span class="codicon codicon-circle-small"></span> {S.economy.stripNoVerdict}</span>
-      <span class="econ-strip-key">{S.common.roundCutKey}</span>
+      <span class="econ-strip-key"><span class="codicon codicon-question"></span> {S.economy.stripNoVerdict}</span>
     </p>
   {/if}
 </div>
