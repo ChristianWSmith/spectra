@@ -245,6 +245,9 @@ for (const rel of [
   // helper and the per-slot decision it composes — pure, no I/O.
   'encounterwindows.js',
   'teamhide.js',
+  // Identity-preserving card and stats reuse (Replay's cardColumns and
+  // statsBySteam): pure, no I/O.
+  'reuse.js',
 ]) {
   writeFileSync(join(dir, 'replay', rel), readFileSync(join('src/lib/replay', rel), 'utf8'));
 }

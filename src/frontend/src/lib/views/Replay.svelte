@@ -94,6 +94,7 @@
   import { progressive } from '../progressive.js';
   import { loadIconManifest, preloadIcons } from '../replay/icons.js';
   import { frameProbe, probeTimed } from '../replay/frameprobe.js';
+  import { reuseIfEqual, mapsShallowEqual } from '../replay/reuse.js';
   import {
     AUDIO_VOL_DEFAULT,
     FOOTSTEPS_VOL_DEFAULT,
@@ -1573,13 +1574,22 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // derived — it must outlive individual evaluations — and the derived
   // still returns a fresh Map every evaluation, so every card re-renders.
   const statsCursor = createLiveStatsCursor();
+  // The last emitted Map is kept (plain, not reactive): a rebuild whose
+  // content is unchanged returns THE SAME Map, so the cards that read a
+  // steam's stats keep their prop identity on frames the stats did not move.
+  let statsPrev = null;
   const statsBySteam = $derived(
-    probeTimed('derive.statsBySteam', () => liveStatsIncremental(statsCursor, drawNorm, {
+    probeTimed('derive.statsBySteam', () => {
+      const next = liveStatsIncremental(statsCursor, drawNorm, {
       rounds,
       tick: uiTick,
       sideAt: sideAtTick,
       steamIds: players.map((p) => (p && p.steamId != null ? String(p.steamId) : '')),
-    })),
+      });
+      if (mapsShallowEqual(statsPrev, next)) return statsPrev;
+      statsPrev = next;
+      return next;
+    }),
   );
 
   // The renderer's speaking callback — STABLE identity (the renderer
@@ -1713,6 +1723,10 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // TeamColumn's keyed each-block simply renders one card fewer (and one
   // more on a reconnect) — no placeholder card, no unmounted-then-
   // remounted row.
+  // cardCache — the last card object per slot (plain, not reactive). A card
+  // rebuilt with the same content comes back as the SAME object (reuseIfEqual),
+  // so TeamColumn's each-block keeps every unchanged card's item identity.
+  const cardCache = new Map();
   const cardColumns = $derived.by(() => probeTimed('derive.cardColumns', () => {
     const frame = uiFrame;
     const tick = uiTick;
@@ -1742,7 +1756,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
           // nor DEAD.
           const sampled = (firstPayloadFrame[slot] ?? -1) >= 0 && frame >= firstPayloadFrame[slot];
           const sid = p.steamId != null ? String(p.steamId) : '';
-          return {
+          const card = reuseIfEqual(cardCache.get(slot), {
             player: players[slot] || {},
             playerColor: colorHexOf(p.color),
             speaking: sid && speakIdx ? speakingAt(speakIdx, sid, tick) : false,
@@ -1774,7 +1788,9 @@ import { copyText as copyClipboard } from '../clipboard.js';
             // Card click → follow/release that slot (the stable-closure
             // handler above — TeamColumn spreads it through).
             onFollow: followHandlerFor(slot),
-          };
+          });
+          cardCache.set(slot, card);
+          return card;
         });
     return { left: build(cardGroups.left, 'left'), right: build(cardGroups.right, 'right') };
   }));
