@@ -93,10 +93,10 @@ export const LANDMARK_KINDS = [
 
 // DRAW_KINDS: the typed kinds the replay world layers draw — positioned
 // anchors (kills, damage, grenades, bomb incl. the dropped-C4 evidence
-// rows) plus round_end and round_start (the round-cut inputs: a kill
-// stamped round N can land AFTER round N's round_end, e.g. the C4
-// detonation kill, so the NEXT round's start terminates it — the rows
-// are STORED for that rule and never drawn as world markers). Fetched
+// rows) plus round_end and round_start (a kill stamped round N can land
+// AFTER round N's win, e.g. the C4 detonation kill, so the NEXT round's
+// start terminates it — the rows are STORED for that rule and never drawn
+// as world markers; the win itself is never a cut). Fetched
 // once per match, unfiltered by category chips: the map always shows the
 // full spatial context, while the LIST and the scrubber's event markers
 // follow the enabled categories.
@@ -428,8 +428,9 @@ export function scrubberMarkerClass(bucket) {
 // themselves (Replay's markers pass 1, unconditional — the owner's
 // ruling), so 'start' stays the bucket vocabulary and the class pass 1
 // emits (scrubberMarkerClass 'tall'), never a second tick source.
-// round_end buckets to 'round' — the round-cut input only; the round-win
-// tick was removed from the scrubber (scrubberMarkerClass 'round' → '').
+// round_end buckets to 'round' — an event row only, never a cut; the
+// round-win tick was removed from the scrubber (scrubberMarkerClass
+// 'round' → '').
 // The plant/defuse ATTEMPT lifecycle buckets into its OWN four buckets
 // (plant_begin/plant_abort/defuse_start/defuse_abort): they are neither
 // 'plant'/'defuse' (those feed the planted-C4 beep scheduler and the
@@ -670,11 +671,9 @@ export function killRoleFor(catIds) {
 
 // --- Normalization -----------------------------------------------------------
 
-// roundsByNumber builds the counted-round lookup from a GetRounds array
-// (Replay already loads rounds for its jump selector).
-export function roundsByNumber(rounds) {
-  return new Map((rounds || []).map((r) => [r.number, r]));
-}
+// roundsByNumber lives in rounds.js (the one home); re-exported so the
+// landmark callers and the helper surface keep their import path.
+export { roundsByNumber } from '../rounds.js';
 
 // normalizeEvent converts one typed EventRow into a landmark row.
 // opts.roundsByNumber + the category's countedOnly rule drop knife /

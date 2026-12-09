@@ -1,5 +1,6 @@
 // Tests for the canonical bomb lifecycle module (lib/replay/bomb.js):
-// the planted-C4 visibility rule (round-end cleanup — item 13), the
+// the planted-C4 visibility rule (its own blast or defuse, capped by the
+// next round's start), the
 // dropped-C4 reconstruction rule (evidence → position at a tick) and
 // the plant/defuse ATTEMPT lifecycle (begin → completion | abort |
 // round end — the one visibility rule behind the renderer's progress
@@ -41,83 +42,74 @@ test('a same-round detonation ends the marker (the original rule)', () => {
   assert.equal(bombEndTick(p, 64, [boom], [], []), 1600);
 });
 
-test('ROUND END ends the marker — a round that resolves before the bomb does', () => {
-  // The item-13 fix: defused / decided rounds used to keep the C4
-  // marker up to the full 40s after the round was already over.
+test('a defuse ends the marker', () => {
   const p = plant(1000);
   const defuse = { kind: 'bomb_defuse', tick: 1500, round: 7 };
-  const end = roundEnd(1504);
-  assert.equal(bombEndTick(p, 64, [], [defuse], [end]), 1500);
-  // Even with no defuse/explode rows the round end alone cleans up.
-  assert.equal(bombEndTick(p, 64, [], [], [end]), 1504);
+  assert.equal(bombEndTick(p, 64, [], [defuse], []), 1500);
+});
+
+test('the round WIN is not a terminator: a C4 still ticking after the win runs to its own blast', () => {
+  // Owner ruling: winning is an event inside the round. A Ts round the
+  // last CT dies in, with the bomb planted, keeps the C4 on the map and
+  // it explodes after the win. The explosion (41 s) is its real end.
+  const p = plant(1000);
+  const boom = { kind: 'bomb_explode', tick: 1000 + 2624, round: 7 };
+  assert.equal(bombEndTick(p, 64, [boom], [], []), 1000 + 2624);
+  // Without the explosion row the 40 s timer still bounds it (no next round).
+  assert.equal(bombEndTick(p, 64, [], [], []), 1000 + 40 * 64);
 });
 
 test('terminators from ANOTHER round or before the plant are ignored', () => {
   const p = plant(1000);
-  const otherRoundEnd = roundEnd(1200, 6);
-  const earlierEnd = roundEnd(900, 7);
   const otherRoundBoom = { kind: 'bomb_explode', tick: 1300, round: 8 };
-  assert.equal(
-    bombEndTick(p, 64, [otherRoundBoom], [], [otherRoundEnd, earlierEnd]),
-    1000 + 40 * 64,
-  );
+  const earlierBoom = { kind: 'bomb_explode', tick: 900, round: 7 };
+  assert.equal(bombEndTick(p, 64, [otherRoundBoom, earlierBoom], [], []), 1000 + 40 * 64);
 });
 
 test('the EARLIEST same-round terminator wins', () => {
   const p = plant(1000);
   const boom = { kind: 'bomb_explode', tick: 2000, round: 7 };
   const defuse = { kind: 'bomb_defuse', tick: 1400, round: 7 };
-  const end = roundEnd(1402);
-  assert.equal(bombEndTick(p, 64, [boom], [defuse], [end]), 1400);
+  assert.equal(bombEndTick(p, 64, [boom], [defuse], []), 1400);
 });
 
-// --- the round_start terminator (the death-X fix's second cutoff) -----------
-// Commit 5b21c4f gave the death markers a round_start terminator and
-// 5dc0f93 made the X vanish AT it; the planted C4 had the same leak
-// through its own missing terminator.
+// --- the next round's start caps the marker ----------------------------------
+// The death-X fix's second cutoff: the planted C4 ends at the next round's
+// first tick (the round owns every tick before it), never at the win.
 
-test('the NEXT round\'s start ends the marker — even with NO round_end loaded', () => {
-  // The leak: a plant with no same-round round_end in the loaded rows
-  // (truncated feed, or the round_end that PRECEDES the plant) used to
-  // ride the 40 s fallback into the next round's frames.
+test('the NEXT round\'s start ends the marker — even with NO terminator row loaded', () => {
   const p = plant(1000);
-  assert.equal(bombEndTick(p, 64, [], [], [], [roundStart(1500)]), 1500);
-  // The same rule beside a round_end: the EARLIER cutoff wins (the
-  // round ends first here)…
-  assert.equal(bombEndTick(p, 64, [], [], [roundEnd(1400)], [roundStart(1500)]), 1400);
-  // …and a round_end AFTER the next round's start (a round stamped past
-  // its own end) never wins over the earlier start.
-  assert.equal(bombEndTick(p, 64, [], [], [roundEnd(1700)], [roundStart(1500)]), 1500);
+  assert.equal(bombEndTick(p, 64, [], [], [roundStart(1500)]), 1500);
 });
 
-test('a plant stamped AT/AFTER its own round_end dies with the next round_start', () => {
-  // The golden-demo shape the death-X fix verified: the round's round_end
-  // lands BEFORE the plant tick, so it is no terminator at all (the
-  // "before the plant — ignored" rule) and only the next round's start
-  // can clean the marker up.
-  const late = plant(1600); // round_end at 1504 is before the plant
-  assert.equal(
-    bombEndTick(late, 64, [], [], [roundEnd(1504)], [roundStart(1700)]),
-    1700,
-  );
-  // A plant stamped ON its round_end tick is terminated AT that very tick
-  // (the marker still draws on the plant's own tick — the draw path's
-  // `tick !== l.tick` — and is gone from the next tick on).
-  const onEnd = plant(1504);
-  assert.equal(bombEndTick(onEnd, 64, [], [], [roundEnd(1504)], [roundStart(1700)]), 1504);
+test('the next round start is an earlier cut than the blast row', () => {
+  // A round start before the scheduled explosion cuts the marker there.
+  const p = plant(1000);
+  const boom = { kind: 'bomb_explode', tick: 2000, round: 7 };
+  assert.equal(bombEndTick(p, 64, [boom], [], [roundStart(1500)]), 1500);
 });
 
-test('round_start cutoffs respect the 40 s fallback ceiling', () => {
+test('a plant stamped after the round won dies with the next round_start', () => {
+  // The golden-demo shape: a plant lands past its round's last tick
+  // (the round was won earlier); only the next round's start can cut it.
+  const late = plant(1600);
+  assert.equal(bombEndTick(late, 64, [], [], [roundStart(1700)]), 1700);
+  // A plant stamped ON a round_start tick is that round's own start: it
+  // cannot cut a bomb it contains.
+  const onStart = plant(1500);
+  assert.equal(bombEndTick(onStart, 64, [], [], [roundStart(1500)]), 1500 + 40 * 64);
+});
+
+test('the next round start respects the 40 s fallback ceiling', () => {
   const p = plant(1000);
   const ceiling = 1000 + 40 * 64;
   // A round start EARLIER than the fallback wins — it is a real cutoff.
-  assert.equal(bombEndTick(p, 64, [], [], [], [roundStart(1200)]), 1200);
+  assert.equal(bombEndTick(p, 64, [], [], [roundStart(1200)]), 1200);
   // A round start BEYOND the fallback never LENGTHENS the window: the
   // 40 s C4 timer is the hard fallback, in both directions.
-  assert.equal(bombEndTick(p, 64, [], [], [], [roundStart(4000)]), ceiling);
-  // Same rule as the other terminator lists: starts at/before the plant
-  // (the plant round's own start) are ignored.
-  assert.equal(bombEndTick(p, 64, [], [], [], [roundStart(1000, 7), roundStart(900, 6)]), ceiling);
+  assert.equal(bombEndTick(p, 64, [], [], [roundStart(4000)]), ceiling);
+  // Starts at/before the plant (the plant round's own start) are ignored.
+  assert.equal(bombEndTick(p, 64, [], [], [roundStart(1000, 7), roundStart(900, 6)]), ceiling);
 });
 
 // --- the 40 s fallback vs REAL terminator rows ------------------------------
@@ -134,14 +126,10 @@ test('a terminator BEYOND the 40 s fallback wins — the 41 s recorded plant→b
   // explode 16892).
   const p = plant(1000);
   const boom = { kind: 'bomb_explode', tick: 1000 + 2624, round: 7 };
-  const end = roundEnd(1000 + 2624, 7);
-  assert.equal(bombEndTick(p, 64, [boom], [], [end]), 1000 + 2624);
+  assert.equal(bombEndTick(p, 64, [boom], [], []), 1000 + 2624);
   // The next round's start still only SHORTENS (never lengthens) — the
   // marker dies at the blast, not a tick past it.
-  assert.equal(
-    bombEndTick(p, 64, [boom], [], [end], [roundStart(1000 + 2624 + 64)]),
-    1000 + 2624,
-  );
+  assert.equal(bombEndTick(p, 64, [boom], [], [roundStart(1000 + 2624 + 64)]), 1000 + 2624);
   // …and with NO terminator rows loaded the 40 s fallback still bounds
   // the marker (the rule the cap used to enforce everywhere).
   assert.equal(bombEndTick(p, 64, [], [], []), 1000 + 40 * 64);
@@ -151,12 +139,12 @@ test('a terminator BEYOND the 40 s fallback wins — the 41 s recorded plant→b
 
 test('no drop evidence → unknown (carried from spawn / planted directly)', () => {
   assert.equal(bombEvidenceAt({}, 500), null);
-  assert.equal(bombEvidenceAt({ drops: [], pickups: [], plants: [], roundEnds: [] }, 500), null);
+  assert.equal(bombEvidenceAt({ drops: [], pickups: [], plants: [] }, 500), null);
 });
 
 test('live round + on the ground → the drop position (carrier evidence)', () => {
   const d = drop(1000);
-  const ev = { drops: [d], pickups: [], plants: [], roundEnds: [] };
+  const ev = { drops: [d], pickups: [], plants: [] };
   const at = bombEvidenceAt(ev, 1500);
   assert.equal(at.state, 'dropped');
   assert.equal(at.x, 300);
@@ -168,13 +156,13 @@ test('live round + on the ground → the drop position (carrier evidence)', () =
 
 test('drop without stored position → unknown (never extrapolate)', () => {
   const d = { kind: 'bomb_drop', tick: 1000, round: 7, x: null, y: null, z: null };
-  assert.equal(bombEvidenceAt({ drops: [d], pickups: [], plants: [], roundEnds: [] }, 1500), null);
+  assert.equal(bombEvidenceAt({ drops: [d], pickups: [], plants: [] }, 1500), null);
 });
 
 test('a pickup at/after the drop and ≤ T → picked-up with the pickup position', () => {
   const d = drop(1000);
   const pk = pickup(1300);
-  const ev = { drops: [d], pickups: [pk], plants: [], roundEnds: [] };
+  const ev = { drops: [d], pickups: [pk], plants: [] };
   const at = bombEvidenceAt(ev, 1500);
   assert.equal(at.state, 'picked-up');
   assert.equal(at.x, 500); // branch 1: the pickup's own evidence position
@@ -189,44 +177,38 @@ test('a pickup at/after the drop and ≤ T → picked-up with the pickup positio
 test('a plant after the drop and ≤ T → planted (the plant path owns drawing)', () => {
   const d = drop(1000);
   const p = plant(1400);
-  const at = bombEvidenceAt({ drops: [d], pickups: [], plants: [p], roundEnds: [] }, 1500);
+  const at = bombEvidenceAt({ drops: [d], pickups: [], plants: [p] }, 1500);
   assert.equal(at.state, 'planted');
   assert.equal(at.row, p);
 });
 
-test('round ends with the bomb still on the ground → unknown (the cleanup case)', () => {
+test('a round won with the bomb still on the ground keeps it there (the win is not the end)', () => {
+  // A round_end is not a cut. The last round runs to the last tick.
   const d = drop(1000);
-  const end = roundEnd(1800);
-  const ev = { drops: [d], pickups: [], plants: [], roundEnds: [end] };
-  assert.equal(bombEvidenceAt(ev, 1500).state, 'dropped'); // live at 1500
-  assert.equal(bombEvidenceAt(ev, 1800), null); // at/after the round end
-  assert.equal(bombEvidenceAt(ev, 2500), null); // and into the next round
+  const ev = { drops: [d], pickups: [], plants: [], roundStarts: [] };
+  assert.equal(bombEvidenceAt(ev, 1500).state, 'dropped');
+  assert.equal(bombEvidenceAt(ev, 2500).state, 'dropped');
 });
 
-test('a previous round’s drop is scoped out by its round_end; a foreign pickup never closes it', () => {
+test('a previous round’s drop is scoped out by the next round’s start; a foreign pickup never closes it', () => {
   const d = drop(1000, 6);
-  const end = roundEnd(1200, 6);
-  const ev = { drops: [d], pickups: [], plants: [], roundEnds: [end] };
-  // T inside round 7 (after round 6 ended): out of scope → unknown.
+  const ev = { drops: [d], pickups: [], plants: [], roundStarts: [roundStart(1100, 7)] };
+  // T inside round 7 (after round 6's next start): out of scope → unknown.
   assert.equal(bombEvidenceAt(ev, 5000), null);
-  // Even without a round_end row the pickup of the NEXT round (different
-  // round) must not close this drop as 'picked-up'.
+  // The pickup of the NEXT round (different round) must not close this drop as 'picked-up'.
   const pkNext = pickup(4000, 7);
-  const ev2 = { drops: [d], pickups: [pkNext], plants: [], roundEnds: [] };
+  const ev2 = { drops: [d], pickups: [pkNext], plants: [] };
   assert.equal(bombEvidenceAt(ev2, 5000).state, 'dropped');
 });
 
-test('a bomb dropped AFTER its round ended cuts at the next round_start (the post-round tail)', () => {
-  // The golden round-2 shape: round 7's round_end (1800) PRECEDES the
-  // drop (1900), so a round_end-only scan finds no terminator; the
-  // canonical cut (roundcut.js roundCutTick) falls through to the next
-  // round_start (2200) instead of anchoring the frame forever.
+test('a bomb dropped AFTER its round was won cuts at the next round_start (the post-round tail)', () => {
+  // The golden round-2 shape: the drop (1900) lands after the round's
+  // win, and the next round_start (2200) is the cut (roundcut.js roundCutTick).
   const d = drop(1900);
   const ev = {
     drops: [d],
     pickups: [],
     plants: [],
-    roundEnds: [roundEnd(1800)],
     roundStarts: [roundStart(2200)],
   };
   assert.equal(bombEvidenceAt(ev, 2100).state, 'dropped', 'the round-over tail: the bomb really is on the ground');
@@ -240,7 +222,7 @@ test('the LAST drop ≤ T wins (drop → pickup → drop again)', () => {
   const d1 = drop(1000, 7, 10, 10);
   const pk = pickup(1200, 7, 20, 20);
   const d2 = drop(1400, 7, 30, 30);
-  const ev = { drops: [d1, d2], pickups: [pk], plants: [], roundEnds: [] };
+  const ev = { drops: [d1, d2], pickups: [pk], plants: [] };
   const at = bombEvidenceAt(ev, 1600);
   assert.equal(at.state, 'dropped');
   assert.equal(at.row, d2);
@@ -251,8 +233,8 @@ test('the LAST drop ≤ T wins (drop → pickup → drop again)', () => {
 
 test('terminators from another round do not close the drop', () => {
   const d = drop(1000, 7);
-  const pkOther = pickup(1500, 8); // a next-round pickup, no round_end row
-  const ev = { drops: [d], pickups: [pkOther], plants: [], roundEnds: [] };
+  const pkOther = pickup(1500, 8); // a next-round pickup
+  const ev = { drops: [d], pickups: [pkOther], plants: [] };
   const at = bombEvidenceAt(ev, 1600);
   assert.equal(at.state, 'dropped'); // still round 7's ground bomb
   assert.equal(at.x, 300);

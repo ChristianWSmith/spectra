@@ -71,7 +71,7 @@
 //   - liveStatsIncremental(cursor, …)  — the SAME output with a cursor
 //     that only folds the rows the playhead advanced past (the view's
 //     per-tick path — see the cursor section at the bottom).
-import { isCounted } from '../rounds.js';
+import { isCounted, roundsByNumber } from '../rounds.js';
 import { disconnectSet, isDisconnectSelfKill } from './selfkill.js';
 
 // sameSide — the JS twin of internal/analytics/rounds.go sameSide: an
@@ -151,16 +151,6 @@ function newAcc() {
   return { kills: new Map(), deaths: new Map(), assists: new Map(), dmg: new Map() };
 }
 
-// byNumberOf — the round number → round row lookup (the counted-round
-// gate's index). Pure function of the rounds rows — the cursor caches it
-// against the rounds array's identity.
-function byNumberOf(rounds) {
-  const byNumber = new Map();
-  for (const r of rounds) {
-    if (r && Number.isFinite(Number(r.number))) byNumber.set(Number(r.number), r);
-  }
-  return byNumber;
-}
 
 // startedCount — the ADR denominator: counted rounds whose START is
 // at/before the playhead (a round whose start tick is unknown is not
@@ -177,7 +167,7 @@ function startedCount(rounds, playhead) {
 
 // scanRounds — both round-derived inputs of one fold, in one call.
 function scanRounds(rounds, playhead) {
-  return { byNumber: byNumberOf(rounds), started: startedCount(rounds, playhead) };
+  return { byNumber: roundsByNumber(rounds), started: startedCount(rounds, playhead) };
 }
 
 // emit — the output shape: rows seeded for every steamId (plus whoever
@@ -326,7 +316,7 @@ function resetCursor(c, events, rounds, sideAt) {
   c.sideAt = sideAt;
   c.usable = tickSorted(events);
   c.acc = newAcc();
-  c.byNumber = byNumberOf(rounds);
+  c.byNumber = roundsByNumber(rounds);
   c.dc = disconnectSet(events); // the leaver self-kill set (foldEvent)
   c.started = 0;
   c.next = 0;

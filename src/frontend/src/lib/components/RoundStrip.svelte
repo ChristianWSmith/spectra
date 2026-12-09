@@ -27,7 +27,7 @@
   import { DASH, roundsTabHash } from '../helperdefs.js';
 import { sideAtRound } from '../sideparity.js';
 import { teamClass, roundCutClasses } from '../teams.js';
-import { roundIndexLabel, separatorFlags } from '../rounds.js';
+import { isCounted, roundIndexLabel, separatorFlags } from '../rounds.js';
 import * as S from '../strings/index.js'; // chrome copy (strings-audit Check B)
 
 let {
@@ -103,7 +103,7 @@ const cells = $derived.by(() => {
     {#each cells as { r, after, aboveSide, label, kind, cut } (r.number)}
       <button
         class="round-cell {cut}"
-        class:warmup={r.winner === ''}
+        class:warmup={!isCounted(r)}
         class:current={current === r.number}
         class:point-up={r.winner !== '' && r.winner === aboveSide}
         class:point-down={r.winner !== '' && r.winner !== aboveSide}

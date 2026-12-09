@@ -364,6 +364,16 @@ check('an unknown winner is neutral: no team and no side colour', halves(3) === 
 check('every cell carries the shared rcut class', cells().every((c) => c.classList.contains('rcut')), cells().map((c) => c.className).join(' | '));
 check('the strip key reads as the cut is explained on the strip', document.querySelector('.round-strip')?.getAttribute('title')?.startsWith('Upper left') === true);
 
+console.log('H. warmup styling follows the round kind, never the winner');
+await showStrip([
+  { number: 1, winner: '', reason: '' },
+  { number: 2, winner: 'ct', reason: 'CTWin' },
+  { number: -1, winner: 'ct', reason: 'CTWin' },
+]);
+check('a counted round with no winner is NOT a warmup cell', cellFor(1) && !cellFor(1).classList.contains('warmup'), cellFor(1)?.className);
+check('a counted round with a winner is not a warmup cell', cellFor(2) && !cellFor(2).classList.contains('warmup'), cellFor(2)?.className);
+check('a legacy negative (warmup) row is a warmup cell even with a winner', cellFor('W') && cellFor('W').classList.contains('warmup'), cellFor('W')?.className);
+
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
 if (inst) unmount(inst);
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');

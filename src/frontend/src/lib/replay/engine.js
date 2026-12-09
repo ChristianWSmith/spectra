@@ -183,7 +183,7 @@ export function createEngine(data, tickRate) {
     // stream's last tick stops playback there. Knife-round freezes are
     // skipped like any other (they carry a real window); a warmup row
     // ships fe = 0 → no window → never skipped (data-driven). The
-    // round-over gap (endTick → next startTick) is NOT a window and is
+    // round-over gap (the win tick → next startTick) is NOT a window and is
     // never skipped.
     if (state.skipFreeze) {
       const w = freezeWindowAt(rounds, tickF);

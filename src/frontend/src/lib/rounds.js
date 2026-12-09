@@ -219,6 +219,36 @@ export function roundIndexLabel(r) {
   return n === -2 ? 'K' : 'W';
 }
 
+// roundsByNumber — the round number → round row lookup over a GetRounds
+// array (the counted-round index every number-keyed lookup reads). Rows
+// without a finite number are skipped.
+export function roundsByNumber(rounds) {
+  const byNumber = new Map();
+  for (const r of rounds || []) {
+    if (r && Number.isFinite(r.number)) byNumber.set(r.number, r);
+  }
+  return byNumber;
+}
+
+// roundAtTick — THE round a tick falls in: the entry with the latest start
+// tick at/before `tick` (a round owns every tick from its first tick up to
+// the next round's first; a round's win does not end it). `start` maps an
+// entry to its start tick — GetRounds rows use startTick (the default),
+// round_start landmark rows pass (s) => s.tick. Ties go to the later entry.
+// Null before the first round or when no entry has a finite start.
+export function roundAtTick(rounds, tick, start = (r) => r && r.startTick) {
+  let hit = null;
+  let hitStart = -Infinity;
+  for (const r of rounds || []) {
+    const s = start(r);
+    if (Number.isFinite(s) && s <= tick && s >= hitStart) {
+      hit = r;
+      hitStart = s;
+    }
+  }
+  return hit;
+}
+
 // roundStartTick resolves a round NUMBER to its start tick — the time a
 // "jump to round N" link targets: the outside-replay watch links stamp it
 // as ?tick= themselves (Combat's round chips, Economy's stat-card drill —
@@ -236,12 +266,12 @@ export function roundStartTick(rounds, number) {
   return r && Number.isFinite(r.startTick) ? r.startTick : null;
 }
 
-// roundEndTick resolves a round NUMBER to its END tick — the closing
-// bound of a round-span link (the "Watch round" / "Replay start" loop
-// range, nav.entryLoopSpan), the exact twin of roundStartTick above and
-// the same never-a-guess contract: a missing round or a row without a
-// usable end tick returns null, so callers stamp NO loop rather than a
-// bound they do not know.
+// roundEndTick resolves a round NUMBER to its WIN tick: the tick the round
+// was won (its round_end row, the GetRounds endTick). The win is an event
+// inside the round, not where the round stops — the C4, the kits, the death
+// markers and the rest of the round run on to the next round's start. A
+// play-the-round bound is roundPlayRange, never this. Same never-a-guess
+// contract as roundStartTick: null when the round or its win tick is unknown.
 export function roundEndTick(rounds, number) {
   const n = Number(number);
   const r = (rounds || []).find((x) => x && x.number === n);

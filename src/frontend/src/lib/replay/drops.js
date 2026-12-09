@@ -12,21 +12,16 @@
 //     dropWindow for the equivalence proof).
 //
 // Rule, over an evidence bundle of pre-bucketed landmark rows
-// { drops, pickups, roundEnds, roundStarts } (landmarks.js
+// { drops, pickups, roundStarts } (landmarks.js
 // normalizeEvent output — kind / round / tick / weapon plus x/y/z
 // aliased from the stored posX/posY/posZ):
 //
 //   For tick T, with d = the LAST weapon_drop at/before T:
 //     1. no d → null (nothing dropped yet at T);
 //     2. d's ROUND TERMINATOR reached T → null — delegated to the
-//        canonical composition roundcut.js roundCutTick (the same-round
-//        round_end at/after d, else the next round_start, else nothing
-//        for a live/truncated round), so a previous round's drop can
-//        never anchor the current frame AND a drop stamped AFTER its
-//        round's end (the post-round C4-kill shape — golden round 2:
-//        round_end 14930 precedes the deagle drop at 14963, next
-//        round_start 15378) still ends at the next round_start instead
-//        of outliving the replay;
+//        canonical composition roundcut.js roundCutTick (the next
+//        round_start after d, else nothing for the match's last round),
+//        so a previous round's drop can never anchor the current frame;
 //     3. a weapon_pickup of the SAME weapon name in the SAME round with
 //        d.tick < pickup ≤ T → null (somebody took it off the ground);
 //     4. d carries a stored position → visible AT that position
@@ -63,7 +58,7 @@
 //
 // The ROUND half of every window is NOT scanned here: roundcut.js
 // (roundCutTick) is THE round-boundary home (AGENTS one-canonical-way —
-// no module may scan roundEnds/roundStarts itself), this module keeps
+// no module may scan roundStarts itself), this module keeps
 // only its own item terminators (the same-name pickup) and MINs the two.
 import { roundCutTick } from './roundcut.js';
 
@@ -92,12 +87,11 @@ export function dropEvidenceAt(ev, tick) {
   if (!d) return null; // nothing dropped at/before T
 
   // Round scoping — the canonical composition (roundcut.js roundCutTick:
-  // the next round_start, else the same-round round_end, else null for a
-  // live/truncated round): a previous round's drop must never anchor the
-  // current frame, and a drop clears when the next freeze time begins
-  // instead of outliving the replay. Null = no boundary rows loaded →
-  // keep the item's own lifetime (the never-fabricate-a-boundary rule).
-  const cut = roundCutTick(d, e.roundEnds, e.roundStarts);
+  // the next round_start, else null for the match's last round): a
+  // previous round's drop must never anchor the current frame, and a drop
+  // clears when the next freeze time begins. Null = no later round →
+  // keep the item's own lifetime.
+  const cut = roundCutTick(d, e.roundStarts);
   if (cut !== null && tick >= cut) return null;
 
   // Pickup termination: a same-name pickup in the drop's round after
@@ -127,10 +121,9 @@ export function dropEvidenceAt(ev, tick) {
 //       ⇔  window !== null && tick >= window.from && tick < window.to
 // because the three gates are independent thresholds on the same row:
 //   1. selection     d.tick <= tick                    → from = d.tick
-//   2. round cut     tick < roundCutTick(d, roundEnds, roundStarts) —
-//                    the canonical composition (roundcut.js): the next
+//   2. round cut     tick < roundCutTick(d, roundStarts) — the next
 //                    round_start after d.tick (the end of the post-round
-//                    extra time), else the same-round round_end
+//                    extra time); none for the match's last round
 //   3. pickup        tick < the earliest same-name pickup in the round
 //                    after d.tick
 //   4. position      hasDropPos(d) — a position-less row is never
@@ -138,13 +131,13 @@ export function dropEvidenceAt(ev, tick) {
 // `to` = MIN(round cut, earliest same-name pickup) — Infinity when
 // neither terminator exists (the row then lives until the demo ends —
 // exactly what dropEvidenceAt answers with no boundary rows loaded).
-// Windows are half-open: from === to (a drop stamped ON its round_end)
+// Windows are half-open: from === to (a drop stamped on its own cut)
 // is degenerate and never draws; the query side agrees (null AT the
 // tick). Pure — unit-tested by src/lib/drops.test.js.
 export function dropWindow(d, ev) {
   const e = ev || {};
   if (!d || !Number.isFinite(d.tick) || !hasDropPos(d)) return null;
-  const cut = roundCutTick(d, e.roundEnds, e.roundStarts);
+  const cut = roundCutTick(d, e.roundStarts);
   let to = cut !== null ? cut : Infinity;
   for (const p of e.pickups || []) {
     if (!p || !Number.isFinite(p.tick)) continue;

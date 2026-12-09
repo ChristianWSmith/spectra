@@ -184,10 +184,10 @@ test('SFX_CUE_KINDS ⊆ DRAW_KINDS (the audio half of the draw set)', () => {
 test('round-boundary terminators live only in roundcut.js (drops/kits/bomb delegate)', () => {
   // AGENTS one-canonical-way: no module may scan roundEnds itself for a
   // round terminator — every transient entity's round-scoped visibility
-  // ends at roundcut.js roundCutTick (same-round round_end at/after the
-  // row, else the next round_start), MIN'd with the entity's own
-  // terminators (pickup / detonation / own lifetime / action
-  // completion). The scans below are the hand-rolled round_end-only
+  // ends at roundcut.js roundCutTick (the next round_start, none for the
+  // last round), MIN'd with the entity's own terminators (pickup /
+  // detonation / own lifetime / action completion). A round's win is
+  // never its end. The scans below are the hand-rolled round_end-only
   // loops that once let a post-round drop outlive the replay (the
   // golden round-2 deagle).
   for (const rel of ['drops.js', 'kits.js']) {
@@ -199,9 +199,8 @@ test('round-boundary terminators live only in roundcut.js (drops/kits/bomb deleg
     assert.ok(src.includes("from './roundcut.js'"), `${rel} must import the canonical roundcut`);
   }
   // bomb.js keeps TWO sanctioned boundary sites, both commented in place:
-  // bombEndTick (its OWN terminators min'd with sameRoundEndTick /
-  // nextRoundStartTick — pinned, deliberately NOT unified with
-  // roundCutTick) and actionIntervals' round fallback + next-begin cap.
+  // bombEndTick (its OWN terminators min'd with nextRoundStartTick) and
+  // actionIntervals' round fallback + next-begin cap.
   // What is forbidden is bombEvidenceAt's own scan of the bundle rows.
   const bomb = read('bomb.js');
   assert.ok(

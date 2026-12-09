@@ -140,7 +140,7 @@ export const BUILTIN_HELPERS = Object.freeze({
     roundWinnerName: 'the team name of a round’s winner side (empty when the round cannot place it)',
     roundWinnerTeam: 'the winning team’s final side (ct or t) of a round, empty when the round cannot place it',
     roundClock: 'a round time as a clock',
-    roundEndTick: 'the end tick of a round',
+    roundEndTick: 'the tick a round was won (its round_end; the round itself runs to the next round’s start)',
     roundPlayRange: 'a round’s replay range {from, to}: its start tick to the tick before the next round starts (null when unknown)',
     roundIndexLabel: 'a round’s number label',
     roundsByNumber: 'a match’s rounds keyed by number',

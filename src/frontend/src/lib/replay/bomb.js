@@ -3,17 +3,13 @@
 //
 //   1. bombEndTick    — how long a PLANTED C4 marker stays on the map:
 //                      plant → first same-round terminator (detonation,
-//                      defuse, or the ROUND END itself) or the NEXT
-//                      round's start (the death-X fix's second cutoff —
-//                      see killEndTick), with the 40 s C4 timer as the
+//                      defuse), capped by the NEXT round's start (see
+//                      killEndTick), with the 40 s C4 timer as the
 //                      fallback when NO terminator row is loaded — never
 //                      a cap over a present row (the recorded
 //                      plant → blast interval is 41 s; see bombEndTick).
-//                      The round-end terminator is the cleanup for
-//                      rounds that end before the bomb resolves (a
-//                      defuse, or a round decided while the bomb still
-//                      ticks) — without it the marker stuck until the
-//                      timer ran out even though the round was over.
+//                      The round's win is not a terminator: the C4 keeps
+//                      ticking and explodes after it.
 //
 //   2. bombEvidenceAt — the DROPPED-C4 reconstruction rule (below).
 //
@@ -50,7 +46,7 @@
 //
 // Unit-tested by src/lib/bomb.test.js (the lib test glob
 // src/lib/*.test.js picks it up).
-import { sameRoundEndTick, nextRoundStartTick, roundCutTick } from './roundcut.js';
+import { nextRoundStartTick, roundCutTick } from './roundcut.js';
 
 // hasBombPos reports whether a row carries a usable world position
 // (normalizeEvent aliases posX/posY → x/y; missing evidence stays
@@ -59,32 +55,22 @@ export function hasBombPos(row) {
   return !!row && Number.isFinite(row.x) && Number.isFinite(row.y);
 }
 
-// bombEndTick — the planted-C4 visibility rule: the marker is drawn
-// from plant.tick until the FIRST terminator at/after the plant —
-// bomb_explode, bomb_defuse, or round_end (the round is over, the entity
-// is gone — this is the round-end cleanup) — plus the NEXT round's first
-// round_start after it, which is the death-marker fix's second cutoff
-// (renderer.js killEndTick, commits 5b21c4f + 5dc0f93) carried over:
-// a plant stamped AFTER its round's round_end (the C4-detonation
-// window) has no same-round end left to terminate it, and without the
-// round_start it survived into the next round on the fallback. With no
-// terminator in the loaded rows the C4 timer (40 s) is the hard
-// fallback — but only THEN: a terminator row that lands past it is real
-// evidence and must win, never be capped by the estimate. Every
-// detonation in the dev matches records plant → blast at exactly
-// 2624 ticks = 41 s (one second past 40 s), so a 40 s cap truncated
-// `end` BEFORE the real explosion — the marker died a second early and
-// renderer detonatedAt, which gates on this terminator BEING the
-// explode row (`e.tick === end`), never fired, letting the 115 s round
-// clock resurrect during the round-over tail (the freeze-clock bug).
-// Terminators from ANOTHER round, before the plant, or a round_start
-// at/before the plant are ignored (a later round's round_end must never
-// cut an earlier plant short; the plant round's own round_start precedes
-// its plant), and a round_start never LENGTHENS the window past the
-// terminator/fallback it cuts. Pure — head-tested in src/lib/bomb.test.js;
-// drawn by renderer.js drawBomb and reused by the smart camera's bomb
-// point and the HUD clock.
-export function bombEndTick(plant, tr, explodes, defuses, roundEnds, roundStarts) {
+// bombEndTick — the planted-C4 visibility rule: the marker is drawn from
+// plant.tick until the FIRST same-round bomb_explode or bomb_defuse at/after
+// the plant (the bomb's own real end), capped by the NEXT round's first
+// round_start (the end of the round's own window — a round owns every tick
+// up to the next round's start, and winning it does not end the bomb). The
+// round_end is NOT a terminator: a round the Ts win with the C4 still
+// ticking keeps the marker, and it explodes after the win. With no
+// terminator row loaded the C4 timer (40 s) is the fallback; a terminator
+// row that lands past it is real evidence and must win, never be capped by
+// the estimate. The recorded plant → blast interval is 41 s (2624 ticks), so
+// a 40 s cap would truncate the marker before the real explosion. Terminators
+// from another round, before the plant, or a round_start at/before the plant
+// are ignored, and a round_start never LENGTHENS the window. Pure —
+// head-tested in src/lib/bomb.test.js; drawn by renderer.js drawBomb and
+// reused by the smart camera's bomb point and the HUD clock.
+export function bombEndTick(plant, tr, explodes, defuses, roundStarts) {
   if (!plant || !Number.isFinite(plant.tick)) return 0;
   let end = null;
   // The bomb's OWN terminators (bomb_explode / bomb_defuse): same round,
@@ -99,15 +85,6 @@ export function bombEndTick(plant, tr, explodes, defuses, roundEnds, roundStarts
   };
   consider(explodes);
   consider(defuses);
-  // The round_end half of the boundary is DELEGATED to roundcut.js
-  // (sameRoundEndTick — the scan roundCutTick composes), so this rule and
-  // the death X / the round-cut cleanup can never drift apart. The MIN
-  // with the next round_start below is kept: bombEndTick is pinned to it
-  // (a same-round round_end AFTER the next round's start must lose —
-  // behavior pins win over consolidation), so the roundCutTick ELSE
-  // semantics is deliberately NOT adopted here.
-  const roundEnd = sameRoundEndTick(plant, roundEnds);
-  if (roundEnd !== null && (end === null || roundEnd < end)) end = roundEnd;
   // No same-round terminator rows loaded → the C4 timer (40 s) is the
   // hard fallback. Present rows are evidence, never capped: the 41 s
   // recorded plant → blast (above) would otherwise truncate before the
@@ -117,18 +94,15 @@ export function bombEndTick(plant, tr, explodes, defuses, roundEnds, roundStarts
   // start strictly after the plant IS the next round's). Strictly after,
   // like killEndTick: a round_start on the plant's own tick is the
   // plant round's start and cannot terminate a bomb it contains. Only
-  // ever shortens (`next < end`), so a distant next-round start never
-  // outlives the terminator or the 40 s fallback either. Scanned by
-  // roundcut.js's nextRoundStartTick — the same helper killEndTick and
-  // the pops' gates use.
+  // ever shortens (`next < end`). The last round has no next start and
+  // runs to its own terminator (or the timer).
   const next = nextRoundStartTick(plant.tick, roundStarts);
   if (next !== null && next < end) end = next;
   return end;
 }
 
 // bombEvidenceAt — THE dropped-C4 reconstruction rule, over an evidence
-// bundle of pre-bucketed rows { drops, pickups, plants, roundEnds,
-// roundStarts }:
+// bundle of pre-bucketed rows { drops, pickups, plants, roundStarts }:
 //
 //   For tick T in a round, with d = the LAST bomb_drop at/before T:
 //     1. if a bomb_pickup (or bomb_plant) exists in d's round at
@@ -142,11 +116,9 @@ export function bombEndTick(plant, tr, explodes, defuses, roundEnds, roundStarts
 // Round scoping: T is evaluated against d's round only ("for tick T in
 // a round"), and a T at/after the canonical ROUND TERMINATOR returns
 // unknown — a previous round's drop must never anchor the current
-// frame. That terminator is roundcut.js roundCutTick (the same-round
-// round_end at/after d, else the next round_start, else null for a
-// live/truncated round — never scanned here; a drop stamped AFTER its
-// own round_end, the post-round C4-kill shape, ends at the next
-// round_start instead of forever). The pickup/plant branches are the
+// frame. That terminator is roundcut.js roundCutTick (the next
+// round_start after d, else null for the match's last round — never
+// scanned here). The pickup/plant branches are the
 // drop's OWN terminators and are min'd with it by the tick gates: each
 // branch only answers while tick < cut. A drop without a stored
 // position (old evidence / zero vector) falls through to unknown too.
@@ -164,10 +136,9 @@ export function bombEvidenceAt(ev, tick) {
   // planted directly — the player stream / plant path owns those.
 
   // Round scope — the canonical composition (roundcut.js roundCutTick):
-  // the next round_start after the drop, else the same-round round_end,
-  // else null (no boundary rows loaded → the item's own evidence keeps
-  // answering — never a fabricated boundary).
-  const cut = roundCutTick(d, e.roundEnds, e.roundStarts);
+  // the next round_start after the drop, else null (the match's last
+  // round: the item's own evidence keeps answering).
+  const cut = roundCutTick(d, e.roundStarts);
   if (cut !== null && tick >= cut) return null;
 
   // Branch 1: a pickup/plant after the drop, still ≤ T, ends it.
