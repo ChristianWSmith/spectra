@@ -286,6 +286,13 @@ var soundTable = map[string][]string{
 	// the path is the event's file. One file, so it is single-sample
 	// like the other distinct-moment cues.
 	"matchpoint": {"sounds/music/cs_stinger.vsnd_c"},
+	// The bomb-countdown song (sfx.js updateBombSong — "bomb ten
+	// seconds", plays from 10 s before the blast until the bomb stops
+	// ticking). The CS2 default music kit's file (Music.BombTenSecCount.
+	// valve_cs2_01; replays carry no music-kit choice). ONE file, a
+	// 12.0 s MP3 (44.1 kHz stereo; measured with cs2find + ffprobe,
+	// 2026-12-09), so it is single-sample like the other music cues.
+	"bomb ten seconds": {"sounds/music/valve_cs2_01/bombtenseccount.vsnd_c"},
 	// Grenades (detonation sounds — the replay's utility cues)
 	"HE Grenade": {
 		"sounds/weapons/hegrenade/hegrenade_detonate_02.vsnd_c",

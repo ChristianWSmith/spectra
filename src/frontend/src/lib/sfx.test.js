@@ -20,7 +20,9 @@
 // scorelines, matchPointJumpCues' once-per-tick jump guard), the
 // bullet cue window, the decoy fake-gunshot plan window, the C4 beep
 // synthesis (bomb rows → schedule → deterministic site group),
-// the range/seek guards, the random variant pick, the internal gain
+// the bomb-countdown song window and offset (bombSongWindow /
+// bombSongOffset) and its one-source engine playback (pause, seek, redraw,
+// defuse), the range/seek guards, the random variant pick, the internal gain
 // scales (five buses — footsteps: 1/3 scale, 80 % fader, muted by
 // default) and the weapon-name-less manifest boundary.
 // Run: node --test src/lib/sfx.test.js
@@ -98,6 +100,9 @@ const {
   c4BeepRate,
   c4BeepTicks,
   c4BeepGroup,
+  bombSongWindow,
+  bombSongOffset,
+  BOMB_SONG_LEAD_S,
   createSfxEngine,
   resetSoundManifest,
 } = await import('./replay/sfx.js');
@@ -1548,6 +1553,7 @@ class FakeAudioContext {
     const src = {
       buffer: null,
       bus: null,
+      playbackRate: { value: 1 },
       started: null,
       stopped: false,
       onended: null,
@@ -1557,8 +1563,9 @@ class FakeAudioContext {
       disconnect() {
         src.bus = null;
       },
-      start(when) {
+      start(when, offset) {
         src.started = when === undefined ? ctx.currentTime : when;
+        src.offset = offset || 0;
       },
       stop() {
         src.stopped = true;
@@ -1599,6 +1606,7 @@ class FakeAudioContext {
 const SOUND_DURATIONS = {
   '/api/sounds/bombdef.wav': 1.776,
   '/api/sounds/ctwin.wav': 1.877,
+  '/api/sounds/bombtenseccount.wav': 12,
 };
 
 const BEEP_MANIFEST = {
@@ -1628,6 +1636,8 @@ const BEEP_MANIFEST = {
     // Music.Match.MatchPoint file, sounds/music/cs_stinger.vsnd_c —
     // cs2find-discovered 2026-11-09, not one of the five VO lines).
     matchpoint: ['/api/sounds/cs_stinger.wav'],
+    // The bomb-countdown song (soundTable "bomb ten seconds" — the 12 s file).
+    'bomb ten seconds': ['/api/sounds/bombtenseccount.wav'],
     // The grenade BOUNCE groups (soundTable's five bounce entries — the
     // bounce soundevent's own file sets) …
     'HE Grenade bounce': ['/api/sounds/he_bounce-1.wav'],
@@ -2518,4 +2528,163 @@ test('normalizeSoundManifest: fail-soft shape, variant lists only', () => {
   assert.equal(m.note, '');
   // Nothing usable → the frozen empty manifest (never null).
   assert.equal(normalizeSoundManifest({ sounds: { x: [] } }).extracted, false);
+});
+
+// --- bomb-countdown song (sfx.js bombSongWindow / bombSongOffset and the
+// engine's updateBombSong) ------------------------------------------------
+const SONG_URL = '/api/sounds/bombtenseccount.wav';
+const songSources = (ctx) => ctx.sources.filter((s) => s.buffer && s.buffer.url === SONG_URL);
+// The bomb's window for `tick`, from the same row → c4BombAt → window path
+// the engine uses.
+const songWindowAt = (rows, tick) =>
+  bombSongWindow(c4BombAt(c4BeepRows(rows), tick, C4_TR), C4_TR);
+const S = (sec) => Math.round(sec * C4_TR); // seconds → ticks, fixture rate
+
+test('bombSongWindow: opens 10 s before the explode row, ends at the blast', () => {
+  const win = songWindowAt(c4Rows('A'), C4_PLANT);
+  assert.deepEqual(win, { start: C4_EXPLODE - BOMB_SONG_LEAD_S * C4_TR, end: C4_EXPLODE });
+});
+
+test('bombSongWindow: no explode row → the 40 s timer is the blast (fallback)', () => {
+  const plantOnly = [{ kind: 'bomb_plant', bucket: 'plant', tick: C4_PLANT, round: 5, site: 'A' }];
+  const win = songWindowAt(plantOnly, C4_PLANT);
+  assert.deepEqual(win, {
+    start: C4_PLANT + 30 * C4_TR,
+    end: C4_PLANT + 40 * C4_TR,
+  });
+});
+
+test('bombSongWindow: a defuse before the window opens leaves no song', () => {
+  const defused = [
+    ...c4Rows('A').slice(0, 1),
+    { kind: 'bomb_defuse', bucket: 'defuse', tick: C4_PLANT + S(5), round: 5 },
+  ];
+  // The bomb is ticking at +6 s and stops at the +5 s defuse: the window
+  // (+30 s … +40 s) is empty.
+  assert.equal(songWindowAt(defused, C4_PLANT + S(6)), null);
+});
+
+test('bombSongWindow: a defuse inside the window cuts the song at the defuse', () => {
+  const defused = [
+    ...c4Rows('A').slice(0, 1),
+    { kind: 'bomb_defuse', bucket: 'defuse', tick: C4_PLANT + S(35), round: 5 },
+  ];
+  assert.deepEqual(songWindowAt(defused, C4_PLANT + S(31)), {
+    start: C4_PLANT + S(30),
+    end: C4_PLANT + S(35),
+  });
+});
+
+test('bombSongWindow: no bomb or a non-positive tick rate → null', () => {
+  assert.equal(bombSongWindow(null, C4_TR), null);
+  assert.equal(bombSongWindow({ fuseEnd: 10 * C4_TR, stop: 20 * C4_TR }, 0), null);
+});
+
+test('bombSongOffset: seconds into the song from the window start; null outside', () => {
+  const win = { start: 1000, end: 1000 + 10 * C4_TR };
+  assert.equal(bombSongOffset(win, 1000, C4_TR, 12), 0);
+  assert.equal(bombSongOffset(win, 1000 + 3 * C4_TR, C4_TR, 12), 3);
+  assert.equal(bombSongOffset(win, win.end, C4_TR, 12), null); // the blast ends it
+  assert.equal(bombSongOffset(win, 999, C4_TR, 12), null);
+  // A seek whose offset runs past a short file starts nothing.
+  assert.equal(bombSongOffset(win, 1000 + 5 * C4_TR, C4_TR, 4), null);
+  assert.equal(bombSongOffset(null, 1000, C4_TR, 12), null);
+});
+
+test('engine: the song starts at the playhead offset when playback lands inside the window', async () => {
+  resetSoundManifest();
+  const restoreFetch = stubManifestFetch();
+  try {
+    const { sfx, engine, ctx } = await makeSfx();
+    sfx.setLandmarks(c4Rows('A'));
+    // A seek straight to 4 s before the blast: 6 s into the song.
+    engine.emit({ playing: true, speed: 1, tick: C4_EXPLODE - S(4) });
+    const songs = songSources(ctx);
+    assert.equal(songs.length, 1);
+    assert.equal(songs[0].offset, 6);
+    assert.equal(songs[0].started, 0);
+    sfx.destroy();
+  } finally {
+    restoreFetch();
+  }
+});
+
+test('engine: the song never starts before the window or after the blast', async () => {
+  resetSoundManifest();
+  const restoreFetch = stubManifestFetch();
+  try {
+    const { sfx, engine, ctx } = await makeSfx();
+    sfx.setLandmarks(c4Rows('A'));
+    engine.emit({ playing: true, speed: 1, tick: C4_EXPLODE - S(11) });
+    engine.emit({ playing: true, speed: 1, tick: C4_EXPLODE + S(1) });
+    assert.equal(songSources(ctx).length, 0);
+    sfx.destroy();
+  } finally {
+    restoreFetch();
+  }
+});
+
+test('engine: pause stops the song; resume restarts it at the new offset; same-tick redraws never restart it', async () => {
+  resetSoundManifest();
+  const restoreFetch = stubManifestFetch();
+  try {
+    const { sfx, engine, ctx } = await makeSfx();
+    sfx.setLandmarks(c4Rows('A'));
+    const t0 = C4_EXPLODE - S(8);
+    engine.emit({ playing: true, speed: 1, tick: t0 });
+    engine.emit({ playing: true, speed: 1, tick: t0 }); // same-tick redraw
+    engine.emit({ playing: true, speed: 1, tick: t0 });
+    assert.equal(songSources(ctx).length, 1, 'redraws while playing do not restart');
+    engine.emit({ playing: false, speed: 1, tick: t0 });
+    const first = songSources(ctx)[0];
+    assert.equal(first.stopped, true, 'pause silences the song');
+    engine.emit({ playing: false, speed: 1, tick: t0 }); // paused redraw
+    assert.equal(songSources(ctx).length, 1, 'a paused redraw starts nothing');
+    engine.emit({ playing: true, speed: 1, tick: t0 });
+    const again = songSources(ctx)[1];
+    assert.ok(again && again !== first, 'resume starts a new source');
+    assert.equal(again.offset, 2);
+    sfx.destroy();
+  } finally {
+    restoreFetch();
+  }
+});
+
+test('engine: a seek (jump) restarts the song at the new offset; leaving the window stops it', async () => {
+  resetSoundManifest();
+  const restoreFetch = stubManifestFetch();
+  try {
+    const { sfx, engine, ctx } = await makeSfx();
+    sfx.setLandmarks(c4Rows('A'));
+    engine.emit({ playing: true, speed: 1, tick: C4_EXPLODE - S(9) });
+    engine.emit({ playing: true, speed: 1, tick: C4_EXPLODE - S(2) }); // a 7 s jump
+    const songs = songSources(ctx);
+    assert.equal(songs.length, 2);
+    assert.equal(songs[0].stopped, true, 'the seek stops the old source');
+    assert.equal(songs[1].offset, 8);
+    assert.equal(songs[1].stopped, false);
+    engine.emit({ playing: true, speed: 1, tick: C4_EXPLODE + S(1) }); // the blast passed
+    assert.equal(songs[1].stopped, true, 'leaving the window stops the song');
+    sfx.destroy();
+  } finally {
+    restoreFetch();
+  }
+});
+
+test('engine: a defuse before the window opens plays no song at all', async () => {
+  resetSoundManifest();
+  const restoreFetch = stubManifestFetch();
+  try {
+    const { sfx, engine, ctx } = await makeSfx();
+    sfx.setLandmarks([
+      ...c4Rows('A').slice(0, 1),
+      { kind: 'bomb_defuse', bucket: 'defuse', tick: C4_PLANT + S(5), round: 5 },
+    ]);
+    engine.emit({ playing: true, speed: 1, tick: C4_PLANT + S(6) });
+    engine.emit({ playing: true, speed: 1, tick: C4_PLANT + S(7) });
+    assert.equal(songSources(ctx).length, 0);
+    sfx.destroy();
+  } finally {
+    restoreFetch();
+  }
 });

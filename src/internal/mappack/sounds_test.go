@@ -252,6 +252,9 @@ var internalSoundGroups = map[string]bool{
 	// see the soundTable entry for the Music.Match.MatchPoint event →
 	// file mapping).
 	"matchpoint": true,
+	// The bomb-countdown song (sfx.js updateBombSong) — one file, the
+	// Music.BombTenSecCount soundevent's (see soundTable).
+	"bomb ten seconds": true,
 	// The five grenade BOUNCE groups (the replay's bounce cues for the
 	// models.EventGrenadeBounce rows — soundTable carries each bounce
 	// soundevent's own file set).
@@ -424,7 +427,10 @@ func TestSoundTableKeysInIconTable(t *testing.T) {
 		// game's own Music.Match.MatchPoint soundevent's file is the
 		// asset (existence-verified by TestExtractRealCS2Sounds below).
 		"matchpoint": {"sounds/music/cs_stinger.vsnd_c"},
-		"HE Grenade": {"sounds/weapons/hegrenade/hegrenade_detonate_02.vsnd_c", "sounds/weapons/hegrenade/hegrenade_detonate_03.vsnd_c"},
+		// The bomb-countdown song (sfx.js updateBombSong) — the CS2
+		// default music kit's file, one sample.
+		"bomb ten seconds": {"sounds/music/valve_cs2_01/bombtenseccount.vsnd_c"},
+		"HE Grenade":       {"sounds/weapons/hegrenade/hegrenade_detonate_02.vsnd_c", "sounds/weapons/hegrenade/hegrenade_detonate_03.vsnd_c"},
 		// The HE THROW group pins the sounds/items/ path — the one entry
 		// outside sounds/weapons/ (Feature A).
 		"HE Grenade throw": {"sounds/items/weapon_hegrenade_throw.vsnd_c"},

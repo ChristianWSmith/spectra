@@ -218,6 +218,17 @@ const BEEP_DRIFT_S = 0.05; // re-anchor threshold, replay seconds
 // the OLDEST entry, which for a queue is the beep due NEXT (at 4×/8× the
 // lookahead legitimately holds dozens of them).
 const BEEP_TRACK_CAP = 256;
+// The bomb-countdown song (manifest group "bomb ten seconds", the CS2
+// default music kit's bombtenseccount — 12.0 s, measured 2026-12-09). It
+// opens BOMB_SONG_LEAD_S replay-seconds before the blast and plays until
+// the bomb stops ticking (defuse, round end or blast). The window is at
+// most 10 s long, so the 12 s file never reaches its own end inside it.
+// It rides the C4 bus through its own node at BOMB_SONG_GAIN, so the
+// C4 fader/mute still govern it and the song sits as a bed under the
+// beeps and the blast (a judgment call, not measured).
+export const BOMB_SONG_GROUP = 'bomb ten seconds';
+export const BOMB_SONG_LEAD_S = 10;
+const BOMB_SONG_GAIN = 0.5;
 
 // SOUND_DETONATION_BUCKETS — the drawable grenade buckets that MAKE a
 // detonation sound: every bucket landmarks.js DETONATION_BUCKETS can
@@ -1288,6 +1299,31 @@ export function c4BombAt(bombRows, tick, tr) {
   return { plant, stop, fuseEnd, site: String(plant.site || '') };
 }
 
+// bombSongWindow — the replay-tick window the countdown song covers for a
+// ticking bomb (c4BombAt's result): [fuseEnd − BOMB_SONG_LEAD_S, stop).
+// A defuse (or the round's end) before the window opens leaves it empty,
+// so no song at all; a defuse inside the window cuts it at the defuse.
+// Null when there is no bomb or the window is empty. Pure.
+export function bombSongWindow(bomb, tr) {
+  if (!bomb || !Number.isFinite(tr) || tr <= 0) return null;
+  const start = bomb.fuseEnd - BOMB_SONG_LEAD_S * tr;
+  if (!Number.isFinite(start) || !(bomb.stop > start)) return null;
+  return { start, end: bomb.stop };
+}
+
+// bombSongOffset — where in the song a replay tick lands: seconds from
+// the window's start (ticks ÷ tickRate — the replay speed scales the
+// playbackRate, not this offset). Null when the tick is outside the
+// window, or when the offset is past the file's `duration` (a seek into
+// the tail of a song that has already run out: nothing to start). Pure.
+export function bombSongOffset(win, tick, tr, duration) {
+  if (!win || !Number.isFinite(tick) || !Number.isFinite(tr) || tr <= 0) return null;
+  if (!(tick >= win.start && tick < win.end)) return null;
+  const offset = (tick - win.start) / tr;
+  if (Number.isFinite(duration) && offset >= duration) return null;
+  return offset;
+}
+
 // c4BeepRate — beeps per second at fraction p of the fuse (0 at the
 // plant, 1 at the detonation): the CS:GO-measured fit
 // g(p) = 1.04865 · e^(0.24402·p + 1.76380·p²) — ≈1.05/s right after the
@@ -1444,6 +1480,15 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
   // scheduler), so a burst of gunfire can never drop a queued beep.
   const live = [];
   const beepLive = [];
+  // The bomb-countdown song (updateBombSong): at most ONE live source,
+  // tracked apart from `live` so its cap and lifecycle stay its own.
+  // songKey identifies the window it was started for, songSpeed the
+  // playbackRate it was started at; songGain is its lazily-built node
+  // (created on the first start, after the fixed bus-index construction).
+  const songLive = [];
+  let songKey = '';
+  let songSpeed = 0;
+  let songGain = null;
 
   // Cue inputs (pushed by the Replay at its load/engine push sites).
   let landmarkRows = []; // drawNorm — the ONE source of util + knife cues
@@ -1648,11 +1693,15 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
   // into `beepLive`). `cap` is the fan-out ceiling for THIS track (see
   // BEEP_TRACK_CAP — a queue's oldest entry is its NEXT beep, so the
   // immediate-cue ceiling must not be reused there). Returns the tracked
-  // entry, or null when the start was refused.
-  function spawnSource(buf, bucket, when, track, cap) {
+  // entry, or null when the start was refused. `opts` (optional, immediate
+  // starts only in practice): { offset } starts that many seconds into the
+  // buffer, { rate } sets playbackRate, { out } routes to a node other
+  // than the bucket's bus (the bomb song's own gain stage).
+  function spawnSource(buf, bucket, when, track, cap, opts = null) {
     const src = ctx.createBufferSource();
     src.buffer = buf;
-    src.connect(busFor(bucket));
+    if (opts && Number.isFinite(opts.rate) && opts.rate > 0) src.playbackRate.value = opts.rate;
+    src.connect(opts && opts.out ? opts.out : busFor(bucket));
     // Cap the fan-out: drop the OLDEST still-playing source so the
     // newest cue always gets through.
     while (track.length >= cap) {
@@ -1680,8 +1729,10 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
     };
     track.push(entry);
     try {
-      if (when == null) src.start();
-      else src.start(when);
+      if (when == null) {
+        if (opts && Number.isFinite(opts.offset) && opts.offset > 0) src.start(0, opts.offset);
+        else src.start();
+      } else src.start(when);
     } catch (e) {
       fail(errText(e));
       const at = track.indexOf(entry);
@@ -2006,6 +2057,51 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
     }
   }
 
+  // stopBombSong — silence the countdown song and forget its window.
+  function stopBombSong() {
+    for (const entry of songLive.splice(0)) stopSourceEntry(entry);
+    songKey = '';
+    songSpeed = 0;
+  }
+
+  // updateBombSong — the countdown song's playback rule (bombSongWindow):
+  // it runs only while playing, inside the window of a ticking bomb, and
+  // it is ONE source that is started at the playhead's offset into the
+  // file. Pause, a seek/jump, leaving the window, a speed change and a
+  // window change all stop it; a play/seek that lands back inside the
+  // window restarts it at the new offset. A same-tick redraw while
+  // playing finds the source live and leaves it alone.
+  function updateBombSong(st, jump, running) {
+    if (destroyed || !ctx) return;
+    const bomb = running ? c4BombAt(bombRows, st.tick, tr) : null;
+    const win = bomb ? bombSongWindow(bomb, tr) : null;
+    const key = win ? `${bomb.plant.tick}|${win.start}|${win.end}` : '';
+    const inWindow = st.playing && running && bombSongOffset(win, st.tick, tr) !== null;
+    if (songLive.length && (!inWindow || jump || key !== songKey || st.speed !== songSpeed)) {
+      stopBombSong();
+    }
+    if (!inWindow || songLive.length) return;
+    const buf = pickReady(BOMB_SONG_GROUP);
+    if (!buf) return; // not extracted / not decoded yet — silent
+    // A seek into the tail of the window past the file's end starts nothing.
+    const offset = bombSongOffset(win, st.tick, tr, buf.duration);
+    if (offset === null) return;
+    if (!songGain) {
+      songGain = ctx.createGain();
+      songGain.gain.value = BOMB_SONG_GAIN;
+      songGain.connect(busFor('c4'));
+    }
+    const entry = spawnSource(buf, 'c4', null, songLive, 1, {
+      offset,
+      rate: st.speed,
+      out: songGain,
+    });
+    if (entry) {
+      songKey = key;
+      songSpeed = st.speed;
+    }
+  }
+
   function onEngineChange(st) {
     if (destroyed) return;
     // Silent resume retry when playback (re)starts: the platform may
@@ -2020,6 +2116,7 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
     // not fire after the scrub (mirrors cancelQueuedBeeps).
     if (jump) cancelQueuedAnnouncer();
     updateC4Beeps(st, jump, running);
+    updateBombSong(st, jump, running);
     if (st.playing && running && !jump) {
       playUtilInRange(prevTick, st.tick);
       playThrowInRange(prevTick, st.tick);
@@ -2187,7 +2284,7 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
       offChange();
       // Every tracked source, cue and QUEUED beep alike — a scheduled
       // beep must not outlive its engine.
-      for (const entry of live.splice(0).concat(beepLive.splice(0))) {
+      for (const entry of live.splice(0).concat(beepLive.splice(0), songLive.splice(0))) {
         stopSourceEntry(entry);
       }
       const c = ctx;
