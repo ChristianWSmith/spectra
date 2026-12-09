@@ -32,6 +32,13 @@ export const PROBE_REPORT_PATH = '/api/probe/report';
 export const PROBE_CONFIG_PATH = '/api/probe/config';
 // Scheduled report times after play start, in seconds.
 export const PROBE_REPORT_TIMES_S = [10, 30];
+// A play that has not started this long after the engine is ready (autoplay
+// held, sound gate, window inactive) starts the clock anyway: the report is
+// still written, with playStarted false.
+export const PROBE_CLOCK_FALLBACK_MS = 5000;
+// fetch(keepalive) refuses bodies over 64 KiB (the engine rejects the promise,
+// silently, so the report never arrives). Larger reports go without keepalive.
+export const PROBE_KEEPALIVE_MAX_BYTES = 60000;
 
 const NOOP = Object.freeze({ stop() {} });
 
@@ -92,7 +99,7 @@ export function sendProbeReport(report, fetchImpl = globalThis.fetch) {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body,
-        keepalive: true,
+        keepalive: body.length <= PROBE_KEEPALIVE_MAX_BYTES,
       }),
     ).catch(() => null);
   } catch {
@@ -117,7 +124,8 @@ export function startProbeReport({
 } = {}) {
   if (!probe || !probe.armed || !probe.enabled || !engine) return NOOP;
 
-  let playAt = null; // clock stamp of the first play (the report's origin)
+  let playAt = null; // clock origin: the first play, or the fallback (engine ready)
+  let playStarted = false; // true once the engine was seen playing
   let exitSec = 0; // from the backend's config; 0 = no exit requested
   let stopped = false;
   const timers = [];
@@ -128,7 +136,7 @@ export function startProbeReport({
       reason,
       matchId,
       sinceMs: playAt == null ? null : now() - playAt,
-      playStarted: playAt != null,
+      playStarted,
       environment: environment(),
       probe,
     });
@@ -140,6 +148,14 @@ export function startProbeReport({
   };
   const scheduleExit = () => {
     if (playAt != null && exitSec > 0) schedule(exitSec, 'exit');
+  };
+  let fallbackTimer = null;
+  const startClock = () => {
+    if (playAt != null) return;
+    playAt = now();
+    if (fallbackTimer) clearTimer(fallbackTimer);
+    for (const s of PROBE_REPORT_TIMES_S) schedule(s, `${s}s`);
+    scheduleExit();
   };
 
   const onUnload = () => emit('unload');
@@ -161,11 +177,15 @@ export function startProbeReport({
   }
 
   offChange = engine.onChange((st) => {
-    if (stopped || !st || !st.playing || playAt != null) return;
-    playAt = now();
-    for (const s of PROBE_REPORT_TIMES_S) schedule(s, `${s}s`);
-    scheduleExit();
+    if (stopped || !st || !st.playing || playStarted) return;
+    playStarted = true;
+    startClock();
   });
+  // Fallback: play never observed → the clock starts from engine-ready.
+  fallbackTimer = setTimer(() => {
+    if (!stopped) startClock();
+  }, PROBE_CLOCK_FALLBACK_MS);
+  timers.push(fallbackTimer);
   if (win && typeof win.addEventListener === 'function') {
     win.addEventListener('beforeunload', onUnload);
   }
