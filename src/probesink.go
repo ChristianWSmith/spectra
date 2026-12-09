@@ -98,9 +98,15 @@ func (p *probeSink) serve(w http.ResponseWriter, r *http.Request, path string) {
 	}
 }
 
+// reject answers a refused request and prints the one stdout line for it.
+func reject(w http.ResponseWriter, status int, reason string) {
+	fmt.Printf("probe: rejected %d %s\n", status, reason)
+	http.Error(w, reason, status)
+}
+
 func (p *probeSink) handleConfig(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		reject(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
 	p.mu.Lock()
@@ -115,24 +121,24 @@ func (p *probeSink) handleConfig(w http.ResponseWriter, r *http.Request) {
 
 func (p *probeSink) handleReport(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		reject(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
 	p.mu.Lock()
 	armed := p.armed
 	p.mu.Unlock()
 	if !armed {
-		http.Error(w, "probe not armed", http.StatusConflict)
+		reject(w, http.StatusConflict, "probe not armed")
 		return
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, probeReportMaxBytes))
 	if err != nil {
 		var tooBig *http.MaxBytesError
 		if errors.As(err, &tooBig) {
-			http.Error(w, "probe report too large", http.StatusRequestEntityTooLarge)
+			reject(w, http.StatusRequestEntityTooLarge, "probe report too large")
 			return
 		}
-		http.Error(w, "read failed", http.StatusBadRequest)
+		reject(w, http.StatusBadRequest, "read failed")
 		return
 	}
 	var meta struct {
@@ -140,7 +146,7 @@ func (p *probeSink) handleReport(w http.ResponseWriter, r *http.Request) {
 		Reason  string `json:"reason"`
 	}
 	if err := json.Unmarshal(body, &meta); err != nil {
-		http.Error(w, "probe report is not JSON", http.StatusBadRequest)
+		reject(w, http.StatusBadRequest, "probe report is not JSON")
 		return
 	}
 	path, err := p.write(fmt.Sprint(meta.MatchID), body, time.Now())

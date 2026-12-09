@@ -8,7 +8,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createFrameProbe } from './frameprobe.js';
-import { buildProbeReport, startProbeReport } from './probereport.js';
+import {
+  PROBE_KEEPALIVE_MAX_BYTES,
+  buildProbeReport,
+  sendProbeReport,
+  startProbeReport,
+} from './probereport.js';
 
 // fakeEngine — just the onChange subscription the reporter uses.
 function fakeEngine() {
@@ -99,11 +104,11 @@ test('armed: 10 s and 30 s reports after play start, then a close report on stop
     ...env,
   });
   eng.emit({ playing: false });
-  assert.equal(env.timers.length, 0, 'nothing scheduled before play');
+  assert.deepEqual(env.timers.map((t) => t.ms), [5000], 'only the fallback clock before play');
   now = 1500;
   eng.emit({ playing: true });
-  assert.deepEqual(env.timers.map((t) => t.ms), [10000, 30000]);
-  env.timers[0].fn();
+  assert.deepEqual(env.timers.filter((t) => !t.cleared).map((t) => t.ms), [10000, 30000]);
+  env.timers.find((t) => t.ms === 10000).fn();
   assert.equal(env.posts.length, 1);
   const r = env.posts[0].body;
   assert.equal(env.posts[0].url, '/api/probe/report');
@@ -165,4 +170,51 @@ test('buildProbeReport: top-level keys and the bounded timeline', () => {
   assert.equal(rep.timeline.frames[0].marks[0].name, 'radar.hit');
   assert.equal(rep.timeline.frames[0].marks[0].ms, 1.23);
   assert.equal(JSON.parse(JSON.stringify(rep)).timeline.frames.length, 1);
+});
+
+test('fallback: no play within 5 s of engine-ready starts the clock anyway (playStarted false)', () => {
+  let now = 100;
+  const env = fakeEnv();
+  const eng = fakeEngine();
+  const h = startProbeReport({ engine: eng, matchId: 'f', probe: armed(), now: () => now, ...env });
+  eng.emit({ playing: false });
+  now = 5100;
+  env.timers.find((t) => t.ms === 5000).fn(); // the fallback fires
+  now = 15100;
+  env.timers.find((t) => t.ms === 10000).fn();
+  const r = env.posts.at(-1).body;
+  assert.equal(r.reason, '10s');
+  assert.equal(r.playStarted, false);
+  assert.equal(r.sinceMs, 10000, 'clock origin is engine-ready');
+  h.stop();
+  assert.equal(env.posts.at(-1).body.playStarted, false);
+});
+
+test('fallback: a play that starts after the fallback does not restart the clock', () => {
+  let now = 0;
+  const env = fakeEnv();
+  const eng = fakeEngine();
+  const h = startProbeReport({ engine: eng, matchId: 'g', probe: armed(), now: () => now, ...env });
+  now = 5000;
+  env.timers.find((t) => t.ms === 5000).fn();
+  now = 7000;
+  eng.emit({ playing: true });
+  assert.deepEqual(env.timers.filter((t) => !t.cleared).map((t) => t.ms), [10000, 30000]);
+  h.stop();
+  assert.equal(env.posts.at(-1).body.playStarted, true);
+  assert.equal(env.posts.at(-1).body.sinceMs, 2000, 'still measured from the fallback origin');
+});
+
+test('sendProbeReport: keepalive only for bodies under the 64 KiB keepalive limit', async () => {
+  const seen = [];
+  const fetchImpl = (url, init) => {
+    seen.push(init);
+    return Promise.resolve({ ok: true });
+  };
+  const small = { reason: 'exit', pad: '' };
+  await sendProbeReport(small, fetchImpl);
+  await sendProbeReport({ reason: 'exit', pad: 'x'.repeat(PROBE_KEEPALIVE_MAX_BYTES + 10) }, fetchImpl);
+  assert.equal(seen[0].keepalive, true);
+  assert.equal(seen[1].keepalive, false, 'a big report must not use keepalive (the engine would refuse it)');
+  assert.equal(seen[1].method, 'POST');
 });
