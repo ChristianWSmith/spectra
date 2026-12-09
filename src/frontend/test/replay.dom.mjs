@@ -186,6 +186,9 @@ for (const rel of [
   // import (gesture listeners + the RESUME_MS race) — copy it or the
   // sfx.js and audio-real.js graphs fail to link above.
   'audioresume.js',
+  // soundmanifest.js (the manifest memo) and soundbank.js (the session decoded-sound
+  // bank) are imported by sfx.js — copy them or the sfx graph fails to link.
+  'soundmanifest.js', 'soundbank.js',
   'sfx.js', 'stretch.js', 'bullets.js', 'decoy.js', 'bomb.js', 'roundcut.js',
   // voicelevel.js is the voice volume sliders' gain math (player slider x
   // team slider) — Replay imports it beside audio.js; copy it or the view

@@ -1,7 +1,8 @@
 <script>
   import { onMount } from 'svelte';
   import { AppService } from '../bindings/github.com/ChristianWSmith/spectra';
-  import { getPref, setPref } from './lib/services.js';
+  import { getPref, setPref, onAssetsChanged } from './lib/services.js';
+  import { scheduleSoundWarm, resetSoundBank } from './lib/replay/soundbank.js';
   import { setSizeStore, loadSizes } from './lib/componentruntime/sizememory.js';
   // Component heights persist as one preference (layout_sizes), read once at startup.
   setSizeStore({ load: () => getPref('layout_sizes'), save: (v) => setPref('layout_sizes', v) });
@@ -476,8 +477,22 @@
     };
     window.addEventListener('resize', report);
 
+    // Sound bank warm-up (lib/replay/soundbank.js): decode the sound manifest
+    // in idle time after the first paint, so replays open with their buffers
+    // ready. An empty manifest is a no-op. When an extraction ends, drop the
+    // bank (a re-extraction can rewrite files under the same URL) and re-warm
+    // from the reset manifest memo.
+    const warmAfterPaint = () => setTimeout(scheduleSoundWarm, 0);
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(warmAfterPaint);
+    else warmAfterPaint();
+    const offAssets = onAssetsChanged(() => {
+      resetSoundBank();
+      scheduleSoundWarm();
+    });
+
     return () => {
       clearTimeout(timer);
+      offAssets();
       window.removeEventListener('hashchange', onChange);
       window.removeEventListener('resize', report);
     };

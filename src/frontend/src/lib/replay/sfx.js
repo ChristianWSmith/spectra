@@ -134,6 +134,12 @@ import { GST_AUDIO_HINT } from './audio.js';
 // with replay/audio.js; see audioresume.js's header.
 import { createResumeRetry } from './audioresume.js';
 import { frameProbe } from './frameprobe.js';
+import { loadSoundManifest } from './soundmanifest.js';
+import { soundBank } from './soundbank.js';
+
+// The sound-manifest memo lives in soundmanifest.js; re-exported so existing
+// importers keep their path.
+export { loadSoundManifest, normalizeSoundManifest, resetSoundManifest } from './soundmanifest.js';
 
 // Default fader level for the five 0.8-default categories — the kvstore
 // prefs voice_volume/guns_volume/utility_volume/c4_volume/announcer_volume
@@ -202,8 +208,6 @@ export const STEP_GAIN_SCALE = 1 / 3;
 // when over the cap the OLDEST still-playing source is stopped rather
 // than refusing the newest cue.
 const LIVE_CAP = 32;
-// Bounded fetch/decode pool for the preload pass.
-const PRELOAD_POOL = 6;
 // A browser without a user gesture may keep ctx.resume()'s promise
 // pending forever; the RESUME_MS race that concludes "still suspended"
 // lives in audioresume.js (THE resume-retry home, shared with audio.js).
@@ -611,6 +615,27 @@ export function footstepGroup(ev, keys) {
     return fam ? `step ${fam}` : null;
   }
   return null;
+}
+
+// cueGroupOrder — the manifest groups the cue lists use, nearest the playhead
+// first: a group whose first cue falls within CUE_PRIORITY_S of `fromTick` is
+// tier 0, the rest tier 1, and each tier is ordered by its first cue tick.
+// Pure (the bank's decode order); lists are arrays of {tick, name} cues.
+export const CUE_PRIORITY_S = 10;
+export function cueGroupOrder(lists, fromTick, tickRate) {
+  const first = new Map();
+  for (const list of lists) {
+    for (const cue of list || []) {
+      if (!cue || typeof cue.name !== 'string' || !Number.isFinite(cue.tick)) continue;
+      const cur = first.get(cue.name);
+      if (cur === undefined || cue.tick < cur) first.set(cue.name, cue.tick);
+    }
+  }
+  const hi = fromTick + CUE_PRIORITY_S * tickRate;
+  const rank = (t) => (t >= fromTick && t <= hi ? 0 : 1);
+  return [...first]
+    .sort((a, b) => rank(a[1]) - rank(b[1]) || a[1] - b[1])
+    .map(([name]) => name);
 }
 
 // footstepCues — the player-sound cue list: sound_events rows →
@@ -1477,6 +1502,14 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
   let stepMuted = true; // footsteps ship MUTED (session-only, never persisted)
 
   const buffers = new Map(); // name → AudioBuffer[] (manifest order)
+  // The manifest's name → URLs map (set by preload): the cue-order prioritize
+  // reads it to turn a cue group into the URLs the bank must decode first.
+  let manifestSounds = null;
+  // Cue lists are rebuilt lazily: the setters mark them dirty, and the first
+  // engine change consumes the flag (one rebuild per batch of pushes).
+  let cuesDirty = false;
+  // Ends this engine's urgent bank claim (beginUrgent) once its preload settles.
+  let endUrgent = null;
   let total = 0;
   let loaded = 0;
   // Live sources, OLDEST first ({src, when} — the cap drops the head):
@@ -1617,16 +1650,22 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
   }
 
   // --- preload -------------------------------------------------------------
-  // Fetch + decode every manifest URL through a bounded pool; each name
-  // keeps ALL of its variants (manifest order — the slot is assigned up
-  // front so the parallel pool cannot reshuffle it). Per-file failures are
-  // swallowed after the ONE onError report; the rest keep loading.
+  // Every manifest URL comes from the session-wide sound bank (soundbank.js),
+  // normally warmed at app start, so a replay opens with its buffers ready and
+  // decodes nothing. A URL the bank lacks is decoded through the bank now (the
+  // bank's urgent mode lifts its limit to the old pool size while this preload
+  // runs), and the decode is counted under sfx.decode. Each name keeps ALL of
+  // its variants (manifest order — the slot is assigned up front). Per-file
+  // failures are swallowed after the ONE onError report; the rest keep loading.
+  // Nothing in playback waits on this: a cue whose buffer is not ready is
+  // skipped by pickReady.
   async function preload() {
     // frameprobe: total preload span (manifest + every fetch/decode) — the
     // mark lands after the pool drains, on any path that reaches the end.
     const preloadT0 = performance.now();
     const manifest = await loadSoundManifest().catch(() => null);
     if (destroyed || !ctx || !manifest || !manifest.sounds) return;
+    manifestSounds = manifest.sounds;
     const tasks = [];
     for (const [name, urls] of Object.entries(manifest.sounds)) {
       if (!Array.isArray(urls)) continue;
@@ -1637,36 +1676,40 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
     total = tasks.length;
     // The manifest's group names gate the footstep cue build (the
     // material→group resolution must land on a key that EXISTS —
-    // footstepCues): re-derive every cue list now that the keys are
-    // known, so cues pushed before the manifest arrived are re-gated.
+    // footstepCues): re-derive the cue lists now that the keys are known
+    // (consumed by the next engine change, see flushCues).
     manifestKeys = new Set(buffers.keys());
-    rebuildCues();
+    cuesDirty = true;
     if (total === 0) {
       frameProbe.mark('sfx.preload', performance.now() - preloadT0);
       return;
     }
-    let next = 0;
-    const worker = async () => {
-      for (;;) {
-        const idx = next++;
-        if (idx >= tasks.length || destroyed) return;
-        const t = tasks[idx];
-        try {
-          const res = await fetch(t.url, { cache: 'force-cache' });
-          if (!res.ok) throw new Error(`sound unavailable (HTTP ${res.status})`);
-          const raw = await res.arrayBuffer();
-          const decodeT0 = performance.now();
-          const audio = await ctx.decodeAudioData(raw);
-          frameProbe.mark('sfx.decode', performance.now() - decodeT0); // per decode; after = landed post-play
+    // A decode counts as a REPLAY decode only when its URL was neither cached
+    // nor in flight at open — after a completed warm-up sfx.decode reads ~0.
+    const missingAtOpen = new Set(
+      tasks.filter((t) => !soundBank.getBuffer(t.url) && !soundBank.isDecoding(t.url)).map((t) => t.url),
+    );
+    endUrgent = soundBank.beginUrgent(tasks.map((t) => t.url));
+    try {
+      await Promise.all(
+        tasks.map(async (t) => {
           if (destroyed) return;
-          t.slots[t.i] = audio;
-        } catch (e) {
-          fail(errText(e)); // first failure only — the rest stay silent
-        }
-        loaded++;
-      }
-    };
-    await Promise.all(Array.from({ length: Math.min(PRELOAD_POOL, tasks.length) }, worker));
+          try {
+            const decodeT0 = missingAtOpen.has(t.url) ? performance.now() : null;
+            const audio = await soundBank.whenDecoded(t.url);
+            if (decodeT0 !== null) frameProbe.mark('sfx.decode', performance.now() - decodeT0);
+            if (destroyed) return;
+            t.slots[t.i] = audio;
+          } catch (e) {
+            fail(errText(e)); // first failure only — the rest stay silent
+          }
+          loaded++;
+        }),
+      );
+    } finally {
+      endUrgent();
+      endUrgent = null;
+    }
     frameProbe.mark('sfx.preload', performance.now() - preloadT0);
   }
   preload();
@@ -2122,6 +2165,7 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
 
   function onEngineChange(st) {
     if (destroyed) return;
+    flushCues(st.tick);
     // Silent resume retry when playback (re)starts: the platform may
     // grant the context by now — never a hint, never an error (a
     // rejected resume surfaces through the retry).
@@ -2167,6 +2211,27 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
   // match-point scoreline both need the pair). The decoy plan is NOT
   // rebuilt here: it arrives pre-derived through setDecoyPlan
   // (lib/replay/decoy.js).
+  // flushCues — consume the dirty flag: the setters (startEngine pushes 4-5 of
+  // them) only mark the cue lists stale, and the first engine change rebuilds
+  // once. Every cue-list reader runs under onEngineChange, so none sees a stale
+  // list. The rebuild also asks the bank to decode the groups the cues use
+  // first (nearest the playhead).
+  function flushCues(tick) {
+    if (!cuesDirty) return;
+    cuesDirty = false;
+    rebuildCues();
+    if (!manifestSounds) return;
+    const urls = [];
+    for (const name of cueGroupOrder(
+      [utilCues, throwHits, stepCues, knifeHits, headshotHits, actionCues, announcerCues],
+      tick,
+      tr,
+    )) {
+      for (const u of manifestSounds[name] || []) urls.push(u);
+    }
+    if (urls.length > 0) soundBank.prioritize(urls);
+  }
+
   function rebuildCues() {
     const cuesT0 = performance.now(); // frameprobe: 'sfx.rebuildCues' span
     // The util list merges detonations, BOUNCES and the FIRE CUES
@@ -2218,7 +2283,7 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
     // from scratch each call.
     setLandmarks(rows) {
       landmarkRows = rows || [];
-      rebuildCues();
+      cuesDirty = true;
     },
     // setRounds hands over GetRounds' rows — the freeze gate the util,
     // knife and headshot cue lists are built under (rounds.js
@@ -2228,7 +2293,7 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
     // (silence until this arrives).
     setRounds(rs) {
       rounds = rs || null;
-      rebuildCues();
+      cuesDirty = true;
     },
     // setSoundEvents pushes the match's sound_events rows (the Replay
     // fetches them ONLY after GetSoundEventPresence proved the match has
@@ -2237,7 +2302,7 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
     // footstep cue list under it; tolerates a repeat push like setRounds.
     setSoundEvents(rows) {
       soundEvents = rows || [];
-      rebuildCues();
+      cuesDirty = true;
     },
     // setBullets pushes the bullets.js rows (deriveBullets — globally
     // tick-sorted, guns-only, freeze-filtered; see bullets.js). Tolerates
@@ -2320,70 +2385,3 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
   };
 }
 
-// The fail-soft empty manifest — frozen so callers can share it safely.
-const EMPTY_MANIFEST = Object.freeze({
-  extracted: false,
-  count: 0,
-  sounds: Object.freeze({}),
-  note: '',
-});
-
-// Session memo: one fetch per page load; resetSoundManifest() drops it
-// (call it after a successful SoundService.ExtractSounds). Mirrors
-// icons.js's loadIconManifest.
-let manifestPromise = null;
-
-// normalizeManifest is the fail-soft boundary: any input (null, a 404
-// body, a malformed payload) becomes a well-formed manifest with the same
-// three keys, so callers never shape-check. Only string→string[] entries
-// survive; count is recomputed so count === sounds size.
-export function normalizeSoundManifest(raw) {
-  if (raw == null || typeof raw !== 'object') return EMPTY_MANIFEST;
-  const sounds = {};
-  if (raw.sounds != null && typeof raw.sounds === 'object') {
-    for (const [name, urls] of Object.entries(raw.sounds)) {
-      if (typeof name !== 'string' || !Array.isArray(urls)) continue;
-      const list = urls.filter((u) => typeof u === 'string' && u !== '');
-      if (list.length > 0) sounds[name] = list;
-    }
-  }
-  if (Object.keys(sounds).length === 0) return EMPTY_MANIFEST;
-  return Object.freeze({
-    extracted: raw.extracted !== false,
-    count: Object.keys(sounds).length,
-    sounds: Object.freeze(sounds),
-    note: typeof raw.note === 'string' ? raw.note : '',
-  });
-}
-
-// loadSoundManifest fetches /api/sounds/manifest.json once per session.
-// Resolves to a normalized manifest on every path: 404/network failure →
-// the empty manifest (extracted:false) — the caller then skips sound
-// playback entirely. Failures are NOT memoized (the next call retries);
-// a successful body stays memoized until resetSoundManifest().
-export function loadSoundManifest() {
-  if (!manifestPromise) {
-    const p = fetch('/api/sounds/manifest.json', { cache: 'no-store' })
-      .then((res) =>
-        res && res.ok
-          ? res.json().then(normalizeSoundManifest)
-          : Promise.reject(new Error('sound manifest unavailable')),
-      )
-      .catch(() => {
-        // Fail-soft for THIS caller (resolves to the empty manifest) but
-        // re-arm the memo so the next call refetches — re-arm only if
-        // the memo still points at us (resetSoundManifest may have won).
-        if (manifestPromise === p) manifestPromise = null;
-        return EMPTY_MANIFEST;
-      });
-    manifestPromise = p;
-  }
-  return manifestPromise;
-}
-
-// resetSoundManifest drops the session memo so the next
-// loadSoundManifest refetches — call it after SoundService.ExtractSounds
-// succeeds.
-export function resetSoundManifest() {
-  manifestPromise = null;
-}
