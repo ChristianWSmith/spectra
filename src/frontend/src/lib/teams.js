@@ -17,7 +17,7 @@
 // file's fixture is src/lib/teams.test.js — same inputs/outputs, same
 // tie-break. Keep the three in sync or the labels diverge per surface.
 
-import { sideAtRound } from './sideparity.js';
+import { sideAtRound, teamKeyAt } from './sideparity.js';
 import { match as matchStrings } from './strings/index.js';
 
 // pickPlayer chooses the player used to name one side's team: the lowest
@@ -135,3 +135,10 @@ export function playerSideAt(players, sideSwitches, rounds, roundNumber, steamId
   return sideAtRound(rounds, sideSwitches, roundNumber, side) || '';
 }
 
+
+// cutClassesOf is one round's corner-cut ribbon classes: the winning team's final side upper-left and the
+// side it played lower-right (index is the round's place among count counted rounds).
+export function cutClassesOf(winner, index, count, sideSwitches) {
+  const side = winner === 'ct' || winner === 't' ? winner : '';
+  return roundCutClasses(side, side ? teamKeyAt(side, index, count, sideSwitches) : '');
+}

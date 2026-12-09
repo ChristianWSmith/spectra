@@ -63,3 +63,23 @@ test('the join key and the utility kind of a weapon agree with the extract side'
   assert.equal(utilKindOfWeapon('Incendiary Grenade'), 'molotov');
   assert.equal(utilKindOfWeapon('Flashbang'), 'flash');
 });
+
+import { throwsByKey, kindMix } from './throwfacts.js';
+test('throwsByKey keys each throw row, and the first row of a key wins', () => {
+  const rows = [
+    [100, 'steam', 'weapon_smokegrenade', '{"a":1}'],
+    [100, 'steam', 'weapon_smokegrenade', '{"a":2}'],
+  ];
+  const key = throwKey(100, 'steam', utilKindOfWeapon('weapon_smokegrenade'));
+  const m = throwsByKey(rows);
+  assert.equal(m.size, 1);
+  assert.deepEqual(m.get(key), parseThrow('{"a":1}'));
+  assert.equal(throwsByKey(null).size, 0);
+});
+test('kindMix counts throws by kind in display order, leaving out no-kind rows', () => {
+  assert.deepEqual(kindMix([{ kind: 'he' }, { kind: 'smoke' }, { kind: 'he' }, { kind: 'zzz' }, { kind: '' }]), [
+    ['smoke', 1],
+    ['he', 2],
+    ['zzz', 1],
+  ]);
+});

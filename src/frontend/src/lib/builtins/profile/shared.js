@@ -19,10 +19,10 @@ export function defaultCardDefs(defs) {
 
 // cellFormat: the formatter of a metric's value cell, by its catalog format. A percent cell is
 // already scaled (the split reads' dimValue, or the 0..100 value of a fetched rate); other formats
-// go through fmtMetric. `defs` is the Map of catalog definitions by metric name.
-export function cellFormat(defs, name) {
+// go through fmtMetric, with the unit after a finite value. `defs` is the Map of catalog definitions by metric name.
+export function cellFormat(defs, name, unit = '') {
   const f = defs.get(name)?.format;
-  return f === 'percent' ? fmtPercent : (v) => fmtMetric(v, f);
+  return f === 'percent' ? fmtPercent : (v) => fmtMetric(v, f) + (Number.isFinite(v) ? unit : '');
 }
 
 const NO_DATA_TITLE = 'no data for this player';

@@ -350,3 +350,31 @@ export function prettyJson(s) {
 export function plural(n, one = '', many = 's') {
   return n === 1 ? one : many;
 }
+
+// signedFmt1 is a number to one decimal with its sign: + for a positive value, a minus sign (U+2212) for a
+// negative one.
+export function signedFmt1(v) {
+  return (v > 0 ? '+' : v < 0 ? '−' : '') + fmt1(Math.abs(v));
+}
+
+// diffTone is the colour class of a signed value: favourable above zero, unfavourable below, neutral at
+// zero or with no value.
+export function diffTone(v) {
+  return v > 0 ? 'cmp-good' : v < 0 ? 'cmp-bad' : '';
+}
+
+// pairDiff is with minus without, or null when either side is missing.
+export function pairDiff(withValue, withoutValue) {
+  return withValue == null || withoutValue == null ? null : withValue - withoutValue;
+}
+
+// displayScale is a stored value at display scale: a percent is stored as a fraction and shown 0..100.
+export function displayScale(v, format) {
+  return format === 'percent' ? v * 100 : v;
+}
+
+// escapeHtml escapes the characters that break an HTML attribute or text node, as numeric entities.
+const HTML_ESCAPES = { '&': '&#38;', '<': '&#60;', '>': '&#62;', '"': '&#34;', "'": '&#39;' };
+export function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => HTML_ESCAPES[c]);
+}

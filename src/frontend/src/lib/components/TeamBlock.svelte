@@ -1,0 +1,23 @@
+<script>
+  // TeamBlock — one team's block of a player table: a tbody whose head row names the team in its
+  // team colour (teamClass of the side), then the block's rows. `head` is the head cell's content (the
+  // team's name, or a Slot of it), `colspan` spans the head across the table's columns, and `children`
+  // renders the rows.
+  import { teamClass } from 'spectra/helpers';
+
+  let { side, colspan, head, children } = $props();
+</script>
+
+<tbody>
+  <tr class="team-head">
+    <th class={teamClass(side)} {colspan} scope="colgroup">{@render head()}</th>
+  </tr>
+  {@render children()}
+</tbody>
+
+<style>
+  .team-head th {
+    text-align: left;
+    font-weight: 600;
+  }
+</style>

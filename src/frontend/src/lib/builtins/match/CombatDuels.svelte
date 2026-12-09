@@ -3,7 +3,7 @@
   import { teamNameOf } from 'spectra/helpers';
   import { ProfileLink } from 'spectra/helpers';
   import { teamBlocks } from 'spectra/helpers';
-  import { namesOf, rosterOf, whileCurrent, progressive, errText, unitAsReady, dimUnitAsReady, SQL_ROSTER, SQL_TEAMS, SQL_SWITCHES, S, fmtMetric, sideSwitchesOf, isSteam } from 'spectra/helpers';
+  import { namesOf, rosterOf, whileCurrent, progressive, errText, unitAsReady, readDimUnitAsReady, SQL_ROSTER, SQL_TEAMS, SQL_SWITCHES, S, fmtMetric, sideSwitchesOf, isSteam } from 'spectra/helpers';
   import { sideClassOf, teamClass, dimPres, matchPres, MetricTd, MetricCell, DASH } from 'spectra/helpers';
   // Combat · Openings and Duels (M6, DESIGN 6.8; CR-052, CR-050). Two sub-tabs, one panel each. The openings
   // table: one row per player, with the stored opening attempt, success, death and traded-death rates, and the
@@ -85,11 +85,11 @@
         apply: (u, slot) => patchMap('rateUnits', slot.name, u),
         fail: report,
       });
-      set.each(SIDE_METRICS, (m) => m, (m) => dimUnitAsReady(spectra, m), {
+      set.each(SIDE_METRICS, (m) => m, (m) => readDimUnitAsReady(spectra, m), {
         apply: (u, slot) => patchMap('sideUnits', slot.name, u),
         fail: report,
       });
-      set.each([KILL_GRID.metric, PAIR_SHARE], (m) => m, (m) => dimUnitAsReady(spectra, m), {
+      set.each([KILL_GRID.metric, PAIR_SHARE], (m) => m, (m) => readDimUnitAsReady(spectra, m), {
         apply: (u, slot) => patchMap('gridUnits', slot.name, u),
         fail: report,
       });

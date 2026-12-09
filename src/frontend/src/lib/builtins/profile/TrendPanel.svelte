@@ -1,7 +1,7 @@
 <script>
   import { ProfileScope } from 'spectra/helpers';
   import { EmptyNote, EChart, ErrorBanner, PendingDot, openMatch, whileCurrent, latestOnly, progressive, errText, inSequence, fmtMetric, fmtPercent, fmtDate, fmtPatch, S, seed, remember } from 'spectra/helpers';
-  import { chartToken, colorblindOn } from 'spectra/helpers';
+  import { chartToken, colorblindOn, rollingMean } from 'spectra/helpers';
 
   // settled is the promise of a stateful read's settled value: a failed slot rejects with its cause, as the raw read did.
   const settled = (slot) => slot.done.then((s) => (s.state === 'failed' ? Promise.reject(s.cause ?? new Error(s.error)) : s.value));
@@ -167,11 +167,6 @@
   function fmtTrendValue(v, format) {
     if (format === 'percent') return fmtPercent(v);
     return fmtMetric(v, format);
-  }
-
-  // The rolling mean of the fetched series: null until ROLL matches exist.
-  function rollingMean(values, w) {
-    return values.map((_, i) => (i + 1 < w ? null : values.slice(i + 1 - w, i + 1).reduce((a, b) => a + b, 0) / w));
   }
 
   // Outcome of one match from the history: 'win', 'loss', or 'none' (not in the history).

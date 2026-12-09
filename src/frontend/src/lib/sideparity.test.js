@@ -262,3 +262,14 @@ test('winnerTeamKey: unknown winner or unresolvable round never gets a guessed t
   assert.equal(winnerTeamKey(rounds, undefined, 5, 'ct'), 'ct');
   assert.equal(winnerTeamKey(rounds, NaN, 5, 't'), 't');
 });
+
+import { matchWinnerKey } from './sideparity.js';
+test('matchWinnerKey is the team that won the most counted rounds, empty on a tie', () => {
+  const rounds = [
+    { number: 1, winner: 'ct' },
+    { number: 2, winner: 'ct' },
+    { number: 3, winner: 't' },
+  ];
+  assert.equal(matchWinnerKey(rounds, 0), 'ct');
+  assert.equal(matchWinnerKey(rounds.slice(1), 0), '');
+});

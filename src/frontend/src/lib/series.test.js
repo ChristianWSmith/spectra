@@ -1,0 +1,48 @@
+// Tests for lib/series.js: the list arithmetic the charts and panels share.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { rollingMean, positiveMax, percentOfMax, zipLongest, runsBy, nullableRatio, nullableSum } from './series.js';
+
+test('rollingMean is null until w values exist, then the mean of the last w', () => {
+  assert.deepEqual(rollingMean([1, 2, 3, 4], 2), [null, 1.5, 2.5, 3.5]);
+  assert.deepEqual(rollingMean([3], 2), [null]);
+});
+
+test('positiveMax is the largest value, or 1 when none is above zero', () => {
+  assert.equal(positiveMax([2, 7, 4]), 7);
+  assert.equal(positiveMax([]), 1);
+  assert.equal(positiveMax([0, -3]), 1);
+});
+
+test('percentOfMax scales to 0..100 and clamps; no value or no maximum is null', () => {
+  assert.equal(percentOfMax(0.5, 2), 25);
+  assert.equal(percentOfMax(3, 2), 100);
+  assert.equal(percentOfMax(-1, 2), 0);
+  assert.equal(percentOfMax(null, 2), null);
+  assert.equal(percentOfMax(1, 0), null);
+});
+
+test('zipLongest pairs by position to the longer length, with undefined past the end', () => {
+  assert.deepEqual(zipLongest([1, 2, 3], ['a']), [
+    [1, 'a'],
+    [2, undefined],
+    [3, undefined],
+  ]);
+});
+
+test('runsBy splits a list into runs of consecutive equal keys', () => {
+  assert.deepEqual(runsBy([1, 1, 2, 1], (x) => x), [
+    { key: 1, items: [1, 1] },
+    { key: 2, items: [2] },
+    { key: 1, items: [1] },
+  ]);
+  assert.deepEqual(runsBy([], (x) => x), []);
+});
+
+test('nullableRatio and nullableSum are null when a part is missing', () => {
+  assert.equal(nullableRatio(4, 2), 2);
+  assert.equal(nullableRatio(4, 0), null);
+  assert.equal(nullableRatio(null, 2), null);
+  assert.equal(nullableSum(1, 2), 3);
+  assert.equal(nullableSum(null, 2), null);
+});

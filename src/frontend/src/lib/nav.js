@@ -1,6 +1,6 @@
 // Player-profile navigation helpers, shared by every view that links a
 // name/chip to #/player/:steamid. One Steam-id test, one navigation.
-import { buildHash, parseHash } from './router.js';
+import { buildHash, matchTabSlug, parseHash } from './router.js';
 import { serializeLandmarkFilter } from './replay/landmarks.js';
 import { normTickRate } from './fmt.js';
 
@@ -516,3 +516,21 @@ export const NAV_ACTIONS = [
   },
 ];
 
+
+// withSubHash is the hash of a match's sub-tab: the match's route with its tab and sub-tab id, keeping
+// the query unless keepQuery is false (which drops the kinds and round asked of the old sub-tab; other
+// params stay). Null when the hash is not this match's route.
+export function withSubHash(hash, matchId, tab, id, keepQuery = true) {
+  const [, route, routeId] = hash.replace(/^#/, '').split(/[/?]/);
+  if (matchId == null || route !== 'match' || routeId !== String(matchId)) return null;
+  const q = hash.indexOf('?');
+  let query = q >= 0 ? hash.slice(q) : '';
+  if (!keepQuery && query) {
+    const params = new URLSearchParams(query.slice(1));
+    params.delete('kinds');
+    params.delete('round');
+    const rest = params.toString();
+    query = rest ? `?${rest}` : '';
+  }
+  return `#${['', 'match', matchId, matchTabSlug(tab), id.toLowerCase()].join('/')}${query}`;
+}

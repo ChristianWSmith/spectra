@@ -7,7 +7,7 @@
 // The side inputs are progressive slots (lib/progressive.js): each lands as its read settles, and a panel
 // draws at once. A failed read is a failed slot: the panel shows it through its error line.
 import { progressive, listedPlayers } from '../../helperdefs.js';
-import { DEFAULT_TICK_RATE } from './combatmodel.js';
+import { tickRateOf } from '../../helperdefs.js';
 
 // settled is the promise of a stateful read's settled value: a failed slot rejects with its cause, as the raw read did.
 const settled = (slot) => slot.done.then((s) => (s.state === 'failed' ? Promise.reject(s.cause ?? new Error(s.error)) : s.value));
@@ -23,7 +23,7 @@ export function combatSideReads(spectra, reads, matchId, apply, fail) {
   reads.add('match', () => settled(spectra.stateful.getMatch(matchId)).then((m) => m || Promise.reject(new Error('Match not found.'))), {
     apply: (m) => {
       apply('sideSwitches', m.sideSwitches || 0);
-      apply('tickRate', m.tickRate > 0 ? m.tickRate : DEFAULT_TICK_RATE);
+      apply('tickRate', tickRateOf(m.tickRate));
     },
     fail,
   });
