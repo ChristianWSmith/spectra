@@ -1,4 +1,5 @@
 <script>
+  import { settledValue } from 'spectra/helpers';
   import { errText, listedPlayers, seed, remember, S } from 'spectra/helpers';
   import { EmptyNote } from 'spectra/helpers';
   import { ErrorBanner } from 'spectra/helpers';
@@ -24,8 +25,6 @@
   // (context.steamId) and the templates are the career scope only.
   let { spectra, context, embedded = false, profile = false } = $props();
 
-  // settled is the promise of a stateful read's settled value: a failed slot rejects with its cause.
-  const settled = (slot) => slot.done.then((s) => (s.state === 'failed' ? Promise.reject(s.cause ?? new Error(s.error)) : s.value));
 
   const repSeed = seed('reports', { tplId: '', steamId: '' });
 
@@ -83,7 +82,7 @@
     loadTemplates();
     if (profile) return;
     // The player picker feeds the profile-scope template on the standalone route.
-    settled(spectra.stateful.listPlayers(''))
+    settledValue(spectra.stateful.listPlayers(''))
       .then((rows) => {
         m.players = listedPlayers(rows) || [];
         if (m.players.length && !m.players.some((p) => p.steamId === m.steamId)) {

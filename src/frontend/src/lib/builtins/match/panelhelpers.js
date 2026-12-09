@@ -3,7 +3,7 @@
 // registry lists which names a panel may take. Formatting follows lib/fmt.js,
 // lib/teams.js and lib/rounds.js (the rules the panels always showed); a
 // missing or NULL stored value is a dash, never a zero (ruling 23).
-  import { DASH, SQL_ROSTER, SQL_TEAMS, asTick, rowOf, S, fmtMetric, fmtBytes, fmtDate, fmtDuration, metricPresentation, compareAsc, readAsReady, dimKey } from '../../helperdefs.js';
+  import { DASH, SQL_ROSTER, SQL_TEAMS, asTick, rowOf, S, fmtMetric, fmtBytes, fmtDate, fmtDuration, metricPresentation, compareAsc, readAsReady, dimKey, PENDING_PRES, NODATA_READ } from '../../helperdefs.js';
 export { fmtBytes, fmtDate, fmtDuration };
 // The team colour class of a team by its final side (lib/teams.js teamClass).
 export { teamClass } from '../../helperdefs.js';
@@ -88,7 +88,6 @@ export function metricHeader(def, name) {
 // PENDING_UNIT is the unit of a read still in flight: no rows, every cell pending. A panel seeds its unit maps with it,
 // so each slot's unit replaces it when the read settles.
 export const PENDING_UNIT = Object.freeze({ state: 'pending', error: '', doc: '', rows: [], map: new Map(), pending: true });
-export const PENDING_PRES = Object.freeze({ kind: 'pending', title: '', label: S.profiles.p1PendingLabel });
 
 // A unit not read yet (undefined, or PENDING_UNIT) is the pending marker.
 export function matchPres(u, key) {
@@ -184,16 +183,6 @@ export function sortRows(rows, stack, valueOf) {
   return out;
 }
 
-// The one header-sort rule for the sortable tables (the profile tables and the
-// Scoreboard): a header on the primary key flips its direction; any other header
-// becomes the new primary key, sorted descending first. Earlier entries of the
-// stack keep ordering the ties (see sortRows).
-export function toggleSortStack(stack, key) {
-  const last = stack[stack.length - 1];
-  if (last.key === key) return [...stack.slice(0, -1), { key, desc: !last.desc }];
-  return [...stack, { key, desc: true }];
-}
-
 // {placeholder} fill for catalog copy: the strings catalog's fill.
 export const fill = S.fill;
 
@@ -251,8 +240,7 @@ const WEAPON_TYPE_LABEL = Object.freeze({
 });
 export const weaponTypeLabel = (type) => WEAPON_TYPE_LABEL[type] ?? WEAPON_TYPE_LABEL.other;
 
-// NODATA_READ and PENDING_READ are the reads of a cell with no stored value and of a cell still in flight.
-export const NODATA_READ = Object.freeze({ state: 'nodata', value: null, error: '' });
+// PENDING_READ is the read of a cell still in flight.
 export const PENDING_READ = Object.freeze({ state: 'pending', value: null, error: '' });
 
 // valueRead is a cell's read of one stored value: no data when it is missing.

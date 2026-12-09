@@ -20,7 +20,7 @@ registerHooks({
     return nextResolve(specifier, context);
   },
 });
-const { pendingCell, awaitedCell, readCell, percentCell } = await import('./builtins/profile/shared.js');
+const { pendingCell, awaitedCell, readCell, percentCell, resultLetter } = await import('./builtins/profile/shared.js');
 const S = await import('./strings/index.js');
 
 const def = { name: 'career_kpr', title: 'Kills per round', format: 'float2' };
@@ -31,6 +31,11 @@ test('pendingCell is the pending marker, labelled from the strings', () => {
   assert.equal(p.kind, 'pending');
   assert.equal(p.label, S.profiles.p1PendingLabel);
   assert.notEqual(p.label, '');
+});
+
+test('resultLetter is W for a win and L for a loss', () => {
+  assert.equal(resultLetter(true), S.profiles.winLetter);
+  assert.equal(resultLetter(false), S.profiles.lossLetter);
 });
 
 test('awaitedCell: a read not yet in the Map is pending, not the dash or a chip', () => {

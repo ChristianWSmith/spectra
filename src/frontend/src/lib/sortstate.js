@@ -10,6 +10,15 @@ export function nextSort(sort, key, defaultDesc) {
   return { key, desc: !!defaultDesc[key] };
 }
 
+// toggleSortStack is the header-sort rule for a table with a sort stack (the last entry is the primary key):
+// a header on the primary key flips its direction; any other header becomes the new primary key, sorted
+// descending first. Earlier entries keep ordering the ties.
+export function toggleSortStack(stack, key) {
+  const last = stack[stack.length - 1];
+  if (last.key === key) return [...stack.slice(0, -1), { key, desc: !last.desc }];
+  return [...stack, { key, desc: true }];
+}
+
 // compareAsc is the ascending order of two values: -1, 0 or 1 by `<` and `>`.
 export function compareAsc(a, b) {
   return a < b ? -1 : a > b ? 1 : 0;
