@@ -311,17 +311,9 @@ type agg struct {
 	// would merge — impossible in practice (0 occurrences library-wide).
 	blastSeen map[blastKey]bool
 
-	// throwRowByEntity maps a stored throw row's projectile entity id to
-	// its index in events (grenadeThrown) — where the inferred throw FORM
-	// is stamped once its inputs exist (throwform.go). A row never stored
-	// (discarded round) records no index, so nothing can stamp a
-	// different row by mistake.
-	throwRowByEntity map[int]int
-
-	// throwForms is the per-entity throw-form inference state
-	// (throwform.go): the thrower's release-time state plus the first
-	// two track samples, stamped onto the throw row when both arrive.
-	throwForms map[int]*throwFormState
+	// heldGrenades is each grenade holder's latest snapshot (throwfacts.go),
+	// the source of a throw row's facts. Keyed by the participant identity.
+	heldGrenades map[uint64]heldGrenade
 
 	// svc_EncryptedData net-messages seen (M4): decrypted inner messages
 	// dispatch as ordinary events, so this raw count is the extract's only
@@ -1284,33 +1276,26 @@ func (a *agg) grenadeBlast(g blastInfo) {
 // the projectile entity had no position yet). entity is the PROJECTILE
 // entity id stored in detail_json `entity` — the join key the replay pairs
 // throw → bounces → det with (see models.EventGrenadeBounce).
-func (a *agg) grenadeThrown(tick int, throwerKey uint64, throwerName string, entity int, weapon string, px, py, pz *float64) {
-	before := len(a.events)
-	a.addEvent(models.Event{
-		Tick:     tick,
-		Kind:     models.EventGrenadeThrow,
-		Attacker: keyStr(throwerKey),
-		Weapon:   weapon,
-		PosX:     px,
-		PosY:     py,
-		PosZ:     pz,
-		DetailJSON: detailJSON(map[string]any{
-			"thrower": throwerName,
-			"grenade": weapon,
-			"entity":  entity,
-		}),
-	}, "")
-	if entity > 0 && len(a.events) > before {
-		// Remember WHERE this projectile's throw row landed so the
-		// inferred form can be stamped onto it (throwform.go) — and try
-		// now: the thrower's state or the first samples may already have
-		// arrived (a frame where the throw event dispatches late).
-		if a.throwRowByEntity == nil {
-			a.throwRowByEntity = map[int]int{}
-		}
-		a.throwRowByEntity[entity] = len(a.events) - 1
-		a.tryStampThrowForm(entity)
+// facts are the throw's optional fact keys (throwFacts); nil adds none.
+func (a *agg) grenadeThrown(tick int, throwerKey uint64, throwerName string, entity int, weapon string, px, py, pz *float64, facts map[string]any) {
+	detail := map[string]any{
+		"thrower": throwerName,
+		"grenade": weapon,
+		"entity":  entity,
 	}
+	for k, v := range facts {
+		detail[k] = v
+	}
+	a.addEvent(models.Event{
+		Tick:       tick,
+		Kind:       models.EventGrenadeThrow,
+		Attacker:   keyStr(throwerKey),
+		Weapon:     weapon,
+		PosX:       px,
+		PosY:       py,
+		PosZ:       pz,
+		DetailJSON: detailJSON(detail),
+	}, "")
 }
 
 // bounceKey is the grenade-bounce dedupe key: (source entity, tick, name).

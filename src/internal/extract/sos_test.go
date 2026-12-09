@@ -515,7 +515,7 @@ func TestSoundEventRowRoundAndBuild(t *testing.T) {
 // storing anything else silently breaks the replay's pairing.
 func TestGrenadeDetailEntityJoin(t *testing.T) {
 	a := newAgg()
-	a.grenadeThrown(10, 76561198000000001, "donk", 512, "HE Grenade", nil, nil, nil)
+	a.grenadeThrown(10, 76561198000000001, "donk", 512, "HE Grenade", nil, nil, nil, nil)
 	a.grenadeBlast(blastInfo{tick: 900, weapon: "HE Grenade", source: "hegrenade_detonate", throwerKey: 76561198000000001, throwerName: "donk", entity: 512, x: 1, y: 2, z: 3})
 
 	if len(a.events) != 2 {

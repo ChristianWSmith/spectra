@@ -33,11 +33,9 @@ import (
 const grenadeRowDigestPin = "d9ddccaac84131232b6f7e1e1cb69f0c9ad7cfb178a7c57fc68c5ac9bed98e36"
 
 // grenadeRowDigest hashes the four grenade row kinds and counts them.
-// The throw row's INFERRED `form` label (throwform.go — the owner's R4
-// ruling) is stripped before hashing: the digest then pins everything
-// the rows carried BEFORE the label, so the pre-label baseline pin above
-// still proves the label is purely additive (every other field of every
-// grenade row is byte-identical to it).
+// The throw row's fact keys (throwfacts.go) are stripped before hashing:
+// the digest then pins everything the rows carried BEFORE the facts, so
+// the baseline pin above still proves the facts are purely additive.
 func grenadeRowDigest(m *models.ExtractedMatch) (string, map[string]int) {
 	counts := map[string]int{}
 	var buf bytes.Buffer
@@ -53,8 +51,14 @@ func grenadeRowDigest(m *models.ExtractedMatch) (string, map[string]int) {
 		if e.Kind == models.EventGrenadeThrow {
 			var probe map[string]any
 			if json.Unmarshal(detail, &probe) == nil {
-				if _, has := probe["form"]; has {
-					delete(probe, "form")
+				stripped := false
+				for _, k := range throwFactKeys {
+					if _, has := probe[k]; has {
+						delete(probe, k)
+						stripped = true
+					}
+				}
+				if stripped {
 					if b, err := json.Marshal(probe); err == nil {
 						detail = b // same sorted-map marshal the row was written with
 					}
@@ -76,22 +80,8 @@ func grenadeRowDigest(m *models.ExtractedMatch) (string, map[string]int) {
 	return hex.EncodeToString(sum[:]), counts
 }
 
-// throwFormsOf collects the inferred form labels off the throw rows.
-func throwFormsOf(m *models.ExtractedMatch) map[string]int {
-	out := map[string]int{}
-	for _, e := range m.Events {
-		if e.Kind != models.EventGrenadeThrow {
-			continue
-		}
-		var d struct {
-			Form string `json:"form"`
-		}
-		if json.Unmarshal([]byte(e.DetailJSON), &d) == nil && d.Form != "" {
-			out[d.Form]++
-		}
-	}
-	return out
-}
+// throwFactKeys are the grenade_throw detail keys throwFacts may add.
+var throwFactKeys = []string{"strength", "crouch", "jump", "speed", "dir", "pos", "ang"}
 
 // openGoldenDemo opens the repo-root golden demo, sniffing the zstd frame
 // magic and decompressing when present (same rule as the integration
@@ -174,19 +164,16 @@ func TestGrenadeRowsStableWithTracks(t *testing.T) {
 	if digest != grenadeRowDigestPin {
 		t.Errorf("grenade rows changed:\n got %s\nwant %s", digest, grenadeRowDigestPin)
 	}
-	// The inferred throw form (throwform.go): stamped, one of the five
-	// labels, and only ever on a throw row. The digest above already
-	// proves the label is additive (it hashes with `form` stripped).
-	forms := throwFormsOf(m)
-	t.Logf("inferred throw forms: %v", forms)
-	if len(forms) == 0 {
-		t.Error("no throw row carries an inferred form — the label never stamped")
-	}
-	for f := range forms {
-		switch f {
-		case "jump", "run", "full", "medium", "lob":
-		default:
-			t.Errorf("unknown throw form label %q", f)
+	// The throw facts (throwfacts.go) never write the retired `form` key.
+	for _, e := range m.Events {
+		if e.Kind != models.EventGrenadeThrow {
+			continue
+		}
+		var probe map[string]any
+		if json.Unmarshal([]byte(e.DetailJSON), &probe) == nil {
+			if _, has := probe["form"]; has {
+				t.Fatalf("throw row carries the retired form key: %s", e.DetailJSON)
+			}
 		}
 	}
 	if counts["grenade_throw"] == 0 || counts["grenade_bounce"] == 0 {
