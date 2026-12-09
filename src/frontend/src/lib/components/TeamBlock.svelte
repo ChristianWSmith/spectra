@@ -3,7 +3,7 @@
   // team colour (teamClass of the side), then the block's rows. `head` is the head cell's content (the
   // team's name, or a Slot of it), `colspan` spans the head across the table's columns, and `children`
   // renders the rows.
-  import { teamClass } from 'spectra/helpers';
+  import { teamClass } from '../teams.js';
 
   let { side, colspan, head, children } = $props();
 </script>
