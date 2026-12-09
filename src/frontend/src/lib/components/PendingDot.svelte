@@ -5,7 +5,7 @@
   //   text (the default): inline, stays on its line, centred vertically, never changes layout;
   //   box (`box`): for a dot that stands alone in a box it has been given. The box fills that
   //   box and centres the dot in it, both ways.
-  //   tone: pending (the default: blue, a read in flight), nodata (yellow, no data), failed (red),
+  //   tone: pending (the default: grey, a read in flight, pulses), nodata (yellow, no data), failed (red),
   //   na (red, not applicable). Each tone has its own accessible label.
   let { box = false, tone = 'pending' } = $props();
   const LABEL = {
