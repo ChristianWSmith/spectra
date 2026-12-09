@@ -15,6 +15,7 @@
     summary = '',
     label = '',
     ontoggle,
+    labelOf = (k) => k,
     hostClass = '',
     panelClass = '',
     popId = null,
@@ -51,7 +52,7 @@
       {#each options as k (k)}
         <label class="filt-check">
           <input type="checkbox" checked={checked.includes(k)} onchange={() => ontoggle(k)} />
-          {k}
+          {labelOf(k)}
         </label>
       {/each}
     </div>

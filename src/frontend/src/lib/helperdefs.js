@@ -365,7 +365,7 @@ export { CONTROL_SELECTOR, openRow } from './keys.js';
 // Expandable-row tables: THE one-at-a-time rule over the host's own open-row
 // array (rowexpand.js holds the documented pattern).
 export { toggleExpanded, seedExpanded } from './rowexpand.js';
-export { HEAT_CORE_KINDS, HEAT_GRENADE_DET_KINDS, HEAT_GRENADE_THROW_KINDS, heatKindLabel, heatRegionFilter, heatRegionTakesBBox } from './heatkinds.js';
+export { HEAT_CORE_KINDS, HEAT_GRENADE_DET_KINDS, HEAT_GRENADE_THROW_KINDS, heatKindLabel, heatRegionFilter, heatRegionTakesBBox, utilKindLabel } from './heatkinds.js';
 export { DEATH_STOPS, HEAT_STOPS, rampCss, signedRampCss } from './heatramp.js';
 export { loadMapPack } from './components/mapxform.js';
 export { zoneOutlines } from './components/zonefootprint.js';

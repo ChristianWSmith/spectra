@@ -139,7 +139,7 @@ const DEFS = [
   { id: 159, name: 'career_flashes_thrown', title: 'Flashes thrown', scope: 'profile', format: 'int', doc: '' },
   { id: 160, name: 'career_smokes_thrown', title: 'Smokes thrown', scope: 'profile', format: 'int', doc: '' },
   { id: 161, name: 'career_he_thrown', title: 'HE thrown', scope: 'profile', format: 'int', doc: '' },
-  { id: 162, name: 'career_molotovs_thrown', title: 'Molotovs and incendiaries thrown', scope: 'profile', format: 'int', doc: '' },
+  { id: 162, name: 'career_molotovs_thrown', title: 'Fire thrown', scope: 'profile', format: 'int', doc: '' },
   { id: 163, name: 'career_decoys_thrown', title: 'Decoys thrown', scope: 'profile', format: 'int', doc: '' },
   // P3 style: the share and frequency rows (opening attempts is id 145, read by P4).
   { id: 164, name: 'career_trade_involvement_per_round', title: 'Trade involvement per round', scope: 'profile', format: 'float2', doc: '' },

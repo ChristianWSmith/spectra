@@ -21,6 +21,7 @@ import {
   heatRegionCats,
   heatRegionFilter,
   heatRegionTakesBBox,
+  utilKindLabel,
 } from './heatkinds.js';
 import { categoryById, serializeLandmarkFilter, parseLandmarkFilter, killRoleFor } from './replay/landmarks.js';
 
@@ -81,9 +82,13 @@ test('labels read as the kind on screen (title case)', () => {
   assert.equal(heatKindLabel('he_det'), 'HE Detonation');
   assert.equal(heatKindLabel('flash_thrown'), 'Flash Thrown');
   assert.equal(heatKindLabel('smoke_det'), 'Smoke Detonation');
-  // Molotov ≡ Incendiary: the one option says both spellings.
-  assert.equal(heatKindLabel('molotov_thrown'), 'Molotov/Incendiary Thrown');
-  assert.equal(heatKindLabel('molotov_det'), 'Molotov/Incendiary Detonation');
+  // Molotov ≡ Incendiary: the one option is the union, "fire".
+  assert.equal(heatKindLabel('molotov_thrown'), 'Fire Thrown');
+  assert.equal(heatKindLabel('molotov_det'), 'Fire Detonation');
+  // The utility log's chip/filter text is the lowercase form of the same map.
+  assert.equal(utilKindLabel('molotov'), 'fire');
+  assert.equal(utilKindLabel('he'), 'he');
+  assert.equal(utilKindLabel('incendiary'), 'incendiary');
   // 'decoy' here is the STORED utility-kind vocabulary (models.UtilityWeaponKind
   // → heatmap.go grenadeHeatmapKinds) — a DIFFERENT vocabulary from the
   // replay's detonation buckets, where 'decoy' was removed (a decoy
