@@ -221,6 +221,11 @@ writeFileSync(
   join(dir, 'components', 'zoneunion.js'),
   readFileSync('src/lib/components/zoneunion.js', 'utf8'),
 );
+// zonelabel.js: the label placer HeatmapLayer's drawZones calls (imports zonefootprint.js).
+writeFileSync(
+  join(dir, 'components', 'zonelabel.js'),
+  readFileSync('src/lib/components/zonelabel.js', 'utf8'),
+);
 // heatkinds.js is HeatmapLayer's drill predicate (heatRegionTakesBBox);
 // heatselect.js is its pointer/selection math — both plain ESM with no
 // further app imports beyond heatkinds' own chain (replay/landmarks.js →

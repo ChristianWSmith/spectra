@@ -1,6 +1,7 @@
 <script>
   import { makeTransform } from './mapxform.js';
   import { finalZoneGroups } from './zonefootprint.js';
+  import { placeZoneLabels } from './zonelabel.js';
   import { renderHeatField } from '../heatramp.js';
   import { colorblindOn } from '../chartcolors.svelte.js';
   import { heatRegionTakesBBox } from '../heatkinds.js';
@@ -268,7 +269,6 @@
     ctx.save();
     ctx.lineWidth = Math.max(1, dpr);
     ctx.strokeStyle = 'rgba(240, 242, 246, 0.7)';
-    ctx.font = `${Math.round(11 * dpr)}px sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const paint = (loops) => {
@@ -287,14 +287,34 @@
     for (const g of zoneGroups) {
       ctx.fillStyle = 'rgba(240, 242, 246, 0.07)';
       if (g.loops.length) paint(g.loops);
-      // The name is drawn at each label anchor: one per separate area of the zone.
-      if (g.label) {
-        ctx.fillStyle = 'rgba(240, 242, 246, 0.9)';
-        for (const [ax, ay] of g.anchors) {
-          const [lx, ly] = at(ax, ay);
-          ctx.fillText(g.label, lx, ly);
-        }
-      }
+    }
+    // Names go on top of every fill. zonelabel.js places each one in pixel
+    // space: the centre with the most room inside its area, clear of the holes
+    // and of the names already placed; the font shrinks (11 to 8 css px) when
+    // the box does not fit, and a small area that fits nothing gets no name.
+    const toPx = (loop) => loop.map(([x, y]) => at(x, y));
+    const placed = placeZoneLabels(
+      zoneGroups.map((g) => ({
+        label: g.label,
+        holes: g.holes.map(toPx),
+        areas: g.areas.map((a) => ({
+          loops: a.loops.map(toPx),
+          anchor: at(a.anchor[0], a.anchor[1]),
+          size: a.size * sx * sy,
+        })),
+      })),
+      {
+        dpr,
+        measure: (text, px) => {
+          ctx.font = `${px}px sans-serif`;
+          return ctx.measureText(text).width;
+        },
+      },
+    );
+    ctx.fillStyle = 'rgba(240, 242, 246, 0.9)';
+    for (const p of placed) {
+      ctx.font = `${p.px}px sans-serif`;
+      ctx.fillText(zoneGroups[p.g].label, p.x, p.y);
     }
     ctx.restore();
   }

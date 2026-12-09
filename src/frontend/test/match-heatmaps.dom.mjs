@@ -431,6 +431,8 @@ console.log('G. the zones: names on the radar, one label per area, and the Zones
   const method = (name) =>
     new Proxy(function () {}, {
       apply: (_t, _this, args) => {
+        // The label placer measures each name: a plain width (the recording context has no text metrics).
+        if (name === 'measureText') return { width: 6 * String(args[0]).length };
         zoneCalls.push([name, args]);
         return recCtx;
       },
