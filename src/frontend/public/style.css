@@ -3363,8 +3363,7 @@ button.rcut.rcut-side-t {
 .rp-speed-pop,
 .rp-cam-pop,
 .rp-follow-pop,
-.rp-ui-pop,
-.rp-drops-pop {
+.rp-ui-pop {
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -3402,9 +3401,25 @@ button.rcut.rcut-side-t {
   accent-color: var(--accent);
 }
 
-.rp-drops-count {
+.rp-pop-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rp-pop-group + .rp-pop-group {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+}
+
+/* A popover group heading (UI / drops): the muted label
+   above its rows, the same muted tone as .muted. */
+.rp-pop-head {
+  padding: 2px 4px;
+  color: var(--muted);
   font-size: 0.85em;
-  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 /* Volume popover (the transport's Voice/Guns/Utility/C4 faders — the old

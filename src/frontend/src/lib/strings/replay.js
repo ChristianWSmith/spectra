@@ -68,9 +68,12 @@ export const replay = {
   followPlayerAria: 'Follow player',
   followPlayerTitle:
     'The player the camera follows — 1-9, 0 picks one, F toggles follow, dragging releases',
-  uiOverlaysAria: 'UI overlays',
+  uiOverlaysAria: 'Overlays and drops',
   uiOverlaysTitle:
-    'Show/hide individual overlays — score/timer, kill feed, chat and stage indicators (never hides the theater-exit button)',
+    'Overlays and drops — show/hide the score, kill feed, chat, stage indicators and player trails; pick dropped guns, utility or kits (never hides the theater-exit button)',
+  overlaysHeadUi: 'UI',
+  overlayTrails: 'Player trails',
+  overlayTrailsTitle: "Draw each player's trail on the map (off by default)",
   overlayScoreTitle: 'Show the team score and round clock',
   overlayScore: 'Score/timer',
   overlayFeedTitle: 'Show the kill feed',
@@ -80,7 +83,6 @@ export const replay = {
   overlayStageTitle: "Show the stage's status rows (following, loop, map-pack note)",
   overlayStage: 'Stage indicators',
   dropMarkersAria: 'Drop markers',
-  dropMarkersTitle: 'Show dropped guns, utility and defuse kits on the map (off by default)',
   dropsLabel: 'Drops',
 
   // volume popover
