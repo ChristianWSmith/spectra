@@ -40,7 +40,7 @@ export const common = {
 
   // App shell (App.svelte — the sidebar rail and the replay dock)
   appSidebarLabel: 'Main', // <nav class="sidebar"> accessible name
-  appMarkAlt: 'Spectra', // the sidebar app-mark image (favicon) alt text
+  appMarkAlt: 'Spectra', // alt text for the About section's logo (public/logo.png)
   appHelpLabel: 'Help', // sidebar Help button: title + aria-label
   appPowerLabel: 'Power-user tabs', // sidebar code button (folder of builder/console tabs): title + aria-label
   viewHelp: 'Help for this view', // view-header `?` (HelpButton.svelte): title + aria-label

@@ -858,7 +858,7 @@ console.log('G. the panel order, the two-wide pair, the About icon, and no repla
   check('Background work and CS2 data sit side by side', JSON.stringify(pairs[1]) === JSON.stringify(['Background work', 'CS2 data']), JSON.stringify(pairs));
   const about = panelsNow.find((p) => headingOf(p) === 'About');
   const mark = about?.querySelector(':scope > img.sett-about-mark');
-  check('About: the heading, then the Spectra icon inside its panel', !!mark && mark.previousElementSibling?.tagName === 'H2' && mark.getAttribute('src') === '/wails.png');
+  check('About: the heading, then the Spectra logo inside its panel', !!mark && mark.previousElementSibling?.tagName === 'H2' && mark.getAttribute('src') === '/logo.png');
   check('About sits at the top of the page, before Appearance', panelsNow.indexOf(about) === 0);
   check('About holds the update button (inside its panel, not in a separate card)', !!about?.querySelector('button') && [...about.querySelectorAll('button')].some((b) => b.textContent.includes('Check for Updates…')));
   check('no Replay panel and no loop-length control', !panelsNow.some((p) => headingOf(p) === 'Replay') && !document.getElementById('sett-loop-secs') && !body().includes('Loop length'));

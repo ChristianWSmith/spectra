@@ -1075,7 +1075,7 @@
 
   <section class="panel sett-about">
     <h2>{S.settings.aboutHeading}</h2>
-    <img class="sett-about-mark" src="/wails.png" alt={S.common.appMarkAlt} width="96" height="96" />
+    <img class="sett-about-mark" src="/logo.png" alt={S.common.appMarkAlt} width="96" height="96" />
     <p>
       {S.settings.spectraName} <span class="muted">v{version}</span> {S.settings.aboutTagline}
     </p>
