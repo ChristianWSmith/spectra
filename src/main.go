@@ -179,7 +179,14 @@ func main() {
 	// frontend never owns a zstd decoder). Everything else falls through
 	// to the bundled frontend.
 	bundled := application.AssetFileServerFS(assets)
+	// The frame probe's file sink (probesink.go): armed by the frontend's
+	// ?probe=1 handshake; quit wired below once the app exists.
+	probes := newProbeSink(filepath.Join(data.RootDir(), "probe"), probeExitAfterFromEnv())
 	assetsHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if p := strings.TrimPrefix(r.URL.Path, "/api/probe/"); p != r.URL.Path {
+			probes.serve(w, r, p)
+			return
+		}
 		if p := strings.TrimPrefix(r.URL.Path, "/api/sidecar/"); p != r.URL.Path {
 			handleSidecar(w, r, p)
 			return
@@ -230,6 +237,7 @@ func main() {
 		},
 	})
 	svc.app = app
+	probes.quit = app.Quit
 
 	// Import pipeline: a worker pool sized to the machine's work-token
 	// count (budget.MachineTokens), events out through the app's event

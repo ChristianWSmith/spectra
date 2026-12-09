@@ -36,6 +36,8 @@
     errText,
   } from '../services.js';
   import { createEngine, SPEEDS } from '../replay/engine.js';
+  import { startProbeReport } from '../replay/probereport.js';
+  import { soundBank } from '../replay/soundbank.js';
   import { rangesForPlayer } from '../replay/encounterwindows.js';
   import { radarShowsSlot } from '../replay/teamhide.js';
   import { contentNoticeText } from '../content.js';
@@ -447,6 +449,9 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // marker display is superseded by that real control.
   let wasPlaying = $state(false);
   let engine = null;
+  // The probe's file reporter for the current engine (probereport.js):
+  // null = no reporter. teardown() stops it with reason 'close'.
+  let probeStop = null;
   let renderer = null;
   let input = null;
   let ro = null;
@@ -2130,6 +2135,11 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // teardown releases the engine/input/observer without marking the view dead
   // (startEngine re-runs it on the live path).
   function teardown() {
+    if (probeStop) {
+      const stopReport = probeStop;
+      probeStop = null;
+      stopReport('close');
+    }
     ready = false;
     discardClip();
     if (voiceEngine) voiceEngine.destroy();
@@ -2690,6 +2700,21 @@ import { copyText as copyClipboard } from '../clipboard.js';
     teardown();
     if (!canvasEl || !data || !data.frames) return;
     engine = createEngine(data, meta.tickRate);
+    // frameprobe report sink (armed probes only; a no-op otherwise): the
+    // sound-bank state at OPEN is captured here, before playback warms it.
+    const bankAtOpen = frameProbe.armed ? soundBank.progress() : null;
+    probeStop = startProbeReport({
+      engine,
+      matchId: id,
+      environment: () => ({
+        userAgent: navigator.userAgent,
+        dpr: window.devicePixelRatio,
+        canvas: canvasEl ? { w: canvasEl.width, h: canvasEl.height } : null,
+        soundBankWarmAtOpen: bankAtOpen ? bankAtOpen.ready > 0 : null,
+        soundBankAtOpen: bankAtOpen,
+        soundBank: soundBank.progress(),
+      }),
+    });
     // Round freeze windows + the skip-freeze choice, pushed BEFORE the
     // entry seek and the autoplay: the engine consults rounds only inside
     // loop() (the freeze auto-skip), and rounds loaded in load() are

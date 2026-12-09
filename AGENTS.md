@@ -61,6 +61,19 @@ one `spectra: ... data dir ...` line naming the directory in use. A fresh
 checkout's first `make run` therefore starts with an empty library: the
 personal install is never touched unless `PERSONAL=1` is given.
 
+**Non-interactive replay probe session** (frame-time numbers without a GUI
+operator): `make probe-matches` lists the dev library's most recent match ids
+(read-only sqlite query); `make probe-run MATCH=<id> [SECS=20]` builds and
+launches the dev instance on `#/replay/<id>?probe=1` (autoplays), and the app
+quits on its own `SECS` seconds after play start. The report is written to
+`<repo>/.xdg/data/spectra/probe/latest.json` (plus a timestamped copy
+`probe/<YYYYmmdd-HHMMSS>-<id>.json`); the path is printed on the way out. The
+report carries `reason`, `matchId`, `summary` (aggregates, `phases`, `marks`),
+`timeline` (per-frame entries with the marks before each frame) and
+`markEvents`. Mechanics: `src/probesink.go` and
+`frontend/src/lib/replay/probereport.js`; the probe itself is documented in
+`frontend/src/lib/replay/frameprobe.js`.
+
 ### The canonical full suite
 
 `make test-full` is the one full suite (run it before a commit that touches Go

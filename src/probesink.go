@@ -1,0 +1,230 @@
+package main
+
+// probesink — the replay frame probe's FILE sink (frontend side:
+// frontend/src/lib/replay/probereport.js). A scripted or GUI session writes
+// its probe report here so the numbers can be read from disk instead of
+// OCR'd off the HUD.
+//
+// Routes (served from the asset handler, main.go):
+//
+//	GET  /api/probe/config  → {"exitAfterSec": N}; the handshake an ARMED
+//	                          frontend makes when a replay opens. It arms the
+//	                          sink for this process (reports are refused until
+//	                          then) and, when N > 0, starts the exit backstop.
+//	POST /api/probe/report  → the JSON report. Refused (409) until armed,
+//	                          413 past probeReportMaxBytes, 400 when not JSON.
+//	                          Writes <dir>/latest.json (overwritten) and
+//	                          <dir>/<YYYYmmdd-HHMMSS>-<matchId>.json; prints the
+//	                          written path to stdout.
+//
+// <dir> is <data root>/probe (the dev instance's data dir under make run).
+// The match id is the ONLY client-supplied value that reaches a file name,
+// and it is reduced to [A-Za-z0-9_-] (see sanitizeProbeMatchID).
+//
+// Scripted exit (SPECTRA_PROBE_EXIT_AFTER=<seconds>, read once at start):
+// the frontend schedules its 'exit' report at that many seconds after play
+// start; the sink quits the app after writing it. A backstop timer quits the
+// app at exit+20 seconds counted from the replay-open handshake, in case the
+// exit report never comes.
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+// probeReportMaxBytes caps one report body (a 4000-entry timeline with marks
+// is well under this; anything bigger is refused, not truncated).
+const probeReportMaxBytes = 5 << 20
+
+// probeBackstopExtraSec is the grace the backstop adds after the requested
+// exit time (counted from the replay-open handshake).
+const probeBackstopExtraSec = 20
+
+// probeSinkEnv names the env var that requests a scripted exit.
+const probeSinkEnv = "SPECTRA_PROBE_EXIT_AFTER"
+
+type probeSink struct {
+	dir       string // the probe directory (created on first write)
+	exitAfter int    // seconds; 0 = no scripted exit
+	quit      func() // quits the app; nil in tests
+
+	mu       sync.Mutex
+	armed    bool
+	backstop *time.Timer
+}
+
+// newProbeSink builds the sink for dir with an optional scripted exit.
+func newProbeSink(dir string, exitAfter int) *probeSink {
+	if exitAfter < 0 {
+		exitAfter = 0
+	}
+	return &probeSink{dir: dir, exitAfter: exitAfter}
+}
+
+// probeExitAfterFromEnv reads SPECTRA_PROBE_EXIT_AFTER. Unset, empty or not a
+// positive integer → 0 (no scripted exit); a bad value is logged, never fatal.
+func probeExitAfterFromEnv() int {
+	v := strings.TrimSpace(os.Getenv(probeSinkEnv))
+	if v == "" {
+		return 0
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n <= 0 {
+		log.Printf("probe: %s=%q is not a positive number of seconds; no scripted exit", probeSinkEnv, v)
+		return 0
+	}
+	return n
+}
+
+// serve dispatches /api/probe/<path>.
+func (p *probeSink) serve(w http.ResponseWriter, r *http.Request, path string) {
+	switch path {
+	case "config":
+		p.handleConfig(w, r)
+	case "report":
+		p.handleReport(w, r)
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+func (p *probeSink) handleConfig(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	p.mu.Lock()
+	p.armed = true
+	if p.exitAfter > 0 && p.backstop == nil {
+		p.backstop = time.AfterFunc(time.Duration(p.exitAfter+probeBackstopExtraSec)*time.Second, p.quitApp)
+	}
+	p.mu.Unlock()
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]int{"exitAfterSec": p.exitAfter})
+}
+
+func (p *probeSink) handleReport(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	p.mu.Lock()
+	armed := p.armed
+	p.mu.Unlock()
+	if !armed {
+		http.Error(w, "probe not armed", http.StatusConflict)
+		return
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, probeReportMaxBytes))
+	if err != nil {
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			http.Error(w, "probe report too large", http.StatusRequestEntityTooLarge)
+			return
+		}
+		http.Error(w, "read failed", http.StatusBadRequest)
+		return
+	}
+	var meta struct {
+		MatchID any    `json:"matchId"`
+		Reason  string `json:"reason"`
+	}
+	if err := json.Unmarshal(body, &meta); err != nil {
+		http.Error(w, "probe report is not JSON", http.StatusBadRequest)
+		return
+	}
+	path, err := p.write(fmt.Sprint(meta.MatchID), body, time.Now())
+	if err != nil {
+		log.Printf("probe: write report: %v", err)
+		http.Error(w, "write failed", http.StatusInternalServerError)
+		return
+	}
+	fmt.Printf("probe: wrote %s\n", path)
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]string{"path": path})
+	if meta.Reason == "exit" && p.exitAfter > 0 {
+		// Let the response leave before the window goes away.
+		time.AfterFunc(500*time.Millisecond, p.quitApp)
+	}
+}
+
+// write stores one report: latest.json (atomic replace) and a timestamped
+// copy. It returns the timestamped path. A clash within the same second gets
+// a -2, -3, … suffix instead of overwriting.
+func (p *probeSink) write(matchID string, body []byte, at time.Time) (string, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if err := os.MkdirAll(p.dir, 0o755); err != nil {
+		return "", err
+	}
+	stamped, err := createUniqueProbeFile(p.dir, at.Format("20060102-150405")+"-"+sanitizeProbeMatchID(matchID), body)
+	if err != nil {
+		return "", err
+	}
+	latest := filepath.Join(p.dir, "latest.json")
+	tmp := latest + ".tmp"
+	if err := os.WriteFile(tmp, body, 0o644); err != nil {
+		return "", err
+	}
+	if err := os.Rename(tmp, latest); err != nil {
+		return "", err
+	}
+	return stamped, nil
+}
+
+// createUniqueProbeFile writes body to <dir>/<base>.json without overwriting:
+// O_EXCL, then <base>-2.json, <base>-3.json, …
+func createUniqueProbeFile(dir, base string, body []byte) (string, error) {
+	for n := 1; ; n++ {
+		name := base + ".json"
+		if n > 1 {
+			name = fmt.Sprintf("%s-%d.json", base, n)
+		}
+		path := filepath.Join(dir, name)
+		f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+		if errors.Is(err, os.ErrExist) {
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		if _, err := f.Write(body); err != nil {
+			_ = f.Close()
+			return "", err
+		}
+		return path, f.Close()
+	}
+}
+
+// sanitizeProbeMatchID keeps [A-Za-z0-9_-] (at most 40 bytes) so the id can
+// never carry a path separator or a dot-dot. Empty after cleaning → "unknown".
+func sanitizeProbeMatchID(id string) string {
+	var b strings.Builder
+	for i := 0; i < len(id) && b.Len() < 40; i++ {
+		c := id[i]
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9', c == '-', c == '_':
+			b.WriteByte(c)
+		}
+	}
+	if b.Len() == 0 {
+		return "unknown"
+	}
+	return b.String()
+}
+
+func (p *probeSink) quitApp() {
+	if p.quit != nil {
+		p.quit()
+	}
+}

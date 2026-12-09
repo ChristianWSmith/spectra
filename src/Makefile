@@ -15,7 +15,7 @@ WAILS_VERSION := $(shell go list -m -f '{{.Version}}' github.com/wailsapp/wails/
 # the Windows PATH into one invalid entry.
 export PATH := $(GOPATH_BIN)$(PATH_SEP)$(PATH)
 
-.PHONY: build run dev build-assets test lint fmt vet deadscan linux-deps deps package artifact artifact-name cs2find clean deep-clean
+.PHONY: build run probe-run probe-matches dev build-assets test lint fmt vet deadscan linux-deps deps package artifact artifact-name cs2find clean deep-clean
 
 # deps ensures the developer toolchain the build needs: the pinned wails3
 # CLI (auto-installed into GOPATH/bin) and Node.js 22+ (checked — install
@@ -48,6 +48,25 @@ endif
 run: build
 	@echo "spectra: $(INSTANCE): data dir $(APP_DATA)"
 	$(APP_ENV) ./bin/$(APP)$(EXE_EXT)
+
+# probe-run — a NON-INTERACTIVE frame-probe session: launches the dev instance
+# (same recipe as `run`, so it builds first) straight onto a replay with
+# ?probe=1, autoplays it, and quits by itself SECS seconds after play start
+# (the sink's 'exit' report; a backstop quits at SECS+20 from replay open).
+# The report lands in <dev data dir>/probe/latest.json (and a timestamped copy).
+#   make probe-run MATCH=<match id> [SECS=20]     (find ids: make probe-matches)
+probe-run:
+	@test -n "$(MATCH)" || { echo "usage: make probe-run MATCH=<match id> [SECS=20]" >&2; exit 2; }
+	SPECTRA_START_HASH='#/replay/$(MATCH)?probe=1' SPECTRA_PROBE_EXIT_AFTER='$(or $(SECS),20)' $(MAKE) run
+	@echo "probe report: $(APP_DATA)/probe/latest.json"
+
+# probe-matches — the most recent matches in the dev library (id, map, server,
+# playback length) via a READ-ONLY sqlite query; no store open, no writes.
+probe-matches:
+	@db="$(APP_DATA)/spectra.db"; \
+	[ -f "$$db" ] || { echo "no library at $$db (import a demo first)" >&2; exit 1; }; \
+	command -v sqlite3 >/dev/null 2>&1 || { echo "probe-matches needs the sqlite3 CLI" >&2; exit 1; }; \
+	sqlite3 -readonly -header -column "$$db" "SELECT id, map, playback_time_s AS seconds, server_name, client_name FROM matches ORDER BY id DESC LIMIT 25"
 
 # dev: wails3 compiles the Go code inside this environment, so the Go build
 # cache and go env file are pinned to their normal locations first (the XDG
