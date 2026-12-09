@@ -1,11 +1,20 @@
 <script>
   // The map list: which maps the next CS2 data read extracts. One control, used
   // by the first-run prompt (MapPackPrompt) and by Settings > CS2 data. Collapsed
-  // it is one line ("Maps: 7 selected"); expanded it lists the Active Duty maps
-  // and the other offered maps in a capped, scrolling grid. Toggles save at once
-  // and apply at the next read (the backend says so too).
+  // it is one line ("Maps: 7 selected"); clicking it opens a popover (components/
+  // Popover.svelte) that lists the Active Duty maps and the other offered maps in
+  // a capped, scrolling grid. The popover floats over the view, so opening it never
+  // moves the rest of the layout. Toggles save at once and apply at the next read
+  // (the backend says so too).
+  //
+  // The panel is position: fixed, placed from the trigger's rect: an absolute panel
+  // would be clipped by the Dialog's scrolling panel (MapPackPrompt). Escape closes
+  // the popover from wherever focus is, and is stopped in the capture phase so the
+  // Dialog's own Escape handler does not also dismiss the dialog.
   import { getMapChoices, setMapsSelected, errText } from '../services.js';
+  import { popOpensAbove } from '../listnav.js';
   import * as S from '../strings/index.js';
+  import Popover from './Popover.svelte';
 
   // cs2Dir: the install to probe ('' = the saved or detected install). The list
   // is read again whenever it changes. disabled: a read is running.
@@ -18,6 +27,11 @@
   } = $props();
 
   let open = $state(false);
+  let root = $state(null); // the popover's anchor: trigger and panel both inside
+  let triggerEl = $state(null);
+  let panelEl = $state(null);
+  // Fixed-position placement of the panel, from the trigger's rect (see place()).
+  let pos = $state({ left: 0, top: null, bottom: null, width: 0 });
   let loading = $state(true);
   let saving = $state(false);
   let error = $state('');
@@ -95,17 +109,66 @@
   }
 
   const busy = $derived(disabled || saving || loading);
+
+  // The popover shows only once the list has loaded (no list, nothing to show).
+  const showing = $derived(open && data !== null);
+
+  // place sets the panel under the trigger, or above it when the room below is short.
+  // Width is capped at the viewport, and the left edge is kept on screen.
+  function place() {
+    if (!triggerEl) return;
+    const r = triggerEl.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const width = Math.min(560, vw - 16);
+    const left = Math.max(8, Math.min(r.left, vw - width - 8));
+    pos = popOpensAbove(triggerEl)
+      ? { left, top: null, bottom: window.innerHeight - r.top + 4, width }
+      : { left, top: r.bottom + 4, bottom: null, width };
+  }
+
+  function close(refocus = false) {
+    if (!open) return;
+    open = false;
+    if (refocus && triggerEl) triggerEl.focus();
+  }
+
+  function toggle() {
+    if (open) close(true);
+    else open = true;
+  }
+
+  $effect(() => {
+    if (!showing) return;
+    place();
+    panelEl?.focus();
+    const move = () => place();
+    window.addEventListener('resize', move);
+    window.addEventListener('scroll', move, true);
+    // Escape closes the popover before the Dialog sees it (capture at window).
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      close(true);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener('resize', move);
+      window.removeEventListener('scroll', move, true);
+      window.removeEventListener('keydown', onKey, true);
+    };
+  });
 </script>
 
-<div class="maps-choice">
+<div class="maps-choice" bind:this={root}>
   <button
     class="maps-line"
     type="button"
-    aria-expanded={open}
+    bind:this={triggerEl}
+    aria-expanded={showing}
     aria-controls="maps-choice-panel"
-    onclick={() => (open = !open)}
+    onclick={toggle}
   >
-    <span class="codicon {open ? 'codicon-chevron-down' : 'codicon-chevron-right'}" aria-hidden="true"></span>
+    <span class="codicon {showing ? 'codicon-chevron-down' : 'codicon-chevron-right'}" aria-hidden="true"></span>
     <span>{loading && !data ? S.common.mapChoiceProbing : S.fill(S.common.mapChoiceSummary, { count })}</span>
   </button>
 
@@ -116,8 +179,19 @@
     <p class="muted maps-note" role="status">{S.fill(S.common.mapChoicePoolUnreadable, { err: data.err })}</p>
   {/if}
 
-  {#if open && data}
-    <div id="maps-choice-panel" class="maps-panel">
+  <Popover open={showing} anchor={root} onClose={() => close(true)} onOutside={() => close(false)}>
+    <div
+      id="maps-choice-panel"
+      class="maps-panel"
+      role="group"
+      aria-label={S.common.mapChoicePanelLabel}
+      tabindex="-1"
+      bind:this={panelEl}
+      style:left="{pos.left}px"
+      style:top={pos.top === null ? null : pos.top + 'px'}
+      style:bottom={pos.bottom === null ? null : pos.bottom + 'px'}
+      style:width="{pos.width}px"
+    >
       <div class="maps-tools">
         <button class="btn small" type="button" disabled={busy} onclick={() => setSelection((m) => m.activeDuty)}>
           {S.common.mapChoiceActiveOnly}
@@ -160,7 +234,7 @@
       {/each}
       <p class="muted maps-note">{S.common.mapChoiceApplies}</p>
     </div>
-  {/if}
+  </Popover>
 </div>
 
 <style>
@@ -178,11 +252,22 @@
     font: inherit;
     cursor: pointer;
   }
+  /* Fixed, so it floats above the view and escapes any scrolling ancestor (the
+     Dialog panel). Placed by place(); z-index sits under the dialog backdrop (60). */
   .maps-panel {
-    margin-top: 6px;
+    position: fixed;
+    z-index: 40;
+    box-sizing: border-box;
+    max-height: min(70vh, 34rem);
+    overflow-y: auto;
+    padding: 8px 10px;
+    background: var(--widget-bg);
     border: 1px solid var(--border, rgba(127, 127, 127, 0.25));
     border-radius: 6px;
-    padding: 8px 10px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  }
+  .maps-panel:focus {
+    outline: none;
   }
   .maps-tools {
     display: flex;

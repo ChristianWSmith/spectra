@@ -154,6 +154,7 @@ export const common = {
   // The map list (components/MapChoices.svelte): one shared control in the first-run
   // prompt and in Settings > CS2 data.
   mapChoiceSummary: 'Maps: {count} selected', // the collapsed line; {count} is the selected maps
+  mapChoicePanelLabel: 'maps to read', // the popover's accessible name
   mapChoiceProbing: 'Reading the maps in your CS2 install…',
   mapChoiceFailed: 'Couldn\'t read the maps in this CS2 install: {err}',
   mapChoicePoolUnreadable: 'Active Duty pool not read ({err}). Showing maps on disk and turned on.',
