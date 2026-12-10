@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { zoneOutlines, zonesInBand, polyArea, finalizeZones, finalZoneGroups, zoneAt, ZONE_PROBE_UP } from './zonefootprint.js';
+import { zoneOutlines, zonesInBand, polyArea, finalizeZones, finalZoneShapes, zoneAt, ZONE_PROBE_UP } from './zonefootprint.js';
 
 const square = [[0, 0], [10, 0], [10, 10], [0, 10]];
 
@@ -235,19 +235,19 @@ test('finalizeZones: zones that do not overlap are drawn as they are', () => {
   assert.equal(groups[0].loops[0].length, 4);
 });
 
-test('finalZoneGroups: a repeat lookup with equal meta content is served from the cache, and changed content is not', () => {
+test('finalZoneShapes: a repeat lookup with equal meta content is served from the cache, and changed content is not', () => {
   const meta = (x1) => ({
     places: [
       { name: 'A', label: 'A', planes: [[1, 0, 0, 1]], footprint: rect(0, 0, 10, 10), centroid: [5, 5, 0] },
       { name: 'B', label: 'B', planes: [[1, 0, 0, 1]], footprint: rect(5, 5, x1, 15), centroid: [8, 8, 0] },
     ],
   });
-  const first = finalZoneGroups('/maps/cachetest', meta(15), null, null);
-  const again = finalZoneGroups('/maps/cachetest', JSON.parse(JSON.stringify(meta(15))), null, null);
+  const first = finalZoneShapes('/maps/cachetest', meta(15), null, null);
+  const again = finalZoneShapes('/maps/cachetest', JSON.parse(JSON.stringify(meta(15))), null, null);
   assert.equal(again, first);
-  const changed = finalZoneGroups('/maps/cachetest', meta(12), null, null);
+  const changed = finalZoneShapes('/maps/cachetest', meta(12), null, null);
   assert.notEqual(changed, first);
-  assert.equal(finalZoneGroups('/maps/cachetest', null, null, null).length, 0);
+  assert.equal(finalZoneShapes('/maps/cachetest', null, null, null).length, 0);
 });
 
 // zoneAt: an axis-aligned box [0,w]x[0,w]x[z0,z1] as a place (planes n·p <= d, footprint its XY square).

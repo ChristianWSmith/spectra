@@ -1,9 +1,11 @@
-// Union of zone footprints as outline loops, so zones that overlap or touch
-// are drawn as one shape. Pure: no DOM, no imports.
+// Outline loops for a set of interior-disjoint pieces that make up ONE zone's
+// carved region (zonefootprint.js regionLoops): touching pieces are drawn as
+// one shape with no seam. These helpers never join two zones; zones are drawn
+// as their own outlines. Pure: no DOM, no imports.
 //
 // Scope: axis-aligned rectangles (4 distinct corners of their bounding box).
-// The researched zone data is of that kind. For any footprint that is not,
-// unionRects returns null and the caller draws each piece on its own.
+// For any piece that is not, unionRects returns null and the caller uses
+// unionPieces instead.
 //
 // Method (coordinate compression): the unique x and y values cut the plane
 // into a grid of cells; a cell is covered when a rectangle contains it. A
