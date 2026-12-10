@@ -182,8 +182,8 @@ func EnsureZoneLinks(st *store.Store, matchID int64) ([]models.EventZone, error)
 		return nil, err
 	}
 	// The set is loaded FIRST and the fingerprint derived from the very zones
-	// the rows are resolved against (ZoneSetZonesHash over set.Zones, the same
-	// canonical encoding EffectiveZoneSetHash computes). There is no separate
+	// the rows are resolved against (ZoneSetZonesHash over set.Zones — the one
+	// exported spelling; the map-based variant is store-internal). There is no separate
 	// hash read to race: a zone-set write landing anywhere around this call
 	// leaves the stored fingerprint describing the set these rows came from,
 	// and the next read — which hashes the set it loads — sees the difference

@@ -72,9 +72,13 @@ func zoneReadStore(t *testing.T) (*store.Store, int64) {
 	if _, err := st.UpsertExtractedZoneSet("de_mirage", []models.Zone{zoneSquare("old", "Old")}); err != nil {
 		t.Fatalf("UpsertExtractedZoneSet: %v", err)
 	}
-	hash, err := st.EffectiveZoneSetHash("de_mirage")
+	set, ok, err := st.ActiveZoneSet("de_mirage")
+	if err != nil || !ok {
+		t.Fatalf("ActiveZoneSet = %v, %v", ok, err)
+	}
+	hash, err := store.ZoneSetZonesHash(set.Zones)
 	if err != nil {
-		t.Fatalf("EffectiveZoneSetHash: %v", err)
+		t.Fatalf("ZoneSetZonesHash: %v", err)
 	}
 	linkage := []models.EventZone{
 		{Src: models.EventZoneSrcEvent, Seq: 0, Role: models.EventZoneRoleAttacker, Zone: "Old", ZoneKey: 0},

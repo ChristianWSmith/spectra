@@ -114,13 +114,13 @@ func TestZoneSetWriteInvalidatesLinkagesAndZoneMetrics(t *testing.T) {
 	zoneMetric := saveZoneReadMetric(t, s, "zone_link_metric", "event_zones")
 	plainMetric := saveZoneReadMetric(t, s, "plain_event_metric", "events")
 
-	hash, err := s.EffectiveZoneSetHash("de_mirage")
+	hash, err := effectiveZoneSetHash(s.db, "de_mirage")
 	if err != nil {
-		t.Fatalf("EffectiveZoneSetHash: %v", err)
+		t.Fatalf("effectiveZoneSetHash: %v", err)
 	}
-	otherHash, err := s.EffectiveZoneSetHash("de_dust2")
+	otherHash, err := effectiveZoneSetHash(s.db, "de_dust2")
 	if err != nil {
-		t.Fatalf("EffectiveZoneSetHash(dust2): %v", err)
+		t.Fatalf("effectiveZoneSetHash(dust2): %v", err)
 	}
 	linkage := []models.EventZone{{Src: models.EventZoneSrcEvent, Seq: 0, Role: models.EventZoneRoleAttacker, Zone: "A", ZoneKey: 0}}
 	if err := s.ReplaceEventZones(id, linkage, hash); err != nil {

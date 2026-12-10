@@ -653,21 +653,15 @@ const (
 	zoneSetRowSep   = "\x1e"
 )
 
-// EffectiveZoneSetHash is the content hash of the map's effective zone set: exactly the
+// effectiveZoneSetHash is the content hash of the map's effective zone set: exactly the
 // zones a reader of that map resolves against right now (activeZoneSetID's rule, an
 // edited extracted set reading its override's zones) — never zone_sets.updated_at, which
 // a re-extraction bumps without touching an override and an override bumps without
 // touching zone_sets. It is the fingerprint zone_scans stores per match: two maps (or two
 // moments) whose effective zones hash equal resolve every point to the same zone, so a
-// match is re-linked only when this value differs.
-func (s *Store) EffectiveZoneSetHash(mapName string) (string, error) {
-	return effectiveZoneSetHash(s.db, mapName)
-}
-
-// effectiveZoneSetHash is EffectiveZoneSetHash over the caller's connection (the zone-set
-// write hook hashes inside its own transaction). A map with no zone set — or one whose
-// effective set holds no zones — hashes the empty content: both resolve every point to
-// nothing, so they share a fingerprint on purpose.
+// match is re-linked only when this value differs. It runs over the caller's connection
+// (the zone-set write hook hashes inside its own transaction); callers outside this
+// package compose the same value from ActiveZoneSet + ZoneSetZonesHash.
 func effectiveZoneSetHash(q zoneQueryer, mapName string) (string, error) {
 	id, ok, err := activeZoneSetID(q, mapName)
 	if err != nil {

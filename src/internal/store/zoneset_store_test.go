@@ -418,7 +418,7 @@ func TestSaveUserZoneSetMovesOnlyEmptySet(t *testing.T) {
 }
 
 // TestZoneSetHashAgreesWithTheLoadedSet pins the two entry points of the zone
-// content hash: EffectiveZoneSetHash (what the write hook compares) and
+// content hash: effectiveZoneSetHash (what the write hook compares) and
 // ZoneSetZonesHash over the loaded set (what analytics stores as a match's
 // fingerprint) return the same value for the same map state — if they ever
 // disagree, a stored fingerprint never matches again and every read re-links
@@ -429,9 +429,9 @@ func TestZoneSetHashAgreesWithTheLoadedSet(t *testing.T) {
 	s := openMem(t)
 	agree := func(t *testing.T, mapName, wantMovedFrom string) string {
 		t.Helper()
-		eff, err := s.EffectiveZoneSetHash(mapName)
+		eff, err := effectiveZoneSetHash(s.db, mapName)
 		if err != nil {
-			t.Fatalf("EffectiveZoneSetHash: %v", err)
+			t.Fatalf("effectiveZoneSetHash: %v", err)
 		}
 		id, ok, err := activeZoneSetID(s.db, mapName)
 		if err != nil {
@@ -450,7 +450,7 @@ func TestZoneSetHashAgreesWithTheLoadedSet(t *testing.T) {
 			t.Fatalf("ZoneSetZonesHash: %v", err)
 		}
 		if loaded != eff {
-			t.Fatalf("ZoneSetZonesHash(loaded set) = %q, EffectiveZoneSetHash = %q — the two entry points disagree for %s", loaded, eff, mapName)
+			t.Fatalf("ZoneSetZonesHash(loaded set) = %q, effectiveZoneSetHash = %q — the two entry points disagree for %s", loaded, eff, mapName)
 		}
 		if wantMovedFrom != "" && eff == wantMovedFrom {
 			t.Fatalf("the hash did not move after a real content change on %s (both spellings read %q)", mapName, eff)
@@ -836,9 +836,9 @@ func TestZoneSetWriteHookAcrossWritePaths(t *testing.T) {
 			mapName, matchID, write := tc.build(t, s)
 			// The world's current fingerprint and a zone metric at its
 			// current version — both are what the hook must (or must not) move.
-			hash, err := s.EffectiveZoneSetHash(mapName)
+			hash, err := effectiveZoneSetHash(s.db, mapName)
 			if err != nil {
-				t.Fatalf("EffectiveZoneSetHash: %v", err)
+				t.Fatalf("effectiveZoneSetHash: %v", err)
 			}
 			linkage := []models.EventZone{{
 				Src: models.EventZoneSrcEvent, Seq: 0, Role: models.EventZoneRoleAttacker,
@@ -895,9 +895,9 @@ func TestZoneSetDefinitionWriteMarksDefinitionReadersBehind(t *testing.T) {
 		return sets[0].ID
 	}()
 	// Seed the map's fingerprint beside a linkage, the write-path table's shape.
-	hash, err := s.EffectiveZoneSetHash("de_mirage")
+	hash, err := effectiveZoneSetHash(s.db, "de_mirage")
 	if err != nil {
-		t.Fatalf("EffectiveZoneSetHash: %v", err)
+		t.Fatalf("effectiveZoneSetHash: %v", err)
 	}
 	linkage := []models.EventZone{{
 		Src: models.EventZoneSrcEvent, Seq: 0, Role: models.EventZoneRoleAttacker,

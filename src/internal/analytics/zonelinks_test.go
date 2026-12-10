@@ -15,6 +15,24 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
+// effectiveHash is the map's effective-set hash composed from the pieces this
+// package may call: ActiveZoneSet (the set a reader resolves against) through
+// ZoneSetZonesHash (the one exported spelling). The map-based variant is
+// store-internal; its agreement with this composition is pinned in store's
+// TestZoneSetHashAgreesWithTheLoadedSet.
+func effectiveHash(t *testing.T, st *store.Store, mapName string) string {
+	t.Helper()
+	set, ok, err := st.ActiveZoneSet(mapName)
+	if err != nil || !ok {
+		t.Fatalf("ActiveZoneSet(%q) = %v, %v", mapName, ok, err)
+	}
+	h, err := store.ZoneSetZonesHash(set.Zones)
+	if err != nil {
+		t.Fatalf("ZoneSetZonesHash: %v", err)
+	}
+	return h
+}
+
 // zoneLinkFixture is a one-round match on de_cache whose events cover every
 // linkage shape: a kill (both parties), a throw and its detonation (the
 // utility row's input, entity-linked through detail_json), and a hit (both
@@ -166,10 +184,7 @@ func TestZoneLinksResolveAgainstTheActiveSet(t *testing.T) {
 	}
 	// A fresh fingerprint serves what is stored: write a marker under the current
 	// hash and the next read must return it untouched instead of re-linking.
-	hash, err := st.EffectiveZoneSetHash("de_cache")
-	if err != nil {
-		t.Fatalf("EffectiveZoneSetHash: %v", err)
-	}
+	hash := effectiveHash(t, st, "de_cache")
 	marker := []models.EventZone{{Src: models.EventZoneSrcEvent, Seq: 0, Role: models.EventZoneRoleAttacker, Zone: "marker", ZoneKey: 0}}
 	if err := st.ReplaceEventZones(id, marker, hash); err != nil {
 		t.Fatalf("ReplaceEventZones: %v", err)
@@ -242,27 +257,14 @@ func TestZoneScanFingerprintMatchesTheSetUsedForLinkages(t *testing.T) {
 	}
 
 	// A zone set arrives: the hook drops the record, the read re-links, and
-	// the stored fingerprint equals the hash of the set those rows came from —
-	// in both exported spellings the two sides of the store use.
+	// the stored fingerprint equals the hash of the set those rows came from
+	// (the map-based vs loaded-set spelling parity lives in store's
+	// TestZoneSetHashAgreesWithTheLoadedSet — only one spelling is exported).
 	if _, err := st.UpsertExtractedZoneSet("de_cache", zoneLinkSquares()); err != nil {
 		t.Fatalf("UpsertExtractedZoneSet: %v", err)
 	}
 	EnsureOrFatal(t, st, id)
-	eff, err := st.EffectiveZoneSetHash("de_cache")
-	if err != nil {
-		t.Fatalf("EffectiveZoneSetHash: %v", err)
-	}
-	set, ok, err := st.ActiveZoneSet("de_cache")
-	if err != nil || !ok {
-		t.Fatalf("ActiveZoneSet = %v, %v", ok, err)
-	}
-	loaded, err := store.ZoneSetZonesHash(set.Zones)
-	if err != nil {
-		t.Fatalf("ZoneSetZonesHash: %v", err)
-	}
-	if loaded != eff {
-		t.Fatalf("ZoneSetZonesHash(loaded set) = %q, EffectiveZoneSetHash = %q — the two entry points disagree; a stored fingerprint would re-link forever", loaded, eff)
-	}
+	eff := effectiveHash(t, st, "de_cache")
 	if rec, ok, err := st.ZoneScanHash(id); err != nil || !ok || rec != eff {
 		t.Fatalf("fingerprint after re-link = (%q, %v, %v), want %q", rec, ok, err, eff)
 	}
@@ -288,10 +290,7 @@ func TestZoneScanFingerprintMatchesTheSetUsedForLinkages(t *testing.T) {
 		t.Fatalf("ReplaceEventZones (stale record): %v", err)
 	}
 	rowsB := EnsureOrFatal(t, st, id)
-	bHash, err := st.EffectiveZoneSetHash("de_cache")
-	if err != nil {
-		t.Fatalf("EffectiveZoneSetHash: %v", err)
-	}
+	bHash := effectiveHash(t, st, "de_cache")
 	if rec, ok, err := st.ZoneScanHash(id); err != nil || !ok || rec != bHash {
 		t.Fatalf("fingerprint after repairing the stale record = (%q, %v, %v), want %q (the hash of the set the rows were resolved against)", rec, ok, err, bHash)
 	}
