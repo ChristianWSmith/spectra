@@ -281,8 +281,9 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // closed by closePrimeContext() when no engine ever adopts it.
   let primeCtx = null;
   let sfxErr = $state('');
-  // The volume popover: one Popover anchored to the unmute-codicon
-  // button, exactly like the loop control below.
+  // The volume popover: one Popover anchored to the volume-codicon
+  // button (codicon-unmute, codicon-mute while audioAllMuted),
+  // exactly like the loop control below.
   let volOpen = $state(false);
   let volAnchor = $state(null);
 
@@ -4384,7 +4385,13 @@ import { copyText as copyClipboard } from '../clipboard.js';
                work). The
                engine
                owns the voice mute flag and mirrors it through
-               onStateChange. -->
+               onStateChange. The trigger's GLYPH follows the same
+               canonical all-muted state as its warn look
+               (audioAllMuted): codicon-mute while every audible bus is
+               muted, codicon-unmute otherwise — the row-mute swap
+               pattern of the six fader rows. Its label names the
+               control (the six faders), not a state, so it stays the
+               same either way. -->
           <span class="rp-pop-host rp-vol" bind:this={volAnchor}>
             <button
               class="btn"
@@ -4393,7 +4400,9 @@ import { copyText as copyClipboard } from '../clipboard.js';
               aria-label={S.replay.volumeAria}
               title={S.replay.volumeTitle}
               onclick={() => (volOpen = !volOpen)}
-              ><span class="codicon codicon-unmute" aria-hidden="true"></span></button
+              ><span
+                class="codicon {audioAllMuted ? 'codicon-mute' : 'codicon-unmute'}"
+                aria-hidden="true"></span></button
             >
             <Popover open={volOpen} anchor={volAnchor} onClose={() => (volOpen = false)}>
               <div class="rp-pop rp-vol-pop" role="group" aria-label={S.replay.volumeAria}>

@@ -1712,6 +1712,31 @@ check(
     controls.querySelector('#rp-vol-footsteps')?.disabled === false &&
     controls.querySelector('button[aria-label="Mute footsteps"]')?.disabled === false,
 );
+// The trigger's GLYPH follows audioAllMuted — the very state its warn
+// look already reads: this fixture has NO voice (so the voice term is
+// satisfied), guns was just re-muted and footsteps ship muted, so
+// muting utility + C4 + announcer is the last of the audible buses.
+// The row mutes are session-only (no pref write), so unmuting the same
+// three restores the entry state for the checks below.
+const triggerGlyph = () => volBtn.querySelector('.codicon-mute, .codicon-unmute');
+click(controls.querySelector('button[aria-label="Mute utility"]'));
+click(controls.querySelector('button[aria-label="Mute c4"]'));
+click(controls.querySelector('button[aria-label="Mute announcer"]'));
+await sleep();
+check(
+  'volume trigger shows the muted codicon when every audible bus is muted',
+  !!volBtn.querySelector('.codicon-mute') && !volBtn.querySelector('.codicon-unmute'),
+  triggerGlyph()?.className,
+);
+click(controls.querySelector('button[aria-label="Mute utility"]'));
+click(controls.querySelector('button[aria-label="Mute c4"]'));
+click(controls.querySelector('button[aria-label="Mute announcer"]'));
+await sleep();
+check(
+  'volume trigger returns to the unmute codicon once one bus is audible again',
+  !!volBtn.querySelector('.codicon-unmute') && !volBtn.querySelector('.codicon-mute'),
+  triggerGlyph()?.className,
+);
 check('trigger reports the popover open (aria-expanded)', volBtn.getAttribute('aria-expanded') === 'true');
 click(volBtn); // close again — later checks see the original cluster
 await sleep();

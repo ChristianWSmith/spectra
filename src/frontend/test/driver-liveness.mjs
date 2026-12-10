@@ -826,7 +826,15 @@ const EXPECTED = {
   // pref's default width armed around the event tick). The baseline
   // row/playing pin, the seek delta and the glyph mirror kept
   // their shape; the old pause-delta leg became the play-delta leg.
-  'replay.dom.mjs': 473,
+  // replay 473 → 555 (2026-12-10, measured re-pin + the volume-trigger
+  // glyph): the floor had lagged the sections replay.dom.mjs gained
+  // since the last re-pin — measured by running the driver exactly as
+  // this suite's probe does (555 executed `ok` lines, ALL PASS) — and
+  // +2 of them are the volume trigger's glyph legs: codicon-mute once
+  // every audible bus is muted (audioAllMuted, the same derived state
+  // the trigger's warn look reads) and codicon-unmute again when one
+  // bus is audible.
+  'replay.dom.mjs': 555,
   // reports 18 → 20: section G gained the
   // two EXPORTED-document order pins (the appendix sections follow the
   // match sequence with the pref, and return to the default order when
