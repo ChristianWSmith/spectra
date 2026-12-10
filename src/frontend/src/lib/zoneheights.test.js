@@ -17,6 +17,9 @@ import {
   floorCandidates,
   floorLabels,
   nearestFloor,
+  stepBase,
+  stepZ,
+  parseBound,
 } from './zoneheights.js';
 
 test('the step sizes are the ratified CS2 movement heights', () => {
@@ -148,4 +151,31 @@ test('hullZRange: the height span of an exact hull (a box from z -416 to -309)',
   ];
   assert.deepEqual(hullZRange(box), { zMin: -416, zMax: -309 });
   assert.equal(hullZRange(box.slice(0, 3)), null);
+});
+
+// --- Bound stepping (the Bottom and Top rows: a step is one jump or crouch jump from the base) ---
+test('stepBase: the own bound, else the other bound, else the floor, else none', () => {
+  assert.equal(stepBase(100, 300, 0), 100);
+  assert.equal(stepBase(null, 300, 0), 300);
+  assert.equal(stepBase(null, null, -160), -160);
+  assert.equal(stepBase(null, null, null), null);
+  assert.equal(stepBase(0, 300, 0), 0);
+});
+
+test('stepZ: a jump is 56 units and a crouch jump 65, signed by the step', () => {
+  assert.equal(stepZ(100, 'jump-up'), 156);
+  assert.equal(stepZ(100, 'jump-down'), 44);
+  assert.equal(stepZ(100, 'crouch-up'), 165);
+  assert.equal(stepZ(100, 'crouch-down'), 35);
+  assert.equal(stepZ(null, 'jump-up'), null);
+  assert.throws(() => stepZ(0, 'bogus'));
+});
+
+test('parseBound: empty is no limit, a number is itself, other text is refused', () => {
+  assert.equal(parseBound(''), null);
+  assert.equal(parseBound('   '), null);
+  assert.equal(parseBound(' -160 '), -160);
+  assert.equal(parseBound('12.5'), 12.5);
+  assert.equal(parseBound('abc'), undefined);
+  assert.equal(parseBound('Infinity'), undefined);
 });

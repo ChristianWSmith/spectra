@@ -216,3 +216,27 @@ export function hullZRange(planes) {
   }
   return Number.isFinite(lo) ? { zMin: lo, zMax: hi } : null;
 }
+
+// stepBase(own, other, floorZ) → the z a bound step starts from: the bound's own z, else the other
+// bound's z, else the zone's floor. null when none of them is known (the step is unavailable).
+export function stepBase(own, other, floorZ) {
+  return own ?? other ?? floorZ ?? null;
+}
+
+// stepZ(base, primitiveId) → base moved by one jump (56 units) or one crouch jump (65), signed by the
+// primitive's delta. null when there is no base.
+export function stepZ(base, primitiveId) {
+  if (base == null) return null;
+  const p = PRIMITIVES.find((x) => x.id === primitiveId);
+  if (!p) throw new Error(`unknown height primitive ${primitiveId}`);
+  return base + p.delta * (p.kind === 'jumps' ? JUMP_UNITS : CROUCH_JUMP_UNITS);
+}
+
+// parseBound(text) → the typed z: null for an empty field (no limit), the number, or undefined for text
+// that is not a number (the editor keeps the bound it had).
+export function parseBound(text) {
+  const t = String(text ?? '').trim();
+  if (t === '') return null;
+  const n = Number(t);
+  return Number.isFinite(n) ? n : undefined;
+}

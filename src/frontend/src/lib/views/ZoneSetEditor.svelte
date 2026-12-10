@@ -1,8 +1,8 @@
 <script>
   // The Zone sets view (power-user tab): a map's zone sets, the set's zones on the
   // radar, and the editor for a set. Extracted sets are edited in place (an override),
-  // user sets are editable outright, and a plugin set is read-only (Copy makes an
-  // editable user set). Heights are set from a floor in jump primitives; see zoneheights.js.
+  // user sets are editable outright, and a plugin set is read-only. A zone's Bottom and Top are z values
+  // (empty = no limit); the step buttons move a bound by a jump or crouch jump (zoneheights.js).
   import * as S from '../strings/index.js';
   import { fill } from '../strings/index.js';
   import HelpButton from '../components/HelpButton.svelte';
@@ -23,7 +23,6 @@
     listZoneSets,
     getZoneSet,
     saveZoneSet,
-    copyZoneSet,
     deleteZoneSet,
     setActiveZoneSet,
     clearActiveZoneSet,
@@ -32,16 +31,14 @@
     errText,
   } from '../services.js';
   import {
-    adjustBound,
-    boundOffset,
-    boundsFromZ,
     zRange,
-    describeBound,
     floorCandidates,
     floorLabels,
-    nearestFloor,
     validateRange,
     hullZRange,
+    stepBase,
+    stepZ,
+    parseBound,
     FLOOR_SEARCH_RADIUS,
   } from '../zoneheights.js';
   import {
@@ -105,12 +102,11 @@
   let selected = $state(-1);
   let savedKey = $state('');
   let saving = $state(false);
-  let guard = $state(null); // { label, run } — a switch waiting on the discard choice
 
   let confirm;
 
   // Sets are edited in place: a user set is editable outright, an extracted set saves an override
-  // (its name is the map's and stays), and a plugin set is read-only (copy it). A new set is a user
+  // (its name is the map's and stays), and a plugin set is read-only. A new set is a user
   // set with no id yet; its map is chosen in the header, as is a user set's while it has no zones.
   let readOnly = $derived(!loaded || loaded.origin === 'plugin');
   let isNew = $derived(!!loaded && loaded.id === 0);
@@ -120,6 +116,10 @@
   let mapEditable = $derived(!readOnly && (isNew || (isUser && zones.length === 0)));
   let inUse = $derived(!!loaded && !isNew && activeIds.has(loaded.id));
   let dirty = $derived(!!loaded && snapshot() !== savedKey);
+  const BOUND_ROWS = [
+    ['zMin', S.zoneEditor.bottomLabel],
+    ['zMax', S.zoneEditor.topLabel],
+  ];
 
   function snapshot() {
     return JSON.stringify({ name, map: loaded ? loaded.map : '', zones });
@@ -168,12 +168,19 @@
     return floorDoc;
   }
 
-  // The selected zone's height state: the floor it stands on and its two bounds.
-  let hz = $state({ candidates: [], floorZ: null, bottom: null, top: null, manual: '' });
+  // The selected zone's floors (the learned floor heights at its centre, lowest first): the Bottom floor
+  // menu, and the base a step starts from when no bound is set.
+  let floors = $state([]);
   let heightToken = 0;
   // The selected zone (null when none), and the span of its game hull (null for a drawn outline).
   let cur = $derived(selected >= 0 && zones[selected] ? zones[selected] : null);
   let hullRange = $derived(cur && cur.planes && cur.planes.length ? hullZRange(cur.planes) : null);
+  // The bounds shown: a game-hull zone shows its hull's span (prefilled); any other zone its zMin and zMax.
+  let bounds = $derived.by(() => {
+    if (!cur) return { lo: null, hi: null };
+    if (cur.planes && cur.planes.length && hullRange) return { lo: Math.round(hullRange.zMin), hi: Math.round(hullRange.zMax) };
+    return { lo: cur.zMin ?? null, hi: cur.zMax ?? null };
+  });
 
   // --- Loading ------------------------------------------------------------------
   async function loadMaps() {
@@ -279,26 +286,7 @@
   });
 
   // --- Opening and switching ----------------------------------------------------
-  // Every switch (set, new set, copy) that would lose edits asks first.
-  function guarded(label, run) {
-    if (dirty) {
-      guard = { label, run };
-      return;
-    }
-    run();
-  }
-  function discardAndRun() {
-    const g = guard;
-    guard = null;
-    if (g) {
-      clearEditing();
-      g.run();
-    }
-  }
-  function keepEditing() {
-    guard = null;
-  }
-
+  // Switching sets just switches: unsaved edits to the open set are dropped with it.
   function clearEditing() {
     loaded = null;
     name = '';
@@ -308,7 +296,7 @@
     savedKey = '';
     addMode = false;
     draft = [];
-    hz = { candidates: [], floorZ: null, bottom: null, top: null, manual: '' };
+    floors = [];
     actionError = '';
     notice = '';
   }
@@ -334,22 +322,20 @@
     vIndex = -1;
     addMode = false;
     draft = [];
+    floors = [];
     savedKey = snapshot();
   }
 
   async function openSet(id) {
     if (!id) return;
-    const run = async () => {
-      actionError = '';
-      try {
-        adopt(await getZoneSet(id));
-        notice = '';
-        if (zones.length) await selectZone(0);
-      } catch (e) {
-        actionError = S.zoneEditor.actionError.replace('{err}', errText(e));
-      }
-    };
-    guarded(String(id), run);
+    actionError = '';
+    try {
+      adopt(await getZoneSet(id));
+      notice = '';
+      if (zones.length) await selectZone(0);
+    } catch (e) {
+      actionError = S.zoneEditor.actionError.replace('{err}', errText(e));
+    }
   }
 
   function pickOrigin(key) {
@@ -357,14 +343,6 @@
   }
 
   // --- Actions ------------------------------------------------------------------
-  function uniqueSetName(base) {
-    const taken = new Set(sets.map((s) => s.name));
-    if (!taken.has(base)) return base;
-    for (let n = 2; ; n++) {
-      if (!taken.has(`${base} ${n}`)) return `${base} ${n}`;
-    }
-  }
-
   async function runAction(fn) {
     actionError = '';
     notice = '';
@@ -381,28 +359,13 @@
 
   // New opens an unsaved user set in the panel; its map is picked in the header.
   function startNew() {
-    guarded('new', () => {
-      const m = mapOptions.includes(mapPick) ? mapPick : mapOptions[0] || '';
-      if (!m) return;
-      clearEditing();
-      mapPick = m;
-      loaded = { id: 0, name: '', map: m, origin: 'user', edited: false, active: false };
-      name = '';
-      savedKey = '';
-    });
-  }
-
-  // Copy makes an editable user set from the open set (the server copy), named "Copy of …".
-  async function copySet() {
-    if (!loaded || isNew) return;
-    const src = loaded;
-    guarded('copy', async () => {
-      const made = await runAction(() => copyZoneSet(src.id, uniqueSetName(S.zoneEditor.copyPrefix.replace('{name}', src.name))));
-      if (made) {
-        await refreshSets();
-        await openSet(made.id);
-      }
-    });
+    const m = mapOptions.includes(mapPick) ? mapPick : mapOptions[0] || '';
+    if (!m) return;
+    clearEditing();
+    mapPick = m;
+    loaded = { id: 0, name: '', map: m, origin: 'user', edited: false, active: false };
+    name = '';
+    savedKey = '';
   }
 
   // The map picker: a new set or a user set with no zones takes another map.
@@ -410,7 +373,6 @@
     if (!mapEditable || !loaded || m === loaded.map) return;
     mapPick = m;
     loaded = { ...loaded, map: m };
-    hz = { candidates: [], floorZ: null, bottom: null, top: null, manual: '' };
   }
 
   // Use: the map uses this set. An extracted set's use drops the map's own choice (the map falls back
@@ -439,7 +401,7 @@
     await openSet(cur1.id);
   }
 
-  // Discard unsaved changes (a user set's Restore to default): back to the saved copy, or no set for a new one.
+  // A user set's Restore default: back to the saved copy, or no set for a new one.
   function discardEdits() {
     if (!loaded) return;
     const id = loaded.id;
@@ -561,7 +523,7 @@
     if (zones.length) selectZone(Math.min(i, zones.length - 1));
     else {
       selected = -1;
-      hz = { candidates: [], floorZ: null, bottom: null, top: null, manual: '' };
+      floors = [];
     }
   }
 
@@ -572,7 +534,7 @@
     z.centroid = undefined;
   }
 
-  // selectZone loads the zone's floor candidates (at its centre) and its heights.
+  // selectZone loads the zone's floors (the learned floor heights at its centre).
   async function selectZone(i) {
     selected = i;
     vIndex = -1;
@@ -583,67 +545,60 @@
     const doc = await floorsFor(map);
     const cands = centre ? floorLabels(floorCandidates(doc, centre, FLOOR_SEARCH_RADIUS)) : [];
     if (token !== heightToken) return;
-    const floor = z.zMin != null ? nearestFloor(cands, z.zMin) : cands[0] || null;
-    const floorZ = floor ? floor.z : null;
-    const bounds = floorZ == null ? { bottom: null, top: null } : boundsFromZ(floorZ, z.zMin ?? null, z.zMax ?? null);
-    hz = { candidates: cands, floorZ, bottom: bounds.bottom, top: bounds.top, manual: floorZ == null ? '' : String(floorZ) };
+    floors = cands;
   }
 
-  function commitHeights() {
-    if (selected < 0) return;
-    const z = zones[selected];
-    if (hz.floorZ == null) return;
-    const r = zRange(hz.floorZ, hz.bottom, hz.top);
-    z.zMin = r.zMin;
-    z.zMax = r.zMax;
+  // The base a bound's step starts from: the bound's own z, else the other bound's, else the zone's lowest
+  // floor (zoneheights.js stepBase). null when none is known: the step button is unavailable.
+  function stepBaseOf(which) {
+    const own = which === 'zMin' ? bounds.lo : bounds.hi;
+    const other = which === 'zMin' ? bounds.hi : bounds.lo;
+    return stepBase(own, other, floors.length ? floors[0].z : null);
   }
 
-  // Choosing a floor keeps each bound's offset from it. A zone with no floor yet keeps its stored
-  // heights as bounds on the new floor.
-  function setFloor(zv) {
+  function boundShown(which) {
+    return which === 'zMin' ? bounds.lo : bounds.hi;
+  }
+
+  // Every bound edit (typed, stepped, cleared, or a floor picked) goes through here. A game-hull zone first
+  // becomes an outline zone: its shown span is stored as zMin / zMax and its planes and centroid are dropped.
+  // No button does this; the first edit does.
+  function setBound(which, v) {
+    if (readOnly || selected < 0 || !zones[selected]) return;
     const z = zones[selected];
-    const hadFloor = hz.floorZ != null;
-    hz.floorZ = zv;
-    if (!hadFloor && z && (z.zMin != null || z.zMax != null)) {
-      const b = boundsFromZ(zv, z.zMin ?? null, z.zMax ?? null);
-      hz.bottom = b.bottom;
-      hz.top = b.top;
+    if (z.planes) {
+      const { lo, hi } = bounds;
+      z.zMin = lo;
+      z.zMax = hi;
+      z.planes = undefined;
+      z.centroid = undefined;
     }
-    commitHeights();
+    z[which] = v;
   }
 
-  function onManualFloor(v) {
-    hz.manual = v;
-    const n = Number(v);
-    if (v.trim() !== '' && Number.isFinite(n)) setFloor(n);
+  // A typed bound: empty is no limit; text that is not a number puts the shown value back.
+  function typeBound(which, el) {
+    const v = parseBound(el.value);
+    if (v === undefined) {
+      el.value = String(boundShown(which) ?? '');
+      return;
+    }
+    setBound(which, v);
   }
 
-  // A bound step (−/+ jump, −/+ crouch jump): a missing bound starts at the floor.
-  function pressPrimitive(which, id) {
-    if (readOnly || hz.floorZ == null) return;
-    hz[which] = adjustBound(hz[which] || { jumps: 0, crouches: 0 }, id);
-    commitHeights();
-  }
-
-  function clearBound(which) {
+  function pressStep(which, id) {
     if (readOnly) return;
-    hz[which] = null;
-    commitHeights();
+    const z = stepZ(stepBaseOf(which), id);
+    if (z != null) setBound(which, z);
   }
 
-  // The game hull's span becomes the zone's own heights: the hull is dropped and the bounds are
-  // editable from the floor the span starts at.
-  function setHeightManually() {
-    if (readOnly || selected < 0 || !hullRange) return;
-    const z = zones[selected];
-    z.zMin = Math.round(hullRange.zMin);
-    z.zMax = Math.round(hullRange.zMax);
-    z.planes = undefined;
-    z.centroid = undefined;
-    selectZone(selected);
+  // The Bottom floor menu: the chosen floor becomes the bottom.
+  function pickFloor(el) {
+    if (el.value !== '') setBound('zMin', Number(el.value));
+    el.value = '';
   }
 
-  let heightProblem = $derived(cur ? validateRange(cur.zMin ?? null, cur.zMax ?? null) : null);
+  let heightProblem = $derived(cur ? validateRange(bounds.lo, bounds.hi) : null);
 
   // --- Canvas -------------------------------------------------------------------
   function toWorldPoint(e) {
@@ -666,7 +621,8 @@
     draft = addVertex(draft, p);
   }
 
-  function onCanvasDblClick(e) {
+  // Right-click closes the outline while drawing (the context menu stays off the radar then).
+  function onCanvasContext(e) {
     if (!addMode) return;
     e.preventDefault();
     finishDraft();
@@ -831,14 +787,6 @@
     };
   });
 
-  // Set-level dirty state also guards leaving the page.
-  $effect(() => {
-    const onBeforeUnload = (e) => {
-      if (dirty) e.preventDefault();
-    };
-    window.addEventListener('beforeunload', onBeforeUnload);
-    return () => window.removeEventListener('beforeunload', onBeforeUnload);
-  });
 </script>
 
 <svelte:window onkeydown={onKey} />
@@ -859,13 +807,6 @@
       {actionError}
       <button class="btn small ghost" aria-label={S.common.dismissErrorLine} title={S.common.dismissErrorLine} onclick={() => (actionError = '')}><span class="codicon codicon-close" aria-hidden="true"></span></button>
     </p>
-  {/if}
-  {#if guard}
-    <div class="zs-guard" role="alertdialog" aria-label={S.zoneEditor.discardTitle}>
-      <span>{S.zoneEditor.discardMessage.replace('{name}', name || '')}</span>
-      <button class="btn small danger" onclick={discardAndRun}>{S.zoneEditor.discardLabel}</button>
-      <button class="btn small" onclick={keepEditing}>{S.zoneEditor.keepEditing}</button>
-    </div>
   {/if}
 
   <div class="bld-grid">
@@ -939,18 +880,21 @@
             {#each shownSets as s (s.id)}
               {@const logo = mapIconURL(s.map, iconManifest)}
               <li>
-                <button class="zs-row" class:on={s.id === loaded?.id} aria-current={s.id === loaded?.id ? 'true' : undefined} onclick={() => openSet(s.id)}>
-                  <span class="zs-row-main">
-                    {#if logo}<img src={logo} alt="" class="zs-map-logo" />{/if}
-                    <span class="zs-row-name">{s.name}</span>
-                    <span class="muted zs-row-map">{s.map}</span>
-                  </span>
-                  <span class="zs-chips">
-                    {#if s.active}<Chip tone="accent" title={S.zoneEditor.chipInUseTitle}>{S.zoneEditor.chipInUse}</Chip>{/if}
-                    {#if s.edited}<Chip title={S.zoneEditor.chipEditedTitle}>{S.zoneEditor.chipEdited}</Chip>{/if}
-                    <Chip>{s.origin === 'user' ? S.zoneEditor.chipYours : s.origin === 'plugin' ? S.zoneEditor.originPlugin : S.zoneEditor.originExtracted}</Chip>
-                  </span>
-                </button>
+                <div class="bld-row" class:active={s.id === loaded?.id}>
+                  <button class="bld-row-main" aria-current={s.id === loaded?.id ? 'true' : undefined} onclick={() => openSet(s.id)}>
+                    <span class="zs-row-body">
+                      {#if logo}<img src={logo} alt={s.map} title={s.map} class="zs-map-logo" />{/if}
+                      <span class="zs-row-text">
+                        <span class="bld-row-title" title={s.name}><span class="bld-row-title-text">{s.name}</span></span>
+                        <span class="bld-row-sub">
+                          {#if s.active}<Chip tone="accent" title={S.zoneEditor.chipInUseTitle}>{S.zoneEditor.chipInUse}</Chip>{/if}
+                          {#if s.edited}<Chip title={S.zoneEditor.chipEditedTitle}>{S.zoneEditor.chipEdited}</Chip>{/if}
+                          <Chip>{s.origin === 'user' ? S.zoneEditor.chipYours : s.origin === 'plugin' ? S.zoneEditor.originPlugin : S.zoneEditor.originExtracted}</Chip>
+                        </span>
+                      </span>
+                    </span>
+                  </button>
+                </div>
               </li>
             {/each}
           </ul>
@@ -966,9 +910,6 @@
           <div class="row-between">
             <h2>{isNew ? S.zoneEditor.newHeading : S.zoneEditor.editHeading}</h2>
             <div class="toolbar">
-              {#if !isNew}
-                <button class="btn small" onclick={copySet} title={S.zoneEditor.copyTitle}>{S.zoneEditor.copy}</button>
-              {/if}
               {#if readOnly}
                 <Chip tone="accent" title={S.zoneEditor.readOnlyNote}>{S.common.chipReadOnly}</Chip>
               {:else if !isNew}
@@ -976,7 +917,6 @@
               {/if}
               {#if inUse}<Chip tone="accent" title={S.zoneEditor.chipInUseTitle}>{S.zoneEditor.chipInUse}</Chip>{/if}
               {#if loaded.edited}<Chip title={S.zoneEditor.chipEditedTitle}>{S.zoneEditor.chipEdited}</Chip>{/if}
-              {#if dirty}<Chip>{S.zoneEditor.unsavedNote}</Chip>{/if}
             </div>
           </div>
           <div class="zs-head-fields">
@@ -984,17 +924,14 @@
               <span class="muted">{S.zoneEditor.nameFieldLabel}</span>
               <input class="input" type="text" bind:value={name} readonly={nameLocked} placeholder={S.zoneEditor.nameFieldPlaceholder} />
             </label>
-            <label class="zs-field">
+            <!-- One select element at one width in every state: a read-only map is the disabled select with its own map. -->
+            <label class="zs-field zs-map-field">
               <span class="muted">{S.zoneEditor.mapLabel}</span>
-              {#if mapEditable}
-                <select class="input" value={loaded.map} onchange={(e) => changeMap(e.currentTarget.value)}>
-                  {#each mapOptions as m (m)}
-                    <option value={m}>{m}</option>
-                  {/each}
-                </select>
-              {:else}
-                <input class="input" type="text" value={loaded.map} readonly />
-              {/if}
+              <select class="input zs-map-ctl" value={loaded.map} disabled={!mapEditable} onchange={(e) => changeMap(e.currentTarget.value)}>
+                {#each mapEditable ? mapOptions : [loaded.map] as m (m)}
+                  <option value={m}>{m}</option>
+                {/each}
+              </select>
             </label>
           </div>
           {#if readOnly}
@@ -1021,30 +958,16 @@
                 class:adding={addMode}
                 style={canvasStyle}
                 onclick={onCanvasClick}
-                ondblclick={onCanvasDblClick}
+                oncontextmenu={onCanvasContext}
                 onpointerdown={onCanvasDown}
                 onpointermove={onCanvasMove}
                 onpointerup={onCanvasUp}
                 onpointercancel={onCanvasUp}
               ></canvas>
+              {#if addMode}<p class="zs-draw-hint" role="status">{S.zoneEditor.drawHint}</p>{/if}
             </div>
 
             <div class="zs-side">
-              {#if addMode}
-                <p class="zs-draw-hint">{S.zoneEditor.drawHint} <button class="btn small" onclick={finishDraft} disabled={!canClose(draft)}>{S.zoneEditor.drawing}</button> <button class="btn small ghost" onclick={cancelDraft}>{S.zoneEditor.nameCancel}</button></p>
-              {/if}
-
-              <label class="zs-field">
-                <span class="muted">{S.zoneEditor.fieldLabel}</span>
-                <input
-                  type="text"
-                  disabled={readOnly || !cur}
-                  value={cur ? cur.label : ''}
-                  oninput={(e) => cur && (cur.label = e.currentTarget.value)}
-                  placeholder={S.zoneEditor.labelPlaceholder}
-                />
-              </label>
-
               <div class="zs-zones">
                 <div class="zs-zones-head">
                   <h3>{S.zoneEditor.zonesHeading}</h3>
@@ -1058,72 +981,74 @@
                   <ul class="bld-rows zs-rows zs-zone-scroll">
                     {#each zones as z, i (i)}
                       <li>
-                        <button class="zs-row" class:on={i === selected} onclick={() => selectZone(i)}>
-                          <span class="zs-row-name">{z.label || z.name}</span>
-                          <span class="muted">{fill(S.zoneEditor.cornerCount, { n: z.polygon.length })}</span>
-                        </button>
+                        <div class="bld-row" class:active={i === selected}>
+                          <button class="bld-row-main" aria-current={i === selected ? 'true' : undefined} onclick={() => selectZone(i)}>
+                            <span class="bld-row-title" title={z.label || z.name}><span class="bld-row-title-text">{z.label || z.name}</span></span>
+                            <span class="bld-row-sub"><span class="muted">{fill(S.zoneEditor.cornerCount, { n: z.polygon.length })}</span></span>
+                          </button>
+                        </div>
                       </li>
                     {/each}
                   </ul>
                 {/if}
               </div>
 
+              <label class="zs-field">
+                <span class="muted">{S.zoneEditor.fieldLabel}</span>
+                <input
+                  type="text"
+                  disabled={readOnly || !cur}
+                  value={cur ? cur.label : ''}
+                  oninput={(e) => cur && (cur.label = e.currentTarget.value)}
+                  placeholder={S.zoneEditor.labelPlaceholder}
+                />
+              </label>
+
+              <section class="zs-height" aria-labelledby="zs-height-head">
+                <h3 id="zs-height-head">{S.zoneEditor.heightHeading}</h3>
+                {#each BOUND_ROWS as [which, label] (which)}
+                  <div class="zs-bound">
+                    <span class="zs-bound-name muted">{label}</span>
+                    <input
+                      class="input zs-bound-input"
+                      type="number"
+                      step="any"
+                      disabled={readOnly || !cur}
+                      placeholder={S.zoneEditor.boundPlaceholder}
+                      aria-label={fill(S.zoneEditor.boundAria, { name: label })}
+                      value={boundShown(which) ?? ''}
+                      onchange={(e) => typeBound(which, e.currentTarget)}
+                    />
+                    {#if !readOnly}
+                      <span class="zs-prims">
+                        <button class="btn small" onclick={() => pressStep(which, 'jump-down')} disabled={!cur || stepBaseOf(which) == null} title={S.zoneEditor.primJumpDown} aria-label={S.zoneEditor.primJumpDown}>{S.zoneEditor.btnJumpDown}</button>
+                        <button class="btn small" onclick={() => pressStep(which, 'jump-up')} disabled={!cur || stepBaseOf(which) == null} title={S.zoneEditor.primJumpUp} aria-label={S.zoneEditor.primJumpUp}>{S.zoneEditor.btnJumpUp}</button>
+                        <button class="btn small" onclick={() => pressStep(which, 'crouch-down')} disabled={!cur || stepBaseOf(which) == null} title={S.zoneEditor.primCrouchDown} aria-label={S.zoneEditor.primCrouchDown}>{S.zoneEditor.btnCrouchDown}</button>
+                        <button class="btn small" onclick={() => pressStep(which, 'crouch-up')} disabled={!cur || stepBaseOf(which) == null} title={S.zoneEditor.primCrouchUp} aria-label={S.zoneEditor.primCrouchUp}>{S.zoneEditor.btnCrouchUp}</button>
+                        <button class="btn small ghost" onclick={() => setBound(which, null)} disabled={!cur || boundShown(which) == null} title={S.zoneEditor.clearBound} aria-label={S.zoneEditor.clearBound}><span class="codicon codicon-close" aria-hidden="true"></span></button>
+                      </span>
+                    {/if}
+                    {#if which === 'zMin' && floors.length && !readOnly}
+                      <select class="zs-floor-pick" disabled={!cur} title={S.zoneEditor.floorPickTitle} aria-label={S.zoneEditor.floorPickTitle} value="" onchange={(e) => pickFloor(e.currentTarget)}>
+                        <option value="">{S.zoneEditor.floorPick}</option>
+                        {#each floors as f (f.z)}
+                          <option value={String(f.z)}>{f.label}</option>
+                        {/each}
+                      </select>
+                    {/if}
+                  </div>
+                {/each}
+                {#if heightProblem}
+                  <p class="error">{S.zoneEditor.problemTopBelowBottom}</p>
+                {/if}
+                <p class="muted zs-help">{S.zoneEditor.heightNote}</p>
+              </section>
+
               {#if !readOnly}
                 <div class="zs-row-actions">
                   <button class="btn small danger" onclick={removeZone} disabled={!cur} title={S.zoneEditor.deleteZone} aria-label={S.zoneEditor.deleteZone}><span class="codicon codicon-trash" aria-hidden="true"></span> {S.zoneEditor.zoneButton}</button>
                   <button class="btn small danger" onclick={deleteCorner} disabled={vIndex < 0} title={S.zoneEditor.deleteCorner} aria-label={S.zoneEditor.deleteCorner}><span class="codicon codicon-trash" aria-hidden="true"></span> {S.zoneEditor.cornerButton}</button>
                 </div>
-              {/if}
-
-              {#if cur}
-                <section class="zs-height" aria-labelledby="zs-height-head">
-                  <h3 id="zs-height-head">{S.zoneEditor.heightHeading}</h3>
-                  {#if hullRange}
-                    <p class="zs-height-line">{fill(S.zoneEditor.heightGame, { lo: Math.round(hullRange.zMin), hi: Math.round(hullRange.zMax) })}</p>
-                    {#if !readOnly}
-                      <button class="btn small" onclick={setHeightManually}>{S.zoneEditor.heightManual}</button>
-                    {/if}
-                  {:else}
-                    {#if hz.candidates.length}
-                      <label class="zs-field">
-                        <span class="muted">{S.zoneEditor.floorLabel}</span>
-                        <select disabled={readOnly} value={hz.floorZ == null ? '' : String(hz.floorZ)} onchange={(e) => setFloor(Number(e.currentTarget.value))}>
-                          {#each hz.candidates as c (c.z)}
-                            <option value={String(c.z)}>{c.label}</option>
-                          {/each}
-                        </select>
-                      </label>
-                    {:else}
-                      <label class="zs-field">
-                        <span class="muted">{S.zoneEditor.floorManual}</span>
-                        <input type="text" inputmode="decimal" disabled={readOnly} value={hz.manual} oninput={(e) => onManualFloor(e.currentTarget.value)} />
-                        <span class="muted">{S.zoneEditor.floorNone}</span>
-                      </label>
-                    {/if}
-                    {#if hz.floorZ != null}
-                      {#each [['bottom', S.zoneEditor.bottomLabel], ['top', S.zoneEditor.topLabel]] as [which, label] (which)}
-                        <div class="zs-bound">
-                          <span class="zs-bound-words"><strong>{label}:</strong> {hz[which] ? `${describeBound(hz[which])} (z ≈ ${Math.round(hz.floorZ + boundOffset(hz[which]))})` : S.zoneEditor.noLimitBound}</span>
-                          {#if !readOnly}
-                            <span class="zs-prims">
-                              <button class="btn small" onclick={() => pressPrimitive(which, 'jump-down')} title={S.zoneEditor.primJumpDown} aria-label={S.zoneEditor.primJumpDown}>{S.zoneEditor.btnJumpDown}</button>
-                              <button class="btn small" onclick={() => pressPrimitive(which, 'jump-up')} title={S.zoneEditor.primJumpUp} aria-label={S.zoneEditor.primJumpUp}>{S.zoneEditor.btnJumpUp}</button>
-                              <button class="btn small" onclick={() => pressPrimitive(which, 'crouch-down')} title={S.zoneEditor.primCrouchDown} aria-label={S.zoneEditor.primCrouchDown}>{S.zoneEditor.btnCrouchDown}</button>
-                              <button class="btn small" onclick={() => pressPrimitive(which, 'crouch-up')} title={S.zoneEditor.primCrouchUp} aria-label={S.zoneEditor.primCrouchUp}>{S.zoneEditor.btnCrouchUp}</button>
-                              {#if hz[which]}
-                                <button class="btn small ghost" onclick={() => clearBound(which)} title={S.zoneEditor.clearBound} aria-label={S.zoneEditor.clearBound}><span class="codicon codicon-close" aria-hidden="true"></span></button>
-                              {/if}
-                            </span>
-                          {/if}
-                        </div>
-                      {/each}
-                    {/if}
-                    {#if heightProblem}
-                      <p class="error">{S.zoneEditor.problemTopBelowBottom}</p>
-                    {/if}
-                  {/if}
-                  <p class="muted zs-help">{S.zoneEditor.heightNote}</p>
-                </section>
               {/if}
             </div>
           </div>
@@ -1141,7 +1066,7 @@
               {#if isExtracted && loaded.edited}
                 <button class="btn" onclick={restoreEdit} disabled={dirty} title={S.zoneEditor.restoreTitle}>{S.zoneEditor.restoreDefault}</button>
               {:else if isUser && dirty}
-                <button class="btn" onclick={discardEdits} title={S.zoneEditor.discardTitle}>{S.zoneEditor.restoreDefault}</button>
+                <button class="btn" onclick={discardEdits} title={S.zoneEditor.restoreTitle}>{S.zoneEditor.restoreDefault}</button>
               {/if}
             </span>
             <span class="bld-valid">
@@ -1165,23 +1090,31 @@
 <ConfirmDialog bind:this={confirm} />
 
 <style>
-  /* The builders' grid, list column and right column (style-m3a.css .bld-grid / .bld-right); the editor
-     card fills the column (fillHeight): its header, then the body (radar left, side column right) takes
-     the rest, and the footer sits at the bottom. */
-  .zs-map-logo {
-    width: 18px;
-    height: 18px;
-    flex: none;
-  }
-  .zs-row-main {
-    display: flex;
-    align-items: center;
-    gap: 6px;
+  /* The builders' grid, list column and right column (style-m3a.css .bld-grid / .bld-right) and the rows
+     (style.css .bld-row). The editor card fills the column (fillHeight): its header, then the body (radar
+     left, side column right) takes the rest, and the footer sits at the bottom. */
+  .zs-row-body {
+    flex: 1 1 auto;
     min-width: 0;
+    align-self: stretch;
+    display: flex;
+    gap: 8px;
+    align-items: stretch;
   }
-  .zs-row-map {
-    font-size: 11px;
-    white-space: nowrap;
+  .zs-row-text {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  /* The map logo spans both lines of the row (the stretch fills the row's height). */
+  .zs-map-logo {
+    width: 28px;
+    height: auto;
+    align-self: stretch;
+    object-fit: contain;
+    flex: none;
   }
   .zs-field {
     display: flex;
@@ -1191,6 +1124,15 @@
   .zs-grow {
     flex: 1 1 auto;
     min-width: 0;
+  }
+  /* The map select is one width in every state (editable or read-only). */
+  .zs-map-field {
+    flex: 0 0 200px;
+    min-width: 0;
+  }
+  .zs-map-ctl {
+    width: 100%;
+    box-sizing: border-box;
   }
   .zs-head-fields {
     display: flex;
@@ -1228,7 +1170,22 @@
   .zs-canvas.adding {
     cursor: crosshair;
   }
-  /* The side column: the label, the zones list (the scroller), the two delete buttons, the height group. */
+  /* The drawing hint floats over the radar's top-right corner; it takes no pointer events. */
+  .zs-draw-hint {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    margin: 0;
+    padding: 4px 8px;
+    max-width: 60%;
+    text-align: right;
+    font-size: 12px;
+    background: rgba(0, 0, 0, 0.6);
+    color: #f5f7fa;
+    border-radius: 4px;
+    pointer-events: none;
+  }
+  /* The side column: the zones list (the scroller), the label, the height rows, the two delete buttons. */
   .zs-side {
     flex: 0 0 300px;
     display: flex;
@@ -1261,26 +1218,6 @@
     margin: 0;
     padding: 0;
   }
-  .zs-row {
-    width: 100%;
-    display: flex;
-    justify-content: space-between;
-    gap: 6px;
-    align-items: center;
-    text-align: left;
-  }
-  .zs-row.on {
-    outline: 1px solid var(--accent, #ffc440);
-  }
-  .zs-row-name {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .zs-chips {
-    display: flex;
-    gap: 4px;
-  }
   .zs-zone-scroll {
     flex: 1 1 auto;
     min-height: 0;
@@ -1296,29 +1233,25 @@
   .zs-height h3 {
     margin: 0;
   }
-  .zs-height-line {
-    margin: 0;
-    font-variant-numeric: tabular-nums;
-  }
   .zs-bound {
     display: flex;
-    flex-direction: column;
-    gap: 4px;
+    flex-wrap: wrap;
+    gap: 4px 6px;
+    align-items: center;
   }
-  .zs-bound-words {
+  .zs-bound-name {
+    flex: 0 0 52px;
+  }
+  .zs-bound-input {
+    flex: 0 0 96px;
+    min-width: 0;
     font-variant-numeric: tabular-nums;
+  }
+  .zs-floor-pick {
+    max-width: 100%;
   }
   .zs-help {
     margin: 0;
     font-size: 12px;
-  }
-  .zs-guard {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    align-items: center;
-    padding: 8px 10px;
-    border: 1px solid #e0a040;
-    border-radius: 6px;
   }
 </style>
