@@ -70,6 +70,8 @@ export const MAP_VIEW_ID = 'map-view';
 export const MAP_OVERVIEW_ID = 'map-overview';
 export const MAP_XVY_ID = 'map-xvy';
 export const MAP_HEATMAPS_ID = 'map-heatmaps';
+// The map page's Reports tab: the Reports builtin over the map's own scope.
+export const MAP_REPORTS_ID = 'map-reports';
 const REPORTS_VIEW_ID = 'match-reports';
 
 // The Match tabs' component ids (the Match view mounts the tab components
@@ -104,6 +106,8 @@ export const BUILTIN_PANELS = Object.freeze({
   [MAP_OVERVIEW_ID]: MapOverview,
   [MAP_XVY_ID]: MapXvY,
   [MAP_HEATMAPS_ID]: MapHeatmaps,
+  // The Map view's Reports tab (the same Reports builtin, the map scope).
+  [MAP_REPORTS_ID]: ReportsView,
   'profile-career': CareerPanel,
   'profile-trend': TrendPanel,
   'profile-sides': SidesPanel,

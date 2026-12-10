@@ -1068,7 +1068,10 @@ func handleExport(st *store.Store, w http.ResponseWriter, r *http.Request, p str
 		return
 	}
 	steamID := q.Get("steamId")
-	text, err := renderReportDoc(st, templateID, id, steamID)
+	// The route is match-addressed (the match id is in the path), so it
+	// renders match- and profile-scope templates; a map-scope template has
+	// no target here and reports its missing map name.
+	text, err := renderReportDoc(st, templateID, id, steamID, "")
 	if errors.Is(err, report.ErrNotFound) || errors.Is(err, store.ErrNotFound) {
 		http.NotFound(w, r)
 		return

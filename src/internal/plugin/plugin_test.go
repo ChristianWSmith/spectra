@@ -206,8 +206,8 @@ func TestInstallValidationMatrix(t *testing.T) {
 		{"missing version", `{"id":"no-ver","name":"B"}`, "version is required"},
 		{"empty metric expr", `{"id":"no-expr","name":"B","version":"1","metrics":[{"name":"m1","expr":"  "}]}`, "empty expr"},
 		{"bad tpl scope", `{"id":"bad-scope","name":"B","version":"1","reportTpls":[{"id":"tpl-r","scope":"deck","format":"md","body":"x"}]}`, "scope"},
-		{"retired player scope", `{"id":"player-scope","name":"B","version":"1","reportTpls":[{"id":"tpl-r","scope":"player","body":"x"}]}`, "match|profile"},
-		{"retired round scope", `{"id":"round-scope","name":"B","version":"1","reportTpls":[{"id":"tpl-r","scope":"round","body":"x"}]}`, "match|profile"},
+		{"retired player scope", `{"id":"player-scope","name":"B","version":"1","reportTpls":[{"id":"tpl-r","scope":"player","body":"x"}]}`, "match|profile|map"},
+		{"retired round scope", `{"id":"round-scope","name":"B","version":"1","reportTpls":[{"id":"tpl-r","scope":"round","body":"x"}]}`, "match|profile|map"},
 		{"not json", `not json at all`, "not valid JSON"},
 	}
 	for _, tc := range cases {
@@ -222,6 +222,18 @@ func TestInstallValidationMatrix(t *testing.T) {
 				t.Fatalf("Install err = %v, want contains %q", err, tc.wantErr)
 			}
 		})
+	}
+}
+
+// The report-scope vocabulary is one everywhere: match, profile and map all
+// validate, and any other scope is refused (the same closed check the
+// platform service runs).
+func TestPluginReportScopeVocabulary(t *testing.T) {
+	for _, scope := range []string{"match", "profile", "map"} {
+		m := `{"id":"scope-plug","name":"P","version":"1","reportTpls":[{"id":"tpl-` + scope + `","scope":"` + scope + `","body":"x"}]}`
+		if _, err := ValidateManifest([]byte(m)); err != nil {
+			t.Errorf("scope %q refused: %v", scope, err)
+		}
 	}
 }
 

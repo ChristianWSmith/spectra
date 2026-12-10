@@ -37,7 +37,7 @@ export const SPECTRA_HELPERS = [
   call('listPlayers', 'query', 'The players of the library that match query (an empty query lists all).'),
   call('listMapNames', '', 'The map names in the library.'),
   call('listReportTemplates', '', 'The report templates: the built-in and the user ones.'),
-  call('renderReport', 'templateId, matchId, steamId, round', 'Render a report template for a match, player or round, as its text.'),
+  call('renderReport', 'templateId, matchId, steamId, mapName', 'Render a report template for a match, a player or a map, as its text.'),
   call('query', 'sql, binds?', 'A live, read-only statement over the library, with no freshness. Resolves to { columns, rows }.'),
   call('metricAsReady', 'name, binds?', 'spectra.metric, but not a tracked read: a panel that draws each piece as it arrives holds no frame spinner for it.'),
   call('queryAsReady', 'sql, binds?', 'spectra.query, but not a tracked read: a panel that draws each piece as it arrives holds no frame spinner for it.'),

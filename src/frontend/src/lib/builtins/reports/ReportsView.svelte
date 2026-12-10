@@ -4,7 +4,7 @@
   import { EmptyNote } from 'spectra/helpers';
   import { ErrorBanner } from 'spectra/helpers';
   import { PlayerPicker } from 'spectra/helpers';
-  import { findTemplate, profileReportTemplates, reportFilename, targetReady } from 'spectra/helpers';
+  import { findTemplate, profileReportTemplates, mapReportTemplates, scopeReportTemplates, reportFilename, targetReady } from 'spectra/helpers';
 
   // The Reports builtin: the template grid and the Save button. It owns the
   // report's loads and selection. The match is the context's (read-only,
@@ -12,21 +12,26 @@
   // Reports route mounts it with the picked match. The Reports Builder is a
   // separate builder and does not use this.
   //
-  // Two scopes only (owner ruling, 2026-12-03): a match template reads the
-  // context's match; a profile template reads one player's career and takes
-  // the Profile's player (context.steamId), or a player picked on the
-  // standalone route. Every saved report is Markdown.
+  // Three scopes (owner ruling, 2026-12-03, extended to maps): a match
+  // template reads the context's match; a profile template reads one
+  // player's career and takes the Profile's player (context.steamId), or a
+  // player picked on the standalone route; a map template reads the map
+  // page's map (context.mapName). Every saved report is Markdown.
   //
   // The selection (template, player) restores through the view-state registry
-  // (viewstate.svelte.js, key 'reports'). The busy and error state stay
-  // transient and never restore.
+  // (viewstate.svelte.js): the Match and standalone surfaces share the key
+  // 'reports', the Map tab its own 'reports:map' — a surface's pick is that
+  // surface's working state and never clobbers another's. The busy and error
+  // state stay transient and never restore.
 
   // profile: the Player Profile's Reports tab. The target is the Profile's player
   // (context.steamId) and the templates are the career scope only.
-  let { spectra, context, embedded = false, profile = false } = $props();
+  // map: the Map view's Reports tab. The target is the page's map
+  // (context.mapName) and the templates are the map scope only.
+  let { spectra, context, embedded = false, profile = false, map = false } = $props();
 
 
-  const repSeed = seed('reports', { tplId: '', steamId: '' });
+  const repSeed = seed(map ? 'reports:map' : 'reports', { tplId: '', steamId: '' });
 
   // The shared model the panels read and write.
   const m = $state({
@@ -42,24 +47,32 @@
   // The match is the context's: the view follows it.
   const matchId = $derived(context.matchId || 0);
 
-  // The Profile's tab keeps its own player and template: it does not write the
-  // match Reports' saved selection.
+  // The Profile's and the Map tab keep their own player and template: neither
+  // writes the match Reports' saved selection.
   $effect(() => {
-    if (profile) return;
+    if (profile || map) return;
     remember('reports', { tplId: m.tplId, steamId: m.steamId });
   });
+  $effect(() => {
+    if (!map) return;
+    remember('reports:map', { tplId: m.tplId, steamId: m.steamId });
+  });
 
-  // The templates offered: the match Reports offers them all; the Profile's tab offers the career scope.
-  const offered = $derived(profile ? profileReportTemplates(m.templates) : m.templates);
-  // On the Profile, the target is the Profile's player.
+  // forThisView — THE scope filter: each surface offers the scope it
+  // renders, so a match template never reaches the Map tab nor a map
+  // template the Match tab. The standalone route offers every scope it has a
+  // target for (a match and a player).
+  const forThisView = (all) => {
+    if (profile) return profileReportTemplates(all);
+    if (map) return mapReportTemplates(all);
+    if (embedded) return scopeReportTemplates(all, 'match');
+    return (all || []).filter((t) => t.scope !== 'map');
+  };
+  const offered = $derived(forThisView(m.templates));
+  // On the Profile, the target is the Profile's player; on the Map tab, the page's map.
   $effect(() => {
     if (profile) m.steamId = context.steamId || '';
   });
-
-  // The template list (mount AND tplError's Retry).
-  // Embedded in a Match, the list keeps only the match-scope templates: the career
-  // (profile) scope reads career metrics only, and the Profile tab offers it.
-  const forThisView = (all) => (embedded ? all.filter((t) => t.scope !== 'profile') : all);
   // tplsReady: the template read has settled. Until then the grid draws skeleton tiles, and the empty claim waits.
   let tplsReady = $state(false);
   async function loadTemplates() {
@@ -67,8 +80,8 @@
       // Not spectra.track: the frame's busy hold would hide the grid's skeleton tiles on first paint.
       const t = forThisView((await spectra.listReportTemplates()) || []);
       m.templates = t;
-      const list = profile ? profileReportTemplates(t) : t;
-      if (list.length && !list.some((x) => x.id === m.tplId)) m.tplId = list[0].id;
+      // t is already this surface's scope: the first row is the default pick.
+      if (t.length && !t.some((x) => x.id === m.tplId)) m.tplId = t[0].id;
       m.tplError = '';
     } catch (e) {
       m.tplError = errText(e);
@@ -80,7 +93,7 @@
 
   $effect(() => {
     loadTemplates();
-    if (profile) return;
+    if (profile || map) return;
     // The player picker feeds the profile-scope template on the standalone route.
     settledValue(spectra.stateful.listPlayers(''))
       .then((rows) => {
@@ -98,6 +111,9 @@
   // --- the templates and target block ---
   const tpl = $derived(findTemplate(offered, m.tplId));
   const steamId = $derived(profile ? context.steamId || '' : m.steamId);
+  // The Map tab's target: the page's map (context.mapName), the same
+  // context the map panels read.
+  const mapName = $derived(map ? context.mapName || '' : '');
 
   // Save: render the Go template and land the Markdown document through the
   // native save dialog.
@@ -105,8 +121,13 @@
     m.rendering = true;
     m.docError = '';
     try {
-      const text = await spectra.renderReport(m.tplId, matchId, tpl && tpl.scope === 'profile' ? steamId : '');
-      await spectra.saveText(reportFilename(tpl, { matchId, steamId }), 'text/markdown', text || '');
+      const text = await spectra.renderReport(
+        m.tplId,
+        matchId,
+        tpl && tpl.scope === 'profile' ? steamId : '',
+        tpl && tpl.scope === 'map' ? mapName : '',
+      );
+      await spectra.saveText(reportFilename(tpl, { matchId, steamId, mapName }), 'text/markdown', text || '');
     } catch (e) {
       m.docError = errText(e);
     } finally {
@@ -114,7 +135,7 @@
     }
   }
 
-  const canSave = $derived(targetReady(tpl, { matchId, steamId }));
+  const canSave = $derived(targetReady(tpl, { matchId, steamId, mapName }));
 </script>
 
 <div>
@@ -159,6 +180,9 @@
     <div class="rep-targets">
       {#if embedded}
         <EmptyNote>{S.reports.targetThisMatch}</EmptyNote>
+      {/if}
+      {#if map}
+        <EmptyNote>{S.reports.targetThisMap}</EmptyNote>
       {/if}
       {#if tpl.scope === 'profile'}
         <div class="rep-field">

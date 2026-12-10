@@ -900,7 +900,12 @@ const EXPECTED = {
   // round-trip + resetViewState() defaults.
   // 51 → 58 (2026-11-21, C5h ruling 44): a builtin report's text is edited in
   // place; section E pins the edit, the stored override, and the restore.
-  'reports-builder.dom.mjs': 58,
+  // 58 → 75 (2026-12-10, the map report scope): +4 the map preview target in
+  // section H (the map box appears and gates Preview, it offers the library's
+  // maps, picking one re-enables Preview, and Preview renders the DRAFT body
+  // against that map); the remaining thirteen were the floor's prior lag,
+  // measured on the same run.
+  'reports-builder.dom.mjs': 75,
   // reports 44 → 50 (2026-11-16, w21 reports-builder): +6 the NEW
   // section J — the template CARDS' origin surfacing, now that the
   // Reports builder adds user templates to this catalog: one card per

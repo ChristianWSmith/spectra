@@ -6,7 +6,7 @@
 
 export const reports = {
   title: 'Reports',
-  subtitle: 'Templated match and profile reports.',
+  subtitle: 'Templated match, map and profile reports.',
   retry: 'Retry',
   templateAndTarget: 'Template & target',
   // The trailing space died with the trailing play glyph (W17, owner
@@ -17,6 +17,7 @@ export const reports = {
   noTemplates: 'No report templates available.',
   noMatches: 'No matches in the library yet.',
   targetThisMatch: 'Report target: this match.',
+  targetThisMap: 'Report target: this map.',
   matchLabel: 'Match',
   playerLabel: 'Player',
   rendering: "Generating…",

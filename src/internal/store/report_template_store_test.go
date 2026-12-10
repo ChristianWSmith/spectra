@@ -99,4 +99,9 @@ func TestReportTemplateCheckConstraints(t *testing.T) {
 	if err != nil || len(rows) != 0 {
 		t.Fatalf("list = %+v, %v, want empty after rejected inserts", rows, err)
 	}
+	// The CHECK's vocabulary is match, profile and map — the map scope is
+	// storable exactly like the others.
+	if _, err := s.CreateReportTemplate(ReportTemplateRow{ID: "m", Title: "m", Scope: "map", Body: "x"}); err != nil {
+		t.Errorf("CreateReportTemplate(map scope): %v", err)
+	}
 }

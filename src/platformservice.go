@@ -247,10 +247,10 @@ func reportTemplateFromRow(r store.ReportTemplateRow) ReportTemplate {
 	}
 }
 
-// RenderReport renders templateID for a target (matchID/steamID as
+// RenderReport renders templateID for a target (matchID/steamID/mapName as
 // applicable to scope) → document text (md or html).
-func (s *PlatformService) RenderReport(templateID string, matchID int64, steamID string) (string, error) {
-	out, err := renderReportDoc(s.st, templateID, matchID, steamID)
+func (s *PlatformService) RenderReport(templateID string, matchID int64, steamID string, mapName string) (string, error) {
+	out, err := renderReportDoc(s.st, templateID, matchID, steamID, mapName)
 	return out, err
 }
 
@@ -261,7 +261,7 @@ func (s *PlatformService) RenderReport(templateID string, matchID int64, steamID
 // is validated here exactly like SaveReportTemplate (the frontend never
 // decides what the renderer accepts) and NOTHING is stored: the body
 // reaches the template engine and nowhere else.
-func (s *PlatformService) RenderReportDraft(scope, body string, matchID int64, steamID string) (string, error) {
+func (s *PlatformService) RenderReportDraft(scope, body string, matchID int64, steamID string, mapName string) (string, error) {
 	scope = strings.TrimSpace(scope)
 	if err := validateReportScope(scope); err != nil {
 		return "", err
@@ -269,7 +269,7 @@ func (s *PlatformService) RenderReportDraft(scope, body string, matchID int64, s
 	if err := validateReportBody(body); err != nil {
 		return "", err
 	}
-	return renderTemplateDoc(s.st, report.Template{ID: "draft", Title: "draft", Scope: scope, Body: body}, matchID, steamID)
+	return renderTemplateDoc(s.st, report.Template{ID: "draft", Title: "draft", Scope: scope, Body: body}, matchID, steamID, mapName)
 }
 
 // validateReportScope / validateReportBody are the closed vocabularies a
@@ -282,10 +282,10 @@ func (s *PlatformService) RenderReportDraft(scope, body string, matchID int64, s
 // prefix, no implementation nouns).
 func validateReportScope(scope string) error {
 	switch scope {
-	case "match", "profile":
+	case "match", "profile", "map":
 		return nil
 	}
-	return fmt.Errorf("a report template's scope must be match or profile")
+	return fmt.Errorf("a report template's scope must be match, profile or map")
 }
 
 func validateReportBody(body string) error {
@@ -468,7 +468,7 @@ func mintReportTemplateID(title string, taken func(string) bool) string {
 // templates and enabled plugin templates, then renders it for the
 // target. Shared by PlatformService.RenderReport and the
 // /api/export/<id>/report HTTP route.
-func renderReportDoc(st *store.Store, templateID string, matchID int64, steamID string) (string, error) {
+func renderReportDoc(st *store.Store, templateID string, matchID int64, steamID string, mapName string) (string, error) {
 	tpls, err := reportTemplatesFor(st)
 	if err != nil {
 		return "", err
@@ -477,7 +477,7 @@ func renderReportDoc(st *store.Store, templateID string, matchID int64, steamID 
 	if err != nil {
 		return "", err
 	}
-	return renderTemplateDoc(st, tpl, matchID, steamID)
+	return renderTemplateDoc(st, tpl, matchID, steamID, mapName)
 }
 
 // builtinReportsWithEdits returns the embedded builtin templates with each
@@ -599,8 +599,10 @@ func reportTemplatesFor(st *store.Store) ([]report.Template, error) {
 // scope's data map and renders tpl's body — THE render path: the
 // id-addressed render (renderReportDoc) and the Builder's draft preview
 // (RenderReportDraft) both land here, so a preview and a stored render
-// can never disagree about how a scope resolves.
-func renderTemplateDoc(st *store.Store, tpl report.Template, matchID int64, steamID string) (string, error) {
+// can never disagree about how a scope resolves. Each scope reads only
+// its own target argument: a scope whose target is missing reports that,
+// never a fallback.
+func renderTemplateDoc(st *store.Store, tpl report.Template, matchID int64, steamID string, mapName string) (string, error) {
 	switch tpl.Scope {
 	case "match":
 		data, err := report.BuildMatchData(st, matchID)
@@ -610,6 +612,12 @@ func renderTemplateDoc(st *store.Store, tpl report.Template, matchID int64, stea
 		return report.Render(tpl.ID, tpl.Body, data)
 	case "profile":
 		data, err := report.BuildProfileData(st, steamID)
+		if err != nil {
+			return "", err
+		}
+		return report.Render(tpl.ID, tpl.Body, data)
+	case "map":
+		data, err := report.BuildMapData(st, mapName)
 		if err != nil {
 			return "", err
 		}

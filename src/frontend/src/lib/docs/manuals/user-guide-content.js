@@ -504,8 +504,8 @@ The **Reports** tab makes the **Career report** for this player. See **Reports**
 map as a square tile, four to a row, with the last row centred: its logo when Spectra has extracted it from your CS2
 install (the name alone when it has not), its name, and its match and round counts.
 
-A map page opens with a back button to the list, then the map's logo and name, and three tabs: **Overview**, **XvY** and
-**Heatmaps**. Every statistic on the page pools the ready matches on that map across your library, and each card shows
+A map page opens with a back button to the list, then the map's logo and name, and four tabs: **Overview**, **XvY**,
+**Heatmaps** and **Reports**. Every statistic on the page pools the ready matches on that map across your library, and each card shows
 the rounds (or plants) it is drawn from beside its value. A percent ring draws its share on the 0 to 100 scale, and the
 CT and T rings are coloured in the CT and T colours.
 
@@ -532,6 +532,9 @@ click on a cell) lists the events inside that region across the matches, with th
 selection list: the match, round, time, the players, the weapon or grenade, the place and its zone, and a **Replay**
 button per row. The list shows the first 500 rows and says how many it holds in all.
 
+**Reports** makes a **Map report** for this map: a document of the page's own statistics, with one heading per tab.
+See **Reports**.
+
 The map name in a match's header also opens that map's page.
 
 `,
@@ -539,16 +542,16 @@ The map name in a match's header also opens that map's page.
   {
     id: 'reports',
     title: 'Reports',
-    blocks: `**Reports** turns a match or a player's career into a document. It is a tab on every match, and a page of its
-own with a match picker.
+    blocks: `**Reports** turns a match, a map or a player's career into a document. It is a tab on every match, a tab on a
+map's page, and a page of its own with a match picker.
 
-- **Template**: pick **Match report** or **Career report**, plus any template a plugin adds. A match's Reports tab offers only match templates.
-- **Target**: a match report covers one match. A career report covers one player. On a player's profile, the report covers that player. On the Reports page, pick the player beside the template.
+- **Template**: pick **Match report**, **Map report** or **Career report**, plus any template a plugin adds. A match's Reports tab offers only match templates, a map page's Reports tab only map templates, and the Reports page match and career templates.
+- **Target**: a match report covers one match. A map report covers one map. A career report covers one player. On a player's profile, the report covers that player. On the Reports page, pick the player beside the template.
 - **Save report** asks where to save the document. It writes Markdown, with a suggested file name that ends in \`.md\`. The button is off until you pick a target, and it reads *Generating…* while the report is made.
 
 # Built-in reports
 
-The **Match report** and **Career report** are Markdown copies of the view they come from. Each tab becomes a
+The **Match report**, **Map report** and **Career report** are Markdown copies of the view they come from. Each tab becomes a
 heading, each sub-tab a subheading, and each panel a table. Charts, heatmaps and the Reports tab itself are left out.`,
   },
   {
@@ -632,11 +635,11 @@ export const guideSectionsAfterManual = [
     title: 'The Reports builder',
     blocks: `**Reports builder** (Power-user tabs) is where report templates are written. The **Reports** page picks a template; this view writes them.
 
-The **left panel** lists every template with its title and a **scope** chip, *match* or *profile*. A built-in or plugin template
+The **left panel** lists every template with its title and a **scope** chip, *match*, *profile* or *map*. A built-in or plugin template
 shows a marker naming its origin. **New** starts a fresh template. The search box matches titles, and the **Filters** dropdown groups
 **Origin** and **Scope**. Click a row to load it into the editor. A template you created has a trash button. Deleting a template asks you to confirm first.
 
-The **editor** has **Title**, **Scope** (**match**, one match, or **profile**, one player across all their matches) and the **Template body**. The body is the document itself, written with \`{{ … }}\` placeholders that fill in from the match or the player the report is for.
+The **editor** has **Title**, **Scope** (**match**, one match, **profile**, one player across all their matches, or **map**, one map across matches) and the **Template body**. The body is the document itself, written with \`{{ … }}\` placeholders that fill in from the match, the map or the player the report is for.
 
 The bottom-right corner holds the preview controls, in order: **Preview target**, **Preview**, **Save template**. **Preview** renders the body you are editing, unsaved, in a full-screen view. Nothing is chosen for you, so Preview stays off until you pick a target.
 
@@ -648,6 +651,7 @@ Every \`{{ … }}\` names one value by its path from the top of the data. \`{{.M
 
 - **match**: \`{{.Match}}\` (the match: map, file, score, round count, duration, tick rate, import details), \`{{.CTName}}\` and \`{{.TName}}\` (the team names), \`{{.Scoreboard}}\` (a row per player), \`{{.Rounds}}\` (a row per round), \`{{.Economy}}\` (each round's buys: equipment, money, loss bonus and buy class per side), \`{{.Clutches}}\` (round, player, size, outcome), \`{{.Utility}}\` (each throw: tick, thrower, kind, damage, flash, site), \`{{.Metrics}}\`, and \`{{.GeneratedAt}}\` (when the report was made).
 - **profile**: \`{{.Name}}\`, \`{{.SteamID}}\`, \`{{.Matches}}\` (the match history: imported time, map, win, score, start side, kills, deaths, ADR, KAST), \`{{.Metrics}}\` (the career values by name, such as \`{{index .Metrics "career_adr"}}\`, a dash where a value is not current) and \`{{.GeneratedAt}}\`. A profile report covers every match the player played, so it needs no match.
+- **map**: \`{{.MapName}}\` (the map the report is for), \`{{.Sections}}\` (the dump: one entry per heading, subheading and table) and \`{{.GeneratedAt}}\`. A map report covers one map, so it needs no match.
 
 To loop over a list, use \`{{range .Scoreboard}} … {{end}}\`. Inside the loop, \`.\` is the row being printed (\`{{.Name}}\`, \`{{.Kills}}\`), and \`$\` still means the top of the data. \`{{.Metrics}}\` (match scope) is looked up rather than looped. It holds the stat values the built-ins print (ADR, HS%, KD, KDA, assists, openings, trades, best streak, enemies flashed) under each player's \`SteamID\`, with a dash where a value is not current. Read one with \`{{index $.Metrics .SteamID}}\`. Number formatting (\`{{printf "%.1f" .DurationS}}\`) and value tests (\`{{if eq .Channel "all"}}\`) are used in the built-ins too. Each built-in's body loads in the editor, so the built-in templates are worked examples.`,
   },
@@ -695,7 +699,7 @@ What a component can use is listed in [Component helpers](#component-helpers).`,
 | \`spectra.metricsByMatch(steamId, names, matchIds)\` | One player's values for several metrics across many matches, in one read. Resolves to a Map from each match id to a Map from metric name to that metric's read, the same shape as \`spectra.metric\`. |
 | \`spectra.query(sql, binds?)\` | A live, read-only statement over the library, with no freshness: it reads now. Resolves to \`{ columns, rows }\`. A failed read rejects, and its error shows in the component's box. |
 
-**Stored data.** These read the library directly and resolve to its rows: \`spectra.getMatch(matchId)\`, \`getScoreboard(matchId, sortKey, desc)\`, \`getRounds(matchId)\`, \`getClutches(matchId)\`, \`getKillTags(matchId, kind)\`, \`getHeatmap(matchId, kind, filter)\`, \`getHeatmapKD(matchId, filter)\`, \`getPlayerRefs(matchId)\`, \`getMetricValuesForMatch(matchId, ids)\`, \`getMetricComputeState(scope, id)\`, \`getProfile(steamId)\`, \`getProfileClutches(steamId)\`, \`getCareerTrend(steamId, metric, scope?)\`, \`getCareerHeatmap(steamId, window, map, side, kind, filter)\`, \`getMapHeatmap(mapName, side, kind, filter)\`, \`listMetrics()\`, \`listPlayers(query)\`, \`listMapNames()\`, \`listReportTemplates()\` and \`renderReport(templateId, matchId, steamId)\`. \`spectra.stateful\` has the same reads as slots: \`spectra.stateful.getMatch(matchId)\` returns at once a slot \`{ name, state, value, error, done }\`, with \`state\` pending until it settles to \`value\`, \`nodata\` or \`failed\`.
+**Stored data.** These read the library directly and resolve to its rows: \`spectra.getMatch(matchId)\`, \`getScoreboard(matchId, sortKey, desc)\`, \`getRounds(matchId)\`, \`getClutches(matchId)\`, \`getKillTags(matchId, kind)\`, \`getHeatmap(matchId, kind, filter)\`, \`getHeatmapKD(matchId, filter)\`, \`getPlayerRefs(matchId)\`, \`getMetricValuesForMatch(matchId, ids)\`, \`getMetricComputeState(scope, id)\`, \`getProfile(steamId)\`, \`getProfileClutches(steamId)\`, \`getCareerTrend(steamId, metric, scope?)\`, \`getCareerHeatmap(steamId, window, map, side, kind, filter)\`, \`getMapHeatmap(mapName, side, kind, filter)\`, \`listMetrics()\`, \`listPlayers(query)\`, \`listMapNames()\`, \`listReportTemplates()\` and \`renderReport(templateId, matchId, steamId, mapName)\`. \`spectra.stateful\` has the same reads as slots: \`spectra.stateful.getMatch(matchId)\` returns at once a slot \`{ name, state, value, error, done }\`, with \`state\` pending until it settles to \`value\`, \`nodata\` or \`failed\`.
 
 Three variants draw a panel that fills in piece by piece, without a spinner holding the frame: \`spectra.metricAsReady\` and \`spectra.queryAsReady\` for one read, and \`spectra.readMetricsAsReady(names, onRead)\`, which calls \`onRead(name, read)\` as each read settles.
 

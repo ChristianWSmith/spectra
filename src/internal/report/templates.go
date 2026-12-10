@@ -16,6 +16,7 @@ var builtinMeta = map[string]struct {
 	title, scope string
 }{
 	"match.md":   {"Match report", "match"},
+	"map.md":     {"Map report", "map"},
 	"profile.md": {"Career report", "profile"},
 }
 

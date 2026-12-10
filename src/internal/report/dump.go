@@ -139,6 +139,13 @@ func readPlayerMetrics(st *store.Store, steamID string, names []string) (*metric
 	})
 }
 
+// readMapMetrics reads names for one official map (the map grain).
+func readMapMetrics(st *store.Store, mapName string, names []string) (*metricSet, error) {
+	return readMetricSet(st, names, func(ids []int64) ([]models.MetricValue, error) {
+		return st.GetMetricValuesForMap(mapName, ids)
+	})
+}
+
 // value is one stored value, false when the metric or the row is absent.
 func (m *metricSet) value(name, subject, dim string) (float64, bool) {
 	v, ok := m.vals[name][dimKey{subject, dim}]
