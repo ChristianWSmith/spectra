@@ -318,7 +318,7 @@ func TestExtractedOverrideSaveResolveRestore(t *testing.T) {
 	if err != nil {
 		t.Fatalf("extract: %v", err)
 	}
-	saved, err := s.SaveUserZoneSet(models.ZoneSet{ID: id, Name: "de_mirage mine", Map: "de_mirage",
+	saved, err := s.SaveUserZoneSet(models.ZoneSet{ID: id, Name: "de_mirage", Map: "de_mirage",
 		Zones: []models.Zone{squareZone("C"), squareZone("D")}})
 	if err != nil {
 		t.Fatalf("override: %v", err)
@@ -354,7 +354,7 @@ func TestExtractedOverrideSurvivesReextraction(t *testing.T) {
 	if err != nil {
 		t.Fatalf("extract: %v", err)
 	}
-	if _, err := s.SaveUserZoneSet(models.ZoneSet{ID: id, Name: "de_mirage mine", Map: "de_mirage",
+	if _, err := s.SaveUserZoneSet(models.ZoneSet{ID: id, Name: "de_mirage", Map: "de_mirage",
 		Zones: []models.Zone{squareZone("C")}}); err != nil {
 		t.Fatalf("override: %v", err)
 	}
@@ -383,7 +383,7 @@ func TestExtractedOverrideCopyAndRefusals(t *testing.T) {
 	if err != nil {
 		t.Fatalf("extract: %v", err)
 	}
-	if _, err := s.SaveUserZoneSet(models.ZoneSet{ID: id, Name: "de_mirage mine", Map: "de_mirage",
+	if _, err := s.SaveUserZoneSet(models.ZoneSet{ID: id, Name: "de_mirage", Map: "de_mirage",
 		Zones: []models.Zone{squareZone("C"), squareZone("D")}}); err != nil {
 		t.Fatalf("override: %v", err)
 	}
