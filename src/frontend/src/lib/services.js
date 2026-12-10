@@ -902,13 +902,14 @@ export function getCareerHeatmap(steamId, window, map, side, kind, filter) {
 }
 // getCareerHeatmapEvents lists the events inside a world box of one career heatmap
 // (ProfileService.GetCareerHeatmapEvents): the rows getCareerHeatmap plots for the same
-// scope, admitted by the same rule. box is {minX, minY, maxX, maxY}; limit 0 = backend default.
+// scope, admitted by the same rule. box is {minX, minY, maxX, maxY}; limit caps the page
+// (backend default when 0) and offset skips that many of the ordered rows (the page window).
 // Drainer-routed (player unit) and runWork('heatmap') like getCareerHeatmap.
-export function getCareerHeatmapEvents(steamId, window, map, side, kind, filter, box, limit = 0) {
+export function getCareerHeatmapEvents(steamId, window, map, side, kind, filter, box, limit = 0, offset = 0) {
   return runWork(
     'heatmap',
-    metricValues.readRecordIn(`player:${steamId}`, 'GetCareerHeatmapEvents', { window, map, side, kind, filter: filter || {}, box, limit }, () =>
-      ProfileService.GetCareerHeatmapEvents(steamId, window, map, side, kind, filter || {}, box, limit),
+    metricValues.readRecordIn(`player:${steamId}`, 'GetCareerHeatmapEvents', { window, map, side, kind, filter: filter || {}, box, limit, offset }, () =>
+      ProfileService.GetCareerHeatmapEvents(steamId, window, map, side, kind, filter || {}, box, limit, offset),
     ),
   );
 }
@@ -935,13 +936,14 @@ export function getMapHeatmap(mapName, side, kind, filter) {
 }
 // getMapHeatmapEvents lists the events inside a world box of one map's heatmap
 // (MapService.GetMapHeatmapEvents): the rows the raster plots, admitted by the same
-// rule. box is {minX, minY, maxX, maxY}; limit caps the rows (the backend default when 0).
+// rule. box is {minX, minY, maxX, maxY}; limit caps the page (backend default when 0),
+// offset skips that many of the ordered rows (the page window).
 // Drainer-routed (map unit) and runWork('heatmap') like getMapHeatmap.
-export function getMapHeatmapEvents(mapName, side, kind, filter, box, limit = 0) {
+export function getMapHeatmapEvents(mapName, side, kind, filter, box, limit = 0, offset = 0) {
   return runWork(
     'heatmap',
-    metricValues.readRecordIn(`map:${mapName}`, 'GetMapHeatmapEvents', { side, kind, filter: filter || {}, box, limit }, () =>
-      MapService.GetMapHeatmapEvents(mapName, side, kind, filter || {}, box, limit),
+    metricValues.readRecordIn(`map:${mapName}`, 'GetMapHeatmapEvents', { side, kind, filter: filter || {}, box, limit, offset }, () =>
+      MapService.GetMapHeatmapEvents(mapName, side, kind, filter || {}, box, limit, offset),
     ),
   );
 }

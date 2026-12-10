@@ -87,16 +87,22 @@ const overlayText = () => overlay()?.textContent || '';
 const rows = () => [...(overlay()?.querySelectorAll('tbody tr') || [])];
 
 const killRow = {
-  eventId: 11, matchId: 7, match: 'de_test 13-7', map: 'de_test', round: 3, tick: 640, tickRate: 64,
+  eventId: 11, matchId: 7, map: 'de_test', scoreCt: 13, scoreT: 7, ctName: 'Ninjas in Pyjamas', tName: 'FaZe Clan',
+  round: 3, tick: 640, tickRate: 64,
   kind: 'kills', weapon: 'AK-47', headshot: true, wallbang: false, throughSmoke: false, attackerBlind: false,
   damage: 0, attacker: { steamId: '100', name: 'alpha', side: 'ct' }, victim: { steamId: '200', name: 'bravo', side: 't' },
   pos: { x: 100, y: 100, z: 10 },
 };
 const throwRow = {  // (kept for the shape of a throw row; the grenade section below mounts its own)
-  eventId: 12, matchId: 8, match: 'de_test 9-13', map: 'de_test', round: 1, tick: 320, tickRate: 64,
+  eventId: 12, matchId: 8, map: 'de_test', round: 1, tick: 320, tickRate: 64,
   kind: 'smoke_thrown', weapon: 'Smoke Grenade', attacker: { steamId: '100', name: 'alpha', side: 'ct' },
   pos: { x: 60, y: 60, z: 20 }, detailJson: '{"strength":"full","crouch":false,"jump":false,"speed":0}',
 };
+// The cells of one row, whitespace-normalised: the popup's column order is
+// [play][match][round]… — the play button first, the match cell the team score
+// line, the round its own cell, and no clock anywhere.
+const cellsOf = (tr) => [...tr.children].map((c) => c.textContent.replace(/\s+/g, ' ').trim());
+const isClock = (t) => /^\d{1,2}:\d{2}$/.test(t);
 
 console.log('heat-events-preview');
 
@@ -108,6 +114,17 @@ check('no truncation chip when every row is listed', !overlayText().includes('sh
 check('the overlay is portalled to document.body (full screen, not trapped by the card)', !!overlay() && overlay().parentElement === document.body, overlay()?.parentElement?.tagName);
 check('the kill row shows the attacker and the victim', rows()[0].textContent.includes('alpha') && rows()[0].textContent.includes('bravo'));
 check('the kill row shows the weapon and the headshot flag', rows()[0].textContent.includes('AK-47') && rows()[0].textContent.includes('headshot'));
+{
+  const cells = cellsOf(rows()[0]);
+  check('the kill row is play, match score line, round, player, event, where — play first, no clock',
+    cells.length === 6 && cells[1] === 'Ninjas in Pyjamas 13–7 FaZe Clan' && cells[2] === '3' && !cells.some(isClock),
+    JSON.stringify(cells));
+  check('the play button sits in the row first cell', !!rows()[0].querySelector('td:first-child button'),
+    rows()[0].children[0].outerHTML.slice(0, 80));
+  check('the head row carries no Time column',
+    ![...overlay().querySelectorAll('thead th')].some((th) => th.textContent.trim() === 'Time'),
+    [...overlay().querySelectorAll('thead th')].map((th) => th.textContent.trim()).join('|'));
+}
 
 await set({ result: { rows: [killRow], total: 5, truncated: true, limit: 1 } });
 check('a truncated list shows the showing chip', overlayText().includes('showing 1 of 5'), overlayText().slice(0, 160));
@@ -139,20 +156,28 @@ Object.defineProperty(dom.window.navigator, 'clipboard', {
 });
 const throwDetail = '{"strength":"full","crouch":false,"jump":false,"speed":0,"dir":"f","pos":[60,60,20],"ang":[10,90]}';
 const flashThrow = {
-  eventId: 21, matchId: 8, match: 'de_test 9-13', map: 'de_test', scoreCt: 9, scoreT: 13, round: 1, tick: 320, tickRate: 64,
+  eventId: 21, matchId: 8, map: 'de_test', scoreCt: 9, scoreT: 13, ctName: 'Ninjas in Pyjamas', tName: 'FaZe Clan',
+  round: 1, tick: 320, tickRate: 64,
   kind: 'flash_thrown', weapon: 'Flashbang', attacker: { steamId: '100', name: 'alpha', side: 'ct' },
   pos: { x: 60, y: 60, z: 20 }, detPos: { x: 70, y: 70, z: 5 }, damage: 0, flashMs: 600, affected: '["200"]',
   detailJson: throwDetail,
 };
 const flashDet = {
-  eventId: 22, matchId: 8, match: 'de_test 9-13', map: 'de_test', scoreCt: 9, scoreT: 13, round: 1, tick: 350, tickRate: 64,
+  eventId: 22, matchId: 8, map: 'de_test', scoreCt: 9, scoreT: 13, ctName: 'Ninjas in Pyjamas', tName: 'FaZe Clan',
+  round: 1, tick: 350, tickRate: 64,
   kind: 'flash_det', weapon: 'Flashbang', attacker: { steamId: '100', name: 'alpha', side: 'ct' },
   pos: { x: 70, y: 70, z: 5 }, throwTick: 320, throwPos: { x: 60, y: 60, z: 20 }, throwDetailJson: throwDetail,
   damage: 0, flashMs: 600, affected: '["200"]',
 };
 await set({ kind: 'flash_thrown', result: { rows: [flashThrow, flashDet], total: 2, truncated: false, limit: 500 } });
 check('a grenade list renders one shared throw-log row per grenade', overlay()?.querySelectorAll('tr.util-nade').length === 2, String(overlay()?.querySelectorAll('tr.util-nade').length));
-check('the grenade rows show the match cell: the map and the score (ct–t)', rows()[0].textContent.includes('de_test 9–13') && rows()[0].textContent.includes('R1'), rows()[0].textContent.slice(0, 120));
+{
+  const cells = cellsOf(rows()[0]);
+  check('the grenade row is play, match score line, round, kind … — no inline round, no clock',
+    cells.length === 10 && cells[1] === 'Ninjas in Pyjamas 9–13 FaZe Clan' && cells[2] === '1' &&
+      !cells.some((t) => /\bR1\b/.test(t) || isClock(t)),
+    JSON.stringify(cells));
+}
 check('the detonation row shows its affected count', rows()[1].textContent.includes('1'));
 const copyOf = (i) => rows()[i].querySelector('.util-pos button');
 copyOf(0).click();
@@ -166,6 +191,32 @@ check('a detonation row copy gives the same pair as its throw (the match throw l
 rows()[1].querySelector('button[title]').click();
 flushSync();
 check('a detonation row replays at its throw tick', navigated[navigated.length - 1].includes('tick=320'), navigated[navigated.length - 1]);
+// Pagination: the card fetches one page (limit + offset into the same ordered
+// selection); the overlay shows the window — its position and the two turns.
+const turns = [];
+await set({
+  kind: 'kills',
+  result: { rows: [killRow], total: 120, truncated: true, limit: 50, offset: 0 },
+  offset: 0, pageSize: 50, onPage: (d) => turns.push(d),
+});
+const pageBtns = () => [...overlay().querySelectorAll('.toolbar button')];
+check('a multi-page list shows its page position beside the showing chip',
+  overlayText().includes('Page 1 of 3') && overlayText().includes('showing 1 of 120'), overlayText().slice(0, 200));
+check('the first page cannot go back',
+  pageBtns().some((b) => b.textContent.includes('Previous') && b.disabled),
+  pageBtns().map((b) => b.textContent.trim()).join('|'));
+pageBtns().find((b) => b.textContent.includes('Next')).click();
+check('Next asks the card for the next page', JSON.stringify(turns) === '[1]', JSON.stringify(turns));
+await set({
+  kind: 'kills',
+  result: { rows: [killRow], total: 101, truncated: false, limit: 50, offset: 100 },
+  offset: 100, pageSize: 50, onPage: (d) => turns.push(d),
+});
+check('the last page is marked and cannot go forward',
+  overlayText().includes('Page 3 of 3') && pageBtns().some((b) => b.textContent.includes('Next') && b.disabled) &&
+    !overlayText().includes('showing'),
+  overlayText().slice(0, 200));
+await set({ offset: 0, pageSize: 0, onPage: null });
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');
 process.exit(failures || errors.length ? 1 : 0);

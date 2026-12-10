@@ -11,6 +11,7 @@
   import SideChip from './SideChip.svelte';
   import Chip from './Chip.svelte';
   import { replayAround } from '../helperdefs.js';
+  import { scoreline } from '../teams.js';
   import { loadActiveZoneMeta } from '../activezones.js';
   import { zoneAt } from './zonefootprint.js';
   import { parseThrow } from '../throwfacts.js';
@@ -24,6 +25,11 @@
     error = '',
     result = null,
     map = '',
+    // The page window the card fetched (offset rows skipped, pageSize per
+    // page): onPage(delta) asks the card for the next or previous page.
+    offset = 0,
+    pageSize = 0,
+    onPage = null,
     onClose = () => {},
   } = $props();
 
@@ -68,13 +74,25 @@
 
   const zoneOf = (p) => (meta && p && Number.isFinite(p.x) ? zoneAt(meta, p.x, p.y, p.z ?? null) || '' : '');
   const coords = (p) => (p ? `${Math.round(p.x)}, ${Math.round(p.y)}` : DASH);
-  const clock = (tick, rate) => {
-    const sec = rate > 0 ? tick / rate : 0;
-    const m = Math.floor(sec / 60);
-    return `${m}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
-  };
-  // The match cell: the map name (the Library and Profile Map cell) and the score the Match header shows (ct–t).
-  const matchLabel = (r) => `${r.map} ${r.scoreCt}–${r.scoreT}`;
+  // The match cell: the score line the Match header shows — the two TEAMS and
+  // their final score (team_X 13–7 team_Y), never the map: the map is what the
+  // whole selection is already on. The row carries its match's team clan names;
+  // a match that recorded none synthesizes `team_<player>` from the page's
+  // roster rows through the canonical scoreline (lib/teams.js).
+  const rosters = $derived(result ? result.rosters || null : null);
+  const matchLabel = (r) =>
+    scoreline({
+      ctName: r.ctName,
+      tName: r.tName,
+      scoreCt: r.scoreCt,
+      scoreT: r.scoreT,
+      players: (rosters && rosters[r.matchId]) || [],
+    });
+  // The page window: which page of the selection is on screen and whether
+  // another follows it (the card fetches the offset; the overlay only shows it).
+  const page = $derived(pageSize > 0 ? Math.floor(offset / pageSize) + 1 : 1);
+  const pages = $derived(pageSize > 0 && result ? Math.max(1, Math.ceil(result.total / pageSize)) : 1);
+  const hasNext = $derived(!!(result && pageSize > 0 && offset + result.rows.length < result.total));
   const nameOf = (p) => (p ? p.name || p.steamId : DASH);
   // The grenade list reads as the match throw log: one shared row per grenade, with the match in
   // front. The row's throw and detonation come from the list read (heatevents.go): a throw row
@@ -128,6 +146,15 @@
   {#if result && result.truncated}
     <Chip>{S.fill(S.heatmaps.listShowing, { shown: result.rows.length, total: result.total })}</Chip>
   {/if}
+  {#if onPage && result && pageSize > 0 && result.total > pageSize}
+    <button type="button" class="btn small" disabled={offset <= 0} onclick={() => onPage(-1)}>
+      {S.heatmaps.listPagePrev}
+    </button>
+    <span class="muted">{S.fill(S.heatmaps.listPageOf, { n: page, m: pages })}</span>
+    <button type="button" class="btn small" disabled={!hasNext} onclick={() => onPage(1)}>
+      {S.heatmaps.listPageNext}
+    </button>
+  {/if}
 {/snippet}
 
 <PreviewOverlay {open} {title} {onClose} chips={chipsRow}>
@@ -139,11 +166,11 @@
     <DataTable wrapClass="sql-results heat-events-results">
       {#snippet thead()}
         <tr>
-          <th scope="col">{S.heatmaps.listColMatch}</th>
           <th scope="col"><span class="sr-only">{S.utility.colPlay}</span></th>
+          <th scope="col">{S.heatmaps.listColMatch}</th>
+          <th scope="col">{S.heatmaps.listColRound}</th>
           <th scope="col">{S.utility.colKind}</th>
           <th scope="col">{S.utility.colThrower}</th>
-          <th scope="col">{S.utility.colTime}</th>
           <th scope="col" class="num">{S.utility.colDamage}</th>
           <th scope="col" class="num">{S.utility.colBlind}</th>
           <th scope="col" class="num">{S.utility.colAffected}</th>
@@ -157,7 +184,8 @@
             r={logRowOf(r)}
             tickRate={r.tickRate}
             cls={sideCls(r)}
-            matchLead={{ label: matchLabel(r), round: r.round }}
+            matchLead={{ label: matchLabel(r) }}
+            showTime={false}
             navigate={spectra.navigate}
             report={spectra.report}
             onReplay={() => openReplay(r)}
@@ -169,21 +197,30 @@
     <DataTable wrapClass="sql-results heat-events-results">
       {#snippet thead()}
         <tr>
+          <th scope="col"><span class="sr-only">{S.utility.colPlay}</span></th>
           <th scope="col">{S.heatmaps.listColMatch}</th>
           <th scope="col">{S.heatmaps.listColRound}</th>
-          <th scope="col">{S.heatmaps.listColTime}</th>
           <th scope="col">{S.heatmaps.listColWho}</th>
           <th scope="col">{S.heatmaps.listColWhat}</th>
           <th scope="col">{S.heatmaps.listColWhere}</th>
-          <th scope="col"></th>
         </tr>
       {/snippet}
       {#snippet tbody()}
         {#each result.rows as r (r.eventId + ':' + r.kind)}
           <tr>
+            <td class="util-actions">
+              <button
+                type="button"
+                class="btn small"
+                title={S.heatmaps.listReplay}
+                aria-label={S.heatmaps.listReplay}
+                onclick={() => openReplay(r)}
+              >
+                <span class="codicon codicon-play" aria-hidden="true"></span>
+              </button>
+            </td>
             <td>{matchLabel(r)}</td>
             <td>{r.round}</td>
-            <td>{clock(r.tick, r.tickRate)}</td>
             <td>
               {#if r.attacker}<SideChip side={r.attacker.side} /> {nameOf(r.attacker)}{:else}{DASH}{/if}
               <span class="muted">→</span>
@@ -197,17 +234,6 @@
             </td>
             <td>
               {#if zoneOf(r.pos)}{zoneOf(r.pos)}{' '}{/if}<span class="muted">{coords(r.pos)}</span>
-            </td>
-            <td>
-              <button
-                type="button"
-                class="btn small"
-                title={S.heatmaps.listReplay}
-                aria-label={S.heatmaps.listReplay}
-                onclick={() => openReplay(r)}
-              >
-                <span class="codicon codicon-play" aria-hidden="true"></span>
-              </button>
             </td>
           </tr>
         {/each}

@@ -38,14 +38,14 @@ import { subscribeActiveZones } from '../activezones.js';
   //   kindGroups    the kind selector's groups (default: every kind; the Profile
   //                 career raster passes only the kinds its Go entry point takes)
   //   defaultKind   the kind a card starts on when it has no record
-  //   blockedHint   non-empty: Generate is disabled and this text says why
   //   extraControls a snippet rendered as the first field of the control group (the
   //                 Profile Positioning map select, T53); absent on the Match card
   //   showRoundRange the "rounds from" / "rounds to" selects (default true: the Match card);
   //                 false hides them, and the raster is drawn over every round
   //   reserveRadar  true: with no map shown, an empty radar frame keeps the radar's
   //                 final size (its aspect), so the layout does not jump when a map
-  //                 is picked (the Profile Positioning card, T54)
+  //                 is picked (the Profile Positioning card, T54), and Generate
+  //                 waits — a career raster needs a map, so it stays disabled
   let {
     spectra,
     map = '',
@@ -65,7 +65,6 @@ import { subscribeActiveZones } from '../activezones.js';
     showPlayer = true,
     kindGroups = KIND_GROUPS,
     defaultKind = 'presence',
-    blockedHint = '',
     extraControls = null,
     reserveRadar = false,
     showRoundRange = true,
@@ -258,6 +257,26 @@ import { subscribeActiveZones } from '../activezones.js';
   // (HeatmapLayer's `layer === gridLayer` gate).
   const dirty = $derived(!!grid && lastKey !== filterKey(kind, player, team, finalTeam, roundFrom, roundTo, layer));
 
+  // The ONE status line, rendered in the float slot (.heat-stale-float) instead of in
+  // the flow above the card: a note in flow adds a line (and the view's flex gap),
+  // which the fitRadar observer answers with a full re-measure of the radar a frame
+  // later — the flash. Absolute over the radar, the same spot the stale note already
+  // used, the line takes no flow height, so nothing reflows when it appears or clears.
+  // Exactly one message at a time, so it never needs to wrap (nowrap keeps the float to
+  // one line); priority is the stale line FIRST, then the pack note (it blocks the
+  // radar), the zone note and the region note — the stale line leads because the other
+  // three are states that stay up until the data changes, so under them it would never
+  // be seen, and it is the one line that tells the user the raster on screen no longer
+  // matches the controls. ErrorBanner stays in flow: it is dismissible and only ever
+  // carries a real failure, never a transition.
+  const statusNote = $derived.by(() => {
+    if (dirty) return { cls: 'heat-stale muted heat-stale-float', text: S.heatmaps.controlsChanged };
+    if (showMap && packNote) return { cls: 'note-amber heat-stale-float', text: packNote };
+    if (showMap && zoneNote) return { cls: 'muted heat-stale-float', text: zoneNote };
+    if (regionNote) return { cls: 'heat-region-note heat-stale-float', text: regionNote, chip: regionChip };
+    return null;
+  });
+
   // Combined re-seed + write-through (viewstate.svelte.js): the host's
   // {#if} chain reuses this component when only the key changes (no remount),
   // so on a key change the record for the NEW key is applied (fresh defaults
@@ -290,10 +309,13 @@ import { subscribeActiveZones } from '../activezones.js';
   });
 
   // The heavy fetch fires only on Generate — never on control changes.
+  // A reserved-radar card with no map picked has nothing to raster, so its
+  // Generate waits (the Profile card's own map control is the first field).
   // The generate run goes through spectra.track, which now only passes the promise on: the card's own
   // Generate state shows the run, and the frame body is not held.
+  const waitsForMap = $derived(reserveRadar && !map);
   function generateClick() {
-    if (blockedHint) return;
+    if (waitsForMap) return;
     return spectra.track(runGenerate());
   }
 
@@ -344,12 +366,37 @@ import { subscribeActiveZones } from '../activezones.js';
     return fetchFilter({ roundFrom: src.roundFrom, roundTo: src.roundTo, player: src.player, team: src.team, steamIds: src.steamIds }, band, gridLayer);
   }
 
-  // listSeq drops a superseded read: a second drag before the first list lands shows only the second.
+  // listSeq drops a superseded read: a second drag (or page turn) before the
+  // first list lands shows only the latest. The list is PAGED: LIST_PAGE_SIZE
+  // rows per read at an offset into the same ordered selection, so the popup
+  // reaches every row of the box (each backend read is capped).
+  const LIST_PAGE_SIZE = 50;
   let listSeq = 0;
-  async function openList(box, kindNow) {
+  let listBox = $state(null);
+  let listOffset = $state(0);
+
+  // openList starts a fresh selection at its first page; listPage turns the
+  // page of the list already open (same box and kind, offset by a page) — the
+  // controls render in the popup's chips row.
+  function openList(box, kindNow) {
+    listBox = box;
+    return fetchList(kindNow, 0);
+  }
+
+  function listPage(delta) {
+    if (!listBox) return;
+    const next = listOffset + delta * LIST_PAGE_SIZE;
+    if (next < 0) return;
+    if (listResult && next >= listResult.total) return;
+    return fetchList(listKindNow, next);
+  }
+
+  async function fetchList(kindNow, offset) {
     const seq = ++listSeq;
+    const box = listBox;
     listOpen = true;
     listKindNow = kindNow;
+    listOffset = offset;
     listLoading = true;
     listError = '';
     listResult = null;
@@ -357,8 +404,8 @@ import { subscribeActiveZones } from '../activezones.js';
     try {
       const rows =
         listScope.kind === 'career'
-          ? await getCareerHeatmapEvents(listScope.steamId, listScope.window, listScope.map, listScope.side, kindNow, filter, box)
-          : await getMapHeatmapEvents(listScope.map, filter.team || 'all', kindNow, filter, box);
+          ? await getCareerHeatmapEvents(listScope.steamId, listScope.window, listScope.map, listScope.side, kindNow, filter, box, LIST_PAGE_SIZE, offset)
+          : await getMapHeatmapEvents(listScope.map, filter.team || 'all', kindNow, filter, box, LIST_PAGE_SIZE, offset);
       if (seq === listSeq) listResult = rows;
     } catch (e) {
       if (seq === listSeq) listError = errText(e);
@@ -449,21 +496,6 @@ import { subscribeActiveZones } from '../activezones.js';
     <ErrorBanner ondismiss={() => (error = '')} dismissLabel={S.heatmaps.dismissError}>{error}</ErrorBanner>
   {/if}
 
-  {#if showMap && packNote}
-    <p class="note-amber" role="status">{packNote}</p>
-  {/if}
-
-  {#if showMap && zoneNote}
-    <p class="heat-hint muted" role="status">{zoneNote}</p>
-  {/if}
-
-  {#if regionNote}
-    <p class="heat-region-note" role="status">
-      <span class="chip heat-region">{regionChip}</span>
-      <span class="mono muted">{regionNote}</span>
-    </p>
-  {/if}
-
   <section use:fitRadar>
     <div class="heat-head">
       <h2>{S.match.heatmapsHeading}</h2>
@@ -497,6 +529,7 @@ import { subscribeActiveZones } from '../activezones.js';
         </select>
       </div>
         </div>
+        {#if showTeam || showPlayer}
         <div class="heat-row">
       {#if showTeam}
       <div class="heat-field">
@@ -524,6 +557,7 @@ import { subscribeActiveZones } from '../activezones.js';
       </div>
       {/if}
         </div>
+        {/if}
         {#if showRoundRange}
         <div class="heat-row">
       <div class="heat-field">
@@ -592,9 +626,6 @@ import { subscribeActiveZones } from '../activezones.js';
           <span class="mono heat-legend-label">{maxLabel}</span>
         {/if}
         <span class="chip heat-unit">{unit}</span>
-      {:else}
-        <!-- Before the first run the reserved row says what to do, so the panel is not blank. -->
-        <span class="muted">{blockedHint || S.heatmaps.generatePrompt}</span>
       {/if}
     </div>
 
@@ -618,21 +649,22 @@ import { subscribeActiveZones } from '../activezones.js';
     {/if}
 
     <div class="heat-foot">
-      {#if grid}
-        <p class="heat-hint muted">
-          {#if heatRegionTakesBBox(src.kind)}
-            {listScope ? S.heatmaps.listHint : S.heatmaps.bboxHint}
-          {:else}
-            {src.kind}{S.heatmaps.noRowsSuffix}
-          {/if}
-        </p>
+      {#if grid && !heatRegionTakesBBox(src.kind)}
+        <p class="heat-hint muted">{src.kind}{S.heatmaps.noRowsSuffix}</p>
       {/if}
 
       <div class="heat-float">
-        <!-- T32: the "controls changed" note sits ABOVE the Generate button (same text). -->
-        {#if dirty}
-          <p class="heat-stale muted heat-stale-float" role="status">
-            {S.heatmaps.controlsChanged}
+        <!-- The one status line, out of flow (statusNote): the stale line, the
+             pack note, the zone note or the region note — one at a time, so it
+             never wraps. -->
+        {#if statusNote}
+          <p class={statusNote.cls} role="status">
+            {#if statusNote.chip}
+              <span class="chip heat-region">{statusNote.chip}</span>
+              <span class="mono muted">{statusNote.text}</span>
+            {:else}
+              {statusNote.text}
+            {/if}
           </p>
         {/if}
         <div class="heat-float-row">
@@ -645,7 +677,7 @@ import { subscribeActiveZones } from '../activezones.js';
               {S.heatmaps.saveImage}
             </button>
           {/if}
-          <button class="btn primary heat-generate" disabled={loading || !!blockedHint} onclick={generateClick}>
+          <button class="btn primary heat-generate" disabled={loading || waitsForMap} onclick={generateClick}>
             <span class="codicon codicon-play" aria-hidden="true"></span>
             {loading ? S.heatmaps.generating : grid ? S.heatmaps.regenerate : S.heatmaps.generate}
           </button>
@@ -662,6 +694,9 @@ import { subscribeActiveZones } from '../activezones.js';
       error={listError}
       result={listResult}
       map={listScope.map}
+      offset={listOffset}
+      pageSize={LIST_PAGE_SIZE}
+      onPage={listPage}
       onClose={() => (listOpen = false)}
     />
   {/if}

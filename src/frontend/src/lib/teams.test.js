@@ -7,7 +7,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { synthTeamName, teamNames, teamClass, playerTeamClass, playerSideAt, roundCutClasses } from './teams.js';
+import { synthTeamName, teamNames, scoreline, teamClass, playerTeamClass, playerSideAt, roundCutClasses } from './teams.js';
 
 // Round rows for the per-round helper: a warmup (-1) plus 24 counted
 // rounds (MR12 regulation, one side switch — the same shape as the
@@ -70,6 +70,15 @@ test('teamNames: clan name wins, then synthesized, then the bare side', () => {
   });
   // no-argument call stays total (both labels non-empty)
   assert.deepEqual(teamNames(), { ct: 'Team 1', t: 'Team 2' });
+});
+
+test('scoreline: THE match score line — the two teams around the final score', () => {
+  // The clan names the extract recorded, exactly as the Match header shows them.
+  assert.equal(scoreline({ ctName: 'Alpha', tName: 'Bravo', scoreCt: 13, scoreT: 7 }), 'Alpha 13–7 Bravo');
+  // No clan names: the same team_<player> synthesis teamNames gives the header.
+  assert.equal(scoreline({ scoreCt: 9, scoreT: 13, players: SB }), 'team_kRaSnaL 9–13 team_zed');
+  // Nothing recorded: the neutral fallback, never an empty or guessed name.
+  assert.equal(scoreline(), 'Team 1 0–0 Team 2');
 });
 
 test('teamClass: team identity colour by FINAL side (R5)', () => {

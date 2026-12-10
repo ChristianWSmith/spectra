@@ -32,9 +32,9 @@
     }),
   );
 
-  // 'all' is the unpicked state: the card gets no map and Generate is blocked.
+  // 'all' is the unpicked state: the card gets no map and Generate waits (the card
+  // gates it on reserveRadar && !map — a career raster needs a map).
   const map = $derived(mapPick === 'all' ? '' : mapPick);
-  const blockedHint = $derived(map ? '' : S.profiles.careerHeatmapNeedsMap);
   // The viewstate key carries the map, so a raster drawn on one map never restores under another.
   const key = $derived(`profile:${steamId}:positioning:${map}`);
   const generate = (kind, filter) => settledValue(spectra.stateful.getCareerHeatmap(steamId, 'all', map, 'all', kind, filter));
@@ -55,7 +55,6 @@
 {/snippet}
 
 <div class="prof-positioning">
-  <h2>{S.profiles.positioningHeading}</h2>
   <HeatmapCard
     {spectra}
     {map}
@@ -67,7 +66,6 @@
     showPlayer={false}
     kindGroups={KIND_GROUPS}
     defaultKind="kills"
-    {blockedHint}
     extraControls={mapSelect}
     reserveRadar={true}
     showRoundRange={false}

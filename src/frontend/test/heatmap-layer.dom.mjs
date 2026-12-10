@@ -1216,10 +1216,29 @@ console.log('R. Heatmaps card: zones carry no statistic (no zoneMark), zones che
   const lblAt = normHeat.indexOf('for="heat-zones">{S.heatmaps.zonesToggle}');
   check('T30: the zones checkbox comes BEFORE its label inside the heat-check field', checkAt > 0 && cbAt > checkAt && lblAt > cbAt, `${checkAt} ${cbAt} ${lblAt}`);
   const floatAt = normHeat.indexOf('<div class="heat-float">');
-  const staleAt = normHeat.indexOf('class="heat-stale muted heat-stale-float"');
+  const statusAt = normHeat.indexOf('{#if statusNote}');
+  const staleClsAt = normHeat.indexOf("cls: 'heat-stale muted heat-stale-float'");
   const genAt = normHeat.indexOf('class="btn primary heat-generate"');
-  check('T32: the controls-changed note sits inside the float cluster, above the Generate button', floatAt > 0 && staleAt > floatAt && genAt > staleAt, `${floatAt} ${staleAt} ${genAt}`);
+  check(
+    'T32: the status line (the stale note among them) sits inside the float cluster, above the Generate button',
+    floatAt > 0 && statusAt > floatAt && staleClsAt > 0 && genAt > statusAt,
+    `${floatAt} ${statusAt} ${staleClsAt} ${genAt}`,
+  );
   check('T31: the plotted-points summary line is gone from the legend', !heatSrc.includes('plottedSuffix') && !heatSrc.includes('gridSuffix'), '');
+  // The flash fix: no transient note (pack, zone, region) renders in the flow
+  // above the card — every one of them is the status line in the float slot,
+  // which takes no height, so fitRadar never re-measures when a note appears
+  // or clears. Only the dismissible ErrorBanner stays in flow.
+  const viewAt = normHeat.indexOf('<div class="view heat-view tab-root"');
+  const sectionAt = normHeat.indexOf('<section use:fitRadar>');
+  const statusAll = [...normHeat.matchAll(/role="status"/g)].map((m) => m.index);
+  check(
+    'the transient notes are out of flow: no role="status" above the card, and every one sits inside the float cluster',
+    viewAt > 0 && sectionAt > viewAt &&
+      normHeat.slice(viewAt, sectionAt).indexOf('role="status"') === -1 &&
+      statusAll.length > 0 && statusAll.every((at) => at > normHeat.indexOf('<div class="heat-float">')),
+    JSON.stringify({ viewAt, sectionAt, statusAll, floatAt: normHeat.indexOf('<div class="heat-float">') }),
+  );
 }
 
 console.log('Q. V8e canvas bridge (mounted): the layer hands its live <canvas> up through onCanvas');

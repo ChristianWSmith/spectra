@@ -254,8 +254,10 @@ console.log('A. the card mounts with the fixed context (matchId 7)');
   check('no map pack, so no zone table (its rows come from the pack zone list)', !target.querySelector('.heat-zone-table'));
   const gen = target.querySelector('.heat-generate');
   check('Generate is offered before any raster', !!gen && text(gen) === 'Generate', gen ? text(gen) : 'none');
-  // The legend row is reserved (its height holds before a raster lands), but it has no content yet.
-  check('the legend row is reserved, and says what to do before a raster exists', !!target.querySelector('.heat-legend') && target.querySelector('.heat-legend').textContent.includes('Pick a kind'));
+  // The legend row keeps its reserved height before a raster lands, with no instructional line in it.
+  check('the legend row is reserved, and carries no how-to line before a raster exists',
+    !!target.querySelector('.heat-legend') && target.querySelector('.heat-legend').textContent.trim() === '',
+    target.querySelector('.heat-legend') ? target.querySelector('.heat-legend').textContent : 'none');
 }
 
 console.log('B. Generate fires one heatmap read for the context match and draws its legend');
@@ -420,7 +422,7 @@ console.log('H. Clear drops the generated raster back to the pre-generate state,
   }
   check('clicking Clear removes the raster: no Clear and no Save', !target.querySelector('.heat-clear') && !target.querySelector('.heat-save'));
   check('back to the pre-generate state: Generate is offered again', text(target.querySelector('.heat-generate')) === 'Generate', text(target.querySelector('.heat-generate')));
-  check('the legend says to generate again (the pre-generate hint)', target.querySelector('.heat-legend') && target.querySelector('.heat-legend').textContent.includes('Pick a kind'));
+  check('the legend returns to its reserved, empty pre-raster row', !!target.querySelector('.heat-legend') && target.querySelector('.heat-legend').textContent.trim() === '', target.querySelector('.heat-legend') ? target.querySelector('.heat-legend').textContent : 'none');
 }
 
 console.log('G. the zones: names on the radar, one label per area, and the Zones toggle paints them on the layer canvas');
