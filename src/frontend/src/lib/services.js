@@ -22,6 +22,7 @@ import {
   SoundService,
   DialogService,
   ComponentService,
+  ZoneService,
 } from '../../bindings/github.com/ChristianWSmith/spectra';
 import { KVStoreService } from '../../bindings/github.com/wailsapp/wails/v3/pkg/services/kvstore';
 import { resetIconManifest } from './replay/icons.js';
@@ -1434,6 +1435,61 @@ export async function saveComponent(original, name, source) {
   return ComponentService.SaveComponent(original || '', name || '', source, gate.refs);
 }
 export function deleteComponent(name) { return ComponentService.DeleteComponent(name); }
+
+// --- ZoneService (zone set editor) ------------------------------------------
+// The per-map zone sets and each map's active choice. Reads take the drainer's
+// record kind (the library unit, as listComponents does) and so refresh after a
+// write through invalidate(). Writes are named actions (drainer-bypass.test.js
+// ACTIONS) and call invalidate() once the write lands. origin is a
+// zoneOriginFilter word: "" all, "none", or a canonical subset of
+// extracted,user,plugin.
+export function listZoneSets(mapName, origin) {
+  const m = mapName || '';
+  const o = origin || '';
+  return recordIn('library', 'ListZoneSets', [m, o], { mapName: m, origin: o }, () => ZoneService.ListZoneSets(m, o));
+}
+export function getZoneSet(id) {
+  return recordIn('library', 'GetZoneSet', [id], { id }, () => ZoneService.GetZoneSet(id));
+}
+// getActiveZoneSet resolves to [set, ok]: the map's zone set (its choice, else its
+// extracted set) and whether the map has one at all.
+export function getActiveZoneSet(mapName) {
+  return recordIn('library', 'GetActiveZoneSet', [mapName], { mapName }, () => ZoneService.GetActiveZoneSet(mapName));
+}
+export async function saveZoneSet(set) {
+  const out = await ZoneService.SaveZoneSet(set);
+  invalidate();
+  return out;
+}
+export async function copyZoneSet(id, name) {
+  const out = await ZoneService.CopyZoneSet(id, name);
+  invalidate();
+  return out;
+}
+export async function deleteZoneSet(id) {
+  await ZoneService.DeleteZoneSet(id);
+  invalidate();
+}
+export async function setActiveZoneSet(mapName, id) {
+  await ZoneService.SetActiveZoneSet(mapName, id);
+  invalidate();
+}
+export async function clearActiveZoneSet(mapName) {
+  await ZoneService.ClearActiveZoneSet(mapName);
+  invalidate();
+}
+// fetchFloorPayload is GET /api/elevation/<map> (the floors players have stood on,
+// see replay/elevation.js), for the zone editor's floor picker. Fail-soft: null when
+// the map has no floors yet or the request fails.
+export async function fetchFloorPayload(mapName) {
+  try {
+    const res = await fetch(`/api/elevation/${encodeURIComponent(mapName)}`);
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
 
 // --- Builtin edits and view placements (owner ruling 43; C5f) ----------------
 // listBuiltinOverrides is the edited builtins ({id, source}); a builtin absent

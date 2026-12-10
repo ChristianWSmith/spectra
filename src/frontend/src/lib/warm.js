@@ -30,6 +30,7 @@ export const WARM_VIEWS = [
   'builder',
   'reportbuilder',
   'componentbuilder',
+  'zones',
   'reports',
 ];
 

@@ -529,6 +529,14 @@ export const NAV_ACTIONS = [
     hash: '/componentbuilder',
     active: (r) => r.name === 'componentbuilder',
   },
+  // The zone set editor (power-user): per-map zone sets, the origin filter, the canvas and the
+  // height primitives. Single-route action, always enabled (no memory field).
+  {
+    label: 'Zone sets',
+    icon: 'codicon-layers',
+    hash: '/zones',
+    active: (r) => r.name === 'zones',
+  },
   { label: 'SQL console', icon: 'codicon-database', hash: '/sql', active: (r) => r.name === 'sql' },
   {
     label: 'Settings',
