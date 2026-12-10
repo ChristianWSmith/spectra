@@ -8,12 +8,15 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
-// W2b — the metric() reference GRAPH at the service level (design §2):
-// deps round-trip after every save shape, the delete block, the
-// cross-scope matrix, cycle rejection, the rename splice (including an
-// identical evaluation on seed data) and its no-bump rule, plus the
-// system-path verifications (plugin replace never routes through
-// DeleteMetric; metric_deps.metric_id's FK CASCADE is the backstop).
+// W2b — the metric() reference GRAPH fixture at the service level
+// (design §2): depsFixture is a MetricsService over a file-backed store
+// (file-backed because previews run on the read-only session), the base
+// the reference and equivalence suites in this package build on. This
+// file holds the fixture and its save helpers; the graph's pins live
+// with the tests that hold them — the reference reads and cycle refusals
+// in metric_ref_test.go, and the semantic-save version decision (an
+// expression edit bumps the metric and its dependents; a display-only
+// edit, a rename and a no-op save do not) in metricpass_test.go.
 
 // depsFixture is a MetricsService over a file-backed store (file-backed
 // because previews run on the read-only session).
