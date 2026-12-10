@@ -97,8 +97,24 @@ type HeatmapEventRow struct {
 	// ThrowTick is the paired throw's own tick on a detonation row (0 when unpaired); a throw row
 	// carries its own tick.
 	ThrowTick int `json:"throwTick,omitempty"`
+	// Zone is the stored zone of Pos (event_zones): the linkage of the role this
+	// kind plots — heatZoneRole says which — resolved against the map's active
+	// zone set at analyze time, never here. "" is the honest unknown (no zone
+	// set, or no stored position for that party) and the list shows the dash.
+	Zone string `json:"zone,omitempty"`
+	// ThrowZone and DetZone are a grenade row's two positions as zones: its own
+	// side is Zone's label, the paired grenade event's side (ThrowPos / DetPos,
+	// filled by grenadePairs.enrich) is read beside it. "" when that side is
+	// absent (no link, or a party with no stored position) — the dash, never a
+	// guess.
+	ThrowZone string `json:"throwZone,omitempty"`
+	DetZone   string `json:"detZone,omitempty"`
 	// seq is the row's event seq in its match (the link's key); not serialised.
 	seq int
+	// pairedSeq is the seq of the grenade event this row's other side came from
+	// (the detonation of a throw row, the throw of a detonation row), set by
+	// grenadePairs.enrich beside ThrowPos / DetPos. Not serialised.
+	pairedSeq int
 }
 
 // HeatmapEventList is the rows inside one page of the box: at most limit of
@@ -299,6 +315,9 @@ func heatEventList(st *store.Store, matchIDs []int64, kind string, f HeatmapFilt
 			return out, err
 		}
 	}
+	if err := fillHeatEventZones(st, out.Rows); err != nil {
+		return out, err
+	}
 	return out, nil
 }
 
@@ -440,6 +459,7 @@ func (p grenadePairs) enrich(st *store.Store, r *HeatmapEventRow) error {
 		}
 		if det.Row.PosX != nil && det.Row.PosY != nil {
 			r.DetPos = &HeatmapPoint{X: *det.Row.PosX, Y: *det.Row.PosY, Z: det.Row.PosZ}
+			r.pairedSeq = detSeq
 		}
 		return nil
 	}
@@ -460,6 +480,7 @@ func (p grenadePairs) enrich(st *store.Store, r *HeatmapEventRow) error {
 	r.ThrowTick = throw.Row.Tick
 	if throw.Row.PosX != nil && throw.Row.PosY != nil {
 		r.ThrowPos = &HeatmapPoint{X: *throw.Row.PosX, Y: *throw.Row.PosY, Z: throw.Row.PosZ}
+		r.pairedSeq = throwSeq
 	}
 	detail, err := st.EventDetailJSON(throw.Row.ID)
 	if err != nil {
@@ -476,6 +497,104 @@ func pointZ(row models.EventRow, kind string) *float64 {
 		return row.AttackerPosZ
 	}
 	return row.PosZ
+}
+
+// heatZoneRole is the event_zones role the row's plotted point was stored
+// under — the role naming the SAME position admitEventPoint picked: a kill
+// plots the attacker's position (falling back to the event's own, the raster's
+// documented rule, which analytics.attackerLinkPoint mirrors), deaths and
+// damage plot the victim's, and both grenade flavors plot the event's own
+// point under the thrower. kd walks its kills and its deaths rows, so its
+// displayed position decides exactly as those kinds do. "" names no role (an
+// unrecognised kind): such a row carries no zone.
+func heatZoneRole(kind string) string {
+	switch kind {
+	case "kills":
+		return models.EventZoneRoleAttacker
+	case "deaths", "damage":
+		return models.EventZoneRoleVictim
+	}
+	if _, util := eventHeatmapKind(kind); util != "" {
+		return models.EventZoneRoleAttacker
+	}
+	return ""
+}
+
+// fillHeatEventZones stamps each kept row with its stored zones (event_zones
+// through store.EventZoneLabels): Zone is the zone of the row's own Pos under
+// the role heatZoneRole names, and a grenade row's ThrowZone / DetZone are its
+// own side plus the paired grenade event's side (the ThrowPos / DetPos
+// grenadePairs.enrich filled — read only when that side carries a position,
+// so an unpaired row keeps the dash it showed before).
+//
+// The linkages of every match the page reads are refreshed FIRST
+// (store.RefreshZoneLinks): a zone-set write invalidates them, and a request
+// for the zone of an event serves the map's current set — exactly the liveness
+// the resolution it replaced had. Nothing resolves a zone here: the linkage is
+// data and analytics owns the resolution (the owner's ruling).
+func fillHeatEventZones(st *store.Store, rows []HeatmapEventRow) error {
+	// One ask per row: its own (seq, role), plus a grenade row's paired event
+	// (always the attacker role — a grenade event's own point is what
+	// ZoneLinks stores under it) when the row carries that side's position.
+	type ask struct {
+		row         int
+		own         store.EventZoneKey
+		pair        store.EventZoneKey
+		hasPair     bool
+		pairIsThrow bool
+	}
+	perMatch := map[int64][]ask{}
+	for i := range rows {
+		r := &rows[i]
+		role := heatZoneRole(r.Kind)
+		if role == "" {
+			continue
+		}
+		a := ask{row: i, own: store.EventZoneKey{Seq: r.seq, Role: role}}
+		if util, thrown, ok := grenadeUtilKind(r.Kind); ok && util != "" {
+			if (thrown && r.DetPos != nil) || (!thrown && r.ThrowPos != nil) {
+				a.pair = store.EventZoneKey{Seq: r.pairedSeq, Role: models.EventZoneRoleAttacker}
+				a.hasPair = true
+				a.pairIsThrow = !thrown
+			}
+		}
+		perMatch[r.MatchID] = append(perMatch[r.MatchID], a)
+	}
+	for matchID, asks := range perMatch {
+		if err := st.RefreshZoneLinks(matchID); err != nil {
+			return err
+		}
+		keys := make([]store.EventZoneKey, 0, 2*len(asks))
+		for _, a := range asks {
+			keys = append(keys, a.own)
+			if a.hasPair {
+				keys = append(keys, a.pair)
+			}
+		}
+		labels, err := st.EventZoneLabels(matchID, keys)
+		if err != nil {
+			return err
+		}
+		for _, a := range asks {
+			r := &rows[a.row]
+			r.Zone = labels[a.own]
+			if _, thrown, ok := grenadeUtilKind(r.Kind); ok {
+				if thrown {
+					r.ThrowZone = r.Zone
+				} else {
+					r.DetZone = r.Zone
+				}
+			}
+			if a.hasPair {
+				if a.pairIsThrow {
+					r.ThrowZone = labels[a.pair]
+				} else {
+					r.DetZone = labels[a.pair]
+				}
+			}
+		}
+	}
+	return nil
 }
 
 // heatEventLess orders candidates: match order, round, tick, seq, then the

@@ -125,8 +125,10 @@ export function kindMix(list) {
 
 // utilRow reads one grenade-log row from the utility_events read (the column order of the
 // match throw log's SQL: seq, tick, throw_tick, round, thrower, thrower_name, kind, throw_x,
-// throw_y, det_x, det_y, damage, flash_ms, affected, site, trajectory_ref, det_z). Shared by the
-// match throw log's rows, so every reader reads a row the same way.
+// throw_y, det_x, det_y, damage, flash_ms, affected, site, trajectory_ref, throw_zone, det_zone).
+// The two zones are the stored zone-event linkages the SQL joins on (event_zones, roles throw
+// and det); null is the honest unknown (no active zone set, or no stored position), never a
+// guess. Shared by the match throw log's rows, so every reader reads a row the same way.
 export function utilRow(r) {
   return {
     seq: r[0],
@@ -143,21 +145,19 @@ export function utilRow(r) {
     affected: r[13] || '',
     detX: r[9] == null ? null : Number(r[9]),
     detY: r[10] == null ? null : Number(r[10]),
-    detZ: r[16] == null ? null : Number(r[16]),
+    throwZone: typeof r[16] === 'string' && r[16] ? r[16] : null,
+    detZone: typeof r[17] === 'string' && r[17] ? r[17] : null,
   };
 }
 
-// logRowOf is one throw-log row: the utilRow fields, the paired throw's contract (from throwMap, by
-// throwKey; null when unpaired) and the zone names of the throw and the detonation. meta is the map's
-// active zone meta (activezones.js) and zone is its zoneAt (components/zonefootprint.js); with no meta the zones stay null.
-export function logRowOf(raw, throwMap, meta, zone) {
+// logRowOf is one throw-log row: the utilRow fields (which already carry the stored zones of the
+// throw and the detonation — event_zones roles throw and det, read by the log's SQL) and the
+// paired throw's contract (from throwMap, by throwKey; null when unpaired).
+export function logRowOf(raw, throwMap) {
   const row = utilRow(raw);
   const t = throwMap && row.throwTick > 0 ? throwMap.get(throwKey(row.throwTick, row.thrower, row.kind)) || null : null;
-  const tp = t && t.pos;
   return {
     ...row,
     throw: t,
-    throwZone: meta ? (tp ? zone(meta, tp[0], tp[1], tp[2]) : zone(meta, row.throwX, row.throwY, null)) : null,
-    detZone: meta ? zone(meta, row.detX, row.detY, row.detZ) : null,
   };
 }

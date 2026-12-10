@@ -145,7 +145,7 @@ const viewstate = await import(pathToFileURL(bundle(resolve('src/lib/viewstate.s
 // The view reads through componentQuery (the same SQL the Go store runs), so the
 // fixture below is stored as rows and the SQL answers from them.
 const DDL = readFileSync(resolve(realpathSync(import.meta.dirname), '..', '..', 'internal', 'store', 'schema.sql'), 'utf8');
-const TABLES = ['matches', 'rounds', 'players', 'player_stats', 'teams', 'utility_events', 'events', 'round_player_sides'];
+const TABLES = ['matches', 'rounds', 'players', 'player_stats', 'teams', 'utility_events', 'events', 'round_player_sides', 'event_zones'];
 function openDb() {
   const db = new DatabaseSync(':memory:');
   for (const t of TABLES) {
@@ -509,7 +509,7 @@ check(
   JSON.stringify(nadeCells('[title="total blind time"]')),
 );
 
-console.log('F. positions: zone names (the fixture loads no map pack, so every zone dashes) and no copy button without a throw contract');
+console.log('F. positions: zone names (the fixture stores no zone linkage, so every zone dashes) and no copy button without a throw contract');
 const throwPos = nadeCells('.util-pos');
 const detPos = nadeCells('.util-zone');
 check(

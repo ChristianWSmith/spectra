@@ -10,10 +10,8 @@
   import DataTable from './DataTable.svelte';
   import SideChip from './SideChip.svelte';
   import Chip from './Chip.svelte';
-  import { replayAround } from '../helperdefs.js';
+  import { replayAround, zoneOf } from '../helperdefs.js';
   import { scoreline } from '../teams.js';
-  import { loadActiveZoneMeta } from '../activezones.js';
-  import { zoneAt } from './zonefootprint.js';
   import { parseThrow } from '../throwfacts.js';
   import UtilLogRow from './UtilLogRow.svelte';
 
@@ -24,7 +22,6 @@
     loading = false,
     error = '',
     result = null,
-    map = '',
     // The page window the card fetched (offset rows skipped, pageSize per
     // page): onPage(delta) asks the card for the next or previous page.
     offset = 0,
@@ -51,28 +48,10 @@
     open ? S.fill(S.heatmaps.listTitle, { kind: kindLabel(kind), count: result ? result.total : 0 }) : '',
   );
 
-  // The map's active zone meta names where a point lands (the throw and det zones of the throw log).
-  let meta = $state(null);
-  $effect(() => {
-    if (!open || !map) {
-      meta = null;
-      return;
-    }
-    let live = true;
-    loadActiveZoneMeta(map).then(
-      (m) => {
-        if (live) meta = m;
-      },
-      () => {
-        if (live) meta = null;
-      },
-    );
-    return () => {
-      live = false;
-    };
-  });
-
-  const zoneOf = (p) => (meta && p && Number.isFinite(p.x) ? zoneAt(meta, p.x, p.y, p.z ?? null) || '' : '');
+  // Each row carries the stored zone of the position it shows (event_zones, resolved when the
+  // match was analyzed — heatZoneRole says which party's linkage a kind reads, so the zone names
+  // exactly the point the row draws). A NULL linkage is the honest unknown: zoneOf reads it as
+  // null and the cell draws the dash.
   const coords = (p) => (p ? `${Math.round(p.x)}, ${Math.round(p.y)}` : DASH);
   // The match cell: the score line the Match header shows — the two TEAMS and
   // their final score (team_X 13–7 team_Y), never the map: the map is what the
@@ -97,12 +76,13 @@
   // The grenade list reads as the match throw log: one shared row per grenade, with the match in
   // front. The row's throw and detonation come from the list read (heatevents.go): a throw row
   // is its own origin plus its detonation (detPos), a detonation row is its own blast plus its
-  // throw (throwPos, throwDetailJson).
+  // throw (throwPos, throwDetailJson). Each side's zone is that side's stored linkage (the row's
+  // own zone is Go's Zone, read under heatZoneRole's role; the paired side's is ThrowZone /
+  // DetZone): a side with no stored zone stays null and the cell draws the dash.
   const thrownOf = (r) => r.kind.endsWith('_thrown');
   const logRowOf = (r) => {
     const thrown = thrownOf(r);
-    const throwPoint = thrown ? r.pos : r.throwPos;
-    const detPoint = thrown ? r.detPos : r.pos;
+    const own = zoneOf(r);
     return {
       seq: r.eventId,
       tick: r.tick,
@@ -115,8 +95,8 @@
       flashMsTotal: r.flashMs || 0,
       affected: r.affected || '[]',
       throw: parseThrow(thrown ? r.detailJson : r.throwDetailJson),
-      throwZone: zoneOf(throwPoint),
-      detZone: zoneOf(detPoint),
+      throwZone: thrown ? own : r.throwZone || null,
+      detZone: thrown ? r.detZone || null : own,
     };
   };
   const sideCls = (r) => (r.attacker && r.attacker.side ? 'side-' + r.attacker.side : '');
@@ -233,7 +213,7 @@
               {#each flagsOf(r) as f (f)}<Chip>{f}</Chip>{/each}
             </td>
             <td>
-              {#if zoneOf(r.pos)}{zoneOf(r.pos)}{' '}{/if}<span class="muted">{coords(r.pos)}</span>
+              {zoneOf(r) ?? DASH}{' '}<span class="muted">{coords(r.pos)}</span>
             </td>
           </tr>
         {/each}

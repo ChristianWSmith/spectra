@@ -368,6 +368,16 @@ export { toggleExpanded, seedExpanded } from './rowexpand.js';
 export { HEAT_CORE_KINDS, HEAT_GRENADE_DET_KINDS, HEAT_GRENADE_THROW_KINDS, heatKindLabel, heatRegionFilter, heatRegionTakesBBox, utilKindLabel } from './heatkinds.js';
 export { DEATH_STOPS, HEAT_STOPS, rampCss, signedRampCss } from './heatramp.js';
 export { loadMapPack } from './components/mapxform.js';
+// zoneOf reads the zone stored on an event row's linkage (event_zones: resolved
+// against the map's ACTIVE zone set when the match was analyzed, never at read
+// time). It takes the row itself — the position it names is already the one the
+// row draws — and returns the zone label, or null for the honest unknown (no
+// active zone set, or no stored position for that party). It never resolves
+// geometry; the caller draws the dash and never a guess.
+export function zoneOf(event) {
+  const zone = event && typeof event.zone === 'string' ? event.zone : '';
+  return zone ? zone : null;
+}
 export { zoneOutlines } from './components/zonefootprint.js';
 export { loadActiveZoneMeta } from './activezones.js';
 export { runWork } from './workstate.svelte.js';

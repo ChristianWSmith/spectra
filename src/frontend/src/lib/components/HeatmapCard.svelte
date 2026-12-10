@@ -698,7 +698,6 @@ import { subscribeActiveZones } from '../activezones.js';
       loading={listLoading}
       error={listError}
       result={listResult}
-      map={listScope.map}
       offset={listOffset}
       pageSize={LIST_PAGE_SIZE}
       onPage={listPage}

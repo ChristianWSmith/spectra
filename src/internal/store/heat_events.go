@@ -3,6 +3,7 @@ package store
 import (
 	"database/sql"
 	"fmt"
+	"sort"
 	"strings"
 )
 
@@ -73,4 +74,66 @@ func (s *Store) EventDetailJSON(eventID int64) (string, error) {
 		return "", fmt.Errorf("couldn't read the event payload: %w", err)
 	}
 	return d.String, nil
+}
+
+// EventZoneKey names one party of one stored event: the event's seq in its
+// match and the role the zone-event linkage names for it (models.EventZoneRole
+// — the attacker/victim of an event, the throw/det of a utility row).
+type EventZoneKey struct {
+	Seq  int
+	Role string
+}
+
+// EventZoneLabels reads the stored zone label of each (seq, role) key asked
+// for in one match — event_zones with src = event, one query for the whole
+// page (the list read's precedent is RostersForMatches: batched, never one
+// query per row). A key with no stored row, or a row whose zone is NULL (the
+// honest unknown: no active zone set for the map, or no stored position for
+// that party), yields no entry, so the caller shows the dash and never a
+// guess. This read never resolves a zone: the linkages are written by analyze
+// (analytics.Compute) and refreshed through RefreshZoneLinks.
+func (s *Store) EventZoneLabels(matchID int64, keys []EventZoneKey) (map[EventZoneKey]string, error) {
+	if len(keys) == 0 {
+		return nil, nil
+	}
+	want := make(map[EventZoneKey]bool, len(keys))
+	bySeq := make(map[int]bool, len(keys))
+	for _, k := range keys {
+		want[k] = true
+		bySeq[k.Seq] = true
+	}
+	seqs := make([]int, 0, len(bySeq))
+	for seq := range bySeq {
+		seqs = append(seqs, seq)
+	}
+	sort.Ints(seqs)
+	args := make([]any, 0, len(seqs)+1)
+	args = append(args, matchID)
+	for _, seq := range seqs {
+		args = append(args, seq)
+	}
+	rows, err := s.db.Query(`SELECT seq, role, zone FROM event_zones
+		WHERE match_id = ? AND src = 'event' AND zone IS NOT NULL
+		AND seq IN (`+strings.TrimSuffix(strings.Repeat("?,", len(seqs)), ",")+`)`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("couldn't read the zone linkages: %w", err)
+	}
+	defer rows.Close()
+	out := make(map[EventZoneKey]string, len(keys))
+	for rows.Next() {
+		var k EventZoneKey
+		var zone string
+		if err := rows.Scan(&k.Seq, &k.Role, &zone); err != nil {
+			return nil, fmt.Errorf("couldn't read the zone linkages: %w", err)
+		}
+		// The query can only reach this match's event rows; the role filter
+		// keeps the keys the caller actually asked for.
+		if want[k] {
+			out[k] = zone
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("couldn't read the zone linkages: %w", err)
+	}
+	return out, nil
 }

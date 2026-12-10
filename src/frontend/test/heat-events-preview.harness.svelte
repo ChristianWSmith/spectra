@@ -9,7 +9,6 @@
     loading: false,
     error: '',
     result: null,
-    map: '',
     offset: 0,
     pageSize: 0,
     onPage: null,
@@ -28,7 +27,6 @@
   loading={props.loading}
   error={props.error}
   result={props.result}
-  map={props.map}
   offset={props.offset}
   pageSize={props.pageSize}
   onPage={props.onPage}
