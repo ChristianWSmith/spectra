@@ -488,12 +488,32 @@ func (s *Store) ReplaceRawMetricValues(metricID int64, metricVersion, ruleVersio
 	// This run's result is a change to metricID's data for its own unit:
 	// the dependents bound to that unit go behind, the rest stay fresh
 	// (scope-aware cascade). A library-wide run is a whole change.
-	sc := changeScope{MatchID: scope.MatchID, SteamID: scope.SteamID, MapName: scope.Map}
-	if scope.MatchID == 0 && scope.SteamID == "" && scope.Map == "" {
-		sc.Whole = true
+	//
+	// A match-scoped run fans out to the match's players exactly like a
+	// write to the match's data does (markMatchWritesBehind): a career
+	// dependent pools this match's rows through metric('…'), and a change
+	// scope carrying no steam id never reaches a steam-bound dependent —
+	// without the fan-out, a career unit computed while the match was not
+	// ready kept serving the pool it had then, fresh, after the match
+	// became ready.
+	scopes := []changeScope{{MatchID: scope.MatchID, SteamID: scope.SteamID, MapName: scope.Map}}
+	switch {
+	case scope.MatchID == 0 && scope.SteamID == "" && scope.Map == "":
+		scopes = []changeScope{{Whole: true}}
+	case scope.MatchID > 0 && scope.SteamID == "":
+		scopes = []changeScope{{MatchID: scope.MatchID, MapName: scope.Map}}
+		players, err := playerIDsOf(tx, []int64{scope.MatchID})
+		if err != nil {
+			return fmt.Errorf("couldn't save the metric values: %w", err)
+		}
+		for _, p := range players {
+			scopes = append(scopes, changeScope{MatchID: scope.MatchID, SteamID: p, MapName: scope.Map})
+		}
 	}
-	if err := invalidateDependents(tx, metricID, sc); err != nil {
-		return fmt.Errorf("couldn't save the metric values: %w", err)
+	for _, sc := range scopes {
+		if err := invalidateDependents(tx, metricID, sc); err != nil {
+			return fmt.Errorf("couldn't save the metric values: %w", err)
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("couldn't save the metric values: %w", err)

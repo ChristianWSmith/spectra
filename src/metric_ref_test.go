@@ -193,6 +193,19 @@ func TestMetricRefBehindOrMissingReadsNull(t *testing.T) {
 	}
 }
 
+// (f) An author statement that reads metric_values directly is refused.
+func TestMetricRefAuthorCannotReadMetricValues(t *testing.T) {
+	f := newSeededFixture(t)
+	for name, expr := range map[string]string{
+		"direct": "SELECT subject_key, dim, value FROM metric_values",
+		"join":   "SELECT v.subject_key AS subject_key, '' AS dim, v.value AS value FROM players p JOIN metric_values v ON v.match_id = p.match_id",
+	} {
+		if _, err := f.svc.SaveMetric(models.MetricRow{Name: "ref_author_" + name, Expr: expr, Format: "int"}); err == nil {
+			t.Errorf("%s: saved %q, want a refusal", name, expr)
+		}
+	}
+}
+
 // (g) A delete that would strand a metric() reference is refused, naming the
 // referrers; once the referrer itself is gone the delete goes through, and
 // neither the referrer's nor the deleted metric's own edge is left behind
@@ -243,15 +256,71 @@ func TestMetricRefDeleteRefusedWhileReferenced(t *testing.T) {
 	}
 }
 
-// (f) An author statement that reads metric_values directly is refused.
-func TestMetricRefAuthorCannotReadMetricValues(t *testing.T) {
+// (h) A career metric that pools a match metric's rows goes behind when that
+// match becomes ready, through the match's own store: storing the match's
+// unit fans out to the match's players, so the career unit recomputes with
+// the new match in its pool instead of serving the pool it had while the
+// match was not ready.
+func TestMetricRefMatchStoreReachesCareerDependent(t *testing.T) {
 	f := newSeededFixture(t)
-	for name, expr := range map[string]string{
-		"direct": "SELECT subject_key, dim, value FROM metric_values",
-		"join":   "SELECT v.subject_key AS subject_key, '' AS dim, v.value AS value FROM players p JOIN metric_values v ON v.match_id = p.match_id",
-	} {
-		if _, err := f.svc.SaveMetric(models.MetricRow{Name: "ref_author_" + name, Expr: expr, Format: "int"}); err == nil {
-			t.Errorf("%s: saved %q, want a refusal", name, expr)
+	metrics.InstallReadGate(f.st)
+	src := f.save(t, models.MetricRow{
+		Name: "ref_career_source_h",
+		Expr: "SELECT steam_id AS subject_key, '' AS dim, 1.0 AS value FROM players WHERE match_id = :match_id AND is_bot = 0",
+	})
+	career := f.save(t, models.MetricRow{
+		Name: "ref_career_reader_h",
+		Expr: "SELECT :steam_id AS subject_key, '' AS dim, COUNT(value) AS value FROM metric('ref_career_source_h')",
+	})
+	humans, err := f.st.ReadyHumanSteamIDs()
+	if err != nil || len(humans) == 0 {
+		t.Fatalf("ReadyHumanSteamIDs = %v, %v", humans, err)
+	}
+	steamID := humans[0]
+
+	// The new match is saved but not ready yet, so it belongs to no ready
+	// pool and the career computed now must not contain it.
+	matchID, err := f.st.CreateMatchRow("/d/ref-career.dem", "ref-career-h", 1)
+	if err != nil {
+		t.Fatalf("CreateMatchRow: %v", err)
+	}
+	if err := f.st.SaveExtracted(matchID, &models.ExtractedMatch{
+		Match:   models.Match{Path: "/d/ref-career.dem", SHA256: "ref-career-h", Map: "de_dust2", TickRate: 64},
+		Players: []models.Player{{SteamID: steamID, Name: "dana", Side: "ct"}},
+	}); err != nil {
+		t.Fatalf("SaveExtracted: %v", err)
+	}
+	careerValue := func() float64 {
+		t.Helper()
+		rows, err := f.st.GetMetricValuesForPlayer(steamID, []int64{career.ID})
+		if err != nil {
+			t.Fatalf("GetMetricValuesForPlayer: %v", err)
 		}
+		if len(rows) != 1 || rows[0].Value == nil {
+			t.Fatalf("career rows = %+v, want one non-null value", rows)
+		}
+		return *rows[0].Value
+	}
+	before := careerValue()
+
+	// The match becomes ready, and reading its metric computes that match's
+	// unit — the store of that unit is what has to reach the career.
+	if err := f.st.SetMatchStatus(matchID, models.StatusReady, ""); err != nil {
+		t.Fatalf("SetMatchStatus: %v", err)
+	}
+	if _, err := f.st.GetMetricValuesForMatch(matchID, []int64{src.ID}); err != nil {
+		t.Fatalf("GetMetricValuesForMatch: %v", err)
+	}
+	readyIDs, err := f.st.ReadyMatchIDsForPlayer(steamID)
+	if err != nil {
+		t.Fatalf("ReadyMatchIDsForPlayer: %v", err)
+	}
+	want := float64(len(readyIDs))
+	if got := careerValue(); got != want {
+		t.Fatalf("career value = %v after the match became ready, want %v (the match was missing from the pool)",
+			got, want)
+	}
+	if want <= before {
+		t.Fatalf("fixture: the new match added nothing (before = %v, want = %v)", before, want)
 	}
 }
