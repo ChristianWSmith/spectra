@@ -75,8 +75,8 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list builtins: %v", err)
 	}
-	if len(res.Rows) != 362 {
-		t.Fatalf("builtins = %d, want 362", len(res.Rows))
+	if len(res.Rows) != 363 {
+		t.Fatalf("builtins = %d, want 363", len(res.Rows))
 	}
 	scopes := map[string]int{}
 	// A seed over an EMPTY primary or an empty corpus table honestly
@@ -143,11 +143,15 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 				t.Fatalf("save gate: %v %v", perr, err)
 			}
 			// Scope is derived from the binds now (no scope column): a
-			// statement that binds the steam id is a profile metric.
+			// statement that binds the steam id is a profile metric, one that
+			// binds the map name is a map metric (the Maps pillar).
 			scope := "match"
 			for _, b := range g.Binds {
-				if strings.TrimPrefix(b, ":") == "steam_id" {
+				switch strings.TrimPrefix(b, ":") {
+				case "steam_id":
 					scope = "profile"
+				case "map_name":
+					scope = "map"
 				}
 			}
 			scopes[scope]++
@@ -186,8 +190,9 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 	// 2026-11-28: + the 4.7 utility rows (10 new, match scope: they bind :match_id
 	// and emit one value per player within the match; the seed-doc "addressed per
 	// player" wording describes the subject key, not the scope).
-	if scopes["match"] != 213 || scopes["profile"] != 122 {
-		t.Errorf("scope split = %d match / %d profile, want 213 / 122", scopes["match"], scopes["profile"])
+	// 2026-12-09: + map_matches, the first map-scope builtin (binds :map_name).
+	if scopes["match"] != 213 || scopes["profile"] != 122 || scopes["map"] != 1 {
+		t.Errorf("scope split = %d match / %d profile / %d map, want 213 / 122 / 1", scopes["match"], scopes["profile"], scopes["map"])
 	}
 }
 
