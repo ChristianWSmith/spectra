@@ -164,6 +164,53 @@ func TestBuiltinsDeriveTouchedAtOpen(t *testing.T) {
 	}
 }
 
+// TestAnalysisRuleAxisAgreesAcrossSpellings: the freshness rule axis is
+// spelled twice — analysisTouchedExpr in SQL (the stored-value predicate
+// metricValueFreshCond evaluates over metrics.touched) and touchesAnalysis
+// in Go (UnitFresh's clamp over the touched set it is handed) — and the two
+// must classify every stored set the same way, or a metric could read fresh
+// on one path and behind on the other.
+func TestAnalysisRuleAxisAgreesAcrossSpellings(t *testing.T) {
+	s := mustOpenMemory(t)
+	// Read the catalog first: the store serves one connection at a time, so
+	// a second query must not run while this cursor is open.
+	type storedMetric struct {
+		id      int64
+		name    string
+		touched string
+	}
+	var all []storedMetric
+	rows, err := s.db.Query(`SELECT id, name, touched FROM metrics`)
+	if err != nil {
+		t.Fatalf("list metrics: %v", err)
+	}
+	for rows.Next() {
+		var m storedMetric
+		if err := rows.Scan(&m.id, &m.name, &m.touched); err != nil {
+			rows.Close()
+			t.Fatalf("scan metric: %v", err)
+		}
+		all = append(all, m)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		t.Fatalf("list metrics: %v", err)
+	}
+	rows.Close()
+	if len(all) == 0 {
+		t.Fatal("no metrics in the catalog")
+	}
+	for _, m := range all {
+		var sqlSays int
+		if err := s.db.QueryRow(`SELECT `+analysisTouchedExpr+` FROM metrics m WHERE m.id = ?`, m.id).Scan(&sqlSays); err != nil {
+			t.Fatalf("rule axis of %s: %v", m.name, err)
+		}
+		if goSays := touchesAnalysis(m.touched); (sqlSays == 1) != goSays {
+			t.Errorf("metric %s (touched %q): SQL rule axis = %v, Go rule axis = %v", m.name, m.touched, sqlSays == 1, goSays)
+		}
+	}
+}
+
 func equalStrings(a, b []string) bool {
 	if len(a) != len(b) {
 		return false
