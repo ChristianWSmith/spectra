@@ -1287,17 +1287,16 @@ func presenceRaster(srcs []presenceSource, f HeatmapFilter, progress func(stage 
 // bounds the raster is built from describe the kept population only.
 func (s *AnalyticsService) heatmapEvents(matchID int64, kind string, f HeatmapFilter, sideAt func(string, int) string) (HeatmapGrid, error) {
 	eventKind, _ := eventHeatmapKind(kind)
-	rows, err := s.st.GetEvents(models.EventFilter{MatchID: matchID, Kind: eventKind, Limit: store.DefaultEventLimit})
+	stream := func(visit func([]store.MatchEventRow) error) error {
+		return s.st.ForEachEventsForMatches(models.EventFilter{Kind: eventKind}, []int64{matchID}, visit)
+	}
+	grids, err := rasterEventStream(stream, []string{kind}, f, func(_ int64, steamID string, round int) string {
+		return sideAt(steamID, round)
+	})
 	if err != nil {
 		return HeatmapGrid{}, err
 	}
-	tagged := make([]store.MatchEventRow, len(rows))
-	for i, r := range rows {
-		tagged[i] = store.MatchEventRow{MatchID: matchID, Row: r}
-	}
-	return rasterEventRows(tagged, kind, f, func(_ int64, steamID string, round int) string {
-		return sideAt(steamID, round)
-	}), nil
+	return grids[0], nil
 }
 
 // eventHeatmapKind maps an event heatmap kind to the store event kind it
@@ -1309,77 +1308,6 @@ func eventHeatmapKind(kind string) (eventKind, utilKind string) {
 		eventKind, utilKind = g.eventKind, g.utilKind
 	}
 	return eventKind, utilKind
-}
-
-// rasterEventRows is the event-kind sample loop plus ONE shared raster,
-// shared by the match heatmap (heatmapEvents) and the career heatmap
-// (GetCareerHeatmap). rows are already read by the caller; sideAt resolves
-// a party's side in the row's own match (a team filter drops a party with
-// no stored side, so sides are never guessed).
-func rasterEventRows(rows []store.MatchEventRow, kind string, f HeatmapFilter, sideAt func(matchID int64, steamID string, round int) string) HeatmapGrid {
-	_, utilKind := eventHeatmapKind(kind)
-	type sample struct{ x, y float64 }
-	var samples []sample
-	for _, mr := range rows {
-		e := mr.Row
-		if f.RoundFrom >= 0 && e.Round < f.RoundFrom {
-			continue
-		}
-		if f.RoundTo >= 0 && e.Round > f.RoundTo {
-			continue
-		}
-		// Grenade kinds: the weapon must normalize to this heatmap's
-		// stored utility kind — through models.UtilityWeaponKind, the
-		// canonical Molotov ≡ Incendiary projection (models.weapons.go),
-		// never a second weapon-name table here.
-		if utilKind != "" && models.UtilityWeaponKind(e.Weapon) != utilKind {
-			continue
-		}
-		party := e.Victim // deaths/damage: victim; kills: attacker position, filter on attacker
-		if kind == "kills" || utilKind != "" {
-			party = e.Attacker // grenades: both flavors filter on the thrower
-		}
-		if !f.admitsPlayer(party) {
-			continue
-		}
-		if f.Team != "" && sideAt(mr.MatchID, party, e.Round) != f.Team {
-			continue
-		}
-		x, y := e.PosX, e.PosY
-		z := e.PosZ
-		if kind == "kills" && e.AttackerPosX != nil && e.AttackerPosY != nil {
-			x, y, z = e.AttackerPosX, e.AttackerPosY, e.AttackerPosZ
-		}
-		if x == nil || y == nil {
-			continue
-		}
-		var zv float64
-		hasZ := z != nil
-		if hasZ {
-			zv = *z
-		}
-		if !f.zInBand(zv, hasZ) {
-			continue
-		}
-		samples = append(samples, sample{x: *x, y: *y})
-	}
-	if len(samples) == 0 {
-		return HeatmapGrid{Kind: kind, W: heatmapGridSide, H: heatmapGridSide,
-			Pad: heatmapPad, Cells: make([]float64, heatmapGridSide*heatmapGridSide)}
-	}
-	minX, minY := math.Inf(1), math.Inf(1)
-	maxX, maxY := math.Inf(-1), math.Inf(-1)
-	for _, sm := range samples {
-		minX, minY = math.Min(minX, sm.x), math.Min(minY, sm.y)
-		maxX, maxY = math.Max(maxX, sm.x), math.Max(maxY, sm.y)
-	}
-	// Shared raster (bounds → pad → cells; see heatmap.go): each event
-	// counts 1, Samples stays the pre-raster sample count.
-	g := newHeatmapRaster(minX, minY, maxX, maxY)
-	for _, sm := range samples {
-		g.add(sm.x, sm.y, 1)
-	}
-	return g.grid(kind, len(samples))
 }
 
 // Saved filters.

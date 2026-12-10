@@ -897,6 +897,18 @@ export function getCareerHeatmap(steamId, window, map, side, kind, filter) {
     ),
   );
 }
+// getMapHeatmap is the Maps pillar's raster: one official map's events (or presence)
+// pooled over ALL its ready matches, no window (MapService.GetMapHeatmap). side is
+// all|t|ct. Wrapped in runWork('heatmap') and drainer-routed (map unit) like
+// getCareerHeatmap, which it mirrors; uncached, by the same owner ruling.
+export function getMapHeatmap(mapName, side, kind, filter) {
+  return runWork(
+    'heatmap',
+    metricValues.readRecordIn(`map:${mapName}`, 'GetMapHeatmap', { side, kind, filter: filter || {} }, () =>
+      MapService.GetMapHeatmap(mapName, side, kind, filter || {}),
+    ),
+  );
+}
 export function listSavedFilters() {
   return metricValues.readRecordIn('library', 'ListSavedFilters', {}, () => AnalyticsService.ListSavedFilters());
 }
