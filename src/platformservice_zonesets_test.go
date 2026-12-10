@@ -65,8 +65,14 @@ func TestBuildPluginBundleZoneSetRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetZoneSet installed: %v", err)
 	}
-	if !reflect.DeepEqual(got.Zones, orig.Zones) {
-		t.Fatalf("zones differ after round trip:\n got  %+v\n want %+v", got.Zones, orig.Zones)
+	// A bundled zone is named by its label (the place key is not part of a plugin's zone), so the
+	// expected zones carry their label as their name.
+	want := append([]models.Zone(nil), orig.Zones...)
+	for i := range want {
+		want[i].Name = want[i].Label
+	}
+	if !reflect.DeepEqual(got.Zones, want) {
+		t.Fatalf("zones differ after round trip:\n got  %+v\n want %+v", got.Zones, want)
 	}
 
 	if _, err := st.UpsertExtractedZoneSet("de_dust2", []models.Zone{{Name: "X", Polygon: [][2]float64{{0, 0}, {1, 0}, {0, 1}}}}); err != nil {
