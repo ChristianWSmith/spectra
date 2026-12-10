@@ -1,0 +1,222 @@
+package main
+
+import (
+	"fmt"
+	"testing"
+
+	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/store"
+)
+
+// heatEventsFixture seeds two career matches with kills, deaths-by-kill,
+// damage and grenade rows at varied positions and heights. Player 100 is ct,
+// 200 is t in both matches.
+func heatEventsFixture(t *testing.T) (*store.Store, []int64) {
+	t.Helper()
+	st, err := store.Open(t.TempDir() + "/heatevents.db")
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	a := seedCareerMatch(t, st, "ev-1", []models.Event{
+		{Tick: 10, Round: 1, Kind: models.EventKill, Attacker: "100", Victim: "200", Weapon: "AK-47", Headshot: true,
+			PosX: pf(0), PosY: pf(0), PosZ: pf(10), AttackerPosX: pf(100), AttackerPosY: pf(100), AttackerPosZ: pf(10)},
+		{Tick: 30, Round: 1, Kind: models.EventKill, Attacker: "200", Victim: "100", Weapon: "AK-47",
+			PosX: pf(50), PosY: pf(50), PosZ: pf(200), AttackerPosX: pf(200), AttackerPosY: pf(200), AttackerPosZ: pf(300)},
+		{Tick: 40, Round: 1, Kind: models.EventDamage, Attacker: "100", Victim: "200", Weapon: "AK-47", Dmg: 30,
+			PosX: pf(90), PosY: pf(90), PosZ: pf(10)},
+		{Tick: 12, Round: 1, Kind: models.EventGrenadeThrow, Attacker: "100", Weapon: "Smoke Grenade",
+			PosX: pf(60), PosY: pf(60), PosZ: pf(20), DetailJSON: `{"thrower":"100"}`},
+		{Tick: 25, Round: 1, Kind: models.EventGrenade, Attacker: "100", Weapon: "Smoke Grenade",
+			PosX: pf(70), PosY: pf(70), PosZ: pf(5)},
+	})
+	b := seedCareerMatch(t, st, "ev-2", []models.Event{
+		{Tick: 10, Round: 1, Kind: models.EventKill, Attacker: "100", Victim: "200", Weapon: "AWP",
+			PosX: pf(500), PosY: pf(500), PosZ: pf(0), AttackerPosX: pf(120), AttackerPosY: pf(80), AttackerPosZ: pf(10)},
+		{Tick: 50, Round: 2, Kind: models.EventKill, Attacker: "200", Victim: "100", Weapon: "AK-47",
+			PosX: pf(40), PosY: pf(40), PosZ: pf(0), AttackerPosX: pf(30), AttackerPosY: pf(30), AttackerPosZ: pf(0)},
+		{Tick: 20, Round: 2, Kind: models.EventGrenade, Attacker: "100", Weapon: "Smoke Grenade",
+			PosX: pf(80), PosY: pf(80), PosZ: pf(400)},
+	})
+	return st, []int64{b, a}
+}
+
+// bruteEventIDs is the independent check: walk the same rows, admit them
+// with the raster's eventSample, and keep the ids whose point is in the box.
+func bruteEventIDs(t *testing.T, st *store.Store, ids []int64, kind string, f HeatmapFilter, box HeatmapBBox) map[string]bool {
+	t.Helper()
+	out := map[string]bool{}
+	sides := map[int64]map[int]map[string]string{}
+	sideAt := func(mid int64, steam string, round int) string {
+		if _, ok := sides[mid]; !ok {
+			s, err := st.GetRoundPlayerSides(mid)
+			if err != nil {
+				t.Fatalf("sides: %v", err)
+			}
+			sides[mid] = s
+		}
+		return sides[mid][round][steam]
+	}
+	eventKind, _ := eventHeatmapKind(kind)
+	if kind == "kd" {
+		eventKind, _ = eventHeatmapKind("kills")
+	}
+	err := st.ForEachEventsForMatches(models.EventFilter{Kind: eventKind, SteamID: f.SteamID}, ids, func(batch []store.MatchEventRow) error {
+		for _, mr := range batch {
+			kinds := []string{kind}
+			if kind == "kd" {
+				kinds = []string{"kills", "deaths"}
+			}
+			for _, k := range kinds {
+				if x, y, ok := eventSample(mr, k, f, sideAt); ok && box.contains(x, y) {
+					out[fmt.Sprintf("%s:%d", k, mr.Row.ID)] = true
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("walk: %v", err)
+	}
+	return out
+}
+
+// TestHeatEventsParityWithRaster: for every kind, the rows a list read keeps
+// are exactly the events whose raster point (eventSample) is inside the box,
+// under the same z band and side filter the raster uses; and Total over an
+// unbounded box equals the raster's sample count.
+func TestHeatEventsParityWithRaster(t *testing.T) {
+	st, ids := heatEventsFixture(t)
+	huge := HeatmapBBox{MinX: -1e9, MinY: -1e9, MaxX: 1e9, MaxY: 1e9}
+	box := HeatmapBBox{MinX: 0, MinY: 0, MaxX: 150, MaxY: 150}
+	filters := map[string]HeatmapFilter{
+		"open": {RoundFrom: -1, RoundTo: -1},
+		"band": {RoundFrom: -1, RoundTo: -1, ZMin: pf(0), ZMax: pf(100)},
+		"team": {RoundFrom: -1, RoundTo: -1, Team: "ct"},
+	}
+	for name, f := range filters {
+		for _, kind := range []string{"kills", "deaths", "damage", "smoke_thrown", "smoke_det", "kd"} {
+			want := bruteEventIDs(t, st, ids, kind, f, box)
+			got, err := heatEventList(st, ids, kind, f, box, 100000)
+			if err != nil {
+				t.Fatalf("%s/%s: %v", name, kind, err)
+			}
+			if got.Total != len(want) {
+				t.Errorf("%s/%s: Total=%d, brute=%d", name, kind, got.Total, len(want))
+			}
+			if len(got.Rows) != len(want) {
+				t.Errorf("%s/%s: rows=%d, brute=%d", name, kind, len(got.Rows), len(want))
+			}
+			all, err := heatEventList(st, ids, kind, f, huge, 100000)
+			if err != nil {
+				t.Fatalf("%s/%s huge: %v", name, kind, err)
+			}
+			grid, err := matchSetHeatmap(st, ids, kind, f)
+			if err != nil {
+				t.Fatalf("%s/%s raster: %v", name, kind, err)
+			}
+			if kind != "kd" && all.Total != grid.Samples {
+				t.Errorf("%s/%s: unbounded Total=%d, raster samples=%d", name, kind, all.Total, grid.Samples)
+			}
+		}
+	}
+}
+
+// TestHeatEventsKDRowsCarryTheirKind: kd lists kills and deaths, each row
+// labelled with the kind it was admitted under.
+func TestHeatEventsKDRowsCarryTheirKind(t *testing.T) {
+	st, ids := heatEventsFixture(t)
+	got, err := heatEventList(st, ids, "kd", HeatmapFilter{RoundFrom: -1, RoundTo: -1},
+		HeatmapBBox{MinX: -1e9, MinY: -1e9, MaxX: 1e9, MaxY: 1e9}, 100)
+	if err != nil {
+		t.Fatalf("kd: %v", err)
+	}
+	seen := map[string]int{}
+	for _, r := range got.Rows {
+		seen[r.Kind]++
+	}
+	if seen["kills"] != 4 || seen["deaths"] != 4 || len(seen) != 2 {
+		t.Fatalf("kd kinds = %v, want 4 kills and 4 deaths", seen)
+	}
+}
+
+// TestHeatEventsLimitAndTotal: a limit trims the rows, keeps Total at the
+// in-box count, reports Truncated, and keeps the first rows in order.
+func TestHeatEventsLimitAndTotal(t *testing.T) {
+	st, ids := heatEventsFixture(t)
+	f := HeatmapFilter{RoundFrom: -1, RoundTo: -1}
+	huge := HeatmapBBox{MinX: -1e9, MinY: -1e9, MaxX: 1e9, MaxY: 1e9}
+	full, err := heatEventList(st, ids, "kills", f, huge, 100)
+	if err != nil {
+		t.Fatalf("full: %v", err)
+	}
+	if full.Truncated || full.Total != 4 || len(full.Rows) != 4 {
+		t.Fatalf("full = total %d rows %d truncated %v, want 4/4/false", full.Total, len(full.Rows), full.Truncated)
+	}
+	cut, err := heatEventList(st, ids, "kills", f, huge, 2)
+	if err != nil {
+		t.Fatalf("cut: %v", err)
+	}
+	if !cut.Truncated || cut.Total != 4 || len(cut.Rows) != 2 || cut.Limit != 2 {
+		t.Fatalf("cut = total %d rows %d truncated %v limit %d", cut.Total, len(cut.Rows), cut.Truncated, cut.Limit)
+	}
+	for i := range cut.Rows {
+		if cut.Rows[i].EventID != full.Rows[i].EventID {
+			t.Fatalf("row %d: limited list is not the head of the full list", i)
+		}
+	}
+}
+
+// TestHeatEventsOrder: rows sort by the app match order, then round, tick.
+// The first match of ids is the older one (the match order is by
+// extracted_at, then id), so the rows of the lower match id come first.
+func TestHeatEventsOrder(t *testing.T) {
+	st, ids := heatEventsFixture(t)
+	got, err := heatEventList(st, ids, "kills", HeatmapFilter{RoundFrom: -1, RoundTo: -1},
+		HeatmapBBox{MinX: -1e9, MinY: -1e9, MaxX: 1e9, MaxY: 1e9}, 100)
+	if err != nil {
+		t.Fatalf("order: %v", err)
+	}
+	order, err := st.MatchesInListOrder(ids)
+	if err != nil {
+		t.Fatalf("order read: %v", err)
+	}
+	rank := map[int64]int{}
+	for i, m := range order {
+		rank[m.ID] = i
+	}
+	for i := 1; i < len(got.Rows); i++ {
+		p, c := got.Rows[i-1], got.Rows[i]
+		if rank[p.MatchID] > rank[c.MatchID] ||
+			(rank[p.MatchID] == rank[c.MatchID] && (p.Round > c.Round || (p.Round == c.Round && p.Tick > c.Tick))) {
+			t.Fatalf("row %d out of order: %+v before %+v", i, p, c)
+		}
+	}
+}
+
+// TestHeatEventsRefusesPresence: presence is a sample raster with no events.
+func TestHeatEventsRefusesPresence(t *testing.T) {
+	st, ids := heatEventsFixture(t)
+	if _, err := heatEventList(st, ids, "presence", HeatmapFilter{RoundFrom: -1, RoundTo: -1},
+		HeatmapBBox{}, 0); err == nil {
+		t.Fatal("presence must be refused")
+	}
+}
+
+// TestHeatEventsGrenadePayload: a grenade row carries its stored detail JSON
+// (the throw contract) and the thrower as attacker with the round side.
+func TestHeatEventsGrenadePayload(t *testing.T) {
+	st, ids := heatEventsFixture(t)
+	got, err := heatEventList(st, ids, "smoke_thrown", HeatmapFilter{RoundFrom: -1, RoundTo: -1},
+		HeatmapBBox{MinX: 0, MinY: 0, MaxX: 150, MaxY: 150}, 10)
+	if err != nil {
+		t.Fatalf("smoke_thrown: %v", err)
+	}
+	if len(got.Rows) != 1 {
+		t.Fatalf("rows = %d, want 1", len(got.Rows))
+	}
+	r := got.Rows[0]
+	if r.DetailJSON != `{"thrower":"100"}` || r.Attacker == nil || r.Attacker.SteamID != "100" || r.Attacker.Side != "ct" {
+		t.Fatalf("grenade row = %+v", r)
+	}
+}
