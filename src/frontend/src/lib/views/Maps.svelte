@@ -64,7 +64,7 @@
       {#each maps as m (m.map)}
         {@const logo = mapIconURL(m.map, iconManifest)}
         <li>
-          <button class="btn maps-row" title={S.fill(S.maps.openMapTitle, { map: m.map })} onclick={() => nav(mapPath(m.map))}>
+          <button class="btn maps-tile" title={S.fill(S.maps.openMapTitle, { map: m.map })} onclick={() => nav(mapPath(m.map))}>
             {#if logo}<img src={logo} alt="" class="maps-logo" />{/if}
             <span class="maps-name">{m.map}</span>
             <span class="maps-counts muted">
@@ -84,26 +84,34 @@
     margin: 0;
     padding: 0;
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-    gap: 8px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
   }
-  .maps-row {
+  .maps-tile {
     display: flex;
+    flex-direction: column;
     align-items: center;
-    gap: 10px;
+    justify-content: center;
+    gap: 8px;
     width: 100%;
-    text-align: left;
+    aspect-ratio: 1;
+    padding: 12px;
+    box-sizing: border-box;
+    text-align: center;
   }
   .maps-logo {
-    width: 32px;
-    height: 32px;
+    width: 85%;
+    max-height: 60%;
     object-fit: contain;
   }
   .maps-name {
     font-family: var(--font-mono, monospace);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+    white-space: nowrap;
   }
   .maps-counts {
-    margin-left: auto;
     font-size: 0.85em;
     white-space: nowrap;
   }
