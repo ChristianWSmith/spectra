@@ -774,29 +774,27 @@ have changed.
 
 **New** opens an unsaved set of your own in the right panel, with the map picked in its header. Pick the map before you draw.
 
-**The right panel** has the set's name and map at its top. The radar fills the left of the panel; the label of the selected zone, the
-zones list and the **Zone** and **Corner** buttons (each deletes what is selected) are at the right. **Copy** (in the header) makes an
-editable set of your own from any set you can see. The footer holds the delete icon for your own sets, **Use** (the map then uses this
-set; the set in use is marked with a check), **Restore to default** and **Save**. **Restore to default** drops the edits of an extracted
-set and shows its shipped zones again; on your own set it drops your unsaved changes. **Save** keeps the name, the map and the zones.
+**The right panel** has the set's name and map at its top. The radar fills the left of the panel. At the right are the zones list,
+the label of the selected zone, its **Bottom** and **Top** heights, and the **Zone** and **Corner** buttons (each deletes what is
+selected). The footer holds the delete icon for your own sets, **Use** (the map then uses this set; the set in use is marked with a
+check), **Restore default** and **Save**. **Restore default** drops the edits of an extracted set and shows its shipped zones again; on
+your own set it drops your unsaved changes. **Save** keeps the name, the map and the zones. Switching to another set switches at once.
 A set's name must be unique across all sets, and a set can be renamed by changing its name and saving.
 
 **Editing an extracted set.** You edit an extracted set in place, as you edit a builtin: **Save** keeps your zones over the game's
 zones, and the set keeps its name. Re-reading the game's zones (an extraction) replaces the shipped zones and keeps your edits, which
 still win and are not marked as changed.
 
-**Editing a set.** **Add zone** starts a new outline. Click the radar to place each corner. Double-click, or press Enter, closes the
+**Editing a set.** **Add zone** starts a new outline. Click the radar to place each corner. Right-click, or press Enter, closes the
 outline once it has at least three corners. Escape cancels it. To change an outline, drag a corner, select a corner and press
 **Corner** to remove it. Each zone is named by its **label**, the text the radar and the list show. Two zones may share a label.
 
-**Height.** A zone's height is counted in jumps from a floor. The **Floor** list offers the floors the app has learned near the zone,
-numbered from the lowest; a map with no learned floor near the zone asks for the floor's height instead. A jump is 56 units from the
-floor and a stationary crouch jump is 65. Each of **Bottom** and **Top** reads as the offset from the floor and its height, for
-example "floor +1 crouch jump (z ≈ -351)". The **−jump**, **+jump**, **−crouch** and **+crouch** buttons move that end, and the **×**
-removes that end, so the zone has no limit there. A new drawn zone starts with its bottom at its floor and its top one crouch jump up.
-
-A zone from the game has its own shape: its height is the span of that shape, shown as "Height -416 to -309 (game shape)". **Set height
-manually** turns that span into a Bottom and Top you can move, and drops the game's shape (the outline you edit keeps its heights).`,
+**Height.** A zone's **Bottom** and **Top** are heights in world units (z). An empty box is no limit on that side. The **−jump**,
+**+jump**, **−crouch** and **+crouch** buttons move that end by a jump (56 units) or a stationary crouch jump (65 units). A step starts
+from the other end when that end is set, otherwise from the lowest learned floor under the zone. The **×** removes that end. The
+**Floor** menu next to Bottom lists the floors the app has learned near the zone and sets Bottom to the one you pick. A zone from the
+game has the height of its own shape, so its Bottom and Top show that span. Typing or stepping either end turns the zone into an
+outline with those heights. A new drawn zone starts with its bottom at its floor and its top one crouch jump up.`,
   },
   {
     id: 'sql-console',
