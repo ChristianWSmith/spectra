@@ -52,9 +52,14 @@ const SPECTRA_EVENTS = [
   // — design §5 joins it to the SAME flush listener set: one cache,
   // one flush path, no second invalidation mechanism.
   'spectra:metric-done',
+  // A zone-set write committed (the editor's saves, a re-extraction's
+  // rewritten sets, a plugin's sets): the zone sets are read here
+  // (GetActiveZoneSet) and activezones.js listens to the SAME event to
+  // drop its active-zone meta cache.
+  'spectra:zone-sets-changed',
 ];
 
-test('the five spectra:* events each register an invalidation listener', () => {
+test('the six spectra:* events each register an invalidation listener', () => {
   for (const name of SPECTRA_EVENTS) {
     assert.ok(listenerCount(name) >= 1, `${name} has a listener`);
   }
@@ -632,6 +637,94 @@ test('a failed plugin op does not flush (error path)', async () => {
     assert.equal(bindings.callCount('ListMetrics'), 1, 'still one call');
   } finally {
     delete bindings.handlers.InstallPlugin;
+  }
+});
+
+// The six zone-set write wrappers (save, copy, delete, restore, set active, clear active) are
+// mutating wrappers like deleteMatch: they flush the read cache on SUCCESS, so the next read
+// refetches. Nothing pinned this before — the editor re-read itself through
+// notifyZoneSetsChanged(), and every other reader of getActiveZoneSet went through the cache.
+test('every zone-set write wrapper flushes the read cache on success', async () => {
+  services.invalidate();
+  bindings.resetCalls();
+  bindings.handlers.GetActiveZoneSet = () => [null, false];
+  try {
+    const seed = services.getActiveZoneSet('de_mirage');
+    await seed;
+    const again = services.getActiveZoneSet('de_mirage');
+    await again;
+    assert.equal(bindings.callCount('GetActiveZoneSet'), 1, 'the active zone set read is cached');
+
+    const writes = [
+      ['saveZoneSet', () => services.saveZoneSet({ id: 0, name: 'a', map: 'de_mirage', zones: [] })],
+      ['copyZoneSet', () => services.copyZoneSet(1, 'b')],
+      ['restoreZoneSet', () => services.restoreZoneSet(1)],
+      ['deleteZoneSet', () => services.deleteZoneSet(1)],
+      ['setActiveZoneSet', () => services.setActiveZoneSet('de_mirage', 1)],
+      ['clearActiveZoneSet', () => services.clearActiveZoneSet('de_mirage')],
+    ];
+    let want = 1;
+    for (const [name, run] of writes) {
+      await run();
+      await services.getActiveZoneSet('de_mirage');
+      want += 1;
+      assert.equal(bindings.callCount('GetActiveZoneSet'), want, `${name} flushed the read cache`);
+    }
+  } finally {
+    delete bindings.handlers.GetActiveZoneSet;
+  }
+});
+
+// A zone-set write that never touches the editor: a plugin's sets (install, enable, remove) and a
+// re-extraction's rewritten extracted sets. Go announces each committed write as
+// spectra:zone-sets-changed (platformservice.go, mappackservice.go, zoneservice.go); the binding
+// stub stands in for that backend announcement. Two halves, each pinned where it lives: the
+// wrapper's own invalidate() must flush the GetActiveZoneSet read (the event can land after the
+// call site's own refetch), and the announcement must drop activezones.js's meta cache — which
+// services.js cannot do for it, because the two modules must not import each other.
+test('installPlugin and extractAll flush the active zone set read, and the announcement drops the meta', async () => {
+  const az = await import('./activezones.js');
+  const MAP = 'de_mirage';
+  const set = {
+    id: 1,
+    name: 'set',
+    map: MAP,
+    origin: 'user',
+    zones: [{ name: 'z', label: 'Room', polygon: [[0, 0], [10, 0], [10, 10], [0, 10]] }],
+  };
+  bindings.handlers.GetActiveZoneSet = () => [set, true];
+  bindings.handlers.InstallPlugin = () => ({ manifest: { id: 'p1' }, path: '/tmp/p1', enabled: true });
+  bindings.handlers.ExtractAll = () => ({ cs2Dir: '/cs2', steps: [] });
+  try {
+    for (const [op, run] of [
+      ['installPlugin', () => services.installPlugin('/tmp/p1')],
+      ['extractAll', () => services.extractAll('/cs2')],
+    ]) {
+      services.invalidate();
+      bindings.resetCalls();
+      const read1 = services.getActiveZoneSet(MAP);
+      await read1;
+      const meta1 = await az.loadActiveZoneMeta(MAP);
+      assert.equal(bindings.callCount('GetActiveZoneSet'), 1, `${op}: one read before the write`);
+
+      await run();
+
+      // The wrapper's own flush — asserted before any announcement is fired.
+      const read2 = services.getActiveZoneSet(MAP);
+      await read2;
+      assert.equal(bindings.callCount('GetActiveZoneSet'), 2, `${op}: the wrapper flushed the read`);
+
+      // The post-commit announcement drops the meta cache and re-reads it.
+      fire('spectra:zone-sets-changed', {});
+      const meta2 = await az.loadActiveZoneMeta(MAP);
+      assert.notEqual(meta2, meta1, `${op}: the announcement dropped the active-zone meta`);
+      await meta2;
+      assert.equal(bindings.callCount('GetActiveZoneSet'), 3, `${op}: the meta re-read`);
+    }
+  } finally {
+    delete bindings.handlers.GetActiveZoneSet;
+    delete bindings.handlers.InstallPlugin;
+    delete bindings.handlers.ExtractAll;
   }
 });
 

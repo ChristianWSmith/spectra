@@ -114,6 +114,10 @@ func (s *PlatformService) InstallPlugin(sourcePath string) (PluginState, error) 
 	if err != nil {
 		return PluginState{}, err
 	}
+	// A bundle may carry zone sets (store.ReplacePluginZoneSets, committed inside
+	// Install): announce the change now that the write is back, so the frontend
+	// drops its active-zone caches (see eventZoneSetsChanged).
+	announceZoneSetsChanged(appEmit(s.app))
 	return PluginState{
 		Manifest: manifestFromPlugin(st.Manifest),
 		Path:     st.Path,
@@ -141,6 +145,9 @@ func (s *PlatformService) SetPluginEnabled(id string, enabled bool) (PluginState
 	if err != nil {
 		return PluginState{}, err
 	}
+	// Enabling writes the plugin's zone sets, disabling deletes them (both committed
+	// inside SetEnabled): announce the change post-commit, like InstallPlugin.
+	announceZoneSetsChanged(appEmit(s.app))
 	return PluginState{
 		Manifest: manifestFromPlugin(st.Manifest),
 		Path:     st.Path,
@@ -154,7 +161,13 @@ func (s *PlatformService) SetPluginEnabled(id string, enabled bool) (PluginState
 // marks the metric's dependents behind in the store.
 func (s *PlatformService) RemovePlugin(id string) error {
 	err := s.pluginManager().Remove(id)
-	return err
+	if err != nil {
+		return err
+	}
+	// Remove deletes the plugin's zone sets (committed inside Remove): announce
+	// the change post-commit, like InstallPlugin.
+	announceZoneSetsChanged(appEmit(s.app))
+	return nil
 }
 
 // manifestFromPlugin converts the loader's manifest to the service type.
