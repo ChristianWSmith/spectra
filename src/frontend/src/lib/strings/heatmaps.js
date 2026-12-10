@@ -49,6 +49,31 @@ export const heatmaps = {
   noEventRows: "{kind} has no event rows behind it — nothing to query, so the click did not open the replay",
   bboxLabel: "bbox ({x0}, {y0}) → ({x1}, {y1})",
 
+  // The region list: a drag or click on the Profile and Maps heatmaps opens the events inside the box.
+  listHint: "Drag a box to list the events inside it; a click lists its square.",
+  listTitle: "{kind} · {count} events in selection",
+  listLoading: "reading the events in this selection…",
+  listEmpty: "no events inside this selection",
+  listShowing: "showing {shown} of {total}",
+  listKindKills: "kills",
+  listKindDeaths: "deaths",
+  listKindDamage: "damage",
+  listKindKd: "kills and deaths",
+  listGrenadeThrown: "{util} thrown",
+  listGrenadeDet: "{util} detonated",
+  listDamage: "{dmg} damage",
+  listFlagHeadshot: "headshot",
+  listFlagWallbang: "wallbang",
+  listFlagSmoke: "through smoke",
+  listFlagBlind: "blind",
+  listColMatch: "Match",
+  listColRound: "Round",
+  listColTime: "Time",
+  listColWho: "Player",
+  listColWhat: "Event",
+  listColWhere: "Where",
+  listReplay: "Open the replay at this event",
+
   // Builtin panel copy.
   unitCount: "count",
 

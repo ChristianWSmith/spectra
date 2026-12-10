@@ -408,37 +408,47 @@ type eventRowStream func(visit func([]store.MatchEventRow) error) error
 // filter drops a party with no stored side, so sides are never guessed).
 func eventSample(mr store.MatchEventRow, kind string, f HeatmapFilter,
 	sideAt func(matchID int64, steamID string, round int) string) (x, y float64, ok bool) {
+	_, x, y, ok = admitEventPoint(mr, kind, f, sideAt)
+	return x, y, ok
+}
+
+// admitEventPoint is eventSample with the admitted row handed back too: the
+// event heatmap's point and the list read (GetMapHeatmapEvents) share this
+// one rule, so a listed row is exactly one the raster deposits. ok=false
+// returns a zero row.
+func admitEventPoint(mr store.MatchEventRow, kind string, f HeatmapFilter,
+	sideAt func(matchID int64, steamID string, round int) string) (row models.EventRow, x, y float64, ok bool) {
 	_, utilKind := eventHeatmapKind(kind)
 	e := mr.Row
 	if f.RoundFrom >= 0 && e.Round < f.RoundFrom {
-		return 0, 0, false
+		return models.EventRow{}, 0, 0, false
 	}
 	if f.RoundTo >= 0 && e.Round > f.RoundTo {
-		return 0, 0, false
+		return models.EventRow{}, 0, 0, false
 	}
 	// Grenade kinds: the weapon must normalize to this heatmap's stored
 	// utility kind — through models.UtilityWeaponKind, the canonical
 	// Molotov ≡ Incendiary projection (models.weapons.go), never a second
 	// weapon-name table here.
 	if utilKind != "" && models.UtilityWeaponKind(e.Weapon) != utilKind {
-		return 0, 0, false
+		return models.EventRow{}, 0, 0, false
 	}
 	party := e.Victim // deaths/damage: victim; kills: attacker position, filter on attacker
 	if kind == "kills" || utilKind != "" {
 		party = e.Attacker // grenades: both flavors filter on the thrower
 	}
 	if !f.admitsPlayer(party) {
-		return 0, 0, false
+		return models.EventRow{}, 0, 0, false
 	}
 	if f.Team != "" && sideAt(mr.MatchID, party, e.Round) != f.Team {
-		return 0, 0, false
+		return models.EventRow{}, 0, 0, false
 	}
 	px, py, pz := e.PosX, e.PosY, e.PosZ
 	if kind == "kills" && e.AttackerPosX != nil && e.AttackerPosY != nil {
 		px, py, pz = e.AttackerPosX, e.AttackerPosY, e.AttackerPosZ
 	}
 	if px == nil || py == nil {
-		return 0, 0, false
+		return models.EventRow{}, 0, 0, false
 	}
 	var zv float64
 	hasZ := pz != nil
@@ -446,9 +456,9 @@ func eventSample(mr store.MatchEventRow, kind string, f HeatmapFilter,
 		zv = *pz
 	}
 	if !f.zInBand(zv, hasZ) {
-		return 0, 0, false
+		return models.EventRow{}, 0, 0, false
 	}
-	return *px, *py, true
+	return e, *px, *py, true
 }
 
 // rasterEventStream rasters one or more event heatmap kinds over a streamed
