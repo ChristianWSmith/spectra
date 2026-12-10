@@ -2,6 +2,14 @@ import { mount } from 'svelte'
 // VS Code's icon font (bundled: Vite emits the .ttf into dist/assets and
 // rewrites the @font-face url, so the embedded build stays self-contained).
 import '@vscode/codicons/dist/codicon.css'
+// Noto Sans / Noto Sans Mono — the app's UI and monospace families,
+// bundled so rendering is identical on every platform. src/fonts.css holds
+// the @font-face rules (derived from Fontsource, woff2-only; PER-SUBSET at
+// the weights the app uses — never a package index/weight css, which would
+// pull every subset into dist). A CSS file under src/ is processed by Vite;
+// the generic tails in the font stacks stay as glyph-coverage backstop
+// (Noto has no CJK/Arabic/Hebrew/emoji).
+import './fonts.css'
 import App from './App.svelte'
 import { applyTheme, getTheme, followSystemTheme, reconcileTheme, PREF as THEME_PREF } from './lib/theme.js'
 import { getPref, systemIsDark, onSystemThemeChanged } from './lib/services.js'
@@ -28,6 +36,27 @@ applyColorblind(getColorblind())
 // CSS overrides: the cached text is applied before first paint, on top of the
 // base theme and size. The kvstore copy reconciles after mount.
 applyStoredOverrides()
+
+// Boot-time Noto load: canvas drawing (replay HUD, kill feed, chat, heatmaps)
+// measures its font before the DOM has necessarily triggered a load, so ask
+// FontFaceSet for both families up front — fire-and-forget, guarded for
+// environments without document.fonts (the headless harnesses).
+if (
+  typeof document !== 'undefined' &&
+  document.fonts &&
+  typeof document.fonts.load === 'function'
+) {
+  for (const spec of [
+    '400 16px "Noto Sans"',
+    '600 16px "Noto Sans"',
+    '700 16px "Noto Sans"',
+    '400 16px "Noto Sans Mono"',
+    '600 16px "Noto Sans Mono"',
+    '700 16px "Noto Sans Mono"',
+  ]) {
+    document.fonts.load(spec).catch(() => {})
+  }
+}
 
 mount(App, { target: document.getElementById("app") })
 

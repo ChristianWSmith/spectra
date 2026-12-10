@@ -3309,7 +3309,7 @@ test('C4 badge: inventory-driven carrier, top-right anchor, alive only, text fal
   seq = canvas.log.slice(mark);
   const label = seq.find((e) => e.op === 'fillText' && e.args[0] === 'C4');
   assert.ok(label, "without icons the tiny 'C4' label is the fallback");
-  assert.equal(label.font, 'bold 8px ui-monospace, monospace', 'small enough for the badge box');
+  assert.equal(label.font, 'bold 8px "Noto Sans Mono", monospace', 'small enough for the badge box');
   const dot2 = seq.find((e) => e.op === 'arc' && e.fillStyle === '#5aa9e6' && e.args[2] === 9);
   assert.ok(dot2, 'the carrier dot still draws');
   assert.ok(
@@ -4235,7 +4235,7 @@ test('HUD freeze line: codicon clock glyph when the font is loaded, word otherwi
   assert.equal(time.args[1], 350 + HUD_PAD + 40 + 4);
   assert.equal(
     time.font,
-    '12px ui-monospace, SFMono-Regular, Menlo, monospace',
+    '12px "Noto Sans Mono", monospace',
     'the time text keeps the plain HUD font',
   );
   r.destroy();

@@ -740,7 +740,7 @@
       ctx.stroke();
       const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length;
       const cy = pts.reduce((a, p) => a + p[1], 0) / pts.length;
-      ctx.font = '12px sans-serif';
+      ctx.font = '12px "Noto Sans", sans-serif';
       ctx.fillStyle = 'rgba(245, 247, 250, 0.95)';
       ctx.textAlign = 'center';
       ctx.fillText(z.name, cx, cy);

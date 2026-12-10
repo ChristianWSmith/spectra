@@ -128,17 +128,13 @@
      (gold opening / green trade+traded / red untraded would collide);
      light theme overrides it below. */
   --info: #b58af5;
-  --mono:
-    'SF Mono', Menlo, Monaco, 'Cascadia Code', 'Cascadia Mono', Consolas,
-    'Courier New', monospace;
+  --mono: 'Noto Sans Mono', monospace;
   --sp: 8px;
   --radius: 2px; /* VS Code control radius */
   --radius-md: 4px; /* cards, popovers, chart tiles */
   --radius-pill: 999px; /* chips, pills */
   --fs-section: 0.85rem; /* section headings (.panel h2) */
-  font-family:
-    system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
-    sans-serif;
+  font-family: 'Noto Sans', sans-serif;
   font-size: 15px; /* medium default — font-size setting (lib/fontsize.js) overrides this pre-paint: small 13 / medium 15 / large 17 */
   line-height: 1.45;
 }
@@ -1867,8 +1863,9 @@ mark {
    Sized as that widest composition — 7-char label + gaps + 44px bar +
    "reading demo 90%" + chip padding/border + cell padding — measured at
    ~219/238/257px for the small/medium/large font sizes in DejaVu Sans (the
-   widest default sans the common system-ui stacks resolve to; Noto Sans
-   ~211/229/248, Segoe UI/Arial narrower still) with ~4% headroom on top.
+   widest default sans the old system-ui stacks resolved to; the app now
+   renders Noto Sans, narrower at ~211/229/248, Segoe UI/Arial narrower
+   still) with ~4% headroom on top.
    The rem term is the text (it scales with the font-size setting); the px
    term is the fixed chrome (bar, gaps, chip padding+border, cell padding)
    that does not. Reserving the parse-time width costs nothing new — it is

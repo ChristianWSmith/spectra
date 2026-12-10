@@ -1,0 +1,210 @@
+/* fonts.css — the app's bundled text families (Noto Sans for UI text,
+   Noto Sans Mono for code/monospace), so rendering is identical on every
+   platform instead of resolving to whatever the OS provides.
+
+   DERIVED FROM FONTSOURCE — @fontsource/noto-sans@5.3.0 and
+   @fontsource/noto-sans-mono@5.3.0 (package.json dependencies; their
+   OFL-1.1 LICENSE files reach THIRD_PARTY_LICENSES.txt through
+   scripts/licenses.mjs). Each rule mirrors the package's own
+   <subset>-<weight>.css — font-family/style/display/weight and
+   unicode-range verbatim — with ONE deliberate difference: a
+   woff2-ONLY src. Fontsource's src lists .woff2 AND .woff; Vite emits
+   every url() it sees, and no shipped browser fetches .woff anymore, so
+   dropping it here keeps ~613 KB of dead weight out of dist (and out of
+   the //go:embed binary).
+
+   PER-SUBSET FILES ONLY: these are the latin/latin-ext/cyrillic subsets
+   at the weights the app actually uses (400/600/700) — importing a
+   package's index.css or bare <weight>.css would pull every subset
+   (~144 woff2, several MB) into dist. The unicode-range on each rule
+   is what makes the browser fetch only the subset a glyph needs; it is
+   copied from the package's <weight>.css, the only file that carries
+   it. The generic tails in the font stacks ('Noto Sans', sans-serif /
+   'Noto Sans Mono', monospace) stay as glyph-coverage backstop — Noto
+   has no CJK/Arabic/Hebrew/emoji, and player names, chat and map names
+   are arbitrary user text.
+
+   The families are also loaded at boot through document.fonts.load()
+   (main.js) so canvas drawing measures Noto rather than the fallback. */
+
+/* --- @fontsource/noto-sans@5.3.0 ----------------------------------------------------- */
+/* noto-sans-latin-400-normal — mirrors @fontsource/noto-sans/latin-400.css, woff2 source only */
+@font-face {
+  font-family: 'Noto Sans';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url('../node_modules/@fontsource/noto-sans/files/noto-sans-latin-400-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+
+/* noto-sans-latin-ext-400-normal — mirrors @fontsource/noto-sans/latin-ext-400.css, woff2 source only */
+@font-face {
+  font-family: 'Noto Sans';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url('../node_modules/@fontsource/noto-sans/files/noto-sans-latin-ext-400-normal.woff2') format('woff2');
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+
+/* noto-sans-cyrillic-400-normal — mirrors @fontsource/noto-sans/cyrillic-400.css, woff2 source only */
+@font-face {
+  font-family: 'Noto Sans';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url('../node_modules/@fontsource/noto-sans/files/noto-sans-cyrillic-400-normal.woff2') format('woff2');
+  unicode-range: U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116;
+}
+
+/* noto-sans-latin-600-normal — mirrors @fontsource/noto-sans/latin-600.css, woff2 source only */
+@font-face {
+  font-family: 'Noto Sans';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 600;
+  src: url('../node_modules/@fontsource/noto-sans/files/noto-sans-latin-600-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+
+/* noto-sans-latin-ext-600-normal — mirrors @fontsource/noto-sans/latin-ext-600.css, woff2 source only */
+@font-face {
+  font-family: 'Noto Sans';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 600;
+  src: url('../node_modules/@fontsource/noto-sans/files/noto-sans-latin-ext-600-normal.woff2') format('woff2');
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+
+/* noto-sans-cyrillic-600-normal — mirrors @fontsource/noto-sans/cyrillic-600.css, woff2 source only */
+@font-face {
+  font-family: 'Noto Sans';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 600;
+  src: url('../node_modules/@fontsource/noto-sans/files/noto-sans-cyrillic-600-normal.woff2') format('woff2');
+  unicode-range: U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116;
+}
+
+/* noto-sans-latin-700-normal — mirrors @fontsource/noto-sans/latin-700.css, woff2 source only */
+@font-face {
+  font-family: 'Noto Sans';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 700;
+  src: url('../node_modules/@fontsource/noto-sans/files/noto-sans-latin-700-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+
+/* noto-sans-latin-ext-700-normal — mirrors @fontsource/noto-sans/latin-ext-700.css, woff2 source only */
+@font-face {
+  font-family: 'Noto Sans';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 700;
+  src: url('../node_modules/@fontsource/noto-sans/files/noto-sans-latin-ext-700-normal.woff2') format('woff2');
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+
+/* noto-sans-cyrillic-700-normal — mirrors @fontsource/noto-sans/cyrillic-700.css, woff2 source only */
+@font-face {
+  font-family: 'Noto Sans';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 700;
+  src: url('../node_modules/@fontsource/noto-sans/files/noto-sans-cyrillic-700-normal.woff2') format('woff2');
+  unicode-range: U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116;
+}
+
+/* --- @fontsource/noto-sans-mono@5.3.0 ----------------------------------------------------- */
+/* noto-sans-mono-latin-400-normal — mirrors @fontsource/noto-sans-mono/latin-400.css, woff2 source only */
+@font-face {
+  font-family: 'Noto Sans Mono';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url('../node_modules/@fontsource/noto-sans-mono/files/noto-sans-mono-latin-400-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+
+/* noto-sans-mono-latin-ext-400-normal — mirrors @fontsource/noto-sans-mono/latin-ext-400.css, woff2 source only */
+@font-face {
+  font-family: 'Noto Sans Mono';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url('../node_modules/@fontsource/noto-sans-mono/files/noto-sans-mono-latin-ext-400-normal.woff2') format('woff2');
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+
+/* noto-sans-mono-cyrillic-400-normal — mirrors @fontsource/noto-sans-mono/cyrillic-400.css, woff2 source only */
+@font-face {
+  font-family: 'Noto Sans Mono';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url('../node_modules/@fontsource/noto-sans-mono/files/noto-sans-mono-cyrillic-400-normal.woff2') format('woff2');
+  unicode-range: U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116;
+}
+
+/* noto-sans-mono-latin-600-normal — mirrors @fontsource/noto-sans-mono/latin-600.css, woff2 source only */
+@font-face {
+  font-family: 'Noto Sans Mono';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 600;
+  src: url('../node_modules/@fontsource/noto-sans-mono/files/noto-sans-mono-latin-600-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+
+/* noto-sans-mono-latin-ext-600-normal — mirrors @fontsource/noto-sans-mono/latin-ext-600.css, woff2 source only */
+@font-face {
+  font-family: 'Noto Sans Mono';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 600;
+  src: url('../node_modules/@fontsource/noto-sans-mono/files/noto-sans-mono-latin-ext-600-normal.woff2') format('woff2');
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+
+/* noto-sans-mono-cyrillic-600-normal — mirrors @fontsource/noto-sans-mono/cyrillic-600.css, woff2 source only */
+@font-face {
+  font-family: 'Noto Sans Mono';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 600;
+  src: url('../node_modules/@fontsource/noto-sans-mono/files/noto-sans-mono-cyrillic-600-normal.woff2') format('woff2');
+  unicode-range: U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116;
+}
+
+/* noto-sans-mono-latin-700-normal — mirrors @fontsource/noto-sans-mono/latin-700.css, woff2 source only */
+@font-face {
+  font-family: 'Noto Sans Mono';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 700;
+  src: url('../node_modules/@fontsource/noto-sans-mono/files/noto-sans-mono-latin-700-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+
+/* noto-sans-mono-latin-ext-700-normal — mirrors @fontsource/noto-sans-mono/latin-ext-700.css, woff2 source only */
+@font-face {
+  font-family: 'Noto Sans Mono';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 700;
+  src: url('../node_modules/@fontsource/noto-sans-mono/files/noto-sans-mono-latin-ext-700-normal.woff2') format('woff2');
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+
+/* noto-sans-mono-cyrillic-700-normal — mirrors @fontsource/noto-sans-mono/cyrillic-700.css, woff2 source only */
+@font-face {
+  font-family: 'Noto Sans Mono';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 700;
+  src: url('../node_modules/@fontsource/noto-sans-mono/files/noto-sans-mono-cyrillic-700-normal.woff2') format('woff2');
+  unicode-range: U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116;
+}
