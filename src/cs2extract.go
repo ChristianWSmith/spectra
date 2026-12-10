@@ -10,6 +10,7 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/budget"
 	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/mappack"
+	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
 // The CS2 extraction is ONE code path: the in-app services (MapPackService,
@@ -61,8 +62,14 @@ type extractReport struct {
 	Steps  []extractStep
 	// PromoteError is set when every step succeeded but promoting the staged
 	// run into the live data root failed (the live data is rolled back to the
-	// previous good state, see stagingRun.promote).
+	// previous good state, see stagingRun.promote). Nothing was written to the
+	// database in that case.
 	PromoteError string
+	// DBError is set when the run was promoted but its database payload could
+	// not be applied. The new files are in place and the database still holds
+	// the previous rows: the run is recorded as pending (store.MarkExtractionPending)
+	// and the asset check reports the data incomplete until a run applies.
+	DBError string
 }
 
 // anyFailed reports whether any step has errors. A run with any failed step
@@ -94,12 +101,16 @@ func (r extractReport) Failed(name string) bool {
 // non-nil, receives (family, stage, done, total) from every step that emits
 // progress: map packs (extract and geometry stages), icons, sounds, weapons,
 // and the promote announcement. b is the shared work-token budget; nil runs
-// unbudgeted (the CLI passes nil).
+// unbudgeted (the CLI passes nil). st is the store the run's database payload
+// is applied to; nil is allowed only when the run delivers no database data.
 //
-// The run is staged (staging.go): every step writes into a staging root, and
-// the live data is replaced only when every step succeeded. A run with any
-// failed step leaves the previous data untouched.
-func runCS2Extraction(cs2Dir string, sel mapSelection, progress func(family, stage string, done, total int), b *budget.Budget) extractReport {
+// The run is staged (staging.go): every step writes files into a staging root
+// and collects its database payload (extractBatch) without writing it. The
+// live files are replaced only when every step succeeded; then the payload is
+// applied to the database in one transaction. A run with any failed step, or
+// a failed promote, writes nothing to the database and leaves the previous
+// data untouched.
+func runCS2Extraction(cs2Dir string, sel mapSelection, progress func(family, stage string, done, total int), b *budget.Budget, st *store.Store) extractReport {
 	sink := func(family, stage string) func(done, total int) {
 		if progress == nil {
 			return nil
@@ -121,14 +132,15 @@ func runCS2Extraction(cs2Dir string, sel mapSelection, progress func(family, sta
 		return rep
 	}
 	defer run.end()
+	batch := &extractBatch{}
 	packs, render := stepMapPacks(cs2Dir, run.staged, sel, rememberedMaps(data.MapsDir(), data.RenderGeometryDir()),
-		sink(assetFamilyMapPacks, assetStageExtract), sink(assetFamilyMapPacks, assetStagePart), b)
+		sink(assetFamilyMapPacks, assetStageExtract), sink(assetFamilyMapPacks, assetStagePart), b, batch)
 	rep.Steps = append(rep.Steps,
 		packs,
 		render,
 		stepIcons(cs2Dir, run.staged.Icons, sink(assetFamilyIcons, assetStageExtract), mappack.WithBudget(b)),
 		stepSounds(cs2Dir, run.staged.Sounds, sink(assetFamilySounds, assetStageExtract), mappack.WithBudget(b)),
-		stepWeapons(cs2Dir, sink(assetFamilyWeapons, assetStageExtract), b),
+		stepWeapons(cs2Dir, sink(assetFamilyWeapons, assetStageExtract), b, batch),
 	)
 	if rep.anyFailed() {
 		return rep
@@ -138,31 +150,39 @@ func runCS2Extraction(cs2Dir string, sel mapSelection, progress func(family, sta
 	if fn := sink(assetFamilyPromote, assetStagePromote); fn != nil {
 		fn(0, 0)
 	}
-	if err := promoteStaged(run, sink(assetFamilyPromote, assetStagePromote)); err != nil {
+	if err := promoteStaged(run); err != nil {
 		rep.PromoteError = fmt.Sprintf("extract: could not apply the new data (previous data kept): %v", err)
+		return rep
+	}
+	// The files are live. The database payload follows in one transaction; on
+	// failure the run is recorded as pending so the asset check reports it.
+	if err := applyExtraction(st, batch); err != nil {
+		rep.DBError = fmt.Sprintf("extract: the new files are in place but the database was not updated; the asset check reports the data incomplete until a run completes: %v", err)
+		if st != nil {
+			if merr := st.MarkExtractionPending(err.Error()); merr != nil {
+				rep.DBError += fmt.Sprintf(" (could not record the pending run: %v)", merr)
+			}
+		}
+	}
+	// The closing payload is the frontend's "live data changed, re-read status"
+	// signal. It follows the database apply, so a status probe made on it sees
+	// the new data (or the pending run after a failed apply).
+	if fn := sink(assetFamilyPromote, assetStagePromote); fn != nil {
+		fn(1, 1)
 	}
 	return rep
 }
 
-// promoteStaged applies every unit of the run to the live data root, then
-// emits the promote family's closing payload (1 of 1). The closing payload is
-// the frontend's "live data changed, re-read status" signal: it is emitted
-// only after promote succeeds, so a status probe made on it sees the new data.
-// A failed promote emits no closing payload (the previous data is kept).
-// sink is nil when no progress is wanted.
-func promoteStaged(run *stagingRun, sink func(done, total int)) error {
+// promoteStaged applies every unit of the run to the live data root: the
+// remembered maps are carried over first, then each unit is swapped in
+// (stagingRun.promote). A failed promote leaves the live data as it was.
+func promoteStaged(run *stagingRun) error {
 	// Remembered maps and their render geometry survive a run that no longer
 	// lists them: their live entries are carried into the staged units first.
 	if err := run.carryOver(unitMaps, unitRender); err != nil {
 		return err
 	}
-	if err := run.promote(allUnits...); err != nil {
-		return err
-	}
-	if sink != nil {
-		sink(1, 1)
-	}
-	return nil
+	return run.promote(allUnits...)
 }
 
 func notFoundStep(name string) extractStep {
@@ -186,9 +206,10 @@ type mapSelection struct {
 // inside that map's job under its budget token (mappack.WithRenderGeometry).
 // progress is the map-packs stage: one stream per completed map. part is its
 // sub-job stream, weighted and ticked once per finished part of each map.
-// It returns the two report rows: map packs, then render geometry (the
-// geometry row's Errors are the per-map geometry failures).
-func stepMapPacks(cs2Dir string, d extractDirs, sel mapSelection, remembered []string, progress, part func(done, total int), b *budget.Budget) (packs, render extractStep) {
+// Each extracted map's record is collected into batch (applied to the database
+// only after promote). It returns the two report rows: map packs, then render
+// geometry (the geometry row's Errors are the per-map geometry failures).
+func stepMapPacks(cs2Dir string, d extractDirs, sel mapSelection, remembered []string, progress, part func(done, total int), b *budget.Budget, batch *extractBatch) (packs, render extractStep) {
 	if cs2Dir == "" {
 		return notFoundStep(stepNameMapPacks), notFoundStep(stepNameRender)
 	}
@@ -217,15 +238,12 @@ func stepMapPacks(cs2Dir string, d extractDirs, sel mapSelection, remembered []s
 	packs = extractStep{Name: stepNameMapPacks, Count: len(maps), Errors: errs, Notes: notes}
 	for _, m := range maps {
 		packs.Items = append(packs.Items, m.Map)
-		// The map's pack and zones go to the store (mappack.SetMapPackSink), the same
-		// direct write the equipment prices use. A pack that cannot be saved is reported,
-		// never silently dropped; the map's previous rows are kept then.
 		if skipped := m.Record.Skipped; skipped > 0 {
 			packs.Notes = append(packs.Notes, fmt.Sprintf("%s: %d zone(s) without an outline skipped", m.Map, skipped))
 		}
-		if err := mappack.DeliverMapPack(m.Record); err != nil {
-			packs.Errors = append(packs.Errors, fmt.Sprintf("%s: pack not saved: %v", m.Map, err))
-		}
+		// The record is saved to the database after promote (applyExtraction), with
+		// the rest of the run's payload.
+		batch.packs = append(batch.packs, m.Record)
 	}
 	geoErrs, geoNotes := splitPoolFailures(geo.Errors, sel.Pool, remembered)
 	render = extractStep{Name: stepNameRender, Count: len(geo.Maps), Items: geo.Maps, Errors: geoErrs, Notes: geoNotes}
@@ -367,13 +385,20 @@ func missingPackErrors(maps []mappack.ExtractResult, errs []string, skipped []st
 	return missing, skippedNotes
 }
 
+// extractIcons and extractSounds are the install reads the icon and sound steps call. Variables
+// so a test can hand a step a fixed result without a real install.
+var (
+	extractIcons  = mappack.ExtractIcons
+	extractSounds = mappack.ExtractSounds
+)
+
 // stepIcons extracts the equipment and map icons into outDir. opts carry the
 // budget (and any test seam); progress is forwarded to mappack.WithProgress.
 func stepIcons(cs2Dir, outDir string, progress func(done, total int), opts ...mappack.ExtractOption) extractStep {
 	if cs2Dir == "" {
 		return notFoundStep(stepNameIcons)
 	}
-	names, errs, err := mappack.ExtractIcons(cs2Dir, outDir,
+	names, errs, err := extractIcons(cs2Dir, outDir,
 		append([]mappack.ExtractOption{mappack.WithProgress(progress)}, opts...)...)
 	if err != nil {
 		errs = append([]string{err.Error()}, errs...)
@@ -386,7 +411,7 @@ func stepSounds(cs2Dir, outDir string, progress func(done, total int), opts ...m
 	if cs2Dir == "" {
 		return notFoundStep(stepNameSounds)
 	}
-	names, errs, err := mappack.ExtractSounds(cs2Dir, outDir,
+	names, errs, err := extractSounds(cs2Dir, outDir,
 		append([]mappack.ExtractOption{mappack.WithProgress(progress)}, opts...)...)
 	if err != nil {
 		errs = append([]string{err.Error()}, errs...)
@@ -394,24 +419,30 @@ func stepSounds(cs2Dir, outDir string, progress func(done, total int), opts ...m
 	return extractStep{Name: stepNameSounds, Count: len(names), Items: names, Errors: errs}
 }
 
-// stepWeapons writes the CS2 weapon data (the weapons table and the equipment
-// prices) from the CS2 install. It takes the shared "weapons" budget token like
-// icons and sounds do. The step is one unit: progress announces it with (0, 1)
-// before the read and closes it with (1, 1) once the data is delivered. A failed
-// step reports no closing call.
-func stepWeapons(cs2Dir string, progress func(done, total int), b *budget.Budget) extractStep {
+// extractWeaponData is the weapon read the step calls. A variable so a test can
+// hand the step a payload without a real install.
+var extractWeaponData = mappack.ExtractWeaponData
+
+// stepWeapons reads the CS2 weapon data (the weapon stats and the equipment
+// prices) from the CS2 install into batch; the database write happens after
+// promote. It takes the shared "weapons" budget token like icons and sounds do.
+// The step is one unit: progress announces it with (0, 1) before the read and
+// closes it with (1, 1) once the data is read. A failed step reports no closing
+// call and leaves batch without weapon data.
+func stepWeapons(cs2Dir string, progress func(done, total int), b *budget.Budget, batch *extractBatch) extractStep {
 	if cs2Dir == "" {
 		return notFoundStep(stepNameWeapons)
 	}
 	if progress != nil {
 		progress(0, 1)
 	}
-	n, err := mappack.ExtractWeaponData(cs2Dir, mappack.WithBudget(b))
+	wd, err := extractWeaponData(cs2Dir, mappack.WithBudget(b))
 	if err != nil {
 		return extractStep{Name: stepNameWeapons, Errors: []string{err.Error()}}
 	}
+	batch.weapons = &wd
 	if progress != nil {
 		progress(1, 1)
 	}
-	return extractStep{Name: stepNameWeapons, Count: n}
+	return extractStep{Name: stepNameWeapons, Count: len(wd.Stats)}
 }

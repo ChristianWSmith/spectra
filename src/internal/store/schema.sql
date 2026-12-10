@@ -3152,6 +3152,15 @@ CREATE TABLE IF NOT EXISTS map_zone_selection (
 -- the map's extracted zone set (zone_sets). Rolling release: re-extraction replaces the row in
 -- place, there are no versions. The /api/mappack meta.json is assembled from this row plus the
 -- extracted zone set.
+-- A promoted extraction run whose database payload (map packs, zones, weapon stats, prices) could not be
+-- applied. At most one row (id = 1). The asset check reports the data incomplete while it exists; the
+-- next run that applies its payload clears it (store.ApplyExtraction).
+CREATE TABLE IF NOT EXISTS extraction_pending (
+	id INTEGER PRIMARY KEY CHECK (id = 1),
+	reason TEXT NOT NULL DEFAULT '',
+	marked_at TIMESTAMP NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS map_packs (
 	map TEXT PRIMARY KEY,
 	radar TEXT NOT NULL,

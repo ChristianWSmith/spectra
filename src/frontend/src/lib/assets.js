@@ -204,6 +204,9 @@ export async function extractAllAssets({ dir = '', onProgress = () => {} } = {})
   const notes = [...(by['map packs']?.notes || []), ...(by['render geometry']?.notes || [])];
   const promoteError = (report && report.promoteError) || '';
   if (promoteError) failed.push(promoteError);
+  // The run's database update (applied after the files are promoted) failed: show it like a promote failure.
+  const dbError = (report && report.dbError) || '';
+  if (dbError) failed.push(dbError);
   const msg = stepsDone && !failed.length ? S.common.cs2ReadDone : '';
   const error = failed.length
     ? `${failed.join('; ')}.`

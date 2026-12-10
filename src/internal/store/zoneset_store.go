@@ -330,8 +330,22 @@ func (s *Store) UpsertExtractedZoneSet(mapName string, zones []models.Zone) (int
 		return 0, fmt.Errorf("couldn't save the extracted zones: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	id, err := upsertExtractedZoneSetTx(tx, mapName, zones)
+	if err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, fmt.Errorf("couldn't save the extracted zones: %w", err)
+	}
+	return id, nil
+}
+
+// upsertExtractedZoneSetTx is UpsertExtractedZoneSet inside the caller's transaction (the
+// extraction batch). The map's name is checked by the caller.
+func upsertExtractedZoneSetTx(tx *sql.Tx, mapName string, zones []models.Zone) (int64, error) {
 	now := time.Now()
 	var id int64
+	var err error
 	err = tx.QueryRow(`SELECT id FROM zone_sets WHERE map = ? AND origin = 'extracted'`, mapName).Scan(&id)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
@@ -354,9 +368,6 @@ func (s *Store) UpsertExtractedZoneSet(mapName string, zones []models.Zone) (int
 	}
 	if err := replaceZones(tx, id, zones); err != nil {
 		return 0, err
-	}
-	if err := tx.Commit(); err != nil {
-		return 0, fmt.Errorf("couldn't save the extracted zones: %w", err)
 	}
 	return id, nil
 }

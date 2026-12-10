@@ -10,32 +10,6 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
-// mapPackSink returns the extraction-side pack delivery: a map's pack record written into the
-// store, the map_packs row replaced in place and the map's extracted zone set replaced with the
-// record's zones (store.UpsertExtractedZoneSet). Each write is its own transaction; a failure of
-// either is returned, and the caller reports it for that map.
-func mapPackSink(st *store.Store) func(rec mappack.PackRecord) error {
-	return func(rec mappack.PackRecord) error {
-		if err := st.UpsertMapPack(rec.Pack); err != nil {
-			return err
-		}
-		_, err := st.UpsertExtractedZoneSet(rec.Pack.Map, rec.Zones)
-		return err
-	}
-}
-
-// weaponStatsSink returns the extraction-side weapon data delivery: the stats replace the weapons
-// table in one transaction (store.ReplaceWeaponFacts), so the table holds exactly this run's data.
-func weaponStatsSink(st *store.Store) func(map[string]data.WeaponStats) error {
-	return func(stats map[string]data.WeaponStats) error {
-		facts := make([]store.WeaponFact, 0, len(stats))
-		for key, s := range stats {
-			facts = append(facts, store.WeaponFact{Key: key, MaxRunSpeed: float64(s.MaxRunSpeed), MoveInaccuracy: float64(s.MoveInaccuracy)})
-		}
-		return st.ReplaceWeaponFacts(facts)
-	}
-}
-
 // backfillLegacyFiles is the one startup import of the data that used to live in JSON files. A map
 // directory with a legacy meta.json is read ONCE: its pack row is written when the map has none, and
 // its extracted zone set when the map has none. The file is removed only after every write it
@@ -101,7 +75,7 @@ func importLegacyWeapons(st *store.Store, path string) error {
 	if err != nil {
 		return err
 	}
-	if err := weaponStatsSink(st)(stats); err != nil {
+	if err := st.ReplaceWeaponFacts(weaponFacts(stats)); err != nil {
 		return err
 	}
 	return os.Remove(path)

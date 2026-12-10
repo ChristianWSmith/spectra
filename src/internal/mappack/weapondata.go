@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
-	"sync"
 
 	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/models"
@@ -78,62 +77,6 @@ func equipmentPricesFromTree(root map[string]any) (map[string]int, error) {
 		return nil, fmt.Errorf("weapons: no %s on any loadout item", weaponKeyPrice)
 	}
 	return out, nil
-}
-
-// priceSink receives ONE weapon job's freshly decoded equipment price set
-// (canonical id → m_nPrice) at job completion. It is registered ONCE from
-// the composition root (equipmentPriceSink in weaponjob.go, wired by
-// main.go for the GUI and cli_extract.go for `spectra -extract`) and
-// delivers into the store's equipment_prices table — THE single source of
-// truth for every price reader (GetAnalysisInput, PricesAvailable,
-// GetEquipmentCatalog). There is deliberately no price FILE: extraction is
-// the only path prices ever arrive on, and the store's bump-on-diff
-// write (SetEquipmentPrices) is the price-change invalidation.
-//
-// A nil sink means prices can never land, so delivery fails loudly — the
-// old file writer swallowed every error (`if …; err == nil`), which is how
-// an extraction could "succeed" while the loadout editor stayed blocked.
-var (
-	priceSinkMu sync.Mutex
-	priceSink   func(map[string]int) error
-)
-
-// SetEquipmentPriceSink registers the price sink and returns the previous
-// one (nil when none) so a caller or a test can restore it.
-func SetEquipmentPriceSink(fn func(map[string]int) error) func(map[string]int) error {
-	priceSinkMu.Lock()
-	defer priceSinkMu.Unlock()
-	prev := priceSink
-	priceSink = fn
-	return prev
-}
-
-// deliverEquipmentPrices hands one extracted price set to the registered
-// sink. No registered sink is an error, never a silent skip.
-func deliverEquipmentPrices(prices map[string]int) error {
-	priceSinkMu.Lock()
-	sink := priceSink
-	priceSinkMu.Unlock()
-	if sink == nil {
-		return fmt.Errorf("equipment prices: no price sink registered (wire SetEquipmentPriceSink where the store is opened)")
-	}
-	return sink(prices)
-}
-
-// extractEquipmentPrices decodes the price set from the already-decoded
-// weapons tree and delivers it through the sink. Both failures surface:
-// a decode miss (no m_nPrice anywhere — the game's layout changed) and a
-// delivery failure (the store write) each return an error, so the weapon
-// step reports them instead of continuing without prices.
-func extractEquipmentPrices(root map[string]any) error {
-	prices, err := equipmentPricesFromTree(root)
-	if err != nil {
-		return err
-	}
-	if err := deliverEquipmentPrices(prices); err != nil {
-		return fmt.Errorf("equipment prices: %w", err)
-	}
-	return nil
 }
 
 // weaponStatsFromTree picks the concrete weapon entries out of the decoded
@@ -210,47 +153,22 @@ func firstNumber(v any) (float64, bool) {
 	return 0, false
 }
 
-// weaponStatsSinkMu and weaponStatsSink hold the registered weapon stats sink (the
-// composition root wires the store writer, like the price sink). A nil sink is an
-// error: the stats must land, never be silently dropped.
-var (
-	weaponStatsSinkMu sync.Mutex
-	weaponStatsSink   func(map[string]data.WeaponStats) error
-)
-
-// SetWeaponStatsSink registers the weapon stats sink and returns the previous one
-// (nil when none) so a caller or a test can restore it.
-func SetWeaponStatsSink(fn func(map[string]data.WeaponStats) error) func(map[string]data.WeaponStats) error {
-	weaponStatsSinkMu.Lock()
-	defer weaponStatsSinkMu.Unlock()
-	prev := weaponStatsSink
-	weaponStatsSink = fn
-	return prev
+// WeaponData is one weapon extraction's result: the weapon stats (weapons table) and the
+// equipment prices (equipment_prices). The extraction does not write them; the caller
+// delivers them into the database after the run's files are promoted (the extraction's
+// batch apply in package main).
+type WeaponData struct {
+	Stats  map[string]data.WeaponStats
+	Prices map[string]int
 }
 
-// deliverWeaponStats hands one extracted stats set to the registered sink.
-func deliverWeaponStats(stats map[string]data.WeaponStats) error {
-	weaponStatsSinkMu.Lock()
-	sink := weaponStatsSink
-	weaponStatsSinkMu.Unlock()
-	if sink == nil {
-		return fmt.Errorf("weapons: no weapon stats sink registered (wire SetWeaponStatsSink where the store is opened)")
-	}
-	return sink(stats)
-}
-
-// ExtractWeaponData reads the weapon stats AND the equipment prices from
-// the CS2 install: ONE VPK read and ONE KV3 decode feed both, so this is
-// one extraction step, never a second decoder. The stats are DELIVERED to
-// the registered weapon stats sink (SetWeaponStatsSink), which writes the
-// store's weapons table directly — there is no weapons.json. The prices are
-// DELIVERED to the registered price sink (SetEquipmentPriceSink) the same way.
-// Both a decode failure and a delivery failure fail the step (returned,
-// reported in the extraction output): an extraction that cannot make its data
-// land must be visible, never a silent skip. opts.WithBudget takes the shared
-// "weapons" work token for the run, the same pool the icon and sound jobs draw
-// from (acquireSharedToken). It returns the number of weapons delivered.
-func ExtractWeaponData(cs2Dir string, opts ...ExtractOption) (int, error) {
+// ExtractWeaponData reads the weapon stats AND the equipment prices from the CS2 install:
+// ONE VPK read and ONE KV3 decode feed both, so this is one extraction step, never a second
+// decoder. A decode failure (the game's layout changed, or no entry carries the value) fails
+// the step; nothing is returned for the caller to deliver in that case. opts.WithBudget takes
+// the shared "weapons" work token for the run, the same pool the icon and sound jobs draw
+// from (acquireSharedToken).
+func ExtractWeaponData(cs2Dir string, opts ...ExtractOption) (WeaponData, error) {
 	extractMu.Lock()
 	defer extractMu.Unlock()
 	var cfg extractConfig
@@ -261,21 +179,15 @@ func ExtractWeaponData(cs2Dir string, opts ...ExtractOption) (int, error) {
 	defer release()
 	root, err := weaponsRoot(cs2Dir)
 	if err != nil {
-		return 0, err
+		return WeaponData{}, err
 	}
 	stats, err := weaponStatsFromTree(root)
 	if err != nil {
-		return 0, err
+		return WeaponData{}, err
 	}
-	// The price set rides the same decode and crosses into the store HERE,
-	// before any file is touched: a price failure fails the step (and thus
-	// the whole staged run) instead of promoting an extraction that left
-	// the thresholds unvalued.
-	if err := extractEquipmentPrices(root); err != nil {
-		return 0, err
+	prices, err := equipmentPricesFromTree(root)
+	if err != nil {
+		return WeaponData{}, err
 	}
-	if err := deliverWeaponStats(stats); err != nil {
-		return 0, fmt.Errorf("weapons: save: %w", err)
-	}
-	return len(stats), nil
+	return WeaponData{Stats: stats, Prices: prices}, nil
 }

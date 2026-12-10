@@ -69,7 +69,7 @@ func TestRunProgressAnnouncesEveryStep(t *testing.T) {
 			progress := func(family, stage string, done, total int) {
 				got = append(got, progressCall{family, stage, done, total})
 			}
-			runCS2Extraction(t.TempDir(), testSelection, progress, nil)
+			runCS2Extraction(t.TempDir(), testSelection, progress, nil, nil)
 
 			if len(got) == 0 {
 				t.Fatal("no progress payloads at all")

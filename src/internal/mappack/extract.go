@@ -72,7 +72,7 @@ type ExtractResult struct {
 	Map  string `json:"map"`
 	File string `json:"file"` // radar.png path
 	// Record is the map's pack record (the manifest and its zones): the caller
-	// delivers it to the store through DeliverMapPack. Not part of the JSON.
+	// the caller writes it to the store after promote (extractBatch, extractdb.go). Not part of the JSON.
 	Record PackRecord `json:"-"`
 }
 
