@@ -369,6 +369,7 @@ export { HEAT_CORE_KINDS, HEAT_GRENADE_DET_KINDS, HEAT_GRENADE_THROW_KINDS, heat
 export { DEATH_STOPS, HEAT_STOPS, rampCss, signedRampCss } from './heatramp.js';
 export { loadMapPack } from './components/mapxform.js';
 export { zoneOutlines } from './components/zonefootprint.js';
+export { loadActiveZoneMeta } from './activezones.js';
 export { runWork } from './workstate.svelte.js';
 export { LAST_TICK, entryLoopSpanAround } from './nav.js';
 export { KILL_TAG_DIST_DEF, KILL_TAG_KIND_TITLES } from './definitions.js';

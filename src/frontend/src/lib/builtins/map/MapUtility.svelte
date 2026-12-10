@@ -5,7 +5,7 @@
   // context, rounds, teams and roster, so its rows, replay links and zones are the match log's own.
   // The kind and thrower filters are shared by every block.
   import {
-    S, fill, PendingDot, EmptyNote, whileCurrent, roundsOf, rosterOf, namesOf, zoneAt, loadMapPack,
+    S, fill, PendingDot, EmptyNote, whileCurrent, roundsOf, rosterOf, namesOf, zoneAt, subscribeActiveZones,
     throwsByKey, fmtDate, fmtPatch, openMatch, validMapId, matchPageSql, pageOf, matchOf, SQL_UTIL_BATCH,
     SQL_THROWS_BATCH, SQL_ROUNDS_BATCH, SQL_TEAMS_BATCH, SQL_ROSTER_BATCH, withIds, splitByMatch,
     playersOfPage, openKeyOf, openRoundsOf, MAP_PAGE_SIZE, logRowOf, tickRateOf,
@@ -18,7 +18,7 @@
   let blocks = $state([]); // loaded matches, newest first: the head, the reads and the throws of each
   let hasMore = $state(false);
   let loading = $state(false);
-  let pack = $state(null); // the map pack: its meta names the zones
+  let meta = $state(null); // the map's ACTIVE zone set as zone meta (subscribeActiveZones): it names the zones
   let filt = $state({ kindOff: [], throwerF: '' });
   let openKeys = $state([]); // expanded rounds, as "matchId:round"
   // The current load's liveness (whileCurrent): a page that lands after the map changed is dropped.
@@ -58,7 +58,7 @@
     };
   }
 
-  // The map's first page, and its pack, when the map changes. Everything resets with the map.
+  // The map's first page when the map changes. Everything resets with the map.
   $effect(() =>
     whileCurrent((isCurrent) => {
       isLive = isCurrent;
@@ -66,12 +66,8 @@
       blocks = [];
       hasMore = false;
       openKeys = [];
-      pack = null;
       loading = false;
       if (!map) return;
-      loadMapPack(map).then((p) => {
-        if (isCurrent()) pack = p;
-      });
       loading = true;
       readPage(map, null, isCurrent)
         .then((res) => {
@@ -88,6 +84,16 @@
         });
     }),
   );
+
+  // The map's active zone set names the zones; it follows the zone-set editor's changes.
+  $effect(() => {
+    const map = mapId;
+    meta = null;
+    if (!map) return undefined;
+    return subscribeActiveZones(map, (m) => {
+      meta = m;
+    });
+  });
 
   // Load more: the next page, after the last loaded match. One page is in flight at a time.
   function loadMore() {
@@ -110,7 +116,6 @@
       });
   }
 
-  const meta = $derived(pack ? pack.meta : null);
   const players = $derived(playersOfPage(blocks));
   // Each block's display shape: its names, its tick rate and its rows with the throw and the zones.
   const view = $derived(

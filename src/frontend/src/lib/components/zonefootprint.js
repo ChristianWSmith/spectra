@@ -1,10 +1,11 @@
 import { unionRects, unionPieces, convexMinus, convexContains, isConvex, areaOf, centroidOf, pointInConvex } from './zoneunion.js';
 
-// Zone outlines for the radar overlay. Each extracted map pack carries its
-// named zones (meta.places); the extractor writes each zone's XY footprint
-// (internal/mappack PlaneFootprint: the convex hull of the zone's volume
-// projected onto the radar plane). This module only reads those values and
-// states what the pack can show: it never derives or invents a zone.
+// Zone outlines for the radar overlay. The zones are the map's ACTIVE zone set,
+// converted to meta.places by components/zoneset.js (withActiveZones): an
+// extracted set carries each zone's XY footprint (the convex hull of the zone's
+// volume projected onto the radar plane); a user or plugin zone carries its
+// polygon and optional height bounds. This module only reads those values and
+// never derives or invents a zone.
 //
 // Status (what the zone layer can say about this pack):
 //   'ok'        — at least one zone has a footprint to draw.
@@ -40,6 +41,9 @@ export function zoneOutlines(meta) {
       cy: c[1],
       cz: isFiniteN(c[2]) ? c[2] : null,
       poly,
+      volume: Array.isArray(p.planes) && p.planes.length > 0,
+      zMin: isFiniteN(p.zMin) ? p.zMin : null,
+      zMax: isFiniteN(p.zMax) ? p.zMax : null,
     });
   }
   let status = 'ok';
@@ -81,7 +85,9 @@ function hullBoxVolume(planes) {
 const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
-// placeZones: the named places with a footprint, each with its hull planes (or none) and size.
+// placeZones: the named places with a footprint, each with its hull planes (or none), its size, and
+// its height bounds zRange ([zMin, zMax] when both are set, else null; a planeless zone's bounds are
+// checked against a known z, as models.ZoneAt does).
 function placeZones(meta) {
   if (!meta || typeof meta !== 'object') return [];
   if (zoneCache.has(meta)) return zoneCache.get(meta);
@@ -102,6 +108,7 @@ function placeZones(meta) {
       poly,
       planes,
       size: planes.length ? hullBoxVolume(planes) : Math.abs(areaOf(poly)),
+      zRange: isFiniteN(p.zMin) && isFiniteN(p.zMax) ? [p.zMin, p.zMax] : null,
     });
   }
   zoneCache.set(meta, out);
@@ -119,7 +126,7 @@ export function zoneAt(meta, x, y, z) {
   for (const zn of zones) {
     const inside = p3
       ? zn.planes.length > 0 && zn.planes.every((q) => q[0] * x + q[1] * y + q[2] * pz <= q[3] + PLANE_EPS)
-      : pointInConvex(zn.poly, [x, y]);
+      : inOutline(zn.poly, [x, y]) && (!has3 || !zn.zRange || (z >= zn.zRange[0] && z <= zn.zRange[1]));
     if (inside && (!best || zn.size < best.size)) best = zn;
   }
   if (best) return best.label;
@@ -136,13 +143,17 @@ export function zoneAt(meta, x, y, z) {
   return near ? near.label : null;
 }
 
-// zonesInBand keeps the zones whose centroid lies in a floor's world-Z band
-// ([zMin, zMax], from the pack's layers[]). A layer without a band, or a zone
-// without a Z, is not filtered out: the band only hides zones it can place
-// on another floor.
+// zonesInBand keeps the zones on a floor's world-Z band ([zMin, zMax], from the
+// layer). A zone with planes is banded by its centroid Z. A planeless zone with
+// both height bounds is banded by the overlap of [zMin, zMax] with the band.
+// A layer without a band, or a zone it cannot place (no Z), is not filtered out:
+// the band only hides zones it can place on another floor.
 export function zonesInBand(zones, zMin, zMax) {
   if (!isFiniteN(zMin) || !isFiniteN(zMax)) return zones;
-  return zones.filter((z) => z.cz === null || (z.cz >= zMin && z.cz <= zMax));
+  return zones.filter((z) => {
+    if (!z.volume && isFiniteN(z.zMin) && isFiniteN(z.zMax)) return z.zMin <= zMax && z.zMax >= zMin;
+    return z.cz === null || (z.cz >= zMin && z.cz <= zMax);
+  });
 }
 
 // groupZones groups zones by place name, then splits each name into clusters
@@ -545,6 +556,12 @@ function segDist([px, py], [ax, ay], [bx, by]) {
   const len = dx * dx + dy * dy;
   const t = len ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len)) : 0;
   return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+}
+
+// inOutline: whether a point lies in an XY outline. A convex outline (either winding) uses the
+// edge half-plane test; any other uses even-odd, as models.ZoneAt (containsXY) does.
+function inOutline(poly, pt) {
+  return isConvex(poly) ? pointInConvex(poly, pt) : inPoly(pt, poly);
 }
 
 // inPoly: even-odd point-in-outline test (any simple outline, convex or not).

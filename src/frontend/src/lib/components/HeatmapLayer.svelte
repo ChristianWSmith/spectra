@@ -57,6 +57,8 @@
     // over the radar, filtered to the live floor's Z band. Off by default,
     // so every other user of this layer paints exactly as before.
     showZones = false,
+    // The map's active zone set as zone meta (HeatmapCard, via subscribeActiveZones); its zones are drawn.
+    zoneMeta = null,
     // Region drill callback: (bbox, value, source) — `source` is 'drag'
     // (the drawn world rect, queried as-is) or 'cell' (the clicked cell,
     // which the view expands by grid.pad). See Heatmaps.onRegion.
@@ -124,11 +126,11 @@
   });
   const eff = $derived(xf || fb);
   // The live floor's final zone shapes (zonefootprint.js: grouped, stretched,
-  // overlap-trimmed, holes). Cached per map pack and floor band, so a card
-  // mount or a floor change is a lookup. Empty for a pack with no zone geometry.
+  // overlap-trimmed, holes), from the map's active zone set. Cached per map and
+  // floor band, so a card mount or a floor change is a lookup. Empty for a map with no zones.
   const zoneGroups = $derived(
-    pack && pack.meta
-      ? finalZoneGroups(pack.base, pack.meta, liveLayer ? liveLayer.zMin : null, liveLayer ? liveLayer.zMax : null)
+    zoneMeta
+      ? finalZoneGroups('zones:' + map, zoneMeta, liveLayer ? liveLayer.zMin : null, liveLayer ? liveLayer.zMax : null)
       : [],
   );
   // Image space (canvas W/H + the image + click mapping) follows the LIVE

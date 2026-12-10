@@ -10,6 +10,7 @@
   import { errText } from '../services.js';
   import { fitRadar } from '../fitradar.js';
   import { loadMapPack } from './mapxform.js';
+import { subscribeActiveZones } from '../activezones.js';
   import { zoneOutlines } from './zonefootprint.js';
   import ErrorBanner from './ErrorBanner.svelte';
   import HeatmapLayer from './HeatmapLayer.svelte';
@@ -110,12 +111,14 @@
   let showZones = $state(true);
   let pack = $state(null);
   let packTried = $state(false); // pack load attempt finished (ok or failed)
-  const zoneInfo = $derived(zoneOutlines(pack && pack.meta));
+  // The map's ACTIVE zone set as zone meta (subscribeActiveZones): the zones come from the set, never the pack.
+  let zoneMeta = $state(null);
+  const zoneInfo = $derived(zoneOutlines(zoneMeta));
   // The kills ramp the canvas and the legend both draw: the colorblind ramp in the mode.
   const cb = $derived(colorblindOn());
   const killsRamp = $derived(cb ? HEAT_STOPS_CB : HEAT_STOPS);
   const zoneNote = $derived.by(() => {
-    if (!showZones || !pack || !pack.meta) return '';
+    if (!showZones || !zoneMeta) return '';
     if (zoneInfo.status === 'reextract') return S.fill(S.heatmaps.zonesReextract, { map });
     if (zoneInfo.status === 'missing') return S.fill(S.heatmaps.zonesMissing, { map });
     return '';
@@ -166,6 +169,15 @@
       });
     }),
   );
+
+  $effect(() => {
+    const m = showMap ? map : '';
+    zoneMeta = null;
+    if (!m) return undefined;
+    return subscribeActiveZones(m, (meta) => {
+      zoneMeta = meta;
+    });
+  });
 
   $effect(() => () => {
     if (navTimer) clearTimeout(navTimer);
@@ -539,6 +551,7 @@
     <HeatmapLayer
       {map}
       {pack}
+      {zoneMeta}
       {grid}
       onRegion={onRegionClick}
       region={!!onRegion}
