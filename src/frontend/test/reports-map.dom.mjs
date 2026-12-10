@@ -97,11 +97,11 @@ async function mountMap() {
 viewstate.resetViewState();
 const r = await mountMap();
 
-console.log('A. the tab strip lists Overview, XvY, Heatmaps and Reports, in that order');
+console.log('A. the tab strip lists Overview, Economy, XvY, Heatmaps and Reports, in that order');
 {
   const labels = tabs(r);
-  check('the four tabs render in the view order',
-    JSON.stringify(labels) === JSON.stringify(['Overview', 'XvY', 'Heatmaps', 'Reports']),
+  check('the five tabs render in the view order',
+    JSON.stringify(labels) === JSON.stringify(['Overview', 'Economy', 'XvY', 'Heatmaps', 'Reports']),
     JSON.stringify(labels));
   check('Reports is the last tab', labels.at(-1) === 'Reports', JSON.stringify(labels));
   check('Overview is the tab shown first',
@@ -120,10 +120,10 @@ console.log('B. the Reports tab offers only map templates and gates Save on the 
   check('the tile carries its scope and origin chips',
     tiles.length === 1 && [...tiles[0].querySelectorAll('.chip')].map((c) => c.textContent.trim()).join(',') === 'map,builtin',
     tiles.length ? [...tiles[0].querySelectorAll('.chip')].map((c) => c.textContent.trim()).join(',') : 'no tile');
-  check('the target names this map', r.textContent.includes('Report target: this map.'),
+  check('the note names this map as what the report covers', r.textContent.includes('This report covers this map.'),
     r.textContent.slice(0, 200));
   const btn = saveBtn(r);
-  check('Save is enabled: the page map is the target', !!btn && btn.disabled === false,
+  check('Save is enabled: the page map is what the report covers', !!btn && btn.disabled === false,
     btn ? `disabled=${btn.disabled}` : 'no save button');
 }
 
