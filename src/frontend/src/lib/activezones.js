@@ -1,0 +1,60 @@
+// The map's ACTIVE zone set, for every zone consumer (throw log, heatmap outlines, map utility,
+// user-component helpers). The set comes from the database (services.getActiveZoneSet); the
+// extracted map pack's meta.places are never read for zones.
+//
+// Reads are cached per map until the zone sets change. A change is announced by
+// notifyZoneSetsChanged(): the zone-set editor (and any other writer of zone sets or the map's
+// active choice) calls it after a successful write, and every subscribed view re-reads.
+import { getActiveZoneSet, invalidate } from './services.js';
+import { withActiveZones } from './components/zoneset.js';
+
+const metaCache = new Map(); // map name -> Promise<meta>
+const listeners = new Set();
+
+// loadActiveZoneMeta resolves the map's active zone set as a zone meta ({ places }, see
+// components/zoneset.js). A map with no active set resolves to an empty meta (no zones).
+export function loadActiveZoneMeta(map) {
+  if (!map) return Promise.resolve(withActiveZones(null, null));
+  let p = metaCache.get(map);
+  if (!p) {
+    p = getActiveZoneSet(map).then((set) => withActiveZones(null, set));
+    metaCache.set(map, p);
+    p.catch(() => {
+      if (metaCache.get(map) === p) metaCache.delete(map);
+    });
+  }
+  return p;
+}
+
+// subscribeActiveZones calls fn with the map's active zone meta now, and again after every zone-set
+// change, until the returned unsubscribe runs. On a failed read fn gets null (no zones). Stale
+// reads (a superseded request) are dropped.
+export function subscribeActiveZones(map, fn) {
+  let live = true;
+  let latest = 0;
+  const load = () => {
+    const seq = ++latest;
+    loadActiveZoneMeta(map).then(
+      (meta) => {
+        if (live && seq === latest) fn(meta);
+      },
+      () => {
+        if (live && seq === latest) fn(null);
+      },
+    );
+  };
+  load();
+  listeners.add(load);
+  return () => {
+    live = false;
+    listeners.delete(load);
+  };
+}
+
+// notifyZoneSetsChanged: call after any zone-set write or active-choice change. Drops the cached
+// reads (including the drainer's read cache) and re-reads every subscribed map.
+export function notifyZoneSetsChanged() {
+  metaCache.clear();
+  invalidate();
+  for (const fn of [...listeners]) fn();
+}

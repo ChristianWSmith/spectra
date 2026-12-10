@@ -250,3 +250,4 @@ export const ComponentService = {
   SetPlacements: rec('SetPlacements'),
   ResetPlacements: rec('ResetPlacements'),
 };
+

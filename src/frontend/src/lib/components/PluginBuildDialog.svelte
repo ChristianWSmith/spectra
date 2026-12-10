@@ -23,7 +23,7 @@
   import Dialog from './Dialog.svelte';
   import ErrorBanner from './ErrorBanner.svelte';
   import TokenSelect from './TokenSelect.svelte';
-  import { listMetrics, listReportTemplates, listComponents, buildPluginBundle, errText } from '../services.js';
+  import { listMetrics, listReportTemplates, listComponents, listUserZoneSets, buildPluginBundle, errText } from '../services.js';
   import { saveText } from '../save.js';
   import { bundleFileName } from '../bundlename.js';
   import * as S from '../strings/index.js';
@@ -39,9 +39,11 @@
   let tplItems = $state([]);
   let metricItems = $state([]);
   let componentItems = $state([]);
+  let zoneSetItems = $state([]);
   let tplSel = $state([]); // picked template ids (render order)
   let metricSel = $state([]); // picked metric ids (render order)
   let componentSel = $state([]); // picked component names (render order)
+  let zoneSetSel = $state([]); // picked zone set names (render order)
   let loadError = $state('');
   let error = $state('');
   let busy = $state(false);
@@ -57,6 +59,7 @@
     tplSel = [];
     metricSel = [];
     componentSel = [];
+    zoneSetSel = [];
     error = '';
     loadError = '';
     load();
@@ -68,7 +71,7 @@
   // alert carries it and the empty-state notes stay hidden.
   async function load() {
     const gen = ++loadGen;
-    const [t, m, c] = await Promise.allSettled([listReportTemplates(), listMetrics(), listComponents()]);
+    const [t, m, c, z] = await Promise.allSettled([listReportTemplates(), listMetrics(), listComponents(), listUserZoneSets()]);
     if (gen !== loadGen || !open) return; // superseded by a newer open
     if (t.status === 'fulfilled') {
       tplItems = (t.value || [])
@@ -85,7 +88,10 @@
         .filter((x) => x.origin === 'user')
         .map((x) => ({ id: x.name, label: x.name, row: x }));
     }
-    const failed = [t, m, c].find((r) => r.status === 'rejected');
+    if (z.status === 'fulfilled') {
+      zoneSetItems = (z.value || []).map((x) => ({ id: x.name, label: `${x.name} (${x.map})`, row: x }));
+    }
+    const failed = [t, m, c, z].find((r) => r.status === 'rejected');
     loadError = failed ? errText(failed.reason) : '';
   }
 
@@ -96,6 +102,7 @@
   const tplTokens = $derived(tplItems.filter((it) => tplSel.includes(it.id)));
   const metricTokens = $derived(metricItems.filter((it) => metricSel.includes(it.id)));
   const componentTokens = $derived(componentItems.filter((it) => componentSel.includes(it.id)));
+  const zoneSetTokens = $derived(zoneSetItems.filter((it) => zoneSetSel.includes(it.id)));
 
   function addTpl(it) {
     if (!tplSel.includes(it.id)) tplSel = [...tplSel, it.id];
@@ -115,13 +122,21 @@
   function removeComponent(id) {
     componentSel = componentSel.filter((x) => x !== id);
   }
+  function addZoneSet(it) {
+    if (!zoneSetSel.includes(it.id)) zoneSetSel = [...zoneSetSel, it.id];
+  }
+  function removeZoneSet(id) {
+    zoneSetSel = zoneSetSel.filter((x) => x !== id);
+  }
 
   // Save gating: a name AND at least one pick. A nameless or empty
   // bundle has nothing to share — the server would still compose it, but
   // the dialog never offers a pointless file (owner asked for the choice:
   // name + content wins over name-only).
   const canSave = $derived(
-    name.trim() !== '' && (tplSel.length > 0 || metricSel.length > 0 || componentSel.length > 0) && !busy,
+    name.trim() !== '' &&
+      (tplSel.length > 0 || metricSel.length > 0 || componentSel.length > 0 || zoneSetSel.length > 0) &&
+      !busy,
   );
 
   async function save() {
@@ -129,7 +144,7 @@
     busy = true;
     error = '';
     try {
-      const text = await buildPluginBundle(name.trim(), version.trim(), metricSel, tplSel, componentSel);
+      const text = await buildPluginBundle(name.trim(), version.trim(), metricSel, tplSel, componentSel, zoneSetSel);
       // The native save dialog defaults to <id>-<version>.json (the
       // bundle's own id and version, e.g. myplugin-1.0.0.json). A picked
       // location (a non-empty path) means the file was written — the
@@ -228,6 +243,22 @@
     />
     {#if !loadError && componentItems.length === 0}
       <span class="muted bp-empty" role="status">{S.settings.buildNoComponents}</span>
+    {/if}
+  </div>
+  <div class="bp-field">
+    <label class="field-label" for="bp-zonesets">{S.settings.buildZoneSetsLabel}</label>
+    <TokenSelect
+      id="bp-zonesets"
+      items={zoneSetItems}
+      text={itemText}
+      tokens={zoneSetTokens}
+      placeholder={S.settings.buildZoneSetsPlaceholder}
+      ariaLabel={S.settings.buildZoneSetsAria}
+      onselect={addZoneSet}
+      onremove={removeZoneSet}
+    />
+    {#if !loadError && zoneSetItems.length === 0}
+      <span class="muted bp-empty" role="status">{S.settings.buildNoZoneSets}</span>
     {/if}
   </div>
   {#if error}

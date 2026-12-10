@@ -635,7 +635,7 @@ func renderTemplateDoc(st *store.Store, tpl report.Template, matchID int64, stea
 // through errText. version defaults to 1.0.0. hash stays EMPTY on purpose:
 // a single file hashes to its own bytes, so a pin it carried could never
 // match ComputeBundleHash and every install would fail on a mismatch.
-func (s *PlatformService) BuildPluginBundle(name, version string, metricIDs []int64, templateIDs []string, componentNames []string) (string, error) {
+func (s *PlatformService) BuildPluginBundle(name, version string, metricIDs []int64, templateIDs []string, componentNames []string, zoneSetNames []string) (string, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return "", fmt.Errorf("a plugin needs a name")
@@ -731,6 +731,39 @@ func (s *PlatformService) BuildPluginBundle(name, version string, metricIDs []in
 			return "", fmt.Errorf("only your own components can go into a plugin (built-in and plugin components stay with their source)")
 		}
 		man.Components = append(man.Components, plugin.ComponentDef{Name: row.Name, Source: row.Source})
+	}
+
+	// Zone sets are chosen by name (names are unique across every set). Only your own user sets go in:
+	// an extracted set ships with the game's data and a plugin set belongs to the plugin that supplies it.
+	if len(zoneSetNames) > 0 {
+		userSets, err := s.st.ListZoneSets("", []string{"user"})
+		if err != nil {
+			return "", fmt.Errorf("couldn't load the zone sets: %w", err)
+		}
+		seenSets := map[string]bool{}
+		for _, zn := range zoneSetNames {
+			zn = strings.TrimSpace(zn)
+			if zn == "" || seenSets[zn] {
+				continue
+			}
+			seenSets[zn] = true
+			var id int64
+			var found bool
+			for _, us := range userSets {
+				if us.Name == zn {
+					id, found = us.ID, true
+					break
+				}
+			}
+			if !found {
+				return "", fmt.Errorf("no zone set named %q in your library (only your own zone sets can go into a plugin)", zn)
+			}
+			set, err := s.st.GetZoneSet(id)
+			if err != nil {
+				return "", fmt.Errorf("couldn't load the zone set %q: %w", zn, err)
+			}
+			man.ZoneSets = append(man.ZoneSets, plugin.ZoneSetDef{Name: set.Name, Map: set.Map, Zones: set.Zones})
+		}
 	}
 
 	// The metrics gate — the same pass plugin.Manager.Install runs on an

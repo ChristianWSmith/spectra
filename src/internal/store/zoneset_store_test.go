@@ -1,6 +1,7 @@
 package store
 
 import (
+	"encoding/json"
 	"errors"
 	"math"
 	"strings"
@@ -209,5 +210,100 @@ func TestZoneSetPlanesRoundTrip(t *testing.T) {
 	}
 	if got.ZMin == nil || got.ZMax == nil || *got.ZMin != 0 || *got.ZMax != 64 {
 		t.Fatalf("z bounds lost: %+v", got)
+	}
+}
+
+// TestZoneSetHullValidation: a user set's planes and centroid are checked before the save. A
+// malformed hull (non-finite, zero normal, too many planes, non-finite centroid or height) is
+// refused, so none of it reaches models.ZoneAt.
+func TestZoneSetHullValidation(t *testing.T) {
+	inf := math.Inf(1)
+	many := make([][4]float64, maxZonePlanes+1)
+	for i := range many {
+		many[i] = [4]float64{1, 0, 0, 1}
+	}
+	cen := [3]float64{5, 5, 5}
+	badCen := [3]float64{5, math.NaN(), 5}
+	cases := map[string]models.Zone{
+		"plane NaN":        {Name: "z", Polygon: squareZone("z").Polygon, Planes: [][4]float64{{1, 0, 0, math.NaN()}}},
+		"plane Inf normal": {Name: "z", Polygon: squareZone("z").Polygon, Planes: [][4]float64{{inf, 0, 0, 1}}},
+		"zero normal":      {Name: "z", Polygon: squareZone("z").Polygon, Planes: [][4]float64{{0, 0, 0, 1}}},
+		"too many planes":  {Name: "z", Polygon: squareZone("z").Polygon, Planes: many},
+		"centroid NaN":     {Name: "z", Polygon: squareZone("z").Polygon, Centroid: &badCen},
+		"zMin Inf":         {Name: "z", Polygon: squareZone("z").Polygon, ZMin: &inf},
+	}
+	s := openMem(t)
+	for name, zn := range cases {
+		if _, err := s.SaveUserZoneSet(models.ZoneSet{Name: "n", Map: "de_mirage", Zones: []models.Zone{zn}}); err == nil {
+			t.Errorf("%s: saved, want refused", name)
+		}
+	}
+	ok := squareZone("ok")
+	ok.Planes = [][4]float64{{1, 0, 0, 10}, {-1, 0, 0, 0}, {0, 1, 0, 10}, {0, -1, 0, 0}, {0, 0, 1, 64}, {0, 0, -1, 0}}
+	ok.Centroid = &cen
+	if _, err := s.SaveUserZoneSet(models.ZoneSet{Name: "good", Map: "de_mirage", Zones: []models.Zone{ok}}); err != nil {
+		t.Fatalf("well-formed hull refused: %v", err)
+	}
+}
+
+// TestCopyExtractedKeepsHull: copying an extracted set keeps its planes and centroid, so the copy
+// resolves a point exactly as the extracted set does.
+func TestCopyExtractedKeepsHull(t *testing.T) {
+	s := openMem(t)
+	cen := [3]float64{5, 5, 32}
+	zmin, zmax := 0.0, 64.0
+	zn := models.Zone{Name: "P", Polygon: squareZone("P").Polygon, ZMin: &zmin, ZMax: &zmax,
+		Planes:   [][4]float64{{1, 0, 0, 10}, {-1, 0, 0, 0}, {0, 1, 0, 10}, {0, -1, 0, 0}, {0, 0, 1, 64}, {0, 0, -1, 0}},
+		Centroid: &cen}
+	id, err := s.UpsertExtractedZoneSet("de_mirage", []models.Zone{zn})
+	if err != nil {
+		t.Fatalf("extract: %v", err)
+	}
+	cp, err := s.CopyZoneSet(id, "my copy")
+	if err != nil {
+		t.Fatalf("copy: %v", err)
+	}
+	got := cp.Zones[0]
+	if len(got.Planes) != 6 || got.Centroid == nil || *got.Centroid != cen {
+		t.Fatalf("copy lost its hull: %+v", got)
+	}
+	z := 32.0
+	for _, pt := range [][2]float64{{5, 5}, {50, 50}} {
+		a, okA := models.ZoneAt(mustZones(t, s, id), pt[0], pt[1], &z)
+		b, okB := models.ZoneAt(cp.Zones, pt[0], pt[1], &z)
+		if a != b || okA != okB {
+			t.Errorf("point %v: extracted (%d,%v) vs copy (%d,%v)", pt, a, okA, b, okB)
+		}
+	}
+}
+
+func mustZones(t *testing.T, s *Store, id int64) []models.Zone {
+	t.Helper()
+	set, err := s.GetZoneSet(id)
+	if err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	return set.Zones
+}
+
+// TestZoneSetJSONShapeRefused: a zone decoded from JSON whose plane or centroid is the wrong length
+// is refused on save, not zero-padded into a plane that passes.
+func TestZoneSetJSONShapeRefused(t *testing.T) {
+	var zn models.Zone
+	raw := `{"name":"z","polygon":[[0,0],[10,0],[10,10],[0,10]],"planes":[[1,0,0]]}`
+	if err := json.Unmarshal([]byte(raw), &zn); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	s := openMem(t)
+	if _, err := s.SaveUserZoneSet(models.ZoneSet{Name: "short", Map: "de_mirage", Zones: []models.Zone{zn}}); err == nil {
+		t.Fatal("short plane saved, want refused")
+	}
+	var ok models.Zone
+	raw = `{"name":"z","polygon":[[0,0],[10,0],[10,10],[0,10]],"planes":[[1,0,0,10],[-1,0,0,0],[0,1,0,10],[0,-1,0,0],[0,0,1,64],[0,0,-1,0]],"centroid":[5,5,32]}`
+	if err := json.Unmarshal([]byte(raw), &ok); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if _, err := s.SaveUserZoneSet(models.ZoneSet{Name: "whole", Map: "de_mirage", Zones: []models.Zone{ok}}); err != nil {
+		t.Fatalf("well-formed JSON zone refused: %v", err)
 	}
 }

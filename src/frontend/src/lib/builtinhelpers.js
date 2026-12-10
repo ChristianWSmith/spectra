@@ -22,6 +22,7 @@ export { chartToken, colorblindOn } from './chartcolors.svelte.js';
 export { teamBarItemStyle } from './chartcolors.js';
 export { zoneOutlines } from './components/zonefootprint.js';
 export { zoneAt } from './components/zonefootprint.js';
+export { loadActiveZoneMeta, subscribeActiveZones } from './activezones.js';
 export { copyText } from './clipboard.js';
 export { parseThrow, throwChips, dirGlyph, setposCommand, throwKey, utilKindOfWeapon, logRowOf } from './throwfacts.js';
 export { MAP_PAGE_SIZE, validMapId, matchPageSql, pageOf, matchOf, SQL_UTIL_BATCH, SQL_THROWS_BATCH, SQL_ROUNDS_BATCH, SQL_TEAMS_BATCH, SQL_ROSTER_BATCH, withIds, splitByMatch, playersOfPage, openKeyOf, openRoundsOf } from './builtins/map/maputility.js';

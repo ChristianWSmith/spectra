@@ -145,8 +145,8 @@ export function utilRow(r) {
 }
 
 // logRowOf is one throw-log row: the utilRow fields, the paired throw's contract (from throwMap, by
-// throwKey; null when unpaired) and the zone names of the throw and the detonation. meta is the map
-// pack's meta and zone is its zoneAt (components/zonefootprint.js); with no meta the zones stay null.
+// throwKey; null when unpaired) and the zone names of the throw and the detonation. meta is the map's
+// active zone meta (activezones.js) and zone is its zoneAt (components/zonefootprint.js); with no meta the zones stay null.
 export function logRowOf(raw, throwMap, meta, zone) {
   const row = utilRow(raw);
   const t = throwMap && row.throwTick > 0 ? throwMap.get(throwKey(row.throwTick, row.thrower, row.kind)) || null : null;

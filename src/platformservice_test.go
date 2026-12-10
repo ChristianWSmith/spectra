@@ -564,7 +564,7 @@ func TestBuildPluginBundle(t *testing.T) {
 
 	// Happy path: an empty version lands on the default, the id derives
 	// from the name, both selections are inlined, and hash stays empty.
-	out, err := svc.BuildPluginBundle("My Plugin", "", []int64{m.ID}, []string{tpl.ID}, nil)
+	out, err := svc.BuildPluginBundle("My Plugin", "", []int64{m.ID}, []string{tpl.ID}, nil, nil)
 	if err != nil {
 		t.Fatalf("BuildPluginBundle: %v", err)
 	}
@@ -631,7 +631,7 @@ func TestBuildPluginBundle(t *testing.T) {
 		{"Fine", "", []int64{999999}, nil, "no metric with that id"},
 		{"Fine", "", []int64{firstBuiltinMetricID(t, st)}, nil, "only your own metrics"},
 	} {
-		if _, err := svc.BuildPluginBundle(bad.name, bad.version, bad.metricIDs, bad.templateIDs, nil); err == nil {
+		if _, err := svc.BuildPluginBundle(bad.name, bad.version, bad.metricIDs, bad.templateIDs, nil, nil); err == nil {
 			t.Errorf("BuildPluginBundle(%q, %v) succeeded, want %q", bad.name, bad.metricIDs, bad.want)
 		} else if !strings.Contains(err.Error(), bad.want) {
 			t.Errorf("BuildPluginBundle(%q) error = %q, want it to mention %q", bad.name, err, bad.want)
@@ -647,11 +647,11 @@ func TestBuildPluginBundle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SaveMetricWithDeps(bad expr): %v", err)
 	}
-	if _, err := svc.BuildPluginBundle("Fine", "", []int64{badRow.ID}, nil, nil); err == nil {
+	if _, err := svc.BuildPluginBundle("Fine", "", []int64{badRow.ID}, nil, nil, nil); err == nil {
 		t.Fatal("a bundle with an engine-invalid expression succeeded")
 	}
 	// An unknown template id is refused the same way.
-	if _, err := svc.BuildPluginBundle("Fine", "", nil, []string{"no-such-template"}, nil); err == nil {
+	if _, err := svc.BuildPluginBundle("Fine", "", nil, []string{"no-such-template"}, nil, nil); err == nil {
 		t.Fatal("a bundle naming no stored template succeeded")
 	}
 	// The unknown-scope gate: stored rows are CHECK-constrained to their
@@ -783,7 +783,7 @@ func TestBundleSharedGate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SaveMetric(user copy of career_adr): %v", err)
 	}
-	out, err := svc.BuildPluginBundle("Career Copy", "", []int64{copyRow.ID}, nil, nil)
+	out, err := svc.BuildPluginBundle("Career Copy", "", []int64{copyRow.ID}, nil, nil, nil)
 	if err != nil {
 		t.Fatalf("BuildPluginBundle(user copy of career_adr): %v", err)
 	}
@@ -808,7 +808,7 @@ func TestBundleSharedGate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SaveMetric(macro): %v", err)
 	}
-	out, err = svc.BuildPluginBundle("Macro Plugin", "", []int64{macro.ID}, nil, nil)
+	out, err = svc.BuildPluginBundle("Macro Plugin", "", []int64{macro.ID}, nil, nil, nil)
 	if err != nil {
 		t.Fatalf("BuildPluginBundle(macro metric): %v", err)
 	}
@@ -833,12 +833,12 @@ func TestBundleSharedGate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SaveMetric(chain_top): %v", err)
 	}
-	_, err = svc.BuildPluginBundle("Chain", "", []int64{top.ID}, nil, nil)
+	_, err = svc.BuildPluginBundle("Chain", "", []int64{top.ID}, nil, nil, nil)
 	if err == nil || !strings.Contains(err.Error(), `reads metric "chain_base"`) ||
 		!strings.Contains(err.Error(), "include that metric in the plugin") {
 		t.Fatalf("BuildPluginBundle(top without base) = %v, want the include-that-metric message", err)
 	}
-	out, err = svc.BuildPluginBundle("Chain", "", []int64{top.ID, base.ID}, nil, nil)
+	out, err = svc.BuildPluginBundle("Chain", "", []int64{top.ID, base.ID}, nil, nil, nil)
 	if err != nil {
 		t.Fatalf("BuildPluginBundle(top with base): %v", err)
 	}

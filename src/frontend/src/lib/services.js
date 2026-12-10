@@ -900,6 +900,15 @@ export function getCareerHeatmap(steamId, window, map, side, kind, filter) {
     ),
   );
 }
+// getActiveZoneSet is the map's ACTIVE zone set (ZoneService.GetActiveZoneSet): the set the map
+// uses (the user's choice, else the extracted set), or null when it has none. Drainer-routed (map
+// unit, like getMapHeatmap). Reads go through activezones.js (loadActiveZoneMeta), which is the only
+// caller; a zone-set write calls notifyZoneSetsChanged there, which also flushes this read.
+export function getActiveZoneSet(mapName) {
+  return recordIn(`map:${mapName}`, 'GetActiveZoneSet', [mapName], {}, () => ZoneService.GetActiveZoneSet(mapName)).then(
+    ([set, ok]) => (ok ? set : null),
+  );
+}
 // getMapHeatmap is the Maps pillar's raster: one official map's events (or presence)
 // pooled over ALL its ready matches, no window (MapService.GetMapHeatmap). side is
 // all|t|ct. Wrapped in runWork('heatmap') and drainer-routed (map unit) like
@@ -1666,11 +1675,17 @@ export function renderReportDraft(scope, body, matchId, steamId) {
 // returns the exact JSON text to hand to saveText. It reads the stored metrics and
 // templates, so it goes through the drainer's uncached library read (nothing is
 // kept once it settles): a build always sees the current rows.
-export function buildPluginBundle(name, version, metricIDs, templateIDs, componentNames) {
-  const args = { name, version, metricIDs: metricIDs || [], templateIDs: templateIDs || [], componentNames: componentNames || [] };
+export function buildPluginBundle(name, version, metricIDs, templateIDs, componentNames, zoneSetNames) {
+  const args = { name, version, metricIDs: metricIDs || [], templateIDs: templateIDs || [], componentNames: componentNames || [], zoneSetNames: zoneSetNames || [] };
   return metricValues.readRecordIn('library', 'BuildPluginBundle', args, () =>
-    PlatformService.BuildPluginBundle(name, version, args.metricIDs, args.templateIDs, args.componentNames),
+    PlatformService.BuildPluginBundle(name, version, args.metricIDs, args.templateIDs, args.componentNames, args.zoneSetNames),
   );
+}
+
+// The user's own zone sets the Build-plugin dialog offers (summaries; the zones are inlined
+// server-side by buildPluginBundle). Read like listComponents: the dialog re-reads on every open.
+export function listUserZoneSets() {
+  return metricValues.readRecordIn('library', 'ListZoneSets', {}, () => ZoneService.ListZoneSets('', 'user'));
 }
 
 // --- MapPackService -----------------------------------------------------------
