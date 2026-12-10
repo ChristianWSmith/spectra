@@ -1,7 +1,8 @@
 // metricslive.svelte.js — the metric-progress wiring a panel mounts, once.
 //
 // Every panel that reads stored metrics needs the same three things: the live
-// sweep progress (so a metric that is being computed shows its bar and stage),
+// metric progress feed (so a metric that is being computed shows its bar and
+// stage — no Go code emits that feed today, services.js),
 // a reload counter bumped whenever a metric finishes (so the panel re-reads),
 // and the progress lookups its StatusChips take. liveMetrics() is that wiring.
 // Call it once from a component's top level: it registers two effects, and

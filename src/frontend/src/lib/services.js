@@ -66,16 +66,17 @@ export function errText(e) {
 //   spectra:job-progress    - parse/store progress (data lands mid-stream)
 //   spectra:files-dropped   - import kickoff (its own events may lag the
 //                             call site's refetch)
-//   spectra:metric-done     - the metric sweep's DATA change (stored
+//   spectra:metric-done     - the metric DATA change (stored
 //                             metric_values rows were replaced — design
-//                             §5's flush, the listener beside
-//                             analysis-done: one listener set, no second
-//                             cache)
+//                             §5's flush; no Go code emits it today —
+//                             the metric sweep is gone, metriccompute.go
+//                             — so the entry waits with the listener set)
 // The progress-only exceptions: spectra:asset-progress (Settings' CS2-asset
 // extraction), spectra:heatmap-progress (Heatmaps' generate),
 // spectra:analysis-progress (a re-run's start note) and
-// spectra:metric-progress (the sweep's k/N — it changes no row; the rows
-// land at metric-done) change no row — they are NOT in the listener list
+// spectra:metric-progress (the metric k/N feed — it changes no row; the
+// rows would land at metric-done; no Go code emits it today either)
+// change no row — they are NOT in the listener list
 // below and never flush; each reaches only its own chip.
 // Mutating wrappers (deleteMatch/importPaths/reprocess/setAnalysisConfig)
 // also invalidate on success: DeleteMatch emits no event at all, and the
@@ -1109,7 +1110,7 @@ export function deleteMetric(id) {
   });
 }
 // setMetricEnabled turns a metric on or off (a disabled metric is stored, never computed). Enabling
-// schedules a sweep on the service side, so the state feed picks it up after this resolves.
+// marks the metric behind in the store; nothing is computed here, so the next read works it out.
 export function setMetricEnabled(id, enabled) {
   return MetricsService.SetMetricEnabled(id, enabled).then((r) => {
     invalidate();
@@ -1152,13 +1153,13 @@ export function validateExpr(expr) {
 
 // --- Stored metric values + compute state (design §5) ----------------------
 // THE canonical reads: fresh stored rows only (the store applies the
-// same behind predicate the sweep selects with, so a stale row never
+// same behind predicate the state reads spell, so a stale row never
 // leaves it), canonical metric order, DTO exactly
 // {metricId, subjectKey, dim, value, valueKey} — no stamp field exists to render.
 // Read-cached through the SAME cachedRead as every other read here
 // (keyed (method, args), flushed by the spectra:* listeners above —
-// metric-done joins them precisely because these rows are what it
-// replaces). metricIDs = the view's pin/checkbox set (empty = every
+// metric-done joins them for the stored rows it would replace, though no
+// Go code emits it today). metricIDs = the view's pin/checkbox set (empty = every
 // metric). Match grain vs career grain: steamID "" reads the whole
 // career bucket (the value slot's unit coverage + Builder's
 // all-players preview), non-empty narrows to one player.
@@ -1326,8 +1327,9 @@ export function getPlayerRefs(matchID) {
 // getMetricComputeState is DELIBERATELY NOT cached (design §5): the
 // transient processing/failed words live in Go memory and change
 // without a data event — a cache would serve them stale. Every view
-// refetches it on mount and on spectra:metric-done (the completion
-// that moved fresh/behind), which is exactly when it changes.
+// refetches it on mount; spectra:metric-done would be the other moment,
+// but no Go code emits it (the metric sweep is gone), so a state change
+// is seen on the view's next read.
 export function getMetricComputeState() {
   return metricValues.readRecordIn('library', 'GetMetricComputeState', {}, () => MetricsService.GetMetricComputeState());
 }
@@ -1345,7 +1347,7 @@ export function getMetricStates(scope, id, owner = LIVE_OWNER) {
 // popup: the saved metrics with a statement running right now (never
 // cached — a run starts and ends without a data event), and the user's
 // cancel of one of them. A cancelled metric keeps no values and is held
-// until it is saved again (Go side: metrics.SweepResult.Cancelled).
+// until it is saved again (Go side: the cancel hold, metriccompute.go).
 export function listRunningMetrics() {
   return metricValues.readRecordIn('library', 'ListRunningMetrics', {}, () => MetricsService.ListRunningMetrics());
 }
@@ -1355,15 +1357,17 @@ export function cancelMetric(id) {
 
 // --- Metric compute progress store -----------------------------------------
 // spectra:metric-progress {metricId, stage, done, total} — the ONE feed
-// of the sweep's honest k/N (throttled 100 ms Go-side; progress-only,
-// so it never flushes the read cache above). Mirrors the jobProgress
-// store: keyed by metricId, subscribed by every value slot so a cell
-// flips to processing the moment a sweep starts on its metric (and its
-// bar quantifies when the feed carries done/total). Cleared on
-// spectra:metric-done — the sweep is over, the refetch carries the
-// outcome. Listeners register lazily on the first subscription
-// (services.js is a singleton; nothing subscribes before a view
-// mounts).
+// of a metric run's honest k/N (progress-only, so it never flushes the
+// read cache above). Mirrors the jobProgress store: keyed by metricId,
+// subscribed by every value slot so a cell flips to processing the
+// moment a run starts on its metric (and its bar quantifies when the
+// feed carries done/total). Cleared on spectra:metric-done — the run is
+// over, the refetch carries the outcome. NO GO CODE EMITS EITHER EVENT
+// TODAY: the sweep, its scheduler and its progress events are gone
+// (metriccompute.go) and a value is worked out inside a read, so the
+// store stays empty until an emitter returns. Listeners register lazily
+// on the first subscription (services.js is a singleton; nothing
+// subscribes before a view mounts).
 const metricProgress = new Map(); // metricId -> {metricId, stage, done, total}
 const metricProgressSubs = new Set();
 let metricProgressOn = false;
@@ -1603,10 +1607,9 @@ export function choosePluginFile() { return PlatformService.ChoosePluginFile(); 
 // so the wrapper must flush the read cache on SUCCESS — otherwise
 // listMetrics/listMetricsPage serve the pre-mutation promise and a
 // re-enabled plugin's metrics appear as ghosts (or new ones never show)
-// until an unrelated flush. Go schedules the metrics recompute sweep for
-// these ops (platformservice.go's afterPluginOp), but its
-// spectra:metric-done lands later — and only when the sweep attempts
-// work — so it cannot cover the definition-list change; this
+// until an unrelated flush. Go marks a plugin op's metric dependents
+// behind in the store (platformservice.go), but nothing emits an event
+// for that, so it cannot cover the definition-list change; this
 // invalidate() closes that window. The flush is the FULL invalidate();
 // a rejected op changes nothing and does not flush.
 // A plugin's components store their source, and their references come from the save gate (which
