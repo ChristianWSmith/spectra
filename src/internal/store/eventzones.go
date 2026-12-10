@@ -171,11 +171,19 @@ func (s *Store) RefreshZoneLinksForRead(q string) error {
 
 // statementZoneMatchIDs is the match filter of a statement that reads the
 // zone-event linkages: every positive integer named by `match_id = <n>` or
-// `match_id IN (<n>, …)`, in textual order and deduplicated. It answers nil
-// when the statement never names event_zones (the identifier scan mirrors
-// validateStoredValueRead's token-level spelling: a table name is an
-// identifier, bare or quoted, never data) or names no match literal — both
-// mean "refresh nothing".
+// `match_id IN (<n>, …)`, by the matches table's own primary key
+// (`<alias>.id = <n>` / `id = <n>` when that alias — or the bare name — is
+// bound to `matches` in the statement's FROM/JOIN list, the idiomatic join
+// shape), in textual order and deduplicated. It answers nil when the statement
+// never names event_zones (the identifier scan mirrors validateStoredValueRead's
+// token-level spelling: a table name is an identifier, bare or quoted, never
+// data) or names no match literal — both mean "refresh nothing".
+//
+// Detection is deliberately token-level, not SQL parsing: shapes the tokens
+// cannot see (BETWEEN, `<>`, an equality to a subquery, a parenthesized
+// column) name no match here — the known misses pinned in
+// zone_read_refresh_test.go. A false positive costs only a needless re-link
+// check, never wrong rows, so the alias rule errs toward recognizing.
 func statementZoneMatchIDs(q string) []int64 {
 	toks, err := lexSQL(q)
 	if err != nil {
@@ -193,6 +201,60 @@ func statementZoneMatchIDs(q string) []int64 {
 	}
 	if !touchesZones {
 		return nil
+	}
+	identAt := func(i int) (string, bool) {
+		if i < 0 || i >= len(toks) || toks[i].kind != 'i' {
+			return "", false
+		}
+		return strings.ToLower(strings.Trim(toks[i].text, `"`)), true
+	}
+	// An identifier right after `matches` that is one of these is a clause, not
+	// an alias: the table is un-aliased (`FROM matches WHERE …`).
+	afterTable := map[string]bool{
+		"where": true, "on": true, "join": true, "left": true, "right": true,
+		"inner": true, "outer": true, "cross": true, "full": true, "natural": true,
+		"using": true, "order": true, "group": true, "having": true, "limit": true,
+		"offset": true, "union": true, "intersect": true, "except": true,
+		"set": true, "values": true, "select": true, "as": true, "with": true,
+		"window": true, "returning": true, "when": true, "then": true,
+		"else": true, "end": true, "from": true,
+	}
+	// The FROM/JOIN pass: which aliases are bound to `matches`, and whether the
+	// statement joins it at all (which is what makes a bare `id = <n>` name a
+	// match).
+	matchesAliases := map[string]bool{}
+	matchesPresent := false
+	for i := range toks {
+		kw, ok := identAt(i)
+		if !ok || (kw != "from" && kw != "join") {
+			continue
+		}
+		j := i + 1
+		if tbl, ok := identAt(j); !ok || tbl != "matches" {
+			continue
+		}
+		matchesPresent = true
+		j++
+		if as, ok := identAt(j); ok && as == "as" {
+			j++
+		}
+		if alias, ok := identAt(j); ok && !afterTable[alias] {
+			matchesAliases[alias] = true
+		}
+	}
+	// idNamesMatches reports whether the identifier at i is the matches
+	// table's `id` column: qualified by a matches alias (or the table name
+	// itself), or bare with matches in the FROM/JOIN list.
+	idNamesMatches := func(i int) bool {
+		if i < 0 || i >= len(toks) || toks[i].kind != 'i' ||
+			strings.ToLower(strings.Trim(toks[i].text, `"`)) != "id" {
+			return false
+		}
+		if i >= 2 && toks[i-1].text == "." {
+			qn, ok := identAt(i - 2)
+			return ok && (qn == "matches" || matchesAliases[qn])
+		}
+		return matchesPresent
 	}
 	var (
 		out  []int64
@@ -220,13 +282,28 @@ func statementZoneMatchIDs(q string) []int64 {
 	}
 	for i := range toks {
 		if n, ok := numAt(i); ok && i+2 < len(toks) && toks[i+1].text == "=" {
-			// The mirror form `<n> = match_id` / `<n> = alias.match_id`.
+			// The mirror form `<n> = match_id` / `<n> = alias.match_id` /
+			// `<n> = alias.id` (a matches-bound primary key).
 			j := i + 2
-			if matchIDAt(j) || (j+2 < len(toks) && toks[j].kind == 'i' && toks[j+1].text == "." && matchIDAt(j+2)) {
+			switch {
+			case matchIDAt(j):
+				add(n)
+			case j+2 < len(toks) && toks[j].kind == 'i' && toks[j+1].text == "." &&
+				(matchIDAt(j+2) || idNamesMatches(j+2)):
+				add(n)
+			case idNamesMatches(j):
 				add(n)
 			}
 		}
 		if !matchIDAt(i) || i+2 >= len(toks) {
+			// `<alias>.id = <n>` / `id = <n>` — the matches primary key the
+			// idiomatic join filters on (`JOIN matches m ON m.id = z.match_id
+			// WHERE m.id = 42`).
+			if idNamesMatches(i) && i+2 < len(toks) && toks[i+1].text == "=" {
+				if n, ok := numAt(i + 2); ok {
+					add(n)
+				}
+			}
 			continue
 		}
 		// `match_id = <n>` (an optional `alias .` before it is irrelevant)
