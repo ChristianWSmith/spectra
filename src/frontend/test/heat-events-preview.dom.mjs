@@ -1,0 +1,131 @@
+// jsdom driver for HeatEventsPreview: the popup a drag or click on a Profile or Maps heatmap
+// opens. Pins the rows (kill feed and throw-log shapes), the truncation chip, the empty,
+// loading and error states, and that a row's replay button opens the replay at its tick,
+// following the attacker. The spectra handle is a stub that records navigations.
+//
+// jsdom is intentionally not a project dependency; from frontend/ run:
+//   npm i --no-save jsdom
+//   node --conditions browser test/heat-events-preview.dom.mjs
+import './compile-worker-node.mjs';
+import { registerHooks } from 'node:module';
+import { copyClosure } from './copy-closure.mjs';
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier === 'svelte' || specifier.startsWith('svelte/')) {
+      return nextResolve(specifier, { ...context, conditions: ['browser', ...(context.conditions || [])] });
+    }
+    return nextResolve(specifier, context);
+  },
+});
+
+const { JSDOM } = await import('jsdom');
+const { compile } = await import('svelte/compiler');
+const { readFileSync, writeFileSync, mkdirSync } = await import('node:fs');
+const { join } = await import('node:path');
+const { pathToFileURL } = await import('node:url');
+
+const dom = new JSDOM('<!doctype html><html><body></body></html>', { pretendToBeVisual: true, url: 'http://localhost/' });
+for (const k of ['window', 'document', 'navigator', 'HTMLElement', 'HTMLInputElement', 'HTMLButtonElement',
+  'Element', 'Node', 'Text', 'Comment', 'DocumentFragment', 'getComputedStyle', 'CustomEvent', 'Event',
+  'KeyboardEvent', 'MouseEvent', 'MutationObserver']) {
+  if (!(k in dom.window)) continue;
+  try {
+    globalThis[k] = dom.window[k];
+  } catch {
+    Object.defineProperty(globalThis, k, { value: dom.window[k], configurable: true, writable: true });
+  }
+}
+globalThis.window = dom.window;
+globalThis.document = dom.window.document;
+globalThis.navigator = dom.window.navigator;
+
+let failures = 0;
+const errors = [];
+process.on('uncaughtException', (e) => {
+  errors.push(e);
+  console.error('UNCAUGHT: ' + (e && e.stack ? e.stack : e));
+});
+process.on('unhandledRejection', (e) => {
+  errors.push(e);
+  console.error('REJECTION: ' + (e && e.stack ? e.stack : e));
+});
+const check = (name, ok, detail = '') => {
+  console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : ` — ${detail}`}`);
+  if (!ok) failures++;
+};
+
+// The spectra stub: navigate records the hash the replay opens.
+const navigated = [];
+globalThis.__spectra = { navigate: (h) => navigated.push(h), report: () => {}, track: (p) => p };
+
+const dir = join('.dom-cache', 'heat-events-preview');
+mkdirSync(join(dir, 'components'), { recursive: true });
+copyClosure({ dir, entries: ['components/HeatEventsPreview.svelte', 'throwfacts.js', 'strings/index.js'] });
+writeFileSync(
+  join(dir, 'harness.js'),
+  compile(readFileSync('test/heat-events-preview.harness.svelte', 'utf8'), {
+    filename: 'heat-events-preview.harness.svelte',
+    generate: 'client',
+  }).js.code,
+);
+
+const { mount, flushSync } = await import('svelte');
+const mod = await import(pathToFileURL(join(dir, 'harness.js')).href);
+const target = document.createElement('div');
+document.body.appendChild(target);
+mount(mod.default, { target });
+const sleep = (ms = 40) => new Promise((r) => setTimeout(r, ms));
+const set = async (p) => {
+  globalThis.__setProps(p);
+  flushSync();
+  await sleep(5);
+};
+const rows = () => [...target.querySelectorAll('tbody tr')];
+
+const killRow = {
+  eventId: 11, matchId: 7, match: 'de_test 13-7', map: 'de_test', round: 3, tick: 640, tickRate: 64,
+  kind: 'kills', weapon: 'AK-47', headshot: true, wallbang: false, throughSmoke: false, attackerBlind: false,
+  damage: 0, attacker: { steamId: '100', name: 'alpha', side: 'ct' }, victim: { steamId: '200', name: 'bravo', side: 't' },
+  pos: { x: 100, y: 100, z: 10 },
+};
+const throwRow = {
+  eventId: 12, matchId: 8, match: 'de_test 9-13', map: 'de_test', round: 1, tick: 320, tickRate: 64,
+  kind: 'smoke_thrown', weapon: 'Smoke Grenade', attacker: { steamId: '100', name: 'alpha', side: 'ct' },
+  pos: { x: 60, y: 60, z: 20 }, detailJson: '{"strength":"full","crouch":false,"jump":false,"speed":0}',
+};
+
+console.log('heat-events-preview');
+
+await set({ result: { rows: [killRow, throwRow], total: 2, truncated: false, limit: 500 } });
+const title = document.querySelector('h2')?.textContent || '';
+check('the title names the kind and the count', title.includes('kills') && title.includes('2 events in selection'), title);
+check('two rows render', rows().length === 2, String(rows().length));
+check('no truncation chip when every row is listed', !target.textContent.includes('showing'), target.textContent.slice(0, 120));
+check('the kill row shows the attacker and the victim', rows()[0].textContent.includes('alpha') && rows()[0].textContent.includes('bravo'));
+check('the kill row shows the weapon and the headshot flag', rows()[0].textContent.includes('AK-47') && rows()[0].textContent.includes('headshot'));
+check('the throw row shows the throw chips', rows()[1].textContent.includes('standing') && rows()[1].textContent.includes('still'), rows()[1].textContent);
+
+await set({ result: { rows: [killRow], total: 5, truncated: true, limit: 1 } });
+check('a truncated list shows the showing chip', target.textContent.includes('showing 1 of 5'), target.textContent.slice(0, 160));
+
+await set({ result: { rows: [], total: 0, truncated: false, limit: 500 } });
+check('an empty selection says so', target.textContent.includes('no events inside this selection'));
+
+await set({ loading: true, result: null });
+check('loading shows its line, no table', target.textContent.includes('reading the events') && !target.querySelector('table'));
+
+await set({ loading: false, error: 'boom', result: null });
+check('an error shows its text', target.textContent.includes('boom'));
+
+await set({ result: { rows: [killRow], total: 1, truncated: false, limit: 500 }, error: '', loading: false });
+rows()[0].querySelector('button').click();
+flushSync();
+check('the replay button navigates once', navigated.length === 1, String(navigated.length));
+check('the replay opens the match at the event tick and follows the attacker',
+  navigated[0] && navigated[0].includes('/replay/7') && navigated[0].includes('tick=640') && navigated[0].includes('follow=100'),
+  navigated[0]);
+
+check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
+console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');
+process.exit(failures || errors.length ? 1 : 0);
