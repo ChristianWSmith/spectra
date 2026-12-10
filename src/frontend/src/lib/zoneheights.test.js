@@ -134,3 +134,18 @@ test('floorLabels numbers floors from the lowest; nearestFloor picks the floor a
   assert.equal(nearestFloor(labels, -200).z, -160);
   assert.equal(nearestFloor([], 0), null);
 });
+
+test('hullZRange: the height span of an exact hull (a box from z -416 to -309)', async () => {
+  const { hullZRange } = await import('./zoneheights.js');
+  // Outward planes of the box x,y in [0,10], z in [-416,-309]: n.p <= d.
+  const box = [
+    [1, 0, 0, 10],
+    [-1, 0, 0, 0],
+    [0, 1, 0, 10],
+    [0, -1, 0, 0],
+    [0, 0, 1, -309],
+    [0, 0, -1, 416],
+  ];
+  assert.deepEqual(hullZRange(box), { zMin: -416, zMax: -309 });
+  assert.equal(hullZRange(box.slice(0, 3)), null);
+});

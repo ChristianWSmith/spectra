@@ -194,6 +194,10 @@ func ValidateManifest(data []byte) (Manifest, error) {
 			return Manifest{}, fmt.Errorf("plugin %q: zone set %q is listed twice", m.ID, set.Name)
 		}
 		zoneNames[set.Name] = true
+		// A plugin zone is named by its label: a legacy "name" key is accepted and ignored.
+		for j := range set.Zones {
+			set.Zones[j].Name = set.Zones[j].Label
+		}
 		m.ZoneSets[i] = ZoneSetDef{Name: set.Name, Map: set.Map, Zones: set.Zones}
 	}
 	return m, nil

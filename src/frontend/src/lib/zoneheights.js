@@ -180,3 +180,39 @@ export function nearestFloor(candidates, z) {
   }
   return best || candidates[0];
 }
+
+// hullZRange(planes) → {zMin, zMax}: the height span of an exact game hull, given as its outward
+// planes [nx, ny, nz, d] (a point p is inside iff n·p <= d). Every vertex is the meeting of three
+// planes, so the lowest and highest vertices that satisfy all the planes are the span. null when the
+// planes meet in no vertex (fewer than four planes, or all degenerate).
+export function hullZRange(planes) {
+  if (!Array.isArray(planes) || planes.length < 4) return null;
+  const det3 = (m) =>
+    m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) -
+    m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) +
+    m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+  let lo = Infinity;
+  let hi = -Infinity;
+  const n = planes.length;
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      for (let k = j + 1; k < n; k++) {
+        const rows = [planes[i], planes[j], planes[k]];
+        const A = rows.map((r) => [r[0], r[1], r[2]]);
+        const det = det3(A);
+        if (Math.abs(det) < 1e-9) continue;
+        const d = rows.map((r) => r[3]);
+        // Cramer's rule: replace each column with the right-hand side in turn.
+        const p = [0, 1, 2].map((c) => {
+          const M = A.map((row, r) => row.map((v, cc) => (cc === c ? d[r] : v)));
+          return det3(M) / det;
+        });
+        const inside = planes.every(([x, y, z, dd]) => x * p[0] + y * p[1] + z * p[2] <= dd + 1e-6);
+        if (!inside) continue;
+        lo = Math.min(lo, p[2]);
+        hi = Math.max(hi, p[2]);
+      }
+    }
+  }
+  return Number.isFinite(lo) ? { zMin: lo, zMax: hi } : null;
+}

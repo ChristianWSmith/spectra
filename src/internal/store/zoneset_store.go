@@ -35,8 +35,8 @@ var (
 const maxZoneSetNameLen = 60
 
 // ValidateZoneSet checks what the store can decide about a set before it is written: the map is
-// an official defuse map, the name is present and short, and every zone is well-formed. A zone's
-// label defaults to its name in the returned copy.
+// an official defuse map, the name is present and short, and every zone is well-formed. A zone
+// needs a label; its name defaults to its label and its label to its name in the returned copy.
 func ValidateZoneSet(set models.ZoneSet) (models.ZoneSet, error) {
 	if !mappack.IsMapName(set.Map) {
 		return set, fmt.Errorf("zone sets are for official maps only; %q is not one", set.Map)
@@ -50,11 +50,16 @@ func ValidateZoneSet(set models.ZoneSet) (models.ZoneSet, error) {
 	}
 	for i := range set.Zones {
 		z := &set.Zones[i]
-		if strings.TrimSpace(z.Name) == "" {
-			return set, fmt.Errorf("zone %d needs a name", i+1)
-		}
-		if z.Label == "" {
+		// A zone is named by its label (the radar text); the name is the game's place key for an
+		// extracted zone and mirrors the label for a user or plugin zone (the one name a zone carries).
+		if strings.TrimSpace(z.Label) == "" {
 			z.Label = z.Name
+		}
+		if strings.TrimSpace(z.Label) == "" {
+			return set, fmt.Errorf("zone %d needs a label", i+1)
+		}
+		if strings.TrimSpace(z.Name) == "" {
+			z.Name = z.Label
 		}
 		if z.BadShape() != "" {
 			return set, fmt.Errorf("zone %q: %s", z.Name, z.BadShape())
@@ -298,8 +303,16 @@ func (s *Store) SaveUserZoneSet(set models.ZoneSet) (models.ZoneSet, error) {
 		if existing.origin != "user" && existing.origin != "extracted" {
 			return models.ZoneSet{}, ErrZoneSetReadOnly
 		}
+		// A set stays on its map once it has zones (they are drawn for that map); a user set with no
+		// zones may move to another map.
 		if existing.mapName != set.Map {
-			return models.ZoneSet{}, fmt.Errorf("a zone set stays on its map (%s)", existing.mapName)
+			var n int
+			if err := tx.QueryRow(`SELECT COUNT(*) FROM zone_set_zones WHERE set_id = ?`, set.ID).Scan(&n); err != nil {
+				return models.ZoneSet{}, fmt.Errorf("couldn't save the zone set: %w", err)
+			}
+			if existing.origin != "user" || n > 0 || len(set.Zones) > 0 {
+				return models.ZoneSet{}, fmt.Errorf("a zone set stays on its map (%s)", existing.mapName)
+			}
 		}
 		if existing.origin == "extracted" {
 			if set.Name != existing.name {
@@ -316,7 +329,7 @@ func (s *Store) SaveUserZoneSet(set models.ZoneSet) (models.ZoneSet, error) {
 		if err := checkNameFree(tx, set.Name, set.ID); err != nil {
 			return models.ZoneSet{}, err
 		}
-		if _, err := tx.Exec(`UPDATE zone_sets SET name = ?, updated_at = ? WHERE id = ?`, set.Name, now, set.ID); err != nil {
+		if _, err := tx.Exec(`UPDATE zone_sets SET name = ?, map = ?, updated_at = ? WHERE id = ?`, set.Name, set.Map, now, set.ID); err != nil {
 			return models.ZoneSet{}, fmt.Errorf("couldn't save the zone set: %w", err)
 		}
 	}
@@ -405,10 +418,11 @@ func (s *Store) DeleteZoneSet(id int64) error {
 }
 
 // UpsertExtractedZoneSet stores a map's extracted zones. The map keeps ONE extracted set: its id is
-// stable across re-extraction, and its zones are replaced in one transaction. A new map's set is
-// named "<map> (extracted)"; when a user or plugin set already holds that name, the first free
-// "<map> (extracted N)" (N from 2) is used, so the name is deterministic for a given database.
-// Returns the set id.
+// stable across re-extraction, and its zones are replaced in one transaction. The set is named for
+// its map (the bare map id, "de_mirage": the origin chip already says it was extracted); when a user
+// or plugin set already holds that name, the first free "<map> N" (N from 2) is used, so the name is
+// deterministic for a given database. An existing extracted set is renamed to its map's name on the
+// next extraction (its name follows the rule above, not its old label). Returns the set id.
 func (s *Store) UpsertExtractedZoneSet(mapName string, zones []models.Zone) (int64, error) {
 	if !mappack.IsMapName(mapName) {
 		return 0, fmt.Errorf("zone sets are for official maps only; %q is not one", mapName)
@@ -436,7 +450,7 @@ func upsertExtractedZoneSetTx(tx *sql.Tx, mapName string, zones []models.Zone) (
 	err := tx.QueryRow(`SELECT id FROM zone_sets WHERE map = ? AND origin = 'extracted'`, mapName).Scan(&id)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
-		name, err := freeExtractedName(tx, mapName)
+		name, err := freeExtractedName(tx, mapName, 0)
 		if err != nil {
 			return 0, err
 		}
@@ -449,7 +463,12 @@ func upsertExtractedZoneSetTx(tx *sql.Tx, mapName string, zones []models.Zone) (
 	case err != nil:
 		return 0, fmt.Errorf("couldn't save the extracted zones: %w", err)
 	default:
-		if _, err := tx.Exec(`UPDATE zone_sets SET updated_at = ? WHERE id = ?`, now, id); err != nil {
+		// Sets written before the rule kept "<map> (extracted)": the name follows the rule now.
+		name, err := freeExtractedName(tx, mapName, id)
+		if err != nil {
+			return 0, err
+		}
+		if _, err := tx.Exec(`UPDATE zone_sets SET name = ?, updated_at = ? WHERE id = ?`, name, now, id); err != nil {
 			return 0, fmt.Errorf("couldn't save the extracted zones: %w", err)
 		}
 	}
@@ -460,16 +479,16 @@ func upsertExtractedZoneSetTx(tx *sql.Tx, mapName string, zones []models.Zone) (
 	return id, nil
 }
 
-// freeExtractedName is "<map> (extracted)", or the first "<map> (extracted N)" that no set holds.
-func freeExtractedName(q zoneQueryer, mapName string) (string, error) {
-	base := mapName + " (extracted)"
+// freeExtractedName is the map id, or the first "<map> N" (N from 2) that no other set holds. self is
+// the extracted set being named (0 for a new one): its own name does not count as taken.
+func freeExtractedName(q zoneQueryer, mapName string, self int64) (string, error) {
 	for n := 1; n < 1000; n++ {
-		name := base
+		name := mapName
 		if n > 1 {
-			name = fmt.Sprintf("%s %d)", strings.TrimSuffix(base, ")"), n)
+			name = fmt.Sprintf("%s %d", mapName, n)
 		}
 		var hit int
-		err := q.QueryRow(`SELECT 1 FROM zone_sets WHERE name = ?`, name).Scan(&hit)
+		err := q.QueryRow(`SELECT 1 FROM zone_sets WHERE name = ? AND id <> ?`, name, self).Scan(&hit)
 		if errors.Is(err, sql.ErrNoRows) {
 			return name, nil
 		}

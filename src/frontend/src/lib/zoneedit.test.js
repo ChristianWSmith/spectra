@@ -53,12 +53,11 @@ test('vertexMean and areaOf', () => {
   assert.equal(areaOf([[0, 0], [5, 5], [10, 10]]), 0);
 });
 
-test('zoneProblem: name, duplicate, points, area in that order', () => {
-  assert.equal(zoneProblem({ name: ' ', polygon: SQUARE }), 'nameRequired');
-  assert.equal(zoneProblem({ name: 'A', polygon: SQUARE }, ['A']), 'nameTaken');
-  assert.equal(zoneProblem({ name: 'A', polygon: [[0, 0], [1, 1]] }), 'tooFewPoints');
-  assert.equal(zoneProblem({ name: 'A', polygon: [[0, 0], [5, 5], [10, 10]] }), 'noArea');
-  assert.equal(zoneProblem({ name: 'A', polygon: SQUARE }, ['B']), null);
+test('zoneProblem: label, points, area in that order (duplicate labels are fine)', () => {
+  assert.equal(zoneProblem({ name: 'A', label: ' ', polygon: SQUARE }), 'labelRequired');
+  assert.equal(zoneProblem({ label: 'A', polygon: [[0, 0], [1, 1]] }), 'tooFewPoints');
+  assert.equal(zoneProblem({ label: 'A', polygon: [[0, 0], [5, 5], [10, 10]] }), 'noArea');
+  assert.equal(zoneProblem({ label: 'A', polygon: SQUARE }), null);
 });
 
 test('withLabel defaults the label to the trimmed name', () => {

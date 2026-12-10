@@ -64,7 +64,7 @@ func TestZoneSetNameClashWithExtracted(t *testing.T) {
 	if _, err := s.UpsertExtractedZoneSet("de_mirage", []models.Zone{squareZone("A")}); err != nil {
 		t.Fatalf("extract: %v", err)
 	}
-	if _, err := s.SaveUserZoneSet(models.ZoneSet{Name: "de_mirage (extracted)", Map: "de_mirage"}); !errors.Is(err, ErrZoneSetNameTaken) {
+	if _, err := s.SaveUserZoneSet(models.ZoneSet{Name: "de_mirage", Map: "de_mirage"}); !errors.Is(err, ErrZoneSetNameTaken) {
 		t.Fatalf("user set on the extracted name: err = %v, want ErrZoneSetNameTaken", err)
 	}
 }
@@ -162,10 +162,10 @@ func TestZoneSetCascadeAndSelection(t *testing.T) {
 }
 
 // TestUpsertExtractedKeepsID: re-extraction replaces the extracted zones in place (same id, same
-// row count rules), and a taken "<map> (extracted)" name falls to the next free numbered name.
+// row count rules), and a taken map-id name falls to the next free "<map> N" name.
 func TestUpsertExtractedKeepsID(t *testing.T) {
 	s := openMem(t)
-	if _, err := s.SaveUserZoneSet(models.ZoneSet{Name: "de_mirage (extracted)", Map: "de_mirage"}); err != nil {
+	if _, err := s.SaveUserZoneSet(models.ZoneSet{Name: "de_mirage", Map: "de_mirage"}); err != nil {
 		t.Fatalf("squat the name: %v", err)
 	}
 	id1, err := s.UpsertExtractedZoneSet("de_mirage", []models.Zone{squareZone("A"), squareZone("B")})
@@ -173,8 +173,8 @@ func TestUpsertExtractedKeepsID(t *testing.T) {
 		t.Fatalf("first extract: %v", err)
 	}
 	set, err := s.GetZoneSet(id1)
-	if err != nil || set.Name != "de_mirage (extracted 2)" || len(set.Zones) != 2 {
-		t.Fatalf("first extract set = %+v, %v; want name %q with 2 zones", set, err, "de_mirage (extracted 2)")
+	if err != nil || set.Name != "de_mirage 2" || len(set.Zones) != 2 {
+		t.Fatalf("first extract set = %+v, %v; want name %q with 2 zones", set, err, "de_mirage 2")
 	}
 	id2, err := s.UpsertExtractedZoneSet("de_mirage", []models.Zone{squareZone("C")})
 	if err != nil {
@@ -318,7 +318,7 @@ func TestExtractedOverrideSaveResolveRestore(t *testing.T) {
 	if err != nil {
 		t.Fatalf("extract: %v", err)
 	}
-	saved, err := s.SaveUserZoneSet(models.ZoneSet{ID: id, Name: "de_mirage (extracted)", Map: "de_mirage",
+	saved, err := s.SaveUserZoneSet(models.ZoneSet{ID: id, Name: "de_mirage mine", Map: "de_mirage",
 		Zones: []models.Zone{squareZone("C"), squareZone("D")}})
 	if err != nil {
 		t.Fatalf("override: %v", err)
@@ -354,7 +354,7 @@ func TestExtractedOverrideSurvivesReextraction(t *testing.T) {
 	if err != nil {
 		t.Fatalf("extract: %v", err)
 	}
-	if _, err := s.SaveUserZoneSet(models.ZoneSet{ID: id, Name: "de_mirage (extracted)", Map: "de_mirage",
+	if _, err := s.SaveUserZoneSet(models.ZoneSet{ID: id, Name: "de_mirage mine", Map: "de_mirage",
 		Zones: []models.Zone{squareZone("C")}}); err != nil {
 		t.Fatalf("override: %v", err)
 	}
@@ -383,7 +383,7 @@ func TestExtractedOverrideCopyAndRefusals(t *testing.T) {
 	if err != nil {
 		t.Fatalf("extract: %v", err)
 	}
-	if _, err := s.SaveUserZoneSet(models.ZoneSet{ID: id, Name: "de_mirage (extracted)", Map: "de_mirage",
+	if _, err := s.SaveUserZoneSet(models.ZoneSet{ID: id, Name: "de_mirage mine", Map: "de_mirage",
 		Zones: []models.Zone{squareZone("C"), squareZone("D")}}); err != nil {
 		t.Fatalf("override: %v", err)
 	}
@@ -393,5 +393,26 @@ func TestExtractedOverrideCopyAndRefusals(t *testing.T) {
 	}
 	if err := s.RestoreExtractedZoneSet(cp.ID); !errors.Is(err, ErrZoneSetNotExtracted) {
 		t.Fatalf("restore a user set: err = %v, want ErrZoneSetNotExtracted", err)
+	}
+}
+
+// TestSaveUserZoneSetMovesOnlyEmptySet: a user set with no zones may move to another map; one with
+// zones stays on its map (its zones are drawn for that map).
+func TestSaveUserZoneSetMovesOnlyEmptySet(t *testing.T) {
+	s := openMem(t)
+	empty, err := s.SaveUserZoneSet(models.ZoneSet{Name: "empty", Map: "de_mirage"})
+	if err != nil {
+		t.Fatalf("new set: %v", err)
+	}
+	moved, err := s.SaveUserZoneSet(models.ZoneSet{ID: empty.ID, Name: "empty", Map: "de_dust2"})
+	if err != nil || moved.Map != "de_dust2" {
+		t.Fatalf("move an empty set: %+v, %v", moved, err)
+	}
+	full, err := s.SaveUserZoneSet(models.ZoneSet{Name: "full", Map: "de_mirage", Zones: []models.Zone{squareZone("A")}})
+	if err != nil {
+		t.Fatalf("new full set: %v", err)
+	}
+	if _, err := s.SaveUserZoneSet(models.ZoneSet{ID: full.ID, Name: "full", Map: "de_dust2", Zones: full.Zones}); err == nil {
+		t.Fatalf("move a set with zones: want refused")
 	}
 }

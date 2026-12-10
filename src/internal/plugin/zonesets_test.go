@@ -94,7 +94,7 @@ func TestInstallRefusesZoneSetNameClashes(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "your zone sets") {
 		t.Fatalf("clash with a user set: err = %v", err)
 	}
-	err = zsInstall(t, m, zsManifest("zs-ext", `{"name": "de_dust2 (extracted)", "map": "de_dust2", "zones": []}`))
+	err = zsInstall(t, m, zsManifest("zs-ext", `{"name": "de_dust2", "map": "de_dust2", "zones": []}`))
 	if err == nil || !strings.Contains(err.Error(), "extracted zone set") {
 		t.Fatalf("clash with an extracted set: err = %v", err)
 	}

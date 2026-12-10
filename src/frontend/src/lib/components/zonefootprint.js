@@ -172,8 +172,9 @@ export function zonesInBand(zones, zMin, zMax) {
 // are drawn together with even-odd fill, so no point lies in two zones. anchors
 // are the label points: one per separate area of the zone (pieces that touch
 // are one area), each inside its area and outside the zone's holes (see
-// labelAreas). When several zones share a name on this floor, only the largest
-// carries the label, so each name is labelled once per floor.
+// labelAreas). When several zones share a label on this floor, only the largest
+// carries the label, so each label is written once per floor (zones are grouped by
+// label: the game's place key is not shown).
 export function finalizeZones(zones) {
   const cur = zones.map((z, i) => ({
     name: z.name,
@@ -206,10 +207,10 @@ export function finalizeZones(zones) {
   }
   const labelled = new Map();
   for (const z of [...cur].sort((a, b) => b.area - a.area || a.i - b.i)) {
-    if (!labelled.has(z.name)) labelled.set(z.name, z.i);
+    if (!labelled.has(z.label)) labelled.set(z.label, z.i);
   }
   return cur.map((z) => {
-    const areas = labelled.get(z.name) === z.i ? labelAreas(z.region, z.holes) : [];
+    const areas = labelled.get(z.label) === z.i ? labelAreas(z.region, z.holes) : [];
     return {
       name: z.name,
       label: z.label,

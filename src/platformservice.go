@@ -762,7 +762,13 @@ func (s *PlatformService) BuildPluginBundle(name, version string, metricIDs []in
 			if err != nil {
 				return "", fmt.Errorf("couldn't load the zone set %q: %w", zn, err)
 			}
-			man.ZoneSets = append(man.ZoneSets, plugin.ZoneSetDef{Name: set.Name, Map: set.Map, Zones: set.Zones})
+			// A bundle carries each zone by its label alone (the place key is not part of a plugin's zone).
+			zones := make([]models.Zone, len(set.Zones))
+			for j, z := range set.Zones {
+				z.Name = ""
+				zones[j] = z
+			}
+			man.ZoneSets = append(man.ZoneSets, plugin.ZoneSetDef{Name: set.Name, Map: set.Map, Zones: zones})
 		}
 	}
 

@@ -7,6 +7,8 @@ import './compile-worker-node.mjs';
 //   D. the in-use chip comes from the server (the map's extracted set, no selection);
 //   E. an extracted set is edited in place: Save shows edited and Restore default;
 //   F. a plugin set is read-only: no Save, Copy is offered.
+//   G. first run: an empty list fills when a CS2 extraction finishes (the sets write, no library change);
+//   H. New opens an unsaved set in the panel with the map picker in the header.
 //
 // Run (from frontend/):  node test/zone-sets.dom.mjs
 import { registerHooks } from 'node:module';
@@ -110,7 +112,11 @@ let ZONES = {};
 const saveCalls = [];
 const setActiveCalls = [];
 bindings.handlers.ListMaps = () => [{ map: 'de_mirage' }, { map: 'de_dust2' }];
-bindings.handlers.ListZoneSets = () => SETS.map((s) => ({ ...s, zones: undefined }));
+let listReads = 0;
+bindings.handlers.ListZoneSets = () => {
+  listReads++;
+  return SETS.map((s) => ({ ...s, zones: undefined }));
+};
 bindings.handlers.GetZoneSet = (id) => {
   const s = SETS.find((x) => x.id === id);
   return { ...s, zones: (ZONES[id] || []).map((z) => ({ ...z, polygon: z.polygon.map((p) => [...p]) })) };
@@ -195,6 +201,7 @@ const qa = (sel) => [...root.querySelectorAll(sel)];
 const rows = () => qa('.zs-row');
 const rowNamed = (name) => rows().find((b) => b.querySelector('.zs-row-name')?.textContent.trim() === name);
 const actionBtn = (text) => qa('.bld-actions button').find((b) => b.textContent.trim().includes(text));
+const headerBtn = (text) => qa('.bld-editor .toolbar button').find((b) => b.textContent.trim().includes(text));
 // The Origin checkbox in the filter popover (the popover renders inside the filter host).
 const originBox = (labelText) => {
   const label = qa('.bld-filter-pop label').find((l) => l.textContent.trim() === labelText);
@@ -237,10 +244,12 @@ check('a set the map does not use shows no in-use chip', !chipsOf(rowNamed('Mira
 console.log('E. an extracted set is edited in place');
 click(rowNamed('Dust Ext'));
 await settle(10);
-check('the editor shows the opened set', q('.bld-editor h2')?.textContent.trim() === 'Dust Ext');
+check('the editor shows the opened set under the edit heading', q('.bld-editor h2')?.textContent.trim() === S.zoneEditor.editHeading);
+check('the name is an input holding the set name', q('.zs-head-fields input')?.value === 'Dust Ext');
+check('an extracted set name is read-only (as a built-in name)', q('.zs-head-fields input')?.readOnly === true);
 check('the zones list lists the two zones', qa('.zs-zone-scroll .zs-row').length === 2);
 check('no edited chip before a save', !(q('.bld-editor .toolbar')?.textContent || '').includes(S.zoneEditor.chipEdited));
-await setText(q('.zs-editor input'), 'Renamed');
+await setText(q('.zs-side input'), 'Edited label');
 const save = qa('.bld-actions .btn.primary')[0];
 check('Save is enabled once the set is changed', !!save && !save.disabled);
 click(save);
@@ -254,8 +263,45 @@ console.log('F. a plugin set is read-only');
 click(rowNamed('Plugged'));
 await settle(10);
 check('a plugin set has no Save', !qa('.bld-actions .btn.primary').length);
-check('a plugin set offers Copy to edit', !!actionBtn(S.zoneEditor.copy));
+check('a plugin set offers Copy to edit', !!headerBtn(S.zoneEditor.copy));
 check('the plugin set shows its read-only chip', !!q('.bld-editor .toolbar') && q('.bld-editor .toolbar').textContent.includes(S.common.chipReadOnly));
+unmounted();
+// --- G. first run: the list fills when an extraction finishes ----------------------
+console.log('G. an extraction that writes zone sets refreshes the list');
+const savedSets = SETS;
+const savedMaps = bindings.handlers.ListMaps;
+SETS = [];
+bindings.handlers.ListMaps = () => []; // no ready match yet: the map list is empty too
+bindings.handlers.ExtractAll = () => {
+  SETS = savedSets;
+  return { cs2Dir: '', steps: [] };
+};
+// The view's services.js is the bundled copy (the view reaches Svelte through its helpers): drive that instance.
+const services = await import(pathToFileURL(compiled.get(resolve('src/lib/services.js')) || resolve('src/lib/services.js')).href);
+services.invalidate(); // the read cache holds the last section's sets: a first run has none
+await mounted();
+check('first run: the list is empty before the extraction', rows().length === 0, `rows=${rows().length}`);
+// The list re-reads its sets when the extraction ends (the reads are cached: count the reads).
+const readsBefore = listReads;
+await services.extractAll('');
+await settle(12);
+check('the extraction end makes the view read its sets again', listReads > readsBefore, `reads ${readsBefore} -> ${listReads}`);
+check('after the extraction completes the rows appear', rows().length === 4, `rows=${rows().length}`);
+unmounted();
+bindings.handlers.ExtractAll = undefined;
+bindings.handlers.ListMaps = savedMaps;
+SETS = savedSets;
+// --- H. New opens a set in the panel -------------------------------------------
+console.log('H. New opens an unsaved set with the map picker in the header');
+fixtures();
+await mounted();
+const newBtn = qa('.bld-list button').find((b) => b.textContent.trim().includes(S.zoneEditor.newSet));
+check('New is enabled', !!newBtn && !newBtn.disabled);
+click(newBtn);
+await settle(10);
+check('New shows the new-set heading', q('.bld-editor h2')?.textContent.trim() === S.zoneEditor.newHeading);
+check('New has a map picker in the header', !!q('.zs-head-fields select'));
+check('New has no Delete icon', !qa('.bld-actions .codicon-trash').length);
 unmounted();
 
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');
