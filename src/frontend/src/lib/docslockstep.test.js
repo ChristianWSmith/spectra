@@ -79,6 +79,7 @@ const NAV_SECTIONS = {
   'Metric builder': 'metric-builder',
   'Reports builder': 'reports-builder',
   'Component builder': 'component-builder',
+  'Zone sets': 'zone-sets',
   'SQL console': 'sql-console',
   Settings: 'settings',
 };
