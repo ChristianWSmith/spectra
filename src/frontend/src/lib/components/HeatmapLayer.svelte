@@ -1,6 +1,6 @@
 <script>
   import { makeTransform } from './mapxform.js';
-  import { finalZoneGroups } from './zonefootprint.js';
+  import { finalZoneShapes } from './zonefootprint.js';
   import { placeZoneLabels } from './zonelabel.js';
   import { renderHeatField } from '../heatramp.js';
   import { colorblindOn } from '../chartcolors.svelte.js';
@@ -126,11 +126,11 @@
   });
   const eff = $derived(xf || fb);
   // The live floor's final zone shapes (zonefootprint.js: one per zone, overlap-trimmed,
-  // holes), from the map's active zone set; same-name pieces are already merged by extraction. Cached per map and
+  // holes), from the map's active zone set; each zone is drawn as its own outline (no merging). Cached per map and
   // floor band, so a card mount or a floor change is a lookup. Empty for a map with no zones.
-  const zoneGroups = $derived(
+  const zoneShapes = $derived(
     zoneMeta
-      ? finalZoneGroups('zones:' + map, zoneMeta, liveLayer ? liveLayer.zMin : null, liveLayer ? liveLayer.zMax : null)
+      ? finalZoneShapes('zones:' + map, zoneMeta, liveLayer ? liveLayer.zMin : null, liveLayer ? liveLayer.zMax : null)
       : [],
   );
   // Image space (canvas W/H + the image + click mapping) follows the LIVE
@@ -257,11 +257,11 @@
   // and outlined, with its label at the centroid. Neutral colours only:
   // CT/T colours are reserved for side data (owner ruling R5). The zones carry
   // no statistic: the Zones toggle only shows or hides outlines and names.
-  // zoneGroups holds each zone as one set of loops (finalZoneGroups): the
+  // zoneShapes holds each zone as one set of loops (finalZoneShapes): the
   // smaller of two overlapping zones wins, the larger is cut, and a contained
   // zone is a hole. Each zone is one path, filled even-odd.
   function drawZones(ctx) {
-    if (!baseTf || !zoneGroups.length) return;
+    if (!baseTf || !zoneShapes.length) return;
     const sx = bw / W;
     const sy = bh / H;
     const at = (x, y) => {
@@ -286,7 +286,7 @@
       ctx.fill('evenodd');
       ctx.stroke();
     };
-    for (const g of zoneGroups) {
+    for (const g of zoneShapes) {
       ctx.fillStyle = 'rgba(240, 242, 246, 0.07)';
       if (g.loops.length) paint(g.loops);
     }
@@ -296,7 +296,7 @@
     // the box does not fit, and a small area that fits nothing gets no name.
     const toPx = (loop) => loop.map(([x, y]) => at(x, y));
     const placed = placeZoneLabels(
-      zoneGroups.map((g) => ({
+      zoneShapes.map((g) => ({
         label: g.label,
         holes: g.holes.map(toPx),
         areas: g.areas.map((a) => ({
@@ -316,7 +316,7 @@
     ctx.fillStyle = 'rgba(240, 242, 246, 0.9)';
     for (const p of placed) {
       ctx.font = `${p.px}px sans-serif`;
-      ctx.fillText(zoneGroups[p.g].label, p.x, p.y);
+      ctx.fillText(zoneShapes[p.g].label, p.x, p.y);
     }
     ctx.restore();
   }

@@ -759,9 +759,8 @@ func extractOne(v *vpk, mapName, radarPath, outDir string, cfg *extractConfig) (
 	}
 	if zerr == nil {
 		hulls := PlaceHulls(cfg.cs2Dir, mapName, zones)
-		places := make([]packPlace, 0, len(zones))
 		for i, z := range zones {
-			places = append(places, packPlace{
+			meta.Places = append(meta.Places, packPlace{
 				Name:      z.PlaceName,
 				Label:     DisplayPlaceName(z.PlaceName, cfg.placeNames),
 				Origin:    z.Origin,
@@ -770,8 +769,6 @@ func extractOne(v *vpk, mapName, radarPath, outDir string, cfg *extractConfig) (
 				Footprint: PlaneFootprint(hulls[i].Planes),
 			})
 		}
-		// Same-name pieces that form a legal convex zone become one zone (zonemerge.go).
-		meta.Places = MergeSameName(places)
 	}
 	return recordFromMeta(mapName, meta, time.Now())
 }

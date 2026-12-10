@@ -156,25 +156,18 @@ export function zonesInBand(zones, zMin, zMax) {
   });
 }
 
-// zoneGroups: one group per zone. Same-name pieces are not merged here: the
-// extractor merges them into convex zones (mappack MergeSameName), so the
-// zones of the set are the zones drawn. A group is { name, label, pieces,
-// outlines }; its one outline is the zone's own footprint.
-function zoneGroups(zones) {
-  return zones.map((z) => ({ name: z.name, label: z.label, pieces: [z], outlines: [z.poly] }));
-}
-
 // finalizeZones: the drawn shape of each zone on one floor (zones already
-// filtered by zonesInBand). Overlap rule: where two zones overlap on the same
-// floor, the SMALLER zone wins. Zones are taken smallest first (by outline
-// area, ties by first appearance). A zone's region is its outline minus the
-// regions of the smaller zones it overlaps (convexMinus, so the result is a set
-// of convex pieces, not a hull). A smaller zone whose footprint lies fully
-// inside this one is not subtracted: it becomes a HOLE (an inner subpath), so
-// the outer zone is drawn as one path with the inner one cut out. Holes are
-// only the maximal contained zones (a zone inside another contained zone is
-// already inside that hole). A hole that does not lie in the zone's remaining
-// region (its area went to a smaller zone) is dropped.
+// filtered by zonesInBand). Each input zone is one outline and is drawn as its
+// own shape; no two zones are merged, whatever their names. Overlap rule: where
+// two zones overlap on the same floor, the SMALLER zone wins. Zones are taken
+// smallest first (by outline area, ties by first appearance). A zone's region is
+// its outline minus the regions of the smaller zones it overlaps (convexMinus,
+// so the result is a set of convex pieces, not a hull). A smaller zone whose
+// footprint lies fully inside this one is not subtracted: it becomes a HOLE (an
+// inner subpath), so the outer zone is drawn as one path with the inner one cut
+// out. Holes are only the maximal contained zones (a zone inside another
+// contained zone is already inside that hole). A hole that does not lie in the
+// zone's remaining region (its area went to a smaller zone) is dropped.
 // Returns [{ name, label, anchors, areas, holes, loops }] in zone order; loops
 // are drawn together with even-odd fill, so no point lies in two zones. anchors
 // are the label points: one per separate area of the zone (pieces that touch
@@ -182,10 +175,12 @@ function zoneGroups(zones) {
 // labelAreas). When several zones share a name on this floor, only the largest
 // carries the label, so each name is labelled once per floor.
 export function finalizeZones(zones) {
-  const cur = zoneGroups(zones).map((g, i) => ({
-    g,
+  const cur = zones.map((z, i) => ({
+    name: z.name,
+    label: z.label,
+    poly: z.poly,
     i,
-    area: g.outlines.reduce((s, p) => s + polyArea(p), 0),
+    area: polyArea(z.poly),
     region: [],
     holes: [],
     pos: -1,
@@ -193,19 +188,14 @@ export function finalizeZones(zones) {
   const order = [...cur].sort((a, b) => a.area - b.area || a.i - b.i);
   const done = [];
   for (const z of order) {
-    const contained = done.filter((h) => insideGroup(h.g.outlines, z.g.outlines));
+    const contained = done.filter((h) => insideOutline(h.poly, z.poly));
     const partial = done.filter((h) => !contained.includes(h));
     const maximal = contained.filter(
-      (h) => !contained.some((k) => k !== h && insideGroup(h.g.outlines, k.g.outlines) && (!insideGroup(k.g.outlines, h.g.outlines) || k.pos > h.pos)),
+      (h) => !contained.some((k) => k !== h && insideOutline(h.poly, k.poly) && (!insideOutline(k.poly, h.poly) || k.pos > h.pos)),
     );
-    const pieces = [];
-    for (const o of z.g.outlines) {
-      let cs = [o];
-      if (isConvex(o)) {
-        for (const h of partial) for (const r of h.region) if (isConvex(r)) cs = cs.flatMap((c) => convexMinus(c, r));
-        for (const q of pieces) if (isConvex(q)) cs = cs.flatMap((c) => convexMinus(c, q));
-      }
-      pieces.push(...cs);
+    let pieces = [z.poly];
+    if (isConvex(z.poly)) {
+      for (const h of partial) for (const r of h.region) if (isConvex(r)) pieces = pieces.flatMap((c) => convexMinus(c, r));
     }
     z.region = pieces.filter((p) => areaOf(p) > 1); // under a square unit is a rounding sliver
     z.holes = maximal
@@ -216,13 +206,13 @@ export function finalizeZones(zones) {
   }
   const labelled = new Map();
   for (const z of [...cur].sort((a, b) => b.area - a.area || a.i - b.i)) {
-    if (!labelled.has(z.g.name)) labelled.set(z.g.name, z.i);
+    if (!labelled.has(z.name)) labelled.set(z.name, z.i);
   }
   return cur.map((z) => {
-    const areas = labelled.get(z.g.name) === z.i ? labelAreas(z.region, z.holes) : [];
+    const areas = labelled.get(z.name) === z.i ? labelAreas(z.region, z.holes) : [];
     return {
-      name: z.g.name,
-      label: z.g.label,
+      name: z.name,
+      label: z.label,
       anchors: areas.map((a) => a.anchor),
       // Each label area: its own outline loops (world space), its anchor and its
       // world-space size. The label placer (zonelabel.js) reads these.
@@ -233,19 +223,19 @@ export function finalizeZones(zones) {
   });
 }
 
-// A separate area this small (a share of the group's total area below this) is
-// too thin to hold a name: it gets no label when the group has another one.
+// A separate area this small (a share of the zone's total area below this) is
+// too thin to hold a name: it gets no label when the zone has another one.
 const LABEL_MIN_SHARE = 0.02;
 // Two pieces touch when their outlines lie within this distance (world units).
 const TOUCH_EPS = 0.5;
 
-// labelAreas: the labelled areas of one group's final region. The region's
+// labelAreas: the labelled areas of one zone's final region. The region's
 // pieces are split into areas (connected through touching pieces); each area
 // gets one anchor, a point inside the area and outside the holes: the centroid
 // of its largest piece that qualifies, else the best sampled point (the one
 // farthest from every edge). An area with no such point gets none. The largest
 // area always keeps its label; a smaller one keeps its label only when its
-// share of the group's area reaches LABEL_MIN_SHARE. Returns [{ pieces, size,
+// share of the zone's area reaches LABEL_MIN_SHARE. Returns [{ pieces, size,
 // anchor }], largest first.
 function labelAreas(region, holes) {
   if (!region.length) return [];
@@ -362,17 +352,17 @@ export function inPoly([x, y], poly) {
   return inside;
 }
 
-// regionLoops: the outline loops of disjoint region pieces, with no border
-// between pieces that touch.
+// regionLoops: the outline loops of one zone's carved region pieces (the pieces
+// left after smaller zones are cut out), with no seam between pieces that touch.
+// It only draws a zone's own shape; it never joins two zones.
 function regionLoops(polys) {
   if (!polys.length) return [];
   return unionRects(polys) ?? unionPieces(polys);
 }
 
-// insideGroup: every outline of a group lies in some outline of another
-// (both convex), so the first group's footprint is inside the second's.
-function insideGroup(inner, outer) {
-  return inner.every((i) => isConvex(i) && outer.some((o) => isConvex(o) && convexContains(o, i)));
+// insideOutline: the convex outline inner lies inside the convex outline outer.
+function insideOutline(inner, outer) {
+  return isConvex(inner) && isConvex(outer) && convexContains(outer, inner);
 }
 
 // The final zone shapes, cached per map. The cache key is the map pack's URL
@@ -381,7 +371,7 @@ function insideGroup(inner, outer) {
 // fetch (each card mount fetches meta.json) is a hit. The floor filter runs
 // once per floor band on a miss; a hit is a lookup. Not persisted to disk.
 const finalCache = new Map();
-export function finalZoneGroups(base, meta, zMin, zMax) {
+export function finalZoneShapes(base, meta, zMin, zMax) {
   if (!meta) return [];
   let e = finalCache.get(base);
   if (!e || (e.meta !== meta && e.json !== JSON.stringify(meta))) {
@@ -390,12 +380,12 @@ export function finalZoneGroups(base, meta, zMin, zMax) {
   }
   e.meta = meta;
   const key = `${zMin}|${zMax}`;
-  let groups = e.bands.get(key);
-  if (!groups) {
-    groups = finalizeZones(zonesInBand(e.zones, zMin, zMax));
-    e.bands.set(key, groups);
+  let shapes = e.bands.get(key);
+  if (!shapes) {
+    shapes = finalizeZones(zonesInBand(e.zones, zMin, zMax));
+    e.bands.set(key, shapes);
   }
-  return groups;
+  return shapes;
 }
 
 // polyArea is the absolute shoelace area of a [x, y] outline.
