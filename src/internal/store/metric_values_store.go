@@ -268,6 +268,32 @@ func (s *Store) MetricFreshForPlayer(steamID string, liveRuleVersion int) (map[i
 	return out, nil
 }
 
+// MetricFreshForMap counts, per metric, the FRESH map rows (match_id 0, the
+// map's scope tag) of ONE map: the per-map half of the coverage read.
+func (s *Store) MetricFreshForMap(mapName string, liveRuleVersion int) (map[int64]int, error) {
+	rows, err := s.db.Query(
+		`SELECT v.metric_id, COUNT(*) FROM metric_values v JOIN metrics m ON m.id = v.metric_id
+		 WHERE v.match_id = 0 AND v.scope_steam_id = '' AND v.scope_round = 0 AND v.scope_map = ? AND `+metricValueFreshCond+` GROUP BY v.metric_id`,
+		mapName, liveRuleVersion)
+	if err != nil {
+		return nil, fmt.Errorf("couldn't load the map's metric rows: %w", err)
+	}
+	defer rows.Close()
+	out := map[int64]int{}
+	for rows.Next() {
+		var id int64
+		var n int
+		if err := rows.Scan(&id, &n); err != nil {
+			return nil, fmt.Errorf("couldn't load the map's metric rows: %w", err)
+		}
+		out[id] = n
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("couldn't load the map's metric rows: %w", err)
+	}
+	return out, nil
+}
+
 // staleMatchUnits lists the ready matches whose unit of a :match_id metric has
 // no fresh run record (the per-unit spelling of the match clause). An empty
 // list means every ready match is fresh for this metric.
@@ -462,8 +488,8 @@ func (s *Store) ReplaceRawMetricValues(metricID int64, metricVersion, ruleVersio
 	// This run's result is a change to metricID's data for its own unit:
 	// the dependents bound to that unit go behind, the rest stay fresh
 	// (scope-aware cascade). A library-wide run is a whole change.
-	sc := changeScope{MatchID: scope.MatchID, SteamID: scope.SteamID}
-	if scope.MatchID == 0 && scope.SteamID == "" {
+	sc := changeScope{MatchID: scope.MatchID, SteamID: scope.SteamID, MapName: scope.Map}
+	if scope.MatchID == 0 && scope.SteamID == "" && scope.Map == "" {
 		sc.Whole = true
 	}
 	if err := invalidateDependents(tx, metricID, sc); err != nil {
@@ -708,6 +734,39 @@ func (s *Store) GetMetricValuesForPlayer(steamID string, metricIDs []int64) ([]m
 	return out, nil
 }
 
+// GetMetricValuesForMap is THE map-grain value read: FRESH stored rows of one
+// official map's map-scoped metrics (match 0, no steam id, the map's scope
+// tag), in canonical metric order then subject_key. metricIDs narrows the read
+// (empty = every metric). Absent rows are absent, as for the player read.
+func (s *Store) GetMetricValuesForMap(mapName string, metricIDs []int64) ([]models.MetricValue, error) {
+	if mapName == "" {
+		return nil, errors.New("a map name is required")
+	}
+	if err := s.gateValueRead(ValueReadRequest{Grain: GrainMap, Map: mapName, MetricIDs: metricIDs}); err != nil {
+		return nil, fmt.Errorf("couldn't load the map metric values: %w", err)
+	}
+	cfg, err := s.GetConfig()
+	if err != nil {
+		return nil, fmt.Errorf("couldn't load the map metric values: %w", err)
+	}
+	q, args := freshValueSQL(freshRead{
+		scope:     scopeMap,
+		metricIDs: metricIDs,
+		binds:     map[string]sqlVal{"map": argVal(mapName)},
+		rule:      argVal(cfg.RuleVersion),
+	})
+	rows, err := s.db.Query(q, args...)
+	if err != nil {
+		return nil, fmt.Errorf("couldn't load the map metric values: %w", err)
+	}
+	defer rows.Close()
+	out, err := scanMetricValues(rows)
+	if err != nil {
+		return nil, fmt.Errorf("couldn't load the map metric values: %w", err)
+	}
+	return out, nil
+}
+
 // MetricDisplayScale is THE format-keyed display-unit conversion for a
 // stored metric value: percent metrics store a 0..1 FRACTION while every
 // percent surface renders 0..100 (fmtPercent, the profile's trend and
@@ -929,6 +988,27 @@ func (s *Store) ReadyMatchIDs() ([]int64, error) {
 			return nil, fmt.Errorf("couldn't list the ready matches: %w", err)
 		}
 		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
+// ReadyMapNames lists the distinct map names of ready matches, ascending, as
+// the matches row spells them (a workshop path is listed too). The caller
+// filters to the official defuse maps (mappack.IsMapName): the store does not
+// decide what a map unit is.
+func (s *Store) ReadyMapNames() ([]string, error) {
+	rows, err := s.db.Query(`SELECT DISTINCT map FROM matches WHERE status = 'ready' AND map != '' ORDER BY map`)
+	if err != nil {
+		return nil, fmt.Errorf("couldn't list the ready maps: %w", err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, fmt.Errorf("couldn't list the ready maps: %w", err)
+		}
+		out = append(out, name)
 	}
 	return out, rows.Err()
 }

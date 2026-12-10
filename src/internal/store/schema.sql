@@ -1938,6 +1938,9 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
 ('career_map_adr', 'ADR', '', '{{DIM_RATIO:match_map_damage:match_map_rounds}}', 'float1', 'Formula: sum(total_damage) / sum(rounds recorded) on that map — pooled damage per round, addressed per player, partitioned by map — never a mean of per-match ADRs.', 'builtin', CURRENT_TIMESTAMP),
 ('career_map_kd', 'K/D', '', 'SELECT :steam_id AS subject_key, n.dim AS dim, 1.0 * n.s / MAX(d.s, 1) AS value FROM (SELECT dim, SUM(value) AS s FROM metric(''match_map_kills'') GROUP BY dim) n JOIN (SELECT dim, SUM(value) AS s FROM metric(''match_map_deaths'') GROUP BY dim) d ON d.dim = n.dim', 'float2', 'Formula: sum(kills) / max(sum(deaths), 1) — kills per death on that map, addressed per player, partitioned by map; the denominator is floored at one.', 'builtin', CURRENT_TIMESTAMP);
 
+INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origin, created_at) VALUES
+('map_matches', 'Matches', '', 'SELECT '''' AS subject_key, '''' AS dim, COUNT(*) AS value FROM matches WHERE status = ''ready'' AND map = :map_name', 'int', 'Formula: count(ready matches) — ready matches on that official map across the whole library, addressed per map.', 'builtin', CURRENT_TIMESTAMP);
+
 -- Weapon addendum (metrics expansion §8 M7 row, 2026-11-17; damage
 -- column flipped in 2026-11-18): THREE profile-scope weapon-partitioned
 -- builtins — the M7 gate (internal/integration/profile_weapons_gate_test.go)

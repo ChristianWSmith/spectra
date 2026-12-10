@@ -133,7 +133,7 @@ export function stateOf(source, { name = '', nodata = hasNoRecord, word } = {}) 
  * @returns {{name: string, state: 'not-applicable', value: null, error: string, cause: null, done: Promise<any>} | null}
  */
 export function notApplicableFor(readScope, metricScope, name = '') {
-  const known = (s) => s === 'match' || s === 'player';
+  const known = (s) => s === 'match' || s === 'player' || s === 'map';
   if (!known(readScope) || !known(metricScope) || readScope === metricScope) return null;
   const slot = { name, state: 'not-applicable', value: null, error: '', cause: null, done: null };
   slot.done = Promise.resolve(slot);

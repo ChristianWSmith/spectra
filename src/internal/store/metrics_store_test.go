@@ -265,6 +265,8 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	"career_map_win_pct":  {"profile", "percent", ""},
 	"career_map_adr":      {"profile", "float1", ""},
 	"career_map_kd":       {"profile", "float2", ""},
+	// map scope (1): the map-scoped count of ready matches per official map (:map_name).
+	"map_matches": {"map", "int", ""},
 	// 4.1 per-round rates (2026-11-28): career, map and side variants of KPR, DPR and APR,
 	// profile scope; the two match-scope assist helpers (map and side) feed the map and side APR.
 	"match_map_assists":                  {"match", "int", ""},

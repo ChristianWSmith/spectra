@@ -121,10 +121,10 @@ test('frozenContext fills the four fields and cannot be written', () => {
   assert.deepEqual({ ...frozenContext(null) }, { matchId: null, steamId: null, round: null, mapName: null });
 });
 
-test('frozenContext carries a map surface\'s mapName; no read bind is implied for it', () => {
+test('frozenContext carries a map surface\'s mapName, which the context maps to the :map_name bind', () => {
   const c = frozenContext({ matchId: null, steamId: null, round: null, mapName: 'de_mirage' });
   assert.equal(c.mapName, 'de_mirage');
-  // The metric gate accepts no :map_name bind, so the context never maps it to one.
-  assert.deepEqual(resolveBinds(undefined, c), {});
+  // The map surface's name is the map-scope bind (:map_name): the context maps it to that bind.
+  assert.deepEqual(resolveBinds(undefined, c), { map_name: 'de_mirage' });
   assert.equal(frozenContext({ mapName: '' }).mapName, null);
 });

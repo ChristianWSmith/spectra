@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/ChristianWSmith/spectra/internal/mappack"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
@@ -25,6 +26,10 @@ const (
 	rawBindMatch = ":match_id"
 	rawBindSteam = ":steam_id"
 	rawBindRound = ":round"
+	// rawBindMapName is the map-scope bind: a statement that reads it is
+	// map-scoped, one unit per official map with ready matches (store scope_map).
+	// It is distinct from the live-scope :map bind.
+	rawBindMapName = ":map_name"
 )
 
 // allRawBinds is what a save gates against: every stored-scope bind is
@@ -32,7 +37,7 @@ const (
 // live-only scope binds (:window, :map, :side, :baseline) are left out,
 // so CheckRawSave refuses a statement that uses one: a stored row is not keyed
 // by them. Making them storable is a later change.
-var allRawBinds = map[string]bool{rawBindMatch: true, rawBindSteam: true, rawBindRound: true}
+var allRawBinds = map[string]bool{rawBindMatch: true, rawBindSteam: true, rawBindRound: true, rawBindMapName: true}
 
 // The live-scope binds (LAZY-METRICS-PLAN phase 4). A profile statement that
 // binds them is a live-scope metric: it is computed on read, one unit per
@@ -52,6 +57,7 @@ const (
 var engineRawBinds = map[string]bool{
 	rawBindMatch: true, rawBindSteam: true, rawBindRound: true,
 	rawBindWindow: true, rawBindMap: true, rawBindSide: true, rawBindBaseline: true,
+	rawBindMapName: true,
 }
 
 // usesLiveBinds reports whether a statement binds any live-scope bind.
@@ -69,6 +75,8 @@ func checkRawShape(binds []string) error {
 		used[b] = true
 	}
 	switch {
+	case used[rawBindMapName] && (used[rawBindSteam] || used[rawBindMatch] || used[rawBindRound] || usesLiveBinds(used)):
+		return errors.New("a map metric reads :map_name, is map-scoped, and can't also bind :steam_id, :match_id, :round or a live bind")
 	case usesLiveBinds(used) && (!used[rawBindSteam] || used[rawBindMatch] || used[rawBindRound]):
 		return errors.New("a live metric reads :steam_id with its window binds, and can't also bind :match_id or :round")
 	case used[rawBindSteam] && (used[rawBindMatch] || used[rawBindRound]):
@@ -87,6 +95,9 @@ func rawSuppliedFor(scope store.RawScope) map[string]bool {
 	switch {
 	case scope.SteamID != "":
 		supplied[rawBindSteam] = true
+	case scope.Map != "":
+		// A map unit carries no steam id, round or match: it supplies :map_name only.
+		supplied[rawBindMapName] = true
 	case scope.Round > 0:
 		supplied[rawBindMatch] = true
 		supplied[rawBindRound] = true
@@ -98,7 +109,7 @@ func rawSuppliedFor(scope store.RawScope) map[string]bool {
 	if scope.Window != "" {
 		supplied[rawBindWindow] = true
 	}
-	if scope.Map != "" {
+	if scope.Map != "" && scope.SteamID != "" {
 		supplied[rawBindMap] = true
 	}
 	if scope.Side != "" {
@@ -282,6 +293,20 @@ func RawScopes(st *store.Store, binds []string) ([]store.RawScope, error) {
 		return nil, nil
 	}
 	switch {
+	case used[rawBindMapName]:
+		names, err := st.ReadyMapNames()
+		if err != nil {
+			return nil, err
+		}
+		out := make([]store.RawScope, 0, len(names))
+		for _, name := range names {
+			// Only official defuse maps are a map unit (PRODUCT.md): a workshop
+			// or other map is never folded into one.
+			if mappack.IsMapName(name) {
+				out = append(out, store.RawScope{Map: name})
+			}
+		}
+		return out, nil
 	case used[rawBindSteam]:
 		ids, err := st.ReadyHumanSteamIDs()
 		if err != nil {
@@ -339,6 +364,8 @@ func RunRaw(ctx context.Context, st *store.Store, metricID int64, version, ruleV
 			args = append(args, sql.Named("match_id", scope.MatchID))
 		case rawBindSteam:
 			args = append(args, sql.Named("steam_id", scope.SteamID))
+		case rawBindMapName:
+			args = append(args, sql.Named("map_name", scope.Map))
 		case rawBindRound:
 			args = append(args, sql.Named("round", int64(scope.Round)))
 		case rawBindWindow:

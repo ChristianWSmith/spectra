@@ -1206,6 +1206,15 @@ export function getMetricValuesForPlayer(steamID, metricIDs, owner = LIVE_OWNER)
     metricValues.readRecordIn(steamID ? `player:${steamID}` : 'library', 'GetMetricValuesForPlayer', { ids }, () =>
       MetricsService.GetMetricValuesForPlayer(steamID || '', ids), owner));
 }
+// getMetricValuesForMap is the MAP-grain stored read: the fresh map-scoped rows
+// of one official map (mapName, e.g. "de_mirage"), for the named metric set
+// (empty = every metric). A record read: one call per unit per pass, not
+// batched. Absent rows are absent.
+export function getMetricValuesForMap(mapName, metricIDs, owner = LIVE_OWNER) {
+  const ids = metricIDs || [];
+  return metricValues.readRecordIn(`map:${mapName || ''}`, 'GetMetricValuesForMap', { ids }, () =>
+    MetricsService.GetMetricValuesForMap(mapName || '', ids), owner);
+}
 // getMetricSeries is the MATCH-grain SERIES read — the third canonical
 // grain of the same stored-value contract: one player's fresh rows across
 // many matches, for the caller's metric set (the profile history table's

@@ -167,7 +167,8 @@ func (s *MetricsService) GetMetricComputeState() ([]MetricComputeState, error) {
 }
 
 // MetricStateUnit names one unit for GetMetricStatesBatch: scope is "match"
-// (ID is a match id) or "player" (ID is a steam id), as the single-unit read.
+// (ID is a match id), "player" (ID is a steam id) or "map" (ID is an official
+// map name), as the single-unit read.
 type MetricStateUnit struct {
 	Scope string `json:"scope"`
 	ID    string `json:"id"`
@@ -242,6 +243,16 @@ func (s *MetricsService) unitMetricStates(scope, id string, view *store.UnitCove
 			return nil, err
 		}
 		if fresh, err = s.st.MetricFreshForPlayer(id, view.Rule()); err != nil {
+			return nil, err
+		}
+	case "map":
+		if id == "" {
+			return nil, fmt.Errorf("map name is empty")
+		}
+		if cover, err = view.ForMap(id); err != nil {
+			return nil, err
+		}
+		if fresh, err = s.st.MetricFreshForMap(id, view.Rule()); err != nil {
 			return nil, err
 		}
 	default:

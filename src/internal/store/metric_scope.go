@@ -2,6 +2,7 @@ package store
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -72,12 +73,15 @@ func affectedRuleTables(oldCfg, curCfg models.AnalysisConfig, oldLoadouts, curLo
 }
 
 // changeScope is the unit a dependency's data changed for. Whole means every
-// unit (a library-wide change); otherwise MatchID and/or SteamID name the
-// changed match and player (zero / empty means that key did not change).
+// unit (a library-wide change); otherwise MatchID, SteamID and/or MapName name
+// the changed match, player and map (zero / empty means that key did not
+// change). A map-bound dependent is marked by MapName, or, when the change
+// carries only a match, by that match's map (looked up in the transaction).
 type changeScope struct {
 	Whole   bool
 	MatchID int64
 	SteamID string
+	MapName string
 }
 
 // invalidateDependents walks the metric_deps edges forward from rootID (by
@@ -86,6 +90,9 @@ type changeScope struct {
 //
 //   - D with no binds is downstream of the whole change: its version bumps,
 //     so every one of its rows reads behind.
+//   - D bound to :map_name is marked for the one map the change names (its
+//     MapName, or the map of the change's match). A change with no map
+//     information is whole-bumped, as an unbound D is.
 //   - D bound to a match or a player is marked only for the units the change
 //     carries: a match-bound D for a match change, a player-bound D for a
 //     player change, a dual-bound D for whichever of its keys the change
@@ -168,7 +175,22 @@ func dependentsOfName(tx *sql.Tx, name string) ([]dependentRow, error) {
 // invalidateDependent applies the scoped rule to one dependent and reports
 // whether the change reached it (so its own dependents are walked).
 func invalidateDependent(tx *sql.Tx, d dependentRow, sc changeScope) (bool, error) {
-	bindsMatch, bindsSteam := bindsOf(d.RunExpr)
+	bindsMatch, bindsSteam, bindsMap := bindsOf(d.RunExpr)
+	if !sc.Whole && bindsMap && !bindsMatch && !bindsSteam {
+		mapName := sc.MapName
+		if mapName == "" && sc.MatchID > 0 {
+			var err error
+			if mapName, err = matchMapName(tx, sc.MatchID); err != nil {
+				return false, err
+			}
+		}
+		if mapName != "" {
+			if err := markMapUnitBehind(tx, d.ID, mapName); err != nil {
+				return false, err
+			}
+			return true, nil
+		}
+	}
 	if sc.Whole || (!bindsMatch && !bindsSteam) {
 		if _, err := tx.Exec(`UPDATE metrics SET version = version + 1 WHERE id = ?`, d.ID); err != nil {
 			return false, fmt.Errorf("couldn't update the dependent metrics: %w", err)
@@ -246,12 +268,17 @@ func bumpRuleAffectedMetrics(tx *sql.Tx, tables []string) error {
 
 // ScopeOfBinds is a metric's scope, derived from the reserved binds its
 // statement uses (03-QUERIES.md §5, ruling 51): profile (career)
-// when it reads :steam_id, match otherwise. It is the one definition.
-// Nothing stores a scope.
+// when it reads :steam_id, map when it reads :map_name, match otherwise. It
+// is the one definition. Nothing stores a scope.
 func ScopeOfBinds(binds []string) string {
 	for _, b := range binds {
 		if b == ":steam_id" {
 			return "profile"
+		}
+	}
+	for _, b := range binds {
+		if b == ":map_name" {
+			return "map"
 		}
 	}
 	return "match"
@@ -267,13 +294,13 @@ func ScopeOfExpr(expr string) string {
 }
 
 // bindsOf reports which unit keys a metric's stored rows are keyed by:
-// byMatch for a match (or round) unit, bySteam for a player unit. Raw SQL
-// reads its reserved binds. A statement the gate refuses keeps neither key,
-// so it reads as library-wide (the conservative whole change).
-func bindsOf(expr string) (byMatch, bySteam bool) {
+// byMatch for a match (or round) unit, bySteam for a player unit, byMap for a
+// map unit. Raw SQL reads its reserved binds. A statement the gate refuses
+// keeps no key, so it reads as library-wide (the conservative whole change).
+func bindsOf(expr string) (byMatch, bySteam, byMap bool) {
 	st, gerr := AnalyzeMetricSQL(expr, nil)
 	if gerr != nil {
-		return false, false
+		return false, false, false
 	}
 	for _, b := range st.Binds {
 		switch b {
@@ -281,9 +308,38 @@ func bindsOf(expr string) (byMatch, bySteam bool) {
 			byMatch = true
 		case ":steam_id":
 			bySteam = true
+		case ":map_name":
+			byMap = true
 		}
 	}
-	return byMatch, bySteam
+	return byMatch, bySteam, byMap
+}
+
+// matchMapName is the official-or-not map name a match row carries, read
+// inside the caller's transaction. A match that is gone (or has no map) yields
+// ”, which the caller treats as no map information.
+func matchMapName(tx *sql.Tx, matchID int64) (string, error) {
+	var name sql.NullString
+	err := tx.QueryRow(`SELECT map FROM matches WHERE id = ?`, matchID).Scan(&name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("couldn't update the dependent metrics: %w", err)
+	}
+	return name.String, nil
+}
+
+// markMapUnitBehind stamps behind the rows and run records of one map unit of
+// metricID (the map-scoped unit: match 0, no steam id, the map's scope tag).
+func markMapUnitBehind(tx *sql.Tx, metricID int64, mapName string) error {
+	if _, err := tx.Exec(`UPDATE metric_values SET metric_version = 0 WHERE metric_id = ? AND scope_map = ?`, metricID, mapName); err != nil {
+		return fmt.Errorf("couldn't update the dependent metrics: %w", err)
+	}
+	if _, err := tx.Exec(`UPDATE metric_runs SET metric_version = 0 WHERE metric_id = ? AND scope_map = ?`, metricID, mapName); err != nil {
+		return fmt.Errorf("couldn't update the dependent metrics: %w", err)
+	}
+	return nil
 }
 
 // matchDataTables are the tables a match's own rows live in, the ones a write
@@ -350,9 +406,13 @@ func markMatchWritesBehind(tx *sql.Tx, matchID int64, tables []string, players [
 	rows.Close()
 	for _, r := range roots {
 		d := dependentRow{ID: r.id, Name: r.name, RunExpr: r.expr}
-		byMatch, bySteam := bindsOf(r.expr)
+		byMatch, bySteam, byMap := bindsOf(r.expr)
 		scopes := []changeScope{{Whole: true}}
-		if byMatch || bySteam {
+		if byMap && !byMatch && !bySteam {
+			// A map-bound root's unit is the match's map: the match id names it
+			// (invalidateDependent looks the map up), no player fan-out.
+			scopes = []changeScope{{MatchID: matchID}}
+		} else if byMatch || bySteam {
 			// Every bound root fans out to the match's players, not only a
 			// player-bound one: a match-bound root's dependents may bind
 			// steam_id (a career metric built through metric()), and the
@@ -369,6 +429,52 @@ func markMatchWritesBehind(tx *sql.Tx, matchID int64, tables []string, players [
 			if err := invalidateDependents(tx, r.id, sc); err != nil {
 				return err
 			}
+		}
+	}
+	return nil
+}
+
+// markMatchMapBehind is the map-unit hook for a match whose status or
+// presence changes (ready flips, failures, delete): a map-bound metric counts
+// the ready matches of a map, so the match's map unit goes behind for every
+// map-bound metric, and the dependents that unit reaches go with it. The
+// match row must still hold its map when this runs (call it before a delete).
+// Runs inside the caller's transaction.
+func markMatchMapBehind(tx *sql.Tx, matchID int64) error {
+	type root struct {
+		id         int64
+		name, expr string
+	}
+	rows, err := tx.Query(`SELECT id, name, run_expr FROM metrics`)
+	if err != nil {
+		return fmt.Errorf("couldn't update the metric versions: %w", err)
+	}
+	var roots []root
+	for rows.Next() {
+		var r root
+		if err := rows.Scan(&r.id, &r.name, &r.expr); err != nil {
+			rows.Close()
+			return fmt.Errorf("couldn't update the metric versions: %w", err)
+		}
+		roots = append(roots, r)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return fmt.Errorf("couldn't update the metric versions: %w", err)
+	}
+	rows.Close()
+	sc := changeScope{MatchID: matchID}
+	for _, r := range roots {
+		byMatch, bySteam, byMap := bindsOf(r.expr)
+		if !byMap || byMatch || bySteam {
+			continue
+		}
+		d := dependentRow{ID: r.id, Name: r.name, RunExpr: r.expr}
+		if _, err := invalidateDependent(tx, d, sc); err != nil {
+			return err
+		}
+		if err := invalidateDependents(tx, r.id, sc); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -433,6 +539,9 @@ const (
 	// scopeSeries is one subject's per-match rows, carrying the match's patch
 	// and import time (GetPlayerMetricSeries).
 	scopeSeries
+	// scopeMap is the map grain: match_id 0 and no steam id, one official
+	// map's rows (the map bind carries the name; GetMetricValuesForMap).
+	scopeMap
 	// scopeRef is a metric('name') reference: the scope is chosen from the
 	// statement's own binds, and a stale row stays with a NULL value so the
 	// statement sees it as behind (MetricRefSQL).
@@ -502,6 +611,8 @@ func freshValueSQL(r freshRead) (string, []any) {
 		if _, ok := r.binds["steam_id"]; ok {
 			scope += " AND v.subject_key = " + bind("steam_id")
 		}
+	case scopeMap:
+		scope = "v.match_id = 0 AND v.scope_steam_id = '' AND v.scope_round = 0"
 	case scopeSeries:
 		scope = "v.value IS NOT NULL AND v.subject_key = " + bind("steam_id") +
 			" AND v.match_id > 0 AND mt.extracted_at IS NOT NULL AND " + HumanOnlyBySteamID("v.subject_key")
@@ -511,8 +622,17 @@ func freshValueSQL(r freshRead) (string, []any) {
 	// The live-scope tags (phase 4): a read names the window, map, side and
 	// baseline it wants, and every other read names '' for each, so a live
 	// row never reads as a unit of a non-live scope or of another window.
+	// A map-scoped statement's reference names its map as :map_name, which
+	// the reference's scope tags by (the map column), so a library-wide or
+	// other-map value never reads as this map's.
+	mapBind := "map"
+	if r.scope == scopeRef {
+		if _, ok := r.binds["map_name"]; ok {
+			mapBind = "map_name"
+		}
+	}
 	for _, t := range []struct{ col, bind string }{
-		{"window", "window"}, {"map", "map"}, {"side", "side"}, {"baseline", "baseline"},
+		{"window", "window"}, {"map", mapBind}, {"side", "side"}, {"baseline", "baseline"},
 	} {
 		if v, ok := r.binds[t.bind]; ok {
 			scope += " AND v.scope_" + t.col + " = " + spell(v)

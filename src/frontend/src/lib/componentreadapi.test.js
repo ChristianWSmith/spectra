@@ -493,3 +493,48 @@ test('a state read shared with a live owner survives the first owner ending: the
   assert.equal(calls.getMetricStates, 2, 'the live sharer read again under its own owner');
   assert.equal(rb.state, 'no-data');
 });
+
+// A map-scoped metric reads its official map's rows (:map_name), never a match's
+// or a player's: the map read serves the fresh rows, and a match or player read
+// of a map metric is not applicable.
+test('a map-bound read serves the named map’s fresh rows (no compute-state read)', async () => {
+  const MAP_DEFS = [{ id: 7, name: 'map_matches', scope: 'map' }, ...DEFS];
+  const calls = [];
+  const reads = {
+    listMetrics: async () => MAP_DEFS,
+    getMetricValuesForMap: async (name, ids) => {
+      calls.push(['map', name, ids]);
+      return [{ metricId: 7, subjectKey: '', dim: '', value: 12, valueKey: '' }];
+    },
+    getMetricValuesForMatch: async () => {
+      calls.push(['match']);
+      return [];
+    },
+    getMetricStates: async () => {
+      calls.push(['state']);
+      return [];
+    },
+  };
+  const api = createReadApi({ reads, report: () => {}, nav: () => {} });
+  const r = await api.metric('map_matches', { map_name: 'de_mirage' });
+  assert.deepEqual(calls, [['map', 'de_mirage', [7]]]);
+  assert.equal(r.state, 'fresh');
+  assert.equal(r.value, 12);
+});
+
+test('a map metric read under a match is not applicable, never a match read', async () => {
+  const MAP_DEFS = [{ id: 7, name: 'map_matches', scope: 'map' }, ...DEFS];
+  const calls = [];
+  const reads = {
+    listMetrics: async () => MAP_DEFS,
+    getMetricValuesForMatch: async () => {
+      calls.push('match');
+      return [];
+    },
+    getMetricStates: async () => [],
+  };
+  const api = createReadApi({ reads, report: () => {}, nav: () => {} });
+  const r = await api.metric('map_matches', { match_id: 5 });
+  assert.equal(r.state, 'not-applicable');
+  assert.deepEqual(calls, []);
+});

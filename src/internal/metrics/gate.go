@@ -42,9 +42,10 @@ func withTable(tables []string, table string) []string {
 // engine supplies each one when the metric runs (GateSQL's supplied set).
 // The live-only binds (:window, :map, :side, :baseline) are reserved names too,
 // but only a live read (the profile read gate, GrainLive) supplies them; a stored save gates against
-// allRawBinds, which excludes them.
+// allRawBinds, which excludes them. :map_name is the map-scope bind (one unit
+// per official map); it is distinct from the live :map.
 var reservedBinds = map[string]bool{
-	":match_id": true, ":steam_id": true, ":round": true,
+	":match_id": true, ":steam_id": true, ":round": true, ":map_name": true,
 	":window": true, ":map": true, ":side": true, ":baseline": true,
 }
 
@@ -95,7 +96,7 @@ func GateSQL(sql string, exists RefLookup, supplied map[string]bool) (Gate, *Gat
 	}
 	for _, b := range st.Binds {
 		if !reservedBinds[b] {
-			return Gate{}, gateErr(0, "bind %s isn't available in a metric (the bind names are :match_id, :steam_id, :round, :window, :map, :side and :baseline)", b), nil
+			return Gate{}, gateErr(0, "bind %s isn't available in a metric (the bind names are :match_id, :steam_id, :round, :map_name, :window, :map, :side and :baseline)", b), nil
 		}
 		if !supplied[b] {
 			return Gate{}, gateErr(0, "bind %s isn't supplied by this metric's run", b), nil

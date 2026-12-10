@@ -29,7 +29,14 @@ const (
 	bindRound
 	// bindLibrary: no unit bind. The library-wide unit.
 	bindLibrary
+	// bindMap: :map_name. One unit per official map with a ready match.
+	bindMap
 )
+
+// officialMapSQL is the SQL spelling of mappack.IsMapName (^de_[a-z0-9_]+$)
+// over a matches alias mt: the store cannot import mappack, so the same rule
+// is spelled as GLOB. A map that is not official is no map unit.
+const officialMapSQL = `mt.map GLOB 'de_*' AND length(mt.map) > 3 AND mt.map NOT GLOB '*[^a-z0-9_]*'`
 
 // classifyBinds is the one spelling of a statement's bind shape, shared by the
 // library coverage (rawBehind) and the per-unit read.
@@ -53,6 +60,8 @@ func classifyBinds(expr string) bindShape {
 		return bindSteam
 	case used[":round"]:
 		return bindRound
+	case used[":map_name"]:
+		return bindMap
 	default:
 		return bindLibrary
 	}
@@ -77,6 +86,10 @@ func (s *Store) libraryMissing(shape bindShape, metricID int64, version, rule in
 			WHERE mt.status = 'ready'
 			AND NOT EXISTS (SELECT 1 FROM metric_runs r WHERE r.metric_id = ? AND r.match_id = rd.match_id
 				AND r.scope_steam_id = '' AND r.scope_round = rd.number AND ` + fresh + `))`
+	case bindMap:
+		unitsMissing = `EXISTS (SELECT 1 FROM matches mt WHERE mt.status = 'ready' AND ` + officialMapSQL + `
+			AND NOT EXISTS (SELECT 1 FROM metric_runs r WHERE r.metric_id = ? AND r.match_id = 0
+				AND r.scope_steam_id = '' AND r.scope_round = 0 AND r.scope_map = mt.map AND ` + fresh + `))`
 	case bindMatch:
 		unitsMissing = `EXISTS (SELECT 1 FROM matches mt WHERE mt.status = 'ready'
 			AND NOT EXISTS (SELECT 1 FROM metric_runs r WHERE r.metric_id = ? AND r.match_id = mt.id
@@ -192,7 +205,7 @@ func (s *Store) LoadUnitCoverage(liveRuleVersion int) (*UnitCoverageView, error)
 			switch m.shape {
 			case bindUnparsed, bindConstBehind:
 				m.fixed = true
-			case bindRound, bindLibrary:
+			case bindRound, bindLibrary, bindMap:
 				behind, err := s.libraryMissing(m.shape, r.id, r.version, m.rule)
 				if err != nil {
 					return nil, fmt.Errorf("couldn't load the metric coverage: %w", err)
@@ -244,6 +257,46 @@ func (v *UnitCoverageView) ForMatch(matchID int64) ([]UnitCoverage, error) {
 		out = append(out, UnitCoverage{MetricID: m.id, Enabled: m.enabled, Behind: behind})
 	}
 	return out, nil
+}
+
+// ForMap answers every metric for ONE official map (mapName): a :map_name
+// metric is behind for this map only when the map has a ready match and no
+// fresh map run record for the metric (the per-unit spelling of libraryMissing's
+// map clause). A :match_id or :steam_id metric has no per-map list, so it keeps
+// its library-wide word. Every other metric keeps its shared answer.
+func (v *UnitCoverageView) ForMap(mapName string) ([]UnitCoverage, error) {
+	out := make([]UnitCoverage, 0, len(v.metrics))
+	for i, m := range v.metrics {
+		behind := m.fixed
+		var err error
+		switch m.shape {
+		case bindMap:
+			behind, err = v.s.mapUnitBehind(m.id, mapName, m.version, m.rule)
+		case bindMatch, bindSteam:
+			behind, err = v.libraryWord(i)
+		}
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, UnitCoverage{MetricID: m.id, Enabled: m.enabled, Behind: behind})
+	}
+	return out, nil
+}
+
+// mapUnitBehind is ONE map unit's Behind word: true when the official map has a
+// ready match and the metric has no fresh map run record for it.
+func (s *Store) mapUnitBehind(metricID int64, mapName string, version, rule int) (bool, error) {
+	var missing int
+	if err := s.db.QueryRow(
+		`SELECT CASE WHEN EXISTS (SELECT 1 FROM matches mt WHERE mt.status = 'ready' AND mt.map = ? AND `+officialMapSQL+`
+			AND NOT EXISTS (SELECT 1 FROM metric_runs r WHERE r.metric_id = ? AND r.match_id = 0
+				AND r.scope_steam_id = '' AND r.scope_round = 0 AND r.scope_map = mt.map
+				AND r.metric_version >= ? AND r.rule_version >= ?)) THEN 1 ELSE 0 END`,
+		mapName, metricID, version, rule,
+	).Scan(&missing); err != nil {
+		return false, fmt.Errorf("couldn't read the metric's map unit: %w", err)
+	}
+	return missing != 0, nil
 }
 
 // ForSteam answers every metric for ONE player (steam id). A :steam_id metric
