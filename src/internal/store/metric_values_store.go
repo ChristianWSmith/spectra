@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -426,6 +427,114 @@ type RawMetricRow struct {
 	// ValueKey is the identity slot: the winner's key on an identity row, '' otherwise.
 	ValueKey string
 	RowJSON  string
+}
+
+// UnitStamp is what a compute observed about the unit it was about to
+// compute, taken just before its statement runs: the unit's stored run
+// record (its mark state) and, for a map or career unit, the pool of ready
+// matches its upstream units are enumerated from. RunRaw re-reads both right
+// before it stores and skips the store when either moved — the statement runs
+// on the read-only connection, so a write that marks the unit behind commits
+// freely while it runs, and storing over that mark would leave a value that
+// reads fresh while missing the write.
+//
+// The mark read cannot see a mark that lands on a unit with no run record to
+// stamp (a first-ever compute): the mark updates nothing, so nothing could
+// tell the two apart. The pool read covers the case that matters most for a
+// map or career unit — a match that became ready after the pool was
+// enumerated contributes no rows to the result, and its ready-flip mark on
+// an already-behind unit leaves no trace either.
+type UnitStamp struct {
+	// RunVersion is the unit's stored metric_runs.metric_version, or -1
+	// when the unit has no run record yet.
+	RunVersion int
+	// Pooled reports whether Pool was taken; Pool is nil when it was not.
+	Pooled bool
+	// Pool is the unit's ready-match pool, ascending.
+	Pool []int64
+}
+
+// StampUnit observes one unit's mark state and, for a map or career unit,
+// its ready-match pool. It reads on the write handle: the reader that takes
+// the stamp holds no transaction.
+func (s *Store) StampUnit(metricID int64, scope RawScope) (UnitStamp, error) {
+	stamp := UnitStamp{RunVersion: -1}
+	var v sql.NullInt64
+	err := s.db.QueryRow(
+		`SELECT metric_version FROM metric_runs WHERE metric_id = ? AND match_id = ? AND scope_steam_id = ? AND scope_round = ?
+		 AND scope_window = ? AND scope_map = ? AND scope_side = ? AND scope_baseline = ?`,
+		append([]any{metricID, scope.MatchID}, scopeUnitArgs(scope)...)...,
+	).Scan(&v)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		// No run record: the unit has never been stored.
+	case err != nil:
+		return UnitStamp{}, fmt.Errorf("couldn't read the metric's unit: %w", err)
+	default:
+		stamp.RunVersion = int(v.Int64)
+	}
+	pool, pooled, err := unitPool(s, scope)
+	if err != nil {
+		return UnitStamp{}, err
+	}
+	stamp.Pooled, stamp.Pool = pooled, pool
+	return stamp, nil
+}
+
+// UnitMoved reports whether a unit's stamp moved since it was taken: a write
+// stamped the unit's run record behind or removed it, or the unit's
+// ready-match pool changed. Either way the compute that took the stamp is
+// holding a result the write has already invalidated.
+func (s *Store) UnitMoved(metricID int64, scope RawScope, stamp UnitStamp) (bool, error) {
+	var v sql.NullInt64
+	err := s.db.QueryRow(
+		`SELECT metric_version FROM metric_runs WHERE metric_id = ? AND match_id = ? AND scope_steam_id = ? AND scope_round = ?
+		 AND scope_window = ? AND scope_map = ? AND scope_side = ? AND scope_baseline = ?`,
+		append([]any{metricID, scope.MatchID}, scopeUnitArgs(scope)...)...,
+	).Scan(&v)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		if stamp.RunVersion >= 0 {
+			return true, nil // the run record the stamp read is gone
+		}
+	case err != nil:
+		return false, fmt.Errorf("couldn't read the metric's unit: %w", err)
+	default:
+		if int(v.Int64) != stamp.RunVersion {
+			return true, nil
+		}
+	}
+	if stamp.Pooled {
+		pool, _, err := unitPool(s, scope)
+		if err != nil {
+			return false, err
+		}
+		if !slices.Equal(pool, stamp.Pool) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// unitPool is the ready-match pool a compute of this scope enumerates when
+// it gathers its upstream units (the read gate's upstreamUnits), in the same
+// precedence: a player unit pools that player's ready matches, a map unit
+// the map's, and every other unit draws on no pool. A unit whose upstream is
+// shaped differently takes a pool it did not enumerate — the conservative
+// direction: an extra abort costs one recompute, a missed one costs a stale
+// value.
+func unitPool(s *Store, scope RawScope) ([]int64, bool, error) {
+	switch {
+	case scope.SteamID != "":
+		ids, err := s.ReadyMatchIDsForPlayer(scope.SteamID)
+		return ids, true, err
+	case scope.Round > 0, scope.MatchID > 0:
+		return nil, false, nil
+	case scope.Map != "":
+		ids, err := s.ReadyMatchIDsForMap(scope.Map)
+		return ids, true, err
+	}
+	return nil, false, nil
 }
 
 // ReplaceRawMetricValues stores one raw run's result. It replaces the rows
