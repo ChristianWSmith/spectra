@@ -86,5 +86,58 @@ func TestComputeWritesGrenadeLinks(t *testing.T) {
 		if len(got) != 1 || got[0].ThrowSeq != 0 || got[0].DetSeq != 2 {
 			t.Fatalf("pass %d: links = %+v, want throw seq 0 linked to detonation seq 2", pass, got)
 		}
+		// The stored utility row carries the linked throw's tick (100), the same pairing every reader sees.
+		utils, err := st.GetUtility(id)
+		if err != nil {
+			t.Fatalf("GetUtility: %v", err)
+		}
+		if len(utils) != 1 || utils[0].Tick != 150 || utils[0].ThrowTick != 100 {
+			t.Fatalf("pass %d: utility rows = %+v, want the detonation at 150 paired with the throw at 100", pass, utils)
+		}
+	}
+}
+
+// TestUtilityPairsByProjectileLink: two same-kind HE throws by one player 2 ticks apart, whose
+// detonations come back in the other order (the second throw detonates first). The projectile
+// link pairs each detonation with its own throw; the tick heuristic would give both detonations
+// the later throw (tick 102). A grenade with no entity id (an old demo) keeps the heuristic.
+func TestUtilityPairsByProjectileLink(t *testing.T) {
+	players := []PlayerRef{{SteamID: "A", Name: "Alice", Side: "ct"}}
+	events := []models.Event{
+		ev(0, 100, 1, models.EventGrenadeThrow, "A", "", withWeapon("HE Grenade"), func(e *models.Event) { e.PosX, e.PosY = pf(1), pf(1) }),
+		ev(1, 102, 1, models.EventGrenadeThrow, "A", "", withWeapon("HE Grenade"), func(e *models.Event) { e.PosX, e.PosY = pf(2), pf(2) }),
+		ev(2, 104, 1, models.EventGrenade, "A", "", withWeapon("HE Grenade")), // B's projectile (entity 8)
+		ev(3, 106, 1, models.EventGrenade, "A", "", withWeapon("HE Grenade")), // A's projectile (entity 7)
+	}
+	grenades := []models.GrenadeEntity{
+		{Seq: 0, Kind: models.EventGrenadeThrow, Tick: 100, Round: 1, Attacker: "A", Util: "he", Entity: 7},
+		{Seq: 1, Kind: models.EventGrenadeThrow, Tick: 102, Round: 1, Attacker: "A", Util: "he", Entity: 8},
+		{Seq: 2, Kind: models.EventGrenade, Tick: 104, Round: 1, Attacker: "A", Util: "he", Entity: 8},
+		{Seq: 3, Kind: models.EventGrenade, Tick: 106, Round: 1, Attacker: "A", Util: "he", Entity: 7},
+	}
+	got := Utility(events, players, testCfg, nil, nil, grenades)
+	if len(got) != 2 {
+		t.Fatalf("utility rows = %d (%+v), want 2", len(got), got)
+	}
+	want := map[int]int{104: 102, 106: 100} // detonation tick → paired throw tick
+	for _, u := range got {
+		if want[u.Tick] != u.ThrowTick {
+			t.Errorf("detonation %d paired throw %d, want %d (row %+v)", u.Tick, u.ThrowTick, want[u.Tick], u)
+		}
+		if wantX := map[int]float64{104: 2, 106: 1}[u.Tick]; u.ThrowX == nil || *u.ThrowX != wantX {
+			t.Errorf("detonation %d throw origin = %v, want x=%v", u.Tick, u.ThrowX, wantX)
+		}
+	}
+
+	// No entity ids (an old demo): the heuristic pairs both detonations with the latest throw.
+	noEntity := make([]models.GrenadeEntity, len(grenades))
+	for i, g := range grenades {
+		g.Entity = -1
+		noEntity[i] = g
+	}
+	for _, u := range Utility(events, players, testCfg, nil, nil, noEntity) {
+		if u.ThrowTick != 102 {
+			t.Errorf("entity-less detonation %d paired throw %d, want the heuristic 102", u.Tick, u.ThrowTick)
+		}
 	}
 }

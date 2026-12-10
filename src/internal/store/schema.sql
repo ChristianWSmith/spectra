@@ -52,8 +52,9 @@ CREATE TABLE IF NOT EXISTS matches (
 	-- kill_tags / utility_events + player_stats.trade_kills) were last
 	-- computed under. Written ONLY at the end of a successful
 	-- analytics.Compute (store.SetMatchRuleVersion — the one writer);
-	-- 0 = never analyzed / unknown (rule_version starts at 1 — 2 since
-	-- the 2026-11-18 enemy-damage bump of store.DefaultConfig — so 0 is
+	-- 0 = never analyzed / unknown (rule_version starts at 1 — 3 now, after
+	-- the 2026-11-18 enemy-damage and projectile-link utility bumps of
+	-- store.DefaultConfig — so 0 is
 	-- never a real version). The behind read (store.MatchListFilter.Behind)
 	-- compares it against the live rule version. SaveExtracted never
 	-- touches it (matchOwnedElsewhere): a reprocess keeps its old stamp
@@ -779,6 +780,8 @@ CREATE INDEX IF NOT EXISTS idx_kill_tags_player ON kill_tags(match_id, a_steam);
 -- Throw-side facts are throw-based (throw_tick + throw_x/throw_y — 0/NULL
 -- when no throw paired, never an interpolated throw time); det_x/det_y
 -- stay the honest detonation position (stored, no longer displayed).
+-- throw_tick is the projectile-linked throw (analytics.GrenadeLinks, by the
+-- entity id both events carry); the tick heuristic only for entity-less grenades.
 -- Baseline only (pre-first-release): a column added here cannot reach an
 -- existing database, since the baseline only ever CREATEs — the answer
 -- is wipe + re-import (make deep-clean CONFIRM=1), never an ALTER path.
@@ -858,7 +861,7 @@ CREATE TABLE IF NOT EXISTS analysis_config (
 	id INTEGER PRIMARY KEY CHECK (id = 1),
 	trade_window_s REAL NOT NULL DEFAULT 5.0,
 	trade_opp_distance INTEGER NOT NULL DEFAULT 1000,
-	rule_version INTEGER NOT NULL DEFAULT 2
+	rule_version INTEGER NOT NULL DEFAULT 3
 );
 
 -- Buy loadout definitions (owner brief 2026-12-06): the FOUR one-player
