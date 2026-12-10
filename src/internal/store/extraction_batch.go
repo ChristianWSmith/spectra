@@ -32,26 +32,38 @@ type ExtractionWrite struct {
 	PricesSet  bool
 }
 
-// ApplyExtraction writes the run's payload in ONE transaction. A changed price set and a
-// changed weapon-stat set are rule-input changes: they bump rule_version once, in the same
-// transaction, through bumpRuleTx (the same bump SetEquipmentPrices makes). A weapon set that
-// equals the stored one is not a change. The pending marker (MarkExtractionPending) is cleared
-// in the same transaction, so a complete apply never leaves a stale marker behind. Any error
-// rolls the whole payload back.
-func (s *Store) ApplyExtraction(w ExtractionWrite) error {
+// ApplyExtraction writes the run's payload in ONE transaction and reports
+// whether the run MOVED rule_version (rulesChanged — the flag the frontend's
+// extractAll wrapper reads to kick exactly one background recompute: a moved
+// rule version leaves analyzed matches reading behind until they re-run).
+//
+// The two rule-input families are deliberately split (the audit's
+// over-invalidation fix): a changed price set is a rule-input change — the
+// four team thresholds derive from the prices — so it bumps rule_version
+// through bumpRuleTx (the same bump SetEquipmentPrices makes), and it is the
+// ONLY thing that sets rulesChanged. A changed weapon-stat set marks only
+// the weapons-touching metrics behind (bumpRuleAffectedMetrics, the same
+// marking the legacy weapons import makes): nothing in the analysis pass
+// reads weapons, so the library's matches do NOT go behind and rule_version
+// stays put — the marked metrics recompute on their next read. A weapon set
+// that equals the stored one is not a change. The pending marker
+// (MarkExtractionPending) is cleared in the same transaction, so a complete
+// apply never leaves a stale marker behind. Any error rolls the whole
+// payload back and reports rulesChanged false.
+func (s *Store) ApplyExtraction(w ExtractionWrite) (rulesChanged bool, err error) {
 	if len(w.Packs) == 0 && !w.WeaponsSet && !w.PricesSet {
-		return nil
+		return false, nil
 	}
 	// Every read happens before the transaction opens: the write path is one connection.
 	cfg, err := s.GetConfig()
 	if err != nil {
-		return err
+		return false, err
 	}
 	pricesChanged := false
 	if w.PricesSet && len(w.Prices) > 0 {
 		old, err := s.EquipmentPrices()
 		if err != nil {
-			return err
+			return false, err
 		}
 		pricesChanged = !samePrices(old, w.Prices)
 	}
@@ -59,57 +71,57 @@ func (s *Store) ApplyExtraction(w ExtractionWrite) error {
 	if w.WeaponsSet {
 		old, err := s.WeaponFacts()
 		if err != nil {
-			return err
+			return false, err
 		}
 		weaponsChanged = !sameWeaponFacts(old, w.Weapons)
 	}
 
 	tx, err := s.db.Begin()
 	if err != nil {
-		return fmt.Errorf("couldn't save the extraction: %w", err)
+		return false, fmt.Errorf("couldn't save the extraction: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 	for _, p := range w.Packs {
 		if err := upsertMapPackTx(tx, p.Pack); err != nil {
-			return err
+			return false, err
 		}
 		if _, err := upsertExtractedZoneSetTx(tx, p.Pack.Map, p.Zones); err != nil {
-			return err
+			return false, err
 		}
 	}
 	if w.WeaponsSet {
 		if err := replaceWeaponFactsTx(tx, w.Weapons); err != nil {
-			return err
+			return false, err
 		}
 	}
 	if pricesChanged {
 		if err := writePricesTx(tx, w.Prices); err != nil {
-			return err
+			return false, err
+		}
+		// The rule bump: prices move the round classes (see the function doc).
+		if err := bumpRuleTx(tx, cfg.RuleVersion, priceRuleTables); err != nil {
+			return false, err
 		}
 	}
-	var tables []string
-	if pricesChanged {
-		tables = append(tables, priceRuleTables...)
-	}
 	if weaponsChanged {
-		tables = append(tables, weaponRuleTables...)
-	}
-	if len(tables) > 0 {
-		if err := bumpRuleTx(tx, cfg.RuleVersion, tables); err != nil {
-			return err
+		// Weapon-only marking: metrics behind, rule_version untouched.
+		if err := bumpRuleAffectedMetrics(tx, weaponRuleTables); err != nil {
+			return false, err
 		}
 	}
 	if _, err := tx.Exec(`DELETE FROM extraction_pending WHERE id = 1`); err != nil {
-		return fmt.Errorf("couldn't save the extraction: %w", err)
+		return false, fmt.Errorf("couldn't save the extraction: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("couldn't save the extraction: %w", err)
+		return false, fmt.Errorf("couldn't save the extraction: %w", err)
 	}
-	return nil
+	return pricesChanged, nil
 }
 
 // weaponRuleTables are the derived tables a changed weapon-stat set makes stale: the
-// counter-strafing metrics read the weapons table (max_run_speed).
+// counter-strafing metrics read the weapons table (max_run_speed). Marked behind
+// WITHOUT a rule_version bump (see ApplyExtraction) — nothing in the analysis
+// pass reads weapons.
 var weaponRuleTables = []string{"weapons"}
 
 // sameWeaponFacts reports whether the stored rows and the new facts hold the same keys and values.

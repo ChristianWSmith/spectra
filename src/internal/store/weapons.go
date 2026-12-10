@@ -36,17 +36,32 @@ func (s *Store) WeaponFacts() ([]WeaponFact, error) {
 	return out, rows.Err()
 }
 
-// ReplaceWeaponFacts replaces every weapons row with facts, in one transaction.
-// Called by the extraction's weapon data delivery (and the startup import of a
-// legacy weapons.json) with the rows read from the CS2 install; an empty slice
-// leaves the table empty.
+// ReplaceWeaponFacts replaces every weapons row with facts, in one transaction, and marks the
+// weapons-touching metrics behind when the set CHANGED (bumpRuleAffectedMetrics over
+// weaponRuleTables — the same marking ApplyExtraction's weapon path makes, WITHOUT a
+// rule_version bump: nothing in the analysis pass reads weapons). An identical set writes
+// nothing at all: no rewrite, no marking. It is the weapons write the startup import of a
+// legacy weapons.json goes through (packsink.go), with the rows read from the file; an empty
+// slice leaves the table empty. The extraction's own weapon write runs inside
+// ApplyExtraction's transaction (replaceWeaponFactsTx) instead — same marking, one
+// transaction with the rest of the run.
 func (s *Store) ReplaceWeaponFacts(facts []WeaponFact) error {
+	old, err := s.WeaponFacts()
+	if err != nil {
+		return err
+	}
+	if sameWeaponFacts(old, facts) {
+		return nil
+	}
 	tx, err := s.db.Begin()
 	if err != nil {
 		return fmt.Errorf("couldn't save the weapon facts: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 	if err := replaceWeaponFactsTx(tx, facts); err != nil {
+		return err
+	}
+	if err := bumpRuleAffectedMetrics(tx, weaponRuleTables); err != nil {
 		return err
 	}
 	return tx.Commit()

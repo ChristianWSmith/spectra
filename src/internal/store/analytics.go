@@ -145,6 +145,21 @@ func (s *Store) SetConfig(c models.AnalysisConfig, loadouts models.BuyLoadouts) 
 	if err != nil {
 		return models.AnalysisConfig{}, models.BuyLoadouts{}, err
 	}
+	// The invariant a rule-value edit must arrive with: CHANGED values carry a
+	// MOVED RuleVersion (the bump the metric restamp below and the behind
+	// facet both ride on). Storing changed values at the standing version
+	// would leave analyzed matches reading pre-edit rows at the live version
+	// — silent staleness — so it is refused here, before any write, rather
+	// than stored. A version move with identical values stays legal (a
+	// generation bump with no field change), and any increase is a bump: the
+	// restamp is keyed by old→new, never by +1.
+	valuesChanged := c.TradeWindowS != old.TradeWindowS ||
+		c.TradeOppDistance != old.TradeOppDistance ||
+		!SameLoadouts(loadouts, oldLoadouts)
+	if valuesChanged && c.RuleVersion <= old.RuleVersion {
+		return models.AnalysisConfig{}, models.BuyLoadouts{},
+			errors.New("the analysis rules changed without a rule-version bump")
+	}
 	tables := affectedRuleTables(old, c, oldLoadouts, loadouts)
 	tx, err := s.db.Begin()
 	if err != nil {

@@ -17,16 +17,19 @@ type extractBatch struct {
 	weapons *mappack.WeaponData
 }
 
-// applyExtraction writes the batch into st in one store transaction (store.ApplyExtraction). An
-// equipment price change bumps rule_version there, the same bump-on-diff the prices always made,
-// now applied with the rest of the run. An empty batch is nothing to write. A non-empty batch
-// with no store is an error, never a silent drop.
-func applyExtraction(st *store.Store, b *extractBatch) error {
+// applyExtraction writes the batch into st in one store transaction (store.ApplyExtraction) and
+// reports whether the run MOVED rule_version (rulesChanged — a changed equipment-price set, the
+// only rule bump an extraction makes; see store.ApplyExtraction). An equipment price change
+// bumps rule_version there, the same bump-on-diff the prices always made, now applied with the
+// rest of the run; the frontend reads the flag to kick one background recompute for the matches
+// that now read behind. An empty batch is nothing to write. A non-empty batch with no store is
+// an error, never a silent drop.
+func applyExtraction(st *store.Store, b *extractBatch) (rulesChanged bool, err error) {
 	if b == nil || (len(b.packs) == 0 && b.weapons == nil) {
-		return nil
+		return false, nil
 	}
 	if st == nil {
-		return errors.New("no database to apply the extraction to")
+		return false, errors.New("no database to apply the extraction to")
 	}
 	w := store.ExtractionWrite{}
 	for _, rec := range b.packs {

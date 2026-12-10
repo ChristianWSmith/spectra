@@ -249,7 +249,7 @@ func TestDeliveredPackWritesRowAndZonesWithoutFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := applyExtraction(st, &extractBatch{packs: []mappack.PackRecord{rec}}); err != nil {
+	if _, err := applyExtraction(st, &extractBatch{packs: []mappack.PackRecord{rec}}); err != nil {
 		t.Fatalf("deliver: %v", err)
 	}
 	if err := os.Remove(filepath.Join(mapsDir, "de_mirage", "meta.json")); err != nil {
@@ -264,7 +264,7 @@ func TestDeliveredPackWritesRowAndZonesWithoutFiles(t *testing.T) {
 		t.Fatalf("extracted sets = %v, %v", sets, err)
 	}
 	// Re-delivery replaces in place: still one set, still one row.
-	if err := applyExtraction(st, &extractBatch{packs: []mappack.PackRecord{rec}}); err != nil {
+	if _, err := applyExtraction(st, &extractBatch{packs: []mappack.PackRecord{rec}}); err != nil {
 		t.Fatalf("re-deliver: %v", err)
 	}
 	again, err := st.ListZoneSets("de_mirage", []string{"extracted"})
@@ -279,10 +279,10 @@ func TestDeliveredPackWritesRowAndZonesWithoutFiles(t *testing.T) {
 // TestWeaponStatsApplyReplacesTable: the applied weapon stats replace the weapons table.
 func TestWeaponStatsApplyReplacesTable(t *testing.T) {
 	st := openZoneStore(t)
-	if err := applyExtraction(st, &extractBatch{weapons: &mappack.WeaponData{Stats: map[string]data.WeaponStats{"weapon_ak47": {MaxRunSpeed: 215, MoveInaccuracy: 0.175}}}}); err != nil {
+	if _, err := applyExtraction(st, &extractBatch{weapons: &mappack.WeaponData{Stats: map[string]data.WeaponStats{"weapon_ak47": {MaxRunSpeed: 215, MoveInaccuracy: 0.175}}}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := applyExtraction(st, &extractBatch{weapons: &mappack.WeaponData{Stats: map[string]data.WeaponStats{"weapon_awp": {MaxRunSpeed: 200}}}}); err != nil {
+	if _, err := applyExtraction(st, &extractBatch{weapons: &mappack.WeaponData{Stats: map[string]data.WeaponStats{"weapon_awp": {MaxRunSpeed: 200}}}}); err != nil {
 		t.Fatal(err)
 	}
 	got, err := st.WeaponFacts()

@@ -215,7 +215,9 @@ func writePricesTx(tx *sql.Tx, prices map[string]int) error {
 // bumpRuleTx is the rule_version bump a rule-input change makes, in the caller's transaction:
 // analysis_config moves from old to old+1, the metrics that read one of tables (bumpRuleAffectedMetrics)
 // are pushed behind, and every other metric row is restamped onto the new generation so it stays
-// fresh. Price and weapon-stat changes both bump through here.
+// fresh. Price changes bump through here (they move the round classes); a weapon-stat change does
+// NOT — it marks only its own metrics behind, without moving the version (see ApplyExtraction:
+// nothing in the analysis pass reads weapons).
 func bumpRuleTx(tx *sql.Tx, old int, tables []string) error {
 	if _, err := tx.Exec(`UPDATE analysis_config SET rule_version = ? WHERE id = 1`, old+1); err != nil {
 		return fmt.Errorf("couldn't save the rule version: %w", err)
@@ -232,10 +234,13 @@ func bumpRuleTx(tx *sql.Tx, old int, tables []string) error {
 	return nil
 }
 
-// sameLoadouts reports whether two definitions are byte-identical (same
-// items, same order, same quantities) — the no-op test a save runs before
-// bumping rule_version, and the diff input to affectedRuleTables.
-func sameLoadouts(a, b models.BuyLoadouts) bool {
+// SameLoadouts reports whether two definitions are byte-identical (same
+// items, same order, same quantities) — THE no-op compare for the buy
+// loadouts: the save gate a rules edit runs before bumping rule_version
+// (AnalyticsService.SetAnalysisConfig), and the diff input to
+// affectedRuleTables. One canonical helper, so the two layers can never
+// disagree (a save that no-ops in one layer while bumping in the other).
+func SameLoadouts(a, b models.BuyLoadouts) bool {
 	return sameItems(a.Force.T, b.Force.T) &&
 		sameItems(a.Force.CT, b.Force.CT) &&
 		sameItems(a.Full.T, b.Full.T) &&

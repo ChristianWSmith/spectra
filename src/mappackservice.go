@@ -212,6 +212,12 @@ type ExtractAllOutcome struct {
 	// DBError is set when the files were promoted but the database update failed:
 	// the asset check reports the data incomplete until a run completes.
 	DBError string `json:"dbError,omitempty"`
+	// RulesChanged is set when the applied payload moved the analysis rule
+	// version (a changed equipment-price set): analyzed matches read behind
+	// the new rules, and the frontend's extractAll wrapper kicks exactly one
+	// background recompute for them. A weapons-only change never sets it
+	// (it marks metrics behind without moving the version).
+	RulesChanged bool `json:"rulesChanged"`
 }
 
 // ExtractStepOutcome is one step of ExtractAll: its run-order name (the
@@ -261,7 +267,7 @@ func (s *MapPackService) extractAll(cs2Dir string, app *application.App) Extract
 	if s.onCS2Read != nil {
 		s.onCS2Read()
 	}
-	out := ExtractAllOutcome{CS2Dir: rep.CS2Dir, PromoteError: rep.PromoteError, DBError: rep.DBError}
+	out := ExtractAllOutcome{CS2Dir: rep.CS2Dir, PromoteError: rep.PromoteError, DBError: rep.DBError, RulesChanged: rep.RulesChanged}
 	for _, st := range rep.Steps {
 		out.Steps = append(out.Steps, ExtractStepOutcome(st))
 	}

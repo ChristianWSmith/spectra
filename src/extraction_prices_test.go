@@ -37,7 +37,8 @@ func TestExtractionDeliversPricesWithoutImport(t *testing.T) {
 
 	// The run's database write, the way a promoted extraction makes it.
 	deliver := func(w mappack.WeaponData) error {
-		return applyExtraction(st, &extractBatch{weapons: &w})
+		_, err := applyExtraction(st, &extractBatch{weapons: &w})
+		return err
 	}
 
 	// Never extracted → the existing unavailable state (no values, no
