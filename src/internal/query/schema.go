@@ -37,6 +37,7 @@ var tableNotes = map[string]string{
 	"player_round_stats":    "per-player per-round stats: KAST components, traded/survived, damage, spend",
 	"kill_tags":             "detected kill tags (opening/trade/traded/untraded) between two players",
 	"utility_events":        "grenade throws/detonations: damage, flash ms, site",
+	"grenade_links":         "the throw → detonation link per grenade (throw_seq, det_seq: events.seq of each side), from the projectile entity id both carry; written by analyze",
 	"match_trade_opps":      "per-match stored trade counts per player (opps = trade opportunities, attempts, traded = own deaths avenged, mate_deaths = own deaths with a teammate alive) — written by analytics.Compute under the match's rule version",
 	"death_positions":       "the death-tick positions: the victim (alive 0) at each death and every living participant at that tick (x, y, z NULL when unknown) — the trade-opportunity input",
 	"player_career":         "cross-match career rollup per SteamID64 (rebuilt after imports)",
