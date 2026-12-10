@@ -36,7 +36,7 @@ globalThis.ResizeObserver = class {
 };
 
 const h = await boot('profile-panels');
-const { bindings, services, panels, mountComponent, dom } = h;
+const { bindings, services, panels, mountComponent, mountPanels, dom } = h;
 const { invalidate } = services;
 
 // --- the scripted backend -----------------------------------------------------
@@ -636,7 +636,7 @@ console.log('A3. split table (aim) draws at once: the cards and the by-weapon he
   bindings.MetricsService.GetMetricValuesForPlayer = (steam, ids) =>
     new Promise((resolve) => held.push({ ids, go: () => resolve(original(steam, ids)) }));
   invalidate();
-  const m = await mountComponent(panels['profile-aim'], ctx(A));
+  const m = await mountPanels([panels['profile-aim'], panels['profile-aim-byweapon']], ctx(A));
   const dots = () => m.target.querySelectorAll('.pending-dot').length;
   const idOfMetric = (n) => DEFS.find((d) => d.name === n).id;
   check('A3 first render: the eleven card values are pending markers while their reads are in flight', dots() === 11, dots() + ' markers, ' + held.length + ' reads');
@@ -651,7 +651,7 @@ console.log('A3. split table (aim) draws at once: the cards and the by-weapon he
   // The one-batch draw of the same panel (no hold) is the reference: the streamed table must match it exactly.
   bindings.MetricsService.GetMetricValuesForPlayer = original;
   invalidate();
-  const batch = await mountComponent(panels['profile-aim'], ctx(A));
+  const batch = await mountPanels([panels['profile-aim'], panels['profile-aim-byweapon']], ctx(A));
   check('A3 the final values match the one-batch draw', text(batch.target) === streamed, streamed.slice(0, 120));
   batch.cleanup();
 }
@@ -786,7 +786,7 @@ console.log('E. the context picks the player: another player gets their own rows
 
 console.log('F. aim (P8): the aim_* values');
 {
-  const m = await mountComponent(panels['profile-aim'], ctx(A));
+  const m = await mountPanels([panels['profile-aim'], panels['profile-aim-byweapon']], ctx(A));
   const rows = cardsOf(m.target);
   check('the aim panel has no approximation notice and no All time text (CR3-110, CR3-161)', !text(m.target).includes("Engagements are approximated") && !/All time/.test(text(m.target)), text(m.target).slice(0, 160));
   check(
@@ -962,7 +962,7 @@ const shownDate = (iso) => new Date(iso).toLocaleString(undefined, { year: 'nume
 // by-size rows of the context's player (stub payloads above).
 console.log('K. openings (P4) and clutches (P5): headline values, per-match rates, rows by size');
 {
-  const m = await mountComponent(panels['profile-openings'], ctx(A));
+  const m = await mountPanels([panels['profile-openings'], panels['profile-openings-bymatch']], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
   const heads = [...m.target.querySelectorAll('h2')].map(text);
   check('openings: the headline cards carry their heading; the table keeps its own', JSON.stringify(heads) === JSON.stringify(['Openings', 'Openings by match']), JSON.stringify(heads));
@@ -980,14 +980,14 @@ console.log('K. openings (P4) and clutches (P5): headline values, per-match rate
   m.cleanup();
 }
 {
-  const m = await mountComponent(panels['profile-openings'], ctx(B));
+  const m = await mountPanels([panels['profile-openings'], panels['profile-openings-bymatch']], ctx(B));
   await new Promise((r) => setTimeout(r, 0));
   const headRows = [...m.target.querySelectorAll('.prof-cards .stat-cell .stat-value')].map((v) => text(v));
   check('openings for another player: no career rows of A, the yellow no-data dots', headRows.every((v) => v === '') && m.target.querySelectorAll('.prof-cards .pending-dot-nodata').length === 3, JSON.stringify(headRows));
   m.cleanup();
 }
 {
-  const m = await mountComponent(panels['profile-clutches'], ctx(A));
+  const m = await mountPanels([panels['profile-clutches'], panels['profile-clutches-situations']], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
   check('clutches: the sizes are cards, the situation list is its own table (the career clutch count and win rate are the Career tiles, PF-06)', m.target.querySelectorAll('.prof-cards .stat-cell').length === 5 && m.target.querySelectorAll('table').length === 0);
   const sizeRows = [...m.target.querySelectorAll('.prof-cards .stat-cell')].map((c) => [text(c.querySelector('.field-label')), text(c.querySelector('.stat-value')), ...[...c.querySelectorAll('.prof-clutch-totals > span')].map(text)]);
@@ -1005,7 +1005,7 @@ console.log('K. openings (P4) and clutches (P5): headline values, per-match rate
   m.cleanup();
 }
 {
-  const m = await mountComponent(panels['profile-clutches'], ctx(B));
+  const m = await mountPanels([panels['profile-clutches'], panels['profile-clutches-situations']], ctx(B));
   await new Promise((r) => setTimeout(r, 0));
   const sizeRows = [...m.target.querySelectorAll('.prof-cards .stat-cell')].map((c) => [text(c.querySelector('.stat-value')), ...[...c.querySelectorAll('.prof-clutch-totals > span')].map(text)]);
   check('clutches for another player: every size and its situation count is the yellow no-data dot, never the other player’s rows', sizeRows.every((r) => r[0] === '' && r[1] === 'Situations') && m.target.querySelectorAll('.prof-cards .pending-dot-nodata').length === 10, JSON.stringify(sizeRows));
@@ -1024,7 +1024,7 @@ console.log('K2. clutch situation list: one row per fetched clutch; no clutches 
       { matchId: 11, date: '2026-02-01', round: 7, size: 1, steamId: A, name: 'Alice', startTick: 300, endTick: 400, bombState: 'none', equip: 3000, won: false, killTicks: 'null' },
       { matchId: 12, date: '2026-03-05', round: 2, size: 4, steamId: A, name: 'Alice', startTick: 50, endTick: 90, bombState: 'planted', equip: 2500, won: true, killTicks: '[60]' },
     ] : []);
-  const m = await mountComponent(panels['profile-clutches'], ctx(A));
+  const m = await mountPanels([panels['profile-clutches'], panels['profile-clutches-situations']], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
   const list = m.target.querySelector('table');
   const listRows = list ? rowsOf(list) : [];
@@ -1052,7 +1052,7 @@ console.log('K2. clutch situation list: one row per fetched clutch; no clutches 
   );
   m.cleanup();
 
-  const none = await mountComponent(panels['profile-clutches'], ctx(B));
+  const none = await mountPanels([panels['profile-clutches'], panels['profile-clutches-situations']], ctx(B));
   await new Promise((r) => setTimeout(r, 0));
   check(
     'clutch list: a player with no clutches shows the empty note, no list table',
@@ -1384,7 +1384,7 @@ console.log('C2. openings: the headline cards and the per-match rates each fill 
   const values = holdReads(bindings.MetricsService, 'GetMetricValuesForPlayer');
   const profile = holdReads(bindings.ProfileService, 'GetProfile');
   const series = holdReads(bindings.MetricsService, 'GetMetricSeries');
-  const m = await mountComponent(panels['profile-openings'], ctx(A));
+  const m = await mountPanels([panels['profile-openings'], panels['profile-openings-bymatch']], ctx(A));
   check('C2 reads held: the headline cards are pending markers, no table row, no empty row, no busy frame', m.target.querySelectorAll('.stat-cell').length === 3 && dotsIn(m.target) === 3 && m.target.querySelectorAll('tbody tr').length === 0 && !emptyRow(m.target) && !busy(m.target), dotsIn(m.target) + ' markers');
   values.release();
   await h.settle(40);
@@ -1402,7 +1402,7 @@ console.log('C2. openings: the headline cards and the per-match rates each fill 
   values.restore();
   profile.restore();
   series.restore();
-  const batch = await mountComponent(panels['profile-openings'], ctx(A));
+  const batch = await mountPanels([panels['profile-openings'], panels['profile-openings-bymatch']], ctx(A));
   check('C2 the final panel matches the one-batch draw', text(batch.target) === streamed, streamed.slice(0, 120));
   batch.cleanup();
 }
@@ -1419,7 +1419,7 @@ console.log('C3. clutches: the situation list and each match row fill in as thei
   const list = holdReads(bindings.ProfileService, 'GetProfileClutches');
   const matchRead = holdReads(bindings.MatchService, 'GetMatch');
   invalidate();
-  const m = await mountComponent(panels['profile-clutches'], ctx(A));
+  const m = await mountPanels([panels['profile-clutches'], panels['profile-clutches-situations']], ctx(A));
   check('C3 list held: no list table, no empty note (the list is pending), no busy frame', m.target.querySelectorAll('table').length === 0 && !m.target.textContent.includes('No clutches') && !busy(m.target), text(m.target).slice(-80));
   list.release();
   await h.settle(40);
@@ -1432,7 +1432,7 @@ console.log('C3. clutches: the situation list and each match row fill in as thei
   m.cleanup();
   list.restore(); // back to the fixture: the one-batch draw below reads the same list
   matchRead.restore();
-  const batch = await mountComponent(panels['profile-clutches'], ctx(A));
+  const batch = await mountPanels([panels['profile-clutches'], panels['profile-clutches-situations']], ctx(A));
   check('C3 the final panel matches the one-batch draw', text(batch.target) === streamed, streamed.slice(0, 120));
   batch.cleanup();
   bindings.ProfileService.GetProfileClutches = prevList;

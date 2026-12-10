@@ -74,8 +74,10 @@ test('every panel passes the save-time check (runes, valid syntax)', async () =>
   }
 });
 
-// The children each panel mounts. Overview mounts the rosters below the standout stats (R-RS, presentation/RULINGS.md, Round 3).
-const CHILDREN = { 'match-overview': ['match-rosters'] };
+// The children each panel mounts. None of the Match panels mounts a child today: the
+// Overview's rosters are stacked beside it by the tab composer (MatchTabs), each in its
+// own frame, so a panel's frame is never a box around another panel.
+const CHILDREN = {};
 
 test('every panel reads through context and mounts only the children it declares', () => {
   for (const id of Object.keys(PANELS)) {

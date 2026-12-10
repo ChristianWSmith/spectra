@@ -7,10 +7,11 @@
   import { CardPile } from 'spectra/helpers';
 
   // The Overview: the big picture of the match. Its one block of stats is the top players, each
-  // card a player picked by the z-score over the favourable stats below, then the rosters. The frame
-  // draws at once: the cards hold their places with pending markers until the ranking reads settle, and
-  // each card's stat value fills in as its read arrives.
-  let { spectra, context, back = '' } = $props();
+  // card a player picked by the z-score over the favourable stats below. The frame draws at once:
+  // the cards hold their places with pending markers until the ranking reads settle, and
+  // each card's stat value fills in as its read arrives. The rosters are the sibling panel the
+  // tab composer stacks below this one (match-rosters).
+  let { spectra, context } = $props();
 
   // The player cards' favourable metrics: each z is the stored match z-score (the
   // favourable sign is in the metric), and metric is the base value the card shows.
@@ -167,26 +168,9 @@
       <p class="match-summary-empty">{noneState}</p>
     {/if}
   </div>
-  <!-- The rosters (R-RS): the Scoreboard tab's rosters block, mounted as-is. Its per-team sections
-       are drawn as plain blocks here, not as boxes: the Overview is one panel, so no panel in a panel. -->
-  <div class="match-overview-rosters">
-    <spectra.Child name="match-rosters" props={{ back }} />
-  </div>
 </section>
 
 <style>
-  .match-summary {
-    margin-top: 1rem;
-  }
-  .match-overview-rosters {
-    margin-top: 1rem;
-  }
-  .match-overview-rosters :global(.panel) {
-    background: none;
-    border: 0;
-    border-radius: 0;
-    padding: 0;
-  }
   .match-summary-card {
     display: flex;
     flex-direction: column;

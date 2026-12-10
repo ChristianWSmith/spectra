@@ -253,6 +253,9 @@
     style:display={paneDisplay(TAB.overview)}
   >
     <spectra.Child name="match-overview" props={panelProps} />
+    <!-- The rosters are the Overview tab's second panel: the composer stacks them as
+         siblings, each in its own frame (the Profile Overview's shape). -->
+    <spectra.Child name="match-rosters" props={panelProps} />
   </div>
 {/if}
 {#if isShown(TAB.scoreboard)}

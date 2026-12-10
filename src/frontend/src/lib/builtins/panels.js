@@ -13,8 +13,11 @@ import MapsPanel from './profile/MapsPanel.svelte';
 import WeaponsPanel from './profile/WeaponsPanel.svelte';
 import HistoryPanel from './profile/HistoryPanel.svelte';
 import AimPanel from './profile/AimPanel.svelte';
+import AimByWeaponPanel from './profile/AimByWeaponPanel.svelte';
 import OpeningsPanel from './profile/OpeningsPanel.svelte';
+import OpeningsByMatchPanel from './profile/OpeningsByMatchPanel.svelte';
 import ClutchesPanel from './profile/ClutchesPanel.svelte';
+import ClutchSituationsPanel from './profile/ClutchSituationsPanel.svelte';
 import UtilityPanel from './profile/UtilityPanel.svelte';
 import TradesPanel from './profile/TradesPanel.svelte';
 import EconomyPanel from './profile/EconomyPanel.svelte';
@@ -118,8 +121,11 @@ export const BUILTIN_PANELS = Object.freeze({
   'profile-weapons': WeaponsPanel,
   'profile-history': HistoryPanel,
   'profile-aim': AimPanel,
+  'profile-aim-byweapon': AimByWeaponPanel,
   'profile-openings': OpeningsPanel,
+  'profile-openings-bymatch': OpeningsByMatchPanel,
   'profile-clutches': ClutchesPanel,
+  'profile-clutches-situations': ClutchSituationsPanel,
   'profile-utility': UtilityPanel,
   'profile-trades': TradesPanel,
   'profile-economy': EconomyPanel,
@@ -170,7 +176,6 @@ export const BUILTIN_CHROME = Object.freeze({
   'profile-economy': 'bare',
   'profile-records': 'bare',
   [ECON_CARDS_ID]: 'bare',
-  [MATCH_OVERVIEW_ID]: 'bare',
   [MAP_OVERVIEW_ID]: 'bare',
   [MAP_ECONOMY_ID]: 'bare',
 });

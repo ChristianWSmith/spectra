@@ -1,11 +1,9 @@
 <script>
-  import { S, cellFormat, compareAsc, dimsOf, MetricTd } from 'spectra/helpers';
-  import { splitTable } from 'spectra/helpers';
-  import { WeaponCell, liveIconManifest } from 'spectra/helpers';
+  import { S, cellFormat, MetricStatCard, StatCard, MetricCell, CardPile, splitTable } from 'spectra/helpers';
   // Aim and engagements (builtin profile panel, DESIGN 5.12 P8): the aim_* values for
   // the context's player, all time. The view orders, labels and formats the fetched
   // values; it computes nothing. Each value is a card (the stat-grid pattern), with its unit.
-  import { MetricStatCard, StatCard, MetricCell, CardPile } from 'spectra/helpers';
+  // The per-weapon times are the panel beneath this one (profile-aim-byweapon).
 
   let { spectra, context } = $props();
   const steamId = $derived(context.steamId);
@@ -27,18 +25,11 @@
     'career_aim_spotted_head_accuracy',
     'career_counter_strafe_rate',
   ];
-  // The by-weapon rows: one table under the cards, a row per weapon (the dim).
-  const BY_WEAPON = ['career_aim_ttd_ms_by_weapon', 'career_aim_ttk_ms_by_weapon'];
 
-  const table = splitTable(() => ({ spectra, steamId, seeds: [...ROWS.flat(), ...BY_WEAPON] }));
+  const table = splitTable(() => ({ spectra, steamId, seeds: [...ROWS.flat()] }));
   const sweep = table.sweep;
 
-  // The icon manifest, loaded once for the view: the weapon cells draw the gun icon, or the name
-  // when there is none (null until it loads).
-  const iconHolder = liveIconManifest();
-  const icons = $derived(iconHolder.value);
   const defs = $derived(table.defs);
-  const reads = $derived(table.reads);
   const { cellFor } = table;
 
   // The unit each row shows after its value (the catalog titles carry none).
@@ -48,11 +39,7 @@
     career_aim_ttfs_ms: ' ms',
     career_aim_crosshair_median_deg: '°',
     career_aim_crosshair_spread_deg: '°',
-    career_aim_ttd_ms_by_weapon: ' ms',
-    career_aim_ttk_ms_by_weapon: ' ms',
   };
-  // The weapons with a by-weapon value, by name.
-  const weapons = $derived(dimsOf(reads, BY_WEAPON).sort(compareAsc));
 
 </script>
 
@@ -73,30 +60,6 @@
       {/if}
     {/each}
   </CardPile>
-  {#if weapons.length || table.pendingOf(BY_WEAPON)}
-    <h3>{S.profiles.aimByWeaponHeading}</h3>
-    <div class="table-scroll">
-      <table class="data-table prof-aim-weapons">
-        <thead>
-          <tr>
-            <th scope="col">{S.profiles.thWeapon}</th>
-            <th scope="col" class="num" title={defs.get(BY_WEAPON[0])?.doc}>{S.profiles.thTimeToDamage}</th>
-            <th scope="col" class="num" title={defs.get(BY_WEAPON[1])?.doc}>{S.profiles.thTimeToKill}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {#each weapons as w (w)}
-            <tr>
-              <td class="mono"><WeaponCell name={w} manifest={icons} /></td>
-              {#each BY_WEAPON as name (name)}
-                <MetricTd pres={cellFor(name, w)} format={cellFormat(defs, name, UNITS[name])} />
-              {/each}
-            </tr>
-          {/each}
-        </tbody>
-      </table>
-    </div>
-  {/if}
 </div>
 
 <style>
