@@ -51,7 +51,11 @@ func New(st *store.Store) *Session { return &Session{st: st} }
 // a read has no side effect on the console's history — the caller records
 // the run explicitly through RecordHistory. A statement carrying parameters
 // is refused with errStatementParams (this session supplies no values — see below).
-// The result is models.QueryResult (row-major
+// A statement that reads the zone-event linkages names the matches it reads
+// through its own filter, so each one is re-linked first (store's
+// RefreshZoneLinksForRead — the staleness ruling the metric read path shares):
+// a zone-set edit can never be answered with stale zone labels. The result is
+// models.QueryResult (row-major
 // JSON scalars + timing + truncation + an Err string instead of a rejected
 // call, so history can record failures too). Defaults are the store's
 // (limit ≤0 → store.DefaultRowLimit, timeoutMS ≤0 → store.DefaultTimeoutMS):
@@ -68,7 +72,7 @@ func (s *Session) Run(sqlText string, limit, timeoutMS int) models.QueryResult {
 	)
 	if store.HasParameters(sqlText) {
 		err = errStatementParams
-	} else {
+	} else if err = s.st.RefreshZoneLinksForRead(sqlText); err == nil {
 		res, err = s.st.RunConsole(sqlText, nil, limit, timeoutMS)
 	}
 	out := models.QueryResult{
@@ -104,6 +108,9 @@ func (s *Session) RecordHistory(sqlText string, ms int64, rows int, ok bool) {
 // run, so it never lands in the console's history. Parameters are refused
 // exactly as Run refuses them (this path supplies no values either). The
 // component gate refuses the stored-value tables (store.ReadUnbounded).
+// A statement that reads the zone-event linkages re-links the matches it
+// names first, exactly as Run does (store's RefreshZoneLinksForRead): the
+// throw log's zone column can never serve a zone a zone-set edit retired.
 func (s *Session) ComponentRead(sqlText string) models.QueryResult {
 	var (
 		res store.ROResult
@@ -111,7 +118,7 @@ func (s *Session) ComponentRead(sqlText string) models.QueryResult {
 	)
 	if store.HasParameters(sqlText) {
 		err = errStatementParams
-	} else {
+	} else if err = s.st.RefreshZoneLinksForRead(sqlText); err == nil {
 		res, err = s.st.ReadUnbounded(sqlText, nil)
 	}
 	out := models.QueryResult{

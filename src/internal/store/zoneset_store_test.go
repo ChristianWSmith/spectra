@@ -416,3 +416,331 @@ func TestSaveUserZoneSetMovesOnlyEmptySet(t *testing.T) {
 		t.Fatalf("move a set with zones: want refused")
 	}
 }
+
+// zoneWriteCase is ONE write path into zoneSetChanged: build creates its world
+// (the map, its match, the sets and selections) and returns the write under
+// test. changed says whether that write changes the map's effective zone set.
+type zoneWriteCase struct {
+	name    string
+	changed bool
+	build   func(t *testing.T, s *Store) (mapName string, matchID int64, write func())
+}
+
+// TestZoneSetWriteHookAcrossWritePaths pins every write path that reaches
+// zoneSetChanged with a captured `before` hash — restore, delete, clear-active,
+// copy, a map move, a plugin's bundle replace and a plugin's removal (save,
+// select and re-extraction have their own tests). For each: a write that
+// changes the map's effective zone set drops that map's fingerprint and bumps
+// the metrics that read zones, and a write that leaves the content equal does
+// neither. A path whose `before` were captured after its write would show up
+// here as a spurious bump (or a surviving fingerprint).
+func TestZoneSetWriteHookAcrossWritePaths(t *testing.T) {
+	// The standard world: a ready match on mapName and that map's extracted
+	// set (the fallback every case falls back to).
+	seed := func(t *testing.T, s *Store, mapName string) int64 {
+		t.Helper()
+		id := saveZoneMapMatch(t, s, mapName, "sha-zone-write-path")
+		if _, err := s.UpsertExtractedZoneSet(mapName, []models.Zone{squareZone("E")}); err != nil {
+			t.Fatalf("UpsertExtractedZoneSet: %v", err)
+		}
+		return id
+	}
+	extractedID := func(t *testing.T, s *Store, mapName string) int64 {
+		t.Helper()
+		sets, err := s.ListZoneSets(mapName, []string{"extracted"})
+		if err != nil || len(sets) != 1 {
+			t.Fatalf("extracted set of %s = %v, %v", mapName, sets, err)
+		}
+		return sets[0].ID
+	}
+	pluginSetID := func(t *testing.T, s *Store, mapName string) int64 {
+		t.Helper()
+		sets, err := s.ListZoneSets(mapName, []string{"plugin"})
+		if err != nil || len(sets) != 1 {
+			t.Fatalf("plugin set of %s = %v, %v", mapName, sets, err)
+		}
+		return sets[0].ID
+	}
+	// The two plugin worlds: a bundle set, selected or not.
+	pluginWorld := func(t *testing.T, s *Store, selected bool) int64 {
+		t.Helper()
+		id := seed(t, s, "de_mirage")
+		if err := s.ReplacePluginZoneSets("plug", []models.ZoneSet{
+			{Name: "pset", Map: "de_mirage", Zones: []models.Zone{squareZone("P")}},
+		}); err != nil {
+			t.Fatalf("ReplacePluginZoneSets: %v", err)
+		}
+		if selected {
+			if err := s.SetActiveZoneSet("de_mirage", pluginSetID(t, s, "de_mirage")); err != nil {
+				t.Fatalf("SetActiveZoneSet: %v", err)
+			}
+		}
+		return id
+	}
+	replacePlugin := func(zones ...models.Zone) func(*testing.T, *Store) {
+		return func(t *testing.T, s *Store) {
+			t.Helper()
+			if err := s.ReplacePluginZoneSets("plug", []models.ZoneSet{
+				{Name: "pset", Map: "de_mirage", Zones: zones},
+			}); err != nil {
+				t.Fatalf("ReplacePluginZoneSets: %v", err)
+			}
+		}
+	}
+	// A user set on de_mirage, selected or not (zone-less when empty is true).
+	userWorld := func(t *testing.T, s *Store, selected, empty bool) (int64, int64) {
+		t.Helper()
+		id := seed(t, s, "de_mirage")
+		set := models.ZoneSet{Name: "sel", Map: "de_mirage"}
+		if !empty {
+			set.Zones = []models.Zone{squareZone("S")}
+		}
+		made, err := s.SaveUserZoneSet(set)
+		if err != nil {
+			t.Fatalf("SaveUserZoneSet: %v", err)
+		}
+		if selected {
+			if err := s.SetActiveZoneSet("de_mirage", made.ID); err != nil {
+				t.Fatalf("SetActiveZoneSet: %v", err)
+			}
+		}
+		return id, made.ID
+	}
+
+	cases := []zoneWriteCase{
+		{
+			name:    "restore of an edited extracted set",
+			changed: true,
+			build: func(t *testing.T, s *Store) (string, int64, func()) {
+				id := seed(t, s, "de_mirage")
+				ext := extractedID(t, s, "de_mirage")
+				set, err := s.GetZoneSet(ext)
+				if err != nil {
+					t.Fatalf("GetZoneSet: %v", err)
+				}
+				// The edit: an override whose zones differ from the shipped ones.
+				if _, err := s.SaveUserZoneSet(models.ZoneSet{
+					ID: set.ID, Name: set.Name, Map: set.Map, Zones: []models.Zone{squareZone("O")},
+				}); err != nil {
+					t.Fatalf("edit the extracted set: %v", err)
+				}
+				return "de_mirage", id, func() {
+					if err := s.RestoreExtractedZoneSet(ext); err != nil {
+						t.Fatalf("RestoreExtractedZoneSet: %v", err)
+					}
+				}
+			},
+		},
+		{
+			name:    "restore of an override equal to the shipped zones",
+			changed: false,
+			build: func(t *testing.T, s *Store) (string, int64, func()) {
+				id := seed(t, s, "de_mirage")
+				ext := extractedID(t, s, "de_mirage")
+				set, err := s.GetZoneSet(ext)
+				if err != nil {
+					t.Fatalf("GetZoneSet: %v", err)
+				}
+				// The same content the map already resolves against.
+				if _, err := s.SaveUserZoneSet(models.ZoneSet{
+					ID: set.ID, Name: set.Name, Map: set.Map, Zones: []models.Zone{squareZone("E")},
+				}); err != nil {
+					t.Fatalf("edit the extracted set: %v", err)
+				}
+				return "de_mirage", id, func() {
+					if err := s.RestoreExtractedZoneSet(ext); err != nil {
+						t.Fatalf("RestoreExtractedZoneSet: %v", err)
+					}
+				}
+			},
+		},
+		{
+			name:    "delete of the selected set",
+			changed: true,
+			build: func(t *testing.T, s *Store) (string, int64, func()) {
+				id, setID := userWorld(t, s, true, false)
+				return "de_mirage", id, func() {
+					if err := s.DeleteZoneSet(setID); err != nil {
+						t.Fatalf("DeleteZoneSet: %v", err)
+					}
+				}
+			},
+		},
+		{
+			name:    "delete of an unselected set",
+			changed: false,
+			build: func(t *testing.T, s *Store) (string, int64, func()) {
+				id, setID := userWorld(t, s, false, false)
+				return "de_mirage", id, func() {
+					if err := s.DeleteZoneSet(setID); err != nil {
+						t.Fatalf("DeleteZoneSet: %v", err)
+					}
+				}
+			},
+		},
+		{
+			name:    "clear of a selection that differs from the fallback",
+			changed: true,
+			build: func(t *testing.T, s *Store) (string, int64, func()) {
+				id, _ := userWorld(t, s, true, false)
+				return "de_mirage", id, func() {
+					if err := s.ClearActiveZoneSet("de_mirage"); err != nil {
+						t.Fatalf("ClearActiveZoneSet: %v", err)
+					}
+				}
+			},
+		},
+		{
+			name:    "clear of a selection that names the extracted set",
+			changed: false,
+			build: func(t *testing.T, s *Store) (string, int64, func()) {
+				id := seed(t, s, "de_mirage")
+				ext := extractedID(t, s, "de_mirage")
+				if err := s.SetActiveZoneSet("de_mirage", ext); err != nil {
+					t.Fatalf("SetActiveZoneSet: %v", err)
+				}
+				return "de_mirage", id, func() {
+					if err := s.ClearActiveZoneSet("de_mirage"); err != nil {
+						t.Fatalf("ClearActiveZoneSet: %v", err)
+					}
+				}
+			},
+		},
+		{
+			// A copy adds a set nobody selects, so it cannot change any map's
+			// effective content — there is no content-changing variant. What
+			// the pin buys is that it marks NOTHING: a `before` captured after
+			// the insert would surface here as a spurious bump.
+			name:    "copy of a set",
+			changed: false,
+			build: func(t *testing.T, s *Store) (string, int64, func()) {
+				id, setID := userWorld(t, s, false, false)
+				return "de_mirage", id, func() {
+					if _, err := s.CopyZoneSet(setID, "the copy"); err != nil {
+						t.Fatalf("CopyZoneSet: %v", err)
+					}
+				}
+			},
+		},
+		{
+			// No move can change a map's effective content today: the
+			// selection row follows the set (it is keyed by map, and
+			// activeZoneSetID reads it whatever map the set now sits on), and
+			// a set with zones may not move at all. Both move variants are
+			// therefore pins of the `before` capture: a hash captured after
+			// the write — or the empty hash instead of the map's own — would
+			// surface here as a spurious fingerprint drop and metric bump.
+			name:    "move of the selected zone-less set",
+			changed: false,
+			build: func(t *testing.T, s *Store) (string, int64, func()) {
+				id, setID := userWorld(t, s, true, true)
+				return "de_mirage", id, func() {
+					if _, err := s.SaveUserZoneSet(models.ZoneSet{
+						ID: setID, Name: "sel", Map: "de_dust2",
+					}); err != nil {
+						t.Fatalf("move the set: %v", err)
+					}
+				}
+			},
+		},
+		{
+			name:    "move of an unselected zone-less set",
+			changed: false,
+			build: func(t *testing.T, s *Store) (string, int64, func()) {
+				id, setID := userWorld(t, s, false, true)
+				return "de_mirage", id, func() {
+					if _, err := s.SaveUserZoneSet(models.ZoneSet{
+						ID: setID, Name: "sel", Map: "de_dust2",
+					}); err != nil {
+						t.Fatalf("move the set: %v", err)
+					}
+				}
+			},
+		},
+		{
+			name:    "plugin bundle replacing its selected set's zones",
+			changed: true,
+			build: func(t *testing.T, s *Store) (string, int64, func()) {
+				id := pluginWorld(t, s, true)
+				return "de_mirage", id, func() {
+					replacePlugin(squareZone("Q"))(t, s)
+				}
+			},
+		},
+		{
+			name:    "plugin bundle re-applied with the same zones",
+			changed: false,
+			build: func(t *testing.T, s *Store) (string, int64, func()) {
+				id := pluginWorld(t, s, true)
+				return "de_mirage", id, func() {
+					replacePlugin(squareZone("P"))(t, s)
+				}
+			},
+		},
+		{
+			name:    "plugin removal of its selected set",
+			changed: true,
+			build: func(t *testing.T, s *Store) (string, int64, func()) {
+				id := pluginWorld(t, s, true)
+				return "de_mirage", id, func() {
+					if err := s.DeletePluginZoneSets("plug"); err != nil {
+						t.Fatalf("DeletePluginZoneSets: %v", err)
+					}
+				}
+			},
+		},
+		{
+			name:    "plugin removal of an unselected set",
+			changed: false,
+			build: func(t *testing.T, s *Store) (string, int64, func()) {
+				id := pluginWorld(t, s, false)
+				return "de_mirage", id, func() {
+					if err := s.DeletePluginZoneSets("plug"); err != nil {
+						t.Fatalf("DeletePluginZoneSets: %v", err)
+					}
+				}
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s := openMem(t)
+			mapName, matchID, write := tc.build(t, s)
+			// The world's current fingerprint and a zone metric at its
+			// current version — both are what the hook must (or must not) move.
+			hash, err := s.EffectiveZoneSetHash(mapName)
+			if err != nil {
+				t.Fatalf("EffectiveZoneSetHash: %v", err)
+			}
+			linkage := []models.EventZone{{
+				Src: models.EventZoneSrcEvent, Seq: 0, Role: models.EventZoneRoleAttacker,
+				Zone: "seed", ZoneKey: 0,
+			}}
+			if err := s.ReplaceEventZones(matchID, linkage, hash); err != nil {
+				t.Fatalf("ReplaceEventZones: %v", err)
+			}
+			metric := saveZoneReadMetric(t, s, "zone_write_path_metric", "event_zones")
+			before := metricVersion(t, s, metric.ID)
+
+			write()
+
+			got, ok, err := s.ZoneScanHash(matchID)
+			if tc.changed {
+				if err != nil || ok {
+					t.Fatalf("fingerprint after a changing write = (%q, %v, %v); want dropped", got, ok, err)
+				}
+				if v := metricVersion(t, s, metric.ID); v <= before {
+					t.Fatalf("zone metric version = %d, want a bump past %d", v, before)
+				}
+				return
+			}
+			if err != nil || !ok || got != hash {
+				t.Fatalf("fingerprint after an unchanged write = (%q, %v, %v), want the seeded %q", got, ok, err, hash)
+			}
+			if v := metricVersion(t, s, metric.ID); v != before {
+				t.Fatalf("zone metric version = %d, want %d (the write changed nothing)", v, before)
+			}
+		})
+	}
+}
