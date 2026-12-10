@@ -104,3 +104,14 @@ export function zoneOriginWord(checked) {
   if (on.length === 0) return 'none';
   return on.join(',');
 }
+
+// filterZoneSets is the set list's filter: a set shows when its origin is checked, its map is not
+// hidden, and the search text (case ignored) appears in its name or its map. Nothing is excluded by
+// default: with every origin checked, no map hidden and an empty query, every set shows.
+export function filterZoneSets(sets, { origins = {}, hiddenMaps = [], query = '' } = {}) {
+  const q = String(query).trim().toLowerCase();
+  return sets.filter((s) => {
+    if (!origins[s.origin] || hiddenMaps.includes(s.map)) return false;
+    return !q || `${s.name} ${s.map}`.toLowerCase().includes(q);
+  });
+}
