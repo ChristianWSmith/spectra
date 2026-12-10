@@ -70,3 +70,97 @@ func TestSeededMetricNamesMatchTheBuiltinRows(t *testing.T) {
 		t.Errorf("builtin rows = %d, names read from schema.sql = %d", n, len(seededMetricNames))
 	}
 }
+
+// TestRetiredBuiltinComponentsPrunedAtOpen: a builtin component row schema.sql no longer seeds is
+// removed when the schema is applied again, with its edit override and its own references. A
+// placement that names it is kept and reports MissingComponent (the dangling-reference contract);
+// a user component mounting it keeps its reference row. User and plugin components and seeded
+// builtins are left alone.
+func TestRetiredBuiltinComponentsPrunedAtOpen(t *testing.T) {
+	s, _ := openFileStore(t)
+	const retired = "map-utility"
+	if seededComponentNames[retired] {
+		t.Fatalf("%s is still seeded; pick another retired name", retired)
+	}
+	stmts := []string{
+		`INSERT INTO components (name, source, origin, created_at, updated_at) VALUES ('map-utility', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+		`INSERT INTO components (name, source, origin, created_at, updated_at) VALUES ('mine', '<p>m</p>', 'user', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+		`INSERT INTO components (name, source, origin, plugin_id, created_at, updated_at) VALUES ('plug', '<p>p</p>', 'plugin', 'acme', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+		`INSERT INTO builtin_overrides (id, source, shipped, created_at, updated_at) VALUES ('map-utility', '<p>x</p>', '', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+		`INSERT INTO component_refs (referrer, kind, target) VALUES ('map-utility', 'component', 'match-aim')`,
+		`INSERT INTO component_refs (referrer, kind, target) VALUES ('mine', 'component', 'map-utility')`,
+		`INSERT INTO layout_placements (surface, position, component, props, hidden) VALUES ('map', 0, 'map-utility', '{}', 0)`,
+		`INSERT INTO layout_placements (surface, position, component, props, hidden) VALUES ('map', 1, 'mine', '{}', 0)`,
+	}
+	for _, q := range stmts {
+		if _, err := s.db.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+
+	if err := s.applySchema(); err != nil {
+		t.Fatalf("applySchema: %v", err)
+	}
+	if err := s.applySchema(); err != nil {
+		t.Fatalf("second applySchema: %v", err)
+	}
+
+	count := func(q string, args ...any) int {
+		t.Helper()
+		var n int
+		if err := s.db.QueryRow(q, args...).Scan(&n); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+		return n
+	}
+	if n := count(`SELECT COUNT(*) FROM components WHERE name = ?`, retired); n != 0 {
+		t.Errorf("retired builtin component rows = %d, want 0", n)
+	}
+	if n := count(`SELECT COUNT(*) FROM builtin_overrides WHERE id = ?`, retired); n != 0 {
+		t.Errorf("retired builtin override rows = %d, want 0", n)
+	}
+	if n := count(`SELECT COUNT(*) FROM component_refs WHERE referrer = ?`, retired); n != 0 {
+		t.Errorf("retired builtin's own reference rows = %d, want 0", n)
+	}
+	if n := count(`SELECT COUNT(*) FROM component_refs WHERE referrer = 'mine' AND target = ?`, retired); n != 1 {
+		t.Errorf("user component's reference to the retired name = %d, want 1 (dangling, reported at run)", n)
+	}
+	if n := count(`SELECT COUNT(*) FROM layout_placements WHERE component = ?`, retired); n != 1 {
+		t.Errorf("placement of the retired name = %d, want 1 (kept)", n)
+	}
+	placements, err := s.ListPlacements("map", nil)
+	if err != nil {
+		t.Fatalf("ListPlacements: %v", err)
+	}
+	if len(placements) != 2 {
+		t.Fatalf("placements = %d, want 2", len(placements))
+	}
+	if !placements[0].MissingComponent {
+		t.Errorf("placement of the retired builtin: MissingComponent = false, want true")
+	}
+	if placements[1].MissingComponent {
+		t.Errorf("placement of the user component: MissingComponent = true, want false")
+	}
+	if n := count(`SELECT COUNT(*) FROM components WHERE name = 'mine' AND origin = 'user'`); n != 1 {
+		t.Errorf("user component lost")
+	}
+	if n := count(`SELECT COUNT(*) FROM components WHERE name = 'plug' AND origin = 'plugin' AND plugin_id = 'acme'`); n != 1 {
+		t.Errorf("plugin component lost")
+	}
+	if n := count(`SELECT COUNT(*) FROM components WHERE name = 'map-view' AND origin = 'builtin'`); n != 1 {
+		t.Errorf("seeded builtin component lost")
+	}
+}
+
+// TestSeededComponentNamesMatchTheBuiltinRows: the names read from schema.sql are every builtin
+// component row a fresh store seeds, so the prune never removes a seeded component.
+func TestSeededComponentNamesMatchTheBuiltinRows(t *testing.T) {
+	s := mustOpenMemory(t)
+	var n int
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM components WHERE origin = 'builtin'`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != len(seededComponentNames) {
+		t.Errorf("builtin component rows = %d, names read from schema.sql = %d", n, len(seededComponentNames))
+	}
+}
