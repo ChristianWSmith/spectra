@@ -15,7 +15,7 @@ WAILS_VERSION := $(shell go list -m -f '{{.Version}}' github.com/wailsapp/wails/
 # the Windows PATH into one invalid entry.
 export PATH := $(GOPATH_BIN)$(PATH_SEP)$(PATH)
 
-.PHONY: build run probe-run probe-matches dev build-assets test lint fmt vet deadscan linux-deps deps package artifact artifact-name cs2find clean deep-clean
+.PHONY: build run probe-run probe-matches dev build-assets test lint fmt vet deadscan linux-deps deps package artifact artifact-name cs2find macroopt clean deep-clean
 
 # deps ensures the developer toolchain the build needs: the pinned wails3
 # CLI (auto-installed into GOPATH/bin) and Node.js 22+ (checked — install
@@ -168,6 +168,13 @@ clean:
 # `make cs2find ARGS='find --prefix sounds/weapons/c4/'`.
 cs2find:
 	go run ./cmd/cs2find $(ARGS)
+
+# macroopt runs the SQL macro optimizer dev tool over the builtin metric
+# catalog (READ-ONLY: it proposes, never edits; see macroopt --help), e.g.
+# `make macroopt ARGS='-o /tmp/opencode/manifest.json'`. The human report
+# prints to stdout; the manifest JSON goes where -o says.
+macroopt:
+	go run ./cmd/macroopt $(ARGS)
 
 # Instance isolation. Runs of the app (run, dev) and deep-clean default to a
 # development instance under <repo>/.xdg/{config,data,cache} (gitignored), so
