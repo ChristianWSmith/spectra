@@ -321,10 +321,10 @@ func (s *LibraryService) ListMapNames() ([]string, error) {
 }
 
 // CountMatches counts the rows ListMatches(query, filter) would return —
-// the honest "N matches" behind a facet (e.g. {behind: true} → the "N
-// behind" the Settings re-run button shows next to RecomputeAll's k/N).
-// Same store.MatchListFilter, same matchListWhere spelling as the list
-// and the page window, so the count can never drift from them.
+// the honest "N" behind a facet (e.g. {behind: true} counts the matches
+// behind the current analysis rules — store.MatchListFilter's behind
+// facet). Same store.MatchListFilter, same matchListWhere spelling as
+// the list and the page window, so the count can never drift from them.
 func (s *LibraryService) CountMatches(query string, filter store.MatchListFilter) (int, error) {
 	return s.st.CountMatches(query, filter)
 }

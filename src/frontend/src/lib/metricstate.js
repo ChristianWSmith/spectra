@@ -121,11 +121,11 @@ export function metricStateTitle(state, error) {
 }
 
 // liveMetricState merges the two state SOURCES a view holds: the LIVE
-// progress feed (spectra:metric-progress — a sweep is on this metric
-// right now) wins over the refetch-time GetMetricComputeState word, so
-// a sweep that starts after a view mounted still flips its cells to
-// processing without a refetch (design §5: processing in lieu of
-// everything). stateMap is metricId → {state, error}.
+// progress feed (spectra:metric-progress — no Go code emits it today,
+// so the refetch-time word is the one that reaches a cell) wins over
+// the GetMetricComputeState word when it does carry a run for this
+// metric (design §5: processing in lieu of everything). stateMap is
+// metricId → {state, error}.
 export function liveMetricState(progressMap, stateMap, metricId) {
   if (progressMap && progressMap.has(metricId)) return 'processing';
   const entry = stateMap && stateMap.get(metricId);

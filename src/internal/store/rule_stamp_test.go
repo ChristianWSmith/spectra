@@ -3,7 +3,7 @@ package store
 // Tests for matches.analyzed_rule_version — the analytics rule stamp:
 // its write/read contract (including that a reprocess never clobbers it)
 // and the Behind list facet (the behind predicate + the ready gate + the
-// count) the Settings re-run button is built on.
+// count) that {Behind: true} list and count reads are built on.
 
 import (
 	"errors"

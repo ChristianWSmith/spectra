@@ -271,9 +271,9 @@ paths (everything else) — resolve project paths against `src/`.
 | `main.go` | composition root: app + services + window + updater wiring; also `spectra -import <path>` headless CLI smoke import |
 | `appservice.go` | `AppService` — frontend-callable methods (`GetVersion`, `SaveWindowSize`) and the update-check flow |
 | `libraryservice.go` / `matchservice.go` | `LibraryService` / `MatchService` — the M1 frontend API surface (import/list/jobs/inspectors; match/scoreboard/rounds/events/chat) over `internal/store` |
-| `metricservice.go` | `MetricsService` — metric definitions, the save gate forwarder, sweeps (`scheduleSweep`), metric runs and the metric state reads |
+| `metricservice.go` | `MetricsService` — metric definitions, the save gate forwarder, metric runs and the metric state reads (`metriccompute.go` owns `GetMetricComputeState` / `GetMetricStatesBatch` / the run registry; nothing computes ahead of a read) |
 | `componentservice.go` | `ComponentService` — user components, placements (`layout_placements`) and builtin overrides (`builtin_overrides`) |
-| `internal/metrics` | the metric gate (`GateSQL`, `CheckRawSave`), the raw-SQL run path and the per-unit sweep pass |
+| `internal/metrics` | the metric gate (`GateSQL`, `CheckRawSave`), the raw-SQL run path (`RunRaw`) and the read gate (`ReadGate`, installed by `main.go`: a value read computes exactly the units it is missing or behind); `eagertest` keeps the sweep-era eager full compute for tests only |
 | `internal/models` | normalized domain types + read DTOs — the contract between extract, store, and the bindings |
 | `internal/store` | SQLite (modernc, single-writer, WAL) + embedded baseline schema (`schema.sql`, applied on every Open) + batch writers/queries; scrubs NUL bytes on every write |
 | `internal/extract` | demoinfocs v6 engine: handlers → `models.ExtractedMatch`; `Parse(ctx, r, progress)`; unit-tested accumulator |
@@ -378,7 +378,7 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   grammar, and do not add pref keys for layout or ordering.
 - **Save gate (one gate):** `internal/metrics` `CheckRawSave` (over
   `GateSQL`, reached from `metricservice.go`) validates a metric's SQL on
-  every path: the Builder's live check, save, preview and sweep. It
+  every path: the Builder's live check (`ValidateExpr`), save and preview. It
   accepts exactly one statement whose leading keyword is `SELECT` or
   `WITH`, with no write verb anywhere (so no `CREATE VIEW`). Every table
   it reads, including tables inside subqueries and CTE bodies, must be on
@@ -400,27 +400,49 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   The set is derived from the SQL and never versioned. A builtin's touched
   set is stored at save like any other metric's.
 - **Execution and metric runs.** Metric SQL runs on the read-only
-  connection, sweeps included, so a slow metric never holds the single
-  writer. There is no timeout and no row cap. Each running statement is a
-  metric run (`metric_runs`; `ListRunningMetrics`), and `CancelMetric`
-  cancels one from the UI.
+  connection, the read gate's computes included, so a slow metric never
+  holds the single writer. There is no timeout and no row cap. Each
+  running statement is a metric run (`metric_runs`; `ListRunningMetrics`),
+  and `CancelMetric` cancels one from the UI.
 - **Freshness.** A stored value is behind when a table it touches changes
   for the unit it is keyed by (`markMatchWritesBehind`), or when a metric
   it references through `metric('…')` (`metric_deps`) is behind. The
   change walks the dependency graph with its scope (`invalidateDependents`).
-  An analysis-rule value edit fires that rule's builtin stub and reaches
-  only the analysis tables the rule owns (`affectedRuleTables`). A code
-  change to analysis bumps `analyzed_rule_version`, and only that bump
-  marks metrics behind broadly (`RecomputeAll`).
-- **Sweeps.** Every trigger (import analyze, save, plugin operation,
-  `RecomputeAll` completion, startup) goes through `scheduleSweep`, and
-  nowhere else. At most one sweep runs, and at most one follow-up is
-  pending: triggers during a run set one flag, so a batch of N imports
-  runs one sweep plus at most one follow-up. A running sweep is never
-  cancelled. Each sweep re-resolves the behind set when it starts, and
-  works per unit (`ClearMetricUnits` per unit). `GetMetricStates(scope, id)`
-  answers one match's or one player's states, and another unit being
-  behind never marks it.
+  An analysis-rule value edit reaches only the analysis tables the rule
+  owns: `affectedRuleTables` names them for the edit, and
+  `bumpRuleAffectedMetrics` bumps every metric whose `touched` holds one
+  of them, plus their `metric_deps` dependents (`store/analytics.go`
+  `SetConfig` — "ruling 26, no stub metrics"; there are no stub metrics).
+  A CODE change to analysis is a manual `store.DefaultConfig.RuleVersion`
+  bump: the seed is insert-on-miss (`GetConfig`), so it
+  reaches a fresh database only — an existing one keeps its stored
+  version, and pre-release the documented remedy is wipe + re-import
+  (`analytics.go`'s `DefaultConfig` note). `matches.analyzed_rule_version`
+  is PER-MATCH (stamped last by a successful `analytics.Compute`): when
+  the live version does move, every match stamped under an older one goes
+  behind (`MatchListFilter.Behind` → `RecomputeAll`) and every metric
+  whose `touched` holds an analysis table goes behind for its next read
+  (`metricValueFreshCond`'s rule axis).
+- **Nothing computes ahead (the read gate).** There is no sweep, no
+  scheduler and no metric progress event (`metriccompute.go`: "The sweep,
+  its scheduler and its progress events are gone"). A value is computed
+  when a read asks for it: the read gate
+  (`internal/metrics/read_gate.go`, installed by `main.go`) computes
+  exactly the units that read is missing or behind, single-flighted per
+  unit, upstream `metric('…')` units first, stores them through `RunRaw`
+  and then serves the fresh rows. A write only marks values behind —
+  import analyze (`SaveExtracted` → `markMatchWritesBehind`), a rules
+  save (`SetConfig` → `bumpRuleAffectedMetrics`) and a plugin operation
+  (`ReplacePluginMetrics` / `DeletePluginMetrics`) mark and stop there;
+  startup starts nothing (`main.go`'s metric-service note,
+  `platformservice.go`'s plugin-op notes). States are reads:
+  `GetMetricComputeState` (every metric) and `GetMetricStatesBatch` (per
+  unit: one match's or one player's states) from `store.MetricCoverage` /
+  `LoadUnitCoverage` — the same behind predicate — and another unit being
+  behind never marks this one. `metrics.SweepUnits` / `eagertest.All` is
+  the sweep-era eager full compute, kept as the tests' reference.
+  `AnalyticsService.RecomputeAll` is the ANALYSIS bulk re-run (the
+  matches behind the current rules), never a metric sweep.
 - **Career and profile metrics** are built from stored per-match
   components through `metric('…')` and combine them as ratios of sums
   (career ADR is total damage over total rounds, never a mean of per-match
@@ -457,8 +479,12 @@ After cloning, run `git lfs pull` if the golden demo is needed.
      value that differs from the snapshot is a bug, not an accepted
      change. (The snapshot path and its verification notes retired with
      the follow-up file, 2026-12-04.)
-  6. A builtin's touched tables are stored at save like any metric, and
-     every analysis-rule stub a builtin depends on is declared.
+  6. A builtin's touched tables are stored at save like any metric's,
+     and Open backfills the seeded ones whose set is empty
+     (`backfillTouched`, pinned by `TestBuiltinsDeriveTouchedAtOpen`) —
+     that set is the only way an analysis-rule edit reaches a builtin
+     (`affectedRuleTables` → `bumpRuleAffectedMetrics`; there are no
+     stub metrics to declare).
 - **Components (power surface).** A component is Svelte 5 source. User
   components are rows in the `components` table. Builtin components ship
   as source, with ids under the `builtin-` prefix (registry:
@@ -687,12 +713,12 @@ Canonical homes (extend these, don't fork them):
 | Job progress | `models.Job` — job-wide 0..1 (0 = indeterminate, never "0%") with the stage→range table beside the stage constants in `internal/models`; the emitter is `internal/library`'s progressReporter; render only through `StatusChip` (no second bar) |
 | Cross-subsystem concurrency | `internal/budget` — THE resizable work-token pool (counting: one mutex + FIFO waiter hand-off; `SetSize` clamped `[1, MachineTokens()]` — the backend of the ONE machine-level "parallel work" setting) + `MachineTokens()` = THE thread ladder (GOMAXPROCS(0), floor 1; the three former `runtime.NumCPU` copies consolidated there); every sustained heavy unit (import job / asset map job / recompute run) takes ONE token BEFORE the compute lock, never after; nil budget = unbudgeted no-op (the test seam) |
 | Shared metric SQL fragments | `internal/store/{clutch,kill,damage,player,rollup}_sql.go` + the `schemaFragments` table in `schema.go` — THE one copy of each shared piece of builtin SQL (the clutch CTE, the counted-kill CTE, the counted-damage pair, the player_stats column preamble, the per-match rollup open and close; the counted-kill fold's EK (counted kill), EKR (per-round kill count), AK (counted assist) and ROUND (round-grain kill) CTEs; the round-grain counted-damage pair). A seed expr holds the `{{…}}` placeholder; applySchema splices the text in, so the stored expr is the complete formula. Never re-type a copy in schema.sql |
-| Stored-value cell presentation | `frontend/src/lib/metricstate.js` `metricPresentation` (value, dash or state) — THE one mapping from a read to what a cell shows, used by the profile `cell` and the match `matchPres`; drawn by `components/MetricCell.svelte` as a chip (with `sweep.chip`) or a word (`words`) |
+| Stored-value cell presentation | `frontend/src/lib/metricstate.js` `metricPresentation` (value, dash or state) — THE one mapping from a read to what a cell shows, used by the profile `cell` and the match `matchPres`; drawn by `components/MetricCell.svelte` as the stored number or a dot (blue pending, yellow no-data, red failed — the `chip` kind it returns is the red one only; a metric's state word is worn by the Builder's `StatusChip`, quantified with `metricProgressFrac`/`metricProgressStage`) |
 | Load that must not apply late | `frontend/src/lib/current.js` `whileCurrent` — the effect body for a load that depends on its inputs; `isCurrent()` gates the result. Never re-add a `let live = true` flag inline |
 | Source editor | `frontend/src/lib/components/SourceEditor.svelte` (the one source box: Monaco, or a textarea fallback when it cannot load) over `frontend/src/lib/editor/monaco.js` (the lazy loader, the Go-template language, the completion adapter). Completion lists are pure: `editor/sqlCompletions.js`, `editor/templateCompletions.js`, `editor/helperCatalog.js` (the component helpers, checked against the frame by `componentHelperCatalog.test.js`), with their data in `editor/completionSources.js`. |
 | Builtin helper names | `frontend/src/lib/helperdefs.js` holds the helper definitions (the canonical function of each name, re-using fmt.js, rounds.js, sideparity.js, teams.js, econ.js, nav.js); `builtinhelpers.js` is the surface (`spectra/helpers`) that re-exports them with the shared components. A built-in or a user component imports the names it needs from `spectra/helpers` and nothing else |
 | Listbox keyboard navigation | `frontend/src/lib/listnav.js` — THE arrow, wrap-around and Enter handling of an option list (`stepActive`, `onListKey`) and its scroll-into-view (`scrollActive`). Pickers and suggestion lists use it; never re-write the arrow handling inline |
-| Metric progress and reload wiring | `frontend/src/lib/metricslive.svelte.js` `liveMetrics()` — THE one place a panel subscribes to sweep progress and the metric-done event; components reach it through the `spectra` prop or the BUILTIN_HELPERS entry. Never re-add the subscribe pair inline |
+| Metric progress and reload wiring | `frontend/src/lib/metricslive.svelte.js` `liveMetrics()` — THE one place a panel subscribes to the metric-progress feed and the metric-done event (the listeners are registered in `lib/services.js`; no Go code emits those two events today — see **Nothing computes ahead**); components reach it through the `spectra` prop or the BUILTIN_HELPERS entry. Never re-add the subscribe pair inline |
 | Progress presentation | `PRODUCT.md` `### Defaults` — THE statement (Progress presentation); never restate it in this file |
 | Loading / pre-fetch preference ladder | `PRODUCT.md` `### Defaults` — THE statement; route loading/prefetch preference questions there, never restate the ladder in this file |
 | Library-wide index coverage | `internal/store/schema.sql` — the one baseline index block; new library-wide (`steam_id`/`kind`-leading, pending-job) indexes go in the Tier-1 block with their rationale comment, never beside their table alone |
@@ -700,10 +726,10 @@ Canonical homes (extend these, don't fork them):
 | Bot exclusion (frontend twin) | `frontend/src/lib/players.js` — `isHuman` / `listedPlayers` (+ `isBotId` backstop for flagless rows: synthetic 0xFF ids are 20 digits, real SteamID64s 17) |
 | Replay bot presence | `lib/replay/playercard.js` `presentAt` — the ONE card-presence rule; the sole place a bot may list (while covering a disconnected same-side human) |
 | Bot identity | `extract.isBotKey` + `players.is_bot` — never the "Bot " name prefix |
-| Analysis-rule derived values | every rules-derived value is STORED at analyze time by `internal/analytics` Compute (trade-window counts, trade-opp counts, eco classes/labels in `round_classifications` + `round_side_classes`) — read-time thresholding of rule outputs is forbidden (owner, 2026-11-12). Editing a rule value fires that rule's builtin metric stub, which recalculates its dependents only; a code change to analysis bumps `analyzed_rule_version` → behind set → `RecomputeAll` (the broad path, reserved for code changes) |
-| Stored metric values | value reads `store.GetMetricValuesForMatch`/`GetMetricValuesForPlayer` — THE reads (fresh rows only: a saved, unmodified definition reads stored; an unsaved/dirty draft calculates on demand) + behind predicate `store.MetricCoverage` — ONE spelling (sweep selection, read freshness and `GetMetricComputeState` all derive from it) + state vocabulary `frontend/src/lib/metricstate.js` `metricPresentation` + `GetMetricComputeState` — the five words (processing, failed, fresh, no-data, behind); stamps internal-only, no version ever reaches a render + save graph `store.SaveMetricWithDeps` — deps re-derived wholesale from the current expr, cycle rejection, rename splice, delete-blocked-while-referenced, cascade version bump. Definitions live in the `metrics` table (one baseline in `schema.sql`; `expr` is the macro form the editor shows and `run_expr` the expanded raw SQL that runs (`store.ExpandMetricMacros`, written by the save gate); result storage is by bound scope (`internal/store/metric_scope.go`); touched tables are derived at save — see **Metric pipeline** in the conventions) |
+| Analysis-rule derived values | every rules-derived value is STORED at analyze time by `internal/analytics` Compute — trade kills (`player_stats.trade_kills`), trade opportunities (`match_trade_opps` + the forced provenance in `match_trade_forced_opps`), kill tags, round and side eco classes (`round_classifications` + `round_side_classes`), `player_round_stats`, `utility_events`, `grenade_links`, `event_zones` + `zone_scans`, the `player_career` rollup and the `matches.analyzed_rule_version` stamp — read-time thresholding of rule outputs is forbidden (owner, 2026-11-12). Editing a rule value bumps only the metrics whose `touched` holds one of the rule's tables, plus their `metric_deps` dependents (`affectedRuleTables` → `bumpRuleAffectedMetrics`); a CODE change to analysis is a manual `store.DefaultConfig.RuleVersion` bump (insert-on-miss seed, so an existing library keeps its stored version — pre-release the remedy is wipe + re-import), which sends the matches behind it to `RecomputeAll` and leaves the analysis-touching metrics behind for their next read |
+| Stored metric values | value reads `store.GetMetricValuesForMatch`/`GetMetricValuesForPlayer` — THE reads (fresh rows only: a saved, unmodified definition reads stored; a dirty or unsaved draft has no rows — Preview refuses it until it is saved, `metricservice.go` `PreviewMetric`) + behind predicate `store.MetricCoverage` — ONE spelling (the fresh-row read and `GetMetricComputeState` run `metricValueFreshCond` verbatim; the read gate's `UnitFresh` and `LoadUnitCoverage`'s per-unit probes spell the same two axes — metric version and analysis rule version) + state vocabulary `frontend/src/lib/metricstate.js` `metricPresentation` + `GetMetricComputeState` — the five words (processing, failed, fresh, no-data, behind); stamps internal-only, no version ever reaches a render + save graph `store.SaveMetricWithDeps` — deps re-derived wholesale from the current expr, cycle rejection, rename splice, delete-blocked-while-referenced, cascade version bump. Definitions live in the `metrics` table (one baseline in `schema.sql`; `expr` is the macro form the editor shows and `run_expr` the expanded raw SQL that runs (`store.ExpandMetricMacros`, written by the save gate); result storage is by bound scope (`internal/store/metric_scope.go`); touched tables are derived at save — see **Metric pipeline** in the conventions) |
 | Metric sequence (every metric list) | `frontend/src/lib/metricorder.js` — THE default sequence: `resolveOrder` over the scope's fixed entries (`@Name`, `@Team`, `@Score`) and the catalog's metric names, by `DEFAULT_RANKS` and `FIXED_RANKS`. `inSequence` (metric-only) and `composedSequence` (merged) are its views, `DEFAULT_CARDS.profile` is the shipped career card set, and `rawItems`/`isRawId` derive the recorded-value offers. There is no user-chosen order, pinning, hiding or economy placement (ruling 33): every list composes through this module, and a view shows what its component shows |
-| Metric save gate | `internal/metrics` `CheckRawSave` (over `GateSQL`; `metricservice.go` forwards to it) — THE one validation (one read-only statement, no `CREATE VIEW`, every table on the metric-readable allowlist, touched tables derived), shared by the Builder's live check, save, preview and sweep; no call site re-validates |
+| Metric save gate | `internal/metrics` `CheckRawSave` (over `GateSQL`; `metricservice.go` forwards to it) — THE one validation (one read-only statement, no `CREATE VIEW`, every table on the metric-readable allowlist, touched tables derived), shared by the Builder's live check (`ValidateExpr`), save and preview; no call site re-validates |
 | Round-grain statistics | Round-grain statistics are metrics keyed by round (owner ruling 2026-11-18). Round records (`player_round_stats` read through the one `getPlayerRounds` fetch) are displayed as records; a side with no player rows in a round shows a dash, never a guessed 0 |
 
 - **Domain rules live in one place:** the defuse-map rule (`mappack.IsMapName`,
