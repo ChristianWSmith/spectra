@@ -24,6 +24,7 @@ export const reportbuilder = {
   filterPlugin: 'Plugin',
   filterScopeMatch: 'Match',
   filterScopeProfile: 'Profile',
+  filterScopeMap: 'Map',
 
   // empty states
   noTemplatesMatch: 'No templates match “{q}.”',
@@ -59,6 +60,7 @@ export const reportbuilder = {
   fieldScope: 'Scope',
   scopeMatchOption: 'match — one match',
   scopeProfileOption: 'profile — one player across all their matches',
+  scopeMapOption: 'map — one map across matches',
   fieldBody: 'Template body',
 
   // actions row (destructive left, positive actions right)
@@ -74,6 +76,8 @@ export const reportbuilder = {
   targetHeading: 'Preview target',
   matchLabel: 'Match',
   playerLabel: 'Player',
+  mapPlaceholder: 'Search maps...',
+  mapAriaLabel: 'Search maps',
   targetNeeded: 'Pick a target to preview — nothing is chosen for you.',
   noPreviewYet: 'Nothing previewed yet — press Preview to render the draft.',
 };

@@ -121,10 +121,10 @@ func seedMatch(t *testing.T, st *store.Store) int64 {
 
 func TestBuiltinsAndFind(t *testing.T) {
 	b := Builtins()
-	if len(b) != 2 {
-		t.Fatalf("Builtins() = %d templates, want 2", len(b))
+	if len(b) != 3 {
+		t.Fatalf("Builtins() = %d templates, want 3", len(b))
 	}
-	want := map[string]bool{"match.md": true, "profile.md": true}
+	want := map[string]bool{"match.md": true, "map.md": true, "profile.md": true}
 	for _, tpl := range b {
 		if !want[tpl.ID] {
 			t.Fatalf("unexpected builtin %q", tpl.ID)

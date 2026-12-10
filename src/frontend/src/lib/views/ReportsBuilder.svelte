@@ -39,11 +39,13 @@
     renderReportDraft,
     listMatches,
     listPlayers,
+    listMapNames,
     errText,
   } from '../services.js';
   import { listedPlayers } from '../players.js';
   import MatchPicker from '../components/MatchPicker.svelte';
   import PlayerPicker from '../components/PlayerPicker.svelte';
+  import SuggestInput from '../components/SuggestInput.svelte';
   import HelpButton from '../components/HelpButton.svelte';
   import { seed, remember } from '../viewstate.svelte.js';
   import { nextCopyName } from '../copyname.js';
@@ -81,10 +83,12 @@
     // The scope filters start with every box on, like the origin group.
     showMatch: true,
     showProfile: true,
+    showMap: true,
     // The preview target is NEVER chosen for you (the owner's rule): it
     // starts empty and Preview stays disabled until the user picks one.
     matchId: 0,
     steamId: '',
+    mapName: '',
   });
   let form = $state(rbSeed.form);
   let baseline = $state(rbSeed.baseline);
@@ -94,6 +98,7 @@
   let showPlugin = $state(rbSeed.showPlugin);
   let showMatch = $state(rbSeed.showMatch);
   let showProfile = $state(rbSeed.showProfile);
+  let showMap = $state(rbSeed.showMap);
   // The filter dropdown (the metric builder's): open state and the popover's anchor and trigger.
   let filterOpen = $state(false);
   let filterAnchor = $state(null);
@@ -107,6 +112,10 @@
   }
   let matchId = $state(rbSeed.matchId);
   let steamId = $state(rbSeed.steamId);
+  let mapName = $state(rbSeed.mapName);
+  // The map box's own typed filter (never the target): the picked map is
+  // mapName, exactly the profile picker's split of query and target.
+  let mapQuery = $state('');
   $effect(() =>
     remember('reportbuilder', {
       form,
@@ -117,8 +126,10 @@
       showPlugin,
       showMatch,
       showProfile,
+      showMap,
       matchId,
       steamId,
+      mapName,
     }),
   );
 
@@ -174,6 +185,7 @@
       const sc = t.scope;
       if (sc === 'match' && !showMatch) return false;
       if (sc === 'profile' && !showProfile) return false;
+      if (sc === 'map' && !showMap) return false;
       if (q && !String(t.title || '').toLowerCase().includes(q)) return false;
       return true;
     });
@@ -332,9 +344,11 @@
 
   // targetReady — THE gate: the draft renders against a real target the
   // user picked, never a fabricated default (no newest-match fallback): a
-  // match for the match scope, a player for the profile scope.
+  // match for the match scope, a player for the profile scope, a map for
+  // the map scope.
   const targetReady = $derived.by(() => {
     if (form.scope === 'profile') return steamId !== '';
+    if (form.scope === 'map') return mapName !== '';
     return matchId > 0;
   });
   const previewDisabled = $derived(previewBusy || !targetReady || form.body.trim() === '');
@@ -350,6 +364,7 @@
     form.scope;
     matchId;
     steamId;
+    mapName;
     previewGen += 1;
     preview = null;
     previewError = '';
@@ -361,7 +376,7 @@
     previewError = '';
     previewBusy = true;
     try {
-      const text = await renderReportDraft(form.scope, form.body, matchId, steamId);
+      const text = await renderReportDraft(form.scope, form.body, matchId, steamId, mapName);
       if (gen !== previewGen) return; // the draft changed while this ran
       preview = text;
     } catch (e) {
@@ -403,6 +418,22 @@
       })
       .catch((e) => {
         players = [];
+        pickerError = errText(e);
+      });
+  });
+
+  // The map list for the map-scoped draft: the library's own map names
+  // (services.listMapNames), nothing preselected. A remembered map the
+  // library no longer holds drops the target, like a vanished player.
+  let mapNames = $state([]);
+  $effect(() => {
+    listMapNames()
+      .then((rows) => {
+        mapNames = rows || [];
+        if (mapName && !mapNames.some((m) => m === mapName)) mapName = '';
+      })
+      .catch((e) => {
+        mapNames = [];
         pickerError = errText(e);
       });
   });
@@ -539,6 +570,10 @@
                   ><input type="checkbox" checked={showProfile} onchange={(e) => (showProfile = e.currentTarget.checked)} />
                   {S.reportbuilder.filterScopeProfile}</label
                 >
+                <label class="filt-check"
+                  ><input type="checkbox" checked={showMap} onchange={(e) => (showMap = e.currentTarget.checked)} />
+                  {S.reportbuilder.filterScopeMap}</label
+                >
               </div>
             </div>
           </Popover>
@@ -624,6 +659,7 @@
             <select id="rb-scope" class="input" bind:value={form.scope} disabled={builtinLoaded}>
               <option value="match">{S.reportbuilder.scopeMatchOption}</option>
               <option value="profile">{S.reportbuilder.scopeProfileOption}</option>
+              <option value="map">{S.reportbuilder.scopeMapOption}</option>
             </select>
           </div>
           <!-- The body is a POWER surface (template source), so it takes
@@ -702,6 +738,23 @@
             value={steamId}
             id="rb-player"
             onselect={(sid) => (steamId = sid)}
+          />
+        {/if}
+        {#if form.scope === 'map'}
+          <!-- The map target names itself through its hint, exactly like
+               the match and player pickers beside it. -->
+          <SuggestInput
+            onerror={(e) => (pickerError = errText(e))}
+            id="rb-map"
+            placeholder={S.reportbuilder.mapPlaceholder}
+            ariaLabel={S.reportbuilder.mapAriaLabel}
+            items={mapNames}
+            display={mapName}
+            bind:value={mapQuery}
+            onselect={(m) => {
+              mapQuery = '';
+              mapName = m;
+            }}
           />
         {/if}
       </span>

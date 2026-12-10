@@ -111,6 +111,7 @@ test('the registry names the Profile, Reports, Match-tab, Economy and Utility co
       'map-economy',
       'map-xvy',
       'map-heatmaps',
+      'map-reports',
     ].sort(),
   );
   for (const id of ids) assert.ok(isBuiltinId(id), `${id} carries the builtin prefix`);

@@ -1058,7 +1058,7 @@ CREATE TABLE IF NOT EXISTS saved_queries (
 CREATE TABLE IF NOT EXISTS report_templates (
 	id TEXT PRIMARY KEY,
 	title TEXT NOT NULL,
-	scope TEXT NOT NULL CHECK (scope IN ('match', 'profile')),
+	scope TEXT NOT NULL CHECK (scope IN ('match', 'profile', 'map')),
 	body TEXT NOT NULL,
 	origin TEXT NOT NULL DEFAULT 'user',
 	created_at DATETIME NOT NULL,
@@ -1103,6 +1103,7 @@ INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) 
 INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('map-economy', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('map-xvy', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('map-heatmaps', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
+INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('map-reports', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('profile-career', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('profile-trend', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('profile-sides', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);

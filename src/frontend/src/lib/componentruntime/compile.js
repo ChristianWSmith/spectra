@@ -337,6 +337,8 @@ export const BUILTIN_HELPERS = Object.freeze({
     sortHeaders: 'a table’s header sort: the sort stack, its primary key and direction, aria-sort, and the header click (a column’s default direction on a new column)',
     findTemplate: 'find a report template by id',
     profileReportTemplates: 'the report templates a Player Profile can render (the career scope only)',
+    mapReportTemplates: 'the report templates a Map view can render (the map scope only)',
+    scopeReportTemplates: 'the report templates of one scope (match, profile or map)',
     reportFilename: 'the file name of a report export',
     targetReady: 'whether a report target is ready to render',
     StatusChip: 'the state chip (a component)',

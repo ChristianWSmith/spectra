@@ -1657,11 +1657,12 @@ export function removePlugin(id) {
 export function listReportTemplates() {
   return metricValues.readRecordIn('library', 'ListReportTemplates', {}, () => PlatformService.ListReportTemplates());
 }
-export function renderReport(templateId, matchId, steamId) {
+export function renderReport(templateId, matchId, steamId, mapName) {
   const m = matchId || 0;
   const s = steamId || '';
-  return metricValues.readRecordIn(m ? 'match:' + m : 'library', 'RenderReport', { templateId, matchId: m, steamId: s }, () =>
-    PlatformService.RenderReport(templateId, m, s),
+  const mp = mapName || '';
+  return metricValues.readRecordIn(m ? 'match:' + m : 'library', 'RenderReport', { templateId, matchId: m, steamId: s, mapName: mp }, () =>
+    PlatformService.RenderReport(templateId, m, s, mp),
   );
 }
 
@@ -1684,12 +1685,13 @@ export function restoreBuiltinReport(id) { return PlatformService.RestoreBuiltin
 // renderReportDraft renders a DRAFT body (unsaved edits) through the
 // SAME Go render path renderReport takes — the builder's Preview. It
 // stores nothing; scope/body are re-validated server-side.
-export function renderReportDraft(scope, body, matchId, steamId) {
+export function renderReportDraft(scope, body, matchId, steamId, mapName) {
   const m = matchId || 0;
   const s = steamId || '';
+  const mp = mapName || '';
   const b = body || '';
-  return metricValues.readRecordIn(m ? 'match:' + m : 'library', 'RenderReportDraft', { scope, body: b, matchId: m, steamId: s }, () =>
-    PlatformService.RenderReportDraft(scope, b, m, s),
+  return metricValues.readRecordIn(m ? 'match:' + m : 'library', 'RenderReportDraft', { scope, body: b, matchId: m, steamId: s, mapName: mp }, () =>
+    PlatformService.RenderReportDraft(scope, b, m, s, mp),
   );
 }
 

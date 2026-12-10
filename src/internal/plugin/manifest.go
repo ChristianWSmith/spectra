@@ -160,8 +160,8 @@ func ValidateManifest(data []byte) (Manifest, error) {
 		if !slugRe.MatchString(r.ID) {
 			return Manifest{}, fmt.Errorf("plugin %q: reportTpls[%d] id %q must match %s", m.ID, i, r.ID, slugRe.String())
 		}
-		if r.Scope != "match" && r.Scope != "profile" {
-			return Manifest{}, fmt.Errorf("plugin %q: reportTpls[%d] scope %q must be match|profile", m.ID, i, r.Scope)
+		if r.Scope != "match" && r.Scope != "profile" && r.Scope != "map" {
+			return Manifest{}, fmt.Errorf("plugin %q: reportTpls[%d] scope %q must be match|profile|map", m.ID, i, r.Scope)
 		}
 		if strings.TrimSpace(r.Body) == "" {
 			return Manifest{}, fmt.Errorf("plugin %q: reportTpls[%d] has an empty body", m.ID, i)

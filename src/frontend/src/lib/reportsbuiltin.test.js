@@ -22,7 +22,7 @@ registerHooks({
     return nextResolve(specifier, context);
   },
 });
-const { findTemplate, reportFilename, targetReady } = await import('./builtins/reports/shared.js');
+const { findTemplate, reportFilename, targetReady, profileReportTemplates, mapReportTemplates, scopeReportTemplates } = await import('./builtins/reports/shared.js');
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -38,14 +38,30 @@ test('reportFilename slugs the title and names the target; every report is Markd
   assert.equal(reportFilename(tpl, { matchId: 7, steamId: '' }), 'match-summary-match-7.md');
   const career = { title: 'Career card', scope: 'profile' };
   assert.equal(reportFilename(career, { matchId: 7, steamId: '765' }), 'career-card-765.md');
+  const mapTpl = { title: 'Map report', scope: 'map' };
+  assert.equal(reportFilename(mapTpl, { matchId: 7, steamId: '', mapName: 'de_ancient' }), 'map-report-de_ancient.md');
 });
 
-test('targetReady gates the save button on the template target (match or profile scope)', () => {
-  assert.equal(targetReady(null, { matchId: 1, steamId: '' }), false);
-  assert.equal(targetReady({ scope: 'profile' }, { matchId: 1, steamId: '' }), false);
+test('targetReady gates the save button on the template target (match, profile or map scope)', () => {
+  assert.equal(targetReady(null, { matchId: 1, steamId: '', mapName: 'de_ancient' }), false);
+  assert.equal(targetReady({ scope: 'profile' }, { matchId: 1, steamId: '', mapName: 'de_ancient' }), false);
   assert.equal(targetReady({ scope: 'profile' }, { matchId: 0, steamId: '765' }), true);
-  assert.equal(targetReady({ scope: 'match' }, { matchId: 0, steamId: '' }), false);
+  assert.equal(targetReady({ scope: 'match' }, { matchId: 0, steamId: '', mapName: 'de_ancient' }), false);
   assert.equal(targetReady({ scope: 'match' }, { matchId: 1, steamId: '' }), true);
+  assert.equal(targetReady({ scope: 'map' }, { matchId: 1, steamId: '765' }), false);
+  assert.equal(targetReady({ scope: 'map' }, { matchId: 0, steamId: '', mapName: 'de_ancient' }), true);
+});
+
+test('the scope filter offers one surface the templates of its own scope', () => {
+  const list = [
+    { id: 'match.md', scope: 'match' },
+    { id: 'map.md', scope: 'map' },
+    { id: 'profile.md', scope: 'profile' },
+  ];
+  assert.deepEqual(profileReportTemplates(list).map((t) => t.id), ['profile.md']);
+  assert.deepEqual(mapReportTemplates(list).map((t) => t.id), ['map.md']);
+  assert.deepEqual(scopeReportTemplates(list, 'match').map((t) => t.id), ['match.md']);
+  assert.deepEqual(mapReportTemplates(undefined), []);
 });
 
 // The retired preferences (owner ruling 33): metric ordering, hiding, the

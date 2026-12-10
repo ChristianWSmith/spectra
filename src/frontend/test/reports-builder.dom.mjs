@@ -258,6 +258,7 @@ const draftCalls = [];
 let minted = 0;
 
 bindings.handlers.ListReportTemplates = () => TPLS.map((t) => ({ ...t }));
+bindings.handlers.ListMapNames = () => ['de_ancient', 'de_mirage'];
 bindings.handlers.ListMatches = () => [
   {
     id: 13, status: 'ready', map: 'de_cache', scoreCT: 13, scoreT: 9,
@@ -297,9 +298,9 @@ bindings.handlers.RestoreBuiltinReport = (id) => {
   TPLS = TPLS.map((x) => (x.id === id ? { ...x, body: SHIPPED_BODY[id], edited: false } : x));
   return { ...TPLS.find((x) => x.id === id) };
 };
-bindings.handlers.RenderReportDraft = (scope, body, matchId, steamId, round) => {
-  draftCalls.push({ scope, body, matchId, steamId, round });
-  return `DRAFT ${scope} ${body} ${matchId} ${steamId} ${round}`;
+bindings.handlers.RenderReportDraft = (scope, body, matchId, steamId, mapName) => {
+  draftCalls.push({ scope, body, matchId, steamId, mapName });
+  return `DRAFT ${scope} ${body} ${matchId} ${steamId} ${mapName}`;
 };
 
 let root = null;
@@ -423,9 +424,10 @@ console.log('D. the editor form — field order and vocabularies');
     JSON.stringify(labels) === JSON.stringify(['Title', 'Scope', 'Template body']),
     JSON.stringify(labels));
   const scope = $('#rb-scope')[0];
-  // Profile is a report scope too (a5626de: the career document for one player).
-  check('the Scope select offers match / profile in that order (player and round are retired)',
-    [...scope.options].map((o) => o.value).join(',') === 'match,profile',
+  // Profile and map are report scopes too (the career document for one
+  // player; the map document for one map).
+  check('the Scope select offers match / profile / map in that order (player and round are retired)',
+    [...scope.options].map((o) => o.value).join(',') === 'match,profile,map',
     [...scope.options].map((o) => o.value).join(','));
   check('no Format select: a report is Markdown, one format',
     $('#rb-format').length === 0);
@@ -742,6 +744,30 @@ console.log('H. preview gating — never a fabricated target, the DRAFT body ren
     `disabled=${previewBtn().disabled} trigger=${$('.pp-trigger')[0].textContent.trim()}`);
   // The retired round scope has no round field in any scope (owner ruling, 2026-12-03).
   check('no round field: the round scope is retired', !p.querySelector('#rb-round'));
+
+  // The map scope: a map box appears and gates Preview until a map is
+  // picked from the library's own map names.
+  await setSelect($('#rb-scope')[0], 'map');
+  check('map scope adds a map box and gates Preview until it is chosen',
+    !!$('#rb-map')[0] && previewBtn().disabled === true,
+    `map=${!!$('#rb-map')[0]} disabled=${previewBtn().disabled}`);
+  await setInput($('#rb-map')[0], 'ancient');
+  await sleep(60);
+  check('the map box offers the library maps',
+    $('#rb-map-list .sg-opt').length === 1 && $('#rb-map-list .sg-opt')[0].textContent.includes('de_ancient'),
+    `${$('#rb-map-list .sg-opt').length} options`);
+  click($('#rb-map-list .sg-opt')[0]);
+  await sleep(80);
+  check('choosing the map re-enables Preview',
+    previewBtn().disabled === false && !!$('#rb-map')[0],
+    `disabled=${previewBtn().disabled}`);
+  const beforeMapPreviews = draftCalls.length;
+  click(previewBtn());
+  await sleep(100);
+  const mapCall = draftCalls[beforeMapPreviews];
+  check('the map preview renders the DRAFT body against the chosen map',
+    !!mapCall && mapCall.scope === 'map' && mapCall.body === 'edited' && mapCall.mapName === 'de_ancient',
+    JSON.stringify(mapCall));
 }
 
 console.log('I. viewstate round-trip through the process-scoped registry');

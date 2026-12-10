@@ -33,7 +33,7 @@ export { groupWeapons } from './weapontypes.js';
 export { KILL_TAG_KINDS, groupKillTags, clutchKillTicks } from './builtins/match/combatmodel.js';
 export { cell, cellFormat, dimValue, dimsOf, emptyChip, readCell, percentCell, awaitedCell, pendingCell, matchCell, historyRead, defaultCardDefs, resultLetter } from './builtins/profile/shared.js';
 export { sortHeaders } from './builtins/profile/sortheaders.svelte.js';
-export { findTemplate, profileReportTemplates, reportFilename, targetReady } from './builtins/reports/shared.js';
+export { findTemplate, scopeReportTemplates, profileReportTemplates, mapReportTemplates, reportFilename, targetReady } from './builtins/reports/shared.js';
 export { default as StatusChip } from './components/StatusChip.svelte';
 export { default as LoadBox } from './components/LoadBox.svelte';
 export { default as MetricCell } from './components/MetricCell.svelte';

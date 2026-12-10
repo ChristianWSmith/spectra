@@ -36,6 +36,9 @@ func TestTemplateFieldsScopes(t *testing.T) {
 	if _, ok := findField(TemplateFields("profile"), "Name"); !ok {
 		t.Errorf("profile scope has no Name field")
 	}
+	if _, ok := findField(TemplateFields("map"), "MapName"); !ok {
+		t.Errorf("map scope has no MapName field")
+	}
 	for _, retired := range []string{"player", "round"} {
 		if got := TemplateFields(retired); got != nil {
 			t.Errorf("retired scope %q lists %d fields, want none", retired, len(got))

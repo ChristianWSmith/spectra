@@ -145,7 +145,7 @@ func TestPluginLifecycleViaService(t *testing.T) {
 	}
 
 	// Render the plugin template against the seeded match.
-	out, err := svc.RenderReport("root-match", id, "")
+	out, err := svc.RenderReport("root-match", id, "", "")
 	if err != nil {
 		t.Fatalf("RenderReport(plugin): %v", err)
 	}
@@ -153,14 +153,14 @@ func TestPluginLifecycleViaService(t *testing.T) {
 		t.Fatalf("plugin render = %q", out)
 	}
 	// Builtin template renders through the same path.
-	mout, err := svc.RenderReport("match.md", id, "")
+	mout, err := svc.RenderReport("match.md", id, "", "")
 	if err != nil {
 		t.Fatalf("RenderReport(builtin): %v", err)
 	}
 	if !strings.Contains(mout, "De_Inferno") {
 		t.Fatalf("builtin match.md missing map:\n%s", mout)
 	}
-	if _, err := svc.RenderReport("nope.md", id, ""); err == nil {
+	if _, err := svc.RenderReport("nope.md", id, "", ""); err == nil {
 		t.Fatal("RenderReport(missing template) succeeded")
 	}
 
@@ -415,6 +415,17 @@ func TestReportTemplateLifecycleViaService(t *testing.T) {
 		}
 	}
 
+	// The map scope is part of the same vocabulary: a map report template
+	// saves exactly like a match or profile one (and is removed again, so
+	// the lifecycle below still owns the whole stored catalog).
+	mt, err := svc.SaveReportTemplate(ReportTemplate{Title: "Map Summary", Scope: "map", Body: "m={{.MapName}}"})
+	if err != nil {
+		t.Fatalf("SaveReportTemplate(map scope): %v", err)
+	}
+	if err := svc.DeleteReportTemplate(mt.ID); err != nil {
+		t.Fatalf("DeleteReportTemplate(map scope): %v", err)
+	}
+
 	// Create: the id is minted from the title, in the manifest's slug
 	// shape, with origin "user" whatever the caller claimed.
 	created, err := svc.SaveReportTemplate(ReportTemplate{
@@ -466,7 +477,7 @@ func TestReportTemplateLifecycleViaService(t *testing.T) {
 	}
 
 	// A stored user template renders through the SAME path as a builtin.
-	out, err := svc.RenderReport("match-summary", matchID, "")
+	out, err := svc.RenderReport("match-summary", matchID, "", "")
 	if err != nil {
 		t.Fatalf("RenderReport(user): %v", err)
 	}
@@ -487,7 +498,7 @@ func TestReportTemplateLifecycleViaService(t *testing.T) {
 	}); err == nil {
 		t.Fatal("saving against an unknown id succeeded")
 	}
-	if _, err := svc.RenderReport("match.md", matchID, ""); err != nil {
+	if _, err := svc.RenderReport("match.md", matchID, "", ""); err != nil {
 		t.Fatalf("builtin render after rejected saves: %v", err)
 	}
 
@@ -498,7 +509,7 @@ func TestReportTemplateLifecycleViaService(t *testing.T) {
 	if err := svc.DeleteReportTemplate("match.md"); err == nil {
 		t.Fatal("deleting a builtin id succeeded")
 	}
-	if _, err := svc.RenderReport("match-summary", matchID, ""); err == nil {
+	if _, err := svc.RenderReport("match-summary", matchID, "", ""); err == nil {
 		t.Fatal("deleted template still renders")
 	}
 	rows, err := st.ListReportTemplates()
@@ -508,17 +519,17 @@ func TestReportTemplateLifecycleViaService(t *testing.T) {
 
 	// The draft preview runs the SAME render path against a target and
 	// stores NOTHING (its scope is validated like a stored row's).
-	draft, err := svc.RenderReportDraft("match", "draft map={{.Match.Map}}", matchID, "")
+	draft, err := svc.RenderReportDraft("match", "draft map={{.Match.Map}}", matchID, "", "")
 	if err != nil {
 		t.Fatalf("RenderReportDraft: %v", err)
 	}
 	if draft != "draft map=De_Inferno" {
 		t.Fatalf("draft render = %q, want draft map=De_Inferno", draft)
 	}
-	if _, err := svc.RenderReportDraft("career", "x", matchID, ""); err == nil {
+	if _, err := svc.RenderReportDraft("career", "x", matchID, "", ""); err == nil {
 		t.Fatal("draft with an unknown scope succeeded")
 	}
-	if _, err := svc.RenderReportDraft("match", "   ", matchID, ""); err == nil {
+	if _, err := svc.RenderReportDraft("match", "   ", matchID, "", ""); err == nil {
 		t.Fatal("draft with an empty body succeeded")
 	}
 	rows, err = st.ListReportTemplates()
@@ -661,7 +672,7 @@ func TestBuildPluginBundle(t *testing.T) {
 	// it as THIS method's chain).
 	if _, err := plugin.ValidateManifest([]byte(
 		`{"id":"scope-plug","name":"S","version":"1","reportTpls":[{"id":"tpl-x","title":"t","scope":"career","body":"x"}]}`,
-	)); err == nil || !strings.Contains(err.Error(), "match|profile") {
+	)); err == nil || !strings.Contains(err.Error(), "match|profile|map") {
 		t.Errorf("manifest gate let an unknown template scope through: %v", err)
 	}
 }

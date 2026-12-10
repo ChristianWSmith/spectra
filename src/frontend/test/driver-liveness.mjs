@@ -883,6 +883,16 @@ const EXPECTED = {
   // {:else}) is progress-presentation's pin and stays green; the
   // no-template behavior (the whole appendix block — button included —
   // is {#if tpl}) is covered by this fixture scripting a template.
+  // reports-map 2026-12-10 (the map report scope): NEW at 14 — a NEW driver
+  // for the map page's Reports tab (builtins/map MapPanel + the builtin
+  // Reports component over the map scope): A the tab strip's four tabs in
+  // view order with Reports last; B only the map-scope template offered, its
+  // scope/origin chips, the page map named as the target and Save gated on
+  // it; C renderReport taking the map name as its fourth argument and the
+  // saved file named for the map; D the pick under its own 'reports:map'
+  // view-state key with the match Reports key untouched; and no runtime
+  // errors.
+  'reports-map.dom.mjs': 14,
   // reports-builder (2026-11-16, w21): NEW at 51 — a NEW driver for the
   // template-authoring view (views/ReportsBuilder.svelte): A the mount
   // shape + the header `?` opening the guide at reports-builder; B the
@@ -900,7 +910,12 @@ const EXPECTED = {
   // round-trip + resetViewState() defaults.
   // 51 → 58 (2026-11-21, C5h ruling 44): a builtin report's text is edited in
   // place; section E pins the edit, the stored override, and the restore.
-  'reports-builder.dom.mjs': 58,
+  // 58 → 75 (2026-12-10, the map report scope): +4 the map preview target in
+  // section H (the map box appears and gates Preview, it offers the library's
+  // maps, picking one re-enables Preview, and Preview renders the DRAFT body
+  // against that map); the remaining thirteen were the floor's prior lag,
+  // measured on the same run.
+  'reports-builder.dom.mjs': 75,
   // reports 44 → 50 (2026-11-16, w21 reports-builder): +6 the NEW
   // section J — the template CARDS' origin surfacing, now that the
   // Reports builder adds user templates to this catalog: one card per
