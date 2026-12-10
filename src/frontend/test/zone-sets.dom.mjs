@@ -11,7 +11,8 @@ import './compile-worker-node.mjs';
 //   H. New opens an unsaved set in the panel with the map picker in the header;
 //   I. switching sets with unsaved edits switches at once (no discard confirmation);
 //   J. right-click closes a drawn outline (no context menu, no double-click), the hint floats over the radar, Escape cancels it;
-//   K. a game-hull zone's Bottom and Top are prefilled; the first typed end converts it to an outline;
+//   K. a game-hull zone's Bottom and Top are prefilled; the first typed end converts it to an
+//      outline; the height section has no clear button and Bottom/Top sit side by side;
 //   L. Restore default is offered for every loaded set and dimmed when it cannot act;
 //   M. the editor card's expand toggle takes the panel to the window, Escape collapses it.
 //   N. the layer band filters the zones list AND the drawn radar (one derived list for both),
@@ -438,6 +439,16 @@ await settle(10);
 check('Bottom is prefilled with the hull z range', boundInput(0).value === '100', `bottom=${boundInput(0).value}`);
 check('Top is prefilled with the hull z range', boundInput(1).value === '200', `top=${boundInput(1).value}`);
 check('no Set-height-manually button and no floor block', !qa('.zs-height button').some((b) => b.textContent.includes('manually')));
+check('the height section has no buttons at all (the clear × is gone)', qa('.zs-height button').length === 0, `buttons=${qa('.zs-height button').length}`);
+check('the clear-limit string is gone with the button', S.zoneEditor.clearBound === undefined);
+check(
+  'Bottom and Top sit side by side in one row of the height section',
+  boundRows().length === 2 &&
+    boundRows()[0].parentElement === boundRows()[1].parentElement &&
+    boundRows()[0].parentElement.classList.contains('zs-bounds') &&
+    boundRows()[0].parentElement.parentElement.classList.contains('zs-height'),
+  JSON.stringify(boundRows().map((r) => r.parentElement.className)),
+);
 await commit(boundInput(0), '120');
 check('a typed Bottom converts the hull zone (Top keeps its hull value)', boundInput(1).value === '200' && boundInput(0).value === '120');
 // The crouch-jump step height — 65 over the hull's Top — typed by hand: the same

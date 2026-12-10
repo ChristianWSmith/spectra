@@ -824,7 +824,7 @@ outline once it has at least three corners. Escape cancels it. To change an outl
 **Corner** to remove it. Each zone is named by its **label**, the text the radar and the list show. Two zones may share a label.
 
 **Height.** A zone's **Bottom** and **Top** are heights in world units (z). An empty box is no limit on that side. The note under them
-gives the step heights: a jump is 56 units, a stationary crouch jump 65. The **×** removes that end. A zone from the game has the height of
+gives the step heights: a jump is 56 units, a stationary crouch jump 65. A zone from the game has the height of
 its own shape, so its Bottom and Top show that span. Typing either end turns the zone into an outline with those heights. A new drawn
 zone starts with its bottom at its floor and its top one crouch jump up.`,
   },

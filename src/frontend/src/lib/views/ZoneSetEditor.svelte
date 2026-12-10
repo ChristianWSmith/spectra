@@ -1065,26 +1065,24 @@
               </label>
 
               <section class="zs-height">
-                {#each BOUND_ROWS as [which, label] (which)}
-                  <div class="zs-bound">
-                    <span class="zs-bound-name muted">{label}</span>
-                    <input
-                      class="input zs-bound-input"
-                      type="number"
-                      step="any"
-                      disabled={readOnly || !cur}
-                      placeholder={S.zoneEditor.boundPlaceholder}
-                      aria-label={fill(S.zoneEditor.boundAria, { name: label })}
-                      value={boundShown(which) ?? ''}
-                      onchange={(e) => typeBound(which, e.currentTarget)}
-                    />
-                    {#if !readOnly}
-                      <span class="zs-prims">
-                        <button class="btn small ghost" onclick={() => setBound(which, null)} disabled={!cur || boundShown(which) == null} title={S.zoneEditor.clearBound} aria-label={S.zoneEditor.clearBound}><span class="codicon codicon-close" aria-hidden="true"></span></button>
-                      </span>
-                    {/if}
-                  </div>
-                {/each}
+                <!-- Bottom and Top side by side: one row of two bound fields. -->
+                <div class="zs-bounds">
+                  {#each BOUND_ROWS as [which, label] (which)}
+                    <div class="zs-bound">
+                      <span class="zs-bound-name muted">{label}</span>
+                      <input
+                        class="input zs-bound-input"
+                        type="number"
+                        step="any"
+                        disabled={readOnly || !cur}
+                        placeholder={S.zoneEditor.boundPlaceholder}
+                        aria-label={fill(S.zoneEditor.boundAria, { name: label })}
+                        value={boundShown(which) ?? ''}
+                        onchange={(e) => typeBound(which, e.currentTarget)}
+                      />
+                    </div>
+                  {/each}
+                </div>
                 {#if heightProblem}
                   <p class="error">{S.zoneEditor.problemTopBelowBottom}</p>
                 {/if}
@@ -1255,8 +1253,7 @@
   }
   .zs-zones-head,
   .zs-row-actions,
-  .zs-layers,
-  .zs-prims {
+  .zs-layers {
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
@@ -1286,17 +1283,26 @@
     flex-direction: column;
     gap: 6px;
   }
+  /* Bottom and Top side by side: two bound fields in one row. Each field
+     shrinks its input to fit the side column's fixed width (a label, then
+     the number), so the pair never overflows the column. */
+  .zs-bounds {
+    display: flex;
+    gap: 6px;
+  }
   .zs-bound {
     display: flex;
     flex-wrap: wrap;
     gap: 4px 6px;
     align-items: center;
+    flex: 1 1 0;
+    min-width: 0;
   }
   .zs-bound-name {
     flex: 0 0 52px;
   }
   .zs-bound-input {
-    flex: 0 0 96px;
+    flex: 1 1 auto;
     min-width: 0;
     font-variant-numeric: tabular-nums;
   }
