@@ -14,6 +14,7 @@ import (
 const libRawSQL = "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE 1 = 0"
 const matchesRawSQL = "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM matches WHERE 1 = 0"
 const matchRawSQL = "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE match_id = :match_id"
+const zoneSetsRawSQL = "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM zone_sets WHERE 1 = 0"
 
 // rawRunVersion reads the stored metric_version of a per-match raw run record.
 func rawRunVersion(t *testing.T, s *Store, metricID, matchID int64) int {
@@ -41,7 +42,8 @@ func createRaw(t *testing.T, s *Store, name, expr string, touched []string) mode
 }
 
 // (a) A match import marks behind a library-wide raw metric whose touched set
-// includes events, and leaves a metric that touches only matches fresh.
+// includes events, and one that touches only the matches header: the import
+// rewrites that header, so a metric reading it must recompute too.
 func TestImportMarksLibraryMetricBehindByTouchedTable(t *testing.T) {
 	s := mustOpenMemory(t)
 	cfg, err := s.GetConfig()
@@ -73,8 +75,8 @@ func TestImportMarksLibraryMetricBehindByTouchedTable(t *testing.T) {
 	if c := coverageOf(t, s, evt.ID, live); !c.Behind {
 		t.Fatalf("events metric after import = %+v, want behind", c)
 	}
-	if c := coverageOf(t, s, fact.ID, live); c.Behind {
-		t.Fatalf("matches-only metric after import = %+v, want fresh", c)
+	if c := coverageOf(t, s, fact.ID, live); !c.Behind {
+		t.Fatalf("matches-only metric after import = %+v, want behind", c)
 	}
 }
 
@@ -173,10 +175,14 @@ func TestImportLeavesUnrelatedMatchStateAlone(t *testing.T) {
 	}
 }
 
-// Deleting a match leaves a library-wide metric that reads only matches fresh:
-// the career rebuild clears only the career values of metrics whose touched
-// set holds a table the delete changed.
-func TestDeleteLeavesMatchesOnlyLibraryMetricFresh(t *testing.T) {
+// Deleting a match marks behind the library-wide metrics that read the
+// matches header, even when the statement's value cannot move: the metric
+// below always returns the same row set (WHERE 1 = 0), and the mark still
+// lands. Freshness is decided from the touched set at write time — the store
+// never re-runs a metric's SQL inside a write transaction to see whether its
+// value would have changed, which is the only way to know a statement is
+// value-invariant.
+func TestDeleteMarksMatchesOnlyLibraryMetricBehind(t *testing.T) {
 	s := mustOpenMemory(t)
 	cfg, err := s.GetConfig()
 	if err != nil {
@@ -189,17 +195,22 @@ func TestDeleteLeavesMatchesOnlyLibraryMetricFresh(t *testing.T) {
 	if err := s.ReplaceRawMetricValues(fact.ID, fact.Version, live, RawScope{}, nil); err != nil {
 		t.Fatalf("ReplaceRawMetricValues: %v", err)
 	}
+	if c := coverageOf(t, s, fact.ID, live); c.Behind {
+		t.Fatalf("matches-only metric before delete = %+v, want fresh", c)
+	}
 	if err := s.DeleteMatchData(doomed); err != nil {
 		t.Fatalf("DeleteMatchData: %v", err)
 	}
-	if c := coverageOf(t, s, fact.ID, live); c.Behind {
-		t.Fatalf("matches-only metric after delete = %+v, want fresh", c)
+	if c := coverageOf(t, s, fact.ID, live); !c.Behind {
+		t.Fatalf("matches-only metric after delete = %+v, want behind", c)
 	}
 }
 
 // Reprocessing match M (the write, then the analysis rebuild a reprocess runs)
-// does not change the state of a career metric whose touched set holds none of
-// the changed tables.
+// does not change the state of a metric whose touched set holds none of the
+// tables that reprocess writes. The metric reads zone_sets, which only a
+// zone-set write changes, so the reprocess — header, children and career
+// rebuild alike — leaves it fresh.
 func TestReprocessLeavesUntouchedCareerMetricFresh(t *testing.T) {
 	s := mustOpenMemory(t)
 	cfg, err := s.GetConfig()
@@ -209,7 +220,7 @@ func TestReprocessLeavesUntouchedCareerMetricFresh(t *testing.T) {
 	live := cfg.RuleVersion
 	m1 := seedReadyMatch(t, s, "reproc-c-m")
 	seedReadyMatch(t, s, "reproc-c-n")
-	fact := createRaw(t, s, "reproc_career_matches", matchesRawSQL, []string{"matches"})
+	fact := createRaw(t, s, "reproc_career_zone_sets", zoneSetsRawSQL, []string{"zone_sets"})
 	if err := s.ReplaceRawMetricValues(fact.ID, fact.Version, live, RawScope{}, nil); err != nil {
 		t.Fatalf("ReplaceRawMetricValues: %v", err)
 	}
@@ -223,6 +234,90 @@ func TestReprocessLeavesUntouchedCareerMetricFresh(t *testing.T) {
 		t.Fatalf("RebuildCareerForMatches: %v", err)
 	}
 	if c := coverageOf(t, s, fact.ID, live); c.Behind {
-		t.Fatalf("matches-only career metric after reprocess = %+v, want fresh", c)
+		t.Fatalf("zone-set career metric after reprocess = %+v, want fresh", c)
+	}
+}
+
+// A metric that reads the matches header goes behind when a match row is
+// created, and again when that match's status flips: counting ready matches
+// must not keep serving a library that just gained (or promoted) one. Each
+// write is pinned on its own — the metric is recomputed between them, so a
+// mark from one write cannot masquerade as the other's.
+func TestCreateAndReadyMarkMatchesHeaderMetricBehind(t *testing.T) {
+	s := mustOpenMemory(t)
+	cfg, err := s.GetConfig()
+	if err != nil {
+		t.Fatalf("GetConfig: %v", err)
+	}
+	live := cfg.RuleVersion
+	seedReadyMatch(t, s, "hdr-ready-1")
+	count := createRaw(t, s, "header_ready_count",
+		"SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM matches WHERE status = 'ready'",
+		[]string{"matches"})
+	// Recompute at the metric's CURRENT definition version: a whole bump
+	// (the mark below) raises it, and storing an older version would leave
+	// the unit behind by definition.
+	recompute := func() {
+		m, err := s.GetMetricByName("header_ready_count")
+		if err != nil {
+			t.Fatalf("GetMetricByName: %v", err)
+		}
+		if err := s.ReplaceRawMetricValues(m.ID, m.Version, live, RawScope{}, nil); err != nil {
+			t.Fatalf("ReplaceRawMetricValues: %v", err)
+		}
+	}
+	recompute()
+	if c := coverageOf(t, s, count.ID, live); c.Behind {
+		t.Fatalf("before the create = %+v, want fresh", c)
+	}
+	queued, err := s.CreateMatchRow("/d/hdr-new.dem", "hdr-new", 1)
+	if err != nil {
+		t.Fatalf("CreateMatchRow: %v", err)
+	}
+	if c := coverageOf(t, s, count.ID, live); !c.Behind {
+		t.Fatalf("after CreateMatchRow = %+v, want behind", c)
+	}
+	recompute()
+	if c := coverageOf(t, s, count.ID, live); c.Behind {
+		t.Fatalf("recomputed = %+v, want fresh", c)
+	}
+	if err := s.SetMatchStatus(queued, models.StatusReady, ""); err != nil {
+		t.Fatalf("SetMatchStatus: %v", err)
+	}
+	if c := coverageOf(t, s, count.ID, live); !c.Behind {
+		t.Fatalf("after the ready flip = %+v, want behind", c)
+	}
+}
+
+// A match-scoped metric that reads the matches header goes behind when that
+// header is rewritten: the score columns are metric inputs, and a status write
+// (a re-analysis re-flips a ready match) changes no child row, so the header
+// mark alone has to carry the invalidation. SaveExtracted's own save leaves a
+// match-bound unit behind by deleting the match's metric rows first (they are
+// child rows), so the delete — not the mark — is what a save shows; the mark a
+// save adds reaches the units the delete does not touch, the players' careers
+// and the map's unit.
+func TestMatchStatusRewriteMarksMatchUnitBehind(t *testing.T) {
+	s := mustOpenMemory(t)
+	cfg, err := s.GetConfig()
+	if err != nil {
+		t.Fatalf("GetConfig: %v", err)
+	}
+	live := cfg.RuleVersion
+	m1 := seedReadyMatch(t, s, "hdr-save-m")
+	m := createRaw(t, s, "match_score_ct",
+		"SELECT '' AS subject_key, '' AS dim, score_ct AS value FROM matches WHERE id = :match_id",
+		[]string{"matches"})
+	if err := s.ReplaceRawMetricValues(m.ID, m.Version, live, RawScope{MatchID: m1}, nil); err != nil {
+		t.Fatalf("ReplaceRawMetricValues: %v", err)
+	}
+	if c := coverageOf(t, s, m.ID, live); c.Behind {
+		t.Fatalf("before the status write = %+v, want fresh", c)
+	}
+	if err := s.SetMatchStatus(m1, models.StatusReady, ""); err != nil {
+		t.Fatalf("SetMatchStatus: %v", err)
+	}
+	if c := coverageOf(t, s, m.ID, live); !c.Behind {
+		t.Fatalf("after the status write = %+v, want behind", c)
 	}
 }

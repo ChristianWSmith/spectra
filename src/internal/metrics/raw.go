@@ -352,10 +352,30 @@ func touchesZones(touched []string) bool {
 	return false
 }
 
+// unitStampKey carries the read gate's observation of a unit into RunRaw.
+// The run seam (ReadGate.run) passes a context and nothing else, so the
+// stamp rides the context: the gate takes it after the unit's inputs are
+// fresh and just before the statement runs, and RunRaw re-reads it right
+// before it stores. A RunRaw called without it (the eager test reference)
+// simply stores as it always did.
+type unitStampKey struct{}
+
+func withUnitStamp(ctx context.Context, stamp store.UnitStamp) context.Context {
+	return context.WithValue(ctx, unitStampKey{}, stamp)
+}
+
+func unitStampFrom(ctx context.Context) (store.UnitStamp, bool) {
+	stamp, ok := ctx.Value(unitStampKey{}).(store.UnitStamp)
+	return stamp, ok
+}
+
 // RunRaw executes one raw statement for one scope and replaces that scope's
 // stored rows. The statement is re-gated with exactly the binds this scope
 // supplies, so a bind it cannot supply is refused before anything runs. A
-// cancelled ctx or any error writes nothing for this scope.
+// cancelled ctx or any error writes nothing for this scope. A stamp that has
+// moved since the read gate took it also writes nothing: the write that
+// moved it (a mark behind, a match joining the unit's pool) has already
+// invalidated this result, so the unit stays behind for its next read.
 func RunRaw(ctx context.Context, st *store.Store, metricID int64, version, ruleVersion int, expr string, scope store.RawScope) error {
 	supplied := rawSuppliedFor(scope)
 	g, perr, err := GateSQL(expr, rawExists(st), supplied)
@@ -425,6 +445,20 @@ func RunRaw(ctx context.Context, st *store.Store, metricID int64, version, ruleV
 	// A run cancelled after its rows came back writes nothing.
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	if stamp, ok := unitStampFrom(ctx); ok {
+		moved, err := st.UnitMoved(metricID, scope, stamp)
+		if err != nil {
+			return err
+		}
+		if moved {
+			// A write landed while the statement ran: it marked this unit
+			// behind (or joined a match to the pool this result was computed
+			// from), and storing now would overwrite that mark with a value
+			// computed from the older data. Nothing is stored — the unit
+			// reads behind and its next read recomputes it against the write.
+			return nil
+		}
 	}
 	return st.ReplaceRawMetricValues(metricID, version, ruleVersion, scope, rows)
 }

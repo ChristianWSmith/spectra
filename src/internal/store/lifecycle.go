@@ -26,9 +26,16 @@ func (s *Store) GetMatchBySHA(sha string) (int64, bool, error) {
 }
 
 // CreateMatchRow inserts the lifecycle row for a newly accepted demo
-// (status queued) and returns its id.
+// (status queued) and returns its id. The insert is a write to matches, so it
+// marks the metrics that read that header behind — a metric counting or
+// aggregating matches must not keep serving a library without the new row.
 func (s *Store) CreateMatchRow(path, sha string, size int64) (int64, error) {
-	res, err := s.db.Exec(
+	tx, err := s.db.Begin()
+	if err != nil {
+		return 0, fmt.Errorf("couldn't create the match: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	res, err := tx.Exec(
 		`INSERT INTO matches (path, sha256, size, status, imported_at) VALUES (?, ?, ?, ?, ?)`,
 		scrub(path), scrub(sha), size, models.StatusQueued, time.Now(),
 	)
@@ -37,6 +44,12 @@ func (s *Store) CreateMatchRow(path, sha string, size int64) (int64, error) {
 	}
 	id, err := res.LastInsertId()
 	if err != nil {
+		return 0, fmt.Errorf("couldn't create the match: %w", err)
+	}
+	if err := markTableWriteBehind(tx, id, "matches"); err != nil {
+		return 0, fmt.Errorf("couldn't create the match: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
 		return 0, fmt.Errorf("couldn't create the match: %w", err)
 	}
 	return id, nil
@@ -58,6 +71,12 @@ func (s *Store) SetMatchStatus(id int64, status, errMsg string) error {
 	}
 	if err := affectedOrNotFound(res, "updating the match status"); err != nil {
 		return err
+	}
+	// The status column is a match-header write: a metric that reads matches
+	// (its status, or any other column of the row) goes behind for this match
+	// and its players' careers.
+	if err := markTableWriteBehind(tx, id, "matches"); err != nil {
+		return fmt.Errorf("couldn't update the match status: %w", err)
 	}
 	// A status change moves the match in or out of its map's ready count.
 	if err := markMatchMapBehind(tx, id); err != nil {
@@ -661,14 +680,29 @@ func (s *Store) SaveExtracted(matchID int64, em *models.ExtractedMatch) error {
 // from sidecar.Writer.Close's meta after a successful parse; 0 values and an
 // empty encoding mean "no sidecar". Unknown ids return ErrNotFound.
 func (s *Store) SetPositionMeta(matchID int64, sampleRate, frames int, encoding string) error {
-	res, err := s.db.Exec(
+	tx, err := s.db.Begin()
+	if err != nil {
+		return fmt.Errorf("couldn't save the position data: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	res, err := tx.Exec(
 		`UPDATE matches SET sample_rate = ?, position_frames = ?, position_encoding = ? WHERE id = ?`,
 		sampleRate, frames, encoding, matchID,
 	)
 	if err != nil {
 		return fmt.Errorf("couldn't save the position data: %w", err)
 	}
-	return affectedOrNotFound(res, "recording the position data")
+	if err := affectedOrNotFound(res, "recording the position data"); err != nil {
+		return err
+	}
+	// A match-header write: metrics that read matches go behind for it.
+	if err := markTableWriteBehind(tx, matchID, "matches"); err != nil {
+		return fmt.Errorf("couldn't save the position data: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("couldn't save the position data: %w", err)
+	}
+	return nil
 }
 
 // DeleteMatchData removes a match row and all of its child data (the

@@ -510,8 +510,17 @@ func (g *ReadGate) computeUnit(rc *readRun, p *unitPlan, sc store.RawScope, key 
 		f.err = err
 		return err
 	}
+	// Stamp the unit just before its statement runs: from here to the store
+	// the statement runs on the read-only connection, so writes commit// freely, and RunRaw skips the store when this stamp has moved (a mark
+	// that landed would otherwise be overwritten by the store).
+	stamp, err := g.st.StampUnit(p.row.ID, sc)
+	if err != nil {
+		f.err = err
+		return err
+	}
 	ctx, release := g.scope(context.Background(), p.row.ID)
 	defer release()
+	ctx = withUnitStamp(ctx, stamp)
 	if err := g.run(ctx, g.st, p.row.ID, p.row.Version, rc.rule, p.row.RunExpr, sc); err != nil {
 		if ctx.Err() != nil {
 			// The user cancelled this run: the statement wrote nothing, and

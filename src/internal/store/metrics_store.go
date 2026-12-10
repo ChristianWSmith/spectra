@@ -470,6 +470,24 @@ func updateMetric(q metricsExec, m models.MetricRow, builtinEdit bool) error {
 		if err := refuseIfReferenced(q, "metric", existing.Name, ""); err != nil {
 			return err
 		}
+		// Nor another metric: metric() edges are stored by NAME and are
+		// never rewritten (there is no splice that rewrites raw SQL), so a
+		// rename with dependents would strand every edge on a name that no
+		// longer resolves — its invalidation would never reach them and its
+		// metric('…') literals would fail the gate. The rename is refused
+		// instead, naming the referrers like the component refusal above.
+		deps, err := metricDependents(q, existing.Name)
+		if err != nil {
+			return err
+		}
+		if len(deps) > 0 {
+			names := make([]string, len(deps))
+			for i, d := range deps {
+				names[i] = d.Name
+			}
+			return fmt.Errorf("can't rename metric %q while %s reads it — edit or delete those first",
+				existing.Name, strings.Join(names, ", "))
+		}
 	}
 	if _, err := q.Exec(
 		`UPDATE metrics SET name = ?, title = ?, short_name = ?, expr = ?, run_expr = ?, format = ?,
@@ -529,7 +547,7 @@ func (s *Store) DeleteMetric(id int64) error {
 // has NO foreign key — a system-removed upstream (plugin disable) must
 // leave the edge so the compute pass resolves-or-fails it honestly;
 // metric_id's ON DELETE CASCADE is the backstop for the metric's OWN
-// edges (pinned by TestMetricDepsCascadeOnDelete).
+// edges (pinned by TestMetricRefDeleteRefusedWhileReferenced).
 //
 // ReplacePluginMetrics never routes through here (it owns its own
 // transaction and never parses exprs), so this method's edge
@@ -643,9 +661,17 @@ func replaceMetricDeps(q metricsExec, metricID int64, deps []string) error {
 
 // MetricDependents returns every metric whose expression references
 // `name` as a full row (name ASC), served by the dep_name-leading index
-// — the delete-block read and the rename splice's work list.
+// — the delete-block read and the rename refusal's work list.
 func (s *Store) MetricDependents(name string) ([]models.MetricRow, error) {
-	rows, err := s.db.Query(
+	return metricDependents(s.db, name)
+}
+
+// metricDependents is MetricDependents over an arbitrary statement surface
+// (the write handle or an open transaction), so a save runs the same read
+// inside its own transaction — the store is capped at one connection, and a
+// read on s.db while a transaction holds it would block.
+func metricDependents(q metricsExec, name string) ([]models.MetricRow, error) {
+	rows, err := q.Query(
 		`SELECT `+metricColumns+` FROM metrics WHERE id IN
 			(SELECT metric_id FROM metric_deps WHERE dep_name = ?) ORDER BY name ASC`,
 		scrub(name),

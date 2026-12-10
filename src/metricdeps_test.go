@@ -8,12 +8,13 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
-// W2b — the metric() reference GRAPH at the service level (design §2):
-// deps round-trip after every save shape, the delete block, the
-// cross-scope matrix, cycle rejection, the rename splice (including an
-// identical evaluation on seed data) and its no-bump rule, plus the
-// system-path verifications (plugin replace never routes through
-// DeleteMetric; metric_deps.metric_id's FK CASCADE is the backstop).
+// The shared fixture behind the metric() reference tests: a MetricsService
+// over a file-backed store (file-backed because previews run on the
+// read-only session), its save helper carrying the field defaults every
+// fixture row wants, and the name→id resolver. The graph's behavior —
+// references round-tripping through a save, the missing-name, cycle,
+// rename and delete refusals, and the cross-scope matrix — is pinned in
+// metric_ref_test.go.
 
 // depsFixture is a MetricsService over a file-backed store (file-backed
 // because previews run on the read-only session).

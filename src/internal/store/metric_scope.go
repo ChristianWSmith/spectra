@@ -384,12 +384,17 @@ func markMapUnitBehind(tx *sql.Tx, metricID int64, mapName string) error {
 }
 
 // matchDataTables are the tables a match's own rows live in, the ones a write
-// to that match changes: the child tables, minus
-// the derived metric stores (metric_values and metric_runs are outputs a
-// metric produces, not inputs it reads). The matches header is excluded: its
-// lifecycle columns (status, path, sha) are not facts a metric reads.
+// to that match changes: the matches header plus the child tables, minus the
+// derived metric stores (metric_values and metric_runs are outputs a metric
+// produces, not inputs it reads). The header belongs to the set: matches is
+// metric-readable, and its columns are ordinary metric inputs — map_matches
+// reads status and map, and patch_version, score_*, real_rounds,
+// duration_ticks and extracted_at are read like any other column. A metric
+// whose touched set holds matches therefore goes behind on every write to the
+// header (a create, a status flip, an extract, a delete), by the same
+// table-granular rule every other write uses.
 func matchDataTables() []string {
-	var out []string
+	out := []string{"matches"}
 	for _, t := range childTables {
 		if t == "metric_values" || t == "metric_runs" {
 			continue

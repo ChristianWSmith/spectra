@@ -219,13 +219,29 @@ func (s *Store) SetConfig(c models.AnalysisConfig, loadouts models.BuyLoadouts) 
 // the column (matchOwnedElsewhere), so a reprocess keeps its old stamp
 // until its analyze stage re-stamps it. Unknown ids yield ErrNotFound.
 func (s *Store) SetMatchRuleVersion(matchID int64, ruleVersion int) error {
-	res, err := s.db.Exec(
+	tx, err := s.db.Begin()
+	if err != nil {
+		return fmt.Errorf("couldn't save the analysis version: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	res, err := tx.Exec(
 		`UPDATE matches SET analyzed_rule_version = ? WHERE id = ?`, ruleVersion, matchID,
 	)
 	if err != nil {
 		return fmt.Errorf("couldn't save the analysis version: %w", err)
 	}
-	return affectedOrNotFound(res, "recording the analysis version")
+	if err := affectedOrNotFound(res, "recording the analysis version"); err != nil {
+		return err
+	}
+	// A match-header write: metrics that read matches (this column included)
+	// go behind for the match and its players' careers.
+	if err := markTableWriteBehind(tx, matchID, "matches"); err != nil {
+		return fmt.Errorf("couldn't save the analysis version: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("couldn't save the analysis version: %w", err)
+	}
+	return nil
 }
 
 // ReplaceRoundClassifications swaps a match's round_classifications rows in
@@ -1141,13 +1157,13 @@ func careerSteamIDs(tx *sql.Tx) ([]string, error) {
 
 // invalidateCareerValues clears the career-grain (match_id = 0) values and run
 // records a rollup change reaches. Only metrics whose touched set holds a match-data table (matchDataTables: the
-// tables a match write or delete changes) are reached. A metric bound to
+// tables a match write or delete changes, the matches header included) are
+// reached. A metric bound to
 // steam_id loses only the rows and runs of the changed players (its units are
 // per player, so the others stay fresh), and any other career metric (a
 // library-wide raw metric, a profile sugar metric) loses its whole career
-// bucket. A metric that reads none of those tables (a matches-only metric)
-// stays fresh. A metric with an unknown touched set (”) is reached
-// conservatively.
+// bucket. A metric that reads none of those tables stays fresh. A metric with
+// an unknown touched set (”) is reached conservatively.
 func invalidateCareerValues(tx *sql.Tx, steamIDs []string) error {
 	rows, err := tx.Query(`SELECT id, run_expr, touched FROM metrics WHERE id IN (
 		SELECT metric_id FROM metric_values WHERE match_id = 0
