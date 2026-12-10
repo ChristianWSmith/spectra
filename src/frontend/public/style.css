@@ -2338,27 +2338,6 @@ button.rcut.rcut-side-t {
    line and the team chip drops beneath it instead of riding inline after
    the name. One wrapper covers BOTH name shapes (the profile button and
    the bare name), so the rule keys on the wrapper alone. */
-/* Rounds / chat */
-
-.chat-list {
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 0.92em;
-}
-
-.chat-list li {
-  display: flex;
-  gap: 10px;
-  align-items: baseline;
-}
-
-.chat-list li strong {
-  color: var(--text);
-  min-width: 90px;
-}
-
 .json-block pre {
   padding: 8px 10px;
   font-size: 0.8em;

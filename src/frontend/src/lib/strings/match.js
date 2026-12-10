@@ -107,8 +107,6 @@ export const match = {
   bombHeading: 'Bomb',
   noBombEvents: 'No bomb events this round.',
   colEvent: 'Event',
-  roundChatHeading: 'Round chat',
-  noChat: 'No chat this round.',
   prevRoundLabel: 'Previous round',
   nextRoundLabel: 'Next round',
 
