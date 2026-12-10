@@ -533,7 +533,7 @@ export const NAV_ACTIONS = [
   // height primitives. Single-route action, always enabled (no memory field).
   {
     label: 'Zone sets',
-    icon: 'codicon-layers',
+    icon: 'codicon-location',
     hash: '/zones',
     active: (r) => r.name === 'zones',
   },

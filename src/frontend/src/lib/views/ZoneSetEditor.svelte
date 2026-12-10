@@ -7,10 +7,12 @@
   import { fill } from '../strings/index.js';
   import HelpButton from '../components/HelpButton.svelte';
   import ConfirmDialog from '../components/ConfirmDialog.svelte';
+  import Chip from '../components/Chip.svelte';
   import { loadMapPack } from '../components/mapxform.js';
   import { inPoly } from '../components/zonefootprint.js';
   import {
     loadMapNames,
+    onLibraryChanged,
     listZoneSets,
     getZoneSet,
     getActiveZoneSet,
@@ -19,6 +21,7 @@
     deleteZoneSet,
     setActiveZoneSet,
     clearActiveZoneSet,
+    restoreZoneSet,
     fetchFloorPayload,
     errText,
   } from '../services.js';
@@ -56,6 +59,10 @@
   // --- Map and set list ---------------------------------------------------------
   let maps = $state([]);
   let mapsLoaded = $state(false);
+  // Bumped on every library change: the set list re-reads with the maps (the map list alone
+  // ran once on mount, so a first extraction never showed without a restart).
+  let libraryTick = $state(0);
+  let mapsGen = 0;
   let map = $state(untrack(() => query.map || ''));
   let origins = $state({ extracted: true, user: true, plugin: true });
   let originWord = $derived(zoneOriginWord(origins));
@@ -82,8 +89,11 @@
 
   let confirm;
 
-  // The set is editable when it is the user's own. Extracted and plugin sets are read-only.
-  let readOnly = $derived(!loaded || loaded.origin !== 'user');
+  // Sets are edited in place (owner ruling, as builtins): a user set is editable outright, an
+  // extracted set saves an override (its name stays), and a plugin set is read-only (copy it).
+  let readOnly = $derived(!loaded || loaded.origin === 'plugin');
+  let isUser = $derived(!!loaded && loaded.origin === 'user');
+  let isExtracted = $derived(!!loaded && loaded.origin === 'extracted');
   let dirty = $derived(!!loaded && snapshot() !== savedKey);
 
   function snapshot() {
@@ -130,14 +140,17 @@
 
   // --- Loading ------------------------------------------------------------------
   async function loadMaps() {
+    const my = ++mapsGen;
     try {
       const rows = await loadMapNames();
+      if (my !== mapsGen) return;
       maps = rows.map((r) => r.map);
       if (!map || !maps.includes(map)) map = maps[0] || '';
     } catch (e) {
+      if (my !== mapsGen) return;
       listError = S.zoneEditor.loadError.replace('{err}', errText(e));
     } finally {
-      mapsLoaded = true;
+      if (my === mapsGen) mapsLoaded = true;
     }
   }
 
@@ -200,10 +213,11 @@
     };
   });
 
-  // The map's sets, re-read when the map or the origin filter changes.
+  // The map's sets, re-read when the map, the origin filter or the library changes.
   $effect(() => {
     void map;
     void originWord;
+    void libraryTick;
     return whileCurrent((isCurrent) => {
       refreshSets();
     });
@@ -322,7 +336,7 @@
     nameDraft = S.zoneEditor.copyPrefix.replace('{name}', loaded.name);
   }
   function startRename() {
-    if (!loaded || readOnly || dirty) return;
+    if (!isUser || dirty) return;
     nameMode = 'rename';
     nameDraft = loaded.name;
   }
@@ -366,14 +380,31 @@
     }
   }
 
-  async function restoreDefault() {
+  // Use the extracted set again: the map's choice is dropped (the map falls back to its extracted set).
+  async function useExtracted() {
     const ok = await runAction(() => clearActiveZoneSet(map));
     if (ok === undefined) return;
     await refreshSets();
   }
 
+  // Restore default: an extracted set's override is dropped and it reads its shipped zones again.
+  async function restoreEdit() {
+    if (!isExtracted || !loaded.edited || dirty) return;
+    const cur = loaded;
+    if (!(await confirm?.ask({
+      title: S.zoneEditor.restoreEditConfirmTitle,
+      message: S.zoneEditor.restoreEditConfirmMessage.replace('{name}', cur.name),
+      confirmLabel: S.zoneEditor.restoreEditConfirmLabel,
+    }))) return;
+    const ok = await runAction(() => restoreZoneSet(cur.id));
+    if (ok === undefined) return;
+    clearEditing();
+    await refreshSets();
+    await openSet(cur.id);
+  }
+
   async function removeSet() {
-    if (!loaded || readOnly) return;
+    if (!isUser) return;
     const cur = loaded;
     if (!(await confirm?.ask({
       title: S.zoneEditor.deleteConfirmTitle,
@@ -705,8 +736,17 @@
   });
 
   // --- Keyboard and lifecycle ---------------------------------------------------
+  // The maps and the sets re-read on every library change (a fresh extraction or import).
   $effect(() => {
     loadMaps();
+    const off = onLibraryChanged(() => {
+      libraryTick++;
+      loadMaps();
+    });
+    return () => {
+      off?.();
+      mapsGen++;
+    };
   });
 
   // Set-level dirty state also guards leaving the page.
@@ -789,8 +829,9 @@
               <button class="zs-row" class:on={s.id === setId} aria-current={s.id === setId ? 'true' : undefined} onclick={() => openSet(s.id)}>
                 <span class="zs-row-name">{s.name}</span>
                 <span class="zs-chips">
-                  {#if s.id === activeId}<span class="zs-chip in-use" title={S.zoneEditor.chipInUseTitle}>{S.zoneEditor.chipInUse}</span>{/if}
-                  <span class="zs-chip">{s.origin === 'user' ? S.zoneEditor.chipYours : s.origin === 'plugin' ? S.zoneEditor.originPlugin : S.zoneEditor.originExtracted}</span>
+                  {#if s.id === activeId}<Chip tone="accent" title={S.zoneEditor.chipInUseTitle}>{S.zoneEditor.chipInUse}</Chip>{/if}
+                  {#if s.edited}<Chip title={S.zoneEditor.chipEditedTitle}>{S.zoneEditor.chipEdited}</Chip>{/if}
+                  <Chip>{s.origin === 'user' ? S.zoneEditor.chipYours : s.origin === 'plugin' ? S.zoneEditor.originPlugin : S.zoneEditor.originExtracted}</Chip>
                 </span>
               </button>
             </li>
@@ -811,22 +852,6 @@
         </div>
       {/if}
 
-      {#if loaded}
-        <div class="zs-row-actions">
-          <button class="btn small" onclick={startCopy} title={S.zoneEditor.copy}>{S.zoneEditor.copy}</button>
-          {#if !readOnly}
-            <button class="btn small" onclick={startRename} disabled={dirty} title={dirty ? S.zoneEditor.unsavedNote : S.zoneEditor.rename}>{S.zoneEditor.rename}</button>
-            <button class="btn small danger" onclick={removeSet}>{S.zoneEditor.delete}</button>
-          {/if}
-        </div>
-        <div class="zs-row-actions">
-          {#if loaded.id === activeId}
-            <button class="btn small" onclick={restoreDefault} title={S.zoneEditor.restoreTitle}>{S.zoneEditor.restoreDefault}</button>
-          {:else}
-            <button class="btn small primary" onclick={useAsMine}>{S.zoneEditor.useAsMine}</button>
-          {/if}
-        </div>
-      {/if}
     </aside>
 
     <section class="zs-main">
@@ -835,12 +860,16 @@
       {:else}
         <div class="zs-titlebar">
           <h2>{loaded.name}</h2>
-          {#if readOnly}<span class="zs-chip">{S.zoneEditor.chipReadOnly}</span>{:else}<span class="zs-chip">{S.zoneEditor.chipYours}</span>{/if}
-          {#if dirty}<span class="zs-chip dirty">{S.zoneEditor.unsavedNote}</span>{/if}
+          <Chip tone="accent">{loaded.origin === 'user' ? S.zoneEditor.chipYours : loaded.origin === 'plugin' ? S.zoneEditor.originPlugin : S.zoneEditor.originExtracted}</Chip>
+          {#if loaded.id === activeId}<Chip tone="accent" title={S.zoneEditor.chipInUseTitle}>{S.zoneEditor.chipInUse}</Chip>{/if}
+          {#if loaded.edited}<Chip title={S.zoneEditor.chipEditedTitle}>{S.zoneEditor.chipEdited}</Chip>{/if}
+          {#if dirty}<Chip>{S.zoneEditor.unsavedNote}</Chip>{/if}
           {#if notice && !dirty}<span class="muted">{notice}</span>{/if}
         </div>
         {#if readOnly}
           <p class="muted">{S.zoneEditor.readOnlyNote}</p>
+        {:else if isExtracted}
+          <p class="muted">{S.zoneEditor.extractedNote}</p>
         {/if}
 
         {#if !pack}
@@ -881,7 +910,7 @@
           {#if !zones.length}
             <p class="muted">{S.zoneEditor.noZones}</p>
           {:else}
-            <ul class="zs-rows">
+            <ul class="zs-rows zs-zone-scroll">
               {#each zones as z, i (i)}
                 <li>
                   <button class="zs-row" class:on={i === selected} onclick={() => selectZone(i)}>
@@ -957,13 +986,27 @@
           </div>
         {/if}
 
-        {#if !readOnly}
-          <div class="zs-savebar">
-            <button class="btn primary" onclick={save} disabled={!dirty || saving || !!problem}>{S.zoneEditor.saveButton}</button>
+        <div class="zs-savebar">
+          <button class="btn" onclick={startCopy} title={S.zoneEditor.copy}>{S.zoneEditor.copy}</button>
+          {#if loaded.id === activeId && !isExtracted}
+            <button class="btn" onclick={useExtracted} title={S.zoneEditor.useExtractedTitle}>{S.zoneEditor.useExtracted}</button>
+          {:else if loaded.id !== activeId}
+            <button class="btn" onclick={useAsMine}>{S.zoneEditor.useAsMine}</button>
+          {/if}
+          {#if isExtracted && loaded.edited}
+            <button class="btn" onclick={restoreEdit} disabled={dirty} title={S.zoneEditor.restoreTitle}>{S.zoneEditor.restoreDefault}</button>
+          {/if}
+          {#if isUser}
+            <button class="btn" onclick={startRename} disabled={dirty} title={dirty ? S.zoneEditor.unsavedNote : S.zoneEditor.rename}>{S.zoneEditor.rename}</button>
+            <button class="btn danger" onclick={removeSet}>{S.zoneEditor.delete}</button>
+          {/if}
+          {#if !readOnly}
+            <span class="zs-spacer"></span>
             <button class="btn" onclick={revert} disabled={!dirty}>{S.zoneEditor.revertButton}</button>
-            {#if problem}<span class="error">{S.zoneEditor[`problem${problem.key[0].toUpperCase()}${problem.key.slice(1)}`]}</span>{/if}
-          </div>
-        {/if}
+            <button class="btn primary" onclick={save} disabled={!dirty || saving || !!problem}>{S.zoneEditor.saveButton}</button>
+          {/if}
+          {#if problem}<span class="error">{S.zoneEditor[`problem${problem.key[0].toUpperCase()}${problem.key.slice(1)}`]}</span>{/if}
+        </div>
       {/if}
     </section>
   </div>
@@ -1044,18 +1087,12 @@
     display: flex;
     gap: 4px;
   }
-  .zs-chip {
-    font-size: 11px;
-    padding: 1px 6px;
-    border-radius: 999px;
-    border: 1px solid currentColor;
-    opacity: 0.85;
+  .zs-spacer {
+    flex: 1;
   }
-  .zs-chip.in-use {
-    font-weight: 600;
-  }
-  .zs-chip.dirty {
-    color: #e0a040;
+  .zs-zone-scroll {
+    max-height: 220px;
+    overflow: auto;
   }
   .zs-namebox {
     display: flex;
