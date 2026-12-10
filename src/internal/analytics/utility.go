@@ -37,7 +37,14 @@ func utilKind(weapon string) string {
 }
 
 // Utility pairs grenade throws with their detonations and attributes
-// damage/flashes. One row is emitted per detonation:
+// damage/flashes. The pairing is the projectile link (GrenadeLinks, by the
+// entity id both events carry in detail_json) wherever the demo carries
+// entity ids; the stored utility_events.throw_tick is therefore the linked
+// throw's tick, and every reader of it agrees. A detonation with no entity
+// id (an old demo) keeps the tick heuristic — the latest same-thrower,
+// same-kind throw ≤ 30 s earlier in the round — over the entity-less
+// throws only, so it never claims a throw the link already owns.
+// One row is emitted per detonation:
 //
 //	Tick          detonation tick (a detonation is what emits the row)
 //	ThrowTick     the paired throw's own tick — 0 when no throw paired
@@ -88,9 +95,28 @@ func utilKind(weapon string) string {
 // same map PlayerRounds/Kill tags take — resolveRoundSides
 // per round): the damage sum's enemy gate reads it. A round without a
 // stored sample leaves every side unknown → the permissive rule counts.
-func Utility(events []models.Event, players []PlayerRef, cfg Config, sides map[int]map[string]string, blindDetails map[int]string) []UtilityEvent {
+//
+// grenades is the throw and detonation entity rows (store.GrenadeEntities —
+// the projectile entity ids the link reads). nil means no entity ids are
+// known, so every pairing takes the tick heuristic.
+func Utility(events []models.Event, players []PlayerRef, cfg Config, sides map[int]map[string]string, blindDetails map[int]string, grenades []models.GrenadeEntity) []UtilityEvent {
 	names := nameOf(players)
 	sorted := sortedEvents(events)
+
+	// The projectile link: a detonation with an entity id takes exactly the
+	// throw GrenadeLinks gives it (none → unpaired). Entity-less grenades
+	// (hasEntity false) take the tick heuristic over entity-less throws.
+	pairWindow := cfg.ticks(utilPairWindowS)
+	hasEntity := make(map[int]bool, len(grenades))
+	for _, g := range grenades {
+		if g.Entity >= 0 {
+			hasEntity[g.Seq] = true
+		}
+	}
+	linkedThrow := make(map[int]int) // detonation seq → throw seq
+	for _, l := range GrenadeLinks(grenades, pairWindow) {
+		linkedThrow[l.DetSeq] = l.ThrowSeq
+	}
 
 	// seq → flash duration (ms); blind rows without a readable
 	// flashDurationMs detail contribute 0.
@@ -109,7 +135,6 @@ func Utility(events []models.Event, players []PlayerRef, cfg Config, sides map[i
 		byRound[e.Round] = append(byRound[e.Round], e)
 	}
 
-	pairWindow := cfg.ticks(utilPairWindowS)
 	burnWindow := func(kind string) int {
 		switch kind {
 		case "molotov":
@@ -134,27 +159,39 @@ func Utility(events []models.Event, players []PlayerRef, cfg Config, sides map[i
 				throws = append(throws, e)
 			}
 		}
+		throwBySeq := make(map[int]*models.Event, len(throws))
+		for i := range throws {
+			throwBySeq[throws[i].Seq] = &throws[i]
+		}
 		for _, e := range dets {
 			kind := utilKind(e.Weapon)
-			// Nearest preceding same-thrower/same-kind throw within the
-			// pair window (seq-sorted: last eligible wins). The MATCHED
-			// throw is captured — its own tick and origin are the row's
-			// throw-side facts (owner ruling: everything with a time or
-			// place is throw-based). The pairing rule itself is
-			// unchanged: the existing 30 s same-thrower/same-kind/
-			// same-round window, zero new rule and no side-channel.
+			// The MATCHED throw is captured — its own tick and origin are
+			// the row's throw-side facts (owner ruling: everything with a
+			// time or place is throw-based).
 			throwTick := -1
 			var matched *models.Event
-			for i := range throws {
-				th := &throws[i]
-				if th.Attacker != e.Attacker || utilKind(th.Weapon) != kind {
-					continue
+			if hasEntity[e.Seq] {
+				if ts, ok := linkedThrow[e.Seq]; ok {
+					if th := throwBySeq[ts]; th != nil {
+						throwTick = th.Tick
+						matched = th
+					}
 				}
-				if th.Tick > e.Tick || e.Tick-th.Tick > pairWindow {
-					continue
+			} else {
+				// Tick heuristic (no entity id): nearest preceding
+				// same-thrower/same-kind entity-less throw within the
+				// pair window (seq-sorted: last eligible wins).
+				for i := range throws {
+					th := &throws[i]
+					if hasEntity[th.Seq] || th.Attacker != e.Attacker || utilKind(th.Weapon) != kind {
+						continue
+					}
+					if th.Tick > e.Tick || e.Tick-th.Tick > pairWindow {
+						continue
+					}
+					throwTick = th.Tick
+					matched = th
 				}
-				throwTick = th.Tick
-				matched = th
 			}
 			// The thrower is already throw-based — the paired throw's
 			// attacker (the pairing requires the same attacker, so a

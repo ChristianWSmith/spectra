@@ -68,10 +68,10 @@ func TestConfigSeedAndSet(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetConfig: %v", err)
 	}
-	// 2026-11-18: the seed version moved 1 → 2 with the enemy-damage
-	// folds (store.DefaultConfig.RuleVersion — owner ruling 2026-11-17).
-	if c.TradeWindowS != 5.0 || c.RuleVersion != 2 {
-		t.Errorf("seeded config = %+v, want defaults 5/v2", c)
+	// The seed version (store.DefaultConfig.RuleVersion): 1 → 2 with the
+	// enemy-damage folds (2026-11-18), 2 → 3 with the projectile-link utility pairing.
+	if c.TradeWindowS != 5.0 || c.RuleVersion != 3 {
+		t.Errorf("seeded config = %+v, want defaults 5/v3", c)
 	}
 	if c.TradeOppDistance != 1000 {
 		t.Errorf("seeded tradeOppDistance = %d, want the 1000u default", c.TradeOppDistance)

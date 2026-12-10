@@ -199,7 +199,13 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	tradeCounts, trades := tradeOppCounts(evs, rounds, sides, engs, deathPos, players, cfg)
 	engs = append(engs, trades...)
 	sortKillTags(engs)
-	utils := Utility(evs, players, cfg, sides, blindDetails)
+	// The projectile entity rows of every grenade (the link's input): the
+	// throw_tick Utility stores is the linked throw's tick.
+	grenades, err := st.GrenadeEntities(matchID)
+	if err != nil {
+		return err
+	}
+	utils := Utility(evs, players, cfg, sides, blindDetails, grenades)
 
 	// Replace* take matchID as their own argument (rows stay unstamped —
 	// the MatchID column is written from the parameter). The round-level
@@ -271,10 +277,6 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	stepDone()
 	// The throw → detonation link of every grenade (grenade_links), from the projectile entity id
 	// both events carry. The heatmap list's multi-match rows read it.
-	grenades, err := st.GrenadeEntities(matchID)
-	if err != nil {
-		return err
-	}
 	if err := st.ReplaceGrenadeLinks(matchID, GrenadeLinks(grenades, cfg.ticks(utilPairWindowS))); err != nil {
 		return err
 	}

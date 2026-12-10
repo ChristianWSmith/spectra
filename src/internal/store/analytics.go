@@ -34,7 +34,10 @@ import (
 //
 // RuleVersion is bumped only when an analysis RULE's output changes
 // (a threshold save bumps it too, through SetConfig; so does an
-// equipment-price change): 1 → 2 on
+// equipment-price change): 2 → 3 when utility pairing moved to the
+// projectile link (analytics.Utility — utility_events.throw_tick is the
+// linked throw's tick, the tick heuristic only for entity-less grenades),
+// so stored utility rows computed under v2 are behind. 1 → 2 on
 // 2026-11-18 for the owner's 2026-11-17 enemy-damage ruling —
 // player_round_stats.dmg/util_dmg (analytics.rounds.go) and the
 // utility burn-window sum (analytics.utility.go) now fold same-side
@@ -43,12 +46,12 @@ import (
 // databases: GetConfig's seed is insert-on-miss, so a pre-existing
 // analysis_config row keeps its stored version — the owner's pending
 // wipe + re-import covers those libraries (a fresh database seeds
-// v2 at first GetConfig); no ensure/ALTER path exists (AGENTS
+// v3 at first GetConfig); no ensure/ALTER path exists (AGENTS
 // "Version nothing until the first release").
 var DefaultConfig = models.AnalysisConfig{
 	TradeWindowS:     models.DefaultTradeWindowS,
 	TradeOppDistance: models.DefaultTradeOppDistance,
-	RuleVersion:      2,
+	RuleVersion:      3,
 }
 
 // Per-table column lists (G1): each const is the row WITHOUT the
