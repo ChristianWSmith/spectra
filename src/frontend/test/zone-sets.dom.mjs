@@ -10,8 +10,10 @@ import './compile-worker-node.mjs';
 //   G. first run: an empty list fills when a CS2 extraction finishes (the sets write, no library change);
 //   H. New opens an unsaved set in the panel with the map picker in the header;
 //   I. switching sets with unsaved edits switches at once (no discard confirmation);
-//   J. right-click closes a drawn outline (no context menu, no double-click), the hint floats over the radar;
-//   K. a game-hull zone's Bottom and Top are prefilled; the first typed or stepped end converts it to an outline.
+//   J. right-click closes a drawn outline (no context menu, no double-click), the hint floats over the radar, Escape cancels it;
+//   K. a game-hull zone's Bottom and Top are prefilled; the first typed end converts it to an outline;
+//   L. Restore default is offered for every loaded set and dimmed when it cannot act;
+//   M. the editor card's expand toggle takes the panel to the window, Escape collapses it.
 //
 // Run (from frontend/):  node test/zone-sets.dom.mjs
 import { registerHooks } from 'node:module';
@@ -210,11 +212,12 @@ const rows = () => qa('.bld-list .zs-rows .bld-row-main');
 const rowNamed = (name) => rows().find((b) => b.querySelector('.bld-row-title-text')?.textContent.trim() === name);
 const zoneRows = () => qa('.zs-zone-scroll .bld-row-main');
 const actionBtn = (text) => qa('.bld-actions button').find((b) => b.textContent.trim().includes(text));
+// Restore default: always rendered for a loaded set, disabled when it cannot act.
+const restoreBtn = () => actionBtn(S.zoneEditor.restoreDefault);
 const editorButtonNamed = (text) => qa('.bld-editor button').find((b) => b.textContent.trim() === text);
 // The height rows (Bottom, Top) and their inputs.
 const boundRows = () => qa('.zs-height .zs-bound');
 const boundInput = (i) => boundRows()[i].querySelector('input');
-const boundStep = (i, title) => boundRows()[i].querySelector(`button[aria-label="${title}"]`);
 // A change event (the bound inputs commit on change, not on each keystroke).
 const commit = async (el, value) => {
   el.value = value;
@@ -279,7 +282,10 @@ click(save);
 await settle(10);
 check('Save writes the set once', saveCalls.length === 1 && saveCalls[0].id === 3, `calls=${saveCalls.length}`);
 check('after save the set shows edited in the list', chipsOf(rowNamed('Dust Ext')).includes(S.zoneEditor.chipEdited));
-check('after save the footer offers Restore default', !!actionBtn(S.zoneEditor.restoreDefault));
+check('after save the footer offers Restore default, enabled', !!restoreBtn() && !restoreBtn().disabled, restoreBtn() ? `disabled=${restoreBtn().disabled}` : 'absent');
+// The edit still has unsaved changes waiting: restoring would drop them.
+await setText(q('.zs-side .zs-field input'), 'Second label');
+check('Restore default is dimmed while the extracted set has unsaved changes', !!restoreBtn() && restoreBtn().disabled);
 
 // --- F. a plugin set is read-only ----------------------------------------------
 console.log('F. a plugin set is read-only');
@@ -287,6 +293,7 @@ click(rowNamed('Plugged'));
 await settle(10);
 check('a plugin set has no Save', !qa('.bld-actions .btn.primary').length);
 check('a plugin set offers no Copy (read-only view only)', !editorButtonNamed('Copy'));
+check('a plugin set shows Restore default, dimmed', !!restoreBtn() && restoreBtn().disabled);
 check('the plugin set shows its read-only chip', !!q('.bld-editor .toolbar') && q('.bld-editor .toolbar').textContent.includes(S.common.chipReadOnly));
 unmounted();
 // --- G. first run: the list fills when an extraction finishes ----------------------
@@ -325,6 +332,7 @@ await settle(10);
 check('New shows the new-set heading', q('.bld-editor h2')?.textContent.trim() === S.zoneEditor.newHeading);
 check('New has a map picker in the header', !!q('.zs-head-fields select'));
 check('New has no Delete icon', !qa('.bld-actions .codicon-trash').length);
+check('a new set shows Restore default, dimmed (nothing saved to restore)', !!restoreBtn() && restoreBtn().disabled);
 unmounted();
 
 // --- I. switching sets does not ask -------------------------------------------------
@@ -352,6 +360,14 @@ await settle(4);
 const hint = q('.zs-draw-hint');
 check('drawing shows the hint text inside the radar stage', !!hint && hint.textContent.trim() === S.zoneEditor.drawHint && !!hint.closest('.zs-stage'));
 check('no Cancel button in the side column while drawing', !qa('.zs-side button').some((b) => b.textContent.trim() === 'Cancel'));
+// Escape cancels the draft — the draw hint promises it — before the window key
+// handler would reach the expand toggle's own key.
+document.body.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+await settle(4);
+check('Escape cancels the drawing', !q('.zs-draw-hint'));
+click(qa('.zs-zones button').find((b) => b.textContent.includes(S.zoneEditor.addZone)));
+await settle(4);
+check('drawing starts again after the cancel', !!q('.zs-draw-hint'));
 const canvasEl = q('canvas.zs-canvas');
 canvasEl.getBoundingClientRect = () => ({ left: 0, top: 0, width: canvasEl.width, height: canvasEl.height, right: canvasEl.width, bottom: canvasEl.height });
 const at = (x, y) => canvasEl.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, clientX: x, clientY: y }));
@@ -370,8 +386,8 @@ check('right-click closes the outline into a zone', zoneRows().length === 1, `zo
 check('the hint goes away with the drawing', !q('.zs-draw-hint'));
 unmounted();
 
-// --- K. game-hull heights: prefilled, and the first edit converts the zone -------------
-console.log('K. a game-hull zone is prefilled; the first edit makes it an outline');
+// --- K. game-hull heights: prefilled, and the first typed end converts the zone -------------
+console.log('K. a game-hull zone is prefilled; the first typed end makes it an outline');
 fixtures();
 await mounted();
 click(rowNamed('Mine'));
@@ -379,25 +395,16 @@ await settle(10);
 check('Bottom is prefilled with the hull z range', boundInput(0).value === '100', `bottom=${boundInput(0).value}`);
 check('Top is prefilled with the hull z range', boundInput(1).value === '200', `top=${boundInput(1).value}`);
 check('no Set-height-manually button and no floor block', !qa('.zs-height button').some((b) => b.textContent.includes('manually')));
-click(boundStep(1, S.zoneEditor.primCrouchUp));
-await settle(6);
-check('a crouch step on Top moves it 65 from its value', boundInput(1).value === '265', `top=${boundInput(1).value}`);
-click(qa('.bld-actions .btn.primary')[0]);
-await settle(10);
-const hullSaved = saveCalls[saveCalls.length - 1];
-check('the saved hull zone is an outline with zMin/zMax and no planes', !!hullSaved && hullSaved.zones[0].zMin === 100 && hullSaved.zones[0].zMax === 265 && !hullSaved.zones[0].planes, JSON.stringify(hullSaved && hullSaved.zones[0]));
-unmounted();
-
-fixtures();
-await mounted();
-click(rowNamed('Mine'));
-await settle(10);
 await commit(boundInput(0), '120');
 check('a typed Bottom converts the hull zone (Top keeps its hull value)', boundInput(1).value === '200' && boundInput(0).value === '120');
+// The crouch-jump step height — 65 over the hull's Top — typed by hand: the same
+// conversion the height row's step buttons used to make.
+await commit(boundInput(1), '265');
+check('typing the crouch-jump height moves Top 65 over its value', boundInput(1).value === '265', `top=${boundInput(1).value}`);
 click(qa('.bld-actions .btn.primary')[0]);
 await settle(10);
 const typedSaved = saveCalls[saveCalls.length - 1];
-check('the typed edit is saved as zMin 120, zMax 200, planes dropped', !!typedSaved && typedSaved.zones[0].zMin === 120 && typedSaved.zones[0].zMax === 200 && !typedSaved.zones[0].planes);
+check('the typed edit is saved as zMin 120, zMax 265, planes dropped', !!typedSaved && typedSaved.zones[0].zMin === 120 && typedSaved.zones[0].zMax === 265 && !typedSaved.zones[0].planes, JSON.stringify(typedSaved && typedSaved.zones[0]));
 unmounted();
 
 fixtures();
@@ -405,6 +412,46 @@ await mounted();
 click(rowNamed('Dust Ext'));
 await settle(10);
 check('an outline with no heights shows both ends empty', boundInput(0).value === '' && boundInput(1).value === '');
+unmounted();
+
+// --- L. Restore default: offered always, dimmed when it cannot act -------------------------
+console.log('L. Restore default is offered for every loaded set and dimmed when it cannot act');
+fixtures();
+await mounted();
+click(rowNamed('Mine'));
+await settle(10);
+check('a clean user set shows Restore default, dimmed', !!restoreBtn() && restoreBtn().disabled);
+await setText(q('.zs-side .zs-field input'), 'My hull edit');
+check('a user set with unsaved changes can restore them', !!restoreBtn() && !restoreBtn().disabled);
+click(restoreBtn());
+await settle(10);
+check('restoring drops the edit back to the saved label', q('.zs-side .zs-field input')?.value === 'Hull', q('.zs-side .zs-field input')?.value);
+check('the restored set offers Restore default dimmed again', !!restoreBtn() && restoreBtn().disabled);
+unmounted();
+
+// --- M. the editor card's expand toggle ----------------------------------------------------
+console.log('M. the editor card owns the expand toggle');
+fixtures();
+await mounted();
+click(rowNamed('Dust Ext'));
+await settle(10);
+const card = q('.bld-editor');
+const expandTg = card?.querySelector('.card-expand');
+check('the editor card carries the expand toggle', !!expandTg);
+check(
+  'the collapsed toggle is labelled Expand',
+  !!expandTg && expandTg.getAttribute('aria-expanded') === 'false' && expandTg.getAttribute('aria-label') === S.common.expandEditor,
+);
+click(expandTg);
+await settle(2);
+check('the toggle expands the whole editor card', !!card?.classList.contains('editor-expanded'));
+check(
+  'the expanded toggle is labelled Collapse',
+  !!expandTg && expandTg.getAttribute('aria-expanded') === 'true' && expandTg.getAttribute('aria-label') === S.common.collapseEditor,
+);
+card?.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+await settle(2);
+check('Escape collapses the expanded editor card', !card?.classList.contains('editor-expanded'));
 unmounted();
 
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');

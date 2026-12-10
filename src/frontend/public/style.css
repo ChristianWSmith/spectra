@@ -1802,6 +1802,15 @@ mark {
   outline-offset: 2px;
 }
 
+/* A .data-table cell keeps display: table-cell (THE table-cell rule): a <td>/<th>
+   that sets any other display is no longer a table-cell box — the table wraps it in
+   an anonymous cell, so the cell's own border-bottom stops taking part in
+   border-collapse and is painted at that box's own bottom (the raised line under
+   the row's content, above the row's shared separator). Alignment inside a cell
+   goes through text-align (.btn is inline-block); flex layout belongs on an inner
+   wrapper (.util-pos-cell in components/UtilLogRow.svelte), never on the cell
+   itself. display: none is the one other legal value — it drops a column. Pinned
+   by src/lib/tablecells.test.js. */
 /* Row-action separators, both library tables: the actions <td> must STAY
    a table-cell. .row-actions (Tables section) is display:flex — correct
    for Settings' span use, but a flex box is NOT a table-cell box: the

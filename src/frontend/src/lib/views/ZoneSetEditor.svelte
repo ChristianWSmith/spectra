@@ -2,7 +2,7 @@
   // The Zone sets view (power-user tab): a map's zone sets, the set's zones on the
   // radar, and the editor for a set. Extracted sets are edited in place (an override),
   // user sets are editable outright, and a plugin set is read-only. A zone's Bottom and Top are z values
-  // (empty = no limit); the step buttons move a bound by a jump or crouch jump (zoneheights.js).
+  // (empty = no limit).
   import * as S from '../strings/index.js';
   import { fill } from '../strings/index.js';
   import HelpButton from '../components/HelpButton.svelte';
@@ -36,8 +36,6 @@
     floorLabels,
     validateRange,
     hullZRange,
-    stepBase,
-    stepZ,
     parseBound,
     FLOOR_SEARCH_RADIUS,
   } from '../zoneheights.js';
@@ -55,9 +53,14 @@
   } from '../zoneedit.js';
   import { whileCurrent } from '../current.js';
   import { notifyZoneSetsChanged } from '../activezones.js';
+  import { expandable } from '../expandable.svelte.js';
   import { untrack } from 'svelte';
 
   let { openDocs = () => {}, query = {} } = $props();
+
+  // The editor card's expand toggle (the same big-screen toggle the builders and the
+  // console give their editor card).
+  const editorPanel = expandable();
 
   // --- Map and set list ---------------------------------------------------------
   // The maps with ready matches (the Maps list). A map with only extracted zones has no match yet,
@@ -116,6 +119,12 @@
   let mapEditable = $derived(!readOnly && (isNew || (isUser && zones.length === 0)));
   let inUse = $derived(!!loaded && !isNew && activeIds.has(loaded.id));
   let dirty = $derived(!!loaded && snapshot() !== savedKey);
+  // Restore default is offered for every loaded set and acts only when it can: an edited
+  // extracted set with no unsaved changes to lose, or your own set with unsaved changes to
+  // drop. A new set, a clean user set and a read-only set have nothing to restore.
+  let restoreEnabled = $derived(
+    !!loaded && !readOnly && ((isExtracted && loaded.edited && !dirty) || (isUser && !isNew && dirty)),
+  );
   const BOUND_ROWS = [
     ['zMin', S.zoneEditor.bottomLabel],
     ['zMax', S.zoneEditor.topLabel],
@@ -548,19 +557,11 @@
     floors = cands;
   }
 
-  // The base a bound's step starts from: the bound's own z, else the other bound's, else the zone's lowest
-  // floor (zoneheights.js stepBase). null when none is known: the step button is unavailable.
-  function stepBaseOf(which) {
-    const own = which === 'zMin' ? bounds.lo : bounds.hi;
-    const other = which === 'zMin' ? bounds.hi : bounds.lo;
-    return stepBase(own, other, floors.length ? floors[0].z : null);
-  }
-
   function boundShown(which) {
     return which === 'zMin' ? bounds.lo : bounds.hi;
   }
 
-  // Every bound edit (typed, stepped, cleared, or a floor picked) goes through here. A game-hull zone first
+  // Every bound edit (typed, cleared, or a floor picked) goes through here. A game-hull zone first
   // becomes an outline zone: its shown span is stored as zMin / zMax and its planes and centroid are dropped.
   // No button does this; the first edit does.
   function setBound(which, v) {
@@ -584,12 +585,6 @@
       return;
     }
     setBound(which, v);
-  }
-
-  function pressStep(which, id) {
-    if (readOnly) return;
-    const z = stepZ(stepBaseOf(which), id);
-    if (z != null) setBound(which, z);
   }
 
   // The Bottom floor menu: the chosen floor becomes the bottom.
@@ -679,17 +674,20 @@
     vIndex = -1;
   }
 
-  function onKey(e) {
-    if (!addMode) return;
+  // The view's one window key handler (a component may have only one <svelte:window>).
+  // Escape cancels a draft being drawn first — the draw hint promises it — and otherwise
+  // goes to the expand toggle's own key, which collapses the expanded card (only while
+  // it is open, so the key stays the panel's own everywhere else).
+  function onWindowKey(e) {
     const t = e.target && e.target.tagName;
-    if (t === 'INPUT' || t === 'TEXTAREA') return;
-    if (e.key === 'Escape') {
+    const inField = t === 'INPUT' || t === 'TEXTAREA';
+    if (addMode && !inField && (e.key === 'Escape' || e.key === 'Enter')) {
       e.preventDefault();
-      cancelDraft();
-    } else if (e.key === 'Enter') {
-      e.preventDefault();
-      finishDraft();
+      if (e.key === 'Escape') cancelDraft();
+      else finishDraft();
+      return;
     }
+    editorPanel.key(e);
   }
 
   // Draw the radar (or the grid), every zone's outline and label, and the draft.
@@ -789,7 +787,7 @@
 
 </script>
 
-<svelte:window onkeydown={onKey} />
+<svelte:window onkeydown={onWindowKey} />
 
 <div class="view zs-view">
   <header class="view-header">
@@ -903,7 +901,7 @@
     </section>
 
     <div class="bld-right" use:fillHeight>
-      <section class="panel bld-editor zs-card">
+      <section class="panel bld-editor zs-card" class:editor-expanded={editorPanel.on}>
         {#if !loaded}
           <p class="muted">{mapOptions.length ? S.zoneEditor.pickSet : S.zoneEditor.noMaps}</p>
         {:else}
@@ -917,6 +915,17 @@
               {/if}
               {#if inUse}<Chip tone="accent" title={S.zoneEditor.chipInUseTitle}>{S.zoneEditor.chipInUse}</Chip>{/if}
               {#if loaded.edited}<Chip title={S.zoneEditor.chipEditedTitle}>{S.zoneEditor.chipEdited}</Chip>{/if}
+              <!-- The expand toggle belongs to the card: the whole editor takes the window. -->
+              <button
+                type="button"
+                class="btn small card-expand"
+                aria-label={editorPanel.on ? S.common.collapseEditor : S.common.expandEditor}
+                title={editorPanel.on ? S.common.collapseEditor : S.common.expandEditor}
+                aria-expanded={editorPanel.on}
+                onclick={editorPanel.toggle}
+              >
+                <span class="codicon codicon-{editorPanel.on ? 'screen-normal' : 'screen-full'}"></span>
+              </button>
             </div>
           </div>
           <div class="zs-head-fields">
@@ -1004,8 +1013,7 @@
                 />
               </label>
 
-              <section class="zs-height" aria-labelledby="zs-height-head">
-                <h3 id="zs-height-head">{S.zoneEditor.heightHeading}</h3>
+              <section class="zs-height">
                 {#each BOUND_ROWS as [which, label] (which)}
                   <div class="zs-bound">
                     <span class="zs-bound-name muted">{label}</span>
@@ -1021,10 +1029,6 @@
                     />
                     {#if !readOnly}
                       <span class="zs-prims">
-                        <button class="btn small" onclick={() => pressStep(which, 'jump-down')} disabled={!cur || stepBaseOf(which) == null} title={S.zoneEditor.primJumpDown} aria-label={S.zoneEditor.primJumpDown}>{S.zoneEditor.btnJumpDown}</button>
-                        <button class="btn small" onclick={() => pressStep(which, 'jump-up')} disabled={!cur || stepBaseOf(which) == null} title={S.zoneEditor.primJumpUp} aria-label={S.zoneEditor.primJumpUp}>{S.zoneEditor.btnJumpUp}</button>
-                        <button class="btn small" onclick={() => pressStep(which, 'crouch-down')} disabled={!cur || stepBaseOf(which) == null} title={S.zoneEditor.primCrouchDown} aria-label={S.zoneEditor.primCrouchDown}>{S.zoneEditor.btnCrouchDown}</button>
-                        <button class="btn small" onclick={() => pressStep(which, 'crouch-up')} disabled={!cur || stepBaseOf(which) == null} title={S.zoneEditor.primCrouchUp} aria-label={S.zoneEditor.primCrouchUp}>{S.zoneEditor.btnCrouchUp}</button>
                         <button class="btn small ghost" onclick={() => setBound(which, null)} disabled={!cur || boundShown(which) == null} title={S.zoneEditor.clearBound} aria-label={S.zoneEditor.clearBound}><span class="codicon codicon-close" aria-hidden="true"></span></button>
                       </span>
                     {/if}
@@ -1063,11 +1067,9 @@
               {#if !isNew}
                 <button class="btn" onclick={useSet} disabled={inUse} title={inUse ? S.zoneEditor.chipInUseTitle : S.zoneEditor.useTitle}>{S.zoneEditor.useSet}{inUse ? ' ✓' : ''}</button>
               {/if}
-              {#if isExtracted && loaded.edited}
-                <button class="btn" onclick={restoreEdit} disabled={dirty} title={S.zoneEditor.restoreTitle}>{S.zoneEditor.restoreDefault}</button>
-              {:else if isUser && dirty}
-                <button class="btn" onclick={discardEdits} title={S.zoneEditor.restoreTitle}>{S.zoneEditor.restoreDefault}</button>
-              {/if}
+              <!-- Offered for every loaded set, disabled when it cannot act (restoreEnabled):
+                   an edited extracted set to restore, or your set's unsaved changes to drop. -->
+              <button class="btn" onclick={isExtracted ? restoreEdit : discardEdits} disabled={!restoreEnabled} title={S.zoneEditor.restoreTitle}>{S.zoneEditor.restoreDefault}</button>
             </span>
             <span class="bld-valid">
               {#if problem}<span class="error" title={S.zoneEditor[`problem${problem.key[0].toUpperCase()}${problem.key.slice(1)}`]}>{S.zoneEditor[`problem${problem.key[0].toUpperCase()}${problem.key.slice(1)}`]}</span>{/if}
@@ -1229,9 +1231,6 @@
     gap: 6px;
     border-top: 1px solid var(--border, rgba(128, 128, 128, 0.3));
     padding-top: 8px;
-  }
-  .zs-height h3 {
-    margin: 0;
   }
   .zs-bound {
     display: flex;
