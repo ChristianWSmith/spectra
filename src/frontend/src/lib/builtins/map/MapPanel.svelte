@@ -34,7 +34,11 @@
   // another map without a remount (matchRecord's self-ordering in viewstate.svelte.js:
   // the new map's record lands before any write can reach the key).
   const tabKey = $derived(mapKey('tabs', mapName));
-  let lastKey = mapKey('tabs', context?.mapName || '');
+  // The init capture reads the map name directly, wrapped in a function so the
+  // reference is not in the initializer — the compiler's state_referenced_locally
+  // gate stays quiet (the same rule as initSubKey below).
+  const initTabKey = () => mapKey('tabs', context?.mapName || '');
+  let lastKey = initTabKey();
   let picked = $state(seed(lastKey, { tab: 'overview' }).tab);
   $effect(() => {
     const k = tabKey;
