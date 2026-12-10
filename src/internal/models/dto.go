@@ -317,13 +317,21 @@ type WarningListPage struct {
 	Total    int      `json:"total"`
 }
 
-// MapSummary is one map's aggregate across the library's ready matches (the
-// maps pillar's list row and header). Map is the normalized id (models.MapID).
-// RoundCount sums real_rounds; LastImportedAt is the newest imported_at or
-// extracted_at of the map's matches, nil when none carries a stamp.
+// MapSummary is one official map's aggregate across the library's ready
+// matches (the maps pillar's list row and header). Map is the official map
+// name (mappack.IsMapName). RoundCount sums real_rounds.
+//
+// The "latest" stamp uses the library's order for patch versus import time:
+// a known patch beats an unknown one (patch_version 0), and within a patch
+// the later import wins (COALESCE(extracted_at, imported_at), the sort key
+// the library lists matches by). LatestPatch is the greatest patch_version
+// among the map's matches (0 when none is known); LatestImportedAt is the
+// greatest import stamp among the matches at LatestPatch, nil when none
+// carries a stamp.
 type MapSummary struct {
-	Map            string     `json:"map"`
-	MatchCount     int        `json:"matchCount"`
-	RoundCount     int        `json:"roundCount"`
-	LastImportedAt *time.Time `json:"lastImportedAt"`
+	Map              string     `json:"map"`
+	MatchCount       int        `json:"matchCount"`
+	RoundCount       int        `json:"roundCount"`
+	LatestPatch      int        `json:"latestPatch"`
+	LatestImportedAt *time.Time `json:"latestImportedAt"`
 }

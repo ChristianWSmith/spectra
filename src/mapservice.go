@@ -13,15 +13,16 @@ import (
 )
 
 // MapService is the frontend-facing maps-pillar surface: everything known
-// about one map, aggregated across the library's ready matches. Workshop
-// copies fold into the plain map through models.MapID.
+// about one official defuse map, aggregated across the library's ready
+// matches. Only mappack.IsMapName maps exist here; a workshop or non-defuse
+// match is not part of any map.
 type MapService struct {
 	st  *store.Store
 	app *application.App
 }
 
-// ListMaps returns one summary per map among the ready matches, sorted by
-// map id. An empty library is an empty list.
+// ListMaps returns one summary per official map among the ready matches,
+// sorted by map id. An empty library is an empty list.
 func (s *MapService) ListMaps() ([]models.MapSummary, error) {
 	rows, err := s.st.ReadyMatchMaps()
 	if err != nil {
@@ -30,7 +31,7 @@ func (s *MapService) ListMaps() ([]models.MapSummary, error) {
 	return summarizeMaps(rows, ""), nil
 }
 
-// GetMap returns the summary of one map (a normalized id such as "de_mirage").
+// GetMap returns the summary of one map (an official id such as "de_mirage").
 // An id that fails mappack.IsMapName is an error. A valid map with no ready
 // matches is not an error: it returns the zero summary carrying only the id.
 func (s *MapService) GetMap(mapID string) (models.MapSummary, error) {
@@ -47,38 +48,52 @@ func (s *MapService) GetMap(mapID string) (models.MapSummary, error) {
 	return models.MapSummary{Map: mapID}, nil
 }
 
-// summarizeMaps folds ready-match rows into one summary per normalized map,
-// sorted by map id. A non-empty want keeps only that map.
+// summarizeMaps groups ready-match rows by their exact map name, keeping only
+// names that pass mappack.IsMapName, sorted by map id. A non-empty want keeps
+// only that map. The latest stamp follows the library's patch-then-import
+// order (see models.MapSummary): LatestPatch is the greatest patch_version
+// (0, unknown, sorts below every real patch), and LatestImportedAt is the
+// greatest import stamp among the matches at that patch.
 func summarizeMaps(rows []store.ReadyMatchMap, want string) []models.MapSummary {
 	byMap := map[string]*models.MapSummary{}
-	latest := map[string]time.Time{}
+	stamps := map[string]*time.Time{}
 	for _, r := range rows {
-		id := models.MapID(r.Map)
-		if want != "" && id != want {
+		if !mappack.IsMapName(r.Map) || (want != "" && r.Map != want) {
 			continue
 		}
-		sum := byMap[id]
+		sum := byMap[r.Map]
 		if sum == nil {
-			sum = &models.MapSummary{Map: id}
-			byMap[id] = sum
+			sum = &models.MapSummary{Map: r.Map}
+			byMap[r.Map] = sum
 		}
 		sum.MatchCount++
 		sum.RoundCount += r.RealRounds
-		for _, nt := range []struct {
-			ok bool
-			t  time.Time
-		}{{r.ImportedAt.Valid, r.ImportedAt.Time}, {r.ExtractedAt.Valid, r.ExtractedAt.Time}} {
-			if nt.ok && nt.t.After(latest[id]) {
-				latest[id] = nt.t
-			}
+		if r.PatchVersion > sum.LatestPatch {
+			sum.LatestPatch = r.PatchVersion
+			stamps[r.Map] = nil
+		}
+		if r.PatchVersion < sum.LatestPatch {
+			continue
+		}
+		// Import time is COALESCE(extracted_at, imported_at): the same stamp
+		// the library's extracted_at sort key uses.
+		var t time.Time
+		switch {
+		case r.ExtractedAt.Valid:
+			t = r.ExtractedAt.Time
+		case r.ImportedAt.Valid:
+			t = r.ImportedAt.Time
+		default:
+			continue
+		}
+		if cur := stamps[r.Map]; cur == nil || t.After(*cur) {
+			tt := t
+			stamps[r.Map] = &tt
 		}
 	}
 	out := make([]models.MapSummary, 0, len(byMap))
 	for id, sum := range byMap {
-		if t, ok := latest[id]; ok {
-			tt := t
-			sum.LastImportedAt = &tt
-		}
+		sum.LatestImportedAt = stamps[id]
 		out = append(out, *sum)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Map < out[j].Map })

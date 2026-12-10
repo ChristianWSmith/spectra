@@ -1,8 +1,8 @@
 <script>
-  // Maps: the Maps pillar's directory (#/maps) — every map in the library, one click away
-  // from its own page (#/map/:name). The list is one read (services.js loadMapNames, the
-  // single place the map list is fetched); each row shows the map's own logo when the icon
-  // manifest has one, and the bare name otherwise.
+  // Maps: the Maps pillar's directory (#/maps) — every official map in the library, one click
+  // away from its own page (#/map/:name). The list is one read (services.js loadMapNames, the
+  // single place the map list is fetched, MapService.ListMaps); each row shows the map's own
+  // logo when the icon manifest has one, the bare name otherwise, and its match and round counts.
   import * as S from '../strings/index.js';
   import { loadMapNames, onLibraryChanged, errText } from '../services.js';
   import { mapPath } from '../maps.js';
@@ -11,7 +11,7 @@
 
   let { nav = () => {} } = $props();
 
-  let names = $state([]);
+  let maps = $state([]);
   let loaded = $state(false);
   let error = $state('');
   const iconHolder = liveIconManifest();
@@ -24,7 +24,7 @@
     loadMapNames()
       .then((rows) => {
         if (my !== gen) return;
-        names = rows;
+        maps = rows;
         error = '';
         loaded = true;
       })
@@ -54,19 +54,23 @@
     <p class="error" role="alert">{error}</p>
   {/if}
 
-  {#if loaded && names.length === 0 && !error}
+  {#if loaded && maps.length === 0 && !error}
     <div class="empty">
       <p class="empty-title" role="status">{S.maps.emptyTitle}</p>
       <p class="muted">{S.maps.emptyBody}</p>
     </div>
-  {:else if names.length > 0}
+  {:else if maps.length > 0}
     <ul class="maps-list">
-      {#each names as id (id)}
-        {@const logo = mapIconURL(id, iconManifest)}
+      {#each maps as m (m.map)}
+        {@const logo = mapIconURL(m.map, iconManifest)}
         <li>
-          <button class="btn maps-row" title={S.fill(S.maps.openMapTitle, { map: id })} onclick={() => nav(mapPath(id))}>
+          <button class="btn maps-row" title={S.fill(S.maps.openMapTitle, { map: m.map })} onclick={() => nav(mapPath(m.map))}>
             {#if logo}<img src={logo} alt="" class="maps-logo" />{/if}
-            <span class="maps-name">{id}</span>
+            <span class="maps-name">{m.map}</span>
+            <span class="maps-counts muted">
+              {m.matchCount === 1 ? S.maps.matchesOne : S.fill(S.maps.matchesMany, { n: m.matchCount })}
+              · {m.roundCount === 1 ? S.maps.roundsOne : S.fill(S.maps.roundsMany, { n: m.roundCount })}
+            </span>
           </button>
         </li>
       {/each}
@@ -97,5 +101,10 @@
   }
   .maps-name {
     font-family: var(--font-mono, monospace);
+  }
+  .maps-counts {
+    margin-left: auto;
+    font-size: 0.85em;
+    white-space: nowrap;
   }
 </style>

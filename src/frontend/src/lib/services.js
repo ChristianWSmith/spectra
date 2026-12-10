@@ -14,6 +14,7 @@ import {
   MatchService,
   AnalyticsService,
   ProfileService,
+  MapService,
   VoiceService,
   ReplayService,
   MapPackService,
@@ -268,18 +269,14 @@ export function listMapNames() {
   return recordIn('library', 'ListMapNames', [], {}, () => LibraryService.ListMapNames());
 }
 
-// loadMapNames is the Maps pillar's map list: the distinct map ids in the library
-// (maps.js mapIdFromName: workshop prefix stripped, invalid names dropped), A to Z.
-// TODO(maps-service): when the MapService (ListMaps / GetMap) lands, swap the read
-// below for it. This is the only place the Maps pillar fetches the list.
+// loadMapNames is the Maps pillar's map list: MapService.ListMaps, one summary per
+// official map in the library ({map, matchCount, roundCount, latestPatch,
+// latestImportedAt}), sorted by map id. Rows whose map is not a valid official id
+// (maps.js mapIdFromName) are dropped defensively. This is the only place the
+// Maps pillar fetches the list.
 export async function loadMapNames() {
-  const rows = (await listMapNames()) || [];
-  const ids = new Set();
-  for (const r of rows) {
-    const id = mapIdFromName(r);
-    if (id) ids.add(id);
-  }
-  return [...ids].sort();
+  const rows = (await MapService.ListMaps()) || [];
+  return rows.filter((r) => mapIdFromName(r.map));
 }
 
 // deleteMatch removes a match's extracted data; deleteDemo also removes

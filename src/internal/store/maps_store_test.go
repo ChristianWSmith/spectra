@@ -22,20 +22,19 @@ func seedMapMatch(t *testing.T, s *Store, sha, mapName string, rounds int, statu
 	return id
 }
 
-func TestReadyMatchIDsForMapFoldsWorkshop(t *testing.T) {
+func TestReadyMatchIDsForMapExcludesWorkshop(t *testing.T) {
 	s := openMem(t)
 	plain := seedMapMatch(t, s, "a", "de_mirage", 30, "ready")
-	workshop := seedMapMatch(t, s, "b", "workshop/123456/de_mirage", 24, "ready")
-	seedMapMatch(t, s, "c", "de_mirage", 16, "queued")          // not ready
-	seedMapMatch(t, s, "d", "workshop/9/de_mirage", 0, "error") // not ready
-	seedMapMatch(t, s, "e", "de_dust2", 30, "ready")            // other map
+	seedMapMatch(t, s, "b", "workshop/123456/de_mirage", 24, "ready") // a workshop map: not a de_mirage match
+	seedMapMatch(t, s, "c", "de_mirage", 16, "queued")                // not ready
+	seedMapMatch(t, s, "d", "workshop/9/de_mirage", 0, "error")       // not ready
+	seedMapMatch(t, s, "e", "de_dust2", 30, "ready")                  // other map
 
 	got, err := s.ReadyMatchIDsForMap("de_mirage")
 	if err != nil {
 		t.Fatalf("ReadyMatchIDsForMap: %v", err)
 	}
-	want := []int64{plain, workshop}
-	if !slices.Equal(got, want) {
+	if want := []int64{plain}; !slices.Equal(got, want) {
 		t.Errorf("ReadyMatchIDsForMap(de_mirage) = %v, want %v", got, want)
 	}
 
@@ -45,6 +44,18 @@ func TestReadyMatchIDsForMapFoldsWorkshop(t *testing.T) {
 	}
 	if len(none) != 0 {
 		t.Errorf("ReadyMatchIDsForMap(de_nuke) = %v, want empty", none)
+	}
+
+	// An id that is not an official map name has no match set, even when a
+	// ready row carries exactly that workshop string.
+	for _, bad := range []string{"workshop/123456/de_mirage", "cs_office", ""} {
+		got, err := s.ReadyMatchIDsForMap(bad)
+		if err != nil {
+			t.Fatalf("ReadyMatchIDsForMap(%q): %v", bad, err)
+		}
+		if len(got) != 0 {
+			t.Errorf("ReadyMatchIDsForMap(%q) = %v, want empty", bad, got)
+		}
 	}
 }
 
