@@ -2,29 +2,14 @@ import { mount } from 'svelte'
 // VS Code's icon font (bundled: Vite emits the .ttf into dist/assets and
 // rewrites the @font-face url, so the embedded build stays self-contained).
 import '@vscode/codicons/dist/codicon.css'
-// Noto Sans / Noto Sans Mono — the app's UI and monospace families
-// (bundled through Fontsource so rendering is identical on every platform).
-// PER-SUBSET files only: importing index.css or a bare weight css would pull
-// every subset (~144 woff2) into dist. The generic tails in the font stacks
-// stay as glyph-coverage backstop (Noto has no CJK/Arabic/Hebrew/emoji).
-import '@fontsource/noto-sans/latin-400.css'
-import '@fontsource/noto-sans/latin-600.css'
-import '@fontsource/noto-sans/latin-700.css'
-import '@fontsource/noto-sans/latin-ext-400.css'
-import '@fontsource/noto-sans/latin-ext-600.css'
-import '@fontsource/noto-sans/latin-ext-700.css'
-import '@fontsource/noto-sans/cyrillic-400.css'
-import '@fontsource/noto-sans/cyrillic-600.css'
-import '@fontsource/noto-sans/cyrillic-700.css'
-import '@fontsource/noto-sans-mono/latin-400.css'
-import '@fontsource/noto-sans-mono/latin-600.css'
-import '@fontsource/noto-sans-mono/latin-700.css'
-import '@fontsource/noto-sans-mono/latin-ext-400.css'
-import '@fontsource/noto-sans-mono/latin-ext-600.css'
-import '@fontsource/noto-sans-mono/latin-ext-700.css'
-import '@fontsource/noto-sans-mono/cyrillic-400.css'
-import '@fontsource/noto-sans-mono/cyrillic-600.css'
-import '@fontsource/noto-sans-mono/cyrillic-700.css'
+// Noto Sans / Noto Sans Mono — the app's UI and monospace families,
+// bundled so rendering is identical on every platform. src/fonts.css holds
+// the @font-face rules (derived from Fontsource, woff2-only; PER-SUBSET at
+// the weights the app uses — never a package index/weight css, which would
+// pull every subset into dist). A CSS file under src/ is processed by Vite;
+// the generic tails in the font stacks stay as glyph-coverage backstop
+// (Noto has no CJK/Arabic/Hebrew/emoji).
+import './fonts.css'
 import App from './App.svelte'
 import { applyTheme, getTheme, followSystemTheme, reconcileTheme, PREF as THEME_PREF } from './lib/theme.js'
 import { getPref, systemIsDark, onSystemThemeChanged } from './lib/services.js'
