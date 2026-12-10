@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"log"
 	"math"
 	"path/filepath"
 	"slices"
@@ -541,6 +542,12 @@ type recomputeRunner struct {
 	// cycle). nil ⇒ unbudgeted no-op (package tests). Adopted before
 	// the first submit (useBudget), beside useComputeLock.
 	budget *budget.Budget
+	// followUpRunning/followUpPending coordinate the ONE follow-up
+	// coordinator (the pattern the old sweep scheduler used): a kick
+	// while one runs sets the pending flag instead, and the coordinator
+	// takes one more round before it stops. Protected by mu.
+	followUpRunning bool
+	followUpPending bool
 }
 
 // gate returns the runner's compute lock, creating the private one on
@@ -585,6 +592,42 @@ func (r *recomputeRunner) useBudget(b *budget.Budget) {
 	if r.budget == nil {
 		r.budget = b
 	}
+}
+
+// inFlight is the number of queued or running runs — the follow-up
+// coordinator's drain test (it waits for this to hit zero before it
+// re-resolves the behind set).
+func (r *recomputeRunner) inFlight() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return len(r.queued) + len(r.running)
+}
+
+// startFollowUp arms the follow-up coordinator: it reports true when the
+// caller must run it, false when one is already running (the kick is
+// remembered as pending for that coordinator's next round, so no trigger
+// is lost in the hand-off).
+func (r *recomputeRunner) startFollowUp() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.followUpRunning {
+		r.followUpPending = true
+		return false
+	}
+	r.followUpRunning = true
+	return true
+}
+
+// stopFollowUp releases the coordinator and reports whether a kick arrived
+// while it ran (the caller then takes one more round). forced — the hard
+// cap or an error — drops the pending kick too, so the bound always holds.
+func (r *recomputeRunner) stopFollowUp(forced bool) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	again := r.followUpPending && !forced
+	r.followUpRunning = false
+	r.followUpPending = false
+	return again
 }
 
 // careerBatch is one submitBatch's deferred career rebuild: remaining is
@@ -787,6 +830,13 @@ type RecomputeAllResult struct {
 // computes AND stamps one rule_version (a save-rules change mid-batch
 // therefore lands on the next batch, never half of this one).
 //
+// Follow-up: the batch it just submitted arms the ONE bounded follow-up
+// coordinator (followUpLoop): when the runner drains it re-resolves the
+// behind set and submits it again under a freshly read config, so a
+// mid-batch save actually lands on the NEXT batch automatically instead
+// of waiting for the user to press the button again — bounded by
+// recomputeFollowUpCap so a pathological loop cannot spin.
+//
 // Career: the members run analytics.ComputeForBatch (no per-match
 // RebuildCareer) and the runner rebuilds career ONCE after the last
 // member, inside the compute slot — see the background-recompute block
@@ -794,15 +844,43 @@ type RecomputeAllResult struct {
 // stale until the next compute/rebuild; deliberate, no recovery
 // machinery). Returns the counts as soon as the runs are queued.
 func (s *AnalyticsService) RecomputeAll() (RecomputeAllResult, error) {
-	behind, err := s.st.ListMatches("", "", false, store.MatchListFilter{Behind: true})
+	ids, err := s.behindIDs()
 	if err != nil {
 		return RecomputeAllResult{}, err
+	}
+	res, err := s.submitBehindBatch(ids)
+	if err != nil {
+		return RecomputeAllResult{}, err
+	}
+	// Arm the follow-up whenever there was a behind set — even when this
+	// call submitted nothing (every id was already in flight): the runs
+	// holding them may themselves leave matches behind (a mid-batch save),
+	// and the coordinator waits for exactly that drain.
+	if len(ids) > 0 && s.rc.startFollowUp() {
+		go s.followUpLoop()
+	}
+	return res, nil
+}
+
+// behindIDs resolves the behind set SERVER-side (the ONE spelling
+// RecomputeAll and the follow-up coordinator share): ready matches whose
+// analyzed_rule_version is older than the live rule version.
+func (s *AnalyticsService) behindIDs() ([]int64, error) {
+	behind, err := s.st.ListMatches("", "", false, store.MatchListFilter{Behind: true})
+	if err != nil {
+		return nil, err
 	}
 	ids := make([]int64, len(behind))
 	for i, m := range behind {
 		ids[i] = m.ID
 	}
-	// ONE config read for the whole batch (see the doc above).
+	return ids, nil
+}
+
+// submitBehindBatch queues ids as ONE batch under ONE config read (the
+// rules are read here, before the first submit, and the same
+// analytics.Config rides every member — see RecomputeAll's doc).
+func (s *AnalyticsService) submitBehindBatch(ids []int64) (RecomputeAllResult, error) {
 	in, err := s.st.GetAnalysisInput()
 	if err != nil {
 		return RecomputeAllResult{}, err
@@ -819,6 +897,91 @@ func (s *AnalyticsService) RecomputeAll() (RecomputeAllResult, error) {
 		rebuild,
 	)
 	return RecomputeAllResult{Submitted: submitted, Skipped: skipped, Total: len(ids)}, nil
+}
+
+// The follow-up coordinator's bounds: one hard cap on the batches a single
+// chain may submit, and how often it checks that the runner drained.
+const (
+	// recomputeFollowUpCap bounds the follow-up chain (followUpLoop): a
+	// pathological situation — rules bumped faster than the library
+	// re-runs — stops with a log line instead of re-submitting forever.
+	// A later explicit RecomputeAll starts a fresh chain.
+	recomputeFollowUpCap = 5
+	// followUpPoll is the coordinator's drain-check interval. The wait is
+	// a background sleep chain (no CPU work between checks), and the
+	// coordinator's own submits are what it is waiting for.
+	followUpPoll = 20 * time.Millisecond
+)
+
+// followUpLoop is the bounded follow-up coordinator (see RecomputeAll's
+// doc): wait for every queued/running recompute to drain, re-resolve the
+// behind set, submit it again under a fresh config read, and repeat until
+// nothing is behind. At most one runs at a time (startFollowUp); a kick
+// that arrives while it runs is taken as one more round; the hard cap
+// bounds the chain and logs clearly when it is hit. This is what makes a
+// rules save that lands mid-batch actually reach the matches the running
+// batch will stamp at the old version.
+func (s *AnalyticsService) followUpLoop() {
+	rounds := 0
+	for {
+		// Drain first: the members stamped at a captured (now stale)
+		// version are behind, but they must finish before they can be
+		// re-submitted (the per-match dedupe would skip them anyway).
+		for s.rc.inFlight() > 0 {
+			time.Sleep(followUpPoll)
+		}
+		ids, err := s.behindIDs()
+		if err != nil {
+			log.Printf("recompute follow-up: resolving the behind set: %v", err)
+			s.rc.stopFollowUp(true)
+			return
+		}
+		if len(ids) == 0 {
+			if s.rc.stopFollowUp(false) {
+				continue // a new RecomputeAll landed while this round resolved: take it
+			}
+			return
+		}
+		if rounds >= recomputeFollowUpCap {
+			log.Printf("recompute follow-up: %d match(es) still behind after %d batches; stopping here — Settings can re-run them", len(ids), rounds)
+			s.rc.stopFollowUp(true)
+			return
+		}
+		rounds++
+		if _, err := s.submitBehindBatch(ids); err != nil {
+			log.Printf("recompute follow-up: submitting %d match(es): %v", len(ids), err)
+			s.rc.stopFollowUp(true)
+			return
+		}
+	}
+}
+
+// reconcileBehindAtStartup is the app-close case: matches left behind the
+// current rules when the previous process died (a rules save or an
+// extraction whose batch never drained) get their re-run at boot, OFF the
+// critical path — one CountMatches query inside a fresh goroutine (its
+// cost is that one query; the app pays nothing on the boot path itself),
+// and only when the set is non-empty does it kick the SAME background
+// batch RecomputeAll submits (per-match dedupe, the shared compute slot,
+// one machine work token), which then arms its own bounded follow-up. This
+// is the ANALYSIS re-run for behind matches — nothing computes ahead of a
+// read (the read gate owns metric values; a metric marked behind by this
+// batch computes on its next read).
+func (s *AnalyticsService) reconcileBehindAtStartup() {
+	go func() {
+		n, err := s.st.CountMatches("", store.MatchListFilter{Behind: true})
+		if err != nil {
+			log.Printf("startup rules reconciliation: count: %v", err)
+			return
+		}
+		if n == 0 {
+			return
+		}
+		log.Printf("startup rules reconciliation: %d match(es) behind the current rules, re-running them in the background", n)
+		if _, err := s.RecomputeAll(); err != nil {
+			log.Printf("startup rules reconciliation: %v", err)
+		}
+	}()
 }
 
 // emitEvent sends payload on the app's event bus; a service constructed

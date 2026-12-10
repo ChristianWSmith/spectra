@@ -927,12 +927,28 @@ func waitStamp(t *testing.T, st *store.Store, matchID int64, want int) {
 	})
 }
 
+// waitFollowUpIdle waits for the follow-up coordinator to release (it
+// resolves the drained behind set and stops), so a test never closes its
+// store under a live coordinator.
+func waitFollowUpIdle(t *testing.T, as *AnalyticsService) {
+	t.Helper()
+	waitUntil(t, "the follow-up coordinator to stop", func() bool {
+		as.rc.mu.Lock()
+		defer as.rc.mu.Unlock()
+		return !as.rc.followUpRunning
+	})
+}
+
 // TestRecomputeAllResolvesBehindSet pins the bulk entry: the behind set
 // is resolved SERVER-SIDE (ready + stamp < live rule version — the
 // queued and the current-stamp rows are not in it), an id already in
 // flight is skipped rather than double-run, every member runs and ends
-// stamped at the ONE config version captured at submission, and a second
-// call therefore reports nothing behind.
+// stamped at the ONE config version captured at submission, a second
+// call therefore reports nothing behind — and a rules save that lands
+// WHILE a batch runs is picked up by the bounded follow-up: the batch's
+// members finish at the captured version, the follow-up re-resolves the
+// behind set and re-runs them, so every match ends at the LIVE version
+// without another explicit call.
 func TestRecomputeAllResolvesBehindSet(t *testing.T) {
 	st, err := store.Open(filepath.Join(t.TempDir(), "testrecomputeallresolvesbehindset.db"))
 	if err != nil {
@@ -1009,6 +1025,85 @@ func TestRecomputeAllResolvesBehindSet(t *testing.T) {
 	if again != (RecomputeAllResult{}) {
 		t.Errorf("second RecomputeAll = %+v, want the empty result (everyone is current)", again)
 	}
+
+	// Phase 3: a rules save lands while a batch is in flight. The batch's
+	// members finish stamped at the CAPTURED version and are therefore
+	// behind the live one; the bounded follow-up must re-resolve the set
+	// and re-run them so every match ends at the LIVE version — with no
+	// further call from anyone.
+	bumpRules := func(to int) {
+		t.Helper()
+		cfg, err := st.GetConfig()
+		if err != nil {
+			t.Fatalf("GetConfig: %v", err)
+		}
+		cfg.RuleVersion = to
+		// Values unchanged: a generation move (the guard allows it).
+		if _, _, err := st.SetConfig(cfg, models.DefaultBuyLoadouts()); err != nil {
+			t.Fatalf("SetConfig (rules bump to %d): %v", to, err)
+		}
+	}
+	bumpRules(ver + 1) // live = ver+1 → every ready match stamped ver is behind
+	slot = as.rc.gate()
+	slot.Lock()
+	res3, err := as.RecomputeAll()
+	if err != nil {
+		slot.Unlock()
+		t.Fatalf("RecomputeAll (mid-batch save): %v", err)
+	}
+	if res3 != (RecomputeAllResult{Submitted: 4, Skipped: 0, Total: 4}) {
+		slot.Unlock()
+		t.Fatalf("RecomputeAll (mid-batch save) = %+v, want {submitted:4 skipped:0 total:4} (id1, id2, id3, idCurrent behind; idQueued not ready)", res3)
+	}
+	bumpRules(ver + 2) // the SECOND save lands while the batch is held in flight
+	slot.Unlock()
+
+	// Without the follow-up these would stop at the captured ver+1 and
+	// waitStamp would time out; the follow-up re-runs them at ver+2.
+	for _, id := range []int64{id1, id2, id3, idCurrent} {
+		waitStamp(t, st, id, ver+2)
+	}
+	waitUntil(t, "the behind set to drain after the follow-up", func() bool {
+		n, err := st.CountMatches("", store.MatchListFilter{Behind: true})
+		return err == nil && n == 0
+	})
+	if v, err := storedRuleVersion(st, idQueued); err != nil || v != 0 {
+		t.Errorf("queued match stamp = %d, %v; want 0 (never re-runnable)", v, err)
+	}
+	waitFollowUpIdle(t, as)
+}
+
+// TestStartupReconciliationRecomputesBehindMatches pins the app-close case:
+// reconcileBehindAtStartup returns immediately (its count query and the
+// recompute run in the goroutine — the boot path pays nothing) and the
+// matches it finds behind end stamped at the live rule version through the
+// same batch RecomputeAll submits, with no button pressed. A library with
+// nothing behind arms nothing.
+func TestStartupReconciliationRecomputesBehindMatches(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "teststartupreconciliation.db"))
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	as := &AnalyticsService{st: st}
+
+	// Nothing behind yet: the goroutine's count query finds an empty set
+	// and returns without arming anything.
+	as.reconcileBehindAtStartup()
+	time.Sleep(50 * time.Millisecond)
+	if as.rc.inFlight() != 0 {
+		t.Fatalf("in-flight runs with nothing behind = %d, want 0", as.rc.inFlight())
+	}
+
+	// A ready match never analyzed (stamp 0) is behind the seeded rules.
+	id := seedReadyMatch(t, st, 1)
+	as.reconcileBehindAtStartup()
+	waitStamp(t, st, id, store.DefaultConfig.RuleVersion)
+	waitUntil(t, "the behind set to drain after startup reconciliation", func() bool {
+		n, err := st.CountMatches("", store.MatchListFilter{Behind: true})
+		return err == nil && n == 0
+	})
+	waitFollowUpIdle(t, as)
 }
 
 // recRecorder is the emit sink the runner tests drive: an ordered,
