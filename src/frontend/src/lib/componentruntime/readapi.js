@@ -362,12 +362,17 @@ export async function metricsByMatch(reads, steamId, names, matchIds) {
  * `owner` is the component's owner lifetime (componentruntime/owner.js). A read
  * made after the owner has ended rejects with OwnerGoneError before it starts.
  *
+ * `confirm` is the frame's confirmation prompt (ConfirmDialog.ask): freeDemoCopy
+ * awaits it before the write. It is optional — a surface that wires the write but
+ * no prompt has freeDemoCopy refused loudly rather than freeing silently.
+ *
  * @param {{reads: ReadServices, report: (err: Error) => void, nav?: (hash: string) => void,
  *   context?: () => {matchId?: number|null, steamId?: string|null, round?: number|null},
- *   owner?: {alive: () => boolean}}} deps
+ *   owner?: {alive: () => boolean},
+ *   confirm?: (ask: {title: string, message: string, confirmLabel: string}) => Promise<boolean>}} deps
  * @returns {ReadApi}
  */
-export function createReadApi({ reads, writes = null, report, nav, context = () => ({}), owner = LIVE_OWNER }) {
+export function createReadApi({ reads, writes = null, report, nav, context = () => ({}), owner = LIVE_OWNER, confirm = null }) {
   const reported = new WeakSet();
   const fail = (e) => {
     const err = toError(e);
@@ -549,6 +554,16 @@ export function createReadApi({ reads, writes = null, report, nav, context = () 
     try {
       // The one named write a component may make (a component never imports a write).
       if (!writes || !writes.freeDemoCopy) throw new Error(S.components.writeUnavailable);
+      // Freeing a copy deletes bytes for good, so it asks first. No prompt wired →
+      // refused loudly (never a silent free); Cancel resolves false and touches nothing,
+      // so the caller's own handling of a cancel is not an error.
+      if (!confirm) throw new Error(S.components.freeCopyConfirmMissing);
+      const ok = await confirm({
+        title: S.library.freeCopyConfirmTitle,
+        message: S.library.freeCopyConfirmMsg,
+        confirmLabel: S.library.freeCopy,
+      });
+      if (!ok) return false;
       return await writes.freeDemoCopy(Number(matchId));
     } catch (e) {
       throw fail(e);

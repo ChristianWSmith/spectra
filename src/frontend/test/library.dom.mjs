@@ -2203,7 +2203,9 @@ const roleStatus = () =>
   await sleep(40);
   check(
     'free-copy confirm opens and names the copy',
-    dlgOpen() && document.body.textContent.includes('Free Spectra’s copy of the demo?'),
+    dlgOpen() &&
+      document.body.textContent.includes('Free Spectra’s copy of the demo?') &&
+      document.body.textContent.includes('Deletes Spectra’s copy. Your original file and match data stay.'),
     document.querySelector('.cf-prompt')?.textContent.replace(/\s+/g, ' ').slice(0, 120) ?? '',
   );
   click(dlgBtn('Cancel'));

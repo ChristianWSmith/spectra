@@ -103,7 +103,7 @@ Spectra never changes or deletes your original demo files. Its own copy is what 
 - By default Spectra keeps a copy of every imported demo, so **Re-parse** still works if your original moves or
   is deleted. You can turn this off in **Settings → Import dirs** with **Copy demos into Spectra's data folder**.
   With it off, Re-parse needs your original file to still be there.
-- **Free copy** on a Library row deletes that match's copy. The match keeps its data and its replay.
+- **Free copy** on a Library row asks first, then deletes that match's copy. The match keeps its data and its replay.
 - **Settings → Data → Free all demo copies** deletes every copy. It asks first and reports the space freed. It is
   unavailable while an import is running. Matches keep their data, and Re-parse then needs your originals.
 - Each file in the **Demos from your import dirs** panel also has **Delete from disk**. It asks first and
@@ -139,7 +139,7 @@ progress bar and the current step. Each row offers the actions that fit its stat
 - **Cancel** or **Remove**, while an import or re-parse is running.
 - **Re-parse** reads the demo again, from Spectra's copy if it has one, or from your original file if not. Use it
   when a match has no replay data.
-- **Free copy**, when Spectra has a copy of the demo.
+- **Free copy**, when Spectra has a copy of the demo, deletes that copy after you confirm.
 - **Delete** removes the match's data after you confirm. If Spectra has a copy of the demo, a second prompt
   offers to delete that copy as well. Your original file is never touched.
 
@@ -770,7 +770,7 @@ Three variants draw a panel that fills in piece by piece, without a spinner hold
 
 Chips are lowercase, because the global \`chip\` class sets it. Two things keep their capitals: T and CT (the side chips), and player and team names, which match their source. Those chips add the \`keep-case\` class. Plugin components get both through the same classes.
 
-Other helpers: \`spectra.openMatch(matchId)\` and \`spectra.openPlayer(steamId)\` open a match or a player's profile. \`spectra.fmtDate(d)\` and \`spectra.fmtDuration(seconds)\` format a timestamp and a span. \`spectra.onMetricDone(callback)\` runs the callback each time a metric finishes, and returns an unsubscribe function. \`spectra.saveText(filename, mime, text)\` and \`spectra.saveCanvasPNG(canvas, filename)\` save through the native save dialog, and resolve to an empty string when the user cancels. \`spectra.freeDemoCopy(matchId)\` frees Spectra's own copy of a match's demo, the one write a component can make.
+Other helpers: \`spectra.openMatch(matchId)\` and \`spectra.openPlayer(steamId)\` open a match or a player's profile. \`spectra.fmtDate(d)\` and \`spectra.fmtDuration(seconds)\` format a timestamp and a span. \`spectra.onMetricDone(callback)\` runs the callback each time a metric finishes, and returns an unsubscribe function. \`spectra.saveText(filename, mime, text)\` and \`spectra.saveCanvasPNG(canvas, filename)\` save through the native save dialog, and resolve to an empty string when the user cancels. \`spectra.freeDemoCopy(matchId)\` frees Spectra's own copy of a match's demo after asking for confirmation, the one write a component can make; it resolves false if you cancel.
 
 **Imports**
 

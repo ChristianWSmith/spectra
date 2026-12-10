@@ -7,6 +7,7 @@
   import { whileCurrent, loadForMatch, loadThen, latestOnly } from '../current.js';
   import { DASH, openMatch, openPlayer, followPlayer } from '../helperdefs.js';
   import ErrorBanner from './ErrorBanner.svelte';
+  import ConfirmDialog from './ConfirmDialog.svelte';
   import EmptyNote from './EmptyNote.svelte';
   import EmptyTableRow from './EmptyTableRow.svelte';
   import MetricCell from './MetricCell.svelte';
@@ -102,9 +103,21 @@
   // One owner per mounted frame: its reads refuse once the frame is torn down (componentruntime/owner.js).
   const owner = createOwner();
   $effect(() => () => owner.end());
+  // This frame's confirmation prompt. It lives here (not at the app root) so it paints
+  // above an open Component Builder preview, whose overlay would sit over a root dialog.
+  // A write that asks (freeDemoCopy) gets it as a dependency; dismissal is always Cancel.
+  let confirmDlg = $state(null);
   // One read API per mounted frame (its failures belong to this frame).
   // svelte-ignore state_referenced_locally
-  const api = createReadApi({ reads: reads || serviceReads, writes: serviceWrites, report, nav, context: () => ctx, owner });
+  const api = createReadApi({
+    reads: reads || serviceReads,
+    writes: serviceWrites,
+    report,
+    nav,
+    context: () => ctx,
+    owner,
+    confirm: (ask) => (confirmDlg ? confirmDlg.ask(ask) : Promise.reject(new Error(S.components.freeCopyConfirmMissing))),
+  });
   // Nested frames mounted in this one (the layout class reads childCount).
   let childCount = $state(0);
   // What the panel shows, by identity: a new match or player is new content (its own held height).
@@ -228,6 +241,7 @@
   {#if routed}
     <ErrorBanner ondismiss={() => (routed = '')} dismissLabel={S.components.frameDismiss}>{S.fill(S.components.frameFailed, { err: routed })}</ErrorBanner>
   {/if}
+  <ConfirmDialog bind:this={confirmDlg} />
   {#if dismissed}
     <!-- dismissed: the slot stays empty until a new mount -->
   {:else if missing}
