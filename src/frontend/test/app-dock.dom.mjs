@@ -340,14 +340,13 @@ const navBtn = (label) =>
   );
 }
 
-// Warm targets on an EMPTY library (the stub's ListMatchesPage and ListPlayers
-// return nothing, so loadWarmTargets gives the dummies: match 0, no steam id).
-// A dummy is never adopted: no Match is mounted at boot (an unbound Match
-// would read with match id 0 and show "a match id is required"), and the
-// first real match route mounts it once, with no stray error and no stuck busy.
-console.log('Warm. an empty library adopts no dummy target: no Match mounts at boot, and a real match route mounts one cleanly');
+// Boot adopts no match or profile warm target (lib/warm.js): the staggered view
+// panes are the whole warm pass, so no Match is mounted at boot (an unbound Match
+// would read with match id 0 and show "a match id is required"), and the first
+// real match route mounts it once, with no stray error and no stuck busy.
+console.log('Warm. an empty library mounts no Match at boot, and a real match route mounts one cleanly');
 check(
-  'boot on an empty library: no kept Match is mounted (the dummy match 0 is not adopted)',
+  'boot on an empty library: no kept Match is mounted (boot adopts no warm target)',
   viewMounts('Match') === 0 && !document.querySelector('.stub-view.stub-Match'),
   `Match mounts=${viewMounts('Match')}`,
 );
@@ -360,6 +359,41 @@ check(
 );
 check('the match view opens with no stuck .load-busy', !document.querySelector('.load-busy'), 'a .load-busy is still shown');
 check('the route landed on the match view', location.hash === '#/match/3', location.hash);
+
+// The warm set (lib/warm.js): one pane mounts per WARM_STEP_MS until every
+// WARM_VIEWS entry has mounted hidden. The stub views count mounts, so the two
+// list views the owner asked about are observable here — the Maps directory and
+// the Zone sets editor each mounted EXACTLY ONCE (nothing else in this driver
+// routes to them), and, the route being a match, every warm pane is hidden. The
+// stepper runs on real timers, so poll to completion instead of sleeping a fixed
+// budget (a loaded machine stretches every step).
+const { WARM_VIEWS: warmViews, WARM_STEP_MS: warmStepMs } = await import(
+  pathToFileURL(join(dir, 'lib', 'warm.js')).href
+);
+console.log('Warm set: every view in WARM_VIEWS mounts hidden, one pane per step');
+const warmDeadline = Date.now() + warmViews.length * warmStepMs * 4 + 1000;
+while (
+  document.querySelectorAll('.warm-pane').length < warmViews.length &&
+  Date.now() < warmDeadline
+) {
+  await sleep(50);
+}
+check(
+  'the warm pass mounted one pane per WARM_VIEWS entry',
+  document.querySelectorAll('.warm-pane').length === warmViews.length,
+  `${document.querySelectorAll('.warm-pane').length} of ${warmViews.length}`,
+);
+check(
+  'every warm pane is hidden (the current route is a match, which is not one)',
+  document.querySelectorAll('.warm-pane:not(.warm-hidden)').length === 0,
+  `${document.querySelectorAll('.warm-pane:not(.warm-hidden)').length} shown`,
+);
+check('the Maps directory warmed (its stub mounted once)', viewMounts('Maps') === 1, `Maps mounts=${viewMounts('Maps')}`);
+check(
+  'the Zone sets editor warmed (its stub mounted once)',
+  viewMounts('ZoneSetEditor') === 1,
+  `ZoneSetEditor mounts=${viewMounts('ZoneSetEditor')}`,
+);
 
 console.log('A. off the replay route there is no dock; the replay route mounts the instance (no DOCK X — the top bar cluster is Replay\'s own)');
 check('no keep-alive wrapper on the library route', !wrapper(), wrapper() ? 'wrapper present' : '');
