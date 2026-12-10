@@ -107,6 +107,22 @@ export function matchKey(view, id) {
   return `match:${id}:${view}`;
 }
 
+// mapKey — THE map-scoped key builder, matchKey's twin: the map id rides the
+// key (`map:<name>:<view>`), so a pick recorded for one map is read back only
+// under that map's key — another map seeds its own default (the matchKey
+// rule applied to the map page, whose route names its map, #/map/:name).
+export function mapKey(view, name) {
+  return `map:${name}:${view}`;
+}
+
+// playerKey — THE player-scoped key builder, the same rule for the profile
+// (`player:<steamId>:<view>`): the profile keeps its panels mounted across a
+// player switch, so its records are re-seeded from the incoming player's key
+// and never carried over from the previous one.
+export function playerKey(view, steamId) {
+  return `player:${steamId}:${view}`;
+}
+
 // matchRecord — a match-scoped panel's registry record, end to end: the record
 // of (scope, the mounted match) seeds the panel's fields once at init, and when
 // the match changes without a remount the record of the new match is written

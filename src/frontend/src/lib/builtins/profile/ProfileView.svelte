@@ -2,21 +2,25 @@
   // The Profile component (builtin): the player's panels, composed into the named
   // tabs (R1, PF-02). The tab strip and the scope controls are the surface's
   // (PlayerProfile.svelte); this component mounts the panels of the tab it is given
-  // (`tab`, a key from PlayerProfile's PROFILE_TABS; default overview). It reads
-  // nothing itself: each panel reads the context it inherits (steamId) through its
+  // (`tab`, a key from PlayerProfile's PROFILE_TABS; default overview). It makes
+  // no data reads itself: each panel reads the context it inherits (steamId) through its
   // own read API. The header, the player picker and the profile load stay hardcoded
   // in the surface (PlayerProfile.svelte).
   // onTab: the surface's tab setter (PlayerProfile), handed to the Career panel.
   //
   // The Overview tab shows its three panels together (Career, Trend, Sides), with no sub-tabs.
-  // A tab with more than one panel holds sub-tabs; the selection is local and resets to the
-  // tab's first sub-tab when the tab changes.
+  // A tab with more than one panel holds sub-tabs; each tab keeps its own pick in the view
+  // registry under the player (playerKey, viewstate.svelte.js) — a top-tab switch and a
+  // leave-and-return restore it, and a player switch re-seeds from that player's record.
+  // The URL keeps owning the top tab (PlayerProfile's ?tab=); the registry never touches it.
   import { untrack } from 'svelte';
-  import { SubTabs, S } from 'spectra/helpers';
+  import { SubTabs, S, seed, remember, playerKey } from 'spectra/helpers';
 
   // `premounted`: the ids of this tab's sub-tab panels the surface has pre-mounted (hidden), one
   // per step (PlayerProfile). A sub-tab panel is kept mounted once shown, as the tabs are.
-  let { spectra, tab = 'overview', onTab = null, scope = null, onScope = null, premounted = [] } = $props();
+  // `context`: the surface's read-only context, which carries the player (steamId) the record is
+  // keyed by; the host always mounts this component with it (PlayerProfile's profile context).
+  let { spectra, context = null, tab = 'overview', onTab = null, scope = null, onScope = null, premounted = [] } = $props();
 
   // The sub-tabs of a tab that holds more than one panel. Aim holds Encounters and
   // Weapons; Combat holds Openings, Trades and Clutches; Playstyle holds Teammates
@@ -50,14 +54,32 @@
     matches: S.profiles.tabMatches,
   };
 
-  // The sub-tab choice, keyed by the tab it was made on: a choice made on another tab
-  // does not apply here, so the first sub-tab shows again when the tab changes.
-  let picked = $state({ tab: '', id: '' });
+  // The sub-tab choice: one field per tab in THIS player's registry record (playerKey's
+  // `player:<steamId>:subtabs`, the Match sub-tabs' record shape at the player's key). Each
+  // tab keeps its own pick across a top-tab switch and a leave-and-return; a tab with no
+  // pick yet shows its first sub-tab; a player switch re-seeds the field from the incoming
+  // player's record, so one player's pick never surfaces under another.
   const subItems = $derived(SUBS[tab] || []);
-  const sub = $derived(picked.tab === tab && picked.id ? picked.id : subItems[0]?.id);
+  const subKey = $derived(playerKey('subtabs', context?.steamId || ''));
+  // The init capture reads the context's id directly (a derived value read at init would
+  // keep only its first value); the effect reads the derived key, so it re-runs when the
+  // player changes without a remount (matchRecord's self-ordering: the new record lands
+  // before any write can reach the key).
+  let lastKey = playerKey('subtabs', context?.steamId || '');
+  let picked = $state(seed(lastKey, { [tab]: '' })[tab] || '');
+  $effect(() => {
+    const k = subKey;
+    if (k !== lastKey) {
+      lastKey = k;
+      picked = seed(k, { [tab]: '' })[tab] || '';
+      return;
+    }
+    if (picked) remember(k, { [tab]: picked });
+  });
+  const sub = $derived(subItems.some((s) => s.id === picked) ? picked : subItems[0]?.id);
   const current = $derived(subItems.find((s) => s.id === sub) || subItems[0]);
   function pickSub(id) {
-    picked = { tab, id };
+    picked = id;
   }
   // The sub-tab panels shown at least once: they stay mounted, hidden while another is shown.
   let shownOnce = $state({});

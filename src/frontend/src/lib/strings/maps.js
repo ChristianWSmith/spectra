@@ -19,11 +19,11 @@ export const maps = {
   matchesMany: '{n} matches',
   roundsOne: '1 round',
   roundsMany: '{n} rounds',
-  // The map page's tabs (the map-view builtin): Overview · Economy · XvY · Heatmaps · Reports.
+  // The map page's tabs (the map-view builtin): Overview · Economy · XvY · Positioning · Reports.
   tabOverview: 'Overview',
   tabEconomy: 'Economy',
   tabXvy: 'XvY',
-  tabHeatmaps: 'Heatmaps',
+  tabPositioning: 'Positioning',
   tabReports: 'Reports',
   // The overview (map-overview): the map's own statistics, pooled over its ready matches.
   // Each pile's label is its visible, centred heading — and its accessible name.

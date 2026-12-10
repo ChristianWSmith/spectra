@@ -216,6 +216,8 @@ export const BUILTIN_HELPERS = Object.freeze({
     listedPlayers: 'from players.js',
     matchKey: 'from viewstate.svelte.js',
     matchRecord: 'from viewstate.svelte.js',
+    mapKey: 'from viewstate.svelte.js',
+    playerKey: 'from viewstate.svelte.js',
     remember: 'from viewstate.svelte.js',
     seed: 'from viewstate.svelte.js',
     DEFAULT_CARDS: 'from metricorder.js',
