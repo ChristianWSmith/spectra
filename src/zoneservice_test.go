@@ -55,3 +55,30 @@ func TestZoneServiceSaveRefusesMalformedHull(t *testing.T) {
 		t.Fatalf("well-formed planes refused: %v", err)
 	}
 }
+
+// TestZoneServiceOverrideExtracted: an extracted set saved through the service is an override (same
+// id, origin extracted, edited flag), and RestoreZoneSet returns its shipped zones.
+func TestZoneServiceOverrideExtracted(t *testing.T) {
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	defer func() { _ = st.Close() }()
+	id, err := st.UpsertExtractedZoneSet("de_mirage", []models.Zone{{Name: "A", Polygon: [][2]float64{{0, 0}, {4, 0}, {4, 4}}}})
+	if err != nil {
+		t.Fatalf("extract: %v", err)
+	}
+	svc := &ZoneService{st: st}
+	set, err := svc.SaveZoneSet(models.ZoneSet{ID: id, Name: "de_mirage (extracted)", Map: "de_mirage",
+		Zones: []models.Zone{{Name: "B", Polygon: [][2]float64{{0, 0}, {4, 0}, {4, 4}}}}})
+	if err != nil || set.ID != id || set.Origin != "extracted" || !set.Edited || set.Zones[0].Name != "B" {
+		t.Fatalf("override via service = %+v, %v", set, err)
+	}
+	if err := svc.RestoreZoneSet(id); err != nil {
+		t.Fatalf("restore: %v", err)
+	}
+	set, err = svc.GetZoneSet(id)
+	if err != nil || set.Edited || set.Zones[0].Name != "A" {
+		t.Fatalf("restored via service = %+v, %v", set, err)
+	}
+}

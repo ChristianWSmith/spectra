@@ -756,16 +756,22 @@ the map uses. A map uses exactly one set.
 
 The **left panel** picks the map and lists its sets. The **Origin** box filters the list by three origins. **Extracted** is the
 set the game's own zones give the map. It is read-only and is the default when a map has no choice. **Yours** are the sets you
-made. **Plugin** are the sets an installed plugin supplies, also read-only. The row with the **In use** chip is the set the map uses.
+made. **Plugin** are the sets an installed plugin supplies, and they are read-only. The row with the **in use** chip is the set the
+map uses. A chip marked **edited** is an extracted set you have changed.
 
-Choose a set to see its zones on the radar. A layer picker appears for maps with more than one floor layer. **Copy** makes an
-editable set of any set you can see. **New** starts an empty set of your own. **Rename** and **Delete** work on your own sets.
-Delete asks first, and a map that used the set goes back to its extracted set.
+Choose a set to see its zones on the radar. A layer picker appears for maps with more than one floor layer. **New** starts an
+empty set of your own. **Rename** and **Delete** work on your own sets; Delete asks first, and a map that used the set goes back
+to its extracted set.
 
-**Use as my zone set** makes the set the map's zones. **Restore default** drops your choice, and the map uses its extracted set
-again.
+**The right panel** holds the set's actions in its footer. **Copy** makes an editable set of your own from any set you can see
+(a plugin set is copied to be edited). **Use as my zone set** makes the set the map's zones. **Use the extracted set** drops your
+choice, and the map uses its extracted set again.
 
-**Editing a set of your own.** **Add zone** starts a new outline. Click the radar to place each corner. Double-click, or press
+**Editing an extracted set.** You edit an extracted set in place, as you edit a builtin: **Save** keeps your zones over the game's
+zones, and the set keeps its name. **Restore default** drops your edits and shows the shipped zones again. Re-reading the game's
+zones (an extraction) replaces the shipped zones and keeps your edits, which still win and are not marked as changed.
+
+**Editing a set.** **Add zone** starts a new outline. Click the radar to place each corner. Double-click, or press
 Enter, closes the outline once it has at least three corners. Escape cancels it. To change an outline, drag a corner. Select a
 corner and press **Delete corner** to remove it. Each zone has a **Name** (the name the set uses) and a **Label** (the text the
 radar shows; it defaults to the name). **Save** keeps the set. Names of zones must be unique within the set, and a set's name must

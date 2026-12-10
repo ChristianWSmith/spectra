@@ -81,3 +81,21 @@ test('zoneOriginWord: all, none, or the canonical subset', () => {
   assert.equal(zoneOriginWord({ extracted: true, user: false, plugin: true }), 'extracted,plugin');
   assert.equal(zoneOriginWord({ extracted: false, user: true, plugin: false }), 'user');
 });
+
+// filterZoneSets: the set list shows the sets whose origin is checked, whose map is not hidden and
+// that match the search; nothing is excluded by default.
+test('filterZoneSets: defaults show every set; origin, map and search narrow it', async () => {
+  const { filterZoneSets } = await import('./zoneedit.js');
+  const sets = [
+    { id: 1, name: 'Mirage (extracted)', map: 'de_mirage', origin: 'extracted' },
+    { id: 2, name: 'Tight lanes', map: 'de_mirage', origin: 'user' },
+    { id: 3, name: 'Dust plugin', map: 'de_dust2', origin: 'plugin' },
+  ];
+  const all = { extracted: true, user: true, plugin: true };
+  assert.deepEqual(filterZoneSets(sets, { origins: all }).map((s) => s.id), [1, 2, 3]);
+  assert.deepEqual(filterZoneSets(sets, { origins: { ...all, plugin: false } }).map((s) => s.id), [1, 2]);
+  assert.deepEqual(filterZoneSets(sets, { origins: all, hiddenMaps: ['de_mirage'] }).map((s) => s.id), [3]);
+  assert.deepEqual(filterZoneSets(sets, { origins: all, query: '  DUST ' }).map((s) => s.id), [3]);
+  assert.deepEqual(filterZoneSets(sets, { origins: all, query: 'de_mirage' }).map((s) => s.id), [1, 2]);
+  assert.deepEqual(filterZoneSets(sets, { origins: {} }), []);
+});

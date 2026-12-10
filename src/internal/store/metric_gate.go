@@ -128,10 +128,12 @@ var metricReadable = map[string]bool{
 	// Learned floors behind the replay's elevation marks: app state.
 	"floor_spots": false,
 	"floor_scans": false,
-	// Map zone sets (zone_sets, zone_set_zones, map_zone_selection): app state, not match facts.
-	"zone_sets":          false,
-	"zone_set_zones":     false,
-	"map_zone_selection": false,
+	// Map zone sets (zone_sets, zone_set_zones, zone_set_overrides, zone_set_override_zones, map_zone_selection): app state, not match facts.
+	"zone_sets":               false,
+	"zone_set_zones":          false,
+	"zone_set_overrides":      false,
+	"zone_set_override_zones": false,
+	"map_zone_selection":      false,
 	// Extracted map packs (map_packs): the manifest the replay and the zone
 	// views read, app state from the CS2 install, not match facts.
 	"map_packs":          false,

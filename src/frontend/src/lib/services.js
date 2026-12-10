@@ -1474,6 +1474,12 @@ export async function deleteZoneSet(id) {
   await ZoneService.DeleteZoneSet(id);
   invalidate();
 }
+
+// restoreZoneSet drops an extracted set's edits: the set reads its shipped zones again.
+export async function restoreZoneSet(id) {
+  await ZoneService.RestoreZoneSet(id);
+  invalidate();
+}
 export async function setActiveZoneSet(mapName, id) {
   await ZoneService.SetActiveZoneSet(mapName, id);
   invalidate();

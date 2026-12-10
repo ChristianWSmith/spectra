@@ -18,7 +18,9 @@ type ZoneSet struct {
 	PluginID  string    `json:"pluginId"`
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
-	Zones     []Zone    `json:"zones"`
+	// Edited is true when an extracted set has an override (its zones are the user's edit).
+	Edited bool   `json:"edited"`
+	Zones  []Zone `json:"zones"`
 }
 
 // Zone is one zone of a set. Polygon is the XY outline (counter-clockwise for extracted

@@ -46,12 +46,14 @@ var tableNotes = map[string]string{
 	"equipment_prices":      "extracted CS2 buy prices per canonical equipment item (the loadout valuation input)",
 
 	// M4 communications.
-	"floor_spots":        "floors players have stood on, per map: one row per floor with a place on it (world position) and the match that first showed it; the replay's above and below marks come from these, and they stay when the match is deleted",
-	"floor_scans":        "which extracted floor data each match was last checked against to find floor_spots: one row per match",
-	"zone_sets":          "named zone sets, one map each: origin extracted (the game's zones, replaced by re-extraction), user (yours) or plugin; a set name is unique across all sets",
-	"zone_set_zones":     "the zones of a zone set in position order: outline polygon, height bounds, hull planes (extracted) and centre",
-	"map_zone_selection": "which zone set each map uses (\"use as my zone set\"): one row per map; no row means the map's extracted set",
-	"player_avatars":     "profile-picture request log: one row per player (SteamID64) with when the picture was last requested and whether it was stored (ok) or the attempt failed",
+	"floor_spots":             "floors players have stood on, per map: one row per floor with a place on it (world position) and the match that first showed it; the replay's above and below marks come from these, and they stay when the match is deleted",
+	"floor_scans":             "which extracted floor data each match was last checked against to find floor_spots: one row per match",
+	"zone_sets":               "named zone sets, one map each: origin extracted (the game's zones, replaced by re-extraction), user (yours) or plugin; a set name is unique across all sets",
+	"zone_set_zones":          "the zones of a zone set in position order: outline polygon, height bounds, hull planes (extracted) and centre",
+	"zone_set_overrides":      "extracted zone sets the user has edited in place: one row per edited set; its zones replace the shipped ones; restore to default deletes the row",
+	"zone_set_override_zones": "the zones of an edited extracted zone set in position order (the same columns as zone_set_zones)",
+	"map_zone_selection":      "which zone set each map uses (\"use as my zone set\"): one row per map; no row means the map's extracted set",
+	"player_avatars":          "profile-picture request log: one row per player (SteamID64) with when the picture was last requested and whether it was stored (ok) or the attempt failed",
 
 	// M5 (this milestone).
 	"metrics":           "custom metric definitions (origin builtin|user|plugin; declarative metric grammar)",

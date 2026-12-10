@@ -7,10 +7,16 @@
   import { fill } from '../strings/index.js';
   import HelpButton from '../components/HelpButton.svelte';
   import ConfirmDialog from '../components/ConfirmDialog.svelte';
+  import Chip from '../components/Chip.svelte';
+  import Popover from '../components/Popover.svelte';
+  import { fillHeight } from '../fillheight.js';
+  import { mapIconURL } from '../replay/icons.js';
+  import { liveIconManifest } from '../iconmanifest.svelte.js';
   import { loadMapPack } from '../components/mapxform.js';
   import { inPoly } from '../components/zonefootprint.js';
   import {
     loadMapNames,
+    onLibraryChanged,
     listZoneSets,
     getZoneSet,
     getActiveZoneSet,
@@ -19,6 +25,7 @@
     deleteZoneSet,
     setActiveZoneSet,
     clearActiveZoneSet,
+    restoreZoneSet,
     fetchFloorPayload,
     errText,
   } from '../services.js';
@@ -44,8 +51,8 @@
     vertexMean,
     zoneProblem,
     nextZoneName,
-    zoneOriginWord,
     withLabel,
+    filterZoneSets,
   } from '../zoneedit.js';
   import { whileCurrent } from '../current.js';
   import { notifyZoneSetsChanged } from '../activezones.js';
@@ -56,12 +63,28 @@
   // --- Map and set list ---------------------------------------------------------
   let maps = $state([]);
   let mapsLoaded = $state(false);
-  let map = $state(untrack(() => query.map || ''));
+  // Bumped on every library change: the set list re-reads with the maps (the map list alone
+  // ran once on mount, so a first extraction never showed without a restart).
+  let libraryTick = $state(0);
+  let mapsGen = 0;
+  // The map a new set is made for; the open set's map is the map shown.
+  let mapPick = $state(untrack(() => query.map || ''));
+  let map = $derived(loaded ? loaded.map : mapPick);
+  // The list spans every map: every set, filtered by the Map and Origin boxes (nothing excluded by default).
   let origins = $state({ extracted: true, user: true, plugin: true });
-  let originWord = $derived(zoneOriginWord(origins));
+  let hiddenMaps = $state([]);
+  let listQuery = $state('');
   let sets = $state([]);
   let setsLoading = $state(false);
-  let activeId = $state(0);
+  // The ids of the sets the maps use (in use): each map's active set, its extracted set by default.
+  let activeIds = $state(new Set());
+  let filterOpen = $state(false);
+  let filterAnchor = $state(null);
+  let filterTrigger = $state(null);
+  const iconHolder = liveIconManifest();
+  const iconManifest = $derived(iconHolder.value);
+  let setMapNames = $derived([...new Set(sets.map((s) => s.map))].sort());
+  let shownSets = $derived(filterZoneSets(sets, { origins, hiddenMaps, query: listQuery }));
   let listError = $state('');
   let actionError = $state('');
   let notice = $state('');
@@ -82,8 +105,11 @@
 
   let confirm;
 
-  // The set is editable when it is the user's own. Extracted and plugin sets are read-only.
-  let readOnly = $derived(!loaded || loaded.origin !== 'user');
+  // Sets are edited in place (owner ruling, as builtins): a user set is editable outright, an
+  // extracted set saves an override (its name stays), and a plugin set is read-only (copy it).
+  let readOnly = $derived(!loaded || loaded.origin === 'plugin');
+  let isUser = $derived(!!loaded && loaded.origin === 'user');
+  let isExtracted = $derived(!!loaded && loaded.origin === 'extracted');
   let dirty = $derived(!!loaded && snapshot() !== savedKey);
 
   function snapshot() {
@@ -130,28 +156,30 @@
 
   // --- Loading ------------------------------------------------------------------
   async function loadMaps() {
+    const my = ++mapsGen;
     try {
       const rows = await loadMapNames();
+      if (my !== mapsGen) return;
       maps = rows.map((r) => r.map);
-      if (!map || !maps.includes(map)) map = maps[0] || '';
+      if (!mapPick || !maps.includes(mapPick)) mapPick = maps[0] || '';
     } catch (e) {
+      if (my !== mapsGen) return;
       listError = S.zoneEditor.loadError.replace('{err}', errText(e));
     } finally {
-      mapsLoaded = true;
+      if (my === mapsGen) mapsLoaded = true;
     }
   }
 
+  // Every official map's sets (the list spans all maps) and each map's active set.
   async function refreshSets() {
-    if (!map) {
-      sets = [];
-      activeId = 0;
-      return;
-    }
     setsLoading = true;
     try {
-      const [list, act] = await Promise.all([listZoneSets(map, originWord), getActiveZoneSet(map)]);
+      const [list, acts] = await Promise.all([
+        listZoneSets('', ''),
+        Promise.all(maps.map((m) => getActiveZoneSet(m).then((a) => (a ? a.id : 0), () => 0))),
+      ]);
       sets = list || [];
-      activeId = act ? act.id : 0;
+      activeIds = new Set(acts.filter(Boolean));
       listError = '';
     } catch (e) {
       sets = [];
@@ -200,11 +228,11 @@
     };
   });
 
-  // The map's sets, re-read when the map or the origin filter changes.
+  // Every set, re-read when the maps load or the library changes.
   $effect(() => {
-    void map;
-    void originWord;
-    return whileCurrent((isCurrent) => {
+    void maps;
+    void libraryTick;
+    return whileCurrent(() => {
       refreshSets();
     });
   });
@@ -253,11 +281,16 @@
     notice = '';
   }
 
-  function pickMap(m) {
-    guarded(m, () => {
-      map = m;
-      clearEditing();
-    });
+  function toggleMap(m) {
+    hiddenMaps = hiddenMaps.includes(m) ? hiddenMaps.filter((x) => x !== m) : [...hiddenMaps, m];
+  }
+
+  function closeFilters() {
+    filterOpen = false;
+    filterTrigger?.focus();
+  }
+  function closeFiltersOutside() {
+    filterOpen = false;
   }
 
   async function openSet(id) {
@@ -312,6 +345,8 @@
 
   function startNew() {
     guarded('new', () => {
+      clearEditing();
+      if (!maps.includes(mapPick)) mapPick = maps[0] || '';
       nameMode = 'new';
       nameDraft = uniqueSetName(S.zoneEditor.newSet);
     });
@@ -322,7 +357,7 @@
     nameDraft = S.zoneEditor.copyPrefix.replace('{name}', loaded.name);
   }
   function startRename() {
-    if (!loaded || readOnly || dirty) return;
+    if (!isUser || dirty) return;
     nameMode = 'rename';
     nameDraft = loaded.name;
   }
@@ -334,7 +369,7 @@
       return;
     }
     if (nameMode === 'new') {
-      const made = await runAction(() => saveZoneSet({ id: 0, name: n, map, zones: [] }));
+      const made = await runAction(() => saveZoneSet({ id: 0, name: n, map: mapPick, zones: [] }));
       if (made) {
         await refreshSets();
         await openSet(made.id);
@@ -361,19 +396,36 @@
     if (!loaded) return;
     const id = loaded.id;
     if (await runAction(() => setActiveZoneSet(map, id))) {
-      activeId = id;
+      await refreshSets();
       notice = S.zoneEditor.saved;
     }
   }
 
-  async function restoreDefault() {
+  // Use the extracted set again: the map's choice is dropped (the map falls back to its extracted set).
+  async function useExtracted() {
     const ok = await runAction(() => clearActiveZoneSet(map));
     if (ok === undefined) return;
     await refreshSets();
   }
 
+  // Restore default: an extracted set's override is dropped and it reads its shipped zones again.
+  async function restoreEdit() {
+    if (!isExtracted || !loaded.edited || dirty) return;
+    const cur = loaded;
+    if (!(await confirm?.ask({
+      title: S.zoneEditor.restoreEditConfirmTitle,
+      message: S.zoneEditor.restoreEditConfirmMessage.replace('{name}', cur.name),
+      confirmLabel: S.zoneEditor.restoreEditConfirmLabel,
+    }))) return;
+    const ok = await runAction(() => restoreZoneSet(cur.id));
+    if (ok === undefined) return;
+    clearEditing();
+    await refreshSets();
+    await openSet(cur.id);
+  }
+
   async function removeSet() {
-    if (!loaded || readOnly) return;
+    if (!isUser) return;
     const cur = loaded;
     if (!(await confirm?.ask({
       title: S.zoneEditor.deleteConfirmTitle,
@@ -705,8 +757,17 @@
   });
 
   // --- Keyboard and lifecycle ---------------------------------------------------
+  // The maps and the sets re-read on every library change (a fresh extraction or import).
   $effect(() => {
     loadMaps();
+    const off = onLibraryChanged(() => {
+      libraryTick++;
+      loadMaps();
+    });
+    return () => {
+      off?.();
+      mapsGen++;
+    };
   });
 
   // Set-level dirty state also guards leaving the page.
@@ -748,58 +809,71 @@
   {/if}
 
   <div class="zs-grid">
-    <aside class="zs-list">
-      <label class="zs-field">
-        <span class="muted">{S.zoneEditor.mapLabel}</span>
-        {#if !mapsLoaded}
-          <span class="muted">{S.zoneEditor.loading}</span>
-        {:else if !maps.length}
-          <span class="muted">{S.zoneEditor.noMaps}</span>
-        {:else}
-          <select value={map} onchange={(e) => pickMap(e.currentTarget.value)}>
-            {#each maps as m (m)}
-              <option value={m}>{m}</option>
-            {/each}
-          </select>
-        {/if}
-      </label>
-
-      <fieldset class="zs-origins">
-        <legend class="muted">{S.zoneEditor.originGroup}</legend>
-        <label><input type="checkbox" checked={origins.extracted} onchange={() => pickOrigin('extracted')} /> {S.zoneEditor.originExtracted}</label>
-        <label><input type="checkbox" checked={origins.user} onchange={() => pickOrigin('user')} /> {S.zoneEditor.originUser}</label>
-        <label><input type="checkbox" checked={origins.plugin} onchange={() => pickOrigin('plugin')} /> {S.zoneEditor.originPlugin}</label>
-      </fieldset>
-
-      <div class="zs-setlist-head">
-        <span class="muted">{S.zoneEditor.setsHeading}</span>
-        <button class="btn small" onclick={startNew} disabled={!map}><span class="codicon codicon-add" aria-hidden="true"></span> {S.zoneEditor.newSet}</button>
+    <aside class="panel zs-list" use:fillHeight>
+      <div class="row-between">
+        <h2>{S.zoneEditor.setsHeading}</h2>
+        <button class="btn small" onclick={startNew} disabled={!maps.length}
+          ><span class="codicon codicon-add" aria-hidden="true"></span>
+          {S.zoneEditor.newSet}</button
+        >
       </div>
-
-      {#if setsLoading}
-        <p class="muted">{S.zoneEditor.loading}</p>
-      {:else if !map}
-        <p class="muted">{S.zoneEditor.pickMap}</p>
-      {:else if !sets.length}
-        <p class="muted">{originWord === 'none' ? S.zoneEditor.noSetsFiltered : S.zoneEditor.noSets}</p>
-      {:else}
-        <ul class="zs-rows">
-          {#each sets as s (s.id)}
-            <li>
-              <button class="zs-row" class:on={s.id === setId} aria-current={s.id === setId ? 'true' : undefined} onclick={() => openSet(s.id)}>
-                <span class="zs-row-name">{s.name}</span>
-                <span class="zs-chips">
-                  {#if s.id === activeId}<span class="zs-chip in-use" title={S.zoneEditor.chipInUseTitle}>{S.zoneEditor.chipInUse}</span>{/if}
-                  <span class="zs-chip">{s.origin === 'user' ? S.zoneEditor.chipYours : s.origin === 'plugin' ? S.zoneEditor.originPlugin : S.zoneEditor.originExtracted}</span>
-                </span>
-              </button>
-            </li>
-          {/each}
-        </ul>
-      {/if}
+      <div class="bld-search-row">
+        <input
+          class="input bld-search"
+          type="search"
+          aria-label={S.zoneEditor.searchAria}
+          placeholder={S.zoneEditor.searchPlaceholder}
+          bind:value={listQuery}
+        />
+        <span class="bld-filter-host" bind:this={filterAnchor}>
+          <button
+            type="button"
+            class="btn small bld-filter-btn"
+            class:multi-open={filterOpen}
+            bind:this={filterTrigger}
+            aria-haspopup="true"
+            aria-expanded={filterOpen}
+            aria-controls={filterOpen ? 'zs-filter-pop' : null}
+            aria-label={S.common.filtersLabel}
+            title={S.common.filtersTitle}
+            onclick={() => (filterOpen = !filterOpen)}
+          >
+            <span class="codicon codicon-filter" aria-hidden="true"></span>
+            <span class="codicon codicon-chevron-{filterOpen ? 'up' : 'down'}" aria-hidden="true"></span>
+          </button>
+          <Popover open={filterOpen} anchor={filterAnchor} onClose={closeFilters} onOutside={closeFiltersOutside}>
+            <div class="bld-filter-pop" id="zs-filter-pop" role="group" aria-label={S.common.filtersLabel}>
+              <div class="bld-filter-group" role="group" aria-label={S.zoneEditor.mapLabel}>
+                <span class="filt-lab">{S.zoneEditor.mapLabel}</span>
+                {#each setMapNames as m (m)}
+                  <label class="filt-check"><input type="checkbox" checked={!hiddenMaps.includes(m)} onchange={() => toggleMap(m)} /> {m}</label>
+                {:else}
+                  <span class="muted">{S.zoneEditor.noSets}</span>
+                {/each}
+              </div>
+              <div class="bld-filter-group" role="group" aria-label={S.zoneEditor.originGroup}>
+                <span class="filt-lab">{S.zoneEditor.originGroup}</span>
+                <label class="filt-check"><input type="checkbox" checked={origins.extracted} onchange={() => pickOrigin('extracted')} /> {S.zoneEditor.originExtracted}</label>
+                <label class="filt-check"><input type="checkbox" checked={origins.user} onchange={() => pickOrigin('user')} /> {S.zoneEditor.originUser}</label>
+                <label class="filt-check"><input type="checkbox" checked={origins.plugin} onchange={() => pickOrigin('plugin')} /> {S.zoneEditor.originPlugin}</label>
+              </div>
+            </div>
+          </Popover>
+        </span>
+      </div>
 
       {#if nameMode}
         <div class="zs-namebox">
+          {#if nameMode === 'new'}
+            <label class="zs-field">
+              <span class="muted">{S.zoneEditor.newMapLabel}</span>
+              <select bind:value={mapPick}>
+                {#each maps as m (m)}
+                  <option value={m}>{m}</option>
+                {/each}
+              </select>
+            </label>
+          {/if}
           <label class="zs-field">
             <span class="muted">{S.zoneEditor.nameFieldLabel}</span>
             <input type="text" bind:value={nameDraft} placeholder={S.zoneEditor.nameFieldPlaceholder} onkeydown={(e) => e.key === 'Enter' && confirmName()} />
@@ -811,36 +885,53 @@
         </div>
       {/if}
 
-      {#if loaded}
-        <div class="zs-row-actions">
-          <button class="btn small" onclick={startCopy} title={S.zoneEditor.copy}>{S.zoneEditor.copy}</button>
-          {#if !readOnly}
-            <button class="btn small" onclick={startRename} disabled={dirty} title={dirty ? S.zoneEditor.unsavedNote : S.zoneEditor.rename}>{S.zoneEditor.rename}</button>
-            <button class="btn small danger" onclick={removeSet}>{S.zoneEditor.delete}</button>
-          {/if}
-        </div>
-        <div class="zs-row-actions">
-          {#if loaded.id === activeId}
-            <button class="btn small" onclick={restoreDefault} title={S.zoneEditor.restoreTitle}>{S.zoneEditor.restoreDefault}</button>
-          {:else}
-            <button class="btn small primary" onclick={useAsMine}>{S.zoneEditor.useAsMine}</button>
-          {/if}
-        </div>
-      {/if}
+      <div class="zs-scroll">
+        {#if setsLoading && !sets.length}
+          <p class="muted">{S.zoneEditor.loading}</p>
+        {:else if !sets.length}
+          <p class="muted">{S.zoneEditor.noSets}</p>
+        {:else if !shownSets.length}
+          <p class="muted">{S.zoneEditor.noSetsFiltered}</p>
+        {:else}
+          <ul class="zs-rows">
+            {#each shownSets as s (s.id)}
+              {@const logo = mapIconURL(s.map, iconManifest)}
+              <li>
+                <button class="zs-row" class:on={s.id === loaded?.id} aria-current={s.id === loaded?.id ? 'true' : undefined} onclick={() => openSet(s.id)}>
+                  <span class="zs-row-main">
+                    {#if logo}<img src={logo} alt="" class="zs-map-logo" />{/if}
+                    <span class="zs-row-name">{s.name}</span>
+                    <span class="muted zs-row-map">{s.map}</span>
+                  </span>
+                  <span class="zs-chips">
+                    {#if activeIds.has(s.id)}<Chip tone="accent" title={S.zoneEditor.chipInUseTitle}>{S.zoneEditor.chipInUse}</Chip>{/if}
+                    {#if s.edited}<Chip title={S.zoneEditor.chipEditedTitle}>{S.zoneEditor.chipEdited}</Chip>{/if}
+                    <Chip>{s.origin === 'user' ? S.zoneEditor.chipYours : s.origin === 'plugin' ? S.zoneEditor.originPlugin : S.zoneEditor.originExtracted}</Chip>
+                  </span>
+                </button>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      </div>
     </aside>
 
-    <section class="zs-main">
+    <section class="panel zs-main" use:fillHeight>
       {#if !loaded}
         <p class="muted">{map ? S.zoneEditor.pickSet : S.zoneEditor.pickMap}</p>
       {:else}
         <div class="zs-titlebar">
           <h2>{loaded.name}</h2>
-          {#if readOnly}<span class="zs-chip">{S.zoneEditor.chipReadOnly}</span>{:else}<span class="zs-chip">{S.zoneEditor.chipYours}</span>{/if}
-          {#if dirty}<span class="zs-chip dirty">{S.zoneEditor.unsavedNote}</span>{/if}
+          <Chip tone="accent">{loaded.origin === 'user' ? S.zoneEditor.chipYours : loaded.origin === 'plugin' ? S.zoneEditor.originPlugin : S.zoneEditor.originExtracted}</Chip>
+          {#if activeIds.has(loaded.id)}<Chip tone="accent" title={S.zoneEditor.chipInUseTitle}>{S.zoneEditor.chipInUse}</Chip>{/if}
+          {#if loaded.edited}<Chip title={S.zoneEditor.chipEditedTitle}>{S.zoneEditor.chipEdited}</Chip>{/if}
+          {#if dirty}<Chip>{S.zoneEditor.unsavedNote}</Chip>{/if}
           {#if notice && !dirty}<span class="muted">{notice}</span>{/if}
         </div>
         {#if readOnly}
           <p class="muted">{S.zoneEditor.readOnlyNote}</p>
+        {:else if isExtracted}
+          <p class="muted">{S.zoneEditor.extractedNote}</p>
         {/if}
 
         {#if !pack}
@@ -881,7 +972,7 @@
           {#if !zones.length}
             <p class="muted">{S.zoneEditor.noZones}</p>
           {:else}
-            <ul class="zs-rows">
+            <ul class="zs-rows zs-zone-scroll">
               {#each zones as z, i (i)}
                 <li>
                   <button class="zs-row" class:on={i === selected} onclick={() => selectZone(i)}>
@@ -957,13 +1048,27 @@
           </div>
         {/if}
 
-        {#if !readOnly}
-          <div class="zs-savebar">
-            <button class="btn primary" onclick={save} disabled={!dirty || saving || !!problem}>{S.zoneEditor.saveButton}</button>
+        <div class="zs-savebar">
+          <button class="btn" onclick={startCopy} title={S.zoneEditor.copy}>{S.zoneEditor.copy}</button>
+          {#if activeIds.has(loaded.id) && !isExtracted}
+            <button class="btn" onclick={useExtracted} title={S.zoneEditor.useExtractedTitle}>{S.zoneEditor.useExtracted}</button>
+          {:else if !activeIds.has(loaded.id)}
+            <button class="btn" onclick={useAsMine}>{S.zoneEditor.useAsMine}</button>
+          {/if}
+          {#if isExtracted && loaded.edited}
+            <button class="btn" onclick={restoreEdit} disabled={dirty} title={S.zoneEditor.restoreTitle}>{S.zoneEditor.restoreDefault}</button>
+          {/if}
+          {#if isUser}
+            <button class="btn" onclick={startRename} disabled={dirty} title={dirty ? S.zoneEditor.unsavedNote : S.zoneEditor.rename}>{S.zoneEditor.rename}</button>
+            <button class="btn danger" onclick={removeSet}>{S.zoneEditor.delete}</button>
+          {/if}
+          {#if !readOnly}
+            <span class="zs-spacer"></span>
             <button class="btn" onclick={revert} disabled={!dirty}>{S.zoneEditor.revertButton}</button>
-            {#if problem}<span class="error">{S.zoneEditor[`problem${problem.key[0].toUpperCase()}${problem.key.slice(1)}`]}</span>{/if}
-          </div>
-        {/if}
+            <button class="btn primary" onclick={save} disabled={!dirty || saving || !!problem}>{S.zoneEditor.saveButton}</button>
+          {/if}
+          {#if problem}<span class="error">{S.zoneEditor[`problem${problem.key[0].toUpperCase()}${problem.key.slice(1)}`]}</span>{/if}
+        </div>
       {/if}
     </section>
   </div>
@@ -974,9 +1079,29 @@
 <style>
   .zs-grid {
     display: grid;
-    grid-template-columns: minmax(240px, 300px) minmax(0, 1fr);
+    grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
     gap: 16px;
     align-items: start;
+  }
+  .zs-scroll {
+    overflow: auto;
+    min-height: 0;
+    flex: 1 1 auto;
+  }
+  .zs-map-logo {
+    width: 18px;
+    height: 18px;
+    flex: none;
+  }
+  .zs-row-main {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+  .zs-row-map {
+    font-size: 11px;
+    white-space: nowrap;
   }
   .zs-list,
   .zs-main,
@@ -991,15 +1116,6 @@
     flex-direction: column;
     gap: 4px;
   }
-  .zs-origins {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    border: none;
-    padding: 0;
-    margin: 0;
-  }
-  .zs-setlist-head,
   .zs-zones-head,
   .zs-titlebar,
   .zs-bound-head,
@@ -1012,7 +1128,6 @@
     gap: 6px;
     align-items: center;
   }
-  .zs-setlist-head,
   .zs-zones-head {
     justify-content: space-between;
   }
@@ -1044,18 +1159,12 @@
     display: flex;
     gap: 4px;
   }
-  .zs-chip {
-    font-size: 11px;
-    padding: 1px 6px;
-    border-radius: 999px;
-    border: 1px solid currentColor;
-    opacity: 0.85;
+  .zs-spacer {
+    flex: 1;
   }
-  .zs-chip.in-use {
-    font-weight: 600;
-  }
-  .zs-chip.dirty {
-    color: #e0a040;
+  .zs-zone-scroll {
+    max-height: 220px;
+    overflow: auto;
   }
   .zs-namebox {
     display: flex;

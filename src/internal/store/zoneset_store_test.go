@@ -75,8 +75,8 @@ func TestZoneSetReadOnlyOrigins(t *testing.T) {
 	if err != nil {
 		t.Fatalf("extract: %v", err)
 	}
-	if _, err := s.SaveUserZoneSet(models.ZoneSet{ID: id, Name: "x", Map: "de_mirage"}); !errors.Is(err, ErrZoneSetReadOnly) {
-		t.Fatalf("edit extracted: err = %v, want ErrZoneSetReadOnly", err)
+	if _, err := s.SaveUserZoneSet(models.ZoneSet{ID: id, Name: "x", Map: "de_mirage"}); !errors.Is(err, ErrZoneSetRenamed) {
+		t.Fatalf("rename extracted: err = %v, want ErrZoneSetRenamed", err)
 	}
 	if err := s.DeleteZoneSet(id); !errors.Is(err, ErrZoneSetReadOnly) {
 		t.Fatalf("delete extracted: err = %v, want ErrZoneSetReadOnly", err)
@@ -305,5 +305,92 @@ func TestZoneSetJSONShapeRefused(t *testing.T) {
 	}
 	if _, err := s.SaveUserZoneSet(models.ZoneSet{Name: "whole", Map: "de_mirage", Zones: []models.Zone{ok}}); err != nil {
 		t.Fatalf("well-formed JSON zone refused: %v", err)
+	}
+}
+
+// TestExtractedOverrideSaveResolveRestore: saving an extracted set writes an override; the set keeps
+// its id, name and origin, reads the override's zones everywhere (get, list flag, active set), and
+// restore returns the shipped zones.
+func TestExtractedOverrideSaveResolveRestore(t *testing.T) {
+	s := openMem(t)
+	id, err := s.UpsertExtractedZoneSet("de_mirage", []models.Zone{squareZone("A")})
+	if err != nil {
+		t.Fatalf("extract: %v", err)
+	}
+	saved, err := s.SaveUserZoneSet(models.ZoneSet{ID: id, Name: "de_mirage (extracted)", Map: "de_mirage",
+		Zones: []models.Zone{squareZone("C"), squareZone("D")}})
+	if err != nil {
+		t.Fatalf("override: %v", err)
+	}
+	if saved.ID != id || saved.Origin != "extracted" || !saved.Edited || len(saved.Zones) != 2 || saved.Zones[0].Name != "C" {
+		t.Fatalf("overridden set = %+v", saved)
+	}
+	list, err := s.ListZoneSets("de_mirage", []string{"extracted"})
+	if err != nil || len(list) != 1 || !list[0].Edited {
+		t.Fatalf("list = %+v, %v; want one edited extracted set", list, err)
+	}
+	active, ok, err := s.ActiveZoneSet("de_mirage")
+	if err != nil || !ok || active.ID != id || len(active.Zones) != 2 || active.Zones[1].Name != "D" {
+		t.Fatalf("active = %+v ok=%v err=%v; want the override zones", active, ok, err)
+	}
+	if err := s.RestoreExtractedZoneSet(id); err != nil {
+		t.Fatalf("restore: %v", err)
+	}
+	back, err := s.GetZoneSet(id)
+	if err != nil || back.Edited || len(back.Zones) != 1 || back.Zones[0].Name != "A" {
+		t.Fatalf("restored = %+v, %v; want the shipped zone A", back, err)
+	}
+	if err := s.RestoreExtractedZoneSet(id); !errors.Is(err, ErrZoneSetNotEdited) {
+		t.Fatalf("restore twice: err = %v, want ErrZoneSetNotEdited", err)
+	}
+}
+
+// TestExtractedOverrideSurvivesReextraction: re-extraction replaces the shipped zones, keeps the
+// override (the edit wins and is not flagged as changed), and restore then shows the new shipped set.
+func TestExtractedOverrideSurvivesReextraction(t *testing.T) {
+	s := openMem(t)
+	id, err := s.UpsertExtractedZoneSet("de_mirage", []models.Zone{squareZone("A")})
+	if err != nil {
+		t.Fatalf("extract: %v", err)
+	}
+	if _, err := s.SaveUserZoneSet(models.ZoneSet{ID: id, Name: "de_mirage (extracted)", Map: "de_mirage",
+		Zones: []models.Zone{squareZone("C")}}); err != nil {
+		t.Fatalf("override: %v", err)
+	}
+	id2, err := s.UpsertExtractedZoneSet("de_mirage", []models.Zone{squareZone("Z1"), squareZone("Z2")})
+	if err != nil || id2 != id {
+		t.Fatalf("re-extract: id %d (want %d), err %v", id2, id, err)
+	}
+	set, err := s.GetZoneSet(id)
+	if err != nil || !set.Edited || len(set.Zones) != 1 || set.Zones[0].Name != "C" {
+		t.Fatalf("after re-extraction = %+v, %v; want the override C, edited", set, err)
+	}
+	if err := s.RestoreExtractedZoneSet(id); err != nil {
+		t.Fatalf("restore: %v", err)
+	}
+	set, _ = s.GetZoneSet(id)
+	if set.Edited || len(set.Zones) != 2 || set.Zones[0].Name != "Z1" {
+		t.Fatalf("restored after re-extraction = %+v; want the new shipped zones", set)
+	}
+}
+
+// TestExtractedOverrideCopyAndRefusals: a copy of an edited extracted set carries the override's
+// zones; restore refuses a set that is not extracted.
+func TestExtractedOverrideCopyAndRefusals(t *testing.T) {
+	s := openMem(t)
+	id, err := s.UpsertExtractedZoneSet("de_mirage", []models.Zone{squareZone("A")})
+	if err != nil {
+		t.Fatalf("extract: %v", err)
+	}
+	if _, err := s.SaveUserZoneSet(models.ZoneSet{ID: id, Name: "de_mirage (extracted)", Map: "de_mirage",
+		Zones: []models.Zone{squareZone("C"), squareZone("D")}}); err != nil {
+		t.Fatalf("override: %v", err)
+	}
+	cp, err := s.CopyZoneSet(id, "edited copy")
+	if err != nil || cp.Origin != "user" || len(cp.Zones) != 2 || cp.Zones[0].Name != "C" {
+		t.Fatalf("copy of edited = %+v, %v; want the two override zones", cp, err)
+	}
+	if err := s.RestoreExtractedZoneSet(cp.ID); !errors.Is(err, ErrZoneSetNotExtracted) {
+		t.Fatalf("restore a user set: err = %v, want ErrZoneSetNotExtracted", err)
 	}
 }
