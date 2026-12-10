@@ -448,7 +448,7 @@ check('the open built-in offers one Use as my... button', !!useAsBtn() && useAsB
 check('the popover is closed until the button opens it', !q('.cb-use-pop'));
 click(useAsBtn());
 await settle(10);
-check('the popover offers Match View and Profile View', menuItems().length === 2 && !!itemFor(S.componentbuilder.surfaceMatch) && !!itemFor(S.componentbuilder.surfaceProfile));
+check('the popover offers Match, Profile and Maps View', menuItems().length === 3 && !!itemFor(S.componentbuilder.surfaceMatch) && !!itemFor(S.componentbuilder.surfaceProfile) && !!itemFor(S.componentbuilder.surfaceMaps));
 const beforeSet = setCalls.length;
 click(itemFor(S.componentbuilder.surfaceMatch));
 await settle(10);
@@ -734,7 +734,7 @@ check('(e) the next save starts a fresh worker and succeeds', saved && seam.crea
 
 // --- L. plugin components -----------------------------------------------------------
 // A plugin's component lists under Plugins, opens read-only, and saves only as a copy of your own
-// under a new name. Its plugin's origin box in the Filters dropdown hides it.
+// under a new name. The Origin Plugin box in the Filters dropdown hides it.
 console.log('L. plugin components');
 COMPONENTS = [{ name: 'Shared', source: OK_SOURCE, origin: 'plugin', pluginId: 'acme' }];
 saveCalls.length = 0;
@@ -758,17 +758,21 @@ check('the copy is editable', q('#cb-source')?.readOnly === false);
 check('the copy lists under Yours', !!rowNamed('Shared copy', '.cb-yours'));
 unmounted();
 
-// The Filters dropdown has one box per plugin; unticking it hides that plugin's components.
+// The Origin group has the three boxes the metric and report builders have: Built-in, Custom, Plugin.
+// Unticking Plugin hides every plugin component; the box is there whether or not a plugin ships one.
 COMPONENTS = [{ name: 'Shared', source: OK_SOURCE, origin: 'plugin', pluginId: 'acme' }];
 await mounted();
 check('the plugin component shows before the filter', !!rowNamed('Shared', '.cb-plugins'));
 click(q('.bld-filter-btn'));
 await settle(10);
-const acmeBox = qa('label.filt-check').find((l) => l.textContent.includes('acme'));
-check('the Filters dropdown has a box for the plugin', !!acmeBox);
-acmeBox?.querySelector('input').click();
+const originBoxes = qa('.bld-filter-pop .bld-filter-group')[0].querySelectorAll('input[type="checkbox"]');
+const originLabels = qa('.bld-filter-pop .bld-filter-group')[0].querySelectorAll('label.filt-check');
+check('the Origin group has three boxes: Built-in, Custom, Plugin',
+  originBoxes.length === 3 && [...originLabels].map((l) => l.textContent.trim()).join('|') === 'Built-in|Custom|Plugin',
+  [...originLabels].map((l) => l.textContent.trim()).join('|'));
+originBoxes[2].click();
 await settle(10);
-check('unticking the plugin hides its components', !rowNamed('Shared', '.cb-plugins'));
+check('unticking Plugin hides the plugin components', !rowNamed('Shared', '.cb-plugins'));
 unmounted();
 
 // --- J. first paint: the list draws at once, then fills in -----------------------

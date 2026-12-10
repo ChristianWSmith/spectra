@@ -87,14 +87,14 @@ test('ammoText renders mag / reserve and keeps a real 0', () => {
 test('armorChip follows the helmet flag and never guesses an icon', () => {
   assert.deepEqual(armorChip(st({ helmet: true })), {
     icon: 'Kevlar + Helmet',
-    text: 'Kevlar + Helmet',
+    text: 'kevlar + helmet',
   });
   assert.deepEqual(armorChip(st({ helmet: false })), {
     icon: 'Kevlar Vest',
-    text: 'Kevlar Vest',
+    text: 'kevlar vest',
   });
-  assert.deepEqual(armorChip(st({ helmet: null })), { icon: null, text: 'Armor' }, 'unknown helmet gets no icon');
-  assert.deepEqual(armorChip(null), { icon: null, text: 'Armor' });
+  assert.deepEqual(armorChip(st({ helmet: null })), { icon: null, text: 'armor' }, 'unknown helmet gets no icon');
+  assert.deepEqual(armorChip(null), { icon: null, text: 'armor' });
 });
 
 test('moneyText uses the canonical formatter and never fakes $0', () => {

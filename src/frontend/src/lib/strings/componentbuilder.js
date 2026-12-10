@@ -43,6 +43,7 @@ export const componentbuilder = {
   originLabel: 'Origin',
   filterBuiltIn: 'Built-in',
   filterCustom: 'Custom',
+  filterPlugin: 'Plugin',
   viewLabel: 'View',
   filterNoView: 'no view',
   pluginsGroup: 'Plugins',
