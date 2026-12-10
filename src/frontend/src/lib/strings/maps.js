@@ -12,10 +12,14 @@ export const maps = {
   mapH1Unknown: 'Map',
   backToMaps: 'Maps',
   logoAlt: '{map} logo',
-  // The map page's placeholder (the map-view builtin, until map statistics arrive).
-  panelTitle: 'Map statistics',
-  panelPending: 'Map statistics arrive in a later phase.',
+  // The map page's body (the map-view builtin): no map selected, and the utility section.
   panelNoMap: 'No map is selected.',
+  utilTitle: 'Utility',
+  utilEmpty: 'No match on this map has a throw log yet.',
+  loadMoreMatches: 'Load {n} more matches',
+  // One match's block in the map's utility log: the teams and the final score, linked to the match.
+  matchHead: '{ct} {scoreCt} – {scoreT} {t}',
+  openMatchTitle: 'Open this match',
   // Per-row counts in the directory. Plural forms by count (1 is the singular).
   matchesOne: '1 match',
   matchesMany: '{n} matches',

@@ -1,5 +1,5 @@
 <script>
-  import { SQL_ROSTER, SQL_TEAMS, SQL_ROUND_SPANS, roundsOf, rosterOf, namesOf, whileCurrent, progressive, toggleExpanded, seedExpanded, S, loadMapPack, zoneAt, throwKey, throwsByKey, reportSlot, toList, tickRateOf } from 'spectra/helpers';
+  import { SQL_ROSTER, SQL_TEAMS, SQL_ROUND_SPANS, roundsOf, rosterOf, namesOf, whileCurrent, progressive, toggleExpanded, seedExpanded, S, loadMapPack, zoneAt, throwsByKey, reportSlot, toList, tickRateOf, logRowOf } from 'spectra/helpers';
   const SQL_UTIL =
     'SELECT seq, tick, throw_tick, round, thrower, thrower_name, kind, throw_x, throw_y, det_x, det_y, ' +
     'damage, flash_ms, affected, site, trajectory_ref, ' +
@@ -67,40 +67,9 @@
     if (onfilters) onfilters(next);
   }
 
-  // One grenade-log row: the UTIL_SQL columns, the paired throw's contract and the zone names of
-  // the throw and the detonation (null until the map pack is in, or where the position is unknown).
+  // One grenade-log row: the UTIL_SQL columns, the paired throw and the zone names (logRowOf).
   function rowOf(r) {
-    const row = utilRow(r);
-    const t = throwMap && row.throwTick > 0 ? throwMap.get(throwKey(row.throwTick, row.thrower, row.kind)) || null : null;
-    const meta = pack && pack.meta;
-    const tp = t && t.pos;
-    return {
-      ...row,
-      throw: t,
-      throwZone: meta ? (tp ? zoneAt(meta, tp[0], tp[1], tp[2]) : zoneAt(meta, row.throwX, row.throwY, null)) : null,
-      detZone: meta ? zoneAt(meta, row.detX, row.detY, row.detZ) : null,
-    };
-  }
-
-  // One grenade-log row, from the UTIL_SQL columns.
-  function utilRow(r) {
-    return {
-      seq: r[0],
-      tick: Number(r[1]) || 0,
-      throwTick: Number(r[2]) || 0,
-      round: Number(r[3]) || 0,
-      thrower: r[4] || '',
-      throwerName: r[5] || '',
-      kind: r[6] || '',
-      throwX: r[7] == null ? null : Number(r[7]),
-      throwY: r[8] == null ? null : Number(r[8]),
-      damage: Number(r[11]) || 0,
-      flashMsTotal: Number(r[12]) || 0,
-      affected: r[13] || '',
-      detX: r[9] == null ? null : Number(r[9]),
-      detY: r[10] == null ? null : Number(r[10]),
-      detZ: r[16] == null ? null : Number(r[16]),
-    };
+    return logRowOf(r, throwMap, pack && pack.meta, zoneAt);
   }
 
   $effect(() =>

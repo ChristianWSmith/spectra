@@ -1,15 +1,18 @@
 <script>
-  // The map view's shipped builtin (map-view): Phase 0 placeholder. It shows that a map
-  // is open and says plainly that its statistics are still to come. The map's name is the
-  // page header's; this panel reads it from the context (context.mapName), so a later
-  // panel that needs the map gets it the same way.
+  // The map view's shipped builtin (map-view), the map page's body when no placed component
+  // replaces it. Its sections: the map's utility log (map-utility). The map's name is the page
+  // header's; this panel reads it from the context (context.mapName).
   import { S } from 'spectra/helpers';
 
-  let { context } = $props();
+  let { context, spectra } = $props();
   const mapName = $derived(context?.mapName || '');
 </script>
 
-<div>
-  <h2>{S.maps.panelTitle}</h2>
-  <p class="muted">{mapName ? S.maps.panelPending : S.maps.panelNoMap}</p>
-</div>
+{#if mapName}
+  <section class="map-section">
+    <h2>{S.maps.utilTitle}</h2>
+    <spectra.Child name="map-utility" props={{}} />
+  </section>
+{:else}
+  <p class="muted">{S.maps.panelNoMap}</p>
+{/if}

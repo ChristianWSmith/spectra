@@ -500,7 +500,12 @@ map's logo when Spectra has extracted it from your CS2 install, and the map's na
 A map page opens with a back button to the list, then the map's logo and name. The page is where everything known about
 one map will gather across your library. It does not show any statistics yet: for now it says so.
 
-The map name in a match's header also opens that map's page.`,
+The map name in a match's header also opens that map's page.
+
+The map page's **Utility** section lists the grenade throws of every ready match on that map, newest match first.
+Matches load a page at a time: **Load more matches** adds the next page. Each match has its own throw log, the same as
+its Utility tab's log: the **Kind** and **Thrower** filters apply to every match on the page, the play button replays
+that match at the throw, and the throw's positions and copy-setpos button are the same.`,
   },
   {
     id: 'reports',

@@ -140,6 +140,18 @@ const DENYLIST_EXEMPT = {
       why: 'the Rounds tab’s round side-class component query (read-only SQL, scoped to the round)',
     },
   ],
+  'frontend/src/lib/builtins/map/maputility.js': [
+    {
+      text: 'FROM utility_events u WHERE u.match_id IN {IDS} ORDER BY u.match_id, u.seq',
+      kind: 'sql-code',
+      why: 'the map utility log’s batch read of the throw rows (read-only SQL over one page of matches, the match id leading)',
+    },
+    {
+      text: 'SELECT ps.match_id, ps.steam_id, p.name, p.side FROM player_stats ps ',
+      kind: 'sql-code',
+      why: 'the map utility log’s batch read of the rosters (read-only SQL over one page of matches)',
+    },
+  ],
   'internal/store/query_store.go': [
     {
       text: 'commit',
