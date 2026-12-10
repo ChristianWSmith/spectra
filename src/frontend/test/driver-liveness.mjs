@@ -883,6 +883,16 @@ const EXPECTED = {
   // {:else}) is progress-presentation's pin and stays green; the
   // no-template behavior (the whole appendix block — button included —
   // is {#if tpl}) is covered by this fixture scripting a template.
+  // reports-map 2026-12-10 (the map report scope): NEW at 14 — a NEW driver
+  // for the map page's Reports tab (builtins/map MapPanel + the builtin
+  // Reports component over the map scope): A the tab strip's four tabs in
+  // view order with Reports last; B only the map-scope template offered, its
+  // scope/origin chips, the page map named as the target and Save gated on
+  // it; C renderReport taking the map name as its fourth argument and the
+  // saved file named for the map; D the pick under its own 'reports:map'
+  // view-state key with the match Reports key untouched; and no runtime
+  // errors.
+  'reports-map.dom.mjs': 14,
   // reports-builder (2026-11-16, w21): NEW at 51 — a NEW driver for the
   // template-authoring view (views/ReportsBuilder.svelte): A the mount
   // shape + the header `?` opening the guide at reports-builder; B the
