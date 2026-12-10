@@ -86,12 +86,12 @@ export function ammoText(state) {
 // independently). Both helmet states have an extracted icon
 // (mappack iconTable: "Kevlar Vest" / "Kevlar + Helmet"); an UNKNOWN
 // helmet gets NO icon — choosing one would assert a helmet the stream
-// never said — and falls back to the plain "Armor" label.
+// never said — and falls back to the plain "armor" label (a chip: lowercase, AGENTS.md).
 export function armorChip(state) {
   const helmet = state ? state.helmet : null;
-  if (helmet === true) return { icon: 'Kevlar + Helmet', text: 'Kevlar + Helmet' };
-  if (helmet === false) return { icon: 'Kevlar Vest', text: 'Kevlar Vest' };
-  return { icon: null, text: 'Armor' };
+  if (helmet === true) return { icon: 'Kevlar + Helmet', text: 'kevlar + helmet' };
+  if (helmet === false) return { icon: 'Kevlar Vest', text: 'kevlar vest' };
+  return { icon: null, text: 'armor' };
 }
 
 // moneyText renders the unspent account through the app's canonical

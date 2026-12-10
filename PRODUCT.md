@@ -93,6 +93,10 @@ differentiators:
   short, but never lying or misleading; hints may run a little longer;
   anything longer than that demands a help button linking to the user
   guide, which carries the full detailed explanation.
+- **Chips are lowercase** (owner, 2026-12-09): every chip's text is lowercase. Two exceptions are ratified:
+  T and CT side chips, and player and team names, which keep their own case. Kill-flag codes, W/L, round
+  labels and SQL types are not exceptions. The rule and its audit live in AGENTS.md (Style) and
+  `src/frontend/src/lib/chipcase.test.js`.
 - **Input hints speak in actions:** an input's placeholder tells the user
   what to do — an imperative ("Search players…"), never a bare example
   ("e.g. de_mirage").

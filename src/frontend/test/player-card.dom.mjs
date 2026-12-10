@@ -279,7 +279,7 @@ check('follow marker present', !!q(root, '.pc-mark.codicon-person-follow'));
 check('HP number', q(root, '.pc-hp').textContent === '87', q(root, '.pc-hp').textContent);
 check('HP bar fill width tracks HP', (q(root, '.pc-bar-fill')?.getAttribute('style') || '').includes('87%'), q(root, '.pc-bar-fill')?.getAttribute('style'));
 const imgs = qa(root, 'img');
-check('armor renders the helmet icon (not the vest)', imgs.some((i) => i.getAttribute('src') === '/api/icons/armor_helmet.svg' && i.getAttribute('alt') === 'Kevlar + Helmet'));
+check('armor renders the helmet icon (not the vest)', imgs.some((i) => i.getAttribute('src') === '/api/icons/armor_helmet.svg' && i.getAttribute('alt') === 'kevlar + helmet'));
 check('armor value', q(root, '.pc-armor-val').textContent === '65');
 check('weapon icon present', imgs.some((i) => i.getAttribute('src') === '/api/icons/ak47.svg'));
 check(
@@ -648,7 +648,7 @@ check('utility renders —', q(rootD, '.pc-util').textContent.trim() === '—', 
 check('utility title says unknown', q(rootD, '.pc-util').getAttribute('title') === 'Utility unknown');
 check('no $0 anywhere on the card', !cardD.textContent.includes('$0'), cardD.textContent);
 check('no icons (nothing to show)', qa(rootD, 'img').length === 0);
-check('armor falls back to the plain label', q(rootD, '.pc-armor')?.textContent.includes('Armor'));
+check('armor falls back to the plain label', q(rootD, '.pc-armor')?.textContent.includes('armor'));
 
 console.log('E. icons absent: text fallbacks, helmet tri-state');
 const noIcons = { ...fullCard, iconURLs: null, icons: null };
@@ -660,12 +660,12 @@ check(
     q(rootE, '.pc-weapon')?.getAttribute('title') === 'AK-47 — 23 / 71',
   q(rootE, '.pc-weapon')?.getAttribute('title'),
 );
-check('helmet on → "Kevlar + Helmet" label', q(rootE, '.pc-armor').textContent.includes('Kevlar + Helmet'), q(rootE, '.pc-armor').textContent);
+check('helmet on → "kevlar + helmet" label', q(rootE, '.pc-armor').textContent.includes('kevlar + helmet'), q(rootE, '.pc-armor').textContent);
 check('grenade text fallbacks', !!qa(rootE, '.pc-fallback').find((f) => f.textContent === 'Smoke Grenade'), qa(rootE, '.pc-fallback').map((f) => f.textContent).join('|'));
 const rootE2 = await show({ card: { ...noIcons, state: { ...noIcons.state, helmet: false }, onToggleMute: () => {} } });
-check('helmet off → "Kevlar Vest" label', q(rootE2, '.pc-armor').textContent.includes('Kevlar Vest'), q(rootE2, '.pc-armor').textContent);
+check('helmet off → "kevlar vest" label', q(rootE2, '.pc-armor').textContent.includes('kevlar vest'), q(rootE2, '.pc-armor').textContent);
 const rootE3 = await show({ card: { ...noIcons, state: { ...noIcons.state, helmet: null }, onToggleMute: () => {} } });
-check('helmet unknown → "Armor" label (no guessed icon)', q(rootE3, '.pc-armor').textContent.includes('Armor') && qa(rootE3, 'img').length === 0, q(rootE3, '.pc-armor').textContent);
+check('helmet unknown → "armor" label (no guessed icon)', q(rootE3, '.pc-armor').textContent.includes('armor') && qa(rootE3, 'img').length === 0, q(rootE3, '.pc-armor').textContent);
 
 console.log('F. dead: reads as dead, last-known data stays');
 const rootF = await show({ card: { ...fullCard, dead: true, onToggleMute: () => {} } });
