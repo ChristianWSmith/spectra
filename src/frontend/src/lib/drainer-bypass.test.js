@@ -40,7 +40,7 @@ const ACTIONS = [
   'checkForUpdateNow', 'installUpdate', 'cancelUpdate', 'restartForUpdate', 'skipUpdateVersion', 'saveFilter', 'deleteSavedFilter', 'saveMetric', 'deleteMetric',
   'setMetricEnabled', 'saveBuiltinMetric', 'restoreBuiltinMetric', 'cancelMetric',
   'saveComponent', 'deleteComponent', 'saveBuiltinOverride', 'deleteBuiltinOverride',
-  'saveZoneSet', 'copyZoneSet', 'deleteZoneSet', 'setActiveZoneSet', 'clearActiveZoneSet',
+  'saveZoneSet', 'copyZoneSet', 'deleteZoneSet', 'setActiveZoneSet', 'clearActiveZoneSet', 'restoreZoneSet',
   'setPlacements', 'resetPlacements', 'saveQuery', 'updateQuery', 'deleteQuery',
   'deleteQueryHistory', 'clearQueryHistory', 'recordHistory', 'installPlugin', 'setPluginEnabled', 'removePlugin',
   'saveReportTemplate', 'deleteReportTemplate', 'saveBuiltinReport', 'restoreBuiltinReport',
