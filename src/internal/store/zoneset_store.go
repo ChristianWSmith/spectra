@@ -130,8 +130,30 @@ func polygonAreaXY(poly [][2]float64) float64 {
 // ListZoneSets returns zone set summaries (no zones) for one map, or for every map when mapName is
 // ”. origins filters by origin; an empty list is every origin. Ordered by name.
 func (s *Store) ListZoneSets(mapName string, origins []string) ([]models.ZoneSet, error) {
+	rows, err := s.ListZoneSetSummaries(mapName, origins)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]models.ZoneSet, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, models.ZoneSet{ID: r.ID, Name: r.Name, Map: r.Map, Origin: r.Origin, PluginID: r.PluginID,
+			CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, Edited: r.Edited})
+	}
+	if len(out) == 0 {
+		return nil, nil
+	}
+	return out, nil
+}
+
+// ListZoneSetSummaries is ListZoneSets with each set's in-use flag: a set is in use when its map's
+// selection names it, or, for a map with no selection, when it is the map's extracted set.
+func (s *Store) ListZoneSetSummaries(mapName string, origins []string) ([]models.ZoneSetSummary, error) {
 	q := `SELECT id, name, map, origin, plugin_id, created_at, updated_at,
-		EXISTS(SELECT 1 FROM zone_set_overrides o WHERE o.set_id = zone_sets.id) FROM zone_sets WHERE 1=1`
+		EXISTS(SELECT 1 FROM zone_set_overrides o WHERE o.set_id = zone_sets.id),
+		IFNULL(zone_sets.id = COALESCE(
+			(SELECT m.zone_set_id FROM map_zone_selection m WHERE m.map = zone_sets.map),
+			(SELECT e.id FROM zone_sets e WHERE e.map = zone_sets.map AND e.origin = 'extracted' LIMIT 1)), 0)
+		FROM zone_sets WHERE 1=1`
 	var args []any
 	if mapName != "" {
 		q += ` AND map = ?`
@@ -149,10 +171,10 @@ func (s *Store) ListZoneSets(mapName string, origins []string) ([]models.ZoneSet
 		return nil, fmt.Errorf("couldn't list the zone sets: %w", err)
 	}
 	defer rows.Close()
-	var out []models.ZoneSet
+	var out []models.ZoneSetSummary
 	for rows.Next() {
-		var z models.ZoneSet
-		if err := rows.Scan(&z.ID, &z.Name, &z.Map, &z.Origin, &z.PluginID, &z.CreatedAt, &z.UpdatedAt, &z.Edited); err != nil {
+		var z models.ZoneSetSummary
+		if err := rows.Scan(&z.ID, &z.Name, &z.Map, &z.Origin, &z.PluginID, &z.CreatedAt, &z.UpdatedAt, &z.Edited, &z.Active); err != nil {
 			return nil, fmt.Errorf("couldn't list the zone sets: %w", err)
 		}
 		out = append(out, z)

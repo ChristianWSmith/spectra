@@ -30,6 +30,7 @@ export const zoneEditor = {
   copy: 'Copy',
   rename: 'Rename',
   delete: 'Delete',
+  deleteAria: 'Delete {name}',
   useAsMine: 'Use as my zone set',
   restoreDefault: 'Restore default',
   restoreTitle: 'Drop your edits and show the zones the game ships',

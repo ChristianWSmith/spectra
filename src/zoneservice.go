@@ -44,16 +44,16 @@ func zoneOriginFilter(word string) ([]string, error) {
 }
 
 // ListZoneSets returns the zone set summaries (no zones) of one map, filtered by origin word
-// (see zoneOriginFilter). mapName ” lists every map.
-func (s *ZoneService) ListZoneSets(mapName, originFilter string) ([]models.ZoneSet, error) {
+// (see zoneOriginFilter). mapName ” lists every map. Each summary says whether it is in use.
+func (s *ZoneService) ListZoneSets(mapName, originFilter string) ([]models.ZoneSetSummary, error) {
 	origins, err := zoneOriginFilter(originFilter)
 	if err != nil {
 		return nil, err
 	}
 	if origins != nil && len(origins) == 0 {
-		return []models.ZoneSet{}, nil
+		return []models.ZoneSetSummary{}, nil
 	}
-	return s.st.ListZoneSets(mapName, origins)
+	return s.st.ListZoneSetSummaries(mapName, origins)
 }
 
 // GetZoneSet returns one zone set with its zones.

@@ -769,10 +769,10 @@ made. **Plugin** are the sets an installed plugin supplies, and they are read-on
 map uses. A chip marked **edited** is an extracted set you have changed.
 
 Choose a set to see its zones on the radar. A layer picker appears for maps with more than one floor layer. **New** starts an
-empty set of your own. **Rename** and **Delete** work on your own sets; Delete asks first, and a map that used the set goes back
-to its extracted set.
+empty set of your own. **Rename** works on your own sets, and the trash icon in the footer deletes one; Delete asks first, and a map
+that used the set goes back to its extracted set.
 
-**The right panel** holds the set's actions in its footer. **Copy** makes an editable set of your own from any set you can see
+**The right panel** holds the set's actions in its footer, with **Save** and **Revert** at its right end. **Copy** makes an editable set of your own from any set you can see
 (a plugin set is copied to be edited). **Use as my zone set** makes the set the map's zones. **Use the extracted set** drops your
 choice, and the map uses its extracted set again.
 
