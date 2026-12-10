@@ -582,6 +582,10 @@ import { subscribeActiveZones } from '../activezones.js';
       </div>
         </div>
         {/if}
+        <!-- The floor/zones row shows nothing before a map is picked (no pack →
+             no floors, and the zones checkbox is a map's own): the empty row
+             would consume a gap inside the opaque controls box. -->
+        {#if showLayers || showMap}
         <div class="heat-row">
       {#if showLayers}
         <!-- Multi-floor pack only (see showLayers): the pack's own panels,
@@ -605,6 +609,7 @@ import { subscribeActiveZones } from '../activezones.js';
       </div>
       {/if}
         </div>
+        {/if}
       </div>
     </div>
 
