@@ -112,6 +112,23 @@ func TestMergeRefusesHullCoveringOtherName(t *testing.T) {
 	}
 }
 
+func TestMergeLShapeWithNoOtherNameIsOneConvexZone(t *testing.T) {
+	tall := boxPlace("a", 0, 100, 0, 300, 0, 100)
+	arm := boxPlace("a", 100, 300, 0, 50, 0, 100)
+	out := MergeSameName([]packPlace{tall, arm})
+	if len(out) != 1 {
+		t.Fatalf("L-shape with no other name in its hull: %d zones, want 1", len(out))
+	}
+	for _, p := range append(corners(tall), corners(arm)...) {
+		if !planesInside(out[0].Planes, p) {
+			t.Errorf("merged L misses piece corner %v", p)
+		}
+	}
+	if !planesInside(out[0].Planes, [3]float64{200, 25, 50}) {
+		t.Error("the arm's interior is outside the merged hull")
+	}
+}
+
 func TestMergeKeepsZonesOnOtherFloorsApart(t *testing.T) {
 	low := boxPlace("site", 0, 100, 0, 100, 0, 100)
 	high := boxPlace("site", 100, 200, 0, 100, 300, 400)
