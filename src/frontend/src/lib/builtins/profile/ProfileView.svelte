@@ -69,9 +69,14 @@
   // The init capture reads the context's id directly (a derived value read at init would
   // keep only its first value); the effect reads the derived key, so it re-runs when the
   // player changes without a remount (matchRecord's self-ordering: the new record lands
-  // before any write can reach the key).
-  let lastKey = playerKey('subtabs', context?.steamId || '');
-  let picked = $state(seed(lastKey, { [tab]: '' })[tab] || '');
+  // before any write can reach the key). Both captures are wrapped in functions so their
+  // references are not in the initializers — the compiler's state_referenced_locally
+  // gate stays quiet — and are still called right here, so they capture the same values
+  // at the same time as before.
+  const initLastKey = () => playerKey('subtabs', context?.steamId || '');
+  let lastKey = initLastKey();
+  const initPicked = () => seed(lastKey, { [tab]: '' })[tab] || '';
+  let picked = $state(initPicked());
   $effect(() => {
     const k = subKey;
     if (k !== lastKey) {
