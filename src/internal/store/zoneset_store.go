@@ -14,16 +14,21 @@ import (
 )
 
 // This file is the zone set persistence surface (schema.sql zone_sets, zone_set_zones,
-// map_zone_selection). A map uses exactly ONE active zone set: the one its
-// map_zone_selection row names, else the map's extracted set, else none. Extracted sets are
-// read-only (replaced only by UpsertExtractedZoneSet); user sets are the editable ones; the
-// user copies an extracted or plugin set to edit it (CopyZoneSet).
+// zone_set_overrides, zone_set_override_zones, map_zone_selection). A map uses exactly ONE active
+// zone set: the one its map_zone_selection row names, else the map's extracted set, else none.
+// An extracted set is edited IN PLACE: saving it writes an override (its zones replace the shipped
+// ones wherever the set is read, the id and origin stay 'extracted'), and restore deletes the
+// override. Re-extraction replaces the shipped zones and leaves the override alone. User sets are
+// editable outright; a plugin set is read-only, and the user copies it to edit it (CopyZoneSet).
 
 // Zone set errors the service maps to user messages.
 var (
-	ErrZoneSetNotFound  = errors.New("that zone set does not exist")
-	ErrZoneSetNameTaken = errors.New("a zone set with that name already exists")
-	ErrZoneSetReadOnly  = errors.New("only your own zone sets can be changed; copy this one to edit it")
+	ErrZoneSetNotFound     = errors.New("that zone set does not exist")
+	ErrZoneSetNameTaken    = errors.New("a zone set with that name already exists")
+	ErrZoneSetReadOnly     = errors.New("only your own zone sets can be changed; copy this one to edit it")
+	ErrZoneSetNotExtracted = errors.New("only an extracted zone set has a shipped default to restore")
+	ErrZoneSetRenamed      = errors.New("an extracted zone set keeps its name; only its zones can be edited")
+	ErrZoneSetNotEdited    = errors.New("that zone set has no edits to restore")
 )
 
 // maxZoneSetNameLen is the longest accepted zone set name, in characters.
@@ -125,7 +130,8 @@ func polygonAreaXY(poly [][2]float64) float64 {
 // ListZoneSets returns zone set summaries (no zones) for one map, or for every map when mapName is
 // ”. origins filters by origin; an empty list is every origin. Ordered by name.
 func (s *Store) ListZoneSets(mapName string, origins []string) ([]models.ZoneSet, error) {
-	q := `SELECT id, name, map, origin, plugin_id, created_at, updated_at FROM zone_sets WHERE 1=1`
+	q := `SELECT id, name, map, origin, plugin_id, created_at, updated_at,
+		EXISTS(SELECT 1 FROM zone_set_overrides o WHERE o.set_id = zone_sets.id) FROM zone_sets WHERE 1=1`
 	var args []any
 	if mapName != "" {
 		q += ` AND map = ?`
@@ -146,7 +152,7 @@ func (s *Store) ListZoneSets(mapName string, origins []string) ([]models.ZoneSet
 	var out []models.ZoneSet
 	for rows.Next() {
 		var z models.ZoneSet
-		if err := rows.Scan(&z.ID, &z.Name, &z.Map, &z.Origin, &z.PluginID, &z.CreatedAt, &z.UpdatedAt); err != nil {
+		if err := rows.Scan(&z.ID, &z.Name, &z.Map, &z.Origin, &z.PluginID, &z.CreatedAt, &z.UpdatedAt, &z.Edited); err != nil {
 			return nil, fmt.Errorf("couldn't list the zone sets: %w", err)
 		}
 		out = append(out, z)
@@ -170,16 +176,22 @@ type zoneQueryer interface {
 
 func getZoneSet(q zoneQueryer, id int64) (models.ZoneSet, error) {
 	var z models.ZoneSet
-	err := q.QueryRow(`SELECT id, name, map, origin, plugin_id, created_at, updated_at FROM zone_sets WHERE id = ?`, id).
-		Scan(&z.ID, &z.Name, &z.Map, &z.Origin, &z.PluginID, &z.CreatedAt, &z.UpdatedAt)
+	err := q.QueryRow(`SELECT id, name, map, origin, plugin_id, created_at, updated_at,
+		EXISTS(SELECT 1 FROM zone_set_overrides o WHERE o.set_id = zone_sets.id) FROM zone_sets WHERE id = ?`, id).
+		Scan(&z.ID, &z.Name, &z.Map, &z.Origin, &z.PluginID, &z.CreatedAt, &z.UpdatedAt, &z.Edited)
 	if errors.Is(err, sql.ErrNoRows) {
 		return models.ZoneSet{}, ErrZoneSetNotFound
 	}
 	if err != nil {
 		return models.ZoneSet{}, fmt.Errorf("couldn't load the zone set: %w", err)
 	}
+	// An edited extracted set reads its override's zones; every other set reads its own.
+	table := "zone_set_zones"
+	if z.Edited {
+		table = "zone_set_override_zones"
+	}
 	rows, err := q.Query(`SELECT name, label, polygon, z_min, z_max, planes, cx, cy, cz
-		FROM zone_set_zones WHERE set_id = ? ORDER BY position`, id)
+		FROM `+table+` WHERE set_id = ? ORDER BY position`, id)
 	if err != nil {
 		return models.ZoneSet{}, fmt.Errorf("couldn't load the zone set's zones: %w", err)
 	}
@@ -231,8 +243,10 @@ func scanZone(row interface{ Scan(...any) error }) (models.Zone, error) {
 }
 
 // SaveUserZoneSet creates a user set (set.ID == 0) or replaces the zones and name of an existing
-// user set (set.ID > 0). The set is validated; a name already held by ANY other set is refused;
-// an extracted or plugin set is read-only (ErrZoneSetReadOnly). Returns the saved set.
+// user set (set.ID > 0). An extracted set (set.ID > 0) is edited in place: its zones are written as
+// its override and its name must stay the same (ErrZoneSetRenamed). The set is validated; a name
+// already held by ANY other set is refused; a plugin set is read-only (ErrZoneSetReadOnly). Returns
+// the saved set.
 func (s *Store) SaveUserZoneSet(set models.ZoneSet) (models.ZoneSet, error) {
 	set, err := ValidateZoneSet(set)
 	if err != nil {
@@ -259,11 +273,23 @@ func (s *Store) SaveUserZoneSet(set models.ZoneSet) (models.ZoneSet, error) {
 		if err != nil {
 			return models.ZoneSet{}, err
 		}
-		if existing.origin != "user" {
+		if existing.origin != "user" && existing.origin != "extracted" {
 			return models.ZoneSet{}, ErrZoneSetReadOnly
 		}
 		if existing.mapName != set.Map {
 			return models.ZoneSet{}, fmt.Errorf("a zone set stays on its map (%s)", existing.mapName)
+		}
+		if existing.origin == "extracted" {
+			if set.Name != existing.name {
+				return models.ZoneSet{}, ErrZoneSetRenamed
+			}
+			if err := writeOverride(tx, set.ID, set.Zones); err != nil {
+				return models.ZoneSet{}, err
+			}
+			if err := tx.Commit(); err != nil {
+				return models.ZoneSet{}, fmt.Errorf("couldn't save the zone set: %w", err)
+			}
+			return s.GetZoneSet(set.ID)
 		}
 		if err := checkNameFree(tx, set.Name, set.ID); err != nil {
 			return models.ZoneSet{}, err
@@ -293,6 +319,46 @@ func (s *Store) CopyZoneSet(id int64, newName string) (models.ZoneSet, error) {
 	src.Origin = "user"
 	src.PluginID = ""
 	return s.SaveUserZoneSet(src)
+}
+
+// RestoreExtractedZoneSet drops an extracted set's edits: the override row and its zones go, and the
+// set reads its shipped zones again. A set with no override is ErrZoneSetNotEdited; a set that is
+// not extracted is ErrZoneSetNotExtracted.
+func (s *Store) RestoreExtractedZoneSet(id int64) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return fmt.Errorf("couldn't restore the zone set: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	existing, err := getOriginMap(tx, id)
+	if err != nil {
+		return err
+	}
+	if existing.origin != "extracted" {
+		return ErrZoneSetNotExtracted
+	}
+	res, err := tx.Exec(`DELETE FROM zone_set_overrides WHERE set_id = ?`, id)
+	if err != nil {
+		return fmt.Errorf("couldn't restore the zone set: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrZoneSetNotEdited
+	}
+	return tx.Commit()
+}
+
+// writeOverride stores zones as the override of extracted set id (creating or replacing it) in the
+// caller's transaction.
+func writeOverride(tx *sql.Tx, id int64, zones []models.Zone) error {
+	now := time.Now()
+	if _, err := tx.Exec(`INSERT INTO zone_set_overrides (set_id, created_at, updated_at) VALUES (?, ?, ?)
+		ON CONFLICT(set_id) DO UPDATE SET updated_at = excluded.updated_at`, id, now, now); err != nil {
+		return fmt.Errorf("couldn't save the zone set: %w", err)
+	}
+	if _, err := tx.Exec(`DELETE FROM zone_set_override_zones WHERE set_id = ?`, id); err != nil {
+		return fmt.Errorf("couldn't save the zones: %w", err)
+	}
+	return insertZoneRows(tx, "zone_set_override_zones", id, zones)
 }
 
 // DeleteZoneSet removes a user set and its zones. The map's selection row (if it named this set)
@@ -365,6 +431,7 @@ func upsertExtractedZoneSetTx(tx *sql.Tx, mapName string, zones []models.Zone) (
 			return 0, fmt.Errorf("couldn't save the extracted zones: %w", err)
 		}
 	}
+	// The shipped zones are replaced; an override (an edit of this set) is left alone.
 	if err := replaceZones(tx, id, zones); err != nil {
 		return 0, err
 	}
@@ -477,6 +544,12 @@ func replaceZones(tx *sql.Tx, setID int64, zones []models.Zone) error {
 	if _, err := tx.Exec(`DELETE FROM zone_set_zones WHERE set_id = ?`, setID); err != nil {
 		return fmt.Errorf("couldn't save the zones: %w", err)
 	}
+	return insertZoneRows(tx, "zone_set_zones", setID, zones)
+}
+
+// insertZoneRows writes zones into table (zone_set_zones or zone_set_override_zones, the same
+// columns) in position order. table is a constant from this package, never user input.
+func insertZoneRows(tx *sql.Tx, table string, setID int64, zones []models.Zone) error {
 	for pos, zn := range zones {
 		poly, err := json.Marshal(zn.Polygon)
 		if err != nil {
@@ -505,7 +578,7 @@ func replaceZones(tx *sql.Tx, setID int64, zones []models.Zone) error {
 		if label == "" {
 			label = zn.Name
 		}
-		if _, err := tx.Exec(`INSERT INTO zone_set_zones
+		if _, err := tx.Exec(`INSERT INTO `+table+`
 			(set_id, position, name, label, polygon, z_min, z_max, planes, cx, cy, cz)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			setID, pos, zn.Name, label, string(poly), zmin, zmax, planes, cx, cy, cz); err != nil {

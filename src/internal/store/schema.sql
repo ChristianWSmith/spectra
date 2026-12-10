@@ -3136,6 +3136,34 @@ CREATE TABLE IF NOT EXISTS zone_set_zones (
 	PRIMARY KEY (set_id, position)
 );
 
+-- The in-place edits of an EXTRACTED zone set (owner ruling: builtins are overridden in place, so
+-- extracted sets are too). One row per extracted set the user has saved; its zones live in
+-- zone_set_override_zones and REPLACE the shipped zones of zone_set_zones wherever the set is read
+-- (the set keeps its id and origin 'extracted'). Restore default deletes the row. Re-extraction
+-- replaces zone_set_zones and leaves the override alone: the edit keeps winning and is not flagged.
+CREATE TABLE IF NOT EXISTS zone_set_overrides (
+	set_id INTEGER PRIMARY KEY REFERENCES zone_sets(id) ON DELETE CASCADE,
+	created_at DATETIME NOT NULL,
+	updated_at DATETIME NOT NULL
+);
+
+-- The override's zones, in position order (the same columns as zone_set_zones). Deleting the
+-- override deletes them (ON DELETE CASCADE).
+CREATE TABLE IF NOT EXISTS zone_set_override_zones (
+	set_id INTEGER NOT NULL REFERENCES zone_set_overrides(set_id) ON DELETE CASCADE,
+	position INTEGER NOT NULL,
+	name TEXT NOT NULL,
+	label TEXT NOT NULL,
+	polygon TEXT NOT NULL,
+	z_min REAL,
+	z_max REAL,
+	planes TEXT,
+	cx REAL,
+	cy REAL,
+	cz REAL,
+	PRIMARY KEY (set_id, position)
+);
+
 -- The zone set each map uses: one row per map, chosen by "use as my zone set". Absence of a
 -- row means the map's extracted set when one exists, else no zones. Deleting the chosen set
 -- deletes the row (ON DELETE CASCADE), so the map falls back.

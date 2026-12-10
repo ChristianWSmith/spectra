@@ -72,6 +72,11 @@ func (s *ZoneService) CopyZoneSet(id int64, name string) (models.ZoneSet, error)
 	return s.st.CopyZoneSet(id, name)
 }
 
+// RestoreZoneSet drops an extracted set's edits, so the set reads its shipped zones again.
+func (s *ZoneService) RestoreZoneSet(id int64) error {
+	return s.st.RestoreExtractedZoneSet(id)
+}
+
 // DeleteZoneSet removes a user zone set. A map that used it falls back to its extracted set.
 func (s *ZoneService) DeleteZoneSet(id int64) error {
 	return s.st.DeleteZoneSet(id)

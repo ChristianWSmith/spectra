@@ -576,7 +576,13 @@ func serveMapManifest(st *store.Store, w http.ResponseWriter, r *http.Request, m
 		return
 	}
 	if len(sets) > 0 {
-		zones = sets[0].Zones
+		// The extracted set with its zones (an edited set serves its override).
+		set, err := st.GetZoneSet(sets[0].ID)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		zones = set.Zones
 	}
 	doc, err := mappack.ManifestJSON(pack, zones)
 	if err != nil {
