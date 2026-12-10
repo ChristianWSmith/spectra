@@ -31,6 +31,17 @@ func TestRefreshZoneLinksForRead(t *testing.T) {
 		{"the throw log's shape: join on the row, filter on the match",
 			`SELECT tz.zone FROM utility_events u LEFT JOIN event_zones tz ON tz.match_id = u.match_id AND tz.role = 'throw' WHERE u.match_id = 42`,
 			[]int64{42}},
+		// The idiomatic join shape: the filter compares the matches table's
+		// own primary key through its alias, never the words `match_id`.
+		{"a join filtered on the matches primary key",
+			`SELECT z.zone FROM event_zones z JOIN matches m ON m.id = z.match_id WHERE m.id = 42`,
+			[]int64{42}},
+		{"the matches table qualified by its own name",
+			`SELECT z.zone FROM event_zones z JOIN matches ON matches.id = z.match_id WHERE matches.id = 7`,
+			[]int64{7}},
+		{"a bare id with matches in the FROM list",
+			`SELECT z.zone FROM matches, event_zones z WHERE id = 5`,
+			[]int64{5}},
 		{"an in list, deduplicated", `SELECT zone FROM event_zones WHERE match_id IN (7, 9, 7)`, []int64{7, 9}},
 		{"a quoted table name", `SELECT zone FROM "event_zones" WHERE match_id = 3`, []int64{3}},
 		{"a library-wide read", `SELECT zone FROM event_zones`, nil},
@@ -38,6 +49,16 @@ func TestRefreshZoneLinksForRead(t *testing.T) {
 		{"another table", `SELECT kind FROM events WHERE match_id = 42`, nil},
 		{"the table name as data", `SELECT 'event_zones' FROM events WHERE match_id = 42`, nil},
 		{"text the lexer cannot read", `SELECT zone FROM event_zones WHERE '`, nil},
+		// KNOWN MISSES, deliberate: detection is token-level (no SQL parsing),
+		// so a filter the tokens cannot read names no match and the read takes
+		// the linkages as stored. Each row pins one shape that stays unseen —
+		// a future change to any of these is a change to this limitation.
+		{"a BETWEEN range", `SELECT zone FROM event_zones WHERE match_id BETWEEN 40 AND 44`, nil},
+		{"an inequality", `SELECT zone FROM event_zones WHERE match_id <> 42`, nil},
+		{"an equality to a subquery", `SELECT zone FROM event_zones WHERE match_id = (SELECT 42)`, nil},
+		{"a parenthesized column", `SELECT zone FROM event_zones WHERE (match_id) = 42`, nil},
+		{"a fractional literal", `SELECT zone FROM event_zones WHERE match_id = 5.0`, nil},
+		{"a signed literal", `SELECT zone FROM event_zones WHERE match_id = +5`, nil},
 	}
 	for _, tc := range cases {
 		refreshed = nil

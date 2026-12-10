@@ -86,16 +86,16 @@ func (s *Store) ReplacePluginZoneSets(pluginID string, sets []models.ZoneSet) er
 	}
 	// Every map the bundle can change — the maps its sets are on now and the maps
 	// the new bundle puts them on — captured before the write (zoneSetChanged's contract).
-	maps := map[string]string{}
+	maps := map[string]zoneSetSnapshot{}
 	capture := func(mapName string) error {
 		if _, seen := maps[mapName]; seen {
 			return nil
 		}
-		h, err := effectiveZoneSetHash(tx, mapName)
+		sn, err := captureZoneSetSnapshot(tx, mapName)
 		if err != nil {
 			return err
 		}
-		maps[mapName] = h
+		maps[mapName] = sn
 		return nil
 	}
 	for _, o := range held {
@@ -163,13 +163,13 @@ func (s *Store) DeletePluginZoneSets(pluginID string) error {
 	if err != nil {
 		return err
 	}
-	before := map[string]string{}
+	before := map[string]zoneSetSnapshot{}
 	for _, mapName := range maps {
-		h, err := effectiveZoneSetHash(tx, mapName)
+		sn, err := captureZoneSetSnapshot(tx, mapName)
 		if err != nil {
 			return err
 		}
-		before[mapName] = h
+		before[mapName] = sn
 	}
 	if _, err := tx.Exec(`DELETE FROM zone_sets WHERE origin = 'plugin' AND plugin_id = ?`, scrub(pluginID)); err != nil {
 		return fmt.Errorf("couldn't remove the plugin's zone sets: %w", err)

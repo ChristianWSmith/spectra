@@ -417,6 +417,95 @@ func TestSaveUserZoneSetMovesOnlyEmptySet(t *testing.T) {
 	}
 }
 
+// TestZoneSetHashAgreesWithTheLoadedSet pins the two entry points of the zone
+// content hash: EffectiveZoneSetHash (what the write hook compares) and
+// ZoneSetZonesHash over the loaded set (what analytics stores as a match's
+// fingerprint) return the same value for the same map state — if they ever
+// disagree, a stored fingerprint never matches again and every read re-links
+// forever. The states walk the set lifecycle (none → extracted → edited
+// override → restored → selected user set → cleared) and each real content
+// change must MOVE the hash, so the agreement is not vacuous.
+func TestZoneSetHashAgreesWithTheLoadedSet(t *testing.T) {
+	s := openMem(t)
+	agree := func(t *testing.T, mapName, wantMovedFrom string) string {
+		t.Helper()
+		eff, err := s.EffectiveZoneSetHash(mapName)
+		if err != nil {
+			t.Fatalf("EffectiveZoneSetHash: %v", err)
+		}
+		id, ok, err := activeZoneSetID(s.db, mapName)
+		if err != nil {
+			t.Fatalf("activeZoneSetID: %v", err)
+		}
+		var zones []models.Zone
+		if ok {
+			set, err := s.GetZoneSet(id)
+			if err != nil {
+				t.Fatalf("GetZoneSet: %v", err)
+			}
+			zones = set.Zones
+		}
+		loaded, err := ZoneSetZonesHash(zones)
+		if err != nil {
+			t.Fatalf("ZoneSetZonesHash: %v", err)
+		}
+		if loaded != eff {
+			t.Fatalf("ZoneSetZonesHash(loaded set) = %q, EffectiveZoneSetHash = %q — the two entry points disagree for %s", loaded, eff, mapName)
+		}
+		if wantMovedFrom != "" && eff == wantMovedFrom {
+			t.Fatalf("the hash did not move after a real content change on %s (both spellings read %q)", mapName, eff)
+		}
+		return eff
+	}
+
+	// No set at all: the empty content.
+	none := agree(t, "de_mirage", "")
+	// The first extraction.
+	ext, err := s.UpsertExtractedZoneSet("de_mirage", []models.Zone{squareZone("E")})
+	if err != nil {
+		t.Fatalf("UpsertExtractedZoneSet: %v", err)
+	}
+	extracted := agree(t, "de_mirage", none)
+	// An edit of the extracted set: the override replaces the shipped zones.
+	set, err := s.GetZoneSet(ext)
+	if err != nil {
+		t.Fatalf("GetZoneSet: %v", err)
+	}
+	if _, err := s.SaveUserZoneSet(models.ZoneSet{
+		ID: set.ID, Name: set.Name, Map: set.Map, Zones: []models.Zone{squareZone("O")},
+	}); err != nil {
+		t.Fatalf("edit the extracted set: %v", err)
+	}
+	agree(t, "de_mirage", extracted)
+	// The restore returns to the shipped content — same hash as before the edit.
+	if err := s.RestoreExtractedZoneSet(ext); err != nil {
+		t.Fatalf("RestoreExtractedZoneSet: %v", err)
+	}
+	restored := agree(t, "de_mirage", "")
+	if restored != extracted {
+		t.Fatalf("restore hash = %q, want the shipped %q", restored, extracted)
+	}
+	// Selecting a user set moves the effective content.
+	mine, err := s.SaveUserZoneSet(models.ZoneSet{
+		Name: "mine", Map: "de_mirage", Zones: []models.Zone{squareZone("M")},
+	})
+	if err != nil {
+		t.Fatalf("SaveUserZoneSet: %v", err)
+	}
+	if err := s.SetActiveZoneSet("de_mirage", mine.ID); err != nil {
+		t.Fatalf("SetActiveZoneSet: %v", err)
+	}
+	agree(t, "de_mirage", restored)
+	// Clearing the selection falls back to the extracted content.
+	if err := s.ClearActiveZoneSet("de_mirage"); err != nil {
+		t.Fatalf("ClearActiveZoneSet: %v", err)
+	}
+	back := agree(t, "de_mirage", "")
+	if back != extracted {
+		t.Fatalf("hash after clearing = %q, want the shipped %q", back, extracted)
+	}
+}
+
 // zoneWriteCase is ONE write path into zoneSetChanged: build creates its world
 // (the map, its match, the sets and selections) and returns the write under
 // test. changed says whether that write changes the map's effective zone set.
@@ -427,13 +516,17 @@ type zoneWriteCase struct {
 }
 
 // TestZoneSetWriteHookAcrossWritePaths pins every write path that reaches
-// zoneSetChanged with a captured `before` hash — restore, delete, clear-active,
+// zoneSetChanged with a captured `before` snapshot — restore, delete, clear-active,
 // copy, a map move, a plugin's bundle replace and a plugin's removal (save,
-// select and re-extraction have their own tests). For each: a write that
+// select and re-extraction have their own tests; the first extraction and a
+// re-extraction with changed content are pinned here too). For each: a write that
 // changes the map's effective zone set drops that map's fingerprint and bumps
-// the metrics that read zones, and a write that leaves the content equal does
-// neither. A path whose `before` were captured after its write would show up
-// here as a spurious bump (or a surviving fingerprint).
+// the metrics that read zones, and a write that leaves the effective content
+// equal does neither TO THAT METRIC (a definition-only write still bumps the
+// definition readers — the split pinned by
+// TestZoneSetDefinitionWriteMarksDefinitionReadersBehind). A path whose
+// `before` were captured after its write would show up here as a spurious bump
+// (or a surviving fingerprint).
 func TestZoneSetWriteHookAcrossWritePaths(t *testing.T) {
 	// The standard world: a ready match on mapName and that map's extracted
 	// set (the fallback every case falls back to).
@@ -609,8 +702,10 @@ func TestZoneSetWriteHookAcrossWritePaths(t *testing.T) {
 		{
 			// A copy adds a set nobody selects, so it cannot change any map's
 			// effective content — there is no content-changing variant. What
-			// the pin buys is that it marks NOTHING: a `before` captured after
-			// the insert would surface here as a spurious bump.
+			// the pin buys is that it marks NOTHING HERE: a `before` captured
+			// after the insert would surface as a spurious fingerprint drop or
+			// bump of the linkage readers (the definition readers do move —
+			// pinned in TestZoneSetDefinitionWriteMarksDefinitionReadersBehind).
 			name:    "copy of a set",
 			changed: false,
 			build: func(t *testing.T, s *Store) (string, int64, func()) {
@@ -618,6 +713,38 @@ func TestZoneSetWriteHookAcrossWritePaths(t *testing.T) {
 				return "de_mirage", id, func() {
 					if _, err := s.CopyZoneSet(setID, "the copy"); err != nil {
 						t.Fatalf("CopyZoneSet: %v", err)
+					}
+				}
+			},
+		},
+		{
+			// A re-extraction whose content actually differs: the map's
+			// effective set moves (the fallback's zones change), so the
+			// fingerprint goes and the linkage readers bump. Pins the `before`
+			// capture against a SECOND write to the same set in one session.
+			name:    "re-extraction with changed zones",
+			changed: true,
+			build: func(t *testing.T, s *Store) (string, int64, func()) {
+				id := seed(t, s, "de_mirage")
+				return "de_mirage", id, func() {
+					if _, err := s.UpsertExtractedZoneSet("de_mirage", []models.Zone{squareZone("X")}); err != nil {
+						t.Fatalf("re-extract: %v", err)
+					}
+				}
+			},
+		},
+		{
+			// The FIRST extraction of a map: the fingerprint goes from the
+			// empty content (no set at all — every match's linkages stored
+			// against it, all NULL) to the new set's hash, so the drop is what
+			// re-links those all-NULL rows.
+			name:    "first extraction",
+			changed: true,
+			build: func(t *testing.T, s *Store) (string, int64, func()) {
+				id := saveZoneMapMatch(t, s, "de_mirage", "sha-zone-first-extraction")
+				return "de_mirage", id, func() {
+					if _, err := s.UpsertExtractedZoneSet("de_mirage", []models.Zone{squareZone("E")}); err != nil {
+						t.Fatalf("extract: %v", err)
 					}
 				}
 			},
@@ -742,5 +869,99 @@ func TestZoneSetWriteHookAcrossWritePaths(t *testing.T) {
 				t.Fatalf("zone metric version = %d, want %d (the write changed nothing)", v, before)
 			}
 		})
+	}
+}
+
+// TestZoneSetDefinitionWriteMarksDefinitionReadersBehind pins the metric half of
+// zoneSetChanged when NO map's effective set moves: a
+// definition-only write — here, saving an unselected user set with new zones —
+// marks the metrics reading the five definition tables behind, while a metric
+// reading only the linkages (event_zones) is untouched (its linkages still
+// resolve against the same effective set) and the map's fingerprint survives
+// (nothing re-links). A content-identical re-extraction marks nothing at all,
+// definition readers included: both hashes are content hashes, timestamps
+// outside them.
+func TestZoneSetDefinitionWriteMarksDefinitionReadersBehind(t *testing.T) {
+	s := openMem(t)
+	matchID := saveZoneMapMatch(t, s, "de_mirage", "sha-zone-definition-write")
+	if _, err := s.UpsertExtractedZoneSet("de_mirage", []models.Zone{squareZone("E")}); err != nil {
+		t.Fatalf("extract: %v", err)
+	}
+	extID := func() int64 {
+		sets, err := s.ListZoneSets("de_mirage", []string{"extracted"})
+		if err != nil || len(sets) != 1 {
+			t.Fatalf("extracted set = %v, %v", sets, err)
+		}
+		return sets[0].ID
+	}()
+	// Seed the map's fingerprint beside a linkage, the write-path table's shape.
+	hash, err := s.EffectiveZoneSetHash("de_mirage")
+	if err != nil {
+		t.Fatalf("EffectiveZoneSetHash: %v", err)
+	}
+	linkage := []models.EventZone{{
+		Src: models.EventZoneSrcEvent, Seq: 0, Role: models.EventZoneRoleAttacker,
+		Zone: "seed", ZoneKey: 0,
+	}}
+	if err := s.ReplaceEventZones(matchID, linkage, hash); err != nil {
+		t.Fatalf("ReplaceEventZones: %v", err)
+	}
+	defZones := saveZoneReadMetric(t, s, "definition_zone_set_zones", "zone_set_zones")
+	defSelection := saveZoneReadMetric(t, s, "definition_map_zone_selection", "map_zone_selection")
+	linkages := saveZoneReadMetric(t, s, "definition_event_zones", "event_zones")
+	all := []models.MetricRow{defZones, defSelection, linkages}
+	versions := func() []int {
+		out := make([]int, len(all))
+		for i, m := range all {
+			out[i] = metricVersion(t, s, m.ID)
+		}
+		return out
+	}
+	before := versions()
+
+	// The definition-only write: a NEW set on the map, never selected. The
+	// effective set is untouched (the map still resolves against its extracted
+	// fallback); the definition rows are not.
+	if _, err := s.SaveUserZoneSet(models.ZoneSet{
+		Name: "unselected", Map: "de_mirage", Zones: []models.Zone{squareZone("U")},
+	}); err != nil {
+		t.Fatalf("SaveUserZoneSet: %v", err)
+	}
+	after := versions()
+	for i := range all[:2] {
+		if after[i] <= before[i] {
+			t.Errorf("%s version = %d, want a bump past %d (a definition write must mark its readers behind)",
+				all[i].Name, after[i], before[i])
+		}
+	}
+	if after[2] != before[2] {
+		t.Errorf("event_zones metric version = %d, want %d (a definition-only write must not touch the linkage readers)",
+			after[2], before[2])
+	}
+	if got, ok, err := s.ZoneScanHash(matchID); err != nil || !ok || got != hash {
+		t.Errorf("fingerprint after a definition-only write = (%q, %v, %v), want the seeded %q (nothing re-links)",
+			got, ok, err, hash)
+	}
+
+	// A content-identical re-extraction: same zones, same name — no definition
+	// content moves, so nothing moves.
+	before = versions()
+	ext, err := s.GetZoneSet(extID)
+	if err != nil {
+		t.Fatalf("GetZoneSet: %v", err)
+	}
+	if _, err := s.UpsertExtractedZoneSet("de_mirage", ext.Zones); err != nil {
+		t.Fatalf("re-extract: %v", err)
+	}
+	after = versions()
+	for i := range after {
+		if after[i] != before[i] {
+			t.Errorf("%s version = %d, want %d (a content-identical re-extraction marks nothing behind)",
+				all[i].Name, after[i], before[i])
+		}
+	}
+	if got, ok, err := s.ZoneScanHash(matchID); err != nil || !ok || got != hash {
+		t.Errorf("fingerprint after a content-identical re-extraction = (%q, %v, %v), want the seeded %q",
+			got, ok, err, hash)
 	}
 }
