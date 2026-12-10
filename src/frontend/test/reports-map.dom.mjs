@@ -2,15 +2,17 @@ import './compile-worker-node.mjs';
 // jsdom driver for the map view's Reports tab: MapPanel's tab strip and the
 // builtin Reports component mounted over the MAP scope (builtins/map +
 // builtins/reports).
-//   A. the tab strip lists Overview, XvY, Heatmaps and Reports, in that
-//      order, and the Reports tab is the last one;
+//   A. the tab strip lists Overview, Economy, XvY, Positioning and Reports,
+//      in that order, and the Reports tab is the last one;
 //   B. the Reports tab offers ONLY map templates (a match or career
 //      template never reaches the map page), names the page's map as its
 //      target, and gates Save on that target;
 //   C. Save renders against the page's map — renderReport takes the map
 //      name as its fourth argument — and lands the Markdown file;
 //   D. the map tab's selection restores under its OWN view-state key and
-//      never writes the match Reports' saved pick.
+//      never writes the match Reports' saved pick;
+//   E. the tab pick itself survives an unmount and a remount (the map's
+//      record in the view registry, keyed by the map).
 //
 // jsdom is a declared devDependency of frontend/ — a plain `npm ci`
 // there provides it (never `npm i --no-save`). From frontend/ run:
@@ -97,11 +99,11 @@ async function mountMap() {
 viewstate.resetViewState();
 const r = await mountMap();
 
-console.log('A. the tab strip lists Overview, Economy, XvY, Heatmaps and Reports, in that order');
+console.log('A. the tab strip lists Overview, Economy, XvY, Positioning and Reports, in that order');
 {
   const labels = tabs(r);
   check('the five tabs render in the view order',
-    JSON.stringify(labels) === JSON.stringify(['Overview', 'Economy', 'XvY', 'Heatmaps', 'Reports']),
+    JSON.stringify(labels) === JSON.stringify(['Overview', 'Economy', 'XvY', 'Positioning', 'Reports']),
     JSON.stringify(labels));
   check('Reports is the last tab', labels.at(-1) === 'Reports', JSON.stringify(labels));
   check('Overview is the tab shown first',
@@ -153,6 +155,20 @@ console.log('D. the selection restores under the map key and never writes the ma
   check('the match Reports key is untouched',
     viewstate.seed('reports', { tplId: '', steamId: '' }).tplId === '',
     JSON.stringify(viewstate.seed('reports', { tplId: '', steamId: '' })));
+}
+
+console.log('E. the tab pick survives an unmount and a remount (the map record in the view registry)');
+{
+  click(tabButton(r, 'XvY'));
+  await settle(120);
+  // A fresh mount of the same map's page — the leave-and-return case a fresh
+  // mount would otherwise reset (the pick is the registry's, not the mount's).
+  const r2 = await mountMap();
+  const active = () => r2.querySelector('[role="tab"].active')?.textContent.trim();
+  check('the XvY tab is the shown one after the remount', active() === 'XvY', String(active()));
+  check('the map record names the picked tab under the map key',
+    viewstate.seed('map:de_mirage:tabs', { tab: 'overview' }).tab === 'xvy',
+    JSON.stringify(viewstate.seed('map:de_mirage:tabs', { tab: 'overview' })));
 }
 
 await unmount(inst);

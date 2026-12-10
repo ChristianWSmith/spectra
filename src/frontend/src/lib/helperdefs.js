@@ -353,7 +353,7 @@ export { latestOnly, loadForMatch, loadThen, whileCurrent } from './current.js';
 export { progressive } from './progressive.js';
 export { errText } from './services.js';
 export { listedPlayers } from './players.js';
-export { matchKey, matchRecord, remember, seed } from './viewstate.svelte.js';
+export { matchKey, mapKey, matchRecord, playerKey, remember, seed } from './viewstate.svelte.js';
 export { DEFAULT_CARDS, composedSequence, inSequence, isRawId, rawItems, sigmaOf } from './metricorder.js';
 export { cellValue, liveMetricState, metricPresentation, metricStateTitle, metricStateWord } from './metricstate.js';
 export { liveMetrics } from './metricslive.svelte.js';

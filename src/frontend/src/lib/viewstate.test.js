@@ -1,7 +1,8 @@
 // Tests for lib/viewstate.svelte.js — THE process-scoped view-state
 // registry: seed-over-defaults (with the whitelist + shape gate),
 // remember/restore round-trips, resetViewState() as the cross-test
-// isolation hook, matchKey()'s cross-match isolation, and the PURE
+// isolation hook, the entity-scoped key builders' (matchKey, mapKey,
+// playerKey) cross-entity isolation, and the PURE
 // navigation arbiter arbitrate(prev, route) → next (the keepalive.js
 // discipline: same inputs → same output, no hidden globals).
 // Run: node --test src/lib/viewstate.test.js   (from frontend/)
@@ -17,6 +18,8 @@ import {
   remember,
   resetViewState,
   matchKey,
+  mapKey,
+  playerKey,
   arbitrate,
   captureScroll,
   scrollTopFor,
@@ -149,6 +152,42 @@ test('matchKey: THE match-scoped key — match A never seeds into match B', () =
   });
   // A different view under the same match does not share either.
   assert.equal(seed(matchKey('combat', 5), { engKind: '' }).engKind, '');
+});
+
+test('mapKey / playerKey: the entity-scoped keys — one entity never seeds into another', () => {
+  resetViewState();
+  // The shapes are the contract (stable across runs — a change here is a change
+  // to every stored key), the twin of matchKey's above.
+  assert.equal(mapKey('tabs', 'de_mirage'), 'map:de_mirage:tabs');
+  assert.equal(playerKey('subtabs', '76561198000000001'), 'player:76561198000000001:subtabs');
+
+  // The map page's tab record (MapPanel: `{ tab }`) round-trips under its map's key.
+  remember(mapKey('tabs', 'de_mirage'), { tab: 'positioning' });
+  assert.equal(seed(mapKey('tabs', 'de_mirage'), { tab: 'overview' }).tab, 'positioning');
+  // Another map seeds its own default — the foreign pick is unreachable under its key.
+  assert.equal(seed(mapKey('tabs', 'de_inferno'), { tab: 'overview' }).tab, 'overview');
+
+  // A profile's sub-tab record (ProfileView: one field per top tab) round-trips under
+  // its player's key, and each tab's seed whitelists only its own field.
+  remember(playerKey('subtabs', '76561198000000001'), { aim: 'weapons', matches: 'maps' });
+  assert.deepEqual(seed(playerKey('subtabs', '76561198000000001'), { aim: '', matches: '' }), {
+    aim: 'weapons',
+    matches: 'maps',
+  });
+  assert.equal(seed(playerKey('subtabs', '76561198000000001'), { combat: '' }).combat, '');
+  // Another player's record never surfaces under this player's key.
+  assert.deepEqual(seed(playerKey('subtabs', '76561198000000002'), { aim: '', matches: '' }), {
+    aim: '',
+    matches: '',
+  });
+
+  // resetViewState clears both (the isolation hook every jsdom driver pins).
+  resetViewState();
+  assert.equal(seed(mapKey('tabs', 'de_mirage'), { tab: 'overview' }).tab, 'overview');
+  assert.deepEqual(seed(playerKey('subtabs', '76561198000000001'), { aim: '', matches: '' }), {
+    aim: '',
+    matches: '',
+  });
 });
 
 test('arbitrate: boot and missing inputs → null (nothing to restore, nothing touched)', () => {

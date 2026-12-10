@@ -303,6 +303,13 @@ const { mount, unmount } = await import('svelte');
 const profilesMod = await import(pathToFileURL(join(dir, 'profiles-bundle.js')).href);
 const profileMod = await import(pathToFileURL(join(dir, 'playerprofile-bundle.js')).href);
 
+// The bundled graph's own view-state registry (bundleSvelte hands the same
+// cached copy the panels import), so a driver reset reaches the records the
+// profile's sub-tab picks are kept in. Setup resets it: the pins below assert
+// default first sub-tabs wherever a fresh mount is the subject.
+const viewstate = await import(fileURL(bundleSvelte(resolve('src/lib/viewstate.svelte.js'))));
+viewstate.resetViewState();
+
 const sleep = (ms = 40) => new Promise((r) => setTimeout(r, ms));
 
 let failures = 0;
@@ -1546,6 +1553,19 @@ console.log('N. the split tables render fresh numbers beside dashes for behind/p
     headingsOf(matchesTarget).includes('Maps'),
     JSON.stringify(headingsOf(matchesTarget)),
   );
+  // The pick is the view registry's record under the player's key, not the
+  // mount's state: a fresh mount of this player's profile opens the matches
+  // tab on the pick it remembers.
+  const pickedTarget = document.createElement('div');
+  document.body.appendChild(pickedTarget);
+  mount(profileMod.default, { target: pickedTarget, props: { steamId: '76561198000000001', nav: () => {}, query: { tab: 'matches' } } });
+  await sleep(140);
+  check(
+    'matches: a fresh mount restores the remembered Maps sub-tab (the registry, not the mount)',
+    headingsOf(pickedTarget).includes('Maps'),
+    JSON.stringify(headingsOf(pickedTarget)),
+  );
+  document.body.removeChild(pickedTarget);
   const maps = [...matchesTarget.querySelectorAll('section')].find((s) => (s.querySelector('h2')?.textContent || '').includes('Maps'))?.querySelector('table');
   const mapsCell = maps?.querySelector('tbody tr td');
   check(
@@ -1759,6 +1779,10 @@ console.log('M2. PlayerProfile: the sub-tab panels pre-mount hidden after their 
   const FIRST = ['aim/encounters', 'combat/openings', 'playstyle/teammates', 'matches/matches'];
   stubPlayerMetrics();
   invalidate();
+  // Section N's sub-tab clicks are recorded in the registry (the pick a fresh
+  // mount restores above); M2 pins each tab's DEFAULT first sub-tab, so the
+  // picks are dropped first — resetViewState is the drivers' isolation hook.
+  viewstate.resetViewState();
   const host = document.createElement('div');
   document.body.appendChild(host);
   const t0 = Date.now();

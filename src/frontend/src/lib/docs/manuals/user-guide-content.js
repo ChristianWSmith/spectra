@@ -442,7 +442,8 @@ Click a row to open that player's profile. Each row shows the player's profile p
 
 A profile opens with a back button, the player's name and Steam ID, and a search box to jump to someone else. A row
 of tabs sits below the header: **Overview · Aim · Utility · Positioning · Combat · Economy · Others · Matches · Reports**.
-Each tab shows its own panels, and the address records the tab you are on.
+Each tab shows its own panels, and the address records the tab you are on. Tabs with more than one panel have
+sub-tabs in a row under the tab; each tab remembers its own sub-tab for the player while the app is open.
 
 The scope controls above the panels pick the matches the Trend panel uses: the last 10, 30, 50 or 100 matches, or
 all of them; a map; and a side (both, T or CT). **Clear all** resets them.
@@ -507,9 +508,11 @@ map as a square tile, four to a row, with the last row centred: its logo when Sp
 install (the name alone when it has not), its name, and its match and round counts.
 
 A map page opens with a back button to the list, then the map's logo and name, and the tabs **Overview**, **Economy**,
-**XvY**, **Heatmaps** and **Reports**. Every statistic on the page pools the ready matches on that map across your library, and each
+**XvY**, **Positioning** and **Reports**. Every statistic on the page pools the ready matches on that map across your library, and each
 card shows the rounds (or plants) it is drawn from beside its value. A percent ring draws its share on the 0 to 100
 scale, and the CT and T rings are coloured in the CT and T colours.
+
+The page remembers the tab you are on while the app is open.
 
 **Overview** and **Economy** are tabs of cards, each row of cards under its own centred heading.
 
@@ -534,9 +537,9 @@ the rounds CT won from that state, with the rounds that reached it, and the cell
 the CT colour (100%). A round reaches a state at the freeze end and after each kill. The grid has no 0 CT column, since
 the last CT death always ends the round as a T win.
 
-**Heatmaps** draws the map's raster over those matches. Pick the side and the kind of event. A drag on the radar (or a
-click on a cell) lists the events inside that region across the matches, with the same table as the Positioning
-selection list: a **Replay** button per row, the match as the two teams and their score, the round, the players, the
+**Positioning** draws the map's raster over those matches. Pick the side and the kind of event. A drag on the radar (or a
+click on a cell) lists the events inside that region across the matches, with the same table the **Positioning** tab of a
+match shows: a **Replay** button per row, the match as the two teams and their score, the round, the players, the
 weapon or grenade, the place and its zone. The list pages through the selection and says how many rows it holds in
 all.
 
