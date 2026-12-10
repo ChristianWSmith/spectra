@@ -138,7 +138,12 @@ const EXPECTED = {
   // bottom 264px / z-index 45, and the cover 40 < pill 45 < probe 50 <
   // dialogs 60 ladder). StatusChip became App's first real component
   // (compiled into the harness as a leaf) — no check of A–H moved.
-  'app-dock.dom.mjs': 97,
+  // app-dock 97 → 131 (2026-12-10, the pre-warm set): the measured count —
+  // +4 is the new warm-set section (one pane per WARM_VIEWS entry, every warm
+  // pane hidden while the route is a match, and the Maps directory's and the
+  // Zone sets editor's stubs each mounting exactly once); the rest of the gap
+  // is drift other waves left unpinned, so 131 is an observation, not 97 + 4.
+  'app-dock.dom.mjs': 131,
   // builder 72 → 95 (2026-11-14, metrics UI-A + B): UI-A rewrote the
   // filter/editor sections (72 → 91 with section J at its base 16) and
   // UI-B reworked section J 16 → 20 (pins-only list, help line + empty
