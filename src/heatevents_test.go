@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/ChristianWSmith/spectra/internal/analytics"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
@@ -401,5 +402,92 @@ func TestHeatEventsStoredGrenadeLinkWins(t *testing.T) {
 	}
 	if got.Rows[0].ThrowTick != 102 {
 		t.Fatalf("throw tick = %d, want 102 from the stored link", got.Rows[0].ThrowTick)
+	}
+}
+
+// heatEventZoneSquares is one disjoint square per point a fixture row plots, so the label a row
+// carries names the ROLE its zone was read under rather than merely a point's neighbourhood.
+func heatEventZoneSquares() []models.Zone {
+	sq := func(label string, c float64) models.Zone {
+		return models.Zone{Name: label, Label: label, Polygon: [][2]float64{
+			{c - 5, c - 5}, {c + 5, c - 5}, {c + 5, c + 5}, {c - 5, c + 5},
+		}}
+	}
+	return []models.Zone{
+		sq("kill-attacker", 100),
+		sq("kill-victim", 50),
+		sq("damage-victim", 150),
+		sq("throw-origin", 250),
+		sq("blast", 350),
+	}
+}
+
+// TestHeatEventsCarryStoredZones: a row's zone is the stored linkage of the role it plots
+// (heatZoneRole) — the attacker's position on a kill, the victim's on damage, and a grenade
+// row's own point plus its paired grenade event's side. The read refreshes the linkage first
+// (store.RefreshZoneLinks, the seam main wires to analytics.EnsureZoneLinks), so a match
+// stored before any zone existed resolves against the map's current set instead of showing
+// nothing.
+func TestHeatEventsCarryStoredZones(t *testing.T) {
+	st, err := store.Open(t.TempDir() + "/heatzones.db")
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	id := seedCareerMatch(t, st, "ev-zones", []models.Event{
+		{Tick: 100, Round: 1, Kind: models.EventKill, Attacker: "100", Victim: "200", Weapon: "AK-47",
+			PosX: pf(50), PosY: pf(50), PosZ: pf(5), AttackerPosX: pf(100), AttackerPosY: pf(100), AttackerPosZ: pf(10)},
+		{Tick: 200, Round: 1, Kind: models.EventDamage, Attacker: "100", Victim: "200", Weapon: "AK-47", Dmg: 30,
+			PosX: pf(150), PosY: pf(150), PosZ: pf(5)},
+		{Tick: 300, Round: 1, Kind: models.EventGrenadeThrow, Attacker: "100", Weapon: "Smoke Grenade",
+			PosX: pf(250), PosY: pf(250), PosZ: pf(20), DetailJSON: `{"entity":7}`},
+		{Tick: 330, Round: 1, Kind: models.EventGrenade, Attacker: "100", Weapon: "Smoke Grenade",
+			PosX: pf(350), PosY: pf(350), PosZ: pf(5), DetailJSON: `{"entity":7}`},
+	})
+	st.SetZoneLinkRefresh(func(mid int64) error {
+		_, err := analytics.EnsureZoneLinks(st, mid)
+		return err
+	})
+	if _, err := st.UpsertExtractedZoneSet("de_test", heatEventZoneSquares()); err != nil {
+		t.Fatalf("zone set: %v", err)
+	}
+	filter := HeatmapFilter{RoundFrom: -1, RoundTo: -1}
+	huge := HeatmapBBox{MinX: -1e9, MinY: -1e9, MaxX: 1e9, MaxY: 1e9}
+	list := func(kind string) []HeatmapEventRow {
+		t.Helper()
+		got, err := heatEventList(st, []int64{id}, kind, filter, huge, 100, 0)
+		if err != nil {
+			t.Fatalf("%s: %v", kind, err)
+		}
+		return got.Rows
+	}
+	one := func(kind string) HeatmapEventRow {
+		t.Helper()
+		rows := list(kind)
+		if len(rows) != 1 {
+			t.Fatalf("%s rows = %d, want 1", kind, len(rows))
+		}
+		return rows[0]
+	}
+	// The kill plots the ATTACKER's position; the same event as a death plots the VICTIM's.
+	if r := one("kills"); r.Zone != "kill-attacker" {
+		t.Errorf("kills zone = %q, want the attacker's zone", r.Zone)
+	}
+	if r := one("deaths"); r.Zone != "kill-victim" {
+		t.Errorf("deaths zone = %q, want the victim's zone", r.Zone)
+	}
+	// Damage has no attacker position of its own here: the linkage it reads is the victim's.
+	if r := one("damage"); r.Zone != "damage-victim" {
+		t.Errorf("damage zone = %q, want the victim's zone", r.Zone)
+	}
+	// A throw row: its own origin, plus the linked detonation's blast.
+	if r := one("smoke_thrown"); r.Zone != "throw-origin" || r.ThrowZone != "throw-origin" || r.DetZone != "blast" {
+		t.Errorf("throw row zones = (own %q, throw %q, det %q), want (throw-origin, throw-origin, blast)",
+			r.Zone, r.ThrowZone, r.DetZone)
+	}
+	// A detonation row: its own blast, plus the linked throw's origin.
+	if r := one("smoke_det"); r.Zone != "blast" || r.DetZone != "blast" || r.ThrowZone != "throw-origin" {
+		t.Errorf("det row zones = (own %q, throw %q, det %q), want (blast, throw-origin, blast)",
+			r.Zone, r.ThrowZone, r.DetZone)
 	}
 }

@@ -1,13 +1,18 @@
 <script>
-  import { SQL_ROSTER, SQL_TEAMS, SQL_ROUND_SPANS, roundsOf, rosterOf, namesOf, whileCurrent, progressive, toggleExpanded, seedExpanded, S, subscribeActiveZones, zoneAt, throwsByKey, reportSlot, toList, tickRateOf, logRowOf } from 'spectra/helpers';
+  import { SQL_ROSTER, SQL_TEAMS, SQL_ROUND_SPANS, roundsOf, rosterOf, namesOf, whileCurrent, progressive, toggleExpanded, seedExpanded, S, throwsByKey, reportSlot, toList, tickRateOf, logRowOf } from 'spectra/helpers';
+  // The throw log's zones are the stored zone-event linkages (event_zones): one LEFT JOIN per
+  // role (throw, det) over the row's own utility seq. A row with no linkage, or a NULL zone
+  // (no active zone set, no stored position), reads null and the log draws the dash — the log
+  // never resolves a zone itself.
   const SQL_UTIL =
-    'SELECT seq, tick, throw_tick, round, thrower, thrower_name, kind, throw_x, throw_y, det_x, det_y, ' +
-    'damage, flash_ms, affected, site, trajectory_ref, ' +
-    "(SELECT json_extract(e.detail_json, '$.z') FROM events e WHERE e.match_id = utility_events.match_id " +
-    "AND e.kind = 'grenade' AND e.tick = utility_events.tick AND e.attacker = utility_events.thrower " +
-    'ORDER BY (e.pos_x IS utility_events.det_x AND e.pos_y IS utility_events.det_y) DESC LIMIT 1) AS det_z ' +
-    'FROM utility_events WHERE match_id = :match_id ORDER BY seq ASC';
-  const SQL_MATCH = 'SELECT tick_rate, side_switches, map FROM matches WHERE id = :match_id';
+    'SELECT u.seq, u.tick, u.throw_tick, u.round, u.thrower, u.thrower_name, u.kind, u.throw_x, u.throw_y, u.det_x, u.det_y, ' +
+    'u.damage, u.flash_ms, u.affected, u.site, u.trajectory_ref, ' +
+    'tz.zone AS throw_zone, dz.zone AS det_zone ' +
+    'FROM utility_events u ' +
+    "LEFT JOIN event_zones tz ON tz.match_id = u.match_id AND tz.src = 'utility' AND tz.seq = u.seq AND tz.role = 'throw' " +
+    "LEFT JOIN event_zones dz ON dz.match_id = u.match_id AND dz.src = 'utility' AND dz.seq = u.seq AND dz.role = 'det' " +
+    'WHERE u.match_id = :match_id ORDER BY u.seq ASC';
+  const SQL_MATCH = 'SELECT tick_rate, side_switches FROM matches WHERE id = :match_id';
   // The throw contract: one grenade_throw row per throw (throwfacts.js). Joined onto the log rows by
   // the throw tick, the thrower and the kind. A failed read leaves every chip and position off.
   const SQL_THROWS =
@@ -36,8 +41,6 @@
   let teams = $state(null);
   let roster = $state(null);
   let throwMap = $state(null); // throwKey → the parsed throw contract; null until the read settles
-  let mapName = $state(''); // the match's map; its active zone set names the positions
-  let zoneMeta = $state(null); // the map's ACTIVE zone set as zone meta (subscribeActiveZones), null until it loads
   const players = $derived(roster ? rosterOf(roster) : []);
   // Empty until the data lands: the panels mount with it and reserve their space while it loads.
   const view = $derived({
@@ -67,9 +70,10 @@
     if (onfilters) onfilters(next);
   }
 
-  // One grenade-log row: the UTIL_SQL columns, the paired throw and the zone names (logRowOf).
+  // One grenade-log row: the UTIL_SQL columns, the paired throw and the row's stored zones
+  // (logRowOf — event_zones roles throw and det, read by the log's SQL).
   function rowOf(r) {
-    return logRowOf(r, throwMap, zoneMeta, zoneAt);
+    return logRowOf(r, throwMap);
   }
 
   $effect(() =>
@@ -82,7 +86,6 @@
       teams = null;
       roster = null;
       throwMap = null;
-      mapName = '';
       if (matchId == null) return;
       const reads = progressive({ isCurrent });
       const failed = reportSlot(spectra);
@@ -96,8 +99,7 @@
       reads.add('rounds', () => spectra.queryAsReady(ROUNDS_SQL), { apply: (r) => (rounds = r.rows), fail: failed });
       reads.add('match', () => spectra.queryAsReady(MATCH_SQL), {
         apply: (r) => {
-          head = r.rows[0] || [0, 0, ''];
-          mapName = head[2] || '';
+          head = r.rows[0] || [0, 0];
         },
         fail: failed,
       });
@@ -109,16 +111,6 @@
       });
     }),
   );
-
-  // The match's map's active zone set names the zones; it follows the zone-set editor's changes.
-  $effect(() => {
-    const m = mapName;
-    zoneMeta = null;
-    if (!m) return undefined;
-    return subscribeActiveZones(m, (meta) => {
-      zoneMeta = meta;
-    });
-  });
 
   // The log's expanded rounds (rowexpand.js; several may be open). Kept here, not in the
   // log, so an open round survives the log being hidden and shown again.

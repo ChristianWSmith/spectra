@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { placesOfZoneSet, withActiveZones } from './zoneset.js';
-import { zoneOutlines, zonesInBand, zoneAt } from './zonefootprint.js';
+import { zoneOutlines, zonesInBand } from './zonefootprint.js';
 
 const square = [[0, 0], [10, 0], [10, 10], [0, 10]];
 
@@ -49,7 +49,6 @@ test('withActiveZones with no set gives a map with no zones, never the pack plac
   const meta = withActiveZones(pack, null);
   assert.deepEqual(meta.places, []);
   assert.deepEqual(zoneOutlines(meta), { status: 'missing', zones: [] });
-  assert.equal(zoneAt(meta, 5, 5, 0), null);
 });
 
 test('an empty set is a map with no zones', () => {
@@ -61,18 +60,6 @@ test('zoneOutlines draws a polygon zone of the active set (footprint, label, cen
   const out = zoneOutlines(meta);
   assert.equal(out.status, 'ok');
   assert.deepEqual(out.zones.map((z) => [z.label, z.cx, z.cy, z.cz]), [['Room', 5, 5, null]]);
-});
-
-test('zoneAt applies a planeless zone height bounds when z is known', () => {
-  const meta = withActiveZones(null, {
-    zones: [
-      { name: 'low', label: 'low', polygon: square, zMin: 0, zMax: 50 },
-      { name: 'high', label: 'high', polygon: square, zMin: 60, zMax: 100 },
-    ],
-  });
-  assert.equal(zoneAt(meta, 5, 5, 20), 'low');
-  assert.equal(zoneAt(meta, 5, 5, 80), 'high');
-  assert.equal(zoneAt(meta, 5, 5, undefined), 'low', 'no z: the footprint alone, first zone wins the tie');
 });
 
 test('zonesInBand keeps a planeless bounded zone whose height range overlaps the floor band', () => {

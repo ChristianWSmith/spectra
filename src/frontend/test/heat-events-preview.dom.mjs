@@ -129,6 +129,15 @@ check('the kill row shows the weapon and the headshot flag', rows()[0].textConte
 await set({ result: { rows: [killRow], total: 5, truncated: true, limit: 1 } });
 check('a truncated list shows the showing chip', overlayText().includes('showing 1 of 5'), overlayText().slice(0, 160));
 
+// The where cell reads the row's STORED zone (event_zones): the label of the position the row
+// draws, or the canonical dash when the linkage is unknown (no active zone set, no position).
+await set({ result: { rows: [{ ...killRow, zone: 'mid' }], total: 1, truncated: false, limit: 500 } });
+check('the where cell shows the stored zone before the coordinates',
+  cellsOf(rows()[0])[5] === 'mid 100, 100', cellsOf(rows()[0])[5]);
+await set({ result: { rows: [killRow], total: 1, truncated: false, limit: 500 } });
+check('a row with no stored zone draws the dash, never a blank',
+  cellsOf(rows()[0])[5] === '— 100, 100', cellsOf(rows()[0])[5]);
+
 await set({ result: { rows: [], total: 0, truncated: false, limit: 500 } });
 check('an empty selection says so', overlayText().includes('no events inside this selection'));
 
@@ -216,6 +225,25 @@ check('the last page is marked and cannot go forward',
   overlayText().includes('Page 3 of 3') && pageBtns().some((b) => b.textContent.includes('Next') && b.disabled) &&
     !overlayText().includes('showing'),
   overlayText().slice(0, 200));
+await set({ offset: 0, pageSize: 0, onPage: null });
+// A grenade row's two zones are the stored linkages of its two sides: the row's own point and
+// the paired grenade event's (heatevents.go fills ThrowZone / DetZone beside ThrowPos / DetPos).
+await set({
+  kind: 'flash_thrown',
+  result: {
+    rows: [
+      { ...flashThrow, zone: 'throw-a', detZone: 'blast-b' },
+      { ...flashDet, zone: 'blast-b', throwZone: 'throw-a' },
+    ],
+    total: 2, truncated: false, limit: 500,
+  },
+});
+check('a grenade row shows its stored throw and detonation zones',
+  rows()[0].querySelector('.util-pos').textContent.includes('throw-a') &&
+    rows()[0].querySelector('.util-zone').textContent.includes('blast-b') &&
+    rows()[1].querySelector('.util-pos').textContent.includes('throw-a') &&
+    rows()[1].querySelector('.util-zone').textContent.includes('blast-b'),
+  rows().map((r) => `${r.querySelector('.util-pos').textContent}|${r.querySelector('.util-zone').textContent}`).join(' / '));
 await set({ offset: 0, pageSize: 0, onPage: null });
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');
