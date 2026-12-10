@@ -1,0 +1,54 @@
+{
+  "_about": "Shared zone resolver vectors. internal/models zone_test.go (Go ZoneAt) and frontend/src/lib/components/zonefootprint.vectors.test.js (the JS zoneAt, sets with shared=true only) both read this file. Expected label is what the resolver returns; null means no zone.",
+  "sets": [
+    {
+      "name": "hulls",
+      "shared": true,
+      "zones": [
+        {
+          "name": "box", "label": "box",
+          "polygon": [[0, 0], [100, 0], [100, 100], [0, 100]],
+          "planes": [[1, 0, 0, 100], [-1, 0, 0, 0], [0, 1, 0, 100], [0, -1, 0, 0], [0, 0, 1, 50], [0, 0, -1, 0]],
+          "centroid": [50, 50, 25]
+        },
+        {
+          "name": "small", "label": "Pit",
+          "polygon": [[40, 40], [60, 40], [60, 60], [40, 60]],
+          "planes": [[1, 0, 0, 60], [-1, 0, 0, -40], [0, 1, 0, 60], [0, -1, 0, -40], [0, 0, 1, 20], [0, 0, -1, 0]],
+          "centroid": [50, 50, 10]
+        },
+        {
+          "name": "upper", "label": "upper",
+          "polygon": [[0, 0], [100, 0], [100, 100], [0, 100]],
+          "planes": [[1, 0, 0, 100], [-1, 0, 0, 0], [0, 1, 0, 100], [0, -1, 0, 0], [0, 0, 1, 100], [0, 0, -1, -60]],
+          "centroid": [50, 50, 80]
+        }
+      ],
+      "vectors": [
+        {"x": 50, "y": 50, "z": 10, "label": "Pit"},
+        {"x": 50, "y": 50, "z": 40, "label": "box"},
+        {"x": 50, "y": 50, "z": 70, "label": "upper"},
+        {"x": 50, "y": 50, "z": null, "label": "Pit"},
+        {"x": 150, "y": 150, "z": 10, "label": "box"},
+        {"x": 500, "y": 500, "z": null, "label": "box"},
+        {"x": -10, "y": 50, "z": 10, "label": "box"},
+        {"x": 50, "y": 50, "z": 0, "label": "Pit"}
+      ]
+    },
+    {
+      "name": "bounded",
+      "shared": false,
+      "zones": [
+        {"name": "low", "label": "low", "polygon": [[0, 0], [10, 0], [10, 10], [0, 10]], "zMin": 0, "zMax": 50},
+        {"name": "high", "label": "high", "polygon": [[0, 0], [10, 0], [10, 10], [0, 10]], "zMin": 60, "zMax": 100}
+      ],
+      "vectors": [
+        {"x": 5, "y": 5, "z": 20, "label": "low"},
+        {"x": 5, "y": 5, "z": 80, "label": "high"},
+        {"x": 5, "y": 5, "z": 55, "label": "low"},
+        {"x": 5, "y": 5, "z": null, "label": "low"},
+        {"x": 30, "y": 5, "z": 20, "label": "low"}
+      ]
+    }
+  ]
+}

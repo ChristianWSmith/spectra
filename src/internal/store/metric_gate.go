@@ -128,6 +128,10 @@ var metricReadable = map[string]bool{
 	// Learned floors behind the replay's elevation marks: app state.
 	"floor_spots": false,
 	"floor_scans": false,
+	// Map zone sets (zone_sets, zone_set_zones, map_zone_selection): app state, not match facts.
+	"zone_sets":          false,
+	"zone_set_zones":     false,
+	"map_zone_selection": false,
 }
 
 // metricReadableTable reports whether a metric may read the named physical
