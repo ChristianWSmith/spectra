@@ -284,17 +284,20 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	// grenade row sits in, resolved against the map's ACTIVE zone set HERE — at
 	// analyze time, never at read time — with the zone-set fingerprint (zone_scans)
 	// written beside them, which is what a later zone-set write marks stale (store's
-	// zoneSetChanged). A map with no zone set still gets its rows, every zone NULL:
+	// zoneSetChanged). The fingerprint is derived from the very set the rows are
+	// resolved against (ZoneSetZonesHash over the loaded set — EnsureZoneLinks'
+	// rule), so it always describes these rows even if a zone-set write lands
+	// mid-pass. A map with no zone set still gets its rows, every zone NULL:
 	// "no set yet" is a recorded fact, and the first zone set then re-links the
 	// match instead of leaving it unwritten.
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	zoneHash, err := st.EffectiveZoneSetHash(m.Map)
+	zoneSet, _, err := st.ActiveZoneSet(m.Map)
 	if err != nil {
 		return fmt.Errorf("couldn't read the zone set: %w", err)
 	}
-	zoneSet, _, err := st.ActiveZoneSet(m.Map)
+	zoneHash, err := store.ZoneSetZonesHash(zoneSet.Zones)
 	if err != nil {
 		return fmt.Errorf("couldn't read the zone set: %w", err)
 	}

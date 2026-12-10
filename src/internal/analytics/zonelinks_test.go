@@ -217,6 +217,91 @@ func EnsureOrFatal(t *testing.T, st *store.Store, id int64) []models.EventZone {
 	return rows
 }
 
+// TestZoneScanFingerprintMatchesTheSetUsedForLinkages pins the invariant the
+// fingerprint exists for: the stored zone_scans hash describes the set the
+// stored rows were RESOLVED AGAINST — derived from that very set
+// (store.ZoneSetZonesHash over the loaded zones), never from a separate hash
+// read a zone-set write could race between. Analyze and the lazy read both
+// satisfy it, and a record left inconsistent by a write that landed without
+// its invalidation hook (the aftermath the race would produce: rows and
+// fingerprint of set A while the map now resolves against set B) is repaired
+// by the next read instead of being served.
+func TestZoneScanFingerprintMatchesTheSetUsedForLinkages(t *testing.T) {
+	st, id := seedZoneLinkMatch(t)
+	if err := Compute(st, id, stampCfg(1)); err != nil {
+		t.Fatalf("Compute: %v", err)
+	}
+	// Analyze wrote rows resolved against the map's set — absent here, so the
+	// empty content — and stored exactly that hash beside them.
+	emptyHash, err := store.ZoneSetZonesHash(nil)
+	if err != nil {
+		t.Fatalf("ZoneSetZonesHash(nil): %v", err)
+	}
+	if rec, ok, err := st.ZoneScanHash(id); err != nil || !ok || rec != emptyHash {
+		t.Fatalf("fingerprint after analyze = (%q, %v, %v), want the empty-set hash %q", rec, ok, err, emptyHash)
+	}
+
+	// A zone set arrives: the hook drops the record, the read re-links, and
+	// the stored fingerprint equals the hash of the set those rows came from —
+	// in both exported spellings the two sides of the store use.
+	if _, err := st.UpsertExtractedZoneSet("de_cache", zoneLinkSquares()); err != nil {
+		t.Fatalf("UpsertExtractedZoneSet: %v", err)
+	}
+	EnsureOrFatal(t, st, id)
+	eff, err := st.EffectiveZoneSetHash("de_cache")
+	if err != nil {
+		t.Fatalf("EffectiveZoneSetHash: %v", err)
+	}
+	set, ok, err := st.ActiveZoneSet("de_cache")
+	if err != nil || !ok {
+		t.Fatalf("ActiveZoneSet = %v, %v", ok, err)
+	}
+	loaded, err := store.ZoneSetZonesHash(set.Zones)
+	if err != nil {
+		t.Fatalf("ZoneSetZonesHash: %v", err)
+	}
+	if loaded != eff {
+		t.Fatalf("ZoneSetZonesHash(loaded set) = %q, EffectiveZoneSetHash = %q — the two entry points disagree; a stored fingerprint would re-link forever", loaded, eff)
+	}
+	if rec, ok, err := st.ZoneScanHash(id); err != nil || !ok || rec != eff {
+		t.Fatalf("fingerprint after re-link = (%q, %v, %v), want %q", rec, ok, err, eff)
+	}
+
+	// The race aftermath, made stateable: rows resolved against set A with
+	// A's fingerprint, while the map now resolves against set B (the set
+	// change fired its hook, then the old record was put back — exactly what
+	// a write landing between the old two reads left behind). The next read
+	// must not serve this: it re-links against B and stores B's hash, so the
+	// stored fingerprint again describes the rows it sits beside.
+	rowsA := EnsureOrFatal(t, st, id)
+	mine, err := st.SaveUserZoneSet(models.ZoneSet{
+		Name: "mine", Map: "de_cache",
+		Zones: []models.Zone{{Name: "big", Label: "Big", Polygon: [][2]float64{{0, 0}, {1000, 0}, {1000, 1000}, {0, 1000}}}},
+	})
+	if err != nil {
+		t.Fatalf("SaveUserZoneSet: %v", err)
+	}
+	if err := st.SetActiveZoneSet("de_cache", mine.ID); err != nil {
+		t.Fatalf("SetActiveZoneSet: %v", err)
+	}
+	if err := st.ReplaceEventZones(id, rowsA, eff); err != nil {
+		t.Fatalf("ReplaceEventZones (stale record): %v", err)
+	}
+	rowsB := EnsureOrFatal(t, st, id)
+	bHash, err := st.EffectiveZoneSetHash("de_cache")
+	if err != nil {
+		t.Fatalf("EffectiveZoneSetHash: %v", err)
+	}
+	if rec, ok, err := st.ZoneScanHash(id); err != nil || !ok || rec != bHash {
+		t.Fatalf("fingerprint after repairing the stale record = (%q, %v, %v), want %q (the hash of the set the rows were resolved against)", rec, ok, err, bHash)
+	}
+	for _, r := range rowsB {
+		if r.Zone != "Big" {
+			t.Fatalf("%s = %q, want %q (the set in force, not the fingerprint's)", zoneLinkKey(r), r.Zone, "Big")
+		}
+	}
+}
+
 func keysOf(rows map[string]models.EventZone) []string {
 	out := make([]string, 0, len(rows))
 	for k := range rows {

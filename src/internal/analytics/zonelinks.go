@@ -181,7 +181,18 @@ func EnsureZoneLinks(st *store.Store, matchID int64) ([]models.EventZone, error)
 	if err != nil {
 		return nil, err
 	}
-	hash, err := st.EffectiveZoneSetHash(m.Map)
+	// The set is loaded FIRST and the fingerprint derived from the very zones
+	// the rows are resolved against (ZoneSetZonesHash over set.Zones, the same
+	// canonical encoding EffectiveZoneSetHash computes). There is no separate
+	// hash read to race: a zone-set write landing anywhere around this call
+	// leaves the stored fingerprint describing the set these rows came from,
+	// and the next read — which hashes the set it loads — sees the difference
+	// and re-links.
+	set, _, err := st.ActiveZoneSet(m.Map)
+	if err != nil {
+		return nil, fmt.Errorf("couldn't read the zone set: %w", err)
+	}
+	hash, err := store.ZoneSetZonesHash(set.Zones)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't read the zone set: %w", err)
 	}
@@ -191,10 +202,6 @@ func EnsureZoneLinks(st *store.Store, matchID int64) ([]models.EventZone, error)
 	}
 	if has && rec == hash {
 		return st.EventZoneRows(matchID)
-	}
-	set, _, err := st.ActiveZoneSet(m.Map)
-	if err != nil {
-		return nil, fmt.Errorf("couldn't read the zone set: %w", err)
 	}
 	events, err := st.GetEvents(models.EventFilter{MatchID: matchID, Limit: store.MaxEventLimit})
 	if err != nil {
