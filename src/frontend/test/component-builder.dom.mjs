@@ -303,6 +303,8 @@ const PROFILE_BUILTINS = [
   'profile-teammates',
   'profile-opponents',
   'profile-records',
+  'profile-positioning',
+  'profile-zones',
 ];
 for (const id of PROFILE_BUILTINS) {
   const label = id;

@@ -26,11 +26,15 @@ import OpponentsPanel from './profile/OpponentsPanel.svelte';
 import RecordsPanel from './profile/RecordsPanel.svelte';
 // The Positioning tab's career heatmap: the shared heatmap card on the player's career, on one map.
 import CareerHeatmapPanel from './profile/CareerHeatmapPanel.svelte';
+// The Positioning tab's zone table: the player's career zone values on one map.
+import ProfileZones from './profile/ProfileZones.svelte';
 import MapPanel from './map/MapPanel.svelte';
 import ReportsView from './reports/ReportsView.svelte';
 // The Match view's Heatmaps content (the Positioning tab's heatmap panel) and the Openings, Trades and Weapons tabs: each tab
 // is a composition, and its panels are mounted by the tab through Child.
 import HeatmapPanel from './match/HeatmapsPanel.svelte';
+// The Positioning tab's zone table: the match's zone values per player.
+import MatchZones from './match/MatchZones.svelte';
 import CombatKillTags from './match/CombatKillTags.svelte';
 import CombatClutches from './match/CombatClutches.svelte';
 // The M7 trades table: one row per player, over the match's trade metrics.
@@ -59,6 +63,7 @@ import MapOverview from './map/MapOverview.svelte';
 import MapEconomy from './map/MapEconomy.svelte';
 import MapXvY from './map/MapXvY.svelte';
 import MapHeatmaps from './map/MapHeatmaps.svelte';
+import MapZones from './map/MapZones.svelte';
 // The Match view's panels: the overview, rosters, scoreboard, rounds, details and
 // facts. Their shared helpers are in ./match/panelhelpers.js.
 import MatchOverview from './match/MatchOverview.svelte';
@@ -112,6 +117,8 @@ export const BUILTIN_PANELS = Object.freeze({
   [MAP_ECONOMY_ID]: MapEconomy,
   [MAP_XVY_ID]: MapXvY,
   [MAP_HEATMAPS_ID]: MapHeatmaps,
+  // The Map view's Positioning tab's zone table (the map's zones as the subject).
+  'map-zones': MapZones,
   // The Map view's Reports tab (the same Reports builtin, the map scope).
   [MAP_REPORTS_ID]: ReportsView,
   'profile-career': CareerPanel,
@@ -133,10 +140,14 @@ export const BUILTIN_PANELS = Object.freeze({
   'profile-opponents': OpponentsPanel,
   'profile-records': RecordsPanel,
   'profile-positioning': CareerHeatmapPanel,
+  // The Profile view's Positioning tab's zone table (the player's career zones on one map).
+  'profile-zones': ProfileZones,
   // The Match view's Reports tab (the composed report and its panels).
   [REPORTS_VIEW_ID]: ReportsView,
   [MATCH_TABS_ID]: MatchTabs,
   'match-heatmap': HeatmapPanel,
+  // The Match view's Positioning tab's zone table (the match's zones as the subject).
+  'match-zones': MatchZones,
   'match-combat-kill-tags': CombatKillTags,
   'match-combat-clutches': CombatClutches,
   [MATCH_TRADES_ID]: CombatTrades,

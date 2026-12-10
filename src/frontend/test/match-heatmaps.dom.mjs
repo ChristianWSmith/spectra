@@ -373,6 +373,14 @@ console.log('F. a region drill carries the generating team roster into the arriv
   check('the drill navigates to the replay', hash.includes('/replay/7'), hash);
   check('the drill carries the CT roster as the players list', q.get('players') === '76561198000000001', hash);
   check('the drill keeps the single-player key absent for All players', q.get('player') === null, hash);
+  // The return trip names the tab AND its sub-tab: the retired #/match/:id/heatmaps link
+  // lands on Positioning without naming the Heatmaps sub-tab, so a remembered Zones pick
+  // would swallow the return (the route's own segment is the canonical back-path).
+  check(
+    'the drill returns to the Positioning tab at its Heatmaps sub-tab',
+    q.get('back') === 'match/7/positioning/heatmaps',
+    String(q.get('back')),
+  );
   // All teams: a fresh raster with no team list drills without the players key.
   teamSel.value = '';
   teamSel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));

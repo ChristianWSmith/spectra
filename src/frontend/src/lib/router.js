@@ -118,6 +118,7 @@ export const MATCH_SUBTABS = Object.freeze({
   Economy: ['overview', 'rounds'],
   Combat: ['killTags', 'openings', 'trades', 'duels', 'clutches'],
   Utility: ['summary', 'charts', 'log'],
+  Positioning: ['heatmaps', 'zones'],
   Aim: ['encounters', 'weapons'],
 });
 

@@ -100,6 +100,10 @@
       { id: 'charts', label: S.utility.panelCharts },
       { id: 'log', label: S.utility.panelLog },
     ],
+    [TAB.positioning]: [
+      { id: 'heatmaps', label: S.heatmaps.subTabHeatmaps },
+      { id: 'zones', label: S.heatmaps.subTabZones },
+    ],
     [TAB.aim]: [
       { id: 'encounters', label: S.match.aimSubEncounters },
       { id: 'weapons', label: S.match.aimSubWeapons },
@@ -333,9 +337,8 @@
     style:display={paneDisplay(TAB.positioning)}
   >
     <div class="view comb-view tab-root">
-      <div class="comb-sec heatmaps-sub">
-        <spectra.Child name="match-heatmap" />
-      </div>
+      <SubTabs label={TAB.positioning} items={SUBS[TAB.positioning]} selected={subOf(TAB.positioning)} onselect={pickSub} />
+      {@render subPanes(TAB.positioning)}
     </div>
   </div>
 {/if}
@@ -388,6 +391,12 @@
     {/if}
   {:else if t === TAB.utility}
     <spectra.Child name="match-utility" props={{ ...utilityProps, sub: id }} />
+  {:else if t === TAB.positioning}
+    {#if id === 'heatmaps'}
+      <spectra.Child name="match-heatmap" />
+    {:else}
+      <spectra.Child name="match-zones" />
+    {/if}
   {:else if t === TAB.aim}
     <spectra.Child name="match-aim" props={{ ...panelProps, sub: id }} />
   {/if}

@@ -498,7 +498,6 @@ import { subscribeActiveZones } from '../activezones.js';
 
   <section use:fitRadar>
     <div class="heat-head">
-      <h2>{S.match.heatmapsHeading}</h2>
       <div class="toolbar heat-controls">
         <div class="heat-row">
       {#if extraControls}

@@ -135,7 +135,7 @@ test('shipSource output has no comments, parses, and means what the file means',
 
 test('every registered builtin ships without internal comments and means what its file means', async () => {
   const reg = panelRegistry(readFileSync(join(BUILTINS, 'panels.js'), 'utf8'));
-  assert.equal(reg.length, 39);
+  assert.equal(reg.length, 52);
   for (const { id, file } of reg) {
     const src = readFileSync(join(BUILTINS, file), 'utf8');
     const shipped = await shipSource(src);

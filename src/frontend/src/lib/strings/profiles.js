@@ -136,6 +136,9 @@ export const profiles = {
   // its own map control, which the profile scope does not reach.
   careerHeatmapMapLabel: 'Map',
   careerHeatmapMapPick: 'Choose a map',
+  // The Positioning tab's Zones sub-tab: it reads the career zones of ONE map (the zone
+  // key of a career value names its map), so the table waits on the same map control.
+  zonesMapPick: 'Choose a map to see its zones',
 
 
   // Window and baseline comparison (DESIGN 3.1, 3.2): the P1 summary's two sets.

@@ -2,12 +2,14 @@
   // The map view's shipped builtin (map-view), the map page's body when no placed component
   // replaces it. Its tabs, named after the Match and Profile analogs: Overview (map-overview, the
   // totals, round-win, round-end and bomb cards), Economy (map-economy, the buy-class and
-  // favourite/underdog cards), XvY (map-xvy), Positioning (map-heatmaps, the heatmap card) and
-  // Reports (map-reports, the Reports builtin over the map's scope). The map's name is the page
+  // favourite/underdog cards), XvY (map-xvy), Positioning (the Heatmaps and Zones sub-tabs:
+  // map-heatmaps, the heatmap card, and map-zones, the zone table) and Reports (map-reports, the
+  // Reports builtin over the map's scope). The map's name is the page
   // header's; each tab reads it from the context (context.mapName). The tab choice lives in the
   // view registry under the map's key (mapKey, viewstate.svelte.js): leaving the page and coming
   // back (or an unmount) restores it, and another map's pick never leaks in. The URL carries no
-  // tab segment, so nothing here is URL-owned.
+  // tab segment, so nothing here is URL-owned. The Positioning sub-tab is picked the same way,
+  // under the map's own subtabs record (the Profile sub-tabs' shape).
   import { S, SubTabs, seed, remember, mapKey } from 'spectra/helpers';
 
   let { context, spectra } = $props();
@@ -19,6 +21,12 @@
     { id: 'xvy', label: S.maps.tabXvy, name: 'map-xvy' },
     { id: 'positioning', label: S.maps.tabPositioning, name: 'map-heatmaps' },
     { id: 'reports', label: S.maps.tabReports, name: 'map-reports' },
+  ];
+  // The Positioning tab's sub-tabs: the heatmap card and the zone table, in display order
+  // (the first is the one shown when the tab opens).
+  const POSITIONING_SUBS = [
+    { id: 'heatmaps', label: S.heatmaps.subTabHeatmaps },
+    { id: 'zones', label: S.heatmaps.subTabZones },
   ];
   // The tab pick, recorded under this map's key (mapKey's `map:<name>:tabs`). The init
   // capture reads the map name directly (a derived value read at init would keep only its
@@ -38,6 +46,30 @@
     if (picked) remember(k, { tab: picked });
   });
   const current = $derived(TABS.find((t) => t.id === picked) || TABS[0]);
+
+  // The Positioning sub-tab pick, in the map's own subtabs record (mapKey's
+  // `map:<name>:subtabs`, a field per tab — the Profile sub-tabs' shape). The same
+  // init-capture and re-seed rules as the tab pick above: another map's pick never
+  // leaks into this one.
+  const subKey = $derived(mapKey('subtabs', mapName));
+  // The init capture reads the map name directly (a derived value read at init would keep
+  // only its first value), wrapped in a function so the reference is not in the
+  // initializer — the compiler's state_referenced_locally gate stays quiet.
+  const initSubKey = () => mapKey('subtabs', context?.mapName || '');
+  let lastSubKey = initSubKey();
+  let subPick = $state(seed(lastSubKey, { positioning: '' }).positioning || '');
+  $effect(() => {
+    const k = subKey;
+    if (k !== lastSubKey) {
+      lastSubKey = k;
+      subPick = seed(k, { positioning: '' }).positioning || '';
+      return;
+    }
+    if (subPick) remember(k, { positioning: subPick });
+  });
+  const sub = $derived(
+    POSITIONING_SUBS.some((s) => s.id === subPick) ? subPick : POSITIONING_SUBS[0].id,
+  );
 </script>
 
 {#if mapName}
@@ -51,8 +83,14 @@
       <spectra.Child name="map-xvy" props={{}} />
     {:else if current.id === 'reports'}
       <spectra.Child name="map-reports" props={{ map: true }} />
-    {:else}
-      <spectra.Child name="map-heatmaps" props={{}} />
+    {:else if current.id === 'positioning'}
+      <!-- The Positioning tab's own level: the heatmap card and the zone table, one at a time. -->
+      <SubTabs label={S.maps.tabPositioning} items={POSITIONING_SUBS} selected={sub} onselect={(id) => (subPick = id)} />
+      {#if sub === 'zones'}
+        <spectra.Child name="map-zones" props={{}} />
+      {:else}
+        <spectra.Child name="map-heatmaps" props={{}} />
+      {/if}
     {/if}
   </section>
 {:else}

@@ -43,6 +43,14 @@ export const heatmaps = {
   zonesToggle: "Zones",
   zonesMissing: "no zone set is active for {map} — the radar and heatmap still work",
   zonesReextract: "zone outlines for {map} need the map pack re-extracted",
+  // The Positioning tab's sub-tabs: the Match, Profile and Maps surfaces draw the same pair.
+  subTabHeatmaps: "Heatmaps",
+  subTabZones: "Zones",
+  // The Zones sub-tab's table: its first column, and the two states where no zone row can
+  // be drawn (a map the app cannot name, and a map whose zone set is not active).
+  zoneCol: "Zone",
+  zoneMapUnknown: "map name unknown — zones unavailable",
+  zoneSetMissing: "no zone set is active for {map}",
   noEventRows: "{kind} has no event rows behind it — nothing to query, so the click did not open the replay",
   bboxLabel: "bbox ({x0}, {y0}) → ({x1}, {y1})",
 

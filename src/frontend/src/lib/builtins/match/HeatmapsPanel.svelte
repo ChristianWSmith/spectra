@@ -59,10 +59,12 @@
 
   // Region drill: the card hands over the applied bbox and the arrival filter (the raster's
   // generating settings mirrored, plus the kd endpoint); this opens the canonical event browser
-  // (Replay's landmark feed) scoped to that region, back to this tab. The ACCEPTED EXCEPTION to
+  // (Replay's landmark feed) scoped to that region, back to this tab's Heatmaps sub-tab — the
+  // Positioning tab's own route segment, not the retired #/match/:id/heatmaps link (whose
+  // legacy redirect lands on the tab without naming the sub-tab). The ACCEPTED EXCEPTION to
   // "outside-replay buttons seek, never filter" is documented in lib/replay/landmarks.js.
   function onRegion(bbox, value, source, filter) {
-    openReplay(spectra, id, { filter: { ...filter, bbox }, back: matchTab(id, 'heatmaps') });
+    openReplay(spectra, id, { filter: { ...filter, bbox }, back: matchTab(id, 'positioning') + '/heatmaps' });
   }
 </script>
 

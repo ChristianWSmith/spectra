@@ -1676,6 +1676,7 @@ console.log('N. the split tables render fresh numbers beside dashes for behind/p
     combat: ['Openings', 'Trades', 'Clutches'],
     playstyle: ['Teammates', 'Opponents'],
     matches: ['History', 'Maps', 'Records'],
+    positioning: ['Heatmaps', 'Zones'],
   };
   const topOk = JSON.stringify((await treeOf('overview')).top) === JSON.stringify(TOP);
   check('the Profile tab strip is Overview, Aim, Utility, Positioning, Combat, Economy, Others, Matches, Reports', topOk, JSON.stringify((await treeOf('overview')).top));
@@ -1683,7 +1684,7 @@ console.log('N. the split tables render fresh numbers beside dashes for behind/p
     const got = (await treeOf(tab)).subs;
     check(`the ${tab} tab shows its sub-tabs in order: ${want.join(', ')}`, JSON.stringify(got) === JSON.stringify(want), JSON.stringify(got));
   }
-  check('the overview, utility, positioning, economy and reports tabs have no sub-tabs', (await treeOf('overview')).subs.length === 0 && (await treeOf('utility')).subs.length === 0 && (await treeOf('positioning')).subs.length === 0 && (await treeOf('economy')).subs.length === 0 && (await treeOf('reports')).subs.length === 0);
+  check('the overview, utility, economy and reports tabs have no sub-tabs', (await treeOf('overview')).subs.length === 0 && (await treeOf('utility')).subs.length === 0 && (await treeOf('economy')).subs.length === 0 && (await treeOf('reports')).subs.length === 0);
 
   // Positioning (the career heatmap): a top-level tab that mounts its one panel with its own map
   // control. Generate is disabled while the map is 'all' and enabled once a map is picked; a
@@ -1775,8 +1776,8 @@ console.log('M2. PlayerProfile: the sub-tab panels pre-mount hidden after their 
   const SUB_STEP_MS = 250; // lib/warm.js PREMOUNT_SUBTAB_STEP_MS
   const pause = (ms) => new Promise((r) => setTimeout(r, ms));
   // The sub-tab panels that are not a tab's first (the first is shown when its tab mounts).
-  const EXTRA = ['aim/weapons', 'combat/trades', 'combat/clutches', 'playstyle/opponents', 'matches/maps', 'matches/records'];
-  const FIRST = ['aim/encounters', 'combat/openings', 'playstyle/teammates', 'matches/matches'];
+  const EXTRA = ['aim/weapons', 'positioning/zones', 'combat/trades', 'combat/clutches', 'playstyle/opponents', 'matches/maps', 'matches/records'];
+  const FIRST = ['aim/encounters', 'positioning/heatmaps', 'combat/openings', 'playstyle/teammates', 'matches/matches'];
   stubPlayerMetrics();
   invalidate();
   // Section N's sub-tab clicks are recorded in the registry (the pick a fresh
@@ -1800,8 +1801,8 @@ console.log('M2. PlayerProfile: the sub-tab panels pre-mount hidden after their 
     }
   }
   const keys = [...firstSeen.keys()];
-  check('every sub-tab panel of every profile tab is pre-mounted (10 panels, the first of each tab with its tab)',
-    keys.length === 10 && [...EXTRA, ...FIRST].every((k) => firstSeen.has(k)), keys.join(' '));
+  check('every sub-tab panel of every profile tab is pre-mounted (12 panels, the first of each tab with its tab)',
+    keys.length === 12 && [...EXTRA, ...FIRST].every((k) => firstSeen.has(k)), keys.join(' '));
   const extraOrder = EXTRA.map((k) => [k, firstSeen.get(k)]).sort((a, b) => a[1] - b[1]);
   const gaps = extraOrder.slice(1).map((e, k) => e[1] - extraOrder[k][1]);
   check(`the pre-mounted sub-tab panels appear one per step: every gap is at least ${SUB_STEP_MS} ms (poll granularity 10 ms)`,
@@ -1811,7 +1812,7 @@ console.log('M2. PlayerProfile: the sub-tab panels pre-mount hidden after their 
     keys.map((k) => `${k}:${firstSeen.get(k)}/${tabSeen.get(k.split('/')[0])}`).join(' '));
   const subs = [...host.querySelectorAll('.prof-subpane[data-sub]')];
   check('the sub-tab panels sit in their hidden tab panes (warm-hidden), not in display: none',
-    subs.length === 10 && subs.every((p) => p.closest('.warm-hidden') && !p.closest('[style*="display: none"]')),
+    subs.length === 12 && subs.every((p) => p.closest('.warm-hidden') && !p.closest('[style*="display: none"]')),
     subs.map((p) => p.dataset.sub).join(','));
   unmount(inst);
   host.remove();
@@ -1828,7 +1829,7 @@ console.log('M2. PlayerProfile: the sub-tab panels pre-mount hidden after their 
   const callsAtUnmount = bindings.calls.length;
   await pause(900);
   check('an unmount mid-stagger stops the sub-tab timers: no panel mounts and no read runs after it',
-    subsAtUnmount < 10 && callsAtUnmount > 0 && bindings.calls.length === callsAtUnmount,
+    subsAtUnmount < 12 && callsAtUnmount > 0 && bindings.calls.length === callsAtUnmount,
     `sub panels ${subsAtUnmount} at unmount, binding calls ${callsAtUnmount} -> ${bindings.calls.length}`);
 }
 
