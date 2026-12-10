@@ -395,3 +395,24 @@ func TestExtractedOverrideCopyAndRefusals(t *testing.T) {
 		t.Fatalf("restore a user set: err = %v, want ErrZoneSetNotExtracted", err)
 	}
 }
+
+// TestSaveUserZoneSetMovesOnlyEmptySet: a user set with no zones may move to another map; one with
+// zones stays on its map (its zones are drawn for that map).
+func TestSaveUserZoneSetMovesOnlyEmptySet(t *testing.T) {
+	s := openMem(t)
+	empty, err := s.SaveUserZoneSet(models.ZoneSet{Name: "empty", Map: "de_mirage"})
+	if err != nil {
+		t.Fatalf("new set: %v", err)
+	}
+	moved, err := s.SaveUserZoneSet(models.ZoneSet{ID: empty.ID, Name: "empty", Map: "de_dust2"})
+	if err != nil || moved.Map != "de_dust2" {
+		t.Fatalf("move an empty set: %+v, %v", moved, err)
+	}
+	full, err := s.SaveUserZoneSet(models.ZoneSet{Name: "full", Map: "de_mirage", Zones: []models.Zone{squareZone("A")}})
+	if err != nil {
+		t.Fatalf("new full set: %v", err)
+	}
+	if _, err := s.SaveUserZoneSet(models.ZoneSet{ID: full.ID, Name: "full", Map: "de_dust2", Zones: full.Zones}); err == nil {
+		t.Fatalf("move a set with zones: want refused")
+	}
+}

@@ -303,8 +303,16 @@ func (s *Store) SaveUserZoneSet(set models.ZoneSet) (models.ZoneSet, error) {
 		if existing.origin != "user" && existing.origin != "extracted" {
 			return models.ZoneSet{}, ErrZoneSetReadOnly
 		}
+		// A set stays on its map once it has zones (they are drawn for that map); a user set with no
+		// zones may move to another map.
 		if existing.mapName != set.Map {
-			return models.ZoneSet{}, fmt.Errorf("a zone set stays on its map (%s)", existing.mapName)
+			var n int
+			if err := tx.QueryRow(`SELECT COUNT(*) FROM zone_set_zones WHERE set_id = ?`, set.ID).Scan(&n); err != nil {
+				return models.ZoneSet{}, fmt.Errorf("couldn't save the zone set: %w", err)
+			}
+			if existing.origin != "user" || n > 0 || len(set.Zones) > 0 {
+				return models.ZoneSet{}, fmt.Errorf("a zone set stays on its map (%s)", existing.mapName)
+			}
 		}
 		if existing.origin == "extracted" {
 			if set.Name != existing.name {
@@ -321,7 +329,7 @@ func (s *Store) SaveUserZoneSet(set models.ZoneSet) (models.ZoneSet, error) {
 		if err := checkNameFree(tx, set.Name, set.ID); err != nil {
 			return models.ZoneSet{}, err
 		}
-		if _, err := tx.Exec(`UPDATE zone_sets SET name = ?, updated_at = ? WHERE id = ?`, set.Name, now, set.ID); err != nil {
+		if _, err := tx.Exec(`UPDATE zone_sets SET name = ?, map = ?, updated_at = ? WHERE id = ?`, set.Name, set.Map, now, set.ID); err != nil {
 			return models.ZoneSet{}, fmt.Errorf("couldn't save the zone set: %w", err)
 		}
 	}
