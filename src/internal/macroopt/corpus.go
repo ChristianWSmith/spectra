@@ -33,7 +33,7 @@ type MetricDoc struct {
 func LoadBuiltinCorpus() ([]MetricDoc, error) {
 	s, err := store.Open(":memory:")
 	if err != nil {
-		return nil, fmt.Errorf("open seed database: %w", err)
+		return nil, fmt.Errorf("open metric store: %w", err)
 	}
 	defer func() { _ = s.Close() }()
 	rows, err := s.ListMetrics()
@@ -52,7 +52,7 @@ func LoadBuiltinCorpus() ([]MetricDoc, error) {
 		// report, never to paper over.
 		expanded, err := store.ExpandMetricMacros(m.Expr)
 		if err != nil {
-			return nil, fmt.Errorf("metric %s: expand seed expr: %w", m.Name, err)
+			return nil, fmt.Errorf("metric %s: expand its macro form: %w", m.Name, err)
 		}
 		if expanded != m.RunExpr {
 			return nil, fmt.Errorf("metric %s: stored run_expr differs from a fresh expansion", m.Name)
