@@ -40,7 +40,6 @@ func seedLiveFamilies(t *testing.T, live extractDirs, tag string) {
 	writeStagingTestFile(t, filepath.Join(live.Render, "de_dust2.render"), "render "+tag)
 	writeStagingTestFile(t, filepath.Join(live.Icons, "ak47.svg"), "icons "+tag)
 	writeStagingTestFile(t, filepath.Join(live.Sounds, "ak47_01.wav"), "sounds "+tag)
-	writeStagingTestFile(t, live.Weapons, "weapons "+tag)
 }
 
 // TestFailedRunLeavesLiveDataUntouched pins the all-or-nothing rule: a run
@@ -64,9 +63,6 @@ func TestFailedRunLeavesLiveDataUntouched(t *testing.T) {
 	}
 	if got := readStagingTestFile(t, filepath.Join(live.Maps, "de_dust2", "meta.json")); got != "maps old" {
 		t.Errorf("live map pack = %q after a failed run, want the previous data", got)
-	}
-	if got := readStagingTestFile(t, live.Weapons); got != "weapons old" {
-		t.Errorf("live weapons.json = %q after a failed run, want the previous data", got)
 	}
 	if left := stagingRoots(t, data.RootDir()); len(left) != 0 {
 		t.Errorf("staging roots left after a failed run: %v", left)
@@ -92,7 +88,6 @@ func TestStagedRunPromotesEveryFamilyOnSuccess(t *testing.T) {
 	writeStagingTestFile(t, filepath.Join(run.staged.Render, "de_mirage.render"), "render new")
 	writeStagingTestFile(t, filepath.Join(run.staged.Icons, "ak47.svg"), "icons new")
 	writeStagingTestFile(t, filepath.Join(run.staged.Sounds, "ak47_01.wav"), "sounds new")
-	writeStagingTestFile(t, run.staged.Weapons, "weapons new")
 
 	if err := run.promote(allUnits...); err != nil {
 		t.Fatalf("promote: %v", err)
@@ -106,7 +101,6 @@ func TestStagedRunPromotesEveryFamilyOnSuccess(t *testing.T) {
 		filepath.Join(live.Render, "de_dust2.render"):      {"<absent>", ""},
 		filepath.Join(live.Icons, "ak47.svg"):              {"icons new", ""},
 		filepath.Join(live.Sounds, "ak47_01.wav"):          {"sounds new", ""},
-		live.Weapons: {"weapons new", ""},
 	}
 	for path, want := range checks {
 		if got := readStagingTestFile(t, path); got != want[0] {
@@ -134,10 +128,13 @@ func TestPromoteRollsBackWhenAUnitFails(t *testing.T) {
 	}
 	defer run.end()
 	writeStagingTestFile(t, filepath.Join(run.staged.Maps, "de_mirage", "meta.json"), "maps new")
-	// The staged weapons.json is deliberately absent, so its unit fails.
+	// The staged sounds unit is deliberately absent, so its unit fails.
+	if err := os.RemoveAll(run.staged.Sounds); err != nil {
+		t.Fatal(err)
+	}
 
-	if err := run.promote(unitMaps, unitWeapons); err == nil {
-		t.Fatal("promote succeeded with the staged weapons.json missing")
+	if err := run.promote(unitMaps, unitSounds); err == nil {
+		t.Fatal("promote succeeded with the staged sounds unit missing")
 	}
 	if got := readStagingTestFile(t, filepath.Join(live.Maps, "de_dust2", "meta.json")); got != "maps old" {
 		t.Errorf("live maps after a failed promote = %q, want the rolled-back previous data", got)
@@ -157,14 +154,15 @@ func TestCompletenessRequiresWholeIconTable(t *testing.T) {
 	}
 	writeStagingTestFile(t, filepath.Join(data.IconsDir(), "ak47.svg"), "<svg/>")
 
-	c := checkAssets()
+	st := openGateStore(t)
+	c := checkAssets(st)
 	if c.Icons {
 		t.Fatal("Icons complete with one table icon on disk")
 	}
 	if c.complete() {
 		t.Error("complete() true with a partial icon table")
 	}
-	if ok, missing := assetsReady(); ok || !strings.Contains(strings.Join(missing, ","), "icons") {
+	if ok, missing := assetsReady(st); ok || !strings.Contains(strings.Join(missing, ","), "icons") {
 		t.Errorf("assetsReady = %v, missing %v; want not ready, listing icons", ok, missing)
 	}
 }

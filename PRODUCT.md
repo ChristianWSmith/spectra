@@ -233,6 +233,12 @@ confidence concepts and stay.
 - **Event surfaces record what happened:** kill feed, chat, round-MVP
   and similar event rows show bot names as they occurred; bots are
   filtered from rosters, aggregates and selections.
+- **No free-floating data files (owner, 2026-12-09).** Data the app
+  extracts or derives lives in the database. Files hold only bulk replay
+  streams read by the replay (positions, state, grenade tracks, smoke,
+  fires, doors, voice), media (radar images, icons, sounds, avatars),
+  geometry consumed by renderers and occluders, managed demo copies, and
+  plugin bundles. Configuration (preferences, demo folders) is not data.
 
 ### Preferences
 

@@ -6,6 +6,7 @@ import (
 
 	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/mappack"
+	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
 // assetCompleteness is the one answer to "is every CS2-derived asset in the
@@ -14,7 +15,7 @@ import (
 // (the frontend's launch prompt and Settings). Existence of a file is not
 // enough: each family is checked against its full table.
 type assetCompleteness struct {
-	// Packs: every supported map has meta.json and radar.png.
+	// Packs: every supported map has its pack row (map_packs) and radar.png.
 	Packs bool
 	// Shapes: every supported map has its render geometry (<map>.render).
 	Shapes bool
@@ -22,7 +23,7 @@ type assetCompleteness struct {
 	Icons bool
 	// Sounds: the full sound table is on disk (mappack.MissingSounds).
 	Sounds bool
-	// Weapons: weapons.json is present and parses.
+	// Weapons: the weapons table holds the CS2 weapon data.
 	Weapons bool
 	// missing names what is incomplete, in the same wording assetsReady has
 	// always reported.
@@ -32,14 +33,16 @@ type assetCompleteness struct {
 // complete reports whether every family is complete.
 func (c assetCompleteness) complete() bool { return len(c.missing) == 0 }
 
-// checkAssets checks every CS2-derived family against its complete table. A
+// checkAssets checks every CS2-derived family against its complete table. st is
+// the store the pack rows and weapon data are read from (nil reads as nothing
+// extracted). A
 // family with any gap is incomplete as a whole; the gaps are listed in missing.
 // Map data is ready when at least one map is complete (its pack and its render
 // geometry): the maps are chosen by the user (Settings > Maps), so no map is
 // required. A match on a map without data gets a content notice instead.
-func checkAssets() assetCompleteness {
+func checkAssets(st *store.Store) assetCompleteness {
 	c := assetCompleteness{Packs: true, Shapes: true, Icons: true, Sounds: true, Weapons: true}
-	if len(completeMaps()) == 0 {
+	if len(completeMaps(st)) == 0 {
 		c.Packs = false
 		c.Shapes = false
 		c.missing = append(c.missing, "map data (no map is complete: turn a map on under Maps and read the CS2 data)")
@@ -52,32 +55,46 @@ func checkAssets() assetCompleteness {
 		c.Sounds = false
 		c.missing = append(c.missing, "sounds")
 	}
-	if !weaponDataReady() {
+	if !weaponDataReady(st) {
 		c.Weapons = false
 		c.missing = append(c.missing, "weapon data")
 	}
 	return c
 }
 
+// assetsReadyAtStart is assetsReady for the headless paths that run before the
+// store is opened for the app: it opens the store for the one check.
+func assetsReadyAtStart() (bool, []string) {
+	st, err := store.Open(data.DBPath())
+	if err != nil {
+		return false, []string{err.Error()}
+	}
+	defer func() { _ = st.Close() }()
+	return assetsReady(st)
+}
+
 // assetsReady reports whether every CS2-derived asset is complete (see
 // checkAssets). missing lists what is incomplete. The import and CLI gates
 // call it.
-func assetsReady() (ok bool, missing []string) {
-	c := checkAssets()
+func assetsReady(st *store.Store) (ok bool, missing []string) {
+	c := checkAssets(st)
 	return c.complete(), c.missing
 }
 
-// completeMaps lists the maps whose data is complete on disk (mapPackComplete
-// and the render geometry), sorted.
-func completeMaps() []string {
-	entries, err := os.ReadDir(data.MapsDir())
+// completeMaps lists the maps whose data is complete: the map's pack row
+// (map_packs), its radar image on disk, and its render geometry (<map>.render).
+// Sorted by name.
+func completeMaps(st *store.Store) []string {
+	if st == nil {
+		return nil
+	}
+	names, err := st.MapPackNames()
 	if err != nil {
 		return nil
 	}
 	var out []string
-	for _, e := range entries {
-		name := e.Name()
-		if !e.IsDir() || !mappack.IsMapName(name) || !mapPackComplete(name) {
+	for _, name := range names {
+		if !mappack.IsMapName(name) || !mapPackComplete(name) {
 			continue
 		}
 		if _, err := os.Stat(filepath.Join(data.RenderGeometryDir(), name+".render")); err == nil {
@@ -87,22 +104,20 @@ func completeMaps() []string {
 	return out
 }
 
-// mapPackComplete reports whether mapName's pack is fully on disk: its
-// meta.json and radar.png (the two files extraction writes per map).
+// mapPackComplete reports whether mapName's pack is usable on disk: its radar image
+// (the pack row is checked by the caller). The radar image is the one file a pack
+// keeps beside the database row.
 func mapPackComplete(mapName string) bool {
-	dir := filepath.Join(data.MapsDir(), mapName)
-	for _, f := range []string{"meta.json", "radar.png"} {
-		if _, err := os.Stat(filepath.Join(dir, f)); err != nil {
-			return false
-		}
-	}
-	return true
+	_, err := os.Stat(filepath.Join(data.MapsDir(), mapName, "radar.png"))
+	return err == nil
 }
 
-// weaponDataReady reports whether weapons.json exists in the data dir and
-// parses with the analytics' own loader. A truncated or corrupt file is not
-// ready.
-func weaponDataReady() bool {
-	_, err := data.LoadWeaponData(data.WeaponDataPath())
-	return err == nil
+// weaponDataReady reports whether the weapons table holds the CS2 weapon data.
+// An empty table (no extraction yet, or a failed read) is not ready.
+func weaponDataReady(st *store.Store) bool {
+	if st == nil {
+		return false
+	}
+	facts, err := st.WeaponFacts()
+	return err == nil && len(facts) > 0
 }

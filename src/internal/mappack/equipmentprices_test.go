@@ -3,11 +3,9 @@ package mappack
 import (
 	"errors"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/models"
 )
 
@@ -46,8 +44,8 @@ func TestEquipmentPricesRealInstall(t *testing.T) {
 		t.Skip("no local CS2 install")
 	}
 	got := capturePriceSink(t)
-	out := filepath.Join(t.TempDir(), data.WeaponDataFile)
-	if _, err := ExtractWeaponData(cs2, out); err != nil {
+	captureWeaponStats(t)
+	if _, err := ExtractWeaponData(cs2); err != nil {
 		t.Fatalf("extract weapon data: %v", err)
 	}
 	if len(*got) != 1 {
@@ -97,13 +95,6 @@ func TestEquipmentPricesRealInstall(t *testing.T) {
 			t.Errorf("%s: no price in equipment prices", id)
 		}
 	}
-	// No price file: the store table is the single source of truth, so a
-	// price file beside weapons.json would be a second, never-read copy
-	// (the name is spelled out here because the file's constants were
-	// retired with it).
-	if _, err := os.Stat(filepath.Join(filepath.Dir(out), "equipment_prices.json")); !os.IsNotExist(err) {
-		t.Errorf("equipment_prices.json written by extraction (stat err = %v), want no price file", err)
-	}
 }
 
 // TestExtractWeaponDataSurfacesPriceFailures pins the error visibility
@@ -121,13 +112,13 @@ func TestExtractWeaponDataSurfacesPriceFailures(t *testing.T) {
 	t.Run("no sink registered", func(t *testing.T) {
 		prev := SetEquipmentPriceSink(nil)
 		t.Cleanup(func() { SetEquipmentPriceSink(prev) })
-		out := filepath.Join(t.TempDir(), data.WeaponDataFile)
-		_, err := ExtractWeaponData(cs2, out)
+		delivered := captureWeaponStats(t)
+		_, err := ExtractWeaponData(cs2)
 		if err == nil || !strings.Contains(err.Error(), "no price sink registered") {
 			t.Fatalf("err = %v, want the unwired-sink failure", err)
 		}
-		if _, statErr := os.Stat(out); !os.IsNotExist(statErr) {
-			t.Errorf("weapons.json written despite the price failure (stat err = %v)", statErr)
+		if len(*delivered) != 0 {
+			t.Errorf("weapon stats delivered despite the price failure (%d deliveries)", len(*delivered))
 		}
 	})
 	t.Run("sink rejects", func(t *testing.T) {
@@ -135,13 +126,13 @@ func TestExtractWeaponDataSurfacesPriceFailures(t *testing.T) {
 			return os.ErrPermission // stand-in for a failed store write
 		})
 		t.Cleanup(func() { SetEquipmentPriceSink(prev) })
-		out := filepath.Join(t.TempDir(), data.WeaponDataFile)
-		_, err := ExtractWeaponData(cs2, out)
+		delivered := captureWeaponStats(t)
+		_, err := ExtractWeaponData(cs2)
 		if err == nil || !errors.Is(err, os.ErrPermission) {
 			t.Fatalf("err = %v, want the delivery failure wrapped", err)
 		}
-		if _, statErr := os.Stat(out); !os.IsNotExist(statErr) {
-			t.Errorf("weapons.json written despite the delivery failure (stat err = %v)", statErr)
+		if len(*delivered) != 0 {
+			t.Errorf("weapon stats delivered despite the price failure (%d deliveries)", len(*delivered))
 		}
 	})
 }

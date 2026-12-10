@@ -10,16 +10,35 @@ import (
 )
 
 // WeaponFact is one row of the weapons table: a firearm's movement facts from the
-// CS2 install's weapons.json, keyed by its weapons.json key (weapon_ak47).
+// CS2 install's weapon data, keyed by its weapon key (weapon_ak47).
 type WeaponFact struct {
 	Key            string
 	MaxRunSpeed    float64
 	MoveInaccuracy float64
 }
 
+// WeaponFacts returns every weapons row, sorted by key.
+func (s *Store) WeaponFacts() ([]WeaponFact, error) {
+	rows, err := s.db.Query(`SELECT weapon_key, max_run_speed, move_inaccuracy FROM weapons ORDER BY weapon_key`)
+	if err != nil {
+		return nil, fmt.Errorf("couldn't read the weapon facts: %w", err)
+	}
+	defer rows.Close()
+	var out []WeaponFact
+	for rows.Next() {
+		var f WeaponFact
+		if err := rows.Scan(&f.Key, &f.MaxRunSpeed, &f.MoveInaccuracy); err != nil {
+			return nil, fmt.Errorf("couldn't read the weapon facts: %w", err)
+		}
+		out = append(out, f)
+	}
+	return out, rows.Err()
+}
+
 // ReplaceWeaponFacts replaces every weapons row with facts, in one transaction.
-// Called at import with the rows read from weapons.json; an empty slice leaves the
-// table empty.
+// Called by the extraction's weapon data delivery (and the startup import of a
+// legacy weapons.json) with the rows read from the CS2 install; an empty slice
+// leaves the table empty.
 func (s *Store) ReplaceWeaponFacts(facts []WeaponFact) error {
 	tx, err := s.db.Begin()
 	if err != nil {

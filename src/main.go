@@ -124,7 +124,7 @@ func main() {
 		return
 	}
 	if opts.importPath != "" {
-		if ok, _ := assetsReady(); !ok {
+		if ok, _ := assetsReadyAtStart(); !ok {
 			fmt.Println("import: CS2 data missing, reading it first")
 			runExtract(opts.cs2Dir, nil)
 		}
@@ -171,8 +171,9 @@ func main() {
 	// Extracted map zones reach the store the same way (zoneSetSink, zonesink.go). The
 	// backfill imports the zones of packs on disk that have no extracted zone set yet, once per
 	// start: an install whose packs predate the zone tables needs no re-extraction.
-	mappack.SetZoneSetSink(zoneSetSink(st))
-	backfillExtractedZoneSets(st, data.MapsDir())
+	mappack.SetMapPackSink(mapPackSink(st))
+	mappack.SetWeaponStatsSink(weaponStatsSink(st))
+	backfillLegacyFiles(st, data.MapsDir())
 	// The metric value read gate: a read computes what it asks for that is
 	// missing or behind (metrics.InstallReadGate, LAZY-METRICS-PLAN.md phase 1).
 	readGate := metrics.InstallReadGate(st)
@@ -202,7 +203,7 @@ func main() {
 			return
 		}
 		if p := strings.TrimPrefix(r.URL.Path, "/api/mappack/"); p != r.URL.Path {
-			handleMapPack(w, r, p)
+			handleMapPack(st, w, r, p)
 			return
 		}
 		if p := strings.TrimPrefix(r.URL.Path, "/api/doorgeom/"); p != r.URL.Path {
@@ -302,7 +303,6 @@ func main() {
 		Budget:         b,
 		AfterImport:    func(matchID int64) { avatarSvc.Enqueue(matchID); kickFloorScan() },
 		WindowOccluder: windowOccluderFor(),
-		WeaponFacts:    weaponFactsFor(),
 	})
 	defer imp.Shutdown()
 
@@ -340,7 +340,7 @@ func main() {
 	app.RegisterService(application.NewService(&QueryService{st: st, app: app}))
 	app.RegisterService(application.NewService(&ComponentService{st: st}))
 	app.RegisterService(application.NewService(&PlatformService{st: st, app: app}))
-	app.RegisterService(application.NewService(&MapPackService{kvs: kvs, app: app, budget: b, skipFirstRunPrompt: opts.skipFirstRunPrompt, onCS2Read: kickFloorScan, libraryMaps: libraryMapNames(st)}))
+	app.RegisterService(application.NewService(&MapPackService{kvs: kvs, st: st, app: app, budget: b, skipFirstRunPrompt: opts.skipFirstRunPrompt, onCS2Read: kickFloorScan, libraryMaps: libraryMapNames(st)}))
 	app.RegisterService(application.NewService(&IconService{kvs: kvs, app: app, budget: b}))
 	app.RegisterService(application.NewService(&SoundService{kvs: kvs, app: app, budget: b}))
 	// DialogService: native save dialogs + writes. SaveExport serves the
@@ -479,7 +479,6 @@ func runImport(path string) {
 		Concurrency:    b.Size,
 		Budget:         b,
 		WindowOccluder: windowOccluderFor(),
-		WeaponFacts:    weaponFactsFor(),
 	})
 	defer imp.Shutdown()
 
@@ -522,7 +521,8 @@ func runImport(path string) {
 // handleMapPack serves user-extracted radar map packs from the app data
 // dir (written by MapPackService.ExtractMapPacks) over the asset server:
 //
-//	/api/mappack/<map>/meta.json    pack manifest
+//	/api/mappack/<map>/meta.json    pack manifest (assembled from the store: the
+//	                                map_packs row and the extracted zone set)
 //	/api/mappack/<map>/radar.png    decoded radar image
 //	/api/mappack/<map>/radar_*.png  multi-floor layer images (layers[])
 //
@@ -531,7 +531,7 @@ func runImport(path string) {
 // absent — the frontend falls back to the bundled /maps/ copy
 // (metadata only, no radar art ships; a map with neither renders a
 // plain grid — see frontend/public/maps/README.md).
-func handleMapPack(w http.ResponseWriter, r *http.Request, p string) {
+func handleMapPack(st *store.Store, w http.ResponseWriter, r *http.Request, p string) {
 	if r.Method != http.MethodGet {
 		http.NotFound(w, r)
 		return
@@ -549,12 +549,53 @@ func handleMapPack(w http.ResponseWriter, r *http.Request, p string) {
 		http.NotFound(w, r)
 		return
 	}
+	if file == "meta.json" {
+		serveMapManifest(st, w, r, mapName)
+		return
+	}
 	path := filepath.Join(data.MapsDir(), mapName, file)
 	if _, err := os.Stat(path); err != nil {
 		http.NotFound(w, r)
 		return
 	}
 	http.ServeFile(w, r, path)
+}
+
+// serveMapManifest writes a map's meta.json: the map_packs row, with its places taken from the
+// map's extracted zone set (packsink.go). 404 when the map has no pack row.
+func serveMapManifest(st *store.Store, w http.ResponseWriter, r *http.Request, mapName string) {
+	if st == nil {
+		http.NotFound(w, r)
+		return
+	}
+	pack, ok, err := st.MapPack(mapName)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	var zones []models.Zone
+	sets, err := st.ListZoneSets(mapName, []string{"extracted"})
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if len(sets) > 0 {
+		zones = sets[0].Zones
+	}
+	doc, err := mappack.ManifestJSON(pack, zones)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Length", strconv.Itoa(len(doc)))
+	if _, err := w.Write(doc); err != nil {
+		log.Printf("mappack: write manifest: %v", err)
+	}
 }
 
 // handleDoorGeom serves one map's DOOR GEOMETRY (the <map>.doors

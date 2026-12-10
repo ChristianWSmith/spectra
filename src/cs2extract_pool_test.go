@@ -7,6 +7,7 @@ import (
 
 	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/mappack"
+	"github.com/ChristianWSmith/spectra/internal/models"
 )
 
 // testSelection is a small fixed selection for the tests: three Active Duty
@@ -118,20 +119,23 @@ func TestAnyCompleteMapIsReady(t *testing.T) {
 	if err := data.EnsureDirs(); err != nil {
 		t.Fatal(err)
 	}
-	if got := completeMaps(); len(got) != 0 {
+	st := openGateStore(t)
+	if got := completeMaps(st); len(got) != 0 {
 		t.Fatalf("empty data: complete = %v, want none", got)
 	}
 	live := dirsUnder(data.RootDir())
-	writeStagingTestFile(t, filepath.Join(live.Maps, "de_dust2", "meta.json"), "{}")
+	if err := st.UpsertMapPack(models.MapPack{Map: "de_dust2", Radar: "{}", Sites: "{}", Spawns: "{}", Source: "{}"}); err != nil {
+		t.Fatal(err)
+	}
 	writeStagingTestFile(t, filepath.Join(live.Maps, "de_dust2", "radar.png"), "x")
-	if got := completeMaps(); len(got) != 0 {
+	if got := completeMaps(st); len(got) != 0 {
 		t.Errorf("pack without geometry: complete = %v, want none", got)
 	}
 	writeStagingTestFile(t, filepath.Join(live.Render, "de_dust2.render"), "x")
-	if got := completeMaps(); len(got) != 1 || got[0] != "de_dust2" {
+	if got := completeMaps(st); len(got) != 1 || got[0] != "de_dust2" {
 		t.Errorf("complete = %v, want de_dust2 alone", got)
 	}
-	if c := checkAssets(); !c.Packs || !c.Shapes {
+	if c := checkAssets(st); !c.Packs || !c.Shapes {
 		t.Errorf("one complete map: Packs=%v Shapes=%v, want both true", c.Packs, c.Shapes)
 	}
 }

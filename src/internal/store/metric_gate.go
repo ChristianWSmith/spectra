@@ -132,6 +132,9 @@ var metricReadable = map[string]bool{
 	"zone_sets":          false,
 	"zone_set_zones":     false,
 	"map_zone_selection": false,
+	// Extracted map packs (map_packs): the manifest the replay and the zone
+	// views read, app state from the CS2 install, not match facts.
+	"map_packs": false,
 }
 
 // metricReadableTable reports whether a metric may read the named physical

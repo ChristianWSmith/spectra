@@ -1,7 +1,6 @@
 package mappack
 
 import (
-	"encoding/json"
 	"fmt"
 	"image"
 	"image/png"
@@ -12,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"golang.org/x/image/draw"
 
@@ -20,7 +20,7 @@ import (
 
 // Extraction: from a CS2 install dir, enumerate radar textures in
 // pak01_dir.vpk, decode each to PNG, pair with its overview txt, and
-// write a map pack (meta.json + radar.png) per map into the output
+// write a map pack (radar.png, plus the pack record delivered to the store) per map into the output
 // directory — the same on-disk contract as frontend/public/maps/, so the
 // frontend needs no per-source logic beyond lookup order.
 
@@ -71,9 +71,13 @@ const (
 type ExtractResult struct {
 	Map  string `json:"map"`
 	File string `json:"file"` // radar.png path
+	// Record is the map's pack record (the manifest and its zones): the caller
+	// delivers it to the store through DeliverMapPack. Not part of the JSON.
+	Record PackRecord `json:"-"`
 }
 
-// packMeta is the meta.json written next to radar.png — THE current pack
+// packMeta is the map pack manifest (stored as the map_packs row and served as
+// meta.json) — THE current pack
 // contract, documented in frontend/public/maps/README.md. Optional keys
 // (layers, places, …) degrade to their defaults when absent:
 // a pack without `layers` is the single-layer layout, which is what the
@@ -437,7 +441,8 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 	// the pool drains, so maps/errs land in exactly the serial order
 	// (jobs is v.names' sorted order) — deterministic run to run.
 	packErr := make([]error, len(jobs)) // nil = the map extracted
-	geoErr := make([]error, len(jobs))  // nil = the geometry was written
+	packRec := make([]PackRecord, len(jobs))
+	geoErr := make([]error, len(jobs)) // nil = the geometry was written
 	//
 	// Progress: ONE stream for the whole step. A job is a map's unit of work
 	// (its radar pack and its render geometry, under one token), so one call
@@ -475,7 +480,7 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 			if extractJobHook != nil {
 				extractJobHook(job.mapName) // test seam: observe in-flight maps (inside the token)
 			}
-			packErr[i] = extractOne(v, job.mapName, job.radarPath, outDir, &cfg)
+			packRec[i], packErr[i] = extractOne(v, job.mapName, job.radarPath, outDir, &cfg)
 			tickPart(mapPartPack)
 		}
 		if job.geometry {
@@ -504,8 +509,9 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 			errs = append(errs, fmt.Sprintf("%s: %v", job.mapName, err))
 		} else {
 			maps = append(maps, ExtractResult{
-				Map:  job.mapName,
-				File: filepath.Join(outDir, job.mapName, packRadarPNG),
+				Map:    job.mapName,
+				File:   filepath.Join(outDir, job.mapName, packRadarPNG),
+				Record: packRec[i],
 			})
 		}
 	}
@@ -677,22 +683,23 @@ func sectionRadar(v *vpk, base string) (mapName, section string, ok bool) {
 	return "", "", false
 }
 
-// extractOne decodes one map's radar + overview into outDir/<map>/.
-// When the overview declares verticalsections, each section's radar
-// texture is decoded as an extra layer image (radar.png for the default
-// section, radar_<section>.png for the rest) and recorded in meta.Layers.
-// cfg carries the per-run wiring (extractConfig).
-func extractOne(v *vpk, mapName, radarPath, outDir string, cfg *extractConfig) error {
+// extractOne decodes one map's radar + overview into outDir/<map>/ (the radar
+// images) and returns the map's pack record (its manifest and zones, which the
+// caller delivers to the store). When the overview declares verticalsections,
+// each section's radar texture is decoded as an extra layer image (radar.png
+// for the default section, radar_<section>.png for the rest) and recorded in
+// the manifest's layers. cfg carries the per-run wiring (extractConfig).
+func extractOne(v *vpk, mapName, radarPath, outDir string, cfg *extractConfig) (PackRecord, error) {
 	raw, found, err := v.read(radarPath)
 	if err != nil {
-		return err
+		return PackRecord{}, err
 	}
 	if !found {
-		return fmt.Errorf("radar vanished from tree")
+		return PackRecord{}, fmt.Errorf("radar vanished from tree")
 	}
 	img, err := decodeVTex(raw)
 	if err != nil {
-		return err
+		return PackRecord{}, err
 	}
 
 	meta := packMeta{
@@ -712,7 +719,7 @@ func extractOne(v *vpk, mapName, radarPath, outDir string, cfg *extractConfig) e
 	// frontend falls back to a world grid.
 	ov, err := readOverview(v, mapName)
 	if err != nil {
-		return fmt.Errorf("overview: %w", err)
+		return PackRecord{}, fmt.Errorf("overview: %w", err)
 	}
 	var layerImgs []layerImage
 	if ov != nil {
@@ -732,14 +739,14 @@ func extractOne(v *vpk, mapName, radarPath, outDir string, cfg *extractConfig) e
 
 	dir := filepath.Join(outDir, mapName)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
+		return PackRecord{}, err
 	}
 	if err := writePNGAtomic(filepath.Join(dir, packRadarPNG), img); err != nil {
-		return err
+		return PackRecord{}, err
 	}
 	for _, li := range layerImgs {
 		if err := writePNGAtomic(filepath.Join(dir, li.file), li.img); err != nil {
-			return err
+			return PackRecord{}, err
 		}
 	}
 	// Zones are optional: a map whose entity lump cannot be read ships
@@ -763,11 +770,7 @@ func extractOne(v *vpk, mapName, radarPath, outDir string, cfg *extractConfig) e
 			})
 		}
 	}
-	metaJSON, err := json.MarshalIndent(meta, "", "  ")
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(filepath.Join(dir, packMetaJSON), append(metaJSON, '\n'), 0o644)
+	return recordFromMeta(mapName, meta, time.Now())
 }
 
 // layerImage is one decoded non-default layer radar awaiting its write.

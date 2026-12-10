@@ -280,11 +280,6 @@ type Options struct {
 	// derived from the sidecar. A per-map error skips the match's encounter
 	// windows and adds a warning; it never fails the import.
 	WindowOccluder func(mapName string, doors []encounter.DoorTrack) (encounter.Occluder, error)
-	// WeaponFacts, when set, returns the weapon facts read from the CS2 install
-	// (weapons.json). The import stores them in the weapons table. A nil slice
-	// or an error keeps the table as it is; the counter-strafing rate is NULL
-	// while the table is empty.
-	WeaponFacts func() ([]store.WeaponFact, error)
 	// AfterImport, when set, is called with the match id after the job's
 	// analyze pass and the ready status, before the job is marked done. It
 	// must not block: the profile-picture fetch (internal/avatars) only
@@ -340,7 +335,6 @@ type Importer struct {
 	budget         *budget.Budget                                                                // nil ⇒ unbudgeted (see Options.Budget)
 	afterImport    func(matchID int64)                                                           // nil ⇒ no background step (see Options.AfterImport)
 	windowOccluder func(mapName string, doors []encounter.DoorTrack) (encounter.Occluder, error) // nil ⇒ no encounter windows
-	weaponFacts    func() ([]store.WeaponFact, error)                                            // nil ⇒ no weapon rows
 
 	mu        sync.Mutex
 	cond      *sync.Cond // workers wait for work AND a free slot
@@ -381,7 +375,6 @@ func New(o Options) *Importer {
 		budget:         o.Budget,
 		afterImport:    o.AfterImport,
 		windowOccluder: o.WindowOccluder,
-		weaponFacts:    o.WeaponFacts,
 		queued:         map[int64]queueItem{},
 		cancels:        map[int64]context.CancelFunc{},
 		cancelled:      map[int64]bool{},
@@ -1192,19 +1185,10 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 			slog.Error("library: encounter windows", "match", matchID, "error", err)
 		}
 	}
-	// Weapon facts come from the CS2 install. Derived data too: a missing
-	// weapons.json (the typed MissingWeaponDataError) or a read failure is logged,
-	// keeps the table as it is, and never fails the import.
-	if im.weaponFacts != nil {
-		if facts, err := im.weaponFacts(); err != nil {
-			slog.Warn("library: weapon data", "error", err)
-		} else if err := im.st.ReplaceWeaponFacts(facts); err != nil {
-			slog.Error("library: weapon data", "error", err)
-		}
-	}
-	// Equipment prices do NOT belong to the import: extraction delivers
-	// them straight into equipment_prices (mappack.SetEquipmentPriceSink,
-	// wired in main.go), so this pipeline never touches them.
+	// Weapon facts and equipment prices do NOT belong to the import: extraction
+	// delivers them straight into the weapons and equipment_prices tables
+	// (mappack.SetWeaponStatsSink / SetEquipmentPriceSink, wired in main.go), so
+	// this pipeline never touches them.
 	// The match row has landed: from here on the copy belongs to the
 	// saved match, not to this job (the deferred delete-on-fail above
 	// stops applying — including to the store/analyze failures below).

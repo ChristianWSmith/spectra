@@ -1,9 +1,7 @@
 package mappack
 
 import (
-	"encoding/json"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -212,20 +210,47 @@ func firstNumber(v any) (float64, bool) {
 	return 0, false
 }
 
+// weaponStatsSinkMu and weaponStatsSink hold the registered weapon stats sink (the
+// composition root wires the store writer, like the price sink). A nil sink is an
+// error: the stats must land, never be silently dropped.
+var (
+	weaponStatsSinkMu sync.Mutex
+	weaponStatsSink   func(map[string]data.WeaponStats) error
+)
+
+// SetWeaponStatsSink registers the weapon stats sink and returns the previous one
+// (nil when none) so a caller or a test can restore it.
+func SetWeaponStatsSink(fn func(map[string]data.WeaponStats) error) func(map[string]data.WeaponStats) error {
+	weaponStatsSinkMu.Lock()
+	defer weaponStatsSinkMu.Unlock()
+	prev := weaponStatsSink
+	weaponStatsSink = fn
+	return prev
+}
+
+// deliverWeaponStats hands one extracted stats set to the registered sink.
+func deliverWeaponStats(stats map[string]data.WeaponStats) error {
+	weaponStatsSinkMu.Lock()
+	sink := weaponStatsSink
+	weaponStatsSinkMu.Unlock()
+	if sink == nil {
+		return fmt.Errorf("weapons: no weapon stats sink registered (wire SetWeaponStatsSink where the store is opened)")
+	}
+	return sink(stats)
+}
+
 // ExtractWeaponData reads the weapon stats AND the equipment prices from
 // the CS2 install: ONE VPK read and ONE KV3 decode feed both, so this is
-// one extraction step, never a second decoder. The stats are written to
-// outPath (the weapons.json path); the prices are DELIVERED, at job
-// completion, to the registered price sink (SetEquipmentPriceSink) which
-// writes the store's equipment_prices table directly — there is no
-// equipment_prices.json, and no import is needed for a price change to
-// reach the loadout thresholds. Both a price decode failure and a
-// delivery failure fail the step (returned, reported in the extraction
-// output): an extraction that cannot make prices land must be visible,
-// never a silent skip. opts.WithBudget takes the shared "weapons" work
-// token for the run, the same pool the icon and sound jobs draw from
-// (acquireSharedToken).
-func ExtractWeaponData(cs2Dir, outPath string, opts ...ExtractOption) (int, error) {
+// one extraction step, never a second decoder. The stats are DELIVERED to
+// the registered weapon stats sink (SetWeaponStatsSink), which writes the
+// store's weapons table directly — there is no weapons.json. The prices are
+// DELIVERED to the registered price sink (SetEquipmentPriceSink) the same way.
+// Both a decode failure and a delivery failure fail the step (returned,
+// reported in the extraction output): an extraction that cannot make its data
+// land must be visible, never a silent skip. opts.WithBudget takes the shared
+// "weapons" work token for the run, the same pool the icon and sound jobs draw
+// from (acquireSharedToken). It returns the number of weapons delivered.
+func ExtractWeaponData(cs2Dir string, opts ...ExtractOption) (int, error) {
 	extractMu.Lock()
 	defer extractMu.Unlock()
 	var cfg extractConfig
@@ -249,17 +274,8 @@ func ExtractWeaponData(cs2Dir, outPath string, opts ...ExtractOption) (int, erro
 	if err := extractEquipmentPrices(root); err != nil {
 		return 0, err
 	}
-	raw, err := json.Marshal(stats)
-	if err != nil {
-		return 0, fmt.Errorf("weapons: encode: %w", err)
-	}
-	if err := os.MkdirAll(filepath.Dir(outPath), 0o755); err != nil {
-		return 0, err
-	}
-	// Temp file + rename (writeFileAtomic): a crash mid-write must not leave
-	// a truncated weapons.json that the completeness gate would accept.
-	if err := writeFileAtomic(outPath, raw); err != nil {
-		return 0, fmt.Errorf("weapons: write %s: %w", outPath, err)
+	if err := deliverWeaponStats(stats); err != nil {
+		return 0, fmt.Errorf("weapons: save: %w", err)
 	}
 	return len(stats), nil
 }

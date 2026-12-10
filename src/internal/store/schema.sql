@@ -283,7 +283,7 @@ CREATE TABLE IF NOT EXISTS death_positions (
 );
 
 -- Weapon facts (DESIGN 4.8, counter-strafing): one row per firearm from the CS2 install's
--- weapons.json, written at import (library.Options.WeaponStats). Facts only, from the game
+-- weapon data, written by extraction (replaced in place on each run). Facts only, from the game
 -- files; no rows until the CS2 data has been read, so the counter-strafing rate is NULL.
 -- weapon_key is the weapons.json key (weapon_ak47); models.WeaponDataKeys maps the display
 -- names that events.weapon holds to it.
@@ -3126,4 +3126,22 @@ CREATE TABLE IF NOT EXISTS zone_set_zones (
 CREATE TABLE IF NOT EXISTS map_zone_selection (
 	map TEXT PRIMARY KEY,
 	zone_set_id INTEGER NOT NULL REFERENCES zone_sets(id) ON DELETE CASCADE
+);
+
+-- Extracted map packs: one row per official map the CS2 install's radar pack was read for. The
+-- manifest fields are JSON documents (the pack's own shape, see mappack packMeta); radar is the
+-- radar image's logical size and file name, the PNG itself stays a file. transform, layers and
+-- the zones are NULL/absent when the overview declared none. The zones are NOT here: they live in
+-- the map's extracted zone set (zone_sets). Rolling release: re-extraction replaces the row in
+-- place, there are no versions. The /api/mappack meta.json is assembled from this row plus the
+-- extracted zone set.
+CREATE TABLE IF NOT EXISTS map_packs (
+	map TEXT PRIMARY KEY,
+	radar TEXT NOT NULL,
+	transform TEXT,
+	sites TEXT NOT NULL,
+	spawns TEXT NOT NULL,
+	layers TEXT,
+	source TEXT NOT NULL,
+	extracted_at DATETIME NOT NULL
 );

@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -10,6 +9,7 @@ import (
 
 	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/mappack"
+	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
 // TestCS2ExtractStepOrderIncludesWeapons pins the shared extraction's step
@@ -36,33 +36,31 @@ func TestCS2ExtractStepOrderIncludesWeapons(t *testing.T) {
 	}
 }
 
-// TestAssetsReadyWantsWeaponData pins the readiness gate: weapons.json missing
-// keeps the assets not ready, and writing it clears the weapon-data entry.
+// TestAssetsReadyWantsWeaponData pins the readiness gate: an empty weapons table
+// keeps the assets not ready, and delivering the weapon data clears the entry.
 func TestAssetsReadyWantsWeaponData(t *testing.T) {
 	useTempXDG(t)
-	if err := data.EnsureDirs(); err != nil {
-		t.Fatal(err)
-	}
-	ok, missing := assetsReady()
+	st := openGateStore(t)
+	ok, missing := assetsReady(st)
 	if ok {
 		t.Fatal("assetsReady = true with no extracted assets")
 	}
 	if !slices.Contains(missing, "weapon data") {
 		t.Errorf("missing = %v, want it to list weapon data", missing)
 	}
-	if weaponDataReady() {
-		t.Error("weaponDataReady = true with no weapons.json")
+	if weaponDataReady(st) {
+		t.Error("weaponDataReady = true with an empty weapons table")
 	}
 
-	if err := os.WriteFile(data.WeaponDataPath(), []byte("{}"), 0o644); err != nil {
+	if err := st.ReplaceWeaponFacts([]store.WeaponFact{{Key: "weapon_ak47", MaxRunSpeed: 215, MoveInaccuracy: 0.17}}); err != nil {
 		t.Fatal(err)
 	}
-	_, missing = assetsReady()
+	_, missing = assetsReady(st)
 	if slices.ContainsFunc(missing, func(m string) bool { return strings.Contains(m, "weapon") }) {
-		t.Errorf("missing = %v after writing weapons.json, want no weapon entry", missing)
+		t.Errorf("missing = %v after delivering the weapon data, want no weapon entry", missing)
 	}
-	if !weaponDataReady() {
-		t.Error("weaponDataReady = false after writing weapons.json")
+	if !weaponDataReady(st) {
+		t.Error("weaponDataReady = false after delivering the weapon data")
 	}
 }
 
@@ -182,7 +180,6 @@ func TestPromoteEmitsClosingPayloadAfterPromote(t *testing.T) {
 	writeStagingTestFile(t, filepath.Join(run.staged.Render, "de_mirage.render"), "render new")
 	writeStagingTestFile(t, filepath.Join(run.staged.Icons, "ak47.svg"), "icons new")
 	writeStagingTestFile(t, filepath.Join(run.staged.Sounds, "ak47_01.wav"), "sounds new")
-	writeStagingTestFile(t, run.staged.Weapons, "weapons new")
 
 	var calls [][2]int
 	var liveAtClose string

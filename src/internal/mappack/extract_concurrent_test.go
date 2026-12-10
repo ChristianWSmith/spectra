@@ -59,6 +59,7 @@ func TestConcurrentExtractions(t *testing.T) {
 
 	packOut := t.TempDir()
 	iconOut := t.TempDir()
+	var packMaps []ExtractResult
 
 	// Serialization probe: while a pack run is inside its progress
 	// callback the active counter is 1; a second run entering at the
@@ -83,6 +84,9 @@ func TestConcurrentExtractions(t *testing.T) {
 		defer wg.Done()
 		<-start
 		maps, _, errs, err := ExtractMapPacksAndGeometry(install, packOut, WithMapSet([]string{"de_dust2"}), WithProgress(probe))
+		if i == 0 {
+			packMaps = maps
+		}
 		switch {
 		case err != nil:
 			results <- fmt.Errorf("pack run %d: %w", i, err)
@@ -143,10 +147,7 @@ func TestConcurrentExtractions(t *testing.T) {
 	if img.Bounds().Dx() != radarUpscale*w || img.Bounds().Dy() != radarUpscale*h {
 		t.Errorf("png bounds = %v, want %dx%d", img.Bounds(), radarUpscale*w, radarUpscale*h)
 	}
-	metaRaw, err := os.ReadFile(filepath.Join(packOut, "de_dust2", "meta.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	metaRaw := manifestOf(t, packMaps, "de_dust2")
 	var meta packMeta
 	if err := json.Unmarshal(metaRaw, &meta); err != nil {
 		t.Fatalf("meta.json corrupt: %v", err)
