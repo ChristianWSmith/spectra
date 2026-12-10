@@ -642,15 +642,24 @@ func freshValueSQL(r freshRead) (string, []any) {
 	// the reference's scope tags by (the map column), so a library-wide or
 	// other-map value never reads as this map's.
 	mapBind := "map"
+	mapUnitRef := false
 	if r.scope == scopeRef {
 		if _, ok := r.binds["map_name"]; ok {
 			mapBind = "map_name"
+			mapUnitRef = true
 		}
 	}
 	for _, t := range []struct{ col, bind string }{
 		{"window", "window"}, {"map", mapBind}, {"side", "side"}, {"baseline", "baseline"},
 	} {
 		if v, ok := r.binds[t.bind]; ok {
+			if t.col == "map" && mapUnitRef {
+				// A map-bound reference reads BOTH the upstream's own map unit
+				// (scope_map = the map) and the per-match rows it pools, which
+				// carry no map tag — a match row's unit is its match.
+				scope += " AND ((v.scope_map = '' AND v.match_id > 0) OR v.scope_map = " + spell(v) + ")"
+				continue
+			}
 			scope += " AND v.scope_" + t.col + " = " + spell(v)
 		} else {
 			scope += " AND v.scope_" + t.col + " = ''"
@@ -710,6 +719,8 @@ func freshValueSQL(r freshRead) (string, []any) {
 // from the statement's own binds (the rule MetricRefSQL has always applied):
 // a player bind reads that player's profile rows and per-match rows, a round
 // bind the match's round 0 and that round, a match bind the match-grain rows,
+// a map bind the map's own unit AND the per-match rows of that map's matches
+// (a map-scoped statement pools a match-scoped upstream — the zone seeds do),
 // and no bind the library-wide career rows. The binds are named placeholders,
 // so they are spelled as they are.
 func refScopeSQL(b map[string]sqlVal) string {
@@ -722,6 +733,12 @@ func refScopeSQL(b map[string]sqlVal) string {
 		return "v.match_id = " + b["match_id"].expr + " AND v.scope_round IN (0, " + b["round"].expr + ")"
 	case has("match_id"):
 		return "v.match_id = " + b["match_id"].expr + " AND v.scope_round = 0"
+	case has("map_name"):
+		// The map's own unit (match 0, no subject) plus the rows of every
+		// match played on that map. The scope_map tag freshValueSQL spells
+		// for this case keeps a library-wide row and a career row out.
+		return "((v.match_id = 0 AND v.scope_steam_id = '') OR" +
+			" v.match_id IN (SELECT id FROM matches WHERE map = " + b["map_name"].expr + ")) AND v.scope_round = 0"
 	default:
 		return "v.match_id = 0 AND v.scope_steam_id = '' AND v.scope_round = 0"
 	}

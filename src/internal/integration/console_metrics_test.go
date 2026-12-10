@@ -70,13 +70,13 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 	// player the statement produced).
 	res, err := st.RunReadOnly(
 		`SELECT name, run_expr, id, version FROM metrics WHERE origin = 'builtin' ORDER BY name`,
-		nil, 400, 5000,
+		nil, 500, 5000,
 	)
 	if err != nil {
 		t.Fatalf("list builtins: %v", err)
 	}
-	if len(res.Rows) != 372 {
-		t.Fatalf("builtins = %d, want 372", len(res.Rows))
+	if len(res.Rows) != 417 {
+		t.Fatalf("builtins = %d, want 417", len(res.Rows))
 	}
 	scopes := map[string]int{}
 	// A seed over an EMPTY primary or an empty corpus table honestly
@@ -126,6 +126,24 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 		// the map role, plant-site and defuse-share rows have no rows here. Their values are pinned on a
 		// synthetic map in the metrics map statistics test (TestMapStatsRoundsAndWins).
 		"map_role_win_pct": true, "map_bomb_plant_sites": true, "map_bomb_defuse_pct": true,
+		// 2026-12-10: the corpus installs no zone set, so the zone-event linkages are absent and
+		// every zone seed (15 heatmap kinds x match, career, map) honestly stores no rows. Their
+		// populated values are pinned by the zone metrics compute test (golden demo + a second map).
+		"match_zone_presence": true, "match_zone_kills": true, "match_zone_deaths": true,
+		"match_zone_damage": true, "match_zone_kd": true, "match_zone_he_thrown": true,
+		"match_zone_he_det": true, "match_zone_flash_thrown": true, "match_zone_flash_det": true,
+		"match_zone_smoke_thrown": true, "match_zone_smoke_det": true, "match_zone_molotov_thrown": true,
+		"match_zone_molotov_det": true, "match_zone_decoy_thrown": true, "match_zone_decoy_det": true,
+		"career_zone_presence": true, "career_zone_kills": true, "career_zone_deaths": true,
+		"career_zone_damage": true, "career_zone_kd": true, "career_zone_he_thrown": true,
+		"career_zone_he_det": true, "career_zone_flash_thrown": true, "career_zone_flash_det": true,
+		"career_zone_smoke_thrown": true, "career_zone_smoke_det": true, "career_zone_molotov_thrown": true,
+		"career_zone_molotov_det": true, "career_zone_decoy_thrown": true, "career_zone_decoy_det": true,
+		"map_zone_presence": true, "map_zone_kills": true, "map_zone_deaths": true,
+		"map_zone_damage": true, "map_zone_kd": true, "map_zone_he_thrown": true,
+		"map_zone_he_det": true, "map_zone_flash_thrown": true, "map_zone_flash_det": true,
+		"map_zone_smoke_thrown": true, "map_zone_smoke_det": true, "map_zone_molotov_thrown": true,
+		"map_zone_molotov_det": true, "map_zone_decoy_thrown": true, "map_zone_decoy_det": true,
 	}
 	for _, r := range res.Rows {
 		name, expr := r[0].(string), r[1].(string)
@@ -199,8 +217,9 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 	// map_buy_class_win_pct, map_round_end_reasons, map_bomb_plant_sites, map_avg_round_seconds,
 	// map_xvy_win_pct): map scope, 371 builtins before defuse (372 after).
 	// 2026-12-09: + map_bomb_defuse_pct (the ninth map statistic): map scope, 372 builtins in all.
-	if scopes["match"] != 213 || scopes["profile"] != 122 || scopes["map"] != 10 {
-		t.Errorf("scope split = %d match / %d profile / %d map, want 213 / 122 / 10", scopes["match"], scopes["profile"], scopes["map"])
+	// 2026-12-10: + the 45 zone statistics (15 heatmap kinds x match, career and map scope).
+	if scopes["match"] != 228 || scopes["profile"] != 137 || scopes["map"] != 25 {
+		t.Errorf("scope split = %d match / %d profile / %d map, want 228 / 137 / 25", scopes["match"], scopes["profile"], scopes["map"])
 	}
 }
 

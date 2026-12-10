@@ -388,6 +388,9 @@ func (g *ReadGate) scopesFor(req store.ValueReadRequest, binds []string) ([]stor
 //     (their per-match rows);
 //   - a round downstream reads the upstream's match unit and its round unit;
 //   - a match downstream reads the upstream's match unit;
+//   - a map downstream reads the upstream's map unit of the same map, and for
+//     a match-shaped upstream every ready match played on that map (the pool
+//     the map statement sums);
 //   - a library downstream reads the upstream's library unit.
 //
 // Any other pairing reads no upstream rows, so it needs no unit.
@@ -421,9 +424,22 @@ func (g *ReadGate) upstreamUnits(up *unitPlan, sc store.RawScope) ([]store.RawSc
 			return []store.RawScope{{MatchID: sc.MatchID}}, nil
 		}
 	case sc.Map != "":
-		// A map downstream reads the upstream's map unit of the same map.
-		if shape == shapeMap {
+		// A map downstream reads the upstream's map unit of the same map, and
+		// for a match-shaped upstream the match units of every match the map
+		// pools — the rows its metric('…') reference sums.
+		switch shape {
+		case shapeMap:
 			return []store.RawScope{{Map: sc.Map}}, nil
+		case shapeMatch:
+			ids, err := g.st.ReadyMatchIDsForMap(sc.Map)
+			if err != nil {
+				return nil, err
+			}
+			out := make([]store.RawScope, 0, len(ids))
+			for _, id := range ids {
+				out = append(out, store.RawScope{MatchID: id})
+			}
+			return out, nil
 		}
 	default:
 		if shape == shapeLibrary {
