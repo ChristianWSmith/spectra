@@ -35,8 +35,8 @@ var (
 const maxZoneSetNameLen = 60
 
 // ValidateZoneSet checks what the store can decide about a set before it is written: the map is
-// an official defuse map, the name is present and short, and every zone is well-formed. A zone's
-// label defaults to its name in the returned copy.
+// an official defuse map, the name is present and short, and every zone is well-formed. A zone
+// needs a label; its name defaults to its label and its label to its name in the returned copy.
 func ValidateZoneSet(set models.ZoneSet) (models.ZoneSet, error) {
 	if !mappack.IsMapName(set.Map) {
 		return set, fmt.Errorf("zone sets are for official maps only; %q is not one", set.Map)
@@ -50,11 +50,16 @@ func ValidateZoneSet(set models.ZoneSet) (models.ZoneSet, error) {
 	}
 	for i := range set.Zones {
 		z := &set.Zones[i]
-		if strings.TrimSpace(z.Name) == "" {
-			return set, fmt.Errorf("zone %d needs a name", i+1)
-		}
-		if z.Label == "" {
+		// A zone is named by its label (the radar text); the name is the game's place key for an
+		// extracted zone and mirrors the label for a user or plugin zone (the one name a zone carries).
+		if strings.TrimSpace(z.Label) == "" {
 			z.Label = z.Name
+		}
+		if strings.TrimSpace(z.Label) == "" {
+			return set, fmt.Errorf("zone %d needs a label", i+1)
+		}
+		if strings.TrimSpace(z.Name) == "" {
+			z.Name = z.Label
 		}
 		if z.BadShape() != "" {
 			return set, fmt.Errorf("zone %q: %s", z.Name, z.BadShape())

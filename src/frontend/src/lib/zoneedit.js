@@ -2,7 +2,7 @@
 // editor's canvas and forms). No DOM. A polygon is [[x, y], ...] in world units.
 //
 // The backend rule (store/zoneset_store.go ValidateZoneSet) is the reference: a zone
-// needs a name, at least 3 finite points and non-zero area. The editor refuses those
+// needs a label, at least 3 finite points and non-zero area. The editor refuses those
 // before save too, so the server message is the second line, not the first.
 
 // The outline is closed at 3 points: the least a polygon can be.
@@ -67,18 +67,19 @@ export function areaOf(points) {
   return Math.abs(a) / 2;
 }
 
-// zoneProblem(zone, names) → a message key for the first problem, else null. `names` are the
-// other zones' names in the set (a duplicate is a problem for the editor: zones are chosen by
-// name). The keys index the strings catalog (zoneEditor.problem*).
-export function zoneProblem(zone, otherNames = []) {
-  if (!zone || !String(zone.name || '').trim()) return 'nameRequired';
-  if (otherNames.includes(String(zone.name).trim())) return 'nameTaken';
+// zoneProblem(zone) → a message key for the first problem, else null. A zone is named by its label
+// (the radar text and the list row); the game's place key (name) is not shown, so a zone needs a
+// label, not a name. Duplicate labels are allowed (extraction produces them). The keys index the
+// strings catalog (zoneEditor.problem*).
+export function zoneProblem(zone) {
+  if (!zone || !String(zone.label || zone.name || '').trim()) return 'labelRequired';
   if (!zone.polygon || zone.polygon.length < MIN_POINTS) return 'tooFewPoints';
   if (areaOf(zone.polygon) < 1e-9) return 'noArea';
   return null;
 }
 
-// Labels default to the name (mirrors ValidateZoneSet).
+// Labels default to the name (mirrors ValidateZoneSet). A user or plugin zone is stored under its label
+// (the store's name = label rule); an extracted zone keeps the game's place key as its name.
 export function withLabel(zone) {
   const name = String(zone.name || '').trim();
   return { ...zone, name, label: zone.label && String(zone.label).trim() ? String(zone.label).trim() : name };
