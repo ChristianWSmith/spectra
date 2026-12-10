@@ -5,7 +5,7 @@
   import { roundPlayRange } from 'spectra/helpers';
   import { EmptyNote } from 'spectra/helpers';
   import { Slot } from 'spectra/helpers';
-  import { playerSideAt, teamClass, namesOf, rosterOf } from 'spectra/helpers';
+  import { teamClass, namesOf, rosterOf } from 'spectra/helpers';
   import {
     SQL_ROSTER,
     SQL_TEAMS,
@@ -14,7 +14,6 @@
     SQL_MATCH_TICK_RATE,
     SQL_ROUND_KILLS,
     SQL_ROUND_BOMBS,
-    SQL_ROUND_CHAT,
     fill,
     roundIndexLabel,
     fmtDuration,
@@ -38,8 +37,6 @@
   roundClock,
 
   roundsByNumber,
-  chatClock,
-  chatTag,
 } from 'spectra/helpers';
 
   const COPY = Object.freeze({
@@ -61,8 +58,8 @@
 
   // Match rounds: one row per round, in round order. The ▶ watches the round in the replay
   // from its own start, its span looped, back to this tab. A click on the row (or Enter or
-  // Space on it) expands it in place to the round's details: the kill feed, the bomb
-  // timeline and the round's chat. The details of
+  // Space on it) expands it in place to the round's details: the kill feed and the bomb
+  // timeline. The details of
   // every round are read in the background once the rounds are, so an expansion opens without a loading flash.
   // expandRound: the round the URL asks open (?round=N) — this route's own
   // param, the Round events grid's cells (openRoundsTab); the economy curve's
@@ -166,11 +163,10 @@
   // The round's detail reads: the same SQL the other match tabs use, scoped to this round.
   async function loadDetail(matchId, n) {
     const bind = { match_id: matchId, round: n };
-    const [mrows, kills, bombs, chat, killTotal, alive] = await Promise.all([
+    const [mrows, kills, bombs, killTotal, alive] = await Promise.all([
       spectra.queryAsReady(SQL_MATCH_TICK_RATE, { match_id: matchId }),
       spectra.queryAsReady(SQL_ROUND_KILLS, bind),
       spectra.queryAsReady(SQL_ROUND_BOMBS, bind),
-      spectra.queryAsReady(SQL_ROUND_CHAT, bind),
       spectra.metricAsReady('raw_round_kills_total', bind),
       // The XvY count: one row per side per kill tick. A failed read reads as dashes in the kill feed.
       spectra.metricAsReady('raw_round_xvy', bind).catch((e) => {
@@ -214,15 +210,6 @@
         attacker: r[3] || '',
         attackerName: r[4] || '',
         site: r[5] || '',
-      })),
-      chat: chat.rows.map((r) => ({
-        id: r[0],
-        tick: Number(r[1]),
-        round: Number(r[2]),
-        steamId: r[3] || '',
-        name: r[4] || '',
-        text: r[5] || '',
-        channel: r[6] || '',
       })),
     };
   }
@@ -279,19 +266,14 @@
   }
 
   // A player's name is coloured by their team (the final side, CR3-020), not the side of the round.
-  // Round-detail helpers: the team colour of a name, the team behind a side of this
-  // round, the clock of an event, and the replay entry an event links to.
+  // Round-detail helpers: the team colour of a name, the clock of an event, and the replay
+  // entry an event links to.
   function playerCls(steam, name) {
     const row = data.roster.find((r) => (steam && r[0] === steam) || (!steam && name && r[1] === name));
     return teamClass(row ? row[2] : '');
   }
   function watchEvent(tickRate, tick, follow) {
     replayAround(spectra, data.id, tick, tickRate, { follow, back });
-  }
-  // The side a chat speaker held this round (team chat tags it); '' when unknown.
-  function sideOfSpeaker(n, c) {
-    const players = data.roster.map((r) => ({ steamId: r[0], name: r[1], side: r[2] }));
-    return playerSideAt(players, data.switches, data.rounds, n, c.steamId, c.name);
   }
 </script>
 
@@ -378,7 +360,9 @@
               </DataTable>
             {/if}
           </section>
+        </div>
 
+        <div class="round-detail-col">
           <section>
             <h3>{S.match.bombHeading}</h3>
             {#if d.bombs.length === 0}
@@ -425,34 +409,6 @@
                   {/each}
                 {/snippet}
               </DataTable>
-            {/if}
-          </section>
-        </div>
-
-        <div class="round-detail-col">
-          <section>
-            <h3>{S.match.roundChatHeading}</h3>
-            {#if d.chat.length === 0}
-              <EmptyNote>{S.match.noChat}</EmptyNote>
-            {:else}
-              <ul class="chat-list">
-                {#each d.chat as c (c.id)}
-                  {@const side = sideOfSpeaker(n, c)}
-                  <li>
-                    <span class="mono muted" title={fill(S.match.tickTitle, { n: c.tick })}>
-                      {chatClock(c, rbn, d.tickRate)}
-                    </span>
-                    <strong>
-                      {@render playerLink(
-                        c.steamId,
-                        c.name,
-                        playerCls(c.steamId, c.name),
-                      )}{#if chatTag(c.channel, side)}{' '}{chatTag(c.channel, side)}{/if}
-                    </strong>
-                    <span>: {c.text}</span>
-                  </li>
-                {/each}
-              </ul>
             {/if}
           </section>
         </div>
