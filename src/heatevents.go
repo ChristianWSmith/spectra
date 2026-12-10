@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"sort"
+	"strings"
 
 	"github.com/ChristianWSmith/spectra/internal/mappack"
 	"github.com/ChristianWSmith/spectra/internal/metrics"
@@ -59,6 +60,8 @@ type HeatmapEventRow struct {
 	MatchID       int64               `json:"matchId"`
 	Match         string              `json:"match"`
 	Map           string              `json:"map"`
+	ScoreCT       int                 `json:"scoreCt"`
+	ScoreT        int                 `json:"scoreT"`
 	Round         int                 `json:"round"`
 	Tick          int                 `json:"tick"`
 	TickRate      float64             `json:"tickRate"`
@@ -74,6 +77,20 @@ type HeatmapEventRow struct {
 	Pos           HeatmapPoint        `json:"pos"`
 	VictimPos     *HeatmapPoint       `json:"victimPos,omitempty"`
 	DetailJSON    string              `json:"detailJson,omitempty"`
+	// The throw log's fields for a grenade row, paired as analytics.Utility pairs
+	// them (the match Utility throw log reads the same rows). A detonation row
+	// (<util>_det) carries the blast's damage, flash ms and affected victims
+	// (Affected is the JSON steamId array), the paired throw's origin (ThrowPos)
+	// and the throw's contract (ThrowDetailJSON). A throw row (<util>_thrown)
+	// carries the paired detonation's position (DetPos, Z from the detonation).
+	FlashMs         int           `json:"flashMs"`
+	Affected        string        `json:"affected,omitempty"`
+	ThrowPos        *HeatmapPoint `json:"throwPos,omitempty"`
+	ThrowDetailJSON string        `json:"throwDetailJson,omitempty"`
+	DetPos          *HeatmapPoint `json:"detPos,omitempty"`
+	// ThrowTick is the paired throw's own tick on a detonation row (0 when unpaired); a throw row
+	// carries its own tick.
+	ThrowTick int `json:"throwTick,omitempty"`
 }
 
 // HeatmapEventList is the rows inside a box: at most limit of them, in the
@@ -190,6 +207,8 @@ func heatEventList(st *store.Store, matchIDs []int64, kind string, f HeatmapFilt
 			MatchID:       c.mr.MatchID,
 			Match:         fmt.Sprintf("%s %d-%d", m.Map, m.ScoreCT, m.ScoreT),
 			Map:           m.Map,
+			ScoreCT:       m.ScoreCT,
+			ScoreT:        m.ScoreT,
 			Round:         row.Round,
 			Tick:          row.Tick,
 			TickRate:      m.TickRate,
@@ -220,7 +239,169 @@ func heatEventList(st *store.Store, matchIDs []int64, kind string, f HeatmapFilt
 		}
 		out.Rows = append(out.Rows, r)
 	}
+	pairs, err := loadGrenadePairs(st, out.Rows)
+	if err != nil {
+		return out, err
+	}
+	for i := range out.Rows {
+		if err := pairs.enrich(st, &out.Rows[i]); err != nil {
+			return out, err
+		}
+	}
 	return out, nil
+}
+
+// grenadeUtilKind splits a grenade heatmap kind (<util>_thrown / <util>_det)
+// into its utility kind and whether it is the throw side.
+func grenadeUtilKind(kind string) (util string, thrown bool, ok bool) {
+	switch {
+	case strings.HasSuffix(kind, "_thrown"):
+		return strings.TrimSuffix(kind, "_thrown"), true, true
+	case strings.HasSuffix(kind, "_det"):
+		return strings.TrimSuffix(kind, "_det"), false, true
+	}
+	return "", false, false
+}
+
+// grenadeKindOf is the utility kind a grenade weapon pairs as (analytics.utilKind).
+func grenadeKindOf(weapon string) string {
+	if k := models.UtilityWeaponKind(weapon); k != "" {
+		return k
+	}
+	return strings.ToLower(weapon)
+}
+
+func grenadeKey(tick int, thrower, kind string) string {
+	return fmt.Sprintf("%d|%s|%s", tick, thrower, kind)
+}
+
+// grenadePairs holds, per match of the kept grenade rows, the utility rows the
+// match throw log reads (store.GetUtility) and the throw and detonation events
+// keyed by tick, thrower and utility kind.
+type grenadePairs struct {
+	util   map[int64][]models.UtilityEvent
+	throws map[int64]map[string]store.MatchEventRow
+	dets   map[int64]map[string][]store.MatchEventRow
+}
+
+func loadGrenadePairs(st *store.Store, rows []HeatmapEventRow) (grenadePairs, error) {
+	p := grenadePairs{
+		util:   map[int64][]models.UtilityEvent{},
+		throws: map[int64]map[string]store.MatchEventRow{},
+		dets:   map[int64]map[string][]store.MatchEventRow{},
+	}
+	var ids []int64
+	seen := map[int64]bool{}
+	for _, r := range rows {
+		if _, _, ok := grenadeUtilKind(r.Kind); !ok || seen[r.MatchID] {
+			continue
+		}
+		seen[r.MatchID] = true
+		ids = append(ids, r.MatchID)
+	}
+	for _, id := range ids {
+		u, err := st.GetUtility(id)
+		if err != nil {
+			return p, err
+		}
+		p.util[id] = u
+		p.throws[id] = map[string]store.MatchEventRow{}
+		p.dets[id] = map[string][]store.MatchEventRow{}
+	}
+	if len(ids) == 0 {
+		return p, nil
+	}
+	err := st.ForEachEventsForMatches(models.EventFilter{Kind: models.EventGrenadeThrow}, ids, func(batch []store.MatchEventRow) error {
+		for _, mr := range batch {
+			k := grenadeKey(mr.Row.Tick, mr.Row.Attacker, grenadeKindOf(mr.Row.Weapon))
+			if _, ok := p.throws[mr.MatchID][k]; !ok {
+				p.throws[mr.MatchID][k] = mr
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return p, err
+	}
+	err = st.ForEachEventsForMatches(models.EventFilter{Kind: models.EventGrenade}, ids, func(batch []store.MatchEventRow) error {
+		for _, mr := range batch {
+			k := grenadeKey(mr.Row.Tick, mr.Row.Attacker, grenadeKindOf(mr.Row.Weapon))
+			p.dets[mr.MatchID][k] = append(p.dets[mr.MatchID][k], mr)
+		}
+		return nil
+	})
+	return p, err
+}
+
+// enrich fills the throw log's fields of one grenade row from its paired
+// utility row (the pairing analytics.Utility makes, read from utility_events).
+// Both sides of a grenade get the same fields: a throw row carries its
+// detonation (DetPos and the blast stats), a detonation row carries its throw
+// (ThrowPos, ThrowDetailJSON). A row with no pairing keeps them empty.
+func (p grenadePairs) enrich(st *store.Store, r *HeatmapEventRow) error {
+	util, thrown, ok := grenadeUtilKind(r.Kind)
+	if !ok || r.Attacker == nil {
+		return nil
+	}
+	thrower := r.Attacker.SteamID
+	var pair *models.UtilityEvent
+	for i, u := range p.util[r.MatchID] {
+		if u.Thrower != thrower || u.Kind != util {
+			continue
+		}
+		if thrown {
+			if u.ThrowTick != r.Tick {
+				continue
+			}
+		} else if u.Tick != r.Tick {
+			continue
+		}
+		if pair == nil {
+			pair = &p.util[r.MatchID][i]
+		}
+		// A detonation row picks the pairing whose blast point is its own point.
+		if !thrown && u.DetX != nil && *u.DetX == r.Pos.X && u.DetY != nil && *u.DetY == r.Pos.Y {
+			pair = &p.util[r.MatchID][i]
+			break
+		}
+	}
+	if pair == nil {
+		return nil
+	}
+	r.Damage = pair.Damage
+	r.FlashMs = pair.FlashMs
+	r.Affected = pair.Affected
+	r.ThrowTick = pair.ThrowTick
+	if thrown {
+		if pair.DetX == nil || pair.DetY == nil {
+			return nil
+		}
+		dp := &HeatmapPoint{X: *pair.DetX, Y: *pair.DetY}
+		for _, mr := range p.dets[r.MatchID][grenadeKey(pair.Tick, thrower, util)] {
+			if mr.Row.PosX != nil && *mr.Row.PosX == *pair.DetX && mr.Row.PosY != nil && *mr.Row.PosY == *pair.DetY {
+				dp.Z = mr.Row.PosZ
+				break
+			}
+		}
+		r.DetPos = dp
+		return nil
+	}
+	if pair.ThrowTick <= 0 {
+		return nil
+	}
+	mr, ok := p.throws[r.MatchID][grenadeKey(pair.ThrowTick, pair.Thrower, util)]
+	if !ok {
+		return nil
+	}
+	if mr.Row.PosX != nil && mr.Row.PosY != nil {
+		r.ThrowPos = &HeatmapPoint{X: *mr.Row.PosX, Y: *mr.Row.PosY, Z: mr.Row.PosZ}
+	}
+	detail, err := st.EventDetailJSON(mr.Row.ID)
+	if err != nil {
+		return err
+	}
+	r.ThrowDetailJSON = detail
+	return nil
 }
 
 // pointZ is the Z of the point eventSample plots for a row under kind: the
