@@ -143,6 +143,18 @@ test('the catalog entry for getMetricComputeState takes a scope and an id, and s
   assert.match(entry.doc, /refused/);
 });
 
+// The persistence cell's catalog entry must carry what an author acts on: the
+// cell's shape, the per-session lifetime, and the component/context scoping
+// that keeps two components and two contexts apart.
+test('the catalog entry for state says the cell’s shape, its session lifetime and its scope', () => {
+  const entry = SPECTRA_HELPERS.find((h) => h.name === 'state');
+  assert.ok(entry, 'state is listed');
+  assert.equal(entry.detail, 'spectra.state(name, initial)');
+  assert.match(entry.doc, /get, set/);
+  assert.match(entry.doc, /session only/);
+  assert.match(entry.doc, /match, player or round/);
+});
+
 test('the owned reads are on the spectra prop and listed in the catalog', () => {
   const prop = new Set(literalKeys(readapi, 'return Object.freeze({'));
   const names = new Set(SPECTRA_HELPERS.map((h) => h.name));

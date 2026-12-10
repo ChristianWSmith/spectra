@@ -5,7 +5,10 @@
   // keep rendering whatever the frames do.
   import ComponentFrame from './components/ComponentFrame.js';
 
-  let { withUser = false, sources = {}, builtin = null, reads = null } = $props();
+  // meta[slot] gives one user-source frame its component name and context
+  // (spectra.state's namespace), so a driver can mount the same source as
+  // different components or under different contexts.
+  let { withUser = false, sources = {}, builtin = null, reads = null, meta = {} } = $props();
 </script>
 
 <section class="surface">
@@ -13,7 +16,7 @@
   <div data-slot="missing"><ComponentFrame name="My overview" /></div>
   {#if withUser}
     {#each Object.entries(sources) as [slot, source] (slot)}
-      <div data-slot={slot}><ComponentFrame {source} {reads} /></div>
+      <div data-slot={slot}><ComponentFrame {source} {reads} name={meta[slot]?.name ?? ''} context={meta[slot]?.context ?? null} /></div>
     {/each}
   {/if}
   <p id="probe">surface still renders</p>

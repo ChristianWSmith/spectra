@@ -249,7 +249,7 @@ test('the API surface is exactly the documented set', () => {
   // The owned stored-data reads (getMatch … renderReport) are on the surface beside the metric reads:
   // each is the service read of the same name, owner-checked in readapi.js.
   const owned = ['getMatch', 'getScoreboard', 'getRounds', 'getClutches', 'getKillTags', 'getHeatmap', 'getHeatmapKD', 'getPlayerRefs', 'getMetricValuesForMatch', 'getMetricComputeState', 'getProfile', 'getProfileClutches', 'getCareerTrend', 'getCareerHeatmap', 'getMapHeatmap', 'listMetrics', 'listPlayers', 'listMapNames', 'listReportTemplates', 'renderReport'];
-  assert.deepEqual(Object.keys(api).sort(), ['freeDemoCopy', 'guard', 'isHuman', 'listedPlayers', 'metric', 'metricsByMatch', 'navigate', 'onMetricDone', 'query', 'saveCanvasPNG', 'saveText', 'stateful', ...owned].sort());
+  assert.deepEqual(Object.keys(api).sort(), ['freeDemoCopy', 'guard', 'isHuman', 'listedPlayers', 'metric', 'metricsByMatch', 'navigate', 'onMetricDone', 'query', 'saveCanvasPNG', 'saveText', 'state', 'stateful', ...owned].sort());
   assert.ok(Object.isFrozen(api));
 });
 
@@ -327,6 +327,62 @@ test('freeDemoCopy refuses loudly when no confirm is wired', async () => {
 test('freeDemoCopy refuses when no write is wired', async () => {
   const api = createReadApi({ reads: {}, report: () => {} });
   await assert.rejects(api.freeDemoCopy(7), /cannot change stored data/);
+});
+
+// ---- the component-scoped persistence cell (spectra.state) ------------------
+// The cell comes in as a dependency of createReadApi (the confirm pattern):
+// the frame builds it with the component's identity and its reactive channel;
+// the API guards the call and wraps set with the registry's kind rule.
+function cellHarness() {
+  const made = [];
+  const writes = [];
+  const cell = (name, initial) => {
+    made.push([name, initial]);
+    let value = initial;
+    return { get: () => value, set: (v) => (writes.push(v), (value = v)) };
+  };
+  return { cell, made, writes };
+}
+
+test('state hands back the frame’s cell for (name, initial), reads and writes running through it', () => {
+  const { cell, made, writes } = cellHarness();
+  const api = createReadApi({ reads: {}, report: () => {}, cell });
+  const c = api.state('filter', '');
+  assert.deepEqual(made, [['filter', '']]);
+  assert.equal(c.get(), '');
+  c.set('kills');
+  assert.deepEqual(writes, ['kills']);
+  assert.equal(c.get(), 'kills');
+  assert.ok(Object.isFrozen(c), 'the cell a component receives is frozen');
+});
+
+test('state refuses loudly when no cell is wired (the freeDemoCopy/confirm pattern)', () => {
+  const reported = [];
+  const api = createReadApi({ reads: {}, report: (e) => reported.push(e.message) });
+  assert.throws(() => api.state('filter', ''), { message: S.components.stateUnavailable });
+  // Capability first, as freeDemoCopy checks its write before its confirm:
+  // a bad name on a surface with no cell reports the missing cell.
+  assert.throws(() => api.state('', ''), { message: S.components.stateUnavailable });
+  assert.deepEqual(reported, [S.components.stateUnavailable, S.components.stateUnavailable]);
+});
+
+test('state refuses a name that is not a non-empty string', () => {
+  const { cell, made } = cellHarness();
+  const api = createReadApi({ reads: {}, report: () => {}, cell });
+  assert.throws(() => api.state('', 'x'), { message: S.components.stateNameRequired });
+  assert.throws(() => api.state(42, 'x'), { message: S.components.stateNameRequired });
+  assert.throws(() => api.state(null, 'x'), { message: S.components.stateNameRequired });
+  assert.deepEqual(made, [], 'a refused name never reaches the cell');
+});
+
+test('a set that does not keep the initial kind is refused, never stored', () => {
+  const { cell, writes } = cellHarness();
+  const api = createReadApi({ reads: {}, report: () => {}, cell });
+  const c = api.state('count', 5);
+  assert.throws(() => c.set('five'), { message: S.components.stateKindRequired });
+  assert.deepEqual(writes, [], 'the refused value never reaches the cell');
+  c.set(6);
+  assert.deepEqual(writes, [6], 'a value of the initial’s kind goes through');
 });
 
 // ---- in-flight dedupe and the series read (S13) -----------------------------

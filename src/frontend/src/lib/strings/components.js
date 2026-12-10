@@ -36,6 +36,12 @@ export const components = {
   writeUnavailable: 'This surface cannot change stored data',
   // A write whose confirm was never wired: refused loudly, never freed silently.
   freeCopyConfirmMissing: 'Freeing a demo copy was refused: this surface cannot confirm',
+  // The component-scoped persistence cell (spectra.state): a surface that wired
+  // no cell, a name that is not a non-empty string, and a set whose value would
+  // not survive the registry's own kind rule.
+  stateUnavailable: 'This surface cannot keep component state',
+  stateNameRequired: 'Component state needs a non-empty name',
+  stateKindRequired: 'Component state keeps the kind of its starting value',
   // Binds (readapi.js resolveBinds, bindQuery): one bind given twice, a
   // query bind the surface has no value for, and a value of the wrong shape.
   bindConflict: 'Give the bind {name} once, not twice',

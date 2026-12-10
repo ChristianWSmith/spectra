@@ -57,8 +57,10 @@ function isPlainObject(v) {
 // sameKind — the per-field validity rule seed() applies: a stored value
 // only replaces the default when it has the default's shape (typeof,
 // with arrays pinned to arrays). Missing key, wrong type, a non-object
-// where an object belongs → the default stands.
-function sameKind(value, dflt) {
+// where an object belongs → the default stands. Exported for
+// spectra.state's write side (componentruntime/readapi.js), which refuses
+// a value seed() would silently drop, so the rule has one spelling.
+export function sameKind(value, dflt) {
   if (Array.isArray(dflt)) return Array.isArray(value);
   if (isPlainObject(dflt)) return isPlainObject(value);
   if (dflt === null) return value === null || isPlainObject(value); // grid: null | object
@@ -121,6 +123,30 @@ export function mapKey(view, name) {
 // and never carried over from the previous one.
 export function playerKey(view, steamId) {
   return `player:${steamId}:${view}`;
+}
+
+// componentKey — THE component-scoped key builder: a component's cell of
+// state (spectra.state, the read API's persistence cell) is keyed by the
+// component's identity, the context it is mounted on and the cell's own
+// name (`component:<component>:<scope>:<name>`), every segment
+// percent-encoded, so a name containing a separator can never forge
+// another tuple's key. The `component:` prefix keeps every cell OUT of the
+// app's own keys (match:…, player:…, map:…, scroll:…, a view's bare name):
+// a component reaches its own state and nothing else — two components, or
+// one component on two contexts, never share a cell. The scope is the
+// context's set in the reserved-bind spelling (readapi.js contextBinds):
+// match, player, round, map — unset fields are left out, so the same
+// logical context always derives the same key (a match id given as a
+// string or a number is one context).
+export function componentKey(component, ctx, name) {
+  const parts = [];
+  if (ctx) {
+    if (ctx.matchId != null && Number(ctx.matchId) > 0) parts.push('match:' + Number(ctx.matchId));
+    if (ctx.steamId != null && ctx.steamId !== '') parts.push('player:' + ctx.steamId);
+    if (ctx.round != null) parts.push('round:' + Number(ctx.round));
+    if (ctx.mapName != null && ctx.mapName !== '') parts.push('map:' + ctx.mapName);
+  }
+  return `component:${encodeURIComponent(component)}:${parts.join(':')}:${encodeURIComponent(name)}`;
 }
 
 // matchRecord — a match-scoped panel's registry record, end to end: the record

@@ -105,12 +105,29 @@ svelteCompile(
   'Builtin.svelte',
   join(dir, 'Builtin.js'),
 );
+// A host whose context the driver switches live (spectra.state's cell must
+// follow its frame's context without a remount — a frame is not remounted
+// when its match or player changes).
+svelteCompile(
+  `<script>
+    import ComponentFrame from './components/ComponentFrame.js';
+    let { source, reads } = $props();
+    let ctx = $state({ matchId: 1 });
+  </script>
+  <div data-slot="ctxswitch"><ComponentFrame {source} {reads} name="alpha" context={ctx} /></div>
+  <button class="ctx-next" onclick={() => (ctx = { matchId: 2 })}>next</button>
+  <button class="ctx-back" onclick={() => (ctx = { matchId: 1 })}>back</button>`,
+  'CtxHost.svelte',
+  join(dir, 'CtxHost.js'),
+);
 
 const S = await import(pathToFileURL(join(dir, 'strings', 'index.js')).href);
 const runtime = await import(pathToFileURL(join(dir, 'componentruntime', 'compile.js')).href);
+const viewstate = await import(pathToFileURL(join(dir, 'viewstate.svelte.js')).href);
 const { mount, flushSync } = await import('svelte');
 const Harness = (await import(pathToFileURL(join(dir, 'harness.js')).href)).default;
 const Builtin = (await import(pathToFileURL(join(dir, 'Builtin.js')).href)).default;
+const CtxHost = (await import(pathToFileURL(join(dir, 'CtxHost.js')).href)).default;
 
 const reads = {
   listMetrics: async () => [{ id: 1, name: 'match_adr' }],
@@ -173,6 +190,21 @@ const SOURCES = {
   <button class="free-btn" onclick={async () => (out = String(await spectra.freeDemoCopy(7)))}>free</button>
   <span class="free-out">{out}</span>`,
 };
+
+// The component-scoped persistence cell (spectra.state): kept out of SOURCES
+// like HELD_SOURCE, so section B's surface never mounts them; the driver gives
+// each mount its component name and context through the harness's meta.
+const STATE_SOURCE = `<script>
+    let { spectra } = $props();
+    const cell = spectra.state('pick', 'one');
+  </script>
+  <p class="state-value">{cell.get()}</p>
+  <button class="state-set" onclick={() => cell.set('two')}>set</button>`;
+const APPKEY_SOURCE = `<script>
+    let { spectra } = $props();
+    const cell = spectra.state('reports', 'mine');
+  </script>
+  <p class="appkey-value">{cell.get()}</p>`;
 
 let failures = 0;
 function check(name, cond, detail = '') {
@@ -368,6 +400,74 @@ check(
   slot('free').querySelector('.free-out')?.textContent,
 );
 check('G the confirm closed after confirming', !cfPanel());
+
+console.log('H. spectra.state: the component-scoped persistence cell');
+// Two different components (names alpha and beta) carrying the same cell name
+// never share a value, and a cell named like a view reaches its own cell, never
+// the view's own record.
+const stateTarget = document.createElement('div');
+document.body.appendChild(stateTarget);
+viewstate.remember('reports', { sel: 'app' });
+mount(Harness, {
+  target: stateTarget,
+  props: {
+    withUser: true,
+    sources: { stateA: STATE_SOURCE, stateB: STATE_SOURCE, appkey: APPKEY_SOURCE },
+    meta: {
+      stateA: { name: 'alpha', context: { matchId: 1 } },
+      stateB: { name: 'beta', context: { matchId: 1 } },
+      appkey: { name: 'alpha', context: { matchId: 1 } },
+    },
+    reads,
+  },
+});
+await settle();
+const stateText = (s) => slot(s)?.querySelector('.state-value')?.textContent ?? '';
+check('H the cell seeds its initial value', stateText('stateA') === 'one', stateText('stateA'));
+check('H another component with the same cell name starts separate', stateText('stateB') === 'one', stateText('stateB'));
+click(slot('stateA').querySelector('.state-set'));
+await settle();
+check('H a write notifies the display (read tracks, write notifies)', stateText('stateA') === 'two', stateText('stateA'));
+check('H the other component with the same cell name is untouched', stateText('stateB') === 'one', stateText('stateB'));
+const appkeyText = () => slot('appkey')?.querySelector('.appkey-value')?.textContent ?? '';
+check(
+  'H a cell cannot reach an app key (its own cell shows; the app record is untouched)',
+  appkeyText() === 'mine' && viewstate.seed('reports', { sel: '' }).sel === 'app',
+  `${appkeyText()} / ${viewstate.seed('reports', { sel: '' }).sel}`,
+);
+stateTarget.remove();
+
+console.log('H2. a cell follows its frame’s context, and resetViewState clears it');
+// The same component (name alpha) under a context the driver switches live: a
+// frame is not remounted when its match changes, so the cell's key follows the
+// context at every access — each match keeps its own value.
+const ctxTarget = document.createElement('div');
+document.body.appendChild(ctxTarget);
+// A fresh mount starts from a clean registry (the driver-setup convention): the
+// alpha cell section H left under match 1 must not pre-seed this section.
+viewstate.resetViewState();
+mount(CtxHost, { target: ctxTarget, props: { source: STATE_SOURCE, reads } });
+await settle();
+const ctxText = () => ctxTarget.querySelector('.state-value')?.textContent ?? '';
+check('H2 the cell seeds its context’s value', ctxText() === 'one', ctxText());
+click(ctxTarget.querySelector('.state-set'));
+await settle();
+check('H2 a write shows', ctxText() === 'two', ctxText());
+click(ctxTarget.querySelector('.ctx-next'));
+await settle();
+check('H2 the same component on another match starts from initial', ctxText() === 'one', ctxText());
+click(ctxTarget.querySelector('.ctx-back'));
+await settle();
+check('H2 coming back restores that match’s own value', ctxText() === 'two', ctxText());
+// The registry is the value's home: clearing it is visible through a live cell
+// (the next read re-seeds), with no remount.
+viewstate.resetViewState();
+click(ctxTarget.querySelector('.ctx-next'));
+await settle();
+click(ctxTarget.querySelector('.ctx-back'));
+await settle();
+check('H2 resetViewState clears it (the live cell re-reads the registry)', ctxText() === 'one', ctxText());
+ctxTarget.remove();
 
 check('nothing escaped a frame', escaped.length === 0, escaped.join(' | '));
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');

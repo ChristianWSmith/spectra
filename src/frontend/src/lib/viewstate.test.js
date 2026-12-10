@@ -2,7 +2,8 @@
 // registry: seed-over-defaults (with the whitelist + shape gate),
 // remember/restore round-trips, resetViewState() as the cross-test
 // isolation hook, the entity-scoped key builders' (matchKey, mapKey,
-// playerKey) cross-entity isolation, and the PURE
+// playerKey) cross-entity isolation, the component-scoped key builder
+// (componentKey) behind spectra.state, and the PURE
 // navigation arbiter arbitrate(prev, route) → next (the keepalive.js
 // discipline: same inputs → same output, no hidden globals).
 // Run: node --test src/lib/viewstate.test.js   (from frontend/)
@@ -20,6 +21,7 @@ import {
   matchKey,
   mapKey,
   playerKey,
+  componentKey,
   arbitrate,
   captureScroll,
   scrollTopFor,
@@ -188,6 +190,46 @@ test('mapKey / playerKey: the entity-scoped keys — one entity never seeds into
     aim: '',
     matches: '',
   });
+});
+
+test('componentKey: the component-scoped key — a component reaches only its own cell', () => {
+  resetViewState();
+  // The shape is the contract: the component: prefix and three segments
+  // (component, context scope, cell name), percent-encoded.
+  const a = componentKey('Alpha', { matchId: 5 }, 'pick');
+  assert.ok(a.startsWith('component:Alpha:match:5:pick'), a);
+
+  // Two components with the same cell name never share a value.
+  const b = componentKey('Beta', { matchId: 5 }, 'pick');
+  assert.notEqual(a, b);
+  remember(a, { v: 'alpha' });
+  assert.equal(seed(b, { v: '' }).v, '');
+
+  // The same component on another context never shares one either: another
+  // match, another player, a round. A match id spelled as a string is the
+  // same context (the reserved-bind spelling normalizes it).
+  const otherMatch = componentKey('Alpha', { matchId: 6 }, 'pick');
+  const player = componentKey('Alpha', { steamId: '76561198000000001' }, 'pick');
+  const round = componentKey('Alpha', { matchId: 5, round: 3 }, 'pick');
+  assert.equal(componentKey('Alpha', { matchId: '5' }, 'pick'), a);
+  assert.notEqual(a, otherMatch);
+  assert.notEqual(a, player);
+  assert.notEqual(a, round);
+  assert.equal(seed(otherMatch, { v: '' }).v, '');
+
+  // No component can reach an app key: every cell key carries the prefix, so a
+  // cell named like a view (reports) is not that view's own record.
+  const appKey = componentKey('Alpha', {}, 'reports');
+  assert.notEqual(appKey, 'reports');
+  remember(appKey, { v: 'mine' });
+  assert.equal(seed('reports', { sel: '' }).sel, '', 'the app key itself was never written');
+
+  // A separator inside a name or a component cannot forge another tuple's key.
+  assert.notEqual(componentKey('Alpha', {}, 'b:c'), componentKey('Alpha:b', {}, 'c'));
+
+  // resetViewState clears component-scoped entries (the isolation hook).
+  resetViewState();
+  assert.equal(seed(a, { v: '' }).v, '');
 });
 
 test('arbitrate: boot and missing inputs → null (nothing to restore, nothing touched)', () => {

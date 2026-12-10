@@ -737,6 +737,10 @@ Three variants draw a panel that fills in piece by piece, without a spinner hold
 - **\`spectra.loadThen(isCurrent, promise, apply, failed?)\`**: a panel load. \`apply\` takes the result while \`isCurrent()\` still holds. A failure goes to \`failed\`, or to the frame banner when it is left out.
 - **\`spectra.latestOnly()\`**: a runner for one kind of load. Create it once, then call \`run(promise, apply, fail?)\` for each load. Only the newest result applies, so a slow earlier load cannot overwrite a later one.
 
+**Remembering choices**
+
+- **\`spectra.state(name, initial)\`**: a persistence cell for the component: \`{ get, set }\`. \`set(value)\` remembers the value and \`get()\` reads it back, so a choice the reader makes — a filter, a sort order — survives the component unmounting and coming back. Anything reading \`get()\` (the display, an effect) re-runs when \`set\` writes. The cell belongs to this component and the match, player or round it is mounted on: another component never shares it, and the same component on another match starts from \`initial\` again. The value lasts for the session only — nothing is written to disk, and closing Spectra forgets it. \`name\` must be a non-empty string, and \`set\` keeps the kind of \`initial\`; anything else is refused.
+
 **Interaction**
 
 - **\`spectra.openRow(open, { ignore, enterOnly })\`**: spread onto a clickable row (\`<tr {...spectra.openRow(open)}>\`). A click, or Enter (and Space unless \`enterOnly\`), runs \`open\`. \`ignore\` is a selector for controls inside the row that keep their own clicks and keys.
