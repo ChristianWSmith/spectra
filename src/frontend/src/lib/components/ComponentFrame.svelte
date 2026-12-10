@@ -53,6 +53,7 @@
   import { errText } from '../services.js';
   import { loadComponent } from '../componentruntime/compile.js';
   import { createReadApi } from '../componentruntime/readapi.js';
+  import { seed, remember, componentKey } from '../viewstate.svelte.js';
   import { createOwner } from '../componentruntime/owner.js';
   import LoadBox from './LoadBox.svelte';
   import { serviceReads, serviceWrites } from '../componentruntime/reads.js';
@@ -107,6 +108,25 @@
   // above an open Component Builder preview, whose overlay would sit over a root dialog.
   // A write that asks (freeDemoCopy) gets it as a dependency; dismissal is always Cancel.
   let confirmDlg = $state(null);
+  // spectra.state's cell (the component-scoped persistence cell): the key comes
+  // from this component's name, its LIVE context and the cell's name
+  // (viewstate's componentKey), the value from the registry (seed/remember —
+  // process-scoped, never storage), and stateStamp is this frame's reactive
+  // channel: a set() writes through and bumps it, so every get() — which reads
+  // it — re-runs against the registry. Reading `ctx` here tracks the frame's
+  // context, so a cell follows a context change without a remount (a frame is
+  // not remounted when its match or player changes).
+  let stateStamp = $state(0);
+  const stateCell = (cellName, initial) => ({
+    get: () => {
+      void stateStamp;
+      return seed(componentKey(name, ctx, cellName), { v: initial }).v;
+    },
+    set: (value) => {
+      remember(componentKey(name, ctx, cellName), { v: value });
+      stateStamp += 1;
+    },
+  });
   // One read API per mounted frame (its failures belong to this frame).
   // svelte-ignore state_referenced_locally
   const api = createReadApi({
@@ -117,6 +137,7 @@
     context: () => ctx,
     owner,
     confirm: (ask) => (confirmDlg ? confirmDlg.ask(ask) : Promise.reject(new Error(S.components.freeCopyConfirmMissing))),
+    cell: stateCell,
   });
   // Nested frames mounted in this one (the layout class reads childCount).
   let childCount = $state(0);

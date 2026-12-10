@@ -14,6 +14,8 @@
 //   context              the read-only context the surface mounted this
 //                        component with (04 §3, ruling 34), passed as a prop
 //                        by ComponentFrame; binds default from it
+//   state(name, initial)  the component-scoped persistence cell ({ get, set }),
+//                        namespaced by the frame's component + context
 //   navigate(route)      the route hash every view navigates with
 //   guard(fn)            the event and async wrapper (see below)
 //   isHuman / listedPlayers   the frontend bot filter (lib/players.js)
@@ -32,6 +34,7 @@ import { metricStateWord } from '../metricstate.js';
 import * as S from '../strings/index.js';
 import { LIVE_OWNER, OwnerGoneError, isOwnerGone } from './owner.js';
 import { stateOf, wordOfMetricRead, noRows, notApplicableFor } from './readstate.js';
+import { sameKind } from '../viewstate.svelte.js';
 
 /**
  * @typedef {'processing'|'failed'|'fresh'|'no-data'|'behind'|'not-applicable'} MetricState
@@ -104,6 +107,7 @@ import { stateOf, wordOfMetricRead, noRows, notApplicableFor } from './readstate
  *   metric: (name: string, binds?: MetricBinds) => Promise<MetricRead>,
  *   metricsByMatch: (steamId: string, names: string[], matchIds: number[]) => Promise<object>,
  *   query: (sql: string, binds?: MetricBinds) => Promise<QueryRead>,
+ *   state: (name: string, initial?: any) => {get: () => any, set: (value: any) => void},
  *   navigate: (route: string | {path: string, query?: object}) => void,
  *   onMetricDone: (callback: () => void) => () => void,
  *   guard: <F extends (...args: any[]) => any>(fn: F) => F,
@@ -366,13 +370,19 @@ export async function metricsByMatch(reads, steamId, names, matchIds) {
  * awaits it before the write. It is optional — a surface that wires the write but
  * no prompt has freeDemoCopy refused loudly rather than freeing silently.
  *
+ * `cell` is the frame's component-scoped persistence cell builder (ComponentFrame
+ * builds it with the component's name, its live context and its reactive channel;
+ * this module is plain JS and knows no runes). It is optional — a surface that
+ * passes no cell has state() refused loudly rather than remembering silently.
+ *
  * @param {{reads: ReadServices, report: (err: Error) => void, nav?: (hash: string) => void,
  *   context?: () => {matchId?: number|null, steamId?: string|null, round?: number|null},
  *   owner?: {alive: () => boolean},
- *   confirm?: (ask: {title: string, message: string, confirmLabel: string}) => Promise<boolean>}} deps
+ *   confirm?: (ask: {title: string, message: string, confirmLabel: string}) => Promise<boolean>,
+ *   cell?: ((name: string, initial?: any) => {get: () => any, set: (value: any) => void}) | null}} deps
  * @returns {ReadApi}
  */
-export function createReadApi({ reads, writes = null, report, nav, context = () => ({}), owner = LIVE_OWNER, confirm = null }) {
+export function createReadApi({ reads, writes = null, report, nav, context = () => ({}), owner = LIVE_OWNER, confirm = null, cell = null }) {
   const reported = new WeakSet();
   const fail = (e) => {
     const err = toError(e);
@@ -527,6 +537,36 @@ export function createReadApi({ reads, writes = null, report, nav, context = () 
         return out;
       }
     );
+  }
+
+  // state(name, initial): the component-scoped persistence cell (the owner's
+  // answer for user-authored components' same-session persistence — a
+  // namespaced cell over the process-scoped registry, never web storage). The
+  // cell itself comes in as a dependency (the frame builds it with the
+  // component's identity, its live context and its reactive channel; this
+  // module is plain JS and knows no runes), so the guards live here, beside
+  // every other API refusal: a surface that wired no cell refuses loudly (the
+  // freeDemoCopy/confirm pattern — capability first), the name must be a
+  // non-empty string, and a set that does not keep the initial value's kind is
+  // refused: the registry's own seed rule, so a value seed() would silently
+  // drop on the next read is never stored.
+  /** @type {ReadApi['state']} */
+  function state(name, initial) {
+    try {
+      if (!cell) throw new Error(S.components.stateUnavailable);
+      if (typeof name !== 'string' || name === '') throw new Error(S.components.stateNameRequired);
+      const c = cell(name, initial);
+      const guarded = {
+        get: () => c.get(),
+        set: (value) => {
+          if (!sameKind(value, initial)) throw new Error(S.components.stateKindRequired);
+          c.set(value);
+        },
+      };
+      return Object.freeze(guarded);
+    } catch (e) {
+      throw fail(e);
+    }
   }
 
   /** @type {ReadApi['saveText']} */
@@ -686,6 +726,7 @@ export function createReadApi({ reads, writes = null, report, nav, context = () 
     listMapNames,
     listReportTemplates,
     renderReport,
+    state,
     stateful,
   });
 }
