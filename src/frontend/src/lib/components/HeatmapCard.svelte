@@ -187,7 +187,16 @@ import { subscribeActiveZones } from '../activezones.js';
     zoneMeta = null;
     if (!m) return undefined;
     return subscribeActiveZones(m, (meta) => {
+      // The heat-events rows carry their stored zone labels (Go's fillHeatEventZones
+      // stamps them from event_zones), so a zone set that changed WHILE this card is
+      // mounted must re-run an open list: listResult is this component's state, and the
+      // spectra:zone-sets-changed flush of the read cache alone only serves the NEXT
+      // read. The first delivery is the subscription's own load (nothing to re-run),
+      // and a re-subscription after a map change resets zoneMeta to null above — only
+      // a change over an already-held set re-runs the list.
+      const changed = zoneMeta !== null;
       zoneMeta = meta;
+      if (changed && listOpen && listBox && listScope) fetchList(listKindNow, listOffset);
     });
   });
 

@@ -71,6 +71,16 @@ export function errText(e) {
 //                             §5's flush, the listener beside
 //                             analysis-done: one listener set, no second
 //                             cache)
+//   spectra:zone-sets-changed - a zone-set write committed (the
+//                             editor's saves, a re-extraction's rewritten
+//                             sets, a plugin's sets): the zone sets are
+//                             read here (GetActiveZoneSet) and the
+//                             zone-touching metrics are marked behind in
+//                             the write's own transaction, so this flush joins
+//                             the rest — activezones.js listens to the
+//                             SAME event and drops the active-zone meta
+//                             cache with it, keeping a panel's labels and
+//                             its values on one set
 // The progress-only exceptions: spectra:asset-progress (Settings' CS2-asset
 // extraction), spectra:heatmap-progress (Heatmaps' generate),
 // spectra:analysis-progress (a re-run's start note) and
@@ -145,6 +155,7 @@ for (const evt of [
   'spectra:job-progress',
   'spectra:files-dropped',
   'spectra:metric-done',
+  'spectra:zone-sets-changed',
 ]) {
   Events.On(evt, () => invalidate());
 }
@@ -915,8 +926,10 @@ export function getCareerHeatmapEvents(steamId, window, map, side, kind, filter,
 }
 // getActiveZoneSet is the map's ACTIVE zone set (ZoneService.GetActiveZoneSet): the set the map
 // uses (the user's choice, else the extracted set), or null when it has none. Drainer-routed (map
-// unit, like getMapHeatmap). Reads go through activezones.js (loadActiveZoneMeta), which is the only
-// caller; a zone-set write calls notifyZoneSetsChanged there, which also flushes this read.
+// unit, like getMapHeatmap). Reads go through activezones.js (loadActiveZoneMeta), which is the
+// only caller; every zone-set write — the editor's, a re-extraction's, a plugin's — is announced
+// as spectra:zone-sets-changed, which flushes this read through the listener set above and drops
+// activezones.js's meta cache.
 export function getActiveZoneSet(mapName) {
   return recordIn(`map:${mapName}`, 'GetActiveZoneSet', [mapName], {}, () => ZoneService.GetActiveZoneSet(mapName)).then(
     ([set, ok]) => (ok ? set : null),

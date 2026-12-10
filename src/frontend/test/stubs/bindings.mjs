@@ -214,6 +214,7 @@ export const ZoneService = {
   SaveZoneSet: rec('SaveZoneSet'),
   CopyZoneSet: rec('CopyZoneSet'),
   DeleteZoneSet: rec('DeleteZoneSet'),
+  RestoreZoneSet: rec('RestoreZoneSet'),
   SetActiveZoneSet: rec('SetActiveZoneSet'),
   ClearActiveZoneSet: rec('ClearActiveZoneSet'),
   GetActiveZoneSet: rec('GetActiveZoneSet'),

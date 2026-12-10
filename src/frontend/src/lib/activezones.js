@@ -2,10 +2,19 @@
 // user-component helpers). The set comes from the database (services.getActiveZoneSet); the
 // extracted map pack's meta.places are never read for zones.
 //
-// Reads are cached per map until the zone sets change. A change is announced by
-// notifyZoneSetsChanged(): the zone-set editor (and any other writer of zone sets or the map's
-// active choice) calls it after a successful write, and every subscribed view re-reads.
-import { getActiveZoneSet, invalidate } from './services.js';
+// Reads are cached per map until the zone sets change. A change reaches this module two ways,
+// both running notifyZoneSetsChanged(): the zone-set editor calls it after a successful write,
+// and every write that reaches Go is announced as spectra:zone-sets-changed (see below) — either
+// way, every subscribed view re-reads.
+//
+// Writers the editor never sees — a re-extraction's rewritten extracted sets, a plugin's sets on
+// install/enable/remove, and the editor's own saves — announce themselves from Go as
+// spectra:zone-sets-changed (zoneservice.go, mappackservice.go, platformservice.go), and the
+// subscription below turns that into the same work. The event, not a direct call, is the route:
+// services.js (which this module imports for the reads) must be able to drop its own read cache
+// on the same announcement, and it must never import this module back — so the subscription goes
+// through services.js's own onEvent, never a second import of the runtime.
+import { getActiveZoneSet, invalidate, onEvent } from './services.js';
 import { withActiveZones } from './components/zoneset.js';
 
 const metaCache = new Map(); // map name -> Promise<meta>
@@ -58,3 +67,9 @@ export function notifyZoneSetsChanged() {
   invalidate();
   for (const fn of [...listeners]) fn();
 }
+
+// The same work for every write that reaches Go: spectra:zone-sets-changed is emitted once the
+// write's transaction has committed (see eventZoneSetsChanged), so a listener re-reads the new
+// set, never the old one. Subscribed once per process, like services.js's flush listeners — this
+// module is a singleton and keeps the unsubscribe for the app's lifetime.
+onEvent('spectra:zone-sets-changed', () => notifyZoneSetsChanged());

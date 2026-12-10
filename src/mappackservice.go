@@ -265,6 +265,16 @@ func (s *MapPackService) extractAll(cs2Dir string, app *application.App) Extract
 	for _, st := range rep.Steps {
 		out.Steps = append(out.Steps, ExtractStepOutcome(st))
 	}
+	// A run that applied its payload rewrote every map's extracted zone set
+	// (store.ApplyExtraction, committed inside runCS2Extraction), so the frontend's
+	// active-zone meta and read caches are now behind: announce the change — the run
+	// is back from the transaction, so the emit is post-commit. A run that failed a
+	// step or its promote wrote nothing, and a run whose apply failed rolled back:
+	// neither announces. A run with nothing to apply announces a change that did not
+	// happen, which costs the listeners one re-read and never a wrong value.
+	if !rep.anyFailed() && rep.PromoteError == "" && rep.DBError == "" {
+		announceZoneSetsChanged(appEmit(app))
+	}
 	return out
 }
 
