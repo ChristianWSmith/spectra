@@ -19,7 +19,6 @@
     onLibraryChanged,
     listZoneSets,
     getZoneSet,
-    getActiveZoneSet,
     saveZoneSet,
     copyZoneSet,
     deleteZoneSet,
@@ -76,8 +75,8 @@
   let listQuery = $state('');
   let sets = $state([]);
   let setsLoading = $state(false);
-  // The ids of the sets the maps use (in use): each map's active set, its extracted set by default.
-  let activeIds = $state(new Set());
+  // The sets the maps use (in use) come from the server on each row (`active`).
+  let activeIds = $derived(new Set(sets.filter((s) => s.active).map((s) => s.id)));
   let filterOpen = $state(false);
   let filterAnchor = $state(null);
   let filterTrigger = $state(null);
@@ -170,16 +169,11 @@
     }
   }
 
-  // Every official map's sets (the list spans all maps) and each map's active set.
+  // Every official map's sets (the list spans all maps). Each row says whether it is in use.
   async function refreshSets() {
     setsLoading = true;
     try {
-      const [list, acts] = await Promise.all([
-        listZoneSets('', ''),
-        Promise.all(maps.map((m) => getActiveZoneSet(m).then((a) => (a ? a.id : 0), () => 0))),
-      ]);
-      sets = list || [];
-      activeIds = new Set(acts.filter(Boolean));
+      sets = (await listZoneSets('', '')) || [];
       listError = '';
     } catch (e) {
       sets = [];
