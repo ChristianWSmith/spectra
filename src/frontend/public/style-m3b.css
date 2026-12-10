@@ -926,7 +926,7 @@ label.filt-lab {
 
 /* The editor's field grid: Title leads at double width, Scope and
    Format sit beside it, the Template body spans the full row
-   (minmax(0, …) keeps the shrink honest at the 900px minimum width). */
+   (minmax(0, …) keeps the shrink honest at the 1120px minimum width). */
 .rb-fields {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);

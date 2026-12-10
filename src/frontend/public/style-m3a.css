@@ -1178,7 +1178,7 @@ canvas.heat-canvas {
    row), then the full-width Expression row, which takes the card's rest
    of the height. Six columns: an unclassed field spans two (a third —
    the trio), `.doc` spans four, `.wide` spans the lot;
-   minmax(0, 1fr) keeps the shrink honest at the 900px minimum window
+   minmax(0, 1fr) keeps the shrink honest at the 1120px minimum window
    width (a row-1 field keeps the trio's width, a select row gets a
    comfortable half once the panel padding is paid); .bld-field and
    .input both carry min-width: 0, so nothing overflows. */
