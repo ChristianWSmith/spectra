@@ -79,13 +79,20 @@
 </div>
 
 <style>
+  /* A card pile of square tiles, four to a row: the last row is centred (flex-wrap with
+     justify-content: center). Each tile is a quarter of the row less its share of the gap. */
   .maps-list {
     list-style: none;
     margin: 0;
     padding: 0;
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
     gap: 12px;
+  }
+  .maps-list > li {
+    flex: 0 0 calc(25% - 9px);
+    min-width: 0;
   }
   .maps-tile {
     display: flex;

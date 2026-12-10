@@ -6,12 +6,13 @@
   // presentation (`pres.kind === 'value'`) draws the ring; any other state (the dot)
   // draws the MetricCell of that presentation. `prefix`, when given, leads the ring's accessible
   // name ("prefix: 55%"); the figure is always the formatted percent.
-  let { pres, prefix = '' } = $props();
+  // `side` ('ct' or 't') colours the ring in that side's colour (Donut).
+  let { pres, prefix = '', side = '' } = $props();
 </script>
 
 {#if pres.kind === 'value'}
   {@const text = fmtPercent(pres.value)}
-  <Donut value={pres.value} label={prefix ? `${prefix}: ${text}` : text} {text} />
+  <Donut value={pres.value} label={prefix ? `${prefix}: ${text}` : text} {text} {side} />
 {:else}
   <MetricCell {pres} format={fmtPercent} />
 {/if}

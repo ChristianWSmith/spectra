@@ -19,23 +19,29 @@ export const maps = {
   matchesMany: '{n} matches',
   roundsOne: '1 round',
   roundsMany: '{n} rounds',
-  // The map page's tabs (the map-view builtin): Overview · Economy · Rounds · XvY · Heatmaps.
+  // The map page's tabs (the map-view builtin): Overview · XvY · Heatmaps.
   tabOverview: 'Overview',
-  tabEconomy: 'Economy',
-  tabRounds: 'Rounds',
   tabXvy: 'XvY',
   tabHeatmaps: 'Heatmaps',
-  // The overview (map-overview): the map's own statistics, pooled over its ready matches.
+  // The overview (map-overview), one tab with no section headings: the map's own statistics,
+  // pooled over its ready matches. Each pile names itself for assistive tech through its label.
   overviewMatches: 'Matches',
   overviewRounds: 'Rounds',
   overviewTotals: 'Map totals',
   overviewAvgRound: 'Average round time (s)',
   overviewRoundWins: 'Round win % by side',
-  // The economy (map-economy): the buy-class win % per side, and the favourite, underdog and even rates.
-  economyBuyHeading: 'Buy-class win %',
-  economyRoleHeading: 'Favourite, underdog and even',
-  // The rounds (map-rounds): how rounds ended and where the bomb was planted.
-  overviewSites: 'Bomb plant sites',
+  // The buy-class win % per side: a card is "{side} {cls}" (CT Pistol), a pile "{side} buy-class win %".
+  buyCardLabel: '{side} {cls}',
+  buyCardsLabel: '{side} buy-class win %',
+  overviewRoles: 'Favourite and underdog',
+  overviewBombs: 'Bomb plant and defuse',
+  // The bomb sites as the rows name them (the site codes), and their cards.
+  siteA: 'A',
+  siteB: 'B',
+  bombPlantA: 'A Plant',
+  bombPlantB: 'B Plant',
+  bombDefuseA: 'A Defuse',
+  bombDefuseB: 'B Defuse',
   overviewReasons: 'How rounds ended',
   colWinPct: 'Win %',
   colShare: 'Share',
@@ -49,6 +55,7 @@ export const maps = {
   sampleRounds: '{n} rounds',
   samplePlant: '{n} plant',
   samplePlants: '{n} plants',
+  samplePlanted: '{n} planted',
   // The statistics read as nothing until a value arrives: the cell's dash, with this title.
   pendingTitle: 'Not computed yet',
 };

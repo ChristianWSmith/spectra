@@ -75,8 +75,8 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list builtins: %v", err)
 	}
-	if len(res.Rows) != 371 {
-		t.Fatalf("builtins = %d, want 371", len(res.Rows))
+	if len(res.Rows) != 372 {
+		t.Fatalf("builtins = %d, want 372", len(res.Rows))
 	}
 	scopes := map[string]int{}
 	// A seed over an EMPTY primary or an empty corpus table honestly
@@ -123,9 +123,9 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 		// either. Its value is proven on synthetic matches in the aim known-answer test.
 		"match_weapon_head_accuracy": true,
 		// 2026-12-09: the corpus holds no pistol side classes and no bomb plants with a site, so
-		// the map role and plant-site rows have no rows here. Their values are pinned on a
+		// the map role, plant-site and defuse-share rows have no rows here. Their values are pinned on a
 		// synthetic map in the metrics map statistics test (TestMapStatsRoundsAndWins).
-		"map_role_win_pct": true, "map_bomb_plant_sites": true,
+		"map_role_win_pct": true, "map_bomb_plant_sites": true, "map_bomb_defuse_pct": true,
 	}
 	for _, r := range res.Rows {
 		name, expr := r[0].(string), r[1].(string)
@@ -197,9 +197,10 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 	// 2026-12-09: + map_matches, the first map-scope builtin (binds :map_name).
 	// 2026-12-09: + the eight map statistics (map_rounds, map_round_win_pct, map_role_win_pct,
 	// map_buy_class_win_pct, map_round_end_reasons, map_bomb_plant_sites, map_avg_round_seconds,
-	// map_xvy_win_pct): map scope, 371 builtins in all.
-	if scopes["match"] != 213 || scopes["profile"] != 122 || scopes["map"] != 9 {
-		t.Errorf("scope split = %d match / %d profile / %d map, want 213 / 122 / 9", scopes["match"], scopes["profile"], scopes["map"])
+	// map_xvy_win_pct): map scope, 371 builtins before defuse (372 after).
+	// 2026-12-09: + map_bomb_defuse_pct (the ninth map statistic): map scope, 372 builtins in all.
+	if scopes["match"] != 213 || scopes["profile"] != 122 || scopes["map"] != 10 {
+		t.Errorf("scope split = %d match / %d profile / %d map, want 213 / 122 / 10", scopes["match"], scopes["profile"], scopes["map"])
 	}
 }
 

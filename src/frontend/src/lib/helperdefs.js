@@ -482,4 +482,4 @@ export { cutClassesOf } from './teams.js';
 export { withSubHash } from './nav.js';
 export { throwsByKey, kindMix } from './throwfacts.js';
 export { onceReporter } from './progressive.js';
-export { signedFmt1, diffTone, pairDiff, displayScale, escapeHtml, fmtDisplayValue } from './fmt.js';
+export { signedFmt1, diffTone, pairDiff, displayScale, escapeHtml, fmtDisplayValue, ringPres } from './fmt.js';

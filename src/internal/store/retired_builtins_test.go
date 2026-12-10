@@ -164,3 +164,31 @@ func TestSeededComponentNamesMatchTheBuiltinRows(t *testing.T) {
 		t.Errorf("builtin component rows = %d, names read from schema.sql = %d", n, len(seededComponentNames))
 	}
 }
+
+// TestRetiredMapTabPanelsPrunedAtOpen: the Overview tab absorbed the economy and rounds tabs
+// (2026-12-09), so their builtin component rows are no longer seeded and an open database drops
+// the stored rows on the next open, like any retired builtin component.
+func TestRetiredMapTabPanelsPrunedAtOpen(t *testing.T) {
+	s, _ := openFileStore(t)
+	retired := []string{"map-economy", "map-rounds"}
+	for _, name := range retired {
+		if seededComponentNames[name] {
+			t.Fatalf("%s is still seeded; the Overview tab replaced it", name)
+		}
+		if _, err := s.db.Exec(`INSERT INTO components (name, source, origin, created_at, updated_at) VALUES (?, '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`, name); err != nil {
+			t.Fatalf("seed %s: %v", name, err)
+		}
+	}
+	if err := s.applySchema(); err != nil {
+		t.Fatalf("applySchema: %v", err)
+	}
+	for _, name := range retired {
+		var n int
+		if err := s.db.QueryRow(`SELECT COUNT(*) FROM components WHERE name = ?`, name).Scan(&n); err != nil {
+			t.Fatalf("count %s: %v", name, err)
+		}
+		if n != 0 {
+			t.Errorf("retired builtin component %s rows = %d, want 0", name, n)
+		}
+	}
+}
