@@ -18,6 +18,7 @@ var tableNotes = map[string]string{
 	"round_player_money":       "per-round player money from round-end samples (start account, carried equipment, round spend)",
 	"death_inventory":          "the full inventory each victim held at a kill (one row per item; kind primary, secondary, util, knife_or_other or kit); weapon_drop events remain the inferred drops",
 	"weapons":                  "firearm movement facts from the CS2 install's weapon data, written by extraction: weapon_key (the weapon's key, weapon_ak47), max_run_speed and move_inaccuracy (game units); empty until the CS2 data is read",
+	"extraction_pending":       "at most one row: set when the last CS2 data read promoted its files but its database update failed; the CS2 data counts as incomplete until a later read succeeds",
 	"map_packs":                "extracted map packs, one row per official map: the radar image's size and name, transform, bomb sites, spawns, layers and source as JSON; replaced in place by re-extraction (the zones are the map's extracted zone set)",
 	"round_economy":            "per-round per-side equipment value + money samples + spend (spent = Σ over the side's players of the freeze-time-end delta in the cumulative cash-spent counter; buy classification input) + free spawn-issued default-pistol value held at freeze end (free_pistol_value — granted pistols count inside equipment value, so net worth includes them)",
 	"events":                   "normalized game events (kill/damage/blind/bomb/…) with tick, actors, weapon flags, positions",

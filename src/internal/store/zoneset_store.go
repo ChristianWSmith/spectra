@@ -345,8 +345,7 @@ func (s *Store) UpsertExtractedZoneSet(mapName string, zones []models.Zone) (int
 func upsertExtractedZoneSetTx(tx *sql.Tx, mapName string, zones []models.Zone) (int64, error) {
 	now := time.Now()
 	var id int64
-	var err error
-	err = tx.QueryRow(`SELECT id FROM zone_sets WHERE map = ? AND origin = 'extracted'`, mapName).Scan(&id)
+	err := tx.QueryRow(`SELECT id FROM zone_sets WHERE map = ? AND origin = 'extracted'`, mapName).Scan(&id)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		name, err := freeExtractedName(tx, mapName)
