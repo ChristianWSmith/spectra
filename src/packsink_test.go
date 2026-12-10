@@ -212,7 +212,12 @@ func TestMapPackRouteServesManifestFromStore(t *testing.T) {
 	if err != nil || len(sets) != 1 {
 		t.Fatalf("extracted set = %v, %v", sets, err)
 	}
-	want, err := mappack.ManifestJSON(pack, sets[0].Zones)
+	// The list rows are summaries without zones; the served manifest carries the set's zones.
+	full, err := st.GetZoneSet(sets[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := mappack.ManifestJSON(pack, full.Zones)
 	if err != nil {
 		t.Fatal(err)
 	}
