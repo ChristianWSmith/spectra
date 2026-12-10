@@ -19,28 +19,26 @@ export const maps = {
   matchesMany: '{n} matches',
   roundsOne: '1 round',
   roundsMany: '{n} rounds',
-  // The map page's tabs (the map-view builtin): Overview · XvY · Heatmaps.
+  // The map page's tabs (the map-view builtin): Overview · Economy · Rounds · XvY · Heatmaps.
   tabOverview: 'Overview',
+  tabEconomy: 'Economy',
+  tabRounds: 'Rounds',
   tabXvy: 'XvY',
   tabHeatmaps: 'Heatmaps',
   // The overview (map-overview): the map's own statistics, pooled over its ready matches.
   overviewMatches: 'Matches',
   overviewRounds: 'Rounds',
+  overviewTotals: 'Map totals',
   overviewAvgRound: 'Average round time (s)',
-  overviewRoundWins: 'Round wins',
-  overviewPistol: 'Pistol rounds',
+  overviewRoundWins: 'Round win % by side',
+  // The economy (map-economy): the buy-class win % per side, and the favourite, underdog and even rates.
+  economyBuyHeading: 'Buy-class win %',
+  economyRoleHeading: 'Favourite, underdog and even',
+  // The rounds (map-rounds): how rounds ended and where the bomb was planted.
   overviewSites: 'Bomb plant sites',
   overviewReasons: 'How rounds ended',
-  overviewBuy: 'Buy classes',
-  colSide: 'Side',
   colWinPct: 'Win %',
-  colRounds: 'Rounds',
   colShare: 'Share',
-  colPlants: 'Plants',
-  colReason: 'Ended by',
-  colBuy: 'Buy',
-  colClass: 'Class',
-  colCount: 'Count',
   // The XvY matrix (map-xvy): one CT win % per (T alive, CT alive) state.
   xvyRowHead: 'T alive',
   xvyColHead: 'CT alive',
@@ -49,6 +47,8 @@ export const maps = {
   noPlants: 'No bomb plant on this map yet.',
   sampleRound: '{n} round',
   sampleRounds: '{n} rounds',
+  samplePlant: '{n} plant',
+  samplePlants: '{n} plants',
   // The statistics read as nothing until a value arrives: the cell's dash, with this title.
   pendingTitle: 'Not computed yet',
 };
