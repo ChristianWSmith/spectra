@@ -72,6 +72,42 @@ func TestMetricReadableSettledList(t *testing.T) {
 	}
 }
 
+// TestZoneReadableTablesMatchZoneSetTouchedTables pins the parity between the
+// gate's readable zone tables (metric_gate's promise: "every write to these
+// tables marks the metrics that read them behind") and zoneSetTouchedTables
+// (zoneSetChanged's bump list). The two lists live in different files and only
+// the gate's side was pinned literally: adding a readable zone table without
+// adding it to zoneSetTouchedTables is exactly how a stored value ends up
+// served as fresh after its table moved (the silent-stale shape), and a bump list entry
+// the gate does not make readable marks metrics that cannot read it.
+func TestZoneReadableTablesMatchZoneSetTouchedTables(t *testing.T) {
+	// The zone family by name: the linkages plus the zone-set definitions —
+	// anything readable named event_zones, zone_* or map_zone_*.
+	inFamily := func(name string) bool {
+		return name == "event_zones" || strings.HasPrefix(name, "zone_") || strings.HasPrefix(name, "map_zone_")
+	}
+	readable := map[string]bool{}
+	for name, ok := range metricReadable {
+		if ok && inFamily(name) {
+			readable[name] = true
+		}
+	}
+	touched := map[string]bool{}
+	for _, name := range zoneSetTouchedTables {
+		touched[name] = true
+	}
+	for name := range readable {
+		if !touched[name] {
+			t.Errorf("gate-readable zone table %q is missing from zoneSetTouchedTables — a write to it would not mark its readers behind", name)
+		}
+	}
+	for name := range touched {
+		if !readable[name] {
+			t.Errorf("zoneSetTouchedTables holds %q, which the gate does not make readable — zoneSetChanged would bump metrics that cannot read it", name)
+		}
+	}
+}
+
 // TestMetricGateRefusals pins one refusal per rule.
 func TestMetricGateRefusals(t *testing.T) {
 	cases := []struct {
