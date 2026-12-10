@@ -119,3 +119,42 @@ export function kindMix(list) {
   for (const r of list) if (r.kind) counts.set(r.kind, (counts.get(r.kind) || 0) + 1);
   return [...counts.entries()].sort((a, b) => kindRank(a[0]) - kindRank(b[0]) || a[0].localeCompare(b[0]));
 }
+
+// utilRow reads one grenade-log row from the utility_events read (the column order of the
+// match throw log's SQL: seq, tick, throw_tick, round, thrower, thrower_name, kind, throw_x,
+// throw_y, det_x, det_y, damage, flash_ms, affected, site, trajectory_ref, det_z). Shared by the
+// match throw log and the map's throw log, so both read a row the same way.
+export function utilRow(r) {
+  return {
+    seq: r[0],
+    tick: Number(r[1]) || 0,
+    throwTick: Number(r[2]) || 0,
+    round: Number(r[3]) || 0,
+    thrower: r[4] || '',
+    throwerName: r[5] || '',
+    kind: r[6] || '',
+    throwX: r[7] == null ? null : Number(r[7]),
+    throwY: r[8] == null ? null : Number(r[8]),
+    damage: Number(r[11]) || 0,
+    flashMsTotal: Number(r[12]) || 0,
+    affected: r[13] || '',
+    detX: r[9] == null ? null : Number(r[9]),
+    detY: r[10] == null ? null : Number(r[10]),
+    detZ: r[16] == null ? null : Number(r[16]),
+  };
+}
+
+// logRowOf is one throw-log row: the utilRow fields, the paired throw's contract (from throwMap, by
+// throwKey; null when unpaired) and the zone names of the throw and the detonation. meta is the map
+// pack's meta and zone is its zoneAt (components/zonefootprint.js); with no meta the zones stay null.
+export function logRowOf(raw, throwMap, meta, zone) {
+  const row = utilRow(raw);
+  const t = throwMap && row.throwTick > 0 ? throwMap.get(throwKey(row.throwTick, row.thrower, row.kind)) || null : null;
+  const tp = t && t.pos;
+  return {
+    ...row,
+    throw: t,
+    throwZone: meta ? (tp ? zone(meta, tp[0], tp[1], tp[2]) : zone(meta, row.throwX, row.throwY, null)) : null,
+    detZone: meta ? zone(meta, row.detX, row.detY, row.detZ) : null,
+  };
+}
