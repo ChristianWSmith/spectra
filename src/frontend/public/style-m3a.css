@@ -659,12 +659,12 @@
   text-align: right;
 }
 
-/* The leading play cell: left-aligned under the row's auto track (the ▶
-   sits in the row's first column, not at the row's end). */
+/* The leading play cell: left-aligned under the row's own track (the ▶
+   sits in the row's first column, not at the row's end). The cell STAYS
+   a table-cell box — see the table-cell rule in style.css, Tables — so
+   the button, an inline-block, is placed by text-align. */
 .util-actions {
-  display: flex;
-  gap: 4px;
-  justify-content: flex-start;
+  text-align: left;
 }
 
 .util-coord {
@@ -1696,10 +1696,10 @@ canvas.heat-canvas {
 }
 
 /* The play column is a fixed width in the rows and in the column heads, and its button sits
-   centred in it: a button sized by its own content shifted every row, and the heads with it. */
+   centred in it: a button sized by its own content shifted every row, and the heads with it.
+   The centring is text-align — the cell keeps display: table-cell (style.css, Tables). */
 .util-throws .util-actions {
-  display: flex;
-  justify-content: center;
+  text-align: center;
 }
 
 .util-throws .util-actions .btn {

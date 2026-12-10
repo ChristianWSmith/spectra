@@ -783,12 +783,14 @@ have changed.
 
 **New** opens an unsaved set of your own in the right panel, with the map picked in its header. Pick the map before you draw.
 
-**The right panel** has the set's name and map at its top. The radar fills the left of the panel. At the right are the zones list,
-the label of the selected zone, its **Bottom** and **Top** heights, and the **Zone** and **Corner** buttons (each deletes what is
-selected). The footer holds the delete icon for your own sets, **Use** (the map then uses this set; the set in use is marked with a
-check), **Restore default** and **Save**. **Restore default** drops the edits of an extracted set and shows its shipped zones again; on
-your own set it drops your unsaved changes. **Save** keeps the name, the map and the zones. Switching to another set switches at once.
-A set's name must be unique across all sets, and a set can be renamed by changing its name and saving.
+**The right panel** has the set's name and map at its top, and the button at the top right expands it to the full window, with Escape
+collapsing it. The radar fills the left of the panel. At the right are the zones list, the label of the selected zone, its **Bottom**
+and **Top** heights, and the **Zone** and **Corner** buttons (each deletes what is selected). The footer holds the delete icon for your
+own sets, **Use** (the map then uses this set; the set in use is marked with a check), **Restore default** and **Save**.
+**Restore default** is always offered and is dimmed when it cannot act: on an extracted set it needs your saved edit and no unsaved
+changes waiting, and on your own set it needs unsaved changes to drop. It drops the edits of an extracted set and shows its shipped
+zones again; on your own set it drops your unsaved changes. **Save** keeps the name, the map and the zones. Switching to another set
+switches at once. A set's name must be unique across all sets, and a set can be renamed by changing its name and saving.
 
 **Editing an extracted set.** You edit an extracted set in place, as you edit a builtin: **Save** keeps your zones over the game's
 zones, and the set keeps its name. Re-reading the game's zones (an extraction) replaces the shipped zones and keeps your edits, which
@@ -798,12 +800,11 @@ still win and are not marked as changed.
 outline once it has at least three corners. Escape cancels it. To change an outline, drag a corner, select a corner and press
 **Corner** to remove it. Each zone is named by its **label**, the text the radar and the list show. Two zones may share a label.
 
-**Height.** A zone's **Bottom** and **Top** are heights in world units (z). An empty box is no limit on that side. The **−jump**,
-**+jump**, **−crouch** and **+crouch** buttons move that end by a jump (56 units) or a stationary crouch jump (65 units). A step starts
-from the other end when that end is set, otherwise from the lowest learned floor under the zone. The **×** removes that end. The
-**Floor** menu next to Bottom lists the floors the app has learned near the zone and sets Bottom to the one you pick. A zone from the
-game has the height of its own shape, so its Bottom and Top show that span. Typing or stepping either end turns the zone into an
-outline with those heights. A new drawn zone starts with its bottom at its floor and its top one crouch jump up.`,
+**Height.** A zone's **Bottom** and **Top** are heights in world units (z). An empty box is no limit on that side. The note under them
+gives the step heights: a jump is 56 units, a stationary crouch jump 65. The **×** removes that end. The **Floor** menu next to
+Bottom lists the floors the app has learned near the zone and sets Bottom to the one you pick. A zone from the game has the height of
+its own shape, so its Bottom and Top show that span. Typing either end turns the zone into an outline with those heights. A new drawn
+zone starts with its bottom at its floor and its top one crouch jump up.`,
   },
   {
     id: 'sql-console',
