@@ -25,6 +25,10 @@ type assetCompleteness struct {
 	Sounds bool
 	// Weapons: the weapons table holds the CS2 weapon data.
 	Weapons bool
+	// Applied: the last promoted extraction run's database payload is in the store
+	// (no pending run, see store.MarkExtractionPending). False means the files and the
+	// database may disagree; the user re-runs the extraction.
+	Applied bool
 	// missing names what is incomplete, in the same wording assetsReady has
 	// always reported.
 	missing []string
@@ -41,7 +45,14 @@ func (c assetCompleteness) complete() bool { return len(c.missing) == 0 }
 // geometry): the maps are chosen by the user (Settings > Maps), so no map is
 // required. A match on a map without data gets a content notice instead.
 func checkAssets(st *store.Store) assetCompleteness {
-	c := assetCompleteness{Packs: true, Shapes: true, Icons: true, Sounds: true, Weapons: true}
+	c := assetCompleteness{Packs: true, Shapes: true, Icons: true, Sounds: true, Weapons: true, Applied: true}
+	if reason, pending, err := pendingExtraction(st); err != nil {
+		c.Applied = false
+		c.missing = append(c.missing, "extraction state (could not be read: "+err.Error()+")")
+	} else if pending {
+		c.Applied = false
+		c.missing = append(c.missing, "extracted data (the last run's database update failed: read the CS2 data again"+detailSuffix(reason)+")")
+	}
 	if len(completeMaps(st)) == 0 {
 		c.Packs = false
 		c.Shapes = false
@@ -60,6 +71,23 @@ func checkAssets(st *store.Store) assetCompleteness {
 		c.missing = append(c.missing, "weapon data")
 	}
 	return c
+}
+
+// pendingExtraction reports whether a promoted run's database payload was never applied (see
+// store.MarkExtractionPending). A nil store has nothing pending.
+func pendingExtraction(st *store.Store) (string, bool, error) {
+	if st == nil {
+		return "", false, nil
+	}
+	return st.ExtractionPending()
+}
+
+// detailSuffix is ": reason" for a non-empty reason, else "".
+func detailSuffix(reason string) string {
+	if reason == "" {
+		return ""
+	}
+	return ": " + reason
 }
 
 // assetsReadyAtStart is assetsReady for the headless paths that run before the

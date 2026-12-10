@@ -161,18 +161,10 @@ func main() {
 		log.Fatal(err)
 	}
 	defer func() { _ = st.Close() }()
-	// Extraction is the SOLE price path (owner ruling 2026-12-07): the
-	// weapon job delivers its decoded equipment prices straight into the
-	// store's equipment_prices table through this sink, so a re-extraction
-	// reaches the loadout editor (PricesAvailable) with no import in the
-	// loop. SetEquipmentPriceSink returns the previous sink for restore
-	// (tests); this registration lives for the process's lifetime.
-	mappack.SetEquipmentPriceSink(equipmentPriceSink(st))
-	// Extracted map zones reach the store the same way (zoneSetSink, zonesink.go). The
+	// Extraction writes its database payload (map packs, zones, weapon stats,
+	// equipment prices) itself, after each run is promoted (extractdb.go). The
 	// backfill imports the zones of packs on disk that have no extracted zone set yet, once per
 	// start: an install whose packs predate the zone tables needs no re-extraction.
-	mappack.SetMapPackSink(mapPackSink(st))
-	mappack.SetWeaponStatsSink(weaponStatsSink(st))
 	backfillLegacyFiles(st, data.MapsDir())
 	// The metric value read gate: a read computes what it asks for that is
 	// missing or behind (metrics.InstallReadGate, LAZY-METRICS-PLAN.md phase 1).

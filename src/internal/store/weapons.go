@@ -1,6 +1,7 @@
 package store
 
 import (
+	"database/sql"
 	"fmt"
 	"regexp"
 	"sort"
@@ -45,6 +46,14 @@ func (s *Store) ReplaceWeaponFacts(facts []WeaponFact) error {
 		return fmt.Errorf("couldn't save the weapon facts: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := replaceWeaponFactsTx(tx, facts); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// replaceWeaponFactsTx is ReplaceWeaponFacts inside the caller's transaction.
+func replaceWeaponFactsTx(tx *sql.Tx, facts []WeaponFact) error {
 	if _, err := tx.Exec(`DELETE FROM weapons`); err != nil {
 		return fmt.Errorf("couldn't save the weapon facts: %w", err)
 	}
@@ -58,7 +67,7 @@ func (s *Store) ReplaceWeaponFacts(facts []WeaponFact) error {
 			return fmt.Errorf("couldn't save the weapon facts: %w", err)
 		}
 	}
-	return tx.Commit()
+	return nil
 }
 
 // weaponKeyMacro is the display-name to weapons-key list the counter-strafing metric

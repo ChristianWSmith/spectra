@@ -169,8 +169,27 @@ func (s *Store) SetEquipmentPrices(prices map[string]int) (bool, error) {
 		return false, fmt.Errorf("couldn't save the equipment prices: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.Exec(`DELETE FROM equipment_prices`); err != nil {
+	if err := writePricesTx(tx, prices); err != nil {
+		return false, err
+	}
+	if err := bumpRuleTx(tx, cfg.RuleVersion, priceRuleTables); err != nil {
+		return false, err
+	}
+	if err := tx.Commit(); err != nil {
 		return false, fmt.Errorf("couldn't save the equipment prices: %w", err)
+	}
+	return true, nil
+}
+
+// priceRuleTables are the derived tables a changed price set makes stale: the round classes
+// (the four team thresholds are derived from the prices).
+var priceRuleTables = []string{"round_classifications", "round_side_classes"}
+
+// writePricesTx replaces the equipment_prices rows with prices, in the caller's transaction. An
+// empty set is the caller's to skip (it is never a wipe).
+func writePricesTx(tx *sql.Tx, prices map[string]int) error {
+	if _, err := tx.Exec(`DELETE FROM equipment_prices`); err != nil {
+		return fmt.Errorf("couldn't save the equipment prices: %w", err)
 	}
 	// Sorted insert order: reproducible writes, and a row error names nothing
 	// volatile.
@@ -187,27 +206,30 @@ func (s *Store) SetEquipmentPrices(prices map[string]int) (bool, error) {
 		if _, err := tx.Exec(
 			`INSERT INTO equipment_prices (name, price) VALUES (?, ?)`, scrub(name), price,
 		); err != nil {
-			return false, fmt.Errorf("couldn't save the equipment prices: %w", err)
+			return fmt.Errorf("couldn't save the equipment prices: %w", err)
 		}
 	}
-	// Rule bump: the derived thresholds moved.
-	if _, err := tx.Exec(`UPDATE analysis_config SET rule_version = ? WHERE id = 1`,
-		cfg.RuleVersion+1); err != nil {
-		return false, fmt.Errorf("couldn't save the equipment prices: %w", err)
+	return nil
+}
+
+// bumpRuleTx is the rule_version bump a rule-input change makes, in the caller's transaction:
+// analysis_config moves from old to old+1, the metrics that read one of tables (bumpRuleAffectedMetrics)
+// are pushed behind, and every other metric row is restamped onto the new generation so it stays
+// fresh. Price and weapon-stat changes both bump through here.
+func bumpRuleTx(tx *sql.Tx, old int, tables []string) error {
+	if _, err := tx.Exec(`UPDATE analysis_config SET rule_version = ? WHERE id = 1`, old+1); err != nil {
+		return fmt.Errorf("couldn't save the rule version: %w", err)
 	}
-	if err := bumpRuleAffectedMetrics(tx, []string{"round_classifications", "round_side_classes"}); err != nil {
-		return false, err
+	if err := bumpRuleAffectedMetrics(tx, tables); err != nil {
+		return err
 	}
 	for _, table := range []string{"metric_values", "metric_runs"} {
 		if _, err := tx.Exec(`UPDATE `+table+` SET rule_version = ? WHERE rule_version = ?`,
-			cfg.RuleVersion+1, cfg.RuleVersion); err != nil {
-			return false, fmt.Errorf("couldn't save the equipment prices: %w", err)
+			old+1, old); err != nil {
+			return fmt.Errorf("couldn't save the rule version: %w", err)
 		}
 	}
-	if err := tx.Commit(); err != nil {
-		return false, fmt.Errorf("couldn't save the equipment prices: %w", err)
-	}
-	return true, nil
+	return nil
 }
 
 // sameLoadouts reports whether two definitions are byte-identical (same

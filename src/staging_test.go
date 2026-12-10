@@ -54,7 +54,7 @@ func TestFailedRunLeavesLiveDataUntouched(t *testing.T) {
 	seedLiveFamilies(t, live, "old")
 
 	// No install: every step reports the not-found error, so the run fails.
-	rep := runCS2Extraction("", testSelection, nil, nil)
+	rep := runCS2Extraction("", testSelection, nil, nil, nil)
 	if !rep.anyFailed() {
 		t.Fatal("run with no install reported no failed step")
 	}

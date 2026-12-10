@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sync"
 	"time"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
@@ -14,7 +13,7 @@ import (
 // A map pack is stored in the database, not as a meta.json file (owner ruling, 2026-12-09: no
 // free-floating data files). Extraction builds one PackRecord per map: the manifest's fields as
 // their JSON documents (models.MapPack) and the map's zones (the extracted zone set). The record
-// is delivered through the registered sink (SetMapPackSink); the store writes the row and the set.
+// is returned to the caller, which writes it into the store after the run is promoted.
 // The served /api/mappack/<map>/meta.json is assembled from those two by ManifestJSON.
 
 // PackRecord is one extracted map pack as the store keeps it.
@@ -130,35 +129,6 @@ func ManifestJSON(p models.MapPack, zones []models.Zone) ([]byte, error) {
 
 func unmarshalField(doc string, v any) error {
 	return json.Unmarshal([]byte(doc), v)
-}
-
-// packSinkMu and packSink hold the registered map pack sink (the composition root wires the store
-// writer, like the equipment price sink). Extraction hands each map's record to it through
-// DeliverMapPack.
-var (
-	packSinkMu sync.Mutex
-	packSink   func(rec PackRecord) error
-)
-
-// SetMapPackSink registers the map pack sink and returns the previous one (nil when none).
-func SetMapPackSink(fn func(rec PackRecord) error) func(rec PackRecord) error {
-	packSinkMu.Lock()
-	defer packSinkMu.Unlock()
-	prev := packSink
-	packSink = fn
-	return prev
-}
-
-// DeliverMapPack hands one map's record to the registered sink. No sink is an error: a pack that
-// cannot be saved must be reported, never silently dropped.
-func DeliverMapPack(rec PackRecord) error {
-	packSinkMu.Lock()
-	sink := packSink
-	packSinkMu.Unlock()
-	if sink == nil {
-		return fmt.Errorf("map packs: no pack sink registered (wire SetMapPackSink where the store is opened)")
-	}
-	return sink(rec)
 }
 
 // legacyPackFile is the meta.json a pre-database extraction wrote beside a map's radar image. It is

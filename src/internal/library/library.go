@@ -1187,7 +1187,7 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 	}
 	// Weapon facts and equipment prices do NOT belong to the import: extraction
 	// delivers them straight into the weapons and equipment_prices tables
-	// (mappack.SetWeaponStatsSink / SetEquipmentPriceSink, wired in main.go), so
+	// (store.ApplyExtraction, run by extractdb.go after promote), so
 	// this pipeline never touches them.
 	// The match row has landed: from here on the copy belongs to the
 	// saved match, not to this job (the deferred delete-on-fail above

@@ -1,0 +1,270 @@
+package main
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+
+	"github.com/ChristianWSmith/spectra/internal/data"
+	"github.com/ChristianWSmith/spectra/internal/mappack"
+	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/store"
+)
+
+// runMap is the one map the fixtures extract (its files are written under it).
+const runMap = "de_mirage"
+
+// runFixture replaces every install read of a run with a fixed result, so a run's staging, steps,
+// promote and database apply are exercised without a CS2 install. Restored on cleanup.
+type runFixture struct {
+	pack       mappack.PackRecord // the record the map pack step returns
+	weapons    mappack.WeaponData // the weapon payload the weapons step returns
+	weaponErr  error              // when set, the weapons step fails
+	breakIcons bool               // when set, the icons output is removed after it is written, so promote fails
+	// duringSteps runs inside the weapons read, after the pack step: the database state a step sees.
+	duringSteps func()
+}
+
+func installRunFixture(t *testing.T, f runFixture) {
+	t.Helper()
+	prevMaps, prevIcons, prevSounds, prevWeapons := extractMapPacks, extractIcons, extractSounds, extractWeaponData
+	t.Cleanup(func() {
+		extractMapPacks, extractIcons, extractSounds, extractWeaponData = prevMaps, prevIcons, prevSounds, prevWeapons
+	})
+	extractMapPacks = func(cs2Dir, outDir string, opts ...mappack.ExtractOption) ([]mappack.ExtractResult, mappack.GeometryOutcome, []string, error) {
+		dir := filepath.Join(outDir, runMap)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		writeStagingTestFile(t, filepath.Join(dir, "radar.png"), "radar new")
+		res := []mappack.ExtractResult{{Map: runMap, Record: f.pack}}
+		return res, mappack.GeometryOutcome{Maps: []string{runMap}}, nil, nil
+	}
+	extractIcons = func(cs2Dir, outDir string, opts ...mappack.ExtractOption) ([]string, []string, error) {
+		writeStagingTestFile(t, filepath.Join(outDir, "ak47.svg"), "icons new")
+		if f.breakIcons {
+			if err := os.RemoveAll(outDir); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return []string{"ak47"}, nil, nil
+	}
+	extractSounds = func(cs2Dir, outDir string, opts ...mappack.ExtractOption) ([]string, []string, error) {
+		return nil, nil, nil
+	}
+	extractWeaponData = func(cs2Dir string, opts ...mappack.ExtractOption) (mappack.WeaponData, error) {
+		if f.duringSteps != nil {
+			f.duringSteps()
+		}
+		if f.weaponErr != nil {
+			return mappack.WeaponData{}, f.weaponErr
+		}
+		return f.weapons, nil
+	}
+}
+
+// runPack is the map record of the fixtures: de_mirage with one extracted zone.
+func runPack(mapName string) mappack.PackRecord {
+	return mappack.PackRecord{
+		Pack:  models.MapPack{Map: mapName, Radar: `{"pos_x":-3230}`, Sites: "[]", Spawns: "[]"},
+		Zones: []models.Zone{{Name: "A", Polygon: [][2]float64{{0, 0}, {10, 0}, {10, 10}}}},
+	}
+}
+
+// runWeapons is the weapon payload of the fixtures: one weapon, two prices.
+func runWeapons() mappack.WeaponData {
+	return mappack.WeaponData{
+		Stats:  map[string]data.WeaponStats{"weapon_ak47": {MaxRunSpeed: 215, MoveInaccuracy: 0.175}},
+		Prices: map[string]int{"AK-47": 2700, "MP9": 1250},
+	}
+}
+
+// runSelection is the one-map selection every run test extracts.
+var runSelection = mapSelection{Selected: []string{"de_mirage"}}
+
+// seedRunLive writes the old live data the promote replaces: one map pack file and one icon.
+func seedRunLive(t *testing.T, live extractDirs) {
+	t.Helper()
+	seedLiveFamilies(t, live, "old")
+}
+
+// dbRowCounts reports what the database holds for the extraction's families.
+func dbRowCounts(t *testing.T, st *store.Store) (packs, zones, weapons, prices int) {
+	t.Helper()
+	names, err := st.MapPackNames()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sets, err := st.ListZoneSets("de_mirage", []string{"extracted"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	facts, err := st.WeaponFacts()
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := st.EquipmentPrices()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return len(names), len(sets), len(facts), len(p)
+}
+
+// TestRunWritesDatabaseAfterPromote: the steps write nothing to the database; the run applies the
+// whole payload after promote, before its closing payload, in one transaction.
+func TestRunWritesDatabaseAfterPromote(t *testing.T) {
+	useTempXDG(t)
+	if err := data.EnsureDirs(); err != nil {
+		t.Fatal(err)
+	}
+	live := dirsUnder(data.RootDir())
+	seedRunLive(t, live)
+	st := openGateStore(t)
+
+	var duringSteps []int
+	count := func() {
+		p, z, w, pr := dbRowCounts(t, st)
+		duringSteps = append(duringSteps, p+z+w+pr)
+	}
+	installRunFixture(t, runFixture{
+		pack:        runPack("de_mirage"),
+		weapons:     runWeapons(),
+		duringSteps: count,
+	})
+
+	var closingDB [4]int
+	var closingLive string
+	progress := func(family, stage string, done, total int) {
+		if family == assetFamilyPromote && done == 1 {
+			closingLive = readStagingTestFile(t, filepath.Join(live.Maps, "de_mirage", "radar.png"))
+			p, z, w, pr := dbRowCounts(t, st)
+			closingDB = [4]int{p, z, w, pr}
+		}
+	}
+	rep := runCS2Extraction("/fake/cs2", runSelection, progress, nil, st)
+	if rep.anyFailed() || rep.PromoteError != "" || rep.DBError != "" {
+		t.Fatalf("run failed: steps=%+v promote=%q db=%q", rep.Steps, rep.PromoteError, rep.DBError)
+	}
+	if !slices.Equal(duringSteps, []int{0}) {
+		t.Errorf("database rows seen during the steps = %v, want none", duringSteps)
+	}
+	if closingLive != "radar new" {
+		t.Errorf("live radar at the closing payload = %q, want the promoted run", closingLive)
+	}
+	if closingDB != [4]int{1, 1, 1, 2} {
+		t.Errorf("database at the closing payload (packs, zone sets, weapons, prices) = %v, want all written", closingDB)
+	}
+	if p, _, _, _ := dbRowCounts(t, st); p != 1 {
+		t.Errorf("map pack rows after the run = %d, want 1", p)
+	}
+	if _, pending, err := st.ExtractionPending(); err != nil || pending {
+		t.Errorf("pending after a complete run = %v (%v), want none", pending, err)
+	}
+}
+
+// TestRunFailingAfterPacksWritesNoRows: a run whose weapons step fails after the map pack step
+// writes no database rows and promotes nothing.
+func TestRunFailingAfterPacksWritesNoRows(t *testing.T) {
+	useTempXDG(t)
+	if err := data.EnsureDirs(); err != nil {
+		t.Fatal(err)
+	}
+	live := dirsUnder(data.RootDir())
+	seedRunLive(t, live)
+	st := openGateStore(t)
+	installRunFixture(t, runFixture{
+		pack:      runPack("de_mirage"),
+		weaponErr: errors.New("weapons: no m_nPrice on any loadout item"),
+	})
+
+	rep := runCS2Extraction("/fake/cs2", runSelection, nil, nil, st)
+	if !rep.Failed(stepNameWeapons) {
+		t.Fatalf("weapons step did not fail: %+v", rep.Steps)
+	}
+	if p, z, w, pr := dbRowCounts(t, st); p+z+w+pr != 0 {
+		t.Errorf("database rows after a failed run = packs %d zone sets %d weapons %d prices %d, want none", p, z, w, pr)
+	}
+	if got := readStagingTestFile(t, filepath.Join(live.Maps, "de_dust2", "meta.json")); got != "maps old" {
+		t.Errorf("live data changed by a failed run: %q", got)
+	}
+}
+
+// TestRunPromoteFailureWritesNoRows: when promote fails after the steps succeeded, the database
+// payload is not applied and the live files keep the previous data.
+func TestRunPromoteFailureWritesNoRows(t *testing.T) {
+	useTempXDG(t)
+	if err := data.EnsureDirs(); err != nil {
+		t.Fatal(err)
+	}
+	live := dirsUnder(data.RootDir())
+	seedRunLive(t, live)
+	st := openGateStore(t)
+	installRunFixture(t, runFixture{
+		pack:       runPack("de_mirage"),
+		weapons:    runWeapons(),
+		breakIcons: true, // the staged icons vanish, so promote's rename of the icons unit fails
+	})
+
+	rep := runCS2Extraction("/fake/cs2", runSelection, nil, nil, st)
+	if rep.PromoteError == "" {
+		t.Fatalf("PromoteError empty, want the failed promote reported")
+	}
+	if rep.DBError != "" {
+		t.Errorf("DBError = %q, want none (the database is not reached after a failed promote)", rep.DBError)
+	}
+	if p, z, w, pr := dbRowCounts(t, st); p+z+w+pr != 0 {
+		t.Errorf("database rows after a failed promote = packs %d zone sets %d weapons %d prices %d, want none", p, z, w, pr)
+	}
+	if got := readStagingTestFile(t, filepath.Join(live.Maps, "de_dust2", "meta.json")); got != "maps old" {
+		t.Errorf("live map data after a failed promote = %q, want the previous data", got)
+	}
+}
+
+// TestRunDatabaseApplyFailureIsRunError: the files promote, the database apply fails: the run
+// reports a DB error, the pending marker keeps the asset check incomplete, and a later run that
+// applies clears the marker.
+func TestRunDatabaseApplyFailureIsRunError(t *testing.T) {
+	useTempXDG(t)
+	if err := data.EnsureDirs(); err != nil {
+		t.Fatal(err)
+	}
+	live := dirsUnder(data.RootDir())
+	seedRunLive(t, live)
+	st := openGateStore(t)
+
+	bad := runPack("de_mirage")
+	bad.Pack.Map = "not_an_official_map" // the pack write rejects it: the whole apply rolls back
+	installRunFixture(t, runFixture{pack: bad, weapons: runWeapons()})
+
+	rep := runCS2Extraction("/fake/cs2", runSelection, nil, nil, st)
+	if rep.PromoteError != "" {
+		t.Fatalf("PromoteError = %q, want none (the files promote)", rep.PromoteError)
+	}
+	if rep.DBError == "" {
+		t.Fatal("DBError empty, want the database failure reported as a run error")
+	}
+	if got := readStagingTestFile(t, filepath.Join(live.Maps, "de_mirage", "radar.png")); got != "radar new" {
+		t.Errorf("live radar = %q, want the promoted files", got)
+	}
+	if p, z, w, pr := dbRowCounts(t, st); p+z+w+pr != 0 {
+		t.Errorf("database rows after a failed apply = packs %d zone sets %d weapons %d prices %d, want none (one transaction)", p, z, w, pr)
+	}
+	if _, pending, err := st.ExtractionPending(); err != nil || !pending {
+		t.Fatalf("pending after a failed apply = %v (%v), want the run recorded as pending", pending, err)
+	}
+	if c := checkAssets(st); c.Applied || c.complete() {
+		t.Errorf("asset check after a failed apply: applied=%v complete=%v, want incomplete", c.Applied, c.complete())
+	}
+
+	// A later run that applies its payload clears the pending record.
+	installRunFixture(t, runFixture{pack: runPack("de_mirage"), weapons: runWeapons()})
+	rep = runCS2Extraction("/fake/cs2", runSelection, nil, nil, st)
+	if rep.anyFailed() || rep.DBError != "" {
+		t.Fatalf("second run failed: %+v db=%q", rep.Steps, rep.DBError)
+	}
+	if _, pending, err := st.ExtractionPending(); err != nil || pending {
+		t.Errorf("pending after the applying run = %v (%v), want cleared", pending, err)
+	}
+}

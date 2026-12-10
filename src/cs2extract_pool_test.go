@@ -93,7 +93,7 @@ func TestNoReadableMapIsAnErrorInPlainWords(t *testing.T) {
 		t.Fatal(err)
 	}
 	sel := mapSelection{Pool: nil, Selected: []string{"de_nuke"}}
-	rep := runCS2Extraction(t.TempDir(), sel, nil, nil)
+	rep := runCS2Extraction(t.TempDir(), sel, nil, nil, nil)
 	if !rep.Failed(stepNameMapPacks) {
 		t.Fatalf("no readable map passed: %+v", rep.Steps)
 	}
@@ -105,7 +105,7 @@ func TestNoReadableMapIsAnErrorInPlainWords(t *testing.T) {
 // TestEmptySelectionIsAnError pins that a run with no selected maps does not
 // run and says why.
 func TestEmptySelectionIsAnError(t *testing.T) {
-	rep := runCS2Extraction(t.TempDir(), mapSelection{}, nil, nil)
+	rep := runCS2Extraction(t.TempDir(), mapSelection{}, nil, nil, nil)
 	if !rep.Failed(stepNameMapPacks) || !strings.Contains(rep.Steps[0].Errors[0], "no maps are selected") {
 		t.Errorf("empty selection: steps = %+v, want the no-maps message", rep.Steps)
 	}

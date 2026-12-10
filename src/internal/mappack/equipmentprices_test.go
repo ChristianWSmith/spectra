@@ -1,40 +1,15 @@
 package mappack
 
 import (
-	"errors"
-	"os"
 	"strings"
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
 )
 
-// capturePriceSink registers a sink that records what the weapon job
-// delivers and returns it for assertions. The restore runs on cleanup, so
-// the package-global sink never leaks into another test.
-func capturePriceSink(t *testing.T) *[]map[string]int {
-	t.Helper()
-	var got []map[string]int
-	prev := SetEquipmentPriceSink(func(p map[string]int) error {
-		got = append(got, p)
-		return nil
-	})
-	t.Cleanup(func() { SetEquipmentPriceSink(prev) })
-	return &got
-}
-
-// noopPriceSink registers a price sink that accepts every delivery, for
-// tests that exercise the stats half only. Restored on cleanup.
-func noopPriceSink(t *testing.T) {
-	t.Helper()
-	prev := SetEquipmentPriceSink(func(map[string]int) error { return nil })
-	t.Cleanup(func() { SetEquipmentPriceSink(prev) })
-}
-
 // TestEquipmentPricesRealInstall runs the REAL extraction path
 // (ExtractWeaponData decodes equipment prices from the install's
-// scripts/weapons.vdata_c and delivers them through the price sink — there
-// is no equipment_prices.json) and checks the loadout-facing price set:
+// scripts/weapons.vdata_c and returns them in its WeaponData) and checks the loadout-facing price set:
 // every item the default loadouts are built from must carry its game price
 // (m_nPrice), so the derived thresholds can exist at all. Skipped without a
 // CS2 install.
@@ -43,15 +18,11 @@ func TestEquipmentPricesRealInstall(t *testing.T) {
 	if cs2 == "" {
 		t.Skip("no local CS2 install")
 	}
-	got := capturePriceSink(t)
-	captureWeaponStats(t)
-	if _, err := ExtractWeaponData(cs2); err != nil {
+	res, err := ExtractWeaponData(cs2)
+	if err != nil {
 		t.Fatalf("extract weapon data: %v", err)
 	}
-	if len(*got) != 1 {
-		t.Fatalf("price deliveries = %d, want exactly 1 per extraction", len(*got))
-	}
-	prices := (*got)[0]
+	prices := res.Prices
 	// The default loadouts' items (models.DefaultBuyLoadouts) plus the
 	// armor/kit and a couple of grenades: names are canonical (the
 	// icon-manifest keys), values the game's own list prices.
@@ -97,51 +68,11 @@ func TestEquipmentPricesRealInstall(t *testing.T) {
 	}
 }
 
-// TestExtractWeaponDataSurfacesPriceFailures pins the error visibility
-// (the writer this replaced swallowed every price error with `err == nil`):
-// an unwired sink, a failing delivery, and a price decode that finds no
-// m_nPrice each fail the step — and a failed delivery writes no
-// weapons.json, so nothing half-delivered is left for a promote. The
-// delivery tests skip without a CS2 install (reaching the sink requires
-// decoding the real file).
-func TestExtractWeaponDataSurfacesPriceFailures(t *testing.T) {
-	cs2 := FindCS2("")
-	if cs2 == "" {
-		t.Skip("no local CS2 install")
-	}
-	t.Run("no sink registered", func(t *testing.T) {
-		prev := SetEquipmentPriceSink(nil)
-		t.Cleanup(func() { SetEquipmentPriceSink(prev) })
-		delivered := captureWeaponStats(t)
-		_, err := ExtractWeaponData(cs2)
-		if err == nil || !strings.Contains(err.Error(), "no price sink registered") {
-			t.Fatalf("err = %v, want the unwired-sink failure", err)
-		}
-		if len(*delivered) != 0 {
-			t.Errorf("weapon stats delivered despite the price failure (%d deliveries)", len(*delivered))
-		}
-	})
-	t.Run("sink rejects", func(t *testing.T) {
-		prev := SetEquipmentPriceSink(func(map[string]int) error {
-			return os.ErrPermission // stand-in for a failed store write
-		})
-		t.Cleanup(func() { SetEquipmentPriceSink(prev) })
-		delivered := captureWeaponStats(t)
-		_, err := ExtractWeaponData(cs2)
-		if err == nil || !errors.Is(err, os.ErrPermission) {
-			t.Fatalf("err = %v, want the delivery failure wrapped", err)
-		}
-		if len(*delivered) != 0 {
-			t.Errorf("weapon stats delivered despite the price failure (%d deliveries)", len(*delivered))
-		}
-	})
-}
-
 // TestExtractEquipmentPricesDecodeFailure pins the parse half of the same
 // contract without a CS2 install: a tree that prices nothing cannot value
 // any loadout, so the decode error surfaces instead of being skipped.
 func TestExtractEquipmentPricesDecodeFailure(t *testing.T) {
-	err := extractEquipmentPrices(map[string]any{})
+	_, err := equipmentPricesFromTree(map[string]any{})
 	if err == nil || !strings.Contains(err.Error(), "m_nPrice") {
 		t.Fatalf("err = %v, want the no-prices decode failure", err)
 	}

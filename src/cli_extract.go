@@ -28,27 +28,15 @@ func runExtract(cs2Dir string, maps []string) {
 		fmt.Fprintln(os.Stderr, "extract: Counter-Strike 2 not found (pass -cs2 <dir>)")
 		os.Exit(1)
 	}
-	// The weapon job delivers its decoded prices into the store's
-	// equipment_prices table (the sole price path — see equipmentPriceSink),
-	// so the headless run fills the table exactly like the in-app one.
-	// Opening the store here carries the same caveat as `spectra -import`:
-	// a second process on a live db marks that instance's queued jobs
-	// failed (restart repair). The sink is restored on return, so the
-	// caller that continues into runImport (which opens its own store)
-	// never holds a sink over a closed handle.
+	// The run's database payload (map packs, zones, weapon stats, prices) is applied to the
+	// store after promote, in one transaction. Opening the store here carries the same caveat
+	// as `spectra -import`: a second process on a live db marks that instance's queued jobs
+	// failed (restart repair).
 	st, err := store.Open(data.DBPath())
 	if err != nil {
 		log.Fatal(err)
 	}
-	prevSink := mappack.SetEquipmentPriceSink(equipmentPriceSink(st))
-	prevPacks := mappack.SetMapPackSink(mapPackSink(st))
-	prevWeapons := mappack.SetWeaponStatsSink(weaponStatsSink(st))
-	defer func() {
-		mappack.SetEquipmentPriceSink(prevSink)
-		mappack.SetMapPackSink(prevPacks)
-		mappack.SetWeaponStatsSink(prevWeapons)
-		_ = st.Close()
-	}()
+	defer func() { _ = st.Close() }()
 	fmt.Printf("extract: CS2 install %s\n", cs2Dir)
 
 	var sel mapSelection
@@ -62,7 +50,7 @@ func runExtract(cs2Dir string, maps []string) {
 
 	// The same steps the app runs (cs2extract.go), in the same order. The
 	// CLI has no progress sink and no budget.
-	rep := runCS2Extraction(cs2Dir, sel, nil, nil)
+	rep := runCS2Extraction(cs2Dir, sel, nil, nil, st)
 	for _, st := range rep.Steps {
 		fmt.Printf("extract: %s %d\n", st.Name, st.Count)
 		for _, e := range st.Errors {
@@ -72,6 +60,10 @@ func runExtract(cs2Dir string, maps []string) {
 
 	if rep.PromoteError != "" {
 		fmt.Fprintf(os.Stderr, "extract: %s\n", rep.PromoteError)
+		os.Exit(1)
+	}
+	if rep.DBError != "" {
+		fmt.Fprintf(os.Stderr, "%s\n", rep.DBError)
 		os.Exit(1)
 	}
 	if rep.Failed(stepNameWeapons) {

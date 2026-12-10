@@ -15,13 +15,19 @@ import (
 
 // UpsertMapPack stores a map's extracted pack record, replacing the map's previous row.
 func (s *Store) UpsertMapPack(p models.MapPack) error {
+	return upsertMapPackTx(s.db, p)
+}
+
+// upsertMapPackTx is UpsertMapPack on a given handle (the store or a transaction), so an
+// extraction batch writes its packs in the batch's transaction.
+func upsertMapPackTx(q queryExec, p models.MapPack) error {
 	if !mappack.IsMapName(p.Map) {
 		return fmt.Errorf("map packs are for official maps only; %q is not one", p.Map)
 	}
 	if p.ExtractedAt.IsZero() {
 		p.ExtractedAt = time.Now()
 	}
-	_, err := s.db.Exec(`INSERT INTO map_packs (map, radar, transform, sites, spawns, layers, source, extracted_at)
+	_, err := q.Exec(`INSERT INTO map_packs (map, radar, transform, sites, spawns, layers, source, extracted_at)
 		VALUES (?, ?, NULLIF(?, ''), ?, ?, NULLIF(?, ''), ?, ?)
 		ON CONFLICT(map) DO UPDATE SET radar = excluded.radar, transform = excluded.transform,
 			sites = excluded.sites, spawns = excluded.spawns, layers = excluded.layers,

@@ -17,7 +17,7 @@ import (
 // last place. With no install (cs2Dir "") nothing is detected or written, so
 // every step reports the not-found error.
 func TestCS2ExtractStepOrderIncludesWeapons(t *testing.T) {
-	rep := runCS2Extraction("", testSelection, nil, nil)
+	rep := runCS2Extraction("", testSelection, nil, nil, nil)
 	var names []string
 	for _, st := range rep.Steps {
 		names = append(names, st.Name)
@@ -131,7 +131,7 @@ func TestMissingRadarPackFailsTheRun(t *testing.T) {
 	}
 	t.Cleanup(func() { extractMapPacks = prev })
 
-	rep := runCS2Extraction(t.TempDir(), testSelection, nil, nil)
+	rep := runCS2Extraction(t.TempDir(), testSelection, nil, nil, nil)
 	if !rep.Failed(stepNameMapPacks) {
 		t.Fatalf("map packs step did not fail with %s missing: %+v", gap, rep.Steps)
 	}
@@ -159,11 +159,9 @@ func TestMissingRadarPackFailsTheRun(t *testing.T) {
 	}
 }
 
-// TestPromoteEmitsClosingPayloadAfterPromote pins the post-promote closing
-// payload: promoteStaged emits exactly one (1, 1) for the promote family, and
-// the live data already holds the new run when that call lands (a status probe
-// on the closing payload must see the promoted data, not the previous data).
-func TestPromoteEmitsClosingPayloadAfterPromote(t *testing.T) {
+// TestPromoteStagedReplacesLiveData pins the file half of promote: after promoteStaged the live
+// data holds the run's files (every unit), and nothing is left in the staging root's prev/.
+func TestPromoteStagedReplacesLiveData(t *testing.T) {
 	useTempXDG(t)
 	if err := data.EnsureDirs(); err != nil {
 		t.Fatal(err)
@@ -181,19 +179,13 @@ func TestPromoteEmitsClosingPayloadAfterPromote(t *testing.T) {
 	writeStagingTestFile(t, filepath.Join(run.staged.Icons, "ak47.svg"), "icons new")
 	writeStagingTestFile(t, filepath.Join(run.staged.Sounds, "ak47_01.wav"), "sounds new")
 
-	var calls [][2]int
-	var liveAtClose string
-	sink := func(done, total int) {
-		calls = append(calls, [2]int{done, total})
-		liveAtClose = readStagingTestFile(t, filepath.Join(live.Maps, "de_mirage", "meta.json"))
-	}
-	if err := promoteStaged(run, sink); err != nil {
+	if err := promoteStaged(run); err != nil {
 		t.Fatalf("promoteStaged: %v", err)
 	}
-	if want := [][2]int{{1, 1}}; !slices.Equal(calls, want) {
-		t.Errorf("closing calls = %v, want %v", calls, want)
+	if got := readStagingTestFile(t, filepath.Join(live.Maps, "de_mirage", "meta.json")); got != "maps new" {
+		t.Errorf("live map pack = %q after promote, want the promoted data", got)
 	}
-	if liveAtClose != "maps new" {
-		t.Errorf("live map pack at the closing payload = %q, want the promoted data", liveAtClose)
+	if got := readStagingTestFile(t, filepath.Join(live.Icons, "ak47.svg")); got != "icons new" {
+		t.Errorf("live icon = %q after promote, want the promoted data", got)
 	}
 }

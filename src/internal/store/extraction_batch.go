@@ -1,0 +1,157 @@
+package store
+
+import (
+	"database/sql"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/ChristianWSmith/spectra/internal/models"
+)
+
+// This file is the extraction's database write. A run collects its database payload (map
+// packs with their zones, weapon stats, equipment prices) while its steps run, and the
+// payload is applied ONCE, after the run's files are promoted, in one transaction
+// (ApplyExtraction). A run that fails before promote writes nothing here.
+
+// MapPackWrite is one map's pack record as the store keeps it: the map_packs row and the
+// map's extracted zone set.
+type MapPackWrite struct {
+	Pack  models.MapPack
+	Zones []models.Zone
+}
+
+// ExtractionWrite is the database payload of one extraction run. WeaponsSet and PricesSet say
+// whether the run delivered that data (a run without a weapons step delivers neither); an
+// empty Prices set is never a wipe.
+type ExtractionWrite struct {
+	Packs      []MapPackWrite
+	Weapons    []WeaponFact
+	WeaponsSet bool
+	Prices     map[string]int
+	PricesSet  bool
+}
+
+// ApplyExtraction writes the run's payload in ONE transaction. A changed price set and a
+// changed weapon-stat set are rule-input changes: they bump rule_version once, in the same
+// transaction, through bumpRuleTx (the same bump SetEquipmentPrices makes). A weapon set that
+// equals the stored one is not a change. The pending marker (MarkExtractionPending) is cleared
+// in the same transaction, so a complete apply never leaves a stale marker behind. Any error
+// rolls the whole payload back.
+func (s *Store) ApplyExtraction(w ExtractionWrite) error {
+	if len(w.Packs) == 0 && !w.WeaponsSet && !w.PricesSet {
+		return nil
+	}
+	// Every read happens before the transaction opens: the write path is one connection.
+	cfg, err := s.GetConfig()
+	if err != nil {
+		return err
+	}
+	pricesChanged := false
+	if w.PricesSet && len(w.Prices) > 0 {
+		old, err := s.EquipmentPrices()
+		if err != nil {
+			return err
+		}
+		pricesChanged = !samePrices(old, w.Prices)
+	}
+	weaponsChanged := false
+	if w.WeaponsSet {
+		old, err := s.WeaponFacts()
+		if err != nil {
+			return err
+		}
+		weaponsChanged = !sameWeaponFacts(old, w.Weapons)
+	}
+
+	tx, err := s.db.Begin()
+	if err != nil {
+		return fmt.Errorf("couldn't save the extraction: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	for _, p := range w.Packs {
+		if err := upsertMapPackTx(tx, p.Pack); err != nil {
+			return err
+		}
+		if _, err := upsertExtractedZoneSetTx(tx, p.Pack.Map, p.Zones); err != nil {
+			return err
+		}
+	}
+	if w.WeaponsSet {
+		if err := replaceWeaponFactsTx(tx, w.Weapons); err != nil {
+			return err
+		}
+	}
+	if pricesChanged {
+		if err := writePricesTx(tx, w.Prices); err != nil {
+			return err
+		}
+	}
+	var tables []string
+	if pricesChanged {
+		tables = append(tables, priceRuleTables...)
+	}
+	if weaponsChanged {
+		tables = append(tables, weaponRuleTables...)
+	}
+	if len(tables) > 0 {
+		if err := bumpRuleTx(tx, cfg.RuleVersion, tables); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.Exec(`DELETE FROM extraction_pending WHERE id = 1`); err != nil {
+		return fmt.Errorf("couldn't save the extraction: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("couldn't save the extraction: %w", err)
+	}
+	return nil
+}
+
+// weaponRuleTables are the derived tables a changed weapon-stat set makes stale: the
+// counter-strafing metrics read the weapons table (max_run_speed).
+var weaponRuleTables = []string{"weapons"}
+
+// sameWeaponFacts reports whether the stored rows and the new facts hold the same keys and values.
+func sameWeaponFacts(old []WeaponFact, next []WeaponFact) bool {
+	if len(old) != len(next) {
+		return false
+	}
+	byKey := make(map[string]WeaponFact, len(old))
+	for _, f := range old {
+		byKey[f.Key] = f
+	}
+	for _, f := range next {
+		if byKey[f.Key] != f {
+			return false
+		}
+	}
+	return true
+}
+
+// MarkExtractionPending records that the files of a run were promoted but its database payload
+// was not applied: the asset check reports the extraction incomplete until a run applies. It is
+// written outside the failed transaction, so it survives a restart. Cleared by ApplyExtraction.
+func (s *Store) MarkExtractionPending(reason string) error {
+	_, err := s.db.Exec(`INSERT INTO extraction_pending (id, reason, marked_at) VALUES (1, ?, ?)
+		ON CONFLICT(id) DO UPDATE SET reason = excluded.reason, marked_at = excluded.marked_at`,
+		reason, time.Now())
+	if err != nil {
+		return fmt.Errorf("couldn't record the pending extraction: %w", err)
+	}
+	return nil
+}
+
+// ExtractionPending reports whether a promoted run's database payload is still unapplied, and the
+// reason it was recorded with.
+func (s *Store) ExtractionPending() (string, bool, error) {
+	var reason string
+	err := s.db.QueryRow(`SELECT reason FROM extraction_pending WHERE id = 1`).Scan(&reason)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, fmt.Errorf("couldn't read the pending extraction: %w", err)
+	}
+	return reason, true, nil
+}

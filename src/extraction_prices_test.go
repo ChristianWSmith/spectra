@@ -12,10 +12,9 @@ import (
 
 // TestExtractionDeliversPricesWithoutImport pins the owner's flow end to
 // end (v3 wiring, owner ruling 2026-12-07): a REAL extraction decodes the
-// install's equipment prices and delivers them through the registered
-// equipmentPriceSink into the equipment_prices table — the SAME sink
-// main.go registers for the GUI and cli_extract.go for `spectra -extract`
-// — and GetAnalysisConfig reports pricesAvailable with live loadout
+// install's equipment prices and the run's batch apply writes them into the
+// equipment_prices table (applyExtraction, the same write a promoted run makes
+// after promote), and GetAnalysisConfig reports pricesAvailable with live loadout
 // values, with NO import anywhere in the loop. It then pins the
 // price-change invalidation under the extraction path: the first price set
 // bumps rule_version, an identical re-delivery is a no-op (bump-on-diff),
@@ -36,14 +35,10 @@ func TestExtractionDeliversPricesWithoutImport(t *testing.T) {
 	t.Cleanup(func() { _ = st.Close() })
 	as := &AnalyticsService{st: st}
 
-	// The production wiring, registered here the way main.go does it:
-	// extraction → equipmentPriceSink → store.SetEquipmentPrices.
-	var delivered []map[string]int
-	prev := mappack.SetEquipmentPriceSink(func(prices map[string]int) error {
-		delivered = append(delivered, prices)
-		return equipmentPriceSink(st)(prices)
-	})
-	t.Cleanup(func() { mappack.SetEquipmentPriceSink(prev) })
+	// The run's database write, the way a promoted extraction makes it.
+	deliver := func(w mappack.WeaponData) error {
+		return applyExtraction(st, &extractBatch{weapons: &w})
+	}
 
 	// Never extracted → the existing unavailable state (no values, no
 	// pricesAvailable) — the read-side pins keep this shape.
@@ -57,13 +52,12 @@ func TestExtractionDeliversPricesWithoutImport(t *testing.T) {
 
 	// Extract → the table fills. This is the whole fix in one line: no
 	// import, no backfill, no price file.
-	weapons := mappack.SetWeaponStatsSink(weaponStatsSink(st))
-	t.Cleanup(func() { mappack.SetWeaponStatsSink(weapons) })
-	if _, err := mappack.ExtractWeaponData(cs2); err != nil {
+	res, err := mappack.ExtractWeaponData(cs2)
+	if err != nil {
 		t.Fatalf("ExtractWeaponData: %v", err)
 	}
-	if len(delivered) != 1 {
-		t.Fatalf("price deliveries = %d, want 1", len(delivered))
+	if err := deliver(res); err != nil {
+		t.Fatalf("deliver: %v", err)
 	}
 	after, err := as.GetAnalysisConfig()
 	if err != nil {
@@ -128,10 +122,10 @@ func TestExtractionDeliversPricesWithoutImport(t *testing.T) {
 	// Identical re-delivery (a re-run over an unchanged install): no bump —
 	// the invalidation is bump-on-DIFF, not bump-on-extraction.
 	same := map[string]int{}
-	for k, v := range delivered[0] {
+	for k, v := range res.Prices {
 		same[k] = v
 	}
-	if err := equipmentPriceSink(st)(same); err != nil {
+	if err := deliver(mappack.WeaponData{Stats: res.Stats, Prices: same}); err != nil {
 		t.Fatalf("identical delivery: %v", err)
 	}
 	current, err := as.GetAnalysisConfig()
@@ -145,11 +139,11 @@ func TestExtractionDeliversPricesWithoutImport(t *testing.T) {
 	// A CHANGED price set (the game shipped a new AK price) → bump → the
 	// analyzed match reads behind.
 	changed := map[string]int{}
-	for k, v := range delivered[0] {
+	for k, v := range res.Prices {
 		changed[k] = v
 	}
 	changed["AK-47"] = changed["AK-47"] + 100
-	if err := equipmentPriceSink(st)(changed); err != nil {
+	if err := deliver(mappack.WeaponData{Stats: res.Stats, Prices: changed}); err != nil {
 		t.Fatalf("changed delivery: %v", err)
 	}
 	bumped, err := as.GetAnalysisConfig()

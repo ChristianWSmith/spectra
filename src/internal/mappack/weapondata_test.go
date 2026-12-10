@@ -82,22 +82,14 @@ func TestReadWeaponStatsRealInstall(t *testing.T) {
 	if cs2 == "" {
 		t.Skip("no local CS2 install found")
 	}
-	noopPriceSink(t)
-	delivered := captureWeaponStats(t)
-	n, err := ExtractWeaponData(cs2)
+	res, err := ExtractWeaponData(cs2)
 	if err != nil {
 		t.Fatalf("extract weapon data: %v", err)
 	}
-	if n < 60 {
+	if n := len(res.Stats); n < 60 {
 		t.Errorf("only %d weapons, want >= 60", n)
 	}
-	if len(*delivered) != 1 {
-		t.Fatalf("weapon stats deliveries = %d, want exactly 1", len(*delivered))
-	}
-	got := (*delivered)[0]
-	if len(got) != n {
-		t.Errorf("delivered %d weapons, reported %d", len(got), n)
-	}
+	got := res.Stats
 	// Values from the decoded install: ak47 run speed 215 and move
 	// inaccuracy 0.17506; awp unscoped run speed 200 (scoped is 100).
 	// taser sets neither value itself and must resolve through _base.
