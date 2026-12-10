@@ -12,7 +12,7 @@ import { createOwner, OwnerGoneError, OWNER_GONE_MESSAGE } from './owner.js';
 
 const NAMES = [
   'getMatch', 'getScoreboard', 'getRounds', 'getClutches', 'getKillTags', 'getHeatmap', 'getHeatmapKD',
-  'getPlayerRefs', 'getProfile', 'getProfileClutches', 'getCareerTrend', 'getCareerHeatmap',
+  'getPlayerRefs', 'getProfile', 'getProfileClutches', 'getCareerTrend', 'getCareerHeatmap', 'getMapHeatmap',
   'listMetrics', 'listPlayers', 'listMapNames',
 ];
 
@@ -34,7 +34,7 @@ function harness(answer, owner) {
 // Let the slot's settlement run (a read settles on the microtask after its promise).
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
-test('the stateful set names the fifteen whole-record reads plus metric and query, each a function', () => {
+test('the stateful set names the sixteen whole-record reads plus metric and query, each a function', () => {
   const { api } = harness(async () => ({}));
   const STATEFUL = [...NAMES, 'metric', 'query'];
   assert.deepEqual(Object.keys(api.stateful).sort(), [...STATEFUL].sort());

@@ -61,6 +61,8 @@ export const MetricsService = {
   GetMetricValuesForMatchBatch: rec('GetMetricValuesForMatchBatch'),
   GetMetricValuesForRound: rec('GetMetricValuesForRound'),
   GetMetricValuesForPlayer: rec('GetMetricValuesForPlayer'),
+  // The map-grain stored read (services.getMetricValuesForMap).
+  GetMetricValuesForMap: rec('GetMetricValuesForMap'),
   // The player batch (one call per drain pass for every steam id) and the state
   // batch (one call per pass for every unit): the drainer drives both.
   GetMetricValuesForPlayerBatch: rec('GetMetricValuesForPlayerBatch'),
@@ -194,6 +196,25 @@ export const ProfileService = {
   GetProfileClutches: rec('GetProfileClutches'),
   // The Profile's Positioning raster (services.getCareerHeatmap).
   GetCareerHeatmap: rec('GetCareerHeatmap'),
+};
+// The Maps pillar's service: the map list (loadMapNames), one map's summary and
+// its pooled raster (getMapHeatmap). services.js imports it by name at link time.
+export const MapService = {
+  ListMaps: rec('ListMaps'),
+  GetMap: rec('GetMap'),
+  GetMapHeatmap: rec('GetMapHeatmap'),
+};
+// The zone-set service (saved zone sets per map and the map's active set). Only
+// the names are needed at link time; no test drives these yet.
+export const ZoneService = {
+  ListZoneSets: rec('ListZoneSets'),
+  GetZoneSet: rec('GetZoneSet'),
+  SaveZoneSet: rec('SaveZoneSet'),
+  CopyZoneSet: rec('CopyZoneSet'),
+  DeleteZoneSet: rec('DeleteZoneSet'),
+  SetActiveZoneSet: rec('SetActiveZoneSet'),
+  ClearActiveZoneSet: rec('ClearActiveZoneSet'),
+  GetActiveZoneSet: rec('GetActiveZoneSet'),
 };
 export const VoiceService = {
   // Voice index reads (the read-cache tests drive these).
