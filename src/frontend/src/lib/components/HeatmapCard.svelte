@@ -344,7 +344,10 @@ import { subscribeActiveZones } from '../activezones.js';
     return fetchFilter({ roundFrom: src.roundFrom, roundTo: src.roundTo, player: src.player, team: src.team, steamIds: src.steamIds }, band, gridLayer);
   }
 
+  // listSeq drops a superseded read: a second drag before the first list lands shows only the second.
+  let listSeq = 0;
   async function openList(box, kindNow) {
+    const seq = ++listSeq;
     listOpen = true;
     listKindNow = kindNow;
     listLoading = true;
@@ -352,13 +355,15 @@ import { subscribeActiveZones } from '../activezones.js';
     listResult = null;
     const filter = listFilter();
     try {
-      listResult = listScope.kind === 'career'
-        ? await getCareerHeatmapEvents(listScope.steamId, listScope.window, listScope.map, listScope.side, kindNow, filter, box)
-        : await getMapHeatmapEvents(listScope.map, filter.team || 'all', kindNow, filter, box);
+      const rows =
+        listScope.kind === 'career'
+          ? await getCareerHeatmapEvents(listScope.steamId, listScope.window, listScope.map, listScope.side, kindNow, filter, box)
+          : await getMapHeatmapEvents(listScope.map, filter.team || 'all', kindNow, filter, box);
+      if (seq === listSeq) listResult = rows;
     } catch (e) {
-      listError = errText(e);
+      if (seq === listSeq) listError = errText(e);
     } finally {
-      listLoading = false;
+      if (seq === listSeq) listLoading = false;
     }
   }
 
