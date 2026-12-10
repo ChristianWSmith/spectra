@@ -11,6 +11,7 @@ import (
 	"github.com/adrg/xdg"
 
 	"github.com/ChristianWSmith/spectra/internal/metrics"
+	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
@@ -183,6 +184,9 @@ func (m *Manager) Install(sourcePath string) (State, error) {
 	if err := m.st.CheckPluginComponentNames(man.ID, componentDefs(man)); err != nil {
 		return State{}, err
 	}
+	if err := m.st.CheckPluginZoneSetNames(man.ID, zoneSetNames(man)); err != nil {
+		return State{}, err
+	}
 	if man.Hash != "" {
 		computed, err := ComputeBundleHash(sourcePath)
 		if err != nil {
@@ -226,6 +230,9 @@ func (m *Manager) Install(sourcePath string) (State, error) {
 		if err := m.st.ReplacePluginComponents(man.ID, componentDefs(man)); err != nil {
 			return State{}, err
 		}
+		if err := m.st.ReplacePluginZoneSets(man.ID, zoneSetDefs(man)); err != nil {
+			return State{}, err
+		}
 	}
 	return m.stateFor(row), nil
 }
@@ -247,10 +254,16 @@ func (m *Manager) SetEnabled(id string, enabled bool) (State, error) {
 		if err != nil {
 			return State{}, fmt.Errorf("plugin %q: %w", id, err)
 		}
+		if err := m.st.CheckPluginZoneSetNames(id, zoneSetNames(man)); err != nil {
+			return State{}, fmt.Errorf("plugin %q: cannot enable: %w", id, err)
+		}
 		if err := m.st.ReplacePluginMetrics(id, metricDefs(man, checks)); err != nil {
 			return State{}, err
 		}
 		if err := m.st.ReplacePluginComponents(id, componentDefs(man)); err != nil {
+			return State{}, err
+		}
+		if err := m.st.ReplacePluginZoneSets(id, zoneSetDefs(man)); err != nil {
 			return State{}, err
 		}
 	} else {
@@ -258,6 +271,9 @@ func (m *Manager) SetEnabled(id string, enabled bool) (State, error) {
 			return State{}, err
 		}
 		if err := m.st.DeletePluginComponents(id); err != nil {
+			return State{}, err
+		}
+		if err := m.st.DeletePluginZoneSets(id); err != nil {
 			return State{}, err
 		}
 	}
@@ -279,6 +295,9 @@ func (m *Manager) Remove(id string) error {
 		return err
 	}
 	if err := m.st.DeletePluginComponents(id); err != nil {
+		return err
+	}
+	if err := m.st.DeletePluginZoneSets(id); err != nil {
 		return err
 	}
 	if err := m.st.DeletePluginRow(id); err != nil {
@@ -312,6 +331,25 @@ func componentDefs(man Manifest) []store.PluginComponentDef {
 		defs = append(defs, store.PluginComponentDef{Name: strings.TrimSpace(c.Name), Source: c.Source})
 	}
 	return defs
+}
+
+// zoneSetDefs converts validated manifest zone sets into the models the store writes (origin and id are
+// the store's to assign).
+func zoneSetDefs(man Manifest) []models.ZoneSet {
+	defs := make([]models.ZoneSet, 0, len(man.ZoneSets))
+	for _, z := range man.ZoneSets {
+		defs = append(defs, models.ZoneSet{Name: z.Name, Map: z.Map, Zones: z.Zones})
+	}
+	return defs
+}
+
+// zoneSetNames lists the names of a manifest's zone sets, for the clash check.
+func zoneSetNames(man Manifest) []string {
+	names := make([]string, 0, len(man.ZoneSets))
+	for _, z := range man.ZoneSets {
+		names = append(names, z.Name)
+	}
+	return names
 }
 
 // copyBundle writes the single manifest file into dest (created) — the

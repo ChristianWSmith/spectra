@@ -250,3 +250,8 @@ export const ComponentService = {
   SetPlacements: rec('SetPlacements'),
   ResetPlacements: rec('ResetPlacements'),
 };
+
+// The zone set service (zoneservice.go): the Build-plugin dialog lists the user's sets.
+export const ZoneService = {
+  ListZoneSets: rec('ListZoneSets'),
+};

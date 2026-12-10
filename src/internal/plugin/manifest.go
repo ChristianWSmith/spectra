@@ -23,6 +23,8 @@ import (
 	"strings"
 
 	"github.com/ChristianWSmith/spectra/internal/metrics"
+	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
 // ManifestName is the bundle manifest file name.
@@ -50,6 +52,7 @@ const MaxComponentName = 60
 var allowedCapabilities = map[string]bool{
 	"metrics":          true,
 	"report_templates": true,
+	"zone_sets":        true,
 }
 
 // MetricDef is one manifest metric definition (JSON shape is the shared
@@ -86,6 +89,15 @@ type ComponentDef struct {
 	Source string `json:"source"`
 }
 
+// ZoneSetDef is one zone set a plugin supplies: a name (unique across every zone set in the app), the
+// official map it is for, and its zones inlined in full. The zone shape is models.Zone. Validated with
+// the store's own rules (store.ValidateZoneSet), so a bundle refuses exactly what a save refuses.
+type ZoneSetDef struct {
+	Name  string        `json:"name"`
+	Map   string        `json:"map"`
+	Zones []models.Zone `json:"zones"`
+}
+
 type Manifest struct {
 	ID          string            `json:"id"`
 	Name        string            `json:"name"`
@@ -96,6 +108,7 @@ type Manifest struct {
 	Metrics     []MetricDef       `json:"metrics,omitempty"`
 	ReportTpls  []ReportTemplate  `json:"reportTpls,omitempty"`
 	Components  []ComponentDef    `json:"components,omitempty"`
+	ZoneSets    []ZoneSetDef      `json:"zoneSets,omitempty"`
 	Extra       map[string]string `json:"extra,omitempty"`
 }
 
@@ -116,7 +129,7 @@ func ValidateManifest(data []byte) (Manifest, error) {
 		}
 		for k := range caps {
 			if !allowedCapabilities[k] {
-				return Manifest{}, fmt.Errorf("unknown capability %q (only metrics and report templates are supported)", k)
+				return Manifest{}, fmt.Errorf("unknown capability %q (only metrics, report templates and zone sets are supported)", k)
 			}
 		}
 	}
@@ -170,6 +183,18 @@ func ValidateManifest(data []byte) (Manifest, error) {
 		if strings.TrimSpace(c.Source) == "" {
 			return Manifest{}, fmt.Errorf("plugin %q: component %q has an empty source", m.ID, name)
 		}
+	}
+	zoneNames := map[string]bool{}
+	for i, zs := range m.ZoneSets {
+		set, err := store.ValidateZoneSet(models.ZoneSet{Name: zs.Name, Map: zs.Map, Zones: zs.Zones})
+		if err != nil {
+			return Manifest{}, fmt.Errorf("plugin %q: zoneSets[%d]: %w", m.ID, i, err)
+		}
+		if zoneNames[set.Name] {
+			return Manifest{}, fmt.Errorf("plugin %q: zone set %q is listed twice", m.ID, set.Name)
+		}
+		zoneNames[set.Name] = true
+		m.ZoneSets[i] = ZoneSetDef{Name: set.Name, Map: set.Map, Zones: set.Zones}
 	}
 	return m, nil
 }
