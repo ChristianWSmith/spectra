@@ -1,0 +1,478 @@
+package store
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"strings"
+	"time"
+
+	"github.com/ChristianWSmith/spectra/internal/mappack"
+	"github.com/ChristianWSmith/spectra/internal/models"
+)
+
+// This file is the zone set persistence surface (schema.sql zone_sets, zone_set_zones,
+// map_zone_selection). A map uses exactly ONE active zone set: the one its
+// map_zone_selection row names, else the map's extracted set, else none. Extracted sets are
+// read-only (replaced only by UpsertExtractedZoneSet); user sets are the editable ones; the
+// user copies an extracted or plugin set to edit it (CopyZoneSet).
+
+// Zone set errors the service maps to user messages.
+var (
+	ErrZoneSetNotFound  = errors.New("that zone set does not exist")
+	ErrZoneSetNameTaken = errors.New("a zone set with that name already exists")
+	ErrZoneSetReadOnly  = errors.New("only your own zone sets can be changed; copy this one to edit it")
+)
+
+// maxZoneSetNameLen is the longest accepted zone set name, in characters.
+const maxZoneSetNameLen = 60
+
+// ValidateZoneSet checks what the store can decide about a set before it is written: the map is
+// an official defuse map, the name is present and short, and every zone is well-formed. A zone's
+// label defaults to its name in the returned copy.
+func ValidateZoneSet(set models.ZoneSet) (models.ZoneSet, error) {
+	if !mappack.IsMapName(set.Map) {
+		return set, fmt.Errorf("zone sets are for official maps only; %q is not one", set.Map)
+	}
+	set.Name = strings.TrimSpace(set.Name)
+	if set.Name == "" {
+		return set, errors.New("a zone set needs a name")
+	}
+	if n := len([]rune(set.Name)); n > maxZoneSetNameLen {
+		return set, fmt.Errorf("a zone set name is at most %d characters (this one has %d)", maxZoneSetNameLen, n)
+	}
+	for i := range set.Zones {
+		z := &set.Zones[i]
+		if strings.TrimSpace(z.Name) == "" {
+			return set, fmt.Errorf("zone %d needs a name", i+1)
+		}
+		if z.Label == "" {
+			z.Label = z.Name
+		}
+		if len(z.Polygon) < 3 {
+			return set, fmt.Errorf("zone %q needs at least 3 outline points", z.Name)
+		}
+		for _, p := range z.Polygon {
+			if !finiteF(p[0]) || !finiteF(p[1]) {
+				return set, fmt.Errorf("zone %q has a point that is not a finite number", z.Name)
+			}
+		}
+		if math.Abs(polygonAreaXY(z.Polygon)) < 1e-9 {
+			return set, fmt.Errorf("zone %q has no area", z.Name)
+		}
+		if z.ZMin != nil && z.ZMax != nil && *z.ZMin > *z.ZMax {
+			return set, fmt.Errorf("zone %q has a lower height above its upper height", z.Name)
+		}
+	}
+	return set, nil
+}
+
+func finiteF(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }
+
+func polygonAreaXY(poly [][2]float64) float64 {
+	s := 0.0
+	for i := range poly {
+		a := poly[i]
+		b := poly[(i+1)%len(poly)]
+		s += a[0]*b[1] - b[0]*a[1]
+	}
+	return s / 2
+}
+
+// ListZoneSets returns zone set summaries (no zones) for one map, or for every map when mapName is
+// ”. origins filters by origin; an empty list is every origin. Ordered by name.
+func (s *Store) ListZoneSets(mapName string, origins []string) ([]models.ZoneSet, error) {
+	q := `SELECT id, name, map, origin, plugin_id, created_at, updated_at FROM zone_sets WHERE 1=1`
+	var args []any
+	if mapName != "" {
+		q += ` AND map = ?`
+		args = append(args, mapName)
+	}
+	if len(origins) > 0 {
+		q += ` AND origin IN (` + placeholders(len(origins)) + `)`
+		for _, o := range origins {
+			args = append(args, o)
+		}
+	}
+	q += ` ORDER BY name`
+	rows, err := s.db.Query(q, args...)
+	if err != nil {
+		return nil, fmt.Errorf("couldn't list the zone sets: %w", err)
+	}
+	defer rows.Close()
+	var out []models.ZoneSet
+	for rows.Next() {
+		var z models.ZoneSet
+		if err := rows.Scan(&z.ID, &z.Name, &z.Map, &z.Origin, &z.PluginID, &z.CreatedAt, &z.UpdatedAt); err != nil {
+			return nil, fmt.Errorf("couldn't list the zone sets: %w", err)
+		}
+		out = append(out, z)
+	}
+	return out, rows.Err()
+}
+
+func placeholders(n int) string {
+	return strings.TrimSuffix(strings.Repeat("?, ", n), ", ")
+}
+
+// GetZoneSet returns one set with its zones in position order. ErrZoneSetNotFound when none.
+func (s *Store) GetZoneSet(id int64) (models.ZoneSet, error) {
+	return getZoneSet(s.db, id)
+}
+
+type zoneQueryer interface {
+	QueryRow(query string, args ...any) *sql.Row
+	Query(query string, args ...any) (*sql.Rows, error)
+}
+
+func getZoneSet(q zoneQueryer, id int64) (models.ZoneSet, error) {
+	var z models.ZoneSet
+	err := q.QueryRow(`SELECT id, name, map, origin, plugin_id, created_at, updated_at FROM zone_sets WHERE id = ?`, id).
+		Scan(&z.ID, &z.Name, &z.Map, &z.Origin, &z.PluginID, &z.CreatedAt, &z.UpdatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return models.ZoneSet{}, ErrZoneSetNotFound
+	}
+	if err != nil {
+		return models.ZoneSet{}, fmt.Errorf("couldn't load the zone set: %w", err)
+	}
+	rows, err := q.Query(`SELECT name, label, polygon, z_min, z_max, planes, cx, cy, cz
+		FROM zone_set_zones WHERE set_id = ? ORDER BY position`, id)
+	if err != nil {
+		return models.ZoneSet{}, fmt.Errorf("couldn't load the zone set's zones: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		zn, err := scanZone(rows)
+		if err != nil {
+			return models.ZoneSet{}, fmt.Errorf("couldn't load the zone set's zones: %w", err)
+		}
+		z.Zones = append(z.Zones, zn)
+	}
+	if err := rows.Err(); err != nil {
+		return models.ZoneSet{}, fmt.Errorf("couldn't load the zone set's zones: %w", err)
+	}
+	return z, nil
+}
+
+func scanZone(row interface{ Scan(...any) error }) (models.Zone, error) {
+	var (
+		zn         models.Zone
+		polygon    string
+		zmin, zmax sql.NullFloat64
+		planes     sql.NullString
+		cx, cy, cz sql.NullFloat64
+	)
+	if err := row.Scan(&zn.Name, &zn.Label, &polygon, &zmin, &zmax, &planes, &cx, &cy, &cz); err != nil {
+		return models.Zone{}, err
+	}
+	if err := json.Unmarshal([]byte(polygon), &zn.Polygon); err != nil {
+		return models.Zone{}, fmt.Errorf("zone %q has a corrupt outline: %w", zn.Name, err)
+	}
+	if zmin.Valid {
+		v := zmin.Float64
+		zn.ZMin = &v
+	}
+	if zmax.Valid {
+		v := zmax.Float64
+		zn.ZMax = &v
+	}
+	if planes.Valid && planes.String != "" {
+		if err := json.Unmarshal([]byte(planes.String), &zn.Planes); err != nil {
+			return models.Zone{}, fmt.Errorf("zone %q has corrupt planes: %w", zn.Name, err)
+		}
+	}
+	if cx.Valid && cy.Valid && cz.Valid {
+		zn.Centroid = &[3]float64{cx.Float64, cy.Float64, cz.Float64}
+	}
+	return zn, nil
+}
+
+// SaveUserZoneSet creates a user set (set.ID == 0) or replaces the zones and name of an existing
+// user set (set.ID > 0). The set is validated; a name already held by ANY other set is refused;
+// an extracted or plugin set is read-only (ErrZoneSetReadOnly). Returns the saved set.
+func (s *Store) SaveUserZoneSet(set models.ZoneSet) (models.ZoneSet, error) {
+	set, err := ValidateZoneSet(set)
+	if err != nil {
+		return models.ZoneSet{}, err
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return models.ZoneSet{}, fmt.Errorf("couldn't save the zone set: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	now := time.Now()
+	if set.ID == 0 {
+		if err := checkNameFree(tx, set.Name, 0); err != nil {
+			return models.ZoneSet{}, err
+		}
+		res, err := tx.Exec(`INSERT INTO zone_sets (name, map, origin, plugin_id, created_at, updated_at)
+			VALUES (?, ?, 'user', '', ?, ?)`, set.Name, set.Map, now, now)
+		if err != nil {
+			return models.ZoneSet{}, fmt.Errorf("couldn't save the zone set: %w", err)
+		}
+		set.ID, _ = res.LastInsertId()
+	} else {
+		existing, err := getOriginMap(tx, set.ID)
+		if err != nil {
+			return models.ZoneSet{}, err
+		}
+		if existing.origin != "user" {
+			return models.ZoneSet{}, ErrZoneSetReadOnly
+		}
+		if existing.mapName != set.Map {
+			return models.ZoneSet{}, fmt.Errorf("a zone set stays on its map (%s)", existing.mapName)
+		}
+		if err := checkNameFree(tx, set.Name, set.ID); err != nil {
+			return models.ZoneSet{}, err
+		}
+		if _, err := tx.Exec(`UPDATE zone_sets SET name = ?, updated_at = ? WHERE id = ?`, set.Name, now, set.ID); err != nil {
+			return models.ZoneSet{}, fmt.Errorf("couldn't save the zone set: %w", err)
+		}
+	}
+	if err := replaceZones(tx, set.ID, set.Zones); err != nil {
+		return models.ZoneSet{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return models.ZoneSet{}, fmt.Errorf("couldn't save the zone set: %w", err)
+	}
+	return s.GetZoneSet(set.ID)
+}
+
+// CopyZoneSet makes a user set with the zones of set id under newName (the way an extracted or
+// plugin set is edited). The name must be free and valid; the copy is on the same map.
+func (s *Store) CopyZoneSet(id int64, newName string) (models.ZoneSet, error) {
+	src, err := s.GetZoneSet(id)
+	if err != nil {
+		return models.ZoneSet{}, err
+	}
+	src.ID = 0
+	src.Name = newName
+	src.Origin = "user"
+	src.PluginID = ""
+	return s.SaveUserZoneSet(src)
+}
+
+// DeleteZoneSet removes a user set and its zones. The map's selection row (if it named this set)
+// goes with it (ON DELETE CASCADE), so the map falls back. Extracted and plugin sets are refused.
+func (s *Store) DeleteZoneSet(id int64) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return fmt.Errorf("couldn't delete the zone set: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	existing, err := getOriginMap(tx, id)
+	if err != nil {
+		return err
+	}
+	if existing.origin != "user" {
+		return ErrZoneSetReadOnly
+	}
+	if _, err := tx.Exec(`DELETE FROM zone_sets WHERE id = ?`, id); err != nil {
+		return fmt.Errorf("couldn't delete the zone set: %w", err)
+	}
+	return tx.Commit()
+}
+
+// UpsertExtractedZoneSet stores a map's extracted zones. The map keeps ONE extracted set: its id is
+// stable across re-extraction, and its zones are replaced in one transaction. A new map's set is
+// named "<map> (extracted)"; when a user or plugin set already holds that name, the first free
+// "<map> (extracted N)" (N from 2) is used, so the name is deterministic for a given database.
+// Returns the set id.
+func (s *Store) UpsertExtractedZoneSet(mapName string, zones []models.Zone) (int64, error) {
+	if !mappack.IsMapName(mapName) {
+		return 0, fmt.Errorf("zone sets are for official maps only; %q is not one", mapName)
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return 0, fmt.Errorf("couldn't save the extracted zones: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	now := time.Now()
+	var id int64
+	err = tx.QueryRow(`SELECT id FROM zone_sets WHERE map = ? AND origin = 'extracted'`, mapName).Scan(&id)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		name, err := freeExtractedName(tx, mapName)
+		if err != nil {
+			return 0, err
+		}
+		res, err := tx.Exec(`INSERT INTO zone_sets (name, map, origin, plugin_id, created_at, updated_at)
+			VALUES (?, ?, 'extracted', '', ?, ?)`, name, mapName, now, now)
+		if err != nil {
+			return 0, fmt.Errorf("couldn't save the extracted zones: %w", err)
+		}
+		id, _ = res.LastInsertId()
+	case err != nil:
+		return 0, fmt.Errorf("couldn't save the extracted zones: %w", err)
+	default:
+		if _, err := tx.Exec(`UPDATE zone_sets SET updated_at = ? WHERE id = ?`, now, id); err != nil {
+			return 0, fmt.Errorf("couldn't save the extracted zones: %w", err)
+		}
+	}
+	if err := replaceZones(tx, id, zones); err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, fmt.Errorf("couldn't save the extracted zones: %w", err)
+	}
+	return id, nil
+}
+
+// freeExtractedName is "<map> (extracted)", or the first "<map> (extracted N)" that no set holds.
+func freeExtractedName(q zoneQueryer, mapName string) (string, error) {
+	base := mapName + " (extracted)"
+	for n := 1; n < 1000; n++ {
+		name := base
+		if n > 1 {
+			name = fmt.Sprintf("%s %d)", strings.TrimSuffix(base, ")"), n)
+		}
+		var hit int
+		err := q.QueryRow(`SELECT 1 FROM zone_sets WHERE name = ?`, name).Scan(&hit)
+		if errors.Is(err, sql.ErrNoRows) {
+			return name, nil
+		}
+		if err != nil {
+			return "", fmt.Errorf("couldn't save the extracted zones: %w", err)
+		}
+	}
+	return "", errors.New("couldn't save the extracted zones: no free set name")
+}
+
+// SetActiveZoneSet makes set id the map's zone set. The set must be on that map.
+func (s *Store) SetActiveZoneSet(mapName string, id int64) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return fmt.Errorf("couldn't set the zone set: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	existing, err := getOriginMap(tx, id)
+	if err != nil {
+		return err
+	}
+	if existing.mapName != mapName {
+		return fmt.Errorf("the zone set %q is for %s, not %s", existing.name, existing.mapName, mapName)
+	}
+	if _, err := tx.Exec(`INSERT INTO map_zone_selection (map, zone_set_id) VALUES (?, ?)
+		ON CONFLICT(map) DO UPDATE SET zone_set_id = excluded.zone_set_id`, mapName, id); err != nil {
+		return fmt.Errorf("couldn't set the zone set: %w", err)
+	}
+	return tx.Commit()
+}
+
+// ClearActiveZoneSet removes the map's selection: the map falls back to its extracted set.
+func (s *Store) ClearActiveZoneSet(mapName string) error {
+	if _, err := s.db.Exec(`DELETE FROM map_zone_selection WHERE map = ?`, mapName); err != nil {
+		return fmt.Errorf("couldn't clear the zone set: %w", err)
+	}
+	return nil
+}
+
+// ActiveZoneSet resolves the map's zone set: its selection, else its extracted set, else none
+// (ok false). The returned set carries its zones.
+func (s *Store) ActiveZoneSet(mapName string) (models.ZoneSet, bool, error) {
+	var id int64
+	err := s.db.QueryRow(`SELECT zone_set_id FROM map_zone_selection WHERE map = ?`, mapName).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = s.db.QueryRow(`SELECT id FROM zone_sets WHERE map = ? AND origin = 'extracted'`, mapName).Scan(&id)
+		if errors.Is(err, sql.ErrNoRows) {
+			return models.ZoneSet{}, false, nil
+		}
+	}
+	if err != nil {
+		return models.ZoneSet{}, false, fmt.Errorf("couldn't read the zone set: %w", err)
+	}
+	set, err := s.GetZoneSet(id)
+	if err != nil {
+		return models.ZoneSet{}, false, err
+	}
+	return set, true, nil
+}
+
+type zoneSetOrigin struct {
+	name, mapName, origin string
+}
+
+// getOriginMap loads a set's name, map and origin, or ErrZoneSetNotFound.
+func getOriginMap(q zoneQueryer, id int64) (zoneSetOrigin, error) {
+	var o zoneSetOrigin
+	err := q.QueryRow(`SELECT name, map, origin FROM zone_sets WHERE id = ?`, id).Scan(&o.name, &o.mapName, &o.origin)
+	if errors.Is(err, sql.ErrNoRows) {
+		return o, ErrZoneSetNotFound
+	}
+	if err != nil {
+		return o, fmt.Errorf("couldn't load the zone set: %w", err)
+	}
+	return o, nil
+}
+
+// checkNameFree refuses a name held by any set other than exceptID (0 = none).
+func checkNameFree(q zoneQueryer, name string, exceptID int64) error {
+	var other int64
+	err := q.QueryRow(`SELECT id FROM zone_sets WHERE name = ? AND id <> ?`, name, exceptID).Scan(&other)
+	if err == nil {
+		return ErrZoneSetNameTaken
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	return fmt.Errorf("couldn't check the zone set name: %w", err)
+}
+
+// replaceZones writes a set's zones in position order, replacing any it had. It runs in the
+// caller's transaction.
+func replaceZones(tx *sql.Tx, setID int64, zones []models.Zone) error {
+	if _, err := tx.Exec(`DELETE FROM zone_set_zones WHERE set_id = ?`, setID); err != nil {
+		return fmt.Errorf("couldn't save the zones: %w", err)
+	}
+	for pos, zn := range zones {
+		poly, err := json.Marshal(zn.Polygon)
+		if err != nil {
+			return fmt.Errorf("couldn't save the zones: %w", err)
+		}
+		var planes any
+		if len(zn.Planes) > 0 {
+			b, err := json.Marshal(zn.Planes)
+			if err != nil {
+				return fmt.Errorf("couldn't save the zones: %w", err)
+			}
+			planes = string(b)
+		}
+		var cx, cy, cz any
+		if zn.Centroid != nil {
+			cx, cy, cz = zn.Centroid[0], zn.Centroid[1], zn.Centroid[2]
+		}
+		var zmin, zmax any
+		if zn.ZMin != nil {
+			zmin = *zn.ZMin
+		}
+		if zn.ZMax != nil {
+			zmax = *zn.ZMax
+		}
+		label := zn.Label
+		if label == "" {
+			label = zn.Name
+		}
+		if _, err := tx.Exec(`INSERT INTO zone_set_zones
+			(set_id, position, name, label, polygon, z_min, z_max, planes, cx, cy, cz)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			setID, pos, zn.Name, label, string(poly), zmin, zmax, planes, cx, cy, cz); err != nil {
+			return fmt.Errorf("couldn't save the zones: %w", err)
+		}
+	}
+	return nil
+}
+
+// HasExtractedZoneSet reports whether the map already has its extracted zone set.
+func (s *Store) HasExtractedZoneSet(mapName string) (bool, error) {
+	var id int64
+	err := s.db.QueryRow(`SELECT id FROM zone_sets WHERE map = ? AND origin = 'extracted'`, mapName).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("couldn't read the zone sets: %w", err)
+	}
+	return true, nil
+}

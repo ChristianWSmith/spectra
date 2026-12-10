@@ -3079,3 +3079,50 @@ CREATE TABLE IF NOT EXISTS floor_scans (
 	match_id INTEGER PRIMARY KEY,
 	floor_hash TEXT NOT NULL
 );
+
+-- Map zone sets: named, atomic collections of zones, each for ONE map. A set is
+-- origin 'extracted' (the game-extracted zones of a map, one per map, replaced in place
+-- by re-extraction), 'user' (made or copied by the user; the only editable origin) or
+-- 'plugin' (supplied by a plugin; read-only). Set names are unique across ALL sets, so a
+-- plugin install that clashes is refused; zone names inside a set may repeat freely.
+-- Rolling release: no versions, re-extraction replaces the extracted set's zones.
+CREATE TABLE IF NOT EXISTS zone_sets (
+	id INTEGER PRIMARY KEY,
+	name TEXT NOT NULL UNIQUE,
+	map TEXT NOT NULL,
+	origin TEXT NOT NULL CHECK (origin IN ('extracted', 'user', 'plugin')),
+	-- The plugin that supplied a plugin set; '' for every other origin.
+	plugin_id TEXT NOT NULL DEFAULT '',
+	created_at DATETIME NOT NULL,
+	updated_at DATETIME NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_zone_sets_map ON zone_sets(map);
+
+-- The zones of a set, in position order. polygon is a JSON [[x,y],...] outline, counter-clockwise.
+-- planes is a JSON [[nx,ny,nz,d],...] exact convex hull (outward; inside iff n·p <= d) and is set
+-- for extracted zones only; a zone with planes is tested in 3D, one without in 2D (see models.ZoneAt).
+-- cx/cy/cz is the centre a nearest-centroid fallback measures from (NULL: the polygon's vertex mean).
+-- z_min/z_max bound a user zone's height when both are set; NULL means unbounded.
+-- Deleting the set deletes its zones (ON DELETE CASCADE; foreign_keys is on in store.Open).
+CREATE TABLE IF NOT EXISTS zone_set_zones (
+	set_id INTEGER NOT NULL REFERENCES zone_sets(id) ON DELETE CASCADE,
+	position INTEGER NOT NULL,
+	name TEXT NOT NULL,
+	label TEXT NOT NULL,
+	polygon TEXT NOT NULL,
+	z_min REAL,
+	z_max REAL,
+	planes TEXT,
+	cx REAL,
+	cy REAL,
+	cz REAL,
+	PRIMARY KEY (set_id, position)
+);
+
+-- The zone set each map uses: one row per map, chosen by "use as my zone set". Absence of a
+-- row means the map's extracted set when one exists, else no zones. Deleting the chosen set
+-- deletes the row (ON DELETE CASCADE), so the map falls back.
+CREATE TABLE IF NOT EXISTS map_zone_selection (
+	map TEXT PRIMARY KEY,
+	zone_set_id INTEGER NOT NULL REFERENCES zone_sets(id) ON DELETE CASCADE
+);

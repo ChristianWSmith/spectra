@@ -217,6 +217,21 @@ func stepMapPacks(cs2Dir string, d extractDirs, sel mapSelection, remembered []s
 	packs = extractStep{Name: stepNameMapPacks, Count: len(maps), Errors: errs, Notes: notes}
 	for _, m := range maps {
 		packs.Items = append(packs.Items, m.Map)
+		// The map's zones go to the store's extracted zone set (mappack.SetZoneSetSink), the
+		// same direct write the equipment prices use. A pack that cannot be read or saved is
+		// reported, never silently dropped; the map's previous extracted set is kept then.
+		places, err := mappack.ReadPackPlaces(filepath.Dir(m.File))
+		if err != nil {
+			packs.Errors = append(packs.Errors, fmt.Sprintf("%s: zones not saved: %v", m.Map, err))
+			continue
+		}
+		zones, skipped := mappack.ZonesFromPlaces(places)
+		if skipped > 0 {
+			packs.Notes = append(packs.Notes, fmt.Sprintf("%s: %d zone(s) without an outline skipped", m.Map, skipped))
+		}
+		if err := mappack.DeliverZoneSet(m.Map, zones); err != nil {
+			packs.Errors = append(packs.Errors, fmt.Sprintf("%s: zones not saved: %v", m.Map, err))
+		}
 	}
 	geoErrs, geoNotes := splitPoolFailures(geo.Errors, sel.Pool, remembered)
 	render = extractStep{Name: stepNameRender, Count: len(geo.Maps), Items: geo.Maps, Errors: geoErrs, Notes: geoNotes}

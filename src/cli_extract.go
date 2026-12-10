@@ -41,8 +41,10 @@ func runExtract(cs2Dir string, maps []string) {
 		log.Fatal(err)
 	}
 	prevSink := mappack.SetEquipmentPriceSink(equipmentPriceSink(st))
+	prevZones := mappack.SetZoneSetSink(zoneSetSink(st))
 	defer func() {
 		mappack.SetEquipmentPriceSink(prevSink)
+		mappack.SetZoneSetSink(prevZones)
 		_ = st.Close()
 	}()
 	fmt.Printf("extract: CS2 install %s\n", cs2Dir)

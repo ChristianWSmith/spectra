@@ -168,6 +168,11 @@ func main() {
 	// loop. SetEquipmentPriceSink returns the previous sink for restore
 	// (tests); this registration lives for the process's lifetime.
 	mappack.SetEquipmentPriceSink(equipmentPriceSink(st))
+	// Extracted map zones reach the store the same way (zoneSetSink, zonesink.go). The
+	// backfill imports the zones of packs on disk that have no extracted zone set yet, once per
+	// start: an install whose packs predate the zone tables needs no re-extraction.
+	mappack.SetZoneSetSink(zoneSetSink(st))
+	backfillExtractedZoneSets(st, data.MapsDir())
 	// The metric value read gate: a read computes what it asks for that is
 	// missing or behind (metrics.InstallReadGate, LAZY-METRICS-PLAN.md phase 1).
 	readGate := metrics.InstallReadGate(st)
@@ -329,6 +334,7 @@ func main() {
 	app.RegisterService(application.NewService(&AnalyticsService{st: st, app: app, computeLock: computeLock, budget: b}))
 	app.RegisterService(application.NewService(&ProfileService{st: st, app: app}))
 	app.RegisterService(application.NewService(&MapService{st: st, app: app}))
+	app.RegisterService(application.NewService(&ZoneService{st: st}))
 	app.RegisterService(application.NewService(&VoiceService{st: st, app: app}))
 	app.RegisterService(application.NewService(metricsSvc))
 	app.RegisterService(application.NewService(&QueryService{st: st, app: app}))
