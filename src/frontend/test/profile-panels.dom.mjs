@@ -965,7 +965,7 @@ console.log('K. openings (P4) and clutches (P5): headline values, per-match rate
   const m = await mountComponent(panels['profile-openings'], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
   const heads = [...m.target.querySelectorAll('h2')].map(text);
-  check('openings: the headline cards have no heading; the table keeps its heading', JSON.stringify(heads) === JSON.stringify(['Openings by match']), JSON.stringify(heads));
+  check('openings: the headline cards carry their heading; the table keeps its own', JSON.stringify(heads) === JSON.stringify(['Openings', 'Openings by match']), JSON.stringify(heads));
   const perMatch = m.target.querySelector('table');
   const headRows = [...m.target.querySelectorAll('.prof-cards .stat-cell')].map((c) => [text(c.querySelector('.field-label')), text(c.querySelector('.stat-value'))]);
   check(
@@ -1069,7 +1069,7 @@ console.log('L. utility (P7): grouped career values as cards, own format, the da
 {
   const m = await mountComponent(panels['profile-utility'], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
-  const groups = [...m.target.querySelectorAll('section.prof-utility-group h3')].map(text);
+  const groups = [...m.target.querySelectorAll('section.prof-utility-group .card-pile-head')].map(text);
   check('utility: two groups, Effect then Mistakes; no Thrown group (CR3-112)', JSON.stringify(groups) === JSON.stringify(['Effect', 'Mistakes']), JSON.stringify(groups));
   const rows = cardsOf(m.target);
   check(
@@ -1106,7 +1106,7 @@ console.log('T. trades (CR-121): the career trade rate and involvement as cards,
 {
   const m = await mountComponent(panels['profile-trades'], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
-  check('trades: the card pile has no heading, with no All time text (CR3-161)', !m.target.querySelector('h2') && !/All time/.test(text(m.target)), text(m.target).slice(0, 80));
+  check('trades: the card pile carries its heading, with no All time text (CR3-161)', text(m.target.querySelector('.prof-trades .card-pile-head')) === 'Trades' && !/All time/.test(text(m.target)), text(m.target).slice(0, 80));
   check(
     'trades cards: the five career trade rates (trade-kill share beside the trade rate), no trade opportunities card (a count, not on the trade rate card); a NULL rate is the yellow no-data dot',
     JSON.stringify(cardsOf(m.target)) === JSON.stringify([
@@ -1150,7 +1150,8 @@ console.log('P6. economy (P6): the win rate and rounds per buy class, the no-dat
       cells.slice(0, 5).filter((c, i) => i !== 2 && i !== 3).every((c) => !c.querySelector('.pending-dot-nodata')),
     JSON.stringify(cells.map((c) => c.querySelector('.pending-dot-nodata') ? 'dot' : text(c.querySelector('.stat-value')))),
   );
-  check('economy: the card pile has no heading (the cards are the panel)', !m.target.querySelector('h2'), text(m.target.querySelector('h2')));
+  const pileHeads = [...m.target.querySelectorAll('.card-pile-head')].map(text);
+  check('economy: both card piles carry their heading', JSON.stringify(pileHeads) === JSON.stringify(['Round results by buy class', 'Round results by role']), JSON.stringify(pileHeads));
   const roleRows = [...m.target.querySelectorAll('.prof-role-cards .stat-cell')].map((c) => [text(c.querySelector('.field-label')), text(c.querySelector('.stat-value')), text(c.querySelector('.prof-clutch-totals'))]);
   // Favorite and underdog rates from the stored role rows; the even role has no row, so it is the no-data dot.
   check(

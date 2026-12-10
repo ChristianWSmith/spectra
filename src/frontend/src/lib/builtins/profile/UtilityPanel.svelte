@@ -52,7 +52,6 @@
 <div class="prof-utility" role="group" aria-label={S.profilePanels.utilityHeading}>
   {#each GROUPS as group (group.key)}
     <section class="prof-utility-group {group.cls}">
-      <h3>{group.label}</h3>
       <CardPile cls="prof-utility-cards" label={group.label}>
         {#each group.names as name (name)}
           <MetricStatCard name={name} {defs} pres={cellFor(name, '')} />

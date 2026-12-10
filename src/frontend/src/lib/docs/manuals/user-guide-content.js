@@ -504,21 +504,26 @@ The **Reports** tab makes the **Career report** for this player. See **Reports**
 map as a square tile, four to a row, with the last row centred: its logo when Spectra has extracted it from your CS2
 install (the name alone when it has not), its name, and its match and round counts.
 
-A map page opens with a back button to the list, then the map's logo and name, and three tabs: **Overview**, **XvY** and
-**Heatmaps**. Every statistic on the page pools the ready matches on that map across your library, and each card shows
-the rounds (or plants) it is drawn from beside its value. A percent ring draws its share on the 0 to 100 scale, and the
-CT and T rings are coloured in the CT and T colours.
+A map page opens with a back button to the list, then the map's logo and name, and the tabs **Overview**, **Economy**,
+**XvY** and **Heatmaps**. Every statistic on the page pools the ready matches on that map across your library, and each
+card shows the rounds (or plants) it is drawn from beside its value. A percent ring draws its share on the 0 to 100
+scale, and the CT and T rings are coloured in the CT and T colours.
 
-**Overview** is one tab of cards, with no section headings:
+**Overview** and **Economy** are tabs of cards, each row of cards under its own centred heading.
+
+**Overview** holds:
 
 - the matches, the rounds and the average round time;
 - the CT and T round win rates;
-- the win rate of each buy class, for CT and for T, pistol rounds included;
-- the favourite and the underdog win rates, judged by the buy classes of both sides of a round (a side whose buy class
-  ties the other side's is in neither card);
 - how rounds ended, one card per reason;
 - the bomb: **A Plant** and **B Plant** are each site's share of the planted bombs, and **A Defuse** and **B Defuse** are
   the share of the rounds planted at that site whose bomb was defused.
+
+**Economy** holds:
+
+- the win rate of each buy class, for CT and for T, pistol rounds included;
+- the favourite and the underdog win rates, judged by the buy classes of both sides of a round (a side whose buy class
+  ties the other side's is in neither card).
 
 A round with no known winner is not counted.
 
@@ -542,9 +547,9 @@ The map name in a match's header also opens that map's page.
     blocks: `**Reports** turns a match or a player's career into a document. It is a tab on every match, and a page of its
 own with a match picker.
 
-- **Template**: pick **Match report** or **Career report**, plus any template a plugin adds. A match's Reports tab offers only match templates.
-- **Target**: a match report covers one match. A career report covers one player. On a player's profile, the report covers that player. On the Reports page, pick the player beside the template.
-- **Save report** asks where to save the document. It writes Markdown, with a suggested file name that ends in \`.md\`. The button is off until you pick a target, and it reads *Generating…* while the report is made.
+- **Report template**: pick **Match report** or **Career report**, plus any template a plugin adds. A match's Reports tab offers only match templates.
+- **Subject**: a match report covers one match, a career report covers one player. A match's Reports tab covers that match, and a player's profile covers that player; on the Reports page, pick the player beside the template.
+- **Save report** asks where to save the document. It writes Markdown, with a suggested file name that ends in \`.md\`. The button stays off until there is a match to cover — and a player for a career report — and it reads *Generating…* while the report is made.
 
 # Built-in reports
 

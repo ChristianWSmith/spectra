@@ -21,7 +21,7 @@
   // (viewstate.svelte.js, key 'reports'). The busy and error state stay
   // transient and never restore.
 
-  // profile: the Player Profile's Reports tab. The target is the Profile's player
+  // profile: the Player Profile's Reports tab. The report covers the Profile's player
   // (context.steamId) and the templates are the career scope only.
   let { spectra, context, embedded = false, profile = false } = $props();
 
@@ -51,7 +51,7 @@
 
   // The templates offered: the match Reports offers them all; the Profile's tab offers the career scope.
   const offered = $derived(profile ? profileReportTemplates(m.templates) : m.templates);
-  // On the Profile, the target is the Profile's player.
+  // On the Profile, the report covers the Profile's player.
   $effect(() => {
     if (profile) m.steamId = context.steamId || '';
   });
@@ -95,7 +95,7 @@
       });
   });
 
-  // --- the templates and target block ---
+  // --- the template and subject block ---
   const tpl = $derived(findTemplate(offered, m.tplId));
   const steamId = $derived(profile ? context.steamId || '' : m.steamId);
 
@@ -118,7 +118,7 @@
 </script>
 
 <div>
-  <h2>{S.reports.templateAndTarget}</h2>
+  <h2>{S.reports.templateHeading}</h2>
   {#if m.docError}
     <!-- The one error slot for render + save (cancel stays silent). -->
     <ErrorBanner>{m.docError}</ErrorBanner>
@@ -158,7 +158,7 @@
   {#if tpl && !profile}
     <div class="rep-targets">
       {#if embedded}
-        <EmptyNote>{S.reports.targetThisMatch}</EmptyNote>
+        <EmptyNote>{S.reports.coversThisMatch}</EmptyNote>
       {/if}
       {#if tpl.scope === 'profile'}
         <div class="rep-field">

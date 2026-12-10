@@ -59,6 +59,8 @@ export const profilePanels = {
   utilityMistakesGroup: 'Mistakes',
   // P6 economy (DESIGN 5.10): the round win rate by buy class, in the class order pistol, eco, force, full.
   economyHeading: 'Round results by buy class',
+  // The second pile: the same rounds by the role the player's side had in them.
+  economyRoleHeading: 'Round results by role',
   thEconClass: 'Buy class',
   thEconWinRate: 'Round win %',
   thEconRounds: 'Rounds',

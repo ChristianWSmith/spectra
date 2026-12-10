@@ -1264,7 +1264,7 @@ check('overview: no Bombs panel or heading (removed)',
   !root.querySelector('.match-team-bombs') && !root.querySelector('.match-team-bomb-list') && !text(root).includes('Bombs'),
   text(root).slice(0, 160));
 check('overview: the top-player cards remain under the Top players heading',
-  text(root.querySelector('.match-summary-head')) === 'Top players' && root.querySelectorAll('.match-summary-card').length > 0);
+  text(root.querySelector('.match-summary-cards .card-pile-head')) === 'Top players' && root.querySelectorAll('.match-summary-card').length > 0);
 // R-Z: a top-player card shows the stored value and a bar, not the z-score. Each bar is a share (0 to 100%) of the lobby's largest value.
 const topBars = [...root.querySelectorAll('.match-summary-card .match-summary-bar > span')].map((s) => s.style.width);
 check('R-Z: the top-player cards show no z-score', !text(root).includes('z-score'));

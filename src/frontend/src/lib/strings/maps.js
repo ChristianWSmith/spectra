@@ -19,12 +19,13 @@ export const maps = {
   matchesMany: '{n} matches',
   roundsOne: '1 round',
   roundsMany: '{n} rounds',
-  // The map page's tabs (the map-view builtin): Overview · XvY · Heatmaps.
+  // The map page's tabs (the map-view builtin): Overview · Economy · XvY · Heatmaps.
   tabOverview: 'Overview',
+  tabEconomy: 'Economy',
   tabXvy: 'XvY',
   tabHeatmaps: 'Heatmaps',
-  // The overview (map-overview), one tab with no section headings: the map's own statistics,
-  // pooled over its ready matches. Each pile names itself for assistive tech through its label.
+  // The overview (map-overview): the map's own statistics, pooled over its ready matches.
+  // Each pile's label is its visible, centred heading — and its accessible name.
   overviewMatches: 'Matches',
   overviewRounds: 'Rounds',
   overviewTotals: 'Map totals',

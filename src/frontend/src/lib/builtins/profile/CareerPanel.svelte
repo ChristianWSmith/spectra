@@ -139,7 +139,7 @@
 </script>
 
 <div class="prof-career">
-  <CardPile cls="prof-stats">
+  <CardPile cls="prof-stats" label={S.profiles.p1Heading}>
     {#each cells as cell (cell.key)}
       <!-- One tile per cell. The cell's title carries the first value's state;
            the label's title carries the metric docs. -->
