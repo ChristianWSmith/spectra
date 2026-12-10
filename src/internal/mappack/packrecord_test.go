@@ -18,18 +18,6 @@ func captureWeaponStats(t *testing.T) *[]map[string]data.WeaponStats {
 	return &got
 }
 
-// capturePackRecords registers a map pack sink for the test and returns the records it received.
-func capturePackRecords(t *testing.T) *[]PackRecord {
-	t.Helper()
-	var got []PackRecord
-	prev := SetMapPackSink(func(rec PackRecord) error {
-		got = append(got, rec)
-		return nil
-	})
-	t.Cleanup(func() { SetMapPackSink(prev) })
-	return &got
-}
-
 // manifestOf returns the served meta.json of one extracted map (the bytes /api/mappack/<map>/meta.json
 // serves for it), built from the record the extraction returned. Fatal when the map has no record.
 func manifestOf(t *testing.T, maps []ExtractResult, mapName string) []byte {

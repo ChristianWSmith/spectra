@@ -238,7 +238,7 @@ func isConvex(poly [][2]float64) bool {
 			neg = true
 		}
 	}
-	return !(pos && neg)
+	return !pos || !neg
 }
 
 // zoneCentre is the point a nearest-centroid fallback measures from and its z (nil when unknown).
