@@ -714,9 +714,20 @@ func zoneSetContentHash(content []byte) string {
 // record of the map's matches that no longer holds the current hash — the staleness mark
 // the next read of a linkage updates from — and (2) marks the zone-touching metrics behind
 // through bumpRuleAffectedMetrics, the SetConfig shape (affectedRuleTables →
-// bumpRuleAffectedMetrics): a narrow invalidation of the metrics that read zones, never a
-// library-wide RecomputeAll. Zone writes are not match writes, so markMatchWritesBehind
-// never fires for them — this hook is that freshness hole's other half.
+// bumpRuleAffectedMetrics), which never runs a library-wide RecomputeAll.
+//
+// What "narrow" means here, precisely: the invalidation is narrow in the METRIC SET (only
+// metrics whose touched set holds a zone table are roots, plus their metric_deps
+// dependents — the career and map zone pools reach it only through those edges), but it is
+// whole-metric in UNITS: the bump is to metrics.version, so every unit of those metrics
+// reads behind — every other map's rows and every player's career rows, on maps no write
+// touched, recompute to the same values on their next read. The fingerprint delete above is
+// the map-scoped half; the metric bump deliberately is not (marks are lazy freshness
+// checks, EnsureZoneLinks short-circuits on a matching fingerprint, and zone-set edits are
+// rare — scoping the bump to units would add a second cascade path with its own bug
+// surface; breadth pinned by TestZoneSetWriteMarksEveryMapAndPlayerBehind). Zone writes are
+// not match writes, so markMatchWritesBehind never fires for them — this hook is that
+// freshness hole's other half.
 func zoneSetChanged(tx *sql.Tx, mapName, before string) error {
 	after, err := effectiveZoneSetHash(tx, mapName)
 	if err != nil {

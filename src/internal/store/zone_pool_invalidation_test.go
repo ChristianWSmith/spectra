@@ -2,7 +2,9 @@ package store
 
 // The zone-set write hook's reach over the metric side: the career and map
 // zone pools (which read no zone table themselves) are marked behind through
-// their metric_deps edges, and a pool that reads no zone table is not.
+// their metric_deps edges, a pool that reads no zone table is not, and the
+// bump is per metric rather than per unit — every map and every player reads
+// behind, deliberately.
 
 import (
 	"slices"
@@ -193,5 +195,41 @@ func TestZonePoolMetricsDependOnMatchZoneMetrics(t *testing.T) {
 		if !slices.Equal(gotDeps, wantDeps) {
 			t.Errorf("%s depends on %v, want %v", name, gotDeps, wantDeps)
 		}
+	}
+}
+
+// TestZoneSetWriteMarksEveryMapAndPlayerBehind pins the INTENDED breadth of the
+// metric bump. The fingerprint delete is map-scoped, but the version bump is
+// per METRIC, not per unit: a zone-set edit on de_mirage marks the zone pools
+// behind for every other map and every player too, and they recompute to the
+// same values on their next read (the marks are lazy, and EnsureZoneLinks
+// short-circuits on a matching fingerprint). Scoping the bump to units would
+// add a second cascade path with its own bug surface, so narrowing it is a
+// contract change — caught here rather than silently.
+func TestZoneSetWriteMarksEveryMapAndPlayerBehind(t *testing.T) {
+	s := openMem(t)
+	saveZoneMapMatch(t, s, "de_mirage", "sha-zone-breadth-mirage")
+	saveZoneMapMatch(t, s, "de_dust2", "sha-zone-breadth-dust2")
+	live := liveRuleVersion(t, s)
+
+	// Fresh units for the OTHER map and for the player, plus non-zone pools.
+	seedCareerFresh(t, s, "career_zone_kills", "100", live)
+	seedMapFresh(t, s, "map_zone_kills", "de_dust2", live)
+	seedCareerFresh(t, s, "career_kills", "100", live)
+	seedMapFresh(t, s, "map_matches", "de_dust2", live)
+
+	selectZoneSet(t, s, "de_mirage", "breadth", "B")
+
+	if n := careerFreshRows(t, s, "career_zone_kills", "100", live); n != 0 {
+		t.Errorf("career zone pool after a zone-set write on another map = %d fresh rows, want 0", n)
+	}
+	if n := mapFreshRows(t, s, "map_zone_kills", "de_dust2", live); n != 0 {
+		t.Errorf("the other map's zone pool = %d fresh rows, want 0 (the bump is per metric, not per unit)", n)
+	}
+	if n := careerFreshRows(t, s, "career_kills", "100", live); n == 0 {
+		t.Errorf("a career pool reading no zone table went behind: %d fresh rows", n)
+	}
+	if n := mapFreshRows(t, s, "map_matches", "de_dust2", live); n == 0 {
+		t.Errorf("a map pool reading no zone table went behind: %d fresh rows", n)
 	}
 }

@@ -3,8 +3,9 @@ package store
 // The zone-set write hook (store's zoneSetChanged): a write that changes a
 // map's effective zone set drops that map's stale zone-scans records (the
 // staleness mark the next read of a linkage updates from) and marks the
-// metrics that read zones behind — narrowly, and not at all when the write
-// left the content unchanged.
+// metrics that read zones behind — those metrics only, but every unit they
+// hold (see TestZoneSetWriteMarksEveryMapAndPlayerBehind) — and not at all
+// when the write left the content unchanged.
 
 import (
 	"errors"
@@ -92,9 +93,13 @@ func TestRefreshZoneLinksSeam(t *testing.T) {
 // consumers on the paths that change a map's effective zone set: selecting
 // another set drops that map's fingerprint (its linkages are stale) and bumps
 // the metrics that read zones, while a metric that reads no zone table is
-// untouched and another map's fingerprint survives (narrow, never
-// library-wide). The linkage rows themselves stay: the fingerprint is what
-// says they are stale, and the next read re-links them.
+// untouched and another map's fingerprint survives. "Narrow" is about the
+// METRIC set, not the units: the fingerprint delete is map-scoped, but the
+// bump is per metric, so those metrics' rows read behind library-wide — every
+// map and every player, lazily recomputed on their next read
+// (TestZoneSetWriteMarksEveryMapAndPlayerBehind pins that breadth). The
+// linkage rows themselves stay: the fingerprint is what says they are stale,
+// and the next read re-links them.
 func TestZoneSetWriteInvalidatesLinkagesAndZoneMetrics(t *testing.T) {
 	s := openMem(t)
 	id := saveZoneMapMatch(t, s, "de_mirage", "sha-zone-hook")
