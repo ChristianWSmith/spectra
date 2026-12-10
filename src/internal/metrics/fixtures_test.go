@@ -2274,7 +2274,7 @@ var builtinSeed = []struct {
 		scope: "map", subject: "map", format: "int", shortName: "",
 	}, {name: "map_rounds", expr: mapStatExpr["map_rounds"], scope: "map", subject: "map", format: "int", shortName: ""},
 	{name: "map_round_win_pct", expr: mapStatExpr["map_round_win_pct"], scope: "map", subject: "map", format: "percent", shortName: ""},
-	{name: "map_pistol_win_pct", expr: mapStatExpr["map_pistol_win_pct"], scope: "map", subject: "map", format: "percent", shortName: ""},
+	{name: "map_role_win_pct", expr: mapStatExpr["map_role_win_pct"], scope: "map", subject: "map", format: "percent", shortName: ""},
 	{name: "map_buy_class_win_pct", expr: mapStatExpr["map_buy_class_win_pct"], scope: "map", subject: "map", format: "percent", shortName: ""},
 	{name: "map_round_end_reasons", expr: mapStatExpr["map_round_end_reasons"], scope: "map", subject: "map", format: "percent", shortName: ""},
 	{name: "map_bomb_plant_sites", expr: mapStatExpr["map_bomb_plant_sites"], scope: "map", subject: "map", format: "percent", shortName: ""},

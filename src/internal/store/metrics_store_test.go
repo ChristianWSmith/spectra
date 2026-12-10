@@ -270,7 +270,7 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	// map scope (8), 2026-12-09: the map statistics, each bound to :map_name only.
 	"map_rounds":            {"map", "int", ""},
 	"map_round_win_pct":     {"map", "percent", ""},
-	"map_pistol_win_pct":    {"map", "percent", ""},
+	"map_role_win_pct":      {"map", "percent", ""},
 	"map_buy_class_win_pct": {"map", "percent", ""},
 	"map_round_end_reasons": {"map", "percent", ""},
 	"map_bomb_plant_sites":  {"map", "percent", ""},
