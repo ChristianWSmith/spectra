@@ -177,6 +177,7 @@ const writeStub = (rel, src) => {
 for (const name of [
   'Library', 'Match', 'Settings', 'Builder', 'SqlConsole', 'Explorer',
   'Reports', 'ReportsBuilder', 'ComponentBuilder', 'Profiles', 'PlayerProfile',
+  'ZoneSetEditor', 'Maps', 'MapView',
 ]) {
   // Per-view MOUNT counter (section F): the displaced-view overlay's
   // THE pin is that an expand → minimize round trip does NOT remount
@@ -852,14 +853,14 @@ check(
   'no wrap on .wk-pill or no full-width .wk-pill .note-amber row',
 );
 
-console.log('J. the power-user folder: collapsed by default, the code button reveals the four builder/console tabs in order');
+console.log('J. the power-user folder: collapsed by default, the code button reveals the five builder/console tabs in order');
 // The folder's own button is the LAST direct child of .rail-folder (the
-// toggle sits at the bottom of the group); the four entries mount only
+// toggle sits at the bottom of the group); the five entries mount only
 // while expanded and stack ABOVE it, so they are every .nav-item but the last.
 const folderBtn = () => document.querySelector('.rail-folder > .nav-item:last-child');
 const folderEntries = () =>
   [...document.querySelectorAll('.rail-folder .nav-item')].slice(0, -1).map((b) => b.getAttribute('aria-label'));
-const POWER_ORDER = ['Reports builder', 'Component builder', 'Metric builder', 'SQL console'];
+const POWER_ORDER = ['Reports builder', 'Component builder', 'Zone sets', 'Metric builder', 'SQL console'];
 {
   await go('#/library');
   check(
@@ -868,7 +869,7 @@ const POWER_ORDER = ['Reports builder', 'Component builder', 'Metric builder', '
     `${folderBtn()?.getAttribute('aria-expanded')}`,
   );
   check(
-    'collapsed by default: none of the four power-user entries is in the DOM, and no outline class',
+    'collapsed by default: none of the five power-user entries is in the DOM, and no outline class',
     POWER_ORDER.every((l) => navBtn(l) === undefined) &&
       !document.querySelector('.rail-folder')?.classList.contains('rail-folder-open'),
     POWER_ORDER.filter((l) => navBtn(l)).join(', '),
@@ -890,20 +891,20 @@ const POWER_ORDER = ['Reports builder', 'Component builder', 'Metric builder', '
     `${folderBtn()?.getAttribute('aria-expanded')}`,
   );
   check(
-    'expanded: the four entries appear in the order Reports builder, Component builder, Metric builder, SQL console',
+    'expanded: the five entries appear in the order Reports builder, Component builder, Zone sets, Metric builder, SQL console',
     JSON.stringify(folderEntries()) === JSON.stringify(POWER_ORDER),
     JSON.stringify(folderEntries()),
   );
   check(
-    'expanded: the toggle is the last child of the folder group, and the four entries are its first four children in order',
+    'expanded: the toggle is the last child of the folder group, and the five entries are its first five children in order',
     (() => {
       const kids = [...document.querySelector('.rail-folder').children];
       const last = kids[kids.length - 1];
       return (
         last === folderBtn() &&
         last?.querySelector('.codicon.codicon-code') !== null &&
-        JSON.stringify(kids.slice(0, 4).map((b) => b.getAttribute('aria-label'))) === JSON.stringify(POWER_ORDER) &&
-        kids.length === 5
+        JSON.stringify(kids.slice(0, 5).map((b) => b.getAttribute('aria-label'))) === JSON.stringify(POWER_ORDER) &&
+        kids.length === 6
       );
     })(),
     JSON.stringify([...document.querySelector('.rail-folder').children].map((b) => b.getAttribute('aria-label'))),
@@ -913,6 +914,7 @@ const POWER_ORDER = ['Reports builder', 'Component builder', 'Metric builder', '
   const targets = {
     'Reports builder': '#/reportbuilder',
     'Component builder': '#/componentbuilder',
+    'Zone sets': '#/zones',
     'Metric builder': '#/builder',
     'SQL console': '#/sql',
   };
