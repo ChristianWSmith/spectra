@@ -22,6 +22,7 @@
     previewMetric,
     getMetricValuesForMatch,
     getMetricValuesForPlayer,
+    getMetricValuesForMap,
     getMetricComputeState,
     subscribeMetricProgress,
     onMetricDone,
@@ -892,6 +893,11 @@
     }
     const match = await newestReadyMatch();
     if (!match) return { rows: [], format, scope, match: null };
+    if (scope === 'map') {
+      // A map-scoped metric reads the newest ready match's map (one value per official map).
+      const [values, names] = await Promise.all([getMetricValuesForMap(match.map, [id]), playerNameMap()]);
+      return { rows: toPreviewRows(values, names), format, scope, match };
+    }
     const [values, names] = await Promise.all([
       getMetricValuesForMatch(match.id, [id]),
       playerNameMap(),
@@ -1496,6 +1502,8 @@
           {S.builder.storedValuesLabel}
           {#if preview.scope === 'profile'}
             {S.builder.storedProfileScope}
+          {:else if preview.scope === 'map'}
+            {S.builder.storedMapScope}{preview.match ? preview.match.map : ''}
           {:else if preview.match}
             {S.builder.storedMatchScope}{preview.match.id}{preview.match.map
               ? ` (${preview.match.map})`

@@ -25,7 +25,7 @@ export const builder = {
   // header
   heading: 'Metric builder',
   headNoteScopes:
-    'A match-scoped metric has one value per match; a profile-scoped metric has one career value per player.',
+    'A match-scoped metric has one value per match; a profile-scoped metric has one career value per player; a map-scoped metric has one value per official map.',
   metricLanguageHelp: 'Metric language help',
   retry: 'Retry',
 
@@ -127,6 +127,7 @@ export const builder = {
   storedValuesLabel: 'Stored values ·',
   storedProfileScope: 'career (every player)',
   storedMatchScope: 'newest ready match #',
+  storedMapScope: 'official map ',
   storedNoMatch: 'no ready match to read from yet',
   noGroups: 'No groups — empty result.',
   noStoredValues: 'No stored values for this metric yet.',

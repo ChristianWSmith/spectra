@@ -91,6 +91,7 @@ import { stateOf, wordOfMetricRead, noRows, notApplicableFor } from './readstate
  *   renderReport: (templateId: string, matchId: number, steamId: string) => Promise<any>,
  *   getMetricValuesForMatch: (matchId: number, ids: number[], owner?: object) => Promise<any[]>,
  *   getMetricValuesForPlayer: (steamId: string, ids: number[], owner?: object) => Promise<any[]>,
+ *   getMetricValuesForMap: (mapName: string, ids: number[], owner?: object) => Promise<any[]>,
  *   getMetricStates: (scope: 'match'|'player', id: number|string, owner?: object) => Promise<any[]>,
  *   getMetricValuesForRound: (matchId: number, round: number, ids: number[], owner?: object) => Promise<any[]>,
  *   getMetricSeries: (steamId: string, ids: number[]) => Promise<any[]>,
@@ -135,7 +136,7 @@ import { stateOf, wordOfMetricRead, noRows, notApplicableFor } from './readstate
 
 // The context names (04 §3) and the reserved bind names they stand for
 // (03-QUERIES §5). A bind object may use either spelling of one bind.
-const CONTEXT_TO_BIND = { matchId: 'match_id', steamId: 'steam_id', round: 'round' };
+const CONTEXT_TO_BIND = { matchId: 'match_id', steamId: 'steam_id', round: 'round', mapName: 'map_name' };
 
 // contextBinds is the bind set a context implies: each set field becomes
 // its reserved bind, and unset fields are left out.
@@ -146,6 +147,8 @@ function contextBinds(ctx) {
   if (ctx.matchId != null && Number(ctx.matchId) > 0) out.match_id = Number(ctx.matchId);
   if (ctx.steamId != null && ctx.steamId !== '') out.steam_id = String(ctx.steamId);
   if (ctx.round != null) out.round = Number(ctx.round);
+  // A map name is the map-scope unit (:map_name): an official map's rows, never a match's.
+  if (ctx.mapName != null && ctx.mapName !== '') out.map_name = String(ctx.mapName);
   return out;
 }
 
@@ -260,6 +263,9 @@ function unitStateRead(reads, scope, id, owner = LIVE_OWNER) {
 // convention 3: no fabricated values). owner is the read's owner lifetime: the
 // drainer drops a queued drainer read when it ends.
 function storedRead(reads, def, binds, owner) {
+  if (binds.map_name != null && binds.map_name !== '') {
+    return reads.getMetricValuesForMap(String(binds.map_name), [def.id], owner);
+  }
   if (binds.round != null) {
     if (binds.match_id == null) throw new Error(S.fill(S.components.bindUnset, { name: 'match_id' }));
     return reads.getMetricValuesForRound(Number(binds.match_id), Number(binds.round), [def.id], owner);
@@ -379,13 +385,14 @@ export function createReadApi({ reads, writes = null, report, nav, context = () 
       if (resolved.round != null && resolved.match_id == null) {
         throw new Error(S.fill(S.components.bindUnset, { name: 'match_id' }));
       }
-      if (resolved.match_id == null && steamBind == null) {
+      const mapBind = resolved.map_name != null && resolved.map_name !== '' ? String(resolved.map_name) : null;
+      if (resolved.match_id == null && steamBind == null && mapBind == null) {
         throw new Error(S.components.metricLibraryUnavailable);
       }
       // A cross-scope read is not applicable (the owner ruling): a match_id bind is a match read, else a
       // steam_id bind is a player read. The catalog's 'profile' scope is the player-keyed scope. Decided
       // before any stored or state read starts; a same-scope read goes on unchanged.
-      const readScope = resolved.match_id != null ? 'match' : 'player';
+      const readScope = mapBind != null ? 'map' : resolved.match_id != null ? 'match' : 'player';
       const metricScope = def.scope === 'profile' ? 'player' : def.scope || 'match';
       if (notApplicableFor(readScope, metricScope, name)) {
         return { name, doc: def.doc || '', state: 'not-applicable', error: '', value: null, valueKey: '', rows: [] };
@@ -393,9 +400,13 @@ export function createReadApi({ reads, writes = null, report, nav, context = () 
       // A bound unit takes its state from the scoped read: a match-grain read
       // from its match, a player read from its player, so another unit being
       // behind never marks this one.
-      const stateRead = resolved.match_id != null
-        ? unitStateRead(reads, 'match', Number(resolved.match_id), owner)
-        : unitStateRead(reads, 'player', steamBind, owner);
+      // A map unit has no compute-state read: the map read runs the gate for the
+      // unit first and serves only its fresh rows, so its state is the rows' own.
+      const stateRead = mapBind != null
+        ? Promise.resolve([])
+        : resolved.match_id != null
+          ? unitStateRead(reads, 'match', Number(resolved.match_id), owner)
+          : unitStateRead(reads, 'player', steamBind, owner);
       const [values, states] = await Promise.all([storedRead(reads, def, resolved, owner), stateRead]);
       // The owner may have ended while the read was in flight (a shared drainer read is still
       // delivered to its other waiters): a dead owner gets the quiet refusal, not the data.
@@ -425,8 +436,9 @@ export function createReadApi({ reads, writes = null, report, nav, context = () 
         doc: def.doc || '',
         state,
         error: state === 'failed' ? (entry && entry.error) || '' : '',
-        value: fresh && steam ? row.value : null,
-        valueKey: (fresh && steam && row.valueKey) || '',
+        // A map unit's value is its one subject-total row (the same as a player's own row).
+        value: fresh && (steam || mapBind) ? row.value : null,
+        valueKey: (fresh && (steam || mapBind) && row.valueKey) || '',
         rows,
       };
     } catch (e) {

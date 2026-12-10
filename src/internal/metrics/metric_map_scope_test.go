@@ -143,3 +143,40 @@ func TestMatchStatusChangeMarksOnlyItsMapUnitBehind(t *testing.T) {
 		t.Errorf("de_dust2 unit went behind on a de_mirage match's change")
 	}
 }
+
+// TestMapMetricCoverageSettles: the library-wide coverage of a map-bound metric
+// is behind until every official map with a ready match has its unit, then
+// settles fresh. A map that is not official owes nothing.
+func TestMapMetricCoverageSettles(t *testing.T) {
+	st := seededStoreWith(t, mapScopeFixtures)
+	InstallReadGate(st)
+	id := lazyMetricID(t, st, "map_matches")
+	cfg, err := st.GetConfig()
+	if err != nil {
+		t.Fatalf("GetConfig: %v", err)
+	}
+	behind := func() bool {
+		cov, err := st.MetricCoverage(cfg.RuleVersion)
+		if err != nil {
+			t.Fatalf("MetricCoverage: %v", err)
+		}
+		for _, c := range cov {
+			if c.MetricID == id {
+				return c.Behind
+			}
+		}
+		t.Fatalf("map_matches missing from coverage")
+		return false
+	}
+	if !behind() {
+		t.Fatalf("coverage fresh before any map unit was computed")
+	}
+	for _, name := range []string{"de_mirage", "de_dust2", "de_inferno"} {
+		if _, err := st.GetMetricValuesForMap(name, []int64{id}); err != nil {
+			t.Fatalf("compute %s: %v", name, err)
+		}
+	}
+	if behind() {
+		t.Errorf("coverage still behind after every official map's unit was computed")
+	}
+}

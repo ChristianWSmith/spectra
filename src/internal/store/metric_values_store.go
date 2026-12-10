@@ -268,6 +268,32 @@ func (s *Store) MetricFreshForPlayer(steamID string, liveRuleVersion int) (map[i
 	return out, nil
 }
 
+// MetricFreshForMap counts, per metric, the FRESH map rows (match_id 0, the
+// map's scope tag) of ONE map: the per-map half of the coverage read.
+func (s *Store) MetricFreshForMap(mapName string, liveRuleVersion int) (map[int64]int, error) {
+	rows, err := s.db.Query(
+		`SELECT v.metric_id, COUNT(*) FROM metric_values v JOIN metrics m ON m.id = v.metric_id
+		 WHERE v.match_id = 0 AND v.scope_steam_id = '' AND v.scope_round = 0 AND v.scope_map = ? AND `+metricValueFreshCond+` GROUP BY v.metric_id`,
+		mapName, liveRuleVersion)
+	if err != nil {
+		return nil, fmt.Errorf("couldn't load the map's metric rows: %w", err)
+	}
+	defer rows.Close()
+	out := map[int64]int{}
+	for rows.Next() {
+		var id int64
+		var n int
+		if err := rows.Scan(&id, &n); err != nil {
+			return nil, fmt.Errorf("couldn't load the map's metric rows: %w", err)
+		}
+		out[id] = n
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("couldn't load the map's metric rows: %w", err)
+	}
+	return out, nil
+}
+
 // staleMatchUnits lists the ready matches whose unit of a :match_id metric has
 // no fresh run record (the per-unit spelling of the match clause). An empty
 // list means every ready match is fresh for this metric.
