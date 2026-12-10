@@ -7,6 +7,7 @@
   import * as S from '../strings/index.js';
   import { DASH } from '../fmt.js';
   import PreviewOverlay from './PreviewOverlay.svelte';
+  import DataTable from './DataTable.svelte';
   import SideChip from './SideChip.svelte';
   import Chip from './Chip.svelte';
   import { replayAround } from '../helperdefs.js';
@@ -105,8 +106,8 @@
   {:else if error}
     <p class="error">{error}</p>
   {:else if result && result.rows.length}
-    <table class="data-table heat-events-table">
-      <thead>
+    <DataTable wrapClass="sql-results heat-events-results">
+      {#snippet thead()}
         <tr>
           <th>{S.heatmaps.listColMatch}</th>
           <th>{S.heatmaps.listColRound}</th>
@@ -116,8 +117,8 @@
           <th>{S.heatmaps.listColWhere}</th>
           <th></th>
         </tr>
-      </thead>
-      <tbody>
+      {/snippet}
+      {#snippet tbody()}
         {#each result.rows as r (r.eventId + ':' + r.kind)}
           <tr>
             <td>{r.match}</td>
@@ -158,8 +159,8 @@
             </td>
           </tr>
         {/each}
-      </tbody>
-    </table>
+      {/snippet}
+    </DataTable>
   {:else}
     <p class="muted">{S.heatmaps.listEmpty}</p>
   {/if}

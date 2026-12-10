@@ -81,7 +81,10 @@ const set = async (p) => {
   flushSync();
   await sleep(5);
 };
-const rows = () => [...target.querySelectorAll('tbody tr')];
+// The overlay portals to document.body (PreviewOverlay), so it is read from the document, not the target.
+const overlay = () => document.querySelector('.preview-overlay');
+const overlayText = () => overlay()?.textContent || '';
+const rows = () => [...(overlay()?.querySelectorAll('tbody tr') || [])];
 
 const killRow = {
   eventId: 11, matchId: 7, match: 'de_test 13-7', map: 'de_test', round: 3, tick: 640, tickRate: 64,
@@ -101,22 +104,23 @@ await set({ result: { rows: [killRow, throwRow], total: 2, truncated: false, lim
 const title = document.querySelector('h2')?.textContent || '';
 check('the title names the kind and the count', title.includes('kills') && title.includes('2 events in selection'), title);
 check('two rows render', rows().length === 2, String(rows().length));
-check('no truncation chip when every row is listed', !target.textContent.includes('showing'), target.textContent.slice(0, 120));
+check('no truncation chip when every row is listed', !overlayText().includes('showing'), overlayText().slice(0, 120));
+check('the overlay is portalled to document.body (full screen, not trapped by the card)', !!overlay() && overlay().parentElement === document.body, overlay()?.parentElement?.tagName);
 check('the kill row shows the attacker and the victim', rows()[0].textContent.includes('alpha') && rows()[0].textContent.includes('bravo'));
 check('the kill row shows the weapon and the headshot flag', rows()[0].textContent.includes('AK-47') && rows()[0].textContent.includes('headshot'));
 check('the throw row shows the throw chips', rows()[1].textContent.includes('standing') && rows()[1].textContent.includes('still'), rows()[1].textContent);
 
 await set({ result: { rows: [killRow], total: 5, truncated: true, limit: 1 } });
-check('a truncated list shows the showing chip', target.textContent.includes('showing 1 of 5'), target.textContent.slice(0, 160));
+check('a truncated list shows the showing chip', overlayText().includes('showing 1 of 5'), overlayText().slice(0, 160));
 
 await set({ result: { rows: [], total: 0, truncated: false, limit: 500 } });
-check('an empty selection says so', target.textContent.includes('no events inside this selection'));
+check('an empty selection says so', overlayText().includes('no events inside this selection'));
 
 await set({ loading: true, result: null });
-check('loading shows its line, no table', target.textContent.includes('reading the events') && !target.querySelector('table'));
+check('loading shows its line, no table', overlayText().includes('reading the events') && !overlay()?.querySelector('table'));
 
 await set({ loading: false, error: 'boom', result: null });
-check('an error shows its text', target.textContent.includes('boom'));
+check('an error shows its text', overlayText().includes('boom'));
 
 await set({ result: { rows: [killRow], total: 1, truncated: false, limit: 500 }, error: '', loading: false });
 rows()[0].querySelector('button').click();

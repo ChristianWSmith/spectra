@@ -180,7 +180,7 @@ svelteCompile(
   readFileSync('src/lib/components/PreviewOverlay.svelte', 'utf8').replace(
     "from '../strings/index.js'",
     `from '${fileURL('src/lib/strings/index.js')}'`,
-  ),
+  ).replace("from '../portal.js'", `from '${fileURL('src/lib/portal.js')}'`),
   'PreviewOverlay.svelte',
   join(dir, 'previewoverlay.js'),
 );
@@ -680,13 +680,13 @@ console.log('H. preview gating — never a fabricated target, the DRAFT body ren
     !!call && call.body === 'draft body only' && call.scope === 'match' && call.matchId === 13,
     JSON.stringify(call));
   check('the composed document renders in the preview panel',
-    $('.rb-doc').length === 1 && $('.rb-doc')[0].textContent.startsWith('DRAFT match'),
-    $('.rb-doc')[0]?.textContent.slice(0, 60));
+    $('.rb-doc', document.body).length === 1 && $('.rb-doc', document.body)[0].textContent.startsWith('DRAFT match'),
+    $('.rb-doc', document.body)[0]?.textContent.slice(0, 60));
   await setInput($('#rb-body')[0], 'edited');
   check('editing the body clears the stale document (never a preview of an older draft)',
-    $('.rb-doc').length === 0 &&
-      p.textContent.includes('Nothing previewed yet'),
-    `${$('.rb-doc').length} docs`);
+    $('.rb-doc', document.body).length === 0 &&
+      document.body.textContent.includes('Nothing previewed yet'),
+    `${$('.rb-doc', document.body).length} docs`);
   // Profile scope: the player field appears and gates the preview.
   await setSelect($('#rb-scope')[0], 'profile');
   check('profile scope adds a player field and gates Preview until it is chosen',
