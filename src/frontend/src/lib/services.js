@@ -205,10 +205,11 @@ export function importPaths(paths) {
 // store's MatchListFilter takes ({map, player, behind} — ANDed with each
 // other and with the free-text query server-side). Normalized to ALL keys
 // so equivalent filters share one cache entry; callers that only want the
-// plain list pass nothing. behind is the Settings re-run facet (ready AND
-// an older analyzed_rule_version — see store.MatchListFilter): it flows
-// through the shared matchListWhere like every other facet, so list, page
-// window and count can never disagree about who is behind.
+// plain list pass nothing. behind selects the matches behind the current
+// analysis rules (ready AND an older analyzed_rule_version — see
+// store.MatchListFilter): it flows through the shared matchListWhere like
+// every other facet, so list, page window and count can never disagree
+// about who is behind.
 function normFilter(filter) {
   return {
     map: (filter && filter.map) || '',
@@ -249,8 +250,8 @@ export function listMatchesPage(query, sortKey, desc, afterID, limit, filter) {
 }
 
 // countMatches counts the rows listMatches would return for the same
-// query+filter — the honest "N" behind a facet (the Settings re-run
-// list's "N behind", next to RecomputeAll's k/N). Same store.MatchListFilter
+// query+filter — the honest "N" behind a facet (a {behind: true} count is
+// the matches behind the current analysis rules). Same store.MatchListFilter
 // and the same matchListWhere spelling as the list and the page window
 // (all three ride normFilter), so the count can never drift from them.
 // Read-cached like the list it mirrors: every spectra:* data event, a

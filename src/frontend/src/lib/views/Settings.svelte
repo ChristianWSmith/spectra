@@ -1037,11 +1037,10 @@
         // changes", never the recompute note that implies a new version.
         cfgMsg = S.settings.saveNoChanges;
       } else {
-        // Save = recompute, exactly like a semantic metric save
-        // (metricservice.go SaveMetric → scheduleSweep): a bump kicks the
-        // affected matches off in the background — no manual re-run step.
-        // RecomputeAll resolves AT SUBMISSION (services.js), so awaiting
-        // it never waits on the compute itself.
+        // Save = recompute: the bump sends the matches behind the new
+        // rules off in the background (RecomputeAll — no manual re-run
+        // step). RecomputeAll resolves AT SUBMISSION (services.js), so
+        // awaiting it never waits on the compute itself.
         cfgMsg = S.settings.saveRecomputing;
         try {
           await recomputeAll();

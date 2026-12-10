@@ -378,8 +378,8 @@ func TestListMatchesPageOtherSortKeyAndFilter(t *testing.T) {
 // TestListMatchesPageBehindFacet pages the BEHIND set: the window walk
 // over {Behind: true} tiles exactly ListMatches' behind order (the SAME
 // matchListWhere predicate + keyset), skips the current-stamp row and the
-// non-ready row, and CountMatches labels the walk's total — the k/N the
-// re-run button shows must equal what the page windows actually serve.
+// non-ready row, and CountMatches labels the walk's total — that count
+// must equal what the page windows actually serve.
 func TestListMatchesPageBehindFacet(t *testing.T) {
 	s := openMem(t)
 	at := time.Date(2026, 5, 1, 12, 0, 0, 0, time.UTC)
