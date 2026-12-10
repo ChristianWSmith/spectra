@@ -106,37 +106,6 @@ type readRun struct {
 	done    map[unitFlightKey]error
 }
 
-// rawShape is the scope shape a raw statement's binds select.
-type rawShape int
-
-const (
-	shapeLibrary rawShape = iota
-	shapeMatch
-	shapeRound
-	shapeSteam
-	shapeMap
-)
-
-// shapeOf classifies a statement by its binds (checkRawShape has already
-// refused the combinations that are not one of these shapes).
-func shapeOf(binds []string) rawShape {
-	used := map[string]bool{}
-	for _, b := range binds {
-		used[b] = true
-	}
-	switch {
-	case used[rawBindSteam]:
-		return shapeSteam
-	case used[rawBindRound]:
-		return shapeRound
-	case used[rawBindMatch]:
-		return shapeMatch
-	case used[rawBindMapName]:
-		return shapeMap
-	}
-	return shapeLibrary
-}
-
 // InstallReadGate builds the gate for st and installs it as st's value read
 // gate. Call it once per store, before reads are served.
 func InstallReadGate(st *store.Store) *ReadGate {
@@ -393,15 +362,23 @@ func (g *ReadGate) scopesFor(req store.ValueReadRequest, binds []string) ([]stor
 //     the map statement sums);
 //   - a library downstream reads the upstream's library unit.
 //
-// Any other pairing reads no upstream rows, so it needs no unit.
+// The pairing decision is store.RefPairReads — the ONE rule the save-side
+// invalidation consults too — so the read gate and the cascade can never
+// disagree about which pairings read upstream rows; the switches below only
+// enumerate the units a readable pairing names. Any other pairing reads no
+// upstream rows, so it needs no unit.
 func (g *ReadGate) upstreamUnits(up *unitPlan, sc store.RawScope) ([]store.RawScope, error) {
-	shape := shapeOf(up.binds)
-	switch {
-	case sc.SteamID != "":
-		switch shape {
-		case shapeSteam:
+	upShape := store.RefShapeOfBinds(up.binds)
+	down := store.ScopeShape(sc)
+	if !store.RefPairReads(down, upShape) {
+		return nil, nil
+	}
+	switch down {
+	case store.RefShapeSteam:
+		switch upShape {
+		case store.RefShapeSteam:
 			return []store.RawScope{{SteamID: sc.SteamID}}, nil
-		case shapeMatch:
+		case store.RefShapeMatch:
 			ids, err := g.st.ReadyMatchIDsForPlayer(sc.SteamID)
 			if err != nil {
 				return nil, err
@@ -412,25 +389,25 @@ func (g *ReadGate) upstreamUnits(up *unitPlan, sc store.RawScope) ([]store.RawSc
 			}
 			return out, nil
 		}
-	case sc.Round > 0:
-		switch shape {
-		case shapeMatch:
+	case store.RefShapeRound:
+		switch upShape {
+		case store.RefShapeMatch:
 			return []store.RawScope{{MatchID: sc.MatchID}}, nil
-		case shapeRound:
+		case store.RefShapeRound:
 			return []store.RawScope{{MatchID: sc.MatchID, Round: sc.Round}}, nil
 		}
-	case sc.MatchID > 0:
-		if shape == shapeMatch {
+	case store.RefShapeMatch:
+		if upShape == store.RefShapeMatch {
 			return []store.RawScope{{MatchID: sc.MatchID}}, nil
 		}
-	case sc.Map != "":
+	case store.RefShapeMap:
 		// A map downstream reads the upstream's map unit of the same map, and
 		// for a match-shaped upstream the match units of every match the map
 		// pools — the rows its metric('…') reference sums.
-		switch shape {
-		case shapeMap:
+		switch upShape {
+		case store.RefShapeMap:
 			return []store.RawScope{{Map: sc.Map}}, nil
-		case shapeMatch:
+		case store.RefShapeMatch:
 			ids, err := g.st.ReadyMatchIDsForMap(sc.Map)
 			if err != nil {
 				return nil, err
@@ -441,8 +418,8 @@ func (g *ReadGate) upstreamUnits(up *unitPlan, sc store.RawScope) ([]store.RawSc
 			}
 			return out, nil
 		}
-	default:
-		if shape == shapeLibrary {
+	case store.RefShapeLibrary:
+		if upShape == store.RefShapeLibrary {
 			return []store.RawScope{{}}, nil
 		}
 	}

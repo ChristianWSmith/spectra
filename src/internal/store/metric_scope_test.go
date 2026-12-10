@@ -270,10 +270,12 @@ func TestPlayerBoundChangeLeavesOtherPlayersFresh(t *testing.T) {
 	}
 }
 
-// TestUnboundDependentGoesBehindWhenDependencyChanges (e): a dependent with
-// no binds is downstream of every unit, so any change to a dependency marks
-// it behind.
-func TestUnboundDependentGoesBehindWhenDependencyChanges(t *testing.T) {
+// TestUnboundDependentFollowsOnlyTheLibraryChange (e): a dependent with no
+// binds reads only its dependency's LIBRARY unit (refScopeSQL's default
+// scope), so a match-unit change its reference cannot read leaves it fresh —
+// the pairing rule (RefPairReads) skips it — while the dependency's
+// library-unit change marks it behind.
+func TestUnboundDependentFollowsOnlyTheLibraryChange(t *testing.T) {
 	s := mustOpenMemory(t)
 	cfg, err := s.GetConfig()
 	if err != nil {
@@ -289,7 +291,7 @@ func TestUnboundDependentGoesBehindWhenDependencyChanges(t *testing.T) {
 		t.Fatalf("source run: %v", err)
 	}
 	// The dependency's first run is itself a change to its unit, so the
-	// dependent is read at its version after that run, as the sweep does.
+	// dependent is read at its version after that run, as a read does.
 	if err := s.ReplaceRawMetricValues(x.ID, x.Version, live, RawScope{MatchID: m1}, row); err != nil {
 		t.Fatalf("source run: %v", err)
 	}
@@ -299,11 +301,34 @@ func TestUnboundDependentGoesBehindWhenDependencyChanges(t *testing.T) {
 	if c := coverageOf(t, s, d.ID, live); c.Behind || c.FreshRows != 1 {
 		t.Fatalf("dependent after its run = %+v, want fresh", c)
 	}
+	// The source's MATCH-unit change is not readable by a reference that
+	// binds nothing (it reads the library unit), so the dependent stays
+	// fresh instead of taking a needless whole bump.
 	if err := s.ReplaceRawMetricValues(x.ID, x.Version, live, RawScope{MatchID: m1}, row); err != nil {
 		t.Fatalf("source change: %v", err)
 	}
-	if c := coverageOf(t, s, d.ID, live); !c.Behind || c.FreshRows != 0 {
-		t.Errorf("unbound dependent after a dependency change = %+v, want behind with its rows hidden", c)
+	if c := coverageOf(t, s, d.ID, live); c.Behind {
+		t.Errorf("unbound dependent after a match-unit change = %+v, want fresh (its reference cannot read it)", c)
+	}
+
+	// A dependency's LIBRARY-unit change reaches an unbound dependent: its
+	// version bumps, so every one of its rows reads behind.
+	lib := touchedMetric(t, s, "library_source", "profile", rawLibExpr, []string{"events"})
+	e := touchedMetric(t, s, "library_follow", "profile", rawLibExpr, []string{"events"}, "library_source")
+	if err := s.ReplaceRawMetricValues(lib.ID, lib.Version, live, RawScope{}, row); err != nil {
+		t.Fatalf("library source run: %v", err)
+	}
+	if err := s.ReplaceRawMetricValues(e.ID, currentVersion(t, s, e.ID), live, RawScope{}, row); err != nil {
+		t.Fatalf("library dependent run: %v", err)
+	}
+	if c := coverageOf(t, s, e.ID, live); c.Behind || c.FreshRows != 1 {
+		t.Fatalf("library dependent after its run = %+v, want fresh", c)
+	}
+	if err := s.ReplaceRawMetricValues(lib.ID, lib.Version, live, RawScope{}, row); err != nil {
+		t.Fatalf("library source change: %v", err)
+	}
+	if c := coverageOf(t, s, e.ID, live); !c.Behind || c.FreshRows != 0 {
+		t.Errorf("unbound dependent after a library change = %+v, want behind with its rows hidden", c)
 	}
 }
 

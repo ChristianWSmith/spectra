@@ -487,8 +487,9 @@ func (s *Store) ReplaceRawMetricValues(metricID int64, metricVersion, ruleVersio
 	}
 	// This run's result is a change to metricID's data for its own unit:
 	// the dependents bound to that unit go behind, the rest stay fresh
-	// (scope-aware cascade). A library-wide run is a whole change.
-	sc := changeScope{MatchID: scope.MatchID, SteamID: scope.SteamID, MapName: scope.Map}
+	// (scope-aware cascade). A library-wide run is a whole change; a round
+	// run names its round, so only that round's units of a dependent move.
+	sc := changeScope{MatchID: scope.MatchID, Round: scope.Round, SteamID: scope.SteamID, MapName: scope.Map}
 	if scope.MatchID == 0 && scope.SteamID == "" && scope.Map == "" {
 		sc.Whole = true
 	}
