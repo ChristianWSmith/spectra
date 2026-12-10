@@ -161,6 +161,7 @@ function scrollKey(route) {
     case 'builder':
     case 'reportbuilder':
     case 'componentbuilder':
+    case 'zones':
     case 'sql':
     case 'profiles':
     case 'settings':

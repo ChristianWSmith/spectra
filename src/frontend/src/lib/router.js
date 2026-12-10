@@ -50,7 +50,7 @@
 //                            distinct range, and dropped from the URL
 //                            when the user edits a bound.
 //   #/reports/:id            optional context id: Reports' match preselect
-//   #/builder | #/sql | #/profiles | #/reports | #/reportbuilder | #/componentbuilder | #/settings
+//   #/builder | #/sql | #/profiles | #/reports | #/reportbuilder | #/componentbuilder | #/zones[?map&set] | #/settings
 //
 // Legacy raw-event routes resolve to the canonical Replay landmark feed
 // with the equivalent scope (the Timeline tab, the Match Chat tab and the
@@ -62,7 +62,7 @@
 //   #/match/:id/context            → #/replay/:id?cat=connects (the only
 //                                     survivor of chat,connects,team_changes)
 //
-// Prefix routes (builder/reportbuilder/componentbuilder/sql/profiles/explorer/reports/
+// Prefix routes (builder/reportbuilder/componentbuilder/zones/sql/profiles/explorer/reports/
 // settings) match with startsWith, so "#/settings/foo" is still Settings;
 // every other shape falls through to the library default.
 
@@ -253,6 +253,9 @@ export function parseHash(hash) {
   // The Component builder's own route, parsed on its own name like the
   // Reports builder's (a sibling top-level view, not a sub-path).
   if (path.startsWith('/componentbuilder')) return withQuery({ name: 'componentbuilder' });
+  // The zone set editor (a power-user tab): its own top-level route. ?map= picks the map and ?set= the
+  // zone set; both are read by the view, not here.
+  if (path.startsWith('/zones')) return withQuery({ name: 'zones' });
   if (path.startsWith('/sql')) return withQuery({ name: 'sql' });
   // The Maps pillar: the map directory (exact #/maps) and one map (#/map/:name). The name is a map
   // id (profilescope.js MAP_RE, the same rule the scope's map uses); an invalid name is not a route.

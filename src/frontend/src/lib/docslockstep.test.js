@@ -79,6 +79,7 @@ const NAV_SECTIONS = {
   'Metric builder': 'metric-builder',
   'Reports builder': 'reports-builder',
   'Component builder': 'component-builder',
+  'Zone sets': 'zone-sets',
   'SQL console': 'sql-console',
   Settings: 'settings',
 };
@@ -114,6 +115,7 @@ const VIEW_SECTIONS = {
   'ComponentBuilder.svelte': 'component-builder',
   'Settings.svelte': 'settings',
   'SqlConsole.svelte': 'sql-console',
+  'ZoneSetEditor.svelte': 'zone-sets',
 };
 
 // assertCovered — one surface's half of the contract: it must be mapped,

@@ -741,6 +741,40 @@ A component can also import the public Svelte modules: \`svelte\`, \`svelte/stor
 The source editor completes these names as you type: \`spectra.\` for the helpers, \`spectra.ui.\` for the pieces, \`context.\` for its fields, and \`import {\` for the names a helper import accepts.`,
   },
   {
+    id: 'zone-sets',
+    title: 'Zone sets',
+    blocks: `**Zone sets** (Power-user tabs) is where a map's zones are kept and edited. A zone set is a named collection of zones for
+one official map. Each zone is an outline on the radar with a name and a height range. The radar draws the zones of the set
+the map uses. A map uses exactly one set.
+
+The **left panel** picks the map and lists its sets. The **Origin** box filters the list by three origins. **Extracted** is the
+set the game's own zones give the map. It is read-only and is the default when a map has no choice. **Yours** are the sets you
+made. **Plugin** are the sets an installed plugin supplies, also read-only. The row with the **In use** chip is the set the map uses.
+
+Choose a set to see its zones on the radar. A layer picker appears for maps with more than one floor layer. **Copy** makes an
+editable set of any set you can see. **New** starts an empty set of your own. **Rename** and **Delete** work on your own sets.
+Delete asks first, and a map that used the set goes back to its extracted set.
+
+**Use as my zone set** makes the set the map's zones. **Restore default** drops your choice, and the map uses its extracted set
+again.
+
+**Editing a set of your own.** **Add zone** starts a new outline. Click the radar to place each corner. Double-click, or press
+Enter, closes the outline once it has at least three corners. Escape cancels it. To change an outline, drag a corner. Select a
+corner and press **Delete corner** to remove it. Each zone has a **Name** (the name the set uses) and a **Label** (the text the
+radar shows; it defaults to the name). **Save** keeps the set. Names of zones must be unique within the set, and a set's name must
+be unique across all sets.
+
+**Heights.** A zone's height is set from a floor, not typed in. The **Floor** list offers the floors the app has learned near the
+zone, numbered from the lowest. Each floor is a level players have stood on. A map with no learned floors near the zone asks for the
+floor's height instead. Each end of the zone, **Bottom** and **Top**, is then set with jump buttons:
+
+- **+1 jump** and **−1 jump** move it by one normal jump, which is 56 units. A normal jump, with movement, tops out at 56 units.
+- **+1 crouch jump** and **−1 crouch jump** move it by one stationary crouch jump, which is 65 units.
+
+So two crouch jumps above a floor is 130 units. **No height limit** removes an end, and the zone then has no bound there. The line
+**Range** reads the result in words, for example "from floor + 0 to floor +2 crouch jumps (+130 units)".`,
+  },
+  {
     id: 'sql-console',
     title: 'SQL console',
     blocks: `**SQL console** (Power-user tabs) is a read-only query window over your whole library. It runs each statement on a
