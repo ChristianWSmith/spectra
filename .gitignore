@@ -52,3 +52,6 @@ go.work.sum
 !golden/*.dem.zst
 
 # stray `go build .` / `go build ./cmd/cs2find` output — see src/.gitignore
+
+# Session working doc — see AGENTS.md "The working doc"; never committed
+WORKING-DOC.md
