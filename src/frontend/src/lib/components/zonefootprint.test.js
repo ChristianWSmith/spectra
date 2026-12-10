@@ -90,10 +90,18 @@ test('finalizeZones: the label goes to the largest zone of a name', () => {
   assert.equal(groups[1].anchors.length, 1);
 });
 
-test('finalizeZones keys labels on the name, not the label text', () => {
+test('finalizeZones keys labels on the label: two zones with one label on a floor get one label', () => {
   const groups = finalizeZones([
     { name: 'A', label: 'Shared', cz: null, poly: rect(0, 0, 10, 10), cx: 5, cy: 5 },
     { name: 'B', label: 'Shared', cz: null, poly: rect(50, 0, 60, 10), cx: 55, cy: 5 },
+  ]);
+  assert.deepEqual(groups.map((g) => g.anchors.length), [1, 0]);
+});
+
+test('finalizeZones: zones that share a name but not a label are each labelled', () => {
+  const groups = finalizeZones([
+    { name: 'Same', label: 'One', cz: null, poly: rect(0, 0, 10, 10), cx: 5, cy: 5 },
+    { name: 'Same', label: 'Two', cz: null, poly: rect(50, 0, 60, 10), cx: 55, cy: 5 },
   ]);
   assert.deepEqual(groups.map((g) => g.anchors.length), [1, 1]);
 });

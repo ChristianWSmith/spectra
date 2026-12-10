@@ -760,41 +760,39 @@ The source editor completes these names as you type: \`spectra.\` for the helper
     id: 'zone-sets',
     title: 'Zone sets',
     blocks: `**Zone sets** (Power-user tabs) is where a map's zones are kept and edited. A zone set is a named collection of zones for
-one official map. Each zone is an outline on the radar with a name and a height range. The radar draws the zones of the set
-the map uses. A map uses exactly one set.
+one official map. Each zone is an outline on the radar with a label and an optional height range. The radar draws the zones of the
+set the map uses. A map uses exactly one set.
 
-The **left panel** picks the map and lists its sets. The **Origin** box filters the list by three origins. **Extracted** is the
-set the game's own zones give the map. It is read-only and is the default when a map has no choice. **Yours** are the sets you
-made. **Plugin** are the sets an installed plugin supplies, and they are read-only. The row with the **in use** chip is the set the
-map uses. A chip marked **edited** is an extracted set you have changed.
+The **left panel** lists the sets of every map. The **Map** and **Origin** boxes filter the list. **Extracted** is the set the game's
+own zones give the map; it is named for its map. **User** are the sets you made. **Plugin** are the sets an installed plugin supplies,
+and they are read-only. The row with the **in use** chip is the set the map uses. A chip marked **edited** is an extracted set you
+have changed.
 
-Choose a set to see its zones on the radar. A layer picker appears for maps with more than one floor layer. **New** starts an
-empty set of your own. **Rename** works on your own sets, and the trash icon in the footer deletes one; Delete asks first, and a map
-that used the set goes back to its extracted set.
+**New** opens an unsaved set of your own in the right panel, with the map picked in its header. Pick the map before you draw.
 
-**The right panel** holds the set's actions in its footer, with **Save** and **Revert** at its right end. **Copy** makes an editable set of your own from any set you can see
-(a plugin set is copied to be edited). **Use as my zone set** makes the set the map's zones. **Use the extracted set** drops your
-choice, and the map uses its extracted set again.
+**The right panel** has the set's name and map at its top. The radar fills the left of the panel; the label of the selected zone, the
+zones list and the **Zone** and **Corner** buttons (each deletes what is selected) are at the right. **Copy** (in the header) makes an
+editable set of your own from any set you can see. The footer holds the delete icon for your own sets, **Use** (the map then uses this
+set; the set in use is marked with a check), **Restore to default** and **Save**. **Restore to default** drops the edits of an extracted
+set and shows its shipped zones again; on your own set it drops your unsaved changes. **Save** keeps the name, the map and the zones.
+A set's name must be unique across all sets, and a set can be renamed by changing its name and saving.
 
 **Editing an extracted set.** You edit an extracted set in place, as you edit a builtin: **Save** keeps your zones over the game's
-zones, and the set keeps its name. **Restore default** drops your edits and shows the shipped zones again. Re-reading the game's
-zones (an extraction) replaces the shipped zones and keeps your edits, which still win and are not marked as changed.
+zones, and the set keeps its name. Re-reading the game's zones (an extraction) replaces the shipped zones and keeps your edits, which
+still win and are not marked as changed.
 
-**Editing a set.** **Add zone** starts a new outline. Click the radar to place each corner. Double-click, or press
-Enter, closes the outline once it has at least three corners. Escape cancels it. To change an outline, drag a corner. Select a
-corner and press **Delete corner** to remove it. Each zone has a **Name** (the name the set uses) and a **Label** (the text the
-radar shows; it defaults to the name). **Save** keeps the set. Names of zones must be unique within the set, and a set's name must
-be unique across all sets.
+**Editing a set.** **Add zone** starts a new outline. Click the radar to place each corner. Double-click, or press Enter, closes the
+outline once it has at least three corners. Escape cancels it. To change an outline, drag a corner, select a corner and press
+**Corner** to remove it. Each zone is named by its **label**, the text the radar and the list show. Two zones may share a label.
 
-**Heights.** A zone's height is set from a floor, not typed in. The **Floor** list offers the floors the app has learned near the
-zone, numbered from the lowest. Each floor is a level players have stood on. A map with no learned floors near the zone asks for the
-floor's height instead. Each end of the zone, **Bottom** and **Top**, is then set with jump buttons:
+**Height.** A zone's height is counted in jumps from a floor. The **Floor** list offers the floors the app has learned near the zone,
+numbered from the lowest; a map with no learned floor near the zone asks for the floor's height instead. A jump is 56 units from the
+floor and a stationary crouch jump is 65. Each of **Bottom** and **Top** reads as the offset from the floor and its height, for
+example "floor +1 crouch jump (z ≈ -351)". The **−jump**, **+jump**, **−crouch** and **+crouch** buttons move that end, and the **×**
+removes that end, so the zone has no limit there. A new drawn zone starts with its bottom at its floor and its top one crouch jump up.
 
-- **+1 jump** and **−1 jump** move it by one normal jump, which is 56 units. A normal jump, with movement, tops out at 56 units.
-- **+1 crouch jump** and **−1 crouch jump** move it by one stationary crouch jump, which is 65 units.
-
-So two crouch jumps above a floor is 130 units. **No height limit** removes an end, and the zone then has no bound there. The line
-**Range** reads the result in words, for example "from floor + 0 to floor +2 crouch jumps (+130 units)".`,
+A zone from the game has its own shape: its height is the span of that shape, shown as "Height -416 to -309 (game shape)". **Set height
+manually** turns that span into a Bottom and Top you can move, and drops the game's shape (the outline you edit keeps its heights).`,
   },
   {
     id: 'sql-console',
