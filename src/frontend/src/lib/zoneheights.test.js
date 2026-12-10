@@ -16,6 +16,7 @@ import {
   validateRange,
   floorCandidates,
   floorLabels,
+  seedFloor,
   nearestFloor,
   stepBase,
   stepZ,
@@ -136,6 +137,31 @@ test('floorLabels numbers floors from the lowest; nearestFloor picks the floor a
   assert.equal(nearestFloor(labels, -20).z, -30);
   assert.equal(nearestFloor(labels, -200).z, -160);
   assert.equal(nearestFloor([], 0), null);
+});
+
+// --- Seeding a drawn zone: the floor its Bottom and Top start from -------------
+test('seedFloor: a floor inside the layer band seeds, else the lowest overall', () => {
+  const cands = [{ z: -850 }, { z: -780 }, { z: 425 }];
+  // The band on screen holds a floor: it seeds, above the lower floors.
+  assert.equal(seedFloor(cands, { zMin: 300, zMax: 500 }).z, 425);
+  // Several floors inside the band: the lowest of them.
+  assert.equal(seedFloor([{ z: 425 }, { z: 460 }], { zMin: 300, zMax: 500 }).z, 425);
+  // A band that holds none of them: the lowest overall (the pre-band behaviour).
+  assert.equal(seedFloor(cands, { zMin: -1000, zMax: -500 }).z, -850);
+  // No band (a single-layer pack), and a band whose bounds are not finite: the lowest overall.
+  assert.equal(seedFloor(cands, null).z, -850);
+  assert.equal(seedFloor(cands, { zMin: null, zMax: null }).z, -850);
+  // No candidates at all: nothing to seed from.
+  assert.equal(seedFloor([], { zMin: 300, zMax: 500 }), null);
+  assert.equal(seedFloor(null, null), null);
+});
+
+test('seedFloor: the band is half-open [zMin, zMax), the layer convention', () => {
+  // The shared boundary belongs to the band whose zMin it is (replay/layers.js).
+  assert.equal(seedFloor([{ z: -495 }, { z: -30 }], { zMin: -495, zMax: -30 }).z, -495);
+  // A floor exactly at the band's zMax belongs to the next band, so it does not seed:
+  // the lowest overall does.
+  assert.equal(seedFloor([{ z: -1000 }, { z: -30 }], { zMin: -495, zMax: -30 }).z, -1000);
 });
 
 test('hullZRange: the height span of an exact hull (a box from z -416 to -309)', async () => {

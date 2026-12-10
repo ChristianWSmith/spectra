@@ -35,6 +35,7 @@
     zRange,
     floorCandidates,
     floorLabels,
+    seedFloor,
     validateRange,
     hullZRange,
     parseBound,
@@ -546,16 +547,19 @@
     selected = -1;
   }
 
-  // A drawn zone gets the default height: its lowest floor (floor + 0) up one crouch jump
-  // (floor + 1 crouch jump). A zone with no floor learned near it keeps no limit and the editor says so.
+  // A drawn zone gets the default height: a learned floor near it (floor + 0) up one crouch jump
+  // (floor + 1 crouch jump). The floor is one inside the layer band on screen (seedFloor), so the
+  // layer filter keeps the new zone visible; with no such floor it is the lowest learned floor.
+  // A zone with no floor learned near it keeps no limit and the editor says so.
   async function seedHeights(i) {
     const z = zones[i];
     if (!z) return;
     const centre = vertexMean(z.polygon);
     const doc = await floorsFor(map);
     const cands = centre ? floorLabels(floorCandidates(doc, centre, FLOOR_SEARCH_RADIUS)) : [];
-    if (!cands.length || zones[i] !== z) return;
-    const r = zRange(cands[0].z, { jumps: 0, crouches: 0, exact: true }, { jumps: 0, crouches: 1, exact: true });
+    const floor = seedFloor(cands, band);
+    if (!floor || zones[i] !== z) return;
+    const r = zRange(floor.z, { jumps: 0, crouches: 0, exact: true }, { jumps: 0, crouches: 1, exact: true });
     z.zMin = r.zMin;
     z.zMax = r.zMax;
     selectZone(i);
