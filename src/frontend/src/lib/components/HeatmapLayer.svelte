@@ -125,8 +125,8 @@
     });
   });
   const eff = $derived(xf || fb);
-  // The live floor's final zone shapes (zonefootprint.js: grouped, stretched,
-  // overlap-trimmed, holes), from the map's active zone set. Cached per map and
+  // The live floor's final zone shapes (zonefootprint.js: one per zone, overlap-trimmed,
+  // holes), from the map's active zone set; same-name pieces are already merged by extraction. Cached per map and
   // floor band, so a card mount or a floor change is a lookup. Empty for a map with no zones.
   const zoneGroups = $derived(
     zoneMeta

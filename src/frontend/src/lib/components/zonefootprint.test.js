@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { zoneOutlines, zonesInBand, groupZones, polyArea, finalizeZones, finalZoneGroups, zoneAt, ZONE_PROBE_UP } from './zonefootprint.js';
-import { unionRects } from './zoneunion.js';
+import { zoneOutlines, zonesInBand, polyArea, finalizeZones, finalZoneGroups, zoneAt, ZONE_PROBE_UP } from './zonefootprint.js';
 
 const square = [[0, 0], [10, 0], [10, 10], [0, 10]];
 
@@ -60,114 +59,6 @@ test('zoneOutlines carries the place name apart from the label', () => {
   assert.equal(out.zones[0].label, 'T Spawn');
 });
 
-test('groupZones merges same-name pieces that touch, across floors, in first-seen order', () => {
-  const zones = [
-    { name: 'T Start', label: 'T Start', cz: 0, poly: square, cx: 5, cy: 5 },
-    { name: 'Pit', label: 'Pit', cz: 0, poly: [[30, 30], [40, 30], [40, 40], [30, 40]], cx: 35, cy: 35 },
-    { name: 'T Start', label: 'T Start 2', cz: 300, poly: [[10, 0], [20, 0], [20, 10], [10, 10]], cx: 15, cy: 5 },
-  ];
-  const groups = groupZones(zones);
-  assert.equal(groups.length, 2);
-  assert.deepEqual(groups[0].pieces.map((z) => z.label), ['T Start', 'T Start 2']);
-  assert.deepEqual(groups[1].pieces.map((z) => z.label), ['Pit']);
-});
-
-test('groupZones keeps same-name pieces apart when another name lies between them', () => {
-  const zones = [
-    { name: 'Mid', label: 'Mid', cz: 0, poly: square, cx: 5, cy: 5 },
-    { name: 'Mid', label: 'Mid', cz: 0, poly: [[50, 0], [60, 0], [60, 10], [50, 10]], cx: 55, cy: 5 },
-    { name: 'Pit', label: 'Pit', cz: 0, poly: [[20, 0], [40, 0], [40, 10], [20, 10]], cx: 30, cy: 5 },
-  ];
-  assert.equal(groupZones(zones).length, 3);
-});
-
-test('groupZones merges same-name pieces across a gap with no other name between', () => {
-  const zones = [
-    { name: 'Upper', label: 'Upper', cz: 0, poly: square, cx: 5, cy: 5 },
-    { name: 'Upper', label: 'Upper', cz: 0, poly: [[14, 0], [24, 0], [24, 10], [14, 10]], cx: 19, cy: 5 },
-  ];
-  const groups = groupZones(zones);
-  assert.equal(groups.length, 1);
-  assert.equal(groups[0].pieces.length, 2);
-});
-
-test('groupZones keeps the same gap apart when a piece of another name sits in it', () => {
-  const zones = [
-    { name: 'Upper', label: 'Upper', cz: 0, poly: square, cx: 5, cy: 5 },
-    { name: 'Upper', label: 'Upper', cz: 0, poly: [[14, 0], [24, 0], [24, 10], [14, 10]], cx: 19, cy: 5 },
-    { name: 'Ramp', label: 'Ramp', cz: 0, poly: [[11, 2], [13, 2], [13, 8], [11, 8]], cx: 12, cy: 5 },
-  ];
-  const groups = groupZones(zones);
-  assert.equal(groups.length, 3);
-  assert.deepEqual(groups.map((g) => g.label), ['Upper', 'Upper', 'Ramp']);
-});
-
-test('groupZones still merges same-name pieces that overlap, whatever lies beside them', () => {
-  const zones = [
-    { name: 'Mid', label: 'Mid', cz: 0, poly: square, cx: 5, cy: 5 },
-    { name: 'Mid', label: 'Mid', cz: 0, poly: [[5, 5], [15, 5], [15, 15], [5, 15]], cx: 10, cy: 10 },
-    { name: 'Pit', label: 'Pit', cz: 0, poly: [[30, 0], [40, 0], [40, 10], [30, 10]], cx: 35, cy: 5 },
-  ];
-  const groups = groupZones(zones);
-  assert.equal(groups.length, 2);
-  assert.deepEqual(groups[0].pieces.map((z) => z.label), ['Mid', 'Mid']);
-});
-
-test('groupZones gap test: a piece of another name that only touches the gap does not block', () => {
-  // The gap box spans x 10..14, y 0..10; Ramp sits at x 14..16, beside it.
-  const zones = [
-    { name: 'Upper', label: 'Upper', cz: 0, poly: square, cx: 5, cy: 5 },
-    { name: 'Upper', label: 'Upper', cz: 0, poly: [[14, 0], [24, 0], [24, 10], [14, 10]], cx: 19, cy: 5 },
-    { name: 'Ramp', label: 'Ramp', cz: 0, poly: [[14, 0], [16, 0], [16, 10], [14, 10]], cx: 15, cy: 5 },
-  ];
-  assert.equal(groupZones(zones).length, 2);
-});
-
-test('groupZones merges separated same-name pieces that are apart on both axes when nothing lies between', () => {
-  // Diagonal pieces: the gap box is the rectangle between their nearest corners (x 10..20, y 10..20).
-  const zones = [
-    { name: 'Diag', label: 'Diag', cz: 0, poly: square, cx: 5, cy: 5 },
-    { name: 'Diag', label: 'Diag', cz: 0, poly: [[20, 20], [30, 20], [30, 30], [20, 30]], cx: 25, cy: 25 },
-  ];
-  assert.equal(groupZones(zones).length, 1);
-});
-
-test('groupZones keys on the name, not the label', () => {
-  const zones = [
-    { name: 'A', label: 'Shared', cz: null, poly: square, cx: 0, cy: 0 },
-    { name: 'B', label: 'Shared', cz: null, poly: square, cx: 0, cy: 0 },
-  ];
-  assert.equal(groupZones(zones).length, 2);
-});
-
-test('groupZones keeps a zone without a name as a group of its own', () => {
-  const zones = [
-    { name: '', label: 'x', cz: null, poly: square, cx: 0, cy: 0 },
-    { name: '', label: 'x', cz: null, poly: square, cx: 0, cy: 0 },
-  ];
-  assert.equal(groupZones(zones).length, 2);
-});
-
-test('a group is tinted and labelled by its first in-band piece', () => {
-  const zones = [
-    { name: 'T Start', label: 'T Start', cz: 0, poly: square, cx: 5, cy: 5 },
-    { name: 'T Start', label: 'T Start (upper)', cz: 300, poly: square, cx: 6, cy: 6 },
-  ];
-  const [g] = groupZones(zones);
-  assert.equal(g.label, 'T Start');
-});
-
-test('a group is anchored at the centroid of its largest piece by area', () => {
-  const small = [[20, 10], [22, 10], [22, 12], [20, 12]];
-  const big = [[10, 10], [20, 10], [20, 20], [10, 20]];
-  const zones = [
-    { name: 'Mid', label: 'Mid', cz: 0, poly: small, cx: 21, cy: 11 },
-    { name: 'Mid', label: 'Mid', cz: 0, poly: big, cx: 15, cy: 15 },
-  ];
-  const [g] = groupZones(zones);
-  assert.deepEqual([g.cx, g.cy], [15, 15]);
-});
-
 test('polyArea is the absolute area of an outline', () => {
   assert.equal(polyArea(square), 100);
   assert.equal(polyArea([[0, 0], [0, 10], [10, 10], [10, 0]]), 100);
@@ -176,87 +67,49 @@ test('polyArea is the absolute area of an outline', () => {
 
 const rect = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
 
-test('groupZones stretches the smaller of a gap-bridged pair until it touches the bigger, drawn as one loop', () => {
-  // Small piece first in the list; the gap is x 100..110, the small piece spans y 40..50.
-  const zones = [
-    { name: 'Long', label: 'Long', cz: 0, poly: rect(110, 40, 120, 50), cx: 115, cy: 45 },
-    { name: 'Long', label: 'Long', cz: 0, poly: rect(0, 0, 100, 100), cx: 50, cy: 50 },
-  ];
-  const [g] = groupZones(zones);
-  assert.equal(g.pieces.length, 2);
-  assert.deepEqual(g.outlines[0], rect(100, 40, 120, 50));
-  const loops = unionRects(g.outlines);
-  assert.equal(loops.length, 1, 'the stretched group is one outline');
-  assert.equal(polyArea(loops[0]), 100 * 100 + 20 * 10);
+test('finalizeZones draws each zone as its own outline, in order', () => {
+  const groups = finalizeZones([zone('Solo', rect(0, 0, 10, 10)), zone('Other', rect(20, 0, 30, 10))]);
+  assert.deepEqual(groups.map((g) => g.name), ['Solo', 'Other']);
+  assert.deepEqual(groups.map((g) => g.loops.length), [1, 1]);
+  assert.equal(groups[0].loops[0].length, 4);
 });
 
-test('groupZones leaves the bigger piece of a gap-bridged pair unchanged', () => {
-  const zones = [
-    { name: 'Long', label: 'Long', cz: 0, poly: rect(0, 0, 100, 100), cx: 50, cy: 50 },
-    { name: 'Long', label: 'Long', cz: 0, poly: rect(110, 40, 120, 50), cx: 115, cy: 45 },
-  ];
-  const [g] = groupZones(zones);
-  assert.deepEqual(g.outlines[0], zones[0].poly);
-  assert.deepEqual(g.outlines[1], rect(100, 40, 120, 50));
-  assert.deepEqual(g.cx, 50);
-  assert.deepEqual(g.cy, 50);
+test('finalizeZones: two zones of one name on a floor (not merged by extraction) keep two outlines and one label', () => {
+  const a = { ...zone('Mid', rect(0, 0, 10, 10)), label: 'Mid' };
+  const b = { ...zone('Mid', rect(50, 0, 60, 10)), label: 'Mid' };
+  const groups = finalizeZones([a, b]);
+  assert.equal(groups.length, 2);
+  assert.deepEqual(groups.map((g) => g.loops.length), [1, 1]);
+  assert.equal(groups[0].anchors.length + groups[1].anchors.length, 1);
+  assert.equal(groups[0].anchors.length, 1, 'the first of the two (equal area, first in order) carries the label');
 });
 
-test('groupZones stretches a gap-bridged piece when another name already overlaps it', () => {
-  // The gap box (x 100..110) is free. The stretch strip (x 100..120) covers Ramp at x 112..115, but
-  // Ramp already lies over the small Long piece, so the stretch adds no new collision there.
-  const zones = [
-    { name: 'Long', label: 'Long', cz: 0, poly: rect(0, 0, 100, 100), cx: 50, cy: 50 },
-    { name: 'Long', label: 'Long', cz: 0, poly: rect(110, 40, 120, 50), cx: 115, cy: 45 },
-    { name: 'Ramp', label: 'Ramp', cz: 0, poly: rect(112, 42, 115, 48), cx: 113, cy: 45 },
-  ];
-  const groups = groupZones(zones);
-  const long = groups.find((g) => g.label === 'Long');
-  assert.deepEqual(long.outlines, [zones[0].poly, rect(100, 40, 120, 50)]);
+test('finalizeZones: the label goes to the largest zone of a name', () => {
+  const groups = finalizeZones([zone('Mid', rect(0, 0, 4, 4)), zone('Mid', rect(50, 0, 60, 10))]);
+  assert.equal(groups[0].anchors.length, 0);
+  assert.equal(groups[1].anchors.length, 1);
+});
+
+test('finalizeZones keys labels on the name, not the label text', () => {
+  const groups = finalizeZones([
+    { name: 'A', label: 'Shared', cz: null, poly: rect(0, 0, 10, 10), cx: 5, cy: 5 },
+    { name: 'B', label: 'Shared', cz: null, poly: rect(50, 0, 60, 10), cx: 55, cy: 5 },
+  ]);
+  assert.deepEqual(groups.map((g) => g.anchors.length), [1, 1]);
+});
+
+test('finalizeZones: a zone without a name is labelled on its own', () => {
+  const groups = finalizeZones([
+    { name: '', label: 'x', cz: null, poly: rect(0, 0, 10, 10), cx: 5, cy: 5 },
+    { name: '', label: 'x', cz: null, poly: rect(50, 0, 60, 10), cx: 55, cy: 5 },
+  ]);
   assert.equal(groups.length, 2);
 });
 
-test('groupZones does not join a gap-bridged pair when the gap brings new ground under another name', () => {
-  // Ramp reaches into the stretch's new ground (x 100..110) as well as over the small piece: the
-  // part in the new ground is a new collision, so the pair stays apart.
-  const zones = [
-    { name: 'Long', label: 'Long', cz: 0, poly: rect(0, 0, 100, 100), cx: 50, cy: 50 },
-    { name: 'Long', label: 'Long', cz: 0, poly: rect(110, 40, 120, 50), cx: 115, cy: 45 },
-    { name: 'Ramp', label: 'Ramp', cz: 0, poly: rect(104, 42, 115, 48), cx: 110, cy: 45 },
-  ];
-  const groups = groupZones(zones);
-  assert.equal(groups.length, 3, 'the two Long pieces stay apart');
-  assert.deepEqual(groups[0].outlines, [zones[0].poly]);
-  assert.deepEqual(groups[1].outlines, [zones[1].poly]);
-});
-
-test('groupZones keeps a stretch apart when its new ground reaches another name, though the gap is free', () => {
-  // Diagonal pieces: the gap box (x 100..110, y 100..110) is free of Ramp, but the stretch also
-  // adds x 110..120, y 100..110, where Ramp at x 112..116 sits: a new collision, so no stretch.
-  const zones = [
-    { name: 'Long', label: 'Long', cz: 0, poly: rect(0, 0, 100, 100), cx: 50, cy: 50 },
-    { name: 'Long', label: 'Long', cz: 0, poly: rect(110, 110, 120, 120), cx: 115, cy: 115 },
-    { name: 'Ramp', label: 'Ramp', cz: 0, poly: rect(112, 102, 116, 106), cx: 114, cy: 104 },
-  ];
-  const [long] = groupZones(zones).filter((g) => g.label === 'Long');
-  assert.deepEqual(long.outlines, [zones[0].poly, zones[1].poly]);
-});
-
-test('groupZones keeps a sliver of another name that touches the new ground from blocking a join', () => {
-  // Ramp reaches 0.1 units into the gap (x 100..110), over 6 units tall: 0.6 square units, no collision.
-  const zones = [
-    { name: 'Long', label: 'Long', cz: 0, poly: rect(0, 0, 100, 100), cx: 50, cy: 50 },
-    { name: 'Long', label: 'Long', cz: 0, poly: rect(110, 40, 120, 50), cx: 115, cy: 45 },
-    { name: 'Ramp', label: 'Ramp', cz: 0, poly: rect(109.9, 42, 115, 48), cx: 112, cy: 45 },
-  ];
-  const [long] = groupZones(zones).filter((g) => g.label === 'Long');
-  assert.deepEqual(long.outlines[1], rect(100, 40, 120, 50));
-});
-
-test('groupZones leaves a single piece unchanged', () => {
-  const zones = [{ name: 'Solo', label: 'Solo', cz: 0, poly: rect(0, 0, 10, 10), cx: 5, cy: 5 }];
-  const [g] = groupZones(zones);
-  assert.deepEqual(g.outlines, [zones[0].poly]);
+test('a zone takes its label from the zone, and its anchor is its centroid', () => {
+  const groups = finalizeZones([{ name: 'Mid', label: 'Mid Label', cz: 0, poly: rect(10, 10, 20, 20), cx: 15, cy: 15 }]);
+  assert.equal(groups[0].label, 'Mid Label');
+  assert.deepEqual(groups[0].anchors, [[15, 15]]);
 });
 
 // Even-odd membership of a point in a loop set, the way the canvas fills it.
@@ -331,18 +184,13 @@ test('finalizeZones: a zone nested inside a hole is not drawn twice (only the in
 // A label anchor lies on the group's zone: inside its loops (even-odd).
 const onZone = (group, pt) => inLoops(group.loops, pt);
 
-test('finalizeZones: pieces that touch are one area, so the name is drawn once', () => {
-  const groups = finalizeZones([
-    zone('Row', rect(0, 0, 50, 10)),
-    zone('Row', rect(50, 0, 100, 10)),
-    zone('Row', rect(50, 10, 60, 40)),
-  ]);
-  assert.equal(groups.length, 1);
+test('finalizeZones: a zone that is one area gets one label anchor, inside it', () => {
+  const groups = finalizeZones([zone('Row', rect(0, 0, 100, 10))]);
   assert.equal(groups[0].anchors.length, 1);
   assert.equal(onZone(groups[0], groups[0].anchors[0]), true);
 });
 
-test('finalizeZones: a group split into separate areas gets one anchor in each area', () => {
+test('finalizeZones: a zone split into separate areas gets one anchor in each area', () => {
   // A wide zone cut through its middle by a smaller zone: two areas, west (x 0..40) and east (x 60..200).
   const groups = finalizeZones([
     zone('Long', rect(0, 0, 200, 10)),

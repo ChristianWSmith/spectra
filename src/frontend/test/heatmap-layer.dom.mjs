@@ -216,7 +216,7 @@ writeFileSync(
   join(dir, 'components', 'zonefootprint.js'),
   readFileSync('src/lib/components/zonefootprint.js', 'utf8'),
 );
-// zoneunion.js: the union outline HeatmapLayer draws for a merged zone group.
+// zoneunion.js: the convex-region helpers zonefootprint.js trims zone outlines with.
 writeFileSync(
   join(dir, 'components', 'zoneunion.js'),
   readFileSync('src/lib/components/zoneunion.js', 'utf8'),
