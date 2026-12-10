@@ -495,27 +495,31 @@ The **Reports** tab makes the **Career report** for this player. See **Reports**
     id: 'maps',
     title: 'Maps',
     blocks: `**Maps** in the sidebar lists every map in your library. Click a map to open its page. The list shows each
-map as a square tile: its logo when Spectra has extracted it from your CS2 install (the name alone when it has not), its name,
-and its match and round counts.
+map as a square tile, four to a row, with the last row centred: its logo when Spectra has extracted it from your CS2
+install (the name alone when it has not), its name, and its match and round counts.
 
-A map page opens with a back button to the list, then the map's logo and name, and five tabs: **Overview**, **Economy**,
-**Rounds**, **XvY** and **Heatmaps**. Every statistic on the page pools the ready matches on that map across your library.
+A map page opens with a back button to the list, then the map's logo and name, and three tabs: **Overview**, **XvY** and
+**Heatmaps**. Every statistic on the page pools the ready matches on that map across your library, and each card shows
+the rounds (or plants) it is drawn from beside its value. A percent ring draws its share on the 0 to 100 scale, and the
+CT and T rings are coloured in the CT and T colours.
 
-**Overview** shows the matches, the rounds and the average round time, then the CT and T round win rates. Each value
-shows the rounds it is drawn from beside it.
+**Overview** is one tab of cards, with no section headings:
 
-**Economy** shows the win rate of each buy class, for CT and for T, pistol rounds included. Below them are the win rates
-of the favourite, the underdog and the even side of a round, judged by the buy classes of both sides. Each card shows
-its rounds.
-
-**Rounds** shows how rounds ended and where the bomb was planted, one card each with its share of the total and the
-count behind it.
+- the matches, the rounds and the average round time;
+- the CT and T round win rates;
+- the win rate of each buy class, for CT and for T, pistol rounds included;
+- the favourite and the underdog win rates, judged by the buy classes of both sides of a round (a side whose buy class
+  ties the other side's is in neither card);
+- how rounds ended, one card per reason;
+- the bomb: **A Plant** and **B Plant** are each site's share of the planted bombs, and **A Defuse** and **B Defuse** are
+  the share of the rounds planted at that site whose bomb was defused.
 
 A round with no known winner is not counted.
 
-**XvY** is one grid: the T alive players down the rows and the CT alive players across the columns, each cell the share
-of rounds CT won from that state, with the rounds that reached it. A round reaches a state at the freeze end and after
-each kill. The grid has no 0 CT column, since the last CT death always ends the round as a T win.
+**XvY** is one grid: the T alive players down the rows and the CT alive players across the columns. Each cell's share is
+the rounds CT won from that state, with the rounds that reached it, and the cell's fill runs from the T colour (0%) to
+the CT colour (100%). A round reaches a state at the freeze end and after each kill. The grid has no 0 CT column, since
+the last CT death always ends the round as a T win.
 
 **Heatmaps** draws the map's raster over those matches. Pick the side and the kind of event.
 

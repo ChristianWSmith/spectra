@@ -1,4 +1,4 @@
-import { S, metricStateTitle, metricPresentation, DEFAULT_CARDS, composedSequence, fmtMetric, fmtPercent, progressive, settledValue, PENDING_PRES, displayScale } from '../../helperdefs.js';
+import { S, metricStateTitle, metricPresentation, DEFAULT_CARDS, composedSequence, fmtMetric, fmtPercent, progressive, settledValue, PENDING_PRES, displayScale, ringPres } from '../../helperdefs.js';
 
 // shared.js — the presentation rules the Profile panels share. A panel reads
 // its values through `spectra.metric()` (a MetricRead: state, value, rows),
@@ -73,8 +73,9 @@ export function readCell(def, read, progress) {
 // formats, and any value that is not a value, are readCell's own.
 export function percentCell(def, read, progress) {
   const pres = readCell(def, read, progress);
-  return def?.format === 'percent' && pres.kind === 'value' ? { ...pres, value: pres.value * 100 } : pres;
+  return def?.format === 'percent' ? ringPres(pres) : pres;
 }
+
 
 // emptyChip: a table with no rows shows the chip of a failed metric across its
 // own metrics. Only failed draws a chip; null keeps the empty text (a processing

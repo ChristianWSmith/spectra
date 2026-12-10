@@ -108,8 +108,6 @@ test('the registry names the Profile, Reports, Match-tab, Economy and Utility co
       'match-utility-summary',
       'map-view',
       'map-overview',
-      'map-economy',
-      'map-rounds',
       'map-xvy',
       'map-heatmaps',
     ].sort(),

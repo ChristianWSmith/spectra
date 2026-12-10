@@ -326,6 +326,7 @@ export const BUILTIN_HELPERS = Object.freeze({
     emptyChip: 'the failed-metric mark shown for an empty breakdown',
     readCell: 'the cell of a whole-subject read (one value per player)',
     percentCell: 'the cell of a whole-subject percent read, on the 0..100 scale a ring draws',
+    ringPres: 'a value cell scaled from a 0..1 fraction to the 0..100 scale a ring draws (other cells as they are)',
     awaitedCell: 'the cell of a read that may still be in flight: the pending marker until it arrives, then its cell',
     pendingCell: 'the cell of a read that has not arrived yet: the pending marker (neither the dash nor a chip)',
     matchCell: 'the cell of one match’s stored read: the pending marker until that match has settled, then its cell',

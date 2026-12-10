@@ -3,7 +3,8 @@
   // T alive players (descending, 5 at the top, down to 0), columns the CT alive players
   // (descending, 5 at the left, no 0 column: the last CT death always ends the round as a T
   // win). A round reaches a state at freeze end and after each kill; a state no round reached
-  // is a dash. Each cell is tinted from T (0%) through transparent (50%) to CT (100%).
+  // is a dash. Each cell is a two-phase mix from the T colour (0%) to the CT colour (100%), laid
+  // over the page at a fixed 40% so its text keeps the page's contrast on every fill.
   import { S, DASH, fmtMetric, liveMetrics, whileCurrent } from 'spectra/helpers';
 
   let { spectra, context } = $props();
@@ -39,12 +40,10 @@
   const tRows = $derived(Array.from({ length: top + 1 }, (_, i) => top - i));
   const ctCols = $derived(Array.from({ length: top }, (_, i) => top - i));
   const byState = $derived(new Map(rows.map((r) => [r.dim, r])));
-  // T colour at 0%, transparent at 50%, CT colour at 100%: the side class picks the colour, and
-  // the alpha (a percent of that colour) grows with the distance from 50%.
-  function tintOf(value) {
-    return value < 0.5
-      ? { side: 'xvy-t', alpha: Math.round((0.5 - value) * 200) }
-      : { side: 'xvy-ct', alpha: Math.round((value - 0.5) * 200) };
+  // The CT share of the mix: 0 is the T colour, 100 the CT colour, and every cell sits at the same
+  // alpha, so the text never sits on a saturated fill.
+  function mixOf(value) {
+    return Math.round(Math.min(1, Math.max(0, value)) * 100);
   }
 </script>
 
@@ -65,8 +64,7 @@
           {#each ctCols as ct (ct)}
             {@const c = byState.get(`${ct}v${t}`)}
             {#if c && Number.isFinite(c.value)}
-              {@const tint = tintOf(c.value)}
-              <div class="xvy-cell {tint.side}" style="--xvy-alpha: {tint.alpha}%;">
+              <div class="xvy-cell" style="--xvy-ct: {mixOf(c.value)}%;">
                 <span class="xvy-pct">{fmtMetric(c.value, 'percent')}</span>
                 <small class="xvy-n muted">
                   {#if Number(c.extra?.rounds) === 1}
@@ -107,27 +105,24 @@
   .xvy-rowhead {
     justify-content: flex-end;
   }
+  /* A compact fixed-height row cell: the mix of the two side colours (T to CT by --xvy-ct), laid
+     over the page at 40% so the figure and the count read in both themes. */
   .xvy-cell {
-    aspect-ratio: 1;
+    height: 3rem;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     border-radius: 4px;
     min-width: 0;
-  }
-  .xvy-t {
-    background: color-mix(in srgb, var(--t) var(--xvy-alpha), transparent);
-  }
-  .xvy-ct {
-    background: color-mix(in srgb, var(--ct) var(--xvy-alpha), transparent);
+    background: color-mix(in srgb, color-mix(in srgb, var(--ct) var(--xvy-ct), var(--t)) 40%, transparent);
   }
   .xvy-pct {
-    font-size: 1.25rem;
+    font-size: 1rem;
     font-weight: 700;
     line-height: 1.1;
   }
   .xvy-n {
-    font-size: 0.75rem;
+    font-size: 0.7rem;
   }
 </style>

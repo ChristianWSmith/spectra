@@ -53,8 +53,6 @@ import UtilSummary from './util/UtilSummary.svelte';
 import UtilBars from './util/UtilBars.svelte';
 // The map page's panels: the overview, the XvY matrix and the heatmaps (the map-view tabs).
 import MapOverview from './map/MapOverview.svelte';
-import MapEconomy from './map/MapEconomy.svelte';
-import MapRounds from './map/MapRounds.svelte';
 import MapXvY from './map/MapXvY.svelte';
 import MapHeatmaps from './map/MapHeatmaps.svelte';
 // The Match view's panels: the overview, rosters, scoreboard, rounds, details and
@@ -67,11 +65,9 @@ import MatchRounds from './match/MatchRounds.svelte';
 export const PROFILE_VIEW_ID = 'profile';
 // The Maps view's fallback (the map page's placed-or-default body; Phase 0 placeholder).
 export const MAP_VIEW_ID = 'map-view';
-// The map page's tab panels (the map-view builtin mounts them): the overview, the economy, the
-// rounds, the XvY matrix and the heatmaps.
+// The map page's tab panels (the map-view builtin mounts them): the overview (totals, economy,
+// rounds and bombs in one tab), the XvY matrix and the heatmaps.
 export const MAP_OVERVIEW_ID = 'map-overview';
-export const MAP_ECONOMY_ID = 'map-economy';
-export const MAP_ROUNDS_ID = 'map-rounds';
 export const MAP_XVY_ID = 'map-xvy';
 export const MAP_HEATMAPS_ID = 'map-heatmaps';
 const REPORTS_VIEW_ID = 'match-reports';
@@ -106,8 +102,6 @@ export const BUILTIN_PANELS = Object.freeze({
   [PROFILE_VIEW_ID]: ProfileView,
   [MAP_VIEW_ID]: MapPanel,
   [MAP_OVERVIEW_ID]: MapOverview,
-  [MAP_ECONOMY_ID]: MapEconomy,
-  [MAP_ROUNDS_ID]: MapRounds,
   [MAP_XVY_ID]: MapXvY,
   [MAP_HEATMAPS_ID]: MapHeatmaps,
   'profile-career': CareerPanel,
@@ -171,8 +165,6 @@ export const BUILTIN_CHROME = Object.freeze({
   [ECON_CARDS_ID]: 'bare',
   [MATCH_OVERVIEW_ID]: 'bare',
   [MAP_OVERVIEW_ID]: 'bare',
-  [MAP_ECONOMY_ID]: 'bare',
-  [MAP_ROUNDS_ID]: 'bare',
 });
 
 // builtinChromeById is the declared chrome of a builtin id: 'panel' or 'bare'.

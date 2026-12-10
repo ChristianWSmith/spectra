@@ -266,6 +266,13 @@ export function fmtBytes(bytes) {
 // "0.05%" instead of "5%". The metric Builder's `percent` format tag is
 // the deliberate exception — those values ARE 0..1 and fmtMetric scales
 // them ×100 before calling this (never pass them raw).
+// ringPres scales a value cell from the stored 0..1 fraction to the 0..100 scale a ring (RateRing,
+// Donut) draws and formats. A percent metric's fraction given to a ring as it is shows 0.7% for a 70%
+// rate, so every ring is fed through here. Any other cell (a dot, a failed read) is returned as it is.
+export function ringPres(pres) {
+  return pres.kind === 'value' ? { ...pres, value: pres.value * 100 } : pres;
+}
+
 export function fmtPercent(x) {
   if (!Number.isFinite(x)) return DASH;
   return `${round1(x)}%`;
