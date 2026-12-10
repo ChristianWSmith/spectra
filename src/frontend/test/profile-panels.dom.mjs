@@ -1262,7 +1262,8 @@ console.log('Q. positioning: no zone table (zones on the radar), the map select 
   await pickMap('de_dust2');
   check('Q: T52: still no zone table under de_dust2', !m.target.querySelector('.heat-zone-table'));
   check('Q: no pick-a-player hint on the Profile (the bound player is the zone subject)', !/Choose a player/.test(text(m.target)), text(m.target).slice(0, 120));
-  // The Profile card has no region drill (no onRegion): with a raster on screen, a drag starts no box.
+  // The Profile card lists the events of a region (listScope): with a raster on screen, a drag draws
+  // the box and opens the list popup, which reads GetCareerHeatmapEvents for the box.
   const realRect = dom.window.HTMLCanvasElement.prototype.getBoundingClientRect;
   bindings.ProfileService.GetCareerHeatmap = () =>
     Promise.resolve({ kind: 'kills', w: 4, h: 4, max: 5, samples: 100, pad: 450, minX: -50, maxX: 50, minY: -50, maxY: 50, cells: Array.from({ length: 16 }, (_, i) => (i === 5 ? 5 : 0)) });
@@ -1272,9 +1273,19 @@ console.log('Q. positioning: no zone table (zones on the radar), the map select 
   check('Q: the profile card generates a raster (Clear is shown)', !!m.target.querySelector('.heat-clear'));
   const pcv = m.target.querySelector('canvas.heat-canvas');
   pcv.dispatchEvent(new dom.window.MouseEvent('pointerdown', { bubbles: true, clientX: 20, clientY: 20 }));
+  let listArgs = null;
+  bindings.ProfileService.GetCareerHeatmapEvents = (...args) => {
+    listArgs = args;
+    return Promise.resolve({ rows: [], total: 0, truncated: false, limit: 500 });
+  };
   pcv.dispatchEvent(new dom.window.MouseEvent('pointermove', { bubbles: true, clientX: 150, clientY: 150 }));
-  await new Promise((r) => setTimeout(r, 10));
-  check('Q: profile card: a drag starts no box (no region drill on the Profile)', !m.target.querySelector('.heat-selbox'));
+  pcv.dispatchEvent(new dom.window.MouseEvent('pointerup', { bubbles: true, clientX: 150, clientY: 150 }));
+  for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 10));
+  check('Q: profile card: a drag draws the box', !!m.target.querySelector('.heat-selbox') || !!listArgs, text(m.target).slice(0, 120));
+  check('Q: profile card: a drag lists the events of the box (career scope, the generating filter)',
+    !!listArgs && listArgs[0] === A && listArgs[2] === 'de_dust2' && listArgs[4] === 'kills' && listArgs[6] && listArgs[6].minX <= listArgs[6].maxX,
+    JSON.stringify(listArgs && listArgs.slice(0, 7)));
+  check('Q: profile card: the popup shows the empty selection', text(document.body).includes('no events inside this selection'), text(document.body).slice(0, 160));
   dom.window.HTMLCanvasElement.prototype.getBoundingClientRect = realRect;
   m.cleanup();
   globalThis.fetch = realFetch;
