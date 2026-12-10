@@ -47,18 +47,14 @@ export const maps = {
   colBuy: 'Buy',
   colClass: 'Class',
   colCount: 'Count',
-  // The XvY matrix (map-xvy): each cell is one alive state of the two sides.
-  xvyHeading: 'XvY win rate',
-  xvyCtTitle: 'CT perspective',
-  xvyTTitle: 'T perspective',
-  xvyOwn: 'Own alive',
-  xvyEnemy: 'Enemy alive',
-  xvyNoteShare: 'Share of rounds won from each state.',
-  xvyNoteReached: 'A round reaches a state at freeze end or after a kill.',
+  // The XvY matrix (map-xvy): one CT win % per (T alive, CT alive) state.
+  xvyRowHead: 'T alive',
+  xvyColHead: 'CT alive',
   xvyEmpty: 'No counted round on this map yet.',
   noRounds: 'No counted round on this map yet.',
   noPlants: 'No bomb plant on this map yet.',
-  sampleN: 'n {n}',
+  sampleRound: '{n} round',
+  sampleRounds: '{n} rounds',
   // The statistics read as nothing until a value arrives: the cell's dash, with this title.
   pendingTitle: 'Not computed yet',
 };

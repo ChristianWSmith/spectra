@@ -1,9 +1,9 @@
 <script>
-  // The map XvY panel (builtin map-xvy): one table per side's perspective. Rows are the side's
-  // own alive players, columns the enemy's alive players. A cell is the share of the map's
-  // counted rounds that side won from that state, with the rounds that reached the state (n).
-  // A round reaches a state at its freeze-end roster and after each kill (the alive-count
-  // substrate). A cell no round reached is a dash.
+  // The map XvY panel (builtin map-xvy): one matrix of CT win % per alive state. Rows are the
+  // T alive players (descending, 5 at the top, down to 0), columns the CT alive players
+  // (descending, 5 at the left, no 0 column: the last CT death always ends the round as a T
+  // win). A round reaches a state at freeze end and after each kill; a state no round reached
+  // is a dash. Each cell is tinted from T (0%) through transparent (50%) to CT (100%).
   import { S, DASH, fmtMetric, liveMetrics, whileCurrent } from 'spectra/helpers';
 
   let { spectra, context } = $props();
@@ -24,10 +24,10 @@
     }),
   );
 
-  // The fresh rows; each row carries its side (subject) and its state (dim "own v enemy").
+  // The CT subject's fresh rows; each carries its state as dim "ct v t" (CT alive v T alive).
   const rows = $derived.by(() => {
     const r = reads.get(NAME);
-    return r && r.state === 'fresh' && Array.isArray(r.rows) ? r.rows : [];
+    return r && r.state === 'fresh' && Array.isArray(r.rows) ? r.rows.filter((x) => x.subject === 'ct') : [];
   });
   // The largest alive count in the data, at least one, so the grid covers every state drawn.
   const top = $derived(
@@ -36,57 +36,98 @@
       ...rows.flatMap((r) => String(r.dim).split('v').map((x) => Number(x)).filter((x) => Number.isFinite(x))),
     ),
   );
-  const counts = $derived(Array.from({ length: top + 1 }, (_, i) => top - i));
-  const low = $derived(Array.from({ length: top + 1 }, (_, i) => i));
-  function cellOf(side, own, enemy) {
-    return rows.find((r) => r.subject === side && r.dim === `${own}v${enemy}`) || null;
+  const tRows = $derived(Array.from({ length: top + 1 }, (_, i) => top - i));
+  const ctCols = $derived(Array.from({ length: top }, (_, i) => top - i));
+  const byState = $derived(new Map(rows.map((r) => [r.dim, r])));
+  // T colour at 0%, transparent at 50%, CT colour at 100%: the side class picks the colour, and
+  // the alpha (a percent of that colour) grows with the distance from 50%.
+  function tintOf(value) {
+    return value < 0.5
+      ? { side: 'xvy-t', alpha: Math.round((0.5 - value) * 200) }
+      : { side: 'xvy-ct', alpha: Math.round((value - 0.5) * 200) };
   }
-  const sideTitle = (side) => (side === 'ct' ? S.maps.xvyCtTitle : S.maps.xvyTTitle);
-  const sideHas = (side) => rows.some((r) => r.subject === side);
 </script>
 
 {#if mapName}
   <div class="map-xvy">
-    <p class="muted">{S.maps.xvyNoteShare} {S.maps.xvyNoteReached}</p>
     {#if rows.length === 0}
       <p class="muted">{S.maps.xvyEmpty}</p>
+    {:else}
+      <div class="xvy-grid" style="grid-template-columns: max-content repeat({ctCols.length}, minmax(0, 1fr));">
+        <div class="xvy-corner"></div>
+        <div class="xvy-axis" style="grid-column: span {ctCols.length};">{S.maps.xvyColHead}</div>
+        <div class="xvy-corner xvy-rowhead">{S.maps.xvyRowHead}</div>
+        {#each ctCols as ct (ct)}
+          <div class="xvy-head num">{ct}</div>
+        {/each}
+        {#each tRows as t (t)}
+          <div class="xvy-head xvy-rowhead num">{t}</div>
+          {#each ctCols as ct (ct)}
+            {@const c = byState.get(`${ct}v${t}`)}
+            {#if c && Number.isFinite(c.value)}
+              {@const tint = tintOf(c.value)}
+              <div class="xvy-cell {tint.side}" style="--xvy-alpha: {tint.alpha}%;">
+                <span class="xvy-pct">{fmtMetric(c.value, 'percent')}</span>
+                <small class="xvy-n muted">
+                  {#if Number(c.extra?.rounds) === 1}
+                    {S.fill(S.maps.sampleRound, { n: fmtMetric(c.extra?.rounds, 'int') })}
+                  {:else}
+                    {S.fill(S.maps.sampleRounds, { n: fmtMetric(c.extra?.rounds, 'int') })}
+                  {/if}
+                </small>
+              </div>
+            {:else}
+              <div class="xvy-cell xvy-empty">{DASH}</div>
+            {/if}
+          {/each}
+        {/each}
+      </div>
     {/if}
-    {#each ['ct', 't'] as side (side)}
-      {#if sideHas(side)}
-        <h3>{sideTitle(side)}</h3>
-        <div class="table-scroll">
-          <table class="data-table xvy-matrix">
-            <thead>
-              <tr>
-                <th scope="col">{S.maps.xvyOwn} / {S.maps.xvyEnemy}</th>
-                {#each low as enemy (enemy)}
-                  <th scope="col" class="num">{enemy}</th>
-                {/each}
-              </tr>
-            </thead>
-            <tbody>
-              {#each counts as own (own)}
-                <tr>
-                  <th scope="row" class="num">{own}</th>
-                  {#each low as enemy (enemy)}
-                    {@const c = cellOf(side, own, enemy)}
-                    <td class="num" title={c ? `${own}v${enemy}` : ''}>
-                      {#if c && Number.isFinite(c.value)}
-                        <span>{fmtMetric(c.value, 'percent')}</span>
-                        <small class="muted">{S.fill(S.maps.sampleN, { n: fmtMetric(c.extra?.rounds, 'int') })}</small>
-                      {:else}
-                        {DASH}
-                      {/if}
-                    </td>
-                  {/each}
-                </tr>
-              {/each}
-            </tbody>
-          </table>
-        </div>
-      {/if}
-    {/each}
   </div>
 {:else}
   <p class="muted">{S.maps.panelNoMap}</p>
 {/if}
+
+<style>
+  .xvy-grid {
+    display: grid;
+    gap: 2px;
+    align-items: start;
+    overflow-x: auto;
+  }
+  .xvy-corner,
+  .xvy-axis,
+  .xvy-head {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.25rem 0.5rem;
+    font-weight: 600;
+  }
+  .xvy-rowhead {
+    justify-content: flex-end;
+  }
+  .xvy-cell {
+    aspect-ratio: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    border-radius: 4px;
+    min-width: 0;
+  }
+  .xvy-t {
+    background: color-mix(in srgb, var(--t) var(--xvy-alpha), transparent);
+  }
+  .xvy-ct {
+    background: color-mix(in srgb, var(--ct) var(--xvy-alpha), transparent);
+  }
+  .xvy-pct {
+    font-size: 1.25rem;
+    font-weight: 700;
+    line-height: 1.1;
+  }
+  .xvy-n {
+    font-size: 0.75rem;
+  }
+</style>
