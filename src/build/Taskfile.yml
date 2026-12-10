@@ -74,8 +74,9 @@ tasks:
     desc: |
       Runs frontend/scripts/licenses.mjs, which writes
       frontend/public/THIRD_PARTY_LICENSES.txt. It lists every package in the
-      frontend bundle with its version, license identifier and license text, and
-      fails (listing the offenders) if one has no license file.
+      frontend bundle (version, license identifier, license text) and every Go
+      module linked into the binary (version, license text), and fails
+      (listing the offenders) if one has no license file.
     run: once
     deps:
       - task: install:frontend:deps
@@ -83,6 +84,9 @@ tasks:
       - frontend/package.json
       - frontend/package-lock.json
       - frontend/scripts/licenses.mjs
+      - go.mod
+      - go.sum
+      - "**/*.go"
     generates:
       - frontend/public/THIRD_PARTY_LICENSES.txt
     cmds:

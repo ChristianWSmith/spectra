@@ -1,21 +1,29 @@
 #!/usr/bin/env node
-// Collects the license texts of every frontend package that ships in the
-// bundle into one file, public/THIRD_PARTY_LICENSES.txt. Vite copies public/
-// into dist/, and dist/ is embedded into the binary (main.go //go:embed).
+// Collects the license texts of every redistributed dependency into one
+// file, public/THIRD_PARTY_LICENSES.txt. Vite copies public/ into dist/, and
+// dist/ is embedded into the binary (main.go //go:embed).
 //
-// "Ships in the bundle" is computed from the installed node_modules tree:
-// the transitive closure of package.json dependencies (Vite bundles them),
-// plus svelte, a devDependency whose runtime is compiled into the bundle and
-// whose compiler is emitted as a chunk. Other devDependencies (vite, jsdom,
-// prettier, ...) do not ship and are left out.
+// The file has two sections:
 //
-// Each package must have a license identifier and at least one LICENSE or
-// COPYING file at its root (or in a licenses/ directory). NOTICE files are
-// included when present. Any package without them fails the run and is listed;
-// no partial file is written. Output is deterministic, so re-running is a no-op.
+//   - the frontend bundle, computed from the installed node_modules tree:
+//     the transitive closure of package.json dependencies (Vite bundles
+//     them), plus svelte, a devDependency whose runtime is compiled into the
+//     bundle and whose compiler is emitted as a chunk. Other devDependencies
+//     (vite, jsdom, prettier, ...) do not ship and are left out;
+//   - the Go modules linked into the binary, enumerated with `go list -deps`
+//     over the main package in src/ (the build list — NOT `go list -m all`,
+//     which is the test graph, most of it never downloaded) and read from the
+//     local module cache.
+//
+// Each frontend package must have a license identifier and at least one
+// LICENSE or COPYING file at its root (or in a licenses/ directory). NOTICE
+// files are included when present. Any package without them — and any Go
+// module without a license file — fails the run and is listed; no partial
+// file is written. Output is deterministic, so re-running is a no-op.
 //
 // Usage: node scripts/licenses.mjs   (from src/frontend, or via the Taskfile)
 
+import { spawnSync } from "node:child_process";
 import {
   existsSync,
   readFileSync,
@@ -30,6 +38,14 @@ import { fileURLToPath } from "node:url";
 
 const frontend = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const outFile = join(frontend, "public", "THIRD_PARTY_LICENSES.txt");
+
+// The one failure exit: never leave a stale bundle behind that would look
+// complete (the caller prints its own details first).
+function abort(msg) {
+  if (msg) console.error(`error: ${msg}`);
+  if (existsSync(outFile)) unlinkSync(outFile);
+  process.exit(1);
+}
 
 const rootPkg = JSON.parse(readFileSync(join(frontend, "package.json"), "utf8"));
 const rootNames = [...Object.keys(rootPkg.dependencies ?? {}), "svelte"];
@@ -179,8 +195,7 @@ if (offenders.length > 0) {
     console.error(`  - ${p.name}@${p.version}: ${why}`);
   }
   // Do not leave a stale bundle behind that would look complete.
-  if (existsSync(outFile)) unlinkSync(outFile);
-  process.exit(1);
+  abort();
 }
 
 const clean = (s) => s.replace(/\r\n?/g, "\n").replace(/\s+$/, "");
@@ -203,12 +218,98 @@ for (const p of packages) {
 }
 lines.push("");
 
-mkdirSync(dirname(outFile), { recursive: true });
-const content = lines.join("\n");
-if (!existsSync(outFile) || readFileSync(outFile, "utf8") !== content) {
-  writeFileSync(outFile, content);
+// ---------------------------------------------------------------------------
+// Go modules linked into the binary: the redistributed Go side of the same
+// bundle. `go list -deps` over the main package in src/ yields exactly the
+// modules whose code ends up in the binary (the main module, Spectra itself,
+// is excluded); `go list -m all` would be the whole test graph, most of which
+// is never downloaded and has no license file in the module cache. Each
+// module's license files are read from the local module cache. The output
+// names modules as path@version only — never the machine's module-cache
+// directory — so the file stays reproducible across machines.
+const srcDir = resolve(frontend, "..");
+
+// main.go embeds frontend/dist (//go:embed all:frontend/dist), and `go list`
+// loads package main, so the directory must exist with at least one file even
+// before Vite has produced a real build. Same stub the Makefile creates for
+// its test/vet/lint prerequisites (src/Makefile, frontend/dist rule).
+const distDir = join(frontend, "dist");
+if (!existsSync(distDir) || readdirSync(distDir).length === 0) {
+  mkdirSync(distDir, { recursive: true });
+  const stub = join(distDir, "index.html");
+  if (!existsSync(stub)) writeFileSync(stub, "");
 }
 
+// Runs `go` in src/ and returns its stdout; any failure (go not installed,
+// go list error) stops the run loudly instead of emitting a partial bundle.
+function goOutput(args, what) {
+  const r = spawnSync("go", args, { cwd: srcDir, encoding: "utf8" });
+  if (r.error) {
+    abort(r.error.code === "ENOENT" ? `go is not on PATH (${what})` : `cannot run go: ${r.error.message} (${what})`);
+  }
+  if (r.status !== 0) {
+    const detail = (r.stderr ?? "").trim();
+    abort(`go ${args.join(" ")} failed (${what})${detail ? `:\n${detail}` : ` (exit ${r.status})`}`);
+  }
+  return r.stdout;
+}
+
+// The template above excludes the main module (Spectra itself); `go list
+// -deps` prints one line per package, so the ids are deduplicated (one entry
+// per module) and sorted for a stable output order.
+const goIds = [
+  ...new Set(
+    goOutput(
+      ["list", "-deps", "-f", "{{with .Module}}{{if not .Main}}{{.Path}}@{{.Version}}{{end}}{{end}}", "."],
+      "listing the linked Go modules"
+    )
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line !== "")
+  ),
+].sort();
+
+const modCache = goOutput(["env", "GOMODCACHE"], "locating the Go module cache").trim();
+if (modCache === "") abort("go env GOMODCACHE returned an empty path");
+
+// Go's module-cache escaping (module.EscapePath / EscapeVersion): an
+// uppercase letter becomes "!" plus its lowercase form, and a literal "!"
+// becomes "!!" — applied to the path and the version separately, then joined
+// with "@" (github.com/Abirdcfly/... -> github.com/!abirdcfly/...).
+const escapeModule = (s) => s.replace(/[A-Z!]/g, (c) => (c === "!" ? "!!" : "!" + c.toLowerCase()));
+
+const goModules = [];
+for (const id of goIds) {
+  const at = id.lastIndexOf("@");
+  const dir = join(modCache, `${escapeModule(id.slice(0, at))}@${escapeModule(id.slice(at + 1))}`);
+  if (!existsSync(dir)) {
+    abort(`module ${id} is not in the Go module cache; run "go mod download" in src/ first`);
+  }
+  const files = licenseFiles(dir);
+  if (files.length === 0) {
+    abort(`module ${id} ships no LICENSE/COPYING/NOTICE file in its module cache directory`);
+  }
+  goModules.push({ id, files });
+}
+
+// The Go section, beside the npm section above and in the same style.
+lines.push(rule, "Go modules linked into the binary");
+lines.push("Generated by src/frontend/scripts/licenses.mjs from go list -deps run in src/.");
+lines.push(`Modules: ${goModules.length}`);
+lines.push("", "Summary");
+for (const m of goModules) lines.push(`  ${m.id}`);
+for (const m of goModules) {
+  lines.push("", rule, m.id, rule);
+  for (const f of m.files) lines.push("", `----- ${f.rel} -----`, clean(f.text));
+}
+lines.push("");
+
+mkdirSync(dirname(outFile), { recursive: true });
+const content = lines.join("\n");
+const changed = !existsSync(outFile) || readFileSync(outFile, "utf8") !== content;
+if (changed) writeFileSync(outFile, content);
+
 const withNotice = packages.filter((p) => p.files.some((f) => NOTICE_FILE.test(f.rel.split("/").pop())));
-console.log(`wrote ${outFile}`);
+console.log(changed ? `wrote ${outFile}` : `unchanged ${outFile}`);
 console.log(`packages: ${packages.length}; with NOTICE: ${withNotice.map((p) => p.name).join(", ") || "none"}`);
+console.log(`go modules: ${goModules.length}`);
