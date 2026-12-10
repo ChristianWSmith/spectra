@@ -128,7 +128,7 @@ func runCS2Extraction(cs2Dir string, sel mapSelection, progress func(family, sta
 		render,
 		stepIcons(cs2Dir, run.staged.Icons, sink(assetFamilyIcons, assetStageExtract), mappack.WithBudget(b)),
 		stepSounds(cs2Dir, run.staged.Sounds, sink(assetFamilySounds, assetStageExtract), mappack.WithBudget(b)),
-		stepWeapons(cs2Dir, run.staged.Weapons, sink(assetFamilyWeapons, assetStageExtract), b),
+		stepWeapons(cs2Dir, sink(assetFamilyWeapons, assetStageExtract), b),
 	)
 	if rep.anyFailed() {
 		return rep
@@ -217,20 +217,14 @@ func stepMapPacks(cs2Dir string, d extractDirs, sel mapSelection, remembered []s
 	packs = extractStep{Name: stepNameMapPacks, Count: len(maps), Errors: errs, Notes: notes}
 	for _, m := range maps {
 		packs.Items = append(packs.Items, m.Map)
-		// The map's zones go to the store's extracted zone set (mappack.SetZoneSetSink), the
-		// same direct write the equipment prices use. A pack that cannot be read or saved is
-		// reported, never silently dropped; the map's previous extracted set is kept then.
-		places, err := mappack.ReadPackPlaces(filepath.Dir(m.File))
-		if err != nil {
-			packs.Errors = append(packs.Errors, fmt.Sprintf("%s: zones not saved: %v", m.Map, err))
-			continue
-		}
-		zones, skipped := mappack.ZonesFromPlaces(places)
-		if skipped > 0 {
+		// The map's pack and zones go to the store (mappack.SetMapPackSink), the same
+		// direct write the equipment prices use. A pack that cannot be saved is reported,
+		// never silently dropped; the map's previous rows are kept then.
+		if skipped := m.Record.Skipped; skipped > 0 {
 			packs.Notes = append(packs.Notes, fmt.Sprintf("%s: %d zone(s) without an outline skipped", m.Map, skipped))
 		}
-		if err := mappack.DeliverZoneSet(m.Map, zones); err != nil {
-			packs.Errors = append(packs.Errors, fmt.Sprintf("%s: zones not saved: %v", m.Map, err))
+		if err := mappack.DeliverMapPack(m.Record); err != nil {
+			packs.Errors = append(packs.Errors, fmt.Sprintf("%s: pack not saved: %v", m.Map, err))
 		}
 	}
 	geoErrs, geoNotes := splitPoolFailures(geo.Errors, sel.Pool, remembered)
@@ -400,19 +394,19 @@ func stepSounds(cs2Dir, outDir string, progress func(done, total int), opts ...m
 	return extractStep{Name: stepNameSounds, Count: len(names), Items: names, Errors: errs}
 }
 
-// stepWeapons writes weapons.json to outPath from the CS2 install. It takes
-// the shared "weapons" budget token like icons and sounds do. The step is one
-// unit (weapons.json): progress announces it with (0, 1) before the read and
-// closes it with (1, 1) once the file is written. A failed step reports no
-// closing call.
-func stepWeapons(cs2Dir, outPath string, progress func(done, total int), b *budget.Budget) extractStep {
+// stepWeapons writes the CS2 weapon data (the weapons table and the equipment
+// prices) from the CS2 install. It takes the shared "weapons" budget token like
+// icons and sounds do. The step is one unit: progress announces it with (0, 1)
+// before the read and closes it with (1, 1) once the data is delivered. A failed
+// step reports no closing call.
+func stepWeapons(cs2Dir string, progress func(done, total int), b *budget.Budget) extractStep {
 	if cs2Dir == "" {
 		return notFoundStep(stepNameWeapons)
 	}
 	if progress != nil {
 		progress(0, 1)
 	}
-	n, err := mappack.ExtractWeaponData(cs2Dir, outPath, mappack.WithBudget(b))
+	n, err := mappack.ExtractWeaponData(cs2Dir, mappack.WithBudget(b))
 	if err != nil {
 		return extractStep{Name: stepNameWeapons, Errors: []string{err.Error()}}
 	}

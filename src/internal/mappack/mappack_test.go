@@ -759,6 +759,13 @@ func TestExtractMapPacks(t *testing.T) {
 	if len(maps) != 1 || maps[0].Map != "de_dust2" {
 		t.Fatalf("maps = %+v", maps)
 	}
+	// The pack record is the extraction's output: no meta.json (or any other JSON) is written.
+	if _, err := os.Stat(filepath.Join(out, "de_dust2", "meta.json")); !os.IsNotExist(err) {
+		t.Errorf("meta.json written by extraction (stat err = %v), want the record delivered instead", err)
+	}
+	if maps[0].Record.Pack.Map != "de_dust2" || maps[0].Record.Pack.Radar == "" || maps[0].Record.Pack.Sites == "" {
+		t.Errorf("pack record = %+v, want the de_dust2 manifest fields", maps[0].Record.Pack)
+	}
 
 	// PNG decodes at radarUpscale × the logical size (the source vtex
 	// has no larger mip, so the writer resamples for zoom quality).
@@ -862,11 +869,8 @@ func TestExtractMapPacks(t *testing.T) {
 		t.Errorf("B channel spans only %d/255 across the image (want ≥40) — output looks blank/flat", maxB-minB)
 	}
 
-	// meta.json has transform + markers.
-	metaRaw, err := os.ReadFile(filepath.Join(out, "de_dust2", "meta.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	// The served manifest has transform + markers.
+	metaRaw := manifestOf(t, maps, "de_dust2")
 	var meta packMeta
 	if err := json.Unmarshal(metaRaw, &meta); err != nil {
 		t.Fatal(err)
@@ -978,10 +982,7 @@ func TestExtractMapPacksLayers(t *testing.T) {
 		}
 	}
 
-	metaRaw, err := os.ReadFile(filepath.Join(out, "de_dust2", "meta.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	metaRaw := manifestOf(t, maps, "de_dust2")
 	var meta packMeta
 	if err := json.Unmarshal(metaRaw, &meta); err != nil {
 		t.Fatal(err)

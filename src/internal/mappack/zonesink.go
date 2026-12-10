@@ -1,33 +1,13 @@
 package mappack
 
 import (
-	"encoding/json"
-	"fmt"
 	"math"
-	"os"
-	"path/filepath"
-	"sync"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
 )
 
-// PackPlace is one zone as a map pack's meta.json records it (packPlace, exported for the
-// composition root that turns packs into zone sets).
+// PackPlace is one zone as a map pack's manifest records it (packPlace, exported for the tests).
 type PackPlace = packPlace
-
-// ReadPackPlaces returns the zones a pack directory's meta.json records, in lump order. A pack
-// without zones returns none; a missing or unreadable meta.json is an error.
-func ReadPackPlaces(packDir string) ([]PackPlace, error) {
-	raw, err := os.ReadFile(filepath.Join(packDir, packMetaJSON))
-	if err != nil {
-		return nil, err
-	}
-	var meta packMeta
-	if err := json.Unmarshal(raw, &meta); err != nil {
-		return nil, fmt.Errorf("meta.json: %w", err)
-	}
-	return meta.Places, nil
-}
 
 // ZonesFromPlaces converts a pack's zones to zone set zones (the extracted set of models.ZoneSet):
 //   - polygon is the footprint (the convex XY outline, counter-clockwise);
@@ -71,33 +51,3 @@ func ZonesFromPlaces(places []PackPlace) (zones []models.Zone, skipped int) {
 }
 
 func finiteFloat(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }
-
-// zoneSetSinkMu and zoneSetSink hold the registered zone set sink (the store writer). The
-// composition root registers it (zoneSetSink in the main package, like the equipment price
-// sink); extraction hands each map's zones to it through DeliverZoneSet.
-var (
-	zoneSetSinkMu sync.Mutex
-	zoneSetSink   func(mapName string, zones []models.Zone) error
-)
-
-// SetZoneSetSink registers the zone set sink and returns the previous one (nil when none).
-func SetZoneSetSink(fn func(mapName string, zones []models.Zone) error) func(mapName string, zones []models.Zone) error {
-	zoneSetSinkMu.Lock()
-	defer zoneSetSinkMu.Unlock()
-	prev := zoneSetSink
-	zoneSetSink = fn
-	return prev
-}
-
-// DeliverZoneSet hands one map's extracted zones to the registered sink. With no sink registered
-// nothing is written and no error is returned (zone sets are an optional store: tests and the
-// headless tools run without one).
-func DeliverZoneSet(mapName string, zones []models.Zone) error {
-	zoneSetSinkMu.Lock()
-	sink := zoneSetSink
-	zoneSetSinkMu.Unlock()
-	if sink == nil {
-		return nil
-	}
-	return sink(mapName, zones)
-}

@@ -8,9 +8,8 @@ import (
 	"path/filepath"
 )
 
-// WeaponDataFile is the weapon-data file name inside RootDir. It is written
-// by the in-app CS2 extractor (mappack.ExtractWeaponData) and read by
-// analytics; it is never committed (Valve IP stays local).
+// WeaponDataFile is the legacy weapon-data file name inside RootDir. Extraction no longer
+// writes it (the weapons table holds the data); the startup import reads it once and removes it.
 const WeaponDataFile = "weapons.json"
 
 // WeaponStats is one concrete weapon's movement numbers as read from the CS2
@@ -32,8 +31,8 @@ func (e *MissingWeaponDataError) Error() string {
 	return fmt.Sprintf("weapon data not found at %s (run the CS2 data extraction)", e.Path)
 }
 
-// WeaponDataPath returns the weapons.json path under RootDir. It does not
-// create the directory.
+// WeaponDataPath returns the legacy weapons.json path under RootDir (read by the startup import).
+// It does not create the directory.
 func WeaponDataPath() string {
 	return filepath.Join(RootDir(), WeaponDataFile)
 }

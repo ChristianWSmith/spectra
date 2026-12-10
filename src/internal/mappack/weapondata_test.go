@@ -3,7 +3,6 @@ package mappack
 import (
 	"errors"
 	"math"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -74,7 +73,7 @@ func TestLoadWeaponDataMissingFile(t *testing.T) {
 }
 
 // TestReadWeaponStatsRealInstall decodes the real scripts/weapons.vdata_c,
-// writes weapons.json, and loads it back. Skipped without a CS2 install.
+// and delivers it to the weapon stats sink. Skipped without a CS2 install.
 // A no-op price sink is registered because the job always delivers its
 // decoded prices (an unwired sink is a failure) — the price assertions live
 // in TestEquipmentPricesRealInstall.
@@ -84,20 +83,20 @@ func TestReadWeaponStatsRealInstall(t *testing.T) {
 		t.Skip("no local CS2 install found")
 	}
 	noopPriceSink(t)
-	out := filepath.Join(t.TempDir(), data.WeaponDataFile)
-	n, err := ExtractWeaponData(cs2, out)
+	delivered := captureWeaponStats(t)
+	n, err := ExtractWeaponData(cs2)
 	if err != nil {
 		t.Fatalf("extract weapon data: %v", err)
 	}
 	if n < 60 {
 		t.Errorf("only %d weapons, want >= 60", n)
 	}
-	got, err := data.LoadWeaponData(out)
-	if err != nil {
-		t.Fatalf("load: %v", err)
+	if len(*delivered) != 1 {
+		t.Fatalf("weapon stats deliveries = %d, want exactly 1", len(*delivered))
 	}
+	got := (*delivered)[0]
 	if len(got) != n {
-		t.Errorf("loaded %d weapons, wrote %d", len(got), n)
+		t.Errorf("delivered %d weapons, reported %d", len(got), n)
 	}
 	// Values from the decoded install: ak47 run speed 215 and move
 	// inaccuracy 0.17506; awp unscoped run speed 200 (scoped is 100).
@@ -122,13 +121,6 @@ func TestReadWeaponStatsRealInstall(t *testing.T) {
 	if _, ok := got["weapon_base"]; ok {
 		t.Error("abstract weapon_base present")
 	}
-	raw, err := os.ReadFile(out)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(raw), `"max_run_speed"`) || !strings.Contains(string(raw), `"move_inaccuracy"`) {
-		t.Errorf("weapons.json field names unexpected: %.200s", raw)
-	}
 }
 
 // TestExtractWeaponDataHoldsSharedToken pins that the weapon job takes the
@@ -141,7 +133,7 @@ func TestExtractWeaponDataHoldsSharedToken(t *testing.T) {
 	t.Cleanup(func() { sharedJobHook = prev })
 
 	b := budget.New(1)
-	_, err := ExtractWeaponData(filepath.Join(t.TempDir(), "no-cs2"), filepath.Join(t.TempDir(), "weapons.json"), WithBudget(b))
+	_, err := ExtractWeaponData(filepath.Join(t.TempDir(), "no-cs2"), WithBudget(b))
 	if err == nil {
 		t.Fatal("want an error for a missing install")
 	}

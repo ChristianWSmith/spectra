@@ -1,17 +1,15 @@
 package main
 
 import (
-	"os"
-	"path/filepath"
-	"strings"
 	"sync"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/services/kvstore"
 
+	"github.com/ChristianWSmith/spectra/internal/store"
+
 	"github.com/ChristianWSmith/spectra/internal/budget"
-	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/mappack"
 )
 
@@ -125,6 +123,9 @@ func throttledStage(window time.Duration, emit func(AssetProgressEvent), family,
 type MapPackService struct {
 	app *application.App
 	kvs *kvstore.KVStoreService
+	// st is the store the extracted pack rows and weapon data are read from
+	// (the completeness gate). Main wires it in.
+	st *store.Store
 	// budget is the machine-wide work-token pool (internal/budget) each
 	// per-map pool job draws ONE token from (mappack.WithBudget). Main
 	// wires ONE shared budget in — hand-wired like every other service
@@ -156,12 +157,12 @@ type MapPackStatus struct {
 	// every supported map. "Map data" is complete only with both Maps and
 	// Shapes present.
 	Shapes bool `json:"shapes"`
-	// Weapons is true when weapons.json (the weapon stats the analytics
-	// read) is in the data dir AND parses. It is written by the weapons step
+	// Weapons is true when the weapons table (the weapon stats the analytics
+	// read) holds the CS2 weapon data. It is written by the weapons step
 	// of the extraction, so it gates the same required screen as the other kinds.
 	Weapons bool `json:"weapons"`
 	// Packs is true when every supported map has its complete map pack
-	// (meta.json and radar.png). Icons and Sounds are true when the full
+	// (its map_packs row and radar.png). Icons and Sounds are true when the full
 	// icon and sound tables are on disk. Each is the same predicate
 	// assetgate.go uses for the one completeness answer.
 	Packs  bool `json:"packs"`
@@ -184,12 +185,12 @@ type MapPackStatus struct {
 func (s *MapPackService) GetMapPackStatus() MapPackStatus {
 	manual, _ := s.kvs.Get(prefsMapPackCS2PathKey).(string)
 	path := mappack.FindCS2(manual)
-	c := checkAssets()
+	c := checkAssets(s.st)
 	return MapPackStatus{
 		Found:              path != "",
 		Path:               path,
 		Manual:             manual != "" && path != "",
-		Maps:               extractedMaps(data.MapsDir()),
+		Maps:               extractedMaps(s.st),
 		Shapes:             c.Shapes,
 		Weapons:            c.Weapons,
 		Packs:              c.Packs,
@@ -320,20 +321,14 @@ func (s *MapPackService) ChooseCS2Dir() string {
 	return dir
 }
 
-// extractedMaps lists subdirectories of dir that contain a meta.json.
-func extractedMaps(dir string) []string {
-	entries, err := os.ReadDir(dir)
+// extractedMaps lists the maps that have an extracted pack row, sorted by name.
+func extractedMaps(st *store.Store) []string {
+	if st == nil {
+		return nil
+	}
+	names, err := st.MapPackNames()
 	if err != nil {
 		return nil
 	}
-	var out []string
-	for _, e := range entries {
-		if !e.IsDir() || strings.ContainsAny(e.Name(), "/\\") {
-			continue
-		}
-		if _, err := os.Stat(filepath.Join(dir, e.Name(), "meta.json")); err == nil {
-			out = append(out, e.Name())
-		}
-	}
-	return out
+	return names
 }

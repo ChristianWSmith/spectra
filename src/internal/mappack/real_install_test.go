@@ -44,10 +44,7 @@ func TestExtractRealCS2Install(t *testing.T) {
 	// meta.json still declares the LOGICAL 1024×1024 (world mapping) and
 	// carries the transform.
 	probe := filepath.Join(out, "de_mirage")
-	metaRaw, err := os.ReadFile(filepath.Join(probe, "meta.json"))
-	if err != nil {
-		t.Fatalf("de_mirage pack missing: %v", err)
-	}
+	metaRaw := manifestOf(t, maps, "de_mirage")
 	var meta packMeta
 	if err := json.Unmarshal(metaRaw, &meta); err != nil {
 		t.Fatalf("de_mirage meta.json: %v", err)
@@ -185,13 +182,11 @@ func TestExtractRealCS2Places(t *testing.T) {
 		t.Skip("no local CS2 install found")
 	}
 	out := t.TempDir()
-	if _, _, _, err := ExtractMapPacksAndGeometry(cs2Dir, out); err != nil {
+	maps, _, _, err := ExtractMapPacksAndGeometry(cs2Dir, out)
+	if err != nil {
 		t.Fatalf("extract: %v", err)
 	}
-	raw, err := os.ReadFile(filepath.Join(out, "de_mirage", "meta.json"))
-	if err != nil {
-		t.Fatalf("de_mirage pack missing: %v", err)
-	}
+	raw := manifestOf(t, maps, "de_mirage")
 	var meta packMeta
 	if err := json.Unmarshal(raw, &meta); err != nil {
 		t.Fatalf("de_mirage meta.json: %v", err)
@@ -222,7 +217,8 @@ func TestExtractRealCS2PlacesOtherMaps(t *testing.T) {
 		t.Skip("no local CS2 install found")
 	}
 	out := t.TempDir()
-	if _, _, _, err := ExtractMapPacksAndGeometry(cs2Dir, out); err != nil {
+	maps, _, _, err := ExtractMapPacksAndGeometry(cs2Dir, out)
+	if err != nil {
 		t.Fatalf("extract: %v", err)
 	}
 	wantCount := map[string]int{"de_mirage": 23, "de_dust2": 43, "de_inferno": 46}
@@ -232,10 +228,7 @@ func TestExtractRealCS2PlacesOtherMaps(t *testing.T) {
 		"de_inferno": {"BombsiteB": "Bombsite B"},
 	}
 	for _, mapName := range []string{"de_mirage", "de_dust2", "de_inferno"} {
-		raw, err := os.ReadFile(filepath.Join(out, mapName, "meta.json"))
-		if err != nil {
-			t.Fatalf("%s pack missing: %v", mapName, err)
-		}
+		raw := manifestOf(t, maps, mapName)
 		var meta packMeta
 		if err := json.Unmarshal(raw, &meta); err != nil {
 			t.Fatalf("%s meta.json: %v", mapName, err)

@@ -5,7 +5,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/mappack"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
@@ -58,8 +57,9 @@ func TestExtractionDeliversPricesWithoutImport(t *testing.T) {
 
 	// Extract → the table fills. This is the whole fix in one line: no
 	// import, no backfill, no price file.
-	out := filepath.Join(t.TempDir(), data.WeaponDataFile)
-	if _, err := mappack.ExtractWeaponData(cs2, out); err != nil {
+	weapons := mappack.SetWeaponStatsSink(weaponStatsSink(st))
+	t.Cleanup(func() { mappack.SetWeaponStatsSink(weapons) })
+	if _, err := mappack.ExtractWeaponData(cs2); err != nil {
 		t.Fatalf("ExtractWeaponData: %v", err)
 	}
 	if len(delivered) != 1 {

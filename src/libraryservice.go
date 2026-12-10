@@ -59,7 +59,7 @@ func (s *LibraryService) ImportDialog() []string {
 // that already has a non-terminal job is MERGED into it — the existing
 // id comes back, no duplicate job (see library.Importer.Enqueue).
 func (s *LibraryService) ImportPaths(paths []string) ([]int64, error) {
-	if ok, missing := assetsReady(); !ok {
+	if ok, missing := assetsReady(s.st); !ok {
 		return nil, fmt.Errorf("read the CS2 data before importing (missing: %s)", strings.Join(missing, ", "))
 	}
 	return s.imp.Enqueue(paths), nil
@@ -419,16 +419,20 @@ func (s *LibraryService) GetContentNotices(id int64) ([]models.ContentNotice, er
 	if err != nil {
 		return nil, err
 	}
-	// The firearm check reads the extracted weapons.json itself, not the
-	// weapons table: that table is rewritten only by an import, so a re-read
-	// of the CS2 data would not clear a notice until the next import.
-	stats, statsErr := data.LoadWeaponData(data.WeaponDataPath())
-	mapSupported := func(name string) bool { return mapPackOnDisk(name) || s.mapOffered(name) }
-	return models.EvaluateContent(facts, func(k string) bool {
-		_, ok := stats[k]
-		return statsErr == nil && ok
-	},
-		mapSupported, mapPackOnDisk), nil
+	// The firearm check reads the weapons table, which extraction writes
+	// directly: a re-read of the CS2 data clears a notice at once.
+	known := map[string]bool{}
+	wErr := error(nil)
+	if s.st != nil {
+		var weapons []store.WeaponFact
+		weapons, wErr = s.st.WeaponFacts()
+		for _, w := range weapons {
+			known[w.Key] = true
+		}
+	}
+	hasWeapon := func(k string) bool { return wErr == nil && known[k] }
+	mapSupported := func(name string) bool { return s.mapPackOnDisk(name) || s.mapOffered(name) }
+	return models.EvaluateContent(facts, hasWeapon, mapSupported, s.mapPackOnDisk), nil
 }
 
 // mapOffered reports whether the CS2 install offers the named map (the probe:
@@ -554,9 +558,11 @@ func (s *LibraryService) GetGenericEvents(id int64, name string, round int, limi
 	return rows, nil
 }
 
-// mapPackOnDisk reports whether a map's extracted pack is in the data dir
-// (the same meta.json the replay reads through data.MapsDir).
-func mapPackOnDisk(name string) bool {
-	_, err := os.Stat(filepath.Join(data.MapsDir(), name, "meta.json"))
-	return err == nil
+// mapPackOnDisk reports whether a map has an extracted pack (its map_packs row).
+func (s *LibraryService) mapPackOnDisk(name string) bool {
+	if s.st == nil {
+		return false
+	}
+	ok, err := s.st.HasMapPack(name)
+	return err == nil && ok
 }

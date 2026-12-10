@@ -28,7 +28,7 @@ const stagingPrefix = "staging-"
 const prevDirName = "prev"
 
 // extractUnit is one output location a run replaces as a whole: a family
-// directory (maps, render, icons, sounds) or the weapons.json file.
+// directory (maps, render, icons, sounds).
 type extractUnit int
 
 const (
@@ -36,11 +36,10 @@ const (
 	unitRender
 	unitIcons
 	unitSounds
-	unitWeapons
 )
 
 // allUnits is every unit, in promote order.
-var allUnits = []extractUnit{unitMaps, unitRender, unitIcons, unitSounds, unitWeapons}
+var allUnits = []extractUnit{unitMaps, unitRender, unitIcons, unitSounds}
 
 // name is the unit's entry name under a data root (the same layout
 // data.MapsDir and friends use).
@@ -52,31 +51,25 @@ func (u extractUnit) name() string {
 		return "render"
 	case unitIcons:
 		return "icons"
-	case unitSounds:
-		return "sounds"
 	default:
-		return data.WeaponDataFile
+		return "sounds"
 	}
 }
-
-// isDir reports whether the unit is a family directory (not a file).
-func (u extractUnit) isDir() bool { return u != unitWeapons }
 
 // extractDirs is the location of every unit under one root. The live set is
 // the data root; the staged set is the same layout under a staging root. The
 // steps write only to the staged set.
 type extractDirs struct {
-	Maps, Render, Icons, Sounds, Weapons string
+	Maps, Render, Icons, Sounds string
 }
 
 // dirsUnder returns the extractDirs layout rooted at root.
 func dirsUnder(root string) extractDirs {
 	return extractDirs{
-		Maps:    filepath.Join(root, unitMaps.name()),
-		Render:  filepath.Join(root, unitRender.name()),
-		Icons:   filepath.Join(root, unitIcons.name()),
-		Sounds:  filepath.Join(root, unitSounds.name()),
-		Weapons: filepath.Join(root, unitWeapons.name()),
+		Maps:   filepath.Join(root, unitMaps.name()),
+		Render: filepath.Join(root, unitRender.name()),
+		Icons:  filepath.Join(root, unitIcons.name()),
+		Sounds: filepath.Join(root, unitSounds.name()),
 	}
 }
 
@@ -89,10 +82,8 @@ func (d extractDirs) of(u extractUnit) string {
 		return d.Render
 	case unitIcons:
 		return d.Icons
-	case unitSounds:
-		return d.Sounds
 	default:
-		return d.Weapons
+		return d.Sounds
 	}
 }
 
@@ -122,9 +113,6 @@ func beginStagingRun() (*stagingRun, error) {
 	root := filepath.Join(base, fmt.Sprintf("%s%d-%d", stagingPrefix, os.Getpid(), time.Now().UnixNano()))
 	run := &stagingRun{root: root, staged: dirsUnder(root), live: dirsUnder(base)}
 	for _, u := range allUnits {
-		if !u.isDir() {
-			continue
-		}
 		if err := os.MkdirAll(run.staged.of(u), 0o755); err != nil {
 			run.end()
 			return nil, fmt.Errorf("extract: staging %s: %w", u.name(), err)
@@ -150,9 +138,6 @@ func (r *stagingRun) end() {
 // mappack.IsMapName; other live entries (such as a leftover absent.txt) are not carried.
 func (r *stagingRun) carryOver(units ...extractUnit) error {
 	for _, u := range units {
-		if !u.isDir() {
-			continue
-		}
 		if err := carryMapGroups(r.live.of(u), r.staged.of(u), mapGroupKey(u)); err != nil {
 			return fmt.Errorf("carry over %s: %w", u.name(), err)
 		}

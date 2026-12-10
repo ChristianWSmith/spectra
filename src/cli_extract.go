@@ -41,10 +41,12 @@ func runExtract(cs2Dir string, maps []string) {
 		log.Fatal(err)
 	}
 	prevSink := mappack.SetEquipmentPriceSink(equipmentPriceSink(st))
-	prevZones := mappack.SetZoneSetSink(zoneSetSink(st))
+	prevPacks := mappack.SetMapPackSink(mapPackSink(st))
+	prevWeapons := mappack.SetWeaponStatsSink(weaponStatsSink(st))
 	defer func() {
 		mappack.SetEquipmentPriceSink(prevSink)
-		mappack.SetZoneSetSink(prevZones)
+		mappack.SetMapPackSink(prevPacks)
+		mappack.SetWeaponStatsSink(prevWeapons)
 		_ = st.Close()
 	}()
 	fmt.Printf("extract: CS2 install %s\n", cs2Dir)
@@ -75,7 +77,7 @@ func runExtract(cs2Dir string, maps []string) {
 	if rep.Failed(stepNameWeapons) {
 		os.Exit(1)
 	}
-	if ok, missing := assetsReady(); !ok {
+	if ok, missing := assetsReady(st); !ok {
 		fmt.Fprintf(os.Stderr, "extract: incomplete, missing: %v\n", missing)
 		os.Exit(1)
 	}
