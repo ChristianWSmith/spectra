@@ -31,6 +31,9 @@
   let { spectra, context, embedded = false, profile = false, map = false } = $props();
 
 
+  // svelte-ignore state_referenced_locally (intentional seed — the surface is
+  // fixed at mount: the Map tab's pick restores under its own key and is
+  // written back by the effect below, never re-keyed while mounted)
   const repSeed = seed(map ? 'reports:map' : 'reports', { tplId: '', steamId: '' });
 
   // The shared model the panels read and write.

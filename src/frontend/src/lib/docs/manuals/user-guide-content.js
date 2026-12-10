@@ -504,8 +504,8 @@ The **Reports** tab makes the **Career report** for this player. See **Reports**
 map as a square tile, four to a row, with the last row centred: its logo when Spectra has extracted it from your CS2
 install (the name alone when it has not), its name, and its match and round counts.
 
-A map page opens with a back button to the list, then the map's logo and name, and four tabs: **Overview**, **XvY**,
-**Heatmaps** and **Reports**. Every statistic on the page pools the ready matches on that map across your library, and each card shows
+A map page opens with a back button to the list, then the map's logo and name, and tabs:
+**Overview**, **XvY**, **Heatmaps** and **Reports**. Every statistic on the page pools the ready matches on that map across your library, and each card shows
 the rounds (or plants) it is drawn from beside its value. A percent ring draws its share on the 0 to 100 scale, and the
 CT and T rings are coloured in the CT and T colours.
 

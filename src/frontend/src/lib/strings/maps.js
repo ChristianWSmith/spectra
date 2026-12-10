@@ -19,7 +19,7 @@ export const maps = {
   matchesMany: '{n} matches',
   roundsOne: '1 round',
   roundsMany: '{n} rounds',
-  // The map page's tabs (the map-view builtin): Overview · Economy · XvY · Heatmaps · Reports.
+  // The map page's tabs (the map-view builtin): the label of each tab, in view order.
   tabOverview: 'Overview',
   tabXvy: 'XvY',
   tabHeatmaps: 'Heatmaps',
