@@ -16,4 +16,9 @@ export const maps = {
   panelTitle: 'Map statistics',
   panelPending: 'Map statistics arrive in a later phase.',
   panelNoMap: 'No map is selected.',
+  // Per-row counts in the directory. Plural forms by count (1 is the singular).
+  matchesOne: '1 match',
+  matchesMany: '{n} matches',
+  roundsOne: '1 round',
+  roundsMany: '{n} rounds',
 };

@@ -9,7 +9,6 @@ import (
 
 	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/mappack"
-	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
@@ -161,7 +160,11 @@ func libraryMapNames(st *store.Store) func() []string {
 		}
 		set := map[string]bool{}
 		for _, r := range rows {
-			set[models.MapID(r.Map)] = true
+			name := r.Map
+			if i := strings.LastIndex(name, "/"); i >= 0 {
+				name = name[i+1:]
+			}
+			set[name] = true
 		}
 		return sortedKeys(set)
 	}
