@@ -1,4 +1,4 @@
-package zoneoracle
+package zones
 
 import (
 	"encoding/json"

@@ -169,6 +169,7 @@ func main() {
 	// The metric value read gate: a read computes what it asks for that is
 	// missing or behind (metrics.InstallReadGate, LAZY-METRICS-PLAN.md phase 1).
 	readGate := metrics.InstallReadGate(st)
+	wireZoneLinkRefresh(st)
 
 	svc := &AppService{kvs: kvs}
 
@@ -427,6 +428,19 @@ func initialURL(hash string) string {
 	return "/" + hash
 }
 
+// wireZoneLinkRefresh installs the zone-event linkage updater: a read that
+// reaches event_zones (the metric read path, through store.RefreshZoneLinks)
+// re-links a match whose linkage is missing or whose zone set has moved on, and
+// serves the fresh rows — the owner's ruling that a request for the zone of an
+// event updates a stale linkage. It sits behind the store's seam so
+// internal/metrics never imports internal/analytics.
+func wireZoneLinkRefresh(st *store.Store) {
+	st.SetZoneLinkRefresh(func(matchID int64) error {
+		_, err := analytics.EnsureZoneLinks(st, matchID)
+		return err
+	})
+}
+
 // runImport drives one import headlessly: enqueue, poll the job until it
 // terminates, print the outcome, exit non-zero on failure. No window, no
 // updater, no events (Emit nil).
@@ -442,6 +456,7 @@ func runImport(path string) {
 	// The metric value read gate: a read computes what it asks for that is
 	// missing or behind (metrics.InstallReadGate, LAZY-METRICS-PLAN.md phase 1).
 	metrics.InstallReadGate(st)
+	wireZoneLinkRefresh(st)
 
 	// Same prefs as the GUI, loaded straight (no window, no service
 	// registration): the headless import honors copy_on_import and

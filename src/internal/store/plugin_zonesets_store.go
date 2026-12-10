@@ -84,6 +84,30 @@ func (s *Store) ReplacePluginZoneSets(pluginID string, sets []models.ZoneSet) er
 	if err := rows.Close(); err != nil {
 		return fmt.Errorf("couldn't save the plugin's zone sets: %w", err)
 	}
+	// Every map the bundle can change — the maps its sets are on now and the maps
+	// the new bundle puts them on — captured before the write (zoneSetChanged's contract).
+	maps := map[string]string{}
+	capture := func(mapName string) error {
+		if _, seen := maps[mapName]; seen {
+			return nil
+		}
+		h, err := effectiveZoneSetHash(tx, mapName)
+		if err != nil {
+			return err
+		}
+		maps[mapName] = h
+		return nil
+	}
+	for _, o := range held {
+		if err := capture(o.mapName); err != nil {
+			return err
+		}
+	}
+	for _, v := range valid {
+		if err := capture(v.Map); err != nil {
+			return err
+		}
+	}
 
 	// Stale sets go first, so a name freed by a drop or a map move is free for its new set.
 	for name, o := range held {
@@ -119,14 +143,63 @@ func (s *Store) ReplacePluginZoneSets(pluginID string, sets []models.ZoneSet) er
 			return err
 		}
 	}
+	for mapName, before := range maps {
+		if err := zoneSetChanged(tx, mapName, before); err != nil {
+			return err
+		}
+	}
 	return tx.Commit()
 }
 
 // DeletePluginZoneSets removes every zone set a plugin supplied (its disable and its remove). The
 // maps that selected one fall back to their extracted set (the selection cascades).
 func (s *Store) DeletePluginZoneSets(pluginID string) error {
-	if _, err := s.db.Exec(`DELETE FROM zone_sets WHERE origin = 'plugin' AND plugin_id = ?`, scrub(pluginID)); err != nil {
+	tx, err := s.db.Begin()
+	if err != nil {
 		return fmt.Errorf("couldn't remove the plugin's zone sets: %w", err)
 	}
-	return nil
+	defer func() { _ = tx.Rollback() }()
+	maps, err := pluginZoneSetMaps(tx, pluginID)
+	if err != nil {
+		return err
+	}
+	before := map[string]string{}
+	for _, mapName := range maps {
+		h, err := effectiveZoneSetHash(tx, mapName)
+		if err != nil {
+			return err
+		}
+		before[mapName] = h
+	}
+	if _, err := tx.Exec(`DELETE FROM zone_sets WHERE origin = 'plugin' AND plugin_id = ?`, scrub(pluginID)); err != nil {
+		return fmt.Errorf("couldn't remove the plugin's zone sets: %w", err)
+	}
+	for _, mapName := range maps {
+		if err := zoneSetChanged(tx, mapName, before[mapName]); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// pluginZoneSetMaps lists the distinct maps a plugin's zone sets sit on, read inside the
+// caller's transaction before the sets go.
+func pluginZoneSetMaps(q zoneQueryer, pluginID string) ([]string, error) {
+	rows, err := q.Query(`SELECT DISTINCT map FROM zone_sets WHERE origin = 'plugin' AND plugin_id = ?`, scrub(pluginID))
+	if err != nil {
+		return nil, fmt.Errorf("couldn't remove the plugin's zone sets: %w", err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var m string
+		if err := rows.Scan(&m); err != nil {
+			return nil, fmt.Errorf("couldn't remove the plugin's zone sets: %w", err)
+		}
+		out = append(out, m)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("couldn't remove the plugin's zone sets: %w", err)
+	}
+	return out, nil
 }

@@ -38,6 +38,7 @@ var tableNotes = map[string]string{
 	"kill_tags":             "detected kill tags (opening/trade/traded/untraded) between two players",
 	"utility_events":        "grenade throws/detonations: damage, flash ms, site",
 	"grenade_links":         "the throw → detonation link per grenade (throw_seq, det_seq: events.seq of each side), from the projectile entity id both carry; written by analyze",
+	"event_zones":           "which zone each stored event and grenade row sits in, resolved against the map's active zone set when the match was analyzed: src names the table seq points into (event = events.seq, utility = utility_events.seq), role the party (attacker/victim, throw/det); zone is NULL when it is honestly unknown",
 	"match_trade_opps":      "per-match stored trade counts per player (opps = trade opportunities, attempts, traded = own deaths avenged, mate_deaths = own deaths with a teammate alive) — written by analytics.Compute under the match's rule version",
 	"death_positions":       "the death-tick positions: the victim (alive 0) at each death and every living participant at that tick (x, y, z NULL when unknown) — the trade-opportunity input",
 	"player_career":         "cross-match career rollup per SteamID64 (rebuilt after imports)",
@@ -49,6 +50,7 @@ var tableNotes = map[string]string{
 	// M4 communications.
 	"floor_spots":             "floors players have stood on, per map: one row per floor with a place on it (world position) and the match that first showed it; the replay's above and below marks come from these, and they stay when the match is deleted",
 	"floor_scans":             "which extracted floor data each match was last checked against to find floor_spots: one row per match",
+	"zone_scans":              "which zone set each match's zone-event linkages were last resolved against: one row per match; a zone-set change drops the rows whose hash no longer matches, so the next read re-links them",
 	"zone_sets":               "named zone sets, one map each: origin extracted (the game's zones, replaced by re-extraction), user (yours) or plugin; a set name is unique across all sets",
 	"zone_set_zones":          "the zones of a zone set in position order: outline polygon, height bounds, hull planes (extracted) and centre",
 	"zone_set_overrides":      "extracted zone sets the user has edited in place: one row per edited set; its zones replace the shipped ones; restore to default deletes the row",

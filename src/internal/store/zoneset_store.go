@@ -1,7 +1,9 @@
 package store
 
 import (
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -284,6 +286,29 @@ func (s *Store) SaveUserZoneSet(set models.ZoneSet) (models.ZoneSet, error) {
 		return models.ZoneSet{}, fmt.Errorf("couldn't save the zone set: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	// The maps whose effective zone set this save can change, captured BEFORE the
+	// write (zoneSetChanged's contract): the set's own map, and — a zone-less set
+	// may move maps, and a map may still be selecting it — the map it was on.
+	before := map[string]string{}
+	capture := func(mapName string) error {
+		h, err := effectiveZoneSetHash(tx, mapName)
+		if err != nil {
+			return err
+		}
+		before[mapName] = h
+		return nil
+	}
+	commit := func() error {
+		for mapName, h := range before {
+			if err := zoneSetChanged(tx, mapName, h); err != nil {
+				return err
+			}
+		}
+		return tx.Commit()
+	}
+	if err := capture(set.Map); err != nil {
+		return models.ZoneSet{}, fmt.Errorf("couldn't save the zone set: %w", err)
+	}
 	now := time.Now()
 	if set.ID == 0 {
 		if err := checkNameFree(tx, set.Name, 0); err != nil {
@@ -303,9 +328,12 @@ func (s *Store) SaveUserZoneSet(set models.ZoneSet) (models.ZoneSet, error) {
 		if existing.origin != "user" && existing.origin != "extracted" {
 			return models.ZoneSet{}, ErrZoneSetReadOnly
 		}
-		// A set stays on its map once it has zones (they are drawn for that map); a user set with no
-		// zones may move to another map.
 		if existing.mapName != set.Map {
+			if err := capture(existing.mapName); err != nil {
+				return models.ZoneSet{}, fmt.Errorf("couldn't save the zone set: %w", err)
+			}
+			// A set stays on its map once it has zones (they are drawn for that map); a user set with no
+			// zones may move to another map.
 			var n int
 			if err := tx.QueryRow(`SELECT COUNT(*) FROM zone_set_zones WHERE set_id = ?`, set.ID).Scan(&n); err != nil {
 				return models.ZoneSet{}, fmt.Errorf("couldn't save the zone set: %w", err)
@@ -321,7 +349,7 @@ func (s *Store) SaveUserZoneSet(set models.ZoneSet) (models.ZoneSet, error) {
 			if err := writeOverride(tx, set.ID, set.Zones); err != nil {
 				return models.ZoneSet{}, err
 			}
-			if err := tx.Commit(); err != nil {
+			if err := commit(); err != nil {
 				return models.ZoneSet{}, fmt.Errorf("couldn't save the zone set: %w", err)
 			}
 			return s.GetZoneSet(set.ID)
@@ -336,7 +364,7 @@ func (s *Store) SaveUserZoneSet(set models.ZoneSet) (models.ZoneSet, error) {
 	if err := replaceZones(tx, set.ID, set.Zones); err != nil {
 		return models.ZoneSet{}, err
 	}
-	if err := tx.Commit(); err != nil {
+	if err := commit(); err != nil {
 		return models.ZoneSet{}, fmt.Errorf("couldn't save the zone set: %w", err)
 	}
 	return s.GetZoneSet(set.ID)
@@ -372,12 +400,19 @@ func (s *Store) RestoreExtractedZoneSet(id int64) error {
 	if existing.origin != "extracted" {
 		return ErrZoneSetNotExtracted
 	}
+	before, err := effectiveZoneSetHash(tx, existing.mapName)
+	if err != nil {
+		return err
+	}
 	res, err := tx.Exec(`DELETE FROM zone_set_overrides WHERE set_id = ?`, id)
 	if err != nil {
 		return fmt.Errorf("couldn't restore the zone set: %w", err)
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrZoneSetNotEdited
+	}
+	if err := zoneSetChanged(tx, existing.mapName, before); err != nil {
+		return err
 	}
 	return tx.Commit()
 }
@@ -411,8 +446,17 @@ func (s *Store) DeleteZoneSet(id int64) error {
 	if existing.origin != "user" {
 		return ErrZoneSetReadOnly
 	}
+	before, err := effectiveZoneSetHash(tx, existing.mapName)
+	if err != nil {
+		return err
+	}
 	if _, err := tx.Exec(`DELETE FROM zone_sets WHERE id = ?`, id); err != nil {
 		return fmt.Errorf("couldn't delete the zone set: %w", err)
+	}
+	// The selection naming it goes with it (ON DELETE CASCADE), so the map falls
+	// back to its extracted set — that map's effective set is what changed.
+	if err := zoneSetChanged(tx, existing.mapName, before); err != nil {
+		return err
 	}
 	return tx.Commit()
 }
@@ -445,9 +489,15 @@ func (s *Store) UpsertExtractedZoneSet(mapName string, zones []models.Zone) (int
 // upsertExtractedZoneSetTx is UpsertExtractedZoneSet inside the caller's transaction (the
 // extraction batch). The map's name is checked by the caller.
 func upsertExtractedZoneSetTx(tx *sql.Tx, mapName string, zones []models.Zone) (int64, error) {
+	// Captured before the shipped zones are replaced (zoneSetChanged's contract): a
+	// re-extraction that writes the same zones changes nothing and marks nothing behind.
+	before, err := effectiveZoneSetHash(tx, mapName)
+	if err != nil {
+		return 0, err
+	}
 	now := time.Now()
 	var id int64
-	err := tx.QueryRow(`SELECT id FROM zone_sets WHERE map = ? AND origin = 'extracted'`, mapName).Scan(&id)
+	err = tx.QueryRow(`SELECT id FROM zone_sets WHERE map = ? AND origin = 'extracted'`, mapName).Scan(&id)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		name, err := freeExtractedName(tx, mapName, 0)
@@ -474,6 +524,9 @@ func upsertExtractedZoneSetTx(tx *sql.Tx, mapName string, zones []models.Zone) (
 	}
 	// The shipped zones are replaced; an override (an edit of this set) is left alone.
 	if err := replaceZones(tx, id, zones); err != nil {
+		return 0, err
+	}
+	if err := zoneSetChanged(tx, mapName, before); err != nil {
 		return 0, err
 	}
 	return id, nil
@@ -513,40 +566,170 @@ func (s *Store) SetActiveZoneSet(mapName string, id int64) error {
 	if existing.mapName != mapName {
 		return fmt.Errorf("the zone set %q is for %s, not %s", existing.name, existing.mapName, mapName)
 	}
+	before, err := effectiveZoneSetHash(tx, mapName)
+	if err != nil {
+		return err
+	}
 	if _, err := tx.Exec(`INSERT INTO map_zone_selection (map, zone_set_id) VALUES (?, ?)
 		ON CONFLICT(map) DO UPDATE SET zone_set_id = excluded.zone_set_id`, mapName, id); err != nil {
 		return fmt.Errorf("couldn't set the zone set: %w", err)
+	}
+	if err := zoneSetChanged(tx, mapName, before); err != nil {
+		return err
 	}
 	return tx.Commit()
 }
 
 // ClearActiveZoneSet removes the map's selection: the map falls back to its extracted set.
 func (s *Store) ClearActiveZoneSet(mapName string) error {
-	if _, err := s.db.Exec(`DELETE FROM map_zone_selection WHERE map = ?`, mapName); err != nil {
+	tx, err := s.db.Begin()
+	if err != nil {
 		return fmt.Errorf("couldn't clear the zone set: %w", err)
 	}
-	return nil
+	defer func() { _ = tx.Rollback() }()
+	before, err := effectiveZoneSetHash(tx, mapName)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM map_zone_selection WHERE map = ?`, mapName); err != nil {
+		return fmt.Errorf("couldn't clear the zone set: %w", err)
+	}
+	if err := zoneSetChanged(tx, mapName, before); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // ActiveZoneSet resolves the map's zone set: its selection, else its extracted set, else none
 // (ok false). The returned set carries its zones.
 func (s *Store) ActiveZoneSet(mapName string) (models.ZoneSet, bool, error) {
-	var id int64
-	err := s.db.QueryRow(`SELECT zone_set_id FROM map_zone_selection WHERE map = ?`, mapName).Scan(&id)
-	if errors.Is(err, sql.ErrNoRows) {
-		err = s.db.QueryRow(`SELECT id FROM zone_sets WHERE map = ? AND origin = 'extracted'`, mapName).Scan(&id)
-		if errors.Is(err, sql.ErrNoRows) {
-			return models.ZoneSet{}, false, nil
-		}
-	}
-	if err != nil {
-		return models.ZoneSet{}, false, fmt.Errorf("couldn't read the zone set: %w", err)
+	id, ok, err := activeZoneSetID(s.db, mapName)
+	if err != nil || !ok {
+		return models.ZoneSet{}, false, err
 	}
 	set, err := s.GetZoneSet(id)
 	if err != nil {
 		return models.ZoneSet{}, false, err
 	}
 	return set, true, nil
+}
+
+// activeZoneSetID resolves WHICH set a map uses — its selection, else its extracted set,
+// else none (ok false) — over the caller's connection, so the zone-set write hook can ask
+// inside its own transaction. ActiveZoneSet is this plus the set's zones.
+func activeZoneSetID(q zoneQueryer, mapName string) (int64, bool, error) {
+	var id int64
+	err := q.QueryRow(`SELECT zone_set_id FROM map_zone_selection WHERE map = ?`, mapName).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = q.QueryRow(`SELECT id FROM zone_sets WHERE map = ? AND origin = 'extracted'`, mapName).Scan(&id)
+		if errors.Is(err, sql.ErrNoRows) {
+			return 0, false, nil
+		}
+	}
+	if err != nil {
+		return 0, false, fmt.Errorf("couldn't read the zone set: %w", err)
+	}
+	return id, true, nil
+}
+
+// zoneSetFieldSep separates the fields of one zone row in the content hash, and
+// zoneSetRowSep the rows: neither can appear in a stored value (they are JSON,
+// labels and numbers), so the encoding is unambiguous.
+const (
+	zoneSetFieldSep = "\x1f"
+	zoneSetRowSep   = "\x1e"
+)
+
+// EffectiveZoneSetHash is the content hash of the map's effective zone set: exactly the
+// zones a reader of that map resolves against right now (activeZoneSetID's rule, an
+// edited extracted set reading its override's zones) — never zone_sets.updated_at, which
+// a re-extraction bumps without touching an override and an override bumps without
+// touching zone_sets. It is the fingerprint zone_scans stores per match: two maps (or two
+// moments) whose effective zones hash equal resolve every point to the same zone, so a
+// match is re-linked only when this value differs.
+func (s *Store) EffectiveZoneSetHash(mapName string) (string, error) {
+	return effectiveZoneSetHash(s.db, mapName)
+}
+
+// effectiveZoneSetHash is EffectiveZoneSetHash over the caller's connection (the zone-set
+// write hook hashes inside its own transaction). A map with no zone set — or one whose
+// effective set holds no zones — hashes the empty content: both resolve every point to
+// nothing, so they share a fingerprint on purpose.
+func effectiveZoneSetHash(q zoneQueryer, mapName string) (string, error) {
+	id, ok, err := activeZoneSetID(q, mapName)
+	if err != nil {
+		return "", err
+	}
+	if !ok {
+		return zoneSetContentHash(nil), nil
+	}
+	// An edited extracted set reads its override's zones (getZoneSet's rule).
+	var edited bool
+	if err := q.QueryRow(`SELECT EXISTS(SELECT 1 FROM zone_set_overrides WHERE set_id = ?)`, id).Scan(&edited); err != nil {
+		return "", fmt.Errorf("couldn't hash the zone set: %w", err)
+	}
+	table := "zone_set_zones"
+	if edited {
+		table = "zone_set_override_zones"
+	}
+	rows, err := q.Query(`SELECT name, label, polygon,
+		IFNULL(CAST(z_min AS TEXT), ''), IFNULL(CAST(z_max AS TEXT), ''), IFNULL(planes, ''),
+		IFNULL(CAST(cx AS TEXT), ''), IFNULL(CAST(cy AS TEXT), ''), IFNULL(CAST(cz AS TEXT), '')
+		FROM `+table+` WHERE set_id = ? ORDER BY position`, id)
+	if err != nil {
+		return "", fmt.Errorf("couldn't hash the zone set: %w", err)
+	}
+	defer rows.Close()
+	var fields [9]string
+	var buf []byte
+	for rows.Next() {
+		if err := rows.Scan(&fields[0], &fields[1], &fields[2], &fields[3], &fields[4],
+			&fields[5], &fields[6], &fields[7], &fields[8]); err != nil {
+			return "", fmt.Errorf("couldn't hash the zone set: %w", err)
+		}
+		for _, f := range fields {
+			buf = append(buf, f...)
+			buf = append(buf, zoneSetFieldSep...)
+		}
+		buf = append(buf, zoneSetRowSep...)
+	}
+	if err := rows.Err(); err != nil {
+		return "", fmt.Errorf("couldn't hash the zone set: %w", err)
+	}
+	return zoneSetContentHash(buf), nil
+}
+
+// zoneSetContentHash digests the canonical encoding of a set's zones (hex sha256).
+func zoneSetContentHash(content []byte) string {
+	sum := sha256.Sum256(content)
+	return hex.EncodeToString(sum[:])
+}
+
+// zoneSetChanged is THE zone-set write hook: one mechanism, two consumers. Call it inside
+// the transaction of ANY write that can change a map's effective zone set — save, select,
+// restore, copy, delete, re-extraction, a plugin's bundle — with `before`, the map's
+// effective-zone-set hash captured at the top of that transaction, before the write. A
+// write that left the content equal does nothing (a re-extraction of unchanged zones marks
+// nothing behind). Otherwise, still inside the transaction, it (1) drops every zone_scans
+// record of the map's matches that no longer holds the current hash — the staleness mark
+// the next read of a linkage updates from — and (2) marks the zone-touching metrics behind
+// through bumpRuleAffectedMetrics, the SetConfig shape (affectedRuleTables →
+// bumpRuleAffectedMetrics): a narrow invalidation of the metrics that read zones, never a
+// library-wide RecomputeAll. Zone writes are not match writes, so markMatchWritesBehind
+// never fires for them — this hook is that freshness hole's other half.
+func zoneSetChanged(tx *sql.Tx, mapName, before string) error {
+	after, err := effectiveZoneSetHash(tx, mapName)
+	if err != nil {
+		return err
+	}
+	if after == before {
+		return nil
+	}
+	if _, err := tx.Exec(`DELETE FROM zone_scans WHERE zone_hash <> ?
+		AND match_id IN (SELECT id FROM matches WHERE map = ?)`, after, mapName); err != nil {
+		return fmt.Errorf("couldn't invalidate the zone linkages: %w", err)
+	}
+	return bumpRuleAffectedMetrics(tx, zoneSetTouchedTables)
 }
 
 type zoneSetOrigin struct {

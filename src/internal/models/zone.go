@@ -43,6 +43,42 @@ type Zone struct {
 	badShape string
 }
 
+// EventZoneSrc names which table an event-zone linkage's Seq points into
+// (schema.sql event_zones). The two sources cannot share a seq space: an event's
+// seq is its insert order in events, while a utility row's seq is the post-sort
+// slice index store.ReplaceUtility writes (internal/analytics/utility.go), so
+// src + seq is the key, never seq alone.
+const (
+	EventZoneSrcEvent   = "event"
+	EventZoneSrcUtility = "utility"
+)
+
+// EventZoneRole names which party of the row a linkage describes: attacker and
+// victim for an event (one row can need both — a kill is a kill and a death),
+// throw and det for a utility row (one row carries both).
+const (
+	EventZoneRoleAttacker = "attacker"
+	EventZoneRoleVictim   = "victim"
+	EventZoneRoleThrow    = "throw"
+	EventZoneRoleDet      = "det"
+)
+
+// EventZone is one zone-event linkage (schema.sql event_zones): the zone the
+// named party of one stored event or grenade row sits in, resolved against the
+// map's ACTIVE zone set at analyze time (analytics.Compute) and never at read
+// time. Zone is the resolved zone's label; ZoneKey is its position in the
+// effective set — the unique-within-a-fingerprint discriminator, because a set
+// may repeat a zone name. ZoneKey < 0 (with Zone "") is the honest unknown: no
+// zone set for the map, or no stored position for the party — never a guess.
+type EventZone struct {
+	MatchID int64  `json:"matchId"`
+	Src     string `json:"src"`
+	Seq     int    `json:"seq"`
+	Role    string `json:"role"`
+	Zone    string `json:"zone"`
+	ZoneKey int    `json:"zoneKey"`
+}
+
 // zoneShape is a zone as it arrives in JSON, with each array's length unchecked. Go decodes a
 // short JSON array into a fixed-size one by zero-padding it, and drops the extra entries of a long
 // one, so UnmarshalJSON reads the lengths here and records a malformed shape on the zone.
@@ -62,7 +98,7 @@ func (z Zone) BadShape() string { return z.badShape }
 
 // UnmarshalJSON decodes a zone. A polygon point that is not two numbers, a plane that is not four,
 // or a centroid that is not three is recorded (badShape) rather than padded or truncated; the store
-// refuses such a zone (store.ValidateZoneSet), so the malformed shape never reaches zoneoracle.ZoneAt.
+// refuses such a zone (store.ValidateZoneSet), so the malformed shape never reaches zones.ZoneAt.
 func (z *Zone) UnmarshalJSON(b []byte) error {
 	var w zoneShape
 	if err := json.Unmarshal(b, &w); err != nil {

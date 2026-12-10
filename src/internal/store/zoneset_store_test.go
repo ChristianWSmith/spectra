@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
-	"github.com/ChristianWSmith/spectra/internal/zoneoracle"
+	"github.com/ChristianWSmith/spectra/internal/zones"
 )
 
 // squareZone is an axis-aligned square zone with the given name.
@@ -216,7 +216,7 @@ func TestZoneSetPlanesRoundTrip(t *testing.T) {
 
 // TestZoneSetHullValidation: a user set's planes and centroid are checked before the save. A
 // malformed hull (non-finite, zero normal, too many planes, non-finite centroid or height) is
-// refused, so none of it reaches zoneoracle.ZoneAt.
+// refused, so none of it reaches zones.ZoneAt.
 func TestZoneSetHullValidation(t *testing.T) {
 	inf := math.Inf(1)
 	many := make([][4]float64, maxZonePlanes+1)
@@ -270,8 +270,8 @@ func TestCopyExtractedKeepsHull(t *testing.T) {
 	}
 	z := 32.0
 	for _, pt := range [][2]float64{{5, 5}, {50, 50}} {
-		a, okA := zoneoracle.ZoneAt(mustZones(t, s, id), pt[0], pt[1], &z)
-		b, okB := zoneoracle.ZoneAt(cp.Zones, pt[0], pt[1], &z)
+		a, okA := zones.ZoneAt(mustZones(t, s, id), pt[0], pt[1], &z)
+		b, okB := zones.ZoneAt(cp.Zones, pt[0], pt[1], &z)
 		if a != b || okA != okB {
 			t.Errorf("point %v: extracted (%d,%v) vs copy (%d,%v)", pt, a, okA, b, okB)
 		}

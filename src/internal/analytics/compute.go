@@ -280,6 +280,27 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	if err := st.ReplaceGrenadeLinks(matchID, GrenadeLinks(grenades, cfg.ticks(utilPairWindowS))); err != nil {
 		return err
 	}
+	// The zone-event linkages (event_zones): the zone each stored event and
+	// grenade row sits in, resolved against the map's ACTIVE zone set HERE — at
+	// analyze time, never at read time — with the zone-set fingerprint (zone_scans)
+	// written beside them, which is what a later zone-set write marks stale (store's
+	// zoneSetChanged). A map with no zone set still gets its rows, every zone NULL:
+	// "no set yet" is a recorded fact, and the first zone set then re-links the
+	// match instead of leaving it unwritten.
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	zoneHash, err := st.EffectiveZoneSetHash(m.Map)
+	if err != nil {
+		return fmt.Errorf("couldn't read the zone set: %w", err)
+	}
+	zoneSet, _, err := st.ActiveZoneSet(m.Map)
+	if err != nil {
+		return fmt.Errorf("couldn't read the zone set: %w", err)
+	}
+	if err := st.ReplaceEventZones(matchID, ZoneLinks(evs, utils, zoneSet.Zones), zoneHash); err != nil {
+		return err
+	}
 	if rebuildCareer {
 		// Fraction 7/8 is announced before the rollup starts (the rollup is the
 		// longest step, so the bar holds here until the pass ends).

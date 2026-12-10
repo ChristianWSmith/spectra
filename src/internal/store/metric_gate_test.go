@@ -48,11 +48,18 @@ func TestMetricReadableSettledList(t *testing.T) {
 	readable := []string{"events", "kill_tags", "rounds", "player_stats", "player_round_stats",
 		"round_economy", "utility_events", "chat", "match_trade_opps",
 		"round_classifications", "round_side_classes", "round_player_sides", "matches", "players",
-		"PLAYER_STATS", "generic_events", "teams", "round_player_money", "sound_events", "death_positions"}
+		"PLAYER_STATS", "generic_events", "teams", "round_player_money", "sound_events", "death_positions",
+		// The zone-event linkages and the map zone sets themselves (the owner's
+		// ruling: a user aggregates over their own zones, in metrics they author).
+		"event_zones", "zone_sets", "zone_set_zones", "zone_set_overrides",
+		"zone_set_override_zones", "map_zone_selection"}
 	denied := []string{"sqlite_master", "sqlite_schema", "sqlite_sequence", "metric_values",
 		"jobs", "query_history", "saved_queries",
 		"saved_filters", "report_templates", "plugins", "analysis_config", "layout_placements",
-		"metrics", "metric_deps", "warnings", "player_career", "match_trade_forced_opps", "no_such_table"}
+		"metrics", "metric_deps", "warnings", "player_career", "match_trade_forced_opps", "no_such_table",
+		// The zone-set write hook's per-match fingerprint record: provenance, not
+		// a fact (denied like floor_scans).
+		"zone_scans"}
 	for _, n := range readable {
 		if !metricReadableTable(n) {
 			t.Errorf("%q must be readable", n)
