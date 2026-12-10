@@ -273,10 +273,12 @@ export function listMapNames() {
 // official map in the library ({map, matchCount, roundCount, latestPatch,
 // latestImportedAt}), sorted by map id. Rows whose map is not a valid official id
 // (maps.js mapIdFromName) are dropped defensively. This is the only place the
-// Maps pillar fetches the list.
-export async function loadMapNames() {
-  const rows = (await MapService.ListMaps()) || [];
-  return rows.filter((r) => mapIdFromName(r.map));
+// Maps pillar fetches the list. Routed like listMapNames (the library record unit,
+// read-cached and flushed by the spectra:* listeners), so a fresh import refreshes it.
+export function loadMapNames() {
+  return recordIn('library', 'ListMaps', [], {}, () => MapService.ListMaps()).then((rows) =>
+    (rows || []).filter((r) => mapIdFromName(r.map)),
+  );
 }
 
 // deleteMatch removes a match's extracted data; deleteDemo also removes

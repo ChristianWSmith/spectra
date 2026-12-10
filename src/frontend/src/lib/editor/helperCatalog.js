@@ -32,6 +32,7 @@ export const SPECTRA_HELPERS = [
   call('getProfileClutches', 'steamId', "One player's clutch situations across their matches, in match order."),
   call('getCareerTrend', 'steamId, metric, scope?', "One player's series for one metric across their matches (the scope narrows the matches)."),
   call('getCareerHeatmap', 'steamId, window, map, side, kind, filter', "One player's career heatmap raster for a window, map, side and event kind."),
+  call('getMapHeatmap', 'mapName, side, kind, filter', "One map's heatmap raster, pooled over all its matches: the events (or presence) of side (all, t or ct) for one kind."),
   call('listMetrics', '', 'The saved metric catalogue: each metric’s name, id, format and scope.'),
   call('listPlayers', 'query', 'The players of the library that match query (an empty query lists all).'),
   call('listMapNames', '', 'The map names in the library.'),
@@ -70,7 +71,7 @@ export const SPECTRA_HELPERS = [
   call('report', 'error',"Shows a failure in the component's frame banner, which the reader can dismiss. Use it for a failed load the component has no banner of its own for."),
   call('fmtDate', 'd', 'A timestamp as a local date and time, or the dash when the match was never extracted.'),
   call('fmtDuration', 'seconds', 'A span in seconds, as a readable duration (1h02m03s over an hour), or the dash when it is unknown.'),
-  value('stateful', 'object', 'The stored-data reads as slots, the same names as the reads above (getMatch, getScoreboard, getRounds, getClutches, getKillTags, getHeatmap, getHeatmapKD, getPlayerRefs, getProfile, getProfileClutches, getCareerTrend, getCareerHeatmap, listMetrics, listPlayers, listMapNames): spectra.stateful.getMatch(matchId) returns at once a slot { name, state, value, error, done } with state pending until it settles to value, nodata (the value is null or an empty list), or failed (error is the message). done is a promise of the same slot once it settles. An owner-gone read leaves its slot pending. The raw reads are unchanged.'),
+  value('stateful', 'object', 'The stored-data reads as slots, the same names as the reads above (getMatch, getScoreboard, getRounds, getClutches, getKillTags, getHeatmap, getHeatmapKD, getPlayerRefs, getProfile, getProfileClutches, getCareerTrend, getCareerHeatmap, getMapHeatmap, listMetrics, listPlayers, listMapNames): spectra.stateful.getMatch(matchId) returns at once a slot { name, state, value, error, done } with state pending until it settles to value, nodata (the value is null or an empty list), or failed (error is the message). done is a promise of the same slot once it settles. An owner-gone read leaves its slot pending. The raw reads are unchanged.'),
   value('ui', 'object','The shared display pieces: spectra.ui.ErrorBanner, EmptyNote, EmptyTableRow, LoadBox, MetricCell, MetricTd, PendingDot, RetryButton, Slot, SortTh, WinnerCell, StatCard and StatusChip.'),
   value('Child', 'component', 'Mounts another named component inside this one: <spectra.Child name="…" props={…} />.'),
 ];

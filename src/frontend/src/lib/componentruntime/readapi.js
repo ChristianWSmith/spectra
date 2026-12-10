@@ -88,6 +88,7 @@ import { stateOf, wordOfMetricRead, noRows, notApplicableFor } from './readstate
  *   getProfileClutches: (steamId: string) => Promise<any[]>,
  *   getCareerTrend: (steamId: string, metric: string, scope?: object) => Promise<any[]>,
  *   getCareerHeatmap: (steamId: string, window: string, map: string, side: string, kind: string, filter: object) => Promise<any>,
+ *   getMapHeatmap: (mapName: string, side: string, kind: string, filter: object) => Promise<any>,
  *   renderReport: (templateId: string, matchId: number, steamId: string) => Promise<any>,
  *   getMetricValuesForMatch: (matchId: number, ids: number[], owner?: object) => Promise<any[]>,
  *   getMetricValuesForPlayer: (steamId: string, ids: number[], owner?: object) => Promise<any[]>,
@@ -125,6 +126,7 @@ import { stateOf, wordOfMetricRead, noRows, notApplicableFor } from './readstate
  *   getProfileClutches: (steamId: string) => Promise<any[]>,
  *   getCareerTrend: (steamId: string, metric: string, scope?: object) => Promise<any[]>,
  *   getCareerHeatmap: (steamId: string, window: string, map: string, side: string, kind: string, filter: object) => Promise<any>,
+ *   getMapHeatmap: (mapName: string, side: string, kind: string, filter: object) => Promise<any>,
  *   listMetrics: () => Promise<any[]>,
  *   listPlayers: (query: string) => Promise<any[]>,
  *   listMapNames: () => Promise<any[]>,
@@ -585,6 +587,7 @@ export function createReadApi({ reads, writes = null, report, nav, context = () 
   const getProfileClutches = ownedRead('getProfileClutches');
   const getCareerTrend = ownedRead('getCareerTrend');
   const getCareerHeatmap = ownedRead('getCareerHeatmap');
+  const getMapHeatmap = ownedRead('getMapHeatmap');
   const listMetrics = ownedRead('listMetrics');
   const listPlayers = ownedRead('listPlayers');
   const listMapNames = ownedRead('listMapNames');
@@ -610,6 +613,7 @@ export function createReadApi({ reads, writes = null, report, nav, context = () 
     getProfileClutches: slotOf('getProfileClutches', getProfileClutches),
     getCareerTrend: slotOf('getCareerTrend', getCareerTrend),
     getCareerHeatmap: slotOf('getCareerHeatmap', getCareerHeatmap),
+    getMapHeatmap: slotOf('getMapHeatmap', getMapHeatmap),
     listMetrics: slotOf('listMetrics', listMetrics),
     listPlayers: slotOf('listPlayers', listPlayers),
     listMapNames: slotOf('listMapNames', listMapNames),
@@ -649,6 +653,7 @@ export function createReadApi({ reads, writes = null, report, nav, context = () 
     getProfileClutches,
     getCareerTrend,
     getCareerHeatmap,
+    getMapHeatmap,
     listMetrics,
     listPlayers,
     listMapNames,
