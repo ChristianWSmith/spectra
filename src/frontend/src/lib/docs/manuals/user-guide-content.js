@@ -497,12 +497,22 @@ The **Reports** tab makes the **Career report** for this player. See **Reports**
     blocks: `**Maps** in the sidebar lists every map in your library. Click a map to open its page. The list shows each
 map's logo when Spectra has extracted it from your CS2 install, and the map's name when it has not.
 
-A map page opens with a back button to the list, then the map's logo and name. The page is where everything known about
-one map will gather across your library. It does not show any statistics yet: for now it says so.
+A map page opens with a back button to the list, then the map's logo and name, and four tabs: **Overview**, **XvY**,
+**Heatmaps** and **Utility**. Every statistic on the page pools the ready matches on that map across your library.
+
+**Overview** shows the matches and rounds, the average round time, the CT and T round win rates, pistol round wins by
+side, the bomb plant sites, how rounds ended and the win rate of each buy class. Each value shows the rounds it is drawn
+from beside it. A round with no known winner is not counted.
+
+**XvY** is a grid for CT and one for T: the side's own alive players down the rows, the enemy's across the columns. Each
+cell is the share of rounds that side won from that state, with the rounds that reached it. A round reaches a state at
+the freeze end and after each kill.
+
+**Heatmaps** draws the map's raster over those matches. Pick the side and the kind of event.
 
 The map name in a match's header also opens that map's page.
 
-The map page's **Utility** section lists the grenade throws of every ready match on that map, newest match first.
+The **Utility** tab lists the grenade throws of every ready match on that map, newest match first.
 Matches load a page at a time: **Load more matches** adds the next page. Each match has its own throw log, the same as
 its Utility tab's log: the **Kind** and **Thrower** filters apply to every match on the page, the play button replays
 that match at the throw, and the throw's positions and copy-setpos button are the same.`,

@@ -52,6 +52,10 @@ import UtilLog from './util/UtilLog.svelte';
 import UtilSummary from './util/UtilSummary.svelte';
 // One component, two panels: the measure prop tells the bars which they are.
 import UtilBars from './util/UtilBars.svelte';
+// The map page's panels: the overview, the XvY matrix and the heatmaps (the map-view tabs).
+import MapOverview from './map/MapOverview.svelte';
+import MapXvY from './map/MapXvY.svelte';
+import MapHeatmaps from './map/MapHeatmaps.svelte';
 // The Match view's panels: the overview, rosters, scoreboard, rounds, details and
 // facts. Their shared helpers are in ./match/panelhelpers.js.
 import MatchOverview from './match/MatchOverview.svelte';
@@ -64,6 +68,10 @@ export const PROFILE_VIEW_ID = 'profile';
 export const MAP_VIEW_ID = 'map-view';
 // The map's utility log (the map view's section): the throw logs of the map's matches.
 export const MAP_UTILITY_ID = 'map-utility';
+// The map page's tab panels (the map-view builtin mounts them): the overview, the XvY matrix and the heatmaps.
+export const MAP_OVERVIEW_ID = 'map-overview';
+export const MAP_XVY_ID = 'map-xvy';
+export const MAP_HEATMAPS_ID = 'map-heatmaps';
 const REPORTS_VIEW_ID = 'match-reports';
 
 // The Match tabs' component ids (the Match view mounts the tab components
@@ -96,6 +104,9 @@ export const BUILTIN_PANELS = Object.freeze({
   [PROFILE_VIEW_ID]: ProfileView,
   [MAP_VIEW_ID]: MapPanel,
   [MAP_UTILITY_ID]: MapUtility,
+  [MAP_OVERVIEW_ID]: MapOverview,
+  [MAP_XVY_ID]: MapXvY,
+  [MAP_HEATMAPS_ID]: MapHeatmaps,
   'profile-career': CareerPanel,
   'profile-trend': TrendPanel,
   'profile-sides': SidesPanel,

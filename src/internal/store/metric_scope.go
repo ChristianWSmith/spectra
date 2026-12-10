@@ -668,6 +668,11 @@ func freshValueSQL(r freshRead) (string, []any) {
 	} else {
 		sel = "SELECT v.metric_id, v.subject_key, v.dim, v.value, v.value_key" +
 			" FROM metric_values v JOIN metrics m ON m.id = v.metric_id"
+		if r.scope == scopeMap {
+			// A map statistic's extra columns (row_json: the denominator a panel shows as n) ride along.
+			sel = "SELECT v.metric_id, v.subject_key, v.dim, v.value, v.value_key, v.row_json" +
+				" FROM metric_values v JOIN metrics m ON m.id = v.metric_id"
+		}
 		order = " ORDER BY " + metricOrder + ", v.subject_key"
 		if r.scope == scopeRound {
 			order += ", v.dim"

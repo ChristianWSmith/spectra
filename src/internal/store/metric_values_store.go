@@ -760,9 +760,31 @@ func (s *Store) GetMetricValuesForMap(mapName string, metricIDs []int64) ([]mode
 		return nil, fmt.Errorf("couldn't load the map metric values: %w", err)
 	}
 	defer rows.Close()
-	out, err := scanMetricValues(rows)
+	out, err := scanMapMetricValues(rows)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the map metric values: %w", err)
+	}
+	return out, nil
+}
+
+// scanMapMetricValues scans a map read's rows: scanMetricValues plus the row's extra
+// columns (row_json), which a map panel reads as its denominators.
+func scanMapMetricValues(rows *sql.Rows) ([]models.MetricValue, error) {
+	var out []models.MetricValue
+	for rows.Next() {
+		var v models.MetricValue
+		var value sql.NullFloat64
+		if err := rows.Scan(&v.MetricID, &v.SubjectKey, &v.Dim, &value, &v.ValueKey, &v.RowJSON); err != nil {
+			return nil, err
+		}
+		if value.Valid {
+			x := value.Float64
+			v.Value = &x
+		}
+		out = append(out, v)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 	return out, nil
 }

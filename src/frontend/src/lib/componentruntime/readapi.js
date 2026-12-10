@@ -264,6 +264,16 @@ function unitStateRead(reads, scope, id, owner = LIVE_OWNER) {
 // stored read and are refused — never served another scope's values (builtin
 // convention 3: no fabricated values). owner is the read's owner lifetime: the
 // drainer drops a queued drainer read when it ends.
+// rowExtra parses a stored row's extra columns (row_json); a malformed one reads as none.
+function rowExtra(json) {
+  try {
+    const parsed = JSON.parse(json);
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 function storedRead(reads, def, binds, owner) {
   if (binds.map_name != null && binds.map_name !== '') {
     return reads.getMetricValuesForMap(String(binds.map_name), [def.id], owner);
@@ -431,6 +441,8 @@ export function createReadApi({ reads, writes = null, report, nav, context = () 
             dim: v.dim || '',
             value: v.value,
             valueKey: v.valueKey || '',
+            // A map statistic's extra columns (its denominators), when the row carries them.
+            ...(v.rowJson ? { extra: rowExtra(v.rowJson) } : {}),
           }))
         : [];
       return {
