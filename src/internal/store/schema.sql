@@ -819,6 +819,42 @@ CREATE TABLE IF NOT EXISTS grenade_links (
 );
 CREATE INDEX IF NOT EXISTS idx_grenade_links_throw ON grenade_links(match_id, throw_seq);
 
+-- Zone-event linkage: the zone each stored event and grenade row sits in, resolved
+-- against the map's ACTIVE zone set at analyze time (analytics.Compute — written
+-- beside grenade_links, same pass). One row per (match, src, seq, role).
+--
+-- `src` is mandatory: it says WHICH TABLE `seq` names. 'event' is events.seq, but
+-- 'utility' is utility_events.seq — a post-sort slice index store.ReplaceUtility
+-- numbers (internal/analytics/utility.go's emission order), NOT an events.seq, so
+-- the two sources cannot be joined on seq alone. `role` says which party of that
+-- row the linkage describes: attacker/victim for events (one row can need BOTH —
+-- the kd view shows a kill as a kill and as a death) and throw/det for
+-- utility_events (one row carries both).
+--
+-- `zone` is the resolved zone's LABEL (what a reader shows) and `zone_key` its
+-- position in the effective zone set — the unique-within-a-fingerprint
+-- discriminator, because zone names inside a set may repeat freely. BOTH are NULL
+-- when the zone is honestly unknown (no zone set for the map, or no stored
+-- position for the party): never a guess (AGENTS: missing input yields unknown).
+-- The resolution rule is zones.ZoneAt (the zonefootprint.js parity), applied HERE
+-- at compute time and never at read time; a stale set of rows is recomputed when
+-- the recorded hash in zone_scans no longer matches the map's current one.
+--
+-- A NEW TABLE reaches every existing DB at Open, so this needs NO re-import: the
+-- baseline only CREATEs, which is why the linkage is a table and not columns on
+-- events/utility_events (round_side_classes' note above — columns would not reach
+-- an existing database). A match analyzed before this table existed has no rows
+-- until it is analyzed (or its linkages are ensured) again; there is no backfill.
+CREATE TABLE IF NOT EXISTS event_zones (
+	match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+	src TEXT NOT NULL CHECK (src IN ('event', 'utility')),
+	seq INTEGER NOT NULL,
+	role TEXT NOT NULL CHECK (role IN ('attacker', 'victim', 'throw', 'det')),
+	zone TEXT,
+	zone_key INTEGER,
+	PRIMARY KEY (match_id, src, seq, role)
+);
+
 -- Cross-match career rollup: NOT per-match (no match_id, no FK) — rebuilt
 -- in full from player_stats ⋈ matches; raw counts only (identity, name,
 -- match and win counts — every derived career number is a stored metric
@@ -3116,6 +3152,23 @@ CREATE INDEX IF NOT EXISTS idx_floor_spots_map ON floor_spots(map);
 CREATE TABLE IF NOT EXISTS floor_scans (
 	match_id INTEGER PRIMARY KEY,
 	floor_hash TEXT NOT NULL
+);
+
+-- The effective-zone-set hash each match's zone-event linkages were last computed
+-- against (store.EffectiveZoneSetHash): one row per match, the floor_scans shape
+-- ("a match is rescanned only when its map's current hash differs"). The hash is
+-- the CONTENT of the map's effective set — its zones as read (the override's when
+-- the extracted set is edited, the selection's when one is chosen, else the
+-- shipped ones) — never zone_sets.updated_at: a re-extraction replaces zone rows
+-- in place and an override lives on a different row, so a timestamp would miss
+-- both. A row goes with its match (DeleteMatchData) and with a reprocess
+-- (SaveExtracted), so a reprocessed match is linked again. A match with no row is
+-- computed on its next read (internal/analytics EnsureZoneLinks), and a zone-set
+-- write drops every row of its map that no longer holds the current hash
+-- (store's zone-set write hook) — the staleness mark a read updates from.
+CREATE TABLE IF NOT EXISTS zone_scans (
+	match_id INTEGER PRIMARY KEY,
+	zone_hash TEXT NOT NULL
 );
 
 -- Map zone sets: named, atomic collections of zones, each for ONE map. A set is

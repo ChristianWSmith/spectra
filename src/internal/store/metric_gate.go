@@ -48,8 +48,10 @@ func MetricReadableTables() []string {
 // the engine-read tables: `players` (the humans-only lookup), `matches`
 // and `metric_values` (the ref join,
 // reached only through metric('…') — see AnalyzeMetricSQL's refAliases).
-// generic_events is readable by decision (03 §2). Everything else is denied,
-// including sqlite_* and the app tables.
+// generic_events is readable by decision (03 §2). The map zone sets are
+// readable by the owner's ruling (a user aggregates over their own zones —
+// see their entry). Everything else is denied,
+// including sqlite_* and the other app tables.
 //
 // TestMetricReadableClassifiesEverySchemaTable fails when a schema table
 // is missing here, so a new table can never become readable by accident.
@@ -126,15 +128,31 @@ var metricReadable = map[string]bool{
 	// Avatar fetch bookkeeping (requested_at, status per steam_id): app
 	// state, not a match fact.
 	"player_avatars": false,
+	// The zone-event linkages: which zone each stored event/grenade row sits in,
+	// resolved against the map's ACTIVE zone set at analyze time (owner ruling:
+	// a user aggregates over their own zones, so the linkage is a fact a metric
+	// may read — unlike the engine's own tables below).
+	"event_zones": true,
 	// Learned floors behind the replay's elevation marks: app state.
 	"floor_spots": false,
 	"floor_scans": false,
-	// Map zone sets (zone_sets, zone_set_zones, zone_set_overrides, zone_set_override_zones, map_zone_selection): app state, not match facts.
-	"zone_sets":               false,
-	"zone_set_zones":          false,
-	"zone_set_overrides":      false,
-	"zone_set_override_zones": false,
-	"map_zone_selection":      false,
+	// The zone-set WRITE hook's per-match record of which effective zone set its
+	// linkages were computed against (store zoneSetChanged): provenance of the
+	// linkage, not a fact a metric reads — denied like floor_scans.
+	"zone_scans": false,
+	// Map zone sets (zone_sets, zone_set_zones, zone_set_overrides, zone_set_override_zones,
+	// map_zone_selection): the map's own zone definitions, not match facts — readable
+	// (owner ruling, 2026-12-10): a zone set is USER data a metric must be able to
+	// aggregate over ("hamstringing our users" to hide it), the same standing the
+	// extracted zone data has in the zone views. A metric still cannot read the rule
+	// values its own freshness is gated on (analysis_config, buy_loadouts below), and
+	// every write to these tables marks the metrics that read them behind
+	// (zoneSetTouchedTables).
+	"zone_sets":               true,
+	"zone_set_zones":          true,
+	"zone_set_overrides":      true,
+	"zone_set_override_zones": true,
+	"map_zone_selection":      true,
 	// Extracted map packs (map_packs): the manifest the replay and the zone
 	// views read, app state from the CS2 install, not match facts.
 	"map_packs":          false,

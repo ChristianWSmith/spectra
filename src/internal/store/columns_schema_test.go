@@ -32,6 +32,7 @@ func TestColumnListConstsMatchSchema(t *testing.T) {
 		{"playerRoundCols", "player_round_stats", playerRoundCols},
 		{"killTagCols", "kill_tags", killTagCols},
 		{"utilityCols", "utility_events", utilityCols},
+		{"eventZoneCols", "event_zones", eventZoneCols},
 		{"matchTradeOppsCols", "match_trade_opps", matchTradeOppsCols},
 		{"matchTradeForcedOppsCols", "match_trade_forced_opps", matchTradeForcedOppsCols},
 		{"playerCareerCols", "player_career", playerCareerCols},

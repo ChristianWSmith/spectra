@@ -40,7 +40,7 @@ var childTables = []string{
 	"events", "generic_events", "chat", "sound_events", "round_economy", "rounds",
 	"round_player_sides", "round_player_money", "round_player_freeze_equip", "round_player_freeze_gear", "death_inventory", "death_positions", "player_stats", "players", "teams", "warnings",
 	"round_classifications", "round_side_classes", "player_round_stats",
-	"kill_tags", "utility_events", "grenade_links", "match_trade_opps", "match_trade_forced_opps",
+	"kill_tags", "utility_events", "grenade_links", "event_zones", "match_trade_opps", "match_trade_forced_opps",
 	"encounter_window_samples", "encounters", "encounter_windows",
 	"metric_values", "metric_runs",
 }
@@ -53,6 +53,11 @@ type Store struct {
 	// every metric value read calls it first, so a missing or behind unit is
 	// computed before its rows are served. nil = no gate, rows as stored.
 	gate ValueReadGate
+	// zoneLinkRefresh updates a match's zone-event linkages when a read finds
+	// them missing or stale (main installs analytics.EnsureZoneLinks; the
+	// metric read path calls it before a statement that reads event_zones).
+	// nil = a reader takes the linkages as stored.
+	zoneLinkRefresh func(matchID int64) error
 }
 
 // Open opens (creating the parent directory if needed) the SQLite database

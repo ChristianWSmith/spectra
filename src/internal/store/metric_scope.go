@@ -17,11 +17,27 @@ import (
 
 // analysisTables are the analysis-owned tables: the rows analytics writes from
 // the rule values (round classes, kill tags, trade opportunities, utility,
-// the trade-kill column of player_stats). player_stats counts as
+// the trade-kill column of player_stats) and the zone-event linkages
+// (event_zones — resolved against the map's zone set at the same analyze
+// time). player_stats counts as
 // analysis even though extract writes its base columns (03 §4, conservative).
 var analysisTables = []string{
 	"kill_tags", "match_trade_opps", "player_round_stats",
 	"player_stats", "round_classifications", "round_side_classes", "utility_events",
+	"event_zones",
+}
+
+// zoneSetTouchedTables are the tables a zone-set write reaches (store's
+// zoneSetChanged — save, select, restore, copy, delete, re-extraction, a
+// plugin's bundle): the linkages a zone resolves into, and the zone sets
+// themselves, which metrics may read (the owner's ruling: a user aggregates
+// over their own zones, in metrics they author too). A metric whose touched
+// set holds one of them is bumped behind when a map's effective zone set
+// changes — zone writes are not match writes, so markMatchWritesBehind never
+// fires for them.
+var zoneSetTouchedTables = []string{
+	"event_zones", "zone_sets", "zone_set_zones", "zone_set_overrides",
+	"zone_set_override_zones", "map_zone_selection",
 }
 
 // analysisTouchedExpr is the SQL test "m.touched holds an analysis table",

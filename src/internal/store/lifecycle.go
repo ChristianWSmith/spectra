@@ -322,8 +322,13 @@ func (s *Store) SaveExtracted(matchID int64, em *models.ExtractedMatch) error {
 			return fmt.Errorf("saving the match data: %w", err)
 		}
 	}
-	// A reprocess changes the match's facts, so its floor scan is stale.
+	// A reprocess changes the match's facts, so its floor scan and its zone
+	// linkages are both stale (each goes with its match: floor_scans explicitly,
+	// zone_scans through childTables' event_zones plus this record).
 	if _, err := tx.Exec(`DELETE FROM floor_scans WHERE match_id = ?`, matchID); err != nil {
+		return fmt.Errorf("saving the match data: %w", err)
+	}
+	if _, err := tx.Exec(`DELETE FROM zone_scans WHERE match_id = ?`, matchID); err != nil {
 		return fmt.Errorf("saving the match data: %w", err)
 	}
 
@@ -703,6 +708,9 @@ func (s *Store) DeleteMatchData(id int64) error {
 	}
 	// Floor spots are NOT deleted here: they belong to the map (see schema.sql).
 	if _, err := tx.Exec(`DELETE FROM floor_scans WHERE match_id = ?`, id); err != nil {
+		return fmt.Errorf("couldn't delete the match data: %w", err)
+	}
+	if _, err := tx.Exec(`DELETE FROM zone_scans WHERE match_id = ?`, id); err != nil {
 		return fmt.Errorf("couldn't delete the match data: %w", err)
 	}
 	if _, err := tx.Exec(`DELETE FROM matches WHERE id = ?`, id); err != nil {

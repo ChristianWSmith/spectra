@@ -357,6 +357,22 @@ func RunRaw(ctx context.Context, st *store.Store, metricID int64, version, ruleV
 	if err := checkRawShape(g.Binds); err != nil {
 		return err
 	}
+	// A statement that reads the zone-event linkages is a request for the zone of
+	// those events, so a stale or missing linkage is updated FIRST (store's
+	// RefreshZoneLinks — the owner's staleness ruling): the value is never
+	// computed from rows a zone-set write invalidated. A match-bound unit names
+	// the match; a unit without one reads the linkages as stored (they are written
+	// at analyze time and re-linked on their next match-bound read).
+	if scope.MatchID > 0 {
+		for _, t := range g.Touched {
+			if t == "event_zones" {
+				if err := st.RefreshZoneLinks(scope.MatchID); err != nil {
+					return err
+				}
+				break
+			}
+		}
+	}
 	args := make([]any, 0, len(g.Binds))
 	for _, b := range g.Binds {
 		switch b {
