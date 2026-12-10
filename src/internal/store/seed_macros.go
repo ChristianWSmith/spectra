@@ -81,6 +81,10 @@ func expandSetMacros(seed string) string {
 // The parameterised macros, by the pass that expands them (see seedMacroPasses).
 // Each is documented where it is defined; this is the catalogue.
 //
+//	expandZoneMacros (zone_sql.go, FIRST — its bodies carry {{HUMAN:…}})
+//	  {{ZONE_COUNT:kind}}        one match's zone count of a heat kind
+//	  {{MAP_DIM_SUM:name}}       one map's pool of a match metric, per player and zone
+//	  {{KD_FOLD}}                the K/D fold over the k and d CTEs
 //	expandSetMacros (this file, before the fragments are spliced)
 //	  {{UNUSED_UTIL_FOLD:KEY}}     the join of a player's deaths to the unused value of one grenade kind
 //	  {{KILLS_SET:name}}           the counted-kill fold over the matches of set CTE name
@@ -317,6 +321,7 @@ func expandStoredSumMacros(seed string) string {
 // seedMacroPasses are the seed-time macro expanders, in order. Each sees the text the
 // earlier ones left, so one macro may expand into another's placeholder.
 var seedMacroPasses = []func(string) string{
+	expandZoneMacros,
 	expandProfileMacros,
 	expandRatioMacros,
 	expandSideJoinMacros,

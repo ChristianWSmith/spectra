@@ -517,6 +517,53 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	"match_opening_deaths_by_side":    {"match", "int", ""},
 	"career_opening_deaths_by_side":   {"profile", "int", ""},
 	"career_opening_attempts_by_side": {"profile", "int", ""},
+
+	// zone statistics (15 kinds x match, career, map scope) — the heatmap kinds as zone metrics
+	"career_zone_damage":         {"profile", "int", ""},
+	"career_zone_deaths":         {"profile", "int", ""},
+	"career_zone_decoy_det":      {"profile", "int", ""},
+	"career_zone_decoy_thrown":   {"profile", "int", ""},
+	"career_zone_flash_det":      {"profile", "int", ""},
+	"career_zone_flash_thrown":   {"profile", "int", ""},
+	"career_zone_he_det":         {"profile", "int", ""},
+	"career_zone_he_thrown":      {"profile", "int", ""},
+	"career_zone_kd":             {"profile", "float2", ""},
+	"career_zone_kills":          {"profile", "int", ""},
+	"career_zone_molotov_det":    {"profile", "int", ""},
+	"career_zone_molotov_thrown": {"profile", "int", ""},
+	"career_zone_presence":       {"profile", "int", ""},
+	"career_zone_smoke_det":      {"profile", "int", ""},
+	"career_zone_smoke_thrown":   {"profile", "int", ""},
+	"map_zone_damage":            {"map", "int", ""},
+	"map_zone_deaths":            {"map", "int", ""},
+	"map_zone_decoy_det":         {"map", "int", ""},
+	"map_zone_decoy_thrown":      {"map", "int", ""},
+	"map_zone_flash_det":         {"map", "int", ""},
+	"map_zone_flash_thrown":      {"map", "int", ""},
+	"map_zone_he_det":            {"map", "int", ""},
+	"map_zone_he_thrown":         {"map", "int", ""},
+	"map_zone_kd":                {"map", "float2", ""},
+	"map_zone_kills":             {"map", "int", ""},
+	"map_zone_molotov_det":       {"map", "int", ""},
+	"map_zone_molotov_thrown":    {"map", "int", ""},
+	"map_zone_presence":          {"map", "int", ""},
+	"map_zone_smoke_det":         {"map", "int", ""},
+	"map_zone_smoke_thrown":      {"map", "int", ""},
+	"match_zone_damage":          {"match", "int", ""},
+	"match_zone_deaths":          {"match", "int", ""},
+	"match_zone_decoy_det":       {"match", "int", ""},
+	"match_zone_decoy_thrown":    {"match", "int", ""},
+	"match_zone_flash_det":       {"match", "int", ""},
+	"match_zone_flash_thrown":    {"match", "int", ""},
+	"match_zone_he_det":          {"match", "int", ""},
+	"match_zone_he_thrown":       {"match", "int", ""},
+	"match_zone_kd":              {"match", "float2", ""},
+	"match_zone_kills":           {"match", "int", ""},
+	"match_zone_molotov_det":     {"match", "int", ""},
+	"match_zone_molotov_thrown":  {"match", "int", ""},
+	"match_zone_presence":        {"match", "int", ""},
+	"match_zone_smoke_det":       {"match", "int", ""},
+	"match_zone_smoke_thrown":    {"match", "int", ""},
 }
 
 // TestMetricsSchemaFreshOpen: a fresh Open creates the M5 tables and
@@ -898,13 +945,13 @@ func TestListMetricsPageWindowsTileListOrder(t *testing.T) {
 	}
 
 	ref := metricRowsRef(t, s)
-	if len(ref) != 605 { // 2026-12-09: 372 builtins (+ the nine map statistics)
-		t.Fatalf("reference list = %d rows, want 605 (372 builtins + 230 user + 3 plugin)", len(ref))
+	if len(ref) != 650 { // 417 builtins (2026-12-10: + the 45 zone statistics) + 230 user + 3 plugin
+		t.Fatalf("reference list = %d rows, want 650 (417 builtins + 230 user + 3 plugin)", len(ref))
 	}
 	sizes, got := walkMetricPage(t, s, "", "", "", 0, ListMetricsPageSize)
-	// 2026-12-09: 605 rows, so the windows are 100 x6 then 5 (the 2026-12-09 map statistics raised the builtins to 372).
-	if len(sizes) != 7 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 100 || sizes[5] != 100 || sizes[6] != 5 {
-		t.Errorf("window sizes = %v, want [100 100 100 100 100 100 5] (605 rows; the last window starts at 600)", sizes)
+	// 650 rows, so the windows are 100 x6 then 50 (the last window starts at 600).
+	if len(sizes) != 7 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 100 || sizes[5] != 100 || sizes[6] != 50 {
+		t.Errorf("window sizes = %v, want [100 100 100 100 100 100 50] (650 rows; the last window starts at 600)", sizes)
 	}
 	if !sameIDs(metricIDs(got), metricIDs(ref)) {
 		t.Errorf("paged ids diverge from the ListMetrics reference order")
@@ -1001,19 +1048,19 @@ func TestListMetricsPageCursorPositions(t *testing.T) {
 	for i := range 250 {
 		seedUserMetric(t, s, fmt.Sprintf("c%03d", i), "")
 	}
-	ref := metricIDs(metricRowsRef(t, s)) // 372 builtins + 250 users
+	ref := metricIDs(metricRowsRef(t, s)) // 417 builtins + 250 users
 
-	// Cursor at the 122nd row in order → the remaining 500 (372 builtins +
-	// 250 users − 122). The store caps a window at 500 rows, so the remainder
-	// must fit under the cap.
-	page, err := s.ListMetricsPage("", "", "", ref[121], 500)
+	// Cursor leaving exactly the last 500 rows in order: the store caps a
+	// window at 500 rows, so the remainder must fit under the cap.
+	cursor := len(ref) - 501 // the 500 rows after it fill one window exactly
+	page, err := s.ListMetricsPage("", "", "", ref[cursor], 500)
 	if err != nil {
 		t.Fatalf("ListMetricsPage(mid): %v", err)
 	}
 	if len(page.Rows) != 500 || page.HasNext {
 		t.Errorf("mid cursor → %d rows, HasNext=%v; want 500, false", len(page.Rows), page.HasNext)
 	}
-	if !sameIDs(metricIDs(page.Rows), ref[122:]) {
+	if !sameIDs(metricIDs(page.Rows), ref[cursor+1:]) {
 		t.Errorf("mid cursor rows = %v…, want the 500 ids after the cursor", metricIDs(page.Rows)[:3])
 	}
 
@@ -1083,19 +1130,20 @@ func TestListMetricsPageSearch(t *testing.T) {
 		t.Errorf("query match_adr → %v, want [match_adr match_adr_z]", metricIDs(page.Rows))
 	}
 
-	// Title-only substring: "K/D" appears in no name, but in nine
+	// Title-only substring: "K/D" appears in no name, but in twelve
 	// titles — the four K/D builtins (career_kd, kd, side_kd, map_kd —
 	// name-ASC), the 4.12 matchup_kd builtin ("Matchup K/D", 2026-11-28),
 	// the 5.17 record_highest_kd
 	// ("Highest K/D in a match") builtins, the user's "K/D ratio" then the
 	// plugin's "Plugin K/D" (the canonical group order still holds). The P13 match companion
-	// record_highest_kd_match ("Match: highest K/D") adds one more title.
+	// record_highest_kd_match ("Match: highest K/D") adds one more title,
+	// and the zone K/D triplet (match, career, map — 2026-12-10) adds three.
 	page, err := s.ListMetricsPage("K/D", "", "", 0, 100)
 	if err != nil {
 		t.Fatalf("ListMetricsPage(K/D): %v", err)
 	}
-	if got := metricIDs(page.Rows); len(got) != 9 || page.HasNext {
-		t.Fatalf("title query → %d rows (HasNext=%v), want 9 (the two zone K/D builtins are retired)", len(got), page.HasNext)
+	if got := metricIDs(page.Rows); len(got) != 12 || page.HasNext {
+		t.Fatalf("title query → %d rows (HasNext=%v), want 12 (the four zone K/D builtins included)", len(got), page.HasNext)
 	} else if want := metricIDs(filterMetricRef(ref, "K/D")); !sameIDs(got, want) {
 		t.Errorf("title query ids = %v, want %v", got, want)
 	}
@@ -1178,9 +1226,9 @@ func TestListMetricsPageOriginFilter(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("ReplacePluginMetrics: %v", err)
 	}
-	ref := metricRowsRef(t, s) // 372 builtins + 5 user + 2 plugin
-	if len(ref) != 379 {
-		t.Fatalf("reference = %d rows, want 379 (372 builtins + 5 user + 2 plugin)", len(ref))
+	ref := metricRowsRef(t, s) // 417 builtins + 5 user + 2 plugin
+	if len(ref) != 424 {
+		t.Fatalf("reference = %d rows, want 424 (417 builtins + 5 user + 2 plugin)", len(ref))
 	}
 
 	// Every filter value in ONE window: exactly its checked set, in the
@@ -1188,7 +1236,7 @@ func TestListMetricsPageOriginFilter(t *testing.T) {
 	// three boxes' eight states.
 	for _, filter := range []string{"", "builtin", "user", "plugin", "builtin,user", "builtin,plugin", "user,plugin", "none"} {
 		want := originFilterMetricRef(ref, filter)
-		page, err := s.ListMetricsPage("", filter, "", 0, 400) // 400: every row (317 now) fits one window
+		page, err := s.ListMetricsPage("", filter, "", 0, 500) // 500: every row (424 now) fits one window
 		if err != nil {
 			t.Fatalf("ListMetricsPage(origin=%q): %v", filter, err)
 		}

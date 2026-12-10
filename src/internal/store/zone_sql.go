@@ -1,0 +1,178 @@
+package store
+
+// Zone-grain builtin metrics: the heatmap kinds (frontend lib/heatkinds.js,
+// mirrored by main's grenadeHeatmapKinds) as stored statistics over a map's
+// zones — the owner's "minimal set of metrics that reproduces the applicable
+// heatmap kinds, but for zones".
+//
+// Three scopes, ONE population:
+//
+//   - MATCH ({{ZONE_COUNT:kind}}) reads the zone-event linkages (event_zones)
+//     directly — the only seed family that table reads. Placement is
+//     precomputed at analyze time (analytics.ZoneLinks), so no seed carries
+//     geometry: a zone seed reads a linkage, never a hull.
+//   - CAREER ({{DIM_SUM:match_zone_…}}) and MAP ({{MAP_DIM_SUM:match_zone_…}})
+//     pool the stored match-grain values through metric('…'), per AGENTS
+//     "career/profile metrics are ratio of sums". They never read event_zones,
+//     so they stay clear of the match-bound-only linkage refresh seam: the
+//     read gate makes every upstream match unit fresh before the pool runs.
+//
+// The k/d seeds compose the pool macros with {{KD_FOLD}}, the retired zone
+// K/D shape (kills ÷ max(deaths, 1), NULL when both are 0).
+//
+// The kind→population table below is the SQL twin of main's heatmap admit
+// rule (eventSample): kills plot the attacker, deaths and damage the victim,
+// both grenade flavors the thrower. "presence" has no event population at
+// all (its raster is a sampled sidecar grid), so its zone metric counts the
+// player's recorded events — the honest footprint the linkages carry, never
+// a dwell number the data does not hold.
+
+import (
+	"regexp"
+	"strings"
+
+	"github.com/ChristianWSmith/spectra/internal/models"
+)
+
+// zoneKindSpec binds one heat kind to its zone-count population: the
+// events.kind the rows come from, the weapons the kind accepts (the
+// models.UtilityWeaponKind projection — pinned to the canonical set by
+// TestZoneCountKindsMatchCanonicalUtilitySet), the event_zones role the
+// linkage carries, and the events column whose steam id keys the row.
+type zoneKindSpec struct {
+	eventKind string
+	weapons   []string // empty = every event of eventKind
+	role      string
+	subject   string
+}
+
+// zoneCountKinds is THE kind → population table of the match-grain zone
+// counts. The grenade ids are "<util>_<flavor>" exactly as heatkinds.js
+// spells them; "<util>_thrown" reads grenade_throw (the throw origin) and
+// "<util>_det" reads grenade (the blast), both keyed by the thrower — the
+// same population main's grenadeHeatmapKinds rasters.
+var zoneCountKinds = map[string]zoneKindSpec{
+	"kills":  {eventKind: models.EventKill, role: "attacker", subject: "e.attacker"},
+	"deaths": {eventKind: models.EventKill, role: "victim", subject: "e.victim"},
+	"damage": {eventKind: models.EventDamage, role: "victim", subject: "e.victim"},
+
+	"he_thrown":      {eventKind: models.EventGrenadeThrow, weapons: []string{"HE Grenade"}, role: "attacker", subject: "e.attacker"},
+	"he_det":         {eventKind: models.EventGrenade, weapons: []string{"HE Grenade"}, role: "attacker", subject: "e.attacker"},
+	"flash_thrown":   {eventKind: models.EventGrenadeThrow, weapons: []string{"Flashbang"}, role: "attacker", subject: "e.attacker"},
+	"flash_det":      {eventKind: models.EventGrenade, weapons: []string{"Flashbang"}, role: "attacker", subject: "e.attacker"},
+	"smoke_thrown":   {eventKind: models.EventGrenadeThrow, weapons: []string{"Smoke Grenade"}, role: "attacker", subject: "e.attacker"},
+	"smoke_det":      {eventKind: models.EventGrenade, weapons: []string{"Smoke Grenade"}, role: "attacker", subject: "e.attacker"},
+	"molotov_thrown": {eventKind: models.EventGrenadeThrow, weapons: []string{"Molotov", "Incendiary Grenade"}, role: "attacker", subject: "e.attacker"},
+	"molotov_det":    {eventKind: models.EventGrenade, weapons: []string{"Molotov", "Incendiary Grenade"}, role: "attacker", subject: "e.attacker"},
+	"decoy_thrown":   {eventKind: models.EventGrenadeThrow, weapons: []string{"Decoy Grenade"}, role: "attacker", subject: "e.attacker"},
+	"decoy_det":      {eventKind: models.EventGrenade, weapons: []string{"Decoy Grenade"}, role: "attacker", subject: "e.attacker"},
+}
+
+// zoneCountText is {{ZONE_COUNT:kind}}'s body: one match's zone count for
+// one heat kind, addressed per player and partitioned by the zone's dim —
+// "<map>|<zone_key>", the owner's ruling: a label alone is not unique
+// within a set (names repeat freely) and not unique across maps ("Bomb
+// Site A" on two maps must not fold into one row), so the dim carries the
+// match's map and the zone's position in the effective set. An unlinked or
+// unzoned event has no row (a zone the set does not name is the honest
+// unknown, never a dim the panel would show).
+func zoneCountText(kind string) (string, bool) {
+	if kind == "presence" {
+		return zonePresenceCount, true
+	}
+	s, ok := zoneCountKinds[kind]
+	if !ok {
+		return "", false
+	}
+	var b strings.Builder
+	b.WriteString("SELECT " + s.subject + " AS subject_key, " + zoneDimExpr + " AS dim, COUNT(*) AS value" +
+		" FROM event_zones AS ez JOIN events AS e ON e.match_id = ez.match_id AND e.seq = ez.seq" +
+		" JOIN matches AS m ON m.id = ez.match_id" +
+		" WHERE ez.match_id = :match_id AND ez.src = ''event'' AND ez.role = ''" + s.role + "''" +
+		" AND e.kind = ''" + s.eventKind + "''")
+	if len(s.weapons) > 0 {
+		b.WriteString(" AND e.weapon IN (")
+		for i, w := range s.weapons {
+			if i > 0 {
+				b.WriteString(", ")
+			}
+			b.WriteString("''" + w + "''")
+		}
+		b.WriteString(")")
+	}
+	b.WriteString(" AND ez.zone_key IS NOT NULL AND {{HUMAN:" + s.subject + "}}" +
+		" GROUP BY " + s.subject + ", " + zoneDimExpr)
+	return b.String(), true
+}
+
+// zoneDimExpr is the dim EVERY zone seed partitions by: "<map>|<zone_key>"
+// (the owner's ruling — a label is neither unique within a set nor across
+// maps, so "Bomb Site A" on de_mirage and on de_nuke must never fold into
+// one row). The map is the match's own (matches.map, joined — never a
+// :map_name bind, which would change the metric's scope kind), the key the
+// zone's position in the effective set. The career and map pools inherit
+// the string unchanged through GROUP BY dim, so the three scopes line up by
+// construction. Seed-literal escaping: ” is '.
+const zoneDimExpr = "m.map || ''|'' || CAST(ez.zone_key AS TEXT)"
+
+// zonePresenceCount is {{ZONE_COUNT:presence}}'s body. Presence has no
+// event population to read (its heatmap raster is a sampled sidecar grid,
+// which SQL cannot address), so the zone footprint counts the player's own
+// recorded events — every linked row they are party to, at the zone that
+// party sits in — never a dwell number the linkages do not hold.
+const zonePresenceCount = "WITH p AS (" +
+	"SELECT " + zoneDimExpr + " AS dim, e.attacker AS party FROM event_zones AS ez JOIN events AS e ON e.match_id = ez.match_id AND e.seq = ez.seq JOIN matches AS m ON m.id = ez.match_id" +
+	" WHERE ez.match_id = :match_id AND ez.src = ''event'' AND ez.role = ''attacker'' AND ez.zone_key IS NOT NULL AND {{HUMAN:e.attacker}}" +
+	" UNION ALL" +
+	" SELECT " + zoneDimExpr + " AS dim, e.victim AS party FROM event_zones AS ez JOIN events AS e ON e.match_id = ez.match_id AND e.seq = ez.seq JOIN matches AS m ON m.id = ez.match_id" +
+	" WHERE ez.match_id = :match_id AND ez.src = ''event'' AND ez.role = ''victim'' AND ez.zone_key IS NOT NULL AND {{HUMAN:e.victim}}" +
+	") SELECT p.party AS subject_key, p.dim AS dim, COUNT(*) AS value FROM p GROUP BY p.party, p.dim"
+
+// mapDimSumText is {{MAP_DIM_SUM:name}}'s body: one map's pool of a
+// match-grain metric, per player and per zone — the guarded sum the career
+// pool uses ({{DIM_SUM}}), kept per subject because a map's rows still
+// address a player. :map_name is the statement's own scope bind; the
+// reference itself resolves to that map's matches' rows.
+func mapDimSumText(name string) string {
+	return "SELECT r.subject_key AS subject_key, r.dim AS dim, " + guardedSumSQL +
+		" AS value FROM " + metricSeedRef(name) + " AS r" +
+		" WHERE :map_name <> '''' GROUP BY r.subject_key, r.dim"
+}
+
+// zoneKDFoldText is {{KD_FOLD}}: the retired zone K/D shape over the k and
+// d CTEs (each yielding subject_key, dim, value) — kills ÷ deaths with the
+// death floor of one, NULL only when neither side has a value.
+const zoneKDFoldText = ", dims AS (SELECT subject_key, dim FROM k UNION SELECT subject_key, dim FROM d)" +
+	" SELECT dims.subject_key AS subject_key, dims.dim AS dim," +
+	" CASE WHEN COALESCE(k.value, 0) = 0 AND COALESCE(d.value, 0) = 0 THEN NULL" +
+	" ELSE 1.0 * COALESCE(k.value, 0) / MAX(COALESCE(d.value, 0), 1) END AS value" +
+	" FROM dims" +
+	" LEFT JOIN k ON k.subject_key = dims.subject_key AND k.dim = dims.dim" +
+	" LEFT JOIN d ON d.subject_key = dims.subject_key AND d.dim = dims.dim"
+
+// The zone seed macros. An unknown {{ZONE_COUNT:…}} kind is left in the
+// text, so ExpandMetricMacros reports it as an unknown macro rather than
+// silently seeding a statement the kind table does not define.
+var (
+	zoneCountMacro = regexp.MustCompile(`\{\{ZONE_COUNT:(\w+)\}\}`)
+	mapDimSumMacro = regexp.MustCompile(`\{\{MAP_DIM_SUM:(\w+)\}\}`)
+	kdFoldMacro    = regexp.MustCompile(`\{\{KD_FOLD\}\}`)
+)
+
+// expandZoneMacros applies the zone seed macros. It runs FIRST in
+// seedMacroPasses so the {{HUMAN:…}} placeholders inside a zone body reach
+// the later passes (expandRowMacros owns them).
+func expandZoneMacros(seed string) string {
+	seed = expandMacro(seed, zoneCountMacro, func(g []string) string {
+		if text, ok := zoneCountText(g[1]); ok {
+			return text
+		}
+		return g[0]
+	})
+	seed = expandMacro(seed, mapDimSumMacro, func(g []string) string {
+		return mapDimSumText(g[1])
+	})
+	return expandMacro(seed, kdFoldMacro, func([]string) string {
+		return zoneKDFoldText
+	})
+}
