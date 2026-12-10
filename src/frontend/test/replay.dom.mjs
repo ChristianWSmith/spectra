@@ -555,9 +555,14 @@ export const getVoiceLanes = () => Promise.resolve(null);
 export const getVoiceIndex = () => Promise.resolve(null);
 export const voiceWavURL = () => '';
 export const extractIcons = () => Promise.resolve({ ok: false });
-export const listSavedFilters = () => Promise.resolve([]);
+export const listSavedFilters = () => Promise.resolve(globalThis.__savedFilters ?? []);
 export const saveFilter = () => Promise.resolve(null);
-export const deleteSavedFilter = () => Promise.resolve(null);
+// The preset delete records its id (section G pins the confirm flow
+// around it) and answers like the backend's row-shaped mutators.
+export const deleteSavedFilter = (id) => {
+  (globalThis.__filterDeletes ??= []).push(id);
+  return Promise.resolve(null);
+};
 // Pref store: a FRESH profile by default (every key unset — undefined,
 // exactly what a fresh kvstore yields), but written through by the view:
 // setPref persists into it and getPref both records the KEYS the view
@@ -1164,6 +1169,12 @@ try {
   globalThis.__prefs = globalThis.__prefs || {};
   globalThis.__prefs.mute_guns = true;
   globalThis.__prefs.mute_c4 = 'yes';
+  // ONE saved filter preset: the saved-row controls (and the delete
+  // prompt pinned in section G) act on it. The list is read once per
+  // mount, so it is seeded here, before the first one.
+  globalThis.__savedFilters = [
+    { id: 7, name: 'smokes on A', scope: 'match', filterJson: '{}' },
+  ];
   mount(mod.default, { target });
 } catch (e) {
   console.error('HARNESS LOAD FAILED: ' + (e && e.stack ? e.stack : e));
@@ -3260,6 +3271,50 @@ check(
     ? [...savedRow.children].map((el) => el.className || el.tagName).join(' | ')
     : 'no saved row',
 );
+
+// Deleting a saved preset is stored data going away: it asks first
+// through the shared ConfirmDialog — cancel keeps the preset, only the
+// confirm button deletes it.
+{
+  const cfOpen = () => !!document.querySelector('.cf-actions');
+  const cfBtn = (label) => {
+    const bar = document.querySelector('.cf-actions');
+    return bar && [...bar.querySelectorAll('button')].find((b) => b.textContent.trim() === label);
+  };
+  const deletes = () => globalThis.__filterDeletes ?? [];
+  const delBtn = actionBtns[2];
+  savedSelect.value = '7';
+  savedSelect.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  await sleep();
+  check(
+    'the seeded preset lists and its × arms once selected',
+    savedSelect.options.length === 2 && !delBtn.disabled,
+    `options=${savedSelect.options.length} disabled=${delBtn.disabled}`,
+  );
+  click(delBtn);
+  await sleep();
+  check(
+    'deleting the preset opens the confirm prompt and sends nothing yet',
+    cfOpen() && document.body.textContent.includes('Delete saved filter?') && deletes().length === 0,
+    `open=${cfOpen()} calls=${deletes().length}`,
+  );
+  click(cfBtn('Cancel'));
+  await sleep();
+  check(
+    'cancel dismisses the prompt and keeps the preset',
+    !cfOpen() && deletes().length === 0 && savedSelect.options.length === 2,
+    `open=${cfOpen()} calls=${deletes().length} options=${savedSelect.options.length}`,
+  );
+  click(delBtn);
+  await sleep();
+  click(cfBtn('Delete'));
+  await sleep();
+  check(
+    'a confirmed delete calls DeleteSavedFilter with the preset id',
+    deletes().length === 1 && deletes()[0] === 7,
+    JSON.stringify(deletes()),
+  );
+}
 
 // Stylesheet pins (jsdom has no layout — the rules are the pins): the
 // two-column grid, the ONE label style, the single 8px gap scale and the
