@@ -651,7 +651,7 @@ Builder header opens the metric language chapter, which follows this section.`,
   {
     id: 'metric-cancel',
     title: 'Cancelling a running metric',
-    blocks: `A metric is **running** while Spectra computes it, after you save it and after a sweep recomputes metrics. The Builder's
+    blocks: `A metric is **running** while Spectra works it out for a read — a view asks for a value that is missing or behind. The Builder's
 **Running metrics** list shows each running metric with its own **Cancel**. A metric drops off the list when it finishes.
 
 Cancelling stops that metric at once and writes no new values for it. Its state then reads *failed* with the reason *cancelled*,
@@ -752,7 +752,7 @@ Three variants draw a panel that fills in piece by piece, without a spinner hold
 
 - **\`spectra.track(promise)\`**: returns the promise unchanged. Reads draw each piece as it arrives, with pending markers, so the component's body is never held behind a spinner. **\`spectra.busy\`** is always false.
 - **\`spectra.whileCurrent(run)\`**: for a load started in an effect. \`run\` receives \`isCurrent()\`, and a late result is dropped once the inputs change or the component unmounts.
-- **\`spectra.liveMetrics({ onDone })\`**: a panel's metric progress and reload wiring. \`progress\`, \`frac(id)\`, \`stage(id)\` and \`chip(def)\` show the sweep. \`reload\` goes up each time a metric finishes, so an effect or derived value that reads it fetches again. \`onDone\` runs on each finish.
+- **\`spectra.liveMetrics({ onDone })\`**: a panel's metric progress and reload wiring. \`progress\`, \`frac(id)\`, \`stage(id)\` and \`chip(def)\` read a metric's progress while it is worked out; \`reload\` goes up each time a metric finishes, so an effect or derived value that reads it fetches again; \`onDone\` runs on each finish. A value is worked out when a view reads it, and that read is what brings the new numbers, so these stay at rest.
 - **\`spectra.loadThen(isCurrent, promise, apply, failed?)\`**: a panel load. \`apply\` takes the result while \`isCurrent()\` still holds. A failure goes to \`failed\`, or to the frame banner when it is left out.
 - **\`spectra.latestOnly()\`**: a runner for one kind of load. Create it once, then call \`run(promise, apply, fail?)\` for each load. Only the newest result applies, so a slow earlier load cannot overwrite a later one.
 

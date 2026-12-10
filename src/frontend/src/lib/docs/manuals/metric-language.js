@@ -127,12 +127,12 @@ Career values are built from the statement, not from other metrics: a career sta
     parent: 'metric-language',
     blocks: `Saving records the **touched tables**: every table the statement reads. It is worked out from the statement itself, and it is never typed in by hand.
 
-A saved metric is **behind** when the work it needs is missing, and the sweep works it out again. The rules are:
+A saved metric is **behind** when the work it needs is missing, and the next read that needs it works it out again. The rules are:
 
 - **An import or a re-parse of a match** marks behind the metrics whose touched tables that match wrote. A per-match metric goes behind only for that match.
 - **An edit to an analysis rule's value** marks behind the metrics that touch the analysis tables that rule reaches, and the metrics that depend on them; they are worked out again when read. Nothing else moves. A metric that reads only the facts (the tables an import writes) stays fresh.
 - **Saving the metric** changes the value only if its statement or its scope changed. Saving a new description or title does not re-run it.
-- **Cancelling.** A running metric can be cancelled (see [Cancelling a running metric](#metric-cancel)). The cancel stops its statement at once and writes no new values for it. It stays cancelled until you save the metric again, and no sweep runs it before then.
+- **Cancelling.** A running metric can be cancelled (see [Cancelling a running metric](#metric-cancel)). The cancel stops its statement at once and writes no new values for it. It stays cancelled until you save the metric again, and no read works it out before then.
 
 A metric whose touched tables are not known yet reads as behind until the save gate has run on it.`,
   },
@@ -158,9 +158,9 @@ The other metric must already be saved, and a metric cannot reference itself, di
     id: 'previewing',
     title: 'Previewing',
     parent: 'metric-language',
-    blocks: `Preview, in the metric editor, shows the stored values of a metric you have saved and not changed since. It reads the rows the screens read: for a match metric, the values for the newest ready match; for a career metric, the values for every player. Nothing is calculated for the preview. If a row you expect is missing, the sweep has not run the metric yet, and the metric reads as *behind* or *processing*.
+    blocks: `Preview, in the metric editor, shows the stored values of a metric you have saved and not changed since. It reads the rows the screens read: for a match metric, the values for the newest ready match; for a career metric, the values for every player. Nothing is calculated for the preview. If a row you expect is missing, the metric has not been worked out yet, so it reads as *behind* or *processing*.
 
-A statement you have not saved, or have changed since saving, is refused by Preview with *previewing raw SQL isn't available yet; save the metric and its values appear once it has run*. Save it, and its values appear in the list and on the screens that show metrics once the sweep has run it. A statement that fails when it runs shows the failed state, with its error text.
+A statement you have not saved, or have changed since saving, is refused by Preview with *previewing raw SQL isn't available yet; save the metric and its values appear once it has run*. Save it, and its values appear in the list and on the screens that show metrics once a view has read them. A statement that fails when it runs shows the failed state, with its error text.
 
 The live check under the expression box still runs the save gate on what you typed, so a statement that would be refused is marked at once, with its message. The editor shows the statement as you wrote it, macros included; the check and every run use the expanded statement (see [Macros](#macros)).`,
   },
@@ -287,7 +287,7 @@ Scope: match. One row for the match, with an empty subject because the value bel
     id: 'common-errors',
     title: 'Common errors',
     parent: 'metric-language',
-    blocks: `These are the messages the engine gives. The save gate and the live check under the expression box show the first group exactly as written here, and a refusal at save appears as \`invalid metric expression: …\` followed by the same text. The three messages about the result rows (the columns, a repeated subject and dim, and a value that is not a number) come from the run, not the save. They show as the metric's failed reason once the sweep has run the statement.
+    blocks: `These are the messages the engine gives. The save gate and the live check under the expression box show the first group exactly as written here, and a refusal at save appears as \`invalid metric expression: …\` followed by the same text. The three messages about the result rows (the columns, a repeated subject and dim, and a value that is not a number) come from the run, not the save. They show as the metric's failed reason once a view runs the statement.
 
 | Message | What to do |
 |---|---|
