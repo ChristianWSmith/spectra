@@ -1,16 +1,8 @@
 <script>
-  import { DataTable, PendingDot, ProfileLink, KindFilter, EmptyNote, openRow, CONTROL_SELECTOR } from 'spectra/helpers';
-  import { groupBy, playerTeamClass, plural, S, throwChips, dirGlyph, setposCommand, copyText, kindMix, toggleIn, filterSummary, parseJsonArray, replayAround } from 'spectra/helpers';
+  import { DataTable, PendingDot, KindFilter, EmptyNote, openRow, CONTROL_SELECTOR, UtilLogRow } from 'spectra/helpers';
+  import { groupBy, playerTeamClass, plural, S, kindMix, toggleIn, filterSummary, replayAround } from 'spectra/helpers';
   import { matchTab, utilKindLabel } from 'spectra/helpers';
-  import {
-    DASH,
-    fmtMs,
-    fmtZeroDash,
-    roundClock,
-    roundIndexLabel,
-    roundScoreLabel,
-    roundsByNumber,
-  } from 'spectra/helpers';
+  import { roundScoreLabel, roundsByNumber } from 'spectra/helpers';
 
   // Utility throw log: the kind and thrower filters, the count, and one row per round
   // (the throw count and the kind mix). A round row is expandable (the shared rowexpand.js
@@ -77,45 +69,6 @@
   const playerCls = (steam, name) => playerTeamClass(players, steam, name);
 
   // The throw's chips (throwfacts.js); each one is shown only when the demo recorded it.
-  const chipsOf = (r) => throwChips(r.throw);
-  const CHIP_TEXT = {
-    left: S.utility.chipLeft,
-    middle: S.utility.chipMiddle,
-    right: S.utility.chipRight,
-    standing: S.utility.chipStanding,
-    crouching: S.utility.chipCrouching,
-    jumping: S.utility.chipJumping,
-    still: S.utility.chipStill,
-    walking: S.utility.chipWalking,
-    running: S.utility.chipRunning,
-  };
-  const DIR_TEXT = {
-    f: S.utility.dirForward,
-    fl: S.utility.dirForwardLeft,
-    l: S.utility.dirLeft,
-    bl: S.utility.dirBackLeft,
-    b: S.utility.dirBack,
-    br: S.utility.dirBackRight,
-    r: S.utility.dirRight,
-    fr: S.utility.dirForwardRight,
-  };
-
-  // The copied row (its seq) for the brief check on the copy button.
-  let copiedSeq = $state(null);
-  function copySetup(r, cmd) {
-    copyText(cmd).then(
-      () => {
-        copiedSeq = r.seq;
-        setTimeout(() => {
-          if (copiedSeq === r.seq) copiedSeq = null;
-        }, 1500);
-      },
-      (e) => spectra.report(e),
-    );
-  }
-
-  const zoneCell = (zone) => zone || DASH;
-
   const replayRow = (r) => replayAround(spectra, context.matchId, effTick(r), tickRate, { follow: r.thrower, back: origin() });
 </script>
 
@@ -211,79 +164,15 @@
                   {/snippet}
                   {#snippet tbody()}
                     {#each list as r, i (r.tick + ':' + i)}
-                      {@const name = r.throwerName || r.thrower}
-                      {@const cmd = setposCommand(r.throw?.pos, r.throw?.ang)}
-                      <tr class="util-nade">
-                        <td class="util-actions">
-                          <button
-                            class="btn small ghost"
-                            title={r.thrower ? S.utility.watchThrowFollow + name : S.utility.watchThrowTitle}
-                            aria-label={r.thrower ? S.utility.watchThrowFollow + name : S.utility.watchThrowTitle}
-                            onclick={() => replayRow(r)}
-                          >
-                            <span class="codicon codicon-play"></span>
-                          </button>
-                        </td>
-                        <td><span class="chip util-kind {r.kind}">{utilKindLabel(r.kind)}</span></td>
-                        <td>
-                          <ProfileLink
-                            steam={r.thrower}
-                            name={name || DASH}
-                            nav={spectra.navigate}
-                            variant="name-link"
-                            cls="util-thrower {playerCls(r.thrower, r.throwerName)}"
-                            title={S.utility.openPrefix + name + S.utility.profileSuffix}
-                          />
-                          {#each chipsOf(r) as c (c.aspect)}
-                            {#if c.aspect === 'direction' && dirGlyph(c.value)}
-                              {@const g = dirGlyph(c.value)}
-                              <span class="chip util-dir" title={DIR_TEXT[c.value]} aria-label={DIR_TEXT[c.value]}>
-                                <span
-                                  class="codicon codicon-{g.icon}"
-                                  style:transform={g.transform}
-                                  aria-hidden="true"
-                                ></span>
-                              </span>
-                            {:else if c.aspect !== 'direction'}
-                              <span class="chip util-throw-chip">{CHIP_TEXT[c.value]}</span>
-                            {/if}
-                          {/each}
-                        </td>
-                        <td
-                          class="mono muted util-tick"
-                          title={S.utility.tickPrefix +
-                            effTick(r) +
-                            S.utility.timeIntoRound +
-                            roundIndexLabel(rbn.get(r.round) ?? r.round)}
-                        >
-                          {roundClock(effTick(r), rbn.get(r.round), tickRate)}
-                        </td>
-                        <td class="num util-num" title={S.utility.titleDamageDealt}>
-                          {fmtZeroDash(r.damage, S.utility.unitDamage)}
-                        </td>
-                        <td class="num util-num muted" title={S.utility.titleTotalBlind}>
-                          {r.flashMsTotal > 0 ? fmtMs(r.flashMsTotal) : DASH}
-                        </td>
-                        <td class="num util-num muted" title={S.utility.titleAffected}>
-                          {fmtZeroDash(parseJsonArray(r.affected).length, S.utility.unitAffected)}
-                        </td>
-                        <td class="util-zone muted" title={S.utility.titleDetonation}>{zoneCell(r.detZone)}</td>
-                        <td class="util-pos muted" title={S.utility.titlePosition}>
-                          <span class="util-pos-cell">
-                            <span>{zoneCell(r.throwZone)}</span>
-                            {#if cmd}
-                              <button
-                                class="btn small ghost"
-                                title={copiedSeq === r.seq ? S.utility.copiedSetpos : S.utility.copySetpos}
-                                aria-label={copiedSeq === r.seq ? S.utility.copiedSetpos : S.utility.copySetpos}
-                                onclick={() => copySetup(r, cmd)}
-                              >
-                                <span class="codicon {copiedSeq === r.seq ? 'codicon-check' : 'codicon-copy'}" aria-hidden="true"></span>
-                              </button>
-                            {/if}
-                          </span>
-                        </td>
-                      </tr>
+                      <UtilLogRow
+                        {r}
+                        {tickRate}
+                        rounds={rbn}
+                        cls={playerCls(r.thrower, r.throwerName)}
+                        navigate={spectra.navigate}
+                        report={spectra.report}
+                        onReplay={replayRow}
+                      />
                     {/each}
                   {/snippet}
                 </DataTable>
@@ -295,15 +184,3 @@
     </DataTable>
   {/if}
 </div>
-
-<style>
-  .util-pos-cell {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
-  }
-  .util-dir .codicon {
-    display: inline-block;
-    font-size: 0.9em;
-  }
-</style>

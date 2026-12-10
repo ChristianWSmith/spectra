@@ -474,10 +474,9 @@ svelteCompile(
   join(dir, 'sourceeditor.js'),
 );
 svelteCompile(
-  readFileSync('src/lib/components/PreviewOverlay.svelte', 'utf8').replace(
-    "from '../strings/index.js'",
-    `from '${fileURL('src/lib/strings/index.js')}'`,
-  ),
+  readFileSync('src/lib/components/PreviewOverlay.svelte', 'utf8')
+    .replace("from '../strings/index.js'", `from '${fileURL('src/lib/strings/index.js')}'`)
+    .replace("from '../portal.js'", `from '${fileURL('src/lib/portal.js')}'`),
   'PreviewOverlay.svelte',
   join(dir, 'previewoverlay.js'),
 );
@@ -1323,21 +1322,21 @@ storedCalls.length = 0;
   );
   check(
     'a saved preview shows no compiled-SQL block: metrics are raw SQL, so there is nothing to compile',
-    !r.querySelector('.preview-overlay details.bld-sql'),
+    !document.querySelector('.preview-overlay details.bld-sql'),
     '',
   );
   check(
     'the preview table renders',
-    !!r.querySelector('.preview-overlay table.data-table tbody tr'),
-    r.querySelector('.preview-overlay')?.textContent.replace(/\s+/g, ' ').slice(0, 160),
+    !!document.querySelector('.preview-overlay table.data-table tbody tr'),
+    document.querySelector('.preview-overlay')?.textContent.replace(/\s+/g, ' ').slice(0, 160),
   );
-  const valueCell = r.querySelector('.preview-overlay table.data-table tbody tr td.num')?.textContent;
+  const valueCell = document.querySelector('.preview-overlay table.data-table tbody tr td.num')?.textContent;
   check(
     "the value formats from the BUILTIN's stored format (percent), not the empty form",
     valueCell === '90%',
     String(valueCell),
   );
-  const previewText = r.querySelector('.preview-overlay')?.textContent || '';
+  const previewText = document.querySelector('.preview-overlay')?.textContent || '';
   check(
     'the panel names the unit the stored rows came from (match stated)',
     previewText.includes('newest ready match #9') && previewText.includes('de_cache'),
@@ -1345,13 +1344,13 @@ storedCalls.length = 0;
   );
   check(
     'the saved preview shows the STATE indicator and no timing chip (it timed nothing)',
-    !!r.querySelector('.preview-overlay .toolbar .chip.status') &&
-      ![...r.querySelectorAll('.preview-overlay .toolbar .chip')].some((c) => /ms$/.test(c.textContent.trim())),
-    r.querySelector('.preview-overlay .toolbar')?.textContent.replace(/\s+/g, ' '),
+    !!document.querySelector('.preview-overlay .toolbar .chip.status') &&
+      ![...document.querySelectorAll('.preview-overlay .toolbar .chip')].some((c) => /ms$/.test(c.textContent.trim())),
+    document.querySelector('.preview-overlay .toolbar')?.textContent.replace(/\s+/g, ' '),
   );
   {
     // The state chip sits in the overlay's header; the Preview control is on the editor card's actions line.
-    const chip = r.querySelector('.preview-overlay .toolbar .chip.status');
+    const chip = document.querySelector('.preview-overlay .toolbar .chip.status');
     const btn = [...r.querySelectorAll('.bld-actions button')].find((b) => b.textContent.includes('Preview'));
     check(
       'the state chip is in the overlay header; the Preview control is on the editor card, beside Save',
@@ -1383,9 +1382,9 @@ storedCalls.length = 0;
   // a name with two ids so a text sort is observable too. The preview
   // carries no N column (a value has no sample size), so Value is the
   // numeric column and its active default is highest first.
-  const pRows = () => [...r.querySelectorAll('.preview-overlay table.data-table tbody tr')];
+  const pRows = () => [...document.querySelectorAll('.preview-overlay table.data-table tbody tr')];
   const pCol = (i) => pRows().map((row) => row.querySelectorAll('td')[i]?.textContent);
-  const pTh = () => [...r.querySelectorAll('.preview-overlay table.data-table thead th button')];
+  const pTh = () => [...document.querySelectorAll('.preview-overlay table.data-table thead th button')];
 
   check(
     'preview rows default to value descending — highest value first (owner ruling)',
@@ -1783,10 +1782,10 @@ console.log('I. compute-state surface: list chips, editor card, k/N progress, dr
   );
   check(
     'the ad-hoc preview keeps its timing chip (it genuinely computed)',
-    [...r.querySelectorAll('.preview-overlay .toolbar .chip')].some((c) =>
+    [...document.querySelectorAll('.preview-overlay .toolbar .chip')].some((c) =>
       /ms$/.test(c.textContent.trim()),
     ),
-    r.querySelector('.preview-overlay .toolbar')?.textContent.replace(/\s+/g, ' '),
+    document.querySelector('.preview-overlay .toolbar')?.textContent.replace(/\s+/g, ' '),
   );
 
   // The no-version pin on this surface: no stamp, version number or
@@ -1799,7 +1798,7 @@ console.log('I. compute-state surface: list chips, editor card, k/N progress, dr
     if (leakRe.test(tip)) leaks.push(`title: ${tip}`);
     if (leakRe.test(chip.textContent || '')) leaks.push(`text: ${chip.textContent.trim()}`);
   }
-  for (const w of r.querySelectorAll('.preview-overlay .toolbar .chip')) {
+  for (const w of document.querySelectorAll('.preview-overlay .toolbar .chip')) {
     if (leakRe.test(w.textContent || '')) leaks.push(`toolbar: ${w.textContent.trim()}`);
   }
   check(
@@ -1903,18 +1902,18 @@ console.log('M. the editor card owns the expand toggle; Format sits left of Doc 
 console.log('N. the preview opens full screen from the editor card; the X and Escape dismiss it');
 {
   const pb = () => [...r.querySelectorAll('.bld-actions button')].find((b) => b.textContent.includes('Preview'));
-  check('no overlay before Preview is activated', !r.querySelector('.preview-overlay'));
+  check('no overlay before Preview is activated', !document.querySelector('.preview-overlay'));
   click(pb());
   await sleep();
-  check('Preview opens the results overlay', !!r.querySelector('.preview-overlay'));
-  click(r.querySelector('.preview-overlay .preview-close'));
+  check('Preview opens the results overlay', !!document.querySelector('.preview-overlay'));
+  click(document.querySelector('.preview-overlay .preview-close'));
   await sleep();
-  check('the X dismisses the overlay', !r.querySelector('.preview-overlay'));
+  check('the X dismisses the overlay', !document.querySelector('.preview-overlay'));
   click(pb());
   await sleep();
   dom.window.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   await sleep();
-  check('Escape dismisses the overlay', !r.querySelector('.preview-overlay'));
+  check('Escape dismisses the overlay', !document.querySelector('.preview-overlay'));
 }
 
 // O. First paint (owner ruling: nothing holds first paint): with the first

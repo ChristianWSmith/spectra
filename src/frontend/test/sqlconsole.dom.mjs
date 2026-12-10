@@ -217,7 +217,7 @@ sqlSrc = sqlSrc.split("from '../components/StatusChip.svelte'").join("from './st
 sqlSrc = sqlSrc.split("from '../components/HelpButton.svelte'").join("from './helpbutton.js'");
 sqlSrc = sqlSrc.split("from '../components/Popover.svelte'").join("from './popover.js'");
 // The full-screen results (PreviewOverlay), compiled beside the view.
-svelteCompile(readFileSync('src/lib/components/PreviewOverlay.svelte', 'utf8').replace("from '../strings/index.js'", `from '${fileURL('src/lib/strings/index.js')}'`), 'PreviewOverlay.svelte', join(dir, 'previewoverlay.js'));
+svelteCompile(readFileSync('src/lib/components/PreviewOverlay.svelte', 'utf8').replace("from '../strings/index.js'", `from '${fileURL('src/lib/strings/index.js')}'`).replace("from '../portal.js'", `from '${fileURL('src/lib/portal.js')}'`), 'PreviewOverlay.svelte', join(dir, 'previewoverlay.js'));
 sqlSrc = sqlSrc.split("from '../components/PreviewOverlay.svelte'").join("from './previewoverlay.js'");
 sqlSrc = sqlSrc.split("from '../components/SourceEditor.svelte'").join("from './sourceeditor.js'");
 // The load state (a runes module) and the shell (a component) the view imports, compiled beside it.

@@ -250,3 +250,96 @@ func TestMapHeatmapEventsMatchesMapRaster(t *testing.T) {
 		t.Fatal("a non-map name must be refused")
 	}
 }
+
+// TestHeatEventsGrenadePairing: a grenade row carries the throw log's fields of
+// its paired grenade. A throw row carries its detonation's point and z and the
+// blast stats (flash ms, affected); a detonation row carries the paired throw's
+// position and its contract (detail JSON with pos and ang), and the same stats.
+func TestHeatEventsGrenadePairing(t *testing.T) {
+	st, err := store.Open(t.TempDir() + "/heatpair.db")
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	// Two flashes by one player, two ticks apart: the detonation at 150 is the first flash (entity 7),
+	// so its throw is the one at 100, not the later one at 102 the tick heuristic would pick.
+	id := seedCareerMatch(t, st, "ev-pair", []models.Event{
+		{Tick: 100, Round: 1, Kind: models.EventGrenadeThrow, Attacker: "100", Weapon: "Flashbang",
+			PosX: pf(60), PosY: pf(60), PosZ: pf(20), DetailJSON: `{"thrower":"100","pos":[60,60,20],"ang":[0,90],"entity":7}`},
+		{Tick: 102, Round: 1, Kind: models.EventGrenadeThrow, Attacker: "100", Weapon: "Flashbang",
+			PosX: pf(80), PosY: pf(80), PosZ: pf(30), DetailJSON: `{"thrower":"100","pos":[80,80,30],"ang":[0,0],"entity":8}`},
+		{Tick: 150, Round: 1, Kind: models.EventGrenade, Attacker: "100", Weapon: "Flashbang",
+			PosX: pf(70), PosY: pf(70), PosZ: pf(5), DetailJSON: `{"entity":7}`},
+	})
+	if err := st.ReplaceUtility(id, []models.UtilityEvent{{
+		MatchID: id, Seq: 0, Tick: 150, ThrowTick: 102, Round: 1, Thrower: "100", ThrowerName: "alpha",
+		Kind: "flash", ThrowX: pf(80), ThrowY: pf(80), DetX: pf(70), DetY: pf(70),
+		FlashMs: 600, Affected: `["200"]`,
+	}}); err != nil {
+		t.Fatalf("seed utility: %v", err)
+	}
+	all := HeatmapBBox{MinX: -1000, MinY: -1000, MaxX: 1000, MaxY: 1000}
+	filter := HeatmapFilter{RoundFrom: -1, RoundTo: -1}
+
+	// The box holds the first throw only (60,60); the second throw (80,80) is outside it.
+	first := HeatmapBBox{MinX: 55, MinY: 55, MaxX: 65, MaxY: 65}
+	thrown, err := heatEventList(st, []int64{id}, "flash_thrown", filter, first, 10)
+	if err != nil || len(thrown.Rows) != 1 {
+		t.Fatalf("flash_thrown: rows=%d err=%v", len(thrown.Rows), err)
+	}
+	tr := thrown.Rows[0]
+	if tr.DetPos == nil || tr.DetPos.X != 70 || tr.DetPos.Y != 70 || tr.DetPos.Z == nil || *tr.DetPos.Z != 5 {
+		t.Fatalf("thrown row detonation = %+v, want (70,70,5)", tr.DetPos)
+	}
+	if tr.FlashMs != 600 || tr.Affected != `["200"]` {
+		t.Fatalf("thrown row blast stats = flash %d affected %q", tr.FlashMs, tr.Affected)
+	}
+
+	det, err := heatEventList(st, []int64{id}, "flash_det", filter, all, 10)
+	if err != nil || len(det.Rows) != 1 {
+		t.Fatalf("flash_det: rows=%d err=%v", len(det.Rows), err)
+	}
+	dr := det.Rows[0]
+	if dr.ThrowPos == nil || dr.ThrowPos.X != 60 || dr.ThrowPos.Y != 60 || dr.ThrowPos.Z == nil || *dr.ThrowPos.Z != 20 {
+		t.Fatalf("det row throw = %+v, want (60,60,20)", dr.ThrowPos)
+	}
+	if dr.ThrowDetailJSON != `{"thrower":"100","pos":[60,60,20],"ang":[0,90],"entity":7}` {
+		t.Fatalf("det row throw detail = %q", dr.ThrowDetailJSON)
+	}
+	if dr.ThrowTick != 100 {
+		t.Fatalf("det row throw tick = %d, want 100 (the linked throw, not the tick heuristic's 102)", dr.ThrowTick)
+	}
+	if dr.FlashMs != 600 || dr.Affected != `["200"]` {
+		t.Fatalf("det row blast stats = flash %d affected %q", dr.FlashMs, dr.Affected)
+	}
+}
+
+// TestHeatEventsStoredGrenadeLinkWins: a match with stored grenade_links reads its link from the
+// table, not from the computed rule (the analyze stage wrote the table; the events agree with it).
+func TestHeatEventsStoredGrenadeLinkWins(t *testing.T) {
+	st, err := store.Open(t.TempDir() + "/heatstored.db")
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	id := seedCareerMatch(t, st, "ev-stored", []models.Event{
+		{Tick: 100, Round: 1, Kind: models.EventGrenadeThrow, Attacker: "100", Weapon: "Smoke Grenade",
+			PosX: pf(60), PosY: pf(60), PosZ: pf(20), DetailJSON: `{"entity":1}`},
+		{Tick: 102, Round: 1, Kind: models.EventGrenadeThrow, Attacker: "100", Weapon: "Smoke Grenade",
+			PosX: pf(80), PosY: pf(80), PosZ: pf(30), DetailJSON: `{"entity":2}`},
+		{Tick: 150, Round: 1, Kind: models.EventGrenade, Attacker: "100", Weapon: "Smoke Grenade",
+			PosX: pf(70), PosY: pf(70), PosZ: pf(5), DetailJSON: `{"entity":1}`},
+	})
+	// seq 1 is the second throw (102): the stored table says so, against the entity rule.
+	if err := st.ReplaceGrenadeLinks(id, []models.GrenadeLink{{ThrowSeq: 1, DetSeq: 2}}); err != nil {
+		t.Fatalf("store links: %v", err)
+	}
+	all := HeatmapBBox{MinX: -1000, MinY: -1000, MaxX: 1000, MaxY: 1000}
+	got, err := heatEventList(st, []int64{id}, "smoke_det", HeatmapFilter{RoundFrom: -1, RoundTo: -1}, all, 10)
+	if err != nil || len(got.Rows) != 1 {
+		t.Fatalf("smoke_det: rows=%d err=%v", len(got.Rows), err)
+	}
+	if got.Rows[0].ThrowTick != 102 {
+		t.Fatalf("throw tick = %d, want 102 from the stored link", got.Rows[0].ThrowTick)
+	}
+}

@@ -269,6 +269,15 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 		return err
 	}
 	stepDone()
+	// The throw → detonation link of every grenade (grenade_links), from the projectile entity id
+	// both events carry. The heatmap list's multi-match rows read it.
+	grenades, err := st.GrenadeEntities(matchID)
+	if err != nil {
+		return err
+	}
+	if err := st.ReplaceGrenadeLinks(matchID, GrenadeLinks(grenades, cfg.ticks(utilPairWindowS))); err != nil {
+		return err
+	}
 	if rebuildCareer {
 		// Fraction 7/8 is announced before the rollup starts (the rollup is the
 		// longest step, so the bar holds here until the pass ends).

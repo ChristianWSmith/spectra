@@ -2,8 +2,10 @@
   // PreviewOverlay: a builder's preview results, shown full screen over the view.
   // The Preview control on the editor card opens it; the X in the top right
   // closes it, and so does Escape. It mounts only while open, so its contents
-  // exist only for the preview that is on screen.
+  // exist only for the preview that is on screen. It portals to document.body, so a
+  // positioned ancestor (a card) cannot trap it: it is full screen wherever it is mounted.
   import * as S from '../strings/index.js';
+  import { portal } from '../portal.js';
 
   let { open = false, title = '', onClose = () => {}, chips = null, children } = $props();
 
@@ -20,7 +22,7 @@
 <svelte:window onkeydown={onKey} />
 
 {#if open}
-  <div class="panel preview-overlay" role="dialog" aria-label={title}>
+  <div class="panel preview-overlay" role="dialog" aria-label={title} use:portal>
     <div class="row-between">
       <h2>{title}</h2>
       <div class="toolbar">

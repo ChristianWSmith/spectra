@@ -382,3 +382,24 @@ type ProfileClutch struct {
 	Won       bool   `json:"won"`
 	KillTicks string `json:"killTicks"`
 }
+
+// GrenadeEntity is one grenade event of a match as the throw → detonation link reads it:
+// a throw (EventGrenadeThrow) or a detonation (EventGrenade), its event seq, tick, round,
+// thrower, utility kind (UtilityWeaponKind, else the lowercased weapon name) and the
+// projectile entity id its detail_json carries (-1 when it carries none).
+type GrenadeEntity struct {
+	Seq      int
+	Kind     string
+	Tick     int
+	Round    int
+	Attacker string
+	Util     string
+	Entity   int
+}
+
+// GrenadeLink pairs one throw with the detonation of the same projectile: the two events'
+// seq in the match. A detonation has at most one throw.
+type GrenadeLink struct {
+	ThrowSeq int
+	DetSeq   int
+}

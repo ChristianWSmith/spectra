@@ -804,6 +804,18 @@ CREATE TABLE IF NOT EXISTS utility_events (
 );
 CREATE INDEX IF NOT EXISTS idx_utility_events_player ON utility_events(match_id, thrower);
 
+-- The throw → detonation link of one grenade: the throw's event seq and the
+-- detonation's event seq (events.seq, unique per match). Written by analyze
+-- (analytics.Compute) from the projectile entity id both events carry in
+-- detail_json, so it is the same link for every grenade of the match.
+CREATE TABLE IF NOT EXISTS grenade_links (
+	match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+	throw_seq INTEGER NOT NULL,
+	det_seq INTEGER NOT NULL,
+	PRIMARY KEY (match_id, det_seq)
+);
+CREATE INDEX IF NOT EXISTS idx_grenade_links_throw ON grenade_links(match_id, throw_seq);
+
 -- Cross-match career rollup: NOT per-match (no match_id, no FK) — rebuilt
 -- in full from player_stats ⋈ matches; raw counts only (identity, name,
 -- match and win counts — every derived career number is a stored metric

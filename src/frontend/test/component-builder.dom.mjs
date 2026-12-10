@@ -247,7 +247,8 @@ const openPreview = async () => {
   await settle(4);
 };
 const alertIn = (sel) => {
-  const el = q(sel);
+  // The preview stage is portalled to document.body (PreviewOverlay), so a stage is read from the document.
+  const el = (sel.startsWith('.cb-stage') ? document : root).querySelector(sel);
   const a = el && (el.matches('[role="alert"]') ? el : el.querySelector('[role="alert"]'));
   if (!a) return '';
   const copy = a.cloneNode(true);
@@ -268,7 +269,7 @@ check('the help target opens the component-builder guide section', opened.join()
 check('two panels: the list and the editor card (the preview is no longer a card)', !!q('.cb-list') && !!q('.cb-editor') && !q('.cb-preview'));
 // The Preview control on the editor card opens the results full screen; the X and Escape close them.
 {
-  check('no overlay until Preview is activated', !q('.preview-overlay'));
+  check('no overlay until Preview is activated', !document.querySelector('.preview-overlay'));
   check('Preview is disabled until a source passes the check', !!pvBtn() && pvBtn().disabled === true);
 }
 
@@ -516,17 +517,17 @@ globalThis.__cbBoom = true;
 await setText(q('#cb-source'), RENDER_BOOM_SOURCE);
 await settle(10);
 await openPreview();
-check('Preview opens the results full screen over the view', !!q('.preview-overlay') && !!q('.preview-overlay .cb-stage'));
+check('Preview opens the results full screen over the view', !!document.querySelector('.preview-overlay') && !!document.querySelector('.preview-overlay .cb-stage'));
 check('the preview shows its failure inside its own frame', alertIn('.cb-stage').includes('preview boom'), alertIn('.cb-stage'));
 check('the editor stays usable under a failing preview', !!q('#cb-source') && q('#cb-source').readOnly === false);
-check('the X in the overlay header closes the preview', !!q('.preview-overlay .preview-close'));
-click(q('.preview-overlay .preview-close'));
+check('the X in the overlay header closes the preview', !!document.querySelector('.preview-overlay .preview-close'));
+click(document.querySelector('.preview-overlay .preview-close'));
 await settle(2);
-check('the X dismisses the overlay', !q('.preview-overlay'));
+check('the X dismisses the overlay', !document.querySelector('.preview-overlay'));
 await openPreview();
 dom.window.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
 await settle(2);
-check('Escape dismisses the overlay too', !q('.preview-overlay'));
+check('Escape dismisses the overlay too', !document.querySelector('.preview-overlay'));
 globalThis.__cbBoom = false;
 unmounted();
 
@@ -633,13 +634,13 @@ await mounted();
 await setText(q('#cb-source'), CONTEXT_SOURCE);
 await settle(10);
 await openPreview();
-check('with no match chosen the preview context carries no matchId', q('.cb-stage .ctx-match')?.textContent.trim() === 'none', q('.cb-stage')?.textContent);
+check('with no match chosen the preview context carries no matchId', document.querySelector('.cb-stage .ctx-match')?.textContent.trim() === 'none', document.querySelector('.cb-stage')?.textContent);
 click(q('#cb-match'));
 await settle(4);
 check('the match picker lists the ready match', !!q('#mp-opt-42'), qa('[id^="mp-opt-"]').map((e) => e.id).join(','));
 if (q('#mp-opt-42')) click(q('#mp-opt-42'));
 await settle(10);
-check('a chosen match is the preview context (context.matchId)', q('.cb-stage .ctx-match')?.textContent.trim() === '42', q('.cb-stage .ctx-match')?.textContent);
+check('a chosen match is the preview context (context.matchId)', document.querySelector('.cb-stage .ctx-match')?.textContent.trim() === '42', document.querySelector('.cb-stage .ctx-match')?.textContent);
 unmounted();
 
 check('nothing escaped the view', escaped.length === 0, escaped.join(' | '));
@@ -681,7 +682,7 @@ check('(c) no Cancel while nothing compiles', !cancelBtn());
 await setText(q('#cb-source'), OK_SOURCE);
 check('(a) a valid component passes the check through the worker', q('.cb-check')?.textContent.includes(S.componentbuilder.checkOk), alertIn('.cb-check'));
 await openPreview();
-check('(a) the valid component mounts in the preview', await until(() => !!q('.cb-stage .mine-ok')));
+check('(a) the valid component mounts in the preview', await until(() => !!document.querySelector('.cb-stage .mine-ok')));
 
 // (b) a syntax error comes back from the worker with its line; nothing is written.
 const writesBeforeBroken = saveCalls.length;

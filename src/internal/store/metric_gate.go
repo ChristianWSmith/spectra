@@ -65,6 +65,7 @@ var metricReadable = map[string]bool{
 	"player_round_stats":        true,
 	"round_economy":             true,
 	"utility_events":            true,
+	"grenade_links":             true,
 	"chat":                      true,
 	"match_trade_opps":          true,
 	"round_classifications":     true,

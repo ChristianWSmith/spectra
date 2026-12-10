@@ -369,6 +369,7 @@ export const BUILTIN_HELPERS = Object.freeze({
     Donut: 'a percent donut ring with its centre figure (a component)',
     Popover: 'a popover (a component)',
     KindFilter: 'a multi-select kind dropdown: a trigger and a checkbox panel of kinds (a component)',
+    UtilLogRow: 'one grenade row of the utility throw log: the thrower, throw chips, damage, blind, affected, the zones and the copy-setpos button (a component)',
     DataTable: 'the one scrolling data table: thead and tbody snippets (and an optional tfoot), class and wrapClass (a component)',
     HeatmapLayer: 'a heatmap layer (a component)',
     zoneOutlines: 'the zone outlines of a zone meta: a status and the drawable zones. Zones come from the map’s active zone set: pass await loadActiveZoneMeta(map), not a map pack’s meta',

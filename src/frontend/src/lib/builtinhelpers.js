@@ -60,6 +60,7 @@ export { default as PlayerPicker } from './components/PlayerPicker.svelte';
 export { default as TokenSelect } from './components/TokenSelect.svelte';
 export { default as EventPlay } from './components/EventPlay.svelte';
 export { default as ProfileLink } from './components/ProfileLink.svelte';
+export { default as UtilLogRow } from './components/UtilLogRow.svelte';
 export { default as PlayerAvatar } from './components/PlayerAvatar.svelte';
 export { default as ProfileBasis } from './components/ProfileBasis.svelte';
 export { default as ProfileScope } from './components/ProfileScope.svelte';

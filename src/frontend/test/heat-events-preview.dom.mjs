@@ -81,7 +81,10 @@ const set = async (p) => {
   flushSync();
   await sleep(5);
 };
-const rows = () => [...target.querySelectorAll('tbody tr')];
+// The overlay portals to document.body (PreviewOverlay), so it is read from the document, not the target.
+const overlay = () => document.querySelector('.preview-overlay');
+const overlayText = () => overlay()?.textContent || '';
+const rows = () => [...(overlay()?.querySelectorAll('tbody tr') || [])];
 
 const killRow = {
   eventId: 11, matchId: 7, match: 'de_test 13-7', map: 'de_test', round: 3, tick: 640, tickRate: 64,
@@ -89,7 +92,7 @@ const killRow = {
   damage: 0, attacker: { steamId: '100', name: 'alpha', side: 'ct' }, victim: { steamId: '200', name: 'bravo', side: 't' },
   pos: { x: 100, y: 100, z: 10 },
 };
-const throwRow = {
+const throwRow = {  // (kept for the shape of a throw row; the grenade section below mounts its own)
   eventId: 12, matchId: 8, match: 'de_test 9-13', map: 'de_test', round: 1, tick: 320, tickRate: 64,
   kind: 'smoke_thrown', weapon: 'Smoke Grenade', attacker: { steamId: '100', name: 'alpha', side: 'ct' },
   pos: { x: 60, y: 60, z: 20 }, detailJson: '{"strength":"full","crouch":false,"jump":false,"speed":0}',
@@ -97,26 +100,26 @@ const throwRow = {
 
 console.log('heat-events-preview');
 
-await set({ result: { rows: [killRow, throwRow], total: 2, truncated: false, limit: 500 } });
+await set({ result: { rows: [killRow], total: 1, truncated: false, limit: 500 } });
 const title = document.querySelector('h2')?.textContent || '';
-check('the title names the kind and the count', title.includes('kills') && title.includes('2 events in selection'), title);
-check('two rows render', rows().length === 2, String(rows().length));
-check('no truncation chip when every row is listed', !target.textContent.includes('showing'), target.textContent.slice(0, 120));
+check('the title names the kind and the count', title.includes('kills') && title.includes('1 events in selection'), title);
+check('a kill list renders its rows', rows().length === 1, String(rows().length));
+check('no truncation chip when every row is listed', !overlayText().includes('showing'), overlayText().slice(0, 120));
+check('the overlay is portalled to document.body (full screen, not trapped by the card)', !!overlay() && overlay().parentElement === document.body, overlay()?.parentElement?.tagName);
 check('the kill row shows the attacker and the victim', rows()[0].textContent.includes('alpha') && rows()[0].textContent.includes('bravo'));
 check('the kill row shows the weapon and the headshot flag', rows()[0].textContent.includes('AK-47') && rows()[0].textContent.includes('headshot'));
-check('the throw row shows the throw chips', rows()[1].textContent.includes('standing') && rows()[1].textContent.includes('still'), rows()[1].textContent);
 
 await set({ result: { rows: [killRow], total: 5, truncated: true, limit: 1 } });
-check('a truncated list shows the showing chip', target.textContent.includes('showing 1 of 5'), target.textContent.slice(0, 160));
+check('a truncated list shows the showing chip', overlayText().includes('showing 1 of 5'), overlayText().slice(0, 160));
 
 await set({ result: { rows: [], total: 0, truncated: false, limit: 500 } });
-check('an empty selection says so', target.textContent.includes('no events inside this selection'));
+check('an empty selection says so', overlayText().includes('no events inside this selection'));
 
 await set({ loading: true, result: null });
-check('loading shows its line, no table', target.textContent.includes('reading the events') && !target.querySelector('table'));
+check('loading shows its line, no table', overlayText().includes('reading the events') && !overlay()?.querySelector('table'));
 
 await set({ loading: false, error: 'boom', result: null });
-check('an error shows its text', target.textContent.includes('boom'));
+check('an error shows its text', overlayText().includes('boom'));
 
 await set({ result: { rows: [killRow], total: 1, truncated: false, limit: 500 }, error: '', loading: false });
 rows()[0].querySelector('button').click();
@@ -126,6 +129,43 @@ check('the replay opens the match at the event tick and follows the attacker',
   navigated[0] && navigated[0].includes('/replay/7') && navigated[0].includes('tick=640') && navigated[0].includes('follow=100'),
   navigated[0]);
 
+// A grenade list: the throw log's shared row per grenade, the match cell in front, the copy button
+// that puts the throw's setpos/setang pair on the clipboard (the same command the match throw log's
+// copy gives for the same throw: setposCommand over the throw contract's pos and ang).
+const copied = [];
+Object.defineProperty(dom.window.navigator, 'clipboard', {
+  value: { writeText: async (t) => copied.push(t) },
+  configurable: true,
+});
+const throwDetail = '{"strength":"full","crouch":false,"jump":false,"speed":0,"dir":"f","pos":[60,60,20],"ang":[10,90]}';
+const flashThrow = {
+  eventId: 21, matchId: 8, match: 'de_test 9-13', map: 'de_test', scoreCt: 9, scoreT: 13, round: 1, tick: 320, tickRate: 64,
+  kind: 'flash_thrown', weapon: 'Flashbang', attacker: { steamId: '100', name: 'alpha', side: 'ct' },
+  pos: { x: 60, y: 60, z: 20 }, detPos: { x: 70, y: 70, z: 5 }, damage: 0, flashMs: 600, affected: '["200"]',
+  detailJson: throwDetail,
+};
+const flashDet = {
+  eventId: 22, matchId: 8, match: 'de_test 9-13', map: 'de_test', scoreCt: 9, scoreT: 13, round: 1, tick: 350, tickRate: 64,
+  kind: 'flash_det', weapon: 'Flashbang', attacker: { steamId: '100', name: 'alpha', side: 'ct' },
+  pos: { x: 70, y: 70, z: 5 }, throwTick: 320, throwPos: { x: 60, y: 60, z: 20 }, throwDetailJson: throwDetail,
+  damage: 0, flashMs: 600, affected: '["200"]',
+};
+await set({ kind: 'flash_thrown', result: { rows: [flashThrow, flashDet], total: 2, truncated: false, limit: 500 } });
+check('a grenade list renders one shared throw-log row per grenade', overlay()?.querySelectorAll('tr.util-nade').length === 2, String(overlay()?.querySelectorAll('tr.util-nade').length));
+check('the grenade rows show the match cell: the map and the score (ct–t)', rows()[0].textContent.includes('de_test 9–13') && rows()[0].textContent.includes('R1'), rows()[0].textContent.slice(0, 120));
+check('the detonation row shows its affected count', rows()[1].textContent.includes('1'));
+const copyOf = (i) => rows()[i].querySelector('.util-pos button');
+copyOf(0).click();
+await sleep(5);
+check('a throw row copy gives the setpos/setang pair of its throw',
+  copied[0] === 'setpos_exact 60.000000 60.000000 20.000000;setang_exact 10.000000 90.000000 0.000000', copied[0]);
+copyOf(1).click();
+await sleep(5);
+check('a detonation row copy gives the same pair as its throw (the match throw log text)',
+  copied[1] === copied[0], String(copied[1]));
+rows()[1].querySelector('button[title]').click();
+flushSync();
+check('a detonation row replays at its throw tick', navigated[navigated.length - 1].includes('tick=320'), navigated[navigated.length - 1]);
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');
 process.exit(failures || errors.length ? 1 : 0);
