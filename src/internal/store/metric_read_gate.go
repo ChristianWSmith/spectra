@@ -25,6 +25,9 @@ const (
 	GrainPlayer
 	// GrainSeries is GetPlayerMetricSeries: one player's per-match rows.
 	GrainSeries
+	// GrainMap is GetMetricValuesForMap: one official map's map-scoped rows
+	// (Map names the map; "" is every map's unit).
+	GrainMap
 	// GrainLive is one profile's live-scope read (LAZY-METRICS-PLAN phase 4):
 	// the metrics that bind :window, :map, :side or :baseline, for one player
 	// under one window, map, side and baseline. Its unit is that whole scope.

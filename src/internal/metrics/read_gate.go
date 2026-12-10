@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sync"
 
+	"github.com/ChristianWSmith/spectra/internal/mappack"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
@@ -113,6 +114,7 @@ const (
 	shapeMatch
 	shapeRound
 	shapeSteam
+	shapeMap
 )
 
 // shapeOf classifies a statement by its binds (checkRawShape has already
@@ -129,6 +131,8 @@ func shapeOf(binds []string) rawShape {
 		return shapeRound
 	case used[rawBindMatch]:
 		return shapeMatch
+	case used[rawBindMapName]:
+		return shapeMap
 	}
 	return shapeLibrary
 }
@@ -307,8 +311,14 @@ func (g *ReadGate) scopesFor(req store.ValueReadRequest, binds []string) ([]stor
 	roundShape := used[rawBindMatch] && used[rawBindRound] && !used[rawBindSteam]
 	steamShape := used[rawBindSteam] && !used[rawBindMatch] && !used[rawBindRound]
 	libShape := len(used) == 0
+	mapShape := used[rawBindMapName] && !used[rawBindMatch] && !used[rawBindRound] && !used[rawBindSteam]
 
 	switch req.Grain {
+	case store.GrainMap:
+		if !mapShape {
+			return nil, nil
+		}
+		return g.mapUnits(req.Map)
 	case store.GrainMatch:
 		if !matchShape {
 			return nil, nil
@@ -409,6 +419,11 @@ func (g *ReadGate) upstreamUnits(up *unitPlan, sc store.RawScope) ([]store.RawSc
 	case sc.MatchID > 0:
 		if shape == shapeMatch {
 			return []store.RawScope{{MatchID: sc.MatchID}}, nil
+		}
+	case sc.Map != "":
+		// A map downstream reads the upstream's map unit of the same map.
+		if shape == shapeMap {
+			return []store.RawScope{{Map: sc.Map}}, nil
 		}
 	default:
 		if shape == shapeLibrary {
@@ -567,4 +582,17 @@ func blockedMetricIDs(all []models.MetricRow, edges map[string][]string, held ma
 		}
 	}
 	return blocked
+}
+
+// mapUnits lists the map units a map-scoped read asks for: the named official
+// map when name is set (no unit for a non-official name), else every official
+// map with ready matches (RawScopes' enumeration).
+func (g *ReadGate) mapUnits(name string) ([]store.RawScope, error) {
+	if name != "" {
+		if !mappack.IsMapName(name) {
+			return nil, nil
+		}
+		return []store.RawScope{{Map: name}}, nil
+	}
+	return RawScopes(g.st, []string{rawBindMapName})
 }

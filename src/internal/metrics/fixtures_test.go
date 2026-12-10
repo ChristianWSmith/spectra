@@ -2269,6 +2269,10 @@ var builtinSeed = []struct {
 		interpretation: "Per player per match, dim = weapon: shots with a counted hit to the head over shots with a counted hit. Match-scope: the save gate and run are proven here, the values by the aim equivalence suites.",
 		rows:           0, wantAll: 0,
 	},
+	{
+		name: "map_matches", expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM matches WHERE status = 'ready' AND map = :map_name",
+		scope: "map", subject: "map", format: "int", shortName: "",
+	},
 }
 
 // counterStrafeRaw is the counter_strafe_rate statement in its macro form (the schema
@@ -2446,6 +2450,11 @@ func TestBuiltinSeedMetrics(t *testing.T) {
 		t.Run(f.name, func(t *testing.T) {
 			if _, perr, err := CheckRawSave(st, f.expr); err != nil || perr != nil {
 				t.Fatalf("save gate: perr=%v err=%v", perr, err)
+			}
+			if f.scope == "map" {
+				// Map-scoped builtins run per official map, not per match or
+				// player; their values are pinned by TestMapMetricSavesAndReadsPerMap.
+				return
 			}
 			if f.scope != "profile" {
 				if len(metricRefNames(f.expr)) > 0 {

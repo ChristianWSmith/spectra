@@ -44,14 +44,29 @@ func (s *Store) CreateMatchRow(path, sha string, size int64) (int64, error) {
 
 // SetMatchStatus updates the lifecycle status and error of a match row.
 func (s *Store) SetMatchStatus(id int64, status, errMsg string) error {
-	res, err := s.db.Exec(
+	tx, err := s.db.Begin()
+	if err != nil {
+		return fmt.Errorf("couldn't update the match status: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	res, err := tx.Exec(
 		`UPDATE matches SET status = ?, error = ? WHERE id = ?`,
 		scrub(status), scrub(errMsg), id,
 	)
 	if err != nil {
 		return fmt.Errorf("couldn't update the match status: %w", err)
 	}
-	return affectedOrNotFound(res, "updating the match status")
+	if err := affectedOrNotFound(res, "updating the match status"); err != nil {
+		return err
+	}
+	// A status change moves the match in or out of its map's ready count.
+	if err := markMatchMapBehind(tx, id); err != nil {
+		return fmt.Errorf("couldn't update the match status: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("couldn't update the match status: %w", err)
+	}
+	return nil
 }
 
 // CreateJob inserts a queued job for path and returns its id.
@@ -675,6 +690,10 @@ func (s *Store) DeleteMatchData(id int64) error {
 	// The deleted match's data leaves: every metric it fed goes behind (a
 	// library-wide one as a whole, a per-match one for this match only).
 	if err := markMatchWritesBehind(tx, id, matchDataTables(), steamIDs); err != nil {
+		return fmt.Errorf("couldn't delete the match data: %w", err)
+	}
+	// The deleted match leaves its map's ready count (while its map is still on the row).
+	if err := markMatchMapBehind(tx, id); err != nil {
 		return fmt.Errorf("couldn't delete the match data: %w", err)
 	}
 	for _, table := range childTables {

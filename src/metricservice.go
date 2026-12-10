@@ -574,6 +574,14 @@ func (s *MetricsService) GetMetricValuesForPlayer(steamID string, metricIDs []in
 	return s.st.GetMetricValuesForPlayer(steamID, metricIDs)
 }
 
+// GetMetricValuesForMap returns the requested metrics' fresh MAP rows for one
+// official map (mapName, e.g. "de_mirage"): the map-scoped values of every
+// ready match on that map across the library. metricIDs empty = every metric.
+// A name that is not an official map has no rows.
+func (s *MetricsService) GetMetricValuesForMap(mapName string, metricIDs []int64) ([]models.MetricValue, error) {
+	return s.st.GetMetricValuesForMap(mapName, metricIDs)
+}
+
 // GetMetricValuesForPlayerBatch is the batched career read: one entry per
 // (steam id, metric id) pair, each with that player's fresh career rows or
 // its own error (one failing pair never fails the batch). steamIDs and
