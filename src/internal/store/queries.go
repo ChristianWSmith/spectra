@@ -526,11 +526,8 @@ func (s *Store) keysetAfter(order, dir string, afterID int64) (string, []any, er
 // pageRosters fills page.Rosters with the roster rows the Matchup column
 // synthesizes `team_<player>` names from — for exactly the window rows
 // that recorded no team clan name (both names present → no entry; an
-// empty roster → no entry, the cell stays "—"). Humans only (HumanOnly):
-// this roster feeds a display listing, so the canonical Go bot filter
-// applies; the frontend runs its twin (listedPlayers) on arrival too.
-// One IN-list query per window — the batched read behind the page's
-// single-call list load.
+// empty roster → no entry, the cell stays "—"). One call into the shared
+// batched read (RostersForMatches).
 func (s *Store) pageRosters(page *models.MatchListPage) error {
 	var ids []int64
 	for _, mm := range page.Rows {
@@ -541,6 +538,28 @@ func (s *Store) pageRosters(page *models.MatchListPage) error {
 	if len(ids) == 0 {
 		return nil
 	}
+	ros, err := s.RostersForMatches(ids)
+	if err != nil {
+		return err
+	}
+	page.Rosters = ros
+	return nil
+}
+
+// RostersForMatches returns match id → the human roster rows a display
+// surface synthesizes `team_<player>` team names from, for the given
+// matches (ids that carry no player row are absent — the surface keeps its
+// "—" placeholder). Humans only (HumanOnly): these rosters feed a display
+// listing, so the canonical Go bot filter applies; the frontend runs its
+// twin (listedPlayers) on arrival too. ONE chunked IN-list read for the
+// whole set — the batched read behind ListMatchesPage's Rosters and the
+// heatmap event list's score lines, so a page answers in one call instead
+// of one scoreboard fetch per match.
+func (s *Store) RostersForMatches(ids []int64) (map[int64][]models.PlayerRef, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	var out map[int64][]models.PlayerRef
 	for start := 0; start < len(ids); start += inListChunk {
 		part := ids[start:min(start+inListChunk, len(ids))]
 		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(part)), ",")
@@ -549,7 +568,7 @@ func (s *Store) pageRosters(page *models.MatchListPage) error {
 			 FROM players p WHERE p.match_id IN (`+placeholders+`) AND `+HumanOnly("p")+`
 			 ORDER BY p.match_id, p.steam_id`, args64(part)...)
 		if err != nil {
-			return fmt.Errorf("couldn't load the matches: %w", err)
+			return nil, fmt.Errorf("couldn't load the matches: %w", err)
 		}
 		for rows.Next() {
 			var (
@@ -558,20 +577,20 @@ func (s *Store) pageRosters(page *models.MatchListPage) error {
 			)
 			if err := rows.Scan(&id, &ref.SteamID, &ref.Name, &ref.Side, &ref.IsBot); err != nil {
 				rows.Close()
-				return fmt.Errorf("couldn't load the matches: %w", err)
+				return nil, fmt.Errorf("couldn't load the matches: %w", err)
 			}
-			if page.Rosters == nil {
-				page.Rosters = map[int64][]models.PlayerRef{}
+			if out == nil {
+				out = map[int64][]models.PlayerRef{}
 			}
-			page.Rosters[id] = append(page.Rosters[id], ref)
+			out[id] = append(out[id], ref)
 		}
 		if err := rows.Err(); err != nil {
 			rows.Close()
-			return fmt.Errorf("couldn't load the matches: %w", err)
+			return nil, fmt.Errorf("couldn't load the matches: %w", err)
 		}
 		rows.Close()
 	}
-	return nil
+	return out, nil
 }
 
 // inListChunk is the ids per IN (...) statement — deliberately well

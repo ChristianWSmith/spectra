@@ -57,12 +57,17 @@ type HeatmapEventPlayer struct {
 // own victim/hit position on kill rows. DetailJSON is the event's stored
 // payload for grenade rows (the throw contract throwfacts parses).
 type HeatmapEventRow struct {
-	EventID       int64               `json:"eventId"`
-	MatchID       int64               `json:"matchId"`
-	Match         string              `json:"match"`
-	Map           string              `json:"map"`
-	ScoreCT       int                 `json:"scoreCt"`
-	ScoreT        int                 `json:"scoreT"`
+	EventID int64  `json:"eventId"`
+	MatchID int64  `json:"matchId"`
+	Map     string `json:"map"`
+	ScoreCT int    `json:"scoreCt"`
+	ScoreT  int    `json:"scoreT"`
+	// The teams rows' clan names for this row's match ("" when the extract
+	// recorded none): the list's match cell is the score line, which names
+	// TEAMS — the frontend resolves a missing name from RostersForMatches'
+	// `team_<player>` synthesis.
+	CTName        string              `json:"ctName"`
+	TName         string              `json:"tName"`
 	Round         int                 `json:"round"`
 	Tick          int                 `json:"tick"`
 	TickRate      float64             `json:"tickRate"`
@@ -96,14 +101,19 @@ type HeatmapEventRow struct {
 	seq int
 }
 
-// HeatmapEventList is the rows inside a box: at most limit of them, in the
-// app-wide match order then round, tick and seq. Total counts every in-box
-// row; Truncated reports Total > len(Rows).
+// HeatmapEventList is the rows inside one page of the box: at most limit of
+// them, starting at offset, in the app-wide match order then round, tick and
+// seq. Total counts every in-box row; Truncated reports rows after this page.
+// Rosters carries the human roster rows of the page's matches that recorded
+// no team clan name (models.MatchListPage's shape) — the input the score
+// line's `team_<player>` synthesis needs, read once for the page.
 type HeatmapEventList struct {
-	Rows      []HeatmapEventRow `json:"rows"`
-	Total     int               `json:"total"`
-	Truncated bool              `json:"truncated"`
-	Limit     int               `json:"limit"`
+	Rows      []HeatmapEventRow            `json:"rows"`
+	Rosters   map[int64][]models.PlayerRef `json:"rosters,omitempty"`
+	Total     int                          `json:"total"`
+	Truncated bool                         `json:"truncated"`
+	Limit     int                          `json:"limit"`
+	Offset    int                          `json:"offset"`
 }
 
 // heatEventCand is one admitted in-box row awaiting the final order.
@@ -119,10 +129,12 @@ type heatEventCand struct {
 // GetCareerHeatmapEvents. It walks the same rows the raster walks, admits
 // them with admitEventPoint (the raster's rule), keeps the rows whose point
 // is inside the box, and orders them by the app-wide match order. kd walks the
-// kill rows once and admits each as a kill and as a death. Candidates are
-// held in a buffer trimmed to 2*limit, so memory is bounded by the limit, not
-// by the row count.
-func heatEventList(st *store.Store, matchIDs []int64, kind string, f HeatmapFilter, box HeatmapBBox, limit int) (HeatmapEventList, error) {
+// kill rows once and admits each as a kill and as a death. The result is one
+// page: offset rows skipped, at most limit returned, so a caller pages the
+// selection instead of losing the rows past the cap. Candidates are held in
+// a buffer trimmed to offset+limit, so memory is bounded by the page
+// position, not by the row count.
+func heatEventList(st *store.Store, matchIDs []int64, kind string, f HeatmapFilter, box HeatmapBBox, limit, offset int) (HeatmapEventList, error) {
 	if kind == "presence" {
 		return HeatmapEventList{}, errors.New("presence is a sample raster with no events; it has no event list")
 	}
@@ -132,6 +144,10 @@ func heatEventList(st *store.Store, matchIDs []int64, kind string, f HeatmapFilt
 	if limit <= 0 {
 		limit = heatEventListDefault
 	}
+	if offset < 0 {
+		offset = 0
+	}
+	keep := limit + offset
 	out := HeatmapEventList{Rows: []HeatmapEventRow{}, Limit: limit}
 	order, err := st.MatchesInListOrder(matchIDs)
 	if err != nil {
@@ -172,8 +188,8 @@ func heatEventList(st *store.Store, matchIDs []int64, kind string, f HeatmapFilt
 	var buf []heatEventCand
 	trim := func() {
 		sort.SliceStable(buf, func(i, j int) bool { return heatEventLess(buf[i], buf[j]) })
-		if len(buf) > limit {
-			buf = buf[:limit]
+		if len(buf) > keep {
+			buf = buf[:keep]
 		}
 	}
 	err = st.ForEachEventsForMatches(models.EventFilter{Kind: eventKind, SteamID: f.SteamID}, ids, func(batch []store.MatchEventRow) error {
@@ -188,7 +204,7 @@ func heatEventList(st *store.Store, matchIDs []int64, kind string, f HeatmapFilt
 					pt: HeatmapPoint{X: x, Y: y, Z: pointZ(row, k)}, kind: k})
 			}
 		}
-		if len(buf) > 2*limit {
+		if len(buf) > 2*keep {
 			trim()
 		}
 		return nil
@@ -200,18 +216,27 @@ func heatEventList(st *store.Store, matchIDs []int64, kind string, f HeatmapFilt
 		return out, sideErr
 	}
 	trim()
-	out.Truncated = out.Total > len(buf)
+	// One page of the ordered candidates: the offset rows are skipped, never
+	// dropped from the selection — Total still counts every in-box row, and
+	// Truncated says whether rows follow this page.
+	if offset > len(buf) {
+		offset = len(buf)
+	}
+	out.Offset = offset
+	page := buf[offset:]
+	out.Truncated = out.Total > offset+len(page)
 
-	for _, c := range buf {
+	for _, c := range page {
 		row := c.mr.Row
 		m := info[c.mr.MatchID]
 		r := HeatmapEventRow{
 			EventID:       row.ID,
 			MatchID:       c.mr.MatchID,
-			Match:         fmt.Sprintf("%s %d-%d", m.Map, m.ScoreCT, m.ScoreT),
 			Map:           m.Map,
 			ScoreCT:       m.ScoreCT,
 			ScoreT:        m.ScoreT,
+			CTName:        m.CTName,
+			TName:         m.TName,
 			Round:         row.Round,
 			Tick:          row.Tick,
 			TickRate:      m.TickRate,
@@ -242,6 +267,24 @@ func heatEventList(st *store.Store, matchIDs []int64, kind string, f HeatmapFilt
 			r.DetailJSON = detail
 		}
 		out.Rows = append(out.Rows, r)
+	}
+	// The score line's `team_<player>` input: ONE batched read for this page's
+	// matches that recorded no team clan name (the ListMatchesPage precedent) —
+	// never a per-row or per-match read.
+	var needRoster []int64
+	seenRoster := map[int64]bool{}
+	for _, r := range out.Rows {
+		if (r.CTName == "" || r.TName == "") && !seenRoster[r.MatchID] {
+			seenRoster[r.MatchID] = true
+			needRoster = append(needRoster, r.MatchID)
+		}
+	}
+	if len(needRoster) > 0 {
+		ros, rosterErr := st.RostersForMatches(needRoster)
+		if rosterErr != nil {
+			return out, rosterErr
+		}
+		out.Rosters = ros
 	}
 	tickRate := map[int64]float64{}
 	for _, m := range order {
@@ -455,8 +498,9 @@ func heatEventLess(a, b heatEventCand) bool {
 
 // GetMapHeatmapEvents lists the events inside a box of one map's heatmap: the
 // rows the map raster (GetMapHeatmap) would plot for the same kind, side and
-// filters, with their point inside box. limit <= 0 means 500 rows.
-func (s *MapService) GetMapHeatmapEvents(mapName, side, kind string, f HeatmapFilter, box HeatmapBBox, limit int) (HeatmapEventList, error) {
+// filters, with their point inside box. limit <= 0 means 500 rows; offset
+// skips that many of the ordered rows (the page window).
+func (s *MapService) GetMapHeatmapEvents(mapName, side, kind string, f HeatmapFilter, box HeatmapBBox, limit, offset int) (HeatmapEventList, error) {
 	if !mappack.IsMapName(mapName) {
 		return HeatmapEventList{}, fmt.Errorf("%q is not a map id (expected a de_ map name)", mapName)
 	}
@@ -472,13 +516,14 @@ func (s *MapService) GetMapHeatmapEvents(mapName, side, kind string, f HeatmapFi
 	if err != nil {
 		return HeatmapEventList{}, err
 	}
-	return heatEventList(s.st, ids, kind, f, box, limit)
+	return heatEventList(s.st, ids, kind, f, box, limit, offset)
 }
 
 // GetCareerHeatmapEvents lists the events inside a box of one career heatmap:
 // the rows GetCareerHeatmap would plot for the same scope, kind and filters,
-// with their point inside box. limit <= 0 means 500 rows.
-func (s *ProfileService) GetCareerHeatmapEvents(steamID, window, mapName, side, kind string, f HeatmapFilter, box HeatmapBBox, limit int) (HeatmapEventList, error) {
+// with their point inside box. limit <= 0 means 500 rows; offset skips that
+// many of the ordered rows (the page window).
+func (s *ProfileService) GetCareerHeatmapEvents(steamID, window, mapName, side, kind string, f HeatmapFilter, box HeatmapBBox, limit, offset int) (HeatmapEventList, error) {
 	if mapName == "all" || mapName == "" {
 		return HeatmapEventList{}, fmt.Errorf("career heatmap needs one map; the scope's map is %q", mapName)
 	}
@@ -500,5 +545,5 @@ func (s *ProfileService) GetCareerHeatmapEvents(steamID, window, mapName, side, 
 	slices.Sort(ids)
 
 	f.SteamID = steamID
-	return heatEventList(s.st, ids, kind, f, box, limit)
+	return heatEventList(s.st, ids, kind, f, box, limit, offset)
 }

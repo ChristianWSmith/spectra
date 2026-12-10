@@ -18,8 +18,6 @@ export const heatmaps = {
   roundsTo: 'Rounds to',
   allRounds: 'All', // both round-range selects' open-bound option
   controlsChanged: 'controls changed — press Regenerate to redraw the heatmap',
-  bboxHint:
-    'Drag a box on the map to open the replay events inside exactly that region. A single click\n        opens the square you clicked, padded to the splat’s reach.',
   noRowsSuffix: ' has no event rows behind it — a drag or click opens nothing.',
   saveImage: 'Save image', // the floating Save on the radar card (V8e)
   clearHeatmap: 'Clear', // the floating Clear: drops the generated raster back to the pre-generate state
@@ -37,7 +35,6 @@ export const heatmaps = {
   generating: "Generating…",
   regenerate: "Regenerate",
   generate: "Generate",
-  generatePrompt: "Pick a kind and rounds, then hit Generate to draw the heatmap.",
 
   // Builtin panel copy.
   mapNotFound: "map not found for {map} — overlay only, no map image",
@@ -50,11 +47,13 @@ export const heatmaps = {
   bboxLabel: "bbox ({x0}, {y0}) → ({x1}, {y1})",
 
   // The region list: a drag or click on the Profile and Maps heatmaps opens the events inside the box.
-  listHint: "Drag a box to list the events inside it; a click lists its square.",
   listTitle: "{kind} · {count} events in selection",
   listLoading: "reading the events in this selection…",
   listEmpty: "no events inside this selection",
   listShowing: "showing {shown} of {total}",
+  listPagePrev: "Previous page",
+  listPageNext: "Next page",
+  listPageOf: "Page {n} of {m}",
   listKindKills: "kills",
   listKindDeaths: "deaths",
   listKindDamage: "damage",
@@ -68,7 +67,6 @@ export const heatmaps = {
   listFlagBlind: "blind",
   listColMatch: "Match",
   listColRound: "Round",
-  listColTime: "Time",
   listColWho: "Player",
   listColWhat: "Event",
   listColWhere: "Where",

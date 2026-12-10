@@ -57,6 +57,17 @@ export function teamNames({ ctName = '', tName = '', players = [] } = {}) {
   };
 }
 
+// scoreline is THE match score line — the team names around the final score,
+// `team_X 13–7 team_Y`, exactly as the Match header shows it (that header
+// needs the names and the score as separate coloured spans, so it composes
+// from teamNames and the score itself). Every surface showing a whole score
+// line calls this; never re-spell the shape at a call site. The scores are the
+// match's final ones (scoreCT/scoreT on a match row).
+export function scoreline({ ctName = '', tName = '', scoreCt = 0, scoreT = 0, players = [] } = {}) {
+  const { ct, t } = teamNames({ ctName, tName, players });
+  return `${ct} ${scoreCt}–${scoreT} ${t}`;
+}
+
 // --- Team identity colors ----------------------------------------------------
 // A TEAM has its own colour (owner ruling R5): team-a (lime, --team-a) or
 // team-b (magenta, --team-b). The team colour; A/B is assigned by which side

@@ -97,7 +97,7 @@ func TestHeatEventsParityWithRaster(t *testing.T) {
 	for name, f := range filters {
 		for _, kind := range []string{"kills", "deaths", "damage", "smoke_thrown", "smoke_det", "kd"} {
 			want := bruteEventIDs(t, st, ids, kind, f, box)
-			got, err := heatEventList(st, ids, kind, f, box, 100000)
+			got, err := heatEventList(st, ids, kind, f, box, 100000, 0)
 			if err != nil {
 				t.Fatalf("%s/%s: %v", name, kind, err)
 			}
@@ -107,7 +107,7 @@ func TestHeatEventsParityWithRaster(t *testing.T) {
 			if len(got.Rows) != len(want) {
 				t.Errorf("%s/%s: rows=%d, brute=%d", name, kind, len(got.Rows), len(want))
 			}
-			all, err := heatEventList(st, ids, kind, f, huge, 100000)
+			all, err := heatEventList(st, ids, kind, f, huge, 100000, 0)
 			if err != nil {
 				t.Fatalf("%s/%s huge: %v", name, kind, err)
 			}
@@ -127,7 +127,7 @@ func TestHeatEventsParityWithRaster(t *testing.T) {
 func TestHeatEventsKDRowsCarryTheirKind(t *testing.T) {
 	st, ids := heatEventsFixture(t)
 	got, err := heatEventList(st, ids, "kd", HeatmapFilter{RoundFrom: -1, RoundTo: -1},
-		HeatmapBBox{MinX: -1e9, MinY: -1e9, MaxX: 1e9, MaxY: 1e9}, 100)
+		HeatmapBBox{MinX: -1e9, MinY: -1e9, MaxX: 1e9, MaxY: 1e9}, 100, 0)
 	if err != nil {
 		t.Fatalf("kd: %v", err)
 	}
@@ -146,14 +146,14 @@ func TestHeatEventsLimitAndTotal(t *testing.T) {
 	st, ids := heatEventsFixture(t)
 	f := HeatmapFilter{RoundFrom: -1, RoundTo: -1}
 	huge := HeatmapBBox{MinX: -1e9, MinY: -1e9, MaxX: 1e9, MaxY: 1e9}
-	full, err := heatEventList(st, ids, "kills", f, huge, 100)
+	full, err := heatEventList(st, ids, "kills", f, huge, 100, 0)
 	if err != nil {
 		t.Fatalf("full: %v", err)
 	}
 	if full.Truncated || full.Total != 4 || len(full.Rows) != 4 {
 		t.Fatalf("full = total %d rows %d truncated %v, want 4/4/false", full.Total, len(full.Rows), full.Truncated)
 	}
-	cut, err := heatEventList(st, ids, "kills", f, huge, 2)
+	cut, err := heatEventList(st, ids, "kills", f, huge, 2, 0)
 	if err != nil {
 		t.Fatalf("cut: %v", err)
 	}
@@ -167,13 +167,73 @@ func TestHeatEventsLimitAndTotal(t *testing.T) {
 	}
 }
 
+// TestHeatEventsOffsetPages: an offset pages the same ordered selection — the
+// head rows are skipped (never dropped from Total), the pages join up to the
+// full list, Truncated says whether rows follow the page, and a page past the
+// end is empty with Total intact. A match with no team clan name carries the
+// roster rows its `team_<player>` score line synthesizes from.
+func TestHeatEventsOffsetPages(t *testing.T) {
+	st, ids := heatEventsFixture(t)
+	f := HeatmapFilter{RoundFrom: -1, RoundTo: -1}
+	huge := HeatmapBBox{MinX: -1e9, MinY: -1e9, MaxX: 1e9, MaxY: 1e9}
+	full, err := heatEventList(st, ids, "kills", f, huge, 100, 0)
+	if err != nil {
+		t.Fatalf("full: %v", err)
+	}
+	if full.Total != 4 || full.Offset != 0 {
+		t.Fatalf("full = total %d offset %d, want 4/0", full.Total, full.Offset)
+	}
+	first, err := heatEventList(st, ids, "kills", f, huge, 2, 0)
+	if err != nil {
+		t.Fatalf("first: %v", err)
+	}
+	second, err := heatEventList(st, ids, "kills", f, huge, 2, 2)
+	if err != nil {
+		t.Fatalf("second: %v", err)
+	}
+	if !first.Truncated || second.Truncated {
+		t.Fatalf("truncated = first %v second %v, want true/false", first.Truncated, second.Truncated)
+	}
+	if second.Total != 4 || second.Offset != 2 {
+		t.Fatalf("second = total %d offset %d, want 4/2", second.Total, second.Offset)
+	}
+	if len(first.Rows)+len(second.Rows) != len(full.Rows) {
+		t.Fatalf("pages hold %d rows, full holds %d", len(first.Rows)+len(second.Rows), len(full.Rows))
+	}
+	for i, r := range first.Rows {
+		if r.EventID != full.Rows[i].EventID {
+			t.Fatalf("page row %d is not the full list's row", i)
+		}
+	}
+	for i, r := range second.Rows {
+		if r.EventID != full.Rows[len(first.Rows)+i].EventID {
+			t.Fatalf("page two row %d does not continue page one", i)
+		}
+	}
+	after, err := heatEventList(st, ids, "kills", f, huge, 2, 4)
+	if err != nil {
+		t.Fatalf("after: %v", err)
+	}
+	if len(after.Rows) != 0 || after.Truncated || after.Total != 4 {
+		t.Fatalf("past the end = %d rows truncated %v total %d, want 0/false/4", len(after.Rows), after.Truncated, after.Total)
+	}
+	// The score line's synthesis input: a match whose teams rows recorded no
+	// clan name arrives with its roster rows, once for the page.
+	head := full.Rows[0]
+	if head.CTName == "" || head.TName == "" {
+		if len(full.Rosters[head.MatchID]) == 0 {
+			t.Fatalf("match %d has no team names and no roster rows to synthesize from", head.MatchID)
+		}
+	}
+}
+
 // TestHeatEventsOrder: rows sort by the app match order, then round, tick.
 // The first match of ids is the older one (the match order is by
 // extracted_at, then id), so the rows of the lower match id come first.
 func TestHeatEventsOrder(t *testing.T) {
 	st, ids := heatEventsFixture(t)
 	got, err := heatEventList(st, ids, "kills", HeatmapFilter{RoundFrom: -1, RoundTo: -1},
-		HeatmapBBox{MinX: -1e9, MinY: -1e9, MaxX: 1e9, MaxY: 1e9}, 100)
+		HeatmapBBox{MinX: -1e9, MinY: -1e9, MaxX: 1e9, MaxY: 1e9}, 100, 0)
 	if err != nil {
 		t.Fatalf("order: %v", err)
 	}
@@ -198,7 +258,7 @@ func TestHeatEventsOrder(t *testing.T) {
 func TestHeatEventsRefusesPresence(t *testing.T) {
 	st, ids := heatEventsFixture(t)
 	if _, err := heatEventList(st, ids, "presence", HeatmapFilter{RoundFrom: -1, RoundTo: -1},
-		HeatmapBBox{}, 0); err == nil {
+		HeatmapBBox{}, 0, 0); err == nil {
 		t.Fatal("presence must be refused")
 	}
 }
@@ -208,7 +268,7 @@ func TestHeatEventsRefusesPresence(t *testing.T) {
 func TestHeatEventsGrenadePayload(t *testing.T) {
 	st, ids := heatEventsFixture(t)
 	got, err := heatEventList(st, ids, "smoke_thrown", HeatmapFilter{RoundFrom: -1, RoundTo: -1},
-		HeatmapBBox{MinX: 0, MinY: 0, MaxX: 150, MaxY: 150}, 10)
+		HeatmapBBox{MinX: 0, MinY: 0, MaxX: 150, MaxY: 150}, 10, 0)
 	if err != nil {
 		t.Fatalf("smoke_thrown: %v", err)
 	}
@@ -233,7 +293,7 @@ func TestMapHeatmapEventsMatchesMapRaster(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s raster: %v", kind, err)
 		}
-		list, err := ms.GetMapHeatmapEvents("de_test", "all", kind, HeatmapFilter{RoundFrom: -1, RoundTo: -1}, huge, 1000)
+		list, err := ms.GetMapHeatmapEvents("de_test", "all", kind, HeatmapFilter{RoundFrom: -1, RoundTo: -1}, huge, 1000, 0)
 		if err != nil {
 			t.Fatalf("%s list: %v", kind, err)
 		}
@@ -246,7 +306,7 @@ func TestMapHeatmapEventsMatchesMapRaster(t *testing.T) {
 			}
 		}
 	}
-	if _, err := ms.GetMapHeatmapEvents("not-a-map", "all", "kills", HeatmapFilter{}, HeatmapBBox{}, 0); err == nil {
+	if _, err := ms.GetMapHeatmapEvents("not-a-map", "all", "kills", HeatmapFilter{}, HeatmapBBox{}, 0, 0); err == nil {
 		t.Fatal("a non-map name must be refused")
 	}
 }
@@ -283,7 +343,7 @@ func TestHeatEventsGrenadePairing(t *testing.T) {
 
 	// The box holds the first throw only (60,60); the second throw (80,80) is outside it.
 	first := HeatmapBBox{MinX: 55, MinY: 55, MaxX: 65, MaxY: 65}
-	thrown, err := heatEventList(st, []int64{id}, "flash_thrown", filter, first, 10)
+	thrown, err := heatEventList(st, []int64{id}, "flash_thrown", filter, first, 10, 0)
 	if err != nil || len(thrown.Rows) != 1 {
 		t.Fatalf("flash_thrown: rows=%d err=%v", len(thrown.Rows), err)
 	}
@@ -295,7 +355,7 @@ func TestHeatEventsGrenadePairing(t *testing.T) {
 		t.Fatalf("thrown row blast stats = flash %d affected %q", tr.FlashMs, tr.Affected)
 	}
 
-	det, err := heatEventList(st, []int64{id}, "flash_det", filter, all, 10)
+	det, err := heatEventList(st, []int64{id}, "flash_det", filter, all, 10, 0)
 	if err != nil || len(det.Rows) != 1 {
 		t.Fatalf("flash_det: rows=%d err=%v", len(det.Rows), err)
 	}
@@ -335,7 +395,7 @@ func TestHeatEventsStoredGrenadeLinkWins(t *testing.T) {
 		t.Fatalf("store links: %v", err)
 	}
 	all := HeatmapBBox{MinX: -1000, MinY: -1000, MaxX: 1000, MaxY: 1000}
-	got, err := heatEventList(st, []int64{id}, "smoke_det", HeatmapFilter{RoundFrom: -1, RoundTo: -1}, all, 10)
+	got, err := heatEventList(st, []int64{id}, "smoke_det", HeatmapFilter{RoundFrom: -1, RoundTo: -1}, all, 10, 0)
 	if err != nil || len(got.Rows) != 1 {
 		t.Fatalf("smoke_det: rows=%d err=%v", len(got.Rows), err)
 	}

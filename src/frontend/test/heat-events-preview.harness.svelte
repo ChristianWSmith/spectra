@@ -10,6 +10,9 @@
     error: '',
     result: null,
     map: '',
+    offset: 0,
+    pageSize: 0,
+    onPage: null,
     spectra: globalThis.__spectra,
     onClose: () => {
       globalThis.__closed = (globalThis.__closed || 0) + 1;
@@ -26,5 +29,8 @@
   error={props.error}
   result={props.result}
   map={props.map}
+  offset={props.offset}
+  pageSize={props.pageSize}
+  onPage={props.onPage}
   onClose={props.onClose}
 />

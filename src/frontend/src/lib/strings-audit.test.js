@@ -240,7 +240,6 @@ const HINT_KEYS = {
   'common.mapPackNotFoundFine': 'asset-prompt explanatory copy — the offline/local-storage assurance',
   'common.mapPackFoundIntro': 'asset-prompt explanatory copy — the paragraph listing what extraction reads',
   'common.mapPackFoundFine': 'asset-prompt explanatory copy — the local-storage assurance',
-  'heatmaps.bboxHint': 'drag/click hint under the map — how the region selection behaves',
   'library.encKeyStatus': 'in-place note pointing at the per-match key status',
   'library.importDirsNote': 'footnote under the import listing (scan depth + copy semantics)',
   'profiles.sparkFootnote': 'footnote under the match-history sparkline',
