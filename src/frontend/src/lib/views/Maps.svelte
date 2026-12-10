@@ -112,7 +112,7 @@
     object-fit: contain;
   }
   .maps-name {
-    font-family: var(--font-mono, monospace);
+    font-family: var(--mono, monospace);
     overflow: hidden;
     text-overflow: ellipsis;
     max-width: 100%;

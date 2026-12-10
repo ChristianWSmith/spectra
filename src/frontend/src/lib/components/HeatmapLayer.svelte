@@ -308,14 +308,14 @@
       {
         dpr,
         measure: (text, px) => {
-          ctx.font = `${px}px sans-serif`;
+          ctx.font = `${px}px "Noto Sans", sans-serif`;
           return ctx.measureText(text).width;
         },
       },
     );
     ctx.fillStyle = 'rgba(240, 242, 246, 0.9)';
     for (const p of placed) {
-      ctx.font = `${p.px}px sans-serif`;
+      ctx.font = `${p.px}px "Noto Sans", sans-serif`;
       ctx.fillText(zoneShapes[p.g].label, p.x, p.y);
     }
     ctx.restore();

@@ -503,7 +503,7 @@ const KILL_FEED_R = 4; // px — entry corner radius (hudBox uses 6)
 // KILL_FEED_FONT — the feed AND chat entry font: both overlays read
 // identically (killFeedLayout's measure pass sets it, both paint passes
 // set it again), so there is one spelling of the entry text style.
-const KILL_FEED_FONT = '11px ui-monospace, SFMono-Regular, Menlo, monospace';
+const KILL_FEED_FONT = '11px "Noto Sans Mono", monospace';
 // The four scoped sniper rifles: the noscope indicator only applies to
 // them. The game's noscope flag may already be gated this way, but the
 // spec names exactly these four — belt and braces, one list here.
@@ -2925,7 +2925,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
   // smokeLetter — the colorblind mode's side mark for a voxel smoke: 'CT' or 'T' at the centre.
   function smokeLetter(x, y, side) {
     ctx.save();
-    ctx.font = 'bold 10px system-ui, sans-serif';
+    ctx.font = 'bold 10px "Noto Sans", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.shadowColor = 'rgba(0,0,0,0.9)';
@@ -3706,7 +3706,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     const src = (planted && iconFor('planted_c4')) || iconFor('C4');
     if (src && drawIcon(src, c.x, c.y, BOMB_ICON_PX, planted ? '#ff4d4d' : '#ffffff')) return;
     ctx.fillStyle = '#fbac18';
-    ctx.font = 'bold 10px ui-monospace, monospace';
+    ctx.font = 'bold 10px "Noto Sans Mono", monospace';
     ctx.textAlign = 'center';
     ctx.fillText('C4', c.x, c.y + 3);
   }
@@ -3733,7 +3733,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     // no image (or no tintable canvas) → a tiny 'C4' label in the same
     // box, exactly drawBombIcon's fallback convention.
     ctx.fillStyle = '#fbac18';
-    ctx.font = 'bold 8px ui-monospace, monospace';
+    ctx.font = 'bold 8px "Noto Sans Mono", monospace';
     ctx.textAlign = 'center';
     ctx.fillText('C4', right - size / 2, top + 8);
   }
@@ -3933,7 +3933,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       if (!img || !drawIcon(img, c.x, c.y, size, '#ffffff')) {
         // No extracted icon → the neutral name label (the drawBombIcon
         // text-fallback convention, kept NEUTRAL — never a side color).
-        ctx.font = 'bold 8px ui-monospace, monospace';
+        ctx.font = 'bold 8px "Noto Sans Mono", monospace';
         ctx.textAlign = 'center';
         ctx.shadowColor = 'rgba(0,0,0,0.9)';
         ctx.shadowBlur = SHADOW_BLUR;
@@ -3943,7 +3943,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
         continue; // the ammo baseline would sit under text of unknown extent
       }
       if (cat === 'gun' && row.dropAmmo && Number.isFinite(row.dropAmmo.mag)) {
-        ctx.font = '9px ui-monospace, monospace';
+        ctx.font = '9px "Noto Sans Mono", monospace';
         ctx.textAlign = 'center';
         ctx.shadowColor = 'rgba(0,0,0,0.9)';
         ctx.shadowBlur = SHADOW_BLUR;
@@ -4527,7 +4527,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       // ≈ baseline−11 then sits at ≈ cy+16, ~1.5 px clear of the ⊥ bar's
       // bottom (cy+14.5). No indicator → the label stays at cy+22.
       const name = slotNames[slot] || `#${slot}`;
-      ctx.font = '11px system-ui, sans-serif';
+      ctx.font = '11px "Noto Sans", sans-serif';
       ctx.textAlign = 'center';
       ctx.shadowColor = 'rgba(0,0,0,0.9)';
       ctx.shadowBlur = SHADOW_BLUR;
@@ -5035,7 +5035,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     // shows that column's CURRENT side's count and tone; the right box the other.
     const leftSide = (hud.teamSlots || { ct: 'a' }).ct === 'a' ? 'ct' : 't';
     const rightSide = leftSide === 'ct' ? 't' : 'ct';
-    const font = `bold ${Math.round(bh * 0.8)}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+    const font = `bold ${Math.round(bh * 0.8)}px "Noto Sans Mono", monospace`;
     return {
       leftSide,
       rightSide,
@@ -5083,7 +5083,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
   function drawHUD(feed) {
     const st = engine.state;
     const tr = engine.tickRate;
-    ctx.font = '12px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.font = '12px "Noto Sans Mono", monospace';
 
     // top-center: team score + round clock, centered on the stage (only
     // once a view supplied the HUD payload — without it there is no
@@ -5174,7 +5174,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
           ctx.font = flank.font;
           drawFlankBox(x - ALIVE_GAP - flank.w, HUD_PAD, flank.w, bh, sideTone()[flank.leftSide], flank.left);
           drawFlankBox(x + w + ALIVE_GAP, HUD_PAD, flank.w, bh, sideTone()[flank.rightSide], flank.right);
-          ctx.font = '12px ui-monospace, SFMono-Regular, Menlo, monospace';
+          ctx.font = '12px "Noto Sans Mono", monospace';
         }
       }
     }

@@ -50,6 +50,6 @@
     object-fit: contain;
   }
   .map-head-name {
-    font-family: var(--font-mono, monospace);
+    font-family: var(--mono, monospace);
   }
 </style>
