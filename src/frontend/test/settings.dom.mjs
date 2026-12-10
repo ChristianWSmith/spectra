@@ -1456,9 +1456,10 @@ console.log('L2. the post-promote closing payload re-reads the live status (Sett
   check('L2: no per-kind rows remain (install and status only)', !cs2Panel()?.querySelector('dl.facts dt[data-kind]') && !(cs2Panel()?.textContent || '').includes('Weapon data'), JSON.stringify(live));
 }
 
-// M. CSS overrides (the Appearance panel): the Light/Dark/Small/Medium/Large
+// M. CSS overrides (the Appearance panel): the Light/Dark/Small/Large
 //    buttons set the base as before and insert their rule into the override
-//    editor (a second click replaces it, never duplicates it); the
+//    editor (a second click replaces it, never duplicates it); Medium is the
+//    default and clears that rule instead; the
 //    <style id="spectra-overrides"> element follows the text (debounced); a
 //    malformed text does not throw; Reset clears the text and the element at
 //    once; the text reaches the kvstore once, debounced, with the last value.
@@ -1599,6 +1600,32 @@ console.log('M. CSS overrides: the Appearance buttons insert their rules; the st
   );
   cbBtn('Off').click();
   await sleep(20);
+
+  // UI scale: medium IS the default — it clears the size rule out of the
+  // editor instead of inserting the default value, and it removes the
+  // durable pref instead of storing it (the segmented control still shows
+  // Medium pressed).
+  const sizeOps = () =>
+    bindings.calls.filter(
+      (c) => (c.method === 'SetPref' || c.method === 'Delete') && c.args[0] === 'font_size',
+    );
+  abtn('Small').click();
+  await sleep(20);
+  check('Small inserts the size rule for the check to clear', ta().value.includes('font-size: 13px !important;'), ta().value);
+  abtn('Medium').click();
+  await sleep(20);
+  check('Medium is the pressed size choice', abtn('Medium').getAttribute('aria-pressed') === 'true');
+  check('Medium paints the default base size', document.documentElement.style.fontSize === '15px', document.documentElement.style.fontSize);
+  check(
+    'Medium removes the size rule and leaves the other text alone',
+    !ta().value.includes('font-size:') && !ta().value.includes('(size:'),
+    ta().value,
+  );
+  check(
+    'Medium removes the font_size pref rather than writing the default value',
+    sizeOps().length > 0 && sizeOps().at(-1).method === 'Delete',
+    JSON.stringify(sizeOps()),
+  );
 }
 
 console.log('N. loadout editor: categories, quantities, the order block both ways, accept staging, commit, cancel');

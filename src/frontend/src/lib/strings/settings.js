@@ -89,7 +89,7 @@ export const settings = {
   themeDark: 'Dark',
   themeLight: 'Light',
   themeSystem: 'Match system',
-  fontSizeHint: 'UI scale — sets the base size. Most of the app sizes itself from it. The button also inserts a size rule.',
+  fontSizeHint: 'UI scale — sets the base size. Most of the app sizes itself from it. Small and large insert a size rule; medium, the default, clears it.',
   fontSizeAria: 'UI scale',
   colorblindLabel: 'Colorblind mode',
   colorblindHint: 'Colorblind mode — clearer colors, plus shapes and labels. On also inserts its color rules.',

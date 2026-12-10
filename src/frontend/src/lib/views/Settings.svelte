@@ -24,6 +24,7 @@
     checkForUpdateNow,
     getPref,
     setPref,
+    deletePref,
     getDemoDirs,
     setDemoDirs,
     resetDemoDirs,
@@ -115,13 +116,16 @@
   // Font size: small/medium/large segmented control.
   // applyFontSize paints immediately (localStorage cache — main.js applied
   // the same value pre-paint) and the kvstore pref font_size is the durable
-  // record, reconciled on every boot by reconcileFontSize().
+  // record, reconciled on every boot by reconcileFontSize(). medium IS the
+  // default, so it is stored as the pref's ABSENCE — picking it removes the
+  // pref and reads fall back to medium.
   let fontSize = $state(getFontSize());
 
   function setFontSize(sz) {
     error = ''; // clears-on-retry
     fontSize = applyFontSize(sz);
-    setPref('font_size', sz).catch((e) => (error = errText(e)));
+    const saved = sz === 'medium' ? deletePref('font_size') : setPref('font_size', sz);
+    saved.catch((e) => (error = errText(e)));
   }
 
   const FONT_LABELS = { small: 'Small', medium: 'Medium', large: 'Large' };
@@ -168,14 +172,15 @@
   });
   onDestroy(() => overrideSaver.flush());
 
-  // insertOverride: a light/dark or size button sets the base as well (the same
-  // setters the size control uses), then applies its rule
-  // to the current text. applyPreset replaces the category's block, so the theme
-  // (or size) rule is never stacked.
+  // insertOverride: a size button sets the base as well (the same setter the
+  // size control uses), then applies its rule to the current text.
+  // applyPreset replaces the category's block, so the size rule is never
+  // stacked; medium is the default and inserts no rule — it removes an
+  // existing one instead, like the theme's Match system.
   function insertOverride(key) {
     error = ''; // clears-on-retry
     setFontSize(key);
-    overrides = applyPreset(overrides, key);
+    overrides = key === 'medium' ? clearCategory(overrides, 'size') : applyPreset(overrides, key);
   }
 
   // Reset removes the user's own rules. It does not turn the base settings off (theme,

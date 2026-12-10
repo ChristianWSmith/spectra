@@ -1868,3 +1868,6 @@ export function getPref(key) {
   return metricValues.readRecordIn('library', 'GetPref', { key }, () => KVStoreService.Get(key));
 }
 export function setPref(key, value) { return KVStoreService.Set(key, value); }
+// deletePref removes a pref so every read falls back to the default — a
+// default choice is stored as its ABSENCE (UI scale medium, e.g.).
+export function deletePref(key) { return KVStoreService.Delete(key); }

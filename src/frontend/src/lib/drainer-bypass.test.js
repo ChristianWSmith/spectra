@@ -46,6 +46,7 @@ const ACTIONS = [
   'saveReportTemplate', 'deleteReportTemplate', 'saveBuiltinReport', 'restoreBuiltinReport',
   'setCS2Dir', 'chooseCS2Dir', 'extractAll', 'setMapsSelected',
   'choosePluginFile', 'recordPluginRefs', 'saveFile', 'writeFile', 'saveExport', 'setPref',
+  'deletePref',
 ];
 
 // Every route a read may take. cachedRead is not one: it is the outer layer of
