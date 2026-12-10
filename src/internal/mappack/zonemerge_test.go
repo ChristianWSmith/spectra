@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/zoneoracle"
 )
 
 // boxPlace is an axis-aligned box zone named name, with its hull planes and XY footprint as the
@@ -95,7 +96,7 @@ func TestMergeTouchingBoxesIntoOneConvexZone(t *testing.T) {
 	zones, _ := ZonesFromPlaces(out)
 	z := 50.0
 	for _, pt := range [][2]float64{{50, 50}, {150, 50}} {
-		if i, ok := models.ZoneAt(zones, pt[0], pt[1], &z); !ok || i != 0 {
+		if i, ok := zoneoracle.ZoneAt(zones, pt[0], pt[1], &z); !ok || i != 0 {
 			t.Errorf("ZoneAt(%v) = %d, %v; want the merged zone", pt, i, ok)
 		}
 	}
