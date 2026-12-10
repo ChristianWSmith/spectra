@@ -123,9 +123,9 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 		// either. Its value is proven on synthetic matches in the aim known-answer test.
 		"match_weapon_head_accuracy": true,
 		// 2026-12-09: the corpus holds no pistol side classes and no bomb plants with a site, so
-		// the map pistol and plant-site rows have no rows here. Their values are pinned on a
+		// the map role and plant-site rows have no rows here. Their values are pinned on a
 		// synthetic map in the metrics map statistics test (TestMapStatsRoundsAndWins).
-		"map_pistol_win_pct": true, "map_bomb_plant_sites": true,
+		"map_role_win_pct": true, "map_bomb_plant_sites": true,
 	}
 	for _, r := range res.Rows {
 		name, expr := r[0].(string), r[1].(string)
@@ -195,7 +195,7 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 	// and emit one value per player within the match; the seed-doc "addressed per
 	// player" wording describes the subject key, not the scope).
 	// 2026-12-09: + map_matches, the first map-scope builtin (binds :map_name).
-	// 2026-12-09: + the eight map statistics (map_rounds, map_round_win_pct, map_pistol_win_pct,
+	// 2026-12-09: + the eight map statistics (map_rounds, map_round_win_pct, map_role_win_pct,
 	// map_buy_class_win_pct, map_round_end_reasons, map_bomb_plant_sites, map_avg_round_seconds,
 	// map_xvy_win_pct): map scope, 371 builtins in all.
 	if scopes["match"] != 213 || scopes["profile"] != 122 || scopes["map"] != 9 {
