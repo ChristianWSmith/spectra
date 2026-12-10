@@ -24,7 +24,6 @@ import RecordsPanel from './profile/RecordsPanel.svelte';
 // The Positioning tab's career heatmap: the shared heatmap card on the player's career, on one map.
 import CareerHeatmapPanel from './profile/CareerHeatmapPanel.svelte';
 import MapPanel from './map/MapPanel.svelte';
-import MapUtility from './map/MapUtility.svelte';
 import ReportsView from './reports/ReportsView.svelte';
 // The Match view's Heatmaps content (the Positioning tab's heatmap panel) and the Openings, Trades and Weapons tabs: each tab
 // is a composition, and its panels are mounted by the tab through Child.
@@ -66,8 +65,6 @@ import MatchRounds from './match/MatchRounds.svelte';
 export const PROFILE_VIEW_ID = 'profile';
 // The Maps view's fallback (the map page's placed-or-default body; Phase 0 placeholder).
 export const MAP_VIEW_ID = 'map-view';
-// The map's utility log (the map view's section): the throw logs of the map's matches.
-export const MAP_UTILITY_ID = 'map-utility';
 // The map page's tab panels (the map-view builtin mounts them): the overview, the XvY matrix and the heatmaps.
 export const MAP_OVERVIEW_ID = 'map-overview';
 export const MAP_XVY_ID = 'map-xvy';
@@ -103,7 +100,6 @@ const MATCH_ROUNDS_ID = 'match-rounds';
 export const BUILTIN_PANELS = Object.freeze({
   [PROFILE_VIEW_ID]: ProfileView,
   [MAP_VIEW_ID]: MapPanel,
-  [MAP_UTILITY_ID]: MapUtility,
   [MAP_OVERVIEW_ID]: MapOverview,
   [MAP_XVY_ID]: MapXvY,
   [MAP_HEATMAPS_ID]: MapHeatmaps,
