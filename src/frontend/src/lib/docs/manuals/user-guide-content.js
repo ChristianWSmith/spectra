@@ -641,7 +641,7 @@ your matches. It reads the stored stats it asks for and shows them the way it is
 The **left panel** lists the components. **Built-in** comes first: the components the app's views are made of, and the examples to copy.
 **Yours** lists the components you saved. **Plugins** lists the components that installed plugins supply. A plugin's component is read-only, so
 change its name and save to keep your own copy. **New** starts an empty component, and the search box filters by name. The **Filters** dropdown
-groups **Origin** (built-in, yours, and one box for each installed plugin) and **View** (match view, profile view and no view).
+groups **Origin** (built-in, yours and plugin, as the metric and template lists do) and **View** (match view, profile view and no view).
 
 A component that a view uses wears a **match view** or **profile view** chip, in the list and in the editor. A built-in wears a **built-in** chip,
 and an edited built-in wears an **edited** chip.

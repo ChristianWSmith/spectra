@@ -115,10 +115,10 @@
   // The list filter: a case-insensitive match on the name a view references.
   let listQuery = $state('');
   const listNeedle = $derived(listQuery.trim().toLowerCase());
-  // The origin filter, as the report templates have it: built-in, custom, plugin.
-  // Components have no plugin origin yet, so that box narrows nothing.
+  // The origin filter, as the metric and report templates have it: built-in, custom, plugin.
   let showBuiltin = $state(true);
   let showCustom = $state(true);
+  let showPlugin = $state(true);
   // The view filter: a component on a view shows while that view's box is on; a component on
   // no view shows while "no view" is on. Every box starts on.
   // One box per view surface (VIEW_SURFACES below), keyed by surface; every box starts on.
@@ -150,9 +150,6 @@
   // Your components, and the plugins' components (origin 'plugin', grouped by the plugin that supplies them).
   const userComponents = $derived(components.filter((c) => c.origin !== 'plugin'));
   const pluginComponents = $derived(components.filter((c) => c.origin === 'plugin'));
-  const pluginIds = $derived([...new Set(pluginComponents.map((c) => c.pluginId))].sort());
-  // The Origin filter's per-plugin boxes: a plugin's components are hidden while its box is off.
-  let hiddenPlugins = $state({});
   const shownComponents = $derived(
     !showCustom
       ? []
@@ -161,12 +158,11 @@
         ),
   );
   const shownPluginComponents = $derived(
-    pluginComponents.filter(
-      (c) =>
-        !hiddenPlugins[c.pluginId] &&
-        (!listNeedle || c.name.toLowerCase().includes(listNeedle)) &&
-        passesViewFilter(c.name),
-    ),
+    !showPlugin
+      ? []
+      : pluginComponents.filter(
+          (c) => (!listNeedle || c.name.toLowerCase().includes(listNeedle)) && passesViewFilter(c.name),
+        ),
   );
 
   // The component a surface shows right now: its placed rows, or, with none placed, its shipped default
@@ -617,19 +613,13 @@
                   ><input type="checkbox" checked={showBuiltin} onchange={(e) => (showBuiltin = e.currentTarget.checked)} />
                   {S.componentbuilder.filterBuiltIn}</label
                 >
-                {#each pluginIds as pid (pid)}
-                  <label class="filt-check"
-                    ><input
-                      type="checkbox"
-                      checked={!hiddenPlugins[pid]}
-                      onchange={(e) => (hiddenPlugins = { ...hiddenPlugins, [pid]: !e.currentTarget.checked })}
-                    />
-                    {S.common.chipPlugin} · {pid}</label
-                  >
-                {/each}
                 <label class="filt-check"
                   ><input type="checkbox" checked={showCustom} onchange={(e) => (showCustom = e.currentTarget.checked)} />
                   {S.componentbuilder.filterCustom}</label
+                >
+                <label class="filt-check"
+                  ><input type="checkbox" checked={showPlugin} onchange={(e) => (showPlugin = e.currentTarget.checked)} />
+                  {S.componentbuilder.filterPlugin}</label
                 >
               </div>
               <div class="bld-filter-group" role="group" aria-label={S.componentbuilder.viewLabel}>
