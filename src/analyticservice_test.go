@@ -287,9 +287,8 @@ func TestRecomputeAnalysisSubmitsInBackground(t *testing.T) {
 	}
 	slot.Unlock()
 
-	// The background run stamps the match at the seeded defaults (v2 since
-	// the 2026-11-18 enemy-damage bump).
-	waitStamp(t, st, id, 2)
+	// The background run stamps the match at the seeded defaults.
+	waitStamp(t, st, id, store.DefaultConfig.RuleVersion)
 }
 
 // servicePrices is the extracted price set these tests seed (the m_nPrice
@@ -331,8 +330,8 @@ func TestSetAnalysisConfigBumpsOnlyOnChange(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetAnalysisConfig: %v", err)
 	}
-	if cur.RuleVersion != 2 {
-		t.Fatalf("seeded rule version = %d, want 2", cur.RuleVersion)
+	if cur.RuleVersion != store.DefaultConfig.RuleVersion {
+		t.Fatalf("seeded rule version = %d, want %d", cur.RuleVersion, store.DefaultConfig.RuleVersion)
 	}
 	if len(cur.Loadouts.Force.T) != 3 || cur.Loadouts.Full.CT[2].ID != "M4A1" {
 		t.Fatalf("seeded loadouts = %+v, want the four default item lists (spawn pistol first)", cur.Loadouts)
@@ -631,7 +630,8 @@ func TestTradeOppDistanceChangeRecomputesStoredCounts(t *testing.T) {
 	if err := as.RecomputeAnalysis(id); err != nil {
 		t.Fatalf("RecomputeAnalysis: %v", err)
 	}
-	waitStamp(t, st, id, 2)
+	ver := store.DefaultConfig.RuleVersion
+	waitStamp(t, st, id, ver)
 	// missed_trades = opps − trade_kills (floored 0); no trade kills in
 	// this fixture, so missed = opps: alice saw both deaths, dave saw
 	// carl's (500u is inside 1000u), carl saw none (dave died after him).
@@ -642,8 +642,8 @@ func TestTradeOppDistanceChangeRecomputesStoredCounts(t *testing.T) {
 	if n := opps(t, "100"); n != 2 {
 		t.Fatalf("alice opps @1000 = %d, want 2 (both teammate deaths)", n)
 	}
-	if v, err := storedRuleVersion(st, id); err != nil || v != 2 {
-		t.Fatalf("stamp after first run = %d, %v, want 2 (seeded default rules — v2 since the 2026-11-18 enemy-damage bump)", v, err)
+	if v, err := storedRuleVersion(st, id); err != nil || v != ver {
+		t.Fatalf("stamp after first run = %d, %v, want %d (seeded default rules)", v, err, ver)
 	}
 
 	// Save a narrower radius: bump v2 → v3 and the match goes behind.
@@ -652,8 +652,8 @@ func TestTradeOppDistanceChangeRecomputesStoredCounts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SetAnalysisConfig(200): %v", err)
 	}
-	if saved.RuleVersion != 3 {
-		t.Fatalf("rule_version after distance change = %d, want 3 (exactly one bump)", saved.RuleVersion)
+	if saved.RuleVersion != ver+1 {
+		t.Fatalf("rule_version after distance change = %d, want %d (exactly one bump)", saved.RuleVersion, ver+1)
 	}
 	behind, err := st.ListMatches("", "", false, store.MatchListFilter{Behind: true})
 	if err != nil {
@@ -672,7 +672,7 @@ func TestTradeOppDistanceChangeRecomputesStoredCounts(t *testing.T) {
 	if err := as.RecomputeAnalysis(id); err != nil {
 		t.Fatalf("RecomputeAnalysis (after bump): %v", err)
 	}
-	waitStamp(t, st, id, 3)
+	waitStamp(t, st, id, ver+1)
 	// alice alone sees carl's 150u death; dave's only opportunity (carl's
 	// death, 500u away) leaves the count at 200u.
 	if missedRow(t, "100") != 1 || missedRow(t, "300") != 0 || missedRow(t, "400") != 0 {
@@ -682,8 +682,8 @@ func TestTradeOppDistanceChangeRecomputesStoredCounts(t *testing.T) {
 	if n := opps(t, "100"); n != 1 {
 		t.Errorf("alice opps @200 = %d, want 1 (only the 150u death)", n)
 	}
-	if v, err := storedRuleVersion(st, id); err != nil || v != 3 {
-		t.Errorf("stamp after re-run = %d, %v, want 3 (current rules)", v, err)
+	if v, err := storedRuleVersion(st, id); err != nil || v != ver+1 {
+		t.Errorf("stamp after re-run = %d, %v, want %d (current rules)", v, err, ver+1)
 	}
 	behind, err = st.ListMatches("", "", false, store.MatchListFilter{Behind: true})
 	if err != nil {
@@ -717,10 +717,16 @@ func TestEcoThresholdChangeRecomputesStoredClasses(t *testing.T) {
 	t.Cleanup(func() { _ = st.Close() })
 	as := &AnalyticsService{st: st}
 	// The thresholds derive from these prices (rule-input change: the first
-	// set bumps rule_version 2 → 3 before the first run below).
+	// set bumps rule_version once, before the first run below).
 	if _, err := st.SetEquipmentPrices(servicePrices); err != nil {
 		t.Fatalf("SetEquipmentPrices: %v", err)
 	}
+	// Read back the version the price set left behind (seeded default + its bump).
+	seeded, err := as.GetAnalysisConfig()
+	if err != nil {
+		t.Fatalf("GetAnalysisConfig: %v", err)
+	}
+	ver := seeded.RuleVersion
 
 	em := &models.ExtractedMatch{
 		Match: models.Match{
@@ -786,12 +792,12 @@ func TestEcoThresholdChangeRecomputesStoredClasses(t *testing.T) {
 	if err := as.RecomputeAnalysis(id); err != nil {
 		t.Fatalf("RecomputeAnalysis: %v", err)
 	}
-	waitStamp(t, st, id, 3)
+	waitStamp(t, st, id, ver)
 	if ct, tc, _, _ := round2(t); ct != "force" || tc != "eco" {
 		t.Fatalf("round 2 @ default loadouts = %q/%q, want force/eco (CT 12000: 10500 ≤ x < 18750)", ct, tc)
 	}
-	if v, err := storedRuleVersion(st, id); err != nil || v != 3 {
-		t.Fatalf("stamp after first run = %d, %v, want 3 (seeded rules v2 + the first price set)", v, err)
+	if v, err := storedRuleVersion(st, id); err != nil || v != ver {
+		t.Fatalf("stamp after first run = %d, %v, want %d (seeded rules + the first price set)", v, err, ver)
 	}
 	if rows, err := st.GetRoundClasses(id); err != nil || len(rows) != 2 {
 		t.Fatalf("round classes = %d, %v, want 2", len(rows), err)
@@ -808,8 +814,8 @@ func TestEcoThresholdChangeRecomputesStoredClasses(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SetAnalysisConfig(CT full): %v", err)
 	}
-	if saved.RuleVersion != 4 {
-		t.Fatalf("rule_version after loadout change = %d, want 4 (exactly one bump)", saved.RuleVersion)
+	if saved.RuleVersion != ver+1 {
+		t.Fatalf("rule_version after loadout change = %d, want %d (exactly one bump)", saved.RuleVersion, ver+1)
 	}
 	behind, err := st.ListMatches("", "", false, store.MatchListFilter{Behind: true})
 	if err != nil {
@@ -835,12 +841,12 @@ func TestEcoThresholdChangeRecomputesStoredClasses(t *testing.T) {
 	if err := as.RecomputeAnalysis(id); err != nil {
 		t.Fatalf("RecomputeAnalysis (after bump): %v", err)
 	}
-	waitStamp(t, st, id, 4)
+	waitStamp(t, st, id, ver+1)
 	if ct, tc, _, _ := round2(t); ct != "full" || tc != "eco" {
 		t.Errorf("round 2 @ CT full 10500 = %q/%q, want full/eco (stored rows must follow the thresholds)", ct, tc)
 	}
-	if v, err := storedRuleVersion(st, id); err != nil || v != 4 {
-		t.Errorf("stamp after re-run = %d, %v, want 4 (current rules)", v, err)
+	if v, err := storedRuleVersion(st, id); err != nil || v != ver+1 {
+		t.Errorf("stamp after re-run = %d, %v, want %d (current rules)", v, err, ver+1)
 	}
 	behind, err = st.ListMatches("", "", false, store.MatchListFilter{Behind: true})
 	if err != nil {
@@ -947,7 +953,8 @@ func TestRecomputeAllResolvesBehindSet(t *testing.T) {
 	// version after the 2026-11-18 enemy-damage bump; stamping the old one would make this
 	// match behind and grow the set).
 	idCurrent := seedReadyMatch(t, st, 4)
-	if err := st.SetMatchRuleVersion(idCurrent, 2); err != nil {
+	ver := store.DefaultConfig.RuleVersion
+	if err := st.SetMatchRuleVersion(idCurrent, ver); err != nil {
 		t.Fatalf("stamp current: %v", err)
 	}
 
@@ -976,22 +983,22 @@ func TestRecomputeAllResolvesBehindSet(t *testing.T) {
 	slot.Unlock()
 
 	for _, id := range []int64{id1, id2, id3} {
-		waitStamp(t, st, id, 2)
+		waitStamp(t, st, id, ver)
 	}
 
 	// Every member stamped at the captured version (v2 — the defaults
 	// since the 2026-11-18 enemy-damage bump);
 	// the rows outside the set are untouched.
 	for _, id := range []int64{id1, id2, id3} {
-		if v, err := storedRuleVersion(st, id); err != nil || v != 2 {
-			t.Errorf("match %d stamp = %d, %v; want 2 (the batch's captured rule version)", id, v, err)
+		if v, err := storedRuleVersion(st, id); err != nil || v != ver {
+			t.Errorf("match %d stamp = %d, %v; want %d (the batch's captured rule version)", id, v, err, ver)
 		}
 	}
 	if v, err := storedRuleVersion(st, idQueued); err != nil || v != 0 {
 		t.Errorf("queued match stamp = %d, %v; want 0 (excluded from the behind set)", v, err)
 	}
-	if v, err := storedRuleVersion(st, idCurrent); err != nil || v != 2 {
-		t.Errorf("current match stamp = %d, %v; want 2 (unchanged)", v, err)
+	if v, err := storedRuleVersion(st, idCurrent); err != nil || v != ver {
+		t.Errorf("current match stamp = %d, %v; want %d (unchanged)", v, err, ver)
 	}
 
 	// Phase 2: nothing is behind anymore.
