@@ -1084,7 +1084,6 @@ CREATE INDEX IF NOT EXISTS idx_component_refs_target ON component_refs(kind, tar
 -- source is the shipped code (builtin_overrides edits it), so the row carries none.
 INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('profile', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('map-view', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
-INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('map-utility', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('map-overview', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('map-xvy', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('map-heatmaps', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);

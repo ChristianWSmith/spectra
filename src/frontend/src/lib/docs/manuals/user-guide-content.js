@@ -504,18 +504,15 @@ A map page opens with a back button to the list, then the map's logo and name, a
 side, the bomb plant sites, how rounds ended and the win rate of each buy class. Each value shows the rounds it is drawn
 from beside it. A round with no known winner is not counted.
 
-**XvY** is a grid for CT and one for T: the side's own alive players down the rows, the enemy's across the columns. Each
-cell is the share of rounds that side won from that state, with the rounds that reached it. A round reaches a state at
-the freeze end and after each kill.
+**XvY** is one grid: the T alive players down the rows and the CT alive players across the columns, each cell the share
+of rounds CT won from that state, with the rounds that reached it. A round reaches a state at the freeze end and after
+each kill. The grid has no 0 CT column, since the last CT death always ends the round as a T win.
 
 **Heatmaps** draws the map's raster over those matches. Pick the side and the kind of event.
 
 The map name in a match's header also opens that map's page.
 
-The **Utility** tab lists the grenade throws of every ready match on that map, newest match first.
-Matches load a page at a time: **Load more matches** adds the next page. Each match has its own throw log, the same as
-its Utility tab's log: the **Kind** and **Thrower** filters apply to every match on the page, the play button replays
-that match at the throw, and the throw's positions and copy-setpos button are the same.`,
+`,
   },
   {
     id: 'reports',

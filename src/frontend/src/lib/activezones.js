@@ -1,4 +1,4 @@
-// The map's ACTIVE zone set, for every zone consumer (throw log, heatmap outlines, map utility,
+// The map's ACTIVE zone set, for every zone consumer (throw log, heatmap outlines,
 // user-component helpers). The set comes from the database (services.getActiveZoneSet); the
 // extracted map pack's meta.places are never read for zones.
 //

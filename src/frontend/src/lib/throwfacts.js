@@ -123,7 +123,7 @@ export function kindMix(list) {
 // utilRow reads one grenade-log row from the utility_events read (the column order of the
 // match throw log's SQL: seq, tick, throw_tick, round, thrower, thrower_name, kind, throw_x,
 // throw_y, det_x, det_y, damage, flash_ms, affected, site, trajectory_ref, det_z). Shared by the
-// match throw log and the map's throw log, so both read a row the same way.
+// match throw log's rows, so every reader reads a row the same way.
 export function utilRow(r) {
   return {
     seq: r[0],

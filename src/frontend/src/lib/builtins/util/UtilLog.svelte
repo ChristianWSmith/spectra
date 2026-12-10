@@ -32,11 +32,7 @@
     ontoggle = () => {},
     focus = null,
     pending = false,
-    // The match the log is of. Null reads the frame's match (the match view); a map's log passes each
-    // block's match here, since its frame has no match of its own.
-    matchId = null,
   } = $props();
-  const mid = $derived(matchId ?? context.matchId);
 
   let root = $state(null);
   // The focus request (a round a chart's bar asked for): its row scrolls into view, once per request.
@@ -46,7 +42,7 @@
     el?.scrollIntoView?.({ block: 'center' });
   });
 
-  const origin = () => back || matchTab(mid, 'utility');
+  const origin = () => back || matchTab(context.matchId, 'utility');
   const rbn = $derived(roundsByNumber(rounds));
   const effTick = (r) => (r.throwTick > 0 ? r.throwTick : r.tick);
 
@@ -120,7 +116,7 @@
 
   const zoneCell = (zone) => zone || DASH;
 
-  const replayRow = (r) => replayAround(spectra, mid, effTick(r), tickRate, { follow: r.thrower, back: origin() });
+  const replayRow = (r) => replayAround(spectra, context.matchId, effTick(r), tickRate, { follow: r.thrower, back: origin() });
 </script>
 
 <div class="util-throwlog" bind:this={root}>

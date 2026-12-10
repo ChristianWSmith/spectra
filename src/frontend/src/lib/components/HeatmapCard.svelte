@@ -38,6 +38,8 @@ import { subscribeActiveZones } from '../activezones.js';
   //   blockedHint   non-empty: Generate is disabled and this text says why
   //   extraControls a snippet rendered as the first field of the control group (the
   //                 Profile Positioning map select, T53); absent on the Match card
+  //   showRoundRange the "rounds from" / "rounds to" selects (default true: the Match card);
+  //                 false hides them, and the raster is drawn over every round
   //   reserveRadar  true: with no map shown, an empty radar frame keeps the radar's
   //                 final size (its aspect), so the layout does not jump when a map
   //                 is picked (the Profile Positioning card, T54)
@@ -62,6 +64,7 @@ import { subscribeActiveZones } from '../activezones.js';
     blockedHint = '',
     extraControls = null,
     reserveRadar = false,
+    showRoundRange = true,
   } = $props();
 
   // View-local controls AND the generated raster restore per registry key (the
@@ -475,6 +478,7 @@ import { subscribeActiveZones } from '../activezones.js';
       </div>
       {/if}
         </div>
+        {#if showRoundRange}
         <div class="heat-row">
       <div class="heat-field">
         <label class="field-label" for="heat-from">{S.heatmaps.roundsFrom}</label>
@@ -497,6 +501,7 @@ import { subscribeActiveZones } from '../activezones.js';
         </select>
       </div>
         </div>
+        {/if}
         <div class="heat-row">
       {#if showLayers}
         <!-- Multi-floor pack only (see showLayers): the pack's own panels,
