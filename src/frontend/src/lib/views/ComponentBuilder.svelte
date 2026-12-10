@@ -406,8 +406,12 @@
     try {
       const source = await formatSource(form.source);
       const saved = await saveComponent('', name, source);
-      await load({ original: saved.name, builtinId: '', name: saved.name, pluginOf: '', pluginName: '', source: saved.source });
+      // The list refreshes BEFORE the editor opens the copy: the
+      // self-heal (an editor pointing at a component the list no longer
+      // has) reads the list, so a copy opened against the stale list
+      // would be reset to a fresh editor.
       await refreshList();
+      await load({ original: saved.name, builtinId: '', name: saved.name, pluginOf: '', pluginName: '', source: saved.source });
     } catch (e) {
       actionError = errText(e);
     } finally {

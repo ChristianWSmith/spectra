@@ -197,6 +197,9 @@ bindings.PlatformService.ListPlugins = () => Promise.resolve([]);
 // The live expression check resolves "valid" so loading a row for edit
 // never parks an error state beside the form.
 bindings.handlers.ValidateExpr = () => [true, {}];
+// SaveMetric answers with the stored row the real service returns (the
+// save and copy flows read id/origin/name/title/shortName back from it).
+bindings.handlers.SaveMetric = (m) => ({ ...m, id: 101 });
 
 // The library-wide catalog (one cached listMetrics()): the mount effect
 // resolves an ABSENT pins key's DEFAULT_PINS (design §1.6) through it,
@@ -2035,6 +2038,60 @@ console.log('P. delete asks first through the shared ConfirmDialog (list row and
   click(cfBtn('Delete'));
   await sleep(120);
   check('a confirmed editor delete calls DeleteMetric for the loaded metric', deleteCalls().length === 2 && deleteCalls()[1].args[0] === 3, JSON.stringify(deleteCalls().map((c) => c.args)));
+  await unmount(inst);
+  inst = null;
+  root.remove();
+  root = null;
+}
+
+console.log('Q. Copy stores the metric in the editor as a new one of your own (the copy-naming rule end to end)');
+{
+  const cr = await mountBuilder();
+  const copyBtn = () =>
+    [...(cr.querySelector('.bld-actions')?.children || [])].find((k) => k.textContent.trim() === 'Copy');
+  click(rowNamed(cr, 'adr_avg')?.querySelector('button.bld-row-main'));
+  await sleep(60);
+  check('a loaded user metric offers Copy in the actions line', !!copyBtn(), JSON.stringify([...(cr.querySelector('.bld-actions')?.children || [])].map((k) => k.className)));
+  const savesBefore = bindings.callCount('SaveMetric');
+  click(copyBtn());
+  await sleep(80);
+  const saves = () => bindings.calls.filter((c) => c.method === 'SaveMetric');
+  const payload = saves()[saves().length - 1]?.args[0];
+  check(
+    'Copy stores a NEW metric: a fresh id, your own origin and the -copy name',
+    bindings.callCount('SaveMetric') === savesBefore + 1 &&
+      payload?.id === 0 &&
+      payload?.origin === 'user' &&
+      payload?.name === 'adr_avg-copy' &&
+      !!payload?.expr &&
+      !!payload?.doc,
+    JSON.stringify(payload),
+  );
+  check(
+    'the copy opens in the editor under its new name',
+    heading(cr) === 'Edit metric' && cr.querySelector('#bld-name')?.value === 'adr_avg-copy',
+    `${heading(cr)} / ${cr.querySelector('#bld-name')?.value}`,
+  );
+  // The suffix is detected, never stacked: copying the copy increments it.
+  click(copyBtn());
+  await sleep(80);
+  const payload2 = saves()[saves().length - 1]?.args[0];
+  check(
+    'copying the copy increments the suffix — adr_avg-copy-2, never adr_avg-copy-copy',
+    payload2?.name === 'adr_avg-copy-2',
+    payload2?.name,
+  );
+  // A built-in offers no Copy at all (owner ruling 43 — edited in place).
+  viewstate.resetViewState();
+  const br = await mountBuilder();
+  const builtinRow = rowsOf(br).find((x) => x.getAttribute('data-metric-name') === 'match_trade_rate');
+  click(builtinRow?.querySelector('button.bld-row-main'));
+  await sleep(60);
+  check(
+    'a loaded built-in offers no Copy control',
+    !([...(br.querySelector('.bld-actions')?.children || [])].some((k) => k.textContent.trim() === 'Copy')),
+    JSON.stringify([...(br.querySelector('.bld-actions')?.children || [])].map((k) => k.className)),
+  );
   await unmount(inst);
   inst = null;
   root.remove();

@@ -587,6 +587,29 @@ console.log('F. delete is the user control — bottom-left, positives right');
   check('the user row offers NO read-only chip',
     r.querySelector('.rb-editor .row-between .chip.accent') === null,
     r.querySelector('.rb-editor .row-between .chip.accent')?.textContent.trim());
+  // Copy stores a NEW template from the one open and opens it (the
+  // copy-naming rule); the original row is re-opened for the delete flow
+  // below, which names it in the prompt.
+  const copyCtl = () =>
+    [...actions.querySelector('.rb-destructive').children].find((k) => k.textContent.trim() === 'Copy');
+  const beforeCopy = savedPayloads.length;
+  click(copyCtl());
+  await sleep(80);
+  const copyPayload = savedPayloads[beforeCopy];
+  check(
+    'Copy stores a NEW template: an empty id, your own origin and the -copy title',
+    !!copyPayload && copyPayload.id === '' && copyPayload.origin === 'user' && copyPayload.title === 'My summary-copy',
+    JSON.stringify(copyPayload),
+  );
+  check('the copy opens in the editor under its new title',
+    $('#rb-title')[0]?.value === 'My summary-copy',
+    $('#rb-title')[0]?.value);
+  const copyRow = $('.rb-row').find((x) => x.querySelector('.rb-row-title').textContent.trim() === 'My summary');
+  click(copyRow.querySelector('.rb-row-main'));
+  await sleep();
+  check('re-opening the original leaves Copy offering its own -copy again',
+    $('#rb-title')[0]?.value === 'My summary' && !!copyCtl(),
+    $('#rb-title')[0]?.value);
   // Every delete asks first through the shared ConfirmDialog (the dialog
   // renders into the document): cancel, Escape and a backdrop click send
   // nothing and the row stays; only the confirm button deletes.
