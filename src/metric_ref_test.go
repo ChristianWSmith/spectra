@@ -77,6 +77,63 @@ func TestMetricRefSelfAndLoopRefusedAsCycle(t *testing.T) {
 	}
 }
 
+// (d) A rename that would strand a metric() reference is refused, naming the
+// referrers: edges are stored by the referenced NAME and are never rewritten,
+// so the old name has to keep resolving. The refusal writes nothing — the
+// definition keeps its name and the edge keeps its dep_name — and the
+// dependent still goes behind when the source's data changes.
+func TestMetricRefRenameRefusedWhileReferenced(t *testing.T) {
+	f := newSeededFixture(t)
+	src := f.save(t, models.MetricRow{Name: "ref_rename_source_d", Expr: refSource})
+	dep := f.save(t, models.MetricRow{
+		Name: "ref_rename_reader_d", Expr: "SELECT subject_key, dim, value FROM metric('ref_rename_source_d')",
+	})
+	_, err := f.svc.SaveMetric(models.MetricRow{
+		ID: src.ID, Name: "ref_rename_renamed_d", Format: "int",
+		Expr: src.Expr, Doc: src.Doc,
+	})
+	if err == nil || !strings.Contains(err.Error(), "ref_rename_reader_d") {
+		t.Fatalf("rename error = %v, want a refusal naming ref_rename_reader_d", err)
+	}
+	got, gerr := f.st.GetMetric(src.ID)
+	if gerr != nil {
+		t.Fatalf("GetMetric: %v", gerr)
+	}
+	if got.Name != "ref_rename_source_d" {
+		t.Fatalf("refused rename changed the name to %q", got.Name)
+	}
+	deps, err := f.st.MetricDependents("ref_rename_source_d")
+	if err != nil {
+		t.Fatalf("MetricDependents: %v", err)
+	}
+	if len(deps) != 1 || deps[0].Name != "ref_rename_reader_d" {
+		t.Fatalf("dependents = %+v, want only ref_rename_reader_d", deps)
+	}
+	// The edge still carries invalidation: a write to the source's table
+	// bumps the source and reaches the dependent through that edge.
+	before, err := f.st.GetMetric(dep.ID)
+	if err != nil {
+		t.Fatalf("GetMetric(dependent): %v", err)
+	}
+	matchID, err := f.st.CreateMatchRow("/d/ref-rename.dem", "ref-rename-d", 1)
+	if err != nil {
+		t.Fatalf("CreateMatchRow: %v", err)
+	}
+	if err := f.st.SaveExtracted(matchID, &models.ExtractedMatch{
+		Events: []models.Event{{Seq: 0, Kind: "kill"}},
+	}); err != nil {
+		t.Fatalf("SaveExtracted: %v", err)
+	}
+	after, err := f.st.GetMetric(dep.ID)
+	if err != nil {
+		t.Fatalf("GetMetric(dependent): %v", err)
+	}
+	if after.Version <= before.Version {
+		t.Fatalf("dependent version %d -> %d, want a bump from the source's data change",
+			before.Version, after.Version)
+	}
+}
+
 // (e) A stored value that is behind, or missing, reads as NULL for its unit,
 // never as 0.
 func TestMetricRefBehindOrMissingReadsNull(t *testing.T) {
@@ -133,6 +190,56 @@ func TestMetricRefBehindOrMissingReadsNull(t *testing.T) {
 		if v == nil || *v != float64(match) {
 			t.Errorf("fresh player %s: value %v, want %d", k, v, match)
 		}
+	}
+}
+
+// (g) A delete that would strand a metric() reference is refused, naming the
+// referrers; once the referrer itself is gone the delete goes through, and
+// neither the referrer's nor the deleted metric's own edge is left behind
+// (metric_id's ON DELETE CASCADE).
+func TestMetricRefDeleteRefusedWhileReferenced(t *testing.T) {
+	f := newSeededFixture(t)
+	src := f.save(t, models.MetricRow{Name: "ref_del_source_g", Expr: refSource})
+	mid := f.save(t, models.MetricRow{
+		Name: "ref_del_mid_g", Expr: "SELECT subject_key, dim, value FROM metric('ref_del_source_g')",
+	})
+	top := f.save(t, models.MetricRow{
+		Name: "ref_del_top_g", Expr: "SELECT subject_key, dim, value FROM metric('ref_del_mid_g')",
+	})
+	err := f.svc.DeleteMetric(mid.ID)
+	if err == nil || !strings.Contains(err.Error(), "ref_del_top_g") {
+		t.Fatalf("delete error = %v, want a refusal naming ref_del_top_g", err)
+	}
+	if _, gerr := f.st.GetMetric(mid.ID); gerr != nil {
+		t.Fatal("a refused delete removed the metric")
+	}
+	deps, err := f.st.MetricDependents(mid.Name)
+	if err != nil {
+		t.Fatalf("MetricDependents: %v", err)
+	}
+	if len(deps) != 1 || deps[0].Name != top.Name {
+		t.Fatalf("dependents after the refused delete = %+v, want only %q", deps, top.Name)
+	}
+	if err := f.svc.DeleteMetric(top.ID); err != nil {
+		t.Fatalf("delete of the referrer: %v", err)
+	}
+	if err := f.svc.DeleteMetric(mid.ID); err != nil {
+		t.Fatalf("delete of the now-unreferenced metric: %v", err)
+	}
+	if _, gerr := f.st.GetMetric(src.ID); gerr != nil {
+		t.Fatalf("the source metric did not survive: %v", gerr)
+	}
+	res, err := f.st.RunReadOnly(
+		`SELECT COUNT(*) FROM metric_deps WHERE dep_name IN (?, ?, ?) OR metric_id IN (?, ?, ?)`,
+		[]any{"ref_del_source_g", "ref_del_mid_g", "ref_del_top_g", src.ID, mid.ID, top.ID}, 1, 0)
+	if err != nil {
+		t.Fatalf("count metric_deps: %v", err)
+	}
+	if len(res.Rows) != 1 {
+		t.Fatalf("metric_deps count rows = %d, want 1", len(res.Rows))
+	}
+	if n, ok := res.Rows[0][0].(int64); !ok || n != 0 {
+		t.Fatalf("metric_deps holds %v row(s) naming the fixture's metrics after both deletes, want 0", res.Rows[0][0])
 	}
 }
 

@@ -902,9 +902,10 @@ func (s *Store) GetPlayerMetricSeries(steamID string, metricIDs []int64) ([]mode
 // The walk is by NAME (metric_deps stores the referenced metric's UNIQUE
 // name — ids churn on plugin replace) and only ever moves FORWARD
 // (dependents of already-bumped names), so a hand-edited cycle cannot
-// loop forever: every metric is bumped exactly once. A rename's splice
-// already rewrote the dependents' edges inside this same tx (the
-// rewrites ran first), so the graph the walk sees is the POST-save one.
+// loop forever: every metric is bumped exactly once. The walk reads
+// metric_deps as the transaction sees it, and no edge has been rewritten:
+// a rename with dependents is refused, so every name the walk follows
+// still resolves to a metric that exists.
 //
 // The bump marks the metric behind (MetricCoverage reads the stored
 // version); it writes NOTHING into metric_values — deletion of outdated

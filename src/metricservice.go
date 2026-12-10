@@ -32,8 +32,9 @@ import (
 // save-time graph: the service RESOLVES each reference against the
 // catalog (metrics.name is UNIQUE across origins, so name→id is total),
 // enforces existence / cross-scope / acyclicity, and persists the edges
-// wholesale into metric_deps inside the save transaction — with the
-// rename splice re-validated before anything is written.
+// wholesale into metric_deps inside the save transaction — with a rename
+// refused while a stored edge still names the old name (nothing ever
+// rewrites the edges).
 //
 // W3 (the compute pass — design §4) is DONE here too: a semantic save
 // bumps the metric's version AND every transitive dependent's inside the
