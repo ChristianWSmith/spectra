@@ -2147,6 +2147,25 @@ console.log('N3. first-run extraction: the loadout cards re-read the prices and 
     'N3: the cards show dollar values again',
     cardsM().some((c) => /\$\d/.test(c.textContent)),
   );
+  // The rule-change flag on the report: a run that moved the analysis
+  // rules (changed equipment prices) kicks exactly ONE background
+  // recompute after it ends; a run that did not kicks none — the same
+  // "exactly once" shape the save chain pins above.
+  const rcBeforeExtract = callCount('RecomputeAll');
+  bindings.handlers.ExtractAll = () => ({ steps: [], rulesChanged: true });
+  await servicesM.extractAll('/cs2');
+  check(
+    'N3: a rules-changing extraction kicks exactly one RecomputeAll',
+    callCount('RecomputeAll') === rcBeforeExtract + 1,
+    String(callCount('RecomputeAll') - rcBeforeExtract),
+  );
+  bindings.handlers.ExtractAll = () => ({ steps: [] });
+  await servicesM.extractAll('/cs2');
+  check(
+    'N3: an extraction with unchanged rules kicks none',
+    callCount('RecomputeAll') === rcBeforeExtract + 1,
+    String(callCount('RecomputeAll') - rcBeforeExtract),
+  );
   delete bindings.handlers.ExtractAll;
   unmount();
   t3.remove();

@@ -1783,9 +1783,15 @@ function notifyAssetsChanged() {
 // extractAll is THE in-app CS2 extraction: one call into
 // MapPackService.ExtractAll, which runs the same runCS2Extraction the CLI
 // runs (map packs + render geometry, icons, sounds, weapons). Resolves with
-// the step report {cs2Dir, steps: [{name, count, items, errors}]}. The
-// icon and sound memos and the read cache reset when the run ends (success
-// or failure), then onAssetsChanged listeners fire.
+// the step report {cs2Dir, steps: [{name, count, items, errors}],
+// rulesChanged}. The icon and sound memos and the read cache reset when the
+// run ends (success or failure), then onAssetsChanged listeners fire.
+// rulesChanged means the run MOVED the analysis rule version (a changed
+// equipment-price set): analyzed matches now read behind the new rules, so
+// exactly one background recompute is kicked AFTER the run ends and the
+// caches above have flushed. A weapons-only change sets no flag — it marks
+// metrics behind without moving the version (they compute on their next
+// read), and no match goes behind.
 export function extractAll(cs2Dir) {
   const ended = () => {
     resetIconManifest();
@@ -1801,6 +1807,13 @@ export function extractAll(cs2Dir) {
     MapPackService.ExtractAll(cs2Dir || '').then(
       (r) => {
         ended();
+        if (r && r.rulesChanged) {
+          // The submission itself is cheap and its errors are not the
+          // extraction's: the batch runs in the background either way
+          // (per-match analysis-done events drive the UI), so a rejection
+          // here is logged, never surfaced through the run's result.
+          recomputeAll().catch((e) => console.error('recompute after extraction failed', e));
+        }
         return r;
       },
       (e) => {
