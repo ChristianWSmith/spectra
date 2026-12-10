@@ -804,7 +804,8 @@ have changed.
 **New** opens an unsaved set of your own in the right panel, with the map picked in its header. Pick the map before you draw.
 
 **The right panel** has the set's name and map at its top, and the button at the top right expands it to the full window, with Escape
-collapsing it. The radar fills the left of the panel. At the right are the zones list, the label of the selected zone, its **Bottom**
+collapsing it. The radar fills the left of the panel. On multi-floor maps, buttons above the radar pick the layer, and the radar and
+the zones list show only the zones on that layer. At the right are the zones list, the label of the selected zone, its **Bottom**
 and **Top** heights, and the **Zone** and **Corner** buttons (each deletes what is selected). The footer holds the delete icon for your
 own sets, **Use** (the map then uses this set; the set in use is marked with a check), **Restore default**, **Copy** and **Save**.
 **Copy** stores the set shown as a new one of your own — its name carries a \`-copy\` suffix — and opens it; it is how you get an
@@ -823,8 +824,7 @@ outline once it has at least three corners. Escape cancels it. To change an outl
 **Corner** to remove it. Each zone is named by its **label**, the text the radar and the list show. Two zones may share a label.
 
 **Height.** A zone's **Bottom** and **Top** are heights in world units (z). An empty box is no limit on that side. The note under them
-gives the step heights: a jump is 56 units, a stationary crouch jump 65. The **×** removes that end. The **Floor** menu next to
-Bottom lists the floors the app has learned near the zone and sets Bottom to the one you pick. A zone from the game has the height of
+gives the step heights: a jump is 56 units, a stationary crouch jump 65. The **×** removes that end. A zone from the game has the height of
 its own shape, so its Bottom and Top show that span. Typing either end turns the zone into an outline with those heights. A new drawn
 zone starts with its bottom at its floor and its top one crouch jump up.`,
   },

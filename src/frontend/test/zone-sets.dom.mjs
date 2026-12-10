@@ -14,6 +14,11 @@ import './compile-worker-node.mjs';
 //   K. a game-hull zone's Bottom and Top are prefilled; the first typed end converts it to an outline;
 //   L. Restore default is offered for every loaded set and dimmed when it cannot act;
 //   M. the editor card's expand toggle takes the panel to the window, Escape collapses it.
+//   N. the layer band filters the zones list AND the drawn radar (one derived list for both),
+//      an empty layer gets its own copy, the selection clears when its zone leaves the band,
+//      and the Floor… picker is gone;
+//   O. the separator below the zones list sits above the Label input (never between the label
+//      and the heights).
 //
 // Run (from frontend/):  node test/zone-sets.dom.mjs
 import { registerHooks } from 'node:module';
@@ -490,6 +495,105 @@ check(
 card?.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
 await settle(2);
 check('Escape collapses the expanded editor card', !card?.classList.contains('editor-expanded'));
+unmounted();
+
+// --- N. the layer band filters the list and the radar --------------------------
+console.log('N. the layer band filters the zones list and the drawn radar');
+fixtures();
+// Set 1 (Mirage Ext) on a three-layer pack: two zones, each inside one band.
+ZONES[1] = [
+  { name: 'Upper', label: 'Upper', polygon: square(0, 0), zMin: 400, zMax: 450, centroid: [50, 50, 425] },
+  { name: 'Lower', label: 'Lower', polygon: square(400, 0), zMin: -900, zMax: -800, centroid: [450, 50, -850] },
+];
+// The pack fetch (mapxform.loadMapPack) is the only stub this section needs: three
+// radar layers, each with its own world-Z band (the third holds no zone).
+const realFetch = globalThis.fetch;
+globalThis.fetch = async (url) =>
+  String(url).includes('de_mirage/meta.json')
+    ? {
+        ok: true,
+        json: async () => ({
+          transform: { pos_x: -2048, pos_y: 2048, scale: 4 },
+          radar: { width: 1024, height: 1024 },
+          layers: [
+            { id: 'upper', name: 'Upper', z_min: 300, z_max: 500 },
+            { id: 'lower', name: 'Lower', z_min: -1000, z_max: -500 },
+            { id: 'roof', name: 'Roof', z_min: 600, z_max: 800 },
+          ],
+        }),
+      }
+    : { ok: false, json: async () => null };
+// The radar draws through this recording context: each clearRect starts a frame and
+// every fillText in it is a drawn zone label. Assertions read the LAST frame — the
+// draw the current layer produced (a frame precedes the pack load, when no band
+// exists yet and every zone is drawn).
+const frames = [];
+const frame = () => frames[frames.length - 1] || [];
+dom.window.HTMLCanvasElement.prototype.getContext = () =>
+  new Proxy(
+    {},
+    {
+      get: (t, k) =>
+        k in t
+          ? t[k]
+          : k === 'measureText'
+            ? () => ({ width: 0 })
+            : (...a) => {
+                if (k === 'clearRect') frames.push([]);
+                else if (k === 'fillText') frame().push(a[0]);
+              },
+      set: (t, k, v) => ((t[k] = v), true),
+    },
+  );
+await mounted();
+click(rowNamed('Mirage Ext'));
+await settle(12);
+const layerBtn = (name) => qa('.zs-layers button').find((b) => b.textContent.trim() === name);
+const zoneTitles = () => zoneRows().map((r) => r.querySelector('.bld-row-title-text')?.textContent.trim());
+check('the layer group offers every layer of the pack', qa('.zs-layers button').length === 3, `buttons=${qa('.zs-layers button').length}`);
+check('the first layer starts selected', !!layerBtn('Upper')?.classList.contains('primary'));
+check('the zones list keeps only the zone of the layer on screen', zoneTitles().length === 1 && zoneTitles()[0] === 'Upper', JSON.stringify(zoneTitles()));
+check('the radar draws only the zone of the layer on screen', frame().includes('Upper') && !frame().includes('Lower'), JSON.stringify(frame()));
+check('the band\'s zone is the selected one', !!q('.zs-zone-scroll .bld-row.active'));
+click(layerBtn('Lower'));
+await settle(6);
+check('switching the layer lists the other band\'s zone alone', zoneTitles().length === 1 && zoneTitles()[0] === 'Lower', JSON.stringify(zoneTitles()));
+check('the radar draws the other band\'s zone alone', frame().includes('Lower') && !frame().includes('Upper'), JSON.stringify(frame()));
+check(
+  'a selection whose zone leaves the band clears (no hidden edit target)',
+  !q('.zs-zone-scroll .bld-row.active') && q('.zs-side .zs-field input')?.value === '',
+);
+click(layerBtn('Roof'));
+await settle(6);
+check('a layer with no zones says so with its own copy', q('.zs-zones p.muted')?.textContent.trim() === S.zoneEditor.noZonesOnLayer, q('.zs-zones p.muted')?.textContent);
+check('the zones list is not rendered when the layer has none', !q('.zs-zone-scroll'));
+check('the radar draws no zone on that layer', frame().length === 0, JSON.stringify(frame()));
+check('the Floor… picker never renders', qa('.zs-floor-pick').length === 0 && qa('.zs-height select').length === 0);
+check('the Floor… strings are gone', S.zoneEditor.floorPick === undefined && S.zoneEditor.floorPickTitle === undefined);
+click(layerBtn('Upper'));
+await settle(6);
+check('back on the first layer its zone returns', zoneTitles().length === 1 && zoneTitles()[0] === 'Upper', JSON.stringify(zoneTitles()));
+unmounted();
+globalThis.fetch = realFetch;
+fixtures();
+
+// --- O. the separator below the zones list -------------------------------------
+console.log('O. the separator sits below the zones list, above the Label');
+await mounted();
+click(rowNamed('Dust Ext'));
+await settle(10);
+const sideKids = [...q('.zs-side').children];
+const idxOf = (sel) => sideKids.findIndex((el) => el.matches(sel));
+check(
+  'the side column reads zones list, then Label, then the heights',
+  idxOf('.zs-zones') >= 0 && idxOf('.zs-zones') < idxOf('.zs-field') && idxOf('.zs-field') < idxOf('.zs-height'),
+  JSON.stringify(sideKids.map((el) => el.className)),
+);
+// The separator is a CSS rule (no element moves): the pin reads which block carries it.
+const editorSrc = readFileSync(resolve('src/lib/views/ZoneSetEditor.svelte'), 'utf8');
+const cssBlock = (re) => (re.exec(editorSrc) || [,''])[1];
+check('the separator rule is off the heights section', !/border-top/.test(cssBlock(/\.zs-height \{([^}]*)\}/)));
+check('the separator rule sits on the Label field', /border-top/.test(cssBlock(/\.zs-side > \.zs-field \{([^}]*)\}/)));
 unmounted();
 
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');

@@ -15,7 +15,7 @@
   import { mapIconURL } from '../replay/icons.js';
   import { liveIconManifest } from '../iconmanifest.svelte.js';
   import { loadMapPack } from '../components/mapxform.js';
-  import { inPoly } from '../components/zonefootprint.js';
+  import { inPoly, zonesInBand } from '../components/zonefootprint.js';
   import {
     loadMapNames,
     onLibraryChanged,
@@ -53,6 +53,7 @@
     filterZoneSets,
   } from '../zoneedit.js';
   import { whileCurrent } from '../current.js';
+  import { seed, remember } from '../viewstate.svelte.js';
   import { notifyZoneSetsChanged } from '../activezones.js';
   import { expandable } from '../expandable.svelte.js';
   import { nextCopyName } from '../copyname.js';
@@ -138,7 +139,10 @@
 
   // --- Radar --------------------------------------------------------------------
   let pack = $state(null);
-  let layerIdx = $state(0);
+  // The layer (floor) on screen: view-local, non-navigation state in the registry
+  // (AGENTS State-placement), so it survives navigation for the process's life.
+  let layerIdx = $state(seed('zone-set-editor', { layer: 0 }).layer);
+  $effect(() => remember('zone-set-editor', { layer: layerIdx }));
   let radarImg = $state.raw(null);
   let canvas = $state();
   let stage = $state();
@@ -160,6 +164,43 @@
     return { toImage: pack.transform.toImage, toWorld: pack.transform.toWorld, scale: pack.transform.scale, width: pack.transform.width, height: pack.transform.height, file: pack.meta.radar ? pack.meta.radar.file : null };
   });
   let layerList = $derived(pack && pack.transform && pack.transform.layers ? pack.transform.layers : []);
+  // The Z band of the layer on screen — the SAME clamped index `view` uses above, so
+  // the radar image and the zone band always follow one layer. Null without a layer
+  // selector (a single-layer pack renders none): then nothing is filtered.
+  let band = $derived(layerList.length > 1 ? layerList[Math.min(layerIdx, layerList.length - 1)] : null);
+  // The zones shown, filtered by the layer band — THE one derivation behind BOTH the
+  // drawn radar (the canvas effect below) and the list rows, so the two can never
+  // disagree. The filter is zonesInBand (components/zonefootprint.js), the same
+  // predicate the heatmap overlay draws with; each entry keeps the zone's own index
+  // into `zones`, which selection and hit-testing are keyed by.
+  let shownZones = $derived.by(() => {
+    const all = zones.map((zone, i) => ({ zone, i, ...bandShape(zone) }));
+    if (!band) return all;
+    return zonesInBand(all, band.zMin, band.zMax);
+  });
+  // One zone as the outline shape zonesInBand reads ({ cz, zMin, zMax, volume }) —
+  // equivalent to converting the zone with placesOfZoneSet (components/zoneset.js)
+  // and reading it with zoneOutlines (components/zonefootprint.js): cz is the
+  // centroid's z (null when it has none — a drawn zone has none), volume marks a
+  // game-hull zone, and an unset bound is null.
+  function bandShape(z) {
+    const c = Array.isArray(z.centroid) ? z.centroid : null;
+    return {
+      cz: c && Number.isFinite(c[2]) ? c[2] : null,
+      zMin: Number.isFinite(z.zMin) ? z.zMin : null,
+      zMax: Number.isFinite(z.zMax) ? z.zMax : null,
+      volume: Array.isArray(z.planes) && z.planes.length > 0,
+    };
+  }
+  // A zone outside the layer band is not the active edit target: the selection
+  // clears (its data is untouched — switch back to that layer to keep editing it).
+  // It reads the same shownZones the radar and the list draw, so all three agree.
+  $effect(() => {
+    if (selected >= 0 && !shownZones.some((s) => s.i === selected)) {
+      selected = -1;
+      vIndex = -1;
+    }
+  });
   // The radar fills the stage at its own aspect: the largest size that fits the stage's box.
   let canvasStyle = $derived.by(() => {
     const { w, h } = stageSize;
@@ -179,10 +220,6 @@
     return floorDoc;
   }
 
-  // The selected zone's floors (the learned floor heights at its centre, lowest first): the Bottom floor
-  // menu, and the base a step starts from when no bound is set.
-  let floors = $state([]);
-  let heightToken = 0;
   // The selected zone (null when none), and the span of its game hull (null for a drawn outline).
   let cur = $derived(selected >= 0 && zones[selected] ? zones[selected] : null);
   let hullRange = $derived(cur && cur.planes && cur.planes.length ? hullZRange(cur.planes) : null);
@@ -231,7 +268,6 @@
     return whileCurrent((isCurrent) => {
       pack = null;
       radarImg = null;
-      layerIdx = 0;
       if (!m) return;
       loadMapPack(m).then((p) => {
         if (!isCurrent()) return;
@@ -307,7 +343,6 @@
     savedKey = '';
     addMode = false;
     draft = [];
-    floors = [];
     actionError = '';
     notice = '';
   }
@@ -333,7 +368,6 @@
     vIndex = -1;
     addMode = false;
     draft = [];
-    floors = [];
     savedKey = snapshot();
   }
 
@@ -343,7 +377,7 @@
     try {
       adopt(await getZoneSet(id));
       notice = '';
-      if (zones.length) await selectZone(0);
+      if (zones.length) selectZone(0);
     } catch (e) {
       actionError = S.zoneEditor.actionError.replace('{err}', errText(e));
     }
@@ -524,7 +558,7 @@
     const r = zRange(cands[0].z, { jumps: 0, crouches: 0, exact: true }, { jumps: 0, crouches: 1, exact: true });
     z.zMin = r.zMin;
     z.zMax = r.zMax;
-    await selectZone(i);
+    selectZone(i);
   }
 
   function finishDraft() {
@@ -538,7 +572,8 @@
     draft = [];
     addMode = false;
     const i = selected;
-    selectZone(i).then(() => seedHeights(i));
+    selectZone(i);
+    seedHeights(i); // async: the learned floor seeds the new zone's heights
   }
 
   function cancelDraft() {
@@ -553,10 +588,7 @@
     zones.splice(i, 1);
     vIndex = -1;
     if (zones.length) selectZone(Math.min(i, zones.length - 1));
-    else {
-      selected = -1;
-      floors = [];
-    }
+    else selected = -1;
   }
 
   function touchZone(i) {
@@ -566,25 +598,17 @@
     z.centroid = undefined;
   }
 
-  // selectZone loads the zone's floors (the learned floor heights at its centre).
-  async function selectZone(i) {
+  // selectZone makes a zone the active edit target (its corner pick resets with it).
+  function selectZone(i) {
     selected = i;
     vIndex = -1;
-    const token = ++heightToken;
-    const z = zones[i];
-    if (!z) return;
-    const centre = vertexMean(z.polygon);
-    const doc = await floorsFor(map);
-    const cands = centre ? floorLabels(floorCandidates(doc, centre, FLOOR_SEARCH_RADIUS)) : [];
-    if (token !== heightToken) return;
-    floors = cands;
   }
 
   function boundShown(which) {
     return which === 'zMin' ? bounds.lo : bounds.hi;
   }
 
-  // Every bound edit (typed, cleared, or a floor picked) goes through here. A game-hull zone first
+  // Every bound edit (typed or cleared) goes through here. A game-hull zone first
   // becomes an outline zone: its shown span is stored as zMin / zMax and its planes and centroid are dropped.
   // No button does this; the first edit does.
   function setBound(which, v) {
@@ -608,12 +632,6 @@
       return;
     }
     setBound(which, v);
-  }
-
-  // The Bottom floor menu: the chosen floor becomes the bottom.
-  function pickFloor(el) {
-    if (el.value !== '') setBound('zMin', Number(el.value));
-    el.value = '';
   }
 
   let heightProblem = $derived(cur ? validateRange(bounds.lo, bounds.hi) : null);
@@ -658,11 +676,12 @@
         return;
       }
     }
-    // Pick the topmost zone under the point; a click on nothing clears the pick.
+    // Pick the topmost zone on this layer under the point (a zone outside the band is
+    // not drawn and not pickable); a click on nothing clears the pick.
     let hit = -1;
-    for (let i = zones.length - 1; i >= 0; i--) {
-      if (inPoly([p.x, p.y], zones[i].polygon)) {
-        hit = i;
+    for (let k = shownZones.length - 1; k >= 0; k--) {
+      if (inPoly([p.x, p.y], shownZones[k].zone.polygon)) {
+        hit = shownZones[k].i;
         break;
       }
     }
@@ -718,8 +737,10 @@
     const c = canvas;
     const v = view;
     const img = radarImg;
-    const zs = zones.map((z) => ({ name: z.label || z.name, polygon: z.polygon }));
-    const sel = selected;
+    const zs = shownZones.map(({ zone: z }) => ({ name: z.label || z.name, polygon: z.polygon }));
+    // The selection's place in the DRAWN list (a zone filtered out of the band has its
+    // selection cleared, so this is -1 exactly when nothing is selected).
+    const sel = shownZones.findIndex((s) => s.i === selected);
     const dr = draft;
     const vi = vIndex;
     const adding = addMode;
@@ -1009,9 +1030,12 @@
                 </div>
                 {#if !zones.length}
                   <p class="muted">{S.zoneEditor.noZones}</p>
+                {:else if !shownZones.length}
+                  <!-- Zones exist, but none is on the layer on screen: noZones would lie here. -->
+                  <p class="muted">{S.zoneEditor.noZonesOnLayer}</p>
                 {:else}
                   <ul class="bld-rows zs-rows zs-zone-scroll">
-                    {#each zones as z, i (i)}
+                    {#each shownZones as { zone: z, i } (i)}
                       <li>
                         <div class="bld-row" class:active={i === selected}>
                           <button class="bld-row-main" aria-current={i === selected ? 'true' : undefined} onclick={() => selectZone(i)}>
@@ -1054,14 +1078,6 @@
                       <span class="zs-prims">
                         <button class="btn small ghost" onclick={() => setBound(which, null)} disabled={!cur || boundShown(which) == null} title={S.zoneEditor.clearBound} aria-label={S.zoneEditor.clearBound}><span class="codicon codicon-close" aria-hidden="true"></span></button>
                       </span>
-                    {/if}
-                    {#if which === 'zMin' && floors.length && !readOnly}
-                      <select class="zs-floor-pick" disabled={!cur} title={S.zoneEditor.floorPickTitle} aria-label={S.zoneEditor.floorPickTitle} value="" onchange={(e) => pickFloor(e.currentTarget)}>
-                        <option value="">{S.zoneEditor.floorPick}</option>
-                        {#each floors as f (f.z)}
-                          <option value={String(f.z)}>{f.label}</option>
-                        {/each}
-                      </select>
                     {/if}
                   </div>
                 {/each}
@@ -1255,12 +1271,16 @@
     min-height: 0;
     overflow-y: auto;
   }
+  /* The separator below the zones list: it sits above the Label input (never between
+     the label and the heights), with the side column's own gap above it. */
+  .zs-side > .zs-field {
+    border-top: 1px solid var(--border, rgba(128, 128, 128, 0.3));
+    padding-top: 8px;
+  }
   .zs-height {
     display: flex;
     flex-direction: column;
     gap: 6px;
-    border-top: 1px solid var(--border, rgba(128, 128, 128, 0.3));
-    padding-top: 8px;
   }
   .zs-bound {
     display: flex;
@@ -1275,9 +1295,6 @@
     flex: 0 0 96px;
     min-width: 0;
     font-variant-numeric: tabular-nums;
-  }
-  .zs-floor-pick {
-    max-width: 100%;
   }
   .zs-help {
     margin: 0;
