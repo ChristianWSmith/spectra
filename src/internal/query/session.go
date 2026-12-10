@@ -72,6 +72,11 @@ func (s *Session) Run(sqlText string, limit, timeoutMS int) models.QueryResult {
 	)
 	if store.HasParameters(sqlText) {
 		err = errStatementParams
+	} else if err = store.ValidateConsoleReadSQL(sqlText); err != nil {
+		// The statement's own gate runs BEFORE the zone-linkage refresh
+		// below: a statement that will be refused re-links nothing, so the
+		// failure path carries no needless mark-behind. RunConsole applies
+		// the same gate again on its way to execution; this is it, run early.
 	} else if err = s.st.RefreshZoneLinksForRead(sqlText); err == nil {
 		res, err = s.st.RunConsole(sqlText, nil, limit, timeoutMS)
 	}
@@ -118,6 +123,9 @@ func (s *Session) ComponentRead(sqlText string) models.QueryResult {
 	)
 	if store.HasParameters(sqlText) {
 		err = errStatementParams
+	} else if err = store.ValidateComponentReadSQL(sqlText); err != nil {
+		// Validation before the refresh, exactly as Run does: a statement
+		// that will be refused re-links nothing.
 	} else if err = s.st.RefreshZoneLinksForRead(sqlText); err == nil {
 		res, err = s.st.ReadUnbounded(sqlText, nil)
 	}
