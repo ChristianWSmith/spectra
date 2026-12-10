@@ -69,5 +69,6 @@
     {blockedHint}
     extraControls={mapSelect}
     reserveRadar={true}
+    showRoundRange={false}
   />
 </div>

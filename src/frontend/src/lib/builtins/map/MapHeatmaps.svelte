@@ -34,6 +34,7 @@
       kindGroups={KIND_GROUPS}
       defaultKind="kills"
       reserveRadar={true}
+      showRoundRange={false}
     />
   </div>
 {:else}
