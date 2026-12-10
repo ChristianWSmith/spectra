@@ -293,11 +293,11 @@ export function deleteMatch(id, deleteDemo) {
 }
 
 // evictDemoCopy frees Spectra's own copy of a match's demo — the Library
-// row's "Free copy" / the Match view's copy line — and resolves to the
-// bytes reclaimed (0 when there was no copy: evicting twice is not an
-// error). The match, its sidecars and the stored source file are never
-// touched, so nothing about the saved data changes; the row's copyState
-// re-derives from the filesystem on the next list load.
+// row's "Free copy" — and resolves to the bytes reclaimed (0 when there
+// was no copy: evicting twice is not an error). The match, its sidecars
+// and the stored source file are never touched, so nothing about the
+// saved data changes; the row's copyState re-derives from the filesystem
+// on the next list load.
 export function evictDemoCopy(id) {
   return LibraryService.EvictDemoCopy(id).then((r) => {
     invalidate();
