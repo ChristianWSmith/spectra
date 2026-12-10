@@ -170,6 +170,26 @@ export function floorLabels(candidates) {
   return candidates.map((c, i) => ({ ...c, label: `Floor ${i + 1} (z≈${Math.round(c.z)})` }));
 }
 
+// seedFloor(candidates, band) → the floor a newly drawn zone's heights seed from.
+// Among the candidates (floorCandidates, ascending) prefer the first whose z lies
+// inside the layer band `band` — [zMin, zMax), the half-open convention
+// layerIndexForZ applies (replay/layers.js); with several inside, the lowest of
+// them. When the band holds none of them, when there is no band (a single-layer
+// pack), or when the band's bounds are not finite (zonesInBand's own no-band
+// case), the lowest candidate seeds — the behaviour before the layer filter
+// existed. null when there are no candidates at all. The rule keeps a zone drawn
+// while a layer is on screen inside that layer's band, so the editor's layer
+// filter (shownZones) cannot hide the zone that was just drawn.
+export function seedFloor(candidates, band) {
+  if (!Array.isArray(candidates) || !candidates.length) return null;
+  const lo = band ? band.zMin : null;
+  const hi = band ? band.zMax : null;
+  if (Number.isFinite(lo) && Number.isFinite(hi)) {
+    for (const c of candidates) if (c && Number.isFinite(c.z) && c.z >= lo && c.z < hi) return c;
+  }
+  return candidates[0];
+}
+
 // nearestFloor(candidates, z) → the candidate at or below z (the floor a zone sits
 // on), else the lowest candidate, else null.
 export function nearestFloor(candidates, z) {
