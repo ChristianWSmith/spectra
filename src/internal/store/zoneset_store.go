@@ -51,6 +51,9 @@ func ValidateZoneSet(set models.ZoneSet) (models.ZoneSet, error) {
 		if z.Label == "" {
 			z.Label = z.Name
 		}
+		if z.BadShape() != "" {
+			return set, fmt.Errorf("zone %q: %s", z.Name, z.BadShape())
+		}
 		if len(z.Polygon) < 3 {
 			return set, fmt.Errorf("zone %q needs at least 3 outline points", z.Name)
 		}
@@ -65,8 +68,46 @@ func ValidateZoneSet(set models.ZoneSet) (models.ZoneSet, error) {
 		if z.ZMin != nil && z.ZMax != nil && *z.ZMin > *z.ZMax {
 			return set, fmt.Errorf("zone %q has a lower height above its upper height", z.Name)
 		}
+		if (z.ZMin != nil && !finiteF(*z.ZMin)) || (z.ZMax != nil && !finiteF(*z.ZMax)) {
+			return set, fmt.Errorf("zone %q has a height that is not a finite number", z.Name)
+		}
+		if err := validateHull(z); err != nil {
+			return set, fmt.Errorf("zone %q: %w", z.Name, err)
+		}
 	}
 	return set, nil
+}
+
+// maxZonePlanes caps a zone's hull planes: measuring a zone's volume intersects every triple of
+// planes, so the cap bounds that work.
+const maxZonePlanes = 64
+
+// validateHull checks a zone's optional hull (planes and centroid). Extracted zones carry them, and
+// a user copy of an extracted set keeps them, so user and plugin sets may too. Each plane is four
+// finite numbers with a non-zero normal; the centroid is three finite numbers.
+func validateHull(z *models.Zone) error {
+	if len(z.Planes) > maxZonePlanes {
+		return fmt.Errorf("has %d planes (at most %d)", len(z.Planes), maxZonePlanes)
+	}
+	for i, q := range z.Planes {
+		for _, v := range q {
+			if !finiteF(v) {
+				return fmt.Errorf("plane %d is not four finite numbers", i+1)
+			}
+		}
+		n := math.Sqrt(q[0]*q[0] + q[1]*q[1] + q[2]*q[2])
+		if !finiteF(n) || n < 1e-9 {
+			return fmt.Errorf("plane %d has a zero normal", i+1)
+		}
+	}
+	if z.Centroid != nil {
+		for _, v := range z.Centroid {
+			if !finiteF(v) {
+				return errors.New("centroid is not three finite numbers")
+			}
+		}
+	}
+	return nil
 }
 
 func finiteF(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }

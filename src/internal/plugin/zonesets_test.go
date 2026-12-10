@@ -197,3 +197,33 @@ func TestZoneSetDisableRemoveFallsBackToExtracted(t *testing.T) {
 		t.Fatalf("bundle folder survived remove: %v", err)
 	}
 }
+
+// TestValidateManifestZoneHull: a plugin zone's optional hull goes through the same strict check as a
+// user set (store.ValidateZoneSet). A well-formed hull is kept; a malformed one is refused and the
+// error names the set's zone.
+func TestValidateManifestZoneHull(t *testing.T) {
+	good := zsManifest("zs-hull", `{"name": "hulled", "map": "de_mirage", "zones": [
+		{"name": "P", "polygon": [[0,0],[10,0],[10,10]], "zMin": 0, "zMax": 64,
+		 "planes": [[1,0,0,10],[-1,0,0,0],[0,1,0,10],[0,-1,0,0],[0,0,1,64],[0,0,-1,0]],
+		 "centroid": [5,5,32]}]}`)
+	man, err := ValidateManifest([]byte(good))
+	if err != nil {
+		t.Fatalf("well-formed hull: %v", err)
+	}
+	if z := man.ZoneSets[0].Zones[0]; len(z.Planes) != 6 || z.Centroid == nil || z.Centroid[2] != 32 {
+		t.Fatalf("hull lost: %+v", z)
+	}
+
+	cases := map[string]string{
+		"zero normal": zsManifest("zs-zn", `{"name": "x", "map": "de_mirage", "zones": [
+			{"name": "P", "polygon": [[0,0],[10,0],[10,10]], "planes": [[0,0,0,1]]}]}`),
+		"short plane": zsManifest("zs-sp", `{"name": "x", "map": "de_mirage", "zones": [
+			{"name": "P", "polygon": [[0,0],[10,0],[10,10]], "planes": [[1,0,0]]}]}`),
+	}
+	for label, m := range cases {
+		_, err := ValidateManifest([]byte(m))
+		if err == nil || !strings.Contains(err.Error(), "zone \"P\"") {
+			t.Errorf("%s: err = %v, want a refusal naming zone \"P\"", label, err)
+		}
+	}
+}
