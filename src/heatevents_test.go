@@ -220,3 +220,33 @@ func TestHeatEventsGrenadePayload(t *testing.T) {
 		t.Fatalf("grenade row = %+v", r)
 	}
 }
+
+// TestMapHeatmapEventsMatchesMapRaster: the map list read pools the map's ready
+// matches like the map raster, and its unbounded Total equals the raster's
+// sample count for the same kind and side.
+func TestMapHeatmapEventsMatchesMapRaster(t *testing.T) {
+	st, _ := seedMapHeatmapLibrary(t)
+	ms := &MapService{st: st}
+	huge := HeatmapBBox{MinX: -1e9, MinY: -1e9, MaxX: 1e9, MaxY: 1e9}
+	for _, kind := range []string{"kills", "deaths"} {
+		grid, err := ms.GetMapHeatmap("de_test", "all", kind, HeatmapFilter{RoundFrom: -1, RoundTo: -1})
+		if err != nil {
+			t.Fatalf("%s raster: %v", kind, err)
+		}
+		list, err := ms.GetMapHeatmapEvents("de_test", "all", kind, HeatmapFilter{RoundFrom: -1, RoundTo: -1}, huge, 1000)
+		if err != nil {
+			t.Fatalf("%s list: %v", kind, err)
+		}
+		if list.Total != grid.Samples || len(list.Rows) != grid.Samples {
+			t.Fatalf("%s: list total=%d rows=%d, raster samples=%d", kind, list.Total, len(list.Rows), grid.Samples)
+		}
+		for _, r := range list.Rows {
+			if r.Map != "de_test" || r.Kind != kind {
+				t.Fatalf("%s: row %+v", kind, r)
+			}
+		}
+	}
+	if _, err := ms.GetMapHeatmapEvents("not-a-map", "all", "kills", HeatmapFilter{}, HeatmapBBox{}, 0); err == nil {
+		t.Fatal("a non-map name must be refused")
+	}
+}
