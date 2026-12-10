@@ -1460,11 +1460,6 @@ export function listZoneSets(mapName, origin) {
 export function getZoneSet(id) {
   return recordIn('library', 'GetZoneSet', [id], { id }, () => ZoneService.GetZoneSet(id));
 }
-// getActiveZoneSet resolves to [set, ok]: the map's zone set (its choice, else its
-// extracted set) and whether the map has one at all.
-export function getActiveZoneSet(mapName) {
-  return recordIn('library', 'GetActiveZoneSet', [mapName], { mapName }, () => ZoneService.GetActiveZoneSet(mapName));
-}
 export async function saveZoneSet(set) {
   const out = await ZoneService.SaveZoneSet(set);
   invalidate();

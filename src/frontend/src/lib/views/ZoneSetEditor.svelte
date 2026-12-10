@@ -48,6 +48,7 @@
     withLabel,
   } from '../zoneedit.js';
   import { whileCurrent } from '../current.js';
+  import { notifyZoneSetsChanged } from '../activezones.js';
   import { untrack } from 'svelte';
 
   let { openDocs = () => {}, query = {} } = $props();
@@ -150,7 +151,7 @@
     try {
       const [list, act] = await Promise.all([listZoneSets(map, originWord), getActiveZoneSet(map)]);
       sets = list || [];
-      activeId = act && act[1] ? act[0].id : 0;
+      activeId = act ? act.id : 0;
       listError = '';
     } catch (e) {
       sets = [];
@@ -299,7 +300,10 @@
     actionError = '';
     notice = '';
     try {
-      return await fn();
+      const v = await fn();
+      // Every successful zone-set write or active-set change: throw logs and heatmap overlays re-read.
+      notifyZoneSetsChanged();
+      return v === undefined ? true : v;
     } catch (e) {
       actionError = S.zoneEditor.actionError.replace('{err}', errText(e));
       return undefined;
@@ -417,6 +421,7 @@
         zones: zones.map((z) => withLabel({ name: z.name, label: z.label, polygon: z.polygon, zMin: z.zMin ?? null, zMax: z.zMax ?? null, planes: z.planes, centroid: z.centroid })),
       };
       const out = await saveZoneSet(payload);
+      notifyZoneSetsChanged();
       loaded = out;
       name = out.name;
       savedKey = snapshot();

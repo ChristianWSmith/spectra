@@ -174,12 +174,13 @@ test('the shipped user guide: exact section order, every section is real content
       'reports-builder',
       'component-builder',
       'component-helpers',
+      'zone-sets',
       'sql-console',
     ],
     'the TOC order the popup renders: player sections, then the authoring reference (the metric chapter sits between them)',
   );
   const real = guide.sections.filter((s) => !s.placeholder);
-  assert.equal(real.length, 31, 'every section is written since the content onboarding (30 with macros, + the Maps section)');
+  assert.equal(real.length, 32, 'every section is written since the content onboarding (30 with macros, + the Maps section, + Zone sets)');
   // The Builder `?` deep target must exist as a section (App's
   // openDocs('metric-language') composes its anchor from this id).
   assert.ok(
@@ -213,7 +214,7 @@ test('the shipped guide is exactly two tiers: majors/minors partition it, every 
   // with the 2026-11-18 `partitions` section; majors 14 → 15 with the
   // C3 Component builder section).
   assert.equal(majors.length + minors.length, guide.sections.length, 'no section is unclassified or double-counted');
-  assert.equal(majors.length, 18, 'the 16 guide sections (+ the Maps section) + Metric language + Component helpers');
+  assert.equal(majors.length, 19, 'the 16 guide sections (+ the Maps section) + Metric language + Component helpers + Zone sets');
   assert.equal(minors.length, 13, "the metric chapter's other sections");
   // Every minor's parent exists, IS a major, precedes it in document
   // order (TOC order must stay body order — the driver's index pins

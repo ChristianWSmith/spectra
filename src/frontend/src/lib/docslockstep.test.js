@@ -115,6 +115,7 @@ const VIEW_SECTIONS = {
   'ComponentBuilder.svelte': 'component-builder',
   'Settings.svelte': 'settings',
   'SqlConsole.svelte': 'sql-console',
+  'ZoneSetEditor.svelte': 'zone-sets',
 };
 
 // assertCovered — one surface's half of the contract: it must be mapped,
