@@ -69,13 +69,13 @@ const (
 	// resizes the window, and whenever a saved size is missing or corrupt.
 	// Data-dense tables need room; the window never opens smaller than the
 	// minimums below.
-	defaultWindowWidth  = 1250
-	defaultWindowHeight = 1000
+	defaultWindowWidth  = 1265
+	defaultWindowHeight = 980
 
 	// minWindowWidth / minWindowHeight keep tables/panes usable; the user
 	// can grow the window freely beyond these.
-	minWindowWidth  = 900
-	minWindowHeight = 600
+	minWindowWidth  = 1120
+	minWindowHeight = 920
 )
 
 // cliOptions is the parsed command line (see parseCLIArgs).
