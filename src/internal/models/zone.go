@@ -1,6 +1,8 @@
 package models
 
 import (
+	"encoding/json"
+	"fmt"
 	"math"
 	"time"
 )
@@ -31,6 +33,65 @@ type Zone struct {
 	ZMax     *float64     `json:"zMax,omitempty"`
 	Planes   [][4]float64 `json:"planes,omitempty"`
 	Centroid *[3]float64  `json:"centroid,omitempty"`
+
+	// badShape names a malformed polygon point, plane or centroid found while decoding JSON ("" when
+	// none). It is never encoded; store.ValidateZoneSet refuses a zone that carries one.
+	badShape string
+}
+
+// zoneShape is a zone as it arrives in JSON, with each array's length unchecked. Go decodes a
+// short JSON array into a fixed-size one by zero-padding it, and drops the extra entries of a long
+// one, so UnmarshalJSON reads the lengths here and records a malformed shape on the zone.
+type zoneShape struct {
+	Name     string      `json:"name"`
+	Label    string      `json:"label"`
+	Polygon  [][]float64 `json:"polygon"`
+	ZMin     *float64    `json:"zMin,omitempty"`
+	ZMax     *float64    `json:"zMax,omitempty"`
+	Planes   [][]float64 `json:"planes,omitempty"`
+	Centroid *[]float64  `json:"centroid,omitempty"`
+}
+
+// BadShape returns why the zone decoded from JSON is malformed (a polygon point, plane or centroid of
+// the wrong length), or "" when it is not.
+func (z Zone) BadShape() string { return z.badShape }
+
+// UnmarshalJSON decodes a zone. A polygon point that is not two numbers, a plane that is not four,
+// or a centroid that is not three is recorded (badShape) rather than padded or truncated; the store
+// refuses such a zone (store.ValidateZoneSet), so the malformed shape never reaches ZoneAt.
+func (z *Zone) UnmarshalJSON(b []byte) error {
+	var w zoneShape
+	if err := json.Unmarshal(b, &w); err != nil {
+		return err
+	}
+	*z = Zone{Name: w.Name, Label: w.Label, ZMin: w.ZMin, ZMax: w.ZMax}
+	z.Polygon = make([][2]float64, 0, len(w.Polygon))
+	for i, p := range w.Polygon {
+		if len(p) != 2 {
+			z.badShape = fmt.Sprintf("outline point %d is not two numbers", i+1)
+			return nil
+		}
+		z.Polygon = append(z.Polygon, [2]float64{p[0], p[1]})
+	}
+	if len(w.Planes) > 0 {
+		z.Planes = make([][4]float64, 0, len(w.Planes))
+	}
+	for i, q := range w.Planes {
+		if len(q) != 4 {
+			z.badShape = fmt.Sprintf("plane %d is not four numbers", i+1)
+			return nil
+		}
+		z.Planes = append(z.Planes, [4]float64{q[0], q[1], q[2], q[3]})
+	}
+	if w.Centroid != nil {
+		c := *w.Centroid
+		if len(c) != 3 {
+			z.badShape = "centroid is not three numbers"
+			return nil
+		}
+		z.Centroid = &[3]float64{c[0], c[1], c[2]}
+	}
+	return nil
 }
 
 // ZoneProbeUp is how far above a known z the point is tested: a player's feet are on the
