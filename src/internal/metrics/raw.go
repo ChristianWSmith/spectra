@@ -341,6 +341,17 @@ func RawScopes(st *store.Store, binds []string) ([]store.RawScope, error) {
 	return []store.RawScope{{}}, nil
 }
 
+// touchesZones reports whether a gate's touched set holds the zone-event
+// linkages — the one test for "this run reads event_zones".
+func touchesZones(touched []string) bool {
+	for _, t := range touched {
+		if t == "event_zones" {
+			return true
+		}
+	}
+	return false
+}
+
 // RunRaw executes one raw statement for one scope and replaces that scope's
 // stored rows. The statement is re-gated with exactly the binds this scope
 // supplies, so a bind it cannot supply is refused before anything runs. A
@@ -359,18 +370,27 @@ func RunRaw(ctx context.Context, st *store.Store, metricID int64, version, ruleV
 	}
 	// A statement that reads the zone-event linkages is a request for the zone of
 	// those events, so a stale or missing linkage is updated FIRST (store's
-	// RefreshZoneLinks — the owner's staleness ruling): the value is never
-	// computed from rows a zone-set write invalidated. A match-bound unit names
-	// the match; a unit without one reads the linkages as stored (they are written
-	// at analyze time and re-linked on their next match-bound read).
-	if scope.MatchID > 0 {
-		for _, t := range g.Touched {
-			if t == "event_zones" {
-				if err := st.RefreshZoneLinks(scope.MatchID); err != nil {
-					return err
-				}
-				break
+	// RefreshZoneLinks — the owner's staleness ruling): a match-bound unit never
+	// computes from rows a zone-set write invalidated. A unit WITHOUT a match is
+	// the accepted behaviour (accepted by the owner, 2026-12-10): when its
+	// statement names no match either (the common career case) it computes from
+	// the linkages AS STORED — which may be stale until some match-bound read
+	// re-links that match — and stores the result fresh; refreshing the whole
+	// library there would be the eager behaviour the lazy design avoids, and
+	// refusing the read would take away a capability the owner asked for. Builtins
+	// are unaffected (their match seeds bind :match_id; career and map pools reach
+	// event_zones only through metric('…'), whose read gate makes the upstream
+	// match units fresh first). The exception that costs nothing: a non-match unit
+	// whose statement DOES name matches (a literal match filter — the console's
+	// own rule, store's RefreshZoneLinksForRead) refreshes exactly those, so the
+	// common shapes are strictly better than the accepted baseline.
+	if touchesZones(g.Touched) {
+		if scope.MatchID > 0 {
+			if err := st.RefreshZoneLinks(scope.MatchID); err != nil {
+				return err
 			}
+		} else if err := st.RefreshZoneLinksForRead(expr); err != nil {
+			return err
 		}
 	}
 	args := make([]any, 0, len(g.Binds))

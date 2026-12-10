@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"strconv"
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
@@ -74,6 +75,78 @@ func TestRunRawRefreshesZoneLinkages(t *testing.T) {
 	}
 	if len(refreshed) != 1 {
 		t.Fatalf("a statement over events refreshed the linkages: %v", refreshed)
+	}
+}
+
+// TestNonMatchBoundZoneMetricReadsStoredLinkages pins the accepted behaviour
+// (owner, 2026-12-10) of a non-match-bound unit over event_zones: it computes
+// from the linkages AS STORED and its result reads fresh afterwards — nothing
+// is refreshed for a statement that names no match (the common career case;
+// self-healing is some match-bound read's job, and refreshing the library
+// there would be the eager behaviour the owner ruled against). The cheap win
+// rides along: a statement that DOES name matches refreshes exactly those
+// before it computes — the console's own rule. Builtins never sit in this
+// state: their match seeds bind :match_id, and career/map pools reach
+// event_zones only through metric('…'), whose read gate makes the upstream
+// match units fresh first.
+func TestNonMatchBoundZoneMetricReadsStoredLinkages(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "zone-nonmatch.db"))
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+
+	// One stored linkage to compute from.
+	matchID, err := st.CreateMatchRow("/d/nonmatch.dem", "sha-zone-nonmatch", 1)
+	if err != nil {
+		t.Fatalf("CreateMatchRow: %v", err)
+	}
+	if err := st.ReplaceEventZones(matchID, []models.EventZone{{
+		Src: models.EventZoneSrcEvent, Seq: 0, Role: models.EventZoneRoleAttacker,
+		Zone: "seed", ZoneKey: 0,
+	}}, "seed-hash"); err != nil {
+		t.Fatalf("ReplaceEventZones: %v", err)
+	}
+	var refreshed []int64
+	st.SetZoneLinkRefresh(func(id int64) error {
+		refreshed = append(refreshed, id)
+		return nil
+	})
+	cfg, err := st.GetConfig()
+	if err != nil {
+		t.Fatalf("GetConfig: %v", err)
+	}
+	rule := cfg.RuleVersion
+	ctx := context.Background()
+
+	// The accepted baseline: a career unit whose statement names no match.
+	// It refreshes nothing, computes from the stored linkage, and stores a
+	// result that reads fresh.
+	career := saveRawMetric(t, st, "zone_link_career_total",
+		"SELECT :steam_id AS subject_key, '' AS dim, COUNT(*) AS value FROM event_zones")
+	if err := RunRaw(ctx, st, career.ID, career.Version, rule, career.RunExpr, store.RawScope{SteamID: "100"}); err != nil {
+		t.Fatalf("RunRaw(career): %v", err)
+	}
+	if len(refreshed) != 0 {
+		t.Fatalf("a non-match unit with no named match refreshed %v — the accepted behaviour takes the linkages as stored", refreshed)
+	}
+	values, err := st.GetMetricValuesForPlayer("100", []int64{career.ID})
+	if err != nil {
+		t.Fatalf("GetMetricValuesForPlayer: %v", err)
+	}
+	if len(values) != 1 || values[0].Value == nil || *values[0].Value != 1 {
+		t.Fatalf("stored career value = %+v, want the fresh count 1 from the stored linkage", values)
+	}
+
+	// The cheap win: the same unit, a statement that names its match — that
+	// match is re-linked first, so the value cannot come from stale rows.
+	named := saveRawMetric(t, st, "zone_link_named_match",
+		"SELECT :steam_id AS subject_key, '' AS dim, COUNT(*) AS value FROM event_zones WHERE match_id = "+strconv.FormatInt(matchID, 10))
+	if err := RunRaw(ctx, st, named.ID, named.Version, rule, named.RunExpr, store.RawScope{SteamID: "100"}); err != nil {
+		t.Fatalf("RunRaw(named): %v", err)
+	}
+	if len(refreshed) != 1 || refreshed[0] != matchID {
+		t.Fatalf("refreshed = %v, want [%d] (a non-match unit that names its match refreshes it)", refreshed, matchID)
 	}
 }
 
