@@ -1,6 +1,7 @@
 package store
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
@@ -82,6 +83,7 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 		live                int
 		trade, tradeDep     models.MetricRow
 		eco, facts, distOne models.MetricRow
+		rounds              models.MetricRow
 		matchID             int64
 	}
 	build := func(t *testing.T) fixture {
@@ -98,7 +100,10 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 		f.eco = touchedMetric(t, s, "eco_class", "match", rawCountSQL("round_classifications", "match"), []string{"round_classifications"})
 		f.facts = touchedMetric(t, s, "events_count", "match", rawCountSQL("events", "match"), []string{"events"})
 		f.distOne = touchedMetric(t, s, "trade_opps", "match", rawCountSQL("match_trade_opps", "match"), []string{"match_trade_opps"})
-		for _, m := range []models.MetricRow{f.trade, f.tradeDep, f.eco, f.facts, f.distOne} {
+		// traded and kast are folded from the trade window (analytics.rounds.go),
+		// so a window edit reaches this table too.
+		f.rounds = touchedMetric(t, s, "kast_rate", "match", rawCountSQL("player_round_stats", "match"), []string{"player_round_stats", "players"})
+		for _, m := range []models.MetricRow{f.trade, f.tradeDep, f.eco, f.facts, f.distOne, f.rounds} {
 			insertFreshMatchRow(t, s, m, f.matchID, f.live)
 		}
 		return f
@@ -124,7 +129,7 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 		}
 	}
 
-	t.Run("trade window reaches player_stats, kill_tags, match_trade_opps and their dependents", func(t *testing.T) {
+	t.Run("trade window reaches player_stats, kill_tags, match_trade_opps, player_round_stats and their dependents", func(t *testing.T) {
 		f := build(t)
 		edit(t, f, func(c *models.AnalysisConfig, _ *models.BuyLoadouts) { c.TradeWindowS += 1 })
 		next := f.live + 1
@@ -137,6 +142,9 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 			// opportunity rule (owner, 2026-12-06): a forced opportunity is
 			// a window success, so the opps count is window-bound.
 			{f.distOne, true},
+			// player_round_stats.traded/.kast are folded from the window
+			// (analytics.rounds.go), so its metrics read behind too.
+			{f.rounds, true},
 			{f.eco, false}, {f.facts, false}, // nothing else moves
 		} {
 			if c := coverageOf(t, f.s, tc.m.ID, next); c.Behind != tc.behind {
@@ -158,6 +166,7 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 			behind bool
 		}{
 			{f.eco, true}, {f.trade, false}, {f.tradeDep, false}, {f.facts, false}, {f.distOne, false},
+			{f.rounds, false}, // the window-derived columns do not move with the loadouts
 		} {
 			if c := coverageOf(t, f.s, tc.m.ID, next); c.Behind != tc.behind {
 				t.Errorf("%s behind = %v, want %v (%+v)", tc.m.Name, c.Behind, tc.behind, c)
@@ -174,12 +183,59 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 			behind bool
 		}{
 			{f.distOne, true}, {f.trade, false}, {f.tradeDep, false}, {f.eco, false}, {f.facts, false},
+			{f.rounds, false},
 		} {
 			if c := coverageOf(t, f.s, tc.m.ID, next); c.Behind != tc.behind {
 				t.Errorf("%s behind = %v, want %v (%+v)", tc.m.Name, c.Behind, tc.behind, c)
 			}
 		}
 	})
+}
+
+// TestAffectedRuleTablesCoversEveryRuleField pins the completeness of the
+// rule→table map: every rule VALUE on AnalysisConfig (everything except
+// RuleVersion, the generation counter itself) must reach at least one
+// analysis table when it changes, and so must the buy loadouts. A new rule
+// field that lands here unmapped fails this pin rather than silently
+// riding only the rule_version bump — though that fallback still degrades
+// conservatively (SetAnalysisConfig bumps the version for any change its
+// compare sees, and SetConfig refuses a value change that did not move it,
+// so the whole library goes behind: over-invalidation, never pre-edit rows
+// served fresh). An unsupported field type fails with instructions to
+// extend the pin — the flip below must be honest for the new kind too.
+func TestAffectedRuleTablesCoversEveryRuleField(t *testing.T) {
+	base := models.AnalysisConfig{
+		TradeWindowS:     models.DefaultTradeWindowS,
+		TradeOppDistance: models.DefaultTradeOppDistance,
+		RuleVersion:      3,
+	}
+	rv := reflect.ValueOf(&base).Elem()
+	for i := 0; i < rv.NumField(); i++ {
+		f := rv.Type().Field(i)
+		if f.Name == "RuleVersion" {
+			continue // the generation counter, not a rule value
+		}
+		cur := base
+		field := reflect.ValueOf(&cur).Elem().Field(i)
+		switch field.Kind() {
+		case reflect.Int:
+			field.SetInt(field.Int() + 1)
+		case reflect.Float64:
+			field.SetFloat(field.Float() + 1)
+		default:
+			t.Fatalf("AnalysisConfig.%s: kind %s has no flip here — extend this pin alongside the new field", f.Name, field.Kind())
+		}
+		if got := affectedRuleTables(base, cur, models.DefaultBuyLoadouts(), models.DefaultBuyLoadouts()); len(got) == 0 {
+			t.Errorf("a change to %s reaches no analysis table — map it in affectedRuleTables", f.Name)
+		}
+	}
+	// The loadouts are the other rule input (the four team thresholds
+	// derive from them): a changed definition reaches the round classes.
+	changedLoad := models.DefaultBuyLoadouts()
+	changedLoad.Force.T = append(changedLoad.Force.T, models.LoadoutItem{ID: "AWP", Qty: 1})
+	if got := affectedRuleTables(base, base, models.DefaultBuyLoadouts(), changedLoad); len(got) == 0 {
+		t.Errorf("a buy-loadout change reaches no analysis table, want the round classes")
+	}
 }
 
 // TestMatchBoundChangeLeavesOtherMatchesFresh (c): a change to one match marks

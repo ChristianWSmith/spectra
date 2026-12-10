@@ -126,17 +126,28 @@ func TestBehindFacet(t *testing.T) {
 
 // TestBehindFacetUnseededConfig pins the COALESCE arm: a store whose
 // single analysis_config row has never been written (no GetConfig yet)
-// reads as the schema's rule_version default (store.DefaultConfig's
-// version), so every never-analyzed
-// match is still behind — never a NULL comparison that silently matches
-// nothing.
+// reads as store.DefaultConfig.RuleVersion — the value interpolated into
+// the predicate — so a match stamped BELOW that version is behind and one
+// stamped AT it is current: never a NULL comparison that silently matches
+// nothing, and never an older literal than the default (a literal of
+// DefaultConfig.RuleVersion-1 would drop the below-version row; a higher
+// one would swallow the at-version row — both sides pin the exact value).
 func TestBehindFacetUnseededConfig(t *testing.T) {
 	s := openMem(t)
-	id := saveTestMatch(t, s, "/d/fresh.dem", "sha-behind-fresh", time.Now().Truncate(time.Second))
+	base := time.Now().Truncate(time.Second)
+	never := saveTestMatch(t, s, "/d/fresh.dem", "sha-behind-fresh", base)
+	below := saveTestMatch(t, s, "/d/below.dem", "sha-behind-below", base.Add(time.Hour))
+	at := saveTestMatch(t, s, "/d/at.dem", "sha-behind-at", base.Add(2*time.Hour))
+	if err := s.SetMatchRuleVersion(below, DefaultConfig.RuleVersion-1); err != nil {
+		t.Fatalf("stamp below: %v", err)
+	}
+	if err := s.SetMatchRuleVersion(at, DefaultConfig.RuleVersion); err != nil {
+		t.Fatalf("stamp at the default: %v", err)
+	}
 
 	got := listIDs(t, s, "", MatchListFilter{Behind: true})
-	if len(got) != 1 || got[0] != id {
-		t.Errorf("behind ids on an unseeded config = %v, want [%d]", got, id)
+	if len(got) != 2 || got[0] != never || got[1] != below {
+		t.Errorf("behind ids on an unseeded config = %v, want [%d %d] (never + below the default; the at-version row is current)", got, never, below)
 	}
 }
 

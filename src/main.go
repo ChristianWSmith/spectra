@@ -324,7 +324,8 @@ func main() {
 	app.RegisterService(application.NewService(&LibraryService{st: st, imp: imp, sc: sc, kvs: kvs, app: app, budget: b}))
 	app.RegisterService(application.NewService(&MatchService{st: st, imp: imp}))
 	app.RegisterService(application.NewService(&ReplayService{st: st, app: app}))
-	app.RegisterService(application.NewService(&AnalyticsService{st: st, app: app, computeLock: computeLock, budget: b}))
+	analyticsSvc := &AnalyticsService{st: st, app: app, computeLock: computeLock, budget: b}
+	app.RegisterService(application.NewService(analyticsSvc))
 	app.RegisterService(application.NewService(&ProfileService{st: st, app: app}))
 	app.RegisterService(application.NewService(&MapService{st: st, app: app}))
 	app.RegisterService(application.NewService(&ZoneService{st: st, emit: appEmit(app)}))
@@ -373,6 +374,14 @@ func main() {
 	// update dialog renders its state (updatecheck.go).
 
 	svc.maybeCheckForUpdates()
+
+	// Rules reconciliation: matches the previous process left behind the
+	// current rules (a rules save or extraction whose batch never drained)
+	// re-run in the background — one count query inside the goroutine (the
+	// boot path itself pays nothing), then the same batch RecomputeAll
+	// submits. The ANALYSIS re-run only: metric values are the read gate's
+	// (nothing computes ahead of a read).
+	analyticsSvc.reconcileBehindAtStartup()
 
 	if err := app.Run(); err != nil {
 		log.Fatal(err)
