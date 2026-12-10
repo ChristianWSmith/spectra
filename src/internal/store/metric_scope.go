@@ -40,6 +40,22 @@ var zoneSetTouchedTables = []string{
 	"zone_set_override_zones", "map_zone_selection",
 }
 
+// zoneSetDefinitionTables are the five DEFINITION tables of
+// zoneSetTouchedTables — everything but the linkages: the rows a write
+// touches when it changes a map's zone definitions while leaving every
+// reader's EFFECTIVE set unchanged (an unselected set saved or deleted, a
+// selection cleared to the same fallback, a re-extraction while another set
+// is selected). zoneSetChanged bumps with these on a definition-only change
+// and with zoneSetTouchedTables when the effective set moved (an effective
+// change always implies a definition change, so the full set covers both).
+// A metric reading event_zones alone is untouched by a definition-only
+// write: its linkages still resolve against the same effective set — that
+// split is what keeps a definition write from re-linking anything.
+var zoneSetDefinitionTables = []string{
+	"zone_sets", "zone_set_zones", "zone_set_overrides",
+	"zone_set_override_zones", "map_zone_selection",
+}
+
 // analysisTouchedExpr is the SQL test "m.touched holds an analysis table",
 // spelled over the metrics alias m. instr over the delimited list is exact
 // (no LIKE wildcard in a table name).
