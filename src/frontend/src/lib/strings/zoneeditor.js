@@ -53,6 +53,7 @@ export const zoneEditor = {
   drawNeedPoints: 'Place at least 3 corners to close the outline.',
   zonesHeading: 'Zones',
   noZones: 'This set has no zones yet.',
+  noZonesOnLayer: 'No zones on this layer.',
   cornerCount: '{n} corners',
   addZone: 'Add zone',
   deleteZone: 'Delete zone',
@@ -62,8 +63,6 @@ export const zoneEditor = {
   // Heights.
   heightNote: 'Empty means no limit. A jump step is 56 units, a crouch jump step 65.',
   boundAria: 'The {name} height (z)',
-  floorPick: 'Floor…',
-  floorPickTitle: 'Set the bottom to a learned floor',
   bottomLabel: 'Bottom',
   topLabel: 'Top',
   boundPlaceholder: 'Type a height, or leave empty',
