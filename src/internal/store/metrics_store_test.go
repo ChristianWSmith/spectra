@@ -903,8 +903,8 @@ func TestListMetricsPageWindowsTileListOrder(t *testing.T) {
 	}
 	sizes, got := walkMetricPage(t, s, "", "", "", 0, ListMetricsPageSize)
 	// 2026-12-09: 605 rows, so the windows are 100 x6 then 5 (the 2026-12-09 map statistics raised the builtins to 372).
-	if len(sizes) != 7 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 100 || sizes[5] != 100 || sizes[6] != 4 {
-		t.Errorf("window sizes = %v, want [100 100 100 100 100 100 4] (604 rows; the last window starts at 600)", sizes)
+	if len(sizes) != 7 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 100 || sizes[5] != 100 || sizes[6] != 5 {
+		t.Errorf("window sizes = %v, want [100 100 100 100 100 100 5] (605 rows; the last window starts at 600)", sizes)
 	}
 	if !sameIDs(metricIDs(got), metricIDs(ref)) {
 		t.Errorf("paged ids diverge from the ListMetrics reference order")
@@ -1010,8 +1010,8 @@ func TestListMetricsPageCursorPositions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListMetricsPage(mid): %v", err)
 	}
-	if len(page.Rows) != 499 || page.HasNext {
-		t.Errorf("mid cursor → %d rows, HasNext=%v; want 499, false", len(page.Rows), page.HasNext)
+	if len(page.Rows) != 500 || page.HasNext {
+		t.Errorf("mid cursor → %d rows, HasNext=%v; want 500, false", len(page.Rows), page.HasNext)
 	}
 	if !sameIDs(metricIDs(page.Rows), ref[122:]) {
 		t.Errorf("mid cursor rows = %v…, want the 500 ids after the cursor", metricIDs(page.Rows)[:3])
@@ -1179,7 +1179,7 @@ func TestListMetricsPageOriginFilter(t *testing.T) {
 		t.Fatalf("ReplacePluginMetrics: %v", err)
 	}
 	ref := metricRowsRef(t, s) // 372 builtins + 5 user + 2 plugin
-	if len(ref) != 378 {
+	if len(ref) != 379 {
 		t.Fatalf("reference = %d rows, want 379 (372 builtins + 5 user + 2 plugin)", len(ref))
 	}
 
