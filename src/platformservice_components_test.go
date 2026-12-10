@@ -22,7 +22,7 @@ func TestBuildPluginBundleComponents(t *testing.T) {
 	if _, err := st.SaveComponent("", "bp_widget", "<p>hi</p>", store.ComponentRefs{}); err != nil {
 		t.Fatalf("SaveComponent: %v", err)
 	}
-	out, err := svc.BuildPluginBundle("BP Plugin", "", nil, nil, []string{"bp_widget"})
+	out, err := svc.BuildPluginBundle("BP Plugin", "", nil, nil, []string{"bp_widget"}, nil)
 	if err != nil {
 		t.Fatalf("BuildPluginBundle: %v", err)
 	}
@@ -38,10 +38,10 @@ func TestBuildPluginBundleComponents(t *testing.T) {
 	if err != nil || len(names) == 0 {
 		t.Fatalf("BuiltinComponentNames = %v, %v", names, err)
 	}
-	if _, err := svc.BuildPluginBundle("BP Plugin", "", nil, nil, []string{names[0]}); err == nil {
+	if _, err := svc.BuildPluginBundle("BP Plugin", "", nil, nil, []string{names[0]}, nil); err == nil {
 		t.Errorf("a built-in component (%q) went into a bundle", names[0])
 	}
-	if _, err := svc.BuildPluginBundle("BP Plugin", "", nil, nil, []string{"bp_missing"}); err == nil || !strings.Contains(err.Error(), "bp_missing") {
+	if _, err := svc.BuildPluginBundle("BP Plugin", "", nil, nil, []string{"bp_missing"}, nil); err == nil || !strings.Contains(err.Error(), "bp_missing") {
 		t.Errorf("an unknown component: err = %v, want it to name bp_missing", err)
 	}
 }
