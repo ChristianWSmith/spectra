@@ -196,9 +196,46 @@ func (o *Optimizer) Optimize() []rejectRecord {
 	})
 	o.stats.rejectsTotal = len(o.rejects)
 	if len(o.rejects) > o.cfg.MaxResiduals {
-		o.rejects = o.rejects[:o.cfg.MaxResiduals]
+		o.rejects = diverseResiduals(o.rejects, o.cfg.MaxResiduals)
 	}
 	return o.rejects
+}
+
+// diverseResiduals caps the residual list while keeping every rejection
+// reason visible: the best candidate of each reason is kept first, the
+// rest is filled by would-save rank, and the result is re-ranked. A reason
+// that only ever appears low in the savings order must not vanish from the
+// report (spec §5 — visibility into missed opportunities).
+func diverseResiduals(rejects []rejectRecord, cap int) []rejectRecord {
+	kept := make([]rejectRecord, 0, cap)
+	seen := map[int]bool{}
+	// First: the top-ranked occurrence of every reason.
+	reasonTaken := map[string]bool{}
+	for i, r := range rejects {
+		if reasonTaken[r.Reason] {
+			continue
+		}
+		reasonTaken[r.Reason] = true
+		seen[i] = true
+		kept = append(kept, r)
+	}
+	// Then fill the remaining slots in would-save order.
+	for i, r := range rejects {
+		if len(kept) >= cap {
+			break
+		}
+		if seen[i] {
+			continue
+		}
+		kept = append(kept, r)
+	}
+	sort.Slice(kept, func(i, j int) bool {
+		if kept[i].WouldSave != kept[j].WouldSave {
+			return kept[i].WouldSave > kept[j].WouldSave
+		}
+		return kept[i].Text < kept[j].Text
+	})
+	return kept
 }
 
 // extractOne discovers candidates on the current corpus, finalizes and
