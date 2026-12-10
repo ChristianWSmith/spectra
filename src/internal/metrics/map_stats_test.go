@@ -229,3 +229,27 @@ func TestMapXvY(t *testing.T) {
 		"t|2v0":  ct(1, 1),
 	})
 }
+
+// TestMapStatsRowExtrasReadBack: a map read carries each row's extra columns (row_json), the
+// denominators a map panel shows beside its value.
+func TestMapStatsRowExtrasReadBack(t *testing.T) {
+	st := seededStoreWith(t, mapStatFixtures)
+	InstallReadGate(st)
+	id := lazyMetricID(t, st, "map_round_win_pct")
+	rows, err := st.GetMetricValuesForMap("de_ancient", []int64{id})
+	if err != nil {
+		t.Fatalf("GetMetricValuesForMap: %v", err)
+	}
+	if len(rows) != 2 {
+		t.Fatalf("map_round_win_pct: %d rows, want 2", len(rows))
+	}
+	for _, r := range rows {
+		var extra map[string]float64
+		if err := json.Unmarshal([]byte(r.RowJSON), &extra); err != nil {
+			t.Fatalf("row %q row_json %q: %v", r.Dim, r.RowJSON, err)
+		}
+		if extra["rounds"] != 5 {
+			t.Errorf("row %q rounds = %v, want 5", r.Dim, extra["rounds"])
+		}
+	}
+}

@@ -69,6 +69,9 @@ type MetricValue struct {
 	Dim        string   `json:"dim"`        // the statement's dim column ('' = unpartitioned — §6.5)
 	Value      *float64 `json:"value"`      // nil = no data (raw SQL NULL, ruling 23): a dash, never 0
 	ValueKey   string   `json:"valueKey"`   // identity winner's key (identity rows only; '' otherwise)
+	// RowJSON is the row's extra columns as JSON, set on map reads only (a map statistic's
+	// denominators, e.g. {"rounds":5}); '' otherwise.
+	RowJSON string `json:"rowJson,omitempty"`
 }
 
 // MetricValueResult is one metric's slice of a batched match read
