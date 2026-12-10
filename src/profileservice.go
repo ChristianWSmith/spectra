@@ -166,19 +166,14 @@ func (s *ProfileService) GetCareerTrend(steamID, metric, window, mapName, side s
 // (presenceRaster); a match with no sidecar contributes nothing. A team filter
 // drops any party whose side is unknown in its match.
 //
-// The event read is capped at store.DefaultEventLimit. Rather than let that
-// cap truncate silently, the read asks for one row past it and returns an
-// error when it is exceeded.
+// The event rows stream in match batches (matchSetHeatmap): there is no row
+// cap, so the window and the number of matches never make the read fail.
 func (s *ProfileService) GetCareerHeatmap(steamID, window, mapName, side, kind string, f HeatmapFilter) (HeatmapGrid, error) {
 	if mapName == "all" || mapName == "" {
 		return HeatmapGrid{}, fmt.Errorf("career heatmap needs one map; the scope's map is %q", mapName)
 	}
-	switch kind {
-	case "kills", "deaths", "damage", "kd", "presence":
-	default:
-		if _, ok := grenadeHeatmapKinds[kind]; !ok {
-			return HeatmapGrid{}, fmt.Errorf("unknown heatmap type %q", kind)
-		}
+	if err := validHeatmapKind(kind); err != nil {
+		return HeatmapGrid{}, err
 	}
 	scope := metrics.LiveScope{SteamID: steamID, Window: window, Map: mapName, Side: side, Baseline: metrics.BaselineNone}
 	idSet, err := metrics.ReadProfileScopeMatchIDs(s.st, scope)
@@ -191,50 +186,8 @@ func (s *ProfileService) GetCareerHeatmap(steamID, window, mapName, side, kind s
 	}
 	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
 
-	eventKind, _ := eventHeatmapKind(kind)
-	if kind == "kd" {
-		// kd reads the kill events once; both halves rasterize from those rows.
-		eventKind, _ = eventHeatmapKind("kills")
-	}
 	f.SteamID = steamID
-	if kind == "presence" {
-		srcs := make([]presenceSource, 0, len(ids))
-		for _, id := range ids {
-			src, err := presenceSourceFor(s.st, id)
-			if err != nil {
-				return HeatmapGrid{}, err
-			}
-			srcs = append(srcs, src)
-		}
-		return presenceRaster(srcs, f, nil, true)
-	}
-	// Team sides are per match: round numbers repeat across matches, so the
-	// side lookup is keyed by the row's own match id.
-	sides := map[int64]map[int]map[string]string{}
-	if f.Team != "" {
-		for _, id := range ids {
-			exact, err := s.st.GetRoundPlayerSides(id)
-			if err != nil {
-				return HeatmapGrid{}, err
-			}
-			sides[id] = exact
-		}
-	}
-	sideAt := func(matchID int64, sid string, round int) string { return sides[matchID][round][sid] }
-
-	rows, err := s.st.GetEventsForMatches(models.EventFilter{Kind: eventKind, SteamID: steamID}, ids, store.DefaultEventLimit+1)
-	if err != nil {
-		return HeatmapGrid{}, err
-	}
-	if len(rows) > store.DefaultEventLimit {
-		return HeatmapGrid{}, fmt.Errorf("career heatmap: the scope has more than %d %s events; narrow the window", store.DefaultEventLimit, kind)
-	}
-	if kind == "kd" {
-		kills := rasterEventRows(rows, "kills", f, sideAt)
-		deaths := rasterEventRows(rows, "deaths", f, sideAt)
-		return combineSignedHeatmaps(kills, deaths), nil
-	}
-	return rasterEventRows(rows, kind, f, sideAt), nil
+	return matchSetHeatmap(s.st, ids, kind, f)
 }
 
 // GetProfileClutches returns one player's 1vN clutch situation list across

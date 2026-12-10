@@ -84,3 +84,36 @@ func summarizeMaps(rows []store.ReadyMatchMap, want string) []models.MapSummary 
 	sort.Slice(out, func(i, j int) bool { return out[i].Map < out[j].Map })
 	return out
 }
+
+// GetMapHeatmap rasterizes one heatmap kind over EVERY ready match on one
+// official map: store.ReadyMatchIDsForMap picks the matches whose map equals
+// mapID exactly, so workshop and other maps are never folded in. There is no
+// time window. mapID must pass mappack.IsMapName (an invalid id is an error);
+// a valid map with no ready matches is the empty grid, not an error.
+//
+// side is 'all' (no side filter) or 't' / 'ct': the party's side in its own
+// match (HeatmapFilter.Team, resolved per match from the exact round sides, as
+// the career heatmap does). A 'all' side clears f.Team. kind is any kind the
+// career heatmap supports (presence, kills, deaths, damage, kd, and the
+// per-grenade kinds); the match set is pooled through matchSetHeatmap.
+func (s *MapService) GetMapHeatmap(mapID, side, kind string, f HeatmapFilter) (HeatmapGrid, error) {
+	if !mappack.IsMapName(mapID) {
+		return HeatmapGrid{}, fmt.Errorf("%q is not a map id (expected a de_ map name)", mapID)
+	}
+	switch side {
+	case "", "all":
+		f.Team = ""
+	case "t", "ct":
+		f.Team = side
+	default:
+		return HeatmapGrid{}, fmt.Errorf("side must be all, t or ct, not %q", side)
+	}
+	if err := validHeatmapKind(kind); err != nil {
+		return HeatmapGrid{}, err
+	}
+	ids, err := s.st.ReadyMatchIDsForMap(mapID)
+	if err != nil {
+		return HeatmapGrid{}, err
+	}
+	return matchSetHeatmap(s.st, ids, kind, f)
+}

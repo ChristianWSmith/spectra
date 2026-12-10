@@ -1,9 +1,11 @@
 package main
 
 import (
+	"fmt"
 	"math"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
 // Heatmap rastering: every heatmap kind (presence, the kill/death/damage
@@ -390,4 +392,204 @@ func sampleHeatmapCell(g HeatmapGrid, x, y float64) float64 {
 	top := read(i0, j0) + (read(i0+1, j0)-read(i0, j0))*fx
 	bot := read(i0, j0+1) + (read(i0+1, j0+1)-read(i0, j0+1))*fx
 	return top + (bot-top)*fy
+}
+
+// eventRowStream visits one match set's event rows batch by batch (the store's
+// ForEachEventsForMatches, or one match's rows in a test). The raster reads it
+// twice — an extent pass, then an add pass — so every walk must yield the same
+// rows in the same order. No walk holds more than one batch in the raster.
+type eventRowStream func(visit func([]store.MatchEventRow) error) error
+
+// eventSample is the one admit rule for an event heatmap kind: the plotted
+// point of one event row under the kind's round, grenade-type, player, team
+// and z-band filters, or ok=false when the row is dropped. Both passes of
+// rasterEventStream call it, so the bounds and the deposits describe the same
+// population. sideAt resolves a party's side in the row's own match (a team
+// filter drops a party with no stored side, so sides are never guessed).
+func eventSample(mr store.MatchEventRow, kind string, f HeatmapFilter,
+	sideAt func(matchID int64, steamID string, round int) string) (x, y float64, ok bool) {
+	_, utilKind := eventHeatmapKind(kind)
+	e := mr.Row
+	if f.RoundFrom >= 0 && e.Round < f.RoundFrom {
+		return 0, 0, false
+	}
+	if f.RoundTo >= 0 && e.Round > f.RoundTo {
+		return 0, 0, false
+	}
+	// Grenade kinds: the weapon must normalize to this heatmap's stored
+	// utility kind — through models.UtilityWeaponKind, the canonical
+	// Molotov ≡ Incendiary projection (models.weapons.go), never a second
+	// weapon-name table here.
+	if utilKind != "" && models.UtilityWeaponKind(e.Weapon) != utilKind {
+		return 0, 0, false
+	}
+	party := e.Victim // deaths/damage: victim; kills: attacker position, filter on attacker
+	if kind == "kills" || utilKind != "" {
+		party = e.Attacker // grenades: both flavors filter on the thrower
+	}
+	if !f.admitsPlayer(party) {
+		return 0, 0, false
+	}
+	if f.Team != "" && sideAt(mr.MatchID, party, e.Round) != f.Team {
+		return 0, 0, false
+	}
+	px, py, pz := e.PosX, e.PosY, e.PosZ
+	if kind == "kills" && e.AttackerPosX != nil && e.AttackerPosY != nil {
+		px, py, pz = e.AttackerPosX, e.AttackerPosY, e.AttackerPosZ
+	}
+	if px == nil || py == nil {
+		return 0, 0, false
+	}
+	var zv float64
+	hasZ := pz != nil
+	if hasZ {
+		zv = *pz
+	}
+	if !f.zInBand(zv, hasZ) {
+		return 0, 0, false
+	}
+	return *px, *py, true
+}
+
+// rasterEventStream rasters one or more event heatmap kinds over a streamed
+// match set, one grid per kind in kinds order. The raster's bounds come from
+// the sampled extent of the admitted points, so the first walk computes every
+// kind's extent (count and min/max only), and the second walk deposits each
+// admitted point into its kind's raster batch by batch. Deposits are whole
+// counts, so the result is independent of batch boundaries and equal to a
+// single-shot raster over all the rows (TestRasterEventStreamMatchesSingleShot).
+// A kind with no admitted point yields the empty grid, not an error.
+//
+// The memory held is the rasters (one per kind) plus one batch, whatever the
+// number of matches; the cost is two walks of the event rows.
+func rasterEventStream(stream eventRowStream, kinds []string, f HeatmapFilter,
+	sideAt func(matchID int64, steamID string, round int) string) ([]HeatmapGrid, error) {
+	type extent struct {
+		minX, minY, maxX, maxY float64
+		n                      int
+	}
+	ext := make([]extent, len(kinds))
+	for i := range ext {
+		ext[i] = extent{minX: math.Inf(1), minY: math.Inf(1), maxX: math.Inf(-1), maxY: math.Inf(-1)}
+	}
+	if err := stream(func(batch []store.MatchEventRow) error {
+		for _, mr := range batch {
+			for i, kind := range kinds {
+				x, y, ok := eventSample(mr, kind, f, sideAt)
+				if !ok {
+					continue
+				}
+				e := &ext[i]
+				e.minX, e.minY = math.Min(e.minX, x), math.Min(e.minY, y)
+				e.maxX, e.maxY = math.Max(e.maxX, x), math.Max(e.maxY, y)
+				e.n++
+			}
+		}
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+
+	rasters := make([]*heatmapRaster, len(kinds))
+	for i, e := range ext {
+		if e.n > 0 {
+			g := newHeatmapRaster(e.minX, e.minY, e.maxX, e.maxY)
+			rasters[i] = &g
+		}
+	}
+	if err := stream(func(batch []store.MatchEventRow) error {
+		for _, mr := range batch {
+			for i, kind := range kinds {
+				if rasters[i] == nil {
+					continue
+				}
+				if x, y, ok := eventSample(mr, kind, f, sideAt); ok {
+					rasters[i].add(x, y, 1)
+				}
+			}
+		}
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+
+	out := make([]HeatmapGrid, len(kinds))
+	for i, kind := range kinds {
+		if rasters[i] == nil {
+			out[i] = HeatmapGrid{Kind: kind, W: heatmapGridSide, H: heatmapGridSide,
+				Pad: heatmapPad, Cells: make([]float64, heatmapGridSide*heatmapGridSide)}
+			continue
+		}
+		out[i] = rasters[i].grid(kind, ext[i].n)
+	}
+	return out, nil
+}
+
+// validHeatmapKind rejects a kind no match-set heatmap rasters: presence, the
+// event kinds, the signed kd combine, and the per-grenade kinds.
+func validHeatmapKind(kind string) error {
+	switch kind {
+	case "presence", "kills", "deaths", "damage", "kd":
+		return nil
+	}
+	if _, ok := grenadeHeatmapKinds[kind]; !ok {
+		return fmt.Errorf("unknown heatmap type %q", kind)
+	}
+	return nil
+}
+
+// matchSetHeatmap rasters one heatmap kind over a set of matches into ONE
+// shared raster — the pooled core of the career heatmap (the matches a profile
+// scope selects) and the map heatmap (every ready match on a map). Presence
+// pools every match's sidecar on the shared raster (presenceRaster; a match
+// with no sidecar contributes nothing). Events stream the match set's rows in
+// batches (rasterEventStream); the store filter's player is f.SteamID, the same
+// selector the admit rule applies. A team filter resolves each row's side in
+// its own match, since round numbers repeat across matches. kd is the signed
+// combine of the kills and deaths rasters. An empty match set is the empty grid.
+func matchSetHeatmap(st *store.Store, matchIDs []int64, kind string, f HeatmapFilter) (HeatmapGrid, error) {
+	if err := validHeatmapKind(kind); err != nil {
+		return HeatmapGrid{}, err
+	}
+	if kind == "presence" {
+		srcs := make([]presenceSource, 0, len(matchIDs))
+		for _, id := range matchIDs {
+			src, err := presenceSourceFor(st, id)
+			if err != nil {
+				return HeatmapGrid{}, err
+			}
+			srcs = append(srcs, src)
+		}
+		return presenceRaster(srcs, f, nil, true)
+	}
+	sides := map[int64]map[int]map[string]string{}
+	if f.Team != "" {
+		for _, id := range matchIDs {
+			exact, err := st.GetRoundPlayerSides(id)
+			if err != nil {
+				return HeatmapGrid{}, err
+			}
+			sides[id] = exact
+		}
+	}
+	sideAt := func(matchID int64, steamID string, round int) string { return sides[matchID][round][steamID] }
+
+	kinds := []string{kind}
+	eventKind, _ := eventHeatmapKind(kind)
+	if kind == "kd" {
+		// kd reads the kill events once; both halves rasterize from those rows.
+		kinds = []string{"kills", "deaths"}
+		eventKind, _ = eventHeatmapKind("kills")
+	}
+	stream := func(visit func([]store.MatchEventRow) error) error {
+		return st.ForEachEventsForMatches(models.EventFilter{Kind: eventKind, SteamID: f.SteamID}, matchIDs, visit)
+	}
+	grids, err := rasterEventStream(stream, kinds, f, sideAt)
+	if err != nil {
+		return HeatmapGrid{}, err
+	}
+	if kind == "kd" {
+		return combineSignedHeatmaps(grids[0], grids[1]), nil
+	}
+	return grids[0], nil
 }

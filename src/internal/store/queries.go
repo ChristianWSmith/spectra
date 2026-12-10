@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"sort"
 	"strings"
@@ -1224,7 +1225,7 @@ func (s *Store) queryEvents(f models.EventFilter, exactRound *int) ([]models.Eve
 }
 
 // careerMatchChunk bounds the match-id list of one IN query in
-// GetEventsForMatches, so a wide scope never builds an unbounded
+// ForEachEventsForMatches, so a wide scope never builds an unbounded
 // placeholder list (SQLite's bound-parameter ceiling).
 const careerMatchChunk = 500
 
@@ -1236,27 +1237,26 @@ type MatchEventRow struct {
 	Row     models.EventRow
 }
 
-// GetEventsForMatches returns the typed event rows of several matches under
-// one filter — the career heatmap's read. f.MatchID is ignored; every other
-// EventFilter clause applies exactly as in GetEvents (eventWhere, the one
-// matcher). The ids are read in chunks of careerMatchChunk. limit must be
-// > 0 and caps the TOTAL rows returned, so a caller that asks for
-// cap+1 can detect a cap hit (len > cap) instead of silently truncating.
-// Ordering is per chunk by seq; callers that need one order sort.
-func (s *Store) GetEventsForMatches(f models.EventFilter, matchIDs []int64, limit int) ([]MatchEventRow, error) {
-	if limit <= 0 {
-		return nil, fmt.Errorf("GetEventsForMatches needs a positive limit")
-	}
-	var out []MatchEventRow
-	for start := 0; start < len(matchIDs) && len(out) < limit; start += careerMatchChunk {
+// ForEachEventsForMatches visits the typed event rows of several matches under
+// one filter — the heatmaps' read (career, map and match). f.MatchID is
+// ignored; every other EventFilter clause applies exactly as in GetEvents
+// (eventWhere, the one matcher). The ids are read in chunks of
+// careerMatchChunk and visit gets one chunk's rows per call, in match-id
+// order. There is no row cap: the batch is the bounded unit of memory and the
+// caller accumulates across batches. Ordering is per batch by seq; callers
+// that need one order sort. A visit error stops the walk and is returned.
+func (s *Store) ForEachEventsForMatches(f models.EventFilter, matchIDs []int64, visit func([]MatchEventRow) error) error {
+	for start := 0; start < len(matchIDs); start += careerMatchChunk {
 		end := min(start+careerMatchChunk, len(matchIDs))
-		rows, err := s.queryEventsForMatches(f, matchIDs[start:end], limit-len(out))
+		rows, err := s.queryEventsForMatches(f, matchIDs[start:end], math.MaxInt64)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		out = append(out, rows...)
+		if err := visit(rows); err != nil {
+			return err
+		}
 	}
-	return out, nil
+	return nil
 }
 
 // matchIDPrefixScan reads the leading e.match_id column of a
@@ -1271,7 +1271,7 @@ func (m matchIDPrefixScan) Scan(dest ...any) error {
 	return m.rows.Scan(append([]any{m.mid}, dest...)...)
 }
 
-// queryEventsForMatches is one chunk of GetEventsForMatches: the shared
+// queryEventsForMatches is one chunk of ForEachEventsForMatches: the shared
 // eventWhere clause set with e.match_id IN (...) and a row cap.
 func (s *Store) queryEventsForMatches(f models.EventFilter, matchIDs []int64, limit int) ([]MatchEventRow, error) {
 	if len(matchIDs) == 0 {
