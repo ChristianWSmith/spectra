@@ -1,0 +1,152 @@
+<script>
+  // UtilLogRow: one grenade row of the utility throw log (builtins/util/UtilLog.svelte) and of the
+  // heatmap selection popup (HeatEventsPreview). The row reads the throw log's row shape (utilRow /
+  // logRowOf in throwfacts.js): the thrower and the throw chips, the detonation time, damage, blind
+  // ms, players affected, the detonation zone and the throw zone with the copy button that puts the
+  // throw's setpos/setang console pair on the clipboard. `matchLead` ({label, round}) adds the leading
+  // match column the popup shows, since its rows span matches; the throw log passes null.
+  import ProfileLink from './ProfileLink.svelte';
+  import * as S from '../strings/index.js';
+  import { DASH, fmtMs, fmtZeroDash, roundClock } from '../fmt.js';
+  import { roundIndexLabel } from '../rounds.js';
+  import { utilKindLabel } from '../heatkinds.js';
+  import { parseJsonArray } from '../helperdefs.js';
+  import { throwChips, dirGlyph, setposCommand } from '../throwfacts.js';
+  import { copyText } from '../clipboard.js';
+
+  let {
+    r,
+    tickRate = 64,
+    rounds = null,
+    cls = '',
+    matchLead = null,
+    navigate = () => {},
+    report = () => {},
+    onReplay = () => {},
+  } = $props();
+
+  const effTick = $derived(r.throwTick > 0 ? r.throwTick : r.tick);
+  const name = $derived(r.throwerName || r.thrower);
+  const chips = $derived(throwChips(r.throw));
+  const cmd = $derived(setposCommand(r.throw?.pos, r.throw?.ang));
+
+  const CHIP_TEXT = {
+    left: S.utility.chipLeft,
+    middle: S.utility.chipMiddle,
+    right: S.utility.chipRight,
+    standing: S.utility.chipStanding,
+    crouching: S.utility.chipCrouching,
+    jumping: S.utility.chipJumping,
+    still: S.utility.chipStill,
+    walking: S.utility.chipWalking,
+    running: S.utility.chipRunning,
+  };
+  const DIR_TEXT = {
+    f: S.utility.dirForward,
+    fl: S.utility.dirForwardLeft,
+    l: S.utility.dirLeft,
+    bl: S.utility.dirBackLeft,
+    b: S.utility.dirBack,
+    br: S.utility.dirBackRight,
+    r: S.utility.dirRight,
+    fr: S.utility.dirForwardRight,
+  };
+
+  // The copied state flashes the check on the copy button for a moment, as the throw log did.
+  let copied = $state(false);
+  let copiedTimer = null;
+  function copySetup() {
+    if (!cmd) return;
+    copyText(cmd).then(
+      () => {
+        copied = true;
+        clearTimeout(copiedTimer);
+        copiedTimer = setTimeout(() => (copied = false), 1500);
+      },
+      (e) => report(e),
+    );
+  }
+  const zoneCell = (zone) => zone || DASH;
+</script>
+
+<tr class="util-nade">
+  {#if matchLead}
+    <td class="util-match muted">
+      {matchLead.label}{#if matchLead.round != null} <span class="mono">R{matchLead.round}</span>{/if}
+    </td>
+  {/if}
+  <td class="util-actions">
+    <button
+      class="btn small ghost"
+      title={r.thrower ? S.utility.watchThrowFollow + name : S.utility.watchThrowTitle}
+      aria-label={r.thrower ? S.utility.watchThrowFollow + name : S.utility.watchThrowTitle}
+      onclick={() => onReplay(r, effTick)}
+    >
+      <span class="codicon codicon-play"></span>
+    </button>
+  </td>
+  <td><span class="chip util-kind {r.kind}">{utilKindLabel(r.kind)}</span></td>
+  <td>
+    <ProfileLink
+      steam={r.thrower}
+      name={name || DASH}
+      nav={navigate}
+      variant="name-link"
+      cls="util-thrower {cls}"
+      title={S.utility.openPrefix + name + S.utility.profileSuffix}
+    />
+    {#each chips as c (c.aspect)}
+      {#if c.aspect === 'direction' && dirGlyph(c.value)}
+        {@const g = dirGlyph(c.value)}
+        <span class="chip util-dir" title={DIR_TEXT[c.value]} aria-label={DIR_TEXT[c.value]}>
+          <span class="codicon codicon-{g.icon}" style:transform={g.transform} aria-hidden="true"></span>
+        </span>
+      {:else if c.aspect !== 'direction'}
+        <span class="chip util-throw-chip">{CHIP_TEXT[c.value]}</span>
+      {/if}
+    {/each}
+  </td>
+  <td
+    class="mono muted util-tick"
+    title={S.utility.tickPrefix + effTick + S.utility.timeIntoRound + roundIndexLabel(rounds?.get(r.round) ?? r.round)}
+  >
+    {roundClock(effTick, rounds?.get(r.round), tickRate)}
+  </td>
+  <td class="num util-num" title={S.utility.titleDamageDealt}>
+    {fmtZeroDash(r.damage, S.utility.unitDamage)}
+  </td>
+  <td class="num util-num muted" title={S.utility.titleTotalBlind}>
+    {r.flashMsTotal > 0 ? fmtMs(r.flashMsTotal) : DASH}
+  </td>
+  <td class="num util-num muted" title={S.utility.titleAffected}>
+    {fmtZeroDash(parseJsonArray(r.affected).length, S.utility.unitAffected)}
+  </td>
+  <td class="util-zone muted" title={S.utility.titleDetonation}>{zoneCell(r.detZone)}</td>
+  <td class="util-pos muted" title={S.utility.titlePosition}>
+    <span class="util-pos-cell">
+      <span>{zoneCell(r.throwZone)}</span>
+      {#if cmd}
+        <button
+          class="btn small ghost"
+          title={copied ? S.utility.copiedSetpos : S.utility.copySetpos}
+          aria-label={copied ? S.utility.copiedSetpos : S.utility.copySetpos}
+          onclick={copySetup}
+        >
+          <span class="codicon {copied ? 'codicon-check' : 'codicon-copy'}" aria-hidden="true"></span>
+        </button>
+      {/if}
+    </span>
+  </td>
+</tr>
+
+<style>
+  .util-pos-cell {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+  }
+  .util-dir .codicon {
+    display: inline-block;
+    font-size: 0.9em;
+  }
+</style>

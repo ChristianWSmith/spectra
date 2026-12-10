@@ -83,3 +83,10 @@ test('kindMix counts throws by kind in display order, leaving out no-kind rows',
     ['zzz', 1],
   ]);
 });
+
+test('throwKey: a match id keeps the same tick, thrower and kind in two matches apart', () => {
+  assert.equal(throwKey(100, '7', 'flash'), '100|7|flash');
+  assert.equal(throwKey(100, '7', 'flash', undefined), '100|7|flash');
+  assert.notEqual(throwKey(100, '7', 'flash', 1), throwKey(100, '7', 'flash', 2));
+  assert.equal(throwKey(100, '7', 'flash', 1), '1|100|7|flash');
+});

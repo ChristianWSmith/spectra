@@ -17,9 +17,12 @@ export function utilKindOfWeapon(weapon) {
   return UTIL_KIND_OF_WEAPON[w] || w.toLowerCase();
 }
 
-// The join key of a throw row and a utility row: the throw tick, the thrower and the kind.
-export function throwKey(tick, thrower, kind) {
-  return `${Number(tick) || 0}|${thrower || ''}|${kind || ''}`;
+// The join key of a throw row and a utility row: the throw tick, the thrower and the kind. A read that
+// spans matches passes the match id too: the same tick, thrower and kind in two matches is two throws.
+// Without one (a single match's read) the key is unchanged.
+export function throwKey(tick, thrower, kind, matchId) {
+  const base = `${Number(tick) || 0}|${thrower || ''}|${kind || ''}`;
+  return matchId == null ? base : `${matchId}|${base}`;
 }
 
 const STRENGTHS = new Set(['left', 'middle', 'right']);
