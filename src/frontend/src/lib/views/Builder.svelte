@@ -54,6 +54,7 @@
   import { sqlItems, METRIC_BINDS } from '../editor/sqlCompletions.js';
   import { metricTables, savedMetrics } from '../editor/completionSources.js';
   import { seed, remember } from '../viewstate.svelte.js';
+  import { nextCopyName } from '../copyname.js';
 
   // The expression's completions: the metric-readable tables with their columns,
   // the reserved binds, the saved metrics a metric('…') reference may name, and the bot filter.
@@ -680,6 +681,48 @@
       await refreshList(appliedQuery, appliedFilter, appliedFormat);
     } catch (e) {
       saveError = errText(e);
+    }
+  }
+
+  // Copy — a NEW metric stored from the definition in the editor, then
+  // loaded here. The name follows copyname.js (the one copy-naming rule),
+  // capped at the metric name's 64 characters; everything else is the
+  // editor's own save payload with a fresh id, so SaveMetricWithDeps
+  // re-derives the touched tables and the dependencies instead of copying
+  // them. Only a SAVED metric can be copied — a built-in is edited in
+  // place (owner ruling 43) and a new draft has nothing stored yet. A name
+  // the store already holds comes back as its "already exists" refusal
+  // here (the list is paged, so the client cannot always see the
+  // collision itself) — never a silent second row.
+  let copying = $state(false);
+  async function copyMetric() {
+    if (copying || builtinLoaded || !form.id) return;
+    saveError = '';
+    const name = nextCopyName(form.name.trim(), 64);
+    copying = true;
+    try {
+      const saved = await saveMetric({
+        id: 0,
+        name,
+        title: form.title.trim() || name,
+        shortName: form.shortName.trim(),
+        expr: formatExpr(form.expr),
+        format: form.format,
+        doc: form.doc.trim(),
+        origin: 'user',
+        pluginId: '',
+      });
+      form.id = saved.id;
+      form.origin = saved.origin;
+      form.name = saved.name;
+      form.title = saved.title;
+      form.shortName = saved.shortName;
+      baseline = snapshot(form);
+      await refreshList(appliedQuery, appliedFilter, appliedFormat);
+    } catch (e) {
+      saveError = errText(e);
+    } finally {
+      copying = false;
     }
   }
 
@@ -1433,6 +1476,21 @@
               onclick={() => removeMetric(form)}
             >
               <span class="codicon codicon-trash"></span>
+            </button>
+          {/if}
+          <!-- Copy leads the validity slot (the destructive group's
+               rightmost control, bottom-left of the editor): a SAVED
+               metric of any origin but built-in — a built-in is edited in
+               place (owner ruling 43). -->
+          {#if form.id > 0 && !builtinLoaded}
+            <button
+              class="btn"
+              title={S.builder.copyTitle}
+              aria-label={S.fill(S.builder.copyAria, { name: form.name })}
+              disabled={copying}
+              onclick={copyMetric}
+            >
+              {S.builder.copyMetric}
             </button>
           {/if}
           <span class="bld-valid">

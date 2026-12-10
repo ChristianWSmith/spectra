@@ -24,6 +24,7 @@
     getZoneSet,
     saveZoneSet,
     deleteZoneSet,
+    copyZoneSet,
     setActiveZoneSet,
     clearActiveZoneSet,
     restoreZoneSet,
@@ -55,6 +56,7 @@
   } from '../zoneedit.js';
   import { whileCurrent } from '../current.js';
   import { notifyZoneSetsChanged } from '../activezones.js';
+  import { nextCopyName } from '../copyname.js';
   import { untrack } from 'svelte';
 
   let { openDocs = () => {}, query = {} } = $props();
@@ -421,6 +423,27 @@
     if (ok === undefined) return;
     clearEditing();
     await refreshSets();
+  }
+
+  // Copy — a NEW set of your own stored from the one open, then opened
+  // here. The name follows copyname.js (the one copy-naming rule), capped
+  // at the zone set's 60-character name. The server copies the STORED
+  // zones (CopyZoneSet), so this is also how a read-only plugin set or a
+  // locked-name extracted set gets an editable twin of its own.
+  let copying = $state(false);
+  async function copySet() {
+    if (!loaded || isNew || copying) return;
+    const newName = nextCopyName(loaded.name, 60);
+    copying = true;
+    try {
+      const out = await runAction(() => copyZoneSet(loaded.id, newName));
+      if (!out || out === true) return;
+      await refreshSets();
+      await openSet(out.id);
+      notice = S.zoneEditor.saved;
+    } finally {
+      copying = false;
+    }
   }
 
   // --- Save ---------------------------------------------------------------------
@@ -1067,6 +1090,13 @@
                 <button class="btn" onclick={restoreEdit} disabled={dirty} title={S.zoneEditor.restoreTitle}>{S.zoneEditor.restoreDefault}</button>
               {:else if isUser && dirty}
                 <button class="btn" onclick={discardEdits} title={S.zoneEditor.restoreTitle}>{S.zoneEditor.restoreDefault}</button>
+              {/if}
+              <!-- Copy closes the left group (bottom-left of the editor).
+                   Every stored set offers it — a plugin's and an
+                   extracted set's copy is yours to edit — while unsaved
+                   changes hold it off, as they do Restore default. -->
+              {#if loaded && !isNew}
+                <button class="btn" onclick={copySet} disabled={dirty || copying} title={S.zoneEditor.copyTitle} aria-label={fill(S.zoneEditor.copyAria, { name: loaded.name })}>{S.zoneEditor.copySet}</button>
               {/if}
             </span>
             <span class="bld-valid">

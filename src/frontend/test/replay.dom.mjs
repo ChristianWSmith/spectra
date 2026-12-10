@@ -1104,6 +1104,9 @@ for (const name of [
   'LoadBox',
   // HelpButton — the top bar's `?` (help-buttons wave, 2026-11-15).
   'HelpButton',
+  // ConfirmDialog — deleting a saved filter preset asks first (the shared
+  // modal); Dialog is the leaf it renders through.
+  'Dialog', 'ConfirmDialog',
 ]) {
   const src = readFileSync(`src/lib/components/${name}.svelte`, 'utf8').replace(
     /from '\.\/(\w+)\.svelte'/g,

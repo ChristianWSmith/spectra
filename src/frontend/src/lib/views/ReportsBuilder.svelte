@@ -46,6 +46,7 @@
   import PlayerPicker from '../components/PlayerPicker.svelte';
   import HelpButton from '../components/HelpButton.svelte';
   import { seed, remember } from '../viewstate.svelte.js';
+  import { nextCopyName } from '../copyname.js';
 
   let { openDocs = () => {} } = $props();
 
@@ -230,6 +231,41 @@
       const saved = await saveReportTemplate({
         id: readOnly ? '' : form.id,
         title: form.title,
+        scope: form.scope,
+        body: form.body,
+        origin: 'user',
+      });
+      form.id = saved.id;
+      form.origin = saved.origin;
+      form.title = saved.title;
+      baseline = snapshot(form);
+      await refreshList();
+    } catch (e) {
+      saveError = errText(e);
+    } finally {
+      saving = false;
+    }
+  }
+
+  // Copy — a NEW user template from the one in the editor, then opened
+  // here. The title is the template's name, so it takes copyname.js (the
+  // one copy-naming rule) and is checked against the WHOLE catalog first
+  // (this list is fetched whole), so a title another template already
+  // holds never reaches the write. The payload is Save's own fork shape
+  // (id ""), which is what stores a plugin row as yours too. Only a SAVED
+  // template can be copied — a built-in is edited in place (owner ruling
+  // 43).
+  async function copyTemplate() {
+    if (saving || builtinLoaded || !form.id) return;
+    saveError = '';
+    const taken = new Set(templates.map((t) => t.title));
+    let title = nextCopyName(form.title.trim());
+    while (taken.has(title)) title = nextCopyName(title);
+    saving = true;
+    try {
+      const saved = await saveReportTemplate({
+        id: '',
+        title,
         scope: form.scope,
         body: form.body,
         origin: 'user',
@@ -628,6 +664,19 @@
                 aria-label={S.fill(S.reportbuilder.deleteAria, { name: form.title })}
                 ><span class="codicon codicon-trash" aria-hidden="true"></span>
                 {S.reportbuilder.deleteTemplate}</button
+              >
+            {/if}
+            <!-- Copy closes the destructive group (bottom-left of the
+                 editor): a SAVED template of any origin but built-in — a
+                 built-in is edited in place (owner ruling 43). -->
+            {#if form.id && !builtinLoaded}
+              <button
+                class="btn"
+                onclick={copyTemplate}
+                disabled={saving}
+                title={S.reportbuilder.copyTitle}
+                aria-label={S.fill(S.reportbuilder.copyAria, { name: form.title })}
+                >{S.reportbuilder.copyTemplate}</button
               >
             {/if}
           </span>

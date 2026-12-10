@@ -330,7 +330,7 @@ check('the built-in name field is read-only', q('#cb-name')?.readOnly === true);
 check('the built-in source is editable', q('#cb-source')?.readOnly === false);
 check('Save is disabled until the built-in is edited', q('.cb-save')?.disabled === true);
 check('a built-in shows no Delete control', !q('.cb-delete'));
-check('a built-in offers no copy action (edit in place instead)', !q('.cb-duplicate') && !buttonByText('Duplicate'));
+check('a built-in offers no copy action (edit in place instead)', !q('.cb-duplicate') && !q('.cb-copy') && !buttonByText('Duplicate') && !buttonByText('Copy'));
 check('Restore to default is disabled with no edit', q('.cb-restore')?.disabled === true);
 check('the built-in source is in the editor', q('#cb-source')?.value.includes('<script>'));
 await setText(q('#cb-source'), OK_EDIT_SOURCE);
@@ -548,6 +548,17 @@ bindings.handlers.DeleteComponent = (name) => {
 await mounted();
 click(rowNamed('Mine', '.cb-yours'));
 await settle(10);
+{
+  const left = q('.cb-actions .toolbar');
+  const kids = left ? [...left.children] : [];
+  const last = kids[kids.length - 1];
+  check(
+    'a saved component’s Copy is the last control of the left group (bottom-left of the editor)',
+    kids.length > 0 && last?.textContent.trim() === 'Copy' && last.classList.contains('cb-copy') &&
+      !!last.getAttribute('aria-label')?.startsWith('Copy ') && !last.querySelector('.codicon-trash'),
+    JSON.stringify(kids.map((k) => k.className + ':' + k.textContent.trim())),
+  );
+}
 click(q('.cb-delete'));
 await settle(10);
 check(

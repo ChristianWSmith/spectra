@@ -1251,12 +1251,17 @@ console.log('D. a built-in row loads with its expression editable (owner ruling 
   );
   {
     // w19 item 23: plugins are the loader's territory — the editor
-    // footer carries no delete control for them either.
+    // footer carries no delete control for them either. Copy DOES show:
+    // a saved plugin metric can be copied into one of your own (the
+    // same fork-on-save idea, one click), so its footer leads with Copy.
     const actions = r.querySelector('.bld-actions');
     const kids = actions ? [...actions.children] : [];
     check(
-      'the editor footer carries NO delete control for a plugin metric (two slots)',
-      kids.length === 2 && !actions.querySelector('[aria-label^="Delete"]'),
+      'the editor footer carries NO delete control for a plugin metric, and Copy leads it (three slots)',
+      kids.length === 3 &&
+        kids[0].textContent.trim() === 'Copy' &&
+        kids[1].classList.contains('bld-valid') &&
+        !actions.querySelector('[aria-label^="Delete"]'),
       JSON.stringify(kids.map((k) => k.className)),
     );
   }
@@ -1446,22 +1451,27 @@ console.log('F. a user row still loads the form for editing (unaffected)');
   // 23 added a third slot on a USER metric: the editor delete LEADS
   // the line (destructive left, positive actions right), so on this
   // loaded user row the children are delete → validity slot → cluster.
+  // Copy sits after the delete, still ahead of the validity slot: the
+  // rightmost control of the left-hand group.
   const actions = r.querySelector('.bld-actions');
   const aKids = actions ? [...actions.children] : [];
   check(
-    'N6: the actions row is one line — on a user metric the delete leads it, then the validity slot, then the hint→Save cluster LAST',
-    aKids.length === 3 &&
+    'N6: the actions row is one line — on a user metric the delete leads it, then Copy, then the validity slot, then the hint→Save cluster LAST',
+    aKids.length === 4 &&
       !!aKids[0]?.querySelector('.codicon-trash') &&
       aKids[0].classList.contains('danger') &&
       aKids[0].getAttribute('aria-label') === 'Delete adr_avg' &&
       aKids[0].getAttribute('title') === 'Delete metric' &&
-      aKids[1].classList.contains('bld-valid') &&
-      aKids[2].classList.contains('toolbar'),
+      aKids[1].textContent.trim() === 'Copy' &&
+      aKids[1].getAttribute('aria-label') === 'Copy adr_avg' &&
+      !aKids[1].querySelector('.codicon-trash') &&
+      aKids[2].classList.contains('bld-valid') &&
+      aKids[3].classList.contains('toolbar'),
     JSON.stringify(aKids.map((k) => k.className)),
   );
   check(
     'N6: the validity indicator lives in its own slot — nothing renders under the Expression textarea',
-    !!aKids[1]?.querySelector('.validity.ok') && !r.querySelector('.bld-fields .validity'),
+    !!aKids[2]?.querySelector('.validity.ok') && !r.querySelector('.bld-fields .validity'),
     r.querySelector('.bld-fields .validity') ? 'still under the textarea' : 'moved',
   );
   check(
@@ -1482,7 +1492,7 @@ console.log('F. a user row still loads the form for editing (unaffected)');
     JSON.stringify(aKids.map((k) => k.className)),
   );
   {
-    const cluster = aKids[2] ? [...aKids[2].children] : [];
+    const cluster = aKids[3] ? [...aKids[3].children] : [];
     check(
       'N6: the cluster runs Preview → Save, no divider and no separator',
       cluster.length === 2 &&

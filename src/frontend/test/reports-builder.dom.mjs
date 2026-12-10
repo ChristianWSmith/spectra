@@ -463,6 +463,9 @@ console.log('E. built-ins edit in place (owner ruling 44); plugin rows fork on s
     $('.rb-actions .codicon-trash').length === 0 &&
       $('.rb-row')[0].querySelector('.codicon-trash') === null,
     `actions=${$('.rb-actions .codicon-trash').length} row0=${!!$('.rb-row')[0].querySelector('.codicon-trash')}`);
+  check('a built-in offers no Copy (it is edited in place)',
+    ![...r.querySelectorAll('.rb-destructive button')].some((b) => b.textContent.trim() === 'Copy'),
+    [...r.querySelectorAll('.rb-destructive button')].map((b) => b.textContent.trim()).join(' | '));
 
   // Edit the text and save: the edit is stored as the built-in's override.
   const EDIT = 'builtin body\n<!-- my edit -->';
@@ -570,6 +573,17 @@ console.log('F. delete is the user control — bottom-left, positives right');
   check('the editor delete names the row it deletes',
     actions.querySelector('.rb-destructive button').getAttribute('aria-label') === 'Delete My summary',
     actions.querySelector('.rb-destructive button').getAttribute('aria-label'));
+  {
+    const group = [...actions.querySelector('.rb-destructive').children];
+    check(
+      'Copy is the destructive group’s LAST control, right of Delete (bottom-left of the editor)',
+      group.length === 2 &&
+        group[1].textContent.trim() === 'Copy' &&
+        group[1].getAttribute('aria-label') === 'Copy My summary' &&
+        !group[1].querySelector('.codicon-trash'),
+      JSON.stringify(group.map((k) => k.className + ':' + k.textContent.trim())),
+    );
+  }
   check('the user row offers NO read-only chip',
     r.querySelector('.rb-editor .row-between .chip.accent') === null,
     r.querySelector('.rb-editor .row-between .chip.accent')?.textContent.trim());

@@ -36,6 +36,9 @@ export const reportbuilder = {
   deleteConfirmTitle: 'Delete template?',
   deleteConfirmMessage: 'Deletes "{name}". This can\'t be undone.',
   deleteConfirmLabel: 'Delete',
+  copyTemplate: 'Copy',
+  copyAria: 'Copy {name}',
+  copyTitle: 'Save a copy of this template as your own',
 
   // editor form
   editTemplate: 'Edit template',

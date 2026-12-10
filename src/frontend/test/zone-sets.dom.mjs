@@ -6,7 +6,7 @@ import './compile-worker-node.mjs';
 //   C. the Origin filter hides a whole origin's rows (and shows them again);
 //   D. the in-use chip comes from the server (the map's extracted set, no selection);
 //   E. an extracted set is edited in place: Save shows edited and Restore default;
-//   F. a plugin set is read-only: no Save and no Copy (the builders offer no copy);
+//   F. a plugin set is read-only (no Save) but offers Copy — the copy is how a locked set is edited;
 //   G. first run: an empty list fills when a CS2 extraction finishes (the sets write, no library change);
 //   H. New opens an unsaved set in the panel with the map picker in the header;
 //   I. switching sets with unsaved edits switches at once (no discard confirmation);
@@ -113,6 +113,7 @@ const zoneOf = (name, x0) => ({ name, label: name, polygon: square(x0, 0), zMin:
 let SETS = [];
 let ZONES = {};
 const saveCalls = [];
+const copyCalls = [];
 const setActiveCalls = [];
 bindings.handlers.ListMaps = () => [{ map: 'de_mirage' }, { map: 'de_dust2' }];
 let listReads = 0;
@@ -136,6 +137,24 @@ bindings.handlers.SetActiveZoneSet = (map, id) => {
   return null;
 };
 bindings.handlers.GetActiveZoneSet = () => null;
+// CopyZoneSet stores a NEW user set from the source one (zoneset_store.go):
+// same zones, origin user, the name the editor asked for.
+bindings.handlers.CopyZoneSet = (id, name) => {
+  copyCalls.push({ id, name });
+  const src = SETS.find((x) => x.id === id);
+  const created = {
+    ...src,
+    id: Math.max(...SETS.map((s) => s.id), 0) + 1,
+    name,
+    origin: 'user',
+    pluginId: '',
+    edited: false,
+    active: false,
+  };
+  SETS.push(created);
+  ZONES[created.id] = (ZONES[id] || []).map((z) => ({ ...z, polygon: z.polygon.map((p) => [...p]) }));
+  return { ...created, zones: ZONES[created.id] };
+};
 
 function fixtures() {
   SETS = [
@@ -270,7 +289,7 @@ check('an extracted set name is read-only (as a built-in name)', q('.zs-head-fie
 check('the zones list lists the two zones', zoneRows().length === 2);
 check('the name and map fields are on the head line', !!q('.zs-head-fields .zs-map-ctl'));
 check('the map select is disabled on an extracted set', q('.zs-map-ctl').disabled === true);
-check('the extracted set shows no Copy button', !editorButtonNamed('Copy'));
+check('the extracted set offers Copy, and it is not a trash glyph', !!editorButtonNamed('Copy') && !editorButtonNamed('Copy').querySelector('.codicon-trash'));
 check('no edited chip before a save', !(q('.bld-editor .toolbar')?.textContent || '').includes(S.zoneEditor.chipEdited));
 await setText(q('.zs-side .zs-field input'), 'Edited label');
 const save = qa('.bld-actions .btn.primary')[0];
@@ -286,9 +305,28 @@ console.log('F. a plugin set is read-only');
 click(rowNamed('Plugged'));
 await settle(10);
 check('a plugin set has no Save', !qa('.bld-actions .btn.primary').length);
-check('a plugin set offers no Copy (read-only view only)', !editorButtonNamed('Copy'));
+check('a plugin set offers Copy — the copy is how a locked set becomes yours', !!editorButtonNamed('Copy'));
 check('the plugin set shows its read-only chip', !!q('.bld-editor .toolbar') && q('.bld-editor .toolbar').textContent.includes(S.common.chipReadOnly));
+
+// --- F2. Copy stores a new set of your own and opens it -----------------------
+console.log('F2. Copy stores a new set of your own and opens it');
+const copyBtn = editorButtonNamed('Copy');
+check('the Copy control is enabled and carries no trash glyph', !!copyBtn && !copyBtn.disabled && !copyBtn.querySelector('.codicon-trash'));
+click(copyBtn);
+await settle(10);
+check(
+  'Copy calls CopyZoneSet with the source id and the copy name',
+  copyCalls.length === 1 && copyCalls[0].id === 4 && copyCalls[0].name === 'Plugged-copy',
+  JSON.stringify(copyCalls),
+);
+check(
+  'the copy opens in the editor as your own set (Save available)',
+  q('.zs-head-fields input')?.value === 'Plugged-copy' && !!qa('.bld-actions .btn.primary').length,
+  q('.zs-head-fields input')?.value,
+);
+check('the copy is offered again under its own name', !!editorButtonNamed('Copy') && editorButtonNamed('Copy').getAttribute('aria-label') === 'Copy Plugged-copy', editorButtonNamed('Copy')?.getAttribute('aria-label'));
 unmounted();
+fixtures(); // the copy leaves the list again: the next section starts from the four fixture sets
 // --- G. first run: the list fills when an extraction finishes ----------------------
 console.log('G. an extraction that writes zone sets refreshes the list');
 const savedSets = SETS;
