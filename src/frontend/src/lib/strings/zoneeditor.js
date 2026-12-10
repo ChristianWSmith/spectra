@@ -53,7 +53,6 @@ export const zoneEditor = {
   keepEditing: 'Keep editing',
   unsavedNote: 'unsaved changes',
   readOnlyNote: 'This plugin set is read-only. Copy it to edit.',
-  extractedNote: 'Edits replace the game\'s zones. Restore default brings them back.',
   // Radar and drawing.
   noRadar: 'No radar for this map. Zones are drawn on a plain grid.',
   layerLabel: 'Layer',

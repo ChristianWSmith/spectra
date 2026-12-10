@@ -943,8 +943,6 @@
           </div>
           {#if readOnly}
             <p class="muted">{S.zoneEditor.readOnlyNote}</p>
-          {:else if isExtracted}
-            <p class="muted">{S.zoneEditor.extractedNote}</p>
           {/if}
           {#if notice && !dirty}<p class="muted" role="status">{notice}</p>{/if}
 

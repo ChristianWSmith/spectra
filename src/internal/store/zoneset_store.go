@@ -405,10 +405,11 @@ func (s *Store) DeleteZoneSet(id int64) error {
 }
 
 // UpsertExtractedZoneSet stores a map's extracted zones. The map keeps ONE extracted set: its id is
-// stable across re-extraction, and its zones are replaced in one transaction. A new map's set is
-// named "<map> (extracted)"; when a user or plugin set already holds that name, the first free
-// "<map> (extracted N)" (N from 2) is used, so the name is deterministic for a given database.
-// Returns the set id.
+// stable across re-extraction, and its zones are replaced in one transaction. The set is named for
+// its map (the bare map id, "de_mirage": the origin chip already says it was extracted); when a user
+// or plugin set already holds that name, the first free "<map> N" (N from 2) is used, so the name is
+// deterministic for a given database. An existing extracted set is renamed to its map's name on the
+// next extraction (its name follows the rule above, not its old label). Returns the set id.
 func (s *Store) UpsertExtractedZoneSet(mapName string, zones []models.Zone) (int64, error) {
 	if !mappack.IsMapName(mapName) {
 		return 0, fmt.Errorf("zone sets are for official maps only; %q is not one", mapName)
@@ -436,7 +437,7 @@ func upsertExtractedZoneSetTx(tx *sql.Tx, mapName string, zones []models.Zone) (
 	err := tx.QueryRow(`SELECT id FROM zone_sets WHERE map = ? AND origin = 'extracted'`, mapName).Scan(&id)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
-		name, err := freeExtractedName(tx, mapName)
+		name, err := freeExtractedName(tx, mapName, 0)
 		if err != nil {
 			return 0, err
 		}
@@ -449,7 +450,12 @@ func upsertExtractedZoneSetTx(tx *sql.Tx, mapName string, zones []models.Zone) (
 	case err != nil:
 		return 0, fmt.Errorf("couldn't save the extracted zones: %w", err)
 	default:
-		if _, err := tx.Exec(`UPDATE zone_sets SET updated_at = ? WHERE id = ?`, now, id); err != nil {
+		// Sets written before the rule kept "<map> (extracted)": the name follows the rule now.
+		name, err := freeExtractedName(tx, mapName, id)
+		if err != nil {
+			return 0, err
+		}
+		if _, err := tx.Exec(`UPDATE zone_sets SET name = ?, updated_at = ? WHERE id = ?`, name, now, id); err != nil {
 			return 0, fmt.Errorf("couldn't save the extracted zones: %w", err)
 		}
 	}
@@ -460,16 +466,16 @@ func upsertExtractedZoneSetTx(tx *sql.Tx, mapName string, zones []models.Zone) (
 	return id, nil
 }
 
-// freeExtractedName is "<map> (extracted)", or the first "<map> (extracted N)" that no set holds.
-func freeExtractedName(q zoneQueryer, mapName string) (string, error) {
-	base := mapName + " (extracted)"
+// freeExtractedName is the map id, or the first "<map> N" (N from 2) that no other set holds. self is
+// the extracted set being named (0 for a new one): its own name does not count as taken.
+func freeExtractedName(q zoneQueryer, mapName string, self int64) (string, error) {
 	for n := 1; n < 1000; n++ {
-		name := base
+		name := mapName
 		if n > 1 {
-			name = fmt.Sprintf("%s %d)", strings.TrimSuffix(base, ")"), n)
+			name = fmt.Sprintf("%s %d", mapName, n)
 		}
 		var hit int
-		err := q.QueryRow(`SELECT 1 FROM zone_sets WHERE name = ?`, name).Scan(&hit)
+		err := q.QueryRow(`SELECT 1 FROM zone_sets WHERE name = ? AND id <> ?`, name, self).Scan(&hit)
 		if errors.Is(err, sql.ErrNoRows) {
 			return name, nil
 		}

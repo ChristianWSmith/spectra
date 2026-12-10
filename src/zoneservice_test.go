@@ -69,7 +69,7 @@ func TestZoneServiceOverrideExtracted(t *testing.T) {
 		t.Fatalf("extract: %v", err)
 	}
 	svc := &ZoneService{st: st}
-	set, err := svc.SaveZoneSet(models.ZoneSet{ID: id, Name: "de_mirage (extracted)", Map: "de_mirage",
+	set, err := svc.SaveZoneSet(models.ZoneSet{ID: id, Name: "de_mirage mine", Map: "de_mirage",
 		Zones: []models.Zone{{Name: "B", Polygon: [][2]float64{{0, 0}, {4, 0}, {4, 4}}}}})
 	if err != nil || set.ID != id || set.Origin != "extracted" || !set.Edited || set.Zones[0].Name != "B" {
 		t.Fatalf("override via service = %+v, %v", set, err)
