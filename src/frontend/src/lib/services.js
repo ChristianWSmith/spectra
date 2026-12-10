@@ -22,6 +22,7 @@ import {
   SoundService,
   DialogService,
   ComponentService,
+  ZoneService,
 } from '../../bindings/github.com/ChristianWSmith/spectra';
 import { KVStoreService } from '../../bindings/github.com/wailsapp/wails/v3/pkg/services/kvstore';
 import { resetIconManifest } from './replay/icons.js';
@@ -897,6 +898,15 @@ export function getCareerHeatmap(steamId, window, map, side, kind, filter) {
     metricValues.readRecordIn(`player:${steamId}`, 'GetCareerHeatmap', { window, map, side, kind, filter: filter || {} }, () =>
       ProfileService.GetCareerHeatmap(steamId, window, map, side, kind, filter || {}),
     ),
+  );
+}
+// getActiveZoneSet is the map's ACTIVE zone set (ZoneService.GetActiveZoneSet): the set the map
+// uses (the user's choice, else the extracted set), or null when it has none. Drainer-routed (map
+// unit, like getMapHeatmap). Reads go through activezones.js (loadActiveZoneMeta), which is the only
+// caller; a zone-set write calls notifyZoneSetsChanged there, which also flushes this read.
+export function getActiveZoneSet(mapName) {
+  return recordIn(`map:${mapName}`, 'GetActiveZoneSet', [mapName], {}, () => ZoneService.GetActiveZoneSet(mapName)).then(
+    ([set, ok]) => (ok ? set : null),
   );
 }
 // getMapHeatmap is the Maps pillar's raster: one official map's events (or presence)

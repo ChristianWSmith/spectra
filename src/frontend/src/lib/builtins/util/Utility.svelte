@@ -1,5 +1,5 @@
 <script>
-  import { SQL_ROSTER, SQL_TEAMS, SQL_ROUND_SPANS, roundsOf, rosterOf, namesOf, whileCurrent, progressive, toggleExpanded, seedExpanded, S, loadMapPack, zoneAt, throwsByKey, reportSlot, toList, tickRateOf, logRowOf } from 'spectra/helpers';
+  import { SQL_ROSTER, SQL_TEAMS, SQL_ROUND_SPANS, roundsOf, rosterOf, namesOf, whileCurrent, progressive, toggleExpanded, seedExpanded, S, subscribeActiveZones, zoneAt, throwsByKey, reportSlot, toList, tickRateOf, logRowOf } from 'spectra/helpers';
   const SQL_UTIL =
     'SELECT seq, tick, throw_tick, round, thrower, thrower_name, kind, throw_x, throw_y, det_x, det_y, ' +
     'damage, flash_ms, affected, site, trajectory_ref, ' +
@@ -36,8 +36,8 @@
   let teams = $state(null);
   let roster = $state(null);
   let throwMap = $state(null); // throwKey → the parsed throw contract; null until the read settles
-  let mapName = $state(''); // the match's map; its pack's zones name the positions
-  let pack = $state(null); // the map pack (loadMapPack), null until it loads
+  let mapName = $state(''); // the match's map; its active zone set names the positions
+  let zoneMeta = $state(null); // the map's ACTIVE zone set as zone meta (subscribeActiveZones), null until it loads
   const players = $derived(roster ? rosterOf(roster) : []);
   // Empty until the data lands: the panels mount with it and reserve their space while it loads.
   const view = $derived({
@@ -69,7 +69,7 @@
 
   // One grenade-log row: the UTIL_SQL columns, the paired throw and the zone names (logRowOf).
   function rowOf(r) {
-    return logRowOf(r, throwMap, pack && pack.meta, zoneAt);
+    return logRowOf(r, throwMap, zoneMeta, zoneAt);
   }
 
   $effect(() =>
@@ -110,17 +110,15 @@
     }),
   );
 
-  // The map pack is loaded for the match's map (as HeatmapCard does); it names the zones.
-  $effect(() =>
-    whileCurrent((isCurrent) => {
-      const m = mapName;
-      pack = null;
-      if (!m) return;
-      loadMapPack(m).then((p) => {
-        if (isCurrent()) pack = p;
-      });
-    }),
-  );
+  // The match's map's active zone set names the zones; it follows the zone-set editor's changes.
+  $effect(() => {
+    const m = mapName;
+    zoneMeta = null;
+    if (!m) return undefined;
+    return subscribeActiveZones(m, (meta) => {
+      zoneMeta = meta;
+    });
+  });
 
   // The log's expanded rounds (rowexpand.js; several may be open). Kept here, not in the
   // log, so an open round survives the log being hidden and shown again.

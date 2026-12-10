@@ -134,6 +134,7 @@ const rec = (name, args) => globalThis.__calls.push({ name, args });
 export const getMatch = (id) => { rec('getMatch', [id]); return Promise.resolve(d().match || null); };
 export const getScoreboard = (id) => { rec('getScoreboard', [id]); return Promise.resolve(d().scoreboard || []); };
 export const getRounds = (id) => { rec('getRounds', [id]); return Promise.resolve(d().rounds || []); };
+export const getActiveZoneSet = (map) => { rec('getActiveZoneSet', [map]); return Promise.resolve(d().zoneSet || null); };
 export const getHeatmap = (id, kind, filter) => { rec('getHeatmap', [id, kind, filter]); return Promise.resolve(d().grid); };
 export const getHeatmapKD = (id, filter) => { rec('getHeatmapKD', [id, filter]); return Promise.resolve(d().grid); };
 export const errText = (e) => (e == null ? 'unknown error' : String((e && e.message) || e));
@@ -478,7 +479,9 @@ console.log('G. the zones: names on the radar, one label per area, and the Zones
     String(url).endsWith('/meta.json') && String(url).includes('/zonefixture/')
       ? { ok: true, json: async () => META }
       : { ok: false };
-  globalThis.__heat = { ...globalThis.__heat, match: { ...globalThis.__heat.match, map: 'zonefixture' } };
+  // The map's ACTIVE zone set (getActiveZoneSet): the same zones as the pack's places, as a stored set.
+  const ZONE_SET = { zones: META.places.map((p) => ({ name: p.name, label: p.label, polygon: p.footprint, centroid: p.centroid })) };
+  globalThis.__heat = { ...globalThis.__heat, match: { ...globalThis.__heat.match, map: 'zonefixture' }, zoneSet: ZONE_SET };
   const ALPHA = '76561198000000001';
   const ZONE_KD = [
     { subject: ALPHA, dim: 'A Site', value: 1.5 },
