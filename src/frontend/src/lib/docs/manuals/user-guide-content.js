@@ -295,7 +295,9 @@ that depend on them.
 
 # Positioning
 
-The Positioning tab shows heatmaps of where players were, what they did, and where they threw grenades.
+The Positioning tab has two sub-tabs: **Heatmaps** and **Zones**.
+
+**Heatmaps** shows heatmaps of where players were, what they did, and where they threw grenades.
 
 - Pick a **Kind**, **Floor** (on multi-floor maps), **Team**, **Player**, **Side at round** and a round range.
 - Press **Generate**. Changing a control marks the heatmap as out of date; press **Regenerate** to update it.
@@ -305,6 +307,11 @@ The Positioning tab shows heatmaps of where players were, what they did, and whe
   button that opens the replay at that event, and shows the match as the two teams and their score, the round, the
   players, the weapon or grenade with its throw details, where it happened and its zone. Presence has no events, so it
   cannot be listed. The table pages through the selection and says how many rows it holds in all.
+
+**Zones** makes the zones themselves the rows. Each row is a zone of the map's zone set, each column a player, and
+each cell that player's zone figure for the chosen **Kind** — the same kinds the heatmap offers, below. Pick a
+**Player** to show a single player, or leave it on all players for a column each. A zone with no figure shows a
+dash, and the figures are whole-match: there is no round range to pick here.
 
 The kinds are grouped as:
 
@@ -468,10 +475,17 @@ per round and per death.
 
 # Positioning
 
-The player's career heatmap on one map. This panel has its own map control. A drag on the radar (or a click on a cell)
+This tab has two sub-tabs: **Heatmaps** and **Zones**.
+
+**Heatmaps** is the player's career heatmap on one map. This panel has its own map control. A drag on the radar (or a click on a cell)
 lists the events inside that region across the player's matches on the map, in a table of the same rows as the
 heatmap's selection list: a **Replay** button per row, the match as the two teams and their score, the round, the
 event, and its place and zone. The list pages through the selection and says how many rows it holds in all.
+
+**Zones** makes the zones themselves the rows: one row per zone of the map's zone set, with the player's own career
+figure for the chosen **Kind** — the same kinds the heatmap offers. It takes the same map control, because a career
+zone figure belongs to the map it was recorded on, and it waits until a map is picked. A zone with no figure shows
+a dash.
 
 # Combat
 
@@ -537,11 +551,16 @@ the rounds CT won from that state, with the rounds that reached it, and the cell
 the CT colour (100%). A round reaches a state at the freeze end and after each kill. The grid has no 0 CT column, since
 the last CT death always ends the round as a T win.
 
-**Positioning** draws the map's raster over those matches. Pick the side and the kind of event. A drag on the radar (or a
+**Positioning** has two sub-tabs: **Heatmaps** and **Zones**.
+
+**Heatmaps** draws the map's raster over those matches. Pick the side and the kind of event. A drag on the radar (or a
 click on a cell) lists the events inside that region across the matches, with the same table the **Positioning** tab of a
 match shows: a **Replay** button per row, the match as the two teams and their score, the round, the players, the
 weapon or grenade, the place and its zone. The list pages through the selection and says how many rows it holds in
 all.
+
+**Zones** makes the zones themselves the rows: one row per zone of the map's zone set, with a column for each player
+who has a figure for the chosen **Kind** — the same kinds the heatmap offers. A zone with no figure shows a dash.
 
 **Reports** makes a **Map report** for this map: a document of the page's own statistics, with one heading per tab.
 See **Reports**.

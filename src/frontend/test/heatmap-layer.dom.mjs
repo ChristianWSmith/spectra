@@ -1093,23 +1093,24 @@ console.log('P. Heatmaps view: floor <select>, controls+content card, floating G
       /\.heat-view \.heat-legend \{ justify-content: flex-start; \}/.test(cssNorm),
     '',
   );
-  // CR3-060: the title sits inside the card, and the controls float top right in four rows:
+  // CR3-060: the card carries NO title of its own (the Positioning tab's Heatmaps sub-tab is
+  // the heading), and the controls float top right in four rows:
   // (1) Kind, Side; (2) Team, Player; (3) Rounds from, Rounds to; (4) Floor (multi-floor packs), Zones.
   {
     const at = (s) => heatSrc.indexOf(s);
     const cardAt = at('<section use:fitRadar>');
-    const h2At = at('<h2>{S.match.heatmapsHeading}</h2>');
     const rowAts = [...heatSrc.matchAll(/class="heat-row"/g)].map((m) => m.index);
     const order = [
-      cardAt, h2At, at('<div class="toolbar heat-controls">'), rowAts[0], at('for="heat-kind"'), at('for="heat-side"'),
+      cardAt, at('<div class="toolbar heat-controls">'), rowAts[0], at('for="heat-kind"'), at('for="heat-side"'),
       rowAts[1], at('for="heat-team"'), at('for="heat-player"'), rowAts[2], at('for="heat-from"'), at('for="heat-to"'),
       rowAts[3], at('for="heat-floor"'), at('for="heat-zones"'),
     ];
     check(
-      'CR3-060: the title sits inside the card, and the controls are four rows: Kind and Side; Team and Player; Rounds from and to; Floor and Zones',
+      'CR3-060: the card carries no heading of its own, and the controls are four rows: Kind and Side; Team and Player; Rounds from and to; Floor and Zones',
       rowAts.length === 4 && order.every((v, i) => v >= 0 && (i === 0 || v > order[i - 1])),
       JSON.stringify(order),
     );
+    check('the card draws no <h2> (the sub-tab is the heading)', !/<h2[\s>]/.test(heatSrc));
   }
   check(
     'hint: left-justified in the foot row beside the floating cluster, which wraps below it rather than overlap',

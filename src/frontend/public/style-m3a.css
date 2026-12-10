@@ -700,10 +700,6 @@
   gap: 12px;
 }
 
-.heat-head > h2 {
-  margin: 0;
-}
-
 /* Local delta: the filter fields bottom-align under their labels. The controls stack in four rows
    (kind and side; team and player; rounds from and to; floor and zones), each row right-aligned.
    The block FLOATS: absolute in .heat-head's top-right corner, out of the flex flow, so it reserves

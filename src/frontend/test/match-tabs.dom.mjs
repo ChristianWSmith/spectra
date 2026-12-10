@@ -230,21 +230,32 @@ check('the Rounds pane draws no round strip; its first item is the Rounds | Roun
   root.querySelectorAll('.round-strip').length === 0 && !!roundsPaneEl && roundsPaneEl.firstElementChild?.matches('.subtabs, [role="tablist"], .sub-tabs, nav') === true,
   `${root.querySelectorAll('.round-strip').length} strip / first=${roundsPaneEl?.firstElementChild?.className}`);
 
-// --- (e) the Heatmaps content renders inside the Positioning tab -----------------------------
-console.log('E. the Positioning tab shows the Heatmaps panel alone (CR-071: no sub-tabs, no zone table)');
+// --- (e) the Positioning tab's Heatmaps | Zones sub-tabs -------------------------------
+console.log('E. the Positioning tab shows the Heatmaps and Zones sub-tabs, Heatmaps first (CR-071 inverted: the sub-tab is the heading)');
 root = await mountTabs({ context: M7, props: { tab: 'Positioning' } });
 const posPane = root.querySelector('.tab-pane:not(.warm-hidden)');
-check('the Positioning tab is the active pane, with no sub-tabs', !!posPane && posPane.querySelectorAll('[role="tab"]').length === 0);
+check('the Positioning tab is the active pane', !!posPane);
+const posSubs = [...(posPane?.querySelectorAll('.subtabs [role="tab"]') || [])].map((b) => text(b));
+check('the Positioning sub-tabs are Heatmaps and Zones, in that order',
+  JSON.stringify(posSubs) === JSON.stringify([S.heatmaps.subTabHeatmaps, S.heatmaps.subTabZones]),
+  JSON.stringify(posSubs));
+check('the Heatmaps sub-tab is the one selected', text(posPane?.querySelector('.subtabs [role="tab"][aria-selected="true"]')) === S.heatmaps.subTabHeatmaps);
 check('the zone table (.positioning-view) is gone', !root.querySelector('.positioning-view'));
-const heatSub = root.querySelector('.heatmaps-sub');
-check('the Heatmaps sub-heading renders from the catalog, inside the Positioning pane',
-  !!heatSub && text(heatSub.querySelector('h2')) === S.match.heatmapsHeading && posPane.contains(heatSub),
-  heatSub ? text(heatSub.querySelector('h2')) : 'no sub-heading');
-check('the Heatmaps card mounts in the Positioning tab',
-  !!heatSub && !!heatSub.querySelector('.heat-view'),
-  `card in sub-heading: ${!!(heatSub && heatSub.querySelector('.heat-view'))}`);
+const heatSub = root.querySelector('.tab-subpane[data-sub="heatmaps"]');
+check('the Heatmaps card mounts in the Positioning pane, under the sub-tab bar (no card heading)',
+  !!heatSub && !!heatSub.querySelector('.heat-view') && posPane.contains(heatSub) && !heatSub.querySelector('h2'),
+  heatSub ? String(!!heatSub.querySelector('.heat-view')) : 'no heatmaps sub-pane');
 check('the Heatmaps card is mounted once, and only in the Positioning tab', root.querySelectorAll('.heat-view').length === 1,
   String(root.querySelectorAll('.heat-view').length));
+// The Zones sub-tab mounts the zone table (match-zones), and Heatmaps stays mounted (hidden).
+const zonesTab = [...(posPane?.querySelectorAll('.subtabs [role="tab"]') || [])].find((b) => text(b) === S.heatmaps.subTabZones);
+zonesTab?.click();
+await new Promise((r) => setTimeout(r, 60));
+check('the Zones sub-tab shows the match zone table and hides the heatmap card',
+  !!root.querySelector('.match-zones') &&
+    !!root.querySelector('.tab-subpane[data-sub="zones"]:not(.warm-hidden)') &&
+    root.querySelectorAll('.heat-view').length === 1,
+  String(!!root.querySelector('.match-zones')));
 
 // --- (f) the Utility sub-tabs: summary, charts, log (the damage and blind charts share one sub-tab); summary is the default ---
 console.log('F. the Utility sub-tabs run summary, charts, log, and the summary sub-tab is the default');
@@ -420,7 +431,7 @@ vs.resetViewState();
 console.log('K. the sub-tab panels pre-mount hidden after their tab, one per PREMOUNT_SUBTAB_STEP_MS; the shown sub-tab is unchanged');
 {
   const SUB_STEP_MS = 250; // lib/warm.js PREMOUNT_SUBTAB_STEP_MS
-  const TAB_NAME = { rounds: router.MATCH_TABS[2], economy: router.MATCH_TABS[3], combat: router.MATCH_TABS[4], utility: router.MATCH_TABS[5], aim: router.MATCH_TABS[7] };
+  const TAB_NAME = { rounds: router.MATCH_TABS[2], economy: router.MATCH_TABS[3], combat: router.MATCH_TABS[4], utility: router.MATCH_TABS[5], positioning: router.MATCH_TABS[6], aim: router.MATCH_TABS[7] };
   mountCounting();
   const firstSeen = new Map();
   const t0 = Date.now();
@@ -435,9 +446,9 @@ console.log('K. the sub-tab panels pre-mount hidden after their tab, one per PRE
   const EXTRA = [
     `${TAB_NAME.rounds}/grid`, `${TAB_NAME.economy}/rounds`,
     `${TAB_NAME.combat}/openings`, `${TAB_NAME.combat}/trades`, `${TAB_NAME.combat}/duels`, `${TAB_NAME.combat}/clutches`,
-    `${TAB_NAME.utility}/charts`, `${TAB_NAME.utility}/log`, `${TAB_NAME.aim}/weapons`,
+    `${TAB_NAME.utility}/charts`, `${TAB_NAME.utility}/log`, `${TAB_NAME.positioning}/zones`, `${TAB_NAME.aim}/weapons`,
   ];
-  check('every sub-tab panel not shown is pre-mounted (9 panels)',
+  check('every sub-tab panel not shown is pre-mounted (10 panels)',
     EXTRA.every((k) => firstSeen.has(k)), [...firstSeen.keys()].join(' '));
   const order = EXTRA.map((k) => [k, firstSeen.get(k)]).sort((a, b) => a[1] - b[1]);
   const gaps = order.slice(1).map((e, k) => e[1] - order[k][1]);

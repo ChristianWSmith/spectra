@@ -146,6 +146,7 @@
     combat: ['openings', 'trades', 'clutches'],
     playstyle: ['teammates', 'opponents'],
     matches: ['matches', 'maps', 'records'],
+    positioning: ['heatmaps', 'zones'],
   };
   let seen = $state({});
   let subSeen = $state({});

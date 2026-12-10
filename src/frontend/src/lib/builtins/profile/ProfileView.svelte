@@ -24,8 +24,8 @@
 
   // The sub-tabs of a tab that holds more than one panel. Aim holds Encounters and
   // Weapons; Combat holds Openings, Trades and Clutches; Playstyle holds Teammates
-  // and Opponents; Matches holds History, Maps and Records. Overview, Utility, Positioning and
-  // Economy have no sub-tabs.
+  // and Opponents; Matches holds History, Maps and Records; Positioning holds
+  // Heatmaps and Zones. Overview, Utility and Economy have no sub-tabs.
   const SUBS = {
     aim: [
       { id: 'encounters', label: S.profiles.subEncounters },
@@ -45,6 +45,10 @@
       { id: 'maps', label: S.profiles.mapsHeading },
       { id: 'records', label: S.profilePanels.recordsHeading },
     ],
+    positioning: [
+      { id: 'heatmaps', label: S.heatmaps.subTabHeatmaps },
+      { id: 'zones', label: S.heatmaps.subTabZones },
+    ],
   };
 
   const TAB_NAMES = {
@@ -52,6 +56,7 @@
     combat: S.profiles.tabCombat,
     playstyle: S.profiles.tabPlaystyle,
     matches: S.profiles.tabMatches,
+    positioning: S.profiles.tabPositioning,
   };
 
   // The sub-tab choice: one field per tab in THIS player's registry record (playerKey's
@@ -107,8 +112,6 @@
   {/each}
 {:else if tab === 'utility'}
   <spectra.Child name="profile-utility" />
-{:else if tab === 'positioning'}
-  <spectra.Child name="profile-positioning" />
 {:else if tab === 'economy'}
   <spectra.Child name="profile-economy" />
 {:else if tab === 'reports'}
@@ -139,5 +142,9 @@
     <spectra.Child name="profile-maps" />
   {:else if id === 'records'}
     <spectra.Child name="profile-records" />
+  {:else if id === 'heatmaps'}
+    <spectra.Child name="profile-positioning" />
+  {:else if id === 'zones'}
+    <spectra.Child name="profile-zones" />
   {/if}
 {/snippet}

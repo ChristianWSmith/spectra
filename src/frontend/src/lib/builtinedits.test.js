@@ -29,7 +29,7 @@ test('(a) each listed builtin source compiles through the save gate', async () =
 // (a) every generated panel source compiles through the save gate under the
 // built-in rules (ruling 45): its relative imports are curated helpers.
 test('(a) each generated panel source compiles under the built-in rules', async () => {
-  assert.equal(Object.keys(PANEL_SOURCES).length, 49, 'every compiled panel is embedded');
+  assert.equal(Object.keys(PANEL_SOURCES).length, 52, 'every compiled panel is embedded');
   for (const [id, src] of Object.entries(PANEL_SOURCES)) {
     const r = await checkComponentSource(src, 'Component.svelte', PANEL_DIRS[id]);
     assert.equal(r.ok, true, `${id}: ${r.message} (line ${r.line})`);
@@ -149,7 +149,7 @@ test('(a) the builtin shipped source is the text the build embedded', () => {
 test('the generated module is the generator output', async () => {
   assert.equal(readFileSync(OUT_FILE, 'utf8'), await generate(), 'run npm run build (regenerates sources.js)');
   const reg = panelRegistry(readFileSync(new URL('./builtins/panels.js', import.meta.url), 'utf8'));
-  assert.equal(reg.length, 49);
+  assert.equal(reg.length, 52);
   for (const { id, file } of reg) assert.ok(file.endsWith('.svelte') && id.length > 0, id);
 });
 

@@ -88,10 +88,11 @@ test('the registry names the Match tabs and every Match panel, in the builtin na
     'match-utility-log',
     'match-utility-smokes',
     'match-utility-summary',
+    'match-zones',
   ]);
   for (const id of ids) assert.ok(isBuiltinId(id), `${id} carries the builtin prefix`);
   const imports = [...registry.matchAll(/from '\.\/(match\/[A-Za-z]+\.svelte)'/g)].map((m) => m[1]);
-  assert.equal(imports.length, 12, 'the registry imports the tab set, the Heatmaps panel, the Combat-panel set (kill tags, clutches, trades, duels), the Aim table, the round-events grid and the four Match panels');
+  assert.equal(imports.length, 13, 'the registry imports the tab set, the Heatmaps panel, the zone table, the Combat-panel set (kill tags, clutches, trades, duels), the Aim table, the round-events grid and the four Match panels');
   for (const rel of imports) assert.ok(existsSync(path.join(LIB, 'builtins', rel)), `${rel} exists`);
 });
 

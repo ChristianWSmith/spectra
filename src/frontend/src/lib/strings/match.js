@@ -190,6 +190,4 @@ export const match = {
   roundGridKillsTitle: 'Kills in the round',
   roundGridAssistsTitle: 'Assists in the round',
   roundGridDeathsTitle: 'Deaths in the round',
-  // The Heatmaps content, folded into the Positioning tab under its own sub-heading.
-  heatmapsHeading: 'Heatmaps',
 };
