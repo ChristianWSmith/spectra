@@ -232,10 +232,12 @@ func bumpRuleTx(tx *sql.Tx, old int, tables []string) error {
 	return nil
 }
 
-// sameLoadouts reports whether two definitions are byte-identical (same
-// items, same order, same quantities) — the no-op test a save runs before
-// bumping rule_version, and the diff input to affectedRuleTables.
-func sameLoadouts(a, b models.BuyLoadouts) bool {
+// SameLoadouts reports whether two definitions are byte-identical (same
+// items, same order, same quantities) — the one no-op test a loadout save
+// runs before bumping rule_version (AnalyticsService.SetAnalysisConfig),
+// the diff input to affectedRuleTables, and the comparison the analysis
+// service shares with the store.
+func SameLoadouts(a, b models.BuyLoadouts) bool {
 	return sameItems(a.Force.T, b.Force.T) &&
 		sameItems(a.Force.CT, b.Force.CT) &&
 		sameItems(a.Full.T, b.Full.T) &&

@@ -82,7 +82,7 @@ func affectedRuleTables(oldCfg, curCfg models.AnalysisConfig, oldLoadouts, curLo
 	if oldCfg.TradeOppDistance != curCfg.TradeOppDistance {
 		out = append(out, "match_trade_opps")
 	}
-	if !sameLoadouts(oldLoadouts, curLoadouts) {
+	if !SameLoadouts(oldLoadouts, curLoadouts) {
 		out = append(out, "round_classifications", "round_side_classes")
 	}
 	return out

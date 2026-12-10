@@ -414,7 +414,7 @@ func (s *AnalyticsService) SetAnalysisConfig(in AnalysisConfigInput) (AnalysisCo
 	if next.TradeWindowS == cur.TradeWindowS &&
 		next.TradeOppDistance == cur.TradeOppDistance &&
 		next.RuleVersion == cur.RuleVersion &&
-		sameLoadouts(loadouts, cur.Loadouts) {
+		store.SameLoadouts(loadouts, cur.Loadouts) {
 		return cur, nil
 	}
 	next.RuleVersion = cur.RuleVersion + 1 // input ruleVersion ignored — bump on CHANGE
@@ -444,25 +444,6 @@ func validateLoadoutThresholds(l models.BuyLoadouts, prices map[string]int) erro
 			v.Full.CT, v.Force.CT)
 	}
 	return nil
-}
-
-// sameLoadouts reports whether two definitions hold the same items.
-func sameLoadouts(a, b models.BuyLoadouts) bool {
-	return sameItems(a.Force.T, b.Force.T) && sameItems(a.Force.CT, b.Force.CT) &&
-		sameItems(a.Full.T, b.Full.T) && sameItems(a.Full.CT, b.Full.CT)
-}
-
-// sameItems reports whether two item lists hold the same sequence.
-func sameItems(a, b []models.LoadoutItem) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
 }
 
 // GetEquipmentCatalog returns every loadout-able item with its CURRENT
