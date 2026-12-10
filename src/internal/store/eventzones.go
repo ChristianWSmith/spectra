@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strconv"
+	"strings"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
 )
@@ -135,4 +137,113 @@ func (s *Store) RefreshZoneLinks(matchID int64) error {
 		return err
 	}
 	return nil
+}
+
+// RefreshZoneLinksForRead is the staleness contract for the two statement
+// reads that have no scope of their own: the SQL console's Run and a
+// component's query(sql) (internal/query session). When the statement reads
+// the zone-event linkages (event_zones) AND names the matches it reads
+// through its own match filter, each named match is updated FIRST
+// (RefreshZoneLinks — main installs analytics.EnsureZoneLinks), so the read
+// never serves rows a zone-set write invalidated. It mirrors the metric read
+// path (internal/metrics RunRaw) with one adaptation: a metric run carries
+// its match as a reserved bind, while these two paths refuse parameters
+// entirely (session.Run/ComponentRead take no values), so the match comes
+// from the statement's own `match_id = <number>` / `match_id IN (…)` filter
+// — the component read API substitutes its reserved binds as literals before
+// the text reaches Go (frontend readapi.js bindQuery).
+//
+// A statement that reads event_zones and names NO match (a library-wide read)
+// takes the linkages as stored: refreshing every match there would be the
+// eager behaviour the lazy design avoids, and those rows are re-linked by
+// their next match-bound read — the same rule RunRaw applies to a unit with
+// no match. Detection is token-level (lexSQL, the console's own tokenizer),
+// so text the lexer cannot read reports no match here; that statement is
+// refused by the read's own validation a moment later.
+func (s *Store) RefreshZoneLinksForRead(q string) error {
+	for _, id := range statementZoneMatchIDs(q) {
+		if err := s.RefreshZoneLinks(id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// statementZoneMatchIDs is the match filter of a statement that reads the
+// zone-event linkages: every positive integer named by `match_id = <n>` or
+// `match_id IN (<n>, …)`, in textual order and deduplicated. It answers nil
+// when the statement never names event_zones (the identifier scan mirrors
+// validateStoredValueRead's token-level spelling: a table name is an
+// identifier, bare or quoted, never data) or names no match literal — both
+// mean "refresh nothing".
+func statementZoneMatchIDs(q string) []int64 {
+	toks, err := lexSQL(q)
+	if err != nil {
+		return nil
+	}
+	touchesZones := false
+	for _, t := range toks {
+		if t.kind != 'i' {
+			continue
+		}
+		if strings.ToLower(strings.Trim(t.text, `"`)) == "event_zones" {
+			touchesZones = true
+			break
+		}
+	}
+	if !touchesZones {
+		return nil
+	}
+	var (
+		out  []int64
+		seen = map[int64]bool{}
+	)
+	add := func(n int64) {
+		if n > 0 && !seen[n] {
+			seen[n] = true
+			out = append(out, n)
+		}
+	}
+	matchIDAt := func(i int) bool {
+		return i >= 0 && i < len(toks) && toks[i].kind == 'i' &&
+			strings.ToLower(strings.Trim(toks[i].text, `"`)) == "match_id"
+	}
+	numAt := func(i int) (int64, bool) {
+		if i < 0 || i >= len(toks) || toks[i].kind != 'n' {
+			return 0, false
+		}
+		n, err := strconv.ParseInt(toks[i].text, 10, 64)
+		if err != nil {
+			return 0, false
+		}
+		return n, true
+	}
+	for i := range toks {
+		if n, ok := numAt(i); ok && i+2 < len(toks) && toks[i+1].text == "=" {
+			// The mirror form `<n> = match_id` / `<n> = alias.match_id`.
+			j := i + 2
+			if matchIDAt(j) || (j+2 < len(toks) && toks[j].kind == 'i' && toks[j+1].text == "." && matchIDAt(j+2)) {
+				add(n)
+			}
+		}
+		if !matchIDAt(i) || i+2 >= len(toks) {
+			continue
+		}
+		// `match_id = <n>` (an optional `alias .` before it is irrelevant)
+		// and `match_id IN (<n>, …)`. A column-to-column comparison
+		// (`tz.match_id = u.match_id`) names no match.
+		switch {
+		case toks[i+1].text == "=":
+			if n, ok := numAt(i + 2); ok {
+				add(n)
+			}
+		case strings.EqualFold(toks[i+1].text, "in") && toks[i+2].text == "(":
+			for j := i + 3; j < len(toks) && toks[j].text != ")"; j++ {
+				if n, ok := numAt(j); ok {
+					add(n)
+				}
+			}
+		}
+	}
+	return out
 }
