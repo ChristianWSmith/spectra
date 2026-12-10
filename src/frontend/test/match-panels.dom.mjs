@@ -571,23 +571,34 @@ function check(name, cond, detail = '') {
 }
 
 let target = null;
-let instance = null;
+let instances = [];
 const navCalls = [];
 const unmountAll = () => {
-  if (instance) unmount(instance);
-  instance = null;
+  for (const inst of instances) unmount(inst);
+  instances = [];
   if (target) target.remove();
   target = null;
 };
+const mountFrame = (source, context, props, readsOverride) =>
+  mount(Harness, { target, props: { source, context, props, reads: readsOverride, nav: (h) => navCalls.push(h), builtinDir: MATCH_DIR } });
 const mountPanel = async ({ source, context, props = {}, reads: readsOverride = reads }) => {
   unmountAll();
   navCalls.length = 0;
   target = document.createElement('div');
   document.body.appendChild(target);
-  instance = mount(Harness, {
-    target,
-    props: { source, context, props, reads: readsOverride, nav: (h) => navCalls.push(h), builtinDir: MATCH_DIR },
-  });
+  instances = [mountFrame(source, context, props, readsOverride)];
+  await settle();
+  return target;
+};
+// mountPanels mounts several panel sources in their own frames inside ONE target: the
+// shape a tab composer stacks them in (the Match → Overview tab: the top-player cards
+// and the rosters as sibling panels).
+const mountPanels = async ({ sources, context, props = {}, reads: readsOverride = reads }) => {
+  unmountAll();
+  navCalls.length = 0;
+  target = document.createElement('div');
+  document.body.appendChild(target);
+  instances = sources.map((source) => mountFrame(source, context, props, readsOverride));
   await settle();
   return target;
 };
@@ -1255,7 +1266,9 @@ check('CR3-040: each duel name is a profile link, coloured by its team (rows and
 
 // --- N. the Overview is minimal: the identity cards and the top-player cards, no team table, no observations ---
 console.log('N. overview is minimal (match 7)');
-root = await mountPanel({ source: panels.OVERVIEW_SOURCE, context: MATCH, props: BACK });
+// The Overview tab's composer stacks the overview panel and the rosters as siblings
+// (MatchTabs), so both mount in one target — the shape the tab renders.
+root = await mountPanels({ sources: [panels.OVERVIEW_SOURCE, panels.ROSTERS_SOURCE], context: MATCH, props: BACK });
 check('overview: no team comparison table and no observations block',
   !root.querySelector('.match-summary-teams') && !root.querySelector('.match-summary-observations') && !text(root).includes('Team comparison') && !text(root).includes('Observations'),
   text(root).slice(0, 160));
@@ -1274,9 +1287,9 @@ check('R-Z: each favourable stat on a top-player card has a bar, each a share of
 check('R-Z: the bars are the stored value over the lobby largest: Alpha 100% and 100%, Charlie 93.3%',
   JSON.stringify(topBars.map((w) => Math.round(parseFloat(w) * 10) / 10)) === JSON.stringify([100, 100, 93.3]), JSON.stringify(topBars));
 // R-RS: the rosters sit below the top-player cards (the same two team sections).
-const ovHeads = [...root.querySelectorAll('.match-overview-rosters h2')].map((h) => text(h));
-check('R-RS: the overview mounts the rosters block below the top-player cards (CT and T rosters named)',
-  ovHeads.includes('Alpha Squad roster') && ovHeads.includes('team_Charlie roster') && !!root.querySelector('.match-overview-rosters .roster-grid'), ovHeads.join('|'));
+const ovHeads = [...root.querySelectorAll('h2')].map((h) => text(h));
+check('R-RS: the overview stacks the rosters panel below the top-player cards (CT and T rosters named)',
+  ovHeads.includes('Alpha Squad roster') && ovHeads.includes('team_Charlie roster') && !!root.querySelector('.roster-grid'), ovHeads.join('|'));
 check('R-RS: the overview has the rosters after the top-player cards, not inside a card',
   !root.querySelector('.match-summary-card .roster-grid'));
 
@@ -1545,7 +1558,7 @@ const heldMount = async (source, props) => {
   navCalls.length = 0;
   target = document.createElement('div');
   document.body.appendChild(target);
-  instance = mount(Harness, { target, props: { source, context: MATCH, props, reads: heldR, nav: (h) => navCalls.push(h), builtinDir: MATCH_DIR } });
+  instances = [mountFrame(source, MATCH, props, heldR)];
   await sleep(); // the panel compiles before it mounts; the held reads wait
   flushSync();
   return { held, frame: target };

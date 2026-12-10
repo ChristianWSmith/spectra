@@ -112,6 +112,25 @@ export async function boot(cacheName = 'profile-panels') {
     };
   }
 
+  // mountPanels mounts several builtins in their own ComponentFrames inside ONE
+  // target: the shape a composer stacks them in (a Profile sub-tab that holds
+  // more than one panel), so a check can read both panels' output together.
+  async function mountPanels(components, context, props = {}, reads = undefined) {
+    const target = document.createElement('div');
+    document.body.appendChild(target);
+    const instances = components.map((component) =>
+      mount(ComponentFrame, { target, props: { component, context, props, nav: () => {}, reads } }),
+    );
+    await settle();
+    return {
+      target,
+      cleanup: () => {
+        for (const instance of instances) unmount(instance);
+        target.remove();
+      },
+    };
+  }
+
   return {
     dom,
     dir,
@@ -122,6 +141,7 @@ export async function boot(cacheName = 'profile-panels') {
     sleep,
     settle,
     mountComponent,
+    mountPanels,
     // bundle(abs): compile one app .svelte (or a .js that imports one) for a
     // driver that mounts a surface directly, e.g. views/Reports.svelte.
     bundle,

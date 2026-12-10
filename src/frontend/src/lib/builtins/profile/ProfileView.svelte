@@ -96,14 +96,17 @@
 {#snippet subChild(id)}
   {#if id === 'encounters'}
     <spectra.Child name="profile-aim" />
+    <spectra.Child name="profile-aim-byweapon" />
   {:else if id === 'weapons'}
     <spectra.Child name="profile-weapons" />
   {:else if id === 'openings'}
     <spectra.Child name="profile-openings" />
+    <spectra.Child name="profile-openings-bymatch" />
   {:else if id === 'trades'}
     <spectra.Child name="profile-trades" />
   {:else if id === 'clutches'}
     <spectra.Child name="profile-clutches" />
+    <spectra.Child name="profile-clutches-situations" />
   {:else if id === 'teammates'}
     <spectra.Child name="profile-teammates" />
   {:else if id === 'opponents'}
