@@ -41,6 +41,9 @@ export const zoneEditor = {
   deleteConfirmTitle: 'Delete zone set?',
   deleteConfirmMessage: 'Delete "{name}"? A map that used it goes back to its extracted set.',
   deleteConfirmLabel: 'Delete',
+  copySet: 'Copy',
+  copyAria: 'Copy {name}',
+  copyTitle: 'Save a copy of this zone set as your own',
   readOnlyNote: 'This plugin set is read-only. Copy it to edit.',
   // Radar and drawing.
   noRadar: 'No radar for this map. Zones are drawn on a plain grid.',

@@ -59,6 +59,9 @@ export const componentbuilder = {
   deleteConfirmTitle: 'Delete component?',
   deleteConfirmMessage: 'Deletes "{name}". This can\'t be undone.',
   deleteConfirmLabel: 'Delete',
+  copyComponent: 'Copy',
+  copyAria: 'Copy {name}',
+  copyTitle: 'Save a copy of this component as your own',
   retry: 'Try again',
   dismissError: 'Dismiss',
   // Preview.

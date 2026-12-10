@@ -18,6 +18,9 @@ export const builder = {
   deleteConfirmTitle: 'Delete metric?',
   deleteConfirmMessage: 'Deletes "{name}". This can\'t be undone.',
   deleteConfirmLabel: 'Delete',
+  copyMetric: 'Copy',
+  copyAria: 'Copy {name}',
+  copyTitle: 'Save a copy of this metric as your own',
   // Both delete sites compose these (w19 item 23): the list row's
   // glyph button and the editor footer's destructive action — one
   // word, one aria shape, whichever surface shows the control.

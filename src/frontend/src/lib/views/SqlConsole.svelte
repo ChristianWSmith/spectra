@@ -30,6 +30,7 @@
   import { seed, remember } from '../viewstate.svelte.js';
   import HelpButton from '../components/HelpButton.svelte';
   import Popover from '../components/Popover.svelte';
+  import ConfirmDialog from '../components/ConfirmDialog.svelte';
 
   let { nav = () => {}, openDocs = () => {} } = $props();
 
@@ -298,8 +299,19 @@
     }
   }
 
+  // The one confirmation modal (ConfirmDialog.svelte) gates every
+  // irreversible removal here — a saved query, one history line and the
+  // whole history. Cancel, Escape and a backdrop click remove nothing.
+  let confirmDlg = $state(null);
+
   async function removeSaved(sq) {
     saveError = '';
+    const ok = await confirmDlg?.ask({
+      title: S.sqlconsole.deleteSavedConfirmTitle,
+      message: S.fill(S.sqlconsole.deleteSavedConfirmMessage, { name: sq.name }),
+      confirmLabel: S.sqlconsole.deleteSavedConfirmLabel,
+    });
+    if (!ok) return;
     try {
       await deleteQuery(sq.id);
       if (saveTarget && saveTarget.id === sq.id) saveTarget = null;
@@ -314,6 +326,12 @@
   // drops it from the list; failures land in the history slot.
   async function removeHistory(h) {
     historyError = '';
+    const ok = await confirmDlg?.ask({
+      title: S.sqlconsole.removeHistoryConfirmTitle,
+      message: S.sqlconsole.removeHistoryConfirmMessage,
+      confirmLabel: S.sqlconsole.removeHistoryConfirmLabel,
+    });
+    if (!ok) return;
     try {
       await deleteQueryHistory(h.id);
       history = history.filter((r) => r.id !== h.id);
@@ -323,6 +341,12 @@
   }
 
   async function clearHistory() {
+    const ok = await confirmDlg?.ask({
+      title: S.sqlconsole.clearHistoryConfirmTitle,
+      message: S.sqlconsole.clearHistoryConfirmMessage,
+      confirmLabel: S.sqlconsole.clearHistoryConfirmLabel,
+    });
+    if (!ok) return;
     try {
       await clearQueryHistory();
       history = [];
@@ -802,3 +826,4 @@
     </div>
   </div>
 </div>
+<ConfirmDialog bind:this={confirmDlg} />

@@ -416,7 +416,8 @@ the matches you import. After you upgrade Spectra, read your CS2 data once to sh
 # The event feed
 
 Open the event feed from the top bar. It lists the match's events. **Filters** narrows them by category, round,
-player, side, weapon, distance and position. Save a set of filters as a preset. Select an event to see its
+player, side, weapon, distance and position. Save a set of filters as a preset, and delete the selected preset with its ✕ —
+deleting asks you to confirm first. Select an event to see its
 details. **Export** saves the feed as CSV or JSON. The **▶** on an event plays five seconds either side of it.
 **Hear around the event** does the same with voice on.
 
@@ -591,7 +592,9 @@ The **editor** on the right has:
 - **Doc**: the plain-language formula shown beside the metric's title. It is required.
 - **Expression**: the statement itself. The live check reads *checking…*, then *Valid*, or the error and where it is in your text.
 
-The actions line holds the validity check, then **Preview**, then **Save metric**. A metric you created has a trash button. Deleting a metric asks you to confirm first.
+The actions line holds **Copy**, the validity check, then **Preview**, then **Save metric**. **Copy** stores the metric shown as a new
+one of your own — its name carries a \`-copy\` suffix — and opens it; a built-in metric has no Copy, because it is edited in place. A
+metric you created has a trash button. Deleting a metric asks you to confirm first.
 
 **Raw SQL.** Every expression is one read-only SQL statement, checked when you save. A write, a second statement, a table
 a metric may not read, or a \`metric()\` reference to a metric that does not exist is refused, and nothing is saved.
@@ -645,6 +648,9 @@ The **editor** has **Title**, **Scope** (**match**, one match, or **profile**, o
 
 The bottom-right corner holds the preview controls, in order: **Preview target**, **Preview**, **Save template**. **Preview** renders the body you are editing, unsaved, in a full-screen view. Nothing is chosen for you, so Preview stays off until you pick a target.
 
+The bottom-left corner holds **Copy**, and **Delete** on your own templates. **Copy** stores the template shown as a new one of
+your own — its title carries a \`-copy\` suffix — and opens it; a built-in template has no Copy, because it is edited in place.
+
 **Built-in templates are edited in place.** A built-in loads with a \`built-in\` chip. Change its **Template body** and **Save** keeps the edit, and every report that uses the template shows it. Its title and scope stay as shipped. An edited built-in shows an *edited* chip. **Restore to default** discards the edit. Plugin templates carry a *read-only source* chip, and saving one stores a copy as your own. Only your own templates can be deleted.
 
 # Placeholders
@@ -679,6 +685,9 @@ The **editor** has the **Name** and the **Source** of the component. The button 
 Checking runs as you type. Saving and loading the preview show progress in the background-work indicator at the bottom right. **Cancel** stops a check, a save or a preview load, and nothing is saved. When a component fails while it runs, its own box shows the error and the rest of the screen keeps working. **Try again** redraws a component whose display failed, and the box's ✕ dismisses the error.
 
 **Delete** removes one of yours, from the red button in the editor or the trash button on the row. A component that a view uses cannot be deleted until that view stops using it, and the message names the view. Deleting asks you to confirm first.
+
+**Copy** sits at the bottom left of the editor, with **Delete**. It saves the component shown as a new one of your own — its name
+carries a \`-copy\` suffix — and opens it; a built-in component has no Copy, because it is edited in place.
 
 **Use as my…** sets a view to one component. The menu lists **Match View** and **Profile View**, and marks the view this component already shows. Choosing a view sets it. Choosing the view the component already shows removes the setting, and the view goes back to its default. **Match View** replaces the tabs below the match header, and **Profile View** replaces the profile's panels. A component you have not saved cannot be used as a view.
 
@@ -791,11 +800,13 @@ have changed.
 **The right panel** has the set's name and map at its top, and the button at the top right expands it to the full window, with Escape
 collapsing it. The radar fills the left of the panel. At the right are the zones list, the label of the selected zone, its **Bottom**
 and **Top** heights, and the **Zone** and **Corner** buttons (each deletes what is selected). The footer holds the delete icon for your
-own sets, **Use** (the map then uses this set; the set in use is marked with a check), **Restore default** and **Save**.
-**Restore default** is always offered and is dimmed when it cannot act: on an extracted set it needs your saved edit and no unsaved
-changes waiting, and on your own set it needs unsaved changes to drop. It drops the edits of an extracted set and shows its shipped
-zones again; on your own set it drops your unsaved changes. **Save** keeps the name, the map and the zones. Switching to another set
-switches at once. A set's name must be unique across all sets, and a set can be renamed by changing its name and saving.
+own sets, **Use** (the map then uses this set; the set in use is marked with a check), **Restore default**, **Copy** and **Save**.
+**Copy** stores the set shown as a new one of your own — its name carries a \`-copy\` suffix — and opens it; it is how you get an
+editable copy of a read-only plugin set. **Restore default** is always offered and is dimmed when it cannot act: on an extracted set
+it needs your saved edit and no unsaved changes waiting, and on your own set it needs unsaved changes to drop. It drops the edits of
+an extracted set and shows its shipped zones again; on your own set it drops your unsaved changes. **Save** keeps the name, the map
+and the zones. Switching to another set switches at once. A set's name must be unique across all sets, and a set can be renamed by
+changing its name and saving.
 
 **Editing an extracted set.** You edit an extracted set in place, as you edit a builtin: **Save** keeps your zones over the game's
 zones, and the set keeps its name. Re-reading the game's zones (an extraction) replaces the shipped zones and keeps your edits, which
@@ -820,7 +831,7 @@ separate read-only connection, one at a time. Writes and multi-statement scripts
 - **Schema** (left): every table with a note. Expand one to see its columns, and click a column name to insert it into your statement.
 - **Statement**: the editor, with the name, description and **Save** fields for keeping the statement. **Run** (or **Ctrl/Cmd+Enter**) runs it. The limits are 5,000 rows, a 5-second timeout and read-only access. A statement with parameters (\`?\` or \`:name\`) is refused, so write the values into the statement yourself.
 - **Results**: open full screen, with the query time, the row count and a *truncated* chip when the row cap was reached. **Export** saves the rows as **JSON** or **CSV**.
-- **Saved queries**: click one to load it. The ✕ beside a query deletes it.
-- **History (last 50)**: the statements you have run. Click one to load it, with its name and description cleared. **Clear** removes them all.`,
+- **Saved queries**: click one to load it. The ✕ beside a query deletes it, after asking you to confirm.
+- **History (last 50)**: the statements you have run. Click one to load it, with its name and description cleared. Each line's ✕ removes it, and **Clear** removes them all — both ask you to confirm first.`,
   },
 ];

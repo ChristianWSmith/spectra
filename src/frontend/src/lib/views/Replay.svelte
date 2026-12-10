@@ -152,6 +152,7 @@
   const EXP_NOCARDS = expOn('nocards');
   const EXP_NODOMFX = expOn('nodomfx');
   import HelpButton from '../components/HelpButton.svelte';
+  import ConfirmDialog from '../components/ConfirmDialog.svelte';
 import { copyText as copyClipboard } from '../clipboard.js';
 
   // active — App's keep-alive activation flag: false while this instance
@@ -1168,9 +1169,20 @@ import { copyText as copyClipboard } from '../clipboard.js';
     }
   }
 
+  // The one confirmation modal (ConfirmDialog.svelte) gates the removal of
+  // a saved filter preset — a preset is stored and cannot be restored.
+  // Cancel, Escape and a backdrop click delete nothing.
+  let confirmDlg = $state(null);
+
   async function removeSaved() {
     const s = saved.find((x) => String(x.id) === savedSel);
     if (!s) return;
+    const ok = await confirmDlg?.ask({
+      title: S.replay.deleteFilterConfirmTitle,
+      message: S.fill(S.replay.deleteFilterConfirmMessage, { name: s.name }),
+      confirmLabel: S.replay.deleteFilterConfirmLabel,
+    });
+    if (!ok) return;
     try {
       await deleteSavedFilter(s.id);
       savedSel = '';
@@ -5050,3 +5062,4 @@ import { copyText as copyClipboard } from '../clipboard.js';
   {/if}
 </div>
 
+<ConfirmDialog bind:this={confirmDlg} />

@@ -68,6 +68,7 @@
   import HelpButton from '../components/HelpButton.svelte';
   import ComponentFrame from '../components/ComponentFrame.svelte';
   import { seed, remember } from '../viewstate.svelte.js';
+  import { nextCopyName } from '../copyname.js';
 
   import Popover from '../components/Popover.svelte';
 
@@ -381,6 +382,36 @@
         baseline = snapshot(form);
         await refreshList();
       }
+    } catch (e) {
+      actionError = errText(e);
+    } finally {
+      saving = false;
+    }
+  }
+
+  // Copy — a NEW component of your own from the one in the editor, then
+  // opened here. The name follows copyname.js (the one copy-naming rule),
+  // capped at the 60-character component name. The source goes through the
+  // same save gate Save uses (saveComponent), so the new row is stored
+  // only if it compiles; its references are re-derived by the gate, never
+  // copied. Only a SAVED component can be copied — a built-in is edited in
+  // place (owner ruling 43).
+  async function copyComponent() {
+    if (saving || builtin) return;
+    const origin = form.original || form.pluginName;
+    if (!origin) return;
+    actionError = '';
+    const name = nextCopyName((origin || form.name).trim(), 60);
+    saving = true;
+    try {
+      const source = await formatSource(form.source);
+      const saved = await saveComponent('', name, source);
+      // The list refreshes BEFORE the editor opens the copy: the
+      // self-heal (an editor pointing at a component the list no longer
+      // has) reads the list, so a copy opened against the stale list
+      // would be reset to a fresh editor.
+      await refreshList();
+      await load({ original: saved.name, builtinId: '', name: saved.name, pluginOf: '', pluginName: '', source: saved.source });
     } catch (e) {
       actionError = errText(e);
     } finally {
@@ -816,6 +847,20 @@
               aria-label={S.fill(S.componentbuilder.deleteAria, { name: form.original })}
               ><span class="codicon codicon-trash" aria-hidden="true"></span>
               {S.componentbuilder.deleteComponent}</button
+            >
+          {/if}
+          <!-- Copy is the left group's LAST control (bottom-left of the
+               editor): a SAVED component of any origin but built-in — a
+               built-in is edited in place (owner ruling 43), so it never
+               offers one. -->
+          {#if !builtin && (form.original || form.pluginName)}
+            <button
+              class="btn cb-copy"
+              onclick={copyComponent}
+              disabled={saving}
+              title={S.componentbuilder.copyTitle}
+              aria-label={S.fill(S.componentbuilder.copyAria, { name: form.original || form.pluginName })}
+              >{S.componentbuilder.copyComponent}</button
             >
           {/if}
         </span>

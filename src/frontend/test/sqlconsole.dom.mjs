@@ -206,6 +206,18 @@ svelteCompile(
   'HelpButton.svelte',
   join(dir, 'helpbutton.js'),
 );
+// ConfirmDialog — the console's three removals (a saved query, one history
+// line, the whole history) ask first through the shared modal. Dialog is
+// its leaf (no imports of its own); the strings catalog resolves from the
+// real tree like every other ../ module.
+svelteCompile(readFileSync('src/lib/components/Dialog.svelte', 'utf8'), 'Dialog.svelte', join(dir, 'dialog.js'));
+svelteCompile(
+  readFileSync('src/lib/components/ConfirmDialog.svelte', 'utf8')
+    .replace("import Dialog from './Dialog.svelte';", "import Dialog from './dialog.js';")
+    .replace("from '../strings/index.js'", `from '${fileURL('src/lib/strings/index.js')}'`),
+  'ConfirmDialog.svelte',
+  join(dir, 'confirmdialog.js'),
+);
 
 // The view: plain-ESM imports resolve from their real module locations,
 // the component imports from the local bundles.
@@ -216,6 +228,7 @@ for (const rel of ['services.js', 'download.js', 'csv.js', 'viewstate.svelte.js'
 sqlSrc = sqlSrc.split("from '../components/StatusChip.svelte'").join("from './statuschip.js'");
 sqlSrc = sqlSrc.split("from '../components/HelpButton.svelte'").join("from './helpbutton.js'");
 sqlSrc = sqlSrc.split("from '../components/Popover.svelte'").join("from './popover.js'");
+sqlSrc = sqlSrc.split("from '../components/ConfirmDialog.svelte'").join("from './confirmdialog.js'");
 // The full-screen results (PreviewOverlay), compiled beside the view.
 svelteCompile(readFileSync('src/lib/components/PreviewOverlay.svelte', 'utf8').replace("from '../strings/index.js'", `from '${fileURL('src/lib/strings/index.js')}'`).replace("from '../portal.js'", `from '${fileURL('src/lib/portal.js')}'`), 'PreviewOverlay.svelte', join(dir, 'previewoverlay.js'));
 sqlSrc = sqlSrc.split("from '../components/PreviewOverlay.svelte'").join("from './previewoverlay.js'");
@@ -484,12 +497,34 @@ check(
   `${editor.value} / ${nameIn.value}`,
 );
 
-console.log('F. a line’s Remove deletes it server-side (history is persisted)');
+console.log('F. a line’s Remove asks first, then deletes it server-side (history is persisted)');
 bindings.resetCalls();
+const cfOpen = () => !!document.querySelector('.cf-actions');
+const cfBtn = (label) => {
+  const bar = document.querySelector('.cf-actions');
+  return bar && [...bar.querySelectorAll('button')].find((b) => b.textContent.trim() === label);
+};
+const delCalls = () => bindings.calls.filter((c) => c.method === 'DeleteHistory');
 const doomed = histRows()[0];
 click(ghosts(doomed)[0]); // the row's ONE ghost button — Remove
 await sleep();
-const dels = bindings.calls.filter((c) => c.method === 'DeleteHistory');
+check(
+  'Remove opens the confirm prompt first and sends nothing yet',
+  cfOpen() && document.body.textContent.includes('Remove this history line?') && delCalls().length === 0,
+  `open=${cfOpen()} calls=${delCalls().length}`,
+);
+click(cfBtn('Cancel'));
+await sleep();
+check(
+  'cancel dismisses the prompt, sends no delete, and keeps the line',
+  !cfOpen() && delCalls().length === 0 && histRows().length === 2,
+  `open=${cfOpen()} calls=${delCalls().length} rows=${histRows().length}`,
+);
+click(ghosts(histRows()[0])[0]);
+await sleep();
+click(cfBtn('Remove'));
+await sleep();
+const dels = delCalls();
 check(
   'Remove calls DeleteHistory with that line’s id',
   dels.length === 1 && dels[0].args[0] === historyFix[0].id,
@@ -502,6 +537,60 @@ check(
   String(histRows().length),
 );
 check('the removal surfaced no error', !histCard.querySelector('.error'), histCard.querySelector('.error')?.textContent || 'none');
+
+console.log('F2. every removal asks first: a saved query and the whole history');
+bindings.resetCalls();
+const delQueryCalls = () => bindings.calls.filter((c) => c.method === 'DeleteQuery');
+const clearCalls = () => bindings.calls.filter((c) => c.method === 'ClearHistory');
+const clearBtn = [...(histCard?.querySelectorAll('button') || [])].find((b) => b.textContent.trim() === 'Clear');
+const savedGhost = ghosts(savedRows()[0])[0];
+click(savedGhost);
+await sleep();
+check(
+  'deleting a saved query opens the confirm prompt and sends nothing yet',
+  cfOpen() && document.body.textContent.includes('Delete saved query?') && delQueryCalls().length === 0,
+  `open=${cfOpen()} calls=${delQueryCalls().length}`,
+);
+click(cfBtn('Cancel'));
+await sleep();
+check(
+  'cancel dismisses it and keeps the saved query',
+  !cfOpen() && delQueryCalls().length === 0,
+  `open=${cfOpen()} calls=${delQueryCalls().length}`,
+);
+click(savedGhost);
+await sleep();
+click(cfBtn('Delete'));
+await sleep();
+check(
+  'a confirmed delete calls DeleteQuery with that row’s id',
+  delQueryCalls().length === 1 && delQueryCalls()[0].args[0] === savedFix[0].id,
+  JSON.stringify(delQueryCalls()),
+);
+click(clearBtn);
+await sleep();
+check(
+  'Clear opens the confirm prompt and sends nothing yet',
+  cfOpen() && document.body.textContent.includes('Clear query history?') && clearCalls().length === 0,
+  `open=${cfOpen()} calls=${clearCalls().length}`,
+);
+click(cfBtn('Cancel'));
+await sleep();
+check(
+  'cancel keeps the history line',
+  !cfOpen() && clearCalls().length === 0 && histRows().length === 1,
+  `open=${cfOpen()} calls=${clearCalls().length} rows=${histRows().length}`,
+);
+click(clearBtn);
+await sleep();
+click(cfBtn('Clear'));
+await sleep();
+check(
+  'a confirmed Clear calls ClearHistory and empties the list',
+  clearCalls().length === 1 && histRows().length === 0,
+  `calls=${clearCalls().length} rows=${histRows().length}`,
+);
+check('Clear is disarmed once the history is empty', clearBtn.disabled, String(clearBtn.disabled));
 
 console.log('G. the schema sidebar is an accordion over the live schema');
 const tables = [...document.querySelectorAll('.sql-side .sql-table')];

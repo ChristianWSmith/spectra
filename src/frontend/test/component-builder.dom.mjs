@@ -330,7 +330,7 @@ check('the built-in name field is read-only', q('#cb-name')?.readOnly === true);
 check('the built-in source is editable', q('#cb-source')?.readOnly === false);
 check('Save is disabled until the built-in is edited', q('.cb-save')?.disabled === true);
 check('a built-in shows no Delete control', !q('.cb-delete'));
-check('a built-in offers no copy action (edit in place instead)', !q('.cb-duplicate') && !buttonByText('Duplicate'));
+check('a built-in offers no copy action (edit in place instead)', !q('.cb-duplicate') && !q('.cb-copy') && !buttonByText('Duplicate') && !buttonByText('Copy'));
 check('Restore to default is disabled with no edit', q('.cb-restore')?.disabled === true);
 check('the built-in source is in the editor', q('#cb-source')?.value.includes('<script>'));
 await setText(q('#cb-source'), OK_EDIT_SOURCE);
@@ -548,6 +548,17 @@ bindings.handlers.DeleteComponent = (name) => {
 await mounted();
 click(rowNamed('Mine', '.cb-yours'));
 await settle(10);
+{
+  const left = q('.cb-actions .toolbar');
+  const kids = left ? [...left.children] : [];
+  const last = kids[kids.length - 1];
+  check(
+    'a saved component’s Copy is the last control of the left group (bottom-left of the editor)',
+    kids.length > 0 && last?.textContent.trim() === 'Copy' && last.classList.contains('cb-copy') &&
+      !!last.getAttribute('aria-label')?.startsWith('Copy ') && !last.querySelector('.codicon-trash'),
+    JSON.stringify(kids.map((k) => k.className + ':' + k.textContent.trim())),
+  );
+}
 click(q('.cb-delete'));
 await settle(10);
 check(
@@ -592,6 +603,38 @@ check('a confirmed delete that succeeds sends the name', deleteCalls.at(-1) === 
 check('the editor clears after a delete', q('#cb-name')?.value === '');
 check('the deleted component leaves the list', !rowNamed('Mine', '.cb-yours'));
 check('the confirm prompt is gone after a confirmed delete', !cfOpen());
+unmounted();
+
+// --- F2. Copy stores a new component of your own --------------------------------
+console.log('F2. Copy stores a new component of your own and opens it');
+COMPONENTS = [{ name: 'Mine', source: OK_SOURCE }];
+await mounted();
+click(rowNamed('Mine', '.cb-yours'));
+await settle(10);
+{
+  const writesBefore = saveCalls.length;
+  click(q('.cb-copy'));
+  await settle(10);
+  check(
+    'Copy stores a NEW component: no original, the -copy name, your own source',
+    saveCalls.length === writesBefore + 1 &&
+      saveCalls[saveCalls.length - 1].original === '' &&
+      saveCalls[saveCalls.length - 1].name === 'Mine-copy' &&
+      saveCalls[saveCalls.length - 1].source.includes('mine-ok'),
+    JSON.stringify(saveCalls.slice(writesBefore)),
+  );
+  check('the copy opens in the editor under its new name', q('#cb-name')?.value === 'Mine-copy', q('#cb-name')?.value);
+  check('the copy lists under Yours', !!rowNamed('Mine-copy', '.cb-yours'), '');
+  // Copying the copy increments the suffix — never Mine-copy-copy.
+  const again = saveCalls.length;
+  click(q('.cb-copy'));
+  await settle(10);
+  check(
+    'copying the copy increments the suffix — Mine-copy-2, never Mine-copy-copy',
+    saveCalls.length === again + 1 && saveCalls[saveCalls.length - 1].name === 'Mine-copy-2',
+    JSON.stringify(saveCalls.slice(again)),
+  );
+}
 unmounted();
 
 // --- G. viewstate round-trip -------------------------------------------------------
