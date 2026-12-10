@@ -849,13 +849,13 @@
   async function onFreeCopy(m, ev) {
     ev.stopPropagation();
     notice = '';
+    // One confirm for one operation: the same copy a component's
+    // spectra.freeDemoCopy asks (strings/library.js), byte count left to
+    // the notice below and the row's own size column.
     const ok = await confirmDlg?.ask({
-      title: 'Free Spectra’s copy of the demo?',
-      message:
-        `Deletes the ${fmtBytes(m.size)} copy Spectra keeps for this match. ` +
-        'Your original file, this match’s data and its replay stay as they are — ' +
-        'but Re-parse will need your original file to still exist.',
-      confirmLabel: 'Free copy',
+      title: S.library.freeCopyConfirmTitle,
+      message: S.library.freeCopyConfirmMsg,
+      confirmLabel: S.library.freeCopy,
     });
     if (!ok) return;
     try {

@@ -274,17 +274,56 @@ test('a scoped owned getMetricComputeState reads one unit through the state read
 });
 
 // ---- the one write (freeDemoCopy) ------------------------------------------
-test('freeDemoCopy calls the wired write with the match id as a number', async () => {
+// Freeing a copy deletes bytes for good, so the write asks its frame's confirm
+// first: the confirm comes in as a dependency of createReadApi, never as an API
+// key (the surface pin above).
+test('freeDemoCopy asks for confirmation, then calls the wired write with the match id as a number', async () => {
+  const calls = [];
+  const asks = [];
+  const api = createReadApi({
+    reads: {},
+    writes: { freeDemoCopy: async (id) => (calls.push(id), 42) },
+    report: () => {},
+    confirm: async (ask) => (asks.push(ask), true),
+  });
+  assert.equal(await api.freeDemoCopy('7'), 42);
+  assert.deepEqual(calls, [7]);
+  // The ask carries the one confirm copy for this operation (strings/library.js).
+  assert.deepEqual(asks, [
+    { title: S.library.freeCopyConfirmTitle, message: S.library.freeCopyConfirmMsg, confirmLabel: S.library.freeCopy },
+  ]);
+});
+
+// Cancel is not an error: it resolves false and no write ever starts.
+test('freeDemoCopy resolves false and writes nothing when the confirm is declined', async () => {
   const calls = [];
   const api = createReadApi({
     reads: {},
     writes: { freeDemoCopy: async (id) => (calls.push(id), 42) },
     report: () => {},
+    confirm: async () => false,
   });
-  assert.equal(await api.freeDemoCopy('7'), 42);
-  assert.deepEqual(calls, [7]);
+  assert.equal(await api.freeDemoCopy(7), false);
+  assert.deepEqual(calls, []);
 });
 
+// Fail closed: a surface that wires the write but no prompt gets a loud refusal,
+// reported into the frame, never a silent free.
+test('freeDemoCopy refuses loudly when no confirm is wired', async () => {
+  const calls = [];
+  const reported = [];
+  const api = createReadApi({
+    reads: {},
+    writes: { freeDemoCopy: async (id) => (calls.push(id), 42) },
+    report: (e) => reported.push(e.message),
+  });
+  await assert.rejects(api.freeDemoCopy(7), { message: S.components.freeCopyConfirmMissing });
+  assert.deepEqual(calls, []);
+  assert.deepEqual(reported, [S.components.freeCopyConfirmMissing]);
+});
+
+// Ordering: the write check runs before the confirm check, so a surface with
+// neither reports the write refusal (no confirm is passed here on purpose).
 test('freeDemoCopy refuses when no write is wired', async () => {
   const api = createReadApi({ reads: {}, report: () => {} });
   await assert.rejects(api.freeDemoCopy(7), /cannot change stored data/);

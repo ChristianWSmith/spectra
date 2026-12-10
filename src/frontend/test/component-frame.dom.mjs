@@ -84,7 +84,7 @@ copyClosure({
   ],
   skip: new Map([
     ['componentruntime/compileclient.js', `export * from '${compileClientUrl}';\n`],
-    ['componentruntime/reads.js', 'export const serviceReads = {};\nexport const serviceWrites = {};\nexport function metricsByMatch() { return Promise.resolve(null); }\n'],
+    ['componentruntime/reads.js', 'export const serviceReads = {};\nexport const serviceWrites = { freeDemoCopy: (id) => { globalThis.__freeCopies.push(id); return 42; } };\nexport function metricsByMatch() { return Promise.resolve(null); }\n'],
     ['builtins/panels.js', 'export function builtinPanelById() { return null; }\nexport function builtinChromeById() { return \'panel\'; }\n'],
   ]),
 });
@@ -164,6 +164,14 @@ const SOURCES = {
     export let x = 1;
   </script>
   <p>{x}</p>`,
+  // The one write: it asks the frame's confirm, so the answer (and the write)
+  // is the component's own to show.
+  free: `<script>
+    let { spectra } = $props();
+    let out = $state('');
+  </script>
+  <button class="free-btn" onclick={async () => (out = String(await spectra.freeDemoCopy(7)))}>free</button>
+  <span class="free-out">{out}</span>`,
 };
 
 let failures = 0;
@@ -206,6 +214,12 @@ const alertText = (name) => {
 const failedCopy = (err) => S.fill(S.components.frameFailed, { err });
 const dismiss = (name) => slot(name).querySelector(`[role="alert"] button[aria-label="${S.components.frameDismiss}"]`);
 const click = (el) => el.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, cancelable: true }));
+// The frame's write recorder: the reads.js skip stub pushes here (no write
+// happens anywhere else in this driver).
+globalThis.__freeCopies = [];
+const cfPanel = () => document.querySelector('.cf-prompt');
+const cfBtn = (label) =>
+  [...document.querySelectorAll('.cf-actions .btn')].find((b) => b.textContent.trim() === label);
 
 console.log('A. a surface with only builtin and missing frames never loads the compiler');
 const first = document.createElement('div');
@@ -316,6 +330,44 @@ check('F the held component draws its body', !!slot('held')?.querySelector('.hel
 check('F the frame body is not busy (no .load-busy, aria-busy not true)', !slot('held')?.querySelector('.load-busy') && slot('held')?.querySelector('.frame-panel')?.getAttribute('aria-busy') !== 'true', slot('held')?.querySelector('.load-busy')?.className);
 check('F the held read shows its pending marker', !!slot('held')?.querySelector('.held-pending'), slot('held')?.innerHTML.slice(0, 400));
 heldTarget.remove();
+
+console.log('G. freeDemoCopy asks the frame’s confirm before it writes');
+check('G nothing freed before any ask', globalThis.__freeCopies.length === 0, JSON.stringify(globalThis.__freeCopies));
+click(slot('free').querySelector('.free-btn'));
+await settle();
+check('G the frame opens its confirm', !!cfPanel(), cfPanel() ? cfPanel().textContent : 'no panel');
+check(
+  'G the confirm carries the shared copy for the operation',
+  !!cfPanel() &&
+    cfPanel().textContent.includes('Free Spectra’s copy of the demo?') &&
+    cfPanel().textContent.includes('Deletes Spectra’s copy. Your original file and match data stay.') &&
+    !!cfBtn('Free copy'),
+  cfPanel() ? cfPanel().textContent.replace(/\s+/g, ' ') : '',
+);
+check('G nothing written while the ask is open', globalThis.__freeCopies.length === 0, JSON.stringify(globalThis.__freeCopies));
+click(cfBtn('Cancel'));
+await settle();
+check('G cancel closes the confirm', !cfPanel());
+check(
+  'G cancel resolves false and writes nothing',
+  slot('free').querySelector('.free-out')?.textContent === 'false' && globalThis.__freeCopies.length === 0,
+  `${slot('free').querySelector('.free-out')?.textContent} / ${JSON.stringify(globalThis.__freeCopies)}`,
+);
+click(slot('free').querySelector('.free-btn'));
+await settle();
+click(cfBtn('Free copy'));
+await settle();
+check(
+  'G confirm → exactly one write carrying the id',
+  globalThis.__freeCopies.length === 1 && globalThis.__freeCopies[0] === 7,
+  JSON.stringify(globalThis.__freeCopies),
+);
+check(
+  'G the write’s result reaches the component',
+  slot('free').querySelector('.free-out')?.textContent === '42',
+  slot('free').querySelector('.free-out')?.textContent,
+);
+check('G the confirm closed after confirming', !cfPanel());
 
 check('nothing escaped a frame', escaped.length === 0, escaped.join(' | '));
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');
