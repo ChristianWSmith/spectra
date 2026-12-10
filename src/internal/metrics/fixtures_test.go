@@ -2272,7 +2272,14 @@ var builtinSeed = []struct {
 	{
 		name: "map_matches", expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM matches WHERE status = 'ready' AND map = :map_name",
 		scope: "map", subject: "map", format: "int", shortName: "",
-	},
+	}, {name: "map_rounds", expr: mapStatExpr["map_rounds"], scope: "map", subject: "map", format: "int", shortName: ""},
+	{name: "map_round_win_pct", expr: mapStatExpr["map_round_win_pct"], scope: "map", subject: "map", format: "percent", shortName: ""},
+	{name: "map_pistol_win_pct", expr: mapStatExpr["map_pistol_win_pct"], scope: "map", subject: "map", format: "percent", shortName: ""},
+	{name: "map_buy_class_win_pct", expr: mapStatExpr["map_buy_class_win_pct"], scope: "map", subject: "map", format: "percent", shortName: ""},
+	{name: "map_round_end_reasons", expr: mapStatExpr["map_round_end_reasons"], scope: "map", subject: "map", format: "percent", shortName: ""},
+	{name: "map_bomb_plant_sites", expr: mapStatExpr["map_bomb_plant_sites"], scope: "map", subject: "map", format: "percent", shortName: ""},
+	{name: "map_avg_round_seconds", expr: mapStatExpr["map_avg_round_seconds"], scope: "map", subject: "map", format: "float1", shortName: ""},
+	{name: "map_xvy_win_pct", expr: mapStatExpr["map_xvy_win_pct"], scope: "map", subject: "map", format: "percent", shortName: ""},
 }
 
 // counterStrafeRaw is the counter_strafe_rate statement in its macro form (the schema
