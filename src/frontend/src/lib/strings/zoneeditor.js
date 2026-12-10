@@ -66,7 +66,6 @@ export const zoneEditor = {
   bottomLabel: 'Bottom',
   topLabel: 'Top',
   boundPlaceholder: 'Type a height, or leave empty',
-  clearBound: 'Clear this limit',
   zoneButton: 'Zone',
   cornerButton: 'Corner',
   // Problems and errors.
