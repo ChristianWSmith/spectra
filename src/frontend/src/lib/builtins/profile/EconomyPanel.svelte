@@ -54,7 +54,7 @@
       </StatCard>
     {/each}
   </CardPile>
-  <CardPile cls="prof-role-cards">
+  <CardPile cls="prof-role-cards" label={S.profilePanels.economyRoleHeading}>
     {#each ROLES as role (role.key)}
       {@const win = cellFor(ROLE_WIN, role.key)}
       <StatCard label={role.label} labelTitle={defs.get(ROLE_WIN)?.doc} title={defs.get(ROLE_WIN)?.doc}>

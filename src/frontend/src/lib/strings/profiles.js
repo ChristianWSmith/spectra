@@ -147,7 +147,8 @@ export const profiles = {
   compareNoSet: 'No comparison set',
   compareUnitPts: 'pts',
   // P1 summary cells (DESIGN 5.5). Labels are the metric titles; these are the
-  // cell's own lines and separators.
+  // cell's own lines and separators. `p1Heading` names their pile.
+  p1Heading: 'Headline stats',
   p1PairSep: ' / ',
   p1SigmaSymbol: 'σ',
   p1NoBaseline: 'no baseline yet',

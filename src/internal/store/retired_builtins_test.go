@@ -165,12 +165,13 @@ func TestSeededComponentNamesMatchTheBuiltinRows(t *testing.T) {
 	}
 }
 
-// TestRetiredMapTabPanelsPrunedAtOpen: the Overview tab absorbed the economy and rounds tabs
-// (2026-12-09), so their builtin component rows are no longer seeded and an open database drops
-// the stored rows on the next open, like any retired builtin component.
+// TestRetiredMapTabPanelsPrunedAtOpen: a map tab panel the Overview tab absorbed (the Rounds
+// tab, 2026-12-09) is no longer seeded, so an open database drops its stored row on the next
+// open, like any retired builtin component. The Economy tab has its own seeded row — it is not
+// retired, and this set must never name it.
 func TestRetiredMapTabPanelsPrunedAtOpen(t *testing.T) {
 	s, _ := openFileStore(t)
-	retired := []string{"map-economy", "map-rounds"}
+	retired := []string{"map-rounds"}
 	for _, name := range retired {
 		if seededComponentNames[name] {
 			t.Fatalf("%s is still seeded; the Overview tab replaced it", name)

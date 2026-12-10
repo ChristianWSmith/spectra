@@ -119,9 +119,8 @@
 
 <section class="match-overview">
   <div class="match-summary">
-    <h3 class="match-summary-head">{S.match.summaryTopHead}</h3>
     {#if !ranked}
-      <CardPile cls="match-summary-cards">
+      <CardPile cls="match-summary-cards" label={S.match.summaryTopHead}>
         {#each HELD as i (i)}
           <div class="match-summary-card match-summary-card-pending">
             <div class="match-summary-card-head">&nbsp;</div>
@@ -135,7 +134,7 @@
         {/each}
       </CardPile>
     {:else if ranked.length}
-      <CardPile cls="match-summary-cards">
+      <CardPile cls="match-summary-cards" label={S.match.summaryTopHead}>
         {#each ranked as p (p.steam)}
           <div class="match-summary-card">
             <div class="match-summary-card-head">
@@ -187,10 +186,6 @@
     border: 0;
     border-radius: 0;
     padding: 0;
-  }
-  .match-summary-head {
-    margin: 0.75rem 0 0.25rem;
-    font-size: 1rem;
   }
   .match-summary-card {
     display: flex;

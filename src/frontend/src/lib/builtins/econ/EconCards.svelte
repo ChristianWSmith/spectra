@@ -106,7 +106,7 @@
   ]);
 </script>
 
-<CardPile cls="econ-summary">
+<CardPile cls="econ-summary" label={S.economy.summaryHeading}>
   {#each [buyCards, rateCards] as group, gi (gi)}
     {#if gi > 0}<div class="econ-summary-break" aria-hidden="true"></div>{/if}
     {#each group as c (c.key)}

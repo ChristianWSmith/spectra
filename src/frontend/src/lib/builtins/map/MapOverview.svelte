@@ -1,37 +1,22 @@
 <script>
   // The map overview (builtin map-overview, the Overview tab): one official map's own totals,
-  // its round win % by side, the buy-class win % of each side, the favourite and underdog rates,
-  // how rounds ended and the bomb's plant and defuse shares per site. Every value pools over the
-  // map's ready matches (no window: the map is the scope), and each card shows its denominator
-  // (rounds, or plants) beside it, so a rate reads with its n. No section headings: the piles
-  // are self-labelled by their cards. A value with no fresh row is a dash (a pending or failed read
+  // its round win % by side, how rounds ended and the bomb's plant and defuse shares per site.
+  // Every value pools over the map's ready matches (no window: the map is the scope), and each
+  // card shows its denominator (rounds, or plants) beside it, so a rate reads with its n. Each
+  // pile's label is its heading. A value with no fresh row is a dash (a pending or failed read
   // is the matching dot). Rings are RateRing on the 0..100 scale (ringPres), coloured by side.
-  import { S, DASH, fmtMetric, fmtInt, liveMetrics, whileCurrent, StatCard, RateRing, CardPile, BUY_CLASSES, ringPres } from 'spectra/helpers';
+  // The buy-class and favourite/underdog cards live on the Economy tab (map-economy).
+  import { S, DASH, fmtMetric, fmtInt, liveMetrics, whileCurrent, StatCard, RateRing, CardPile, ringPres } from 'spectra/helpers';
 
   let { spectra, context } = $props();
   const mapName = $derived(context?.mapName || '');
 
   // The map's statistics the overview draws (each a builtin map metric, bound to the map).
-  const BUY = 'map_buy_class_win_pct';
-  const ROLE = 'map_role_win_pct';
   const REASON = 'map_round_end_reasons';
   const PLANT = 'map_bomb_plant_sites';
   const DEFUSE = 'map_bomb_defuse_pct';
-  const NAMES = ['map_matches', 'map_rounds', 'map_avg_round_seconds', 'map_round_win_pct', BUY, ROLE, REASON, PLANT, DEFUSE];
+  const NAMES = ['map_matches', 'map_rounds', 'map_avg_round_seconds', 'map_round_win_pct', REASON, PLANT, DEFUSE];
   const SIDES = ['ct', 't'];
-  // The buy classes in the shared order (econ.js BUY_CLASSES: pistol, eco, hero, force, full).
-  const CLASS_LABEL = {
-    pistol: S.economy.classPistol,
-    eco: S.economy.classEco,
-    hero: S.economy.classHero,
-    force: S.economy.classForce,
-    full: S.economy.classFull,
-  };
-  // Favourite and underdog only: the even role is always half the pool (both sides' rounds pool), so no card.
-  const ROLES = [
-    { key: 'favorite', label: S.economy.roleFavoriteLabel },
-    { key: 'underdog', label: S.economy.roleUnderdogLabel },
-  ];
   // The bomb cards, one row: a plant and a defuse per site (the rows' dim is the site).
   const BOMBS = [
     { name: PLANT, site: S.maps.siteA, label: S.maps.bombPlantA },
@@ -106,30 +91,6 @@
         <StatCard label={sideName(side)} labelTitle={S.maps.overviewRoundWins} sub={loaded ? nOf(row, 'rounds', S.maps.sampleRound, S.maps.sampleRounds) : ''}>
           {#snippet valueSlot()}
             <RateRing pres={presOf('map_round_win_pct', side)} prefix={S.maps.colWinPct} {side} />
-          {/snippet}
-        </StatCard>
-      {/each}
-    </CardPile>
-
-    {#each SIDES as side (side)}
-      <CardPile cls="map-buy-cards" label={S.fill(S.maps.buyCardsLabel, { side: sideName(side) })}>
-        {#each BUY_CLASSES as cls (cls)}
-          {@const row = rowOf(BUY, `${side}:${cls}`)}
-          <StatCard label={S.fill(S.maps.buyCardLabel, { side: sideName(side), cls: CLASS_LABEL[cls] })} sub={loaded ? nOf(row, 'rounds', S.maps.sampleRound, S.maps.sampleRounds) : ''}>
-            {#snippet valueSlot()}
-              <RateRing pres={presOf(BUY, `${side}:${cls}`)} prefix={S.maps.colWinPct} {side} />
-            {/snippet}
-          </StatCard>
-        {/each}
-      </CardPile>
-    {/each}
-
-    <CardPile cls="map-role-cards" label={S.maps.overviewRoles}>
-      {#each ROLES as role (role.key)}
-        {@const row = rowOf(ROLE, role.key)}
-        <StatCard label={role.label} sub={loaded ? nOf(row, 'rounds', S.maps.sampleRound, S.maps.sampleRounds) : ''}>
-          {#snippet valueSlot()}
-            <RateRing pres={presOf(ROLE, role.key)} prefix={S.maps.colWinPct} />
           {/snippet}
         </StatCard>
       {/each}
