@@ -196,6 +196,7 @@ export const ProfileService = {
   GetProfileClutches: rec('GetProfileClutches'),
   // The Profile's Positioning raster (services.getCareerHeatmap).
   GetCareerHeatmap: rec('GetCareerHeatmap'),
+  GetCareerHeatmapEvents: rec('GetCareerHeatmapEvents'),
 };
 // The Maps pillar's service: the map list (loadMapNames), one map's summary and
 // its pooled raster (getMapHeatmap). services.js imports it by name at link time.
@@ -203,6 +204,7 @@ export const MapService = {
   ListMaps: rec('ListMaps'),
   GetMap: rec('GetMap'),
   GetMapHeatmap: rec('GetMapHeatmap'),
+  GetMapHeatmapEvents: rec('GetMapHeatmapEvents'),
 };
 // The zone-set service (saved zone sets per map and the map's active set). Only
 // the names are needed at link time; no test drives these yet.

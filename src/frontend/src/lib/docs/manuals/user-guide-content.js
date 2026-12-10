@@ -301,6 +301,9 @@ The Positioning tab shows heatmaps of where players were, what they did, and whe
 - Press **Generate**. Changing a control marks the heatmap as out of date; press **Regenerate** to update it.
 - **Save image** writes the radar and heatmap to a file. **Clear** removes the heatmap.
 - **Zones** shows or hides the outlines and names of the map's named places.
+- Drag a box on the radar (or click a cell) to list the events inside it in a table: the match, round, time, the
+  players, the weapon or grenade with its throw details, where it happened and its zone. **Replay** on a row opens the
+  replay at that event. Presence has no events, so it cannot be listed.
 
 The kinds are grouped as:
 
@@ -462,7 +465,10 @@ per round and per death.
 
 # Positioning
 
-The player's career heatmap on one map. This panel has its own map control.
+The player's career heatmap on one map. This panel has its own map control. A drag on the radar (or a click on a cell)
+lists the events inside that region across the player's matches on the map, in a table of the same rows as the
+heatmap's selection list: the match, the round, the time, the event, its place and zone, with a **Replay** button per
+row. The list shows the first 500 rows of its selection and says how many it holds in all.
 
 # Combat
 
@@ -521,7 +527,10 @@ the rounds CT won from that state, with the rounds that reached it, and the cell
 the CT colour (100%). A round reaches a state at the freeze end and after each kill. The grid has no 0 CT column, since
 the last CT death always ends the round as a T win.
 
-**Heatmaps** draws the map's raster over those matches. Pick the side and the kind of event.
+**Heatmaps** draws the map's raster over those matches. Pick the side and the kind of event. A drag on the radar (or a
+click on a cell) lists the events inside that region across the matches, with the same table as the Positioning
+selection list: the match, round, time, the players, the weapon or grenade, the place and its zone, and a **Replay**
+button per row. The list shows the first 500 rows and says how many it holds in all.
 
 The map name in a match's header also opens that map's page.
 

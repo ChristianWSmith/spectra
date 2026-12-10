@@ -28,6 +28,7 @@
       map={mapName}
       registryKey={key}
       {generate}
+      listScope={{ kind: 'map', map: mapName }}
       showMap={true}
       showTeam={false}
       showPlayer={false}

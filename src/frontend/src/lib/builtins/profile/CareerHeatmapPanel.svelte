@@ -61,6 +61,7 @@
     {map}
     registryKey={key}
     {generate}
+    listScope={map ? { kind: 'career', steamId, window: 'all', map, side: 'all' } : null}
     showMap={!!map}
     showTeam={false}
     showPlayer={false}

@@ -7,7 +7,8 @@
   import { isCounted, roundScoreLabel } from '../rounds.js';
   import { seed, remember } from '../viewstate.svelte.js';
   import { whileCurrent } from '../current.js';
-  import { errText } from '../services.js';
+  import { errText, getCareerHeatmapEvents, getMapHeatmapEvents } from '../services.js';
+  import HeatEventsPreview from './HeatEventsPreview.svelte';
   import { fitRadar } from '../fitradar.js';
   import { loadMapPack } from './mapxform.js';
 import { subscribeActiveZones } from '../activezones.js';
@@ -29,7 +30,9 @@ import { subscribeActiveZones } from '../activezones.js';
   //   rounds        the match's rounds; teamLabels the team names the selector shows
   //   loaded        the host's match read has landed (the pack note waits for it)
   //   generate      (kind, filter) => grid promise
-  //   onRegion      (bbox, value, source, filter) => void, optional
+  //   onRegion      (bbox, value, source, filter) => void, optional (the Match card: the replay)
+  //   listScope     the scope a drag or click lists the events of, optional (Profile and Maps: a popup
+  //                 table, no navigation). {kind:'career', steamId, window, map, side} or {kind:'map', map}
   //   showMap       the radar, the floor selector, the zone outlines and the pack note
   //   showTeam      the team selector; showPlayer the player selector
   //   kindGroups    the kind selector's groups (default: every kind; the Profile
@@ -56,6 +59,7 @@ import { subscribeActiveZones } from '../activezones.js';
     loaded = true,
     generate,
     onRegion,
+    listScope = null,
     showMap = false,
     showTeam = true,
     showPlayer = true,
@@ -97,6 +101,12 @@ import { subscribeActiveZones } from '../activezones.js';
   // from it (owner ruling: "query what's displayed"), so a stale raster
   // under changed live controls still opens the population it depicts.
   let gen = $state(heatSeed.gen);
+  // The region list popup (listScope): the box's events, fetched on a drag or click.
+  let listOpen = $state(false);
+  let listLoading = $state(false);
+  let listError = $state('');
+  let listResult = $state(null);
+  let listKindNow = $state('');
   // The single source the drill reads: the generating settings when a
   // raster produced them, else the live controls — the fallback is only
   // reachable with no raster at all (HeatmapLayer needs a grid to emit a
@@ -327,6 +337,31 @@ import { subscribeActiveZones } from '../activezones.js';
     }
   }
 
+  // The list read's filter: the generating snapshot in fetchFilter's shape (the layer band of
+  // the raster that is drawn), so the list and the raster select the same population.
+  function listFilter() {
+    const band = layers[gridLayer] || null;
+    return fetchFilter({ roundFrom: src.roundFrom, roundTo: src.roundTo, player: src.player, team: src.team, steamIds: src.steamIds }, band, gridLayer);
+  }
+
+  async function openList(box, kindNow) {
+    listOpen = true;
+    listKindNow = kindNow;
+    listLoading = true;
+    listError = '';
+    listResult = null;
+    const filter = listFilter();
+    try {
+      listResult = listScope.kind === 'career'
+        ? await getCareerHeatmapEvents(listScope.steamId, listScope.window, listScope.map, listScope.side, kindNow, filter, box)
+        : await getMapHeatmapEvents(listScope.map, filter.team || 'all', kindNow, filter, box);
+    } catch (e) {
+      listError = errText(e);
+    } finally {
+      listLoading = false;
+    }
+  }
+
   // Clear: drop the generated raster and its generating settings, back to the
   // pre-generate state (the controls stay as they are; no fetch).
   function clearRaster() {
@@ -383,6 +418,12 @@ import { subscribeActiveZones } from '../activezones.js';
       maxX: bbox.maxX + pad,
       maxY: bbox.maxY + pad,
     };
+    if (listScope) {
+      // The list popup reads the SAME population the raster was generated from (the
+      // generating snapshot, fetchFilter's shape with the layer's band), never the arrival filter.
+      openList(applied, src.kind);
+      return;
+    }
     regionChip = S.heatmaps.regionFiltered;
     regionNote = S.fill(S.heatmaps.bboxLabel, {
       x0: Math.round(applied.minX),
@@ -559,7 +600,7 @@ import { subscribeActiveZones } from '../activezones.js';
       {zoneMeta}
       {grid}
       onRegion={onRegionClick}
-      region={!!onRegion}
+      region={!!(onRegion || listScope)}
       {layer}
       {gridLayer}
       kind={src.kind}
@@ -575,7 +616,7 @@ import { subscribeActiveZones } from '../activezones.js';
       {#if grid}
         <p class="heat-hint muted">
           {#if heatRegionTakesBBox(src.kind)}
-            {S.heatmaps.bboxHint}
+            {listScope ? S.heatmaps.listHint : S.heatmaps.bboxHint}
           {:else}
             {src.kind}{S.heatmaps.noRowsSuffix}
           {/if}
@@ -607,4 +648,16 @@ import { subscribeActiveZones } from '../activezones.js';
       </div>
     </div>
   </section>
+  {#if listScope}
+    <HeatEventsPreview
+      open={listOpen}
+      {spectra}
+      kind={listKindNow}
+      loading={listLoading}
+      error={listError}
+      result={listResult}
+      map={listScope.map}
+      onClose={() => (listOpen = false)}
+    />
+  {/if}
 </div>
