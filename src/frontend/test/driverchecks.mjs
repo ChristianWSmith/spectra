@@ -1456,7 +1456,17 @@ export const EXPECTED = {
   // zones-panels 56 → 58 (2026-12-11, the post-unmount subscription teardown): +2 — section I
   // unmounts the radars and fires one more assets announcement: it reloads no pack, and the
   // radars' listeners are gone from the registry (a leak would pile listeners up across mounts).
-  'zones-panels.dom.mjs': 58,
+  // zones-panels 58 → 91 (2026-12-11, the generate machine + the shared control group):
+  // the three panels read on Generate only (item 6), so every auto-read pin was re-pointed
+  // into the generate world (A/B mount+pick read nothing, B2 one read per Generate with the
+  // floor z band on the wire, C control change = dirty/no read, D write = labels move +
+  // stale line/no read, D2 kind change/no read, D3 Regenerate lands the figures, E/F the
+  // epoch raises dirty instead of reading) and three apply-hold sections were added (G, G2,
+  // G3 — a read issued before a write never lands, gated on labelsStale AND the epoch it
+  // was issued at), plus H2 (player pick = dirty, Regenerate switches grain) and H3 (Clear
+  // and Save image through the onCanvas bridge), and H2b (the team filter's roster is the
+  // whole scoreboard, bot included — the heatmap's teamIdsFor parity).
+  'zones-panels.dom.mjs': 91,
 };
 
 // Checks = the drivers' `  ok` / `  FAIL` line protocol plus node:test

@@ -962,6 +962,30 @@ export function getMapHeatmapEvents(mapName, side, kind, filter, box, limit = 0,
     ),
   );
 }
+// The zone-value reads (zonevalues.go — the Positioning → Zones panels' data
+// layer): mechanism-identical to the heatmap trio above. One HeatmapFilter
+// predicate set admitted SERVER-side (round range, player, side at round,
+// team, the floor's z band), fired only when the panel's Generate runs, no
+// metric and no schema. Both grains ride every response — the per-subject rows
+// and the subject "" all-players fold — so the panel picks its subject and
+// never sums (View computation). Drainer-routed like the heatmaps (record kind:
+// dedupe one pass only, uncached by the same owner ruling); busy state is the
+// panel's own spectra.track, so no runWork source here.
+export function getZoneValues(matchId, kind, filter) {
+  return metricValues.readRecordIn(`match:${matchId}`, 'GetZoneValues', { kind, filter: filter || {} }, () =>
+    AnalyticsService.GetZoneValues(matchId, kind, filter || {}),
+  );
+}
+export function getCareerZoneValues(steamId, map, kind, filter) {
+  return metricValues.readRecordIn(`player:${steamId}`, 'GetCareerZoneValues', { map, kind, filter: filter || {} }, () =>
+    ProfileService.GetCareerZoneValues(steamId, map, kind, filter || {}),
+  );
+}
+export function getMapZoneValues(mapName, kind, filter) {
+  return metricValues.readRecordIn(`map:${mapName}`, 'GetMapZoneValues', { kind, filter: filter || {} }, () =>
+    MapService.GetMapZoneValues(mapName, kind, filter || {}),
+  );
+}
 export function listSavedFilters() {
   return metricValues.readRecordIn('library', 'ListSavedFilters', {}, () => AnalyticsService.ListSavedFilters());
 }

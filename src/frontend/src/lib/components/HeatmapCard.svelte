@@ -1,10 +1,9 @@
 <script>
   import * as S from '../strings/index.js';
   import { DASH, fmt1, fmtInt } from '../fmt.js';
-  import { heatKindLabel, heatRegionTakesBBox } from '../heatkinds.js';
+  import { heatRegionTakesBBox } from '../heatkinds.js';
   import { HEAT_STOPS, HEAT_STOPS_CB, DEATH_STOPS, rampCss, signedRampCss } from '../heatramp.js';
   import { colorblindOn } from '../chartcolors.svelte.js';
-  import { isCounted, roundScoreLabel } from '../rounds.js';
   import { seed, remember } from '../viewstate.svelte.js';
   import { whileCurrent } from '../current.js';
   import { errText, getCareerHeatmapEvents, getMapHeatmapEvents, onAssetsChanged } from '../services.js';
@@ -16,6 +15,7 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
   import { zoneOutlines } from './zonefootprint.js';
   import ErrorBanner from './ErrorBanner.svelte';
   import HeatmapLayer from './HeatmapLayer.svelte';
+  import HeatControls from './HeatControls.svelte';
   import { KIND_GROUPS, heatDefaults, filterKey, teamIdsFor, fetchFilter, regionFilter } from '../heatmapshared.js';
 
   // The heatmap card: the controls, the radar (HeatmapLayer, zone outlines), the
@@ -246,11 +246,6 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
   const layers = $derived(
     pack && pack.transform && Array.isArray(pack.transform.layers) ? pack.transform.layers : [],
   );
-  // The selector shows only for a genuinely multi-floor pack. Deliberately
-  // NO "All floors" option: one raster cannot be split — an unfiltered
-  // raster painted on one floor's radar would show cross-floor samples at
-  // the wrong XY.
-  const showLayers = $derived(layers.length >= 2);
 
   // The radar's ASPECT (width ÷ height) for the height cap in
   // public/style-m3a.css (.heat-canvas-wrap): bounding the wrap's width by
@@ -533,120 +528,30 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
   {/if}
 
   <section use:fitRadar>
-    <div class="heat-head">
-      <div class="toolbar heat-controls">
-        <div class="heat-row">
-      {#if extraControls}
-        {@render extraControls()}
-      {/if}
-      <div class="heat-field">
-        <label class="field-label" for="heat-kind">{S.heatmaps.kindLabel}</label>
-        <select class="input" id="heat-kind" bind:value={kind}>
-          {#each kindGroups as group (group.label)}
-            <optgroup label={group.label}>
-              {#each group.kinds as k (k)}
-                <option value={k}>{heatKindLabel(k)}</option>
-              {/each}
-            </optgroup>
-          {/each}
-        </select>
-      </div>
-      <div class="heat-field">
-        <!-- The selector is SIDE-AT-ROUND (the exact freeze-end sample via
-             GetRoundPlayerSides) — relabelled to Side at round (R3). The option
-             VALUES stay ct/t and the generate payload keeps its `team` key
-             (HeatmapFilter.Team — the wire is unchanged). -->
-        <label class="field-label" for="heat-side">{S.heatmaps.sideLabel}</label>
-        <select class="input" id="heat-side" bind:value={team}>
-          <option value="">{S.heatmaps.bothSides}</option>
-          <option value="ct">{S.match.sideCt}</option>
-          <option value="t">{S.match.sideT}</option>
-        </select>
-      </div>
-        </div>
-        {#if showTeam || showPlayer}
-        <div class="heat-row">
-      {#if showTeam}
-      <div class="heat-field">
-        <!-- The TEAM filter (CR-072): a team is its FINAL side, whatever
-             side the players held at a round. Independent of Side and
-             Player: it restricts the population, Side still filters the
-             side at the round. Values are the final side keys ct/t. -->
-        <label class="field-label" for="heat-team">{S.heatmaps.teamLabel}</label>
-        <select class="input" id="heat-team" bind:value={finalTeam}>
-          <option value="">{S.heatmaps.allTeams}</option>
-          <option value="ct">{teamLabels.ct}</option>
-          <option value="t">{teamLabels.t}</option>
-        </select>
-      </div>
-      {/if}
-      {#if showPlayer}
-      <div class="heat-field">
-        <label class="field-label" for="heat-player">{S.heatmaps.playerLabel}</label>
-        <select class="input" id="heat-player" bind:value={player}>
-          <option value="">{S.heatmaps.allPlayers}</option>
-          {#each players as p (p.steamId)}
-            <option value={p.steamId}>{p.name}</option>
-          {/each}
-        </select>
-      </div>
-      {/if}
-        </div>
-        {/if}
-        {#if showRoundRange}
-        <div class="heat-row">
-      <div class="heat-field">
-        <label class="field-label" for="heat-from">{S.heatmaps.roundsFrom}</label>
-        <select class="input" id="heat-from" bind:value={roundFrom}>
-          <option value={-1}>{S.heatmaps.allRounds}</option>
-          <!-- Counted rounds only (lib/rounds.js): knife/warmup rounds are
-               numbered negatively, and -1 is this range's "all" sentinel. -->
-          {#each rounds.filter(isCounted) as r (r.number)}
-            <option value={r.number}>{roundScoreLabel(rounds, r.number, sideSwitches)}</option>
-          {/each}
-        </select>
-      </div>
-      <div class="heat-field">
-        <label class="field-label" for="heat-to">{S.heatmaps.roundsTo}</label>
-        <select class="input" id="heat-to" bind:value={roundTo}>
-          <option value={-1}>{S.heatmaps.allRounds}</option>
-          {#each rounds.filter(isCounted) as r (r.number)}
-            <option value={r.number}>{roundScoreLabel(rounds, r.number, sideSwitches)}</option>
-          {/each}
-        </select>
-      </div>
-        </div>
-        {/if}
-        <!-- The floor/zones row shows nothing before a map is picked (no pack →
-             no floors, and the zones checkbox is a map's own): the empty row
-             would consume a gap inside the opaque controls box. -->
-        {#if showLayers || showMap}
-        <div class="heat-row">
-      {#if showLayers}
-        <!-- Multi-floor pack only (see showLayers): the pack's own panels,
-             default first, named as the pack names them. Switching flips the
-             RADAR immediately AND clears the raster (HeatmapLayer's floor-mismatch
-             gate); it is drawn again on Regenerate. -->
-        <div class="heat-field">
-          <label class="field-label" for="heat-floor">{S.heatmaps.floorLabel}</label>
-          <select class="input" id="heat-floor" bind:value={layer}>
-            {#each layers as l, i (i)}
-              <option value={i}>{l.name || l.id}</option>
-            {/each}
-          </select>
-        </div>
-      {/if}
-      {#if showMap}
-      <!-- T30: the checkbox sits LEFT of its label, on one line. -->
-      <div class="heat-field heat-check">
-        <input class="input" id="heat-zones" type="checkbox" bind:checked={showZones} />
-        <label class="field-label" for="heat-zones">{S.heatmaps.zonesToggle}</label>
-      </div>
-      {/if}
-        </div>
-        {/if}
-      </div>
-    </div>
+    <!-- The ONE control group (components/HeatControls.svelte): the same
+         component the three Zones panels render, so every heat surface's
+         controls are visually identical and behave identically. -->
+    <HeatControls
+      bind:kind
+      bind:player
+      bind:team
+      bind:finalTeam
+      bind:roundFrom
+      bind:roundTo
+      bind:layer
+      bind:showZones
+      {kindGroups}
+      {players}
+      {rounds}
+      {sideSwitches}
+      {teamLabels}
+      {showTeam}
+      {showPlayer}
+      {showRoundRange}
+      showMap={showMap}
+      {layers}
+      {extraControls}
+    />
 
     <!-- The legend only exists with a grid to describe: before a raster the card opens
          straight on the radar, with no reserved empty band where a title-less row would

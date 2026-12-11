@@ -116,6 +116,20 @@ export function readDimUnitAsReady(spectra, name) {
   return readAsReady(spectra, name, (r) => dimKey(r.subject, r.dim));
 }
 
+// zoneUnit is readDimUnitAsReady's unit shape built from a zone-value read's
+// rows (zonevalues.go ZoneValue: {subject, dim, value}) instead of a stored
+// metric read — the SAME unit vocabulary (state, rows, and the (subject, dim)
+// map), so dimPres and ZonesRadar's labels read either source unchanged. The
+// server admitted the rows, so a settled zone read is always 'fresh'; a NULL
+// fold rides as null and formats to the dash (fmtMetric's non-finite rule),
+// and a dim no row names is the nodata dash — never a fabricated zero.
+export function zoneUnit(rows) {
+  const list = Array.isArray(rows) ? rows : [];
+  const map = new Map();
+  for (const r of list) map.set(dimKey(r.subject, r.dim), r.value);
+  return { state: 'fresh', error: '', doc: '', value: null, rows: list, map };
+}
+
 // dimPres is one (subject, dim) cell's presentation: the value, the dash, or the state.
 export function dimPres(u, subject, dim) {
   if (!u || u.pending) return PENDING_PRES;

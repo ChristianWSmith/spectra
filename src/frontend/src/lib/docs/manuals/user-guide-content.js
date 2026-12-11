@@ -309,10 +309,13 @@ The Positioning tab has two sub-tabs: **Heatmaps** and **Zones**.
   cannot be listed. The table pages through the selection and says how many rows it holds in all.
 
 **Zones** draws the map's zones on a radar, like the heatmap does, each zone coloured by its figure for the chosen
-**Kind** — the same kinds the heatmap offers, below — and labelled with its name and that figure. Pick a **Player**
-for that player's own figure, or leave it on **All players** for the match's total across every player. A zone with
-no figure is outlined only and labelled with a dash, and the figures are whole-match: there is no round range to
-pick here. On a multi-floor map a **Floor** selector picks which floors' zones are drawn.
+**Kind** — the same kinds the heatmap offers, below — and labelled with its name and that figure. It takes the same
+controls as the heatmap: **Side at round**, **Team**, **Player** and a round range (**Rounds from**, **Rounds to**).
+Pick a **Player** for that player's own figure, or leave it on **All players** for the match's total across every
+player. A zone with no figure is outlined only and labelled with a dash. On a multi-floor map a **Floor** selector
+picks the floor the figures are counted on. Press **Generate**. Changing a control, or a change to the zone set,
+marks the figures as out of date; press **Regenerate** to update them. **Save image** writes the radar and the zones
+to a file. **Clear** removes the figures.
 
 The kinds are grouped as:
 
@@ -485,9 +488,12 @@ event, and its place and zone. The list pages through the selection and says how
 
 **Zones** draws the map's zones on a radar, each zone coloured by the player's own career figure for the chosen
 **Kind** — the same kinds the heatmap offers — and labelled with its name and that figure. It takes the same map
-control, because a career zone figure belongs to the map it was recorded on, and it waits until a map is picked. A
-zone with no figure is outlined only and labelled with a dash. On a multi-floor map a **Floor** selector picks
-which floors' zones are drawn.
+control, because a career zone figure belongs to the map it was recorded on, and it waits until a map is picked,
+plus the same **Side at round** control the career heatmap carries. A zone with no figure is outlined only and
+labelled with a dash. On a multi-floor map a **Floor** selector picks the floor the figures are counted on. Press
+**Generate**. Changing a control, or a change to the zone set, marks the figures as out of date; press
+**Regenerate** to update them. **Save image** writes the radar and the zones to a file. **Clear** removes the
+figures.
 
 # Combat
 
@@ -562,9 +568,12 @@ weapon or grenade, the place and its zone. The list pages through the selection 
 all.
 
 **Zones** draws the map's zones on a radar, each zone coloured by its figure pooled over the map's matches and every
-player for the chosen **Kind** — the same kinds the heatmap offers — and labelled with its name and that figure. A
-zone with no figure is outlined only and labelled with a dash. On a multi-floor map a **Floor** selector picks which
-floors' zones are drawn.
+player for the chosen **Kind** — the same kinds the heatmap offers — and labelled with its name and that figure. It
+takes the same **Side at round** control the map heatmap carries. A zone with no figure is outlined only and
+labelled with a dash. On a multi-floor map a **Floor** selector picks the floor the figures are counted on. Press
+**Generate**. Changing a control, or a change to the zone set, marks the figures as out of date; press
+**Regenerate** to update them. **Save image** writes the radar and the zones to a file. **Clear** removes the
+figures.
 
 **Reports** makes a **Map report** for this map: a document of the page's own statistics, with one heading per tab.
 See **Reports**.

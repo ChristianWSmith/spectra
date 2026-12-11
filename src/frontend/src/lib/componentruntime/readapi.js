@@ -9,7 +9,7 @@
 //   getMatch, getRounds, ...  the owned stored-data reads (match, profile,
 //                        catalogue, report): one owner check each, the same
 //                        names built-ins and user components use (see below)
-//   stateful.getMatch(...)  the same fifteen whole-record reads, plus metric and query, as a StateSlot
+//   stateful.getMatch(...)  the same whole-record reads, plus metric and query, as a StateSlot
 //                        (pending|value|nodata|failed|notapplicable, readstate.js); the raw reads above are unchanged
 //   context              the read-only context the surface mounted this
 //                        component with (04 §3, ruling 34), passed as a prop
@@ -92,6 +92,9 @@ import { sameKind } from '../viewstate.svelte.js';
  *   getCareerTrend: (steamId: string, metric: string, scope?: object) => Promise<any[]>,
  *   getCareerHeatmap: (steamId: string, window: string, map: string, side: string, kind: string, filter: object) => Promise<any>,
  *   getMapHeatmap: (mapName: string, side: string, kind: string, filter: object) => Promise<any>,
+ *   getZoneValues: (matchId: number, kind: string, filter: object) => Promise<any>,
+ *   getCareerZoneValues: (steamId: string, map: string, kind: string, filter: object) => Promise<any>,
+ *   getMapZoneValues: (mapName: string, kind: string, filter: object) => Promise<any>,
  *   renderReport: (templateId: string, matchId: number, steamId: string, mapName: string) => Promise<any>,
  *   getMetricValuesForMatch: (matchId: number, ids: number[], owner?: object) => Promise<any[]>,
  *   getMetricValuesForPlayer: (steamId: string, ids: number[], owner?: object) => Promise<any[]>,
@@ -131,6 +134,9 @@ import { sameKind } from '../viewstate.svelte.js';
  *   getCareerTrend: (steamId: string, metric: string, scope?: object) => Promise<any[]>,
  *   getCareerHeatmap: (steamId: string, window: string, map: string, side: string, kind: string, filter: object) => Promise<any>,
  *   getMapHeatmap: (mapName: string, side: string, kind: string, filter: object) => Promise<any>,
+ *   getZoneValues: (matchId: number, kind: string, filter: object) => Promise<any>,
+ *   getCareerZoneValues: (steamId: string, map: string, kind: string, filter: object) => Promise<any>,
+ *   getMapZoneValues: (mapName: string, kind: string, filter: object) => Promise<any>,
  *   listMetrics: () => Promise<any[]>,
  *   listPlayers: (query: string) => Promise<any[]>,
  *   listMapNames: () => Promise<any[]>,
@@ -655,6 +661,9 @@ export function createReadApi({ reads, writes = null, report, nav, context = () 
   const getCareerTrend = ownedRead('getCareerTrend');
   const getCareerHeatmap = ownedRead('getCareerHeatmap');
   const getMapHeatmap = ownedRead('getMapHeatmap');
+  const getZoneValues = ownedRead('getZoneValues');
+  const getCareerZoneValues = ownedRead('getCareerZoneValues');
+  const getMapZoneValues = ownedRead('getMapZoneValues');
   const listMetrics = ownedRead('listMetrics');
   const listPlayers = ownedRead('listPlayers');
   const listMapNames = ownedRead('listMapNames');
@@ -681,6 +690,9 @@ export function createReadApi({ reads, writes = null, report, nav, context = () 
     getCareerTrend: slotOf('getCareerTrend', getCareerTrend),
     getCareerHeatmap: slotOf('getCareerHeatmap', getCareerHeatmap),
     getMapHeatmap: slotOf('getMapHeatmap', getMapHeatmap),
+    getZoneValues: slotOf('getZoneValues', getZoneValues),
+    getCareerZoneValues: slotOf('getCareerZoneValues', getCareerZoneValues),
+    getMapZoneValues: slotOf('getMapZoneValues', getMapZoneValues),
     listMetrics: slotOf('listMetrics', listMetrics),
     listPlayers: slotOf('listPlayers', listPlayers),
     listMapNames: slotOf('listMapNames', listMapNames),
@@ -721,6 +733,9 @@ export function createReadApi({ reads, writes = null, report, nav, context = () 
     getCareerTrend,
     getCareerHeatmap,
     getMapHeatmap,
+    getZoneValues,
+    getCareerZoneValues,
+    getMapZoneValues,
     listMetrics,
     listPlayers,
     listMapNames,
