@@ -15,7 +15,7 @@
 // ONLY from GetEquipmentCatalog — there is no second price table in the
 // frontend (a price we do not know is unknown, never guessed).
 
-import { gearCompare } from './econ.js';
+import { gearCompare, splitGearLines } from './econ.js';
 
 // The catalog's five categories, in the editor's display order. The last
 // one is the editor's "Miscellaneous" heading (defuse kit + Zeus x27 —
@@ -158,6 +158,15 @@ export function loadoutOrder(items) {
     .map((it, i) => ({ it, i }))
     .sort((a, b) => gearCompare(a.it.id, b.it.id) || a.i - b.i)
     .map((x) => x.it);
+}
+
+// loadoutLines — a card's items in the economy gear table's TWO lines (econ.js splitGearLines:
+// guns and armour on `top`, kit/Zeus/grenades on `rest`), in loadoutOrder's order. Display only:
+// the same {id, qty} rows, split — nothing dropped, quantities kept. A card is a definition, not
+// a table half, so it is NEVER mirrored (the CT gear column's right-to-left read is the Economy
+// table's own convention); the caller draws a line only when it has items.
+export function loadoutLines(items) {
+  return splitGearLines(loadoutOrder(items), (it) => it.id);
 }
 
 // catalogMap indexes the catalog array by id for price lookups.

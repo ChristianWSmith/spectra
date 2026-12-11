@@ -47,7 +47,7 @@
   // shows its Unsaved chip — never the URL, never web storage, and never
   // a silent write (Save rules is the only commit).
   import { seed, remember } from '../viewstate.svelte.js';
-  import { catalogMap, loadoutOrder, loadoutValue, TEAM_SIZE } from '../loadoutdefs.js';
+  import { catalogMap, loadoutLines, loadoutValue, TEAM_SIZE } from '../loadoutdefs.js';
   import { probeAudio } from '../replay/audio.js';
   import { AUDIO_VOL_DEFAULT, FOOTSTEPS_VOL_DEFAULT, MUTE_DEFAULTS, MUTE_PREFS, prefMute, prefVolume } from '../replay/sfx.js';
   import { fmtBytes, plural } from '../fmt.js';
@@ -1339,8 +1339,9 @@
     <!-- The four side-specific buy thresholds (T/CT × force/full): each
          card shows the definition's label, its saved/unsaved chip (an
          accepted-but-uncommitted edit reads Unsaved until Save rules
-         commits it), the equipment icons it holds, ONE player's loadout
-         value and the resulting five-player team threshold (the two
+         commits it), the equipment icons it holds on the gear table's
+         two lines, ONE player's loadout value and the resulting
+         five-player team threshold (the two
          figures are deliberately spelled apart — a per-player value is
          not a team threshold), plus the edit affordance that opens
          LoadoutEditor. Without extracted prices there are no dollar
@@ -1374,15 +1375,31 @@
               {S.settings.loadoutEdit}
             </button>
           </div>
-          <div class="lo-icons">
+          <div class="lo-icons econ-gear-list">
             {#if items.length}
-              {#each loadoutOrder(items) as it (it.id)}
-                {#if iconURL(it.id, iconManifest)}
-                  <img class="lo-ico" src={iconURL(it.id, iconManifest)} alt={it.id} title={it.id} />
-                {:else}
-                  <span class="lo-ico lo-ico-text" title={it.id}>{it.id}</span>
+              <!-- The gear table's two lines (loadoutdefs loadoutLines): guns and armour
+                   first, then the kit, Zeus and grenades. An empty line is not drawn. -->
+              {@const ln = loadoutLines(items)}
+              {#each [ln.top, ln.rest] as line, i (i)}
+                {#if line.length}
+                  <div class="econ-gear-line">
+                    {#each line as it (it.id)}
+                      <span class="econ-gear-item">
+                        {#if iconURL(it.id, iconManifest)}
+                          <img
+                            class="lo-ico"
+                            src={iconURL(it.id, iconManifest)}
+                            alt={it.id}
+                            title={it.id}
+                          />
+                        {:else}
+                          <span class="lo-ico lo-ico-text" title={it.id}>{it.id}</span>
+                        {/if}
+                        {#if Number(it.qty) > 1}<span class="lo-qn">×{Number(it.qty)}</span>{/if}
+                      </span>
+                    {/each}
+                  </div>
                 {/if}
-                {#if Number(it.qty) > 1}<span class="lo-qn">×{Number(it.qty)}</span>{/if}
               {/each}
             {:else}
               <span class="muted lo-empty">{S.settings.loadoutNoItems}</span>

@@ -616,17 +616,9 @@
     padding-left: 1.25rem;
   }
   /* A loadout cell: two lines at most (guns and armour, then the rest), each drawn only when
-     it has items, so an empty line leaves no gap. */
-  .econ-gear-list {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-  .econ-gear-line {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 12px;
-  }
+     it has items, so an empty line leaves no gap. The layout itself is the shared .econ-gear-*
+     block in public/style.css (ONE spelling, also drawn by the Analysis rules' cards); only the
+     table's own alignment lives here (the CT column reads away from the midline). */
   .econ-gear-ct .econ-gear-list,
   .econ-gear-ct .econ-gear-line {
     align-items: flex-end;
@@ -636,17 +628,8 @@
     border-top: 1px solid var(--border);
     font-weight: 600;
   }
-  /* One item's icon and its repeat count: kept on one line, never split. */
-  .econ-gear-item {
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    white-space: nowrap;
-  }
-  .econ-gear-qty {
-    font-size: 0.8em;
-    color: var(--muted);
-  }
+  /* One item's icon and its repeat count: kept on one line, never split. The layout rules are
+     the shared .econ-gear-item / .econ-gear-qty block in public/style.css. */
   /* A team's name in a column header or a gear header: one line, ellipsis at the cell's edge
      (the full name is in the header's title). The kind (Buy, Deaths, Loss) sits under it. */
   .econ-col-team {
