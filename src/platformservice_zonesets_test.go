@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -83,5 +84,106 @@ func TestBuildPluginBundleZoneSetRoundTrip(t *testing.T) {
 	}
 	if _, err := svc.BuildPluginBundle("RT Plugin", "", nil, nil, nil, []string{"no such set"}); err == nil {
 		t.Fatalf("unknown zone set name accepted")
+	}
+}
+
+// TestPluginOpsAnnounceZoneSetsChanged pins the three plugin announcements
+// (InstallPlugin, SetPluginEnabled, RemovePlugin): exactly one per successful op —
+// each read back AFTER its write (the emit runs post-commit, so a listener re-read
+// never observes the pre-op state) — none for a refused op, and none for a
+// handle-less service.
+func TestPluginOpsAnnounceZoneSetsChanged(t *testing.T) {
+	useTempXDG(t)
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	defer func() { _ = st.Close() }()
+	svc := &PlatformService{st: st}
+
+	// Each announcement records what the plugin list already shows: the post-commit proof.
+	var names []string
+	var listedAt [][]string
+	svc.zoneEmit = func(name string, payload any) {
+		names = append(names, name)
+		if _, ok := payload.(ZoneSetsChangedEvent); !ok {
+			t.Errorf("payload = %T, want ZoneSetsChangedEvent", payload)
+		}
+		list, err := svc.ListPlugins()
+		if err != nil {
+			t.Errorf("read back inside the announcement: %v", err)
+			return
+		}
+		ids := make([]string, 0, len(list))
+		for _, p := range list {
+			ids = append(ids, p.Manifest.ID)
+		}
+		listedAt = append(listedAt, ids)
+	}
+
+	// A successful install announces once, with the plugin already registered.
+	if _, err := svc.InstallPlugin(writeRootPluginFile(t)); err != nil {
+		t.Fatalf("InstallPlugin: %v", err)
+	}
+	if len(names) != 1 || names[0] != eventZoneSetsChanged {
+		t.Fatalf("after install: announcements = %v, want one %q", names, eventZoneSetsChanged)
+	}
+	if !slices.Contains(listedAt[0], "root-plug") {
+		t.Errorf("the install's announcement reads %v, want the plugin already committed", listedAt[0])
+	}
+
+	// A refused install (folder source) commits nothing and announces nothing.
+	folder := t.TempDir()
+	if err := os.WriteFile(filepath.Join(folder, plugin.ManifestName), []byte(rootTestPlugin), 0o644); err != nil {
+		t.Fatalf("write manifest: %v", err)
+	}
+	if _, err := svc.InstallPlugin(folder); err == nil {
+		t.Fatal("InstallPlugin(folder) = nil, want a refusal")
+	}
+	if len(names) != 1 {
+		t.Fatalf("a refused install announced: %v", names)
+	}
+
+	// Disable and enable each announce once (both write the plugin's zone sets).
+	if _, err := svc.SetPluginEnabled("root-plug", false); err != nil {
+		t.Fatalf("disable: %v", err)
+	}
+	if _, err := svc.SetPluginEnabled("root-plug", true); err != nil {
+		t.Fatalf("enable: %v", err)
+	}
+	if len(names) != 3 {
+		t.Fatalf("after disable/enable: announcements = %d (%v), want 3", len(names), names)
+	}
+
+	// Refused ops announce nothing.
+	if _, err := svc.SetPluginEnabled("no-such-plugin", true); err == nil {
+		t.Fatal("SetPluginEnabled(missing) = nil, want an error")
+	}
+	if err := svc.RemovePlugin("no-such-plugin"); err == nil {
+		t.Fatal("RemovePlugin(missing) = nil, want an error")
+	}
+	if len(names) != 3 {
+		t.Fatalf("a refused op announced: %v", names)
+	}
+
+	// A successful remove announces once, with the plugin already gone.
+	if err := svc.RemovePlugin("root-plug"); err != nil {
+		t.Fatalf("remove: %v", err)
+	}
+	if len(names) != 4 {
+		t.Fatalf("after remove: announcements = %d (%v), want 4", len(names), names)
+	}
+	if slices.Contains(listedAt[3], "root-plug") {
+		t.Errorf("the remove's announcement reads %v, want the plugin already gone", listedAt[3])
+	}
+
+	// A handle-less service (no emit seam — how the package tests build it) never
+	// emits and never panics; appEmit(nil) returning nil is pinned in zoneservice_test.
+	plain := &PlatformService{st: st}
+	if _, err := plain.InstallPlugin(folder); err == nil {
+		t.Fatal("InstallPlugin(folder) on a handle-less service = nil, want a refusal")
+	}
+	if len(names) != 4 {
+		t.Errorf("a handle-less service announced: %v", names)
 	}
 }
