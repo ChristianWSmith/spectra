@@ -16,14 +16,15 @@ import (
 
 // Manifest is the machine-readable output document.
 type Manifest struct {
-	Tool       string         `json:"tool"`
-	Corpus     CorpusInfo     `json:"corpus"`
-	Config     ConfigSnapshot `json:"config"`
-	Stats      StatsSnapshot  `json:"stats"`
-	Validation ValidationSnap `json:"validation"`
-	Macros     []MacroEntry   `json:"macros"`
-	Metrics    []MetricEntry  `json:"metrics"`
-	Residuals  []rejectRecord `json:"residuals"`
+	Tool           string              `json:"tool"`
+	Corpus         CorpusInfo          `json:"corpus"`
+	Config         ConfigSnapshot      `json:"config"`
+	Stats          StatsSnapshot       `json:"stats"`
+	Representation *RepresentationSnap `json:"representation,omitempty"`
+	Validation     ValidationSnap      `json:"validation"`
+	Macros         []MacroEntry        `json:"macros"`
+	Metrics        []MetricEntry       `json:"metrics"`
+	Residuals      []rejectRecord      `json:"residuals"`
 }
 
 // CorpusInfo names what was analyzed.
@@ -228,6 +229,14 @@ func (o *Optimizer) BuildManifest(fails []ValidationFailure) *Manifest {
 	if originalBytes > 0 {
 		ratio = float64(originalBytes-optimizedBytes) / float64(originalBytes)
 	}
+	// The headline comparison: both catalogs priced by the one accounting
+	// (cost.go). A capture failure is recorded, never silently skipped —
+	// Run refuses to report a comparison it could not compute.
+	rep, repErr := o.representation()
+	if repErr != nil {
+		rep = &RepresentationSnap{CaptureError: repErr.Error()}
+	}
+	rep.ExpandedSQLBytes = originalBytes
 	residuals := o.rejects
 	if residuals == nil {
 		residuals = []rejectRecord{}
@@ -258,10 +267,11 @@ func (o *Optimizer) BuildManifest(fails []ValidationFailure) *Manifest {
 			PatternsRefusedParams: o.stats.patternsRefusedMaxParams,
 			PatternsRefusedSpan:   o.stats.slotsRefusedSpan,
 		},
-		Validation: ValidationSnap{OK: len(fails) == 0, Checked: len(o.docs), Failures: fails},
-		Macros:     macros,
-		Metrics:    metrics,
-		Residuals:  residuals,
+		Representation: rep,
+		Validation:     ValidationSnap{OK: len(fails) == 0, Checked: len(o.docs), Failures: fails},
+		Macros:         macros,
+		Metrics:        metrics,
+		Residuals:      residuals,
 	}
 }
 

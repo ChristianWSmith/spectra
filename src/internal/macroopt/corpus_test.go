@@ -42,6 +42,35 @@ func TestBuiltinCatalogOptimizesAndReconstructs(t *testing.T) {
 	if m.Stats.SavingsBytes <= 0 {
 		t.Errorf("no compression: %+v", m.Stats)
 	}
+	// The headline comparison comes out of the same run: today's catalog
+	// and the proposal priced by the one accounting (cost.go), with the
+	// expanded SQL carried as the reference figure.
+	rep := m.Representation
+	if rep == nil || rep.CaptureError != "" {
+		t.Fatalf("representation = %+v", rep)
+	}
+	if rep.Today.Statements != m.Corpus.SeedExprBytes {
+		t.Errorf("today's statements %d != captured seed-expr bytes %d",
+			rep.Today.Statements, m.Corpus.SeedExprBytes)
+	}
+	if rep.Today.Total != rep.Today.Statements+rep.Today.Definitions {
+		t.Errorf("today's total %d != statements %d + definitions %d",
+			rep.Today.Total, rep.Today.Statements, rep.Today.Definitions)
+	}
+	if rep.Proposed.Total != rep.Proposed.Statements+rep.Proposed.Definitions {
+		t.Errorf("proposed total %d != statements %d + definitions %d",
+			rep.Proposed.Total, rep.Proposed.Statements, rep.Proposed.Definitions)
+	}
+	if rep.SavedBytes != rep.Today.Total-rep.Proposed.Total {
+		t.Errorf("savedBytes %d != today %d - proposed %d",
+			rep.SavedBytes, rep.Today.Total, rep.Proposed.Total)
+	}
+	if rep.ExpandedSQLBytes != m.Stats.OriginalBytes {
+		t.Errorf("expanded reference %d != original bytes %d", rep.ExpandedSQLBytes, m.Stats.OriginalBytes)
+	}
+	if saved, ratio := savings(rep.Today, rep.Today); saved != 0 || ratio != 0 {
+		t.Errorf("today's catalog against itself saved %d bytes (%v), want 0 (0)", saved, ratio)
+	}
 	if m.Stats.ParameterizedMacros == 0 {
 		t.Error("no parameterized macros discovered over the real catalog")
 	}
