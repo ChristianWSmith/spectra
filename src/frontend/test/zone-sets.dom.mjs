@@ -268,10 +268,10 @@ function check(name, cond, detail = '') {
 let target = null;
 let instance = null;
 let root = null;
-const mounted = async () => {
+const mounted = async (props = {}) => {
   target = document.createElement('div');
   document.body.appendChild(target);
-  instance = mount(View, { target, props: { openDocs: () => {} } });
+  instance = mount(View, { target, props: { openDocs: () => {}, ...props } });
   root = target;
   await settle(10);
 };
@@ -322,7 +322,16 @@ check('the list panel uses the builder list (.bld-list) and a LoadBox body', !!q
 check('the editor card sits in the builder right column (.bld-right > .bld-editor)', !!q('.bld-right > section.panel.bld-editor'));
 check('the list draws its four rows once loaded', rows().length === 4, `rows=${rows().length}`);
 check('a set row is a builder row (.bld-row with a .bld-row-main button)', !!q('.bld-list .bld-row .bld-row-main'));
-check('no set open: the editor shows its pick prompt', q('.bld-editor') && q('.bld-editor').textContent.includes(S.zoneEditor.pickSet));
+// The default selection (owner ruling, 2026-12-11): with no ?set= in the URL the
+// FIRST VISIBLE row is open on entry — the row carries .active and the editor
+// shows that set, never the pick prompt. (?set= winning has its own pin in AX.)
+check(
+  'the first row is selected by default and its set is open (no ?set=)',
+  rowNamed('Mirage Ext')?.parentElement.classList.contains('active') &&
+    q('.zs-head-fields input')?.value === 'Mirage Ext' &&
+    !(q('.bld-editor').textContent.includes(S.zoneEditor.pickSet)),
+  `active=${rowNamed('Mirage Ext')?.parentElement.classList.contains('active')} head=${q('.zs-head-fields input')?.value}`,
+);
 
 // --- B. one list across maps ---------------------------------------------------
 console.log('B. the list spans every map');
@@ -332,12 +341,27 @@ check('rows from both maps (the map is the logo, so the sets name each map)', !!
 console.log('C. the Origin filter hides an origin');
 q('.bld-filter-btn').click();
 await settle(4);
+// Origin leads the popover (the Builder popover's order, Builder.svelte): the
+// origin choice narrows the list before the per-map boxes do.
+check(
+  'Origin is the first filter group in the popover',
+  qa('.bld-filter-pop .bld-filter-group')[0]?.getAttribute('aria-label') === S.zoneEditor.originGroup,
+  qa('.bld-filter-pop .bld-filter-group').map((g) => g.getAttribute('aria-label')).join(' > '),
+);
 originBox(S.zoneEditor.originExtracted).click();
 await settle(6);
 check('unticking extracted hides the extracted rows', rows().length === 2 && !rowNamed('Mirage Ext') && !rowNamed('Dust Ext'), `rows=${rows().length}`);
 originBox(S.zoneEditor.originExtracted).click();
 await settle(6);
 check('ticking extracted again shows them', rows().length === 4, `rows=${rows().length}`);
+// The default selection is ONE-SHOT per list load: a filter change that moves
+// the first visible row (hiding extracted leaves 'Mine' first) must NOT
+// re-select — the pane keeps the set it opened with.
+check(
+  'a filter change does not re-select (the entry choice is one-shot)',
+  q('.zs-head-fields input')?.value === 'Mirage Ext',
+  `head=${q('.zs-head-fields input')?.value}`,
+);
 document.body.dispatchEvent(new dom.window.MouseEvent('pointerdown', { bubbles: true }));
 await settle(4);
 
@@ -708,6 +732,11 @@ unmounted();
 // --- N. the layer band filters the list and the radar --------------------------
 console.log('N. the layer band filters the zones list and the drawn radar');
 fixtures();
+// This section reads its OWN fixtures (the band zones below), not the previous
+// section's cache: the entry default now reads the first set on every mount, so
+// without the invalidation the pane would be served the cached payload the last
+// section left behind.
+services.invalidate();
 // Set 1 (Mirage Ext) on a three-layer pack: two zones, each inside one band.
 ZONES[1] = [
   { name: 'Upper', label: 'Upper', polygon: square(0, 0), zMin: 400, zMax: 450, centroid: [50, 50, 425] },
@@ -953,10 +982,12 @@ console.log('T. unsaved edits survive an announced change (the pane is left alon
   unmounted();
 }
 
-// --- U. a set deleted externally closes the pane ----------------------------------
+// --- U. a set deleted externally clears the pane to the first remaining row ---------
 // No phantom document: when the refreshed list no longer holds the open set, the pane
-// returns to its pick-a-set prompt (only while it has no unsaved edits — see V).
-console.log('U. a set deleted externally closes the pane (no phantom document)');
+// clears it and re-selects the first VISIBLE row (the entry default's twin, owner ruling
+// 2026-12-11); with the list empty it falls back to the pick-a-set prompt. Only while it
+// has no unsaved edits — see V.
+console.log('U. a set deleted externally clears the pane and re-selects the first row');
 {
   fixtures();
   services.invalidate();
@@ -972,8 +1003,11 @@ console.log('U. a set deleted externally closes the pane (no phantom document)')
   await settle(12);
   check('the deleted row leaves the list', !rowNamed('Dust Ext'));
   check(
-    'the pane closes to the pick prompt (no phantom document)',
-    !!q('.bld-editor') && q('.bld-editor').textContent.includes(S.zoneEditor.pickSet) && !q('.zs-head-fields'),
+    'the pane re-selects the first remaining row (no phantom document)',
+    !!q('.bld-editor') &&
+      !q('.bld-editor').textContent.includes(S.zoneEditor.pickSet) &&
+      q('.zs-head-fields input')?.value === 'Mirage Ext' &&
+      rowNamed('Mirage Ext')?.parentElement.classList.contains('active'),
     q('.bld-editor')?.textContent.slice(0, 80),
   );
   unmounted();
@@ -2704,6 +2738,89 @@ console.log('AW. a floor read superseded mid-flight leaves the zone unseeded');
     'the next draw seeds from the document served after the change',
     zoneRows().length === 2 && boundInput(0).value === '-400' && boundInput(1).value === '-335',
     `zones=${zoneRows().length} bottom=${boundInput(0).value} top=${boundInput(1).value}`,
+  );
+  globalThis.fetch = realFetch;
+  unmounted();
+}
+
+// --- AX. an explicit ?set= still wins over the default selection --------------------
+// The entry default (section A) is the fallback of LAST resort: with ?set=<id> that
+// set opens (never the first row), and with an explicit-but-missing id the one-shot
+// is consumed with NO fallback to row one. The URL is never written by the editor.
+console.log('AX. ?set= wins over the default selection');
+{
+  fixtures();
+  services.invalidate();
+  await mounted({ query: { set: '3' } });
+  check(
+    '?set=<id> opens that set, not the first row',
+    q('.zs-head-fields input')?.value === 'Dust Ext' && !q('.bld-editor').textContent.includes(S.zoneEditor.pickSet),
+    `head=${q('.zs-head-fields input')?.value}`,
+  );
+  unmounted();
+
+  fixtures();
+  services.invalidate();
+  await mounted({ query: { set: '99' } });
+  check(
+    'an explicit-but-missing ?set= opens nothing (no fallback to the first row)',
+    q('.bld-editor').textContent.includes(S.zoneEditor.pickSet) && !q('.zs-head-fields') && !q('.bld-list .bld-row.active'),
+    `head=${q('.zs-head-fields input')?.value} active=${!!q('.bld-list .bld-row.active')}`,
+  );
+  unmounted();
+}
+
+// --- AY. no no-radar flash while a map-changing set click loads its pack -------------
+// openSet → map changes → the pack effect nulls pack SYNCHRONOUSLY, so the note used
+// to paint for one beat until the new map's meta.json landed (the chain the batch's
+// item 11 found). The note now renders only when the read has SETTLED and found
+// nothing (the packTried pattern HeatmapCard and ZonesRadar already carry): held in
+// flight there is NO note; released as a 404 the note shows. Deliberately not
+// stale-while-revalidate: the old pack's toWorld would map clicks onto the wrong map.
+console.log('AY. no no-radar flash while the pack read is in flight');
+{
+  const realFetch = globalThis.fetch;
+  const held = [];
+  let metaReads = 0;
+  globalThis.fetch = (url) => {
+    const s = String(url);
+    if (s.includes('meta.json')) {
+      metaReads++;
+      return new Promise((res) => held.push(() => res({ ok: false, json: async () => null })));
+    }
+    if (s.includes('/api/elevation/')) return Promise.resolve({ ok: false, json: async () => null });
+    return realFetch(url);
+  };
+  const noRadar = () => qa('.bld-editor p.muted').some((p) => p.textContent.trim() === S.zoneEditor.noRadar);
+
+  fixtures();
+  services.invalidate();
+  await mounted(); // the entry default opens 'Mirage Ext' (de_mirage); its read is held
+  const readsAtMount = metaReads;
+  check(
+    "the entry selection's pack read is in flight with no note",
+    readsAtMount >= 1 && !noRadar(),
+    `reads=${readsAtMount} note=${noRadar()}`,
+  );
+  click(rowNamed('Dust Ext')); // de_dust2: a map-changing click
+  await settle(6);
+  check(
+    'the map-changing click lands on the new set with NO no-radar note while its read is in flight',
+    q('.zs-head-fields input')?.value === 'Dust Ext' && !noRadar() && metaReads > readsAtMount,
+    `head=${q('.zs-head-fields input')?.value} reads=${readsAtMount}->${metaReads} note=${noRadar()}`,
+  );
+  // Drain the held reads: loadMapPack tries two sources in sequence, so each round
+  // releases the current pair and the next pair appears; after the last one the
+  // read has settled and the note shows (both sources 404 → no pack).
+  for (let i = 0; i < 6 && held.length; i++) {
+    const batch = held.splice(0);
+    batch.forEach((release) => release());
+    await settle(4);
+  }
+  check(
+    'settled failure shows the no-radar note (the read is over, the pack is absent)',
+    noRadar(),
+    JSON.stringify(qa('.bld-editor p.muted').map((p) => p.textContent.trim())),
   );
   globalThis.fetch = realFetch;
   unmounted();
