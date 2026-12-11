@@ -385,3 +385,50 @@ func stampRun(t *testing.T, s *Store, metricID, matchID int64, version, rule int
 		t.Fatalf("stamp run: %v", err)
 	}
 }
+
+// TestWholeVersionBumpDuringStoreReadsBehind pins the stamp guard's OTHER
+// half: a whole-metric version bump landing between the stamp and the store
+// does NOT skip the store — the mark axis deliberately does not move for it
+// (metrics.version carries that case). The run stores the pre-bump version
+// it planned under, and the row then reads behind: a wasted compute, never
+// a stale serve. A mechanism that aborted on every bump would fail the
+// first assertion here; a mechanism that let the row read fresh would fail
+// the second.
+func TestWholeVersionBumpDuringStoreReadsBehind(t *testing.T) {
+	s, _ := openFileStore(t)
+	cfg, err := s.GetConfig()
+	if err != nil {
+		t.Fatalf("GetConfig: %v", err)
+	}
+	live := cfg.RuleVersion
+	m := seedValueMetric(t, s, "bump_during_store", "match")
+	matchID := seedReadyMatch(t, s, "bump-during-store")
+	scope := RawScope{MatchID: matchID}
+
+	stamp, err := s.StampUnit(m.ID, scope)
+	if err != nil {
+		t.Fatalf("StampUnit: %v", err)
+	}
+	// The whole-version bump lands mid-compute — after the stamp, before
+	// the store (a cascade save is what does this in production).
+	if _, err := s.db.Exec(`UPDATE metrics SET version = version + 1 WHERE id = ?`, m.ID); err != nil {
+		t.Fatalf("bump: %v", err)
+	}
+	one := 1.0
+	rows := []RawMetricRow{{SubjectKey: "76561198000000003", Value: &one}}
+	// Store under the plan's pre-bump version, the way RunRaw does.
+	if err := s.ReplaceRawMetricValuesIfUnmoved(m.ID, m.Version, live, scope, rows, stamp); err != nil {
+		t.Fatalf("store: %v", err)
+	}
+	if n := storedCount(t, s, m.ID); n != 1 {
+		t.Fatalf("stored rows after a mid-store version bump = %d, want 1 (the bump must not skip the store)", n)
+	}
+	bumped, err := s.GetMetric(m.ID)
+	if err != nil {
+		t.Fatalf("GetMetric: %v", err)
+	}
+	if fresh, err := s.UnitFresh(m.ID, bumped.Version, []string{"events", "players"}, live, scope); err != nil || fresh {
+		t.Fatalf("unit fresh = %v, %v after its row was stamped under the pre-bump version; want behind",
+			fresh, err)
+	}
+}

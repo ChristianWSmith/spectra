@@ -32,7 +32,7 @@ func TestNoteFallbacks(t *testing.T) {
 func TestStoredMetricsNotes(t *testing.T) {
 	// The stored-value tables are not in the console's listing: no table
 	// note is kept for them (consoleHiddenTables drops them from Schema).
-	for _, table := range []string{"metric_values", "metric_deps", "metric_runs"} {
+	for _, table := range []string{"metric_values", "metric_deps", "metric_runs", "metric_mark_seq"} {
 		if got := tableNotes[table]; got != "" {
 			t.Errorf("hidden table %s keeps a note %q", table, got)
 		}

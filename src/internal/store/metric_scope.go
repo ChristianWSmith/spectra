@@ -295,6 +295,12 @@ func invalidateDependent(tx *sql.Tx, d dependentRow, sc changeScope) (bool, erro
 	if _, err := tx.Exec(`UPDATE metric_runs SET metric_version = 0 WHERE `+strings.Join(runConds, " AND "), runArgs...); err != nil {
 		return false, fmt.Errorf("couldn't update the dependent metrics: %w", err)
 	}
+	// The mark axis moves with the mark: the UPDATEs above match nothing on
+	// a unit with no run record (or an already zeroed one), and a compute
+	// of that unit must still see the write before it stores.
+	if err := bumpMarkSeq(tx, d.ID); err != nil {
+		return false, err
+	}
 	return true, nil
 }
 
@@ -527,6 +533,23 @@ func matchMapName(tx *sql.Tx, matchID int64) (string, error) {
 	return name.String, nil
 }
 
+// bumpMarkSeq records, on the mark axis (metric_mark_seq), that a write
+// reached metricID's units. It runs beside every unit-level mark, inside the
+// same transaction: the mark's own UPDATE on metric_values/metric_runs can
+// touch zero rows — a first-ever compute has no run record, an already-marked
+// record does not move — while the counter always does, and a compute's
+// stamp re-reads it before it stores (UnitStamp / unitMoved). A
+// whole-metric version bump never calls it: metrics.version already carries
+// that case. Never called for a metric that is not being marked, so an
+// unrelated metric's in-flight store is never aborted by it.
+func bumpMarkSeq(tx *sql.Tx, metricID int64) error {
+	if _, err := tx.Exec(`INSERT INTO metric_mark_seq (metric_id, seq) VALUES (?, 1)
+		 ON CONFLICT(metric_id) DO UPDATE SET seq = seq + 1`, metricID); err != nil {
+		return fmt.Errorf("couldn't record the metric's mark: %w", err)
+	}
+	return nil
+}
+
 // markMapUnitBehind stamps behind the rows and run records of one map unit of
 // metricID (the map-scoped unit: match 0, no steam id, the map's scope tag).
 func markMapUnitBehind(tx *sql.Tx, metricID int64, mapName string) error {
@@ -536,7 +559,7 @@ func markMapUnitBehind(tx *sql.Tx, metricID int64, mapName string) error {
 	if _, err := tx.Exec(`UPDATE metric_runs SET metric_version = 0 WHERE metric_id = ? AND scope_map = ?`, metricID, mapName); err != nil {
 		return fmt.Errorf("couldn't update the dependent metrics: %w", err)
 	}
-	return nil
+	return bumpMarkSeq(tx, metricID)
 }
 
 // matchDataTables are the tables a match's own rows live in, the ones a write
@@ -681,9 +704,12 @@ func markMatchMapBehind(tx *sql.Tx, matchID int64) error {
 	return nil
 }
 
-// rowQuerier is the read surface shared by *sql.DB and *sql.Tx.
+// rowQuerier is the read surface shared by *sql.DB and *sql.Tx: both the
+// write handle and an open transaction answer single-row and multi-row
+// reads, so a freshness check can run on either.
 type rowQuerier interface {
 	Query(query string, args ...any) (*sql.Rows, error)
+	QueryRow(query string, args ...any) *sql.Row
 }
 
 // playerIDsOf lists the distinct players of the given matches.

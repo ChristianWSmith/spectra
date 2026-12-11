@@ -93,6 +93,7 @@ var metricReadable = map[string]bool{
 	// voice (sidecar-only).
 	"metric_values":      false,
 	"metric_runs":        false,
+	"metric_mark_seq":    false,
 	"teams":              true,
 	"round_player_money": true,
 	"death_inventory":    true,
@@ -582,12 +583,14 @@ func (r *tableResolver) skipAlias(i int) int {
 // may not name. metric_values holds the derived rows a metric wrote, and a
 // direct SELECT reads them with no freshness check; only metric('…') reads
 // them through the freshness path. metric_runs (run records stamped with
-// versions) and metric_deps (the dependency edges) are the same kind of
-// stored state, so they are refused with the same message.
+// versions), metric_mark_seq (the mark axis a store re-reads) and metric_deps
+// (the dependency edges) are the same kind of stored state, so they are
+// refused with the same message.
 var componentStoredTables = map[string]bool{
-	"metric_values": true,
-	"metric_runs":   true,
-	"metric_deps":   true,
+	"metric_values":   true,
+	"metric_runs":     true,
+	"metric_mark_seq": true,
+	"metric_deps":     true,
 }
 
 // componentSqliteDbpage is refused as a raw-page read: it exposes the same

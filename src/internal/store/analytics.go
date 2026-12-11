@@ -1214,6 +1214,12 @@ func invalidateCareerValues(tx *sql.Tx, steamIDs []string) error {
 				AND scope_steam_id IN (`+in+`)`, ids...); err != nil {
 				return fmt.Errorf("couldn't rebuild the career: %w", err)
 			}
+			// Deleting the career's rows and runs is a mark like any other:
+			// a compute of one of these units in flight must see it before
+			// it stores (the mark axis, metric_mark_seq).
+			if err := bumpMarkSeq(tx, c.id); err != nil {
+				return err
+			}
 			continue
 		}
 		if _, err := tx.Exec(`DELETE FROM metric_values WHERE metric_id = ? AND match_id = 0`, c.id); err != nil {
@@ -1221,6 +1227,9 @@ func invalidateCareerValues(tx *sql.Tx, steamIDs []string) error {
 		}
 		if _, err := tx.Exec(`DELETE FROM metric_runs WHERE metric_id = ? AND match_id = 0`, c.id); err != nil {
 			return fmt.Errorf("couldn't rebuild the career: %w", err)
+		}
+		if err := bumpMarkSeq(tx, c.id); err != nil {
+			return err
 		}
 	}
 	return nil

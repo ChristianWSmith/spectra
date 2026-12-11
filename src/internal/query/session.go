@@ -145,9 +145,10 @@ func (s *Session) ComponentRead(sqlText string) models.QueryResult {
 // (sidebar, completions). They stay refused by the console gate; a metric's
 // values are read through metric('name').
 var consoleHiddenTables = map[string]bool{
-	"metric_values": true,
-	"metric_deps":   true,
-	"metric_runs":   true,
+	"metric_values":   true,
+	"metric_deps":     true,
+	"metric_runs":     true,
+	"metric_mark_seq": true,
 }
 
 // hideConsoleTables drops consoleHiddenTables from a schema listing.

@@ -107,7 +107,7 @@ func TestSessionRunHappyPath(t *testing.T) {
 func TestSessionRefusesMetricStoredTables(t *testing.T) {
 	st := seededStore(t)
 	s := query.New(st)
-	for _, table := range []string{"metric_values", "metric_runs", "metric_deps"} {
+	for _, table := range []string{"metric_values", "metric_runs", "metric_deps", "metric_mark_seq"} {
 		for _, q := range []string{
 			`SELECT COUNT(*) FROM ` + table,
 			`SELECT * FROM "` + table + `"`,
@@ -322,7 +322,8 @@ func TestSessionRowCap(t *testing.T) {
 
 // TestSessionSchema: notes on known tables/columns, "" fallbacks.
 // TestSessionSchemaHidesMetricStoredTables: the console's listing omits the
-// three stored-value tables; facts and the metric catalogue stay listed.
+// the stored-value tables (metric values, runs, dependencies, the mark
+// axis); facts and the metric catalogue stay listed.
 func TestSessionSchemaHidesMetricStoredTables(t *testing.T) {
 	st := seededStore(t)
 	tables, err := query.New(st).Schema()
@@ -333,7 +334,7 @@ func TestSessionSchemaHidesMetricStoredTables(t *testing.T) {
 	for _, tb := range tables {
 		seen[tb.Name] = true
 	}
-	for _, hidden := range []string{"metric_values", "metric_runs", "metric_deps"} {
+	for _, hidden := range []string{"metric_values", "metric_runs", "metric_deps", "metric_mark_seq"} {
 		if seen[hidden] {
 			t.Errorf("console schema lists %s; want it hidden", hidden)
 		}

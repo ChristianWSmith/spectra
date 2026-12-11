@@ -529,8 +529,10 @@ func (g *ReadGate) computeUnit(rc *readRun, p *unitPlan, sc store.RawScope, key 
 		return nil
 	}
 	// Stamp the unit just before its statement runs: from here to the store
-	// the statement runs on the read-only connection, so writes commit// freely, and RunRaw skips the store when this stamp has moved (a mark
-	// that landed would otherwise be overwritten by the store).
+	// the statement runs on the read-only connection, so writes commit
+	// freely, and the store skips the write when this stamp has moved (a
+	// mark that landed would otherwise be overwritten by the store) — the
+	// moved check runs inside the store's own transaction.
 	stamp, err := g.st.StampUnit(p.row.ID, sc)
 	if err != nil {
 		f.err = err
