@@ -1297,7 +1297,11 @@ export const EXPECTED = {
   // had lagged the driver — with the two new section-I checks: the card whose FIRST zone read
   // FAILED (no meta held, so the delivery guard sees no change) still re-runs its open list on
   // the next change, over the held-meta path the existing pin keeps covering.
-  'match-heatmaps.dom.mjs': 55,
+  // match-heatmaps 55 → 59 (2026-12-11, the pack reload on an extraction announcement): +4 —
+  // section J mounts the card over a map pack and counts meta.json reads: one on mount, NONE
+  // for a zone-set change (it cannot write the pack files — the no-event control), exactly one
+  // per assets announcement, and a second announcement reloading it again.
+  'match-heatmaps.dom.mjs': 59,
   'match-panels.dom.mjs': 257, // 40 → 257 (2026-12-11, floor re-pin)
   'match-rounds.dom.mjs': 36,
   'match-tabs.dom.mjs': 47, // 17 → 47 (2026-12-11, floor re-pin; +2 the Overview frame-chrome pins)
@@ -1394,7 +1398,14 @@ export const EXPECTED = {
   // standing) while an extraction still does, and AW pins a floor read superseded
   // mid-flight leaving the drawn zone unseeded instead of seeding it from the retired
   // document (the control re-reads and seeds from the post-change one).
-  'zone-sets.dom.mjs': 274,
+  // 274 → 276 (2026-12-11, the floor document is read per draw): +2 — the floor CACHE was
+  // removed (its sources are announced inconsistently: the background floor scan writes
+  // floor_spots with no event of its own, and the library event fires BEFORE the scan's
+  // writes), so AL became "every drawn zone reads the floor document fresh": it gained the
+  // no-event second draw (the check that fails if a per-map cache is restored) and its
+  // unchanged-document control, and lost nothing — the two draws-with-an-event checks it
+  // already had are still there.
+  'zone-sets.dom.mjs': 276,
   // zones-panels: the three Zones panels' coherence rule — a zone-set write landing while
   // a panel is mounted re-reads BOTH the set (labels) and the stored values (cells keyed by
   // the set's zone_key positions), the first delivery and a map change never trigger a
@@ -1434,7 +1445,12 @@ export const EXPECTED = {
   // therefore on both) and section H pins the flip: the radar narrows to the live floor's
   // zones, the list follows it exactly with the figures, the other panels keep their own
   // floor's list, the flip reads nothing, and the list round-trips back to the whole set.
-  'zones-panels.dom.mjs': 52,
+  // zones-panels 52 → 56 (2026-12-11, the radar pack reloads on an extraction announcement):
+  // +4 — section I counts meta.json reads over the three mounted radars: the control
+  // population, NONE for a zone-set change (it cannot write the pack files — the no-event
+  // control), exactly one per radar on an assets announcement, and a second announcement
+  // reloading them again.
+  'zones-panels.dom.mjs': 56,
 };
 
 // Checks = the drivers' `  ok` / `  FAIL` line protocol plus node:test

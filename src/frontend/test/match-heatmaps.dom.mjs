@@ -160,6 +160,17 @@ const recordList = (scope, args) => {
 };
 export const getCareerHeatmapEvents = (...args) => recordList('career', args);
 export const getMapHeatmapEvents = (...args) => recordList('map', args);
+// onAssetsChanged is a real registry (the shape services.js keeps): HeatmapCard re-loads
+// its map pack on the extraction announcement, and the driver fires it through
+// globalThis.__assets.
+globalThis.__assets = globalThis.__assets || [];
+export const onAssetsChanged = (cb) => {
+  globalThis.__assets.push(cb);
+  return () => {
+    const i = globalThis.__assets.indexOf(cb);
+    if (i >= 0) globalThis.__assets.splice(i, 1);
+  };
+};
 export const subscribeJobProgress = () => () => {};
 export const subscribeMetricProgress = () => () => {};
 export const onMetricDone = () => () => {};
@@ -774,6 +785,91 @@ console.log('I. a zone-set change re-runs the open region list exactly once; a c
   globalThis.fetch = realFetch;
   globalThis.Image = realImage;
   dom.window.HTMLCanvasElement.prototype.getBoundingClientRect = realRect;
+}
+
+// --- J. an assets announcement re-loads the card's map pack --------------------------
+// The pack effect read `map` alone, so a card opened while "Read CS2 data" was still
+// running loaded whatever the pack files said AT THAT MOMENT — the pre-promote meta.json,
+// or nothing at all (both sources 404 → the "map not found" note) — and kept it for the
+// rest of the visit, while the active-zone labels beside it refreshed normally. The pack
+// files are written by the extractor and announced through onAssetsChanged, so that is
+// the event the effect must re-run on (HeatmapCard's packTick). The mechanical read is
+// the meta.json round: one per announcement, none for an event that cannot write the
+// pack (the no-event control).
+console.log("J. an assets announcement reloads the card's pack exactly once");
+{
+  const fireAssets = () => {
+    for (const cb of [...(globalThis.__assets || [])]) {
+      try {
+        cb();
+      } catch (e) {
+        errors.push(e);
+      }
+    }
+  };
+  const META = {
+    radar: { file: 'radar.png', width: 1024, height: 1024 },
+    transform: { pos_x: -1000, pos_y: 1000, scale: 2 },
+  };
+  let metaReads = 0;
+  const realFetch = globalThis.fetch;
+  const realImage = globalThis.Image;
+  // The layer decodes the radar image: no image decoder under jsdom here, so a fake resolves at once.
+  globalThis.Image = class {
+    set src(v) {
+      this._src = v;
+    }
+    get src() {
+      return this._src;
+    }
+    decode() {
+      return Promise.resolve(this);
+    }
+  };
+  globalThis.fetch = async (url) => {
+    if (String(url).endsWith('/meta.json') && String(url).includes('/zonefixture/')) {
+      metaReads++;
+      return { ok: true, json: async () => META };
+    }
+    return { ok: false };
+  };
+  viewstate.resetViewState();
+  const target = document.createElement('div');
+  document.body.appendChild(target);
+  const spectra = Object.freeze({
+    navigate: () => {},
+    track: (p) => p,
+    report: (e) => errors.push(e),
+    readMetrics: async (names) => new Map(names.map((n) => [n, { state: 'fresh', error: '', doc: '', rows: [] }])),
+    stateful,
+  });
+  const app = mount(HarnessList, {
+    target,
+    props: { spectra, registryKey: 'heat-assets', generate: async () => GRID, listScope: null },
+  });
+  const settle = async (n = 15) => {
+    for (let i = 0; i < n; i++) {
+      await sleep(10);
+      flushSync();
+    }
+  };
+  await settle();
+  check('the card loads its pack once on mount', metaReads === 1, `reads=${metaReads}`);
+  // No-event control: a zone-set change reaches this card (it re-reads the active set)
+  // but cannot write the pack files, so it reloads nothing.
+  for (const cb of [...(globalThis.__ev['spectra:zone-sets-changed'] || [])]) cb({});
+  await settle();
+  check('a zone-set change reloads no pack', metaReads === 1, `reads=${metaReads}`);
+  fireAssets();
+  await settle();
+  check('an assets announcement reloads the pack exactly once', metaReads === 2, `reads=${metaReads}`);
+  fireAssets();
+  await settle();
+  check('a second assets announcement reloads it again', metaReads === 3, `reads=${metaReads}`);
+  unmount(app);
+  target.remove();
+  globalThis.fetch = realFetch;
+  globalThis.Image = realImage;
 }
 
 viewstate.resetViewState();

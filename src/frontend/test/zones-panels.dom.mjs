@@ -119,6 +119,17 @@ export const onEvent = (name, cb) => {
   };
 };
 export const errText = (e) => (e == null ? 'unknown error' : String((e && e.message) || e));
+// onAssetsChanged is a real registry (the same shape services.js keeps): ZonesRadar
+// re-loads its map pack on the extraction announcement, and the driver fires the
+// announcement through globalThis.__assetsListeners.
+export const onAssetsChanged = (cb) => {
+  const l = (globalThis.__assetsListeners = globalThis.__assetsListeners || []);
+  l.push(cb);
+  return () => {
+    const i = l.indexOf(cb);
+    if (i >= 0) l.splice(i, 1);
+  };
+};
 `;
 writeFileSync(
   join(dir, 'services.js'),
@@ -248,9 +259,12 @@ const spectra = Object.freeze({
 // The pack fetch (mapxform.loadMapPack) is stubbed: a two-floor pack with a transform and
 // no radar art, so the radar mounts with a place to put the zones (the stage colour, no
 // image jsdom could not decode anyway) and the FLOOR selector shows — geometry the draw
-// below can be asserted against, with no network.
-globalThis.fetch = async (url) =>
-  String(url).includes('de_mirage/meta.json')
+// below can be asserted against, with no network. Every meta.json read is counted: the
+// pack is the one thing an extraction announcement must re-load (section I).
+globalThis.__metaReads = 0;
+globalThis.fetch = async (url) => {
+  if (String(url).includes('meta.json')) globalThis.__metaReads++;
+  return String(url).includes('de_mirage/meta.json')
     ? {
         ok: true,
         json: async () => ({
@@ -262,6 +276,7 @@ globalThis.fetch = async (url) =>
         }),
       }
     : { ok: false, json: async () => null };
+};
 
 // The radar draws through this recording context: each clearRect starts a frame and every
 // fillText in it is a drawn label — the zone's name, then its "<kind>: <figure>" line. A
@@ -674,6 +689,56 @@ console.log('H. the radar draws each zone with its figure, and each surface read
   check('the picked player\'s figure replaces the aggregate figure, in the list and on the radar',
     rowsIn('.match-zones')[0][1] === '351' && drawn().includes('Presence: 351'),
     `${JSON.stringify(rowsIn('.match-zones'))} drawn=${JSON.stringify(drawn())}`);
+}
+
+// --- I. an extraction announcement re-loads each mounted radar's pack -----------------
+// The pack effect read `map` alone, so a radar opened while "Read CS2 data" was still
+// running loaded whatever the pack files said AT THAT MOMENT — the pre-promote meta.json,
+// or nothing at all (both sources 404 → the "map not found" note) — and kept it for the
+// rest of the visit, while the active-zone labels beside it refreshed normally. The pack
+// files are written by the extractor and announced through onAssetsChanged, so that is
+// the event the effect must re-run on (ZonesRadar's packTick). The mechanical read is the
+// meta.json round: one per mounted radar per announcement, and NONE for an event that
+// cannot write the pack (the no-event control).
+console.log('I. an assets announcement reloads every mounted radar pack exactly once');
+{
+  const fireAssets = () => {
+    for (const cb of [...(globalThis.__assetsListeners || [])]) {
+      try {
+        cb();
+      } catch (e) {
+        errors.push(e);
+      }
+    }
+  };
+  const metaReads = () => globalThis.__metaReads;
+  const radars = target.querySelectorAll('.zr').length;
+  const before = metaReads();
+  check(
+    'three radars are mounted with a pack loaded (the control population)',
+    radars === 3 && before >= radars,
+    `radars=${radars} reads=${before}`,
+  );
+  // No-event control: a zone-set change reaches these panels (they re-read their set and
+  // values) but cannot write the pack files, so it reloads nothing.
+  fireZoneSetsChanged();
+  await settle();
+  check('a zone-set change reloads no pack', metaReads() === before, `reads ${before} -> ${metaReads()}`);
+  fireAssets();
+  await settle();
+  check(
+    'an assets announcement reloads each mounted pack exactly once',
+    metaReads() === before + radars,
+    `reads ${before} -> ${metaReads()} for ${radars} radars`,
+  );
+  const after = metaReads();
+  fireAssets();
+  await settle();
+  check(
+    'a second announcement reloads them again (nothing is remembered across events)',
+    metaReads() === after + radars,
+    `reads ${after} -> ${metaReads()}`,
+  );
 }
 
 unmount(app);

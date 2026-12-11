@@ -28,6 +28,7 @@
   import { heatKindLabel } from '../heatkinds.js';
   import { colorblindOn } from '../chartcolors.svelte.js';
   import { whileCurrent } from '../current.js';
+  import { onAssetsChanged } from '../services.js';
   import { seed, remember } from '../viewstate.svelte.js';
   import { fitRadar } from '../fitradar.js';
   import { loadMapPack } from './mapxform.js';
@@ -70,12 +71,26 @@
 
   // The pack: radar art, the shared transform and the per-floor panels
   // (lib/components/mapxform.js — THE pack→transform reader). Loaded once per
-  // map, superseded by a later map through whileCurrent.
+  // map, superseded by a later map through whileCurrent — and re-loaded on
+  // every finished CS2 extraction (packTick, below): the pack files are
+  // written by the in-app extractor and announced through onAssetsChanged, so
+  // that is the one event that can CREATE a pack (both meta.json sources 404
+  // before it — every map outside the bundled ones) or MOVE its transform,
+  // radar size or layers. A panel opened while "Read CS2 data" was still
+  // running used to keep whatever it had loaded then — the pre-promote
+  // meta.json or the 404 behind the "map not found" note — for the rest of the
+  // visit, while the active-zone labels beside it refreshed normally.
   let pack = $state(null);
   let packTried = $state(false);
+  let packTick = $state(0);
+  $effect(() => {
+    const off = onAssetsChanged(() => packTick++);
+    return () => off?.();
+  });
   $effect(() =>
     whileCurrent((isCurrent) => {
       const m = map;
+      void packTick;
       pack = null;
       packTried = false;
       if (!m) return;

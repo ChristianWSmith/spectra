@@ -274,34 +274,33 @@
     return `width:${Math.floor(view.width * s)}px;height:${Math.floor(view.height * s)}px`;
   });
 
-  // Floors: the map's learned floor document, fetched once per map — until a library,
-  // assets or zone-set change drops it (refresh below): the served document grows as the
-  // floor scan learns more spots, so a cached one goes stale under the pane.
-  let floorDoc = null;
-  let floorDocMap = '';
-  // Bumped beside the drop in refresh(): a read already in flight when the change lands
-  // resolves with the document served BEFORE it, so its continuation must not put that
-  // document back as the cache — it would then read as fresh until some other event fired
-  // (the same symptom the drop exists to prevent, inside the read's own window).
+  // Floors: the map's learned floor document, read FRESH for every drawn zone —
+  // deliberately NOT cached across draws (the zones audit's floor-document finding,
+  // 2026-12-11). The document
+  // is rebuilt from TWO sources: the <map>.floors file AND the floor_spots rows the
+  // background floor scan keeps writing. Only the file's writer announces: extraction
+  // fires onAssetsChanged. The scan's writes are announced by NOTHING — the import kicks
+  // the scan and emits spectra:library-changed BEFORE it (for a multi-match import the
+  // scan waits until imports are idle, so its writes land strictly after the final
+  // library event), the boot pass fires no event at all, and the post-extraction kick
+  // fires none either. A cache dropped on an event therefore still served a MID-SCAN
+  // document — for the rest of the visit, until some unrelated event happened to drop it
+  // — and a zone drawn in that window STORED the wrong default heights (they persist
+  // until edited). One cheap local GET per drawn zone (floorsFor's only caller is
+  // seedHeights) reads the post-change document by construction, so the whole class —
+  // unannounced writers, invalidate-before-write ordering — disappears instead of being
+  // chased writer by writer.
+  //
+  // floorGen stays, but ONLY as the in-flight supersession guard seedHeights re-checks
+  // after its read (see below): a change landing inside a GET still retires the document
+  // that GET was served, and heights seeded from it would be stored by the next save.
   let floorGen = 0;
-  async function floorsFor(m) {
-    const gen = floorGen;
-    if (floorDocMap !== m) {
-      const doc = await fetchFloorPayload(m);
-      // A null payload is a FAILED read (fetchFloorPayload is fail-soft), not a document:
-      // caching it would mark the failure fresh — no retry until an unrelated event, and
-      // seedHeights would compute floorCandidates(null) → no bounds, silently. Leave the
-      // map uncached so the next draw reads again. A real document from an unchanged
-      // generation becomes the cache; a superseded one is still handed to THIS seed (its
-      // read answered), and seedHeights' own floorGen re-check after its await decides
-      // whether that document may seed at all.
-      if (doc && gen === floorGen) {
-        floorDoc = doc;
-        floorDocMap = m;
-      }
-      return doc;
-    }
-    return floorDoc;
+  // One read, never stored. A null payload is a FAILED read (fetchFloorPayload is
+  // fail-soft): seedHeights computes floorCandidates(null) → no bounds, so the zone
+  // stays unseeded and the next draw simply reads again — a failure is never remembered
+  // as a document, which is exactly what a cache would have had to be taught not to do.
+  function floorsFor(m) {
+    return fetchFloorPayload(m);
   }
 
   // The selected zone (null when none), and the span of its game hull (null for a drawn outline).
@@ -798,12 +797,12 @@
     const doc = await floorsFor(map);
     if (band !== bandBefore) return;
     // A change landing inside the read retires the document it was served (the library
-    // and assets listeners below bump floorGen with the floor drop): the doc still
-    // answers this seed, but its floors may predate the scan the change ran, and heights
-    // seeded from them would be STORED by the next save — not eventual, they persist
-    // until edited. Bail the way the band guard above bails: the zone stays unseeded, and
-    // the next draw re-reads (the retired document never became the cache). One check,
-    // no loop.
+    // and assets listeners below bump floorGen whenever the document can change): the
+    // doc still answers this seed, but its floors may predate the scan the change ran,
+    // and heights seeded from them would be STORED by the next save — not eventual, they
+    // persist until edited. Bail the way the band guard above bails: the zone stays
+    // unseeded, and the next draw reads the document the change left behind (nothing is
+    // cached, so that read happens by construction). One check, no loop.
     if (floorGen !== genBefore) return;
     const cands = centre ? floorLabels(floorCandidates(doc, centre, FLOOR_SEARCH_RADIUS)) : [];
     const floor = seedFloor(cands, bandBefore);
@@ -1088,25 +1087,25 @@
   // left exactly as it is, so the Saved notice and the selection stand.
   $effect(() => {
     loadMaps();
-    // Shared by every event: the maps and sets re-read, and the cached floor document
-    // drops — its source grows under this pane (an import runs the background floor
-    // scan, which adds learned spots; an extraction's geometry job rewrites
-    // <map>.floors), while this pane stays mounted while hidden, so a zone drawn after
-    // the change seeds from the floors learned since, not from the document read before
-    // it.
+    // Shared by every event: the maps and sets re-read. There is no cached floor
+    // document to drop here any more, and the comment that used to justify dropping it
+    // was causally wrong: it credited the library event with covering the floor scan's
+    // growth, but the import emits spectra:library-changed BEFORE it kicks the scan —
+    // for a multi-match import the scan waits until imports are idle, so its floor_spots
+    // writes land strictly AFTER the final library event (and the boot pass and the
+    // post-extraction kick announce nothing at all). A cache dropped here therefore
+    // served a mid-scan document for the rest of the visit; floorsFor reads per draw
+    // instead, so every draw sees the post-change document by construction.
     const refresh = () => {
       libraryTick++;
-      floorDoc = null;
-      floorDocMap = '';
       loadMaps();
     };
-    // floorGen is the drop's guard for a read already IN FLIGHT: floorsFor must not
-    // re-cache, and seedHeights must not seed from, the document the event retired. It
-    // bumps only where the document can actually change — the library (the import's
-    // floor scan) and an extraction (the geometry job writes <map>.floors). A zone-set
-    // write changes neither the pack nor the floor document, so it drops the cache
-    // without retiring anything: a bump there would call a still-current document
-    // retired and kill the seed of a draw whose floor read races this pane's own save
+    // floorGen is NOT a cache drop (there is no cache): it is the in-flight
+    // supersession guard seedHeights re-checks after its floor read. It bumps only
+    // where the document can actually change — the library (the import's floor scan)
+    // and an extraction (the geometry job rewrites <map>.floors). A zone-set write
+    // changes neither, so it must not bump: a bump there would retire a still-current
+    // document and kill the seed of a draw whose floor read races this pane's own save
     // announcement (AF pins that the seed lands).
     const refreshFloors = () => {
       floorGen++;
