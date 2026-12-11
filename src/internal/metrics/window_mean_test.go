@@ -114,6 +114,9 @@ func TestWindowMeanKnownAnswer(t *testing.T) {
 		insertMatch(int64(300-i), patch, i)
 	}
 	seed("match_adr", func(i int) int64 { return int64(300 - i) }, plain)
+	// Every match above is a completed one (the analyze stage's stamp), so
+	// the analysis-dependent cells below read fresh instead of behind.
+	stampReadyAnalyzed(t, st, db)
 
 	def, err := st.GetMetricByName("career_profile_window_mean_20")
 	if err != nil {

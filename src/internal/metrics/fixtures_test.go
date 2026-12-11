@@ -12,6 +12,49 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
+// stampReadyAnalyzed is the analyze stage's stamp for fixtures that seed
+// matches with raw SQL: a production import stamps analyzed_rule_version on
+// every match before it flips it to ready, and every analysis-dependent
+// freshness read (metricValueFreshCond, UnitFresh, AnalysisPending) gates on
+// it — a fixture that leaves the column at 0/never reads every
+// analysis-dependent match metric behind. Call it AFTER the seed inserts.
+func stampReadyAnalyzed(t *testing.T, st *store.Store, db *sql.DB) {
+	t.Helper()
+	cfg, err := st.GetConfig()
+	if err != nil {
+		t.Fatalf("GetConfig: %v", err)
+	}
+	if _, err := db.Exec(`UPDATE matches SET analyzed_rule_version = ? WHERE status = 'ready'`,
+		cfg.RuleVersion); err != nil {
+		t.Fatalf("stamp analyzed matches: %v", err)
+	}
+}
+
+// stampSeededMatches is stampReadyAnalyzed for a fixture that seeds matches
+// through a seed path (its own short-lived connection, the way the seeder
+// writes): call it after the seed, before the fixture returns.
+func stampSeededMatches(t *testing.T, st *store.Store, path string) {
+	t.Helper()
+	db, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		t.Fatalf("open seed conn: %v", err)
+	}
+	defer func() { _ = db.Close() }()
+	stampReadyAnalyzed(t, st, db)
+}
+
+// stampMatchAnalyzed stamps ONE fixture match the way the analyze stage does.
+func stampMatchAnalyzed(t *testing.T, st *store.Store, matchID int64) {
+	t.Helper()
+	cfg, err := st.GetConfig()
+	if err != nil {
+		t.Fatalf("GetConfig: %v", err)
+	}
+	if err := st.SetMatchRuleVersion(matchID, cfg.RuleVersion); err != nil {
+		t.Fatalf("SetMatchRuleVersion: %v", err)
+	}
+}
+
 // seededStore opens a file-backed store and loads the synthetic corpus
 // (golden library fixture): a second short-lived write connection
 // next to the store handle — WAL tolerates it. The metrics fixture,
@@ -40,6 +83,16 @@ func seededStoreWith(t *testing.T, extra string) *store.Store {
 	}
 	if err := LoadSeed(db); err != nil {
 		t.Fatalf("LoadSeed: %v", err)
+	}
+	// The corpus is a library of COMPLETED matches: the analyze stage stamps
+	// analyzed_rule_version on every one of them (the seed SQL predates the
+	// column), and every analysis-dependent freshness read gates on it. The
+	// config row is insert-on-miss (GetConfig), so fall back to the default
+	// generation the same way the store's own predicate does.
+	if _, err := db.Exec(`UPDATE matches SET analyzed_rule_version =
+		COALESCE((SELECT rule_version FROM analysis_config WHERE id = 1), ?)`,
+		store.DefaultConfig.RuleVersion); err != nil {
+		t.Fatalf("stamp seed analysis rule: %v", err)
 	}
 	if extra != "" {
 		if _, err := db.Exec(extra); err != nil {

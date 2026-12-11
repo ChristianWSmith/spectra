@@ -48,10 +48,28 @@ func seedReadyMatch(t *testing.T, s *Store, sha string) int64 {
 	if err != nil {
 		t.Fatalf("CreateMatchRow: %v", err)
 	}
+	stampAnalyzedRuleVersion(t, s, id)
 	if err := s.SetMatchStatus(id, models.StatusReady, ""); err != nil {
 		t.Fatalf("SetMatchStatus: %v", err)
 	}
 	return id
+}
+
+// stampAnalyzedRuleVersion stands in for the analyze stage, which stamps a
+// match's analysis rule version (analytics.Compute → SetMatchRuleVersion)
+// before the import flips it to ready: a ready match in production has been
+// analyzed under SOME rule version, so a fixture that only flips the status
+// would leave 0/never — which every analysis-dependent freshness read
+// (metricValueFreshCond, UnitFresh, AnalysisPending) treats as behind.
+func stampAnalyzedRuleVersion(t *testing.T, s *Store, matchID int64) {
+	t.Helper()
+	cfg, err := s.GetConfig()
+	if err != nil {
+		t.Fatalf("GetConfig: %v", err)
+	}
+	if err := s.SetMatchRuleVersion(matchID, cfg.RuleVersion); err != nil {
+		t.Fatalf("SetMatchRuleVersion: %v", err)
+	}
 }
 
 // coverageOf returns the single metric's coverage row.

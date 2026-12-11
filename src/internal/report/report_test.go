@@ -100,6 +100,16 @@ func seedMatch(t *testing.T, st *store.Store) int64 {
 	if err := st.SaveExtracted(id, em); err != nil {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
+	// The import pipeline analyzes a match (which stamps its analysis rule
+	// version) and only then marks it ready; the fixture stands in for that
+	// stage, or every analysis-dependent freshness read sees 0/never behind.
+	cfg, err := st.GetConfig()
+	if err != nil {
+		t.Fatalf("GetConfig: %v", err)
+	}
+	if err := st.SetMatchRuleVersion(id, cfg.RuleVersion); err != nil {
+		t.Fatalf("SetMatchRuleVersion: %v", err)
+	}
 	// The import pipeline marks a match ready after its analyze stage; the sweep counts only ready matches.
 	if err := st.SetMatchStatus(id, models.StatusReady, ""); err != nil {
 		t.Fatalf("SetMatchStatus: %v", err)

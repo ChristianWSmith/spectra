@@ -151,14 +151,20 @@ func tradeRuleCfg(distance int) Config {
 // through the production run first.
 func TestTradeKillShareDistinctAtMostOne(t *testing.T) {
 	st, id := seedTradeRule(t)
-	if err := Compute(st, id, tradeRuleCfg(1000)); err != nil {
-		t.Fatalf("Compute: %v", err)
-	}
-	ctx := context.Background()
 	cfg, err := st.GetConfig()
 	if err != nil {
 		t.Fatalf("GetConfig: %v", err)
 	}
+	// The analysis must run at the store's LIVE generation: a match stamped
+	// below it reads its analysis as still pending, and every
+	// analysis-dependent match row (the metric() input below included) reads
+	// behind instead of fresh.
+	runCfg := tradeRuleCfg(1000)
+	runCfg.RuleVersion = cfg.RuleVersion
+	if err := Compute(st, id, runCfg); err != nil {
+		t.Fatalf("Compute: %v", err)
+	}
+	ctx := context.Background()
 	km, err := st.GetMetricByName("match_kills")
 	if err != nil {
 		t.Fatalf("GetMetricByName(match_kills): %v", err)

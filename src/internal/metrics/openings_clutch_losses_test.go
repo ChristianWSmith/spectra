@@ -115,6 +115,7 @@ func openingFixtureStore(t *testing.T) *store.Store {
 		_ = st.Close()
 	})
 	seedOpeningFixture(t, path)
+	stampSeededMatches(t, st, path)
 	return st
 }
 

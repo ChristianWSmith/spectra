@@ -1829,6 +1829,10 @@ export function extractAll(cs2Dir) {
           // extraction's: the batch runs in the background either way
           // (per-match analysis-done events drive the UI), so a rejection
           // here is logged, never surfaced through the run's result.
+          // There is NO in-session recovery for that rejection: nothing else
+          // kicks the batch (SetAnalysisConfig no-ops on unchanged values and
+          // there is no standalone re-run control), so a rejected kick leaves
+          // the matches behind until the next launch's startup reconciliation.
           recomputeAll().catch((e) => console.error('recompute after extraction failed', e));
         }
         return r;

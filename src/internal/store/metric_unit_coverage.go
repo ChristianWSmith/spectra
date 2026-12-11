@@ -71,7 +71,10 @@ func classifyBinds(expr string) bindShape {
 // unit the shape expects has no fresh run record (every ready match for a
 // match shape, every ready human for a steam shape, every ready round for a
 // round shape, the library-wide unit otherwise). rule is the already-adjusted
-// rule version.
+// rule version. The two match-bound shapes (round, match) also spell the
+// analysis axis — their units ARE matches; the steam, map and library shapes
+// carry no single match, exactly as metricValueFreshCond passes for
+// match_id 0 rows.
 func (s *Store) libraryMissing(shape bindShape, metricID int64, version, rule int) (bool, error) {
 	const fresh = `r.metric_version >= ? AND r.rule_version >= ?`
 	var unitsMissing string
@@ -85,7 +88,7 @@ func (s *Store) libraryMissing(shape bindShape, metricID int64, version, rule in
 		unitsMissing = `EXISTS (SELECT 1 FROM rounds rd JOIN matches mt ON mt.id = rd.match_id
 			WHERE mt.status = 'ready'
 			AND NOT EXISTS (SELECT 1 FROM metric_runs r WHERE r.metric_id = ? AND r.match_id = rd.match_id
-				AND r.scope_steam_id = '' AND r.scope_round = rd.number AND ` + fresh + `))`
+				AND r.scope_steam_id = '' AND r.scope_round = rd.number AND ` + fresh + analysisAxisClause + `))`
 	case bindMap:
 		unitsMissing = `EXISTS (SELECT 1 FROM matches mt WHERE mt.status = 'ready' AND ` + officialMapSQL + `
 			AND NOT EXISTS (SELECT 1 FROM metric_runs r WHERE r.metric_id = ? AND r.match_id = 0
@@ -93,7 +96,7 @@ func (s *Store) libraryMissing(shape bindShape, metricID int64, version, rule in
 	case bindMatch:
 		unitsMissing = `EXISTS (SELECT 1 FROM matches mt WHERE mt.status = 'ready'
 			AND NOT EXISTS (SELECT 1 FROM metric_runs r WHERE r.metric_id = ? AND r.match_id = mt.id
-				AND r.scope_steam_id = '' AND r.scope_round = 0 AND ` + fresh + `))`
+				AND r.scope_steam_id = '' AND r.scope_round = 0 AND ` + fresh + analysisAxisClause + `))`
 	default:
 		// The library-wide unit exists only once a ready match does: an
 		// empty library owes nothing (the same guard the profile clause
@@ -102,9 +105,16 @@ func (s *Store) libraryMissing(shape bindShape, metricID int64, version, rule in
 			AND NOT EXISTS (SELECT 1 FROM metric_runs r WHERE r.metric_id = ? AND r.match_id = 0
 			AND r.scope_steam_id = '' AND r.scope_round = 0 AND ` + fresh + `)`
 	}
+	// The two MATCH-BOUND shapes above also spell the analysis axis
+	// (analysisAxisClause), whose bind follows the freshness clause's — the
+	// other shapes carry no match and no axis, so they keep three args.
+	args := []any{metricID, version, rule}
+	if shape == bindRound || shape == bindMatch {
+		args = append(args, rule)
+	}
 	var missing int
 	if err := s.db.QueryRow(`SELECT CASE WHEN `+unitsMissing+` THEN 1 ELSE 0 END`,
-		metricID, version, rule).Scan(&missing); err != nil {
+		args...).Scan(&missing); err != nil {
 		return false, err
 	}
 	return missing != 0, nil
@@ -325,14 +335,16 @@ func (v *UnitCoverageView) ForSteam(steamID string) ([]UnitCoverage, error) {
 }
 
 // matchUnitBehind is ONE match's unit of a :match_id metric: behind iff the
-// match is ready and has no fresh run record.
+// match is ready and has no fresh run record — or the match's analysis is
+// still behind the probe's rule version (analysisAxisClause, the axis
+// metricValueFreshCond spells for the same unit).
 func (s *Store) matchUnitBehind(metricID, matchID int64, version, rule int) (bool, error) {
 	var behind bool
 	if err := s.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM matches mt WHERE mt.id = ? AND mt.status = 'ready'
 		AND NOT EXISTS (SELECT 1 FROM metric_runs r WHERE r.metric_id = ? AND r.match_id = mt.id
 			AND r.scope_steam_id = '' AND r.scope_round = 0
-			AND r.metric_version >= ? AND r.rule_version >= ?))`,
-		matchID, metricID, version, rule).Scan(&behind); err != nil {
+			AND r.metric_version >= ? AND r.rule_version >= ?`+analysisAxisClause+`))`,
+		matchID, metricID, version, rule, rule).Scan(&behind); err != nil {
 		return false, fmt.Errorf("couldn't read the match's metric unit: %w", err)
 	}
 	return behind, nil

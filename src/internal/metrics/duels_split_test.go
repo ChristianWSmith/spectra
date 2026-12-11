@@ -127,6 +127,7 @@ func duelsSplitStore(t *testing.T) *store.Store {
 		_ = st.Close()
 	})
 	seedDuelsSplitFixture(t, path)
+	stampSeededMatches(t, st, path)
 	return st
 }
 

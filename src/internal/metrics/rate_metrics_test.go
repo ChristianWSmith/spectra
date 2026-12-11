@@ -239,6 +239,7 @@ func rateStore(t *testing.T) *store.Store {
 		_ = st.Close()
 	})
 	seedRateFixture(t, path)
+	stampSeededMatches(t, st, path)
 	return st
 }
 

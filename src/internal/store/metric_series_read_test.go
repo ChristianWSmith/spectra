@@ -49,6 +49,13 @@ func insertSeedMetricValue(t *testing.T, s *Store, name, steamID string, matchID
 	if err != nil {
 		t.Fatalf("GetConfig: %v", err)
 	}
+	// A row meant to read fresh also needs its match's analysis stamp at the
+	// live rule (the analyze stage writes both; see stampAnalyzedRuleVersion)
+	// — the analysis axis of the freshness test gates a match-bound row whose
+	// match still trails the live rule.
+	if matchID > 0 {
+		stampAnalyzedRuleVersion(t, s, matchID)
+	}
 	version := def.Version
 	if !fresh {
 		version = 0
