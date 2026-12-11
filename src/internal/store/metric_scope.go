@@ -89,9 +89,13 @@ func touchesAnalysis(touched string) bool {
 // analytics.rounds.go), the kill tags AND match_trade_opps (a forced
 // opportunity is a window success — owner, 2026-12-06 — so the opps count
 // moves with the window), the trade-opportunity distance reaches
-// match_trade_opps, and the buy loadouts — the definitions the four
-// team thresholds derive from (the old global eco_full_buy/eco_force pair)
-// — reach the round classes.
+// match_trade_opps AND the same radius-fed outputs the window reaches — the
+// trade kills in player_stats and the trade kill tags (the radius is the
+// other input of tradeOppCounts: both gate on cfg.TradeWindowS and
+// cfg.TradeOppDistance, per the Trade counts note in analytics compute.go,
+// so a radius change rewrites those rows on the next recompute), and the buy
+// loadouts — the definitions the four team thresholds derive from (the old
+// global eco_full_buy/eco_force pair) — reach the round classes.
 //
 // Completeness is pinned by TestAffectedRuleTablesCoversEveryRuleField: a
 // rule value this map does not reach still degrades conservatively (a value
@@ -105,7 +109,7 @@ func affectedRuleTables(oldCfg, curCfg models.AnalysisConfig, oldLoadouts, curLo
 		out = append(out, "kill_tags", "player_stats", "match_trade_opps", "player_round_stats")
 	}
 	if oldCfg.TradeOppDistance != curCfg.TradeOppDistance {
-		out = append(out, "match_trade_opps")
+		out = append(out, "kill_tags", "player_stats", "match_trade_opps")
 	}
 	if !SameLoadouts(oldLoadouts, curLoadouts) {
 		out = append(out, "round_classifications", "round_side_classes")

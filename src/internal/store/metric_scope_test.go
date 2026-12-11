@@ -83,7 +83,7 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 		live                int
 		trade, tradeDep     models.MetricRow
 		eco, facts, distOne models.MetricRow
-		rounds              models.MetricRow
+		rounds, tags        models.MetricRow
 		matchID             int64
 	}
 	build := func(t *testing.T) fixture {
@@ -103,7 +103,10 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 		// traded and kast are folded from the trade window (analytics.rounds.go),
 		// so a window edit reaches this table too.
 		f.rounds = touchedMetric(t, s, "kast_rate", "match", rawCountSQL("player_round_stats", "match"), []string{"player_round_stats", "players"})
-		for _, m := range []models.MetricRow{f.trade, f.tradeDep, f.eco, f.facts, f.distOne, f.rounds} {
+		// the trade kill tags are appended from tradeOppCounts (kill_tags.go),
+		// so both trade inputs — window and radius — reach them.
+		f.tags = touchedMetric(t, s, "trade_tag_count", "match", rawCountSQL("kill_tags", "match"), []string{"kill_tags"})
+		for _, m := range []models.MetricRow{f.trade, f.tradeDep, f.eco, f.facts, f.distOne, f.rounds, f.tags} {
 			insertFreshMatchRow(t, s, m, f.matchID, f.live)
 		}
 		return f
@@ -145,6 +148,8 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 			// player_round_stats.traded/.kast are folded from the window
 			// (analytics.rounds.go), so its metrics read behind too.
 			{f.rounds, true},
+			// the trade kill tags ride the window half of tradeOppCounts too.
+			{f.tags, true},
 			{f.eco, false}, {f.facts, false}, // nothing else moves
 		} {
 			if c := coverageOf(t, f.s, tc.m.ID, next); c.Behind != tc.behind {
@@ -167,6 +172,7 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 		}{
 			{f.eco, true}, {f.trade, false}, {f.tradeDep, false}, {f.facts, false}, {f.distOne, false},
 			{f.rounds, false}, // the window-derived columns do not move with the loadouts
+			{f.tags, false},   // nor do the kill tags
 		} {
 			if c := coverageOf(t, f.s, tc.m.ID, next); c.Behind != tc.behind {
 				t.Errorf("%s behind = %v, want %v (%+v)", tc.m.Name, c.Behind, tc.behind, c)
@@ -174,7 +180,19 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 		}
 	})
 
-	t.Run("trade-opportunity distance reaches match_trade_opps only", func(t *testing.T) {
+	// This assertion CHANGED: it used to pin {f.trade, false} — an earlier
+	// audit claimed trade tags are radius-invariant (the forced-opportunity
+	// pass would cover a radius edit), and this subtest pinned that claim as
+	// "match_trade_opps only". The claim is wrong: the radius is the second
+	// input of tradeOppCounts (tradeopps.go), whose credited opportunities
+	// feed BOTH player_stats.trade_kills and the appended trade kill tags,
+	// and analytics compute.go's Trade counts note says so outright — "Both
+	// gate on the trade window and, for the radius-model half, the
+	// opportunity radius (cfg.TradeWindowS, cfg.TradeOppDistance), so a
+	// change to either bumps rule_version → RecomputeAll rewrites these
+	// rows." Under-marking serves stale numbers as fresh; over-marking only
+	// costs a recompute of a few metrics that produce identical values.
+	t.Run("trade-opportunity distance reaches match_trade_opps, player_stats and kill_tags", func(t *testing.T) {
 		f := build(t)
 		edit(t, f, func(c *models.AnalysisConfig, _ *models.BuyLoadouts) { c.TradeOppDistance += 100 })
 		next := f.live + 1
@@ -182,8 +200,11 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 			m      models.MetricRow
 			behind bool
 		}{
-			{f.distOne, true}, {f.trade, false}, {f.tradeDep, false}, {f.eco, false}, {f.facts, false},
-			{f.rounds, false},
+			{f.distOne, true},
+			{f.trade, true}, {f.tradeDep, true}, // the radius feeds trade_kills (and its dependent)
+			{f.tags, true}, // and the trade kill tags appended from the same rows
+			{f.eco, false}, {f.facts, false},
+			{f.rounds, false}, // the window-derived columns do not move with the radius
 		} {
 			if c := coverageOf(t, f.s, tc.m.ID, next); c.Behind != tc.behind {
 				t.Errorf("%s behind = %v, want %v (%+v)", tc.m.Name, c.Behind, tc.behind, c)
@@ -235,6 +256,68 @@ func TestAffectedRuleTablesCoversEveryRuleField(t *testing.T) {
 	changedLoad.Force.T = append(changedLoad.Force.T, models.LoadoutItem{ID: "AWP", Qty: 1})
 	if got := affectedRuleTables(base, base, models.DefaultBuyLoadouts(), changedLoad); len(got) == 0 {
 		t.Errorf("a buy-loadout change reaches no analysis table, want the round classes")
+	}
+}
+
+// TestAffectedRuleTablesBranchSets pins the EXACT table set of each branch.
+// The completeness pin above only demands ONE table per changed field — the
+// "at least one" floor that let a missing table ship (the distance branch
+// named match_trade_opps alone while the radius also feeds the trade kills
+// and the trade kill tags) — so each branch is asserted here table for
+// table: the trade window its four window-folded tables, the
+// trade-opportunity distance match_trade_opps + player_stats + kill_tags
+// (all three gate on cfg.TradeOppDistance, per the Trade counts note in
+// analytics compute.go), and the buy loadouts the round classes.
+func TestAffectedRuleTablesBranchSets(t *testing.T) {
+	base := models.AnalysisConfig{
+		TradeWindowS:     models.DefaultTradeWindowS,
+		TradeOppDistance: models.DefaultTradeOppDistance,
+		RuleVersion:      3,
+	}
+	windowed := base
+	windowed.TradeWindowS++
+	distance := base
+	distance.TradeOppDistance += 100
+	changedLoad := models.DefaultBuyLoadouts()
+	changedLoad.Force.T = append(changedLoad.Force.T, models.LoadoutItem{ID: "AWP", Qty: 1})
+	for _, tc := range []struct {
+		name string
+		got  []string
+		want []string
+	}{
+		{
+			name: "trade window",
+			got: affectedRuleTables(base, windowed,
+				models.DefaultBuyLoadouts(), models.DefaultBuyLoadouts()),
+			want: []string{"kill_tags", "player_stats", "match_trade_opps", "player_round_stats"},
+		},
+		{
+			name: "trade-opportunity distance",
+			got: affectedRuleTables(base, distance,
+				models.DefaultBuyLoadouts(), models.DefaultBuyLoadouts()),
+			want: []string{"kill_tags", "player_stats", "match_trade_opps"},
+		},
+		{
+			name: "buy loadouts",
+			got:  affectedRuleTables(base, base, models.DefaultBuyLoadouts(), changedLoad),
+			want: []string{"round_classifications", "round_side_classes"},
+		},
+	} {
+		counts := map[string]int{}
+		for _, g := range tc.got {
+			counts[g]++
+		}
+		for _, w := range tc.want {
+			if counts[w] == 0 {
+				t.Errorf("%s branch: missing table %q (got %v)", tc.name, w, tc.got)
+			}
+			counts[w]--
+		}
+		for g, n := range counts {
+			if n != 0 {
+				t.Errorf("%s branch: unexpected table %q ×%d (want %v)", tc.name, g, n, tc.want)
+			}
+		}
 	}
 }
 
