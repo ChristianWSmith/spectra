@@ -31,9 +31,11 @@
   //               caches, so a second loader is a second meta.json read)
   //   onCanvas    the Save bridge: this radar's canvas element (withdrawn as
   //               null on teardown), exactly HeatmapLayer's
-  //   float       a snippet rendered OVER the radar's bottom-right corner
-  //               (inside the canvas wrap, which is its positioning context):
-  //               the panel's Generate / Regenerate / Save / Clear cluster
+  //
+  // The panels render their own Generate / Regenerate / Save / Clear cluster
+  // (the .heat-foot float) at the panel's root, beside this radar: the radar's
+  // wrap is capped by --radar-h × aspect, so its bottom-right corner is not
+  // the panel's. This component draws the stage and nothing else.
   import * as S from '../strings/index.js';
   import { DASH, fmtMetric } from '../fmt.js';
   import { heatKindLabel } from '../heatkinds.js';
@@ -59,7 +61,6 @@
     layer = 0,
     onLayers = () => {},
     onCanvas = () => {},
-    float = null,
   } = $props();
 
   // The pack: radar art, the shared transform and the per-floor panels
@@ -511,14 +512,6 @@
       onpointerup={onPointerUp}
       onpointercancel={onPointerUp}
     ></canvas>
-    <!-- The panel's floating cluster (Generate / Regenerate / Save image /
-         Clear and the stale line) renders OVER the radar's bottom-right
-         corner: this wrap is its positioning context, exactly the section
-         .heat-foot floats at in the heatmap card. The panel owns the whole
-         machine; this radar only gives it the stage. -->
-    {#if float}
-      {@render float()}
-    {/if}
   </div>
   {#if packNote}
     <p class="muted zr-note" role="status">{packNote}</p>

@@ -1521,7 +1521,15 @@ export const EXPECTED = {
   // (identity context — the screen-size fonts depend on it), label fonts stay on the
   // 8–11 px ladder under zoom, a label's anchor moves with the view, and pan/zoom
   // raise no read and no stale line.
-  'zones-panels.dom.mjs': 100,
+  // zones-panels 100 → 105 (2026-12-11, the float cluster's anchoring): +5 — the
+  // cluster (Generate / Regenerate / Save image / Clear, with the stale line over it)
+  // rendered inside ZonesRadar's .heat-canvas-wrap, whose --radar-h × aspect cap can make
+  // it narrower than the panel, so its bottom-right corner was the radar's and not the
+  // panel's; it now renders at the panel root where HeatmapCard renders its .heat-foot.
+  // Section A pins the render condition (no radar → no cluster), section K the ancestry in
+  // all three panels (a direct child of the panel root, with no .heat-canvas-wrap and no
+  // .zr among its ancestors) and the panel roots' declared positioning context.
+  'zones-panels.dom.mjs': 105,
 };
 
 // Checks = the drivers' `  ok` / `  FAIL` line protocol plus node:test

@@ -772,6 +772,22 @@
   position: relative;
 }
 
+/* The ZONES panels' twin of that rule (the same floating cluster, .heat-foot
+   below, rendered by each panel's own root): the panel root plays the card
+   section's role, so the cluster's containing block is the PANEL's content
+   box and not the radar's wrap — the wrap is capped by --radar-h × aspect and
+   can therefore end up narrower than the panel, which is what put the cluster
+   on the radar's corner instead of the panel's. Scoped to the three roots,
+   exactly like the .heat-view rules, so no other panel becomes a containing
+   block. The shared control group (.heat-controls, absolute) resolves against
+   the same box the heatmap's does, rather than falling through to the frame's
+   panel. */
+.match-zones,
+.prof-zones,
+.map-zones {
+  position: relative;
+}
+
 .heat-foot {
   position: absolute;
   left: 0;

@@ -221,31 +221,37 @@
   {:else if zoneRows.length === 0}
     <p class="muted">{S.fill(S.heatmaps.zoneSetMissing, { map })}</p>
   {:else}
-    <ZonesRadar {map} {zoneMeta} {unit} subject={steamId} {kind} {format} {layer} onLayers={onPackLayers} onCanvas={onRadarCanvas}>
-      {#snippet float()}
-        <div class="heat-foot">
-          <div class="heat-float">
-            {#if dirty}
-              <p class="heat-stale muted heat-stale-float" role="status">{S.heatmaps.zoneControlsChanged}</p>
-            {/if}
-            <div class="heat-float-row">
-              {#if unit}
-                <button class="btn heat-clear" onclick={clearRead}>{S.heatmaps.clearHeatmap}</button>
-              {/if}
-              {#if unit && radarCanvas}
-                <button class="btn heat-save" onclick={saveRadar}>
-                  <span class="codicon codicon-save" aria-hidden="true"></span>
-                  {S.heatmaps.saveImage}
-                </button>
-              {/if}
-              <button class="btn primary heat-generate" disabled={loading} onclick={generateClick}>
-                <span class="codicon codicon-play" aria-hidden="true"></span>
-                {loading ? S.heatmaps.generating : unit ? S.heatmaps.regenerate : S.heatmaps.generate}
-              </button>
-            </div>
-          </div>
+    <ZonesRadar {map} {zoneMeta} {unit} subject={steamId} {kind} {format} {layer} onLayers={onPackLayers} onCanvas={onRadarCanvas} />
+    <!-- The floating cluster — the heatmap card's own arrangement (Generate
+         always, Save image gated on a generated read AND the bridged canvas,
+         Clear to its left), with the one status line above the buttons. It is
+         rendered HERE, at the panel's root, and not inside the radar's wrap:
+         the wrap is capped by --radar-h × aspect, so its bottom-right corner
+         is not the panel's (the heatmap card's cluster sits in the card's own
+         section for the same reason — style-m3a.css .heat-foot / .heat-view
+         section). The render rides the radar's own branch, so the cluster
+         exists only while a radar does. -->
+    <div class="heat-foot">
+      <div class="heat-float">
+        {#if dirty}
+          <p class="heat-stale muted heat-stale-float" role="status">{S.heatmaps.zoneControlsChanged}</p>
+        {/if}
+        <div class="heat-float-row">
+          {#if unit}
+            <button class="btn heat-clear" onclick={clearRead}>{S.heatmaps.clearHeatmap}</button>
+          {/if}
+          {#if unit && radarCanvas}
+            <button class="btn heat-save" onclick={saveRadar}>
+              <span class="codicon codicon-save" aria-hidden="true"></span>
+              {S.heatmaps.saveImage}
+            </button>
+          {/if}
+          <button class="btn primary heat-generate" disabled={loading} onclick={generateClick}>
+            <span class="codicon codicon-play" aria-hidden="true"></span>
+            {loading ? S.heatmaps.generating : unit ? S.heatmaps.regenerate : S.heatmaps.generate}
+          </button>
         </div>
-      {/snippet}
-    </ZonesRadar>
+      </div>
+    </div>
   {/if}
 </div>
