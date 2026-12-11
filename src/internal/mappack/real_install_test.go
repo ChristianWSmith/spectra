@@ -252,6 +252,47 @@ func TestExtractRealCS2PlacesOtherMaps(t *testing.T) {
 	}
 }
 
+// TestExtractRealInfernoDuplicateNamesKeptDistinct pins the duplicate-name
+// rule against real extraction: de_inferno ships two "Banana" places, and
+// the extracted set must carry exactly one plain "Banana" (the member
+// nearest the map center keeps the name) and one direction-prefixed
+// "NE Banana" (the other, 56.9° bearing, level). Skipped without a CS2
+// install; nothing Valve-derived is kept (temp dir only).
+func TestExtractRealInfernoDuplicateNamesKeptDistinct(t *testing.T) {
+	cs2Dir := FindCS2("")
+	if cs2Dir == "" {
+		t.Skip("no local CS2 install found")
+	}
+	out := t.TempDir()
+	maps, _, _, err := ExtractMapPacksAndGeometry(cs2Dir, out)
+	if err != nil {
+		t.Fatalf("extract: %v", err)
+	}
+	raw := manifestOf(t, maps, "de_inferno")
+	var meta packMeta
+	if err := json.Unmarshal(raw, &meta); err != nil {
+		t.Fatalf("de_inferno meta.json: %v", err)
+	}
+	plain, prefixed := 0, 0
+	for _, p := range meta.Places {
+		switch p.Name {
+		case "Banana":
+			plain++
+			if p.Label != "Banana" {
+				t.Errorf("central Banana label = %q, want Banana", p.Label)
+			}
+		case "NE Banana":
+			prefixed++
+			if p.Label != "NE Banana" {
+				t.Errorf("NE Banana label = %q, want NE Banana", p.Label)
+			}
+		}
+	}
+	if plain != 1 || prefixed != 1 {
+		t.Errorf("de_inferno Banana names: %d plain, %d NE — want exactly 1 and 1", plain, prefixed)
+	}
+}
+
 // TestRealInstallWindowBarsCoverageLabel extracts de_dust2's render
 // geometry from the local install, reads its material sidecar back through
 // readMaterials, and pins the composed-coverage label of the window-bars

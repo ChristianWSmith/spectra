@@ -857,11 +857,14 @@ changing its name and saving.
 
 **Editing an extracted set.** You edit an extracted set in place, as you edit a builtin: **Save** keeps your zones over the game's
 zones, and the set keeps its name. Re-reading the game's zones (an extraction) replaces the shipped zones and keeps your edits, which
-still win and are not marked as changed.
+still win and are not marked as changed. It also refreshes the shipped zone names: a set you have edited keeps the names its zones
+already have.
 
 **Editing a set.** **Add zone** starts a new outline. Click the radar to place each corner. Right-click, or press Enter, closes the
 outline once it has at least three corners. Escape cancels it. To change an outline, drag a corner, select a corner and press
-**Corner** to remove it. Each zone is named by its **label**, the text the radar and the list show. Two zones may share a label.
+**Corner** to remove it. Each zone is named by its **label**, the text the radar and the list show. Two zones you draw may share a
+label; the zones read from the game do not — when the game repeats a name, the zone closest to the middle of the map keeps it and the
+others take a direction prefix from that zone, with a number when the direction repeats too.
 
 **Height.** A zone's **Bottom** and **Top** are heights in world units (z). An empty box is no limit on that side. The note under them
 gives the step heights: a jump is 56 units, a stationary crouch jump 65. A zone from the game has the height of

@@ -54,7 +54,9 @@ func ValidateZoneSet(set models.ZoneSet) (models.ZoneSet, error) {
 	for i := range set.Zones {
 		z := &set.Zones[i]
 		// A zone is named by its label (the radar text); the name is the game's place key for an
-		// extracted zone and mirrors the label for a user or plugin zone (the one name a zone carries).
+		// extracted zone — of a duplicated key, only the member nearest the map center keeps the
+		// raw key (the others are renamed at extraction) — and mirrors the label for a user or
+		// plugin zone (the one name a zone carries).
 		if strings.TrimSpace(z.Label) == "" {
 			z.Label = z.Name
 		}
