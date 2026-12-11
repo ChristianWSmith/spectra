@@ -149,6 +149,49 @@ func (o *Optimizer) Report(w io.Writer, m *Manifest, fails []ValidationFailure, 
 	for _, cf := range configFlags {
 		_, _ = fmt.Fprintf(w, "  -%-24s %d\n", cf.name, *cf.field(&o.cfg))
 	}
+
+	// The same configuration against analogs derived from today's
+	// shipped catalog (the capture the headline prices): each option's
+	// run value beside the count, min, max or sum over today's macros
+	// that corresponds to it, or the reason the catalog records no such
+	// number. A failed catalog measurement degrades only this section —
+	// the manifest and validation above are already settled.
+	rows, err := o.analogRowsFor()
+	if err != nil {
+		rows = make([]analogRow, 0, len(configAnalogs))
+		for _, rule := range configAnalogs {
+			reason := rule.reason
+			if rule.derive != nil {
+				reason = err.Error()
+			}
+			rows = append(rows, analogRow{flag: rule.flag, value: configValue(o.cfg, rule.flag), reason: reason})
+		}
+	}
+	writeConfigAnalogs(w, rows)
+}
+
+// writeConfigAnalogs renders the configuration-analog section: every
+// option's value beside its catalog analog (or the reason none exists),
+// with the derivation spelled out so a reader can reproduce the number
+// by hand. Rows arrive in configFlags' order; no timestamps, no map
+// order — the section is as deterministic as the manifest.
+func writeConfigAnalogs(w io.Writer, rows []analogRow) {
+	_, _ = fmt.Fprintf(w, "\nConfiguration options vs today's catalog\n")
+	_, _ = fmt.Fprintf(w, "----------------------------------------\n")
+	_, _ = fmt.Fprintf(w, "Each analog is a count, min, max or sum over today's shipped macros and\n")
+	_, _ = fmt.Fprintf(w, "definitions — the same capture the headline prices; \"not derivable\" states\n")
+	_, _ = fmt.Fprintf(w, "what the catalog does not record. Value is this run's configuration.\n\n")
+	_, _ = fmt.Fprintf(w, "  %-23s %9s %15s  %-9s  %s\n",
+		"option", "value", "analog", "vs analog", "derivation")
+	for _, r := range rows {
+		if r.derived {
+			_, _ = fmt.Fprintf(w, "  %-23s %9d %15d  %-9s  %s\n",
+				"-"+r.flag, r.value, r.analog, r.compare, r.derivation)
+			continue
+		}
+		_, _ = fmt.Fprintf(w, "  %-23s %9d %15s  %-9s  %s\n",
+			"-"+r.flag, r.value, "not derivable", "", r.reason)
+	}
 }
 
 // prefix shows the first n bytes of a fragment, elided with an ellipsis.
