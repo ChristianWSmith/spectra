@@ -212,8 +212,8 @@
   // (confirmDiscardEdits), and clicking the template already open never
   // asks and never reloads over the edits in progress. applyTemplate /
   // applyNewTemplate are the raw loaders the programmatic switches use —
-  // the self-heal above, the delete fallback and a restore to default —
-  // and none of them asks.
+  // the self-heal above, the delete fallback, a restore to default and the
+  // New button — and none of them asks.
   async function editTemplate(t) {
     if (form.id === t.id) return; // the open document: no prompt, no reload
     if (!(await confirmDiscardEdits())) return;
@@ -233,14 +233,10 @@
     saveError = '';
   }
 
-  // The New button switches documents like a list row, so it asks the
-  // same question; the self-heal and the delete fallback call
-  // applyNewTemplate.
-  async function newTemplate() {
-    if (!(await confirmDiscardEdits())) return;
-    applyNewTemplate();
-  }
-
+  // The New button is exempt from the switch guard (owner ruling: its
+  // label already says the edits go), so the list header's button calls
+  // this raw loader directly and switches at once; the self-heal and the
+  // delete fallback call applyNewTemplate too, and none of them asks.
   function applyNewTemplate() {
     form = newForm();
     baseline = snapshot(form);
@@ -551,7 +547,7 @@
     <section class="panel rb-list" use:fillHeight>
       <div class="row-between">
         <h2>{S.reportbuilder.templatesHeading}</h2>
-        <button class="btn small" onclick={newTemplate}
+        <button class="btn small" onclick={applyNewTemplate}
           ><span class="codicon codicon-add" aria-hidden="true"></span>
           {S.reportbuilder.newLabel}</button
         >

@@ -632,13 +632,10 @@
     saveError = '';
   }
 
-  // The New button switches documents like a list row, so it asks the
-  // same question; the delete fallback below calls applyNewMetric.
-  async function newMetric() {
-    if (!(await confirmDiscardEdits())) return;
-    applyNewMetric();
-  }
-
+  // The New button is exempt from the switch guard (owner ruling: its
+  // label already says the edits go), so the list header's button calls
+  // this raw loader directly and switches at once; the delete fallback
+  // also calls applyNewMetric, and neither asks.
   function applyNewMetric() {
     form = newForm();
     baseline = snapshot(form);
@@ -682,15 +679,16 @@
 
   // The one confirmation modal (ConfirmDialog.svelte) gates every metric
   // delete, every restore to default, and every document switch away from
-  // unsaved edits; cancel, Escape and a backdrop click leave the metric
+  // unsaved edits — the New button excepted (its label already means the
+  // edits go); cancel, Escape and a backdrop click leave the metric
   // untouched.
   let confirmDlg = $state(null);
 
   // The document-switch guard (owner ruling: an editor with unsaved edits
   // asks before another document replaces them). A clean editor switches
   // at once; a dirty one asks, and only a confirm proceeds. Every
-  // programmatic switch — a delete's fallback, a restore to default —
-  // calls the loaders below directly and never asks.
+  // programmatic switch — a delete's fallback, a restore to default, the
+  // New button — calls the loaders below directly and never asks.
   async function confirmDiscardEdits() {
     if (!dirty) return true;
     const ok = await confirmDlg?.ask({
@@ -1145,7 +1143,7 @@
             title={S.builder.runningTitle}
             ><span class="codicon codicon-pulse"></span> {S.builder.runningLabel}</button
           >
-          <button class="btn small" onclick={newMetric}
+          <button class="btn small" onclick={applyNewMetric}
             ><span class="codicon codicon-add"></span> {S.builder.newLabel}</button
           >
         </div>

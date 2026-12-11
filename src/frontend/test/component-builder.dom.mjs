@@ -479,19 +479,19 @@ unmounted();
 // An unsaved user component has no view to place yet.
 COMPONENTS = [];
 await mounted();
+// The refused edit of C2 travelled with the view-local registry, so the
+// editor is dirty here: New is the switch the guard exempts (owner
+// ruling: the button's label already says the edits go), so it replaces
+// the edits at once with no ConfirmDialog.
+const cfBarAtNew = () => document.querySelector('.cf-actions');
+const sourceBeforeNew = q('#cb-source')?.value;
 click(buttonByText(S.componentbuilder.newLabel));
 await settle();
-// The refused edit of C2 travelled with the view-local registry, so the
-// editor is dirty here: New asks first through the shared ConfirmDialog
-// (owner ruling) and replaces nothing until it is confirmed.
-const cfBarAtNew = () => document.querySelector('.cf-actions');
-const cfBtnAtNew = (label) => {
-  const bar = cfBarAtNew();
-  return bar && [...bar.querySelectorAll('button')].find((b) => b.textContent.trim() === label);
-};
-check('New with unsaved edits asks first through the ConfirmDialog', !!cfBarAtNew(), String(!!cfBarAtNew()));
-if (cfBtnAtNew('Discard')) click(cfBtnAtNew('Discard'));
-await settle();
+check(
+  'New with unsaved edits switches immediately with no dialog (the edits go)',
+  !!sourceBeforeNew && !cfBarAtNew() && q('#cb-source')?.value === '',
+  `before=${String(sourceBeforeNew).slice(0, 20)} open=${!!cfBarAtNew()} after=${q('#cb-source')?.value}`,
+);
 check('an unsaved component offers no Use as my... button', !q('.cb-use-view'));
 unmounted();
 
@@ -732,17 +732,19 @@ const actionErrorText = () => alertIn('.cb-action-error');
 
 COMPONENTS = [];
 await mounted();
+// The preview section left an unsaved edit in the registry (its source
+// text), and New is the switch the guard exempts (owner ruling): the
+// inherited edit goes with it, so the section starts from a fresh editor
+// and no prompt.
+const cfBarAtK = document.querySelector('.cf-actions');
+const sourceBeforeNewK = q('#cb-source')?.value;
 click(buttonByText(S.componentbuilder.newLabel));
 await settle();
-// The preview section left an unsaved edit in the registry, so New asks
-// first here too; the section starts from a clean editor either way.
-const cfBarAtK = document.querySelector('.cf-actions');
-check('the compile section starts by asking first for the unsaved edit it inherited', !!cfBarAtK, String(!!cfBarAtK));
-if (cfBarAtK) {
-  const d = [...cfBarAtK.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Discard');
-  if (d) click(d);
-  await settle();
-}
+check(
+  'the compile section starts from a fresh editor with no dialog (the inherited edit went with New)',
+  !!sourceBeforeNewK && !cfBarAtK && q('#cb-source')?.value === '',
+  `before=${String(sourceBeforeNewK).slice(0, 20)} open=${!!cfBarAtK} after=${q('#cb-source')?.value}`,
+);
 await setText(q('#cb-name'), 'Big');
 check('(c) no Cancel while nothing compiles', !cancelBtn());
 

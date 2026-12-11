@@ -612,7 +612,7 @@ player, a match or a team. Every metric has a written description, and a missing
 The **left column** lists every metric, grouped **Builtins**, **Custom** and **Plugins**. The search box and the **Filters**
 dropdown narrow the list by origin and type. Each row has an on/off switch. A switched-off metric keeps its values but is
 not computed. You can switch a metric off only when no enabled metric reads it and no component uses it. **New** starts a
-metric, and **Running metrics** lists the metrics being computed now. Switching to another metric, or to **New**, while your
+metric, and **Running metrics** lists the metrics being computed now. Switching to another metric while your
 edits are unsaved asks you to confirm first.
 
 The **editor** on the right has:
@@ -674,7 +674,7 @@ export const guideSectionsAfterManual = [
 The **left panel** lists every template with its title and a **scope** chip, *match*, *profile* or *map*. A built-in or plugin template
 shows a marker naming its origin. **New** starts a fresh template. The search box matches titles, and the **Filters** dropdown groups
 **Origin** and **Scope**. Click a row to load it into the editor. A template you created has a trash button. Deleting a template asks you to confirm first.
-Switching to another template, or to **New**, while your edits are unsaved asks you to confirm first.
+Switching to another template while your edits are unsaved asks you to confirm first.
 
 The **editor** has **Title**, **Scope** (**match**, one match, **profile**, one player across all their matches, or **map**, one map across matches) and the **Template body**. The body is the document itself, written with \`{{ … }}\` placeholders that fill in from the match, the map or the player the report is for.
 
@@ -705,7 +705,7 @@ The **left panel** lists the components. **Built-in** comes first: the component
 **Yours** lists the components you saved. **Plugins** lists the components that installed plugins supply. A plugin's component is read-only, so
 change its name and save to keep your own copy. **New** starts an empty component, and the search box filters by name. The **Filters** dropdown
 groups **Origin** (built-in, yours and plugin, as the metric and template lists do) and **View** (match view, profile view and no view).
-Switching to another component, or to **New**, while your edits are unsaved asks you to confirm first.
+Switching to another component while your edits are unsaved asks you to confirm first.
 
 A component that a view uses wears a **match view** or **profile view** chip, in the list and in the editor. A built-in wears a **built-in** chip,
 and an edited built-in wears an **edited** chip.

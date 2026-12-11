@@ -1296,9 +1296,9 @@ console.log('D. a built-in row loads with its expression editable (owner ruling 
   }
 
   // → New resets everything (the reset transition, both ways pinned).
-  // The over-limit short name above left the editor dirty, so New asks
-  // first through the shared ConfirmDialog (owner ruling: switching away
-  // from unsaved edits always asks); only the confirm proceeds.
+  // The over-limit short name above left the editor dirty, and New is the
+  // switch the guard exempts (owner ruling: the button's label already
+  // says the edits go): it switches at once, with no ConfirmDialog.
   const newBtn = [...r.querySelectorAll('.bld-list button')].find((b) => b.textContent.includes('New'));
   click(newBtn);
   await sleep(40);
@@ -1307,11 +1307,10 @@ console.log('D. a built-in row loads with its expression editable (owner ruling 
     return bar && [...bar.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Discard');
   };
   check(
-    'New with unsaved edits asks first through the ConfirmDialog (nothing is reset yet)',
-    !!discardBtn() && heading(r) === 'Edit metric' && r.querySelector('#bld-name')?.value === 'plug_stat',
+    'New with unsaved edits switches immediately with no dialog (the edits go)',
+    !discardBtn() && heading(r) === 'New metric' && r.querySelector('#bld-name')?.value === '',
     `open=${!!discardBtn()} heading=${heading(r)} name=${r.querySelector('#bld-name')?.value}`,
   );
-  if (discardBtn()) click(discardBtn());
   await sleep(60);
   check(
     'New resets to the fresh editable state (heading, empty form, Save on, no chip)',
