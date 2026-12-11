@@ -135,9 +135,28 @@ bindings.handlers.GetZoneSet = (id) => {
 };
 bindings.handlers.SaveZoneSet = (set) => {
   saveCalls.push(set);
-  const s = SETS.find((x) => x.id === set.id);
+  let s = SETS.find((x) => x.id === set.id);
+  if (!s) {
+    // SaveUserZoneSet's INSERT (zoneset_store.go): a new set (id 0) is stored under the
+    // next id with its own name and map as the user's set. Without this row every
+    // new-set save threw here (`undefined.edited`), so the editor's new-set save path
+    // could not be exercised at all.
+    s = {
+      id: Math.max(...SETS.map((x) => x.id), 0) + 1,
+      name: set.name,
+      map: set.map,
+      origin: 'user',
+      pluginId: '',
+      edited: false,
+      active: false,
+    };
+    SETS.push(s);
+  }
+  // The stored map follows the save (the UPDATE stores set.Map, and GetZoneSet reads it
+  // back): a response carrying the row's OLD map would flip a moved map's pane back.
+  s.map = set.map;
   s.edited = s.origin === 'extracted';
-  ZONES[set.id] = set.zones;
+  ZONES[s.id] = set.zones;
   return { ...s, zones: set.zones };
 };
 bindings.handlers.SetActiveZoneSet = (map, id) => {
@@ -1210,6 +1229,338 @@ console.log('AC. a cleared user-zone label saves under the zone name');
     JSON.stringify(q('[role="status"]')?.textContent),
   );
   unmounted();
+}
+
+// --- AD. a save landing after a document switch writes nothing onto the new one --------
+// save()'s continuation may only touch the pane while it still holds the payload's zone
+// list (the `zones !== zonesBefore` guard): opening another set and New both replace it,
+// so a response landing after a switch must leave the switched-to document alone
+// entirely — no id, no name, no mirror, no notice — while the write itself still lands
+// on the set it was built for. Without the guard the continuation stamps the SOURCE
+// set's id onto whatever document is open (branch 2's partial application), so the
+// switched-to pane stops reading as a new set and its next save would write into the
+// source set.
+console.log('AD. a save landing after a document switch writes nothing onto the new pane');
+{
+  fixtures();
+  services.invalidate();
+  await mounted();
+  click(rowNamed('Mine'));
+  await settle(10);
+  await setText(q('.zs-side .zs-field input'), 'Held save label');
+  const realSave = bindings.handlers.SaveZoneSet;
+  let releaseSave;
+  bindings.handlers.SaveZoneSet = (set) =>
+    new Promise((res, rej) => {
+      releaseSave = () => Promise.resolve(realSave(set)).then(res, rej);
+    });
+  click(qa('.bld-actions .btn.primary')[0]);
+  await null;
+  await null;
+  check('the save is in flight (no response yet)', saveCalls.length === 0, `saves=${saveCalls.length}`);
+  // Inside the await the pane moves to another document: another set, then New.
+  click(rowNamed('Dust Ext'));
+  await settle(6);
+  click(qa('.bld-list button').find((b) => b.textContent.trim().includes(S.zoneEditor.newSet)));
+  await settle(6);
+  check('New is open while the save is still in flight', q('.bld-editor h2')?.textContent.trim() === S.zoneEditor.newHeading, q('.bld-editor h2')?.textContent.trim());
+  releaseSave();
+  await settle(12);
+  check(
+    'the response writes no id onto the switched-to pane (it still reads as New)',
+    q('.bld-editor h2')?.textContent.trim() === S.zoneEditor.newHeading,
+    q('.bld-editor h2')?.textContent.trim(),
+  );
+  check(
+    'the response writes no name onto the switched-to pane',
+    q('.zs-head-fields input')?.value === '',
+    JSON.stringify(q('.zs-head-fields input')?.value),
+  );
+  check(
+    'no Saved notice over a document this save does not describe',
+    q('[role="status"]')?.textContent.trim() !== S.zoneEditor.saved,
+    JSON.stringify(q('[role="status"]')?.textContent),
+  );
+  check('the save ran once, on the set it was built for (the write is not swallowed)', saveCalls.length === 1 && saveCalls[0].id === 2, `saves=${JSON.stringify(saveCalls.map((c) => c.id))}`);
+  bindings.handlers.SaveZoneSet = realSave;
+  // The SOURCE set still holds the save: reopening it shows the stored label.
+  click(rowNamed('Mine'));
+  await settle(10);
+  check(
+    'reopening the source set shows the save that landed on it',
+    q('.zs-side .zs-field input')?.value === 'Held save label',
+    JSON.stringify(q('.zs-side .zs-field input')?.value),
+  );
+  check(
+    'the stored payload carries the label typed before the save',
+    saveCalls[0].zones[0].label === 'Held save label',
+    JSON.stringify(saveCalls[0].zones[0]),
+  );
+  unmounted();
+}
+
+// --- AE. a new set takes its stored id when an edit lands mid-save --------------------
+// The continuation applies the server's id to the pane when the content moved while the
+// write was in flight (branch 2): without `id: out.id` the pane still reads id 0, its
+// next save INSERTs a SECOND row, and the first stored set is orphaned. (The save stub
+// stores a new set the way SaveUserZoneSet's INSERT does — until it did, every new-set
+// save threw in the stub and this path could be neither tested nor exercised.)
+console.log('AE. a new set takes its stored id across an edit landing mid-save');
+{
+  fixtures();
+  services.invalidate();
+  await mounted();
+  click(qa('.bld-list button').find((b) => b.textContent.trim().includes(S.zoneEditor.newSet)));
+  await settle(10);
+  await setText(q('.zs-head-fields input'), 'Fresh set');
+  // Draw a zone: Add zone, three corners, right-click closes it.
+  click(qa('.zs-zones button').find((b) => b.textContent.includes(S.zoneEditor.addZone)));
+  await settle(4);
+  const canvasEl = q('canvas.zs-canvas');
+  canvasEl.getBoundingClientRect = () => ({ left: 0, top: 0, width: canvasEl.width, height: canvasEl.height, right: canvasEl.width, bottom: canvasEl.height });
+  const at = (x, y) => canvasEl.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, clientX: x, clientY: y }));
+  at(100, 100);
+  at(200, 100);
+  at(200, 200);
+  flushSync();
+  canvasEl.dispatchEvent(new dom.window.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 150, clientY: 150 }));
+  await settle(4);
+  check('the drawn zone is in the new set', zoneRows().length === 1, `zones=${zoneRows().length}`);
+  const realSave = bindings.handlers.SaveZoneSet;
+  let releaseSave;
+  bindings.handlers.SaveZoneSet = (set) =>
+    new Promise((res, rej) => {
+      releaseSave = () => Promise.resolve(realSave(set)).then(res, rej);
+    });
+  const saveButton = () => qa('.bld-actions .btn.primary')[0];
+  click(saveButton());
+  await null;
+  await null;
+  check('the first save is in flight (no response yet)', saveCalls.length === 0, `saves=${saveCalls.length}`);
+  // Inside the await a label is typed: the pane's content moves, its zone LIST does not
+  // (the label writes onto the zone object in place) — the branch-2 shape.
+  await setText(q('.zs-side .zs-field input'), 'Typed during save');
+  releaseSave();
+  await settle(12);
+  const stored = SETS.find((s) => s.name === 'Fresh set');
+  check('the first save stored the set', !!stored && saveCalls.length === 1 && saveCalls[0].id === 0, JSON.stringify({ stored: stored && stored.id, saves: saveCalls.map((c) => c.id) }));
+  check(
+    'the pane took the stored id (it reads as an edit of the stored set)',
+    q('.bld-editor h2')?.textContent.trim() === S.zoneEditor.editHeading,
+    q('.bld-editor h2')?.textContent.trim(),
+  );
+  check(
+    'the open pane IS the stored row (loaded.id === the id the save returned)',
+    !!stored && !!rowNamed('Fresh set')?.parentElement.classList.contains('active'),
+    JSON.stringify({ stored: stored && stored.id, rows: rows().length }),
+  );
+  check(
+    'exactly one stored set and one list row carry the new name (no duplicate)',
+    SETS.filter((s) => s.name === 'Fresh set').length === 1 &&
+      rows().filter((b) => b.querySelector('.bld-row-title-text')?.textContent.trim() === 'Fresh set').length === 1,
+    JSON.stringify({ sets: SETS.filter((s) => s.name === 'Fresh set').length, rows: rows().length }),
+  );
+  check(
+    'no Saved notice over content the save never stored',
+    q('[role="status"]')?.textContent.trim() !== S.zoneEditor.saved,
+    JSON.stringify(q('[role="status"]')?.textContent),
+  );
+  bindings.handlers.SaveZoneSet = realSave;
+  click(saveButton());
+  await settle(12);
+  check(
+    'the second save UPDATES the stored set (same id, no second row)',
+    saveCalls.length === 2 && !!stored && saveCalls[1].id === stored.id &&
+      SETS.filter((s) => s.name === 'Fresh set').length === 1,
+    JSON.stringify({ saves: saveCalls.map((c) => c.id), stored: stored && stored.id, sets: SETS.filter((s) => s.name === 'Fresh set').length }),
+  );
+  check(
+    'the second save reports Saved',
+    q('[role="status"]')?.textContent.trim() === S.zoneEditor.saved,
+    JSON.stringify(q('[role="status"]')?.textContent),
+  );
+  unmounted();
+}
+
+// --- AF. heights seeded AFTER the save response land on the mirrored pane -------------
+// The mirror applies the payload onto the zones the pane already holds IN PLACE instead
+// of replacing the list: a seedHeights still in flight when the response lands holds the
+// object it started on, so its `zones[i] !== z` guard does not fire and the heights
+// survive onto the pane the mirror had just read clean. An array replacement
+// (`zones = payload.zones.map(...)`) makes that guard bail and the heights vanish over
+// a clean pane — the second seedHeights ordering (heights landing after the response).
+// AA releases the floors BEFORE the response, so its heights case takes branch 2 and
+// never reaches the mirror; this section releases the response first.
+console.log('AF. heights seeded after the save response land on the mirrored pane');
+{
+  fixtures();
+  services.invalidate();
+  await mounted();
+  click(rowNamed('Mine'));
+  await settle(10);
+  const realSave = bindings.handlers.SaveZoneSet;
+  let releaseSave;
+  bindings.handlers.SaveZoneSet = (set) =>
+    new Promise((res, rej) => {
+      releaseSave = () => Promise.resolve(realSave(set)).then(res, rej);
+    });
+  const realFetch = globalThis.fetch;
+  let releaseFloors;
+  globalThis.fetch = (url) =>
+    String(url).includes('/api/elevation/')
+      ? new Promise((res) => {
+          releaseFloors = () => res({ ok: true, json: async () => ({ cell: 16, offX: 0, offY: 0, columns: [[-86, 95, [-160]]] }) });
+        })
+      : realFetch(url);
+  const saveButton = () => qa('.bld-actions .btn.primary')[0];
+  // Draw a zone: its seedHeights parks on the held floor read below.
+  click(qa('.zs-zones button').find((b) => b.textContent.includes(S.zoneEditor.addZone)));
+  await settle(4);
+  const canvasEl = q('canvas.zs-canvas');
+  canvasEl.getBoundingClientRect = () => ({ left: 0, top: 0, width: canvasEl.width, height: canvasEl.height, right: canvasEl.width, bottom: canvasEl.height });
+  const at = (x, y) => canvasEl.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, clientX: x, clientY: y }));
+  at(100, 100);
+  at(200, 100);
+  at(200, 200);
+  flushSync();
+  canvasEl.dispatchEvent(new dom.window.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 150, clientY: 150 }));
+  await settle(4);
+  check('the drawn zone is in the list and its floor read is in flight', zoneRows().length === 2 && !!releaseFloors, `zones=${zoneRows().length} floorsHeld=${!!releaseFloors}`);
+  click(saveButton());
+  await null;
+  await null;
+  check('the save is in flight (no response yet)', saveCalls.length === 0, `saves=${saveCalls.length}`);
+  // The RESPONSE lands first: nothing else moved, so the continuation mirrors in place
+  // and reads the pane clean — while the heights are still in flight.
+  releaseSave();
+  await settle(12);
+  check(
+    'the save reports Saved with nothing else moved (the mirror ran)',
+    q('[role="status"]')?.textContent.trim() === S.zoneEditor.saved && !!saveButton() && saveButton().disabled,
+    JSON.stringify({ status: q('[role="status"]')?.textContent, disabled: saveButton()?.disabled }),
+  );
+  // Now the floors land: seedHeights resumes on the zone object the mirror kept.
+  releaseFloors();
+  await settle(8);
+  check(
+    'the heights seeded after the response land on the pane',
+    boundInput(0).value === '-160' && boundInput(1).value === '-95',
+    `bottom=${boundInput(0).value} top=${boundInput(1).value}`,
+  );
+  check('Save is enabled again (the heights are not absorbed into Saved)', !!saveButton() && !saveButton().disabled, `disabled=${saveButton()?.disabled}`);
+  check(
+    'no Saved notice over heights the save never stored',
+    q('[role="status"]')?.textContent.trim() !== S.zoneEditor.saved,
+    JSON.stringify(q('[role="status"]')?.textContent),
+  );
+  bindings.handlers.SaveZoneSet = realSave;
+  click(saveButton());
+  await settle(12);
+  check(
+    'a second save stores the heights',
+    saveCalls.length === 2 && saveCalls[1].zones[1].zMin === -160 && saveCalls[1].zones[1].zMax === -95,
+    JSON.stringify(saveCalls[1] && saveCalls[1].zones[1]),
+  );
+  globalThis.fetch = realFetch;
+  unmounted();
+}
+
+// --- AG. a rejected save leaves the pane exactly as it was ----------------------------
+// The continuation runs only on a RESPONSE: a failed write keeps the pane dirty (its
+// savedKey untouched, Save re-enabled), stamps no id onto a new set, and reports the
+// error. Force-writing the mirror and "Saved" over the failure (a continuation moved
+// into `finally`) would absorb the edit the user must re-save — the exact U-7a loss the
+// snapshot guard exists to prevent, re-entering through the failure path.
+console.log('AG. a rejected save keeps the pane dirty and writes nothing');
+{
+  fixtures();
+  services.invalidate();
+  await mounted();
+  click(qa('.bld-list button').find((b) => b.textContent.trim().includes(S.zoneEditor.newSet)));
+  await settle(10);
+  await setText(q('.zs-head-fields input'), 'Refused set');
+  const realSave = bindings.handlers.SaveZoneSet;
+  let rejectSave;
+  bindings.handlers.SaveZoneSet = (set) => {
+    // The invoke reached the server; the write itself is refused (zoneservice.go's error).
+    saveCalls.push(set);
+    return new Promise((_, rej) => {
+      rejectSave = () => rej(new Error('save refused'));
+    });
+  };
+  const saveButton = () => qa('.bld-actions .btn.primary')[0];
+  click(saveButton());
+  await null;
+  await null;
+  check('the save reached the server and is awaiting its verdict', saveCalls.length === 1 && saveCalls[0].id === 0, `saves=${JSON.stringify(saveCalls.map((c) => c.id))}`);
+  rejectSave();
+  await settle(8);
+  check(
+    'the error line reports the failed save',
+    !!q('[role="alert"]') && q('[role="alert"]').textContent.includes('Could not save: save refused'),
+    JSON.stringify(q('[role="alert"]')?.textContent),
+  );
+  check('the pane stays dirty (Save is enabled again)', !!saveButton() && !saveButton().disabled, `disabled=${saveButton()?.disabled}`);
+  check(
+    'no Saved notice over a save that failed',
+    q('[role="status"]')?.textContent.trim() !== S.zoneEditor.saved,
+    JSON.stringify(q('[role="status"]')?.textContent),
+  );
+  check(
+    'no id was written onto the new set (it still reads as New)',
+    q('.bld-editor h2')?.textContent.trim() === S.zoneEditor.newHeading,
+    q('.bld-editor h2')?.textContent.trim(),
+  );
+  bindings.handlers.SaveZoneSet = realSave;
+  click(saveButton());
+  await settle(12);
+  check(
+    'a second save succeeds and reports Saved',
+    saveCalls.length === 2 && saveCalls[1].id === 0 && q('[role="status"]')?.textContent.trim() === S.zoneEditor.saved,
+    JSON.stringify({ saves: saveCalls.map((c) => c.id), status: q('[role="status"]')?.textContent }),
+  );
+  unmounted();
+}
+
+// --- AH. a moved map survives the save ------------------------------------------------
+// A zone-less user set may move maps (mapEditable). The server's response reads back
+// the map the save stored (SaveUserZoneSet's UPDATE writes set.Map, GetZoneSet reads it
+// back), so the pane keeps the map it just wrote — `loaded = { ..., map: out.map }`.
+// A response carrying the row's OLD map would flip the pane (and its select) back to the
+// map the set no longer lives on, over a "Saved" notice.
+console.log('AH. a map move survives the save (the pane keeps the moved map)');
+{
+  fixtures();
+  services.invalidate();
+  // A user set with no zones: its map is editable until it has one.
+  SETS = [...SETS, { id: 5, name: 'Empty', map: 'de_dust2', origin: 'user', pluginId: '', edited: false, active: false }];
+  ZONES[5] = [];
+  await mounted();
+  click(rowNamed('Empty'));
+  await settle(10);
+  check('a zone-less user set offers an enabled map picker', !!q('.zs-map-ctl') && !q('.zs-map-ctl').disabled, `sel=${!!q('.zs-map-ctl')} disabled=${q('.zs-map-ctl')?.disabled}`);
+  const sel = q('.zs-map-ctl');
+  sel.value = 'de_mirage';
+  sel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  flushSync();
+  await settle(4);
+  check('the map moves to de_mirage before the save', q('.zs-map-ctl')?.value === 'de_mirage', `select=${q('.zs-map-ctl')?.value}`);
+  click(qa('.bld-actions .btn.primary')[0]);
+  await settle(12);
+  check('the save ran with the moved map', saveCalls.length === 1 && saveCalls[0].map === 'de_mirage', JSON.stringify(saveCalls.map((c) => c.map)));
+  check(
+    'the pane keeps the moved map after the save',
+    q('.zs-map-ctl')?.value === 'de_mirage',
+    `select=${q('.zs-map-ctl')?.value}`,
+  );
+  check(
+    'the save reports Saved',
+    q('[role="status"]')?.textContent.trim() === S.zoneEditor.saved,
+    JSON.stringify(q('[role="status"]')?.textContent),
+  );
+  unmounted();
+  SETS = SETS.filter((s) => s.id !== 5);
+  delete ZONES[5];
 }
 
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');
