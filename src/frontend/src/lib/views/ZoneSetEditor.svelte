@@ -676,13 +676,23 @@
   // (floor + 1 crouch jump). The floor is one inside the layer band on screen (seedFloor), so the
   // layer filter keeps the new zone visible; with no such floor it is the lowest learned floor.
   // A zone with no floor learned near it keeps no limit and the editor says so.
+  // The seed belongs to the band the draw STARTED under: a layer switch while the floor read is
+  // in flight leaves the zone unseeded rather than seeding it from the other band's floor.
   async function seedHeights(i) {
     const z = zones[i];
     if (!z) return;
     const centre = vertexMean(z.polygon);
+    // The layer band as the draw left it. The floor read below is a real HTTP GET and the
+    // layer buttons never gate it, so the layer can move inside the await. The seed belongs
+    // to the band the zone was drawn under: re-seeding from the band that took over lands
+    // another layer's floor on the zone, which drops it out of shownZones and clears the
+    // selection. Bail on a moved layer, the way the document guard below bails on a moved
+    // document.
+    const bandBefore = band;
     const doc = await floorsFor(map);
+    if (band !== bandBefore) return;
     const cands = centre ? floorLabels(floorCandidates(doc, centre, FLOOR_SEARCH_RADIUS)) : [];
-    const floor = seedFloor(cands, band);
+    const floor = seedFloor(cands, bandBefore);
     if (!floor || zones[i] !== z) return;
     const r = zRange(floor.z, { jumps: 0, crouches: 0, exact: true }, { jumps: 0, crouches: 1, exact: true });
     z.zMin = r.zMin;

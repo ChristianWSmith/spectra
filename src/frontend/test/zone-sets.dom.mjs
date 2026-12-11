@@ -1563,5 +1563,133 @@ console.log('AH. a map move survives the save (the pane keeps the moved map)');
   delete ZONES[5];
 }
 
+// --- AI. a layer switch during the floor read does not re-seed from the other band ----
+// seedHeights guards the DOCUMENT (`zones[i] !== z`) but read `band` after its await: the
+// floor read is a real HTTP GET and the layer buttons never gate it, so a layer switch
+// inside the read re-seeds the drawn zone from the band that took over. The seed belongs
+// to the band the zone was DRAWN under; when the layer moved the seed bails, so the zone
+// keeps no heights from a foreign band, stays in shownZones and keeps its selection. The
+// control case (the read resolving with the layer unchanged) keeps the guard honest: the
+// ordinary seed from the band's own floor still lands.
+console.log('AI. a layer switch during the floor read does not re-seed from the other band');
+{
+  // The three-layer pack from N (Upper [300,500), Lower [-1000,-500), Roof [600,800)) and
+  // a two-band floor payload: one learned floor per band (-800 in Lower, 400 in Upper), so
+  // the two bands seed visibly different heights. The elevation read is held until this
+  // section releases it — the window the layer switch lands in.
+  const realFetch = globalThis.fetch;
+  let releaseFloors;
+  globalThis.fetch = (url) =>
+    String(url).includes('de_mirage/meta.json')
+      ? {
+          ok: true,
+          json: async () => ({
+            transform: { pos_x: -2048, pos_y: 2048, scale: 4 },
+            radar: { width: 1024, height: 1024 },
+            layers: [
+              { id: 'upper', name: 'Upper', z_min: 300, z_max: 500 },
+              { id: 'lower', name: 'Lower', z_min: -1000, z_max: -500 },
+              { id: 'roof', name: 'Roof', z_min: 600, z_max: 800 },
+            ],
+          }),
+        }
+      : String(url).includes('/api/elevation/')
+        ? new Promise((res) => {
+            releaseFloors = () => res({ ok: true, json: async () => ({ cell: 16, offX: 0, offY: 0, columns: [[-86, 95, [-800, 400]]] }) });
+          })
+        : realFetch(url);
+  const saveButton = () => qa('.bld-actions .btn.primary')[0];
+  // Add zone, three corners, right-click closes it: seedHeights starts on the close and
+  // parks on the held elevation read above (AA's drawing recipe).
+  const drawZone = async () => {
+    click(qa('.zs-zones button').find((b) => b.textContent.includes(S.zoneEditor.addZone)));
+    await settle(4);
+    const canvasEl = q('canvas.zs-canvas');
+    canvasEl.getBoundingClientRect = () => ({ left: 0, top: 0, width: canvasEl.width, height: canvasEl.height, right: canvasEl.width, bottom: canvasEl.height });
+    const at = (x, y) => canvasEl.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, clientX: x, clientY: y }));
+    at(100, 100);
+    at(200, 100);
+    at(200, 200);
+    flushSync();
+    canvasEl.dispatchEvent(new dom.window.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 150, clientY: 150 }));
+    await settle(4);
+  };
+
+  // Control: the read resolves with the layer unchanged. The zone seeds from its own
+  // band's floor (400, the Upper-band floor of the payload) and stays listed and selected.
+  fixtures();
+  ZONES[1] = [];
+  services.invalidate();
+  await mounted();
+  click(rowNamed('Mirage Ext'));
+  await settle(12);
+  await drawZone();
+  check('the drawn zone is in the list and its floor read is in flight', zoneRows().length === 1 && !!releaseFloors, `zones=${zoneRows().length} floorsHeld=${!!releaseFloors}`);
+  releaseFloors();
+  await settle(8);
+  check(
+    'with the layer unchanged the zone seeds from its own band\'s floor',
+    boundInput(0).value === '400' && boundInput(1).value === '465',
+    `bottom=${boundInput(0).value} top=${boundInput(1).value}`,
+  );
+  check(
+    'the seeded zone stays in the band\'s list and selected',
+    zoneRows().length === 1 && zoneRows()[0]?.getAttribute('aria-current') === 'true',
+    JSON.stringify(zoneRows().map((r) => r.getAttribute('aria-current'))),
+  );
+  unmounted();
+
+  // The window: the read is in flight, the layer moves, the read resolves.
+  releaseFloors = undefined;
+  fixtures();
+  ZONES[1] = [];
+  services.invalidate();
+  await mounted();
+  click(rowNamed('Mirage Ext'));
+  await settle(12);
+  await drawZone();
+  check('the drawn zone is in the list and its floor read is in flight', zoneRows().length === 1 && !!releaseFloors, `zones=${zoneRows().length} floorsHeld=${!!releaseFloors}`);
+  click(layerBtn('Roof'));
+  await settle(4);
+  check('the layer moved while the floor read was in flight', !!layerBtn('Roof')?.classList.contains('primary'));
+  releaseFloors();
+  await settle(8);
+  check(
+    'the zone stays in the layer list (its heights were not re-seeded from another band)',
+    zoneRows().length === 1,
+    `zones=${zoneRows().length}`,
+  );
+  check(
+    'the selection is not cleared by the seed landing',
+    zoneRows()[0]?.getAttribute('aria-current') === 'true',
+    JSON.stringify(zoneRows().map((r) => r.getAttribute('aria-current'))),
+  );
+  const bottom = boundInput(0);
+  const top = boundInput(1);
+  check(
+    'the height fields hold no floor from the band that took over',
+    !!bottom && !!top && bottom.value === '' && top.value === '',
+    `bottom=${bottom && bottom.value} top=${top && top.value}`,
+  );
+  click(layerBtn('Upper'));
+  await settle(6);
+  check(
+    'back on the drawn layer the zone is still listed and selected',
+    zoneRows().length === 1 && zoneRows()[0]?.getAttribute('aria-current') === 'true',
+    JSON.stringify(zoneRows().map((r) => r.textContent.trim())),
+  );
+  // The document itself: a foreign floor would be stored by the next save.
+  click(saveButton());
+  await settle(12);
+  check(
+    'the save stores no floor from the other band (the seed bailed)',
+    saveCalls.length === 1 && saveCalls[0].zones[0].zMin === null && saveCalls[0].zones[0].zMax === null,
+    JSON.stringify(saveCalls[0] && saveCalls[0].zones[0]),
+  );
+  globalThis.fetch = realFetch;
+  unmounted();
+  fixtures();
+}
+
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');
 process.exit(failures ? 1 : 0);
