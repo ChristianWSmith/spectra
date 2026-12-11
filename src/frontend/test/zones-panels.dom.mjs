@@ -168,9 +168,15 @@ const SET_A = { id: 1, name: 'set-a', map: 'de_mirage', origin: 'user', zones: [
   { name: 'a', label: 'Alpha Zone', polygon: [[0, 0], [10, 0], [10, 10], [0, 10]] },
   { name: 'b', label: 'Bravo Zone', polygon: [[20, 0], [30, 0], [30, 10], [20, 10]] },
 ] };
+// Height bounds so the pack stub's floor bands can PLACE a zone (zonefootprint.js
+// zonesInBand): Xray and Yankee carry the Lower floor's band, so they draw on the
+// default floor only; Zulu carries no Z at all, so the band cannot place it and it
+// draws on every floor. Measured 2026-12-11 against the two-floor pack stub below
+// (Lower z -1000..-500, Upper z 300..500): the default floor lists all three, the
+// Upper floor lists Zulu alone — the radar and its text list move together.
 const SET_B = { id: 2, name: 'set-b', map: 'de_mirage', origin: 'user', zones: [
-  { name: 'x', label: 'Xray Zone', polygon: [[0, 0], [10, 0], [10, 10], [0, 10]] },
-  { name: 'y', label: 'Yankee Zone', polygon: [[20, 0], [30, 0], [30, 10], [20, 10]] },
+  { name: 'x', label: 'Xray Zone', polygon: [[0, 0], [10, 0], [10, 10], [0, 10]], zMin: -1000, zMax: -500 },
+  { name: 'y', label: 'Yankee Zone', polygon: [[20, 0], [30, 0], [30, 10], [20, 10]], zMin: -1000, zMax: -500 },
   { name: 'z', label: 'Zulu Zone', polygon: [[40, 0], [50, 0], [50, 10], [40, 10]] },
 ] };
 // The set written while NOTHING holds a subscription (the profile panel at its 'all' pick):
@@ -591,27 +597,62 @@ console.log('G3. a values read delivered inside the window never lands under the
 console.log('H. the radar draws each zone with its figure, and each surface reads its own metric');
 {
   const drawn = () => lastDrawn();
-  // A fresh recording, then a floor flip: the pack stub declares two floors, so the
-  // selector is there and switching it recomputes the zone band and repaints.
+  // A fresh recording over the pack stub's two floors: the selector is there
+  // because the pack is multi-floor, and the zones' height bounds (fixture
+  // note) place them — Xray and Yankee sit on the LOWER floor, Zulu carries
+  // no Z so the band cannot place it and it draws on both.
   frames.length = 0;
   const floor = rootOf('.match-zones').querySelector('#zr-floor');
   check('the multi-floor pack offers a floor selector on the radar',
     !!floor && floor.options.length === 2,
     floor ? `options=${floor.options.length}` : 'no #zr-floor');
-  floor.value = '1';
-  floor.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
-  await settle();
   check('every panel with a map mounts a radar canvas with its text list',
     !!rootOf('.match-zones').querySelector('.heat-canvas-wrap canvas') &&
       !!rootOf('.prof-zones').querySelector('.heat-canvas-wrap canvas') &&
       !!rootOf('.map-zones').querySelector('.heat-canvas-wrap canvas'),
     JSON.stringify(['.match-zones', '.prof-zones', '.map-zones'].map((c) => !!rootOf(c)?.querySelector('canvas'))));
+
+  // THE OWNER RULING (the list mirrors the drawing): flipping the floor moves
+  // the draw set to the band's zones, and the text list follows it exactly —
+  // Xray and Yankee are on the Lower floor, so they leave both the radar and
+  // the list; Zulu (unplaceable, drawn on every floor) stays with its figure.
+  // The figures are whole-set, so the flip costs no read and moves no number,
+  // and the OTHER panels keep their own floor's list.
+  const readsBeforeFlip = globalThis.__valueReads.length;
+  const otherPanelsBefore = [labelsIn('.map-zones'), labelsIn('.prof-zones')];
+  floor.value = '1';
+  floor.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  await settle();
+  check('switching floors narrows the radar to that floor\'s zones',
+    drawn().includes('Zulu Zone') && !drawn().includes('Xray Zone') && !drawn().includes('Yankee Zone'),
+    JSON.stringify(drawn()));
+  check('the text list mirrors the drawing: only the live floor\'s zones are listed, with their figures',
+    JSON.stringify(rowsIn('.match-zones')) === JSON.stringify([['Zulu Zone', '303']]),
+    JSON.stringify(rowsIn('.match-zones')));
+  check('the other panels keep their own floor\'s list (a floor is per radar)',
+    JSON.stringify([labelsIn('.map-zones'), labelsIn('.prof-zones')]) === JSON.stringify(otherPanelsBefore) &&
+      JSON.stringify(otherPanelsBefore[0]) === JSON.stringify(['Xray Zone', 'Yankee Zone', 'Zulu Zone']),
+    JSON.stringify([labelsIn('.map-zones'), labelsIn('.prof-zones')]));
+  check('the flip reads nothing (the figures are whole-set)',
+    globalThis.__valueReads.length === readsBeforeFlip,
+    `reads ${readsBeforeFlip} -> ${globalThis.__valueReads.length}`);
+
+  // Back to the default floor: the whole set draws again, each zone with its
+  // figure, and the list round-trips with it.
+  floor.value = '0';
+  floor.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  await settle();
   check('the radar draws every zone of the active set by name',
     ['Xray Zone', 'Yankee Zone', 'Zulu Zone'].every((n) => drawn().includes(n)),
     JSON.stringify(drawn()));
   check('each drawn zone carries its figure on a second line beside its name',
     drawn().includes('Presence: 301') && drawn().includes('Presence: 302') && drawn().includes('Presence: 303'),
     JSON.stringify(drawn()));
+  check('the text list round-trips back to the whole set with the same figures',
+    JSON.stringify(rowsIn('.match-zones')) === JSON.stringify([
+      ['Xray Zone', '301'], ['Yankee Zone', '302'], ['Zulu Zone', '303'],
+    ]),
+    JSON.stringify(rowsIn('.match-zones')));
   // The metric each surface reads. "All players" and the whole Maps surface take the
   // AGGREGATE metric; a view never sums the per-player rows itself (View computation).
   check('all players reads the all-players aggregate metric, never the per-player one',

@@ -1402,7 +1402,14 @@ export const EXPECTED = {
   // paints no pixels), each surface's metric (the all-players AGGREGATE for "All players"
   // and for Maps, never a per-player row the view could have summed), and a player pick
   // moving the figure from the aggregate to that player's own metric.
-  'zones-panels.dom.mjs': 47,
+  // zones-panels 47 → 52 (2026-12-11, the zones radar's list mirrors the drawing): +5 —
+  // the text list now derives from the same floor-scoped shapes the canvas draws (the
+  // owner's "only zones on the selected floor"), so the fixture's zones carry height
+  // bounds that place them (Xray and Yankee on the Lower floor, Zulu unplaceable and
+  // therefore on both) and section H pins the flip: the radar narrows to the live floor's
+  // zones, the list follows it exactly with the figures, the other panels keep their own
+  // floor's list, the flip reads nothing, and the list round-trips back to the whole set.
+  'zones-panels.dom.mjs': 52,
 };
 
 // Checks = the drivers' `  ok` / `  FAIL` line protocol plus node:test
