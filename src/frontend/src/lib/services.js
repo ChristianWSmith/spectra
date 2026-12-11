@@ -77,7 +77,7 @@ export function errText(e) {
 //                             read here (GetActiveZoneSet) and the
 //                             zone-touching metrics are marked behind in
 //                             the write's own transaction, so this flush joins
-//                             the rest — activezones.js listens to the
+//                             the rest — activezones.svelte.js listens to the
 //                             SAME event and drops the active-zone meta
 //                             cache with it, keeping a panel's labels and
 //                             its values on one set
@@ -928,10 +928,10 @@ export function getCareerHeatmapEvents(steamId, window, map, side, kind, filter,
 }
 // getActiveZoneSet is the map's ACTIVE zone set (ZoneService.GetActiveZoneSet): the set the map
 // uses (the user's choice, else the extracted set), or null when it has none. Drainer-routed (map
-// unit, like getMapHeatmap). Reads go through activezones.js (loadActiveZoneMeta), which is the
+// unit, like getMapHeatmap). Reads go through activezones.svelte.js (loadActiveZoneMeta), which is the
 // only caller; every zone-set write — the editor's, a re-extraction's, a plugin's — is announced
 // as spectra:zone-sets-changed, which flushes this read through the listener set above and drops
-// activezones.js's meta cache.
+// activezones.svelte.js's meta cache.
 export function getActiveZoneSet(mapName) {
   return recordIn(`map:${mapName}`, 'GetActiveZoneSet', [mapName], {}, () => ZoneService.GetActiveZoneSet(mapName)).then(
     ([set, ok]) => (ok ? set : null),

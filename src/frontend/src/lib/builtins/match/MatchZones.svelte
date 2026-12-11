@@ -16,7 +16,7 @@
     S, DASH, DataTable, MetricTd, PENDING_UNIT,
     HEAT_CORE_KINDS, HEAT_GRENADE_THROW_KINDS, HEAT_GRENADE_DET_KINDS, heatKindLabel,
     dimPres, readDimUnitAsReady, metricCatalog, fmtMetric, settledValue, errText,
-    progressive, whileCurrent, onceReporter, subscribeActiveZones, sortedRoster, SQL_ROSTER,
+    progressive, whileCurrent, onceReporter, subscribeActiveZones, zoneEpoch, sortedRoster, SQL_ROSTER,
   } from 'spectra/helpers';
 
   let { spectra, context } = $props();
@@ -73,10 +73,12 @@
   let unit = $state(PENDING_UNIT);
   $effect(() =>
     whileCurrent((isCurrent) => {
-      zoneRev; // zone-set change: a cell's key is `<map>|<zone_key>`, and zone_key is the zone's
+      zoneEpoch(); // zone-set change: a cell's key is `<map>|<zone_key>`, and zone_key is the zone's
       // POSITION in the active set — a changed set moves the keys, so this read runs again
-      // under the new set's keys (the subscription below bumps it; whileCurrent supersedes
-      // an in-flight read, so two changes in a row never both apply).
+      // under the new set's keys. The EPOCH drives it, not the subscription's delivery: a write
+      // landing with no subscription held (a failed meta read) never reaches the callback, and
+      // the first-delivery guard cannot tell that apart from mounting. whileCurrent supersedes
+      // an in-flight read, so two changes in a row never both apply.
       const name = metricName;
       const matchId = context.matchId;
       unit = PENDING_UNIT;
@@ -93,18 +95,15 @@
   // mounted must re-read the set, because a row's key is its POSITION in the set — labels and
   // values have to move together, or one set's names land on another set's numbers.
   let zoneMeta = $state(null);
-  // Bumped only on a CHANGED delivery: the subscription's first delivery, and a fresh
-  // subscription after a map change, both find zoneMeta reset to null below and do not bump,
-  // so mounting and map switches never trigger a spurious values re-read.
-  let zoneRev = $state(0);
+  // The delivery only sets the labels: the VALUES read above is driven by zoneEpoch, which moves
+  // for every change whether or not a subscription was held, so the two never disagree. The
+  // first delivery (mounting, a fresh map) sets the labels and re-reads nothing.
   $effect(() => {
     const m = map;
     zoneMeta = null;
     if (!m) return undefined;
     return subscribeActiveZones(m, (meta) => {
-      const changed = zoneMeta !== null;
       zoneMeta = meta;
-      if (changed) zoneRev++; // the values read above re-runs under the new set's keys
     });
   });
 

@@ -29,6 +29,7 @@
     clearActiveZoneSet,
     restoreZoneSet,
     fetchFloorPayload,
+    onEvent,
     errText,
   } from '../services.js';
   import {
@@ -55,7 +56,6 @@
   } from '../zoneedit.js';
   import { whileCurrent } from '../current.js';
   import { seed, remember } from '../viewstate.svelte.js';
-  import { notifyZoneSetsChanged } from '../activezones.js';
   import { expandable } from '../expandable.svelte.js';
   import { nextCopyName } from '../copyname.js';
   import { untrack } from 'svelte';
@@ -393,9 +393,11 @@
     actionError = '';
     notice = '';
     try {
+      // No notify here: every action this wraps writes through a ZoneService method that
+      // announces spectra:zone-sets-changed itself once its transaction commits
+      // (zoneservice.go), and a second announcement of the same write would make every
+      // subscriber re-read it twice.
       const v = await fn();
-      // Every successful zone-set write or active-set change: throw logs and heatmap overlays re-read.
-      notifyZoneSetsChanged();
       return v === undefined ? true : v;
     } catch (e) {
       actionError = S.zoneEditor.actionError.replace('{err}', errText(e));
@@ -526,7 +528,8 @@
         zones: zones.map((z) => withLabel({ name: isExtracted ? z.name : z.label, label: z.label, polygon: z.polygon, zMin: z.zMin ?? null, zMax: z.zMax ?? null, planes: z.planes, centroid: z.centroid })),
       };
       const out = await saveZoneSet(payload);
-      notifyZoneSetsChanged();
+      // Go announces this save (zoneservice.go), which re-reads the list below — no direct
+      // notify: it would be a second delivery of the same committed write.
       loaded = { ...loaded, id: out.id, origin: out.origin, map: out.map, edited: out.edited };
       name = out.name;
       savedKey = snapshot();
@@ -816,8 +819,12 @@
   });
 
   // --- Keyboard and lifecycle ---------------------------------------------------
-  // The maps and the sets re-read on every library change (a fresh import) and on every finished
-  // CS2 extraction (the extraction writes the zone sets; it fires no library change).
+  // The maps and the sets re-read on every library change (a fresh import), on every finished
+  // CS2 extraction (the extraction writes the zone sets; it fires no library change) and on
+  // every zone-set change announced from Go — a plugin's sets arrive through that event alone,
+  // with no library and no assets change, and this pane stays mounted while hidden, so without
+  // the subscription the list would keep a stale row (a missing plugin set, or a deleted one
+  // with its "in use" marker) until the next import.
   $effect(() => {
     loadMaps();
     const refresh = () => {
@@ -826,9 +833,11 @@
     };
     const off = onLibraryChanged(refresh);
     const offAssets = onAssetsChanged(refresh);
+    const offZones = onEvent('spectra:zone-sets-changed', refresh);
     return () => {
       off?.();
       offAssets?.();
+      offZones?.();
       mapsGen++;
     };
   });

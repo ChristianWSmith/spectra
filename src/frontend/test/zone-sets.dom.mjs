@@ -607,5 +607,57 @@ check('the separator rule is off the heights section', !/border-top/.test(cssBlo
 check('the separator rule sits on the Label field', /border-top/.test(cssBlock(/\.zs-side > \.zs-field \{([^}]*)\}/)));
 unmounted();
 
+// --- P. a zone-set change announced from Go re-reads the set list ------------------
+// The plugin ops announce spectra:zone-sets-changed and fire no library and no assets change,
+// and this pane stays mounted while hidden — without the subscription the list would keep the
+// stale rows until the next import.
+const announceZoneSetsChanged = async () => {
+  const { fire } = await import('./stubs/wails-runtime.mjs');
+  fire('spectra:zone-sets-changed', {});
+};
+console.log('P. a zone-set change from Go re-reads the set list');
+{
+  fixtures();
+  await mounted();
+  const readsBefore = listReads;
+  SETS = [...SETS, { id: 5, name: 'Plugged Two', map: 'de_inferno', origin: 'plugin', pluginId: 'demo.plugin', edited: false, active: false }];
+  await announceZoneSetsChanged();
+  await settle(12);
+  check('the announced change re-reads the set list', listReads > readsBefore, `reads ${readsBefore} -> ${listReads}`);  check('the plugin set announced from Go appears in the list', !!rowNamed('Plugged Two'),
+    JSON.stringify(rows().map((b) => b.textContent.trim()).slice(0, 6)));
+  unmounted();
+  SETS = SETS.filter((s) => s.id !== 5);
+}
+
+// --- Q. one announcement per editor write -------------------------------------------
+// The editor used to notify directly after its writes, on top of Go's own announcement of the
+// same committed write: every subscriber then re-read the change twice (two meta reads, two
+// values reads, two list refetches in an open heat popup).
+console.log('Q. an editor write announces exactly once (the event, not a second direct notify)');
+{
+  fixtures();
+  await mounted();
+  const az = await import(pathToFileURL(bundle(resolve('src/lib/activezones.svelte.js'))).href);
+  let deliveries = 0;
+  const off = az.subscribeActiveZones('de_mirage', () => {
+    deliveries++;
+  });
+  await settle(12); // the subscription's own first delivery
+  const before = deliveries;
+  click(rowNamed('Mine'));
+  await settle(10);
+  await setText(q('.zs-head-fields input'), 'Mine Renamed');
+  const saveBtn = qa('.bld-editor button').find((b) => b.textContent.trim() === 'Save');
+  check('the save button is enabled once the set is edited', !!saveBtn && !saveBtn.disabled);
+  click(saveBtn);
+  await settle(12);
+  await announceZoneSetsChanged();
+  await settle(12);
+  check('one subscriber delivery per save (the direct notify is gone)', deliveries === before + 1,
+    `${before} -> ${deliveries}`);
+  off();
+  unmounted();
+}
+
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');
 process.exit(failures ? 1 : 0);

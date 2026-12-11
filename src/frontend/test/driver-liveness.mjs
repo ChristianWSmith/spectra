@@ -1152,7 +1152,10 @@ const EXPECTED = {
   // the dialog — opens and closes, each phase's buttons and bindings, the
   // setupActive gate, sanitized notes, and the mount-time read.
   'update-dialog.dom.mjs': 46,
-  'utility.dom.mjs': 77,
+  // utility 77 → 88 (2026-12-10, the zone-set epoch): the measured count, +4 for section Z
+  // (the throw log re-reads on a zone-set write — its stored zones re-link — while a plain
+  // re-render re-reads nothing).
+  'utility.dom.mjs': 88,
   // voice-engine 7 → 8 (2026-11-17, first-load audio resume): +1 the
   // enable-withdrawal pin — setEnabled(false) while suspended tears the
   // shared retry down through the SAME clear() destroy uses (the parked
@@ -1191,7 +1194,11 @@ const EXPECTED = {
   // open list exactly once while a card without a listScope fetches nothing, the popup
   // stays open across the re-fetch, a superseded (late-failing) read is dropped, and a
   // closed popup stays closed and reads nothing.
-  'match-heatmaps.dom.mjs': 22,
+  // match-heatmaps 22 → 55 (2026-12-10, the zone-set epoch): the measured count — the floor
+  // had lagged the driver — with the two new section-I checks: the card whose FIRST zone read
+  // FAILED (no meta held, so the delivery guard sees no change) still re-runs its open list on
+  // the next change, over the held-meta path the existing pin keeps covering.
+  'match-heatmaps.dom.mjs': 55,
   'match-panels.dom.mjs': 40,
   'match-rounds.dom.mjs': 36,
   'match-tabs.dom.mjs': 17,
@@ -1201,7 +1208,11 @@ const EXPECTED = {
   // a panel is mounted re-reads BOTH the set (labels) and the stored values (cells keyed by
   // the set's zone_key positions), the first delivery and a map change never trigger a
   // spurious values re-read, and an unpicked profile map subscribes to nothing.
-  'zones-panels.dom.mjs': 20,
+  // zones-panels 20 → 23 (2026-12-10, the zone-set epoch): +3 — section F pins a write that
+  // lands while the profile panel holds NO subscription (its 'all' pick) re-reading the career
+  // values before the pick after it, and the pick adding none; section E's first check moved
+  // with it (the unpicked panel now re-reads ON the write, and still fetches no set).
+  'zones-panels.dom.mjs': 23,
 };
 
 const driverFiles = () =>

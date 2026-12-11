@@ -1,9 +1,12 @@
 <script>
-  import { SQL_ROSTER, SQL_TEAMS, SQL_ROUND_SPANS, roundsOf, rosterOf, namesOf, whileCurrent, progressive, toggleExpanded, seedExpanded, S, throwsByKey, reportSlot, toList, tickRateOf, logRowOf } from 'spectra/helpers';
+  import { SQL_ROSTER, SQL_TEAMS, SQL_ROUND_SPANS, roundsOf, rosterOf, namesOf, whileCurrent, progressive, toggleExpanded, seedExpanded, S, throwsByKey, reportSlot, toList, tickRateOf, logRowOf, zoneEpoch } from 'spectra/helpers';
   // The throw log's zones are the stored zone-event linkages (event_zones): one LEFT JOIN per
   // role (throw, det) over the row's own utility seq. A row with no linkage, or a NULL zone
   // (no active zone set, no stored position), reads null and the log draws the dash — the log
-  // never resolves a zone itself.
+  // never resolves a zone itself. The linkage's LABEL and membership are resolved by the
+  // statement's re-link against the CURRENT active set, so a zone-set write re-runs these reads
+  // (zoneEpoch below): this panel stays mounted across navigation, and its effect does not
+  // re-run on being shown again.
   const SQL_UTIL =
     'SELECT u.seq, u.tick, u.throw_tick, u.round, u.thrower, u.thrower_name, u.kind, u.throw_x, u.throw_y, u.det_x, u.det_y, ' +
     'u.damage, u.flash_ms, u.affected, u.site, u.trajectory_ref, ' +
@@ -78,6 +81,11 @@
 
   $effect(() =>
     whileCurrent((isCurrent) => {
+      zoneEpoch(); // zone-set change: the log's stored zones are linked against the ACTIVE set,
+      // so a write re-runs every read here — the statement re-links on the way (the new set's
+      // labels and membership), and the mounted log keeps serving the retired ones otherwise.
+      // The EPOCH is the dependency: this panel is never re-shown with a fresh effect, so a
+      // re-render alone (a filter, a round scope) re-runs nothing here.
       const matchId = context.matchId;
       util = null;
       utilFailed = false;

@@ -11,7 +11,8 @@
   import HeatEventsPreview from './HeatEventsPreview.svelte';
   import { fitRadar } from '../fitradar.js';
   import { loadMapPack } from './mapxform.js';
-import { subscribeActiveZones } from '../activezones.js';
+import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
+  import { untrack } from 'svelte';
   import { zoneOutlines } from './zonefootprint.js';
   import ErrorBanner from './ErrorBanner.svelte';
   import HeatmapLayer from './HeatmapLayer.svelte';
@@ -185,6 +186,13 @@ import { subscribeActiveZones } from '../activezones.js';
   $effect(() => {
     const m = showMap ? map : '';
     zoneMeta = null;
+    // The epoch this subscription STARTS at, read UNTRACKED: tracking it here would re-run
+    // this effect on every change, and a re-subscription's own first delivery finds zoneMeta
+    // reset to null — the guard would then see no change and the open list would keep the
+    // retired labels. Held outside the effect, the epoch is what tells a change apart from
+    // the subscription's own first delivery even when THAT delivery failed (zoneMeta stayed
+    // null), which the zoneMeta guard alone cannot see.
+    const atSub = untrack(zoneEpoch);
     if (!m) return undefined;
     return subscribeActiveZones(m, (meta) => {
       // The heat-events rows carry their stored zone labels (Go's fillHeatEventZones
@@ -193,10 +201,12 @@ import { subscribeActiveZones } from '../activezones.js';
       // labels, without the re-link the refetch re-reads the same stale ones), so a zone
       // set that changed WHILE this card is mounted must re-run an open list: listResult
       // is this component's state, and the spectra:zone-sets-changed flush of the read
-      // cache alone only serves the NEXT read. The first delivery is the subscription's
-      // own load (nothing to re-run), and a re-subscription after a map change resets
-      // zoneMeta to null above — only a change over an already-held set re-runs the list.
-      const changed = zoneMeta !== null;
+      // cache alone only serves the NEXT read. Re-runs on a change over an already-held
+      // set (zoneMeta) and on ANY change since this subscription began (the epoch — a
+      // failed first delivery leaves zoneMeta null, and a re-subscription after a map
+      // change resets it, so the epoch alone tells the two apart); the subscription's own
+      // first delivery with no change re-runs nothing.
+      const changed = zoneMeta !== null || zoneEpoch() !== atSub;
       zoneMeta = meta;
       if (changed && listOpen && listBox && listScope) fetchList(listKindNow, listOffset);
     });

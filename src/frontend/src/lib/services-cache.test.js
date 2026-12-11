@@ -23,8 +23,11 @@ import assert from 'node:assert/strict';
 
 import { registerHooks } from 'node:module';
 import { installEsmDirHook } from '../../test/esm-dir-hook.mjs';
+import { installRuneModuleHook } from '../../test/rune-module-hook.mjs';
 
 installEsmDirHook();
+// activezones.svelte.js holds the $state zoneEpoch (imported below): compile it for node.
+installRuneModuleHook();
 
 // Redirect '@wailsio/runtime' and the generated bindings directory to the
 // stubs before services.js is imported (hooks are per-process; this file
@@ -54,7 +57,7 @@ const SPECTRA_EVENTS = [
   'spectra:metric-done',
   // A zone-set write committed (the editor's saves, a re-extraction's
   // rewritten sets, a plugin's sets): the zone sets are read here
-  // (GetActiveZoneSet) and activezones.js listens to the SAME event to
+  // (GetActiveZoneSet) and activezones.svelte.js listens to the SAME event to
   // drop its active-zone meta cache.
   'spectra:zone-sets-changed',
 ];
@@ -680,10 +683,10 @@ test('every zone-set write wrapper flushes the read cache on success', async () 
 // spectra:zone-sets-changed (platformservice.go, mappackservice.go, zoneservice.go); the binding
 // stub stands in for that backend announcement. Two halves, each pinned where it lives: the
 // wrapper's own invalidate() must flush the GetActiveZoneSet read (the event can land after the
-// call site's own refetch), and the announcement must drop activezones.js's meta cache — which
+// call site's own refetch), and the announcement must drop activezones.svelte.js's meta cache — which
 // services.js cannot do for it, because the two modules must not import each other.
 test('installPlugin and extractAll flush the active zone set read, and the announcement drops the meta', async () => {
-  const az = await import('./activezones.js');
+  const az = await import('./activezones.svelte.js');
   const MAP = 'de_mirage';
   const set = {
     id: 1,

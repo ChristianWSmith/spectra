@@ -134,7 +134,7 @@ const rec = (name, args) => globalThis.__calls.push({ name, args });
 export const getMatch = (id) => { rec('getMatch', [id]); return Promise.resolve(d().match || null); };
 export const getScoreboard = (id) => { rec('getScoreboard', [id]); return Promise.resolve(d().scoreboard || []); };
 export const getRounds = (id) => { rec('getRounds', [id]); return Promise.resolve(d().rounds || []); };
-export const getActiveZoneSet = (map) => { rec('getActiveZoneSet', [map]); return Promise.resolve(d().zoneSet || null); };
+export const getActiveZoneSet = (map) => { rec('getActiveZoneSet', [map]); if (globalThis.__zoneReadFails > 0) { globalThis.__zoneReadFails--; return Promise.reject(new Error('scripted zone read failure')); } return Promise.resolve(d().zoneSet || null); };
 export const getHeatmap = (id, kind, filter) => { rec('getHeatmap', [id, kind, filter]); return Promise.resolve(d().grid); };
 export const getHeatmapKD = (id, filter) => { rec('getHeatmapKD', [id, filter]); return Promise.resolve(d().grid); };
 export const errText = (e) => (e == null ? 'unknown error' : String((e && e.message) || e));
@@ -725,8 +725,46 @@ console.log('I. a zone-set change re-runs the open region list exactly once; a c
     listCalls().length === beforeClosed && !popupOpen(),
     `${listCalls().length} reads (was ${beforeClosed})`);
 
-  unmount(noListApp);
+  // A FAILED first meta read: zoneMeta stays null, so the delivery guard sees no held set —
+  // only the epoch can tell this change apart from the subscription's own first delivery.
+  // Two failing reads: one to drop the meta the earlier checks cached, one for the card below.
+  globalThis.__zoneReadFails = 1;
+  fireZoneChange();
+  await settle();
+  globalThis.__zoneReadFails = 1;
+  const zoneReadsBeforeMount = globalThis.__calls.filter((c) => c.name === 'getActiveZoneSet').length;
   unmount(listBoxApp);
+  const failedFirstApp = mount(HarnessList, {
+    target: listBoxTarget,
+    props: {
+      spectra: listSpectra,
+      registryKey: 'heat-list-failed-first',
+      generate: gen,
+      listScope: { kind: 'career', steamId: '76561198000000001', window: 'all', map: 'zonefixture', side: '' },
+    },
+  });
+  await settle();
+  const zoneReadsAtMount = globalThis.__calls.filter((c) => c.name === 'getActiveZoneSet').length;
+  check('the card mounts on a FAILED zone read (one read, no meta cached for it)',
+    zoneReadsAtMount === zoneReadsBeforeMount + 1 && !popupOpen(),
+    `${zoneReadsBeforeMount} -> ${zoneReadsAtMount} zone reads`);
+  click(listBoxTarget.querySelector('.heat-generate'));
+  await settle();
+  const failedCanvas = listBoxTarget.querySelector('canvas.heat-canvas');
+  for (const type of ['pointerdown', 'pointermove', 'pointerup']) {
+    failedCanvas.dispatchEvent(new dom.window.MouseEvent(type, { bubbles: true, clientX: 40, clientY: 40 }));
+  }
+  await settle();
+  const beforeFailed = listCalls().length;
+  fireZoneChange();
+  await settle();
+  check('a change after a FAILED first zone read still re-runs the open list',
+    listCalls().length === beforeFailed + 1 && popupOpen(),
+    `${beforeFailed} -> ${listCalls().length} list reads`);
+  globalThis.__zoneReadFails = 0;
+  unmount(failedFirstApp);
+
+  unmount(noListApp);
   noListTarget.remove();
   listBoxTarget.remove();
   globalThis.fetch = realFetch;
