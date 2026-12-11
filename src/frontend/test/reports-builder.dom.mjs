@@ -853,6 +853,94 @@ check(
 );
 bindings.handlers.ListReportTemplates = prevTplHandler;
 
+console.log('K. switching documents asks first only when the editor holds unsaved edits (owner ruling)');
+{
+  viewstate.resetViewState();
+  const rr = await mountRB();
+  const cfOpen = () => !!document.querySelector('.cf-actions');
+  const cfBtn = (label) => {
+    const bar = document.querySelector('.cf-actions');
+    return bar && [...bar.querySelectorAll('button')].find((b) => b.textContent.trim() === label);
+  };
+  const titleOf = () => $('#rb-title')[0]?.value;
+  const bodyOf = () => $('#rb-body')[0]?.value;
+  const headingOf = () => rr.querySelector('.rb-right h2')?.textContent.trim();
+  const rowByTitle = (t) =>
+    $('.rb-row').find((x) => x.querySelector('.rb-row-title').textContent.trim() === t);
+  const rowMain = (t) => rowByTitle(t)?.querySelector('.rb-row-main');
+
+  // A fresh editor reads CLEAN (the baseline is the fresh form's own
+  // snapshot): loading a template asks nothing.
+  click(rowMain('Match report'));
+  await sleep();
+  check(
+    'a fresh editor reads clean: clicking another template switches with no prompt',
+    !cfOpen() && headingOf() === 'Edit template' && titleOf() === 'Match report',
+    `open=${cfOpen()} heading=${headingOf()} title=${titleOf()}`,
+  );
+  click($('.rb-list .row-between button')[0]); // New
+  await sleep();
+  check(
+    'a fresh editor reads clean: New switches with no prompt',
+    !cfOpen() && headingOf() === 'New template' && titleOf() === '',
+    `open=${cfOpen()} heading=${headingOf()} title=${titleOf()}`,
+  );
+
+  // Load a template of your own and edit it: the editor is dirty.
+  click(rowMain('Career recap'));
+  await sleep();
+  await setInput($('#rb-body')[0], 'unsaved draft body');
+
+  // Switching away asks first; nothing is replaced until the confirm.
+  click(rowMain('Match report'));
+  await sleep();
+  check(
+    'with unsaved edits, clicking another template opens the ConfirmDialog and switches nothing yet',
+    cfOpen() &&
+      document.body.textContent.includes('Discard unsaved changes?') &&
+      document.body.textContent.includes('Your changes to this template will be lost.') &&
+      headingOf() === 'Edit template' &&
+      titleOf() === 'Career recap' &&
+      bodyOf() === 'unsaved draft body',
+    `open=${cfOpen()} heading=${headingOf()} title=${titleOf()} body=${bodyOf()}`,
+  );
+
+  // Cancel keeps the document and the edits.
+  if (cfBtn('Cancel')) click(cfBtn('Cancel'));
+  await sleep();
+  check(
+    'cancel keeps the same template and its unsaved edits',
+    !cfOpen() && headingOf() === 'Edit template' && titleOf() === 'Career recap' && bodyOf() === 'unsaved draft body',
+    `open=${cfOpen()} title=${titleOf()} body=${bodyOf()}`,
+  );
+
+  // A confirmed switch proceeds and the edits are gone.
+  click(rowMain('Match report'));
+  await sleep();
+  if (cfBtn('Discard')) click(cfBtn('Discard'));
+  await sleep(80);
+  check(
+    'a confirmed switch loads the other template and the unsaved edits are gone',
+    !cfOpen() && headingOf() === 'Edit template' && titleOf() === 'Match report' && bodyOf() === SHIPPED_BODY['match.md'],
+    `open=${cfOpen()} title=${titleOf()} body=${bodyOf()}`,
+  );
+
+  // The document already open: never a prompt, never a reload over the
+  // edits in progress.
+  await setInput($('#rb-body')[0], 'builtin edit in flight');
+  click(rowMain('Match report'));
+  await sleep();
+  check(
+    'clicking the template already open never prompts and keeps the edits',
+    !cfOpen() && headingOf() === 'Edit template' && titleOf() === 'Match report' && bodyOf() === 'builtin edit in flight',
+    `open=${cfOpen()} title=${titleOf()} body=${bodyOf()}`,
+  );
+  await unmount(inst);
+  inst = null;
+  root.remove();
+  root = null;
+}
+
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
 if (inst) await unmount(inst);
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');
