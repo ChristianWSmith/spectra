@@ -14,7 +14,7 @@ import (
 // eventZoneSetsChanged is THE zone-set change announcement: a write to a zone set or to a map's
 // active choice — the zone-set editor's own saves, a re-extraction's rewritten extracted sets, a
 // plugin's sets on install/enable/remove — emits it AFTER the write's transaction commits. The
-// frontend listens in two places (lib/services.js flushes its read cache, lib/activezones.js drops
+// frontend listens in two places (lib/services.js flushes its read cache, lib/activezones.svelte.js drops
 // the active-zone meta cache and re-reads its subscribers), so every zone consumer's next read —
 // a subscriber's re-read or a view's re-mount — sees the new set, never fresh values under the old
 // set's names. The name is a wire contract with those two listeners; nothing else may consume it

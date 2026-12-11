@@ -1221,7 +1221,11 @@ const EXPECTED = {
   // lands while the profile panel holds NO subscription (its 'all' pick) re-reading the career
   // values before the pick after it, and the pick adding none; section E's first check moved
   // with it (the unpicked panel now re-reads ON the write, and still fetches no set).
-  'zones-panels.dom.mjs': 23,
+  // zones-panels 23 → 26 (2026-12-10, the label gate): +3 — section G holds the meta read back
+  // so the values read settles first, and pins that no fresh value is drawn in a row whose
+  // label is still the previous set's, that the fresh values show once the labels land, and
+  // that the write costs one values read per panel (the gate never doubles it).
+  'zones-panels.dom.mjs': 26,
 };
 
 const driverFiles = () =>

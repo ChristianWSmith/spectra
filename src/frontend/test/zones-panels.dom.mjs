@@ -10,6 +10,8 @@ import { copyClosure, fillServiceStub } from './copy-closure.mjs';
 // not the subscription's delivery, is what re-runs the values read. It also pins the loop
 // guards: the subscription's first delivery and a re-subscription after a map change must not
 // trigger a spurious values re-read, and a panel with no map picked subscribes to nothing.
+// Section G pins the ORDERING the epoch alone cannot give: a values read that settles before
+// the labels land must not draw a fresh value in a row still labelled with the old set.
 //
 // Run: node test/zones-panels.dom.mjs   (from frontend/)
 import { registerHooks } from 'node:module';
@@ -85,13 +87,17 @@ mkdirSync(dir, { recursive: true });
 
 // The services the closure reads: scripted by the driver. globalThis.__zones holds the
 // active set per map; every getActiveZoneSet read is recorded in globalThis.__zoneReads,
-// and every event the driver fires lands in the onEvent registry below (activezones.js
+// and every event the driver fires lands in the onEvent registry below (activezones.svelte.js
 // subscribes to spectra:zone-sets-changed at module load).
 const SCRIPTED = `
 export const getActiveZoneSet = (map) => {
   globalThis.__zoneReads.push(map);
   const f = globalThis.__zones;
-  return Promise.resolve((f && f.sets && f.sets[map]) || null);
+  const set = (f && f.sets && f.sets[map]) || null;
+  // The driver's gate (set only by the section that needs it): the read is issued now, at the
+  // write's epoch, but resolves when the driver releases it — the labels land after the values.
+  const gate = globalThis.__zoneGate;
+  return gate ? gate.then(() => set) : Promise.resolve(set);
 };
 export const invalidate = () => {};
 const listeners = (globalThis.__zoneEvents = globalThis.__zoneEvents || {});
@@ -168,12 +174,18 @@ const MAP = 'de_mirage';
 const ALPHA = '76561198000000001';
 const ROWS = [[ALPHA, 'Alpha', 'ct'], ['76561198000000002', 'Bravo', 't']];
 // One stored value per (subject, dim) the panels look up: dim is "<map>|<zone key>".
-const valuesFor = (name) => [
-  { subject: ALPHA, dim: `${MAP}|0`, value: 1 },
-  { subject: ALPHA, dim: `${MAP}|1`, value: 2 },
-  { subject: ALPHA, dim: `${MAP}|2`, value: 3 },
-  { subject: '76561198000000002', dim: `${MAP}|0`, value: 4 },
-];
+// __valueGen (the driver bumps it with a write) moves every value by 100, so a FRESH value is
+// distinguishable in the DOM from the one the previous set's frame showed — section G reads
+// that difference to see which set's numbers a row is drawing.
+const valuesFor = (name) => {
+  const gen = globalThis.__valueGen || 0;
+  return [
+    { subject: ALPHA, dim: `${MAP}|0`, value: 1 + 100 * gen },
+    { subject: ALPHA, dim: `${MAP}|1`, value: 2 + 100 * gen },
+    { subject: ALPHA, dim: `${MAP}|2`, value: 3 + 100 * gen },
+    { subject: '76561198000000002', dim: `${MAP}|0`, value: 4 + 100 * gen },
+  ];
+};
 globalThis.__zones = { sets: { [MAP]: SET_A } };
 globalThis.__zoneReads = [];
 globalThis.__valueReads = []; // { names } per readMetricsAsReady call
@@ -340,6 +352,45 @@ console.log('F. a write landing while the profile panel holds no subscription is
   check('the pick itself adds no values read (the first-delivery guard still holds)',
     careerReads() === before + 1,
     JSON.stringify(globalThis.__valueReads));
+}
+
+console.log('G. a values read settling before the labels never draws a fresh value under the old set\'s names');
+{
+  // The write moves the epoch at once, but the meta read (the labels) is gated here, so the
+  // values read issued in the same flush settles FIRST — the window in which a fresh number
+  // could be drawn in a row still labelled with the previous set's zone names. __valueGen
+  // moves every stored value by 100, so "fresh" is visible in the DOM.
+  const oldLabels = labelsIn('.match-zones');
+  globalThis.__valueGen = 1;
+  let releaseMeta;
+  globalThis.__zoneGate = new Promise((r) => (releaseMeta = r));
+  globalThis.__zones.sets[MAP] = SET_B;
+  const readsBefore = globalThis.__valueReads.length;
+  fireZoneSetsChanged();
+  flushSync(); // the epoch moved: the values effect re-runs; the labels are still set C's
+  await sleep(10); // the values read settles while zoneMeta still holds the old set
+  flushSync();
+  const held = [...target.querySelectorAll('.match-zones tbody tr')].map((tr) => [...tr.children].map(text));
+  check(
+    'no fresh value is drawn in a row whose label is still the old set\'s',
+    !held.some((row) => oldLabels.includes(row[0]) && row.slice(1).some((v) => Number(v) >= 100)),
+    JSON.stringify(held),
+  );
+  releaseMeta();
+  globalThis.__zoneGate = null;
+  await settle();
+  const after = [...target.querySelectorAll('.match-zones tbody tr')].map((tr) => [...tr.children].map(text));
+  check(
+    'once the labels land the fresh values show under the new set\'s labels',
+    JSON.stringify(labelsIn('.match-zones')) === JSON.stringify(['Xray Zone', 'Yankee Zone', 'Zulu Zone']) &&
+      after[0][1] === '101',
+    `${JSON.stringify(after)} labels=${JSON.stringify(labelsIn('.match-zones'))}`,
+  );
+  check(
+    'the write cost one values read per panel (the gate never doubles it)',
+    globalThis.__valueReads.length === readsBefore + 3,
+    `reads ${readsBefore} -> ${globalThis.__valueReads.length}`,
+  );
 }
 
 unmount(app);

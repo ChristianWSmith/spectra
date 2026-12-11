@@ -237,7 +237,11 @@
     try {
       const rows = await loadMapNames();
       if (my !== mapsGen) return;
-      maps = rows.map((r) => r.map);
+      const next = rows.map((r) => r.map);
+      // Assign only when the list genuinely differs: the set list below re-reads when `maps`
+      // changes, and a fresh array carrying the same maps would run that refresh a second time
+      // for nothing — the maps did not change, and every write announces its own change.
+      if (next.length !== maps.length || next.some((m, i) => m !== maps[i])) maps = next;
     } catch (e) {
       if (my !== mapsGen) return;
       listError = S.zoneEditor.loadError.replace('{err}', errText(e));
@@ -429,7 +433,6 @@
     if (!loaded || isNew || inUse) return;
     const ok = isExtracted ? await runAction(() => clearActiveZoneSet(loaded.map)) : await runAction(() => setActiveZoneSet(loaded.map, loaded.id));
     if (ok === undefined) return;
-    await refreshSets();
     notice = S.zoneEditor.saved;
   }
 
@@ -445,7 +448,6 @@
     const ok = await runAction(() => restoreZoneSet(cur1.id));
     if (ok === undefined) return;
     clearEditing();
-    await refreshSets();
     await openSet(cur1.id);
   }
 
@@ -468,7 +470,6 @@
     const ok = await runAction(() => deleteZoneSet(cur1.id));
     if (ok === undefined) return;
     clearEditing();
-    await refreshSets();
   }
 
   // Copy — a NEW set of your own stored from the one open, then opened
@@ -484,7 +485,6 @@
     try {
       const out = await runAction(() => copyZoneSet(loaded.id, newName));
       if (!out || out === true) return;
-      await refreshSets();
       await openSet(out.id);
       notice = S.zoneEditor.saved;
     } finally {
@@ -534,7 +534,6 @@
       name = out.name;
       savedKey = snapshot();
       notice = S.zoneEditor.saved;
-      await refreshSets();
     } catch (e) {
       actionError = S.zoneEditor.saveError.replace('{err}', errText(e));
     } finally {

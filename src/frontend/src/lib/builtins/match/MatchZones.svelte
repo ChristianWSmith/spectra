@@ -79,12 +79,21 @@
       // landing with no subscription held (a failed meta read) never reaches the callback, and
       // the first-delivery guard cannot tell that apart from mounting. whileCurrent supersedes
       // an in-flight read, so two changes in a row never both apply.
+      if (labelsStale) return; // labels are still the previous set's: HOLD the applied unit — the
+      // old set's names over its own numbers is one coherent frame — until the delivery for this
+      // epoch lands (it moves labelsStale back and re-runs this effect). Issuing here would draw
+      // fresh numbers under the previous set's names for as long as the meta read takes.
       const name = metricName;
       const matchId = context.matchId;
       unit = PENDING_UNIT;
       if (matchId == null) return;
       progressive({ isCurrent, errText }).add('values', () => readDimUnitAsReady(spectra, name), {
-        apply: (u) => (unit = u),
+        apply: (u) => {
+          // The same gate at APPLY time: a read issued before the write settles between the
+          // epoch's move and this effect's re-run, while isCurrent still holds — dropping it
+          // costs nothing, because the epoch (or the delivery) re-runs this effect anyway.
+          if (!labelsStale) unit = u;
+        },
         fail: onceReporter(spectra, isCurrent),
       });
     }),
@@ -95,15 +104,25 @@
   // mounted must re-read the set, because a row's key is its POSITION in the set — labels and
   // values have to move together, or one set's names land on another set's numbers.
   let zoneMeta = $state(null);
-  // The delivery only sets the labels: the VALUES read above is driven by zoneEpoch, which moves
-  // for every change whether or not a subscription was held, so the two never disagree. The
-  // first delivery (mounting, a fresh map) sets the labels and re-reads nothing.
+  // labelsEpoch: the zoneEpoch() the delivered zoneMeta is current for. labelsStale is the
+  // values read's gate — true only while a write has moved the epoch past the last delivery
+  // AND zoneMeta still holds rows (the window in which a fast values read would pair the new
+  // set's numbers with the old set's names). With no rows (no subscription, a failed delivery,
+  // no map picked) it is false, so the epoch alone still drives the read: a write nothing
+  // subscribed to is still read — the gate never re-introduces a missed unsubscribed write.
+  let labelsEpoch = $state(zoneEpoch());
+  const labelsStale = $derived(zoneMeta !== null && labelsEpoch !== zoneEpoch());
+  // The delivery sets the labels and the epoch they are current for, together — so labelsStale
+  // falls in the same flush the new set's names land in, and the values effect above re-runs
+  // under the new set's keys. The first delivery (mounting, a fresh map) sets both and, with
+  // labelsStale never rising, re-reads nothing.
   $effect(() => {
     const m = map;
     zoneMeta = null;
     if (!m) return undefined;
     return subscribeActiveZones(m, (meta) => {
       zoneMeta = meta;
+      labelsEpoch = zoneEpoch();
     });
   });
 
