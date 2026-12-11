@@ -1192,6 +1192,11 @@ const EXPECTED = {
   'match-tabs.dom.mjs': 17,
   'profile-panels.dom.mjs': 21,
   'reports-explorer-panels.dom.mjs': 10,
+  // zones-panels: the three Zones panels' coherence rule — a zone-set write landing while
+  // a panel is mounted re-reads BOTH the set (labels) and the stored values (cells keyed by
+  // the set's zone_key positions), the first delivery and a map change never trigger a
+  // spurious values re-read, and an unpicked profile map subscribes to nothing.
+  'zones-panels.dom.mjs': 21,
 };
 
 const driverFiles = () =>

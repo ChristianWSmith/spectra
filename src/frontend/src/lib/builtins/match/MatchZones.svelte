@@ -16,7 +16,7 @@
     S, DASH, DataTable, MetricTd, PENDING_UNIT,
     HEAT_CORE_KINDS, HEAT_GRENADE_THROW_KINDS, HEAT_GRENADE_DET_KINDS, heatKindLabel,
     dimPres, readDimUnitAsReady, metricCatalog, fmtMetric, settledValue, errText,
-    progressive, whileCurrent, onceReporter, loadActiveZoneMeta, sortedRoster, SQL_ROSTER,
+    progressive, whileCurrent, onceReporter, subscribeActiveZones, sortedRoster, SQL_ROSTER,
   } from 'spectra/helpers';
 
   let { spectra, context } = $props();
@@ -73,6 +73,10 @@
   let unit = $state(PENDING_UNIT);
   $effect(() =>
     whileCurrent((isCurrent) => {
+      zoneRev; // zone-set change: a cell's key is `<map>|<zone_key>`, and zone_key is the zone's
+      // POSITION in the active set — a changed set moves the keys, so this read runs again
+      // under the new set's keys (the subscription below bumps it; whileCurrent supersedes
+      // an in-flight read, so two changes in a row never both apply).
       const name = metricName;
       const matchId = context.matchId;
       unit = PENDING_UNIT;
@@ -84,23 +88,25 @@
     }),
   );
 
-  // The map's active zone set: the rows of the table, in the set's own order.
+  // The map's active zone set: the rows of the table, in the set's own order. SUBSCRIBED
+  // (subscribeActiveZones), never one-shot: a zone-set write that lands while this panel is
+  // mounted must re-read the set, because a row's key is its POSITION in the set — labels and
+  // values have to move together, or one set's names land on another set's numbers.
   let zoneMeta = $state(null);
-  $effect(() =>
-    whileCurrent((isCurrent) => {
-      const m = map;
-      zoneMeta = null;
-      if (!m) return;
-      loadActiveZoneMeta(m).then(
-        (meta) => {
-          if (isCurrent()) zoneMeta = meta;
-        },
-        () => {
-          if (isCurrent()) zoneMeta = null;
-        },
-      );
-    }),
-  );
+  // Bumped only on a CHANGED delivery: the subscription's first delivery, and a fresh
+  // subscription after a map change, both find zoneMeta reset to null below and do not bump,
+  // so mounting and map switches never trigger a spurious values re-read.
+  let zoneRev = $state(0);
+  $effect(() => {
+    const m = map;
+    zoneMeta = null;
+    if (!m) return undefined;
+    return subscribeActiveZones(m, (meta) => {
+      const changed = zoneMeta !== null;
+      zoneMeta = meta;
+      if (changed) zoneRev++; // the values read above re-runs under the new set's keys
+    });
+  });
 
   // One row per zone of the set. zone_key is the zone's POSITION in the set, so the row's
   // index is its key; the label is the set's own name for it (a set entry with neither is

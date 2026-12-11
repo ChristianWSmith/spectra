@@ -72,4 +72,13 @@ export function notifyZoneSetsChanged() {
 // write's transaction has committed (see eventZoneSetsChanged), so a listener re-reads the new
 // set, never the old one. Subscribed once per process, like services.js's flush listeners — this
 // module is a singleton and keeps the unsubscribe for the app's lifetime.
+//
+// ORDERING: this subscription must run AFTER services.js's own flush listener for the same
+// event — a re-read served from a cache the flush has not dropped yet would re-cache the old
+// set and hand it to every subscriber. The order is structural and fragile: services.js
+// registers its listeners at module load, and this file imports it (line above), so its
+// listener is always registered first. A future editor breaks this by making that import
+// dynamic or lazy, or by subscribing here before services.js has loaded — keep the static
+// import at the top, and keep this subscription in this module (services.js must never import
+// this module back: that would be the cycle this indirection exists to avoid).
 onEvent('spectra:zone-sets-changed', () => notifyZoneSetsChanged());
