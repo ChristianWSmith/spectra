@@ -1194,7 +1194,11 @@ const EXPECTED = {
   // open list exactly once while a card without a listScope fetches nothing, the popup
   // stays open across the re-fetch, a superseded (late-failing) read is dropped, and a
   // closed popup stays closed and reads nothing.
-  'match-heatmaps.dom.mjs': 22,
+  // match-heatmaps 22 → 55 (2026-12-10, the zone-set epoch): the measured count — the floor
+  // had lagged the driver — with the two new section-I checks: the card whose FIRST zone read
+  // FAILED (no meta held, so the delivery guard sees no change) still re-runs its open list on
+  // the next change, over the held-meta path the existing pin keeps covering.
+  'match-heatmaps.dom.mjs': 55,
   'match-panels.dom.mjs': 40,
   'match-rounds.dom.mjs': 36,
   'match-tabs.dom.mjs': 17,
