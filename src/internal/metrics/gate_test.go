@@ -2,6 +2,7 @@ package metrics
 
 import (
 	"errors"
+	"fmt"
 	"reflect"
 	"regexp"
 	"strings"
@@ -80,9 +81,24 @@ func TestGateSQLAccepts(t *testing.T) {
 // ReadLiveMetricRows and covered by the metrics equality tests.
 var liveBuiltinBind = regexp.MustCompile(`:(window|map|side|baseline)\b`)
 
-// TestEveryBuiltinPassesTheGate: every builtin passes the save gate, and
-// each derived touched set is non-empty. Live-scope builtins are skipped:
-// the gate refuses an unsupplied bind, and they are never saved bare.
+// TestEveryBuiltinPassesTheGate: every builtin in the catalog validates
+// against CheckRawSave — THE save gate (a user save, the Builder's live check
+// and preview all run it), so a statement the gate would refuse to an author
+// is never shipped as a builtin. The catalog is enumerated from the store
+// (origin = builtin), never a hardcoded list, so a newly seeded metric is
+// covered without touching this file: the exact builtin count is pinned by
+// store's TestBuiltinsDeriveTouchedAtOpen, and the floor below only keeps this
+// sweep from running vacuously. Every refusal is collected and reported with
+// the gate's own message — one failing builtin must not hide the rest.
+//
+// The partition is by criterion, not by exception: a stored-scope builtin must
+// PASS and carry a derived touched set; a live-scope builtin (one binding
+// :window/:map/:side/:baseline) is refused by the save gate by design — a
+// stored row is not keyed by them (raw.go's allRawBinds) — and is asserted
+// REFUSED here, so a live-bound statement cannot slip into the stored catalog
+// unnoticed. The gate that accepts those statements is the engine's
+// (engineRawBinds), and the whole catalog's touched-set agreement with the
+// gate-derived set is pinned by TestStoredTouchedMatchesTheGateDerivedSet.
 func TestEveryBuiltinPassesTheGate(t *testing.T) {
 	st, err := store.Open(":memory:")
 	if err != nil {
@@ -93,24 +109,55 @@ func TestEveryBuiltinPassesTheGate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(ms) == 0 {
-		t.Fatal("no builtins")
-	}
+	const floor = 400 // the exact count is pinned by store.TestBuiltinsDeriveTouchedAtOpen
+	builtins, liveScope := 0, 0
+	var refused []string
+	var liveNames []string
 	for _, m := range ms {
-		if liveBuiltinBind.MatchString(m.RunExpr) {
+		if m.Origin != "builtin" {
 			continue
 		}
+		builtins++
 		g, perr, err := CheckRawSave(st, m.Expr)
 		if err != nil {
-			t.Fatalf("%s: %v", m.Name, err)
+			t.Fatalf("%s: gate lookup failed: %v", m.Name, err)
 		}
-		if perr != nil {
-			t.Fatalf("%s: refused by the gate: %s", m.Name, perr.Message)
-		}
-		if len(g.Touched) == 0 {
+		isLive := liveBuiltinBind.MatchString(m.RunExpr)
+		switch {
+		case isLive:
+			liveScope++
+			liveNames = append(liveNames, m.Name)
+			switch {
+			case perr == nil:
+				t.Errorf("%s: live-scope builtin accepted by the save gate (a stored row cannot be keyed by a live bind)", m.Name)
+			case !strings.Contains(perr.Message, "isn't supplied by this metric's run"):
+				// Refused for some OTHER reason: the partition's stated ground
+				// does not explain it, so it is a finding, not a design refusal.
+				t.Errorf("%s: live-scope builtin refused for another reason: %s", m.Name, perr.Message)
+			}
+			// The two-sided partition: the engine gate (engineRawBinds) is the
+			// one that owns a live statement, so every live builtin must pass
+			// it — a live builtin refused by both gates is broken, not scoped.
+			if _, eperr, eerr := GateSQL(m.RunExpr, rawExists(st), engineRawBinds); eerr != nil {
+				t.Fatalf("%s: engine gate lookup failed: %v", m.Name, eerr)
+			} else if eperr != nil {
+				t.Errorf("%s: live-scope builtin refused by the engine gate too: %s", m.Name, eperr.Message)
+			}
+		case perr != nil:
+			refused = append(refused, fmt.Sprintf("%s: %s", m.Name, perr.Message))
+		case len(g.Touched) == 0:
 			t.Errorf("%s: touched set not derived", m.Name)
 		}
 	}
+	if builtins < floor {
+		t.Fatalf("builtins enumerated = %d, want at least %d (the sweep must not run vacuously)", builtins, floor)
+	}
+	for _, r := range refused {
+		t.Errorf("builtin refused by CheckRawSave: %s", r)
+	}
+	t.Logf("%d builtins gated: %d stored-scope accepted, %d live-scope refused by the save gate by design",
+		builtins, builtins-liveScope-len(refused), liveScope)
+	t.Logf("live-scope builtins (refused by CheckRawSave): %s", strings.Join(liveNames, ", "))
 }
 
 // TestGateRefusesNonSelect: a statement that is not one SELECT or WITH is
