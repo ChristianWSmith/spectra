@@ -78,12 +78,12 @@ Flags:
 
 - `-o <path>` — manifest JSON output; default `<tmp>/macroopt/manifest.json`, `-` for stdout. A path inside the working tree warns (never fails).
 - `-report <path>` — human report output; default stdout.
-- Tuning knobs: `-min-occ`, `-min-chars`, `-min-fixed-tokens`, `-min-fixed-chars`, `-max-params`, `-penalty`, `-min-net`. Start with the defaults; do not experiment unless a run reveals a concrete problem.
+- Every `Config` field is a flag too — the full set, listed in the same order the report echoes (19): `-min-occ`, `-min-chars`, `-min-seed-tokens`, `-max-tokens`, `-min-fixed-tokens`, `-min-fixed-chars`, `-max-params`, `-max-arg-tokens`, `-window-span`, `-penalty`, `-min-net`, `-max-macros`, `-max-iterations`, `-max-candidates`, `-max-total-occurrences`, `-max-seeds`, `-max-seed-occurrences`, `-max-groups-per-seed`, `-max-residuals`. Each default is `DefaultConfig()`'s number. Rather than copying those numbers here, use the two sources that are generated from the same registration table and therefore cannot drift: the tool's help output (`macroopt -h`: every flag with its default) and the report's effective-configuration block (the values this run actually used); a test pins every `Config` field to exactly one flag, so those two stay complete. Start with the defaults; do not experiment unless a run reveals a concrete problem.
 
 The two outputs are different documents — do not confuse them:
 
 - **The manifest (`-o`, JSON)** is the integration input: each proposed macro with its `definition`, `parameters`, `occurrences`, `estimatedNetSavings` and per-metric usage; each metric's `seedExpr`, `original` and `optimized` with every occurrence located; the run `stats`; the full `residuals` list; the `validation` result; and the `representation` snapshot (both catalogs priced by the same accounting, the savings against today, and the expanded-SQL reference). It is deterministic — identical corpus and configuration produce an identical file, so manifests from two runs can be diffed directly (§7).
-- **The report (`-report`, human)** is for reading: the headline comparison against today's catalog, corpus statistics, the top-15 macros by usage, the top-15 by estimated savings, the residual reasons, `Validation: PASS/FAIL`, and the runtime — the one line that changes from run to run.
+- **The report (`-report`, human)** is for reading: the headline comparison against today's catalog, corpus statistics, the top-15 macros by usage, the top-15 by estimated savings, the residual reasons, `Validation: PASS/FAIL`, the runtime — the one line that changes from run to run — and the trailing **`Effective configuration (reproduce a run with these flags)`** block: one `-flag value` line per configuration flag, in registration order (a `Manifest written to <path>` line follows it when the manifest went to a file). It holds values only — no clock, no environment, no paths — so it is as deterministic as the manifest. It lives in the report, deliberately not in the manifest: the manifest's `config` snapshot is an 11-field struct inside the byte stream, and widening it to all 19 fields would change every manifest's bytes, which the byte-identity guarantee (§2, §7) forbids. The block is the reproduction record for the run — exactly the flag set §7's "same flags" re-runs.
 
 Exit codes: `0` success; `1` reconstruction validation failed; `2` the run could not start (bad flag, corpus load, today's-catalog capture, or output write).
 
@@ -311,6 +311,7 @@ Report:
 - Number of parameterized macros.
 - Number of built-in metric expressions rewritten.
 - Representation cost of both catalogs and the savings against today's catalog — **the decision number**, and the same accounting the report's headline used.
+- The run's effective configuration (the report's `Effective configuration` block) — the reproduction record; every figure above should be quotable together with the flags that produced it.
 - Whether the catalog baseline was re-captured, and what its diff was.
 - Any optimizer-proposed abstractions deliberately rejected.
 - Any meaningful deviations from the proposed dictionary.
