@@ -1247,7 +1247,7 @@ const EXPECTED = {
   // them); section AG, a rejected save keeps the pane dirty, writes no id, reports the
   // error, and a second save succeeds; and section AH, a zone-less user set's map move
   // survives the save (the pane's select keeps the moved map).
-  'zone-sets.dom.mjs': 169,
+  'zone-sets.dom.mjs': 180,
   // zones-panels: the three Zones panels' coherence rule — a zone-set write landing while
   // a panel is mounted re-reads BOTH the set (labels) and the stored values (cells keyed by
   // the set's zone_key positions), the first delivery and a map change never trigger a

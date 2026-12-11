@@ -152,8 +152,9 @@ bindings.handlers.SaveZoneSet = (set) => {
     };
     SETS.push(s);
   }
-  // The stored map follows the save (the UPDATE stores set.Map, and GetZoneSet reads it
-  // back): a response carrying the row's OLD map would flip a moved map's pane back.
+  // The stored name and map follow the save (the UPDATE writes `name = ?, map = ?`, and
+  // GetZoneSet reads them back).
+  s.name = set.name;
   s.map = set.map;
   s.edited = s.origin === 'extracted';
   ZONES[s.id] = set.zones;
@@ -707,6 +708,9 @@ console.log('Q. an editor write announces exactly once (the event, not a second 
 console.log('R. a save refreshes the set list exactly once');
 {
   fixtures();
+  // The fixtures replace the backing store: read them fresh, rather than through the
+  // previous section's cached list (whose generation fixtures() just discarded).
+  services.invalidate();
   await mounted();
   const before = listReads;
   click(rowNamed('Mine'));
@@ -1523,11 +1527,14 @@ console.log('AG. a rejected save keeps the pane dirty and writes nothing');
 }
 
 // --- AH. a moved map survives the save ------------------------------------------------
-// A zone-less user set may move maps (mapEditable). The server's response reads back
-// the map the save stored (SaveUserZoneSet's UPDATE writes set.Map, GetZoneSet reads it
-// back), so the pane keeps the map it just wrote — `loaded = { ..., map: out.map }`.
-// A response carrying the row's OLD map would flip the pane (and its select) back to the
-// map the set no longer lives on, over a "Saved" notice.
+// A zone-less user set may move maps (mapEditable). What this section pins: the save's
+// PAYLOAD carries the moved map (the stub stores `s.map = set.map`, so the stored row —
+// and every later read — holds what was saved), and the pane's select still shows the
+// moved map over the "Saved" notice after the write lands. `map: out.map` on the response
+// mirror is an identity READ-BACK, not what keeps the pane there: the payload already
+// carried loaded.map, the store stores set.Map for a zone-less user set, refuses a move
+// for any set with zones and never moves an extracted set, so out.map === loaded.map in
+// every reachable state — dropping the key would change nothing this section observes.
 console.log('AH. a map move survives the save (the pane keeps the moved map)');
 {
   fixtures();
@@ -1561,6 +1568,92 @@ console.log('AH. a map move survives the save (the pane keeps the moved map)');
   unmounted();
   SETS = SETS.filter((s) => s.id !== 5);
   delete ZONES[5];
+}
+
+// --- AI. a new set's zones pin its map (the picker locks) ---------------------------
+// The store keeps a set on its map once it has zones ("they are drawn for that map",
+// zoneset_store.go's UPDATE refusal) and the manual says "Pick the map before you draw".
+// A NEW set kept the picker for itself regardless of zones, so drawing on one map and
+// then switching the header stored polygons authored in the OLD map's world coordinates
+// under the new map — rendered in the wrong place on the new map's radar, heights seeded
+// from the old map's floor doc, event_zones/heatmap attribution resolving against them —
+// and nothing says so. The picker locks the moment the first zone exists (the store's own
+// criterion), and the save carries the map the zones were drawn on.
+console.log('AI. a new set keeps the map its zones were drawn on');
+{
+  fixtures();
+  services.invalidate();
+  await mounted();
+  click(qa('.bld-list button').find((b) => b.textContent.trim().includes(S.zoneEditor.newSet)));
+  await settle(10);
+  const drawnMap = q('.zs-map-ctl')?.value; // the map New opened on — where the zones will be drawn
+  await setText(q('.zs-head-fields input'), 'Drawn map set');
+  check('a new set offers an enabled map picker before any zone', !!q('.zs-map-ctl') && !q('.zs-map-ctl').disabled, `sel=${!!q('.zs-map-ctl')} disabled=${q('.zs-map-ctl')?.disabled}`);
+  // Draw a zone: Add zone, three corners, right-click closes it (section AE's block).
+  click(qa('.zs-zones button').find((b) => b.textContent.includes(S.zoneEditor.addZone)));
+  await settle(4);
+  const canvasEl = q('canvas.zs-canvas');
+  canvasEl.getBoundingClientRect = () => ({ left: 0, top: 0, width: canvasEl.width, height: canvasEl.height, right: canvasEl.width, bottom: canvasEl.height });
+  const at = (x, y) => canvasEl.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, clientX: x, clientY: y }));
+  at(100, 100);
+  at(200, 100);
+  at(200, 200);
+  flushSync();
+  canvasEl.dispatchEvent(new dom.window.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 150, clientY: 150 }));
+  await settle(4);
+  check('the drawn zone is in the new set', zoneRows().length === 1, `zones=${zoneRows().length}`);
+  check('the map picker locks once the set has a zone', !!q('.zs-map-ctl') && q('.zs-map-ctl').disabled === true, `disabled=${q('.zs-map-ctl')?.disabled}`);
+  // The switch attempt is inert: changeMap's guard is the same mapEditable as the
+  // disabled attribute (a programmatic change event reaches the handler regardless of
+  // the disabled state). The other map is the one the switch would have to take.
+  const otherMap = drawnMap === 'de_mirage' ? 'de_dust2' : 'de_mirage';
+  const sel = q('.zs-map-ctl');
+  sel.value = otherMap;
+  sel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  flushSync();
+  await settle(4);
+  check('the switch attempt is inert (the select does not move off the drawn map)', q('.zs-map-ctl')?.value !== otherMap, `select=${JSON.stringify(q('.zs-map-ctl')?.value)} drawn=${drawnMap}`);
+  click(qa('.bld-actions .btn.primary')[0]);
+  await settle(12);
+  check('the save carries the map the zones were drawn on', saveCalls.length === 1 && saveCalls[0].map === drawnMap, JSON.stringify({ drawn: drawnMap, saved: saveCalls.map((c) => c.map) }));
+  unmounted();
+}
+
+// --- AJ. a clean new-set save stores the returned id --------------------------------
+// The ordinary new-set save takes branch 3 (nothing moved during the write), and its
+// `id: out.id` is the same duplicate-insert guard section AE pins for branch 2: without
+// it the pane keeps id 0 after the save — it still reads "New", no list row highlights,
+// Save disabled once the mirror lands — so the next save sends `id: 0` and INSERTs a
+// SECOND row, orphaning the first. (Section AE lands an edit mid-save; this is the plain
+// New → name → Save path every new set actually takes.)
+console.log('AJ. a clean new-set save opens the stored set for editing');
+{
+  fixtures();
+  services.invalidate();
+  await mounted();
+  click(qa('.bld-list button').find((b) => b.textContent.trim().includes(S.zoneEditor.newSet)));
+  await settle(10);
+  await setText(q('.zs-head-fields input'), 'Plain set');
+  const saveButton = () => qa('.bld-actions .btn.primary')[0];
+  click(saveButton());
+  await settle(12);
+  const stored = SETS.find((s) => s.name === 'Plain set');
+  check('the first save stored the set', saveCalls.length === 1 && saveCalls[0].id === 0 && !!stored, JSON.stringify({ saves: saveCalls.map((c) => c.id), stored: stored && stored.id }));
+  check('the pane reads as an edit of the stored set (heading)', q('.bld-editor h2')?.textContent.trim() === S.zoneEditor.editHeading, q('.bld-editor h2')?.textContent.trim());
+  check('the open pane IS the stored row (loaded.id === the id the save returned)', !!stored && !!rowNamed('Plain set')?.parentElement.classList.contains('active'), JSON.stringify({ stored: stored && stored.id, rows: rows().length }));
+  check('Save is disabled once the pane reads clean', !!saveButton() && saveButton().disabled, `disabled=${saveButton()?.disabled}`);
+  await setText(q('.zs-head-fields input'), 'Plain set renamed');
+  check('the rename re-enables Save', !!saveButton() && !saveButton().disabled, `disabled=${saveButton()?.disabled}`);
+  click(saveButton());
+  await settle(12);
+  check(
+    'the second save UPDATES the stored set (same id, no second row)',
+    saveCalls.length === 2 && !!stored && saveCalls[1].id === stored.id &&
+      SETS.filter((s) => s.name === 'Plain set renamed').length === 1 &&
+      rows().filter((b) => b.querySelector('.bld-row-title-text')?.textContent.trim() === 'Plain set renamed').length === 1,
+    JSON.stringify({ saves: saveCalls.map((c) => c.id), stored: stored && stored.id, plainSets: SETS.filter((s) => s.name.startsWith('Plain set')).length }),
+  );
+  unmounted();
 }
 
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');
