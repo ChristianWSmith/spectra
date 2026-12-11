@@ -104,7 +104,6 @@
 
 
 <div class="comb-sec">
-  <h2>{S.combat.killTagsHeading}</h2>
   <div class="comb-kinds" role="group" aria-label={S.combat.filterKillTagsLabel}>
     <span class="comb-field">
       <span class="field-label">{S.combat.kindFilterLabel}</span>

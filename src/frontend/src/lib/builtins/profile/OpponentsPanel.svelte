@@ -65,7 +65,6 @@
 </script>
 
 <div>
-  <h2>{S.profilePanels.opponentsHeading}</h2>
   <ProfileBasis />
   <div class="table-scroll">
     <table class="data-table">

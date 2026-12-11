@@ -105,7 +105,6 @@
 </script>
 
 <div class="round-grid-view">
-  <h2>{S.match.roundGridHeading}</h2>
   <div class="table-scroll">
         <table class="data-table freeze-first round-grid-table">
         <thead>

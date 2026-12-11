@@ -394,7 +394,7 @@ const EXPECTED = {
   // uncheck-all → every row + "All kinds", opening-only empties, the
   // traded box offered, untraded ADDED keeps the traded row) — same
   // counts there. Popover compiles again (the dropdown's anchor).
-  'combat.dom.mjs': 88,
+  'combat.dom.mjs': 105, // 88 → 105 (2026-12-11, floor re-pin — same numbers as driverchecks.mjs)
   'compare-rounds.dom.mjs': 27,
   'confirm-dialog.dom.mjs': 20,
   // docs (documentation popup, 2026-11-14): NEW at 41 — section A (the
@@ -656,7 +656,7 @@ const EXPECTED = {
   // pinned ABSENT). Sections A–O, Q untouched; N's toolbar/progress and
   // busy-label pins stay green by construction (the label expression
   // moved with the button, unchanged).
-  'heatmap-layer.dom.mjs': 101,
+  'heatmap-layer.dom.mjs': 115, // 101 → 115 (2026-12-11, floor re-pin; +1 the legend-gate pin)
   'landmark-row.dom.mjs': 33,
   // library 167 → 169 (2026-11-15, library-side-color): the score cells
   // and the matchup names were RE-PINNED to the START-side colour rule
@@ -779,7 +779,7 @@ const EXPECTED = {
   // profiles 83 → 103 (2026-11-18, floor re-pin): measured by a full
   // probe run — the floor had lagged the sections the drivers gained
   // since the last re-pin.
-  'profiles.dom.mjs': 103,
+  'profiles.dom.mjs': 135, // 103 → 135 (2026-12-11, floor re-pin)
   // progress-presentation 19 → 17 (2026-11-30, CR-101 — the Details tab
   // is removed): its two Explorer checks (the loading lines and the
   // rules-version absence pin) went with MatchDetails.svelte.
@@ -1208,10 +1208,10 @@ const EXPECTED = {
   // FAILED (no meta held, so the delivery guard sees no change) still re-runs its open list on
   // the next change, over the held-meta path the existing pin keeps covering.
   'match-heatmaps.dom.mjs': 55,
-  'match-panels.dom.mjs': 40,
+  'match-panels.dom.mjs': 257, // 40 → 257 (2026-12-11, floor re-pin)
   'match-rounds.dom.mjs': 36,
-  'match-tabs.dom.mjs': 17,
-  'profile-panels.dom.mjs': 21,
+  'match-tabs.dom.mjs': 47, // 17 → 47 (2026-12-11, floor re-pin; +2 the Overview frame-chrome pins)
+  'profile-panels.dom.mjs': 162, // 21 → 162 (2026-12-11, floor re-pin)
   'reports-explorer-panels.dom.mjs': 10,
   // zone-sets: the Zone sets editor — 92 checks at its 2026-12-10 opt-in (the driver had no
   // EXPECTED entry; the count is the executed ok/FAIL lines of a plain run).

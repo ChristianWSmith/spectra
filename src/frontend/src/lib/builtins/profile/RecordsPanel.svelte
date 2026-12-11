@@ -58,7 +58,7 @@
   );
 </script>
 
-<CardPile cls="prof-records" label={S.profilePanels.recordsHeading}>
+<CardPile cls="prof-records">
   {#each RECORDS as name (name)}
     {@const def = defs.get(name)}
     {@const mid = matchOf(name)}

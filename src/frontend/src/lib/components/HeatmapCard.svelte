@@ -633,8 +633,12 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
       </div>
     </div>
 
-    <div class="heat-legend">
-      {#if grid}
+    <!-- The legend only exists with a grid to describe: before a raster the card opens
+         straight on the radar, with no reserved empty band where a title-less row would
+         otherwise sit (the owner's title-space request; the row's reserved height is
+         deliberately gone — see the pins that used to hold it). -->
+    {#if grid}
+      <div class="heat-legend">
         <!-- The ramp gradient is a complete background declaration built
              from lib/heatramp.js — the same stop tables the canvas
              renders — so legend and overlay cannot diverge. The kd legend is
@@ -651,8 +655,8 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
           <span class="mono heat-legend-label">{maxLabel}</span>
         {/if}
         <span class="chip heat-unit">{unit}</span>
-      {/if}
-    </div>
+      </div>
+    {/if}
 
     {#if showMap}
     <HeatmapLayer

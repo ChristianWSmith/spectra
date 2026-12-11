@@ -1541,17 +1541,19 @@ console.log('N. the split tables render fresh numbers beside dashes for behind/p
     kastCell ? `text=${kastCell.textContent.trim()}` : 'no KAST cell',
   );
 
-  const headingsOf = (root) => [...root.querySelectorAll('section h2')].map((h) => h.textContent.trim());
+  // The Maps panel draws no heading of its own (the Matches tab's Maps sub-tab is
+  // the name), so the sub-tab's pane — not a heading — is what identifies it.
+  const subsOf = (root) => [...root.querySelectorAll('.prof-subpane')].map((el) => el.getAttribute('data-sub'));
   check(
     'matches: the default History sub-tab does not mount the Maps panel (Maps is its own sub-tab)',
-    !headingsOf(matchesTarget).includes('Maps'),
-    JSON.stringify(headingsOf(matchesTarget)),
+    !subsOf(matchesTarget).includes('maps'),
+    JSON.stringify(subsOf(matchesTarget)),
   );
   await clickSub(matchesTarget, 'Maps');
   check(
     'matches: selecting the Maps sub-tab mounts the Maps panel',
-    headingsOf(matchesTarget).includes('Maps'),
-    JSON.stringify(headingsOf(matchesTarget)),
+    subsOf(matchesTarget).includes('maps'),
+    JSON.stringify(subsOf(matchesTarget)),
   );
   // The pick is the view registry's record under the player's key, not the
   // mount's state: a fresh mount of this player's profile opens the matches
@@ -1562,11 +1564,11 @@ console.log('N. the split tables render fresh numbers beside dashes for behind/p
   await sleep(140);
   check(
     'matches: a fresh mount restores the remembered Maps sub-tab (the registry, not the mount)',
-    headingsOf(pickedTarget).includes('Maps'),
-    JSON.stringify(headingsOf(pickedTarget)),
+    subsOf(pickedTarget).includes('maps'),
+    JSON.stringify(subsOf(pickedTarget)),
   );
   document.body.removeChild(pickedTarget);
-  const maps = [...matchesTarget.querySelectorAll('section')].find((s) => (s.querySelector('h2')?.textContent || '').includes('Maps'))?.querySelector('table');
+  const maps = matchesTarget.querySelector('.prof-subpane[data-sub="maps"] table');
   const mapsCell = maps?.querySelector('tbody tr td');
   check(
     'maps: with nothing stored anywhere (behind) the empty branch shows the plain empty text, no chip',

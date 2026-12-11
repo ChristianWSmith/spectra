@@ -1059,6 +1059,17 @@ console.log('P. Heatmaps view: floor <select>, controls+content card, floating G
       panelEnd > hintAt,
     `${panelAt} ${legendAt} ${radarAt} ${hintAt} ${emptyAt} ${panelEnd}`,
   );
+  // The legend row exists ONLY while a grid is described (owner, 2026-12-11 — the
+  // title-space request): a card with no raster draws no reserved empty band above
+  // the radar. This deliberately reverses the earlier "the row keeps its height
+  // before and after a raster lands" rule; the order pin above is unchanged (the
+  // row still sits between the toolbar and the radar in source).
+  const legendGateAt = heatSrc.lastIndexOf('{#if grid}', legendAt);
+  check(
+    'the legend row is gated on the grid: no empty reserved band above the radar before a raster',
+    legendGateAt > panelAt && legendGateAt < legendAt && heatSrc.indexOf('{/if}', legendAt) > legendAt,
+    `${legendGateAt} ${legendAt}`,
+  );
   // V8c — the "Choose filters and press Generate" empty state and its
   // catalog key both died with it (the view never renders it; the key
   // must not linger in the catalog either).

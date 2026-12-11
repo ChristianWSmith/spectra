@@ -61,7 +61,6 @@
 </script>
 
 <div>
-  <h2>{S.profilePanels.teammatesHeading}</h2>
   <ProfileBasis />
   <div class="table-scroll">
     <table class="data-table">

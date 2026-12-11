@@ -41,7 +41,6 @@
 </script>
 
 <div>
-  <h2>{S.profiles.mapsHeading}</h2>
   <ProfileBasis />
   <div class="table-scroll">
     <table class="data-table">
