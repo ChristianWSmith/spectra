@@ -393,6 +393,54 @@ console.log('G. a values read settling before the labels never draws a fresh val
   );
 }
 
+// --- G2. the label gate holds in ALL THREE panels ----------------------------------------
+// Section G above observes only the match panel, so dropping `if (!labelsStale)` from the
+// map or the profile panel passed: their gated window is never sampled, and the effect's
+// re-issue after the labels land keeps the final DOM and the read counts correct. Both
+// halves of the gate are pinned per panel now — during the gated window no fresh value may
+// be drawn under the previous set's names (the hold at apply), and once the labels land the
+// fresh values must show (the hold at issue: without it the panel issues while stale, its
+// apply holds the unit, and nothing re-runs the effect when the labels arrive, so the panel
+// would sit at its pending state forever).
+console.log('G2. the labels-gated window and the landing are pinned on every panel');
+{
+  const rowsOf = (cls) => [...target.querySelectorAll(`${cls} tbody tr`)].map((tr) => [...tr.children].map(text));
+  const oldLabels = labelsIn('.match-zones'); // all three panels still draw section G's set (three zones)
+  globalThis.__valueGen = 2;
+  let releaseMeta;
+  globalThis.__zoneGate = new Promise((r) => (releaseMeta = r));
+  globalThis.__zones.sets[MAP] = SET_C; // a different SHAPE (two zones) again, so a stale label set cannot pass
+  const readsBefore = globalThis.__valueReads.length;
+  fireZoneSetsChanged();
+  flushSync(); // the epoch moved: the values effects re-run; the labels are still the previous set's
+  await sleep(10); // the values reads settle while zoneMeta still holds the old set
+  flushSync();
+  for (const [cls, name] of [['.map-zones', 'map-zones'], ['.prof-zones', 'profile-zones']]) {
+    const held = rowsOf(cls);
+    check(
+      `${name} draws no fresh value in a row labelled with the old set's zone (gated window)`,
+      held.length > 0 && !held.some((row) => oldLabels.includes(row[0]) && row.slice(1).some((v) => Number(v) >= 200)),
+      JSON.stringify(held),
+    );
+  }
+  releaseMeta();
+  globalThis.__zoneGate = null;
+  await settle();
+  for (const [cls, name] of [['.map-zones', 'map-zones'], ['.prof-zones', 'profile-zones']]) {
+    const after = rowsOf(cls);
+    check(
+      `${name} draws the fresh values once the labels land`,
+      JSON.stringify(labelsIn(cls)) === JSON.stringify(['Kilo Zone', 'Lima Zone']) && after[0][1] === '201',
+      `${JSON.stringify(after)} labels=${JSON.stringify(labelsIn(cls))}`,
+    );
+  }
+  check(
+    'the second write also cost one values read per panel',
+    globalThis.__valueReads.length === readsBefore + 3,
+    `reads ${readsBefore} -> ${globalThis.__valueReads.length}`,
+  );
+}
+
 unmount(app);
 check('no uncaught error or rejection', errors.length === 0, errors.map(String).join(' | '));
 console.log(failures === 0 ? 'ALL PASS' : `${failures} FAILURE(S)`);

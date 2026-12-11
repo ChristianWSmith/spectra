@@ -826,5 +826,106 @@ console.log('V. an external deletion never drops an unsaved edit');
   unmounted();
 }
 
+// --- W. an external rewrite during an in-flight editor write still re-opens the pane ----
+// The editor used to decide self-vs-external with a consume-once flag set around its own
+// writes: an external announcement landing while one was in flight was taken for the pane's
+// own event (whose event never comes when the write rejects), so the list refreshed while
+// the pane kept retired zones and a Save would write them over the external change. The
+// decision is content-based now: while the pane is clean, ANY announcement re-fetches the
+// open set and adopts it only when its content differs — the writer's identity and the
+// timing of a failing write no longer matter. The write here is a Use (SetActive): it never
+// changes the pane's content, so the pane is clean throughout — a Save in flight would hold
+// unsaved edits, which the ruling says never to clobber (section T).
+console.log('W. an external rewrite lands while an editor write is in flight and still re-opens the pane');
+{
+  fixtures();
+  services.invalidate();
+  await mounted();
+  click(rowNamed('Mine'));
+  await settle(10);
+  const openZoneTitles = () => zoneRows().map((r) => r.querySelector('.bld-row-title-text')?.textContent.trim());
+  check(
+    'the open set lists its stored zones',
+    JSON.stringify(openZoneTitles()) === JSON.stringify(['Hull']),
+    JSON.stringify(openZoneTitles()),
+  );
+  // The Use write never settles on its own: the external rewrite announces while it is in
+  // flight, and the write rejects afterwards — the sequence the flag mis-attributed.
+  const useHandler = bindings.handlers.SetActiveZoneSet;
+  let rejectUse;
+  bindings.handlers.SetActiveZoneSet = () => new Promise((_, rej) => { rejectUse = rej; });
+  click(actionBtn('Use'));
+  const rewrite = announceWrite(() => {
+    ZONES[2] = [zoneOf('External', 400)];
+  });
+  rewrite();
+  await settle(12);
+  check(
+    'the clean pane re-opens to the external rewrite while its own write is still in flight',
+    JSON.stringify(openZoneTitles()) === JSON.stringify(['External']),
+    JSON.stringify(openZoneTitles()),
+  );
+  rejectUse(new Error('write refused'));
+  await settle(8);
+  check(
+    'the failed write reports its error and leaves the rewritten content in place',
+    !!q('[role="alert"]') && JSON.stringify(openZoneTitles()) === JSON.stringify(['External']),
+    `alert=${!!q('[role="alert"]')} zones=${JSON.stringify(openZoneTitles())}`,
+  );
+  bindings.handlers.SetActiveZoneSet = useHandler;
+  unmounted();
+}
+
+// --- X. two back-to-back saves keep the Saved notice and the selection ------------------
+// The other side of the same flag: two rapid saves raced it — the first save's announcement
+// consumed the flag the SECOND save had just set, so the second announcement arrived
+// "unattributed" and re-opened the pane on its own content, wiping the Saved notice and
+// resetting the selection (the exact side effect the flag existed to prevent). Nothing may
+// re-open a pane whose content the announcement just confirmed unchanged: the notice and
+// the selection survive both announcements.
+console.log('X. two back-to-back saves keep the Saved notice and the selected zone');
+{
+  fixtures();
+  services.invalidate();
+  await mounted();
+  click(rowNamed('Dust Ext'));
+  await settle(10);
+  // Select the SECOND zone: a re-open resets the selection to the first one, so a reset
+  // is observable in the DOM (aria-current), not just in the component's state.
+  click(zoneRows()[1]);
+  flushSync();
+  const secondSelected = () => zoneRows()[1]?.getAttribute('aria-current') === 'true';
+  check('the second zone starts selected', secondSelected());
+  await setText(q('.zs-side .zs-field input'), 'Renamed zone');
+  const saveBtn = editorButtonNamed('Save');
+  // Both saves are driven inside one microtask chain: each write's announcement is a timer
+  // the bridge delivers later, so the second save starts while the first announcement is
+  // still in flight — the interleaving that broke the flag.
+  click(saveBtn);
+  await null;
+  await null;
+  await null; // save A landed; its announcement has NOT (timers have not run)
+  const labelInput = q('.zs-side .zs-field input');
+  labelInput.value = 'Renamed again';
+  labelInput.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+  flushSync();
+  click(saveBtn);
+  await null;
+  await null;
+  await null; // save B landed too; both announcements now reach the pane together
+  await settle(12);
+  check(
+    'the Saved notice survives both announcements',
+    q('[role="status"]')?.textContent.trim() === S.zoneEditor.saved,
+    JSON.stringify(q('[role="status"]')?.textContent),
+  );
+  check(
+    'the selected zone survives both announcements (no re-open on own content)',
+    secondSelected(),
+    JSON.stringify(zoneRows().map((r) => r.getAttribute('aria-current'))),
+  );
+  unmounted();
+}
+
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');
 process.exit(failures ? 1 : 0);
