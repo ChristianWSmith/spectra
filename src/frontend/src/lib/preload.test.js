@@ -79,6 +79,9 @@ LibraryService.GetGenericEvents = rec('GetGenericEvents');
 // empty pack, so no Image decode runs in node).
 // metaFetches counts the sidecar meta.json reads (the one meta read per visit).
 let metaFetches = 0;
+// packMetaFetches counts the MAP-pack meta.json rounds (the pack work that
+// must stay memoized: one round on the first open, none on a repeat open).
+let packMetaFetches = 0;
 // elevScript — the scripted answer for GET /api/elevation/<map> (null = 404).
 let elevScript = null;
 globalThis.fetch = async (url) => {
@@ -96,6 +99,7 @@ globalThis.fetch = async (url) => {
     };
   }
   if (u.includes('/state')) return { ok: true, status: 200, arrayBuffer: async () => new ArrayBuffer(0) };
+  if (u.includes('meta.json')) packMetaFetches++;
   if (u.endsWith('/meta')) {
     metaFetches++;
     const scripted = handlers.GetReplayMeta ? await handlers.GetReplayMeta() : null;
@@ -118,12 +122,13 @@ globalThis.fetch = async (url) => {
 // MORE cache hits — it can never invent a GetPref call).
 function fresh() {
   metaFetches = 0;
+  packMetaFetches = 0;
   resetReplayPreload();
   for (const k of Object.keys(handlers)) delete handlers[k];
   resetCalls();
 }
 
-test('the elevation fetch is fail-soft: a 404, a throw or a malformed body is null and never fails the bundle', async () => {
+test('the elevation fetch is fail-soft: a 404, a throw or a malformed body is null and never fails the load', async () => {
   fresh();
   handlers.GetReplayMeta = () => ({ hasSidecar: true, tickRate: 64, frames: 0, players: [] });
   handlers.GetMatch = () => ({ map: 'de_nuke', sideSwitches: 1 });
@@ -144,11 +149,57 @@ test('the elevation fetch is fail-soft: a 404, a throw or a malformed body is nu
   for (const script of cases) {
     elevScript = script;
     resetReplayPreload();
+    const st = replayStages(98, { force: true });
     const bundle = await preloadReplay(98, { force: true });
     assert.ok(bundle.meta && bundle.meta.hasSidecar, 'the bundle still resolves');
-    assert.equal(bundle.elevation, null, 'no elevation index: no marks, no error');
+    assert.equal(await st.elevation, null, 'no elevation index: no marks, no error');
   }
   elevScript = null;
+});
+
+// The elevation document is read FRESH ON EVERY OPEN while the memoized
+// pack/meta work happens once (the replay bundle's under-invalidation
+// fix — zones invalidation audit, 2026-12-11): the background floor scan's
+// floor_spots commits announce NOTHING (no library/job/extraction event),
+// so a document held by the memo would serve a pre-scan floor index across
+// replay opens until one of the flush events or a restart. The pack half
+// stays memoized — its writer (the extractor) announces onAssetsChanged,
+// which the flush list already covers.
+test('the elevation document is read on every open while the pack/meta work happens once', async () => {
+  fresh();
+  handlers.GetReplayMeta = () => ({ hasSidecar: true, tickRate: 64, frames: 0, players: [] });
+  handlers.GetMatch = () => ({ map: 'de_nuke', sideSwitches: 1 });
+  handlers.GetRounds = () => [];
+  handlers.GetTeamNames = () => ({ ct: 'Alpha', t: 'Bravo' });
+  handlers.GetEvents = () => [];
+  handlers.GetDropDetails = () => [];
+  handlers.GetGenericEvents = () => [];
+  handlers.GetChat = () => [];
+  handlers.GetBlindDurations = () => [];
+  let elevGets = 0;
+  elevScript = () => {
+    elevGets++;
+    return { ok: true, status: 200, json: async () => ({ cell: 16, offX: 0, offY: 0, columns: [] }) };
+  };
+  try {
+    // Open 1: a cold start — the whole bundle assembles, elevation included.
+    const open = (st) =>
+      Promise.all([st.meta, st.pack, st.positions, st.state, st.world, st.events, st.elevation]);
+    const first = replayStages(61, { force: true });
+    await open(first);
+    const metaReads = metaFetches; // the replay meta + the state stream's own meta round
+    const packReads = packMetaFetches;
+    // Open 2: the SAME match — the memo holds every stage but the elevation
+    // read, which must run again against the current learned data.
+    const second = replayStages(61, { force: true });
+    await open(second);
+    assert.equal(elevGets, 2, 'each open reads the current learned document');
+    assert.notEqual(first.elevation, second.elevation, 'the elevation stage is a fresh promise per open');
+    assert.equal(metaFetches, metaReads, 'no meta read repeats on a memoized open');
+    assert.equal(packMetaFetches, packReads, 'the pack meta round does not repeat');
+  } finally {
+    elevScript = null;
+  }
 });
 
 test('a FULL bundle resolves with ZERO pref reads — prefs are never memoized', async () => {
