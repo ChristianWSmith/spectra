@@ -7,15 +7,27 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/models"
 )
 
+// encounterTables are the three tables SaveEncounterWindows rewrites — the
+// ones its deletes and inserts touch, and the ones its mark below covers.
+var encounterTables = []string{"encounter_window_samples", "encounters", "encounter_windows"}
+
 // SaveEncounterWindows replaces a match's encounter windows, their samples and
 // their encounters in one transaction. Derived data: a re-run replaces it all.
+//
+// The writer marks the tables it rewrites itself (one markTableWriteBehind per
+// table, the house pattern of replaceMatchRows): the import pipeline runs it
+// immediately after SaveExtracted, which already marked matchDataTables —
+// these three included — so today's order is safe either way, but the mark
+// belongs to the write. Without it a second caller, or a reordered pipeline,
+// would serve the encounter-reading metrics (the match_aim_*/career_aim_*
+// family) stale values as fresh.
 func (s *Store) SaveEncounterWindows(matchID int64, wins []models.EncounterWindow) error {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return fmt.Errorf("saving encounters: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	for _, t := range []string{"encounter_window_samples", "encounters", "encounter_windows"} {
+	for _, t := range encounterTables {
 		if _, err := tx.Exec(`DELETE FROM `+t+` WHERE match_id = ?`, matchID); err != nil {
 			return fmt.Errorf("saving encounters: %w", err)
 		}
@@ -65,6 +77,11 @@ func (s *Store) SaveEncounterWindows(matchID int64, wins []models.EncounterWindo
 			if _, err := encStmt.Exec(matchID, wid, w.Round, e.Shooter, e.Enemy, e.StartTick, e.EndTick, e.SeedTick); err != nil {
 				return fmt.Errorf("saving encounters: %w", err)
 			}
+		}
+	}
+	for _, t := range encounterTables {
+		if err := markTableWriteBehind(tx, matchID, t); err != nil {
+			return fmt.Errorf("saving encounters: %w", err)
 		}
 	}
 	return tx.Commit()
