@@ -17,6 +17,15 @@ package store
 //     so they stay clear of the match-bound-only linkage refresh seam: the
 //     read gate makes every upstream match unit fresh before the pool runs.
 //
+// The all-players aggregates ({{ZONE_TOTAL:kind}} for a match's own rows,
+// {{MAP_DIM_SUM:match_zone_all_…}} for a map's pool of them) fold the SAME
+// guarded population the per-player columns show — the player leaves the
+// grouping, the {{HUMAN:…}} guard stays — so the total is the sum of those
+// columns (the owner's ruling: "Humans only — sum the columns you'd have
+// shown"). The map pool needs no subject fold of its own: its match-grain
+// inputs already carry subject_key = '', and mapDimSumText's GROUP BY
+// r.subject_key, r.dim keeps that one row.
+//
 // The k/d seeds compose the pool macros with {{KD_FOLD}}, the retired zone
 // K/D shape (kills ÷ max(deaths, 1), NULL when both are 0).
 //
@@ -78,15 +87,45 @@ var zoneCountKinds = map[string]zoneKindSpec{
 // unknown, never a dim the panel would show).
 func zoneCountText(kind string) (string, bool) {
 	if kind == "presence" {
-		return zonePresenceCount, true
+		return zonePresenceCountText(false), true
 	}
 	s, ok := zoneCountKinds[kind]
 	if !ok {
 		return "", false
 	}
+	return "SELECT " + s.subject + " AS subject_key, " + zoneDimExpr + " AS dim, COUNT(*) AS value" +
+		zoneCountBody(s) + " GROUP BY " + s.subject + ", " + zoneDimExpr, true
+}
+
+// zoneTotalText is {{ZONE_TOTAL:kind}}'s body: the SAME population and the
+// same humans-only guard as {{ZONE_COUNT:kind}}, with the player dropped
+// from the grouping — one row per zone for every player the per-player
+// columns showed, so the total equals the sum of those columns (the
+// owner's ruling: "Humans only — sum the columns you'd have shown"). The
+// subject key is the empty string: an all-players row addresses no player,
+// and the dim stays the same "<map>|<zone_key>" the three scopes line up
+// on. An unknown kind is left in the text, exactly like zoneCountText, so
+// the expansion reports an unknown macro instead of seeding a statement
+// the kind table does not define.
+func zoneTotalText(kind string) (string, bool) {
+	if kind == "presence" {
+		return zonePresenceCountText(true), true
+	}
+	s, ok := zoneCountKinds[kind]
+	if !ok {
+		return "", false
+	}
+	return "SELECT '''' AS subject_key, " + zoneDimExpr + " AS dim, COUNT(*) AS value" +
+		zoneCountBody(s) + " GROUP BY " + zoneDimExpr, true
+}
+
+// zoneCountBody is the FROM/WHERE half every event-shaped zone count
+// shares: the linkage read, the role and kind predicates, the weapon
+// filter when the kind has one, and the humans-only guard on the kind's
+// subject column. Seed-literal escaping: ” is '.
+func zoneCountBody(s zoneKindSpec) string {
 	var b strings.Builder
-	b.WriteString("SELECT " + s.subject + " AS subject_key, " + zoneDimExpr + " AS dim, COUNT(*) AS value" +
-		" FROM event_zones AS ez JOIN events AS e ON e.match_id = ez.match_id AND e.seq = ez.seq" +
+	b.WriteString(" FROM event_zones AS ez JOIN events AS e ON e.match_id = ez.match_id AND e.seq = ez.seq" +
 		" JOIN matches AS m ON m.id = ez.match_id" +
 		" WHERE ez.match_id = :match_id AND ez.src = ''event'' AND ez.role = ''" + s.role + "''" +
 		" AND e.kind = ''" + s.eventKind + "''")
@@ -100,9 +139,8 @@ func zoneCountText(kind string) (string, bool) {
 		}
 		b.WriteString(")")
 	}
-	b.WriteString(" AND ez.zone_key IS NOT NULL AND {{HUMAN:" + s.subject + "}}" +
-		" GROUP BY " + s.subject + ", " + zoneDimExpr)
-	return b.String(), true
+	b.WriteString(" AND ez.zone_key IS NOT NULL AND {{HUMAN:" + s.subject + "}}")
+	return b.String()
 }
 
 // zoneDimExpr is the dim EVERY zone seed partitions by: "<map>|<zone_key>"
@@ -115,18 +153,27 @@ func zoneCountText(kind string) (string, bool) {
 // construction. Seed-literal escaping: ” is '.
 const zoneDimExpr = "m.map || ''|'' || CAST(ez.zone_key AS TEXT)"
 
-// zonePresenceCount is {{ZONE_COUNT:presence}}'s body. Presence has no
-// event population to read (its heatmap raster is a sampled sidecar grid,
-// which SQL cannot address), so the zone footprint counts the player's own
-// recorded events — every linked row they are party to, at the zone that
-// party sits in — never a dwell number the linkages do not hold.
-const zonePresenceCount = "WITH p AS (" +
-	"SELECT " + zoneDimExpr + " AS dim, e.attacker AS party FROM event_zones AS ez JOIN events AS e ON e.match_id = ez.match_id AND e.seq = ez.seq JOIN matches AS m ON m.id = ez.match_id" +
-	" WHERE ez.match_id = :match_id AND ez.src = ''event'' AND ez.role = ''attacker'' AND ez.zone_key IS NOT NULL AND {{HUMAN:e.attacker}}" +
-	" UNION ALL" +
-	" SELECT " + zoneDimExpr + " AS dim, e.victim AS party FROM event_zones AS ez JOIN events AS e ON e.match_id = ez.match_id AND e.seq = ez.seq JOIN matches AS m ON m.id = ez.match_id" +
-	" WHERE ez.match_id = :match_id AND ez.src = ''event'' AND ez.role = ''victim'' AND ez.zone_key IS NOT NULL AND {{HUMAN:e.victim}}" +
-	") SELECT p.party AS subject_key, p.dim AS dim, COUNT(*) AS value FROM p GROUP BY p.party, p.dim"
+// zonePresenceCountText is {{ZONE_COUNT:presence}}'s and
+// {{ZONE_TOTAL:presence}}'s body. Presence has no event population to
+// read (its heatmap raster is a sampled sidecar grid, which SQL cannot
+// address), so the zone footprint counts the player's own recorded
+// events — every linked row they are party to, at the zone that party
+// sits in — never a dwell number the linkages do not hold. total drops
+// the party from the grouping (one all-players row per zone) over the
+// same guarded population.
+func zonePresenceCountText(total bool) string {
+	const cte = "WITH p AS (" +
+		"SELECT " + zoneDimExpr + " AS dim, e.attacker AS party FROM event_zones AS ez JOIN events AS e ON e.match_id = ez.match_id AND e.seq = ez.seq JOIN matches AS m ON m.id = ez.match_id" +
+		" WHERE ez.match_id = :match_id AND ez.src = ''event'' AND ez.role = ''attacker'' AND ez.zone_key IS NOT NULL AND {{HUMAN:e.attacker}}" +
+		" UNION ALL" +
+		" SELECT " + zoneDimExpr + " AS dim, e.victim AS party FROM event_zones AS ez JOIN events AS e ON e.match_id = ez.match_id AND e.seq = ez.seq JOIN matches AS m ON m.id = ez.match_id" +
+		" WHERE ez.match_id = :match_id AND ez.src = ''event'' AND ez.role = ''victim'' AND ez.zone_key IS NOT NULL AND {{HUMAN:e.victim}}" +
+		")"
+	if total {
+		return cte + " SELECT '''' AS subject_key, p.dim AS dim, COUNT(*) AS value FROM p GROUP BY p.dim"
+	}
+	return cte + " SELECT p.party AS subject_key, p.dim AS dim, COUNT(*) AS value FROM p GROUP BY p.party, p.dim"
+}
 
 // mapDimSumText is {{MAP_DIM_SUM:name}}'s body: one map's pool of a
 // match-grain metric, per player and per zone — the guarded sum the career
@@ -150,11 +197,13 @@ const zoneKDFoldText = ", dims AS (SELECT subject_key, dim FROM k UNION SELECT s
 	" LEFT JOIN k ON k.subject_key = dims.subject_key AND k.dim = dims.dim" +
 	" LEFT JOIN d ON d.subject_key = dims.subject_key AND d.dim = dims.dim"
 
-// The zone seed macros. An unknown {{ZONE_COUNT:…}} kind is left in the
-// text, so ExpandMetricMacros reports it as an unknown macro rather than
-// silently seeding a statement the kind table does not define.
+// The zone seed macros. An unknown {{ZONE_COUNT:…}} or {{ZONE_TOTAL:…}}
+// kind is left in the text, so ExpandMetricMacros reports it as an unknown
+// macro rather than silently seeding a statement the kind table does not
+// define.
 var (
 	zoneCountMacro = regexp.MustCompile(`\{\{ZONE_COUNT:(\w+)\}\}`)
+	zoneTotalMacro = regexp.MustCompile(`\{\{ZONE_TOTAL:(\w+)\}\}`)
 	mapDimSumMacro = regexp.MustCompile(`\{\{MAP_DIM_SUM:(\w+)\}\}`)
 	kdFoldMacro    = regexp.MustCompile(`\{\{KD_FOLD\}\}`)
 )
@@ -165,6 +214,12 @@ var (
 func expandZoneMacros(seed string) string {
 	seed = expandMacro(seed, zoneCountMacro, func(g []string) string {
 		if text, ok := zoneCountText(g[1]); ok {
+			return text
+		}
+		return g[0]
+	})
+	seed = expandMacro(seed, zoneTotalMacro, func(g []string) string {
+		if text, ok := zoneTotalText(g[1]); ok {
 			return text
 		}
 		return g[0]
