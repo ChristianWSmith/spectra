@@ -90,16 +90,14 @@ or the frontend, and before any push to main). It runs, in order:
    non-zero exit **or** any `FAIL`/`UNCAUGHT` line, because a harness can print a failure
    and still exit 0, **or** on executing fewer checks than its pinned floor: the runner
    counts each harness's checks with `countChecks` as it goes and compares them against
-   `EXPECTED` — both from `test/driverchecks.mjs`, the table `test/driver-liveness.mjs`
-   probes with — so a harness that silently loses checks, or a new driver that never
-   opted in, fails the sweep. `scripts/test-dom.mjs` is the runner; CI calls the same
+   `EXPECTED` — both from `test/driverchecks.mjs` — so a harness that silently loses
+   checks, a new driver that never opted in, or a stale floor for a deleted driver
+   fails the sweep. `scripts/test-dom.mjs` is the runner; CI calls the same
    script.
 4. `npm run build`: the production build (Svelte compile, Vite, no circular-import errors).
 
 Not in the suite: `test/browser/*.browser.mjs` (needs a Chromium binary, run locally), and
-the GUI checks (see Visual smoke tests). `test/driver-liveness.mjs` is a standalone
-debugging tool — it re-runs every driver from a private cwd farm; step 3 already gates
-the same table, so it is not a separate step. `npm run test:all` is the frontend half
+the GUI checks (see Visual smoke tests). `npm run test:all` is the frontend half
 (steps 2–4).
 
 **DOM harness caches live in `frontend/.dom-cache/<driver>/`, never under
@@ -352,7 +350,7 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   description, never by wave/session token — the pattern examples in
   this rule and the worktree-naming convention are shapes, not
   citations. Dated wave references inside code comments (the ledger
-  style, e.g. the `driver-liveness.mjs` history comments) are history
+  style, e.g. the `driverchecks.mjs` dated floor-ledger comments) are history
   and stay. Pinned mechanically by `TestNoSessionLeakageInFileNames`.
 - **`deep-clean` stays opt-in:** never make it a prerequisite of build/test
   targets; it deletes the selected instance's library DB (`spectra.db`) by

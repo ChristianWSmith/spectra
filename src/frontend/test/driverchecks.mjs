@@ -1,12 +1,11 @@
 // driverchecks.mjs — THE executed-check table (EXPECTED) and THE check-counting
-// rule (countChecks), shared by the two consumers that gate on them:
-// - test/driver-liveness.mjs — the standalone meta-test that re-runs every
-//   driver from a private cwd farm and fails on a dead/vacuous one;
-// - scripts/test-dom.mjs — the DOM suite sweep, which counts each harness's
-//   own run as it goes and fails on the same floors.
-// Both read the same numbers under the same rule, so the suite path and the
-// standalone guard cannot drift apart. Drivers are discovered as `*.dom.mjs`;
-// this file is a helper, named without `.dom`.
+// rule (countChecks), consumed by the one gate: scripts/test-dom.mjs — the DOM
+// suite sweep, which counts each harness's own run as it goes and fails below the
+// floor, on a driver with no entry, and on a stale entry for a deleted driver.
+// (A standalone re-runner that probed every driver from a private cwd farm was
+// removed 2026-12-11: the sweep already gates this same table, so its duplicate
+// copy of the numbers only drifted. Git history keeps the probe.) Drivers are
+// discovered as `*.dom.mjs`; this file is a helper, named without `.dom`.
 
 // Minimum executed checks per driver (see header). Counts as of the
 // 2026-11-12 revival audit — the six revived drivers went 0 → their
