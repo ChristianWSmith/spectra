@@ -2106,9 +2106,103 @@ console.log('N2b. stored loadouts shuffled: the cards draw primary, secondary, a
     /×2/.test(cards[3].querySelector('.lo-icons')?.textContent || '') &&
       shown(cards[2]).length === 4 && shown(cards[3]).length === 6,
   );
+  // The two-line SPLIT itself (the format the Economy rounds' gear table draws):
+  // line one holds only the guns and armour, line two the kit/Zeus/grenades, and a
+  // line with nothing on it is not drawn — T Force has nothing under its armour, so
+  // it draws ONE line. The CT card is not mirrored (a card is a definition, not a
+  // table half), and an item's icon and its ×N badge ride the same line together.
+  const linesOf = (c) => [...c.querySelectorAll('.lo-icons .econ-gear-line')];
+  const idsIn = (line) => [...line.querySelectorAll('.lo-ico')].map((e) => e.getAttribute('title'));
+  check(
+    'N2b: a loadout draws two lines — guns and armour first, kit/Zeus/grenades under them',
+    JSON.stringify(linesOf(cards[2]).map(idsIn)) ===
+      JSON.stringify([['AK-47'], ['Defuse Kit', 'Zeus x27', 'Flashbang']]),
+    JSON.stringify(linesOf(cards[2]).map(idsIn)),
+  );
+  check(
+    'N2b: a loadout with nothing under the armour draws ONE line (no empty second line)',
+    linesOf(cards[0]).length === 1 &&
+      JSON.stringify(idsIn(linesOf(cards[0])[0])) ===
+        JSON.stringify(['Galil AR', 'Glock-18', 'Kevlar + Helmet']),
+    JSON.stringify(linesOf(cards[0]).map(idsIn)),
+  );
+  check(
+    'N2b: the CT card is not mirrored — both of its lines read primary-first',
+    JSON.stringify(linesOf(cards[3]).map(idsIn)) ===
+      JSON.stringify([['M4A1', 'USP-S', 'Kevlar + Helmet'], ['Defuse Kit', 'Zeus x27', 'Flashbang']]),
+    JSON.stringify(linesOf(cards[3]).map(idsIn)),
+  );
+  check(
+    'N2b: every icon sits in one item with its ×N badge (icon and count never split across lines)',
+    [...t3.querySelectorAll('.lo-icons .lo-ico')].every(
+      (ico) => ico.closest('.econ-gear-item') && ico.closest('.econ-gear-line'),
+    ),
+  );
   RULES.loadouts = wasLoadouts;
   unmount();
   t3.remove();
+}
+
+console.log('N2c. the cards’ gear lines: the two-line layout spelled ONCE, the icons filling their height');
+{
+  // jsdom has no layout, so the rules are the pins (the same source-pin idiom as
+  // the Svelte-source pins above): the loadout line layout must exist in exactly
+  // ONE file for both surfaces that draw it (the Economy gear table and these
+  // cards), and both icon rules size by HEIGHT with width:auto — the shape
+  // WeaponCell and PlayerCard spell — never a forced square that letterboxes a
+  // wide rifle inside its box.
+  const css = {
+    'public/style.css': readFileSync('public/style.css', 'utf8'),
+    'public/style-m3a.css': readFileSync('public/style-m3a.css', 'utf8'),
+    'public/style-m3b.css': readFileSync('public/style-m3b.css', 'utf8'),
+    'src/lib/builtins/econ/EconRounds.svelte': readFileSync(
+      'src/lib/builtins/econ/EconRounds.svelte',
+      'utf8',
+    ),
+  };
+  const ruleBody = (src, sel) => {
+    const i = src.indexOf(sel);
+    if (i < 0) return null;
+    const open = src.indexOf('{', i);
+    if (open < 0) return null;
+    const close = src.indexOf('}', open);
+    return close < 0 ? null : src.slice(open + 1, close);
+  };
+  const holders = Object.keys(css).filter((f) => /\.econ-gear-list\s*\{/.test(css[f]));
+  check(
+    'the two-line layout rule is declared in exactly ONE file — the shared style.css',
+    holders.length === 1 && holders[0] === 'public/style.css',
+    JSON.stringify(holders),
+  );
+  const list = ruleBody(css['public/style.css'], '.econ-gear-list {');
+  const line = ruleBody(css['public/style.css'], '.econ-gear-line {');
+  const item = ruleBody(css['public/style.css'], '.econ-gear-item {');
+  check(
+    'the shared layout is one column of wrapping rows of unbreakable items',
+    /flex-direction:\s*column/.test(list || '') &&
+      /flex-wrap:\s*wrap/.test(line || '') &&
+      /white-space:\s*nowrap/.test(item || ''),
+    `${list} | ${line} | ${item}`,
+  );
+  const m3b = css['public/style-m3b.css'];
+  const ico = ruleBody(m3b, '\n.lo-ico {');
+  check(
+    'a card icon fills its height and keeps its aspect ratio (fixed height, width auto — no forced square)',
+    !!ico && /height:\s*28px/.test(ico) && /width:\s*auto/.test(ico) && !/width:\s*\d/.test(ico),
+    ico ? ico.replace(/\s+/g, ' ').trim() : '.lo-ico rule not found',
+  );
+  const pick = ruleBody(m3b, '.lo-pick .lo-ico {');
+  check(
+    'the loadout picker’s icons take the same treatment (24px tall, width auto)',
+    !!pick && /height:\s*24px/.test(pick) && /width:\s*auto/.test(pick) && !/width:\s*\d/.test(pick),
+    pick ? pick.replace(/\s+/g, ' ').trim() : '.lo-pick .lo-ico rule not found',
+  );
+  const iconsArea = ruleBody(m3b, '\n.lo-icons {');
+  check(
+    'the card’s icons area declares no layout of its own (no second spelling of the line rules)',
+    !!iconsArea && !/display:|flex-wrap:|gap:/.test(iconsArea),
+    iconsArea ? iconsArea.replace(/\s+/g, ' ').trim() : '.lo-icons rule not found',
+  );
 }
 
 console.log('N3. first-run extraction: the loadout cards re-read the prices and catalog with no remount and no Settings button');

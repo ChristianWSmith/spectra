@@ -126,16 +126,25 @@ export function gearCategory(name) {
   return 'unknown';
 }
 
-// gearLoadoutLines — gearLoadout split into the two lines the economy gear table draws: the guns
-// and armour (primary, secondary, armor) on `top`, everything else (kit, Zeus, grenades) on `rest`.
-// Each line keeps gearLoadout's order, so the CT side still reads right to left in both. A line
-// with nothing on it is empty; the table draws no line for it.
+// splitGearLines — THE two-line split, over items already in display order: the guns and armour
+// (primary, secondary, armor) on `top`, everything else (kit, Zeus, grenades) on `rest`. `nameOf`
+// names an item's canonical equipment string — the gear table's rows carry `name`, the Analysis
+// rules' loadout cards carry `id` — so both surfaces share ONE split and neither re-spells the
+// line rule. Each line keeps the input's order (and the caller's mirroring, if any). A line with
+// nothing on it is empty; the caller draws no line for it.
 const TOP_LINE = new Set(['primary', 'secondary', 'armor']);
-export function gearLoadoutLines(items, side = 't') {
+export function splitGearLines(ordered, nameOf = (it) => it.name) {
   const top = [];
   const rest = [];
-  for (const it of gearLoadout(items, side)) (TOP_LINE.has(gearCategory(it.name)) ? top : rest).push(it);
+  for (const it of ordered) (TOP_LINE.has(gearCategory(nameOf(it))) ? top : rest).push(it);
   return { top, rest };
+}
+
+// gearLoadoutLines — gearLoadout split into the two lines the economy gear table draws (the
+// split itself is splitGearLines). Each line keeps gearLoadout's order, so the CT side still
+// reads right to left in both. A line with nothing on it is empty; the table draws no line for it.
+export function gearLoadoutLines(items, side = 't') {
+  return splitGearLines(gearLoadout(items, side));
 }
 
 // gearCompare — the economy gear order between two catalog names: category rank first, then the

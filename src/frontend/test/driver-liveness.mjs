@@ -1037,7 +1037,16 @@ const EXPECTED = {
   // button must leave "Installing…" once InstallPlugin resolves). The
   // retired folder-picker pins died with the control; §K untouched.
   // (w27's delta is 0 — its 111 was based pre-w26; lead rebased to 112.)
-  'settings.dom.mjs': 112,
+  // settings 112 → 252 (2026-12-10, the threshold cards' two-line gear layout):
+  // re-measured by a plain run of the driver (ALL PASS, 252 ok lines) — the floor
+  // had lagged the driver (243 executed before this change), which this re-pin
+  // closes, plus the change's own +9: four N2b pins (the split itself: two lines
+  // with the guns/armour first, ONE line when nothing sits under the armour, the
+  // CT card unmirrored, icon and ×N badge in one item) and the N2c source pins
+  // (the line layout declared in exactly one file, the shared column/wrap/nowrap
+  // shape, both icon rules height-then-width:auto, the card's icons area
+  // declaring no layout of its own).
+  'settings.dom.mjs': 252,
   // sfx-engine.dom.mjs is NEW at 5 (2026-11-17, first-load audio resume):
   // the sound-effect engine's liveness contract, mirroring voice-engine
   // — A: a suspended-at-construction context starts SILENTLY on the

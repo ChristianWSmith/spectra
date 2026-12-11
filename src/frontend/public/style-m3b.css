@@ -1068,19 +1068,23 @@ label.filt-lab {
   gap: 8px;
 }
 
-/* The icons row: the current minimum loadout's equipment silhouettes,
-   one line, wrapping; a missing icon falls back to its name as text. */
+/* The icons row: the current minimum loadout's equipment silhouettes in
+   the shared two-line gear list (.econ-gear-list / .econ-gear-line in
+   style.css — ONE spelling with the Economy gear table); a missing icon
+   falls back to its name as text. The min-height keeps the empty note
+   from collapsing the card. */
 .lo-icons {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
   min-height: 28px;
 }
 
+/* The icons FILL their height and keep their intrinsic aspect ratio (the
+   shape WeaponCell and PlayerCard already spell): a fixed height with
+   width:auto, never a forced square that letterboxes a wide rifle into
+   a small part of its own box. object-fit stays for the same reason
+   those rules carry it. */
 .lo-ico {
-  width: 28px;
   height: 28px;
+  width: auto;
   object-fit: contain;
 }
 
@@ -1229,9 +1233,12 @@ label.filt-lab {
   background: none;
 }
 
+/* Same treatment as the card's icons: the height fills the picker row,
+   the width follows the icon's aspect ratio (a wide rifle is wide, not
+   a letterboxed square). */
 .lo-pick .lo-ico {
-  width: 24px;
   height: 24px;
+  width: auto;
 }
 
 .lo-name {

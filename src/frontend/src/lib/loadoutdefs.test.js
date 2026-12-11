@@ -22,6 +22,7 @@ import {
   utilityCount,
   orderIssue,
   loadoutOrder,
+  loadoutLines,
 } from './loadoutdefs.js';
 import { gearCategory } from './econ.js';
 
@@ -341,4 +342,29 @@ test('loadoutOrder: within a category the stored order holds; nothing dropped; i
   assert.deepEqual(loadoutOrder(stored).map((x) => x.id), ['MP9', 'AK-47', 'Galil AR', 'Mystery']);
   assert.equal(JSON.stringify(stored), before);
   assert.deepEqual(loadoutOrder(undefined), []);
+});
+
+// loadoutLines — the card's two lines: the economy gear table's split (econ.js
+// splitGearLines) over the card's {id, qty} rows, in loadoutOrder's order and NEVER
+// mirrored (a card is a definition, not a table half — the CT gear column's
+// right-to-left read is the Economy table's own convention, and it has no side here).
+test('loadoutLines: guns and armour on line one, kit/Zeus/grenades under them, in loadoutOrder order', () => {
+  const stored = [
+    { id: 'Flashbang', qty: 2 }, { id: 'Defuse Kit', qty: 1 }, { id: 'Kevlar + Helmet', qty: 1 },
+    { id: 'Zeus x27', qty: 1 }, { id: 'Glock-18', qty: 1 }, { id: 'M4A1', qty: 1 },
+  ];
+  const before = JSON.stringify(stored);
+  const { top, rest } = loadoutLines(stored);
+  assert.deepEqual(top.map((x) => [x.id, x.qty]), [['M4A1', 1], ['Glock-18', 1], ['Kevlar + Helmet', 1]]);
+  assert.deepEqual(rest.map((x) => [x.id, x.qty]), [['Defuse Kit', 1], ['Zeus x27', 1], ['Flashbang', 2]]);
+  // The lines are loadoutOrder's rows, split — nothing dropped, nothing reordered,
+  // and no CT mirror (the concatenation reads primary-first, like a T card).
+  assert.deepEqual([...top, ...rest].map((x) => x.id), loadoutOrder(stored).map((x) => x.id));
+  assert.equal(JSON.stringify(stored), before);
+});
+
+test('loadoutLines: a loadout with nothing on one line gets an empty line, never a blank one', () => {
+  assert.deepEqual(loadoutLines([{ id: 'Glock-18', qty: 1 }]).rest, []);
+  assert.deepEqual(loadoutLines([{ id: 'Smoke Grenade', qty: 1 }]).top, []);
+  assert.deepEqual(loadoutLines([]), { top: [], rest: [] });
 });
