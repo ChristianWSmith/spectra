@@ -23,8 +23,15 @@ import './compile-worker-node.mjs';
 // jsdom has no canvas renderer and no image decoder, so the driver
 // records what the component paints: getContext returns a recording 2d
 // context (drawImage sources distinguish the offscreen overlay canvas
-// from the radar image), and a fake Image records every requested radar
+// from the radar image, and the pan/zoom section reads each drawImage's
+// destination rectangle), and a fake Image records every requested radar
 // file with an immediately-resolved decode().
+//
+// Section T pins the pan/zoom wiring (lib/radarview.js): the wheel
+// zooms-to-cursor and is preventDefault-ed, the middle-button drag
+// translates the draw, the left-drag drill still emits the region world
+// box through the COMPOSED transform while zoomed (and never the
+// unzoomed one), and neither gesture reads or emits anything else.
 //
 // jsdom is intentionally not a project dependency; from frontend/ run:
 //   npm i --no-save jsdom
@@ -129,8 +136,11 @@ try {
 
 // Recording 2d context: every drawImage source is pushed (the overlay is
 // an offscreen HTMLCanvasElement; the radar is the fake Image), and
-// fillRect counts background/plain-grid paints.
+// fillRect counts background/plain-grid paints. The pan/zoom pins also
+// read the draw's DESTINATION rectangle (imageArgs — the scaled and
+// translated draw the view applies).
 const draws = [];
+const imageArgs = [];
 let fills = 0;
 globalThis.__draws = draws;
 globalThis.__fills = () => fills;
@@ -146,8 +156,9 @@ function makeCtx() {
     fillRect() {
       fills++;
     },
-    drawImage(src) {
+    drawImage(src, ...rest) {
       draws.push(src);
+      imageArgs.push({ src, args: rest });
     },
     beginPath() {},
     moveTo() {},
@@ -230,6 +241,18 @@ writeFileSync(
 // heatselect.js is its pointer/selection math — both plain ESM with no
 // further app imports beyond heatkinds' own chain (replay/landmarks.js →
 // rounds.js → nav.js …), copied as a closure so a new import never breaks it.
+// radarview.js: the shared pan/zoom helper the layer's wheel/middle
+// handlers and draw wire to (plain ESM, no imports).
+// viewstate.svelte.js: the registry the layer's per-map pan/zoom record
+// lives in (runes — compiled as a module, like chartcolors.svelte.js).
+writeFileSync(join(dir, 'radarview.js'), readFileSync('src/lib/radarview.js', 'utf8'));
+writeFileSync(
+  join(dir, 'viewstate.svelte.js'),
+  compileModule(readFileSync('src/lib/viewstate.svelte.js', 'utf8'), {
+    filename: 'viewstate.svelte.js',
+    generate: 'client',
+  }).js.code,
+);
 // chartcolors.svelte.js: the colorblind-mode read (runes, so compiled) over its plain half.
 writeFileSync(join(dir, 'chartcolors.js'), readFileSync('src/lib/chartcolors.js', 'utf8'));
 writeFileSync(
@@ -259,6 +282,10 @@ compileTo(
 
 const { mount } = await import('svelte');
 const mod = await import(pathToFileURL(join(dir, 'harness.js')).href);
+// The viewstate instance the LAYER imports (the same file URL its
+// compiled import resolves to): the pan/zoom pins seed and reset the
+// registry the component actually reads.
+const viewstate = await import(pathToFileURL(join(dir, 'viewstate.svelte.js')).href);
 const target = document.createElement('div');
 document.body.appendChild(target);
 mount(mod.default, { target });
@@ -279,9 +306,14 @@ const overlayDraws = () => draws.filter(isOverlay).length;
 const lastSrc = () => imgSrcs[imgSrcs.length - 1] || '';
 const reset = () => {
   draws.length = 0;
+  imageArgs.length = 0;
   imgSrcs.length = 0;
   fills = 0;
 };
+// The RADAR's draw destination (the overlay is the other drawImage): the
+// [dx, dy, dw, dh] the view transformed the fit geometry into — the pins
+// below read z = dw/bw and the translation straight off it.
+const radarDest = () => imageArgs.filter((e) => !isOverlay(e.src)).at(-1)?.args;
 
 console.log('A. matched floors: raster drawn over the live floor image');
 check('overlay raster is drawn', overlayDraws() > 0, String(overlayDraws()));
@@ -407,8 +439,8 @@ check(
 // Pointer events are built on dom.window: jsdom's PointerEvent exists but
 // is NOT in the driver's global copy list (:49-56), so `new PointerEvent`
 // would throw. Svelte 5 delegates pointer events, so everything bubbles.
-const pe = (type, x, y) =>
-  new dom.window.PointerEvent(type, { clientX: x, clientY: y, bubbles: true, button: 0, pointerId: 1 });
+const pe = (type, x, y, opts = {}) =>
+  new dom.window.PointerEvent(type, { clientX: x, clientY: y, bubbles: true, button: 0, pointerId: 1, ...opts });
 
 // A BARE CLICK: pointerdown + pointerup at the same point, no move — the
 // gesture the map accepted before the drag existed (and what a user's
@@ -1338,6 +1370,142 @@ console.log('S. visibility: the canvas repaints when its pane becomes visible ag
     io.cb([{ isIntersecting: true, target: canvasEl }]);
     check('hidden then visible again repaints once more', draws.length > 0, String(draws.length));
   }
+}
+
+console.log('T. pan and zoom: wheel zoom-to-cursor, middle-drag pan, the drill reads the composed view');
+{
+  // Fixture: the single-floor pack (pos −50/50, scale 1, 1024² radar) over
+  // the 4×4 grid — section I/O's geometry, client px = image px at fit
+  // through the stubbed 1024×1024 rect — with the registry reset so the
+  // pin starts from the fit view whatever ran before. The view is applied
+  // AT DRAW TIME (never a CSS transform), so the recorded radar
+  // destination rectangle is exactly what the drawn coordinates scale and
+  // translate by: the pins read z and the translation straight off it.
+  globalThis.__setPack(globalThis.__singlePack);
+  globalThis.__set(0, 0);
+  globalThis.__setKind('kills');
+  globalThis.__newGrid();
+  viewstate.resetViewState();
+  await sleep();
+  reset();
+  globalThis.__regions.length = 0;
+
+  const c = document.querySelector('canvas.heat-canvas');
+  const bw = c.width; // the backing store (device px); rect = 1024² at the origin
+  const wheelOn = async (x, y, deltaY) => {
+    const ev = new dom.window.WheelEvent('wheel', { clientX: x, clientY: y, deltaY, bubbles: true, cancelable: true });
+    c.dispatchEvent(ev);
+    await sleep();
+    return ev;
+  };
+  const pointerOn = async (type, x, y, opts = {}) => {
+    c.dispatchEvent(pe(type, x, y, opts));
+    await sleep();
+  };
+
+  // --- wheel: zoom-to-cursor, applied to the draw ------------------------
+  const ev1 = await wheelOn(512, 512, -100);
+  check('wheel: the zoom is preventDefault-ed (the page never scrolls while zooming)', ev1.defaultPrevented);
+  const cursor = (512 * bw) / 1024; // client → backing px through the stub rect
+  {
+    const d = radarDest();
+    const z = d ? d[2] / bw : 0;
+    check(
+      'wheel: the draw scales by 1.15 about the cursor (the image point under it stays put)',
+      !!d &&
+        Math.abs(z - 1.15) < 1e-12 &&
+        Math.abs(d[0] + cursor * z - cursor) < 1e-9 &&
+        Math.abs(d[1] + cursor * z - cursor) < 1e-9,
+      JSON.stringify(d) + ` z=${z} cursor=${cursor}`,
+    );
+  }
+
+  // --- middle-drag pan translates the draw (and claims nothing else) -----
+  const before = radarDest().slice();
+  await pointerOn('pointerdown', 100, 100, { button: 1, cancelable: true });
+  await pointerOn('pointermove', 160, 140);
+  await pointerOn('pointerup', 160, 140);
+  {
+    const d = radarDest();
+    const dx = (60 * bw) / 1024;
+    const dy = (40 * bw) / 1024;
+    check(
+      'middle-drag translates the draw by the delta (backing px)',
+      !!d && d[0] === before[0] + dx && d[1] === before[1] + dy && d[2] === before[2] && d[3] === before[3],
+      `tx ${before[0]} -> ${d && d[0]} (want +${dx}), ty ${before[1]} -> ${d && d[1]} (want +${dy})`,
+    );
+  }
+
+  // --- the drill under zoom (the critical pin) ---------------------------
+  {
+    const d = radarDest();
+    const z = d[2] / bw;
+    const tx = d[0];
+    const ty = d[1];
+    // The composed read, hand-chained the way clientToWorld runs it with
+    // viewTf(baseTf, viewImg): client → backing px → the view (un-scale
+    // by z, un-translate by tx·W/bw — the backing-px translation in image
+    // units) → image px → world (pos −50/50, scale 1).
+    const worldAt = (cx, cy) => [
+      (cx - tx * (1024 / bw)) / z - 50,
+      50 - (cy - ty * (1024 / bw)) / z,
+    ];
+    const [ax, ay] = worldAt(200, 200);
+    const [bx, by] = worldAt(400, 300);
+    dragStart(200, 200);
+    dragMove(400, 300);
+    await sleep();
+    {
+      // .heat-selbox is screen-space: the client-px gesture box, verbatim,
+      // whatever the view under it does.
+      const r = selBoxRect(selBox());
+      check(
+        'the selection overlay stays screen-space under zoom (client px verbatim)',
+        r.left === 200 && r.top === 200 && r.width === 200 && r.height === 100,
+        JSON.stringify(r),
+      );
+    }
+    dragEnd(400, 300);
+    await sleep();
+    const hit = globalThis.__regions[0];
+    const near = (a, b) => Math.abs(a - b) < 1e-6;
+    check(
+      'the left-drag drill emits the region world box through the composed view (zoom active)',
+      globalThis.__regions.length === 1 &&
+        !!hit &&
+        hit.source === 'drag' &&
+        near(hit.bbox.minX, Math.min(ax, bx)) &&
+        near(hit.bbox.maxX, Math.max(ax, bx)) &&
+        near(hit.bbox.minY, Math.min(ay, by)) &&
+        near(hit.bbox.maxY, Math.max(ay, by)),
+      JSON.stringify(hit && hit.bbox) +
+        ' want ' +
+        JSON.stringify({ minX: Math.min(ax, bx), minY: Math.min(ay, by), maxX: Math.max(ax, bx), maxY: Math.max(ay, by) }),
+    );
+    // Non-vacuity: the same gesture's UNZOOMED box is (150, −250) ×
+    // (350, −150) — a drill that read baseTf instead of the composed
+    // transform would emit exactly that, so the pin fails on the revert.
+    check(
+      '...and the box is NOT the unzoomed one (the composed view is load-bearing)',
+      !!hit &&
+        !(near(hit.bbox.minX, 150) && near(hit.bbox.maxX, 350) && near(hit.bbox.minY, -250) && near(hit.bbox.maxY, -150)),
+      JSON.stringify(hit && hit.bbox),
+    );
+  }
+
+  // --- pan and zoom touch nothing but the draw ---------------------------
+  const regionsNow = globalThis.__regions.length;
+  const srcsNow = imgSrcs.length;
+  await wheelOn(512, 512, -100);
+  await wheelOn(512, 512, 100);
+  await pointerOn('pointerdown', 300, 300, { button: 1, cancelable: true });
+  await pointerOn('pointermove', 320, 310);
+  await pointerOn('pointerup', 320, 310);
+  check(
+    'pan and zoom emit no region and read nothing (no drill, no image reload)',
+    globalThis.__regions.length === regionsNow && imgSrcs.length === srcsNow,
+    `regions ${regionsNow} -> ${globalThis.__regions.length}, images ${srcsNow} -> ${imgSrcs.length}`,
+  );
 }
 
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));

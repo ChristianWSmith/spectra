@@ -25,6 +25,11 @@ import { copyClosure, fillServiceStub } from './copy-closure.mjs';
 // canvas's text alternative). Section H pins the drawing itself: the floor control, each
 // zone's name and figure on the radar, and the GRAIN each surface shows (the all-players
 // fold for "All players" and for Maps, never a sum the view could have done itself).
+// Section J pins the radar's pan/zoom (lib/radarview.js): the wheel zooms-to-cursor and is
+// preventDefault-ed, the middle-button drag translates the stage's draw (and claims
+// nothing else — the floor select is untouched), the draw never becomes a context
+// transform, the label fonts keep their screen size under zoom, a label's anchor moves
+// with the view, and neither gesture reads a figure or raises the stale line.
 //
 // Run: node test/zones-panels.dom.mjs   (from frontend/)
 import { registerHooks } from 'node:module';
@@ -316,6 +321,15 @@ const frames = [];
 const frame = () => frames[frames.length - 1] || [];
 const lastDrawn = () => [...frames].reverse().find((f) => f.length) || [];
 const drawn = () => lastDrawn();
+// The pan/zoom section also reads the stage's fillRect destination (the
+// view rect), every font the draw sets (the chrome that must keep its
+// screen size under zoom), the fillText positions (labels follow the
+// view) and any setTransform (the view must never become a context
+// transform — a CSS/context transform would break the client → px reads).
+const stageRects = []; // fillRect args — the stage's view rect
+const fontSets = []; // ctx.font = … (label fonts and the placer's measure)
+const textPos = []; // { text, x, y } per fillText
+const xforms = []; // setTransform args
 dom.window.HTMLCanvasElement.prototype.getContext = () =>
   new Proxy(
     {},
@@ -327,9 +341,17 @@ dom.window.HTMLCanvasElement.prototype.getContext = () =>
             ? () => ({ width: 0 })
             : (...a) => {
                 if (k === 'clearRect') frames.push([]);
-                else if (k === 'fillText') frame().push(a[0]);
+                else if (k === 'fillText') {
+                  frame().push(a[0]);
+                  textPos.push({ text: a[0], x: a[1], y: a[2] });
+                } else if (k === 'fillRect') stageRects.push(a);
+                else if (k === 'setTransform') xforms.push(a);
               },
-      set: (t, k, v) => ((t[k] = v), true),
+      set: (t, k, v) => {
+        if (k === 'font') fontSets.push(v);
+        t[k] = v;
+        return true;
+      },
     },
   );
 
@@ -931,6 +953,116 @@ console.log('I. an assets announcement reloads every mounted radar pack exactly 
     'a second announcement reloads them again (nothing is remembered across events)',
     metaReads() === after + radars,
     `reads ${after} -> ${metaReads()}`,
+  );
+}
+
+console.log('J. pan and zoom on the zones radar: wheel zoom-to-cursor, middle-drag pan, screen-size labels');
+{
+  // The match panel's radar canvas. jsdom has no layout: the default
+  // getBoundingClientRect is all zeros, which the wheel and pan client →
+  // backing mapping would divide by — stub the canvas at its OWN backing
+  // size, so client px and backing px are 1:1 and the view's arithmetic
+  // is what the pins read.
+  const cv = rootOf('.match-zones').querySelector('canvas.heat-canvas');
+  check('the match radar mounts its canvas', !!cv, cv ? 'found' : 'missing');
+  cv.getBoundingClientRect = () => ({
+    left: 0,
+    top: 0,
+    right: cv.width,
+    bottom: cv.height,
+    width: cv.width,
+    height: cv.height,
+    x: 0,
+    y: 0,
+  });
+  // The FIT baseline, recorded from the draws before this section (every
+  // one of them ran at z 1): the stage rect, the label fonts and each
+  // label's position.
+  const fitRect = stageRects[stageRects.length - 1];
+  const fitFonts = [...fontSets];
+  const fitZulu = [...textPos].reverse().find((t) => t.text === 'Zulu Zone');
+  const readsBefore = globalThis.__valueReads.length;
+  const floorSel = rootOf('.match-zones').querySelector('#heat-floor');
+
+  const wheelOn = (x, y, deltaY) => {
+    const ev = new dom.window.WheelEvent('wheel', { clientX: x, clientY: y, deltaY, bubbles: true, cancelable: true });
+    cv.dispatchEvent(ev);
+    return ev;
+  };
+  const pointerOn = (type, x, y, opts = {}) => {
+    const ev = new dom.window.PointerEvent(type, { clientX: x, clientY: y, bubbles: true, button: 0, pointerId: 1, ...opts });
+    cv.dispatchEvent(ev);
+    return ev;
+  };
+
+  // --- wheel: zoom-to-cursor, applied to the stage's draw ----------------
+  const rectsBefore = stageRects.length;
+  const ev1 = wheelOn(0.5, 0.5, -100);
+  await settle();
+  check('wheel: the zoom is preventDefault-ed (the page never scrolls while zooming)', ev1.defaultPrevented);
+  const wantTx = 0.5 - 0.5 * 1.15; // zoomAt about the cursor: ix = 0.5, z 1 → 1.15
+  const stage = stageRects[stageRects.length - 1];
+  check(
+    'wheel: the stage draw scales by 1.15 and translates about the cursor',
+    stageRects.length > rectsBefore &&
+      Math.abs(stage[0] - wantTx) < 1e-12 &&
+      Math.abs(stage[1] - wantTx) < 1e-12 &&
+      Math.abs(stage[2] - 1.15) < 1e-12 &&
+      Math.abs(stage[3] - 1.15) < 1e-12,
+    `fit=${JSON.stringify(fitRect)} zoomed=${JSON.stringify(stage)} want tx=${wantTx}`,
+  );
+
+  // --- middle-drag pan translates the stage (and claims nothing else) ----
+  const stageBefore = [...stage];
+  pointerOn('pointerdown', 0, 0, { button: 1, cancelable: true });
+  pointerOn('pointermove', 0.3, 0.2);
+  pointerOn('pointerup', 0.3, 0.2);
+  await settle();
+  {
+    const panned = stageRects[stageRects.length - 1];
+    check(
+      'middle-drag translates the stage draw by the delta (backing px)',
+      panned[0] === stageBefore[0] + 0.3 &&
+        panned[1] === stageBefore[1] + 0.2 &&
+        panned[2] === stageBefore[2] &&
+        panned[3] === stageBefore[3],
+      `tx ${stageBefore[0]} -> ${panned[0]} (want +0.3), ty ${stageBefore[1]} -> ${panned[1]} (want +0.2)`,
+    );
+    check(
+      'the middle-drag claims nothing else (the floor select is untouched)',
+      !!floorSel && floorSel.value === '0',
+      floorSel ? `value=${floorSel.value}` : 'no #heat-floor',
+    );
+  }
+
+  // --- labels: screen-size fonts, anchors following the view -------------
+  check(
+    'the view is never a context transform (the draw stays identity — screen-size fonts depend on it)',
+    xforms.length === 0,
+    JSON.stringify(xforms.slice(-3)),
+  );
+  const zoomFonts = fontSets.slice(fitFonts.length);
+  const pxOf = (f) => Number.parseFloat(/(\d+(?:\.\d+)?)px/.exec(f)?.[1]);
+  check(
+    'label fonts stay on the screen-size ladder under zoom (never scaled by z)',
+    zoomFonts.length > 0 &&
+      zoomFonts.every((f) => Number.isInteger(pxOf(f)) && pxOf(f) >= 8 && pxOf(f) <= 11),
+    JSON.stringify(zoomFonts),
+  );
+  {
+    const zoomZulu = [...textPos].reverse().find((t) => t.text === 'Zulu Zone');
+    check(
+      'labels follow the view (their anchors move with the zoom and pan)',
+      !!fitZulu && !!zoomZulu && (fitZulu.x !== zoomZulu.x || fitZulu.y !== zoomZulu.y),
+      `fit=${JSON.stringify(fitZulu)} zoomed=${JSON.stringify(zoomZulu)}`,
+    );
+  }
+
+  // --- pan and zoom touch nothing but the draw ---------------------------
+  check(
+    'pan and zoom read nothing and raise no stale line (the panels read on Generate only)',
+    globalThis.__valueReads.length === readsBefore && !staleIn('.match-zones'),
+    `reads ${readsBefore} -> ${globalThis.__valueReads.length}, stale=${staleIn('.match-zones')}`,
   );
 }
 

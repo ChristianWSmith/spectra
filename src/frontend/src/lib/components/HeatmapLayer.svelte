@@ -12,6 +12,8 @@
     overlayRect,
     cellAt,
   } from '../heatselect.js';
+  import { seed, remember, mapKey } from '../viewstate.svelte.js';
+  import { viewTf, zoomAt, panView, resetView } from '../radarview.js';
   import * as S from '../strings/index.js'; // chrome copy (strings-audit Check B)
 
   // Canvas heatmap layer: map-pack radar as base, HeatmapGrid raster as
@@ -150,6 +152,45 @@
   const bw = $derived(Math.max(1, Math.round(boxW * dpr)));
   const bh = $derived(Math.max(1, Math.round((bw * H) / W)));
 
+  // Pan/zoom (lib/radarview.js): view-local working state in the registry
+  // (AGENTS State placement), per MAP — a radar maps one map's world onto
+  // its own image, so the record rides mapKey: a map change seeds the
+  // incoming map's OWN entry (first visit: the fit reset resetView()
+  // returns), never the outgoing map's zoom, and a remount restores that
+  // map's view instead of wiping it (ZoneSetEditor's combined
+  // re-seed/write-through effect, the viewstate match-record shape). tx/ty
+  // are TRANSLATION IN BACKING px (the zone editor's convention — radarview
+  // states translations in canvas px): the draw reads
+  // them directly, and the world reads below convert them to image units
+  // once, in `viewImg`.
+  let pz = $state(resetView());
+  let pzKey = $derived(mapKey('heatmap-layer', map));
+  let pzSeen = null;
+  $effect(() => {
+    const k = pzKey;
+    if (k !== pzSeen) {
+      pzSeen = k;
+      pz = seed(k, { view: resetView() }).view;
+      return;
+    }
+    // A plain copy into the registry: the record is data, never the
+    // component's live state proxy (seed returns a fresh object the
+    // caller's $state owns — the viewstate contract).
+    remember(k, { view: { ...pz } });
+  });
+  // The view in IMAGE units (clientToWorld's space: frac·W), the one
+  // conversion the backing-px translation needs — device px =
+  // image·(bw/W)·z + tx, so image units = device/sx with tx un-scaled by
+  // the same factor. viewTf composes it AFTER baseTf.toImage and BEFORE
+  // baseTf.toWorld (world stays the truth), so the region drill's world
+  // box is exactly the region under the cursor at any zoom.
+  const viewImg = $derived({ z: pz.z, tx: pz.tx * (W / bw), ty: pz.ty * (H / bh) });
+  const tf = $derived(baseTf ? viewTf(baseTf, viewImg) : null);
+  // Middle-button pan in flight (the owner's ruling: pan = middle-drag
+  // everywhere, left-drag keeps the region drill). It claims nothing
+  // else — no anchor, no drill — so it coexists with the left gesture.
+  let panning = $state(null); // { x, y } client px | null
+
   $effect(() => {
     const update = () => (dpr = Math.max(1, window.devicePixelRatio || 1));
     update();
@@ -233,23 +274,34 @@
     }
     const ctx = c.getContext('2d');
     if (!ctx) return;
+    // Pan/zoom (lib/radarview.js) applied AT DRAW TIME: every destination
+    // below is the fit geometry moved by (tx, ty) and scaled by z, in the
+    // backing store — never a CSS transform on the canvas (a CSS transform
+    // would move getBoundingClientRect and break heatselect's client →
+    // image mapping and every world read with it). The ctx transform stays
+    // identity: chrome (fonts, line widths) then keeps its screen size by
+    // construction, while world geometry follows the view through the
+    // coordinate math itself.
+    const v = pz;
     ctx.clearRect(0, 0, bw, bh);
     if (radar) {
       // Radar art → device-pixel backing: smoothing high, and no
-      // CSS-pixel upscale on either side of this draw.
+      // CSS-pixel upscale on either side of this draw. Below fit (z < 0.5
+      // floor) the image letterboxes inside the unchanged backing store —
+      // the recoverability the zoom floor exists for.
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(radar, 0, 0, bw, bh);
+      ctx.drawImage(radar, v.tx, v.ty, bw * v.z, bh * v.z);
     } else {
       // No radar art (missing pack, or a pack without an image): one
       // generic presentation — dark surface + plain coordinate grid,
       // same line colors as the replay renderer's grid.
       ctx.fillStyle = '#0a0d12';
-      ctx.fillRect(0, 0, bw, bh);
-      drawPlainGrid(ctx);
+      ctx.fillRect(v.tx, v.ty, bw * v.z, bh * v.z);
+      drawPlainGrid(ctx, v);
     }
-    drawOverlay(ctx, colorblind);
-    if (showZones) drawZones(ctx);
+    drawOverlay(ctx, colorblind, v);
+    if (showZones) drawZones(ctx, v);
   }
 
   // Zone outlines: each zone's XY footprint through the LIVE floor's
@@ -260,13 +312,17 @@
   // zoneShapes holds each zone as one set of loops (finalZoneShapes): the
   // smaller of two overlapping zones wins, the larger is cut, and a contained
   // zone is a hole. Each zone is one path, filled even-odd.
-  function drawZones(ctx) {
+  function drawZones(ctx, v) {
     if (!baseTf || !zoneShapes.length) return;
     const sx = bw / W;
     const sy = bh / H;
+    // The view baked into the coordinate math (draw-time application):
+    // every point lands where the radar image lands, so the outlines
+    // follow pan and zoom with the art they sit on.
+    const k = v.z;
     const at = (x, y) => {
       const p = baseTf.toImage(x, y);
-      return [p.x * sx, p.y * sy];
+      return [p.x * sx * k + v.tx, p.y * sy * k + v.ty];
     };
     ctx.save();
     ctx.lineWidth = Math.max(1, dpr);
@@ -294,6 +350,11 @@
     // space: the centre with the most room inside its area, clear of the holes
     // and of the names already placed; the font shrinks (11 to 8 css px) when
     // the box does not fit, and a small area that fits nothing gets no name.
+    // Under the view the FONT stays at its screen size while the loops and
+    // the area scale with the drawn zone — so the placer's fit-tests see
+    // the ENLARGED area the label will actually sit in (a zoomed-in zone
+    // has more room for its name, and the placer is told so), and a placed
+    // label never grows with the zoom.
     const toPx = (loop) => loop.map(([x, y]) => at(x, y));
     const placed = placeZoneLabels(
       zoneShapes.map((g) => ({
@@ -302,7 +363,7 @@
         areas: g.areas.map((a) => ({
           loops: a.loops.map(toPx),
           anchor: at(a.anchor[0], a.anchor[1]),
-          size: a.size * sx * sy,
+          size: a.size * sx * sy * k * k,
         })),
       })),
       {
@@ -322,30 +383,37 @@
   }
 
   // Plain grid drawn straight in device pixels (the 64-image-px step of
-  // renderer.drawGrid(), scaled and snapped so lines stay hairlines).
-  function drawPlainGrid(ctx) {
+  // renderer.drawGrid(), scaled and snapped so lines stay hairlines) —
+  // inside the image's view rect, so it pans and zooms with the art it
+  // stands in for. At the fit view (z 1, no pan) this is byte-identical
+  // to the unviewed grid: origin 0, extent = the backing store.
+  function drawPlainGrid(ctx, v) {
     const sx = bw / W;
     const sy = bh / H;
+    const x0 = v.tx;
+    const y0 = v.ty;
+    const x1 = v.tx + bw * v.z;
+    const y1 = v.ty + bh * v.z;
     ctx.strokeStyle = 'rgba(215, 221, 232, 0.06)';
     ctx.lineWidth = 1;
     ctx.beginPath();
-    const stepX = 64 * sx;
-    const stepY = 64 * sy;
-    for (let x = stepX; x < bw; x += stepX) {
+    const stepX = 64 * sx * v.z;
+    const stepY = 64 * sy * v.z;
+    for (let x = x0 + stepX; x < x1; x += stepX) {
       const px = Math.round(x) + 0.5;
-      ctx.moveTo(px, 0);
-      ctx.lineTo(px, bh);
+      ctx.moveTo(px, y0);
+      ctx.lineTo(px, y1);
     }
-    for (let y = stepY; y < bh; y += stepY) {
+    for (let y = y0 + stepY; y < y1; y += stepY) {
       const py = Math.round(y) + 0.5;
-      ctx.moveTo(0, py);
-      ctx.lineTo(bw, py);
+      ctx.moveTo(x0, py);
+      ctx.lineTo(x1, py);
     }
     ctx.stroke();
     // extent border
     ctx.strokeStyle = 'rgba(58, 67, 86, 0.9)';
     ctx.lineWidth = 2;
-    ctx.strokeRect(1, 1, bw - 2, bh - 2);
+    ctx.strokeRect(x0 + 1, y0 + 1, x1 - x0 - 2, y1 - y0 - 2);
   }
 
   // Overlay raster cache: the field→pixel render is the expensive step;
@@ -369,7 +437,7 @@
     return cv;
   }
 
-  function drawOverlay(ctx, colorblind) {
+  function drawOverlay(ctx, colorblind, v) {
     // Floor-mismatch gate (owner rule): the raster draws ONLY while the
     // live floor is the floor it was fetched for — a floor switch clears
     // the overlay from view (the new floor has no data yet) while the
@@ -396,6 +464,12 @@
     // bounds run past the radar simply clip. The image space here is the
     // LIVE floor's — the gate above guarantees that is also the floor the
     // raster was fetched for (same index whenever anything is drawn).
+    //
+    // Under the view the raster re-renders at ZOOMED device size (rw/rh
+    // carry the zoom into the cache key, so a zoom step invalidates it
+    // and renderHeatField runs again at the new resolution — an O(z²)
+    // pixel cost per step, the price of cells that stay ~1:1 on screen
+    // instead of browser-upscaled) and draws at the view's rect.
     const p0 = baseTf.toImage(g.minX, g.maxY);
     const p1 = baseTf.toImage(g.maxX, g.minY);
     const sx = bw / W;
@@ -404,12 +478,14 @@
     const oy = p0.y * sy;
     const ow = Math.max(1, Math.round((p1.x - p0.x) * sx));
     const oh = Math.max(1, Math.round((p1.y - p0.y) * sy));
-    const off = overlayCanvas(g, ow, oh, colorblind);
+    const rw = Math.max(1, Math.round(ow * v.z));
+    const rh = Math.max(1, Math.round(oh * v.z));
+    const off = overlayCanvas(g, rw, rh, colorblind);
     if (!off) return;
     ctx.save();
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(off, ox, oy, ow, oh);
+    ctx.drawImage(off, ox * v.z + v.tx, oy * v.z + v.ty, ow * v.z, oh * v.z);
     ctx.restore();
   }
 
@@ -455,8 +531,26 @@
   let anchor = null; // press point + canvas rect (plain: never rendered)
 
   function beginDrag(e) {
-    if (!drillable || e.button !== 0) return;
     const c = canvas;
+    if (!c) return;
+    // Middle button = pan (the owner's ruling: pan is middle-drag on
+    // every radar surface — heatmap, zones radar, zone editor — while
+    // left-drag keeps its own meaning, the region drill here). It claims
+    // nothing else: no anchor, no drill, no read. preventDefault stops
+    // the browser's autoscroll-on-middle-click default.
+    if (e.button === 1) {
+      e.preventDefault();
+      panning = { x: e.clientX, y: e.clientY };
+      if (typeof c.setPointerCapture === 'function') {
+        try {
+          c.setPointerCapture(e.pointerId);
+        } catch {
+          /* not capturable — the drag still works over the canvas */
+        }
+      }
+      return;
+    }
+    if (!drillable || e.button !== 0) return;
     // baseTf (the LIVE floor's mapping — same space as the image on screen
     // and the W/H below): the gesture drills into the world region the
     // cursor is over on the radar the user is actually looking at.
@@ -482,6 +576,19 @@
   }
 
   function moveDrag(e) {
+    // A middle-drag pans, in backing px: client px map into the backing
+    // store the same way every client → px read on this canvas maps them
+    // (rect vs canvas size). The drill below never sees a middle drag —
+    // anchor is only ever set by a left press.
+    if (panning) {
+      const rect = canvas.getBoundingClientRect();
+      if (!(rect.width > 0) || !(rect.height > 0)) return;
+      const dx = ((e.clientX - panning.x) * canvas.width) / rect.width;
+      const dy = ((e.clientY - panning.y) * canvas.height) / rect.height;
+      pz = panView(pz, dx, dy);
+      panning = { x: e.clientX, y: e.clientY };
+      return;
+    }
     if (!anchor) return;
     // Under the threshold the gesture is still a click: no box, so the
     // overlay never shows a selection the release will not make.
@@ -491,10 +598,12 @@
   }
 
   function endDrag(e) {
+    const wasPan = panning !== null;
+    panning = null;
     const a = anchor;
     anchor = null;
     drag = null;
-    if (!a) return;
+    if (!a && !wasPan) return;
     if (typeof canvas?.setPointerCapture === 'function') {
       try {
         canvas.releasePointerCapture(e.pointerId);
@@ -502,6 +611,9 @@
         /* never captured */
       }
     }
+    // A pan ends with its own gesture: it emits no region (the drill is
+    // left-drag's alone).
+    if (wasPan) return;
     if (!drillable) return;
     // The release decides, not the overlay: a press with no move (or one
     // that never cleared the threshold) is the old cell click.
@@ -515,17 +627,21 @@
     // cell pad, and it could both shrink the drawn box (dropping valid
     // either-endpoint rows — the kills raster plots the attacker while the
     // store predicate matches either endpoint) and replace a margin
-    // selection outright with the cell under the drag start.
-    const box = dragWorldBox(baseTf, a.rect, W, H, a.x, a.y, e.clientX, e.clientY);
+    // selection outright with the cell under the drag start. The world box
+    // runs through the COMPOSED transform (pack truth + this radar's
+    // pan/zoom), so the box is the region the cursor actually spanned on
+    // the zoomed radar — the drill keeps working under zoom.
+    const box = dragWorldBox(tf, a.rect, W, H, a.x, a.y, e.clientX, e.clientY);
     if (!box) return;
     // The anchor cell contributes its VALUE only (the kd sign source the
     // view reads) — cellAt returns null only for a degenerate grid, in
     // which case the value is missing, never fabricated.
-    const anchorCell = cellAt(grid, clientToWorld(baseTf, a.rect, a.x, a.y, W, H));
+    const anchorCell = cellAt(grid, clientToWorld(tf, a.rect, a.x, a.y, W, H));
     onRegion(box, anchorCell ? anchorCell.value : undefined, 'drag');
   }
 
   function cancelDrag() {
+    panning = null;
     anchor = null;
     drag = null;
   }
@@ -534,12 +650,39 @@
   // row-major, row 0 at grid.minY, missing value outside the raster).
   // 'cell' tags the emission so the view applies grid.pad to THIS shape
   // only (the pad's contract is the clicked cell — see Heatmaps.onRegion).
+  // Through the composed transform, so a click lands on the cell under
+  // the cursor at any zoom.
   function emitCell(clientX, clientY, rect) {
-    const world = clientToWorld(baseTf, rect, clientX, clientY, W, H);
+    const world = clientToWorld(tf, rect, clientX, clientY, W, H);
     const cell = world && cellAt(grid, world);
     if (!cell) return;
     onRegion(cell.bbox, cell.value, 'cell');
   }
+
+  // Wheel zoom, zoom-to-cursor, on the heat canvas — the zone editor's
+  // wiring (lib/radarview.js): the listener must be NON-PASSIVE to
+  // preventDefault, so it is attached by hand with its cleanup (the
+  // replay's lib/replay/input.js shape), not through a Svelte attribute.
+  // It keys only on the canvas element: the handler reads pz live (an
+  // event listener runs outside any reactive context), so a zoom never
+  // re-attaches the listener. At a clamp the wheel falls through to the
+  // page instead of being swallowed.
+  $effect(() => {
+    const c = canvas;
+    if (!c) return;
+    const onWheel = (e) => {
+      const rect = c.getBoundingClientRect();
+      if (!(rect.width > 0) || !(rect.height > 0)) return;
+      const px = ((e.clientX - rect.left) * c.width) / rect.width;
+      const py = ((e.clientY - rect.top) * c.height) / rect.height;
+      const next = zoomAt(pz, e.deltaY < 0 ? 1.15 : 1 / 1.15, px, py);
+      if (next.z === pz.z) return;
+      e.preventDefault();
+      pz = next;
+    };
+    c.addEventListener('wheel', onWheel, { passive: false });
+    return () => c.removeEventListener('wheel', onWheel);
+  });
 </script>
 
 <div class="heat-canvas-wrap" bind:clientWidth={boxW}>

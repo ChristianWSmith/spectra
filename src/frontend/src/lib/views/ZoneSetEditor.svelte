@@ -976,10 +976,12 @@
     return tf.toWorld(px, py);
   }
 
-  // Vertex pick tolerance: 8 canvas pixels, in world units — divided by the
+  // Vertex pick tolerance: 8 screen pixels, in world units — divided by the
   // zoom, because the composed toWorld un-scales by z as well: without the
   // division a zoomed-in pick would reach 8·z canvas px away from the
-  // corner instead of the 8 px the handles are drawn at.
+  // corner instead of the 8 screen px the pick reaches (the corner handles
+  // draw at a constant 5 screen px, radius ÷ z, so the reach sits just
+  // outside the visible handle at every zoom).
   function tolerance() {
     return (8 * view.scale) / pz.z;
   }
@@ -1186,7 +1188,12 @@
       ctx.stroke();
       const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length;
       const cy = pts.reduce((a, p) => a + p[1], 0) / pts.length;
-      ctx.font = '12px "Noto Sans", sans-serif';
+      // Chrome keeps a CONSTANT SCREEN size under the view transform
+      // (lead ruling): the font is divided by the zoom so a label reads
+      // 12 screen px at any z, while its placement still follows the
+      // composed transform. Polygon strokes may scale — the shape's
+      // emphasis is data-adjacent — but handles and text are chrome.
+      ctx.font = `${12 / zv.z}px "Noto Sans", sans-serif`;
       ctx.fillStyle = 'rgba(245, 247, 250, 0.95)';
       ctx.textAlign = 'center';
       ctx.fillText(z.name, cx, cy);
@@ -1194,7 +1201,12 @@
     if (sel >= 0 && zs[sel]) {
       zs[sel].polygon.map(toPx).forEach(([x, y], k) => {
         ctx.beginPath();
-        ctx.arc(x, y, k === vi ? 5 : 3.5, 0, Math.PI * 2);
+        // Radius ÷ z: the handle lands at a constant 5 (3.5) SCREEN px,
+        // matching the pick tolerance, which also divides by z — at z 8
+        // an un-divided handle would render 40 px wide while the pick
+        // still reached only 8 screen px (the handle out-reached its
+        // own hit target).
+        ctx.arc(x, y, (k === vi ? 5 : 3.5) / zv.z, 0, Math.PI * 2);
         ctx.fillStyle = k === vi ? '#fff' : 'rgba(255, 196, 64, 1)';
         ctx.fill();
       });
@@ -1208,7 +1220,7 @@
       ctx.stroke();
       pts.forEach(([x, y]) => {
         ctx.beginPath();
-        ctx.arc(x, y, 3.5, 0, Math.PI * 2);
+        ctx.arc(x, y, 3.5 / zv.z, 0, Math.PI * 2);
         ctx.fillStyle = 'rgba(120, 255, 160, 1)';
         ctx.fill();
       });

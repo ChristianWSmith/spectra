@@ -2849,6 +2849,11 @@ console.log('AZ. pan and zoom: middle-button drag and wheel zoom-to-cursor');
   viewstate.resetViewState(); // no view (or layer) record from an earlier section
   const xfms = [];
   const lastXf = () => xfms[xfms.length - 1];
+  // Ruling 2's recorders: every arc radius drawn (the corner handles)
+  // and every font the draw sets (the on-canvas labels) — the chrome
+  // that must keep a constant SCREEN size under the view transform.
+  const arcs = [];
+  const fonts = [];
   const prevGetContext = dom.window.HTMLCanvasElement.prototype.getContext;
   // A recording context that captures setTransform: each draw pushes the
   // identity clear first and then the view, so the LAST call is the view.
@@ -2863,8 +2868,13 @@ console.log('AZ. pan and zoom: middle-button drag and wheel zoom-to-cursor');
               ? () => ({ width: 0 })
               : (...a) => {
                   if (k === 'setTransform') xfms.push(a);
+                  else if (k === 'arc') arcs.push(a[2]);
                 },
-        set: (t, k, v) => ((t[k] = v), true),
+        set: (t, k, v) => {
+          if (k === 'font') fonts.push(v);
+          t[k] = v;
+          return true;
+        },
       },
     );
   const wheelOn = (c, clientX, clientY, deltaY) => {
@@ -2921,9 +2931,11 @@ console.log('AZ. pan and zoom: middle-button drag and wheel zoom-to-cursor');
     !evMax.defaultPrevented && maxXf[0] === atMax[0] && maxXf[4] === atMax[4] && maxXf[5] === atMax[5],
     `prevented=${evMax.defaultPrevented} z=${maxXf[0]}`,
   );
-  // ...and the floor: down to exactly 1× — never below fit.
+  // ...and the floor: down to exactly 0.5× — the replay camera's floor
+  // (radarview's min), so a pan that slid the image off-stage can always
+  // zoom back out to recover it (lead ruling; the first shipped floor was 1×).
   for (let i = 0; i < 30; i++) wheelOn(canvasA, 240, 170, 100);
-  check('repeated wheel-out stops at the 1× floor (fit)', lastXf()[0] === 1, `z=${lastXf()[0]}`);
+  check('repeated wheel-out stops at the 0.5× floor', lastXf()[0] === 0.5, `z=${lastXf()[0]}`);
   const atMin = [...lastXf()];
   const evMin = wheelOn(canvasA, 240, 170, 100);
   const minXf = lastXf();
@@ -3022,8 +3034,31 @@ console.log('AZ. pan and zoom: middle-button drag and wheel zoom-to-cursor');
   // The hull zone's first corner (world (0, 0)) sits at backing
   // (512, 512) through the current view: z·512 + t, the transform the
   // draw just recorded.
+  arcs.length = 0; // record THIS draw alone (the chrome assertions below)
+  fonts.length = 0;
   click(zoneRows()[0]);
   await settle(4);
+  // Ruling 2 (the editor's chrome must not scale with zoom): the corner
+  // handles and the on-canvas label are chrome — both divide by the SAME
+  // z the draw transformed with, so a handle stays 3.5 screen px and the
+  // label 12 screen px at any zoom, while the pick tolerance keeps its
+  // 8 screen px reach. The handles grow to 5·z px and the label to
+  // 12·z px without the division (40 px and 96 px at z 8), which is
+  // what this records against.
+  {
+    const zSel = lastXf()[0];
+    check('the selection draw is zoomed (the chrome assertions need z > 1)', zSel > 1, `z=${zSel}`);
+    check(
+      'corner handles are drawn at a constant screen radius (radius ÷ z)',
+      arcs.length > 0 && arcs.every((r) => Math.abs(r * zSel - 3.5) < 1e-9),
+      `arcs=${JSON.stringify(arcs)} z=${zSel}`,
+    );
+    check(
+      'the on-canvas label font is zoom-compensated (12 ÷ z px)',
+      fonts.length > 0 && fonts.every((f) => f.startsWith(`${12 / zSel}px `)),
+      `fonts=${JSON.stringify(fonts)} want=${12 / zSel}px`,
+    );
+  }
   const vbX = z * 512 + tx;
   const vbY = z * 512 + ty;
   const saveBtn = () => qa('.bld-actions .btn.primary')[0];

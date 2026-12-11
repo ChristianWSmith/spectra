@@ -46,6 +46,8 @@
   import { placeZoneLabels } from './zonelabel.js';
   import { zoneScale, zoneFill } from './zoneramp.js';
   import { dimPres, valueOrNull, STATE_WORD } from '../builtins/match/panelhelpers.js';
+  import { seed, remember, mapKey } from '../viewstate.svelte.js';
+  import { zoomAt, panView, resetView } from '../radarview.js';
 
   let {
     map = '',
@@ -144,6 +146,40 @@
   let radar = $state(null); // decoded radar image | null
   let boxW = $state(0); // wrapper content width (CSS px)
   let dpr = $state(1);
+
+  // Pan/zoom (lib/radarview.js): view-local working state in the registry
+  // (AGENTS State placement), per MAP — a radar maps one map's world onto
+  // its own image, so the record rides mapKey: a map change seeds the
+  // incoming map's OWN entry (first visit: the fit reset resetView()
+  // returns), never the outgoing map's zoom, and a remount restores that
+  // map's view instead of wiping it (ZoneSetEditor's combined
+  // re-seed/write-through effect, the viewstate match-record shape). It
+  // lives HERE, not in the panel's record: the wheel and middle-button
+  // handlers and the draw all live in this radar, and the panels are the
+  // floor's owners (parity lifted `layer` up to them) — the pan/zoom view
+  // is the radar's own, exactly like the editor's. tx/ty are TRANSLATION
+  // IN BACKING px (the zone editor's convention — radarview states
+  // translations in canvas px), read directly by the draw.
+  let pz = $state(resetView());
+  let pzKey = $derived(mapKey('zones-radar', map));
+  let pzSeen = null;
+  $effect(() => {
+    const k = pzKey;
+    if (k !== pzSeen) {
+      pzSeen = k;
+      pz = seed(k, { view: resetView() }).view;
+      return;
+    }
+    // A plain copy into the registry: the record is data, never the
+    // component's live state proxy (seed returns a fresh object the
+    // caller's $state owns — the viewstate contract).
+    remember(k, { view: { ...pz } });
+  });
+  // Middle-button pan in flight: the last pointer position (client px), or
+  // null. A middle-drag claims nothing else — no read, no control, no
+  // floor select (that one is DOM) — so it coexists with every left
+  // gesture the panels own.
+  let panning = $state(null); // { x, y }
 
   // The Save bridge (HeatmapLayer's, verbatim): this radar's canvas is
   // private, so the panel's floating Save reaches it only through this
@@ -252,6 +288,73 @@
     draw();
   });
 
+  // --- Pan and zoom (lib/radarview.js) ---------------------------------------
+  // The owner's ruling: pan = MIDDLE-button drag (it claims nothing else —
+  // no read, no control, no floor select — so it coexists with every left
+  // gesture the panels own), zoom = the scroll wheel, zoom-to-cursor. Both
+  // are view-local working state in the registry (mapKey, above) and are
+  // applied at draw time only.
+  function onPointerDown(e) {
+    if (e.button !== 1) return;
+    // preventDefault stops the browser's autoscroll-on-middle-click
+    // default (pointerdown is cancelable where the browser allows it).
+    e.preventDefault();
+    panning = { x: e.clientX, y: e.clientY };
+    if (typeof canvas?.setPointerCapture === 'function') {
+      try {
+        canvas.setPointerCapture(e.pointerId);
+      } catch {
+        /* not capturable — the drag still works over the canvas */
+      }
+    }
+  }
+
+  function onPointerMove(e) {
+    if (!panning) return;
+    // Client px → backing px (rect vs canvas size), the mapping every
+    // client → px read on this canvas uses.
+    const rect = canvas.getBoundingClientRect();
+    if (!(rect.width > 0) || !(rect.height > 0)) return;
+    const dx = ((e.clientX - panning.x) * canvas.width) / rect.width;
+    const dy = ((e.clientY - panning.y) * canvas.height) / rect.height;
+    pz = panView(pz, dx, dy);
+    panning = { x: e.clientX, y: e.clientY };
+  }
+
+  function onPointerUp(e) {
+    if (!panning) return;
+    panning = null;
+    try {
+      canvas.releasePointerCapture?.(e.pointerId);
+    } catch {
+      /* never captured */
+    }
+  }
+
+  // The wheel listener must be NON-PASSIVE to preventDefault, so it is
+  // attached by hand with its cleanup (the replay's lib/replay/input.js
+  // shape, the zone editor's too), not through a Svelte attribute. It keys
+  // only on the canvas element: the handler reads pz live (an event
+  // listener runs outside any reactive context), so a zoom never
+  // re-attaches the listener. At a clamp the wheel falls through to the
+  // page instead of being swallowed.
+  $effect(() => {
+    const c = canvas;
+    if (!c) return;
+    const onWheel = (e) => {
+      const rect = c.getBoundingClientRect();
+      if (!(rect.width > 0) || !(rect.height > 0)) return;
+      const px = ((e.clientX - rect.left) * c.width) / rect.width;
+      const py = ((e.clientY - rect.top) * c.height) / rect.height;
+      const next = zoomAt(pz, e.deltaY < 0 ? 1.15 : 1 / 1.15, px, py);
+      if (next.z === pz.z) return;
+      e.preventDefault();
+      pz = next;
+    };
+    c.addEventListener('wheel', onWheel, { passive: false });
+    return () => c.removeEventListener('wheel', onWheel);
+  });
+
   // Repaint when the pane becomes visible again: a hidden tab keeps its
   // pixels but comes back blank when it reopens, so the observer repaints on
   // the false → true transition (HeatmapLayer's fix, same reason). No
@@ -280,19 +383,28 @@
     }
     const ctx = c.getContext('2d');
     if (!ctx) return;
+    // Pan/zoom (lib/radarview.js) applied AT DRAW TIME: the fit geometry
+    // moves by (tx, ty) and scales by z inside the backing store — never
+    // a CSS transform on the canvas (that would move getBoundingClientRect
+    // and break the client → px mapping the wheel and pan handlers read).
+    // The ctx transform stays identity, so chrome (the label fonts) keeps
+    // its screen size by construction while world geometry follows the
+    // view through the coordinate math itself.
+    const v = pz;
     ctx.clearRect(0, 0, bw, bh);
     if (radar) {
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(radar, 0, 0, bw, bh);
+      ctx.drawImage(radar, v.tx, v.ty, bw * v.z, bh * v.z);
     } else {
       // No radar art (a pack without an image, or none yet): the stage
       // colour alone — the zone outlines are the structure, so no second
-      // coordinate grid is drawn here.
+      // coordinate grid is drawn here. Below fit (z < 1) it letterboxes
+      // inside the unchanged backing store.
       ctx.fillStyle = '#0a0d12';
-      ctx.fillRect(0, 0, bw, bh);
+      ctx.fillRect(v.tx, v.ty, bw * v.z, bh * v.z);
     }
-    drawZones(ctx);
+    drawZones(ctx, v);
   }
 
   // Zones: each footprint through the LIVE floor's transform (the same
@@ -301,13 +413,17 @@
   // anchor, "<kind>: <figure>". A zone with no stored figure is outlined
   // only (fainter), and its label line reads the dash; a real 0 takes the
   // ramp's worst end instead (zoneramp.js).
-  function drawZones(ctx) {
+  function drawZones(ctx, v) {
     if (!baseTf || !zoneShapes.length) return;
     const sx = bw / W;
     const sy = bh / H;
+    // The view baked into the coordinate math (draw-time application):
+    // every point lands where the radar image lands, so the outlines and
+    // their labels follow pan and zoom with the art they sit on.
+    const k = v.z;
     const at = (x, y) => {
       const p = baseTf.toImage(x, y);
-      return [p.x * sx, p.y * sy];
+      return [p.x * sx * k + v.tx, p.y * sy * k + v.ty];
     };
     const kindNow = kind;
     const scaleNow = scale;
@@ -343,6 +459,11 @@
     // Names go on top of every fill. zonelabel.js places each one in pixel
     // space (its contract is ONE string per group, so the figure rides as a
     // second fillText at the same anchor rather than changing the placer).
+    // Under the view the FONT stays at its screen size while the loops,
+    // the anchor and the area scale with the drawn zone — so the placer's
+    // fit-tests see the ENLARGED area the label will actually sit in (a
+    // zoomed-in zone has more room for its name, and the placer is told
+    // so), and a placed label never grows with the zoom.
     const toPx = (loop) => loop.map(([x, y]) => at(x, y));
     const placed = placeZoneLabels(
       zoneShapes.map((g) => ({
@@ -351,7 +472,7 @@
         areas: g.areas.map((a) => ({
           loops: a.loops.map(toPx),
           anchor: at(a.anchor[0], a.anchor[1]),
-          size: a.size * sx * sy,
+          size: a.size * sx * sy * k * k,
         })),
       })),
       {
@@ -385,6 +506,10 @@
       width={bw}
       height={bh}
       aria-label={S.heatmaps.zoneRadarLabel}
+      onpointerdown={onPointerDown}
+      onpointermove={onPointerMove}
+      onpointerup={onPointerUp}
+      onpointercancel={onPointerUp}
     ></canvas>
     <!-- The panel's floating cluster (Generate / Regenerate / Save image /
          Clear and the stale line) renders OVER the radar's bottom-right
