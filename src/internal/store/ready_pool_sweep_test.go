@@ -110,7 +110,14 @@ func TestMatchKeyedPoolTablesAreRealReadableTables(t *testing.T) {
 // optional alias can swallow a clause keyword (FROM matches WHERE …); the
 // keyword list below normalizes that back to "no alias". The alias is what
 // the attribute-join test equates with a folded reference's key.
-var matchesRef = regexp.MustCompile(`(?i)(?:\b(?:from|join)\s+|,\s+)matches\b(?:\s+(?:as\s+)?([A-Za-z_][A-Za-z0-9_]*))?`)
+//
+// The name is matched with every spelling the save gate resolves — a schema
+// qualifier (`main.matches`) and quoting (`"matches"`, `[matches]`) both name
+// the same table (metric_gate_test.go pins that resolution) — because a read
+// the gate accepts is a read this sweep must route: missing one sent the
+// statement down the no-matches branch, which either accepted a real pool
+// read of matches with no predicate check or rejected one that carried it.
+var matchesRef = regexp.MustCompile(`(?i)(?:\b(?:from|join)\s+|,\s+)(?:[A-Za-z_][A-Za-z0-9_]*\.)?(?:matches\b|["\[]matches["\]])(?:\s+(?:as\s+)?([A-Za-z_][A-Za-z0-9_]*))?`)
 
 // clauseKeywords are the words that can follow a table name without being
 // its alias: matchesRef's optional alias group swallows them, and the alias
@@ -137,8 +144,11 @@ func matchesReadAlias(sql string, groupLo, groupHi int) string {
 // leftJoinMatches matches a LEFT JOIN of matches — plain or OUTER-spelled
 // (LEFT OUTER JOIN is the same nullable join, and a predicate on it filters
 // nothing): a nullable join cannot filter the pool, so a ready predicate
-// written on it would not restrict the rows a statement counts.
-var leftJoinMatches = regexp.MustCompile(`(?i)\bleft\s+(outer\s+)?join\s+matches\b`)
+// written on it would not restrict the rows a statement counts. It reads the
+// same qualifier/quoting spellings matchesRef does (see there), so widening
+// one without the other would hand a quoted LEFT JOIN a read the left-join
+// rejection never sees.
+var leftJoinMatches = regexp.MustCompile(`(?i)\bleft\s+(outer\s+)?join\s+(?:[A-Za-z_][A-Za-z0-9_]*\.)?(?:matches\b|["\[]matches["\]])`)
 
 // joinKeyword finds the next JOIN after a matches read: the region between
 // them is that join's ON clause plus whatever clause precedes the next join.
@@ -174,7 +184,7 @@ func foldedRefAliases(runExpr string) []string {
 // a later arm or a nested query, not in this read's join condition) can
 // therefore falsely exempt a genuine pool read. Catching that needs SQL
 // parsing, not a text search; TestReadyFilterIsCoLocated characterizes the
-// shape. classifyPooledSeed's keyedToRefRows requirement limits how far this
+// shape. classifyPooledSeed's allKeyedToRefs requirement limits how far this
 // can go wrong for a folded seed: another match-keyed table still has to be
 // keyed to the fold or the seed is checked anyway.
 func attributeJoinOnRef(region, matchesAlias string, refAliases []string) bool {
@@ -191,25 +201,293 @@ func attributeJoinOnRef(region, matchesAlias string, refAliases []string) bool {
 	return false
 }
 
-// keyedToRefRows is attributeJoinOnRef's twin: a statement's match-keyed
-// rows must be keyed to its folded references (<alias>.match_id =
-// <ref>.match_id, either order) — the shape a fold joining raw tables onto
-// its own rows takes. It applies whether or not the statement reads matches:
+// keyedToRefRows' replacement is allKeyedToRefs: the same requirement made
+// UNIVERSAL (see its doc). What follows is the machinery both that check and
+// the one-match check (:match_id) share.
+
+// aliasMatchID names every alias that touches a match_id column
+// (<alias>.match_id) — the candidates a keying verdict can attach to.
+var aliasMatchID = regexp.MustCompile(`(?i)\b([A-Za-z_][A-Za-z0-9_]*)\.match_id\b`)
+
+// matchKeyedEquality is an equality between two match_id columns
+// (a.match_id = b.match_id, either order) — the edge a keying verdict
+// propagates along: when b's rows are known to belong to a set of matches,
+// a's rows belong to those same matches. Keying therefore reaches a table
+// through a chain (round_player_sides pa ON pa.match_id = events.match_id,
+// with events.match_id = :match_id), which is what keeps a statement that
+// keys its reads in a chain from being read as an unkeyed pool.
+var matchKeyedEquality = regexp.MustCompile(`(?i)\b([A-Za-z_][A-Za-z0-9_]*)\.match_id\s*=\s*([A-Za-z_][A-Za-z0-9_]*)\.match_id\b`)
+
+// keyedAliasClosure names the aliases whose rows belong to a known set of
+// matches: every alias `direct` accepts, grown along match_id equalities
+// until nothing more is reachable.
+func keyedAliasClosure(sql string, direct func(alias string) bool) map[string]bool {
+	keyed := map[string]bool{}
+	for _, m := range aliasMatchID.FindAllStringSubmatch(sql, -1) {
+		alias := strings.ToLower(m[1])
+		if direct(alias) {
+			keyed[alias] = true
+		}
+	}
+	edges := matchKeyedEquality.FindAllStringSubmatch(sql, -1)
+	for changed := true; changed; {
+		changed = false
+		for _, e := range edges {
+			a, b := strings.ToLower(e[1]), strings.ToLower(e[2])
+			if keyed[a] && !keyed[b] {
+				keyed[b], changed = true, true
+			}
+			if keyed[b] && !keyed[a] {
+				keyed[a], changed = true, true
+			}
+		}
+	}
+	return keyed
+}
+
+// tableReadRe matches one FROM/JOIN/comma read of table, with the
+// spellings the save gate resolves: an optional schema qualifier and
+// optional quoting (`"table"`, `[table]`). A read the gate accepts is a
+// read these checks must scope.
+func tableReadRe(table string) *regexp.Regexp {
+	return regexp.MustCompile(`(?i)(?:\b(?:from|join)\s+|,\s+)(?:[A-Za-z_][A-Za-z0-9_]*\.)?(?:["\[])?` +
+		regexp.QuoteMeta(table) + `(?:["\]])?`)
+}
+
+// tableAliasAfter matches the alias a read may carry (AS-spelled or bare).
+var tableAliasAfter = regexp.MustCompile(`(?i)^\s+(?:as\s+)?([A-Za-z_][A-Za-z0-9_]*)`)
+
+// tableReadAliases returns the alias of EVERY FROM/JOIN/comma read of table
+// in sql — the table's own name when the read carries no alias (that is how
+// an unaliased read's columns are referenced), and a keyword swallowed by the
+// optional-alias group is not an alias (notAlias, the gate's own list). The
+// list is per OCCURRENCE, so a table read twice under two aliases has both
+// checked: the rule this feeds is that every read is keyed, not that one is.
+func tableReadAliases(sql, table string) []string {
+	re := tableReadRe(table)
+	var out []string
+	for _, loc := range re.FindAllStringIndex(sql, -1) {
+		alias := strings.ToLower(table)
+		if m := tableAliasAfter.FindStringSubmatch(sql[loc[1]:]); m != nil && !notAlias[strings.ToLower(m[1])] {
+			alias = strings.ToLower(m[1])
+		}
+		out = append(out, alias)
+	}
+	return out
+}
+
+// allReadsKeyed is the universal half: every read of every table in others
+// (a comma-joined list, matchKeyedOthers' spelling) must have its alias in
+// keyed. A table the whole-word scan found but whose read these checks cannot
+// scope at all is NOT keyed — a verdict cannot be proved about a read that
+// was never located, and accepting it would reinstate the existential hole.
+func allReadsKeyed(sql, others string, keyed map[string]bool) bool {
+	for _, tb := range strings.Split(others, ", ") {
+		if tb == "" {
+			continue
+		}
+		aliases := tableReadAliases(sql, tb)
+		if len(aliases) == 0 {
+			return false
+		}
+		for _, alias := range aliases {
+			if !keyed[alias] {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// allKeyedToRefs is keyedToRefRows' universal replacement: a statement's
+// match-keyed rows must ALL be keyed to its folded references
+// (<alias>.match_id = <ref>.match_id, either order, directly or through
+// other match_id equalities) — the shape a fold joining raw tables onto its
+// own rows takes. It applies whether or not the statement reads matches:
 // with no matches read it is the ONLY thing that can ready-filter those rows
 // (the original no-matches rule), and when every matches read is an
 // attribute join it is what covers the OTHER match-keyed reads the attribute
-// exemption says nothing about (classifyPooledSeed). A statement that reads a
-// match-keyed table with no such key pools rows that nothing can
-// ready-filter, and is rejected.
-func keyedToRefRows(sql string, refAliases []string) bool {
+// exemption says nothing about (classifyPooledSeed).
+//
+// UNIVERSAL, not existential: every table others names, at every one of its
+// reads, needs that key. One keyed table and one unkeyed table is a statement
+// that pools the unkeyed table's rows — a failed match keeps its extracted
+// rows, so they would fold into a ready match's value — and keyedToRefRows'
+// "ANY keying equality exists" test accepted exactly that, contradicting its
+// own doc.
+func allKeyedToRefs(sql, others string, refAliases []string) bool {
+	refs := make(map[string]bool, len(refAliases))
 	for _, r := range refAliases {
-		pat := `(?i)\b[A-Za-z_][A-Za-z0-9_]*\.match_id\s*=\s*` + regexp.QuoteMeta(r) + `\.match_id\b` +
-			`|\b` + regexp.QuoteMeta(r) + `\.match_id\s*=\s*[A-Za-z_][A-Za-z0-9_]*\.match_id\b`
-		if regexp.MustCompile(pat).MatchString(sql) {
+		refs[strings.ToLower(r)] = true
+	}
+	keyed := keyedAliasClosure(sql, func(alias string) bool { return refs[alias] })
+	return allReadsKeyed(sql, others, keyed)
+}
+
+// boundToMatchID reports whether one alias's rows are keyed to the :match_id
+// bind, as written: `<alias>.match_id = :match_id` either way round, or the
+// single-element `IN (:match_id)` spelling.
+func boundToMatchID(sql, alias string) bool {
+	a := regexp.QuoteMeta(alias)
+	pats := []string{
+		`(?i)\b` + a + `\.match_id\s*=\s*:match_id\b`,
+		`(?i):match_id\s*=\s*` + a + `\.match_id\b`,
+		`(?i)\b` + a + `\.match_id\s+in\s*\(\s*:match_id\s*\)`,
+	}
+	for _, p := range pats {
+		if regexp.MustCompile(p).MatchString(sql) {
 			return true
 		}
 	}
+	// A projected keying: `X.match_id AS y` read back as `y = :match_id` —
+	// y IS X.match_id, so the same statement keys X through its own alias.
+	if m := regexp.MustCompile(`(?i)\b` + a + `\.match_id\s+(?:as\s+)?([A-Za-z_][A-Za-z0-9_]*)`).FindStringSubmatch(sql); m != nil {
+		y := regexp.QuoteMeta(m[1])
+		for _, p := range []string{`(?i)\b` + y + `\s*=\s*:match_id\b`, `(?i):match_id\s*=\s*` + y + `\b`} {
+			if regexp.MustCompile(p).MatchString(sql) {
+				return true
+			}
+		}
+	}
 	return false
+}
+
+// unqualifiedMatchIDKey matches a keying to the :match_id bind that names no
+// column qualifier (`WHERE match_id = :match_id`, `match_id IN (:match_id)`).
+// SQLite rejects that spelling as ambiguous when more than one table in the
+// block exposes match_id, so the read it follows is the read it keys; the
+// attribution below pins it to that read rather than to the whole statement.
+var unqualifiedMatchIDKey = regexp.MustCompile(`(?i)(?:^|[^A-Za-z0-9_.])match_id\s*=\s*:match_id\b|(?:^|[^A-Za-z0-9_.])match_id\s+in\s*\(\s*:match_id\s*\)`)
+
+// bareMatchIDEquality is a correlation on a bare match_id column
+// (`… WHERE match_id = player_stats.match_id`): the bare side belongs to the
+// read the equality follows, so it keys that read to the far side.
+var bareMatchIDEquality = regexp.MustCompile(`(?i)(?:^|[^A-Za-z0-9_.])match_id\s*=\s*([A-Za-z_][A-Za-z0-9_]*)\.match_id\b`)
+
+// genericAliasEquality is any equality between two qualified columns
+// (a.x = b.y): the shape a join or a correlation restricts one read by
+// another. It is the coverage edge of the one-match branch (see
+// matchIDCoverage); the folded branches deliberately keep the narrower
+// match_id-only rule their pins state.
+var genericAliasEquality = regexp.MustCompile(`(?i)\b([A-Za-z_][A-Za-z0-9_]*)\.[A-Za-z_][A-Za-z0-9_]*\s*=\s*([A-Za-z_][A-Za-z0-9_]*)\.[A-Za-z_][A-Za-z0-9_]*\b`)
+
+// anyTableRead matches one FROM/JOIN/comma read of a table or CTE, capturing
+// the name — the backward scan's unit for attributing a bare column to the
+// read it belongs to.
+var anyTableRead = regexp.MustCompile(`(?i)(?:\b(?:from|join)\s+|,\s+)(?:[A-Za-z_][A-Za-z0-9_]*\.)?(?:["\[])?([A-Za-z_][A-Za-z0-9_]*)(?:["\]])?`)
+
+// projectedColumn matches a projection of a qualified column
+// (`e.match_id AS mid`, `k.mid AS mid`), capturing the source; cteOwner
+// finds the CTE definition (`name AS (`) such a projection sits in — the
+// alias whose columns that projection defines.
+var projectedColumn = regexp.MustCompile(`(?i)\b([A-Za-z_][A-Za-z0-9_]*)\.[A-Za-z_][A-Za-z0-9_]*\s+(?:as\s+)?([A-Za-z_][A-Za-z0-9_]*)`)
+var cteOwner = regexp.MustCompile(`(?i)\b([A-Za-z_][A-Za-z0-9_]*)\s+as\s*\(`)
+
+// enclosingCTEAlias names the innermost `… AS (` definition a position sits
+// in — the alias whose columns that projection defines.
+func enclosingCTEAlias(sql string, pos int) string {
+	alias := ""
+	for _, loc := range cteOwner.FindAllStringSubmatchIndex(sql[:pos], -1) {
+		alias = strings.ToLower(sql[loc[2]:loc[3]])
+	}
+	return alias
+}
+
+// lastReadAliasBefore names the alias of the last read of table before pos
+// (the table's own name when that read carries no alias) — the read a bare
+// `match_id` at pos belongs to.
+func lastReadAliasBefore(sql string, pos int) string {
+	alias := ""
+	for _, loc := range anyTableRead.FindAllStringSubmatchIndex(sql[:pos], -1) {
+		alias = strings.ToLower(sql[loc[2]:loc[3]])
+		if m := tableAliasAfter.FindStringSubmatch(sql[loc[1]:pos]); m != nil && !notAlias[strings.ToLower(m[1])] {
+			alias = strings.ToLower(m[1])
+		}
+	}
+	return alias
+}
+
+// matchIDCoverage is the one-match branch's coverage map: every alias whose
+// rows are the bound match's rows. It is seeded by a keying to :match_id —
+// the qualified spellings (boundToMatchID, including a projected
+// `X.match_id AS y` read back as `y = :match_id`) and the unqualified
+// spelling, attributed to the read it follows — and grown along equalities
+// to an already-covered alias (a join fetches its rows from the covered
+// side; a correlation on a bare match_id keys the read it belongs to).
+//
+// Residual, accepted (the same text-search cause as attributeJoinOnRef's and
+// readyFilterIsCoLocated's): an equality to a covered alias does not have to
+// be match-scoped — `A.steam_id = B.steam_id` with B covered would cover A
+// even though A's other matches' rows share that player. The check's job
+// here is the shape the rule forbids outright: a match-keyed read connected
+// to nothing the bind reaches, which is a pool.
+func matchIDCoverage(sql, others string) map[string]bool {
+	cov := map[string]bool{}
+	seed := func(alias string) {
+		if alias != "" {
+			cov[alias] = true
+		}
+	}
+	for _, m := range aliasMatchID.FindAllStringSubmatch(sql, -1) {
+		if boundToMatchID(sql, strings.ToLower(m[1])) {
+			seed(strings.ToLower(m[1]))
+		}
+	}
+	for _, tb := range strings.Split(others, ", ") {
+		if tb == "" {
+			continue
+		}
+		for _, alias := range tableReadAliases(sql, tb) {
+			if boundToMatchID(sql, alias) {
+				seed(alias)
+			}
+		}
+	}
+	for _, loc := range unqualifiedMatchIDKey.FindAllStringIndex(sql, -1) {
+		seed(lastReadAliasBefore(sql, loc[0]))
+	}
+	var edges [][2]string
+	for _, m := range genericAliasEquality.FindAllStringSubmatch(sql, -1) {
+		edges = append(edges, [2]string{strings.ToLower(m[1]), strings.ToLower(m[2])})
+	}
+	for _, m := range bareMatchIDEquality.FindAllStringSubmatchIndex(sql, -1) {
+		far := strings.ToLower(sql[m[2]:m[3]])
+		edges = append(edges, [2]string{lastReadAliasBefore(sql, m[0]), far})
+	}
+	// A CTE's own columns are whatever its body projected
+	// (`ev AS (SELECT … e.match_id AS match_id …)`: ev.match_id IS
+	// e.match_id), so the CTE's alias reaches the body's read.
+	for _, m := range projectedColumn.FindAllStringSubmatchIndex(sql, -1) {
+		if owner := enclosingCTEAlias(sql, m[0]); owner != "" {
+			edges = append(edges, [2]string{owner, strings.ToLower(sql[m[2]:m[3]])})
+		}
+	}
+	for changed := true; changed; {
+		changed = false
+		for _, e := range edges {
+			a, b := e[0], e[1]
+			if a == "" || b == "" {
+				continue
+			}
+			if cov[a] && !cov[b] {
+				cov[b], changed = true, true
+			}
+			if cov[b] && !cov[a] {
+				cov[a], changed = true, true
+			}
+		}
+	}
+	return cov
+}
+
+// allKeyedToMatchID is allKeyedToRefs' one-match twin: the seed binds
+// :match_id, so the set of matches is that one match — but only if every
+// match-keyed read is covered by it. bindsMatchID proved the bind is PRESENT,
+// not that the reads are keyed to it, so a seed binding :match_id in its
+// projection while comma-joining an unkeyed match-keyed table pooled every
+// match and was swept past before any pool check ran.
+func allKeyedToMatchID(sql, others string) bool {
+	return allReadsKeyed(sql, others, matchIDCoverage(sql, others))
 }
 
 // errAttributeOnlyReads is readyFilterOnPoolReads' verdict when every read of
@@ -358,7 +636,15 @@ func matchKeyedOthers(sql string) string {
 func classifyPooledSeed(m models.MetricRow) (bucket, poolSQL string, err error) {
 	poolSQL = metricRefCall.ReplaceAllString(m.RunExpr, "")
 	if bindsMatchID(m.RunExpr) {
-		// One match's rows: a match-scoped read, not a pool.
+		// One match's rows: a match-scoped read, not a pool — but only
+		// when every match-keyed read is actually keyed to that bind.
+		// bindsMatchID proves the bind is present (the lexer's tokens), not
+		// that the reads are keyed to it, so the same per-table keying the
+		// folded branches require runs here, against :match_id.
+		if others := matchKeyedOthers(poolSQL); others != "" && !allKeyedToMatchID(poolSQL, others) {
+			return "checked", poolSQL, fmt.Errorf(
+				"binds :match_id but reads match-keyed tables (%s) that are not all keyed to it: the statement pools matches", others)
+		}
 		return "one-match", poolSQL, nil
 	}
 	if !touchesAnyOfTables(poolSQL, matchKeyedPoolTables) {
@@ -383,19 +669,19 @@ func classifyPooledSeed(m models.MetricRow) (bucket, poolSQL string, err error) 
 	// already ready-filtered, so it pools nothing. The exemption covers
 	// only the MATCHES reads: any OTHER match-keyed table the statement
 	// reads must be keyed to the fold the same way the no-matches rule
-	// requires (keyedToRefRows), because the attribute join says nothing
+	// requires (allKeyedToRefs), because the attribute join says nothing
 	// about how those rows are restricted. A statement with no read of
 	// matches is exempt only under that same keying; anything else has a
 	// pool nothing can ready-filter.
 	if !matchesRef.MatchString(poolSQL) {
-		if keyedToRefRows(poolSQL, foldedRefAliases(m.RunExpr)) {
+		if others := matchKeyedOthers(poolSQL); others == "" || allKeyedToRefs(poolSQL, others, foldedRefAliases(m.RunExpr)) {
 			return "folded", poolSQL, nil
 		}
 		return "checked", poolSQL, errors.New("reads match-keyed tables but never reads matches: the ready predicate cannot be filtering the pool")
 	}
 	err = readyFilterOnPoolReads(poolSQL, foldedRefAliases(m.RunExpr))
 	if errors.Is(err, errAttributeOnlyReads) {
-		if others := matchKeyedOthers(poolSQL); others != "" && !keyedToRefRows(poolSQL, foldedRefAliases(m.RunExpr)) {
+		if others := matchKeyedOthers(poolSQL); others != "" && !allKeyedToRefs(poolSQL, others, foldedRefAliases(m.RunExpr)) {
 			return "checked", poolSQL, fmt.Errorf(
 				"folds metric('…') but reads match-keyed tables (%s) that are keyed neither to the fold nor to a ready-filtered read of matches", others)
 		}
@@ -512,6 +798,55 @@ func TestFoldedAttributeJoinStillRequiresOtherReadsKeyedToTheFold(t *testing.T) 
 	if bucket != "folded" || err != nil {
 		t.Errorf("career_record_most_kills_match: bucket %q, err %v; want folded (attribute matches read, no other match-keyed read)", bucket, err)
 	}
+
+	// The keying requirement is UNIVERSAL, in BOTH folded acceptance sites.
+	// keyedToRefRows asked whether ANY keying equality exists, so a seed with
+	// one fold-keyed table and others unkeyed passed the no-matches branch AND
+	// pass-5's attribute branch — the kill_tags rows of every non-ready match
+	// would pool into a ready match's value (a failed match keeps its
+	// extracted rows). The third fixture is the over-rejection guard: both
+	// other tables keyed must still fold.
+	const oneKeyedOneUnkeyed = `SELECT :steam_id AS subject_key, '' AS dim, SUM(ps.damage) AS value` +
+		` FROM metric('match_total_damage') AS m` +
+		` JOIN player_stats AS ps ON ps.match_id = m.match_id` +
+		`, kill_tags AS kt WHERE kt.kind = 'trade'`
+	const attributeJoinAndOneKeyedOneUnkeyed = `SELECT :steam_id AS subject_key, '' AS dim, SUM(ps.damage) AS value` +
+		` FROM metric('match_total_damage') AS m` +
+		` JOIN player_stats AS ps ON ps.match_id = m.match_id` +
+		` JOIN matches mt ON mt.id = m.match_id` +
+		`, kill_tags AS kt WHERE kt.kind = 'trade'`
+	const attributeJoinAndAllKeyed = `SELECT :steam_id AS subject_key, '' AS dim, SUM(ps.damage) AS value` +
+		` FROM metric('match_total_damage') AS m` +
+		` JOIN player_stats AS ps ON ps.match_id = m.match_id` +
+		` JOIN kill_tags AS kt ON kt.match_id = m.match_id` +
+		` JOIN matches mt ON mt.id = m.match_id`
+
+	cases := []struct {
+		name       string
+		sql        string
+		wantBucket string
+		wantErr    bool
+	}{
+		{"no matches read, one table keyed and one not", oneKeyedOneUnkeyed, "checked", true},
+		{"attribute matches read, one table keyed and one not", attributeJoinAndOneKeyedOneUnkeyed, "checked", true},
+		{"attribute matches read, every other table keyed", attributeJoinAndAllKeyed, "folded", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			bucket, _, err := classifyPooledSeed(models.MetricRow{
+				Name: "keyed_universal", Origin: "builtin", Expr: tc.sql, RunExpr: tc.sql,
+			})
+			if bucket != tc.wantBucket {
+				t.Errorf("bucket %q, want %q:\n%s", bucket, tc.wantBucket, tc.sql)
+			}
+			if tc.wantErr && err == nil {
+				t.Errorf("the sweep accepted a seed with an unkeyed match-keyed read:\n%s", tc.sql)
+			}
+			if !tc.wantErr && err != nil {
+				t.Errorf("the sweep rejected a seed whose every match-keyed read is keyed: %v:\n%s", err, tc.sql)
+			}
+		})
+	}
 }
 
 // TestMacroFoldedSeedWithAttributeJoinIsFolded pins the fold detection's
@@ -578,6 +913,17 @@ func TestReadyFilterIsCoLocated(t *testing.T) {
 		{"predicate on the join's ON clause",
 			`SELECT COUNT(*) FROM players p JOIN matches m ON m.id = p.match_id AND m.status = 'ready'`,
 			false, nil},
+		// The save gate resolves a quoted and a schema-qualified name to
+		// the same table (metric_gate_test.go), so both are real reads of
+		// matches this check must route: missing them sent the statement
+		// down the no-matches branch (over-invalidation when its matches
+		// read carries the predicate, under-invalidation when it does not).
+		{"quoted matches read carrying the predicate",
+			`SELECT COUNT(*) FROM players p JOIN "matches" m ON m.id = p.match_id AND m.status = 'ready'`,
+			false, nil},
+		{"schema-qualified matches read carrying the predicate",
+			`SELECT COUNT(*) FROM players p JOIN main.matches m ON m.id = p.match_id AND m.status = 'ready'`,
+			false, nil},
 		{"predicate in the statement's WHERE",
 			`SELECT COUNT(*) FROM matches m WHERE m.status = 'ready'`,
 			false, nil},
@@ -624,6 +970,73 @@ func TestReadyFilterIsCoLocated(t *testing.T) {
 			}
 			if !tc.wantErr && err != nil {
 				t.Errorf("rejected a correct statement: %v:\n%s", err, tc.sql)
+			}
+		})
+	}
+}
+
+// TestQuotedMatchesReadStillNeedsTheReadyPredicate pins the misroute the
+// bare `matches` spelling caused: matchesRef missed a quoted read, so the
+// statement was routed to the no-matches branch and accepted on its fold
+// keying alone — a real pool read of matches that never had its predicate
+// checked (under-invalidation). The fixture reads matches as a pool (its
+// join condition keys to the raw table, not to the fold) with no ready
+// predicate, which must be rejected whatever the matches read is called.
+func TestQuotedMatchesReadStillNeedsTheReadyPredicate(t *testing.T) {
+	const quotedPoolRead = `SELECT :steam_id AS subject_key, '' AS dim, SUM(ps.damage) AS value` +
+		` FROM metric('match_total_damage') AS m` +
+		` JOIN player_stats AS ps ON ps.match_id = m.match_id` +
+		` JOIN "matches" mt ON mt.id = ps.match_id`
+
+	bucket, _, err := classifyPooledSeed(models.MetricRow{
+		Name: "quoted_matches_pool_read", Origin: "builtin",
+		Expr: quotedPoolRead, RunExpr: quotedPoolRead,
+	})
+	if bucket != "checked" {
+		t.Errorf("quoted matches pool read with no predicate: bucket %q, want checked (the read must route to the predicate check)", bucket)
+	}
+	if err == nil {
+		t.Errorf("a folded seed pooling matches through a quoted read passed the sweep:\n%s", quotedPoolRead)
+	}
+}
+
+// TestOneMatchSeedRequiresEveryMatchKeyedReadKeyedToTheBind pins the one-match
+// bucket's half of the same rule: bindsMatchID proves the :match_id bind is
+// PRESENT (from the lexer's tokens), not that every match-keyed read is keyed
+// to it. A seed binding :match_id while comma-joining an unkeyed match-keyed
+// table pools every match and used to be swept past before any pool check
+// ran — the kill_tags rows of other matches would fold into this match's
+// value.
+func TestOneMatchSeedRequiresEveryMatchKeyedReadKeyedToTheBind(t *testing.T) {
+	const matchIDBindWithUnkeyedTable = `SELECT :match_id AS subject_key, '' AS dim, SUM(ps.damage) AS value` +
+		` FROM player_stats AS ps, kill_tags AS kt` +
+		` WHERE ps.match_id = :match_id AND kt.kind = 'trade'`
+	const matchIDBindWithKeyedTable = `SELECT :match_id AS subject_key, '' AS dim, SUM(ps.damage) AS value` +
+		` FROM player_stats AS ps, kill_tags AS kt` +
+		` WHERE ps.match_id = :match_id AND kt.match_id = :match_id AND kt.kind = 'trade'`
+
+	cases := []struct {
+		name       string
+		sql        string
+		wantBucket string
+		wantErr    bool
+	}{
+		{"an unkeyed match-keyed table beside the bind", matchIDBindWithUnkeyedTable, "checked", true},
+		{"every match-keyed read keyed to the bind", matchIDBindWithKeyedTable, "one-match", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			bucket, _, err := classifyPooledSeed(models.MetricRow{
+				Name: "match_id_bind_keying", Origin: "builtin", Expr: tc.sql, RunExpr: tc.sql,
+			})
+			if bucket != tc.wantBucket {
+				t.Errorf("bucket %q, want %q:\n%s", bucket, tc.wantBucket, tc.sql)
+			}
+			if tc.wantErr && err == nil {
+				t.Errorf("the sweep bucketed a pooling seed one-match and never checked it:\n%s", tc.sql)
+			}
+			if !tc.wantErr && err != nil {
+				t.Errorf("the sweep rejected a one-match seed whose reads are keyed to the bind: %v:\n%s", err, tc.sql)
 			}
 		})
 	}
