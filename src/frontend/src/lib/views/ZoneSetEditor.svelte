@@ -55,7 +55,8 @@
     filterZoneSets,
   } from '../zoneedit.js';
   import { whileCurrent } from '../current.js';
-  import { seed, remember } from '../viewstate.svelte.js';
+  import { seed, remember, mapKey } from '../viewstate.svelte.js';
+  import { viewTf, zoomAt, panView, resetView } from '../radarview.js';
   import { expandable } from '../expandable.svelte.js';
   import { nextCopyName } from '../copyname.js';
   import { untrack } from 'svelte';
@@ -219,6 +220,30 @@
   // (AGENTS State-placement), so it survives navigation for the process's life.
   let layerIdx = $state(seed('zone-set-editor', { layer: 0 }).layer);
   $effect(() => remember('zone-set-editor', { layer: layerIdx }));
+  // Pan/zoom (lib/radarview.js): view-local working state in the registry
+  // (AGENTS State placement), per MAP — the view maps one map's world onto
+  // its own radar, so the record rides mapKey: a map change seeds the
+  // incoming map's OWN entry (first visit: the fit reset resetView()
+  // returns), never the outgoing map's zoom, and returning to a map
+  // restores that map's view. One combined effect re-seeds whenever the
+  // key changes and writes through otherwise (the viewstate match-record
+  // shape): a write only happens when the key did NOT change, so the
+  // outgoing map's pan can never poison the incoming key.
+  let pz = $state(resetView());
+  let pzKey = $derived(mapKey('zone-set-editor', map));
+  let pzSeen = null;
+  $effect(() => {
+    const k = pzKey;
+    if (k !== pzSeen) {
+      pzSeen = k;
+      pz = seed(k, { view: resetView() }).view;
+      return;
+    }
+    // A plain copy into the registry: the record is data, never the
+    // component's live state proxy (seed returns a fresh object the
+    // caller's $state owns — the viewstate contract).
+    remember(k, { view: { ...pz } });
+  });
   let radarImg = $state.raw(null);
   let canvas = $state();
   let stage = $state();
@@ -227,6 +252,10 @@
   let draft = $state([]);
   let vIndex = $state(-1);
   let dragging = $state(null); // { zone, vertex }
+  // Middle-button pan in flight: the last pointer position (client px), or
+  // null. A middle-drag claims nothing else — no vertex, no pick, no draft —
+  // so it coexists with every left-button state, drawing included.
+  let panning = $state(null); // { x, y }
 
   // The active view: the pack's layer (or the shared transform) with its radar size, or a plain
   // world grid when the map has no pack (scale 4 units per pixel, origin at (-2048, 2048)).
@@ -239,6 +268,14 @@
     if (layer) return { toImage: layer.tf.toImage, toWorld: layer.tf.toWorld, scale: layer.tf.scale, width: layer.width, height: layer.height, file: layer.file };
     return { toImage: pack.transform.toImage, toWorld: pack.transform.toWorld, scale: pack.transform.scale, width: pack.transform.width, height: pack.transform.height, file: pack.meta.radar ? pack.meta.radar.file : null };
   });
+  // The composed transform: the pack's (world truth — makeTransform is never
+  // re-derived) with this pane's pan/zoom on top. Every pointer → world read
+  // goes through it (toWorldPoint below), so hit tests, vertex placement and
+  // the polygon math all see one consistent view. The DRAW applies the same
+  // view at draw time through ctx.setTransform instead (see the draw effect),
+  // because a CSS transform on the canvas would move getBoundingClientRect
+  // and break the client → px mapping those reads depend on.
+  let tf = $derived(viewTf(view, pz));
   let layerList = $derived(pack && pack.transform && pack.transform.layers ? pack.transform.layers : []);
   // The Z band of the layer on screen — the SAME clamped index `view` uses above, so
   // the radar image and the zone band always follow one layer. Null without a layer
@@ -516,6 +553,7 @@
     selected = -1;
     vIndex = -1;
     dragging = null;
+    panning = null; // a middle-pan in flight belongs to the view of the map it started on
     savedKey = '';
     addMode = false;
     draft = [];
@@ -543,6 +581,7 @@
     selected = -1;
     vIndex = -1;
     dragging = null; // as clearEditing: a drag started on the document this one replaces
+    panning = null;
     addMode = false;
     draft = [];
     savedKey = snapshot();
@@ -932,15 +971,23 @@
     const rect = canvas.getBoundingClientRect();
     const px = ((e.clientX - rect.left) * canvas.width) / rect.width;
     const py = ((e.clientY - rect.top) * canvas.height) / rect.height;
-    return view.toWorld(px, py);
+    // The COMPOSED transform (pack truth + this pane's pan/zoom), so a
+    // pointer lands on the world point that is actually under it at any zoom.
+    return tf.toWorld(px, py);
   }
 
-  // Vertex pick tolerance: 8 canvas pixels, in world units.
+  // Vertex pick tolerance: 8 canvas pixels, in world units — divided by the
+  // zoom, because the composed toWorld un-scales by z as well: without the
+  // division a zoomed-in pick would reach 8·z canvas px away from the
+  // corner instead of the 8 px the handles are drawn at.
   function tolerance() {
-    return 8 * view.scale;
+    return (8 * view.scale) / pz.z;
   }
 
   function onCanvasClick(e) {
+    // The primary button only: a middle click is a pan gesture (button 1,
+    // handled in onCanvasDown), never a corner placement.
+    if (e.button) return;
     if (!addMode) return;
     const p = toWorldPoint(e);
     const last = draft[draft.length - 1];
@@ -956,6 +1003,18 @@
   }
 
   function onCanvasDown(e) {
+    // Middle button = pan, in EVERY state (the owner's ruling: pan and zoom
+    // both stay available while drawing — the middle button never conflicted
+    // with left-click drawing). It claims nothing else: no vertex, no pick,
+    // no draft corner. preventDefault stops the browser's autoscroll-on-
+    // middle-click default (pointerdown is cancelable where the browser
+    // allows it).
+    if (e.button === 1) {
+      e.preventDefault();
+      panning = { x: e.clientX, y: e.clientY };
+      canvas.setPointerCapture(e.pointerId);
+      return;
+    }
     if (addMode) return;
     const p = toWorldPoint(e);
     if (selected >= 0 && zones[selected]) {
@@ -982,6 +1041,16 @@
   }
 
   function onCanvasMove(e) {
+    // A middle-drag pans (read-only sets and drawing included — panning is
+    // not an edit), in canvas px: client px map into the backing store the
+    // same way toWorldPoint maps them (rect vs canvas size).
+    if (panning) {
+      const rect = canvas.getBoundingClientRect();
+      const dx = ((e.clientX - panning.x) * canvas.width) / rect.width;
+      const dy = ((e.clientY - panning.y) * canvas.height) / rect.height;
+      pz = panView(pz, dx, dy);
+      panning = { x: e.clientX, y: e.clientY };
+    }
     if (!dragging || readOnly) return;
     const p = toWorldPoint(e);
     const z = zones[dragging.zone];
@@ -989,8 +1058,16 @@
     touchZone(dragging.zone);
   }
 
-  function onCanvasUp() {
+  function onCanvasUp(e) {
     dragging = null;
+    if (panning) {
+      panning = null;
+      try {
+        canvas.releasePointerCapture(e.pointerId);
+      } catch {
+        /* already released */
+      }
+    }
   }
 
   // Delete the selected corner (the Corner button).
@@ -1023,10 +1100,37 @@
     editorPanel.key(e);
   }
 
+  // Wheel zoom, zoom-to-cursor, in every state — drawing included (the
+  // owner's ruling: pan and zoom both stay available while drawing zones).
+  // The listener must be NON-PASSIVE to preventDefault, so it is attached
+  // by hand with its cleanup (the replay's lib/replay/input.js shape), not
+  // through a Svelte attribute. It keys only on the canvas element: the
+  // handler reads pz live (an event listener runs outside any reactive
+  // context), so a zoom never re-attaches the listener.
+  $effect(() => {
+    const c = canvas;
+    if (!c) return;
+    const onWheel = (e) => {
+      const rect = c.getBoundingClientRect();
+      const px = ((e.clientX - rect.left) * c.width) / rect.width;
+      const py = ((e.clientY - rect.top) * c.height) / rect.height;
+      const next = zoomAt(pz, e.deltaY < 0 ? 1.15 : 1 / 1.15, px, py);
+      // At a clamp the zoom does NOT apply (zoomAt returns the state
+      // unchanged): the wheel is not preventDefault-ed, so it falls
+      // through to the page — the editor has nothing more to give.
+      if (next.z === pz.z) return;
+      e.preventDefault();
+      pz = next;
+    };
+    c.addEventListener('wheel', onWheel, { passive: false });
+    return () => c.removeEventListener('wheel', onWheel);
+  });
+
   // Draw the radar (or the grid), every zone's outline and label, and the draft.
   $effect(() => {
     const c = canvas;
     const v = view;
+    const zv = pz; // pan/zoom: the whole frame draws under it
     const img = radarImg;
     const zs = shownZones.map(({ zone: z }) => ({ name: z.label || z.name, polygon: z.polygon }));
     // The selection's place in the DRAWN list (a zone filtered out of the band has its
@@ -1039,7 +1143,16 @@
     c.width = v.width;
     c.height = v.height;
     const ctx = c.getContext('2d');
+    // Clear in identity, then draw the WHOLE frame under the pane's
+    // pan/zoom: ctx.setTransform applies the view to the drawn
+    // coordinates at draw time, never as a CSS transform on the canvas
+    // (a CSS transform would move getBoundingClientRect and break
+    // toWorldPoint's client → px mapping — and every hit test with it).
+    // The backing store stays view.width × view.height; world geometry
+    // (polygons, corner handles, labels) follows through the transform.
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, c.width, c.height);
+    ctx.setTransform(zv.z, 0, 0, zv.z, zv.tx, zv.ty);
     if (img) ctx.drawImage(img, 0, 0, c.width, c.height);
     else {
       ctx.fillStyle = '#1b1f2a';

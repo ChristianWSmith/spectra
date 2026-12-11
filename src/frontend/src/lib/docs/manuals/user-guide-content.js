@@ -860,7 +860,9 @@ zones, and the set keeps its name. Re-reading the game's zones (an extraction) r
 still win and are not marked as changed.
 
 **Editing a set.** **Add zone** starts a new outline. Click the radar to place each corner. Right-click, or press Enter, closes the
-outline once it has at least three corners. Escape cancels it. To change an outline, drag a corner, select a corner and press
+outline once it has at least three corners. Escape cancels it. Scroll the mouse wheel over the radar to zoom in and out, and hold
+the middle mouse button and drag to move the radar around — both stay available while an outline is being drawn. To change an
+outline, drag a corner, select a corner and press
 **Corner** to remove it. Each zone is named by its **label**, the text the radar and the list show. Two zones may share a label.
 
 **Height.** A zone's **Bottom** and **Top** are heights in world units (z). An empty box is no limit on that side. The note under them

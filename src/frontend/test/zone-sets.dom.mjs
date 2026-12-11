@@ -117,6 +117,12 @@ const { mount, unmount, flushSync } = await import('svelte');
 const bindings = await import('./stubs/bindings.mjs');
 const S = await import(pathToFileURL(resolve('src/lib/strings/index.js')).href);
 const View = (await import(pathToFileURL(viewBundle).href)).default;
+// The view's own viewstate instance (the bundle rewrote the view's import
+// to the compiled copy): pan/zoom pins seed and reset the registry the
+// component actually reads.
+const viewstate = await import(
+  pathToFileURL(compiled.get(resolve('src/lib/viewstate.svelte.js')) || resolve('src/lib/viewstate.svelte.js')).href
+);
 
 // --- the scripted backend -----------------------------------------------------
 const square = (x0, y0, n = 100) => [[x0, y0], [x0 + n, y0], [x0 + n, y0 + n], [x0, y0 + n]];
@@ -2824,6 +2830,234 @@ console.log('AY. no no-radar flash while the pack read is in flight');
   );
   globalThis.fetch = realFetch;
   unmounted();
+}
+
+// --- AZ. pan and zoom: middle-button drag and wheel zoom-to-cursor ----------
+// The shared view (lib/radarview.js) applied by the editor. The owner's
+// ruling: pan is MIDDLE-drag and zoom is the scroll wheel, both allowed
+// while drawing zones (the old disabled-while-drawing rule is gone), and
+// neither may ever dirty the document. The draw applies the view through
+// ctx.setTransform — never a CSS transform (a CSS transform would move
+// getBoundingClientRect and break the client → px mapping every hit test
+// runs on) — so the RECORDED transform is exactly what the drawn
+// coordinates scale and translate by: the cursor-point invariant below
+// reads it back end to end.
+console.log('AZ. pan and zoom: middle-button drag and wheel zoom-to-cursor');
+{
+  fixtures();
+  services.invalidate();
+  viewstate.resetViewState(); // no view (or layer) record from an earlier section
+  const xfms = [];
+  const lastXf = () => xfms[xfms.length - 1];
+  const prevGetContext = dom.window.HTMLCanvasElement.prototype.getContext;
+  // A recording context that captures setTransform: each draw pushes the
+  // identity clear first and then the view, so the LAST call is the view.
+  dom.window.HTMLCanvasElement.prototype.getContext = () =>
+    new Proxy(
+      {},
+      {
+        get: (t, k) =>
+          k in t
+            ? t[k]
+            : k === 'measureText'
+              ? () => ({ width: 0 })
+              : (...a) => {
+                  if (k === 'setTransform') xfms.push(a);
+                },
+        set: (t, k, v) => ((t[k] = v), true),
+      },
+    );
+  const wheelOn = (c, clientX, clientY, deltaY) => {
+    const ev = new dom.window.WheelEvent('wheel', { clientX, clientY, deltaY, bubbles: true, cancelable: true });
+    c.dispatchEvent(ev);
+    flushSync();
+    return ev;
+  };
+  const pointerOn = (c, type, x, y, opts = {}) => {
+    const ev = new dom.window.MouseEvent(type, { bubbles: true, clientX: x, clientY: y, ...opts });
+    c.dispatchEvent(ev);
+    flushSync();
+    return ev;
+  };
+
+  // --- the view itself: wheel clamps, middle pan, no dirtiness ---------------
+  await mounted();
+  click(rowNamed('Mine'));
+  await settle(10);
+  const canvasA = q('canvas.zs-canvas');
+  // A rect that is NOT the canvas box (half size, offset): the client →
+  // backing-store mapping has to carry the wheel's cursor and the pan's
+  // deltas, and a handler that skipped the mapping fails the invariants.
+  canvasA.getBoundingClientRect = () => ({
+    left: 40,
+    top: 20,
+    width: canvasA.width / 2,
+    height: canvasA.height / 2,
+    right: 40 + canvasA.width / 2,
+    bottom: 20 + canvasA.height / 2,
+  });
+  // The cursor sits at backing (400, 300) through this rect:
+  // client (240, 170) → ((240−40)·1024)/512, ((170−20)·1024)/512.
+  const ev1 = wheelOn(canvasA, 240, 170, -100);
+  check('the wheel zoom is preventDefault-ed (the page never scrolls while zooming)', ev1.defaultPrevented);
+  {
+    const xf = lastXf();
+    check(
+      'the draw scales to 1.15 about the cursor (the image point under it stays put)',
+      Math.abs(xf[0] - 1.15) < 1e-12 &&
+        Math.abs(xf[0] * 400 + xf[4] - 400) < 1e-9 &&
+        Math.abs(xf[0] * 300 + xf[5] - 300) < 1e-9,
+      JSON.stringify(xf),
+    );
+  }
+  // The ceiling: repeated wheels stop at exactly 8×...
+  for (let i = 0; i < 20; i++) wheelOn(canvasA, 240, 170, -100);
+  check('repeated wheel-in stops at the 8× ceiling', lastXf()[0] === 8, `z=${lastXf()[0]}`);
+  const atMax = [...lastXf()];
+  const evMax = wheelOn(canvasA, 240, 170, -100);
+  const maxXf = lastXf();
+  check(
+    'a wheel past the ceiling changes nothing and is NOT preventDefault-ed (it falls through)',
+    !evMax.defaultPrevented && maxXf[0] === atMax[0] && maxXf[4] === atMax[4] && maxXf[5] === atMax[5],
+    `prevented=${evMax.defaultPrevented} z=${maxXf[0]}`,
+  );
+  // ...and the floor: down to exactly 1× — never below fit.
+  for (let i = 0; i < 30; i++) wheelOn(canvasA, 240, 170, 100);
+  check('repeated wheel-out stops at the 1× floor (fit)', lastXf()[0] === 1, `z=${lastXf()[0]}`);
+  const atMin = [...lastXf()];
+  const evMin = wheelOn(canvasA, 240, 170, 100);
+  const minXf = lastXf();
+  check(
+    'a wheel below the floor changes nothing and is NOT preventDefault-ed',
+    !evMin.defaultPrevented && minXf[0] === atMin[0] && minXf[4] === atMin[4] && minXf[5] === atMin[5],
+    `prevented=${evMin.defaultPrevented} z=${minXf[0]}`,
+  );
+  // Middle-button pan: the pointerdown default (autoscroll) is stopped...
+  const pd = pointerOn(canvasA, 'pointerdown', 100, 100, { button: 1, cancelable: true });
+  check('the middle-button pointerdown is preventDefault-ed (no autoscroll)', pd.defaultPrevented);
+  const beforePan = [...lastXf()];
+  pointerOn(canvasA, 'pointermove', 160, 140);
+  {
+    const xf = lastXf();
+    // client (60, 40) through this rect → backing (120, 80).
+    check(
+      'a middle-drag translates the draw by the delta (in canvas px)',
+      xf[4] === beforePan[4] + 120 && xf[5] === beforePan[5] + 80 && xf[0] === beforePan[0],
+      `tx ${beforePan[4]} → ${xf[4]}, ty ${beforePan[5]} → ${xf[5]}, z ${xf[0]}`,
+    );
+  }
+  const afterPan = [...lastXf()];
+  pointerOn(canvasA, 'pointerup', 160, 140);
+  pointerOn(canvasA, 'pointermove', 400, 400); // no button held: nothing to pan
+  check(
+    'pointerup ends the pan (later moves translate nothing)',
+    lastXf()[4] === afterPan[4] && lastXf()[5] === afterPan[5],
+    `tx ${afterPan[4]} → ${lastXf()[4]}`,
+  );
+  const saveA = qa('.bld-actions .btn.primary')[0];
+  check(
+    'pan and zoom never dirty the document (Save stays dimmed on a clean set)',
+    !!saveA && saveA.disabled,
+    saveA ? `disabled=${saveA.disabled}` : 'no Save',
+  );
+  unmounted();
+
+  // --- the same view while drawing: placement and vertex picks scale with it -
+  fixtures();
+  services.invalidate();
+  viewstate.resetViewState();
+  await mounted();
+  click(rowNamed('Mine'));
+  await settle(10);
+  click(qa('.zs-zones button').find((b) => b.textContent.includes(S.zoneEditor.addZone)));
+  await settle(4);
+  const canvasB = q('canvas.zs-canvas');
+  canvasB.getBoundingClientRect = () => ({ left: 0, top: 0, width: canvasB.width, height: canvasB.height, right: canvasB.width, bottom: canvasB.height });
+  for (let i = 0; i < 2; i++) wheelOn(canvasB, 512, 512, -100);
+  check(
+    'the wheel zooms while an outline is being drawn (the ruling removed the drawing gate)',
+    lastXf()[0] > 1 && !!q('.zs-draw-hint'),
+    `z=${lastXf()[0]} hint=${!!q('.zs-draw-hint')}`,
+  );
+  const prePan = [...lastXf()];
+  pointerOn(canvasB, 'pointerdown', 100, 100, { button: 1, cancelable: true });
+  pointerOn(canvasB, 'pointermove', 130, 120);
+  pointerOn(canvasB, 'pointerup', 130, 120);
+  {
+    const xf = lastXf();
+    check(
+      'a middle-drag pans while an outline is being drawn',
+      xf[4] === prePan[4] + 30 && xf[5] === prePan[5] + 20 && !!q('.zs-draw-hint'),
+      `tx ${prePan[4]} → ${xf[4]}, ty ${prePan[5]} → ${xf[5]}, hint=${!!q('.zs-draw-hint')}`,
+    );
+  }
+  const view = [...lastXf()];
+  const [z] = view;
+  const tx = view[4];
+  const ty = view[5];
+  // The composed world point a backing-store position lands on (the grid
+  // fallback: world = image px · 4 − 2048, y inverted — the same ops
+  // toWorldPoint runs, so the expectations below are bit-exact).
+  const worldAt = (px, py) => [((px - tx) / z) * 4 - 2048, 2048 - (((py - ty) / z) * 4)];
+  for (const [x, y] of [
+    [600, 300],
+    [650, 300],
+    [650, 350],
+  ]) {
+    canvasB.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, clientX: x, clientY: y }));
+  }
+  flushSync();
+  canvasB.dispatchEvent(new dom.window.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 650, clientY: 350 }));
+  await settle(6);
+  check('right-click closes the outline drawn while zoomed', zoneRows().length === 2, `zones=${zoneRows().length}`);
+  click(qa('.bld-actions .btn.primary')[0]);
+  await settle(12);
+  const placed = saveCalls[saveCalls.length - 1];
+  const want = worldAt(600, 300);
+  check(
+    'a corner placed while zoomed lands at the composed world coordinates',
+    !!placed && placed.zones[1] && placed.zones[1].polygon[0][0] === want[0] && placed.zones[1].polygon[0][1] === want[1],
+    JSON.stringify(placed && placed.zones[1] && placed.zones[1].polygon[0]) + ' want ' + JSON.stringify(want),
+  );
+  // The hull zone's first corner (world (0, 0)) sits at backing
+  // (512, 512) through the current view: z·512 + t, the transform the
+  // draw just recorded.
+  click(zoneRows()[0]);
+  await settle(4);
+  const vbX = z * 512 + tx;
+  const vbY = z * 512 + ty;
+  const saveBtn = () => qa('.bld-actions .btn.primary')[0];
+  // A pick 6 canvas px off the corner MISSES once the tolerance divides
+  // by the zoom (8 canvas px at any zoom — the corner handles' own
+  // reach): with the old un-divided tolerance this same drag would grab
+  // the corner, move it, and arm Save.
+  pointerOn(canvasB, 'pointerdown', vbX + 6, vbY - 6, { cancelable: true });
+  pointerOn(canvasB, 'pointermove', vbX + 60, vbY - 60);
+  pointerOn(canvasB, 'pointerup', vbX + 60, vbY - 60);
+  await settle(4);
+  check(
+    'at zoom a near-miss pick misses: the document never moves (Save stays dimmed)',
+    !!saveBtn() && saveBtn().disabled,
+    saveBtn() ? `disabled=${saveBtn().disabled}` : 'no Save',
+  );
+  // The corner itself, grabbed dead-on at zoom: the left-drag still
+  // works and lands where the composed view says it should.
+  pointerOn(canvasB, 'pointerdown', vbX, vbY, { cancelable: true });
+  pointerOn(canvasB, 'pointermove', vbX + 40, vbY);
+  pointerOn(canvasB, 'pointerup', vbX + 40, vbY);
+  await settle(4);
+  check('a left-drag on the corner at zoom still grabs and moves it', !!saveBtn() && !saveBtn().disabled, saveBtn() ? `disabled=${saveBtn().disabled}` : 'no Save');
+  click(saveBtn());
+  await settle(12);
+  const dragged = saveCalls[saveCalls.length - 1];
+  const wantMove = worldAt(vbX + 40, vbY);
+  check(
+    'the dragged corner lands at the composed world coordinates',
+    !!dragged && dragged.zones[0].polygon[0][0] === wantMove[0] && dragged.zones[0].polygon[0][1] === wantMove[1],
+    JSON.stringify(dragged && dragged.zones[0].polygon[0]) + ' want ' + JSON.stringify(wantMove),
+  );
+  unmounted();
+  dom.window.HTMLCanvasElement.prototype.getContext = prevGetContext;
 }
 
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');
