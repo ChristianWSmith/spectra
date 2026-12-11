@@ -8,8 +8,9 @@
   import { mapPath } from '../maps.js';
   import { mapIconURL } from '../replay/icons.js';
   import { liveIconManifest } from '../iconmanifest.svelte.js';
+  import HelpButton from '../components/HelpButton.svelte';
 
-  let { nav = () => {} } = $props();
+  let { nav = () => {}, openDocs = () => {} } = $props();
 
   let maps = $state([]);
   let loaded = $state(false);
@@ -48,6 +49,10 @@
   <header class="view-header">
     <h1>{S.maps.title}</h1>
     <span class="muted">{S.maps.directoryHint}</span>
+    <div class="spacer"></div>
+    <!-- The view's help affordance (HelpButton.svelte): the header's `?`,
+         opening the guide's maps section. -->
+    <HelpButton section="maps" {openDocs} />
   </header>
 
   {#if error}

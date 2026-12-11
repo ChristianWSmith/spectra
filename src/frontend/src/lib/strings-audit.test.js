@@ -264,6 +264,7 @@ const HINT_KEYS = {
   'library.refSosSounds': 'a reference footnote under the Explorer’s message list — explains a count',
   'library.refBallistics': 'a reference footnote under the Explorer’s message list — explains a count',
   'builder.headNoteScopes': 'header note under the Builder title — where match- and profile-bound metrics show',
+  'analysisrules.headNote': 'header note under the Analysis primitives title — what the zone sets and the analysis rules hold',
   'common.mapPackNotFoundIntro': 'asset-prompt explanatory copy — the paragraph guiding the no-radar decision',
   'common.mapPackNotFoundFine': 'asset-prompt explanatory copy — the offline/local-storage assurance',
   'common.mapPackFoundIntro': 'asset-prompt explanatory copy — the paragraph listing what extraction reads',

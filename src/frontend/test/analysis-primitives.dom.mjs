@@ -32,7 +32,10 @@ import { copyClosure } from './copy-closure.mjs';
 //      identical → "No changes — the rules were already saved with
 //      these values.", and NO recompute is kicked.
 //   F. The header `?` opens the guide at the zone-sets section
-//      (help-buttons): the container's one `?`, right of the .spacer.
+//      (help-buttons): the container's one `?`, right of the .spacer —
+//      plus the header NOTE every top-level tab carries under its title
+//      (`p.muted …-head-note`, the Metric builder's line): the element,
+//      its position and its catalog text.
 //   N. Loadout editor + the four threshold cards: the card anatomy
 //      (label · equipment icons · one-player value · five-player
 //      threshold · Edit), the editor's five categories, the CS2
@@ -49,7 +52,10 @@ import { copyClosure } from './copy-closure.mjs';
 //      recompute (none when the rules did not change).
 //   T. The sub-tabs: ?tab= selects them, an absent or unknown ?tab=
 //      falls back to Zones (today's #/zones behaviour), and clicking a
-//      tab writes the route query back with ?map/?set intact.
+//      tab writes the route query back with ?map/?set intact — and the
+//      strip is the TOP-LEVEL tab element (`div.tabs[role=tablist]` with
+//      `.tab` buttons, the Match/Profile spelling), never the second-level
+//      `.subtabs` strip.
 //   last. No runtime errors over the whole run.
 //
 // Backend semantics live in AnalyticsService.SetAnalysisConfig (the no-bump)
@@ -66,6 +72,9 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { registerHooks } from 'node:module';
 import { installEsmDirHook } from './esm-dir-hook.mjs';
+// The catalog text the header note renders — the strings barrel, the same
+// source the view reads (F's note-text pin).
+import * as S from '../src/lib/strings/index.js';
 
 installEsmDirHook();
 
@@ -615,6 +624,41 @@ console.log('F. the header `?` opens the guide at the zone-sets section (help-bu
     'clicking it opens the guide at the zone-sets section (openDocs)',
     (globalThis.__docs || []).length === docs0 + 1 && (globalThis.__docs || []).at(-1) === 'zone-sets',
     JSON.stringify((globalThis.__docs || []).slice(docs0)),
+  );
+
+  // The header NOTE (owner: "needs hint text like other top-level tabs").
+  // The canonical spelling is the `<p class="muted …-head-note">` line the
+  // Metric builder, Reports builder, Component builder and SQL console
+  // carry under their title — same element, same class family, same place
+  // (right after the h1, left of the .spacer).
+  const note = hdr?.querySelector(':scope > p');
+  const kids = hdr ? [...hdr.children] : [];
+  const spacerIdx = kids.findIndex((c) => c.classList?.contains('spacer'));
+  const noteIdx = kids.indexOf(note);
+  check(
+    'the header carries the top-level tabs’ head-note line (p.muted …-head-note, under the h1, left of the .spacer)',
+    !!note &&
+      note.classList.contains('muted') &&
+      /-head-note$/.test(note.className) &&
+      noteIdx === 1 &&
+      spacerIdx > noteIdx,
+    kids.map((c) => c.className || c.tagName).join(' | ') || 'no header',
+  );
+  check(
+    'the note’s text is the catalog head note (strings/analysisrules.js headNote)',
+    !!note && note.textContent.trim() === S.analysisrules.headNote,
+    note ? JSON.stringify(note.textContent.trim().slice(0, 90)) : 'no note',
+  );
+  const sameSpelling = ['Builder.svelte', 'ReportsBuilder.svelte', 'ComponentBuilder.svelte', 'SqlConsole.svelte'].every(
+    (f) =>
+      /<header class="view-header"[\s\S]*?<p class="muted [\w-]+-head-note">/.test(
+        readFileSync(join('src/lib/views', f), 'utf8'),
+      ),
+  );
+  check(
+    'the same `p.muted …-head-note` spelling as the other top-level tabs (source)',
+    sameSpelling,
+    'one of Builder/ReportsBuilder/ComponentBuilder/SqlConsole lost its head note',
   );
 }
 
@@ -1285,6 +1329,37 @@ console.log('T. the sub-tabs: ?tab= selects them, absent/unknown falls back to Z
     'the strip lists Zones and Analysis rules, Zones selected',
     JSON.stringify(tabsOf(t)) === JSON.stringify(['Zones', 'Analysis rules']) && selectedOf(t) === 'Zones',
     `${JSON.stringify(tabsOf(t))} / ${selectedOf(t)}`,
+  );
+  // The STRIP ELEMENT (owner: the top-level tab must use the tab element):
+  // the container's own strip is `.tabs` + `role="tablist"` — the Match and
+  // Profile views' first-level spelling — never the second-level `.subtabs`
+  // strip the SubTabs component draws.
+  check(
+    'the strip is the top-level tab element (div.tabs[role=tablist] of .tab buttons), not the .subtabs strip',
+    !!t.querySelector('.view > .tabs[role="tablist"]') &&
+      t.querySelectorAll('.view > .tabs[role="tablist"] > button.tab').length === 2 &&
+      !t.querySelector('.subtabs'),
+    [...(t.querySelector('.view')?.children ?? [])].map((c) => c.className || c.tagName).join(' | ') || 'no view',
+  );
+  const stripSpelling =
+    /<div class="tabs" role="tablist"/.test(readFileSync('src/lib/views/PlayerProfile.svelte', 'utf8')) &&
+    /<nav class="tabs"/.test(readFileSync('src/lib/builtins/match/MatchTabs.svelte', 'utf8'));
+  check(
+    'the other top-level views draw their first-level strip with the same `.tabs` element (source)',
+    stripSpelling,
+    'PlayerProfile/MatchTabs no longer spell their strip div/nav.tabs',
+  );
+  // The keyboard contract the element switch must NOT change: the arrow
+  // keys move and select (roving tabindex), as the SubTabs strip had.
+  navCalls.length = 0;
+  const firstTab = t.querySelector('.view > .tabs[role="tablist"] > button.tab');
+  if (firstTab) firstTab.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+  await sleep(20);
+  const keyHash = navCalls[navCalls.length - 1] || '';
+  check(
+    'ArrowRight on the strip selects the next tab (the keyboard contract the SubTabs strip had)',
+    !!firstTab && new URLSearchParams(keyHash.split('?')[1] || '').get('tab') === 'rules',
+    keyHash || 'no nav call',
   );
   check(
     'the Zones child is embedded (its own header suppressed — the container header is the one h1)',

@@ -26,8 +26,9 @@
   import { seed, remember } from '../viewstate.svelte.js';
   import { createLoadState } from '../loadstate.svelte.js';
   import LoadBox from '../components/LoadBox.svelte';
+  import HelpButton from '../components/HelpButton.svelte';
 
-  let { nav = () => {} } = $props();
+  let { nav = () => {}, openDocs = () => {} } = $props();
 
   let players = $state([]);
   // The list’s load: the first load shows the spinner; a refresh keeps the list on screen.
@@ -164,6 +165,10 @@
   <header class="view-header">
     <h1>{S.profiles.title}</h1>
     <span class="muted">{S.profiles.subtitle}</span>
+    <div class="spacer"></div>
+    <!-- The view's help affordance (HelpButton.svelte): the header's `?`,
+         opening the guide's profiles section. -->
+    <HelpButton section="profiles" {openDocs} />
   </header>
 
   <div class="toolbar pf-toolbar">

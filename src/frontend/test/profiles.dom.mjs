@@ -43,6 +43,10 @@ import './compile-worker-node.mjs';
 //      one) through the shared SuggestInput in metricorder sequence,
 //      puts the picked metric's TITLE in the field and sends its NAME
 //      to the series read (the picker's hint is THE verb hint).
+//   O. the header `?` (HelpButton): the shared help affordance the
+//      Profiles header carries — the header's LAST element right of the
+//      .spacer, the shared labels + question glyph, exactly one per
+//      header, opening the guide at the profiles section.
 //
 // Backend semantics are out of scope here: ListPlayers' ORDER BY
 // (last-seen DESC, steam_id ASC) lives in store.ListPlayers
@@ -1872,6 +1876,48 @@ console.log('N2. PlayerProfile: a sub-tab panel stays mounted once shown; switch
     bindings.calls.length === callsBeforeBack, `${callsBeforeBack} -> ${bindings.calls.length}`);
   unmount(inst);
   host.remove();
+}
+
+// --- The header `?` (HelpButton) — the canonical header help affordance ---
+// Every top-level view header carries ONE shared `?` (HelpButton.svelte):
+// the header's LAST element, right of the .spacer, the shared labels +
+// question glyph, opening the guide at the section the view passes.
+console.log('O. the Profiles header carries the shared `?`, opening the guide at the profiles section');
+{
+  const opened = [];
+  const target = document.createElement('div');
+  document.body.appendChild(target);
+  const inst = mount(profilesMod.default, {
+    target,
+    props: { nav: () => {}, openDocs: (s) => opened.push(s) },
+  });
+  await sleep(100); // mount + the one listPlayers fetch
+  const hdr = target.querySelector('.view-header');
+  const help = hdr?.querySelector(':scope > button[aria-label="Help for this view"]');
+  check(
+    'the ? is the header’s LAST element, right of the .spacer, shared labels + question glyph',
+    !!help &&
+      hdr.lastElementChild === help &&
+      !!hdr.querySelector(':scope > .spacer') &&
+      help.getAttribute('title') === 'Help for this view' &&
+      help.classList.contains('btn') &&
+      !!help.querySelector('.codicon-question'),
+    hdr ? [...hdr.children].map((c) => c.className || c.tagName).join(' | ') : 'no header',
+  );
+  check(
+    'exactly one help button in the header (one per view header, primary chrome only)',
+    hdr ? hdr.querySelectorAll('button[aria-label="Help for this view"]').length === 1 : false,
+    hdr ? String(hdr.querySelectorAll('button[aria-label="Help for this view"]').length) : 'no header',
+  );
+  if (help) click(help); // a missing button is reported by the checks above, never an abort
+  await sleep(20);
+  check(
+    'clicking it opens the guide at the profiles section (openDocs)',
+    opened.length === 1 && opened[0] === 'profiles',
+    JSON.stringify(opened),
+  );
+  unmount(inst);
+  target.remove();
 }
 
 // --- First paint: the list frame draws at once; the rows and ADR cells fill in ---

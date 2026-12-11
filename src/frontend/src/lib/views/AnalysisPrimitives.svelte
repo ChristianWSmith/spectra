@@ -26,7 +26,6 @@
   import { onMount, onDestroy } from 'svelte';
   import * as S from '../strings/index.js';
   import { buildHash } from '../router.js';
-  import SubTabs from '../components/SubTabs.svelte';
   import HelpButton from '../components/HelpButton.svelte';
   import LoadBox from '../components/LoadBox.svelte';
   import LoadoutEditor from '../components/LoadoutEditor.svelte';
@@ -63,6 +62,23 @@
     // Writes the tab back into the route query, keeping ?map/?set (and
     // every other query key) exactly as they were.
     nav(buildHash('/zones', { ...(query || {}), tab: id }));
+  }
+  // The strip's keyboard: the arrow keys (and Home/End) move between the
+  // tabs and select, with the roving tabindex the markup carries — the
+  // handler the SubTabs strip this element replaced had, so switching the
+  // ELEMENT never changed the keyboard contract (without it the roving
+  // tabindex would strand the unselected tab one Tab-stop away).
+  function stripKey(e, i) {
+    const last = SUBTABS.length - 1;
+    let next = null;
+    if (e.key === 'ArrowRight') next = i >= last ? 0 : i + 1;
+    else if (e.key === 'ArrowLeft') next = i <= 0 ? last : i - 1;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = last;
+    if (next === null) return;
+    e.preventDefault();
+    setTab(SUBTABS[next].id);
+    e.currentTarget.parentElement?.children[next]?.focus();
   }
 
   // Analysis rules (the Analysis rules sub-tab: classification + trade
@@ -363,13 +379,38 @@
 <div class="view ap-view">
   <header class="view-header">
     <h1>{S.analysisrules.heading}</h1>
+    <!-- The header note: the same `<p class="muted …-head-note">` line the
+         other top-level tabs carry under their title (Metric builder,
+         Reports builder, Component builder, SQL console) — what this tab
+         holds and why it is here. -->
+    <p class="muted ap-head-note">{S.analysisrules.headNote}</p>
     <div class="spacer"></div>
     <!-- The view's help affordance: one `?` at the header's right end,
          opening the guide's zone-sets section (retitled "Analysis
          primitives", which documents both sub-tabs). -->
     <HelpButton section="zone-sets" {openDocs} />
   </header>
-  <SubTabs items={SUBTABS} selected={tab} onselect={setTab} label={S.analysisrules.heading} />
+  <!-- The container's own tab strip: the FIRST level inside a top-level
+       tab wears the top bar's tab element (`.tabs` + `role="tablist"`),
+       exactly as the Match and Profile views draw theirs — SubTabs is the
+       SECOND-level strip inside those panels. The ARIA shape is the
+       PlayerProfile strip's (the other `?tab=` route-query writer); the
+       arrow-key handler below is the one the SubTabs strip had. The
+       selection still lives in the route query. -->
+  <div class="tabs" role="tablist" aria-label={S.analysisrules.heading}>
+    {#each SUBTABS as t, i (t.id)}
+      <button
+        type="button"
+        role="tab"
+        class="tab"
+        class:active={tab === t.id}
+        aria-selected={tab === t.id}
+        tabindex={tab === t.id ? 0 : -1}
+        onclick={() => setTab(t.id)}
+        onkeydown={(e) => stripKey(e, i)}>{t.label}</button
+      >
+    {/each}
+  </div>
   {#if tab === 'zones'}
     <!-- The zone set editor as a child: it keeps its own view shell and
          drops only its header (embedded), so the container's header is

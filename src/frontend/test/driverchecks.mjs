@@ -100,13 +100,27 @@ export const EXPECTED = {
   // selects them, an absent or unknown ?tab= falls back to Zones, the
   // child mounts embedded, and a click writes ?tab= back with ?map/?set
   // intact). Measured by a plain run (ALL PASS, 118 ok lines).
-  'analysis-primitives.dom.mjs': 118,
+  // analysis-primitives 118 → 124 (2026-12-11, the top-level-tab nits): +6 —
+  // section F gained the header NOTE (the `p.muted …-head-note` line the other
+  // top-level tabs carry: the element and its position, its catalog text, and
+  // the source spelling across Builder/ReportsBuilder/ComponentBuilder/
+  // SqlConsole) ×3, and section T the strip ELEMENT (div.tabs[role=tablist] of
+  // .tab buttons, never the .subtabs strip; the source pin that
+  // PlayerProfile/MatchTabs spell their first-level strip the same way; and
+  // the arrow-key contract the element switch kept) ×3.
+  // Measured by a plain run (ALL PASS, 124 ok lines).
+  'analysis-primitives.dom.mjs': 124,
   // app-dock 131 → 131 (2026-12-11, the Analysis primitives rename): the
   // folder's POWER_ORDER/label/route pins and the warm-set pin now name
   // the container view (App mounts AnalysisPrimitives, not ZoneSetEditor),
   // and the stub list gained it; the executed count is unchanged, so this
   // is a re-measurement, not a delta.
-  'app-dock.dom.mjs': 131,
+  // app-dock 131 → 133 (2026-12-11, the Maps/Profiles header `?`): +2 — the
+  // warm-set section gained the two openDocs wiring pins (App hands each of
+  // those two views the handler its HelpButton calls; the view stubs now record
+  // the App-passed props, so a missing prop fails instead of a dead button).
+  // Measured by a plain run (ALL PASS, 133 ok lines).
+  'app-dock.dom.mjs': 133,
   // builder 72 → 95 (2026-11-14, metrics UI-A + B): UI-A rewrote the
   // filter/editor sections (72 → 91 with section J at its base 16) and
   // UI-B reworked section J 16 → 20 (pins-only list, help line + empty
@@ -734,6 +748,15 @@ export const EXPECTED = {
   // Not-now / Escape / backdrop / busy-cleared pins RE-PINNED IN PLACE
   // over a reopen-mid-run (same shapes, same counts); A–E/H untouched.
   'map-pack-prompt.dom.mjs': 43,
+  // maps is NEW at 6 (2026-12-11, the Maps header `?`): the Maps directory had
+  // no driver of its own (the SQL console's precedent: a view header with no
+  // surface driver gets one for the shared HelpButton's mount coverage) —
+  // A (the `?` is the header's last element right of the .spacer with the
+  // shared labels + glyph, exactly one per header, the title and directory
+  // hint intact, the rows still rendering) ×4, B (one openDocs call with the
+  // `maps` section id) and C (no runtime errors). The App half of the wiring
+  // is pinned in app-dock. Measured by a plain run (ALL PASS, 6 ok lines).
+  'maps.dom.mjs': 6,
   'match-picker.dom.mjs': 43,
   'payload-tree.dom.mjs': 20,
   'player-card.dom.mjs': 174,
@@ -777,7 +800,13 @@ export const EXPECTED = {
   // profiles 83 → 103 (2026-11-18, floor re-pin): measured by a full
   // probe run — the floor had lagged the sections the drivers gained
   // since the last re-pin.
-  'profiles.dom.mjs': 135, // 103 → 135 (2026-12-11, floor re-pin)
+  // profiles 103 → 135 (2026-12-11, floor re-pin): measured by a plain run.
+  // profiles 135 → 138 (2026-12-11, the Profiles header `?`): +3 — the new
+  // section O (the shared `?` is the header's LAST element right of the
+  // .spacer with the shared labels + question glyph, exactly one per header,
+  // and a click opens the guide at the profiles section).
+  // Measured by a plain run (ALL PASS, 138 ok lines).
+  'profiles.dom.mjs': 138,
   // progress-presentation 19 → 17 (2026-11-30, CR-101 — the Details tab
   // is removed): its two Explorer checks (the loading lines and the
   // rules-version absence pin) went with MatchDetails.svelte.

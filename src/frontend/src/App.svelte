@@ -765,9 +765,9 @@
             {#if name === 'library'}
               <Library {nav} {openDocs} query={current ? viewRoute.query || {} : {}} />
             {:else if name === 'profiles'}
-              <Profiles {nav} />
+              <Profiles {nav} {openDocs} />
             {:else if name === 'maps'}
-              <Maps {nav} />
+              <Maps {nav} {openDocs} />
             {:else if name === 'settings'}
               <Settings {openDocs} />
             {:else if name === 'sql'}
