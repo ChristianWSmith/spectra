@@ -166,7 +166,8 @@ copyJs('src/lib', join(dir, 'lib'));
 
 // Stub views/components — inert markup. runes:true so `export const`
 // (the maybePrompt App calls) and $props() are unambiguous; the props
-// App passes are either declared (Replay) or ignored.
+// App passes are either declared (Replay) or read straight off the props
+// object (the openDocs wiring the header `?` rides in on).
 const compileSvelte = (src, filename, out, opts = {}) =>
   writeFileSync(out, compile(src, { filename, generate: 'client', ...opts }).js.code);
 const writeStub = (rel, src) => {
@@ -186,8 +187,13 @@ for (const name of [
   writeStub(
     `lib/views/${name}.svelte`,
     `<script>
+  let props = $props();
   globalThis.__viewMounts = globalThis.__viewMounts || {};
   globalThis.__viewMounts['${name}'] = (globalThis.__viewMounts['${name}'] || 0) + 1;
+  // Which App-passed props the mount received: the header \`?\` handler
+  // (openDocs) is undefined until App hands the view its own copy.
+  globalThis.__viewOpenDocs = globalThis.__viewOpenDocs || {};
+  globalThis.__viewOpenDocs['${name}'] = typeof props.openDocs === 'function';
 </script>
 <div class="stub-view stub-${name}" />
 `,
@@ -389,6 +395,19 @@ check(
   `${document.querySelectorAll('.warm-pane:not(.warm-hidden)').length} shown`,
 );
 check('the Maps directory warmed (its stub mounted once)', viewMounts('Maps') === 1, `Maps mounts=${viewMounts('Maps')}`);
+// The header `?` wiring: App must HAND each view the openDocs its
+// HelpButton calls — without it the button is a dead affordance (the
+// view's own default would swallow the click).
+check(
+  'App hands the Maps view its openDocs (the header `?` handler)',
+  globalThis.__viewOpenDocs?.Maps === true,
+  String(globalThis.__viewOpenDocs?.Maps),
+);
+check(
+  'App hands the Profiles view its openDocs (the header `?` handler)',
+  globalThis.__viewOpenDocs?.Profiles === true,
+  String(globalThis.__viewOpenDocs?.Profiles),
+);
 check(
   'the Analysis primitives view warmed (its stub mounted once)',
   viewMounts('AnalysisPrimitives') === 1,

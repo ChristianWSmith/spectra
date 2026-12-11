@@ -426,6 +426,12 @@ label.filt-lab {
   font-size: 0.8em;
 }
 
+/* The header note under the title — the `…-head-note` line every top-level
+   tab's header carries (bld-/rb-/cb-/sql- spell their own). */
+.ap-head-note {
+  font-size: 0.86em;
+}
+
 .ok-msg {
   color: var(--success);
   font-size: 0.88em;

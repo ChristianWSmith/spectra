@@ -1,0 +1,102 @@
+// jsdom driver for the Maps directory view (views/Maps.svelte) — the
+// top-level Maps tab's own chrome. The directory is one list read
+// (services.loadMapNames → MapService.ListMaps, scripted below); what this
+// driver pins is the header contract every top-level view header shares:
+//   A. the header carries the shared `?` (HelpButton.svelte) — the
+//      header's LAST element right of the .spacer, the shared labels +
+//      question glyph, exactly one per header — with the title and the
+//      directory hint still in place and the rows rendering beside it;
+//   B. clicking it opens the guide at the maps section (openDocs);
+//   C. no runtime errors over the whole run.
+// The App-side half of the wiring (App hands the view its openDocs) is
+// pinned in app-dock.dom.mjs, which mounts the view stubs.
+//
+// jsdom is a declared devDependency of frontend/ — a plain `npm ci`
+// there provides it. From frontend/ run:
+//   node test/maps.dom.mjs
+import { boot } from './profile-harness.mjs';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const h = await boot('maps');
+const { dom, bindings, escaped, sleep, settle } = h;
+
+// The directory's one read: two official maps with their counts.
+bindings.handlers.ListMaps = () => [
+  { map: 'de_mirage', matchCount: 3, roundCount: 60 },
+  { map: 'de_ancient', matchCount: 1, roundCount: 24 },
+];
+
+const { mount, unmount } = await import('svelte');
+const mod = await import(pathToFileURL(h.bundle(resolve('src/lib/views/Maps.svelte'))).href);
+
+let failures = 0;
+function check(name, cond, detail = '') {
+  if (cond) console.log('  ok   ' + name);
+  else {
+    failures++;
+    console.log('  FAIL ' + name + (detail ? ' — ' + detail : ''));
+  }
+}
+const click = (el) => el.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+
+const opened = [];
+const target = document.createElement('div');
+document.body.appendChild(target);
+const inst = mount(mod.default, {
+  target,
+  props: { nav: () => {}, openDocs: (s) => opened.push(s) },
+});
+await settle();
+
+console.log('A. the Maps header carries the shared `?`, right of the .spacer');
+{
+  const hdr = target.querySelector('.view-header');
+  const help = hdr?.querySelector(':scope > button[aria-label="Help for this view"]');
+  check(
+    'the ? is the header’s LAST element, right of the .spacer, shared labels + question glyph',
+    !!help &&
+      hdr.lastElementChild === help &&
+      !!hdr.querySelector(':scope > .spacer') &&
+      help.getAttribute('title') === 'Help for this view' &&
+      help.classList.contains('btn') &&
+      !!help.querySelector('.codicon-question'),
+    hdr ? [...hdr.children].map((c) => c.className || c.tagName).join(' | ') : 'no header',
+  );
+  check(
+    'exactly one help button in the header (one per view header, primary chrome only)',
+    hdr ? hdr.querySelectorAll('button[aria-label="Help for this view"]').length === 1 : false,
+    hdr ? String(hdr.querySelectorAll('button[aria-label="Help for this view"]').length) : 'no header',
+  );
+  check(
+    'the header keeps its title and directory hint beside the new affordance',
+    !!hdr?.querySelector('h1') && !!hdr?.querySelector(':scope > span.muted'),
+    hdr ? [...hdr.children].map((c) => c.className || c.tagName).join(' | ') : 'no header',
+  );
+  check(
+    'the directory still lists the maps',
+    target.querySelectorAll('.maps-list li').length === 2,
+    `rows=${target.querySelectorAll('.maps-list li').length}`,
+  );
+}
+
+console.log('B. clicking the `?` opens the guide at the maps section');
+{
+  const help = target.querySelector('.view-header > button[aria-label="Help for this view"]');
+  if (help) click(help); // a missing button is reported by A's checks, never an abort
+  await sleep(20);
+  check(
+    'clicking it opens the guide at the maps section (openDocs)',
+    opened.length === 1 && opened[0] === 'maps',
+    JSON.stringify(opened),
+  );
+}
+
+console.log('C. no runtime errors');
+check('no runtime errors', escaped.length === 0, escaped.join(' | '));
+
+unmount(inst);
+target.remove();
+
+console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');
+process.exit(failures ? 1 : 0);

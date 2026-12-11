@@ -12,6 +12,12 @@
 export const analysisrules = {
   // View header + sub-tabs (the container's own chrome)
   heading: 'Analysis primitives',
+  // The header note under the title — the same `<p class="muted …-head-note">`
+  // line the other top-level tabs carry (Metric builder, Reports builder,
+  // Component builder, SQL console). Tier 2 (in-place explanatory note,
+  // declared in strings-audit's HINT_KEYS).
+  headNote:
+    'Zone sets describe a map’s areas and heights; analysis rules set the trade window and buy thresholds — both are the inputs your metrics and components read.',
   zonesTab: 'Zones',
   rulesTab: 'Analysis rules',
   // The rules panel's heading (the panel this view hosts)
