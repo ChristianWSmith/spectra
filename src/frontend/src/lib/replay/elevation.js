@@ -11,7 +11,8 @@
 // every number below is a CS2 engine fact (or the geometry of a player
 // box against a column), and the same rule runs on every map.
 //
-// Pure module: buildElevation runs once per pack load; elevationAt runs
+// Pure module: buildElevation runs once per replay open (fresh — see
+// preload.js startElevation's header); elevationAt runs
 // about 20 times a frame and allocates nothing.
 
 import { layerIndexForZ } from './layers.js';

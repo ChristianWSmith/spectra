@@ -2085,8 +2085,10 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     doorGeom = list || null;
     doorDraws = composeDoorDraws(doorGeom, doorRuns);
   }
-  // setElevation (preload.js loadPackStage → GET /api/elevation/<map>,
-  // built by elevation.js) — the learned floors the elevation marks read.
+  // setElevation (preload.js startElevation via replayStages →
+  // GET /api/elevation/<map>, built by elevation.js) — the learned floors
+  // the elevation marks read. Read fresh on every replay open (the floor
+  // scan announces nothing) — see startElevation's header.
   // Null (no data, 404, malformed) → no marks anywhere.
   function setElevation(index) {
     elevIndex = index || null;
