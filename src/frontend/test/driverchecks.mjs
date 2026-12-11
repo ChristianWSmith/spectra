@@ -101,7 +101,7 @@ export const EXPECTED = {
   // child mounts embedded, and a click writes ?tab= back with ?map/?set
   // intact). Measured by a plain run (ALL PASS, 118 ok lines).
   // analysis-primitives: +6 (2026-12-11, the top-level-tab nits) and +3 (2026-12-11,
-  // the sub-tab destroy path) — measured together after the merge, see the number below.
+  // the sub-tab destroy path) — the two waves merged, so the row is the combined count.
   // The nits: section F gained the header NOTE (the `p.muted …-head-note` line the other
   // top-level tabs carry: the element and its position, its catalog text, and
   // the source spelling across Builder/ReportsBuilder/ComponentBuilder/
@@ -115,7 +115,7 @@ export const EXPECTED = {
   // plus the round trip: an editor holding unsaved text survives zones → rules → zones as
   // the SAME instance. The three mutually-exclusive-children checks were rewritten
   // deliberately for the audit's finding; do not flip them back.
-  'analysis-primitives.dom.mjs': 127, // MEASURED post-merge — adjust to the plain run's ok count
+  'analysis-primitives.dom.mjs': 127, // measured post-merge: plain run ALL PASS, 127 ok lines
   // app-dock 131 → 131 (2026-12-11, the Analysis primitives rename): the
   // folder's POWER_ORDER/label/route pins and the warm-set pin now name
   // the container view (App mounts AnalysisPrimitives, not ZoneSetEditor),
