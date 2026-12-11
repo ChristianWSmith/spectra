@@ -82,6 +82,10 @@ type unitFlightKey struct {
 type unitFlight struct {
 	done chan struct{}
 	err  error
+	// pending mirrors the leader's refusal (see readRun.pending): a waiter in
+	// ANOTHER read shares this flight, and its own readRun must learn that the
+	// unit was left behind rather than computed.
+	pending bool
 }
 
 // unitPlan is what the gate knows about one metric's statement: its binds
@@ -104,6 +108,19 @@ type readRun struct {
 	plans   map[int64]*unitPlan
 	stack   map[unitFlightKey]bool
 	done    map[unitFlightKey]error
+	// pending holds the units this read REFUSED to compute because their
+	// match's analysis is still at an older rule version (store.AnalysisPending)
+	// or because one of their metric() inputs was refused the same way. A
+	// refused unit settles with no error — it simply stays behind — and this
+	// map is how a dependent learns its input is unavailable instead of
+	// reading the input's stale rows as NULLs and storing a partial value.
+	pending map[unitFlightKey]bool
+}
+
+// unitKey is one unit's identity for the read's settled/pending bookkeeping.
+func unitKey(metricID int64, sc store.RawScope) unitFlightKey {
+	return unitFlightKey{metricID: metricID, matchID: sc.MatchID, steamID: sc.SteamID, round: sc.Round,
+		window: sc.Window, mapName: sc.Map, side: sc.Side, baseline: sc.Baseline}
 }
 
 // rawShape is the scope shape a raw statement's binds select.
@@ -189,6 +206,7 @@ func (g *ReadGate) Read(req store.ValueReadRequest) error {
 		plans:   map[int64]*unitPlan{},
 		stack:   map[unitFlightKey]bool{},
 		done:    map[unitFlightKey]error{},
+		pending: map[unitFlightKey]bool{},
 	}
 	for _, m := range all {
 		rc.byName[m.Name] = m
@@ -453,8 +471,7 @@ func (g *ReadGate) upstreamUnits(up *unitPlan, sc store.RawScope) ([]store.RawSc
 // A unit already settled in this read returns its recorded result; a unit on
 // the current dependency chain is a cycle.
 func (g *ReadGate) ensureUnit(rc *readRun, p *unitPlan, sc store.RawScope) error {
-	key := unitFlightKey{metricID: p.row.ID, matchID: sc.MatchID, steamID: sc.SteamID, round: sc.Round,
-		window: sc.Window, mapName: sc.Map, side: sc.Side, baseline: sc.Baseline}
+	key := unitKey(p.row.ID, sc)
 	if err, ok := rc.done[key]; ok {
 		return err
 	}
@@ -470,6 +487,14 @@ func (g *ReadGate) ensureUnit(rc *readRun, p *unitPlan, sc store.RawScope) error
 // that miss the same unit share one compute: the first is the leader, the
 // rest wait for it and take its error. A waiter never holds a budget token.
 // The leader computes the upstream units before its own SQL runs.
+//
+// A unit can also be REFUSED rather than computed: when its match's analysis
+// is still at an older rule version (store.AnalysisPending), or when one of
+// its metric() inputs was refused, computing it would store numbers derived
+// from old-rule analysis and stamp them fresh at the live rule. A refusal
+// settles the unit with no error and records it in readRun.pending, so the
+// cell keeps the honest behind state and a dependent never reads the refused
+// input's stale rows as NULLs (which would store a partial value).
 func (g *ReadGate) computeUnit(rc *readRun, p *unitPlan, sc store.RawScope, key unitFlightKey) error {
 	fresh, err := g.st.UnitFresh(p.row.ID, p.row.Version, p.touched, rc.rule, sc)
 	if err != nil {
@@ -478,10 +503,21 @@ func (g *ReadGate) computeUnit(rc *readRun, p *unitPlan, sc store.RawScope, key 
 	if fresh {
 		return nil
 	}
+	pending, err := g.st.AnalysisPending(p.touched, sc, rc.rule)
+	if err != nil {
+		return err
+	}
+	if pending {
+		rc.pending[key] = true
+		return nil
+	}
 	g.mu.Lock()
 	if f, ok := g.flights[key]; ok {
 		g.mu.Unlock()
 		<-f.done
+		if f.pending {
+			rc.pending[key] = true
+		}
 		return f.err
 	}
 	f := &unitFlight{done: make(chan struct{})}
@@ -506,9 +542,14 @@ func (g *ReadGate) computeUnit(rc *readRun, p *unitPlan, sc store.RawScope, key 
 	}
 	rc.stack[key] = true
 	defer delete(rc.stack, key)
-	if err := g.ensureInputs(rc, p, sc); err != nil {
+	blocked, err := g.ensureInputs(rc, p, sc)
+	if err != nil {
 		f.err = err
 		return err
+	}
+	if blocked {
+		f.pending, rc.pending[key] = true, true
+		return nil
 	}
 	// Stamp the unit just before its statement runs: from here to the store
 	// the statement runs on the read-only connection, so writes commit// freely, and RunRaw skips the store when this stamp has moved (a mark
@@ -535,23 +576,26 @@ func (g *ReadGate) computeUnit(rc *readRun, p *unitPlan, sc store.RawScope, key 
 
 // ensureInputs makes fresh every upstream unit that p's metric() references
 // read under sc. A failure names both metrics: the dependent is not computed,
-// so nothing is stored for it.
-func (g *ReadGate) ensureInputs(rc *readRun, p *unitPlan, sc store.RawScope) error {
+// so nothing is stored for it. It reports blocked=true (no error) when an
+// upstream unit was REFUSED for its analysis — the dependent must not run
+// either, or it would read that unit's stale rows as NULLs and store a
+// partial value stamped fresh.
+func (g *ReadGate) ensureInputs(rc *readRun, p *unitPlan, sc store.RawScope) (bool, error) {
 	for _, name := range p.refs {
 		up, ok := rc.byName[name]
 		if !ok {
-			return fmt.Errorf("couldn't compute metric %q: it reads %q, which is not a metric", p.row.Name, name)
+			return false, fmt.Errorf("couldn't compute metric %q: it reads %q, which is not a metric", p.row.Name, name)
 		}
 		if rc.blocked[up.ID] {
-			return fmt.Errorf("couldn't compute metric %q: it reads %q, which is held", p.row.Name, name)
+			return false, fmt.Errorf("couldn't compute metric %q: it reads %q, which is held", p.row.Name, name)
 		}
 		upPlan, err := g.plan(rc, up)
 		if err != nil {
-			return fmt.Errorf("couldn't compute metric %q: it reads %q: %w", p.row.Name, name, err)
+			return false, fmt.Errorf("couldn't compute metric %q: it reads %q: %w", p.row.Name, name, err)
 		}
 		units, err := g.upstreamUnits(upPlan, sc)
 		if err != nil {
-			return fmt.Errorf("couldn't compute metric %q: it reads %q: %w", p.row.Name, name, err)
+			return false, fmt.Errorf("couldn't compute metric %q: it reads %q: %w", p.row.Name, name, err)
 		}
 		for _, usc := range units {
 			if up.Enabled {
@@ -559,25 +603,47 @@ func (g *ReadGate) ensureInputs(rc *readRun, p *unitPlan, sc store.RawScope) err
 			} else {
 				err = g.requireFresh(rc, upPlan, usc)
 			}
+			if errors.Is(err, errUnitPending) {
+				return true, nil
+			}
 			if err != nil {
-				return fmt.Errorf("couldn't compute metric %q: it reads %q: %w", p.row.Name, name, err)
+				return false, fmt.Errorf("couldn't compute metric %q: it reads %q: %w", p.row.Name, name, err)
+			}
+			if rc.pending[unitKey(upPlan.row.ID, usc)] {
+				return true, nil
 			}
 		}
 	}
-	return nil
+	return false, nil
 }
 
+// errUnitPending marks the one refusal requireFresh can return instead of an
+// error: the disabled upstream's unit is waiting for its analysis, which is
+// the gate's own refusal (ensureInputs turns it into "do not compute"), not a
+// failure to report to the reader.
+var errUnitPending = errors.New("unit is waiting for its analysis")
+
 // requireFresh is the upstream check for a disabled upstream: it is not
-// computed, so its stored unit must already be fresh.
+// computed, so its stored unit must already be fresh. A unit that is merely
+// pending its analysis is refused the same way an enabled one is — never
+// reported as a failure.
 func (g *ReadGate) requireFresh(rc *readRun, up *unitPlan, sc store.RawScope) error {
 	fresh, err := g.st.UnitFresh(up.row.ID, up.row.Version, up.touched, rc.rule, sc)
 	if err != nil {
 		return err
 	}
-	if !fresh {
-		return fmt.Errorf("metric %q is disabled and has no fresh value for this unit", up.row.Name)
+	if fresh {
+		return nil
 	}
-	return nil
+	pending, err := g.st.AnalysisPending(up.touched, sc, rc.rule)
+	if err != nil {
+		return err
+	}
+	if pending {
+		rc.pending[unitKey(up.row.ID, sc)] = true
+		return errUnitPending
+	}
+	return fmt.Errorf("metric %q is disabled and has no fresh value for this unit", up.row.Name)
 }
 
 // blockedMetricIDs is the held metrics and everything downstream of them,

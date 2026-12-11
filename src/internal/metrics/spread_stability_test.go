@@ -91,6 +91,9 @@ func TestSpreadStabilityKnownAnswer(t *testing.T) {
 			t.Fatalf("insert adr value for %s: %v", e.player, err)
 		}
 	}
+	// The matches are completed ones (the analyze stage's stamp), so the
+	// analysis-dependent metric below reads fresh instead of behind.
+	stampReadyAnalyzed(t, st, db)
 
 	sigma, err := st.GetMetricByName("career_adr_sigma")
 	if err != nil {

@@ -193,6 +193,7 @@ func utilStore(t *testing.T) *store.Store {
 		_ = st.Close()
 	})
 	seedUtilityFixture(t, path)
+	stampSeededMatches(t, st, path)
 	return st
 }
 

@@ -203,6 +203,7 @@ func styleStore(t *testing.T) *store.Store {
 		_ = st.Close()
 	})
 	seedStyleFixture(t, path)
+	stampSeededMatches(t, st, path)
 	return st
 }
 
@@ -331,6 +332,9 @@ func TestProfileTradeCareerKnownAnswer(t *testing.T) {
 			t.Fatalf("seed attempts: %v", err)
 		}
 	}
+	// The seeded match is a completed one (the analyze stage's stamp), so the
+	// analysis-dependent trade metrics below read fresh instead of behind.
+	stampReadyAnalyzed(t, st, db)
 	_ = db.Close()
 	cases := []struct {
 		name string

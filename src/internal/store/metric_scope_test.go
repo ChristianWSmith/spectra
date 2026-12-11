@@ -111,6 +111,13 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 	// edit stores the rules with one value changed and the rule stamp bumped,
 	// as AnalyticsService.SetAnalysisConfig does — either half of the rules
 	// (the trade row or the buy loadouts the thresholds derive from).
+	//
+	// The fixture's match is then stamped at the NEW version: this pin is
+	// about WHICH metrics an edit marks behind (the mark precision, ruling
+	// 26), and the read side carries a second, coarser gate — while a
+	// match's analyzed_rule_version trails the live rule, every
+	// analysis-dependent match metric reads behind (pinned by its own test),
+	// which would make every row here "behind" and the precision unobservable.
 	edit := func(t *testing.T, f fixture, change func(*models.AnalysisConfig, *models.BuyLoadouts)) {
 		t.Helper()
 		cur, err := f.s.GetConfig()
@@ -126,6 +133,9 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 		next.RuleVersion = cur.RuleVersion + 1
 		if _, _, err := f.s.SetConfig(next, nextLoad); err != nil {
 			t.Fatalf("SetConfig: %v", err)
+		}
+		if err := f.s.SetMatchRuleVersion(f.matchID, next.RuleVersion); err != nil {
+			t.Fatalf("SetMatchRuleVersion: %v", err)
 		}
 	}
 

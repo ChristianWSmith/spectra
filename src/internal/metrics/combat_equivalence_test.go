@@ -216,6 +216,10 @@ func characterizationFixture(t *testing.T) (*store.Store, int64) {
 		{Round: 1, SteamID: "300", Side: "ct"},
 	}
 	id := saveCombatMatch(t, st, "combat-equiv-a", em)
+	// The fixture match stands in for a completed import (the analyze stage's
+	// stamp), so an analysis-dependent match metric reads fresh instead of
+	// behind.
+	stampMatchAnalyzed(t, st, id)
 	return st, id
 }
 

@@ -156,6 +156,7 @@ func weaponDuelsStore(t *testing.T) *store.Store {
 		_ = st.Close()
 	})
 	seedWeaponDuelsFixture(t, path)
+	stampSeededMatches(t, st, path)
 	return st
 }
 

@@ -62,7 +62,40 @@ type MetricCoverage struct {
 // set holds an analysis table, see analysisTables): a fact-only metric
 // stays fresh across an analysis code bump, because nothing it reads was
 // computed under the rules.
-var metricValueFreshCond = `v.metric_version >= m.version AND (v.rule_version >= ? OR NOT ` + analysisTouchedExpr + `)`
+//
+// ANALYSIS AXIS (the second conjunct): for the same analysis-dependent
+// metric, a MATCH-BOUND row (v.match_id > 0 — a match or round unit) is
+// fresh only when the match it was computed from carries
+// analyzed_rule_version >= the row's own rule stamp. Without it a rules
+// save's restamp (SetConfig moves metric_values.rule_version to the new
+// generation) and the read gate's recompute would both serve a number
+// computed from the OLD rule's analysis rows as fresh at the NEW rule —
+// the value is only provenance-clean when the analysis that fed it is at
+// least as new as the value itself. Rows with v.match_id = 0 (career,
+// map, library) carry no single match, so the clause passes for them and
+// they are judged by their run records alone (see UnitFresh).
+//
+// The row's OWN rule stamp is compared instead of a second bound of the
+// live rule: every analysis row that reaches here has already passed
+// `v.rule_version >= ?` (live), and a match's analyzed_rule_version never
+// exceeds the live rule, so `analyzed >= v.rule_version` ⟺
+// `analyzed >= live`. freshValueSQL substitutes the ONE `?` of this const
+// (strings.Replace, first only), so a second bind here would silently
+// read as a literal placeholder — the axis therefore takes no bind, and
+// the fact-only exemption rides `NOT analysisTouchedExpr` as in the rule
+// axis above.
+var metricValueFreshCond = `v.metric_version >= m.version AND (v.rule_version >= ? OR NOT ` + analysisTouchedExpr +
+	`) AND (NOT ` + analysisTouchedExpr + ` OR NOT EXISTS (SELECT 1 FROM matches am WHERE am.id = v.match_id AND am.analyzed_rule_version < v.rule_version))`
+
+// analysisAxisClause is the SAME analysis axis for a run-record probe: the
+// unit's match (the probe's outer `mt` alias) must have been analyzed at
+// the probe's rule version. The probe's rule is already adjusted the way
+// every other clause here is adjusted (rawBehind / LoadUnitCoverage zero it
+// for a fact-only metric), so a fact-only probe passes vacuously — 0 is
+// below no analyzed_rule_version. A unit with no match (match_id 0: career,
+// map, library) correlates to no row and passes, matching
+// metricValueFreshCond's row clause exactly.
+const analysisAxisClause = ` AND mt.analyzed_rule_version >= ?`
 
 // MetricCoverage reports every metric's coverage, in the canonical
 // metric-list order (metricOrder — builtin → user → plugin, name ASC), so
@@ -206,7 +239,10 @@ func (s *Store) rawBehind(metricID int64, version, liveRuleVersion int, touched,
 
 // staleSteamUnits lists the human players of ready matches whose unit of a
 // steam_id-only metric has no fresh run record: the per-unit spelling of
-// rawBehind's steam branch. Empty for any other bind shape.
+// rawBehind's steam branch. Empty for any other bind shape. The units are
+// CAREER units (match_id 0): they carry no single match, so the analysis
+// axis (metricValueFreshCond, UnitFresh) passes for them and is not spelled
+// here either.
 func (s *Store) staleSteamUnits(metricID int64, version, liveRuleVersion int, touched, expr string) ([]string, error) {
 	st, gerr := AnalyzeMetricSQL(expr, nil)
 	if gerr != nil {
@@ -302,8 +338,8 @@ func (s *Store) staleMatchUnits(metricID int64, version, liveRuleVersion int) (b
 	rows, err := s.db.Query(`SELECT mt.id FROM matches mt WHERE mt.status = 'ready'
 		AND NOT EXISTS (SELECT 1 FROM metric_runs r WHERE r.metric_id = ? AND r.match_id = mt.id
 			AND r.scope_steam_id = '' AND r.scope_round = 0
-			AND r.metric_version >= ? AND r.rule_version >= ?)
-		ORDER BY mt.id`, metricID, version, liveRuleVersion)
+			AND r.metric_version >= ? AND r.rule_version >= ?`+analysisAxisClause+`)
+		ORDER BY mt.id`, metricID, version, liveRuleVersion, liveRuleVersion)
 	if err != nil {
 		return false, nil, err
 	}
@@ -353,6 +389,14 @@ func (s *Store) MetricFreshForMatch(matchID int64, liveRuleVersion int) (map[int
 // run record: the per-unit spelling of rawBehind's fresh clause. touched is the
 // metric's stored touched set; the rule axis counts only for an
 // analysis-dependent metric, as in rawBehind.
+//
+// The ANALYSIS AXIS rides here too (metricValueFreshCond's second conjunct,
+// in the run-record spelling): a match-bound unit (scope.MatchID > 0) of an
+// analysis-dependent metric is fresh only when that match's
+// analyzed_rule_version has reached the probe's rule version. The probe's
+// rule is the adjusted one (0 for a fact-only metric, where the clause is
+// vacuous), so both axes of the freshness test are decided by the one
+// adjusted value — a unit with no match correlates to no row and passes.
 func (s *Store) UnitFresh(metricID int64, version int, touched []string, liveRuleVersion int, scope RawScope) (bool, error) {
 	if !touchesAnalysis(touchedColumn(touched)) {
 		liveRuleVersion = 0
@@ -362,14 +406,47 @@ func (s *Store) UnitFresh(metricID int64, version int, touched []string, liveRul
 		`SELECT COUNT(*) FROM metric_runs r
 		 WHERE r.metric_id = ? AND r.match_id = ? AND r.scope_steam_id = ? AND r.scope_round = ?
 		   AND r.scope_window = ? AND r.scope_map = ? AND r.scope_side = ? AND r.scope_baseline = ?
-		   AND r.metric_version >= ? AND r.rule_version >= ?`,
+		   AND r.metric_version >= ? AND r.rule_version >= ?
+		   AND NOT EXISTS (SELECT 1 FROM matches am WHERE am.id = r.match_id AND am.analyzed_rule_version < ?)`,
 		metricID, scope.MatchID, scrub(scope.SteamID), scope.Round,
 		scrub(scope.Window), scrub(scope.Map), scrub(scope.Side), scrub(scope.Baseline),
-		version, liveRuleVersion,
+		version, liveRuleVersion, liveRuleVersion,
 	).Scan(&n); err != nil {
 		return false, fmt.Errorf("couldn't read the metric's unit: %w", err)
 	}
 	return n > 0, nil
+}
+
+// AnalysisPending reports whether the read gate must NOT compute this unit
+// right now: the unit is bound to a match whose analysis rows are still at
+// an older rule version than liveRuleVersion (0/never included), and the
+// metric reads an analysis table. Computing such a unit would store numbers
+// derived from the OLD rule's analysis and stamp them fresh at the live
+// rule — the exact wrong-data case the analysis axis of the freshness test
+// (metricValueFreshCond / UnitFresh) exists to expose. The gate leaves the
+// unit behind instead, so the cell keeps the honest pending state until the
+// match's analysis lands (the auto-recompute, the startup reconciler or
+// RecomputeAll).
+//
+// Career, map and library units (scope.MatchID 0) are never pending here —
+// they carry no single match, exactly as the row and run clauses pass for
+// them; a metric that reaches them THROUGH metric('…') is refused by the
+// gate's upstream propagation instead (ReadGate.ensureInputs).
+func (s *Store) AnalysisPending(touched []string, scope RawScope, liveRuleVersion int) (bool, error) {
+	if scope.MatchID == 0 || liveRuleVersion <= 0 {
+		return false, nil
+	}
+	if !touchesAnalysis(touchedColumn(touched)) {
+		return false, nil
+	}
+	var pending bool
+	if err := s.db.QueryRow(
+		`SELECT EXISTS (SELECT 1 FROM matches WHERE id = ? AND analyzed_rule_version < ?)`,
+		scope.MatchID, liveRuleVersion,
+	).Scan(&pending); err != nil {
+		return false, fmt.Errorf("couldn't read the match's analysis stamp: %w", err)
+	}
+	return pending, nil
 }
 
 // SetMetricTouched stores a metric's derived touched set (the save gate's

@@ -129,6 +129,7 @@ func thrownStore(t *testing.T) *store.Store {
 		_ = st.Close()
 	})
 	seedThrownFixture(t, path)
+	stampSeededMatches(t, st, path)
 	return st
 }
 
