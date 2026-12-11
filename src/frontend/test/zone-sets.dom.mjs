@@ -1995,13 +1995,23 @@ console.log('AK. a clean new-set save opens the stored set for editing');
   unmounted();
 }
 
-// --- AL. the floor document re-reads when the library changes ------------------------
-// floorsFor caches the map's floor document by map name, but the document's SOURCE grows
-// underneath it: an import runs the background floor scan (AddFloorSpots), the elevation
-// document served for the map is rebuilt with the taller spot set, and this pane stays
-// mounted while hidden — so a library change must drop the cached document, or a zone
-// drawn after the import seeds its heights from the floors learned before it.
-console.log('AL. a library change re-reads the floor document');
+// --- AL. every drawn zone reads the floor document fresh (there is no cache) -----------
+// The zones audit's floor-document finding (2026-12-11): floorsFor USED to cache the map's floor document by
+// map name and drop it on a library/assets change, and that was wrong twice over.
+//   * The document's sources are TWO: the <map>.floors file (whose writer, extraction,
+//     announces) and the floor_spots rows the background floor scan keeps writing — and
+//     those writes announce NOTHING. The import kicks the scan and emits
+//     spectra:library-changed BEFORE it, so for a multi-match import the scan (which
+//     waits for imports to go idle) writes strictly AFTER the final library event; the
+//     boot pass and the post-extraction kick fire no event at all. A cache dropped on
+//     an event therefore served a MID-SCAN document for the rest of the visit, and a
+//     zone drawn in that window STORED the wrong default heights.
+//   * So the cache is GONE: every draw reads the current document by construction, and
+//     the unannounced-writer class disappears instead of being chased writer by writer.
+// The FIRST read below is ordinary; the discriminating one is the SECOND draw with NO
+// event in between — restoring the per-map cache is exactly what fails it (the cached
+// short-circuit serves the stored document and floorReads never moves).
+console.log('AL. every drawn zone reads the floor document fresh (no cache across draws)');
 {
   const realFetch = globalThis.fetch;
   const P1 = { cell: 16, offX: 0, offY: 0, columns: [[-86, 95, [-160]]] };
@@ -2046,22 +2056,38 @@ console.log('AL. a library change re-reads the floor document');
   check('the first draw reads the floor document', floorReads === 1 && zoneRows().length === 1, `reads=${floorReads} zones=${zoneRows().length}`);
   releases.shift()();
   await settle(8);
-  check('the first draw seeds from the released document', boundInput(0).value === '-160' && boundInput(1).value === '-95', `bottom=${boundInput(0).value} top=${boundInput(1).value}`);
+  check('the first draw seeds from the document it read', boundInput(0).value === '-160' && boundInput(1).value === '-95', `bottom=${boundInput(0).value} top=${boundInput(1).value}`);
 
-  // The library changes under the pane: the import's floor scan has grown the spot set, so
-  // the document served for the map is now richer. The pane re-reads maps and sets on it.
+  // THE pin: a second draw with NO event in between. Nothing dropped a cache here —
+  // there is none — so the read must happen anyway (floorReads 1 → 2). With the old
+  // per-map cache restored this check is the one that fails: the short-circuit serves
+  // the stored document and the count stays at 1.
+  await drawZone();
+  check('the second draw with no event still reads the floor document', floorReads === 2, `reads=${floorReads}`);
+  releases.shift()?.();
+  await settle(8);
+  check(
+    'the unchanged document seeds the second draw identically (the control)',
+    zoneRows().length === 2 && boundInput(0).value === '-160' && boundInput(1).value === '-95',
+    `zones=${zoneRows().length} bottom=${boundInput(0).value} top=${boundInput(1).value}`,
+  );
+
+  // The library changes under the pane: the import's floor scan has grown the spot set,
+  // so the document served for the map is now richer. The pane re-reads maps and sets on
+  // it — and the next draw reads the GROWN document (the scan's growth is picked up
+  // whether or not any event announced it).
   services.invalidate();
   fire('spectra:library-changed');
   await settle(8);
 
   await drawZone();
-  check('the second draw reads the floor document again', floorReads === 2, `reads=${floorReads}`);
+  check('the draw after the change reads the floor document again', floorReads === 3, `reads=${floorReads}`);
   payload = P2;
   if (releases.length) releases.shift()();
   await settle(8);
   check(
-    'the second draw seeds from the document served after the change',
-    zoneRows().length === 2 && boundInput(0).value === '-400' && boundInput(1).value === '-335',
+    'the draw after the change seeds from the document served after it',
+    zoneRows().length === 3 && boundInput(0).value === '-400' && boundInput(1).value === '-335',
     `zones=${zoneRows().length} bottom=${boundInput(0).value} top=${boundInput(1).value}`,
   );
   globalThis.fetch = realFetch;
@@ -2069,13 +2095,14 @@ console.log('AL. a library change re-reads the floor document');
 }
 
 // --- AM. a library change landing INSIDE an in-flight floor read ---------------------
-// refresh() drops the cached floor document, but floorsFor committed its result AFTER its
-// await: an event landing during the fetch let the continuation re-cache the document
-// served before it and mark it fresh, so every later draw took the cached short-circuit
-// and never re-read until some other event fired — the exact staleness the drop exists
-// to prevent, inside the read's own window (the same shape loadMaps' mapsGen and the
-// pack effect's whileCurrent already guard). floorGen is bumped with the drop; a read
-// whose generation moved still answers ITS seed, but never becomes the cache.
+// The old floor CACHE is gone (AL records why: its sources are announced inconsistently
+// and the drop fired BEFORE the scan's writes), so the re-cache hazard this section was
+// written for cannot exist any more. What remains real is the ordering the cache used to
+// poison: a read in flight when the change lands answers with the document served BEFORE
+// it, and the pane must not draw its future from that answer — the held read resolves
+// with the pre-change document, the change bumps floorGen (seedHeights bails on it, AW),
+// and the NEXT draw reads and seeds the post-change document. floorGen is the only
+// machinery left here: there is no cache for a superseded read to have retired into.
 const drawDraftZone = async () => {
   click(qa('.zs-zones button').find((b) => b.textContent.includes(S.zoneEditor.addZone)));
   await settle(4);
@@ -2090,7 +2117,7 @@ const drawDraftZone = async () => {
   await settle(4);
 };
 
-console.log('AM. a library change landing inside the floor read does not re-cache that read');
+console.log('AM. a library change landing inside the floor read leaves the next draw reading fresh');
 {
   const realFetch = globalThis.fetch;
   const P1 = { cell: 16, offX: 0, offY: 0, columns: [[-86, 95, [-160]]] };
@@ -2127,7 +2154,7 @@ console.log('AM. a library change landing inside the floor read does not re-cach
   releases.shift()();
   await settle(8);
   await drawDraftZone();
-  check('the second draw reads the floor document again (the held read did not re-cache)', floorReads === 2, `reads=${floorReads}`);
+  check('the second draw reads the floor document again (the superseded read stored nothing)', floorReads === 2, `reads=${floorReads}`);
   if (releases.length) releases.shift()();
   await settle(8);
   check(
@@ -2139,12 +2166,13 @@ console.log('AM. a library change landing inside the floor read does not re-cach
   unmounted();
 }
 
-// --- AN. a FAILED floor read is not cached as a document ----------------------------
-// fetchFloorPayload is fail-soft (null on a 404/503/500 or a network error), and floorsFor
-// used to commit that null with floorDocMap = m: the failure read as fresh, so no retry
-// until an unrelated event, and seedHeights computed floorCandidates(null) → [] → no
-// bounds, silently. Only a real document becomes the cache now.
-console.log('AN. a failed floor read is not cached as a document');
+// --- AN. a FAILED floor read leaves the zone unseeded and is never remembered ---------
+// fetchFloorPayload is fail-soft (null on a 404/503/500 or a network error), and the old
+// floor cache used to commit that null with floorDocMap = m: the failure read as fresh, so
+// no retry until an unrelated event, and seedHeights computed floorCandidates(null) → []
+// → no bounds, silently. With the cache gone (AL) a failure cannot be stored at all: the
+// draw stays unseeded and the next draw reads again — exactly what these checks pin.
+console.log('AN. a failed floor read is not stored: the zone stays unseeded and the next draw reads again');
 {
   const realFetch = globalThis.fetch;
   let floorReads = 0;
@@ -2171,7 +2199,7 @@ console.log('AN. a failed floor read is not cached as a document');
   await settle(6);
   check('the first draw reads the failure and stays unseeded', floorReads === 1 && zoneRows().length === 1 && boundInput(0).value === '', `reads=${floorReads} bottom=${boundInput(0).value}`);
   await drawDraftZone();
-  check('the second draw reads again (the failure was not cached as a document)', floorReads === 2, `reads=${floorReads}`);
+  check('the second draw reads again (a failure is never stored as a document)', floorReads === 2, `reads=${floorReads}`);
   await settle(6);
   check(
     'the second draw seeds from the document the endpoint then served',
@@ -2188,8 +2216,8 @@ console.log('AN. a failed floor read is not cached as a document');
 // bundled ones, until extraction) stayed on the world grid with the no-radar note
 // FOREVER, even after the extraction that created the pack fired onAssetsChanged; and a
 // re-extraction that moved pos_x/pos_y/scale or the layers left this pane mapping clicks
-// through the old transform. packTick is bumped with the floor drop, so the effect re-runs
-// — one bounded meta.json read per event.
+// through the old transform. packTick is bumped by the assets listener alone, so the
+// effect re-runs — one bounded meta.json read per event.
 console.log('AO. an extraction reloads the pack the pane could not load before');
 {
   const realFetch = globalThis.fetch;
@@ -2616,13 +2644,12 @@ console.log('AV. a zone-set write does not reload the radar pack');
 }
 
 // --- AW. a floor read superseded mid-flight does not seed the zone -------------------
-// floorsFor stopped RETIRING a superseded document into its cache (AM), but it still
-// handed that document to seedHeights, which seeded from it unconditionally: an import
-// or extraction landing inside the read put the pre-change floors' heights on the zone,
-// and the next save STORED them — not eventual, they persist until edited. seedHeights
-// now re-checks floorGen after its await and bails the way the band guard bails: the
-// zone stays unseeded (the retired document never became the cache, so the next draw
-// reads the post-change one).
+// seedHeights used to seed from whatever its floor read answered, unconditionally: an
+// import or extraction landing inside the read put the pre-change floors' heights on the
+// zone, and the next save STORED them — not eventual, they persist until edited. It now
+// re-checks floorGen after its await and bails the way the band guard bails: the zone
+// stays unseeded, and the next draw reads the post-change document (with the cache gone
+// — AL — that read is unconditional, not contingent on an event having dropped anything).
 console.log('AW. a floor read superseded mid-flight leaves the zone unseeded');
 {
   const realFetch = globalThis.fetch;
@@ -2667,7 +2694,7 @@ console.log('AW. a floor read superseded mid-flight leaves the zone unseeded');
     zoneRows().length === 1 && boundInput(0).value === '',
     `zones=${zoneRows().length} bottom=${boundInput(0).value}`,
   );
-  // Control: the next draw reads again (the retired document never became the cache)
+  // Control: the next draw reads again (there is nothing else it could be served from)
   // and seeds from the document served after the change.
   await drawDraftZone();
   check('the next draw reads the floor document again', floorReads === 2, `reads=${floorReads}`);

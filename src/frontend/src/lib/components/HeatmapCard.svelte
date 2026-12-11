@@ -7,7 +7,7 @@
   import { isCounted, roundScoreLabel } from '../rounds.js';
   import { seed, remember } from '../viewstate.svelte.js';
   import { whileCurrent } from '../current.js';
-  import { errText, getCareerHeatmapEvents, getMapHeatmapEvents } from '../services.js';
+  import { errText, getCareerHeatmapEvents, getMapHeatmapEvents, onAssetsChanged } from '../services.js';
   import HeatEventsPreview from './HeatEventsPreview.svelte';
   import { fitRadar } from '../fitradar.js';
   import { loadMapPack } from './mapxform.js';
@@ -124,6 +124,20 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
   let showZones = $state(true);
   let pack = $state(null);
   let packTried = $state(false); // pack load attempt finished (ok or failed)
+  // Bumped ONLY by the assets (extraction) listener: the pack files (meta.json,
+  // the radar image, the transform) are written by the in-app CS2 extractor and
+  // announced through onAssetsChanged, so that is the one event that can create
+  // a pack (both meta.json sources 404 before it) or move its transform, radar
+  // size or layers. A card opened while "Read CS2 data" was still running used
+  // to keep whatever it had loaded then — the pre-promote meta.json or the 404
+  // behind the "map not found" note — for the rest of the visit, while the
+  // active-zone labels beside it refreshed normally. The pack effect below
+  // reads the tick, so one bounded meta.json round follows per announcement.
+  let packTick = $state(0);
+  $effect(() => {
+    const off = onAssetsChanged(() => packTick++);
+    return () => off?.();
+  });
   // The map's ACTIVE zone set as zone meta (subscribeActiveZones): the zones come from the set, never the pack.
   let zoneMeta = $state(null);
   const zoneInfo = $derived(zoneOutlines(zoneMeta));
@@ -162,6 +176,7 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
   $effect(() =>
     whileCurrent((isCurrent) => {
       const m = showMap ? map : '';
+      void packTick;
       if (!m) {
         pack = null;
         return;
