@@ -147,6 +147,22 @@ const DENYLIST_EXEMPT = {
       why: 'a SQL keyword the read-only SQL console’s validator rejects (the SQLite identifier `commit`) — SQL text, not git tooling; the console’s own copy is catalog-keyed',
     },
   ],
+  // The development-only SQL macro optimizer's CLI flag names and `--help`
+  // text (`make macroopt`). Never rendered by the app or by an export: it is
+  // developer-facing tooling a user never sees, so it is not user copy and
+  // not sweep scope. "seed" here is the optimizer spec's term (§3 "seed
+  // occurrence") for a parameterized search's starting sequence — not the
+  // product's builtin-seed mechanism the denylist entry exists to protect.
+  'internal/macroopt/run.go': [
+    { text: 'min-seed-tokens', kind: 'dev-tool-cli', why: 'optimizer CLI flag name; dev-only tool, never app-rendered' },
+    { text: 'max-seeds', kind: 'dev-tool-cli', why: 'optimizer CLI flag name; dev-only tool, never app-rendered' },
+    { text: 'max-seed-occurrences', kind: 'dev-tool-cli', why: 'optimizer CLI flag name; dev-only tool, never app-rendered' },
+    { text: 'max-groups-per-seed', kind: 'dev-tool-cli', why: 'optimizer CLI flag name; dev-only tool, never app-rendered' },
+    { text: 'tokens on each side of a seed occurrence the search considers', kind: 'dev-tool-cli', why: 'optimizer --help text; dev-only tool, never app-rendered' },
+    { text: 'maximum parameterized seeds per discovery round', kind: 'dev-tool-cli', why: 'optimizer --help text; dev-only tool, never app-rendered' },
+    { text: 'maximum occurrences considered per seed', kind: 'dev-tool-cli', why: 'optimizer --help text; dev-only tool, never app-rendered' },
+    { text: 'maximum anti-unification groups per seed', kind: 'dev-tool-cli', why: 'optimizer --help text; dev-only tool, never app-rendered' },
+  ],
 };
 
 // Check A exemptions for the PREFIX rule (same shape as DENYLIST_EXEMPT): a
