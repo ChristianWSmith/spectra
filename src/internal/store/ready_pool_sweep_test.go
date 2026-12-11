@@ -2432,6 +2432,140 @@ func TestEveryMatchKeyedReadIsRestrictedToReadyMatches(t *testing.T) {
 	}
 }
 
+// TestCoverageCteUnionArmNeedsEveryArmKeyed pins the union-arm leak in direct
+// form (closeKeyedCoverage's CTE derivation rule): a CTE body with ONE
+// bounded arm beside an unbounded arm must NOT be covered — the rows a CTE
+// yields derive from every match-carrying body read, so one unbounded arm
+// pools every failed match's rows into the output. The CTE's read in the
+// fixture is reached by nothing BUT that derivation (no key-shaped edge
+// touches it), so an existential reading of the rule accepts the leak; the
+// single-arm keyed twin is the over-rejection control and must stay
+// accepted.
+func TestCoverageCteUnionArmNeedsEveryArmKeyed(t *testing.T) {
+	const keyedArmBesideUnboundedArm = `WITH u AS (` +
+		`SELECT ps.match_id AS match_id, ps.damage AS damage FROM player_stats ps` +
+		` WHERE ps.steam_id = :steam_id AND ps.match_id IN (SELECT id FROM matches WHERE status = 'ready')` +
+		` UNION ALL` +
+		` SELECT kt.match_id AS match_id, kt.damage AS damage FROM kill_tags kt WHERE kt.kind = 'trade')` +
+		` SELECT :steam_id AS subject_key, '' AS dim, SUM(u.damage) AS value` +
+		` FROM matches mt, u WHERE mt.status = 'ready'`
+	const singleKeyedArm = `WITH u AS (` +
+		`SELECT ps.match_id AS match_id, ps.damage AS damage FROM player_stats ps` +
+		` WHERE ps.steam_id = :steam_id AND ps.match_id IN (SELECT id FROM matches WHERE status = 'ready'))` +
+		` SELECT :steam_id AS subject_key, '' AS dim, SUM(u.damage) AS value` +
+		` FROM matches mt, u WHERE mt.status = 'ready'`
+
+	cases := []struct {
+		name    string
+		sql     string
+		wantErr bool
+	}{
+		{"one bounded arm beside an unbounded arm", keyedArmBesideUnboundedArm, true},
+		{"the single-arm keyed twin", singleKeyedArm, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			bucket, _, err := classifyPooledSeed(models.MetricRow{
+				Name: "cte_union_arm", Origin: "builtin", Expr: tc.sql, RunExpr: tc.sql,
+			})
+			if bucket != "checked" {
+				t.Errorf("bucket %q, want checked:\n%s", bucket, tc.sql)
+			}
+			if tc.wantErr && err == nil {
+				t.Errorf("the sweep covered a CTE whose body has an unbounded arm:\n%s", tc.sql)
+			}
+			if !tc.wantErr && err != nil {
+				t.Errorf("the sweep rejected a CTE whose every body arm is keyed: %v:\n%s", err, tc.sql)
+			}
+		})
+	}
+}
+
+// TestCoverageMembershipSeedNeedsInAndMatchCarryingSubquery pins the membership
+// half of closeKeyedCoverage's documented leak-preventions: `match_id NOT
+// IN (…)` never matches the seed pattern (an inverted predicate restricts
+// the read to every match OUTSIDE the subquery, not to the subquery's
+// matches), and a subquery with no match-carrying read yields no seed at
+// all. The `IN` twin over a covered subquery is the over-rejection control:
+// it must stay accepted. Both refusals run behind a ready-filtered matches
+// read, so the predicate check passes and the verdict comes from the
+// membership rule itself.
+func TestCoverageMembershipSeedNeedsInAndMatchCarryingSubquery(t *testing.T) {
+	const skeleton = `SELECT :steam_id AS subject_key, '' AS dim, COUNT(*) AS value` +
+		` FROM events e, matches mt WHERE mt.status = 'ready' AND `
+	const notInMembership = skeleton + `e.match_id NOT IN (SELECT id FROM matches WHERE status = 'ready')`
+	const inWithoutMatchCarryingRead = skeleton + `e.match_id IN (SELECT name FROM weapons)`
+	const inWithCoveredSubquery = skeleton + `e.match_id IN (SELECT id FROM matches WHERE status = 'ready')`
+
+	cases := []struct {
+		name    string
+		sql     string
+		wantErr bool
+	}{
+		{"NOT IN does not count as membership", notInMembership, true},
+		{"a subquery with no match-carrying read covers nothing", inWithoutMatchCarryingRead, true},
+		{"IN over a covered subquery covers the read", inWithCoveredSubquery, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			bucket, _, err := classifyPooledSeed(models.MetricRow{
+				Name: "membership_seed", Origin: "builtin", Expr: tc.sql, RunExpr: tc.sql,
+			})
+			if bucket != "checked" {
+				t.Errorf("bucket %q, want checked:\n%s", bucket, tc.sql)
+			}
+			if tc.wantErr && err == nil {
+				t.Errorf("the sweep grew a membership seed the pattern must not match:\n%s", tc.sql)
+			}
+			if !tc.wantErr && err != nil {
+				t.Errorf("the sweep rejected an IN membership seed over a covered subquery: %v:\n%s", err, tc.sql)
+			}
+		})
+	}
+}
+
+// TestCteCoverageGrowsOnlyFromSeeds pins the fixpoint's seed rule
+// (closeKeyedCoverage's reverse CTE derivation): two unrestricted CTEs
+// correlated to each other cannot cover each other — every derivation grows
+// from a seed (a ready-filtered read, a fold, a membership subquery), and a
+// key-shaped correlation between two uncovered reads restricts nothing. The
+// seeded twin, where one CTE correlates onto the ready-filtered matches
+// read and the other follows from it, is the over-rejection control: it
+// must stay accepted.
+func TestCteCoverageGrowsOnlyFromSeeds(t *testing.T) {
+	const ctes = `WITH a AS (SELECT kt.match_id AS mid, kt.kind AS kind FROM kill_tags kt WHERE kt.kind = 'trade'),` +
+		` b AS (SELECT ps.match_id AS match_id, ps.damage AS damage FROM player_stats ps WHERE ps.steam_id = :steam_id)` +
+		` SELECT :steam_id AS subject_key, '' AS dim, SUM(b.damage) AS value` +
+		` FROM matches mt, a, b WHERE mt.status = 'ready' AND `
+	const twoUnseededCtes = ctes + `a.mid = b.match_id`
+	const oneSeededCte = ctes + `a.mid = mt.id AND b.match_id = a.mid`
+
+	cases := []struct {
+		name    string
+		sql     string
+		wantErr bool
+	}{
+		{"two unseeded CTEs correlated only to each other", twoUnseededCtes, true},
+		{"one CTE seeded from the ready-filtered read", oneSeededCte, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			bucket, _, err := classifyPooledSeed(models.MetricRow{
+				Name: "cte_seed_bootstrap", Origin: "builtin", Expr: tc.sql, RunExpr: tc.sql,
+			})
+			if bucket != "checked" {
+				t.Errorf("bucket %q, want checked:\n%s", bucket, tc.sql)
+			}
+			if tc.wantErr && err == nil {
+				t.Errorf("the fixpoint covered two CTEs that grew from no seed:\n%s", tc.sql)
+			}
+			if !tc.wantErr && err != nil {
+				t.Errorf("the sweep rejected a CTE chain seeded from a ready-filtered read: %v:\n%s", err, tc.sql)
+			}
+		})
+	}
+}
+
 // TestCoverageEdgesNeedAConjunctivePosition pins the clause-context rule:
 // an equality grows coverage only from a conjunctive WHERE/ON/HAVING
 // position — a SELECT-list equality and an OR-branch equality share values

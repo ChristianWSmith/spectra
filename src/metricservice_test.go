@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ChristianWSmith/spectra/internal/metrics"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
@@ -61,6 +62,107 @@ func TestSaveMetricScopeFromBinds(t *testing.T) {
 	ok, ee, err := svc.ValidateExpr("SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE match_id = :match_id")
 	if err != nil || !ok || ee.Message != "" {
 		t.Errorf("ValidateExpr = (%v, %+v, %v), want ok", ok, ee, err)
+	}
+}
+
+// TestValidateExprAndPreviewRunTheSaveGate pins the "one gate" claim on the
+// REFUSAL half (TestSaveMetricScopeFromBinds pins the accept half):
+// ValidateExpr reports a statement reading a non-allowlisted table with the
+// save gate's OWN message and position — not a paraphrase — and
+// PreviewMetric runs that same gate first, returning the gate's refusal for
+// the same bad input and the save-first error for a good statement that has
+// nothing saved behind it.
+func TestValidateExprAndPreviewRunTheSaveGate(t *testing.T) {
+	// File-backed: PreviewMetric runs on the read-only session, which
+	// requires a file-backed database.
+	st, err := store.Open(filepath.Join(t.TempDir(), "gate-refusal.db"))
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	svc := &MetricsService{st: st}
+
+	const bad = "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM jobs"
+	const good = "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE :steam_id <> ''"
+
+	// The gate's own verdict, read directly: the service must return THIS
+	// refusal, so the assertion compares against the gate rather than a
+	// second copy of its wording.
+	_, perr, gerr := metrics.CheckRawSave(st, bad)
+	if gerr != nil || perr == nil {
+		t.Fatalf("CheckRawSave(bad) = (%v, %v); want a positioned refusal", gerr, perr)
+	}
+
+	ok, ee, err := svc.ValidateExpr(bad)
+	if err != nil {
+		t.Fatalf("ValidateExpr(bad): %v", err)
+	}
+	if ok {
+		t.Errorf("ValidateExpr accepted a statement reading a non-allowlisted table: %s", bad)
+	}
+	if ee.Message != perr.Message || ee.Pos != perr.Pos {
+		t.Errorf("ValidateExpr refusal = %+v, want the gate's own %+v", ee, *perr)
+	}
+
+	// PreviewMetric runs the same gate first: the identical input reports
+	// the gate's refusal, wrapped in the service's error text.
+	if _, err := svc.PreviewMetric(0, bad, 10); err == nil || err.Error() != "invalid metric expression: "+perr.Message {
+		t.Errorf("PreviewMetric(bad) = %v, want %q", err, "invalid metric expression: "+perr.Message)
+	}
+
+	// A good statement with nothing saved behind it: the save-first error,
+	// exact text.
+	if _, err := svc.PreviewMetric(0, good, 10); err == nil ||
+		err.Error() != "previewing raw SQL isn't available yet; save the metric and its values appear once it has run" {
+		t.Errorf("PreviewMetric(good, unsaved) = %v, want the save-first error", err)
+	}
+}
+
+// TestSaveMetricStoresBothMacroAndExpandedForms pins the save path's
+// two-form contract (saveMetric: "Both forms are stored: Expr (the macro
+// form the editor shows) and RunExpr (the expanded statement that runs)"):
+// a user statement carrying a documented macro saves with Expr still
+// holding the macro text and RunExpr fully expanded — the row read back
+// from the store carries both, and no {{…}} survives into the form every
+// read and dependency uses.
+func TestSaveMetricStoresBothMacroAndExpandedForms(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "macro-expansion.db"))
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	svc := &MetricsService{st: st}
+
+	const macroExpr = "SELECT ps.steam_id AS subject_key, '' AS dim, COUNT(*) AS value" +
+		" FROM player_stats ps WHERE ps.steam_id = :steam_id AND {{HUMAN:ps.steam_id}}"
+	saved, err := svc.SaveMetric(models.MetricRow{
+		Name: "macro_roundtrip", Title: "Macro roundtrip", Expr: macroExpr, Format: "int", Origin: "user",
+	})
+	if err != nil {
+		t.Fatalf("SaveMetric: %v", err)
+	}
+	if !strings.Contains(saved.Expr, "{{HUMAN:") {
+		t.Errorf("saved.Expr = %q, want the macro form the editor shows", saved.Expr)
+	}
+	if strings.Contains(saved.RunExpr, "{{") {
+		t.Errorf("saved.RunExpr still carries a macro: %q", saved.RunExpr)
+	}
+	// The expansion is the humans-only guard the HUMAN macro writes, so the
+	// run form must hold real SQL — not merely a macro-free copy.
+	if !strings.Contains(saved.RunExpr, "is_bot_key") {
+		t.Errorf("saved.RunExpr = %q, want the HUMAN macro's expansion", saved.RunExpr)
+	}
+
+	// Read the row back: both forms are what the store persisted.
+	row, err := st.GetMetric(saved.ID)
+	if err != nil {
+		t.Fatalf("GetMetric: %v", err)
+	}
+	if row.Expr != macroExpr {
+		t.Errorf("stored Expr = %q, want the macro form %q", row.Expr, macroExpr)
+	}
+	if strings.Contains(row.RunExpr, "{{") || !strings.Contains(row.RunExpr, "is_bot_key") {
+		t.Errorf("stored RunExpr = %q, want the expanded statement", row.RunExpr)
 	}
 }
 
