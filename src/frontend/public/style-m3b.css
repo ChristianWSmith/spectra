@@ -1069,7 +1069,7 @@ label.filt-lab {
 }
 
 /* The icons row: the current minimum loadout's equipment silhouettes in
-   the shared two-line gear list (.econ-gear-list / .econ-gear-line in
+   the shared two-line gear list (.gear-list / .gear-line in
    style.css — ONE spelling with the Economy gear table); a missing icon
    falls back to its name as text. The min-height keeps the empty note
    from collapsing the card. */

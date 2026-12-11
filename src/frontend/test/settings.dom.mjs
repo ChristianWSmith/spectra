@@ -2111,7 +2111,7 @@ console.log('N2b. stored loadouts shuffled: the cards draw primary, secondary, a
   // line with nothing on it is not drawn — T Force has nothing under its armour, so
   // it draws ONE line. The CT card is not mirrored (a card is a definition, not a
   // table half), and an item's icon and its ×N badge ride the same line together.
-  const linesOf = (c) => [...c.querySelectorAll('.lo-icons .econ-gear-line')];
+  const linesOf = (c) => [...c.querySelectorAll('.lo-icons .gear-line')];
   const idsIn = (line) => [...line.querySelectorAll('.lo-ico')].map((e) => e.getAttribute('title'));
   check(
     'N2b: a loadout draws two lines — guns and armour first, kit/Zeus/grenades under them',
@@ -2135,7 +2135,7 @@ console.log('N2b. stored loadouts shuffled: the cards draw primary, secondary, a
   check(
     'N2b: every icon sits in one item with its ×N badge (icon and count never split across lines)',
     [...t3.querySelectorAll('.lo-icons .lo-ico')].every(
-      (ico) => ico.closest('.econ-gear-item') && ico.closest('.econ-gear-line'),
+      (ico) => ico.closest('.gear-item') && ico.closest('.gear-line'),
     ),
   );
   RULES.loadouts = wasLoadouts;
@@ -2168,15 +2168,15 @@ console.log('N2c. the cards’ gear lines: the two-line layout spelled ONCE, the
     const close = src.indexOf('}', open);
     return close < 0 ? null : src.slice(open + 1, close);
   };
-  const holders = Object.keys(css).filter((f) => /\.econ-gear-list\s*\{/.test(css[f]));
+  const holders = Object.keys(css).filter((f) => /\.gear-list\s*\{/.test(css[f]));
   check(
     'the two-line layout rule is declared in exactly ONE file — the shared style.css',
     holders.length === 1 && holders[0] === 'public/style.css',
     JSON.stringify(holders),
   );
-  const list = ruleBody(css['public/style.css'], '.econ-gear-list {');
-  const line = ruleBody(css['public/style.css'], '.econ-gear-line {');
-  const item = ruleBody(css['public/style.css'], '.econ-gear-item {');
+  const list = ruleBody(css['public/style.css'], '.gear-list {');
+  const line = ruleBody(css['public/style.css'], '.gear-line {');
+  const item = ruleBody(css['public/style.css'], '.gear-item {');
   check(
     'the shared layout is one column of wrapping rows of unbreakable items',
     /flex-direction:\s*column/.test(list || '') &&
