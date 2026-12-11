@@ -1,7 +1,10 @@
 <script>
-  // The second-level tab bar (owner ruling R-SUB): a tab strip inside a top-level tab that holds
-  // more panels than its limit. It shows the same tab look as the top bar, so it reads as the
-  // level below it. `items` is [{id, label}], `selected` the id shown, `onselect(id)` the change.
+  // SubTabs (owner ruling R-SUB, restated by the owner 2026-12-11): the strip for a view's
+  // high-level tabs within a top-level view — Match's sections, the profile's panels, the map
+  // panel's tabs. It shows the same tab look as the top bar, so it reads as the level below it.
+  // A top-level view's OWN primary strip is deliberately NOT this component: it is the plain
+  // `tab` element (`div.tabs[role=tablist]` — see PlayerProfile and AnalysisPrimitives).
+  // `items` is [{id, label}], `selected` the id shown, `onselect(id)` the change.
   // `label` names the strip for screen readers. Keyboard: the arrow keys move between the tabs
   // (roving tabindex), as the top bar does. The bar holds no state: the caller keeps the selection.
   let { items = [], selected = null, label = '', onselect = () => {} } = $props();
