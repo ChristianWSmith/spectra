@@ -75,8 +75,8 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list builtins: %v", err)
 	}
-	if len(res.Rows) != 417 {
-		t.Fatalf("builtins = %d, want 417", len(res.Rows))
+	if len(res.Rows) != 447 {
+		t.Fatalf("builtins = %d, want 447", len(res.Rows))
 	}
 	scopes := map[string]int{}
 	// A seed over an EMPTY primary or an empty corpus table honestly
@@ -144,6 +144,22 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 		"map_zone_he_det": true, "map_zone_flash_thrown": true, "map_zone_flash_det": true,
 		"map_zone_smoke_thrown": true, "map_zone_smoke_det": true, "map_zone_molotov_thrown": true,
 		"map_zone_molotov_det": true, "map_zone_decoy_thrown": true, "map_zone_decoy_det": true,
+		// The all-players zone statistics (Match + Maps) fold the same linkage
+		// population the per-player seeds read, so the corpus's absent linkages
+		// leave them with no rows too. Profile never got an all-players family —
+		// career_zone_* is already single-subject.
+		"match_zone_all_presence": true, "match_zone_all_kills": true, "match_zone_all_deaths": true,
+		"match_zone_all_damage": true, "match_zone_all_kd": true, "match_zone_all_he_thrown": true,
+		"match_zone_all_he_det": true, "match_zone_all_flash_thrown": true, "match_zone_all_flash_det": true,
+		"match_zone_all_smoke_thrown": true, "match_zone_all_smoke_det": true,
+		"match_zone_all_molotov_thrown": true, "match_zone_all_molotov_det": true,
+		"match_zone_all_decoy_thrown": true, "match_zone_all_decoy_det": true,
+		"map_zone_all_presence": true, "map_zone_all_kills": true, "map_zone_all_deaths": true,
+		"map_zone_all_damage": true, "map_zone_all_kd": true, "map_zone_all_he_thrown": true,
+		"map_zone_all_he_det": true, "map_zone_all_flash_thrown": true, "map_zone_all_flash_det": true,
+		"map_zone_all_smoke_thrown": true, "map_zone_all_smoke_det": true,
+		"map_zone_all_molotov_thrown": true, "map_zone_all_molotov_det": true,
+		"map_zone_all_decoy_thrown": true, "map_zone_all_decoy_det": true,
 	}
 	for _, r := range res.Rows {
 		name, expr := r[0].(string), r[1].(string)
@@ -218,8 +234,9 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 	// map_xvy_win_pct): map scope, 371 builtins before defuse (372 after).
 	// 2026-12-09: + map_bomb_defuse_pct (the ninth map statistic): map scope, 372 builtins in all.
 	// 2026-12-10: + the 45 zone statistics (15 heatmap kinds x match, career and map scope).
-	if scopes["match"] != 228 || scopes["profile"] != 137 || scopes["map"] != 25 {
-		t.Errorf("scope split = %d match / %d profile / %d map, want 228 / 137 / 25", scopes["match"], scopes["profile"], scopes["map"])
+	// + the 30 all-players zone statistics (15 heatmap kinds x match and map scope).
+	if scopes["match"] != 243 || scopes["profile"] != 137 || scopes["map"] != 40 {
+		t.Errorf("scope split = %d match / %d profile / %d map, want 243 / 137 / 40", scopes["match"], scopes["profile"], scopes["map"])
 	}
 }
 

@@ -107,12 +107,16 @@ func TestZoneSetWriteMarksZonePoolsBehind(t *testing.T) {
 
 	seedCareerFresh(t, s, "career_zone_kills", "100", live)
 	seedMapFresh(t, s, "map_zone_kills", "de_mirage", live)
+	seedMapFresh(t, s, "map_zone_all_kills", "de_mirage", live)
 	seedCareerFresh(t, s, "career_kills", "100", live)
 	if n := careerFreshRows(t, s, "career_zone_kills", "100", live); n == 0 {
 		t.Fatal("the career zone pool is not fresh before the write")
 	}
 	if n := mapFreshRows(t, s, "map_zone_kills", "de_mirage", live); n == 0 {
 		t.Fatal("the map zone pool is not fresh before the write")
+	}
+	if n := mapFreshRows(t, s, "map_zone_all_kills", "de_mirage", live); n == 0 {
+		t.Fatal("the all-players map zone pool is not fresh before the write")
 	}
 
 	selectZoneSet(t, s, "de_mirage", "pools", "P")
@@ -122,6 +126,9 @@ func TestZoneSetWriteMarksZonePoolsBehind(t *testing.T) {
 	}
 	if n := mapFreshRows(t, s, "map_zone_kills", "de_mirage", live); n != 0 {
 		t.Errorf("map zone pool after a zone-set write = %d fresh rows, want 0 (behind)", n)
+	}
+	if n := mapFreshRows(t, s, "map_zone_all_kills", "de_mirage", live); n != 0 {
+		t.Errorf("all-players map zone pool after a zone-set write = %d fresh rows, want 0 (behind)", n)
 	}
 	if n := careerFreshRows(t, s, "career_kills", "100", live); n == 0 {
 		t.Errorf("a pool that reads no zone table went behind: %d fresh rows", n)
@@ -147,11 +154,15 @@ func TestZonePoolMetricsDependOnMatchZoneMetrics(t *testing.T) {
 	for _, k := range kinds {
 		want["career_zone_"+k] = []string{"match_zone_" + k}
 		want["map_zone_"+k] = []string{"match_zone_" + k}
+		// The all-players map pools fold their OWN match-grain twins: the
+		// subject already left the match rows, so the map pool only sums them.
+		want["map_zone_all_"+k] = []string{"match_zone_all_" + k}
 	}
 	want["career_zone_kd"] = []string{"match_zone_kills", "match_zone_deaths"}
 	want["map_zone_kd"] = []string{"match_zone_kills", "match_zone_deaths"}
-	if len(want) != 30 {
-		t.Fatalf("the pool list holds %d metrics, want 30", len(want))
+	want["map_zone_all_kd"] = []string{"match_zone_all_kills", "match_zone_all_deaths"}
+	if len(want) != 45 {
+		t.Fatalf("the pool list holds %d metrics, want 45", len(want))
 	}
 
 	rows, err := s.db.Query(`SELECT m.name, IFNULL(d.dep_name, '') FROM metrics m

@@ -589,6 +589,66 @@
       "expr": "WITH ms AS (SELECT id AS match_id FROM matches WHERE status = 'ready' AND map = :map_name), {{ALIVE_SET:ms}}, rw AS (SELECT r.match_id AS match_id, r.number AS round, r.winner AS winner FROM rounds AS r JOIN ms ON ms.match_id = r.match_id WHERE r.winner IN ('ct', 't')), ros AS (SELECT rps.match_id AS match_id, rps.round AS round, rps.side AS side, COUNT(*) AS n FROM round_player_sides AS rps JOIN rw ON rw.match_id = rps.match_id AND rw.round = rps.round WHERE rps.side IN ('ct', 't') GROUP BY rps.match_id, rps.round, rps.side), st AS (SELECT ros.match_id AS match_id, ros.round AS round, SUM(CASE WHEN ros.side = 'ct' THEN ros.n ELSE 0 END) AS ct_n, SUM(CASE WHEN ros.side = 't' THEN ros.n ELSE 0 END) AS t_n FROM ros GROUP BY ros.match_id, ros.round), tk AS (SELECT cnt.match_id AS match_id, cnt.round AS round, cnt.tick AS tick, MAX(CASE WHEN cnt.side = 'ct' THEN cnt.n END) AS ct_n, MAX(CASE WHEN cnt.side = 't' THEN cnt.n END) AS t_n FROM cnt JOIN rw ON rw.match_id = cnt.match_id AND rw.round = cnt.round GROUP BY cnt.match_id, cnt.round, cnt.tick), reach AS (SELECT match_id, round, ct_n, t_n FROM st UNION SELECT match_id, round, ct_n, t_n FROM tk), per AS (SELECT 'ct' AS side, reach.ct_n AS own, reach.t_n AS other, CASE WHEN rw.winner = 'ct' THEN 1 ELSE 0 END AS won FROM reach JOIN rw ON rw.match_id = reach.match_id AND rw.round = reach.round UNION ALL SELECT 't' AS side, reach.t_n AS own, reach.ct_n AS other, CASE WHEN rw.winner = 't' THEN 1 ELSE 0 END AS won FROM reach JOIN rw ON rw.match_id = reach.match_id AND rw.round = reach.round) SELECT per.side AS subject_key, CAST(per.own AS TEXT) || 'v' || CAST(per.other AS TEXT) AS dim, 1.0 * SUM(per.won) / COUNT(*) AS value, COUNT(*) AS rounds FROM per GROUP BY per.side, per.own, per.other"
     },
     {
+      "name": "map_zone_all_damage",
+      "expr": "{{MAP_DIM_SUM:match_zone_all_damage}}"
+    },
+    {
+      "name": "map_zone_all_deaths",
+      "expr": "{{MAP_DIM_SUM:match_zone_all_deaths}}"
+    },
+    {
+      "name": "map_zone_all_decoy_det",
+      "expr": "{{MAP_DIM_SUM:match_zone_all_decoy_det}}"
+    },
+    {
+      "name": "map_zone_all_decoy_thrown",
+      "expr": "{{MAP_DIM_SUM:match_zone_all_decoy_thrown}}"
+    },
+    {
+      "name": "map_zone_all_flash_det",
+      "expr": "{{MAP_DIM_SUM:match_zone_all_flash_det}}"
+    },
+    {
+      "name": "map_zone_all_flash_thrown",
+      "expr": "{{MAP_DIM_SUM:match_zone_all_flash_thrown}}"
+    },
+    {
+      "name": "map_zone_all_he_det",
+      "expr": "{{MAP_DIM_SUM:match_zone_all_he_det}}"
+    },
+    {
+      "name": "map_zone_all_he_thrown",
+      "expr": "{{MAP_DIM_SUM:match_zone_all_he_thrown}}"
+    },
+    {
+      "name": "map_zone_all_kd",
+      "expr": "WITH k AS ({{MAP_DIM_SUM:match_zone_all_kills}}), d AS ({{MAP_DIM_SUM:match_zone_all_deaths}}) {{KD_FOLD}}"
+    },
+    {
+      "name": "map_zone_all_kills",
+      "expr": "{{MAP_DIM_SUM:match_zone_all_kills}}"
+    },
+    {
+      "name": "map_zone_all_molotov_det",
+      "expr": "{{MAP_DIM_SUM:match_zone_all_molotov_det}}"
+    },
+    {
+      "name": "map_zone_all_molotov_thrown",
+      "expr": "{{MAP_DIM_SUM:match_zone_all_molotov_thrown}}"
+    },
+    {
+      "name": "map_zone_all_presence",
+      "expr": "{{MAP_DIM_SUM:match_zone_all_presence}}"
+    },
+    {
+      "name": "map_zone_all_smoke_det",
+      "expr": "{{MAP_DIM_SUM:match_zone_all_smoke_det}}"
+    },
+    {
+      "name": "map_zone_all_smoke_thrown",
+      "expr": "{{MAP_DIM_SUM:match_zone_all_smoke_thrown}}"
+    },
+    {
       "name": "map_zone_damage",
       "expr": "{{MAP_DIM_SUM:match_zone_damage}}"
     },
@@ -1301,6 +1361,66 @@
       "expr": "SELECT ps.steam_id AS subject_key, '' AS dim, ps.won AS value FROM player_stats ps WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}"
     },
     {
+      "name": "match_zone_all_damage",
+      "expr": "{{ZONE_TOTAL:damage}}"
+    },
+    {
+      "name": "match_zone_all_deaths",
+      "expr": "{{ZONE_TOTAL:deaths}}"
+    },
+    {
+      "name": "match_zone_all_decoy_det",
+      "expr": "{{ZONE_TOTAL:decoy_det}}"
+    },
+    {
+      "name": "match_zone_all_decoy_thrown",
+      "expr": "{{ZONE_TOTAL:decoy_thrown}}"
+    },
+    {
+      "name": "match_zone_all_flash_det",
+      "expr": "{{ZONE_TOTAL:flash_det}}"
+    },
+    {
+      "name": "match_zone_all_flash_thrown",
+      "expr": "{{ZONE_TOTAL:flash_thrown}}"
+    },
+    {
+      "name": "match_zone_all_he_det",
+      "expr": "{{ZONE_TOTAL:he_det}}"
+    },
+    {
+      "name": "match_zone_all_he_thrown",
+      "expr": "{{ZONE_TOTAL:he_thrown}}"
+    },
+    {
+      "name": "match_zone_all_kd",
+      "expr": "WITH k AS ({{ZONE_TOTAL:kills}}), d AS ({{ZONE_TOTAL:deaths}}) {{KD_FOLD}}"
+    },
+    {
+      "name": "match_zone_all_kills",
+      "expr": "{{ZONE_TOTAL:kills}}"
+    },
+    {
+      "name": "match_zone_all_molotov_det",
+      "expr": "{{ZONE_TOTAL:molotov_det}}"
+    },
+    {
+      "name": "match_zone_all_molotov_thrown",
+      "expr": "{{ZONE_TOTAL:molotov_thrown}}"
+    },
+    {
+      "name": "match_zone_all_presence",
+      "expr": "{{ZONE_TOTAL:presence}}"
+    },
+    {
+      "name": "match_zone_all_smoke_det",
+      "expr": "{{ZONE_TOTAL:smoke_det}}"
+    },
+    {
+      "name": "match_zone_all_smoke_thrown",
+      "expr": "{{ZONE_TOTAL:smoke_thrown}}"
+    },
+    {
       "name": "match_zone_damage",
       "expr": "{{ZONE_COUNT:damage}}"
     },
@@ -2001,6 +2121,10 @@
     {
       "name": "ZONE_COUNT",
       "definition": "SELECT e.victim AS subject_key, m.map || '|' || CAST(ez.zone_key AS TEXT) AS dim, COUNT(*) AS value FROM event_zones AS ez JOIN events AS e ON e.match_id = ez.match_id AND e.seq = ez.seq JOIN matches AS m ON m.id = ez.match_id WHERE ez.match_id = :match_id AND ez.src = 'event' AND ez.role = 'victim' AND e.kind = 'damage' AND ez.zone_key IS NOT NULL AND e.victim \u003c\u003e '' AND NOT is_bot_key(e.victim) GROUP BY e.victim, m.map || '|' || CAST(ez.zone_key AS TEXT)"
+    },
+    {
+      "name": "ZONE_TOTAL",
+      "definition": "SELECT '' AS subject_key, m.map || '|' || CAST(ez.zone_key AS TEXT) AS dim, COUNT(*) AS value FROM event_zones AS ez JOIN events AS e ON e.match_id = ez.match_id AND e.seq = ez.seq JOIN matches AS m ON m.id = ez.match_id WHERE ez.match_id = :match_id AND ez.src = 'event' AND ez.role = 'victim' AND e.kind = 'damage' AND ez.zone_key IS NOT NULL AND e.victim \u003c\u003e '' AND NOT is_bot_key(e.victim) GROUP BY m.map || '|' || CAST(ez.zone_key AS TEXT)"
     },
     {
       "name": "ZSCORE",
