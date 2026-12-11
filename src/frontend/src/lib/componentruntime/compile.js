@@ -390,6 +390,7 @@ export const BUILTIN_HELPERS = Object.freeze({
     throwKey: 'the join key of a throw row and a utility row: tick, thrower and kind',
     utilKindOfWeapon: 'the utility kind a grenade weapon name pairs as',
     HeatmapCard: 'the heatmap card: controls, zone table, radar and region drill (a component)',
+    ZonesRadar: 'the Zones radar: the active zone set drawn over the map pack, each zone filled at its figure and labelled with its name and figure, plus its floor selector and text list (a component)',
     EChart: 'a chart over ECharts (a component)',
     RoundStrip: 'the round progression strip, one cell per round (a component)',
     SubTabs: 'the second-level tab bar of a view: its items, the selected id and onselect (a component)',

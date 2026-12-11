@@ -1,20 +1,23 @@
 <script>
   // The Positioning tab's Zones panel (profile-zones): the player's CAREER zones as the
-  // subject — one row per zone of one map, one value column for this player, holding the
-  // stored career zone metric for the chosen kind (career_zone_<kind>).
+  // subject — one map's active zone set drawn on a radar (ZonesRadar), each zone carrying
+  // this player's stored career zone figure for the chosen kind (career_zone_<kind>).
   //
   // A career zone value's dim is "<map>|<zone_key>", so a value names the map it pooled
   // over: the panel reads the career rows and shows ONE map's zones, picked with the same
-  // map control the career heatmap uses (the profile scope does not reach either). Rows of
-  // another map are simply never looked up — the cell key carries this map's prefix.
+  // map control the career heatmap uses (the profile scope does not reach either). Zones of
+  // another map are simply never looked up — the cell key carries this map's prefix. The
+  // metric is single-subject (this player), so there is no player selector and no
+  // aggregate to read.
   //
-  // The controls mirror the heatmap's kind selector; the metrics pool a whole career, so
-  // there is no round or side filter the data could honour.
+  // The controls mirror the heatmap's kind selector; ZonesRadar carries the floor selector;
+  // the metrics pool a whole career, so there is no round or side filter the data could
+  // honour.
   import {
-    S, DASH, DataTable, MetricTd, PENDING_UNIT,
+    S, PENDING_UNIT,
     HEAT_CORE_KINDS, HEAT_GRENADE_THROW_KINDS, HEAT_GRENADE_DET_KINDS, heatKindLabel,
-    dimPres, readDimUnitAsReady, metricCatalog, metricHeader, fmtMetric, settledValue, errText,
-    progressive, whileCurrent, onceReporter, subscribeActiveZones, zoneEpoch,
+    readDimUnitAsReady, metricCatalog, settledValue, errText,
+    progressive, whileCurrent, onceReporter, subscribeActiveZones, zoneEpoch, ZonesRadar,
   } from 'spectra/helpers';
 
   let { spectra, context } = $props();
@@ -28,14 +31,16 @@
   ];
 
   // The controls: the zone kind, and the map whose zones show ('all' = none picked, so
-  // the table waits: a career value cannot be shown without the map its key names).
+  // the panel waits: a career value cannot be shown without the map its key names).
   let kind = $state('presence');
   let mapPick = $state('all');
   const map = $derived(mapPick === 'all' ? '' : mapPick);
   const metricName = $derived(`career_zone_${kind}`);
+  // The floor pick's viewstate key (ZonesRadar): this player's own record.
+  const registryKey = $derived(steamId ? `profile-zones-${steamId}` : '');
 
-  // The map names the picker lists (the career heatmap's own list source), the metric
-  // catalog (the value format and the column's label) and the read values.
+  // The map names the picker lists (the career heatmap's own list source) and the metric
+  // catalog (the value format of the chosen metric).
   let maps = $state([]);
   let catalog = $state(new Map());
   $effect(() =>
@@ -81,10 +86,10 @@
     }),
   );
 
-  // The picked map's active zone set: the rows of the table. SUBSCRIBED (subscribeActiveZones),
-  // never one-shot: a zone-set write that lands while this panel is mounted re-reads the set,
-  // because a row's key is its POSITION in the set — labels and values move together, or one
-  // set's names land on another set's numbers.
+  // The picked map's active zone set: the zones of the radar. SUBSCRIBED
+  // (subscribeActiveZones), never one-shot: a zone-set write that lands while this panel is
+  // mounted re-reads the set, because a zone's key is its POSITION in the set — labels and
+  // values move together, or one set's names land on another set's numbers.
   let zoneMeta = $state(null);
   // labelsEpoch: the zoneEpoch() the delivered zoneMeta is current for; labelsStale gates the
   // values read above — true only while a write has moved the epoch past the last delivery and
@@ -106,17 +111,13 @@
   });
 
   const format = $derived((catalog.get(metricName) || {}).format || 'int');
-  const fmt = (v) => fmtMetric(v, format);
-  const columnLabel = $derived(metricHeader(catalog.get(metricName), metricName));
 
-  // One row per zone of the set, in the set's own order: zone_key is the zone's POSITION
-  // in it, so the row's index is its key. The cell key carries the picked map's prefix.
+  // One zone per entry of the set, in the set's own order: zone_key is the zone's POSITION
+  // in it, so the entry's index is its key. The figure's key carries the picked map's prefix.
   const zoneRows = $derived.by(() => {
     const places = zoneMeta && Array.isArray(zoneMeta.places) ? zoneMeta.places : [];
     return places.map((p, i) => ({ key: i, label: (p && (p.label || p.name)) || '' }));
   });
-  const cell = (row) => dimPres(unit, steamId, `${map}|${row.key}`);
-  const zoneName = (row) => row.label || DASH;
 </script>
 
 <div class="prof-zones">
@@ -149,21 +150,6 @@
   {:else if zoneRows.length === 0}
     <p class="muted">{S.fill(S.heatmaps.zoneSetMissing, { map })}</p>
   {:else}
-    <DataTable wrapClass="zone-wrap">
-      {#snippet thead()}
-        <tr>
-          <th scope="col">{S.heatmaps.zoneCol}</th>
-          <th scope="col" class="num">{columnLabel}</th>
-        </tr>
-      {/snippet}
-      {#snippet tbody()}
-        {#each zoneRows as row (row.key)}
-          <tr>
-            <td>{zoneName(row)}</td>
-            <MetricTd pres={cell(row)} format={fmt} />
-          </tr>
-        {/each}
-      {/snippet}
-    </DataTable>
+    <ZonesRadar {map} {zoneMeta} {unit} subject={steamId} {kind} {format} {registryKey} />
   {/if}
 </div>

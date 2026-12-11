@@ -308,10 +308,11 @@ The Positioning tab has two sub-tabs: **Heatmaps** and **Zones**.
   players, the weapon or grenade with its throw details, where it happened and its zone. Presence has no events, so it
   cannot be listed. The table pages through the selection and says how many rows it holds in all.
 
-**Zones** makes the zones themselves the rows. Each row is a zone of the map's zone set, each column a player, and
-each cell that player's zone figure for the chosen **Kind** — the same kinds the heatmap offers, below. Pick a
-**Player** to show a single player, or leave it on all players for a column each. A zone with no figure shows a
-dash, and the figures are whole-match: there is no round range to pick here.
+**Zones** draws the map's zones on a radar, like the heatmap does, each zone coloured by its figure for the chosen
+**Kind** — the same kinds the heatmap offers, below — and labelled with its name and that figure. Pick a **Player**
+for that player's own figure, or leave it on **All players** for the match's total across every player. A zone with
+no figure is outlined only and labelled with a dash, and the figures are whole-match: there is no round range to
+pick here. On a multi-floor map a **Floor** selector picks which floors' zones are drawn.
 
 The kinds are grouped as:
 
@@ -482,10 +483,11 @@ lists the events inside that region across the player's matches on the map, in a
 heatmap's selection list: a **Replay** button per row, the match as the two teams and their score, the round, the
 event, and its place and zone. The list pages through the selection and says how many rows it holds in all.
 
-**Zones** makes the zones themselves the rows: one row per zone of the map's zone set, with the player's own career
-figure for the chosen **Kind** — the same kinds the heatmap offers. It takes the same map control, because a career
-zone figure belongs to the map it was recorded on, and it waits until a map is picked. A zone with no figure shows
-a dash.
+**Zones** draws the map's zones on a radar, each zone coloured by the player's own career figure for the chosen
+**Kind** — the same kinds the heatmap offers — and labelled with its name and that figure. It takes the same map
+control, because a career zone figure belongs to the map it was recorded on, and it waits until a map is picked. A
+zone with no figure is outlined only and labelled with a dash. On a multi-floor map a **Floor** selector picks
+which floors' zones are drawn.
 
 # Combat
 
@@ -559,8 +561,10 @@ match shows: a **Replay** button per row, the match as the two teams and their s
 weapon or grenade, the place and its zone. The list pages through the selection and says how many rows it holds in
 all.
 
-**Zones** makes the zones themselves the rows: one row per zone of the map's zone set, with a column for each player
-who has a figure for the chosen **Kind** — the same kinds the heatmap offers. A zone with no figure shows a dash.
+**Zones** draws the map's zones on a radar, each zone coloured by its figure pooled over the map's matches and every
+player for the chosen **Kind** — the same kinds the heatmap offers — and labelled with its name and that figure. A
+zone with no figure is outlined only and labelled with a dash. On a multi-floor map a **Floor** selector picks which
+floors' zones are drawn.
 
 **Reports** makes a **Map report** for this map: a document of the page's own statistics, with one heading per tab.
 See **Reports**.

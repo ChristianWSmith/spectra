@@ -1,22 +1,27 @@
 <script>
-  // The Positioning tab's Zones panel (match-zones): the match's ZONES as the subject —
-  // one row per zone of the match's map, one column per player, each cell that player's
-  // stored zone metric for the chosen kind (match_zone_<kind>).
+  // The Positioning tab's Zones panel (match-zones): the match's ZONES as the
+  // subject — the map's active zone set drawn on a radar (ZonesRadar), each
+  // zone carrying this match's stored zone figure for the chosen kind
+  // (match_zone_<kind>, or match_zone_all_<kind> when the selector is on all
+  // players: the all-players AGGREGATE metric is read, never a sum of the
+  // per-player rows — AGENTS "View computation": a view never aggregates).
   //
   // A zone value's dim is "<map>|<zone_key>" (the metric's own keying), and zone_key is
   // the zone's position in the map's ACTIVE zone set — the set the match's zone-event
   // linkages were resolved against — so a row's index into that set is its key, and the
-  // row's label is the set's own name for it. A dim the set does not name is dropped, and
+  // label is the set's own name for it. A dim the set does not name is dropped, and
   // a zone with no stored value shows the dash: never a fabricated name, never a zero.
   //
   // Controls mirror the heatmap's (the same kind ids framed for zones, the same player
-  // selector). The metrics are whole-match, so there is no round or side filter the data
-  // could honour — a control the values cannot answer would only mislead.
+  // selector; ZonesRadar carries the floor selector). The metrics are whole-match, so
+  // there is no round or side filter the data could honour — a control the values
+  // could not answer would only mislead.
   import {
-    S, DASH, DataTable, MetricTd, PENDING_UNIT,
+    S, PENDING_UNIT,
     HEAT_CORE_KINDS, HEAT_GRENADE_THROW_KINDS, HEAT_GRENADE_DET_KINDS, heatKindLabel,
-    dimPres, readDimUnitAsReady, metricCatalog, fmtMetric, settledValue, errText,
-    progressive, whileCurrent, onceReporter, subscribeActiveZones, zoneEpoch, sortedRoster, SQL_ROSTER,
+    readDimUnitAsReady, metricCatalog, settledValue, errText,
+    progressive, whileCurrent, onceReporter, subscribeActiveZones, zoneEpoch, sortedRoster,
+    SQL_ROSTER, ZonesRadar,
   } from 'spectra/helpers';
 
   let { spectra, context } = $props();
@@ -28,14 +33,19 @@
     { label: S.heatmaps.kindGrenadeDetonation, kinds: HEAT_GRENADE_DET_KINDS },
   ];
 
-  // The controls: the zone kind, and the player whose columns show ('' = every player
-  // on the roster, one column each — the values are per player, so nothing is summed here).
+  // The controls: the zone kind, and the player whose figure shows ('' = every
+  // player on the roster, one figure — read from the all-players AGGREGATE
+  // metric, the sum of the columns a player pick would have shown).
   let kind = $state('presence');
   let player = $state('');
-  const metricName = $derived(`match_zone_${kind}`);
+  const metricName = $derived(player ? `match_zone_${kind}` : `match_zone_all_${kind}`);
+  // The read's subject: the picked player, or '' for the aggregate rows.
+  const subject = $derived(player);
+  // The floor pick's viewstate key (ZonesRadar): this match's own record.
+  const registryKey = $derived(context.matchId == null ? '' : `match-zones-${context.matchId}`);
 
-  // The match's map (the dim's prefix and the zone list's map), the roster (the columns)
-  // and the metric catalog (the value format of the chosen metric).
+  // The match's map (the dim's prefix and the zone list's map), the roster (the
+  // player selector) and the metric catalog (the value format of the chosen metric).
   let map = $state('');
   let roster = $state([]);
   let catalog = $state(new Map());
@@ -66,7 +76,6 @@
 
   // The metric catalog (the value format of the chosen metric): an empty Map until it lands.
   const format = $derived((catalog.get(metricName) || {}).format || 'int');
-  const fmt = (v) => fmtMetric(v, format);
 
   // The chosen kind's stored values for this match, keyed by (player, zone). A read that
   // is behind or failed carries its state into every cell (the dot), never a stale number.
@@ -99,9 +108,9 @@
     }),
   );
 
-  // The map's active zone set: the rows of the table, in the set's own order. SUBSCRIBED
+  // The map's active zone set: the zones of the radar, in the set's own order. SUBSCRIBED
   // (subscribeActiveZones), never one-shot: a zone-set write that lands while this panel is
-  // mounted must re-read the set, because a row's key is its POSITION in the set — labels and
+  // mounted must re-read the set, because a zone's key is its POSITION in the set — labels and
   // values have to move together, or one set's names land on another set's numbers.
   let zoneMeta = $state(null);
   // labelsEpoch: the zoneEpoch() the delivered zoneMeta is current for. labelsStale is the
@@ -126,18 +135,14 @@
     });
   });
 
-  // One row per zone of the set. zone_key is the zone's POSITION in the set, so the row's
+  // One zone per entry of the set. zone_key is the zone's POSITION in the set, so the entry's
   // index is its key; the label is the set's own name for it (a set entry with neither is
-  // drawn as the dash, never as its raw key).
+  // drawn as the dash, never as its raw key). The radar draws these; the empty set is the
+  // one state where there is nothing to draw at all.
   const zoneRows = $derived.by(() => {
     const places = zoneMeta && Array.isArray(zoneMeta.places) ? zoneMeta.places : [];
     return places.map((p, i) => ({ key: i, label: (p && (p.label || p.name)) || '' }));
   });
-  // The columns: the roster's players, or the one the selector picked.
-  const columns = $derived(player ? roster.filter((r) => r.steam === player) : roster);
-  const dimOf = (row) => `${map}|${row.key}`;
-  const cell = (row, steam) => dimPres(unit, steam, dimOf(row));
-  const zoneName = (row) => row.label || DASH;
 </script>
 
 <div class="match-zones">
@@ -170,26 +175,7 @@
     {#if zoneRows.length === 0}
       <p class="muted">{S.fill(S.heatmaps.zoneSetMissing, { map })}</p>
     {:else}
-      <DataTable wrapClass="zone-wrap">
-        {#snippet thead()}
-          <tr>
-            <th scope="col">{S.heatmaps.zoneCol}</th>
-            {#each columns as c (c.steam)}
-              <th scope="col" class="num">{c.name || DASH}</th>
-            {/each}
-          </tr>
-        {/snippet}
-        {#snippet tbody()}
-          {#each zoneRows as row (row.key)}
-            <tr>
-              <td>{zoneName(row)}</td>
-              {#each columns as c (c.steam)}
-                <MetricTd pres={cell(row, c.steam)} format={fmt} />
-              {/each}
-            </tr>
-          {/each}
-        {/snippet}
-      </DataTable>
+      <ZonesRadar {map} {zoneMeta} {unit} {subject} {kind} {format} {registryKey} />
     {/if}
   {/if}
 </div>

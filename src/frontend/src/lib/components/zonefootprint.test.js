@@ -257,3 +257,19 @@ test('finalZoneShapes: a repeat lookup with equal meta content is served from th
   assert.notEqual(changed, first);
   assert.equal(finalZoneShapes('/maps/cachetest', null, null, null).length, 0);
 });
+
+test('zone shapes carry their place index — the zone_key a stored figure is dimmed by', () => {
+  // zoneOutlines skips a place with no drawable geometry, so a shape's position
+  // in the shapes array is NOT its position in meta.places: the index rides
+  // along, or a zone's figure could land on the wrong zone (and a label match
+  // would break on the duplicate names zone sets carry freely).
+  const meta = {
+    places: [
+      { name: 'Skip', label: 'Skip', footprint: [[0, 0], ['x', 1], [2, 2]], centroid: [0, 0, 0] },
+      { name: 'A', label: 'A', footprint: rect(0, 0, 10, 10), centroid: [5, 5, 0] },
+      { name: 'B', label: 'B', footprint: rect(20, 0, 30, 10), centroid: [25, 5, 0] },
+    ],
+  };
+  const shapes = finalZoneShapes('test:place-key', meta, null, null);
+  assert.deepEqual(shapes.map((s) => [s.key, s.name]), [[1, 'A'], [2, 'B']]);
+});

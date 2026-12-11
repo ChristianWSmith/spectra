@@ -15,6 +15,13 @@ import { copyClosure, fillServiceStub } from './copy-closure.mjs';
 // G2 runs that rule over all three panels, and G3 delivers a values read INSIDE the gated
 // window — the case only the apply-time half of the gate catches.
 //
+// The panels DRAW their zones (components/ZonesRadar.svelte), so the labels a table used to
+// hold are now two things: the canvas's fillText (recorded below — a jsdom canvas paints no
+// pixels, but it does report its draw calls) and the radar's text list (.zr-list, the canvas's
+// text alternative). Section H pins the drawing itself: the floor control, each zone's name
+// and figure on the radar, and the metric each surface reads (the all-players AGGREGATE for
+// "All players" and for Maps — never a sum the view could have done itself).
+//
 // Run: node test/zones-panels.dom.mjs   (from frontend/)
 import { registerHooks } from 'node:module';
 
@@ -175,18 +182,19 @@ const SET_C = { id: 3, name: 'set-c', map: 'de_mirage', origin: 'user', zones: [
 const MAP = 'de_mirage';
 const ALPHA = '76561198000000001';
 const ROWS = [[ALPHA, 'Alpha', 'ct'], ['76561198000000002', 'Bravo', 't']];
-// One stored value per (subject, dim) the panels look up: dim is "<map>|<zone key>".
+// One stored value per (subject, dim) the panels look up: dim is "<map>|<zone key>", and the
+// SUBJECT is the row's own — '' for an all-players aggregate row, the player for a per-player
+// one (the driver models both shapes so a panel that read the wrong metric looks wrong: the
+// aggregate row is READ, never summed from the per-player ones). The per-player match rows
+// carry a +50 offset so a player pick is visible in the DOM apart from the aggregate figures.
 // __valueGen (the driver bumps it with a write) moves every value by 100, so a FRESH value is
 // distinguishable in the DOM from the one the previous set's frame showed — section G reads
 // that difference to see which set's numbers a row is drawing.
 const valuesFor = (name) => {
   const gen = globalThis.__valueGen || 0;
-  return [
-    { subject: ALPHA, dim: `${MAP}|0`, value: 1 + 100 * gen },
-    { subject: ALPHA, dim: `${MAP}|1`, value: 2 + 100 * gen },
-    { subject: ALPHA, dim: `${MAP}|2`, value: 3 + 100 * gen },
-    { subject: '76561198000000002', dim: `${MAP}|0`, value: 4 + 100 * gen },
-  ];
+  const off = name.startsWith('match_zone_') && !name.includes('_all_') ? 50 : 0;
+  const subject = name.includes('_all_') ? '' : ALPHA;
+  return [0, 1, 2].map((i) => ({ subject, dim: `${MAP}|${i}`, value: i + 1 + off + 100 * gen }));
 };
 globalThis.__zones = { sets: { [MAP]: SET_A } };
 globalThis.__zoneReads = [];
@@ -194,7 +202,14 @@ globalThis.__valueReads = []; // { names } per readMetricsAsReady call
 
 // The read API the panels consume: roster SQL, the stateful whole-record reads and the
 // stored-metric reads. Every metric read is recorded so the driver can count re-reads.
-const METRICS = ['match_zone_presence', 'match_zone_kills', 'career_zone_presence', 'career_zone_kills', 'map_zone_presence', 'map_zone_kills'];
+// The metric names the panels read: the all-players AGGREGATE for the match panel's "All
+// players" pick and for the whole Maps surface (which has no player selector), the
+// per-player match metric for a picked player, and the single-subject career metric for the
+// profile (already per-player, so it needs no aggregate).
+const METRICS = [
+  'match_zone_all_presence', 'match_zone_all_kills', 'match_zone_presence', 'match_zone_kills',
+  'career_zone_presence', 'career_zone_kills', 'map_zone_all_presence', 'map_zone_all_kills',
+];
 const slot = (value) => ({ done: Promise.resolve({ state: 'ok', value }) });
 const spectra = Object.freeze({
   report: (e) => errors.push(e),
@@ -223,6 +238,49 @@ const spectra = Object.freeze({
   }),
 });
 
+// --- the radar's two inputs -------------------------------------------------------
+// The pack fetch (mapxform.loadMapPack) is stubbed: a two-floor pack with a transform and
+// no radar art, so the radar mounts with a place to put the zones (the stage colour, no
+// image jsdom could not decode anyway) and the FLOOR selector shows — geometry the draw
+// below can be asserted against, with no network.
+globalThis.fetch = async (url) =>
+  String(url).includes('de_mirage/meta.json')
+    ? {
+        ok: true,
+        json: async () => ({
+          transform: { pos_x: -2048, pos_y: 2048, scale: 4 },
+          layers: [
+            { id: 'low', name: 'Lower', z_min: -1000, z_max: -500 },
+            { id: 'high', name: 'Upper', z_min: 300, z_max: 500 },
+          ],
+        }),
+      }
+    : { ok: false, json: async () => null };
+
+// The radar draws through this recording context: each clearRect starts a frame and every
+// fillText in it is a drawn label — the zone's name, then its "<kind>: <figure>" line. A
+// jsdom canvas paints no pixels, so the DRAW is asserted through its calls; the colour and
+// geometry maths are unit tested (src/lib/components/zoneramp.test.js) instead.
+const frames = [];
+const frame = () => frames[frames.length - 1] || [];
+const lastDrawn = () => [...frames].reverse().find((f) => f.length) || [];
+dom.window.HTMLCanvasElement.prototype.getContext = () =>
+  new Proxy(
+    {},
+    {
+      get: (t, k) =>
+        k in t
+          ? t[k]
+          : k === 'measureText'
+            ? () => ({ width: 0 })
+            : (...a) => {
+                if (k === 'clearRect') frames.push([]);
+                else if (k === 'fillText') frame().push(a[0]);
+              },
+      set: (t, k, v) => ((t[k] = v), true),
+    },
+  );
+
 const target = document.createElement('div');
 document.body.appendChild(target);
 viewstate.resetViewState();
@@ -230,7 +288,12 @@ const app = mount(Harness, { target, props: { spectra, context: { matchId: 7, st
 await settle();
 
 const rootOf = (cls) => target.querySelector(cls);
-const labelsIn = (cls) => [...(rootOf(cls)?.querySelectorAll('tbody tr') || [])].map((tr) => text(tr.children[0]));
+// The panels DRAW their zones, so the labels a table's first column used to hold are the
+// radar's TEXT LIST: one <li> per zone of the active set, carrying the zone's name and its
+// figure as two spans — the two fields the table's row carried.
+const zoneItems = (cls) => [...(rootOf(cls)?.querySelectorAll('.zr-list li') || [])];
+const labelsIn = (cls) => zoneItems(cls).map((li) => text(li.children[0]));
+const rowsIn = (cls) => zoneItems(cls).map((li) => [...li.children].map(text));
 const setKind = (cls, kind) => {
   const sel = rootOf(cls)?.querySelector('#zone-kind');
   sel.value = kind;
@@ -250,12 +313,12 @@ console.log('A. the panels mount with the active set\'s labels, one values read 
   check('map-zones lists set A\'s zone labels',
     JSON.stringify(labelsIn('.map-zones')) === JSON.stringify(['Alpha Zone', 'Bravo Zone']),
     JSON.stringify(labelsIn('.map-zones')));
-  check('profile-zones waits at its map pick (no rows, no table)',
-    !rootOf('.prof-zones')?.querySelector('tbody') && text(rootOf('.prof-zones')).length > 0,
+  check('profile-zones waits at its map pick (no list, no radar)',
+    !rootOf('.prof-zones')?.querySelector('.zr-list') && text(rootOf('.prof-zones')).length > 0,
     text(rootOf('.prof-zones')).slice(0, 120));
   // Loop guard: the subscription's FIRST delivery must not re-run the values read.
   check('each panel read its values exactly once on mount (no spurious re-read)',
-    valueReadsFor('match_zone_presence') === 1 && valueReadsFor('map_zone_presence') === 1 && valueReadsFor('career_zone_presence') === 1,
+    valueReadsFor('match_zone_all_presence') === 1 && valueReadsFor('map_zone_all_presence') === 1 && valueReadsFor('career_zone_presence') === 1,
     JSON.stringify(globalThis.__valueReads));
   check('the set is read once for the map, and never for the unpicked profile map',
     globalThis.__zoneReads.filter((m) => m === MAP).length === 1 && !globalThis.__zoneReads.includes(''),
@@ -292,9 +355,9 @@ console.log('C. a zone-set write lands while the panels are mounted: labels AND 
     JSON.stringify(labelsIn('.prof-zones')) === JSON.stringify(['Xray Zone', 'Yankee Zone', 'Zulu Zone']),
     JSON.stringify(labelsIn('.prof-zones')));
   check('each panel re-read its values once under the new set\'s keys',
-    valueReadsFor('match_zone_presence') === 2 && valueReadsFor('map_zone_presence') === 2 && valueReadsFor('career_zone_presence') === 2,
+    valueReadsFor('match_zone_all_presence') === 2 && valueReadsFor('map_zone_all_presence') === 2 && valueReadsFor('career_zone_presence') === 2,
     JSON.stringify(globalThis.__valueReads));
-  const cells = [...target.querySelectorAll('.match-zones tbody tr')].map((tr) => [...tr.children].map(text));
+  const cells = rowsIn('.match-zones');
   check('three rows, and the first zone\'s stored value under the new set\'s key',
     cells.length === 3 && cells[0][1] === '1',
     JSON.stringify(cells));
@@ -316,7 +379,7 @@ console.log('D. a kind change after the write reads the new metric over the new 
     JSON.stringify(labelsIn('.prof-zones')) === JSON.stringify(['Xray Zone', 'Yankee Zone', 'Zulu Zone']),
     JSON.stringify(labelsIn('.prof-zones')));
   check('the kind change re-read the chosen metric exactly once per panel',
-    valueReadsFor('match_zone_kills') === 1 && valueReadsFor('map_zone_kills') === 1 && valueReadsFor('career_zone_kills') === 1,
+    valueReadsFor('match_zone_all_kills') === 1 && valueReadsFor('map_zone_all_kills') === 1 && valueReadsFor('career_zone_kills') === 1,
     JSON.stringify(globalThis.__valueReads));
 }
 
@@ -381,7 +444,7 @@ console.log('G. a values read settling before the labels never draws a fresh val
   flushSync(); // the epoch moved: the values effect re-runs; the labels are still set C's
   await sleep(10); // the values read settles while zoneMeta still holds the old set
   flushSync();
-  const held = [...target.querySelectorAll('.match-zones tbody tr')].map((tr) => [...tr.children].map(text));
+  const held = rowsIn('.match-zones');
   check(
     'no fresh value is drawn in a row whose label is still the old set\'s',
     !held.some((row) => oldLabels.includes(row[0]) && row.slice(1).some((v) => Number(v) >= 100)),
@@ -390,7 +453,7 @@ console.log('G. a values read settling before the labels never draws a fresh val
   releaseMeta();
   globalThis.__zoneGate = null;
   await settle();
-  const after = [...target.querySelectorAll('.match-zones tbody tr')].map((tr) => [...tr.children].map(text));
+  const after = rowsIn('.match-zones');
   check(
     'once the labels land the fresh values show under the new set\'s labels',
     JSON.stringify(labelsIn('.match-zones')) === JSON.stringify(['Xray Zone', 'Yankee Zone', 'Zulu Zone']) &&
@@ -422,7 +485,7 @@ console.log('G. a values read settling before the labels never draws a fresh val
 // apply-time hold alone is pinned by.
 console.log('G2. the labels-gated window and the landing are pinned on every panel');
 {
-  const rowsOf = (cls) => [...target.querySelectorAll(`${cls} tbody tr`)].map((tr) => [...tr.children].map(text));
+  const rowsOf = rowsIn;
   const oldLabels = labelsIn('.match-zones'); // all three panels still draw section G's set (three zones)
   globalThis.__valueGen = 2;
   let releaseMeta;
@@ -469,7 +532,7 @@ console.log('G2. the labels-gated window and the landing are pinned on every pan
 // previous set's zones.
 console.log('G3. a values read delivered inside the window never lands under the old labels');
 {
-  const rowsOf = (cls) => [...target.querySelectorAll(`${cls} tbody tr`)].map((tr) => [...tr.children].map(text));
+  const rowsOf = rowsIn;
   const PANELS = [['.match-zones', 'match-zones'], ['.map-zones', 'map-zones'], ['.prof-zones', 'profile-zones']];
   const oldLabels = labelsIn('.match-zones'); // all three panels still draw section G2's set
   const readsBefore = globalThis.__valueReads.length;
@@ -516,6 +579,60 @@ console.log('G3. a values read delivered inside the window never lands under the
     globalThis.__valueReads.length === readsBefore + 6,
     `reads ${readsBefore} -> ${globalThis.__valueReads.length}`,
   );
+}
+
+// --- H. the radar draws the set, and each surface reads the right metric ------------
+// The panels no longer render a table: ZonesRadar draws the zones on the radar (each zone
+// filled at its figure and labelled with its name and "<kind>: <figure>") and carries the
+// text list a screen reader gets. What the earlier sections pinned about the DATA is
+// re-pointed at that list; what a table could never show — the drawing itself, the floor
+// control, and WHICH metric each surface reads — is pinned here. A jsdom canvas paints no
+// pixels, so the draw is asserted through its fillText calls (the recording above).
+console.log('H. the radar draws each zone with its figure, and each surface reads its own metric');
+{
+  const drawn = () => lastDrawn();
+  // A fresh recording, then a floor flip: the pack stub declares two floors, so the
+  // selector is there and switching it recomputes the zone band and repaints.
+  frames.length = 0;
+  const floor = rootOf('.match-zones').querySelector('#zr-floor');
+  check('the multi-floor pack offers a floor selector on the radar',
+    !!floor && floor.options.length === 2,
+    floor ? `options=${floor.options.length}` : 'no #zr-floor');
+  floor.value = '1';
+  floor.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  await settle();
+  check('every panel with a map mounts a radar canvas with its text list',
+    !!rootOf('.match-zones').querySelector('.heat-canvas-wrap canvas') &&
+      !!rootOf('.prof-zones').querySelector('.heat-canvas-wrap canvas') &&
+      !!rootOf('.map-zones').querySelector('.heat-canvas-wrap canvas'),
+    JSON.stringify(['.match-zones', '.prof-zones', '.map-zones'].map((c) => !!rootOf(c)?.querySelector('canvas'))));
+  check('the radar draws every zone of the active set by name',
+    ['Xray Zone', 'Yankee Zone', 'Zulu Zone'].every((n) => drawn().includes(n)),
+    JSON.stringify(drawn()));
+  check('each drawn zone carries its figure on a second line beside its name',
+    drawn().includes('Presence: 301') && drawn().includes('Presence: 302') && drawn().includes('Presence: 303'),
+    JSON.stringify(drawn()));
+  // The metric each surface reads. "All players" and the whole Maps surface take the
+  // AGGREGATE metric; a view never sums the per-player rows itself (View computation).
+  check('all players reads the all-players aggregate metric, never the per-player one',
+    valueReadsFor('match_zone_all_presence') === 4 && valueReadsFor('match_zone_presence') === 0,
+    JSON.stringify(globalThis.__valueReads));
+  check('the map surface reads the all-players aggregate (it has no player selector)',
+    valueReadsFor('map_zone_all_presence') === 4 && valueReadsFor('map_zone_presence') === 0,
+    JSON.stringify(globalThis.__valueReads));
+  // A picked player: the match panel switches to that player's own metric, and the figure
+  // on the radar moves with it (the driver's per-player rows carry a +50 offset).
+  frames.length = 0;
+  const pSel = rootOf('.match-zones').querySelector('#zone-player');
+  pSel.value = ALPHA;
+  pSel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  await settle();
+  check('picking a player switches the match panel to that player\'s own metric',
+    valueReadsFor('match_zone_presence') === 1,
+    JSON.stringify(globalThis.__valueReads));
+  check('the picked player\'s figure replaces the aggregate figure, in the list and on the radar',
+    rowsIn('.match-zones')[0][1] === '351' && drawn().includes('Presence: 351'),
+    `${JSON.stringify(rowsIn('.match-zones'))} drawn=${JSON.stringify(drawn())}`);
 }
 
 unmount(app);
