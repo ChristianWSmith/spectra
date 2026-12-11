@@ -413,6 +413,16 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   `bumpRuleAffectedMetrics` bumps every metric whose `touched` holds one
   of them, plus their `metric_deps` dependents (`store/analytics.go`
   `SetConfig` — "ruling 26, no stub metrics"; there are no stub metrics).
+  A rule-input change also arrives through an extraction: a changed
+  equipment-price set bumps the version inside the apply transaction
+  (`store.ApplyExtraction` → `bumpRuleTx`, which reads and increments the
+  version in ITS transaction — never from a version snapshotted before
+  `Begin`, so a rule save landing in that gap is not overwritten), the
+  run reports `rulesChanged` (`ExtractAllOutcome`), and `extractAll`
+  (`frontend/src/lib/services.js`) kicks exactly one background recompute
+  AFTER the run ends and the caches have flushed — the same
+  `RecomputeAll` batch; a weapons-only change marks only
+  weapons-touching metrics behind and never moves the version.
   A CODE change to analysis is a manual `store.DefaultConfig.RuleVersion`
   bump: the seed is insert-on-miss (`GetConfig`), so it
   reaches a fresh database only — an existing one keeps its stored
@@ -423,10 +433,10 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   behind (`MatchListFilter.Behind` → `RecomputeAll`) and every metric
   whose `touched` holds an analysis table goes behind for its next read
   (`metricValueFreshCond`'s rule axis).
-- **Nothing computes ahead (the read gate).** There is no sweep, no
-  scheduler and no metric progress event (`metriccompute.go`: "The sweep,
-  its scheduler and its progress events are gone"). A value is computed
-  when a read asks for it: the read gate
+- **Nothing computes ahead (the read gate).** For METRIC VALUES there is
+  no sweep, no scheduler and no metric progress event (`metriccompute.go`:
+  "The sweep, its scheduler and its progress events are gone"). A value is
+  computed when a read asks for it: the read gate
   (`internal/metrics/read_gate.go`, installed by `main.go`) computes
   exactly the units that read is missing or behind, single-flighted per
   unit, upstream `metric('…')` units first, stores them through `RunRaw`
@@ -434,15 +444,29 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   import analyze (`SaveExtracted` → `markMatchWritesBehind`), a rules
   save (`SetConfig` → `bumpRuleAffectedMetrics`) and a plugin operation
   (`ReplacePluginMetrics` / `DeletePluginMetrics`) mark and stop there;
-  startup starts nothing (`main.go`'s metric-service note,
-  `platformservice.go`'s plugin-op notes). States are reads:
+  no METRIC VALUE computes at startup — the boot path starts no metric
+  compute (`main.go`'s metric-service note, `platformservice.go`'s
+  plugin-op notes) — while ANALYSIS may re-run at boot (below). States
+  are reads:
   `GetMetricComputeState` (every metric) and `GetMetricStatesBatch` (per
   unit: one match's or one player's states) from `store.MetricCoverage` /
   `LoadUnitCoverage` — the same behind predicate — and another unit being
   behind never marks this one. `metrics.SweepUnits` / `eagertest.All` is
   the sweep-era eager full compute, kept as the tests' reference.
   `AnalyticsService.RecomputeAll` is the ANALYSIS bulk re-run (the
-  matches behind the current rules), never a metric sweep.
+  matches behind the current rules), never a metric sweep: it resolves
+  the behind set server-side, submits it under ONE config read (every
+  member stamps the same rule version), and arms the ONE bounded
+  follow-up coordinator (`followUpLoop`, `recomputeFollowUpCap`) — once
+  the batch drains it re-resolves the behind set under a freshly read
+  config and submits again, so a rules save landing mid-batch reaches
+  the next batch without another button press, and the cap stops a
+  pathological chain with a log line. `main.go` kicks the same batch
+  once at boot (`AnalyticsService.reconcileBehindAtStartup`, off the
+  critical path: one count query inside a goroutine, submitted only
+  when the set is non-empty) for matches the previous process left
+  behind the current rules — that boot re-run is ANALYSIS, never a
+  metric value; a metric marked behind by it computes on its next read.
 - **Career and profile metrics** are built from stored per-match
   components through `metric('…')` and combine them as ratios of sums
   (career ADR is total damage over total rounds, never a mean of per-match
@@ -709,7 +733,7 @@ Canonical homes (extend these, don't fork them):
 | AudioContext resume retry | `frontend/src/lib/replay/audioresume.js` — THE gesture-retry home: the document pointerdown/keydown capture listeners, `tryResume`'s `RESUME_MS` race, the bounded gesture-free backoff and the early `primeAudioContext()` (load()-entry construction inside the opening click's activation window); consumed by BOTH engines — `replay/audio.js` (voice) and `replay/sfx.js` (sound effects) — which keep only their outcomes (`onRunning`/`onClosed`/`onFailure`) and guards |
 | Round-boundary terminators | `lib/replay/roundcut.js` `roundCutTick` — no module scans `roundEnds`/`roundStarts` itself; every transient entity's round-scoped visibility ends at that composition MIN'd with its own terminators (P2 buckets keep the ratified `nextRoundStartTick`-only rule in `ROUND_POLICY`) |
 | CS2 asset extraction (families, step order, outcome wording) | `frontend/src/lib/assets.js` `extractAllAssets` — Settings and MapPackPrompt both delegate; views own only their busy/progress/refresh rendering |
-| CS2 extracted-data change | `frontend/src/lib/services.js` `onAssetsChanged(cb)` (returns its unsubscribe) — fired by `extractAll` when a run ends, success or failure, after the icon/sound memos and the read cache reset. A view holding a value read from extracted CS2 data subscribes and re-reads on the signal. The icon manifest holder is `frontend/src/lib/iconmanifest.svelte.js` `liveIconManifest()` (read `.value`; builtins reach it as `spectra/helpers`). Never add a one-time load of the manifest or the analysis prices |
+| CS2 extracted-data change | `frontend/src/lib/services.js` `onAssetsChanged(cb)` (returns its unsubscribe) — fired by `extractAll` when a run ends, success or failure, after the icon/sound memos and the read cache reset. A view holding a value read from extracted CS2 data subscribes and re-reads on the signal. The run's OTHER signal is `rulesChanged` (`ExtractAllOutcome`): `extractAll` kicks exactly one background recompute after the run — **Freshness**. The icon manifest holder is `frontend/src/lib/iconmanifest.svelte.js` `liveIconManifest()` (read `.value`; builtins reach it as `spectra/helpers`). Never add a one-time load of the manifest or the analysis prices |
 | Job progress | `models.Job` — job-wide 0..1 (0 = indeterminate, never "0%") with the stage→range table beside the stage constants in `internal/models`; the emitter is `internal/library`'s progressReporter; render only through `StatusChip` (no second bar) |
 | Cross-subsystem concurrency | `internal/budget` — THE resizable work-token pool (counting: one mutex + FIFO waiter hand-off; `SetSize` clamped `[1, MachineTokens()]` — the backend of the ONE machine-level "parallel work" setting) + `MachineTokens()` = THE thread ladder (GOMAXPROCS(0), floor 1; the three former `runtime.NumCPU` copies consolidated there); every sustained heavy unit (import job / asset map job / recompute run) takes ONE token BEFORE the compute lock, never after; nil budget = unbudgeted no-op (the test seam) |
 | Shared metric SQL fragments | `internal/store/{clutch,kill,damage,player,rollup}_sql.go` + the `schemaFragments` table in `schema.go` — THE one copy of each shared piece of builtin SQL (the clutch CTE, the counted-kill CTE, the counted-damage pair, the player_stats column preamble, the per-match rollup open and close; the counted-kill fold's EK (counted kill), EKR (per-round kill count), AK (counted assist) and ROUND (round-grain kill) CTEs; the round-grain counted-damage pair). A seed expr holds the `{{…}}` placeholder; applySchema splices the text in, so the stored expr is the complete formula. Never re-type a copy in schema.sql |
