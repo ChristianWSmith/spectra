@@ -1225,7 +1225,12 @@ const EXPECTED = {
   // in flight (and then rejects) still re-opens the clean pane to the rewritten zones, and
   // two back-to-back saves keep the Saved notice and the selected zone (nothing re-opens a
   // pane whose content the announcement just confirmed unchanged).
-  'zone-sets.dom.mjs': 107,
+  // 107 → 117 (2026-12-11, the save mirrors the stored form): +10 — section Y, a user set's
+  // own save keeps the Saved notice and the selected zone (renamed label, label typed with
+  // spaces, and a set opened from a copy whose zones keep their place key as `name`); and
+  // section Z, a Use landing after an adopted rewrite writes no Saved notice over content
+  // this pane never saved.
+  'zone-sets.dom.mjs': 117,
   // zones-panels: the three Zones panels' coherence rule — a zone-set write landing while
   // a panel is mounted re-reads BOTH the set (labels) and the stored values (cells keyed by
   // the set's zone_key positions), the first delivery and a map change never trigger a
@@ -1243,7 +1248,13 @@ const EXPECTED = {
   // dropping their `if (!labelsStale)` held the panel at its pending state forever and still
   // passed) — no fresh value under the previous set's names in either panel's window, the
   // fresh values once the labels land in both, and one values read per panel across it.
-  'zones-panels.dom.mjs': 31,
+  // zones-panels 31 → 39 (2026-12-11, the apply-time hold with a read in flight): +8 —
+  // section G3 issues each panel's values read while the labels are current, holds it in the
+  // driver, lands a write and delivers the read inside the gated window: without the
+  // apply-time hold the new generation's numbers are drawn under the previous set's names
+  // (demonstrated by deleting that one line from all three panels), plus the gate-engaged
+  // check, the landing in all three panels and the read count.
+  'zones-panels.dom.mjs': 39,
 };
 
 const driverFiles = () =>

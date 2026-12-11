@@ -502,8 +502,15 @@
   // to its extracted set); any other set is chosen for the map.
   async function useSet() {
     if (!loaded || isNew || inUse) return;
+    const id = loaded.id;
+    const before = contentKey({ name, map: loaded.map, zones });
     const ok = isExtracted ? await runAction(() => clearActiveZoneSet(loaded.map)) : await runAction(() => setActiveZoneSet(loaded.map, loaded.id));
     if (ok === undefined) return;
+    // Use reports success on the pane that clicked it, not on whatever the pane shows now:
+    // an announced rewrite adopted while the write was in flight (syncOpenSet) has already
+    // cleared the notice for content this pane never saved, and "Saved" over it would be
+    // false. A pane that moved on to another set is the same case.
+    if (!loaded || loaded.id !== id || contentKey({ name, map: loaded.map, zones }) !== before) return;
     notice = S.zoneEditor.saved;
   }
 
@@ -601,7 +608,14 @@
       const out = await saveZoneSet(payload);
       // Go announces this save (zoneservice.go), which re-reads the list below — no direct
       // notify: it would be a second delivery of the same committed write. The announcement
-      // reaches syncOpenSet, whose content comparison adopts nothing new here.
+      // reaches syncOpenSet, whose content comparison adopts nothing new here ONLY while the
+      // pane holds what was stored: the payload above is the stored form (a user zone under
+      // its trimmed label, the name = label rule), and the pane's raw keystrokes and a user
+      // set's opened name are not it — the save's own announcement would then read as an
+      // external rewrite and re-open the pane, wiping this Saved notice and jumping the
+      // selection to the first zone. Mirror the payload back, so the pane's own content
+      // compares equal (the zoneKey seven are exactly the payload's fields).
+      zones = payload.zones.map((z) => ({ ...z, polygon: z.polygon.map((p) => [p[0], p[1]]) }));
       loaded = { ...loaded, id: out.id, origin: out.origin, map: out.map, edited: out.edited };
       name = out.name;
       savedKey = snapshot();
