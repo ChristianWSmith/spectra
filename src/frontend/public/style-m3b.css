@@ -403,23 +403,30 @@ label.filt-lab {
 }
 
 
-.sett-rules {
+/* Analysis primitives (views/AnalysisPrimitives.svelte) — the rules grid
+   and its field hints wear the view's `ap-` prefix. The two classes below
+   them are SHARED concepts, not Settings classes: `.field-col` (a label
+   over its input) is spelled by Settings' Background work fields and the
+   rules fields alike, and `.ok-msg` (a success status line, the
+   counterpart of `.error`) by Settings' CS2/plugins lines and the rules
+   save status — one spelling each, never a prefixed synonym. */
+.ap-rules {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
   gap: 12px;
 }
 
-.sett-field {
+.field-col {
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 
-.sett-hint {
+.ap-hint {
   font-size: 0.8em;
 }
 
-.sett-msg {
+.ok-msg {
   color: var(--success);
   font-size: 0.88em;
 }

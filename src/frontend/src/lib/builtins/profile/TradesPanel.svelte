@@ -27,7 +27,7 @@
 
 </script>
 
-<CardPile cls="prof-trades" label={S.combat.tradesHeading}>
+<CardPile cls="prof-trades">
   {#each ROWS as name (name)}
     <MetricStatCard name={name} {defs} pres={cellFor(name, '')} />
   {/each}

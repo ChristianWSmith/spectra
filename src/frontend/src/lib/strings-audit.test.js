@@ -294,9 +294,9 @@ const HINT_KEYS = {
   'settings.volFootstepsHint': 'hint under the footsteps-volume slider (default state)',
   'settings.soundEffectsNote': 'footnote under sound effects (provenance + playback)',
   'settings.voiceDecodeNote': 'footnote under voice decode (streaming behaviour)',
-  'settings.tradeOppHint': 'hint beside the trade-opportunity distance field (what counts)',
-  'settings.loadoutCardsHint': 'footnote under the four loadout threshold cards (one player vs the team of five)',
-  'settings.loadoutEditorIntro': 'in-place note under the loadout editor title (what the definition covers)',
+  'analysisrules.tradeOppHint': 'hint beside the trade-opportunity distance field (what counts)',
+  'analysisrules.loadoutCardsHint': 'footnote under the four loadout threshold cards (one player vs the team of five)',
+  'analysisrules.loadoutEditorIntro': 'in-place note under the loadout editor title (what the definition covers)',
 };
 
 // Tier-2 inline declarations — same contract as HINT_KEYS (why mandatory,

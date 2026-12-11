@@ -215,6 +215,18 @@ check('the tab bar has 9 tabs (Weapons merged into Aim, CR3-070), and no Heatmap
   tabTexts(root).length === 9 && !tabTexts(root).includes('Weapons') && !tabTexts(root).includes('Heatmaps') && !tabTexts(root).includes('Details'), JSON.stringify(tabTexts(root)));
 check('with no tab given, the Overview tab is the active one',
   root.querySelector('nav.tabs button.tab.active') && text(root.querySelector('nav.tabs button.tab.active')) === 'Overview');
+// The Overview's top-player pile is the box, so its frame must draw none (the owner's
+// "card pile on panel", 2026-12-11): BUILTIN_CHROME declares 'match-overview' bare and
+// ChildFrame carries it through as the frame's class. The rosters panel beside it stays
+// a panel — only the pile's frame opts out.
+const ovFrame = root.querySelector('.match-overview')?.closest('.frame-panel');
+check('the Overview top-player panel’s frame carries frame-chrome-bare (the pile is the box, not the frame)',
+  !!ovFrame && ovFrame.classList.contains('frame-chrome-bare'),
+  ovFrame ? ovFrame.className : 'no frame around .match-overview');
+const rostFrame = root.querySelector('.roster-grid')?.closest('.frame-panel');
+check('the Overview rosters panel keeps its panel box (only the pile opts out)',
+  !!rostFrame && !rostFrame.classList.contains('frame-chrome-bare'),
+  rostFrame ? rostFrame.className : 'no frame around .roster-grid');
 
 // --- (b) the Rounds tab renders from the context --------------------------------
 console.log('B. the Rounds tab renders its panels from the context');

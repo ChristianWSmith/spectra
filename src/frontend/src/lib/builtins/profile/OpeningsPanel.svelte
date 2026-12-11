@@ -24,7 +24,7 @@
 </script>
 
 <div class="prof-openings">
-  <CardPile cls="prof-cards" label={S.profilePanels.openingsHeading}>
+  <CardPile cls="prof-cards">
     {#each HEADLINE as name (name)}
       <MetricStatCard name={name} {defs} pres={cellFor(name, '')} />
     {/each}

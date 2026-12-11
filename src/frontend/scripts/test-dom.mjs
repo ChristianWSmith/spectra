@@ -1,10 +1,9 @@
 // test-dom.mjs — runs every jsdom DOM harness (test/*.dom.mjs) and fails unless each one
 // exits 0, prints no FAIL or UNCAUGHT line, AND executes at least the checks its floor
-// pins. The floor comes from EXPECTED in test/driverchecks.mjs — the same table and the
-// same countChecks rule test/driver-liveness.mjs probes with — so the suite path itself
-// catches a harness that silently loses checks or a driver that never opted in, in ONE
-// pass over every harness (the liveness guard stays the standalone debugging tool; it is
-// not a second suite step). A harness's uncaught-error handler keeps the process alive,
+// pins. The floor comes from EXPECTED in test/driverchecks.mjs, so the suite path itself
+// catches a harness that silently loses checks, a driver that never opted in, or a stale
+// floor for a deleted driver, in ONE pass over every harness. A harness's uncaught-error
+// handler keeps the process alive,
 // so the exit code alone is not the verdict. Run from src/frontend:
 //   node scripts/test-dom.mjs            (npm run test:dom)
 import { readdirSync } from 'node:fs';

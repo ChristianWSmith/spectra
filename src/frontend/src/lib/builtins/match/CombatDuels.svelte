@@ -108,7 +108,6 @@
 
 {#if sub === 'openings'}
 <div class="comb-sec">
-  <h2>{S.combat.openingsHeading}</h2>
   <div class="table-scroll">
     <table class="data-table freeze-first openings-table">
       <thead>
@@ -161,7 +160,6 @@
 </div>
 {:else}
 <div class="comb-sec">
-  <h2>{S.combat.duelsHeading}</h2>
   <div class="table-scroll">
     <table class="data-table freeze-first duel-matrix" title={grid.u?.doc || grid.g.metric}>
       <thead>

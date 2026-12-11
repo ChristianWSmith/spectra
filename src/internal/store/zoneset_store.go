@@ -346,7 +346,10 @@ func (s *Store) SaveUserZoneSet(set models.ZoneSet) (models.ZoneSet, error) {
 				return models.ZoneSet{}, fmt.Errorf("couldn't save the zone set: %w", err)
 			}
 			// A set stays on its map once it has zones (they are drawn for that map); a user set with no
-			// zones may move to another map.
+			// zones may move to another map. The pane offers NO map move for a stored set (only a new
+			// set's first save carries a chosen map — a saved set keeps its map, even with every zone
+			// of it deleted), so from the app this refusal is a backstop: keep it for a client that
+			// sends a move anyway (a plugin's save, a future caller) — no pane flow reaches it.
 			var n int
 			if err := tx.QueryRow(`SELECT COUNT(*) FROM zone_set_zones WHERE set_id = ?`, set.ID).Scan(&n); err != nil {
 				return models.ZoneSet{}, fmt.Errorf("couldn't save the zone set: %w", err)

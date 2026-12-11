@@ -374,7 +374,7 @@ textarea.mono {
    them; a line with nothing on it is not drawn. ONE spelling of the
    layout for both surfaces that draw it — the Economy round's gear table
    (builtins/econ/EconRounds.svelte, which keeps its CT-column alignment
-   rule) and the Analysis rules' threshold cards (views/Settings.svelte).
+   rule) and the Analysis rules' threshold cards (views/AnalysisPrimitives.svelte).
    The item ordering and the line split are econ.js splitGearLines. */
 .gear-list {
   display: flex;

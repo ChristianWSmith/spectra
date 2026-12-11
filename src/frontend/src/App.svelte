@@ -14,7 +14,7 @@
   import Builder from './lib/views/Builder.svelte';
   import ReportsBuilder from './lib/views/ReportsBuilder.svelte';
   import ComponentBuilder from './lib/views/ComponentBuilder.svelte';
-  import ZoneSetEditor from './lib/views/ZoneSetEditor.svelte';
+  import AnalysisPrimitives from './lib/views/AnalysisPrimitives.svelte';
   import SqlConsole from './lib/views/SqlConsole.svelte';
   import Reports from './lib/views/Reports.svelte';
   import Profiles from './lib/views/Profiles.svelte';
@@ -381,7 +381,10 @@
   // Power-user tabs fold under a code button above Help (owner request).
   // Their NAV_ACTIONS entries stay in the shared list (route
   // highlight); the rail renders them in the folder, in this fixed order.
-  const POWER_USER_LABELS = ['Reports builder', 'Component builder', 'Zone sets', 'Metric builder', 'SQL console'];
+  // Rendered top-down, so the pipeline reads BOTTOM-UP: SQL console →
+  // Analysis primitives (Zones → Analysis rules) → Metric builder →
+  // Component builder → Reports builder.
+  const POWER_USER_LABELS = ['Reports builder', 'Component builder', 'Metric builder', 'Analysis primitives', 'SQL console'];
   const mainActions = NAV_ACTIONS.filter((a) => !a.bottom && !POWER_USER_LABELS.includes(a.label));
   const bottomActions = NAV_ACTIONS.filter((a) => a.bottom);
   const powerActions = POWER_USER_LABELS.map((l) => NAV_ACTIONS.find((a) => a.label === l));
@@ -776,7 +779,7 @@
             {:else if name === 'componentbuilder'}
               <ComponentBuilder {nav} {openDocs} />
             {:else if name === 'zones'}
-              <ZoneSetEditor {nav} {openDocs} query={current ? viewRoute.query || {} : {}} />
+              <AnalysisPrimitives {nav} {openDocs} query={current ? viewRoute.query || {} : {}} />
             {:else if name === 'reports'}
               <Reports {nav} {openDocs} routeId={current ? viewRoute.id || 0 : 0} />
             {/if}

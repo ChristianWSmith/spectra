@@ -1,12 +1,11 @@
 // driverchecks.mjs — THE executed-check table (EXPECTED) and THE check-counting
-// rule (countChecks), shared by the two consumers that gate on them:
-// - test/driver-liveness.mjs — the standalone meta-test that re-runs every
-//   driver from a private cwd farm and fails on a dead/vacuous one;
-// - scripts/test-dom.mjs — the DOM suite sweep, which counts each harness's
-//   own run as it goes and fails on the same floors.
-// Both read the same numbers under the same rule, so the suite path and the
-// standalone guard cannot drift apart. Drivers are discovered as `*.dom.mjs`;
-// this file is a helper, named without `.dom`.
+// rule (countChecks), consumed by the one gate: scripts/test-dom.mjs — the DOM
+// suite sweep, which counts each harness's own run as it goes and fails below the
+// floor, on a driver with no entry, and on a stale entry for a deleted driver.
+// (A standalone re-runner that probed every driver from a private cwd farm was
+// removed 2026-12-11: the sweep already gates this same table, so its duplicate
+// copy of the numbers only drifted. Git history keeps the probe.) Drivers are
+// discovered as `*.dom.mjs`; this file is a helper, named without `.dom`.
 
 // Minimum executed checks per driver (see header). Counts as of the
 // 2026-11-12 revival audit — the six revived drivers went 0 → their
@@ -92,6 +91,21 @@ export const EXPECTED = {
   // pane hidden while the route is a match, and the Maps directory's and the
   // Zone sets editor's stubs each mounting exactly once); the rest of the gap
   // is drift other waves left unpinned, so 131 is an observation, not 97 + 4.
+  // analysis-primitives is NEW at 118 (2026-12-11, the Analysis primitives
+  // container): the driver moved OUT of settings.dom.mjs with the Analysis
+  // rules panel it pins — sections A, B, C, D, F, N, N2, N2b, N2c and N3
+  // re-pointed at views/AnalysisPrimitives.svelte (the zone set editor
+  // behind the Zones sub-tab is stubbed there; zone-sets.dom.mjs still
+  // drives the real one) — plus the new section T (the sub-tabs: ?tab=
+  // selects them, an absent or unknown ?tab= falls back to Zones, the
+  // child mounts embedded, and a click writes ?tab= back with ?map/?set
+  // intact). Measured by a plain run (ALL PASS, 118 ok lines).
+  'analysis-primitives.dom.mjs': 118,
+  // app-dock 131 → 131 (2026-12-11, the Analysis primitives rename): the
+  // folder's POWER_ORDER/label/route pins and the warm-set pin now name
+  // the container view (App mounts AnalysisPrimitives, not ZoneSetEditor),
+  // and the stub list gained it; the executed count is unchanged, so this
+  // is a re-measurement, not a delta.
   'app-dock.dom.mjs': 131,
   // builder 72 → 95 (2026-11-14, metrics UI-A + B): UI-A rewrote the
   // filter/editor sections (72 → 91 with section J at its base 16) and
@@ -262,7 +276,15 @@ export const EXPECTED = {
   // metrics. The Scope and Subject filter groups, the Subject and Scope
   // selects, and the Subject round trip (section D2) are gone; the origin and
   // type groups and the rest of the Builder are pinned as before.
-  'builder.dom.mjs': 113,
+  // 113 → 148 (2026-12-11, a document switch asks before discarding
+  // unsaved edits): +1 section D (New with unsaved edits opens the
+  // ConfirmDialog first; only the confirm resets the editor), +6 the new
+  // section R (a fresh editor reads clean and switches with no prompt, a
+  // dirty one opens the prompt and switches nothing, cancel keeps the
+  // document and its edits, a confirmed switch proceeds and the edits are
+  // gone, and clicking the metric already open never prompts). The old
+  // floor was also low: the base driver already executed 141 checks.
+  'builder.dom.mjs': 148,
   // builtins-snapshot 53 (2026-12-11, opt-in): a mount smoke over every built-in
   // registry component (27 ids through the real ComponentFrame). The driver had
   // no EXPECTED entry; 53 is the executed-check count measured by a plain run
@@ -349,7 +371,13 @@ export const EXPECTED = {
   // uncheck-all → every row + "All kinds", opening-only empties, the
   // traded box offered, untraded ADDED keeps the traded row) — same
   // counts there. Popover compiles again (the dropdown's anchor).
-  'combat.dom.mjs': 88,
+  // 2026-12-11 (panel titles + card-pile chrome) floor re-pin — seven drivers: combat,
+  // heatmap-layer, profiles, match-heatmaps, match-panels, match-tabs, profile-panels.
+  // Every number was measured by a plain run of its driver (executed ok/FAIL lines under
+  // countChecks). Six had lagged their driver (match-heatmaps already matched at 55), and
+  // this change moved two of them (match-tabs +2 frame-chrome pins, heatmap-layer +1
+  // legend-gate pin; the title removals re-pointed checks in place and changed no count).
+  'combat.dom.mjs': 105,
   'confirm-dialog.dom.mjs': 20,
   // docs (documentation popup, 2026-11-14): NEW at 41 — section A (the
   // sidebar Help button's chrome/position/never-active pins, the sheet
@@ -625,7 +653,7 @@ export const EXPECTED = {
   // pinned ABSENT). Sections A–O, Q untouched; N's toolbar/progress and
   // busy-label pins stay green by construction (the label expression
   // moved with the button, unchanged).
-  'heatmap-layer.dom.mjs': 101,
+  'heatmap-layer.dom.mjs': 115, // 101 → 115 (2026-12-11, floor re-pin; +1 the legend-gate pin)
   'landmark-row.dom.mjs': 33,
   // library 167 → 169 (2026-11-15, library-side-color): the score cells
   // and the matchup names were RE-PINNED to the START-side colour rule
@@ -748,7 +776,7 @@ export const EXPECTED = {
   // profiles 83 → 103 (2026-11-18, floor re-pin): measured by a full
   // probe run — the floor had lagged the sections the drivers gained
   // since the last re-pin.
-  'profiles.dom.mjs': 103,
+  'profiles.dom.mjs': 135, // 103 → 135 (2026-12-11, floor re-pin)
   // progress-presentation 19 → 17 (2026-11-30, CR-101 — the Details tab
   // is removed): its two Explorer checks (the loading lines and the
   // rules-version absence pin) went with MatchDetails.svelte.
@@ -906,7 +934,14 @@ export const EXPECTED = {
   // maps, picking one re-enables Preview, and Preview renders the DRAFT body
   // against that map); the remaining thirteen were the floor's prior lag,
   // measured on the same run.
-  'reports-builder.dom.mjs': 75,
+  // 75 → 86 (2026-12-11, a document switch asks before discarding unsaved
+  // edits): +6 the new section K (a fresh editor reads clean and switches
+  // with no prompt, a dirty one opens the prompt and switches nothing,
+  // cancel keeps the document and its edits, a confirmed switch proceeds
+  // and the edits are gone, and clicking the template already open never
+  // prompts). The old floor was also low: the base driver already
+  // executed 80 checks.
+  'reports-builder.dom.mjs': 86,
   // reports 44 → 50 (2026-11-16, w21 reports-builder): +6 the NEW
   // section J — the template CARDS' origin surfacing, now that the
   // Reports builder adds user templates to this catalog: one card per
@@ -1028,7 +1063,18 @@ export const EXPECTED = {
   // (the line layout declared in exactly one file, the shared column/wrap/nowrap
   // shape, both icon rules height-then-width:auto, the card's icons area
   // declaring no layout of its own).
-  'settings.dom.mjs': 252,
+  // settings 252 → 152 (2026-12-11, Analysis rules left Settings): the
+  // panel and its script moved to views/AnalysisPrimitives.svelte, so the
+  // sections that pinned them moved with it — A (pristine gating + card
+  // shape), C (save = recompute), D (the no-bump save's honesty), the
+  // Analysis-rules leg of H (the Save rules button's glyph), and N, N2,
+  // N2b, N2c and N3 (the loadout editor and the threshold cards) are now
+  // analysis-primitives.dom.mjs's. Section B (the retired re-run UI and
+  // the Stat definitions card are gone, and no behind fetches happen) and
+  // G's panel-order pin STAYED: they never referenced the rules panel, and
+  // G's expectation lost its 'Analysis rules' entry. Measured by a plain
+  // run (ALL PASS, 152 ok lines).
+  'settings.dom.mjs': 152,
   // sfx-engine.dom.mjs is NEW at 5 (2026-11-17, first-load audio resume):
   // the sound-effect engine's liveness contract, mirroring voice-engine
   // — A: a suspended-at-construction context starts SILENTLY on the
@@ -1174,7 +1220,16 @@ export const EXPECTED = {
   // Edited chip in the list (section C), before any edit is made.
   // 84 → 98 (2026-11-21, C5d list): the Profile view and its six panels are
   // listed (section B), and a Career panel edits, saves and restores (section C1).
-  'component-builder.dom.mjs': 98,
+  // 98 → 154 (2026-12-11, a document switch asks before discarding unsaved
+  // edits): +9 — the two "New with unsaved edits asks first" pins where an
+  // edit inherited from the registry meets the New button (sections C3 and
+  // K), plus the new section M's seven checks (a fresh editor reads clean
+  // and switches with no prompt, a dirty one opens the prompt and switches
+  // nothing, cancel keeps the document and its edits, a confirmed switch
+  // proceeds and the edits are gone, and clicking the component already
+  // open never prompts). The old floor was also low: the base driver
+  // already executed 145 checks.
+  'component-builder.dom.mjs': 154,
   // C5f (owner ruling 43): NEW — an edited builtin renders wherever it is
   // mounted (top, nested, placed), restore brings the shipped one back, a
   // surface with no placement renders its default, Reset restores it, and a
@@ -1196,10 +1251,10 @@ export const EXPECTED = {
   // FAILED (no meta held, so the delivery guard sees no change) still re-runs its open list on
   // the next change, over the held-meta path the existing pin keeps covering.
   'match-heatmaps.dom.mjs': 55,
-  'match-panels.dom.mjs': 40,
+  'match-panels.dom.mjs': 257, // 40 → 257 (2026-12-11, floor re-pin)
   'match-rounds.dom.mjs': 36,
-  'match-tabs.dom.mjs': 17,
-  'profile-panels.dom.mjs': 21,
+  'match-tabs.dom.mjs': 47, // 17 → 47 (2026-12-11, floor re-pin; +2 the Overview frame-chrome pins)
+  'profile-panels.dom.mjs': 162, // 21 → 162 (2026-12-11, floor re-pin)
   // reports-explorer-panels 10 → 8 (2026-12-11, floor re-pin): the floor had
   // drifted above the driver — measured at 8 by a plain run and re-checked at
   // 8 under `node --test` (the liveness probe's mode); both modes agree.
@@ -1256,7 +1311,23 @@ export const EXPECTED = {
   // served after the change (section AL), and section E gained the origin-rule check: an
   // extracted set with NO zones keeps its picker disabled (reverting mapEditable to the
   // zones-only formula would enable it there while every other check stayed green).
-  'zone-sets.dom.mjs': 200,
+  // 200 → 237 (2026-12-11, the floor/pack invalidation, the hull conversion and the
+  // saved-map rule): +37 — section AJ2 gained the add-zone-click check (the one state that
+  // discriminates `!addMode` from a draft length: addMode with an EMPTY draft); section AH
+  // was rewritten for the owner's rule that a SAVED set keeps its map forever (delete every
+  // zone of a stored set and the picker stays disabled, a programmatic move is inert and
+  // the save carries the set's own map); sections AM–AU are new — a library change landing
+  // INSIDE an in-flight floor read does not re-cache the document it retired (AM), a
+  // FAILED floor read is not cached as a document so the next draw reads again (AN), an
+  // extraction reloads the map pack the pane could not load before (AO), a vertex drag and
+  // a Corner delete keep a game-hull zone's height span (AP, AQ — both edit paths through
+  // the one conversion helper), the read-only drag guard and the Zone/Corner delete
+  // buttons (AR), a new set's first save locks its map while the picker still works
+  // before it (AS), a new set always holds a map to save — pinned at its construction,
+  // since startNew refuses a map-less set and the option list has no empty entry (AT), and
+  // a vertex drag in flight dies with the document it started on (AU: an adopted rewrite
+  // drops the stale drag, while a drag started after the adoption still edits).
+  'zone-sets.dom.mjs': 237,
   // zones-panels: the three Zones panels' coherence rule — a zone-set write landing while
   // a panel is mounted re-reads BOTH the set (labels) and the stored values (cells keyed by
   // the set's zone_key positions), the first delivery and a map change never trigger a

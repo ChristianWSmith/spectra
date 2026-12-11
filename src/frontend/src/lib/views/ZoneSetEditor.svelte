@@ -60,7 +60,12 @@
   import { nextCopyName } from '../copyname.js';
   import { untrack } from 'svelte';
 
-  let { openDocs = () => {}, query = {} } = $props();
+  // The zone set editor, hosted as the Zones sub-tab of the Analysis
+  // primitives container (views/AnalysisPrimitives.svelte). `embedded`
+  // drops this view's OWN header — the container's header is the one h1 —
+  // and is false for a standalone mount (the zone-sets driver mounts the
+  // file directly).
+  let { openDocs = () => {}, query = {}, embedded = false } = $props();
 
   // The editor card's expand toggle (the same big-screen toggle the builders and the
   // console give their editor card).
@@ -122,23 +127,27 @@
 
   // Sets are edited in place: a user set is editable outright, an extracted set saves an override
   // (its name is the map's and stays), and a plugin set is read-only. A new set is a user
-  // set with no id yet. A user set's map is chosen in the header while it has no zones —
-  // new or stored: zones are drawn for the map that was picked (the store refuses the move
-  // either way), so authoring locks the picker. Authoring starts at Add zone, not at the
-  // committed zone: the draft's vertices are already world coordinates of the map on
-  // screen, and a map change under an open draft would store polygons authored in the old
-  // map's world coordinates under the new map — through the INSERT path, which checks no
-  // geometry (ValidateZoneSet only requires a defuse map name and a finite, area'd
-  // polygon). A non-empty draft always implies addMode (onCanvasClick is the only place a
-  // vertex is added, and it returns unless addMode), so `!addMode` alone covers the draft
-  // window — including the moment before the first vertex, where a draft-length test
-  // would still read 0.
+  // set with no id yet.
+  // The map (the owner's rule: "only an unsaved zone set should be allowed to switch maps;
+  // once it's saved, it's that map forever"): only a NEW set takes a map, so a saved set
+  // keeps its map even after every zone of it is deleted — deleting zones does not re-open
+  // the picker (delete the set and make a new one instead). A new set still carries the two
+  // locks that guard the drawn GEOMETRY rather than immutability: it locks once it holds a
+  // committed zone (its polygons are world coordinates of the map they were drawn on, and
+  // the store's INSERT path checks no geometry — ValidateZoneSet only requires a defuse map
+  // name and a finite, area'd polygon), and authoring locks it from Add zone rather than
+  // from the committed zone, because the draft's vertices are already world coordinates of
+  // the map on screen. A non-empty draft always implies addMode (onCanvasClick is the only
+  // place a vertex is added, and it returns unless addMode), so `!addMode` alone covers the
+  // draft window — including the moment before the first vertex, where a draft-length test
+  // would still read 0. `isNew` already implies a loaded, non-read-only user set (startNew
+  // is the only id-0 assignment), so no origin clause is needed here.
   let readOnly = $derived(!loaded || loaded.origin === 'plugin');
   let isNew = $derived(!!loaded && loaded.id === 0);
   let isUser = $derived(!!loaded && loaded.origin === 'user');
   let isExtracted = $derived(!!loaded && loaded.origin === 'extracted');
   let nameLocked = $derived(readOnly || isExtracted);
-  let mapEditable = $derived(!readOnly && isUser && zones.length === 0 && !addMode);
+  let mapEditable = $derived(isNew && zones.length === 0 && !addMode);
   let inUse = $derived(!!loaded && !isNew && activeIds.has(loaded.id));
   let dirty = $derived(!!loaded && snapshot() !== savedKey);
   // Restore default is offered for every loaded set and acts only when it can: an edited
@@ -175,6 +184,12 @@
 
   // --- Radar --------------------------------------------------------------------
   let pack = $state(null);
+  // Bumped beside the floor drop in refresh(): the pack effect below reads it, so a CS2
+  // change reloads the pack — a pack that did not exist yet (both meta.json sources 404,
+  // the state of every map outside the bundled ones until extraction) or one whose
+  // transform moved (a game update between extractions) is not left alone. Clearing pack
+  // here alone would strand the radar: the effect reads `map`, so it would never re-run.
+  let packTick = $state(0);
   // The layer (floor) on screen: view-local, non-navigation state in the registry
   // (AGENTS State-placement), so it survives navigation for the process's life.
   let layerIdx = $state(seed('zone-set-editor', { layer: 0 }).layer);
@@ -250,10 +265,26 @@
   // floor scan learns more spots, so a cached one goes stale under the pane.
   let floorDoc = null;
   let floorDocMap = '';
+  // Bumped beside the drop in refresh(): a read already in flight when the change lands
+  // resolves with the document served BEFORE it, so its continuation must not put that
+  // document back as the cache — it would then read as fresh until some other event fired
+  // (the same symptom the drop exists to prevent, inside the read's own window).
+  let floorGen = 0;
   async function floorsFor(m) {
+    const gen = floorGen;
     if (floorDocMap !== m) {
-      floorDoc = await fetchFloorPayload(m);
-      floorDocMap = m;
+      const doc = await fetchFloorPayload(m);
+      // A null payload is a FAILED read (fetchFloorPayload is fail-soft), not a document:
+      // caching it would mark the failure fresh — no retry until an unrelated event, and
+      // seedHeights would compute floorCandidates(null) → no bounds, silently. Leave the
+      // map uncached so the next draw reads again. The fetched doc is handed to THIS seed
+      // either way (its read answered), but only a real document from an unchanged
+      // generation becomes the cache.
+      if (doc && gen === floorGen) {
+        floorDoc = doc;
+        floorDocMap = m;
+      }
+      return doc;
     }
     return floorDoc;
   }
@@ -314,9 +345,11 @@
     }
   }
 
-  // Load the radar for the map (a fresh result only while the map is still the one shown).
+  // Load the radar for the map — and again on every CS2 change (refresh bumps packTick:
+  // the pack may not have existed yet, or its transform may have moved).
   $effect(() => {
     const m = map;
+    void packTick;
     return whileCurrent((isCurrent) => {
       pack = null;
       radarImg = null;
@@ -421,12 +454,16 @@
 
   // --- Opening and switching ----------------------------------------------------
   // Switching sets just switches: unsaved edits to the open set are dropped with it.
+  // A vertex drag in flight belongs to the document it started on: without this the stale
+  // {zone, vertex} would outlive the switch and the next pointermove would move a corner
+  // of whatever zone sits at that index in the NEW document (or throw, if there is none).
   function clearEditing() {
     loaded = null;
     name = '';
     zones = [];
     selected = -1;
     vIndex = -1;
+    dragging = null;
     savedKey = '';
     addMode = false;
     draft = [];
@@ -453,6 +490,7 @@
     zones = (got.zones || []).map((z) => ({ ...z, polygon: z.polygon.map((p) => [p[0], p[1]]) }));
     selected = -1;
     vIndex = -1;
+    dragging = null; // as clearEditing: a drag started on the document this one replaces
     addMode = false;
     draft = [];
     savedKey = snapshot();
@@ -503,11 +541,14 @@
     savedKey = '';
   }
 
-  // The map picker: a user set with no zones takes another map (new or stored). Zones are
-  // drawn for the map that was picked, so starting a zone locks the picker — the store
-  // refuses the move for a set with zones anyway ("a zone set stays on its map"). The
-  // guard is mapEditable itself, the same derivation the disabled attribute and the
-  // option list use, so a draft in progress blocks a programmatic change event here too.
+  // The map picker: only an UNSAVED set takes another map (the owner's rule — a saved set
+  // stays on its map, even with every zone of it deleted), and even a new set locks while
+  // it holds a zone or an open draft: those polygons are world coordinates of the map they
+  // were drawn on (the store's INSERT path checks no geometry). The guard is mapEditable
+  // itself, the same derivation the disabled attribute and the option list use, so a draft
+  // in progress blocks a programmatic change event here too. The value is always one of
+  // the option list's maps — there is no empty option, and startNew refuses to open a set
+  // without one — so a stored payload can never carry a map-less new set.
   function changeMap(m) {
     if (!mapEditable || !loaded || m === loaded.map) return;
     mapPick = m;
@@ -746,9 +787,24 @@
     else selected = -1;
   }
 
+  // The first edit of a game-hull zone converts it to an outline zone: its shown span is
+  // stored as zMin / zMax and its planes and centroid are dropped — the server rebuilds
+  // nothing for user sets. Every edit path goes through here: a typed bound (setBound),
+  // a vertex drag (onCanvasMove) and a Corner delete (deleteCorner) are all edits, so the
+  // one rule "No button does this; the first edit does" holds for all three. The span
+  // comes from the zone's OWN planes, not from `bounds`/`cur`: those are the selection's,
+  // and a layer switch can clear the selection while a drag is in flight, so by the time
+  // the edit runs they may read another zone (or none at all).
   function touchZone(i) {
-    // Edited outlines no longer match the stored hull; the server rebuilds nothing for user sets.
     const z = zones[i];
+    if (!z) return;
+    if (z.planes && z.planes.length) {
+      const span = hullZRange(z.planes);
+      if (span) {
+        z.zMin = Math.round(span.zMin);
+        z.zMax = Math.round(span.zMax);
+      }
+    }
     z.planes = undefined;
     z.centroid = undefined;
   }
@@ -763,20 +819,13 @@
     return which === 'zMin' ? bounds.lo : bounds.hi;
   }
 
-  // Every bound edit (typed or cleared) goes through here. A game-hull zone first
-  // becomes an outline zone: its shown span is stored as zMin / zMax and its planes and centroid are dropped.
-  // No button does this; the first edit does.
+  // Every bound edit (typed or cleared) goes through here, and it is the zone's first
+  // edit if the zone is still a game hull: touchZone converts it (the span first, then
+  // the drop), then the typed value lands on the bound that was edited.
   function setBound(which, v) {
     if (readOnly || selected < 0 || !zones[selected]) return;
-    const z = zones[selected];
-    if (z.planes) {
-      const { lo, hi } = bounds;
-      z.zMin = lo;
-      z.zMax = hi;
-      z.planes = undefined;
-      z.centroid = undefined;
-    }
-    z[which] = v;
+    touchZone(selected);
+    zones[selected][which] = v;
   }
 
   // A typed bound: empty is no limit; text that is not a number puts the shown value back.
@@ -988,13 +1037,20 @@
       // floor scan, which adds learned spots, and /api/elevation/<map> is rebuilt with the
       // taller spot set — while this pane stays mounted while hidden. Dropping the cached
       // document here means a zone drawn after the change seeds from the floors learned
-      // since, not from the document read before it. pack and radarImg deliberately stay:
-      // they are loaded by the $effect on `map` alone, so clearing them here would leave
-      // NO radar until the map changed (nothing would reload them), and their source is
-      // the CS2 install's own radar for the map, which a re-extraction reproduces — unlike
-      // the floor document, whose change moves stored zone heights.
+      // since, not from the document read before it, and floorGen (bumped with the drop)
+      // keeps a read already in flight from re-caching the document this event retired.
+      floorGen++;
       floorDoc = null;
       floorDocMap = '';
+      // The radar pack reloads on the same event: before the extraction that created it
+      // both meta.json sources 404 (the world grid and the no-radar note), and a
+      // re-extraction can move pos_x/pos_y/scale, the radar size or the layers, which
+      // would map this pane's clicks through the old transform. The pack effect reads
+      // packTick, so a bounded meta.json read per event follows (one per source tried,
+      // stopping at the first that answers); radarImg reloads through its own effect
+      // (view.file + pack.base). Clearing pack here alone would strand the radar, since
+      // that effect reads `map` — hence the tick, not a null.
+      packTick++;
       loadMaps();
     };
     const onZoneSetsChanged = () => {
@@ -1017,12 +1073,14 @@
 <svelte:window onkeydown={onWindowKey} />
 
 <div class="view zs-view">
+  {#if !embedded}
   <header class="view-header">
     <h1>{S.zoneEditor.heading}</h1>
     <p class="muted zs-head-note">{S.zoneEditor.headNote}</p>
     <div class="spacer"></div>
     <HelpButton section="zone-sets" {openDocs} />
   </header>
+  {/if}
 
   {#if listError}
     <p class="error" role="alert">{listError}</p>

@@ -285,10 +285,14 @@ console.log('A. the card mounts with the fixed context (matchId 7)');
   check('no map pack, so no zone table (its rows come from the pack zone list)', !target.querySelector('.heat-zone-table'));
   const gen = target.querySelector('.heat-generate');
   check('Generate is offered before any raster', !!gen && text(gen) === 'Generate', gen ? text(gen) : 'none');
-  // The legend row keeps its reserved height before a raster lands, with no instructional line in it.
-  check('the legend row is reserved, and carries no how-to line before a raster exists',
-    !!target.querySelector('.heat-legend') && target.querySelector('.heat-legend').textContent.trim() === '',
-    target.querySelector('.heat-legend') ? target.querySelector('.heat-legend').textContent : 'none');
+  // The legend row used to be reserved (always rendered, fixed height) so it kept its
+  // band before and after a raster — an empty ~22px band above the radar on a card with
+  // no title. The owner asked for that space back (2026-12-11), so the row now exists
+  // only while there is a grid to describe: this pin is deliberately inverted from
+  // "the legend row is reserved" to "no legend row exists before a raster".
+  check('no legend row before a raster: the title-less card opens with no empty reserved band',
+    target.querySelector('.heat-legend') === null,
+    target.querySelector('.heat-legend') ? target.querySelector('.heat-legend').textContent : 'absent');
 }
 
 console.log('B. Generate fires one heatmap read for the context match and draws its legend');
@@ -461,7 +465,7 @@ console.log('H. Clear drops the generated raster back to the pre-generate state,
   }
   check('clicking Clear removes the raster: no Clear and no Save', !target.querySelector('.heat-clear') && !target.querySelector('.heat-save'));
   check('back to the pre-generate state: Generate is offered again', text(target.querySelector('.heat-generate')) === 'Generate', text(target.querySelector('.heat-generate')));
-  check('the legend returns to its reserved, empty pre-raster row', !!target.querySelector('.heat-legend') && target.querySelector('.heat-legend').textContent.trim() === '', target.querySelector('.heat-legend') ? target.querySelector('.heat-legend').textContent : 'none');
+  check('the legend row is gone with the raster (no empty band left behind the Generate button)', target.querySelector('.heat-legend') === null, target.querySelector('.heat-legend') ? target.querySelector('.heat-legend').textContent : 'absent');
 }
 
 console.log('G. the zones: names on the radar, one label per area, and the Zones toggle paints them on the layer canvas');

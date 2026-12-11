@@ -1,8 +1,15 @@
-// cardpiles.test.js — every card pile carries its required heading.
-// CardPile's `label` prop is required and renders as the pile's own centred
-// heading (lib/components/CardPile.svelte), so a call site that omits `label=`
-// would draw an empty heading above its cards. This scans every <CardPile …>
-// opening tag in the checkout's Svelte sources and fails one without a label.
+// cardpiles.test.js — who a card pile's heading belongs to.
+// CardPile's `label` prop is the pile's own centred heading (lib/components
+// CardPile.svelte). It is OPTIONAL: a pile mounted under a tab or sub-tab that
+// already carries its name draws no heading of its own — the nav label is the
+// one spelling — and an absent `label` draws no empty row. A pile with no nav
+// label above it (one panel, one tab) still passes `label=`, so the pile stays
+// a named row of its view.
+//
+// This scans every <CardPile …> opening tag in the checkout's Svelte sources
+// and pins BOTH halves: the piles that carry no heading are exactly the ones
+// their nav already names (so a blanket strip fails), and most piles still
+// name themselves (so the scan cannot pass on an empty or rewritten walk).
 // Run: node --test src/lib/cardpiles.test.js   (from frontend/)
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,6 +21,19 @@ import { fileURLToPath } from 'node:url';
 const SRC = fileURLToPath(new URL('../../../', import.meta.url));
 // The sources: Svelte files only, never a dependency or a build cache.
 const IGNORE = new Set(['node_modules', 'bindings', 'dist', '.dom-cache']);
+
+// The piles that draw no heading of their own, because the tab or sub-tab
+// they mount under already carries that exact name (Match → Overview's Top
+// players keeps its heading: no nav label says "Top players"). Identified by
+// file and hook class, not line number, so an edit above a pile does not
+// churn this list. A new unlabelled pile fails here until it is named or its
+// nav label is shown to carry the name.
+const NAV_NAMED = [
+  'frontend/src/lib/builtins/profile/AimPanel.svelte [prof-aim]',
+  'frontend/src/lib/builtins/profile/OpeningsPanel.svelte [prof-cards]',
+  'frontend/src/lib/builtins/profile/RecordsPanel.svelte [prof-records]',
+  'frontend/src/lib/builtins/profile/TradesPanel.svelte [prof-trades]',
+];
 
 function walk(dir, out = []) {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
@@ -48,7 +68,7 @@ function openingTag(src, from) {
   return src.slice(from);
 }
 
-test('every CardPile call site passes the required label', () => {
+test('a card pile draws a heading only where no tab or sub-tab already names it', () => {
   const files = walk(SRC);
   assert.ok(files.length > 30, `walked only ${files.length} Svelte files — the scan is broken`);
   const sites = [];
@@ -62,10 +82,19 @@ test('every CardPile call site passes the required label', () => {
   // Anti-vacuity: the pile-bearing panels are the builtin views (map, match,
   // profile, economy), so a walk that finds a handful of them is broken.
   assert.ok(sites.length >= 15, `found only ${sites.length} <CardPile call sites — the scan is broken`);
-  const missing = sites.filter((s) => !/\blabel\s*=/.test(s.tag)).map((s) => `${s.rel}:${s.line}`);
+  const labelled = sites.filter((s) => /\blabel\s*=/.test(s.tag));
+  // A blanket strip (or a CardPile whose label prop was dropped by a rename)
+  // must not pass: most piles still name themselves.
+  assert.ok(
+    labelled.length >= 10,
+    `only ${labelled.length} of ${sites.length} piles carry a label — a pile no tab or sub-tab names must still draw its heading`,
+  );
+  const idOf = (s) => `${s.rel} [${( /\bcls="([^"]*)"/.exec(s.tag) || [, '(no cls)'] )[1]}]`;
+  const unlabelled = sites.filter((s) => !/\blabel\s*=/.test(s.tag)).map(idOf).sort();
   assert.deepEqual(
-    missing,
-    [],
-    'CardPile label is required (it renders as the pile heading) — give every pile a heading:\n  ' + missing.join('\n  '),
+    unlabelled,
+    [...NAV_NAMED].sort(),
+    'a pile heading is dropped only where the tab/sub-tab already carries that exact name — fix the pile or the nav label, not both:\n  ' +
+      unlabelled.join('\n  '),
   );
 });

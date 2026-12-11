@@ -965,7 +965,10 @@ console.log('K. openings (P4) and clutches (P5): headline values, per-match rate
   const m = await mountPanels([panels['profile-openings'], panels['profile-openings-bymatch']], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
   const heads = [...m.target.querySelectorAll('h2')].map(text);
-  check('openings: the headline cards carry their heading; the table keeps its own', JSON.stringify(heads) === JSON.stringify(['Openings', 'Openings by match']), JSON.stringify(heads));
+  // The headline pile draws no heading of its own: the Combat tab's Openings
+  // sub-tab carries that name (one spelling). The by-match table keeps the
+  // heading it needs — "Openings by match" is not the sub-tab's label.
+  check('openings: the headline pile draws no heading of its own; the table keeps its own', JSON.stringify(heads) === JSON.stringify(['Openings by match']), JSON.stringify(heads));
   const perMatch = m.target.querySelector('table');
   const headRows = [...m.target.querySelectorAll('.prof-cards .stat-cell')].map((c) => [text(c.querySelector('.field-label')), text(c.querySelector('.stat-value'))]);
   check(
@@ -1106,7 +1109,7 @@ console.log('T. trades (CR-121): the career trade rate and involvement as cards,
 {
   const m = await mountComponent(panels['profile-trades'], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
-  check('trades: the card pile carries its heading, with no All time text (CR3-161)', text(m.target.querySelector('.prof-trades .card-pile-head')) === 'Trades' && !/All time/.test(text(m.target)), text(m.target).slice(0, 80));
+  check('trades: the card pile draws no heading of its own (the Combat tab’s Trades sub-tab is the name), with no All time text (CR3-161)', !m.target.querySelector('.prof-trades .card-pile-head') && !/All time/.test(text(m.target)), text(m.target).slice(0, 80));
   check(
     'trades cards: the five career trade rates (trade-kill share beside the trade rate), no trade opportunities card (a count, not on the trade rate card); a NULL rate is the yellow no-data dot',
     JSON.stringify(cardsOf(m.target)) === JSON.stringify([

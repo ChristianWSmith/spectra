@@ -192,7 +192,10 @@
   // own store.
   const bldSeed = seed('builder', {
     form: newForm(),
-    baseline: '',
+    // The baseline the dirty check compares against: the fresh form's own
+    // snapshot, so an untouched editor starts CLEAN (the Component
+    // builder's rule). `baseline: ''` made every fresh editor read dirty.
+    baseline: snapshot(newForm()),
     query: '',
     // Origin group: every box ON, so the first render is unfiltered (built-in,
     // yours and plugin metrics together). A box narrows SERVER-side when it goes
@@ -599,7 +602,19 @@
   // the editor), presented read-only: Save stays disabled for it
   // (saveDisabled above) and the read-only chip names the reason.
   // Plugin rows load the same way with their own chip and fork-on-save.
-  function editMetric(m) {
+  //
+  // This is the LIST's click handler: switching away from another
+  // document asks first when the editor holds unsaved edits
+  // (confirmDiscardEdits), and clicking the metric already open never
+  // asks and never reloads over the edits in progress. applyMetric is
+  // the raw loader the programmatic switches use (a restore, a delete).
+  async function editMetric(m) {
+    if (form.id === m.id) return; // the open document: no prompt, no reload
+    if (!(await confirmDiscardEdits())) return;
+    applyMetric(m);
+  }
+
+  function applyMetric(m) {
     form = {
       id: m.id,
       name: m.name,
@@ -617,7 +632,14 @@
     saveError = '';
   }
 
-  function newMetric() {
+  // The New button switches documents like a list row, so it asks the
+  // same question; the delete fallback below calls applyNewMetric.
+  async function newMetric() {
+    if (!(await confirmDiscardEdits())) return;
+    applyNewMetric();
+  }
+
+  function applyNewMetric() {
     form = newForm();
     baseline = snapshot(form);
     saveError = '';
@@ -659,9 +681,25 @@
   }
 
   // The one confirmation modal (ConfirmDialog.svelte) gates every metric
-  // delete and every restore to default; cancel, Escape and a backdrop click
-  // leave the metric untouched.
+  // delete, every restore to default, and every document switch away from
+  // unsaved edits; cancel, Escape and a backdrop click leave the metric
+  // untouched.
   let confirmDlg = $state(null);
+
+  // The document-switch guard (owner ruling: an editor with unsaved edits
+  // asks before another document replaces them). A clean editor switches
+  // at once; a dirty one asks, and only a confirm proceeds. Every
+  // programmatic switch — a delete's fallback, a restore to default —
+  // calls the loaders below directly and never asks.
+  async function confirmDiscardEdits() {
+    if (!dirty) return true;
+    const ok = await confirmDlg?.ask({
+      title: S.builder.discardConfirmTitle,
+      message: S.builder.discardConfirmMessage,
+      confirmLabel: S.builder.discardConfirmLabel,
+    });
+    return !!ok;
+  }
 
   async function removeMetric(m) {
     saveError = '';
@@ -673,7 +711,7 @@
     if (!ok) return;
     try {
       await deleteMetric(m.id);
-      if (form.id === m.id) newMetric();
+      if (form.id === m.id) applyNewMetric();
       if (previewKey && previewKey.id === m.id) {
         preview = null;
         previewKey = null;
@@ -773,7 +811,7 @@
     saving = true;
     try {
       const shipped = await restoreBuiltinMetric(form.id);
-      editMetric(shipped);
+      applyMetric(shipped); // already confirmed by the restore prompt — never a second one
       await refreshList(appliedQuery, appliedFilter, appliedFormat);
     } catch (e) {
       saveError = errText(e);

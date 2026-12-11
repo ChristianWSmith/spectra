@@ -65,7 +65,7 @@ globalThis.navigator = dom.window.navigator;
 
 const escaped = [];
 // An escaped error is printed at once: the handler would otherwise end the run
-// silently with exit 0 (the driver-liveness guard's failure mode).
+// silently with exit 0 (the silent-exit-0 failure mode the sweep gates on).
 process.on('uncaughtException', (e) => { escaped.push('uncaught: ' + (e && e.message)); console.log('  FAIL UNCAUGHT ' + String(e && (e.stack || e.message || e)) + ' ' + JSON.stringify(e && e.code)); });
 process.on('unhandledRejection', (e) => { escaped.push('rejection: ' + (e && e.message)); console.log('  FAIL UNCAUGHT rejection ' + String(e && (e.stack || e.message || e))); });
 

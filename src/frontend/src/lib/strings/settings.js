@@ -1,6 +1,8 @@
 // strings/settings.js — Settings view chrome (views/Settings.svelte): About,
 // Data, Import dirs, Background work, CS2 data, Appearance, Custom CSS,
-// Plugins, Audio & voice and Analysis rules panels. The update check lives in About.
+// Plugins and Audio & voice panels. The update check lives in About; the
+// Analysis rules panel lives with the Analysis primitives view
+// (strings/analysisrules.js).
 // Values are plain strings with {arg} placeholders (the catalog contract,
 // strings/index.js); the view composes them with S.fill at the call site.
 // The panel <h2> headings are catalog keys (`*Heading`); the pinned
@@ -21,7 +23,6 @@ export const settings = {
   pluginsHeading: 'Plugins',
   overridesHeading: 'Custom CSS',
   audioVoiceHeading: 'Audio & voice',
-  analysisRulesHeading: 'Analysis rules',
   dismissAria: 'Dismiss',
   // A non-failing extraction note (a pool map that did not extract, a
   // remembered map kept from earlier data). {note} is the note text.
@@ -188,62 +189,4 @@ export const settings = {
   voiceDecodeNote:
     'Voice is decoded as the replay plays and streamed in small pieces — no\n      extra disk space, always in sync with the replay.',
 
-  // Analysis rules panel
-  tradeWindowLabel: 'Trade window (seconds)',
-  tradeWindowHint: 'Kill after a teammate death within this window = trade (default 5).',
-  tradeOppTitle:
-    'A death is a missed trade opportunity only if a living teammate of the victim was within this distance of the killer at the death tick. Measured at import; saving recomputes analyzed matches.',
-  tradeOppLabel: 'Trade-opportunity distance (units)',
-  tradeOppHint:
-    '“Missed trades” counts a death nobody answered only when a living teammate of the victim was within this distance of the killer (default 1000).',
-
-  // Loadout thresholds — the four side-specific buy definitions that
-  // replaced the two raw money inputs (T/CT × force/full).
-  loadoutForceTLabel: 'T Force',
-  loadoutForceCtLabel: 'CT Force',
-  loadoutFullTLabel: 'T Full',
-  loadoutFullCtLabel: 'CT Full',
-  loadoutPerPlayer: 'one player',
-  loadoutTeamOfFive: 'team of five',
-  loadoutEdit: 'Edit',
-  loadoutEditTitle: 'Edit this minimum loadout',
-  loadoutNoItems: 'No equipment yet',
-  loadoutNoPrices: 'Read CS2 data in the CS2 data section to value these loadouts.',
-  loadoutNoPricesTitle:
-    'Equipment prices come from your extracted Counter-Strike 2 data, so the dollar values cannot be shown yet.',
-  loadoutCardsHint:
-    'Each definition is one player’s cheapest full set of gear; the team figure is five of them.',
-  // The loadout editor dialog
-  loadoutEditorLabel: 'Minimum loadout editor',
-  loadoutEditorTitle: '{side} {tier} minimum loadout',
-  loadoutCancel: 'Cancel',
-  loadoutEditorIntro:
-    'The cheapest set of gear one player must hold for this buy. The team threshold is five times the value. Accept keeps the edit on its card until Save rules applies it.',
-  loadoutEditorNoPrices: 'Equipment values need extracted CS2 data.',
-  loadoutCatPrimary: 'Primary weapons',
-  loadoutCatSecondary: 'Secondary weapons',
-  loadoutCatArmor: 'Armor',
-  loadoutCatUtility: 'Grenades and utility',
-  loadoutCatMisc: 'Miscellaneous',
-  loadoutPlayerValue: 'One player’s loadout',
-  loadoutTeamValue: 'Team threshold (five players)',
-  // The editor's primary action ACCEPTS the draft: it stages the
-  // definition on the card (saved/unsaved chip) and commits nothing —
-  // Save rules is the one commit (see saveRules below).
-  loadoutAccept: 'Accept',
-  loadoutCardSaved: 'saved',
-  loadoutCardUnsaved: 'unsaved',
-  loadoutCardUnsavedTitle:
-    'Accepted here but not applied yet — Save rules applies every accepted change and refreshes the analysis once.',
-  loadoutQtyMaxed: 'At most {max} of these fit one player’s gear.',
-  loadoutGrenadeFull: 'All {max} grenade slots are taken — remove one first.',
-  loadoutUtilityMaxed: 'One player carries at most {max} grenades.',
-  loadoutOrderForceHigh: '{side} Force is above {side} Full — lower Force or raise Full.',
-  loadoutOrderFullLow: '{side} Full is below {side} Force — raise Full or lower Force.',
-  // Save rules is THE commit: it stores the trade rules and every accepted
-  // loadout in ONE call — one rule bump, one background recompute.
-  saveRules: 'Save rules',
-  noChanges: 'No changes — the rules above are already saved.',
-  saveNoChanges: 'No changes — the rules were already saved with these values.',
-  saveRecomputing: 'Saved — matches behind the new rules recompute in the background.',
 };

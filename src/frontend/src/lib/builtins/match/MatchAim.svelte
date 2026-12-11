@@ -212,7 +212,6 @@
 </script>
 
 <div class="aim-view">
-  <h2>{S.match.aimHeading}</h2>
   <div class="table-scroll">
     {#if sub === 'weapons'}
       {#if !weaponsReady}

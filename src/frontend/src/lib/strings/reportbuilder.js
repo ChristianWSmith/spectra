@@ -37,6 +37,11 @@ export const reportbuilder = {
   deleteConfirmTitle: 'Delete template?',
   deleteConfirmMessage: 'Deletes "{name}". This can\'t be undone.',
   deleteConfirmLabel: 'Delete',
+  // A document switch in the editor (another list row, New): the editor
+  // asks before another template replaces unsaved changes.
+  discardConfirmTitle: 'Discard unsaved changes?',
+  discardConfirmMessage: 'Your changes to this template will be lost.',
+  discardConfirmLabel: 'Discard',
   copyTemplate: 'Copy',
   copyAria: 'Copy {name}',
   copyTitle: 'Save a copy of this template as your own',

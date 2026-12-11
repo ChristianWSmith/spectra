@@ -264,7 +264,7 @@
   $effect(() => {
     const original = form.original;
     if (!original || listState.pending > 0 || listError) return;
-    if (!components.some((c) => c.name === original)) newComponent();
+    if (!components.some((c) => c.name === original)) resetEditor();
   });
 
   // --- The editor ---------------------------------------------------------------
@@ -284,7 +284,7 @@
   }
 
   // A built-in opens at its edit when it has one, else at its shipped source.
-  function editBuiltin(b) {
+  function openBuiltin(b) {
     const source = Object.hasOwn(overrides, b.id) ? overrides[b.id] : builtinShippedSource(b.id);
     load({ original: '', builtinId: b.id, name: b.label, source });
   }
@@ -292,17 +292,62 @@
   // The built-in has an edit stored (its override is in place).
   const overridden = $derived(!!builtin && Object.hasOwn(overrides, builtin.id));
 
-  function editComponent(c) {
+  function openComponent(c) {
     load({ original: c.name, builtinId: '', name: c.name, source: c.source });
   }
 
   // A plugin's component opens read-only: Save stores a copy under a name of your own (the name must be new).
-  function editPluginComponent(c) {
+  function openPluginComponent(c) {
     load({ original: '', builtinId: '', name: c.name, source: c.source, pluginOf: c.pluginId, pluginName: c.name });
   }
 
-  function newComponent() {
+  function resetEditor() {
     load(newForm());
+  }
+
+  // The list's click handlers: switching away from another document asks
+  // first when the editor holds unsaved edits (confirmDiscardEdits), and
+  // clicking the component already open never asks and never reloads over
+  // the edits in progress. openBuiltin/openComponent/openPluginComponent/
+  // resetEditor are the raw loaders the programmatic switches use — the
+  // restore, the self-heal above and the delete fallback — and none of
+  // them asks.
+  async function editBuiltin(b) {
+    if (form.builtinId === b.id) return; // the open document: no prompt, no reload
+    if (!(await confirmDiscardEdits())) return;
+    openBuiltin(b);
+  }
+
+  async function editComponent(c) {
+    if (form.original === c.name) return; // the open document: no prompt, no reload
+    if (!(await confirmDiscardEdits())) return;
+    openComponent(c);
+  }
+
+  async function editPluginComponent(c) {
+    if (form.pluginOf && form.pluginName === c.name) return; // the open document
+    if (!(await confirmDiscardEdits())) return;
+    openPluginComponent(c);
+  }
+
+  // The New button switches documents like a list row, so it asks the same
+  // question; the self-heal and the delete fallback call resetEditor.
+  async function newComponent() {
+    if (!(await confirmDiscardEdits())) return;
+    resetEditor();
+  }
+
+  // The document-switch guard (owner ruling: an editor with unsaved edits
+  // asks before another document replaces them). A clean editor switches
+  // at once; a dirty one asks, and only a confirm proceeds.
+  async function confirmDiscardEdits() {
+    if (!dirty) return true;
+    const ok = await confirmDlg?.ask({
+      title: S.componentbuilder.discardConfirmTitle,
+      message: S.componentbuilder.discardConfirmMessage,
+      confirmLabel: S.componentbuilder.discardConfirmLabel,
+    });
+    return !!ok;
   }
 
   // --- The live check -------------------------------------------------------------
@@ -434,7 +479,7 @@
     try {
       await deleteBuiltinOverride(builtin.id);
       await refreshOverrides();
-      editBuiltin(builtin);
+      openBuiltin(builtin); // already confirmed by the restore prompt — never a second one
     } catch (e) {
       actionError = errText(e);
     } finally {
@@ -499,7 +544,7 @@
     if (!ok) return;
     try {
       await deleteComponent(name);
-      if (form.original === name) newComponent();
+      if (form.original === name) resetEditor();
       await refreshList();
     } catch (e) {
       actionError = errText(e);

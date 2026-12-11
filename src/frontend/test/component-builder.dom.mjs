@@ -73,7 +73,7 @@ globalThis.navigator = dom.window.navigator;
 
 const escaped = [];
 // An escaped error is printed at once: the handler would otherwise end the run
-// silently with exit 0 (the driver-liveness guard's failure mode).
+// silently with exit 0 (the silent-exit-0 failure mode the sweep gates on).
 process.on('uncaughtException', (e) => { escaped.push('uncaught: ' + (e && e.message)); console.log('  FAIL UNCAUGHT ' + String(e && (e.stack || e.message || e))); });
 process.on('unhandledRejection', (e) => { escaped.push('rejection: ' + (e && e.message)); console.log('  FAIL UNCAUGHT rejection ' + String(e && (e.stack || e.message || e))); });
 
@@ -481,6 +481,17 @@ COMPONENTS = [];
 await mounted();
 click(buttonByText(S.componentbuilder.newLabel));
 await settle();
+// The refused edit of C2 travelled with the view-local registry, so the
+// editor is dirty here: New asks first through the shared ConfirmDialog
+// (owner ruling) and replaces nothing until it is confirmed.
+const cfBarAtNew = () => document.querySelector('.cf-actions');
+const cfBtnAtNew = (label) => {
+  const bar = cfBarAtNew();
+  return bar && [...bar.querySelectorAll('button')].find((b) => b.textContent.trim() === label);
+};
+check('New with unsaved edits asks first through the ConfirmDialog', !!cfBarAtNew(), String(!!cfBarAtNew()));
+if (cfBtnAtNew('Discard')) click(cfBtnAtNew('Discard'));
+await settle();
 check('an unsaved component offers no Use as my... button', !q('.cb-use-view'));
 unmounted();
 
@@ -723,6 +734,15 @@ COMPONENTS = [];
 await mounted();
 click(buttonByText(S.componentbuilder.newLabel));
 await settle();
+// The preview section left an unsaved edit in the registry, so New asks
+// first here too; the section starts from a clean editor either way.
+const cfBarAtK = document.querySelector('.cf-actions');
+check('the compile section starts by asking first for the unsaved edit it inherited', !!cfBarAtK, String(!!cfBarAtK));
+if (cfBarAtK) {
+  const d = [...cfBarAtK.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Discard');
+  if (d) click(d);
+  await settle();
+}
 await setText(q('#cb-name'), 'Big');
 check('(c) no Cancel while nothing compiles', !cancelBtn());
 
@@ -856,6 +876,93 @@ check(
   `skel=${qa('.cb-skel-row').length}`,
 );
 bindings.handlers.ListComponents = prevComponentsHandler;
+unmounted();
+
+// --- M. switching documents asks first only when the editor holds unsaved edits -
+console.log('M. switching documents asks first only when the editor holds unsaved edits (owner ruling)');
+COMPONENTS = [{ name: 'Mine', source: OK_SOURCE }, { name: 'Other', source: OK_SOURCE }];
+await mounted();
+const cfM = () => document.querySelector('.cf-actions');
+const cfBtnM = (label) => {
+  const bar = cfM();
+  return bar && [...bar.querySelectorAll('button')].find((b) => b.textContent.trim() === label);
+};
+const nameOfM = () => q('#cb-name')?.value;
+const activeOfM = () =>
+  qa('.cb-row.active .cb-row-title').map((b) => b.textContent.trim()).join('|');
+const rowM = (name) => rowNamed(name, '.cb-yours');
+
+// A fresh editor reads CLEAN (its baseline is the fresh form's own
+// snapshot): New opens the empty editor with no prompt...
+click(rowM('Mine'));
+await settle(10);
+click(buttonByText(S.componentbuilder.newLabel));
+await settle();
+check(
+  'a fresh editor reads clean: New opens the empty editor with no prompt',
+  !cfM() && nameOfM() === '' && activeOfM() === '',
+  `open=${!!cfM()} name=${nameOfM()} active=${activeOfM()}`,
+);
+// ...and clicking a component out of it switches with no prompt.
+click(rowM('Mine'));
+await settle(10);
+check(
+  'a fresh editor switches to another component with no prompt',
+  !cfM() && nameOfM() === 'Mine' && activeOfM() === 'Mine',
+  `open=${!!cfM()} name=${nameOfM()} active=${activeOfM()}`,
+);
+
+// An edit makes the editor dirty (Save turns on for the loaded change).
+await setText(q('#cb-name'), 'Mine edited');
+check(
+  'the loaded component reads clean until it is edited: Save turns on with the edit',
+  !!q('.cb-save') && q('.cb-save').disabled === false,
+  `disabled=${q('.cb-save')?.disabled}`,
+);
+
+// Switching away asks first and replaces nothing.
+click(rowM('Other'));
+await settle(10);
+check(
+  'with unsaved edits, clicking another component opens the ConfirmDialog and switches nothing yet',
+  !!cfM() &&
+    document.body.textContent.includes('Discard unsaved changes?') &&
+    document.body.textContent.includes('Your changes to this component will be lost.') &&
+    nameOfM() === 'Mine edited' &&
+    activeOfM() === 'Mine',
+  `open=${!!cfM()} name=${nameOfM()} active=${activeOfM()}`,
+);
+
+// Cancel keeps the document and the edits.
+if (cfBtnM('Cancel')) click(cfBtnM('Cancel'));
+await settle(10);
+check(
+  'cancel keeps the same component and its unsaved edits',
+  !cfM() && nameOfM() === 'Mine edited' && activeOfM() === 'Mine',
+  `open=${!!cfM()} name=${nameOfM()} active=${activeOfM()}`,
+);
+
+// A confirmed switch proceeds and the edits are gone.
+click(rowM('Other'));
+await settle(10);
+if (cfBtnM('Discard')) click(cfBtnM('Discard'));
+await settle(10);
+check(
+  'a confirmed switch loads the other component and the unsaved edits are gone',
+  !cfM() && nameOfM() === 'Other' && activeOfM() === 'Other',
+  `open=${!!cfM()} name=${nameOfM()} active=${activeOfM()}`,
+);
+
+// The component already open: never a prompt, never a reload over the
+// edits in progress.
+await setText(q('#cb-name'), 'Other edited');
+click(rowM('Other'));
+await settle(10);
+check(
+  'clicking the component already open never prompts and keeps the edits',
+  !cfM() && nameOfM() === 'Other edited' && activeOfM() === 'Other',
+  `open=${!!cfM()} name=${nameOfM()} active=${activeOfM()}`,
+);
 unmounted();
 
 unwork();
