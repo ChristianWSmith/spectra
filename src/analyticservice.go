@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log"
@@ -8,14 +9,18 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+	sqlite "modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 
 	"github.com/ChristianWSmith/spectra/internal/analytics"
 	"github.com/ChristianWSmith/spectra/internal/budget"
 	"github.com/ChristianWSmith/spectra/internal/data"
+	"github.com/ChristianWSmith/spectra/internal/library"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/sidecar"
 	"github.com/ChristianWSmith/spectra/internal/store"
@@ -953,10 +958,95 @@ func (s *AnalyticsService) submitBehindBatch(ids []int64) (RecomputeAllResult, e
 	s.rc.useComputeLock(s.computeLock) // share the ONE lock with the importer
 	s.rc.useBudget(s.budget)           // + ONE machine work token per run (beside the lock)
 	submitted, skipped := s.rc.submitBatch(ids, s.emitEvent,
-		func(id int64) error { return analytics.ComputeForBatch(st, id, cfg) },
+		func(id int64) error {
+			err := analytics.ComputeForBatch(st, id, cfg)
+			if err != nil {
+				// The owner's ruling: a recovery-path analysis failure
+				// flips the match (see markAnalysisFailed). The flip is
+				// decided HERE, on the per-match pass's own error — the
+				// batch's deferred career rebuild error rides this
+				// member's analysis-done in spawn and is a cross-match
+				// rollup failure, never this match's verdict.
+				s.markAnalysisFailed(id, err)
+			}
+			return err
+		},
 		rebuild,
 	)
 	return RecomputeAllResult{Submitted: submitted, Skipped: skipped, Total: len(ids)}, nil
+}
+
+// analysisFailureIsInfrastructure reports whether a recovery-path
+// analysis error is an infrastructure interruption rather than a verdict
+// on this match's stored data.
+//
+// THE BOUNDARY, drawn from the error values the call actually returns:
+// analytics.ComputeForBatch runs on context.Background(), and its whole
+// error surface is store I/O (every derivation in internal/analytics is
+// total — it returns no error of its own) plus, defensively, context
+// errors. So the split is by CAUSE. An error that says the environment
+// was unavailable must not kill the match — a later run succeeds, so the
+// match stays ready and behind and the recovery paths retry it:
+//
+//   - context cancellation/deadline (the pass was stopped, not judged);
+//   - a closed database (database/sql's handle error — its sentinel is
+//     package-private, so it is matched on its text; the flip's own
+//     write would fail on a closed handle anyway, the classification
+//     keeps the intent explicit);
+//   - SQLite's resource conditions — busy/locked (another writer) and
+//     readonly/full/cantopen/ioerr/protocol (the file itself), matched
+//     on the primary result code because modernc reports extended codes.
+//
+// Everything else — a scan failing on this match's malformed rows, a
+// constraint violation from its derived data, a missing analysis table —
+// is a fact about THIS match that a retry reproduces exactly (analysis
+// is deterministic), so it warrants failed. Disk conditions in that
+// remainder are accepted: the flip write shares the failure domain, and
+// the owner's rule is first failure.
+func analysisFailureIsInfrastructure(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+	if strings.Contains(err.Error(), "database is closed") {
+		return true
+	}
+	var se *sqlite.Error
+	if errors.As(err, &se) {
+		switch se.Code() & 0xff {
+		case sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED, sqlite3.SQLITE_READONLY,
+			sqlite3.SQLITE_IOERR, sqlite3.SQLITE_FULL, sqlite3.SQLITE_CANTOPEN,
+			sqlite3.SQLITE_PROTOCOL:
+			return true
+		}
+	}
+	return false
+}
+
+// markAnalysisFailed applies the owner's ruling ("flip to failed on
+// first failure" — analysis is deterministic) to one recovery-path
+// analysis failure: a verdict on the match's data flips it to FAILED,
+// the terminal state a failed import produces (library.failJob), so it
+// leaves the behind set, AnalysisPending stops refusing its pools and no
+// follow-up round, later batch or launch re-attempts it. An
+// infrastructure failure is left alone: the match stays ready with its
+// old stamp for the recovery paths to retry once the environment
+// recovers. The message mirrors the import path's analysis-failure
+// framing (playerJobError's StageAnalyze arm).
+func (s *AnalyticsService) markAnalysisFailed(matchID int64, err error) {
+	if analysisFailureIsInfrastructure(err) {
+		return
+	}
+	msg := fmt.Sprintf("Analysis failed: %s", err.Error())
+	if ferr := s.st.SetMatchStatus(matchID, models.StatusFailed, msg); ferr != nil {
+		log.Printf("recompute: marking match %d failed: %v", matchID, ferr)
+		return
+	}
+	// The status flip is a library-row change: match-list views refetch
+	// on it, exactly as a failed import's flip does (library.failJob).
+	s.emitEvent(library.EventLibraryChanged, library.LibraryChangedEvent{})
 }
 
 // The follow-up coordinator's bounds: one hard cap on the batches a single

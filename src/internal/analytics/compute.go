@@ -33,9 +33,12 @@ import (
 // matches.analyzed_rule_version (store.SetMatchRuleVersion — the one
 // writer), and the zero-round no-op below stamps too: a match computed
 // under this version is never left "behind". A FAILED pass never stamps —
-// the previous stamp (0 = never) stays, so the match remains behind and
-// retryable. The stamp is written LAST, after the career rebuild, so a
-// stamped match means the whole pass committed.
+// the previous stamp (0 = never) stays; the path observing the failure
+// then either flips the match to failed (a verdict on its data: the
+// import pipeline, AnalyticsService.markAnalysisFailed) or leaves it
+// ready and behind to retry (an infrastructure interruption). The stamp
+// is written LAST, after the career rebuild, so a stamped match means
+// the whole pass committed.
 //
 // cfg.TickRate is filled from the match row when unset/<= 0. A match with
 // no extracted rounds is a no-op (not an error). Errors name the failing
