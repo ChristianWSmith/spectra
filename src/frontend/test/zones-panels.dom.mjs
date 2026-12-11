@@ -30,6 +30,9 @@ import { copyClosure, fillServiceStub } from './copy-closure.mjs';
 // nothing else — the floor select is untouched), the draw never becomes a context
 // transform, the label fonts keep their screen size under zoom, a label's anchor moves
 // with the view, and neither gesture reads a figure or raises the stale line.
+// Section K pins where the floating control cluster renders: at the PANEL's root, outside
+// the radar's wrap (the wrap is capped by --radar-h × aspect, so its corner is not the
+// panel's), the way HeatmapCard renders its own .heat-foot in the card's section.
 //
 // Run: node test/zones-panels.dom.mjs   (from frontend/)
 import { registerHooks } from 'node:module';
@@ -395,6 +398,14 @@ console.log("A. the panels mount with the active set's labels and read nothing u
     JSON.stringify(labelsIn('.map-zones')));
   check('profile-zones waits at its map pick (no list, no radar)',
     !rootOf('.prof-zones')?.querySelector('.zr-list') && text(rootOf('.prof-zones')).length > 0,
+    text(rootOf('.prof-zones')).slice(0, 120));
+  // The render condition (the cluster rides the radar's own branch): with no
+  // radar mounted there is no Generate / Regenerate / Save / Clear cluster
+  // either — the panel gates the render exactly where the wrap-gated render
+  // used to be gated (inside ZonesRadar, which only mounts with the radar).
+  check('the control cluster mounts only with a radar (the unpicked panel offers none)',
+    !rootOf('.prof-zones')?.querySelector('.heat-foot') &&
+      !rootOf('.prof-zones')?.querySelector('.heat-generate'),
     text(rootOf('.prof-zones')).slice(0, 120));
   // THE NO-AUTO-READ property (item 6): mounting is a labels read only — the figures
   // come from the user's Generate, never from a mount effect.
@@ -1063,6 +1074,46 @@ console.log('J. pan and zoom on the zones radar: wheel zoom-to-cursor, middle-dr
     'pan and zoom read nothing and raise no stale line (the panels read on Generate only)',
     globalThis.__valueReads.length === readsBefore && !staleIn('.match-zones'),
     `reads ${readsBefore} -> ${globalThis.__valueReads.length}, stale=${staleIn('.match-zones')}`,
+  );
+}
+
+// --- K. the floating control cluster anchors to the PANEL, not to the radar ----
+// The cluster (Generate / Regenerate / Save image / Clear, with the stale line
+// over it) used to travel into ZonesRadar as a snippet and render INSIDE
+// .heat-canvas-wrap — the aspect-capped radar wrap, whose bottom-right corner
+// is not the panel's (the wrap is capped by --radar-h × aspect and can end up
+// narrower than the panel). It now renders at the PANEL's root, where
+// HeatmapCard renders its own .heat-foot (in the card's section), so its
+// containing block is the panel's content box. The mechanical read: a direct
+// child of the panel root with no .heat-canvas-wrap — and no .zr at all —
+// among its ancestors, plus the positioning context that makes the corner the
+// panel's (jsdom lays nothing out, so the declaring rule is what is read).
+console.log('K. the float cluster sits at the panel root, outside the radar wrap');
+{
+  for (const cls of ['.match-zones', '.prof-zones', '.map-zones']) {
+    const root = rootOf(cls);
+    const foot = root && root.querySelector('.heat-foot');
+    check(
+      `${cls}: the cluster is rendered at the panel root, outside the radar`,
+      !!foot &&
+        foot.parentElement === root &&
+        !foot.closest('.heat-canvas-wrap') &&
+        !foot.closest('.zr'),
+      foot
+        ? `parent=${foot.parentElement ? foot.parentElement.className : 'none'} wrap=${!!foot.closest('.heat-canvas-wrap')} zr=${!!foot.closest('.zr')}`
+        : 'no .heat-foot',
+    );
+  }
+  const m3a = readFileSync(new URL('../public/style-m3a.css', import.meta.url), 'utf8');
+  const rule = /([^{}]*\.map-zones[^{}]*)\{([^{}]*)\}/.exec(m3a);
+  check(
+    "the three panel roots are the cluster's declared positioning context",
+    !!rule &&
+      ['.match-zones', '.prof-zones', '.map-zones'].every((s) => rule[1].includes(s)) &&
+      /position:\s*relative/.test(rule[2]),
+    rule
+      ? `${rule[1].trim().replace(/\s+/g, ' ')} { ${rule[2].trim().replace(/\s+/g, ' ')} }`
+      : 'no .map-zones rule',
   );
 }
 
