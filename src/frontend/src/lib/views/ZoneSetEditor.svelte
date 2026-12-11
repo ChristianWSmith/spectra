@@ -109,6 +109,12 @@
   let selected = $state(-1);
   let savedKey = $state('');
   let saving = $state(false);
+  // Announced zone-set changes and the editor's own writes. ownWriteAnnounced marks the
+  // announcement of a write this pane just made (its content is already on screen), and
+  // reopenAfterList asks the next list read to re-open the open set — the owner's ruling,
+  // "Re-open when there are no unsaved edits" (syncOpenSet below, wired in the subscription).
+  let ownWriteAnnounced = false;
+  let reopenAfterList = false;
 
   let confirm;
 
@@ -252,11 +258,17 @@
 
   // Every official map's sets (the list spans all maps). Each row says whether it is in use.
   async function refreshSets() {
+    // An announced change to the open set re-opens it once this read lands (syncOpenSet).
+    // The ask is taken here, so a read that never lands puts it back for the next one.
+    const reopen = reopenAfterList;
+    reopenAfterList = false;
     setsLoading = true;
+    let landed = false;
     try {
       await load.track(listZoneSets('', ''), 'sets', (list) => {
         sets = list || [];
         listError = '';
+        landed = true;
       });
     } catch (e) {
       sets = [];
@@ -264,6 +276,10 @@
     } finally {
       setsLoading = false;
       listReady = true;
+    }
+    if (reopen) {
+      if (landed) syncOpenSet();
+      else reopenAfterList = true;
     }
   }
 
@@ -327,6 +343,20 @@
       refreshSets();
     });
   });
+
+  // An announced change re-opens the open set — the owner's ruling: "Re-open when there are
+  // no unsaved edits". Called after the refreshed list has landed: the pane then shows the
+  // external change (a re-extraction's rewritten zones, a plugin op's edit) instead of
+  // keeping retired zones on screen while the list shows the updated row. With unsaved
+  // edits the pane is left alone — the user's work wins over the external change, and the
+  // refreshed list still shows the row. A set deleted externally closes the pane back to its
+  // pick prompt, so no phantom document stays on screen (also only while clean: an open
+  // edit is never dropped).
+  function syncOpenSet() {
+    if (!loaded || loaded.id === 0 || dirty) return;
+    if (sets.some((s) => s.id === loaded.id)) openSet(loaded.id);
+    else clearEditing();
+  }
 
   // Open the initial set from ?set= once the list is in.
   let initialSetDone = false;
@@ -400,10 +430,13 @@
       // No notify here: every action this wraps writes through a ZoneService method that
       // announces spectra:zone-sets-changed itself once its transaction commits
       // (zoneservice.go), and a second announcement of the same write would make every
-      // subscriber re-read it twice.
+      // subscriber re-read it twice. The announcement of THIS pane's own write refreshes
+      // the list only (ownWriteAnnounced): its content is already on screen.
+      ownWriteAnnounced = true;
       const v = await fn();
       return v === undefined ? true : v;
     } catch (e) {
+      ownWriteAnnounced = false; // the write never committed: no announcement is coming
       actionError = S.zoneEditor.actionError.replace('{err}', errText(e));
       return undefined;
     }
@@ -527,6 +560,7 @@
         map: loaded.map,
         zones: zones.map((z) => withLabel({ name: isExtracted ? z.name : z.label, label: z.label, polygon: z.polygon, zMin: z.zMin ?? null, zMax: z.zMax ?? null, planes: z.planes, centroid: z.centroid })),
       };
+      ownWriteAnnounced = true; // this pane's own announcement refreshes the list only
       const out = await saveZoneSet(payload);
       // Go announces this save (zoneservice.go), which re-reads the list below — no direct
       // notify: it would be a second delivery of the same committed write.
@@ -535,6 +569,7 @@
       savedKey = snapshot();
       notice = S.zoneEditor.saved;
     } catch (e) {
+      ownWriteAnnounced = false; // the write never committed: no announcement is coming
       actionError = S.zoneEditor.saveError.replace('{err}', errText(e));
     } finally {
       saving = false;
@@ -824,15 +859,26 @@
   // with no library and no assets change, and this pane stays mounted while hidden, so without
   // the subscription the list would keep a stale row (a missing plugin set, or a deleted one
   // with its "in use" marker) until the next import.
+  // The announcement of an announced change ALSO re-opens the set open on the right — the
+  // owner's ruling, "Re-open when there are no unsaved edits": a re-extraction or a plugin op
+  // rewriting that set would otherwise leave retired zones on screen while the list shows the
+  // updated row, and a Save would write that stale content over the external change
+  // (reopenAfterList → refreshSets → syncOpenSet). The editor's own writes announce the same
+  // way but are already on screen: their announcement refreshes the list only.
   $effect(() => {
     loadMaps();
     const refresh = () => {
       libraryTick++;
       loadMaps();
     };
+    const onZoneSetsChanged = () => {
+      if (!ownWriteAnnounced) reopenAfterList = true;
+      ownWriteAnnounced = false;
+      refresh();
+    };
     const off = onLibraryChanged(refresh);
     const offAssets = onAssetsChanged(refresh);
-    const offZones = onEvent('spectra:zone-sets-changed', refresh);
+    const offZones = onEvent('spectra:zone-sets-changed', onZoneSetsChanged);
     return () => {
       off?.();
       offAssets?.();

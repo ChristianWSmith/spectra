@@ -702,5 +702,129 @@ console.log('R. a save refreshes the set list exactly once');
   unmounted();
 }
 
+// --- S. an announced change re-opens the open set (the owner's ruling) -------------
+// "Re-open when there are no unsaved edits": an announced change to the set open on the
+// right (a re-extraction rewriting the extracted set, a plugin op) re-opens it, so the pane
+// shows the external change instead of retired zones kept on screen as current while a Save
+// would write that stale content over the change. With unsaved edits the pane is left alone
+// — the user's work wins, and the refreshed list still shows the row. Each announcement here
+// comes through announceWrite (above) — the way a committed write reaches the webview — never
+// a hand-fired event, which would deliver it synchronously the way no bridge write does.
+console.log('S. an announced change re-opens the open set when it has no unsaved edits');
+{
+  fixtures();
+  services.invalidate(); // this section reads its own fixtures, not the previous section's cache
+  await mounted();
+  click(rowNamed('Dust Ext'));
+  await settle(10);
+  const openZoneTitles = () => zoneRows().map((r) => r.querySelector('.bld-row-title-text')?.textContent.trim());
+  check(
+    'the open set lists its shipped zones',
+    JSON.stringify(openZoneTitles()) === JSON.stringify(['Left', 'Right']),
+    JSON.stringify(openZoneTitles()),
+  );
+  // An external writer (a re-extraction) commits a rewrite of the open set's zones.
+  const rewrite = announceWrite(() => {
+    ZONES[3] = [zoneOf('Rewritten A', 0), zoneOf('Rewritten B', 300), zoneOf('Rewritten C', 600)];
+  });
+  rewrite();
+  await settle(12);
+  check(
+    'the announced rewrite re-opens the pane (the zones shown are the new ones)',
+    openZoneTitles().length === 3 && openZoneTitles()[0] === 'Rewritten A' && !openZoneTitles().includes('Left'),
+    JSON.stringify(openZoneTitles()),
+  );
+  unmounted();
+}
+
+// --- T. unsaved edits survive an announced change --------------------------------
+// The other half of the same ruling: an announced change never clobbers an open edit. The
+// pane keeps the user's zones and label, and a Save afterwards writes THEIR content over the
+// external change (the row in the refreshed list is what tells them the set moved).
+console.log('T. unsaved edits survive an announced change (the pane is left alone)');
+{
+  fixtures();
+  services.invalidate();
+  await mounted();
+  click(rowNamed('Dust Ext'));
+  await settle(10);
+  await setText(q('.zs-side .zs-field input'), 'My unsaved label');
+  const rewrite = announceWrite(() => {
+    ZONES[3] = [zoneOf('Rewritten', 0)];
+  });
+  rewrite();
+  await settle(12);
+  const openZoneTitles = () => zoneRows().map((r) => r.querySelector('.bld-row-title-text')?.textContent.trim());
+  check(
+    'with unsaved edits the announced rewrite leaves the pane alone',
+    JSON.stringify(openZoneTitles()) === JSON.stringify(['My unsaved label', 'Right']) &&
+      q('.zs-side .zs-field input')?.value === 'My unsaved label',
+    JSON.stringify(openZoneTitles()),
+  );
+  const saveBtn = qa('.bld-actions .btn.primary')[0];
+  check('Save stays enabled with the unsaved edit', !!saveBtn && !saveBtn.disabled);
+  click(saveBtn);
+  await settle(12);
+  check(
+    "saving afterwards writes the user's content, never the external rewrite",
+    saveCalls.length === 1 &&
+      saveCalls[0].zones.length === 2 &&
+      saveCalls[0].zones[0].label === 'My unsaved label',
+    JSON.stringify(saveCalls[0] && saveCalls[0].zones.map((z) => z.label)),
+  );
+  unmounted();
+}
+
+// --- U. a set deleted externally closes the pane ----------------------------------
+// No phantom document: when the refreshed list no longer holds the open set, the pane
+// returns to its pick-a-set prompt (only while it has no unsaved edits — see V).
+console.log('U. a set deleted externally closes the pane (no phantom document)');
+{
+  fixtures();
+  services.invalidate();
+  await mounted();
+  click(rowNamed('Dust Ext'));
+  await settle(10);
+  check('the set is open under the edit heading', q('.bld-editor h2')?.textContent.trim() === S.zoneEditor.editHeading);
+  const remove = announceWrite(() => {
+    SETS = SETS.filter((s) => s.id !== 3);
+    delete ZONES[3];
+  });
+  remove();
+  await settle(12);
+  check('the deleted row leaves the list', !rowNamed('Dust Ext'));
+  check(
+    'the pane closes to the pick prompt (no phantom document)',
+    !!q('.bld-editor') && q('.bld-editor').textContent.includes(S.zoneEditor.pickSet) && !q('.zs-head-fields'),
+    q('.bld-editor')?.textContent.slice(0, 80),
+  );
+  unmounted();
+}
+
+// --- V. an unsaved edit survives an external deletion ------------------------------
+// The dirty half of the ruling: an open edit is never dropped, not even by a deletion the
+// editor learns about — the row's disappearance from the refreshed list is the feedback.
+console.log('V. an external deletion never drops an unsaved edit');
+{
+  fixtures();
+  services.invalidate();
+  await mounted();
+  click(rowNamed('Dust Ext'));
+  await settle(10);
+  await setText(q('.zs-side .zs-field input'), 'Still editing');
+  const remove = announceWrite(() => {
+    SETS = SETS.filter((s) => s.id !== 3);
+    delete ZONES[3];
+  });
+  remove();
+  await settle(12);
+  check(
+    'with unsaved edits the pane keeps the open edit (never clobbered)',
+    !!q('.zs-head-fields') && q('.zs-side .zs-field input')?.value === 'Still editing' && zoneRows().length === 2,
+    q('.zs-side .zs-field input')?.value,
+  );
+  unmounted();
+}
+
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');
 process.exit(failures ? 1 : 0);
