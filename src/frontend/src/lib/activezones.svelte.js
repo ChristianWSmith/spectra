@@ -2,18 +2,17 @@
 // user-component helpers). The set comes from the database (services.getActiveZoneSet); the
 // extracted map pack's meta.places are never read for zones.
 //
-// Reads are cached per map until the zone sets change. A change reaches this module two ways,
-// both running notifyZoneSetsChanged(): the zone-set editor calls it after a successful write,
-// and every write that reaches Go is announced as spectra:zone-sets-changed (see below) — either
-// way, every subscribed view re-reads.
+// Reads are cached per map until the zone sets change. A change reaches this module ONE way:
+// every write that reaches Go is announced as spectra:zone-sets-changed (see below), and the
+// subscription runs notifyZoneSetsChanged() — which drops the caches, re-reads every
+// subscriber, and moves zoneEpoch for every consumer, subscribed or not.
 //
-// Writers the editor never sees — a re-extraction's rewritten extracted sets, a plugin's sets on
-// install/enable/remove, and the editor's own saves — announce themselves from Go as
-// spectra:zone-sets-changed (zoneservice.go, mappackservice.go, platformservice.go), and the
-// subscription below turns that into the same work. The event, not a direct call, is the route:
-// services.js (which this module imports for the reads) must be able to drop its own read cache
-// on the same announcement, and it must never import this module back — so the subscription goes
-// through services.js's own onEvent, never a second import of the runtime.
+// Every writer announces — a re-extraction's rewritten extracted sets, a plugin's sets on
+// install/enable/remove, and the zone-set editor's own saves (zoneservice.go,
+// mappackservice.go, platformservice.go), so no caller notifies directly: the event is the
+// route. services.js (which this module imports for the reads) must be able to drop its own
+// read cache on the same announcement, and it must never import this module back — so the
+// subscription goes through services.js's own onEvent, never a second import of the runtime.
 import { getActiveZoneSet, invalidate, onEvent } from './services.js';
 import { withActiveZones } from './components/zoneset.js';
 
@@ -60,9 +59,28 @@ export function subscribeActiveZones(map, fn) {
   };
 }
 
-// notifyZoneSetsChanged: call after any zone-set write or active-choice change. Drops the cached
-// reads (including the drainer's read cache) and re-reads every subscribed map.
+// zoneEpoch: how many zone-set changes this process has seen, as reactive state ($state, which
+// is why this module is a .svelte.js). A consumer's $effect reads it (a bare call, no value
+// needed) so its read re-runs after ANY change — including one that landed while no
+// subscription was held: a panel with no map picked, a failed meta read whose subscription
+// delivered null, an open list whose first delivery found nothing. The subscription's
+// first-delivery guard below cannot see those (it only knows its own delivery), so the epoch,
+// not the delivery, is what re-runs a read. A change the consumer never saw is still read:
+// monotonic, so a consumer only ever moves forward.
+let epoch = $state(0);
+
+// zoneEpoch returns the current change count. Read it inside the $effect whose read must
+// re-run on a zone-set change; never store it, never compare two snapshots across renders.
+export function zoneEpoch() {
+  return epoch;
+}
+
+// notifyZoneSetsChanged: runs for every zone-set write or active-choice change (the Go
+// announcement's listener below). Drops the cached reads (including the drainer's read
+// cache), re-reads every subscribed map, and moves zoneEpoch for the consumers that hold no
+// subscription at that moment.
 export function notifyZoneSetsChanged() {
+  epoch++;
   metaCache.clear();
   invalidate();
   for (const fn of [...listeners]) fn();

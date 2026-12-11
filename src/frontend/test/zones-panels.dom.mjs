@@ -5,10 +5,11 @@ import { copyClosure, fillServiceStub } from './copy-closure.mjs';
 // a row's key is its POSITION in the map's ACTIVE zone set, so labels and values must move
 // together — when a zone-set write lands while a panel is mounted (Go announces it as
 // spectra:zone-sets-changed) the panel re-reads BOTH the set (its labels) and the stored
-// values (the cells keyed by the new set's zone_key positions). It also pins the loop guards:
-// the subscription's first delivery and a re-subscription after a map change must not trigger
-// a spurious values re-read, and a panel with no map picked subscribes to nothing and never
-// fetches.
+// values (the cells keyed by the new set's zone_key positions), INCLUDING a write that lands
+// while no subscription is held (a panel at its 'all' pick, a failed meta read) — the epoch,
+// not the subscription's delivery, is what re-runs the values read. It also pins the loop
+// guards: the subscription's first delivery and a re-subscription after a map change must not
+// trigger a spurious values re-read, and a panel with no map picked subscribes to nothing.
 //
 // Run: node test/zones-panels.dom.mjs   (from frontend/)
 import { registerHooks } from 'node:module';
@@ -157,6 +158,12 @@ const SET_B = { id: 2, name: 'set-b', map: 'de_mirage', origin: 'user', zones: [
   { name: 'y', label: 'Yankee Zone', polygon: [[20, 0], [30, 0], [30, 10], [20, 10]] },
   { name: 'z', label: 'Zulu Zone', polygon: [[40, 0], [50, 0], [50, 10], [40, 10]] },
 ] };
+// The set written while NOTHING holds a subscription (the profile panel at its 'all' pick):
+// two zones again, with labels no earlier set uses, so a stale label set cannot pass.
+const SET_C = { id: 3, name: 'set-c', map: 'de_mirage', origin: 'user', zones: [
+  { name: 'k', label: 'Kilo Zone', polygon: [[0, 0], [10, 0], [10, 10], [0, 10]] },
+  { name: 'l', label: 'Lima Zone', polygon: [[20, 0], [30, 0], [30, 10], [20, 10]] },
+] };
 const MAP = 'de_mirage';
 const ALPHA = '76561198000000001';
 const ROWS = [[ALPHA, 'Alpha', 'ct'], ['76561198000000002', 'Bravo', 't']];
@@ -290,7 +297,7 @@ console.log('D. a kind change after the write reads the new metric over the new 
     JSON.stringify(globalThis.__valueReads));
 }
 
-console.log('E. a panel with no map picked subscribes to nothing and never fetches');
+console.log('E. a panel with no map picked subscribes to nothing, and a write still reaches its values read');
 {
   const before = careerReads();
   const readsBefore = globalThis.__zoneReads.length;
@@ -300,12 +307,39 @@ console.log('E. a panel with no map picked subscribes to nothing and never fetch
   await settle();
   fireZoneSetsChanged();
   await settle();
-  check('the unpicked profile panel re-reads nothing on a zone-set change',
-    careerReads() === before, JSON.stringify(globalThis.__valueReads));
-  check('the unpicked profile panel holds no rows after the change',
-    labelsIn('.prof-zones').length === 0, JSON.stringify(labelsIn('.prof-zones')));
+  // THE U-P3-1 first half: the write lands with NO subscription held, so the delivery guard
+  // never runs — only the epoch can move this panel's read.
+  check('the unpicked profile panel re-reads its values on the write (no subscription holds it)',
+    careerReads() === before + 1, JSON.stringify(globalThis.__valueReads));
+  check('the unpicked profile panel holds no rows after the change (it still fetches no set)',
+    labelsIn('.prof-zones').length === 0 && !globalThis.__zoneReads.includes(''),
+    JSON.stringify(labelsIn('.prof-zones')));
   check('the subscribed panels still re-read the set after the change (the cache was dropped)',
     globalThis.__zoneReads.length > readsBefore, `${readsBefore} -> ${globalThis.__zoneReads.length}`);
+}
+
+console.log('F. a write landing while the profile panel holds no subscription is picked up by the pick after it');
+{
+  const before = careerReads();
+  globalThis.__zones.sets[MAP] = SET_C;
+  fireZoneSetsChanged();
+  await settle();
+  const sel = rootOf('.prof-zones').querySelector('#zone-map');
+  sel.value = MAP;
+  sel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  await settle();
+  // THE U-P3-1 pin: the values read ran once for the write (while nothing was subscribed),
+  // and the pick after it adds none — without the epoch the count never moves, and the cells
+  // would show the pre-write rows keyed by the OLD set's positions under the new set's labels.
+  check('the write re-read the career values while no subscription was held',
+    careerReads() === before + 1,
+    `before ${before}: ${JSON.stringify(globalThis.__valueReads)}`);
+  check('picking the map after the write shows the new set\'s labels',
+    JSON.stringify(labelsIn('.prof-zones')) === JSON.stringify(['Kilo Zone', 'Lima Zone']),
+    JSON.stringify(labelsIn('.prof-zones')));
+  check('the pick itself adds no values read (the first-delivery guard still holds)',
+    careerReads() === before + 1,
+    JSON.stringify(globalThis.__valueReads));
 }
 
 unmount(app);

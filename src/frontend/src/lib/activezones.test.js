@@ -1,16 +1,19 @@
-// The map's active zone set reads (activezones.js) over the binding stubs: one read per map until
+// The map's active zone set reads (activezones.svelte.js) over the binding stubs: one read per map until
 // notifyZoneSetsChanged — or the spectra:zone-sets-changed announcement Go emits for a write the
 // editor never saw — which re-reads every subscriber; a map with no active set has no zones.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { installBindingStubs } from '../../test/install-binding-stubs.mjs';
+import { installRuneModuleHook } from '../../test/rune-module-hook.mjs';
 
 installBindingStubs();
+// activezones.svelte.js holds the $state zoneEpoch: compile it for node (see the hook's header).
+installRuneModuleHook();
 const stubs = await import('../../test/stubs/bindings.mjs');
-// The same module services.js/activezones.js resolve '@wailsio/runtime' to (the stub hooks
+// The same module services.js/activezones.svelte.js resolve '@wailsio/runtime' to (the stub hooks
 // redirect by specifier, so the URL matches): fire() dispatches what Go emits.
 const { fire } = await import('../../test/stubs/wails-runtime.mjs');
-const { loadActiveZoneMeta, subscribeActiveZones, notifyZoneSetsChanged } = await import('./activezones.js');
+const { loadActiveZoneMeta, subscribeActiveZones, notifyZoneSetsChanged } = await import('./activezones.svelte.js');
 
 const square = [[0, 0], [10, 0], [10, 10], [0, 10]];
 const setOf = (label) => ({ id: 1, name: 'set', map: 'de_mirage', origin: 'user', zones: [{ name: 'z', label, polygon: square }] });

@@ -379,7 +379,7 @@ export function zoneOf(event) {
   return zone ? zone : null;
 }
 export { zoneOutlines } from './components/zonefootprint.js';
-export { loadActiveZoneMeta } from './activezones.js';
+export { loadActiveZoneMeta } from './activezones.svelte.js';
 export { runWork } from './workstate.svelte.js';
 export { LAST_TICK, entryLoopSpanAround } from './nav.js';
 export { KILL_TAG_DIST_DEF, KILL_TAG_KIND_TITLES } from './definitions.js';

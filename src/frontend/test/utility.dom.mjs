@@ -983,6 +983,43 @@ check('a round button under the blind chart opens the log for flashes with its r
 const damageLink = await linkOf('util-card-damage');
 check('a round button under the damage chart opens the log for HE and molotov with its round', /\/utility\/log\?kinds=he%2Cmolotov&round=\d+$|\/utility\/log\?kinds=he,molotov&round=\d+$/.test(damageLink), damageLink);
 
+// --- Z. a zone-set change re-reads the throw log ---------------------------------------
+// The log's zones are the stored event_zones linkages, resolved against the ACTIVE set when the
+// statement runs — and this panel stays mounted across navigation, so its effect must re-run on
+// the change (the zone epoch), or the mounted log keeps the retired labels and assignments.
+console.log('Z. a zone-set write re-reads the throw log (the zones re-link), a plain re-render does not');
+{
+  const root = await show();
+  const zoneCells = () => [...root.querySelectorAll('.util-nade .util-zone')].map((el) => el.textContent.trim());
+  // Count the log's own read: its SQL is the one over utility_events, and __utilityGate runs
+  // for every componentQuery call (it is null after section O).
+  let logReads = 0;
+  globalThis.__utilityGate = async (sql) => {
+    if (/FROM utility_events/.test(sql)) logReads++;
+  };
+  // A re-render that is NOT a zone-set change: opening a round draws its throw rows.
+  root.querySelector('tr.util-round')?.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, cancelable: true }));
+  await settle();
+  check('Z the expanded round lists its throws with every detonation zone dashed (no linkage stored)',
+    JSON.stringify(zoneCells()) === JSON.stringify(['—', '—', '—']), JSON.stringify(zoneCells()));
+  check('Z a plain re-render (a round opened) re-reads nothing', logReads === 0, String(logReads));
+  // The write: Go commits it, then announces it — the event the log's epoch listens for.
+  const db = globalThis.__utilityDb;
+  const seqs = db.prepare('SELECT seq FROM utility_events ORDER BY seq LIMIT 2').all().map((r) => r.seq);
+  for (const [i, seq] of seqs.entries()) {
+    db.prepare("INSERT INTO event_zones (match_id, src, seq, role, zone, zone_key) VALUES (?, 'utility', ?, 'det', ?, ?)").run(
+      match.id, seq, i === 0 ? 'Cheetah' : 'Long', i,
+    );
+  }
+  const { fire } = await import('./stubs/wails-runtime.mjs');
+  fire('spectra:zone-sets-changed', {});
+  await settle();
+  check('Z the write re-runs the log read (the zone epoch moves it)', logReads === 1, String(logReads));
+  check('Z the re-linked log shows the new set\'s detonation zones',
+    JSON.stringify(zoneCells()) === JSON.stringify(['Cheetah', 'Long', '—']), JSON.stringify(zoneCells()));
+  globalThis.__utilityGate = null;
+}
+
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
 if (inst) unmount(inst);
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');

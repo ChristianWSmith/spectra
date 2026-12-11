@@ -21,7 +21,7 @@ export { readMetrics, readMetricsAsReady } from './metricreads.js';
 export { chartToken, colorblindOn } from './chartcolors.svelte.js';
 export { teamBarItemStyle } from './chartcolors.js';
 export { zoneOutlines } from './components/zonefootprint.js';
-export { loadActiveZoneMeta, subscribeActiveZones } from './activezones.js';
+export { loadActiveZoneMeta, subscribeActiveZones, zoneEpoch } from './activezones.svelte.js';
 export { copyText } from './clipboard.js';
 export { parseThrow, throwChips, dirGlyph, setposCommand, throwKey, utilKindOfWeapon, logRowOf } from './throwfacts.js';
 export { default as HeatmapCard } from './components/HeatmapCard.svelte';
