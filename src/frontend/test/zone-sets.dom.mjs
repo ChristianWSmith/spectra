@@ -353,6 +353,16 @@ check('after save the footer offers Restore default, enabled', !!restoreBtn() &&
 // The edit still has unsaved changes waiting: restoring would drop them.
 await setText(q('.zs-side .zs-field input'), 'Second label');
 check('Restore default is dimmed while the extracted set has unsaved changes', !!restoreBtn() && restoreBtn().disabled);
+// The lock is the ORIGIN rule, not the zones rule: an extracted set keeps its picker even
+// with no zones (removeZone guards only readOnly, and an extraction can ship zero zones).
+// Reverting mapEditable to `!readOnly && zones.length === 0` enables the picker here while
+// every other check in this section stays green — this one check is what notices.
+const dustZones = ZONES[3];
+ZONES[3] = [];
+click(rowNamed('Dust Ext'));
+await settle(10);
+check('the map select is disabled on an extracted set with no zones', q('.zs-map-ctl')?.disabled === true, `disabled=${q('.zs-map-ctl')?.disabled}`);
+ZONES[3] = dustZones;
 
 // --- F. a plugin set is read-only ----------------------------------------------
 console.log('F. a plugin set is read-only');
@@ -1746,6 +1756,54 @@ console.log('AJ. a new set keeps the map its zones were drawn on');
   unmounted();
 }
 
+// --- AJ2. an open DRAFT pins the map too (authoring starts at the first vertex) --------
+// mapEditable measures COMMITTED zones, but authoring starts at Add zone: with the picker
+// still enabled a draft could change the header select, and closing the draft then stored
+// polygons in the OLD map's world coordinates under the NEW map — the exact corruption AJ's
+// lock exists to prevent, through the INSERT path, which checks no geometry at all
+// (ValidateZoneSet only requires a defuse map name and a finite, area'd polygon, both true
+// of old-map coordinates). The window case: three clicks with the draft still OPEN (not
+// closed), the switch attempt, then the close and the save.
+console.log('AJ2. an open draft keeps the map picker locked');
+{
+  fixtures();
+  services.invalidate();
+  await mounted();
+  click(qa('.bld-list button').find((b) => b.textContent.trim().includes(S.zoneEditor.newSet)));
+  await settle(10);
+  const drawnMap = q('.zs-map-ctl')?.value;
+  await setText(q('.zs-head-fields input'), 'Draft map set');
+  click(qa('.zs-zones button').find((b) => b.textContent.includes(S.zoneEditor.addZone)));
+  await settle(4);
+  const canvasEl = q('canvas.zs-canvas');
+  canvasEl.getBoundingClientRect = () => ({ left: 0, top: 0, width: canvasEl.width, height: canvasEl.height, right: canvasEl.width, bottom: canvasEl.height });
+  const at = (x, y) => canvasEl.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, clientX: x, clientY: y }));
+  at(100, 100);
+  at(200, 100);
+  at(200, 200);
+  flushSync();
+  check('the draft is open with three vertices and no zone committed yet', !!q('.zs-draw-hint') && zoneRows().length === 0, `hint=${!!q('.zs-draw-hint')} zones=${zoneRows().length}`);
+  check('the map picker is locked while the draft is open', !!q('.zs-map-ctl') && q('.zs-map-ctl').disabled === true, `disabled=${q('.zs-map-ctl')?.disabled}`);
+  const otherMap = drawnMap === 'de_mirage' ? 'de_dust2' : 'de_mirage';
+  const sel = q('.zs-map-ctl');
+  sel.value = otherMap;
+  sel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  flushSync();
+  await settle(4);
+  check(
+    'the switch attempt is inert while the draft is open (the pane keeps the drawn map)',
+    q('.zs-map-ctl')?.value !== otherMap && q('.zs-map-ctl option')?.value === drawnMap,
+    `select=${JSON.stringify(q('.zs-map-ctl')?.value)} option=${JSON.stringify(q('.zs-map-ctl option')?.value)} drawn=${drawnMap}`,
+  );
+  canvasEl.dispatchEvent(new dom.window.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 150, clientY: 150 }));
+  await settle(4);
+  check('the draft closes into the set', zoneRows().length === 1, `zones=${zoneRows().length}`);
+  click(qa('.bld-actions .btn.primary')[0]);
+  await settle(12);
+  check('the save carries the map the draft was drawn on', saveCalls.length === 1 && saveCalls[0].map === drawnMap, JSON.stringify({ drawn: drawnMap, saved: saveCalls.map((c) => c.map) }));
+  unmounted();
+}
+
 // --- AK. a clean new-set save stores the returned id --------------------------------
 // The ordinary new-set save takes branch 3 (nothing moved during the write), and its
 // `id: out.id` is the same duplicate-insert guard section AE pins for branch 2: without
@@ -1780,6 +1838,79 @@ console.log('AK. a clean new-set save opens the stored set for editing');
       rows().filter((b) => b.querySelector('.bld-row-title-text')?.textContent.trim() === 'Plain set renamed').length === 1,
     JSON.stringify({ saves: saveCalls.map((c) => c.id), stored: stored && stored.id, plainSets: SETS.filter((s) => s.name.startsWith('Plain set')).length }),
   );
+  unmounted();
+}
+
+// --- AL. the floor document re-reads when the library changes ------------------------
+// floorsFor caches the map's floor document by map name, but the document's SOURCE grows
+// underneath it: an import runs the background floor scan (AddFloorSpots), the elevation
+// document served for the map is rebuilt with the taller spot set, and this pane stays
+// mounted while hidden — so a library change must drop the cached document, or a zone
+// drawn after the import seeds its heights from the floors learned before it.
+console.log('AL. a library change re-reads the floor document');
+{
+  const realFetch = globalThis.fetch;
+  const P1 = { cell: 16, offX: 0, offY: 0, columns: [[-86, 95, [-160]]] };
+  const P2 = { cell: 16, offX: 0, offY: 0, columns: [[-86, 95, [-400]]] };
+  let payload = P1;
+  let floorReads = 0;
+  const releases = [];
+  globalThis.fetch = (url) =>
+    String(url).includes('de_mirage/meta.json')
+      ? {
+          ok: true,
+          json: async () => ({ transform: { pos_x: -2048, pos_y: 2048, scale: 4 }, radar: { width: 1024, height: 1024 } }),
+        }
+      : String(url).includes('/api/elevation/')
+        ? new Promise((res) => {
+            floorReads++;
+            releases.push(() => res({ ok: true, json: async () => payload }));
+          })
+        : realFetch(url);
+
+  const drawZone = async () => {
+    click(qa('.zs-zones button').find((b) => b.textContent.includes(S.zoneEditor.addZone)));
+    await settle(4);
+    const canvasEl = q('canvas.zs-canvas');
+    canvasEl.getBoundingClientRect = () => ({ left: 0, top: 0, width: canvasEl.width, height: canvasEl.height, right: canvasEl.width, bottom: canvasEl.height });
+    const at = (x, y) => canvasEl.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, clientX: x, clientY: y }));
+    at(100, 100);
+    at(200, 100);
+    at(200, 200);
+    flushSync();
+    canvasEl.dispatchEvent(new dom.window.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 150, clientY: 150 }));
+    await settle(4);
+  };
+
+  fixtures();
+  ZONES[1] = [];
+  services.invalidate();
+  await mounted();
+  click(rowNamed('Mirage Ext'));
+  await settle(12);
+  await drawZone();
+  check('the first draw reads the floor document', floorReads === 1 && zoneRows().length === 1, `reads=${floorReads} zones=${zoneRows().length}`);
+  releases.shift()();
+  await settle(8);
+  check('the first draw seeds from the released document', boundInput(0).value === '-160' && boundInput(1).value === '-95', `bottom=${boundInput(0).value} top=${boundInput(1).value}`);
+
+  // The library changes under the pane: the import's floor scan has grown the spot set, so
+  // the document served for the map is now richer. The pane re-reads maps and sets on it.
+  services.invalidate();
+  fire('spectra:library-changed');
+  await settle(8);
+
+  await drawZone();
+  check('the second draw reads the floor document again', floorReads === 2, `reads=${floorReads}`);
+  payload = P2;
+  if (releases.length) releases.shift()();
+  await settle(8);
+  check(
+    'the second draw seeds from the document served after the change',
+    zoneRows().length === 2 && boundInput(0).value === '-400' && boundInput(1).value === '-335',
+    `zones=${zoneRows().length} bottom=${boundInput(0).value} top=${boundInput(1).value}`,
+  );
+  globalThis.fetch = realFetch;
   unmounted();
 }
 

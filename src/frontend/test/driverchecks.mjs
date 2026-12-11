@@ -1248,7 +1248,15 @@ export const EXPECTED = {
   // switch attempt is inert and the save carries the map the zones were drawn on; and
   // section AK, a clean new-set save takes the returned id, so the pane opens as an edit
   // of the stored row and the second save UPDATES it rather than INSERTing a second row.
-  'zone-sets.dom.mjs': 190,
+  // 190 → 200 (2026-12-11, the open-draft window and the floor-document cache): +10 — the
+  // map-pick lock extended to an OPEN draft (section AJ2: authoring starts at Add zone, so
+  // a three-vertex draft with no committed zone still locks the select, the switch attempt
+  // is inert and the save carries the drawn map), a library change drops the cached floor
+  // document so the next draw re-reads the elevation endpoint and seeds from the document
+  // served after the change (section AL), and section E gained the origin-rule check: an
+  // extracted set with NO zones keeps its picker disabled (reverting mapEditable to the
+  // zones-only formula would enable it there while every other check stayed green).
+  'zone-sets.dom.mjs': 200,
   // zones-panels: the three Zones panels' coherence rule — a zone-set write landing while
   // a panel is mounted re-reads BOTH the set (labels) and the stored values (cells keyed by
   // the set's zone_key positions), the first delivery and a map change never trigger a
