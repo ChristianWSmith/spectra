@@ -1256,7 +1256,23 @@ export const EXPECTED = {
   // served after the change (section AL), and section E gained the origin-rule check: an
   // extracted set with NO zones keeps its picker disabled (reverting mapEditable to the
   // zones-only formula would enable it there while every other check stayed green).
-  'zone-sets.dom.mjs': 200,
+  // 200 → 237 (2026-12-11, the floor/pack invalidation, the hull conversion and the
+  // saved-map rule): +37 — section AJ2 gained the add-zone-click check (the one state that
+  // discriminates `!addMode` from a draft length: addMode with an EMPTY draft); section AH
+  // was rewritten for the owner's rule that a SAVED set keeps its map forever (delete every
+  // zone of a stored set and the picker stays disabled, a programmatic move is inert and
+  // the save carries the set's own map); sections AM–AU are new — a library change landing
+  // INSIDE an in-flight floor read does not re-cache the document it retired (AM), a
+  // FAILED floor read is not cached as a document so the next draw reads again (AN), an
+  // extraction reloads the map pack the pane could not load before (AO), a vertex drag and
+  // a Corner delete keep a game-hull zone's height span (AP, AQ — both edit paths through
+  // the one conversion helper), the read-only drag guard and the Zone/Corner delete
+  // buttons (AR), a new set's first save locks its map while the picker still works
+  // before it (AS), a new set always holds a map to save — pinned at its construction,
+  // since startNew refuses a map-less set and the option list has no empty entry (AT), and
+  // a vertex drag in flight dies with the document it started on (AU: an adopted rewrite
+  // drops the stale drag, while a drag started after the adoption still edits).
+  'zone-sets.dom.mjs': 237,
   // zones-panels: the three Zones panels' coherence rule — a zone-set write landing while
   // a panel is mounted re-reads BOTH the set (labels) and the stored values (cells keyed by
   // the set's zone_key positions), the first delivery and a map change never trigger a
