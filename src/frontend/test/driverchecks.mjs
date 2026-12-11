@@ -304,6 +304,10 @@ export const EXPECTED = {
   // document and its edits, a confirmed switch proceeds and the edits are
   // gone, and clicking the metric already open never prompts). The old
   // floor was also low: the base driver already executed 141 checks.
+  // 148 (2026-12-11, the New button exempt from the switch guard): the
+  // section D New pin inverted — with unsaved edits, New switches
+  // immediately with no dialog instead of asking first. The check count
+  // is unchanged (the pin was replaced in place).
   'builder.dom.mjs': 148,
   // builtins-snapshot 53 (2026-12-11, opt-in): a mount smoke over every built-in
   // registry component (27 ids through the real ComponentFrame). The driver had
@@ -977,7 +981,10 @@ export const EXPECTED = {
   // and the edits are gone, and clicking the template already open never
   // prompts). The old floor was also low: the base driver already
   // executed 80 checks.
-  'reports-builder.dom.mjs': 86,
+  // 86 → 87 (2026-12-11, the New button exempt from the switch guard): +1
+  // section K's new pin — with unsaved edits, New switches immediately
+  // with no dialog (the edits go).
+  'reports-builder.dom.mjs': 87,
   // reports 44 → 50 (2026-11-16, w21 reports-builder): +6 the NEW
   // section J — the template CARDS' origin surfacing, now that the
   // Reports builder adds user templates to this catalog: one card per
@@ -1265,6 +1272,10 @@ export const EXPECTED = {
   // proceeds and the edits are gone, and clicking the component already
   // open never prompts). The old floor was also low: the base driver
   // already executed 145 checks.
+  // 154 (2026-12-11, the New button exempt from the switch guard): the
+  // two inherited-edit New pins (sections C3 and K) inverted — New
+  // switches immediately with no dialog instead of asking first. The
+  // check count is unchanged (each pin was replaced in place).
   'component-builder.dom.mjs': 154,
   // C5f (owner ruling 43): NEW — an edited builtin renders wherever it is
   // mounted (top, nested, placed), restore brings the shipped one back, a
@@ -1410,7 +1421,14 @@ export const EXPECTED = {
   // paints no pixels), each surface's metric (the all-players AGGREGATE for "All players"
   // and for Maps, never a per-player row the view could have summed), and a player pick
   // moving the figure from the aggregate to that player's own metric.
-  'zones-panels.dom.mjs': 47,
+  // zones-panels 47 → 52 (2026-12-11, the zones radar's list mirrors the drawing): +5 —
+  // the text list now derives from the same floor-scoped shapes the canvas draws (the
+  // owner's "only zones on the selected floor"), so the fixture's zones carry height
+  // bounds that place them (Xray and Yankee on the Lower floor, Zulu unplaceable and
+  // therefore on both) and section H pins the flip: the radar narrows to the live floor's
+  // zones, the list follows it exactly with the figures, the other panels keep their own
+  // floor's list, the flip reads nothing, and the list round-trips back to the whole set.
+  'zones-panels.dom.mjs': 52,
 };
 
 // Checks = the drivers' `  ok` / `  FAIL` line protocol plus node:test

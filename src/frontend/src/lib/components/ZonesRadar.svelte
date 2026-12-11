@@ -189,18 +189,20 @@
     return STATE_WORD[pres.state] || DASH;
   };
 
-  // The label list: every zone of the active set, in the set's own order —
-  // exactly the rows the table used to draw, as the canvas's text
-  // alternative (screen readers get the whole set; the radar draws what the
-  // live floor's band carries). A zone with no figure shows the dash.
-  const entries = $derived.by(() => {
-    const places = zoneMeta && Array.isArray(zoneMeta.places) ? zoneMeta.places : [];
-    return places.map((p, i) => ({
-      key: i,
-      label: (p && (p.label || p.name)) || '',
-      text: presText(dimPres(unit, subject, `${map}|${i}`)),
-    }));
-  });
+  // The label list: EXACTLY the zones the canvas draws on the live floor
+  // (zoneShapes — the same derived set drawZones iterates), in the draw
+  // order, as the radar's text alternative (a screen reader gets what the
+  // picture shows; owner ruling: the list mirrors the drawing, so a zone
+  // with no geometry on this floor is drawn nowhere and leaves the list
+  // too). A drawn zone with no figure keeps its row and shows the dash —
+  // it is drawn outline-only, and the list says so with the dash.
+  const entries = $derived.by(() =>
+    zoneShapes.map((g) => ({
+      key: g.key,
+      label: g.label,
+      text: presText(presAt(g.key)),
+    })),
+  );
 
   // The normalisation radius over the zones ON SCREEN — the analogue of the
   // heatmap's per-grid max (zoneramp.js).
@@ -380,10 +382,10 @@
   {#if packNote}
     <p class="muted zr-note" role="status">{packNote}</p>
   {/if}
-  <!-- The radar's text alternative: the active set's zones in set order with
-       their figures — the data, not a second presentation of it (the owner's
-       "draw a radar, not a table" leaves the canvas as the picture and this
-       as what a screen reader reads). -->
+  <!-- The radar's text alternative: the zones the live floor draws, in
+       draw order, with their figures — the data, not a second presentation
+       of it (the owner's "draw a radar, not a table" leaves the canvas as
+       the picture and this as what a screen reader reads). -->
   <ul class="sr-only zr-list" aria-label={S.heatmaps.zoneListLabel}>
     {#each entries as e (e.key)}
       <li>

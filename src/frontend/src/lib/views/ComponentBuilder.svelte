@@ -301,6 +301,10 @@
     load({ original: '', builtinId: '', name: c.name, source: c.source, pluginOf: c.pluginId, pluginName: c.name });
   }
 
+  // The New button is exempt from the switch guard (owner ruling: its
+  // label already says the edits go), so the list header's button calls
+  // this raw loader directly and switches at once; the self-heal and the
+  // delete fallback call resetEditor too, and none of them asks.
   function resetEditor() {
     load(newForm());
   }
@@ -310,8 +314,8 @@
   // clicking the component already open never asks and never reloads over
   // the edits in progress. openBuiltin/openComponent/openPluginComponent/
   // resetEditor are the raw loaders the programmatic switches use — the
-  // restore, the self-heal above and the delete fallback — and none of
-  // them asks.
+  // restore, the self-heal above, the delete fallback and the New button —
+  // and none of them asks.
   async function editBuiltin(b) {
     if (form.builtinId === b.id) return; // the open document: no prompt, no reload
     if (!(await confirmDiscardEdits())) return;
@@ -330,16 +334,11 @@
     openPluginComponent(c);
   }
 
-  // The New button switches documents like a list row, so it asks the same
-  // question; the self-heal and the delete fallback call resetEditor.
-  async function newComponent() {
-    if (!(await confirmDiscardEdits())) return;
-    resetEditor();
-  }
-
   // The document-switch guard (owner ruling: an editor with unsaved edits
   // asks before another document replaces them). A clean editor switches
-  // at once; a dirty one asks, and only a confirm proceeds.
+  // at once; a dirty one asks, and only a confirm proceeds. Every direct
+  // loader call — the restore, the self-heal, the delete fallback and the
+  // New button — never asks.
   async function confirmDiscardEdits() {
     if (!dirty) return true;
     const ok = await confirmDlg?.ask({
@@ -652,7 +651,7 @@
     <section class="panel cb-list" use:fillHeight>
       <div class="row-between">
         <h2>{S.componentbuilder.componentsHeading}</h2>
-        <button class="btn small" onclick={newComponent}
+        <button class="btn small" onclick={resetEditor}
           ><span class="codicon codicon-add" aria-hidden="true"></span>
           {S.componentbuilder.newLabel}</button
         >

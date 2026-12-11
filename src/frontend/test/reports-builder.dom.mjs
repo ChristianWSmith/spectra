@@ -935,6 +935,17 @@ console.log('K. switching documents asks first only when the editor holds unsave
     !cfOpen() && headingOf() === 'Edit template' && titleOf() === 'Match report' && bodyOf() === 'builtin edit in flight',
     `open=${cfOpen()} title=${titleOf()} body=${bodyOf()}`,
   );
+
+  // New is exempt from the switch guard (owner ruling): its label already
+  // means the edits go, so it switches at once even while the editor
+  // holds the edit above — no ConfirmDialog.
+  click($('.rb-list .row-between button')[0]); // New
+  await sleep();
+  check(
+    'with unsaved edits, New switches immediately with no dialog (the edits go)',
+    !cfOpen() && headingOf() === 'New template' && titleOf() === '' && bodyOf() === '',
+    `open=${cfOpen()} heading=${headingOf()} title=${titleOf()} body=${bodyOf()}`,
+  );
   await unmount(inst);
   inst = null;
   root.remove();
