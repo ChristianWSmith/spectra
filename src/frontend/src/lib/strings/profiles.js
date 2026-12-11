@@ -68,7 +68,6 @@ export const profiles = {
   thApr: 'APR',
   noSides: 'No CT/T breakdown yet.',
   mapsHeading: 'Maps',
-  aimHeading: 'Aim',
   aimCrosshairHeading: 'Crosshair placement',
   aimByWeaponHeading: 'By weapon',
   thTimeToDamage: 'Time to damage',

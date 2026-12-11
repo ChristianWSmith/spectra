@@ -147,7 +147,6 @@ export const match = {
   scoreSideT: 'T side',
   scoreSideCt: 'CT side',
   // The Aim tab (M11, DESIGN 6.13): the table's headings.
-  aimHeading: 'Aim',
   aimEngagements: 'Engagements',
   aimTtd: 'Time to damage (ms)',
   aimTtk: 'Time to kill (ms)',
