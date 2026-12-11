@@ -2,6 +2,8 @@ package store
 
 import (
 	"reflect"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
@@ -328,6 +330,94 @@ func TestAffectedRuleTablesBranchSets(t *testing.T) {
 				t.Errorf("%s branch: unexpected table %q ×%d (want %v)", tc.name, g, n, tc.want)
 			}
 		}
+	}
+}
+
+// analysisComputeWrites is EVERY table analytics.Compute writes, hand-listed
+// from the writers it calls: ReplaceRoundClassifications, ReplaceRoundSideClasses,
+// ReplacePlayerRounds, ReplaceKillTags, ReplaceTradeKills (player_stats.trade_kills),
+// ReplaceTradeOpps (both of its tables), ReplaceUtility, ReplaceGrenadeLinks,
+// ReplaceEventZones (both of its tables), RebuildCareerFor and
+// SetMatchRuleVersion (the match stamp). analysisTables — the freshness rule
+// axis's table vocabulary (analysisTouchedExpr → metricValueFreshCond) — must
+// cover every one of these a metric can read: a rule-reachable table missing
+// from that list reads pre-edit values as fresh whenever the direct bump map
+// (affectedRuleTables) does not name it either, and nothing else catches the
+// omission (the spelling-agreement pin compares SQL against Go over the SAME
+// list; the rule-field pin only demands one table per field).
+//
+// EXTEND THIS PIN when analytics.Compute starts writing a new table: add it
+// here, then either name it in analysisTables or record why it needs no rule
+// axis in analysisWriteDenials below. Every entry must exist in the schema
+// (a renamed table fails this pin rather than quietly leaving the list).
+var analysisComputeWrites = []string{
+	"round_classifications", "round_side_classes", "player_round_stats",
+	"kill_tags", "player_stats", "match_trade_opps", "match_trade_forced_opps",
+	"utility_events", "grenade_links", "event_zones", "zone_scans",
+	"player_career", "matches",
+}
+
+// analysisWriteDenials are the Compute-written tables analysisTables does not
+// name, each with the reason it needs no rule axis. The keys and
+// analysisTables together partition analysisComputeWrites: a table in neither
+// fails the pin, and a table in both contradicts itself.
+var analysisWriteDenials = map[string]string{
+	"match_trade_forced_opps": "the forced-opportunity provenance of match_trade_opps.opps (already folded in): not metric-readable, so it can never appear in a touched set",
+	"zone_scans":              "the per-match fingerprint of the effective zone set behind event_zones' linkages: provenance, not metric-readable",
+	"player_career":           "the raw-count rollup of player_stats' base columns — no rule value rewrites a column it reads — and not metric-readable",
+	"grenade_links":           "the grenade-pair links fold a fixed code window (analytics' utilPairWindowS), never a rule value, so no rule edit rewrites its rows",
+	"matches":                 "the per-match rule stamp: it marks metrics behind through the match-write path (markTableWriteBehind on 'matches'), not through the rule axis",
+}
+
+// TestAnalysisTablesCoverEveryAnalysisWrite pins the completeness of the rule
+// axis's table vocabulary: every table analytics.Compute writes is either in
+// analysisTables or an explicitly reasoned denial, none is both, and every
+// name is a real table a metric could touch (readable).
+func TestAnalysisTablesCoverEveryAnalysisWrite(t *testing.T) {
+	s := mustOpenMemory(t)
+	inAnalysis := func(tbl string) bool { return slices.Contains(analysisTables, tbl) }
+	for _, tbl := range analysisComputeWrites {
+		var exists int
+		if err := s.db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?`, tbl).Scan(&exists); err != nil {
+			t.Fatalf("schema probe for %s: %v", tbl, err)
+		}
+		if exists == 0 {
+			t.Errorf("table %q is written by analytics.Compute but is not in the schema — the pin's list is stale", tbl)
+		}
+		reason, denied := analysisWriteDenials[tbl]
+		switch {
+		case inAnalysis(tbl) && denied:
+			t.Errorf("table %q is both an analysis table and a reasoned denial — the partition contradicts itself", tbl)
+		case inAnalysis(tbl):
+			if !metricReadableTable(tbl) {
+				t.Errorf("analysis table %q is not metric-readable — no touched set can ever hold it, so the rule axis can never fire", tbl)
+			}
+		case !denied:
+			t.Errorf("table %q is written by analytics.Compute but is neither in analysisTables nor a reasoned denial — extend this pin, then either name it in analysisTables or record why it needs no rule axis", tbl)
+		case strings.TrimSpace(reason) == "":
+			t.Errorf("table %q has an empty denial reason — the denial must say why", tbl)
+		}
+	}
+	// A denial of a table analysisTables already names would silently drop it
+	// from the axis while the comment says otherwise.
+	for tbl := range analysisWriteDenials {
+		if inAnalysis(tbl) {
+			t.Errorf("denied table %q is also in analysisTables — remove one side of the contradiction", tbl)
+		}
+	}
+	// The vocabulary itself must be real tables too (a renamed analysis table
+	// would make analysisTouchedExpr test for a name nothing stores).
+	for _, tbl := range analysisTables {
+		var exists int
+		if err := s.db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?`, tbl).Scan(&exists); err != nil {
+			t.Fatalf("schema probe for %s: %v", tbl, err)
+		}
+		if exists == 0 {
+			t.Errorf("analysisTables names %q, which is not a table in the schema", tbl)
+		}
+	}
+	if len(analysisComputeWrites) < 12 || len(analysisTables) < 8 {
+		t.Fatalf("analysisComputeWrites = %d, analysisTables = %d — the hand lists are shorter than the shipped writers", len(analysisComputeWrites), len(analysisTables))
 	}
 }
 

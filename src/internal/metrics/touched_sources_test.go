@@ -1,7 +1,9 @@
 package metrics
 
 import (
+	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
@@ -17,7 +19,9 @@ import (
 // table AND a metric() reference, the shape where the derivations could
 // most easily drift apart. The one sanctioned difference is the reference
 // table itself (see the loop): metric_values is not an analysis table, so
-// the rule axis both freshness spellings clamp on still agrees.
+// the rule axis both freshness spellings clamp on still agrees. A statement
+// the engine gate refuses would drop out of the comparison while its stored
+// set kept driving freshness, so refusals fail the pin instead of skipping.
 func TestStoredTouchedMatchesTheGateDerivedSet(t *testing.T) {
 	st := seededStoreWith(t, "")
 
@@ -45,13 +49,25 @@ func TestStoredTouchedMatchesTheGateDerivedSet(t *testing.T) {
 	if len(all) == 0 {
 		t.Fatal("no metrics in the catalog")
 	}
+	// A statement the engine gate refuses has no plan, so a read skips it —
+	// but its STORED touched set still drives metricValueFreshCond (the
+	// stored-value predicate) and the bump selection, which is exactly what
+	// this test compares. A skipped row would therefore escape the comparison
+	// while its stale stored set keeps classifying freshness, so the skip set
+	// is empty today and any entry is a failure: name the row and the refusal
+	// rather than dropping it out of the loop.
+	var refused []string
 	for _, m := range all {
 		// The read gate's derivation — plan's exact formula over the gate.
 		gt, gerr, gerr2 := GateSQL(m.RunExpr, rawExists(st), engineRawBinds)
 		if gerr != nil || gerr2 != nil {
-			// A statement the engine gate refuses has no plan (a read skips
-			// it), so it is never a freshness input on either side.
-			t.Logf("skipping %s: the engine gate refuses it (%v)", m.Name, gerr)
+			msg := "unknown refusal"
+			if gerr != nil {
+				msg = gerr.Message
+			} else if gerr2 != nil {
+				msg = gerr2.Error()
+			}
+			refused = append(refused, fmt.Sprintf("%s (%s)", m.Name, msg))
 			continue
 		}
 		derived := store.StoredTouched(gt.Touched, len(gt.Refs) > 0)
@@ -77,5 +93,13 @@ func TestStoredTouchedMatchesTheGateDerivedSet(t *testing.T) {
 			t.Errorf("metric %s: stored touched = %v, gate derives %v (only metric_values may differ)",
 				m.Name, m.Touched, derived)
 		}
+	}
+	// The refusal set is empty today (every stored statement plans), so any
+	// entry fails: a row the engine gate refuses never reaches the comparison
+	// above, and its stored touched set is still what the stored-value
+	// predicate and the bump selection read.
+	if len(refused) > 0 {
+		t.Errorf("the engine gate refuses %d stored statements, so their stored touched set was never compared: %s",
+			len(refused), strings.Join(refused, "; "))
 	}
 }
