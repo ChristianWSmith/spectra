@@ -289,6 +289,62 @@ func TestCreateAndReadyMarkMatchesHeaderMetricBehind(t *testing.T) {
 	}
 }
 
+// Open's interrupted-match repair flips a stuck queued/parsing row to failed:
+// the same logical status write SetMatchStatus makes, so it carries the same
+// mark. Without it a crash-recovery restart leaves a metric that reads the
+// matches header serving its pre-repair value fresh — until some unrelated
+// header write bumps it.
+func TestRestartRepairMarksMatchesHeaderMetricBehind(t *testing.T) {
+	s, path := openFileStore(t)
+	cfg, err := s.GetConfig()
+	if err != nil {
+		t.Fatalf("GetConfig: %v", err)
+	}
+	live := cfg.RuleVersion
+	seedReadyMatch(t, s, "repair-ready")
+	count := createRaw(t, s, "restart_failed_count",
+		"SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM matches WHERE status = 'failed'",
+		[]string{"matches"})
+	// Recompute at the metric's CURRENT definition version (the same
+	// discipline as TestCreateAndReadyMarkMatchesHeaderMetricBehind).
+	recompute := func(handle *Store) {
+		t.Helper()
+		m, err := handle.GetMetricByName("restart_failed_count")
+		if err != nil {
+			t.Fatalf("GetMetricByName: %v", err)
+		}
+		if err := handle.ReplaceRawMetricValues(m.ID, m.Version, live, RawScope{}, nil); err != nil {
+			t.Fatalf("ReplaceRawMetricValues: %v", err)
+		}
+	}
+	recompute(s)
+	if c := coverageOf(t, s, count.ID, live); c.Behind {
+		t.Fatalf("before the stuck row = %+v, want fresh", c)
+	}
+	// A row a dead process left queued with no job of its own: CreateMatchRow
+	// inserts exactly that state (status queued, no job), and its own mark
+	// raises the metric — recompute so the restart repair is the only mark
+	// under test.
+	if _, err := s.CreateMatchRow("/d/repair-stuck.dem", "repair-stuck", 1); err != nil {
+		t.Fatalf("CreateMatchRow: %v", err)
+	}
+	recompute(s)
+	if c := coverageOf(t, s, count.ID, live); c.Behind {
+		t.Fatalf("before the restart = %+v, want fresh", c)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	s2, err := Open(path)
+	if err != nil {
+		t.Fatalf("reopen: %v", err)
+	}
+	defer func() { _ = s2.Close() }()
+	if c := coverageOf(t, s2, count.ID, live); !c.Behind {
+		t.Fatalf("after the restart repair = %+v, want behind", c)
+	}
+}
+
 // A match-scoped metric that reads the matches header goes behind when that
 // header is rewritten: the score columns are metric inputs, and a status write
 // (a re-analysis re-flips a ready match) changes no child row, so the header

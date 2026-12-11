@@ -206,7 +206,7 @@ func (g *ReadGate) Read(req store.ValueReadRequest) error {
 		if req.Grain == store.GrainLive && explicit[m.ID] && len(p.refs) > 0 {
 			return fmt.Errorf("couldn't read metric %q: a live metric can't read metric(%q); a profile statement must name its own facts", m.Name, p.refs[0])
 		}
-		scopes, err := g.scopesFor(req, p.binds)
+		scopes, err := g.scopesFor(req, p.binds, m.ID)
 		if err != nil {
 			return fmt.Errorf("couldn't compute metric %q: %w", m.Name, err)
 		}
@@ -253,8 +253,9 @@ func (g *ReadGate) plan(rc *readRun, m models.MetricRow) (*unitPlan, error) {
 }
 
 // scopesFor lists the units of a metric with these binds that the request
-// reads. A shape the grain does not read yields none.
-func (g *ReadGate) scopesFor(req store.ValueReadRequest, binds []string) ([]store.RawScope, error) {
+// reads. A shape the grain does not read yields none. metricID names the
+// metric whose stored rows decide the zero-ready-match career case below.
+func (g *ReadGate) scopesFor(req store.ValueReadRequest, binds []string, metricID int64) ([]store.RawScope, error) {
 	used := map[string]bool{}
 	for _, b := range binds {
 		used[b] = true
@@ -338,8 +339,26 @@ func (g *ReadGate) scopesFor(req store.ValueReadRequest, binds []string) ([]stor
 			return out, nil
 		case steamShape:
 			ids, err := g.st.ReadyMatchIDsForPlayer(req.SteamID)
-			if err != nil || len(ids) == 0 {
+			if err != nil {
 				return nil, err
+			}
+			if len(ids) == 0 {
+				// No ready match to pool: nothing to compute — UNLESS the
+				// metric already holds rows for this subject. Those rows
+				// were computed while a match was ready, and the status
+				// flip that emptied the pool marked them behind; with no
+				// unit they would serve the pending state until the
+				// player's next ready match. Recompute instead: the
+				// statement runs over the empty pool and stores its honest
+				// answer (0, or no rows). A subject that never computed
+				// gets no unit — there is nothing to move.
+				has, err := g.st.HasSteamMetricValues(metricID, req.SteamID)
+				if err != nil {
+					return nil, err
+				}
+				if !has {
+					return nil, nil
+				}
 			}
 			return []store.RawScope{{SteamID: req.SteamID}}, nil
 		case libShape:
