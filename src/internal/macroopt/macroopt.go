@@ -36,7 +36,9 @@ package macroopt
 // meaningful; use DefaultConfig. The knobs cover the spec's list: minimum
 // occurrence count, minimum candidate length, minimum fixed structure in
 // parameterized candidates, maximum parameter count, macro-count penalty
-// and minimum net savings — plus the search bounds that keep the heuristic
+// and minimum net savings — plus the three cost weights that scale the
+// scoring model's byte buckets (spec §2: definition, invocation syntax and
+// parameter arguments) — and the search bounds that keep the heuristic
 // fast (spec §8: bounded heuristics, sensible defaults).
 type Config struct {
 	// MinOccurrences is the fewest occurrences a fragment needs to be a
@@ -70,6 +72,15 @@ type Config struct {
 	// MinNetSavings is the smallest net byte saving a candidate must
 	// offer before it is extracted (spec §5: minimum net savings).
 	MinNetSavings int
+	// DefWeight, InvWeight and ArgWeight are integer multipliers over the
+	// three byte-cost buckets the scoring model subtracts (spec §2: macro
+	// definitions, invocation syntax, parameter arguments). The default 1
+	// is exact identity — the plain byte arithmetic — so a run without
+	// these flags scores exactly as a run before they existed. Values
+	// other than 1 make the net score weighted points rather than bytes.
+	DefWeight int
+	InvWeight int
+	ArgWeight int
 	// MaxMacros and MaxIterations bound the greedy loop.
 	MaxMacros     int
 	MaxIterations int
@@ -90,6 +101,8 @@ type Config struct {
 // once more than twice rarely pay for a macro, a parameterized pattern must
 // keep at least four fixed tokens of real structure, and the penalty plus
 // the savings floor together stop the loop before trivial macros appear.
+// The three cost weights default to 1 — exact identity with the unweighted
+// byte arithmetic.
 func DefaultConfig() Config {
 	return Config{
 		MinOccurrences:      2,
@@ -103,6 +116,9 @@ func DefaultConfig() Config {
 		WindowSpan:          6,
 		MacroPenalty:        40,
 		MinNetSavings:       40,
+		DefWeight:           1,
+		InvWeight:           1,
+		ArgWeight:           1,
 		MaxMacros:           200,
 		MaxIterations:       100,
 		MaxCandidates:       60000,
