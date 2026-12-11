@@ -163,6 +163,18 @@ const DENYLIST_EXEMPT = {
     { text: 'maximum occurrences considered per seed', kind: 'dev-tool-cli', why: 'optimizer --help text; dev-only tool, never app-rendered' },
     { text: 'maximum anti-unification groups per seed', kind: 'dev-tool-cli', why: 'optimizer --help text; dev-only tool, never app-rendered' },
   ],
+  // The optimizer's catalog-analog report: the flag names it pairs each option with, and
+  // the derivation prose that names why an option has no analog. Same rationale as the
+  // run.go block above — developer-facing tooling output, never rendered by the app, and
+  // "seed" here is the optimizer's discovery-stage term, not the product's builtin seeds.
+  'internal/macroopt/analog.go': [
+    { text: 'min-seed-tokens', kind: 'dev-tool-cli', why: 'optimizer flag name; dev-only tool, never app-rendered' },
+    { text: 'max-seeds', kind: 'dev-tool-cli', why: 'optimizer flag name; dev-only tool, never app-rendered' },
+    { text: 'max-seed-occurrences', kind: 'dev-tool-cli', why: 'optimizer flag name; dev-only tool, never app-rendered' },
+    { text: 'max-groups-per-seed', kind: 'dev-tool-cli', why: 'optimizer flag name; dev-only tool, never app-rendered' },
+    { text: 'the context window the search scans around a seed; the catalog records no measure of context around a fragment', kind: 'dev-tool-cli', why: 'optimizer report derivation text; dev-only tool, never app-rendered' },
+    { text: 'parameterized seeds are discovery-round candidates; the catalog keeps no seed inventory', kind: 'dev-tool-cli', why: 'optimizer report derivation text; dev-only tool, never app-rendered' },
+  ],
 };
 
 // Check A exemptions for the PREFIX rule (same shape as DENYLIST_EXEMPT): a
