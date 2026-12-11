@@ -36,6 +36,12 @@ func TestGetPlayerHistoryStartSide(t *testing.T) {
 	if err := s.SaveExtracted(id, em); err != nil {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
+	// The library makes an accepted extraction ready; the history's
+	// metric-backed cells come from the series read, which counts ready
+	// matches only.
+	if err := s.SetMatchStatus(id, models.StatusReady, ""); err != nil {
+		t.Fatalf("SetMatchStatus(ready): %v", err)
+	}
 
 	rows, err := s.GetPlayerHistory("100")
 	if err != nil {

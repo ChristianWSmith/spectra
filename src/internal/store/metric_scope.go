@@ -841,8 +841,14 @@ func freshValueSQL(r freshRead) (string, []any) {
 	case scopeMap:
 		scope = "v.match_id = 0 AND v.scope_steam_id = '' AND v.scope_round = 0"
 	case scopeSeries:
+		// A series point is one match of the trend, and the ruling is about
+		// which MATCHES count, not only about aggregation: a point for a match
+		// that left the ready pool disagrees with map_matches on the same
+		// surface. Only ready matches count here too (readyMatchCond, the one
+		// spelling), so the series draws exactly the pool map_matches counts.
 		scope = "v.value IS NOT NULL AND v.subject_key = " + bind("steam_id") +
-			" AND v.match_id > 0 AND mt.extracted_at IS NOT NULL AND " + HumanOnlyBySteamID("v.subject_key")
+			" AND v.match_id > 0 AND mt.extracted_at IS NOT NULL AND " + readyMatchCond +
+			" AND " + HumanOnlyBySteamID("v.subject_key")
 	case scopeRef:
 		scope = refScopeSQL(r.binds)
 	}

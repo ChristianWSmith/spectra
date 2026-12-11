@@ -36,7 +36,7 @@ func weaponHitLocationStore(t *testing.T) *store.Store {
 			t.Fatalf("exec %q: %v", q, err)
 		}
 	}
-	must(`INSERT INTO matches (id, path, sha256) VALUES (1, '/synthetic/hitloc.dem', 'synthetic-hitloc')`)
+	must(`INSERT INTO matches (id, path, sha256, status) VALUES (1, '/synthetic/hitloc.dem', 'synthetic-hitloc', 'ready')`)
 	type hit struct {
 		attacker, victim int
 		weapon, hitgroup string
