@@ -597,25 +597,62 @@
     actionError = '';
     notice = '';
     try {
-      // A user or plugin zone is stored under its label (the name = label rule); an extracted zone
-      // keeps the game's place key as its name.
+      // A user or plugin zone is stored under its label (the name = label rule), and an extracted
+      // zone keeps the game's place key as its name. A user zone whose label was CLEARED is stored
+      // under its name: that is the name zoneProblem already accepted and the row and the radar
+      // already show (`label || name`), so the payload sends the same thing the client check
+      // judged — otherwise the client says fine and ValidateZoneSet refuses "zone needs a label".
       const payload = {
         id: loaded.id,
         name: nm,
         map: loaded.map,
-        zones: zones.map((z) => withLabel({ name: isExtracted ? z.name : z.label, label: z.label, polygon: z.polygon, zMin: z.zMin ?? null, zMax: z.zMax ?? null, planes: z.planes, centroid: z.centroid })),
+        zones: zones.map((z) => withLabel({ name: isExtracted ? z.name : z.label || z.name, label: z.label, polygon: z.polygon, zMin: z.zMin ?? null, zMax: z.zMax ?? null, planes: z.planes, centroid: z.centroid })),
       };
+      // What the pane held when the payload was built. The continuation below may only
+      // touch the pane while it still holds exactly this: the await is a whole Wails
+      // invoke, and the pane can move inside it — a label typed into a live field, a
+      // drawn zone's heights seeded by seedHeights (its floorsFor fetch resolves
+      // whenever it likes), or a switch to another set (openSet/startNew/removeSet).
+      // Force-writing the mirror and a fresh savedKey over that movement destroyed the
+      // edit and read clean, so it was never re-savable. (Not chased here: an
+      // announcement of this write OVERTAKING the response — it would need cross-channel
+      // reordering plus two round trips to beat an in-flight response. The pane is dirty
+      // for the whole flight, so syncOpenSet bails at its dirty check either way.)
+      const zonesBefore = zones;
+      const paneBefore = snapshot();
       const out = await saveZoneSet(payload);
-      // Go announces this save (zoneservice.go), which re-reads the list below — no direct
-      // notify: it would be a second delivery of the same committed write. The announcement
-      // reaches syncOpenSet, whose content comparison adopts nothing new here ONLY while the
-      // pane holds what was stored: the payload above is the stored form (a user zone under
-      // its trimmed label, the name = label rule), and the pane's raw keystrokes and a user
-      // set's opened name are not it — the save's own announcement would then read as an
-      // external rewrite and re-open the pane, wiping this Saved notice and jumping the
-      // selection to the first zone. Mirror the payload back, so the pane's own content
-      // compares equal (the zoneKey seven are exactly the payload's fields).
-      zones = payload.zones.map((z) => ({ ...z, polygon: z.polygon.map((p) => [p[0], p[1]]) }));
+      // Another document is open now: opening, New and a delete all replace the zone
+      // list, so leave this save's pane alone entirely — no id, no name, no mirror, no
+      // notice over a document this save does not describe. (A map change on a set with
+      // no zones rebuilds `loaded` but keeps this zone list: it is the same document,
+      // handled by the content check below.)
+      if (zones !== zonesBefore) return;
+      if (snapshot() !== paneBefore) {
+        // Same document, content moved while the write was in flight: the user's edit
+        // wins. The pane stays dirty (savedKey is untouched, so the notice stays hidden
+        // behind !dirty and syncOpenSet bails at its dirty check) and the edit is
+        // re-saved by hand. Only the server's own bookkeeping lands: a new set takes its
+        // stored id, so the next save updates it instead of creating a second one.
+        loaded = { ...loaded, id: out.id, origin: out.origin, edited: out.edited };
+        return;
+      }
+      // Nothing moved: mirror the payload back, so the pane's own content compares equal
+      // (the zoneKey seven are exactly the payload's fields) — without that, this save's
+      // own announcement would read as an external rewrite and re-open the pane, wiping
+      // the Saved notice and jumping the selection to the first zone. The mirror applies
+      // the fields onto the zones the pane already holds instead of replacing them, so a
+      // heights seeding still in flight applies to the zone it started on and leaves the
+      // pane dirty for a re-save, rather than being silently discarded.
+      zones.forEach((z, i) => {
+        const p = payload.zones[i];
+        z.name = p.name;
+        z.label = p.label;
+        z.polygon = p.polygon.map((pt) => [pt[0], pt[1]]);
+        z.zMin = p.zMin;
+        z.zMax = p.zMax;
+        z.planes = p.planes;
+        z.centroid = p.centroid;
+      });
       loaded = { ...loaded, id: out.id, origin: out.origin, map: out.map, edited: out.edited };
       name = out.name;
       savedKey = snapshot();

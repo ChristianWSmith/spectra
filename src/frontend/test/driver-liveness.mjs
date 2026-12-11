@@ -1230,7 +1230,14 @@ const EXPECTED = {
   // spaces, and a set opened from a copy whose zones keep their place key as `name`); and
   // section Z, a Use landing after an adopted rewrite writes no Saved notice over content
   // this pane never saved.
-  'zone-sets.dom.mjs': 117,
+  // 117 → 134 (2026-12-11, the save continuation leaves a moved pane alone): +17 — section
+  // AA, an edit landing while a save is in flight (a typed label and a seedHeights floor
+  // read completing inside the await) survives it: the pane keeps the heights, stays dirty
+  // with Save enabled, draws no Saved notice, and a second save stores what survived;
+  // section AB, a successful Use reports Saved (the positive half of Z's guard); and
+  // section AC, a cleared user-zone label is stored under the zone name the client check
+  // already accepted.
+  'zone-sets.dom.mjs': 134,
   // zones-panels: the three Zones panels' coherence rule — a zone-set write landing while
   // a panel is mounted re-reads BOTH the set (labels) and the stored values (cells keyed by
   // the set's zone_key positions), the first delivery and a map change never trigger a
