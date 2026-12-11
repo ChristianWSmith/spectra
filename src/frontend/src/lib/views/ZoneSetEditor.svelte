@@ -122,13 +122,15 @@
 
   // Sets are edited in place: a user set is editable outright, an extracted set saves an override
   // (its name is the map's and stays), and a plugin set is read-only. A new set is a user
-  // set with no id yet; its map is chosen in the header, as is a user set's while it has no zones.
+  // set with no id yet. A user set's map is chosen in the header while it has no zones —
+  // new or stored: zones are drawn for the map that was picked (the store refuses the move
+  // either way), so the first zone locks the picker.
   let readOnly = $derived(!loaded || loaded.origin === 'plugin');
   let isNew = $derived(!!loaded && loaded.id === 0);
   let isUser = $derived(!!loaded && loaded.origin === 'user');
   let isExtracted = $derived(!!loaded && loaded.origin === 'extracted');
   let nameLocked = $derived(readOnly || isExtracted);
-  let mapEditable = $derived(!readOnly && (isNew || (isUser && zones.length === 0)));
+  let mapEditable = $derived(!readOnly && isUser && zones.length === 0);
   let inUse = $derived(!!loaded && !isNew && activeIds.has(loaded.id));
   let dirty = $derived(!!loaded && snapshot() !== savedKey);
   // Restore default is offered for every loaded set and acts only when it can: an edited
@@ -491,7 +493,9 @@
     savedKey = '';
   }
 
-  // The map picker: a new set or a user set with no zones takes another map.
+  // The map picker: a user set with no zones takes another map (new or stored). Zones are
+  // drawn for the map that was picked, so the first zone locks the picker — the store
+  // refuses the move for a set with zones anyway ("a zone set stays on its map").
   function changeMap(m) {
     if (!mapEditable || !loaded || m === loaded.map) return;
     mapPick = m;

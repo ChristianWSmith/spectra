@@ -1243,7 +1243,12 @@ export const EXPECTED = {
   // other layer's floor: the zone stays in the layer list with its selection intact and the
   // save stores no foreign floor, while the control case still seeds from the band it was
   // drawn under (so the guard cannot pass by never seeding).
-  'zone-sets.dom.mjs': 179,
+  // 179 → 190 (2026-12-11, the map-pick lock and the new-set id): +11 — section AJ, a
+  // NEW set's map picker locks the moment it has a zone (the store's own criterion), the
+  // switch attempt is inert and the save carries the map the zones were drawn on; and
+  // section AK, a clean new-set save takes the returned id, so the pane opens as an edit
+  // of the stored row and the second save UPDATES it rather than INSERTing a second row.
+  'zone-sets.dom.mjs': 190,
   // zones-panels: the three Zones panels' coherence rule — a zone-set write landing while
   // a panel is mounted re-reads BOTH the set (labels) and the stored values (cells keyed by
   // the set's zone_key positions), the first delivery and a map change never trigger a
