@@ -1003,7 +1003,11 @@ func (s *AnalyticsService) followUpLoop() {
 			return
 		}
 		if rounds >= recomputeFollowUpCap {
-			log.Printf("recompute follow-up: %d match(es) still behind after %d batches; stopping here — Settings can re-run them", len(ids), rounds)
+			// Nothing in a running session re-runs a behind set: SetAnalysisConfig
+			// no-ops on unchanged values and no standalone re-run button exists,
+			// so the honest recovery is the next launch's reconciler
+			// (reconcileBehindAtStartup), not Settings.
+			log.Printf("recompute follow-up: %d match(es) still behind after %d batches; stopping here — no in-session re-run reaches them; the next launch's reconciliation re-runs them", len(ids), rounds)
 			s.rc.stopFollowUp(true)
 			return
 		}
