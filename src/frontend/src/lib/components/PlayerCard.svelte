@@ -260,7 +260,9 @@
          toggle, VoicePopover); the button itself keeps its mute state,
          icon and label, and the trigger markup stays here for the .pc-mute
          styles. -->
-    <VoicePopover {name} {muted} {volume} {onToggleMute} {onSetVolume}>
+    <!-- preload: PlayerCard is rendered only by TeamColumn (the replay
+         view), so the panel is pre-warmed like the transport popovers. -->
+    <VoicePopover {name} {muted} {volume} preload {onToggleMute} {onSetVolume}>
       {#snippet trigger(v)}
         <button
           type="button"

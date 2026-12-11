@@ -4145,7 +4145,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
               aria-expanded={speedOpen}
               onclick={() => (speedOpen = !speedOpen)}>{uiSpeed}×</button
             >
-            <Popover open={speedOpen} anchor={speedAnchor} onClose={() => (speedOpen = false)}>
+            <Popover open={speedOpen} preload anchor={speedAnchor} onClose={() => (speedOpen = false)}>
               <div class="rp-pop rp-speed-pop" role="group" aria-label={S.replay.speedAria}>
                 {#each SPEEDS as s (s)}
                   <button
@@ -4199,7 +4199,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
               onclick={onLoopButton}
               ><span class="codicon codicon-sync" aria-hidden="true"></span></button
             >
-            <Popover open={loopOpen} anchor={loopAnchor} onClose={() => (loopOpen = false)}>
+            <Popover open={loopOpen} preload anchor={loopAnchor} onClose={() => (loopOpen = false)}>
               <div class="rp-pop rp-loop-pop loop-group" role="group" aria-label={S.replay.loopRangeAria}>
                 <label class="sr-only" for="rp-loop-from">{S.replay.loopStartTime}</label>
                 <input
@@ -4267,7 +4267,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
               onclick={() => (camOpen = !camOpen)}
               ><span class="codicon codicon-device-camera-video" aria-hidden="true"></span></button
             >
-            <Popover open={camOpen} anchor={camAnchor} onClose={() => (camOpen = false)}>
+            <Popover open={camOpen} preload anchor={camAnchor} onClose={() => (camOpen = false)}>
               <div class="rp-pop rp-cam-pop" role="group" aria-label={S.replay.cameraModeAria}>
                 {#each CAM_MODES as m (m.value)}
                   <button
@@ -4292,7 +4292,11 @@ import { copyText as copyClipboard } from '../clipboard.js';
                  panel. The option button carries `value`, so the SAME
                  onFollowPlayer handler runs unchanged; only rendered
                  while camMode is 'follow' — exactly where the select
-                 sat, between the camera control and the overlays popover. -->
+                 sat, between the camera control and the overlays popover.
+                 NOT preloaded (unlike its five siblings): the trigger
+                 itself only exists once camMode is 'follow', and the list
+                 reads uiTick per frame, so a preloaded copy would re-render
+                 every frame while hidden. -->
             <span class="rp-pop-host" id="rp-follow" bind:this={followAnchor}>
               <button
                 class="btn"
@@ -4346,7 +4350,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
               onclick={() => (uiOpen = !uiOpen)}
               ><span class="codicon {uiAllOff ? 'codicon-eye-closed' : 'codicon-eye'}" aria-hidden="true"></span></button
             >
-            <Popover open={uiOpen} anchor={uiAnchor} onClose={() => (uiOpen = false)}>
+            <Popover open={uiOpen} preload anchor={uiAnchor} onClose={() => (uiOpen = false)}>
               <div class="rp-pop rp-ui-pop" role="group" aria-label={S.replay.uiOverlaysAria}>
                 <div class="rp-pop-group" role="group" aria-label={S.replay.overlaysHeadUi}>
                   <div class="rp-pop-head">{S.replay.overlaysHeadUi}</div>
@@ -4418,7 +4422,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
                 class="codicon {audioAllMuted ? 'codicon-mute' : 'codicon-unmute'}"
                 aria-hidden="true"></span></button
             >
-            <Popover open={volOpen} anchor={volAnchor} onClose={() => (volOpen = false)}>
+            <Popover open={volOpen} preload anchor={volAnchor} onClose={() => (volOpen = false)}>
               <div class="rp-pop rp-vol-pop" role="group" aria-label={S.replay.volumeAria}>
                 <div class="rp-vol-row">
                   <label class="field-label" for="rp-vol-voice">{S.replay.volVoiceLabel}</label>
@@ -4793,7 +4797,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
               <span class="muted lm-filter-count">{filter.cats.length}</span>
               <span class="codicon codicon-chevron-down" aria-hidden="true"></span>
             </button>
-            <Popover open={catsOpen} anchor={catsAnchor} onClose={() => (catsOpen = false)}>
+            <Popover open={catsOpen} preload anchor={catsAnchor} onClose={() => (catsOpen = false)}>
               <div class="lm-cat-menu" role="group" aria-label={S.replay.eventCategoriesAria}>
                 {#each CATEGORIES as c (c.id)}
                   <label

@@ -835,7 +835,7 @@ function probeCallbacks() {
   }
 }
 export function createRenderer() {
-  return {
+  const api = {
     setPack() {},
     setLandmarks(v) {
       // Recorded (the __plays / __seeks precedent) so section O can pin
@@ -953,6 +953,10 @@ export function createRenderer() {
       probeCallbacks();
     },
     draw() {
+      // Recorded so the preload pre-warm section can pin that opening a
+      // popover fires no renderer call at all (the ruled-out hypothesis):
+      // the draw counter is the redraw coupling's tripwire.
+      globalThis.__draws = (globalThis.__draws || 0) + 1;
       probeCallbacks();
     },
     // The scrub-drag draw coalescing mark (renderer.requestDraw): a no-op
@@ -963,6 +967,22 @@ export function createRenderer() {
     setCameraMode() {},
     destroy() {},
   };
+  // Every renderer method bumps __rendererCalls: the preload pre-warm
+  // section's popover pin asserts that opening a popover fires NO
+  // renderer call, and the value-typed recorders (setOverlaysVisible /
+  // setTrails) cannot detect a call that re-assigns the same value — this
+  // counter can. Wrapped, not re-typed: each method keeps its own body
+  // and return value.
+  for (const key of Object.keys(api)) {
+    if (typeof api[key] === 'function') {
+      const fn = api[key];
+      api[key] = (...args) => {
+        globalThis.__rendererCalls = (globalThis.__rendererCalls || 0) + 1;
+        return fn(...args);
+      };
+    }
+  }
+  return api;
 }
 // The canonical side rule the view imports (the real renderer.js exports
 // the same function — the bit arithmetic is duplicated here only because
@@ -1624,12 +1644,37 @@ check(
 );
 check('play controls are NOT on the scrub line', !scrub.querySelector('button'));
 
+// --- Preload re-points (the canonical Popover's preload mode) ---------------
+// A preloaded popover MOUNTS its panel once, behind a `hidden` slot span,
+// so the node exists while closed: "shown" is the ATTRIBUTE, not the
+// node's existence. The accessors below answer SHOWN, which keeps every
+// closed-side pin ("no panel until it opens") honest and stops the
+// open-side guards from silently never firing (they would find a panel
+// that is always there — the openUiPanel trap). jsdom applies no CSS, and
+// no element in these subtrees carries a `hidden` attribute other than
+// the slot itself (the one other user, HeatmapsPanel, is an unrelated
+// subtree), so `closest('[hidden]')` is an exact signal.
+const slotHidden = (el) => !!el && !!el.closest('[hidden]');
+const shownEl = (el) => !!el && !slotHidden(el);
+// The element when SHOWN, null otherwise (accessor re-points: they hand
+// back an element or null, exactly like the absence check they replace).
+const shownNode = (el) => (shownEl(el) ? el : null);
+// root-scoped — several Replay instances stay mounted at once.
+const shownIn = (root, sel) => shownEl(root?.querySelector(sel));
+// A closed-side pin's re-point: the panel is MOUNTED but hidden. Strict
+// on purpose — it also fails if preload were dropped and the node
+// vanished again, so the pin cannot quietly revert to absence.
+const hiddenIn = (root, sel) => {
+  const el = root?.querySelector(sel);
+  return !!el && slotHidden(el);
+};
+
 // Volume popover (the old mute-all button's slot): it opens in place
 // above the trigger, exposes the SIX fader rows, and the VOICE row is
 // disabled in this no-voice fixture while guns/utility/C4/announcer/
 // footsteps stay live
 // (they never need the match to have voice).
-check('volume popover closed on entry', !controls.querySelector('#rp-vol-voice'));
+check('volume popover closed on entry', hiddenIn(controls, '#rp-vol-voice'));
 click(volBtn);
 await sleep();
 const volRows = [...controls.querySelectorAll('.rp-vol-pop .rp-vol-row')];
@@ -1740,7 +1785,7 @@ check(
 check('trigger reports the popover open (aria-expanded)', volBtn.getAttribute('aria-expanded') === 'true');
 click(volBtn); // close again — later checks see the original cluster
 await sleep();
-check('volume popover closes on a second trigger click', !controls.querySelector('#rp-vol-voice'));
+check('volume popover closes on a second trigger click', hiddenIn(controls, '#rp-vol-voice'));
 
 // The skip amount is the one LOOP_SECS constant (nav.js), not a pref and not
 // a literal: the seek handler multiplies it and carries no literal 15.
@@ -1790,7 +1835,7 @@ check('next round disabled at the last round', controls.querySelector('#rp-round
 console.log('E. loop popover (TIMES, not frames) + the speed/camera popovers');
 const loopBtn = controls.querySelector('button[aria-label="Loop range"]');
 check('loop trigger is an icon-only loop-codicon button', !!loopBtn && !!loopBtn.querySelector('.codicon-sync') && !loopBtn.textContent.trim());
-check('loop inputs hidden until the popover opens', !controls.querySelector('#rp-loop-from'));
+check('loop inputs hidden until the popover opens', hiddenIn(controls, '#rp-loop-from'));
 click(loopBtn);
 await sleep();
 const loopFrom = controls.querySelector('#rp-loop-from');
@@ -1883,7 +1928,7 @@ click(loopBtn);
 await sleep();
 check(
   'a click on the loop trigger while looping turns the loop off (popover stays shut)',
-  loopBtn.getAttribute('aria-pressed') === 'false' && !controls.querySelector('#rp-loop-from') &&
+  loopBtn.getAttribute('aria-pressed') === 'false' && hiddenIn(controls, '#rp-loop-from') &&
     loopBtn.getAttribute('aria-expanded') === 'false',
   `${loopBtn.getAttribute('aria-pressed')} ${loopBtn.getAttribute('aria-expanded')}`,
 );
@@ -1972,7 +2017,7 @@ check(
 // Bounds RETAIN: the guard only flips the flag, so reopening the
 // popover shows the same times (only a bound EDIT rewrites them). The
 // seek above was an outside click — reopen if it closed the panel.
-if (!controls.querySelector('#rp-loop-from')) {
+if (!shownIn(controls, '#rp-loop-from')) { // preload re-point: hidden = closed
   click(loopBtn);
   await sleep();
 }
@@ -2019,7 +2064,7 @@ await sleep();
 check(
   'choosing a step sets the speed and closes the popover',
   controls.querySelector('#rp-speed button')?.textContent.trim() === '2×' &&
-    !controls.querySelector('#rp-speed .rp-speed-pop'),
+    hiddenIn(controls, '#rp-speed .rp-speed-pop'),
   controls.querySelector('#rp-speed button')?.textContent,
 );
 
@@ -2049,7 +2094,7 @@ check(
 );
 click(camOpt('Follow'));
 await sleep();
-check('the camera popover closes after choosing', !controls.querySelector('#rp-cam .rp-cam-pop'));
+check('the camera popover closes after choosing', hiddenIn(controls, '#rp-cam .rp-cam-pop'));
 // The follow selector is a POPOVER now (the old native <select> read as
 // a foreign object among the icon buttons): a trigger showing the
 // followed player in the select's own option format, the player list
@@ -2307,7 +2352,7 @@ check('the clamp leaves the loop armed', loopBtn.getAttribute('aria-pressed') ==
 click(controls.querySelector('button[title="Toggle loop (L)"]'));
 await sleep();
 check('the Loop toggle disarms it again', loopBtn.getAttribute('aria-pressed') === 'false', loopBtn.getAttribute('aria-pressed'));
-if (controls.querySelector('#rp-loop-from')) {
+if (shownIn(controls, '#rp-loop-from')) { // preload re-point: only a SHOWN panel is open
   click(loopBtn);
   await sleep();
 }
@@ -2356,7 +2401,7 @@ check(
   !!globalThis.__kitEvidence,
   String(globalThis.__kitEvidence),
 );
-check('no panel until the popover opens', !controls.querySelector('.rp-ui-pop'));
+check('no panel until the popover opens', hiddenIn(controls, '.rp-ui-pop'));
 
 const uiBtn2 = controls.querySelector('#rp-ui');
 click(uiBtn2);
@@ -2394,7 +2439,7 @@ const setDropBox = async (label) => {
 await setDropBox('Guns');
 check(
   'toggling Guns checks it and the panel STAYS open (multi-select)',
-  !!controls.querySelector('.rp-ui-pop') && dropBoxes[0].checked === true,
+  shownIn(controls, '.rp-ui-pop') && dropBoxes[0].checked === true,
   String(dropBoxes[0].checked),
 );
 check(
@@ -2464,11 +2509,11 @@ await sleep();
 check('the trails row turns them back OFF', globalThis.__trails === false && trailsBox?.checked === false);
 check(
   'the overlays popover stays open across the drops and trails rows',
-  !!controls.querySelector('.rp-ui-pop'),
+  shownIn(controls, '.rp-ui-pop'),
 );
 click(uiBtn2); // close — later sections count toolbar chrome
 await sleep();
-check('the popover closes on its trigger', !controls.querySelector('.rp-ui-pop'));
+check('the popover closes on its trigger', hiddenIn(controls, '.rp-ui-pop'));
 
 // --- E3: the UI-overlays POPOVER (the owner's rework of the one-for-all
 // toggle, 2026-11-12) --------------------------------------------------------
@@ -2479,10 +2524,13 @@ check('the popover closes on its trigger', !controls.querySelector('.rp-ui-pop')
 // with `active` (the keep-alive dock rule), so a row flip leaves
 // globalThis.__overlays alone. Helpers are ROOT-scoped because several
 // Replay instances stay mounted at once — #rp-ui/.rp-ui-pop must never be
-// resolved against the whole document.
+// resolved against the whole document — and each resolves only the SHOWN
+// panel: since the preload pre-warm every live instance mounts its panel
+// behind the hidden slot, so EXISTENCE no longer means OPEN and a helper
+// that tested existence would never click again.
 const UI_OVERLAY_ROWS = ['Score/timer', 'Kill feed', 'Chat', 'Stage indicators', 'Player trails'];
 const uiHostOf = (root) => root.querySelector('#rp-ui')?.parentElement || null;
-const uiPanelOf = (root) => root.querySelector('.rp-ui-pop');
+const uiPanelOf = (root) => shownNode(root.querySelector('.rp-ui-pop'));
 // The UI group only (the drops group is the second headed group).
 const uiBoxesOf = (root) => [...(uiPanelOf(root)?.querySelector('.rp-pop-group')?.querySelectorAll('input[type="checkbox"]') || [])];
 const uiLabelOf = (cb) => (cb.closest('label')?.textContent || '').trim();
@@ -2546,6 +2594,12 @@ check(
 const prefKeys = () => JSON.stringify(Object.keys(globalThis.__prefs).sort());
 const prefsBefore = prefKeys();
 const uiPop = await openUiPanel(controls);
+// The helper's load-bearing pin: openUiPanel must CLICK a closed panel
+// open. Since every live instance now mounts its panel behind the hidden
+// slot, a uiPanelOf that answered existence would hand back the hidden
+// node and never click — every uiRow/uiSetAll below would keep passing
+// without ever exercising the open path.
+check('openUiPanel clicks a CLOSED panel open (it answers SHOWN, not existence)', shownEl(uiPop));
 const uiBoxes = uiBoxesOf(controls);
 check(
   'the UI group opens with the four overlay rows, then player trails, in order',
@@ -2585,7 +2639,7 @@ check(
   !uiBtn.classList.contains('warn') && !!uiBtn.querySelector('.codicon-eye') && !uiBtn.querySelector('.codicon-eye-closed'),
   `warn=${uiBtn.classList.contains('warn')} expanded=${uiBtn.getAttribute('aria-expanded')}`,
 );
-check('the panel stays open across the row clicks (multi-select)', !!controls.querySelector('.rp-ui-pop'));
+check('the panel stays open across the row clicks (multi-select)', shownIn(controls, '.rp-ui-pop'));
 
 // The rest go too: every canvas layer off, the DOM list gone — and the
 // MASTER stays ON (it belongs to the keep-alive dock rule, not to a row).
@@ -2624,7 +2678,7 @@ check(
 );
 click(uiBtn); // close — later sections count toolbar chrome
 await sleep();
-check('the popover closes on its trigger', !controls.querySelector('.rp-ui-pop'));
+check('the popover closes on its trigger', hiddenIn(controls, '.rp-ui-pop'));
 
 console.log('F. player-card columns: grouping, team names, mute wiring, absent-stream silence');
 const rbody = main.querySelector('.replay-body');
@@ -2725,13 +2779,30 @@ check(
 // fixture has no voice engine, so the level is pinned on the slider and
 // its percentage readout; the engine gain is pinned by voicelevel.test.js.
 const cardMute = () => leftCards[0].querySelector('.pc-mute');
-const cardPop = () => leftCards[0].querySelector('.vp-pop');
+// VoicePopover is pre-loaded on these cards (the same stutter fix): the
+// panel is mounted behind a hidden slot, so the accessor answers SHOWN —
+// null while the slot carries `hidden` (the same re-point as uiPanelOf).
+const cardPop = () => shownNode(leftCards[0].querySelector('.vp-pop'));
 const cardSlider = () => cardPop()?.querySelector('input[type="range"]');
 const inputTo = (el, v) => {
   el.value = String(v);
   el.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
 };
-check('card mute starts unmuted, popover closed', cardMute()?.getAttribute('aria-pressed') === 'false' && !cardPop());
+check(
+  'card mute starts unmuted, popover closed',
+  cardMute()?.getAttribute('aria-pressed') === 'false' && !cardPop(),
+);
+// VoicePopover preload structure (the Popover.svelte structure pin's
+// twin): the card's
+// panel is MOUNTED behind the hidden slot, so the accessor's null above
+// means hidden — never "not there".
+check(
+  'preload: the card panel is MOUNTED behind the hidden slot while closed',
+  (() => {
+    const el = leftCards[0].querySelector('.vp-pop');
+    return !!el && slotHidden(el);
+  })(),
+);
 click(cardMute());
 await sleep();
 check(
@@ -2782,7 +2853,9 @@ check('an outside pointerdown closes the card popover', !cardPop());
 // toggle mutes every card in the column; its slider sets the team level
 // (the engine multiplies it into each member's own level).
 const teamBtn = () => leftCol.querySelector('.tc-mute');
-const teamPop = () => leftCol.querySelector('.tc-head > .vp-pop');
+// The slot span sits between .tc-head and .vp-pop now, so the direct
+// child combinator becomes a descendant one; SHOWN still gates the node.
+const teamPop = () => shownNode(leftCol.querySelector('.tc-head .vp-pop'));
 check('team mute starts unpressed', teamBtn()?.getAttribute('aria-pressed') === 'false');
 click(teamBtn());
 await sleep();
@@ -3087,11 +3160,11 @@ check('category dropdown trigger with its enabled count', !!catsBtn &&
   catsBtn.getAttribute('aria-expanded') === 'false' &&
   catsBtn.querySelector('.lm-filter-count')?.textContent.trim() === '1',
   catsBtn ? catsBtn.textContent.trim() : 'missing trigger');
-check('no checkbox list until the dropdown opens', !panel?.querySelector('.lm-cat-menu'));
+check('no checkbox list until the dropdown opens', hiddenIn(panel, '.lm-cat-menu'));
 click(catsBtn);
 await sleep();
 const catMenu = panel?.querySelector('.lm-cat-menu');
-check('dropdown opens a checkbox list (multi-select)', !!catMenu);
+check('dropdown opens a checkbox list (multi-select)', shownEl(catMenu));
 const catBoxes = catMenu ? [...catMenu.querySelectorAll('input[type="checkbox"]')] : [];
 // 15 = the registry after THREE owner rulings: − convars (server settings
 // left the FE — the owner's ConVars-out ruling; the Go labeler still
@@ -3192,6 +3265,116 @@ check(
     !bar.querySelector('[aria-label="Maximum damage"]') &&
     !bar.querySelector('#filt-dist'),
 );
+
+// --- U: opening a popover reaches the renderer NOWHERE (the pre-warm fix) --
+// The owner's stutter fix pre-warms the six popovers: each panel mounts
+// ONCE behind a `hidden` slot and opening flips the attribute — no mount,
+// no style/layout/paint block mid-playback. The hypothesis research
+// ruled OUT (a redraw coupling between a popover's open flag and the
+// renderer) is pinned here so it can never come back: an open→close cycle
+// of every popover must leave every counter the renderer stub records
+// IDENTICAL. Snapshots are taken AROUND each cycle, so earlier sections'
+// traffic cannot leak into the comparison (the J snapshot precedent).
+// The preload STRUCTURE is pinned first, on the speed popover: the panel node
+// exists while closed, the slot carries `hidden`, opening clears it on
+// the SAME node and closing restores it — plus the source shape that
+// makes that true.
+console.log('U. preload pre-warm: the structure of a hidden mount, and no renderer call on open');
+const spHost = controls.querySelector('#rp-speed');
+const spPanel = spHost?.querySelector('.rp-speed-pop');
+const spTrigger = controls.querySelector('#rp-speed > button');
+check(
+  'preload: the panel node is MOUNTED while the popover is closed',
+  !!spPanel && !!spTrigger,
+  spHost ? (spPanel ? 'panel present' : 'host without a panel') : 'no #rp-speed host',
+);
+check('preload: the slot carries the hidden attribute while closed', slotHidden(spPanel));
+click(spTrigger);
+await sleep();
+check(
+  'preload: opening CLEARS the attribute — the SAME node, never remounted',
+  shownEl(spPanel) && spPanel.isConnected,
+  `shown=${shownEl(spPanel)} connected=${spPanel.isConnected}`,
+);
+click(spTrigger);
+await sleep();
+check('preload: closing RESTORES the attribute on that same node', slotHidden(spPanel) && spPanel.isConnected);
+const popoverSrc = readFileSync('src/lib/components/Popover.svelte', 'utf8');
+check(
+  'source: Popover.svelte renders children behind the hidden slot, outside the {#if open} branch',
+  /\{#if preload\}[\s\S]*?<span hidden=\{!open\}>\{@render children\(\)\}<\/span>[\s\S]*?\{:else if open\}[\s\S]*?\{@render children\(\)\}[\s\S]*?\{\/if\}/.test(
+    popoverSrc,
+  ),
+);
+
+const rendererSnap = () => ({
+  draws: globalThis.__draws || 0,
+  rendererCalls: globalThis.__rendererCalls || 0,
+  resizes: globalThis.__resizes || 0,
+  sideInsetCalls: globalThis.__sideInsetCalls || 0,
+  overlays: globalThis.__overlays,
+  // The reference-typed recorders: the stub re-assigns (spread-merges) on
+  // EVERY call, so identity moves even when the value would not.
+  overlayLayers: globalThis.__overlayLayers,
+  trails: globalThis.__trails,
+  slotPresence: globalThis.__slotPresence,
+});
+const rendererQuiet = (a, b) =>
+  a.draws === b.draws &&
+  a.rendererCalls === b.rendererCalls &&
+  a.resizes === b.resizes &&
+  a.sideInsetCalls === b.sideInsetCalls &&
+  a.overlays === b.overlays &&
+  a.overlayLayers === b.overlayLayers &&
+  a.trails === b.trails &&
+  a.slotPresence === b.slotPresence;
+
+// One popover's cycle: normalize closed FIRST (the categories menu is
+// still open from the section above, so its own trigger click below would
+// close rather than open), with `prep` running before the snapshot so a
+// state fix-up of its own — the loop's arm guard — cannot land in it.
+async function popoverCycle(root, triggerSel, panelSel, label, prep) {
+  const trigger = root.querySelector(triggerSel);
+  const showing = () => shownIn(root, panelSel);
+  if (prep) await prep(trigger);
+  if (showing()) {
+    click(trigger);
+    await sleep();
+  }
+  const before = rendererSnap();
+  click(trigger);
+  await sleep();
+  const opened = showing();
+  click(trigger);
+  await sleep();
+  const closed = !showing();
+  const after = rendererSnap();
+  check(
+    `${label}: the trigger flips the panel hidden → shown → hidden`,
+    opened && closed,
+    `opened=${opened} closed=${closed}`,
+  );
+  check(
+    `${label}: the open→close cycle fires NO renderer call`,
+    rendererQuiet(before, after),
+    JSON.stringify({ before, after }),
+  );
+}
+// An armed loop swallows its own trigger click (it cancels instead of
+// opening) — disarm BEFORE the snapshot, so the cancel's traffic cannot
+// land in the cycle either.
+const disarmLoop = async (t) => {
+  if (t?.getAttribute('aria-pressed') === 'true') {
+    click(t);
+    await sleep();
+  }
+};
+await popoverCycle(controls, '#rp-speed > button', '.rp-speed-pop', 'speed popover');
+await popoverCycle(controls, '.rp-loop > button', '.rp-loop-pop', 'loop popover', disarmLoop);
+await popoverCycle(controls, '#rp-cam > button', '.rp-cam-pop', 'camera popover');
+await popoverCycle(controls, '#rp-ui', '.rp-ui-pop', 'UI-overlays popover');
+await popoverCycle(controls, '.rp-vol > button', '.rp-vol-pop', 'volume popover');
+await popoverCycle(panel, '.lm-cats > button', '.lm-cat-menu', 'categories popover');
 
 // --- Conditional fields — the HIDE half (the owner's ruling) ----------
 // harness1 mounts with the SPARSE default (round starts): round_start
@@ -3770,8 +3953,8 @@ check(
 );
 check(
   'a popover open at enter time does NOT remount open (it was reset on enter)',
-  !target.querySelector('#rp-loop-from'),
-  String(!!target.querySelector('#rp-loop-from')),
+  hiddenIn(target, '#rp-loop-from'),
+  String(shownIn(target, '#rp-loop-from')),
 );
 
 // --- SOFTLOCK PIN (B4 × B2): overlays off must never hide the exit path --
@@ -4567,7 +4750,7 @@ click(loopBtn4);
 await sleep();
 check(
   'the armed trigger turns the entry loop off in one click (popover stays shut)',
-  loopBtn4.getAttribute('aria-pressed') === 'false' && !controls4?.querySelector('.rp-loop-pop'),
+  loopBtn4.getAttribute('aria-pressed') === 'false' && hiddenIn(controls4, '.rp-loop-pop'),
   loopBtn4.getAttribute('aria-pressed'),
 );
 globalThis.__setQuery({ loop: '0,320', cat: 'kills' });

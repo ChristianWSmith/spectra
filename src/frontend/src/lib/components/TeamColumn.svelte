@@ -101,10 +101,14 @@
       onclick={onToggleTeamHidden}
       ><span class="codicon {teamHidden ? 'codicon-eye-closed' : 'codicon-eye'}" aria-hidden="true"></span></button
     >
+    <!-- preload: TeamColumn is rendered only by the replay view, so the
+         team panel is pre-warmed (mounted hidden, shown on click) — the
+         same stutter fix as the transport popovers. -->
     <VoicePopover
       name={teamName}
       muted={teamMuted}
       volume={teamVolume}
+      preload
       onToggleMute={onToggleTeamMute}
       onSetVolume={onSetTeamVolume}
     >

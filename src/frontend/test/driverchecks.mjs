@@ -769,7 +769,12 @@ export const EXPECTED = {
   'maps.dom.mjs': 6,
   'match-picker.dom.mjs': 43,
   'payload-tree.dom.mjs': 20,
-  'player-card.dom.mjs': 174,
+  // player-card 174 → 177 (2026-12-11, the popover pre-warm): +1 the
+  // card voice panel's preload structure pin (the mute button's popover
+  // mounts behind a hidden slot), and the row was already two behind the
+  // driver (176 executed before this wave). Measured by a plain run
+  // (177 executed `ok` lines, ALL PASS).
+  'player-card.dom.mjs': 177,
   'player-search-hint.dom.mjs': 21,
   // profiles 45 → 51 (section I — PlayerProfile's Career metrics panel),
   // then 51 → 67 for dogfooding W3 (section J — see the header note),
@@ -879,7 +884,15 @@ export const EXPECTED = {
   // every audible bus is muted (audioAllMuted, the same derived state
   // the trigger's warn look reads) and codicon-unmute again when one
   // bus is audible.
-  'replay.dom.mjs': 555,
+  // replay 555 → 574 (2026-12-11, the popover pre-warm): +17 the new
+  // preload pre-warm section (5 structure pins — the panel mounted behind the
+  // hidden slot, the attribute clearing on open and returning on close,
+  // and Popover.svelte's source shape — plus 6 popovers × 2: the
+  // hidden→shown→hidden flip and "the open→close cycle fires NO renderer
+  // call"), +1 openUiPanel answering SHOWN (it clicks a closed panel
+  // open), +1 the card voice panel's preload structure. Measured by a
+  // plain run (574 executed `ok` lines, ALL PASS).
+  'replay.dom.mjs': 574,
   // reports 18 → 20: section G gained the
   // two EXPORTED-document order pins (the appendix sections follow the
   // match sequence with the pref, and return to the default order when
