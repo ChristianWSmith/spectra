@@ -1,7 +1,6 @@
 // radarview.js — THE shared pan/zoom view helper for the radar surfaces
-// (the zone-set editor today; the heatmap and zones-radar surfaces wire
-// to it after the zone-parity wave merges). One pure state shape, no
-// DOM, no Svelte:
+// (the zone-set editor, the heatmap layer and the zones radar). One pure
+// state shape, no DOM, no Svelte:
 //
 //   view = { z, tx, ty }   z  — zoom factor, 1 = the pack's fit image;
 //                          tx/ty — translation in CANVAS px (the base
@@ -18,8 +17,11 @@
 //
 // The draw-side application is the consumer's choice and is NOT CSS:
 // a consumer either draws under `ctx.setTransform(z, 0, 0, z, tx, ty)`
-// with base-image coordinates (the zone-set editor), or draws at
-// viewTf.toImage(...). Both produce the same backing-store geometry.
+// with base-image coordinates (the zone-set editor), folds the same two
+// ops into its own coordinate math at the backing store's device scale
+// (the heatmap layer and the zones radar — their fonts and line widths
+// then keep their screen size by construction), or draws at
+// viewTf.toImage(...). All produce the same backing-store geometry.
 // A CSS transform on the canvas would move getBoundingClientRect and
 // break every client→px mapping — that is why the view is applied at
 // draw time only.
@@ -53,17 +55,19 @@ export function viewTf(baseTf, view) {
 // zoom-at-cursor algebra (lib/replay/renderer.js zoomAt/screenToImage)
 // in this state's coordinates. Returns a NEW view.
 //
-// The clamp is [1, 8] by default — DELIBERATELY NOT the replay's 0.5
-// floor: these surfaces render the pack's whole fit image inside an
-// overflow:hidden wrap, so zooming out past fit would show empty stage
-// on every side (the wrap has nothing to draw there), while the replay
-// pans a camera over a larger world. min:1 means "never below fit".
+// The clamp is [0.5, 8] by default — the SAME floor as the replay
+// camera (renderer.js ZOOM_MIN). Wave A shipped min:1 ("never below
+// fit"), and a pan could then slide the fit image off-stage with no
+// zoom-out to recover with: recoverability beats the no-empty-stage
+// preference. Below fit the image letterboxes inside the unchanged
+// backing store (nothing is drawn in the margin), which is exactly
+// what you want when recovering — zoom out, see everything, pan back.
 //
 // At a clamp the state does not move AT ALL (early return): z2 === z
 // means the anchor algebra would reproduce tx/ty anyway, and callers
 // rely on the exact no-op — the wheel handler lets a clamped wheel fall
 // through to the page instead of preventDefault-ing it.
-export function zoomAt(view, factor, cx, cy, { min = 1, max = 8 } = {}) {
+export function zoomAt(view, factor, cx, cy, { min = 0.5, max = 8 } = {}) {
   const z2 = Math.max(min, Math.min(max, view.z * factor));
   if (z2 === view.z) return { ...view };
   // The image point currently under (cx, cy) — held fixed at z2.

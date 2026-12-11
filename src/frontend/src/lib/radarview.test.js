@@ -11,9 +11,10 @@
 //     is a drop-in for the base, and the composition order is asserted
 //     literally (scale then translate on the image side);
 //   * zoomAt holds the image point under the cursor fixed;
-//   * the z clamp is [1, 8] — never below fit (deliberately NOT the
-//     replay camera's 0.5 floor) and never past 8× — and at a clamp the
-//     state does not move at all (the wheel handler's exact no-op);
+//   * the z clamp is [0.5, 8] — the replay camera's floor, so a pan
+//     that slid the image off-stage can always zoom back out — and at
+//     a clamp the state does not move at all (the wheel handler's
+//     exact no-op);
 //   * panView is a pure translation; resetView is a fresh fit state
 //     (never a shared module-level object — the viewstate registry's
 //     seed() shallow-copies its defaults).
@@ -69,11 +70,15 @@ test('zoomAt: the image point under the cursor stays fixed', () => {
   assert.ok(Math.abs(after.y - cy) < 1e-9, `y ${after.y} vs ${cy}`);
 });
 
-test('zoomAt: z clamps to [1, 8], and at a clamp the state does not move', () => {
+test('zoomAt: z clamps to [0.5, 8], and at a clamp the state does not move', () => {
   const fit = resetView();
-  // Below fit: clamped to 1, never smaller.
-  assert.deepEqual(zoomAt(fit, 1 / 1.15, 400, 300), fit);
-  assert.equal(zoomAt(fit, 0.01, 400, 300).z, 1);
+  // Below fit the view still moves (the floor is 0.5, not fit)…
+  const out = zoomAt(fit, 1 / 1.15, 400, 300);
+  assert.equal(out.z, 1 / 1.15);
+  assert.notDeepEqual(out, fit);
+  // …until the 0.5 floor: clamped, never smaller (the recoverability
+  // floor shared with the replay camera — zoom back out, pan back).
+  assert.equal(zoomAt(fit, 0.01, 400, 300).z, 0.5);
   // Past 8: clamped to 8, never larger.
   const big = zoomAt({ z: 7.5, tx: 10, ty: 20 }, 4, 0, 0);
   assert.equal(big.z, 8);
@@ -83,10 +88,11 @@ test('zoomAt: z clamps to [1, 8], and at a clamp the state does not move', () =>
   // lets the wheel fall through to the page instead of swallowing it).
   const atMax = { z: 8, tx: -60.00000000000004, ty: 45.5 };
   assert.deepEqual(zoomAt(atMax, 1.15, 500, 500), atMax);
-  const atMin = { z: 1, tx: 12.75, ty: -3 };
+  const atMin = { z: 0.5, tx: 12.75, ty: -3 };
   assert.deepEqual(zoomAt(atMin, 1 / 1.15, 500, 500), atMin);
   // A custom band is honoured (the option object exists for it).
   assert.equal(zoomAt({ z: 2, tx: 0, ty: 0 }, 10, 0, 0, { max: 4 }).z, 4);
+  assert.equal(zoomAt({ z: 2, tx: 0, ty: 0 }, 0.1, 0, 0, { min: 1 }).z, 1);
 });
 
 test('panView: a pure translation in canvas px; resetView: a fresh fit state', () => {

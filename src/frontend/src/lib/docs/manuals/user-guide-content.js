@@ -317,6 +317,9 @@ picks the floor the figures are counted on. Press **Generate**. Changing a contr
 marks the figures as out of date; press **Regenerate** to update them. **Save image** writes the radar and the zones
 to a file. **Clear** removes the figures.
 
+Scroll the mouse wheel over a radar to zoom in and out, and hold the middle mouse button and drag to move it around —
+both the heatmap radar and the zones radar pan and zoom this way.
+
 The kinds are grouped as:
 
 - **Overview**: Presence, Kills, Deaths, Damage and K/D.
@@ -495,6 +498,9 @@ labelled with a dash. On a multi-floor map a **Floor** selector picks the floor 
 **Regenerate** to update them. **Save image** writes the radar and the zones to a file. **Clear** removes the
 figures.
 
+Scroll the mouse wheel over a radar to zoom in and out, and hold the middle mouse button and drag to move it around —
+both the heatmap radar and the zones radar pan and zoom this way.
+
 # Combat
 
 - **Openings**: the career opening rates in a table, and the opening rates match by match.
@@ -574,6 +580,9 @@ labelled with a dash. On a multi-floor map a **Floor** selector picks the floor 
 **Generate**. Changing a control, or a change to the zone set, marks the figures as out of date; press
 **Regenerate** to update them. **Save image** writes the radar and the zones to a file. **Clear** removes the
 figures.
+
+Scroll the mouse wheel over a radar to zoom in and out, and hold the middle mouse button and drag to move it around —
+both the heatmap radar and the zones radar pan and zoom this way.
 
 **Reports** makes a **Map report** for this map: a document of the page's own statistics, with one heading per tab.
 See **Reports**.

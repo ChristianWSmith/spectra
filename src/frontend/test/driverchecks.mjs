@@ -678,7 +678,12 @@ export const EXPECTED = {
   // busy-label pins stay green by construction (the label expression
   // moved with the button, unchanged).
   // heatmap-layer 101 → 115 (2026-12-11, floor re-pin; +1 the legend-gate pin)
-  'heatmap-layer.dom.mjs': 116, // 115 → 116 (2026-12-11, the floor/zones row wrap pin: +1 the source pin that {#if showLayers || showMap} wraps the row and closes after it)
+  // heatmap-layer 116 → 123 (2026-12-11, pan/zoom wiring: +7 section T — the wheel
+  // is preventDefault-ed and the draw scales 1.15 about the cursor, the middle-drag
+  // translates the draw, the selbox stays screen-space, the left-drag drill emits
+  // the composed world box (and NOT the unzoomed one), and pan/zoom emit no region
+  // and reload no image)
+  'heatmap-layer.dom.mjs': 123, // 115 → 116 (2026-12-11, the floor/zones row wrap pin: +1 the source pin that {#if showLayers || showMap} wraps the row and closes after it)
   'landmark-row.dom.mjs': 33,
   // library 167 → 169 (2026-11-15, library-side-color): the score cells
   // and the matchup names were RE-PINNED to the START-side colour rule
@@ -1434,8 +1439,10 @@ export const EXPECTED = {
   // draw's ctx.setTransform (the view is applied at draw time, never as a CSS
   // transform): the wheel is preventDefault-ed and scales to 1.15 about the cursor
   // through an off-size getBoundingClientRect (the client → backing mapping must
-  // carry it), repeated wheels clamp at exactly 8× and 1× with a wheel AT a clamp
-  // changing nothing and falling through un-prevented; the middle-button pointerdown
+  // carry it), repeated wheels clamp at exactly 8× and 0.5× (the replay camera's
+  // floor — recoverability over the no-empty-stage preference) with a wheel AT a
+  // clamp changing nothing and falling through un-prevented; the middle-button
+  // pointerdown
   // is preventDefault-ed (no autoscroll) and its drag translates the draw by the
   // rect-mapped delta until pointerup; pan and zoom leave a clean set's Save dimmed;
   // while an outline is being drawn both wheel and middle-drag still apply and a
@@ -1443,7 +1450,12 @@ export const EXPECTED = {
   // zoom the vertex pick holds its 8-canvas-px reach (a 6 px near-miss leaves the
   // document clean — the un-divided tolerance would grab it) while a dead-on
   // left-drag still moves the corner to the composed world coordinates.
-  'zone-sets.dom.mjs': 300,
+  // 300 → 303 (2026-12-11, the editor's chrome keeps a constant screen size): +3 —
+  // AZ records every arc radius and every font the selection draw sets: at z > 1 the
+  // corner handles land at radius ÷ z (3.5 screen px) and the on-canvas label at
+  // 12 ÷ z px, both divided by the SAME z the draw transformed with (un-compensated
+  // they render 5·z and 12·z px wide while the pick reach stays 8 screen px).
+  'zone-sets.dom.mjs': 303,
   // zones-panels: the three Zones panels' coherence rule — a zone-set write landing while
   // a panel is mounted re-reads BOTH the set (labels) and the stored values (cells keyed by
   // the set's zone_key positions), the first delivery and a map change never trigger a
@@ -1501,7 +1513,15 @@ export const EXPECTED = {
   // was issued at), plus H2 (player pick = dirty, Regenerate switches grain) and H3 (Clear
   // and Save image through the onCanvas bridge), and H2b (the team filter's roster is the
   // whole scoreboard, bot included — the heatmap's teamIdsFor parity).
-  'zones-panels.dom.mjs': 91,
+  // 91 → 100 (2026-12-11, pan/zoom on the zones radar): +9 — section J stubs the
+  // canvas rect (jsdom's is all zeros) and drives the wheel and a middle-drag on the
+  // match radar: the wheel is preventDefault-ed, the stage's fillRect scales by 1.15
+  // and translates about the cursor, the middle-drag translates it by the rect-mapped
+  // delta while the floor select stays untouched, the draw never calls setTransform
+  // (identity context — the screen-size fonts depend on it), label fonts stay on the
+  // 8–11 px ladder under zoom, a label's anchor moves with the view, and pan/zoom
+  // raise no read and no stale line.
+  'zones-panels.dom.mjs': 100,
 };
 
 // Checks = the drivers' `  ok` / `  FAIL` line protocol plus node:test
