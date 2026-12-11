@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ChristianWSmith/spectra/internal/mappack"
 	"github.com/ChristianWSmith/spectra/internal/models"
 )
 
@@ -418,33 +419,89 @@ func (s *Store) UnitFresh(metricID int64, version int, touched []string, liveRul
 }
 
 // AnalysisPending reports whether the read gate must NOT compute this unit
-// right now: the unit is bound to a match whose analysis rows are still at
-// an older rule version than liveRuleVersion (0/never included), and the
-// metric reads an analysis table. Computing such a unit would store numbers
-// derived from the OLD rule's analysis and stamp them fresh at the live
-// rule — the exact wrong-data case the analysis axis of the freshness test
-// (metricValueFreshCond / UnitFresh) exists to expose. The gate leaves the
-// unit behind instead, so the cell keeps the honest pending state until the
-// match's analysis lands (the auto-recompute, the startup reconciler or
+// right now: some match the unit POOLS over is still carrying analysis rows
+// from an older rule version than liveRuleVersion (0/never included), and
+// the metric reads an analysis table. Computing such a unit would store
+// numbers derived from the OLD rule's analysis and stamp them fresh at the
+// live rule — the exact wrong-data case the analysis axis of the freshness
+// test (metricValueFreshCond / UnitFresh) exists to expose. The gate leaves
+// the unit behind instead, so the cell keeps the honest pending state until
+// the analysis lands (the auto-recompute, the startup reconciler or
 // RecomputeAll).
 //
-// Career, map and library units (scope.MatchID 0) are never pending here —
-// they carry no single match, exactly as the row and run clauses pass for
-// them; a metric that reaches them THROUGH metric('…') is refused by the
-// gate's upstream propagation instead (ReadGate.ensureInputs).
+// Which matches a unit waits on is its POOL — the ready matches its
+// statement pools over — cut by THE behind-set definition
+// (MatchListFilter.Behind, queries.go: status 'ready' AND
+// analyzed_rule_version below the live rule), so the gate refuses exactly
+// the units the recovery batch dispatches, no more and no less:
+//
+//   - a match-bound unit (scope.MatchID > 0) waits on its own match;
+//   - a career unit (steam scope) waits on any ready match that player
+//     appears in (ReadyMatchIDsForPlayer's membership);
+//   - a map unit waits on any ready match on that map
+//     (ReadyMatchIDsForMap's membership);
+//   - a library unit waits on any ready match at all (ReadyMatchIDs).
+//
+// POOL SEMANTICS IS WHAT MAKES THE GATE'S TWO REFUSAL PATHS AGREE. A career
+// metric that reaches the analysis tables THROUGH metric('…') has always
+// been refused: its match-scoped upstream units refuse and the gate's
+// upstream propagation carries the refusal downstream (ReadGate.ensureInputs).
+// A career metric reading the SAME analysis table directly computed, because
+// this function returned false for every match-less scope — same data, same
+// staleness, two answers. Pooling makes the two refuse (and compute)
+// together.
+//
+// The refusal never over-reaches: a fact-only metric (liveRuleVersion <= 0,
+// or a touched set holding no analysis table) is exempt exactly as before,
+// and a pool with no behind match probes false and computes. Each pool
+// probe is ONE EXISTS over the pool's own indexes (idx_players_steam,
+// idx_matches_map) — never a pool fetched and iterated in Go. A refused
+// unit settles with no error (ReadGate.computeUnit) and clears as soon as
+// the pool's behind matches reanalyze: the recovery paths dispatch exactly
+// this set.
 func (s *Store) AnalysisPending(touched []string, scope RawScope, liveRuleVersion int) (bool, error) {
-	if scope.MatchID == 0 || liveRuleVersion <= 0 {
+	if liveRuleVersion <= 0 {
 		return false, nil
 	}
 	if !touchesAnalysis(touchedColumn(touched)) {
 		return false, nil
 	}
+	var (
+		q    string
+		args []any
+	)
+	switch {
+	case scope.MatchID > 0:
+		q = `SELECT EXISTS (SELECT 1 FROM matches WHERE id = ? AND analyzed_rule_version < ?)`
+		args = []any{scope.MatchID, liveRuleVersion}
+	case scope.SteamID != "":
+		// The career pool: the ready matches this player appears in as a
+		// human — the same membership ReadyMatchIDsForPlayer lists, so the
+		// probe refuses exactly the pool the compute enumerates.
+		q = `SELECT EXISTS (SELECT 1 FROM players p
+			JOIN matches m ON m.id = p.match_id
+			WHERE p.steam_id = ? AND p.is_bot = 0 AND m.status = 'ready'
+			  AND m.analyzed_rule_version < ?)`
+		args = []any{scrub(scope.SteamID), liveRuleVersion}
+	case scope.Map != "" && mappack.IsMapName(scope.Map):
+		// The map pool: ReadyMatchIDsForMap's membership (ready matches on
+		// this official map) cut by the same behind conjunct. A name that
+		// is not an official map has no pool — the helper's guard — so
+		// there is nothing to wait for.
+		q = `SELECT EXISTS (SELECT 1 FROM matches
+			WHERE status = 'ready' AND map = ? AND analyzed_rule_version < ?)`
+		args = []any{scope.Map, liveRuleVersion}
+	case scope.Map != "":
+		return false, nil
+	default:
+		// The library pool: every ready match (ReadyMatchIDs) cut by the
+		// behind conjunct.
+		q = `SELECT EXISTS (SELECT 1 FROM matches WHERE status = 'ready' AND analyzed_rule_version < ?)`
+		args = []any{liveRuleVersion}
+	}
 	var pending bool
-	if err := s.db.QueryRow(
-		`SELECT EXISTS (SELECT 1 FROM matches WHERE id = ? AND analyzed_rule_version < ?)`,
-		scope.MatchID, liveRuleVersion,
-	).Scan(&pending); err != nil {
-		return false, fmt.Errorf("couldn't read the match's analysis stamp: %w", err)
+	if err := s.db.QueryRow(q, args...).Scan(&pending); err != nil {
+		return false, fmt.Errorf("couldn't read the pool's analysis stamps: %w", err)
 	}
 	return pending, nil
 }

@@ -162,6 +162,11 @@ func seedStyleTwoMatches(t *testing.T) (*store.Store, *ReadGate) {
 	// when the team has no counted assist, so each set needs one.
 	exec(`INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, assister, assisted_flash) VALUES (2, 11, 111, 1, 'kill', ?, ?, 'AK-47', ?, 0)`, styleQ, styleR, styleP)
 	exec(`INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, assister, assisted_flash) VALUES (1, 100, 3000, 1, 'kill', ?, ?, 'AK-47', ?, 0)`, styleQ, styleR, styleP)
+	// Raw-seeded ready matches model analyzed rows: the import stamps
+	// analyzed_rule_version before a match flips to ready, and every
+	// analysis-dependent read — the pool probes of AnalysisPending included —
+	// gates on the stamp.
+	stampReadyAnalyzed(t, st, db)
 	return st, InstallReadGate(st)
 }
 
@@ -197,6 +202,11 @@ func seedUtilityTwoMatches(t *testing.T) (*store.Store, *ReadGate) {
 	cloneUtilityMatch(t, db, []string{"players", "player_stats", "rounds", "round_player_sides", "player_round_stats", "utility_events", "events"})
 	exec(`DELETE FROM utility_events WHERE match_id = 2 AND kind = 'flash' AND seq > 2`)
 	exec(`DELETE FROM events WHERE match_id = 2 AND kind = 'kill' AND attacker = ? AND victim = ? AND tick = 1300`, utilMate, utilE3)
+	// Raw-seeded ready matches model analyzed rows: the import stamps
+	// analyzed_rule_version before a match flips to ready, and every
+	// analysis-dependent read — the pool probes of AnalysisPending included —
+	// gates on the stamp.
+	stampReadyAnalyzed(t, st, db)
 	return st, InstallReadGate(st)
 }
 
