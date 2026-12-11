@@ -345,11 +345,13 @@ func (s *Store) SaveUserZoneSet(set models.ZoneSet) (models.ZoneSet, error) {
 			if err := capture(existing.mapName); err != nil {
 				return models.ZoneSet{}, fmt.Errorf("couldn't save the zone set: %w", err)
 			}
-			// A set stays on its map once it has zones (they are drawn for that map); a user set with no
-			// zones may move to another map. The pane offers NO map move for a stored set (only a new
-			// set's first save carries a chosen map — a saved set keeps its map, even with every zone
-			// of it deleted), so from the app this refusal is a backstop: keep it for a client that
-			// sends a move anyway (a plugin's save, a future caller) — no pane flow reaches it.
+			// What this guard refuses: a map move by an extracted set, or by a user set that
+			// has zones (stored or incoming — they are drawn for that map). It PERMITS a
+			// zoneless user set to move maps, and the pane offers NO map move for a stored
+			// set at all (only a new set's first save carries a chosen map — a saved set
+			// keeps its map, even with every zone of it deleted), so no pane flow reaches
+			// this check. A plugin's save never gets here either: the read-only check above
+			// refuses every non-user, non-extracted origin first.
 			var n int
 			if err := tx.QueryRow(`SELECT COUNT(*) FROM zone_set_zones WHERE set_id = ?`, set.ID).Scan(&n); err != nil {
 				return models.ZoneSet{}, fmt.Errorf("couldn't save the zone set: %w", err)

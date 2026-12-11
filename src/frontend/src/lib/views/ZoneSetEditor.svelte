@@ -194,11 +194,15 @@
 
   // --- Radar --------------------------------------------------------------------
   let pack = $state(null);
-  // Bumped beside the floor drop in refresh(): the pack effect below reads it, so a CS2
-  // change reloads the pack — a pack that did not exist yet (both meta.json sources 404,
-  // the state of every map outside the bundled ones until extraction) or one whose
-  // transform moved (a game update between extractions) is not left alone. Clearing pack
-  // here alone would strand the radar: the effect reads `map`, so it would never re-run.
+  // Bumped ONLY by the assets (extraction) listener (refreshAssets, below): the pack
+  // files (meta.json, the radar image, the transform) are written by the in-app CS2
+  // extractor and announced through onAssetsChanged, so that is the one event that can
+  // create or move the pack — a zone-set write and a library change (imports, reprocess,
+  // rules recompute) cannot. The pack effect below reads it, so an extraction reloads the
+  // pack: one that did not exist yet (both meta.json sources 404, the state of every map
+  // outside the bundled ones until extraction) or one whose transform moved (a game
+  // update between extractions) is not left alone. Clearing pack here alone would strand
+  // the radar: the effect reads `map`, so it would never re-run.
   let packTick = $state(0);
   // The layer (floor) on screen: view-local, non-navigation state in the registry
   // (AGENTS State-placement), so it survives navigation for the process's life.
@@ -287,9 +291,10 @@
       // A null payload is a FAILED read (fetchFloorPayload is fail-soft), not a document:
       // caching it would mark the failure fresh — no retry until an unrelated event, and
       // seedHeights would compute floorCandidates(null) → no bounds, silently. Leave the
-      // map uncached so the next draw reads again. The fetched doc is handed to THIS seed
-      // either way (its read answered), but only a real document from an unchanged
-      // generation becomes the cache.
+      // map uncached so the next draw reads again. A real document from an unchanged
+      // generation becomes the cache; a superseded one is still handed to THIS seed (its
+      // read answered), and seedHeights' own floorGen re-check after its await decides
+      // whether that document may seed at all.
       if (doc && gen === floorGen) {
         floorDoc = doc;
         floorDocMap = m;
@@ -355,8 +360,8 @@
     }
   }
 
-  // Load the radar for the map — and again on every CS2 change (refresh bumps packTick:
-  // the pack may not have existed yet, or its transform may have moved).
+  // Load the radar for the map — and again on every finished CS2 extraction (the assets
+  // listener bumps packTick: the pack may not have existed yet, or its transform moved).
   $effect(() => {
     const m = map;
     void packTick;
@@ -789,8 +794,17 @@
     // selection. Bail on a moved layer, the way the document guard below bails on a moved
     // document.
     const bandBefore = band;
+    const genBefore = floorGen;
     const doc = await floorsFor(map);
     if (band !== bandBefore) return;
+    // A change landing inside the read retires the document it was served (the library
+    // and assets listeners below bump floorGen with the floor drop): the doc still
+    // answers this seed, but its floors may predate the scan the change ran, and heights
+    // seeded from them would be STORED by the next save — not eventual, they persist
+    // until edited. Bail the way the band guard above bails: the zone stays unseeded, and
+    // the next draw re-reads (the retired document never became the cache). One check,
+    // no loop.
+    if (floorGen !== genBefore) return;
     const cands = centre ? floorLabels(floorCandidates(doc, centre, FLOOR_SEARCH_RADIUS)) : [];
     const floor = seedFloor(cands, bandBefore);
     if (!floor || zones[i] !== z) return;
@@ -1074,34 +1088,52 @@
   // left exactly as it is, so the Saved notice and the selection stand.
   $effect(() => {
     loadMaps();
+    // Shared by every event: the maps and sets re-read, and the cached floor document
+    // drops — its source grows under this pane (an import runs the background floor
+    // scan, which adds learned spots; an extraction's geometry job rewrites
+    // <map>.floors), while this pane stays mounted while hidden, so a zone drawn after
+    // the change seeds from the floors learned since, not from the document read before
+    // it.
     const refresh = () => {
       libraryTick++;
-      // The floor document's SOURCE grows under this pane: an import runs the background
-      // floor scan, which adds learned spots, and /api/elevation/<map> is rebuilt with the
-      // taller spot set — while this pane stays mounted while hidden. Dropping the cached
-      // document here means a zone drawn after the change seeds from the floors learned
-      // since, not from the document read before it, and floorGen (bumped with the drop)
-      // keeps a read already in flight from re-caching the document this event retired.
-      floorGen++;
       floorDoc = null;
       floorDocMap = '';
-      // The radar pack reloads on the same event: before the extraction that created it
-      // both meta.json sources 404 (the world grid and the no-radar note), and a
-      // re-extraction can move pos_x/pos_y/scale, the radar size or the layers, which
-      // would map this pane's clicks through the old transform. The pack effect reads
-      // packTick, so a bounded meta.json read per event follows (one per source tried,
-      // stopping at the first that answers); radarImg reloads through its own effect
-      // (view.file + pack.base). Clearing pack here alone would strand the radar, since
-      // that effect reads `map` — hence the tick, not a null.
-      packTick++;
       loadMaps();
+    };
+    // floorGen is the drop's guard for a read already IN FLIGHT: floorsFor must not
+    // re-cache, and seedHeights must not seed from, the document the event retired. It
+    // bumps only where the document can actually change — the library (the import's
+    // floor scan) and an extraction (the geometry job writes <map>.floors). A zone-set
+    // write changes neither the pack nor the floor document, so it drops the cache
+    // without retiring anything: a bump there would call a still-current document
+    // retired and kill the seed of a draw whose floor read races this pane's own save
+    // announcement (AF pins that the seed lands).
+    const refreshFloors = () => {
+      floorGen++;
+      refresh();
+    };
+    // The pack reloads ONLY here: the extraction writes the pack files, so a finished
+    // extraction is the one event that can create a pack (before it both meta.json
+    // sources 404 — the world grid and the no-radar note) or move pos_x/pos_y/scale, the
+    // radar size or the layers, which would map this pane's clicks through the old
+    // transform. The pack effect reads packTick, so one bounded meta.json read per
+    // extraction follows (one per source tried, stopping at the first that answers);
+    // radarImg reloads through its own effect (view.file + pack.base). Bumping the tick
+    // from the other two events could not create or move the pack — it only cleared pack
+    // and radarImg (the note flashed, the view dropped to the world grid) and fetched
+    // meta.json plus the image back on every zone-set write. Clearing pack here alone
+    // would strand the radar, since that effect reads `map` — hence the tick, not a null.
+    const refreshAssets = () => {
+      floorGen++;
+      packTick++;
+      refresh();
     };
     const onZoneSetsChanged = () => {
       reopenAfterList = true;
       refresh();
     };
-    const off = onLibraryChanged(refresh);
-    const offAssets = onAssetsChanged(refresh);
+    const off = onLibraryChanged(refreshFloors);
+    const offAssets = onAssetsChanged(refreshAssets);
     const offZones = onEvent('spectra:zone-sets-changed', onZoneSetsChanged);
     return () => {
       off?.();

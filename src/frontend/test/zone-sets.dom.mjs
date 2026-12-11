@@ -2531,5 +2531,156 @@ console.log('AU. an adopted document drops the drag that started on the old one'
   unmounted();
 }
 
+// --- AV. a zone-set write does not reload the radar pack ----------------------------
+// refresh() bumped packTick for EVERY event it handled, so a zone-set write — this
+// pane's own save or any external announcement (Use / Copy / Restore / delete, a plugin
+// op) — re-ran the pack effect: pack and radarImg cleared synchronously (the no-radar
+// note flashed, the view dropped to the world grid with the zones briefly re-projected)
+// and meta.json plus the radar image were fetched back. A zone-set write cannot create
+// or move the pack; only the extraction that WRITES it can (AO pins that side; this
+// section's control repeats it so the kept listener cannot be dropped by accident). A
+// library change cannot either: imports, reprocess and the rules recompute write matches
+// and the floor scan's spots, never the pack files — so packTick is bumped by the assets
+// listener alone. The mechanical read is the meta.json round: every bump costs one (the
+// effect clears pack, then fetches), and a cleared pack would also show the note.
+console.log('AV. a zone-set write does not reload the radar pack');
+{
+  const realFetch = globalThis.fetch;
+  let metaReads = 0;
+  globalThis.fetch = (url) => {
+    const s = String(url);
+    if (s.includes('meta.json')) {
+      metaReads++;
+      // The first source answers, so the reload stops at one read per round.
+      return Promise.resolve({
+        ok: true,
+        json: async () => ({
+          transform: { pos_x: -2048, pos_y: 2048, scale: 4 },
+          radar: { width: 1024, height: 1024 },
+          layers: [
+            { id: 'upper', name: 'Upper', z_min: 300, z_max: 500 },
+            { id: 'lower', name: 'Lower', z_min: -1000, z_max: -500 },
+            { id: 'roof', name: 'Roof', z_min: 600, z_max: 800 },
+          ],
+        }),
+      });
+    }
+    if (s.includes('/api/elevation/')) return Promise.resolve({ ok: false, json: async () => null });
+    return realFetch(url);
+  };
+  const realExtract = bindings.handlers.ExtractAll;
+  bindings.handlers.ExtractAll = () => ({ cs2Dir: '', steps: [] });
+  const noRadar = () => qa('.bld-editor p.muted').some((p) => p.textContent.trim() === S.zoneEditor.noRadar);
+
+  fixtures();
+  services.invalidate();
+  await mounted();
+  click(rowNamed('Mirage Ext'));
+  await settle(12);
+  const readsBefore = metaReads;
+  check(
+    'the pane loads the pack once (three layers, no note)',
+    readsBefore >= 1 && qa('.zs-layers button').length === 3 && !noRadar(),
+    `reads=${readsBefore} layers=${qa('.zs-layers button').length} note=${noRadar()}`,
+  );
+  // A real save: the pane's own write, announced by the harness's write stubs the way
+  // zoneservice.go announces — asynchronously, after the call returns.
+  const zoneDelBtn = () => qa('.zs-row-actions button').find((b) => b.textContent.includes(S.zoneEditor.zoneButton));
+  click(zoneDelBtn());
+  await settle(4);
+  click(qa('.bld-actions .btn.primary')[0]);
+  await settle(12);
+  check('the zone-set save landed and its announcement was delivered', saveCalls.length === 1, `saves=${saveCalls.length}`);
+  check('the save did not reload the pack (no meta.json round)', metaReads === readsBefore, `reads ${readsBefore} -> ${metaReads}`);
+  check(
+    'the pack still stands after the save (layers, no note)',
+    qa('.zs-layers button').length === 3 && !noRadar(),
+    `layers=${qa('.zs-layers button').length} note=${noRadar()}`,
+  );
+  // An external announcement carrying no write of this pane's — the plugin-op event
+  // shape, which reaches this pane through that event alone — reloads nothing either.
+  fire('spectra:zone-sets-changed', {});
+  await settle(8);
+  check('a hand-fired zone-set event does not reload the pack', metaReads === readsBefore, `reads ${readsBefore} -> ${metaReads}`);
+  // A library change (a fresh import) does not touch the pack files either.
+  fire('spectra:library-changed');
+  await settle(8);
+  check('a library change does not reload the pack', metaReads === readsBefore, `reads ${readsBefore} -> ${metaReads}`);
+  // Control: the extraction that writes the pack still reloads it (the kept listener).
+  await services.extractAll('');
+  await settle(12);
+  check('an extraction still reloads the pack (the kept listener)', metaReads === readsBefore + 1, `reads ${readsBefore} -> ${metaReads}`);
+  bindings.handlers.ExtractAll = realExtract;
+  globalThis.fetch = realFetch;
+  unmounted();
+}
+
+// --- AW. a floor read superseded mid-flight does not seed the zone -------------------
+// floorsFor stopped RETIRING a superseded document into its cache (AM), but it still
+// handed that document to seedHeights, which seeded from it unconditionally: an import
+// or extraction landing inside the read put the pre-change floors' heights on the zone,
+// and the next save STORED them — not eventual, they persist until edited. seedHeights
+// now re-checks floorGen after its await and bails the way the band guard bails: the
+// zone stays unseeded (the retired document never became the cache, so the next draw
+// reads the post-change one).
+console.log('AW. a floor read superseded mid-flight leaves the zone unseeded');
+{
+  const realFetch = globalThis.fetch;
+  const P1 = { cell: 16, offX: 0, offY: 0, columns: [[-86, 95, [-160]]] };
+  const P2 = { cell: 16, offX: 0, offY: 0, columns: [[-86, 95, [-400]]] };
+  let payload = P1;
+  let floorReads = 0;
+  const releases = [];
+  globalThis.fetch = (url) =>
+    String(url).includes('de_mirage/meta.json')
+      ? { ok: true, json: async () => ({ transform: { pos_x: -2048, pos_y: 2048, scale: 4 }, radar: { width: 1024, height: 1024 } }) }
+      : String(url).includes('/api/elevation/')
+        ? new Promise((res) => {
+            floorReads++;
+            // The document THIS read was served, captured when it started (AM's shape):
+            // the pre-change document, whatever the payload says by release time.
+            const doc = payload;
+            releases.push(() => res({ ok: true, json: async () => doc }));
+          })
+        : realFetch(url);
+
+  fixtures();
+  ZONES[1] = [];
+  services.invalidate();
+  await mounted();
+  click(rowNamed('Mirage Ext'));
+  await settle(12);
+  await drawDraftZone();
+  check("the drawn zone's floor read is held in flight", floorReads === 1 && zoneRows().length === 1, `reads=${floorReads} zones=${zoneRows().length}`);
+  // The change lands INSIDE that read (the library listener bumps floorGen with the
+  // floor drop), the payload moves on, and the held read then answers with the document
+  // it was served — the retired one, whose floors predate the change. A zone-set
+  // announcement does NOT bump floorGen (it cannot change the document) — AF pins that
+  // its own seed still lands.
+  fire('spectra:library-changed');
+  await settle(4);
+  payload = P2;
+  releases.shift()();
+  await settle(8);
+  check(
+    'the zone stays unseeded (the retired document did not seed it)',
+    zoneRows().length === 1 && boundInput(0).value === '',
+    `zones=${zoneRows().length} bottom=${boundInput(0).value}`,
+  );
+  // Control: the next draw reads again (the retired document never became the cache)
+  // and seeds from the document served after the change.
+  await drawDraftZone();
+  check('the next draw reads the floor document again', floorReads === 2, `reads=${floorReads}`);
+  releases.shift()();
+  await settle(8);
+  check(
+    'the next draw seeds from the document served after the change',
+    zoneRows().length === 2 && boundInput(0).value === '-400' && boundInput(1).value === '-335',
+    `zones=${zoneRows().length} bottom=${boundInput(0).value} top=${boundInput(1).value}`,
+  );
+  globalThis.fetch = realFetch;
+  unmounted();
+}
+
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');
 process.exit(failures ? 1 : 0);
