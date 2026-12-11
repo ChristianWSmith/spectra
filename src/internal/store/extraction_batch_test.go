@@ -164,3 +164,83 @@ func TestApplyExtractionIsOneTransaction(t *testing.T) {
 		t.Error("pending record kept after a complete apply, want it cleared")
 	}
 }
+
+// TestRuleVersionBumpDoesNotLoseARacingRuleSave pins the increment's
+// atomicity. bumpRuleTx reads rule_version INSIDE the caller's transaction;
+// it used to be handed a version the caller snapshotted before Begin, so a
+// SetConfig landing in that gap was overwritten — rule_version could land
+// BELOW a generation matches were already stamped at, and
+// metricValueFreshCond's `>=` then served that older generation as current.
+// The snapshot parameter is gone with the fix (ApplyExtraction and
+// SetEquipmentPrices no longer read the config before their transaction), so
+// the seam a test can reach is bumpRuleTx itself: the racing save is
+// simulated landing between a reader's GetConfig and the bump's transaction.
+func TestRuleVersionBumpDoesNotLoseARacingRuleSave(t *testing.T) {
+	st := openMem(t)
+	snapshot, err := st.GetConfig()
+	if err != nil {
+		t.Fatalf("GetConfig: %v", err)
+	}
+	matchID := seedReadyMatch(t, st, "rule-bump-race")
+	metric := touchedMetric(t, st, "race_source", "match", rawCountSQL("events", "match"), []string{"events"})
+
+	// The racing rule save lands after that read and before the bump's
+	// transaction; a recompute then stamps the match and a metric row at the
+	// generation it moved to.
+	raced := snapshot
+	raced.TradeWindowS += 1
+	raced.RuleVersion = snapshot.RuleVersion + 1
+	if _, _, err := st.SetConfig(raced, models.DefaultBuyLoadouts()); err != nil {
+		t.Fatalf("SetConfig: %v", err)
+	}
+	if err := st.SetMatchRuleVersion(matchID, raced.RuleVersion); err != nil {
+		t.Fatalf("SetMatchRuleVersion: %v", err)
+	}
+	if err := st.InsertMetricValues(metric.ID, metric.Version, raced.RuleVersion, []MetricValueRow{
+		{MatchID: matchID, SubjectKey: "76561198000000001", Value: 1},
+	}); err != nil {
+		t.Fatalf("InsertMetricValues: %v", err)
+	}
+
+	// The extraction's / price save's bump, in its own transaction — with no
+	// snapshot to hand it.
+	tx, err := st.db.Begin()
+	if err != nil {
+		t.Fatalf("Begin: %v", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := bumpRuleTx(tx, priceRuleTables); err != nil {
+		t.Fatalf("bumpRuleTx: %v", err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatalf("commit: %v", err)
+	}
+
+	// Both increments landed: the racing save's bump was not overwritten.
+	cur, err := st.GetConfig()
+	if err != nil {
+		t.Fatalf("GetConfig after the bump: %v", err)
+	}
+	if cur.RuleVersion != snapshot.RuleVersion+2 {
+		t.Errorf("rule_version after the racing save and the bump = %d, want %d (both increments landed)",
+			cur.RuleVersion, snapshot.RuleVersion+2)
+	}
+	// The racing generation's rows rode along to the new one instead of being
+	// stranded at a version the counter no longer reaches.
+	var rowRule int
+	if err := st.db.QueryRow(`SELECT rule_version FROM metric_values WHERE metric_id = ?`, metric.ID).Scan(&rowRule); err != nil {
+		t.Fatalf("read the value row's rule stamp: %v", err)
+	}
+	if rowRule != cur.RuleVersion {
+		t.Errorf("metric row rule_version = %d, want %d (restamped onto the live generation)", rowRule, cur.RuleVersion)
+	}
+	// A match stamped at the racing generation reads behind the bump — the
+	// changed rule inputs moved the analysis it was computed under.
+	behind, err := st.CountMatches("", MatchListFilter{Behind: true})
+	if err != nil {
+		t.Fatalf("CountMatches: %v", err)
+	}
+	if behind != 1 {
+		t.Errorf("matches behind the live rules = %d, want 1 (the one stamped at the racing generation)", behind)
+	}
+}

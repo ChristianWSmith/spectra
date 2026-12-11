@@ -54,11 +54,10 @@ func (s *Store) ApplyExtraction(w ExtractionWrite) (rulesChanged bool, err error
 	if len(w.Packs) == 0 && !w.WeaponsSet && !w.PricesSet {
 		return false, nil
 	}
-	// Every read happens before the transaction opens: the write path is one connection.
-	cfg, err := s.GetConfig()
-	if err != nil {
-		return false, err
-	}
+	// Every read happens before the transaction opens: the write path is one
+	// connection. The rule version is deliberately NOT read here — bumpRuleTx
+	// increments it inside the transaction, so a rules save landing in this
+	// gap cannot be overwritten by a version this call snapshotted earlier.
 	pricesChanged := false
 	if w.PricesSet && len(w.Prices) > 0 {
 		old, err := s.EquipmentPrices()
@@ -99,7 +98,7 @@ func (s *Store) ApplyExtraction(w ExtractionWrite) (rulesChanged bool, err error
 			return false, err
 		}
 		// The rule bump: prices move the round classes (see the function doc).
-		if err := bumpRuleTx(tx, cfg.RuleVersion, priceRuleTables); err != nil {
+		if err := bumpRuleTx(tx, priceRuleTables); err != nil {
 			return false, err
 		}
 	}

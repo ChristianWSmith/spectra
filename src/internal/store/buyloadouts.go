@@ -146,9 +146,12 @@ func decodeLoadouts(ft, fc, xt, xc string, scanErr error) (models.BuyLoadouts, e
 // DERIVED from these prices, so this method bumps rule_version in the SAME
 // transaction (round_classifications + round_side_classes marked affected,
 // their metrics pushed behind and restamped onto the new generation) —
-// exactly what a loadout save does. Every analyzed match then reads behind
-// → RecomputeAll re-classifies under the current prices, which is how a
-// game price change reaches stored round classes without a migration.
+// exactly what a loadout save does. The increment is made inside that
+// transaction (bumpRuleTx), never from a version read before it, so a rule
+// save landing in between cannot be overwritten. Every analyzed match then
+// reads behind → RecomputeAll re-classifies under the current prices, which
+// is how a game price change reaches stored round classes without a
+// migration.
 func (s *Store) SetEquipmentPrices(prices map[string]int) (bool, error) {
 	if len(prices) == 0 {
 		return false, nil
@@ -160,10 +163,6 @@ func (s *Store) SetEquipmentPrices(prices map[string]int) (bool, error) {
 	if samePrices(old, prices) {
 		return false, nil
 	}
-	cfg, err := s.GetConfig()
-	if err != nil {
-		return false, err
-	}
 	tx, err := s.db.Begin()
 	if err != nil {
 		return false, fmt.Errorf("couldn't save the equipment prices: %w", err)
@@ -172,7 +171,7 @@ func (s *Store) SetEquipmentPrices(prices map[string]int) (bool, error) {
 	if err := writePricesTx(tx, prices); err != nil {
 		return false, err
 	}
-	if err := bumpRuleTx(tx, cfg.RuleVersion, priceRuleTables); err != nil {
+	if err := bumpRuleTx(tx, priceRuleTables); err != nil {
 		return false, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -213,13 +212,34 @@ func writePricesTx(tx *sql.Tx, prices map[string]int) error {
 }
 
 // bumpRuleTx is the rule_version bump a rule-input change makes, in the caller's transaction:
-// analysis_config moves from old to old+1, the metrics that read one of tables (bumpRuleAffectedMetrics)
-// are pushed behind, and every other metric row is restamped onto the new generation so it stays
-// fresh. Price changes bump through here (they move the round classes); a weapon-stat change does
-// NOT — it marks only its own metrics behind, without moving the version (see ApplyExtraction:
-// nothing in the analysis pass reads weapons).
-func bumpRuleTx(tx *sql.Tx, old int, tables []string) error {
-	if _, err := tx.Exec(`UPDATE analysis_config SET rule_version = ? WHERE id = 1`, old+1); err != nil {
+// analysis_config moves up ONE through the increment in the UPDATE itself, the metrics that read
+// one of tables (bumpRuleAffectedMetrics) are pushed behind, and every other metric row is
+// restamped onto the new generation so it stays fresh. The increment reads nothing the caller
+// captured before Begin: a rule save landing in that gap would otherwise be overwritten, and
+// rule_version could land BELOW a generation matches were already stamped at — the freshness
+// predicate's `>=` then serves those rows as current while the stored rules have moved on. The
+// read, the increment and the restamp share the caller's transaction (the single write
+// connection), so nothing can interleave between them. Price changes bump through here (they
+// move the round classes); a weapon-stat change does NOT — it marks only its own metrics
+// behind, without moving the version (see ApplyExtraction: nothing in the analysis pass reads
+// weapons).
+func bumpRuleTx(tx *sql.Tx, tables []string) error {
+	// Seed on miss (the same insert-on-miss GetConfig makes): a library whose
+	// config was never read has no row yet, and the increment needs one.
+	if _, err := tx.Exec(
+		`INSERT INTO analysis_config (id, `+analysisConfigCols+`)
+		 VALUES (1, ?, ?, ?)
+		 ON CONFLICT(id) DO NOTHING`,
+		DefaultConfig.TradeWindowS,
+		DefaultConfig.TradeOppDistance, DefaultConfig.RuleVersion,
+	); err != nil {
+		return fmt.Errorf("couldn't save the rule version: %w", err)
+	}
+	if _, err := tx.Exec(`UPDATE analysis_config SET rule_version = rule_version + 1 WHERE id = 1`); err != nil {
+		return fmt.Errorf("couldn't save the rule version: %w", err)
+	}
+	var next int
+	if err := tx.QueryRow(`SELECT rule_version FROM analysis_config WHERE id = 1`).Scan(&next); err != nil {
 		return fmt.Errorf("couldn't save the rule version: %w", err)
 	}
 	if err := bumpRuleAffectedMetrics(tx, tables); err != nil {
@@ -227,7 +247,7 @@ func bumpRuleTx(tx *sql.Tx, old int, tables []string) error {
 	}
 	for _, table := range []string{"metric_values", "metric_runs"} {
 		if _, err := tx.Exec(`UPDATE `+table+` SET rule_version = ? WHERE rule_version = ?`,
-			old+1, old); err != nil {
+			next, next-1); err != nil {
 			return fmt.Errorf("couldn't save the rule version: %w", err)
 		}
 	}
