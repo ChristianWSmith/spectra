@@ -481,11 +481,20 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   `{{RATIO_STORED:match_clutch_wins:match_clutches}}`.
 - **User metrics (power surface, PRODUCT.md **Power surfaces**):** user
   SQL has no bot filter, no sample-size guarantee, no timeout, and no row
-  cap. Nothing is injected into it. Pooled user SQL is not ready-filtered
+  cap. Nothing is injected into it — but the mechanisms are available to
+  it: `CheckStatement` expands macros before gating on **every** path
+  (save, Builder live check, plugin bundle, install/enable), so a user
+  statement may write `{{HUMAN:ps.steam_id}}` — the same humans-only
+  macro the builtins use — or `is_bot = 0` directly (`players` is on the
+  allowlist). Builtins already do both; what is absent is anything that
+  *applies* the filter for the author. Pooled user SQL is not ready-filtered
   either (accepted footgun): the ready-pool sweep is builtin-only and
   deliberately skips `origin != "builtin"`, so a user's pooled statement
   counts matches that left the ready pool until their own predicate says
-  otherwise. Users may read the metric-readable
+  otherwise. **Plugin-authored metrics are the same case** — the sweep's
+  origin filter skips `plugin` too, and unlike user SQL they ship to other
+  users, so a plugin's pooled statement carries the identical footgun with
+  no author present to add the predicate. Users may read the metric-readable
   tables on the allowlist, which include `players`. Every other table is
   denied, including `metric_values`, `metric_runs`, `metric_deps`,
   `metrics`, `components`, `layout_placements`, `builtin_overrides`,
