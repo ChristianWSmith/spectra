@@ -1186,7 +1186,12 @@ const EXPECTED = {
   // section D's expand-all pin became the one-at-a-time pin and the open-round restore; the new
   // round-table rows are read per open round.
   'econ-util-panels.dom.mjs': 55,
-  'match-heatmaps.dom.mjs': 16,
+  // match-heatmaps 16 → 22 (the HeatmapCard list refetch on a zone-set change): +6 — the
+  // drag on a listScope card opens the list (one read), a zone-set change re-fetches the
+  // open list exactly once while a card without a listScope fetches nothing, the popup
+  // stays open across the re-fetch, a superseded (late-failing) read is dropped, and a
+  // closed popup stays closed and reads nothing.
+  'match-heatmaps.dom.mjs': 22,
   'match-panels.dom.mjs': 40,
   'match-rounds.dom.mjs': 36,
   'match-tabs.dom.mjs': 17,
