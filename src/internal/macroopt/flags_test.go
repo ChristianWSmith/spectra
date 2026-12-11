@@ -189,6 +189,24 @@ func TestSearchBoundsFlagsSetConfig(t *testing.T) {
 	}
 }
 
+// TestCostWeightFlagsSetConfig exercises the per-bucket cost-weight flags
+// end to end: each reaches its field, and nothing else moves.
+func TestCostWeightFlagsSetConfig(t *testing.T) {
+	_, cfg, _ := probeSet(t,
+		"-def-weight=2",
+		"-inv-weight=3",
+		"-arg-weight=4",
+	)
+	want := DefaultConfig()
+	want.DefWeight = 2
+	want.InvWeight = 3
+	want.ArgWeight = 4
+	if *cfg != want {
+		t.Errorf("flags did not produce the expected config\ndiffering from want: %v\ngot  %+v\nwant %+v",
+			changedFields(*cfg, want), *cfg, want)
+	}
+}
+
 // TestReportShowsEffectiveConfig: the report ends with every flag and the
 // value the run used, so a run can be reproduced from its own report.
 func TestReportShowsEffectiveConfig(t *testing.T) {

@@ -42,6 +42,9 @@ func TestConfigAnalogsCoverEveryFlag(t *testing.T) {
 // removed one means somebody invented a number.
 var notDerivableFlags = []string{
 	"window-span",
+	"def-weight",
+	"inv-weight",
+	"arg-weight",
 	"max-candidates",
 	"max-seeds",
 	"max-groups-per-seed",

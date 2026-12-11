@@ -8,10 +8,13 @@ import (
 // Candidate scoring and selection (spec §4): every candidate is scored on
 // actual net representation savings — bytes of fragment text replaced,
 // minus every invocation and argument it costs, minus the definition
-// itself, minus the macro-count penalty — and the best net wins. A ready
-// candidate carries everything extraction needs, or a rejection reason
-// when it must not be extracted (keyword-only, too short, too generic,
-// inconsistent text).
+// itself, minus the macro-count penalty — and the best net wins. The
+// three cost buckets are separately weighted (DefWeight, InvWeight,
+// ArgWeight; the default 1 is exact byte identity), the penalty is flat
+// and unweighted, and the savings floor is a gate rather than a term. A
+// ready candidate carries everything extraction needs, or a rejection
+// reason when it must not be extracted (keyword-only, too short, too
+// generic, inconsistent text).
 
 // readyCand is a finalized, scored candidate.
 type readyCand struct {
@@ -25,7 +28,7 @@ type readyCand struct {
 	refStart int
 	occs     []candOcc // validated, non-overlapping occurrences
 	fragLen  []int     // fragment bytes per occurrence
-	net      int       // net savings in bytes (before the selection floor)
+	net      int       // weighted net savings (bytes at the default weights, before the selection floor)
 	reject   string    // structural rejection reason; "" when viable
 }
 
@@ -168,13 +171,20 @@ func (o *Optimizer) fragLens(rc *readyCand, occs []candOcc) []int {
 	return out
 }
 
-// netScore is the candidate's net byte savings (spec §4's conceptual
-// model): original representation cost minus optimized representation
-// cost, where the optimized side pays one invocation per occurrence (with
-// all argument texts), the definition once, and the macro-count penalty.
+// netScore is the candidate's net savings (spec §4's conceptual model):
+// original representation cost minus optimized representation cost, where
+// the optimized side pays one invocation per occurrence (identifier and
+// separators), its argument texts, the definition once, and the
+// macro-count penalty. The three cost buckets are multiplied by
+// DefWeight, InvWeight and ArgWeight; every weight at its default 1
+// reproduces the plain byte arithmetic exactly
+// (TestCostWeightsAreIdentityAtDefault), and away from 1 the result is
+// weighted points rather than bytes — the report's estimated-net figures
+// then read as points, while the headline accounting (cost.go's Measure,
+// the adoption decision) is never weighted.
 func (o *Optimizer) netScore(rc *readyCand, occs []candOcc) int {
 	idLen := len(o.nextID()) + 4 // "{{" + id + "}}"
-	total := 0
+	savings, invBytes, argBytes := 0, 0, 0
 	for i, occ := range occs {
 		inv := idLen
 		if rc.params > 0 {
@@ -182,12 +192,14 @@ func (o *Optimizer) netScore(rc *readyCand, occs []candOcc) int {
 			args := argsAt(d, occ.start, rc.cells, rc.params)
 			inv += 1 + (rc.params - 1) // colon after name, colons between args
 			for _, a := range args {
-				inv += len(escapeArg(a))
+				argBytes += len(escapeArg(a))
 			}
 		}
-		total += rc.fragLen[i] - inv
+		invBytes += inv
+		savings += rc.fragLen[i]
 	}
-	return total - rc.defLen - o.cfg.MacroPenalty
+	return savings - o.cfg.InvWeight*invBytes - o.cfg.ArgWeight*argBytes -
+		o.cfg.DefWeight*rc.defLen - o.cfg.MacroPenalty
 }
 
 // argsAt collects the raw argument texts of one window in canonical order.
