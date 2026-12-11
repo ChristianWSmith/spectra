@@ -111,6 +111,77 @@ func (s *Store) HasSteamMetricValues(metricID int64, steamID string) (bool, erro
 	return n > 0, nil
 }
 
+// HasLibraryMetricValues reports whether a metric holds stored value rows for
+// its LIBRARY unit — match 0 with every scope tag empty, which is exactly the
+// unit scopesFor's library shape enumerates (a map or career row carries a
+// scope tag of its own and never counts here). The read gate uses it when no
+// READY match is left to enumerate as the library unit: the status flips that
+// emptied the pool marked the stored row behind, and with no unit it would
+// serve the pending state until the next match is imported. Rows that exist
+// mean the unit was computed once, so it must be computed again over the
+// empty pool for its honest answer; a metric that never stored a library row
+// gets no unit — there is nothing to move.
+func (s *Store) HasLibraryMetricValues(metricID int64) (bool, error) {
+	var n int
+	if err := s.db.QueryRow(
+		`SELECT COUNT(*) FROM metric_values WHERE metric_id = ? AND match_id = 0
+		 AND scope_steam_id = '' AND scope_round = 0
+		 AND scope_window = '' AND scope_map = '' AND scope_side = '' AND scope_baseline = ''`,
+		metricID).Scan(&n); err != nil {
+		return false, fmt.Errorf("couldn't read the metric's stored rows: %w", err)
+	}
+	return n > 0, nil
+}
+
+// StoredSteamIDs lists the subjects a metric holds match-less career rows
+// for (match 0, a steam scope tag): the read gate unions them into the
+// career bucket's enumeration, because a subject whose own ready pool
+// emptied is absent from ReadyHumanSteamIDs while its stored rows stay
+// behind — the bucket-level twin of HasSteamMetricValues' single-subject
+// case. A subject that never stored rows is not listed: there is nothing to
+// move.
+func (s *Store) StoredSteamIDs(metricID int64) ([]string, error) {
+	rows, err := s.db.Query(`SELECT DISTINCT scope_steam_id FROM metric_values
+		WHERE metric_id = ? AND match_id = 0 AND scope_steam_id <> '' ORDER BY scope_steam_id`, metricID)
+	if err != nil {
+		return nil, fmt.Errorf("couldn't list the metric's stored subjects: %w", err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("couldn't list the metric's stored subjects: %w", err)
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
+// StoredMapNames lists the maps a metric holds map-scoped rows for (match 0,
+// a map scope tag): the read gate unions them into the map bucket's
+// enumeration, because a map whose ready pool emptied is absent from
+// ReadyMapNames while its stored rows stay behind — the map-level twin of
+// HasSteamMetricValues' single-subject case. The caller filters to the
+// official defuse maps (mappack.IsMapName), as it does for the ready list.
+func (s *Store) StoredMapNames(metricID int64) ([]string, error) {
+	rows, err := s.db.Query(`SELECT DISTINCT scope_map FROM metric_values
+		WHERE metric_id = ? AND match_id = 0 AND scope_map <> '' ORDER BY scope_map`, metricID)
+	if err != nil {
+		return nil, fmt.Errorf("couldn't list the metric's stored maps: %w", err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, fmt.Errorf("couldn't list the metric's stored maps: %w", err)
+		}
+		out = append(out, name)
+	}
+	return out, rows.Err()
+}
+
 // readyMatchIDsForPlayer is ReadyMatchIDsForPlayer on any read surface, so
 // the stamp's pool check can run inside the store's transaction.
 func readyMatchIDsForPlayer(q rowQuerier, steamID string) ([]int64, error) {

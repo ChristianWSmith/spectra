@@ -6,6 +6,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/ChristianWSmith/spectra/internal/models"
 )
 
 // metricRefCall matches a metric('…') reference: its argument is a stored
@@ -103,17 +105,101 @@ func TestMatchKeyedPoolTablesAreRealReadableTables(t *testing.T) {
 }
 
 // matchesRef matches one read of the matches table (FROM or JOIN, plain or
-// AS-aliased).
-var matchesRef = regexp.MustCompile(`(?i)\b(?:from|join)\s+matches\b`)
+// AS-aliased), capturing the read's alias. RE2 has no lookahead, so the
+// optional alias can swallow a clause keyword (FROM matches WHERE …); the
+// keyword list below normalizes that back to "no alias". The alias is what
+// the attribute-join test equates with a folded reference's key.
+var matchesRef = regexp.MustCompile(`(?i)(?:\b(?:from|join)\s+|,\s+)matches\b(?:\s+(?:as\s+)?([A-Za-z_][A-Za-z0-9_]*))?`)
 
-// leftJoinMatches matches a LEFT JOIN of matches: a nullable join cannot
-// filter the pool, so a ready predicate written on it would not restrict
-// the rows a statement counts.
-var leftJoinMatches = regexp.MustCompile(`(?i)\bleft\s+join\s+matches\b`)
+// clauseKeywords are the words that can follow a table name without being
+// its alias: matchesRef's optional alias group swallows them, and the alias
+// is only used as written when it is a real identifier.
+var clauseKeywords = map[string]bool{
+	"where": true, "on": true, "join": true, "inner": true, "left": true,
+	"right": true, "cross": true, "outer": true, "full": true, "group": true,
+	"order": true, "limit": true, "union": true, "having": true, "window": true,
+}
+
+// matchesReadAlias returns the read's alias as written, "" when it has none
+// (or when the captured word is a clause keyword rather than an alias).
+func matchesReadAlias(sql string, groupLo, groupHi int) string {
+	if groupLo < 0 {
+		return ""
+	}
+	alias := sql[groupLo:groupHi]
+	if clauseKeywords[strings.ToLower(alias)] {
+		return ""
+	}
+	return alias
+}
+
+// leftJoinMatches matches a LEFT JOIN of matches — plain or OUTER-spelled
+// (LEFT OUTER JOIN is the same nullable join, and a predicate on it filters
+// nothing): a nullable join cannot filter the pool, so a ready predicate
+// written on it would not restrict the rows a statement counts.
+var leftJoinMatches = regexp.MustCompile(`(?i)\bleft\s+(outer\s+)?join\s+matches\b`)
 
 // joinKeyword finds the next JOIN after a matches read: the region between
 // them is that join's ON clause plus whatever clause precedes the next join.
 var joinKeyword = regexp.MustCompile(`(?i)\bjoin\b`)
+
+// foldedRefAlias matches a metric('…') reference and captures the alias the
+// statement gives it (metric('x') AS a, metric('x') a).
+var foldedRefAlias = regexp.MustCompile(`(?i)metric\('[^']*'\)\s*(?:as\s+)?([A-Za-z_][A-Za-z0-9_]*)`)
+
+// foldedRefAliases lists the aliases a statement's metric('…') references
+// are given, read from the RUN form: the reference call is what identifies
+// them, so it must be collected before the sweep strips those calls away.
+func foldedRefAliases(runExpr string) []string {
+	var out []string
+	for _, m := range foldedRefAlias.FindAllStringSubmatch(runExpr, -1) {
+		out = append(out, m[1])
+	}
+	return out
+}
+
+// attributeJoinOnRef reports whether one matches read is an ATTRIBUTE lookup
+// onto a folded reference's rows rather than a pool: its join condition
+// equates the matches row's key with <ref>.match_id (mt.id = m.match_id,
+// either order), so the matches row is fetched FROM the reference's row —
+// and refScopeSQL already ready-filters those rows, which is why this read
+// needs no predicate of its own. Anything else that reads matches POOLS raw
+// rows and must carry the predicate where it filters.
+func attributeJoinOnRef(region, matchesAlias string, refAliases []string) bool {
+	if matchesAlias == "" {
+		matchesAlias = "matches"
+	}
+	for _, r := range refAliases {
+		pat := `(?i)\b` + regexp.QuoteMeta(matchesAlias) + `\.id\s*=\s*` + regexp.QuoteMeta(r) + `\.match_id\b` +
+			`|\b` + regexp.QuoteMeta(r) + `\.match_id\s*=\s*` + regexp.QuoteMeta(matchesAlias) + `\.id\b`
+		if regexp.MustCompile(pat).MatchString(region) {
+			return true
+		}
+	}
+	return false
+}
+
+// keyedToRefRows is attributeJoinOnRef's no-matches twin: a statement with
+// NO read of matches still keys the match-keyed rows it reads to its folded
+// references (<alias>.match_id = <ref>.match_id, either order) — the shape a
+// fold joining raw tables onto its own rows takes. A statement that reads a
+// match-keyed table with no such key and no read of matches pools rows that
+// nothing can ready-filter, and is rejected.
+func keyedToRefRows(sql string, refAliases []string) bool {
+	for _, r := range refAliases {
+		pat := `(?i)\b[A-Za-z_][A-Za-z0-9_]*\.match_id\s*=\s*` + regexp.QuoteMeta(r) + `\.match_id\b` +
+			`|\b` + regexp.QuoteMeta(r) + `\.match_id\s*=\s*[A-Za-z_][A-Za-z0-9_]*\.match_id\b`
+		if regexp.MustCompile(pat).MatchString(sql) {
+			return true
+		}
+	}
+	return false
+}
+
+// errAttributeOnlyReads is readyFilterOnPoolReads' verdict when every read of
+// matches in the statement is an attribute join onto folded reference rows:
+// none of them pools, so there is no pool read to carry the predicate.
+var errAttributeOnlyReads = errors.New("every read of matches is an attribute join onto folded reference rows")
 
 // readyFilterIsCoLocated is the sweep's predicate check: the ready predicate
 // has to sit where it actually filters — attached to a real read of matches,
@@ -131,6 +217,17 @@ var joinKeyword = regexp.MustCompile(`(?i)\bjoin\b`)
 // inside a subquery unrelated to the pool reads (textually after a matches
 // read) would still pass — catching that needs SQL parsing, not a check.
 func readyFilterIsCoLocated(sql string) error {
+	return readyFilterOnPoolReads(sql, nil)
+}
+
+// readyFilterOnPoolReads is readyFilterIsCoLocated with the folded-seed
+// exemption: refAliases (nil for a statement with no metric('…') references)
+// names the fold's aliases, and a matches read joined ON <matches>.id =
+// <ref>.match_id is skipped as an attribute lookup (attributeJoinOnRef) —
+// its rows come from the already-ready-filtered fold. When every matches
+// read is such an attribute read it returns errAttributeOnlyReads, the
+// caller's signal that the statement pools nothing itself.
+func readyFilterOnPoolReads(sql string, refAliases []string) error {
 	if leftJoinMatches.MatchString(sql) {
 		return errors.New("reads matches with a LEFT JOIN: a nullable join cannot filter the pool")
 	}
@@ -138,6 +235,7 @@ func readyFilterIsCoLocated(sql string) error {
 	if len(refs) == 0 {
 		return errors.New("never reads matches: the ready predicate cannot be filtering the pool")
 	}
+	poolReads := 0
 	for _, ref := range refs {
 		// The region is this read's own join/from region: from the end of
 		// the matches item to the next JOIN (or the end of the statement).
@@ -145,21 +243,31 @@ func readyFilterIsCoLocated(sql string) error {
 		if loc := joinKeyword.FindStringIndex(sql[ref[1]:]); loc != nil {
 			end = ref[1] + loc[0]
 		}
-		if strings.Contains(sql[ref[1]:end], "status = 'ready'") {
+		region := sql[ref[1]:end]
+		alias := matchesReadAlias(sql, ref[2], ref[3])
+		if refAliases != nil && attributeJoinOnRef(region, alias, refAliases) {
+			continue
+		}
+		poolReads++
+		if strings.Contains(region, "status = 'ready'") {
 			return nil
 		}
+	}
+	if poolReads == 0 {
+		return errAttributeOnlyReads
 	}
 	return errors.New("reads matches, but no read of it carries the ready predicate in its own join/from region")
 }
 
 // TestPooledCareerSeedsCarryTheReadyPredicate is the mechanical sweep that
 // keeps the migration honest: every builtin statement that pools over
-// match-keyed raw tables (no metric('…') fold, not bound to one match) has to
+// match-keyed raw tables — folded or not, not bound to one match — has to
 // carry the ready predicate where it filters (readyFilterIsCoLocated) — the
 // one spelling, readyMatchCond. A seed that joins none of those tables,
-// folds metric('…') (refScopeSQL filters that fold) or reads exactly one
-// match (:match_id) is out of scope by construction, and says so here rather
-// than by being missed.
+// folds metric('…') WITHOUT pooling raw rows itself (refScopeSQL filters
+// that fold; classifyPooledSeed's attribute-join rule decides), or reads
+// exactly one match (:match_id) is out of scope by construction, and says so
+// here rather than by being missed.
 func TestPooledCareerSeedsCarryTheReadyPredicate(t *testing.T) {
 	s := openMem(t)
 	metrics, err := s.ListMetrics()
@@ -175,31 +283,20 @@ func TestPooledCareerSeedsCarryTheReadyPredicate(t *testing.T) {
 			// metrics), so the sweep stays builtin-only and says so.
 			continue
 		}
-		if strings.Contains(m.Expr, "metric('") {
-			// The fold reads per-match rows through metric('…'), and
-			// refScopeSQL's pooled arms are ready-only — the other half of
-			// this rule, pinned where that predicate lives.
+		bucket, poolSQL, err := classifyPooledSeed(m)
+		switch bucket {
+		case "folded":
 			folded++
-			continue
-		}
-		if strings.Contains(m.RunExpr, ":match_id") {
-			// One match's rows: a match-scoped read, not a pool. The check
-			// reads the RUN form, since a macro's body may carry the bind
-			// the seed text never spells.
+		case "one-match":
 			oneMatch++
-			continue
-		}
-		// A metric('…') call names a stored metric, not the table its name
-		// happens to spell; the fold itself is filtered by refScopeSQL.
-		poolSQL := metricRefCall.ReplaceAllString(m.RunExpr, "")
-		if !touchesAnyOfTables(poolSQL, matchKeyedPoolTables) {
+		case "no-pool":
 			noPool++
-			continue
-		}
-		checked++
-		if err := readyFilterIsCoLocated(poolSQL); err != nil {
-			t.Errorf("%s pools over match-keyed tables (%s): %v:\n%s",
-				m.Name, matchedTables(poolSQL, matchKeyedPoolTables), err, m.RunExpr)
+		case "checked":
+			checked++
+			if err != nil {
+				t.Errorf("%s pools over match-keyed tables (%s): %v:\n%s",
+					m.Name, matchedTables(poolSQL, matchKeyedPoolTables), err, m.RunExpr)
+			}
 		}
 	}
 	if checked == 0 {
@@ -209,18 +306,163 @@ func TestPooledCareerSeedsCarryTheReadyPredicate(t *testing.T) {
 		checked, folded, oneMatch, noPool)
 }
 
+// classifyPooledSeed is the sweep's decision for one builtin statement,
+// extracted so a synthetic seed fixture can pin it. It returns the bucket the
+// statement fell into ("folded", "one-match", "no-pool", "checked"), the SQL
+// the pool check ran on, and that check's error for a checked statement.
+func classifyPooledSeed(m models.MetricRow) (bucket, poolSQL string, err error) {
+	poolSQL = metricRefCall.ReplaceAllString(m.RunExpr, "")
+	if strings.Contains(m.RunExpr, ":match_id") {
+		// One match's rows: a match-scoped read, not a pool. The check
+		// reads the RUN form, since a macro's body may carry the bind
+		// the seed text never spells.
+		return "one-match", poolSQL, nil
+	}
+	if !touchesAnyOfTables(poolSQL, matchKeyedPoolTables) {
+		return "no-pool", poolSQL, nil
+	}
+	if !strings.Contains(m.Expr, "metric('") {
+		return "checked", poolSQL, readyFilterIsCoLocated(poolSQL)
+	}
+	// A FOLDED seed that pools raw match-keyed tables itself: refScopeSQL
+	// ready-filters the fold (metric('…')'s rows), but a table the
+	// statement reads in its own FROM/JOIN pools rows the fold never
+	// touches — skipping the check here would serve non-ready matches
+	// fresh. The exemption is the attribute-join rule: a matches read
+	// joined ON <matches>.id = <ref>.match_id fetches the match FROM the
+	// fold's row (career_record_*_match's shape), and those rows are
+	// already ready-filtered, so it pools nothing. A statement with no read
+	// of matches is exempt only when its match-keyed rows are keyed to the
+	// fold the same way (keyedToRefRows); anything else has a pool nothing
+	// can ready-filter.
+	if !matchesRef.MatchString(poolSQL) {
+		if keyedToRefRows(poolSQL, foldedRefAliases(m.RunExpr)) {
+			return "folded", poolSQL, nil
+		}
+		return "checked", poolSQL, errors.New("reads match-keyed tables but never reads matches: the ready predicate cannot be filtering the pool")
+	}
+	err = readyFilterOnPoolReads(poolSQL, foldedRefAliases(m.RunExpr))
+	if errors.Is(err, errAttributeOnlyReads) {
+		return "folded", poolSQL, nil
+	}
+	return "checked", poolSQL, err
+}
+
 // touchesAnyOfTables reports whether sql reads any of the named tables.
 func touchesAnyOfTables(sql string, tables []string) bool {
 	return matchedTables(sql, tables) != ""
 }
 
+// tableWordRe is each pool table as a WHOLE word. A bare substring test
+// counted a CTE named players_agg as reading players (a phantom pool that
+// would drag a statement into the check) and a view name containing the
+// table (map_matches) as reading matches; the whole-word test matches only
+// the table itself.
+var tableWordRe = func() map[string]*regexp.Regexp {
+	out := make(map[string]*regexp.Regexp, len(matchKeyedPoolTables))
+	for _, tb := range matchKeyedPoolTables {
+		out[tb] = regexp.MustCompile(`(?i)\b` + regexp.QuoteMeta(tb) + `\b`)
+	}
+	return out
+}()
+
 // matchedTables names the first of the tables sql reads, for the failure text.
 func matchedTables(sql string, tables []string) string {
 	var hit []string
 	for _, tb := range tables {
-		if strings.Contains(sql, tb) {
+		re, ok := tableWordRe[tb]
+		if !ok {
+			re = regexp.MustCompile(`(?i)\b` + regexp.QuoteMeta(tb) + `\b`)
+		}
+		if re.MatchString(sql) {
 			hit = append(hit, tb)
 		}
 	}
 	return strings.Join(hit, ", ")
+}
+
+// TestFoldedSeedWithRawPoolCarriesTheReadyPredicate pins the folded half of
+// the sweep: a seed that folds metric('…') AND pools raw match-keyed tables
+// itself must still carry the ready predicate where its own pool filters —
+// refScopeSQL filters the fold, not the statement's own reads. The fixture
+// is such a seed (a career statement joining player_stats onto its fold and
+// matches as the pool); with the predicate the sweep passes, and removing it
+// from the join must turn the sweep red. The fold's own attribute-join shape
+// (career_record_*_match: matches fetched FROM the ref's row) is exempt —
+// see attributeJoinOnRef — and is covered by the sweep staying green over
+// the shipped seeds.
+func TestFoldedSeedWithRawPoolCarriesTheReadyPredicate(t *testing.T) {
+	const withPredicate = `SELECT :steam_id AS subject_key, '' AS dim, SUM(ps.damage) AS value` +
+		` FROM metric('match_total_damage') AS m` +
+		` JOIN player_stats AS ps ON ps.match_id = m.match_id AND ps.steam_id = m.subject_key` +
+		` JOIN matches AS mt ON mt.id = ps.match_id AND mt.status = 'ready'`
+	const withoutPredicate = `SELECT :steam_id AS subject_key, '' AS dim, SUM(ps.damage) AS value` +
+		` FROM metric('match_total_damage') AS m` +
+		` JOIN player_stats AS ps ON ps.match_id = m.match_id AND ps.steam_id = m.subject_key` +
+		` JOIN matches AS mt ON mt.id = ps.match_id`
+
+	bucket, _, err := classifyPooledSeed(models.MetricRow{
+		Name: "folded_pool_with_predicate", Origin: "builtin", Expr: withPredicate, RunExpr: withPredicate,
+	})
+	if bucket != "checked" || err != nil {
+		t.Errorf("folded seed WITH its ready predicate: bucket %q, err %v; want the sweep to check it and pass", bucket, err)
+	}
+	bucket, _, err = classifyPooledSeed(models.MetricRow{
+		Name: "folded_pool_without_predicate", Origin: "builtin", Expr: withoutPredicate, RunExpr: withoutPredicate,
+	})
+	if bucket != "checked" {
+		t.Errorf("folded seed WITHOUT its ready predicate: bucket %q; want it in scope (it pools raw rows itself)", bucket)
+	}
+	if err == nil {
+		t.Errorf("a folded seed with no ready predicate on its own pool passed the sweep:\n%s", withoutPredicate)
+	}
+}
+
+// TestReadyFilterIsCoLocated is the direct table-driven pin for the sweep's
+// predicate check — it was previously exercised only incidentally by the
+// sweep over the shipped seeds, so a hole in the text matching (a LEFT OUTER
+// JOIN slipping past the rejection, a comma-joined matches read never
+// matching at all) had no fixture to fail.
+func TestReadyFilterIsCoLocated(t *testing.T) {
+	cases := []struct {
+		name    string
+		sql     string
+		wantErr bool
+	}{
+		{"predicate on the join's ON clause",
+			`SELECT COUNT(*) FROM players p JOIN matches m ON m.id = p.match_id AND m.status = 'ready'`,
+			false},
+		{"predicate in the statement's WHERE",
+			`SELECT COUNT(*) FROM matches m WHERE m.status = 'ready'`,
+			false},
+		{"LEFT OUTER JOIN cannot filter the pool",
+			`SELECT COUNT(*) FROM players p LEFT OUTER JOIN matches m ON m.id = p.match_id AND m.status = 'ready'`,
+			true},
+		{"comma-joined matches",
+			`SELECT COUNT(*) FROM players p, matches m WHERE m.status = 'ready'`,
+			false},
+		{"no ready predicate at all",
+			`SELECT COUNT(*) FROM players p JOIN matches m ON m.id = p.match_id`,
+			true},
+		// The accepted residual (documented on readyFilterIsCoLocated): a
+		// predicate inside a NESTED query's WHERE, textually spanning the
+		// pool join, passes even though it does not filter the outer pool.
+		// Kept as a characterization of the accepted limitation, not as a
+		// shape to emulate.
+		{"predicate in a nested query spanning the pool join (accepted residual)",
+			`SELECT COUNT(*) FROM players p JOIN matches m ON m.id = p.match_id` +
+				` WHERE p.steam_id = :steam_id AND m.id IN (SELECT id FROM matches WHERE status = 'ready')`,
+			false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := readyFilterIsCoLocated(tc.sql)
+			if tc.wantErr && err == nil {
+				t.Errorf("accepted a statement the check must reject:\n%s", tc.sql)
+			}
+			if !tc.wantErr && err != nil {
+				t.Errorf("rejected a correct statement: %v:\n%s", err, tc.sql)
+			}
+		})
+	}
 }
