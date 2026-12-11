@@ -93,6 +93,24 @@ func (s *Store) ReadyMatchIDsForPlayer(steamID string) ([]int64, error) {
 	return readyMatchIDsForPlayer(s.db, steamID)
 }
 
+// HasSteamMetricValues reports whether a metric holds stored value rows for
+// one player's career unit (match-less, scope_steam_id). The read gate uses
+// it when a player has no READY match left to enumerate: rows that exist
+// were computed while a match was ready, and a status flip may have marked
+// them behind — without a unit they would serve the pending state until that
+// player's next ready match, so the unit must be computed anyway and moved
+// to the empty pool's honest answer. A subject with no stored rows and no
+// ready match gets no unit: there is nothing to move.
+func (s *Store) HasSteamMetricValues(metricID int64, steamID string) (bool, error) {
+	var n int
+	if err := s.db.QueryRow(
+		`SELECT COUNT(*) FROM metric_values WHERE metric_id = ? AND match_id = 0 AND scope_steam_id = ?`,
+		metricID, scrub(steamID)).Scan(&n); err != nil {
+		return false, fmt.Errorf("couldn't read the metric's stored rows: %w", err)
+	}
+	return n > 0, nil
+}
+
 // readyMatchIDsForPlayer is ReadyMatchIDsForPlayer on any read surface, so
 // the stamp's pool check can run inside the store's transaction.
 func readyMatchIDsForPlayer(q rowQuerier, steamID string) ([]int64, error) {

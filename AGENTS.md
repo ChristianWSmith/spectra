@@ -475,10 +475,17 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   metrics are keyed by `:round`. Damage metrics read the capped damage
   credit per hit (`capped_dmg`). Events stamped `post_match` are excluded
   from event-derived folds. The clutch family is seeded builtins over the
-  `clutches` table, which analysis owns.
+  CTE `clutch` that `clutchBodyTemplate` builds inside each statement
+  (`internal/store/clutch_sql.go`), scoped `:match_id`; career clutches
+  fold the stored per-match rows through
+  `{{RATIO_STORED:match_clutch_wins:match_clutches}}`.
 - **User metrics (power surface, PRODUCT.md **Power surfaces**):** user
   SQL has no bot filter, no sample-size guarantee, no timeout, and no row
-  cap. Nothing is injected into it. Users may read the metric-readable
+  cap. Nothing is injected into it. Pooled user SQL is not ready-filtered
+  either (accepted footgun): the ready-pool sweep is builtin-only and
+  deliberately skips `origin != "builtin"`, so a user's pooled statement
+  counts matches that left the ready pool until their own predicate says
+  otherwise. Users may read the metric-readable
   tables on the allowlist, which include `players`. Every other table is
   denied, including `metric_values`, `metric_runs`, `metric_deps`,
   `metrics`, `components`, `layout_placements`, `builtin_overrides`,

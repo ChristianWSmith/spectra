@@ -207,6 +207,25 @@ INSERT INTO round_side_classes (match_id, round, side, class, why, team) VALUES
 
 const rawPoolReadySteam = "76561198000000920"
 
+// rawPoolTeammateFixtures extends rawPoolReadyFixtures for the `_without`
+// ratio: a third ready match the player WON, and a partner (Q) present only
+// in the FIRST match. The player's rounds are then 920 won, 921 lost, 922
+// won — and the rounds WITHOUT Q are 921 (lost) plus 922 (won) = 0.5, which
+// becomes just 922 = 1.0 when 921 leaves the ready pool. Q must not cover
+// every remaining round: `(tot.w − wt.w) ÷ (tot.n − wt.n)` is NULL when the
+// partner is in all of them, which would test nothing.
+const rawPoolTeammateFixtures = `
+INSERT INTO matches (id, path, sha256, size, map, status) VALUES
+ (922, '/seed/pool922.dem', 'pool922', 1, 'de_nuke', 'ready');
+INSERT INTO players (match_id, steam_id, name, is_bot, side) VALUES
+ (920, '76561198000000921', 'poolq', 0, 'ct');
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick) VALUES
+ (922, 1, 'ct', 'elimination', 0, 640);
+INSERT INTO round_player_sides (match_id, round, steam_id, side) VALUES
+ (920, 1, '76561198000000921', 'ct'),
+ (922, 1, '76561198000000920', 'ct');
+`
+
 // TestRawPooledCareerSeedsCountOnlyReadyMatches: a career seed that pools over
 // match-keyed raw tables counts exactly the matches map_matches counts. The
 // ratio seed is the sharp case — career_role_win_rate's numerator (rounds
@@ -260,4 +279,111 @@ func TestRawPooledCareerSeedsCountOnlyReadyMatches(t *testing.T) {
 		t.Fatalf("SetMatchStatus(ready): %v", err)
 	}
 	assertBoth("the match finished", 2, 0.5)
+
+	// The `_without` shape — (tot.w − wt.w) ÷ (tot.n − wt.n) — is the
+	// sharpest ratio: numerator and denominator are two sides of one
+	// fraction, so a pool that moves only one of them reads 0.5 where the
+	// truth is 1.0 (and a denominator left behind divides by a stale count).
+	// Its fixture gives the player three rounds (920 won, 921 lost, 922
+	// won) with a partner present only in 920: rounds WITHOUT the partner
+	// are 921 + 922 = 1 won of 2 (0.5), and become 922 alone = 1 of 1
+	// (1.0) when the lost match leaves the pool — a value that only moves
+	// if tot and wt moved together.
+	st2 := seededStoreWith(t, rawPoolReadyFixtures+rawPoolTeammateFixtures)
+	InstallReadGate(st2)
+	stampMatchAnalyzed(t, st2, 920)
+	stampMatchAnalyzed(t, st2, 921)
+	stampMatchAnalyzed(t, st2, 922)
+	withoutID := lazyMetricID(t, st2, "career_teammate_win_without")
+	readWithout := func(stage string) float64 {
+		t.Helper()
+		rows, err := st2.GetMetricValuesForPlayer(rawPoolReadySteam, []int64{withoutID})
+		if err != nil {
+			t.Fatalf("%s: GetMetricValuesForPlayer: %v", stage, err)
+		}
+		return pooledScalar(t, rows, "career_teammate_win_without")
+	}
+	if got := readWithout("both matches ready"); got != 0.5 {
+		t.Errorf("career_teammate_win_without (all ready) = %v, want 0.5", got)
+	}
+	if err := st2.SetMatchStatus(921, models.StatusFailed, "boom"); err != nil {
+		t.Fatalf("SetMatchStatus(failed): %v", err)
+	}
+	if got := readWithout("one match failed"); got != 1.0 {
+		t.Errorf("career_teammate_win_without (one match failed) = %v, want 1.0 — numerator and denominator together", got)
+	}
+	stampMatchAnalyzed(t, st2, 921)
+	if err := st2.SetMatchStatus(921, models.StatusReady, ""); err != nil {
+		t.Fatalf("SetMatchStatus(ready): %v", err)
+	}
+	if got := readWithout("the match finished"); got != 0.5 {
+		t.Errorf("career_teammate_win_without (back to ready) = %v, want 0.5 — the predicate excludes nothing that belongs", got)
+	}
+}
+
+// A career unit whose player has NO ready match left must still recompute
+// when the metric already holds rows for that subject. The gate enumerates a
+// player's ready matches and, with none, has no unit to compute — so a row
+// the status flip marked behind would serve the pending state until that
+// player's NEXT ready match. Rows that exist mean the subject was computed
+// once while a match was ready; the recompute moves them to the pool's
+// honest answer instead of leaving them behind forever. A subject that never
+// computed and has no ready match still gets no unit: there is nothing to
+// move.
+func TestCareerUnitRecomputesAfterLastReadyMatchLeaves(t *testing.T) {
+	st := seededStoreWith(t, rawPoolReadyFixtures)
+	InstallReadGate(st)
+	stampMatchAnalyzed(t, st, 920)
+	stampMatchAnalyzed(t, st, 921)
+	count := lazyDependentMetric(t, st, "career_player_rows",
+		"SELECT :steam_id AS subject_key, '' AS dim, COUNT(*) AS value FROM players WHERE steam_id = :steam_id", nil)
+	read := func(stage string) {
+		t.Helper()
+		rows, err := st.GetMetricValuesForPlayer(rawPoolReadySteam, []int64{count})
+		if err != nil {
+			t.Fatalf("%s: GetMetricValuesForPlayer: %v", stage, err)
+		}
+		if len(rows) != 1 {
+			t.Fatalf("%s: served %d rows, want 1", stage, len(rows))
+		}
+	}
+	fresh := func(stage string) bool {
+		t.Helper()
+		m, err := st.GetMetricByName("career_player_rows")
+		if err != nil {
+			t.Fatalf("%s: GetMetricByName: %v", stage, err)
+		}
+		cfg, err := st.GetConfig()
+		if err != nil {
+			t.Fatalf("%s: GetConfig: %v", stage, err)
+		}
+		ok, err := st.UnitFresh(m.ID, m.Version, m.Touched, cfg.RuleVersion,
+			store.RawScope{SteamID: rawPoolReadySteam})
+		if err != nil {
+			t.Fatalf("%s: UnitFresh: %v", stage, err)
+		}
+		return ok
+	}
+
+	read("both matches ready")
+	if !fresh("both matches ready") {
+		t.Fatalf("the first read left the career unit behind, want fresh")
+	}
+	// Both of the player's matches leave the ready pool: the flip marks the
+	// career row behind, and no ready match remains to enumerate as a unit.
+	if err := st.SetMatchStatus(920, models.StatusFailed, "boom"); err != nil {
+		t.Fatalf("SetMatchStatus(920): %v", err)
+	}
+	if err := st.SetMatchStatus(921, models.StatusFailed, "boom"); err != nil {
+		t.Fatalf("SetMatchStatus(921): %v", err)
+	}
+	if fresh("after the flips, before the read") {
+		t.Fatalf("the flips did not mark the career row behind; the pin would prove nothing")
+	}
+	// The read must recompute it: with rows already stored for this subject,
+	// the unit exists even though the ready pool is empty.
+	read("zero ready matches")
+	if !fresh("zero ready matches") {
+		t.Errorf("the career unit stayed behind with no ready match; it never clears")
+	}
 }

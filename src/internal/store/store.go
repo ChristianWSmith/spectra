@@ -66,6 +66,8 @@ type Store struct {
 // ("interrupted by restart"), and so do match rows stuck queued/parsing
 // that no live job owns — a dead worker cannot finish them, and leaving
 // them would keep the Library's Reprocess/Delete buttons disabled forever.
+// Each match flip runs through SetMatchStatus, so it marks the metrics
+// that read the match header behind like any other status write.
 // The jobs repair runs FIRST so the matches pass sees the post-repair
 // job table (a match whose job just became failed is by definition
 // jobless). The special path ":memory:" opens a private in-memory database
@@ -107,22 +109,51 @@ func Open(path string) (*Store, error) {
 	}
 	// Match rows stuck mid-lifecycle with no live job own them: the jobs
 	// repair above just failed every non-terminal job, so a row still
-	// queued/parsing here has nothing running that could finish it. Mark
-	// it failed (same message) — that re-enables Reprocess/Delete on the
-	// row instead of stranding it behind a queue that no longer exists.
-	if _, err := s.db.Exec(
-		`UPDATE matches SET status = ?, error = ?
+	// queued/parsing here has nothing running that could finish it. Flip
+	// each one through SetMatchStatus — the canonical status writer — so the
+	// repair carries the same mark every other status write does (the header
+	// is a metric input: a metric that reads matches.status/error must go
+	// behind on a crash-recovery restart, not keep serving its pre-repair
+	// value fresh). A service-level call is unavailable this early, but
+	// SetMatchStatus is a *Store method, so the canonical path is reachable;
+	// an inline copy of its mark breadth here would fork it. That re-enables
+	// Reprocess/Delete on the row instead of stranding it behind a queue that
+	// no longer exists.
+	rows, err := s.db.Query(
+		`SELECT id FROM matches
 		 WHERE status IN (?, ?)
 		   AND NOT EXISTS (
 		     SELECT 1 FROM jobs
 		     WHERE jobs.match_id = matches.id AND jobs.status IN (?, ?)
 		   )`,
-		models.StatusFailed, interruptedJobErr,
 		models.StatusQueued, models.StatusParsing,
 		models.JobQueued, models.JobRunning,
-	); err != nil {
+	)
+	if err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("couldn't restore the interrupted matches: %w", err)
+	}
+	var stuck []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			_ = db.Close()
+			return nil, fmt.Errorf("couldn't restore the interrupted matches: %w", err)
+		}
+		stuck = append(stuck, id)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		_ = db.Close()
+		return nil, fmt.Errorf("couldn't restore the interrupted matches: %w", err)
+	}
+	rows.Close()
+	for _, id := range stuck {
+		if err := s.SetMatchStatus(id, models.StatusFailed, interruptedJobErr); err != nil {
+			_ = db.Close()
+			return nil, fmt.Errorf("couldn't restore the interrupted matches: %w", err)
+		}
 	}
 	return s, nil
 }
