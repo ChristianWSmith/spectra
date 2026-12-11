@@ -74,7 +74,6 @@
 </script>
 
 <div class="comb-sec">
-  <h2>{S.combat.tradesHeading}</h2>
   <div class="table-scroll">
     <table class="data-table freeze-first trades-table">
       <thead>

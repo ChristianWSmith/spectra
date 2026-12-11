@@ -303,10 +303,22 @@ async function render(data, seed = LEGACY_NO_FILTER) {
   return target;
 }
 
-const sections = (root, heading) =>
-  [...root.querySelectorAll('.comb-sec')].filter((s) =>
-    s.querySelector('h2')?.textContent.includes(heading),
-  );
+// Section identity without the heading: the panels' own section titles are gone
+// (a panel under a sub-tab draws no title — the sub-tab carries the name), so a
+// section is found by the hook only it carries. 'Combat stats' is the RETIRED
+// panel: nothing carries a hook for it, so the lookup answers nothing there and
+// those checks keep their meaning through the section COUNT and the text check
+// beside them. An unknown heading throws rather than answering nothing silently.
+const SECTION_HOOK = Object.freeze({
+  'Kill tags': '.comb-kind-host',
+  'Clutches': '.clutch-pies',
+  'Combat stats': null,
+});
+const sections = (root, heading) => {
+  if (!Object.hasOwn(SECTION_HOOK, heading)) throw new Error(`unknown combat section: ${heading}`);
+  const hook = SECTION_HOOK[heading];
+  return hook ? [...root.querySelectorAll('.comb-sec')].filter((s) => s.querySelector(hook)) : [];
+};
 const headerTexts = (table) => [...table.querySelectorAll('thead th')].map((th) => th.textContent.trim());
 const rows = (table) => [...table.querySelectorAll('tbody tr')];
 
@@ -516,12 +528,13 @@ check(
 console.log('B. clutches card: DEFAULT = won ON / lost OFF (today\'s list), kill-span loop');
 const clutchSec = sections(root, 'Clutches')[0];
 check(
-  'the Clutches title bar carries no chip (the title-badge removal, 2026-11-18)',
-  !!clutchSec &&
-    !clutchSec.querySelector('h2 .chip') &&
-    !clutchSec.querySelector('h2 .provenance') &&
-    clutchSec.querySelector('h2')?.textContent.trim() === 'Clutches',
-  clutchSec?.querySelector('h2')?.textContent,
+  // The section draws no heading of its own: the Combat tab's Clutches sub-tab
+  // carries the name (2026-12-11 title sweep), so the old "no chip on the title
+  // badge" rule is now structural — with no heading there is nothing a chip or
+  // provenance badge could ride.
+  'the Clutches section draws no heading of its own (the sub-tab is the name), so no badge can ride one',
+  !!clutchSec && !clutchSec.querySelector('h2'),
+  clutchSec?.textContent.slice(0, 60),
 );
 // The clutch table is the section's table that is not the by-size table (CR-055 replaced the team mini table with pies).
 const clutchRows = rows(clutchSec?.querySelector('table:not(.clutch-size-table)') || document.createElement('table'));
@@ -932,9 +945,9 @@ check(
   clutchSecG?.textContent.slice(0, 200),
 );
 check(
-  'the Clutches title stays chip-free here too (no badge anywhere on the heading)',
-  !clutchSecG?.querySelector('h2 .chip'),
-  clutchSecG?.querySelector('h2')?.textContent,
+  'the Clutches section draws no heading here either (no badge can ride a heading that is not there)',
+  !clutchSecG?.querySelector('h2'),
+  clutchSecG?.textContent.slice(0, 60),
 );
 // …and the selection is LOCAL: no navigation happens for a toggle (a
 // state-retention ruling is pending — these never reach the route query).

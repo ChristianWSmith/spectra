@@ -847,7 +847,9 @@
   align-items: center;
   flex-wrap: wrap;
   font-size: 0.85em;
-  /* Reserved: the row keeps its height before and after a raster lands. */
+  /* The row's height while a grid is described: it holds through a label change.
+     HeatmapCard renders the row ONLY with a grid (the owner's title-space request,
+     2026-12-11), so a card with no raster draws no empty band here. */
   min-height: 1.6em;
 }
 

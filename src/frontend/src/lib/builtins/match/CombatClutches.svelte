@@ -198,7 +198,6 @@
 
 
 <div class="comb-sec">
-  <h2>{S.combat.clutchesHeading}</h2>
   <div class="clutch-pies">
     {#each TEAM_CLUTCH as c (c.metric)}
       {@const pie = pieOf(c.metric)}

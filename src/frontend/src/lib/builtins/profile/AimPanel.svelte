@@ -44,7 +44,7 @@
 </script>
 
 <div>
-  <CardPile cls="prof-aim" label={S.profiles.aimHeading}>
+  <CardPile cls="prof-aim">
     {#each ROWS as row (Array.isArray(row) ? row[0] : row)}
       {#if Array.isArray(row)}
         <StatCard label={S.profiles.aimCrosshairHeading} labelTitle={defs.get(row[0])?.doc} title={defs.get(row[0])?.doc}>

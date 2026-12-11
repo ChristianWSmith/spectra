@@ -75,9 +75,10 @@
     reports: MATCH_TABS[8],
   });
   // Sub-tabs: a Match tab that holds more than one panel shows one panel at a time, with one
-  // sub-tab per panel, labelled with the panel's title. Each tab's list is its own panels
-  // in display order. Each tab remembers its own sub-tab for the match (see picks below); a tab
-  // with no choice yet shows its first sub-tab.
+  // sub-tab per panel, labelled with the panel's title — and since 2026-12-11 the panel draws
+  // no heading of its own, so this label IS the panel's name (the one spelling). Each tab's
+  // list is its own panels in display order. Each tab remembers its own sub-tab for the match
+  // (see picks below); a tab with no choice yet shows its first sub-tab.
   const SUBS = Object.freeze({
     [TAB.scoreboard]: [{ id: 'scoreboard', label: S.match.panelScoreboardLabel }],
     [TAB.rounds]: [

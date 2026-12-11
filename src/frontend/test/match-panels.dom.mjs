@@ -1454,7 +1454,9 @@ const ROUND_GRID_SOURCE = readFileSync(resolve('src/lib/builtins/match/RoundGrid
 root = await mountPanel({ source: ROUND_GRID_SOURCE, context: MATCH, props: BACK });
 const roundGridHeadRow = [...root.querySelectorAll('thead tr:last-child th')].map((th) => text(th));
 const roundGridTeamHeads = [...root.querySelectorAll('thead tr.team-head th[colspan]')];
-check('R: the grid heading is the round-events heading', text(root.querySelector('h2')) === 'Round events', text(root.querySelector('h2')));
+check('R: the grid draws no heading of its own — the Rounds tab’s “Round events” sub-tab is the heading',
+  root.querySelector('h2') === null && !!root.querySelector('table.round-grid-table'),
+  text(root.querySelector('h2')) || 'no h2');
 check('R: one column per player, in team order CT, T, no side (the bot left out), after the round column',
   JSON.stringify(roundGridHeadRow) === JSON.stringify(['Alice', 'Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo']), JSON.stringify(roundGridHeadRow));
 check('R: the round column is the first header cell, labelled Round', text(root.querySelector('thead tr.team-head th')) === 'Round', text(root.querySelector('thead tr.team-head th')));
@@ -1836,8 +1838,8 @@ console.log('P6. round-events grid: the frame draws at once; the rounds and each
     },
   };
   const pg = await mountPanel({ source: ROUND_GRID_SOURCE, context: MATCH, props: BACK, reads: heldReads });
-  check('P6 the grid frame draws at once (heading and table), with no round rows while its grid read is in flight',
-    text(pg.querySelector('h2')) === 'Round events' && !!pg.querySelector('table.round-grid-table') && pg.querySelectorAll('tr.round-grid-row').length === 0,
+  check('P6 the grid frame draws at once (table, no heading of its own — the sub-tab names it), with no round rows while its grid read is in flight',
+    pg.querySelector('h2') === null && !!pg.querySelector('table.round-grid-table') && pg.querySelectorAll('tr.round-grid-row').length === 0,
     String(pg.querySelectorAll('tr.round-grid-row').length));
   check('P6 nothing is held: no load-busy while the reads are in flight', pg.querySelectorAll('.load-busy').length === 0);
   gridGate.open();

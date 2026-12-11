@@ -186,6 +186,13 @@ export const BUILTIN_CHROME = Object.freeze({
   'profile-trades': 'bare',
   'profile-economy': 'bare',
   'profile-records': 'bare',
+  // The card piles: a pile draws no box of its own, so its frame must not draw
+  // one either — a panel box around a row of boxes reads as a pile inside an
+  // outer panel (the owner's "card pile on panel").
+  [MATCH_OVERVIEW_ID]: 'bare',
+  'profile-openings': 'bare',
+  'profile-clutches': 'bare',
+  'profile-aim': 'bare',
   [ECON_CARDS_ID]: 'bare',
   [MAP_OVERVIEW_ID]: 'bare',
   [MAP_ECONOMY_ID]: 'bare',
