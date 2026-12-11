@@ -968,8 +968,7 @@ func matchIDCoverage(sc *sqlScope) map[aliasNode]bool {
 		}
 	}
 	var groupCarries func(g int, seen map[int]bool) bool
-	var readCarries func(r scopeRead, seen map[int]bool) bool
-	readCarries = func(r scopeRead, seen map[int]bool) bool {
+	readCarries := func(r scopeRead, seen map[int]bool) bool {
 		switch {
 		case matchKeyedPoolSet[r.table]:
 			return true
