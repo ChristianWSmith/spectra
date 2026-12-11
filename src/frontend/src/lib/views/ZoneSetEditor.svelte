@@ -124,13 +124,21 @@
   // (its name is the map's and stays), and a plugin set is read-only. A new set is a user
   // set with no id yet. A user set's map is chosen in the header while it has no zones —
   // new or stored: zones are drawn for the map that was picked (the store refuses the move
-  // either way), so the first zone locks the picker.
+  // either way), so authoring locks the picker. Authoring starts at Add zone, not at the
+  // committed zone: the draft's vertices are already world coordinates of the map on
+  // screen, and a map change under an open draft would store polygons authored in the old
+  // map's world coordinates under the new map — through the INSERT path, which checks no
+  // geometry (ValidateZoneSet only requires a defuse map name and a finite, area'd
+  // polygon). A non-empty draft always implies addMode (onCanvasClick is the only place a
+  // vertex is added, and it returns unless addMode), so `!addMode` alone covers the draft
+  // window — including the moment before the first vertex, where a draft-length test
+  // would still read 0.
   let readOnly = $derived(!loaded || loaded.origin === 'plugin');
   let isNew = $derived(!!loaded && loaded.id === 0);
   let isUser = $derived(!!loaded && loaded.origin === 'user');
   let isExtracted = $derived(!!loaded && loaded.origin === 'extracted');
   let nameLocked = $derived(readOnly || isExtracted);
-  let mapEditable = $derived(!readOnly && isUser && zones.length === 0);
+  let mapEditable = $derived(!readOnly && isUser && zones.length === 0 && !addMode);
   let inUse = $derived(!!loaded && !isNew && activeIds.has(loaded.id));
   let dirty = $derived(!!loaded && snapshot() !== savedKey);
   // Restore default is offered for every loaded set and acts only when it can: an edited
@@ -237,7 +245,9 @@
     return `width:${Math.floor(view.width * s)}px;height:${Math.floor(view.height * s)}px`;
   });
 
-  // Floors: the map's learned floor document, fetched once per map.
+  // Floors: the map's learned floor document, fetched once per map — until a library,
+  // assets or zone-set change drops it (refresh below): the served document grows as the
+  // floor scan learns more spots, so a cached one goes stale under the pane.
   let floorDoc = null;
   let floorDocMap = '';
   async function floorsFor(m) {
@@ -494,8 +504,10 @@
   }
 
   // The map picker: a user set with no zones takes another map (new or stored). Zones are
-  // drawn for the map that was picked, so the first zone locks the picker — the store
-  // refuses the move for a set with zones anyway ("a zone set stays on its map").
+  // drawn for the map that was picked, so starting a zone locks the picker — the store
+  // refuses the move for a set with zones anyway ("a zone set stays on its map"). The
+  // guard is mapEditable itself, the same derivation the disabled attribute and the
+  // option list use, so a draft in progress blocks a programmatic change event here too.
   function changeMap(m) {
     if (!mapEditable || !loaded || m === loaded.map) return;
     mapPick = m;
@@ -972,6 +984,17 @@
     loadMaps();
     const refresh = () => {
       libraryTick++;
+      // The floor document's SOURCE grows under this pane: an import runs the background
+      // floor scan, which adds learned spots, and /api/elevation/<map> is rebuilt with the
+      // taller spot set — while this pane stays mounted while hidden. Dropping the cached
+      // document here means a zone drawn after the change seeds from the floors learned
+      // since, not from the document read before it. pack and radarImg deliberately stay:
+      // they are loaded by the $effect on `map` alone, so clearing them here would leave
+      // NO radar until the map changed (nothing would reload them), and their source is
+      // the CS2 install's own radar for the map, which a re-extraction reproduces — unlike
+      // the floor document, whose change moves stored zone heights.
+      floorDoc = null;
+      floorDocMap = '';
       loadMaps();
     };
     const onZoneSetsChanged = () => {
