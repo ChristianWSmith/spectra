@@ -19,16 +19,8 @@ type PackPlace = packPlace
 // A place with no footprint (under three outline points) or no name is skipped; skipped counts them.
 func ZonesFromPlaces(places []PackPlace) (zones []models.Zone, skipped int) {
 	for _, p := range places {
-		label := p.Label
-		if label == "" {
-			label = p.Name
-		}
-		poly := make([][2]float64, 0, len(p.Footprint))
-		for _, pt := range p.Footprint {
-			if finiteFloat(pt[0]) && finiteFloat(pt[1]) {
-				poly = append(poly, pt)
-			}
-		}
+		label := placeLabel(p)
+		poly := zoneOutline(p)
 		if label == "" || len(poly) < 3 {
 			skipped++
 			continue
@@ -51,3 +43,26 @@ func ZonesFromPlaces(places []PackPlace) (zones []models.Zone, skipped int) {
 }
 
 func finiteFloat(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }
+
+// placeLabel is the label a place's zone takes: the display label, the raw
+// name when there is none. THE spelling of that default (ZonesFromPlaces and
+// the duplicate-name rule both read it).
+func placeLabel(p packPlace) string {
+	if p.Label != "" {
+		return p.Label
+	}
+	return p.Name
+}
+
+// zoneOutline is the outline ZonesFromPlaces keeps: the place's footprint
+// points whose two coordinates are finite. A zone needs at least three of
+// them (THE skip predicate, shared with the duplicate-name rule).
+func zoneOutline(p packPlace) [][2]float64 {
+	poly := make([][2]float64, 0, len(p.Footprint))
+	for _, pt := range p.Footprint {
+		if finiteFloat(pt[0]) && finiteFloat(pt[1]) {
+			poly = append(poly, pt)
+		}
+	}
+	return poly
+}

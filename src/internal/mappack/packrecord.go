@@ -25,7 +25,9 @@ type PackRecord struct {
 }
 
 // recordFromMeta turns one map's extracted manifest into its record. The manifest's places become
-// the zones; every other field is kept as its JSON document. absent fields stay "".
+// the zones — after dedupPlaceNames gives every duplicated place name its own form (the radar
+// center through the transform picks which member keeps the name); every other field is kept as its
+// JSON document. absent fields stay "".
 func recordFromMeta(mapName string, meta packMeta, extractedAt time.Time) (PackRecord, error) {
 	pack := models.MapPack{Map: mapName, ExtractedAt: extractedAt}
 	var err error
@@ -51,6 +53,8 @@ func recordFromMeta(mapName string, meta packMeta, extractedAt time.Time) (PackR
 	if pack.Source, err = jsonDoc("source", meta.Source); err != nil {
 		return PackRecord{}, err
 	}
+	center, centerOK := packCenter(meta)
+	dedupPlaceNames(meta.Places, center, centerOK)
 	zones, skipped := ZonesFromPlaces(meta.Places)
 	return PackRecord{Pack: pack, Zones: zones, Skipped: skipped}, nil
 }

@@ -28,8 +28,10 @@ type ZoneSet struct {
 // zones only. ZMin/ZMax bound a zone's height (nil = unbounded). Centroid is the hull centre
 // a nearest-centroid fallback measures from; nil means the polygon's vertex mean.
 type Zone struct {
-	// Name is the game's place key for an extracted zone; a user or plugin zone is named by its
-	// Label (the store writes Name = Label), so a bundle and a plugin carry the label alone.
+	// Name is the game's place key for an extracted zone — for a duplicated key only the member
+	// nearest the map center keeps it, the others are renamed with a direction prefix at
+	// extraction; a user or plugin zone is named by its Label (the store writes Name = Label), so a
+	// bundle and a plugin carry the label alone.
 	Name     string       `json:"name,omitempty"`
 	Label    string       `json:"label"`
 	Polygon  [][2]float64 `json:"polygon"`

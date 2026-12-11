@@ -69,8 +69,9 @@ export function areaOf(points) {
 
 // zoneProblem(zone) → a message key for the first problem, else null. A zone is named by its label
 // (the radar text and the list row); the game's place key (name) is not shown, so a zone needs a
-// label, not a name. Duplicate labels are allowed (extraction produces them). The keys index the
-// strings catalog (zoneEditor.problem*).
+// label, not a name. Duplicate labels are allowed (a set you draw can repeat one; extraction now
+// renames its repeats — mappack's dedupPlaceNames). The keys index the strings catalog
+// (zoneEditor.problem*).
 export function zoneProblem(zone) {
   if (!zone || !String(zone.label || zone.name || '').trim()) return 'labelRequired';
   if (!zone.polygon || zone.polygon.length < MIN_POINTS) return 'tooFewPoints';
