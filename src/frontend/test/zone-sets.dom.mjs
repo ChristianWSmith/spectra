@@ -246,6 +246,11 @@ const setText = async (el, value) => {
 // The canvas has no 2D context in jsdom: a no-op context lets the radar draw run.
 const noopCtx = new Proxy({}, { get: (t, k) => (k in t ? t[k] : (k === 'measureText' ? () => ({ width: 0 }) : () => {})), set: (t, k, v) => ((t[k] = v), true) });
 dom.window.HTMLCanvasElement.prototype.getContext = () => noopCtx;
+// jsdom implements no pointer capture: onCanvasDown calls canvas.setPointerCapture before
+// the drag starts, and the method is absent on Element too (the drag sections below would
+// throw inside the handler instead of dragging).
+dom.window.HTMLCanvasElement.prototype.setPointerCapture = () => {};
+dom.window.HTMLCanvasElement.prototype.releasePointerCapture = () => {};
 
 let failures = 0;
 function check(name, cond, detail = '') {
@@ -1536,48 +1541,43 @@ console.log('AG. a rejected save keeps the pane dirty and writes nothing');
   unmounted();
 }
 
-// --- AH. a moved map survives the save ------------------------------------------------
-// A zone-less user set may move maps (mapEditable). What this section pins: the save's
-// PAYLOAD carries the moved map (the stub stores `s.map = set.map`, so the stored row —
-// and every later read — holds what was saved), and the pane's select still shows the
-// moved map over the "Saved" notice after the write lands. `map: out.map` on the response
-// mirror is an identity READ-BACK, not what keeps the pane there: the payload already
-// carried loaded.map, the store stores set.Map for a zone-less user set, refuses a move
-// for any set with zones and never moves an extracted set, so out.map === loaded.map in
-// every reachable state — dropping the key would change nothing this section observes.
-console.log('AH. a map move survives the save (the pane keeps the moved map)');
+// --- AH. a saved set keeps its map (even with every zone deleted) ---------------------
+// The owner's rule: only an UNsaved set takes a map — once saved, a set is on that map
+// forever. What this section used to pin was the opposite flow: a stored set with NO
+// zones offered an enabled picker, moved its map and saved the move. That flow is gone
+// (the store still ACCEPTS such a move — its guard fires only for a set with zones — but
+// the pane no longer offers it), and deleting every zone does NOT re-open the picker:
+// the owner's snag was "delete all zones, switch maps, hand-craft new zones, save" —
+// the zones would then belong to a map the set never was.
+console.log('AH. a saved set keeps its map even after every zone is deleted');
 {
   fixtures();
   services.invalidate();
-  // A user set with no zones: its map is editable until it has one.
-  SETS = [...SETS, { id: 5, name: 'Empty', map: 'de_dust2', origin: 'user', pluginId: '', edited: false, active: false }];
-  ZONES[5] = [];
   await mounted();
-  click(rowNamed('Empty'));
+  click(rowNamed('Mine')); // a stored user set, opened with its hull zone selected
   await settle(10);
-  check('a zone-less user set offers an enabled map picker', !!q('.zs-map-ctl') && !q('.zs-map-ctl').disabled, `sel=${!!q('.zs-map-ctl')} disabled=${q('.zs-map-ctl')?.disabled}`);
+  check('a stored set opens with its map picker disabled', !!q('.zs-map-ctl') && q('.zs-map-ctl').disabled === true, `sel=${!!q('.zs-map-ctl')} disabled=${q('.zs-map-ctl')?.disabled}`);
+  // Delete the only zone: the set is now zone-less, which used to re-enable the picker.
+  const zoneDelBtn = () => qa('.zs-row-actions button').find((b) => b.textContent.includes(S.zoneEditor.zoneButton));
+  click(zoneDelBtn());
+  await settle(4);
+  check('with every zone deleted the picker stays disabled', zoneRows().length === 0 && q('.zs-map-ctl')?.disabled === true, `zones=${zoneRows().length} disabled=${q('.zs-map-ctl')?.disabled}`);
+  // A programmatic move is inert — the handler's own mapEditable guard, as AJ pins it.
   const sel = q('.zs-map-ctl');
-  sel.value = 'de_mirage';
+  sel.value = 'de_dust2';
   sel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
   flushSync();
   await settle(4);
-  check('the map moves to de_mirage before the save', q('.zs-map-ctl')?.value === 'de_mirage', `select=${q('.zs-map-ctl')?.value}`);
+  check('the move attempt is inert (the pane keeps the set\'s own map)', q('.zs-map-ctl option')?.value === 'de_mirage', `option=${q('.zs-map-ctl option')?.value}`);
+  // Deleting a zone is an edit; the save that stores it carries the SAME map.
   click(qa('.bld-actions .btn.primary')[0]);
   await settle(12);
-  check('the save ran with the moved map', saveCalls.length === 1 && saveCalls[0].map === 'de_mirage', JSON.stringify(saveCalls.map((c) => c.map)));
   check(
-    'the pane keeps the moved map after the save',
-    q('.zs-map-ctl')?.value === 'de_mirage',
-    `select=${q('.zs-map-ctl')?.value}`,
-  );
-  check(
-    'the save reports Saved',
-    q('[role="status"]')?.textContent.trim() === S.zoneEditor.saved,
-    JSON.stringify(q('[role="status"]')?.textContent),
+    'the save stores the deletion on the set\'s own map',
+    saveCalls.length === 1 && saveCalls[0].map === 'de_mirage' && saveCalls[0].zones.length === 0,
+    JSON.stringify(saveCalls.map((c) => ({ map: c.map, zones: c.zones.length }))),
   );
   unmounted();
-  SETS = SETS.filter((s) => s.id !== 5);
-  delete ZONES[5];
 }
 
 // --- AI. a layer switch during the floor read does not re-seed from the other band ----
@@ -1775,6 +1775,13 @@ console.log('AJ2. an open draft keeps the map picker locked');
   await setText(q('.zs-head-fields input'), 'Draft map set');
   click(qa('.zs-zones button').find((b) => b.textContent.includes(S.zoneEditor.addZone)));
   await settle(4);
+  // The discriminating state: addMode with an EMPTY draft — the window between this click
+  // and the first vertex, where a draft-length formula would still read 0.
+  check(
+    'the map picker locks at the Add-zone click, before the first vertex',
+    q('.zs-map-ctl')?.disabled === true && zoneRows().length === 0 && !!q('.zs-draw-hint'),
+    `disabled=${q('.zs-map-ctl')?.disabled} zones=${zoneRows().length} hint=${!!q('.zs-draw-hint')}`,
+  );
   const canvasEl = q('canvas.zs-canvas');
   canvasEl.getBoundingClientRect = () => ({ left: 0, top: 0, width: canvasEl.width, height: canvasEl.height, right: canvasEl.width, bottom: canvasEl.height });
   const at = (x, y) => canvasEl.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, clientX: x, clientY: y }));
@@ -1911,6 +1918,469 @@ console.log('AL. a library change re-reads the floor document');
     `zones=${zoneRows().length} bottom=${boundInput(0).value} top=${boundInput(1).value}`,
   );
   globalThis.fetch = realFetch;
+  unmounted();
+}
+
+// --- AM. a library change landing INSIDE an in-flight floor read ---------------------
+// refresh() drops the cached floor document, but floorsFor committed its result AFTER its
+// await: an event landing during the fetch let the continuation re-cache the document
+// served before it and mark it fresh, so every later draw took the cached short-circuit
+// and never re-read until some other event fired — the exact staleness the drop exists
+// to prevent, inside the read's own window (the same shape loadMaps' mapsGen and the
+// pack effect's whileCurrent already guard). floorGen is bumped with the drop; a read
+// whose generation moved still answers ITS seed, but never becomes the cache.
+const drawDraftZone = async () => {
+  click(qa('.zs-zones button').find((b) => b.textContent.includes(S.zoneEditor.addZone)));
+  await settle(4);
+  const canvasEl = q('canvas.zs-canvas');
+  canvasEl.getBoundingClientRect = () => ({ left: 0, top: 0, width: canvasEl.width, height: canvasEl.height, right: canvasEl.width, bottom: canvasEl.height });
+  const at = (x, y) => canvasEl.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, clientX: x, clientY: y }));
+  at(100, 100);
+  at(200, 100);
+  at(200, 200);
+  flushSync();
+  canvasEl.dispatchEvent(new dom.window.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 150, clientY: 150 }));
+  await settle(4);
+};
+
+console.log('AM. a library change landing inside the floor read does not re-cache that read');
+{
+  const realFetch = globalThis.fetch;
+  const P1 = { cell: 16, offX: 0, offY: 0, columns: [[-86, 95, [-160]]] };
+  const P2 = { cell: 16, offX: 0, offY: 0, columns: [[-86, 95, [-400]]] };
+  let payload = P1;
+  let floorReads = 0;
+  const releases = [];
+  globalThis.fetch = (url) =>
+    String(url).includes('de_mirage/meta.json')
+      ? { ok: true, json: async () => ({ transform: { pos_x: -2048, pos_y: 2048, scale: 4 }, radar: { width: 1024, height: 1024 } }) }
+      : String(url).includes('/api/elevation/')
+        ? new Promise((res) => {
+            floorReads++;
+            // The document THIS read was served, captured when the read started: the
+            // pre-invalidation document, whatever the payload says by release time.
+            const doc = payload;
+            releases.push(() => res({ ok: true, json: async () => doc }));
+          })
+        : realFetch(url);
+
+  fixtures();
+  ZONES[1] = [];
+  services.invalidate();
+  await mounted();
+  click(rowNamed('Mirage Ext'));
+  await settle(12);
+  await drawDraftZone();
+  check("the draw's floor read is held in flight", floorReads === 1 && releases.length === 1, `reads=${floorReads} held=${releases.length}`);
+  // The change lands INSIDE that read, then the payload moves on and the held read
+  // resolves with the document it was served (the pre-change one).
+  fire('spectra:library-changed');
+  await settle(4);
+  payload = P2;
+  releases.shift()();
+  await settle(8);
+  await drawDraftZone();
+  check('the second draw reads the floor document again (the held read did not re-cache)', floorReads === 2, `reads=${floorReads}`);
+  if (releases.length) releases.shift()();
+  await settle(8);
+  check(
+    'the second draw seeds from the document served after the change',
+    zoneRows().length === 2 && boundInput(0).value === '-400' && boundInput(1).value === '-335',
+    `zones=${zoneRows().length} bottom=${boundInput(0).value} top=${boundInput(1).value}`,
+  );
+  globalThis.fetch = realFetch;
+  unmounted();
+}
+
+// --- AN. a FAILED floor read is not cached as a document ----------------------------
+// fetchFloorPayload is fail-soft (null on a 404/503/500 or a network error), and floorsFor
+// used to commit that null with floorDocMap = m: the failure read as fresh, so no retry
+// until an unrelated event, and seedHeights computed floorCandidates(null) → [] → no
+// bounds, silently. Only a real document becomes the cache now.
+console.log('AN. a failed floor read is not cached as a document');
+{
+  const realFetch = globalThis.fetch;
+  let floorReads = 0;
+  globalThis.fetch = (url) =>
+    String(url).includes('de_mirage/meta.json')
+      ? { ok: true, json: async () => ({ transform: { pos_x: -2048, pos_y: 2048, scale: 4 }, radar: { width: 1024, height: 1024 } }) }
+      : String(url).includes('/api/elevation/')
+        ? new Promise((res) => {
+            floorReads++;
+            // The first read answers 503 (the endpoint has no document for the map yet);
+            // from the second read on it serves one.
+            if (floorReads === 1) res({ ok: false, status: 503, json: async () => null });
+            else res({ ok: true, json: async () => ({ cell: 16, offX: 0, offY: 0, columns: [[-86, 95, [-160]]] }) });
+          })
+        : realFetch(url);
+
+  fixtures();
+  ZONES[1] = [];
+  services.invalidate();
+  await mounted();
+  click(rowNamed('Mirage Ext'));
+  await settle(12);
+  await drawDraftZone();
+  await settle(6);
+  check('the first draw reads the failure and stays unseeded', floorReads === 1 && zoneRows().length === 1 && boundInput(0).value === '', `reads=${floorReads} bottom=${boundInput(0).value}`);
+  await drawDraftZone();
+  check('the second draw reads again (the failure was not cached as a document)', floorReads === 2, `reads=${floorReads}`);
+  await settle(6);
+  check(
+    'the second draw seeds from the document the endpoint then served',
+    zoneRows().length === 2 && boundInput(0).value === '-160' && boundInput(1).value === '-95',
+    `zones=${zoneRows().length} bottom=${boundInput(0).value} top=${boundInput(1).value}`,
+  );
+  globalThis.fetch = realFetch;
+  unmounted();
+}
+
+// --- AO. an extraction reloads the pack the pane could not load before ---------------
+// The pack effect read `map` alone, so pack and radarImg were only ever "left alone" by a
+// change: a map with no pack yet (both meta.json sources 404 — every map outside the
+// bundled ones, until extraction) stayed on the world grid with the no-radar note
+// FOREVER, even after the extraction that created the pack fired onAssetsChanged; and a
+// re-extraction that moved pos_x/pos_y/scale or the layers left this pane mapping clicks
+// through the old transform. packTick is bumped with the floor drop, so the effect re-runs
+// — one bounded meta.json read per event.
+console.log('AO. an extraction reloads the pack the pane could not load before');
+{
+  const realFetch = globalThis.fetch;
+  const prevGetContext = dom.window.HTMLCanvasElement.prototype.getContext;
+  let metaReads = 0;
+  let packed = false; // neither source has this map yet — the pre-extraction state
+  let grids = 0;
+  dom.window.HTMLCanvasElement.prototype.getContext = () =>
+    new Proxy(
+      {},
+      {
+        get: (t, k) =>
+          k in t
+            ? t[k]
+            : k === 'measureText'
+              ? () => ({ width: 0 })
+              : (...a) => {
+                  if (k === 'fillRect') grids++;
+                },
+        set: (t, k, v) => ((t[k] = v), true),
+      },
+    );
+  globalThis.fetch = (url) => {
+    const s = String(url);
+    if (s.includes('meta.json')) {
+      metaReads++;
+      return Promise.resolve(
+        packed
+          ? {
+              ok: true,
+              json: async () => ({
+                transform: { pos_x: -2048, pos_y: 2048, scale: 4 },
+                radar: { width: 1024, height: 1024 },
+                layers: [
+                  { id: 'upper', name: 'Upper', z_min: 300, z_max: 500 },
+                  { id: 'lower', name: 'Lower', z_min: -1000, z_max: -500 },
+                  { id: 'roof', name: 'Roof', z_min: 600, z_max: 800 },
+                ],
+              }),
+            }
+          : { ok: false, json: async () => null },
+      );
+    }
+    if (s.includes('/api/elevation/')) return Promise.resolve({ ok: false, json: async () => null });
+    return realFetch(url);
+  };
+  const realExtract = bindings.handlers.ExtractAll;
+  bindings.handlers.ExtractAll = () => ({ cs2Dir: '', steps: [] });
+  const noRadar = () => qa('.bld-editor p.muted').some((p) => p.textContent.trim() === S.zoneEditor.noRadar);
+
+  fixtures();
+  services.invalidate();
+  await mounted();
+  click(rowNamed('Mirage Ext'));
+  await settle(12);
+  check('with no pack the pane says so (the no-radar note)', noRadar(), JSON.stringify(qa('.bld-editor p.muted').map((p) => p.textContent.trim())));
+  check('with no pack the pane draws the world grid', grids > 0, `grid fills=${grids}`);
+  const readsBefore = metaReads;
+  packed = true; // the extraction just produced the pack for this map
+  await services.extractAll('');
+  await settle(12);
+  // One more round: the first source now ANSWERS, so the reload stops there (before the
+  // extraction both sources were tried, hence two reads).
+  check('the extraction re-read the pack (a second meta.json round)', metaReads === readsBefore + 1, `reads ${readsBefore} -> ${metaReads}`);
+  check(
+    'the pane loads the pack it could not load before (layers, no note)',
+    qa('.zs-layers button').length === 3 && !noRadar(),
+    `layers=${qa('.zs-layers button').length} note=${noRadar()}`,
+  );
+  bindings.handlers.ExtractAll = realExtract;
+  globalThis.fetch = realFetch;
+  dom.window.HTMLCanvasElement.prototype.getContext = prevGetContext;
+  unmounted();
+}
+
+// --- AP. a vertex drag converts a game-hull zone (the pane's primary workflow) -------
+// touchZone dropped planes/centroid WITHOUT storing the shown span, and it runs from
+// vertex dragging — so after a one-pixel drag of an extracted hull zone the displayed
+// Bottom/Top cleared, the save carried no z bounds, and in the band filter the zone
+// flipped from volume+centroid banding to cz === null (kept on EVERY floor layer). setBound
+// stores the span first; every edit path goes through that one helper now.
+console.log('AP. dragging a hull zone\'s corner keeps its height span');
+{
+  fixtures();
+  services.invalidate();
+  await mounted();
+  click(rowNamed('Mine'));
+  await settle(10);
+  check('the hull zone shows its span before the drag', boundInput(0).value === '100' && boundInput(1).value === '200', `bottom=${boundInput(0).value} top=${boundInput(1).value}`);
+  click(zoneRows()[0]);
+  await settle(4);
+  const canvasEl = q('canvas.zs-canvas');
+  canvasEl.getBoundingClientRect = () => ({ left: 0, top: 0, width: canvasEl.width, height: canvasEl.height, right: canvasEl.width, bottom: canvasEl.height });
+  // No pack for this map: the plain world grid (4 units per pixel, origin (-2048, 2048))
+  // puts the hull's first corner (0, 0) at canvas (512, 512).
+  const pointer = (type, x, y) => canvasEl.dispatchEvent(new dom.window.MouseEvent(type, { bubbles: true, clientX: x, clientY: y }));
+  pointer('pointerdown', 512, 512);
+  pointer('pointermove', 600, 512);
+  pointer('pointerup', 600, 512);
+  await settle(4);
+  check('Bottom and Top keep the hull span after the drag', boundInput(0).value === '100' && boundInput(1).value === '200', `bottom=${boundInput(0).value} top=${boundInput(1).value}`);
+  const saveButton = () => qa('.bld-actions .btn.primary')[0];
+  check('the drag made the set dirty', !!saveButton() && !saveButton().disabled, `save=${!!saveButton()} disabled=${saveButton()?.disabled}`);
+  click(saveButton());
+  await settle(12);
+  const saved = saveCalls[saveCalls.length - 1];
+  check(
+    'the save carries zMin 100, zMax 200 with the hull dropped, and the moved corner',
+    !!saved &&
+      saved.zones[0].zMin === 100 &&
+      saved.zones[0].zMax === 200 &&
+      !saved.zones[0].planes &&
+      !saved.zones[0].centroid &&
+      saved.zones[0].polygon[0][0] === 352,
+    JSON.stringify(saved && saved.zones[0]),
+  );
+  unmounted();
+}
+
+// --- AQ. a Corner delete converts a game-hull zone too -------------------------------
+// The second edit path touchZone runs from (deleteCorner), with the same rule: the first
+// edit stores the span and drops the hull. The Corner button itself had no harness
+// coverage at all — the pick that arms it (a pointerdown on a vertex) and the delete are
+// both pinned here.
+console.log('AQ. deleting a corner keeps the hull zone\'s height span');
+{
+  fixtures();
+  services.invalidate();
+  await mounted();
+  click(rowNamed('Mine'));
+  await settle(10);
+  click(zoneRows()[0]);
+  await settle(4);
+  const canvasEl = q('canvas.zs-canvas');
+  canvasEl.getBoundingClientRect = () => ({ left: 0, top: 0, width: canvasEl.width, height: canvasEl.height, right: canvasEl.width, bottom: canvasEl.height });
+  const pointer = (type, x, y) => canvasEl.dispatchEvent(new dom.window.MouseEvent(type, { bubbles: true, clientX: x, clientY: y }));
+  // Pick the corner without moving it: vIndex arms the Corner button, the pointerup
+  // releases the drag.
+  pointer('pointerdown', 512, 512);
+  pointer('pointerup', 512, 512);
+  await settle(4);
+  const cornerBtn = qa('.zs-row-actions button').find((b) => b.textContent.includes(S.zoneEditor.cornerButton));
+  check('the picked corner arms the Corner delete', !!cornerBtn && !cornerBtn.disabled, cornerBtn ? `disabled=${cornerBtn.disabled}` : 'absent');
+  click(cornerBtn);
+  await settle(4);
+  check(
+    'the corner is gone (four corners become three)',
+    zoneRows()[0]?.querySelector('.bld-row-sub')?.textContent.trim() === S.fill(S.zoneEditor.cornerCount, { n: 3 }),
+    zoneRows()[0]?.querySelector('.bld-row-sub')?.textContent.trim(),
+  );
+  check('Bottom and Top keep the hull span after the Corner delete', boundInput(0).value === '100' && boundInput(1).value === '200', `bottom=${boundInput(0).value} top=${boundInput(1).value}`);
+  const saveButton = () => qa('.bld-actions .btn.primary')[0];
+  click(saveButton());
+  await settle(12);
+  const saved = saveCalls[saveCalls.length - 1];
+  check(
+    'the save carries zMin 100, zMax 200 with the hull dropped and three corners',
+    !!saved && saved.zones[0].zMin === 100 && saved.zones[0].zMax === 200 && !saved.zones[0].planes && saved.zones[0].polygon.length === 3,
+    JSON.stringify(saved && saved.zones[0]),
+  );
+  unmounted();
+}
+
+// --- AR. the read-only guards and the Zone delete ------------------------------------
+// Neither the vertex drag nor either delete button had any harness coverage: no
+// pointerdown/move/up dispatch and no corner/zone button click existed in the driver, so
+// onCanvasDown's `!readOnly` (drag) guard, onCanvasMove's, removeZone and the two buttons
+// were all unpinned.
+console.log('AR. the read-only editing guards and the Zone delete');
+{
+  fixtures();
+  services.invalidate();
+  await mounted();
+  click(rowNamed('Plugged'));
+  await settle(10);
+  check('a read-only set offers no Zone or Corner buttons', qa('.zs-row-actions button').length === 0, `buttons=${qa('.zs-row-actions button').length}`);
+  click(zoneRows()[0]);
+  await settle(4);
+  const copyBtn = () => editorButtonNamed('Copy');
+  check('the read-only set starts clean (Copy armed)', !!copyBtn() && !copyBtn().disabled, `copy=${!!copyBtn()} disabled=${copyBtn()?.disabled}`);
+  const canvasEl = q('canvas.zs-canvas');
+  canvasEl.getBoundingClientRect = () => ({ left: 0, top: 0, width: canvasEl.width, height: canvasEl.height, right: canvasEl.width, bottom: canvasEl.height });
+  const pointer = (type, x, y) => canvasEl.dispatchEvent(new dom.window.MouseEvent(type, { bubbles: true, clientX: x, clientY: y }));
+  pointer('pointerdown', 512, 512);
+  pointer('pointermove', 600, 512);
+  pointer('pointerup', 600, 512);
+  await settle(4);
+  check('a vertex drag on a read-only set changes nothing (Copy still armed)', !!copyBtn() && !copyBtn().disabled, `disabled=${copyBtn()?.disabled}`);
+  unmounted();
+
+  // The Zone delete on an editable set: offered, disabled with no selection, armed by one.
+  fixtures();
+  services.invalidate();
+  await mounted();
+  click(rowNamed('Dust Ext'));
+  await settle(10);
+  const zoneDelBtn = () => qa('.zs-row-actions button').find((b) => b.textContent.includes(S.zoneEditor.zoneButton));
+  check('the Zone delete is offered on an editable set', !!zoneDelBtn(), zoneDelBtn() ? 'present' : 'absent');
+  const pickCanvas = q('canvas.zs-canvas');
+  pickCanvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: pickCanvas.width, height: pickCanvas.height, right: pickCanvas.width, bottom: pickCanvas.height });
+  // A pointerdown on empty ground (world (-500, -500) under the plain grid) picks nothing
+  // and clears the selection.
+  pickCanvas.dispatchEvent(new dom.window.MouseEvent('pointerdown', { bubbles: true, clientX: 387, clientY: 637 }));
+  pickCanvas.dispatchEvent(new dom.window.MouseEvent('pointerup', { bubbles: true, clientX: 387, clientY: 637 }));
+  await settle(4);
+  check('with no selection the Zone delete is disabled', !!zoneDelBtn() && zoneDelBtn().disabled, zoneDelBtn() ? `disabled=${zoneDelBtn().disabled}` : 'absent');
+  click(zoneRows()[0]);
+  await settle(4);
+  check('a selection arms the Zone delete', !!zoneDelBtn() && !zoneDelBtn().disabled, `disabled=${zoneDelBtn()?.disabled}`);
+  click(zoneDelBtn());
+  await settle(4);
+  check('the Zone delete removes the zone', zoneRows().length === 1, `zones=${zoneRows().length}`);
+  unmounted();
+}
+
+// --- AS. a new set picks its map, and its first save locks it -------------------------
+// The owner's rule ("only an unsaved zone set should be allowed to switch maps; once
+// it's saved, it's that map forever") collapses mapEditable to a NEW-set rule: the picker
+// is offered while the set has no id, and the first save ends that for good — a saved set
+// keeps its map even with no zones (AH), while the two geometry locks a new set still
+// carries (a committed zone, an open draft) are unchanged.
+console.log('AS. a new set picks its map, and its first save locks it');
+{
+  fixtures();
+  services.invalidate();
+  await mounted();
+  click(qa('.bld-list button').find((b) => b.textContent.trim().includes(S.zoneEditor.newSet)));
+  await settle(10);
+  const sel = () => q('.zs-map-ctl');
+  check('a new set offers an enabled map picker', !!sel() && sel().disabled === false, `sel=${!!sel()} disabled=${sel()?.disabled}`);
+  // The control: before the first save the map is still the user's to choose.
+  sel().value = 'de_dust2';
+  sel().dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  flushSync();
+  await settle(4);
+  check('a new set changes its map before its first save', sel()?.value === 'de_dust2', `select=${sel()?.value}`);
+  // Save it with only a name: it is a STORED set now, so its map is fixed. (The old
+  // formula kept the picker enabled here — zones.length is still 0.)
+  await setText(q('.zs-head-fields input'), 'Map locked set');
+  click(qa('.bld-actions .btn.primary')[0]);
+  await settle(12);
+  check(
+    'the first save stores the new set on the picked map',
+    saveCalls.length === 1 && saveCalls[0].map === 'de_dust2' && !!SETS.find((s) => s.name === 'Map locked set'),
+    JSON.stringify(saveCalls.map((c) => ({ id: c.id, map: c.map }))),
+  );
+  check('after its first save the set keeps its map picker disabled', sel()?.disabled === true, `disabled=${sel()?.disabled}`);
+  // Drawing and saving on the stored set: the same map, no move possible.
+  await drawDraftZone();
+  check('the saved set still draws its zone', zoneRows().length === 1, `zones=${zoneRows().length}`);
+  click(qa('.bld-actions .btn.primary')[0]);
+  await settle(12);
+  check(
+    'the save carrying the zone keeps the set\'s own map',
+    saveCalls.length === 2 && saveCalls[1].map === 'de_dust2' && saveCalls[1].zones.length === 1,
+    JSON.stringify(saveCalls.map((c) => ({ map: c.map, zones: c.zones.length }))),
+  );
+  unmounted();
+}
+
+// --- AT. a new set always holds a map (there is nothing to save without one) ----------
+// The owner's rule "a new set shouldn't be able to be saved if it doesn't have a map
+// selected" is satisfied BY CONSTRUCTION, so there is no validation branch to add:
+// startNew refuses to open a set without one (`if (!m) return`, and New itself is
+// disabled when the library offers no map), mapPick is only ever set to a name taken from
+// mapOptions, and the select's options ARE mapOptions — there is no empty or placeholder
+// option a user could pick. These checks pin that construction instead of a dead guard.
+console.log('AT. a new set always holds a map to save');
+{
+  fixtures();
+  services.invalidate();
+  await mounted();
+  click(qa('.bld-list button').find((b) => b.textContent.trim().includes(S.zoneEditor.newSet)));
+  await settle(10);
+  const sel = q('.zs-map-ctl');
+  const values = sel ? [...sel.options].map((o) => o.value) : [];
+  check('a new set opens with a map already selected', !!sel && sel.value !== '' && values.includes(sel.value), `value=${JSON.stringify(sel?.value)} options=${JSON.stringify(values)}`);
+  check('the picker offers no empty choice', values.length > 0 && values.every((v) => v !== ''), JSON.stringify(values));
+  // The value stays a map across a change too: whatever is picked is one of the options.
+  sel.value = values[values.length - 1];
+  sel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  flushSync();
+  await settle(4);
+  const after = q('.zs-map-ctl');
+  check(
+    'after a change the picker still holds one of the map options',
+    !!after && after.value !== '' && [...after.options].some((o) => o.value === after.value),
+    `value=${JSON.stringify(after?.value)}`,
+  );
+  unmounted();
+}
+
+// --- AU. a drag in flight dies with the document it started on ------------------------
+// adopt (an external rewrite re-opening a clean pane) and clearEditing replace the pane's
+// zones while a pointer can still be down: the stale {zone, vertex} would then move a
+// corner of whatever zone sits at that index in the NEW document — or throw, when the new
+// document has none. The control keeps the guard honest: a drag started AFTER the
+// adoption still moves its corner (so check 2 cannot pass by dragging being broken).
+console.log('AU. an adopted document drops the drag that started on the old one');
+{
+  fixtures();
+  services.invalidate();
+  await mounted();
+  click(rowNamed('Dust Ext')); // two zones: Left at (0,0), Right at (200,0)
+  await settle(10);
+  click(zoneRows()[0]);
+  await settle(4);
+  const canvasEl = q('canvas.zs-canvas');
+  canvasEl.getBoundingClientRect = () => ({ left: 0, top: 0, width: canvasEl.width, height: canvasEl.height, right: canvasEl.width, bottom: canvasEl.height });
+  const pointer = (type, x, y) => canvasEl.dispatchEvent(new dom.window.MouseEvent(type, { bubbles: true, clientX: x, clientY: y }));
+  // Press on Left's corner (world (0,0) is canvas (512,512) under the plain grid) and
+  // hold: the drag is open, nothing has moved, so the pane is still CLEAN — which is
+  // exactly when an external rewrite is re-opened into it (syncOpenSet).
+  pointer('pointerdown', 512, 512);
+  services.invalidate(); // the open set re-reads its own fixtures through the cache
+  const rewrite = announceWrite(() => {
+    ZONES[3] = [{ name: 'Rewritten', label: 'Rewritten', polygon: square(400, 0), zMin: null, zMax: null }];
+  });
+  rewrite();
+  await settle(12);
+  check(
+    'the external rewrite was adopted while the pointer was down',
+    zoneRows().length === 1 && zoneRows()[0]?.textContent.includes('Rewritten'),
+    JSON.stringify(zoneRows().map((r) => r.textContent.trim())),
+  );
+  // The pointer now moves: with the stale drag alive this would rewrite the adopted
+  // zone's corner and make the pane dirty; with it dropped nothing changes.
+  pointer('pointermove', 700, 512);
+  pointer('pointerup', 700, 512);
+  await settle(4);
+  const saveButton = () => qa('.bld-actions .btn.primary')[0];
+  check('the old drag moves nothing in the adopted document', !!saveButton() && saveButton().disabled, `save=${!!saveButton()} disabled=${saveButton()?.disabled}`);
+  // Control: a drag STARTED on the adopted document still edits it.
+  pointer('pointerdown', 612, 512); // the adopted zone's first corner (world (400,0))
+  pointer('pointermove', 700, 512);
+  pointer('pointerup', 700, 512);
+  await settle(4);
+  check('a fresh drag still edits the adopted document', !!saveButton() && !saveButton().disabled, `disabled=${saveButton()?.disabled}`);
   unmounted();
 }
 

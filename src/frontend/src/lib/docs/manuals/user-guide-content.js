@@ -833,6 +833,7 @@ and they are read-only. The row with the **in use** chip is the set the map uses
 have changed.
 
 **New** opens an unsaved set of your own in the right panel, with the map picked in its header. Pick the map before you draw.
+A saved set keeps that map for good — even after you delete all of its zones — so to draw zones on another map, make a new set.
 
 **The right panel** has the set's name and map at its top, and the button at the top right expands it to the full window, with Escape
 collapsing it. The radar fills the left of the panel. On multi-floor maps, buttons above the radar pick the layer, and the radar and
