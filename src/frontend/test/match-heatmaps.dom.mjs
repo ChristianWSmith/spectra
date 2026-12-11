@@ -138,7 +138,7 @@ export const getActiveZoneSet = (map) => { rec('getActiveZoneSet', [map]); if (g
 export const getHeatmap = (id, kind, filter) => { rec('getHeatmap', [id, kind, filter]); return Promise.resolve(d().grid); };
 export const getHeatmapKD = (id, filter) => { rec('getHeatmapKD', [id, filter]); return Promise.resolve(d().grid); };
 export const errText = (e) => (e == null ? 'unknown error' : String((e && e.message) || e));
-// onEvent is a real registry: activezones.js subscribes to spectra:zone-sets-changed at
+// onEvent is a real registry: activezones.svelte.js subscribes to spectra:zone-sets-changed at
 // module load, and the driver fires the event through globalThis.__ev.
 globalThis.__ev = globalThis.__ev || {};
 export const onEvent = (name, cb) => {

@@ -59,7 +59,7 @@ func TestZoneServiceSaveRefusesMalformedHull(t *testing.T) {
 
 // TestZoneSetWritesAnnounceTheChange pins THE spectra:zone-sets-changed announcement every
 // zone-set writer shares (the service wrappers here, the extraction run in mappackservice.go and
-// the plugin ops in platformservice.go): the wire name services.js and activezones.js listen for,
+// the plugin ops in platformservice.go): the wire name services.js and activezones.svelte.js listen for,
 // exactly one emission per successful write and none for a refused one, the write already
 // COMMITTED when the callback runs (a listener re-reads, so it must never observe the pre-write
 // state), and a service built without the emit seam — the handle-less package tests — never

@@ -164,6 +164,28 @@ bindings.handlers.CopyZoneSet = (id, name) => {
   return { ...created, zones: ZONES[created.id] };
 };
 
+// Every write that reaches Go is announced as spectra:zone-sets-changed once its transaction
+// commits (zoneservice.go) — the harness's write stubs announce the same way, asynchronously,
+// the way the bridge delivers the event to the webview (the call returns first, the event
+// lands after). The editor's list refreshes through that event alone; a stub that stayed
+// silent would let a removed direct refresh pass as working.
+const { fire } = await import('./stubs/wails-runtime.mjs');
+const announceWrite = (handler) => (...args) => {
+  const out = handler ? handler(...args) : null;
+  setTimeout(() => fire('spectra:zone-sets-changed', {}), 0);
+  return out;
+};
+for (const method of [
+  'SaveZoneSet',
+  'SetActiveZoneSet',
+  'ClearActiveZoneSet',
+  'RestoreZoneSet',
+  'DeleteZoneSet',
+  'CopyZoneSet',
+]) {
+  bindings.handlers[method] = announceWrite(bindings.handlers[method]);
+}
+
 function fixtures() {
   SETS = [
     { id: 1, name: 'Mirage Ext', map: 'de_mirage', origin: 'extracted', pluginId: '', edited: false, active: false },
@@ -651,11 +673,32 @@ console.log('Q. an editor write announces exactly once (the event, not a second 
   check('the save button is enabled once the set is edited', !!saveBtn && !saveBtn.disabled);
   click(saveBtn);
   await settle(12);
-  await announceZoneSetsChanged();
-  await settle(12);
+  // The save's own announcement is the stub's (announceWrite above): the write announces once,
+  // the way zoneservice.go does — no manual fire here, which would be a second delivery.
   check('one subscriber delivery per save (the direct notify is gone)', deliveries === before + 1,
     `${before} -> ${deliveries}`);
   off();
+  unmounted();
+}
+
+// --- R. one list read per write -----------------------------------------------------
+// Go's announcement is the route for the list refresh (the editor's direct refresh after a
+// write is gone): a save must reach ListZoneSets exactly once. Every other check here only
+// asks for `>`, which a duplicate read cannot fail — only an exact count can.
+console.log('R. a save refreshes the set list exactly once');
+{
+  fixtures();
+  await mounted();
+  const before = listReads;
+  click(rowNamed('Mine'));
+  await settle(10);
+  await setText(q('.zs-head-fields input'), 'Once');
+  const saveBtn = qa('.bld-editor button').find((b) => b.textContent.trim() === 'Save');
+  check('the save button is enabled once the set is edited', !!saveBtn && !saveBtn.disabled);
+  click(saveBtn);
+  await settle(12);
+  check('one ListZoneSets read across the save (the announcement is the only route)',
+    listReads === before + 1, `reads ${before} -> ${listReads}`);
   unmounted();
 }
 
