@@ -542,6 +542,19 @@ type recomputeRunner struct {
 	// cycle). nil ⇒ unbudgeted no-op (package tests). Adopted before
 	// the first submit (useBudget), beside useComputeLock.
 	budget *budget.Budget
+	// admit/admitCond bound how many of this runner's runs may be waiting
+	// for or holding a machine work token at once — the ADMISSION BOUND
+	// (enterTokenWait): a bulk batch spawns one goroutine per behind match,
+	// and the budget's wait queue is strictly FIFO, so an unbounded spawn
+	// parks one waiter per match ahead of every later acquirer (the
+	// importer's first job, an asset map job, floorlearn) and nothing else
+	// can start until the batch drains. With the bound, the batch parks at
+	// most budget.Size waiters, so a later acquirer is granted within
+	// Size+1 token releases instead of one-per-match. Protected by mu;
+	// admitCond is created with the budget (useBudget) and Wait releases mu
+	// like any condition variable.
+	admit     int
+	admitCond *sync.Cond
 	// followUpRunning/followUpPending coordinate the ONE follow-up
 	// coordinator (the pattern the old sweep scheduler used): a kick
 	// while one runs sets the pending flag instead, and the coordinator
@@ -591,6 +604,45 @@ func (r *recomputeRunner) useBudget(b *budget.Budget) {
 	defer r.mu.Unlock()
 	if r.budget == nil {
 		r.budget = b
+		r.admitCond = sync.NewCond(&r.mu)
+	}
+}
+
+// enterTokenWait is the ADMISSION BOUND (see recomputeRunner.admit): it
+// blocks until this runner has fewer than budget.Size runs waiting for or
+// holding a machine work token, then counts this one, and returns the
+// matching leave. A nil budget (package tests) admits immediately.
+//
+// The bound is read fresh on every wait, so lowering the parallel-work
+// setting tightens it at once; it is clamped to at least one, because a
+// bound of zero would strand the batch forever. The wait is on this
+// runner's OWN condition (mu is released while waiting), never in the
+// budget's FIFO — that queue is what a later acquirer would otherwise be
+// parked behind — and the order is admit → token → slot, the same
+// token-before-lock order every other holder follows, so the bound cannot
+// introduce a cycle.
+func (r *recomputeRunner) enterTokenWait(b *budget.Budget) func() {
+	if b == nil {
+		return func() {}
+	}
+	r.mu.Lock()
+	if r.admitCond == nil {
+		r.admitCond = sync.NewCond(&r.mu)
+	}
+	limit := b.Size()
+	if limit < 1 {
+		limit = 1
+	}
+	for r.admit >= limit {
+		r.admitCond.Wait()
+	}
+	r.admit++
+	r.mu.Unlock()
+	return func() {
+		r.mu.Lock()
+		r.admit--
+		r.admitCond.Broadcast()
+		r.mu.Unlock()
 	}
 }
 
@@ -685,6 +737,14 @@ func (r *recomputeRunner) spawn(matchID int64, emit func(name string, payload an
 		r.mu.Lock()
 		b := r.budget
 		r.mu.Unlock()
+		// The ADMISSION BOUND comes first: at most budget.Size of this
+		// runner's runs may sit in the token wait at once, so a bulk
+		// batch can never park more than Size waiters in the shared FIFO
+		// ahead of a later acquirer (the importer's first job, an asset
+		// job, floorlearn). It releases after b.Release below (LIFO), so
+		// the bound covers holding the token too.
+		leave := r.enterTokenWait(b)
+		defer leave()
 		b.Acquire()
 		defer b.Release() // runs after slot.Unlock below (LIFO)
 		slot := r.gate()  // one run at a time — see the serialization rationale
