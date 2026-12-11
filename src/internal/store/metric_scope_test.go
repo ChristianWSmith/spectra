@@ -511,6 +511,145 @@ func TestCareerRebuildInvalidatesOnlyChangedPlayers(t *testing.T) {
 
 func ptrFloat(v float64) *float64 { return &v }
 
+// storedStamps reads a metric's stored metric_version for every round of one
+// match (match 0 = the career/map/library bucket's scope_round 0 rows), from
+// BOTH stores: the mark stamps values and run records alike.
+func storedStamps(t *testing.T, s *Store, metricID, matchID int64) (values, runs map[int]int) {
+	t.Helper()
+	read := func(table string) map[int]int {
+		t.Helper()
+		out := map[int]int{}
+		rows, err := s.db.Query(`SELECT scope_round, metric_version FROM `+table+` WHERE metric_id = ? AND match_id = ?`, metricID, matchID)
+		if err != nil {
+			t.Fatalf("read %s: %v", table, err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var r, v int
+			if err := rows.Scan(&r, &v); err != nil {
+				t.Fatalf("scan %s: %v", table, err)
+			}
+			out[r] = v
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatalf("scan %s: %v", table, err)
+		}
+		return out
+	}
+	return read("metric_values"), read("metric_runs")
+}
+
+// rawRoundExpr is the round-grain fixture statement: it binds :match_id and
+// :round, so its reference shape is the round shape.
+const rawRoundExpr = "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM rounds WHERE match_id = :match_id AND number = :round"
+
+// (f) A change that names ONE round marks only that round's rows of a
+// round-bound dependent: the dependent's other rounds of the same match keep
+// their fresh stamps, in both stores. A change that names no round (the
+// ordinary match-unit write) still marks every round of the match. The stamps
+// are read straight from metric_values / metric_runs — the mark itself, not
+// the read that hides a behind row.
+func TestRoundUnitChangeLeavesOtherRoundsFresh(t *testing.T) {
+	s := mustOpenMemory(t)
+	cfg, err := s.GetConfig()
+	if err != nil {
+		t.Fatalf("GetConfig: %v", err)
+	}
+	live := cfg.RuleVersion
+	m1 := seedReadyMatch(t, s, "scope-round")
+	x := touchedMetric(t, s, "round_source", "match", rawMatchExpr, []string{"events"})
+	d := touchedMetric(t, s, "round_dependent", "match", rawRoundExpr, []string{"events"}, "round_source")
+	xv, dv := currentVersion(t, s, x.ID), currentVersion(t, s, d.ID)
+
+	row := []RawMetricRow{{SubjectKey: "", Dim: "", Value: ptrFloat(1)}}
+	for r := 1; r <= 3; r++ {
+		if err := s.ReplaceRawMetricValues(d.ID, dv, live, RawScope{MatchID: m1, Round: r}, row); err != nil {
+			t.Fatalf("dependent round %d run: %v", r, err)
+		}
+	}
+
+	// The source's data changes for round 2 only.
+	if err := s.ReplaceRawMetricValues(x.ID, xv, live, RawScope{MatchID: m1, Round: 2}, row); err != nil {
+		t.Fatalf("source round-2 change: %v", err)
+	}
+	values, runs := storedStamps(t, s, d.ID, m1)
+	for _, r := range []int{1, 2, 3} {
+		want := dv
+		if r == 2 {
+			want = 0
+		}
+		if values[r] != want {
+			t.Errorf("round %d value stamp = %d, want %d (a round-2 change marks round 2 only)", r, values[r], want)
+		}
+		if runs[r] != want {
+			t.Errorf("round %d run stamp = %d, want %d (a round-2 change marks round 2 only)", r, runs[r], want)
+		}
+	}
+
+	// A change that names no round is the match-unit write: every round of
+	// the match goes behind.
+	if err := s.ReplaceRawMetricValues(x.ID, xv, live, RawScope{MatchID: m1}, row); err != nil {
+		t.Fatalf("source match change: %v", err)
+	}
+	values, runs = storedStamps(t, s, d.ID, m1)
+	for _, r := range []int{1, 2, 3} {
+		if values[r] != 0 || runs[r] != 0 {
+			t.Errorf("round %d after the match-unit change = value %d / run %d, want both stamped 0", r, values[r], runs[r])
+		}
+	}
+}
+
+// (g) A change that names one round carries the ROUND unit shape only
+// (changeUnitShapes narrows {MatchID, Round} to {Round}), so it does not
+// reach a map-bound dependent — the map's pool of matches did not move with
+// one round. The same source's match-unit change DOES reach it (the match is
+// in the map's pool), and that contrast is what pins the narrowing: a
+// fall-back to {Match} for a round change would mark the map unit below and
+// fail the first assertion.
+func TestRoundUnitChangeDoesNotReachMapDependent(t *testing.T) {
+	s := mustOpenMemory(t)
+	cfg, err := s.GetConfig()
+	if err != nil {
+		t.Fatalf("GetConfig: %v", err)
+	}
+	live := cfg.RuleVersion
+	m1 := seedReadyMatch(t, s, "scope-map-round")
+	// Name the match's map, so the match-unit change below can name the map
+	// unit precisely (a blank map would fall through to the whole bump).
+	if _, err := s.db.Exec(`UPDATE matches SET map = 'de_scope' WHERE id = ?`, m1); err != nil {
+		t.Fatalf("set the match's map: %v", err)
+	}
+	x := touchedMetric(t, s, "map_pool_source", "match", rawMatchExpr, []string{"events"})
+	dm := touchedMetric(t, s, "map_pool_dependent", "match",
+		"SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM matches WHERE status = 'ready' AND map = :map_name",
+		[]string{"events"}, "map_pool_source")
+	xv, dmv := currentVersion(t, s, x.ID), currentVersion(t, s, dm.ID)
+
+	row := []RawMetricRow{{SubjectKey: "", Dim: "", Value: ptrFloat(1)}}
+	if err := s.ReplaceRawMetricValues(dm.ID, dmv, live, RawScope{Map: "de_scope"}, row); err != nil {
+		t.Fatalf("map unit run: %v", err)
+	}
+	if c := coverageOf(t, s, dm.ID, live); c.Behind {
+		t.Fatalf("map dependent after its run = %+v, want fresh", c)
+	}
+
+	// The round-unit change must not move the map unit.
+	if err := s.ReplaceRawMetricValues(x.ID, xv, live, RawScope{MatchID: m1, Round: 2}, row); err != nil {
+		t.Fatalf("source round change: %v", err)
+	}
+	if c := coverageOf(t, s, dm.ID, live); c.Behind {
+		t.Errorf("map dependent after a ROUND-unit change = %+v, want fresh (a round change carries no map)", c)
+	}
+
+	// The match-unit change reaches it: the match names its map.
+	if err := s.ReplaceRawMetricValues(x.ID, xv, live, RawScope{MatchID: m1}, row); err != nil {
+		t.Fatalf("source match change: %v", err)
+	}
+	if c := coverageOf(t, s, dm.ID, live); !c.Behind {
+		t.Errorf("map dependent after a MATCH-unit change = %+v, want behind", c)
+	}
+}
+
 // currentVersion reads a metric's version as the store holds it now.
 func currentVersion(t *testing.T, s *Store, id int64) int {
 	t.Helper()

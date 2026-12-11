@@ -321,3 +321,133 @@ func TestMatchStatusRewriteMarksMatchUnitBehind(t *testing.T) {
 		t.Fatalf("after the status write = %+v, want behind", c)
 	}
 }
+
+// A metric that reads one of the encounter tables goes behind when
+// SaveEncounterWindows rewrites them, with NO SaveExtracted before it: the
+// import pipeline runs the two back to back (SaveExtracted already marked
+// matchDataTables, these three included), so the rewrite's own mark is what a
+// reordered pipeline or a second caller depends on. The mark is table-granular
+// — a match-bound metric reading an untouched table keeps its fresh rows.
+func TestEncounterRewriteMarksEncounterReadersBehind(t *testing.T) {
+	s := mustOpenMemory(t)
+	cfg, err := s.GetConfig()
+	if err != nil {
+		t.Fatalf("GetConfig: %v", err)
+	}
+	live := cfg.RuleVersion
+	m1 := seedReadyMatch(t, s, "enc-rewrite")
+	enc := createRaw(t, s, "encounter_engagements",
+		"SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM encounters WHERE match_id = :match_id",
+		[]string{"encounters"})
+	other := createRaw(t, s, "encounter_rewrite_unrelated", matchRawSQL, []string{"events"})
+	for _, m := range []models.MetricRow{enc, other} {
+		if err := s.ReplaceRawMetricValues(m.ID, m.Version, live, RawScope{MatchID: m1}, nil); err != nil {
+			t.Fatalf("ReplaceRawMetricValues(%s): %v", m.Name, err)
+		}
+	}
+	if c := coverageOf(t, s, enc.ID, live); c.Behind {
+		t.Fatalf("encounter metric before the rewrite = %+v, want fresh", c)
+	}
+	if err := s.SaveEncounterWindows(m1, []models.EncounterWindow{{
+		Round: 1, P1: "100", P2: "200", StartTick: 1, EndTick: 60,
+		Encounters: []models.Encounter{{Shooter: "100", Enemy: "200", StartTick: 1, EndTick: 60, SeedTick: 1}},
+	}}); err != nil {
+		t.Fatalf("SaveEncounterWindows: %v", err)
+	}
+	if c := coverageOf(t, s, enc.ID, live); !c.Behind {
+		t.Errorf("encounter metric after the rewrite = %+v, want behind", c)
+	}
+	if c := coverageOf(t, s, other.ID, live); c.Behind {
+		t.Errorf("unrelated events metric after the rewrite = %+v, want fresh", c)
+	}
+}
+
+// A row created with matches.map = ” cannot name any map's unit, so the mark
+// falls through to the WHOLE bump: every map-shaped reader's version moves
+// and all of its rows read behind. The breadth is accepted on purpose
+// (invalidateDependent's "deliberate maximum-work-for-safety"): the create
+// changes no NAMED map's data, but it cannot be narrowed safely — the row
+// joins the ” map bucket immediately (a metric bound to :map_name over an
+// empty map name counts it), the same mark is what reaches a map metric's
+// dependents, and a map's pool can only be proven untouched by enumerating it
+// on every create. Over-marking costs a recompute; a skipped mark would serve
+// a stale map number as fresh.
+func TestMatchRowCreateWholeBumpsMapShapedMetrics(t *testing.T) {
+	s := mustOpenMemory(t)
+	cfg, err := s.GetConfig()
+	if err != nil {
+		t.Fatalf("GetConfig: %v", err)
+	}
+	live := cfg.RuleVersion
+	// A ready match on the map, so the map metric has exactly one unit to
+	// judge freshness by before and after the create.
+	seed := seedReadyMatch(t, s, "map-create-pool")
+	if _, err := s.db.Exec(`UPDATE matches SET map = 'de_pin' WHERE id = ?`, seed); err != nil {
+		t.Fatalf("set the match's map: %v", err)
+	}
+	m := createRaw(t, s, "map_ready_count",
+		"SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM matches WHERE status = 'ready' AND map = :map_name",
+		[]string{"matches"})
+	before := currentVersion(t, s, m.ID)
+	row := []RawMetricRow{{SubjectKey: "", Dim: "", Value: ptrFloat(1)}}
+	if err := s.ReplaceRawMetricValues(m.ID, before, live, RawScope{Map: "de_pin"}, row); err != nil {
+		t.Fatalf("ReplaceRawMetricValues: %v", err)
+	}
+	if c := coverageOf(t, s, m.ID, live); c.Behind {
+		t.Fatalf("map metric before the create = %+v, want fresh", c)
+	}
+	if _, err := s.CreateMatchRow("/d/map-create.dem", "map-create", 1); err != nil {
+		t.Fatalf("CreateMatchRow: %v", err)
+	}
+	after := currentVersion(t, s, m.ID)
+	if after != before+1 {
+		t.Errorf("map metric version %d -> %d, want a whole bump (+1): a create with no map must still mark every map-shaped reader", before, after)
+	}
+	// The stored map rows keep their old stamp, so the map's unit reads
+	// behind at the new version (the whole bump, not a per-unit mark).
+	values, _ := storedStamps(t, s, m.ID, 0)
+	if v, ok := values[0]; !ok || v >= after {
+		t.Errorf("map unit stamp = %d (present %v), want the pre-create version %d < %d", v, ok, before, after)
+	}
+	if c := coverageOf(t, s, m.ID, live); !c.Behind {
+		t.Errorf("map metric after the create = %+v, want behind", c)
+	}
+}
+
+// An analyze stamps matches.analyzed_rule_version (SetMatchRuleVersion, the
+// ONE writer of the column) — a write to the matches header, so every metric
+// whose touched set holds matches goes behind for the match. The mark is
+// table-granular: a match-bound metric reading another table keeps its fresh
+// rows. A metric reading score_ct does not move when the stamp lands, and the
+// table-granular rule still sanctions the mark (matches is its table).
+func TestAnalysisStampMarksMatchesReadersBehind(t *testing.T) {
+	s := mustOpenMemory(t)
+	cfg, err := s.GetConfig()
+	if err != nil {
+		t.Fatalf("GetConfig: %v", err)
+	}
+	live := cfg.RuleVersion
+	m1 := seedReadyMatch(t, s, "rule-stamp")
+	score := createRaw(t, s, "stamp_match_score",
+		"SELECT '' AS subject_key, '' AS dim, score_ct AS value FROM matches WHERE id = :match_id",
+		[]string{"matches"})
+	other := createRaw(t, s, "stamp_unrelated_events", matchRawSQL, []string{"events"})
+	for _, m := range []models.MetricRow{score, other} {
+		if err := s.ReplaceRawMetricValues(m.ID, m.Version, live, RawScope{MatchID: m1}, nil); err != nil {
+			t.Fatalf("ReplaceRawMetricValues(%s): %v", m.Name, err)
+		}
+	}
+	if c := coverageOf(t, s, score.ID, live); c.Behind {
+		t.Fatalf("header metric before the stamp = %+v, want fresh", c)
+	}
+	// The analyze's own stamp: same generation, still a header write.
+	if err := s.SetMatchRuleVersion(m1, live); err != nil {
+		t.Fatalf("SetMatchRuleVersion: %v", err)
+	}
+	if c := coverageOf(t, s, score.ID, live); !c.Behind {
+		t.Errorf("header metric after the analysis stamp = %+v, want behind", c)
+	}
+	if c := coverageOf(t, s, other.ID, live); c.Behind {
+		t.Errorf("events metric after the analysis stamp = %+v, want fresh", c)
+	}
+}
