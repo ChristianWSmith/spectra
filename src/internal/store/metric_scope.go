@@ -116,11 +116,14 @@ func affectedRuleTables(oldCfg, curCfg models.AnalysisConfig, oldLoadouts, curLo
 // changeScope is the unit a dependency's data changed for. Whole means every
 // unit (a library-wide change); otherwise MatchID, SteamID and/or MapName name
 // the changed match, player and map (zero / empty means that key did not
-// change). A map-bound dependent is marked by MapName, or, when the change
-// carries only a match, by that match's map (looked up in the transaction).
+// change), and Round, set with MatchID, narrows the change to that one round
+// (a round-unit run). A map-bound dependent is marked by MapName, or, when
+// the change carries only a match, by that match's map (looked up in the
+// transaction).
 type changeScope struct {
 	Whole   bool
 	MatchID int64
+	Round   int
 	SteamID string
 	MapName string
 }
@@ -129,6 +132,10 @@ type changeScope struct {
 // name, transitively) and marks behind the dependents a change to rootID's
 // data reaches. The rules, per dependent D (03-QUERIES §5):
 //
+//   - The pairing rule first (refPairReads): a D whose metric() reference
+//     cannot read the changed unit is not marked at all, whatever its binds
+//     say — the change cannot have moved its value — and the walk does not
+//     continue through it.
 //   - D with no binds is downstream of the whole change: its version bumps,
 //     so every one of its rows reads behind.
 //   - D bound to :map_name is marked for the one map the change names (its
@@ -139,7 +146,8 @@ type changeScope struct {
 //     player change, a dual-bound D for whichever of its keys the change
 //     carries. Its rows and run records for those units are stamped behind
 //     (metric_version 0 reads behind, the unstamped-row precedent), and every
-//     other unit stays fresh.
+//     other unit stays fresh. A change that names one round marks only that
+//     round's units of D.
 //   - A D the change does not reach is skipped, and so is everything only
 //     reachable through it.
 //
@@ -216,7 +224,17 @@ func dependentsOfName(tx *sql.Tx, name string) ([]dependentRow, error) {
 // invalidateDependent applies the scoped rule to one dependent and reports
 // whether the change reached it (so its own dependents are walked).
 func invalidateDependent(tx *sql.Tx, d dependentRow, sc changeScope) (bool, error) {
-	bindsMatch, bindsSteam, bindsMap := bindsOf(d.RunExpr)
+	shape := refShapeOfExpr(d.RunExpr)
+	// The pairing rule first (refPairReads): a reference that cannot read the
+	// changed unit cannot have moved this dependent's value, so nothing is
+	// marked and the walk stops here. An unclassifiable statement (the gate
+	// refused it, shapeUnknown) always reads — the conservative whole change.
+	if !changeReaches(shape, sc) {
+		return false, nil
+	}
+	bindsMatch := shape == RefShapeMatch || shape == RefShapeRound
+	bindsSteam := shape == RefShapeSteam
+	bindsMap := shape == RefShapeMap
 	if !sc.Whole && bindsMap && !bindsMatch && !bindsSteam {
 		mapName := sc.MapName
 		if mapName == "" && sc.MatchID > 0 {
@@ -231,6 +249,11 @@ func invalidateDependent(tx *sql.Tx, d dependentRow, sc changeScope) (bool, erro
 			}
 			return true, nil
 		}
+		// The change names no map and its match carries none (an unknown-map
+		// status change): falling through to the whole bump below is
+		// deliberate maximum-work-for-safety — the map unit cannot be named,
+		// so every unit of this dependent goes behind rather than risk the
+		// one that read the change staying fresh.
 	}
 	if sc.Whole || (!bindsMatch && !bindsSteam) {
 		if _, err := tx.Exec(`UPDATE metrics SET version = version + 1 WHERE id = ?`, d.ID); err != nil {
@@ -248,6 +271,14 @@ func invalidateDependent(tx *sql.Tx, d dependentRow, sc changeScope) (bool, erro
 	if matchKey {
 		valueConds, valueArgs = append(valueConds, "match_id = ?"), append(valueArgs, sc.MatchID)
 		runConds, runArgs = append(runConds, "match_id = ?"), append(runArgs, sc.MatchID)
+	}
+	if sc.Round > 0 {
+		// A round-unit change touched only that round's rows: this
+		// dependent's rows and runs for THAT round go behind, never its
+		// other rounds of the match (a broader change carries no round and
+		// keeps the match-wide marking above).
+		valueConds, valueArgs = append(valueConds, "scope_round = ?"), append(valueArgs, sc.Round)
+		runConds, runArgs = append(runConds, "scope_round = ?"), append(runArgs, sc.Round)
 	}
 	if steamKey {
 		valueConds = append(valueConds, "(subject_key = ? OR scope_steam_id = ?)")
@@ -334,26 +365,147 @@ func ScopeOfExpr(expr string) string {
 	return ScopeOfBinds(StatementBinds(expr))
 }
 
-// bindsOf reports which unit keys a metric's stored rows are keyed by:
-// byMatch for a match (or round) unit, bySteam for a player unit, byMap for a
-// map unit. Raw SQL reads its reserved binds. A statement the gate refuses
-// keeps no key, so it reads as library-wide (the conservative whole change).
-func bindsOf(expr string) (byMatch, bySteam, byMap bool) {
+// RefShape is the shape of a metric statement's reserved binds as its
+// metric('…') reference reads them under — the precedence refScopeSQL
+// applies (steam, then round, match, map, else library). RefShapeUnknown is
+// a statement the gate refuses: it keeps no key, so it reads conservatively
+// (the whole change; the pairing rule never skips it).
+type RefShape int
+
+const (
+	RefShapeUnknown RefShape = iota
+	RefShapeLibrary
+	RefShapeMatch
+	RefShapeRound
+	RefShapeSteam
+	RefShapeMap
+)
+
+// RefShapeOfBinds classifies bind markers (the gate's textual list) by the
+// reference's reading precedence. The live-scope binds (:window, :map, :side,
+// :baseline) never move the shape: a live statement reads under its steam
+// bind, a map-scoped one under :map_name.
+func RefShapeOfBinds(binds []string) RefShape {
+	used := map[string]bool{}
+	for _, b := range binds {
+		used[b] = true
+	}
+	switch {
+	case used[":steam_id"]:
+		return RefShapeSteam
+	case used[":round"]:
+		return RefShapeRound
+	case used[":match_id"]:
+		return RefShapeMatch
+	case used[":map_name"]:
+		return RefShapeMap
+	}
+	return RefShapeLibrary
+}
+
+// refShapeOfExpr is RefShapeOfBinds over a stored statement (its binds read
+// through the gate). A statement the gate refuses reports RefShapeUnknown —
+// the conservative reading that keeps no key.
+func refShapeOfExpr(expr string) RefShape {
 	st, gerr := AnalyzeMetricSQL(expr, nil)
 	if gerr != nil {
-		return false, false, false
+		return RefShapeUnknown
 	}
-	for _, b := range st.Binds {
-		switch b {
-		case ":match_id", ":round":
-			byMatch = true
-		case ":steam_id":
-			bySteam = true
-		case ":map_name":
-			byMap = true
+	return RefShapeOfBinds(st.Binds)
+}
+
+// ScopeShape is the shape a run scope reads under: the same precedence
+// refScopeSQL applies to a statement's binds, spelled over the scope's
+// values. The read gate's upstreamUnits consults it beside RefPairReads, so
+// a scope classifies the same way on both sides of the rule.
+func ScopeShape(sc RawScope) RefShape {
+	switch {
+	case sc.SteamID != "":
+		return RefShapeSteam
+	case sc.Round > 0:
+		return RefShapeRound
+	case sc.MatchID > 0:
+		return RefShapeMatch
+	case sc.Map != "":
+		return RefShapeMap
+	}
+	return RefShapeLibrary
+}
+
+// RefPairReads is THE pairing rule: whether a metric() reference reading
+// under a downstream of shape down can read rows stored for an upstream unit
+// of shape up. It is the invalidation-side spelling of refScopeSQL's read,
+// and the read gate's upstreamUnits consults it too (one rule, two
+// consumers), so the save-side cascade and the compute side can never
+// disagree about which pairings read rows. A pairing no reference can read
+// marks nothing behind. An unclassifiable side (RefShapeUnknown) always
+// reads: a statement the gate refuses keeps the conservative whole change.
+func RefPairReads(down, up RefShape) bool {
+	if down == RefShapeUnknown || up == RefShapeUnknown {
+		return true
+	}
+	switch up {
+	case RefShapeLibrary:
+		return down == RefShapeLibrary
+	case RefShapeMap:
+		return down == RefShapeMap
+	case RefShapeSteam:
+		return down == RefShapeSteam
+	case RefShapeRound:
+		return down == RefShapeRound
+	case RefShapeMatch:
+		// A match unit's rows are read by a match reference (that match's
+		// unit), a round reference (its scope_round 0 rows), a map reference
+		// (the match is in the map's pool) and a steam reference (the
+		// player's per-match rows).
+		return down == RefShapeMatch || down == RefShapeRound ||
+			down == RefShapeMap || down == RefShapeSteam
+	}
+	return true
+}
+
+// changeUnitShapes names the upstream unit shapes one changeScope's change
+// can carry: the unit whose rows the write replaced (a library-wide run is
+// the library unit, a map run the map unit, a career run the steam unit, a
+// round run that round, a match run the match unit) or, for a write-side
+// hook, the conservative union of the keys it carries. An empty result means
+// the change carries no unit information at all.
+func changeUnitShapes(sc changeScope) []RefShape {
+	if sc.Whole {
+		return []RefShape{RefShapeLibrary}
+	}
+	var out []RefShape
+	if sc.MatchID > 0 {
+		if sc.Round > 0 {
+			out = append(out, RefShapeRound)
+		} else {
+			out = append(out, RefShapeMatch)
 		}
 	}
-	return byMatch, bySteam, byMap
+	if sc.SteamID != "" {
+		out = append(out, RefShapeSteam)
+	}
+	if sc.MapName != "" {
+		out = append(out, RefShapeMap)
+	}
+	return out
+}
+
+// changeReaches reports whether a dependent of the given shape can read a
+// change of this scope: true when any unit shape the change carries is
+// readable under the pairing rule, and true when the change carries no unit
+// information (conservative — the whole change stands).
+func changeReaches(down RefShape, sc changeScope) bool {
+	shapes := changeUnitShapes(sc)
+	if len(shapes) == 0 {
+		return true
+	}
+	for _, up := range shapes {
+		if RefPairReads(down, up) {
+			return true
+		}
+	}
+	return false
 }
 
 // matchMapName is the official-or-not map name a match row carries, read
@@ -452,13 +604,13 @@ func markMatchWritesBehind(tx *sql.Tx, matchID int64, tables []string, players [
 	rows.Close()
 	for _, r := range roots {
 		d := dependentRow{ID: r.id, Name: r.name, RunExpr: r.expr}
-		byMatch, bySteam, byMap := bindsOf(r.expr)
 		scopes := []changeScope{{Whole: true}}
-		if byMap && !byMatch && !bySteam {
+		switch refShapeOfExpr(r.expr) {
+		case RefShapeMap:
 			// A map-bound root's unit is the match's map: the match id names it
 			// (invalidateDependent looks the map up), no player fan-out.
 			scopes = []changeScope{{MatchID: matchID}}
-		} else if byMatch || bySteam {
+		case RefShapeMatch, RefShapeRound, RefShapeSteam:
 			// Every bound root fans out to the match's players, not only a
 			// player-bound one: a match-bound root's dependents may bind
 			// steam_id (a career metric built through metric()), and the
@@ -511,8 +663,7 @@ func markMatchMapBehind(tx *sql.Tx, matchID int64) error {
 	rows.Close()
 	sc := changeScope{MatchID: matchID}
 	for _, r := range roots {
-		byMatch, bySteam, byMap := bindsOf(r.expr)
-		if !byMap || byMatch || bySteam {
+		if refShapeOfExpr(r.expr) != RefShapeMap {
 			continue
 		}
 		d := dependentRow{ID: r.id, Name: r.name, RunExpr: r.expr}

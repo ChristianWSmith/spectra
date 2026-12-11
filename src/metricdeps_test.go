@@ -14,7 +14,9 @@ import (
 // fixture row wants, and the name→id resolver. The graph's behavior —
 // references round-tripping through a save, the missing-name, cycle,
 // rename and delete refusals, and the cross-scope matrix — is pinned in
-// metric_ref_test.go.
+// metric_ref_test.go; the semantic-save version decision (an expression
+// edit bumps the metric and its dependents; a display-only edit, a rename
+// and a no-op save do not) in metricpass_test.go.
 
 // depsFixture is a MetricsService over a file-backed store (file-backed
 // because previews run on the read-only session).

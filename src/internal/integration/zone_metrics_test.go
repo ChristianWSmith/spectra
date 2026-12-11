@@ -6,7 +6,9 @@ package integration_test
 // maps, so "Bomb Site A" on de_mirage and the same-named zone on de_nuke
 // must never fold into one row. This runs a match-grain zone metric against
 // analyzed fixture data (the golden demo through analytics.Compute), then
-// the career and map pools over it, and pins the cross-map separation.
+// the career and map pools over it, pins the cross-map separation, and
+// pins the map pool's crux: dirty an upstream match unit and the pool's
+// read forces it fresh before summing rather than pooling stale rows.
 
 import (
 	"path/filepath"
@@ -204,6 +206,73 @@ func TestGoldenZoneMetricsCompute(t *testing.T) {
 	}
 	if !hasDim(zoneDims(mapRows), "de_nuke|0") {
 		t.Errorf("map dims = %v, want de_nuke|0", zoneDims(mapRows))
+	}
+
+	// (5) The map pool's crux: dirty an upstream match unit — a semantic
+	// edit of the match-grain metric bumps its version, and the cascade
+	// bumps the pool with it — then read the pool again. The read must
+	// force the upstream match units fresh BEFORE it sums: a pool that
+	// summed the now-stale rows would store NULLs in their place (a behind
+	// reference reads as NULL), so the values it serves prove the
+	// recompute happened rather than a stale sum.
+	stale := map[string]float64{}
+	for _, v := range mapRows {
+		if v.Value != nil {
+			stale[v.Dim] = *v.Value
+		}
+	}
+	if len(stale) == 0 {
+		t.Fatal("the map pool has no non-NULL values to compare against")
+	}
+	upstream, err := st.GetMetricByName("match_zone_kills")
+	if err != nil {
+		t.Fatalf("GetMetricByName(match_zone_kills): %v", err)
+	}
+	savedUp, err := st.SaveBuiltinMetric(upstream, nil, true, store.MetricOverrideWrite{Shipped: upstream.Expr})
+	if err != nil {
+		t.Fatalf("semantic edit of the upstream: %v", err)
+	}
+	pool, err := st.GetMetricByName("map_zone_kills")
+	if err != nil {
+		t.Fatalf("GetMetricByName(map_zone_kills): %v", err)
+	}
+	poolFresh, err := st.UnitFresh(pool.ID, pool.Version, pool.Touched,
+		seeded.RuleVersion, store.RawScope{Map: "de_nuke"})
+	if err != nil {
+		t.Fatalf("UnitFresh(map pool): %v", err)
+	}
+	if poolFresh {
+		t.Fatal("the map pool still reads fresh after its upstream's semantic edit")
+	}
+	reRead, err := st.GetMetricValuesForMap("de_nuke", []int64{mapID})
+	if err != nil {
+		t.Fatalf("GetMetricValuesForMap after the dirtying: %v", err)
+	}
+	served := map[string]float64{}
+	for _, v := range reRead {
+		if v.Value != nil {
+			served[v.Dim] = *v.Value
+		}
+	}
+	for dim, want := range stale {
+		have, ok := served[dim]
+		if !ok {
+			t.Errorf("map pool lost %q after the dirtying — a stale sum serves NULL here", dim)
+			continue
+		}
+		if have != want {
+			t.Errorf("map pool %q = %v, want the recomputed %v", dim, have, want)
+		}
+	}
+	// The upstream's nuke match unit reads fresh again: the read forced it
+	// before summing (the P3 crux), rather than pooling stale rows.
+	upFresh, err := st.UnitFresh(savedUp.ID, savedUp.Version, savedUp.Touched,
+		seeded.RuleVersion, store.RawScope{MatchID: nukeID})
+	if err != nil {
+		t.Fatalf("UnitFresh(upstream): %v", err)
+	}
+	if !upFresh {
+		t.Error("the upstream's nuke match unit is still behind after the pool's read")
 	}
 }
 

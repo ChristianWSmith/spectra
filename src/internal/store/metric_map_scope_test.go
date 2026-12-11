@@ -21,10 +21,11 @@ func TestScopeOfBindsMap(t *testing.T) {
 	}
 }
 
-// TestBindsOfMapKey: a map-bound metric is keyed by map, not by match or player.
-func TestBindsOfMapKey(t *testing.T) {
-	m, s, mp := bindsOf("SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM matches WHERE status = 'ready' AND map = :map_name")
-	if m || s || !mp {
-		t.Errorf("bindsOf(map) = match %v steam %v map %v, want only map", m, s, mp)
+// TestRefShapeOfExprMapKey: a statement that reads :map_name classifies as
+// the map shape — keyed by map, not by match or player.
+func TestRefShapeOfExprMapKey(t *testing.T) {
+	got := refShapeOfExpr("SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM matches WHERE status = 'ready' AND map = :map_name")
+	if got != RefShapeMap {
+		t.Errorf("refShapeOfExpr(map) = %v, want the map shape", got)
 	}
 }

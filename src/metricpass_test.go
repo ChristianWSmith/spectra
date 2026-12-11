@@ -132,6 +132,79 @@ func TestBehindPredicateCycle(t *testing.T) {
 	}
 }
 
+// TestSemanticSaveBumpsMetricAndDependents pins Design §4's semantic
+// decision at the service (SaveMetric's semantic := m.ID > 0 &&
+// m.RunExpr != existing.RunExpr): editing a metric's EXPRESSION bumps that
+// metric and every transitive dependent (A ← B ← C), while a display-only
+// edit, a rename and a byte-identical no-op save move no version at all.
+func TestSemanticSaveBumpsMetricAndDependents(t *testing.T) {
+	f := newSeededFixture(t)
+	a := f.save(t, models.MetricRow{Name: "semantic_upstream", Expr: refSource})
+	b := f.save(t, models.MetricRow{Name: "semantic_middle", Expr: "SELECT subject_key, dim, value FROM metric('semantic_upstream')"})
+	c := f.save(t, models.MetricRow{Name: "semantic_leaf", Expr: "SELECT subject_key, dim, value FROM metric('semantic_middle')"})
+
+	versions := func(when string, want [3]int) {
+		t.Helper()
+		for i, id := range []int64{a.ID, b.ID, c.ID} {
+			m, err := f.st.GetMetric(id)
+			if err != nil {
+				t.Fatalf("GetMetric(%d): %v", id, err)
+			}
+			if m.Version != want[i] {
+				t.Errorf("%s: version of metric %d = %d, want %d", when, id, m.Version, want[i])
+			}
+		}
+	}
+	versions("after the saves", [3]int{1, 1, 1})
+
+	// (1) A display-only edit (the doc changes, the statement does not) is
+	// not semantic: the row moves, no version does.
+	display := models.MetricRow{
+		ID: a.ID, Name: a.Name, Scope: a.Scope, Format: a.Format,
+		Expr: a.Expr, Doc: "a different formula note",
+	}
+	if _, err := f.svc.SaveMetric(display); err != nil {
+		t.Fatalf("display-only save: %v", err)
+	}
+	versions("after a display-only edit", [3]int{1, 1, 1})
+
+	// (2) A byte-identical no-op save moves nothing either.
+	if _, err := f.svc.SaveMetric(display); err != nil {
+		t.Fatalf("no-op save: %v", err)
+	}
+	versions("after a no-op save", [3]int{1, 1, 1})
+
+	// (3) An expression edit is semantic: the metric and every transitive
+	// dependent bump by exactly one.
+	edited := strings.Replace(a.Expr, ":match_id AS value", ":match_id + 1 AS value", 1)
+	if edited == a.Expr {
+		t.Fatal("the expression edit changed nothing to compare")
+	}
+	if _, err := f.svc.SaveMetric(models.MetricRow{
+		ID: a.ID, Name: a.Name, Scope: a.Scope, Format: a.Format,
+		Expr: edited, Doc: "a different formula note",
+	}); err != nil {
+		t.Fatalf("expression edit save: %v", err)
+	}
+	versions("after an expression edit", [3]int{2, 2, 2})
+
+	// (4) A rename changes no semantics (the statement is byte-identical):
+	// the name moves, no version does. Renaming a metric that other metrics
+	// reference is refused outright (pinned in metric_ref_test.go), so this
+	// renames the LEAF — no dependents to strand.
+	renamed, err := f.svc.SaveMetric(models.MetricRow{
+		ID: c.ID, Name: "semantic_leaf_renamed", Scope: c.Scope, Format: c.Format,
+		Expr: c.Expr, Doc: c.Doc,
+	})
+	if err != nil {
+		t.Fatalf("rename save: %v", err)
+	}
+	if renamed.Name != "semantic_leaf_renamed" {
+		t.Errorf("name after rename = %q, want the new name", renamed.Name)
+	}
+	versions("after a rename", [3]int{2, 2, 2})
+}
+
 // TestGetMetricComputeStateVocabulary walks each of the five
 // owner-ruled words to the situation that produces it, and pins the
 // no-version-leak contract: no state string, error text or payload key

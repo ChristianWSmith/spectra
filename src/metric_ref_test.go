@@ -84,7 +84,16 @@ func TestMetricRefSelfAndLoopRefusedAsCycle(t *testing.T) {
 // dependent still goes behind when the source's data changes.
 func TestMetricRefRenameRefusedWhileReferenced(t *testing.T) {
 	f := newSeededFixture(t)
-	src := f.save(t, models.MetricRow{Name: "ref_rename_source_d", Expr: refSource})
+	// The source is deliberately LIBRARY-shaped (no :match_id): a data write to
+	// its tables is then a whole change, which is exactly what this
+	// library-shaped reader reads (the pairing rule's library↔library cell).
+	// A match-scoped source's write would NOT reach a library reader — by
+	// design, pinned in ref_pairing_test.go — so the fixture pairs the two
+	// shapes the edge itself is being tested through.
+	src := f.save(t, models.MetricRow{
+		Name: "ref_rename_source_d",
+		Expr: "SELECT steam_id AS subject_key, '' AS dim, COUNT(*) AS value FROM players WHERE is_bot = 0",
+	})
 	dep := f.save(t, models.MetricRow{
 		Name: "ref_rename_reader_d", Expr: "SELECT subject_key, dim, value FROM metric('ref_rename_source_d')",
 	})
