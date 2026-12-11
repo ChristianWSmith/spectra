@@ -149,7 +149,17 @@
   let nameLocked = $derived(readOnly || isExtracted);
   let mapEditable = $derived(isNew && zones.length === 0 && !addMode);
   let inUse = $derived(!!loaded && !isNew && activeIds.has(loaded.id));
-  let dirty = $derived(!!loaded && snapshot() !== savedKey);
+  let docDirty = $derived(!!loaded && snapshot() !== savedKey);
+  // Unsaved work: the document moved from what the server holds, OR a draft
+  // outline holds corners the server has never seen (they exist only in this
+  // pane). Two fixes over the old single flag, both owner-ruled (2026-12-11):
+  // startNew records the empty set it opens, so a brand-new set with nothing
+  // typed and nothing drawn reads CLEAN (the old `savedKey = ''` read dirty
+  // against its non-empty map); and the in-progress drawing counts, so a
+  // half-drawn outline is not dropped by a switch or an external re-open while
+  // it reads clean. A draft counts from its FIRST vertex — a bare Add-zone
+  // click has thrown nothing away yet, so it switches without asking.
+  let dirty = $derived(docDirty || draft.length > 0);
   // Restore default is offered for every loaded set and acts only when it can: an edited
   // extracted set with no unsaved changes to lose, or your own set with unsaved changes to
   // drop. A new set, a clean user set and a read-only set have nothing to restore.
@@ -453,7 +463,14 @@
   });
 
   // --- Opening and switching ----------------------------------------------------
-  // Switching sets just switches: unsaved edits to the open set are dropped with it.
+  // Replacing the open document with ANOTHER STORED set asks first when it holds
+  // unsaved work (the owner's ruling, 2026-12-11 — the same treatment the
+  // builders get; New is exempt, see startNew): the guard sits at the one entry
+  // point below, openSet (a list row), NOT in clearEditing — clearEditing also
+  // runs behind actions that already asked (delete, restore), behind New (which
+  // never asks), or explicitly discard (Restore default on your own set), and an
+  // external deletion re-opening the pane only ever happens from a clean one
+  // (syncOpenSet's own dirty check).
   // A vertex drag in flight belongs to the document it started on: without this the stale
   // {zone, vertex} would outlive the switch and the next pointermove would move a corner
   // of whatever zone sits at that index in the NEW document (or throw, if there is none).
@@ -496,8 +513,25 @@
     savedKey = snapshot();
   }
 
+  // The one switch guard: replacing the open document while it holds unsaved
+  // work asks first (owner ruling, 2026-12-11). Two ways out — the confirm
+  // drops the work and the caller proceeds; Cancel, Escape or a backdrop click
+  // resolves false and the caller leaves the pane exactly as it is.
+  async function confirmLeave() {
+    return !!(await confirm?.ask({
+      title: S.zoneEditor.switchConfirmTitle,
+      message: S.zoneEditor.switchConfirmMessage,
+      confirmLabel: S.zoneEditor.switchConfirmLabel,
+    }));
+  }
+
   async function openSet(id) {
     if (!id) return;
+    // The open set's own row is a no-op: re-adopting here would silently drop
+    // this pane's edits (it replaced them with the server copy before the
+    // ruling), and a click that asks for nothing must change nothing.
+    if (loaded && loaded.id === id) return;
+    if (dirty && !(await confirmLeave())) return;
     actionError = '';
     try {
       adopt(await getZoneSet(id));
@@ -531,6 +565,10 @@
   }
 
   // New opens an unsaved user set in the panel; its map is picked in the header.
+  // New NEVER asks (the owner's "exempt New" ruling, 2026-12-11 — the same rule
+  // the builders carry): its label already means "throw this away and start
+  // over", so it switches immediately, unsaved edits or not. The confirm stays
+  // on openSet, where a DIFFERENT stored set replaces the document.
   function startNew() {
     const m = mapOptions.includes(mapPick) ? mapPick : mapOptions[0] || '';
     if (!m) return;
@@ -538,7 +576,12 @@
     mapPick = m;
     loaded = { id: 0, name: '', map: m, origin: 'user', edited: false, active: false };
     name = '';
-    savedKey = '';
+    // The empty set New just opened IS what the server would get: record it as
+    // the saved key, so a brand-new set with nothing typed and nothing drawn
+    // reads clean (Save stays dimmed behind its empty name, and switching away
+    // from it to another set does not ask). The first edit — a name, a zone, a
+    // map change — moves the snapshot and arms both again.
+    savedKey = snapshot();
   }
 
   // The map picker: only an UNSAVED set takes another map (the owner's rule — a saved set
@@ -1231,7 +1274,7 @@
           {#if readOnly}
             <p class="muted">{S.zoneEditor.readOnlyNote}</p>
           {/if}
-          {#if notice && !dirty}<p class="muted" role="status">{notice}</p>{/if}
+          {#if notice && !docDirty}<p class="muted" role="status">{notice}</p>{/if}
 
           {#if !pack && loaded.map}
             <p class="muted">{S.zoneEditor.noRadar}</p>
@@ -1361,7 +1404,11 @@
             </span>
             {#if !readOnly}
               <span class="toolbar">
-                <button class="btn primary" onclick={save} disabled={!dirty || saving || !!problem || !name.trim()}>
+                <!-- Save persists the DOCUMENT (docDirty): a draft outline is
+                     unsaved work, but Save cannot write it, so it never arms
+                     the button — a Save that could not clear itself would be a
+                     button that appears to do nothing. -->
+                <button class="btn primary" onclick={save} disabled={!docDirty || saving || !!problem || !name.trim()}>
                   <span class="codicon codicon-save" aria-hidden="true"></span>
                   {S.zoneEditor.saveButton}
                 </button>

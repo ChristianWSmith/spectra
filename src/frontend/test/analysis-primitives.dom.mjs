@@ -49,7 +49,11 @@ import { copyClosure } from './copy-closure.mjs';
 //      recompute (none when the rules did not change).
 //   T. The sub-tabs: ?tab= selects them, an absent or unknown ?tab=
 //      falls back to Zones (today's #/zones behaviour), and clicking a
-//      tab writes the route query back with ?map/?set intact.
+//      tab writes the route query back with ?map/?set intact. Both
+//      sub-tabs stay MOUNTED — the inactive pane is hidden, never
+//      destroyed — and an editor holding unsaved text survives the
+//      round trip as the same instance (the audit's lost-edit
+//      regression: the {#if} this replaces destroyed it).
 //   last. No runtime errors over the whole run.
 //
 // Backend semantics live in AnalyticsService.SetAnalysisConfig (the no-bump)
@@ -60,7 +64,7 @@ import { copyClosure } from './copy-closure.mjs';
 // there provides it. From frontend/ run:
 //   node --test test/analysis-primitives.dom.mjs
 import { JSDOM } from 'jsdom';
-import { compile } from 'svelte/compiler';
+import { compile, compileModule } from 'svelte/compiler';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -329,9 +333,12 @@ const dir = join('.dom-cache', 'analysis-primitives');
 // The Zones sub-tab's real editor is SKIPPED for an inert stub: it has
 // its own driver (zone-sets.dom.mjs) and pulls the radar/canvas stack
 // this driver does not script. The stub still takes the `embedded` prop,
-// so the container's header-suppression contract stays observable.
+// so the container's header-suppression contract stays observable, and it
+// carries ONE piece of component state — a typed name — so the round-trip
+// pin can prove a sub-tab switch HIDES this instance instead of destroying
+// it (a destroyed instance comes back empty).
 const zoneStub = compile(
-  '<script>\n  let { embedded = false } = $props();\n</script>\n<div class="stub-zones" data-embedded={embedded}></div>',
+  '<script>\n  let { embedded = false } = $props();\n  let typed = $state("");\n</script>\n<div class="stub-zones" data-embedded={embedded}><input class="stub-zones-input" bind:value={typed} /></div>',
   { filename: 'ZoneSetEditor.svelte', generate: 'client', runes: true },
 ).js.code;
 copyClosure({
@@ -370,9 +377,10 @@ document.body.appendChild(target);
 // Every mount pins the Analysis rules sub-tab: the tab comes from the
 // route query, and this driver drives the rules panel.
 const RULES_TAB = { tab: 'rules' };
-// nav records the hash a sub-tab click hands back. The stub never
-// changes the query prop, so a click can never re-derive the tab and
-// mount the Zones child under this driver.
+// nav records the hash a sub-tab click hands back. The driver applies it
+// itself in section T, through a reactive query box (the container derives
+// its tab from query.tab); both children mount whichever tab is selected —
+// the inactive one is hidden, never destroyed.
 const navCalls = [];
 const nav = (h) => navCalls.push(h);
 let inst = mount(mod.default, {
@@ -1263,6 +1271,25 @@ console.log('N3. first-run extraction: the loadout cards re-read the prices and 
 
 console.log('T. the sub-tabs: ?tab= selects them, absent/unknown falls back to Zones, a click writes the query back');
 {
+  // A REACTIVE query box: the container derives its tab from `query.tab`, and
+  // a plain object gives that derived no reactive source to re-run on — the
+  // driver could then only ever change tabs by REMOUNTING, which destroys the
+  // very instance the round-trip pin is about. The box is a $state object, so
+  // `q.tab = …` re-derives the panes exactly the way the router rewriting the
+  // hash does, in place.
+  writeFileSync(
+    join(dir, 'querybox.js'),
+    compileModule(
+      'export const box = (init) => {\n  const s = $state(init);\n  return s;\n};',
+      {
+        filename: 'querybox.svelte.js',
+        generate: 'client',
+        runes: true,
+      },
+    ).js.code,
+  );
+  const { box: queryBox } = await import(fileURL(join(dir, 'querybox.js')));
+
   const mountWith = async (query) => {
     unmount(inst);
     const t = document.createElement('div');
@@ -1273,13 +1300,21 @@ console.log('T. the sub-tabs: ?tab= selects them, absent/unknown falls back to Z
   };
   const tabsOf = (t) => [...t.querySelectorAll('[role="tab"]')].map((b) => b.textContent.trim());
   const selectedOf = (t) => t.querySelector('[role="tab"][aria-selected="true"]')?.textContent.trim();
+  // BOTH sub-tabs stay mounted: the inactive pane is hidden (display:none),
+  // never destroyed. The zones audit found the `{#if}` this replaced killing
+  // the editor instance — every unsaved edit died with it and switching back
+  // remounted a clean pane — so these checks pin hidden-not-destroyed on
+  // purpose. Do not flip them back to mutually-exclusive children.
+  const paneOf = (t, sel) => t.querySelector(sel)?.closest('.ap-pane');
+  const isShown = (p) => !!p && p.style.display === 'contents';
+  const isHidden = (p) => !!p && p.style.display === 'none';
 
   // No ?tab= → Zones: today's #/zones behaviour, unchanged.
-  let t = await mountWith({});
+  let t = await mountWith(queryBox({}));
   check(
-    'no ?tab= shows the Zones sub-tab (the editor child mounts, the rules panel does not)',
-    !!t.querySelector('.stub-zones') && !t.querySelector('section.panel'),
-    t.querySelector('.stub-zones') ? 'rules panel also rendered' : 'no editor child',
+    'no ?tab= shows the Zones pane and hides the rules pane — both stay mounted',
+    isShown(paneOf(t, '.stub-zones')) && isHidden(paneOf(t, 'section.panel')),
+    `zones=${paneOf(t, '.stub-zones')?.style.display} rules=${paneOf(t, 'section.panel')?.style.display}`,
   );
   check(
     'the strip lists Zones and Analysis rules, Zones selected',
@@ -1294,21 +1329,22 @@ console.log('T. the sub-tabs: ?tab= selects them, absent/unknown falls back to Z
   );
 
   // An unknown ?tab= falls back the same way — the URL is never rejected.
-  t = await mountWith({ tab: 'nope' });
+  t = await mountWith(queryBox({ tab: 'nope' }));
   check(
     'an unknown ?tab= falls back to Zones',
-    !!t.querySelector('.stub-zones') && !t.querySelector('section.panel'),
+    isShown(paneOf(t, '.stub-zones')) && isHidden(paneOf(t, 'section.panel')),
     selectedOf(t) || 'nothing selected',
   );
 
-  // ?tab=rules → the rules panel; a click hands nav the tab and keeps
-  // every other query key (?map/?set) exactly as it was.
+  // ?tab=rules → the rules pane shown, the zones pane hidden but PRESENT: a
+  // destroyed editor would be absent here, which was the audit's finding.
   navCalls.length = 0;
-  t = await mountWith({ tab: 'rules', map: 'de_mirage', set: '7' });
+  const rq = queryBox({ tab: 'rules', map: 'de_mirage', set: '7' });
+  t = await mountWith(rq);
   check(
-    '?tab=rules shows the Analysis rules sub-tab',
-    !!t.querySelector('section.panel') && !t.querySelector('.stub-zones'),
-    t.querySelector('section.panel') ? 'rules panel present' : 'no rules panel',
+    '?tab=rules shows the Analysis rules pane and hides the zones pane (the editor stays mounted)',
+    isShown(paneOf(t, 'section.panel')) && isHidden(paneOf(t, '.stub-zones')) && !!t.querySelector('.stub-zones'),
+    `rules=${paneOf(t, 'section.panel')?.style.display} zones=${paneOf(t, '.stub-zones')?.style.display}`,
   );
   const zonesTab = [...t.querySelectorAll('[role="tab"]')].find((b) => b.textContent.trim() === 'Zones');
   click(zonesTab);
@@ -1320,9 +1356,42 @@ console.log('T. the sub-tabs: ?tab= selects them, absent/unknown falls back to Z
     h.startsWith('/zones?') &&
       q.get('tab') === 'zones' &&
       q.get('map') === 'de_mirage' &&
-      q.get('set') === '7' &&
-      !t.querySelector('.stub-zones'),
+      q.get('set') === '7',
     h || 'no nav call',
+  );
+
+  // The round trip the `{#if}` used to break: the editor holds unsaved text
+  // while the rules tab is on, the switch happens IN PLACE, and the SAME
+  // instance comes back with it — a remount would come back empty, which is
+  // the lost-edit regression this whole shape exists to prevent.
+  const editorInput = () => t.querySelector('.stub-zones-input');
+  type(editorInput(), 'Half-typed');
+  await sleep(10);
+  const instance = editorInput();
+  rq.tab = 'zones';
+  await sleep(40);
+  check(
+    'switching to Zones shows the editor pane in place (no confirmation — nothing was lost)',
+    isShown(paneOf(t, '.stub-zones')) && isHidden(paneOf(t, 'section.panel')),
+    `zones=${paneOf(t, '.stub-zones')?.style.display} rules=${paneOf(t, 'section.panel')?.style.display}`,
+  );
+  check(
+    'the editor instance survives the switch holding its unsaved text (not remounted)',
+    editorInput() === instance && editorInput()?.value === 'Half-typed',
+    `same=${editorInput() === instance} value=${editorInput()?.value}`,
+  );
+  const rulesTab = [...t.querySelectorAll('[role="tab"]')].find((b) => b.textContent.trim() === 'Analysis rules');
+  click(rulesTab);
+  await sleep(20);
+  rq.tab = 'rules';
+  await sleep(40);
+  check(
+    'switching back to Analysis rules keeps the editor mounted, hidden and holding its text',
+    isHidden(paneOf(t, '.stub-zones')) &&
+      isShown(paneOf(t, 'section.panel')) &&
+      editorInput() === instance &&
+      editorInput()?.value === 'Half-typed',
+    `zones=${paneOf(t, '.stub-zones')?.style.display} same=${editorInput() === instance} value=${editorInput()?.value}`,
   );
   unmount(inst);
   t.remove();

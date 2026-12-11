@@ -101,7 +101,13 @@ export const EXPECTED = {
   // selects them, an absent or unknown ?tab= falls back to Zones, the
   // child mounts embedded, and a click writes ?tab= back with ?map/?set
   // intact). Measured by a plain run (ALL PASS, 118 ok lines).
-  'analysis-primitives.dom.mjs': 118,
+  // 118 → 121 (2026-12-11, the sub-tab destroy path): +3 — section T pins the new contract:
+  // BOTH sub-tabs stay mounted and the inactive pane is hidden (display:none), never
+  // destroyed (the `{#if}` this replaces killed the zone editor — and every unsaved edit in
+  // it — on a sub-tab click), plus the round trip: an editor holding unsaved text survives
+  // zones → rules → zones as the SAME instance. The three mutually-exclusive-children
+  // checks were rewritten deliberately for the audit's finding; do not flip them back.
+  'analysis-primitives.dom.mjs': 121,
   // app-dock 131 → 131 (2026-12-11, the Analysis primitives rename): the
   // folder's POWER_ORDER/label/route pins and the warm-set pin now name
   // the container view (App mounts AnalysisPrimitives, not ZoneSetEditor),
@@ -1304,7 +1310,20 @@ export const EXPECTED = {
   // since startNew refuses a map-less set and the option list has no empty entry (AT), and
   // a vertex drag in flight dies with the document it started on (AU: an adopted rewrite
   // drops the stale drag, while a drag started after the adoption still edits).
-  'zone-sets.dom.mjs': 237,
+  // 237 → 263 (2026-12-11, switching asks first — the owner's ruling): +26 — section I is
+  // the owner-ruled REVERSAL of its own earlier pin ("switching sets with unsaved edits
+  // switches at once (no discard confirmation)"): another set's row while the pane holds
+  // unsaved work opens the shared ConfirmDialog, Cancel/Escape/backdrop all keep the set
+  // and the edit, the confirm drops the edit and switches, and the open set's own row is a
+  // no-op that never prompts. New is EXEMPT (the owner's "exempt New" addendum): it switches
+  // immediately with unsaved edits and no dialog, and a pristine New set then switches to
+  // another set without asking — which is what pins the dirty flag's false positive
+  // (startNew left the saved key empty against a non-empty map). A typed name on a new set
+  // asks only for the SET switch; a bare Add-zone click with no corner does not ask while a
+  // half-drawn outline does. Section E gained the clean-pane save that ends it (its
+  // zero-zone probe now switches away and back, because a click on the open row no longer
+  // re-adopts) and section AD gained the confirm its in-flight-save switch now needs.
+  'zone-sets.dom.mjs': 263,
   // zones-panels: the three Zones panels' coherence rule — a zone-set write landing while
   // a panel is mounted re-reads BOTH the set (labels) and the stored values (cells keyed by
   // the set's zone_key positions), the first delivery and a map change never trigger a

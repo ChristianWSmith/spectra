@@ -844,7 +844,8 @@ own sets, **Use** (the map then uses this set; the set in use is marked with a c
 editable copy of a read-only plugin set. **Restore default** is always offered and is dimmed when it cannot act: on an extracted set
 it needs your saved edit and no unsaved changes waiting, and on your own set it needs unsaved changes to drop. It drops the edits of
 an extracted set and shows its shipped zones again; on your own set it drops your unsaved changes. **Save** keeps the name, the map
-and the zones. Switching to another set switches at once. A set's name must be unique across all sets, and a set can be renamed by
+and the zones. Switching to another set asks first while you have unsaved changes, and drops them only when you confirm; with nothing
+unsaved it switches at once. **New** starts a fresh set either way, and moving to the other sub-tab keeps the set you have open. A set's name must be unique across all sets, and a set can be renamed by
 changing its name and saving.
 
 **Editing an extracted set.** You edit an extracted set in place, as you edit a builtin: **Save** keeps your zones over the game's
