@@ -1,0 +1,179 @@
+package metrics
+
+import (
+	"testing"
+
+	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/store"
+)
+
+// Only ready matches count, in every pool (owner ruling). A match that leaves
+// the ready pool — a reprocess that fails, a restart repair — keeps its
+// extracted rows, so a pooled read without the ready predicate counts rows the
+// map reads (map_matches / map_rounds) and the compute pool (ReadyMatchIDs*)
+// exclude: two numbers on one screen that disagree, and a value that moves
+// under an unrelated bump. These fixtures give one player one counted round in
+// two ready matches of one official map, so every pooled read of that map and
+// that player counts the same set of matches the reference reads do.
+const pooledReadyFixtures = `
+INSERT INTO matches (id, path, sha256, size, map, status) VALUES
+ (910, '/seed/pool910.dem', 'pool910', 1, 'de_nuke', 'ready'),
+ (911, '/seed/pool911.dem', 'pool911', 1, 'de_nuke', 'ready');
+INSERT INTO players (match_id, steam_id, name, is_bot, side) VALUES
+ (910, '76561198000000910', 'poolp', 0, 'ct'),
+ (911, '76561198000000910', 'poolp', 0, 'ct');
+INSERT INTO player_stats (match_id, steam_id, side, name, won, map) VALUES
+ (910, '76561198000000910', 'ct', 'poolp', 1, 'de_nuke'),
+ (911, '76561198000000910', 'ct', 'poolp', 1, 'de_nuke');
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick) VALUES
+ (910, 1, 'ct', 'elimination', 0, 640),
+ (911, 1, 'ct', 'elimination', 0, 640);
+`
+
+const (
+	pooledReadyMatchA = 910
+	pooledReadyMatchB = 911
+	pooledReadyMap    = "de_nuke"
+	pooledReadySteam  = "76561198000000910"
+)
+
+// pooledUpstreamExpr is the match-grain upstream every pooled reader below
+// sums through metric('…'): one row per player of the bound match. It reads
+// player_stats, an analysis table, so a rule edit reaches its rows (and,
+// through metric_deps, its dependents) the way it reaches a real builtin.
+const pooledUpstreamExpr = "SELECT ps.steam_id AS subject_key, '' AS dim, 1.0 AS value" +
+	" FROM player_stats ps WHERE ps.match_id = :match_id"
+
+// pooledScalar is one stored row's value, failing on a missing or NULL row: a
+// pooled read that serves nothing (stranded behind) is a failure here, not a 0.
+func pooledScalar(t *testing.T, rows []models.MetricValue, what string) float64 {
+	t.Helper()
+	if len(rows) != 1 {
+		t.Fatalf("%s: served %d rows, want 1", what, len(rows))
+	}
+	if rows[0].Value == nil {
+		t.Fatalf("%s: served a NULL value (behind, never recomputed)", what)
+	}
+	return *rows[0].Value
+}
+
+// TestPooledReferencesCountOnlyReadyMatches: a pooled map read and a pooled
+// career read built on a metric('…') reference count exactly the matches
+// map_matches and map_rounds count. Flipping a match out of ready removes it
+// from all of them at once; a whole bump (a rule edit) leaves the value where
+// it was instead of moving it; a match that is being reprocessed stays out
+// until it finishes, and counts again when it is ready.
+func TestPooledReferencesCountOnlyReadyMatches(t *testing.T) {
+	st := seededStoreWith(t, pooledReadyFixtures)
+	InstallReadGate(st)
+	stampMatchAnalyzed(t, st, pooledReadyMatchA)
+	stampMatchAnalyzed(t, st, pooledReadyMatchB)
+
+	lazyDependentMetric(t, st, "pooled_ready_match_rows", pooledUpstreamExpr, nil)
+	deps := []string{"pooled_ready_match_rows"}
+	mapSum := lazyDependentMetric(t, st, "pooled_ready_map_sum",
+		"SELECT '' AS subject_key, '' AS dim, SUM(value) AS value FROM metric('pooled_ready_match_rows') WHERE :map_name <> ''", deps)
+	mapCount := lazyDependentMetric(t, st, "pooled_ready_map_count",
+		"SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM metric('pooled_ready_match_rows') WHERE :map_name <> ''", deps)
+	careerSum := lazyDependentMetric(t, st, "pooled_ready_career_sum",
+		"SELECT :steam_id AS subject_key, '' AS dim, SUM(value) AS value FROM metric('pooled_ready_match_rows')", deps)
+	mapMatches := lazyMetricID(t, st, "map_matches")
+	mapRounds := lazyMetricID(t, st, "map_rounds")
+
+	readMap := func(id int64, name string) float64 {
+		t.Helper()
+		rows, err := st.GetMetricValuesForMap(pooledReadyMap, []int64{id})
+		if err != nil {
+			t.Fatalf("%s: GetMetricValuesForMap: %v", name, err)
+		}
+		return pooledScalar(t, rows, name)
+	}
+	readCareer := func(id int64, name string) float64 {
+		t.Helper()
+		rows, err := st.GetMetricValuesForPlayer(pooledReadySteam, []int64{id})
+		if err != nil {
+			t.Fatalf("%s: GetMetricValuesForPlayer: %v", name, err)
+		}
+		return pooledScalar(t, rows, name)
+	}
+	// The four pooled reads plus the two ready-only reference reads of the
+	// same map: one number, or the screen disagrees with itself.
+	assertAll := func(stage string, want float64) {
+		t.Helper()
+		for _, c := range []struct {
+			name string
+			got  float64
+		}{
+			{"pooled_ready_map_sum", readMap(mapSum, "pooled_ready_map_sum")},
+			{"pooled_ready_map_count", readMap(mapCount, "pooled_ready_map_count")},
+			{"pooled_ready_career_sum", readCareer(careerSum, "pooled_ready_career_sum")},
+			{"map_matches", readMap(mapMatches, "map_matches")},
+			{"map_rounds", readMap(mapRounds, "map_rounds")},
+		} {
+			if c.got != want {
+				t.Errorf("%s: %s = %v, want %v", stage, c.name, c.got, want)
+			}
+		}
+	}
+
+	// Both matches ready: every pool counts both (the over-filter guard — the
+	// ready predicate must not exclude a match that belongs).
+	assertAll("both matches ready", 2)
+
+	// The match leaves the ready pool; its rows stay. Every pooled read drops
+	// it at once, in step with map_matches and map_rounds.
+	if err := st.SetMatchStatus(pooledReadyMatchB, models.StatusFailed, "boom"); err != nil {
+		t.Fatalf("SetMatchStatus(failed): %v", err)
+	}
+	assertAll("one match failed", 1)
+
+	// The whole bump: a rule edit marks the upstream's rows (an analysis
+	// table) and, through metric_deps, the pooled readers behind. The
+	// non-ready match's upstream unit is never enumerated for recompute (the
+	// compute pool is ready-only), so the reference would serve a stale or
+	// NULL row for it — the pooled value must not move, and must not be left
+	// behind either.
+	cfg, err := st.GetConfig()
+	if err != nil {
+		t.Fatalf("GetConfig: %v", err)
+	}
+	loadouts, err := st.GetLoadouts()
+	if err != nil {
+		t.Fatalf("GetLoadouts: %v", err)
+	}
+	cfg.TradeWindowS = cfg.TradeWindowS + 1
+	cfg.RuleVersion = cfg.RuleVersion + 1
+	if _, _, err := st.SetConfig(cfg, loadouts); err != nil {
+		t.Fatalf("SetConfig (rule edit): %v", err)
+	}
+	// The rule edit's analysis re-run re-stamps the READY match only; a match
+	// outside the ready pool is never re-analyzed, so its unit stays behind —
+	// which is exactly why its rows must be filtered out rather than served.
+	stampMatchAnalyzed(t, st, pooledReadyMatchA)
+	assertAll("after a rule edit", 1)
+	upRow, err := st.GetMetricByName("pooled_ready_match_rows")
+	if err != nil {
+		t.Fatalf("GetMetricByName: %v", err)
+	}
+	if fresh, err := st.UnitFresh(upRow.ID, upRow.Version, []string{"player_stats"},
+		cfg.RuleVersion, store.RawScope{MatchID: pooledReadyMatchB}); err != nil {
+		t.Fatalf("UnitFresh: %v", err)
+	} else if fresh {
+		t.Errorf("the failed match's upstream unit recomputed; the compute pool is ready-only")
+	}
+
+	// The accepted cost, stated: a match being reprocessed disappears from
+	// career and map pools until it finishes.
+	if err := st.SetMatchStatus(pooledReadyMatchB, models.StatusParsing, ""); err != nil {
+		t.Fatalf("SetMatchStatus(parsing): %v", err)
+	}
+	assertAll("one match reprocessing", 1)
+
+	// …and counts again the moment it is ready: the predicate excludes
+	// nothing that belongs.
+	stampMatchAnalyzed(t, st, pooledReadyMatchB)
+	if err := st.SetMatchStatus(pooledReadyMatchB, models.StatusReady, ""); err != nil {
+		t.Fatalf("SetMatchStatus(ready): %v", err)
+	}
+	assertAll("the match finished", 2)
+}

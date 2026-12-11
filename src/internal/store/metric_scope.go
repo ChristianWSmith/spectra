@@ -929,27 +929,37 @@ func freshValueSQL(r freshRead) (string, []any) {
 // refScopeSQL is the scope a metric('name') reference reads under, chosen
 // from the statement's own binds (the rule MetricRefSQL has always applied):
 // a player bind reads that player's profile rows and per-match rows, a round
-// bind the match's round 0 and that round, a match bind the match-grain rows,
+// bind the match's round 0 and that match, a match bind the match-grain rows,
 // a map bind the map's own unit AND the per-match rows of that map's matches
 // (a map-scoped statement pools a match-scoped upstream — the zone seeds do),
 // and no bind the library-wide career rows. The binds are named placeholders,
 // so they are spelled as they are.
+//
+// Every arm that POOLS over matches pools ready matches only (readyMatchCond):
+// the player's per-match arm and the map's match pool read exactly the rows
+// the read gate enumerated as upstream units (ReadyMatchIDsForPlayer,
+// ReadyMatchIDsForMap), so a match that left the ready pool can neither be
+// served while fresh-stamped nor silently vanish after a bump. The career,
+// map and library arms are one stored pooled row each (match 0): there is no
+// per-row match to filter, and the statement that computes that row carries
+// the predicate itself (see the schema.sql sweep note in seed_macros.go).
 func refScopeSQL(b map[string]sqlVal) string {
 	has := func(k string) bool { _, ok := b[k]; return ok }
 	switch {
 	case has("steam_id"):
 		s := b["steam_id"].expr
-		return "(v.scope_steam_id = " + s + " OR (v.match_id > 0 AND v.scope_round = 0 AND v.subject_key = " + s + "))"
+		return "(v.scope_steam_id = " + s + " OR (v.match_id IN (SELECT id FROM matches WHERE " +
+			readyMatchCond + ") AND v.scope_round = 0 AND v.subject_key = " + s + "))"
 	case has("round"):
 		return "v.match_id = " + b["match_id"].expr + " AND v.scope_round IN (0, " + b["round"].expr + ")"
 	case has("match_id"):
 		return "v.match_id = " + b["match_id"].expr + " AND v.scope_round = 0"
 	case has("map_name"):
 		// The map's own unit (match 0, no subject) plus the rows of every
-		// match played on that map. The scope_map tag freshValueSQL spells
-		// for this case keeps a library-wide row and a career row out.
+		// READY match played on that map. The scope_map tag freshValueSQL
+		// spells for this case keeps a library-wide row and a career row out.
 		return "((v.match_id = 0 AND v.scope_steam_id = '') OR" +
-			" v.match_id IN (SELECT id FROM matches WHERE map = " + b["map_name"].expr + ")) AND v.scope_round = 0"
+			" v.match_id IN (SELECT id FROM matches WHERE " + readyMatchCond + " AND map = " + b["map_name"].expr + ")) AND v.scope_round = 0"
 	default:
 		return "v.match_id = 0 AND v.scope_steam_id = '' AND v.scope_round = 0"
 	}

@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ChristianWSmith/spectra/internal/models"
 )
 
 // recordRunExpr returns a builtin's stored run_expr (the statement the engine runs).
@@ -183,6 +185,11 @@ func TestRecordOpeningSuccessPerMatchNoMinimum(t *testing.T) {
 		}
 		if _, err := s.db.Exec(`UPDATE matches SET extracted_at = ? WHERE id = ?`, time.Date(2026, 11, when, 0, 0, 0, 0, time.UTC), id); err != nil {
 			t.Fatalf("%s: extracted_at: %v", name, err)
+		}
+		// The pooled record reads the match's rows only while the match is
+		// ready (only ready matches count), the way an import leaves it.
+		if err := s.SetMatchStatus(id, models.StatusReady, ""); err != nil {
+			t.Fatalf("%s: SetMatchStatus: %v", name, err)
 		}
 		for _, p := range players {
 			if _, err := s.db.Exec(`INSERT INTO player_stats (match_id, steam_id) VALUES (?, ?)`, id, p); err != nil {

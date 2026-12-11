@@ -46,8 +46,18 @@ func aimCrosshairBody(sel, scope string) string {
 	return "ca AS (SELECT e.id AS eid, " + sel + aimAngleExpr + " AS a FROM encounters AS e JOIN matches AS m ON m.id = e.match_id JOIN encounter_windows AS w ON w.id = e.window_id JOIN encounter_window_samples AS s ON s.window_id = e.window_id AND s.tick = e.start_tick WHERE " + scope + "e.shooter <> '' AND " + aimEngagedSQL + ")"
 }
 
+// aimProfileScope is the scope predicate of every PROFILE aim CTE: the one player, over
+// their READY matches only (readyMatchCond). The profile rows pool a player's whole
+// history, so without it a match that left the ready pool (a failed reprocess, a restart
+// repair) would still count here while map_matches and the compute pool exclude it. The
+// match twins scope by :match_id instead and never need it: the gate computes a match
+// unit only for a ready match (IsReadyMatch).
+func aimProfileScope(idCol string) string {
+	return idCol + " = :steam_id AND e.match_id IN (SELECT id FROM matches WHERE " + readyMatchCond + ") AND "
+}
+
 // aimCrosshairCTE is the profile crosshair CTE. Used by the median and spread rows.
-var aimCrosshairCTE = aimCrosshairBody("", "e.shooter = :steam_id AND ")
+var aimCrosshairCTE = aimCrosshairBody("", aimProfileScope("e.shooter"))
 
 // aimCrosshairCTEMatch is the match crosshair CTE: ca(eid, sh, a), every shooter of the match.
 var aimCrosshairCTEMatch = aimCrosshairBody("e.shooter AS sh, ", "e.match_id = :match_id AND ")
@@ -70,7 +80,7 @@ func aimHitsBody(sel, scope string) string {
 }
 
 // aimHitsCTE is the profile hit CTE; aimHitsCTEMatch is the match one.
-var aimHitsCTE = aimHitsBody("", "e.attacker = :steam_id AND ")
+var aimHitsCTE = aimHitsBody("", aimProfileScope("e.attacker"))
 var aimHitsCTEMatch = aimHitsBody("e.attacker AS sh, ", "e.match_id = :match_id AND ")
 
 // aimShotRule is the fired-shot rule: a weapon_fire row, grenade throws excluded.
@@ -82,7 +92,7 @@ func aimShotsBody(sel, scope string) string {
 }
 
 // aimShotsCTE is the profile shot CTE; aimShotsCTEMatch is the match one.
-var aimShotsCTE = aimShotsBody("", "e.attacker = :steam_id AND ")
+var aimShotsCTE = aimShotsBody("", aimProfileScope("e.attacker"))
 var aimShotsCTEMatch = aimShotsBody("e.attacker AS sh, ", "e.match_id = :match_id AND ")
 
 // aimBurstBody turns sx into the bursts sb(match_id, round, tick, seq): a run of at least
@@ -122,8 +132,8 @@ func aimSpottedShotsBody(sel, scope string) string {
 }
 
 // Profile and match twins of the spotted CTEs (the scope is the shooter, never the enemy).
-var aimSpottedHitsCTE = aimSpottedHitsBody("", "e.attacker = :steam_id AND ")
-var aimSpottedShotsCTE = aimSpottedShotsBody("", "e.attacker = :steam_id AND ")
+var aimSpottedHitsCTE = aimSpottedHitsBody("", aimProfileScope("e.attacker"))
+var aimSpottedShotsCTE = aimSpottedShotsBody("", aimProfileScope("e.attacker"))
 var aimSpottedHitsCTEMatch = aimSpottedHitsBody("e.attacker AS sh, ", "e.match_id = :match_id AND ")
 var aimSpottedShotsCTEMatch = aimSpottedShotsBody("e.attacker AS sh, ", "e.match_id = :match_id AND ")
 

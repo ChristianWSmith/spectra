@@ -75,7 +75,19 @@ func (s *Store) SetMatchStatus(id int64, status, errMsg string) error {
 	// The status column is a match-header write: a metric that reads matches
 	// (its status, or any other column of the row) goes behind for this match
 	// and its players' careers.
-	if err := markTableWriteBehind(tx, id, "matches"); err != nil {
+	//
+	// The flip also moves the match in and out of every POOL that counts its
+	// rows (only ready matches count), so the mark covers the match's own
+	// data tables the way an extract does: a pooled career or library reader
+	// that folds player_stats or events through metric('…') must recompute
+	// too, not only the statements that join matches. Without it the pooled
+	// value keeps serving the pool it had before the flip, fresh, until an
+	// unrelated bump moves it — the accident the ready filter exists to end.
+	players, err := playerIDsOf(tx, []int64{id})
+	if err != nil {
+		return fmt.Errorf("couldn't update the match status: %w", err)
+	}
+	if err := markMatchWritesBehind(tx, id, matchDataTables(), players); err != nil {
 		return fmt.Errorf("couldn't update the match status: %w", err)
 	}
 	// A status change moves the match in or out of its map's ready count.
