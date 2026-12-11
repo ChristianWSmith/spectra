@@ -3,7 +3,7 @@
 // .heat-ramp — a complete `background:` declaration built from the SAME
 // stop tables the canvas renders, so the legend can never drift from the
 // renderer): the ONE stop-table home (the heatmap's tables and the
-// zones' ZONE_STOPS family alike — zoneramp.js adds none of its own),
+// zones' ZONE_STOPS and ZONE_KD_* families alike — zoneramp.js adds none of its own),
 // the intensity curves, the legend
 // gradients, and the field→pixels raster pass (renderHeatField).
 //
@@ -86,6 +86,75 @@ export const ZONE_STOPS_CB = [
   [1.0, 255, 84, 64, 1],
 ];
 
+// ZONE_KD_BAD_STOPS / ZONE_KD_GOOD_STOPS — the ZONES' kd halves (the
+// ratio split at 1.0, zoneramp.js), owner ruling 2026-12-11 (item 9,
+// ZONES ONLY — the heatmap's kd raster keeps DEATH_STOPS/HEAT_STOPS):
+// below the split a zone is BAD and reads RED — from the transparent
+// center, light red deepening to the zones' own solid red pole at the
+// lowest K/D — and above the split it is GOOD and reads GREEN — center
+// to a solid green pole at the highest K/D. This SUPERSEDES the earlier
+// arrangement the zones' kd used to ride (DEATH_STOPS below /
+// ZONE_STOPS above), which painted a GOOD K/D red and a BAD one blue —
+// exactly the inversion the owner asked to fix; the "same kinds use the
+// same color scales" ruling is superseded for the zones' kd too (the
+// note lives in zoneramp.js). Only the tables moved: the split stays at
+// 1.0 and the ratio arithmetic is untouched. Positions and alphas mirror
+// ZONE_STOPS, so both halves stay in the zones' family; HEAT_STOPS,
+// HEAT_STOPS_CB and DEATH_STOPS must NOT move (the heatmap's raster,
+// legend, CSS fallbacks and heatramp.test.js pin them — heatramp.test.js
+// staying green is the proof).
+export const ZONE_KD_BAD_STOPS = [
+  [0.0, 255, 176, 166, 0],
+  [0.2, 255, 150, 140, 0.32],
+  [0.45, 252, 110, 98, 0.66],
+  [0.7, 242, 66, 54, 0.92],
+  [1.0, 220, 28, 28, 1],
+];
+
+export const ZONE_KD_GOOD_STOPS = [
+  [0.0, 178, 235, 190, 0],
+  [0.2, 140, 222, 158, 0.32],
+  [0.45, 96, 200, 124, 0.66],
+  [0.7, 56, 180, 96, 0.92],
+  [1.0, 30, 160, 70, 1],
+];
+
+// ZONE_KD_BAD_STOPS_CB / ZONE_KD_GOOD_STOPS_CB — the colorblind kd
+// halves (data-colorblind="on"), tuned to heatramp's documented CB
+// discipline (HEAT_STOPS_CB's comment): the composited lightness rises
+// MONOTONICALLY from the transparent center over both backgrounds (the
+// dark stage and the tan map), and the adjacent stops sit ~10 apart in
+// CIEDE2000 under deutan, protan and tritan over both backgrounds
+// (checked offline; HEAT_STOPS_CB measures ≥ 10.8 in the same check,
+// ZONE_STOPS_CB deliberately trades spacing for its saturated vermilion
+// pole — the monotonic-lightness half is what the tests pin).
+//
+// The halves are deliberately NOT red/green here. Red and green are the
+// classic deutan/protan-confusable pair, and the lightness discipline
+// drives both halves toward comparable lightness: a deutan observer
+// measures the stops nearest the split only ~2 apart (protan ~7) — a
+// slightly-bad zone and a slightly-good zone would paint the SAME
+// color. So this uses the standard colorblind diverging substitute,
+// blue ↔ orange, with the semantics preserved by role: BLUE is the BAD
+// half (below the split, red's role) and ORANGE the GOOD half (above
+// it, green's role) — across halves the stops measure ≥ 10 apart under
+// every deficiency over both backgrounds.
+export const ZONE_KD_BAD_STOPS_CB = [
+  [0.0, 130, 180, 255, 0],
+  [0.2, 148, 178, 220, 0.49],
+  [0.45, 175, 212, 255, 0.67],
+  [0.7, 190, 224, 255, 1],
+  [1.0, 243, 250, 255, 1],
+];
+
+export const ZONE_KD_GOOD_STOPS_CB = [
+  [0.0, 255, 140, 30, 0],
+  [0.2, 255, 150, 40, 0.43],
+  [0.45, 255, 195, 90, 0.7],
+  [0.7, 255, 220, 140, 1],
+  [1.0, 255, 248, 215, 1],
+];
+
 // Deaths side of the signed kd ramp (magnitude 0..1): transparent →
 // blue → a SOLID deep-blue core — the hue deepens monotonically (r, g,
 // b never rise) from the pale-blue t=0 stop; the last stop continues the
@@ -93,6 +162,8 @@ export const ZONE_STOPS_CB = [
 // mirrored icy-white core: both kd poles then went near-white at high
 // intensity — indistinguishable on the overlay and ambiguous as legend
 // ends — so the deaths pole stays blue and the legend reads blue → red.
+// The heatmap's signed kd raster rides this (zoneramp.js no longer
+// does — see ZONE_KD_* above).
 export const DEATH_STOPS = [
   [0.0, 130, 180, 255, 0],
   [0.2, 120, 172, 255, 0.3],
