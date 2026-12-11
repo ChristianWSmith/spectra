@@ -376,27 +376,27 @@ textarea.mono {
    (builtins/econ/EconRounds.svelte, which keeps its CT-column alignment
    rule) and the Analysis rules' threshold cards (views/Settings.svelte).
    The item ordering and the line split are econ.js splitGearLines. */
-.econ-gear-list {
+.gear-list {
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 
-.econ-gear-line {
+.gear-line {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 12px;
 }
 
 /* One item's icon and its repeat count: kept on one line, never split. */
-.econ-gear-item {
+.gear-item {
   display: inline-flex;
   align-items: center;
   gap: 2px;
   white-space: nowrap;
 }
 
-.econ-gear-qty {
+.gear-qty {
   font-size: 0.8em;
   color: var(--muted);
 }

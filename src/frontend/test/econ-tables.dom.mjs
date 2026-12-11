@@ -1339,7 +1339,7 @@ console.log('E2. Economy rounds: the row expansion — one 6-column gear table, 
   );
   // The CT loadout is the reverse of the canonical order (the midline end is the primary):
   // utility, armor, primary, left to right; the knife and the C4 are never shown.
-  const itemsOf = (cell) => [...(cell?.querySelectorAll('.econ-gear-item') || [])].map((el) => el.textContent.replace(/\s+/g, ' ').trim());
+  const itemsOf = (cell) => [...(cell?.querySelectorAll('.gear-item') || [])].map((el) => el.textContent.replace(/\s+/g, ' ').trim());
   const ctCell = body[0]?.querySelectorAll('td')[2];
   const tCell = body[0]?.querySelectorAll('td')[3];
   const ctItems = itemsOf(ctCell);
@@ -1356,15 +1356,15 @@ console.log('E2. Economy rounds: the row expansion — one 6-column gear table, 
   check(
     'bob (left, Alpha) loadout: the primary alone on line one, Zeus and utility under it, reading from the midline',
     ctItems.length === 3 && ctItems[0].includes('Galil AR') && ctItems[1].includes('Smoke Grenade') && ctItems[2].includes('Zeus x27') &&
-      ctCell?.querySelectorAll('.econ-gear-line').length === 2 &&
-      ctCell?.querySelectorAll('.econ-gear-line')[0]?.querySelectorAll('.econ-gear-item').length === 1,
+      ctCell?.querySelectorAll('.gear-line').length === 2 &&
+      ctCell?.querySelectorAll('.gear-line')[0]?.querySelectorAll('.gear-item').length === 1,
     JSON.stringify(ctItems),
   );
   check(
     'alice (right, Beta) loadout: the primary and armour on line one, the grenades under them',
     tItems.length === 3 && tItems[0].includes('AK-47') && tItems[1].includes('Kevlar + Helmet') && tItems[2].includes('Flashbang') && tItems[2].includes('×2') &&
-      tCell?.querySelectorAll('.econ-gear-line')[0]?.querySelectorAll('.econ-gear-item').length === 2 &&
-      tCell?.querySelectorAll('.econ-gear-line')[1]?.querySelectorAll('.econ-gear-item').length === 1,
+      tCell?.querySelectorAll('.gear-line')[0]?.querySelectorAll('.gear-item').length === 2 &&
+      tCell?.querySelectorAll('.gear-line')[1]?.querySelectorAll('.gear-item').length === 1,
     JSON.stringify(tItems),
   );
   check(
@@ -1413,7 +1413,7 @@ console.log('E2. Economy rounds: the row expansion — one 6-column gear table, 
   const p3 = cells(rowsOfTable(gear[0])[0] || document.createElement('tr'));
   check(
     'round 3: bob keeps his value; a loadout of only a knife and the C4 is the dash with no line drawn (never a fabricated item)',
-    p3[2] === '—' && p3[1] === '$1,400' && rowsOfTable(gear[0])[0]?.children[2]?.querySelectorAll('.econ-gear-line').length === 0,
+    p3[2] === '—' && p3[1] === '$1,400' && rowsOfTable(gear[0])[0]?.children[2]?.querySelectorAll('.gear-line').length === 0,
     JSON.stringify(p3),
   );
 

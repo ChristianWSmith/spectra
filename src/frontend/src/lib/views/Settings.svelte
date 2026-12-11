@@ -1375,16 +1375,16 @@
               {S.settings.loadoutEdit}
             </button>
           </div>
-          <div class="lo-icons econ-gear-list">
+          <div class="lo-icons gear-list">
             {#if items.length}
               <!-- The gear table's two lines (loadoutdefs loadoutLines): guns and armour
                    first, then the kit, Zeus and grenades. An empty line is not drawn. -->
               {@const ln = loadoutLines(items)}
               {#each [ln.top, ln.rest] as line, i (i)}
                 {#if line.length}
-                  <div class="econ-gear-line">
+                  <div class="gear-line">
                     {#each line as it (it.id)}
-                      <span class="econ-gear-item">
+                      <span class="gear-item">
                         {#if iconURL(it.id, iconManifest)}
                           <img
                             class="lo-ico"

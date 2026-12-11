@@ -335,18 +335,18 @@
      nothing on one line leaves no gap. Declared before the gear table renders it. -->
 {#snippet loadoutLines(items, side, tint)}
   {@const ln = gearLoadoutLines(items, side)}
-  <span class="econ-gear-list">
+  <span class="gear-list">
     {#if ln.top.length}
-      <span class="econ-gear-line">
+      <span class="gear-line">
         {#each ln.top as it (it.name)}
-          <span class="econ-gear-item"><WeaponCell name={it.name} manifest={icons} tint={tint} />{#if it.qty > 1}<span class="econ-gear-qty">×{it.qty}</span>{/if}</span>
+          <span class="gear-item"><WeaponCell name={it.name} manifest={icons} tint={tint} />{#if it.qty > 1}<span class="gear-qty">×{it.qty}</span>{/if}</span>
         {/each}
       </span>
     {/if}
     {#if ln.rest.length}
-      <span class="econ-gear-line">
+      <span class="gear-line">
         {#each ln.rest as it (it.name)}
-          <span class="econ-gear-item"><WeaponCell name={it.name} manifest={icons} tint={tint} />{#if it.qty > 1}<span class="econ-gear-qty">×{it.qty}</span>{/if}</span>
+          <span class="gear-item"><WeaponCell name={it.name} manifest={icons} tint={tint} />{#if it.qty > 1}<span class="gear-qty">×{it.qty}</span>{/if}</span>
         {/each}
       </span>
     {/if}
@@ -616,11 +616,11 @@
     padding-left: 1.25rem;
   }
   /* A loadout cell: two lines at most (guns and armour, then the rest), each drawn only when
-     it has items, so an empty line leaves no gap. The layout itself is the shared .econ-gear-*
+     it has items, so an empty line leaves no gap. The layout itself is the shared .gear-*
      block in public/style.css (ONE spelling, also drawn by the Analysis rules' cards); only the
      table's own alignment lives here (the CT column reads away from the midline). */
-  .econ-gear-ct .econ-gear-list,
-  .econ-gear-ct .econ-gear-line {
+  .econ-gear-ct .gear-list,
+  .econ-gear-ct .gear-line {
     align-items: flex-end;
     justify-content: flex-end;
   }
@@ -629,7 +629,7 @@
     font-weight: 600;
   }
   /* One item's icon and its repeat count: kept on one line, never split. The layout rules are
-     the shared .econ-gear-item / .econ-gear-qty block in public/style.css. */
+     the shared .gear-item / .gear-qty block in public/style.css. */
   /* A team's name in a column header or a gear header: one line, ellipsis at the cell's edge
      (the full name is in the header's title). The kind (Buy, Deaths, Loss) sits under it. */
   .econ-col-team {
