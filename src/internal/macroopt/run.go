@@ -52,6 +52,14 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	fails := o.Validate()
 	fails = append(fails, o.ValidateMacros()...)
 	m := o.BuildManifest(fails)
+	if m.Representation == nil || m.Representation.CaptureError != "" {
+		msg := "today's catalog could not be captured"
+		if m.Representation != nil && m.Representation.CaptureError != "" {
+			msg = m.Representation.CaptureError
+		}
+		_, _ = fmt.Fprintf(stderr, "macroopt: %v\n", msg)
+		return 2
+	}
 
 	data, err := m.Marshal()
 	if err != nil {

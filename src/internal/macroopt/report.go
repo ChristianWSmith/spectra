@@ -17,11 +17,40 @@ func (o *Optimizer) Report(w io.Writer, m *Manifest, fails []ValidationFailure, 
 	s := m.Stats
 	_, _ = fmt.Fprintf(w, "SQL macro optimizer — builtin metric catalog\n")
 	_, _ = fmt.Fprintf(w, "=============================================\n\n")
-	_, _ = fmt.Fprintf(w, "Metrics analyzed:            %d\n", m.Corpus.Metrics)
-	_, _ = fmt.Fprintf(w, "Original total SQL size:     %s\n", bytes(s.OriginalBytes))
-	_, _ = fmt.Fprintf(w, "Optimized total SQL size:    %s\n", bytes(s.OptimizedBytes))
-	_, _ = fmt.Fprintf(w, "Compression:                 %.1f%% smaller (%s saved)\n",
-		s.CompressionRatio*100, bytes(s.SavingsBytes))
+
+	// The headline: both catalogs priced by the one accounting (cost.go),
+	// proposed against today. The expanded-SQL figures follow as an
+	// explicitly labelled reference — they cannot change, so they are not
+	// a saving.
+	if r := m.Representation; r != nil && r.CaptureError == "" {
+		t, p := r.Today, r.Proposed
+		_, _ = fmt.Fprintf(w, "Catalog representation cost — proposed vs today (identical accounting)\n")
+		_, _ = fmt.Fprintf(w, "-----------------------------------------------------------------------\n")
+		_, _ = fmt.Fprintf(w, "%-33s %15s %16s\n", "", "today's catalog", "proposed catalog")
+		row := func(label string, tv, pv int) {
+			_, _ = fmt.Fprintf(w, "  %-31s %15s %16s\n", label, bytes(tv), bytes(pv))
+		}
+		row("statements", t.Statements, p.Statements)
+		row("plain SQL", t.PlainSQL, p.PlainSQL)
+		row("invocations", t.Invocations, p.Invocations)
+		row("arguments", t.Arguments, p.Arguments)
+		row("parameter separators", t.ParamSeparators, p.ParamSeparators)
+		row("definitions", t.Definitions, p.Definitions)
+		row("parameter slots {{k}}", t.ParamSlots, p.ParamSlots)
+		row("TOTAL", t.Total, p.Total)
+		_, _ = fmt.Fprintf(w, "\n  savings vs today's catalog:  %s (%+.1f%%)", bytes(r.SavedBytes), r.SavedRatio*100)
+		if r.SavedBytes < 0 {
+			_, _ = fmt.Fprintf(w, " — the proposal costs more than today's catalog")
+		}
+		_, _ = fmt.Fprintf(w, "\n  scope: %d statements + %d definitions (today) vs %d statements + %d definitions (proposal)\n",
+			t.StatementCount, t.DefinitionCount, p.StatementCount, p.DefinitionCount)
+		_, _ = fmt.Fprintf(w, "\nReference — fully expanded SQL (NOT a saving):\n")
+		_, _ = fmt.Fprintf(w, "  %s before and after — every metric must reconstruct byte for byte,\n",
+			bytes(r.ExpandedSQLBytes))
+		_, _ = fmt.Fprintf(w, "  so this figure is identical by construction and cannot move.\n")
+	}
+
+	_, _ = fmt.Fprintf(w, "\nMetrics analyzed:            %d\n", m.Corpus.Metrics)
 	_, _ = fmt.Fprintf(w, "Macros discovered:           %d (%d parameterized, %d literal)\n",
 		s.MacrosDiscovered, s.ParameterizedMacros, s.MacrosDiscovered-s.ParameterizedMacros)
 	_, _ = fmt.Fprintf(w, "Invocation sites:            %d\n", s.MacroInvocationSites)

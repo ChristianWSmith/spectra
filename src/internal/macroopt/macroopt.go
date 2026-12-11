@@ -17,6 +17,15 @@
 // original expansion through store.ExpandMetricMacros; a single failure
 // fails the run.
 //
+// Reporting: the report leads with both catalogs priced by ONE
+// representation accounting (cost.go) — today's shipped macro catalog
+// against the proposal — and keeps the fully expanded SQL as a labelled
+// reference figure that exact reconstruction makes immutable. Today's
+// catalog (statements and definitions) is captured from the production
+// pipeline and pinned by a committed baseline
+// (testdata/catalog_baseline.json, regenerated deliberately with the
+// baseline test's -update flag).
+//
 // Determinism: identical input and config produce identical output —
 // discovery order is fixed (metric name, then token position), candidate
 // ties break on a canonical pattern key, provisional ids are assigned in
