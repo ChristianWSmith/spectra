@@ -7,8 +7,10 @@ import { fitRadar, radarCapPx, trailingPx, RADAR_MIN_PX } from './fitradar.js';
 // `wrapContentTop` in content coordinates (the viewport position is that less the scroll offset), its
 // bottom follows the cap it is given, the card's root ends `belowRoot` under the radar, and the chain of
 // boxes from the root up to the scroll area adds the panel's padding and border under the card.
-// `observed` records the boxes fitRadar watches; `fire()` delivers their size changes to it.
-function fakeLayout({ wrapContentTop = 300, belowRoot = 0, panel = { paddingBottom: '12px', borderBottomWidth: '1px' } } = {}) {
+// `hidden` marks an ancestor between the card and the scroll area as hidden ({ display: 'none' } for the
+// collapsed-pane case, { visibility: 'hidden' } for the other spelling) — the state fitRadar must never
+// measure from; `observed` records the boxes fitRadar watches; `fire()` delivers their size changes to it.
+function fakeLayout({ wrapContentTop = 300, belowRoot = 0, panel = { paddingBottom: '12px', borderBottomWidth: '1px' }, hidden = null } = {}) {
   const vars = {};
   const queue = [];
   const observed = [];
@@ -33,8 +35,15 @@ function fakeLayout({ wrapContentTop = 300, belowRoot = 0, panel = { paddingBott
     parentElement: outer ?? scroller,
     getBoundingClientRect: () => ({ top: 0, bottom: wrapBottom() + state.belowRoot }),
   };
+  if (hidden) Object.assign((outer ?? root).cs, hidden);
   const node = {
-    style: { setProperty: (k, v) => (vars[k] = v) },
+    cs: cs(),
+    style: {
+      setProperty: (k, v) => (vars[k] = v),
+      removeProperty: (k) => {
+        delete vars[k];
+      },
+    },
     parentElement: root,
     querySelector: (sel) => (sel === '.heat-canvas-wrap' ? wrap : null),
     closest: () => scroller,
@@ -64,6 +73,26 @@ test('radarCapPx: the radar top to the limit, less what sits under the radar; ne
   assert.equal(radarCapPx({ limit: 884, top: 300, chromeBelow: 13 }), 571);
   assert.equal(radarCapPx({ limit: 884, top: 300, chromeBelow: 13.6 }), 570);
   assert.equal(radarCapPx({ limit: 500, top: 480, chromeBelow: 0 }), RADAR_MIN_PX);
+});
+
+test('the hidden-pane residual: the CSS fallback against the correct cap under the realistic geometry', () => {
+  // While --radar-h is unset (a pane hidden at mount, before the show writes), the
+  // radar sizes to the stylesheet fallback: 60vh of the viewport (style-m3a.css,
+  // .heat-canvas-wrap). Under this file's realistic rects (900px viewport, the radar
+  // 300px down with 13px under it) the fallback is SMALLER than the correct cap, so a
+  // first-ever show paints at most one slightly under-sized frame — the too-tall flash
+  // the item-1 finding was about is gone, and A2 (a synchronous write inside the
+  // ResizeObserver callback) was not taken.
+  const viewport = 900;
+  const fallback = 0.6 * viewport;
+  const correct = radarCapPx({ limit: 884, top: 300, chromeBelow: 13 });
+  assert.equal(correct, 571);
+  assert.ok(fallback < correct, `fallback ${fallback}px < correct ${correct}px`);
+  // The one geometry where the fallback IS taller: a very tall header floors the cap
+  // at RADAR_MIN_PX, which 60vh exceeds — one frame too tall there, recorded as the
+  // accepted residual (writing inside the observer callback would trade it for a
+  // loop notice on every show).
+  assert.ok(fallback > RADAR_MIN_PX, `fallback ${fallback}px > floor ${RADAR_MIN_PX}px`);
 });
 
 test('trailingPx: the bottom padding, bottom border and bottom margin of a box', () => {
@@ -114,12 +143,34 @@ test('fitRadar: every box from the card up to the scroll area is observed', () =
   assert.ok(f.observed.includes(f.scroller));
 });
 
-test('fitRadar: a card measured while its pane is hidden is measured again when the pane shows', () => {
-  const f = fakeLayout({ wrapContentTop: 40 });
+test('fitRadar: a pane measured while hidden writes no cap, and the show writes the real one', () => {
+  const f = fakeLayout({ wrapContentTop: 40, hidden: { display: 'none' } });
   fitRadar(f.node);
-  // Hidden: the pane is out of the flow, so the card's measured top is not its place on the screen.
-  assert.equal(f.vars['--radar-h'], '831px');
+  // Hidden: the pane's collapsed rect would measure an 831px cap (the item-1 finding —
+  // that write painted one stale too-tall frame when the pane showed), so nothing is
+  // written at all and no value rides into the show.
+  assert.equal(f.vars['--radar-h'], undefined);
+  // The pane shows: the observer re-measures. The write still waits for the frame —
+  // it is never made inside the observer's callback.
+  f.outer.cs.display = 'block';
   f.state.wrapContentTop = 300;
+  f.fire();
+  assert.equal(f.vars['--radar-h'], undefined, 'no write inside the ResizeObserver callback');
+  f.flush();
+  assert.equal(f.vars['--radar-h'], '571px');
+});
+
+test('fitRadar: a cap written while visible is cleared when the pane hides, so the show cannot paint it stale', () => {
+  const f = fakeLayout();
+  fitRadar(f.node);
+  assert.equal(f.vars['--radar-h'], '571px');
+  // The pane hides again (the other spelling of hidden, which inherits): the cap from
+  // the visible pass is dropped rather than left to ride into the next show.
+  f.outer.cs.visibility = 'hidden';
+  f.fire();
+  f.flush();
+  assert.equal(f.vars['--radar-h'], undefined, 'the stale cap is cleared while hidden');
+  f.outer.cs.visibility = 'visible';
   f.fire();
   f.flush();
   assert.equal(f.vars['--radar-h'], '571px');
