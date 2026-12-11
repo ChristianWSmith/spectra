@@ -653,7 +653,8 @@ export const EXPECTED = {
   // pinned ABSENT). Sections A–O, Q untouched; N's toolbar/progress and
   // busy-label pins stay green by construction (the label expression
   // moved with the button, unchanged).
-  'heatmap-layer.dom.mjs': 115, // 101 → 115 (2026-12-11, floor re-pin; +1 the legend-gate pin)
+  // heatmap-layer 101 → 115 (2026-12-11, floor re-pin; +1 the legend-gate pin)
+  'heatmap-layer.dom.mjs': 116, // 115 → 116 (2026-12-11, the floor/zones row wrap pin: +1 the source pin that {#if showLayers || showMap} wraps the row and closes after it)
   'landmark-row.dom.mjs': 33,
   // library 167 → 169 (2026-11-15, library-side-color): the score cells
   // and the matchup names were RE-PINNED to the START-side colour rule
@@ -1254,7 +1255,8 @@ export const EXPECTED = {
   'match-panels.dom.mjs': 257, // 40 → 257 (2026-12-11, floor re-pin)
   'match-rounds.dom.mjs': 36,
   'match-tabs.dom.mjs': 47, // 17 → 47 (2026-12-11, floor re-pin; +2 the Overview frame-chrome pins)
-  'profile-panels.dom.mjs': 162, // 21 → 162 (2026-12-11, floor re-pin)
+  // profile-panels 21 → 162 (2026-12-11, floor re-pin)
+  'profile-panels.dom.mjs': 164, // 162 → 164 (2026-12-11, the floor/zones row wrap pins: +2 the absent-before / present-after pair on the Profile positioning card)
   // reports-explorer-panels 10 → 8 (2026-12-11, floor re-pin): the floor had
   // drifted above the driver — measured at 8 by a plain run and re-checked at
   // 8 under `node --test` (the liveness probe's mode); both modes agree.

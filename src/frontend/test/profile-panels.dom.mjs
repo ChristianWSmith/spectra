@@ -1260,7 +1260,27 @@ console.log('Q. positioning: no zone table (zones on the radar), the map select 
   };
   check('Q: T54: before a map is picked the radar frame is already drawn (reserved)', !!m.target.querySelector('.heat-radar-reserve'), text(m.target).slice(0, 160));
   check('Q: T53: the map select sits in the heatmap control group', !!m.target.querySelector('.heat-controls #prof-pos-map'));
+  // The floor/zones row is wrapped like the Team/Player row (HeatmapCard's
+  // {#if showLayers || showMap}): before a map is picked there is no pack (no
+  // floors) and the zones toggle is a map's own, so the empty row must not take
+  // a gap in the controls box. Only the Kind/Side row is left standing here —
+  // Team/Player and the round range are off on this card too.
+  check(
+    'Q: the floor/zones row is absent before a map is picked (one .heat-row: Kind and Side)',
+    m.target.querySelectorAll('.heat-row').length === 1 &&
+      !m.target.querySelector('#heat-zones') &&
+      !m.target.querySelector('#heat-floor'),
+    m.target.querySelectorAll('.heat-row').length + ' rows',
+  );
   await pickMap('de_mirage');
+  // Same row, once its condition holds: a picked map shows the zones toggle
+  // (single-floor fixture pack → still no floor select), so the row exists.
+  const zoneRow = m.target.querySelector('#heat-zones')?.closest('.heat-row');
+  check(
+    'Q: once a map is picked the floor/zones row is present (the zones toggle sits in it)',
+    !!zoneRow && m.target.querySelectorAll('.heat-row').length === 2,
+    m.target.querySelectorAll('.heat-row').length + ' rows',
+  );
   check('Q: T52: no zone table on the Profile card (zones are on the radar)', !m.target.querySelector('.heat-zone-table'));
   check('Q: T54: the reserved frame is replaced by the radar once a map is picked', !m.target.querySelector('.heat-radar-reserve') && !!m.target.querySelector('.heat-canvas-wrap'));
   await pickMap('de_dust2');

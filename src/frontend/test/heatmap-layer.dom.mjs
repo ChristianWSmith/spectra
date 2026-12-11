@@ -1028,6 +1028,23 @@ console.log('P. Heatmaps view: floor <select>, controls+content card, floating G
       heatSrc.indexOf('{/if}', floorAt) < heatSrc.indexOf('id="heat-zones"'),
     `gate@${gateAt} select@${floorAt}`,
   );
+  // The ROW itself is conditional in the same shape as the Team/Player row's
+  // {#if showTeam || showPlayer}: with neither field's condition true (the
+  // Profile card before a map is picked — no pack → no floors, and the zones
+  // toggle is a map's own) the empty row must not consume a gap in the
+  // controls box. The wrap opens before the row and its {/if} closes after
+  // the row's own </div> (bounded to before the radar, where no other
+  // wrap-then-row-then-wrap chain exists).
+  const rowWrapAt = heatSrc.indexOf('{#if showLayers || showMap}');
+  const floorRowAt = heatSrc.lastIndexOf('<div class="heat-row">', floorAt);
+  const wrapBlock = heatSrc.slice(rowWrapAt, heatSrc.indexOf('<HeatmapLayer', rowWrapAt));
+  check(
+    'the floor/zones row waits for its fields: {#if showLayers || showMap} wraps the row and closes after it (the Team/Player shape)',
+    rowWrapAt > 0 &&
+      rowWrapAt < floorRowAt &&
+      /id="heat-zones"[\s\S]*?<\/div>\s*\{\/if\}\s*<\/div>\s*\{\/if\}\s*<\/div>/.test(wrapBlock),
+    `wrap@${rowWrapAt} row@${floorRowAt}`,
+  );
 
   // Card shape (C18 as REVISED by V8b): exactly ONE panel now holds the
   // filter toolbar, the block progress row AND the content, in that
