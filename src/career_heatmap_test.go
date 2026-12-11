@@ -50,6 +50,16 @@ func seedCareerMatch(t *testing.T, st *store.Store, sha string, events []models.
 	if err := st.SetMatchStatus(id, models.StatusReady, ""); err != nil {
 		t.Fatalf("ready: %v", err)
 	}
+	// The analyze stage stamps analyzed_rule_version before a match flips to
+	// ready; this raw-seeded ready match models an analyzed row, and the
+	// career pool probes (AnalysisPending) gate on the stamp.
+	cfg, err := st.GetConfig()
+	if err != nil {
+		t.Fatalf("GetConfig: %v", err)
+	}
+	if err := st.SetMatchRuleVersion(id, cfg.RuleVersion); err != nil {
+		t.Fatalf("stamp analyzed rule: %v", err)
+	}
 	return id
 }
 
