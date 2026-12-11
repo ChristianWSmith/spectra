@@ -177,3 +177,87 @@ func TestPooledReferencesCountOnlyReadyMatches(t *testing.T) {
 	}
 	assertAll("the match finished", 2)
 }
+
+// A RAW pooled seed — a career statement that folds match-keyed tables itself,
+// with no metric('…') fold for refScopeSQL to filter — carries the predicate
+// itself ({{READY_COND:alias}}). This fixture gives one player one round per
+// match, both sides fully bought (role "even"), one round won and one lost, so
+// career_role_win_rate reads 1 ÷ 2 = 0.5 over the two ready matches and
+// career_role_rounds reads 2.
+const rawPoolReadyFixtures = `
+INSERT INTO matches (id, path, sha256, size, map, status) VALUES
+ (920, '/seed/pool920.dem', 'pool920', 1, 'de_nuke', 'ready'),
+ (921, '/seed/pool921.dem', 'pool921', 1, 'de_nuke', 'ready');
+INSERT INTO players (match_id, steam_id, name, is_bot, side) VALUES
+ (920, '76561198000000920', 'poolp', 0, 'ct'),
+ (921, '76561198000000920', 'poolp', 0, 'ct');
+INSERT INTO player_stats (match_id, steam_id, side, name, won, map) VALUES
+ (920, '76561198000000920', 'ct', 'poolp', 1, 'de_nuke'),
+ (921, '76561198000000920', 'ct', 'poolp', 0, 'de_nuke');
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick) VALUES
+ (920, 1, 'ct', 'elimination', 0, 640),
+ (921, 1, 't', 'elimination', 0, 640);
+INSERT INTO round_player_sides (match_id, round, steam_id, side) VALUES
+ (920, 1, '76561198000000920', 'ct'),
+ (921, 1, '76561198000000920', 'ct');
+INSERT INTO round_side_classes (match_id, round, side, class, why, team) VALUES
+ (920, 1, 'ct', 'full', '', 'ct'), (920, 1, 't', 'full', '', 't'),
+ (921, 1, 'ct', 'full', '', 'ct'), (921, 1, 't', 'full', '', 't');
+`
+
+const rawPoolReadySteam = "76561198000000920"
+
+// TestRawPooledCareerSeedsCountOnlyReadyMatches: a career seed that pools over
+// match-keyed raw tables counts exactly the matches map_matches counts. The
+// ratio seed is the sharp case — career_role_win_rate's numerator (rounds
+// won) and denominator (rounds played) are both rows of the same CTE, so the
+// predicate has to move them TOGETHER: 1 ÷ 2 over two ready matches becomes
+// 1 ÷ 1 when the lost match leaves the pool (a filtered numerator over an
+// unfiltered denominator would leave it at 0.5; an unfiltered numerator over
+// a filtered denominator would read 0).
+func TestRawPooledCareerSeedsCountOnlyReadyMatches(t *testing.T) {
+	st := seededStoreWith(t, rawPoolReadyFixtures)
+	InstallReadGate(st)
+	stampMatchAnalyzed(t, st, 920)
+	stampMatchAnalyzed(t, st, 921)
+
+	roundsID := lazyMetricID(t, st, "career_role_rounds")
+	winRateID := lazyMetricID(t, st, "career_role_win_rate")
+
+	read := func(id int64, name string) float64 {
+		t.Helper()
+		rows, err := st.GetMetricValuesForPlayer(rawPoolReadySteam, []int64{id})
+		if err != nil {
+			t.Fatalf("%s: GetMetricValuesForPlayer: %v", name, err)
+		}
+		return pooledScalar(t, rows, name)
+	}
+	assertBoth := func(stage string, wantRounds, wantRate float64) {
+		t.Helper()
+		if got := read(roundsID, "career_role_rounds"); got != wantRounds {
+			t.Errorf("%s: career_role_rounds = %v, want %v", stage, got, wantRounds)
+		}
+		if got := read(winRateID, "career_role_win_rate"); got != wantRate {
+			t.Errorf("%s: career_role_win_rate = %v, want %v (numerator and denominator together)", stage, got, wantRate)
+		}
+	}
+
+	// Both matches ready: the over-filter guard — the predicate excludes
+	// nothing that belongs (2 rounds, 1 won ÷ 2 played).
+	assertBoth("both matches ready", 2, 0.5)
+
+	// The lost match leaves the ready pool; its rows stay. Both the count and
+	// the rate drop to the one remaining round — and the rate rises to 1.0,
+	// which only happens if numerator and denominator moved together.
+	if err := st.SetMatchStatus(921, models.StatusFailed, "boom"); err != nil {
+		t.Fatalf("SetMatchStatus(failed): %v", err)
+	}
+	assertBoth("one match failed", 1, 1.0)
+
+	// …and both count again the moment it is ready.
+	stampMatchAnalyzed(t, st, 921)
+	if err := st.SetMatchStatus(921, models.StatusReady, ""); err != nil {
+		t.Fatalf("SetMatchStatus(ready): %v", err)
+	}
+	assertBoth("the match finished", 2, 0.5)
+}

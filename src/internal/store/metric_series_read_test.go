@@ -25,6 +25,8 @@ package store
 import (
 	"testing"
 	"time"
+
+	"github.com/ChristianWSmith/spectra/internal/models"
 )
 
 // seedFreshMetricValue inserts ONE fresh stored value for a SEED metric —
@@ -94,6 +96,12 @@ func TestGetPlayerHistoryReadsStoredMetricRows(t *testing.T) {
 		if err := s.SaveExtracted(id, testExtracted("sha-"+name, at)); err != nil {
 			t.Fatalf("SaveExtracted(%s): %v", name, err)
 		}
+		// The library makes a match ready once its extraction is accepted
+		// (saveTestMatch does the same); a series point counts ready matches
+		// only, so an imported-match fixture stands one up as ready.
+		if err := s.SetMatchStatus(id, models.StatusReady, ""); err != nil {
+			t.Fatalf("SetMatchStatus(ready, %s): %v", name, err)
+		}
 		return id
 	}
 	older := save("hist-older", base)
@@ -135,5 +143,85 @@ func TestGetPlayerHistoryReadsStoredMetricRows(t *testing.T) {
 	// retired ps.assists select is the only assist source that died).
 	if rows[0].Kills != 10 || rows[0].Deaths != 0 || rows[0].Map == "" {
 		t.Errorf("newer row lost its raw columns: %+v", rows[0])
+	}
+}
+
+// TestPlayerSeriesCountsOnlyReadyMatches: a series point counts ready matches
+// only. The ruling is about which MATCHES count, not only about aggregation —
+// a point for a match that left the ready pool disagrees with map_matches on
+// the same surface, even when its stored row is fresh (a failed reprocess
+// deletes nothing: rows and values stay, the match stops counting).
+func TestPlayerSeriesCountsOnlyReadyMatches(t *testing.T) {
+	s := openMem(t)
+	base := time.Date(2026, 4, 1, 12, 0, 0, 0, time.UTC)
+	ready := saveTestMatch(t, s, "/d/series-ready.dem", "sha-series-ready", base)
+
+	// The second match is accepted, then leaves the ready pool; its extracted
+	// rows stay, and so does a fresh stored value for it.
+	outside, err := s.CreateMatchRow("/d/series-outside.dem", "sha-series-outside", 42)
+	if err != nil {
+		t.Fatalf("CreateMatchRow: %v", err)
+	}
+	if err := s.SaveExtracted(outside, testExtracted("sha-series-outside", base.Add(time.Hour))); err != nil {
+		t.Fatalf("SaveExtracted: %v", err)
+	}
+	if err := s.SetMatchStatus(outside, models.StatusFailed, "boom"); err != nil {
+		t.Fatalf("SetMatchStatus(failed): %v", err)
+	}
+	seedFreshMetricValue(t, s, "match_adr", "100", ready, 60)
+	seedFreshMetricValue(t, s, "match_adr", "100", outside, 90)
+	def, err := s.GetMetricByName("match_adr")
+	if err != nil {
+		t.Fatalf("GetMetricByName: %v", err)
+	}
+
+	series := func(stage string) []int64 {
+		t.Helper()
+		pts, err := s.GetPlayerMetricSeries("100", []int64{def.ID})
+		if err != nil {
+			t.Fatalf("%s: GetPlayerMetricSeries: %v", stage, err)
+		}
+		ids := make([]int64, 0, len(pts))
+		for _, p := range pts {
+			ids = append(ids, p.MatchID)
+		}
+		return ids
+	}
+
+	// Only the ready match's point reaches the trend, though the other match's
+	// row is fresh and its extracted rows are all still there.
+	if got := series("one match outside the pool"); len(got) != 1 || got[0] != ready {
+		t.Fatalf("series = %v, want only the ready match %d", got, ready)
+	}
+
+	// …and the point comes back the moment the match is ready again. The
+	// flip marked its stored row behind, so the read recomputes the unit —
+	// the match has to be stamped analyzed under the live rules the way the
+	// analyze stage leaves it, or there is nothing to serve.
+	if err := s.SetMatchStatus(outside, models.StatusReady, ""); err != nil {
+		t.Fatalf("SetMatchStatus(ready): %v", err)
+	}
+	cfg, err := s.GetConfig()
+	if err != nil {
+		t.Fatalf("GetConfig: %v", err)
+	}
+	if err := s.SetMatchRuleVersion(outside, cfg.RuleVersion); err != nil {
+		t.Fatalf("SetMatchRuleVersion: %v", err)
+	}
+	// The row a completed recompute writes for the ready match: fresh again,
+	// so the point is back — and only now that the match counts again.
+	if _, err := s.db.Exec(`UPDATE metric_values SET metric_version = ? WHERE metric_id = ? AND match_id = ?`,
+		def.Version, def.ID, outside); err != nil {
+		t.Fatalf("refresh the match's row: %v", err)
+	}
+	got := series("both matches ready")
+	want := map[int64]bool{ready: true, outside: true}
+	if len(got) != len(want) {
+		t.Fatalf("series = %v, want both matches %d and %d", got, ready, outside)
+	}
+	for _, id := range got {
+		if !want[id] {
+			t.Fatalf("series = %v, want only %d and %d", got, ready, outside)
+		}
 	}
 }

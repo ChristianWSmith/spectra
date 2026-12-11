@@ -676,6 +676,12 @@ func TestCareerRebuildMath(t *testing.T) {
 	if err := s.SaveExtracted(id2, em2); err != nil {
 		t.Fatalf("SaveExtracted 2: %v", err)
 	}
+	// The library makes an accepted extraction ready; the trend reads the
+	// stored match-scope rows through the series read, which counts ready
+	// matches only.
+	if err := s.SetMatchStatus(id2, models.StatusReady, ""); err != nil {
+		t.Fatalf("SetMatchStatus(ready 2): %v", err)
+	}
 	rebuildAllCareers(t, s)
 	alice, err = s.GetCareer("100")
 	if err != nil {
