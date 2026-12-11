@@ -1700,11 +1700,11 @@ func classifyPooledSeed(m models.MetricRow) (bucket, poolSQL string, err error) 
 	// {{EXISTS_STORED:…}} in seed_macros.go) has the reference only in its
 	// run form — testing the seed text alone would send a correct
 	// attribute-join seed down the checked path with no ref aliases and
-	// reject it. Detection is the gate's token parse (StatementRefs), not
+	// reject it. Detection is the gate's token parse (statementRefs), not
 	// a `metric('` substring: the substring missed the gate-legal spaced
 	// spelling `metric ( 'name' )` (such a seed misrouted to the
 	// non-folded path) and matched inside string literals.
-	exprRefs, eerr := StatementRefs(m.Expr)
+	exprRefs, eerr := statementRefs(m.Expr)
 	if eerr != nil {
 		return "checked", poolSQL, fmt.Errorf("the seed form's metric('…') references cannot be parsed: %w", eerr)
 	}
@@ -1808,8 +1808,43 @@ func matchedTables(sql string, tables []string) string {
 	return strings.Join(hit, ", ")
 }
 
+// statementRefs returns the metric('name') constructs of a statement, in
+// textual order, through the GATE'S OWN parse (tableResolver.metricRef —
+// token-based, so `metric ( 'name' )` with spaces is one reference, exactly
+// as the save gate counts it) with no table or bind checks: a statement the
+// gate would refuse for its TABLES still reports its refs. Two production
+// entry points were considered and rejected: AnalyzeMetricSQL (the gate's
+// exported Refs) also validates read-only/table/bind rules, so routing the
+// sweep through it would make every synthetic fixture satisfy the whole
+// gate and turn unrelated refusals into sweep failures; consoleMetricRefs
+// is the console expansion's own parallel implementation, not the gate's
+// parse. This wraps metricRef itself, so the sweep's grammar stays the
+// gate's, and it lives in the sweep's file because only the sweep calls it.
+// The error is the gate's own refusal for a metric( call whose argument is
+// not one quoted name. Callers that need the aliases those references are
+// given read the tokens after each ref's End — the same place the stripped
+// statement's source item records them.
+func statementRefs(q string) ([]MetricSQLRef, error) {
+	toks, err := lexSQL(q)
+	if err != nil {
+		return nil, err
+	}
+	if len(toks) > 0 && toks[len(toks)-1].text == ";" {
+		toks = toks[:len(toks)-1]
+	}
+	r := &tableResolver{toks: toks}
+	for i := range toks {
+		if r.word(i) == "metric" && r.text(i+1) == "(" {
+			if gerr := r.metricRef(i); gerr != nil {
+				return nil, gerr
+			}
+		}
+	}
+	return r.refs, nil
+}
+
 // splitMetricRefs derives everything the sweep needs about one statement's
-// metric('…') references from the GATE'S OWN parse (StatementRefs): the
+// metric('…') references from the GATE'S OWN parse (statementRefs): the
 // statement with every reference construct stripped (by the spans the gate
 // records), the aliases those references are given, and the refs themselves
 // for fold detection. The three regexes this replaces disagreed with the
@@ -1822,7 +1857,7 @@ func matchedTables(sql string, tables []string) string {
 // the stripped statement's source item records it (`AS "m"`, a bare `m`,
 // and never a clause keyword such as JOIN).
 func splitMetricRefs(q string) (stripped string, aliases []string, refs []MetricSQLRef, err error) {
-	refs, err = StatementRefs(q)
+	refs, err = statementRefs(q)
 	if err != nil {
 		return "", nil, nil, err
 	}
@@ -2449,7 +2484,7 @@ func TestCoverageEdgesNeedAConjunctivePosition(t *testing.T) {
 
 // TestFoldDetectionMatchesTheSaveGateSpellings pins the sweep's metric( )
 // grammar to the save gate's: detection, stripping and alias capture come
-// from the gate's token parse (StatementRefs), so the gate-legal spaced
+// from the gate's token parse (statementRefs), so the gate-legal spaced
 // spelling `metric ( 'name' )` folds exactly like `metric('name')` — the
 // substring/regex grammar missed it (such a seed misrouted to the
 // non-folded path: under-checked with a predicate-carrying matches read,
@@ -2470,12 +2505,12 @@ func TestFoldDetectionMatchesTheSaveGateSpellings(t *testing.T) {
 		` JOIN matches mt ON mt.id = m.match_id` +
 		` JOIN player_stats ps ON ps.match_id = m.match_id`
 
-	refs, err := StatementRefs(`SELECT 1 FROM metric ( 'match_kills' ) AS m`)
+	refs, err := statementRefs(`SELECT 1 FROM metric ( 'match_kills' ) AS m`)
 	if err != nil {
-		t.Fatalf("StatementRefs on the gate-legal spaced spelling: %v", err)
+		t.Fatalf("statementRefs on the gate-legal spaced spelling: %v", err)
 	}
 	if len(refs) != 1 || refs[0].Name != "match_kills" {
-		t.Fatalf("StatementRefs counted %d refs (%+v); want the spaced construct parsed as one ref", len(refs), refs)
+		t.Fatalf("statementRefs counted %d refs (%+v); want the spaced construct parsed as one ref", len(refs), refs)
 	}
 
 	cases := []struct {
