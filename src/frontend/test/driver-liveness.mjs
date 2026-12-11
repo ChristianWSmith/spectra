@@ -1213,6 +1213,14 @@ const EXPECTED = {
   'match-tabs.dom.mjs': 17,
   'profile-panels.dom.mjs': 21,
   'reports-explorer-panels.dom.mjs': 10,
+  // zone-sets: the Zone sets editor — 92 checks at its 2026-12-10 opt-in (the driver had no
+  // EXPECTED entry; the count is the executed ok/FAIL lines of a plain run).
+  // 92 → 101 (2026-12-10, the open-set re-open ruling — "Re-open when there are no unsaved
+  // edits"): +9 sections S–V — an announced rewrite of the OPEN set re-opens the pane (its
+  // zones are the new ones), unsaved edits leave the pane alone and a Save afterwards writes
+  // the user's content over the external change, an announced deletion closes the pane to the
+  // pick prompt (no phantom document), and an external deletion never drops an unsaved edit.
+  'zone-sets.dom.mjs': 101,
   // zones-panels: the three Zones panels' coherence rule — a zone-set write landing while
   // a panel is mounted re-reads BOTH the set (labels) and the stored values (cells keyed by
   // the set's zone_key positions), the first delivery and a map change never trigger a
