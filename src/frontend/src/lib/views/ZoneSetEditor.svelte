@@ -60,7 +60,12 @@
   import { nextCopyName } from '../copyname.js';
   import { untrack } from 'svelte';
 
-  let { openDocs = () => {}, query = {} } = $props();
+  // The zone set editor, hosted as the Zones sub-tab of the Analysis
+  // primitives container (views/AnalysisPrimitives.svelte). `embedded`
+  // drops this view's OWN header — the container's header is the one h1 —
+  // and is false for a standalone mount (the zone-sets driver mounts the
+  // file directly).
+  let { openDocs = () => {}, query = {}, embedded = false } = $props();
 
   // The editor card's expand toggle (the same big-screen toggle the builders and the
   // console give their editor card).
@@ -1017,12 +1022,14 @@
 <svelte:window onkeydown={onWindowKey} />
 
 <div class="view zs-view">
+  {#if !embedded}
   <header class="view-header">
     <h1>{S.zoneEditor.heading}</h1>
     <p class="muted zs-head-note">{S.zoneEditor.headNote}</p>
     <div class="spacer"></div>
     <HelpButton section="zone-sets" {openDocs} />
   </header>
+  {/if}
 
   {#if listError}
     <p class="error" role="alert">{listError}</p>

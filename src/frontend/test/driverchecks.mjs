@@ -92,6 +92,21 @@ export const EXPECTED = {
   // pane hidden while the route is a match, and the Maps directory's and the
   // Zone sets editor's stubs each mounting exactly once); the rest of the gap
   // is drift other waves left unpinned, so 131 is an observation, not 97 + 4.
+  // analysis-primitives is NEW at 118 (2026-12-11, the Analysis primitives
+  // container): the driver moved OUT of settings.dom.mjs with the Analysis
+  // rules panel it pins — sections A, B, C, D, F, N, N2, N2b, N2c and N3
+  // re-pointed at views/AnalysisPrimitives.svelte (the zone set editor
+  // behind the Zones sub-tab is stubbed there; zone-sets.dom.mjs still
+  // drives the real one) — plus the new section T (the sub-tabs: ?tab=
+  // selects them, an absent or unknown ?tab= falls back to Zones, the
+  // child mounts embedded, and a click writes ?tab= back with ?map/?set
+  // intact). Measured by a plain run (ALL PASS, 118 ok lines).
+  'analysis-primitives.dom.mjs': 118,
+  // app-dock 131 → 131 (2026-12-11, the Analysis primitives rename): the
+  // folder's POWER_ORDER/label/route pins and the warm-set pin now name
+  // the container view (App mounts AnalysisPrimitives, not ZoneSetEditor),
+  // and the stub list gained it; the executed count is unchanged, so this
+  // is a re-measurement, not a delta.
   'app-dock.dom.mjs': 131,
   // builder 72 → 95 (2026-11-14, metrics UI-A + B): UI-A rewrote the
   // filter/editor sections (72 → 91 with section J at its base 16) and
@@ -1028,7 +1043,18 @@ export const EXPECTED = {
   // (the line layout declared in exactly one file, the shared column/wrap/nowrap
   // shape, both icon rules height-then-width:auto, the card's icons area
   // declaring no layout of its own).
-  'settings.dom.mjs': 252,
+  // settings 252 → 152 (2026-12-11, Analysis rules left Settings): the
+  // panel and its script moved to views/AnalysisPrimitives.svelte, so the
+  // sections that pinned them moved with it — A (pristine gating + card
+  // shape), C (save = recompute), D (the no-bump save's honesty), the
+  // Analysis-rules leg of H (the Save rules button's glyph), and N, N2,
+  // N2b, N2c and N3 (the loadout editor and the threshold cards) are now
+  // analysis-primitives.dom.mjs's. Section B (the retired re-run UI and
+  // the Stat definitions card are gone, and no behind fetches happen) and
+  // G's panel-order pin STAYED: they never referenced the rules panel, and
+  // G's expectation lost its 'Analysis rules' entry. Measured by a plain
+  // run (ALL PASS, 152 ok lines).
+  'settings.dom.mjs': 152,
   // sfx-engine.dom.mjs is NEW at 5 (2026-11-17, first-load audio resume):
   // the sound-effect engine's liveness contract, mirroring voice-engine
   // — A: a suspended-at-construction context starts SILENTLY on the

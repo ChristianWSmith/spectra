@@ -177,7 +177,7 @@ const writeStub = (rel, src) => {
 for (const name of [
   'Library', 'Match', 'Settings', 'Builder', 'SqlConsole', 'Explorer',
   'Reports', 'ReportsBuilder', 'ComponentBuilder', 'Profiles', 'PlayerProfile',
-  'ZoneSetEditor', 'Maps', 'MapView',
+  'ZoneSetEditor', 'AnalysisPrimitives', 'Maps', 'MapView',
 ]) {
   // Per-view MOUNT counter (section F): the displaced-view overlay's
   // THE pin is that an expand → minimize round trip does NOT remount
@@ -363,7 +363,7 @@ check('the route landed on the match view', location.hash === '#/match/3', locat
 // The warm set (lib/warm.js): one pane mounts per WARM_STEP_MS until every
 // WARM_VIEWS entry has mounted hidden. The stub views count mounts, so the two
 // list views the owner asked about are observable here — the Maps directory and
-// the Zone sets editor each mounted EXACTLY ONCE (nothing else in this driver
+// the Analysis primitives view each mounted EXACTLY ONCE (nothing else in this driver
 // routes to them), and, the route being a match, every warm pane is hidden. The
 // stepper runs on real timers, so poll to completion instead of sleeping a fixed
 // budget (a loaded machine stretches every step).
@@ -390,9 +390,9 @@ check(
 );
 check('the Maps directory warmed (its stub mounted once)', viewMounts('Maps') === 1, `Maps mounts=${viewMounts('Maps')}`);
 check(
-  'the Zone sets editor warmed (its stub mounted once)',
-  viewMounts('ZoneSetEditor') === 1,
-  `ZoneSetEditor mounts=${viewMounts('ZoneSetEditor')}`,
+  'the Analysis primitives view warmed (its stub mounted once)',
+  viewMounts('AnalysisPrimitives') === 1,
+  `AnalysisPrimitives mounts=${viewMounts('AnalysisPrimitives')}`,
 );
 
 console.log('A. off the replay route there is no dock; the replay route mounts the instance (no DOCK X — the top bar cluster is Replay\'s own)');
@@ -894,7 +894,7 @@ console.log('J. the power-user folder: collapsed by default, the code button rev
 const folderBtn = () => document.querySelector('.rail-folder > .nav-item:last-child');
 const folderEntries = () =>
   [...document.querySelectorAll('.rail-folder .nav-item')].slice(0, -1).map((b) => b.getAttribute('aria-label'));
-const POWER_ORDER = ['Reports builder', 'Component builder', 'Zone sets', 'Metric builder', 'SQL console'];
+const POWER_ORDER = ['Reports builder', 'Component builder', 'Metric builder', 'Analysis primitives', 'SQL console'];
 {
   await go('#/library');
   check(
@@ -925,7 +925,7 @@ const POWER_ORDER = ['Reports builder', 'Component builder', 'Zone sets', 'Metri
     `${folderBtn()?.getAttribute('aria-expanded')}`,
   );
   check(
-    'expanded: the five entries appear in the order Reports builder, Component builder, Zone sets, Metric builder, SQL console',
+    'expanded: the five entries appear in the order Reports builder, Component builder, Metric builder, Analysis primitives, SQL console',
     JSON.stringify(folderEntries()) === JSON.stringify(POWER_ORDER),
     JSON.stringify(folderEntries()),
   );
@@ -948,7 +948,7 @@ const POWER_ORDER = ['Reports builder', 'Component builder', 'Zone sets', 'Metri
   const targets = {
     'Reports builder': '#/reportbuilder',
     'Component builder': '#/componentbuilder',
-    'Zone sets': '#/zones',
+    'Analysis primitives': '#/zones',
     'Metric builder': '#/builder',
     'SQL console': '#/sql',
   };

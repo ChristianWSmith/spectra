@@ -98,7 +98,7 @@
 
   const sideWord = $derived(side === 'ct' ? 'CT' : 'T');
   const tierWord = $derived(kind === 'force' ? 'Force' : 'Full');
-  const title = $derived(fill(S.settings.loadoutEditorTitle, { side: sideWord, tier: tierWord }));
+  const title = $derived(fill(S.analysisrules.loadoutEditorTitle, { side: sideWord, tier: tierWord }));
 
   // Categories in the fixed order, each with the catalog's rows: the
   // side filter drops what this side cannot buy (a saved item stays —
@@ -110,14 +110,14 @@
       radio: isRadioCategory(cat),
       label:
         cat === 'primary'
-          ? S.settings.loadoutCatPrimary
+          ? S.analysisrules.loadoutCatPrimary
           : cat === 'secondary'
-            ? S.settings.loadoutCatSecondary
+            ? S.analysisrules.loadoutCatSecondary
             : cat === 'armor'
-              ? S.settings.loadoutCatArmor
+              ? S.analysisrules.loadoutCatArmor
               : cat === 'utility'
-                ? S.settings.loadoutCatUtility
-                : S.settings.loadoutCatMisc,
+                ? S.analysisrules.loadoutCatUtility
+                : S.analysisrules.loadoutCatMisc,
       rows: pickerRows(
         (catalog || []).filter((c) => c && c.category === cat),
         side,
@@ -183,7 +183,7 @@
   // ceiling and the per-item caps are physical here).
   function pickTitle(row) {
     const blocked = pickBlocked(row, draft, byId);
-    if (blocked) return fill(S.settings.loadoutGrenadeFull, { max: blocked.max });
+    if (blocked) return fill(S.analysisrules.loadoutGrenadeFull, { max: blocked.max });
     return row.id;
   }
 
@@ -193,8 +193,8 @@
   function stepTitle(row) {
     const cap = maxQty(row);
     if (qtyOf(draft, row.id) >= cap)
-      return fill(S.settings.loadoutQtyMaxed, { max: cap });
-    return fill(S.settings.loadoutGrenadeFull, { max: MAX_UTILITY });
+      return fill(S.analysisrules.loadoutQtyMaxed, { max: cap });
+    return fill(S.analysisrules.loadoutGrenadeFull, { max: MAX_UTILITY });
   }
 
   // accept hands the draft to the parent (staged, never persisted here).
@@ -220,17 +220,17 @@
 
 <Dialog
   {open}
-  label={S.settings.loadoutEditorLabel}
+  label={S.analysisrules.loadoutEditorLabel}
   panelClass="lo-panel"
   onClose={cancel}
 >
   <div class="lo-head">
     <h3 class="lo-title">{title}</h3>
-    <p class="muted lo-intro">{S.settings.loadoutEditorIntro}</p>
+    <p class="muted lo-intro">{S.analysisrules.loadoutEditorIntro}</p>
   </div>
 
   {#if !pricesAvailable}
-    <p class="note-amber lo-noprices">{S.settings.loadoutEditorNoPrices}</p>
+    <p class="note-amber lo-noprices">{S.analysisrules.loadoutEditorNoPrices}</p>
   {/if}
 
   <div class="lo-cats">
@@ -267,7 +267,7 @@
                   <button
                     type="button"
                     class="btn small lo-step"
-                    aria-label={fill(S.settings.loadoutQtyMaxed, { max: cap })}
+                    aria-label={fill(S.analysisrules.loadoutQtyMaxed, { max: cap })}
                     disabled={q <= 0}
                     onclick={() => bump(row.id, -1)}>−</button
                   >
@@ -291,11 +291,11 @@
 
   <div class="lo-totals">
     <div class="lo-total">
-      <span class="field-label">{S.settings.loadoutPlayerValue}</span>
+      <span class="field-label">{S.analysisrules.loadoutPlayerValue}</span>
       <span class="lo-amt">{pricesAvailable && total != null ? `$${total}` : '—'}</span>
     </div>
     <div class="lo-total">
-      <span class="field-label">{S.settings.loadoutTeamValue}</span>
+      <span class="field-label">{S.analysisrules.loadoutTeamValue}</span>
       <span class="lo-amt"
         >{pricesAvailable && total != null ? `$${total * TEAM_SIZE}` : '—'}</span
       >
@@ -305,12 +305,12 @@
   {#if qtyErr}
     <p class="error lo-issue" role="alert">
       {qtyErr.kind === 'utility'
-        ? fill(S.settings.loadoutUtilityMaxed, { max: qtyErr.max })
-        : fill(S.settings.loadoutQtyMaxed, { max: qtyErr.max })}
+        ? fill(S.analysisrules.loadoutUtilityMaxed, { max: qtyErr.max })
+        : fill(S.analysisrules.loadoutQtyMaxed, { max: qtyErr.max })}
     </p>
   {:else if orderErr}
     <p class="error lo-issue" role="alert">
-      {fill(orderErr.code === 'force-above-full' ? S.settings.loadoutOrderForceHigh : S.settings.loadoutOrderFullLow, {
+      {fill(orderErr.code === 'force-above-full' ? S.analysisrules.loadoutOrderForceHigh : S.analysisrules.loadoutOrderFullLow, {
         side: sideWord,
       })}
     </p>
@@ -323,10 +323,10 @@
   <div class="row-between lo-actions">
     <span></span>
     <span class="lo-btns">
-      <button class="btn" disabled={busy} onclick={cancel}>{S.settings.loadoutCancel}</button>
+      <button class="btn" disabled={busy} onclick={cancel}>{S.analysisrules.loadoutCancel}</button>
       <button class="btn primary" disabled={busy || blocked} onclick={accept}>
         <span class="codicon codicon-check" aria-hidden="true"></span>
-        {S.settings.loadoutAccept}
+        {S.analysisrules.loadoutAccept}
       </button>
     </span>
   </div>

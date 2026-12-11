@@ -29,7 +29,7 @@
 export const GLOSSARY = [
   {
     term: 'KAST%',
-    text: 'Share of rounds where the player recorded a Kill, an Assist, was Traded after death, or Survived the round. The “traded” part follows the configured trade window (Settings → Analysis rules).',
+    text: 'Share of rounds where the player recorded a Kill, an Assist, was Traded after death, or Survived the round. The “traded” part follows the trade window (Analysis primitives → Analysis rules).',
   },
   {
     term: 'Equipment value',

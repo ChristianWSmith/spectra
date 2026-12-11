@@ -24,6 +24,7 @@ export { replay } from './replay.js';
 export { match } from './match.js';
 export { library } from './library.js';
 export { settings } from './settings.js';
+export { analysisrules } from './analysisrules.js';
 export { builder } from './builder.js';
 export { profiles } from './profiles.js';
 export { maps } from './maps.js';

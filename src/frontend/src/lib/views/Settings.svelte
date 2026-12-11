@@ -7,18 +7,12 @@
   import {
     getVersion,
     getDataInfo,
-    getAnalysisConfig,
-    setAnalysisConfig,
-    getEquipmentCatalog,
-    onAssetsChanged,
-    recomputeAll,
     listPlugins,
     installPlugin,
     choosePluginFile,
     setPluginEnabled,
     removePlugin,
     getMapPackStatus,
-    getIconManifest,
     setCS2Dir,
     chooseCS2Dir,
     checkForUpdateNow,
@@ -41,13 +35,6 @@
     errText,
   } from '../services.js';
   import { extractAllAssets } from '../assets.js';
-  // The staged-rule edits are view-local working state (AGENTS "State
-  // placement"): the process-scoped registry keeps an accepted-but-
-  // uncommitted loadout across navigation, so returning to Settings still
-  // shows its Unsaved chip — never the URL, never web storage, and never
-  // a silent write (Save rules is the only commit).
-  import { seed, remember } from '../viewstate.svelte.js';
-  import { catalogMap, loadoutLines, loadoutValue, TEAM_SIZE } from '../loadoutdefs.js';
   import { probeAudio } from '../replay/audio.js';
   import { AUDIO_VOL_DEFAULT, FOOTSTEPS_VOL_DEFAULT, MUTE_DEFAULTS, MUTE_PREFS, prefMute, prefVolume } from '../replay/sfx.js';
   import { fmtBytes, plural } from '../fmt.js';
@@ -63,8 +50,6 @@
     createOverrideSaver,
   } from '../cssoverrides-apply.js';
   import ConfirmDialog from '../components/ConfirmDialog.svelte';
-  import LoadoutEditor from '../components/LoadoutEditor.svelte';
-  import { iconURL } from '../replay/icons.js';
   import PluginBuildDialog from '../components/PluginBuildDialog.svelte';
   import StatusChip from '../components/StatusChip.svelte';
   import MapChoices from '../components/MapChoices.svelte';
@@ -448,7 +433,6 @@
   // Valve IP stays local; status loads on mount; the read below re-runs
   // idempotently after game updates.
   let mpStatus = $state(null); // MapPackStatus
-  let iconManifest = $state(null); // IconManifest: the loadout cards' equipment icons
   let mpBusy = $state(false);
   // The map list (MapChoices): how many maps the read selects, and why none.
   let mapCount = $state(0);
@@ -495,7 +479,6 @@
 
   function refreshCS2() {
     refreshMapPacks();
-    refreshIcons();
   }
 
   async function refreshMapPacks() {
@@ -504,41 +487,6 @@
     } catch (e) {
       mpError = errText(e);
     }
-  }
-
-  async function refreshIcons() {
-    try {
-      iconManifest = await getIconManifest();
-    } catch (e) {
-      mpError = errText(e);
-    }
-  }
-
-  // Re-read what CS2 extraction changes: the analysis config's extracted
-  // prices and the equipment catalog. The loadout cards, the editor and the
-  // catalog are answered from them, and the mount-time answer ("prices not
-  // extracted yet") would otherwise stick for the whole visit. Runs on
-  // every extraction, from any surface (this view's button or the first-run
-  // screen). A pristine form only: an unsaved trade edit is never clobbered.
-  // Staged loadout definitions live OUTSIDE cfg (stagedLoadouts), so this
-  // cannot touch them either.
-  function rereadExtractedPrices() {
-    if (tradeDirty) return;
-    cfgState
-      .track(getAnalysisConfig(), 'cfg', (c) => {
-        if (c) cfg = { ...cfg, ...c };
-        snapCfg();
-      })
-      .catch((e) => {
-        cfgError = errText(e);
-      });
-    getEquipmentCatalog()
-      .then((rows) => {
-        loCatalog = Array.isArray(rows) ? rows : [];
-      })
-      .catch(() => {
-        loCatalog = [];
-      });
   }
 
   // One action, all four families: delegate to lib/assets.js — THE
@@ -567,9 +515,9 @@
       mpError = out.error;
     } finally {
       await refreshCS2();
-      // The loadout cards' prices and catalog re-read on the
-      // onAssetsChanged signal (rereadExtractedPrices), which the
-      // extraction wrapper fires for this run too.
+      // The Analysis primitives view's loadout cards re-read their prices
+      // and catalog on the onAssetsChanged signal the extraction wrapper
+      // fires for this run too.
       // Step label + progress die with the run — the row below renders
       // only while mpBusy AND a step is armed.
       mpRun = null;
@@ -669,174 +617,6 @@
     pluginOp = next;
   }
 
-  // Analysis rules (DoD: classification + trade window
-  // configurable from Settings; rule_version recorded on save).
-  // The buy thresholds are no longer two money fields: they are the FOUR
-  // side-specific loadout definitions (T/CT × force/full) the backend
-  // derives its dollar values from (getAnalysisConfig's `loadouts` +
-  // `values`), edited in LoadoutEditor and shown on the four lo- cards.
-  let cfg = $state({
-    tradeWindowS: 5,
-    tradeOppDistance: 1000,
-    ruleVersion: 0,
-    loadouts: null, // {force:{t,ct}, full:{t,ct}} — Item = {id, qty}
-    values: null, // derived: {force:{t,ct}, full:{t,ct}, teamForce, teamFull}
-    pricesAvailable: false,
-  });
-  let cfgError = $state('');
-  let cfgMsg = $state('');
-  const cfgState = createLoadState();
-
-  // Pristine tracking (save-UX honesty): cfgPristine snapshots the
-  // editable fields as a save would submit them (Number(...) || 0 — the
-  // exact payload saveCfg sends), set on load and re-set after every
-  // successful save. tradeDirty is that comparison, so the scalar fields
-  // never re-arm Save on their own. The loadout definitions are NOT in
-  // the snapshot: the editor's Accept stages them in stagedLoadouts
-  // (below) and Save rules is the one commit, so they are never pending
-  // in cfg. Bump semantics stay server-side (SetAnalysisConfig no-ops an
-  // identical save); this only reports them.
-  const CFG_FIELDS = ['tradeWindowS', 'tradeOppDistance'];
-  let cfgPristine = $state(null);
-  const tradeDirty = $derived.by(() => {
-    if (!cfgPristine) return false;
-    return CFG_FIELDS.some((f) => Number(cfg[f]) !== cfgPristine[f]);
-  });
-  function snapCfg() {
-    const s = {};
-    for (const f of CFG_FIELDS) s[f] = Number(cfg[f]) || 0;
-    cfgPristine = s;
-  }
-
-  // --- The accept/commit flow for the four loadout definitions ----------
-  // (owner brief 2026-12-07). The editor's Accept STAGES: it writes this
-  // working copy and touches nothing server-side — no SetAnalysisConfig,
-  // no rule bump, no recompute. Save rules (saveCfg) commits EVERY staged
-  // definition in the ONE SetAnalysisConfig call it already makes, so N
-  // accepts → one commit → one rule bump → one RecomputeAll. The staged
-  // copy lives in the viewstate registry (view-local, process-scoped):
-  // navigation away keeps it and its Unsaved chip, an app restart drops it
-  // (the stored rules simply apply again) — never silently persisted.
-  const RULES_STATE_KEY = 'settings-rules';
-  let stagedLoadouts = $state(seed(RULES_STATE_KEY, { loadouts: null }).loadouts);
-  $effect(() => remember(RULES_STATE_KEY, { loadouts: stagedLoadouts }));
-
-  // sameItemsJs — staged-vs-stored equality for ONE definition (the same
-  // shape models.sameItems pins server-side): same ids, same order, same
-  // quantities. An accept that changes nothing leaves the card Saved.
-  function sameItemsJs(a, b) {
-    const x = a || [];
-    const y = b || [];
-    if (x.length !== y.length) return false;
-    return x.every(
-      (it, i) => !!it && !!y[i] && it.id === y[i].id && (Number(it.qty) || 0) === (Number(y[i].qty) || 0),
-    );
-  }
-
-  // stagedOf is one definition's staged items, or null when nothing is
-  // staged for that slot (the card then reads the stored definition).
-  function stagedOf(kind, side) {
-    const half = stagedLoadouts && stagedLoadouts[kind];
-    return half ? half[side] || null : null;
-  }
-
-  // loadoutsNow is what a commit would send: the staged set when anything
-  // is staged, else the stored one.
-  const loadoutsNow = $derived(stagedLoadouts || cfg.loadouts || null);
-
-  // The four threshold cards (label + where its numbers live) and the
-  // editor's open slot. One dialog instance serves all four: it is
-  // handed the slot on open, so its reset-per-open effect seeds the
-  // draft from that definition.
-  const LOADOUT_SLOTS = [
-    { kind: 'force', side: 't', label: S.settings.loadoutForceTLabel },
-    { kind: 'force', side: 'ct', label: S.settings.loadoutForceCtLabel },
-    { kind: 'full', side: 't', label: S.settings.loadoutFullTLabel },
-    { kind: 'full', side: 'ct', label: S.settings.loadoutFullCtLabel },
-  ];
-  let loSlot = $state(null); // {kind, side, label} | null — the open card
-
-  // A slot is unsaved when its staged definition differs from the stored
-  // one (an accept that mirrors storage is not a change). Derived after
-  // LOADOUT_SLOTS, the one slot list.
-  const stagedSlots = $derived.by(() => {
-    const out = [];
-    if (!stagedLoadouts || !cfg.loadouts) return out;
-    for (const slot of LOADOUT_SLOTS) {
-      const staged = stagedOf(slot.kind, slot.side);
-      if (staged && !sameItemsJs(staged, (cfg.loadouts[slot.kind] || {})[slot.side])) {
-        out.push(slot.kind + slot.side);
-      }
-    }
-    return out;
-  });
-  const loadoutsDirty = $derived(stagedSlots.length > 0);
-  // Save rules arms on EITHER half: a typed trade value or any accepted
-  // loadout. One button commits both.
-  const cfgDirty = $derived(tradeDirty || loadoutsDirty);
-
-  // stageSlot reports whether one card carries an uncommitted accept —
-  // the chip's saved/unsaved switch.
-  function stageSlot(slot) {
-    return stagedSlots.includes(slot.kind + slot.side);
-  }
-  // The editor seeds from the STAGED definition when the card carries an
-  // uncommitted accept, else from the stored one.
-  const loItems = $derived.by(() => {
-    if (!loSlot) return [];
-    const staged = stagedOf(loSlot.kind, loSlot.side);
-    if (staged) return staged;
-    return cfg.loadouts ? (cfg.loadouts[loSlot.kind] || {})[loSlot.side] || [] : [];
-  });
-  let loCatalog = $state([]);
-  function loValue(slot, half) {
-    const v = cfg.values;
-    if (!v || !cfg.pricesAvailable) return null;
-    const t = v[half];
-    if (!t) return null;
-    const n = t[slot.side];
-    return typeof n === 'number' ? n : null;
-  }
-  // loShownValue is a card's displayed figure: the STORED definition's
-  // server-derived value, or — while that card carries a staged accept —
-  // the staged items priced client-side from the SAME extracted catalog
-  // the editor shows (display-only arithmetic, the backend stays the
-  // derivation authority; see loadoutdefs.js). Unknown price → null, the
-  // dash, never a fabricated number. The catalog must have arrived or the
-  // card keeps the stored figure rather than flashing a dash.
-  function loShownValue(slot, half) {
-    const staged = stagedOf(slot.kind, slot.side);
-    if (!staged || !cfg.pricesAvailable || !loCatalog.length) return loValue(slot, half);
-    const per = loadoutValue(staged, catalogMap(loCatalog));
-    if (per == null) return null;
-    return half === 'force' || half === 'full' ? per : per * TEAM_SIZE;
-  }
-  function openLoadout(slot) {
-    loSlot = slot;
-  }
-  // acceptLoadout is the editor's Accept: stage the definition on its
-  // card and close — no SetAnalysisConfig, no rule bump, no recompute.
-  // Save rules (saveCfg) is the commit that persists every staged
-  // definition at once. Nothing here is written to the store, so a
-  // navigation away can never leave a half-committed rule behind.
-  function acceptLoadout(items) {
-    const slot = loSlot;
-    if (!slot) return;
-    const base = stagedLoadouts || cfg.loadouts || {};
-    const next = {
-      force: { t: [], ct: [], ...(base.force || {}) },
-      full: { t: [], ct: [], ...(base.full || {}) },
-    };
-    next[slot.kind] = { ...(next[slot.kind] || {}), [slot.side]: items };
-    const stored = cfg.loadouts || {};
-    // An accept that mirrors the stored definitions stages NOTHING — the
-    // card stays Saved and Save rules has nothing to apply.
-    const unchanged = LOADOUT_SLOTS.every((s) =>
-      sameItemsJs((next[s.kind] || {})[s.side], (stored[s.kind] || {})[s.side]),
-    );
-    stagedLoadouts = unchanged ? null : next;
-  }
-
   // M4 audio self-test: probe creates a throwaway AudioContext,
   // resumes it (user click = gesture), and reports state/rate or the exact
   // device failure with the gst-plugins-good hint.
@@ -906,14 +686,6 @@
     }
   }
 
-  // Subscribed for the view's lifetime (the first-run screen extracts too):
-  // the prices and catalog re-read, and the counts refresh.
-  const offAssetsChanged = onAssetsChanged(() => {
-    rereadExtractedPrices();
-    refreshIcons();
-  });
-  onDestroy(offAssetsChanged);
-
   onMount(() => {
     error = ''; // the banner starts clean on every mount
     getVersion()
@@ -922,28 +694,6 @@
     refreshDataInfo();
     refreshJobsPending();
     refreshMapPacks();
-    refreshIcons();
-    cfgState
-      .track(getAnalysisConfig(), 'cfg', (c) => {
-        // Merge (not replace) so a missing key falls back to the default
-        // above instead of binding an empty input that would save 0.
-        if (c) cfg = { ...cfg, ...c };
-        snapCfg(); // pristine = the loaded rules — Save starts disabled
-      })
-      .catch((e) => {
-        cfgError = errText(e);
-      });
-    // The equipment catalog behind the four loadout cards' dollar values
-    // and the editor's item list. A failed read leaves the catalog empty:
-    // the cards then show the setup note instead of numbers (never a
-    // guessed price) and the editor offers nothing to add.
-    getEquipmentCatalog()
-      .then((rows) => {
-        loCatalog = Array.isArray(rows) ? rows : [];
-      })
-      .catch(() => {
-        loCatalog = [];
-      });
     refreshPlugins();
     // Prefs: the font size re-reconciles against the durable kvstore (the
     // boot-time pass may still be in flight for a deep-linked Settings).
@@ -1008,53 +758,6 @@
     refreshParallelWork();
     refreshMemoryHeadroom();
   });
-
-  async function saveCfg() {
-    cfgError = '';
-    cfgMsg = '';
-    const preVersion = cfg.ruleVersion; // for the defensive no-bump check
-    try {
-      // THE commit (owner brief 2026-12-07): every accepted loadout plus
-      // the two trade values go in ONE SetAnalysisConfig — one rule bump
-      // for the whole batch, then ONE RecomputeAll below. N accepts and a
-      // single accept behave identically.
-      const saved = await setAnalysisConfig({
-        tradeWindowS: Number(cfg.tradeWindowS) || 0,
-        tradeOppDistance: Number(cfg.tradeOppDistance) || 0,
-        loadouts: loadoutsNow || undefined,
-      });
-      if (saved) cfg = { ...cfg, ...saved };
-      // The staged set is committed with it (or the server judged the
-      // rules identical): every card goes back to Saved.
-      stagedLoadouts = null;
-      // The pristine snapshot follows the save: whatever the form says now
-      // IS the stored rules (bumped or byte-identical), so Save goes back
-      // to disabled until the next edit.
-      snapCfg();
-      if (saved && Number(saved.ruleVersion) === Number(preVersion)) {
-        // Defensive (the pristine gate should already prevent this): the
-        // server judged the values identical and did NOT bump — say "No
-        // changes", never the recompute note that implies a new version.
-        cfgMsg = S.settings.saveNoChanges;
-      } else {
-        // Save = recompute: the bump sends the matches behind the new
-        // rules off in the background (RecomputeAll — no manual re-run
-        // step). RecomputeAll resolves AT SUBMISSION (services.js), so
-        // awaiting it never waits on the compute itself.
-        cfgMsg = S.settings.saveRecomputing;
-        try {
-          await recomputeAll();
-        } catch (e) {
-          // The rules ARE saved; only the batch kick failed — say so
-          // instead of a confirmation for work that never started.
-          cfgMsg = '';
-          cfgError = errText(e);
-        }
-      }
-    } catch (e) {
-      cfgError = errText(e);
-    }
-  }
 
 </script>
 
@@ -1299,169 +1002,6 @@
     </p>
   </section>
 
-  <section class="panel">
-    <h2>{S.settings.analysisRulesHeading}</h2>
-    {#if cfgError}
-      <p class="error" role="alert">{cfgError}</p>
-    {/if}
-    <LoadBox tag="div" class="sett-rules-body" busy={cfgState.busy && cfgState.settled} key={cfgState.key} name="view:settings-rules">
-    <div class="sett-rules">
-      <div class="sett-field">
-        <label class="field-label" for="sett-trade">{S.settings.tradeWindowLabel}</label>
-        <input
-          class="input"
-          id="sett-trade"
-          type="number"
-          min="1"
-          max="30"
-          step="0.5"
-          bind:value={cfg.tradeWindowS}
-        />
-        <span class="muted sett-hint">{S.settings.tradeWindowHint}</span>
-      </div>
-      <div class="sett-field">
-        <label
-          class="field-label"
-          for="sett-trade-dist"
-          title={S.settings.tradeOppTitle}>{S.settings.tradeOppLabel}</label>
-        <input
-          class="input"
-          id="sett-trade-dist"
-          type="number"
-          min="0"
-          step="10"
-          bind:value={cfg.tradeOppDistance}
-        />
-        <span class="muted sett-hint"
-          >{S.settings.tradeOppHint}</span>
-      </div>
-    </div>
-    <!-- The four side-specific buy thresholds (T/CT × force/full): each
-         card shows the definition's label, its saved/unsaved chip (an
-         accepted-but-uncommitted edit reads Unsaved until Save rules
-         commits it), the equipment icons it holds on the gear table's
-         two lines, ONE player's loadout value and the resulting
-         five-player team threshold (the two
-         figures are deliberately spelled apart — a per-player value is
-         not a team threshold), plus the edit affordance that opens
-         LoadoutEditor. Without extracted prices there are no dollar
-         figures to show: the card says so instead of guessing. -->
-    <div class="lo-grid">
-      {#each LOADOUT_SLOTS as slot (slot.kind + slot.side)}
-        {@const val = loShownValue(slot, slot.kind)}
-        {@const team = loShownValue(slot, slot.kind === 'force' ? 'teamForce' : 'teamFull')}
-        {@const staged = stageSlot(slot)}
-        {@const items =
-          stagedOf(slot.kind, slot.side) ||
-          (cfg.loadouts && cfg.loadouts[slot.kind] && cfg.loadouts[slot.kind][slot.side]) ||
-          []}
-        <div class="lo-card">
-          <div class="lo-card-head">
-            <span class="field-label">{slot.label}</span>
-            {#if staged}
-              <span class="chip bad" title={S.settings.loadoutCardUnsavedTitle}
-                >{S.settings.loadoutCardUnsaved}</span
-              >
-            {:else}
-              <span class="chip ok">{S.settings.loadoutCardSaved}</span>
-            {/if}
-            <button
-              class="btn small lo-edit"
-              title={S.settings.loadoutEditTitle}
-              aria-label={`${S.settings.loadoutEdit}: ${slot.label}`}
-              onclick={() => openLoadout(slot)}
-            >
-              <span class="codicon codicon-edit" aria-hidden="true"></span>
-              {S.settings.loadoutEdit}
-            </button>
-          </div>
-          <div class="lo-icons gear-list">
-            {#if items.length}
-              <!-- The gear table's two lines (loadoutdefs loadoutLines): guns and armour
-                   first, then the kit, Zeus and grenades. An empty line is not drawn. -->
-              {@const ln = loadoutLines(items)}
-              {#each [ln.top, ln.rest] as line, i (i)}
-                {#if line.length}
-                  <div class="gear-line">
-                    {#each line as it (it.id)}
-                      <span class="gear-item">
-                        {#if iconURL(it.id, iconManifest)}
-                          <img
-                            class="lo-ico"
-                            src={iconURL(it.id, iconManifest)}
-                            alt={it.id}
-                            title={it.id}
-                          />
-                        {:else}
-                          <span class="lo-ico lo-ico-text" title={it.id}>{it.id}</span>
-                        {/if}
-                        {#if Number(it.qty) > 1}<span class="lo-qn">×{Number(it.qty)}</span>{/if}
-                      </span>
-                    {/each}
-                  </div>
-                {/if}
-              {/each}
-            {:else}
-              <span class="muted lo-empty">{S.settings.loadoutNoItems}</span>
-            {/if}
-          </div>
-          {#if cfg.pricesAvailable && val != null}
-            <div class="lo-vals">
-              <span class="lo-val"
-                ><span class="lo-amt">${val}</span>
-                <span class="muted lo-unit">{S.settings.loadoutPerPlayer}</span></span
-              >
-              <span class="lo-val"
-                ><span class="lo-amt">${team != null ? team : '—'}</span>
-                <span class="muted lo-unit">{S.settings.loadoutTeamOfFive}</span></span
-              >
-            </div>
-          {:else}
-            <p class="muted lo-noprices" title={S.settings.loadoutNoPricesTitle}>
-              {S.settings.loadoutNoPrices}
-            </p>
-          {/if}
-        </div>
-      {/each}
-    </div>
-    <p class="muted sett-hint lo-hint">{S.settings.loadoutCardsHint}</p>
-    </LoadBox>
-    <LoadoutEditor
-      open={!!loSlot}
-      kind={loSlot ? loSlot.kind : 'force'}
-      side={loSlot ? loSlot.side : 't'}
-      items={loItems}
-      loadouts={loadoutsNow}
-      catalog={loCatalog}
-      pricesAvailable={cfg.pricesAvailable}
-      icons={iconManifest}
-      onSave={acceptLoadout}
-      onClose={() => (loSlot = null)}
-    />
-    <!-- Save rules is the ONE commit: honest about dirtiness —
-         pristine (loaded/saved values, nothing accepted) → disabled,
-         its status slot reading "No changes", never a nudge. A save
-         that bumped the rules commits every accepted loadout with the
-         trade values in ONE call and kicks ONE background recompute
-         (saveCfg). The status and the button share ONE .row-between so
-         the button sizes to its label and parks right in every state:
-         the post-save message, the pristine "No changes", or an empty
-         left slot while the form is dirty. -->
-    <div class="row-between">
-      {#if cfgMsg}
-        <p class="sett-msg" role="status">{cfgMsg}</p>
-      {:else if !cfgState.busy && !cfgError && !cfgDirty}
-        <p class="muted" role="status">{S.settings.noChanges}</p>
-      {:else}
-        <span></span>
-      {/if}
-      <button class="btn primary" disabled={cfgState.pending > 0 || !cfgDirty} onclick={saveCfg}>
-        <span class="codicon codicon-save" aria-hidden="true"></span>
-        {S.settings.saveRules}
-      </button>
-    </div>
-  </section>
-
   <!-- Two sparse panels side by side: the import folders (the replay and Library read them) and the data locations. -->
   <div class="sett-pair">
   <section class="panel">
@@ -1598,7 +1138,7 @@
       <h2>{S.settings.backgroundWorkHeading}</h2>
       <p class="muted">{S.settings.backgroundWorkNote}</p>
       <div class="row-between">
-        <div class="sett-field">
+        <div class="field-col">
           <label class="field-label" for="sett-parallel-work">{S.settings.parallelWorkLabel}</label>
           <input
             class="input"
@@ -1613,7 +1153,7 @@
         <span class="muted">{S.fill(S.settings.parallelWorkHint, { max: parallelMax })}</span>
       </div>
       <div class="row-between">
-        <div class="sett-field">
+        <div class="field-col">
           <label class="field-label" for="sett-memory-headroom">{S.settings.memoryHeadroomLabel}</label>
           <input
             class="input"
@@ -1662,8 +1202,8 @@
     {:else}
       <p class="muted sett-pending" aria-busy="true">…</p>
     {/if}
-    {#if mpMsg}<p class="sett-msg" role="status">{mpMsg}</p>{/if}
-    {#each mpNotes as note}<p class="sett-msg" role="status">{S.fill(S.settings.mapNoteLine, { note })}</p>{/each}
+    {#if mpMsg}<p class="ok-msg" role="status">{mpMsg}</p>{/if}
+    {#each mpNotes as note}<p class="ok-msg" role="status">{S.fill(S.settings.mapNoteLine, { note })}</p>{/each}
     {#if mpError}<p class="error" role="alert">{mpError}</p>{/if}
     <!-- Live extraction progress: the app's ONE progress widget
          (StatusChip) in BLOCK mode — the centered ring/spinner with its
@@ -1682,7 +1222,7 @@
       bind:count={mapCount}
       bind:noneReason={mapNone}
     />
-    {#if mapNone}<p class="muted sett-msg">{mapNone}</p>{/if}
+    {#if mapNone}<p class="muted ok-msg">{mapNone}</p>{/if}
     <div class="row-between">
       <span class="muted">{S.settings.extractHint}</span>
       <div class="sett-seg">
@@ -1754,7 +1294,7 @@
       </p>
     {/if}
     {#if pluginMsg}
-      <p class="sett-msg" role="status">{pluginMsg}</p>
+      <p class="ok-msg" role="status">{pluginMsg}</p>
     {/if}
     <LoadBox tag="div" class="sett-plugins-body" busy={pluginsState.busy && pluginsState.settled} key={pluginsState.key} name="view:settings-plugins">
     {#if !pluginsState.settled}

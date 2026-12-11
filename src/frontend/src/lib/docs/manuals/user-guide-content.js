@@ -24,7 +24,7 @@ The sidebar takes you around:
 - **Maps**: every map in your library, with a page for each.
 - **Help**: opens this guide. It sits just above Settings, and the \`?\` buttons in most view headers open the section for that view.
 - **Settings**: at the bottom of the sidebar.
-- **Power-user tabs**: the code button above Help opens a folder with the Metric builder, Reports builder, Component builder and SQL console. You can ignore these until you want to customize Spectra or query your data directly.
+- **Power-user tabs**: the code button above Help opens a folder with the Metric builder, Analysis primitives, Reports builder, Component builder and SQL console. You can ignore these until you want to customize Spectra or query your data directly.
 
 Reports is a tab on every match and every player profile, and it is also a page of its own.
 
@@ -241,7 +241,7 @@ value Spectra worked out from the demo rather than read from it.
 - **Buy types**: **Pistol** (the first round of each half), **Eco** (saving money), **Force** (a partial loadout),
   **Full buy** (a full loadout) and **Hero** (one player buys a full loadout while the team as a whole does not
   buy up). Each buy type's card shows its exact rule in its tooltip. The Force and Full thresholds are set in
-  **Settings → Analysis rules**.
+  **Analysis primitives → Analysis rules**.
 - **Favorite**, **underdog** and **even**: the team whose buy type is higher than its opponent's is the
   favorite that round. The lower one is the underdog. Two equal buy types make an even round.
 
@@ -290,8 +290,8 @@ its damage, its blind time and the players it affected.
 
 A death is **traded** when a living teammate of the victim kills the killer within **5 seconds** of the death,
 and that teammate was within **1000 game units** of where the victim died. That teammate's kill is a
-**trade kill**. Both values are set in **Settings → Analysis rules**. Changing them recalculates the numbers
-that depend on them.
+**trade kill**. Both values are set in **Analysis primitives → Analysis rules**. Changing them recalculates
+the numbers that depend on them.
 
 # Positioning
 
@@ -592,7 +592,6 @@ heading, each sub-tab a subheading, and each panel a table. Charts, heatmaps and
 - **About** — the version, a one-line description, and **Check for Updates…**, which opens the **Software update** dialog with the result.
 - **Appearance** — **Animate new content** fades new pages, panels and rows in. It follows your system's reduced-motion setting by default, and **On** or **Off** overrides it. The **Theme** is **Match system**, **Dark** or **Light**. **Colorblind mode** adds shapes and labels and changes the colors across the app, the replay and the heatmaps. **UI scale** sets small, medium or large, and each choice applies at once. Small and large are saved and each writes its rule into **Custom CSS**; medium is the default, which clears that rule and stores no size.
 - **Audio & voice** — **Run audio self-test** checks that Spectra can open your audio device. The faders are the same ones the replay uses. Each fader's mute button sets whether that sound starts muted in every replay. The **Volume** popover in a replay only mutes that replay.
-- **Analysis rules** — the **Trade window (seconds)** and **Trade-opportunity distance (units)**, and the buy thresholds **T Force**, **CT Force**, **T Full** and **CT Full**. Each threshold card shows the gear it covers — the guns and armour first, then the kit, Zeus and grenades — and the cost of one player's kit and of five. **Edit** opens a loadout editor. **Accept** keeps your change as **Unsaved**, and **Save rules** applies every change at once and recalculates the numbers that depend on them. Equipment prices come from your CS2 data, so read it first if they are missing.
 - **Import dirs** — **Add folder…**, **Remove** for each folder, and **Reset to defaults**. The **Copy demos into Spectra's data folder** switch is on by default. See **Importing demos**.
 - **Data** — where Spectra keeps your database, matches and demo copies, with the number and size of the copies, the parser version, and **Free all demo copies**. See **Importing demos**.
 - **Background work** — **Parallel work** sets how many heavy tasks run at once. **Memory headroom** holds new tasks back while free memory is below the amount you set, and the background-work indicator says so. Queued re-runs show as **queued**, and a finished re-run shows **updating profiles** while the profiles are rebuilt.
@@ -817,8 +816,14 @@ The source editor completes these names as you type: \`spectra.\` for the helper
   },
   {
     id: 'zone-sets',
-    title: 'Zone sets',
-    blocks: `**Zone sets** (Power-user tabs) is where a map's zones are kept and edited. A zone set is a named collection of zones for
+    title: 'Analysis primitives',
+    blocks: `**Analysis primitives** (Power-user tabs) holds a map's zones and the analysis rules. The **Zones** sub-tab keeps
+and edits zone sets; the **Analysis rules** sub-tab sets the trade window, the trade-opportunity distance and the buy
+thresholds the analysis uses.
+
+# Zones
+
+A zone set is a named collection of zones for
 one official map. Each zone is an outline on the radar with a label and an optional height range. The radar draws the zones of the
 set the map uses. A map uses exactly one set.
 
@@ -852,7 +857,20 @@ outline once it has at least three corners. Escape cancels it. To change an outl
 **Height.** A zone's **Bottom** and **Top** are heights in world units (z). An empty box is no limit on that side. The note under them
 gives the step heights: a jump is 56 units, a stationary crouch jump 65. A zone from the game has the height of
 its own shape, so its Bottom and Top show that span. Typing either end turns the zone into an outline with those heights. A new drawn
-zone starts with its bottom at its floor and its top one crouch jump up.`,
+zone starts with its bottom at its floor and its top one crouch jump up.
+
+# Analysis rules
+
+The **Trade window (seconds)** is how long after a teammate's death a living teammate's kill of the killer still counts as a
+trade. The **Trade-opportunity distance (units)** is how close to the killer a living teammate of the victim had to be at the
+death tick for the death to count as a missed trade opportunity. Both values are set here; changing them recalculates the
+numbers that depend on them.
+
+The buy thresholds **T Force**, **CT Force**, **T Full** and **CT Full** are the loadouts the Force and Full buy types are
+derived from. Each threshold card shows the gear it covers — the guns and armour first, then the kit, Zeus and grenades — and
+the cost of one player's kit and of five. **Edit** opens a loadout editor. **Accept** keeps your change as **unsaved**, and
+**Save rules** applies every change at once and recalculates the numbers that depend on them. Equipment prices come from your
+CS2 data, so read it first if they are missing.`,
   },
   {
     id: 'sql-console',
