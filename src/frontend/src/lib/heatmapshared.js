@@ -35,6 +35,27 @@ export function filterKey(k, p, t, ft, from, to, l) {
   return `${k}|${p}|${t}|${ft}|${from}|${to}|${l}`;
 }
 
+// The control defaults a ZONES panel starts from (and restores to on a key
+// change) — the heatmap's control record plus the panel's own read: `unit`
+// is the generated figures (null until the first Generate) and `lastKey` /
+// `readEpoch` are what `dirty` compares against, so a restored panel comes
+// back with the controls AND the read they were generated under (the same
+// record shape HeatmapCard keeps for its raster).
+export function zoneDefaults() {
+  return {
+    kind: 'presence',
+    player: '',
+    team: '',
+    finalTeam: '',
+    roundFrom: -1,
+    roundTo: -1,
+    layer: 0,
+    unit: null,
+    lastKey: '',
+    readEpoch: 0,
+  };
+}
+
 // The steamIds of the roster rows on a chosen FINAL side (bots included). Undefined when no
 // team is picked, so the wire omits the key.
 export function teamIdsFor(roster, finalTeam) {

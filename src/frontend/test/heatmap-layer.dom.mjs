@@ -353,10 +353,15 @@ console.log('H. Heatmaps view: the round-range <option> labels use roundScoreLab
 // strings.
 // The view's markup and controls live in the card; the panel is the thin wrapper that owns the match reads.
 const heatSrc = readFileSync('src/lib/components/HeatmapCard.svelte', 'utf8');
+// The control group is the SHARED component (HM-ZONES item 5): HeatmapCard and the
+// three Zones panels all render HeatControls.svelte, so every markup pin on a control
+// field (the round pickers, the toolbar, the floor select, the zones checkbox) reads
+// ctrlSrc — the card keeps the radar, the legend, the float cluster and the drill.
+const ctrlSrc = readFileSync('src/lib/components/HeatControls.svelte', 'utf8');
 const panelSrc = readFileSync('src/lib/builtins/match/HeatmapsPanel.svelte', 'utf8');
 // The shared heatmap logic (pad, arrival filter, kd polarity, default gen) lives in heatmapshared.js.
 const sharedSrc = readFileSync('src/lib/heatmapshared.js', 'utf8');
-const scoreLabelCalls = (heatSrc.match(/roundScoreLabel\(rounds, r\.number, sideSwitches\)/g) || []).length;
+const scoreLabelCalls = (ctrlSrc.match(/roundScoreLabel\(rounds, r\.number, sideSwitches\)/g) || []).length;
 check(
   'both round-range options render roundScoreLabel(rounds, r.number, sideSwitches)',
   scoreLabelCalls === 2,
@@ -364,12 +369,12 @@ check(
 );
 check(
   'no hand-spelled RD{r.number} option label survives',
-  !/RD\{r\.number\}/.test(heatSrc),
+  !/RD\{r\.number\}/.test(ctrlSrc),
   '',
 );
 check(
-  'roundScoreLabel comes from lib/rounds.js (the card imports it directly; components use module paths)',
-  /import \{[^}]*\broundScoreLabel\b[^}]*\} from '\.\.\/rounds\.js'/.test(heatSrc),
+  'roundScoreLabel comes from lib/rounds.js (the control group imports it directly; components use module paths)',
+  /import \{[^}]*\broundScoreLabel\b[^}]*\} from '\.\.\/rounds\.js'/.test(ctrlSrc),
   '',
 );
 
@@ -657,11 +662,15 @@ console.log('N. progress presentation outside a cell (owner ruling, source pin)'
 // its own row AFTER the toolbar closes, never inside it. (V8b moved the
 // toolbar AND this row onto the card together; the row's relation to the
 // toolbar — its own, beneath — is what these checks pin.)
-const toolbarAt = heatSrc.indexOf('<div class="toolbar heat-controls">');
+const toolbarAt = ctrlSrc.indexOf('<div class="toolbar heat-controls">');
 check('the toolbar is present', toolbarAt >= 0, String(toolbarAt));
 // No inline progress row: a run in flight is the frame's spinner over the whole panel (the
-// inner content is hidden under it), so the source carries no StatusChip progress at all.
-check('no inline progress display: the in-flight run is the frame spinner', !/<StatusChip block progress=/.test(heatSrc), '');
+// inner content is hidden under it), so neither the card nor the control group carries one.
+check(
+  'no inline progress display: the in-flight run is the frame spinner',
+  !/<StatusChip block progress=/.test(heatSrc) && !/<StatusChip block progress=/.test(ctrlSrc),
+  '',
+);
 // The busy-button exemption: the Generate button keeps its plain
 // "Generating…" label — no spinner or ring is ever rendered INSIDE it.
 check(
@@ -999,15 +1008,15 @@ check(
 console.log('P. Heatmaps view: floor <select>, controls+content card, floating Generate+Save, centered rows, height cap');
 
 {
-  const floorAt = heatSrc.indexOf('id="heat-floor"');
+  const floorAt = ctrlSrc.indexOf('id="heat-floor"');
   const floorBlock =
-    /<select class="input" id="heat-floor"[\s\S]*?<\/select>/.exec(heatSrc)?.[0] || '';
+    /<select class="input" id="heat-floor"[\s\S]*?<\/select>/.exec(ctrlSrc)?.[0] || '';
   const short = (s) => s.replace(/\s+/g, ' ').slice(0, 140);
   check(
     'floor control = ONE native select bound to the live layer index, labelled by for/id',
     floorAt > 0 &&
       /bind:value=\{layer\}/.test(floorBlock) &&
-      /<label class="field-label" for="heat-floor">\{S\.heatmaps\.floorLabel\}<\/label>/.test(heatSrc),
+      /<label class="field-label" for="heat-floor">\{S\.heatmaps\.floorLabel\}<\/label>/.test(ctrlSrc),
     short(floorBlock),
   );
   check(
@@ -1017,15 +1026,15 @@ console.log('P. Heatmaps view: floor <select>, controls+content card, floating G
   );
   check(
     'the .sett-seg floor BUTTON group is gone (no aria-pressed floor buttons)',
-    !heatSrc.includes('sett-seg') && !heatSrc.includes('aria-pressed={layer === i}'),
+    !ctrlSrc.includes('sett-seg') && !ctrlSrc.includes('aria-pressed={layer === i}'),
   );
-  const gateAt = heatSrc.indexOf('{#if showLayers}');
+  const gateAt = ctrlSrc.indexOf('{#if showLayers}');
   check(
     'the select keeps the showLayers gate — single-floor packs still show no floor field',
     gateAt > 0 &&
       gateAt < floorAt &&
-      heatSrc.indexOf('{/if}', floorAt) > 0 &&
-      heatSrc.indexOf('{/if}', floorAt) < heatSrc.indexOf('id="heat-zones"'),
+      ctrlSrc.indexOf('{/if}', floorAt) > 0 &&
+      ctrlSrc.indexOf('{/if}', floorAt) < ctrlSrc.indexOf('id="heat-zones"'),
     `gate@${gateAt} select@${floorAt}`,
   );
   // The ROW itself is conditional in the same shape as the Team/Player row's
@@ -1035,9 +1044,11 @@ console.log('P. Heatmaps view: floor <select>, controls+content card, floating G
   // controls box. The wrap opens before the row and its {/if} closes after
   // the row's own </div> (bounded to before the radar, where no other
   // wrap-then-row-then-wrap chain exists).
-  const rowWrapAt = heatSrc.indexOf('{#if showLayers || showMap}');
-  const floorRowAt = heatSrc.lastIndexOf('<div class="heat-row">', floorAt);
-  const wrapBlock = heatSrc.slice(rowWrapAt, heatSrc.indexOf('<HeatmapLayer', rowWrapAt));
+  const rowWrapAt = ctrlSrc.indexOf('{#if showLayers || showMap}');
+  const floorRowAt = ctrlSrc.lastIndexOf('<div class="heat-row">', floorAt);
+  // The group's markup ends with the row it wraps (the card continues into the legend
+  // and the radar), so the wrap block runs to the end of the control group.
+  const wrapBlock = ctrlSrc.slice(rowWrapAt);
   check(
     'the floor/zones row waits for its fields: {#if showLayers || showMap} wraps the row and closes after it (the Team/Player shape)',
     rowWrapAt > 0 &&
@@ -1052,7 +1063,9 @@ console.log('P. Heatmaps view: floor <select>, controls+content card, floating G
   // deliberately (section N still pins the toolbar→progress row order
   // over the same offsets). The empty-state hint line is gone (V8c), so
   // the content order is toolbar, progress, legend, radar, hint.
-  const toolbarAt = heatSrc.indexOf('<div class="toolbar heat-controls">');
+  // The toolbar literal lives in the shared control group; the card renders it as
+  // <HeatControls>, inside the section, before the legend and the radar.
+  const toolbarAt = heatSrc.indexOf('<HeatControls');
     const panelAt = heatSrc.indexOf('<section use:fitRadar>');
   const panelEnd = heatSrc.indexOf('</section>', panelAt);
   const legendAt = heatSrc.indexOf('class="heat-legend"', panelAt);
@@ -1060,7 +1073,7 @@ console.log('P. Heatmaps view: floor <select>, controls+content card, floating G
   const hintAt = heatSrc.indexOf('class="heat-hint', panelAt);
   const emptyAt = heatSrc.indexOf('class="heat-empty', panelAt);
   check(
-    'controls moved ONTO the card: the toolbar literal sits INSIDE the panel',
+    'controls moved ONTO the card: the shared control group sits INSIDE the panel',
     panelAt > 0 && panelAt < toolbarAt && toolbarAt < panelEnd,
     `${panelAt} ${toolbarAt} ${panelEnd}`,
   );
@@ -1116,8 +1129,9 @@ console.log('P. Heatmaps view: floor <select>, controls+content card, floating G
     heatSrc.includes('style="--heat-aspect: {heatAspect}"'),
   );
   check(
-    'CR-072: the controls bar sits at the top right (flex-end) and the legend stays centered (scoped .heat-view)',
-    /\.heat-view \.heat-controls \{ justify-content: flex-end; \}/.test(cssNorm) &&
+    'CR-072: the controls bar sits at the top right (flex-end) wherever the shared group renders, and the legend stays centered (scoped .heat-view)',
+    /\.heat-controls \{ justify-content: flex-end; \}/.test(cssNorm) &&
+      !/\.heat-view \.heat-controls \{/.test(cssNorm) &&
       /\.heat-view \.heat-legend \{ justify-content: flex-start; \}/.test(cssNorm),
     '',
   );
@@ -1125,17 +1139,22 @@ console.log('P. Heatmaps view: floor <select>, controls+content card, floating G
   // the heading), and the controls float top right in four rows:
   // (1) Kind, Side; (2) Team, Player; (3) Rounds from, Rounds to; (4) Floor (multi-floor packs), Zones.
   {
-    const at = (s) => heatSrc.indexOf(s);
-    const cardAt = at('<section use:fitRadar>');
-    const rowAts = [...heatSrc.matchAll(/class="heat-row"/g)].map((m) => m.index);
+    // The rows are the shared control group's (ctrlSrc); the card's own job in the
+    // order is to render that group before its legend and radar.
+    const at = (s) => ctrlSrc.indexOf(s);
+    const cardAt = heatSrc.indexOf('<section use:fitRadar>');
+    const groupAt = heatSrc.indexOf('<HeatControls');
+    const radarAt = heatSrc.indexOf('<HeatmapLayer', cardAt);
+    const rowAts = [...ctrlSrc.matchAll(/class="heat-row"/g)].map((m) => m.index);
     const order = [
-      cardAt, at('<div class="toolbar heat-controls">'), rowAts[0], at('for="heat-kind"'), at('for="heat-side"'),
+      at('<div class="toolbar heat-controls">'), rowAts[0], at('for="heat-kind"'), at('for="heat-side"'),
       rowAts[1], at('for="heat-team"'), at('for="heat-player"'), rowAts[2], at('for="heat-from"'), at('for="heat-to"'),
       rowAts[3], at('for="heat-floor"'), at('for="heat-zones"'),
     ];
     check(
       'CR3-060: the card carries no heading of its own, and the controls are four rows: Kind and Side; Team and Player; Rounds from and to; Floor and Zones',
-      rowAts.length === 4 && order.every((v, i) => v >= 0 && (i === 0 || v > order[i - 1])),
+      rowAts.length === 4 && order.every((v, i) => v >= 0 && (i === 0 || v > order[i - 1])) &&
+        cardAt >= 0 && cardAt < groupAt && groupAt < radarAt,
       JSON.stringify(order),
     );
     check('the card draws no <h2> (the sub-tab is the heading)', !/<h2[\s>]/.test(heatSrc));
@@ -1221,7 +1240,7 @@ console.log('P. Heatmaps view: floor <select>, controls+content card, floating G
     /presence: 'Presence'/.test(kindsSrc) &&
       /damage: 'Damage'/.test(kindsSrc) &&
       /if \(kind === 'kd'\) return 'K\/D'/.test(kindsSrc) &&
-      /heatKindLabel\(k\)/.test(heatSrc),
+      /heatKindLabel\(k\)/.test(ctrlSrc),
     '',
   );
   check(
@@ -1240,9 +1259,10 @@ console.log('R. Heatmaps card: zones carry no statistic (no zoneMark), zones che
     !/zoneMark/.test(normHeat) && !/zoneKdOf/.test(normHeat),
     '',
   );
-  const checkAt = normHeat.indexOf('class="heat-field heat-check"');
-  const cbAt = normHeat.indexOf('id="heat-zones" type="checkbox"');
-  const lblAt = normHeat.indexOf('for="heat-zones">{S.heatmaps.zonesToggle}');
+  const normCtrl = ctrlSrc.replace(/\s+/g, ' ');
+  const checkAt = normCtrl.indexOf('class="heat-field heat-check"');
+  const cbAt = normCtrl.indexOf('id="heat-zones" type="checkbox"');
+  const lblAt = normCtrl.indexOf('for="heat-zones">{S.heatmaps.zonesToggle}');
   check('T30: the zones checkbox comes BEFORE its label inside the heat-check field', checkAt > 0 && cbAt > checkAt && lblAt > cbAt, `${checkAt} ${cbAt} ${lblAt}`);
   const floatAt = normHeat.indexOf('<div class="heat-float">');
   const statusAt = normHeat.indexOf('{#if statusNote}');

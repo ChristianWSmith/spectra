@@ -123,7 +123,7 @@ test('import completions offer the surface names inside braces, and the one modu
 // the same owned read API (spectra.getMatch, spectra.listMetrics, …, readapi.js), so the import list
 // carries none of them, and the helper barrel does not export one.
 const RAW_DATA_READS = [
-  'getHeatmap', 'getHeatmapKD', 'getCareerHeatmap', 'getMapHeatmap', 'getCareerTrend', 'getProfile', 'getProfileClutches',
+  'getHeatmap', 'getHeatmapKD', 'getCareerHeatmap', 'getMapHeatmap', 'getZoneValues', 'getCareerZoneValues', 'getMapZoneValues', 'getCareerTrend', 'getProfile', 'getProfileClutches',
   'getClutches', 'getKillTags', 'getMatch', 'getScoreboard', 'getRounds', 'getMetricComputeState',
   'getMetricValuesForMatch', 'getPlayerRefs', 'listMapNames', 'listMetrics', 'listPlayers',
   'listReportTemplates', 'renderReport', 'metricsByMatch',

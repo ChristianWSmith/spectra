@@ -2,25 +2,29 @@ import './compile-worker-node.mjs';
 import { copyClosure, fillServiceStub } from './copy-closure.mjs';
 // jsdom driver for the three Zones panels (match-zones, profile-zones, map-zones), mounted
 // side by side with scripted services (no Wails backend). It pins the panels' coherence rule:
-// a row's key is its POSITION in the map's ACTIVE zone set, so labels and values must move
+// a row's key is its POSITION in the map's ACTIVE zone set, so labels and figures must move
 // together — when a zone-set write lands while a panel is mounted (Go announces it as
-// spectra:zone-sets-changed) the panel re-reads BOTH the set (its labels) and the stored
-// values (the cells keyed by the new set's zone_key positions), INCLUDING a write that lands
-// while no subscription is held (a panel at its 'all' pick, a failed meta read) — the epoch,
-// not the subscription's delivery, is what re-runs the values read. It also pins the loop
-// guards: the subscription's first delivery and a re-subscription after a map change must not
-// trigger a spurious values re-read, and a panel with no map picked subscribes to nothing.
-// Section G pins the ORDERING the epoch alone cannot give: a values read that settles before
-// the labels land must not draw a fresh value in a row still labelled with the old set.
-// G2 runs that rule over all three panels, and G3 delivers a values read INSIDE the gated
-// window — the case only the apply-time half of the gate catches.
+// spectra:zone-sets-changed) the panel re-reads BOTH the set (its labels) and the figures
+// keyed by the new set's zone_key positions, INCLUDING a write that lands while no
+// subscription is held (a panel at its 'all' pick, a failed meta read) — the epoch, not the
+// subscription's delivery, is what makes the panel out of date.
+//
+// The panels read on GENERATE only (HM-ZONES item 6, mirroring HeatmapCard's machine): a
+// control change, a zone-set write and a floor flip raise the stale line and read NOTHING;
+// Generate / Regenerate fires exactly one server-side admitted read (GetZoneValues and its
+// career/map twins) with the HeatmapFilter the heatmap sends (round range, player, side at
+// round, team list, the floor's z band); Clear drops the figures back to the pre-generate
+// state; Save image hands the radar's own canvas to spectra.saveCanvasPNG. The read's
+// labels gate survives as an APPLY gate: a read issued before a write never lands its
+// figures under the new set's names (sections G, G2, G3), so one coherent old-labels/
+// old-figures frame stands until Regenerate.
 //
 // The panels DRAW their zones (components/ZonesRadar.svelte), so the labels a table used to
 // hold are now two things: the canvas's fillText (recorded below — a jsdom canvas paints no
-// pixels, but it does report its draw calls) and the radar's text list (.zr-list, the canvas's
-// text alternative). Section H pins the drawing itself: the floor control, each zone's name
-// and figure on the radar, and the metric each surface reads (the all-players AGGREGATE for
-// "All players" and for Maps — never a sum the view could have done itself).
+// pixels, but it does report its draw calls) and the radar's text list (.zr-list, the
+// canvas's text alternative). Section H pins the drawing itself: the floor control, each
+// zone's name and figure on the radar, and the GRAIN each surface shows (the all-players
+// fold for "All players" and for Maps, never a sum the view could have done itself).
 //
 // Run: node test/zones-panels.dom.mjs   (from frontend/)
 import { registerHooks } from 'node:module';
@@ -104,7 +108,7 @@ export const getActiveZoneSet = (map) => {
   const f = globalThis.__zones;
   const set = (f && f.sets && f.sets[map]) || null;
   // The driver's gate (set only by the section that needs it): the read is issued now, at the
-  // write's epoch, but resolves when the driver releases it — the labels land after the values.
+  // write's epoch, but resolves when the driver releases it — the labels land after the figures.
   const gate = globalThis.__zoneGate;
   return gate ? gate.then(() => set) : Promise.resolve(set);
 };
@@ -171,6 +175,11 @@ const settle = async (n = 15) => {
     flushSync();
   }
 };
+const click = (el) => el && el.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+const setSel = (el, v) => {
+  el.value = v;
+  el.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+};
 
 // --- the fixture -------------------------------------------------------------------
 // The map's active zone set: two sets, the second with a different SHAPE (three zones), so a
@@ -198,62 +207,83 @@ const SET_C = { id: 3, name: 'set-c', map: 'de_mirage', origin: 'user', zones: [
 ] };
 const MAP = 'de_mirage';
 const ALPHA = '76561198000000001';
-const ROWS = [[ALPHA, 'Alpha', 'ct'], ['76561198000000002', 'Bravo', 't']];
-// One stored value per (subject, dim) the panels look up: dim is "<map>|<zone key>", and the
-// SUBJECT is the row's own — '' for an all-players aggregate row, the player for a per-player
-// one (the driver models both shapes so a panel that read the wrong metric looks wrong: the
-// aggregate row is READ, never summed from the per-player ones). The per-player match rows
-// carry a +50 offset so a player pick is visible in the DOM apart from the aggregate figures.
-// __valueGen (the driver bumps it with a write) moves every value by 100, so a FRESH value is
-// distinguishable in the DOM from the one the previous set's frame showed — section G reads
-// that difference to see which set's numbers a row is drawing.
-const valuesFor = (name) => {
+const BRAVO = '76561198000000002';
+// The scoreboard: two humans and one bot. The WHOLE scoreboard is the roster the team
+// filter's membership is built from (HeatmapsPanel's own read — bots included), while the
+// player picker takes the humans only (listedPlayers).
+const SCOREBOARD = [
+  { steamId: ALPHA, name: 'Alpha', side: 'ct', isBot: false },
+  { steamId: BRAVO, name: 'Bravo', side: 't', isBot: false },
+  { steamId: 'BOT-1', name: 'Bot', side: 't', isBot: true },
+];
+const ROWS = SCOREBOARD.filter((p) => !p.isBot).map((p) => [p.steamId, p.name, p.side]);
+
+// The zone-value response: BOTH grains ride every read (zonevalues.go) — the subject ""
+// all-players fold and the per-subject rows — so a panel that summed rows instead of
+// reading its grain would show a different number. The per-subject match rows carry a +50
+// offset so a player pick is visible in the DOM apart from the fold figures. __valueGen
+// (the driver bumps it with a write) moves every figure by 100, so a FRESH figure is
+// distinguishable in the DOM from the one the previous set's frame showed.
+const rowsFor = (surface) => {
   const gen = globalThis.__valueGen || 0;
-  const off = name.startsWith('match_zone_') && !name.includes('_all_') ? 50 : 0;
-  const subject = name.includes('_all_') ? '' : ALPHA;
-  return [0, 1, 2].map((i) => ({ subject, dim: `${MAP}|${i}`, value: i + 1 + off + 100 * gen }));
+  const perSubject = surface === 'match' ? 50 : 0;
+  return [0, 1, 2].flatMap((i) => [
+    { subject: '', dim: `${MAP}|${i}`, value: i + 1 + 100 * gen },
+    { subject: ALPHA, dim: `${MAP}|${i}`, value: i + 1 + perSubject + 100 * gen },
+  ]);
 };
 globalThis.__zones = { sets: { [MAP]: SET_A } };
-globalThis.__zoneReads = [];
-globalThis.__valueReads = []; // { names } per readMetricsAsReady call
+globalThis.__zoneReads = []; // getActiveZoneSet reads (the labels)
+globalThis.__valueReads = []; // { surface, kind, filter } per zone-value read
+globalThis.__metricReads = []; // stored-metric reads — the panels must issue NONE
 
-// The read API the panels consume: roster SQL, the stateful whole-record reads and the
-// stored-metric reads. Every metric read is recorded so the driver can count re-reads.
-// The metric names the panels read: the all-players AGGREGATE for the match panel's "All
-// players" pick and for the whole Maps surface (which has no player selector), the
-// per-player match metric for a picked player, and the single-subject career metric for the
-// profile (already per-player, so it needs no aggregate).
+// The read API the panels consume: the whole-record reads as state slots, the metric
+// catalogue (the figure's format) and the three zone-value reads. Every zone read is
+// recorded so the driver can count them; __valueGate holds a read's DELIVERY so a read can
+// settle inside a gated window with the write already landed (rowsFor runs at delivery, so
+// the generation the driver bumps while the read is held is what it carries).
+const zoneValueRead = (surface, kindOf, filterOf) => (...args) => {
+  globalThis.__valueReads.push({ surface, kind: kindOf(args), filter: filterOf(args) });
+  const gate = globalThis.__valueGate;
+  if (gate) return new Promise((resolve) => gate.held.push(() => resolve(rowsFor(surface))));
+  if (globalThis.__zoneValueFails > 0) {
+    globalThis.__zoneValueFails--;
+    return Promise.reject(new Error('scripted zone read failure'));
+  }
+  return Promise.resolve(rowsFor(surface));
+};
+const slot = (value) => ({ done: Promise.resolve({ state: 'ok', value }) });
+const slotOf = (fn) => (...args) => ({ done: fn(...args).then((v) => ({ state: 'ok', value: v })) });
 const METRICS = [
   'match_zone_all_presence', 'match_zone_all_kills', 'match_zone_presence', 'match_zone_kills',
   'career_zone_presence', 'career_zone_kills', 'map_zone_all_presence', 'map_zone_all_kills',
 ];
-const slot = (value) => ({ done: Promise.resolve({ state: 'ok', value }) });
 const spectra = Object.freeze({
   report: (e) => errors.push(e),
   navigate: () => {},
   track: (p) => p,
   queryAsReady: async (sql) => ({ columns: [], rows: ROWS.map((r) => [...r]) }),
   readMetricsAsReady: (names, onRead) => {
-    globalThis.__valueReads.push([...names]);
-    const deliver = () => {
-      for (const n of names) onRead(n, { state: 'fresh', error: '', doc: '', value: null, rows: valuesFor(n) });
-    };
-    // The driver's values gate (set only by the section that needs it): the read is ISSUED
-    // now, while the labels are still current, and DELIVERED when the driver says — so a read
-    // can settle inside a gated window with the write already landed. valuesFor runs at
-    // DELIVERY, so the generation the driver bumps while the read is held is what it carries.
-    const gate = globalThis.__valueGate;
-    if (gate) gate.held.push(deliver);
-    else deliver();
+    globalThis.__metricReads.push([...names]);
+    for (const n of names) onRead(n, { state: 'fresh', error: '', doc: '', value: null, rows: [] });
     return Promise.resolve();
+  },
+  saveCanvasPNG: async (canvas, filename) => {
+    globalThis.__saves.push({ canvas, filename });
   },
   stateful: Object.freeze({
     getMatch: () => slot({ id: 7, map: MAP, sideSwitches: 0, tickRate: 64 }),
+    getScoreboard: () => slot(SCOREBOARD.map((p) => ({ ...p }))),
+    getRounds: () => slot([]),
     listMetrics: () => slot(METRICS.map((n) => ({ name: n, format: 'int' }))),
     listMapNames: () => slot([MAP, 'de_dust2']),
     listPlayers: () => slot(ROWS.map(([steamId, name]) => ({ steamId, name }))),
+    getZoneValues: slotOf(zoneValueRead('match', (a) => a[1], (a) => a[2])),
+    getCareerZoneValues: slotOf(zoneValueRead('career', (a) => a[2], (a) => a[3])),
+    getMapZoneValues: slotOf(zoneValueRead('map', (a) => a[1], (a) => a[2])),
   }),
 });
+globalThis.__saves = [];
 
 // --- the radar's two inputs -------------------------------------------------------
 // The pack fetch (mapxform.loadMapPack) is stubbed: a two-floor pack with a transform and
@@ -285,6 +315,7 @@ globalThis.fetch = async (url) => {
 const frames = [];
 const frame = () => frames[frames.length - 1] || [];
 const lastDrawn = () => [...frames].reverse().find((f) => f.length) || [];
+const drawn = () => lastDrawn();
 dom.window.HTMLCanvasElement.prototype.getContext = () =>
   new Proxy(
     {},
@@ -315,57 +346,125 @@ const rootOf = (cls) => target.querySelector(cls);
 const zoneItems = (cls) => [...(rootOf(cls)?.querySelectorAll('.zr-list li') || [])];
 const labelsIn = (cls) => zoneItems(cls).map((li) => text(li.children[0]));
 const rowsIn = (cls) => zoneItems(cls).map((li) => [...li.children].map(text));
-const setKind = (cls, kind) => {
-  const sel = rootOf(cls)?.querySelector('#zone-kind');
-  sel.value = kind;
-  sel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+// The shared control group's ids (components/HeatControls.svelte — the same ids the
+// heatmap card renders, HM-ZONES item 5).
+const setKind = (cls, kind) => setSel(rootOf(cls)?.querySelector('#heat-kind'), kind);
+const setSide = (cls, side) => setSel(rootOf(cls)?.querySelector('#heat-side'), side);
+const generateBtn = (cls) => rootOf(cls)?.querySelector('.heat-generate');
+const staleIn = (cls) => !!rootOf(cls)?.querySelector('.heat-stale');
+const generateOn = async (cls) => {
+  click(generateBtn(cls));
+  await settle();
 };
-const valueReadsFor = (metric) => globalThis.__valueReads.filter((r) => r.includes(metric)).length;
-const careerReads = () => globalThis.__valueReads.filter((r) => r.some((n) => n.startsWith('career_'))).length;
+const readsFor = (surface, kind) =>
+  globalThis.__valueReads.filter((r) => r.surface === surface && (kind == null || r.kind === kind)).length;
+const careerReads = () => readsFor('career');
 const fireZoneSetsChanged = () => {
   for (const cb of [...(globalThis.__zoneEvents['spectra:zone-sets-changed'] || [])]) cb({});
 };
 
-console.log('A. the panels mount with the active set\'s labels, one values read each');
+console.log("A. the panels mount with the active set's labels and read nothing until Generate");
 {
-  check('match-zones lists set A\'s zone labels in the set\'s order',
+  check("match-zones lists set A's zone labels in the set's order",
     JSON.stringify(labelsIn('.match-zones')) === JSON.stringify(['Alpha Zone', 'Bravo Zone']),
     JSON.stringify(labelsIn('.match-zones')));
-  check('map-zones lists set A\'s zone labels',
+  check("map-zones lists set A's zone labels",
     JSON.stringify(labelsIn('.map-zones')) === JSON.stringify(['Alpha Zone', 'Bravo Zone']),
     JSON.stringify(labelsIn('.map-zones')));
   check('profile-zones waits at its map pick (no list, no radar)',
     !rootOf('.prof-zones')?.querySelector('.zr-list') && text(rootOf('.prof-zones')).length > 0,
     text(rootOf('.prof-zones')).slice(0, 120));
-  // Loop guard: the subscription's FIRST delivery must not re-run the values read.
-  check('each panel read its values exactly once on mount (no spurious re-read)',
-    valueReadsFor('match_zone_all_presence') === 1 && valueReadsFor('map_zone_all_presence') === 1 && valueReadsFor('career_zone_presence') === 1,
-    JSON.stringify(globalThis.__valueReads));
+  // THE NO-AUTO-READ property (item 6): mounting is a labels read only — the figures
+  // come from the user's Generate, never from a mount effect.
+  check('no zone-value read fires on mount (the figures wait for Generate)',
+    globalThis.__valueReads.length === 0, JSON.stringify(globalThis.__valueReads));
+  check('no stored-metric read fires either (the data layer is the zone read)',
+    globalThis.__metricReads.length === 0, JSON.stringify(globalThis.__metricReads));
+  check('Generate is offered before any figures on the two mapped panels',
+    text(generateBtn('.match-zones')) === 'Generate' && text(generateBtn('.map-zones')) === 'Generate',
+    `${text(generateBtn('.match-zones'))} / ${text(generateBtn('.map-zones'))}`);
+  check('the panels carry the shared control group (kind and Side at round, the heatmap ids)',
+    !!rootOf('.match-zones').querySelector('#heat-kind') &&
+      !!rootOf('.match-zones').querySelector('#heat-side') &&
+      !!rootOf('.prof-zones').querySelector('#heat-side') &&
+      !!rootOf('.map-zones').querySelector('#heat-side'),
+    'missing #heat-kind/#heat-side');
+  // The team filter's roster is the WHOLE scoreboard (bots included — HeatmapsPanel's
+  // getScoreboard read), while the player picker takes the humans only.
+  const pSel = rootOf('.match-zones').querySelector('#heat-player');
+  const names = pSel ? [...pSel.options].map((o) => o.textContent.trim()) : [];
+  check('the player picker lists the humans only (the bot is filtered)',
+    names.includes('Alpha') && names.includes('Bravo') && !names.includes('Bot'), names.join('|'));
   check('the set is read once for the map, and never for the unpicked profile map',
     globalThis.__zoneReads.filter((m) => m === MAP).length === 1 && !globalThis.__zoneReads.includes(''),
     JSON.stringify(globalThis.__zoneReads));
 }
 
-console.log('B. profile-zones picks its map and shows the same set, without a values re-read');
+console.log('B. profile-zones picks its map and shows the same set, without a read');
 {
-  const sel = rootOf('.prof-zones').querySelector('#zone-map');
-  sel.value = MAP;
-  sel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  setSel(rootOf('.prof-zones').querySelector('#zone-map'), MAP);
   await settle();
-  check('profile-zones lists set A\'s zone labels once the map is picked',
+  check("profile-zones lists set A's zone labels once the map is picked",
     JSON.stringify(labelsIn('.prof-zones')) === JSON.stringify(['Alpha Zone', 'Bravo Zone']),
     JSON.stringify(labelsIn('.prof-zones')));
-  check('the map pick does not re-run the values read (the unit already holds every map\'s dims)',
-    valueReadsFor('career_zone_presence') === 1, JSON.stringify(globalThis.__valueReads));
+  check('the map pick reads nothing (the figures wait for Generate)',
+    globalThis.__valueReads.length === 0, JSON.stringify(globalThis.__valueReads));
 }
 
-console.log('C. a zone-set write lands while the panels are mounted: labels AND values move together');
+console.log('B2. Generate fires exactly one zone read per panel, with the floor z band on the wire');
+{
+  globalThis.__valueReads.length = 0;
+  await generateOn('.match-zones');
+  const [matchRead] = globalThis.__valueReads;
+  check('exactly one read, for match 7 and the presence kind',
+    globalThis.__valueReads.length === 1 && matchRead.surface === 'match' && matchRead.kind === 'presence',
+    JSON.stringify(globalThis.__valueReads.map((r) => [r.surface, r.kind])));
+  check("the read carries the selected floor's z band and its unknown-Z flag (the heatmap's wire)",
+    !!matchRead.filter && matchRead.filter.zMin === -1000 && matchRead.filter.zMax === -500 &&
+      matchRead.filter.includeUnknownZ === true && matchRead.filter.roundFrom === -1 &&
+      matchRead.filter.roundTo === -1 && matchRead.filter.steamId === '',
+    JSON.stringify(matchRead.filter));
+  await generateOn('.map-zones');
+  check('the map panel reads its own grain (GetMapZoneValues, the map and the kind)',
+    readsFor('map', 'presence') === 1 && globalThis.__valueReads.length === 2,
+    JSON.stringify(globalThis.__valueReads.map((r) => [r.surface, r.kind])));
+  await generateOn('.prof-zones');
+  check('the profile panel reads its own grain (GetCareerZoneValues, this player and the picked map)',
+    readsFor('career', 'presence') === 1 &&
+      globalThis.__valueReads.length === 3,
+    JSON.stringify(globalThis.__valueReads.map((r) => [r.surface, r.kind])));
+  check('Generate becomes Regenerate once figures exist',
+    text(generateBtn('.match-zones')) === 'Regenerate' && text(generateBtn('.prof-zones')) === 'Regenerate',
+    `${text(generateBtn('.match-zones'))} / ${text(generateBtn('.prof-zones'))}`);
+  check('the figures are current: no stale line yet', !staleIn('.match-zones') && !staleIn('.map-zones'),
+    `${staleIn('.match-zones')} / ${staleIn('.map-zones')}`);
+  const cells = rowsIn('.match-zones');
+  check("the all-players fold is READ, never summed: the first zone's figure under the new key",
+    cells.length === 2 && cells[0][1] === '1',
+    JSON.stringify(cells));
+}
+
+console.log('C. a control change marks the figures out of date; no read fires until Regenerate');
+{
+  globalThis.__valueReads.length = 0;
+  setKind('.match-zones', 'kills');
+  await settle();
+  check('the stale line shows after a control change', staleIn('.match-zones'));
+  check('a control change alone reads nothing', globalThis.__valueReads.length === 0,
+    JSON.stringify(globalThis.__valueReads));
+  setKind('.match-zones', 'presence'); // back, so section D starts from a matching control
+  await settle();
+}
+
+console.log("D. a zone-set write moves the labels, holds the figures and reads nothing");
 {
   globalThis.__zones.sets[MAP] = SET_B;
+  globalThis.__valueReads.length = 0;
   fireZoneSetsChanged();
   await settle();
   // THE U-A pin: rows are position-keyed into the active set, so a refresh of one half
-  // without the other shows one set's names over another set's numbers.
+  // without the other shows one set's names over another set's numbers. In the generate
+  // world the FIGURES hold (no auto-read) and the stale line says so.
   check('match-zones relabels to the new set (three zones now)',
     JSON.stringify(labelsIn('.match-zones')) === JSON.stringify(['Xray Zone', 'Yankee Zone', 'Zulu Zone']),
     JSON.stringify(labelsIn('.match-zones')));
@@ -375,49 +474,68 @@ console.log('C. a zone-set write lands while the panels are mounted: labels AND 
   check('profile-zones relabels to the new set',
     JSON.stringify(labelsIn('.prof-zones')) === JSON.stringify(['Xray Zone', 'Yankee Zone', 'Zulu Zone']),
     JSON.stringify(labelsIn('.prof-zones')));
-  check('each panel re-read its values once under the new set\'s keys',
-    valueReadsFor('match_zone_all_presence') === 2 && valueReadsFor('map_zone_all_presence') === 2 && valueReadsFor('career_zone_presence') === 2,
+  check('the write reads nothing — the epoch raises the stale line instead',
+    globalThis.__valueReads.length === 0 && staleIn('.match-zones') && staleIn('.map-zones') && staleIn('.prof-zones'),
     JSON.stringify(globalThis.__valueReads));
   const cells = rowsIn('.match-zones');
-  check('three rows, and the first zone\'s stored value under the new set\'s key',
-    cells.length === 3 && cells[0][1] === '1',
-    JSON.stringify(cells));
+  check("the old set's figures stand under the new labels until Regenerate (one coherent frame)",
+    cells.length === 3 && cells[0][1] === '1', JSON.stringify(cells));
 }
 
-console.log('D. a kind change after the write reads the new metric over the new set\'s labels');
+console.log('D2. a kind change after the write still reads nothing, and keeps the labels');
 {
+  globalThis.__valueReads.length = 0;
   setKind('.match-zones', 'kills');
   setKind('.map-zones', 'kills');
   setKind('.prof-zones', 'kills');
   await settle();
-  check('match-zones keeps the new set\'s labels after the kind change',
+  check("match-zones keeps the new set's labels after the kind change",
     JSON.stringify(labelsIn('.match-zones')) === JSON.stringify(['Xray Zone', 'Yankee Zone', 'Zulu Zone']),
     JSON.stringify(labelsIn('.match-zones')));
-  check('map-zones keeps the new set\'s labels after the kind change',
+  check("map-zones keeps the new set's labels after the kind change",
     JSON.stringify(labelsIn('.map-zones')) === JSON.stringify(['Xray Zone', 'Yankee Zone', 'Zulu Zone']),
     JSON.stringify(labelsIn('.map-zones')));
-  check('profile-zones keeps the new set\'s labels after the kind change',
+  check("profile-zones keeps the new set's labels after the kind change",
     JSON.stringify(labelsIn('.prof-zones')) === JSON.stringify(['Xray Zone', 'Yankee Zone', 'Zulu Zone']),
     JSON.stringify(labelsIn('.prof-zones')));
-  check('the kind change re-read the chosen metric exactly once per panel',
-    valueReadsFor('match_zone_all_kills') === 1 && valueReadsFor('map_zone_all_kills') === 1 && valueReadsFor('career_zone_kills') === 1,
+  check('the kind change reads nothing per panel', globalThis.__valueReads.length === 0,
     JSON.stringify(globalThis.__valueReads));
 }
 
-console.log('E. a panel with no map picked subscribes to nothing, and a write still reaches its values read');
+console.log('D3. Regenerate after the write reads once per panel and lands the fresh figures');
+{
+  globalThis.__valueReads.length = 0;
+  globalThis.__valueGen = 1;
+  await generateOn('.match-zones');
+  await generateOn('.map-zones');
+  await generateOn('.prof-zones');
+  check('one read per panel, each under the chosen kind',
+    readsFor('match', 'kills') === 1 && readsFor('map', 'kills') === 1 && readsFor('career', 'kills') === 1 &&
+      globalThis.__valueReads.length === 3,
+    JSON.stringify(globalThis.__valueReads.map((r) => [r.surface, r.kind])));
+  const cells = rowsIn('.match-zones');
+  check("the fresh figures land under the new set's labels (generation 1)",
+    JSON.stringify(labelsIn('.match-zones')) === JSON.stringify(['Xray Zone', 'Yankee Zone', 'Zulu Zone']) &&
+      cells[0][1] === '101',
+    `${JSON.stringify(cells)} labels=${JSON.stringify(labelsIn('.match-zones'))}`);
+  check('the stale line clears once the figures match the controls and the set',
+    !staleIn('.match-zones') && !staleIn('.map-zones') && !staleIn('.prof-zones'),
+    `${staleIn('.match-zones')} / ${staleIn('.map-zones')} / ${staleIn('.prof-zones')}`);
+}
+
+console.log('E. a panel with no map picked subscribes to nothing, and a write still reads nothing');
 {
   const before = careerReads();
   const readsBefore = globalThis.__zoneReads.length;
-  const sel = rootOf('.prof-zones').querySelector('#zone-map');
-  sel.value = 'all';
-  sel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  setSel(rootOf('.prof-zones').querySelector('#zone-map'), 'all');
   await settle();
   fireZoneSetsChanged();
   await settle();
-  // THE U-P3-1 first half: the write lands with NO subscription held, so the delivery guard
-  // never runs — only the epoch can move this panel's read.
-  check('the unpicked profile panel re-reads its values on the write (no subscription holds it)',
-    careerReads() === before + 1, JSON.stringify(globalThis.__valueReads));
+  // THE U-P3-1 first half: the write lands with NO subscription held, so the delivery
+  // guard never runs — only the epoch can make a panel out of date, and in the generate
+  // world that raises dirty, never a read.
+  check('the unpicked profile panel reads nothing on the write (no subscription holds it)',
+    careerReads() === before, JSON.stringify(globalThis.__valueReads));
   check('the unpicked profile panel holds no rows after the change (it still fetches no set)',
     labelsIn('.prof-zones').length === 0 && !globalThis.__zoneReads.includes(''),
     JSON.stringify(labelsIn('.prof-zones')));
@@ -425,103 +543,113 @@ console.log('E. a panel with no map picked subscribes to nothing, and a write st
     globalThis.__zoneReads.length > readsBefore, `${readsBefore} -> ${globalThis.__zoneReads.length}`);
 }
 
-console.log('F. a write landing while the profile panel holds no subscription is picked up by the pick after it');
+console.log("F. a write landing while the profile panel holds no subscription is picked up by the pick after it");
 {
   const before = careerReads();
   globalThis.__zones.sets[MAP] = SET_C;
   fireZoneSetsChanged();
   await settle();
-  const sel = rootOf('.prof-zones').querySelector('#zone-map');
-  sel.value = MAP;
-  sel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  setSel(rootOf('.prof-zones').querySelector('#zone-map'), MAP);
   await settle();
-  // THE U-P3-1 pin: the values read ran once for the write (while nothing was subscribed),
-  // and the pick after it adds none — without the epoch the count never moves, and the cells
-  // would show the pre-write rows keyed by the OLD set's positions under the new set's labels.
-  check('the write re-read the career values while no subscription was held',
-    careerReads() === before + 1,
-    `before ${before}: ${JSON.stringify(globalThis.__valueReads)}`);
-  check('picking the map after the write shows the new set\'s labels',
+  // THE U-P3-1 pin: the epoch, not the delivery, is what moves this panel — and in the
+  // generate world it moves the STALE LINE, never a read: the pick after the write adds
+  // none, and the figures wait for Regenerate.
+  check('the write read nothing while no subscription was held',
+    careerReads() === before, `before ${before}: ${JSON.stringify(globalThis.__valueReads)}`);
+  check("picking the map after the write shows the new set's labels",
     JSON.stringify(labelsIn('.prof-zones')) === JSON.stringify(['Kilo Zone', 'Lima Zone']),
     JSON.stringify(labelsIn('.prof-zones')));
-  check('the pick itself adds no values read (the first-delivery guard still holds)',
-    careerReads() === before + 1,
-    JSON.stringify(globalThis.__valueReads));
+  check('the pick itself adds no read (the no-auto-read property still holds)',
+    careerReads() === before, JSON.stringify(globalThis.__valueReads));
+  check('the picked panel is out of date until Regenerate', staleIn('.prof-zones'),
+    'no stale line');
+  globalThis.__valueGen = 2;
+  await generateOn('.prof-zones');
+  check('Regenerate reads once and lands the fresh figures',
+    careerReads() === before + 1 && rowsIn('.prof-zones')[0][1] === '201',
+    `${JSON.stringify(rowsIn('.prof-zones'))} reads=${careerReads()}`);
+  check('and the stale line clears', !staleIn('.prof-zones'), 'stale line still up');
 }
 
-console.log('G. a values read settling before the labels never draws a fresh value under the old set\'s names');
+// --- G. a read issued before a write never lands under the new labels ------------------
+// The apply-time hold survived the generate machine (the issue half died with the auto-
+// read effect: a control change issues nothing now). What is pinned here: a read the user
+// started BEFORE a zone-set write settles after it, and must NOT land — its figures were
+// admitted under the old set's keys, so applying them under the new set's names (or, worse,
+// stamping the read epoch current and clearing the stale line) would silently pair one
+// set's numbers with another set's labels. __valueGen moves every figure by 100, so
+// "fresh" is visible in the DOM.
+console.log('G. a read delivered after a write never lands under the new labels');
 {
-  // The write moves the epoch at once, but the meta read (the labels) is gated here, so the
-  // values read issued in the same flush settles FIRST — the window in which a fresh number
-  // could be drawn in a row still labelled with the previous set's zone names. __valueGen
-  // moves every stored value by 100, so "fresh" is visible in the DOM.
   const oldLabels = labelsIn('.match-zones');
-  globalThis.__valueGen = 1;
+  globalThis.__valueGen = 3;
+  globalThis.__valueGate = { held: [] };
+  const readsBefore = globalThis.__valueReads.length;
+  await generateOn('.match-zones'); // the read is issued now, held by the driver
+  check('the Generate read is issued and held by the driver',
+    globalThis.__valueReads.length === readsBefore + 1 && globalThis.__valueGate.held.length === 1,
+    `reads ${readsBefore} -> ${globalThis.__valueReads.length}, held=${globalThis.__valueGate.held.length}`);
   let releaseMeta;
   globalThis.__zoneGate = new Promise((r) => (releaseMeta = r));
   globalThis.__zones.sets[MAP] = SET_B;
-  const readsBefore = globalThis.__valueReads.length;
-  fireZoneSetsChanged();
-  flushSync(); // the epoch moved: the values effect re-runs; the labels are still set C's
-  await sleep(10); // the values read settles while zoneMeta still holds the old set
+  fireZoneSetsChanged(); // the epoch moves while the read is in flight; the labels are gated
+  await sleep(10);
+  const held = globalThis.__valueGate.held;
+  for (const deliver of held) deliver(); // the read settles inside the gated window
+  globalThis.__valueGate = null;
+  await sleep(10);
   flushSync();
-  const held = rowsIn('.match-zones');
+  const heldRows = rowsIn('.match-zones');
   check(
-    'no fresh value is drawn in a row whose label is still the old set\'s',
-    !held.some((row) => oldLabels.includes(row[0]) && row.slice(1).some((v) => Number(v) >= 100)),
-    JSON.stringify(held),
+    'no fresh figure is drawn in a row whose label is still the old set\'s',
+    !heldRows.some((row) => oldLabels.includes(row[0]) && row.slice(1).some((v) => Number(v) >= 300)),
+    JSON.stringify(heldRows),
   );
   releaseMeta();
   globalThis.__zoneGate = null;
   await settle();
   const after = rowsIn('.match-zones');
   check(
-    'once the labels land the fresh values show under the new set\'s labels',
+    'once the labels land the figures are the PREVIOUS read\'s under the new labels, and the panel is out of date',
     JSON.stringify(labelsIn('.match-zones')) === JSON.stringify(['Xray Zone', 'Yankee Zone', 'Zulu Zone']) &&
-      after[0][1] === '101',
-    `${JSON.stringify(after)} labels=${JSON.stringify(labelsIn('.match-zones'))}`,
+      after[0][1] === '101' && staleIn('.match-zones'),
+    `${JSON.stringify(after)} labels=${JSON.stringify(labelsIn('.match-zones'))} stale=${staleIn('.match-zones')}`,
   );
   check(
-    'the write cost one values read per panel (the gate never doubles it)',
-    globalThis.__valueReads.length === readsBefore + 3,
+    'the held read cost one read and landed nothing (the apply-time hold, no double read)',
+    globalThis.__valueReads.length === readsBefore + 1,
     `reads ${readsBefore} -> ${globalThis.__valueReads.length}`,
   );
 }
 
-// --- G2. the label gate holds in ALL THREE panels ----------------------------------------
-// Section G above observes only the match panel, so dropping `if (!labelsStale)` from the
-// map or the profile panel passed: their gated window is never sampled, and the effect's
-// re-issue after the labels land keeps the final DOM and the read counts correct.
-// What each panel's two checks actually pin:
-//   * the ISSUE half — without `if (!labelsStale)` at issue the panel issues while stale,
-//     its apply holds the unit, and nothing re-runs the effect when the labels arrive, so
-//     the panel would sit at its pending state forever (the "once the labels land" check
-//     fails on its own);
-//   * the gated-window check is only a JOINT pin of both halves. In this flow no values
-//     read is in flight across the write — the issue hold blocks every post-write issue,
-//     and section G's reads settled during its `await settle()` — so with the APPLY-time
-//     hold alone deleted the window holds no fresh value to draw and the check still
-//     passes. Only removing both halves trips it.
-// G3 below closes that gap: it delivers a values read INSIDE the window, which is what the
-// apply-time hold alone is pinned by.
-console.log('G2. the labels-gated window and the landing are pinned on every panel');
+// --- G2. the hold is pinned on ALL THREE panels ---------------------------------------
+// Section G observes only the match panel, so dropping the apply gate from the map or the
+// profile panel passed: their gated window is never sampled. Each panel's two checks below
+// pin the same rule on its own read (its own binding, its own grain).
+console.log('G2. the apply hold is pinned on every panel');
 {
-  const rowsOf = rowsIn;
-  const oldLabels = labelsIn('.match-zones'); // all three panels still draw section G's set (three zones)
-  globalThis.__valueGen = 2;
+  globalThis.__valueGen = 4;
+  globalThis.__valueGate = { held: [] };
+  const readsBefore = globalThis.__valueReads.length;
+  await generateOn('.map-zones');
+  await generateOn('.prof-zones');
+  check('each panel issued one read, held by the driver',
+    globalThis.__valueReads.length === readsBefore + 2 && globalThis.__valueGate.held.length === 2,
+    `reads ${readsBefore} -> ${globalThis.__valueReads.length}, held=${globalThis.__valueGate.held.length}`);
   let releaseMeta;
   globalThis.__zoneGate = new Promise((r) => (releaseMeta = r));
-  globalThis.__zones.sets[MAP] = SET_C; // a different SHAPE (two zones) again, so a stale label set cannot pass
-  const readsBefore = globalThis.__valueReads.length;
+  globalThis.__zones.sets[MAP] = SET_C; // a different SHAPE (two zones) again
   fireZoneSetsChanged();
-  flushSync(); // the epoch moved: the values effects re-run; the labels are still the previous set's
-  await sleep(10); // the values reads settle while zoneMeta still holds the old set
+  await sleep(10);
+  for (const deliver of [...globalThis.__valueGate.held]) deliver();
+  globalThis.__valueGate = null;
+  await sleep(10);
   flushSync();
   for (const [cls, name] of [['.map-zones', 'map-zones'], ['.prof-zones', 'profile-zones']]) {
-    const held = rowsOf(cls);
+    const held = rowsIn(cls);
     check(
-      `${name} draws no fresh value in a row labelled with the old set's zone (gated window)`,
-      held.length > 0 && !held.some((row) => oldLabels.includes(row[0]) && row.slice(1).some((v) => Number(v) >= 200)),
+      `${name} draws no fresh figure in a row labelled with the old set's zone (the apply hold)`,
+      held.length > 0 && !held.some((row) => row.slice(1).some((v) => Number(v) >= 400)),
       JSON.stringify(held),
     );
   }
@@ -529,98 +657,98 @@ console.log('G2. the labels-gated window and the landing are pinned on every pan
   globalThis.__zoneGate = null;
   await settle();
   for (const [cls, name] of [['.map-zones', 'map-zones'], ['.prof-zones', 'profile-zones']]) {
-    const after = rowsOf(cls);
     check(
-      `${name} draws the fresh values once the labels land`,
-      JSON.stringify(labelsIn(cls)) === JSON.stringify(['Kilo Zone', 'Lima Zone']) && after[0][1] === '201',
-      `${JSON.stringify(after)} labels=${JSON.stringify(labelsIn(cls))}`,
+      `${name} keeps its previous figures under the new labels and stays out of date`,
+      JSON.stringify(labelsIn(cls)) === JSON.stringify(['Kilo Zone', 'Lima Zone']) && staleIn(cls),
+      `${JSON.stringify(rowsIn(cls))} labels=${JSON.stringify(labelsIn(cls))} stale=${staleIn(cls)}`,
     );
   }
   check(
-    'the second write also cost one values read per panel',
-    globalThis.__valueReads.length === readsBefore + 3,
+    'the two held reads cost two reads and landed nothing',
+    globalThis.__valueReads.length === readsBefore + 2,
     `reads ${readsBefore} -> ${globalThis.__valueReads.length}`,
   );
+  // Recover: Regenerate lands the held generation under the settled labels.
+  await generateOn('.map-zones');
+  await generateOn('.prof-zones');
+  check('Regenerate after the hold lands the fresh figures and clears the stale line',
+    rowsIn('.map-zones')[0][1] === '401' && rowsIn('.prof-zones')[0][1] === '401' &&
+      !staleIn('.map-zones') && !staleIn('.prof-zones'),
+    `${JSON.stringify(rowsIn('.map-zones'))} / ${JSON.stringify(rowsIn('.prof-zones'))}`);
 }
 
-// --- G3. the apply-time hold with a values read in flight across the write --------------
-// G2's window holds no in-flight values read, so its gated-window check pins the
-// apply-time half only jointly with the issue half. This section closes that: each panel's
-// values read is ISSUED while the labels are still current (a kind change) and held, a
-// write lands, and the held read is DELIVERED inside the gated window — after the epoch has
-// moved, before the effect's re-run flushes. The apply-time hold must drop it there;
-// without it the new generation's numbers are drawn in rows still labelled with the
-// previous set's zones.
-console.log('G3. a values read delivered inside the window never lands under the old labels');
+// --- G3. a read whose labels settled first still never lands ----------------------------
+// G and G2 deliver their held read while the labels are still gated, so the labels gate
+// alone catches them. This section closes the other half of the window: the labels LAND
+// first (labelsStale is false again by the time the read settles), so only the epoch the
+// read was ISSUED at can drop it — its rows were admitted under the old set's keys, and
+// landing them would also stamp the read current and clear the stale line (a silent
+// one-set's-numbers-under-another-set's-labels frame).
+console.log('G3. a read issued before a write never lands, even after the labels have settled');
 {
-  const rowsOf = rowsIn;
-  const PANELS = [['.match-zones', 'match-zones'], ['.map-zones', 'map-zones'], ['.prof-zones', 'profile-zones']];
-  const oldLabels = labelsIn('.match-zones'); // all three panels still draw section G2's set
   const readsBefore = globalThis.__valueReads.length;
+  const beforeRows = rowsIn('.match-zones');
+  globalThis.__valueGen = 6;
   globalThis.__valueGate = { held: [] };
-  for (const [cls] of PANELS) setKind(cls, 'presence'); // a kind change issues a read per panel
-  flushSync();
-  check('the kind change issued one values read per panel, held by the driver',
-    globalThis.__valueReads.length === readsBefore + 3 && globalThis.__valueGate.held.length === 3,
-    `reads ${readsBefore} -> ${globalThis.__valueReads.length}, held=${globalThis.__valueGate.held.length}`);
-  globalThis.__valueGen = 3; // the held reads carry the NEW generation when they are delivered
-  let releaseMeta;
-  globalThis.__zoneGate = new Promise((r) => (releaseMeta = r));
-  globalThis.__zones.sets[MAP] = SET_B; // a different SHAPE again (three zones)
-  const held = globalThis.__valueGate.held;
-  // One synchronous block: the deliveries queue their settles, the write then moves the
-  // epoch, and the effect's re-run follows — so the settles run with the epoch already
-  // moved and the labels still the previous set's. Nothing may flush before them.
-  for (const deliver of held) deliver();
+  await generateOn('.match-zones'); // issued at the current epoch, held by the driver
+  check('the Generate read is issued and held', globalThis.__valueReads.length === readsBefore + 1,
+    `reads ${readsBefore} -> ${globalThis.__valueReads.length}`);
+  globalThis.__zones.sets[MAP] = SET_B;
   fireZoneSetsChanged();
+  await settle(); // the labels re-read and land (no gate): labelsStale is false again
+  check("the labels have settled on the new set while the read is still in flight",
+    JSON.stringify(labelsIn('.match-zones')) === JSON.stringify(['Xray Zone', 'Yankee Zone', 'Zulu Zone']) &&
+      rowsIn('.match-zones')[0][1] === beforeRows[0][1],
+    `${JSON.stringify(labelsIn('.match-zones'))} / ${JSON.stringify(rowsIn('.match-zones'))}`);
+  for (const deliver of [...globalThis.__valueGate.held]) deliver();
   globalThis.__valueGate = null;
-  await sleep(10); // the delivered reads settle, then the effect re-runs and issues nothing
+  await sleep(10);
   flushSync();
-  for (const [cls, name] of PANELS) {
-    const heldRows = rowsOf(cls);
-    check(
-      `${name} drops the read delivered inside the window (the apply-time hold)`,
-      heldRows.length > 0 && !heldRows.some((row) => oldLabels.includes(row[0]) && row.slice(1).some((v) => Number(v) >= 300)),
-      JSON.stringify(heldRows),
-    );
-  }
-  releaseMeta();
-  globalThis.__zoneGate = null;
-  await settle();
-  for (const [cls, name] of PANELS) {
-    const after = rowsOf(cls);
-    check(
-      `${name} shows the fresh values once the labels land`,
-      JSON.stringify(labelsIn(cls)) === JSON.stringify(['Xray Zone', 'Yankee Zone', 'Zulu Zone']) && after[0][1] === '301',
-      `${JSON.stringify(after)} labels=${JSON.stringify(labelsIn(cls))}`,
-    );
-  }
   check(
-    'the held reads plus the landing cost one values read per panel',
-    globalThis.__valueReads.length === readsBefore + 6,
+    "the read delivered after the labels settled is dropped: the old figures stand and the panel stays out of date",
+    rowsIn('.match-zones')[0][1] === beforeRows[0][1] && staleIn('.match-zones'),
+    `${JSON.stringify(rowsIn('.match-zones'))} stale=${staleIn('.match-zones')}`,
+  );
+  check('the dropped read cost exactly one read (nothing re-issued it)',
+    globalThis.__valueReads.length === readsBefore + 1,
     `reads ${readsBefore} -> ${globalThis.__valueReads.length}`,
+  );
+  await generateOn('.match-zones');
+  check('Regenerate lands the fresh figures and clears the stale line',
+    rowsIn('.match-zones')[0][1] === '601' && !staleIn('.match-zones'),
+    `${JSON.stringify(rowsIn('.match-zones'))} stale=${staleIn('.match-zones')}`,
   );
 }
 
-// --- H. the radar draws the set, and each surface reads the right metric ------------
+// --- H. the radar draws the set, the floor flip reads nothing, each surface shows its own grain ---
 // The panels no longer render a table: ZonesRadar draws the zones on the radar (each zone
 // filled at its figure and labelled with its name and "<kind>: <figure>") and carries the
 // text list a screen reader gets. What the earlier sections pinned about the DATA is
 // re-pointed at that list; what a table could never show — the drawing itself, the floor
-// control, and WHICH metric each surface reads — is pinned here. A jsdom canvas paints no
-// pixels, so the draw is asserted through its fillText calls (the recording above).
-console.log('H. the radar draws each zone with its figure, and each surface reads its own metric');
+// control (now the shared group's), and WHICH GRAIN each surface shows — is pinned here.
+// A jsdom canvas paints no pixels, so the draw is asserted through its fillText calls
+// (the recording above).
+console.log('H. the radar draws each zone with its figure, the floor flip reads nothing, each surface shows its own grain');
 {
-  const drawn = () => lastDrawn();
-  // A fresh recording over the pack stub's two floors: the selector is there
-  // because the pack is multi-floor, and the zones' height bounds (fixture
-  // note) place them — Xray and Yankee sit on the LOWER floor, Zulu carries
-  // no Z so the band cannot place it and it draws on both.
+  // Land on SET_B (three zones, two of them floor-bound) with fresh figures, the way a
+  // user gets there: a write, then one Regenerate per panel.
+  globalThis.__zones.sets[MAP] = SET_B;
+  fireZoneSetsChanged();
+  await settle();
+  globalThis.__valueGen = 5;
+  globalThis.__valueReads.length = 0;
+  await generateOn('.match-zones');
+  await generateOn('.map-zones');
+  await generateOn('.prof-zones');
+  check('the recovery read costs one read per panel and clears every stale line',
+    globalThis.__valueReads.length === 3 && !staleIn('.match-zones') && !staleIn('.map-zones') && !staleIn('.prof-zones'),
+    `${globalThis.__valueReads.length} reads`);
+
   frames.length = 0;
-  const floor = rootOf('.match-zones').querySelector('#zr-floor');
-  check('the multi-floor pack offers a floor selector on the radar',
+  const floor = rootOf('.match-zones').querySelector('#heat-floor');
+  check("the multi-floor pack offers a floor selector on the radar (the shared group's)",
     !!floor && floor.options.length === 2,
-    floor ? `options=${floor.options.length}` : 'no #zr-floor');
+    floor ? `options=${floor.options.length}` : 'no #heat-floor');
   check('every panel with a map mounts a radar canvas with its text list',
     !!rootOf('.match-zones').querySelector('.heat-canvas-wrap canvas') &&
       !!rootOf('.prof-zones').querySelector('.heat-canvas-wrap canvas') &&
@@ -631,18 +759,17 @@ console.log('H. the radar draws each zone with its figure, and each surface read
   // the draw set to the band's zones, and the text list follows it exactly —
   // Xray and Yankee are on the Lower floor, so they leave both the radar and
   // the list; Zulu (unplaceable, drawn on every floor) stays with its figure.
-  // The figures are whole-set, so the flip costs no read and moves no number,
-  // and the OTHER panels keep their own floor's list.
+  // The figures were generated for the whole set, so the flip costs no read and
+  // moves no number — it only marks them out of date (the stale line).
   const readsBeforeFlip = globalThis.__valueReads.length;
   const otherPanelsBefore = [labelsIn('.map-zones'), labelsIn('.prof-zones')];
-  floor.value = '1';
-  floor.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  setSel(floor, '1');
   await settle();
-  check('switching floors narrows the radar to that floor\'s zones',
+  check("switching floors narrows the radar to that floor's zones",
     drawn().includes('Zulu Zone') && !drawn().includes('Xray Zone') && !drawn().includes('Yankee Zone'),
     JSON.stringify(drawn()));
-  check('the text list mirrors the drawing: only the live floor\'s zones are listed, with their figures',
-    JSON.stringify(rowsIn('.match-zones')) === JSON.stringify([['Zulu Zone', '303']]),
+  check("the text list mirrors the drawing: only the live floor's zones are listed, with their figures",
+    JSON.stringify(rowsIn('.match-zones')) === JSON.stringify([['Zulu Zone', '503']]),
     JSON.stringify(rowsIn('.match-zones')));
   check('the other panels keep their own floor\'s list (a floor is per radar)',
     JSON.stringify([labelsIn('.map-zones'), labelsIn('.prof-zones')]) === JSON.stringify(otherPanelsBefore) &&
@@ -651,44 +778,110 @@ console.log('H. the radar draws each zone with its figure, and each surface read
   check('the flip reads nothing (the figures are whole-set)',
     globalThis.__valueReads.length === readsBeforeFlip,
     `reads ${readsBeforeFlip} -> ${globalThis.__valueReads.length}`);
+  check('the flip marks the figures out of date (the floor is part of the filter)',
+    staleIn('.match-zones'), 'no stale line after a floor flip');
 
   // Back to the default floor: the whole set draws again, each zone with its
   // figure, and the list round-trips with it.
-  floor.value = '0';
-  floor.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  setSel(floor, '0');
   await settle();
   check('the radar draws every zone of the active set by name',
     ['Xray Zone', 'Yankee Zone', 'Zulu Zone'].every((n) => drawn().includes(n)),
     JSON.stringify(drawn()));
   check('each drawn zone carries its figure on a second line beside its name',
-    drawn().includes('Presence: 301') && drawn().includes('Presence: 302') && drawn().includes('Presence: 303'),
+    drawn().includes('Kills: 501') && drawn().includes('Kills: 502') && drawn().includes('Kills: 503'),
     JSON.stringify(drawn()));
   check('the text list round-trips back to the whole set with the same figures',
     JSON.stringify(rowsIn('.match-zones')) === JSON.stringify([
-      ['Xray Zone', '301'], ['Yankee Zone', '302'], ['Zulu Zone', '303'],
+      ['Xray Zone', '501'], ['Yankee Zone', '502'], ['Zulu Zone', '503'],
     ]),
     JSON.stringify(rowsIn('.match-zones')));
-  // The metric each surface reads. "All players" and the whole Maps surface take the
-  // AGGREGATE metric; a view never sums the per-player rows itself (View computation).
-  check('all players reads the all-players aggregate metric, never the per-player one',
-    valueReadsFor('match_zone_all_presence') === 4 && valueReadsFor('match_zone_presence') === 0,
-    JSON.stringify(globalThis.__valueReads));
-  check('the map surface reads the all-players aggregate (it has no player selector)',
-    valueReadsFor('map_zone_all_presence') === 4 && valueReadsFor('map_zone_presence') === 0,
-    JSON.stringify(globalThis.__valueReads));
-  // A picked player: the match panel switches to that player's own metric, and the figure
-  // on the radar moves with it (the driver's per-player rows carry a +50 offset).
+  // The GRAIN each surface shows. "All players" and the whole Maps surface take the
+  // response's subject "" fold; a view never sums the per-subject rows itself (View
+  // computation) — the per-subject row carries +50, so a summed implementation would
+  // show a different number than the fold the read serves.
+  check('all players shows the all-players fold, never the sum of the per-subject rows',
+    JSON.stringify(rowsIn('.match-zones').map((r) => r[1])) === JSON.stringify(['501', '502', '503']),
+    JSON.stringify(rowsIn('.match-zones')));
+  check('the map surface shows the all-players fold (it has no player selector)',
+    JSON.stringify(rowsIn('.map-zones').map((r) => r[1])) === JSON.stringify(['501', '502', '503']),
+    JSON.stringify(rowsIn('.map-zones')));
+  check('the profile surface shows this player\'s own rows',
+    JSON.stringify(rowsIn('.prof-zones').map((r) => r[1])) === JSON.stringify(['501', '502', '503']),
+    JSON.stringify(rowsIn('.prof-zones')));
+}
+
+console.log('H2. picking a player marks the figures out of date and reads nothing; Regenerate switches grain');
+{
   frames.length = 0;
-  const pSel = rootOf('.match-zones').querySelector('#zone-player');
-  pSel.value = ALPHA;
-  pSel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  const readsBefore = globalThis.__valueReads.length;
+  setSel(rootOf('.match-zones').querySelector('#heat-player'), ALPHA);
   await settle();
-  check('picking a player switches the match panel to that player\'s own metric',
-    valueReadsFor('match_zone_presence') === 1,
-    JSON.stringify(globalThis.__valueReads));
-  check('the picked player\'s figure replaces the aggregate figure, in the list and on the radar',
-    rowsIn('.match-zones')[0][1] === '351' && drawn().includes('Presence: 351'),
-    `${JSON.stringify(rowsIn('.match-zones'))} drawn=${JSON.stringify(drawn())}`);
+  check('picking a player reads nothing', globalThis.__valueReads.length === readsBefore,
+    `reads ${readsBefore} -> ${globalThis.__valueReads.length}`);
+  check('picking a player marks the figures out of date', staleIn('.match-zones'), 'no stale line');
+  await generateOn('.match-zones');
+  check('Regenerate reads once with the player on the wire',
+    globalThis.__valueReads.length === readsBefore + 1 &&
+      globalThis.__valueReads[readsBefore].filter.steamId === ALPHA,
+    JSON.stringify(globalThis.__valueReads[readsBefore] && globalThis.__valueReads[readsBefore].filter));
+  const cells = rowsIn('.match-zones');
+  check("the picked player's figure replaces the fold figure, in the list and on the radar",
+    cells[0][1] === '551' && drawn().includes('Kills: 551'),
+    `${JSON.stringify(cells)} drawn=${JSON.stringify(drawn())}`);
+  check('the stale line clears once the figures match the controls', !staleIn('.match-zones'), 'stale line still up');
+}
+
+console.log("H2b. the team filter's roster is the whole scoreboard, bot included (the heatmap's parity)");
+{
+  // The roster ruling (HM-ZONES item 5): MatchZones reads the WHOLE scoreboard through
+  // getScoreboard — the same read HeatmapsPanel makes — so the team filter's steamIds
+  // carry the bots a humans-only roster would drop, while the Player picker stays humans
+  // only (pinned in A). Side at round stays on its own wire key beside it.
+  setSel(rootOf('.match-zones').querySelector('#heat-player'), '');
+  setSel(rootOf('.match-zones').querySelector('#heat-team'), 't');
+  await settle();
+  const readsBefore = globalThis.__valueReads.length;
+  await generateOn('.match-zones');
+  const read = globalThis.__valueReads[readsBefore];
+  check("team T sends the steamIds of its final-side roster, the bot included",
+    !!read && JSON.stringify(read.filter.steamIds) === JSON.stringify([BRAVO, 'BOT-1']),
+    JSON.stringify(read && read.filter));
+  check('the team filter keeps the side-at-round key of its own control (they compose)',
+    !!read && read.filter.team === '' && read.filter.steamId === '',
+    JSON.stringify(read && read.filter));
+  setSel(rootOf('.match-zones').querySelector('#heat-team'), '');
+  await settle();
+}
+
+console.log('H3. Clear drops the figures back to the pre-generate state; Save image hands the radar canvas over');
+{
+  const clr = rootOf('.match-zones').querySelector('.heat-clear');
+  const sav = rootOf('.match-zones').querySelector('.heat-save');
+  check('Clear and Save image are offered once figures exist',
+    !!clr && text(clr) === 'Clear' && !!sav && text(sav).includes('Save image'),
+    `${clr ? text(clr) : 'no Clear'} / ${sav ? text(sav) : 'no Save'}`);
+  check('Save image sits to the left of Generate', !!clr && !!sav &&
+    (sav.compareDocumentPosition(generateBtn('.match-zones')) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+    'wrong order');
+  globalThis.__saves.length = 0;
+  click(sav);
+  await settle(4);
+  check('Save image hands the radar canvas to spectra.saveCanvasPNG under a zones-<map>-<date> name',
+    globalThis.__saves.length === 1 && !!globalThis.__saves[0].canvas &&
+      /^zones-de_mirage-\d{4}-\d{2}-\d{2}\.png$/.test(globalThis.__saves[0].filename),
+    JSON.stringify(globalThis.__saves.map((s) => s.filename)));
+  const readsBefore = globalThis.__valueReads.length;
+  click(clr);
+  await settle(4);
+  check('clicking Clear removes the figures: no Clear and no Save',
+    !rootOf('.match-zones').querySelector('.heat-clear') && !rootOf('.match-zones').querySelector('.heat-save'),
+    'buttons still there');
+  check('back to the pre-generate state: Generate is offered again, and Clear read nothing',
+    text(generateBtn('.match-zones')) === 'Generate' && globalThis.__valueReads.length === readsBefore,
+    `${text(generateBtn('.match-zones'))} reads=${globalThis.__valueReads.length - readsBefore}`);
+  check('the figure lines are gone with the figures (the zones draw outline-only again)',
+    !drawn().some((t) => String(t).startsWith('Kills:')), JSON.stringify(drawn()));
 }
 
 // --- I. an extraction announcement re-loads each mounted radar's pack -----------------
@@ -719,8 +912,8 @@ console.log('I. an assets announcement reloads every mounted radar pack exactly 
     radars === 3 && before >= radars,
     `radars=${radars} reads=${before}`,
   );
-  // No-event control: a zone-set change reaches these panels (they re-read their set and
-  // values) but cannot write the pack files, so it reloads nothing.
+  // No-event control: a zone-set change reaches these panels (they re-read their set)
+  // but cannot write the pack files, so it reloads nothing.
   fireZoneSetsChanged();
   await settle();
   check('a zone-set change reloads no pack', metaReads() === before, `reads ${before} -> ${metaReads()}`);
@@ -764,7 +957,7 @@ console.log('I. an assets announcement reloads every mounted radar pack exactly 
     `reads ${after} -> ${globalThis.__metaReads}`,
   );
   check(
-    'after unmount the radars\' listeners are gone from the subscription list',
+    "after unmount the radars' listeners are gone from the subscription list",
     (globalThis.__assetsListeners || []).length < subs,
     `listeners ${subs} -> ${(globalThis.__assetsListeners || []).length}`,
   );

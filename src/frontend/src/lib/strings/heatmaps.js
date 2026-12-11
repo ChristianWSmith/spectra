@@ -18,6 +18,10 @@ export const heatmaps = {
   roundsTo: 'Rounds to',
   allRounds: 'All', // both round-range selects' open-bound option
   controlsChanged: 'controls changed — press Regenerate to redraw the heatmap',
+  // The Zones panels' own status line (the heatmap's controlsChanged names the
+  // heatmap): it covers BOTH stale axes a zone figure has — a control change and
+  // a zone-set write that moved the keys under the read.
+  zoneControlsChanged: 'zones out of date — press Regenerate to redraw',
   noRowsSuffix: ' has no event rows behind it — a drag or click opens nothing.',
   saveImage: 'Save image', // the floating Save on the radar card (V8e)
   clearHeatmap: 'Clear', // the floating Clear: drops the generated raster back to the pre-generate state

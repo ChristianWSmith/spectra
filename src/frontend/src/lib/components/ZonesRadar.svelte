@@ -18,18 +18,28 @@
   //
   //   map         the map the zone set and the value dims name
   //   zoneMeta    the map's active zone set (the panel's subscription)
-  //   unit        the panel's stored read, partitioned by (subject, dim)
+  //   unit        the panel's read, partitioned by (subject, dim)
   //   subject     the row's subject ('' = the all-players aggregate)
   //   kind        the chosen heat kind (its label, and kd's 1.0 split)
   //   format      the metric catalog's format tag for the figure
-  //   registryKey the viewstate key the floor pick restores under ('' = none)
+  //   layer       the LIVE floor index — the panel owns it (viewstate) and
+  //               this radar draws the band it names; a clamp on a pack that
+  //               has fewer panels is the panel's (it owns the index)
+  //   onLayers    reports the pack's panel list upward (the panel composes
+  //               the floor's z band into its Generate filter from it — the
+  //               panel must NOT load the pack itself: loadMapPack never
+  //               caches, so a second loader is a second meta.json read)
+  //   onCanvas    the Save bridge: this radar's canvas element (withdrawn as
+  //               null on teardown), exactly HeatmapLayer's
+  //   float       a snippet rendered OVER the radar's bottom-right corner
+  //               (inside the canvas wrap, which is its positioning context):
+  //               the panel's Generate / Regenerate / Save / Clear cluster
   import * as S from '../strings/index.js';
   import { DASH, fmtMetric } from '../fmt.js';
   import { heatKindLabel } from '../heatkinds.js';
   import { colorblindOn } from '../chartcolors.svelte.js';
   import { whileCurrent } from '../current.js';
   import { onAssetsChanged } from '../services.js';
-  import { seed, remember } from '../viewstate.svelte.js';
   import { fitRadar } from '../fitradar.js';
   import { loadMapPack } from './mapxform.js';
   import { finalZoneShapes } from './zonefootprint.js';
@@ -44,30 +54,11 @@
     subject = '',
     kind = 'presence',
     format = 'int',
-    registryKey = '',
+    layer = 0,
+    onLayers = () => {},
+    onCanvas = () => {},
+    float = null,
   } = $props();
-
-  // The floor pick is view-local working state (State placement): the
-  // process-scoped registry, seeded once and written through — never the URL,
-  // never web storage. An empty key seeds defaults and writes nothing.
-  // Deliberate ONE-time init capture through a function (Svelte's
-  // state_referenced_locally fix, the HeatmapCard pattern): the combined
-  // reseed/write-through effect below owns every later key change.
-  const floorInit = () => ({ at: registryKey, layer: seed(registryKey, { layer: 0 }).layer });
-  const floorSeed = floorInit();
-  let layer = $state(floorSeed.layer);
-  let floorKey = floorSeed.at;
-  $effect(() => {
-    const k = registryKey;
-    if (k !== floorKey) {
-      // The host reused this component for another subject (no remount):
-      // apply the new key's record and write nothing.
-      floorKey = k;
-      layer = seed(k, { layer: 0 }).layer;
-      return;
-    }
-    remember(k, { layer });
-  });
 
   // The pack: radar art, the shared transform and the per-floor panels
   // (lib/components/mapxform.js — THE pack→transform reader). Loaded once per
@@ -98,23 +89,32 @@
         if (!isCurrent()) return;
         pack = p;
         packTried = true;
-        // Never keep a floor index the pack does not have; an in-range
-        // restored index survives the load (viewstate), index 0 the default.
-        const ls = p && p.transform && Array.isArray(p.transform.layers) ? p.transform.layers : [];
-        if (ls.length && layer >= ls.length) layer = 0;
+        // The floor index is the PANEL's (viewstate): it clamps an
+        // out-of-range restored index against this list when onLayers
+        // delivers it — this radar only draws the band it is given.
       });
     }),
   );
 
-  // The pack's radar panels; the floor selector shows only for a genuinely
-  // multi-floor pack (HeatmapCard's rule — one zone set cannot be split
-  // across floors, so there is deliberately no "all floors" option).
+  // The pack's radar panels; the floor select (rendered by the shared
+  // HeatControls group) shows only for a genuinely multi-floor pack
+  // (HeatmapCard's rule — one zone set cannot be split across floors, so
+  // there is deliberately no "all floors" option).
   const layers = $derived(
     pack && pack.transform && Array.isArray(pack.transform.layers) ? pack.transform.layers : [],
   );
-  const showLayers = $derived(layers.length >= 2);
   const xf = $derived(pack && pack.transform ? pack.transform : null);
   const liveLayer = $derived(layers[layer] || null);
+
+  // The pack's panel list travels UP to the panel (onLayers): the panel owns
+  // the floor index (viewstate) and composes the floor's own z band into its
+  // Generate filter, so it needs exactly this list — never a second
+  // loadMapPack of its own (loadMapPack never caches, so a second loader
+  // would double every meta.json read). Fires on every pack change; the
+  // panel's handler is a stable const, so a re-render re-delivers nothing.
+  $effect(() => {
+    onLayers(layers);
+  });
   // Image space follows the LIVE floor, so the radar, the zone band and the
   // canvas aspect all move together when the selector flips.
   const baseTf = $derived(liveLayer ? liveLayer.tf : xf);
@@ -144,6 +144,15 @@
   let radar = $state(null); // decoded radar image | null
   let boxW = $state(0); // wrapper content width (CSS px)
   let dpr = $state(1);
+
+  // The Save bridge (HeatmapLayer's, verbatim): this radar's canvas is
+  // private, so the panel's floating Save reaches it only through this
+  // callback — handed over when bind:this lands, withdrawn (null) on
+  // teardown, so the panel never holds a dead element.
+  $effect(() => {
+    onCanvas(canvas);
+    return () => onCanvas(null);
+  });
 
   $effect(() => {
     const update = () => (dpr = Math.max(1, window.devicePixelRatio || 1));
@@ -369,22 +378,6 @@
 </script>
 
 <div class="zr" use:fitRadar style="--heat-aspect: {heatAspect}">
-  {#if showLayers}
-    <!-- Multi-floor pack only (HeatmapCard's band control): the pack's own
-         panels, default first, named as the pack names them. Switching flips
-         the radar and the zone band at once — the figures are whole-set, so
-         nothing is refetched. -->
-    <div class="toolbar zr-controls">
-      <div class="heat-field">
-        <label class="field-label" for="zr-floor">{S.heatmaps.floorLabel}</label>
-        <select class="input" id="zr-floor" bind:value={layer}>
-          {#each layers as l, i (i)}
-            <option value={i}>{l.name || l.id}</option>
-          {/each}
-        </select>
-      </div>
-    </div>
-  {/if}
   <div class="heat-canvas-wrap zr-wrap" bind:clientWidth={boxW}>
     <canvas
       bind:this={canvas}
@@ -393,6 +386,14 @@
       height={bh}
       aria-label={S.heatmaps.zoneRadarLabel}
     ></canvas>
+    <!-- The panel's floating cluster (Generate / Regenerate / Save image /
+         Clear and the stale line) renders OVER the radar's bottom-right
+         corner: this wrap is its positioning context, exactly the section
+         .heat-foot floats at in the heatmap card. The panel owns the whole
+         machine; this radar only gives it the stage. -->
+    {#if float}
+      {@render float()}
+    {/if}
   </div>
   {#if packNote}
     <p class="muted zr-note" role="status">{packNote}</p>

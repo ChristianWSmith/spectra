@@ -1,105 +1,87 @@
 <script>
   // The Positioning tab's Zones panel (profile-zones): the player's CAREER zones as the
   // subject — one map's active zone set drawn on a radar (ZonesRadar), each zone carrying
-  // this player's stored career zone figure for the chosen kind (career_zone_<kind>).
+  // this player's career zone figure for the chosen kind (career_zone_<kind>).
   //
   // A career zone value's dim is "<map>|<zone_key>", so a value names the map it pooled
   // over: the panel reads the career rows and shows ONE map's zones, picked with the same
   // map control the career heatmap uses (the profile scope does not reach either). Zones of
   // another map are simply never looked up — the cell key carries this map's prefix. The
-  // metric is single-subject (this player), so there is no player selector and no
+  // read is single-subject (this player), so there is no player selector and no
   // aggregate to read.
   //
-  // The controls mirror the heatmap's kind selector; ZonesRadar carries the floor selector;
-  // the metrics pool a whole career, so there is no round or side filter the data could
-  // honour.
+  // The controls are the ONE shared group (components/HeatControls.svelte — the heatmap
+  // card renders the same component): the same kind selector, the same Side at round
+  // control the career heatmap carries (HM-ZONES item 4), the same map select as the first
+  // field, the same persistence (viewstate) and the same Generate machine (item 6) — a
+  // control change only marks the figures out of date; GetCareerZoneValues fires on
+  // Generate, never on a control change or a navigation.
   import {
-    S, PENDING_UNIT,
-    HEAT_CORE_KINDS, HEAT_GRENADE_THROW_KINDS, HEAT_GRENADE_DET_KINDS, heatKindLabel,
-    readDimUnitAsReady, metricCatalog, settledValue, errText,
-    progressive, whileCurrent, onceReporter, subscribeActiveZones, zoneEpoch, ZonesRadar,
+    S, errText, metricCatalog, settledValue, loadThen, whileCurrent,
+    subscribeActiveZones, zoneEpoch, seed, remember,
+    ZonesRadar, HeatControls, ErrorBanner,
+    filterKey, teamIdsFor, fetchFilter, zoneDefaults, zoneUnit,
   } from 'spectra/helpers';
 
   let { spectra, context } = $props();
   const steamId = $derived(context.steamId);
 
-  // The kind selector's groups: the heatmap's own groups over heatkinds.js's ids.
-  const KIND_GROUPS = [
-    { label: S.heatmaps.kindOverview, kinds: HEAT_CORE_KINDS },
-    { label: S.heatmaps.kindGrenadeThrown, kinds: HEAT_GRENADE_THROW_KINDS },
-    { label: S.heatmaps.kindGrenadeDetonation, kinds: HEAT_GRENADE_DET_KINDS },
-  ];
+  // The controls AND the generated figures: view-local working state (State
+  // placement) under this player's key, the HeatmapCard record shape.
+  const registryKey = $derived(steamId ? `profile-zones-${steamId}` : '');
+  // Deliberate ONE-time init capture (Svelte's state_referenced_locally fix).
+  const zoneInit = () => ({ ...seed(registryKey, zoneDefaults()), key: registryKey });
+  const zoneSeed = zoneInit();
 
-  // The controls: the zone kind, and the map whose zones show ('all' = none picked, so
-  // the panel waits: a career value cannot be shown without the map its key names).
-  let kind = $state('presence');
+  let kind = $state(zoneSeed.kind);
+  let team = $state(zoneSeed.team); // '' | ct | t — SIDE at the round (the wire key stays `team`)
+  let finalTeam = $state(zoneSeed.finalTeam); // no Team selector here: always ''
+  let player = $state(zoneSeed.player); // no Player selector here: always ''
+  let roundFrom = $state(zoneSeed.roundFrom); // no round range here: always the open bound
+  let roundTo = $state(zoneSeed.roundTo);
+  let layer = $state(zoneSeed.layer);
+  let unit = $state(zoneSeed.unit);
+  let lastKey = $state(zoneSeed.lastKey);
+  let readEpoch = $state(zoneSeed.readEpoch);
+
+  // The map whose zones show ('all' = none picked, so the panel waits: a
+  // career figure cannot be shown without the map its key names).
   let mapPick = $state('all');
   const map = $derived(mapPick === 'all' ? '' : mapPick);
   const metricName = $derived(`career_zone_${kind}`);
-  // The floor pick's viewstate key (ZonesRadar): this player's own record.
-  const registryKey = $derived(steamId ? `profile-zones-${steamId}` : '');
 
   // The map names the picker lists (the career heatmap's own list source) and the metric
-  // catalog (the value format of the chosen metric).
+  // catalog (the figure's format).
   let maps = $state([]);
   let catalog = $state(new Map());
   $effect(() =>
     whileCurrent((isCurrent) => {
-      const set = progressive({ isCurrent, errText });
-      const report = onceReporter(spectra, isCurrent);
-      set.add('maps', () => settledValue(spectra.stateful.listMapNames()), {
-        apply: (names) => (maps = names || []),
-        fail: report,
-      });
-      set.add('catalog', () => metricCatalog(spectra), {
-        apply: (c) => (catalog = c),
-        fail: report,
-      });
-    }),
-  );
-
-  // The chosen kind's stored career values for this player, keyed by (player, dim).
-  let unit = $state(PENDING_UNIT);
-  $effect(() =>
-    whileCurrent((isCurrent) => {
-      zoneEpoch(); // zone-set change: a cell's key is `<map>|<zone_key>` over the picked map's
-      // set, so a changed set runs this read again under the new keys. The epoch is read here,
-      // not the subscription's delivery: a write that lands with NO subscription held (this
-      // panel at its 'all' pick, a failed meta read) never reaches the callback, and the
-      // first-delivery guard cannot tell that apart from mounting. whileCurrent supersedes an
-      // in-flight read, so two changes in a row never both apply.
-      if (labelsStale) return; // labels are still the previous set's: HOLD the applied unit (the
-      // old set's names over its own numbers) until this epoch's delivery lands and re-runs the
-      // effect — issuing here would draw fresh numbers under the previous set's names.
-      const name = metricName;
-      const sid = steamId;
-      unit = PENDING_UNIT;
-      if (!sid) return;
-      progressive({ isCurrent, errText }).add('values', () => readDimUnitAsReady(spectra, name), {
-        apply: (u) => {
-          // The same gate at APPLY time: a read issued before the write can settle between the
-          // epoch's move and this effect's re-run, while isCurrent still holds.
-          if (!labelsStale) unit = u;
+      loadThen(
+        isCurrent,
+        Promise.all([settledValue(spectra.stateful.listMapNames()), metricCatalog(spectra)]),
+        ([names, cat]) => {
+          maps = names || [];
+          catalog = cat;
         },
-        fail: onceReporter(spectra, isCurrent),
-      });
+        (e) => spectra.report(e),
+      );
     }),
   );
 
   // The picked map's active zone set: the zones of the radar. SUBSCRIBED
   // (subscribeActiveZones), never one-shot: a zone-set write that lands while this panel is
   // mounted re-reads the set, because a zone's key is its POSITION in the set — labels and
-  // values move together, or one set's names land on another set's numbers.
+  // figures move together, or one set's names land on another set's numbers.
   let zoneMeta = $state(null);
   // labelsEpoch: the zoneEpoch() the delivered zoneMeta is current for; labelsStale gates the
-  // values read above — true only while a write has moved the epoch past the last delivery and
-  // zoneMeta still holds rows. With no rows ('all' pick, failed delivery) it is false, so the
-  // epoch alone still drives the read: a write nothing subscribed to is still read.
+  // read's APPLY — true only while a write has moved the epoch past the last delivery and
+  // zoneMeta still holds rows. With no rows ('all' pick, failed delivery) it is false, so an
+  // epoch move is still seen — by the dirty gate below, which reads the epoch directly.
   let labelsEpoch = $state(zoneEpoch());
   const labelsStale = $derived(zoneMeta !== null && labelsEpoch !== zoneEpoch());
   // The delivery sets the labels and their epoch together, so labelsStale falls in the same
   // flush the new set's names land in. The subscription's first delivery (mounting, a fresh
-  // pick) sets both and, with labelsStale never rising, re-reads nothing.
+  // pick) sets both and applies nothing.
   $effect(() => {
     const m = map;
     zoneMeta = null;
@@ -118,38 +100,152 @@
     const places = zoneMeta && Array.isArray(zoneMeta.places) ? zoneMeta.places : [];
     return places.map((p, i) => ({ key: i, label: (p && (p.label || p.name)) || '' }));
   });
+
+  // The pack's floor list, reported upward by the radar (onLayers): the panel owns the
+  // floor index and composes the floor's z band into its Generate filter from it — it
+  // never loads the pack itself (loadMapPack never caches).
+  let packLayers = $state([]);
+  const onPackLayers = (ls) => {
+    packLayers = ls;
+    if (ls.length && layer >= ls.length) layer = 0;
+  };
+
+  // The dirty gate (HeatmapCard's, over the same filterKey), with the zone-set
+  // epoch as its second axis: the figures on screen are no longer the answer to
+  // the controls, or a zone-set write has moved the set past them.
+  const dirty = $derived(
+    !!unit &&
+      (lastKey !== filterKey(kind, player, team, finalTeam, roundFrom, roundTo, layer) ||
+        readEpoch !== zoneEpoch()),
+  );
+
+  let loading = $state(false);
+  let error = $state('');
+  let radarCanvas = $state(null);
+  const onRadarCanvas = (c) => {
+    radarCanvas = c;
+  };
+
+  // The generate run: one server-side admitted read (GetCareerZoneValues) fired
+  // ONLY from the button, through the frame's tracker.
+  function generateClick() {
+    return spectra.track(runGenerate());
+  }
+
+  async function runGenerate() {
+    loading = true;
+    error = '';
+    const sel = layer;
+    // The epoch this read is ISSUED at: a zone-set write landing while it is in
+    // flight moves the keys the rows are admitted under, so the figures may only
+    // land while the epoch still stands (the labels gate below is the other half).
+    const issued = zoneEpoch();
+    try {
+      const filter = fetchFilter({ roundFrom, roundTo, player, team, steamIds: teamIdsFor([], finalTeam) }, packLayers[sel], sel);
+      const rows = await settledValue(spectra.stateful.getCareerZoneValues(steamId, map, kind, filter));
+      // A zone-set write landed while this read was in flight: HOLD the applied
+      // figures (one coherent old-labels/old-figures frame) until its delivery
+      // lands; dirty stays up either way (the epoch axis below).
+      // A write whose labels ALREADY landed is caught by `issued` instead: the
+      // figures were admitted under the old set's keys, so they never land.
+      if (!labelsStale && issued === zoneEpoch()) {
+        unit = zoneUnit(rows);
+        lastKey = filterKey(kind, player, team, finalTeam, roundFrom, roundTo, sel);
+        readEpoch = zoneEpoch();
+      }
+    } catch (e) {
+      unit = null;
+      lastKey = '';
+      readEpoch = 0;
+      error = errText(e);
+    } finally {
+      loading = false;
+    }
+  }
+
+  // Clear: drop the generated figures back to the pre-generate state (the
+  // controls stay as they are; no fetch).
+  function clearRead() {
+    unit = null;
+    lastKey = '';
+    readEpoch = 0;
+    error = '';
+  }
+
+  // Save image: the radar's own canvas (the onCanvas bridge) through the
+  // canonical spectra.saveCanvasPNG.
+  async function saveRadar() {
+    if (!radarCanvas) return;
+    try {
+      await spectra.saveCanvasPNG(radarCanvas, zoneRasterName());
+    } catch (e) {
+      error = errText(e);
+    }
+  }
+
+  function zoneRasterName() {
+    const d = new Date();
+    const stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    return `zones-${map || 'map'}-${stamp}.png`;
+  }
 </script>
 
-<div class="prof-zones">
-  <div class="toolbar heat-controls zone-controls">
-    <div class="heat-field">
-      <label class="field-label" for="zone-kind">{S.heatmaps.kindLabel}</label>
-      <select class="input" id="zone-kind" bind:value={kind}>
-        {#each KIND_GROUPS as group (group.label)}
-          <optgroup label={group.label}>
-            {#each group.kinds as k (k)}
-              <option value={k}>{heatKindLabel(k)}</option>
-            {/each}
-          </optgroup>
-        {/each}
-      </select>
-    </div>
-    <!-- T53's map control, the career heatmap's own: the profile scope does not reach it. -->
-    <div class="heat-field">
-      <label class="field-label" for="zone-map">{S.profiles.careerHeatmapMapLabel}</label>
-      <select class="input" id="zone-map" bind:value={mapPick}>
-        <option value="all">{S.profiles.careerHeatmapMapPick}</option>
-        {#each maps as name (name)}
-          <option value={name}>{name}</option>
-        {/each}
-      </select>
-    </div>
+<!-- T53's map control, the career heatmap's own: the profile scope does not reach it. -->
+{#snippet mapSelect()}
+  <div class="heat-field">
+    <label class="field-label" for="zone-map">{S.profiles.careerHeatmapMapLabel}</label>
+    <select class="input" id="zone-map" bind:value={mapPick}>
+      <option value="all">{S.profiles.careerHeatmapMapPick}</option>
+      {#each maps as name (name)}
+        <option value={name}>{name}</option>
+      {/each}
+    </select>
   </div>
+{/snippet}
+
+<div class="prof-zones">
+  {#if error}
+    <ErrorBanner ondismiss={() => (error = '')} dismissLabel={S.heatmaps.dismissError}>{error}</ErrorBanner>
+  {/if}
+  <HeatControls
+    bind:kind
+    bind:team
+    layers={packLayers}
+    showTeam={false}
+    showPlayer={false}
+    showRoundRange={false}
+    extraControls={mapSelect}
+  />
   {#if !map}
     <p class="muted">{S.profiles.zonesMapPick}</p>
   {:else if zoneRows.length === 0}
     <p class="muted">{S.fill(S.heatmaps.zoneSetMissing, { map })}</p>
   {:else}
-    <ZonesRadar {map} {zoneMeta} {unit} subject={steamId} {kind} {format} {registryKey} />
+    <ZonesRadar {map} {zoneMeta} {unit} subject={steamId} {kind} {format} {layer} onLayers={onPackLayers} onCanvas={onRadarCanvas}>
+      {#snippet float()}
+        <div class="heat-foot">
+          <div class="heat-float">
+            {#if dirty}
+              <p class="heat-stale muted heat-stale-float" role="status">{S.heatmaps.zoneControlsChanged}</p>
+            {/if}
+            <div class="heat-float-row">
+              {#if unit}
+                <button class="btn heat-clear" onclick={clearRead}>{S.heatmaps.clearHeatmap}</button>
+              {/if}
+              {#if unit && radarCanvas}
+                <button class="btn heat-save" onclick={saveRadar}>
+                  <span class="codicon codicon-save" aria-hidden="true"></span>
+                  {S.heatmaps.saveImage}
+                </button>
+              {/if}
+              <button class="btn primary heat-generate" disabled={loading} onclick={generateClick}>
+                <span class="codicon codicon-play" aria-hidden="true"></span>
+                {loading ? S.heatmaps.generating : unit ? S.heatmaps.regenerate : S.heatmaps.generate}
+              </button>
+            </div>
+          </div>
+        </div>
+      {/snippet}
+    </ZonesRadar>
   {/if}
 </div>
