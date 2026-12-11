@@ -279,6 +279,34 @@ func StatementBinds(q string) []string {
 	return r.binds()
 }
 
+// StatementRefs returns the metric('name') constructs of a statement, in
+// textual order, through the GATE'S OWN parse (metricRef — token-based, so
+// `metric ( 'name' )` with spaces is one reference, exactly as the gate
+// counts it) with no table or bind checks: a statement whose tables the
+// gate would still refuse still reports its refs. The error is the gate's
+// own refusal for a metric( call whose argument is not one quoted name.
+// Callers that need the aliases those references are given read the tokens
+// after each ref's End — the same place the stripped statement's source
+// item records them.
+func StatementRefs(q string) ([]MetricSQLRef, error) {
+	toks, err := lexSQL(q)
+	if err != nil {
+		return nil, err
+	}
+	if len(toks) > 0 && toks[len(toks)-1].text == ";" {
+		toks = toks[:len(toks)-1]
+	}
+	r := &tableResolver{toks: toks}
+	for i := range toks {
+		if r.word(i) == "metric" && r.text(i+1) == "(" {
+			if gerr := r.metricRef(i); gerr != nil {
+				return nil, gerr
+			}
+		}
+	}
+	return r.refs, nil
+}
+
 // tableResolver walks one statement's tokens.
 type tableResolver struct {
 	toks       []sqlTok

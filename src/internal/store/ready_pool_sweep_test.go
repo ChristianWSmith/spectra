@@ -1,3 +1,30 @@
+// The ready-pool sweep: the mechanical gate that keeps builtin metric SQL
+// honest against the owner's ruling that only ready matches count in pooled
+// values.
+//
+// THE RULE (stated in full here; the next audit pass checks against exactly
+// this text):
+//
+//	every match-keyed read is restricted to ready matches — by keying to a
+//	ready-filtered read (fold ref or predicate-carrying matches read), or by
+//	its own predicate; coverage edges count only where they restrict rows
+//	(conjunctive, key-shaped, same-block).
+//
+// Read piece by piece: a match-keyed read is a read of any table whose rows
+// each belong to exactly one match (matchKeyedPoolTables, minus the
+// declared exemptions in staticPoolExempt). "Restricted to ready matches"
+// means that read cannot yield a non-ready match's rows: either it is KEYED
+// — grown through coverage (refKeyedCoverage / matchIDCoverage /
+// readyCoverage) to a read whose rows are already known ready — or it
+// carries the ready predicate itself where it filters (a matches read's own
+// join/from region or its query block's WHERE; readyFilterOnPoolReads).
+// "Coverage edges count only where they restrict rows": an equality grows
+// coverage only from a CONJUNCTIVE WHERE/ON/HAVING position (restrictsRows —
+// no OR can satisfy the clause without it), and only when it is KEY-SHAPED
+// (keyShaped — it decides which match a row belongs to) in the SAME query
+// block (resolved at the equality's block, never a sibling arm's alias).
+// A SELECT-list, ORDER-BY or OR-branch equality shares values; it restricts
+// nothing and grows nothing.
 package store
 
 import (
@@ -10,10 +37,6 @@ import (
 
 	"github.com/ChristianWSmith/spectra/internal/models"
 )
-
-// metricRefCall matches a metric('…') reference: its argument is a stored
-// metric's name, never a table the statement reads.
-var metricRefCall = regexp.MustCompile(`metric\('[^']*'\)`)
 
 // staticPoolExempt names the metric-readable tables a pooled statement may
 // read WITHOUT the ready predicate, by declaration: `weapons` is reference
@@ -181,6 +204,7 @@ type sqlScope struct {
 	reads      []scopeRead
 	defs       map[string][]int // alias -> defining blocks
 	match      []int            // index of the matching ')' for every '(' (-1 if none)
+	openOf     []int            // index of the matching '(' for every ')' (-1 if none)
 	lexed      bool
 }
 
@@ -213,8 +237,10 @@ func analyzeSQL(sql string) *sqlScope {
 	// Paren matching (the gate's own first step): later steps skip balanced
 	// groups through it.
 	sc.match = make([]int, len(toks))
+	sc.openOf = make([]int, len(toks))
 	for i := range sc.match {
 		sc.match[i] = -1
+		sc.openOf[i] = -1
 	}
 	var pstack []int
 	for i, t := range toks {
@@ -223,7 +249,9 @@ func analyzeSQL(sql string) *sqlScope {
 			pstack = append(pstack, i)
 		case ")":
 			if len(pstack) > 0 {
-				sc.match[pstack[len(pstack)-1]] = i
+				open := pstack[len(pstack)-1]
+				sc.match[open] = i
+				sc.openOf[i] = open
 				pstack = pstack[:len(pstack)-1]
 			}
 		}
@@ -619,9 +647,109 @@ func (sc *sqlScope) blockWhere(block int) string {
 	return ""
 }
 
-// qualifiedPairs calls fn for every `a.c1 = b.c2` token pattern, with the
-// occurrence's block: comments and string literals cannot form one (they
-// are not tokens), and neither can a function call's argument list.
+// restrictsRows reports whether the token span [start, end) sits in a
+// CONJUNCTIVE clause position: inside the span's query block's WHERE, ON or
+// HAVING clause such that no OR — at the span's own level, or at any level
+// between it and the clause — can satisfy the clause without the span. Only
+// such a position restricts which rows survive: an equality in a SELECT
+// list, an ORDER BY or one arm of an OR shares a value with the rows that
+// pass anyway, so it must not grow coverage (an equality that restricts
+// nothing must not claim a read is keyed — a one-match seed whose SELECT
+// list spelled `kt.match_id = ps.match_id AS same` got kt "covered" and the
+// coverage closure then accepted an unkeyed cross-joined pool).
+//
+// Walked with the lexer's tokens, block-scoped (blockOf): nested paren
+// groups are different blocks, so both walks JUMP over a nested group
+// (forward over `(`…`)`, backward from its `)` to its opener) instead of
+// stopping at its boundary. The forward walk fails on an OR before the
+// clause/level ends; the backward walk must reach `where`/`on`/`having` —
+// a clause-ending keyword (SELECT list, GROUP BY, ORDER BY, a set-op
+// boundary) means the span is in no restricting clause. When a level
+// starts without a clause keyword the span sits inside a parenthesized
+// group — the GROUP has to be a conjunct itself, checked recursively at
+// its own level, which is what rejects `(a = b) OR c` while accepting
+// `WHERE (a = b)`.
+// Residual, accepted: a CASE WHEN arm and a NOT-inverted equality are
+// treated as conjunctive (they do restrict rows, just invertedly), and
+// conjunctivity is judged syntactically — `WHERE 1 OR x` is not analysed.
+// TestCoverageEdgesNeedAConjunctivePosition characterises the width.
+func (sc *sqlScope) restrictsRows(start, end, block int) bool {
+	if !sc.lexed || start < 0 || end > len(sc.toks) {
+		return false
+	}
+	// Forward at this level: an OR before the clause (or the level) ends
+	// fails the span; anything else falls through to the backward walk,
+	// which has to find the clause keyword.
+	for j := end; j < len(sc.toks) && sc.blockOf[j] == block; j++ {
+		t := sc.toks[j]
+		if t.text == "(" {
+			if sc.match[j] < 0 {
+				return false
+			}
+			j = sc.match[j] // jump the nested group; its `)` has another block
+			continue
+		}
+		if t.kind == 'i' {
+			switch tokWord(t) {
+			case "or":
+				return false
+			case "select", "values", "group", "having", "window", "order", "limit",
+				"union", "intersect", "except", "join", "left", "right", "inner",
+				"cross", "full", "natural", "where", "on", "returning":
+				return sc.restrictsRowsBackward(start, block)
+			}
+		}
+		if t.text == ")" || t.text == "," {
+			return sc.restrictsRowsBackward(start, block)
+		}
+	}
+	return sc.restrictsRowsBackward(start, block)
+}
+
+// restrictsRowsBackward is restrictsRows' second half: from the span back
+// to the clause keyword at its own level, jumping nested groups. It reports
+// whether the span is inside a restricting clause — and, when the level
+// starts without one, whether the enclosing group is itself a conjunct.
+func (sc *sqlScope) restrictsRowsBackward(start, block int) bool {
+	j := start - 1
+	for j >= 0 {
+		if sc.blockOf[j] != block {
+			// A nested group's `)` belongs to the inner block: jump to
+			// its opener, which stands at this level.
+			if sc.toks[j].text == ")" && sc.openOf[j] >= 0 {
+				j = sc.openOf[j] - 1
+				continue
+			}
+			break // this block's own opener, or a set-op boundary
+		}
+		t := sc.toks[j]
+		if t.kind == 'i' {
+			switch tokWord(t) {
+			case "or":
+				return false
+			case "where", "on", "having":
+				return true
+			case "select", "values", "from", "group", "window", "order", "limit",
+				"union", "intersect", "except", "returning":
+				return false
+			}
+		}
+		j--
+	}
+	// The level started without a clause keyword: the span is (or sits in)
+	// a parenthesized group — the GROUP has to be a conjunct itself.
+	if j >= 0 && sc.toks[j].text == "(" && sc.match[j] >= 0 {
+		return sc.restrictsRows(j, sc.match[j]+1, sc.blockOf[j])
+	}
+	return false
+}
+
+// qualifiedPairs calls fn for every CONJUNCTIVE `a.c1 = b.c2` token pattern,
+// with the occurrence's block: comments and string literals cannot form one
+// (they are not tokens), and neither can a function call's argument list.
+// Only a position that restricts rows grows coverage — restrictsRows decides
+// that — so a SELECT-list or OR-branch equality never becomes an edge (the
+// same-block and key-shaped narrowing is the callers' half: keyShaped).
 func (sc *sqlScope) qualifiedPairs(fn func(block int, a, c1, b, c2 string)) {
 	toks := sc.toks
 	for i := 0; i+6 < len(toks); i++ {
@@ -632,6 +760,9 @@ func (sc *sqlScope) qualifiedPairs(fn func(block int, a, c1, b, c2 string)) {
 		}
 		if i > 0 && toks[i-1].text == "." {
 			continue // the left side is a column, not an alias
+		}
+		if !sc.restrictsRows(i, i+7, sc.blockOf[i]) {
+			continue // shares a value; restricts no row
 		}
 		fn(sc.blockOf[i], lowerTok(toks[i]), lowerTok(toks[i+2]), lowerTok(toks[i+4]), lowerTok(toks[i+6]))
 	}
@@ -701,6 +832,48 @@ func refKeyedCoverage(sc *sqlScope, refs map[string]bool) map[aliasNode]bool {
 	return cov
 }
 
+// readyPredicateOn reports whether one matches read is restricted to ready
+// matches BY ITS OWN PREDICATE — the same two places readyFilterOnPoolReads
+// accepts: the ready spelling in the read's own join/from region, or in the
+// WHERE of the query block that owns the read (a block's WHERE filters
+// every read in it).
+func (sc *sqlScope) readyPredicateOn(r scopeRead) bool {
+	return strings.Contains(sc.regionOf(r), "status = 'ready'") ||
+		strings.Contains(sc.blockWhere(r.block), "status = 'ready'")
+}
+
+// readyCoverage is the rule's coverage map for a statement whose match-keyed
+// reads must ALL be restricted to ready matches (the non-folded predicate
+// path and the folded path whose predicate was found): seeded by both kinds
+// of ready-filtered read — the folded references (refScopeSQL filters their
+// rows; refs may be nil) and every matches read carrying the ready predicate
+// itself — then grown by closeKeyedCoverage: key-shaped same-block
+// equalities (qualifiedPairs already takes only conjunctive positions), the
+// conjunctive CTE derivation rule, and the membership seeds
+// (`match_id IN (subquery)`). allReadsKeyed over this map is the universal
+// half of the rule: every match-keyed read must land in it.
+func readyCoverage(sc *sqlScope, refs map[string]bool) map[aliasNode]bool {
+	cov := refKeyedCoverage(sc, refs)
+	if !sc.lexed {
+		return cov
+	}
+	for _, r := range sc.reads {
+		if r.table == "matches" && r.alias != "" && sc.readyPredicateOn(r) {
+			cov[aliasNode{alias: r.alias, block: r.block}] = true
+		}
+	}
+	var edges [][2]aliasNode
+	sc.qualifiedPairs(func(block int, a, c1, b, c2 string) {
+		na, oka := sc.resolve(a, block)
+		nb, okb := sc.resolve(b, block)
+		if oka && okb && sc.keyShaped(na, c1, nb, c2) {
+			edges = append(edges, [2]aliasNode{na, nb})
+		}
+	})
+	closeKeyedCoverage(sc, cov, edges, true)
+	return cov
+}
+
 // keyShaped reports whether the equality `na.c1 = nb.c2` propagates match
 // coverage: a match_id pair either way; or an `id` side reading `matches`,
 // whose id IS a match identity (the attribute-join shape, `<matches>.id =
@@ -762,6 +935,14 @@ func (sc *sqlScope) isMatchCol(n aliasNode, col string, seen map[string]bool) bo
 	if col == "match_id" {
 		return true
 	}
+	if col == "id" && sc.defTable(n) == "matches" {
+		// A matches row's own id IS its match identity — the same rule
+		// seedKeyed applies to `<alias>.id = :match_id` (keyShaped's
+		// literal `id = match_id` cases cover the unprojected spelling;
+		// this is their projected-column twin, `mt.id = pm.mid` where pm
+		// projects match_id AS mid).
+		return true
+	}
 	key := n.alias + "\x00" + col
 	if seen[key] {
 		return false
@@ -781,8 +962,21 @@ func (sc *sqlScope) isMatchCol(n aliasNode, col string, seen map[string]bool) bo
 	if g < 0 {
 		return false
 	}
-	for i := 0; i+4 < len(sc.toks); i++ {
-		if sc.toks[i].kind != 'i' || sc.toks[i+1].text != "." || sc.toks[i+2].kind != 'i' ||
+	for i := 0; i+2 < len(sc.toks); i++ {
+		// A bare projection: `match_id AS y`. The source column is
+		// literally match_id, so it carries match identity whatever read
+		// in scope supplies it (a bare column can only resolve to a
+		// column that exists) — no qualifier to follow. The qualified
+		// spelling below handles `x.match_id AS y`.
+		if sc.toks[i].kind == 'i' && tokWord(sc.toks[i]) == "match_id" &&
+			(i == 0 || sc.toks[i-1].text != ".") &&
+			tokWord(sc.toks[i+1]) == "as" &&
+			sc.toks[i+2].kind == 'i' && lowerTok(sc.toks[i+2]) == col &&
+			sc.blockInGroup(sc.blockOf[i], g) {
+			return true
+		}
+		if i+4 >= len(sc.toks) ||
+			sc.toks[i].kind != 'i' || sc.toks[i+1].text != "." || sc.toks[i+2].kind != 'i' ||
 			tokWord(sc.toks[i+3]) != "as" || sc.toks[i+4].kind != 'i' ||
 			lowerTok(sc.toks[i+4]) != col {
 			continue
@@ -867,18 +1061,25 @@ func matchIDCoverage(sc *sqlScope) map[aliasNode]bool {
 	var projections []projection
 	var edges [][2]aliasNode
 	for i := 0; i < len(toks); i++ {
+		// Every seed and edge below has to sit in a CONJUNCTIVE clause
+		// position (restrictsRows): an equality in a SELECT list or an OR
+		// branch shares a value with rows that pass anyway, so it restricts
+		// nothing and must not claim a read is keyed.
 		// <alias>.<col> = :match_id  (and the IN spelling)
 		if toks[i].kind == 'i' && i+3 < len(toks) && toks[i+1].text == "." &&
-			toks[i+2].kind == 'i' && toks[i+3].text == "=" && isBind(i+4) {
+			toks[i+2].kind == 'i' && toks[i+3].text == "=" && isBind(i+4) &&
+			sc.restrictsRows(i, i+6, sc.blockOf[i]) {
 			seedKeyed(lowerTok(toks[i]), lowerTok(toks[i+2]), sc.blockOf[i])
 		}
 		if isBind(i) && i+4 < len(toks) && toks[i+2].text == "=" &&
-			toks[i+3].kind == 'i' && toks[i+4].text == "." && i+5 < len(toks) && toks[i+5].kind == 'i' {
+			toks[i+3].kind == 'i' && toks[i+4].text == "." && i+5 < len(toks) && toks[i+5].kind == 'i' &&
+			sc.restrictsRows(i, i+6, sc.blockOf[i]) {
 			seedKeyed(lowerTok(toks[i+3]), lowerTok(toks[i+5]), sc.blockOf[i])
 		}
 		if toks[i].kind == 'i' && i+7 < len(toks) && toks[i+1].text == "." &&
 			toks[i+2].kind == 'i' && tokWord(toks[i+3]) == "in" && toks[i+4].text == "(" &&
-			isBind(i+5) && toks[i+7].text == ")" {
+			isBind(i+5) && toks[i+7].text == ")" &&
+			sc.restrictsRows(i, i+8, sc.blockOf[i]) {
 			seedKeyed(lowerTok(toks[i]), lowerTok(toks[i+2]), sc.blockOf[i])
 		}
 		// A projection of match_id: `<src>.match_id [AS] y`, keyed below
@@ -898,14 +1099,16 @@ func matchIDCoverage(sc *sqlScope) map[aliasNode]bool {
 		// The unqualified spellings, attributed to the read they follow.
 		if toks[i].kind == 'i' && (i == 0 || toks[i-1].text != ".") &&
 			(tokWord(toks[i]) == "match_id" || tokWord(toks[i]) == "id") &&
-			i+2 < len(toks) && toks[i+1].text == "=" && isBind(i+2) {
+			i+2 < len(toks) && toks[i+1].text == "=" && isBind(i+2) &&
+			sc.restrictsRows(i, i+4, sc.blockOf[i]) {
 			if r, ok := sc.lastReadBefore(sc.blockOf[i], toks[i].pos); ok {
 				seedRead(r, tokWord(toks[i]) == "id")
 			}
 		}
 		// `y = :match_id` for a projection of the same block.
 		if toks[i].kind == 'i' && (i == 0 || toks[i-1].text != ".") &&
-			i+2 < len(toks) && toks[i+1].text == "=" && isBind(i+2) {
+			i+2 < len(toks) && toks[i+1].text == "=" && isBind(i+2) &&
+			sc.restrictsRows(i, i+4, sc.blockOf[i]) {
 			y := lowerTok(toks[i])
 			for _, p := range projections {
 				if p.block == sc.blockOf[i] && p.y == y {
@@ -920,7 +1123,8 @@ func matchIDCoverage(sc *sqlScope) map[aliasNode]bool {
 		if toks[i].kind == 'i' && tokWord(toks[i]) == "match_id" &&
 			(i == 0 || toks[i-1].text != ".") && i+4 < len(toks) &&
 			toks[i+1].text == "=" && toks[i+2].kind == 'i' && toks[i+3].text == "." &&
-			toks[i+4].kind == 'i' && tokWord(toks[i+4]) == "match_id" {
+			toks[i+4].kind == 'i' && tokWord(toks[i+4]) == "match_id" &&
+			sc.restrictsRows(i, i+5, sc.blockOf[i]) {
 			if r, ok := sc.lastReadBefore(sc.blockOf[i], toks[i].pos); ok {
 				if nb, okb := sc.resolve(lowerTok(toks[i+2]), sc.blockOf[i]); okb && r.alias != "" {
 					edges = append(edges, [2]aliasNode{{alias: r.alias, block: r.block}, nb})
@@ -930,7 +1134,8 @@ func matchIDCoverage(sc *sqlScope) map[aliasNode]bool {
 		if toks[i].kind == 'i' && i+4 < len(toks) && toks[i+1].text == "." &&
 			toks[i+2].kind == 'i' && tokWord(toks[i+2]) == "match_id" &&
 			toks[i+3].text == "=" && toks[i+4].kind == 'i' && tokWord(toks[i+4]) == "match_id" &&
-			(i+5 >= len(toks) || toks[i+5].text != ".") {
+			(i+5 >= len(toks) || toks[i+5].text != ".") &&
+			sc.restrictsRows(i, i+5, sc.blockOf[i]) {
 			if na, oka := sc.resolve(lowerTok(toks[i]), sc.blockOf[i]); oka {
 				if r, ok := sc.lastReadBefore(sc.blockOf[i], toks[i+4].pos); ok && r.alias != "" {
 					edges = append(edges, [2]aliasNode{na, {alias: r.alias, block: r.block}})
@@ -950,16 +1155,61 @@ func matchIDCoverage(sc *sqlScope) map[aliasNode]bool {
 			edges = append(edges, [2]aliasNode{na, nb})
 		}
 	})
-	// Closure: the undirected key-shaped edges, plus the CONJUNCTIVE CTE
-	// derivation rule — a CTE's reads are covered when its body has at
-	// least one match-carrying read and every match-carrying body read is
-	// covered (the rows a CTE yields derive from those reads, so all of
-	// them bound is what bounds the output; one bounded arm beside an
-	// unbounded one must NOT cover it — the union-arm leak in direct
-	// form). "Match-carrying" is structural: a pool table read, a CTE
-	// whose body carries (recursively), a subquery whose body carries, or
-	// a stripped metric('…') ref (stored match-scoped values). Reference
-	// data (weapons) and payload functions (json_each) carry nothing.
+	// Closure: the undirected key-shaped edges plus the CONJUNCTIVE CTE
+	// derivation rule — closeKeyedCoverage owns both (and the pooled
+	// paths' membership seeds); the one-match bucket passes membership off
+	// so its pinned width (TestOneMatchCoverageNeedsAKeyShapedSameBlockEdge)
+	// does not move.
+	closeKeyedCoverage(sc, cov, edges, false)
+	return cov
+}
+
+// closeKeyedCoverage grows cov to a fixpoint over three derivations:
+//
+//   - the undirected key-shaped edges the caller collected (both endpoints
+//     already resolved at the equality's block);
+//   - the CONJUNCTIVE CTE derivation rule — a CTE's reads are covered when
+//     its body has at least one match-carrying read and every
+//     match-carrying body read is covered (the rows a CTE yields derive
+//     from those reads, so all of them bound is what bounds the output;
+//     one bounded arm beside an unbounded one must NOT cover it — the
+//     union-arm leak in direct form). "Match-carrying" is structural: a
+//     pool table read, a CTE whose body carries (recursively), a subquery
+//     whose body carries, or a stripped metric('…') ref (stored
+//     match-scoped values). Reference data (weapons) and payload
+//     functions (json_each) carry nothing;
+//   - when membership is set, the membership seeds `<alias>.match_id IN
+//     (subquery)` and the bare `match_id IN (subquery)` (attributed to the
+//     read it follows): the read's rows are restricted to the matches the
+//     subquery yields, so it is covered when every match-carrying read
+//     inside the subquery is covered — the shape the profile
+//     window/baseline seeds take (`FROM events e … WHERE e.match_id IN
+//     (SELECT match_id FROM union_set)`), which no equality edge can
+//     express. The position has to be conjunctive (restrictsRows), `NOT IN
+//     never matches the pattern, and a subquery with no match-carrying
+//     read covers nothing;
+//   - the REVERSE CTE derivation: a CTE's rows can only leave through its
+//     reads, so when EVERY read of the CTE is covered, the body's
+//     match-carrying reads are restricted in effect and get covered — the
+//     shape `WITH op AS (SELECT … FROM kill_tags)` takes when the
+//     restriction sits where op is READ (a correlation `op.mid =
+//     ps.match_id` onto a ready-keyed ps, or a join to a covered CTE)
+//     rather than inside op's body. One uncovered read of the CTE blocks
+//     the rule, and the fixpoint only ever grows from seeds, so two
+//     unrestricted CTEs cannot cover each other.
+//
+// Membership runs on the POOLED paths only (readyCoverage passes true; the
+// one-match bucket passes false): that bucket's width is pinned by
+// TestOneMatchCoverageNeedsAKeyShapedSameBlockEdge, whose crossBlockEdge
+// fixture would flip if its `IN (SELECT … keyed to :match_id)` grew a
+// seed. The asymmetry is between the two buckets' rules — pooled statements
+// must prove READY restriction, one-match statements prove keying to the
+// bind — not an oversight.
+func closeKeyedCoverage(sc *sqlScope, cov map[aliasNode]bool, edges [][2]aliasNode, membership bool) {
+	if !sc.lexed {
+		return
+	}
+	toks := sc.toks
 	readsByGrp := sc.readsByGroup()
 	bodyGroups := map[string]int{}
 	for g, name := range sc.cteGroup {
@@ -1036,8 +1286,98 @@ func matchIDCoverage(sc *sqlScope) map[aliasNode]bool {
 				}
 			}
 		}
+		if membership {
+			for i := 0; i < len(toks); i++ {
+				if toks[i].kind != 'i' || tokWord(toks[i]) != "match_id" {
+					continue
+				}
+				open, start, aliasTok := -1, i, -1
+				if i > 0 && toks[i-1].text == "." && i >= 2 && toks[i-2].kind == 'i' {
+					// <alias>.match_id IN (…)
+					if i+2 < len(toks) && tokWord(toks[i+1]) == "in" && toks[i+2].text == "(" {
+						open, start, aliasTok = i+2, i-2, i-2
+					}
+				} else if i+2 < len(toks) && tokWord(toks[i+1]) == "in" && toks[i+2].text == "(" {
+					// bare match_id IN (…), attributed to the read it follows
+					open = i + 2
+				}
+				if open < 0 || !sc.restrictsRows(start, open, sc.blockOf[start]) {
+					continue
+				}
+				g, ok := sc.parenGroup[toks[open].pos]
+				if !ok {
+					continue
+				}
+				n, all := 0, true
+				for _, r := range readsByGrp[g] {
+					if !readCarries(r, map[int]bool{}) {
+						continue
+					}
+					n++
+					if !cov[aliasNode{alias: r.alias, block: r.block}] {
+						all = false
+						break
+					}
+				}
+				if n == 0 || !all {
+					continue
+				}
+				var node aliasNode
+				if aliasTok >= 0 {
+					n2, ok := sc.resolve(lowerTok(toks[aliasTok]), sc.blockOf[aliasTok])
+					if !ok {
+						continue
+					}
+					node = n2
+				} else {
+					r, ok := sc.lastReadBefore(sc.blockOf[start], toks[start].pos)
+					if !ok || r.alias == "" {
+						continue
+					}
+					node = aliasNode{alias: r.alias, block: r.block}
+				}
+				if !cov[node] {
+					cov[node], changed = true, true
+				}
+			}
+		}
+		// Reverse CTE derivation: a CTE's rows can only leave through its
+		// reads, so when EVERY read of the CTE is covered, the body's
+		// match-carrying rows are restricted IN EFFECT — they can reach a
+		// value only through those restricted sites — and the body reads
+		// are covered. This is the shape `WITH op AS (SELECT … FROM
+		// kill_tags)` takes when the restriction is applied where op is
+		// READ (a correlation `op.mid = ps.match_id` onto a ready-keyed
+		// ps, or a join to a covered CTE), not inside op's body: the body
+		// pools raw rows, but no non-ready row can flow out. Soundness is
+		// per-site: one UNcovered read of the CTE blocks the rule, and the
+		// fixpoint only ever grows from seeds, so two unrestricted CTEs
+		// cannot cover each other.
+		for name, g := range bodyGroups {
+			allReads := true
+			for _, r := range sc.reads {
+				if r.table != name {
+					continue
+				}
+				if !cov[aliasNode{alias: r.alias, block: r.block}] {
+					allReads = false
+					break
+				}
+			}
+			if !allReads {
+				continue
+			}
+			for _, r := range readsByGrp[g] {
+				if !readCarries(r, map[int]bool{}) {
+					continue
+				}
+				node := aliasNode{alias: r.alias, block: r.block}
+				if r.alias != "" && !cov[node] {
+					cov[node], changed = true, true
+				}
+			}
+		}
 	}
-	return cov
 }
 
 // allReadsKeyed is the universal half: every read of every table in others
@@ -1312,8 +1652,23 @@ func matchKeyedOthers(sc *sqlScope, includeMatches bool) string {
 // extracted so a synthetic seed fixture can pin it. It returns the bucket the
 // statement fell into ("folded", "one-match", "no-pool", "checked"), the SQL
 // the pool check ran on, and that check's error for a checked statement.
+//
+// Every acceptance path applies the SAME rule (the file doc): the predicate
+// half (readyFilterOnPoolReads) AND the universal keying half
+// (allReadsKeyed over readyCoverage / refKeyedCoverage / matchIDCoverage).
+// A path that ran only one half accepted shapes the other half exists for —
+// a predicate on one matches read used to wave through a cross-joined raw
+// table whose rows the predicate never touches.
 func classifyPooledSeed(m models.MetricRow) (bucket, poolSQL string, err error) {
-	poolSQL = metricRefCall.ReplaceAllString(m.RunExpr, "")
+	runSQL, runAliases, runRefs, rerr := splitMetricRefs(m.RunExpr)
+	if rerr != nil {
+		// Fail loud, not silent: the gate's own parse refused a
+		// metric('…') construct, so no strip or fold verdict can be
+		// proved. (A shipped seed cannot land here — the save gate
+		// accepted its run form at save.)
+		return "checked", m.RunExpr, fmt.Errorf("the run form's metric('…') references cannot be parsed: %w", rerr)
+	}
+	poolSQL = runSQL
 	sc := analyzeSQL(poolSQL)
 	if !sc.lexed {
 		// Fail loud, not silent: no read can be located, so no keying or
@@ -1345,9 +1700,30 @@ func classifyPooledSeed(m models.MetricRow) (bucket, poolSQL string, err error) 
 	// {{EXISTS_STORED:…}} in seed_macros.go) has the reference only in its
 	// run form — testing the seed text alone would send a correct
 	// attribute-join seed down the checked path with no ref aliases and
-	// reject it.
-	if !strings.Contains(m.Expr, "metric('") && !strings.Contains(m.RunExpr, "metric('") {
-		return "checked", poolSQL, readyFilterIsCoLocated(poolSQL)
+	// reject it. Detection is the gate's token parse (StatementRefs), not
+	// a `metric('` substring: the substring missed the gate-legal spaced
+	// spelling `metric ( 'name' )` (such a seed misrouted to the
+	// non-folded path) and matched inside string literals.
+	exprRefs, eerr := StatementRefs(m.Expr)
+	if eerr != nil {
+		return "checked", poolSQL, fmt.Errorf("the seed form's metric('…') references cannot be parsed: %w", eerr)
+	}
+	if len(runRefs) == 0 && len(exprRefs) == 0 {
+		// Non-folded: the ready predicate has to sit where it filters AND
+		// every match-keyed read has to be restricted to ready matches.
+		// This path used to return the predicate's verdict alone — the
+		// keying half never ran — so a predicate on one matches read
+		// accepted a cross-joined raw table beside it: every failed
+		// match's rows flowed into the value while the sweep passed it
+		// green.
+		if perr := readyFilterIsCoLocated(poolSQL); perr != nil {
+			return "checked", poolSQL, perr
+		}
+		if others := matchKeyedOthers(sc, true); others != "" && !allReadsKeyed(sc, others, readyCoverage(sc, nil)) {
+			return "checked", poolSQL, fmt.Errorf(
+				"pools match-keyed tables (%s) that are not all keyed to a ready-filtered read of matches: the statement counts non-ready matches", others)
+		}
+		return "checked", poolSQL, nil
 	}
 	// A FOLDED seed that pools raw match-keyed tables itself: refScopeSQL
 	// ready-filters the fold (metric('…')'s rows), but a table the
@@ -1363,23 +1739,43 @@ func classifyPooledSeed(m models.MetricRow) (bucket, poolSQL string, err error) 
 	// about how those rows are restricted. A statement with no read of
 	// matches is exempt only under that same keying; anything else has a
 	// pool nothing can ready-filter.
-	refs := foldedRefAliases(m.RunExpr)
+	refSet := make(map[string]bool, len(runAliases))
+	for _, a := range runAliases {
+		refSet[a] = true
+	}
 	others := matchKeyedOthers(sc, false)
 	if !sc.hasMatchesRead() {
-		if others == "" || allKeyedToRefs(sc, others, refs) {
+		if others == "" || allKeyedToRefs(sc, others, runAliases) {
 			return "folded", poolSQL, nil
 		}
 		return "checked", poolSQL, errors.New("reads match-keyed tables but never reads matches: the ready predicate cannot be filtering the pool")
 	}
-	err = readyFilterOnPoolReads(poolSQL, refs)
+	err = readyFilterOnPoolReads(poolSQL, runAliases)
 	if errors.Is(err, errAttributeOnlyReads) {
-		if others != "" && !allKeyedToRefs(sc, others, refs) {
+		if others != "" && !allKeyedToRefs(sc, others, runAliases) {
 			return "checked", poolSQL, fmt.Errorf(
 				"folds metric('…') but reads match-keyed tables (%s) that are keyed neither to the fold nor to a ready-filtered read of matches", others)
 		}
 		return "folded", poolSQL, nil
 	}
-	return "checked", poolSQL, err
+	if err != nil {
+		return "checked", poolSQL, err
+	}
+	// The predicate was FOUND on a matches read — and that alone says
+	// nothing about the statement's OTHER match-keyed reads. This branch
+	// used to return the predicate's verdict here while the other two
+	// folded branches ran the universal keying check (allKeyedToRefs), so
+	// a folded seed with an unkeyed comma-joined raw table beside its
+	// predicate-carrying matches read was accepted: the predicate
+	// restricts the matches read, the raw table cross-joins every failed
+	// match's rows in. Ready coverage seeds BOTH ready-filtered reads —
+	// the fold's refs and the predicate-carrying matches read — so a
+	// table keyed to either side passes.
+	if others != "" && !allReadsKeyed(sc, others, readyCoverage(sc, refSet)) {
+		return "checked", poolSQL, fmt.Errorf(
+			"folds metric('…') but reads match-keyed tables (%s) that are keyed neither to the fold nor to a ready-filtered read of matches", others)
+	}
+	return "checked", poolSQL, nil
 }
 
 // tableWordRe is each pool table as a WHOLE word. A bare substring test
@@ -1412,19 +1808,56 @@ func matchedTables(sql string, tables []string) string {
 	return strings.Join(hit, ", ")
 }
 
-// foldedRefAlias matches a metric('…') reference and captures the alias the
-// statement gives it (metric('x') AS a, metric('x') a).
-var foldedRefAlias = regexp.MustCompile(`(?i)metric\('[^']*'\)\s*(?:as\s+)?([A-Za-z_][A-Za-z0-9_]*)`)
-
-// foldedRefAliases lists the aliases a statement's metric('…') references
-// are given, read from the RUN form: the reference call is what identifies
-// them, so it must be collected before the sweep strips those calls away.
-func foldedRefAliases(runExpr string) []string {
-	var out []string
-	for _, m := range foldedRefAlias.FindAllStringSubmatch(runExpr, -1) {
-		out = append(out, m[1])
+// splitMetricRefs derives everything the sweep needs about one statement's
+// metric('…') references from the GATE'S OWN parse (StatementRefs): the
+// statement with every reference construct stripped (by the spans the gate
+// records), the aliases those references are given, and the refs themselves
+// for fold detection. The three regexes this replaces disagreed with the
+// save gate on its own legal spellings: `metric ( 'name' )` with spaces
+// passed CheckRawSave but was not stripped and not detected as a fold (the
+// seed misrouted to the non-folded path — under-checked with a
+// predicate-carrying matches read, over-rejected without one), and a quoted
+// alias (`AS "m"`) was missed by the alias regex (over-rejection). The
+// alias is read from the tokens right after each construct, the same place
+// the stripped statement's source item records it (`AS "m"`, a bare `m`,
+// and never a clause keyword such as JOIN).
+func splitMetricRefs(q string) (stripped string, aliases []string, refs []MetricSQLRef, err error) {
+	refs, err = StatementRefs(q)
+	if err != nil {
+		return "", nil, nil, err
 	}
-	return out
+	if len(refs) == 0 {
+		return q, nil, nil, nil
+	}
+	toks, err := lexSQL(q)
+	if err != nil {
+		return "", nil, nil, err
+	}
+	cursor := 0
+	for _, r := range refs {
+		j := cursor
+		for j < len(toks) && toks[j].pos < r.End {
+			j++
+		}
+		cursor = j
+		if j >= len(toks) || toks[j].kind != 'i' {
+			continue
+		}
+		alias := ""
+		if tokWord(toks[j]) == "as" && j+1 < len(toks) && toks[j+1].kind == 'i' {
+			alias = lowerTok(toks[j+1])
+		} else if !notAlias[tokWord(toks[j])] {
+			alias = lowerTok(toks[j])
+		}
+		if alias != "" {
+			aliases = append(aliases, alias)
+		}
+	}
+	stripped = q
+	for i := len(refs) - 1; i >= 0; i-- {
+		stripped = stripped[:refs[i].Start] + stripped[refs[i].End:]
+	}
+	return stripped, aliases, refs, nil
 }
 
 // TestFoldedSeedWithRawPoolCarriesTheReadyPredicate pins the folded half of
@@ -1895,6 +2328,172 @@ func TestOneMatchCoverageNeedsAKeyShapedSameBlockEdge(t *testing.T) {
 			}
 			if !tc.wantErr && err != nil {
 				t.Errorf("the sweep rejected a seed whose reads are covered: %v:\n%s", err, tc.sql)
+			}
+		})
+	}
+}
+
+// TestEveryMatchKeyedReadIsRestrictedToReadyMatches pins the rule's
+// universal half on the paths where a ready predicate WAS found. The
+// locator pin (TestReadyFilterIsCoLocated's comma-joined fixture) proves a
+// present predicate is FOUND; these classify-level fixtures prove that is
+// not enough: the predicate restricts the matches read it sits on, and
+// every OTHER match-keyed read still has to be keyed to a ready-filtered
+// read or carry its own restriction — otherwise a cross-joined raw table
+// folds every failed match's rows into the value while the sweep passes it
+// green. The over-rejection guards keep a keyed statement accepted on both
+// the non-folded and the folded path.
+func TestEveryMatchKeyedReadIsRestrictedToReadyMatches(t *testing.T) {
+	const nonFoldedPredicateOnlyCrossJoin = `SELECT :steam_id AS subject_key, '' AS dim, SUM(ps.damage) AS value` +
+		` FROM player_stats ps, kill_tags kt, matches mt` +
+		` WHERE mt.status = 'ready' AND ps.steam_id = :steam_id`
+	const nonFoldedKeyedToTheReadyRead = `SELECT :steam_id AS subject_key, '' AS dim, SUM(ps.damage) AS value` +
+		` FROM player_stats ps, kill_tags kt, matches mt` +
+		` WHERE mt.status = 'ready' AND mt.id = ps.match_id AND kt.match_id = ps.match_id` +
+		` AND ps.steam_id = :steam_id`
+	// The folded path whose predicate was found on a POOL read (not an
+	// attribute join): readyFilterOnPoolReads returns nil, and that verdict
+	// alone used to accept the statement — kill_tags cross-joins every
+	// failed match's rows beside the ready-filtered matches read.
+	const foldedPredicateOnlyCrossJoin = `SELECT :steam_id AS subject_key, '' AS dim, SUM(ps.damage) AS value` +
+		` FROM metric('match_total_damage') AS m` +
+		` JOIN player_stats ps ON ps.match_id = m.match_id` +
+		` JOIN matches mt ON mt.id = ps.match_id AND mt.status = 'ready'` +
+		`, kill_tags kt WHERE kt.kind = 'trade'`
+	const foldedKeyedBesideTheReadyRead = `SELECT :steam_id AS subject_key, '' AS dim, SUM(ps.damage) AS value` +
+		` FROM metric('match_total_damage') AS m` +
+		` JOIN player_stats ps ON ps.match_id = m.match_id` +
+		` JOIN matches mt ON mt.id = ps.match_id AND mt.status = 'ready'` +
+		` JOIN kill_tags kt ON kt.match_id = ps.match_id`
+
+	cases := []struct {
+		name       string
+		sql        string
+		wantBucket string
+		wantErr    bool
+	}{
+		{"a predicate on one matches read does not cover a cross-joined table",
+			nonFoldedPredicateOnlyCrossJoin, "checked", true},
+		{"every match-keyed read keyed to the ready read", nonFoldedKeyedToTheReadyRead, "checked", false},
+		{"a folded seed's found predicate does not cover its cross-joined table",
+			foldedPredicateOnlyCrossJoin, "checked", true},
+		{"a folded seed keyed beside its ready-filtered read", foldedKeyedBesideTheReadyRead, "checked", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			bucket, _, err := classifyPooledSeed(models.MetricRow{
+				Name: "ready_restriction", Origin: "builtin", Expr: tc.sql, RunExpr: tc.sql,
+			})
+			if bucket != tc.wantBucket {
+				t.Errorf("bucket %q, want %q:\n%s", bucket, tc.wantBucket, tc.sql)
+			}
+			if tc.wantErr && err == nil {
+				t.Errorf("the sweep accepted a seed whose match-keyed reads are not all restricted to ready matches:\n%s", tc.sql)
+			}
+			if !tc.wantErr && err != nil {
+				t.Errorf("the sweep rejected a seed whose every match-keyed read is restricted: %v:\n%s", err, tc.sql)
+			}
+		})
+	}
+}
+
+// TestCoverageEdgesNeedAConjunctivePosition pins the clause-context rule:
+// an equality grows coverage only from a conjunctive WHERE/ON/HAVING
+// position — a SELECT-list equality and an OR-branch equality share values
+// with rows that pass anyway, so they restrict nothing and must not claim a
+// read is keyed. The same gate covers the `:match_id` keying spellings (an
+// OR'd bind keys nothing either). The conjunctive fixture is the
+// over-rejection guard: the identical equality after AND must still cover.
+func TestCoverageEdgesNeedAConjunctivePosition(t *testing.T) {
+	const selectListEquality = `SELECT :match_id AS subject_key, kt.match_id = ps.match_id AS same, SUM(ps.damage) AS value` +
+		` FROM player_stats ps, kill_tags kt` +
+		` WHERE ps.match_id = :match_id AND kt.kind = 'trade'`
+	const orBranchEquality = `SELECT :match_id AS subject_key, '' AS dim, SUM(ps.damage) AS value` +
+		` FROM player_stats ps, kill_tags kt` +
+		` WHERE ps.match_id = :match_id AND kt.kind = 'trade' OR kt.match_id = ps.match_id`
+	const orBranchBind = `SELECT :match_id AS subject_key, '' AS dim, SUM(ps.damage) AS value` +
+		` FROM player_stats ps, kill_tags kt` +
+		` WHERE ps.match_id = :match_id OR kt.match_id = :match_id`
+	const conjunctiveEquality = `SELECT :match_id AS subject_key, '' AS dim, SUM(ps.damage) AS value` +
+		` FROM player_stats ps, kill_tags kt` +
+		` WHERE ps.match_id = :match_id AND kt.kind = 'trade' AND kt.match_id = ps.match_id`
+
+	cases := []struct {
+		name       string
+		sql        string
+		wantBucket string
+		wantErr    bool
+	}{
+		{"a SELECT-list equality covers nothing", selectListEquality, "checked", true},
+		{"an OR-branch equality covers nothing", orBranchEquality, "checked", true},
+		{"an OR'd bind keying covers nothing", orBranchBind, "checked", true},
+		{"a conjunctive equality covers", conjunctiveEquality, "one-match", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			bucket, _, err := classifyPooledSeed(models.MetricRow{
+				Name: "clause_context", Origin: "builtin", Expr: tc.sql, RunExpr: tc.sql,
+			})
+			if bucket != tc.wantBucket {
+				t.Errorf("bucket %q, want %q:\n%s", bucket, tc.wantBucket, tc.sql)
+			}
+			if tc.wantErr && err == nil {
+				t.Errorf("the sweep accepted a seed keyed only from a non-restricting position:\n%s", tc.sql)
+			}
+			if !tc.wantErr && err != nil {
+				t.Errorf("the sweep rejected a seed whose keying is conjunctive: %v:\n%s", err, tc.sql)
+			}
+		})
+	}
+}
+
+// TestFoldDetectionMatchesTheSaveGateSpellings pins the sweep's metric( )
+// grammar to the save gate's: detection, stripping and alias capture come
+// from the gate's token parse (StatementRefs), so the gate-legal spaced
+// spelling `metric ( 'name' )` folds exactly like `metric('name')` — the
+// substring/regex grammar missed it (such a seed misrouted to the
+// non-folded path: under-checked with a predicate-carrying matches read,
+// over-rejected without one) and missed a quoted alias `AS "m"`
+// (over-rejection). The compact spelling is the control: it must keep
+// classifying as it always did.
+func TestFoldDetectionMatchesTheSaveGateSpellings(t *testing.T) {
+	const compactFold = `SELECT :steam_id AS subject_key, '' AS dim, SUM(ps.damage) AS value` +
+		` FROM metric('match_total_damage') AS m` +
+		` JOIN matches mt ON mt.id = m.match_id` +
+		` JOIN player_stats ps ON ps.match_id = m.match_id`
+	const spacedFold = `SELECT :steam_id AS subject_key, '' AS dim, SUM(ps.damage) AS value` +
+		` FROM metric ( 'match_total_damage' ) AS m` +
+		` JOIN matches mt ON mt.id = m.match_id` +
+		` JOIN player_stats ps ON ps.match_id = m.match_id`
+	const quotedAliasFold = `SELECT :steam_id AS subject_key, '' AS dim, SUM(ps.damage) AS value` +
+		` FROM metric('match_total_damage') AS "m"` +
+		` JOIN matches mt ON mt.id = m.match_id` +
+		` JOIN player_stats ps ON ps.match_id = m.match_id`
+
+	refs, err := StatementRefs(`SELECT 1 FROM metric ( 'match_kills' ) AS m`)
+	if err != nil {
+		t.Fatalf("StatementRefs on the gate-legal spaced spelling: %v", err)
+	}
+	if len(refs) != 1 || refs[0].Name != "match_kills" {
+		t.Fatalf("StatementRefs counted %d refs (%+v); want the spaced construct parsed as one ref", len(refs), refs)
+	}
+
+	cases := []struct {
+		name       string
+		sql        string
+		wantBucket string
+	}{
+		{"the compact spelling folds", compactFold, "folded"},
+		{"the spaced spelling folds identically", spacedFold, "folded"},
+		{"a quoted alias folds", quotedAliasFold, "folded"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			bucket, _, err := classifyPooledSeed(models.MetricRow{
+				Name: "fold_spelling", Origin: "builtin", Expr: tc.sql, RunExpr: tc.sql,
+			})
+			if bucket != tc.wantBucket || err != nil {
+				t.Errorf("bucket %q, err %v; want %q with no error:\n%s", bucket, err, tc.wantBucket, tc.sql)
 			}
 		})
 	}
