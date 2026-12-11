@@ -139,6 +139,16 @@ func (o *Optimizer) Report(w io.Writer, m *Manifest, fails []ValidationFailure, 
 		}
 	}
 	_, _ = fmt.Fprintf(w, "Runtime: %s\n", runtime.Round(time.Millisecond))
+
+	// The run's effective configuration, as the flags that reproduce it.
+	// Values only — no timestamps, no environment — so the section is as
+	// deterministic as the manifest, and it comes from configFlags, the
+	// same table the command line registers.
+	_, _ = fmt.Fprintf(w, "\nEffective configuration (reproduce a run with these flags)\n")
+	_, _ = fmt.Fprintf(w, "---------------------------------------------------------\n")
+	for _, cf := range configFlags {
+		_, _ = fmt.Fprintf(w, "  -%-24s %d\n", cf.name, *cf.field(&o.cfg))
+	}
 }
 
 // prefix shows the first n bytes of a fragment, elided with an ellipsis.
