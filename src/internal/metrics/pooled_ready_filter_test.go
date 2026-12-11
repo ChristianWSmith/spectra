@@ -587,3 +587,52 @@ func TestMapBucketRecomputesMapWhosePoolEmptied(t *testing.T) {
 		t.Errorf("map_ready_match_count after the flips = %v, want 0 (the honest empty-pool answer)", got)
 	}
 }
+
+// A career unit computed to ZERO rows holds only its run record — schema.sql
+// says exactly that of metric_runs: "A run that returned zero rows leaves no
+// metric_values row, so this table is what proves the scope was computed."
+// The zero-pool probes (HasSteamMetricValues, StoredSteamIDs) read THAT
+// table, so a subject whose run stored no rows still has a unit to move when
+// its pool empties. This statement clears a threshold no row clears (GROUP BY
+// + HAVING), so it stores zero rows for the subject every time: a value-row
+// probe would never see the unit, the bucket enumeration would not name the
+// subject, and the unit would stay behind forever — the same defect the pins
+// above fix for subjects that do hold rows, for a stratum they never use.
+func TestZeroRowCareerUnitRecomputesAfterPoolEmpties(t *testing.T) {
+	st := seededStoreWith(t, rawPoolReadyFixtures)
+	InstallReadGate(st)
+	stampMatchAnalyzed(t, st, 920)
+	stampMatchAnalyzed(t, st, 921)
+	zero := lazyDependentMetric(t, st, "career_threshold_rows",
+		"SELECT steam_id AS subject_key, '' AS dim, COUNT(*) AS value FROM players"+
+			" WHERE steam_id = :steam_id GROUP BY steam_id HAVING COUNT(*) > 1000", nil)
+	sc := store.RawScope{SteamID: rawPoolReadySteam}
+
+	// The subject-scoped first read computes the unit while its pool is
+	// open: the statement returns no rows, so only the run record lands.
+	if _, err := st.GetMetricValuesForPlayer(rawPoolReadySteam, []int64{zero}); err != nil {
+		t.Fatalf("first read: GetMetricValuesForPlayer: %v", err)
+	}
+	if !unitFreshAt(t, st, "career_threshold_rows", sc) {
+		t.Fatal("the first read left the zero-row unit behind; its run record must make it fresh")
+	}
+	// Both of the subject's matches leave the ready pool: the flip marks the
+	// run record behind, and no ready match remains to enumerate the unit.
+	for _, id := range []int64{920, 921} {
+		if err := st.SetMatchStatus(id, models.StatusFailed, "boom"); err != nil {
+			t.Fatalf("SetMatchStatus(%d): %v", id, err)
+		}
+	}
+	if unitFreshAt(t, st, "career_threshold_rows", sc) {
+		t.Fatal("the flips did not mark the zero-row unit behind; the pin would prove nothing")
+	}
+	// The bucket read must name the subject from its RUN record and recompute
+	// it over the empty pool, moving it to the honest answer (still zero
+	// rows) instead of leaving it pending forever.
+	if _, err := st.GetMetricValuesForPlayer("", []int64{zero}); err != nil {
+		t.Fatalf("bucket read: GetMetricValuesForPlayer: %v", err)
+	}
+	if !unitFreshAt(t, st, "career_threshold_rows", sc) {
+		t.Errorf("the zero-row unit stayed behind with no ready match; it never clears")
+	}
+}

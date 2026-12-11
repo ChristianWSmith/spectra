@@ -93,89 +93,104 @@ func (s *Store) ReadyMatchIDsForPlayer(steamID string) ([]int64, error) {
 	return readyMatchIDsForPlayer(s.db, steamID)
 }
 
-// HasSteamMetricValues reports whether a metric holds stored value rows for
-// one player's career unit (match-less, scope_steam_id). The read gate uses
-// it when a player has no READY match left to enumerate: rows that exist
-// were computed while a match was ready, and a status flip may have marked
-// them behind — without a unit they would serve the pending state until that
-// player's next ready match, so the unit must be computed anyway and moved
-// to the empty pool's honest answer. A subject with no stored rows and no
-// ready match gets no unit: there is nothing to move.
+// The four "was this unit ever computed" probes below read metric_RUNS, not
+// metric_values, because that is the table the schema defines as the proof:
+// "A run that returned zero rows leaves no metric_values row, so this table
+// is what proves the scope was computed" (schema.sql, metric_runs). A
+// GROUP-BY statement that produced no row for a subject — first-bloods,
+// clutches, any threshold that no row clears — holds only its run record, so
+// a value-row probe would never see the unit and the empty-pool recompute
+// below could not be reached for it. Reading runs loses nothing: the run
+// record and the value rows are written in ONE transaction
+// (replaceRawMetricValues deletes and reinserts both together), so every
+// scope that holds value rows holds a run record too.
+
+// HasSteamMetricValues reports whether a metric has COMPUTED one player's
+// career unit (match-less, scope_steam_id) — a run record exists for it,
+// even when that run stored zero rows. The read gate uses it when a player
+// has no READY match left to enumerate: a unit that exists was computed
+// while a match was ready, and a status flip may have marked it behind —
+// without a unit it would serve the pending state until that player's next
+// ready match, so the unit must be computed anyway and moved to the empty
+// pool's honest answer. A subject with no run record and no ready match
+// gets no unit: there is nothing to move.
 func (s *Store) HasSteamMetricValues(metricID int64, steamID string) (bool, error) {
 	var n int
 	if err := s.db.QueryRow(
-		`SELECT COUNT(*) FROM metric_values WHERE metric_id = ? AND match_id = 0 AND scope_steam_id = ?`,
+		`SELECT COUNT(*) FROM metric_runs WHERE metric_id = ? AND match_id = 0 AND scope_steam_id = ?`,
 		metricID, scrub(steamID)).Scan(&n); err != nil {
-		return false, fmt.Errorf("couldn't read the metric's stored rows: %w", err)
+		return false, fmt.Errorf("couldn't read the metric's run records: %w", err)
 	}
 	return n > 0, nil
 }
 
-// HasLibraryMetricValues reports whether a metric holds stored value rows for
-// its LIBRARY unit — match 0 with every scope tag empty, which is exactly the
-// unit scopesFor's library shape enumerates (a map or career row carries a
-// scope tag of its own and never counts here). The read gate uses it when no
-// READY match is left to enumerate as the library unit: the status flips that
-// emptied the pool marked the stored row behind, and with no unit it would
-// serve the pending state until the next match is imported. Rows that exist
-// mean the unit was computed once, so it must be computed again over the
-// empty pool for its honest answer; a metric that never stored a library row
-// gets no unit — there is nothing to move.
+// HasLibraryMetricValues reports whether a metric has COMPUTED its LIBRARY
+// unit — a run record at match 0 with every scope tag empty, which is exactly
+// the unit scopesFor's library shape enumerates (a map or career row carries
+// a scope tag of its own and never counts here). The read gate uses it when
+// no READY match is left to enumerate as the library unit: the status flips
+// that emptied the pool marked the run record behind, and with no unit it
+// would serve the pending state until the next match is imported. A run
+// record means the unit was computed once (even to zero rows), so it must be
+// computed again over the empty pool for its honest answer; a metric that
+// never ran its library unit gets no unit — there is nothing to move.
 func (s *Store) HasLibraryMetricValues(metricID int64) (bool, error) {
 	var n int
 	if err := s.db.QueryRow(
-		`SELECT COUNT(*) FROM metric_values WHERE metric_id = ? AND match_id = 0
+		`SELECT COUNT(*) FROM metric_runs WHERE metric_id = ? AND match_id = 0
 		 AND scope_steam_id = '' AND scope_round = 0
 		 AND scope_window = '' AND scope_map = '' AND scope_side = '' AND scope_baseline = ''`,
 		metricID).Scan(&n); err != nil {
-		return false, fmt.Errorf("couldn't read the metric's stored rows: %w", err)
+		return false, fmt.Errorf("couldn't read the metric's run records: %w", err)
 	}
 	return n > 0, nil
 }
 
-// StoredSteamIDs lists the subjects a metric holds match-less career rows
-// for (match 0, a steam scope tag): the read gate unions them into the
+// StoredSteamIDs lists the subjects a metric has RUN its match-less career
+// units for (match 0, a steam scope tag): the read gate unions them into the
 // career bucket's enumeration, because a subject whose own ready pool
-// emptied is absent from ReadyHumanSteamIDs while its stored rows stay
+// emptied is absent from ReadyHumanSteamIDs while its stored unit stays
 // behind — the bucket-level twin of HasSteamMetricValues' single-subject
-// case. A subject that never stored rows is not listed: there is nothing to
-// move.
+// case. Run records rather than value rows, for the reason above: a subject
+// whose run stored zero rows still holds a run record and still has a unit
+// to move. A subject that never ran is not listed: there is nothing to move.
 func (s *Store) StoredSteamIDs(metricID int64) ([]string, error) {
-	rows, err := s.db.Query(`SELECT DISTINCT scope_steam_id FROM metric_values
+	rows, err := s.db.Query(`SELECT DISTINCT scope_steam_id FROM metric_runs
 		WHERE metric_id = ? AND match_id = 0 AND scope_steam_id <> '' ORDER BY scope_steam_id`, metricID)
 	if err != nil {
-		return nil, fmt.Errorf("couldn't list the metric's stored subjects: %w", err)
+		return nil, fmt.Errorf("couldn't list the metric's run subjects: %w", err)
 	}
 	defer rows.Close()
 	var out []string
 	for rows.Next() {
 		var id string
 		if err := rows.Scan(&id); err != nil {
-			return nil, fmt.Errorf("couldn't list the metric's stored subjects: %w", err)
+			return nil, fmt.Errorf("couldn't list the metric's run subjects: %w", err)
 		}
 		out = append(out, id)
 	}
 	return out, rows.Err()
 }
 
-// StoredMapNames lists the maps a metric holds map-scoped rows for (match 0,
-// a map scope tag): the read gate unions them into the map bucket's
+// StoredMapNames lists the maps a metric has RUN its map-scoped units for
+// (match 0, a map scope tag): the read gate unions them into the map bucket's
 // enumeration, because a map whose ready pool emptied is absent from
-// ReadyMapNames while its stored rows stay behind — the map-level twin of
-// HasSteamMetricValues' single-subject case. The caller filters to the
-// official defuse maps (mappack.IsMapName), as it does for the ready list.
+// ReadyMapNames while its stored unit stays behind — the map-level twin of
+// HasSteamMetricValues' single-subject case (run records, as above). The
+// caller filters to the official defuse maps (mappack.IsMapName), as it does
+// for the ready list.
 func (s *Store) StoredMapNames(metricID int64) ([]string, error) {
-	rows, err := s.db.Query(`SELECT DISTINCT scope_map FROM metric_values
+	rows, err := s.db.Query(`SELECT DISTINCT scope_map FROM metric_runs
 		WHERE metric_id = ? AND match_id = 0 AND scope_map <> '' ORDER BY scope_map`, metricID)
 	if err != nil {
-		return nil, fmt.Errorf("couldn't list the metric's stored maps: %w", err)
+		return nil, fmt.Errorf("couldn't list the metric's run maps: %w", err)
 	}
 	defer rows.Close()
 	var out []string
 	for rows.Next() {
 		var name string
 		if err := rows.Scan(&name); err != nil {
-			return nil, fmt.Errorf("couldn't list the metric's stored maps: %w", err)
+			return nil, fmt.Errorf("couldn't list the metric's run maps: %w", err)
 		}
 		out = append(out, name)
 	}

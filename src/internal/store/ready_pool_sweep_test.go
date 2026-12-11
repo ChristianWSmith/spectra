@@ -2,6 +2,7 @@ package store
 
 import (
 	"errors"
+	"fmt"
 	"regexp"
 	"sort"
 	"strings"
@@ -165,6 +166,17 @@ func foldedRefAliases(runExpr string) []string {
 // and refScopeSQL already ready-filters those rows, which is why this read
 // needs no predicate of its own. Anything else that reads matches POOLS raw
 // rows and must carry the predicate where it filters.
+//
+// Residual, accepted (the twin of readyFilterIsCoLocated's, same cause): the
+// region searched is TEXT — this read's own join/from region, ending at the
+// next JOIN keyword or the statement's end — so it crosses CTE, subquery and
+// compound-SELECT boundaries. An equality sitting LATER in the statement (in
+// a later arm or a nested query, not in this read's join condition) can
+// therefore falsely exempt a genuine pool read. Catching that needs SQL
+// parsing, not a text search; TestReadyFilterIsCoLocated characterizes the
+// shape. classifyPooledSeed's keyedToRefRows requirement limits how far this
+// can go wrong for a folded seed: another match-keyed table still has to be
+// keyed to the fold or the seed is checked anyway.
 func attributeJoinOnRef(region, matchesAlias string, refAliases []string) bool {
 	if matchesAlias == "" {
 		matchesAlias = "matches"
@@ -179,12 +191,16 @@ func attributeJoinOnRef(region, matchesAlias string, refAliases []string) bool {
 	return false
 }
 
-// keyedToRefRows is attributeJoinOnRef's no-matches twin: a statement with
-// NO read of matches still keys the match-keyed rows it reads to its folded
-// references (<alias>.match_id = <ref>.match_id, either order) — the shape a
-// fold joining raw tables onto its own rows takes. A statement that reads a
-// match-keyed table with no such key and no read of matches pools rows that
-// nothing can ready-filter, and is rejected.
+// keyedToRefRows is attributeJoinOnRef's twin: a statement's match-keyed
+// rows must be keyed to its folded references (<alias>.match_id =
+// <ref>.match_id, either order) — the shape a fold joining raw tables onto
+// its own rows takes. It applies whether or not the statement reads matches:
+// with no matches read it is the ONLY thing that can ready-filter those rows
+// (the original no-matches rule), and when every matches read is an
+// attribute join it is what covers the OTHER match-keyed reads the attribute
+// exemption says nothing about (classifyPooledSeed). A statement that reads a
+// match-keyed table with no such key pools rows that nothing can
+// ready-filter, and is rejected.
 func keyedToRefRows(sql string, refAliases []string) bool {
 	for _, r := range refAliases {
 		pat := `(?i)\b[A-Za-z_][A-Za-z0-9_]*\.match_id\s*=\s*` + regexp.QuoteMeta(r) + `\.match_id\b` +
@@ -306,22 +322,55 @@ func TestPooledCareerSeedsCarryTheReadyPredicate(t *testing.T) {
 		checked, folded, oneMatch, noPool)
 }
 
+// bindsMatchID reports whether the statement really BINDS :match_id — from
+// the lexer's tokens (StatementBinds, the gate's own spelling), not from a
+// substring search: a ':match_id' inside a string literal is not a bind, and
+// a seed carrying one still pools matches and must be checked. The check
+// reads the RUN form, since a macro's body may carry the bind the seed text
+// never spells.
+func bindsMatchID(runExpr string) bool {
+	for _, b := range StatementBinds(runExpr) {
+		if b == ":match_id" {
+			return true
+		}
+	}
+	return false
+}
+
+// matchKeyedOthers names the match-keyed tables sql reads OTHER than matches
+// itself: the reads the attribute-join exemption cannot cover, because that
+// exemption says only that the matches read fetches its row from the fold.
+// "" means matches is the statement's only match-keyed read.
+func matchKeyedOthers(sql string) string {
+	var out []string
+	for _, tb := range strings.Split(matchedTables(sql, matchKeyedPoolTables), ", ") {
+		if tb != "" && tb != "matches" {
+			out = append(out, tb)
+		}
+	}
+	return strings.Join(out, ", ")
+}
+
 // classifyPooledSeed is the sweep's decision for one builtin statement,
 // extracted so a synthetic seed fixture can pin it. It returns the bucket the
 // statement fell into ("folded", "one-match", "no-pool", "checked"), the SQL
 // the pool check ran on, and that check's error for a checked statement.
 func classifyPooledSeed(m models.MetricRow) (bucket, poolSQL string, err error) {
 	poolSQL = metricRefCall.ReplaceAllString(m.RunExpr, "")
-	if strings.Contains(m.RunExpr, ":match_id") {
-		// One match's rows: a match-scoped read, not a pool. The check
-		// reads the RUN form, since a macro's body may carry the bind
-		// the seed text never spells.
+	if bindsMatchID(m.RunExpr) {
+		// One match's rows: a match-scoped read, not a pool.
 		return "one-match", poolSQL, nil
 	}
 	if !touchesAnyOfTables(poolSQL, matchKeyedPoolTables) {
 		return "no-pool", poolSQL, nil
 	}
-	if !strings.Contains(m.Expr, "metric('") {
+	// Either FORM counts as folding: a seed folded through a macro that
+	// EMITS metric('…') ({{SUM_STORED:…}}, {{RATIO_STORED:…}},
+	// {{EXISTS_STORED:…}} in seed_macros.go) has the reference only in its
+	// run form — testing the seed text alone would send a correct
+	// attribute-join seed down the checked path with no ref aliases and
+	// reject it.
+	if !strings.Contains(m.Expr, "metric('") && !strings.Contains(m.RunExpr, "metric('") {
 		return "checked", poolSQL, readyFilterIsCoLocated(poolSQL)
 	}
 	// A FOLDED seed that pools raw match-keyed tables itself: refScopeSQL
@@ -331,10 +380,13 @@ func classifyPooledSeed(m models.MetricRow) (bucket, poolSQL string, err error) 
 	// fresh. The exemption is the attribute-join rule: a matches read
 	// joined ON <matches>.id = <ref>.match_id fetches the match FROM the
 	// fold's row (career_record_*_match's shape), and those rows are
-	// already ready-filtered, so it pools nothing. A statement with no read
-	// of matches is exempt only when its match-keyed rows are keyed to the
-	// fold the same way (keyedToRefRows); anything else has a pool nothing
-	// can ready-filter.
+	// already ready-filtered, so it pools nothing. The exemption covers
+	// only the MATCHES reads: any OTHER match-keyed table the statement
+	// reads must be keyed to the fold the same way the no-matches rule
+	// requires (keyedToRefRows), because the attribute join says nothing
+	// about how those rows are restricted. A statement with no read of
+	// matches is exempt only under that same keying; anything else has a
+	// pool nothing can ready-filter.
 	if !matchesRef.MatchString(poolSQL) {
 		if keyedToRefRows(poolSQL, foldedRefAliases(m.RunExpr)) {
 			return "folded", poolSQL, nil
@@ -343,6 +395,10 @@ func classifyPooledSeed(m models.MetricRow) (bucket, poolSQL string, err error) 
 	}
 	err = readyFilterOnPoolReads(poolSQL, foldedRefAliases(m.RunExpr))
 	if errors.Is(err, errAttributeOnlyReads) {
+		if others := matchKeyedOthers(poolSQL); others != "" && !keyedToRefRows(poolSQL, foldedRefAliases(m.RunExpr)) {
+			return "checked", poolSQL, fmt.Errorf(
+				"folds metric('…') but reads match-keyed tables (%s) that are keyed neither to the fold nor to a ready-filtered read of matches", others)
+		}
 		return "folded", poolSQL, nil
 	}
 	return "checked", poolSQL, err
@@ -418,32 +474,122 @@ func TestFoldedSeedWithRawPoolCarriesTheReadyPredicate(t *testing.T) {
 	}
 }
 
+// TestFoldedAttributeJoinStillRequiresOtherReadsKeyedToTheFold pins the
+// generalized folded-seed rule: the attribute-join exemption covers the
+// MATCHES reads only, because its rationale proves only that THOSE rows come
+// from the already-ready-filtered fold. Any OTHER match-keyed table the
+// statement reads must be keyed to the fold (keyedToRefRows) or carry a
+// ready-filtered matches read — otherwise a comma-joined raw table counts
+// every match's rows, ready or not, and serves non-ready matches fresh. The
+// shipped attribute-only shape (career_record_*_match: matches fetched from
+// the fold's row, no other match-keyed read) stays exempt — asserted here
+// rather than assumed.
+func TestFoldedAttributeJoinStillRequiresOtherReadsKeyedToTheFold(t *testing.T) {
+	const attributePlusUnkeyedPool = `SELECT :steam_id AS subject_key, '' AS dim, SUM(ps.damage) AS value` +
+		` FROM metric('match_total_damage') AS m` +
+		` JOIN matches mt ON mt.id = m.match_id` +
+		`, player_stats ps WHERE ps.steam_id = :steam_id`
+
+	bucket, _, err := classifyPooledSeed(models.MetricRow{
+		Name: "attribute_join_unkeyed_pool", Origin: "builtin",
+		Expr: attributePlusUnkeyedPool, RunExpr: attributePlusUnkeyedPool,
+	})
+	if bucket != "checked" {
+		t.Errorf("attribute join over an unkeyed comma-joined pool: bucket %q, want checked (the exemption covers the matches reads only)", bucket)
+	}
+	if err == nil {
+		t.Errorf("a folded seed pooling unkeyed player_stats passed the sweep:\n%s", attributePlusUnkeyedPool)
+	}
+
+	// The shipped shape must stay exempt after that tightening: an attribute
+	// matches read and NO other match-keyed table.
+	s := openMem(t)
+	seed, err := s.GetMetricByName("career_record_most_kills_match")
+	if err != nil {
+		t.Fatalf("GetMetricByName(career_record_most_kills_match): %v", err)
+	}
+	bucket, _, err = classifyPooledSeed(seed)
+	if bucket != "folded" || err != nil {
+		t.Errorf("career_record_most_kills_match: bucket %q, err %v; want folded (attribute matches read, no other match-keyed read)", bucket, err)
+	}
+}
+
+// TestMacroFoldedSeedWithAttributeJoinIsFolded pins the fold detection's
+// other half: a seed whose SEED form carries no metric(' call — a STORED
+// macro ({{MAP_DIM_SUM:…}}, whose body is one of the macros that EMIT
+// metric('…') AS <alias>) expands to it only in the run form — still folds,
+// so its attribute matches join gets the exemption. Testing the seed form
+// alone sent such a seed down the checked path with no ref aliases and
+// rejected a correct statement.
+func TestMacroFoldedSeedWithAttributeJoinIsFolded(t *testing.T) {
+	const seedForm = `SELECT r.subject_key AS subject_key, r.dim AS dim, SUM(r.value) AS value` +
+		` FROM {{MAP_DIM_SUM:match_kills}}` +
+		` JOIN matches mt ON mt.id = r.match_id` +
+		` GROUP BY r.subject_key, r.dim`
+	const runForm = `SELECT r.subject_key AS subject_key, r.dim AS dim, SUM(r.value) AS value` +
+		` FROM metric('match_kills') AS r` +
+		` JOIN matches mt ON mt.id = r.match_id` +
+		` GROUP BY r.subject_key, r.dim`
+
+	if strings.Contains(seedForm, "metric('") {
+		t.Fatal("the fixture's seed form must not spell metric(' — it stands for the macro-expanded reference")
+	}
+	bucket, _, err := classifyPooledSeed(models.MetricRow{
+		Name: "macro_folded_attribute_join", Origin: "builtin", Expr: seedForm, RunExpr: runForm,
+	})
+	if bucket != "folded" || err != nil {
+		t.Errorf("macro-folded seed with an attribute matches join: bucket %q, err %v; want folded", bucket, err)
+	}
+}
+
+// TestStringLiteralMatchIDStillChecks pins the bucket rule's spelling: the
+// one-match bucket comes from the lexer's bind tokens (StatementBinds), not
+// from a substring search, so a ':match_id' inside a STRING LITERAL is not a
+// bind. Such a statement pools matches like any other and must be checked —
+// a substring test bucketed it "one-match" and skipped the sweep entirely.
+func TestStringLiteralMatchIDStillChecks(t *testing.T) {
+	const literalOnly = `SELECT :steam_id AS subject_key, '' AS dim, COUNT(*) AS value` +
+		` FROM players WHERE steam_id = :steam_id AND note = ':match_id'`
+	bucket, _, err := classifyPooledSeed(models.MetricRow{
+		Name: "literal_match_id_pool", Origin: "builtin", Expr: literalOnly, RunExpr: literalOnly,
+	})
+	if bucket != "checked" {
+		t.Errorf("a ':match_id' string literal bucketed the seed %q; want checked (it is not a bind, the statement pools)", bucket)
+	}
+	if err == nil {
+		t.Errorf("the literal-only seed was accepted without a ready-filtered read of matches:\n%s", literalOnly)
+	}
+}
+
 // TestReadyFilterIsCoLocated is the direct table-driven pin for the sweep's
 // predicate check — it was previously exercised only incidentally by the
 // sweep over the shipped seeds, so a hole in the text matching (a LEFT OUTER
 // JOIN slipping past the rejection, a comma-joined matches read never
-// matching at all) had no fixture to fail.
+// matching at all) had no fixture to fail. The refs field runs the same
+// table through readyFilterOnPoolReads with a fold's aliases, which is where
+// attributeJoinOnRef's exemption (and its accepted residual) applies.
 func TestReadyFilterIsCoLocated(t *testing.T) {
 	cases := []struct {
 		name    string
 		sql     string
 		wantErr bool
+		refs    []string // nil = no fold (readyFilterIsCoLocated)
 	}{
 		{"predicate on the join's ON clause",
 			`SELECT COUNT(*) FROM players p JOIN matches m ON m.id = p.match_id AND m.status = 'ready'`,
-			false},
+			false, nil},
 		{"predicate in the statement's WHERE",
 			`SELECT COUNT(*) FROM matches m WHERE m.status = 'ready'`,
-			false},
+			false, nil},
 		{"LEFT OUTER JOIN cannot filter the pool",
 			`SELECT COUNT(*) FROM players p LEFT OUTER JOIN matches m ON m.id = p.match_id AND m.status = 'ready'`,
-			true},
+			true, nil},
 		{"comma-joined matches",
 			`SELECT COUNT(*) FROM players p, matches m WHERE m.status = 'ready'`,
-			false},
+			false, nil},
 		{"no ready predicate at all",
 			`SELECT COUNT(*) FROM players p JOIN matches m ON m.id = p.match_id`,
-			true},
+			true, nil},
 		// The accepted residual (documented on readyFilterIsCoLocated): a
 		// predicate inside a NESTED query's WHERE, textually spanning the
 		// pool join, passes even though it does not filter the outer pool.
@@ -452,11 +598,27 @@ func TestReadyFilterIsCoLocated(t *testing.T) {
 		{"predicate in a nested query spanning the pool join (accepted residual)",
 			`SELECT COUNT(*) FROM players p JOIN matches m ON m.id = p.match_id` +
 				` WHERE p.steam_id = :steam_id AND m.id IN (SELECT id FROM matches WHERE status = 'ready')`,
-			false},
+			false, nil},
+		// The attribute-exemption TWIN of that residual (documented on
+		// attributeJoinOnRef): the first arm pools matches with player_stats
+		// and carries no ready predicate, but its region textually runs on
+		// into the second arm, where `mt.id = m.match_id` sits — so the pool
+		// read is exempted and the statement is accepted. Accepted as the
+		// same residual (a text search cannot see statement structure); a
+		// characterization of the limitation, not a shape to emulate.
+		{"attribute equality in a later arm exempts an earlier pool read (accepted residual)",
+			`SELECT COUNT(*) FROM matches mt, player_stats ps WHERE ps.steam_id = :steam_id` +
+				` UNION ALL SELECT COUNT(*) FROM metric('x') AS m, matches mt WHERE mt.id = m.match_id`,
+			false, []string{"m"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			err := readyFilterIsCoLocated(tc.sql)
+			err := readyFilterOnPoolReads(tc.sql, tc.refs)
+			if errors.Is(err, errAttributeOnlyReads) {
+				// Exempt: every matches read is an attribute join, so the
+				// statement pools nothing itself — accepted, not rejected.
+				err = nil
+			}
 			if tc.wantErr && err == nil {
 				t.Errorf("accepted a statement the check must reject:\n%s", tc.sql)
 			}
