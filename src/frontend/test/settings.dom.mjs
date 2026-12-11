@@ -1,19 +1,10 @@
 import './compile-worker-node.mjs';
 import { copyClosure } from './copy-closure.mjs';
-// jsdom driver for the Settings view — the analysis-rules card's save
-// flow (save = recompute, the metrics-save precedent), the surfaces
-// this wave removed, and (w20) the icon-button wave + the plugin row
-// and source row the plugin fixture finally makes observable:
-//   A. Pristine gating + card shape: with the loaded rules unchanged,
-//      Save is disabled and the status slot reads "No changes" (never a
-//      recompute note); any edit of the two scalar fields arms Save;
-//      reverting disarms again. The two scalar fields are present (the
-//      two raw money inputs are GONE), the four side-specific loadout
-//      cards render with label/icons/both dollar figures/Edit, Save is
-//      the card's only save and it rides a .row-between with the status
-//      slot at left (a direct panel child would stretch full width), and
-//      the card renders NO rules-version display (internal-only since
-//      2026-11-15) and no dirty-state hint.
+// jsdom driver for the Settings view — the surfaces this view still
+// owns after the Analysis rules panel moved out of it (that panel and
+// its save flow are pinned by test/analysis-primitives.dom.mjs), plus
+// (w20) the icon-button wave + the plugin row and source row the plugin
+// fixture finally makes observable:
 //   B. The re-run UI is gone: no "Re-run analysis…" subsection, no
 //      Re-run-all button, no per-row list, no Load more, no behind
 //      count line — and the view performs NO behind fetches at all
@@ -21,12 +12,6 @@ import { copyClosure } from './copy-closure.mjs';
 //      including after a spectra:analysis-done event). The Stat
 //      definitions card is gone with it (its guide bullet died in the
 //      same change — docslockstep pins that census).
-//   C. Save = recompute: a save whose ruleVersion bumped kicks
-//      RecomputeAll in the background — exactly once, with NO
-//      confirmation dialog — and says so in the status slot.
-//   D. Save honesty on the no-bump path: the server judged the values
-//      identical → "No changes — the rules were already saved with
-//      these values.", and NO recompute is kicked.
 //   E. Parallel work: the 1..max numeric control in its OWN
 //      "Background work" card (the import-scoped control is gone) —
 //      bounds seeded from the backend, in-range values passed
@@ -37,15 +22,6 @@ import { copyClosure } from './copy-closure.mjs';
 //      values passed verbatim in MB, above-ceiling clamped to the max
 //      before the Set, garbage re-saving the current value (never 0 by
 //      accident — that would silently switch the gate off).
-//   N. Loadout editor + the four threshold cards: the card anatomy
-//      (label · equipment icons · one-player value · five-player
-//      threshold · Edit), the editor's five categories, the CS2
-//      quantity caps (a second flashbang yes, a third no, a smoke never
-//      shows a stepper), the §9 order block in BOTH directions with the
-//      side named, Cancel discarding silently, Save handing the whole
-//      loadout config over and kicking the recompute on a bump, and a
-//      backend rejection keeping the dialog open with its reason.
-//      N runs last, before the whole-run error tail.
 //   F. No runtime errors over the whole run.
 //   G. The panel order (DOM order = reading order), the two-wide
 //      Background work | Updates pair, the About icon at the top of its
@@ -53,10 +29,10 @@ import { copyClosure } from './copy-closure.mjs';
 //      G runs just BEFORE F's whole-run error check (F stays last —
 //      H, I and J sit in front of it too).
 //   H. Settings action buttons (w20 icon-wave): the About/Data/
-//      Import-dirs/CS2-assets/Audio/Analysis-rules buttons — every
+//      Import-dirs/CS2-assets/Audio buttons — every
 //      label still present WITH its decorative glyph (codicon-sync/
-//      trash/folder/discard/download/check/save), its gating (disabled
-//      while pristine / no install / defaults in effect / empty demo
+//      trash/folder/discard/download/check), its gating (no install /
+//      defaults in effect / empty demo
 //      list) and its title, except the import-dir remove row, which is
 //      ICON-ONLY (empty textContent, codicon-trash, the dir aria-label
 //      kept, the word surviving verbatim as its title).
@@ -94,9 +70,9 @@ import { copyClosure } from './copy-closure.mjs';
 //      the head ✕ closing the dialog. K runs after J, just before the
 //      whole-run error tail.
 //
-// Backend semantics live in AnalyticsService.SetAnalysisConfig (the no-bump)
-// and RecomputeAll (server-side behind-set resolution) — this covers
-// the view wiring only.
+// The analysis-rules save flow (SetAnalysisConfig's no-bump answer and
+// RecomputeAll) moved with the panel; test/analysis-primitives.dom.mjs
+// pins that wiring — this driver covers Settings only.
 //
 // jsdom is a declared devDependency of frontend/ — a plain `npm ci`
 // there provides it. From frontend/ run:
@@ -493,12 +469,6 @@ settSrc = settSrc.replace("from '../loadstate.svelte.js'", `from '${fileURL(join
 svelteCompile(settSrc.replace(/from '\.\.\/components\/(\w+)\.svelte'/g, "from './components/$1.js'").replace(/from '\.\.\//g, "from './"), 'Settings.svelte', join(dir, 'settings-bundle.js'));
 
 const { mount, unmount } = await import('svelte');
-// Settings reads its staged rule edits from the viewstate registry (the
-// accepted-but-uncommitted loadouts behind the saved/unsaved chips), so
-// the driver resets it before the first mount — the convention every
-// registry-using driver follows (AGENTS "State placement").
-const viewstate = await import(pathToFileURL(join(dir, 'viewstate.svelte.js')).href);
-viewstate.resetViewState();
 const mod = await import(pathToFileURL(join(dir, 'settings-bundle.js')).href);
 const target = document.createElement('div');
 document.body.appendChild(target);
@@ -549,111 +519,6 @@ const type = (el, value) => {
   el.value = value;
   el.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
 };
-const saveBtn = () => $('button').find((b) => b.textContent.includes('Save rules'));
-const tradeInput = () => document.getElementById('sett-trade');
-const rulesCard = () =>
-  $('section.panel').find((s) => {
-    const h = s.querySelector('h2');
-    return h && h.textContent.includes('Analysis rules');
-  });
-
-console.log('A. pristine gating + card shape: Save disabled, "No changes", no version display');
-{
-  const save = saveBtn();
-  check('Save present', !!save);
-  check('Save disabled while pristine', save && save.disabled, String(save && save.disabled));
-  check(
-    'honest "No changes" copy shown',
-    body().includes('No changes — the rules above are already saved.'),
-  );
-  {
-    // T1 layout pin: a direct panel child would stretch full width, so
-    // the status and the button share ONE .row-between — the button
-    // sizes to its label and parks right with the status at left.
-    const row = save?.closest('.row-between');
-    check(
-      'Save rides a .row-between with the status slot at left (never full width)',
-      !!row && row.lastElementChild === save &&
-        [...row.children].length >= 2 &&
-        /No changes/.test(row.textContent),
-      row ? [...row.children].map((c) => c.className || c.tagName).join(' | ') : 'no row',
-    );
-  }
-  check('no recompute hint while pristine', !body().includes('Saving applies these rules'));
-  check('no rules-version display (internal-only)', !body().includes('Rules version'));
-  check(
-    'the two scalar rule fields are present (the money inputs are gone)',
-    ['sett-trade', 'sett-trade-dist'].every((id) => document.getElementById(id)) &&
-      !document.getElementById('sett-full') &&
-      !document.getElementById('sett-force'),
-    ['sett-trade', 'sett-trade-dist']
-      .filter((id) => !document.getElementById(id))
-      .join(','),
-  );
-  {
-    // The four side-specific loadout cards replace the raw money inputs:
-    // each shows its label, the equipment icons of the current minimum
-    // loadout, BOTH dollar figures (one player + the team of five) and
-    // an Edit affordance.
-    const cards = rulesCard() ? [...rulesCard().querySelectorAll('.lo-card')] : [];
-    check('four loadout cards render', cards.length === 4, String(cards.length));
-    const labels = cards.map((c) => c.querySelector('.field-label')?.textContent.trim());
-    check(
-      'cards are labelled T Force / CT Force / T Full / CT Full',
-      JSON.stringify(labels) ===
-        JSON.stringify(['T Force', 'CT Force', 'T Full', 'CT Full']),
-      JSON.stringify(labels),
-    );
-    check(
-      'every card shows BOTH figures — one player and the team of five',
-      cards.every(
-        (c) => c.querySelectorAll('.lo-val').length === 2 &&
-          /one player/.test(c.textContent) &&
-          /team of five/.test(c.textContent),
-      ),
-      cards.map((c) => c.querySelectorAll('.lo-val').length).join(','),
-    );
-    check(
-      'the per-player figure ($1800) and the team figure ($9000) differ',
-      /\$1800/.test(cards[0].textContent) && /\$9000/.test(cards[0].textContent),
-      cards[0] ? cards[0].textContent.replace(/\s+/g, ' ').slice(0, 160) : 'missing',
-    );
-    check(
-      'each card carries an Edit affordance naming its definition',
-      cards.every((c) => {
-        const b = c.querySelector('.lo-edit');
-        return !!b && /Edit/.test(b.textContent) && !!b.getAttribute('aria-label');
-      }),
-    );
-    check(
-      'the current minimum loadout shows as icons (img with the equipment alt)',
-      cards.every((c) => c.querySelectorAll('.lo-icons img').length > 0),
-      cards.map((c) => c.querySelectorAll('.lo-icons img').length).join(','),
-    );
-  }
-  {
-    const card = rulesCard();
-    const btns = card ? [...card.querySelectorAll('button')] : [];
-    const saves = btns.filter((b) => b.textContent.includes('Save rules'));
-    check(
-      'Save rules is the card\'s only SAVE (the four Edits are card controls, no re-run controls)',
-      saves.length === 1 && btns.length === 5 &&
-        !btns.some((b) => /Re-run|Re-running/.test(b.textContent)),
-      btns.map((b) => b.textContent.trim()).join(' | '),
-    );
-  }
-
-  type(tradeInput(), '7');
-  await sleep(10);
-  check('edit arms Save', saveBtn() && !saveBtn().disabled);
-  check('"No changes" gone after edit', !body().includes('No changes — the rules above'));
-  check('no hint appears while dirty', !body().includes('Saving applies these rules'));
-
-  type(tradeInput(), '5'); // back to pristine
-  await sleep(10);
-  check('revert disarms Save again', saveBtn() && saveBtn().disabled);
-  check('"No changes" back after revert', body().includes('No changes — the rules above are already saved.'));
-}
 
 console.log('B. the re-run UI and the Stat definitions card are gone — and no behind fetches happen');
 {
@@ -679,66 +544,6 @@ console.log('B. the re-run UI and the Stat definitions card are gone — and no 
     callCount('ListMatchesPage') === 0 && callCount('CountMatches') === 0,
     `pages=${callCount('ListMatchesPage')} counts=${callCount('CountMatches')}`,
   );
-}
-
-console.log('C. save = recompute: a bumped rules save kicks RecomputeAll in the background');
-{
-  type(tradeInput(), '11');
-  await sleep(10);
-  check('edit armed Save', saveBtn() && !saveBtn().disabled);
-  click(saveBtn());
-  await sleep(50);
-  {
-    const set = bindings.calls.find((c) => c.method === 'SetAnalysisConfig');
-    check(
-      'save submits the edited value',
-      !!set && set.args[0].tradeWindowS === 11,
-      JSON.stringify(set && set.args[0]),
-    );
-  }
-  check('RecomputeAll kicked exactly once', callCount('RecomputeAll') === 1, String(callCount('RecomputeAll')));
-  check(
-    'no confirmation dialog — the save kicks the batch itself',
-    $('.cf-actions').length === 0,
-    String($('.cf-actions').length),
-  );
-  check(
-    'confirmation says the matches are recomputing in the background',
-    body().includes('matches behind the new rules recompute in the background'),
-  );
-  check(
-    'never the no-changes claim after a bump',
-    !body().includes('No changes — the rules were already saved with these values.'),
-  );
-  check('Save disarmed after save (pristine re-snapshotted)', saveBtn() && saveBtn().disabled);
-  check(
-    'no per-match RecomputeAnalysis path',
-    callCount('RecomputeAnalysis') === 0,
-    String(callCount('RecomputeAnalysis')),
-  );
-}
-
-console.log('D. save honesty: a no-bump save says "No changes" and kicks no recompute');
-{
-  // The server judges the values identical: it returns its current row
-  // untouched — version 4, the bump C's save landed on.
-  setConfigImpl = (c) => ({ ...c, ruleVersion: 4 });
-  type(tradeInput(), '9');
-  await sleep(10);
-  check('edit armed Save for the no-bump save', saveBtn() && !saveBtn().disabled);
-  click(saveBtn());
-  await sleep(50);
-  check(
-    'no-bump save says "No changes", never the recompute note',
-    body().includes('No changes — the rules were already saved with these values.') &&
-      !body().includes('recompute in the background'),
-  );
-  check(
-    'no recompute kicked on a no-bump save',
-    callCount('RecomputeAll') === 1,
-    String(callCount('RecomputeAll')),
-  );
-  check('Save disarmed after save (pristine re-snapshotted)', saveBtn() && saveBtn().disabled);
 }
 
 console.log('E. parallel work: 1..max numeric control in its own Background work card');
@@ -850,7 +655,7 @@ console.log('G. the panel order, the two-wide pair, the About icon, and no repla
   const panelsNow = [...document.querySelectorAll('section.panel')];
   const headingOf = (sec) => sec.querySelector('h2')?.textContent.trim() ?? '';
   const order = panelsNow.map(headingOf);
-  const EXPECTED = ['About', 'Appearance', 'Audio & voice', 'Analysis rules', 'Import dirs', 'Data', 'Background work', 'CS2 data', 'Plugins', 'Custom CSS'];
+  const EXPECTED = ['About', 'Appearance', 'Audio & voice', 'Import dirs', 'Data', 'Background work', 'CS2 data', 'Plugins', 'Custom CSS'];
   check('the panels read in the planned order (DOM order = reading order)', JSON.stringify(order) === JSON.stringify(EXPECTED), JSON.stringify(order));
   check('no Updates panel: the update check lives in About', !panelsNow.some((p) => headingOf(p) === 'Updates'));
   const pairs = [...document.querySelectorAll('.sett-pair')].map((p) => [...p.children].map((c) => headingOf(c)));
@@ -962,13 +767,6 @@ console.log('H. Settings action buttons (w20 icon-wave: the label keeps its glyp
     'Audio: Run audio self-test keeps its label and gains codicon-check',
     !!audio && !audio.disabled && glyph(audio, 'check') && audio.textContent.includes('Run audio self-test'),
     audio ? audio.outerHTML.slice(0, 220) : 'missing',
-  );
-  // 7 — Analysis rules (the shared saveBtn() finder is text-based)
-  const save = saveBtn();
-  check(
-    'Analysis rules: Save rules keeps its label + codicon-save (disabled while pristine)',
-    !!save && save.disabled && glyph(save, 'save') && save.textContent.includes('Save rules'),
-    save ? `disabled=${save.disabled}` : 'missing',
   );
 }
 
@@ -1433,6 +1231,7 @@ console.log('L. CS2 data re-reads when an extraction closes, whichever surface s
 //     the status: the family closes above fire before promote, so a probe on
 //     them can still see the old data. Here the live data is now complete and
 //     the promote closing payload must show it, not "none" / "nothing read yet".
+
 console.log('L2. the post-promote closing payload re-reads the live status (Settings shows the complete labels)');
 {
   const cs2Panel = () =>
@@ -1463,6 +1262,7 @@ console.log('L2. the post-promote closing payload re-reads the live status (Sett
 //    <style id="spectra-overrides"> element follows the text (debounced); a
 //    malformed text does not throw; Reset clears the text and the element at
 //    once; the text reaches the kvstore once, debounced, with the last value.
+
 console.log('M. CSS overrides: the Appearance buttons insert their rules; the style element and kvstore follow');
 {
   const appearance = () => [...document.querySelectorAll('section.panel')].find((s) => s.querySelector('h2')?.textContent === 'Appearance');
@@ -1626,648 +1426,6 @@ console.log('M. CSS overrides: the Appearance buttons insert their rules; the st
     sizeOps().length > 0 && sizeOps().at(-1).method === 'Delete',
     JSON.stringify(sizeOps()),
   );
-}
-
-console.log('N. loadout editor: categories, quantities, the order block both ways, accept staging, commit, cancel');
-{
-  // Section D left the no-bump script in place; this section needs a
-  // bumping server again (Save rules commits the accepted definitions).
-  setConfigImpl = (c) => ({ ...RULES, ...c, ruleVersion: 99 });
-  const editBtn = (label) => {
-    const card = rulesCard()?.querySelectorAll('.lo-card')[label];
-    return card?.querySelector('.lo-edit');
-  };
-  const dlg = () => document.querySelector('.dlg-panel.lo-panel');
-  const dialogOpen = () => !!dlg();
-  const btnByText = (t) =>
-    [...(dlg()?.querySelectorAll('button') ?? [])].find((b) => b.textContent.includes(t));
-
-  check('the T Force Edit opens the editor', !dialogOpen());
-  click(editBtn(0));
-  await sleep(20);
-  check('the editor dialog opens', dialogOpen(), String(dialogOpen()));
-  check(
-    'its accessible name and title name the side and tier',
-    dlg()?.getAttribute('aria-label') === 'Minimum loadout editor' &&
-      /T Force minimum loadout/.test(dlg()?.textContent.replace(/\s+/g, ' ')),
-    dlg() ? dlg().textContent.replace(/\s+/g, ' ').slice(0, 80) : 'missing',
-  );
-  const catHeads = [...(dlg()?.querySelectorAll('.lo-cat-head') ?? [])].map((h) => h.textContent.trim());
-  check(
-    'all five categories render in order, the fifth renamed Miscellaneous',
-    JSON.stringify(catHeads) ===
-      JSON.stringify([
-        'Primary weapons',
-        'Secondary weapons',
-        'Armor',
-        'Grenades and utility',
-        'Miscellaneous',
-      ]),
-    JSON.stringify(catHeads),
-  );
-  const tiles = () => [...(dlg()?.querySelectorAll('.lo-item') ?? [])];
-  const tileNames = () => tiles().map((i) => i.querySelector('.lo-name')?.textContent);
-  check(
-    'the T editor offers ONLY what T can buy: no MP9, no Defuse Kit, but the Zeus',
-    !tiles().some((i) => /MP9|Defuse Kit/.test(i.textContent)) &&
-      tiles().some((i) => /Zeus x27/.test(i.textContent)),
-    tileNames().join(' | '),
-  );
-  check(
-    'each category sorts its gear by price, high to low (AK-47 2700 before Galil 1800, Molotov 400 before Smoke 300)',
-    tileNames().indexOf('AK-47') < tileNames().indexOf('Galil AR') &&
-      tileNames().indexOf('Smoke Grenade') < tileNames().indexOf('Decoy Grenade'),
-    tileNames().join(' | '),
-  );
-  check(
-    'the stored seed survives the side filter (Galil AR still offered)',
-    tileNames().includes('Galil AR'),
-    tileNames().join(' | '),
-  );
-  check(
-    'the stored definition is seeded (Galil AR is offered as picked)',
-    [...(dlg()?.querySelectorAll('.lo-item') ?? [])].some(
-      (i) => /Galil AR/.test(i.textContent) && i.classList.contains('on'),
-    ),
-  );
-  check(
-    'the live totals show BOTH the one-player value and the five-player threshold',
-    /One player/.test(dlg().textContent) && /Team threshold/.test(dlg().textContent),
-  );
-
-  // Quantities: the flashbang takes a second one, a smoke refuses a second.
-  const flash = [...dlg().querySelectorAll('.lo-item')].find((i) => /Flashbang/.test(i.textContent));
-  const smoke = [...dlg().querySelectorAll('.lo-item')].find((i) => /Smoke Grenade/.test(i.textContent));
-  click(flash.querySelector('.lo-pick'));
-  await sleep(10);
-  const flash2 = [...dlg().querySelectorAll('.lo-item')].find((i) => /Flashbang/.test(i.textContent));
-  check('a flashbang can be added', flash2.classList.contains('on'));
-  click(flash2.querySelector('.lo-step:last-child')); // +
-  await sleep(10);
-  const flash3 = [...dlg().querySelectorAll('.lo-item')].find((i) => /Flashbang/.test(i.textContent));
-  check(
-    'a second flashbang is allowed (qty 2, the + now disabled)',
-    /2/.test(flash3.querySelector('.lo-qn')?.textContent || '') &&
-      flash3.querySelectorAll('.lo-step')[1].disabled,
-    flash3.textContent.replace(/\s+/g, ' '),
-  );
-  click(flash3.querySelectorAll('.lo-step')[1]); // third is refused
-  await sleep(10);
-  const flash4 = [...dlg().querySelectorAll('.lo-item')].find((i) => /Flashbang/.test(i.textContent));
-  check(
-    'a third flashbang is refused (still 2)',
-    /2/.test(flash4.querySelector('.lo-qn')?.textContent || ''),
-    flash4.querySelector('.lo-qn')?.textContent,
-  );
-  click(smoke.querySelector('.lo-pick'));
-  await sleep(10);
-  const smoke2 = [...dlg().querySelectorAll('.lo-item')].find((i) => /Smoke Grenade/.test(i.textContent));
-  check(
-    'a smoke shows NO stepper (one is the cap)',
-    smoke2.classList.contains('on') && smoke2.querySelectorAll('.lo-step').length === 0,
-  );
-  // The owner's copy fix: two flashbangs is LEGAL, so no max-quantity
-  // error may be on screen (the old draft-shape path reported "At most 1"
-  // for a flashbang — the cap must read 2 here).
-  check(
-    'two flashbangs raise no quantity error (the cap copy says 2, never 1)',
-    !/At most 1 of these/.test(dlg().textContent),
-    dlg().textContent.replace(/\s+/g, ' ').slice(0, 300),
-  );
-  // The four-grenade ceiling is enforced IN the picker: 2 flashes + smoke
-  // + HE = 4, so every unselected grenade tile is disabled (with the
-  // reason as its title) and the flashbang's step-up gives way too.
-  const he = [...dlg().querySelectorAll('.lo-item')].find((i) => /HE Grenade/.test(i.textContent));
-  click(he.querySelector('.lo-pick'));
-  await sleep(10);
-  const itemNamed = (re) =>
-    [...dlg().querySelectorAll('.lo-item')].find((i) => re.test(i.textContent));
-  const decoy = itemNamed(/Decoy/);
-  const molotov = itemNamed(/Molotov/);
-  check(
-    'at four grenades the remaining grenade picks are DISABLED',
-    !!decoy?.querySelector('.lo-pick')?.disabled && !!molotov?.querySelector('.lo-pick')?.disabled,
-    `${decoy?.querySelector('.lo-pick')?.disabled} / ${molotov?.querySelector('.lo-pick')?.disabled}`,
-  );
-  check(
-    'the disabled pick carries the reason',
-    !!decoy && /4 grenade slots/.test(decoy.querySelector('.lo-pick').title),
-    decoy?.querySelector('.lo-pick')?.title,
-  );
-  const flashAt4 = itemNamed(/Flashbang/);
-  check(
-    'the flashbang step-up is inert at the ceiling too',
-    !!flashAt4 && flashAt4.querySelectorAll('.lo-step')[1].disabled,
-    flashAt4 ? String(flashAt4.querySelectorAll('.lo-step')[1].disabled) : 'missing',
-  );
-  check(
-    'no post-hoc grenade-ceiling error is surfaced — the picker never lets it happen',
-    !/One player carries at most/.test(dlg().textContent),
-  );
-  click(decoy.querySelector('.lo-pick'));
-  await sleep(10);
-  check(
-    'a click on a disabled pick adds nothing',
-    !itemNamed(/Decoy/).classList.contains('on'),
-    itemNamed(/Decoy/).textContent.replace(/\s+/g, ' '),
-  );
-  // Drop the flashbang pair, the smoke and the HE again: back to the
-  // stored set.
-  const onItems = () => [...dlg().querySelectorAll('.lo-item.on')];
-  for (const it of onItems().filter((i) => /Flashbang|Smoke|HE Grenade/.test(i.textContent))) {
-    click(it.querySelector('.lo-pick'));
-    await sleep(5);
-  }
-  check(
-    'removing returns the editor to the stored definition only',
-    onItems().length === 1 && /Galil AR/.test(onItems()[0].textContent),
-    onItems().map((i) => i.textContent.replace(/\s+/g, ' ')).join(' | '),
-  );
-
-  // Radio behavior in the mutually exclusive categories: picking a
-  // primary replaces the one already picked, and clicking the picked tile
-  // clears it (an empty slot is legal — that is how a selection is
-  // removed; there is no separate clear affordance).
-  const catItems = (label) =>
-    [...dlg().querySelectorAll('.lo-cat')]
-      .find((c) => c.getAttribute('aria-label') === label)
-      ?.querySelectorAll('.lo-item');
-  const primaryOn = () =>
-    [...(catItems('Primary weapons') ?? [])].filter((i) => i.classList.contains('on'));
-  const akTile = () => [...dlg().querySelectorAll('.lo-item')].find((i) => /AK-47/.test(i.textContent));
-  click(akTile().querySelector('.lo-pick'));
-  await sleep(10);
-  check(
-    'picking AK-47 clears the stored Galil — one primary only',
-    primaryOn().length === 1 && /AK-47/.test(primaryOn()[0].textContent),
-    primaryOn().map((i) => i.textContent.replace(/\s+/g, ' ')).join(' | '),
-  );
-  click(akTile().querySelector('.lo-pick'));
-  await sleep(10);
-  check(
-    'clicking the picked tile deselects it (empty slot is legal)',
-    primaryOn().length === 0,
-    primaryOn().map((i) => i.textContent.replace(/\s+/g, ' ')).join(' | '),
-  );
-
-  // The §9 order block, BOTH directions, on the T side (force 1800,
-  // full 3700 from the fixture). One primary + the armor + a smoke puts
-  // the candidate above the stored Full → blocked.
-  const ak = akTile();
-  const helm = [...dlg().querySelectorAll('.lo-item')].find((i) => /Kevlar \+ Helmet/.test(i.textContent));
-  const smokeTile = [...dlg().querySelectorAll('.lo-item')].find((i) => /Smoke Grenade/.test(i.textContent));
-  click(ak.querySelector('.lo-pick'));
-  click(helm.querySelector('.lo-pick'));
-  click(smokeTile.querySelector('.lo-pick'));
-  await sleep(10);
-  const save1 = btnByText('Accept');
-  check(
-    'raising T Force above T Full blocks Accept and names the side',
-    save1.disabled && /T Force is above T Full/.test(dlg().textContent),
-    dlg().textContent.replace(/\s+/g, ' ').slice(0, 200),
-  );
-  // Reverting: the radio tile clears (no Galil to restore — it was
-  // replaced, not stacked), the armor tile clears, the smoke is removed.
-  click(ak.querySelector('.lo-pick'));
-  click(helm.querySelector('.lo-pick'));
-  click(smokeTile.querySelector('.lo-pick'));
-  await sleep(10);
-  check('back within order, Accept re-arms', !btnByText('Accept').disabled);
-
-  // Cancel discards: nothing is staged, nothing reaches SetAnalysisConfig.
-  const setsBefore = bindings.callCount('SetAnalysisConfig');
-  click(btnByText('Cancel'));
-  await sleep(20);
-  check('Cancel closes the dialog', !dialogOpen());
-  check('Cancel persisted nothing', bindings.callCount('SetAnalysisConfig') === setsBefore, String(bindings.callCount('SetAnalysisConfig')));
-  check(
-    'the card still shows the stored value ($1800)',
-    /\$1800/.test(rulesCard().querySelectorAll('.lo-card')[0].textContent),
-  );
-
-  // ACCEPT stages: the definition lands on its card as Unsaved and
-  // NOTHING reaches the backend — Save rules is the one apply step
-  // (owner brief 2026-12-07).
-  const recomputeBefore = callCount('RecomputeAll');
-  const cardsOf = () => [...rulesCard().querySelectorAll('.lo-card')];
-  click(editBtn(0));
-  await sleep(20);
-  const smoke3 = [...dlg().querySelectorAll('.lo-item')].find((i) => /Smoke Grenade/.test(i.textContent));
-  click(smoke3.querySelector('.lo-pick'));
-  await sleep(10);
-  click(btnByText('Accept'));
-  await sleep(30);
-  check('Accept closed the dialog', !dialogOpen());
-  check(
-    'Accept persisted nothing — no SetAnalysisConfig, no recompute',
-    bindings.callCount('SetAnalysisConfig') === setsBefore &&
-      callCount('RecomputeAll') === recomputeBefore,
-    `sets=${bindings.callCount('SetAnalysisConfig') - setsBefore} recomputes=${callCount('RecomputeAll') - recomputeBefore}`,
-  );
-  check(
-    'the accepted card reads Unsaved, the other three stay Saved',
-    /unsaved/.test(cardsOf()[0].textContent) &&
-      cardsOf()
-        .slice(1)
-        .every((c) => /saved/.test(c.textContent) && !/unsaved/.test(c.textContent)),
-    cardsOf()
-      .map((c) => /unsaved/.test(c.textContent))
-      .join(','),
-  );
-  check(
-    'the accepted item shows on its card immediately',
-    /Smoke Grenade/.test(cardsOf()[0].textContent),
-    cardsOf()[0].textContent.replace(/\s+/g, ' ').slice(0, 200),
-  );
-
-  // A SECOND accept on another card: still zero backend calls.
-  click(editBtn(1));
-  await sleep(20);
-  const smokeCT = [...dlg().querySelectorAll('.lo-item')].find((i) => /Smoke Grenade/.test(i.textContent));
-  click(smokeCT.querySelector('.lo-pick'));
-  await sleep(10);
-  click(btnByText('Accept'));
-  await sleep(30);
-  check(
-    'two accepts still reached the backend zero times',
-    bindings.callCount('SetAnalysisConfig') === setsBefore &&
-      callCount('RecomputeAll') === recomputeBefore,
-    `sets=${bindings.callCount('SetAnalysisConfig') - setsBefore} recomputes=${callCount('RecomputeAll') - recomputeBefore}`,
-  );
-  check(
-    'both accepted cards read Unsaved',
-    /unsaved/.test(cardsOf()[0].textContent) && /unsaved/.test(cardsOf()[1].textContent),
-    cardsOf()
-      .map((c) => (/unsaved/.test(c.textContent) ? 'U' : 'S'))
-      .join(''),
-  );
-
-  // THE commit: Save rules applies BOTH staged definitions in ONE call
-  // and kicks EXACTLY ONE recompute — the batch guard (a batch of N
-  // accepts must never fire N refreshes).
-  click(saveBtn());
-  await sleep(80);
-  const set = bindings.calls.filter((c) => c.method === 'SetAnalysisConfig').at(-1);
-  check(
-    'one commit → exactly one SetAnalysisConfig',
-    bindings.callCount('SetAnalysisConfig') === setsBefore + 1,
-    String(bindings.callCount('SetAnalysisConfig') - setsBefore),
-  );
-  check(
-    'one commit → EXACTLY ONE RecomputeAll for both edits (never one each)',
-    callCount('RecomputeAll') === recomputeBefore + 1,
-    String(callCount('RecomputeAll') - recomputeBefore),
-  );
-  check(
-    'the single call carried both accepted definitions',
-    !!set &&
-      Array.isArray(set.args[0].loadouts?.force?.t) &&
-      set.args[0].loadouts.force.t.some((i) => i.id === 'Smoke Grenade') &&
-      Array.isArray(set.args[0].loadouts?.force?.ct) &&
-      set.args[0].loadouts.force.ct.some((i) => i.id === 'Smoke Grenade'),
-    JSON.stringify(set && set.args[0].loadouts),
-  );
-  check(
-    'every card reads Saved again after the commit',
-    cardsOf().every((c) => /saved/.test(c.textContent) && !/unsaved/.test(c.textContent)),
-    cardsOf()
-      .map((c) => c.textContent.replace(/\s+/g, ' ').slice(0, 40))
-      .join(' | '),
-  );
-  check('Save disarmed after the commit', saveBtn() && saveBtn().disabled);
-
-  // A rejected commit keeps the staged edit and says why — the editor
-  // itself never calls the backend any more, so the rejection lands on
-  // the card, not in the dialog.
-  const goodImpl = setConfigImpl;
-  setConfigImpl = () => Promise.reject(new Error('loadouts: full buy is below force buy'));
-  click(editBtn(0));
-  await sleep(20);
-  const he3 = [...dlg().querySelectorAll('.lo-item')].find((i) => /HE Grenade/.test(i.textContent));
-  click(he3.querySelector('.lo-pick'));
-  await sleep(10);
-  click(btnByText('Accept'));
-  await sleep(30);
-  const rcBefore = callCount('RecomputeAll');
-  click(saveBtn());
-  await sleep(60);
-  check(
-    'a rejected commit shows the reason on the card',
-    body().includes('full buy is below force buy'),
-    body().includes('full buy is below force buy') ? 'shown' : 'missing',
-  );
-  check(
-    'a rejected commit recomputes nothing',
-    callCount('RecomputeAll') === rcBefore,
-    String(callCount('RecomputeAll') - rcBefore),
-  );
-  check(
-    'the staged edit survives the rejection (card still Unsaved)',
-    /unsaved/.test(cardsOf()[0].textContent),
-    cardsOf()[0].textContent.replace(/\s+/g, ' ').slice(0, 120),
-  );
-  setConfigImpl = goodImpl;
-  // Clean up: re-accept the stored definition so nothing stays staged
-  // for the next section's remount.
-  click(editBtn(0));
-  await sleep(20);
-  const heBack = [...dlg().querySelectorAll('.lo-item')].find((i) => /HE Grenade/.test(i.textContent));
-  click(heBack.querySelector('.lo-pick'));
-  await sleep(10);
-  click(btnByText('Accept'));
-  await sleep(30);
-  check(
-    'reverting to the stored definition clears the chip',
-    !/unsaved/.test(cardsOf()[0].textContent) && saveBtn().disabled,
-    cardsOf()[0].textContent.replace(/\s+/g, ' ').slice(0, 120),
-  );
-}
-
-console.log('N2. pricesAvailable false: the cards show the setup note instead of dollar values');
-{
-  // The config read happens on mount, so this re-mounts with the
-  // backend reporting no extracted prices: never a fabricated number.
-  unmount();
-  const wasAvailable = RULES.pricesAvailable;
-  const wasValues = RULES.values;
-  const wasIcons = iconManifestMock;
-  RULES.pricesAvailable = false;
-  RULES.values = null;
-  // Section L2 emptied the manifest's equipment half; the icons the
-  // cards draw are not dollar values, so they stay present here.
-  iconManifestMock = { ...wasIcons, icons: { ...wasIcons.icons, 'Galil AR': '/api/icons/galilar.svg' } };
-  const t2 = document.createElement('div');
-  document.body.appendChild(t2);
-  inst = mount(mod.default, {
-    target: t2,
-    props: { openDocs: () => {} },
-  });
-  await sleep(150);
-  const cards = [...t2.querySelectorAll('.lo-card')];
-  check('N2: the four cards still render without prices', cards.length === 4, String(cards.length));
-  check(
-    'N2: no dollar figure anywhere on the cards',
-    cards.every((c) => !/\$\d/.test(c.textContent)),
-    cards.map((c) => c.textContent.replace(/\s+/g, ' ').slice(0, 60)).join(' || '),
-  );
-  check(
-    'N2: each card carries the run-extraction note instead',
-    cards.every((c) => /Read CS2 data in the CS2 data section/.test(c.textContent)),
-  );
-  check(
-    'N2: the equipment row still shows the loadout (icon or its name — never a price)',
-    cards.every((c) => {
-      const row = c.querySelector('.lo-icons');
-      if (!row) return false;
-      const named = /Galil AR|MP9|AK-47|Kevlar/.test(row.textContent);
-      const pictured = row.querySelectorAll('img').length > 0;
-      return (named || pictured) && !/\$\d/.test(row.textContent);
-    }),
-    cards.map((c) => c.querySelector('.lo-icons')?.textContent.replace(/\s+/g, ' ')).join(' || '),
-  );
-  // The editor opens but its Accept is blocked: an un-priceable loadout
-  // can never be validated, so it is not offered one.
-  click(cards[0].querySelector('.lo-edit'));
-  await sleep(20);
-  const panel = t2.querySelector('.dlg-panel.lo-panel');
-  check('N2: the editor opens with the prices note', !!panel && /need extracted CS2 data/.test(panel.textContent));
-  const save = [...(panel?.querySelectorAll('button') ?? [])].find((b) => b.textContent.includes('Accept'));
-  check('N2: Accept is blocked while prices are unknown', !!save && save.disabled, String(save && save.disabled));
-  check(
-    'N2: the totals read a dash, never a number',
-    !!panel &&
-      [...panel.querySelectorAll('.lo-total .lo-amt')].length === 2 &&
-      [...panel.querySelectorAll('.lo-total .lo-amt')].every((e) => e.textContent.trim() === '—'),
-    panel ? [...panel.querySelectorAll('.lo-total .lo-amt')].map((e) => e.textContent.trim()).join('|') : 'missing',
-  );
-  click([...panel.querySelectorAll('button')].find((b) => b.textContent.includes('Cancel')));
-  await sleep(20);
-  RULES.pricesAvailable = wasAvailable;
-  RULES.values = wasValues;
-  iconManifestMock = wasIcons;
-  unmount();
-  t2.remove();
-  inst = mount(mod.default, {
-    target,
-    props: { openDocs: (s) => (globalThis.__docs = [...(globalThis.__docs || []), s]) },
-  });
-  await sleep(150);
-}
-
-console.log('N2b. stored loadouts shuffled: the cards draw primary, secondary, armor, kit, Zeus, utility (display only)');
-{
-  // The stored order is kept in the config (the dirty check compares it); the cards alone reorder.
-  // Mount with shuffled stored items, then restore the fixture.
-  unmount();
-  const wasLoadouts = RULES.loadouts;
-  RULES.loadouts = {
-    force: {
-      t: [{ id: 'Glock-18', qty: 1 }, { id: 'Kevlar + Helmet', qty: 1 }, { id: 'Galil AR', qty: 1 }],
-      ct: [{ id: 'MP9', qty: 1 }],
-    },
-    full: {
-      t: [{ id: 'Flashbang', qty: 2 }, { id: 'Defuse Kit', qty: 1 }, { id: 'AK-47', qty: 1 }, { id: 'Zeus x27', qty: 1 }],
-      ct: [{ id: 'Defuse Kit', qty: 1 }, { id: 'Flashbang', qty: 2 }, { id: 'Zeus x27', qty: 1 }, { id: 'Kevlar + Helmet', qty: 1 }, { id: 'M4A1', qty: 1 }, { id: 'USP-S', qty: 1 }],
-    },
-  };
-  const t3 = document.createElement('div');
-  document.body.appendChild(t3);
-  inst = mount(mod.default, {
-    target: t3,
-    props: { openDocs: () => {} },
-  });
-  await sleep(150);
-  const cards = [...t3.querySelectorAll('.lo-card')];
-  // Cards read T Force, CT Force, T Full, CT Full.
-  const shown = (c) => [...c.querySelectorAll('.lo-ico')].map((e) => e.getAttribute('title'));
-  const want = {
-    tForce: ['Galil AR', 'Glock-18', 'Kevlar + Helmet'],
-    tFull: ['AK-47', 'Defuse Kit', 'Zeus x27', 'Flashbang'],
-    ctFull: ['M4A1', 'USP-S', 'Kevlar + Helmet', 'Defuse Kit', 'Zeus x27', 'Flashbang'],
-  };
-  check('N2b: four cards render for the shuffled loadouts', cards.length === 4, String(cards.length));
-  check(
-    'N2b: a T card reads primary, secondary, armor first, then the kit, Zeus and grenades',
-    JSON.stringify(shown(cards[0])) === JSON.stringify(want.tForce),
-    JSON.stringify(shown(cards[0])),
-  );
-  check(
-    'N2b: a T full card reads the rifle first, then kit, Zeus and the grenades',
-    JSON.stringify(shown(cards[2])) === JSON.stringify(want.tFull),
-    JSON.stringify(shown(cards[2])),
-  );
-  check(
-    'N2b: a CT full card reads primary, secondary, armor, kit, Zeus, then grenades (no mirror)',
-    JSON.stringify(shown(cards[3])) === JSON.stringify(want.ctFull),
-    JSON.stringify(shown(cards[3])),
-  );
-  check(
-    'N2b: no item dropped and the grenade quantity stays ×2',
-    /×2/.test(cards[3].querySelector('.lo-icons')?.textContent || '') &&
-      shown(cards[2]).length === 4 && shown(cards[3]).length === 6,
-  );
-  // The two-line SPLIT itself (the format the Economy rounds' gear table draws):
-  // line one holds only the guns and armour, line two the kit/Zeus/grenades, and a
-  // line with nothing on it is not drawn — T Force has nothing under its armour, so
-  // it draws ONE line. The CT card is not mirrored (a card is a definition, not a
-  // table half), and an item's icon and its ×N badge ride the same line together.
-  const linesOf = (c) => [...c.querySelectorAll('.lo-icons .gear-line')];
-  const idsIn = (line) => [...line.querySelectorAll('.lo-ico')].map((e) => e.getAttribute('title'));
-  check(
-    'N2b: a loadout draws two lines — guns and armour first, kit/Zeus/grenades under them',
-    JSON.stringify(linesOf(cards[2]).map(idsIn)) ===
-      JSON.stringify([['AK-47'], ['Defuse Kit', 'Zeus x27', 'Flashbang']]),
-    JSON.stringify(linesOf(cards[2]).map(idsIn)),
-  );
-  check(
-    'N2b: a loadout with nothing under the armour draws ONE line (no empty second line)',
-    linesOf(cards[0]).length === 1 &&
-      JSON.stringify(idsIn(linesOf(cards[0])[0])) ===
-        JSON.stringify(['Galil AR', 'Glock-18', 'Kevlar + Helmet']),
-    JSON.stringify(linesOf(cards[0]).map(idsIn)),
-  );
-  check(
-    'N2b: the CT card is not mirrored — both of its lines read primary-first',
-    JSON.stringify(linesOf(cards[3]).map(idsIn)) ===
-      JSON.stringify([['M4A1', 'USP-S', 'Kevlar + Helmet'], ['Defuse Kit', 'Zeus x27', 'Flashbang']]),
-    JSON.stringify(linesOf(cards[3]).map(idsIn)),
-  );
-  check(
-    'N2b: every icon sits in one item with its ×N badge (icon and count never split across lines)',
-    [...t3.querySelectorAll('.lo-icons .lo-ico')].every(
-      (ico) => ico.closest('.gear-item') && ico.closest('.gear-line'),
-    ),
-  );
-  RULES.loadouts = wasLoadouts;
-  unmount();
-  t3.remove();
-}
-
-console.log('N2c. the cards’ gear lines: the two-line layout spelled ONCE, the icons filling their height');
-{
-  // jsdom has no layout, so the rules are the pins (the same source-pin idiom as
-  // the Svelte-source pins above): the loadout line layout must exist in exactly
-  // ONE file for both surfaces that draw it (the Economy gear table and these
-  // cards), and both icon rules size by HEIGHT with width:auto — the shape
-  // WeaponCell and PlayerCard spell — never a forced square that letterboxes a
-  // wide rifle inside its box.
-  const css = {
-    'public/style.css': readFileSync('public/style.css', 'utf8'),
-    'public/style-m3a.css': readFileSync('public/style-m3a.css', 'utf8'),
-    'public/style-m3b.css': readFileSync('public/style-m3b.css', 'utf8'),
-    'src/lib/builtins/econ/EconRounds.svelte': readFileSync(
-      'src/lib/builtins/econ/EconRounds.svelte',
-      'utf8',
-    ),
-  };
-  const ruleBody = (src, sel) => {
-    const i = src.indexOf(sel);
-    if (i < 0) return null;
-    const open = src.indexOf('{', i);
-    if (open < 0) return null;
-    const close = src.indexOf('}', open);
-    return close < 0 ? null : src.slice(open + 1, close);
-  };
-  const holders = Object.keys(css).filter((f) => /\.gear-list\s*\{/.test(css[f]));
-  check(
-    'the two-line layout rule is declared in exactly ONE file — the shared style.css',
-    holders.length === 1 && holders[0] === 'public/style.css',
-    JSON.stringify(holders),
-  );
-  const list = ruleBody(css['public/style.css'], '.gear-list {');
-  const line = ruleBody(css['public/style.css'], '.gear-line {');
-  const item = ruleBody(css['public/style.css'], '.gear-item {');
-  check(
-    'the shared layout is one column of wrapping rows of unbreakable items',
-    /flex-direction:\s*column/.test(list || '') &&
-      /flex-wrap:\s*wrap/.test(line || '') &&
-      /white-space:\s*nowrap/.test(item || ''),
-    `${list} | ${line} | ${item}`,
-  );
-  const m3b = css['public/style-m3b.css'];
-  const ico = ruleBody(m3b, '\n.lo-ico {');
-  check(
-    'a card icon fills its height and keeps its aspect ratio (fixed height, width auto — no forced square)',
-    !!ico && /height:\s*28px/.test(ico) && /width:\s*auto/.test(ico) && !/width:\s*\d/.test(ico),
-    ico ? ico.replace(/\s+/g, ' ').trim() : '.lo-ico rule not found',
-  );
-  const pick = ruleBody(m3b, '.lo-pick .lo-ico {');
-  check(
-    'the loadout picker’s icons take the same treatment (24px tall, width auto)',
-    !!pick && /height:\s*24px/.test(pick) && /width:\s*auto/.test(pick) && !/width:\s*\d/.test(pick),
-    pick ? pick.replace(/\s+/g, ' ').trim() : '.lo-pick .lo-ico rule not found',
-  );
-  const iconsArea = ruleBody(m3b, '\n.lo-icons {');
-  check(
-    'the card’s icons area declares no layout of its own (no second spelling of the line rules)',
-    !!iconsArea && !/display:|flex-wrap:|gap:/.test(iconsArea),
-    iconsArea ? iconsArea.replace(/\s+/g, ' ').trim() : '.lo-icons rule not found',
-  );
-}
-
-console.log('N3. first-run extraction: the loadout cards re-read the prices and catalog with no remount and no Settings button');
-{
-  // Mounted on a fresh install: no extracted prices, empty catalog.
-  unmount();
-  const wasValuesM = RULES.values;
-  const wasAvailableM = RULES.pricesAvailable;
-  RULES.pricesAvailable = false;
-  RULES.values = null;
-  bindings.handlers.GetEquipmentCatalog = () => [];
-  const t3 = document.createElement('div');
-  document.body.appendChild(t3);
-  inst = mount(mod.default, { target: t3, props: { openDocs: () => {} } });
-  await sleep(150);
-  const cardsM = () => [...t3.querySelectorAll('.lo-card')];
-  check(
-    'N3: the first-run mount shows the run-extraction note on every card',
-    cardsM().length === 4 && cardsM().every((c) => /Read CS2 data in the CS2 data section/.test(c.textContent)),
-  );
-  // First-run extraction through the wrapper MapPackPrompt calls (not the
-  // Settings button, whose own copy of the re-read never runs here).
-  RULES.pricesAvailable = wasAvailableM;
-  RULES.values = wasValuesM;
-  bindings.handlers.GetEquipmentCatalog = () => EQUIPMENT;
-  bindings.handlers.ExtractAll = () => ({ steps: [] });
-  const servicesM = await import(fileURL('src/lib/services.js'));
-  await servicesM.extractAll('/cs2');
-  await sleep(150);
-  check(
-    'N3: after first-run extraction the run-extraction note is gone without a remount',
-    cardsM().length === 4 && cardsM().every((c) => !/Read CS2 data in the CS2 data section/.test(c.textContent)),
-    cardsM().map((c) => c.textContent.replace(/\s+/g, ' ').slice(0, 80)).join(' || '),
-  );
-  check(
-    'N3: the cards show dollar values again',
-    cardsM().some((c) => /\$\d/.test(c.textContent)),
-  );
-  // The rule-change flag on the report: a run that moved the analysis
-  // rules (changed equipment prices) kicks exactly ONE background
-  // recompute after it ends; a run that did not kicks none — the same
-  // "exactly once" shape the save chain pins above.
-  const rcBeforeExtract = callCount('RecomputeAll');
-  bindings.handlers.ExtractAll = () => ({ steps: [], rulesChanged: true });
-  await servicesM.extractAll('/cs2');
-  check(
-    'N3: a rules-changing extraction kicks exactly one RecomputeAll',
-    callCount('RecomputeAll') === rcBeforeExtract + 1,
-    String(callCount('RecomputeAll') - rcBeforeExtract),
-  );
-  bindings.handlers.ExtractAll = () => ({ steps: [] });
-  await servicesM.extractAll('/cs2');
-  check(
-    'N3: an extraction with unchanged rules kicks none',
-    callCount('RecomputeAll') === rcBeforeExtract + 1,
-    String(callCount('RecomputeAll') - rcBeforeExtract),
-  );
-  delete bindings.handlers.ExtractAll;
-  unmount();
-  t3.remove();
-  inst = mount(mod.default, {
-    target,
-    props: { openDocs: (s) => (globalThis.__docs = [...(globalThis.__docs || []), s]) },
-  });
-  await sleep(150);
 }
 
 console.log('I2. plugin chip counts read singular for one and plural otherwise (metrics, templates, components)');

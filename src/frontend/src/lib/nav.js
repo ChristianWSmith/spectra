@@ -529,11 +529,14 @@ export const NAV_ACTIONS = [
     hash: '/componentbuilder',
     active: (r) => r.name === 'componentbuilder',
   },
-  // The zone set editor (power-user): per-map zone sets, the origin filter, the canvas and the
-  // height primitives. Single-route action, always enabled (no memory field).
+  // Analysis primitives (power-user): the folder entry hosting the Zones
+  // and Analysis rules sub-tabs (its own top-level route, parsed on its
+  // own name — see router.js). Single-route action, always enabled (no
+  // memory field). The icon is codicon-symbol-misc — a triangle, circle
+  // and square — matching the entry's name (owner request).
   {
-    label: 'Zone sets',
-    icon: 'codicon-location',
+    label: 'Analysis primitives',
+    icon: 'codicon-symbol-misc',
     hash: '/zones',
     active: (r) => r.name === 'zones',
   },
