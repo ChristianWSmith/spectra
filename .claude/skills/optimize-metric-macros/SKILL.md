@@ -1,19 +1,21 @@
 ---
 name: optimize-metric-macros
-description: Rebuild Spectra's built-in metric macro dictionary using the SQL macro optimizer. Runs the optimizer, interprets and names its proposed abstractions, adopts the optimized dictionary, rewrites built-in metrics, and validates exact expanded-SQL equivalence. Use when optimizing, rebuilding, or reorganizing the metric macro catalog.
+description: Rebuild Spectra's built-in metric macro dictionary using the SQL macro optimizer dev tool. Runs the optimizer, judges its proposal against the current catalog, gives its proposed abstractions meaningful names, adopts the dictionary when it beats what ships, rewrites built-in metrics, and validates exact expanded-SQL equivalence. Use when optimizing, rebuilding, or reorganizing the metric macro catalog.
 ---
 
 # Optimize Spectra Metric Macros
 
 ## Objective
 
-Rebuild Spectra's macro dictionary using the development-only SQL macro optimizer.
+Rebuild Spectra's macro dictionary using the development-only SQL macro optimizer (`cmd/macroopt`).
 
 The existing macro catalog has evolved incrementally during development. Its organization reflects historical implementation decisions, not necessarily the best possible abstractions across the entire metric corpus.
 
-The optimizer discovers a better representation algorithmically. Your job is to interpret its output, assign meaningful names, integrate the proposed dictionary, and validate the result.
+The optimizer discovers a better representation algorithmically. Your job is to interpret its output, give the generated abstractions meaningful names, decide whether the proposal beats the catalog that ships today, integrate it when it does, and validate the result.
 
-**The objective is to adopt the optimizer's proposed macro vocabulary as the new canonical dictionary, within reason. This is a rebuild, not an incremental cleanup.**
+**The objective is adopt-if-better: adopt the optimizer's proposed macro vocabulary as the new canonical dictionary when — and because — it beats today's catalog. This is a rebuild, not an incremental cleanup.**
+
+**The reason you are in the loop is naming.** The optimizer emits provisional identifiers that carry no meaning; reading each generated abstraction and giving it a semantic name is the distinctive contribution of this workflow (§4). A provisional identifier in the shipped catalog is a failed run.
 
 Spectra is pre-release. There is no requirement to preserve compatibility with historical macro definitions, names, invocation syntax, or previously persisted metric expressions.
 
@@ -21,15 +23,17 @@ The one non-negotiable correctness requirement is:
 
 **Every built-in metric must produce exactly the same fully expanded SQL before and after the transformation.**
 
+The other non-negotiable is determinism: two optimizer runs over the same corpus and configuration produce byte-identical manifests (no timestamps), which is what makes a pre-change manifest a usable baseline (§2, §7).
+
 ## 1. Understand the implementation
 
 Before making changes, inspect:
 
-- The existing macro catalog and its source of truth.
+- The existing macro catalog and its source of truth. The macro definitions are code in `internal/store`, not text rows: `ExpandMetricMacros` (`internal/store/metric_macros.go`) is the expansion pipeline, and the fragment/seed expanders beside it are the definitions.
 - Built-in metric definitions and registration.
-- The production macro expansion implementation.
-- The optimizer implementation and invocation instructions.
-- The optimizer's output format and manifest.
+- The production macro expansion implementation (`store.ExpandMetricMacros`).
+- The optimizer implementation (`src/cmd/macroopt` + `src/internal/macroopt`) and its invocation (§3).
+- The optimizer's two outputs — the manifest JSON and the human report — and what each carries (§3).
 - Existing tests covering macros and metric rendering.
 
 Understand the actual syntax and behavior of macro definitions, parameter declarations, invocations, and nested expansion.
@@ -44,7 +48,7 @@ The `metrics` table contains:
 
 The schema documents that `ExpandMetricMacros` writes the expanded representation at save time.
 
-Use the actual production metric definitions and rendering pipeline. Do not construct an independent approximation of the metric corpus.
+Use the actual production metric definitions and rendering pipeline. Do not construct an independent approximation of the metric corpus — the optimizer already loads every built-in metric through a private in-memory database and the production expansion pipeline, never your library database.
 
 Do not assume that the schema fully describes the macro implementation. The production code is authoritative.
 
@@ -52,43 +56,56 @@ Do not assume that the schema fully describes the macro implementation. The prod
 
 Before modifying any source files:
 
-1. Enumerate all built-in metrics.
-2. Render each metric through the production macro expansion pipeline.
-3. Capture its fully expanded SQL.
-4. Associate each captured SQL string with a stable metric identifier.
-5. Preserve this baseline throughout the workflow.
+1. Confirm the committed catalog baseline is current: from `src/`, run `go test ./internal/macroopt -run TestTodayCatalogMatchesBaseline`. It pins `src/internal/macroopt/testdata/catalog_baseline.json` — every built-in metric's stored macro-form expression plus every macro definition's text — byte for byte. On a clean tree it passes; a failure means today's catalog is not what the record says, and that must be understood before anything else.
+2. Run the optimizer once (§3) and keep its manifest unchanged. It carries every metric's fully expanded SQL (`metrics[].original`, the production expansion of `metrics[].seedExpr`) and the `representation` snapshot of today's catalog — the two sides of the baseline, captured through the pipeline rather than copied out of a possibly stale database.
+3. Preserve both files throughout the operation.
 
-Use the optimizer's baseline functionality if it provides an appropriate mechanism. Otherwise, capture the baseline independently.
+Do not rely exclusively on `metrics.run_expr`: the corpus loader re-expands each seed expression and fails the run if the stored run form disagrees with a fresh expansion, so the manifest's `metrics[].original` is the expansion the pipeline actually produces.
 
-Do not rely exclusively on `metrics.run_expr` if it might be stale. Verify that the captured baseline represents the current built-in definitions expanded using the current production macro catalog.
-
-The baseline is immutable for the duration of this operation.
+The baseline is immutable for the duration of this operation. When the integration legitimately changes the catalog, re-capture the committed baseline deliberately — `go test ./internal/macroopt -run TestTodayCatalogMatchesBaseline -update` from `src/` — and explain the diff when committing: a change to that file IS a change to what ships (the same golden rule as any committed fixture).
 
 ## 3. Run the optimizer
 
-Run the development-only optimizer using its documented invocation.
+From the repo root:
 
-Start with its default configuration. Do not spend time experimenting with parameters unless the initial results reveal a concrete problem.
+```sh
+make macroopt ARGS='-o /tmp/macroopt/manifest.json -report /tmp/macroopt/report.txt'
+```
 
-Read the complete output, including:
+The `macroopt` recipe in `src/Makefile` is commented READ-ONLY: it proposes, never edits. The equivalent direct invocation is `go run ./cmd/macroopt …` from `src/`.
 
-- Proposed macro definitions.
-- Parameterized macro definitions and argument mappings.
-- Proposed metric expressions.
-- Macro occurrence information.
-- Candidate scoring and compression statistics.
-- Residual repeated fragments.
-- Reconstruction validation results.
+Flags:
+
+- `-o <path>` — manifest JSON output; default `<tmp>/macroopt/manifest.json`, `-` for stdout. A path inside the working tree warns (never fails).
+- `-report <path>` — human report output; default stdout.
+- Tuning knobs: `-min-occ`, `-min-chars`, `-min-fixed-tokens`, `-min-fixed-chars`, `-max-params`, `-penalty`, `-min-net`. Start with the defaults; do not experiment unless a run reveals a concrete problem.
+
+The two outputs are different documents — do not confuse them:
+
+- **The manifest (`-o`, JSON)** is the integration input: each proposed macro with its `definition`, `parameters`, `occurrences`, `estimatedNetSavings` and per-metric usage; each metric's `seedExpr`, `original` and `optimized` with every occurrence located; the run `stats`; the full `residuals` list; the `validation` result; and the `representation` snapshot (both catalogs priced by the same accounting, the savings against today, and the expanded-SQL reference). It is deterministic — identical corpus and configuration produce an identical file, so manifests from two runs can be diffed directly (§7).
+- **The report (`-report`, human)** is for reading: the headline comparison against today's catalog, corpus statistics, the top-15 macros by usage, the top-15 by estimated savings, the residual reasons, `Validation: PASS/FAIL`, and the runtime — the one line that changes from run to run.
+
+Exit codes: `0` success; `1` reconstruction validation failed; `2` the run could not start (bad flag, corpus load, today's-catalog capture, or output write).
+
+**On validation failure the tool still writes both the manifest and the report.** The report lists every failing metric and its reason, the stderr line reads `macroopt: VALIDATION FAILED — N metric(s) do not reconstruct; the proposal is not valid`, and the exit code is 1. An invalid manifest therefore lands on disk: treat it as the record of a failed run, never as an integration input. Stop and investigate; do not integrate an invalid result.
+
+Read the complete output:
+
+- Proposed macro definitions, and parameterized definitions with their argument mappings.
+- Proposed metric expressions and macro occurrence information.
+- Candidate scoring statistics and the headline comparison against today's catalog.
+- Residual repeated fragments and why they were left unabstracted.
+- The reconstruction validation result.
+
+If the report shows `NOTE: a search bound stopped the loop before the corpus was exhausted`, the run hit a search cap (defaults: 200 macros, 100 iterations) and its proposal is truncated rather than exhaustive. Note it; do not tune parameters reflexively.
 
 The optimizer is responsible for discovering the structure. Do not independently recreate its candidate discovery or substitute your own macro dictionary.
 
-If the optimizer fails reconstruction validation, stop and investigate. Do not integrate an invalid result.
-
-The optimizer's proposed dictionary and metric expressions are the primary deliverable of this stage. Treat them as a concrete transformation to adopt, not merely a collection of suggestions.
+The optimizer's proposed dictionary and metric expressions are the primary deliverable of this stage. Treat them as a concrete transformation to adopt when they win, not merely a collection of suggestions.
 
 ## 4. Interpret and name the proposed macros
 
-The optimizer may produce provisional identifiers. Replace these with meaningful names consistent with Spectra's naming conventions.
+**Naming is the point of this stage, not a cleanup step afterward.** Discovery assigns provisional identifiers in extraction order (`opt_001`, `opt_002`, …) — they encode nothing and must never reach the shipped catalog.
 
 For each proposed macro:
 
@@ -101,6 +118,8 @@ For each proposed macro:
 Prefer semantic names over names describing the textual construction of a fragment.
 
 For example, a macro representing a match-scoped predicate should have a name reflecting that purpose, rather than something generic like `match_id_expression_1`.
+
+Precedent: the first integration run (2026-12-10) adopted 49 of the proposed macros under semantic names and rewrote 237 of the 417 built-in statements, leaving no provisional identifier behind.
 
 Do not invent semantic meaning that the occurrences do not support.
 
@@ -134,9 +153,15 @@ Do not reject useful macros simply because they contain `SELECT`, `WHERE`, `JOIN
 
 This is the central purpose of the workflow.
 
-**Replace the historical macro vocabulary with the optimizer's proposed vocabulary as faithfully as practical.**
+**Decision rule: adopt only if the proposal beats today's catalog.** The number is the report's headline — `savings vs today's catalog` — computed by one accounting (`Measure`, `internal/macroopt/cost.go`) applied identically to both catalogs:
 
-The existing macro catalog is historical input, not an architectural constraint.
+- **Positive savings** — the proposal is smaller than what ships. Adopt it, validation permitting.
+- **Negative savings** — the raw proposal costs more than the catalog it would replace. Do not adopt it wholesale. Either reconcile — adopt each macro and each statement change that pays for itself against the catalog as it stands, documenting every deviation — or stop and report. (For context, not a permanent claim: on 2026-12-10 the raw proposal lost, −29.0% against that day's catalog. Re-read the number on every run; never assume either outcome.)
+- The `Reference — fully expanded SQL (NOT a saving)` figure can never move — every metric must reconstruct byte for byte — so it is never evidence for or against adoption.
+
+Never judge the result by the manifest's `stats.compressionRatio` or `stats.savingsBytes`: those compare the proposal's statements against fully expanded SQL, which is the reference, not what ships (§8).
+
+The existing macro catalog is historical input, not an architectural constraint — but neither is the proposal entitled to win. What ships is the yardstick.
 
 You are explicitly authorized to:
 
@@ -159,7 +184,7 @@ Do not let historical naming, organization, or implementation decisions bias the
 
 ### Adoption principle
 
-Aim to reproduce the optimizer's proposed dictionary and metric expressions as faithfully as practical.
+Aim to reproduce the optimizer's proposed dictionary and metric expressions as faithfully as practical — once the decision rule says adopt.
 
 Your contribution is to supply meaningful names and translate provisional output into the application's actual macro representation.
 
@@ -167,6 +192,7 @@ It is not to independently redesign the dictionary.
 
 Deviate from the optimizer's proposal only when there is a concrete reason, such as:
 
+- The proposal does not beat today's catalog and the deviation is what makes it (adopt only the parts that pay for themselves, and say so).
 - A limitation of the existing macro expansion implementation.
 - An ambiguity or correctness problem in a proposed parameterization.
 - A materially better representation that preserves the optimizer's intended abstraction.
@@ -180,7 +206,7 @@ Do not introduce compatibility aliases, preserve unused historical macros, or ot
 
 The optimizer is deliberately heuristic. Do not turn this integration task into an investigation of whether its output is mathematically optimal.
 
-If the proposed representation is coherent, valid, and substantially achieves the intended compression, adopt it.
+If the proposal validates, beats today's catalog, and its abstractions are coherent, adopt it.
 
 Use judgment for obvious problems, not theoretical perfection.
 
@@ -190,13 +216,13 @@ If a proposed abstraction is slightly less elegant than an alternative but still
 
 The resulting catalog should have:
 
-- Meaningful, consistent macro names.
-- The optimized literal and parameterized abstractions.
+- Meaningful, consistent macro names — no provisional identifiers.
+- The adopted literal and parameterized abstractions.
 - No redundant historical definitions.
 - No unnecessary aliases.
 - A coherent organization consistent with the new vocabulary.
 
-The number of macros should remain substantially aligned with the optimizer's proposed dictionary. Do not proliferate additional macros during naming or integration.
+The number of macros should remain substantially aligned with what was adopted from the proposal. Do not proliferate additional macros during naming or integration.
 
 ## 6. Update the application
 
@@ -207,6 +233,7 @@ Once the final dictionary is established:
 3. Remove obsolete definitions.
 4. Update any implementation details necessary to support the optimized parameterized macros.
 5. Update tests that encode obsolete macro names, definitions, or catalog organization.
+6. Re-capture the catalog baseline deliberately (`-update`, §2) and explain its diff.
 
 Do not introduce a second macro catalog, alternate expansion mechanism, or runtime optimizer.
 
@@ -238,9 +265,9 @@ This is the most important stage.
 
 After integrating the new dictionary and updating the built-in metric expressions:
 
-1. Render every built-in metric using the production macro expansion implementation.
-2. Compare its expanded SQL against the captured baseline.
-3. Require exact string equality for every metric.
+1. Re-run the optimizer with the same flags (§3) and require `Validation: PASS` with exit 0. The tool performs this validation itself: each proposed expression, expanded through the production implementation (`store.ExpandMetricMacros`), must equal that metric's original expansion as exact string equality, and any failure fails the run.
+2. Diff the post-change manifest against the pre-change manifest you kept in §2. Every `metrics[].original` must be byte-identical — that field is the production expansion of each built-in, and proving it did not move is the whole point. Because discovery runs over expanded SQL and never reads the catalog, the only expected differences are the stored macro forms (`metrics[].seedExpr`, `corpus.seedExprBytes`) and the `representation` snapshot's today-column and savings figures. Any other difference is a surprise to explain, never to accept.
+3. Run the relevant tests, including the deliberately re-captured catalog baseline.
 
 The requirement is:
 
@@ -271,7 +298,7 @@ Do not validate only metrics that were modified.
 
 Every built-in metric must be checked, including metrics whose expressions appear unchanged.
 
-The final validation should be reproducible and preferably automated as a test or development command.
+The final validation should be reproducible and preferably automated as a test or development command — the optimizer re-run and the catalog baseline test are exactly that.
 
 ## 8. Evaluate the result
 
@@ -280,17 +307,16 @@ Once validation succeeds, evaluate the actual integrated catalog, not just the o
 Report:
 
 - Number of built-in metrics processed.
-- Original number of macros.
-- Final number of macros.
-- Number of macros introduced.
-- Number of historical macros removed.
+- Original number of macros, final number of macros, macros introduced, historical macros removed.
 - Number of parameterized macros.
-- Number of built-in metric expressions updated.
-- Original and final total representation size, if measurable.
-- Compression ratio and absolute savings.
+- Number of built-in metric expressions rewritten.
+- Representation cost of both catalogs and the savings against today's catalog — **the decision number**, and the same accounting the report's headline used.
+- Whether the catalog baseline was re-captured, and what its diff was.
 - Any optimizer-proposed abstractions deliberately rejected.
 - Any meaningful deviations from the proposed dictionary.
 - Any residual repeated fragments worth considering later.
+
+Do not report statement-level compression against fully expanded SQL as an improvement: that figure (the manifest's `stats.compressionRatio` and `stats.savingsBytes`) measures the proposal against the reference, which cannot move, and says nothing about what ships.
 
 Distinguish between the optimizer's proposal and the actual integrated result.
 
@@ -300,19 +326,20 @@ If the final catalog differs substantially from the proposal, explain why.
 
 The task is complete only when:
 
-- The optimizer has run successfully.
-- Its proposed dictionary has been reviewed.
-- Meaningful macro names have been assigned.
-- The optimized vocabulary has been adopted.
+- The optimizer has run successfully (exit 0, `Validation: PASS`).
+- The decision against today's catalog was made from the report's headline and recorded in the summary.
+- Meaningful macro names have been assigned; no provisional identifier remains.
+- The optimized vocabulary has been adopted — wholesale or reconciled, with deviations documented.
 - Historical, obsolete definitions have been removed.
 - Built-in metric expressions have been updated.
 - Parameterized macros work correctly.
-- Every built-in metric passes exact expanded-SQL equivalence validation.
+- Every built-in metric passes exact expanded-SQL equivalence validation (§7).
+- The catalog baseline was re-captured deliberately and its diff explained.
 - Relevant tests pass.
 
-Finish with a concise summary of the changes, validation results, compression improvements, and any outstanding opportunities or limitations.
+Finish with a concise summary of the changes, validation results, savings against today's catalog, and any outstanding opportunities or limitations.
 
-Do not commit changes unless explicitly requested.
+Land the result: being asked to run this skill as part of an integration counts as the request. Commit the verified change on the branch you were asked to work on — the catalog integration, the updated tests and the deliberately re-captured baseline, with that summary as the message — and nothing else. Do not push, open pull requests, or sweep unrelated changes into the commit. If you were not asked to land it, leave the tree uncommitted and report its exact state instead.
 
 ## 10. Temporary development workflow
 
@@ -330,16 +357,16 @@ Once the initial release is ready, this development tooling can be retired.
 
 ## Working principles
 
-**Adopt, don't incrementally preserve.** The optimizer's proposed dictionary is the target. The historical catalog has no entitlement to survive.
+**Adopt when it wins.** The proposal is the target when it beats today's catalog; the historical catalog has no entitlement to survive, but neither is a proposal that costs more than what ships entitled to replace it.
 
-**Correctness over compression.** Never sacrifice exact SQL equivalence to improve the dictionary.
+**Correctness over savings.** Never sacrifice exact SQL equivalence to make the dictionary smaller.
 
-**Meaning over mechanical naming.** Macros should communicate reusable SQL concepts.
+**Meaning over mechanical naming.** A provisional identifier is never an acceptable name in the shipped catalog. Macros should communicate reusable SQL concepts.
 
 **Algorithmic discovery, semantic integration.** Trust the optimizer to find structural opportunities; use judgment to give them human meaning.
 
 **Breaking changes are acceptable.** This is pre-release software. Do not introduce compatibility shims for historical representations.
 
-**Evidence over assumptions.** Inspect actual definitions, expansion behavior, and occurrences before changing anything.
+**Evidence over assumptions.** Inspect actual definitions, expansion behavior, and occurrences before changing anything, and read the savings number on every run instead of assuming the proposal wins or loses.
 
-**Finish the rebuild.** Do not stop after generating a report or making incremental improvements. The deliverable is the integrated, optimized macro dictionary and its updated built-in metrics, with exact equivalence proven.
+**Finish the rebuild.** Do not stop after generating a report or making incremental improvements. The deliverable is the integrated, adopted macro dictionary and its updated built-in metrics, with exact equivalence proven.
