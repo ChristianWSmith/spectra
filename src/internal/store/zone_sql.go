@@ -77,6 +77,35 @@ var zoneCountKinds = map[string]zoneKindSpec{
 	"decoy_det":      {eventKind: models.EventGrenade, weapons: []string{"Decoy Grenade"}, role: "attacker", subject: "e.attacker"},
 }
 
+// ZoneKindPopulation is the exported read of one zone kind's row
+// population — the table above, spelled for the zone-value bindings
+// (package main's zone values read), so a binding's admit rule and the
+// stored seed share ONE kind table instead of a second kind vocabulary.
+// EventKind/Weapons/Role are the seed's own predicates (zoneCountBody);
+// the two empty shapes are presence's, whose population is every zoned
+// linkage of both party roles (zonePresenceCountText — no event-kind and
+// no weapon filter). "kd" is not a member: it composes the kills and
+// deaths reads (zoneKDFoldText) and has no population of its own.
+type ZoneKindPopulation struct {
+	EventKind string   // events.kind the rows come from ("" = every kind)
+	Weapons   []string // the weapons the kind accepts (empty = every weapon)
+	Role      string   // the event_zones role ("" = both party roles)
+}
+
+// ZoneKindPopulationFor returns the population of one zone kind — presence
+// (the no-filter shape) or a zoneCountKinds member. ok is false for any
+// other string, kd included (the caller composes it).
+func ZoneKindPopulationFor(kind string) (ZoneKindPopulation, bool) {
+	if kind == "presence" {
+		return ZoneKindPopulation{}, true
+	}
+	s, ok := zoneCountKinds[kind]
+	if !ok {
+		return ZoneKindPopulation{}, false
+	}
+	return ZoneKindPopulation{EventKind: s.eventKind, Weapons: s.weapons, Role: s.role}, true
+}
+
 // zoneCountText is {{ZONE_COUNT:kind}}'s body: one match's zone count for
 // one heat kind, addressed per player and partitioned by the zone's dim —
 // "<map>|<zone_key>", the owner's ruling: a label alone is not unique
