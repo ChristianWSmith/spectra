@@ -1237,7 +1237,17 @@ const EXPECTED = {
   // section AB, a successful Use reports Saved (the positive half of Z's guard); and
   // section AC, a cleared user-zone label is stored under the zone name the client check
   // already accepted.
-  'zone-sets.dom.mjs': 134,
+  // 134 → 169 (2026-12-11, the save-continuation guards pinned): +35 — section AD, a save
+  // landing after a document switch (another set, then New) writes nothing onto the
+  // switched-to pane (still New, no name, no notice) while the write lands on the source
+  // set, which still holds it on reopen; section AE, a new set takes its stored id across
+  // an edit landing mid-save (the pane reads as the stored row, and the second save
+  // UPDATES it — no duplicate row); section AF, heights seeded AFTER the save response
+  // land on the in-place mirror (Save re-enables, no Saved notice, a second save stores
+  // them); section AG, a rejected save keeps the pane dirty, writes no id, reports the
+  // error, and a second save succeeds; and section AH, a zone-less user set's map move
+  // survives the save (the pane's select keeps the moved map).
+  'zone-sets.dom.mjs': 169,
   // zones-panels: the three Zones panels' coherence rule — a zone-set write landing while
   // a panel is mounted re-reads BOTH the set (labels) and the stored values (cells keyed by
   // the set's zone_key positions), the first delivery and a map change never trigger a
