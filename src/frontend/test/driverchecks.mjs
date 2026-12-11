@@ -1417,7 +1417,20 @@ export const EXPECTED = {
   // across a map-changing set click: no no-radar note in flight, the note after the
   // read settles. Section N gained the fixture-cache invalidation its silent ZONES
   // mutation needs now that every mount reads the first set.
-  'zone-sets.dom.mjs': 283,
+  // 283 → 300 (2026-12-11, pan and zoom in the editor): +17 — section AZ records the
+  // draw's ctx.setTransform (the view is applied at draw time, never as a CSS
+  // transform): the wheel is preventDefault-ed and scales to 1.15 about the cursor
+  // through an off-size getBoundingClientRect (the client → backing mapping must
+  // carry it), repeated wheels clamp at exactly 8× and 1× with a wheel AT a clamp
+  // changing nothing and falling through un-prevented; the middle-button pointerdown
+  // is preventDefault-ed (no autoscroll) and its drag translates the draw by the
+  // rect-mapped delta until pointerup; pan and zoom leave a clean set's Save dimmed;
+  // while an outline is being drawn both wheel and middle-drag still apply and a
+  // corner placed under the view lands at the composed world coordinates; and at
+  // zoom the vertex pick holds its 8-canvas-px reach (a 6 px near-miss leaves the
+  // document clean — the un-divided tolerance would grab it) while a dead-on
+  // left-drag still moves the corner to the composed world coordinates.
+  'zone-sets.dom.mjs': 300,
   // zones-panels: the three Zones panels' coherence rule — a zone-set write landing while
   // a panel is mounted re-reads BOTH the set (labels) and the stored values (cells keyed by
   // the set's zone_key positions), the first delivery and a map change never trigger a
