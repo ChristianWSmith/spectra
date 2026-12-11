@@ -60,7 +60,10 @@
   const tab = $derived(SUBTABS.some((t) => t.id === query?.tab) ? query.tab : DEFAULT_TAB);
   function setTab(id) {
     // Writes the tab back into the route query, keeping ?map/?set (and
-    // every other query key) exactly as they were.
+    // every other query key) exactly as they were. No confirmation here:
+    // the switch HIDES the inactive sub-tab instead of destroying it (see
+    // the panes below), so nothing of either one is lost and there is
+    // nothing to ask about.
     nav(buildHash('/zones', { ...(query || {}), tab: id }));
   }
   // The strip's keyboard: the arrow keys (and Home/End) move between the
@@ -411,12 +414,22 @@
       >
     {/each}
   </div>
-  {#if tab === 'zones'}
+  <!-- Both sub-tabs stay MOUNTED: the switch HIDES the inactive one instead of
+       destroying it. The `{#if}` this replaced was the destroy path the zones
+       audit found (AnalysisPrimitives became the editor's whole lifetime when
+       the IA wave made zones a sub-tab): a sub-tab click killed the editor
+       instance and every unsaved edit in it — a dirty set, a New set's drawn
+       polygons — and switching back remounted a clean pane from the server (or
+       the pick prompt). Keeping both alive is the App.svelte warm-pane shape.
+       The active pane's `display: contents` keeps the layout exactly what the
+       `{#if}` had: the CHILD is the box, never this wrapper. -->
+  <div class="ap-pane" style:display={tab === 'zones' ? 'contents' : 'none'}>
     <!-- The zone set editor as a child: it keeps its own view shell and
          drops only its header (embedded), so the container's header is
          the one h1 on screen. ?map/?set pass straight through. -->
     <ZoneSetEditor {nav} {openDocs} {query} embedded />
-  {:else}
+  </div>
+  <div class="ap-pane" style:display={tab === 'rules' ? 'contents' : 'none'}>
     <section class="panel">
       <h2>{S.analysisrules.analysisRulesHeading}</h2>
       {#if cfgError}
@@ -579,5 +592,5 @@
         </button>
       </div>
     </section>
-  {/if}
+  </div>
 </div>

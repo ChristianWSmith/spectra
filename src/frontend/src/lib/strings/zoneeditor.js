@@ -41,6 +41,13 @@ export const zoneEditor = {
   deleteConfirmTitle: 'Delete zone set?',
   deleteConfirmMessage: 'Delete "{name}"? A map that used it goes back to its extracted set.',
   deleteConfirmLabel: 'Delete',
+  // Replacing the open document with another stored set while it holds unsaved
+  // work asks first: the confirm drops the work and goes, Cancel/Escape/backdrop
+  // keeps everything as it is. New is exempt (its label means "start over"), and
+  // so is leaving the Zones sub-tab (the other sub-tab hides, never destroys).
+  switchConfirmTitle: 'Discard unsaved changes?',
+  switchConfirmMessage: 'Your unsaved changes to this zone set will be lost.',
+  switchConfirmLabel: 'Discard',
   copySet: 'Copy',
   copyAria: 'Copy {name}',
   copyTitle: 'Save a copy of this zone set as your own',

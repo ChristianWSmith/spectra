@@ -9,7 +9,11 @@ import './compile-worker-node.mjs';
 //   F. a plugin set is read-only (no Save) but offers Copy — the copy is how a locked set is edited;
 //   G. first run: an empty list fills when a CS2 extraction finishes (the sets write, no library change);
 //   H. New opens an unsaved set in the panel with the map picker in the header;
-//   I. switching sets with unsaved edits switches at once (no discard confirmation);
+//   I. switching sets with unsaved edits asks first (the owner-ruled reversal of the old
+//      "switches at once" pin): the confirm, Cancel/Escape keeping the edit, the confirm
+//      dropping it, New exempt (it switches immediately, edits or not), a pristine New
+//      set switching without asking, a half-drawn outline asking, a bare Add-zone click
+//      not asking, and the open set's own row never asking;
 //   J. right-click closes a drawn outline (no context menu, no double-click), the hint floats over the radar, Escape cancels it;
 //   K. a game-hull zone's Bottom and Top are prefilled; the first typed end converts it to an
 //      outline; the height section has no clear button and Bottom/Top sit side by side;
@@ -303,6 +307,13 @@ const originBox = (labelText) => {
   return label ? label.querySelector('input') : null;
 };
 const chipsOf = (row) => row.querySelector('.bld-row-sub')?.textContent || '';
+// The shared ConfirmDialog renders into the document (not into the mount root), so its
+// lookups go through document — the builder drivers' shape.
+const cfOpen = () => !!document.querySelector('.cf-actions');
+const cfBtn = (label) => {
+  const bar = document.querySelector('.cf-actions');
+  return bar && [...bar.querySelectorAll('button')].find((b) => b.textContent.trim() === label);
+};
 
 // --- A. mount shape ------------------------------------------------------------
 console.log('A. mount shape');
@@ -358,12 +369,24 @@ check('after save the footer offers Restore default, enabled', !!restoreBtn() &&
 // The edit still has unsaved changes waiting: restoring would drop them.
 await setText(q('.zs-side .zs-field input'), 'Second label');
 check('Restore default is dimmed while the extracted set has unsaved changes', !!restoreBtn() && restoreBtn().disabled);
+// The pending edit is committed so section F starts from a CLEAN pane: a click on
+// another set asks first while the pane holds unsaved work (section I), and F is
+// about the plugin set, not about the prompt.
+const save2 = qa('.bld-actions .btn.primary')[0];
+click(save2);
+await settle(10);
+check('the second edit saves and the pane reads clean', saveCalls.length === 2 && saveCalls[1].id === 3, `saves=${saveCalls.length}`);
 // The lock is the ORIGIN rule, not the zones rule: an extracted set keeps its picker even
 // with no zones (removeZone guards only readOnly, and an extraction can ship zero zones).
+// The zero-zone pane is reached by switching AWAY and back — a click on the set you already
+// have open is a no-op (section I) — and the save above has just invalidated the read cache,
+// so the re-open reads the emptied set rather than the copy it held.
 // Reverting mapEditable to `!readOnly && zones.length === 0` enables the picker here while
 // every other check in this section stays green — this one check is what notices.
 const dustZones = ZONES[3];
 ZONES[3] = [];
+click(rowNamed('Plugged'));
+await settle(10);
 click(rowNamed('Dust Ext'));
 await settle(10);
 check('the map select is disabled on an extracted set with no zones', q('.zs-map-ctl')?.disabled === true, `disabled=${q('.zs-map-ctl')?.disabled}`);
@@ -436,19 +459,136 @@ check('New has no Delete icon', !qa('.bld-actions .codicon-trash').length);
 check('a new set shows Restore default, dimmed (nothing saved to restore)', !!restoreBtn() && restoreBtn().disabled);
 unmounted();
 
-// --- I. switching sets does not ask -------------------------------------------------
-console.log('I. switching with unsaved edits switches at once');
-fixtures();
-await mounted();
-click(rowNamed('Dust Ext'));
-await settle(10);
-await setText(q('.zs-side .zs-field input'), 'Unsaved label');
-click(rowNamed('Plugged'));
-await settle(10);
-check('the switch opens the other set at once, with no discard prompt', !q('[role="alertdialog"]') && q('.zs-head-fields input')?.value === 'Plugged');
-check('the switch drops the unsaved edit (nothing saved)', saveCalls.length === 0, `saves=${saveCalls.length}`);
-check('the switched-to row is the open one', rowNamed('Plugged')?.parentElement.classList.contains('active'));
-unmounted();
+// --- I. switching sets with unsaved edits asks first ---------------------------------
+// Owner ruling (2026-12-11): this section is a DELIBERATE REVERSAL of its earlier form,
+// which pinned the exact opposite — "switching sets with unsaved edits switches at once
+// (no discard confirmation)". The metric/reports/component builders got the same
+// treatment in the same wave: replacing the open document while it holds unsaved work
+// asks first, and only the confirm drops the work. The old checks are gone on purpose —
+// do not "fix" this back to switching at once.
+console.log('I. switching with unsaved edits asks first');
+{
+  const headName = () => q('.zs-head-fields input')?.value;
+  const sideLabel = () => q('.zs-side .zs-field input')?.value;
+  const saveBtn = () => qa('.bld-actions .btn.primary')[0];
+  const newBtn = () => qa('.bld-list button').find((b) => b.textContent.trim().includes(S.zoneEditor.newSet));
+  const drawing = () => !!q('.zs-draw-hint');
+  const addZone = () => qa('.zs-zones button').find((b) => b.textContent.includes(S.zoneEditor.addZone));
+
+  fixtures();
+  await mounted();
+
+  // An unsaved edit, then another set's row: the switch asks first.
+  click(rowNamed('Dust Ext'));
+  await settle(10);
+  await setText(q('.zs-side .zs-field input'), 'Unsaved label');
+  click(rowNamed('Plugged'));
+  await settle(10);
+  check('clicking another set while the pane holds an unsaved edit asks first', cfOpen(), `open=${cfOpen()} head=${headName()}`);
+  check('the prompt names what confirming would lose', document.body.textContent.includes(S.zoneEditor.switchConfirmMessage));
+  check(
+    'nothing switched yet: the edited set is still open with its edit',
+    headName() === 'Dust Ext' && sideLabel() === 'Unsaved label' && rowNamed('Dust Ext')?.parentElement.classList.contains('active'),
+    `head=${headName()} label=${sideLabel()}`,
+  );
+  check('nothing was written', saveCalls.length === 0, `saves=${saveCalls.length}`);
+
+  // Cancel, Escape and a backdrop click are the other way out: stay put, keep everything.
+  click(cfBtn(S.common.confirmDialogCancel));
+  await settle(10);
+  check('Cancel closes the prompt and keeps the same set with its edit', !cfOpen() && headName() === 'Dust Ext' && sideLabel() === 'Unsaved label', `open=${cfOpen()} head=${headName()}`);
+  click(rowNamed('Plugged'));
+  await settle(10);
+  document.querySelector('.dlg-panel')?.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  await settle(10);
+  check('Escape dismisses the prompt and stays on the edited set', !cfOpen() && headName() === 'Dust Ext' && sideLabel() === 'Unsaved label', `open=${cfOpen()} head=${headName()}`);
+  click(rowNamed('Plugged'));
+  await settle(10);
+  click(document.querySelector('.dlg-back'));
+  await settle(10);
+  check('a backdrop click dismisses the prompt and stays too', !cfOpen() && headName() === 'Dust Ext', `open=${cfOpen()} head=${headName()}`);
+
+  // The confirm is the way through: it drops the edit and switches.
+  click(rowNamed('Plugged'));
+  await settle(10);
+  click(cfBtn(S.zoneEditor.switchConfirmLabel));
+  await settle(10);
+  check('the confirm switches to the other set', !cfOpen() && headName() === 'Plugged', `open=${cfOpen()} head=${headName()}`);
+  check('the unsaved edit is gone with it (dropped, never saved)', saveCalls.length === 0 && headName() === 'Plugged', `saves=${saveCalls.length}`);
+  check('the switched-to row is the open one', rowNamed('Plugged')?.parentElement.classList.contains('active'));
+
+  // New is EXEMPT from the confirm (the owner's "exempt New" ruling, 2026-12-11 —
+  // the same rule the builders carry): its label already means "throw this away
+  // and start over", so it switches immediately, unsaved edits or not.
+  click(newBtn());
+  await settle(10);
+  check('New opens the new-set heading', q('.bld-editor h2')?.textContent.trim() === S.zoneEditor.newHeading);
+  check('Save is dimmed on the pristine new set (its name is empty)', !!saveBtn() && saveBtn().disabled, `disabled=${saveBtn()?.disabled}`);
+  // A typed name IS unsaved work for a SET SWITCH: another set's row asks.
+  await setText(q('.zs-head-fields input'), 'Named set');
+  check('Save arms as soon as the new set is named', !!saveBtn() && !saveBtn().disabled, `disabled=${saveBtn()?.disabled}`);
+  click(rowNamed('Mine'));
+  await settle(10);
+  check('a typed name makes the switch to another set ask', cfOpen(), `open=${cfOpen()} head=${headName()}`);
+  click(cfBtn(S.common.confirmDialogCancel));
+  await settle(10);
+  check('Cancel keeps the typed name on the new set', !cfOpen() && q('.zs-head-fields input')?.value === 'Named set', `head=${headName()}`);
+  // ...and New takes that same open edit without asking.
+  click(newBtn());
+  await settle(10);
+  check(
+    'New switches immediately with unsaved edits and shows no dialog',
+    !cfOpen() && q('.bld-editor h2')?.textContent.trim() === S.zoneEditor.newHeading,
+    `open=${cfOpen()} head=${q('.bld-editor h2')?.textContent.trim()}`,
+  );
+  check('the fresh New set starts empty (the typed name went with the old document)', headName() === '', `head=${JSON.stringify(headName())}`);
+  // From that pristine new set another set's row still needs no confirm: a brand-new
+  // set with nothing typed and nothing drawn reads CLEAN (the dirty flag's false
+  // positive — startNew left the saved key empty against a non-empty map, so this
+  // pane read dirty with nothing to lose and the row asked anyway).
+  click(rowNamed('Mine'));
+  await settle(10);
+  check('a pristine New set switches to another set with no prompt at all', !cfOpen() && headName() === 'Mine', `open=${cfOpen()} head=${headName()}`);
+
+  // A bare Add-zone click has thrown nothing away yet: it switches without asking.
+  click(addZone());
+  await settle(4);
+  check('Add zone starts a draft (the draw hint is up, no corner yet)', drawing());
+  click(rowNamed('Plugged'));
+  await settle(10);
+  check('a bare Add-zone click (no corner yet) switches without asking', !cfOpen() && headName() === 'Plugged', `open=${cfOpen()} head=${headName()}`);
+
+  // A half-drawn outline IS unsaved work: its corners exist nowhere else.
+  click(rowNamed('Mine'));
+  await settle(10);
+  click(addZone());
+  await settle(4);
+  const draftCanvas = q('canvas.zs-canvas');
+  draftCanvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: draftCanvas.width, height: draftCanvas.height, right: draftCanvas.width, bottom: draftCanvas.height });
+  draftCanvas.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, clientX: 100, clientY: 100 }));
+  await settle(4);
+  check('the draft holds one corner', drawing());
+  click(rowNamed('Dust Ext'));
+  await settle(10);
+  check('a half-drawn outline makes the switch ask', cfOpen(), `open=${cfOpen()} head=${headName()}`);
+  click(cfBtn(S.common.confirmDialogCancel));
+  await settle(10);
+  check('Cancel keeps the half-drawn outline on the open set', !cfOpen() && headName() === 'Mine' && drawing(), `open=${cfOpen()} head=${headName()} hint=${drawing()}`);
+  click(rowNamed('Dust Ext'));
+  await settle(10);
+  click(cfBtn(S.zoneEditor.switchConfirmLabel));
+  await settle(10);
+  check('the confirm switches and takes the outline with it', !cfOpen() && headName() === 'Dust Ext' && !drawing(), `head=${headName()} hint=${drawing()}`);
+
+  // The open set's own row is a no-op: never a prompt, never a re-adopt.
+  await setText(q('.zs-side .zs-field input'), 'Keep me');
+  click(rowNamed('Dust Ext'));
+  await settle(10);
+  check('clicking the open set never prompts', !cfOpen(), `open=${cfOpen()}`);
+  check('the open set keeps its edit (the click changed nothing)', headName() === 'Dust Ext' && sideLabel() === 'Keep me', `label=${sideLabel()}`);
+  check('Save is armed by that edit (the document flag still gates Save)', !!saveBtn() && !saveBtn().disabled, `disabled=${saveBtn()?.disabled}`);
+  unmounted();
+}
 
 // --- J. right-click closes a drawn outline -------------------------------------------
 console.log('J. right-click closes a drawn outline; the hint floats over the radar');
@@ -1278,7 +1418,14 @@ console.log('AD. a save landing after a document switch writes nothing onto the 
   await null;
   check('the save is in flight (no response yet)', saveCalls.length === 0, `saves=${saveCalls.length}`);
   // Inside the await the pane moves to another document: another set, then New.
+  // The pane holds an unsaved edit (and the save is still in flight), so the switch
+  // asks first — section I owns the prompt's behaviour, this is just the confirm
+  // that lets the switch happen. Once Dust Ext is adopted the pane is clean, so New
+  // follows without asking.
   click(rowNamed('Dust Ext'));
+  await settle(6);
+  check('the switch asks first (the pane holds unsaved work while the save is in flight)', cfOpen(), `open=${cfOpen()} head=${q('.zs-head-fields input')?.value}`);
+  click(cfBtn(S.zoneEditor.switchConfirmLabel));
   await settle(6);
   click(qa('.bld-list button').find((b) => b.textContent.trim().includes(S.zoneEditor.newSet)));
   await settle(6);
