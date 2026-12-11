@@ -4,8 +4,15 @@
 // a canvas (test/zones-panels.dom.mjs asserts the DRAW CALLS instead).
 //
 // What is pinned here:
-//   * the stops are heatramp's own tables — the heatmap's colours, never a
-//     second table (the owner's "the same kinds use the same color scales");
+//   * the stops are heatramp's own tables — but since the owner's 2026-12-11
+//     ruling (the heatmap/zones batch, items 8/9) the zones ride heatramp's
+//     ZONE_STOPS / ZONE_STOPS_CB, NOT HEAT_STOPS: a zone's gradient runs
+//     transparent → red and ends on a solid red, never the white-hot core.
+//     This SUPERSEDES the prior ruling this file used to pin ("the stops are
+//     heatramp's own tables — the same kinds use the same color scales") FOR
+//     ZONES: the heatmap's raster, legend, CSS fallbacks and heatramp.test.js
+//     still pin HEAT_STOPS unchanged — heatramp.test.js staying green is the
+//     proof that table did not move;
 //   * sequential kinds run the heatmap's sqrt curve over the drawn max;
 //   * kd is the RATIO (kills ÷ max(deaths, 1)) split at 1.0, not the
 //     heatmap's signed kills − deaths split at 0 — the ratified divergence;
@@ -14,6 +21,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { zoneScale, zoneT, zoneFill } from './zoneramp.js';
+import { ZONE_STOPS_CB, HEAT_STOPS } from '../heatramp.js';
 
 const rgb = (css) => css.match(/rgba\((\d+), (\d+), (\d+)/).slice(1).map(Number);
 
@@ -51,29 +59,67 @@ test('zoneT: kd is the ratio, split at 1.0', () => {
   assert.equal(zoneT(0.5, 'kd', 0.5), -1);
 });
 
-test('zoneFill paints with the heatmap stops, and nothing at all without a value', () => {
+test('zoneFill paints with the zones ramp — transparent to red, no white end — and nothing without a value', () => {
   // A real 0 is a value: it takes the ramp's worst end (the transparent first
   // stop — the same answer the heatmap's curve gives a zero cell).
   assert.equal(zoneFill(0, 'presence', 10), 'rgba(251, 172, 24, 0)');
-  // Full heat is the kills ramp's white-hot core.
-  assert.equal(zoneFill(10, 'presence', 10), 'rgba(255, 242, 214, 1)');
-  // The colorblind flag takes heatramp's colorblind table for the same role.
-  assert.equal(zoneFill(10, 'presence', 10, true), 'rgba(255, 245, 200, 1)');
+  // Full heat is the zones ramp's SOLID RED core (the owner's 2026-12-11
+  // ruling: alpha → red, never the heatmap's white-hot end).
+  assert.equal(zoneFill(10, 'presence', 10), 'rgba(220, 28, 28, 1)');
+  // …and it is emphatically NOT the heatmap's end stop: HEAT_STOPS did not move.
+  assert.notEqual(zoneFill(10, 'presence', 10), 'rgba(255, 242, 214, 1)');
+  assert.equal(HEAT_STOPS.at(-1).slice(1).join(','), '255,242,214,1', 'heatmap core untouched');
+  // The colorblind flag takes heatramp's colorblind ZONE table for the same role.
+  assert.equal(zoneFill(10, 'presence', 10, true), 'rgba(255, 84, 64, 1)');
   // No stored value paints NOTHING — the label's dash has a canvas twin.
   assert.equal(zoneFill(null, 'presence', 10), null);
   assert.equal(zoneFill(NaN, 'presence', 10), null);
   assert.equal(zoneFill(5, 'presence', null), null);
 });
 
-test('zoneFill: below the 1.0 split the deaths ramp, above it the kills ramp', () => {
+test('ZONE_STOPS_CB follows heatramp\'s colorblind discipline: lightness rises monotonically over both backgrounds', () => {
+  // The same check heatramp.test.js runs over HEAT_STOPS_CB: composited over
+  // the dark stage and the tan map, each stop must be lighter than the one
+  // before it, so the ramp reads without hue. The zero stop starts
+  // transparent and the last stop is opaque red.
+  const relLum = (r, g, b) => {
+    const lin = (c) => {
+      const v = c / 255;
+      return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+    };
+    return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  };
+  const compositeOver = ([, r, g, b, a], [br, bg, bb]) => [
+    r * a + br * (1 - a),
+    g * a + bg * (1 - a),
+    b * a + bb * (1 - a),
+  ];
+  assert.equal(ZONE_STOPS_CB[0][4], 0, 'the zero stop is transparent');
+  assert.equal(ZONE_STOPS_CB.at(-1)[4], 1, 'the last stop is opaque');
+  const last = ZONE_STOPS_CB.at(-1);
+  assert.ok(last[1] > last[3] * 3, `the end stop rgb(${last[1]},${last[2]},${last[3]}) reads red`);
+  for (const bg of [
+    [0x0a, 0x0d, 0x12],
+    [0x8e, 0x7c, 0x5c],
+  ]) {
+    const lum = ZONE_STOPS_CB.map((s) => relLum(...compositeOver(s, bg)));
+    for (let i = 1; i < lum.length; i++) {
+      assert.ok(lum[i] > lum[i - 1], `lightness rises at stop ${i} over bg ${bg.join(',')}`);
+    }
+  }
+});
+
+test('zoneFill: below the 1.0 split the deaths ramp, above it the zones ramp', () => {
   const scale = zoneScale([0.5, 4], 'kd');
   const below = rgb(zoneFill(0.5, 'kd', scale));
   const above = rgb(zoneFill(4, 'kd', scale));
   // DEATH_STOPS is blue at every stop (its r and g never rise), so the deaths
   // side reads blue however far below the split the zone sits.
   assert.ok(below[2] > below[0], JSON.stringify(below));
-  // The kills side rides amber → red → white-hot: the red channel is up.
+  // The zones side rides amber → red → solid red: the red channel is up and
+  // the end stop carries no white (b never approaches r).
   assert.ok(above[0] > 150, JSON.stringify(above));
+  assert.ok(above[0] > above[2] * 3, JSON.stringify(above));
   // Exactly on the split the curve lands on zero — the transparent stop.
   assert.equal(zoneFill(1, 'kd', scale), 'rgba(251, 172, 24, 0)');
 });
