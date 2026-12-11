@@ -66,6 +66,17 @@ func (s *Store) gateValueRead(req ValueReadRequest) error {
 	return s.gate(req)
 }
 
+// readyMatchCond is THE spelling of "only ready matches count" in SQL text:
+// the predicate a pooled read puts on the matches it pools over, so every
+// pool agrees with map_matches / map_rounds and with the compute pool (which
+// enumerates ready matches only: ReadyMatchIDs, ReadyMatchIDsForPlayer,
+// ReadyMatchIDsForMap, IsReadyMatch below). A match that leaves the ready
+// pool keeps its extracted rows (a failed reprocess deletes nothing), so a
+// pool without this predicate would count rows the rest of the system excludes.
+// Write it through this constant — never as a literal at a call site; the
+// seed macro {{READY_COND:alias}} is its schema.sql spelling (seed_macros.go).
+const readyMatchCond = "status = 'ready'"
+
 // IsReadyMatch reports whether a match is ready (its facts are extracted).
 // The read gate computes match units only for ready matches, as the sweep does.
 func (s *Store) IsReadyMatch(matchID int64) (bool, error) {

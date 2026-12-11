@@ -119,6 +119,7 @@ func expandSetMacros(seed string) string {
 //	  {{TOP_PER_MATCH:col}}        head of a match's top subject ranked by col
 //	  {{TOP_PER_MATCH_CLOSE}}      tail of that top-per-match statement
 //	  {{LIVE_EVENT:alias:kind}}    a live (non-post-match) event of one kind
+//	  {{READY_COND:alias}}          the ready-match predicate on a pooled statement's match row
 //	  {{FOLD_PIVOT:x}}             per-player pivot of one fold column
 //	  {{ROUND_FOLD_PIVOT:x}}       per-round pivot of one fold column
 //	  {{SUBJECT_RATIO:num:den}}    per-subject ratio of two stored metrics
@@ -147,6 +148,7 @@ var (
 	subjectRatioMacro = regexp.MustCompile(`\{\{SUBJECT_RATIO:(\w+):(\w+)\}\}`)
 	rollupHumanClose  = regexp.MustCompile(`\{\{ROLLUP_HUMAN_CLOSE:([\w.:]+)\}\}`)
 	liveEventMacro    = regexp.MustCompile(`\{\{LIVE_EVENT:(\w+):(\w+)\}\}`)
+	readyCondMacro    = regexp.MustCompile(`\{\{READY_COND:(\w+)\}\}`)
 	fakeKillMacro     = regexp.MustCompile(`\{\{FAKE_KILL\}\}`)
 	topPerMatchMacro  = regexp.MustCompile(`\{\{TOP_PER_MATCH:(\w+)\}\}`)
 	topPerMatchClose  = regexp.MustCompile(`\{\{TOP_PER_MATCH_CLOSE\}\}`)
@@ -175,8 +177,11 @@ const teamFreeText = "NOT (COALESCE(a_side, '''') <> '''' AND a_side = v_side)"
 
 // profileWindowMineText is the mine CTE of the profile window: the player's matches under the
 // window's map and side filters, ranked newest first. It is the text the profile delta rows
-// state (rows whose CTE is written on one line, with the entry columns).
-const profileWindowMineText = `mine AS ( SELECT ps.match_id AS match_id, ps.won AS won, ps.entry_kills AS entry_kills, ps.entry_deaths AS entry_deaths, ROW_NUMBER() OVER ( ORDER BY (m.patch_version = 0) DESC, m.patch_version DESC, m.extracted_at DESC, m.id DESC ) AS rn FROM player_stats ps JOIN matches m ON m.id = ps.match_id WHERE ps.steam_id = :steam_id AND (:map = ''all'' OR m.map = :map) AND (:side = ''all'' OR ps.side = :side) )`
+// state (rows whose CTE is written on one line, with the entry columns). Only ready matches
+// count (readyMatchCond), so the window, its baseline and their deltas pool exactly the
+// matches map_matches counts — a match that left the ready pool disappears from them until it
+// finishes. It is written for a seed's own quoting context, hence sqlLiteral.
+var profileWindowMineText = "mine AS ( SELECT ps.match_id AS match_id, ps.won AS won, ps.entry_kills AS entry_kills, ps.entry_deaths AS entry_deaths, ROW_NUMBER() OVER ( ORDER BY (m.patch_version = 0) DESC, m.patch_version DESC, m.extracted_at DESC, m.id DESC ) AS rn FROM player_stats ps JOIN matches m ON m.id = ps.match_id WHERE ps.steam_id = :steam_id AND " + sqlLiteral(readyMatchCond) + " AND (:map = ''all'' OR m.map = :map) AND (:side = ''all'' OR ps.side = :side) )"
 
 // tradeOppsJoinText is the player's trade-opportunity row, joined to its player-stats row.
 const tradeOppsJoinText = "LEFT JOIN match_trade_opps mto ON mto.match_id = ps.match_id AND mto.steam_id = ps.steam_id"
@@ -206,6 +211,12 @@ func teamRoundUtilText(agg string) string {
 func expandRowMacros(seed string) string {
 	seed = strings.ReplaceAll(seed, "{{TEAM_FREE}}", teamFreeText)
 	seed = strings.ReplaceAll(seed, "{{PROFILE_WINDOW_MINE}}", profileWindowMineText)
+	// {{READY_COND:alias}} is readyMatchCond written for a seed's own quoting
+	// context: this pass' output is un-doubled once with the statement's own
+	// text, so the predicate's quotes go in doubled (sqlLiteral).
+	seed = expandMacro(seed, readyCondMacro, func(g []string) string {
+		return g[1] + "." + sqlLiteral(readyMatchCond)
+	})
 	seed = strings.ReplaceAll(seed, "{{PROFILE_WINDOW_SET}}", profileWindowSetText)
 	seed = strings.ReplaceAll(seed, "{{PROFILE_BASELINE_SET}}", profileBaselineSetText)
 	seed = strings.ReplaceAll(seed, "{{PROFILE_WINDOW_LIMIT}}", profileWindowLimitText)

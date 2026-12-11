@@ -127,6 +127,11 @@ func seedTradeRule(t *testing.T) (*store.Store, int64) {
 	if err := st.SaveExtracted(id, tradeRuleFixture()); err != nil {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
+	// The pooled share reads this match's rows only while it is ready (only
+	// ready matches count), the way an import leaves it.
+	if err := st.SetMatchStatus(id, models.StatusReady, ""); err != nil {
+		t.Fatalf("SetMatchStatus: %v", err)
+	}
 	return st, id
 }
 

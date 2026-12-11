@@ -70,6 +70,12 @@ func TestRawRunRecordsCoverTheirUnits(t *testing.T) {
 	if c := coverageOf(t, s, m.ID, live); !c.Behind {
 		t.Fatalf("never run on a ready library = %+v, want behind", c)
 	}
+	// The status flip moved the library (only ready matches count), so the
+	// metric's version moved with it: run at the version it now has.
+	m, err = s.GetMetricByName("lib_raw")
+	if err != nil {
+		t.Fatalf("GetMetricByName: %v", err)
+	}
 	if err := s.ReplaceRawMetricValues(m.ID, m.Version, live, RawScope{}, nil); err != nil {
 		t.Fatalf("ReplaceRawMetricValues: %v", err)
 	}
