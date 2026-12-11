@@ -508,23 +508,40 @@ type RawMetricRow struct {
 
 // UnitStamp is what a compute observed about the unit it was about to
 // compute, taken just before its statement runs: the unit's stored run
-// record (its mark state) and, for a map or career unit, the pool of ready
-// matches its upstream units are enumerated from. RunRaw re-reads both right
-// before it stores and skips the store when either moved — the statement runs
-// on the read-only connection, so a write that marks the unit behind commits
-// freely while it runs, and storing over that mark would leave a value that
-// reads fresh while missing the write.
+// record (its mark state), the metric's mark-axis counter, and, for a map or
+// career unit, the pool of ready matches its upstream units are enumerated
+// from. The store re-reads all three inside its OWN transaction and skips
+// the store when any of them moved — the statement runs on the read-only
+// connection, so a write that marks the unit behind commits freely while it
+// runs, and storing over that mark would leave a value that reads fresh
+// while missing the write. Reading inside the store's transaction is what
+// makes the check airtight: a mark that commits before the store opens is
+// seen there, and one that arrives later waits for the store's commit and
+// then zeroes the fresh rows (the single writer serializes them), so no mark
+// can slip between the check and the store.
 //
-// The mark read cannot see a mark that lands on a unit with no run record to
-// stamp (a first-ever compute): the mark updates nothing, so nothing could
-// tell the two apart. The pool read covers the case that matters most for a
-// map or career unit — a match that became ready after the pool was
-// enumerated contributes no rows to the result, and its ready-flip mark on
-// an already-behind unit leaves no trace either.
+// The run record alone cannot show every mark: a mark on a unit with no run
+// record (a first-ever compute) updates nothing, and a mark on an already
+// zeroed record leaves it at zero. The mark axis (metric_mark_seq) carries
+// exactly those — every unit-level mark bumps the metric's counter whether
+// or not the unit has a row to zero — so a counter that moved aborts the
+// store like a moved run record. Whole-metric version bumps deliberately do
+// not touch the counter: the store stamps the plan's pre-bump version read
+// when the read started, so the stored row fails the fresh test and reads
+// behind on its own (a wasted compute, never a stale serve).
+//
+// The pool read covers the case that matters most for a map or career unit —
+// a match that became ready after the pool was enumerated contributes no
+// rows to the result, and its ready-flip mark on an already-behind unit
+// leaves no trace either.
 type UnitStamp struct {
 	// RunVersion is the unit's stored metric_runs.metric_version, or -1
 	// when the unit has no run record yet.
 	RunVersion int
+	// MarkSeq is the metric's mark-axis counter when the stamp was taken,
+	// 0 when no write has reached the metric's units yet. It moves for
+	// marks the run record cannot show (see the type's doc).
+	MarkSeq int
 	// Pooled reports whether Pool was taken; Pool is nil when it was not.
 	Pooled bool
 	// Pool is the unit's ready-match pool, ascending.
@@ -550,7 +567,10 @@ func (s *Store) StampUnit(metricID int64, scope RawScope) (UnitStamp, error) {
 	default:
 		stamp.RunVersion = int(v.Int64)
 	}
-	pool, pooled, err := unitPool(s, scope)
+	if stamp.MarkSeq, err = markSeq(s.db, metricID); err != nil {
+		return UnitStamp{}, err
+	}
+	pool, pooled, err := unitPool(s.db, scope)
 	if err != nil {
 		return UnitStamp{}, err
 	}
@@ -558,13 +578,16 @@ func (s *Store) StampUnit(metricID int64, scope RawScope) (UnitStamp, error) {
 	return stamp, nil
 }
 
-// UnitMoved reports whether a unit's stamp moved since it was taken: a write
-// stamped the unit's run record behind or removed it, or the unit's
-// ready-match pool changed. Either way the compute that took the stamp is
-// holding a result the write has already invalidated.
-func (s *Store) UnitMoved(metricID int64, scope RawScope, stamp UnitStamp) (bool, error) {
+// unitMoved reports whether a unit's stamp has moved since it was taken: a
+// write stamped the unit's run record behind or removed it, the metric's
+// mark axis moved, or the unit's ready-match pool changed. Either way the
+// compute that took the stamp is holding a result the write has already
+// invalidated. It reads on q — the write handle or the store's own
+// transaction — so the caller decides how close to the store the check
+// sits.
+func unitMoved(q rowQuerier, metricID int64, scope RawScope, stamp UnitStamp) (bool, error) {
 	var v sql.NullInt64
-	err := s.db.QueryRow(
+	err := q.QueryRow(
 		`SELECT metric_version FROM metric_runs WHERE metric_id = ? AND match_id = ? AND scope_steam_id = ? AND scope_round = ?
 		 AND scope_window = ? AND scope_map = ? AND scope_side = ? AND scope_baseline = ?`,
 		append([]any{metricID, scope.MatchID}, scopeUnitArgs(scope)...)...,
@@ -581,8 +604,15 @@ func (s *Store) UnitMoved(metricID int64, scope RawScope, stamp UnitStamp) (bool
 			return true, nil
 		}
 	}
+	seq, err := markSeq(q, metricID)
+	if err != nil {
+		return false, err
+	}
+	if seq != stamp.MarkSeq {
+		return true, nil // a write reached this metric's units during the run
+	}
 	if stamp.Pooled {
-		pool, _, err := unitPool(s, scope)
+		pool, _, err := unitPool(q, scope)
 		if err != nil {
 			return false, err
 		}
@@ -593,6 +623,19 @@ func (s *Store) UnitMoved(metricID int64, scope RawScope, stamp UnitStamp) (bool
 	return false, nil
 }
 
+// markSeq reads a metric's mark-axis counter: how many unit-level writes
+// have reached it. A metric no write has ever reached reads 0.
+func markSeq(q rowQuerier, metricID int64) (int, error) {
+	var seq int
+	if err := q.QueryRow(`SELECT seq FROM metric_mark_seq WHERE metric_id = ?`, metricID).Scan(&seq); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return 0, nil
+		}
+		return 0, fmt.Errorf("couldn't read the metric's mark axis: %w", err)
+	}
+	return seq, nil
+}
+
 // unitPool is the ready-match pool a compute of this scope enumerates when
 // it gathers its upstream units (the read gate's upstreamUnits), in the same
 // precedence: a player unit pools that player's ready matches, a map unit
@@ -600,15 +643,15 @@ func (s *Store) UnitMoved(metricID int64, scope RawScope, stamp UnitStamp) (bool
 // shaped differently takes a pool it did not enumerate — the conservative
 // direction: an extra abort costs one recompute, a missed one costs a stale
 // value.
-func unitPool(s *Store, scope RawScope) ([]int64, bool, error) {
+func unitPool(q rowQuerier, scope RawScope) ([]int64, bool, error) {
 	switch {
 	case scope.SteamID != "":
-		ids, err := s.ReadyMatchIDsForPlayer(scope.SteamID)
+		ids, err := readyMatchIDsForPlayer(q, scope.SteamID)
 		return ids, true, err
 	case scope.Round > 0, scope.MatchID > 0:
 		return nil, false, nil
 	case scope.Map != "":
-		ids, err := s.ReadyMatchIDsForMap(scope.Map)
+		ids, err := readyMatchIDsForMap(q, scope.Map)
 		return ids, true, err
 	}
 	return nil, false, nil
@@ -618,13 +661,49 @@ func unitPool(s *Store, scope RawScope) ([]int64, bool, error) {
 // carrying the run's own scope tags and nothing else: a :match_id run for
 // match 5 leaves match 6's rows alone, and the unbound run replaces the
 // whole unbound result. One transaction, so a failure keeps the previous
-// rows (the caller clears them when the metric as a whole fails).
+// rows (the caller clears them when the metric as a whole fails). It takes
+// no stamp, so it stores unconditionally — the read gate's path is
+// ReplaceRawMetricValuesIfUnmoved.
 func (s *Store) ReplaceRawMetricValues(metricID int64, metricVersion, ruleVersion int, scope RawScope, rows []RawMetricRow) error {
+	return s.replaceRawMetricValues(metricID, metricVersion, ruleVersion, scope, rows, nil)
+}
+
+// ReplaceRawMetricValuesIfUnmoved stores one raw run's result exactly like
+// ReplaceRawMetricValues, but only while the stamp taken before the
+// statement ran has not moved — and it re-reads the stamp INSIDE this
+// store's own transaction, so check and store are one critical section: a
+// mark that committed before the transaction opened is seen here, and a mark
+// arriving later waits for this commit and then zeroes the fresh rows. A
+// moved stamp stores nothing and returns nil: nothing is written, the unit
+// stays behind, and its next read recomputes it against the write (no retry,
+// no error).
+func (s *Store) ReplaceRawMetricValuesIfUnmoved(metricID int64, metricVersion, ruleVersion int, scope RawScope, rows []RawMetricRow, stamp UnitStamp) error {
+	return s.replaceRawMetricValues(metricID, metricVersion, ruleVersion, scope, rows, &stamp)
+}
+
+// replaceRawMetricValues is the one body both entries share; a nil stamp
+// skips the moved check.
+func (s *Store) replaceRawMetricValues(metricID int64, metricVersion, ruleVersion int, scope RawScope, rows []RawMetricRow, stamp *UnitStamp) error {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return fmt.Errorf("couldn't save the metric values: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	if stamp != nil {
+		moved, err := unitMoved(tx, metricID, scope, *stamp)
+		if err != nil {
+			return err
+		}
+		if moved {
+			// A write landed while the statement ran: it marked this unit
+			// behind (or joined a match to the pool this result was
+			// computed from), and storing now would overwrite that mark
+			// with a value computed from the older data. Nothing is
+			// stored — the deferred rollback closes the transaction — and
+			// the unit reads behind for its next read.
+			return nil
+		}
+	}
 	unit := scopeUnitArgs(scope)
 	if _, err := tx.Exec(
 		`DELETE FROM metric_values WHERE metric_id = ? AND match_id = ? AND scope_steam_id = ? AND scope_round = ?

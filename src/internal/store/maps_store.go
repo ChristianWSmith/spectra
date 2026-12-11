@@ -47,10 +47,16 @@ func (s *Store) ReadyMatchMaps() ([]ReadyMatchMap, error) {
 // maps have a match set, and a workshop path such as "workshop/<id>/de_x" is
 // a different map name, not a copy of de_x. An unknown map is also empty.
 func (s *Store) ReadyMatchIDsForMap(mapID string) ([]int64, error) {
+	return readyMatchIDsForMap(s.db, mapID)
+}
+
+// readyMatchIDsForMap is ReadyMatchIDsForMap on any read surface, so the
+// stamp's pool check can run inside the store's transaction.
+func readyMatchIDsForMap(q rowQuerier, mapID string) ([]int64, error) {
 	if !mappack.IsMapName(mapID) {
 		return nil, nil
 	}
-	rows, err := s.db.Query(`SELECT id FROM matches WHERE status = 'ready' AND map = ? ORDER BY id`, mapID)
+	rows, err := q.Query(`SELECT id FROM matches WHERE status = 'ready' AND map = ? ORDER BY id`, mapID)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't list the matches of %s: %w", mapID, err)
 	}

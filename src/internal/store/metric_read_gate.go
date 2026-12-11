@@ -79,7 +79,13 @@ func (s *Store) IsReadyMatch(matchID int64) (bool, error) {
 // ReadyMatchIDsForPlayer lists the ready matches a human player appears in,
 // ascending. A bot id yields none.
 func (s *Store) ReadyMatchIDsForPlayer(steamID string) ([]int64, error) {
-	rows, err := s.db.Query(`SELECT DISTINCT p.match_id FROM players p
+	return readyMatchIDsForPlayer(s.db, steamID)
+}
+
+// readyMatchIDsForPlayer is ReadyMatchIDsForPlayer on any read surface, so
+// the stamp's pool check can run inside the store's transaction.
+func readyMatchIDsForPlayer(q rowQuerier, steamID string) ([]int64, error) {
+	rows, err := q.Query(`SELECT DISTINCT p.match_id FROM players p
 		JOIN matches m ON m.id = p.match_id
 		WHERE p.steam_id = ? AND p.is_bot = 0 AND m.status = 'ready'
 		ORDER BY p.match_id`, steamID)

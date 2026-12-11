@@ -687,6 +687,28 @@ CREATE TABLE IF NOT EXISTS metric_runs (
 	PRIMARY KEY (metric_id, match_id, scope_steam_id, scope_round, scope_window, scope_map, scope_side, scope_baseline)
 );
 
+-- The mark axis: one row per metric counting the writes that reached its
+-- units. Every unit-level mark bumps it in the mark's own transaction —
+-- including a mark whose UPDATE on metric_runs/metric_values matched no row
+-- (a first-ever compute has no run record to zero, and an already-marked
+-- record is zeroed again), which is exactly the case the run record alone
+-- cannot show. A compute takes the counter with its UnitStamp before the
+-- statement runs and re-reads it INSIDE the store's transaction; a counter
+-- that moved means a write committed in the read→store window, so the store
+-- is skipped and the unit stays behind for its next read. Whole-metric
+-- version bumps deliberately do NOT touch this counter: metrics.version
+-- already carries them (the stored row fails the fresh test and reads
+-- behind — see UnitStamp). Keyed by metric only: a mark names the metrics
+-- it reaches, so the counter moves for exactly those and an unrelated
+-- metric's in-flight store is never touched.
+-- Reached by every Open (CREATE only, pre-release wipe rule not needed for
+-- a new table); a metric's row leaves with it (ON DELETE CASCADE).
+CREATE TABLE IF NOT EXISTS metric_mark_seq (
+	metric_id INTEGER NOT NULL REFERENCES metrics(id) ON DELETE CASCADE,
+	seq       INTEGER NOT NULL DEFAULT 0,
+	PRIMARY KEY (metric_id)
+);
+
 -- Metric→metric dependencies (owner ruling 6): extracted from expr at save
 -- (the metric('name') ref) and stored by the referenced metric's UNIQUE
 -- name — the name IS the expression's identity; ids churn on plugin replace

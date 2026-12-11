@@ -54,6 +54,7 @@ func TestMetricReadableSettledList(t *testing.T) {
 		"event_zones", "zone_sets", "zone_set_zones", "zone_set_overrides",
 		"zone_set_override_zones", "map_zone_selection"}
 	denied := []string{"sqlite_master", "sqlite_schema", "sqlite_sequence", "metric_values",
+		"metric_mark_seq",
 		"jobs", "query_history", "saved_queries",
 		"saved_filters", "report_templates", "plugins", "analysis_config", "layout_placements",
 		"metrics", "metric_deps", "warnings", "player_career", "match_trade_forced_opps", "no_such_table",
