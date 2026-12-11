@@ -1,5 +1,4 @@
 import './compile-worker-node.mjs';
-import { aliasHelpers } from './helpers-alias.mjs';
 import { copyClosure, fillServiceStub } from './copy-closure.mjs';
 // jsdom driver for the three Zones panels (match-zones, profile-zones, map-zones), mounted
 // side by side with scripted services (no Wails backend). It pins the panels' coherence rule:
