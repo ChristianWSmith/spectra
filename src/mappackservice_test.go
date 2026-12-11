@@ -211,3 +211,47 @@ func TestSkipFirstRunPromptLeavesGateUnchanged(t *testing.T) {
 		t.Errorf("the flag changed more than SkipFirstRunPrompt:\nplain   %+v\nskipped %+v", plain, skipped)
 	}
 }
+
+// TestExtractionAnnouncesZoneSetsOnlyOnAnAppliedRun pins the extraction's zone-set
+// announcement gate (zoneAnnounceAfterExtraction, called by extractAll once
+// runCS2Extraction has returned — so the emit is post-commit): a run that APPLIED its
+// payload announces the rewrite, and every failure shape — a failed step, a promote
+// error, a db error — announces nothing, because a run that wrote nothing must not
+// claim a zone-set change.
+func TestExtractionAnnouncesZoneSetsOnlyOnAnAppliedRun(t *testing.T) {
+	applied := extractReport{Steps: []extractStep{{Name: "map packs", Count: 2}}}
+	if !zoneAnnounceAfterExtraction(applied) {
+		t.Error("an applied run does not announce — the frontend would keep serving the pre-run zone sets")
+	}
+	cases := []struct {
+		name string
+		rep  extractReport
+	}{
+		{"failed step", extractReport{Steps: []extractStep{{Name: "map packs", Errors: []string{cs2NotFound}}}}},
+		{"promote error", extractReport{Steps: []extractStep{{Name: "map packs"}}, PromoteError: "staging failed"}},
+		{"db error", extractReport{Steps: []extractStep{{Name: "map packs"}}, DBError: "apply failed"}},
+	}
+	for _, c := range cases {
+		if zoneAnnounceAfterExtraction(c.rep) {
+			t.Errorf("%s: announces — a run that wrote nothing must not claim a zone-set change", c.name)
+		}
+	}
+}
+
+// TestFailedExtractionAnnouncesNothing runs the real extractAll wiring with the zoneEmit
+// seam standing in for the app handle: with no CS2 install every step fails, the run
+// applies nothing, and the announcement never fires (the gate above decides; this pins
+// that extractAll actually consults it).
+func TestFailedExtractionAnnouncesNothing(t *testing.T) {
+	var names []string
+	s := &MapPackService{zoneEmit: func(name string, payload any) {
+		names = append(names, name)
+		if _, ok := payload.(ZoneSetsChangedEvent); !ok {
+			t.Errorf("payload = %T, want ZoneSetsChangedEvent", payload)
+		}
+	}}
+	s.extractAll("", nil)
+	if len(names) != 0 {
+		t.Fatalf("a run that applied nothing announced: %v", names)
+	}
+}

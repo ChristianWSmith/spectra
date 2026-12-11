@@ -1,0 +1,314 @@
+import './compile-worker-node.mjs';
+import { copyClosure, fillServiceStub } from './copy-closure.mjs';
+// jsdom driver for the three Zones panels (match-zones, profile-zones, map-zones), mounted
+// side by side with scripted services (no Wails backend). It pins the panels' coherence rule:
+// a row's key is its POSITION in the map's ACTIVE zone set, so labels and values must move
+// together — when a zone-set write lands while a panel is mounted (Go announces it as
+// spectra:zone-sets-changed) the panel re-reads BOTH the set (its labels) and the stored
+// values (the cells keyed by the new set's zone_key positions). It also pins the loop guards:
+// the subscription's first delivery and a re-subscription after a map change must not trigger
+// a spurious values re-read, and a panel with no map picked subscribes to nothing and never
+// fetches.
+//
+// Run: node test/zones-panels.dom.mjs   (from frontend/)
+import { registerHooks } from 'node:module';
+
+const { JSDOM } = await import('jsdom');
+const { compile, compileModule } = await import('svelte/compiler');
+const { readFileSync, writeFileSync, mkdirSync } = await import('node:fs');
+const { join } = await import('node:path');
+const { pathToFileURL } = await import('node:url');
+
+// The bindings import is the test stub (every service namespace exported).
+const BINDINGS_STUB = pathToFileURL(join('test', 'stubs', 'bindings.mjs')).href;
+const STRINGS = pathToFileURL(join('src', 'lib', 'strings', 'index.js')).href;
+// svelte's package exports pick the SERVER build without the `browser`
+// condition (mount() then throws "lifecycle_function_unavailable"), so the
+// driver adds it for every svelte specifier.
+registerHooks({
+  resolve(specifier, context, next) {
+    if (specifier.includes('bindings/github.com')) return { url: BINDINGS_STUB, shortCircuit: true };
+    if (specifier === 'svelte' || specifier.startsWith('svelte/')) {
+      return next(specifier, { ...context, conditions: ['browser', ...(context.conditions || [])] });
+    }
+    return next(specifier, context);
+  },
+});
+
+const dom = new JSDOM('<!doctype html><html><body></body></html>', {
+  pretendToBeVisual: true,
+  url: 'http://localhost/',
+});
+for (const k of [
+  'window', 'document', 'navigator', 'HTMLElement', 'HTMLInputElement', 'HTMLSelectElement',
+  'HTMLButtonElement', 'HTMLCanvasElement', 'HTMLMediaElement', 'HTMLVideoElement',
+  'HTMLAnchorElement', 'SVGElement', 'Element', 'Node', 'Text', 'Comment',
+  'DocumentFragment', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame',
+  'CustomEvent', 'Event', 'KeyboardEvent', 'MouseEvent', 'MutationObserver', 'localStorage',
+]) {
+  if (!(k in dom.window)) continue;
+  try {
+    globalThis[k] = dom.window[k];
+  } catch {
+    Object.defineProperty(globalThis, k, { value: dom.window[k], configurable: true, writable: true });
+  }
+}
+globalThis.window = dom.window;
+globalThis.document = dom.window.document;
+globalThis.navigator = dom.window.navigator;
+if (!globalThis.ResizeObserver) globalThis.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
+
+const errors = [];
+process.on('uncaughtException', (e) => {
+  errors.push(e);
+  console.error('UNCAUGHT: ' + (e && e.stack ? e.stack : e));
+});
+process.on('unhandledRejection', (e) => {
+  errors.push(e);
+  console.error('REJECTION: ' + (e && e.stack ? e.stack : e));
+});
+
+const dir = join('.dom-cache', 'zones-panels');
+// The three panels and everything they reach are copied by closure (test/copy-closure.mjs);
+// services.js is scripted below and never walked.
+copyClosure({
+  dir,
+  entries: [
+    'builtins/match/MatchZones.svelte',
+    'builtins/profile/ProfileZones.svelte',
+    'builtins/map/MapZones.svelte',
+  ],
+  skip: new Map([['services.js', '']]),
+});
+mkdirSync(dir, { recursive: true });
+
+// The services the closure reads: scripted by the driver. globalThis.__zones holds the
+// active set per map; every getActiveZoneSet read is recorded in globalThis.__zoneReads,
+// and every event the driver fires lands in the onEvent registry below (activezones.js
+// subscribes to spectra:zone-sets-changed at module load).
+const SCRIPTED = `
+export const getActiveZoneSet = (map) => {
+  globalThis.__zoneReads.push(map);
+  const f = globalThis.__zones;
+  return Promise.resolve((f && f.sets && f.sets[map]) || null);
+};
+export const invalidate = () => {};
+const listeners = (globalThis.__zoneEvents = globalThis.__zoneEvents || {});
+export const onEvent = (name, cb) => {
+  (listeners[name] = listeners[name] || []).push(cb);
+  return () => {
+    const l = listeners[name] || [];
+    const i = l.indexOf(cb);
+    if (i >= 0) l.splice(i, 1);
+  };
+};
+export const errText = (e) => (e == null ? 'unknown error' : String((e && e.message) || e));
+`;
+writeFileSync(
+  join(dir, 'services.js'),
+  fillServiceStub(SCRIPTED, readFileSync('src/lib/services.js', 'utf8')),
+);
+
+const compileTo = (src, filename, out) => writeFileSync(out, compile(src, { filename, generate: 'client' }).js.code);
+const strip = (src) => src.replace(/from '(?:\.\.\/)+strings\/index\.js'/g, `from '${STRINGS}'`);
+
+// The harness mounts the three panels with one context, the way each surface's builtin does.
+const harnessSrc = `<script>
+  import MatchZones from './builtins/match/MatchZones.js';
+  import ProfileZones from './builtins/profile/ProfileZones.js';
+  import MapZones from './builtins/map/MapZones.js';
+  let { spectra, context } = $props();
+</script>
+<div class="hz"><MatchZones {spectra} {context} /></div>
+<div class="pz"><ProfileZones {spectra} {context} /></div>
+<div class="mz"><MapZones {spectra} {context} /></div>`;
+compileTo(strip(harnessSrc), 'harness.svelte', join(dir, 'harness.js'));
+
+const { mount, unmount, flushSync } = await import('svelte');
+const viewstate = await import(pathToFileURL(join(dir, 'viewstate.svelte.js')).href);
+const { default: Harness } = await import(pathToFileURL(join(dir, 'harness.js')).href);
+
+const sleep = (ms = 40) => new Promise((r) => setTimeout(r, ms));
+let failures = 0;
+function check(name, cond, detail = '') {
+  if (cond) console.log('  ok   ' + name);
+  else {
+    failures++;
+    console.log('  FAIL ' + name + (detail ? ' — ' + detail : ''));
+  }
+}
+const text = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
+const settle = async (n = 15) => {
+  for (let i = 0; i < n; i++) {
+    await sleep(10);
+    flushSync();
+  }
+};
+
+// --- the fixture -------------------------------------------------------------------
+// The map's active zone set: two sets, the second with a different SHAPE (three zones), so a
+// label set that failed to refresh cannot pass by coincidence.
+const SET_A = { id: 1, name: 'set-a', map: 'de_mirage', origin: 'user', zones: [
+  { name: 'a', label: 'Alpha Zone', polygon: [[0, 0], [10, 0], [10, 10], [0, 10]] },
+  { name: 'b', label: 'Bravo Zone', polygon: [[20, 0], [30, 0], [30, 10], [20, 10]] },
+] };
+const SET_B = { id: 2, name: 'set-b', map: 'de_mirage', origin: 'user', zones: [
+  { name: 'x', label: 'Xray Zone', polygon: [[0, 0], [10, 0], [10, 10], [0, 10]] },
+  { name: 'y', label: 'Yankee Zone', polygon: [[20, 0], [30, 0], [30, 10], [20, 10]] },
+  { name: 'z', label: 'Zulu Zone', polygon: [[40, 0], [50, 0], [50, 10], [40, 10]] },
+] };
+const MAP = 'de_mirage';
+const ALPHA = '76561198000000001';
+const ROWS = [[ALPHA, 'Alpha', 'ct'], ['76561198000000002', 'Bravo', 't']];
+// One stored value per (subject, dim) the panels look up: dim is "<map>|<zone key>".
+const valuesFor = (name) => [
+  { subject: ALPHA, dim: `${MAP}|0`, value: 1 },
+  { subject: ALPHA, dim: `${MAP}|1`, value: 2 },
+  { subject: ALPHA, dim: `${MAP}|2`, value: 3 },
+  { subject: '76561198000000002', dim: `${MAP}|0`, value: 4 },
+];
+globalThis.__zones = { sets: { [MAP]: SET_A } };
+globalThis.__zoneReads = [];
+globalThis.__valueReads = []; // { names } per readMetricsAsReady call
+
+// The read API the panels consume: roster SQL, the stateful whole-record reads and the
+// stored-metric reads. Every metric read is recorded so the driver can count re-reads.
+const METRICS = ['match_zone_presence', 'match_zone_kills', 'career_zone_presence', 'career_zone_kills', 'map_zone_presence', 'map_zone_kills'];
+const slot = (value) => ({ done: Promise.resolve({ state: 'ok', value }) });
+const spectra = Object.freeze({
+  report: (e) => errors.push(e),
+  navigate: () => {},
+  track: (p) => p,
+  queryAsReady: async (sql) => ({ columns: [], rows: ROWS.map((r) => [...r]) }),
+  readMetricsAsReady: (names, onRead) => {
+    globalThis.__valueReads.push([...names]);
+    for (const n of names) onRead(n, { state: 'fresh', error: '', doc: '', value: null, rows: valuesFor(n) });
+    return Promise.resolve();
+  },
+  stateful: Object.freeze({
+    getMatch: () => slot({ id: 7, map: MAP, sideSwitches: 0, tickRate: 64 }),
+    listMetrics: () => slot(METRICS.map((n) => ({ name: n, format: 'int' }))),
+    listMapNames: () => slot([MAP, 'de_dust2']),
+    listPlayers: () => slot(ROWS.map(([steamId, name]) => ({ steamId, name }))),
+  }),
+});
+
+const target = document.createElement('div');
+document.body.appendChild(target);
+viewstate.resetViewState();
+const app = mount(Harness, { target, props: { spectra, context: { matchId: 7, steamId: ALPHA, round: null, mapName: MAP } } });
+await settle();
+
+const rootOf = (cls) => target.querySelector(cls);
+const labelsIn = (cls) => [...(rootOf(cls)?.querySelectorAll('tbody tr') || [])].map((tr) => text(tr.children[0]));
+const setKind = (cls, kind) => {
+  const sel = rootOf(cls)?.querySelector('#zone-kind');
+  sel.value = kind;
+  sel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+};
+const valueReadsFor = (metric) => globalThis.__valueReads.filter((r) => r.includes(metric)).length;
+const careerReads = () => globalThis.__valueReads.filter((r) => r.some((n) => n.startsWith('career_'))).length;
+const fireZoneSetsChanged = () => {
+  for (const cb of [...(globalThis.__zoneEvents['spectra:zone-sets-changed'] || [])]) cb({});
+};
+
+console.log('A. the panels mount with the active set\'s labels, one values read each');
+{
+  check('match-zones lists set A\'s zone labels in the set\'s order',
+    JSON.stringify(labelsIn('.match-zones')) === JSON.stringify(['Alpha Zone', 'Bravo Zone']),
+    JSON.stringify(labelsIn('.match-zones')));
+  check('map-zones lists set A\'s zone labels',
+    JSON.stringify(labelsIn('.map-zones')) === JSON.stringify(['Alpha Zone', 'Bravo Zone']),
+    JSON.stringify(labelsIn('.map-zones')));
+  check('profile-zones waits at its map pick (no rows, no table)',
+    !rootOf('.prof-zones')?.querySelector('tbody') && text(rootOf('.prof-zones')).length > 0,
+    text(rootOf('.prof-zones')).slice(0, 120));
+  // Loop guard: the subscription's FIRST delivery must not re-run the values read.
+  check('each panel read its values exactly once on mount (no spurious re-read)',
+    valueReadsFor('match_zone_presence') === 1 && valueReadsFor('map_zone_presence') === 1 && valueReadsFor('career_zone_presence') === 1,
+    JSON.stringify(globalThis.__valueReads));
+  check('the set is read once for the map, and never for the unpicked profile map',
+    globalThis.__zoneReads.filter((m) => m === MAP).length === 1 && !globalThis.__zoneReads.includes(''),
+    JSON.stringify(globalThis.__zoneReads));
+}
+
+console.log('B. profile-zones picks its map and shows the same set, without a values re-read');
+{
+  const sel = rootOf('.prof-zones').querySelector('#zone-map');
+  sel.value = MAP;
+  sel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  await settle();
+  check('profile-zones lists set A\'s zone labels once the map is picked',
+    JSON.stringify(labelsIn('.prof-zones')) === JSON.stringify(['Alpha Zone', 'Bravo Zone']),
+    JSON.stringify(labelsIn('.prof-zones')));
+  check('the map pick does not re-run the values read (the unit already holds every map\'s dims)',
+    valueReadsFor('career_zone_presence') === 1, JSON.stringify(globalThis.__valueReads));
+}
+
+console.log('C. a zone-set write lands while the panels are mounted: labels AND values move together');
+{
+  globalThis.__zones.sets[MAP] = SET_B;
+  fireZoneSetsChanged();
+  await settle();
+  // THE U-A pin: rows are position-keyed into the active set, so a refresh of one half
+  // without the other shows one set's names over another set's numbers.
+  check('match-zones relabels to the new set (three zones now)',
+    JSON.stringify(labelsIn('.match-zones')) === JSON.stringify(['Xray Zone', 'Yankee Zone', 'Zulu Zone']),
+    JSON.stringify(labelsIn('.match-zones')));
+  check('map-zones relabels to the new set',
+    JSON.stringify(labelsIn('.map-zones')) === JSON.stringify(['Xray Zone', 'Yankee Zone', 'Zulu Zone']),
+    JSON.stringify(labelsIn('.map-zones')));
+  check('profile-zones relabels to the new set',
+    JSON.stringify(labelsIn('.prof-zones')) === JSON.stringify(['Xray Zone', 'Yankee Zone', 'Zulu Zone']),
+    JSON.stringify(labelsIn('.prof-zones')));
+  check('each panel re-read its values once under the new set\'s keys',
+    valueReadsFor('match_zone_presence') === 2 && valueReadsFor('map_zone_presence') === 2 && valueReadsFor('career_zone_presence') === 2,
+    JSON.stringify(globalThis.__valueReads));
+  const cells = [...target.querySelectorAll('.match-zones tbody tr')].map((tr) => [...tr.children].map(text));
+  check('three rows, and the first zone\'s stored value under the new set\'s key',
+    cells.length === 3 && cells[0][1] === '1',
+    JSON.stringify(cells));
+}
+
+console.log('D. a kind change after the write reads the new metric over the new set\'s labels');
+{
+  setKind('.match-zones', 'kills');
+  setKind('.map-zones', 'kills');
+  setKind('.prof-zones', 'kills');
+  await settle();
+  check('match-zones keeps the new set\'s labels after the kind change',
+    JSON.stringify(labelsIn('.match-zones')) === JSON.stringify(['Xray Zone', 'Yankee Zone', 'Zulu Zone']),
+    JSON.stringify(labelsIn('.match-zones')));
+  check('map-zones keeps the new set\'s labels after the kind change',
+    JSON.stringify(labelsIn('.map-zones')) === JSON.stringify(['Xray Zone', 'Yankee Zone', 'Zulu Zone']),
+    JSON.stringify(labelsIn('.map-zones')));
+  check('profile-zones keeps the new set\'s labels after the kind change',
+    JSON.stringify(labelsIn('.prof-zones')) === JSON.stringify(['Xray Zone', 'Yankee Zone', 'Zulu Zone']),
+    JSON.stringify(labelsIn('.prof-zones')));
+  check('the kind change re-read the chosen metric exactly once per panel',
+    valueReadsFor('match_zone_kills') === 1 && valueReadsFor('map_zone_kills') === 1 && valueReadsFor('career_zone_kills') === 1,
+    JSON.stringify(globalThis.__valueReads));
+}
+
+console.log('E. a panel with no map picked subscribes to nothing and never fetches');
+{
+  const before = careerReads();
+  const readsBefore = globalThis.__zoneReads.length;
+  const sel = rootOf('.prof-zones').querySelector('#zone-map');
+  sel.value = 'all';
+  sel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  await settle();
+  fireZoneSetsChanged();
+  await settle();
+  check('the unpicked profile panel re-reads nothing on a zone-set change',
+    careerReads() === before, JSON.stringify(globalThis.__valueReads));
+  check('the unpicked profile panel holds no rows after the change',
+    labelsIn('.prof-zones').length === 0, JSON.stringify(labelsIn('.prof-zones')));
+  check('the subscribed panels still re-read the set after the change (the cache was dropped)',
+    globalThis.__zoneReads.length > readsBefore, `${readsBefore} -> ${globalThis.__zoneReads.length}`);
+}
+
+unmount(app);
+check('no uncaught error or rejection', errors.length === 0, errors.map(String).join(' | '));
+console.log(failures === 0 ? 'ALL PASS' : `${failures} FAILURE(S)`);
+process.exit(failures === 0 ? 0 : 1);

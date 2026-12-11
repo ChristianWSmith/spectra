@@ -333,8 +333,8 @@ func main() {
 	app.RegisterService(application.NewService(metricsSvc))
 	app.RegisterService(application.NewService(&QueryService{st: st, app: app}))
 	app.RegisterService(application.NewService(&ComponentService{st: st}))
-	app.RegisterService(application.NewService(&PlatformService{st: st, app: app}))
-	app.RegisterService(application.NewService(&MapPackService{kvs: kvs, st: st, app: app, budget: b, skipFirstRunPrompt: opts.skipFirstRunPrompt, onCS2Read: kickFloorScan, libraryMaps: libraryMapNames(st)}))
+	app.RegisterService(application.NewService(&PlatformService{st: st, app: app, zoneEmit: appEmit(app)}))
+	app.RegisterService(application.NewService(&MapPackService{kvs: kvs, st: st, app: app, zoneEmit: appEmit(app), budget: b, skipFirstRunPrompt: opts.skipFirstRunPrompt, onCS2Read: kickFloorScan, libraryMaps: libraryMapNames(st)}))
 	app.RegisterService(application.NewService(&IconService{kvs: kvs, app: app, budget: b}))
 	app.RegisterService(application.NewService(&SoundService{kvs: kvs, app: app, budget: b}))
 	// DialogService: native save dialogs + writes. SaveExport serves the

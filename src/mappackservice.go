@@ -141,6 +141,10 @@ type MapPackService struct {
 	// libraryMaps lists the map names the library has matches on (the map
 	// list offers them, so a map a match needs can be turned on). nil = none.
 	libraryMaps func() []string
+	// zoneEmit is the spectra:zone-sets-changed emitter (see appEmit); main
+	// wires it in like every other service dependency. nil (package tests,
+	// the CLI) = no announcement, the same handle-less rule ZoneService has.
+	zoneEmit func(name string, payload any)
 }
 
 // MapPackStatus reports what the frontend needs to decide whether to
@@ -274,14 +278,24 @@ func (s *MapPackService) extractAll(cs2Dir string, app *application.App) Extract
 	// A run that applied its payload rewrote every map's extracted zone set
 	// (store.ApplyExtraction, committed inside runCS2Extraction), so the frontend's
 	// active-zone meta and read caches are now behind: announce the change — the run
-	// is back from the transaction, so the emit is post-commit. A run that failed a
-	// step or its promote wrote nothing, and a run whose apply failed rolled back:
-	// neither announces. A run with nothing to apply announces a change that did not
-	// happen, which costs the listeners one re-read and never a wrong value.
-	if !rep.anyFailed() && rep.PromoteError == "" && rep.DBError == "" {
-		announceZoneSetsChanged(appEmit(app))
+	// is back from the transaction, so the emit is post-commit (the gate and its
+	// failure cases are pinned by TestExtractionAnnouncesZoneSetsOnlyOnAnAppliedRun,
+	// the wiring by TestFailedExtractionAnnouncesNothing).
+	if zoneAnnounceAfterExtraction(rep) {
+		announceZoneSetsChanged(s.zoneEmit)
 	}
 	return out
+}
+
+// zoneAnnounceAfterExtraction reports whether a FINISHED extraction run announces its
+// zone rewrite: only a run that APPLIED its payload (no failed step, no promote error,
+// no db error) — runCS2Extraction has already returned when this runs, so the
+// announcement is post-commit. A run that failed a step or its promote wrote nothing,
+// and a run whose apply failed rolled back: neither announces. A run with nothing to
+// apply announces a change that did not happen, which costs the listeners one re-read
+// and never a wrong value.
+func zoneAnnounceAfterExtraction(rep extractReport) bool {
+	return !rep.anyFailed() && rep.PromoteError == "" && rep.DBError == ""
 }
 
 // resolveCS2Dir is cs2Dir when given, else the saved install (the manual pref

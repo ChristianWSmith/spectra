@@ -138,7 +138,28 @@ export const getActiveZoneSet = (map) => { rec('getActiveZoneSet', [map]); retur
 export const getHeatmap = (id, kind, filter) => { rec('getHeatmap', [id, kind, filter]); return Promise.resolve(d().grid); };
 export const getHeatmapKD = (id, filter) => { rec('getHeatmapKD', [id, filter]); return Promise.resolve(d().grid); };
 export const errText = (e) => (e == null ? 'unknown error' : String((e && e.message) || e));
-export const onEvent = () => () => {};
+// onEvent is a real registry: activezones.js subscribes to spectra:zone-sets-changed at
+// module load, and the driver fires the event through globalThis.__ev.
+globalThis.__ev = globalThis.__ev || {};
+export const onEvent = (name, cb) => {
+  const l = globalThis.__ev;
+  (l[name] = l[name] || []).push(cb);
+  return () => { const a = l[name] || []; const i = a.indexOf(cb); if (i >= 0) a.splice(i, 1); };
+};
+// The region list reads: every call is recorded (the card re-fetches an open list on a
+// zone-set change), and __listStaleFirst makes the FIRST call reject late, to pin the
+// listSeq supersession (a superseded response must not land).
+globalThis.__listCalls = globalThis.__listCalls || [];
+const recordList = (scope, args) => {
+  globalThis.__listCalls.push({ scope, args });
+  if (globalThis.__listStaleFirst && !globalThis.__listStaleUsed) {
+    globalThis.__listStaleUsed = true;
+    return new Promise((_, rej) => setTimeout(() => rej(new Error('stale list read')), 120));
+  }
+  return Promise.resolve({ rows: [], total: 0, truncated: false, limit: 500 });
+};
+export const getCareerHeatmapEvents = (...args) => recordList('career', args);
+export const getMapHeatmapEvents = (...args) => recordList('map', args);
 export const subscribeJobProgress = () => () => {};
 export const subscribeMetricProgress = () => () => {};
 export const onMetricDone = () => () => {};
@@ -163,8 +184,18 @@ const harnessSrc = `<script>
 <HeatmapsPanel {spectra} {context} />`;
 compileTo(harnessSrc, 'harness.svelte', join(dir, 'harness.js'));
 
+// The same card mounted DIRECTLY with a listScope (the Profile/Maps shape): a drag or click
+// lists the region's events in a popup instead of navigating.
+const harnessListSrc = `<script>
+  import HeatmapCard from './components/HeatmapCard.js';
+  let { spectra, listScope, registryKey, generate } = $props();
+</script>
+<HeatmapCard {spectra} {listScope} {registryKey} {generate} map="zonefixture" players={[]} roster={[]} rounds={[]} teamLabels={{ ct: 'CT', t: 'T' }} showMap={true} showTeam={false} showPlayer={false} showRoundRange={false} defaultKind="kills" />`;
+compileTo(strip(harnessListSrc), 'harness-list.svelte', join(dir, 'harness-list.js'));
+
 const { mount, unmount, flushSync } = await import('svelte');
 const { default: Harness } = await import(pathToFileURL(join(dir, 'harness.js')).href);
+const { default: HarnessList } = await import(pathToFileURL(join(dir, 'harness-list.js')).href);
 const viewstate = await import(pathToFileURL(join(dir, 'viewstate.svelte.js')).href);
 
 const sleep = (ms = 40) => new Promise((r) => setTimeout(r, ms));
@@ -567,6 +598,140 @@ console.log('G. the zones: names on the radar, one label per area, and the Zones
   unmount(zoneApp);
   globalThis.fetch = realFetch;
   globalThis.Image = realImage;
+}
+
+// --- I. an open region list re-runs when a zone set changes --------------------------------
+// The list popup's rows carry their stored zone labels (Go's fillHeatEventZones re-links them
+// from event_zones ON READ), so an OPEN list must be re-fetched when spectra:zone-sets-changed
+// lands: the re-link only reaches the reader through that refetch, and the refetch only
+// produces new labels because of the re-link — neither half may be "simplified" away.
+// The guard: a CHANGED delivery AND the popup open AND a list box AND a listScope — a card
+// without a listScope (the Match card) never fetches.
+console.log('I. a zone-set change re-runs the open region list exactly once; a card without listScope fetches nothing');
+{
+  const fireZoneChange = () => {
+    for (const cb of [...(globalThis.__ev['spectra:zone-sets-changed'] || [])]) cb({});
+  };
+  const listCalls = () => globalThis.__listCalls;
+  const META = {
+    radar: { file: 'radar.png', width: 1024, height: 1024 },
+    transform: { pos_x: -1000, pos_y: 1000, scale: 2 },
+    places: [
+      { name: 'a_site', label: 'A Site', centroid: [-500, 500, 0], footprint: [[-600, 400], [-400, 400], [-400, 600], [-600, 600]] },
+      { name: 'mid', label: 'Mid', centroid: [0, 0, 0], footprint: [[-100, -100], [100, -100], [100, 100], [-100, 100]] },
+    ],
+  };
+  const realFetch = globalThis.fetch;
+  const realImage = globalThis.Image;
+  const realRect = dom.window.HTMLCanvasElement.prototype.getBoundingClientRect;
+  globalThis.Image = class {
+    set src(v) { this._src = v; }
+    get src() { return this._src; }
+    decode() { return Promise.resolve(this); }
+  };
+  globalThis.fetch = async (url) =>
+    String(url).endsWith('/meta.json') && String(url).includes('/zonefixture/')
+      ? { ok: true, json: async () => META }
+      : { ok: false };
+  dom.window.HTMLCanvasElement.prototype.getBoundingClientRect = () => ({
+    left: 0, top: 0, right: 200, bottom: 200, width: 200, height: 200, x: 0, y: 0,
+  });
+
+  const listSpectra = Object.freeze({
+    navigate: () => {},
+    track: (p) => p,
+    report: (e) => errors.push(e),
+    readMetrics: async (names) => new Map(names.map((n) => [n, { state: 'fresh', error: '', doc: '', rows: [] }])),
+    stateful,
+  });
+  const gen = async () => GRID;
+  viewstate.resetViewState();
+  // Two cards over the same map: one with the listScope, one without it (the Match shape).
+  const noListTarget = document.createElement('div');
+  const listBoxTarget = document.createElement('div');
+  document.body.appendChild(noListTarget);
+  document.body.appendChild(listBoxTarget);
+  const noListApp = mount(HarnessList, {
+    target: noListTarget,
+    props: { spectra: listSpectra, listScope: null, registryKey: 'heat-list-none', generate: gen },
+  });
+  const listBoxApp = mount(HarnessList, {
+    target: listBoxTarget,
+    props: {
+      spectra: listSpectra,
+      registryKey: 'heat-list',
+      generate: gen,
+      listScope: { kind: 'career', steamId: '76561198000000001', window: 'all', map: 'zonefixture', side: '' },
+    },
+  });
+  const settle = async (n = 15) => {
+    for (let i = 0; i < n; i++) {
+      await sleep(10);
+      flushSync();
+    }
+  };
+  await settle();
+
+  // Generate a raster on the listScope card, then drag a box: the popup opens and lists it.
+  click(listBoxTarget.querySelector('.heat-generate'));
+  await settle();
+  const canvas = listBoxTarget.querySelector('canvas.heat-canvas');
+  const press = (type) => canvas.dispatchEvent(new dom.window.MouseEvent(type, { bubbles: true, clientX: 40, clientY: 40 }));
+  press('pointerdown');
+  press('pointermove');
+  press('pointerup');
+  await settle();
+  // The popup portals to document.body (PreviewOverlay's use:portal), so it is queried there.
+  const popupOpen = () => !!document.querySelector('.preview-overlay');
+  check('the drag on a listScope card opens the region list (one read)',
+    listCalls().length === 1 && popupOpen(),
+    JSON.stringify(listCalls().map((c) => c.scope)));
+
+  const zoneReadsBefore = globalThis.__calls.filter((c) => c.name === 'getActiveZoneSet').length;
+  fireZoneChange();
+  await settle();
+  check('a zone-set change re-fetches the open list exactly once',
+    listCalls().length === 2, `${listCalls().length} list reads`);
+  check('the card without a listScope fetches nothing (its delivery still re-read the set)',
+    globalThis.__calls.filter((c) => c.name === 'getActiveZoneSet').length > zoneReadsBefore,
+    `${zoneReadsBefore} zone reads before the event`);
+  check('the popup stays open across the re-fetch',
+    popupOpen() && text(document.body).includes('no events inside this selection'),
+    text(document.body).slice(0, 160));
+
+  // Supersession: the first read rejects LATE while a second change starts another one;
+  // listSeq must drop the superseded response (its error never reaches the popup).
+  globalThis.__listStaleFirst = true;
+  globalThis.__listStaleUsed = false;
+  fireZoneChange();
+  await settle(4); // the stale read is still in flight (it fails at 120ms)
+  fireZoneChange();
+  await settle(30); // long past the late failure
+  check('a superseded list read is dropped: the late failure never reaches the open popup',
+    listCalls().length === 4 &&
+      popupOpen() &&
+      text(document.body).includes('no events inside this selection') &&
+      !text(document.body).includes('stale list read'),
+    `${listCalls().length} reads / ${text(document.body).slice(0, 160)}`);
+  globalThis.__listStaleFirst = false;
+
+  // A closed popup stays closed: the guard fails on listOpen, so no read fires.
+  document.querySelector('.preview-close').click();
+  await settle();
+  const beforeClosed = listCalls().length;
+  fireZoneChange();
+  await settle();
+  check('a closed popup stays closed and reads nothing on the change',
+    listCalls().length === beforeClosed && !popupOpen(),
+    `${listCalls().length} reads (was ${beforeClosed})`);
+
+  unmount(noListApp);
+  unmount(listBoxApp);
+  noListTarget.remove();
+  listBoxTarget.remove();
+  globalThis.fetch = realFetch;
+  globalThis.Image = realImage;
+  dom.window.HTMLCanvasElement.prototype.getBoundingClientRect = realRect;
 }
 
 viewstate.resetViewState();

@@ -694,6 +694,12 @@ func zoneSetContentHash(content []byte) string {
 // disagree about one set's content. Heights and centroid are formatted from the
 // loaded values (empty for NULL); the outline and hull are the stored JSON,
 // which round-trips byte-identically.
+//
+// Fingerprints minted by the encoder this one replaced (before 5f4cb113) are
+// structurally identical — the same nine fields and separators — and differ only
+// for a zone whose stored label is empty. A stored linkage carrying such a
+// fingerprint therefore mismatches once and re-links lazily the next time the
+// match is analyzed: benign, not corruption, and nothing to migrate.
 func encodeZoneSetZones(zones []models.Zone) ([]byte, error) {
 	var buf []byte
 	field := func(s string) {

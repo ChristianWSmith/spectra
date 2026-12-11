@@ -15,7 +15,7 @@
     S, DASH, DataTable, MetricTd, PENDING_UNIT,
     HEAT_CORE_KINDS, HEAT_GRENADE_THROW_KINDS, HEAT_GRENADE_DET_KINDS, heatKindLabel,
     dimPres, readDimUnitAsReady, metricCatalog, fmtMetric, settledValue, errText,
-    progressive, whileCurrent, onceReporter, loadActiveZoneMeta,
+    progressive, whileCurrent, onceReporter, subscribeActiveZones,
   } from 'spectra/helpers';
 
   let { spectra, context } = $props();
@@ -55,6 +55,9 @@
   let unit = $state(PENDING_UNIT);
   $effect(() =>
     whileCurrent((isCurrent) => {
+      zoneRev; // zone-set change: a cell's key is `<map>|<zone_key>`, and zone_key is the
+      // zone's POSITION in the active set — a changed set runs this read again under the
+      // new keys (the subscription below bumps it; whileCurrent supersedes an in-flight read).
       const name = metricName;
       const map = mapName;
       unit = PENDING_UNIT;
@@ -66,23 +69,25 @@
     }),
   );
 
-  // The map's active zone set: the rows of the table.
+  // The map's active zone set: the rows of the table. SUBSCRIBED (subscribeActiveZones),
+  // never one-shot: a zone-set write that lands while this panel is mounted re-reads the
+  // set, because a row's key is its POSITION in the set — labels and values move together,
+  // or one set's names land on another set's numbers.
   let zoneMeta = $state(null);
-  $effect(() =>
-    whileCurrent((isCurrent) => {
-      const m = mapName;
-      zoneMeta = null;
-      if (!m) return;
-      loadActiveZoneMeta(m).then(
-        (meta) => {
-          if (isCurrent()) zoneMeta = meta;
-        },
-        () => {
-          if (isCurrent()) zoneMeta = null;
-        },
-      );
-    }),
-  );
+  // Bumped only on a CHANGED delivery: the first delivery and a fresh subscription after a
+  // map change both find zoneMeta reset to null below and do not bump, so mounting and map
+  // switches never trigger a spurious values re-read (no map subscribes at all).
+  let zoneRev = $state(0);
+  $effect(() => {
+    const m = mapName;
+    zoneMeta = null;
+    if (!m) return undefined;
+    return subscribeActiveZones(m, (meta) => {
+      const changed = zoneMeta !== null;
+      zoneMeta = meta;
+      if (changed) zoneRev++; // the values read above re-runs under the new set's keys
+    });
+  });
 
   const format = $derived((catalog.get(metricName) || {}).format || 'int');
   const fmt = (v) => fmtMetric(v, format);

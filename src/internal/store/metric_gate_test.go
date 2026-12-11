@@ -72,15 +72,17 @@ func TestMetricReadableSettledList(t *testing.T) {
 	}
 }
 
-// TestZoneReadableTablesMatchZoneSetTouchedTables pins the parity between the
-// gate's readable zone tables (metric_gate's promise: "every write to these
-// tables marks the metrics that read them behind") and zoneSetTouchedTables
-// (zoneSetChanged's bump list). The two lists live in different files and only
-// the gate's side was pinned literally: adding a readable zone table without
-// adding it to zoneSetTouchedTables is exactly how a stored value ends up
-// served as fresh after its table moved (the silent-stale shape), and a bump list entry
-// the gate does not make readable marks metrics that cannot read it.
-func TestZoneReadableTablesMatchZoneSetTouchedTables(t *testing.T) {
+// TestZoneReadableTablesMatchZoneSetLists pins the parity between the gate's readable
+// zone tables (metric_gate's promise: "every write to these tables marks the metrics
+// that read them behind") and BOTH bump lists zoneSetChanged walks (zoneSetTouchedTables
+// for an effective change, zoneSetDefinitionTables for a definition-only one). The three
+// lists live in different files and only the gate's side was pinned literally: adding a
+// readable zone table without adding it to zoneSetTouchedTables is exactly how a stored
+// value ends up served as fresh after its table moved (the silent-stale shape), and the
+// definition list is the same defect one list over — a gate-readable zone table missing
+// from it silently skips the definition-only bump. A bump list entry the gate does not
+// make readable marks metrics that cannot read it.
+func TestZoneReadableTablesMatchZoneSetLists(t *testing.T) {
 	// The zone family by name: the linkages plus the zone-set definitions —
 	// anything readable named event_zones, zone_* or map_zone_*.
 	inFamily := func(name string) bool {
@@ -96,14 +98,32 @@ func TestZoneReadableTablesMatchZoneSetTouchedTables(t *testing.T) {
 	for _, name := range zoneSetTouchedTables {
 		touched[name] = true
 	}
+	definition := map[string]bool{}
+	for _, name := range zoneSetDefinitionTables {
+		definition[name] = true
+	}
 	for name := range readable {
 		if !touched[name] {
 			t.Errorf("gate-readable zone table %q is missing from zoneSetTouchedTables — a write to it would not mark its readers behind", name)
+		}
+		// The linkages (event_zones) are the one readable family table a
+		// DEFINITION-only write never moves: a definition write leaves every
+		// reader's effective set — and therefore its linkages — unchanged.
+		if name != "event_zones" && !definition[name] {
+			t.Errorf("gate-readable zone table %q is missing from zoneSetDefinitionTables — a definition-only write to it would skip the bump", name)
 		}
 	}
 	for name := range touched {
 		if !readable[name] {
 			t.Errorf("zoneSetTouchedTables holds %q, which the gate does not make readable — zoneSetChanged would bump metrics that cannot read it", name)
+		}
+	}
+	for name := range definition {
+		if !readable[name] {
+			t.Errorf("zoneSetDefinitionTables holds %q, which the gate does not make readable — zoneSetChanged would bump metrics that cannot read it", name)
+		}
+		if !touched[name] {
+			t.Errorf("zoneSetDefinitionTables holds %q, which zoneSetTouchedTables lacks — a definition-only write and an effective one would disagree", name)
 		}
 	}
 }
