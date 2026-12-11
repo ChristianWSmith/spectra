@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -963,5 +964,48 @@ func TestZoneSetDefinitionWriteMarksDefinitionReadersBehind(t *testing.T) {
 	if got, ok, err := s.ZoneScanHash(matchID); err != nil || !ok || got != hash {
 		t.Errorf("fingerprint after a content-identical re-extraction = (%q, %v, %v), want the seeded %q",
 			got, ok, err, hash)
+	}
+}
+
+// editorWithLabel mirrors zoneedit.js withLabel — the form ZoneSetEditor.svelte's save()
+// sends to SaveZoneSet: the name trimmed, the label trimmed, an absent label defaulted to
+// the name. The pane mirrors the payload it sent back into itself once the write lands (so
+// the save's own announcement compares equal and never re-opens the pane), which rests on
+// ValidateZoneSet storing this form exactly as it arrives — a divergence would show up as a
+// pane that re-opens on its own write, wiping the Saved notice and the selection.
+func editorWithLabel(z models.Zone) models.Zone {
+	z.Name = strings.TrimSpace(z.Name)
+	if l := strings.TrimSpace(z.Label); l != "" {
+		z.Label = l
+	} else {
+		z.Label = z.Name
+	}
+	return z
+}
+
+// TestValidateZoneSetStoresTheEditorPayloadFormVerbatim: the editor's stored form and the
+// store's are one and the same. The frontend harness's save stub stores the payload
+// verbatim (it never runs ValidateZoneSet), so only this side pins the equivalence: over
+// the three payload shapes a save produces — a zone saved under its renamed label, a label
+// typed with spaces (the editor trims it), and a copied zone whose name is still the
+// game's place key while its label differs — the store must return the zone unchanged.
+func TestValidateZoneSetStoresTheEditorPayloadFormVerbatim(t *testing.T) {
+	poly := [][2]float64{{0, 0}, {10, 0}, {10, 10}, {0, 10}}
+	cases := map[string]models.Zone{
+		"a zone saved under its renamed label":   {Name: "Renamed zone", Label: "Renamed zone", Polygon: poly},
+		"a label typed with spaces, trimmed":     {Name: "Padded", Label: "Padded", Polygon: poly},
+		"a copied zone that keeps its place key": {Name: "place_key", Label: "Hull", Polygon: poly},
+	}
+	for name, zone := range cases {
+		sent := editorWithLabel(zone)
+		got, err := ValidateZoneSet(models.ZoneSet{Name: "set", Map: "de_dust2", Zones: []models.Zone{sent}})
+		if err != nil {
+			t.Errorf("%s: refused: %v", name, err)
+			continue
+		}
+		if !reflect.DeepEqual(got.Zones[0], sent) {
+			t.Errorf("%s: the stored form differs from the form the pane sent and mirrors back:\n sent %+v\n got  %+v",
+				name, sent, got.Zones[0])
+		}
 	}
 }

@@ -1056,5 +1056,161 @@ console.log('Z. a Use landing after an adopted rewrite reports no Saved notice')
   unmounted();
 }
 
+// --- AA. an edit landing while a save is in flight survives it --------------------
+// save() built its payload, awaited the write, then force-wrote the pane afterwards:
+// it mirrored the payload back, took savedKey from that mirror, and rendered Saved —
+// even when the pane had MOVED while the write was in flight. Two things move it: a
+// human edit (the label field stays live while saving) and seedHeights, whose
+// floorsFor fetch resolves whenever it likes. The mirror discarded the edit and the
+// fresh savedKey read clean, so the work vanished with no dirty state left to re-save
+// it — the pane said Saved over content the user's edit never reached. The
+// continuation now takes the pane's content as it was when the payload was built and
+// leaves the pane alone when it no longer holds exactly that.
+console.log('AA. an edit landing while the save is in flight survives it (the pane stays dirty)');
+{
+  fixtures();
+  services.invalidate();
+  await mounted();
+  click(rowNamed('Mine'));
+  await settle(10);
+  // A held save: the write runs when this section releases it, so its response lands
+  // after the edits below — the way a slow Wails invoke interleaves with the pane.
+  const realSave = bindings.handlers.SaveZoneSet;
+  let releaseSave;
+  bindings.handlers.SaveZoneSet = (set) =>
+    new Promise((res, rej) => {
+      releaseSave = () => Promise.resolve(realSave(set)).then(res, rej);
+    });
+  // A held floor read: the drawn zone's seedHeights waits on it, so its heights land
+  // inside the save's await window instead of whenever the network feels like it.
+  const realFetch = globalThis.fetch;
+  let releaseFloors;
+  globalThis.fetch = (url) =>
+    String(url).includes('/api/elevation/')
+      ? new Promise((res) => {
+          releaseFloors = () => res({ ok: true, json: async () => ({ cell: 16, offX: 0, offY: 0, columns: [[-86, 95, [-160]]] }) });
+        })
+      : realFetch(url);
+  const labelInput = () => q('.zs-side .zs-field input');
+  const saveButton = () => qa('.bld-actions .btn.primary')[0];
+  // Draw a zone: Add zone, three corners, right-click closes it. seedHeights starts
+  // on the close and parks on the held floor read above.
+  click(qa('.zs-zones button').find((b) => b.textContent.includes(S.zoneEditor.addZone)));
+  await settle(4);
+  const canvasEl = q('canvas.zs-canvas');
+  canvasEl.getBoundingClientRect = () => ({ left: 0, top: 0, width: canvasEl.width, height: canvasEl.height, right: canvasEl.width, bottom: canvasEl.height });
+  const at = (x, y) => canvasEl.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, clientX: x, clientY: y }));
+  at(100, 100);
+  at(200, 100);
+  at(200, 200);
+  flushSync();
+  canvasEl.dispatchEvent(new dom.window.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 150, clientY: 150 }));
+  await settle(4);
+  check('the drawn zone is in the list and selected', zoneRows().length === 2 && zoneRows()[1]?.getAttribute('aria-current') === 'true', JSON.stringify(zoneRows().map((r) => r.textContent.trim())));
+  check('Save is enabled with the drawn zone', !!saveButton() && !saveButton().disabled);
+  click(saveButton());
+  await null;
+  await null;
+  check('the save is in flight (no response yet)', saveCalls.length === 0, `saves=${saveCalls.length}`);
+  // Inside the await: the floor read completes (the seeded heights land on the pane)
+  // and a label is typed.
+  releaseFloors();
+  await settle(4);
+  check('the seeded heights landed on the pane while the save was in flight', boundInput(0).value === '-160', `bottom=${boundInput(0).value}`);
+  await setText(labelInput(), 'Typed during save');
+  // Now the save response lands, carrying the payload built BEFORE both edits.
+  releaseSave();
+  await settle(12);
+  check(
+    'the label typed during the save survives it',
+    labelInput()?.value === 'Typed during save',
+    JSON.stringify(labelInput()?.value),
+  );
+  check(
+    'the heights seeded during the save survive it',
+    boundInput(0).value === '-160' && boundInput(1).value === '-95',
+    `bottom=${boundInput(0).value} top=${boundInput(1).value}`,
+  );
+  check('Save is still enabled (the pane is dirty, not absorbed into Saved)', !!saveButton() && !saveButton().disabled, `disabled=${saveButton()?.disabled}`);
+  check(
+    'no Saved notice is drawn over content the save never stored',
+    q('[role="status"]')?.textContent.trim() !== S.zoneEditor.saved,
+    JSON.stringify(q('[role="status"]')?.textContent),
+  );
+  check('the save itself ran once (the write is not swallowed)', saveCalls.length === 1, `saves=${saveCalls.length}`);
+  // The surviving edit re-saves: a second Save stores the heights and the label. The
+  // held handler is back to the scripted one first, so this save reaches the server.
+  bindings.handlers.SaveZoneSet = realSave;
+  click(saveButton());
+  await settle(12);
+  check(
+    'a second save stores the edit that survived the first',
+    saveCalls.length === 2 &&
+      saveCalls[1].zones[1].label === 'Typed during save' &&
+      saveCalls[1].zones[1].zMin === -160,
+    JSON.stringify(saveCalls[1] && saveCalls[1].zones[1]),
+  );
+  globalThis.fetch = realFetch;
+  unmounted();
+}
+
+// --- AB. a successful Use reports Saved --------------------------------------------
+// Z pins the negative half (a Use landing over adopted content reports nothing). The
+// positive half keeps the guard honest: an unconditional early return in useSet's
+// continuation would pass Z while breaking the ordinary Use.
+console.log('AB. a successful Use reports Saved');
+{
+  fixtures();
+  services.invalidate();
+  await mounted();
+  click(rowNamed('Mine'));
+  await settle(10);
+  check('the set is not in use yet', !chipsOf(rowNamed('Mine')).includes(S.zoneEditor.chipInUse));
+  click(actionBtn('Use'));
+  await settle(12);
+  check('the Use reached the server', setActiveCalls.length === 1 && setActiveCalls[0].id === 2, JSON.stringify(setActiveCalls));
+  check(
+    'the successful Use reports Saved',
+    q('[role="status"]')?.textContent.trim() === S.zoneEditor.saved,
+    JSON.stringify(q('[role="status"]')?.textContent),
+  );
+  unmounted();
+}
+
+// --- AC. a cleared user-zone label is stored under the zone's name -----------------
+// zoneProblem reads `label || name` (the name the radar and the list row show), but the
+// payload sent a user zone's LABEL as its name: clear the label and the client check
+// passes while ValidateZoneSet refuses "zone needs a label". The payload now sends the
+// same name the check and the display use.
+console.log('AC. a cleared user-zone label saves under the zone name');
+{
+  fixtures();
+  services.invalidate();
+  await mounted();
+  click(rowNamed('Mine'));
+  await settle(10);
+  const saveButton = () => qa('.bld-actions .btn.primary')[0];
+  await setText(q('.zs-side .zs-field input'), '');
+  check(
+    'clearing the label leaves the client check satisfied (the zone keeps its name)',
+    !!saveButton() && !saveButton().disabled && !q('.bld-valid .error'),
+    `disabled=${saveButton()?.disabled} problem=${q('.bld-valid .error')?.textContent}`,
+  );
+  click(saveButton());
+  await settle(12);
+  check('the save ran', saveCalls.length === 1, `saves=${saveCalls.length}`);
+  check(
+    'the zone is stored under its name (what the client check and the row show)',
+    saveCalls[0]?.zones[0]?.name === 'Hull' && saveCalls[0]?.zones[0]?.label === 'Hull',
+    JSON.stringify(saveCalls[0] && saveCalls[0].zones[0]),
+  );
+  check(
+    'the save reports Saved (the server accepts what the client allowed)',
+    q('[role="status"]')?.textContent.trim() === S.zoneEditor.saved,
+    JSON.stringify(q('[role="status"]')?.textContent),
+  );
+  unmounted();
+}
+
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');
 process.exit(failures ? 1 : 0);
