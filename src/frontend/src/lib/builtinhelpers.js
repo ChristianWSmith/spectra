@@ -25,6 +25,7 @@ export { loadActiveZoneMeta, subscribeActiveZones, zoneEpoch } from './activezon
 export { copyText } from './clipboard.js';
 export { parseThrow, throwChips, dirGlyph, setposCommand, throwKey, utilKindOfWeapon, logRowOf } from './throwfacts.js';
 export { default as HeatmapCard } from './components/HeatmapCard.svelte';
+export { default as ZonesRadar } from './components/ZonesRadar.svelte';
 export { SQL_FACTS, SQL_ROUNDS, SQL_SWITCHES, SQL_MATCH_SCORES, SQL_MATCH_TICK_RATE, SQL_ROUND_KILLS, SQL_ROUND_BOMBS, SQL_ROUND_ECONOMY, SQL_ROUND_SIDE_CLASSES, SQL_ROUND_CHAT, STATE_WORD, cellText, kdaText, matchPres, fill, numOf, parseStamp, unitAsReady, metricCatalog, metricHeader, readDimUnitAsReady, PENDING_UNIT, dimPres, roundOf, teamClass, teamNameOf, weaponTypeLabel } from './builtins/match/panelhelpers.js';
 export { PENDING_READ, valueRead, unitRead, metricTitle, dimNumber, scalarOf, unitMax, valueOrNull } from './builtins/match/panelhelpers.js';
 export { default as TeamBlock } from './components/TeamBlock.svelte';

@@ -1,0 +1,394 @@
+<script>
+  // ZonesRadar — the radar the Positioning → Zones panels draw (Match, Profile
+  // and Maps): the map-pack radar as the base, the map's ACTIVE zone set drawn
+  // over it, each zone FILLED with the heat ramp at its stored figure and
+  // labelled with two lines — the zone's name, then "<kind>: <figure>".
+  //
+  // It is a canvas, so the geometry and colour maths live in pure modules
+  // (zonefootprint.js, zonelabel.js, zoneramp.js) and are unit tested there;
+  // this file only wires them. It draws even when the pack ships no radar art
+  // (a dark stage under the zones) and guards getContext, because jsdom
+  // returns null from it — a DOM harness therefore asserts the MOUNT, the
+  // controls and the drawn LABELS (a recording context sees fillText), never
+  // pixels.
+  //
+  // No aggregation happens here: `unit` is the panel's stored-metric read and
+  // `subject` is the row's subject — '' for the all-players aggregate metric
+  // the panel chose (AGENTS "View computation": a view never sums rows).
+  //
+  //   map         the map the zone set and the value dims name
+  //   zoneMeta    the map's active zone set (the panel's subscription)
+  //   unit        the panel's stored read, partitioned by (subject, dim)
+  //   subject     the row's subject ('' = the all-players aggregate)
+  //   kind        the chosen heat kind (its label, and kd's 1.0 split)
+  //   format      the metric catalog's format tag for the figure
+  //   registryKey the viewstate key the floor pick restores under ('' = none)
+  import * as S from '../strings/index.js';
+  import { DASH, fmtMetric } from '../fmt.js';
+  import { heatKindLabel } from '../heatkinds.js';
+  import { colorblindOn } from '../chartcolors.svelte.js';
+  import { whileCurrent } from '../current.js';
+  import { seed, remember } from '../viewstate.svelte.js';
+  import { fitRadar } from '../fitradar.js';
+  import { loadMapPack } from './mapxform.js';
+  import { finalZoneShapes } from './zonefootprint.js';
+  import { placeZoneLabels } from './zonelabel.js';
+  import { zoneScale, zoneFill } from './zoneramp.js';
+  import { dimPres, valueOrNull, STATE_WORD } from '../builtins/match/panelhelpers.js';
+
+  let {
+    map = '',
+    zoneMeta = null,
+    unit = null,
+    subject = '',
+    kind = 'presence',
+    format = 'int',
+    registryKey = '',
+  } = $props();
+
+  // The floor pick is view-local working state (State placement): the
+  // process-scoped registry, seeded once and written through — never the URL,
+  // never web storage. An empty key seeds defaults and writes nothing.
+  // Deliberate ONE-time init capture through a function (Svelte's
+  // state_referenced_locally fix, the HeatmapCard pattern): the combined
+  // reseed/write-through effect below owns every later key change.
+  const floorInit = () => ({ at: registryKey, layer: seed(registryKey, { layer: 0 }).layer });
+  const floorSeed = floorInit();
+  let layer = $state(floorSeed.layer);
+  let floorKey = floorSeed.at;
+  $effect(() => {
+    const k = registryKey;
+    if (k !== floorKey) {
+      // The host reused this component for another subject (no remount):
+      // apply the new key's record and write nothing.
+      floorKey = k;
+      layer = seed(k, { layer: 0 }).layer;
+      return;
+    }
+    remember(k, { layer });
+  });
+
+  // The pack: radar art, the shared transform and the per-floor panels
+  // (lib/components/mapxform.js — THE pack→transform reader). Loaded once per
+  // map, superseded by a later map through whileCurrent.
+  let pack = $state(null);
+  let packTried = $state(false);
+  $effect(() =>
+    whileCurrent((isCurrent) => {
+      const m = map;
+      pack = null;
+      packTried = false;
+      if (!m) return;
+      loadMapPack(m).then((p) => {
+        if (!isCurrent()) return;
+        pack = p;
+        packTried = true;
+        // Never keep a floor index the pack does not have; an in-range
+        // restored index survives the load (viewstate), index 0 the default.
+        const ls = p && p.transform && Array.isArray(p.transform.layers) ? p.transform.layers : [];
+        if (ls.length && layer >= ls.length) layer = 0;
+      });
+    }),
+  );
+
+  // The pack's radar panels; the floor selector shows only for a genuinely
+  // multi-floor pack (HeatmapCard's rule — one zone set cannot be split
+  // across floors, so there is deliberately no "all floors" option).
+  const layers = $derived(
+    pack && pack.transform && Array.isArray(pack.transform.layers) ? pack.transform.layers : [],
+  );
+  const showLayers = $derived(layers.length >= 2);
+  const xf = $derived(pack && pack.transform ? pack.transform : null);
+  const liveLayer = $derived(layers[layer] || null);
+  // Image space follows the LIVE floor, so the radar, the zone band and the
+  // canvas aspect all move together when the selector flips.
+  const baseTf = $derived(liveLayer ? liveLayer.tf : xf);
+  const W = $derived(liveLayer ? liveLayer.width : xf ? xf.width : 1024);
+  const H = $derived(liveLayer ? liveLayer.height : xf ? xf.height : 1024);
+
+  // The radar's ASPECT for --heat-aspect (style-m3a.css .heat-canvas-wrap:
+  // width cap = height cap × aspect) — the radar-sizing concept's existing
+  // spelling, shared with the heatmap rather than forked for zones.
+  const heatAspect = $derived.by(() => {
+    const w = (liveLayer && liveLayer.width) || (xf && xf.width) || 0;
+    const h = (liveLayer && liveLayer.height) || (xf && xf.height) || 0;
+    if (w > 0 && h > 0) return Math.round((w / h) * 1000) / 1000;
+    return 1;
+  });
+
+  // The one line that says why no radar art is on screen: still loading the
+  // pack, or the pack has no transform to place the zones with.
+  const packNote = $derived.by(() => {
+    if (!map) return '';
+    if (!pack) return packTried ? S.fill(S.heatmaps.zoneRadarNoMap, { map }) : S.heatmaps.loadingMapPack;
+    if (!pack.transform) return S.fill(S.heatmaps.zoneRadarNoMap, { map });
+    return '';
+  });
+
+  let canvas = $state(null);
+  let radar = $state(null); // decoded radar image | null
+  let boxW = $state(0); // wrapper content width (CSS px)
+  let dpr = $state(1);
+
+  $effect(() => {
+    const update = () => (dpr = Math.max(1, window.devicePixelRatio || 1));
+    update();
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  });
+
+  $effect(() => {
+    const meta = pack && pack.meta;
+    const file = (liveLayer && liveLayer.file) || (meta && meta.radar && meta.radar.file);
+    if (!map || !file) {
+      radar = null;
+      return;
+    }
+    const base = pack.base || '/maps/' + encodeURIComponent(map);
+    let live = true;
+    const img = new Image();
+    img.src = `${base}/${file}`;
+    img
+      .decode()
+      .then(() => {
+        if (live) radar = img;
+      })
+      .catch(() => {
+        if (live) radar = null;
+      });
+    return () => {
+      live = false;
+    };
+  });
+
+  // The live floor's final zone shapes (zonefootprint.js: overlap-trimmed,
+  // holes, and each shape's `key` — its index in meta.places, which is the
+  // zone_key the stored value is dimmed by).
+  const zoneShapes = $derived(
+    zoneMeta
+      ? finalZoneShapes(
+          'zones:' + map,
+          zoneMeta,
+          liveLayer ? liveLayer.zMin : null,
+          liveLayer ? liveLayer.zMax : null,
+        )
+      : [],
+  );
+
+  // One stored figure per (subject, dim) — the panel's read, never summed here.
+  const presAt = (key) => dimPres(unit, subject, `${map}|${key}`);
+  const valueAt = (key) => valueOrNull(presAt(key));
+
+  // The text of one figure: the value, the dash, or the state's word. A
+  // pending cell carries no text (its dot has no word) — the label line is
+  // simply not drawn yet, never a dash that would read as "no data".
+  const presText = (pres) => {
+    if (pres.kind === 'value') return fmtMetric(pres.value, format);
+    if (pres.kind === 'nodata') return DASH;
+    if (pres.kind === 'pending') return '';
+    return STATE_WORD[pres.state] || DASH;
+  };
+
+  // The label list: every zone of the active set, in the set's own order —
+  // exactly the rows the table used to draw, as the canvas's text
+  // alternative (screen readers get the whole set; the radar draws what the
+  // live floor's band carries). A zone with no figure shows the dash.
+  const entries = $derived.by(() => {
+    const places = zoneMeta && Array.isArray(zoneMeta.places) ? zoneMeta.places : [];
+    return places.map((p, i) => ({
+      key: i,
+      label: (p && (p.label || p.name)) || '',
+      text: presText(dimPres(unit, subject, `${map}|${i}`)),
+    }));
+  });
+
+  // The normalisation radius over the zones ON SCREEN — the analogue of the
+  // heatmap's per-grid max (zoneramp.js).
+  const drawnValues = $derived.by(() => {
+    const out = [];
+    for (const g of zoneShapes) {
+      const v = valueAt(g.key);
+      if (Number.isFinite(v)) out.push(v);
+    }
+    return out;
+  });
+  const scale = $derived(zoneScale(drawnValues, kind));
+  // The colorblind flag is read by draw(), so the draw effect repaints on a
+  // toggle — the same coupling HeatmapLayer keeps.
+  const cb = $derived(colorblindOn());
+
+  // Device-pixel backing store: displayed CSS width × DPR, aspect-locked to
+  // image space (the heatmap's sizing, unchanged).
+  const bw = $derived(Math.max(1, Math.round(boxW * dpr)));
+  const bh = $derived(Math.max(1, Math.round((bw * H) / W)));
+
+  $effect(() => {
+    draw();
+  });
+
+  // Repaint when the pane becomes visible again: a hidden tab keeps its
+  // pixels but comes back blank when it reopens, so the observer repaints on
+  // the false → true transition (HeatmapLayer's fix, same reason). No
+  // IntersectionObserver (jsdom, old WebKit) → no observer, no throw.
+  $effect(() => {
+    const c = canvas;
+    if (!c || typeof IntersectionObserver === 'undefined') return;
+    let wasVisible = null;
+    const io = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        const visible = entry.isIntersecting;
+        if (visible && wasVisible === false) draw();
+        wasVisible = visible;
+      }
+    });
+    io.observe(c);
+    return () => io.disconnect();
+  });
+
+  function draw() {
+    const c = canvas;
+    if (!c) return;
+    if (c.width !== bw || c.height !== bh) {
+      c.width = bw;
+      c.height = bh;
+    }
+    const ctx = c.getContext('2d');
+    if (!ctx) return;
+    ctx.clearRect(0, 0, bw, bh);
+    if (radar) {
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(radar, 0, 0, bw, bh);
+    } else {
+      // No radar art (a pack without an image, or none yet): the stage
+      // colour alone — the zone outlines are the structure, so no second
+      // coordinate grid is drawn here.
+      ctx.fillStyle = '#0a0d12';
+      ctx.fillRect(0, 0, bw, bh);
+    }
+    drawZones(ctx);
+  }
+
+  // Zones: each footprint through the LIVE floor's transform (the same
+  // world→image mapping as the radar), FILLED at its figure's ramp colour
+  // and outlined, then labelled — the name and, on a second line at the same
+  // anchor, "<kind>: <figure>". A zone with no stored figure is outlined
+  // only (fainter), and its label line reads the dash; a real 0 takes the
+  // ramp's worst end instead (zoneramp.js).
+  function drawZones(ctx) {
+    if (!baseTf || !zoneShapes.length) return;
+    const sx = bw / W;
+    const sy = bh / H;
+    const at = (x, y) => {
+      const p = baseTf.toImage(x, y);
+      return [p.x * sx, p.y * sy];
+    };
+    const kindNow = kind;
+    const scaleNow = scale;
+    const colorblind = cb;
+    ctx.save();
+    ctx.lineWidth = Math.max(1, dpr);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const paint = (loops) => {
+      ctx.beginPath();
+      for (const loop of loops) {
+        loop.forEach(([x, y], i) => {
+          const [px, py] = at(x, y);
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        });
+        ctx.closePath();
+      }
+    };
+    for (const g of zoneShapes) {
+      if (!g.loops.length) continue;
+      const fill = zoneFill(valueAt(g.key), kindNow, scaleNow, colorblind);
+      paint(g.loops);
+      if (fill) {
+        ctx.fillStyle = fill;
+        ctx.fill('evenodd');
+      }
+      // The outline carries the presence the fill does not: a figure (a 0
+      // included) reads at full strength, an absent one only faintly.
+      ctx.strokeStyle = fill ? 'rgba(240, 242, 246, 0.7)' : 'rgba(240, 242, 246, 0.35)';
+      ctx.stroke();
+    }
+    // Names go on top of every fill. zonelabel.js places each one in pixel
+    // space (its contract is ONE string per group, so the figure rides as a
+    // second fillText at the same anchor rather than changing the placer).
+    const toPx = (loop) => loop.map(([x, y]) => at(x, y));
+    const placed = placeZoneLabels(
+      zoneShapes.map((g) => ({
+        label: g.label,
+        holes: g.holes.map(toPx),
+        areas: g.areas.map((a) => ({
+          loops: a.loops.map(toPx),
+          anchor: at(a.anchor[0], a.anchor[1]),
+          size: a.size * sx * sy,
+        })),
+      })),
+      {
+        dpr,
+        measure: (text, px) => {
+          ctx.font = `${px}px "Noto Sans", sans-serif`;
+          return ctx.measureText(text).width;
+        },
+      },
+    );
+    ctx.fillStyle = 'rgba(240, 242, 246, 0.9)';
+    for (const p of placed) {
+      const g = zoneShapes[p.g];
+      ctx.font = `${p.px}px "Noto Sans", sans-serif`;
+      // The pair is centred on the placement anchor, so the extra line
+      // overhangs evenly rather than pushing the name off its clear point.
+      const gap = p.px * 0.6;
+      ctx.fillText(g.label, p.x, p.y - gap);
+      const figure = presText(presAt(g.key));
+      if (figure) ctx.fillText(`${heatKindLabel(kindNow)}: ${figure}`, p.x, p.y + gap);
+    }
+    ctx.restore();
+  }
+</script>
+
+<div class="zr" use:fitRadar style="--heat-aspect: {heatAspect}">
+  {#if showLayers}
+    <!-- Multi-floor pack only (HeatmapCard's band control): the pack's own
+         panels, default first, named as the pack names them. Switching flips
+         the radar and the zone band at once — the figures are whole-set, so
+         nothing is refetched. -->
+    <div class="toolbar zr-controls">
+      <div class="heat-field">
+        <label class="field-label" for="zr-floor">{S.heatmaps.floorLabel}</label>
+        <select class="input" id="zr-floor" bind:value={layer}>
+          {#each layers as l, i (i)}
+            <option value={i}>{l.name || l.id}</option>
+          {/each}
+        </select>
+      </div>
+    </div>
+  {/if}
+  <div class="heat-canvas-wrap zr-wrap" bind:clientWidth={boxW}>
+    <canvas
+      bind:this={canvas}
+      class="heat-canvas"
+      width={bw}
+      height={bh}
+      aria-label={S.heatmaps.zoneRadarLabel}
+    ></canvas>
+  </div>
+  {#if packNote}
+    <p class="muted zr-note" role="status">{packNote}</p>
+  {/if}
+  <!-- The radar's text alternative: the active set's zones in set order with
+       their figures — the data, not a second presentation of it (the owner's
+       "draw a radar, not a table" leaves the canvas as the picture and this
+       as what a screen reader reads). -->
+  <ul class="sr-only zr-list" aria-label={S.heatmaps.zoneListLabel}>
+    {#each entries as e (e.key)}
+      <li>
+        <span class="zr-name">{e.label || DASH}</span><span class="zr-value">{e.text}</span>
+      </li>
+    {/each}
+  </ul>
+</div>

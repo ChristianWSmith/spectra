@@ -7,6 +7,13 @@ import { unionRects, unionPieces, convexMinus, convexContains, isConvex, areaOf,
 // polygon and optional height bounds. This module only reads those values and
 // never derives or invents a zone.
 //
+// Every zone carries `key`: its INDEX IN meta.places — the zone_key a stored
+// zone value is dimmed by ("<map>|<zone_key>"), so a consumer that draws a
+// zone can look its figure up. zoneOutlines skips places with no drawable
+// geometry, so a shape's key is NOT its position in the shapes array: it
+// rides along instead of being re-derived (a label match would break on the
+// duplicate names zone sets carry freely).
+//
 // Status (what the zone layer can say about this pack):
 //   'ok'        — at least one zone has a footprint to draw.
 //   'reextract' — the pack has zone volumes but no footprints: it was
@@ -29,7 +36,8 @@ export function zoneOutlines(meta) {
   const places = meta && Array.isArray(meta.places) ? meta.places : [];
   const zones = [];
   let hasVolume = false;
-  for (const p of places) {
+  for (let i = 0; i < places.length; i++) {
+    const p = places[i];
     if (!p || typeof p !== 'object') continue;
     if (Array.isArray(p.planes) && p.planes.length) hasVolume = true;
     const poly = Array.isArray(p.footprint) ? p.footprint.filter(isPair) : [];
@@ -37,6 +45,7 @@ export function zoneOutlines(meta) {
     const c = Array.isArray(p.centroid) ? p.centroid : p.origin;
     if (!Array.isArray(c) || !isFiniteN(c[0]) || !isFiniteN(c[1])) continue;
     zones.push({
+      key: i,
       name: typeof p.name === 'string' ? p.name : '',
       label: typeof p.label === 'string' && p.label ? p.label : p.name || '',
       cx: c[0],
@@ -83,8 +92,9 @@ export function zonesInBand(zones, zMin, zMax) {
 // out. Holes are only the maximal contained zones (a zone inside another
 // contained zone is already inside that hole). A hole that does not lie in the
 // zone's remaining region (its area went to a smaller zone) is dropped.
-// Returns [{ name, label, anchors, areas, holes, loops }] in zone order; loops
-// are drawn together with even-odd fill, so no point lies in two zones. anchors
+// Returns [{ key, name, label, anchors, areas, holes, loops }] in zone order; loops
+// are drawn together with even-odd fill, so no point lies in two zones. key is the
+// zone's index in meta.places (the stored value's zone_key) — see the header. anchors
 // are the label points: one per separate area of the zone (pieces that touch
 // are one area), each inside its area and outside the zone's holes (see
 // labelAreas). When several zones share a label on this floor, only the largest
@@ -92,6 +102,7 @@ export function zonesInBand(zones, zMin, zMax) {
 // label: the game's place key is not shown).
 export function finalizeZones(zones) {
   const cur = zones.map((z, i) => ({
+    key: z.key,
     name: z.name,
     label: z.label,
     poly: z.poly,
@@ -127,6 +138,7 @@ export function finalizeZones(zones) {
   return cur.map((z) => {
     const areas = labelled.get(z.label) === z.i ? labelAreas(z.region, z.holes) : [];
     return {
+      key: z.key,
       name: z.name,
       label: z.label,
       anchors: areas.map((a) => a.anchor),

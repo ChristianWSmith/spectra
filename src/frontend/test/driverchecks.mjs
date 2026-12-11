@@ -1280,7 +1280,16 @@ export const EXPECTED = {
   // apply-time hold the new generation's numbers are drawn under the previous set's names
   // (demonstrated by deleting that one line from all three panels), plus the gate-engaged
   // check, the landing in all three panels and the read count.
-  'zones-panels.dom.mjs': 39,
+  // zones-panels 39 → 47 (2026-12-11, the zones radar): +8 — the three panels now draw their
+  // zones (components/ZonesRadar.svelte) instead of rendering a table, so the coherence
+  // sections re-point their label/value reads at the radar's text list (.zr-list li, the
+  // canvas's text alternative — same two fields the table's row carried), and section H pins
+  // what a table could not: the floor selector the multi-floor pack offers, the radar's
+  // drawing itself (a recording canvas context reads the fillText calls — a jsdom canvas
+  // paints no pixels), each surface's metric (the all-players AGGREGATE for "All players"
+  // and for Maps, never a per-player row the view could have summed), and a player pick
+  // moving the figure from the aggregate to that player's own metric.
+  'zones-panels.dom.mjs': 47,
 };
 
 // Checks = the drivers' `  ok` / `  FAIL` line protocol plus node:test

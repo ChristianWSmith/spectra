@@ -46,11 +46,15 @@ export const heatmaps = {
   // The Positioning tab's sub-tabs: the Match, Profile and Maps surfaces draw the same pair.
   subTabHeatmaps: "Heatmaps",
   subTabZones: "Zones",
-  // The Zones sub-tab's table: its first column, and the two states where no zone row can
-  // be drawn (a map the app cannot name, and a map whose zone set is not active).
-  zoneCol: "Zone",
+  // The Zones sub-tab's radar: its canvas and the text list under it, the two
+  // states where no zone can be drawn (a map the app cannot name, and a map
+  // whose zone set is not active), and the line that says the map pack gave no
+  // radar to place the zones on.
   zoneMapUnknown: "map name unknown — zones unavailable",
   zoneSetMissing: "no zone set is active for {map}",
+  zoneRadarLabel: "Zone figures over the map radar", // the radar canvas's aria-label
+  zoneListLabel: "Zone figures", // the text list's aria-label (the radar's alternative)
+  zoneRadarNoMap: "no map data for {map} — zones cannot be placed on a radar",
   noEventRows: "{kind} has no event rows behind it — nothing to query, so the click did not open the replay",
   bboxLabel: "bbox ({x0}, {y0}) → ({x1}, {y1})",
 
