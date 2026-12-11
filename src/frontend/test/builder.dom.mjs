@@ -1296,8 +1296,22 @@ console.log('D. a built-in row loads with its expression editable (owner ruling 
   }
 
   // → New resets everything (the reset transition, both ways pinned).
+  // The over-limit short name above left the editor dirty, so New asks
+  // first through the shared ConfirmDialog (owner ruling: switching away
+  // from unsaved edits always asks); only the confirm proceeds.
   const newBtn = [...r.querySelectorAll('.bld-list button')].find((b) => b.textContent.includes('New'));
   click(newBtn);
+  await sleep(40);
+  const discardBtn = () => {
+    const bar = document.querySelector('.cf-actions');
+    return bar && [...bar.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Discard');
+  };
+  check(
+    'New with unsaved edits asks first through the ConfirmDialog (nothing is reset yet)',
+    !!discardBtn() && heading(r) === 'Edit metric' && r.querySelector('#bld-name')?.value === 'plug_stat',
+    `open=${!!discardBtn()} heading=${heading(r)} name=${r.querySelector('#bld-name')?.value}`,
+  );
+  if (discardBtn()) click(discardBtn());
   await sleep(60);
   check(
     'New resets to the fresh editable state (heading, empty form, Save on, no chip)',
@@ -2091,6 +2105,96 @@ console.log('Q. Copy stores the metric in the editor as a new one of your own (t
     'a loaded built-in offers no Copy control',
     !([...(br.querySelector('.bld-actions')?.children || [])].some((k) => k.textContent.trim() === 'Copy')),
     JSON.stringify([...(br.querySelector('.bld-actions')?.children || [])].map((k) => k.className)),
+  );
+  await unmount(inst);
+  inst = null;
+  root.remove();
+  root = null;
+}
+
+console.log('R. switching documents asks first only when the editor holds unsaved edits (owner ruling)');
+{
+  // The document switch (another list row, New) is gated by the same
+  // ConfirmDialog as delete and restore: a clean editor switches at once,
+  // a dirty one asks, cancel keeps the document and its edits, and a
+  // click on the metric already open never asks.
+  viewstate.resetViewState();
+  const rr = await mountBuilder();
+  const cfOpen = () => !!document.querySelector('.cf-actions');
+  const cfBtn = (label) => {
+    const bar = document.querySelector('.cf-actions');
+    return bar && [...bar.querySelectorAll('button')].find((b) => b.textContent.trim() === label);
+  };
+  const nameOf = () => rr.querySelector('#bld-name')?.value;
+  const rowMain = (name) => rowNamed(rr, name)?.querySelector('button.bld-row-main');
+
+  // A fresh editor reads CLEAN (the baseline is the fresh form's own
+  // snapshot): switching away asks nothing.
+  click(rowMain('adr_avg'));
+  await sleep(60);
+  check(
+    'a fresh editor reads clean: clicking another metric switches with no prompt',
+    !cfOpen() && heading(rr) === 'Edit metric' && nameOf() === 'adr_avg',
+    `open=${cfOpen()} heading=${heading(rr)} name=${nameOf()}`,
+  );
+  const newBtnOf = () => [...rr.querySelectorAll('.bld-list button')].find((b) => b.textContent.includes('New'));
+  click(newBtnOf());
+  await sleep(60);
+  check(
+    'a fresh editor reads clean: New switches with no prompt',
+    !cfOpen() && heading(rr) === 'New metric',
+    `open=${cfOpen()} heading=${heading(rr)}`,
+  );
+
+  // Load a metric, edit it: the editor is now dirty.
+  click(rowMain('my_kd'));
+  await sleep(60);
+  type(rr.querySelector('#bld-name'), 'my_kd_edited');
+  await sleep(20);
+
+  // Switching away asks first; nothing is replaced until the confirm.
+  click(rowMain('adr_avg'));
+  await sleep(40);
+  check(
+    'with unsaved edits, clicking another metric opens the ConfirmDialog and switches nothing yet',
+    cfOpen() &&
+      document.body.textContent.includes('Discard unsaved changes?') &&
+      document.body.textContent.includes('Your changes to this metric will be lost.') &&
+      heading(rr) === 'Edit metric' &&
+      nameOf() === 'my_kd_edited',
+    `open=${cfOpen()} heading=${heading(rr)} name=${nameOf()}`,
+  );
+
+  // Cancel keeps the document and the edits.
+  if (cfBtn('Cancel')) click(cfBtn('Cancel'));
+  await sleep(40);
+  check(
+    'cancel keeps the same document and its unsaved edits',
+    !cfOpen() && heading(rr) === 'Edit metric' && nameOf() === 'my_kd_edited',
+    `open=${cfOpen()} name=${nameOf()}`,
+  );
+
+  // A confirmed switch proceeds and the edits are gone.
+  click(rowMain('adr_avg'));
+  await sleep(40);
+  if (cfBtn('Discard')) click(cfBtn('Discard'));
+  await sleep(60);
+  check(
+    'a confirmed switch loads the other metric and the unsaved edits are gone',
+    !cfOpen() && heading(rr) === 'Edit metric' && nameOf() === 'adr_avg',
+    `open=${cfOpen()} name=${nameOf()}`,
+  );
+
+  // The document already open: never a prompt, never a reload over the
+  // edits in progress.
+  type(rr.querySelector('#bld-name'), 'adr_avg_edited');
+  await sleep(20);
+  click(rowMain('adr_avg'));
+  await sleep(60);
+  check(
+    'clicking the metric already open never prompts and keeps the edits',
+    !cfOpen() && heading(rr) === 'Edit metric' && nameOf() === 'adr_avg_edited',
+    `open=${cfOpen()} name=${nameOf()}`,
   );
   await unmount(inst);
   inst = null;

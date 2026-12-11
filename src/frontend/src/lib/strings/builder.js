@@ -18,6 +18,11 @@ export const builder = {
   deleteConfirmTitle: 'Delete metric?',
   deleteConfirmMessage: 'Deletes "{name}". This can\'t be undone.',
   deleteConfirmLabel: 'Delete',
+  // A document switch in the editor (another list row, New): the editor
+  // asks before another metric replaces unsaved changes.
+  discardConfirmTitle: 'Discard unsaved changes?',
+  discardConfirmMessage: 'Your changes to this metric will be lost.',
+  discardConfirmLabel: 'Discard',
   copyMetric: 'Copy',
   copyAria: 'Copy {name}',
   copyTitle: 'Save a copy of this metric as your own',

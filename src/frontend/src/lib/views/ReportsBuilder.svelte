@@ -72,7 +72,10 @@
 
   const rbSeed = seed('reportbuilder', {
     form: newForm(),
-    baseline: '',
+    // The baseline the dirty check compares against: the fresh form's own
+    // snapshot, so an untouched editor starts CLEAN (the Component
+    // builder's rule). `baseline: ''` made every fresh editor read dirty.
+    baseline: snapshot(newForm()),
     query: '',
     // The origin group starts UNFILTERED (every box on): the catalog is
     // single-digit, so the first render shows built-ins, yours and
@@ -170,7 +173,7 @@
   $effect(() => {
     const id = form.id;
     if (!id || form.origin !== 'user' || loading || listError) return;
-    if (!templates.some((t) => t.id === id)) newTemplate();
+    if (!templates.some((t) => t.id === id)) applyNewTemplate();
   });
 
   // visibleTemplates — the whole catalog narrowed in render (see the
@@ -204,7 +207,20 @@
   // off until the body is dirty. A plugin row always saves (it forks).
   const saveDisabled = $derived(saving || (builtinLoaded && !dirty));
 
-  function editTemplate(t) {
+  // editTemplate is the LIST's click handler: switching away from another
+  // document asks first when the editor holds unsaved edits
+  // (confirmDiscardEdits), and clicking the template already open never
+  // asks and never reloads over the edits in progress. applyTemplate /
+  // applyNewTemplate are the raw loaders the programmatic switches use —
+  // the self-heal above, the delete fallback and a restore to default —
+  // and none of them asks.
+  async function editTemplate(t) {
+    if (form.id === t.id) return; // the open document: no prompt, no reload
+    if (!(await confirmDiscardEdits())) return;
+    applyTemplate(t);
+  }
+
+  function applyTemplate(t) {
     form = {
       id: t.id,
       title: t.title || '',
@@ -217,10 +233,31 @@
     saveError = '';
   }
 
-  function newTemplate() {
+  // The New button switches documents like a list row, so it asks the
+  // same question; the self-heal and the delete fallback call
+  // applyNewTemplate.
+  async function newTemplate() {
+    if (!(await confirmDiscardEdits())) return;
+    applyNewTemplate();
+  }
+
+  function applyNewTemplate() {
     form = newForm();
     baseline = snapshot(form);
     saveError = '';
+  }
+
+  // The document-switch guard (owner ruling: an editor with unsaved edits
+  // asks before another document replaces them). A clean editor switches
+  // at once; a dirty one asks, and only a confirm proceeds.
+  async function confirmDiscardEdits() {
+    if (!dirty) return true;
+    const ok = await confirmDlg?.ask({
+      title: S.reportbuilder.discardConfirmTitle,
+      message: S.reportbuilder.discardConfirmMessage,
+      confirmLabel: S.reportbuilder.discardConfirmLabel,
+    });
+    return !!ok;
   }
 
   async function save() {
@@ -311,7 +348,7 @@
     if (!ok) return;
     try {
       await deleteReportTemplate(t.id);
-      if (form.id === t.id) newTemplate();
+      if (form.id === t.id) applyNewTemplate();
       await refreshList();
     } catch (e) {
       saveError = errText(e);
@@ -331,7 +368,7 @@
     saving = true;
     try {
       const shipped = await restoreBuiltinReport(form.id);
-      editTemplate(shipped);
+      applyTemplate(shipped); // already confirmed by the restore prompt — never a second one
       await refreshList();
     } catch (e) {
       saveError = errText(e);

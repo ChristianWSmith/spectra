@@ -277,7 +277,15 @@ export const EXPECTED = {
   // metrics. The Scope and Subject filter groups, the Subject and Scope
   // selects, and the Subject round trip (section D2) are gone; the origin and
   // type groups and the rest of the Builder are pinned as before.
-  'builder.dom.mjs': 113,
+  // 113 → 148 (2026-12-11, a document switch asks before discarding
+  // unsaved edits): +1 section D (New with unsaved edits opens the
+  // ConfirmDialog first; only the confirm resets the editor), +6 the new
+  // section R (a fresh editor reads clean and switches with no prompt, a
+  // dirty one opens the prompt and switches nothing, cancel keeps the
+  // document and its edits, a confirmed switch proceeds and the edits are
+  // gone, and clicking the metric already open never prompts). The old
+  // floor was also low: the base driver already executed 141 checks.
+  'builder.dom.mjs': 148,
   // builtins-snapshot 53 (2026-12-11, opt-in): a mount smoke over every built-in
   // registry component (27 ids through the real ComponentFrame). The driver had
   // no EXPECTED entry; 53 is the executed-check count measured by a plain run
@@ -921,7 +929,14 @@ export const EXPECTED = {
   // maps, picking one re-enables Preview, and Preview renders the DRAFT body
   // against that map); the remaining thirteen were the floor's prior lag,
   // measured on the same run.
-  'reports-builder.dom.mjs': 75,
+  // 75 → 86 (2026-12-11, a document switch asks before discarding unsaved
+  // edits): +6 the new section K (a fresh editor reads clean and switches
+  // with no prompt, a dirty one opens the prompt and switches nothing,
+  // cancel keeps the document and its edits, a confirmed switch proceeds
+  // and the edits are gone, and clicking the template already open never
+  // prompts). The old floor was also low: the base driver already
+  // executed 80 checks.
+  'reports-builder.dom.mjs': 86,
   // reports 44 → 50 (2026-11-16, w21 reports-builder): +6 the NEW
   // section J — the template CARDS' origin surfacing, now that the
   // Reports builder adds user templates to this catalog: one card per
@@ -1200,7 +1215,16 @@ export const EXPECTED = {
   // Edited chip in the list (section C), before any edit is made.
   // 84 → 98 (2026-11-21, C5d list): the Profile view and its six panels are
   // listed (section B), and a Career panel edits, saves and restores (section C1).
-  'component-builder.dom.mjs': 98,
+  // 98 → 154 (2026-12-11, a document switch asks before discarding unsaved
+  // edits): +9 — the two "New with unsaved edits asks first" pins where an
+  // edit inherited from the registry meets the New button (sections C3 and
+  // K), plus the new section M's seven checks (a fresh editor reads clean
+  // and switches with no prompt, a dirty one opens the prompt and switches
+  // nothing, cancel keeps the document and its edits, a confirmed switch
+  // proceeds and the edits are gone, and clicking the component already
+  // open never prompts). The old floor was also low: the base driver
+  // already executed 145 checks.
+  'component-builder.dom.mjs': 154,
   // C5f (owner ruling 43): NEW — an edited builtin renders wherever it is
   // mounted (top, nested, placed), restore brings the shipped one back, a
   // surface with no placement renders its default, Reset restores it, and a

@@ -59,6 +59,11 @@ export const componentbuilder = {
   deleteConfirmTitle: 'Delete component?',
   deleteConfirmMessage: 'Deletes "{name}". This can\'t be undone.',
   deleteConfirmLabel: 'Delete',
+  // A document switch in the editor (another list row, New): the editor
+  // asks before another component replaces unsaved changes.
+  discardConfirmTitle: 'Discard unsaved changes?',
+  discardConfirmMessage: 'Your changes to this component will be lost.',
+  discardConfirmLabel: 'Discard',
   copyComponent: 'Copy',
   copyAria: 'Copy {name}',
   copyTitle: 'Save a copy of this component as your own',
