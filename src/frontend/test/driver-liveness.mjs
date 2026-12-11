@@ -1220,7 +1220,12 @@ const EXPECTED = {
   // zones are the new ones), unsaved edits leave the pane alone and a Save afterwards writes
   // the user's content over the external change, an announced deletion closes the pane to the
   // pick prompt (no phantom document), and an external deletion never drops an unsaved edit.
-  'zone-sets.dom.mjs': 101,
+  // 101 → 107 (2026-12-11, the content-based re-open — no self/external attribution): +6
+  // sections W and X — an external rewrite announcing while this pane's own write is still
+  // in flight (and then rejects) still re-opens the clean pane to the rewritten zones, and
+  // two back-to-back saves keep the Saved notice and the selected zone (nothing re-opens a
+  // pane whose content the announcement just confirmed unchanged).
+  'zone-sets.dom.mjs': 107,
   // zones-panels: the three Zones panels' coherence rule — a zone-set write landing while
   // a panel is mounted re-reads BOTH the set (labels) and the stored values (cells keyed by
   // the set's zone_key positions), the first delivery and a map change never trigger a
@@ -1233,7 +1238,12 @@ const EXPECTED = {
   // so the values read settles first, and pins that no fresh value is drawn in a row whose
   // label is still the previous set's, that the fresh values show once the labels land, and
   // that the write costs one values read per panel (the gate never doubles it).
-  'zones-panels.dom.mjs': 26,
+  // zones-panels 26 → 31 (2026-12-11, the per-panel label gate): +5 — section G2 runs the
+  // same gated window over the map and the profile panels (neither was observed mid-window:
+  // dropping their `if (!labelsStale)` held the panel at its pending state forever and still
+  // passed) — no fresh value under the previous set's names in either panel's window, the
+  // fresh values once the labels land in both, and one values read per panel across it.
+  'zones-panels.dom.mjs': 31,
 };
 
 const driverFiles = () =>

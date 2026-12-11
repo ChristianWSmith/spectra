@@ -109,11 +109,13 @@
   let selected = $state(-1);
   let savedKey = $state('');
   let saving = $state(false);
-  // Announced zone-set changes and the editor's own writes. ownWriteAnnounced marks the
-  // announcement of a write this pane just made (its content is already on screen), and
-  // reopenAfterList asks the next list read to re-open the open set — the owner's ruling,
-  // "Re-open when there are no unsaved edits" (syncOpenSet below, wired in the subscription).
-  let ownWriteAnnounced = false;
+  // An announced zone-set change asks the next list read to re-open the open set — the
+  // owner's ruling, "Re-open when there are no unsaved edits" (syncOpenSet below, wired in
+  // the subscription). Every announcement sets it: WHETHER the pane re-opens is decided by
+  // the content comparison in syncOpenSet, never by attributing the event to a writer —
+  // a consume-once flag around this pane's own writes consumed the wrong event whenever an
+  // external write announced while one was in flight, or when two of this pane's writes
+  // raced it, and under- or over-invalidated the pane either way.
   let reopenAfterList = false;
 
   let confirm;
@@ -142,6 +144,23 @@
 
   function snapshot() {
     return JSON.stringify({ name, map: loaded ? loaded.map : '', zones });
+  }
+
+  // The document as the server stores it: the set's name and map, and each zone through the
+  // seven fields models.Zone carries, in struct order, with an absent value omitted on both
+  // sides — so a fresh copy from getZoneSet stringifies exactly like this pane's own content
+  // when nothing moved, and differently the moment an external write changed it. Extras a
+  // drawn zone carries locally are not stored, so they are not content.
+  function zoneKey(z) {
+    const out = { name: z.name || '', label: z.label || '', polygon: z.polygon || [] };
+    if (z.zMin != null) out.zMin = z.zMin;
+    if (z.zMax != null) out.zMax = z.zMax;
+    if (z.planes != null) out.planes = z.planes;
+    if (z.centroid != null) out.centroid = z.centroid;
+    return out;
+  }
+  function contentKey(doc) {
+    return JSON.stringify({ name: doc.name, map: doc.map, zones: (doc.zones || []).map(zoneKey) });
   }
 
   // --- Radar --------------------------------------------------------------------
@@ -345,17 +364,38 @@
   });
 
   // An announced change re-opens the open set — the owner's ruling: "Re-open when there are
-  // no unsaved edits". Called after the refreshed list has landed: the pane then shows the
-  // external change (a re-extraction's rewritten zones, a plugin op's edit) instead of
-  // keeping retired zones on screen while the list shows the updated row. With unsaved
-  // edits the pane is left alone — the user's work wins over the external change, and the
-  // refreshed list still shows the row. A set deleted externally closes the pane back to its
-  // pick prompt, so no phantom document stays on screen (also only while clean: an open
-  // edit is never dropped).
-  function syncOpenSet() {
+  // no unsaved edits". Called after the refreshed list has landed, so an external DELETION
+  // is read off the list itself (the pane returns to its pick prompt, no phantom document).
+  // A set still in the list is re-opened only when its CONTENT differs from what this pane
+  // holds: an external rewrite (a re-extraction's rewritten zones, a plugin op's edit) then
+  // shows on the right instead of retired zones a Save would write back over it, while this
+  // pane's own just-committed write compares equal and costs nothing — the Saved notice and
+  // the selection stay. Deciding by content rather than by attributing the event to a writer
+  // makes the timing and the success of any write irrelevant: an external change is never
+  // missed, and own content is never re-adopted. With unsaved edits the pane is left alone —
+  // the user's work wins over any external change (the absolute rule, section T).
+  async function syncOpenSet() {
     if (!loaded || loaded.id === 0 || dirty) return;
-    if (sets.some((s) => s.id === loaded.id)) openSet(loaded.id);
-    else clearEditing();
+    const id = loaded.id;
+    if (!sets.some((s) => s.id === id)) {
+      clearEditing();
+      return;
+    }
+    const before = contentKey({ name, map: loaded.map, zones });
+    let fresh;
+    try {
+      fresh = await getZoneSet(id);
+    } catch {
+      return; // a read that fails leaves the pane as it is; the refreshed list still shows the row
+    }
+    // Never clobber an edit (or a pane that moved on to another set) that landed while the
+    // read was in flight: re-check the pane, not just the list.
+    if (!loaded || loaded.id !== id || dirty) return;
+    if (contentKey({ name, map: loaded.map, zones }) !== before) return;
+    if (contentKey(fresh) === before) return; // this pane's own write: nothing new on screen
+    adopt(fresh);
+    notice = '';
+    if (zones.length) selectZone(0);
   }
 
   // Open the initial set from ?set= once the list is in.
@@ -430,13 +470,11 @@
       // No notify here: every action this wraps writes through a ZoneService method that
       // announces spectra:zone-sets-changed itself once its transaction commits
       // (zoneservice.go), and a second announcement of the same write would make every
-      // subscriber re-read it twice. The announcement of THIS pane's own write refreshes
-      // the list only (ownWriteAnnounced): its content is already on screen.
-      ownWriteAnnounced = true;
+      // subscriber re-read it twice. The announcement of this pane's own write reaches
+      // syncOpenSet like any other: its content compares equal, so nothing re-opens.
       const v = await fn();
       return v === undefined ? true : v;
     } catch (e) {
-      ownWriteAnnounced = false; // the write never committed: no announcement is coming
       actionError = S.zoneEditor.actionError.replace('{err}', errText(e));
       return undefined;
     }
@@ -560,16 +598,15 @@
         map: loaded.map,
         zones: zones.map((z) => withLabel({ name: isExtracted ? z.name : z.label, label: z.label, polygon: z.polygon, zMin: z.zMin ?? null, zMax: z.zMax ?? null, planes: z.planes, centroid: z.centroid })),
       };
-      ownWriteAnnounced = true; // this pane's own announcement refreshes the list only
       const out = await saveZoneSet(payload);
       // Go announces this save (zoneservice.go), which re-reads the list below — no direct
-      // notify: it would be a second delivery of the same committed write.
+      // notify: it would be a second delivery of the same committed write. The announcement
+      // reaches syncOpenSet, whose content comparison adopts nothing new here.
       loaded = { ...loaded, id: out.id, origin: out.origin, map: out.map, edited: out.edited };
       name = out.name;
       savedKey = snapshot();
       notice = S.zoneEditor.saved;
     } catch (e) {
-      ownWriteAnnounced = false; // the write never committed: no announcement is coming
       actionError = S.zoneEditor.saveError.replace('{err}', errText(e));
     } finally {
       saving = false;
@@ -863,8 +900,9 @@
   // owner's ruling, "Re-open when there are no unsaved edits": a re-extraction or a plugin op
   // rewriting that set would otherwise leave retired zones on screen while the list shows the
   // updated row, and a Save would write that stale content over the external change
-  // (reopenAfterList → refreshSets → syncOpenSet). The editor's own writes announce the same
-  // way but are already on screen: their announcement refreshes the list only.
+  // (reopenAfterList → refreshSets → syncOpenSet). Every announcement asks; syncOpenSet
+  // decides by CONTENT — a set whose content this pane already shows (its own write) is
+  // left exactly as it is, so the Saved notice and the selection stand.
   $effect(() => {
     loadMaps();
     const refresh = () => {
@@ -872,8 +910,7 @@
       loadMaps();
     };
     const onZoneSetsChanged = () => {
-      if (!ownWriteAnnounced) reopenAfterList = true;
-      ownWriteAnnounced = false;
+      reopenAfterList = true;
       refresh();
     };
     const off = onLibraryChanged(refresh);
