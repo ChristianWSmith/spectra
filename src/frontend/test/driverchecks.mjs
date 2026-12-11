@@ -1388,7 +1388,13 @@ export const EXPECTED = {
   // half-drawn outline does. Section E gained the clean-pane save that ends it (its
   // zero-zone probe now switches away and back, because a click on the open row no longer
   // re-adopts) and section AD gained the confirm its in-flight-save switch now needs.
-  'zone-sets.dom.mjs': 263,
+  // 263 → 274 (2026-12-11, the pack-reload breadth and the floor-seed generation guard):
+  // +11 — AV pins that a zone-set write (this pane's own save or an external announcement)
+  // and a library change do NOT reload the radar pack (no meta.json round, the pack
+  // standing) while an extraction still does, and AW pins a floor read superseded
+  // mid-flight leaving the drawn zone unseeded instead of seeding it from the retired
+  // document (the control re-reads and seeds from the post-change one).
+  'zone-sets.dom.mjs': 274,
   // zones-panels: the three Zones panels' coherence rule — a zone-set write landing while
   // a panel is mounted re-reads BOTH the set (labels) and the stored values (cells keyed by
   // the set's zone_key positions), the first delivery and a map change never trigger a
