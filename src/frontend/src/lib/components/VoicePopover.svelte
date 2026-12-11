@@ -21,6 +21,15 @@
   //   volume        0..100 slider value (session-only, caller-owned)
   //   onToggleMute()      flips the mute (the caller's existing handler)
   //   onSetVolume(pct)    slider input, pct = 0..100
+  //   preload       (default false) mount the panel ONCE behind a `hidden`
+  //                 wrapper and flip the attribute on open — the replay
+  //                 cards' stutter fix (the canonical Popover's preload
+  //                 mode, same shape and same rule: the attribute lives on
+  //                 the wrapper, because .vp-pop's author display would
+  //                 beat the UA `[hidden]` rule). Positioning is unaffected:
+  //                 reposition() measures the TRIGGER's rect (ref.el), not
+  //                 the panel's, and the wrapper is unpositioned, so a
+  //                 fixed panel's containing block stays the viewport.
   import * as S from '../strings/index.js'; // chrome copy (strings-audit Check B)
 
   let {
@@ -28,6 +37,7 @@
     name = '',
     muted = false,
     volume = 100,
+    preload = false,
     onToggleMute = () => {},
     onSetVolume = () => {},
   } = $props();
@@ -94,7 +104,7 @@
   ref,
 })}
 
-{#if open}
+{#snippet panelEl()}
   <div
     class="vp-pop"
     bind:this={panel}
@@ -124,11 +134,29 @@
       ><span class="codicon {muted ? 'codicon-mute' : 'codicon-unmute'}" aria-hidden="true"></span></button
     >
   </div>
+{/snippet}
+
+{#if preload}
+  <!-- Preload mode: mounted once, shown by flipping `hidden` on THIS
+       wrapper (never on .vp-pop — its author display beats the UA
+       `[hidden]` rule). Dismissal stays gated on `open` above. -->
+  <span class="vp-slot" hidden={!open}>{@render panelEl()}</span>
+{:else if open}
+  {@render panelEl()}
 {/if}
 
 <style>
   /* vp- = VoicePopover's one prefix (AGENTS.md CSS rule). Fixed-position
      so the card / column scroll containers cannot clip it. */
+
+  /* The preload slot generates NO box while shown: .pc-head and .tc-head
+     are flex containers WITH a gap, so an in-flow slot would eat one gap
+     segment (4 px of the card head, 6 px of the team head) and shave that
+     much off the name. While hidden this rule does not match, so the UA
+     `[hidden] { display: none }` still takes the panel out of the
+     rendering (an author display would beat it — the reason the attribute
+     rides the slot and never .vp-pop). The transport's .rp-pop-host hosts
+     are gapless, so their slot needs no such rule. */
   .vp-pop {
     position: fixed;
     z-index: 60;
@@ -142,6 +170,10 @@
     border-radius: var(--radius);
     box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
     white-space: nowrap;
+  }
+
+  .vp-slot:not([hidden]) {
+    display: contents;
   }
 
   .vp-range {

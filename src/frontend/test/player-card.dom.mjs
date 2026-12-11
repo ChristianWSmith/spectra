@@ -449,7 +449,14 @@ check('unmuted: aria-pressed false, no warn', mute.getAttribute('aria-pressed') 
 // The mute button opens the player's volume popover; the mute toggle is the popover's own button.
 click(mute);
 await sleep();
-check('the mute button opens the volume popover', !!q(rootMute, '.vp-pop'));
+// VoicePopover is pre-loaded (the replay cards' stutter fix): the panel is
+// MOUNTED behind a hidden slot, so "opens" is the attribute clearing, not
+// the node appearing.
+const vpShown = (root) => {
+  const el = q(root, '.vp-pop');
+  return !!el && !el.closest('[hidden]');
+};
+check('the mute button opens the volume popover', vpShown(rootMute));
 click(q(rootMute, '.vp-pop button'));
 check('onToggleMute fired once', JSON.stringify(globalThis.__cardMutes) === '["donk"]', JSON.stringify(globalThis.__cardMutes));
 const rootB = await show({ card: { ...fullCard, muted: true, onToggleMute: () => {} } });
@@ -477,7 +484,13 @@ check(
     q(cardC, '.pc-live')?.getAttribute('aria-hidden') === 'true',
 );
 // The side marker (pc-side) is the colourblind cue, present only for a known side; it leads the head.
-const headKids = [...q(cardC, '.pc-head').children].map(pcClass).filter((c) => c !== 'pc-side');
+// The voice popover's preload slot rides in the head too (the hidden
+// wrapper VoicePopover mounts the panel in, beside its trigger) — it is
+// chrome, not a head item, so it is filtered with the side marker.
+const headKids = [...q(cardC, '.pc-head').children]
+  .filter((el) => !el.querySelector?.('.vp-pop'))
+  .map(pcClass)
+  .filter((c) => c !== 'pc-side');
 check(
   'head order: name → live dot → follow marker → mute',
   JSON.stringify(headKids) === JSON.stringify(['pc-name', 'pc-live', 'pc-mark', 'pc-mute']),
