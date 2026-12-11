@@ -135,6 +135,16 @@ func TestGoldenZoneMetricsCompute(t *testing.T) {
 	if err := st.SaveExtracted(nukeID, nuke); err != nil {
 		t.Fatalf("SaveExtracted(nuke): %v", err)
 	}
+	// Production stamps analyzed_rule_version as part of analyze, BEFORE the
+	// match flips to ready (internal/library: analyze → SetMatchRuleVersion →
+	// SetMatchStatus). The golden match above gets that stamp from
+	// analytics.Compute; this fixture builds its rows directly, so it has to
+	// carry the same stamp. Without it the match is "ready but never
+	// analyzed" — a state the import path cannot produce — and the read gate
+	// correctly refuses the unit as AnalysisPending, leaving no rows here.
+	if err := st.SetMatchRuleVersion(nukeID, seeded.RuleVersion); err != nil {
+		t.Fatalf("SetMatchRuleVersion(nuke): %v", err)
+	}
 	if err := st.SetMatchStatus(nukeID, "ready", ""); err != nil {
 		t.Fatalf("SetMatchStatus(nuke): %v", err)
 	}
