@@ -15,6 +15,21 @@
 // the card's box changes when the cap changes, and a size change made inside the observer's
 // delivery is reported as a loop. Writes are skipped when the value is unchanged.
 //
+// A cap is never written from a HIDDEN pane (the item-1 finding of the heatmap/zones batch,
+// 2026-12-11): a sub-tab pane is pre-mounted collapsed (.warm-hidden / the ap-pane
+// display:none case), and its collapsed rect measures a cap far too big — the write would
+// land one painted frame of that stale cap when the pane shows (the observer's own write
+// only arrives in the next animation frame). apply() therefore walks node → scroll area and
+// bails while any box on the way is display:none or visibility:hidden, clearing any cap an
+// earlier visible pass left behind so nothing stale rides into the show; the ResizeObserver
+// re-measures on the show and the frame write lands then. While hidden the CSS fallback
+// (style-m3a.css: `--radar-h, 60vh`) governs, which under a realistic geometry is SMALLER
+// than the correct cap (540 vs 571px at a 900px viewport with the radar 300px down), so the
+// too-tall flash is gone; the residual is at most one frame slightly under-sized, and one
+// frame too tall only where the correct cap would floor at RADAR_MIN_PX under a very tall
+// header. That residual was judged not to justify writing synchronously inside the observer
+// callback (see the paragraph above), so this file keeps the rAF write unconditionally.
+//
 // The smallest radar the cap allows. When a tall header leaves less room than this, the scroll area scrolls.
 export const RADAR_MIN_PX = 220;
 
@@ -35,10 +50,31 @@ export function fitRadar(node) {
   let frame = 0;
   let applied = null;
 
+  // Any box from the node up to (and including) the scroll area hidden: display:none
+  // does not inherit, so the chain must be walked (visibility:hidden inherits and is
+  // caught at the first descendant either way — one spelling of the check covers both).
+  const hiddenChain = () => {
+    for (let el = node; el; el = el.parentElement) {
+      const st = getComputedStyle(el);
+      if (st.display === 'none' || st.visibility === 'hidden') return true;
+      if (el === scroller) break;
+    }
+    return false;
+  };
+
   const apply = () => {
     frame = 0;
     const wrap = node.querySelector('.heat-canvas-wrap');
     if (!wrap) return;
+    // Never measure from a hidden pane (header note): bail before any rect is read,
+    // and drop a cap an earlier visible pass wrote so the show cannot paint it stale.
+    if (hiddenChain()) {
+      if (applied !== null) {
+        applied = null;
+        node.style.removeProperty('--radar-h');
+      }
+      return;
+    }
     // Positions in the scroll area's own coordinates at scroll offset 0: the cap then fits the
     // radar at the top of the area, whatever the area's current scroll.
     const origin = scroller ? scroller.getBoundingClientRect().top + scroller.clientTop - scroller.scrollTop : 0;

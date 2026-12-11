@@ -194,6 +194,17 @@
 
   // --- Radar --------------------------------------------------------------------
   let pack = $state(null);
+  // The pack load attempt finished (ok or failed) — the packTried pattern
+  // HeatmapCard and ZonesRadar already carry: the "No radar for this map."
+  // note below renders only when a read has SETTLED and found nothing, so a
+  // set click that changes the map never flashes the note while the new
+  // map's meta.json is still in flight (it used to: the effect below nulls
+  // pack synchronously on the map change, the note keys only on !pack, and
+  // the fetch lands a beat later). Deliberately NOT stale-while-revalidate:
+  // keeping the old pack would leave view.toWorld on the old map's
+  // transform while loaded.map is the new one, and a click mid-flight would
+  // write vertices in the wrong coordinates.
+  let packTried = $state(false);
   // Bumped ONLY by the assets (extraction) listener (refreshAssets, below): the pack
   // files (meta.json, the radar image, the transform) are written by the in-app CS2
   // extractor and announced through onAssetsChanged, so that is the one event that can
@@ -366,11 +377,13 @@
     void packTick;
     return whileCurrent((isCurrent) => {
       pack = null;
+      packTried = false;
       radarImg = null;
       if (!m) return;
       loadMapPack(m).then((p) => {
         if (!isCurrent()) return;
         pack = p;
+        packTried = true;
       });
     });
   });
@@ -438,6 +451,11 @@
     const id = loaded.id;
     if (!sets.some((s) => s.id === id)) {
       clearEditing();
+      // An external deletion clears the pane: with rows left, re-select the
+      // first VISIBLE one (the same default the entry ruling gives the list,
+      // 2026-12-11) rather than falling back to the pick prompt; with the
+      // list empty the prompt is all there is.
+      if (shownSets.length) openSet(shownSets[0].id);
       return;
     }
     const before = contentKey({ name, map: loaded.map, zones });
@@ -457,13 +475,26 @@
     if (zones.length) selectZone(0);
   }
 
-  // Open the initial set from ?set= once the list is in.
+  // Open the initial set from ?set= once the list is in — and with no
+  // resolving ?set=, the first VISIBLE row (the owner's ruling, 2026-12-11:
+  // the editor selects the first element of the zone-set list by default,
+  // filters respected). One-shot: the flag arms on the first list load that
+  // has a row to pick (an explicit-but-missing ?set= consumes it too, with
+  // no fallback to row one), and later filter changes never re-select. The
+  // URL is never written (this view has no nav in its props). openSet's
+  // dirty-confirm is a no-op here: nothing is loaded yet, so dirty is false.
   let initialSetDone = false;
   $effect(() => {
-    if (initialSetDone || setsLoading || !sets.length) return;
-    initialSetDone = true;
+    if (initialSetDone || setsLoading) return;
     const want = Number(query.set || 0);
-    if (want && sets.some((s) => s.id === want)) openSet(want);
+    if (want) {
+      initialSetDone = true;
+      if (sets.some((s) => s.id === want)) openSet(want);
+      return;
+    }
+    if (!shownSets.length) return; // no row yet: the one-shot stays armed
+    initialSetDone = true;
+    openSet(shownSets[0].id);
   });
 
   // --- Opening and switching ----------------------------------------------------
@@ -1201,6 +1232,14 @@
           </button>
           <Popover open={filterOpen} anchor={filterAnchor} onClose={closeFilters} onOutside={closeFiltersOutside}>
             <div class="bld-filter-pop" id="zs-filter-pop" role="group" aria-label={S.common.filtersLabel}>
+              <!-- Origin leads, the Builder popover's order (Builder.svelte): the origin
+                   choice narrows the list before the per-map boxes do. -->
+              <div class="bld-filter-group" role="group" aria-label={S.zoneEditor.originGroup}>
+                <span class="filt-lab">{S.zoneEditor.originGroup}</span>
+                <label class="filt-check"><input type="checkbox" checked={origins.extracted} onchange={() => pickOrigin('extracted')} /> {S.zoneEditor.originExtracted}</label>
+                <label class="filt-check"><input type="checkbox" checked={origins.user} onchange={() => pickOrigin('user')} /> {S.zoneEditor.originUser}</label>
+                <label class="filt-check"><input type="checkbox" checked={origins.plugin} onchange={() => pickOrigin('plugin')} /> {S.zoneEditor.originPlugin}</label>
+              </div>
               <div class="bld-filter-group" role="group" aria-label={S.zoneEditor.mapLabel}>
                 <span class="filt-lab">{S.zoneEditor.mapLabel}</span>
                 {#each setMapNames as m (m)}
@@ -1208,12 +1247,6 @@
                 {:else}
                   <span class="muted">{S.zoneEditor.noSets}</span>
                 {/each}
-              </div>
-              <div class="bld-filter-group" role="group" aria-label={S.zoneEditor.originGroup}>
-                <span class="filt-lab">{S.zoneEditor.originGroup}</span>
-                <label class="filt-check"><input type="checkbox" checked={origins.extracted} onchange={() => pickOrigin('extracted')} /> {S.zoneEditor.originExtracted}</label>
-                <label class="filt-check"><input type="checkbox" checked={origins.user} onchange={() => pickOrigin('user')} /> {S.zoneEditor.originUser}</label>
-                <label class="filt-check"><input type="checkbox" checked={origins.plugin} onchange={() => pickOrigin('plugin')} /> {S.zoneEditor.originPlugin}</label>
               </div>
             </div>
           </Popover>
@@ -1307,7 +1340,10 @@
           {/if}
           {#if notice && !docDirty}<p class="muted" role="status">{notice}</p>{/if}
 
-          {#if !pack && loaded.map}
+          <!-- Settled-and-null only (packTried): in flight the note stays
+               away, so a set click that changes the map never flashes
+               "No radar for this map." while the read runs. -->
+          {#if !pack && packTried && loaded.map}
             <p class="muted">{S.zoneEditor.noRadar}</p>
           {/if}
           {#if layerList.length > 1}

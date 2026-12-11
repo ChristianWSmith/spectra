@@ -1408,7 +1408,16 @@ export const EXPECTED = {
   // no-event second draw (the check that fails if a per-map cache is restored) and its
   // unchanged-document control, and lost nothing — the two draws-with-an-event checks it
   // already had are still there.
-  'zone-sets.dom.mjs': 276,
+  // 276 → 283 (2026-12-11, the zone-set editor's entry default and pack settling): +7 —
+  // section A's pick-prompt pin re-points to the default selection (first visible row
+  // open, no ?set=), C gains the Origin-first group order and the one-shot check (a
+  // filter change never re-selects), U's external-deletion pin re-points to the pane
+  // re-selecting the first remaining row (same count), AX pins ?set= winning with an
+  // explicit-but-missing id consuming the one-shot, and AY holds meta.json unresolved
+  // across a map-changing set click: no no-radar note in flight, the note after the
+  // read settles. Section N gained the fixture-cache invalidation its silent ZONES
+  // mutation needs now that every mount reads the first set.
+  'zone-sets.dom.mjs': 283,
   // zones-panels: the three Zones panels' coherence rule — a zone-set write landing while
   // a panel is mounted re-reads BOTH the set (labels) and the stored values (cells keyed by
   // the set's zone_key positions), the first delivery and a map change never trigger a

@@ -2,7 +2,9 @@
 // legend (Heatmaps binds style={rampCss/signedRampCss(...)} on
 // .heat-ramp — a complete `background:` declaration built from the SAME
 // stop tables the canvas renders, so the legend can never drift from the
-// renderer): the ONE stop table, the intensity curves, the legend
+// renderer): the ONE stop-table home (the heatmap's tables and the
+// zones' ZONE_STOPS family alike — zoneramp.js adds none of its own),
+// the intensity curves, the legend
 // gradients, and the field→pixels raster pass (renderHeatField).
 //
 // Intensity curve: t = sqrt(v / max) — nonlinear, so a lone sample
@@ -45,6 +47,43 @@ export const HEAT_STOPS_CB = [
   [0.45, 251, 184, 50, 0.67],
   [0.7, 255, 215, 89, 1],
   [1.0, 255, 245, 200, 1],
+];
+
+// ZONE_STOPS — the ZONES' default fill ramp (zoneramp.js), owner ruling
+// 2026-12-11: a zone's sequential gradient runs transparent → red and
+// ENDS on a solid red, never the white-hot core. The positions and every
+// stop below the core mirror HEAT_STOPS exactly, so a zone still reads
+// like the heatmap it is drawn beside; only the last stop differs (that
+// is the whole ruling). HEAT_STOPS itself must NOT move: the heatmap's
+// raster, its legend, the CSS fallbacks and heatramp.test.js all pin it,
+// so the zone end got its own table here — this file stays the ONE
+// stop-table home, zoneramp.js adds none of its own.
+export const ZONE_STOPS = [
+  [0.0, 251, 172, 24, 0],
+  [0.2, 251, 172, 24, 0.32],
+  [0.45, 244, 132, 30, 0.66],
+  [0.7, 224, 91, 91, 0.92],
+  [1.0, 220, 28, 28, 1],
+];
+
+// ZONE_STOPS_CB — the zones' colorblind ramp (data-colorblind="on"),
+// tuned to the same discipline as HEAT_STOPS_CB: stop positions and
+// roles identical, alpha rising as above, and the composited lightness
+// rising MONOTONICALLY over both backgrounds (the dark stage and the
+// tan map), so the ramp reads without hue. The trade is inherent and
+// worth stating: a saturated red sits at almost exactly the tan map's
+// lightness, so over tan the rise can only live in a narrow band above
+// the background's own lightness (the transparent stop shows the map
+// through) — every stop is therefore derived so its COMPOSITE clears the
+// one before it, and the end stop is the lightest red that still reads
+// red (vermilion). Over the dark stage the same table spans the full
+// range, and alpha carries most of the perceptual rise everywhere.
+export const ZONE_STOPS_CB = [
+  [0.0, 190, 34, 18, 0],
+  [0.2, 255, 85, 59, 0.49],
+  [0.45, 249, 93, 67, 0.67],
+  [0.7, 248, 88, 62, 0.9],
+  [1.0, 255, 84, 64, 1],
 ];
 
 // Deaths side of the signed kd ramp (magnitude 0..1): transparent →
