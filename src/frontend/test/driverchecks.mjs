@@ -1301,7 +1301,10 @@ export const EXPECTED = {
   // section J mounts the card over a map pack and counts meta.json reads: one on mount, NONE
   // for a zone-set change (it cannot write the pack files — the no-event control), exactly one
   // per assets announcement, and a second announcement reloading it again.
-  'match-heatmaps.dom.mjs': 59,
+  // match-heatmaps 59 → 61 (2026-12-11, the post-unmount subscription teardown): +2 — section J
+  // unmounts the card and fires one more assets announcement: it reloads no pack, and the
+  // card's listener is gone from the registry (a leak would pile listeners up across mounts).
+  'match-heatmaps.dom.mjs': 61,
   'match-panels.dom.mjs': 257, // 40 → 257 (2026-12-11, floor re-pin)
   'match-rounds.dom.mjs': 36,
   'match-tabs.dom.mjs': 47, // 17 → 47 (2026-12-11, floor re-pin; +2 the Overview frame-chrome pins)
@@ -1450,7 +1453,10 @@ export const EXPECTED = {
   // population, NONE for a zone-set change (it cannot write the pack files — the no-event
   // control), exactly one per radar on an assets announcement, and a second announcement
   // reloading them again.
-  'zones-panels.dom.mjs': 56,
+  // zones-panels 56 → 58 (2026-12-11, the post-unmount subscription teardown): +2 — section I
+  // unmounts the radars and fires one more assets announcement: it reloads no pack, and the
+  // radars' listeners are gone from the registry (a leak would pile listeners up across mounts).
+  'zones-panels.dom.mjs': 58,
 };
 
 // Checks = the drivers' `  ok` / `  FAIL` line protocol plus node:test

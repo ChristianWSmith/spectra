@@ -472,9 +472,13 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // fail-soft null): pushed to the renderer beside the pack in
   // startEngine. Plain let, like radarImg.
   let doorGeom = null;
-  // The map's learned elevation index (pack stage — GET /api/elevation/<map>,
-  // built by replay/elevation.js, fail-soft null): pushed to the renderer
-  // beside the pack in startEngine. Plain let, like doorGeom.
+  // The map's learned elevation index (READ FRESH PER OPEN — its own
+  // preload stage, never the pack's: the background floor scan announces
+  // nothing, so a document held by the memoized bundle would serve
+  // pre-scan floors across replay opens; see preload.js startElevation.
+  // GET /api/elevation/<map>, built by replay/elevation.js, fail-soft
+  // null): pushed to the renderer beside the pack in startEngine. Plain
+  // let, like doorGeom.
   let elevation = null;
 
   const frames = $derived(data ? data.frames : (meta?.frames || 0));
@@ -2553,7 +2557,17 @@ import { copyText as copyClipboard } from '../clipboard.js';
           radarImg = p ? p.img : null;
           layerImgs = p ? p.layerImgs : null;
           doorGeom = (p && p.doors) || null;
-          elevation = (p && p.elevation) || null;
+          maybeStart();
+        },
+      });
+      // The learned elevation index is its OWN slot, read fresh on every
+      // open (preload.js startElevation): the floor scan announces nothing,
+      // so the memoized pack must not carry the document. Fail-soft null —
+      // no marks, never a load error. In CANVAS_STAGES, so the engine still
+      // starts with the index in hand (it rode the pack stage before).
+      reads.add('elevation', () => stages.elevation, {
+        apply: (ix) => {
+          elevation = ix;
           maybeStart();
         },
       });
@@ -2639,7 +2653,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
   }
 
   // The canvas and playback wait on these slots (the frame does not).
-  const CANVAS_STAGES = ['prefs', 'meta', 'rounds', 'positions', 'pack', 'state', 'world', 'events', 'voiceIndex', 'soundEvents'];
+  const CANVAS_STAGES = ['prefs', 'meta', 'rounds', 'positions', 'pack', 'elevation', 'state', 'world', 'events', 'voiceIndex', 'soundEvents'];
 
   // The pushes that the old load() made before startEngine: the state stream,
   // the bullet / decoy / round rows, to whichever consumers exist (renderer and

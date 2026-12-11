@@ -60,6 +60,7 @@ import {
   getBlindDurations,
   getChat,
   onAssetsChanged,
+  fetchFloorPayload,
 } from '../services.js';
 import { loadState } from './state.js';
 import { loadWorld } from './world.js';
@@ -328,11 +329,59 @@ export function preloadReplay(id, opts) {
 // positions, world, events }. Each one settles on its own: a stage's
 // dependents wait on it in the view, not on the whole bundle. Null only for
 // the background bail-out (never with {force}).
+// `elevation` is the ONE exception: a promise created FRESH by every call
+// (see startElevation) — it rides alongside the memo, never inside it.
 export function replayStages(id, opts) {
   const entry = entryFor(id, opts);
   if (!entry) return null;
   const { meta, state, pack, positions, world, events } = entry.slots;
-  return { meta, state, pack, positions, world, events };
+  return { meta, state, pack, positions, world, events, elevation: startElevation(entry) };
+}
+
+// startElevation — the learned elevation document (GET /api/elevation/<map>,
+// replay/elevation.js) read FRESH ON EVERY OPEN: one promise per
+// replayStages call, deliberately never stored on the memo entry.
+//
+// Why it must not be memoized (zones invalidation audit, 2026-12-11 — the
+// replay bundle's under-invalidation finding): the background floor scan
+// commits `floor_spots` and ANNOUNCES NOTHING — the whole floorlearn
+// package has no emitter, and the two reachable producers (the boot scan
+// and the post-extraction kick) fire none of this memo's flush events
+// either. A document held by the memo therefore serves a pre-scan floor
+// index across replay opens until one of the flush events or a restart,
+// and chasing the class writer-by-writer would need a flush list for every
+// unannounced writer. Reading the document here instead makes every open
+// see the current learned data BY CONSTRUCTION — the same per-read
+// rationale the zone editor's floor picker adopted (its floorsFor reads on
+// every draw rather than dropping a cache). The pack half stays memoized:
+// its writer (the extractor) announces onAssetsChanged, which the flush
+// list above already covers.
+//
+// Cost: one local round trip per replay open (the first open paid this GET
+// inside the pack stage before; a repeat open now gains exactly one read).
+// The raw fetch starts as soon as the map name is known — concurrent with
+// the pack load, the point the pack stage used to start it at — and the
+// index is built from the MEMOIZED pack's layers, so no pack work repeats.
+// Fail-soft exactly like the door geometry: a 404, a rejected read or a
+// malformed body answers null (no marks) and never rejects, so a floor
+// document problem can never fail the load.
+function startElevation(entry) {
+  const { gate, matchMapP, pack } = entry.slots;
+  const rawP = gate.then((m) => {
+    if (!m) return null;
+    return matchMapP.then((mm) => {
+      const map = (mm && mm.map) || '';
+      return map ? fetchFloorPayload(map) : null;
+    });
+  });
+  return Promise.all([rawP, pack]).then(
+    ([raw, p]) =>
+      // The pack stage resolves to its empty shape when the pack or the map
+      // is missing — no index, exactly as before (the fetch already fired
+      // there and its answer was discarded; keep that behavior).
+      raw && p && p.pack ? buildElevation(raw, p.transform ? p.transform.layers : null) : null,
+    () => null,
+  );
 }
 
 // onReplayPreloadProgress subscribes cb to the match's stage ledger
@@ -383,7 +432,7 @@ export function dropRejectedReplayPreload(id) {
 // positions, state, pack or world read ever fires for it.
 //   meta       getReplayMeta — the gate itself; a rejection is a hard failure
 //   state      loadState — null when absent/corrupt (fail-soft)
-//   pack       radar pack after the match row names the map — {pack, transform, img, layerImgs, doors, elevation} or null (doors = the map's door geometry, GET /api/doorgeom/<map>, fail-soft null; elevation = the built elevation index from GET /api/elevation/<map>, see elevation.js, fail-soft null)
+//   pack       radar pack after the match row names the map — {pack, transform, img, layerImgs, doors} or null (doors = the map's door geometry, GET /api/doorgeom/<map>, fail-soft null). The learned ELEVATION document deliberately does NOT ride this stage — see startElevation, read fresh on every open
 //   positions  positions fetch + parsePositions — the parsed store, or null
 //   world      loadWorld — after state AND positions; null when gated
 //   events     conn/blind/chat rows — {connRows, blinds, chatLines} or null
@@ -486,6 +535,10 @@ function startStages(id, entry) {
     positions: positionsP,
     world: worldP,
     events: eventsP,
+    // internal (not a replayStages slot): startElevation reuses these
+    // memoized reads so the fresh document fetch never repeats them.
+    gate,
+    matchMapP,
     primesP,
     voiceP,
   };
@@ -513,7 +566,6 @@ async function assembleBundle(s) {
     radarImg: packParts ? packParts.img : null,
     layerImgs: packParts ? packParts.layerImgs : null,
     doorGeom: packParts ? packParts.doors : null,
-    elevation: packParts ? packParts.elevation : null,
     data,
     world,
     connRows: ev ? ev.connRows : [],
@@ -598,7 +650,7 @@ async function fetchPositions(id, entry) {
 // null — the renderer skips that panel's pixels (the grid shows
 // through), never an error.
 async function loadPackStage(map, entry) {
-  const empty = { pack: null, transform: null, img: null, layerImgs: null, doors: null, elevation: null };
+  const empty = { pack: null, transform: null, img: null, layerImgs: null, doors: null };
   if (!map) {
     completeStage(entry, 'pack');
     return empty;
@@ -618,26 +670,15 @@ async function loadPackStage(map, entry) {
       return null;
     }
   })();
-  // Elevation columns (GET /api/elevation/<map> — the floors players have
-  // stood on, learned per map; see replay/elevation.js). Fail-soft exactly
-  // like the door geometry: a 404, a rejected read or a malformed body is
-  // null (no marks), and it never rejects the stage. Nothing is cached:
-  // the server answers from the current learned data on every replay open.
-  // The index needs the pack's radar layers, so it is built once the pack
-  // has loaded (below).
-  const elevRawP = (async () => {
-    try {
-      const res = await fetch(`/api/elevation/${encodeURIComponent(map)}`);
-      if (!res.ok) return null; // 404 = no learned floors on this map
-      return await res.json();
-    } catch {
-      return null;
-    }
-  })();
+  // Elevation is NOT read here any more: the learned floor document is read
+  // FRESH ON EVERY OPEN by startElevation (see its note — the floor scan
+  // announces nothing, so a document held by this memoized stage would serve
+  // pre-scan floors across replay opens). The pack half stays here because
+  // its writer (the extractor) announces onAssetsChanged.
   const p = await loadMapPack(map);
   if (!p || !p.meta) {
     completeStage(entry, 'pack');
-    return { ...empty, doors: await doorGeomP, elevation: null };
+    return { ...empty, doors: await doorGeomP };
   }
   const files = [];
   if (Array.isArray(p.meta.layers) && p.meta.layers.length) {
@@ -669,7 +710,6 @@ async function loadPackStage(map, entry) {
     img: imgs.length ? imgs[0] : null,
     layerImgs: imgs,
     doors: await doorGeomP,
-    elevation: buildElevation(await elevRawP, p.transform ? p.transform.layers : null),
   };
 }
 

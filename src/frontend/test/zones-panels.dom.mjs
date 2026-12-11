@@ -741,7 +741,34 @@ console.log('I. an assets announcement reloads every mounted radar pack exactly 
   );
 }
 
-unmount(app);
+// Post-unmount teardown: the pack subscription must die WITH the radar —
+// a leaked onAssetsChanged listener would keep reloading packs nobody is
+// showing (and pile up across mounts). Section I's counter still reads
+// through the same globals, so one more announcement plus the listener
+// count is the whole check.
+{
+  const subs = (globalThis.__assetsListeners || []).length;
+  const after = globalThis.__metaReads;
+  unmount(app);
+  for (const cb of [...(globalThis.__assetsListeners || [])]) {
+    try {
+      cb();
+    } catch (e) {
+      errors.push(e);
+    }
+  }
+  await settle();
+  check(
+    'after unmount an assets announcement reloads no pack',
+    globalThis.__metaReads === after,
+    `reads ${after} -> ${globalThis.__metaReads}`,
+  );
+  check(
+    'after unmount the radars\' listeners are gone from the subscription list',
+    (globalThis.__assetsListeners || []).length < subs,
+    `listeners ${subs} -> ${(globalThis.__assetsListeners || []).length}`,
+  );
+}
 check('no uncaught error or rejection', errors.length === 0, errors.map(String).join(' | '));
 console.log(failures === 0 ? 'ALL PASS' : `${failures} FAILURE(S)`);
 process.exit(failures === 0 ? 0 : 1);

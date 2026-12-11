@@ -866,7 +866,28 @@ console.log("J. an assets announcement reloads the card's pack exactly once");
   fireAssets();
   await settle();
   check('a second assets announcement reloads it again', metaReads === 3, `reads=${metaReads}`);
-  unmount(app);
+  // Post-unmount teardown: the pack subscription must die WITH the card —
+  // a leaked onAssetsChanged listener would keep reloading a pack nobody
+  // is showing (and pile up across mounts). The stub's counter and registry
+  // are still installed here, so one more announcement plus the listener
+  // count is the whole check.
+  {
+    const subs = globalThis.__assets.length;
+    const after = metaReads;
+    unmount(app);
+    fireAssets();
+    await settle();
+    check(
+      'after unmount an assets announcement reloads no pack',
+      metaReads === after,
+      `reads ${after} -> ${metaReads}`,
+    );
+    check(
+      "after unmount the card's listener is gone from the subscription list",
+      globalThis.__assets.length < subs,
+      `listeners ${subs} -> ${globalThis.__assets.length}`,
+    );
+  }
   target.remove();
   globalThis.fetch = realFetch;
   globalThis.Image = realImage;
