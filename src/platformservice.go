@@ -68,19 +68,10 @@ type ReportTemplate struct {
 type PlatformService struct {
 	st  *store.Store
 	app *application.App
-	// zoneEmit is the spectra:zone-sets-changed emitter (see appEmit): the
-	// package tests set it to observe a plugin op's announcement; nil = the
-	// app handle the service runs under.
+	// zoneEmit is the spectra:zone-sets-changed emitter (see appEmit); main
+	// wires it in like every other service dependency. nil (package tests)
+	// = no announcement, the same handle-less rule ZoneService has.
 	zoneEmit func(name string, payload any)
-}
-
-// zoneSetEmit is a plugin op's zone-set announcement emitter: the service's own seam
-// when set (the package tests), else the app handle it runs under.
-func (s *PlatformService) zoneSetEmit() func(name string, payload any) {
-	if s.zoneEmit != nil {
-		return s.zoneEmit
-	}
-	return appEmit(s.app)
 }
 
 // --- Data explorer -----------------------------------------------------------
@@ -130,7 +121,7 @@ func (s *PlatformService) InstallPlugin(sourcePath string) (PluginState, error) 
 	// A bundle may carry zone sets (store.ReplacePluginZoneSets, committed inside
 	// Install): announce the change now that the write is back, so the frontend
 	// drops its active-zone caches (see eventZoneSetsChanged).
-	announceZoneSetsChanged(s.zoneSetEmit())
+	announceZoneSetsChanged(s.zoneEmit)
 	return PluginState{
 		Manifest: manifestFromPlugin(st.Manifest),
 		Path:     st.Path,
@@ -160,7 +151,7 @@ func (s *PlatformService) SetPluginEnabled(id string, enabled bool) (PluginState
 	}
 	// Enabling writes the plugin's zone sets, disabling deletes them (both committed
 	// inside SetEnabled): announce the change post-commit, like InstallPlugin.
-	announceZoneSetsChanged(s.zoneSetEmit())
+	announceZoneSetsChanged(s.zoneEmit)
 	return PluginState{
 		Manifest: manifestFromPlugin(st.Manifest),
 		Path:     st.Path,
@@ -179,7 +170,7 @@ func (s *PlatformService) RemovePlugin(id string) error {
 	}
 	// Remove deletes the plugin's zone sets (committed inside Remove): announce
 	// the change post-commit, like InstallPlugin.
-	announceZoneSetsChanged(s.zoneSetEmit())
+	announceZoneSetsChanged(s.zoneEmit)
 	return nil
 }
 

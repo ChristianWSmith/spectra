@@ -141,9 +141,9 @@ type MapPackService struct {
 	// libraryMaps lists the map names the library has matches on (the map
 	// list offers them, so a map a match needs can be turned on). nil = none.
 	libraryMaps func() []string
-	// zoneEmit is the spectra:zone-sets-changed emitter (see appEmit): the
-	// package tests set it to observe the extraction's announcement; nil =
-	// the app handle the run executes under.
+	// zoneEmit is the spectra:zone-sets-changed emitter (see appEmit); main
+	// wires it in like every other service dependency. nil (package tests,
+	// the CLI) = no announcement, the same handle-less rule ZoneService has.
 	zoneEmit func(name string, payload any)
 }
 
@@ -282,7 +282,7 @@ func (s *MapPackService) extractAll(cs2Dir string, app *application.App) Extract
 	// failure cases are pinned by TestExtractionAnnouncesZoneSetsOnlyOnAnAppliedRun,
 	// the wiring by TestFailedExtractionAnnouncesNothing).
 	if zoneAnnounceAfterExtraction(rep) {
-		announceZoneSetsChanged(s.zoneSetEmit(app))
+		announceZoneSetsChanged(s.zoneEmit)
 	}
 	return out
 }
@@ -296,15 +296,6 @@ func (s *MapPackService) extractAll(cs2Dir string, app *application.App) Extract
 // and never a wrong value.
 func zoneAnnounceAfterExtraction(rep extractReport) bool {
 	return !rep.anyFailed() && rep.PromoteError == "" && rep.DBError == ""
-}
-
-// zoneSetEmit is the extraction's zone-set announcement emitter: the service's own seam
-// when set (the package tests), else the app handle the run executes under.
-func (s *MapPackService) zoneSetEmit(app *application.App) func(name string, payload any) {
-	if s.zoneEmit != nil {
-		return s.zoneEmit
-	}
-	return appEmit(app)
 }
 
 // resolveCS2Dir is cs2Dir when given, else the saved install (the manual pref
