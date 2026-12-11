@@ -927,5 +927,134 @@ console.log('X. two back-to-back saves keep the Saved notice and the selected zo
   unmounted();
 }
 
+// --- Y. a user set's own save keeps the Saved notice and the selection ----------------
+// The user-set half of the content comparison. A user zone is STORED under its label (the
+// name = label rule), but the pane keeps the name it was opened with and the label field
+// writes only `label`, so the just-saved content differed from the pane's own: the save's
+// own announcement then re-opened the pane — content-based adoption has no writer to
+// exempt — wiping the Saved notice and jumping the selection to the first zone. The save
+// mirrors the stored form into the pane, so its own announcement compares equal. Two more
+// shapes of the same root: a label typed with spaces (the store trims it, the pane keeps
+// the raw keystrokes) and a set opened from a copy (CopyZoneSet keeps the source's zones
+// as they are, so `name` can be the place key while `label` differs — every save of it
+// re-opened it).
+console.log('Y. a user set save keeps the Saved notice and the selected zone');
+{
+  fixtures();
+  services.invalidate();
+  // Two zones with name = label, the way a user set stores them.
+  ZONES[2] = [zoneOf('Hull', 0), zoneOf('Second', 200)];
+  await mounted();
+  click(rowNamed('Mine'));
+  await settle(10);
+  const secondSelected = () => zoneRows()[1]?.getAttribute('aria-current') === 'true';
+  click(zoneRows()[1]);
+  flushSync();
+  check('the second zone starts selected', secondSelected());
+  await setText(q('.zs-side .zs-field input'), 'Renamed zone');
+  click(editorButtonNamed('Save'));
+  await settle(12);
+  check(
+    'the Saved notice survives the save of a renamed zone label',
+    q('[role="status"]')?.textContent.trim() === S.zoneEditor.saved,
+    JSON.stringify(q('[role="status"]')?.textContent),
+  );
+  check(
+    'the selected zone survives the save (no re-open on the pane\'s own write)',
+    secondSelected(),
+    JSON.stringify(zoneRows().map((r) => r.getAttribute('aria-current'))),
+  );
+  unmounted();
+
+  // The trimming trigger: withLabel trims the stored label, the pane keeps the raw
+  // keystrokes — the same divergence on any origin, with the same lost notice and jump.
+  fixtures();
+  services.invalidate();
+  ZONES[2] = [zoneOf('Hull', 0), zoneOf('Second', 200)];
+  await mounted();
+  click(rowNamed('Mine'));
+  await settle(10);
+  click(zoneRows()[1]);
+  flushSync();
+  await setText(q('.zs-side .zs-field input'), '  Padded  ');
+  click(editorButtonNamed('Save'));
+  await settle(12);
+  check(
+    'a label typed with spaces is stored trimmed and the pane mirrors the stored form',
+    q('.zs-side .zs-field input')?.value === 'Padded',
+    JSON.stringify(q('.zs-side .zs-field input')?.value),
+  );
+  check(
+    'the trimmed save keeps the Saved notice',
+    q('[role="status"]')?.textContent.trim() === S.zoneEditor.saved,
+    JSON.stringify(q('[role="status"]')?.textContent),
+  );
+  check(
+    'the trimmed save keeps the selected zone',
+    zoneRows()[1]?.getAttribute('aria-current') === 'true',
+    JSON.stringify(zoneRows().map((r) => r.getAttribute('aria-current'))),
+  );
+  unmounted();
+
+  // The copied-set shape: a user set can open with name != label (the place key the copy
+  // carried), and any save of it re-opened the pane even without a rename.
+  fixtures();
+  services.invalidate();
+  ZONES[2] = [{ name: 'place_key', label: 'Hull', polygon: square(0, 0), zMin: null, zMax: null }];
+  await mounted();
+  click(rowNamed('Mine'));
+  await settle(10);
+  // A change that is not a label edit: the set must be dirty to be saveable at all.
+  await commit(boundInput(0), '5');
+  const copySave = editorButtonNamed('Save');
+  check('the copied shape is saveable once anything changed', !!copySave && !copySave.disabled);
+  click(copySave);
+  await settle(12);
+  check(
+    'saving a set whose zones keep their place key keeps the Saved notice',
+    q('[role="status"]')?.textContent.trim() === S.zoneEditor.saved,
+    JSON.stringify(q('[role="status"]')?.textContent),
+  );
+  unmounted();
+}
+
+// --- Z. Use never reports "Saved" over content this pane never saved --------------------
+// Use writes the map's choice, not the pane's content. Its success message used to land
+// unconditionally, so an announced rewrite adopted while the write was in flight
+// (syncOpenSet clears the notice for whatever it re-opens) had "Saved" written back over
+// it — for content the user never saved.
+console.log('Z. a Use landing after an adopted rewrite reports no Saved notice');
+{
+  fixtures();
+  services.invalidate();
+  await mounted();
+  click(rowNamed('Mine'));
+  await settle(10);
+  const openTitles = () => zoneRows().map((r) => r.querySelector('.bld-row-title-text')?.textContent.trim());
+  const useHandler = bindings.handlers.SetActiveZoneSet;
+  let resolveUse;
+  bindings.handlers.SetActiveZoneSet = () => new Promise((res) => { resolveUse = res; });
+  click(actionBtn('Use'));
+  const rewrite = announceWrite(() => {
+    ZONES[2] = [zoneOf('External', 400)];
+  });
+  rewrite();
+  await settle(12);
+  check(
+    'the clean pane re-opens to the rewrite while Use is still in flight',
+    JSON.stringify(openTitles()) === JSON.stringify(['External']),
+    JSON.stringify(openTitles()),
+  );
+  resolveUse(null);
+  await settle(8);
+  check(
+    'the Use landing afterwards writes no Saved notice over the adopted content',
+    q('[role="status"]')?.textContent.trim() !== S.zoneEditor.saved,
+    JSON.stringify(q('[role="status"]')?.textContent),
+  );
+  bindings.handlers.SetActiveZoneSet = useHandler;
+  unmounted();
+}
+
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');
 process.exit(failures ? 1 : 0);

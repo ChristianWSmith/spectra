@@ -12,6 +12,8 @@ import { copyClosure, fillServiceStub } from './copy-closure.mjs';
 // trigger a spurious values re-read, and a panel with no map picked subscribes to nothing.
 // Section G pins the ORDERING the epoch alone cannot give: a values read that settles before
 // the labels land must not draw a fresh value in a row still labelled with the old set.
+// G2 runs that rule over all three panels, and G3 delivers a values read INSIDE the gated
+// window — the case only the apply-time half of the gate catches.
 //
 // Run: node test/zones-panels.dom.mjs   (from frontend/)
 import { registerHooks } from 'node:module';
@@ -201,7 +203,16 @@ const spectra = Object.freeze({
   queryAsReady: async (sql) => ({ columns: [], rows: ROWS.map((r) => [...r]) }),
   readMetricsAsReady: (names, onRead) => {
     globalThis.__valueReads.push([...names]);
-    for (const n of names) onRead(n, { state: 'fresh', error: '', doc: '', value: null, rows: valuesFor(n) });
+    const deliver = () => {
+      for (const n of names) onRead(n, { state: 'fresh', error: '', doc: '', value: null, rows: valuesFor(n) });
+    };
+    // The driver's values gate (set only by the section that needs it): the read is ISSUED
+    // now, while the labels are still current, and DELIVERED when the driver says — so a read
+    // can settle inside a gated window with the write already landed. valuesFor runs at
+    // DELIVERY, so the generation the driver bumps while the read is held is what it carries.
+    const gate = globalThis.__valueGate;
+    if (gate) gate.held.push(deliver);
+    else deliver();
     return Promise.resolve();
   },
   stateful: Object.freeze({
@@ -396,12 +407,19 @@ console.log('G. a values read settling before the labels never draws a fresh val
 // --- G2. the label gate holds in ALL THREE panels ----------------------------------------
 // Section G above observes only the match panel, so dropping `if (!labelsStale)` from the
 // map or the profile panel passed: their gated window is never sampled, and the effect's
-// re-issue after the labels land keeps the final DOM and the read counts correct. Both
-// halves of the gate are pinned per panel now — during the gated window no fresh value may
-// be drawn under the previous set's names (the hold at apply), and once the labels land the
-// fresh values must show (the hold at issue: without it the panel issues while stale, its
-// apply holds the unit, and nothing re-runs the effect when the labels arrive, so the panel
-// would sit at its pending state forever).
+// re-issue after the labels land keeps the final DOM and the read counts correct.
+// What each panel's two checks actually pin:
+//   * the ISSUE half — without `if (!labelsStale)` at issue the panel issues while stale,
+//     its apply holds the unit, and nothing re-runs the effect when the labels arrive, so
+//     the panel would sit at its pending state forever (the "once the labels land" check
+//     fails on its own);
+//   * the gated-window check is only a JOINT pin of both halves. In this flow no values
+//     read is in flight across the write — the issue hold blocks every post-write issue,
+//     and section G's reads settled during its `await settle()` — so with the APPLY-time
+//     hold alone deleted the window holds no fresh value to draw and the check still
+//     passes. Only removing both halves trips it.
+// G3 below closes that gap: it delivers a values read INSIDE the window, which is what the
+// apply-time hold alone is pinned by.
 console.log('G2. the labels-gated window and the landing are pinned on every panel');
 {
   const rowsOf = (cls) => [...target.querySelectorAll(`${cls} tbody tr`)].map((tr) => [...tr.children].map(text));
@@ -437,6 +455,65 @@ console.log('G2. the labels-gated window and the landing are pinned on every pan
   check(
     'the second write also cost one values read per panel',
     globalThis.__valueReads.length === readsBefore + 3,
+    `reads ${readsBefore} -> ${globalThis.__valueReads.length}`,
+  );
+}
+
+// --- G3. the apply-time hold with a values read in flight across the write --------------
+// G2's window holds no in-flight values read, so its gated-window check pins the
+// apply-time half only jointly with the issue half. This section closes that: each panel's
+// values read is ISSUED while the labels are still current (a kind change) and held, a
+// write lands, and the held read is DELIVERED inside the gated window — after the epoch has
+// moved, before the effect's re-run flushes. The apply-time hold must drop it there;
+// without it the new generation's numbers are drawn in rows still labelled with the
+// previous set's zones.
+console.log('G3. a values read delivered inside the window never lands under the old labels');
+{
+  const rowsOf = (cls) => [...target.querySelectorAll(`${cls} tbody tr`)].map((tr) => [...tr.children].map(text));
+  const PANELS = [['.match-zones', 'match-zones'], ['.map-zones', 'map-zones'], ['.prof-zones', 'profile-zones']];
+  const oldLabels = labelsIn('.match-zones'); // all three panels still draw section G2's set
+  const readsBefore = globalThis.__valueReads.length;
+  globalThis.__valueGate = { held: [] };
+  for (const [cls] of PANELS) setKind(cls, 'presence'); // a kind change issues a read per panel
+  flushSync();
+  check('the kind change issued one values read per panel, held by the driver',
+    globalThis.__valueReads.length === readsBefore + 3 && globalThis.__valueGate.held.length === 3,
+    `reads ${readsBefore} -> ${globalThis.__valueReads.length}, held=${globalThis.__valueGate.held.length}`);
+  globalThis.__valueGen = 3; // the held reads carry the NEW generation when they are delivered
+  let releaseMeta;
+  globalThis.__zoneGate = new Promise((r) => (releaseMeta = r));
+  globalThis.__zones.sets[MAP] = SET_B; // a different SHAPE again (three zones)
+  const held = globalThis.__valueGate.held;
+  // One synchronous block: the deliveries queue their settles, the write then moves the
+  // epoch, and the effect's re-run follows — so the settles run with the epoch already
+  // moved and the labels still the previous set's. Nothing may flush before them.
+  for (const deliver of held) deliver();
+  fireZoneSetsChanged();
+  globalThis.__valueGate = null;
+  await sleep(10); // the delivered reads settle, then the effect re-runs and issues nothing
+  flushSync();
+  for (const [cls, name] of PANELS) {
+    const heldRows = rowsOf(cls);
+    check(
+      `${name} drops the read delivered inside the window (the apply-time hold)`,
+      heldRows.length > 0 && !heldRows.some((row) => oldLabels.includes(row[0]) && row.slice(1).some((v) => Number(v) >= 300)),
+      JSON.stringify(heldRows),
+    );
+  }
+  releaseMeta();
+  globalThis.__zoneGate = null;
+  await settle();
+  for (const [cls, name] of PANELS) {
+    const after = rowsOf(cls);
+    check(
+      `${name} shows the fresh values once the labels land`,
+      JSON.stringify(labelsIn(cls)) === JSON.stringify(['Xray Zone', 'Yankee Zone', 'Zulu Zone']) && after[0][1] === '301',
+      `${JSON.stringify(after)} labels=${JSON.stringify(labelsIn(cls))}`,
+    );
+  }
+  check(
+    'the held reads plus the landing cost one values read per panel',
+    globalThis.__valueReads.length === readsBefore + 6,
     `reads ${readsBefore} -> ${globalThis.__valueReads.length}`,
   );
 }
