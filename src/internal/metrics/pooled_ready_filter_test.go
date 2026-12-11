@@ -387,3 +387,203 @@ func TestCareerUnitRecomputesAfterLastReadyMatchLeaves(t *testing.T) {
 		t.Errorf("the career unit stayed behind with no ready match; it never clears")
 	}
 }
+
+// unitFreshAt reports whether one stored metric's unit is fresh at scope: the
+// freshness probe every zero-pool pin asserts the status flip moved, and then
+// the recompute moved back.
+func unitFreshAt(t *testing.T, st *store.Store, name string, sc store.RawScope) bool {
+	t.Helper()
+	m, err := st.GetMetricByName(name)
+	if err != nil {
+		t.Fatalf("GetMetricByName(%s): %v", name, err)
+	}
+	cfg, err := st.GetConfig()
+	if err != nil {
+		t.Fatalf("GetConfig: %v", err)
+	}
+	ok, err := st.UnitFresh(m.ID, m.Version, m.Touched, cfg.RuleVersion, sc)
+	if err != nil {
+		t.Fatalf("UnitFresh: %v", err)
+	}
+	return ok
+}
+
+// A LIBRARY unit whose ready pool empties must recompute the way the career
+// unit above does: with no ready match the gate enumerates no library unit,
+// so a row the status flip marked behind would serve the pending state until
+// the next match is imported. Rows that exist mean the unit was computed
+// once while a match was ready, so the empty pool's honest answer has to
+// land instead of waiting forever.
+func TestLibraryUnitRecomputesAfterLastReadyMatchLeaves(t *testing.T) {
+	st := seededStoreWith(t, rawPoolReadyFixtures)
+	InstallReadGate(st)
+	count := lazyDependentMetric(t, st, "library_player_rows",
+		"SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM players", nil)
+	read := func(stage string) {
+		t.Helper()
+		rows, err := st.GetMetricValuesForPlayer("", []int64{count})
+		if err != nil {
+			t.Fatalf("%s: GetMetricValuesForPlayer: %v", stage, err)
+		}
+		if len(rows) != 1 {
+			t.Fatalf("%s: served %d rows, want 1", stage, len(rows))
+		}
+	}
+
+	read("ready matches present")
+	if !unitFreshAt(t, st, "library_player_rows", store.RawScope{}) {
+		t.Fatalf("the first read left the library unit behind, want fresh")
+	}
+	// EVERY ready match leaves the pool (the seeded corpus plus these
+	// fixtures): each flip marks the library row behind, and no ready match
+	// remains to enumerate as the library unit.
+	ids, err := st.ReadyMatchIDs()
+	if err != nil {
+		t.Fatalf("ReadyMatchIDs: %v", err)
+	}
+	if len(ids) == 0 {
+		t.Fatal("the fixture pool was already empty; the pin would prove nothing")
+	}
+	for _, id := range ids {
+		if err := st.SetMatchStatus(id, models.StatusFailed, "boom"); err != nil {
+			t.Fatalf("SetMatchStatus(%d): %v", id, err)
+		}
+	}
+	if unitFreshAt(t, st, "library_player_rows", store.RawScope{}) {
+		t.Fatalf("the flips did not mark the library row behind; the pin would prove nothing")
+	}
+	read("zero ready matches")
+	if !unitFreshAt(t, st, "library_player_rows", store.RawScope{}) {
+		t.Errorf("the library unit stayed behind with no ready match; it never clears")
+	}
+}
+
+// The career BUCKET — a read with no steam id, the shape Builder's profile
+// preview and the console's metric('…') expansion take — enumerates the
+// ready humans. A subject whose OWN pool emptied is absent from that list
+// while its stored rows stay behind, so the bucket serves the pending state
+// for that subject forever: the bucket-level twin of the single-subject case
+// above, which its own comment already describes. The pin keeps another
+// player's pool OPEN, so an empty-pool fallback would not save it: the
+// bucket has to union in the subjects the metric already holds rows for.
+const zeroPoolBucketFixtures = `
+INSERT INTO matches (id, path, sha256, size, map, status) VALUES
+ (930, '/seed/pool930.dem', 'pool930', 1, 'de_nuke', 'ready'),
+ (931, '/seed/pool931.dem', 'pool931', 1, 'de_nuke', 'ready'),
+ (932, '/seed/pool932.dem', 'pool932', 1, 'de_nuke', 'ready');
+INSERT INTO players (match_id, steam_id, name, is_bot, side) VALUES
+ (930, '76561198000000930', 'poola', 0, 'ct'),
+ (931, '76561198000000930', 'poola', 0, 'ct'),
+ (932, '76561198000000931', 'poolb', 0, 't');
+`
+
+const zeroPoolBucketSteam = "76561198000000930"
+
+func TestCareerBucketRecomputesSubjectWhosePoolEmptied(t *testing.T) {
+	st := seededStoreWith(t, zeroPoolBucketFixtures)
+	InstallReadGate(st)
+	count := lazyDependentMetric(t, st, "subject_player_rows",
+		"SELECT :steam_id AS subject_key, '' AS dim, COUNT(*) AS value FROM players WHERE steam_id = :steam_id", nil)
+	// readA serves the emptied subject's row out of the whole-bucket read.
+	readA := func(stage string) *models.MetricValue {
+		t.Helper()
+		rows, err := st.GetMetricValuesForPlayer("", []int64{count})
+		if err != nil {
+			t.Fatalf("%s: GetMetricValuesForPlayer: %v", stage, err)
+		}
+		for i := range rows {
+			if rows[i].SubjectKey == zeroPoolBucketSteam {
+				return &rows[i]
+			}
+		}
+		return nil
+	}
+	sc := store.RawScope{SteamID: zeroPoolBucketSteam}
+
+	if readA("both pools open") == nil {
+		t.Fatal("the first read served no row for the subject; the pin would prove nothing")
+	}
+	if !unitFreshAt(t, st, "subject_player_rows", sc) {
+		t.Fatal("the first read left the subject's unit behind, want fresh")
+	}
+	// The subject's own matches leave the ready pool; another player's stays
+	// open, so the ready-human enumeration is NOT empty — the subject is
+	// simply absent from it.
+	if err := st.SetMatchStatus(930, models.StatusFailed, "boom"); err != nil {
+		t.Fatalf("SetMatchStatus(930): %v", err)
+	}
+	if err := st.SetMatchStatus(931, models.StatusFailed, "boom"); err != nil {
+		t.Fatalf("SetMatchStatus(931): %v", err)
+	}
+	if unitFreshAt(t, st, "subject_player_rows", sc) {
+		t.Fatal("the flips did not mark the subject's row behind; the pin would prove nothing")
+	}
+	if readA("subject's pool empty, another player's still open") == nil {
+		t.Fatal("the bucket never served the emptied subject's row again; it stays behind until its next ready match")
+	}
+	if !unitFreshAt(t, st, "subject_player_rows", sc) {
+		t.Errorf("the subject's unit stayed behind while another player's pool stayed open; it never clears")
+	}
+}
+
+// The MAP bucket — a read with no map name — enumerates the maps with ready
+// matches, so a map whose pool emptied is absent from it while its stored
+// rows stay behind: the map-level twin of the two cases above. The store
+// refuses an empty map name at its API boundary, so the bucket enumeration
+// is reached through the gate itself — the seam GetMetricValuesForMap would
+// use if it allowed the bucket read.
+const zeroPoolMapFixtures = `
+INSERT INTO matches (id, path, sha256, size, map, status) VALUES
+ (940, '/seed/pool940.dem', 'pool940', 1, 'de_zeropool', 'ready'),
+ (941, '/seed/pool941.dem', 'pool941', 1, 'de_zeropool', 'ready'),
+ (942, '/seed/pool942.dem', 'pool942', 1, 'de_poolkeep', 'ready');
+`
+
+const zeroPoolMapName = "de_zeropool"
+
+func TestMapBucketRecomputesMapWhosePoolEmptied(t *testing.T) {
+	st := seededStoreWith(t, zeroPoolMapFixtures)
+	g := InstallReadGate(st)
+	count := lazyDependentMetric(t, st, "map_ready_match_count",
+		"SELECT :map_name AS subject_key, '' AS dim, COUNT(*) AS value FROM matches WHERE map = :map_name AND status = 'ready'", nil)
+	sc := store.RawScope{Map: zeroPoolMapName}
+	readMap := func(stage string) float64 {
+		t.Helper()
+		rows, err := st.GetMetricValuesForMap(zeroPoolMapName, []int64{count})
+		if err != nil {
+			t.Fatalf("%s: GetMetricValuesForMap: %v", stage, err)
+		}
+		return pooledScalar(t, rows, stage)
+	}
+
+	if got := readMap("both maps ready"); got != 2 {
+		t.Fatalf("map_ready_match_count = %v, want 2 (the pin would prove nothing)", got)
+	}
+	if !unitFreshAt(t, st, "map_ready_match_count", sc) {
+		t.Fatal("the first read left the map unit behind, want fresh")
+	}
+	// The map's matches leave the ready pool; another map's stays open, so
+	// ReadyMapNames is NOT empty — this map is simply absent from it.
+	if err := st.SetMatchStatus(940, models.StatusFailed, "boom"); err != nil {
+		t.Fatalf("SetMatchStatus(940): %v", err)
+	}
+	if err := st.SetMatchStatus(941, models.StatusFailed, "boom"); err != nil {
+		t.Fatalf("SetMatchStatus(941): %v", err)
+	}
+	if unitFreshAt(t, st, "map_ready_match_count", sc) {
+		t.Fatal("the flips did not mark the map's row behind; the pin would prove nothing")
+	}
+	// The bucket read through the gate: it must enumerate this map anyway,
+	// because the metric already holds rows for it.
+	if err := g.Read(store.ValueReadRequest{Grain: store.GrainMap, Map: "", MetricIDs: []int64{count}}); err != nil {
+		t.Fatalf("gate bucket read: %v", err)
+	}
+	if !unitFreshAt(t, st, "map_ready_match_count", sc) {
+		t.Errorf("the map unit stayed behind while another map's pool stayed open; it never clears")
+	}
+	// …and the value it lands on is the honest empty-pool answer: 0 ready
+	// matches on this map, not the stale 2.
+	if got := readMap("zero ready matches"); got != 0 {
+		t.Errorf("map_ready_match_count after the flips = %v, want 0 (the honest empty-pool answer)", got)
+	}
+}

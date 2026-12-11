@@ -23,7 +23,11 @@ import (
 //   - player (steam_id set): a :steam_id metric for that player, and a
 //     library-shaped metric's library unit.
 //   - player (steam_id empty, the whole bucket): every ready human's
-//     :steam_id unit and the library unit.
+//     :steam_id unit and the library unit, plus every subject the metric
+//     already holds rows for (a subject whose own pool emptied still moves
+//     to the empty pool's honest answer).
+//   - map (name empty, the whole bucket): every official map with ready
+//     matches plus every map the metric already holds rows for.
 //   - series: a match-shaped metric for each of that player's ready matches
 //     (the series is one value per match).
 //
@@ -254,7 +258,9 @@ func (g *ReadGate) plan(rc *readRun, m models.MetricRow) (*unitPlan, error) {
 
 // scopesFor lists the units of a metric with these binds that the request
 // reads. A shape the grain does not read yields none. metricID names the
-// metric whose stored rows decide the zero-ready-match career case below.
+// metric whose stored rows decide the zero-ready-match cases below (the
+// career bucket, the single-subject career arm, the library unit and the
+// map bucket all enumerate stored subjects when the ready pool is empty).
 func (g *ReadGate) scopesFor(req store.ValueReadRequest, binds []string, metricID int64) ([]store.RawScope, error) {
 	used := map[string]bool{}
 	for _, b := range binds {
@@ -306,7 +312,7 @@ func (g *ReadGate) scopesFor(req store.ValueReadRequest, binds []string, metricI
 		if !mapShape {
 			return nil, nil
 		}
-		return g.mapUnits(req.Map)
+		return g.mapUnits(req.Map, metricID)
 	case store.GrainMatch:
 		if !matchShape {
 			return nil, nil
@@ -332,9 +338,28 @@ func (g *ReadGate) scopesFor(req store.ValueReadRequest, binds []string, metricI
 			if err != nil {
 				return nil, err
 			}
-			out := make([]store.RawScope, 0, len(ids))
+			// The bucket enumerates the READY humans, so a subject whose own
+			// pool emptied is absent from it while its stored rows stay —
+			// the bucket-level twin of the single-subject case below, whose
+			// comment applies verbatim here (and to a subject that never had
+			// a ready match but somehow holds rows). Union the subjects this
+			// metric already holds rows for, so every stored unit can move to
+			// the empty pool's honest answer; a subject with no rows and no
+			// ready match gets no unit, as below.
+			have, err := g.st.StoredSteamIDs(metricID)
+			if err != nil {
+				return nil, err
+			}
+			seen := make(map[string]bool, len(ids)+len(have))
+			out := make([]store.RawScope, 0, len(ids)+len(have))
 			for _, id := range ids {
+				seen[id] = true
 				out = append(out, store.RawScope{SteamID: id})
+			}
+			for _, id := range have {
+				if !seen[id] {
+					out = append(out, store.RawScope{SteamID: id})
+				}
 			}
 			return out, nil
 		case steamShape:
@@ -363,8 +388,24 @@ func (g *ReadGate) scopesFor(req store.ValueReadRequest, binds []string, metricI
 			return []store.RawScope{{SteamID: req.SteamID}}, nil
 		case libShape:
 			ids, err := g.st.ReadyMatchIDs()
-			if err != nil || len(ids) == 0 {
+			if err != nil {
 				return nil, err
+			}
+			if len(ids) == 0 {
+				// No ready match to pool: nothing to compute — UNLESS the
+				// metric already holds rows for its library unit, in which
+				// case the status flips that emptied the pool marked them
+				// behind and no unit exists to move them (the library-level
+				// twin of the career case above, which applies verbatim).
+				// Recompute over the empty pool for the honest answer; a
+				// metric that never stored a library row gets no unit.
+				has, err := g.st.HasLibraryMetricValues(metricID)
+				if err != nil {
+					return nil, err
+				}
+				if !has {
+					return nil, nil
+				}
 			}
 			return []store.RawScope{{}}, nil
 		}
@@ -675,13 +716,37 @@ func blockedMetricIDs(all []models.MetricRow, edges map[string][]string, held ma
 
 // mapUnits lists the map units a map-scoped read asks for: the named official
 // map when name is set (no unit for a non-official name), else every official
-// map with ready matches (RawScopes' enumeration).
-func (g *ReadGate) mapUnits(name string) ([]store.RawScope, error) {
+// map with ready matches (RawScopes' enumeration) UNION the maps this metric
+// already holds rows for. The union is the map-level twin of the career
+// case in scopesFor (its comment applies verbatim): a map whose ready pool
+// emptied is absent from ReadyMapNames while its stored rows stay marked
+// behind, so without the unit the cell would serve the pending state until
+// another match on that map is imported. A stored map that is not an
+// official defuse map is never a map unit (PRODUCT.md), as for the ready
+// list.
+func (g *ReadGate) mapUnits(name string, metricID int64) ([]store.RawScope, error) {
 	if name != "" {
 		if !mappack.IsMapName(name) {
 			return nil, nil
 		}
 		return []store.RawScope{{Map: name}}, nil
 	}
-	return RawScopes(g.st, []string{rawBindMapName})
+	out, err := RawScopes(g.st, []string{rawBindMapName})
+	if err != nil {
+		return nil, err
+	}
+	have, err := g.st.StoredMapNames(metricID)
+	if err != nil {
+		return nil, err
+	}
+	seen := make(map[string]bool, len(out)+len(have))
+	for _, sc := range out {
+		seen[sc.Map] = true
+	}
+	for _, n := range have {
+		if !seen[n] && mappack.IsMapName(n) {
+			out = append(out, store.RawScope{Map: n})
+		}
+	}
+	return out, nil
 }
