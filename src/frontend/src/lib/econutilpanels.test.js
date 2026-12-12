@@ -149,7 +149,7 @@ test('no panel reads the per-round deaths column (F3); deaths are the stored met
     assert.ok(!/player_round_stats/.test(code), `${id} reads player_round_stats`);
     assert.ok(!/\.deaths\b/.test(code), `${id} reads a per-round deaths field`);
   }
-  assert.match(sourceOf('match-economy-rounds'), /metric(AsReady)?\('raw_round_player_round_deaths'/, 'the rounds panel reads the stored round deaths');
+  assert.match(sourceOf('match-economy-rounds'), /metric(AsReady)?\('match_round_side_deaths'/, 'the rounds panel reads the stored match-grain side deaths');
 });
 
 test('the Economy overview cards read the stored team-keyed buy-class metrics by name', () => {
@@ -160,7 +160,9 @@ test('the Economy overview cards read the stored team-keyed buy-class metrics by
   for (const name of ['avg_equip_gap', 'team_lost_equip', 'team_force_wins', 'team_pistol_won']) {
     assert.ok(!cards.includes(`'${name}'`), `cards no longer read ${name}`);
   }
-  assert.ok(cards.includes('rolesByTeam'), 'the favourite and underdog rates reuse the curve verdict (rolesByTeam, econ.js)');
+  for (const name of ['team_role_win_rate', 'team_role_rounds']) {
+    assert.ok(cards.includes(`'${name}'`), `cards read ${name}`);
+  }
 });
 
 test('the Economy composer owns no card set: the cards panel does', () => {

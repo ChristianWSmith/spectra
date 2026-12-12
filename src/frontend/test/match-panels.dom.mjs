@@ -324,6 +324,7 @@ const DEF_NAMES = [
   'match_round_events_grid', 'raw_round_kills', 'raw_round_assists', 'raw_round_deaths',
   // The economy panel (EconCards, in the pre-mounted hidden tabs) reads these buy-class metrics by name.
   'team_buy_class_win_rate', 'team_buy_class_rounds', 'team_buy_class_avg_equip',
+  'team_role_win_rate', 'team_role_rounds',
 ];
 // Each metric carries its formula as its doc (the header tooltip reads it).
 // The catalog's label fields mirror the schema seeds: a scoreboard or roster header reads its shortName, and a trade

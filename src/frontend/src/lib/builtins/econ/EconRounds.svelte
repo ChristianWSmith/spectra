@@ -1,7 +1,7 @@
 <script>
   import { Slot } from 'spectra/helpers';
   import { DataTable } from 'spectra/helpers';
-  import { bySide, openReplay, matchTab, openRoundsTab, economySource, whileCurrent, progressive, errText, S } from 'spectra/helpers';
+  import { bySide, openReplay, matchTab, openRoundsTab, economySource, whileCurrent, errText, S } from 'spectra/helpers';
   import { EmptyNote } from 'spectra/helpers';
   import { WinnerCell, SideChip, sideAtRound, sideClassOf, teamClass, PENDING_READ, valueRead, zipLongest } from 'spectra/helpers';
   import { openRow, CONTROL_SELECTOR, toggleExpanded, seedExpanded, loadThen, openPlayer, WeaponCell } from 'spectra/helpers';
@@ -20,8 +20,8 @@
   gearLoadoutLines,
 } from 'spectra/helpers';
 
-  // Economy rounds: one row per counted round. Deaths are the stored round-grain
-  // metric raw_player_round_deaths, read per round and summed per side; a round
+  // Economy rounds: one row per counted round. Deaths are the stored match-grain
+  // metric match_round_side_deaths (one read, subject = side, dim = round); a round
   // with no stored value shows a dash.
   // The table is keyed by TEAM, not by side: the two team columns are named after
   // the teams (lib/teams.js: a team is keyed by the side it finished on, 'ct' or
@@ -55,48 +55,36 @@
   const icons = $derived(iconHolder.value);
   const skullSrc = $derived(iconURL('teamcounter_skull', icons));
 
-  // Each round's deaths, read as its own slot (progressive): a round's cell is the pending marker until its
-  // read settles, and a failed round is the dash (its read is reported to the frame).
+  // The match's deaths by side and round: ONE stored read (match_round_side_deaths, subject = side, dim = round).
+  // Until it settles every round's cell is the pending marker; a failed read is the dash for every round. A side
+  // with no stored row in a round (no sampled player) is no data.
   $effect(() =>
     whileCurrent((isCurrent) => {
       const matchId = context.matchId;
       const list = rows.map((r) => r.round);
       deaths = new Map();
       if (matchId == null || list.length === 0) return;
-      const set = progressive({ isCurrent, errText });
-      set.each(
-        list,
-        (round) => round,
-        (round) =>
-          spectra
-            .metricAsReady('raw_round_player_round_deaths', { match_id: matchId, round })
-            .then((m) => {
-              // One stored row per player per round, its dim the side sampled: the
-              // side's deaths are the sum over its players (ruling 41).
-              const by = {};
-              if (m && m.state === 'fresh') {
-                for (const v of m.rows) {
-                  const side = v.dim;
-                  if (side !== 'ct' && side !== 't') continue;
-                  if (by[side] === undefined) by[side] = 0;
-                  by[side] = v.value == null || by[side] === null ? null : by[side] + v.value;
-                }
-              }
-              return by;
-            })
-            .catch((e) => {
-              spectra.report(e);
-              throw e;
-            }),
-        {
-          apply: (by, slot) => {
-            deaths = new Map(deaths).set(slot.name, by);
-          },
-          fail: (msg, slot) => {
-            deaths = new Map(deaths).set(slot.name, null);
-          },
-        },
-      );
+      spectra
+        .metricAsReady('match_round_side_deaths', { match_id: matchId })
+        .then((m) => {
+          if (!isCurrent()) return;
+          const byRound = new Map();
+          if (m && m.state === 'fresh') {
+            for (const v of m.rows) {
+              const side = v.subject;
+              const round = Number(v.dim);
+              if (side !== 'ct' && side !== 't') continue;
+              if (!byRound.has(round)) byRound.set(round, {});
+              byRound.get(round)[side] = v.value == null ? null : Number(v.value);
+            }
+          }
+          deaths = new Map(list.map((round) => [round, byRound.get(round) || {}]));
+        })
+        .catch((e) => {
+          if (!isCurrent()) return;
+          spectra.report(e);
+          deaths = new Map(list.map((round) => [round, null]));
+        });
     }),
   );
 

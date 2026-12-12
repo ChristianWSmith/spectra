@@ -97,7 +97,6 @@ export const BUILTIN_HELPERS = Object.freeze({
     ringSlices: 'the arcs of values on a ring (length and dash offset of each share of the total)',
     sqrtShade: 'a cell’s 0 to 1 shade: the square root of its value over the maximum',
     verdictOutcome: 'a round’s buy verdict: favorite, upset, even, unknown or noWinner',
-    rolesByTeam: 'each team’s rounds and wins as favourite, underdog and even buy rounds, by its final side',
     cutClassesOf: 'the corner-cut ribbon classes of a round: the winning team and the side it played',
     withSubHash: 'the route hash of a match sub-tab, keeping or dropping the query, or null when not this match',
     throwsByKey: 'the grenade throws of a throw read, parsed and keyed by throwKey',

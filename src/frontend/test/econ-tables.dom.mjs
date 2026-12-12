@@ -399,10 +399,6 @@ const playerRoundsFor = (countedN) =>
 // The stored round read's rows for one round: the metric's shape (subject
 // = steam id, dim = side, value = deaths), from the fixture above.
 const DEATHS_DEF_ID = 120;
-const roundDeathRows = (round, countedN) =>
-  playerRoundsFor(countedN)
-    .filter((r) => r.round === round)
-    .map((r) => ({ metricId: DEATHS_DEF_ID, subjectKey: r.steamId, dim: r.side, value: r.deaths, valueKey: '' }));
 // The round economy series (raw_round_econ_series, dim equip): the gear table's side totals.
 // Each round's stored equip value is round_economy.equip_value, the same row the fixture inserts.
 const ECON_ROUND_DEF_ID = 199;
@@ -424,15 +420,61 @@ const econRoundRows = (round, countedN) => {
     { metricId: ECON_ROUND_DEF_ID, subjectKey: 't', dim: 'equip', value: e.equipT, valueKey: '' },
   ];
 };
+// The match-grain side deaths (match_round_side_deaths: subject = side, dim = round): each side's players' deaths
+// summed per round. A side with no sampled player in a round has no row.
+const deathsMatchRows = (countedN) => {
+  const sums = new Map();
+  for (const r of playerRoundsFor(countedN)) {
+    const key = r.round + '|' + r.side;
+    sums.set(key, { round: r.round, side: r.side, value: (sums.get(key)?.value ?? 0) + r.deaths });
+  }
+  return [...sums.values()].map((x) => ({ metricId: DEATHS_DEF_ID, subjectKey: x.side, dim: String(x.round), value: x.value, valueKey: '' }));
+};
+// The team-keyed role metrics (team_role_win_rate, team_role_rounds; dim = favorite | underdog | even), the
+// stored rule of BUY_ROLE_ROUNDS per team: a round with a winner and both buy classes known; the team on each side
+// is the stored one (the first era's CT side is the team that finished T, rounds after the switch keep their side).
+const TEAM_ROLE_RANK = { pistol: 0, eco: 1, hero: 2, force: 3, full: 4 };
+const teamRoleAgg = (countedN, switches) => {
+  const agg = {};
+  for (const e of economyRows(countedN)) {
+    const firstEra = !(switches > 0 && e.round > 12);
+    const ctTeam = firstEra ? 't' : 'ct';
+    const tTeam = ctTeam === 'ct' ? 't' : 'ct';
+    if (e.winner !== 'ct' && e.winner !== 't') continue;
+    const rc = TEAM_ROLE_RANK[e.classCT];
+    const rt = TEAM_ROLE_RANK[e.classT];
+    if (rc === undefined || rt === undefined) continue;
+    const winTeam = e.winner === 'ct' ? ctTeam : tTeam;
+    for (const [team, own, opp] of [[ctTeam, rc, rt], [tTeam, rt, rc]]) {
+      const role = own > opp ? 'favorite' : own < opp ? 'underdog' : 'even';
+      const k = team + '|' + role;
+      agg[k] ??= { team, role, n: 0, won: 0 };
+      agg[k].n += 1;
+      if (winTeam === team) agg[k].won += 1;
+    }
+  }
+  return Object.values(agg);
+};
+const TEAM_ROLE_WIN_ID = 197;
+const TEAM_ROLE_ROUNDS_ID = 198;
+const TEAM_ROLE_DEFS = Object.freeze([
+  { id: TEAM_ROLE_WIN_ID, name: 'team_role_win_rate', title: 'Round win % by favourite, underdog and even (team)', shortName: '', scope: 'match', subject: 'team', format: 'percent', doc: 'Formula: team role win rate.' },
+  { id: TEAM_ROLE_ROUNDS_ID, name: 'team_role_rounds', title: 'Rounds by favourite, underdog and even (team)', shortName: '', scope: 'match', subject: 'team', format: 'int', doc: 'Formula: team role rounds.' },
+]);
+const teamRoleValues = (ids, countedN, switches) =>
+  teamRoleAgg(countedN, switches).flatMap((a) => [
+    ...((ids || []).includes(TEAM_ROLE_WIN_ID) ? [{ metricId: TEAM_ROLE_WIN_ID, subjectKey: a.team, dim: a.role, value: a.won / a.n, valueKey: '' }] : []),
+    ...((ids || []).includes(TEAM_ROLE_ROUNDS_ID) ? [{ metricId: TEAM_ROLE_ROUNDS_ID, subjectKey: a.team, dim: a.role, value: a.n, valueKey: '' }] : []),
+  ]);
 const DEATHS_DEF = Object.freeze({
   id: DEATHS_DEF_ID,
-  name: 'raw_round_player_round_deaths',
-  title: 'Deaths per round by side (raw SQL)',
+  name: 'match_round_side_deaths',
+  title: 'Deaths by side and round',
   shortName: '',
   scope: 'match',
-  subject: 'player',
+  subject: 'side',
   format: 'int',
-  doc: 'Formula: count(kill events whose victim is the player, in the round) — addressed per player, keyed by side.',
+  doc: 'Formula: sum of the deaths of the players sampled on that side in the round — addressed per match, subject = side, dim = round.',
 });
 
 const match = {
@@ -843,11 +885,13 @@ const dataFor = (countedN, switches = 1) => ({
   // whatever the state map says); an unscripted name resolves [] through
   // the stub, and a section that scripts its own catalog/read replaces
   // both wholesale (the sections below).
-  listMetrics: [...SEED_DEFS, ...ECON_SEED_DEFS, ...IDENTITY_SEED_DEFS, DEATHS_DEF, ECON_ROUND_DEF],
+  listMetrics: [...SEED_DEFS, ...ECON_SEED_DEFS, ...IDENTITY_SEED_DEFS, DEATHS_DEF, ECON_ROUND_DEF, ...TEAM_ROLE_DEFS],
   getMetricValuesForMatch: (matchID, ids) => [
     ...seedValues(matchID, ids),
     ...econSeedValues(ids, countedN, switches),
     ...identitySeedValues(ids),
+    ...((ids || []).includes(DEATHS_DEF_ID) ? deathsMatchRows(countedN) : []),
+    ...teamRoleValues(ids, countedN, switches),
   ],
   getMetricComputeState: [],
   getEconomy: economyRows(countedN),
@@ -856,10 +900,8 @@ const dataFor = (countedN, switches = 1) => ({
   // would show dashes and fail the CT/T Deaths cells below.
   getPlayerRounds: [],
   componentQuery: (sql) => answerSql(econDbCached(countedN, switches), sql),
-  getMetricValuesForRound: (matchID, round, ids) => [
-    ...((ids || []).includes(DEATHS_DEF_ID) ? roundDeathRows(round, countedN) : []),
-    ...((ids || []).includes(ECON_ROUND_DEF_ID) ? econRoundRows(round, countedN) : []),
-  ],
+  getMetricValuesForRound: (matchID, round, ids) =>
+    (ids || []).includes(ECON_ROUND_DEF_ID) ? econRoundRows(round, countedN) : [],
   getTeamNames: { ct: 'Alpha', t: 'Beta' },
   // The kvstore getter: ABSENT keys answer undefined. (The servicesStub
   // defaults an unscripted service to [] — a present-EMPTY pref — which
@@ -1948,20 +1990,27 @@ console.log('Q. import-warnings render cap: bounded <li> count + honest "and {n}
 // the same absence-is-unknown rule the rest of the view applies.
 console.log('S. per-round death columns: no stored round rows (or NULL values) → the honest dash, never 0');
 {
-  for (const [label, read] of [
+  // The variants replace the match's stored side deaths only (the rest of the economy stays as the fixture has it).
+  const baseDataFor13 = dataFor(13);
+  for (const [label, deathRows] of [
     ['no stored round rows', () => []],
     [
       'NULL stored values',
-      (matchID, round, ids) =>
-        (ids || []).includes(DEATHS_DEF_ID)
-          ? [
-              { metricId: DEATHS_DEF_ID, subjectKey: 'A', dim: 'ct', value: null, valueKey: '' },
-              { metricId: DEATHS_DEF_ID, subjectKey: 'B', dim: 't', value: null, valueKey: '' },
-            ]
-          : [],
+      () =>
+        Array.from({ length: 13 }, (_, i) => i + 1).flatMap((round) => [
+          { metricId: DEATHS_DEF_ID, subjectKey: 'ct', dim: String(round), value: null, valueKey: '' },
+          { metricId: DEATHS_DEF_ID, subjectKey: 't', dim: String(round), value: null, valueKey: '' },
+        ]),
     ],
   ]) {
-    root = await showMatch({ ...dataFor(13), getMetricValuesForRound: read }, { routeTab: 'Economy' });
+    const withDeaths = {
+      ...baseDataFor13,
+      getMetricValuesForMatch: (matchID, ids) => [
+        ...baseDataFor13.getMetricValuesForMatch(matchID, ids).filter((r) => r.metricId !== DEATHS_DEF_ID),
+        ...((ids || []).includes(DEATHS_DEF_ID) ? deathRows() : []),
+      ],
+    };
+    root = await showMatch(withDeaths, { routeTab: 'Economy' });
     await econSub(root, 'Economy rounds');
     const tableS = root.querySelector('.econ-table');
     const trS = tableS ? rowFor(tableS, 1) : null;
