@@ -42,36 +42,3 @@ export function runsBy(list, keyOf) {
   }
   return out;
 }
-
-// nullableRatio is n over d; null when n is missing or d is missing or zero.
-export function nullableRatio(n, d) {
-  return n == null || !d ? null : n / d;
-}
-
-// nullableSum is a plus b; null when either is missing.
-export function nullableSum(a, b) {
-  return a == null || b == null ? null : a + b;
-}
-
-// sumDims is the sum of the present values (not null), or null when none is. An absent dim row means
-// NO EVENTS (zero), not missing data: per-weapon metrics write a row per (player, weapon) only where
-// events exist, so a null here is a zero count and the present values are the whole total.
-export function sumDims(values) {
-  let sum = null;
-  for (const v of values) if (v !== null) sum = (sum ?? 0) + v;
-  return sum;
-}
-
-// weightedRate is the ratio of the totals over the pairs { den, num } with a positive den. A null num
-// counts as 0 for the same reason as sumDims: an absent dim row means no events (zero), not missing data.
-// Null when no pair has a positive den.
-export function weightedRate(pairs) {
-  let num = 0;
-  let den = 0;
-  for (const p of pairs) {
-    if (p.den === null || p.den <= 0) continue;
-    den += p.den;
-    num += p.num ?? 0;
-  }
-  return den > 0 ? num / den : null;
-}
