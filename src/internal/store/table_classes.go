@@ -1,0 +1,211 @@
+package store
+
+import "slices"
+
+// tableClasses is THE classification of every schema table: one row per
+// table, from which every per-purpose list in this package derives — the
+// metric gate's readable allowlist (metricReadable), the freshness rule axis
+// (analysisTables), the rule-input bump maps (affectedRuleTables,
+// priceRuleTables), and the zone-set bump lists (zoneSetTouchedTables,
+// zoneSetDefinitionTables). A list is a view of this map, never its own
+// literal, so a table cannot be classified in one place and forgotten in
+// another.
+//
+// TestMetricReadableClassifiesEverySchemaTable fails when a schema table has
+// no row here, so a new table can never become readable by accident.
+var tableClasses = map[string]tableClass{
+	// Source facts (extract writes these; Kind is informational).
+	"events":                    {Kind: kindFact, Readable: true},
+	"encounters":                {Kind: kindFact, Readable: true},
+	"encounter_windows":         {Kind: kindFact, Readable: true},
+	"encounter_window_samples":  {Kind: kindFact, Readable: true},
+	"rounds":                    {Kind: kindFact, Readable: true},
+	"round_economy":             {Kind: kindFact, Readable: true},
+	"chat":                      {Kind: kindFact, Readable: true},
+	"round_player_sides":        {Kind: kindFact, Readable: true},
+	"round_player_freeze_equip": {Kind: kindFact, Readable: true},
+	// The freeze-end loadout snapshot beside the values above: a fact table
+	// like its siblings, so a metric may break the same instant's gear down.
+	"round_player_freeze_gear": {Kind: kindFact, Readable: true},
+	"round_player_money":       {Kind: kindFact, Readable: true},
+	"death_inventory":          {Kind: kindFact, Readable: true},
+	"death_positions":          {Kind: kindFact, Readable: true},
+	"weapons":                  {Kind: kindFact, Readable: true},
+	"sound_events":             {Kind: kindFact, Readable: true},
+	// Engine-read tables.
+	"matches": {Kind: kindFact, Readable: true, Reason: "the per-match rule stamp: it marks metrics behind through the match-write path (markTableWriteBehind on 'matches'), not through the rule axis", Producers: []string{"RuleStamp"}},
+	"players": {Kind: kindFact, Readable: true},
+	"teams":   {Kind: kindFact, Readable: true},
+	// The raw payload escape hatch (owner, 2026-11-20; 03 §2).
+	"generic_events": {Kind: kindFact, Readable: true},
+
+	// Analysis-owned tables: the rule axis (RuleAxis) and the rule-input
+	// bump maps (RuleFields). Producers are the Compute derivations that
+	// write them (see analytics compute.go).
+	"kill_tags": {Kind: kindAnalysis, Readable: true, RuleAxis: true,
+		RuleFields: []string{ruleTradeWindow, ruleTradeDistance}, Producers: []string{"KillTags", "TradeOpps"}},
+	"player_stats": {Kind: kindFact, Readable: true, RuleAxis: true,
+		RuleFields: []string{ruleTradeWindow, ruleTradeDistance}, Producers: []string{"TradeOpps"}},
+	"player_round_stats": {Kind: kindAnalysis, Readable: true, RuleAxis: true,
+		RuleFields: []string{ruleTradeWindow}, Producers: []string{"PlayerRounds"}},
+	"match_trade_opps": {Kind: kindAnalysis, Readable: true, RuleAxis: true,
+		RuleFields: []string{ruleTradeWindow, ruleTradeDistance}, Producers: []string{"TradeOpps"}},
+	"round_classifications": {Kind: kindAnalysis, Readable: true, RuleAxis: true,
+		RuleFields: []string{ruleLoadouts, rulePrices}, Producers: []string{"Classify"}},
+	"round_side_classes": {Kind: kindAnalysis, Readable: true, RuleAxis: true,
+		RuleFields: []string{ruleLoadouts, rulePrices}, Producers: []string{"Classify"}},
+	"utility_events": {Kind: kindAnalysis, Readable: true, RuleAxis: true, Producers: []string{"Utility"}},
+	"event_zones": {Kind: kindAnalysis, Readable: true, RuleAxis: true, ZoneTouched: true,
+		Producers: []string{"ZoneLinks"}},
+
+	// Analysis writes outside the rule axis: each says why it needs none.
+	"grenade_links": {Kind: kindAnalysis, Readable: true, Producers: []string{"GrenadeLinks"},
+		Reason: "the grenade-pair links fold a fixed code window (analytics' utilPairWindowS), never a rule value, so no rule edit rewrites its rows"},
+	"match_trade_forced_opps": {Kind: kindAnalysis, Producers: []string{"TradeOpps"},
+		Reason: "the forced-opportunity provenance of match_trade_opps.opps (already folded in): not metric-readable, so it can never appear in a touched set"},
+	"zone_scans": {Kind: kindProvenance, Producers: []string{"ZoneLinks"},
+		Reason: "the per-match fingerprint of the effective zone set behind event_zones' linkages: provenance, not metric-readable"},
+	"player_career": {Kind: kindAnalysis, Producers: []string{"CareerRebuild"},
+		Reason: "the raw-count rollup of player_stats' base columns — no rule value rewrites a column it reads — and not metric-readable"},
+
+	// Map zone sets: user data a metric may aggregate over (owner ruling,
+	// 2026-12-10). Every write to them is a zone-set write (ZoneTouched; the
+	// definition ones also ZoneDefinition).
+	"zone_sets":               {Kind: kindUser, Readable: true, ZoneTouched: true, ZoneDefinition: true},
+	"zone_set_zones":          {Kind: kindUser, Readable: true, ZoneTouched: true, ZoneDefinition: true},
+	"zone_set_overrides":      {Kind: kindUser, Readable: true, ZoneTouched: true, ZoneDefinition: true},
+	"zone_set_override_zones": {Kind: kindUser, Readable: true, ZoneTouched: true, ZoneDefinition: true},
+	"map_zone_selection":      {Kind: kindUser, Readable: true, ZoneTouched: true, ZoneDefinition: true},
+
+	// Denied: the rule values a metric's own freshness is gated on.
+	"analysis_config":  {Kind: kindRules, Reason: "a metric must not read the rule values its own freshness is gated on"},
+	"buy_loadouts":     {Kind: kindRules, Reason: "a metric must not read the rule values its own freshness is gated on"},
+	"equipment_prices": {Kind: kindRules, Reason: "a metric must not read the rule values its own freshness is gated on"},
+
+	// Denied: metric bookkeeping. metric_values is reached only through
+	// metric('…'), which the compiler joins under its own alias.
+	"metric_values":   {Kind: kindMetric, Reason: "a stored value is reached only through metric('…'), which the compiler joins under its own alias (AnalyzeMetricSQL's refAliases)"},
+	"metric_runs":     {Kind: kindMetric},
+	"metric_mark_seq": {Kind: kindMetric},
+	"metrics":         {Kind: kindMetric},
+	"metric_deps":     {Kind: kindMetric},
+	"component_refs":  {Kind: kindMetric},
+
+	// Denied: app state, settings and the engine's own tables.
+	"team_captains":      {Kind: kindApp, Reason: "ingest-written display lineage (how a clan-less match's teams get their team_<player> names), not a fact a metric aggregates over"},
+	"components":         {Kind: kindApp},
+	"layout_placements":  {Kind: kindApp},
+	"builtin_overrides":  {Kind: kindApp},
+	"warnings":           {Kind: kindApp},
+	"jobs":               {Kind: kindApp},
+	"query_history":      {Kind: kindApp},
+	"saved_queries":      {Kind: kindApp},
+	"saved_filters":      {Kind: kindApp},
+	"report_templates":   {Kind: kindApp},
+	"plugins":            {Kind: kindApp},
+	"player_avatars":     {Kind: kindApp, Reason: "avatar fetch bookkeeping (requested_at, status per steam_id)"},
+	"floor_spots":        {Kind: kindApp, Reason: "learned floors behind the replay's elevation marks"},
+	"floor_scans":        {Kind: kindApp, Reason: "learned floors behind the replay's elevation marks"},
+	"map_packs":          {Kind: kindApp, Reason: "extracted map manifests the replay and zone views read: app state from the CS2 install"},
+	"extraction_pending": {Kind: kindApp},
+}
+
+// Table kinds (informational: no list filters on them).
+const (
+	kindFact       = "fact"
+	kindAnalysis   = "analysis"
+	kindProvenance = "provenance"
+	kindMetric     = "metric"
+	kindRules      = "rules"
+	kindApp        = "app"
+	kindUser       = "user"
+)
+
+// The analysis-rule inputs a table can be a derived output of (RuleFields).
+const (
+	ruleTradeWindow   = "trade_window"
+	ruleTradeDistance = "trade_distance"
+	ruleLoadouts      = "loadouts"
+	rulePrices        = "prices"
+)
+
+// tableClass is one table's row in tableClasses.
+type tableClass struct {
+	// Kind is what the table holds.
+	Kind string
+	// Readable is the metric-gate verdict: a metric statement may read it.
+	Readable bool
+	// Reason says why the classification is not self-evident.
+	Reason string
+	// RuleAxis puts the table in the freshness rule axis (analysisTables):
+	// analysis rows the rule values rewrite, read by metric_values' freshness.
+	RuleAxis bool
+	// RuleFields are the rule inputs whose edit rewrites this table's rows
+	// (affectedRuleTables; the prices input is priceRuleTables).
+	RuleFields []string
+	// ZoneTouched: a zone-set write reaches this table (zoneSetTouchedTables).
+	ZoneTouched bool
+	// ZoneDefinition: a definition-only zone write reaches this table
+	// (zoneSetDefinitionTables).
+	ZoneDefinition bool
+	// Producers name the analytics.Compute derivations that write this table
+	// (compute.go). Empty for tables Compute does not write.
+	Producers []string
+}
+
+// classTablesWhere is the sorted list of the tables whose class keep accepts.
+func classTablesWhere(keep func(tableClass) bool) []string {
+	out := make([]string, 0, len(tableClasses))
+	for name, c := range tableClasses {
+		if keep(c) {
+			out = append(out, name)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// ruleFieldTables are the tables an edit to rule input field rewrites.
+func ruleFieldTables(field string) []string {
+	return classTablesWhere(func(c tableClass) bool { return slices.Contains(c.RuleFields, field) })
+}
+
+// metricReadable is the metric-readable allowlist, a view of tableClasses:
+// every schema table mapped to readable (true) or denied (false).
+var metricReadable = func() map[string]bool {
+	out := make(map[string]bool, len(tableClasses))
+	for name, c := range tableClasses {
+		out[name] = c.Readable
+	}
+	return out
+}()
+
+// analysisTables are the analysis-owned tables of the freshness rule axis
+// (RuleAxis): the rows analytics writes from the rule values (round classes,
+// kill tags, trade opportunities, utility, the trade-kill column of
+// player_stats) and the zone-event linkages (event_zones — resolved against
+// the map's zone set at the same analyze time). player_stats counts as
+// analysis even though extract writes its base columns (03 §4, conservative).
+var analysisTables = classTablesWhere(func(c tableClass) bool { return c.RuleAxis })
+
+// zoneSetTouchedTables are the tables a zone-set write reaches (store's
+// zoneSetChanged — save, select, restore, copy, delete, re-extraction, a
+// plugin's bundle): the linkages a zone resolves into, and the zone sets
+// themselves, which metrics may read (the owner's ruling: a user aggregates
+// over their own zones, in metrics they author too). A metric whose touched
+// set holds one of them is bumped behind when a map's effective zone set
+// changes — zone writes are not match writes, so markMatchWritesBehind never
+// fires for them.
+var zoneSetTouchedTables = classTablesWhere(func(c tableClass) bool { return c.ZoneTouched })
+
+// zoneSetDefinitionTables are the DEFINITION tables of zoneSetTouchedTables:
+// everything but the linkages (event_zones), the rows a write touches when
+// it changes a map's zone definitions while leaving every reader's EFFECTIVE
+// set unchanged (an unselected set saved or deleted, a selection cleared to
+// the same fallback, a re-extraction while another set is selected).
+// zoneSetChanged bumps with these on a definition-only change and with
+// zoneSetTouchedTables when the effective set moved. A metric reading
+// event_zones alone is untouched by a definition-only write: its linkages
+// still resolve against the same effective set — that split is what keeps a
+// definition write from re-linking anything.
+var zoneSetDefinitionTables = classTablesWhere(func(c tableClass) bool { return c.ZoneDefinition })

@@ -338,18 +338,14 @@ func TestAffectedRuleTablesBranchSets(t *testing.T) {
 // ReplacePlayerRounds, ReplaceKillTags, ReplaceTradeKills (player_stats.trade_kills),
 // ReplaceTradeOpps (both of its tables), ReplaceUtility, ReplaceGrenadeLinks,
 // ReplaceEventZones (both of its tables), RebuildCareerFor and
-// SetMatchRuleVersion (the match stamp). analysisTables — the freshness rule
-// axis's table vocabulary (analysisTouchedExpr → metricValueFreshCond) — must
-// cover every one of these a metric can read: a rule-reachable table missing
-// from that list reads pre-edit values as fresh whenever the direct bump map
-// (affectedRuleTables) does not name it either, and nothing else catches the
-// omission (the spelling-agreement pin compares SQL against Go over the SAME
-// list; the rule-field pin only demands one table per field).
+// SetMatchRuleVersion (the match stamp). It is the oracle the classification
+// (tableClasses in table_classes.go) is checked against, both ways: every name
+// here carries Producers, and every table with Producers is here.
 //
 // EXTEND THIS PIN when analytics.Compute starts writing a new table: add it
-// here, then either name it in analysisTables or record why it needs no rule
-// axis in analysisWriteDenials below. Every entry must exist in the schema
-// (a renamed table fails this pin rather than quietly leaving the list).
+// here and give its tableClasses row Producers, then either set RuleAxis (and
+// keep it metric-readable) or record the reason it needs no rule axis in
+// its Reason. Every entry must exist in the schema.
 var analysisComputeWrites = []string{
 	"round_classifications", "round_side_classes", "player_round_stats",
 	"kill_tags", "player_stats", "match_trade_opps", "match_trade_forced_opps",
@@ -357,62 +353,42 @@ var analysisComputeWrites = []string{
 	"player_career", "matches",
 }
 
-// analysisWriteDenials are the Compute-written tables analysisTables does not
-// name, each with the reason it needs no rule axis. The keys and
-// analysisTables together partition analysisComputeWrites: a table in neither
-// fails the pin, and a table in both contradicts itself.
-var analysisWriteDenials = map[string]string{
-	"match_trade_forced_opps": "the forced-opportunity provenance of match_trade_opps.opps (already folded in): not metric-readable, so it can never appear in a touched set",
-	"zone_scans":              "the per-match fingerprint of the effective zone set behind event_zones' linkages: provenance, not metric-readable",
-	"player_career":           "the raw-count rollup of player_stats' base columns — no rule value rewrites a column it reads — and not metric-readable",
-	"grenade_links":           "the grenade-pair links fold a fixed code window (analytics' utilPairWindowS), never a rule value, so no rule edit rewrites its rows",
-	"matches":                 "the per-match rule stamp: it marks metrics behind through the match-write path (markTableWriteBehind on 'matches'), not through the rule axis",
-}
-
-// TestAnalysisTablesCoverEveryAnalysisWrite pins the completeness of the rule
-// axis's table vocabulary: every table analytics.Compute writes is either in
-// analysisTables or an explicitly reasoned denial, none is both, and every
-// name is a real table a metric could touch (readable).
+// TestAnalysisTablesCoverEveryAnalysisWrite pins the rule axis's table
+// vocabulary against the analytics writes: every Compute-written table has a
+// classification with Producers; a write on the rule axis is metric-readable
+// (so a touched set can hold it); a write off the axis says why.
 func TestAnalysisTablesCoverEveryAnalysisWrite(t *testing.T) {
 	s := mustOpenMemory(t)
-	inAnalysis := func(tbl string) bool { return slices.Contains(analysisTables, tbl) }
-	for _, tbl := range analysisComputeWrites {
+	schemaHas := func(tbl string) bool {
 		var exists int
 		if err := s.db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?`, tbl).Scan(&exists); err != nil {
 			t.Fatalf("schema probe for %s: %v", tbl, err)
 		}
-		if exists == 0 {
+		return exists > 0
+	}
+	for _, tbl := range analysisComputeWrites {
+		if !schemaHas(tbl) {
 			t.Errorf("table %q is written by analytics.Compute but is not in the schema — the pin's list is stale", tbl)
 		}
-		reason, denied := analysisWriteDenials[tbl]
+		c, ok := tableClasses[tbl]
 		switch {
-		case inAnalysis(tbl) && denied:
-			t.Errorf("table %q is both an analysis table and a reasoned denial — the partition contradicts itself", tbl)
-		case inAnalysis(tbl):
-			if !metricReadableTable(tbl) {
-				t.Errorf("analysis table %q is not metric-readable — no touched set can ever hold it, so the rule axis can never fire", tbl)
-			}
-		case !denied:
-			t.Errorf("table %q is written by analytics.Compute but is neither in analysisTables nor a reasoned denial — extend this pin, then either name it in analysisTables or record why it needs no rule axis", tbl)
-		case strings.TrimSpace(reason) == "":
-			t.Errorf("table %q has an empty denial reason — the denial must say why", tbl)
+		case !ok || len(c.Producers) == 0:
+			t.Errorf("table %q is written by analytics.Compute but has no Producers in tableClasses — name the derivation that writes it", tbl)
+		case c.RuleAxis && !c.Readable:
+			t.Errorf("analysis table %q is not metric-readable — no touched set can ever hold it, so the rule axis can never fire", tbl)
+		case !c.RuleAxis && strings.TrimSpace(c.Reason) == "":
+			t.Errorf("table %q is written by analytics.Compute, is off the rule axis, and has no reason — say why it needs no rule axis", tbl)
 		}
 	}
-	// A denial of a table analysisTables already names would silently drop it
-	// from the axis while the comment says otherwise.
-	for tbl := range analysisWriteDenials {
-		if inAnalysis(tbl) {
-			t.Errorf("denied table %q is also in analysisTables — remove one side of the contradiction", tbl)
+	for name, c := range tableClasses {
+		if len(c.Producers) > 0 && !slices.Contains(analysisComputeWrites, name) {
+			t.Errorf("tableClasses gives %q Producers %v, but analytics.Compute does not write it — extend analysisComputeWrites or drop the producer", name, c.Producers)
 		}
 	}
 	// The vocabulary itself must be real tables too (a renamed analysis table
 	// would make analysisTouchedExpr test for a name nothing stores).
 	for _, tbl := range analysisTables {
-		var exists int
-		if err := s.db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?`, tbl).Scan(&exists); err != nil {
-			t.Fatalf("schema probe for %s: %v", tbl, err)
-		}
-		if exists == 0 {
+		if !schemaHas(tbl) {
 			t.Errorf("analysisTables names %q, which is not a table in the schema", tbl)
 		}
 	}
