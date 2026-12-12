@@ -90,7 +90,11 @@ test('listDocs is registration order; a second manual changes its length (the sw
 });
 
 test('section anchors compose from HAND-AUTHORED ids only — never from titles', () => {
-  assert.equal(sectionAnchor('user-guide', 'metric-language'), 'doc-user-guide-metric-language');
+  // Re-pointed with the tab split (2026-12-11): the Builder `?` target
+  // lives in the metric-builder TAB, so its anchor composes from that
+  // doc id (openDocs('metric-language') resolves the tab at runtime —
+  // the id inputs are what stay stable).
+  assert.equal(sectionAnchor('metric-builder', 'metric-language'), 'doc-metric-builder-metric-language');
   // Pure: exactly two id inputs, so rewording a title cannot move an
   // anchor (the Builder `?` deep target stays stable by construction).
   assert.equal(sectionAnchor.length, 2);
@@ -115,10 +119,49 @@ test('the placeholder flag survives the round-trip as a boolean', () => {
   assert.equal(sections[1].blocks, '', 'a placeholder carries no blocks');
 });
 
-test('the shipped user guide: exact section order, every section is real content', () => {
-  const guide = getDoc('user-guide');
-  assert.ok(guide, 'manuals/index.js must have registered the guide');
-  assert.equal(guide.title, 'Spectra guide');
+// The shipped guide's ELEVEN tabs, in strip order (registration order =
+// tab order; user-guide.js registers them this way).
+const TAB_IDS = [
+  'overview',
+  'library',
+  'match',
+  'profiles',
+  'maps',
+  'reports-builder',
+  'component-builder',
+  'metric-builder',
+  'analysis-primitives',
+  'sql-console',
+  'settings',
+];
+// listDocs() also holds the throwaway documents the validation tests
+// register above — the shipped tabs are the ones TAB_IDS names.
+const shipped = () => listDocs().filter((d) => TAB_IDS.includes(d.id));
+
+test('the shipped guide: eleven tabs in strip order, every section real content', () => {
+  const tabs = shipped();
+  assert.deepEqual(
+    tabs.map((d) => d.id),
+    TAB_IDS,
+    'registration order = strip order: Overview first, then the app dock (main rail, then the power-user folder), Settings last',
+  );
+  assert.deepEqual(
+    tabs.map((d) => d.title),
+    [
+      'Overview',
+      'Library',
+      'Match',
+      'Profiles',
+      'Maps',
+      'Reports builder',
+      'Component builder',
+      'Metric builder',
+      'Analysis primitives',
+      'SQL console',
+      'Settings',
+    ],
+    'the tab titles mirror the nav labels (docslockstep pins them against NAV_ACTIONS)',
+  );
   // Re-pinned 2026-11-14 (user-manual content onboarding): 22 → 26
   // entries — the researched draft replaced all eight placeholders and
   // added its four derived sections (lead rulings 2026-11-14: accept all
@@ -141,8 +184,14 @@ test('the shipped user guide: exact section order, every section is real content
   // chapter drops the sugar sections (player-anchor, operators,
   // combining-sources, partitions, denominators) and gains save-gate
   // and freshness, so its minors go 14 → 11.
+  // 2026-12-11 (guide tabs): one document → one per tab — the FLAT order
+  // below is the tabs concatenated, so this pins the tab order AND each
+  // tab's section order in one list. Two sections moved tab, both
+  // deliberate (lead rulings): `reports` lives in the Match tab (its `?`
+  // from Match's per-tab help resolves there) and `settings` closes the
+  // strip (last in the app dock). Section ids never changed.
   assert.deepEqual(
-    guide.sections.map((s) => s.id),
+    tabs.flatMap((d) => d.sections.map((s) => s.id)),
     [
       'introduction',
       'getting-started',
@@ -151,10 +200,12 @@ test('the shipped user guide: exact section order, every section is real content
       'understanding-a-match',
       'match-analysis',
       'replay',
+      'reports',
       'profiles',
       'maps',
-      'reports',
-      'settings',
+      'reports-builder',
+      'component-builder',
+      'component-helpers',
       'metric-builder',
       'metric-cancel',
       'metric-language',
@@ -171,26 +222,25 @@ test('the shipped user guide: exact section order, every section is real content
       'macros',
       'worked-examples',
       'common-errors',
-      'reports-builder',
-      'component-builder',
-      'component-helpers',
       'zone-sets',
       'sql-console',
+      'settings',
     ],
-    'the TOC order the popup renders: player sections, then the authoring reference (the metric chapter sits between them)',
+    'the strip order, then each tab\'s sections in order (the old single document\'s order, split at the tab boundaries)',
   );
-  const real = guide.sections.filter((s) => !s.placeholder);
-  assert.equal(real.length, 32, 'every section is written since the content onboarding (30 with macros, + the Maps section, + Zone sets)');
+  const all = tabs.flatMap((d) => d.sections);
+  const real = all.filter((s) => !s.placeholder);
+  assert.equal(real.length, 32, 'every section is written since the content onboarding (32 across the eleven tabs)');
   // The Builder `?` deep target must exist as a section (App's
   // openDocs('metric-language') composes its anchor from this id).
   assert.ok(
-    guide.sections.some((s) => s.id === 'metric-language'),
+    all.some((s) => s.id === 'metric-language'),
     'the metric-language section (Builder ? deep target) must keep its id',
   );
   // Every placeholder section carries NO prose — only the fixed note
   // the renderer prints lives beside its title (the guide ships none
   // today; this stays the invariant for any section that falls back).
-  for (const s of guide.sections.filter((p) => p.placeholder)) {
+  for (const s of all.filter((p) => p.placeholder)) {
     assert.equal(s.blocks, '', `${s.id} must not smuggle content`);
   }
   // Every real section parses to at least one block of real content.
@@ -199,38 +249,52 @@ test('the shipped user guide: exact section order, every section is real content
   }
 });
 
-test('the shipped guide is exactly two tiers: majors/minors partition it, every minor hangs off a major', () => {
+test('every shipped tab is exactly two tiers: majors/minors partition it, every minor hangs off a major', () => {
   // N3 (2026-11-14): the contents list is TWO levels deep — the owner's
-  // model: the twelve guide sections plus `metric-language` are MAJORS,
+  // model: the guide sections plus `metric-language` are MAJORS,
   // the metric chapter's other sections are MINORS under it (so
   // Denominators is a subheading of Metric language, not a peer of The
   // replay). The body renderer is deliberately tier-agnostic (every
   // section keeps its <h2>), so THIS is the pin on the tier data.
-  const guide = getDoc('user-guide');
-  const majors = guide.sections.filter((s) => s.parent === undefined);
-  const minors = guide.sections.filter((s) => s.parent !== undefined);
-  // Partition: the two classes cover the set exactly, at the model's
-  // counts (15 + 14 = the 29 the order pin above lists; minors 13 → 14
-  // with the 2026-11-18 `partitions` section; majors 14 → 15 with the
-  // C3 Component builder section).
-  assert.equal(majors.length + minors.length, guide.sections.length, 'no section is unclassified or double-counted');
-  assert.equal(majors.length, 19, 'the 16 guide sections (+ the Maps section) + Metric language + Component helpers + Zone sets');
-  assert.equal(minors.length, 13, "the metric chapter's other sections");
-  // Every minor's parent exists, IS a major, precedes it in document
-  // order (TOC order must stay body order — the driver's index pins
-  // line the two lists up), and every minor hangs off the SAME chapter.
-  for (const m of minors) {
-    const idx = guide.sections.findIndex((s) => s.id === m.parent);
-    assert.ok(idx >= 0, `${m.id}: parent "${m.parent}" exists`);
-    assert.equal(guide.sections[idx].parent, undefined, `${m.parent} is a major`);
-    assert.ok(idx < guide.sections.indexOf(m), `${m.id} follows its parent`);
-    assert.equal(m.parent, 'metric-language', `${m.id} hangs off the metric chapter`);
+  // Scoped per TAB since the guide split (2026-12-11): registration
+  // enforces that a parent is a SIBLING (same tab), and the metric
+  // chapter's minors moved WITH metric-language into the metric-builder
+  // tab — the tier data itself did not change.
+  let majors = 0;
+  let minors = 0;
+  for (const d of shipped()) {
+    const docMajors = d.sections.filter((s) => s.parent === undefined);
+    const docMinors = d.sections.filter((s) => s.parent !== undefined);
+    // Partition: the two classes cover the tab's set exactly.
+    assert.equal(
+      docMajors.length + docMinors.length,
+      d.sections.length,
+      `${d.id}: no section is unclassified or double-counted`,
+    );
+    majors += docMajors.length;
+    minors += docMinors.length;
+    // Every minor's parent exists, IS a major of the SAME tab, precedes
+    // it in document order (TOC order must stay body order — the
+    // driver's index pins line the two lists up), and every minor hangs
+    // off the SAME chapter.
+    for (const m of docMinors) {
+      const idx = d.sections.findIndex((s) => s.id === m.parent);
+      assert.ok(idx >= 0, `${d.id}/${m.id}: parent "${m.parent}" exists`);
+      assert.equal(d.sections[idx].parent, undefined, `${d.id}: ${m.parent} is a major`);
+      assert.ok(idx < d.sections.indexOf(m), `${d.id}/${m.id} follows its parent`);
+      assert.equal(m.parent, 'metric-language', `${d.id}/${m.id} hangs off the metric chapter`);
+    }
+    // No depth beyond two: no minor's parent may itself be a minor
+    // (registration enforces this too — registerDoc rejects a nested
+    // parent, this pins the shipped data against the same rule).
+    const minorIds = new Set(docMinors.map((s) => s.id));
+    for (const m of docMinors) {
+      assert.equal(minorIds.has(m.parent), false, `${d.id}: ${m.parent} must not itself be a minor`);
+    }
   }
-  // No depth beyond two: no minor's parent may itself be a minor
-  // (registration enforces this too — registerDoc rejects a nested
-  // parent, this pins the shipped data against the same rule).
-  const minorIds = new Set(minors.map((s) => s.id));
-  for (const m of minors) {
-    assert.equal(minorIds.has(m.parent), false, `${m.parent} must not itself be a minor`);
-  }
+  // The model's counts, unchanged by the tab split: the 19 majors (16
+  // guide sections (+ the Maps section) + Metric language + Component
+  // helpers + Zone sets) and the metric chapter's 13 minors.
+  assert.equal(majors, 19, 'the guide sections + Metric language + Component helpers + Zone sets');
+  assert.equal(minors, 13, "the metric chapter's other sections");
 });

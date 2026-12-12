@@ -1,11 +1,16 @@
-// jsdom driver for the manual (DocsPopup over DocBlocks and the real Dialog). The current design is one
-// flat section list in document order, a header search that marks matches in the body and steps through
-// them, Escape that clears the query before it closes, and in-manual links that stay in the popup.
+// jsdom driver for the manual (DocsPopup over DocBlocks and the real Dialog). The guide is ELEVEN
+// documents, one per tab: the strip under the header picks the tab, the left column lists THAT
+// tab's sections, the header search marks matches in the body and steps through them as ONE cursor
+// across the tabs (a step past a tab's last mark lands on the next tab's first, skipping the empty
+// tabs; a step back past the first lands on the previous tab's last), Escape that clears the query
+// before it closes, and in-manual links that stay in the popup.
 //
 // Counts come from the registry, not from pins, so adding a section does not touch this file.
+// jsdom has no layout: a fixed offsetTop model is mocked per element (headings 500px apart, marks
+// 30px apart), and the mocks must be RE-APPLIED after every tab switch — the keyed {#each} creates
+// fresh elements that drop them.
 //
-// jsdom is intentionally not a project dependency; from frontend/ run:
-//   npm i --no-save jsdom
+// From frontend/ run:
 //   node --conditions browser test/docs.dom.mjs
 // (must be run with frontend/ as the working directory)
 import { registerHooks } from 'node:module';
@@ -89,8 +94,6 @@ const registry = await import(pathToFileURL(join(dir, 'lib', 'docs', 'registry.j
 const harness = await import(pathToFileURL(join(dir, 'harness.js')).href);
 
 const docs = registry.listDocs();
-const guide = registry.getDoc('user-guide');
-const sections = guide.sections;
 const target = document.createElement('div');
 document.body.appendChild(target);
 mount(harness.default, { target });
@@ -109,11 +112,18 @@ const check = (name, cond, detail = '') => {
   }
 };
 const $ = (sel) => [...document.querySelectorAll(sel)];
+const $$ = $;
 const q = (sel) => document.querySelector(sel);
 const tocItems = () => $('.doc-toc-item');
 const tocCurrent = () => document.querySelector('.doc-toc-item.active');
 const body = () => q('.doc-body');
 const searchBox = () => q('.doc-search');
+// The strip: the active button's index IS the open tab (docs are the strip, in registration order).
+const activeIdx = () => $$('.doc-switch-btn').findIndex((b) => b.classList.contains('active'));
+const curDoc = () => docs[activeIdx()];
+const tabOf = (sectionId) => docs.find((d) => d.sections.some((s) => s.id === sectionId));
+const titleOf = (sectionId) => tabOf(sectionId).sections.find((s) => s.id === sectionId).title;
+const headingOf = (sectionId) => q('#' + registry.sectionAnchor(tabOf(sectionId).id, sectionId));
 const type = async (value) => {
   const box = searchBox();
   box.value = value;
@@ -124,75 +134,158 @@ const key = (el, k, shift = false) => {
   el.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: k, shiftKey: shift, bubbles: true, cancelable: true }));
 };
 const click = (el) => el.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, cancelable: true }));
-// jsdom has no layout: each section heading sits 500px below the previous one.
+// jsdom has no layout: each section heading sits 500px below the previous one. RE-RUN after every
+// tab switch — the keyed {#each} re-creates the headings and drops the mocks.
 const layoutHeadings = () =>
   $('.doc-section h2').forEach((h, i) => Object.defineProperty(h, 'offsetTop', { value: i * 500, configurable: true }));
-const headingOf = (sectionId) => q('#' + registry.sectionAnchor(guide.id, sectionId));
-const titleOf = (sectionId) => sections.find((s) => s.id === sectionId).title;
+// The search marks: 30px apart, same mock rule (fresh elements after every rebuild/switch).
+const hitMarks = () => $$('.doc-body mark.doc-hit');
+const currentHit = () => hitMarks().findIndex((m) => m.classList.contains('current'));
+const mockMarks = () =>
+  hitMarks().forEach((m, i) => Object.defineProperty(m, 'offsetTop', { value: 300 + i * 30, configurable: true }));
+// Step in `dir` until the cursor sits on the open tab's last (dir 1) or first (dir -1) mark — the
+// step before the cross-tab boundary. Fresh queries every press (marks can be rebuilt mid-loop).
+const stepToEnd = async (dir) => {
+  for (;;) {
+    const marks = hitMarks();
+    const at = currentHit();
+    if (at < 0 || at + dir < 0 || at + dir >= marks.length) return;
+    key(searchBox(), 'Enter', dir < 0);
+    await settle();
+  }
+};
 
-// A word that the guide's body text contains, so the search has real hits to mark.
+// A word that the guide's body text contains, so the search has real hits to mark: the first long
+// word of the first section — it matches the OPEN tab, so typing it must NOT move tabs.
 const needle = (() => {
-  for (const s of sections) {
-    const m = (s.blocks || '').match(/\b[a-z]{6,}\b/i);
-    if (m) return m[0].toLowerCase();
+  for (const d of docs) {
+    for (const s of d.sections) {
+      const m = (s.blocks || '').match(/\b[a-z]{6,}\b/i);
+      if (m) return m[0].toLowerCase();
+    }
   }
   return '';
 })();
+// The cross-tab needle: matches EXACTLY three tabs — match (2), metric-builder (7),
+// analysis-primitives (8) — so every boundary in section E skips empty tabs, and the open tab
+// (Overview) has none of it, so typing it exercises the query-advance rule.
+const eNeedle = 'threshold';
+const ePattern = docs
+  .map((d) => (d.sections.some((s) => ((s.title || '') + ' ' + (s.blocks || '')).toLowerCase().includes(eNeedle)) ? '1' : '0'))
+  .join('');
 
-console.log('A. the popup opens at the first section, with every section in the list');
+console.log('A. the guide opens on the Overview tab: the strip, that tab\'s contents, its first section');
 globalThis.__set({ open: true, section: null, token: 0 });
 await settle();
 check('the sheet is open', !!q('.doc-panel'));
-check('the header carries the guide title', q('.doc-head h1')?.textContent === guide.title, q('.doc-head h1')?.textContent);
-check('one list entry per section', tocItems().length === sections.length, `${tocItems().length} vs ${sections.length}`);
-check('one body section per section', $('.doc-section').length === sections.length);
-check('the first section is current', tocCurrent()?.textContent === sections[0].title, tocCurrent()?.textContent);
-check('the switcher shows only when there is more than one manual', !!q('.doc-switch') === (docs.length > 1));
+check('the header carries the open tab\'s title', q('.doc-head h1')?.textContent === docs[0].title, q('.doc-head h1')?.textContent);
+const strip = $$('.doc-switch-btn');
+check('one strip button per guide tab', strip.length === docs.length, `${strip.length} vs ${docs.length}`);
+check('the strip lists the tabs in order', strip.map((b) => b.textContent).join('|') === docs.map((d) => d.title).join('|'));
+check('the first tab is active', activeIdx() === 0, String(activeIdx()));
+check('one list entry per Overview section', tocItems().length === docs[0].sections.length, `${tocItems().length} vs ${docs[0].sections.length}`);
+check('one body section per Overview section', $('.doc-section').length === docs[0].sections.length);
+check('the first section is current', tocCurrent()?.textContent === docs[0].sections[0].title, tocCurrent()?.textContent);
+click(strip[2]);
+await settle();
+check('a strip click switches to that tab and its contents', activeIdx() === 2 && tocItems().length === docs[2].sections.length, `tab ${activeIdx()}, ${tocItems().length} entries`);
+click(strip[0]);
+await settle();
 layoutHeadings();
 
 console.log('B. a list click scrolls its heading to the top and moves focus there');
-const k = 3;
+const k = 1;
 click(tocItems()[k]);
 await settle();
 check('the clicked entry is current', tocCurrent() === tocItems()[k], tocCurrent()?.textContent);
 check('the body scrolled to that heading (offsetTop − 8)', body().scrollTop === k * 500 - 8, String(body().scrollTop));
-check('focus moved to the heading', document.activeElement === headingOf(sections[k].id), document.activeElement?.tagName);
+check('focus moved to the heading', document.activeElement === headingOf(docs[0].sections[k].id), document.activeElement?.tagName);
 
-console.log('C. a requested section opens there, and a repeat request re-targets');
-globalThis.__set({ section: sections[5].id, token: 1 });
+console.log('C. a requested section opens on its OWNING tab, wherever it lives');
+globalThis.__set({ section: 'reports', token: 1 });
 await settle();
-check('the requested section is current', tocCurrent()?.textContent === sections[5].title, tocCurrent()?.textContent);
-globalThis.__set({ section: sections[2].id, token: 2 });
+check('the requested section is current', tocCurrent()?.textContent === titleOf('reports'), tocCurrent()?.textContent);
+check('the request switched to the section\'s owning tab (Match)', curDoc().id === 'match', curDoc().id);
+globalThis.__set({ section: 'metric-language', token: 2 });
 await settle();
-check('a new token re-targets the same section list', tocCurrent()?.textContent === sections[2].title, tocCurrent()?.textContent);
-globalThis.__set({ section: 'no-such-section', token: 3 });
+check('the Builder ? target opens on the Metric builder tab', curDoc().id === 'metric-builder' && tocCurrent()?.textContent === 'Metric language', `${curDoc().id}/${tocCurrent()?.textContent}`);
+// A repeat request re-targets within the open tab — the tab was just built, so mock its headings
+// first and the scroll is assertable.
+layoutHeadings();
+globalThis.__set({ section: 'worked-examples', token: 3 });
 await settle();
-check('an unknown section goes to the top, the first section current', tocCurrent()?.textContent === sections[0].title && body().scrollTop === 0);
+const workedIdx = docs[7].sections.findIndex((s) => s.id === 'worked-examples');
+check(
+  'a same-tab request re-targets and scrolls to it',
+  tocCurrent()?.textContent === titleOf('worked-examples') && body().scrollTop === workedIdx * 500 - 8,
+  `idx ${workedIdx}, scrollTop ${body().scrollTop}`,
+);
+globalThis.__set({ section: 'no-such-section', token: 4 });
+await settle();
+check(
+  'an unknown section lands at the guide top (Overview, first section)',
+  activeIdx() === 0 && tocCurrent()?.textContent === docs[0].sections[0].title && body().scrollTop === 0,
+  `tab ${activeIdx()}, ${tocCurrent()?.textContent}, scroll ${body().scrollTop}`,
+);
 
-console.log('D. search marks the matches in the body without filtering the list');
+console.log('D. search marks the matches in the open tab without filtering the list');
 check('a needle exists in the guide text', needle.length > 0, needle);
 await type(needle);
-const marks = $('.doc-body mark.doc-hit');
+const marks = hitMarks();
 check('the search marks at least one body match', marks.length > 0, String(marks.length));
 check('every mark is the needle', marks.every((m) => m.textContent.toLowerCase() === needle));
-check('the list is not filtered', tocItems().length === sections.length, String(tocItems().length));
+check('the list is not filtered (it stays the open tab\'s sections)', tocItems().length === docs[activeIdx()].sections.length, String(tocItems().length));
 check('the find buttons are on', !q('.doc-find-btn')?.disabled);
+check('a needle the open tab matches starts in that tab — no advance', activeIdx() === 0, String(activeIdx()));
 
-console.log('E. Enter steps to the next match, Shift+Enter back, both wrap and scroll the body');
-marks.forEach((m, i) => Object.defineProperty(m, 'offsetTop', { value: 300 + i * 30, configurable: true }));
-const hits = $('.doc-body mark.doc-hit');
-check('the first match is current as soon as the query is typed', hits[0]?.classList.contains('current'));
-if (hits.length > 1) {
-  key(searchBox(), 'Enter');
-  await settle();
-  check('Enter moves the current mark to the next match', hits[1].classList.contains('current') && !hits[0].classList.contains('current'));
-  check('the body scrolled to the next match', body().scrollTop === 300 + 30 - 8, String(body().scrollTop));
-  key(searchBox(), 'Enter', true);
-  await settle();
-  check('Shift+Enter steps back to the first match', hits[0].classList.contains('current'));
-} else {
-  console.log('  skip step checks: one match only');
-}
+console.log('E. cross-tab search: one cursor over every tab, empty tabs skipped, both directions');
+check('the cross-tab needle matches exactly three tabs (pinned data)', ePattern === '00100001100', ePattern);
+await type(eNeedle);
+check('a needle the open tab does not match advances to the first tab that does', activeIdx() === 2, `tab ${activeIdx()}`);
+check('the first match of that tab is current', currentHit() === 0, String(currentHit()));
+await stepToEnd(1);
+key(searchBox(), 'Enter');
+await settle();
+check(
+  'a step past the last match lands on the NEXT matching tab (empty tabs skipped)',
+  activeIdx() === 7 && currentHit() === 0,
+  `tab ${activeIdx()}, match ${currentHit()}`,
+);
+check('the contents list shows the new tab\'s sections', tocItems().length === docs[7].sections.length, String(tocItems().length));
+key(searchBox(), 'Enter');
+await settle();
+check('the following boundary keeps walking to the next matching tab', activeIdx() === 8 && currentHit() === 0, `tab ${activeIdx()}`);
+mockMarks();
+const t8 = hitMarks();
+check('the landing tab holds several matches to step through', t8.length > 1, String(t8.length));
+key(searchBox(), 'Enter');
+await settle();
+check('Enter steps to the next match and scrolls the body to it', currentHit() === 1 && body().scrollTop === 300 + 30 - 8, `match ${currentHit()}, scroll ${body().scrollTop}`);
+await stepToEnd(1);
+check('the tab\'s last match is current', currentHit() === hitMarks().length - 1, `${currentHit()}/${hitMarks().length}`);
+key(searchBox(), 'Enter');
+await settle();
+check(
+  'a step past the last match wraps to the FIRST matching tab (empty tabs skipped)',
+  activeIdx() === 2 && currentHit() === 0,
+  `tab ${activeIdx()}, match ${currentHit()}`,
+);
+key(searchBox(), 'Enter', true);
+await settle();
+check(
+  'a step back past the first match lands on the PREVIOUS matching tab\'s LAST match',
+  activeIdx() === 8 && currentHit() === hitMarks().length - 1,
+  `tab ${activeIdx()}, match ${currentHit()}/${hitMarks().length}`,
+);
+await stepToEnd(-1);
+check('stepping back walks the tab to its first match', currentHit() === 0, String(currentHit()));
+key(searchBox(), 'Enter', true);
+await settle();
+check(
+  'a step back past the first match wraps to the previous matching tab',
+  activeIdx() === 7 && currentHit() === 0,
+  `tab ${activeIdx()}, match ${currentHit()}`,
+);
 check('the sheet stays open while stepping', !!q('.doc-panel'));
 
 console.log('F. Escape clears a query first, and only an empty box lets it close the sheet');
@@ -212,28 +305,48 @@ await settle();
 check('Close calls onClose', globalThis.__closed > beforeClose);
 
 console.log('H. an in-manual link stays in the popup and moves the list to its section');
-globalThis.__set({ open: true, section: sections[0].id, token: 10 });
+globalThis.__set({ open: true, section: 'component-builder', token: 10 });
 await settle();
 layoutHeadings();
 const inManual = $('.doc-body a.doc-link')[0];
-check('the guide has an in-manual link', !!inManual);
+check('the Component builder tab has an in-manual link', !!inManual);
 if (inManual) {
-  const dest = inManual.getAttribute('href').slice(1);
-  const destSection = sections.find((s) => registry.sectionAnchor(guide.id, s.id) === dest || s.id === dest);
+  const dest = inManual.getAttribute('href').slice(1); // a bare section id, never a composed anchor
+  const destSection = curDoc().sections.find((s) => s.id === dest || registry.sectionAnchor(curDoc().id, s.id) === dest);
   const hashBefore = dom.window.location.hash;
   click(inManual);
   await settle();
   check('the link leaves the hash alone (the popup is the router)', dom.window.location.hash === hashBefore);
   check('the list moves to the linked section', !!destSection && tocCurrent()?.textContent === destSection.title, `${tocCurrent()?.textContent} vs ${destSection?.title}`);
 }
+// The cross-tab leg of the same rule: the shipped prose links all stay inside their own tab, so a
+// bare id naming ANOTHER tab's section is composed here (goTo's global path — a link can never
+// dead-end). The block is restored immediately: the registry is shared state.
+const intro = docs[0].sections.find((s) => s.id === 'introduction');
+const introBlocks = intro.blocks;
+intro.blocks = `${introBlocks}\n\nSee [the SQL console](#sql-console).`;
+globalThis.__set({ section: 'introduction', token: 11 });
+await settle();
+const crossLink = $('.doc-body a.doc-link').find((a) => a.getAttribute('href') === '#sql-console');
+check('a bare-id link naming another tab\'s section renders', !!crossLink);
+if (crossLink) {
+  click(crossLink);
+  await settle();
+  check(
+    'the link switches to the OWNING tab and moves the list there',
+    curDoc().id === 'sql-console' && tocCurrent()?.textContent === titleOf('sql-console'),
+    `${curDoc().id}/${tocCurrent()?.textContent}`,
+  );
+}
+intro.blocks = introBlocks;
 
 console.log('I. external links open in a new tab, with no opener');
 const external = $('.doc-body a[target="_blank"]')[0];
 if (external) {
   check('external links carry rel="noopener noreferrer"', external.getAttribute('rel') === 'noopener noreferrer');
 } else {
-  // The renderer test (docsrender.test.js) pins the external-link attributes; this guide has none to click.
-  console.log('  skip the guide has no external link to check here');
+  // The renderer test (docsrender.test.js) pins the external-link attributes; this tab has none to click here.
+  console.log('  skip the open tab has no external link to check here');
 }
 
 console.log(failures || errors.length ? `\n${failures} failure(s), ${errors.length} uncaught` : '\nall checks passed');

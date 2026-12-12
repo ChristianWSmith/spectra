@@ -480,7 +480,29 @@ export const EXPECTED = {
   // driver — the harness shed checks since the 2026-11-16 pin. Measured at 29
   // by a plain run of the driver and re-checked at 29 under `node --test` (the
   // liveness probe's mode); both modes agree.
-  'docs.dom.mjs': 29,
+  // docs 29 → 44 (2026-12-11, guide tabs — the guide split into one document
+  // per tab): section A re-pinned over the TAB STRIP (one button per tab in
+  // order, the active button, the open tab's title in the header, a strip
+  // click switching the tab's contents, and the Overview tab's own list/body/
+  // first-section pins) in place of the single-TOC pins, +3; section C became
+  // the OWNING-TAB navigation pin (a requested section switching to its tab —
+  // `reports` → Match, the Builder `?` target `metric-language` → the Metric
+  // builder tab — a same-tab re-target with its scroll, an unknown id landing
+  // at the Overview top), +2; section D gained the no-advance pin (a needle
+  // the open tab matches starts in that tab); section E became the CROSS-TAB
+  // cursor (the pinned three-tab needle pattern, the query-advance into the
+  // first matching tab, boundary steps skipping the empty tabs in both
+  // directions, the wraps at both ends, a BACKWARD step landing on the
+  // previous tab's LAST mark, and the within-tab mark scroll); section H
+  // re-pointed at the Component builder TAB (only the open tab renders, so
+  // the bare-id link is read from its owning tab) and gained the CROSS-TAB
+  // link leg (the shipped prose links all stay inside their own tab, so the
+  // driver composes one bare id naming another tab's section and pins that
+  // it switches to the owning tab — goTo's global path; the block is
+  // restored after the click). Measured at 46 by a plain run of the driver
+  // (countChecks), exit 0, no FAIL/UNCAUGHT; re-checked green under
+  // `node --test`.
+  'docs.dom.mjs': 46,
   // econ-tables 107 → 108: −3 the KAST%
   // error-dismissal sub-checks (combatError died with the KAST% metric
   // column), +4 the new section K (fixed block first, the four
