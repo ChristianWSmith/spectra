@@ -113,13 +113,17 @@
   // identical save); this only reports them.
   const CFG_FIELDS = ['tradeWindowS', 'tradeOppDistance'];
   let cfgPristine = $state(null);
+  // A trade value is a number or nothing: a blank or non-numeric field is NaN, is never sent as 0,
+  // and blocks Save. A typed 0 is a real 0 (the server judges it).
+  const tradeNum = (x) => (x == null || String(x).trim() === '' ? NaN : Number(x));
+  const tradeValid = $derived(CFG_FIELDS.every((f) => Number.isFinite(tradeNum(cfg[f]))));
   const tradeDirty = $derived.by(() => {
     if (!cfgPristine) return false;
-    return CFG_FIELDS.some((f) => Number(cfg[f]) !== cfgPristine[f]);
+    return CFG_FIELDS.some((f) => tradeNum(cfg[f]) !== cfgPristine[f]);
   });
   function snapCfg() {
     const s = {};
-    for (const f of CFG_FIELDS) s[f] = Number(cfg[f]) || 0;
+    for (const f of CFG_FIELDS) s[f] = tradeNum(cfg[f]);
     cfgPristine = s;
   }
 
@@ -333,6 +337,7 @@
   async function saveCfg() {
     cfgError = '';
     cfgMsg = '';
+    if (!tradeValid) return; // Save is disabled and the rules panel names the blank field
     const preVersion = cfg.ruleVersion; // for the defensive no-bump check
     try {
       // THE commit (owner brief 2026-12-07): every accepted loadout plus
@@ -340,8 +345,8 @@
       // for the whole batch, then ONE RecomputeAll below. N accepts and a
       // single accept behave identically.
       const saved = await setAnalysisConfig({
-        tradeWindowS: Number(cfg.tradeWindowS) || 0,
-        tradeOppDistance: Number(cfg.tradeOppDistance) || 0,
+        tradeWindowS: tradeNum(cfg.tradeWindowS),
+        tradeOppDistance: tradeNum(cfg.tradeOppDistance),
         loadouts: loadoutsNow || undefined,
       });
       if (saved) cfg = { ...cfg, ...saved };
@@ -432,6 +437,9 @@
   <div class="ap-pane" style:display={tab === 'rules' ? 'contents' : 'none'}>
     <section class="panel">
       <h2>{S.analysisrules.analysisRulesHeading}</h2>
+      {#if !tradeValid}
+        <p class="error" role="alert">Enter a number for the trade window and the opposing distance before saving.</p>
+      {/if}
       {#if cfgError}
         <p class="error" role="alert">{cfgError}</p>
       {/if}
@@ -586,7 +594,7 @@
         {:else}
           <span></span>
         {/if}
-        <button class="btn primary" disabled={cfgState.pending > 0 || !cfgDirty} onclick={saveCfg}>
+        <button class="btn primary" disabled={cfgState.pending > 0 || !cfgDirty || !tradeValid} onclick={saveCfg}>
           <span class="codicon codicon-save" aria-hidden="true"></span>
           {S.analysisrules.saveRules}
         </button>
