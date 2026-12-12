@@ -21,6 +21,14 @@ var profileRewrittenNames = []string{
 	"career_side_rounds", "career_side_win_pct", "career_weapon_damage", "career_weapon_headshots", "career_weapon_kills", "career_win_pct",
 }
 
+// analysisOnlyProfileNames read the stored clutches analysis table
+// (analytics.Clutches, written by ReplaceClutches) rather than the fact tables
+// an import writes, so a bare import leaves them fresh for the match's players.
+var analysisOnlyProfileNames = map[string]bool{
+	"career_clutch_win_rate": true,
+	"career_clutches":        true,
+}
+
 // setBuiltinTouched gives every builtin the touched set the sweep's first pass
 // would store (the statement's tables, plus metric_values when it reads a
 // metric() reference), so the write-side hook sees the builtins as roots.
@@ -129,18 +137,45 @@ func TestImportMarksOnlyMatchPlayersBehindForProfileMetrics(t *testing.T) {
 		}
 	}
 
-	// The import under test: match 2 has players b and c only.
+	// The import under test: match 2 has players b and c only. An import
+	// writes facts only, so the analysis-backed names are not its trigger.
 	saveMatchPlayers(t, s, m2, b, c)
 
 	for _, name := range profileRewrittenNames {
 		if behind(name, a) {
 			t.Errorf("%s for player a (not in match 2) went behind, want fresh", name)
 		}
+		if analysisOnlyProfileNames[name] {
+			if behind(name, b) || behind(name, c) {
+				t.Errorf("%s for players b, c went behind on a bare import, want fresh until the analysis writes", name)
+			}
+			continue
+		}
 		if !behind(name, b) {
 			t.Errorf("%s for player b (in match 2) stayed fresh, want behind", name)
 		}
 		if !behind(name, c) {
 			t.Errorf("%s for player c (in match 2) stayed fresh, want behind", name)
+		}
+	}
+
+	// The analysis output for match 2 lands through the store's normal writer,
+	// whose mark-on-write path must mark the analysis-backed names per player.
+	if err := s.ReplaceClutches(m2, []models.ClutchRecord{
+		{Round: 1, SteamID: b, Name: b, Side: "T", Size: 1, StartTick: 100, EndTick: 200, How: "", Won: true},
+		{Round: 1, SteamID: c, Name: c, Side: "CT", Size: 1, StartTick: 100, EndTick: 200, How: "", Won: false},
+	}); err != nil {
+		t.Fatalf("ReplaceClutches: %v", err)
+	}
+	for _, name := range profileRewrittenNames {
+		if behind(name, a) {
+			t.Errorf("%s for player a (not in match 2) went behind after the clutches write, want fresh", name)
+		}
+		if !behind(name, b) {
+			t.Errorf("%s for player b (in match 2) stayed fresh after the clutches write, want behind", name)
+		}
+		if !behind(name, c) {
+			t.Errorf("%s for player c (in match 2) stayed fresh after the clutches write, want behind", name)
 		}
 	}
 }
