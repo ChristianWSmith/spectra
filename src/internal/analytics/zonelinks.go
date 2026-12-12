@@ -173,38 +173,54 @@ func sameLinkPoint(a, b *float64) bool {
 	return *a == *b
 }
 
-// EnsureZoneLinks reads a match's zone-event linkages, recomputing and storing
-// them first when they are missing or were resolved against a zone set that is
-// no longer the map's — the staleness contract (a zone-set write drops the
-// match's zone_scans record, store's zoneSetChanged) and the lazy twin of the
-// analyze-time write: a request for the zone of an event updates a stale
-// linkage, stores it and serves it fresh. When the fingerprint matches, the
-// stored rows are served as they are.
+// ZoneLinksFingerprint is the ZoneLinks derivation's fingerprint for a match
+// whose tick rate is tickRate and whose effective zone set hashes to zoneHash
+// (store.ZoneSetZonesHash). It is the value Compute stamps beside the rows
+// (fps["ZoneLinks"]) and the value the lazy runner compares the stored stamp
+// against, so both paths share one spelling: the derivation's Version, its
+// InZoneSet input and its upstream Utility chain (which reads the tick rate).
+// Compute fills an unset tick rate from the match row; so does the runner.
+func ZoneLinksFingerprint(tickRate float64, zoneHash string) (string, error) {
+	return fingerprintOf(store.ZoneLinksDerivation, Config{TickRate: tickRate}, zoneHash, map[string]string{})
+}
+
+// EnsureZoneLinks is THE single-match ZoneLinks runner: every refresh path
+// (the read probes behind store.RefreshZoneLinks, the metric and query reads,
+// GetKillTags) lands here. It computes the match's live ZoneLinks fingerprint
+// from the map's effective zone set and compares it with the stored
+// (match, 'ZoneLinks') stamp. Equal: the stored rows are served as they are.
+// Otherwise it loads the stored events (the live, non-post-match rows) and the
+// stored utility rows, runs ZoneLinks over them, and writes the rows plus the
+// new stamp in one transaction (store.ReplaceEventZones → WriteDerivation). The
+// zone-set write needs no delete: an edited set changes the live fingerprint, so
+// every stored stamp of its map mismatches and the next read re-links.
+//
+// The set is loaded FIRST and the fingerprint derived from the very zones the
+// rows are resolved against, so a zone-set write landing around this call leaves
+// the stored stamp describing the set these rows came from, and the next read
+// re-links.
 func EnsureZoneLinks(st *store.Store, matchID int64) ([]models.EventZone, error) {
 	m, err := st.GetMatch(matchID)
 	if err != nil {
 		return nil, err
 	}
-	// The set is loaded FIRST and the fingerprint derived from the very zones
-	// the rows are resolved against (ZoneSetZonesHash over set.Zones — the one
-	// exported spelling; the map-based variant is store-internal). There is no separate
-	// hash read to race: a zone-set write landing anywhere around this call
-	// leaves the stored fingerprint describing the set these rows came from,
-	// and the next read — which hashes the set it loads — sees the difference
-	// and re-links.
 	set, _, err := st.ActiveZoneSet(m.Map)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't read the zone set: %w", err)
 	}
-	hash, err := store.ZoneSetZonesHash(set.Zones)
+	zoneHash, err := store.ZoneSetZonesHash(set.Zones)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't read the zone set: %w", err)
 	}
-	rec, has, err := st.ZoneScanHash(matchID)
+	fp, err := ZoneLinksFingerprint(m.TickRate, zoneHash)
+	if err != nil {
+		return nil, fmt.Errorf("couldn't fingerprint the zone linkages: %w", err)
+	}
+	stamped, has, err := st.DerivationStamp(matchID, store.ZoneLinksDerivation)
 	if err != nil {
 		return nil, err
 	}
-	if has && rec == hash {
+	if has && stamped == fp {
 		return st.EventZoneRows(matchID)
 	}
 	events, err := loadLiveEvents(st, matchID)
@@ -220,7 +236,7 @@ func EnsureZoneLinks(st *store.Store, matchID int64) ([]models.EventZone, error)
 		return nil, fmt.Errorf("couldn't load the utility: %w", err)
 	}
 	rows := ZoneLinks(evs, utils, set.Zones)
-	if err := st.ReplaceEventZones(matchID, rows, hash); err != nil {
+	if err := st.ReplaceEventZones(matchID, rows, fp); err != nil {
 		return nil, err
 	}
 	return rows, nil

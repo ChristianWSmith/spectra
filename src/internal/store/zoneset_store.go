@@ -664,9 +664,10 @@ const (
 // zones a reader of that map resolves against right now (activeZoneSetID's rule, an
 // edited extracted set reading its override's zones) — never zone_sets.updated_at, which
 // a re-extraction bumps without touching an override and an override bumps without
-// touching zone_sets. It is the fingerprint zone_scans stores per match: two maps (or two
-// moments) whose effective zones hash equal resolve every point to the same zone, so a
-// match is re-linked only when this value differs. It runs over the caller's connection
+// touching zone_sets. It is the zone-set input of the ZoneLinks fingerprint
+// (match_derivation_stamps): two maps (or two moments) whose effective zones hash
+// equal resolve every point to the same zone, so a match is re-linked only when
+// the fingerprint it was stamped under differs. It runs over the caller's connection
 // (the zone-set write hook hashes inside its own transaction); callers outside this
 // package compose the same value from ActiveZoneSet + ZoneSetZonesHash.
 func effectiveZoneSetHash(q zoneQueryer, mapName string) (string, error) {
@@ -757,12 +758,12 @@ func encodeZoneSetZones(zones []models.Zone) ([]byte, error) {
 }
 
 // ZoneSetZonesHash is the content hash of a set's zones a caller already holds —
-// effectiveZoneSetHash's value computed without re-querying. analytics writes it
-// as a match's zone_scans fingerprint beside the linkages it resolved from THE
-// SAME loaded set (EnsureZoneLinks, Compute), so a zone-set write landing
-// between two reads can never stamp rows with another set's fingerprint: the
-// stored hash always describes the set the rows were resolved against, and a
-// later read that sees a different effective set re-links.
+// effectiveZoneSetHash's value computed without re-querying. analytics feeds it
+// into the ZoneLinks fingerprint (InZoneSet) computed from THE SAME loaded set
+// (EnsureZoneLinks, Compute), so a zone-set write landing between two reads can
+// never stamp rows under another set's fingerprint: the stored stamp always
+// describes the set the rows were resolved against, and a later read that sees a
+// different effective set computes a different fingerprint and re-links.
 func ZoneSetZonesHash(zones []models.Zone) (string, error) {
 	content, err := encodeZoneSetZones(zones)
 	if err != nil {
@@ -899,10 +900,11 @@ func captureZoneSetSnapshot(q zoneQueryer, mapName string) (zoneSetSnapshot, err
 // zoneSetSnapshot captured at the top of that transaction, before the write. The two
 // halves move independently:
 //
-//   - FINGERPRINT DELETE (and the full metric bump) ← the EFFECTIVE hash changed: the
-//     set every reader of that map resolves against moved, so the map's zone_scans
-//     records that no longer hold the current hash go (the staleness mark the next read
-//     of a linkage updates from), and every zone-touching metric goes behind through
+//   - METRIC BUMP (the full set) ← the EFFECTIVE hash changed: the set every reader of
+//     that map resolves against moved. Nothing is deleted: the ZoneLinks fingerprint
+//     folds in the effective hash, so every stored ZoneLinks stamp of the map's matches
+//     now mismatches the live fingerprint and the next read re-links it (the staleness
+//     mark IS the stamp). Every zone-touching metric goes behind through
 //     bumpRuleAffectedMetrics with zoneSetTouchedTables (the linkages AND the
 //     definition tables).
 //   - METRIC BUMP ONLY ← the DEFINITION hash changed while the effective set did not:
@@ -927,8 +929,8 @@ func captureZoneSetSnapshot(q zoneQueryer, mapName string) (zoneSetSnapshot, err
 // dependents — the career and map zone pools reach it only through those edges), but it is
 // whole-metric in UNITS: the bump is to metrics.version, so every unit of those metrics
 // reads behind — every other map's rows and every player's career rows, on maps no write
-// touched, recompute to the same values on their next read. The fingerprint delete above is
-// the map-scoped half; the metric bump deliberately is not (marks are lazy freshness
+// touched, recompute to the same values on their next read. The map-scoped half is the stamp
+// mismatch above; the metric bump deliberately is not (marks are lazy freshness
 // checks, EnsureZoneLinks short-circuits on a matching fingerprint, and zone-set edits are
 // rare — scoping the bump to units would add a second cascade path with its own bug
 // surface; breadth pinned by TestZoneSetWriteMarksEveryMapAndPlayerBehind). Zone writes are
@@ -940,10 +942,6 @@ func zoneSetChanged(tx *sql.Tx, mapName string, before zoneSetSnapshot) error {
 		return err
 	}
 	if after.effective != before.effective {
-		if _, err := tx.Exec(`DELETE FROM zone_scans WHERE zone_hash <> ?
-			AND match_id IN (SELECT id FROM matches WHERE map = ?)`, after.effective, mapName); err != nil {
-			return fmt.Errorf("couldn't invalidate the zone linkages: %w", err)
-		}
 		return bumpRuleAffectedMetrics(tx, zoneSetTouchedTables)
 	}
 	if after.definition != before.definition {

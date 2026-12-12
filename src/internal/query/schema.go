@@ -55,7 +55,6 @@ var tableNotes = map[string]string{
 	// M4 communications.
 	"floor_spots":             "floors players have stood on, per map: one row per floor with a place on it (world position) and the match that first showed it; the replay's above and below marks come from these, and they stay when the match is deleted",
 	"floor_scans":             "which extracted floor data each match was last checked against to find floor_spots: one row per match",
-	"zone_scans":              "which zone set each match's zone-event linkages were last resolved against: one row per match; a zone-set change drops the rows whose hash no longer matches, so the next read re-links them",
 	"zone_sets":               "named zone sets, one map each: origin extracted (the game's zones, replaced by re-extraction), user (yours) or plugin; a set name is unique across all sets",
 	"zone_set_zones":          "the zones of a zone set in position order: outline polygon, height bounds, hull planes (extracted) and centre",
 	"zone_set_overrides":      "extracted zone sets the user has edited in place: one row per edited set; its zones replace the shipped ones; restore to default deletes the row",

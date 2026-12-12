@@ -853,10 +853,14 @@ func TestZoneSetWriteHookAcrossWritePaths(t *testing.T) {
 
 			write()
 
-			got, ok, err := s.ZoneScanHash(matchID)
+			got, ok, err := s.DerivationStamp(matchID, "ZoneLinks")
 			if tc.changed {
-				if err != nil || ok {
-					t.Fatalf("fingerprint after a changing write = (%q, %v, %v); want dropped", got, ok, err)
+				// No delete: the stamp stands, stale against the moved effective set.
+				if err != nil || !ok || got != hash {
+					t.Fatalf("fingerprint after a changing write = (%q, %v, %v); want kept (no delete) and stale", got, ok, err)
+				}
+				if now, err := effectiveZoneSetHash(s.db, mapName); err != nil || now == hash {
+					t.Fatalf("effective hash after a changing write = (%q, %v); want it moved off the stamp", now, err)
 				}
 				if v := metricVersion(t, s, metric.ID); v <= before {
 					t.Fatalf("zone metric version = %d, want a bump past %d", v, before)
@@ -939,7 +943,7 @@ func TestZoneSetDefinitionWriteMarksDefinitionReadersBehind(t *testing.T) {
 		t.Errorf("event_zones metric version = %d, want %d (a definition-only write must not touch the linkage readers)",
 			after[2], before[2])
 	}
-	if got, ok, err := s.ZoneScanHash(matchID); err != nil || !ok || got != hash {
+	if got, ok, err := s.DerivationStamp(matchID, "ZoneLinks"); err != nil || !ok || got != hash {
 		t.Errorf("fingerprint after a definition-only write = (%q, %v, %v), want the seeded %q (nothing re-links)",
 			got, ok, err, hash)
 	}
@@ -961,7 +965,7 @@ func TestZoneSetDefinitionWriteMarksDefinitionReadersBehind(t *testing.T) {
 				all[i].Name, after[i], before[i])
 		}
 	}
-	if got, ok, err := s.ZoneScanHash(matchID); err != nil || !ok || got != hash {
+	if got, ok, err := s.DerivationStamp(matchID, "ZoneLinks"); err != nil || !ok || got != hash {
 		t.Errorf("fingerprint after a content-identical re-extraction = (%q, %v, %v), want the seeded %q",
 			got, ok, err, hash)
 	}

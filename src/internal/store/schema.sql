@@ -991,7 +991,8 @@ CREATE TABLE IF NOT EXISTS utility_flash_blinds (
 -- position for the party): never a guess (AGENTS: missing input yields unknown).
 -- The resolution rule is zones.ZoneAt (the zonefootprint.js parity), applied HERE
 -- at compute time and never at read time; a stale set of rows is recomputed when
--- the recorded hash in zone_scans no longer matches the map's current one.
+-- the ZoneLinks stamp in match_derivation_stamps no longer matches the live
+-- fingerprint (which folds in the map's current effective zone set).
 --
 -- A NEW TABLE reaches every existing DB at Open, so this needs NO re-import: the
 -- baseline only CREATEs, which is why the linkage is a table and not columns on
@@ -3672,20 +3673,6 @@ CREATE TABLE IF NOT EXISTS floor_scans (
 
 -- The effective-zone-set hash each match's zone-event linkages were last computed
 -- against (store.EffectiveZoneSetHash): one row per match, the floor_scans shape
--- ("a match is rescanned only when its map's current hash differs"). The hash is
--- the CONTENT of the map's effective set — its zones as read (the override's when
--- the extracted set is edited, the selection's when one is chosen, else the
--- shipped ones) — never zone_sets.updated_at: a re-extraction replaces zone rows
--- in place and an override lives on a different row, so a timestamp would miss
--- both. A row goes with its match (DeleteMatchData) and with a reprocess
--- (SaveExtracted), so a reprocessed match is linked again. A match with no row is
--- computed on its next read (internal/analytics EnsureZoneLinks), and a zone-set
--- write drops every row of its map that no longer holds the current hash
--- (store's zone-set write hook) — the staleness mark a read updates from.
-CREATE TABLE IF NOT EXISTS zone_scans (
-	match_id INTEGER PRIMARY KEY,
-	zone_hash TEXT NOT NULL
-);
 
 -- Map zone sets: named, atomic collections of zones, each for ONE map. A set is
 -- origin 'extracted' (the game-extracted zones of a map, one per map, replaced in place
