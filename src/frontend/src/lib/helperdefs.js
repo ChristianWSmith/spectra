@@ -15,10 +15,9 @@
 // Rules the builtins keep (AGENTS.md "Builtin conventions"): a missing value is
 // a dash, never a zero (ruling 23); a stored value is never recomputed here
 // except where the Go read it replaces does the same arithmetic on rows the
-// view has already fetched (AGENTS.md "View computation"). The loss-bonus
-// reconstruction and the side-flip detection are that second kind: they are
-// the Go functions applyLossBonuses and sideFlips (internal/store/analytics.go)
-// over the round rows the economy query returns, copied line for line.
+// view has already fetched (AGENTS.md "View computation"). The loss bonus is
+// a stored ingest fact (round_economy.loss_bonus, rules.ApplyLossBonuses): the
+// economy rows carry it as read, null when not stored, and nothing re-walks it.
 
 // FMT: number and clock formatting. The one implementation is lib/fmt.js:
 // the names below are imported from it (the locals the module uses) and
@@ -132,60 +131,6 @@ export function roundWinnerTeam(rounds, roundNumber) {
   const r = (rounds || []).find((x) => x.number === n);
   return (r && r.winnerTeam) || '';
 }
-// sideFlips: per row index, whether the side-to-team mapping changed from the
-// row before (a player observed on the other side proves the switch).
-export function sideFlips(rows, exact) {
-  const n = rows.length;
-  const flips = new Array(n).fill(false);
-  for (let i = 1; i < n; i++) {
-    const prev = exact.get(rows[i - 1].round) || new Map();
-    const cur = exact.get(rows[i].round) || new Map();
-    if (prev.size === 0 || cur.size === 0) continue;
-    for (const [sid, ps] of prev) {
-      const cs = cur.get(sid);
-      if (cs !== undefined && ps !== '' && cs !== '' && ps !== cs) {
-        flips[i] = true;
-        break;
-      }
-    }
-  }
-  return flips;
-}
-// applyLossBonuses: the bonus a side's team collects by losing each round.
-// The per-team loss count steps up after a loss and down after a win, from
-// a start of 1 at every half. Sides re-map to teams at each flip.
-export function applyLossBonuses(rows, flips) {
-  const bonus = (count) => 1400 + 500 * Math.min(count, 4);
-  const stepDown = (c) => (c > 0 ? c - 1 : 0);
-  const stepUp = (c) => (c < 4 ? c + 1 : 4);
-  const counts = [1, 1];
-  let flip = false;
-  const teamOn = (side) => {
-    const ctIsA = !flip;
-    if (side === 'ct') return ctIsA ? 0 : 1;
-    return ctIsA ? 1 : 0;
-  };
-  for (let i = 0; i < rows.length; i++) {
-    const r = rows[i];
-    if (i < flips.length && flips[i]) {
-      flip = !flip;
-      counts[0] = 1;
-      counts[1] = 1;
-    }
-    const ct = teamOn('ct');
-    const t = teamOn('t');
-    r.lossBonusCT = bonus(counts[ct]);
-    r.lossBonusT = bonus(counts[t]);
-    if (r.winner === 'ct') {
-      counts[ct] = stepDown(counts[ct]);
-      counts[t] = stepUp(counts[t]);
-    } else if (r.winner === 't') {
-      counts[t] = stepDown(counts[t]);
-      counts[ct] = stepUp(counts[ct]);
-    }
-  }
-  return rows;
-}
 // buildEconRows shapes the economy query's rows (see ECON_SQL in the
 // economy panels) and the round-side samples into the view's economy rows.
 export function buildEconRows(ecoRows, sideRows) {
@@ -223,14 +168,10 @@ export function buildEconRows(ecoRows, sideRows) {
     pistolRound: pistol.has(Number(x[0])),
     wonCT: x[1] === 'ct',
     wonT: x[1] === 't',
+    // The stored loss bonus per side (round_economy.loss_bonus); null = not stored.
+    lossBonusCT: known(x[17]),
+    lossBonusT: known(x[18]),
   }));
-  const exact = new Map();
-  for (const s of sideRows) {
-    const round = Number(s[0]);
-    if (!exact.has(round)) exact.set(round, new Map());
-    exact.get(round).set(s[1], s[2]);
-  }
-  applyLossBonuses(rows, sideFlips(rows, exact));
   return rows;
 }
 
@@ -271,7 +212,8 @@ const SQL_ECON =
   'COALESCE(ct.spent, 0), COALESCE(t.spent, 0), ' +
   'COALESCE(ct.free_pistol_value, 0), COALESCE(t.free_pistol_value, 0), ' +
   "COALESCE(rc.label, ''), COALESCE(rc.explanation, ''), COALESCE(rc.rule_version, 0), " +
-  "COALESCE(rsct.class, ''), COALESCE(rsct.why, ''), COALESCE(rst.class, ''), COALESCE(rst.why, '') " +
+  "COALESCE(rsct.class, ''), COALESCE(rsct.why, ''), COALESCE(rst.class, ''), COALESCE(rst.why, ''), " +
+  'ct.loss_bonus AS loss_bonus_ct, t.loss_bonus AS loss_bonus_t ' +
   'FROM rounds r ' +
   "LEFT JOIN round_economy ct ON ct.match_id = r.match_id AND ct.round = r.number AND ct.side = 'ct' " +
   "LEFT JOIN round_economy t ON t.match_id = r.match_id AND t.round = r.number AND t.side = 't' " +

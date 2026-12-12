@@ -171,46 +171,6 @@ test('the replay link helpers match nav.js', () => {
   assert.equal(copies.entryLoopSpan(null, 100), entryLoopSpan(null, 100));
 });
 
-test('the loss-bonus reconstruction follows the Go rules it copies (analytics.applyLossBonuses)', () => {
-  // A match whose first round is lost by CT, with a side switch at round 13:
-  // the losing team's count steps up each loss, down each win, and resets at
-  // a half. These are the CS2 rules the Go oracle pins (CS2.md "Loss bonus").
-  const rows = [
-    { round: 1, winner: 'ct' },
-    { round: 2, winner: 't' },
-    { round: 3, winner: 't' },
-    { round: 4, winner: 'ct' },
-  ];
-  copies.applyLossBonuses(rows, [false, false, false, false]);
-  // Every half starts at count 1: round 1's bonus is 1900 for both teams.
-  assert.equal(rows[0].lossBonusCT, 1900, 'round 1 CT team starts at the half count 1');
-  assert.equal(rows[0].lossBonusT, 1900, 'round 1 T team starts at the half count 1');
-  // CT won round 1: CT steps down to 0, T steps up to 2. Round 2 (T won):
-  // CT loses with 0 → the base 1400, T loses with 2 → 2400.
-  assert.equal(rows[1].lossBonusCT, 1400);
-  assert.equal(rows[1].lossBonusT, 2400);
-  // T won round 2: T steps down to 1, CT up to 1. Round 3 → 1900 each.
-  assert.equal(rows[2].lossBonusCT, 1900);
-  assert.equal(rows[2].lossBonusT, 1900);
-  // T won round 3: T steps down to 0, CT up to 2. Round 4 (no flip): CT → 2400, T → 1400.
-  assert.equal(rows[3].lossBonusCT, 2400);
-  assert.equal(rows[3].lossBonusT, 1400);
-  // A flip at index 3 swaps which team is on CT and resets both counts to 1.
-  copies.applyLossBonuses(rows, [false, false, false, true]);
-  assert.equal(rows[3].lossBonusCT, 1900, 'a half resets the count to 1');
-});
-
-test('sideFlips marks a boundary only when a player is seen on the other side', () => {
-  const rows = [{ round: 1 }, { round: 2 }, { round: 3 }];
-  const exact = new Map([
-    [1, new Map([['p1', 'ct'], ['p2', 't']])],
-    [2, new Map([['p1', 'ct'], ['p2', 't']])],
-    [3, new Map([['p1', 't'], ['p2', 'ct']])],
-  ]);
-  assert.deepEqual(copies.sideFlips(rows, exact), [false, false, true]);
-  assert.deepEqual(copies.sideFlips(rows, new Map()), [false, false, false], 'no samples, no flip');
-});
-
 // The chat helpers pin to fmt.js on the cases the chat list draws: counted and knife rounds, every channel.
 test('chatTag and chatClock match lib/fmt.js', () => {
   for (const [ch, side] of [['all', 'ct'], ['team', 'ct'], ['team', 'T'], ['team', ''], ['system', 'ct']]) {

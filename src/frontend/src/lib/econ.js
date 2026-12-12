@@ -82,16 +82,18 @@ export function econValue(r, key, metric) {
 
 // lossPips — THE loss-bonus pip count for one side's stored bonus value
 // (the Economy table's Loss CT/T cells render it as a five-slot stack —
-// never re-derived at a call site). The store reconstructs the value
-// from round results (store.GetEconomy → applyLossBonuses: base $1400,
-// +$500 per consecutive loss, max 4), so every stored number is one of
+// never re-derived at a call site). The value is round_economy.loss_bonus,
+// stamped at ingest (rules.ApplyLossBonuses: base $1400, +$500 per
+// consecutive loss, max 4), so every stored number is one of
 // $1400 / $1900 / $2400 / $2900 / $3400 and the ladder maps straight
 // onto its five rungs: pips = clamp(round((v − 1400) / 500) + 1, 0…5).
-// A non-positive or unparseable value reads ZERO filled pips — never a
-// guessed step (the lead ruling: non-positive ⇒ no filled pip).
+// A missing value (null, undefined, '' or unparseable) is null — not
+// stored, rendered as a dash, never a guessed 0. A stored non-positive
+// number reads ZERO filled pips (the floor).
 export function lossPips(v) {
+  if (v == null || v === '') return null;
   const n = Number(v);
-  if (!Number.isFinite(n)) return 0;
+  if (!Number.isFinite(n)) return null;
   const p = Math.round((n - 1400) / 500) + 1;
   return Math.min(5, Math.max(0, p));
 }
