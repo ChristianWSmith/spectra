@@ -128,6 +128,9 @@ type RoundSideClass struct {
 	Class   string `json:"class"` // pistol|eco|hero|force|full (v1)
 	Why     string `json:"why"`
 	Team    string `json:"team"` // team key: the team's final side ('ct'|'t'), '' = unknown
+	// Verdict is the side's round verdict against the other side's class:
+	// favorite | underdog | even, '' = unknown (either class unknown; stored NULL).
+	Verdict string `json:"verdict"`
 }
 
 // PlayerRoundStat is one player_round_stats row: per-player-per-round combat

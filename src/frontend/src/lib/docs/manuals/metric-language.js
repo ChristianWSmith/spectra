@@ -216,7 +216,6 @@ The built-in list grows with each release, so this chapter does not count it.`,
 | \`{{TEAM_CLASS_WIN:CLASS}}\` | the whole team statement of a team's round win rate in the rounds it bought \`CLASS\` (\`force\`, \`pistol\`, \`eco\`, \`full\` or \`hero\`) |
 | \`{{ZSCORE:metric}}\` | the whole statement of a stored metric's z-score across the match's players (population standard deviation; NULL when it is 0) |
 | \`{{DIM_RATE_ZERO_FILL:num:den}}\` | the whole statement of, for each \`dim\`, the sum of \`den\` over the sum of \`num\`, with a \`dim\` that has no \`den\` counting as 0 |
-| \`{{BUY_RANK:col}}\` | the buy-class order of a class column, inside a \`CASE\`: pistol 0, eco 1, hero 2, force 3, full 4 |
 | \`{{UNUSED_UTIL_FOLD:KEY}}\` | the join of a player's deaths to the value of one unused grenade kind they died holding; \`KEY\` is \`SMOKE\`, \`HE\`, \`MOLOTOV\`, \`INCENDIARY\` or \`DECOY\` |
 | \`{{PROFILE_WINDOW_MINE}}\` | the profile window's ranked matches, the \`mine\` CTE of the profile delta statements |
 | \`{{TRADE_OPPS}}\` | the join of a player's row to their trade opportunities (\`match_trade_opps\`) |

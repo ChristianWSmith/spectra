@@ -163,7 +163,7 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 		return fmt.Errorf("couldn't load the freeze-end equipment: %w", err)
 	}
 
-	classes, sideClasses := Classify(eco, rounds, freeze, cfg)
+	classes, sideClasses := Classify(eco, rounds, freeze, cfg, m.SideSwitches)
 	// Team stamp (metrics expansion §5): round_side_classes is a
 	// side-grained row — it names ONE team, unlike the round-grain
 	// classification above — so it carries the sideparity teamKeyAt key

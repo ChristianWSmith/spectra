@@ -15,7 +15,6 @@ func TestMacroExpansions(t *testing.T) {
 		{"{{NOT_SAME_SIDE:sa:sv}}", "NOT (COALESCE(sa.side, '') <> '' AND sa.side = sv.side)"},
 		{"{{TEAM_FREE:fb}}", "NOT (COALESCE(fb.a_side, '') <> '' AND fb.a_side = fb.v_side)"},
 		{"{{PROFILE_WINDOW_LIMIT}}", "CASE WHEN :window = 'all' THEN 2147483647 ELSE CAST(:window AS INTEGER) END"},
-		{"{{BUY_RANK:own.class}}", "CASE own.class WHEN 'pistol' THEN 0 WHEN 'eco' THEN 1 WHEN 'hero' THEN 2 WHEN 'force' THEN 3 WHEN 'full' THEN 4 END"},
 	}
 	for _, c := range cases {
 		got, err := ExpandMetricMacros(c.macro)

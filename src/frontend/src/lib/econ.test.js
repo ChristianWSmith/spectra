@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { econColumns, econValue, gearLoadout, gearLoadoutLines, isKnifeOrC4, lossPips, verdictRanks, BUY_CLASSES } from './econ.js';
+import { econColumns, econValue, gearLoadout, gearLoadoutLines, isKnifeOrC4, lossPips, BUY_CLASSES } from './econ.js';
 
 // Golden-demo shaped rows: equip/money pairs straight from the stored
 // economy view, including the rows where the side's cash is smaller than
@@ -93,23 +93,6 @@ test('lossPips: out-of-ladder and unparseable values never guess a step', () => 
   // A numeric string coerces (the wire carries numbers, but a route/JSON
   // round-trip may hand one over as text).
   assert.equal(lossPips('1900'), 2);
-});
-
-// verdictRanks: the winner's buy rank against the loser's; no winner, or an unknown class, has no rank.
-test('verdictRanks ranks by the strict buy hierarchy (full > force > hero > eco > pistol)', () => {
-  assert.deepEqual(BUY_CLASSES, ['pistol', 'eco', 'hero', 'force', 'full']);
-  assert.deepEqual(verdictRanks({ winner: 'ct', classCT: 'full', classT: 'force' }), [4, 3]);
-  assert.deepEqual(verdictRanks({ winner: 't', classCT: 'full', classT: 'eco' }), [1, 4]);
-  assert.deepEqual(verdictRanks({ winner: 'ct', classCT: 'pistol', classT: 'full' }), [0, 4]);
-  assert.deepEqual(verdictRanks({ winner: 'ct', classCT: 'unknown', classT: 'full' }), [null, 4]);
-  assert.equal(verdictRanks({ winner: '', classCT: 'full', classT: 'full' }), null);
-  // Hero vs every other class: favourite over eco and pistol, underdog against force and full,
-  // even against hero (owner brief 2026-12-06).
-  assert.deepEqual(verdictRanks({ winner: 'ct', classCT: 'hero', classT: 'eco' }), [2, 1]);
-  assert.deepEqual(verdictRanks({ winner: 't', classCT: 'hero', classT: 'pistol' }), [0, 2]);
-  assert.deepEqual(verdictRanks({ winner: 'ct', classCT: 'force', classT: 'hero' }), [3, 2]);
-  assert.deepEqual(verdictRanks({ winner: 't', classCT: 'hero', classT: 'full' }), [4, 2]);
-  assert.deepEqual(verdictRanks({ winner: 'ct', classCT: 'hero', classT: 'hero' }), [2, 2]);
 });
 
 // gearLoadout — the gear table's item order and filter.
@@ -208,10 +191,11 @@ test('isKnifeOrC4 matches the C4 and knife spellings, not the guns', () => {
 });
 
 import { verdictOutcome } from './econ.js';
-test('verdictOutcome reads the buy classes of a decided round', () => {
-  assert.equal(verdictOutcome({ winner: 'ct', classCT: 'full', classT: 'eco' }), 'favorite');
-  assert.equal(verdictOutcome({ winner: 't', classCT: 'full', classT: 'eco' }), 'upset');
-  assert.equal(verdictOutcome({ winner: 'ct', classCT: 'eco', classT: 'eco' }), 'even');
-  assert.equal(verdictOutcome({ winner: 'ct', classCT: 'unknown', classT: 'eco' }), 'unknown');
-  assert.equal(verdictOutcome({ winner: '', classCT: 'full', classT: 'eco' }), 'noWinner');
+test('verdictOutcome reads the stored verdict of the winning side', () => {
+  assert.deepEqual(BUY_CLASSES, ['pistol', 'eco', 'hero', 'force', 'full']);
+  assert.equal(verdictOutcome({ winner: 'ct', verdictCT: 'favorite', verdictT: 'underdog' }), 'favorite');
+  assert.equal(verdictOutcome({ winner: 't', verdictCT: 'favorite', verdictT: 'underdog' }), 'upset');
+  assert.equal(verdictOutcome({ winner: 'ct', verdictCT: 'even', verdictT: 'even' }), 'even');
+  assert.equal(verdictOutcome({ winner: 'ct', verdictCT: '', verdictT: 'underdog' }), 'unknown');
+  assert.equal(verdictOutcome({ winner: '', verdictCT: 'favorite', verdictT: 'underdog' }), 'noWinner');
 });

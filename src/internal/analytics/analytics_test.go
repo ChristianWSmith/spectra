@@ -2,6 +2,7 @@ package analytics
 
 import (
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -93,7 +94,7 @@ func TestClassifyPistolAndLabels(t *testing.T) {
 		{Number: 2, Winner: "ct", EquipCT: 5200, EquipT: 1400},
 		{Number: 3, Winner: "t", EquipCT: 2500, EquipT: 4200},
 	}
-	got, gotSides := Classify(nil, rounds, nil, testCfg)
+	got, gotSides := Classify(nil, rounds, nil, testCfg, 1)
 	if len(got) != 3 {
 		t.Fatalf("len = %d, want 3", len(got))
 	}
@@ -136,19 +137,91 @@ func TestClassifyPistolAndLabels(t *testing.T) {
 	}
 }
 
-func TestClassifyPistolStride12(t *testing.T) {
-	// MR12: pistols at counted indexes 0 and 12.
+// pistolLabels classifies n rounds of full buys (CT 5000, T 4500 — full on
+// both sides) at the given side switch count and returns the labels.
+func pistolLabels(n, switches int) []string {
 	var rounds []RoundInfo
-	for i := 0; i < 13; i++ {
+	for i := 0; i < n; i++ {
 		rounds = append(rounds, RoundInfo{Number: i + 1, Winner: "ct", EquipCT: 5000, EquipT: 4500})
 	}
-	got, _ := Classify(nil, rounds, nil, testCfg)
-	if got[0].Label != "pistol" || got[12].Label != "pistol" {
-		t.Errorf("pistols at idx 0/12: got %q / %q", got[0].Label, got[12].Label)
+	got, _ := Classify(nil, rounds, nil, testCfg, switches)
+	out := make([]string, len(got))
+	for i, c := range got {
+		out[i] = c.Label
 	}
-	// idx 1: T equip 4500 ≥ full threshold → "full".
-	if got[1].Label != "full" {
-		t.Errorf("idx 1 label = %q, want full (T 4500 ≥ 4000)", got[1].Label)
+	return out
+}
+
+// TestClassifyPistolRule pins the pistol definition (owner ruling 5A): round 1
+// and the first round after the first side switch, overtime never.
+func TestClassifyPistolRule(t *testing.T) {
+	cases := []struct {
+		name      string
+		n, sw     int
+		pistolIdx []int
+	}{
+		// MR12 regulation with one switch: round 1 (idx 0) and round 13 (idx 12);
+		// round 25 (idx 24, the first OT round) is NOT a pistol.
+		{"mr12 regulation + ot start", 26, 1, []int{0, 12}},
+		// Overtime with two switches (after 12, then after 27): the OT switch at
+		// idx 27 is not a pistol, and idx 24 (OT start) is not either.
+		{"overtime two switches", 31, 2, []int{0, 12}},
+		// No recorded side switch: only round 1.
+		{"no switch", 13, 0, []int{0}},
+		// Short format: the first switch (idx 12) lands past the last round.
+		{"short format", 8, 1, []int{0}},
+	}
+	for _, c := range cases {
+		labels := pistolLabels(c.n, c.sw)
+		var got []int
+		for i, l := range labels {
+			if l == "pistol" {
+				got = append(got, i)
+			}
+		}
+		if fmt.Sprint(got) != fmt.Sprint(c.pistolIdx) {
+			t.Errorf("%s: pistol idx = %v, want %v", c.name, got, c.pistolIdx)
+		}
+	}
+	// Round 25 is a full buy on both sides in the OT case, never a pistol.
+	if l := pistolLabels(26, 1)[24]; l != "full" {
+		t.Errorf("round 25 (OT start) label = %q, want full", l)
+	}
+}
+
+// TestBuyVerdict pins the round verdict rule: favorite / underdog / even by
+// buy rank, NULL (”) when either class is unknown.
+func TestBuyVerdict(t *testing.T) {
+	cases := []struct{ own, opp, want string }{
+		{"full", "eco", "favorite"},
+		{"eco", "full", "underdog"},
+		{"pistol", "pistol", "even"},
+		{"hero", "force", "underdog"},
+		{"", "full", ""},
+		{"full", "", ""},
+		{"", "", ""},
+	}
+	for _, c := range cases {
+		if got := buyVerdict(c.own, c.opp); got != c.want {
+			t.Errorf("buyVerdict(%q, %q) = %q, want %q", c.own, c.opp, got, c.want)
+		}
+	}
+}
+
+// TestClassifyStoresVerdict: the side rows carry each side's verdict against
+// the other side's class.
+func TestClassifyStoresVerdict(t *testing.T) {
+	rounds := []RoundInfo{
+		{Number: 1, Winner: "ct", EquipCT: 800, EquipT: 800},
+		{Number: 2, Winner: "ct", EquipCT: 5000, EquipT: 800},
+	}
+	_, sides := Classify(nil, rounds, nil, testCfg, 1)
+	want := map[string]string{"1/ct": "even", "1/t": "even", "2/ct": "favorite", "2/t": "underdog"}
+	for _, s := range sides {
+		key := fmt.Sprintf("%d/%s", s.Round, s.Side)
+		if s.Verdict != want[key] {
+			t.Errorf("%s verdict = %q (class %q), want %q", key, s.Verdict, s.Class, want[key])
+		}
 	}
 }
 

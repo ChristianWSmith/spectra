@@ -81,6 +81,7 @@ func roleStore(t *testing.T) *store.Store {
 		}
 		exec(`INSERT INTO round_player_sides (match_id, round, steam_id, side) VALUES (1, ?, ?, ?)`, r, roleOpp, f.oSide)
 	}
+	exec(fixtureVerdictSQL)
 	return st
 }
 

@@ -22,8 +22,9 @@
 //     of rule outputs is forbidden — the retired read-time fill,
 //     EconomyRows, survives only as the reference oracle in
 //     eco_equivalence_test.go).
-//   - OT pistol rounds are not special-cased (none in the golden demo):
-//     pistol = counted sequence index % 12 == 0 (MR12 half starts).
+//   - Pistol rounds (round_classifications.label = "pistol") are round 1
+//     and the first round after the first side switch, never an overtime
+//     round (classify.go pistolRound; rules.RegulationRounds bounds it).
 //   - Per-player money_start/equip/spent come from the extractor's
 //     round-end prop samples (m_iStartAccount / m_unRoundStartEquipmentValue
 //     / m_iCashSpentThisRound — round_player_money; owner ruling
@@ -213,11 +214,6 @@ func nameOf(players []PlayerRef) map[string]string {
 // (an unknown side never matches — permissive attribution for bots /
 // unassigned players).
 func sameSide(a, b string) bool { return a != "" && a == b }
-
-// pistolEvery is the counted-round sequence stride between half-start
-// pistol rounds under MR12 (indexes 0, 12, 24, …; OT not special-cased —
-// see package doc).
-const pistolEvery = thresholds.PistolEveryRounds
 
 // buyClassAllSides classifies both sides of one round via buyClass,
 // each against ITS side's thresholds (returning ctLabel, ctWhy, tLabel,

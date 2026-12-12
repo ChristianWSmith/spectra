@@ -112,7 +112,6 @@ func expandSetMacros(seed string) string {
 //	  {{TEAM_CLASS_WIN:CLASS}}     a team's round win rate in one buy class
 //	  {{ZSCORE:name}}              the z-score of a stored metric across the match's players
 //	  {{DIM_RATE_ZERO_FILL:num:den}} per dim, den over num, a missing den counting as 0
-//	  {{BUY_RANK:col}}             the buy-class order of a class column (pistol 0 to full 4)
 //	  {{DIM_SUM:name}}             per-dim sum of a stored metric (career grain)
 //	  {{DIM_RATIO:num:den}}        per-dim ratio of two such sums (NULL on zero)
 //	  {{ROUND_LABEL_COUNT:x}}      per-player count of counted rounds labelled x
@@ -237,9 +236,6 @@ func expandRowMacros(seed string) string {
 	})
 	seed = expandMacro(seed, dimRateZeroFillMacro, func(g []string) string {
 		return dimRateZeroFillText(g[1], g[2])
-	})
-	seed = expandMacro(seed, buyRankMacro, func(g []string) string {
-		return buyRankText(g[1])
 	})
 	seed = strings.ReplaceAll(seed, "{{TRADE_OPPS}}", tradeOppsJoinText)
 	seed = strings.ReplaceAll(seed, "{{ROUND_CLASS_ROUNDS_JOIN}}", roundClassRoundsJoinText)
@@ -429,15 +425,6 @@ func dimRateZeroFillText(num, den string) string {
 	return "SELECT :steam_id AS subject_key, n.dim AS dim, 1.0 * COALESCE(k.s, 0) / n.s AS value FROM " +
 		"(SELECT dim, SUM(value) AS s FROM " + metricSeedRef(num) + " GROUP BY dim) n " +
 		"LEFT JOIN (SELECT dim, SUM(value) AS s FROM " + metricSeedRef(den) + " GROUP BY dim) k ON k.dim = n.dim"
-}
-
-// buyRankMacro expands `{{BUY_RANK:col}}`: the buy-class order of the class in col (pistol 0 to
-// full 4); NULL for any other class.
-var buyRankMacro = regexp.MustCompile(`\{\{BUY_RANK:([\w.]+)\}\}`)
-
-// buyRankText is the BUY_RANK CASE for one class column.
-func buyRankText(col string) string {
-	return "CASE " + col + " WHEN ''pistol'' THEN 0 WHEN ''eco'' THEN 1 WHEN ''hero'' THEN 2 WHEN ''force'' THEN 3 WHEN ''full'' THEN 4 END"
 }
 
 // profileStyleFoldCTEsMacro expands `{{PROFILE_STYLE_FOLD_CTES}}`: the kill, damage and utility-death

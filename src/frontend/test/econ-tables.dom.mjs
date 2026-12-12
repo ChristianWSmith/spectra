@@ -45,6 +45,15 @@ globalThis.fetch = (url, opts) =>
 // (must be run with frontend/ as the working directory)
 import { registerHooks } from 'node:module';
 
+// storedVerdict is the verdict the analyze pass stores for one side against the other side's class
+// (analytics.buyVerdict): favorite, underdog or even by the buy hierarchy, null when a class is unknown.
+const BUY_ORDER_FIXTURE = { pistol: 0, eco: 1, hero: 2, force: 3, full: 4 };
+function storedVerdict(own, opp) {
+  if (!(own in BUY_ORDER_FIXTURE) || !(opp in BUY_ORDER_FIXTURE)) return null;
+  const a = BUY_ORDER_FIXTURE[own], b = BUY_ORDER_FIXTURE[opp];
+  return a > b ? 'favorite' : a < b ? 'underdog' : 'even';
+}
+
 // svelte's package exports pick the SERVER build without the `browser`
 // condition (mount() then throws "lifecycle_function_unavailable"), so the
 // driver adds it for every svelte specifier before anything imports one.
@@ -455,14 +464,17 @@ const teamRoleAgg = (countedN, switches) => {
 };
 const TEAM_ROLE_WIN_ID = 197;
 const TEAM_ROLE_ROUNDS_ID = 198;
+const TEAM_ROLE_WINS_ID = 200;
 const TEAM_ROLE_DEFS = Object.freeze([
   { id: TEAM_ROLE_WIN_ID, name: 'team_role_win_rate', title: 'Round win % by favourite, underdog and even (team)', shortName: '', scope: 'match', subject: 'team', format: 'percent', doc: 'Formula: team role win rate.' },
   { id: TEAM_ROLE_ROUNDS_ID, name: 'team_role_rounds', title: 'Rounds by favourite, underdog and even (team)', shortName: '', scope: 'match', subject: 'team', format: 'int', doc: 'Formula: team role rounds.' },
+  { id: TEAM_ROLE_WINS_ID, name: 'team_role_wins', title: 'Rounds won by favourite, underdog and even (team)', shortName: '', scope: 'match', subject: 'team', format: 'int', doc: 'Formula: team role wins.' },
 ]);
 const teamRoleValues = (ids, countedN, switches) =>
   teamRoleAgg(countedN, switches).flatMap((a) => [
     ...((ids || []).includes(TEAM_ROLE_WIN_ID) ? [{ metricId: TEAM_ROLE_WIN_ID, subjectKey: a.team, dim: a.role, value: a.won / a.n, valueKey: '' }] : []),
     ...((ids || []).includes(TEAM_ROLE_ROUNDS_ID) ? [{ metricId: TEAM_ROLE_ROUNDS_ID, subjectKey: a.team, dim: a.role, value: a.n, valueKey: '' }] : []),
+    ...((ids || []).includes(TEAM_ROLE_WINS_ID) ? [{ metricId: TEAM_ROLE_WINS_ID, subjectKey: a.team, dim: a.role, value: a.won, valueKey: '' }] : []),
   ]);
 const DEATHS_DEF = Object.freeze({
   id: DEATHS_DEF_ID,
@@ -810,8 +822,8 @@ function econDb(countedN, switches) {
     run("INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, spent, free_pistol_value, loss_count, loss_bonus) VALUES (3, ?, 'ct', ?, ?, 0, 0, ?, ?)", r.number, e.equipCT, e.moneyCT, lossStored[i].ct.count, lossStored[i].ct.bonus);
     run("INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, spent, free_pistol_value, loss_count, loss_bonus) VALUES (3, ?, 't', ?, ?, 0, 0, ?, ?)", r.number, e.equipT, e.moneyT, lossStored[i].t.count, lossStored[i].t.bonus);
     run('INSERT INTO round_classifications (match_id, round, label, explanation, rule_version) VALUES (3, ?, ?, ?, ?)', r.number, e.pistolRound ? 'pistol' : '', e.classWhyCT, e.ruleVersion);
-    run("INSERT INTO round_side_classes (match_id, round, side, class, why) VALUES (3, ?, 'ct', ?, ?)", r.number, e.classCT, e.classWhyCT);
-    run("INSERT INTO round_side_classes (match_id, round, side, class, why) VALUES (3, ?, 't', ?, ?)", r.number, e.classT, e.classWhyT);
+    run("INSERT INTO round_side_classes (match_id, round, side, class, why, verdict) VALUES (3, ?, 'ct', ?, ?, ?)", r.number, e.classCT, e.classWhyCT, storedVerdict(e.classCT, e.classT));
+    run("INSERT INTO round_side_classes (match_id, round, side, class, why, verdict) VALUES (3, ?, 't', ?, ?, ?)", r.number, e.classT, e.classWhyT, storedVerdict(e.classT, e.classCT));
     // The gear expansion's reads: the freeze-end roster values and the loadouts
     // (round_player_freeze_equip ⋈ round_player_freeze_gear — one row per item
     // type). alice outranks bob on value, so each side sorts by value. Two

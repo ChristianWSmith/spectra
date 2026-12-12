@@ -85,10 +85,6 @@ const (
 	UtilHEWindowS    = 4.0
 	UtilFlashWindowS = 5.0
 
-	// PistolEveryRounds is the counted-round sequence stride between half-start pistol rounds
-	// under MR12 (indexes 0, 12, 24, …).
-	PistolEveryRounds = 12
-
 	// Trade-kill defaults (AnalysisConfig seeds): the window in seconds and the opportunity
 	// radius in world units.
 	TradeWindowS     = 5.0
@@ -222,12 +218,6 @@ var All = []Entry{
 		Source:    Source{Kind: KindTuning, Ref: "flash blind attribution (flashpairs.go)"},
 		Consumers: Consumers{Go: true}, Axis: AxisCodeAnalysis,
 		Doc: "a blind the flash's thrower applies in [detonation, detonation + window] pairs with that flash",
-	},
-	{
-		Name: "PISTOL_EVERY_ROUNDS", Value: PistolEveryRounds, Unit: "rounds",
-		Source:    Source{Kind: KindGame, Ref: "MR12 regulation + MR3 overtime (round cadence, scoring, side"},
-		Consumers: Consumers{Go: true}, Axis: AxisCodeAnalysis,
-		Doc: "counted-round sequence stride between half-start pistol rounds under MR12",
 	},
 	{
 		Name: "TRADE_WINDOW_S", Value: TradeWindowS, Unit: "s",

@@ -157,14 +157,14 @@ const ROUNDS = [
   [4, 't', 4000, 4900, 't'],
 ];
 
-// The economy rows the economy query returns (19 columns, see builtins/econ/Economy.svelte
-// SQL_ECON): number, winner, equip ct/t, money ct/t, spent ct/t, free pistol
-// ct/t, label, explanation, rule version, class ct/why, class t/why, stored loss bonus ct/t.
+// The economy rows the economy query returns (21 columns, see helperdefs.js SQL_ECON): number, winner, equip ct/t,
+// money ct/t, spent ct/t, free pistol ct/t, label, explanation, rule version, class ct/why, class t/why, verdict ct/t
+// (the stored round verdicts: the CT class against the T class and the reverse), stored loss bonus ct/t.
 const ECON = [
-  [1, 'ct', 4000, 2000, 500, 300, 0, 0, 0, 0, 'pistol', 'pistol round', 3, 'full', 'full buy', 'eco', 'eco below force', 1900, 1900],
-  [2, 't', 1000, 3000, 200, 100, 0, 0, 0, 0, '', '', 3, 'eco', '', 'full', '', 1400, 2400],
-  [3, 'ct', 3500, 2500, 0, 0, 0, 0, 0, 0, '', '', 3, 'force', '', 'force', '', 1900, 1900],
-  [4, 't', 2000, 4500, 0, 0, 0, 0, 0, 0, '', '', 3, 'full', '', 'full', '', 1400, 2400],
+  [1, 'ct', 4000, 2000, 500, 300, 0, 0, 0, 0, 'pistol', 'pistol round', 3, 'full', 'full buy', 'eco', 'eco below force', 'favorite', 'underdog', 1900, 1900],
+  [2, 't', 1000, 3000, 200, 100, 0, 0, 0, 0, '', '', 3, 'eco', '', 'full', '', 'underdog', 'favorite', 1400, 2400],
+  [3, 'ct', 3500, 2500, 0, 0, 0, 0, 0, 0, '', '', 3, 'force', '', 'force', '', 'even', 'even', 1900, 1900],
+  [4, 't', 2000, 4500, 0, 0, 0, 0, 0, 0, '', '', 3, 'full', '', 'full', '', 'even', 'even', 1400, 2400],
 ];
 
 // The utility rows (16 columns, see builtins/util/Utility.svelte SQL_UTIL): seq, tick, throw
@@ -185,7 +185,7 @@ const METRIC_IDS = [
   'match_round_side_deaths', 'unrelated_probe',
   'team_force_win_rate', 'team_pistol_win_rate', 'team_eco_win_rate', 'team_full_win_rate',
   'team_buy_class_win_rate', 'team_buy_class_rounds', 'team_buy_class_avg_equip',
-  'team_role_win_rate', 'team_role_rounds',
+  'team_role_win_rate', 'team_role_rounds', 'team_role_wins',
   'team_round_util_damage', 'team_round_util_blind_ms', 'team_round_smokes_thrown',
 ];
 // The team-by-round utility metrics the charts read: one row per (team's final side, round), 0 included,
@@ -230,6 +230,8 @@ const BUY_VALUES = [
   ['team_role_win_rate', 't', 'favorite', 1], ['team_role_rounds', 't', 'favorite', 1],
   ['team_role_win_rate', 't', 'underdog', 0], ['team_role_rounds', 't', 'underdog', 1],
   ['team_role_win_rate', 't', 'even', 0.5], ['team_role_rounds', 't', 'even', 2],
+  ['team_role_wins', 'ct', 'favorite', 1], ['team_role_wins', 'ct', 'underdog', 0], ['team_role_wins', 'ct', 'even', 1],
+  ['team_role_wins', 't', 'favorite', 1], ['team_role_wins', 't', 'underdog', 0], ['team_role_wins', 't', 'even', 0],
 ];
 const MATCH_VALUES = [
   ['team_pistol_won', 'ct', 1],

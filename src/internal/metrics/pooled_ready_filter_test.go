@@ -203,7 +203,7 @@ INSERT INTO round_player_sides (match_id, round, steam_id, side) VALUES
 INSERT INTO round_side_classes (match_id, round, side, class, why, team) VALUES
  (920, 1, 'ct', 'full', '', 'ct'), (920, 1, 't', 'full', '', 't'),
  (921, 1, 'ct', 'full', '', 'ct'), (921, 1, 't', 'full', '', 't');
-`
+` + fixtureVerdictSQL
 
 const rawPoolReadySteam = "76561198000000920"
 

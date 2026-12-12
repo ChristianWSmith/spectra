@@ -26,24 +26,6 @@ import { GRENADE_ORDER, isGrenade } from './weapontypes.js';
 // BUY_CLASSES — the buy classes in display order (pistol, eco, hero, force, full). Semi-eco is not a buy class.
 export const BUY_CLASSES = ['pistol', 'eco', 'hero', 'force', 'full'];
 
-// classRank — a buy class's rank in the buy-class verdict: the strict buy hierarchy
-// pistol < eco < hero < force < full (hero sits above eco and below force — a Hero buy is an
-// underdog against force and a favourite over eco, per the owner's ordering brief 2026-12-06).
-// An unknown or missing class has no rank (null); any non-class string ranks lowest (0).
-const CLASS_RANK = { pistol: 0, eco: 1, hero: 2, force: 3, full: 4 };
-export function classRank(c) {
-  if (!c || c === 'unknown') return null;
-  return CLASS_RANK[c] ?? 0;
-}
-
-// verdictRanks — a decided round's [the winner's buy rank, the loser's buy rank], or null when the
-// round has no winner. The verdict compares them: the winner's above the loser's is a favourite win,
-// below is an upset, equal is an even buy, and a null rank has no verdict.
-export function verdictRanks(r) {
-  if (!r.winner) return null;
-  return [classRank(bySide(r.winner, r.classCT, r.classT)), classRank(bySide(r.winner, r.classT, r.classCT))];
-}
-
 // bySide picks a side's value from a pair: ct for the CT side, t for the T side.
 // barRow is one team's bar in a card: a 0..1 fraction as its percent text, with the bar's width
 // clamped to the track. A missing fraction is no data (the bar's Slot reads it) and an empty bar.
@@ -179,14 +161,16 @@ export function gearLoadout(items, side = 't') {
   return side === 'ct' ? ordered.reverse() : ordered;
 }
 
-// verdictOutcome is a round's buy verdict: 'favorite' (the winner bought the higher class), 'upset' (the
-// lower class), 'even' (the same class), 'unknown' (a buy class is missing) or 'noWinner'.
+// verdictOutcome is a decided round's buy verdict for its winner, read from the STORED per-side verdict
+// (round_side_classes.verdict, analytics.buyVerdict at analyze time): 'favorite' (the winner's class ranked
+// above the loser's), 'upset' (below), 'even' (equal), 'unknown' (the winner's verdict is not stored) or
+// 'noWinner'. Each row carries verdictCT and verdictT as stored.
 export function verdictOutcome(r) {
   if (!r.winner) return 'noWinner';
-  const rr = verdictRanks(r);
-  if (rr[0] === null || rr[1] === null) return 'unknown';
-  if (rr[0] > rr[1]) return 'favorite';
-  if (rr[0] < rr[1]) return 'upset';
-  return 'even';
+  const v = bySide(r.winner, r.verdictCT, r.verdictT);
+  if (v === 'favorite') return 'favorite';
+  if (v === 'underdog') return 'upset';
+  if (v === 'even') return 'even';
+  return 'unknown';
 }
 
