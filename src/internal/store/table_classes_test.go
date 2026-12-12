@@ -84,7 +84,7 @@ func TestComputeDenialsAreTheReasonedNonAxisWrites(t *testing.T) {
 			}
 		}
 	}
-	want := []string{"grenade_links", "match_trade_forced_opps", "matches", "player_career", "utility_flash_blinds", "zone_scans"}
+	want := []string{"grenade_links", "match_trade_forced_opps", "matches", "player_career", "utility_flash_blinds"}
 	if !reflect.DeepEqual(sortedCopy(got), want) {
 		t.Fatalf("non-axis Compute writes = %v, want %v", sortedCopy(got), want)
 	}
@@ -185,7 +185,6 @@ var wantMetricReadable = map[string]bool{
 	// The zone-set WRITE hook's per-match record of which effective zone set its
 	// linkages were computed against (store zoneSetChanged): provenance of the
 	// linkage, not a fact a metric reads — denied like floor_scans.
-	"zone_scans": false,
 	// Map zone sets (zone_sets, zone_set_zones, zone_set_overrides, zone_set_override_zones,
 	// map_zone_selection): the map's own zone definitions, not match facts — readable
 	// (owner ruling, 2026-12-10): a zone set is USER data a metric must be able to

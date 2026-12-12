@@ -10,31 +10,38 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/models"
 )
 
-// This file is the zone-event linkage surface (schema.sql event_zones and its
-// fingerprint table zone_scans). The rows are written by analyze
-// (analytics.Compute) and by the lazy ensure path that updates a stale linkage
-// on read; the fingerprint says which effective zone set they were resolved
-// against, so a zone-set write can mark them stale and the next read can tell.
+// This file is the zone-event linkage surface (schema.sql event_zones). ZoneLinks
+// is an ordinary derivation: its rows are written by analyze (analytics.Compute)
+// and by the lazy runner (analytics.EnsureZoneLinks) through ReplaceEventZones,
+// which stamps match_derivation_stamps(match, 'ZoneLinks') in the same
+// transaction. The stamp is the ZoneLinks fingerprint, which folds in the
+// effective zone set, so a zone-set edit makes the stored stamp mismatch the
+// live fingerprint and the next read re-links.
 
 // eventZoneCols are event_zones' own columns (match_id is the Replace* argument),
 // pinned to the DDL by TestColumnListConstsMatchSchema.
 const eventZoneCols = "src, seq, role, zone, zone_key"
 
-// ReplaceEventZones swaps a match's zone-event linkages in one transaction and
-// records zoneHash — the content hash of the effective zone set they were just
-// resolved against — beside them, so the rows and their freshness record land
-// together (a read that finds no matching record recomputes). An unknown zone is
-// stored as NULL in BOTH columns (zone_key < 0 is the model's spelling of it).
-// The write marks zone-touching metrics behind like every other analysis write
-// (markTableWriteBehind → markMatchWritesBehind).
-func (s *Store) ReplaceEventZones(matchID int64, rows []models.EventZone, zoneHash string) error {
-	const op = "couldn't save the zone linkages"
-	return s.inTx(op, func(tx *sql.Tx) error { return ReplaceEventZonesTx(tx, matchID, rows, zoneHash) })
+// ReplaceEventZones is the ONE non-transactional writer of the ZoneLinks
+// derivation: it swaps a match's zone-event linkages and stamps
+// (match, 'ZoneLinks') with fingerprint — the ZoneLinks fingerprint the rows were
+// resolved under (analytics.ZoneLinksFingerprint) — in one transaction
+// (WriteDerivation). An unknown zone is stored as NULL in BOTH columns (zone_key
+// < 0 is the model's spelling of it). The write marks zone-touching metrics
+// behind like every other analysis write (markTableWriteBehind).
+func (s *Store) ReplaceEventZones(matchID int64, rows []models.EventZone, fingerprint string) error {
+	return s.WriteDerivation(matchID, ZoneLinksDerivation, fingerprint, func(tx *sql.Tx) error {
+		return ReplaceEventZonesTx(tx, matchID, rows)
+	})
 }
 
-// ReplaceEventZonesTx is ReplaceEventZones inside the caller's transaction
-// (WriteDerivation runs it beside the derivation stamp).
-func ReplaceEventZonesTx(tx *sql.Tx, matchID int64, rows []models.EventZone, zoneHash string) error {
+// ZoneLinksDerivation is the registry name of the zone-linkage derivation (the
+// stamp key in match_derivation_stamps).
+const ZoneLinksDerivation = "ZoneLinks"
+
+// ReplaceEventZonesTx swaps a match's zone-event linkages inside the caller's
+// transaction (the ZoneLinks writer; WriteDerivation runs it beside the stamp).
+func ReplaceEventZonesTx(tx *sql.Tx, matchID int64, rows []models.EventZone) error {
 	const op = "couldn't save the zone linkages"
 	if _, err := tx.Exec(`DELETE FROM event_zones WHERE match_id = ?`, matchID); err != nil {
 		return fmt.Errorf("%s: %w", op, err)
@@ -54,10 +61,6 @@ func ReplaceEventZonesTx(tx *sql.Tx, matchID int64, rows []models.EventZone, zon
 		if _, err := stmt.Exec(matchID, r.Src, r.Seq, r.Role, zone, key); err != nil {
 			return fmt.Errorf("%s: %w", op, err)
 		}
-	}
-	if _, err := tx.Exec(`INSERT INTO zone_scans (match_id, zone_hash) VALUES (?, ?)
-		ON CONFLICT(match_id) DO UPDATE SET zone_hash = excluded.zone_hash`, matchID, zoneHash); err != nil {
-		return fmt.Errorf("%s: %w", op, err)
 	}
 	if err := markTableWriteBehind(tx, matchID, "event_zones"); err != nil {
 		return fmt.Errorf("%s: %w", op, err)
@@ -97,21 +100,6 @@ func (s *Store) EventZoneRows(matchID int64) ([]models.EventZone, error) {
 		return nil, fmt.Errorf("couldn't read the zone linkages: %w", err)
 	}
 	return out, nil
-}
-
-// ZoneScanHash returns the effective-zone-set hash a match's linkages were last
-// computed against. ok is false when the match has no record (never linked, or
-// invalidated by a zone-set write) — the caller recomputes.
-func (s *Store) ZoneScanHash(matchID int64) (string, bool, error) {
-	var h string
-	err := s.db.QueryRow(`SELECT zone_hash FROM zone_scans WHERE match_id = ?`, matchID).Scan(&h)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", false, nil
-	}
-	if err != nil {
-		return "", false, fmt.Errorf("couldn't read the zone scan record: %w", err)
-	}
-	return h, true, nil
 }
 
 // SetZoneLinkRefresh installs the linkage updater a read runs: main wires

@@ -310,16 +310,14 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	}
 	// The zone-event linkages (event_zones): the zone each stored event and
 	// grenade row sits in, resolved against the map's ACTIVE zone set HERE — at
-	// analyze time, never at read time — with the zone-set fingerprint (zone_scans)
-	// written beside them, which is what a later zone-set write marks stale (store's
-	// zoneSetChanged). The fingerprint is derived from the very set the rows are
-	// resolved against (ZoneSetZonesHash over the loaded set — EnsureZoneLinks'
-	// rule), so it always describes these rows even if a zone-set write lands
-	// mid-pass. A map with no zone set still gets its rows, every zone NULL:
+	// analyze time, never at read time. The ZoneLinks stamp is its fingerprint
+	// (fps["ZoneLinks"], which folds in the zone set the rows were resolved against,
+	// the same set EnsureZoneLinks reads), so a later zone-set write makes it
+	// mismatch with no delete (store's zoneSetChanged). A map with no zone set still gets its rows, every zone NULL:
 	// "no set yet" is a recorded fact, and the first zone set then re-links the
 	// match instead of leaving it unwritten.
 	if err := stamp("ZoneLinks", func(tx *sql.Tx) error {
-		return store.ReplaceEventZonesTx(tx, matchID, ZoneLinks(evs, utils, zoneSet.Zones), zoneHash)
+		return store.ReplaceEventZonesTx(tx, matchID, ZoneLinks(evs, utils, zoneSet.Zones))
 	}); err != nil {
 		return err
 	}

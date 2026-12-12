@@ -73,22 +73,40 @@ func zoneReadStore(t *testing.T) (*store.Store, int64) {
 	if _, err := st.UpsertExtractedZoneSet("de_mirage", []models.Zone{zoneSquare("old", "Old")}); err != nil {
 		t.Fatalf("UpsertExtractedZoneSet: %v", err)
 	}
-	set, ok, err := st.ActiveZoneSet("de_mirage")
-	if err != nil || !ok {
+	if _, ok, err := st.ActiveZoneSet("de_mirage"); err != nil || !ok {
 		t.Fatalf("ActiveZoneSet = %v, %v", ok, err)
-	}
-	hash, err := store.ZoneSetZonesHash(set.Zones)
-	if err != nil {
-		t.Fatalf("ZoneSetZonesHash: %v", err)
 	}
 	linkage := []models.EventZone{
 		{Src: models.EventZoneSrcEvent, Seq: 0, Role: models.EventZoneRoleAttacker, Zone: "Old", ZoneKey: 0},
 		{Src: models.EventZoneSrcUtility, Seq: 0, Role: models.EventZoneRoleThrow, Zone: "Old", ZoneKey: 0},
 	}
-	if err := st.ReplaceEventZones(id, linkage, hash); err != nil {
+	if err := st.ReplaceEventZones(id, linkage, liveZoneLinksFP(t, st, id)); err != nil {
 		t.Fatalf("ReplaceEventZones: %v", err)
 	}
 	return st, id
+}
+
+// liveZoneLinksFP is the ZoneLinks fingerprint a read of match id computes now
+// (the match's tick rate over the map's effective zone set).
+func liveZoneLinksFP(t *testing.T, st *store.Store, id int64) string {
+	t.Helper()
+	m, err := st.GetMatch(id)
+	if err != nil {
+		t.Fatalf("GetMatch: %v", err)
+	}
+	set, _, err := st.ActiveZoneSet(m.Map)
+	if err != nil {
+		t.Fatalf("ActiveZoneSet: %v", err)
+	}
+	zh, err := store.ZoneSetZonesHash(set.Zones)
+	if err != nil {
+		t.Fatalf("ZoneSetZonesHash: %v", err)
+	}
+	fp, err := analytics.ZoneLinksFingerprint(m.TickRate, zh)
+	if err != nil {
+		t.Fatalf("ZoneLinksFingerprint: %v", err)
+	}
+	return fp
 }
 
 // selectNewZoneSet replaces the map's effective zone set with a set whose
@@ -105,8 +123,8 @@ func selectNewZoneSet(t *testing.T, st *store.Store, id int64, name, label strin
 	if err := st.SetActiveZoneSet("de_mirage", mine.ID); err != nil {
 		t.Fatalf("SetActiveZoneSet: %v", err)
 	}
-	if _, ok, err := st.ZoneScanHash(id); err != nil || ok {
-		t.Fatalf("zone scan record after the zone-set change = ok %v, err %v; want dropped", ok, err)
+	if rec, ok, err := st.DerivationStamp(id, "ZoneLinks"); err != nil || !ok || rec == liveZoneLinksFP(t, st, id) {
+		t.Fatalf("ZoneLinks stamp after the zone-set change = (%q, ok %v, err %v); want present and stale", rec, ok, err)
 	}
 }
 

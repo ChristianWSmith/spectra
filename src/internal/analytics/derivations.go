@@ -108,7 +108,7 @@ var Derivations = []Derivation{
 	{Name: "GrenadeLinks", Version: 1, Tables: []string{"grenade_links"},
 		Inputs: []string{InTickRate}, Thresholds: []string{"UTIL_PAIR_WINDOW_S", "UTIL_DEFAULT_TICK_RATE"},
 		Entry: []string{"GrenadeLinks", "grenadeLinkTicks"}},
-	{Name: "ZoneLinks", Version: 1, Tables: []string{"event_zones", "zone_scans"},
+	{Name: "ZoneLinks", Version: 1, Tables: []string{"event_zones"},
 		Inputs: []string{InZoneSet}, Upstream: []string{"Utility"}, Entry: []string{"ZoneLinks"}},
 	// The rollups below are written by Compute's shared body but are not
 	// per-match derivations: no stamp, and their own invariants are tested

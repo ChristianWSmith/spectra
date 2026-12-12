@@ -135,14 +135,14 @@ func TestZoneSetWriteInvalidatesLinkagesAndZoneMetrics(t *testing.T) {
 	if _, err := s.UpsertExtractedZoneSet("de_mirage", []models.Zone{squareZone("A")}); err != nil {
 		t.Fatalf("re-upsert: %v", err)
 	}
-	if got, ok, err := s.ZoneScanHash(id); err != nil || !ok || got != hash {
+	if got, ok, err := s.DerivationStamp(id, "ZoneLinks"); err != nil || !ok || got != hash {
 		t.Fatalf("fingerprint after an unchanged write = (%q, %v, %v), want the same record", got, ok, err)
 	}
 	if v := metricVersion(t, s, zoneMetric.ID); v != zoneBefore {
 		t.Fatalf("zone metric version after an unchanged write = %d, want %d", v, zoneBefore)
 	}
 
-	// A write that changes it: de_mirage's fingerprint goes, de_dust2's stays,
+	// A write that changes it: de_mirage's stamp goes stale, de_dust2's stays,
 	// the zone metrics go behind and a metric that reads no zone table does not.
 	mine, err := s.SaveUserZoneSet(models.ZoneSet{
 		Name: "hook-mine", Map: "de_mirage",
@@ -154,10 +154,16 @@ func TestZoneSetWriteInvalidatesLinkagesAndZoneMetrics(t *testing.T) {
 	if err := s.SetActiveZoneSet("de_mirage", mine.ID); err != nil {
 		t.Fatalf("SetActiveZoneSet: %v", err)
 	}
-	if _, ok, err := s.ZoneScanHash(id); err != nil || ok {
-		t.Fatalf("de_mirage fingerprint after the change = ok %v, err %v; want dropped", ok, err)
+	// No delete: the stored stamp stands but no longer matches the map's
+	// effective set (the store's stand-in for the live ZoneLinks fingerprint,
+	// which folds that set in; analytics' runner compares the real one).
+	if got, ok, err := s.DerivationStamp(id, "ZoneLinks"); err != nil || !ok || got != hash {
+		t.Fatalf("de_mirage stamp after the change = (%q, ok %v, err %v); want kept and stale", got, ok, err)
 	}
-	if got, ok, err := s.ZoneScanHash(otherID); err != nil || !ok || got != otherHash {
+	if now, err := effectiveZoneSetHash(s.db, "de_mirage"); err != nil || now == hash {
+		t.Fatalf("de_mirage effective hash after the change = (%q, %v); want it moved off the stamp", now, err)
+	}
+	if got, ok, err := s.DerivationStamp(otherID, "ZoneLinks"); err != nil || !ok || got != otherHash {
 		t.Fatalf("de_dust2 fingerprint = (%q, %v, %v); want untouched", got, ok, err)
 	}
 	if v := metricVersion(t, s, zoneMetric.ID); v <= zoneBefore {
