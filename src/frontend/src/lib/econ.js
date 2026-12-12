@@ -45,9 +45,6 @@ export function verdictRanks(r) {
   return [classRank(bySide(r.winner, r.classCT, r.classT)), classRank(bySide(r.winner, r.classT, r.classCT))];
 }
 
-// columns returns both series values for one economy row and one side.
-// A missing or non-numeric sample reads 0 (the COALESCE/`|| 0` path the
-// Go side exposes for a round with no round_economy row).
 // bySide picks a side's value from a pair: ct for the CT side, t for the T side.
 // barRow is one team's bar in a card: a 0..1 fraction as its percent text, with the bar's width
 // clamped to the track. A missing fraction is no data (the bar's Slot reads it) and an empty bar.
@@ -60,10 +57,20 @@ export function bySide(side, ct, t) {
   return side === 'ct' ? ct : t;
 }
 
+// econSample is one stored economy sample as a number, or null when missing or not finite.
+function econSample(x) {
+  if (x == null || x === '') return null;
+  const n = Number(x);
+  return Number.isFinite(n) ? n : null;
+}
+
+// econColumns returns both series values for one economy row and one side.
+// Missing data is null, never 0: a missing or non-numeric equip or cash sample is null, and net worth
+// is null when either part is. A real 0 stays 0; the view renders null as a dash.
 export function econColumns(r, key) {
-  const equip = Number(key === 'ct' ? r.equipCT : r.equipT) || 0;
-  const cash = Number(key === 'ct' ? r.moneyCT : r.moneyT) || 0;
-  return { equip, net: equip + cash };
+  const equip = econSample(key === 'ct' ? r.equipCT : r.equipT);
+  const cash = econSample(key === 'ct' ? r.moneyCT : r.moneyT);
+  return { equip, net: equip == null || cash == null ? null : equip + cash };
 }
 
 // econValue is the chart's plotted value for a row/side under the active

@@ -13,14 +13,28 @@ export function yOf(v, max, { h, padTop = 0, padBottom = 0 }) {
 }
 
 // linePath is the path of values from index from to index to (inclusive). A single point is drawn
-// as a zero-length line, and an empty range is the empty path.
+// as a zero-length line, and an empty range is the empty path. A missing value (null or not finite)
+// is a gap: the line lifts there and resumes at the next present value, never drawn as 0.
 export function linePath(values, { n = values.length, w, h, padTop = 0, padBottom = 0, max, from = 0, to = n - 1 } = {}) {
-  const pts = [];
+  const runs = [];
+  let run = null;
   for (let i = from; i <= to; i++) {
+    if (!Number.isFinite(values[i])) {
+      run = null;
+      continue;
+    }
     const x = xOf(i, n, w);
     const y = yOf(values[i], max, { h, padTop, padBottom });
-    pts.push(x.toFixed(1) + ',' + y.toFixed(1));
+    if (!run) {
+      run = [];
+      runs.push(run);
+    }
+    run.push(x.toFixed(1) + ',' + y.toFixed(1));
   }
-  const pair = pts.length === 1 ? [pts[0], pts[0]] : pts;
-  return pair.map((p, i) => (i === 0 ? 'M' : 'L') + p).join(' ');
+  return runs
+    .map((pts) => {
+      const pair = pts.length === 1 ? [pts[0], pts[0]] : pts;
+      return pair.map((p, i) => (i === 0 ? 'M' : 'L') + p).join(' ');
+    })
+    .join(' ');
 }
