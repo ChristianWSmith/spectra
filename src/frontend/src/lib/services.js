@@ -486,6 +486,12 @@ export function getMatch(id) {
   return recordRead('GetMatch', [id], id, {}, () => MatchService.GetMatch(id));
 }
 
+// getMatches is the batch header read: one row per id that exists, in input order (the Go
+// MatchService.GetMatches owns the skip rule). One call for a panel's whole match list.
+export function getMatches(ids) {
+  return MatchService.GetMatches(ids);
+}
+
 export function getScoreboard(id, sortKey, desc) {
   return recordRead('GetScoreboard', [id, sortKey, desc], id, { sortKey, desc }, () =>
     MatchService.GetScoreboard(id, sortKey, desc),

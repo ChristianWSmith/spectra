@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"sort"
 
 	"github.com/ChristianWSmith/spectra/internal/library"
@@ -32,6 +33,27 @@ func (s *MatchService) GetMatch(id int64) (*models.Match, error) {
 		m.CopyState = s.imp.CopyState(m.SHA256, m.Path)
 	}
 	return m, nil
+}
+
+// GetMatches is the batch twin of GetMatch: one header row per id, in input
+// order, each with the same demo-copy state GetMatch fills. An id with no
+// match row is skipped (store.ErrNotFound), so the rows returned are the
+// matches that exist; any other read failure fails the whole batch. An empty
+// input returns an empty slice. One IPC call serves a panel that needs the
+// header of every distinct match it lists, instead of one call per match.
+func (s *MatchService) GetMatches(ids []int64) ([]*models.Match, error) {
+	out := make([]*models.Match, 0, len(ids))
+	for _, id := range ids {
+		m, err := s.GetMatch(id)
+		if errors.Is(err, store.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, nil
 }
 
 // GetScoreboard returns a match's player aggregates, sorted by a
