@@ -980,7 +980,7 @@ func filterMetricRef(rows []models.MetricRow, query string) []models.MetricRow {
 // schema-seeded builtins + 230 user + 3 plugin — the 109 is the
 // 2026-11-18 view-aggregate relocation, ME8 exception audit; the M7
 // weapon-damage flip had pinned 107) must
-// tile into 100/100/100/40 windows that concatenate to ListMetrics' exact order, every
+// tile into 100-row windows (the last one may be partial) that concatenate to ListMetrics' exact order, every
 // id exactly once, with each origin group CONTIGUOUS across window
 // boundaries — the Builder renders its Builtins/Yours/Plugins headers
 // from those runs, so a boundary splitting a group must not reorder rows.
@@ -1002,9 +1002,9 @@ func TestListMetricsPageWindowsTileListOrder(t *testing.T) {
 		t.Fatalf("reference list = %d rows, want 700 (467 builtins + 230 user + 3 plugin)", len(ref))
 	}
 	sizes, got := walkMetricPage(t, s, "", "", "", 0, ListMetricsPageSize)
-	// 699 rows, so the windows are 100 x6 then 99 (the last window starts at 600).
-	if len(sizes) != 7 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 100 || sizes[5] != 100 || sizes[6] != 99 {
-		t.Errorf("window sizes = %v, want [100 100 100 100 100 100 99] (699 rows; the last window starts at 600)", sizes)
+	// 700 rows, so the windows are 100 x7 (the last window starts at 600).
+	if len(sizes) != 7 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 100 || sizes[5] != 100 || sizes[6] != 100 {
+		t.Errorf("window sizes = %v, want [100 100 100 100 100 100 100] (700 rows; the last window starts at 600)", sizes)
 	}
 	if !sameIDs(metricIDs(got), metricIDs(ref)) {
 		t.Errorf("paged ids diverge from the ListMetrics reference order")
