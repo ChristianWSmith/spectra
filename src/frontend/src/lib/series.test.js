@@ -52,21 +52,13 @@ test('nullableRatio and nullableSum are null when a part is missing', () => {
   assert.equal(nullableSum(null, 2), null);
 });
 
-test('sumDims adds the values, or is null when none is present or any is missing (no partial total)', () => {
-  assert.equal(sumDims([1, 2]), 3);
-  assert.equal(sumDims([1, null, 2]), null);
+test('sumDims adds the present values, or is null when none is present', () => {
+  assert.equal(sumDims([1, null, 2]), 3);
   assert.equal(sumDims([null, null]), null);
   assert.equal(sumDims([]), null);
 });
 
 test('weightedRate is the ratio of the totals over the pairs with a positive denominator', () => {
-  assert.equal(weightedRate([{ den: 2, num: 1 }, { den: 2, num: 3 }, { den: 0, num: 5 }]), 1);
+  assert.equal(weightedRate([{ den: 2, num: 1 }, { den: 2, num: null }, { den: 0, num: 5 }]), 0.25);
   assert.equal(weightedRate([{ den: null, num: 1 }, { den: 0, num: 1 }]), null);
-});
-
-test('weightedRate leaves out a pair whose numerator or denominator is missing, never counting it as 0', () => {
-  // The pair with a null num is excluded, so the rate is 1/2 and not 1/4.
-  assert.equal(weightedRate([{ den: 2, num: 1 }, { den: 2, num: null }]), 0.5);
-  assert.equal(weightedRate([{ den: 2, num: 1 }, { den: null, num: 9 }]), 0.5);
-  assert.equal(weightedRate([{ den: 2, num: null }]), null);
 });

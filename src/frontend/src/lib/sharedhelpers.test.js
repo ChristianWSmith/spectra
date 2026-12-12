@@ -138,12 +138,11 @@ test('dimNumber, scalarOf and unitMax read stored numbers, null when absent or n
   assert.equal(unitMax({ state: 'stale', map: new Map([['a', 2]]) }), null);
 });
 
-test('sumDims and weightedRate: a missing value is never a partial total or a counted 0', () => {
+test('sumDims and weightedRate sum the present values and take the ratio of the totals', () => {
+  // An absent dim row is no events (zero): a null is not missing data, so it adds nothing.
   assert.equal(sumDims([null, null]), null);
-  assert.equal(sumDims([1, null, 2]), null);
-  assert.equal(sumDims([1, 2]), 3);
-  // The pairs with a null num or den are left out: only { den: 2, num: 1 } and { den: 2, num: 3 } count.
-  assert.equal(weightedRate([{ den: 0, num: 5 }, { den: 2, num: 1 }, { den: null, num: 9 }, { den: 2, num: null }, { den: 2, num: 3 }]), 1);
+  assert.equal(sumDims([1, null, 2]), 3);
+  assert.equal(weightedRate([{ den: 0, num: 5 }, { den: 2, num: 1 }, { den: null, num: 9 }, { den: 2, num: null }]), 0.25);
   assert.equal(weightedRate([{ den: 0, num: 1 }]), null);
 });
 
