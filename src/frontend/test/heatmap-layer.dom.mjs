@@ -246,6 +246,10 @@ writeFileSync(
 // viewstate.svelte.js: the registry the layer's per-map pan/zoom record
 // lives in (runes — compiled as a module, like chartcolors.svelte.js).
 writeFileSync(join(dir, 'radarview.js'), readFileSync('src/lib/radarview.js', 'utf8'));
+// rafcoalesce.js: the burst-coalescing seam the layer's draw effect marks
+// through — a frame's first mark paints synchronously, marks landing before
+// that frame's rAF collapse into one coalesced paint (plain ESM, no imports).
+writeFileSync(join(dir, 'rafcoalesce.js'), readFileSync('src/lib/rafcoalesce.js', 'utf8'));
 writeFileSync(
   join(dir, 'viewstate.svelte.js'),
   compileModule(readFileSync('src/lib/viewstate.svelte.js', 'utf8'), {
