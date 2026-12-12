@@ -187,7 +187,9 @@ func fingerprintOf(name string, cfg Config, zoneHash string, memo map[string]str
 		return "", fmt.Errorf("derivation %q is not registered", name)
 	}
 	h := sha256.New()
-	fmt.Fprintf(h, "derivation %s version %d\n", d.Name, d.Version)
+	if _, err := fmt.Fprintf(h, "derivation %s version %d\n", d.Name, d.Version); err != nil {
+		return "", err
+	}
 	inputs := slices.Clone(d.Inputs)
 	slices.Sort(inputs)
 	for _, in := range inputs {
@@ -195,7 +197,9 @@ func fingerprintOf(name string, cfg Config, zoneHash string, memo map[string]str
 		if err != nil {
 			return "", err
 		}
-		fmt.Fprintf(h, "input %s=%s\n", in, v)
+		if _, err := fmt.Fprintf(h, "input %s=%s\n", in, v); err != nil {
+			return "", err
+		}
 	}
 	thr := slices.Clone(d.Thresholds)
 	slices.Sort(thr)
@@ -204,7 +208,9 @@ func fingerprintOf(name string, cfg Config, zoneHash string, memo map[string]str
 		if err != nil {
 			return "", err
 		}
-		fmt.Fprintf(h, "threshold %s=%s\n", t, v)
+		if _, err := fmt.Fprintf(h, "threshold %s=%s\n", t, v); err != nil {
+			return "", err
+		}
 	}
 	ups := slices.Clone(d.Upstream)
 	slices.Sort(ups)
@@ -213,7 +219,9 @@ func fingerprintOf(name string, cfg Config, zoneHash string, memo map[string]str
 		if err != nil {
 			return "", err
 		}
-		fmt.Fprintf(h, "upstream %s=%s\n", u, fp)
+		if _, err := fmt.Fprintf(h, "upstream %s=%s\n", u, fp); err != nil {
+			return "", err
+		}
 	}
 	fp := hex.EncodeToString(h.Sum(nil))
 	memo[name] = fp

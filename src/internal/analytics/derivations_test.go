@@ -4,7 +4,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"io/fs"
+	"os"
 	"reflect"
 	"slices"
 	"strings"
@@ -15,16 +15,6 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/store"
 	"github.com/ChristianWSmith/spectra/internal/thresholds"
 )
-
-// registryNames is every registered derivation name, sorted.
-func registryNames() []string {
-	out := make([]string, 0, len(Derivations))
-	for _, d := range Derivations {
-		out = append(out, d.Name)
-	}
-	slices.Sort(out)
-	return out
-}
 
 // TestDerivationRegistryAgreesWithTableClasses holds the registry and the
 // store's table classification to each other, both ways: every analysis table
@@ -105,43 +95,51 @@ type sourceIndex struct {
 func indexSource(t *testing.T) sourceIndex {
 	t.Helper()
 	fset := token.NewFileSet()
-	pkgs, err := parser.ParseDir(fset, ".", func(fi fs.FileInfo) bool {
-		return !strings.HasSuffix(fi.Name(), "_test.go")
-	}, 0)
+	entries, err := os.ReadDir(".")
 	if err != nil {
-		t.Fatalf("parse analytics source: %v", err)
+		t.Fatalf("read analytics source dir: %v", err)
+	}
+	var files []*ast.File
+	for _, e := range entries {
+		name := e.Name()
+		if e.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(fset, name, nil, 0)
+		if err != nil {
+			t.Fatalf("parse analytics source: %v", err)
+		}
+		files = append(files, f)
 	}
 	idx := sourceIndex{nodes: map[string][]ast.Node{}, pkgs: map[string]bool{}, methods: map[string]bool{}}
-	for _, pkg := range pkgs {
-		for _, f := range pkg.Files {
-			for _, imp := range f.Imports {
-				name := strings.Trim(imp.Path.Value, `"`)
-				if imp.Name != nil {
-					name = imp.Name.Name
-				} else if i := strings.LastIndex(name, "/"); i >= 0 {
-					name = name[i+1:]
-				}
-				idx.pkgs[name] = true
+	for _, f := range files {
+		for _, imp := range f.Imports {
+			name := strings.Trim(imp.Path.Value, `"`)
+			if imp.Name != nil {
+				name = imp.Name.Name
+			} else if i := strings.LastIndex(name, "/"); i >= 0 {
+				name = name[i+1:]
 			}
-			for _, decl := range f.Decls {
-				switch d := decl.(type) {
-				case *ast.FuncDecl:
-					if d.Recv != nil {
-						idx.methods[d.Name.Name] = true
-					}
-					if d.Body != nil {
-						idx.nodes[d.Name.Name] = append(idx.nodes[d.Name.Name], d.Body)
-					}
-				case *ast.GenDecl:
-					if d.Tok != token.VAR && d.Tok != token.CONST {
-						continue
-					}
-					for _, spec := range d.Specs {
-						vs := spec.(*ast.ValueSpec)
-						for _, n := range vs.Names {
-							for _, v := range vs.Values {
-								idx.nodes[n.Name] = append(idx.nodes[n.Name], v)
-							}
+			idx.pkgs[name] = true
+		}
+		for _, decl := range f.Decls {
+			switch d := decl.(type) {
+			case *ast.FuncDecl:
+				if d.Recv != nil {
+					idx.methods[d.Name.Name] = true
+				}
+				if d.Body != nil {
+					idx.nodes[d.Name.Name] = append(idx.nodes[d.Name.Name], d.Body)
+				}
+			case *ast.GenDecl:
+				if d.Tok != token.VAR && d.Tok != token.CONST {
+					continue
+				}
+				for _, spec := range d.Specs {
+					vs := spec.(*ast.ValueSpec)
+					for _, n := range vs.Names {
+						for _, v := range vs.Values {
+							idx.nodes[n.Name] = append(idx.nodes[n.Name], v)
 						}
 					}
 				}
