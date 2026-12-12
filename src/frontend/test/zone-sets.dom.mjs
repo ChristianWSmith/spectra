@@ -935,6 +935,7 @@ await settle(12);
     );
   }
   // Drag UP hard: the map's BOTTOM edge lands at ty + oy + 900 = 175 ∈ [0, 700].
+  await rafFrame(); // let the previous gesture's frame land so this drag's first mark paints sync
   cvM.dispatchEvent(new dom.window.MouseEvent('pointerdown', { bubbles: true, cancelable: true, button: 1, clientX: 100, clientY: 100 }));
   cvM.dispatchEvent(new dom.window.MouseEvent('pointermove', { bubbles: true, clientX: 100, clientY: -20000 }));
   flushSync();
@@ -949,6 +950,7 @@ await settle(12);
     );
   }
   // Drag RIGHT hard: the map's LEFT edge lands at tx + ox = 675 ∈ [0, 900].
+  await rafFrame(); // let the previous gesture's frame land so this drag's first mark paints sync
   cvM.dispatchEvent(new dom.window.MouseEvent('pointerdown', { bubbles: true, cancelable: true, button: 1, clientX: 100, clientY: 100 }));
   cvM.dispatchEvent(new dom.window.MouseEvent('pointermove', { bubbles: true, clientX: 20000, clientY: 100 }));
   flushSync();

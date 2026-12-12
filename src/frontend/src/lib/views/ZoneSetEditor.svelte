@@ -1369,6 +1369,11 @@
     void vIndex;
     void addMode;
     void radarReady;
+    // coverBox carries the expand toggle + stage measurement into the PAINT:
+    // without it this effect never re-runs on maximize, canvasStyle (template)
+    // resizes the CSS box to the stage while drawFrame keeps painting the
+    // stale contain frame into the old backing store.
+    void coverBox;
     paint.mark();
   });
   // Unmount: drop the frame the last mark armed so a coalesced repaint never
