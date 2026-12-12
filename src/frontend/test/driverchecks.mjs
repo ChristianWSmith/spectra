@@ -897,7 +897,14 @@ export const EXPECTED = {
   // call"), +1 openUiPanel answering SHOWN (it clicks a closed panel
   // open), +1 the card voice panel's preload structure. Measured by a
   // plain run (574 executed `ok` lines, ALL PASS).
-  'replay.dom.mjs': 574,
+  // replay 574 → 576 (2026-12-11, the follow selector joins the pre-warm):
+  // +2 the follow popover's legs in section U's popoverCycle (the
+  // hidden→shown→hidden flip — its open path, since the trigger only
+  // exists under `camMode === 'follow'` — and "the open→close cycle fires
+  // NO renderer call"). The closed-side pin that asserted the panel's
+  // ABSENCE after a pick was re-pointed to `hiddenIn` (same check, same
+  // count). Measured by a plain run (576 executed `ok` lines, ALL PASS).
+  'replay.dom.mjs': 576,
   // reports 18 → 20: section G gained the
   // two EXPORTED-document order pins (the appendix sections follow the
   // match sequence with the pref, and return to the default order when
