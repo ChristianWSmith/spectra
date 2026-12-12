@@ -69,7 +69,7 @@ const (
 	// resizes the window, and whenever a saved size is missing or corrupt.
 	// Data-dense tables need room; the window never opens smaller than the
 	// minimums below.
-	defaultWindowWidth  = 1265
+	defaultWindowWidth  = 1320
 	defaultWindowHeight = 980
 
 	// minWindowWidth / minWindowHeight keep tables/panes usable; the user

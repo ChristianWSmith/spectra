@@ -786,7 +786,6 @@
     <p>
       {S.settings.spectraName} <span class="muted">v{version}</span> {S.settings.aboutTagline}
     </p>
-    <p class="muted">{S.settings.updateCheckHint}</p>
     <button class="btn" disabled={updateBusy} onclick={checkForUpdates}>
       <span class="codicon codicon-sync" aria-hidden="true"></span>
       {updateBusy ? S.settings.checking : S.settings.checkForUpdates}
@@ -997,9 +996,6 @@
     <p class="muted">
       {S.settings.soundEffectsNote}
     </p>
-    <p class="muted">
-      {S.settings.voiceDecodeNote}
-    </p>
   </section>
 
   <!-- Two sparse panels side by side: the import folders (the replay and Library read them) and the data locations. -->
@@ -1095,7 +1091,7 @@
             </span>
           </dd>
         </div>
-        <div>
+        <div class="fact-wide">
           <dt>{S.settings.factParserVersion}</dt>
           <dd class="mono">{info.parserVersion}</dd>
         </div>
@@ -1378,7 +1374,6 @@
       rows={10}
       expandable={false}
     />
-    <span class="muted">{S.settings.overridesNote}</span>
   </section>
 
   <ConfirmDialog bind:this={confirmDlg} />

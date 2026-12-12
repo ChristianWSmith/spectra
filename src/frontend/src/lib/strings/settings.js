@@ -29,8 +29,6 @@ export const settings = {
   mapNoteLine: 'Note: {note}',
   spectraName: 'Spectra',
   aboutTagline: '— an offline CS2 demo viewer and match analysis toolkit.',
-  updateCheckHint:
-    'Checks GitHub Releases for a newer version and offers to install it when one exists.',
   checking: 'Checking…',
   checkForUpdates: 'Check for Updates…',
 
@@ -101,7 +99,6 @@ export const settings = {
   appearHintSystemOff: 'Animations — new content fades in as it appears. Your system has motion turned off.',
   overridesHint: 'Custom CSS — layered on the base theme and UI scale.',
   overridesAria: 'CSS overrides',
-  overridesNote: 'Clicking a button again replaces its rule. Edits apply as you type.',
   overridesReset: 'Reset overrides',
 
   // Plugins panel
@@ -186,7 +183,5 @@ export const settings = {
   volFootstepsAria: 'Footsteps volume',
   soundEffectsNote:
     'Sound effects are read from your local CS2 install (see CS2 data\n      below); the replay plays gun, utility, C4, announcer and footstep\n      sounds when they are available.',
-  voiceDecodeNote:
-    'Voice is decoded as the replay plays and streamed in small pieces — no\n      extra disk space, always in sync with the replay.',
 
 };

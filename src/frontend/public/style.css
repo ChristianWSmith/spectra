@@ -1692,7 +1692,7 @@ mark {
    block below.
    The cap is 170px (260px until 2026-11-15, library-fit): a capped column
    is one of the width floors that put these tables past the content
-   budget at the default 1265px window; both library tables now sit in
+   budget at the then-default 1265px window; both library tables now sit in
    .table-scroll, so the overflow scrolls inside the box (owner: "it trails
    off the right edge", 2026-11-15; wrapper, R6, 2026-11-29). The full
    path still rides the title tooltip. */
@@ -1774,9 +1774,9 @@ mark {
 
 /* Width-fit trim, BOTH library tables — the `lib-table` class on each
    <table> (Library.svelte): both tables sit in .table-scroll (R6, 2026-11-29),
-   so a table wider than the content budget (~1141px at the default 1265px
-   window) scrolls inside its box; without the trim it would still need
-   horizontal scroll at the default window (owner, 2026-11-15).
+   so a table wider than the content budget (~1141px at the then-default
+   1265px window) scrolls inside its box; without the trim it would still
+   need horizontal scroll at that default window (owner, 2026-11-15).
    The shared .data-table cells pad 10px inline; 6px per side across the
    column count, together with the 170px demo-name cap above, brings the
    match list and the import-dir list back inside the budget. Vertical
