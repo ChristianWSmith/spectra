@@ -150,6 +150,9 @@ type EventRow struct {
 	// AttackerInAir mirrors events.attacker_inair — the payload-only
 	// kill flag (see models.Event.AttackerInAir).
 	AttackerInAir bool `json:"attackerInAir"`
+	// PostMatch mirrors events.post_match: the row fell in the post-match
+	// tail. The analytics pass drops such rows at load (loadLiveEvents).
+	PostMatch bool `json:"postMatch"`
 }
 
 // EventDetail is one event with its JSON payloads (detail pane).
@@ -194,6 +197,7 @@ func EventFromRow(r EventRow) Event {
 		Distance:      r.Distance, Hitgroup: r.Hitgroup, Dmg: r.Dmg, Site: r.Site,
 		PosX: r.PosX, PosY: r.PosY, PosZ: r.PosZ,
 		AttackerPosX: r.AttackerPosX, AttackerPosY: r.AttackerPosY, AttackerPosZ: r.AttackerPosZ,
+		PostMatch: r.PostMatch,
 	}
 }
 

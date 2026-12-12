@@ -34,7 +34,13 @@ import (
 //
 // RuleVersion is bumped only when an analysis RULE's output changes
 // (a threshold save bumps it too, through SetConfig; so does an
-// equipment-price change): 2 → 3 when utility pairing moved to the
+// equipment-price change): 3 → 4 on the kill-credit rule: the kill /
+// team-kill / death / assist credit is ONE stored fact (kill_credit,
+// analytics.KillCredit), assists now credit only on a counting kill (never
+// on a world, self or team kill, nor an assister on the victim's side), and
+// the post-match tail (events.post_match = 1) is dropped at load, so stored
+// player_round_stats KAST and the kill/assist/death folds computed under v3
+// are behind. 2 → 3 when utility pairing moved to the
 // projectile link (analytics.Utility — utility_events.throw_tick is the
 // linked throw's tick, the tick heuristic only for entity-less grenades),
 // so stored utility rows computed under v2 are behind. 1 → 2 on
@@ -51,7 +57,7 @@ import (
 var DefaultConfig = models.AnalysisConfig{
 	TradeWindowS:     models.DefaultTradeWindowS,
 	TradeOppDistance: models.DefaultTradeOppDistance,
-	RuleVersion:      3,
+	RuleVersion:      4,
 }
 
 // Per-table column lists (G1): each const is the row WITHOUT the
@@ -69,6 +75,9 @@ const (
 	playerRoundCols = `round, steam_id, name, traded, kast, money_start, equip, spent, rule_version, side`
 
 	killTagCols = `seq, tick, round, kind, a_steam, a_name, b_steam, b_name, distance, won_by`
+
+	// killCreditCols: the kill_credit row without match_id (seq = events.seq).
+	killCreditCols = `seq, counts_as_kill, team_kill, counts_as_death, is_leaver_self_kill, assist_kind`
 
 	utilityCols = `seq, tick, throw_tick, round, thrower, thrower_name, kind, throw_x, throw_y, det_x, det_y,
 		damage, flash_ms, affected, site, trajectory_ref`
@@ -286,6 +295,24 @@ func (s *Store) ReplaceKillTags(matchID int64, rows []models.KillTag) error {
 			if _, err := stmt.Exec(
 				matchID, i, r.Tick, r.Round, scrub(r.Kind), scrub(r.ASteam), scrub(r.AName),
 				scrub(r.BSteam), scrub(r.BName), r.Distance, scrub(r.WonBy),
+			); err != nil {
+				return fmt.Errorf("%s: %w", op, err)
+			}
+			return nil
+		})
+}
+
+// ReplaceKillCredit swaps a match's kill_credit rows in one transaction. The
+// seq is the kill event's events.seq (the key readers join on), NOT the slice
+// index, and the rows are the one-per-live-kill output of analytics.KillCredit.
+func (s *Store) ReplaceKillCredit(matchID int64, rows []models.KillCredit) error {
+	const op = "couldn't save the kill credit"
+	return s.replaceMatchRows(op, "kill_credit", "match_id, "+killCreditCols, matchID, len(rows),
+		func(stmt *sql.Stmt, i int) error {
+			r := rows[i]
+			if _, err := stmt.Exec(
+				matchID, r.Seq, b2i(r.CountsAsKill), b2i(r.TeamKill), b2i(r.CountsAsDeath),
+				b2i(r.IsLeaverSelfKill), scrub(r.AssistKind),
 			); err != nil {
 				return fmt.Errorf("%s: %w", op, err)
 			}

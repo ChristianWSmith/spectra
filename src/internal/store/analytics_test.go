@@ -19,7 +19,7 @@ import (
 func TestAnalyticsTablesFreshOpen(t *testing.T) {
 	s, path := openFileStore(t)
 	analyticsTables := []string{
-		"round_classifications", "round_side_classes", "player_round_stats", "kill_tags",
+		"round_classifications", "round_side_classes", "player_round_stats", "kill_tags", "kill_credit",
 		"utility_events", "match_trade_opps", "match_trade_forced_opps", "player_career", "saved_filters",
 		"analysis_config",
 	}
@@ -69,9 +69,10 @@ func TestConfigSeedAndSet(t *testing.T) {
 		t.Fatalf("GetConfig: %v", err)
 	}
 	// The seed version (store.DefaultConfig.RuleVersion): 1 → 2 with the
-	// enemy-damage folds (2026-11-18), 2 → 3 with the projectile-link utility pairing.
-	if c.TradeWindowS != 5.0 || c.RuleVersion != 3 {
-		t.Errorf("seeded config = %+v, want defaults 5/v3", c)
+	// enemy-damage folds (2026-11-18), 2 → 3 with the projectile-link utility pairing,
+	// 3 → 4 with the kill-credit rule (kill_credit).
+	if c.TradeWindowS != 5.0 || c.RuleVersion != 4 {
+		t.Errorf("seeded config = %+v, want defaults 5/v4", c)
 	}
 	if c.TradeOppDistance != 1000 {
 		t.Errorf("seeded tradeOppDistance = %d, want the 1000u default", c.TradeOppDistance)
@@ -84,12 +85,12 @@ func TestConfigSeedAndSet(t *testing.T) {
 	// change from the defaults, so the version must move with them (the
 	// SetConfig guard: a value change arrives bumped).
 	saved, loadouts, err := s.SetConfig(models.AnalysisConfig{
-		TradeWindowS: 3.5, TradeOppDistance: 350, RuleVersion: 4,
+		TradeWindowS: 3.5, TradeOppDistance: 350, RuleVersion: 5,
 	}, models.DefaultBuyLoadouts())
 	if err != nil {
 		t.Fatalf("SetConfig: %v", err)
 	}
-	if saved.TradeWindowS != 3.5 || saved.RuleVersion != 4 {
+	if saved.TradeWindowS != 3.5 || saved.RuleVersion != 5 {
 		t.Errorf("saved = %+v", saved)
 	}
 	// The loadout definitions ride the same call: defaults round-trip.

@@ -49,12 +49,12 @@ CREATE TABLE IF NOT EXISTS matches (
 	enc_messages INTEGER NOT NULL DEFAULT 0,
 	-- Analytics provenance: the analysis_config.rule_version the match's
 	-- derived rows (round_classifications / player_round_stats /
-	-- kill_tags / utility_events + player_stats.trade_kills) were last
+	-- kill_tags / kill_credit / utility_events + player_stats.trade_kills) were last
 	-- computed under. Written ONLY at the end of a successful
 	-- analytics.Compute (store.SetMatchRuleVersion — the one writer);
-	-- 0 = never analyzed / unknown (rule_version starts at 1 — 3 now, after
-	-- the 2026-11-18 enemy-damage and projectile-link utility bumps of
-	-- store.DefaultConfig — so 0 is
+	-- 0 = never analyzed / unknown (rule_version starts at 1 — 4 now, after
+	-- the 2026-11-18 enemy-damage and projectile-link utility bumps and the
+	-- kill-credit bump of store.DefaultConfig — so 0 is
 	-- never a real version). The behind read (store.MatchListFilter.Behind)
 	-- compares it against the live rule version. SaveExtracted never
 	-- touches it (matchOwnedElsewhere): a reprocess keeps its old stamp
@@ -817,6 +817,22 @@ CREATE TABLE IF NOT EXISTS kill_tags (
 CREATE INDEX IF NOT EXISTS idx_kill_tags_match_kind ON kill_tags(match_id, kind);
 CREATE INDEX IF NOT EXISTS idx_kill_tags_player ON kill_tags(match_id, a_steam);
 
+-- Kill credit: one row per LIVE kill event, keyed by events.seq (post-match
+-- kills have no row). THE stored kill / team-kill / death / assist credit
+-- rule (analytics.KillCredit, written by ReplaceKillCredit). Facts are not
+-- copied: readers join events ON (match_id, seq). assist_kind is 'plain' or
+-- 'flash' for a credited assist on a counting kill, '' otherwise.
+CREATE TABLE IF NOT EXISTS kill_credit (
+	match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+	seq INTEGER NOT NULL,
+	counts_as_kill INTEGER NOT NULL,
+	team_kill INTEGER NOT NULL,
+	counts_as_death INTEGER NOT NULL,
+	is_leaver_self_kill INTEGER NOT NULL,
+	assist_kind TEXT NOT NULL,
+	PRIMARY KEY (match_id, seq)
+);
+
 -- Utility rows: one row per grenade DETONATION paired with its throw.
 -- Throw-side facts are throw-based (throw_tick + throw_x/throw_y — 0/NULL
 -- when no throw paired, never an interpolated throw time); det_x/det_y
@@ -938,7 +954,7 @@ CREATE TABLE IF NOT EXISTS analysis_config (
 	id INTEGER PRIMARY KEY CHECK (id = 1),
 	trade_window_s REAL NOT NULL DEFAULT 5.0,
 	trade_opp_distance INTEGER NOT NULL DEFAULT 1000,
-	rule_version INTEGER NOT NULL DEFAULT 3
+	rule_version INTEGER NOT NULL DEFAULT 4
 );
 
 -- Buy loadout definitions (owner brief 2026-12-06): the FOUR one-player

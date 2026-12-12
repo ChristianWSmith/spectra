@@ -44,6 +44,9 @@ var tableClasses = map[string]tableClass{
 	// write them (see analytics compute.go).
 	"kill_tags": {Kind: kindAnalysis, Readable: true, RuleAxis: true,
 		RuleFields: []string{ruleTradeWindow, ruleTradeDistance}, Producers: []string{"KillTags", "TradeOpps"}},
+	// The one stored kill / team-kill / death / assist credit rule (one row per
+	// live kill event; analytics.KillCredit). Rule-versioned analysis output.
+	"kill_credit": {Kind: kindAnalysis, Readable: true, RuleAxis: true, Producers: []string{"KillCredit"}},
 	"player_stats": {Kind: kindFact, Readable: true, RuleAxis: true,
 		RuleFields: []string{ruleTradeWindow, ruleTradeDistance}, Producers: []string{"TradeOpps"}},
 	"player_round_stats": {Kind: kindAnalysis, Readable: true, RuleAxis: true,

@@ -192,6 +192,26 @@ type KillTag struct {
 	VictimZone string `json:"victimZone"`
 }
 
+// Assist kinds of a KillCredit row: plain = a credited assist (the
+// external-scoreboard convention), flash = a flash assist, "" = no credit.
+const (
+	AssistPlain = "plain"
+	AssistFlash = "flash"
+)
+
+// KillCredit is one kill_credit row: the credit flags of ONE live kill event,
+// keyed by the event's seq. Facts (round, tick, attacker, victim, assister)
+// are not duplicated: readers join events on (match_id, seq). Post-match
+// kills have no row.
+type KillCredit struct {
+	Seq              int    `json:"seq"`
+	CountsAsKill     bool   `json:"countsAsKill"`
+	TeamKill         bool   `json:"teamKill"`
+	CountsAsDeath    bool   `json:"countsAsDeath"`
+	IsLeaverSelfKill bool   `json:"isLeaverSelfKill"`
+	AssistKind       string `json:"assistKind"` // AssistPlain | AssistFlash | ""
+}
+
 // UtilityEvent is one utility_events row: a grenade throw paired with its
 // nearest same-thrower/same-kind detonation. Tick is always the
 // DETONATION tick (a detonation is what emits a row); ThrowTick is the
