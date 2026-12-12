@@ -245,6 +245,10 @@
     remember(k, { view: { ...pz } });
   });
   let radarImg = $state.raw(null);
+  // The current layer's radar image failed to decode: the pack read settled but
+  // its image did not, so the grid IS this map's frame (radarReady below must
+  // not wait for an image that will never land).
+  let imgFailed = $state(false);
   let canvas = $state();
   let stage = $state();
   let stageSize = $state({ w: 0, h: 0 });
@@ -315,12 +319,26 @@
     }
   });
   // The radar fills the stage at its own aspect: the largest size that fits the stage's box.
+  // Aspect-FIT and centred (align-items: center on .zs-stage): a square source in a wide box
+  // leaves side bands rather than cropping or distorting — whether it should cover-crop instead
+  // is the owner's open geometry question, deliberately not implemented here.
   let canvasStyle = $derived.by(() => {
     const { w, h } = stageSize;
     if (!w || !h) return '';
     const s = Math.min(w / view.width, h / view.height);
     return `width:${Math.floor(view.width * s)}px;height:${Math.floor(view.height * s)}px`;
   });
+  // The CURRENT map's radar state has settled: the pack read finished (packTried) and the
+  // layer's image either decoded (radarImg) or will never exist for this view (!view.file —
+  // no pack, no image file: the grid is its own frame) or failed (imgFailed). Until it is
+  // ready the draw effect keeps the LAST COHERENT FRAME on the canvas — a map-changing
+  // openSet nulls pack synchronously, and repainting the dark fallback grid for the
+  // pack/image load is the flash seen when switching between sets of different maps. The
+  // pointer handlers take the same gate: a click mid-flight would map through a view whose
+  // pixels are not on screen yet. Deliberately NOT stale-while-revalidate of the pack —
+  // the old pack's toWorld would write vertices in the wrong coordinates (in-code note
+  // above, packTried).
+  let radarReady = $derived(packTried && (radarImg !== null || !view.file || imgFailed));
 
   // Floors: the map's learned floor document, read FRESH for every drawn zone —
   // deliberately NOT cached across draws (the zones audit's floor-document finding,
@@ -431,10 +449,12 @@
     const base = pack ? pack.base : '';
     if (!pack || !file) {
       radarImg = null;
+      imgFailed = false;
       return;
     }
     const img = new Image();
     let live = true;
+    imgFailed = false; // a new attempt: the previous failure does not vouch for this one
     img.src = `${base}/${file}`;
     img
       .decode()
@@ -442,7 +462,12 @@
         if (live) radarImg = img;
       })
       .catch(() => {
-        if (live) radarImg = null;
+        // A failed decode un-gates the draw (radarReady): the grid is this map's
+        // frame, and freezing on the previous map's pixels would be the worse bug.
+        if (live) {
+          radarImg = null;
+          imgFailed = true;
+        }
       });
     return () => {
       live = false;
@@ -990,6 +1015,10 @@
     // The primary button only: a middle click is a pan gesture (button 1,
     // handled in onCanvasDown), never a corner placement.
     if (e.button) return;
+    // While the current map's radar state is in flight the pixels on screen are
+    // the LAST map's (or the pre-load frame): no placement through them
+    // (radarReady above — the same gate the draw takes).
+    if (!radarReady) return;
     if (!addMode) return;
     const p = toWorldPoint(e);
     const last = draft[draft.length - 1];
@@ -1005,6 +1034,9 @@
   }
 
   function onCanvasDown(e) {
+    // No pick, no drag and no pan start while the current map's radar state is
+    // in flight — the same radarReady gate as the draw and onCanvasClick.
+    if (!radarReady) return;
     // Middle button = pan, in EVERY state (the owner's ruling: pan and zoom
     // both stay available while drawing — the middle button never conflicted
     // with left-click drawing). It claims nothing else: no vertex, no pick,
@@ -1129,6 +1161,10 @@
   });
 
   // Draw the radar (or the grid), every zone's outline and label, and the draft.
+  // Set once a draw has completed on this canvas: it arms the radarReady gate below,
+  // so the FIRST load still draws empty → grid → radar while a later map switch
+  // freezes its last coherent frame instead of flashing the fallback grid.
+  let paintedOnce = false;
   $effect(() => {
     const c = canvas;
     const v = view;
@@ -1142,6 +1178,10 @@
     const vi = vIndex;
     const adding = addMode;
     if (!c) return;
+    // Freeze: the current map's radar state is in flight and this canvas already
+    // holds a coherent frame. Return BEFORE touching ctx — setting c.width alone
+    // clears the backing store, which is the flash this gate exists for.
+    if (!radarReady && paintedOnce) return;
     c.width = v.width;
     c.height = v.height;
     const ctx = c.getContext('2d');
@@ -1225,6 +1265,9 @@
         ctx.fill();
       });
     }
+    // A completed draw: from here on the radarReady gate may freeze THIS frame
+    // while a later map's radar state loads (radarReady above).
+    paintedOnce = true;
   });
 
   // --- Keyboard and lifecycle ---------------------------------------------------
@@ -1362,7 +1405,7 @@
               <div class="bld-filter-group" role="group" aria-label={S.zoneEditor.originGroup}>
                 <span class="filt-lab">{S.zoneEditor.originGroup}</span>
                 <label class="filt-check"><input type="checkbox" checked={origins.extracted} onchange={() => pickOrigin('extracted')} /> {S.zoneEditor.originExtracted}</label>
-                <label class="filt-check"><input type="checkbox" checked={origins.user} onchange={() => pickOrigin('user')} /> {S.zoneEditor.originUser}</label>
+                <label class="filt-check"><input type="checkbox" checked={origins.user} onchange={() => pickOrigin('user')} /> {S.zoneEditor.originCustom}</label>
                 <label class="filt-check"><input type="checkbox" checked={origins.plugin} onchange={() => pickOrigin('plugin')} /> {S.zoneEditor.originPlugin}</label>
               </div>
               <div class="bld-filter-group" role="group" aria-label={S.zoneEditor.mapLabel}>
@@ -1404,7 +1447,7 @@
                         <span class="bld-row-sub">
                           {#if s.active}<Chip tone="accent" title={S.zoneEditor.chipInUseTitle}>{S.zoneEditor.chipInUse}</Chip>{/if}
                           {#if s.edited}<Chip title={S.zoneEditor.chipEditedTitle}>{S.zoneEditor.chipEdited}</Chip>{/if}
-                          <Chip>{s.origin === 'user' ? S.zoneEditor.chipYours : s.origin === 'plugin' ? S.zoneEditor.originPlugin : S.zoneEditor.originExtracted}</Chip>
+                          <Chip>{s.origin === 'user' ? S.zoneEditor.chipCustom : s.origin === 'plugin' ? S.zoneEditor.chipPlugin : S.zoneEditor.chipExtracted}</Chip>
                         </span>
                       </span>
                     </span>
@@ -1428,7 +1471,7 @@
               {#if readOnly}
                 <Chip tone="accent" title={S.zoneEditor.readOnlyNote}>{S.common.chipReadOnly}</Chip>
               {:else if !isNew}
-                <Chip tone="accent">{isUser ? S.zoneEditor.chipYours : S.zoneEditor.originExtracted}</Chip>
+                <Chip tone="accent">{isUser ? S.zoneEditor.chipCustom : S.zoneEditor.chipExtracted}</Chip>
               {/if}
               {#if inUse}<Chip tone="accent" title={S.zoneEditor.chipInUseTitle}>{S.zoneEditor.chipInUse}</Chip>{/if}
               {#if loaded.edited}<Chip title={S.zoneEditor.chipEditedTitle}>{S.zoneEditor.chipEdited}</Chip>{/if}
@@ -1446,19 +1489,19 @@
             </div>
           </div>
           <div class="zs-head-fields">
-            <label class="zs-field zs-grow">
-              <span class="muted">{S.zoneEditor.nameFieldLabel}</span>
-              <input class="input" type="text" bind:value={name} readonly={nameLocked} placeholder={S.zoneEditor.nameFieldPlaceholder} />
-            </label>
+            <div class="zs-field zs-grow">
+              <label class="field-label" for="zs-name">{S.zoneEditor.nameFieldLabel}</label>
+              <input id="zs-name" class="input" type="text" bind:value={name} readonly={nameLocked} placeholder={S.zoneEditor.nameFieldPlaceholder} />
+            </div>
             <!-- One select element at one width in every state: a read-only map is the disabled select with its own map. -->
-            <label class="zs-field zs-map-field">
-              <span class="muted">{S.zoneEditor.mapLabel}</span>
-              <select class="input zs-map-ctl" value={loaded.map} disabled={!mapEditable} onchange={(e) => changeMap(e.currentTarget.value)}>
+            <div class="zs-field zs-map-field">
+              <label class="field-label" for="zs-map">{S.zoneEditor.mapLabel}</label>
+              <select id="zs-map" class="input zs-map-ctl" value={loaded.map} disabled={!mapEditable} onchange={(e) => changeMap(e.currentTarget.value)}>
                 {#each mapEditable ? mapOptions : [loaded.map] as m (m)}
                   <option value={m}>{m}</option>
                 {/each}
               </select>
-            </label>
+            </div>
           </div>
           {#if readOnly}
             <p class="muted">{S.zoneEditor.readOnlyNote}</p>
@@ -1525,24 +1568,27 @@
                 {/if}
               </div>
 
-              <label class="zs-field">
-                <span class="muted">{S.zoneEditor.fieldLabel}</span>
+              <div class="zs-field">
+                <label class="field-label" for="zs-zone-label">{S.zoneEditor.fieldLabel}</label>
                 <input
+                  id="zs-zone-label"
+                  class="input"
                   type="text"
                   disabled={readOnly || !cur}
                   value={cur ? cur.label : ''}
                   oninput={(e) => cur && (cur.label = e.currentTarget.value)}
                   placeholder={S.zoneEditor.labelPlaceholder}
                 />
-              </label>
+              </div>
 
               <section class="zs-height">
                 <!-- Bottom and Top side by side: one row of two bound fields. -->
                 <div class="zs-bounds">
                   {#each BOUND_ROWS as [which, label] (which)}
                     <div class="zs-bound">
-                      <span class="zs-bound-name muted">{label}</span>
+                      <label class="zs-bound-name field-label" for="zs-bound-{which}">{label}</label>
                       <input
+                        id="zs-bound-{which}"
                         class="input zs-bound-input"
                         type="number"
                         step="any"
@@ -1678,14 +1724,16 @@
     flex: 1 1 auto;
     min-height: 0;
   }
-  /* The radar takes the body's width and height; the canvas is sized to it (ResizeObserver). */
+  /* The radar takes the body's width and height; the canvas is sized to it (ResizeObserver)
+     and centred in the stage: a square source leaves its leftover space split evenly top and
+     bottom (align-items: center), never pooled below the radar. */
   .zs-stage {
     flex: 1 1 0;
     min-width: 0;
     min-height: 260px;
     position: relative;
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     justify-content: center;
   }
   .zs-canvas {

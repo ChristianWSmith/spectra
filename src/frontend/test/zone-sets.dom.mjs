@@ -712,6 +712,34 @@ unmounted();
 
 // --- M. the editor card's expand toggle ----------------------------------------------------
 console.log('M. the editor card owns the expand toggle');
+// The expand growth chain's re-measure leg: jsdom has no ResizeObserver and no
+// layout, so a shim delivers size changes and a stubbed stage box stands in for
+// the layout the expanded card gives the stage. The pin reads canvasStyle back
+// off the canvas before and after the expand: expand → stage box → observer →
+// canvasStyle must GROW the radar, not leave it at its old square.
+const roShim = [];
+class StageRO {
+  constructor(cb) {
+    this.cb = cb;
+    this.observed = [];
+    roShim.push(this);
+  }
+  observe(el) {
+    this.observed.push(el);
+  }
+  unobserve(el) {
+    this.observed = this.observed.filter((e) => e !== el);
+  }
+  disconnect() {
+    this.observed = [];
+  }
+}
+const realRO = globalThis.ResizeObserver;
+globalThis.ResizeObserver = StageRO;
+const fireRO = () => {
+  for (const inst of [...roShim]) inst.cb([], inst);
+  flushSync();
+};
 fixtures();
 await mounted();
 click(rowNamed('Dust Ext'));
@@ -723,6 +751,22 @@ check(
   'the collapsed toggle is labelled Expand',
   !!expandTg && expandTg.getAttribute('aria-expanded') === 'false' && expandTg.getAttribute('aria-label') === S.common.expandEditor,
 );
+// --- the radar's growth on expand (the stage-observer leg of the chain) ---
+const stageEl = q('.zs-stage');
+let stageBox = { w: 300, h: 300 };
+stageEl.getBoundingClientRect = () => ({ x: 0, y: 0, left: 0, top: 0, width: stageBox.w, height: stageBox.h, right: stageBox.w, bottom: stageBox.h });
+check(
+  'the stage sits on the resize observer (the growth chain re-measures it)',
+  roShim.some((inst) => inst.observed.includes(stageEl)),
+);
+fireRO();
+const canvasPx = () => {
+  // jsdom serializes cssText with a space after the colon ("width: 300px; …").
+  const m = /width:\s*(\d+)\s*px/.exec(q('canvas.zs-canvas').getAttribute('style') || '');
+  return m ? Number(m[1]) : 0;
+};
+const beforePx = canvasPx();
+check('the radar sizes itself to the stage box', beforePx === 300, `w=${beforePx}`);
 click(expandTg);
 await settle(2);
 check('the toggle expands the whole editor card', !!card?.classList.contains('editor-expanded'));
@@ -730,10 +774,27 @@ check(
   'the expanded toggle is labelled Collapse',
   !!expandTg && expandTg.getAttribute('aria-expanded') === 'true' && expandTg.getAttribute('aria-label') === S.common.collapseEditor,
 );
+// The expanded card hands the stage a bigger box; the observer leg delivers it
+// and canvasStyle recomputes — THE growth pin (a stage the expand never grows
+// leaves the radar at its old square).
+stageBox = { w: 900, h: 700 };
+fireRO();
+const afterPx = canvasPx();
+check(
+  'the radar grows with the expanded stage (canvasStyle recomputes to the larger box)',
+  afterPx > beforePx,
+  `w ${beforePx} -> ${afterPx}`,
+);
+// The stage centres the radar: a square source's leftover space splits evenly
+// instead of pooling below it (read off the source the way section O reads the
+// separator rule — jsdom has no layout to observe it in).
+const stageCss = (/\.zs-stage \{([^}]*)\}/.exec(readFileSync(resolve('src/lib/views/ZoneSetEditor.svelte'), 'utf8')) || [,''])[1];
+check('the stage centres the radar vertically (align-items: center)', /align-items:\s*center/.test(stageCss), stageCss.trim());
 card?.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
 await settle(2);
 check('Escape collapses the expanded editor card', !card?.classList.contains('editor-expanded'));
 unmounted();
+globalThis.ResizeObserver = realRO;
 
 // --- N. the layer band filters the list and the radar --------------------------
 console.log('N. the layer band filters the zones list and the drawn radar');
@@ -2798,6 +2859,26 @@ console.log('AY. no no-radar flash while the pack read is in flight');
     return realFetch(url);
   };
   const noRadar = () => qa('.bld-editor p.muted').some((p) => p.textContent.trim() === S.zoneEditor.noRadar);
+  // The freeze spy: every draw clears the backing store first, so clearRect counts
+  // redraws. The last coherent frame must stay on the canvas while the new map's
+  // pack read is in flight, with exactly one redraw after it settles.
+  const prevGetContext = dom.window.HTMLCanvasElement.prototype.getContext;
+  let clears = 0;
+  dom.window.HTMLCanvasElement.prototype.getContext = () =>
+    new Proxy(
+      {},
+      {
+        get: (t, k) =>
+          k in t
+            ? t[k]
+            : k === 'measureText'
+              ? () => ({ width: 0 })
+              : (...a) => {
+                  if (k === 'clearRect') clears++;
+                },
+        set: (t, k, v) => ((t[k] = v), true),
+      },
+    );
 
   fixtures();
   services.invalidate();
@@ -2808,12 +2889,18 @@ console.log('AY. no no-radar flash while the pack read is in flight');
     readsAtMount >= 1 && !noRadar(),
     `reads=${readsAtMount} note=${noRadar()}`,
   );
+  const clearsAtFlight = clears; // the entry frame is painted; everything after it is gated
   click(rowNamed('Dust Ext')); // de_dust2: a map-changing click
   await settle(6);
   check(
     'the map-changing click lands on the new set with NO no-radar note while its read is in flight',
     q('.zs-head-fields input')?.value === 'Dust Ext' && !noRadar() && metaReads > readsAtMount,
     `head=${q('.zs-head-fields input')?.value} reads=${readsAtMount}->${metaReads} note=${noRadar()}`,
+  );
+  check(
+    'the map-changing click draws NOTHING while the read is in flight (the last coherent frame stays)',
+    clears === clearsAtFlight,
+    `clears ${clearsAtFlight} -> ${clears}`,
   );
   // Drain the held reads: loadMapPack tries two sources in sequence, so each round
   // releases the current pair and the next pair appears; after the last one the
@@ -2828,7 +2915,13 @@ console.log('AY. no no-radar flash while the pack read is in flight');
     noRadar(),
     JSON.stringify(qa('.bld-editor p.muted').map((p) => p.textContent.trim())),
   );
+  check(
+    'exactly one redraw lands after the read settles (the frozen frame is replaced once)',
+    clears === clearsAtFlight + 1,
+    `clears ${clearsAtFlight} -> ${clears}`,
+  );
   globalThis.fetch = realFetch;
+  dom.window.HTMLCanvasElement.prototype.getContext = prevGetContext;
   unmounted();
 }
 
