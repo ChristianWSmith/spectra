@@ -54,6 +54,7 @@ func matchRoundStoreWith(t *testing.T, extra string) *store.Store {
 	if _, err := db.Exec(roundGridSQL + matchRoundExtraSQL + extra); err != nil {
 		t.Fatalf("load match round fixture: %v", err)
 	}
+	seedKillCreditAll(t, db)
 	return st
 }
 

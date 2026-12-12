@@ -425,6 +425,11 @@ func TestSaveExtractedRoundtrip(t *testing.T) {
 		t.Errorf("bob row mismatch: %+v", bob)
 	}
 
+	// A round's kill count reads kill_credit (the analyze pass's rule), so the
+	// two kill events (seq 0 and seq 2) carry the credit a real analysis stores.
+	insertKillCredit(t, s, id, 0, 1, 0, 1, 0, "")
+	insertKillCredit(t, s, id, 2, 1, 0, 1, 0, "")
+
 	rounds, err := s.GetRounds(id)
 	if err != nil {
 		t.Fatalf("GetRounds: %v", err)

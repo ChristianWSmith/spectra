@@ -16,6 +16,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ChristianWSmith/spectra/internal/analytics"
 	"github.com/ChristianWSmith/spectra/internal/metrics"
 	"github.com/ChristianWSmith/spectra/internal/metrics/eagertest"
 	"github.com/ChristianWSmith/spectra/internal/models"
@@ -41,8 +42,71 @@ func openSeededLibrary(t *testing.T) *store.Store {
 	if err := metrics.LoadSeed(db); err != nil {
 		t.Fatalf("metrics.LoadSeed: %v", err)
 	}
+	seedLibraryKillCredit(t, st, db)
 	_ = db.Close()
 	return st
+}
+
+// seedLibraryKillCredit writes kill_credit for every seeded match with kill
+// events, the way the analyze pass does: analytics.KillCredit over the match's
+// live events and round sides. The seed inserts events by raw SQL, so without
+// this the kill, death and assist reads see no credit at all.
+func seedLibraryKillCredit(t *testing.T, st *store.Store, db *sql.DB) {
+	t.Helper()
+	rows, err := db.Query(`SELECT DISTINCT match_id FROM events WHERE kind = 'kill' ORDER BY match_id`)
+	if err != nil {
+		t.Fatalf("kill_credit matches: %v", err)
+	}
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			t.Fatalf("kill_credit scan match: %v", err)
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Close(); err != nil {
+		t.Fatalf("kill_credit close matches: %v", err)
+	}
+	for _, id := range ids {
+		erows, err := db.Query(`SELECT seq, tick, round, kind, attacker, victim, assister, weapon, headshot, assisted_flash
+			FROM events WHERE match_id = ? AND post_match = 0 ORDER BY seq`, id)
+		if err != nil {
+			t.Fatalf("kill_credit events: %v", err)
+		}
+		var evs []models.Event
+		for erows.Next() {
+			var e models.Event
+			var headshot, flash int
+			if err := erows.Scan(&e.Seq, &e.Tick, &e.Round, &e.Kind, &e.Attacker, &e.Victim, &e.Assister,
+				&e.Weapon, &headshot, &flash); err != nil {
+				t.Fatalf("kill_credit scan event: %v", err)
+			}
+			e.Headshot, e.AssistedFlash = headshot != 0, flash != 0
+			evs = append(evs, e)
+		}
+		if err := erows.Close(); err != nil {
+			t.Fatalf("kill_credit close events: %v", err)
+		}
+		sides, err := st.GetRoundPlayerSides(id)
+		if err != nil {
+			t.Fatalf("kill_credit sides: %v", err)
+		}
+		if err := st.ReplaceKillCredit(id, analytics.KillCredit(evs, sides)); err != nil {
+			t.Fatalf("kill_credit replace: %v", err)
+		}
+	}
+	// The analyze stage also stamps each analyzed match's rule version; the
+	// freshness reads (metric() over match values) need that stamp.
+	cfg, err := st.GetConfig()
+	if err != nil {
+		t.Fatalf("GetConfig: %v", err)
+	}
+	for _, id := range ids {
+		if err := st.SetMatchRuleVersion(id, cfg.RuleVersion); err != nil {
+			t.Fatalf("SetMatchRuleVersion: %v", err)
+		}
+	}
 }
 
 // TestBuiltinMetricsPreview: the one-hundred-four schema-seeded builtins
