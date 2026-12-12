@@ -22,7 +22,11 @@
 //   * kd is the RATIO (kills ÷ max(deaths, 1)) split at 1.0, not the
 //     heatmap's signed kills − deaths split at 0 — the ratified divergence;
 //   * a stored NULL paints nothing (the label's dash has a canvas twin),
-//     while a real 0 takes the ramp's worst end.
+//     while a real 0 takes the ramp's worst end;
+//   * every fill runs at HALF opacity (owner, 2026-12-11): zoneramp.js
+//     halves alpha at its OUTPUT, so these tables keep their own alphas —
+//     the discipline pins below are over the TABLES, the rgba pins over
+//     what zoneFill returns.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { zoneScale, zoneT, zoneFill } from './zoneramp.js';
@@ -97,13 +101,15 @@ test('zoneFill paints with the zones ramp — transparent to red, no white end �
   // stop — the same answer the heatmap's curve gives a zero cell).
   assert.equal(zoneFill(0, 'presence', 10), 'rgba(251, 172, 24, 0)');
   // Full heat is the zones ramp's SOLID RED core (the owner's 2026-12-11
-  // ruling: alpha → red, never the heatmap's white-hot end).
-  assert.equal(zoneFill(10, 'presence', 10), 'rgba(220, 28, 28, 1)');
+  // ruling: alpha → red, never the heatmap's white-hot end) — rendered at
+  // HALF opacity, the same day's later ruling (the halving lives in
+  // zoneramp.js's output, never in these tables).
+  assert.equal(zoneFill(10, 'presence', 10), 'rgba(220, 28, 28, 0.5)');
   // …and it is emphatically NOT the heatmap's end stop: HEAT_STOPS did not move.
   assert.notEqual(zoneFill(10, 'presence', 10), 'rgba(255, 242, 214, 1)');
   assert.equal(HEAT_STOPS.at(-1).slice(1).join(','), '255,242,214,1', 'heatmap core untouched');
   // The colorblind flag takes heatramp's colorblind ZONE table for the same role.
-  assert.equal(zoneFill(10, 'presence', 10, true), 'rgba(255, 84, 64, 1)');
+  assert.equal(zoneFill(10, 'presence', 10, true), 'rgba(255, 84, 64, 0.5)');
   // No stored value paints NOTHING — the label's dash has a canvas twin.
   assert.equal(zoneFill(null, 'presence', 10), null);
   assert.equal(zoneFill(NaN, 'presence', 10), null);
@@ -139,8 +145,8 @@ test('zoneFill: below the 1.0 split the zones\' red K/D half, above it the green
   // The good half is the GREEN family: green is the dominant channel, and
   // the pole is the solid green the ramp ends on (no white, no amber).
   assert.ok(above[1] > above[0] && above[1] > above[2], JSON.stringify(above));
-  assert.equal(zoneFill(4, 'kd', 3), 'rgba(30, 160, 70, 1)', 'the good pole is solid green');
-  assert.equal(zoneFill(0.5, 'kd', 0.5), 'rgba(220, 28, 28, 1)', 'the bad pole is the zones\' solid red');
+  assert.equal(zoneFill(4, 'kd', 3), 'rgba(30, 160, 70, 0.5)', 'the good pole is the zones\' green');
+  assert.equal(zoneFill(0.5, 'kd', 0.5), 'rgba(220, 28, 28, 0.5)', 'the bad pole is the zones\' red');
   // Exactly on the split the curve lands on zero — the green half's
   // transparent center stop (the split itself never moves off 1.0).
   assert.equal(zoneFill(1, 'kd', scale), 'rgba(178, 235, 190, 0)');
@@ -150,8 +156,8 @@ test('zoneFill: below the 1.0 split the zones\' red K/D half, above it the green
   const aboveCb = rgb(zoneFill(4, 'kd', scale, true));
   assert.ok(belowCb[2] > belowCb[0] && belowCb[2] > belowCb[1], JSON.stringify(belowCb));
   assert.ok(aboveCb[0] > aboveCb[1] && aboveCb[0] > aboveCb[2], JSON.stringify(aboveCb));
-  assert.equal(zoneFill(0.5, 'kd', 0.5, true), 'rgba(243, 250, 255, 1)', 'the bad CB pole reads blue');
-  assert.equal(zoneFill(4, 'kd', 3, true), 'rgba(255, 248, 215, 1)', 'the good CB pole reads orange');
+  assert.equal(zoneFill(0.5, 'kd', 0.5, true), 'rgba(243, 250, 255, 0.5)', 'the bad CB pole reads blue');
+  assert.equal(zoneFill(4, 'kd', 3, true), 'rgba(255, 248, 215, 0.5)', 'the good CB pole reads orange');
 });
 
 test('ZONE_KD_*_STOPS_CB follow heatramp\'s colorblind discipline: lightness rises monotonically over both backgrounds', () => {

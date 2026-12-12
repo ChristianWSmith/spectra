@@ -56,7 +56,9 @@
     zoneMeta = null,
     unit = null,
     subject = '',
-    kind = 'presence',
+    // Vestigial fallback (every panel binds `kind`): K/D, the default kind
+    // the zones panels start on (zoneDefaults, owner 2026-12-11).
+    kind = 'kd',
     format = 'int',
     layer = 0,
     onLayers = () => {},
@@ -500,12 +502,18 @@
 </script>
 
 <div class="zr" use:fitRadar style="--heat-aspect: {heatAspect}">
+  <!-- The stylesheet's crosshair (canvas.heat-canvas) promises a bbox that
+       yields a result; the zones radar NEVER drills — no bbox selection
+       anywhere on it — so its inline default stands over the rule for good.
+       The stylesheet rule itself is unchanged: the heatmap layer's pins hold
+       it, and that layer gates its own cursor inline (HeatmapLayer). -->
   <div class="heat-canvas-wrap zr-wrap" bind:clientWidth={boxW}>
     <canvas
       bind:this={canvas}
       class="heat-canvas"
       width={bw}
       height={bh}
+      style="cursor: default"
       aria-label={S.heatmaps.zoneRadarLabel}
       onpointerdown={onPointerDown}
       onpointermove={onPointerMove}

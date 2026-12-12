@@ -869,6 +869,33 @@
   min-height: 1.6em;
 }
 
+/* The legend and the radar share ONE row (HeatmapCard's .heat-stage): the legend
+   sits to the LEFT of the radar, vertically centered on its axis (owner,
+   2026-12-11). flex-wrap is the narrow-width fallback — the row wraps and the
+   legend stacks above the radar, its old position. The legend takes only the
+   width it needs; the radar wrap takes the rest (flex:1 + min-width:0 lets its
+   own width:100% resolve against the space the legend leaves), and the wrap's
+   existing --radar-h × --heat-aspect cap still bounds it. */
+.heat-stage {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.heat-stage .heat-legend {
+  flex: 0 0 auto;
+  /* Never wider than the row: on a card narrower than the legend's own
+     content it caps at the stage and wraps internally (its flex-wrap)
+     instead of overflowing the card. */
+  max-width: 100%;
+}
+
+.heat-stage .heat-canvas-wrap {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .heat-legend-label {
   color: var(--muted);
   font-variant-numeric: tabular-nums;

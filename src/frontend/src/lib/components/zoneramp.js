@@ -16,7 +16,7 @@
 // CSS fallbacks and heatramp.test.js still pin HEAT_STOPS /
 // HEAT_STOPS_CB / DEATH_STOPS unchanged.
 //
-// Two further divergences from the heatmap's raster, both the owner's
+// Three further divergences from the heatmap's raster, all the owner's
 // rulings (the stops' divergence is the header note above):
 //
 //   * sequential kinds (presence, kills, deaths, damage, the grenade kinds)
@@ -33,7 +33,13 @@
 //     divergence explicitly ("the fact that zones and heatmaps diverge
 //     TECHNICALLY on that point doesn't matter") and ruled the halves'
 //     colors on 2026-12-11 ("the K/D gradient should be red (bad) to
-//     green (good)", zones only).
+//     green (good)", zones only);
+//   * and (owner, 2026-12-11, the positioning batch) every zone fill runs
+//     at HALF opacity — the hues untouched. That halving is applied ONCE,
+//     at zoneFill's output below, so the stop tables stay exactly what
+//     they are (their alpha discipline is pinned in zoneramp.test.js) and
+//     the outline stroke and the labels — drawn from their own rgba, not
+//     from this string — keep their strengths.
 //
 // A stored NULL (the kd row with no kills AND no deaths) is a MISSING
 // value: no fill, the dash in the label — never a fabricated 0. A real 0
@@ -107,5 +113,12 @@ export function zoneFill(value, kind, scale, colorblind = false) {
           ? ZONE_STOPS_CB
           : ZONE_STOPS;
   const [r, g, b, a] = rampColor(stops, Math.abs(t));
-  return `rgba(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)}, ${a})`;
+  // Owner's 2026-12-11 ruling (the positioning/zones batch): the zone
+  // gradients keep their hues but run at HALF opacity. The halving lives
+  // here, at the OUTPUT, so the stop tables stay exactly what they are —
+  // alpha-discipline-pinned in zoneramp.test.js — and the outline stroke
+  // and the labels (drawn from the same tables' hues, not this string)
+  // are untouched. A transparent stop halves to 0, so the split/zero
+  // stop still paints nothing.
+  return `rgba(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)}, ${a / 2})`;
 }

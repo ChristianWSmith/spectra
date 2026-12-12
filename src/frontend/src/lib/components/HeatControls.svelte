@@ -18,7 +18,10 @@
   //   kind, player, team, finalTeam, roundFrom, roundTo, layer, showZones
   //                 bindable control values (the heatmap's own vocabulary:
   //                 `team` is the SIDE at the round on the wire, `finalTeam`
-  //                 the team filter's final-side key, `layer` the floor index)
+  //                 the team filter's final-side key, `layer` the floor index).
+  //                 Every host binds `kind`; the fallback is K/D, the default
+  //                 kind the card and the zones panels start on (owner,
+  //                 2026-12-11).
   //   kindGroups    the kind selector's groups (default: the shared registry)
   //   players       the Player picker's humans; rounds the match's rounds;
   //                 sideSwitches the match's side switches (the round pickers'
@@ -35,7 +38,7 @@
   //   extraControls a snippet rendered as the first field of the group (the
   //                 Profile map select); absent on the Match card
   let {
-    kind = $bindable('presence'),
+    kind = $bindable('kd'),
     player = $bindable(''),
     team = $bindable(''),
     finalTeam = $bindable(''),

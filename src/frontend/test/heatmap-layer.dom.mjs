@@ -491,6 +491,16 @@ check(
   globalThis.__regions.length === 0,
   String(globalThis.__regions.length),
 );
+// The crosshair (canvas.heat-canvas's stylesheet cursor) and the "Drag a box"
+// title both PROMISE a bbox that yields a result — so with no raster yet, even
+// a drillable kind (kills here) must show neither: a pre-generate drag lands
+// no region (the check above) and must not look like it would.
+const preGenCanvas = document.querySelector('canvas.heat-canvas');
+check(
+  'pre-generate: the drill affordance is off (no "Drag a box" title, inline default cursor)',
+  !!preGenCanvas && /No region drill/.test(preGenCanvas.title) && preGenCanvas.style.cursor === 'default',
+  preGenCanvas ? `${preGenCanvas.title} / ${preGenCanvas.style.cursor}` : 'no canvas',
+);
 globalThis.__newGrid();
 await sleep();
 
@@ -1147,7 +1157,10 @@ console.log('P. Heatmaps view: floor <select>, controls+content card, floating G
   // jsdom driver).
   const cssMain = readFileSync('public/style.css', 'utf8');
   const cssNorm = cssMain.replace(/\s+/g, ' ');
-  const capRule = /\.heat-canvas-wrap \{[^}]*\}/.exec(m3a)?.[0] || '';
+  // Anchored at a line start: the base rule is the only `.heat-canvas-wrap {`
+  // selector at column 0 — `.heat-stage .heat-canvas-wrap {` (the legend/radar
+  // row) contains the same text later in the line and must not be read as it.
+  const capRule = /^\.heat-canvas-wrap \{[^}]*\}/m.exec(m3a)?.[0] || '';
   check(
     'height cap: the wrap bounds width by the measured --radar-h × --heat-aspect, overflow/box untouched',
     /max-width: calc\(var\(--radar-h, 60vh\) \* var\(--heat-aspect, 1\)\)/.test(capRule) &&

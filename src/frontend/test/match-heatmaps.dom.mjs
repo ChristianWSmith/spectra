@@ -222,9 +222,11 @@ const click = (el) => el.dispatchEvent(new dom.window.MouseEvent('click', { bubb
 const text = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
 
 // The fixture: two human players and one bot (filtered out of the picker), two
-// counted rounds, and a 4×4 presence raster with a maximum of 5 over 100 samples.
+// counted rounds, and a 4×4 K/D raster with a maximum of 5 over 100 samples —
+// K/D because that is the card's default kind (the first Generate), so the
+// legend this grid feeds describes the raster the default read produces.
 const GRID = {
-  kind: 'presence',
+  kind: 'kd',
   w: 4,
   h: 4,
   max: 5,
@@ -285,7 +287,7 @@ console.log('A. the card mounts with the fixed context (matchId 7)');
   const calls = globalThis.__calls.filter((c) => c.name === 'getMatch' || c.name === 'getScoreboard' || c.name === 'getRounds');
   check('the match, roster and rounds are read for the context match only', calls.length >= 3 && calls.every((c) => c.args[0] === 7), JSON.stringify(calls.map((c) => c.args)));
   const kind = target.querySelector('#heat-kind');
-  check('the kind selector defaults to presence', !!kind && kind.value === 'presence', kind ? kind.value : 'no #heat-kind');
+  check('the kind selector defaults to K/D', !!kind && kind.value === 'kd', kind ? kind.value : 'no #heat-kind');
   const players = target.querySelector('#heat-player');
   const names = players ? [...players.options].map((o) => o.textContent.trim()) : [];
   check('the player picker lists the humans only (the bot is filtered)', names.join('|') === '|Alpha|Bravo' || (names.includes('Alpha') && names.includes('Bravo') && !names.includes('Bot')), names.join('|'));
@@ -314,12 +316,17 @@ console.log('B. Generate fires one heatmap read for the context match and draws 
     await sleep(10);
     flushSync();
   }
-  const reads = globalThis.__calls.filter((c) => c.name === 'getHeatmap');
-  check('exactly one heatmap read, for match 7 and the presence kind', reads.length === 1 && reads[0].args[0] === 7 && reads[0].args[1] === 'presence', JSON.stringify(reads.map((c) => c.args.slice(0, 2))));
+  // K/D has its OWN Go entry point (HeatmapsPanel generate: kind === 'kd' →
+  // getHeatmapKD), so the default read is pinned by WHICH binding fired — the
+  // kd raster takes no kind argument — with getHeatmap silent beside it.
+  const reads = globalThis.__calls.filter((c) => c.name === 'getHeatmapKD');
+  check('exactly one heatmap read, for match 7, through the K/D entry point',
+    reads.length === 1 && reads[0].args[0] === 7 && globalThis.__calls.filter((c) => c.name === 'getHeatmap').length === 0,
+    JSON.stringify(globalThis.__calls.map((c) => [c.name, ...(c.args || []).slice(0, 2)])));
   const legend = text(target.querySelector('.heat-legend'));
   // T31: the "N plotted points · WxH grid · scale" summary is gone from the legend.
   check('the legend no longer carries the plotted-points summary', !legend.includes('plotted points') && !legend.includes('4×4'), legend);
-  check('the legend maximum is the stored maximum, one decimal for presence', legend.includes('5.0'), legend);
+  check('the legend is the K/D one: the signed maximum around the diverging ramp', legend.includes('−5') && legend.includes('+5'), legend);
   const gen = target.querySelector('.heat-generate');
   check('Generate becomes Regenerate once a raster exists', !!gen && text(gen) === 'Regenerate', gen ? text(gen) : 'none');
   check('the raster is current: no stale banner yet', !target.querySelector('.heat-stale'));

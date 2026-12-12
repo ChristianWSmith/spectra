@@ -65,7 +65,7 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
     showTeam = true,
     showPlayer = true,
     kindGroups = KIND_GROUPS,
-    defaultKind = 'presence',
+    defaultKind = 'kd',
     extraControls = null,
     reserveRadar = false,
     showRoundRange = true,
@@ -553,49 +553,55 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
       {extraControls}
     />
 
-    <!-- The legend only exists with a grid to describe: before a raster the card opens
-         straight on the radar, with no reserved empty band where a title-less row would
-         otherwise sit (the owner's title-space request; the row's reserved height is
-         deliberately gone — see the pins that used to hold it). -->
-    {#if grid}
-      <div class="heat-legend">
-        <!-- The ramp gradient is a complete background declaration built
-             from lib/heatramp.js — the same stop tables the canvas
-             renders — so legend and overlay cannot diverge. The kd legend is
-             an opaque diverging bar: deaths (−) solid blue on the left,
-             kills (+) amber→red→white-hot on the right. -->
-        {#if unitKind === 'kd'}
-          <span class="mono heat-legend-label heat-legend-neg">−{maxLabel}</span>
-          <span class="heat-ramp signed" aria-hidden="true" style={signedRampCss(DEATH_STOPS, killsRamp)}
-          ></span>
-          <span class="mono heat-legend-label heat-legend-pos">+{maxLabel}</span>
-        {:else}
-          <span class="mono heat-legend-label">0</span>
-          <span class="heat-ramp" aria-hidden="true" style={rampCss(killsRamp)}></span>
-          <span class="mono heat-legend-label">{maxLabel}</span>
-        {/if}
-        <span class="chip heat-unit">{unit}</span>
-      </div>
-    {/if}
+    <!-- The legend and the radar share ONE row (heat-stage): the legend sits to
+         the LEFT of the radar, vertically centered on its axis (owner, 2026-12-11);
+         flex-wrap keeps the narrow-width fallback, where the row wraps and the
+         legend stacks above the radar as it used to. The legend only exists with
+         a grid to describe: before a raster the card opens straight on the
+         radar, with no reserved empty band where a title-less row would
+         otherwise sit (the owner's title-space request; the row's reserved
+         height is deliberately gone — see the pins that used to hold it). -->
+    <div class="heat-stage">
+      {#if grid}
+        <div class="heat-legend">
+          <!-- The ramp gradient is a complete background declaration built
+               from lib/heatramp.js — the same stop tables the canvas
+               renders — so legend and overlay cannot diverge. The kd legend is
+               an opaque diverging bar: deaths (−) solid blue on the left,
+               kills (+) amber→red→white-hot on the right. -->
+          {#if unitKind === 'kd'}
+            <span class="mono heat-legend-label heat-legend-neg">−{maxLabel}</span>
+            <span class="heat-ramp signed" aria-hidden="true" style={signedRampCss(DEATH_STOPS, killsRamp)}
+            ></span>
+            <span class="mono heat-legend-label heat-legend-pos">+{maxLabel}</span>
+          {:else}
+            <span class="mono heat-legend-label">0</span>
+            <span class="heat-ramp" aria-hidden="true" style={rampCss(killsRamp)}></span>
+            <span class="mono heat-legend-label">{maxLabel}</span>
+          {/if}
+          <span class="chip heat-unit">{unit}</span>
+        </div>
+      {/if}
 
-    {#if showMap}
-    <HeatmapLayer
-      {map}
-      {pack}
-      {zoneMeta}
-      {grid}
-      onRegion={onRegionClick}
-      region={!!(onRegion || listScope)}
-      {layer}
-      {gridLayer}
-      kind={src.kind}
-      showZones={showZones}
-      onCanvas={onHeatCanvas}
-    />
-    {:else if reserveRadar}
-      <!-- T54: the radar's final frame, empty until a map is picked (same width cap and aspect). -->
-      <div class="heat-canvas-wrap heat-radar-reserve" style="aspect-ratio: {heatAspect}" aria-hidden="true"></div>
-    {/if}
+      {#if showMap}
+      <HeatmapLayer
+        {map}
+        {pack}
+        {zoneMeta}
+        {grid}
+        onRegion={onRegionClick}
+        region={!!(onRegion || listScope)}
+        {layer}
+        {gridLayer}
+        kind={src.kind}
+        showZones={showZones}
+        onCanvas={onHeatCanvas}
+      />
+      {:else if reserveRadar}
+        <!-- T54: the radar's final frame, empty until a map is picked (same width cap and aspect). -->
+        <div class="heat-canvas-wrap heat-radar-reserve" style="aspect-ratio: {heatAspect}" aria-hidden="true"></div>
+      {/if}
+    </div>
 
     <div class="heat-foot">
       {#if grid && !heatRegionTakesBBox(src.kind)}
