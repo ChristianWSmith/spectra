@@ -78,6 +78,19 @@ test('same args -> the same promise instance (cache hit)', async () => {
   assert.equal(bindings.callCount('GetMatch'), 1, 'backend called once');
 });
 
+test('getMatches: the id list is the key (same list shares, another list or order misses)', async () => {
+  services.invalidate();
+  bindings.resetCalls();
+  const first = services.getMatches([7, 8]);
+  assert.equal(services.getMatches([7, 8]), first, 'the same id list is one cached read');
+  const other = services.getMatches([8, 7]);
+  const subset = services.getMatches([7]);
+  assert.notEqual(other, first, 'a reordered id list is its own entry');
+  assert.notEqual(subset, first, 'a shorter id list is its own entry');
+  await Promise.all([first, other, subset]);
+  assert.equal(bindings.callCount('GetMatches'), 3, 'one backend call per distinct id list');
+});
+
 test('different args miss (separate entries, one call each)', async () => {
   services.invalidate();
   bindings.resetCalls();

@@ -11,7 +11,7 @@ import { createReadApi } from './readapi.js';
 import { createOwner, OwnerGoneError, OWNER_GONE_MESSAGE } from './owner.js';
 
 const NAMES = [
-  'getMatch', 'getScoreboard', 'getRounds', 'getClutches', 'getKillTags', 'getHeatmap', 'getHeatmapKD',
+  'getMatch', 'getMatches', 'getScoreboard', 'getRounds', 'getClutches', 'getKillTags', 'getHeatmap', 'getHeatmapKD',
   'getPlayerRefs', 'getProfile', 'getProfileClutches', 'getCareerTrend', 'getCareerHeatmap', 'getMapHeatmap',
   'getZoneValues', 'getCareerZoneValues', 'getMapZoneValues',
   'listMetrics', 'listPlayers', 'listMapNames',
