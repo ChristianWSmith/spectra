@@ -25,7 +25,7 @@ func TestTableListsDeriveTheirOldContents(t *testing.T) {
 		want []string
 	}{
 		{"analysisTables", analysisTables, []string{
-			"kill_credit", "kill_tags", "match_trade_opps", "player_round_stats",
+			"clutches", "kill_credit", "kill_tags", "match_trade_opps", "player_round_stats",
 			"player_stats", "round_classifications", "round_side_classes", "utility_events",
 			"event_zones",
 		}},
@@ -95,6 +95,7 @@ var wantMetricReadable = map[string]bool{
 	"events":                    true,
 	"kill_tags":                 true,
 	"kill_credit":               true,
+	"clutches":                  true,
 	"encounters":                true,
 	"encounter_windows":         true,
 	"encounter_window_samples":  true,
