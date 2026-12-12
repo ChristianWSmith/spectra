@@ -9,13 +9,16 @@
 // never reachable from a console statement). This package composes them
 // and owns the console-facing policy: the console's runs are UNBOUNDED
 // (no row cap, no deadline — store.RunConsole, the owner's ruling for
-// the console path, 2026-12-11), history FIFO depth
+// the console path, 2026-12-11) and CANCELLABLE (Run takes the caller's
+// context, so the console service's run registry can interrupt a
+// runaway statement — the escape hatch), history FIFO depth
 // (100, newest kept), the rejection of statements carrying parameters
 // (the console supplies no values — store.HasParameters), and the schema
 // notes for known tables.
 package query
 
 import (
+	"context"
 	"errors"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
@@ -48,10 +51,13 @@ func New(st *store.Store) *Session { return &Session{st: st} }
 
 // Run validates sqlText (single statement, read verbs only) and executes it
 // read-only with NO row cap and NO timeout (store.RunConsole — the
-// console's unbounded path, the owner's ruling 2026-12-11; a runaway
-// statement has no cancel, which is the accepted escape hatch). It writes
-// NO history: a read has no side effect on the console's history — the
-// caller records the run explicitly through RecordHistory. A statement
+// console's unbounded path, the owner's ruling 2026-12-11). The caller's
+// ctx is the escape hatch for a runaway statement: cancel it and the
+// driver interrupts the statement, so the result comes back with the
+// canceled failure in Err (the console service's run registry —
+// queryservice.go, CancelQuery — holds it while a run is in flight). It
+// writes NO history: a read has no side effect on the console's history —
+// the caller records the run explicitly through RecordHistory. A statement
 // carrying parameters is refused with errStatementParams (this session
 // supplies no values — see below). A statement that reads the zone-event
 // linkages names the matches it reads through its own filter, so each one
@@ -61,7 +67,7 @@ func New(st *store.Store) *Session { return &Session{st: st} }
 // (row-major JSON scalars + timing + an Err string instead of a rejected
 // call, so history can record failures too). Truncated is never set —
 // there is no cap to hit.
-func (s *Session) Run(sqlText string) models.QueryResult {
+func (s *Session) Run(ctx context.Context, sqlText string) models.QueryResult {
 	// Parameters first: this session supplies no values, so a statement
 	// carrying markers is refused HERE (clear, user-facing) instead of
 	// reaching the driver and failing with its raw missing-argument text.
@@ -79,7 +85,7 @@ func (s *Session) Run(sqlText string) models.QueryResult {
 		// failure path carries no needless mark-behind. RunConsole applies
 		// the same gate again on its way to execution; this is it, run early.
 	} else if err = s.st.RefreshZoneLinksForRead(sqlText); err == nil {
-		res, err = s.st.RunConsole(sqlText, nil)
+		res, err = s.st.RunConsole(ctx, sqlText, nil)
 	}
 	out := models.QueryResult{
 		Columns:   res.Columns,
@@ -111,7 +117,9 @@ func (s *Session) RecordHistory(sqlText string, ms int64, rows int, ok bool) {
 // ComponentRead is a user component's `query(sql)`: the
 // same validation, read-only connection and unbounded execution as Run,
 // but with no history entry — a component read is not a console
-// run, so it never lands in the console's history. Parameters are refused
+// run, so it never lands in the console's history. It runs under the
+// background context, so the console's Cancel interrupts a CONSOLE run
+// only, never a component's read. Parameters are refused
 // exactly as Run refuses them (this path supplies no values either). The
 // component gate refuses the stored-value tables (store.ReadUnbounded).
 // A statement that reads the zone-event linkages re-links the matches it

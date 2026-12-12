@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -267,6 +268,38 @@ func TestRunReadOnlyTimeout(t *testing.T) {
 		t.Errorf("interrupt took %s, want ≤ %dms + 1s slack", el, timeout)
 	}
 	t.Logf("recursive-CTE bomb interrupted after %s (timeout %dms)", el.Round(time.Millisecond), timeout)
+}
+
+// TestRunConsoleCancelInterruptsAndWordsTheFailure: the console's own
+// path takes the CALLER's context (store.RunConsole), so cancelling it
+// interrupts the recursive-CTE bomb server-side, promptly — the runaway
+// statement's escape hatch, since this path sets no deadline of its own.
+// The failure says "canceled" and never the timeout wording: no budget
+// was ever set here, and a cancel is the caller's own action.
+func TestRunConsoleCancelInterruptsAndWordsTheFailure(t *testing.T) {
+	s := openROFileStore(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		time.Sleep(200 * time.Millisecond)
+		cancel()
+	}()
+	start := time.Now()
+	_, err := s.RunConsole(ctx,
+		`WITH RECURSIVE c(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM c) SELECT COUNT(*) FROM c`, nil)
+	el := time.Since(start)
+	if err == nil {
+		t.Fatal("CTE bomb completed, want the canceled failure")
+	}
+	if !strings.Contains(err.Error(), "canceled") {
+		t.Errorf("err = %v, want the canceled wording", err)
+	}
+	if strings.Contains(err.Error(), "timeout") {
+		t.Errorf("err = %v, a cancel must never wear the timeout wording", err)
+	}
+	if el > 10*time.Second {
+		t.Errorf("interrupt took %s, want the statement stopped promptly", el.Round(time.Millisecond))
+	}
+	t.Logf("recursive-CTE bomb canceled after %s", el.Round(time.Millisecond))
 }
 
 // TestRunReadOnlyRowCap: default cap 5000 semantics (here: explicit

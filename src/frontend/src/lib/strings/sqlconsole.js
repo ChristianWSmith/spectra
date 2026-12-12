@@ -35,6 +35,10 @@ export const sqlconsole = {
   sqlRequired: 'SQL is required.',
   runTitle: 'Ctrl/Cmd+Enter runs the statement.',
   run: 'Run',
+  // The escape hatch beside Run, shown only while a statement runs: it
+  // stops the run, which comes back worded as canceled (the service's
+  // run registry — queryservice.go, CancelQuery).
+  cancel: 'Cancel',
   dismiss: 'Dismiss',
   resultsTitle: 'Results',
   msChip: '{ms} ms',

@@ -1,6 +1,7 @@
 package query_test
 
 import (
+	"context"
 	"database/sql"
 	"path/filepath"
 	"strings"
@@ -42,7 +43,7 @@ func seededStore(t *testing.T) *store.Store {
 // with the run's own figures (the frontend makes the same two calls). Run
 // itself writes no history, so the history assertions below go through here.
 func runRecorded(s *query.Session, sqlText string) models.QueryResult {
-	res := s.Run(sqlText)
+	res := s.Run(context.Background(), sqlText)
 	s.RecordHistory(sqlText, res.MS, res.RowCount, res.Err == "")
 	return res
 }
@@ -53,10 +54,10 @@ func runRecorded(s *query.Session, sqlText string) models.QueryResult {
 func TestSessionRunWritesNoHistory(t *testing.T) {
 	st := seededStore(t)
 	s := query.New(st)
-	if res := s.Run(`SELECT 1`); res.Err != "" {
+	if res := s.Run(context.Background(), `SELECT 1`); res.Err != "" {
 		t.Fatalf("run error: %s", res.Err)
 	}
-	if res := s.Run(`SELECT * FROM no_such_table`); res.Err == "" {
+	if res := s.Run(context.Background(), `SELECT * FROM no_such_table`); res.Err == "" {
 		t.Fatal("unknown table ran; want an error result")
 	}
 	if hist, err := st.ListQueryHistory(0); err != nil || len(hist) != 0 {
@@ -66,6 +67,34 @@ func TestSessionRunWritesNoHistory(t *testing.T) {
 	if hist, err := st.ListQueryHistory(0); err != nil || len(hist) != 1 || !hist[0].OK {
 		t.Fatalf("history after RecordHistory = %+v (err %v), want one ok entry", hist, err)
 	}
+}
+
+// TestSessionRunCancelInterruptsTheStatement: Run takes the CALLER'S
+// context — cancelling it stops the recursive-CTE bomb (the console's
+// escape hatch for a runaway statement), and the result carries the
+// canceled failure in Err, never the timeout wording: this path sets no
+// deadline of its own.
+func TestSessionRunCancelInterruptsTheStatement(t *testing.T) {
+	st := seededStore(t)
+	s := query.New(st)
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		time.Sleep(200 * time.Millisecond)
+		cancel()
+	}()
+	start := time.Now()
+	res := s.Run(ctx, `WITH RECURSIVE c(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM c) SELECT COUNT(*) FROM c`)
+	el := time.Since(start)
+	if !strings.Contains(res.Err, "canceled") {
+		t.Fatalf("run error = %q, want the canceled wording", res.Err)
+	}
+	if strings.Contains(res.Err, "timeout") {
+		t.Errorf("run error = %q, a cancel must never wear the timeout wording", res.Err)
+	}
+	if el > 10*time.Second {
+		t.Errorf("interrupt took %s, want the statement stopped promptly", el.Round(time.Millisecond))
+	}
+	t.Logf("recursive-CTE bomb canceled after %s", el.Round(time.Millisecond))
 }
 
 func TestSessionRunHappyPath(t *testing.T) {
