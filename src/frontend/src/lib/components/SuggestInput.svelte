@@ -225,7 +225,7 @@
         >
           {#if kind === 'player'}
             <strong title={item.name || item.steamId}>{item.name || item.steamId}</strong>
-            <span class="muted">{item.matches ?? 0}{S.common.suggestInputMatchWord}{item.matches === 1 ? '' : 'es'}</span>
+            <span class="muted">{item.matches == null ? DASH : `${item.matches}${S.common.suggestInputMatchWord}${item.matches === 1 ? '' : 'es'}`}</span>
             <span class="spacer"></span>
             <span class="num muted">{S.common.suggestInputAdrPrefix}{adrText(item)}</span>
           {:else}

@@ -111,15 +111,17 @@
   // A round button opens the throw log filtered to this card's grenades, with the round expanded.
   const openRound = (round) => openUtilityLog(spectra, context.matchId, { kinds: LOG_KINDS, round });
 
-  // One team's stored value in one round: a number, or null where the read has no row (no bar).
+  // One team's stored value in one round: a number, or null where the read has no row or the value is
+  // missing (no bar). A missing value is never a 0 bar.
   function valueOf(team, round) {
     const p = dimPres(unit, team, String(round));
-    return p.kind === 'value' ? Number(p.value) || 0 : null;
+    const v = p.value == null ? NaN : Number(p.value);
+    return p.kind === 'value' && Number.isFinite(v) ? v : null;
   }
 
   const bars = $derived.by(() => {
     const per = roundNumbers.map((round) => ({ round, ct: valueOf('ct', round), t: valueOf('t', round) }));
-    const all = per.flatMap((p) => [p.ct ?? 0, p.t ?? 0]);
+    const all = per.flatMap((p) => [p.ct, p.t]).filter((v) => v != null);
     return { per, max: positiveMax(all), any: all.some((v) => v > 0) };
   });
 
