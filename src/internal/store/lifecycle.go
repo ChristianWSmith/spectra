@@ -816,18 +816,19 @@ func affectedOrNotFound(res sql.Result, op string) error {
 // and error text are identical to the five hand-rolled Replace* bodies this
 // replaces.
 func (s *Store) replaceMatchRows(op, table, cols string, matchID int64, n int, fill func(*sql.Stmt, int) error) error {
-	tx, err := s.db.Begin()
-	if err != nil {
-		return fmt.Errorf("%s: %w", op, err)
-	}
-	defer func() { _ = tx.Rollback() }()
+	return s.inTx(op, func(tx *sql.Tx) error {
+		return replaceMatchRowsTx(tx, op, table, cols, matchID, n, fill)
+	})
+}
+
+// replaceMatchRowsTx is replaceMatchRows inside the caller's transaction: the
+// delete-then-insert of one child table plus its write-behind mark. The caller
+// commits (the derivation writers run several tables in one commit).
+func replaceMatchRowsTx(tx *sql.Tx, op, table, cols string, matchID int64, n int, fill func(*sql.Stmt, int) error) error {
 	if err := replaceMatchRowsIn(tx, op, table, cols, matchID, n, fill); err != nil {
 		return err
 	}
 	if err := markTableWriteBehind(tx, matchID, table); err != nil {
-		return fmt.Errorf("%s: %w", op, err)
-	}
-	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("%s: %w", op, err)
 	}
 	return nil

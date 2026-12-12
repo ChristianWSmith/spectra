@@ -645,6 +645,20 @@ CREATE TABLE IF NOT EXISTS match_trade_forced_opps (
 	PRIMARY KEY (match_id, steam_id)
 );
 
+-- Per-derivation fingerprints (analytics/derivations.go): one row per (match,
+-- derivation) written in the SAME transaction as that derivation's output rows
+-- (store.WriteDerivation). input_hash is the derivation's fingerprint: its name,
+-- manual Version, declared input values and upstream fingerprints. A reprocess
+-- (childTables) clears the match's stamps with its rows. Provenance only: no
+-- reader consults it yet, and no metric reads it.
+CREATE TABLE IF NOT EXISTS match_derivation_stamps (
+	match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+	derivation TEXT NOT NULL,
+	input_hash TEXT NOT NULL,
+	PRIMARY KEY (match_id, derivation)
+);
+CREATE INDEX IF NOT EXISTS idx_match_derivation_stamps ON match_derivation_stamps(derivation, input_hash, match_id);
+
 -- Stored metric VALUES (owner rulings 2026-11-13): every saved metric is
 -- stored and never calculated for a saved read; a metric is always ONE
 -- number addressed to a subject —

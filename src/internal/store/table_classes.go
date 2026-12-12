@@ -71,12 +71,14 @@ var tableClasses = map[string]tableClass{
 		Producers: []string{"ZoneLinks"}},
 
 	// Analysis writes outside the rule axis: each says why it needs none.
-	"utility_flash_blinds": {Kind: kindAnalysis, Readable: true, Producers: []string{"FlashPairs"},
+	"utility_flash_blinds": {Kind: kindAnalysis, Readable: true, Producers: []string{"FlashBlinds"},
 		Reason: "the flash → blind pairs fold the fixed 5 s flash window (analytics' utilFlashWindowS), a code constant, never a rule value, so no rule edit rewrites its rows; the read-time floor and cap are the rule-axis-free metric constants"},
 	"grenade_links": {Kind: kindAnalysis, Readable: true, Producers: []string{"GrenadeLinks"},
 		Reason: "the grenade-pair links fold a fixed code window (analytics' utilPairWindowS), never a rule value, so no rule edit rewrites its rows"},
 	"match_trade_forced_opps": {Kind: kindAnalysis, Producers: []string{"TradeOpps"},
 		Reason: "the forced-opportunity provenance of match_trade_opps.opps (already folded in): not metric-readable, so it can never appear in a touched set"},
+	"match_derivation_stamps": {Kind: kindProvenance,
+		Reason: "the per-(match, derivation) fingerprint each analytics derivation wrote beside its rows: provenance, not metric-readable (no metric reads a stamp)"},
 	"zone_scans": {Kind: kindProvenance, Producers: []string{"ZoneLinks"},
 		Reason: "the per-match fingerprint of the effective zone set behind event_zones' linkages: provenance, not metric-readable"},
 	"player_career": {Kind: kindAnalysis, Producers: []string{"CareerRebuild"},
@@ -223,3 +225,16 @@ var zoneSetTouchedTables = classTablesWhere(func(c tableClass) bool { return c.Z
 // still resolve against the same effective set — that split is what keeps a
 // definition write from re-linking anything.
 var zoneSetDefinitionTables = classTablesWhere(func(c tableClass) bool { return c.ZoneDefinition })
+
+// AnalysisProducers maps every table that names a producer (the analytics
+// derivations Compute writes it through) to those producer names, sorted. The
+// analytics derivation registry is checked against it.
+func AnalysisProducers() map[string][]string {
+	out := make(map[string][]string)
+	for name, c := range tableClasses {
+		if len(c.Producers) > 0 {
+			out[name] = slices.Clone(c.Producers)
+		}
+	}
+	return out
+}

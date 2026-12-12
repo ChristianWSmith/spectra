@@ -1,0 +1,42 @@
+{
+  "Classify": {
+    "version": 1,
+    "output": "de7ca1f1077619d5ee318c507cd2a89c315f6291dba1c4ec33daa235e60d5b59"
+  },
+  "Clutches": {
+    "version": 1,
+    "output": "7c392b1e38ce683e6f8523fd128143c26358ee8c973ccc47efe6de47bc29b2c6"
+  },
+  "FlashBlinds": {
+    "version": 1,
+    "output": "ba8894581f3ea7276d13334838601acc5d22e080b5ef5b17d1c15fede18852d4"
+  },
+  "GrenadeLinks": {
+    "version": 1,
+    "output": "bc07e9bb583cdad4116bcc01a643f902c13e7add8c93024a84c7bb94ff71be5d"
+  },
+  "KillCredit": {
+    "version": 1,
+    "output": "8c7c8a5ce1d5f2dfed2e74791a601d1d4a7be7512aa3387666f41cda9573f8ae"
+  },
+  "KillTags": {
+    "version": 1,
+    "output": "af7125c77d154824659ee5960f32b02d87dccf108a914d7beb6407b4ba1fed8c"
+  },
+  "PlayerRounds": {
+    "version": 1,
+    "output": "d4dcc10de3cfa4ad362a0cdcf07ea1ce5d3da5c1000301a53b119c0d9be39f77"
+  },
+  "TradeOpps": {
+    "version": 1,
+    "output": "7bf90b014999622a72c0f13138a4fa3a8c342b9e711d28effa108106ac624048"
+  },
+  "Utility": {
+    "version": 1,
+    "output": "5eaf3f99b87258e8ad3fd74d53bf3edf2103cf36b6aa726f3a36252f8904c555"
+  },
+  "ZoneLinks": {
+    "version": 1,
+    "output": "d896258b245ea0efeca5f2485b08b04b61eb0f50abe04887605763a68016999c"
+  }
+}

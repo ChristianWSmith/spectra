@@ -21,7 +21,7 @@ const utilFlashWindowS = thresholds.UtilFlashWindowS
 // earlier in the round). A detonation with no match is absent. Utility's
 // throw-side facts and FlashPairs' thrower both read this one map.
 func matchedThrows(events []models.Event, cfg Config, grenades []models.GrenadeEntity) map[int]models.Event {
-	pairWindow := cfg.ticks(utilPairWindowS)
+	pairWindow := grenadeLinkTicks(cfg)
 	hasEntity := make(map[int]bool, len(grenades))
 	for _, g := range grenades {
 		if g.Entity >= 0 {

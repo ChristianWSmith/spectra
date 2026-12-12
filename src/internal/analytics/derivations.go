@@ -1,0 +1,221 @@
+package analytics
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strconv"
+
+	"github.com/ChristianWSmith/spectra/internal/thresholds"
+)
+
+// The derivation registry: every analysis derivation Compute writes (or
+// computes in memory for a later one), with its manual Version, the tables it
+// writes, its TYPED declared inputs, the thresholds registry entries it reads
+// and the upstream derivations whose results it consumes.
+//
+// Fingerprint(name) = sha256 over: the name, the manual Version, the canonical
+// VALUE of every declared input, the value of every declared threshold entry,
+// and the fingerprint of every upstream derivation (sorted by name, so map
+// order never matters). A derivation whose fingerprint changes is stale; the
+// stamp (store.WriteDerivation) records it beside the derivation's rows.
+//
+// The declared inputs are checked, not trusted: derivations_test.go walks the
+// analytics source from each derivation's entry functions and fails when the
+// config fields or thresholds it reads differ from its declaration, or when it
+// calls another derivation's entry without declaring it upstream. The golden
+// output pin (integration derivation_outputs test) fails when a derivation's
+// rows move without its Version bumping.
+//
+// RuleVersion is deliberately NOT an input: it is the global rule stamp the
+// rows carry (PR3 removes it), and a bump of it must not invalidate a
+// derivation whose own inputs did not change.
+
+// Input names: the typed declared inputs. Each names one value a derivation
+// reads from Config (or the match / zone set it is computed against).
+const (
+	// InTradeWindow is Config.TradeWindowS (the trade window, seconds).
+	InTradeWindow = "trade_window"
+	// InTradeDistance is Config.TradeOppDistance (the opportunity radius, world units).
+	InTradeDistance = "trade_distance"
+	// InBuy is Config.Buy: the four side team thresholds and the Ready flag
+	// (derived from the buy loadouts and the equipment prices at config time).
+	InBuy = "buy"
+	// InTickRate is the effective tick rate (Config.tr(): the match's tick rate,
+	// or the default when unknown).
+	InTickRate = "tick_rate"
+	// InZoneSet is the effective zone set's fingerprint (store.ZoneSetZonesHash):
+	// the zone links resolve against it.
+	InZoneSet = "zone_set"
+)
+
+// Derivation is one registry entry.
+type Derivation struct {
+	// Name is the producer name table_classes.go's Producers use.
+	Name string
+	// Version is the manual code version: bump it when the derivation's output
+	// changes for the same inputs (the golden output pin enforces it).
+	Version int
+	// Tables are the tables the derivation writes, in the one transaction its
+	// stamp is written in. Empty = an in-memory derivation (consumed by others,
+	// never stamped).
+	Tables []string
+	// Inputs are the declared typed inputs (In* constants).
+	Inputs []string
+	// Thresholds are the internal/thresholds registry entry names read.
+	Thresholds []string
+	// Upstream are the derivations whose results this one consumes.
+	Upstream []string
+	// Entry are the analytics functions that compute this derivation (the
+	// source the registry test walks from).
+	Entry []string
+	// Rollup marks a derivation that is not per-match (a cross-match rollup or
+	// the legacy rule stamp): it has no per-match stamp.
+	Rollup bool
+}
+
+// Derivations is THE registry. Order is the Compute order.
+var Derivations = []Derivation{
+	{Name: "KillCredit", Version: 1, Tables: []string{"kill_credit"},
+		Entry: []string{"KillCredit"}},
+	{Name: "Clutches", Version: 1, Tables: []string{"clutches"},
+		Upstream: []string{"KillCredit"}, Entry: []string{"Clutches"}},
+	{Name: "PlayerRounds", Version: 1, Tables: []string{"player_round_stats"},
+		Inputs: []string{InTradeWindow, InTickRate}, Thresholds: []string{"UTIL_DEFAULT_TICK_RATE"},
+		Upstream: []string{"KillCredit"}, Entry: []string{"PlayerRounds"}},
+	{Name: "KillTags", Version: 1, Tables: []string{"kill_tags"},
+		Inputs: []string{InTradeWindow, InTickRate}, Thresholds: []string{"UTIL_DEFAULT_TICK_RATE"}, Entry: []string{"KillTags"}},
+	{Name: "TradeOpps", Version: 1, Tables: []string{"match_trade_opps", "match_trade_forced_opps", "trade_kill_tags"},
+		Inputs: []string{InTradeWindow, InTradeDistance, InTickRate}, Thresholds: []string{"UTIL_DEFAULT_TICK_RATE"},
+		Upstream: []string{"KillTags"},
+		Entry:    []string{"tradeOppCounts"}},
+	{Name: "Classify", Version: 1, Tables: []string{"round_classifications", "round_side_classes"},
+		Inputs: []string{InBuy}, Entry: []string{"Classify"}},
+	// FlashPairs is the in-memory flash → blind pairing (no table of its own):
+	// Utility consumes it, and FlashBlinds writes its rows.
+	// FlashPairs and Utility share matchedThrows, which consumes GrenadeLinks.
+	{Name: "FlashPairs", Version: 1, Inputs: []string{InTickRate},
+		Thresholds: []string{"UTIL_FLASH_WINDOW_S", "UTIL_PAIR_WINDOW_S", "UTIL_DEFAULT_TICK_RATE"},
+		Upstream:   []string{"GrenadeLinks"}, Entry: []string{"FlashPairs"}},
+	{Name: "Utility", Version: 1, Tables: []string{"utility_events"},
+		Inputs:     []string{InTickRate},
+		Thresholds: []string{"UTIL_BURN_WINDOW_S", "UTIL_HE_WINDOW_S", "UTIL_PAIR_WINDOW_S", "UTIL_DEFAULT_TICK_RATE"},
+		Upstream:   []string{"FlashPairs", "GrenadeLinks"}, Entry: []string{"Utility"}},
+	{Name: "FlashBlinds", Version: 1, Tables: []string{"utility_flash_blinds"},
+		Upstream: []string{"FlashPairs", "Utility"}, Entry: []string{"FlashBlindRows"}},
+	{Name: "GrenadeLinks", Version: 1, Tables: []string{"grenade_links"},
+		Inputs: []string{InTickRate}, Thresholds: []string{"UTIL_PAIR_WINDOW_S", "UTIL_DEFAULT_TICK_RATE"},
+		Entry: []string{"GrenadeLinks", "grenadeLinkTicks"}},
+	{Name: "ZoneLinks", Version: 1, Tables: []string{"event_zones", "zone_scans"},
+		Inputs: []string{InZoneSet}, Upstream: []string{"Utility"}, Entry: []string{"ZoneLinks"}},
+	// The rollups below are written by Compute's shared body but are not
+	// per-match derivations: no stamp, and their own invariants are tested
+	// where they live.
+	{Name: "CareerRebuild", Version: 1, Tables: []string{"player_career"}, Rollup: true},
+	{Name: "RuleStamp", Version: 1, Tables: []string{"matches"}, Rollup: true},
+}
+
+// DerivationNamed returns the registry entry with the given name.
+func DerivationNamed(name string) (Derivation, bool) {
+	for _, d := range Derivations {
+		if d.Name == name {
+			return d, true
+		}
+	}
+	return Derivation{}, false
+}
+
+// inputValue is the canonical encoding of one declared input's VALUE. zoneHash
+// is the effective zone set's fingerprint (InZoneSet).
+func inputValue(name string, cfg Config, zoneHash string) (string, error) {
+	switch name {
+	case InTradeWindow:
+		return strconv.FormatFloat(cfg.TradeWindowS, 'g', -1, 64), nil
+	case InTradeDistance:
+		return strconv.Itoa(cfg.TradeOppDistance), nil
+	case InBuy:
+		b, err := json.Marshal(cfg.Buy)
+		if err != nil {
+			return "", fmt.Errorf("couldn't encode the buy rules: %w", err)
+		}
+		return string(b), nil
+	case InTickRate:
+		return strconv.FormatFloat(cfg.tr(), 'g', -1, 64), nil
+	case InZoneSet:
+		return zoneHash, nil
+	}
+	return "", fmt.Errorf("derivation input %q has no encoding", name)
+}
+
+// thresholdValue is the canonical encoding of one thresholds registry entry.
+func thresholdValue(name string) (string, error) {
+	for _, e := range thresholds.All {
+		if e.Name == name {
+			return strconv.FormatFloat(e.Value, 'g', -1, 64), nil
+		}
+	}
+	return "", fmt.Errorf("threshold %q is not in the thresholds registry", name)
+}
+
+// Fingerprints returns the fingerprint of every per-match derivation under
+// cfg and the effective zone set's hash (zoneHash, the value ZoneSetZonesHash
+// gives it). Rollups have none. The fingerprint is the hex sha256 of a
+// canonical text form (see Fingerprint).
+func Fingerprints(cfg Config, zoneHash string) (map[string]string, error) {
+	out := make(map[string]string, len(Derivations))
+	for _, d := range Derivations {
+		if d.Rollup {
+			continue
+		}
+		if _, err := fingerprintOf(d.Name, cfg, zoneHash, out); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// fingerprintOf computes (memoised in memo) one derivation's fingerprint,
+// recursing into its upstreams first.
+func fingerprintOf(name string, cfg Config, zoneHash string, memo map[string]string) (string, error) {
+	if fp, ok := memo[name]; ok {
+		return fp, nil
+	}
+	d, ok := DerivationNamed(name)
+	if !ok {
+		return "", fmt.Errorf("derivation %q is not registered", name)
+	}
+	h := sha256.New()
+	fmt.Fprintf(h, "derivation %s version %d\n", d.Name, d.Version)
+	inputs := slices.Clone(d.Inputs)
+	slices.Sort(inputs)
+	for _, in := range inputs {
+		v, err := inputValue(in, cfg, zoneHash)
+		if err != nil {
+			return "", err
+		}
+		fmt.Fprintf(h, "input %s=%s\n", in, v)
+	}
+	thr := slices.Clone(d.Thresholds)
+	slices.Sort(thr)
+	for _, t := range thr {
+		v, err := thresholdValue(t)
+		if err != nil {
+			return "", err
+		}
+		fmt.Fprintf(h, "threshold %s=%s\n", t, v)
+	}
+	ups := slices.Clone(d.Upstream)
+	slices.Sort(ups)
+	for _, u := range ups {
+		fp, err := fingerprintOf(u, cfg, zoneHash, memo)
+		if err != nil {
+			return "", err
+		}
+		fmt.Fprintf(h, "upstream %s=%s\n", u, fp)
+	}
+	fp := hex.EncodeToString(h.Sum(nil))
+	memo[name] = fp
+	return fp, nil
+}
