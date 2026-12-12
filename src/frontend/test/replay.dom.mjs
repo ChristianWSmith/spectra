@@ -384,10 +384,15 @@ const KIT_ROWS = [
 // the tick-sorted contract the live fold reads by still holds.
 // id is the MARKER KEY now (getEventKeys → the marker set intersects
 // the world rows on it), so the draw row carries one like the kit rows.
+// It carries its STORED kill credit (kill_credit, joined onto the row: an
+// enemy kill with a death) — an unflagged kill would make the match
+// pending and the live fold would show no K/D/A at all.
 const KILL_ROWS = [
   { id: 90, seq: 90, tick: 128, round: 1, kind: 'kill',
     attacker: '911', attackerName: 'ghost', victim: '922', victimName: 'phantom',
-    weapon: 'ak47', headshot: true, dmg: 100, posX: 100, posY: 200, posZ: 0 },
+    weapon: 'ak47', headshot: true, dmg: 100, posX: 100, posY: 200, posZ: 0,
+    countsAsKill: true, teamKill: false, countsAsDeath: true,
+    isLeaverSelfKill: false, assistKind: '' },
 ];
 // A round-WIN row for the round-win-tick pin (section Q): registered
 // under round_end, so BOTH the draw feed (DRAW_KINDS) and a

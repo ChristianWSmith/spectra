@@ -20,6 +20,7 @@ import {
   presentAt,
   reloadProgress,
   STATS_TITLE,
+  statsPending,
   statsText,
   utilityOf,
   weaponName,
@@ -188,6 +189,15 @@ test('statsText renders the live row and never fakes an unknown ADR', () => {
   assert.equal(statsText(null), 'K/D/A — · ADR —');
   assert.equal(statsText(undefined), 'K/D/A — · ADR —');
   assert.equal(statsText({ k: 'x', d: null, a: NaN, adr: NaN }), 'K/D/A —/—/— · ADR —');
+});
+
+test('statsText: a pending row (match not analyzed) is never 0', () => {
+  const pending = { k: null, d: null, a: null, adr: 87.4375, pending: true };
+  assert.equal(statsPending(pending), true);
+  assert.equal(statsText(pending), 'K/D/A pending · ADR 87.4', 'the K/D/A numbers are pending, not 0');
+  assert.equal(statsPending({ k: 0, d: 0, a: 0, adr: null, pending: false }), false);
+  assert.equal(statsPending(null), false);
+  assert.equal(statsPending(undefined), false);
 });
 
 test('STATS_TITLE documents the exact formula the row shows', () => {

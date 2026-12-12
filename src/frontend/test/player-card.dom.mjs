@@ -153,12 +153,24 @@ svelteCompile(
   { css: 'injected' },
 );
 
+// The card's pending K/D/A marker (before analysis) is PendingDot, compiled the same way.
+svelteCompile(
+  readFileSync('src/lib/components/PendingDot.svelte', 'utf8').replace(
+    "from '../strings/index.js'",
+    `from '${pathToFileURL('src/lib/strings/index.js').href}'`,
+  ),
+  'PendingDot.svelte',
+  join(dir, 'components', 'PendingDot.js'),
+  { css: 'injected' },
+);
+
 svelteCompile(
   // plumbing (Strings Stage 3): the card imports the strings catalog —
   // resolve it from the real tree.
   readFileSync('src/lib/components/PlayerCard.svelte', 'utf8')
     .replace("from './VoicePopover.svelte'", "from './VoicePopover.js'")
     .replace("from './SideChip.svelte'", "from './SideChip.js'")
+    .replace("from './PendingDot.svelte'", "from './PendingDot.js'")
     .replace("from '../strings/index.js'", `from '${pathToFileURL('src/lib/strings/index.js').href}'`),
   'PlayerCard.svelte',
   join(dir, 'components', 'PlayerCard.js'),
@@ -372,6 +384,18 @@ check(
   'stats row without a fold renders honest placeholders',
   q(rootC4, '.pc-stats')?.textContent === 'K/D/A — · ADR —',
   q(rootC4, '.pc-stats')?.textContent,
+);
+// Pending (the match is not analyzed — livestats sets pending on every row):
+// the K/D/A numbers show the pending dot, never 0; the ADR still reads.
+const rootPending = await show({
+  card: { ...c4Card, stats: { k: null, d: null, a: null, adr: 5, pending: true }, onToggleMute: () => {} },
+});
+check(
+  'pending stats: the K/D/A numbers show the pending dot, never 0',
+  !!q(rootPending, '.pc-stats .pending-dot') &&
+    !/\d+\/\d+\/\d+/.test(q(rootPending, '.pc-stats')?.textContent || '') &&
+    /ADR 5\.0/.test(q(rootPending, '.pc-stats')?.textContent || ''),
+  q(rootPending, '.pc-stats')?.textContent,
 );
 const rootC4b = await show({
   card: { ...c4Card, iconURLs: null, icons: null, onToggleMute: () => {} },

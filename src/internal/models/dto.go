@@ -156,6 +156,17 @@ type EventRow struct {
 	// PostMatch mirrors events.post_match: the row fell in the post-match
 	// tail. The analytics pass drops such rows at load (loadLiveEvents).
 	PostMatch bool `json:"postMatch"`
+	// Kill credit (kill_credit, joined on match_id + seq): the stored credit
+	// flags of a LIVE kill event. nil = no kill_credit row for this event —
+	// the match is not analyzed yet, or the row is not a kill (or is in the
+	// post-match tail, which carries no credit). Never a guessed value: the
+	// replay reads nil as the pending state. AssistKind is "" for an analyzed
+	// kill with no credited assist, else "plain" | "flash".
+	CountsAsKill     *bool   `json:"countsAsKill"`
+	TeamKill         *bool   `json:"teamKill"`
+	CountsAsDeath    *bool   `json:"countsAsDeath"`
+	IsLeaverSelfKill *bool   `json:"isLeaverSelfKill"`
+	AssistKind       *string `json:"assistKind"`
 }
 
 // EventDetail is one event with its JSON payloads (detail pane).

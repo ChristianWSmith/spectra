@@ -191,12 +191,17 @@ const eventRowCols = `e.id, e.seq, e.tick, e.round, e.kind,
 	e.assister, COALESCE(asp.name, ''),
 	e.weapon, e.headshot, e.wallbang, e.noscope, e.through_smoke,
 	e.attacker_blind, e.attacker_inair, e.assisted_flash, e.distance, e.hitgroup, e.dmg, e.site,
-	e.pos_x, e.pos_y, e.pos_z, e.apos_x, e.apos_y, e.apos_z, e.post_match`
+	e.pos_x, e.pos_y, e.pos_z, e.apos_x, e.apos_y, e.apos_z, e.post_match,
+	kc.counts_as_kill, kc.team_kill, kc.counts_as_death, kc.is_leaver_self_kill, kc.assist_kind`
 
+// eventRowFrom's kill_credit join carries the stored credit flags of a kill
+// event (NULL for every event with no kill_credit row).
 var eventRowFrom = ` FROM events e
 	` + playersJoin(joinLeft, "ap", "e.match_id", "e.attacker", true) + `
 	` + playersJoin(joinLeft, "vp", "e.match_id", "e.victim", true) + `
-	` + playersJoin(joinLeft, "asp", "e.match_id", "e.assister", true)
+	` + playersJoin(joinLeft, "asp", "e.match_id", "e.assister", true) + `
+	LEFT JOIN kill_credit kc ON kc.match_id = e.match_id AND kc.seq = e.seq
+`
 
 // roundRowSelect joins display names for MVP/first-kill/first-death
 // ("" when the SteamID is absent or unknown). Every stored round is
@@ -1454,6 +1459,7 @@ func scanEventDetail(row interface{ Scan(...any) error }) (models.EventDetail, e
 		&d.Wallbang, &d.Noscope, &d.ThroughSmoke, &d.AttackerBlind, &d.AttackerInAir, &d.AssistedFlash,
 		&d.Distance, &d.Hitgroup, &d.Dmg, &d.Site, &d.PosX, &d.PosY, &d.PosZ,
 		&d.AttackerPosX, &d.AttackerPosY, &d.AttackerPosZ, &d.PostMatch,
+		&d.CountsAsKill, &d.TeamKill, &d.CountsAsDeath, &d.IsLeaverSelfKill, &d.AssistKind,
 		&d.DetailJSON, &d.RawJSON,
 	)
 	return d, err
@@ -1773,6 +1779,7 @@ func scanEventRow(row interface{ Scan(...any) error }) (models.EventRow, error) 
 		&er.Wallbang, &er.Noscope, &er.ThroughSmoke, &er.AttackerBlind, &er.AttackerInAir, &er.AssistedFlash,
 		&er.Distance, &er.Hitgroup, &er.Dmg, &er.Site, &er.PosX, &er.PosY, &er.PosZ,
 		&er.AttackerPosX, &er.AttackerPosY, &er.AttackerPosZ, &er.PostMatch,
+		&er.CountsAsKill, &er.TeamKill, &er.CountsAsDeath, &er.IsLeaverSelfKill, &er.AssistKind,
 	)
 	return er, err
 }
