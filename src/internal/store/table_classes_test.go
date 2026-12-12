@@ -170,6 +170,7 @@ var wantMetricReadable = map[string]bool{
 	// the split: denied like app state; flip deliberately if a breakdown
 	// metric ever ships.
 	"match_trade_forced_opps": false,
+	"match_derivation_stamps": false,
 	// Avatar fetch bookkeeping (requested_at, status per steam_id): app
 	// state, not a match fact.
 	"player_avatars": false,

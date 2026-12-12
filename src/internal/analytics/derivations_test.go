@@ -410,7 +410,11 @@ func TestFingerprintSensitivity(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			mut := base
 			tc.mutate(&mut)
-			got := changedDerivations(t, base, mut, "zh", map[bool]string{true: tc.zone, false: "zh"}[tc.zone != ""])
+			zoneAfter := "zh"
+			if tc.zone != "" {
+				zoneAfter = tc.zone
+			}
+			got := changedDerivations(t, base, mut, "zh", zoneAfter)
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Fatalf("changed = %v, want %v", got, tc.want)
 			}
