@@ -84,10 +84,12 @@ export function openEconRoundsTab(spectra, matchId, round) {
 }
 // rowOf shapes one result row (an array of columns) into an object. Each spec entry is
 // [column, kind]: 'str' is the text (or '' when absent), 'count' a number (0 when
-// absent), 'num' a number (NaN when absent) and 'raw' the column as a Number.
+// absent), 'nullcount' a number (null when absent: a missing count, never a zero),
+// 'num' a number (NaN when absent) and 'raw' the column as a Number.
 const ROW_KINDS = {
   str: (v) => v || '',
   count: (v) => Number(v) || 0,
+  nullcount: (v) => (v == null ? null : Number(v)),
   num: (v) => (v == null ? NaN : Number(v)),
   raw: (v) => Number(v),
 };

@@ -104,7 +104,7 @@ type RoundRow struct {
 	MVPReason       string  `json:"mvpReason"`
 	EquipCT         int     `json:"equipCT"`
 	EquipT          int     `json:"equipT"`
-	Kills           int     `json:"kills"`
+	Kills           *int    `json:"kills"` // nil = not analyzed (no kill_credit rows for the match): a dash, never 0
 	FirstKillSteam  string  `json:"firstKillSteam"`
 	FirstKillName   string  `json:"firstKillName"`
 	FirstDeathSteam string  `json:"firstDeathSteam"`
