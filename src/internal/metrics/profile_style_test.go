@@ -189,6 +189,7 @@ func seedStyleFixture(t *testing.T, path string) {
 	tradeTag(0, 1050, styleP, styleS) // P's one kill, credited twice (two deaths answered)
 	tradeTag(1, 1050, styleP, styleS) // same kill identity — collapses under DISTINCT
 	tradeTag(2, 1100, styleQ, styleR) // Q's single trade kill
+	seedKillCreditAll(t, db)
 }
 
 func styleStore(t *testing.T) *store.Store {

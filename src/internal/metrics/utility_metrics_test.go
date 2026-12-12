@@ -134,6 +134,7 @@ func seedUtilityFixture(t *testing.T, path string) {
 	exec(`INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, dmg, capped_dmg) VALUES (1, ?, 995, 1, 'damage', ?, ?, 'Flashbang', 1, 1)`,
 		nextSeq(), utilSubject, utilE1)
 	// The HE damage (40) is in utility_events.damage (post-detonation window).
+	seedKillCreditAll(t, db)
 }
 
 // runUtilSeed runs one seeded match-scope builtin's stored expr for match 1

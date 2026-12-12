@@ -177,6 +177,7 @@ func seedTeamFixture(t *testing.T, path string) {
 		exec(`INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim) VALUES (?, ?, ?, ?, 'kill', ?, ?)`,
 			k.mid, i+1, (i+1)*100, k.round, k.attacker, k.victim)
 	}
+	seedKillCreditAll(t, db)
 }
 
 // runTeamSeed runs one seeded builtin's stored expr for teamSubject through the
