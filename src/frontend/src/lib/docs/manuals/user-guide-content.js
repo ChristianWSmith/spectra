@@ -856,7 +856,7 @@ one official map. Each zone is an outline on the radar with a label and an optio
 set the map uses. A map uses exactly one set.
 
 The **left panel** lists the sets of every map. The **Map** and **Origin** boxes filter the list. **Extracted** is the set the game's
-own zones give the map; it is named for its map. **User** are the sets you made. **Plugin** are the sets an installed plugin supplies,
+own zones give the map; it is named for its map. **Custom** are the sets you made. **Plugin** are the sets an installed plugin supplies,
 and they are read-only. The row with the **in use** chip is the set the map uses. A chip marked **edited** is an extracted set you
 have changed.
 

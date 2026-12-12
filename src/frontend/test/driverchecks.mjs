@@ -1485,7 +1485,15 @@ export const EXPECTED = {
   // corner handles land at radius ÷ z (3.5 screen px) and the on-canvas label at
   // 12 ÷ z px, both divided by the SAME z the draw transformed with (un-compensated
   // they render 5·z and 12·z px wide while the pick reach stays 8 screen px).
-  'zone-sets.dom.mjs': 303,
+  // 303 → 309 (2026-12-11, the expand growth pin and the map-switch frame freeze): +6 —
+  // section M delivers a stage size change through a ResizeObserver shim (jsdom has
+  // neither observer nor layout) and pins that the stage sits on the observer, that
+  // the radar sizes itself to the stage box, that canvasStyle recomputes to a LARGER
+  // box after the expand toggle (the growth chain's re-measure leg), and that the
+  // stage CSS centres the radar vertically; section AY counts clearRect redraws and
+  // pins that the map-changing click draws NOTHING while its pack read is in flight
+  // (the last coherent frame stays) with exactly one redraw after the read settles.
+  'zone-sets.dom.mjs': 309,
   // zones-panels: the three Zones panels' coherence rule — a zone-set write landing while
   // a panel is mounted re-reads BOTH the set (labels) and the stored values (cells keyed by
   // the set's zone_key positions), the first delivery and a map change never trigger a

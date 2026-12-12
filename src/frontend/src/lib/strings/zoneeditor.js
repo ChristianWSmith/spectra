@@ -12,16 +12,22 @@ export const zoneEditor = {
   searchPlaceholder: 'Search sets or maps',
   noMaps: 'No official maps in your library yet.',
   originGroup: 'Origin',
-  originExtracted: 'extracted',
-  originUser: 'user',
-  originPlugin: 'plugin',
+  // The Origin FILTER reads title case — a checkbox choice, not a chip (the
+  // builders' filter says the same words: Origin / Built-in / Custom / Plugin).
+  originExtracted: 'Extracted',
+  originCustom: 'Custom',
+  originPlugin: 'Plugin',
   setsHeading: 'Zone sets',
   noSets: 'No zone sets for this map yet.',
   noSetsFiltered: 'No zone sets match this filter.',
   chipInUse: 'in use',
   chipInUseTitle: 'The map uses this set',
   chipReadOnly: 'read-only',
-  chipYours: 'user',
+  // The origin CHIPS stay lowercase (the chip rule; the filter's title-case
+  // twins are originExtracted / originCustom / originPlugin above).
+  chipExtracted: 'extracted',
+  chipCustom: 'custom',
+  chipPlugin: 'plugin',
   chipEdited: 'edited',
   chipEditedTitle: 'Your edit replaces the zones the game ships for this set',
   newSet: 'New',
@@ -68,11 +74,11 @@ export const zoneEditor = {
   fieldLabel: 'Label',
   labelPlaceholder: 'Type the radar text',
   // Heights.
-  heightNote: 'Empty means no limit. A jump step is 56 units, a crouch jump step 65.',
+  heightNote: 'Empty = no limit. Jump step 56 units, crouch jump 65.',
   boundAria: 'The {name} height (z)',
   bottomLabel: 'Bottom',
   topLabel: 'Top',
-  boundPlaceholder: 'Type a height, or leave empty',
+  boundPlaceholder: 'Type a height',
   zoneButton: 'Zone',
   cornerButton: 'Corner',
   // Problems and errors.
