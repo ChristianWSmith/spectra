@@ -495,7 +495,7 @@ export { rollingMean, positiveMax, percentOfMax, zipLongest, runsBy, nullableRat
 export { linePath, xOf, yOf } from './chartgeom.js';
 export { ringSlices } from './rings.js';
 export { sqrtShade } from './heatramp.js';
-export { verdictOutcome, rolesByTeam } from './econ.js';
+export { verdictOutcome } from './econ.js';
 export { cutClassesOf } from './teams.js';
 export { withSubHash } from './nav.js';
 export { throwsByKey, kindMix } from './throwfacts.js';

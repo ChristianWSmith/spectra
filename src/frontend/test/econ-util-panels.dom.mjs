@@ -182,9 +182,10 @@ const UTIL = [
 // values a metric's SQL produces; the fixture gives them, the panels read them).
 const METRIC_IDS = [
   'team_pistol_won', 'team_force_wins', 'team_force_rounds',
-  'raw_round_player_round_deaths', 'unrelated_probe',
+  'match_round_side_deaths', 'unrelated_probe',
   'team_force_win_rate', 'team_pistol_win_rate', 'team_eco_win_rate', 'team_full_win_rate',
   'team_buy_class_win_rate', 'team_buy_class_rounds', 'team_buy_class_avg_equip',
+  'team_role_win_rate', 'team_role_rounds',
   'team_round_util_damage', 'team_round_util_blind_ms', 'team_round_smokes_thrown',
 ];
 // The team-by-round utility metrics the charts read: one row per (team's final side, round), 0 included,
@@ -221,6 +222,14 @@ const BUY_VALUES = [
   ['team_buy_class_win_rate', 't', 'force', 0], ['team_buy_class_rounds', 't', 'force', 1], ['team_buy_class_avg_equip', 't', 'force', 1000],
   ['team_buy_class_win_rate', 'ct', 'full', 0.25], ['team_buy_class_rounds', 'ct', 'full', 4], ['team_buy_class_avg_equip', 'ct', 'full', 4000],
   ['team_buy_class_win_rate', 't', 'full', 0.75], ['team_buy_class_rounds', 't', 'full', 4], ['team_buy_class_avg_equip', 't', 'full', 4200],
+  // The team-keyed role cells (dim = role): each team held one favourite and one underdog round (won once as
+  // favourite, lost once as underdog) and two even rounds (won one).
+  ['team_role_win_rate', 'ct', 'favorite', 1], ['team_role_rounds', 'ct', 'favorite', 1],
+  ['team_role_win_rate', 'ct', 'underdog', 0], ['team_role_rounds', 'ct', 'underdog', 1],
+  ['team_role_win_rate', 'ct', 'even', 0.5], ['team_role_rounds', 'ct', 'even', 2],
+  ['team_role_win_rate', 't', 'favorite', 1], ['team_role_rounds', 't', 'favorite', 1],
+  ['team_role_win_rate', 't', 'underdog', 0], ['team_role_rounds', 't', 'underdog', 1],
+  ['team_role_win_rate', 't', 'even', 0.5], ['team_role_rounds', 't', 'even', 2],
 ];
 const MATCH_VALUES = [
   ['team_pistol_won', 'ct', 1],
@@ -284,6 +293,19 @@ const reads = {
             value,
             valueKey: '',
           })),
+          // The side deaths per round (match_round_side_deaths: subject = side, dim = round). A side with no
+          // sampled player in the round has no row (ROUND_DEATHS holds only the sides it sampled).
+          ...(ids.includes(idOf('match_round_side_deaths'))
+            ? Object.entries(ROUND_DEATHS).flatMap(([round, sides]) =>
+                Object.entries(sides).map(([side, value]) => ({
+                  metricId: idOf('match_round_side_deaths'),
+                  subjectKey: side,
+                  dim: round,
+                  value,
+                  valueKey: '',
+                })),
+              )
+            : []),
           ...BUY_VALUES.filter(([name]) => ids.includes(idOf(name))).map(([name, key, dim, value]) => ({
             metricId: idOf(name),
             subjectKey: key,
@@ -292,19 +314,7 @@ const reads = {
             valueKey: '',
           })),
         ],
-  getMetricValuesForRound: async (matchId, round, ids) => {
-    if (matchId !== MATCH || !ids.includes(idOf('raw_round_player_round_deaths')) || !ROUND_DEATHS[round]) return [];
-    // One row per player per round, its dim the side: ALPHA is the CT player,
-    // CHARLIE the T player (the side sums are the values in ROUND_DEATHS).
-    const PLAYER_OF = { ct: ALPHA, t: CHARLIE };
-    return Object.entries(ROUND_DEATHS[round]).map(([side, value]) => ({
-      metricId: idOf('raw_round_player_round_deaths'),
-      subjectKey: PLAYER_OF[side],
-      dim: side,
-      value,
-      valueKey: '',
-    }));
-  },
+  getMetricValuesForRound: async () => [],
   getMetricValuesForPlayer: async () => [],
   getMetricComputeState: async () => computeStates,
   getMetricStates: async () => computeStates,

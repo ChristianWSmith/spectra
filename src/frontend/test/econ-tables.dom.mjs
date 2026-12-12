@@ -399,19 +399,82 @@ const playerRoundsFor = (countedN) =>
 // The stored round read's rows for one round: the metric's shape (subject
 // = steam id, dim = side, value = deaths), from the fixture above.
 const DEATHS_DEF_ID = 120;
-const roundDeathRows = (round, countedN) =>
-  playerRoundsFor(countedN)
-    .filter((r) => r.round === round)
-    .map((r) => ({ metricId: DEATHS_DEF_ID, subjectKey: r.steamId, dim: r.side, value: r.deaths, valueKey: '' }));
-const DEATHS_DEF = Object.freeze({
-  id: DEATHS_DEF_ID,
-  name: 'raw_round_player_round_deaths',
-  title: 'Deaths per round by side (raw SQL)',
+// The round economy series (raw_round_econ_series, dim equip): the gear table's side totals.
+// Each round's stored equip value is round_economy.equip_value, the same row the fixture inserts.
+const ECON_ROUND_DEF_ID = 199;
+const ECON_ROUND_DEF = Object.freeze({
+  id: ECON_ROUND_DEF_ID,
+  name: 'raw_round_econ_series',
+  title: 'Round economy series (raw SQL)',
   shortName: '',
   scope: 'match',
-  subject: 'player',
+  subject: 'side',
+  format: 'currency',
+  doc: 'Formula: per side per round, equip = round_economy.equip_value.',
+});
+const econRoundRows = (round, countedN) => {
+  const e = economyRows(countedN)[round - 1];
+  if (!e) return [];
+  return [
+    { metricId: ECON_ROUND_DEF_ID, subjectKey: 'ct', dim: 'equip', value: e.equipCT, valueKey: '' },
+    { metricId: ECON_ROUND_DEF_ID, subjectKey: 't', dim: 'equip', value: e.equipT, valueKey: '' },
+  ];
+};
+// The match-grain side deaths (match_round_side_deaths: subject = side, dim = round): each side's players' deaths
+// summed per round. A side with no sampled player in a round has no row.
+const deathsMatchRows = (countedN) => {
+  const sums = new Map();
+  for (const r of playerRoundsFor(countedN)) {
+    const key = r.round + '|' + r.side;
+    sums.set(key, { round: r.round, side: r.side, value: (sums.get(key)?.value ?? 0) + r.deaths });
+  }
+  return [...sums.values()].map((x) => ({ metricId: DEATHS_DEF_ID, subjectKey: x.side, dim: String(x.round), value: x.value, valueKey: '' }));
+};
+// The team-keyed role metrics (team_role_win_rate, team_role_rounds; dim = favorite | underdog | even), the
+// stored rule of BUY_ROLE_ROUNDS per team: a round with a winner and both buy classes known; the team on each side
+// is the stored one (the first era's CT side is the team that finished T, rounds after the switch keep their side).
+const TEAM_ROLE_RANK = { pistol: 0, eco: 1, hero: 2, force: 3, full: 4 };
+const teamRoleAgg = (countedN, switches) => {
+  const agg = {};
+  for (const e of economyRows(countedN)) {
+    const firstEra = !(switches > 0 && e.round > 12);
+    const ctTeam = firstEra ? 't' : 'ct';
+    const tTeam = ctTeam === 'ct' ? 't' : 'ct';
+    if (e.winner !== 'ct' && e.winner !== 't') continue;
+    const rc = TEAM_ROLE_RANK[e.classCT];
+    const rt = TEAM_ROLE_RANK[e.classT];
+    if (rc === undefined || rt === undefined) continue;
+    const winTeam = e.winner === 'ct' ? ctTeam : tTeam;
+    for (const [team, own, opp] of [[ctTeam, rc, rt], [tTeam, rt, rc]]) {
+      const role = own > opp ? 'favorite' : own < opp ? 'underdog' : 'even';
+      const k = team + '|' + role;
+      agg[k] ??= { team, role, n: 0, won: 0 };
+      agg[k].n += 1;
+      if (winTeam === team) agg[k].won += 1;
+    }
+  }
+  return Object.values(agg);
+};
+const TEAM_ROLE_WIN_ID = 197;
+const TEAM_ROLE_ROUNDS_ID = 198;
+const TEAM_ROLE_DEFS = Object.freeze([
+  { id: TEAM_ROLE_WIN_ID, name: 'team_role_win_rate', title: 'Round win % by favourite, underdog and even (team)', shortName: '', scope: 'match', subject: 'team', format: 'percent', doc: 'Formula: team role win rate.' },
+  { id: TEAM_ROLE_ROUNDS_ID, name: 'team_role_rounds', title: 'Rounds by favourite, underdog and even (team)', shortName: '', scope: 'match', subject: 'team', format: 'int', doc: 'Formula: team role rounds.' },
+]);
+const teamRoleValues = (ids, countedN, switches) =>
+  teamRoleAgg(countedN, switches).flatMap((a) => [
+    ...((ids || []).includes(TEAM_ROLE_WIN_ID) ? [{ metricId: TEAM_ROLE_WIN_ID, subjectKey: a.team, dim: a.role, value: a.won / a.n, valueKey: '' }] : []),
+    ...((ids || []).includes(TEAM_ROLE_ROUNDS_ID) ? [{ metricId: TEAM_ROLE_ROUNDS_ID, subjectKey: a.team, dim: a.role, value: a.n, valueKey: '' }] : []),
+  ]);
+const DEATHS_DEF = Object.freeze({
+  id: DEATHS_DEF_ID,
+  name: 'match_round_side_deaths',
+  title: 'Deaths by side and round',
+  shortName: '',
+  scope: 'match',
+  subject: 'side',
   format: 'int',
-  doc: 'Formula: count(kill events whose victim is the player, in the round) — addressed per player, keyed by side.',
+  doc: 'Formula: sum of the deaths of the players sampled on that side in the round — addressed per match, subject = side, dim = round.',
 });
 
 const match = {
@@ -822,11 +885,13 @@ const dataFor = (countedN, switches = 1) => ({
   // whatever the state map says); an unscripted name resolves [] through
   // the stub, and a section that scripts its own catalog/read replaces
   // both wholesale (the sections below).
-  listMetrics: [...SEED_DEFS, ...ECON_SEED_DEFS, ...IDENTITY_SEED_DEFS, DEATHS_DEF],
+  listMetrics: [...SEED_DEFS, ...ECON_SEED_DEFS, ...IDENTITY_SEED_DEFS, DEATHS_DEF, ECON_ROUND_DEF, ...TEAM_ROLE_DEFS],
   getMetricValuesForMatch: (matchID, ids) => [
     ...seedValues(matchID, ids),
     ...econSeedValues(ids, countedN, switches),
     ...identitySeedValues(ids),
+    ...((ids || []).includes(DEATHS_DEF_ID) ? deathsMatchRows(countedN) : []),
+    ...teamRoleValues(ids, countedN, switches),
   ],
   getMetricComputeState: [],
   getEconomy: economyRows(countedN),
@@ -836,7 +901,7 @@ const dataFor = (countedN, switches = 1) => ({
   getPlayerRounds: [],
   componentQuery: (sql) => answerSql(econDbCached(countedN, switches), sql),
   getMetricValuesForRound: (matchID, round, ids) =>
-    (ids || []).includes(DEATHS_DEF_ID) ? roundDeathRows(round, countedN) : [],
+    (ids || []).includes(ECON_ROUND_DEF_ID) ? econRoundRows(round, countedN) : [],
   getTeamNames: { ct: 'Alpha', t: 'Beta' },
   // The kvstore getter: ABSENT keys answer undefined. (The servicesStub
   // defaults an unscripted service to [] — a present-EMPTY pref — which
@@ -1326,14 +1391,21 @@ console.log('E2. Economy rounds: the row expansion — one 6-column gear table, 
   check('the outer headers are the two team names', [heads[0], heads[5]].sort().join(',') === 'Alpha,Beta', JSON.stringify([heads[0], heads[5]]));
 
   const body = nt ? [...nt.tBodies[0].rows] : [];
-  check('two paired rows + the totals row', body.length === 2, String(body.length));
+  // The bot's row is shown (ruling 6B: the bot is in the side total), so the CT side has two rows.
+  check('two paired rows (CT: botty, alice) + the totals row', body.length === 3, String(body.length));
   const p1 = cells(body[0] || document.createElement('tr'));
   // Round 1 (sideSwitches=1, era 0): Alpha finished CT and held T; Beta held CT. The columns
   // are teams, so the left column is Alpha (bob, T, $1,400) and the right is Beta (alice, CT, $3,600).
   check(
-    'row 1 pairs bob (Alpha, held T) against alice (Beta, held CT), each with his or her own equipment value',
-    p1.length === 6 && p1[0] === 'bob' && p1[5] === 'alice' && p1[1] === '$1,400' && p1[4] === '$3,600',
+    'row 1 pairs bob (Alpha, held T) against botty (Beta, held CT, the CT side’s first row by equipment), each with his or her own equipment value',
+    p1.length === 6 && p1[0] === 'bob' && p1[5] === 'botty' && p1[1] === '$1,400' && p1[4] === '$5,000',
     JSON.stringify(p1),
+  );
+  const aliceRow = cells(body[1] || document.createElement('tr'));
+  check(
+    'row 2 pairs the empty T side against alice (Beta, CT, $3,600)',
+    aliceRow.length === 6 && aliceRow[0] === '—' && aliceRow[5] === 'alice' && aliceRow[4] === '$3,600',
+    JSON.stringify(aliceRow),
   );
   check(
     'the gear names carry their team colour: Alpha’s column team-a, Beta’s team-b',
@@ -1345,15 +1417,15 @@ console.log('E2. Economy rounds: the row expansion — one 6-column gear table, 
   // utility, armor, primary, left to right; the knife and the C4 are never shown.
   const itemsOf = (cell) => [...(cell?.querySelectorAll('.gear-item') || [])].map((el) => el.textContent.replace(/\s+/g, ' ').trim());
   const ctCell = body[0]?.querySelectorAll('td')[2];
-  const tCell = body[0]?.querySelectorAll('td')[3];
+  const aliceCell = body[1]?.querySelectorAll('td')[3];
   const ctItems = itemsOf(ctCell);
-  const tItems = itemsOf(tCell);
+  const tItems = itemsOf(aliceCell);
   // Loadout icons take the side the team held in round 1: Alpha (left) held T, Beta (right) held CT.
   const tinted = (cell, side) => [...(cell?.querySelectorAll('.icon-tint') || [])].filter((el) => el.classList.contains(side)).length;
   check(
     'loadout icons are side-tinted by the side the player’s team held: the left (T) loadout in side-t, the right (CT) in side-ct',
-    tinted(ctCell, 'side-t') === 1 && tinted(ctCell, 'side-ct') === 0 && tinted(tCell, 'side-ct') === 1 && tinted(tCell, 'side-t') === 0,
-    `${tinted(ctCell, 'side-t')}/${tinted(ctCell, 'side-ct')}/${tinted(tCell, 'side-ct')}/${tinted(tCell, 'side-t')}`,
+    tinted(ctCell, 'side-t') === 1 && tinted(ctCell, 'side-ct') === 0 && tinted(aliceCell, 'side-ct') === 1 && tinted(aliceCell, 'side-t') === 0,
+    `${tinted(ctCell, 'side-t')}/${tinted(ctCell, 'side-ct')}/${tinted(aliceCell, 'side-ct')}/${tinted(aliceCell, 'side-t')}`,
   );
   // Two lines per loadout: the guns and armour first, the rest (grenades, kit, Zeus) under them.
   // The left column reads right to left from the midline: bob's utility and Zeus sit left of his primary.
@@ -1367,8 +1439,8 @@ console.log('E2. Economy rounds: the row expansion — one 6-column gear table, 
   check(
     'alice (right, Beta) loadout: the primary and armour on line one, the grenades under them',
     tItems.length === 3 && tItems[0].includes('AK-47') && tItems[1].includes('Kevlar + Helmet') && tItems[2].includes('Flashbang') && tItems[2].includes('×2') &&
-      tCell?.querySelectorAll('.gear-line')[0]?.querySelectorAll('.gear-item').length === 2 &&
-      tCell?.querySelectorAll('.gear-line')[1]?.querySelectorAll('.gear-item').length === 1,
+      aliceCell?.querySelectorAll('.gear-line')[0]?.querySelectorAll('.gear-item').length === 2 &&
+      aliceCell?.querySelectorAll('.gear-line')[1]?.querySelectorAll('.gear-item').length === 1,
     JSON.stringify(tItems),
   );
   check(
@@ -1383,18 +1455,20 @@ console.log('E2. Economy rounds: the row expansion — one 6-column gear table, 
   );
   check(
     'the player names are the shared name-link button (btn ghost small name-link, as the match tables), one per side',
-    nt.querySelectorAll('button.btn.ghost.small.name-link').length === 2,
+    nt.querySelectorAll('button.btn.ghost.small.name-link').length === 3,
     String(nt.querySelectorAll('button.name-link').length),
   );
-  const tot = cells(body[1] || document.createElement('tr'));
+  const tot = cells(body[2] || document.createElement('tr'));
+  // The side totals are the stored round_economy.equip_value (round 1: Alpha's T side 3800, Beta's CT side 4000),
+  // not the sum of the shown rows (which would be 1400 and 8600 with the bot's row).
   check(
     'the totals row: -, team total, -, -, team total, -',
-    tot.length === 6 && tot[0] === '—Team total' && tot[1] === '$1,400' && tot[2] === '—' && tot[3] === '—' && tot[4] === '$3,600' && tot[5] === '—',
+    tot.length === 6 && tot[0] === '—Team total' && tot[1] === '$3,800' && tot[2] === '—' && tot[3] === '—' && tot[4] === '$4,000' && tot[5] === '—',
     JSON.stringify(tot),
   );
   check(
-    'the bot’s rows never reach the roster (a roster snapshot, not an event record)',
-    gear[0] && !gear[0].textContent.includes('botty') && !gear[0].textContent.includes('AWP'),
+    'the bot’s row is in the gear table (ruling 6B: bots are in the side totals)',
+    gear[0] && gear[0].textContent.includes('botty') && gear[0].textContent.includes('AWP'),
     (gear[0]?.textContent || '').replace(/\s+/g, ' ').slice(0, 200),
   );
   check('round 1 reports expanded', r1.getAttribute('aria-expanded') === 'true', String(r1?.getAttribute('aria-expanded')));
@@ -1428,13 +1502,13 @@ console.log('E2. Economy rounds: the row expansion — one 6-column gear table, 
   gear = openGear();
   const body2 = rowsOfTable(gear[0]);
   const pad = cells(body2[0] || document.createElement('tr'));
-  const tot2 = cells(body2[1] || document.createElement('tr'));
+  const tot2 = cells(body2[body2.length - 1] || document.createElement('tr'));
   check(
     'round 2 pads the absent side (Alpha held T and is missing) with the dash cells',
-    pad.length === 6 && pad[0] === '—' && pad[1] === '—' && pad[2] === '—' && pad[4] === '$3,600',
+    pad.length === 6 && pad[0] === '—' && pad[1] === '—' && pad[2] === '—' && pad[4] === '$5,000',
     JSON.stringify(pad),
   );
-  check('…and its total is the dash, never a fabricated $0', tot2[1] === '—' && tot2[4] === '$3,600', JSON.stringify(tot2));
+  check('…and its total is the stored round_economy value (T 3900), never a sum of the rows', tot2[1] === '$3,900' && tot2[4] === '$4,100', JSON.stringify(tot2));
 
   click(roundRow(2));
   await sleep();
@@ -1916,20 +1990,27 @@ console.log('Q. import-warnings render cap: bounded <li> count + honest "and {n}
 // the same absence-is-unknown rule the rest of the view applies.
 console.log('S. per-round death columns: no stored round rows (or NULL values) → the honest dash, never 0');
 {
-  for (const [label, read] of [
+  // The variants replace the match's stored side deaths only (the rest of the economy stays as the fixture has it).
+  const baseDataFor13 = dataFor(13);
+  for (const [label, deathRows] of [
     ['no stored round rows', () => []],
     [
       'NULL stored values',
-      (matchID, round, ids) =>
-        (ids || []).includes(DEATHS_DEF_ID)
-          ? [
-              { metricId: DEATHS_DEF_ID, subjectKey: 'A', dim: 'ct', value: null, valueKey: '' },
-              { metricId: DEATHS_DEF_ID, subjectKey: 'B', dim: 't', value: null, valueKey: '' },
-            ]
-          : [],
+      () =>
+        Array.from({ length: 13 }, (_, i) => i + 1).flatMap((round) => [
+          { metricId: DEATHS_DEF_ID, subjectKey: 'ct', dim: String(round), value: null, valueKey: '' },
+          { metricId: DEATHS_DEF_ID, subjectKey: 't', dim: String(round), value: null, valueKey: '' },
+        ]),
     ],
   ]) {
-    root = await showMatch({ ...dataFor(13), getMetricValuesForRound: read }, { routeTab: 'Economy' });
+    const withDeaths = {
+      ...baseDataFor13,
+      getMetricValuesForMatch: (matchID, ids) => [
+        ...baseDataFor13.getMetricValuesForMatch(matchID, ids).filter((r) => r.metricId !== DEATHS_DEF_ID),
+        ...((ids || []).includes(DEATHS_DEF_ID) ? deathRows() : []),
+      ],
+    };
+    root = await showMatch(withDeaths, { routeTab: 'Economy' });
     await econSub(root, 'Economy rounds');
     const tableS = root.querySelector('.econ-table');
     const trS = tableS ? rowFor(tableS, 1) : null;

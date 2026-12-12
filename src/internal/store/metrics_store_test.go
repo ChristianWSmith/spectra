@@ -207,6 +207,9 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	"team_buy_class_win_rate":   {"match", "percent", ""},
 	"team_buy_class_rounds":     {"match", "int", ""},
 	"team_buy_class_avg_equip":  {"match", "currency", ""},
+	"team_role_win_rate":        {"match", "percent", ""},
+	"team_role_rounds":          {"match", "int", ""},
+	"match_round_side_deaths":   {"match", "int", ""},
 	"match_counter_strafe_rate": {"match", "percent", "Counter-strafe %"},
 	// stage 1 of the Match Summary (2026-11-28): team comparison + plus-minus rows.
 	"team_pistol_won":         {"match", "int", ""},

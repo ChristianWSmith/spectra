@@ -2,14 +2,13 @@
   import { Slot } from 'spectra/helpers';
   import { economySource, whileCurrent, progressive, errText, S, fmtMetric, teamClass, readDimUnitAsReady, cellValue, dimKey, barRow } from 'spectra/helpers';
   import { StatCard, CardPile } from 'spectra/helpers';
-  import { rolesByTeam } from 'spectra/helpers';
   // The Economy overview cards (the Economy overview sub-tab, under the curve): one paired card per buy
   // class (Pistol, Eco, Hero, Force, Full buy), each with a win-rate bar per team, then, on a line of
   // their own, the favourite, underdog and even win rates of the decided rounds. The buy-class values
   // read the stored team-keyed buy-class metrics (team_buy_class_*, dim = class): the bar is the team's
   // win rate in that class. A class with no stored value shows a dash for each team. The role rates are
-  // split per team (CR3-030): each team's wins in the role over its rounds in the role, from the economy
-  // rows with the curve's own verdict logic (rolesByTeam in econ.js).
+  // split per team (CR3-030): the stored team_role_win_rate and team_role_rounds (dim = favorite, underdog or
+  // even), the team's wins in the role over its rounds in the role.
   const BUY_CARDS = [
     { key: 'pistol', label: S.economy.classPistol, dim: 'pistol' },
     { key: 'eco', label: S.economy.classEco, dim: 'eco' },
@@ -18,6 +17,8 @@
     { key: 'full', label: S.economy.cardFullBuyLabel, dim: 'full' },
   ];
   const BUY_METRICS = ['team_buy_class_win_rate', 'team_buy_class_rounds', 'team_buy_class_avg_equip'];
+  const ROLE_METRICS = ['team_role_win_rate', 'team_role_rounds'];
+  const READ_METRICS = [...BUY_METRICS, ...ROLE_METRICS];
 
   let { spectra, context, back = '', ...given } = $props();
   const src = economySource(() => ({ spectra, context, given }));
@@ -32,9 +33,9 @@
     whileCurrent((isCurrent) => {
       const matchId = context.matchId;
       reads = {};
-      if (matchId == null || BUY_METRICS.length === 0) return;
+      if (matchId == null || READ_METRICS.length === 0) return;
       const set = progressive({ isCurrent, errText });
-      set.each(BUY_METRICS, (n) => n, (n) => readDimUnitAsReady(spectra, n), {
+      set.each(READ_METRICS, (n) => n, (n) => readDimUnitAsReady(spectra, n), {
         apply: (u, slot) => {
           reads = { ...reads, [slot.name]: u };
         },
@@ -71,22 +72,27 @@
   }
   const percentText = (v) => fmtMetric(v, 'percent');
 
-  // Each team's rounds and wins in each role (rolesByTeam): keyed by the team's final side, then the role.
-  const teamRoles = $derived(rolesByTeam(rows, src.rounds, src.sideSwitches));
-
-  // A rate card's bars: one row per team, its wins over its rounds in the role ('fav' | 'und' | 'even'),
-  // scaled to the full bar. A team with no round in the role shows a dash and an empty bar.
+  // A rate card's bars: one row per team, its stored win rate in the role (team_role_win_rate, dim = role),
+  // scaled to the full bar. Its title counts the wins over the rounds in the role (team_role_rounds). A team
+  // with no stored rate in the role shows a dash and an empty bar; a read still in flight is pending.
   function rateBars(role) {
+    const u = reads.team_role_win_rate;
     return ['ct', 't'].map((team) => {
-      if (src.pending) return { team, read: { state: 'pending', value: null, error: '' }, ...barRow(null), title: '' };
-      const { n, won } = teamRoles[team][role];
-      const v = n > 0 ? won / n : null;
-      return {
-        team,
-        read: v == null ? { state: 'nodata', value: null, error: '' } : { state: 'value', value: v, error: '' },
-        ...barRow(v),
-        title: v == null ? '' : S.fill(S.economy.cardVerdictOf, { won: fmtMetric(won, 'int'), rounds: fmtMetric(n, 'int') }),
-      };
+      const v = teamVal('team_role_win_rate', team, role);
+      const n = teamVal('team_role_rounds', team, role);
+      const read =
+        src.pending || u === undefined || u.state === 'processing'
+          ? { state: 'pending', value: null, error: '' }
+          : u.state === 'failed'
+            ? { state: 'failed', value: null, error: u.error }
+            : v == null
+              ? { state: 'nodata', value: null, error: '' }
+              : { state: 'value', value: v, error: '' };
+      const title =
+        v == null || n == null || n <= 0
+          ? ''
+          : S.fill(S.economy.cardVerdictOf, { won: fmtMetric(Math.round(v * n), 'int'), rounds: fmtMetric(n, 'int') });
+      return { team, read, ...barRow(v), title };
     });
   }
 
@@ -100,8 +106,8 @@
   );
 
   const rateCards = $derived([
-    { key: 'favorite', label: S.economy.cardFavoriteWinLabel, bars: rateBars('fav'), title: S.economy.cardFavoriteWinDoc },
-    { key: 'underdog', label: S.economy.cardUnderdogWinLabel, bars: rateBars('und'), title: S.economy.cardUnderdogWinDoc },
+    { key: 'favorite', label: S.economy.cardFavoriteWinLabel, bars: rateBars('favorite'), title: S.economy.cardFavoriteWinDoc },
+    { key: 'underdog', label: S.economy.cardUnderdogWinLabel, bars: rateBars('underdog'), title: S.economy.cardUnderdogWinDoc },
     { key: 'even', label: S.economy.cardEvenWinLabel, bars: rateBars('even'), title: S.economy.cardEvenWinDoc },
   ]);
 </script>
