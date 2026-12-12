@@ -681,9 +681,11 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   durable rule, write the rule here instead of chasing the section.
 - **The user guide's mechanics:** PRODUCT.md **The manual stays in
   lockstep** is THE statement — never restate it here. The manual lives
-  in `frontend/src/lib/docs/manuals/` (one module per manual,
-  registered through `lib/docs/registry.js`, rendered by the help
-  popup); a wave that changes user-visible behavior, surfaces or
+  in `frontend/src/lib/docs/manuals/` (manuals register one doc per
+  guide tab — Overview plus one per top-level view — through
+  `lib/docs/registry.js`; `findDocBySection` resolves a section id to
+  its tab, and the help popup renders the tab strip, per-tab sections
+  outline and cross-tab search); a wave that changes user-visible behavior, surfaces or
   wording updates the guide's sections in the SAME wave; a new
   user-visible surface gets a guide section (or an explicit placeholder)
   before merge; guide prose is count-free (names, never hard-coded
