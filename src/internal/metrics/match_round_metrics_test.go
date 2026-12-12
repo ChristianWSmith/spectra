@@ -54,6 +54,7 @@ func matchRoundStoreWith(t *testing.T, extra string) *store.Store {
 	if _, err := db.Exec(roundGridSQL + matchRoundExtraSQL + extra); err != nil {
 		t.Fatalf("load match round fixture: %v", err)
 	}
+	seedKillCreditAll(t, db)
 	return st
 }
 
@@ -162,6 +163,39 @@ func TestMatchRoundKillDiffKnownAnswer(t *testing.T) {
 		cy + "|2":  -1.0,
 		dee + "|1": -1.0,
 	})
+}
+
+// TestMatchRoundPlayerCountsKnownAnswer: the match-grain round counts (one read per match,
+// dim = round, subject = player) carry the raw_round_* rules for every round: Ann 2 kills in
+// round 1 (Ben and Dee are her victims); Ben and Dee each die once in round 1; Cy's World
+// self-kill in round 2 is his death; Cy's round 1 assist on Ann's kill of Ben is plain (his
+// assist on the flash-credited kill of Dee is not counted). Every roster row of a round is
+// stored, a zero when the player earned none.
+func TestMatchRoundPlayerCountsKnownAnswer(t *testing.T) {
+	st := matchRoundStore(t)
+	const (
+		ann = "76561198000000001"
+		ben = "76561198000000002"
+		cy  = "76561198000000003"
+		dee = "76561198000000004"
+	)
+	checks := map[string]map[string]any{
+		"match_round_player_kills": {
+			ann + "|1": 2.0, ben + "|1": 0.0, cy + "|1": 0.0, dee + "|1": 0.0,
+			ann + "|2": 0.0, cy + "|2": 0.0,
+		},
+		"match_round_player_assists": {
+			ann + "|1": 0.0, ben + "|1": 0.0, cy + "|1": 1.0, dee + "|1": 0.0,
+			ann + "|2": 0.0, cy + "|2": 0.0,
+		},
+		"match_round_player_deaths": {
+			ann + "|1": 0.0, ben + "|1": 1.0, cy + "|1": 0.0, dee + "|1": 1.0,
+			ann + "|2": 0.0, cy + "|2": 1.0,
+		},
+	}
+	for name, want := range checks {
+		checkMatchRoundValues(t, name, runMatchRoundMetric(t, st, name), want)
+	}
 }
 
 // TestTeamBuyClassKnownAnswer: rounds, win rate and average equipment per team (subject) and buy
