@@ -5,6 +5,9 @@
   import { whileCurrent, progressive, S, fmtMetric, isSteam, isKnife, groupWeapons, weaponTypeLabel } from 'spectra/helpers';
   import { matchReads, teamClass, unitAsReady, readDimUnitAsReady, PENDING_UNIT, dimPres, cellValue, matchPres, MetricTd } from 'spectra/helpers';
   import { WeaponCell, liveIconManifest } from 'spectra/helpers';
+  // The expandable-row mechanism (rowexpand.js — functions, not a component, by
+  // the documented ruling): ONE player expanded at a time, toggled by the row.
+  import { openRow, CONTROL_SELECTOR, toggleExpanded } from 'spectra/helpers';
 
   // M11 aim (DESIGN 6.13), in two sub-tabs (CR-090): Encounters, the player aim table (one row per player,
   // grouped by team, with the match-scope aim metrics); and Weapons, the per-weapon table (CR3-070: the old
@@ -12,10 +15,11 @@
   // is a stored metric; this panel only orders, groups, formats and labels them, and computes nothing. Best marks are an ordering fact: the highest stored value, or the lowest where DESIGN 4.8 gives
   // the column a Lower direction (time to damage, time to kill, time to first shot, crosshair placement).
   // Engagements has no favourable direction, so it carries no mark. The Weapons sub-table is grouped by
-  // team, then player (R-WEAP): each player line is an expandable summary (a native disclosure) whose value
-  // cells are the player's existing match-scope time metrics, and whose expansion lists that player's
-  // weapons grouped by weapon type and sorted by kills, grenades left out (CR-081, groupWeapons). Its marks
-  // are the best value per column within each weapon (the lowest for the time columns).
+  // team, then player (R-WEAP): each player line is the canonical expandable row (rowexpand.js — a
+  // clickable, focusable row with aria-expanded, one open at a time) whose value cells are the player's
+  // existing match-scope time metrics, and whose expansion lists that player's weapons grouped by weapon
+  // type and sorted by kills, grenades left out (CR-081, groupWeapons). Its marks are the best value per
+  // column within each weapon (the lowest for the time columns).
   //
   // `sub` is the sub-tab picked in MatchTabs: 'encounters' (the default) or 'weapons'.
   let { spectra, context, back = '', sub = 'encounters' } = $props();
@@ -75,8 +79,9 @@
   const SCALAR_NAMES = [...new Set([...COLUMNS.map((c) => c.metric), ...WEAPON_COLUMNS.map((c) => c.summary).filter(Boolean)])];
   let byMetric = $state(new Map(SCALAR_NAMES.map((n) => [n, PENDING_UNIT])));
   let byWeapon = $state(new Map(DIM_COLUMNS.map((c) => [c.metric, PENDING_UNIT])));
-  // The open state of each player's weapon disclosure, keyed by steam id.
-  let open = $state({});
+  // The open player's weapon rows (rowexpand.js — ONE at a time: opening a
+  // player collapses the one already open), keyed by steam id.
+  let open = $state([]);
 
   // The players: CT, then T, then anyone with no side; within a side, by name. Empty until the roster arrives.
   const players = $derived(roster ? sortedRoster(roster) : []);
@@ -114,7 +119,7 @@
   $effect(() =>
     whileCurrent((isCurrent) => {
       const matchId = context.matchId;
-      open = {};
+      open = [];
       teamReads.reset();
       byMetric = new Map(SCALAR_NAMES.map((n) => [n, PENDING_UNIT]));
       byWeapon = new Map(DIM_COLUMNS.map((c) => [c.metric, PENDING_UNIT]));
@@ -209,6 +214,12 @@
 
   // A team block's header name, as the state its Slot reads: pending while the team names are in flight.
   const headRead = (side) => teamReads.nameRead(side, S.match.rosterOther);
+
+  // The player row's expand toggle (rowexpand.js): open it, or close it — one
+  // open player at a time, every other expansion collapsing with it.
+  function togglePlayer(steam) {
+    open = toggleExpanded(open, steam);
+  }
 </script>
 
 <div class="aim-view">
@@ -234,17 +245,18 @@
               {#snippet head()}<Slot read={headRead(b.side)} />{/snippet}
               {#each b.rows as p (p.steam)}
                 {@const cls = teamClass(p.side)}
-                <tr class="player-row">
+                <tr
+                  class="player-row clickable"
+                  tabindex="0"
+                  aria-expanded={open.includes(p.steam)}
+                  {...openRow(() => togglePlayer(p.steam), { ignore: CONTROL_SELECTOR, enterOnly: true })}
+                >
                   <td class="name-cell {cls}">
-                    <details class="player-disclosure" bind:open={open[p.steam]}>
-                      <summary>
-                        {#if isSteam(p.steam)}
-                          <ProfileLink steam={p.steam} name={p.name} nav={spectra.navigate} variant="name-link" cls={cls} />
-                        {:else}
-                          {p.name}
-                        {/if}
-                      </summary>
-                    </details>
+                    {#if isSteam(p.steam)}
+                      <ProfileLink steam={p.steam} name={p.name} nav={spectra.navigate} variant="name-link" cls={cls} />
+                    {:else}
+                      {p.name}
+                    {/if}
                   </td>
                   {#each WEAPON_COLUMNS as c (c.metric)}
                     {#if c.noSummary}
@@ -262,7 +274,7 @@
                     {/if}
                   {/each}
                 </tr>
-                {#if open[p.steam]}
+                {#if open.includes(p.steam)}
                   {#each groupWeapons(p.weapons.filter((w) => hasActivity(p.steam, w)), (w) => killsOf(p.steam, w)) as g (g.type)}
                     <tr class="weapon-type-head">
                       <th colspan={1 + WEAPON_COLUMNS.length} scope="colgroup">{weaponTypeLabel(g.type)}</th>
@@ -335,9 +347,6 @@
   .aim-weapon-table tr.weapon-type-head th {
     text-align: left;
     font-weight: 600;
-  }
-  .aim-weapon-table tr.player-row td.name-cell summary {
-    cursor: pointer;
   }
   .aim-weapon-table td.weapon-cell {
     padding-left: 1.25rem;

@@ -1990,6 +1990,42 @@ console.log('T. a ?round=N deep link opens that round’s gear expansion on arri
   );
 }
 
+// ---------------------------------------------------------------------------
+// Section U: the sub-tab the URL names is scoped to the tab the route
+// carries. A tab click sets the local `tab` synchronously, while routeSub
+// updates only when the async hashchange lands — so one flush per click
+// shows the NEW tab with the OLD tab's sub. `rounds` is the one sub id
+// shared by two tabs (Rounds and Economy), so before the fix that stale
+// window recorded Economy's `rounds` as Rounds' pick and reset Rounds to
+// its default sub-tab on every switch away from Economy (and vice versa).
+// The harness models the window honestly: `nav` records the hash but never
+// writes it, so routeSub never catches up after the tab click.
+console.log('U. a tab click never records the OLD route’s sub as the new tab’s pick');
+{
+  const stripActive = (r, tabName) => {
+    const pane = [...r.querySelectorAll('.tab-pane')].find((p) => p.dataset.tab === tabName);
+    const active = pane?.querySelector('.subtabs [role="tab"].active');
+    return active ? active.textContent.trim() : null;
+  };
+  const tabBtn = (r, name) => [...r.querySelectorAll('nav.tabs .tab')].find((b) => b.textContent.trim() === name);
+
+  // 1. The user leaves Rounds on its "Round events" sub-tab.
+  root = await showMatch(dataFor(13), { routeTab: 'Rounds', routeSub: 'grid' });
+  check('seed: the Rounds tab opens on its URL sub-tab (Round events)',
+    stripActive(root, 'Rounds') === 'Round events', String(stripActive(root, 'Rounds')));
+  // 2. The user moves to Economy, whose URL names its own `rounds` sub-tab.
+  root = await showMatch(dataFor(13), { routeTab: 'Economy', routeSub: 'rounds' });
+  check('the Economy tab opens on its URL sub-tab (Economy rounds)',
+    stripActive(root, 'Economy') === 'Economy rounds', String(stripActive(root, 'Economy')));
+  // 3. The tab click: `tab` flips to Rounds while routeSub still names
+  // Economy's `rounds` (the hashchange has not landed). The stale sub must
+  // NOT be recorded as Rounds' pick — the strip keeps the remembered one.
+  tabBtn(root, 'Rounds')?.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+  await sleep();
+  check('the tab switch keeps the remembered Rounds sub-tab (the old route’s sub never lands in picks)',
+    stripActive(root, 'Rounds') === 'Round events', String(stripActive(root, 'Rounds')));
+}
+
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
 if (inst) unmount(inst);
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');

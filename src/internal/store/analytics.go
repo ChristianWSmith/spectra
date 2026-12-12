@@ -484,16 +484,35 @@ func (s *Store) GetRoundClasses(matchID int64) ([]models.RoundClassification, er
 }
 
 // GetKillTags returns a match's kill tags (kind "" = all kinds),
-// ordered by seq.
+// ordered by seq. Each tag carries the stored zones of its killer and
+// victim: the kill's event row (the join the seeded opening-weapon metric
+// uses) with one LEFT JOIN per zone role over that event's seq. A kill
+// whose event row is missing reads NULL → the empty zone, and MAX folds a
+// multiply-matched event back to ONE row per tag ((match_id, seq) is the
+// tag's key). The zones are read as stored (heatevents.go's precedent) —
+// this statement never resolves a position itself.
 func (s *Store) GetKillTags(matchID int64, kind string) ([]models.KillTag, error) {
-	q := `SELECT ` + killTagCols + `
-		FROM kill_tags WHERE match_id = ?`
+	// The pinned killTagCols list, qualified for the joins (the const itself
+	// stays the one column-list spelling; "match_id", "tick", "kind" and
+	// "seq" exist on every joined table).
+	cols := "k." + strings.ReplaceAll(killTagCols, ", ", ", k.")
+	q := `SELECT ` + cols + `,
+		COALESCE(MAX(az.zone), '') AS killer_zone,
+		COALESCE(MAX(vz.zone), '') AS victim_zone
+		FROM kill_tags k
+		LEFT JOIN events e ON e.match_id = k.match_id AND e.tick = k.tick
+			AND e.attacker = k.a_steam AND e.victim = k.b_steam AND e.kind = 'kill'
+		LEFT JOIN event_zones az ON az.match_id = e.match_id AND az.src = 'event'
+			AND az.seq = e.seq AND az.role = 'attacker'
+		LEFT JOIN event_zones vz ON vz.match_id = e.match_id AND vz.src = 'event'
+			AND vz.seq = e.seq AND vz.role = 'victim'
+		WHERE k.match_id = ?`
 	args := []any{matchID}
 	if k := scrub(kind); k != "" {
-		q += ` AND kind = ?`
+		q += ` AND k.kind = ?`
 		args = append(args, k)
 	}
-	q += ` ORDER BY seq ASC`
+	q += ` GROUP BY k.seq ORDER BY k.seq ASC`
 	rows, err := s.db.Query(q, args...)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the kill tags: %w", err)
@@ -503,7 +522,7 @@ func (s *Store) GetKillTags(matchID int64, kind string) ([]models.KillTag, error
 	for rows.Next() {
 		var r models.KillTag
 		r.MatchID = matchID
-		if err := rows.Scan(&r.Seq, &r.Tick, &r.Round, &r.Kind, &r.ASteam, &r.AName, &r.BSteam, &r.BName, &r.Distance, &r.WonBy); err != nil {
+		if err := rows.Scan(&r.Seq, &r.Tick, &r.Round, &r.Kind, &r.ASteam, &r.AName, &r.BSteam, &r.BName, &r.Distance, &r.WonBy, &r.KillerZone, &r.VictimZone); err != nil {
 			return nil, fmt.Errorf("couldn't load the kill tags: %w", err)
 		}
 		out = append(out, r)

@@ -19,12 +19,20 @@ export { SQL_ROSTER, SQL_TEAMS } from '../../helperdefs.js';
 // :round bind is set with :match_id on every call — an explicit bind set replaces
 // the context's, so both are passed).
 export const SQL_MATCH_TICK_RATE = 'SELECT tick_rate FROM matches WHERE id = :match_id';
+// The round's kill rows, with each killer's and victim's zone: the stored
+// zone-event linkages (event_zones), one LEFT JOIN per role over the row's own
+// event seq — the same shape as the throw log's throw/det zones (Utility.svelte).
+// A kill with no linkage (no active zone set, no stored position) reads NULL and
+// the cell draws the dash; the statement never resolves a zone itself.
 export const SQL_ROUND_KILLS =
   "SELECT e.id, e.tick, e.attacker, COALESCE(ap.name, ''), e.victim, COALESCE(vp.name, ''), e.weapon, " +
-  'e.headshot, e.wallbang, e.noscope, e.through_smoke, e.attacker_blind, e.assisted_flash ' +
+  'e.headshot, e.wallbang, e.noscope, e.through_smoke, e.attacker_blind, e.assisted_flash, ' +
+  'az.zone, vz.zone ' +
   'FROM events e ' +
   'LEFT JOIN players ap ON ap.match_id = e.match_id AND ap.steam_id = e.attacker ' +
   'LEFT JOIN players vp ON vp.match_id = e.match_id AND vp.steam_id = e.victim ' +
+  "LEFT JOIN event_zones az ON az.match_id = e.match_id AND az.src = 'event' AND az.seq = e.seq AND az.role = 'attacker' " +
+  "LEFT JOIN event_zones vz ON vz.match_id = e.match_id AND vz.src = 'event' AND vz.seq = e.seq AND vz.role = 'victim' " +
   "WHERE e.match_id = :match_id AND e.round = :round AND e.kind = 'kill' ORDER BY e.seq";
 export const SQL_ROUND_BOMBS =
   "SELECT e.id, e.tick, e.kind, e.attacker, COALESCE(ap.name, ''), e.site FROM events e " +

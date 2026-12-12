@@ -401,7 +401,11 @@ export const EXPECTED = {
   // countChecks). Six had lagged their driver (match-heatmaps already matched at 55), and
   // this change moved two of them (match-tabs +2 frame-chrome pins, heatmap-layer +1
   // legend-gate pin; the title removals re-pointed checks in place and changed no count).
-  'combat.dom.mjs': 105,
+  // combat 105 → 107 (2026-12-11, the kill-tag zone columns): +2 — the two plain-text zone
+  // cells between the names and the distance (stored labels, no chip) and the dash pair for
+  // a kill with no linkage; the header-order, distance-index and colspan pins re-based in
+  // place (same counts).
+  'combat.dom.mjs': 107,
   'confirm-dialog.dom.mjs': 20,
   // docs (documentation popup, 2026-11-14): NEW at 41 — section A (the
   // sidebar Help button's chrome/position/never-active pins, the sheet
@@ -591,7 +595,12 @@ export const EXPECTED = {
   // econ-tables 105 → 128 (2026-12-08, econ rounds team columns): +23 — the team-keyed
   // columns (the Alpha/Beta headers, the halftime side chips, the team-keyed deaths and pips),
   // the two-line loadouts and the team-named gear columns.
-  'econ-tables.dom.mjs': 128,
+  // econ-tables 128 → 140 (2026-12-11, sub-tab persistence): +3 section U — the stale
+  // routeSub window (the seeded Round events pick, Economy's own URL sub, and the tab
+  // click keeping the remembered Rounds pick instead of recording the old route's sub).
+  // The rest of the gap is drift other waves left unpinned since the 2026-12-08 measure,
+  // so 140 is a measured observation, not 128 + 3.
+  'econ-tables.dom.mjs': 140,
   // error-banner 7 (2026-12-11, opt-in): the ErrorBanner contract panels rely on
   // (Retry button after the text when onretry is given — one call on click — no
   // button without it, role="alert" text). The driver had no EXPECTED entry; 7 is
@@ -1289,7 +1298,10 @@ export const EXPECTED = {
   // utility 77 → 88 (2026-12-10, the zone-set epoch): the measured count, +4 for section Z
   // (the throw log re-reads on a zone-set write — its stored zones re-link — while a plain
   // re-render re-reads nothing).
-  'utility.dom.mjs': 88,
+  // utility 88 → 90 (2026-12-11, the chart bar click): +2 source pins — EChart's optional
+  // onselect click relay (registered on mount, removed on destroy) and UtilBars handing a
+  // clicked bar to openRound through roundNumbers[dataIndex] (the ribbon's own path).
+  'utility.dom.mjs': 90,
   // voice-engine 7 → 8 (2026-11-17, first-load audio resume): +1 the
   // enable-withdrawal pin — setEnabled(false) while suspended tears the
   // shared retry down through the SAME clear() destroy uses (the parked
@@ -1353,8 +1365,14 @@ export const EXPECTED = {
   // unmounts the card and fires one more assets announcement: it reloads no pack, and the
   // card's listener is gone from the registry (a leak would pile listeners up across mounts).
   'match-heatmaps.dom.mjs': 61,
-  'match-panels.dom.mjs': 257, // 40 → 257 (2026-12-11, floor re-pin)
-  'match-rounds.dom.mjs': 36,
+  'match-panels.dom.mjs': 258, // 40 → 257 (2026-12-11, floor re-pin); 257 → 258 (2026-12-11, the weapons table's canonical expandable row: +1 the single-open pin — opening a second player collapses the first; the disclosure flows re-pinned to row clicks with per-player snapshots, same counts)
+  // match-rounds 36 → 40 (2026-12-11, the round-detail kill zones): +3 — the zone
+  // columns' header pair after Victim, the two plain-text zone cells (never chips),
+  // and the CSS-text pin that the detail grid stacks kills above bomb in one
+  // full-width column. The two-detail-parts check was re-named in place (kills
+  // first, bomb below — same count); the rest of the gap is drift the floor had
+  // lagged, so 40 is a measured observation.
+  'match-rounds.dom.mjs': 40,
   'match-tabs.dom.mjs': 47, // 17 → 47 (2026-12-11, floor re-pin; +2 the Overview frame-chrome pins)
   // profile-panels 21 → 162 (2026-12-11, floor re-pin)
   'profile-panels.dom.mjs': 164, // 162 → 164 (2026-12-11, the floor/zones row wrap pins: +2 the absent-before / present-after pair on the Profile positioning card)

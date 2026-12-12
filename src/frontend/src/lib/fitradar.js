@@ -11,9 +11,10 @@
 //
 // The card is re-measured when any box from the card up to the scroll area changes size, so a
 // header that fills in above it, or a hidden pane that is shown, moves the radar's top and the
-// cap follows. The write happens in an animation frame, never inside a ResizeObserver callback:
-// the card's box changes when the cap changes, and a size change made inside the observer's
-// delivery is reported as a loop. Writes are skipped when the value is unchanged.
+// cap follows. A re-measure while visible writes in an animation frame, never inside a
+// ResizeObserver callback: the card's box changes when the cap changes, and a size change made
+// inside the observer's delivery is reported as a loop. Writes are skipped when the value is
+// unchanged.
 //
 // A cap is never written from a HIDDEN pane (the item-1 finding of the heatmap/zones batch,
 // 2026-12-11): a sub-tab pane is pre-mounted collapsed (.warm-hidden / the ap-pane
@@ -22,13 +23,12 @@
 // only arrives in the next animation frame). apply() therefore walks node → scroll area and
 // bails while any box on the way is display:none or visibility:hidden, clearing any cap an
 // earlier visible pass left behind so nothing stale rides into the show; the ResizeObserver
-// re-measures on the show and the frame write lands then. While hidden the CSS fallback
-// (style-m3a.css: `--radar-h, 60vh`) governs, which under a realistic geometry is SMALLER
-// than the correct cap (540 vs 571px at a 900px viewport with the radar 300px down), so the
-// too-tall flash is gone; the residual is at most one frame slightly under-sized, and one
-// frame too tall only where the correct cap would floor at RADAR_MIN_PX under a very tall
-// header. That residual was judged not to justify writing synchronously inside the observer
-// callback (see the paragraph above), so this file keeps the rAF write unconditionally.
+// re-measures on the show. The hidden→shown transition is the ONE synchronous write (the
+// match-view finding, 2026-12-11: the premounted pane showed with the smaller CSS 60vh
+// fallback until the rAF write landed a frame later): while hidden no cap exists, so a write
+// inside the observer's own delivery cannot answer its own resize, and the follow-up
+// delivery falls back to the frame path (its value is then unchanged and writes nothing).
+// Every other re-measure keeps the rAF write above.
 //
 // The smallest radar the cap allows. When a tall header leaves less room than this, the scroll area scrolls.
 export const RADAR_MIN_PX = 220;
@@ -49,6 +49,9 @@ export function fitRadar(node) {
   const scroller = node.closest('.content');
   let frame = 0;
   let applied = null;
+  // The last apply bailed on a hidden chain: the next delivery that finds the pane
+  // visible is the hidden→shown transition (see the header note).
+  let wasHidden = false;
 
   // Any box from the node up to (and including) the scroll area hidden: display:none
   // does not inherit, so the chain must be walked (visibility:hidden inherits and is
@@ -69,12 +72,14 @@ export function fitRadar(node) {
     // Never measure from a hidden pane (header note): bail before any rect is read,
     // and drop a cap an earlier visible pass wrote so the show cannot paint it stale.
     if (hiddenChain()) {
+      wasHidden = true;
       if (applied !== null) {
         applied = null;
         node.style.removeProperty('--radar-h');
       }
       return;
     }
+    wasHidden = false;
     // Positions in the scroll area's own coordinates at scroll offset 0: the cap then fits the
     // radar at the top of the area, whatever the area's current scroll.
     const origin = scroller ? scroller.getBoundingClientRect().top + scroller.clientTop - scroller.scrollTop : 0;
@@ -97,9 +102,20 @@ export function fitRadar(node) {
   const schedule = () => {
     if (!frame) frame = requestAnimationFrame(apply);
   };
+  // The hidden→shown transition writes synchronously (header note): the pane just
+  // appeared, no cap exists yet, and the frame path would paint the CSS fallback for
+  // one frame. While hidden no cap exists, so this write cannot answer its own resize;
+  // every other delivery keeps the frame path.
+  const onResize = () => {
+    if (wasHidden && !hiddenChain()) {
+      apply();
+      return;
+    }
+    schedule();
+  };
 
   apply();
-  const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule);
+  const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(onResize);
   if (ro) {
     // Every box from the card up to the scroll area. Content above the card (a header filling in,
     // a hidden pane shown) moves the card without resizing it, and resizes the box that holds it.

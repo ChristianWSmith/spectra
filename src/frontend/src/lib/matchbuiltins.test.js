@@ -153,6 +153,18 @@ test('groupKillTags: one row per kill, kinds kept in fetch order, first position
   assert.equal(rows[1].aSteam, 'C', 'the second kill keeps its own position');
 });
 
+test('groupKillTags: the kill’s stored zones ride the group (first appearance), empty when a row carries none', () => {
+  const rows = groupKillTags([
+    { round: 1, tick: 100, aSteam: 'A', aName: 'a', bSteam: 'B', bName: 'b', distance: 5, kind: 'opening', killerZone: 'Top mid', victimZone: 'Connector' },
+    { round: 1, tick: 100, aSteam: 'A', aName: 'a', bSteam: 'B', bName: 'b', distance: 5, kind: 'untraded', killerZone: 'Top mid', victimZone: 'Connector' },
+    { round: 1, tick: 90, aSteam: 'C', aName: 'c', bSteam: 'D', bName: 'd', distance: 5, kind: 'trade' },
+  ]);
+  assert.equal(rows[0].killerZone, 'Top mid', 'the killer zone rides the grouped kill');
+  assert.equal(rows[0].victimZone, 'Connector', 'the victim zone rides the grouped kill');
+  assert.equal(rows[1].killerZone, '', 'a row with no linkage groups to the empty zone, never a guess');
+  assert.equal(rows[1].victimZone, '');
+});
+
 test('clutchKillTicks: a JSON array of ticks, and anything else reads as no kills', () => {
   assert.deepEqual(clutchKillTicks('[1200, 1310, -5, "x", 1400]'), [1200, 1310, 1400]);
   assert.deepEqual(clutchKillTicks('not json'), []);

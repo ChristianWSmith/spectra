@@ -179,6 +179,14 @@
       summary={COPY.aria}
       captionHidden={true}
       height={110}
+      onselect={(p) => {
+        // A bar click behaves exactly like the ribbon button below it: the
+        // category axis IS roundNumbers (same order), so dataIndex is the round.
+        // A round with no stored row draws no bar, so it is only reachable from
+        // the ribbon (ECharts fires nothing on empty plot area).
+        const r = roundNumbers[p.dataIndex];
+        if (r != null) openRound(r);
+      }}
     />
     {#if CB}
       <!-- The colourblind legend: the bar's team by name and swatch (solid = team-a, striped = team-b). -->

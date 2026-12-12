@@ -144,6 +144,8 @@
         <th scope="col">{S.combat.thKind}</th>
         <th scope="col">{S.combat.thKiller}</th>
         <th scope="col">{S.combat.thVictim}</th>
+        <th scope="col">{S.combat.thKillerZone}</th>
+        <th scope="col">{S.combat.thVictimZone}</th>
         <th scope="col" class="num def" title={KILL_TAG_DIST_DEF}>{S.combat.thDist}</th>
       </tr>
     {/snippet}
@@ -201,13 +203,17 @@
               title={S.fill(S.combat.openProfileName, { name: g.bName })}
             />
           </td>
+          <!-- The kill's stored zones as PLAIN TEXT (the throw-log precedent),
+               never chips; the dash when the kill carries no linkage. -->
+          <td>{g.killerZone || DASH}</td>
+          <td>{g.victimZone || DASH}</td>
           <td class="num" title={KILL_TAG_DIST_DEF}>{g.distance ? Math.round(g.distance) : DASH}</td>
         </tr>
       {:else}
         {#if listPending}
-          <tr><td colspan="7"><PendingDot box /></td></tr>
+          <tr><td colspan="9"><PendingDot box /></td></tr>
         {:else}
-          <EmptyTableRow colspan={7} text={error ? S.combat.killTagsUnavailable : S.combat.noKillTags} />
+          <EmptyTableRow colspan={9} text={error ? S.combat.killTagsUnavailable : S.combat.noKillTags} />
         {/if}
       {/each}
     {/snippet}

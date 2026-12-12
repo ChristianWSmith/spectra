@@ -9,6 +9,9 @@
   //   summary  one sentence stating the range and direction (screen readers)
   //   height   pixel height of the plot (default 280, the 7.7 standard)
   //   captionHidden  true keeps the summary for screen readers only (no visible caption)
+  //   onselect  OPTIONAL: a clicked element's params (bar, point, …) handed over —
+  //     e.g. a chart bar opening the round behind it. Absent, no relay is fired and
+  //     the chart behaves exactly as before (strictly additive).
   import { onMount, onDestroy } from 'svelte';
   import * as echarts from 'echarts/core';
   import { LineChart, BarChart, ScatterChart, HeatmapChart, CustomChart } from 'echarts/charts';
@@ -38,15 +41,22 @@
     SVGRenderer,
   ]);
 
-  let { option = {}, summary = '', height = 280, captionHidden = false } = $props();
+  let { option = {}, summary = '', height = 280, captionHidden = false, onselect = null } = $props();
 
   let host = $state(null);
   let chart = null;
   let observer = null;
 
+  // The one click relay: reads the CURRENT onselect prop, so a handler that
+  // changes between renders is the one fired. No handler → no-op.
+  function onChartClick(params) {
+    if (onselect) onselect(params);
+  }
+
   onMount(() => {
     chart = echarts.init(host, null, { renderer: 'svg' });
     chart.setOption(withHouseStyle(option, { reducedMotion: prefersReducedMotion() }), true);
+    chart.on('click', onChartClick);
     observer = new ResizeObserver(() => chart && chart.resize());
     observer.observe(host);
   });
@@ -59,7 +69,10 @@
 
   onDestroy(() => {
     if (observer) observer.disconnect();
-    if (chart) chart.dispose();
+    if (chart) {
+      chart.off('click', onChartClick);
+      chart.dispose();
+    }
     chart = null;
   });
 </script>

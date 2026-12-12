@@ -202,6 +202,10 @@
         victimName: r[5] || '',
         weapon: r[6] || '',
         flags: Object.fromEntries(FLAGS.map(([col], i) => [col, Boolean(r[7 + i])])),
+        // The stored zone of the killer and of the victim (event_zones): '' when
+        // the kill carries no linkage — the cell draws the dash.
+        killerZone: r[13] || '',
+        victimZone: r[14] || '',
       })),
       bombs: bombs.rows.map((r) => ({
         id: r[0],
@@ -305,6 +309,8 @@
                     <th scope="col">{S.match.colTime}</th>
                     <th scope="col">{S.match.colKiller}</th>
                     <th scope="col">{S.match.colVictim}</th>
+                    <th scope="col">{S.match.colKillerZone}</th>
+                    <th scope="col">{S.match.colVictimZone}</th>
                     <th scope="col">{S.match.colWeapon}</th>
                     <th scope="col" class="num" title={S.match.aliveTitle}>{S.match.colAlive}</th>
                     <th scope="col">{S.match.colFlags}</th>
@@ -342,6 +348,8 @@
                           playerCls(k.victim, k.victimName),
                         )}
                       </td>
+                      <td>{k.killerZone || DASH}</td>
+                      <td>{k.victimZone || DASH}</td>
                       <td class="mono"><WeaponCell name={k.weapon} manifest={icons} /></td>
                       <td class="num mono" title={S.match.aliveTitle}>
                         <span class="ct"><Slot read={valueRead(d.alive.get(k.tick)?.ct)} /></span>–<span class="t"><Slot read={valueRead(d.alive.get(k.tick)?.t)} /></span>
