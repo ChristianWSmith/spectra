@@ -320,6 +320,7 @@ export const BUILTIN_HELPERS = Object.freeze({
     isBestMark: 'whether a player’s stored value is the best mark of its metric',
     toggleSortStack: 'the header sort rule: a header flips the primary key, or becomes it',
     groupWeapons: 'a player’s weapons grouped by weapon type, each by kills (grenades left out)',
+    isWorldWeapon: 'is this the World pseudo-weapon (world/self deaths) — a weapon statistic never surfaces it',
     weaponTypeLabel: 'the display label of a weapon type',
     KILL_TAG_KINDS: 'the kill tag kinds',
     groupKillTags: 'group kill tags into duels',

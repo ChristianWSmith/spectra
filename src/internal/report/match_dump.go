@@ -672,7 +672,7 @@ func weaponsTable(m *metricSet, blocks []matchBlock) Section {
 		header = append(header, c.label)
 		names = append(names, c.metric)
 	}
-	weapons := m.dims(names...)
+	weapons := m.weaponDims(names...)
 	var rows [][]string
 	for _, b := range blocks {
 		for _, p := range b.players {

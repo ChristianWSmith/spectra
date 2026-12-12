@@ -307,6 +307,11 @@ const CAREER = [
   { metricId: 235, subjectKey: A, dim: '', value: 0.6, valueKey: '', n: 40 },
   { metricId: 236, subjectKey: A, dim: 'ak47', value: 310, valueKey: '', n: 20 },
   { metricId: 237, subjectKey: A, dim: 'ak47', value: 420, valueKey: '', n: 20 },
+  // The World pseudo-weapon: a stored weapon row for it must never become a
+  // table row (isWorldWeapon) — the fixture carries one to pin the filter.
+  { metricId: 30, subjectKey: A, dim: 'World', value: 0, valueKey: '', n: 1 },
+  { metricId: 236, subjectKey: A, dim: 'World', value: 999, valueKey: '', n: 1 },
+  { metricId: 237, subjectKey: A, dim: 'World', value: 999, valueKey: '', n: 1 },
   { metricId: 238, subjectKey: A, dim: 'ak47', value: 120, valueKey: '', n: 30 },
   { metricId: 238, subjectKey: A, dim: 'awp', value: 30, valueKey: '', n: 5 },
   { metricId: 239, subjectKey: A, dim: 'ak47', value: 50, valueKey: '', n: 30 },
@@ -740,6 +745,9 @@ console.log('C. sides, maps and weapons: stored dim rows, zero shows as 0, NULL 
   const weaponNames = () => rowsOf(m.target).map((r) => r[0]);
   const headSort = (i) => m.target.querySelectorAll('thead th')[i].getAttribute('aria-sort');
   check('weapons: the default order is the top-rows rule (kills descending, the counts are not shown), no header marked', JSON.stringify(weaponNames()) === JSON.stringify(['ak47', 'awp']) && headSort(0) === 'none' && headSort(1) === 'none');
+  // The World pseudo-weapon is in the fixture (a stored row for A): the
+  // weapon table never renders it (isWorldWeapon).
+  check('a World row in the fixture never becomes a weapon row', !weaponNames().includes('World'), JSON.stringify(weaponNames()));
   clickEl(m.target.querySelectorAll('thead th button')[1]);
   await tick();
   check('weapons: a click on HS % sorts it descending (ak47 24% before awp 10%)', JSON.stringify(weaponNames()) === JSON.stringify(['ak47', 'awp']) && headSort(1) === 'descending', JSON.stringify(weaponNames()));
@@ -805,6 +813,9 @@ console.log('F. aim (P8): the aim_* values');
   // The by-weapon values: one row per weapon that has a time (awp has none, so no row); the cells carry the unit.
   const byWeapon = [...m.target.querySelectorAll('table.prof-aim-weapons tbody tr')].map((tr) => [...tr.children].map(text));
   check('aim by weapon: one row per weapon with a time (ak47: 310 ms to damage, 420 ms to kill)', JSON.stringify(byWeapon) === JSON.stringify([['ak47', '310 ms', '420 ms']]), JSON.stringify(byWeapon));
+  // The World pseudo-weapon is in the fixture (a stored by-weapon row for A):
+  // the by-weapon table never renders it (isWorldWeapon).
+  check('aim by weapon: a World row in the fixture never renders', byWeapon.every((r) => r[0] !== 'World'), JSON.stringify(byWeapon));
   m.cleanup();
 }
 

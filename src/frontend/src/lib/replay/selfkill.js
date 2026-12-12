@@ -49,7 +49,7 @@ export function disconnectSet(rows) {
 // isDisconnectSelfKill — THE predicate: is this row a kill that is the
 // disconnect side effect for its own victim? All four must hold:
 // a kill row, attacker === victim (a self-kill), weapon 'World' (the
-// spelling of Go's analytics.go WorldWeapon — never vary it), and a
+// spelling of Go's internal/models WorldWeapon — never vary it), and a
 // player_disconnect for that victim on that exact tick in `set`.
 // Anything else (a genuine world-hazard self-kill with no same-tick
 // disconnect, an attacker≠victim kill, a missing set) is NOT the

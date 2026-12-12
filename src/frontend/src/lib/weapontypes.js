@@ -19,6 +19,15 @@ const GRENADES = new Set(GRENADE_ORDER);
 
 export const WEAPON_TYPE_ORDER = Object.freeze(['rifle', 'smg', 'heavy', 'sniper', 'pistol', 'other']);
 
+// WORLD_WEAPON / isWorldWeapon — the frontend TWIN of Go's
+// internal/models WorldWeapon: CS2's pseudo-weapon for world/self deaths
+// (fall damage, environmental deaths, the disconnect self-kill). THE
+// boundary rule: a STATISTIC partitioned by weapon never surfaces World
+// (the metric seeds' NOT_WORLD exclusion filters it at the read), while
+// every EVENT surface keeps its World rows — they record what happened.
+export const WORLD_WEAPON = 'World';
+export const isWorldWeapon = (name) => name === WORLD_WEAPON;
+
 export const isGrenade = (name) => GRENADES.has(name);
 
 // groupWeapons: a player's weapons grouped by type, in WEAPON_TYPE_ORDER, as [{type, weapons}]. Grenades are

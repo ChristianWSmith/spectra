@@ -109,7 +109,7 @@ func PlayerRounds(events []models.Event, rounds []RoundInfo, players []PlayerRef
 				// Assists: cross-team, non-flash (external convention), and
 				// never on the leaver's disconnect self-kill (ruling
 				// 2026-11-28: a disconnect-caused death credits no assist).
-				leaverSelfKill := e.Attacker == e.Victim && e.Weapon == WorldWeapon &&
+				leaverSelfKill := e.Attacker == e.Victim && e.Weapon == models.WorldWeapon &&
 					leaverTick[leaverSelfKillKey(e.Victim, e.Tick)]
 				if e.Assister != "" && e.Assister != e.Victim && !leaverSelfKill &&
 					!sameSide(vt, teamR[e.Assister]) && !e.AssistedFlash {

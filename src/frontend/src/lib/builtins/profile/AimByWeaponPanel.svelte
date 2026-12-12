@@ -1,6 +1,6 @@
 <script>
   import { S, cellFormat, compareAsc, dimsOf, MetricTd, splitTable } from 'spectra/helpers';
-  import { WeaponCell, liveIconManifest, LoadMore, createPager } from 'spectra/helpers';
+  import { WeaponCell, liveIconManifest, LoadMore, createPager, isWorldWeapon } from 'spectra/helpers';
   // Aim by weapon (builtin profile panel, DESIGN 5.12 P8): the aim time-to-damage and
   // time-to-kill per weapon for the context's player, all time — the Aim tab's Speed
   // sub-tab (its own sub-tab is the heading; the panel draws none), one row per
@@ -33,8 +33,9 @@
     career_aim_ttd_ms_by_weapon: ' ms',
     career_aim_ttk_ms_by_weapon: ' ms',
   };
-  // The weapons with a by-weapon value, by name.
-  const weapons = $derived(dimsOf(reads, BY_WEAPON).sort(compareAsc));
+  // The weapons with a by-weapon value, by name — never the World pseudo-weapon
+  // (isWorldWeapon): a weapon statistic never surfaces it.
+  const weapons = $derived(dimsOf(reads, BY_WEAPON).filter((w) => !isWorldWeapon(w)).sort(compareAsc));
   const rows = $derived(pager.take(weapons));
 
 </script>

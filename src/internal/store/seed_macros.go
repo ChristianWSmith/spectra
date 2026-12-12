@@ -3,6 +3,8 @@ package store
 import (
 	"regexp"
 	"strings"
+
+	"github.com/ChristianWSmith/spectra/internal/models"
 )
 
 // Parameterised seed macros for metric statements. Each expands into the exact text it
@@ -128,6 +130,7 @@ func expandSetMacros(seed string) string {
 //	  {{CLUTCH_STAT:agg}}          a clutch aggregate, humans only
 //	  {{ROLLUP_HUMAN_CLOSE:col}}   rollup close with a humans-only guard on col
 //	  {{HUMAN:col[:key]}}          humans-only guard of a steam id column
+//	  {{NOT_WORLD:col}}            the World pseudo-weapon exclusion of a weapon column
 //	expandStoredSumMacros (this file)
 //	  {{SUM_STORED:name}}          career guarded sum of one stored metric
 //	strings.ReplaceAll (expandRowMacros)
@@ -151,6 +154,7 @@ var (
 	liveEventMacro    = regexp.MustCompile(`\{\{LIVE_EVENT:(\w+):(\w+)\}\}`)
 	readyCondMacro    = regexp.MustCompile(`\{\{READY_COND:(\w+)\}\}`)
 	fakeKillMacro     = regexp.MustCompile(`\{\{FAKE_KILL\}\}`)
+	notWorldMacro     = regexp.MustCompile(`\{\{NOT_WORLD:([\w.]+)\}\}`)
 	topPerMatchMacro  = regexp.MustCompile(`\{\{TOP_PER_MATCH:(\w+)\}\}`)
 	topPerMatchClose  = regexp.MustCompile(`\{\{TOP_PER_MATCH_CLOSE\}\}`)
 	foldPivotMacro    = regexp.MustCompile(`\{\{FOLD_PIVOT:(\w+)\}\}`)
@@ -254,7 +258,14 @@ func expandRowMacros(seed string) string {
 		return expandCountTemplate(sideClassTemplate, g[1])
 	})
 	seed = expandMacro(seed, fakeKillMacro, func(g []string) string {
-		return "(e.victim <> '''' AND e.attacker = e.victim AND e.weapon = ''World'' AND dc.attacker IS NOT NULL) AS fake"
+		return "(e.victim <> '''' AND e.attacker = e.victim AND e.weapon = ''" + models.WorldWeapon + "'' AND dc.attacker IS NOT NULL) AS fake"
+	})
+	// {{NOT_WORLD:col}} — the World pseudo-weapon exclusion every
+	// weapon-partitioned statistic carries (models.WorldWeapon is the one
+	// spelling): a statistic never yields World as a weapon dim, while
+	// event surfaces keep their World rows (they record what happened).
+	seed = expandMacro(seed, notWorldMacro, func(g []string) string {
+		return g[1] + " <> ''" + models.WorldWeapon + "''"
 	})
 	seed = expandMacro(seed, topPerMatchMacro, func(g []string) string {
 		return "SELECT '''' AS subject_key, '''' AS dim, v AS value, idkey AS idkey FROM (SELECT mid, grp, idkey, v FROM (SELECT match_id AS mid, match_id AS grp, steam_id AS idkey, " + g[1] + " AS v, ROW_NUMBER() OVER (PARTITION BY match_id ORDER BY " + g[1] + " DESC, steam_id ASC) AS rn FROM ("

@@ -204,6 +204,22 @@ func (m *metricSet) dims(names ...string) []string {
 	return out
 }
 
+// weaponDims is dims(names...) without the World pseudo-weapon: a statistic
+// partitioned by weapon never surfaces World (the metric seeds' NOT_WORLD
+// exclusion, spelled by models.WorldWeapon). Event sections of a dump keep
+// their World rows — they record what happened.
+func (m *metricSet) weaponDims(names ...string) []string {
+	all := m.dims(names...)
+	out := all[:0]
+	for _, d := range all {
+		if d == models.WorldWeapon {
+			continue
+		}
+		out = append(out, d)
+	}
+	return out
+}
+
 // hasDim reports whether any of the names carries a value for dim.
 func (m *metricSet) hasDim(dim string, names ...string) bool {
 	for _, n := range names {

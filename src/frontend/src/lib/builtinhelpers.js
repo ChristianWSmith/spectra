@@ -34,7 +34,7 @@ export { KIND_GROUPS, filterKey, teamIdsFor, fetchFilter, zoneDefaults } from '.
 export { SQL_FACTS, SQL_ROUNDS, SQL_SWITCHES, SQL_MATCH_SCORES, SQL_MATCH_TICK_RATE, SQL_ROUND_KILLS, SQL_ROUND_BOMBS, SQL_ROUND_ECONOMY, SQL_ROUND_SIDE_CLASSES, SQL_ROUND_CHAT, STATE_WORD, cellText, kdaText, matchPres, fill, numOf, parseStamp, unitAsReady, metricCatalog, metricHeader, readDimUnitAsReady, zoneUnit, PENDING_UNIT, dimPres, roundOf, teamClass, teamNameOf, weaponTypeLabel } from './builtins/match/panelhelpers.js';
 export { PENDING_READ, valueRead, unitRead, metricTitle, dimNumber, scalarOf, unitMax, valueOrNull } from './builtins/match/panelhelpers.js';
 export { default as TeamBlock } from './components/TeamBlock.svelte';
-export { groupWeapons } from './weapontypes.js';
+export { groupWeapons, isWorldWeapon } from './weapontypes.js';
 export { KILL_TAG_KINDS, groupKillTags, clutchKillTicks } from './builtins/match/combatmodel.js';
 export { cell, cellFormat, dimValue, dimsOf, emptyChip, readCell, percentCell, awaitedCell, pendingCell, matchCell, historyRead, defaultCardDefs, resultLetter } from './builtins/profile/shared.js';
 export { sortHeaders } from './builtins/profile/sortheaders.svelte.js';

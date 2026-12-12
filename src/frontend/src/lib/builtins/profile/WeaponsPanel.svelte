@@ -3,11 +3,13 @@
   import { EmptyTableRow, MetricCell, MetricTd } from 'spectra/helpers';
   import { WeaponCell, liveIconManifest } from 'spectra/helpers';
   import { splitTable, sortRows, sortHeaders, SortTh } from 'spectra/helpers';
-  import { dimsOf, valueOrNull } from 'spectra/helpers';
+  import { dimsOf, valueOrNull, isWorldWeapon } from 'spectra/helpers';
   import { LoadMore, createPager } from 'spectra/helpers';
   // Weapons (builtin profile panel): the headshot and accuracy rates and the hit-location
   // share per weapon — the Aim tab's Accuracy sub-tab (its sub-tab is the heading; the
-  // panel draws none). EVERY weapon the reads carry is a row (the kill, damage, shot and
+  // panel draws none). EVERY weapon the reads carry is a row — the World
+  // pseudo-weapon is the one exception (isWorldWeapon: a weapon statistic never
+  // surfaces it) — (the kill, damage, shot and
   // hit counts are not shown), paged 20 at a time (paging.svelte.js); each cell is one
   // stored partitioned read for the context's player
   // (the dim is the weapon; the hit-location dim is "weapon · hitgroup"). The rows are
@@ -96,7 +98,7 @@
   // Every weapon row is shown, ordered by the default rule (kills desc, damage
   // desc, name asc — the counts are not shown); the reader's header sort re-orders them.
   const weapons = $derived(
-    sortRows(sortRows(dimsOf(reads, SEEDS), DEFAULT_SORT, valueOf), head.stack, valueOf),
+    sortRows(sortRows(dimsOf(reads, SEEDS).filter((w) => !isWorldWeapon(w)), DEFAULT_SORT, valueOf), head.stack, valueOf),
   );
   const rows = $derived(pager.take(weapons));
   const empty = $derived(table.empty);
