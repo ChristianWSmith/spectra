@@ -11,6 +11,26 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
+// seedKillCredit writes the match's kill_credit rows the way the analyze
+// pass does (analytics.KillCredit over the stored events and round sides), so
+// the kill, death and assist reads see the credit a real match stores. The
+// event seq is the slice index SaveExtracted numbers them with.
+func seedKillCredit(t *testing.T, st *store.Store, matchID int64, events []models.Event) {
+	t.Helper()
+	evs := make([]models.Event, len(events))
+	for i, e := range events {
+		e.Seq = i
+		evs[i] = e
+	}
+	sides, err := st.GetRoundPlayerSides(matchID)
+	if err != nil {
+		t.Fatalf("GetRoundPlayerSides: %v", err)
+	}
+	if err := st.ReplaceKillCredit(matchID, analytics.KillCredit(evs, sides)); err != nil {
+		t.Fatalf("ReplaceKillCredit: %v", err)
+	}
+}
+
 // seedMatch builds a hand-made match fixture: 10 players (5 per side),
 // 5 rounds, kills, economy rows and per-round stats — enough surface for
 // the report templates without a demo or the M5 seed (G1-owned).
@@ -100,6 +120,7 @@ func seedMatch(t *testing.T, st *store.Store) int64 {
 	if err := st.SaveExtracted(id, em); err != nil {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
+	seedKillCredit(t, st, id, em.Events)
 	// The import pipeline analyzes a match (which stamps its analysis rule
 	// version) and only then marks it ready; the fixture stands in for that
 	// stage, or every analysis-dependent freshness read sees 0/never behind.
