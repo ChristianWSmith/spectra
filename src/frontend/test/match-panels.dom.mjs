@@ -550,7 +550,7 @@ const reads = {
   componentQuery: async (sql) => answer(sql),
 };
 
-// jsdom ships no ResizeObserver: the Positioning radar (HeatmapLayer, through the stage) may bind one on mount.
+// jsdom ships no ResizeObserver: the Positioning radar (HeatmapLayer, through the heatmap card) may bind one on mount.
 // The radar layer paints on a canvas; jsdom has none, so a null context (its draw path skips the paint).
 dom.window.HTMLCanvasElement.prototype.getContext = () => null;
 globalThis.ResizeObserver = class {

@@ -736,7 +736,19 @@ export const EXPECTED = {
   // the uncapped zoomed size; at deep zoom it stays within K = 4× the backing
   // store's pixels and the cap demonstrably engaged — a full-radar raster
   // fixture, since the default 63 px grid never binds below z 8).
-  'heatmap-layer.dom.mjs': 128,
+  // heatmap-layer 128 → 135 (2026-12-12, the legend top-right overlay): +7 —
+  // section V: the legend rides HeatmapLayer's children INSIDE
+  // .heat-canvas-wrap (mounted), the wrap is its parent and positioning
+  // context, the drawn view demonstrably moves under it while the legend's
+  // element/style/outerHTML/rect/DOM position stay byte-identical across a
+  // wheel zoom + middle-drag pan (the owner's requirement), the CSS text pins
+  // (wrap position: relative; legend absolute + top + right, neither rule
+  // carries a transform) and the source pin (the card's HeatmapLayer children
+  // block carries no pz/transform). P's order/gate pins were RE-POINTED in
+  // place (the legend markup now follows <HeatmapLayer>, the grid gate moved
+  // inside the children block) and CR-072's legend-centering half became an
+  // absence pin (.heat-view .heat-legend rule gone) — same count there.
+  'heatmap-layer.dom.mjs': 135,
   'landmark-row.dom.mjs': 33,
   // library 167 → 169 (2026-11-15, library-side-color): the score cells
   // and the matchup names were RE-PINNED to the START-side colour rule

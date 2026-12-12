@@ -557,15 +557,30 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
       {extraControls}
     />
 
-    <!-- The legend and the radar share ONE row (heat-stage): the legend sits to
-         the LEFT of the radar, vertically centered on its axis (owner, 2026-12-11);
-         flex-wrap keeps the narrow-width fallback, where the row wraps and the
-         legend stacks above the radar as it used to. The legend only exists with
-         a grid to describe: before a raster the card opens straight on the
-         radar, with no reserved empty band where a title-less row would
-         otherwise sit (the owner's title-space request; the row's reserved
-         height is deliberately gone — see the pins that used to hold it). -->
-    <div class="heat-stage">
+    <!-- The radar, with the legend FLOATING in its top-right corner (owner,
+         2026-12-12): the legend rides HeatmapLayer's children slot INSIDE
+         .heat-canvas-wrap, so it is anchored to the WRAP's box and never to
+         the drawn image — pan/zoom is draw-time (the ctx transform,
+         lib/radarview.js), never a CSS transform on the wrap or the canvas,
+         so the legend cannot move, scale or transform with the view
+         (style-m3a.css .heat-legend). The legend only exists with a grid to
+         describe: before a raster the card opens straight on the radar, with
+         no reserved empty band (the owner's title-space request,
+         2026-12-11). -->
+    {#if showMap}
+    <HeatmapLayer
+      {map}
+      {pack}
+      {zoneMeta}
+      {grid}
+      onRegion={onRegionClick}
+      region={!!(onRegion || listScope)}
+      {layer}
+      {gridLayer}
+      kind={src.kind}
+      showZones={showZones}
+      onCanvas={onHeatCanvas}
+    >
       {#if grid}
         <div class="heat-legend">
           <!-- The ramp gradient is a complete background declaration built
@@ -586,26 +601,11 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
           <span class="chip heat-unit">{unit}</span>
         </div>
       {/if}
-
-      {#if showMap}
-      <HeatmapLayer
-        {map}
-        {pack}
-        {zoneMeta}
-        {grid}
-        onRegion={onRegionClick}
-        region={!!(onRegion || listScope)}
-        {layer}
-        {gridLayer}
-        kind={src.kind}
-        showZones={showZones}
-        onCanvas={onHeatCanvas}
-      />
-      {:else if reserveRadar}
-        <!-- T54: the radar's final frame, empty until a map is picked (same width cap and aspect). -->
-        <div class="heat-canvas-wrap heat-radar-reserve" style="aspect-ratio: {heatAspect}" aria-hidden="true"></div>
-      {/if}
-    </div>
+    </HeatmapLayer>
+    {:else if reserveRadar}
+      <!-- T54: the radar's final frame, empty until a map is picked (same width cap and aspect). -->
+      <div class="heat-canvas-wrap heat-radar-reserve" style="aspect-ratio: {heatAspect}" aria-hidden="true"></div>
+    {/if}
 
     <div class="heat-foot">
       {#if grid && !heatRegionTakesBBox(src.kind)}

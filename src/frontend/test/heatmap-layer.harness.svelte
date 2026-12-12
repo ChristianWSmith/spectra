@@ -86,4 +86,11 @@
   }
 </script>
 
-<HeatmapLayer map="de_test" {pack} {grid} {layer} {gridLayer} {kind} {onRegion} {onCanvas} />
+<HeatmapLayer map="de_test" {pack} {grid} {layer} {gridLayer} {kind} {onRegion} {onCanvas}>
+  <!-- The card passes its legend as the layer's children (rendered inside
+       .heat-canvas-wrap — the top-right overlay). The stub stands in for
+       it so the driver can pin the overlay's placement and its immunity
+       to pan/zoom; the card-side markup and grid gate are source-pinned
+       in the driver (no view mounts HeatmapCard here). -->
+  <div class="heat-legend">stub legend</div>
+</HeatmapLayer>

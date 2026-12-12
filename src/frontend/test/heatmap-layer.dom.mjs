@@ -1110,14 +1110,18 @@ console.log('P. Heatmaps view: floor <select>, controls+content card, floating G
   // order — the old "toolbar stays outside" rule is inverted here
   // deliberately (section N still pins the toolbar→progress row order
   // over the same offsets). The empty-state hint line is gone (V8c), so
-  // the content order is toolbar, progress, legend, radar, hint.
+  // the content order is toolbar, radar, hint — with the legend riding
+  // INSIDE the radar open tag (re-pointed 2026-12-12: the legend is the
+  // radar wrap's top-right overlay, passed as HeatmapLayer's children,
+  // so its markup now FOLLOWS <HeatmapLayer instead of preceding it).
   // The toolbar literal lives in the shared control group; the card renders it as
-  // <HeatControls>, inside the section, before the legend and the radar.
+  // <HeatControls>, inside the section, before the radar.
   const toolbarAt = heatSrc.indexOf('<HeatControls');
     const panelAt = heatSrc.indexOf('<section use:fitRadar>');
   const panelEnd = heatSrc.indexOf('</section>', panelAt);
   const legendAt = heatSrc.indexOf('class="heat-legend"', panelAt);
   const radarAt = heatSrc.indexOf('<HeatmapLayer', panelAt);
+  const radarEndAt = heatSrc.indexOf('</HeatmapLayer>', radarAt);
   const hintAt = heatSrc.indexOf('class="heat-hint', panelAt);
   const emptyAt = heatSrc.indexOf('class="heat-empty', panelAt);
   check(
@@ -1126,25 +1130,27 @@ console.log('P. Heatmaps view: floor <select>, controls+content card, floating G
     `${panelAt} ${toolbarAt} ${panelEnd}`,
   );
   check(
-    'exactly one section (the card) wraps controls + content in order — toolbar, legend, radar, hint',
+    'exactly one section (the card) wraps controls + content in order — toolbar, radar (legend overlay inside), hint',
     (heatSrc.match(/<section\b/g) || []).length === 1 &&
       panelAt > 0 &&
       panelEnd > panelAt &&
       legendAt > toolbarAt &&
-      radarAt > legendAt &&
-      hintAt > radarAt &&
+      radarAt > toolbarAt &&
+      radarAt < legendAt &&
+      legendAt < radarEndAt &&
+      hintAt > radarEndAt &&
       emptyAt === -1 &&
       panelEnd > hintAt,
-    `${panelAt} ${legendAt} ${radarAt} ${hintAt} ${emptyAt} ${panelEnd}`,
+    `${panelAt} ${toolbarAt} ${radarAt} ${legendAt} ${radarEndAt} ${hintAt} ${emptyAt} ${panelEnd}`,
   );
-  // The legend row exists ONLY while a grid is described (owner, 2026-12-11 — the
-  // title-space request): a card with no raster draws no reserved empty band above
-  // the radar. This deliberately reverses the earlier "the row keeps its height
-  // before and after a raster lands" rule; the order pin above is unchanged (the
-  // row still sits between the toolbar and the radar in source).
+  // The legend exists ONLY while a grid is described (owner, 2026-12-11 — the
+  // title-space request): a card with no raster draws no legend over the radar.
+  // Re-pointed 2026-12-12 with the overlay: the gate moved INSIDE the
+  // <HeatmapLayer> children block, so the nearest `{#if grid}` before the
+  // legend markup is still that gate.
   const legendGateAt = heatSrc.lastIndexOf('{#if grid}', legendAt);
   check(
-    'the legend row is gated on the grid: no empty reserved band above the radar before a raster',
+    'the legend is gated on the grid: no empty reserved band over the radar before a raster',
     legendGateAt > panelAt && legendGateAt < legendAt && heatSrc.indexOf('{/if}', legendAt) > legendAt,
     `${legendGateAt} ${legendAt}`,
   );
@@ -1164,8 +1170,9 @@ console.log('P. Heatmaps view: floor <select>, controls+content card, floating G
   const cssMain = readFileSync('public/style.css', 'utf8');
   const cssNorm = cssMain.replace(/\s+/g, ' ');
   // Anchored at a line start: the base rule is the only `.heat-canvas-wrap {`
-  // selector at column 0 — `.heat-stage .heat-canvas-wrap {` (the legend/radar
-  // row) contains the same text later in the line and must not be read as it.
+  // selector at column 0 (the legend overlay rides INSIDE the wrap now, so no
+  // scoped companion selector spells the wrap — the old `.heat-stage
+  // .heat-canvas-wrap` row rule died with the row, 2026-12-12).
   const capRule = /^\.heat-canvas-wrap \{[^}]*\}/m.exec(m3a)?.[0] || '';
   check(
     'height cap: the wrap bounds width by the measured --radar-h × --heat-aspect, overflow/box untouched',
@@ -1180,10 +1187,10 @@ console.log('P. Heatmaps view: floor <select>, controls+content card, floating G
     heatSrc.includes('style="--heat-aspect: {heatAspect}"'),
   );
   check(
-    'CR-072: the controls bar sits at the top right (flex-end) wherever the shared group renders, and the legend stays centered (scoped .heat-view)',
+    'CR-072: the controls bar sits at the top right (flex-end) wherever the shared group renders; the legend’s old centering rule is gone (it anchors to the radar wrap)',
     /\.heat-controls \{ justify-content: flex-end; \}/.test(cssNorm) &&
       !/\.heat-view \.heat-controls \{/.test(cssNorm) &&
-      /\.heat-view \.heat-legend \{ justify-content: flex-start; \}/.test(cssNorm),
+      !/\.heat-view \.heat-legend \{/.test(cssNorm),
     '',
   );
   // CR3-060: the card carries NO title of its own (the Positioning tab's Heatmaps sub-tab is
@@ -1613,6 +1620,105 @@ console.log('U. the overlay resolution cap: the render stays bounded at deep zoo
     o
       ? `render ${o.src.width}×${o.src.height}, uncapped ${uncapped}, cap ${K * cU.width * cU.height}`
       : 'no overlay draw',
+  );
+}
+
+// V — the legend overlay (owner, 2026-12-12): the legend floats in the
+// radar's TOP-RIGHT corner and is unaffected by pan/zoom. The mechanism
+// pinned here: the legend is an HTML overlay INSIDE .heat-canvas-wrap
+// (position: relative), while pan/zoom is draw-time only (the ctx
+// transform, lib/radarview.js) and no heat rule carries a CSS transform,
+// so the drawn view can move underneath while the legend cannot. jsdom
+// has no layout (every rect is zeros), so the byte-identity pins the
+// element, its inline style, its outerHTML and its DOM position — with
+// the non-vacuity that the SAME gesture demonstrably moved the drawn
+// radar destination rect beneath it.
+console.log('V. the legend overlay: anchored to the radar wrap’s top-right, byte-identical after pan + zoom');
+{
+  // Fixture: back to the fit view over a raster (section T's shape), so
+  // the wheel and the middle-drag below start from z = 1.
+  globalThis.__setPack(globalThis.__singlePack);
+  globalThis.__set(0, 0);
+  globalThis.__setKind('kills');
+  globalThis.__newGrid();
+  viewstate.resetViewState();
+  await sleep();
+
+  const legend = document.querySelector('.heat-legend');
+  check('the legend is mounted (the harness stub rides the layer’s children)', !!legend, legend ? 'found' : 'missing');
+  const wrapV = document.querySelector('.heat-canvas-wrap');
+  check(
+    'the legend sits INSIDE the radar wrap — the wrap is its parent (the overlay’s positioning context)',
+    !!legend && !!wrapV && legend.parentElement === wrapV,
+    legend ? `parent: ${legend.parentElement && legend.parentElement.className}` : 'no legend',
+  );
+
+  const snapshot = () =>
+    JSON.stringify({
+      style: legend.getAttribute('style'),
+      rect: legend.getBoundingClientRect(),
+      parent: legend.parentElement && legend.parentElement.className,
+      outer: legend.outerHTML,
+      prev: legend.previousElementSibling && legend.previousElementSibling.className,
+      next: legend.nextElementSibling && legend.nextElementSibling.className,
+    });
+  const before = legend ? snapshot() : null;
+  const destBefore = radarDest() && radarDest().slice();
+
+  // One zoom (wheel) and one pan (middle-drag) over the canvas.
+  const cV = document.querySelector('canvas.heat-canvas');
+  cV.dispatchEvent(
+    new dom.window.WheelEvent('wheel', { clientX: 512, clientY: 512, deltaY: -100, bubbles: true, cancelable: true }),
+  );
+  await sleep();
+  cV.dispatchEvent(pe('pointerdown', 200, 200, { button: 1, cancelable: true }));
+  cV.dispatchEvent(pe('pointermove', 260, 240));
+  cV.dispatchEvent(pe('pointerup', 260, 240));
+  await sleep();
+
+  const destAfter = radarDest();
+  check(
+    'the drawn view really moved under the legend (pan + zoom applied to the draw — the pin is not vacuous)',
+    !!destBefore && !!destAfter && JSON.stringify(destAfter) !== JSON.stringify(destBefore),
+    `${JSON.stringify(destBefore)} -> ${JSON.stringify(destAfter)}`,
+  );
+  check(
+    'after pan + zoom the legend is byte-identical: same element, style, outerHTML, rect and DOM position',
+    !!legend &&
+      document.querySelector('.heat-legend') === legend &&
+      snapshot() === before,
+    legend ? (snapshot() === before ? '' : `${before} != ${snapshot()}`) : 'no legend',
+  );
+
+  // CSS text pins — the anchor itself (no rendered CSS in a jsdom driver).
+  const wrapRuleV = /^\.heat-canvas-wrap \{[^}]*\}/m.exec(m3a)?.[0] || '';
+  const legendRuleV = /\.heat-legend \{[^}]*\}/.exec(m3a)?.[0] || '';
+  check(
+    'the wrap is the positioning context the overlay anchors to (position: relative)',
+    /position: relative/.test(wrapRuleV),
+    wrapRuleV,
+  );
+  check(
+    'the legend rule anchors top-right (absolute + top + right) and carries no transform',
+    /position: absolute/.test(legendRuleV) &&
+      /\btop: /.test(legendRuleV) &&
+      /\bright: /.test(legendRuleV) &&
+      !/transform/.test(legendRuleV) &&
+      !/transform/.test(wrapRuleV),
+    legendRuleV,
+  );
+
+  // Source pin: the card's HeatmapLayer children block (the legend's home)
+  // references no pan/zoom state — pz lives in the layer, applied at draw
+  // time, and the card cannot reach it.
+  const layerBlockV = heatSrc.slice(
+    heatSrc.indexOf('<HeatmapLayer'),
+    heatSrc.indexOf('</HeatmapLayer>') + '</HeatmapLayer>'.length,
+  );
+  check(
+    'the card passes the legend no view state (no pz/transform in the HeatmapLayer children block)',
+    layerBlockV.length > 0 && !/\bpz\b/.test(layerBlockV) && !/transform/.test(layerBlockV),
+    layerBlockV.slice(0, 120),
   );
 }
 

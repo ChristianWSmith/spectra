@@ -551,8 +551,10 @@ textarea.mono {
 /* C16 — centering INSIDE that root: the rules above center the BLOCK,
    but its children stretch to its width (and the card's children to the
    card's), so each content row has to center itself on the same axis.
-   The legend is Heatmaps' own, so its rule stays scoped by .heat-view;
-   the CONTROL group's rules below are de-scoped (HM-ZONES item 5) because
+   (The legend's scoped centering rule died with the legend becoming a
+   top-right overlay on the radar wrap, owner 2026-12-12 — it anchors to
+   the wrap, not to this axis.)
+   The CONTROL group's rules below are de-scoped (HM-ZONES item 5) because
    the controls are now one shared component (components/HeatControls.svelte)
    rendered by the heatmap card and by the three Zones panels alike — one
    spelling, one home, wherever the group renders. The hint row hugs its
@@ -562,12 +564,9 @@ textarea.mono {
    math. The transient rows (error, pack note, region/stale notes) keep
    their start alignment: they are exception states riding above the
    card, not the layout. */
-.heat-view .heat-legend {
-  justify-content: flex-start;
-}
 
-/* The controls float at the card's top right (style-m3a.css .heat-controls):
-   the legend keeps its centering. On a phone width they leave the float
+/* The controls float at the card's top right (style-m3a.css .heat-controls).
+   On a phone width they leave the float
    and stack as a full-width block above the radar — the only case where
    they reserve space. De-scoped with the group itself (HM-ZONES item 5):
    the Zones panels' control groups take the same alignment. */
