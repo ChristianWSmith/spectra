@@ -313,14 +313,14 @@ type EconomyRow struct {
 	ClassT       string `json:"classT"`
 	ClassWhyCT   string `json:"classWhyCT"`
 	ClassWhyT    string `json:"classWhyT"`
-	LossBonusCT  int    `json:"lossBonusCT"`
-	LossBonusT   int    `json:"lossBonusT"`
-	InferredCT   bool   `json:"inferredCT"`
-	InferredT    bool   `json:"inferredT"`
-	WonCT        bool   `json:"wonCT"`
-	WonT         bool   `json:"wonT"`
-	PistolRound  bool   `json:"pistolRound"`
-	RuleVersion  int    `json:"ruleVersion"`
+	// LossBonusCT/T: the stored loss bonus (round_economy.loss_bonus); nil
+	// when not stored — never 0 for unknown.
+	LossBonusCT *int `json:"lossBonusCT"`
+	LossBonusT  *int `json:"lossBonusT"`
+	WonCT       bool `json:"wonCT"`
+	WonT        bool `json:"wonT"`
+	PistolRound bool `json:"pistolRound"`
+	RuleVersion int  `json:"ruleVersion"`
 	// Label/Explanation are the stored round-level classification
 	// (round_classifications), "" when the round has no stored row.
 	Label       string `json:"label"`

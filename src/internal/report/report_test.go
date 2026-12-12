@@ -2,6 +2,7 @@ package report
 
 import (
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -694,7 +695,7 @@ func TestMatchReportEconomyBuyClasses(t *testing.T) {
 		t.Fatalf("Economy tab rows = %d, report rows = %d", len(raw), len(data.Economy))
 	}
 	for i := range raw {
-		if raw[i] != data.Economy[i] {
+		if !reflect.DeepEqual(raw[i], data.Economy[i]) { // loss bonuses are pointers: compare values
 			t.Errorf("round %d report row %+v != Economy tab row %+v (one stored read)",
 				raw[i].Round, data.Economy[i], raw[i])
 		}

@@ -625,9 +625,9 @@ func (s *Store) GetUtility(matchID int64) ([]models.UtilityEvent, error) {
 // equivalence test). PistolRound derives from the STORED round label
 // (round_classifications.label = "pistol") — the same label the round
 // chips render, so the two can never disagree; it is a stored fact, not a
-// rule re-derivation. Loss bonus is INFERRED (reconstructed
-// from round winners under the CS2 loss-count rules — see
-// applyLossBonuses); InferredCT/ InferredT are set accordingly. SpentCT/
+// rule re-derivation. LossBonusCT/T are round_economy.loss_bonus, stamped
+// once at ingest (rules.ApplyLossBonuses, the CS2 loss-count walk); nil
+// when the side's row was never stored. SpentCT/
 // SpentT carry round_economy.spent — the side's real per-round buy spend
 // (sum of the players' cumulative money-spent deltas between freeze-time
 // ends, see extract.agg.freezeEnd). FreePistolCT/FreePistolT carry
@@ -647,7 +647,8 @@ func (s *Store) GetEconomy(matchID int64) ([]models.EconomyRow, error) {
 			COALESCE(rc.label, ''), COALESCE(rc.explanation, ''),
 			COALESCE(rc.rule_version, 0),
 			COALESCE(rsct.class, ''), COALESCE(rsct.why, ''),
-			COALESCE(rst.class, ''), COALESCE(rst.why, '')
+			COALESCE(rst.class, ''), COALESCE(rst.why, ''),
+			ct.loss_bonus, t.loss_bonus
 		 FROM rounds r
 		 LEFT JOIN round_economy ct ON ct.match_id = r.match_id AND ct.round = r.number AND ct.side = 'ct'
 		 LEFT JOIN round_economy t ON t.match_id = r.match_id AND t.round = r.number AND t.side = 't'
@@ -667,7 +668,8 @@ func (s *Store) GetEconomy(matchID int64) ([]models.EconomyRow, error) {
 		if err := rows.Scan(&r.Round, &r.Winner, &r.EquipCT, &r.EquipT,
 			&r.MoneyCT, &r.MoneyT, &r.SpentCT, &r.SpentT, &r.FreePistolCT, &r.FreePistolT,
 			&r.Label, &r.Explanation, &r.RuleVersion,
-			&r.ClassCT, &r.ClassWhyCT, &r.ClassT, &r.ClassWhyT); err != nil {
+			&r.ClassCT, &r.ClassWhyCT, &r.ClassT, &r.ClassWhyT,
+			&r.LossBonusCT, &r.LossBonusT); err != nil {
 			return nil, fmt.Errorf("couldn't load the economy: %w", err)
 		}
 		r.PistolRound = r.Label == "pistol"
@@ -676,120 +678,14 @@ func (s *Store) GetEconomy(matchID int64) ([]models.EconomyRow, error) {
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("couldn't load the economy: %w", err)
 	}
-	// Outcome flags + loss-bonus reconstruction (inferred — Inferred*
-	// signals the fact/inference badge).
+	// Outcome flags. The loss bonus is a stored ingest fact (round_economy
+	// loss_bonus, NULL when not stored); nothing is re-derived here.
 	for i := range out {
 		r := &out[i]
 		r.WonCT = r.Winner == "ct"
 		r.WonT = r.Winner == "t"
-		r.InferredCT, r.InferredT = true, true
 	}
-	exact, _ := s.GetRoundPlayerSides(matchID)
-	applyLossBonuses(out, sideFlips(out, exact))
 	return out, nil
-}
-
-// CS2 loss-bonus rules (verified against the game — see CS2.md):
-//
-//   - per-TEAM loss count: +1 after a loss, -1 after a win (min 0, max 4;
-//     mp_consecutive_loss_aversion = 1 — a win STEPS DOWN, it does not
-//     reset the ladder);
-//   - every half starts with the loss count at 1 (mp_starting_losses), so
-//     losing a pistol round pays $1900, not $1400;
-//   - a lost round pays cash_team_loser_bonus (1400) +
-//     cash_team_loser_bonus_consecutive_rounds (500) × count, capped at
-//     3400 (count 4).
-//
-// Sides are not teams: they swap at every side switch, so the walk tracks
-// two teams (A opens CT, B opens T) and re-maps sides per round.
-const (
-	lossBonusBase  = 1400
-	lossBonusStep  = 500
-	lossBonusMax   = 4 // mp_consecutive_loss_max
-	lossBonusStart = 1 // mp_starting_losses
-)
-
-// applyLossBonuses fills LossBonusCT/LossBonusT for every round: the bonus
-// the side's team would collect by LOSING that round (never 0 in CS2 —
-// even a team off a win earns the $1400 base). flips[i] marks a side
-// switch on the boundary before round i.
-func applyLossBonuses(out []models.EconomyRow, flips []bool) {
-	bonus := func(count int) int {
-		if count > lossBonusMax {
-			count = lossBonusMax
-		}
-		return lossBonusBase + lossBonusStep*count
-	}
-	stepDown := func(c int) int {
-		if c > 0 {
-			return c - 1
-		}
-		return 0
-	}
-	stepUp := func(c int) int {
-		if c < lossBonusMax {
-			return c + 1
-		}
-		return lossBonusMax
-	}
-	counts := [2]int{lossBonusStart, lossBonusStart} // team A, team B
-	flip := false                                    // sides swapped vs the first half
-	teamOn := func(side string) int {                // 0 = team A, 1 = team B
-		// A opens CT: before the first switch CT names A, afterwards B.
-		ctIsA := !flip
-		if side == "ct" {
-			if ctIsA {
-				return 0
-			}
-			return 1
-		}
-		if ctIsA {
-			return 1
-		}
-		return 0
-	}
-	for i := range out {
-		r := &out[i]
-		if i < len(flips) && flips[i] {
-			flip = !flip
-			counts = [2]int{lossBonusStart, lossBonusStart} // half start
-		}
-		ct, t := teamOn("ct"), teamOn("t")
-		r.LossBonusCT = bonus(counts[ct])
-		r.LossBonusT = bonus(counts[t])
-		switch r.Winner {
-		case "ct":
-			counts[ct] = stepDown(counts[ct])
-			counts[t] = stepUp(counts[t])
-		case "t":
-			counts[t] = stepDown(counts[t])
-			counts[ct] = stepUp(counts[ct])
-		}
-	}
-}
-
-// sideFlips reports, per round index, whether the side↔team mapping
-// differs from the previous round (a side switch happened at that
-// boundary). The comparison uses the extractor's exact per-round
-// freeze-end sides (round_player_sides): a player observed on the other
-// side proves the switch. Rounds missing exact samples on either side of
-// the boundary report no flip.
-func sideFlips(rounds []models.EconomyRow, exact map[int]map[string]string) []bool {
-	n := len(rounds)
-	flips := make([]bool, n)
-	for i := 1; i < n; i++ {
-		prev, cur := exact[rounds[i-1].Round], exact[rounds[i].Round]
-		if len(prev) == 0 || len(cur) == 0 {
-			continue
-		}
-		for sid, ps := range prev {
-			if cs, ok := cur[sid]; ok && ps != "" && cs != "" && ps != cs {
-				flips[i] = true
-				break
-			}
-		}
-	}
-	return flips
 }
 
 // GetPlayerRefs returns one match's participants (identity + final side +

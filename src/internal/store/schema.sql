@@ -339,6 +339,14 @@ CREATE TABLE IF NOT EXISTS round_economy (
 	-- at ingest (store.SaveExtracted — ingest-owned column). The
 	-- Economy view's per-team rollups are the same key client-side.
 	team TEXT NOT NULL DEFAULT '',
+	-- The side's TEAM loss count before this round (CS2.md "Loss bonus":
+	-- +1 per loss, -1 per win, floor 0, cap thresholds.LossBonusMax) and the
+	-- bonus that count pays on a loss. Stamped ONCE at ingest
+	-- (extract.applyLossBonuses); NULL = not stored (never 0). A match
+	-- imported before these columns existed reads NULL (pre-release policy:
+	-- stale local data is wiped and re-imported, never migrated).
+	loss_count INTEGER,
+	loss_bonus INTEGER,
 	PRIMARY KEY (match_id, round, side)
 );
 
