@@ -89,6 +89,7 @@ import { journalCellsAt, journalExtentU, smokeVoxKey, VOX_CELL_U, VOX_CENTER } f
 import { chatTag } from '../fmt.js';
 import { chartToken, onChartThemeChange } from '../chartcolors.js';
 import { teamNames } from '../teams.js';
+import { SMOKE_RADIUS } from '../thresholds.generated.js';
 import { expOn } from './expflags.js';
 
 // The canvas paints its own dark ground in BOTH themes, so every tone it draws reads the STAGE
@@ -308,7 +309,6 @@ export function areaOwnEndTick(l) {
 // change nothing but the drawn circle's size — comment only, the values
 // stand until someone measures CS2's.
 const FIRE_RADIUS = 130; // world units
-const SMOKE_RADIUS = 144;
 // ONE fire cell's drawn radius — half the area circle's, so a full
 // ~16-cell grid's union approximates the same footprint the 130 u
 // circle covers. Like FIRE_RADIUS above, this is a drawn-size

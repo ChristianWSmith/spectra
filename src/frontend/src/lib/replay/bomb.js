@@ -47,6 +47,7 @@
 // Unit-tested by src/lib/bomb.test.js (the lib test glob
 // src/lib/*.test.js picks it up).
 import { nextRoundStartTick, roundCutTick } from './roundcut.js';
+import { UTIL_DEFAULT_TICK_RATE } from '../thresholds.generated.js';
 
 // hasBombPos reports whether a row carries a usable world position
 // (normalizeEvent aliases posX/posY → x/y; missing evidence stays
@@ -327,7 +328,7 @@ export function actionIntervals(rows) {
 // drawPlayers at draw time (see the setKitEvidence / setLandmarks
 // ordering note there).
 export function actionDurationTicks(action, hasKit, tickRate) {
-  const tr = tickRate > 0 ? tickRate : 64;
+  const tr = tickRate > 0 ? tickRate : UTIL_DEFAULT_TICK_RATE;
   if (action === 'defuse') return (hasKit === true ? 5 : 10) * tr;
   if (action === 'plant') return 3.125 * tr;
   return null; // unknown family — no ring rather than a guessed duration

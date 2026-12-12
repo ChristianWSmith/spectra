@@ -24,6 +24,7 @@
 import { inFreezeTime } from '../rounds.js';
 import { mainWeaponOf } from './loadout.js';
 import { slotStateAt } from './state.js';
+import { UTIL_DEFAULT_TICK_RATE } from '../thresholds.generated.js';
 
 // The decoy's canonical weapon spelling (EquipmentType.String()).
 export const DECOY_WEAPON = 'Decoy Grenade';
@@ -62,8 +63,8 @@ export function mulberry32(seed) {
 // order, [] on unusable input (never throws). `rand` is injectable for
 // tests; the default is mulberry32 seeded by landTick (deterministic).
 // Pure — unit-tested by src/lib/decoy.test.js.
-export function decoyShotSchedule({ landTick, detTick, tickRate = 64, weapon = '', rand = null }) {
-  const tr = Number(tickRate) > 0 ? Number(tickRate) : 64;
+export function decoyShotSchedule({ landTick, detTick, tickRate = UTIL_DEFAULT_TICK_RATE, weapon = '', rand = null }) {
+  const tr = Number(tickRate) > 0 ? Number(tickRate) : UTIL_DEFAULT_TICK_RATE;
   if (!Number.isFinite(landTick) || !Number.isFinite(detTick)) return [];
   const start = landTick + Math.round(DECOY_SETTLE_S * tr);
   if (!(detTick > start)) return []; // no room between rest and the blast
@@ -143,7 +144,7 @@ export function buildDecoyPlan(rows, rounds, opts = {}) {
     resolveFrame = null,
     sideAt = null,
     players = [],
-    tickRate = 64,
+    tickRate = UTIL_DEFAULT_TICK_RATE,
   } = opts;
 
   const lands = [];

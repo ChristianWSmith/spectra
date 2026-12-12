@@ -1,3 +1,5 @@
+import { SMOKE_RADIUS } from '../thresholds.generated.js';
+
 // lib/replay/smokevoxels.js — the SMOKE VOXEL journal's read model: the
 // sidecar's smokevoxels.json (sidecar/smokevoxels.go, captured verbatim
 // per smoke in extract/smokevox.go) parsed into the renderer's lookup
@@ -87,8 +89,8 @@ export function smokeVoxKey(round, entity) {
 export const VOX_DIM = 32;
 export const VOX_CELL_U = 20;
 export const VOX_CENTER = 15.5;
-// VOX_RADIUS_U — the horizontal growth bound (the replay's SMOKE_RADIUS).
-export const VOX_RADIUS_U = 144;
+// VOX_RADIUS_U — the horizontal growth bound (the registry's SMOKE_RADIUS).
+export const VOX_RADIUS_U = SMOKE_RADIUS;
 // VOX_FRAME_TICKS — the networked heartbeat (m_nVoxelUpdate: fixed 7-tick
 // cadence, pinned on golden; frame n lands at detTick + n · this).
 export const VOX_FRAME_TICKS = 7;
