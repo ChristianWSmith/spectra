@@ -25,7 +25,6 @@ var metricConstants = map[string]metricConstant{
 	// Utility metrics (DESIGN.md 4.7, 2026-11-28). Times are whole milliseconds (the table holds ints).
 	"UTIL_BLIND_FLOOR_MS":    {300, "a flash blind shorter than this is not counted as blinded (0.3 s floor)"},
 	"UTIL_BLIND_CAP_MS":      {4870, "per enemy, teammate or self, per flash: summed blind time capped at this (4.87 s)"},
-	"UTIL_FLASH_WINDOW_MS":   {5000, "window from a flash detonation within which a blind, a kill or an assist is linked to that flash (5 s)"},
 	"UTIL_DEFAULT_TICK_RATE": {64, "tick rate assumed when a match has none recorded"},
 	// Unused utility value at death (DESIGN.md 4.7): list prices ($) of the six utility
 	// items, from the CS2 game files, key m_nPrice in scripts/weapons.vdata_c. They must

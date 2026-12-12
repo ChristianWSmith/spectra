@@ -203,6 +203,7 @@ func styleStore(t *testing.T) *store.Store {
 		_ = st.Close()
 	})
 	seedStyleFixture(t, path)
+	storeFlashBlinds(t, st, path, 1, 64)
 	stampSeededMatches(t, st, path)
 	return st
 }

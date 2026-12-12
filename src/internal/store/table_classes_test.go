@@ -84,7 +84,7 @@ func TestComputeDenialsAreTheReasonedNonAxisWrites(t *testing.T) {
 			}
 		}
 	}
-	want := []string{"grenade_links", "match_trade_forced_opps", "matches", "player_career", "zone_scans"}
+	want := []string{"grenade_links", "match_trade_forced_opps", "matches", "player_career", "utility_flash_blinds", "zone_scans"}
 	if !reflect.DeepEqual(sortedCopy(got), want) {
 		t.Fatalf("non-axis Compute writes = %v, want %v", sortedCopy(got), want)
 	}
@@ -103,6 +103,7 @@ var wantMetricReadable = map[string]bool{
 	"player_round_stats":        true,
 	"round_economy":             true,
 	"utility_events":            true,
+	"utility_flash_blinds":      true,
 	"grenade_links":             true,
 	"chat":                      true,
 	"match_trade_opps":          true,
