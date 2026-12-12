@@ -131,6 +131,18 @@ copyClosure({
 writeFileSync(
   join(dir, 'services.js'),
   fillServiceStub(`const d = () => globalThis.__combatData || {};
+// The zone-set announcement registry: activezones.svelte.js subscribes at
+// module load (the zone epoch the Kill tags panel reloads on), and section P
+// dispatches through globalThis.__ev — the match-heatmaps driver's shape.
+globalThis.__ev = globalThis.__ev || {};
+export const onEvent = (name, cb) => {
+  const l = (globalThis.__ev[name] = globalThis.__ev[name] || []);
+  l.push(cb);
+  return () => {
+    const i = l.indexOf(cb);
+    if (i >= 0) l.splice(i, 1);
+  };
+};
 // __combatDelay (section K) holds every read back so the cold-start
 // loading gate is observable; unset/0 keeps the plain resolve.
 // __combatError (section L) makes every read REJECT — the load-failure
@@ -151,7 +163,12 @@ const hit = (name) => {
 };
 export const getCombatStats = () => { hit('getCombatStats'); return wait(d().stats || []); };
 export const getClutches = () => wait(d().clutches || []);
-export const getKillTags = () => wait(d().killTags || []);
+// Section P arms __killTagReads to count the kill-tags reads (null = quiet).
+export const getKillTags = () => {
+  const c = globalThis.__killTagReads;
+  if (c) c.n += 1;
+  return wait(d().killTags || []);
+};
 export const getPlayerRounds = () => { hit('getPlayerRounds'); return wait(d().playerRounds || []); };
 export const getRounds = () => wait(d().rounds || []);
 export const getScoreboard = () => wait(d().scoreboard || []);
@@ -1321,6 +1338,44 @@ check(
   rowsO.length === 2 && preCls === postCls && preCls.split(/\s+/).includes('team-a') && !/side-|\bct\b|\bt\b/.test(preCls),
   JSON.stringify([rowsO.length, preCls, postCls]),
 );
+
+console.log('P. a zone-set write re-runs the kill-tags read (the zone epoch)');
+// The zone cells carry the ACTIVE set's labels: Go re-links the match on read
+// (the store's pin), and this kept-mounted panel must re-run its read when the
+// write announces itself — a re-render alone re-reads nothing, and the write
+// must. (Utility.svelte's zoneEpoch rule; the two halves meet in the cells.)
+{
+  const pBase = { ...base, killTags: base.killTags.map((k) => ({ ...k })) };
+  const rootP = await render(pBase);
+  const cells = () => {
+    const tr = rows(sections(rootP, 'Kill tags')[0]?.querySelector('table'))[0];
+    const td = tr?.querySelectorAll('td') || [];
+    return [td[6]?.textContent.trim(), td[7]?.textContent.trim()];
+  };
+  check(
+    'P the mounted table opens on the stored zone labels',
+    JSON.stringify(cells()) === JSON.stringify(['Top mid', 'Connector']),
+    JSON.stringify(cells()),
+  );
+  globalThis.__killTagReads = { n: 0 };
+  // A re-render that is NOT a zone-set change: opening the kind dropdown is
+  // local state, so the load effect's dependencies (the match, the epoch) hold.
+  click(kindTriggerOf(sections(rootP, 'Kill tags')[0]));
+  await sleep();
+  check('P a plain re-render (the kind dropdown opens) re-reads nothing', globalThis.__killTagReads.n === 0, String(globalThis.__killTagReads.n));
+  // The write: Go commits it, then announces it — the event the epoch listens
+  // for. The rows arrive with the NEW set's labels (Go's re-link on read).
+  pBase.killTags[0] = { ...pBase.killTags[0], killerZone: 'Site renamed', victimZone: 'Pit renamed' };
+  for (const cb of [...(globalThis.__ev['spectra:zone-sets-changed'] || [])]) cb({});
+  await sleep();
+  check('P the zone-set write re-runs the kill-tags read', globalThis.__killTagReads.n >= 1, String(globalThis.__killTagReads.n));
+  check(
+    'P the re-read row shows the active set\'s zone labels',
+    JSON.stringify(cells()) === JSON.stringify(['Site renamed', 'Pit renamed']),
+    JSON.stringify(cells()),
+  );
+  globalThis.__killTagReads = null;
+}
 
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');
 process.exit(failures || errors.length ? 1 : 0);

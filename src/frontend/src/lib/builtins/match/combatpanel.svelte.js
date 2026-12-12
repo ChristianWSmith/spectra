@@ -13,7 +13,7 @@
 import { playerTeamClass, openReplay, matchTab, errText, whileCurrent, progressive, onceReporter, DEFAULT_TICK_RATE } from '../../helperdefs.js';
 import { combatSideReads } from './combatdata.js';
 
-export function combatPanel(getSpectra, getMatchId, { read, apply }) {
+export function combatPanel(getSpectra, getMatchId, { read, apply, reloadOn = null }) {
   let error = $state('');
   let players = $state([]);
   let sideSwitches = $state(0);
@@ -28,6 +28,11 @@ export function combatPanel(getSpectra, getMatchId, { read, apply }) {
   // A read failure is the error line of the panel (no retry here), and it is reported to the frame.
   $effect(() =>
     whileCurrent((isCurrent) => {
+      // An optional tracked dependency (Kill tags passes zoneEpoch): a change re-runs
+      // every read here. This panel stays mounted across navigation, so being shown
+      // again re-runs nothing — a zone-set write must re-run the load itself for the
+      // held rows to carry the ACTIVE set's labels (Utility.svelte's zoneEpoch rule).
+      reloadOn?.();
       const matchId = getMatchId();
       const spectra = getSpectra();
       error = '';

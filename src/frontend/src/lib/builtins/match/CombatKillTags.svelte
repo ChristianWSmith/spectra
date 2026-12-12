@@ -13,7 +13,7 @@
   import { EventPlay } from 'spectra/helpers';
   import { ProfileLink } from 'spectra/helpers';
   import { combatPanel } from 'spectra/helpers';
-  import { KindFilter, KILL_TAG_KINDS, groupKillTags, toggleIn, filterSummary } from 'spectra/helpers';
+  import { KindFilter, KILL_TAG_KINDS, groupKillTags, toggleIn, filterSummary, zoneEpoch } from 'spectra/helpers';
 
   let { spectra, context } = $props();
   const id = $derived(context.matchId);
@@ -29,6 +29,12 @@
       apply: (list) => {
         killTags = list;
       },
+      // A zone-set write re-runs this read: the rows carry the ACTIVE set's zone
+      // labels (Go re-links them on read), and this panel stays mounted across
+      // navigation — a re-show alone re-runs nothing (Utility.svelte's zoneEpoch
+      // rule; the spectra:zone-sets-changed flush of the read cache alone only
+      // serves the NEXT read).
+      reloadOn: zoneEpoch,
     },
   );
   const error = $derived(combat.error);

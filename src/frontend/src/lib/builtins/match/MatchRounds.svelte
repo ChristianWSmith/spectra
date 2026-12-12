@@ -1,6 +1,6 @@
 <script>
   import { DataTable } from 'spectra/helpers';
-  import { openReplay, matchPath, entryLoopSpan, openRow, CONTROL_SELECTOR, whileCurrent, S, toggleExpanded, seedExpanded } from 'spectra/helpers';
+  import { openReplay, matchPath, entryLoopSpan, openRow, CONTROL_SELECTOR, whileCurrent, S, toggleExpanded, seedExpanded, zoneEpoch } from 'spectra/helpers';
   import { sideSwitchesOf } from 'spectra/helpers';
   import { roundPlayRange } from 'spectra/helpers';
   import { EmptyNote } from 'spectra/helpers';
@@ -114,6 +114,10 @@
   // seed and the toggle are the shared functions over this array.
   let open = $state([]);
   let seededFor = null;
+  // The zoneEpoch the held details were read at (the epoch effect below): a
+  // zone-set write re-runs every held detail, and an in-flight read issued
+  // before the write must not write its retired labels back afterwards.
+  let detailsEpoch = zoneEpoch();
 
   $effect(() =>
     whileCurrent((isCurrent) => {
@@ -143,6 +147,25 @@
       reads.add('score', () => readDimUnitAsReady(spectra, 'match_round_score'), { apply: (u) => (score = u) });
     }),
   );
+
+  // A zone-set write re-runs the held round details: their kill rows carry the
+  // ACTIVE set's zone labels (SQL_ROUND_KILLS re-links on the way through the
+  // statement read), and this panel keeps `details` across navigation — being
+  // shown again re-runs nothing (Utility.svelte's zoneEpoch rule). Only the
+  // details reload: the rounds/roster reads above carry no zones, and the
+  // expand state stays as the user left it. A read issued before the write is
+  // dropped by ensureDetail's own epoch guard, never applied over the fresh one.
+  $effect(() => {
+    const epoch = zoneEpoch(); // tracked: any zone-set change re-runs this effect
+    if (epoch === detailsEpoch) return;
+    detailsEpoch = epoch;
+    const id = matchId;
+    const rs = rounds;
+    // Nothing loaded yet (or no match): the reads still to come issue fresh.
+    if (id == null || !rs) return;
+    details = {};
+    void prewarm({ id, rounds: rs }, (cur) => cur && matchId === id && detailsEpoch === epoch);
+  });
 
   // Open the round the URL asks for, once per request (a user's own collapse
   // stands): seedExpanded is THE route seed, has() decides the row exists.
@@ -222,13 +245,14 @@
   function ensureDetail(n) {
     if (!matchId || details[n]) return Promise.resolve();
     const id = matchId;
+    const atEpoch = zoneEpoch(); // a zone-set write landing mid-read drops the result below
     details = { ...details, [n]: 'loading' };
     return loadDetail(id, n).then(
       (d) => {
-        if (matchId === id) details = { ...details, [n]: d };
+        if (matchId === id && zoneEpoch() === atEpoch) details = { ...details, [n]: d };
       },
       (e) => {
-        if (matchId === id) details = { ...details, [n]: { failed: true } };
+        if (matchId === id && zoneEpoch() === atEpoch) details = { ...details, [n]: { failed: true } };
         spectra.report(e);
       },
     );
