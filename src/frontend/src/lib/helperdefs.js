@@ -491,7 +491,7 @@ export function replayAround(spectra, matchId, tick, tickRate, { follow, back } 
 }
 
 // ---- wave 1 re-exports: the pure helpers of the lib modules ------------------
-export { rollingMean, positiveMax, percentOfMax, zipLongest, runsBy, nullableRatio, nullableSum, sumDims, weightedRate } from './series.js';
+export { rollingMean, positiveMax, percentOfMax, zipLongest, runsBy } from './series.js';
 export { linePath, xOf, yOf } from './chartgeom.js';
 export { ringSlices } from './rings.js';
 export { sqrtShade } from './heatramp.js';
