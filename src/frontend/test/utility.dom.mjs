@@ -145,7 +145,7 @@ const viewstate = await import(pathToFileURL(bundle(resolve('src/lib/viewstate.s
 // The view reads through componentQuery (the same SQL the Go store runs), so the
 // fixture below is stored as rows and the SQL answers from them.
 const DDL = readFileSync(resolve(realpathSync(import.meta.dirname), '..', '..', 'internal', 'store', 'schema.sql'), 'utf8');
-const TABLES = ['matches', 'rounds', 'players', 'player_stats', 'teams', 'utility_events', 'events', 'round_player_sides', 'event_zones'];
+const TABLES = ['matches', 'rounds', 'players', 'player_stats', 'teams', 'utility_events', 'events', 'round_player_sides', 'event_zones', 'kill_credit'];
 function openDb() {
   const db = new DatabaseSync(':memory:');
   for (const t of TABLES) {
@@ -258,6 +258,8 @@ function buildDb() {
     for (let k = 0; k < p.kills; k++) {
       evSeq += 1;
       db.prepare("INSERT INTO events (match_id, seq, round, kind, attacker, victim) VALUES (?, ?, 1, 'kill', ?, '')").run(match.id, evSeq, p.steamId);
+      // The rounds and roster reads count the stored kill credit (kill_credit), not the raw kill rows.
+      db.prepare('INSERT INTO kill_credit (match_id, seq, counts_as_kill, team_kill, counts_as_death, is_leaver_self_kill, assist_kind) VALUES (?, ?, 1, 0, 0, 0, \'\')').run(match.id, evSeq);
     }
   }
   db.prepare('INSERT INTO teams (match_id, side, name) VALUES (?, ?, ?)').run(match.id, 'ct', teams.ct);

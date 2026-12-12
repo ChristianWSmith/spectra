@@ -778,7 +778,7 @@ const identitySeedValues = (ids) => {
 const { DatabaseSync } = await import('node:sqlite');
 const STORE_DDL = readFileSync(join(realpathSync(import.meta.dirname), '..', '..', 'internal', 'store', 'schema.sql'), 'utf8');
 function econDb(countedN, switches) {
-  const tables = ['matches', 'rounds', 'round_economy', 'round_classifications', 'round_side_classes', 'round_player_sides', 'round_player_freeze_equip', 'round_player_freeze_gear', 'players', 'player_stats', 'teams', 'events'];
+  const tables = ['matches', 'rounds', 'round_economy', 'round_classifications', 'round_side_classes', 'round_player_sides', 'round_player_freeze_equip', 'round_player_freeze_gear', 'players', 'player_stats', 'teams', 'events', 'kill_credit'];
   const db = new DatabaseSync(':memory:');
   for (const t of tables) {
     const m = new RegExp('CREATE TABLE IF NOT EXISTS ' + t + ' \\([\\s\\S]*?\\n\\);').exec(STORE_DDL);
@@ -849,6 +849,8 @@ function econDb(countedN, switches) {
     for (let k = 0; k < p.kills; k++) {
       seq += 1;
       run("INSERT INTO events (match_id, seq, round, kind, attacker, victim) VALUES (3, ?, 1, 'kill', ?, '')", seq, p.steamId);
+      // The stored kill credit the roster and rounds reads count (kill_credit): each fixture kill is a counted kill.
+      run('INSERT INTO kill_credit (match_id, seq, counts_as_kill, team_kill, counts_as_death, is_leaver_self_kill, assist_kind) VALUES (3, ?, 1, 0, 0, 0, \'\')', seq);
     }
   }
   run("INSERT INTO teams (match_id, side, name) VALUES (3, 'ct', 'Alpha')");
