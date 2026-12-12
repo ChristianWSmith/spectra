@@ -1553,6 +1553,7 @@ await sleep(350); // past the 250 ms debounce
     size: 4321,
     scoreCT: 0,
     scoreT: 0,
+    winnerTeam: '',
     ctName: '',
     tName: '',
     realRounds: 0,
@@ -2034,6 +2035,7 @@ for (let i = 201; i >= 1; i--) {
     size: 4096,
     scoreCT: 13,
     scoreT: 10,
+    winnerTeam: 'ct',
     ctName: nameless ? '' : `Team${i}`,
     tName: nameless ? '' : `Side${i}`,
     realRounds: 23,
@@ -2128,6 +2130,7 @@ const copiedRow = {
   size: 214 * 1024 * 1024,
   scoreCT: 13,
   scoreT: 11,
+  winnerTeam: 'ct',
   ctName: 'Copied',
   tName: 'Team',
   realRounds: 24,
@@ -2453,6 +2456,7 @@ console.log('K. view-state registry: sort restores across a remount; URL facets 
     size: 2048,
     scoreCT: 13,
     scoreT: 11,
+    winnerTeam: 'ct',
     sideSwitches: 1, // odd → the CT-finishing team STARTED T
     ctName: 'K1',
     tName: 'K2',
@@ -2469,6 +2473,7 @@ console.log('K. view-state registry: sort restores across a remount; URL facets 
     size: 2048,
     scoreCT: 12,
     scoreT: 12,
+    winnerTeam: '',
     sideSwitches: 1, // odd, and STILL neutral: a draw has no side to colour
     ctName: 'D1',
     tName: 'D2',
@@ -3374,7 +3379,7 @@ check(
   sRows().length === 1 && sRows()[0] === sTr && sTr.isConnected,
   `rows=${sRows().length}`,
 );
-sRowsNow = [sMatch({ status: 'ready', scoreCT: 13, scoreT: 9, extractedAt: '2026-01-05T00:01:00Z' })];
+sRowsNow = [sMatch({ status: 'ready', scoreCT: 13, scoreT: 9, winnerTeam: 'ct', extractedAt: '2026-01-05T00:01:00Z' })];
 sJobsNow = [sJob({ status: 'done', matchId: 88, progress: 1, stage: 'done' })];
 fire('spectra:library-changed');
 await sSettle(() => sRows().length === 1 && sRows()[0].textContent.includes('de_mirage'));
@@ -3490,7 +3495,7 @@ console.log('S3. import-dir row hands over to the library row with no gap');
   hJobs = [{ id: 91, kind: 'import', path: hPath, status: 'running', progress: 0.5, stage: 'parse', error: '', matchId: 92, createdAt: '2026-01-05T00:00:11Z', startedAt: null, finishedAt: null }];
   fire('spectra:library-changed');
   await sleep(80);
-  hPageRows = [{ ...parsingRow, id: 92, path: hPath, map: 'de_nuke', status: 'ready', extractedAt: '2026-01-05T00:02:00Z', scoreCT: 13, scoreT: 9 }];
+  hPageRows = [{ ...parsingRow, id: 92, path: hPath, map: 'de_nuke', status: 'ready', extractedAt: '2026-01-05T00:02:00Z', scoreCT: 13, scoreT: 9, winnerTeam: 'ct' }];
   hJobs = [{ id: 91, kind: 'import', path: hPath, status: 'done', progress: 1, stage: 'done', error: '', matchId: 92, createdAt: '2026-01-05T00:00:11Z', startedAt: null, finishedAt: null }];
   fire('spectra:job-done', { jobId: 91, matchId: 92, status: 'done', error: '' });
   fire('spectra:library-changed');
