@@ -98,7 +98,20 @@ function retire(w) {
 function ensureWorker() {
   if (worker) return worker;
   const w = makeWorker();
-  w.onmessage = (ev) => settle(ev.data && ev.data.id, ev.data);
+  w.onmessage = (ev) => {
+    const id = ev.data && ev.data.id;
+    if (id == null) {
+      // A reply that names no compile cannot be settled against any pending
+      // one: the worker is not speaking the protocol. Retire it and fail
+      // every pending compile, so each busy count is released.
+      retire(w);
+      const err = new Error('compile worker sent a reply without an id');
+      for (const pid of [...pending.keys()]) finish(pid).reject(err);
+      notify();
+      return;
+    }
+    settle(id, ev.data);
+  };
   w.onerror = (ev) => {
     // The worker failed outside a reply (it did not start, or threw while
     // loading). Every pending compile fails with that; the next one starts
@@ -125,7 +138,13 @@ export function compileWork(source, filename, { quiet = false } = {}) {
   });
   shared().active++;
   notify();
-  w.postMessage({ id, source: String(source), filename });
+  try {
+    w.postMessage({ id, source: String(source), filename });
+  } catch (err) {
+    // The message never left: release this compile's busy count and reject it.
+    finish(id).reject(err);
+    notify();
+  }
   return quiet ? done : track(done);
 }
 
