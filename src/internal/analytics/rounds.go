@@ -1,8 +1,6 @@
 package analytics
 
 import (
-	"strconv"
-
 	"github.com/ChristianWSmith/spectra/internal/models"
 )
 
@@ -13,7 +11,8 @@ import (
 //	         and teamkills excluded — no self-kill is ever kill credit,
 //	         unknown sides included: e.Attacker != e.Victim is
 //	         unconditional, ruling 2026-11-17)
-//	A        assist (kill event assister, AssistedFlash excluded — the
+//	A        plain assist on a counting kill (killCreditOf: never on a
+//	         world, self or team kill; flash assists excluded — the
 //	         external-scoreboard convention)
 //	S        survived — no death event for them in the round (a leaver's
 //	         disconnect self-kill is a death)
@@ -26,13 +25,6 @@ import (
 // victim's player_disconnect on the same tick) is a REAL DEATH for the
 // leaver (ruling 2026-11-28): a death, never a suicide, no kill credit.
 // A leaver has rows only for the rounds they were in (see the emission loop).
-//
-// DMG/UtilDmg aggregate ENEMY damage events (attacker side; util = the
-// utility set in models.IsUtilityWeapon). Same-side damage leaves both
-// accumulators — owner ruling 2026-11-17: the fold is the stored twin
-// of the replay playhead's fold, the same permissive predicate as
-// player_stats.total_damage and the events.same_side stamp (both sides
-// known AND equal → same-side → skip; an unknown side counts).
 //
 // MoneyStart/Equip/Spent come from the extractor's round-end money
 // samples (money — round → steamID → row, store.GetRoundPlayerMoney):
@@ -73,17 +65,14 @@ func PlayerRounds(events []models.Event, rounds []RoundInfo, players []PlayerRef
 	// tick. Only a leaver is gated by presence; everyone else keeps a row
 	// for every counted round.
 	leftAt := map[string]int{}
-	// leaverTick holds each (leaver, tick) disconnect: a World self-kill on
-	// that exact tick is the disconnect self-kill (no assist credit).
-	leaverTick := map[string]bool{}
 	for _, e := range events {
 		if e.Kind == models.EventDisconnect && e.Attacker != "" {
 			if t, ok := leftAt[e.Attacker]; !ok || e.Tick > t {
 				leftAt[e.Attacker] = e.Tick
 			}
-			leaverTick[leaverSelfKillKey(e.Attacker, e.Tick)] = true
 		}
 	}
+	leavers := leaverDisconnectKeys(events)
 	sorted := sortedPlayerRefs(players)
 	window := cfg.ticks(cfg.TradeWindowS)
 
@@ -97,25 +86,20 @@ func PlayerRounds(events []models.Event, rounds []RoundInfo, players []PlayerRef
 		for _, e := range roundEvents {
 			switch e.Kind {
 			case models.EventKill:
-				kt, vt := teamR[e.Attacker], teamR[e.Victim]
-				// Enemy kills only (suicides/teamkills excluded); an
-				// unknown side is permissive — count it. The
-				// attacker != victim half is UNCONDITIONAL (ruling
-				// 2026-11-17): without it a self-kill in a round whose
-				// sides are unknown credited the victim's own kill.
-				if e.Attacker != "" && e.Attacker != e.Victim && !sameSide(kt, vt) {
+				// The kill credit is killCreditOf (killcredit.go), the one
+				// rule kill_credit stores: enemy kills only (suicides and
+				// teamkills excluded, an unknown side permissive), a plain
+				// assist only on a counting kill (flash assists excluded —
+				// the external-scoreboard convention), and a death for any
+				// kill with a victim.
+				c := killCreditOf(e, teamR, leavers)
+				if c.CountsAsKill {
 					kills[e.Attacker]++
 				}
-				// Assists: cross-team, non-flash (external convention), and
-				// never on the leaver's disconnect self-kill (ruling
-				// 2026-11-28: a disconnect-caused death credits no assist).
-				leaverSelfKill := e.Attacker == e.Victim && e.Weapon == models.WorldWeapon &&
-					leaverTick[leaverSelfKillKey(e.Victim, e.Tick)]
-				if e.Assister != "" && e.Assister != e.Victim && !leaverSelfKill &&
-					!sameSide(vt, teamR[e.Assister]) && !e.AssistedFlash {
+				if c.AssistKind == models.AssistPlain {
 					assists[e.Assister]++
 				}
-				if e.Victim != "" {
+				if c.CountsAsDeath {
 					deaths[e.Victim]++
 					deathTick[e.Victim] = e.Tick
 					killerOf[e.Victim] = e.Attacker
@@ -208,10 +192,4 @@ func PlayerRounds(events []models.Event, rounds []RoundInfo, players []PlayerRef
 		}
 	}
 	return out
-}
-
-// leaverSelfKillKey keys a (player, tick) pair for the disconnect self-kill
-// set in PlayerRounds.
-func leaverSelfKillKey(steamID string, tick int) string {
-	return steamID + "|" + strconv.Itoa(tick)
 }

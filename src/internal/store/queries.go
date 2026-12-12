@@ -191,7 +191,7 @@ const eventRowCols = `e.id, e.seq, e.tick, e.round, e.kind,
 	e.assister, COALESCE(asp.name, ''),
 	e.weapon, e.headshot, e.wallbang, e.noscope, e.through_smoke,
 	e.attacker_blind, e.attacker_inair, e.assisted_flash, e.distance, e.hitgroup, e.dmg, e.site,
-	e.pos_x, e.pos_y, e.pos_z, e.apos_x, e.apos_y, e.apos_z`
+	e.pos_x, e.pos_y, e.pos_z, e.apos_x, e.apos_y, e.apos_z, e.post_match`
 
 var eventRowFrom = ` FROM events e
 	` + playersJoin(joinLeft, "ap", "e.match_id", "e.attacker", true) + `
@@ -1453,7 +1453,7 @@ func scanEventDetail(row interface{ Scan(...any) error }) (models.EventDetail, e
 		&d.Victim, &d.VictimName, &d.Assister, &d.AssisterName, &d.Weapon, &d.Headshot,
 		&d.Wallbang, &d.Noscope, &d.ThroughSmoke, &d.AttackerBlind, &d.AttackerInAir, &d.AssistedFlash,
 		&d.Distance, &d.Hitgroup, &d.Dmg, &d.Site, &d.PosX, &d.PosY, &d.PosZ,
-		&d.AttackerPosX, &d.AttackerPosY, &d.AttackerPosZ,
+		&d.AttackerPosX, &d.AttackerPosY, &d.AttackerPosZ, &d.PostMatch,
 		&d.DetailJSON, &d.RawJSON,
 	)
 	return d, err
@@ -1772,7 +1772,7 @@ func scanEventRow(row interface{ Scan(...any) error }) (models.EventRow, error) 
 		&er.Victim, &er.VictimName, &er.Assister, &er.AssisterName, &er.Weapon, &er.Headshot,
 		&er.Wallbang, &er.Noscope, &er.ThroughSmoke, &er.AttackerBlind, &er.AttackerInAir, &er.AssistedFlash,
 		&er.Distance, &er.Hitgroup, &er.Dmg, &er.Site, &er.PosX, &er.PosY, &er.PosZ,
-		&er.AttackerPosX, &er.AttackerPosY, &er.AttackerPosZ,
+		&er.AttackerPosX, &er.AttackerPosY, &er.AttackerPosZ, &er.PostMatch,
 	)
 	return er, err
 }

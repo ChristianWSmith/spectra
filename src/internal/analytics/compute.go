@@ -58,7 +58,7 @@ func ComputeContext(ctx context.Context, st *store.Store, matchID int64, cfg Con
 
 // ComputeContextProgress is ComputeContext with an optional progress callback.
 // progress, when non-nil, receives a fraction in [0,1] that never decreases during
-// one pass: seven fractions k/8 after each Replace* step (k = 1..7), then 7/8 just
+// one pass: eight fractions k/9 after each Replace* step (k = 1..8), then 8/9 just
 // before the career rebuild, then exactly 1 once the rule stamp has landed. A
 // failed or cancelled pass stops reporting at the step it stopped at (it never
 // reaches 1). nil is safe and behaves exactly like ComputeContext.
@@ -93,7 +93,7 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	// Progress: the seven Replace* steps below are each one unit of the
 	// pass, and the career rebuild (when this pass owns it) is the eighth.
 	// report forwards a fraction only when a callback was supplied.
-	const replaceSteps = 7
+	const replaceSteps = 8
 	const totalSteps = replaceSteps + 1
 	done := 0
 	report := func(f float64) {
@@ -120,7 +120,7 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	if err != nil {
 		return fmt.Errorf("couldn't load the economy: %w", err)
 	}
-	events, err := st.GetEvents(models.EventFilter{MatchID: matchID, Limit: store.MaxEventLimit})
+	events, err := loadLiveEvents(st, matchID)
 	if err != nil {
 		return fmt.Errorf("couldn't load the events: %w", err)
 	}
@@ -190,6 +190,9 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 		}
 		sideClasses[i].Team = rules.TeamKeyAt(sideClasses[i].Side, idx, len(rounds), m.SideSwitches)
 	}
+	// The kill credit (kill_credit): one row per live kill event, the rule
+	// PlayerRounds' kills / assists / deaths also read (killCreditOf).
+	credits := KillCredit(evs, sides)
 	prs := PlayerRounds(evs, rounds, players, cfg, sides, money)
 	engs := KillTags(evs, rounds, cfg, players, sides)
 	// Trade kill rows: tradeOppCounts is the ONE trade-kill definition. Its
@@ -227,6 +230,13 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 		return err
 	}
 	if err := st.ReplaceRoundSideClasses(matchID, sideClasses); err != nil {
+		return err
+	}
+	stepDone()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := st.ReplaceKillCredit(matchID, credits); err != nil {
 		return err
 	}
 	stepDone()
@@ -308,7 +318,7 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 		return err
 	}
 	if rebuildCareer {
-		// Fraction 7/8 is announced before the rollup starts (the rollup is the
+		// Fraction 8/9 is announced before the rollup starts (the rollup is the
 		// longest step, so the bar holds here until the pass ends).
 		report(float64(replaceSteps) / totalSteps)
 		steamIDs := make([]string, 0, len(players))
@@ -333,4 +343,23 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	}
 	report(1)
 	return nil
+}
+
+// loadLiveEvents reads a match's events for an analytics pass and drops the
+// post-match tail (events.post_match = 1: the rows after the last counted
+// round). It is the ONE event load of the analytics package, so every
+// derivation (kill credit, kill tags, trade opportunities, utility, player
+// rounds, zone links) sees only live events. Errors are returned unwrapped.
+func loadLiveEvents(st *store.Store, matchID int64) ([]models.EventRow, error) {
+	rows, err := st.GetEvents(models.EventFilter{MatchID: matchID, Limit: store.MaxEventLimit})
+	if err != nil {
+		return nil, err
+	}
+	live := make([]models.EventRow, 0, len(rows))
+	for _, r := range rows {
+		if !r.PostMatch {
+			live = append(live, r)
+		}
+	}
+	return live, nil
 }
