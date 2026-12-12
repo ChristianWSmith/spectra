@@ -16,7 +16,12 @@
   // `subject` is the row's subject — '' for the all-players aggregate metric
   // the panel chose (AGENTS "View computation": a view never sums rows).
   //
-  //   map         the map the zone set and the value dims name
+  //   map         the map the zone set and the value dims name; '' is the
+//               RESERVE state a panel renders while no map is picked: the
+//               same frame, the same fitRadar cap and the same pre-pack
+//               aspect, no pack read, no paint, no text list — the blank box
+//               IS the loaded box (the panel's heat-radar-reserve marker
+//               rides the wrap while no map is picked)
   //   zoneMeta    the map's active zone set (the panel's subscription)
   //   unit        the panel's read, partitioned by (subject, dim)
   //   subject     the row's subject ('' = the all-players aggregate)
@@ -126,27 +131,76 @@
   const W = $derived(liveLayer ? liveLayer.width : xf ? xf.width : 1024);
   const H = $derived(liveLayer ? liveLayer.height : xf ? xf.height : 1024);
 
+  // The SIZING pair the box is BUILT from: the live pack's image-space dims
+  // once the current radar state has settled (radarReady, below), the last
+  // settled pair while a new map's read is in flight, and the 1024² fallback
+  // before any read settles — the PRE-PACK box, which is exactly the box a
+  // panel's pre-map reserve draws (the heat-radar-reserve chain: same fitRadar
+  // cap, same --heat-aspect fallback). Freezing the pair keeps the FRAME's box
+  // frozen with the frame: `pack = null` is synchronous on a map change, and
+  // sizing at the fallback mid-flight would resize the wrap around the frozen
+  // pixels (the frame freeze has to hold the box too). The adoption effect is
+  // declared BEFORE the draw effect, so in one flush the pair is current
+  // before draw() reads it through bw/bh.
+  let shownW = 1024;
+  let shownH = 1024;
+
   // The radar's ASPECT for --heat-aspect (style-m3a.css .heat-canvas-wrap:
   // width cap = height cap × aspect) — the radar-sizing concept's existing
-  // spelling, shared with the heatmap rather than forked for zones.
+  // spelling, shared with the heatmap rather than forked for zones — read off
+  // the frozen pair, so an in-flight read never moves the cap.
   const heatAspect = $derived.by(() => {
-    const w = (liveLayer && liveLayer.width) || (xf && xf.width) || 0;
-    const h = (liveLayer && liveLayer.height) || (xf && xf.height) || 0;
-    if (w > 0 && h > 0) return Math.round((w / h) * 1000) / 1000;
+    if (shownW > 0 && shownH > 0) return Math.round((shownW / shownH) * 1000) / 1000;
     return 1;
   });
 
-  // The one line that says why no radar art is on screen: still loading the
-  // pack, or the pack has no transform to place the zones with.
+  // A frame has been painted on this canvas at least once: it arms the
+  // loading line below (an EMPTY box is the only thing that ever needs one)
+  // and it is what the draw freeze protects on a map/set switch — the first
+  // load deliberately paints nothing until radarReady lets ONE frame through,
+  // so this stays false until that first paint.
+  let paintedOnce = $state(false);
+
+  // The one line that says why no radar art is on screen: the pack has no
+  // transform to place the zones with (settled), or — and only while the box
+  // on screen would otherwise stay EMPTY and unexplained — a read that has
+  // not settled after PACK_NOTE_DELAY_MS. A fast flight never shows it (the
+  // freeze's pin), and a switch that holds a coherent frame never does
+  // either: its flight is not an empty box, the frame says what is on screen.
+  // A generous delay: the line is feedback for a GENUINELY slow local read
+  // (an extraction running, a busy disk), never a spinner for the normal
+  // one — and the margin keeps the freeze pin's flight window well clear of
+  // it on a loaded machine.
+  const PACK_NOTE_DELAY_MS = 1000;
+  let packSlow = $state(false);
   const packNote = $derived.by(() => {
     if (!map) return '';
-    if (!pack) return packTried ? S.fill(S.heatmaps.zoneRadarNoMap, { map }) : S.heatmaps.loadingMapPack;
+    if (!pack) {
+      if (packTried) return S.fill(S.heatmaps.zoneRadarNoMap, { map });
+      return packSlow && !paintedOnce ? S.heatmaps.loadingMapPack : '';
+    }
     if (!pack.transform) return S.fill(S.heatmaps.zoneRadarNoMap, { map });
     return '';
+  });
+  // The delay's arm/clear: one timer per in-flight read, cancelled the moment
+  // the read settles (or the frame paints), so the line can never outlive the
+  // state it explains.
+  $effect(() => {
+    const waiting = !!map && !pack && !packTried && !paintedOnce;
+    if (!waiting) {
+      packSlow = false;
+      return;
+    }
+    const t = setTimeout(() => (packSlow = true), PACK_NOTE_DELAY_MS);
+    return () => clearTimeout(t);
   });
 
   let canvas = $state(null);
   let radar = $state(null); // decoded radar image | null
+  // The current map's radar image FAILED to decode: the pack read settled but
+  // its image did not, so the stage IS this map's frame (radarReady below must
+  // not wait for an image that will never land).
+  let imgFailed = $state(false);
   let boxW = $state(0); // wrapper content width (CSS px)
   let dpr = $state(1);
 
@@ -200,15 +254,27 @@
     return () => window.removeEventListener('resize', update);
   });
 
+  // The image file the CURRENT pack/floor names — '' while no pack has
+  // settled for this view (a read in flight, or a pack without art): no image
+  // can ever land for that view, so it never gates the readiness below.
+  const radarFile = $derived(
+    !map
+      ? ''
+      : ((liveLayer && liveLayer.file) ||
+        (pack && pack.meta && pack.meta.radar && pack.meta.radar.file) ||
+        ''),
+  );
+
   $effect(() => {
-    const meta = pack && pack.meta;
-    const file = (liveLayer && liveLayer.file) || (meta && meta.radar && meta.radar.file);
+    const file = radarFile;
     if (!map || !file) {
       radar = null;
+      imgFailed = false;
       return;
     }
     const base = pack.base || '/maps/' + encodeURIComponent(map);
     let live = true;
+    imgFailed = false; // a new attempt: the previous failure does not vouch for this one
     const img = new Image();
     img.src = `${base}/${file}`;
     img
@@ -217,12 +283,29 @@
         if (live) radar = img;
       })
       .catch(() => {
-        if (live) radar = null;
+        // A failed decode un-gates radarReady: the stage is this map's frame,
+        // and freezing on the previous map's pixels would be the worse bug
+        // (the zone set editor's rule, 7b0d93e4).
+        if (live) {
+          radar = null;
+          imgFailed = true;
+        }
       });
     return () => {
       live = false;
     };
   });
+
+  // The CURRENT map's radar state has settled: the pack read finished
+  // (packTried) and the layer's image either decoded (radar), will never
+  // exist for this view (no file: the stage is its own frame) or failed
+  // (imgFailed). Until it is ready the draw effect returns BEFORE touching
+  // the canvas — setting c.width alone clears the backing store, which is the
+  // flash this gate exists for: the first load holds the reserved empty box
+  // until its ONE paint, and a map/set switch keeps the last coherent frame.
+  // Deliberately NOT stale-while-revalidate of the pack — the old pack's
+  // transform would place the new map's zones in the wrong coordinates.
+  const radarReady = $derived(packTried && (radar !== null || !radarFile || imgFailed));
 
   // The live floor's final zone shapes (zonefootprint.js: overlap-trimmed,
   // holes, and each shape's `key` — its index in meta.places, which is the
@@ -282,10 +365,23 @@
   // toggle — the same coupling HeatmapLayer keeps.
   const cb = $derived(colorblindOn());
 
+  // Adopt the settled pair (top): declared before the draw effect so one flush
+  // sizes and paints consistently. Reads W/H — the live pack's dims — only
+  // while the radar state is ready; a flight holds the last settled pair.
+  $effect(() => {
+    if (!radarReady) return;
+    if (shownW !== W || shownH !== H) {
+      shownW = W;
+      shownH = H;
+    }
+  });
+
   // Device-pixel backing store: displayed CSS width × DPR, aspect-locked to
-  // image space (the heatmap's sizing, unchanged).
+  // image space (the heatmap's sizing, unchanged) — off the FROZEN pair, so
+  // the canvas attributes never move mid-flight either (they would clear the
+  // bitmap without any ctx call).
   const bw = $derived(Math.max(1, Math.round(boxW * dpr)));
-  const bh = $derived(Math.max(1, Math.round((bw * H) / W)));
+  const bh = $derived(Math.max(1, Math.round((bw * shownH) / shownW)));
 
   $effect(() => {
     draw();
@@ -302,6 +398,12 @@
     // preventDefault stops the browser's autoscroll-on-middle-click
     // default (pointerdown is cancelable where the browser allows it).
     e.preventDefault();
+    // While the current map's radar state is in flight the pixels on screen
+    // are the LAST map's (or none at all): no drag through them (the same
+    // radarReady gate the draw takes — the editor's input rule). The
+    // preventDefault above still stands, so a mid-flight middle click never
+    // starts the page's autoscroll either.
+    if (!radarReady) return;
     panning = { x: e.clientX, y: e.clientY };
     if (typeof canvas?.setPointerCapture === 'function') {
       try {
@@ -347,6 +449,14 @@
     const c = canvas;
     if (!c) return;
     const onWheel = (e) => {
+      // In flight the frame is not this map's (radarReady): swallow the
+      // wheel — no zoom through pixels about to be replaced, and no
+      // preventDefault-less fall-through that would scroll the pane while
+      // the radar holds still.
+      if (!radarReady) {
+        e.preventDefault();
+        return;
+      }
       const rect = c.getBoundingClientRect();
       if (!(rect.width > 0) || !(rect.height > 0)) return;
       const px = ((e.clientX - rect.left) * c.width) / rect.width;
@@ -384,6 +494,15 @@
   function draw() {
     const c = canvas;
     if (!c) return;
+    // Freeze: the current map's radar state is in flight. Return BEFORE
+    // touching ctx — and before the width/height write below, which would
+    // clear the backing store on its own. The first load has no frame to
+    // lose and so paints nothing either: the reserved empty box (the wrap's
+    // own stage background) stands until radarReady lets ONE paint through;
+    // a map/set switch keeps the last coherent frame instead of flashing the
+    // stage colour and the loading line (the zone set editor's gate,
+    // 7b0d93e4).
+    if (!radarReady) return;
     if (c.width !== bw || c.height !== bh) {
       c.width = bw;
       c.height = bh;
@@ -412,6 +531,9 @@
       ctx.fillRect(v.tx, v.ty, bw * v.z, bh * v.z);
     }
     drawZones(ctx, v);
+    // A completed draw: the frame freeze now protects THIS frame, and the
+    // loading line (packNote) may never be needed again for this instance.
+    paintedOnce = true;
   }
 
   // Zones: each footprint through the LIVE floor's transform (the same
@@ -428,8 +550,11 @@
 
   function drawZones(ctx, v) {
     if (!baseTf || !zoneShapes.length) return;
-    const sx = bw / W;
-    const sy = bh / H;
+    // Image space off the FROZEN pair (the same values bw/bh were built
+    // from): a draw is always internally consistent, even if it were to run
+    // in the flush that adopts a new pair.
+    const sx = bw / shownW;
+    const sy = bh / shownH;
     // The view baked into the coordinate math (draw-time application):
     // every point lands where the radar image lands, so the outlines and
     // their labels follow pan and zoom with the art they sit on.
@@ -539,7 +664,11 @@
        anywhere on it — so its inline default stands over the rule for good.
        The stylesheet rule itself is unchanged: the heatmap layer's pins hold
        it, and that layer gates its own cursor inline (HeatmapLayer). -->
-  <div class="heat-canvas-wrap zr-wrap" bind:clientWidth={boxW}>
+  <div
+    class="heat-canvas-wrap zr-wrap {map ? '' : 'heat-radar-reserve'}"
+    bind:clientWidth={boxW}
+    aria-hidden={map ? undefined : 'true'}
+  >
     <canvas
       bind:this={canvas}
       class="heat-canvas"
@@ -552,19 +681,47 @@
       onpointerup={onPointerUp}
       onpointercancel={onPointerUp}
     ></canvas>
+    {#if packNote}
+      <!-- The one status line, INSIDE the wrap and out of flow: in flow it
+           would grow the box's chrome, and the fitRadar cap would answer with
+           a re-size of the very frame the line is about (the heatmap card's
+           out-of-flow status-line rule). It overlays the reserved empty box or
+           the frozen stage, and pointer-events keeps the wheel and pan
+           gestures on the canvas underneath. -->
+      <p class="muted zr-note" role="status">{packNote}</p>
+    {/if}
   </div>
-  {#if packNote}
-    <p class="muted zr-note" role="status">{packNote}</p>
-  {/if}
   <!-- The radar's text alternative: the zones the live floor draws, in
        draw order, with their figures — the data, not a second presentation
        of it (the owner's "draw a radar, not a table" leaves the canvas as
-       the picture and this as what a screen reader reads). -->
-  <ul class="sr-only zr-list" aria-label={S.heatmaps.zoneListLabel}>
-    {#each entries as e (e.key)}
-      <li>
-        <span class="zr-name">{e.label || DASH}</span><span class="zr-value">{e.text}</span>
-      </li>
-    {/each}
-  </ul>
+       the picture and this as what a screen reader reads). With no map
+       picked there is no radar and nothing to describe, so the list is not
+       rendered at all — the pre-map frame is a reservation, aria-hidden
+       above. -->
+  {#if map}
+    <ul class="sr-only zr-list" aria-label={S.heatmaps.zoneListLabel}>
+      {#each entries as e (e.key)}
+        <li>
+          <span class="zr-name">{e.label || DASH}</span><span class="zr-value">{e.text}</span>
+        </li>
+      {/each}
+    </ul>
+  {/if}
 </div>
+
+<style>
+  /* The status line overlays the wrap it explains and takes no flow height
+     (the comment at its render site). The wrap is the positioning context
+     (.heat-canvas-wrap, public/style-m3a.css). */
+  .zr-note {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    padding: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    pointer-events: none;
+  }
+</style>
