@@ -143,7 +143,7 @@ func tradeRuleCfg(distance int) Config {
 }
 
 // TestTradeKillShareDistinctAtMostOne pins the profile Trade-kill share
-// (career_kill_after_death_share) over the bob fixture — the case where the
+// (career_trade_kill_share) over the bob fixture — the case where the
 // OLD numerator (the sum of player_stats.trade_kills, credited per ANSWERED
 // DEATH) read 2/1 = 200%: bob's ONE kill of X answered both dan's and
 // alice's deaths (checkTrade pins trade_kills = 2 above), so the per-death
@@ -177,12 +177,12 @@ func TestTradeKillShareDistinctAtMostOne(t *testing.T) {
 	if err := metrics.RunRaw(ctx, st, km.ID, km.Version, cfg.RuleVersion, km.RunExpr, store.RawScope{MatchID: id}); err != nil {
 		t.Fatalf("store match_kills: %v", err)
 	}
-	share, err := st.GetMetricByName("career_kill_after_death_share")
+	share, err := st.GetMetricByName("career_trade_kill_share")
 	if err != nil {
-		t.Fatalf("GetMetricByName(career_kill_after_death_share): %v", err)
+		t.Fatalf("GetMetricByName(career_trade_kill_share): %v", err)
 	}
 	if err := metrics.RunRaw(ctx, st, share.ID, share.Version, cfg.RuleVersion, share.RunExpr, store.RawScope{SteamID: "101"}); err != nil {
-		t.Fatalf("run career_kill_after_death_share: %v", err)
+		t.Fatalf("run career_trade_kill_share: %v", err)
 	}
 	vals, err := st.GetMetricValuesForPlayer("101", []int64{share.ID})
 	if err != nil {
@@ -195,10 +195,10 @@ func TestTradeKillShareDistinctAtMostOne(t *testing.T) {
 	// The distinct ratio: one distinct trade-tagged kill (two kill_tags rows
 	// share bob's kill identity) over bob's one kill.
 	if got != 1.0 {
-		t.Errorf("career_kill_after_death_share[bob] = %v, want 1.0 (1 distinct trade kill / 1 kill; the old per-death sum read 2/1 = 200%%)", got)
+		t.Errorf("career_trade_kill_share[bob] = %v, want 1.0 (1 distinct trade kill / 1 kill; the old per-death sum read 2/1 = 200%%)", got)
 	}
 	if got > 1.0 {
-		t.Errorf("career_kill_after_death_share[bob] = %v, want ≤ 1.0 — the share must never top 100%%", got)
+		t.Errorf("career_trade_kill_share[bob] = %v, want ≤ 1.0 — the share must never top 100%%", got)
 	}
 }
 

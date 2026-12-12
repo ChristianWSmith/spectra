@@ -2213,7 +2213,7 @@ var builtinSeed = []struct {
 		rows:           8, wantValues: []float64{1.0 / 12, 1.0 / 6, 1.0 / 4, 1.0 / 3, 5.0 / 12, 1.0 / 2, 7.0 / 24, 1.0 / 3},
 	},
 	{
-		name: "career_kill_after_death_share", expr: `SELECT :steam_id AS subject_key, '' AS dim, 1.0 * (SELECT COUNT(*) FROM (SELECT DISTINCT kt.match_id, kt.tick, kt.a_steam, kt.b_steam FROM kill_tags kt JOIN matches AS m ON m.id = kt.match_id AND m.status = 'ready' WHERE kt.kind = 'trade' AND kt.a_steam = :steam_id)) / NULLIF((SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_kills')), 0) AS value WHERE EXISTS (SELECT 1 FROM metric('match_kills'))`,
+		name: "career_trade_kill_share", expr: `SELECT :steam_id AS subject_key, '' AS dim, 1.0 * (SELECT COUNT(*) FROM (SELECT DISTINCT kt.match_id, kt.tick, kt.a_steam, kt.b_steam FROM kill_tags kt JOIN matches AS m ON m.id = kt.match_id AND m.status = 'ready' WHERE kt.kind = 'trade' AND kt.a_steam = :steam_id)) / NULLIF((SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_kills')), 0) AS value WHERE EXISTS (SELECT 1 FROM metric('match_kills'))`,
 		scope: "profile", format: "percent", shortName: "",
 		interpretation: "corpus: DISTINCT trade-tagged kills over kills per player, addressed per player — the numerator counts each trade kill once however many deaths it answered (kill_tags kind=trade, distinct match/tick/a/b), so it can never top the kill denominator",
 		rows:           8, wantValues: []float64{0, 1.0 / 2, 0, 1.0 / 2, 1.0 / 4, 0, 1.0 / 2, 0},

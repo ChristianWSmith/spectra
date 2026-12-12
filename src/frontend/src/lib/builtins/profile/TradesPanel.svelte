@@ -14,7 +14,7 @@
   // The shown rows, in DESIGN order.
   const ROWS = [
     'career_trade_rate',
-    'career_kill_after_death_share',
+    'career_trade_kill_share',
     'career_trade_involvement_per_round',
     'career_trade_attempt_rate',
     'career_trade_rate_deaths',

@@ -285,7 +285,7 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	"career_dpr":                         {"profile", "float2", "DPR"},
 	"career_apr":                         {"profile", "float2", "APR"},
 	"career_trade_involvement_per_round": {"profile", "float2", ""},
-	"career_kill_after_death_share":      {"profile", "percent", ""},
+	"career_trade_kill_share":            {"profile", "percent", ""},
 	"career_utility_enabled_kill_share":  {"profile", "percent", ""},
 	"career_damage_share":                {"profile", "percent", ""},
 	"career_assist_share":                {"profile", "percent", ""},

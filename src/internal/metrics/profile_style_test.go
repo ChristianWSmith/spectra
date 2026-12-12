@@ -67,7 +67,7 @@ import (
 //
 //	career_trade_involvement_per_round   (trade kills + traded deaths) / 2
 //	    P (2 + 0) / 2 = 1.0    Q (1 + 1) / 2 = 1.0    R 0 / 2 = 0    S (0 + 1) / 2 = 0.5
-//	career_kill_after_death_share        DISTINCT trade-tagged kills / kills
+//	career_trade_kill_share        DISTINCT trade-tagged kills / kills
 //	    P 1 / 1 = 1.0 (two tags, one kill — the old sum read 2/1 = 200%)
 //	    Q 1 / 2 = 0.5    R 0 / 1 = 0    S 0 / 0 = NULL
 //	career_utility_enabled_kill_share    (flash assists + blind kills) / team kills
@@ -215,7 +215,7 @@ func TestProfileStyleCareerKnownAnswer(t *testing.T) {
 	}{
 		{"career_trade_involvement_per_round", clutchDims(
 			styleP+"|", 1.0, styleQ+"|", 1.0, styleR+"|", 0.0, styleS+"|", 0.5)},
-		{"career_kill_after_death_share", clutchDims(
+		{"career_trade_kill_share", clutchDims(
 			styleP+"|", 1.0, styleQ+"|", 0.5, styleR+"|", 0.0, styleS+"|", nil)},
 		{"career_utility_enabled_kill_share", clutchDims(
 			styleP+"|", 2.0/3.0, styleQ+"|", 0.0, styleR+"|", 0.0, styleS+"|", 0.0)},

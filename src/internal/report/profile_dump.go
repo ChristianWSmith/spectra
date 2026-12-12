@@ -135,7 +135,7 @@ func profileCareerNames() []string {
 		"career_enemies_blinded_per_flash", "career_enemy_blind_time_per_flash", "career_flash_success_rate", "career_he_damage_per_he",
 		"career_team_flash_rate", "career_unused_utility_per_round", "career_unused_utility_value_per_death", "career_utility_enabled_kill_share")
 	out = append(out, "career_opening_attempt_pct", "career_opening_death_rate", "career_traded_opening_death_rate")
-	out = append(out, "career_trade_rate", "career_trade_attempt_rate", "career_trade_involvement_per_round", "career_kill_after_death_share", "career_trade_rate_deaths")
+	out = append(out, "career_trade_rate", "career_trade_attempt_rate", "career_trade_involvement_per_round", "career_trade_kill_share", "career_trade_rate_deaths")
 	out = append(out, "career_clutch_situations_by_size", "career_clutch_win_rate_by_size")
 	out = append(out, "career_buy_class_rounds", "career_buy_class_win_rate")
 	out = append(out, "career_teammate_matches", "career_teammate_win_with", "career_teammate_win_without")
@@ -206,7 +206,7 @@ func buildProfileSections(st *store.Store, steamID string, hist []models.Profile
 	out = append(out, openings)
 	out = append(out, headingSec(3, "Trades"))
 	out = append(out, tableSec(0, "", []string{"Stat", "Value"}, m.statRows(steamID,
-		"career_trade_rate", "career_trade_attempt_rate", "career_trade_involvement_per_round", "career_kill_after_death_share", "career_trade_rate_deaths")))
+		"career_trade_rate", "career_trade_attempt_rate", "career_trade_involvement_per_round", "career_trade_kill_share", "career_trade_rate_deaths")))
 	out = append(out, headingSec(3, "Clutches"))
 	out = append(out, clutchSizeSection(m, steamID))
 	clutches, err := clutchSituations(st, steamID)
