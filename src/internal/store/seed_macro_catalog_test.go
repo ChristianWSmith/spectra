@@ -92,7 +92,6 @@ var seedMacroExact = []struct {
 // macro). The scan below re-checks that the macro is really spelled in that
 // file, so a renamed or deleted test cannot silently retire the pin.
 var seedMacroPinnedElsewhere = map[string]string{
-	"BUY_RANK":             "metric_macros_profile_test.go",
 	"CLUTCH_STAT":          "metric_macro_batch3_test.go",
 	"CONST":                "metric_constants_test.go",
 	"FOLD_PIVOT":           "metric_macro_batch3_test.go",

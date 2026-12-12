@@ -47,10 +47,10 @@ import { registerHooks } from 'node:module';
 
 // storedVerdict is the verdict the analyze pass stores for one side against the other side's class
 // (analytics.buyVerdict): favorite, underdog or even by the buy hierarchy, null when a class is unknown.
-const BUY_RANK_FIXTURE = { pistol: 0, eco: 1, hero: 2, force: 3, full: 4 };
+const BUY_ORDER_FIXTURE = { pistol: 0, eco: 1, hero: 2, force: 3, full: 4 };
 function storedVerdict(own, opp) {
-  if (!(own in BUY_RANK_FIXTURE) || !(opp in BUY_RANK_FIXTURE)) return null;
-  const a = BUY_RANK_FIXTURE[own], b = BUY_RANK_FIXTURE[opp];
+  if (!(own in BUY_ORDER_FIXTURE) || !(opp in BUY_ORDER_FIXTURE)) return null;
+  const a = BUY_ORDER_FIXTURE[own], b = BUY_ORDER_FIXTURE[opp];
   return a > b ? 'favorite' : a < b ? 'underdog' : 'even';
 }
 
