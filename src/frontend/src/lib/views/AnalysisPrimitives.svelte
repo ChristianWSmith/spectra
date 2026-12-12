@@ -438,7 +438,7 @@
     <section class="panel">
       <h2>{S.analysisrules.analysisRulesHeading}</h2>
       {#if !tradeValid}
-        <p class="error" role="alert">Enter a number for the trade window and the opposing distance before saving.</p>
+        <p class="error" role="alert">Enter both trade values as numbers before saving.</p>
       {/if}
       {#if cfgError}
         <p class="error" role="alert">{cfgError}</p>
