@@ -83,7 +83,7 @@ func seedKillCredit(t *testing.T, db *sql.DB, matchID int64) {
 	for _, r := range analytics.KillCredit(events, sides) {
 		if _, err := db.Exec(`INSERT INTO kill_credit (match_id, seq, counts_as_kill, team_kill, counts_as_death, is_leaver_self_kill, assist_kind)
 			VALUES (?, ?, ?, ?, ?, ?, ?)`, matchID, r.Seq, b2i(r.CountsAsKill), b2i(r.TeamKill),
-			b2i(r.CountsAsDeath), b2i(r.IsLeaverSelfKill), string(r.AssistKind)); err != nil {
+			b2i(r.CountsAsDeath), b2i(r.IsLeaverSelfKill), r.AssistKind); err != nil {
 			t.Fatalf("seedKillCredit insert seq %d: %v", r.Seq, err)
 		}
 	}
