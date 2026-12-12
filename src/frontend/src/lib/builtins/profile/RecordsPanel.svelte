@@ -10,7 +10,7 @@
   // shows; the value is the stored record read. Each card also shows the match that sets
   // the record (its stored companion metric, value = the match id) as three identifying
   // lines — the score line (which opens the match), the map's own page link and the
-  // import date (the match row, read through getMatch). The view orders and formats only.
+  // import date (the match row, read through getMatches, one batched read). The view orders and formats only.
   // Each record is a stat card (the stat-grid pattern).
   // The observations part is a separate item and is not shown here.
 
@@ -51,9 +51,19 @@
       const fresh = untrack(() => ids.filter((id) => !matchRows.has(id)));
       if (fresh.length === 0) return;
       const slots = progressive({ isCurrent });
-      slots.each(fresh, (id) => id, (id) => settledValue(spectra.stateful.getMatch(id)), {
-        apply: (row, slot) => (matchRows = new Map(matchRows).set(slot.name, row ?? null)),
-        fail: (_, slot) => (matchRows = new Map(matchRows).set(slot.name, null)),
+      // One batched header read for the fresh matches: a match the read names no row for is null.
+      slots.add('matches', () => settledValue(spectra.stateful.getMatches(fresh)), {
+        apply: (rows) => {
+          const byId = new Map((rows || []).map((r) => [r.id, r]));
+          const next = new Map(matchRows);
+          for (const id of fresh) next.set(id, byId.get(id) ?? null);
+          matchRows = next;
+        },
+        fail: () => {
+          const next = new Map(matchRows);
+          for (const id of fresh) next.set(id, null);
+          matchRows = next;
+        },
       });
     }),
   );

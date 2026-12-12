@@ -513,7 +513,7 @@
               {DASH}
             {/if}
           </td>
-          <td class="num">{r.kills}</td>
+          <td class="num">{r.kills ?? DASH}</td>
           <td class="num">
             {#if score.state === 'value'}
               <span class={teamClass('ct')}>{scoreText(score.value.ct)}</span>–<span class={teamClass('t')}>{scoreText(score.value.t)}</span>

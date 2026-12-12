@@ -10,9 +10,9 @@
   // per player (the match's human roster, grouped by team under a team header row), the round number as the
   // frozen first column. A cell is the stored round_events_grid row for that player and
   // round: its value is the capped damage, shaded in the player's team colour from zero to the match maximum (the stored 'max' row).
-  // The kills, assists and deaths are the stored round-grain metrics raw_round_kills, raw_round_assists and
-  // raw_round_deaths, read per round (the same counting rules as the grid's row_json; a panel cannot read
-  // row_json). A missing value is a dash, never a zero. The view orders, groups, formats and labels; it
+  // The kills, assists and deaths are the stored match-grain metrics match_round_player_kills,
+  // match_round_player_assists and match_round_player_deaths, read once per match (the same counting rules as
+  // the grid's row_json; a panel cannot read row_json). A missing value is a dash, never a zero. The view orders, groups, formats and labels; it
   // sums nothing. The shade is a presentation scale of the stored value, not a number shown.
   let { spectra, context } = $props();
   // A cell opens the Match rounds table expanded at that round — the same
@@ -20,7 +20,7 @@
   // never the replay.
 
   // The reads, each its own slot: the roster and the team names, the round-events grid, and then
-  // the per-round counts (one slot per round and count, started once the grid names the rounds). A unit still in
+  // the match-grain counts (one slot per count kind, started once the grid names the rounds). A unit still in
   // flight is PENDING_UNIT, and a count not yet arrived is pending; the grid draws its frame at once.
   const teamReads = matchReads(() => spectra);
   const roster = $derived(teamReads.roster);
@@ -42,18 +42,17 @@
           grid = u;
           // The columns: the rounds the grid stores a row for, in round order (the 'max' row has no subject).
           const rounds = [...new Set(u.rows.filter((r) => r.subject !== '' && r.dim !== '').map((r) => Number(r.dim)))].filter(Number.isFinite);
-          for (const round of rounds) {
-            for (const kind of COUNT_KEYS) {
-              // The round-grain counts, read per round with the round bound. A failed read is an empty map (its cells dashes).
-              const metric = COUNT_METRIC[kind];
-              reads.add(`${metric}:${round}`, () => spectra.metricAsReady(metric, { match_id: matchId, round }), {
-                apply: (m) => setCount(round, kind, m && m.state === 'fresh' ? new Map(m.rows.map((v) => [v.subject, v.value])) : new Map()),
-                fail: (_, slot) => {
-                  spectra.report(slot.cause);
-                  setCount(round, kind, new Map());
-                },
-              });
-            }
+          // The match-grain counts: one read per kind for every round (dim = round, subject = player). A failed
+          // or unfresh read is an empty map per round (its cells dashes); a round or player with no row is a dash too.
+          for (const kind of COUNT_KEYS) {
+            const metric = COUNT_METRIC[kind];
+            reads.add(metric, () => spectra.metricAsReady(metric, { match_id: matchId }), {
+              apply: (m) => setCounts(kind, rounds, m && m.state === 'fresh' ? m.rows : []),
+              fail: (_, slot) => {
+                spectra.report(slot.cause);
+                setCounts(kind, rounds, []);
+              },
+            });
           }
         },
         fail: failed,
@@ -63,10 +62,16 @@
 
   // The per-round counts: the kinds, and the metric each reads.
   const COUNT_KEYS = ['kills', 'assists', 'deaths'];
-  const COUNT_METRIC = { kills: 'raw_round_kills', assists: 'raw_round_assists', deaths: 'raw_round_deaths' };
-  function setCount(round, kind, map) {
+  const COUNT_METRIC = { kills: 'match_round_player_kills', assists: 'match_round_player_assists', deaths: 'match_round_player_deaths' };
+  // Sets one kind's count map for every grid round from the read's rows (dim = round, subject = player).
+  function setCounts(kind, rounds, rows) {
+    const byRound = new Map(rounds.map((round) => [round, new Map()]));
+    for (const v of rows) {
+      const map = byRound.get(Number(v.dim));
+      if (map) map.set(v.subject, v.value);
+    }
     const next = new Map(counts);
-    next.set(round, { ...(counts.get(round) ?? {}), [kind]: map });
+    for (const [round, map] of byRound) next.set(round, { ...(counts.get(round) ?? {}), [kind]: map });
     counts = next;
   }
 

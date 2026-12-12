@@ -458,13 +458,21 @@ func roundsSection(m *metricSet, rep *MatchReport) Section {
 		}
 		rows = append(rows, mdRow(
 			strconv.Itoa(r.Number), winner, orDash(r.Reason), fmtSeconds(r.DurationS), orDash(r.BombSite),
-			mvp, first, strconv.Itoa(r.Kills), score,
+			mvp, first, ptrIntOrDash(r.Kills), score,
 		))
 	}
 	// The score cell is team-ordered: the first number is the team that finished CT (CTName),
 	// the second the team that finished T (TName), the same order as the Buy classes table.
 	scoreHead := "Score (" + rep.CTName + "–" + rep.TName + ")"
 	return tableSec(2, "Rounds", []string{"Round", "Winner", "Reason", "Duration", "Site", "MVP", "First blood", "Kills", scoreHead}, rows)
+}
+
+// ptrIntOrDash is the view's DASH for a missing (nil) count, the number otherwise.
+func ptrIntOrDash(n *int) string {
+	if n == nil {
+		return reportCellDash
+	}
+	return strconv.Itoa(*n)
 }
 
 // orDash is the view's DASH for an empty text cell.
