@@ -56,6 +56,7 @@ var seedMacroExact = []struct {
 	{"FAKE_KILL", "{{FAKE_KILL}}", "(e.victim <> '' AND e.attacker = e.victim AND e.weapon = 'World' AND dc.attacker IS NOT NULL) AS fake"},
 	{"HUMAN", "{{HUMAN:ps.steam_id}}", "ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)"},
 	{"MATCH_ROUNDS", "{{MATCH_ROUNDS:m}}", "(SELECT COUNT(*) FROM rounds r WHERE r.match_id = m.match_id)"},
+	{"NOT_WORLD", "{{NOT_WORLD:events.weapon}}", "events.weapon <> 'World'"},
 	{"READY_COND", "{{READY_COND:m}}", "m.status = 'ready'"},
 	{"ROUND_CLASS_ROUNDS_JOIN", "{{ROUND_CLASS_ROUNDS_JOIN}}", "LEFT JOIN rounds ON round_side_classes.match_id = rounds.match_id AND round_side_classes.round = rounds.number"},
 	{"TRADE_OPPS", "{{TRADE_OPPS}}", "LEFT JOIN match_trade_opps mto ON mto.match_id = ps.match_id AND mto.steam_id = ps.steam_id"},

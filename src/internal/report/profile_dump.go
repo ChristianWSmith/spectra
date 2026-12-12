@@ -328,7 +328,7 @@ func sidesSection(m *metricSet, steamID string) Section {
 func aimByWeaponSection(m *metricSet, steamID string) Section {
 	const ttd, ttk = "career_aim_ttd_ms_by_weapon", "career_aim_ttk_ms_by_weapon"
 	var rows [][]string
-	for _, w := range m.dims(ttd, ttk) {
+	for _, w := range m.weaponDims(ttd, ttk) {
 		rows = append(rows, mdRow(w, m.cell(ttd, steamID, w), m.cell(ttk, steamID, w)))
 	}
 	sort.SliceStable(rows, func(i, j int) bool { return rows[i][0] < rows[j][0] })
@@ -339,7 +339,7 @@ func aimByWeaponSection(m *metricSet, steamID string) Section {
 // then name (WeaponsPanel's DEFAULT_SORT), with HS % and accuracy and the hit
 // location shares.
 func weaponsSection(m *metricSet, steamID string) Section {
-	weapons := m.dims(profileWeaponSeeds...)
+	weapons := m.weaponDims(profileWeaponSeeds...)
 	kills := func(i int) (float64, bool) { return m.value("career_weapon_kills", steamID, weapons[i]) }
 	damage := func(i int) (float64, bool) { return m.value("career_weapon_damage", steamID, weapons[i]) }
 	idx := rankIndexes(len(weapons), []rankKey{

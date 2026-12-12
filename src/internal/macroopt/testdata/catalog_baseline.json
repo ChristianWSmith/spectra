@@ -50,7 +50,7 @@
     },
     {
       "name": "career_aim_ttd_ms_by_weapon",
-      "expr": "WITH t AS (SELECT e.shooter AS sh, e.start_tick AS st, COALESCE(NULLIF(m.tick_rate, 0), {{CONST:UTIL_DEFAULT_TICK_RATE}}) AS rate, (SELECT MIN(d.tick) FROM events AS d WHERE d.match_id = e.match_id AND d.round = e.round AND {{LIVE_EVENT:d:damage}} AND d.attacker = e.shooter AND d.victim = e.enemy AND d.tick \u003e= e.start_tick AND d.tick \u003c= e.end_tick) AS ft, (SELECT d.weapon FROM events AS d WHERE d.match_id = e.match_id AND d.round = e.round AND {{LIVE_EVENT:d:damage}} AND d.attacker = e.shooter AND d.victim = e.enemy AND d.tick \u003e= e.start_tick AND d.tick \u003c= e.end_tick ORDER BY d.tick, d.seq LIMIT 1) AS fw FROM encounters AS e JOIN matches AS m ON m.id = e.match_id AND {{READY_COND:m}} WHERE e.shooter = :steam_id AND e.shooter \u003c\u003e '' AND {{AIM_ENGAGED}}) SELECT :steam_id AS subject_key, fw AS dim, AVG(1000.0 * (ft - st) / rate) AS value FROM t WHERE ft IS NOT NULL GROUP BY fw"
+      "expr": "WITH t AS (SELECT e.shooter AS sh, e.start_tick AS st, COALESCE(NULLIF(m.tick_rate, 0), {{CONST:UTIL_DEFAULT_TICK_RATE}}) AS rate, (SELECT MIN(d.tick) FROM events AS d WHERE d.match_id = e.match_id AND d.round = e.round AND {{LIVE_EVENT:d:damage}} AND d.attacker = e.shooter AND d.victim = e.enemy AND d.tick \u003e= e.start_tick AND d.tick \u003c= e.end_tick) AS ft, (SELECT d.weapon FROM events AS d WHERE d.match_id = e.match_id AND d.round = e.round AND {{LIVE_EVENT:d:damage}} AND d.attacker = e.shooter AND d.victim = e.enemy AND d.tick \u003e= e.start_tick AND d.tick \u003c= e.end_tick AND {{NOT_WORLD:d.weapon}} ORDER BY d.tick, d.seq LIMIT 1) AS fw FROM encounters AS e JOIN matches AS m ON m.id = e.match_id AND {{READY_COND:m}} WHERE e.shooter = :steam_id AND e.shooter \u003c\u003e '' AND {{AIM_ENGAGED}}) SELECT :steam_id AS subject_key, fw AS dim, AVG(1000.0 * (ft - st) / rate) AS value FROM t WHERE ft IS NOT NULL GROUP BY fw"
     },
     {
       "name": "career_aim_ttfs_ms",
@@ -62,7 +62,7 @@
     },
     {
       "name": "career_aim_ttk_ms_by_weapon",
-      "expr": "WITH k AS (SELECT e.attacker AS sh, e.match_id AS mid, e.round AS rnd, e.victim AS victim, e.tick AS kt, e.weapon AS wp, m.tick_rate AS tr FROM events AS e JOIN matches AS m ON m.id = e.match_id AND {{READY_COND:m}} {{SIDE_JOIN:sa:e:attacker}} {{SIDE_JOIN:sv:e:victim}} WHERE e.attacker = :steam_id AND e.attacker \u003c\u003e '' AND {{LIVE_EVENT:e:kill}} AND e.victim \u003c\u003e '' AND e.attacker \u003c\u003e e.victim AND {{NOT_SAME_SIDE:sa:sv}}), t AS (SELECT k.sh AS sh, k.mid AS mid, k.rnd AS rnd, k.victim AS victim, k.kt AS kt, k.wp AS wp, COALESCE(NULLIF(k.tr, 0), {{CONST:UTIL_DEFAULT_TICK_RATE}}) AS rate, (SELECT MIN(d.tick) FROM events AS d WHERE d.match_id = k.mid AND d.round = k.rnd AND {{LIVE_EVENT:d:damage}} AND d.attacker = k.sh AND d.victim = k.victim AND d.tick \u003c k.kt) AS ft FROM k), c AS (SELECT t.sh AS sh, t.wp AS wp, t.kt AS kt, t.rate AS rate, t.ft AS ft FROM t WHERE t.ft IS NOT NULL AND EXISTS (SELECT 1 FROM encounters AS en WHERE en.match_id = t.mid AND en.round = t.rnd AND en.shooter = t.sh AND en.enemy = t.victim AND en.start_tick \u003c= t.ft AND en.end_tick + {{CONST:AIM_TTK_KILL_GRACE_MS}} * t.rate / 1000.0 \u003e= t.kt)) SELECT :steam_id AS subject_key, wp AS dim, AVG(1000.0 * (kt - ft) / rate) AS value FROM c GROUP BY wp"
+      "expr": "WITH k AS (SELECT e.attacker AS sh, e.match_id AS mid, e.round AS rnd, e.victim AS victim, e.tick AS kt, e.weapon AS wp, m.tick_rate AS tr FROM events AS e JOIN matches AS m ON m.id = e.match_id AND {{READY_COND:m}} {{SIDE_JOIN:sa:e:attacker}} {{SIDE_JOIN:sv:e:victim}} WHERE e.attacker = :steam_id AND e.attacker \u003c\u003e '' AND {{LIVE_EVENT:e:kill}} AND e.victim \u003c\u003e '' AND e.attacker \u003c\u003e e.victim AND {{NOT_WORLD:e.weapon}} AND {{NOT_SAME_SIDE:sa:sv}}), t AS (SELECT k.sh AS sh, k.mid AS mid, k.rnd AS rnd, k.victim AS victim, k.kt AS kt, k.wp AS wp, COALESCE(NULLIF(k.tr, 0), {{CONST:UTIL_DEFAULT_TICK_RATE}}) AS rate, (SELECT MIN(d.tick) FROM events AS d WHERE d.match_id = k.mid AND d.round = k.rnd AND {{LIVE_EVENT:d:damage}} AND d.attacker = k.sh AND d.victim = k.victim AND d.tick \u003c k.kt) AS ft FROM k), c AS (SELECT t.sh AS sh, t.wp AS wp, t.kt AS kt, t.rate AS rate, t.ft AS ft FROM t WHERE t.ft IS NOT NULL AND EXISTS (SELECT 1 FROM encounters AS en WHERE en.match_id = t.mid AND en.round = t.rnd AND en.shooter = t.sh AND en.enemy = t.victim AND en.start_tick \u003c= t.ft AND en.end_tick + {{CONST:AIM_TTK_KILL_GRACE_MS}} * t.rate / 1000.0 \u003e= t.kt)) SELECT :steam_id AS subject_key, wp AS dim, AVG(1000.0 * (kt - ft) / rate) AS value FROM c GROUP BY wp"
     },
     {
       "name": "career_apr",
@@ -466,7 +466,7 @@
     },
     {
       "name": "career_weapon_hit_location",
-      "expr": "WITH hw AS (SELECT e.weapon AS weapon, e.hitgroup AS hitgroup FROM events AS e JOIN matches AS m ON m.id = e.match_id AND {{READY_COND:m}} {{SIDE_JOIN:sa:e:attacker}} {{SIDE_JOIN:sv:e:victim}} WHERE e.attacker = :steam_id AND e.attacker \u003c\u003e '' AND {{LIVE_EVENT:e:damage}} AND e.victim \u003c\u003e '' AND e.attacker \u003c\u003e e.victim AND e.weapon NOT IN ({{UTILITY_WEAPONS}}) AND {{NOT_SAME_SIDE:sa:sv}}), wg AS (SELECT weapon, hitgroup, COUNT(*) AS n FROM hw GROUP BY weapon, hitgroup) SELECT :steam_id AS subject_key, weapon || ' · ' || hitgroup AS dim, 1.0 * n / SUM(n) OVER (PARTITION BY weapon) AS value FROM wg"
+      "expr": "WITH hw AS (SELECT e.weapon AS weapon, e.hitgroup AS hitgroup FROM events AS e JOIN matches AS m ON m.id = e.match_id AND {{READY_COND:m}} {{SIDE_JOIN:sa:e:attacker}} {{SIDE_JOIN:sv:e:victim}} WHERE e.attacker = :steam_id AND e.attacker \u003c\u003e '' AND {{LIVE_EVENT:e:damage}} AND e.victim \u003c\u003e '' AND e.attacker \u003c\u003e e.victim AND e.weapon NOT IN ({{UTILITY_WEAPONS}}) AND {{NOT_WORLD:e.weapon}} AND {{NOT_SAME_SIDE:sa:sv}}), wg AS (SELECT weapon, hitgroup, COUNT(*) AS n FROM hw GROUP BY weapon, hitgroup) SELECT :steam_id AS subject_key, weapon || ' · ' || hitgroup AS dim, 1.0 * n / SUM(n) OVER (PARTITION BY weapon) AS value FROM wg"
     },
     {
       "name": "career_weapon_hits",
@@ -750,7 +750,7 @@
     },
     {
       "name": "match_aim_ttd_ms_by_weapon",
-      "expr": "WITH t AS (SELECT e.shooter AS sh, e.start_tick AS st, COALESCE(NULLIF(m.tick_rate, 0), {{CONST:UTIL_DEFAULT_TICK_RATE}}) AS rate, (SELECT MIN(d.tick) FROM events AS d WHERE d.match_id = e.match_id AND d.round = e.round AND {{LIVE_EVENT:d:damage}} AND d.attacker = e.shooter AND d.victim = e.enemy AND d.tick \u003e= e.start_tick AND d.tick \u003c= e.end_tick) AS ft, (SELECT d.weapon FROM events AS d WHERE d.match_id = e.match_id AND d.round = e.round AND {{LIVE_EVENT:d:damage}} AND d.attacker = e.shooter AND d.victim = e.enemy AND d.tick \u003e= e.start_tick AND d.tick \u003c= e.end_tick ORDER BY d.tick, d.seq LIMIT 1) AS fw FROM encounters AS e JOIN matches AS m ON m.id = e.match_id WHERE e.match_id = :match_id AND e.shooter \u003c\u003e '' AND {{HUMAN:e.shooter}} AND {{AIM_ENGAGED}}) SELECT sh AS subject_key, fw AS dim, AVG(1000.0 * (ft - st) / rate) AS value FROM t WHERE ft IS NOT NULL GROUP BY sh, fw"
+      "expr": "WITH t AS (SELECT e.shooter AS sh, e.start_tick AS st, COALESCE(NULLIF(m.tick_rate, 0), {{CONST:UTIL_DEFAULT_TICK_RATE}}) AS rate, (SELECT MIN(d.tick) FROM events AS d WHERE d.match_id = e.match_id AND d.round = e.round AND {{LIVE_EVENT:d:damage}} AND d.attacker = e.shooter AND d.victim = e.enemy AND d.tick \u003e= e.start_tick AND d.tick \u003c= e.end_tick) AS ft, (SELECT d.weapon FROM events AS d WHERE d.match_id = e.match_id AND d.round = e.round AND {{LIVE_EVENT:d:damage}} AND d.attacker = e.shooter AND d.victim = e.enemy AND d.tick \u003e= e.start_tick AND d.tick \u003c= e.end_tick AND {{NOT_WORLD:d.weapon}} ORDER BY d.tick, d.seq LIMIT 1) AS fw FROM encounters AS e JOIN matches AS m ON m.id = e.match_id WHERE e.match_id = :match_id AND e.shooter \u003c\u003e '' AND {{HUMAN:e.shooter}} AND {{AIM_ENGAGED}}) SELECT sh AS subject_key, fw AS dim, AVG(1000.0 * (ft - st) / rate) AS value FROM t WHERE ft IS NOT NULL GROUP BY sh, fw"
     },
     {
       "name": "match_aim_ttfs_ms",
@@ -762,7 +762,7 @@
     },
     {
       "name": "match_aim_ttk_ms_by_weapon",
-      "expr": "WITH k AS (SELECT e.attacker AS sh, e.match_id AS mid, e.round AS rnd, e.victim AS victim, e.tick AS kt, e.weapon AS wp, m.tick_rate AS tr FROM events AS e JOIN matches AS m ON m.id = e.match_id {{SIDE_JOIN:sa:e:attacker}} {{SIDE_JOIN:sv:e:victim}} WHERE e.match_id = :match_id AND e.attacker \u003c\u003e '' AND {{HUMAN:e.attacker}} AND {{LIVE_EVENT:e:kill}} AND e.victim \u003c\u003e '' AND e.attacker \u003c\u003e e.victim AND {{NOT_SAME_SIDE:sa:sv}}), t AS (SELECT k.sh AS sh, k.mid AS mid, k.rnd AS rnd, k.victim AS victim, k.kt AS kt, k.wp AS wp, COALESCE(NULLIF(k.tr, 0), {{CONST:UTIL_DEFAULT_TICK_RATE}}) AS rate, (SELECT MIN(d.tick) FROM events AS d WHERE d.match_id = k.mid AND d.round = k.rnd AND {{LIVE_EVENT:d:damage}} AND d.attacker = k.sh AND d.victim = k.victim AND d.tick \u003c k.kt) AS ft FROM k), c AS (SELECT t.sh AS sh, t.wp AS wp, t.kt AS kt, t.rate AS rate, t.ft AS ft FROM t WHERE t.ft IS NOT NULL AND EXISTS (SELECT 1 FROM encounters AS en WHERE en.match_id = t.mid AND en.round = t.rnd AND en.shooter = t.sh AND en.enemy = t.victim AND en.start_tick \u003c= t.ft AND en.end_tick + {{CONST:AIM_TTK_KILL_GRACE_MS}} * t.rate / 1000.0 \u003e= t.kt)) SELECT sh AS subject_key, wp AS dim, AVG(1000.0 * (kt - ft) / rate) AS value FROM c GROUP BY sh, wp"
+      "expr": "WITH k AS (SELECT e.attacker AS sh, e.match_id AS mid, e.round AS rnd, e.victim AS victim, e.tick AS kt, e.weapon AS wp, m.tick_rate AS tr FROM events AS e JOIN matches AS m ON m.id = e.match_id {{SIDE_JOIN:sa:e:attacker}} {{SIDE_JOIN:sv:e:victim}} WHERE e.match_id = :match_id AND e.attacker \u003c\u003e '' AND {{HUMAN:e.attacker}} AND {{LIVE_EVENT:e:kill}} AND e.victim \u003c\u003e '' AND e.attacker \u003c\u003e e.victim AND {{NOT_WORLD:e.weapon}} AND {{NOT_SAME_SIDE:sa:sv}}), t AS (SELECT k.sh AS sh, k.mid AS mid, k.rnd AS rnd, k.victim AS victim, k.kt AS kt, k.wp AS wp, COALESCE(NULLIF(k.tr, 0), {{CONST:UTIL_DEFAULT_TICK_RATE}}) AS rate, (SELECT MIN(d.tick) FROM events AS d WHERE d.match_id = k.mid AND d.round = k.rnd AND {{LIVE_EVENT:d:damage}} AND d.attacker = k.sh AND d.victim = k.victim AND d.tick \u003c k.kt) AS ft FROM k), c AS (SELECT t.sh AS sh, t.wp AS wp, t.kt AS kt, t.rate AS rate, t.ft AS ft FROM t WHERE t.ft IS NOT NULL AND EXISTS (SELECT 1 FROM encounters AS en WHERE en.match_id = t.mid AND en.round = t.rnd AND en.shooter = t.sh AND en.enemy = t.victim AND en.start_tick \u003c= t.ft AND en.end_tick + {{CONST:AIM_TTK_KILL_GRACE_MS}} * t.rate / 1000.0 \u003e= t.kt)) SELECT sh AS subject_key, wp AS dim, AVG(1000.0 * (kt - ft) / rate) AS value FROM c GROUP BY sh, wp"
     },
     {
       "name": "match_apr",
@@ -982,7 +982,7 @@
     },
     {
       "name": "match_kills_by_weapon",
-      "expr": "WITH {{KILLS_CTE}},\n{{KILLS_EK}}\nSELECT ek.attacker AS subject_key, ek.weapon AS dim, COUNT(*) AS value\nFROM ek\nWHERE ek.attacker IN (SELECT steam_id FROM players WHERE match_id = :match_id AND is_bot = 0)\nGROUP BY ek.attacker, ek.weapon\nORDER BY ek.attacker, ek.weapon"
+      "expr": "WITH {{KILLS_CTE}},\n{{KILLS_EK}}\nSELECT ek.attacker AS subject_key, ek.weapon AS dim, COUNT(*) AS value\nFROM ek\nWHERE ek.attacker IN (SELECT steam_id FROM players WHERE match_id = :match_id AND is_bot = 0) AND {{NOT_WORLD:ek.weapon}}\nGROUP BY ek.attacker, ek.weapon\nORDER BY ek.attacker, ek.weapon"
     },
     {
       "name": "match_kpr",
@@ -1050,7 +1050,7 @@
     },
     {
       "name": "match_opening_best_weapon",
-      "expr": "WITH ok AS (SELECT k.seq AS seq, k.a_steam AS killer, e.weapon AS weapon FROM kill_tags AS k JOIN events AS e ON e.match_id = k.match_id AND e.tick = k.tick AND e.attacker = k.a_steam AND e.victim = k.b_steam AND e.kind = 'kill' WHERE k.match_id = :match_id AND k.kind = 'opening' AND k.a_steam \u003c\u003e '' AND k.b_steam \u003c\u003e ''), wc AS (SELECT killer, weapon, COUNT(DISTINCT seq) AS n FROM ok WHERE weapon \u003c\u003e '' GROUP BY killer, weapon), top AS (SELECT killer, MAX(n) AS m FROM wc GROUP BY killer) SELECT wc.killer AS subject_key, wc.weapon AS dim, wc.n AS value FROM wc JOIN top ON top.killer = wc.killer AND wc.n = top.m WHERE {{HUMAN:wc.killer}}"
+      "expr": "WITH ok AS (SELECT k.seq AS seq, k.a_steam AS killer, e.weapon AS weapon FROM kill_tags AS k JOIN events AS e ON e.match_id = k.match_id AND e.tick = k.tick AND e.attacker = k.a_steam AND e.victim = k.b_steam AND e.kind = 'kill' WHERE k.match_id = :match_id AND k.kind = 'opening' AND k.a_steam \u003c\u003e '' AND k.b_steam \u003c\u003e ''), wc AS (SELECT killer, weapon, COUNT(DISTINCT seq) AS n FROM ok WHERE weapon \u003c\u003e '' AND {{NOT_WORLD:weapon}} GROUP BY killer, weapon), top AS (SELECT killer, MAX(n) AS m FROM wc GROUP BY killer) SELECT wc.killer AS subject_key, wc.weapon AS dim, wc.n AS value FROM wc JOIN top ON top.killer = wc.killer AND wc.n = top.m WHERE {{HUMAN:wc.killer}}"
     },
     {
       "name": "match_opening_death_rate",
@@ -1322,7 +1322,7 @@
     },
     {
       "name": "match_weapon_damage",
-      "expr": "SELECT events.attacker AS subject_key, events.weapon AS dim, SUM(CASE WHEN (({{LIVE_EVENT:events:damage}}) AND (events.attacker != events.victim) AND (NOT (COALESCE(pa.side, '') \u003c\u003e '' AND COALESCE(pa.side, '') = COALESCE(pv.side, '')))) THEN events.capped_dmg END) AS value FROM events LEFT JOIN round_player_sides AS pa ON pa.match_id = events.match_id AND pa.round = events.round AND pa.steam_id = events.attacker LEFT JOIN round_player_sides AS pv ON pv.match_id = events.match_id AND pv.round = events.round AND pv.steam_id = events.victim WHERE events.match_id = :match_id AND {{HUMAN:events.attacker}} GROUP BY events.attacker, events.weapon"
+      "expr": "SELECT events.attacker AS subject_key, events.weapon AS dim, SUM(CASE WHEN (({{LIVE_EVENT:events:damage}}) AND (events.attacker != events.victim) AND (NOT (COALESCE(pa.side, '') \u003c\u003e '' AND COALESCE(pa.side, '') = COALESCE(pv.side, '')))) THEN events.capped_dmg END) AS value FROM events LEFT JOIN round_player_sides AS pa ON pa.match_id = events.match_id AND pa.round = events.round AND pa.steam_id = events.attacker LEFT JOIN round_player_sides AS pv ON pv.match_id = events.match_id AND pv.round = events.round AND pv.steam_id = events.victim WHERE events.match_id = :match_id AND {{HUMAN:events.attacker}} AND {{NOT_WORLD:events.weapon}} GROUP BY events.attacker, events.weapon"
     },
     {
       "name": "match_weapon_dpr",
@@ -1334,15 +1334,15 @@
     },
     {
       "name": "match_weapon_head_accuracy",
-      "expr": "WITH {{AIM_HITS_CTE_MATCH}} SELECT hx.sh AS subject_key, hx.weapon AS dim, 1.0 * SUM(hx.head) / COUNT(*) AS value FROM hx WHERE {{HUMAN:hx.sh}} GROUP BY hx.sh, hx.weapon"
+      "expr": "WITH {{AIM_HITS_CTE_MATCH}} SELECT hx.sh AS subject_key, hx.weapon AS dim, 1.0 * SUM(hx.head) / COUNT(*) AS value FROM hx WHERE {{HUMAN:hx.sh}} AND {{NOT_WORLD:hx.weapon}} GROUP BY hx.sh, hx.weapon"
     },
     {
       "name": "match_weapon_headshots",
-      "expr": "SELECT events.attacker AS subject_key, events.weapon AS dim, SUM(CASE WHEN ((({{LIVE_EVENT:events:kill}}) AND (events.attacker != events.victim)) AND (events.headshot = 1)) THEN 1 ELSE 0 END) AS value FROM events WHERE events.match_id = :match_id AND {{HUMAN:events.attacker}} GROUP BY events.attacker, events.weapon"
+      "expr": "SELECT events.attacker AS subject_key, events.weapon AS dim, SUM(CASE WHEN ((({{LIVE_EVENT:events:kill}}) AND (events.attacker != events.victim)) AND (events.headshot = 1)) THEN 1 ELSE 0 END) AS value FROM events WHERE events.match_id = :match_id AND {{HUMAN:events.attacker}} AND {{NOT_WORLD:events.weapon}} GROUP BY events.attacker, events.weapon"
     },
     {
       "name": "match_weapon_hits",
-      "expr": "WITH {{AIM_HITS_CTE_MATCH}} SELECT hx.sh AS subject_key, hx.weapon AS dim, COUNT(*) AS value FROM hx WHERE {{HUMAN:hx.sh}} GROUP BY hx.sh, hx.weapon"
+      "expr": "WITH {{AIM_HITS_CTE_MATCH}} SELECT hx.sh AS subject_key, hx.weapon AS dim, COUNT(*) AS value FROM hx WHERE {{HUMAN:hx.sh}} AND {{NOT_WORLD:hx.weapon}} GROUP BY hx.sh, hx.weapon"
     },
     {
       "name": "match_weapon_hs_pct",
@@ -1350,11 +1350,11 @@
     },
     {
       "name": "match_weapon_kills",
-      "expr": "SELECT events.attacker AS subject_key, events.weapon AS dim, SUM(CASE WHEN (({{LIVE_EVENT:events:kill}}) AND (events.attacker != events.victim)) THEN 1 ELSE 0 END) AS value FROM events WHERE events.match_id = :match_id AND {{HUMAN:events.attacker}} GROUP BY events.attacker, events.weapon"
+      "expr": "SELECT events.attacker AS subject_key, events.weapon AS dim, SUM(CASE WHEN (({{LIVE_EVENT:events:kill}}) AND (events.attacker != events.victim)) THEN 1 ELSE 0 END) AS value FROM events WHERE events.match_id = :match_id AND {{HUMAN:events.attacker}} AND {{NOT_WORLD:events.weapon}} GROUP BY events.attacker, events.weapon"
     },
     {
       "name": "match_weapon_shots",
-      "expr": "SELECT events.attacker AS subject_key, events.weapon AS dim, COUNT(*) AS value FROM events WHERE events.match_id = :match_id AND {{LIVE_EVENT:events:weapon_fire}} AND events.weapon NOT IN ({{UTILITY_WEAPONS}}) AND {{HUMAN:events.attacker}} GROUP BY events.attacker, events.weapon"
+      "expr": "SELECT events.attacker AS subject_key, events.weapon AS dim, COUNT(*) AS value FROM events WHERE events.match_id = :match_id AND {{LIVE_EVENT:events:weapon_fire}} AND events.weapon NOT IN ({{UTILITY_WEAPONS}}) AND {{HUMAN:events.attacker}} AND {{NOT_WORLD:events.weapon}} GROUP BY events.attacker, events.weapon"
     },
     {
       "name": "match_won",
@@ -1989,6 +1989,10 @@
     {
       "name": "NOT_SAME_SIDE",
       "definition": "NOT (COALESCE({{1}}.side, '') \u003c\u003e '' AND {{1}}.side = {{2}}.side)"
+    },
+    {
+      "name": "NOT_WORLD",
+      "definition": "{{1}} \u003c\u003e 'World'"
     },
     {
       "name": "PLAYER_FOLD_JOIN",

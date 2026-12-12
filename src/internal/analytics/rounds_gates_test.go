@@ -25,7 +25,7 @@ func TestPlayerRoundsLeaverDeathAndPresence(t *testing.T) {
 	}
 	rounds := []RoundInfo{{Number: 1, Winner: "ct", StartTick: 100}, {Number: 2, Winner: "ct", StartTick: 500}}
 	events := []models.Event{
-		ev(0, 400, 1, models.EventKill, "L", "L", withWeapon(WorldWeapon)),
+		ev(0, 400, 1, models.EventKill, "L", "L", withWeapon(models.WorldWeapon)),
 		ev(1, 400, 1, models.EventDisconnect, "L", ""),
 	}
 	sides := map[int]map[string]string{
@@ -143,7 +143,7 @@ func TestPlayerRoundsLeaverSelfKillGivesNoAssist(t *testing.T) {
 	}
 	rounds := []RoundInfo{{Number: 1, Winner: "t", StartTick: 100}}
 	events := []models.Event{
-		ev(0, 400, 1, models.EventKill, "L", "L", withWeapon(WorldWeapon), withAssister("A")),
+		ev(0, 400, 1, models.EventKill, "L", "L", withWeapon(models.WorldWeapon), withAssister("A")),
 		ev(1, 400, 1, models.EventDisconnect, "L", ""),
 		ev(2, 600, 1, models.EventKill, "E", "A"),
 	}

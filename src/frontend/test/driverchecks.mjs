@@ -1429,7 +1429,7 @@ export const EXPECTED = {
   // mount; section G was RE-POINTED in place (fresh mount reads the toggle off and paints no
   // zone name, then the toggle paints them on and off again — same three checks as before).
   'match-heatmaps.dom.mjs': 62,
-  'match-panels.dom.mjs': 258, // 40 → 257 (2026-12-11, floor re-pin); 257 → 258 (2026-12-11, the weapons table's canonical expandable row: +1 the single-open pin — opening a second player collapses the first; the disclosure flows re-pinned to row clicks with per-player snapshots, same counts)
+  'match-panels.dom.mjs': 260, // 258 → 260 (2026-12-12, the World pseudo-weapon filter pins: +2 the fixture's World row reaches no summary total and renders as no weapon row); 40 → 257 (2026-12-11, floor re-pin); 257 → 258 (2026-12-11, the weapons table's canonical expandable row: +1 the single-open pin — opening a second player collapses the first; the disclosure flows re-pinned to row clicks with per-player snapshots, same counts)
   // match-rounds 36 → 40 (2026-12-11, the round-detail kill zones): +3 — the zone
   // columns' header pair after Victim, the two plain-text zone cells (never chips),
   // and the CSS-text pin that the detail grid stacks kills above bomb in one
@@ -1445,7 +1445,10 @@ export const EXPECTED = {
   // precision cards mount with stats="accuracy", beside the speed set re-pointed in
   // place at A3 and F. (Lead merge: both waves raised 164 → 165 independently; the
   // executed count is the sum.)
-  'profile-panels.dom.mjs': 166, // 162 → 164 (2026-12-11, the floor/zones row wrap pins: +2 the absent-before / present-after pair on the Profile positioning card)
+  // 166 → 168 (2026-12-12, the World pseudo-weapon filter pins): +2 — the weapon table and
+  // the by-weapon table render no World row from the fixture. (Lead merge: three waves
+  // raised this floor independently from the same base; the executed count is the sum.)
+  'profile-panels.dom.mjs': 168, // 162 → 164 (2026-12-11, the floor/zones row wrap pins: +2 the absent-before / present-after pair on the Profile positioning card)
   // reports-explorer-panels 10 → 8 (2026-12-11, floor re-pin): the floor had
   // drifted above the driver — measured at 8 by a plain run and re-checked at
   // 8 under `node --test` (the liveness probe's mode); both modes agree.

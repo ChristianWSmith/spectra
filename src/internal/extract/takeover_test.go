@@ -8,7 +8,6 @@ import (
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
 
-	"github.com/ChristianWSmith/spectra/internal/analytics"
 	"github.com/ChristianWSmith/spectra/internal/models"
 )
 
@@ -267,7 +266,7 @@ func TestTakeoverSamplesCarryHumanKey(t *testing.T) {
 }
 
 func TestDisconnectWorldKillNotCountedAsDeathOrSuicide(t *testing.T) {
-	world := analytics.WorldWeapon
+	world := models.WorldWeapon
 
 	// Order A: the kill dispatches BEFORE the disconnect in the frame
 	// (repro tick 81343). The stat must not exist before frame end, and

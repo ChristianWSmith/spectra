@@ -221,6 +221,11 @@ const AIM_WEAPON = {
     [ALPHA]: { match_aim_ttd_ms_by_weapon: 500 },
     [DELTA]: { match_aim_ttk_ms_by_weapon: 700 },
   },
+  // The World pseudo-weapon: a stored by-weapon row for it must never reach
+  // the table (isWorldWeapon) — the fixture carries one to pin the filter.
+  World: {
+    [ALPHA]: { match_aim_ttd_ms_by_weapon: 999, match_aim_ttk_ms_by_weapon: 999 },
+  },
 };
 const TRADE_NAMES = [...new Set(Object.values(TRADE).flatMap((t) => Object.keys(t)))];
 // The team footer's stored trade success rate, keyed by the team that finished on each side.
@@ -251,6 +256,12 @@ const WEAPON = {
   // CR3-072: a weapon with only zeros for the player (no shots, kills or damage) is a blank row, left out of the expansion.
   'Desert Eagle': {
     [DELTA]: { match_weapon_kills: 0, match_weapon_headshots: 0, match_weapon_damage: 0, match_weapon_shots: 0, match_weapon_hits: 0 },
+  },
+  // The World pseudo-weapon: a stored row for it must never reach the table —
+  // neither an expansion row nor a summary total (isWorldWeapon). The fixture
+  // carries one to pin the filter mechanically.
+  World: {
+    [ALPHA]: { match_weapon_kills: 1, match_weapon_damage: 50 },
   },
 };
 const WEAPON_NAMES = [...new Set(Object.values(WEAPON).flatMap((w) => Object.values(w).flatMap((v) => Object.keys(v))))];
@@ -1115,6 +1126,10 @@ const SUMMARY = [
 ];
 check('collapsed by default: one summary row per player, the name then the totals, and no weapon rows',
   JSON.stringify(summaryRows()) === JSON.stringify(SUMMARY) && weaponRowsAll().length === 0, JSON.stringify(summaryRows()));
+// The World pseudo-weapon is in the fixture (a stored row for Alpha): it
+// contributes to no total and renders as no row (isWorldWeapon).
+check('a World row in the fixture reaches no summary total (Alpha stays at the 7 real kills)',
+  summaryRows()[0][3] === '7', summaryRows()[0][3]);
 // The count and rate summaries carry no mark; the two time summaries are the player-level aim marks (lowest wins): Charlie on both.
 check('the summary rows mark only the time totals (Charlie, time to damage and time to kill) and the head accuracy (Alpha)',
   [...root.querySelectorAll('tbody tr.player-row td.best')].every((td) => [9, 10, 11].includes([...td.parentElement.children].indexOf(td))) &&
@@ -1435,6 +1450,11 @@ check('expanded: one row per (player, weapon) under each player, with the stored
     ['AWP', '90', '18.0', '1', '0', 'no-data dot', '5', '1', '20%', 'no-data dot', 'no-data dot', '700'],
   ]), JSON.stringify(subSnap.flatMap((s) => s.rows).map((tr) => [...tr.children].map((td) => text(td)))));
 check('the summary rows keep their values once expanded', JSON.stringify(subPlayerRows()) === JSON.stringify(SUMMARY), JSON.stringify(subPlayerRows()));
+// The World pseudo-weapon is in the fixture (a stored dim for Alpha): no
+// expansion ever renders it as a weapon row (isWorldWeapon).
+check('a World row in the fixture never renders as a weapon row',
+  subSnap.flatMap((s) => s.rows).every((tr) => text(tr.children[0]) !== 'World'),
+  JSON.stringify(subSnap.flatMap((s) => s.rows).map((tr) => text(tr.children[0]))));
 check('time to damage by weapon is lower-is-better within each weapon: Alpha (AWP), Charlie (AK-47)', subBest('TTD (ms)') === 'Alpha/AWP|Charlie/AK-47', subBest('TTD (ms)'));
 check('time to kill by weapon is lower-is-better within each weapon: Alpha (AK-47), Delta (AWP)', subBest('TTK (ms)') === 'Alpha/AK-47|Delta/AWP', subBest('TTK (ms)'));
 check('the per-weapon header tooltip is the full name, then its formula', [...aimSub.querySelectorAll('thead th')][10].title === 'Time to damage (ms): Formula of match_aim_ttd_ms_by_weapon', [...aimSub.querySelectorAll('thead th')][10].title);

@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/ChristianWSmith/spectra/internal/analytics"
 	"github.com/ChristianWSmith/spectra/internal/models"
 )
 
@@ -1005,7 +1004,7 @@ func (a *agg) kill(k killInfo) {
 	// by the game on their disconnect tick (ruling 2026-11-28): a REAL
 	// DEATH for the leaver, never a suicide, with no kill credit. The store
 	// separates the two through the disconnect join (FAKE_KILL).
-	if k.samePlayer && k.weapon == analytics.WorldWeapon {
+	if k.samePlayer && k.weapon == models.WorldWeapon {
 		a.pendingWorldSelf = append(a.pendingWorldSelf, pendingWorldKill{
 			tick:       k.tick,
 			victimKey:  k.victimKey,

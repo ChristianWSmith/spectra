@@ -77,6 +77,22 @@ func UtilityWeaponKind(weapon string) string {
 	return utilityWeaponKinds[weapon]
 }
 
+// WorldWeapon is the stored weapon name of a world kill — CS2's
+// pseudo-weapon for world/self deaths (fall damage, environmental
+// deaths, and the disconnect/kick-time self-kill: killer == victim,
+// weapon World). The value is demoinfocs' EquipmentType.String() for the
+// game event's `world` weapon (observed on every disconnect self-kill and
+// on the golden demo's trailing suicides), so every writer of
+// events.weapon emits exactly this string.
+//
+// It is THE one spelling every layer gates on: extract's agg.kill defers
+// a World self-kill to flushWorldSelf, analytics.rounds' leaver-self-kill
+// rule, the metric seeds' {{NOT_WORLD:…}} exclusion (internal/store — a
+// statistic partitioned by weapon never yields World), and the frontend
+// twin lib/weapontypes.js WORLD_WEAPON. Event surfaces deliberately keep
+// World rows (they record what happened).
+const WorldWeapon = "World"
+
 // primaryWeapons/secondaryWeapons are the Go TWIN of the frontend's
 // PRIMARY_WEAPONS/SECONDARY_WEAPONS sets in frontend/src/lib/replay/loadout.js
 // — quoted verbatim from there (canonical EquipmentType.String() spellings,

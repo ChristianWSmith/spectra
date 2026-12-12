@@ -2,7 +2,7 @@
   import { PendingDot, Slot } from 'spectra/helpers';
   import { ProfileLink, TeamBlock } from 'spectra/helpers';
   import { markBestFn, bestDimMarks, isBestDim, dimNumber, sumDims, weightedRate, metricTitle, teamBlocks, sortedRoster, PENDING_PRES } from 'spectra/helpers';
-  import { whileCurrent, progressive, S, fmtMetric, isSteam, isKnife, groupWeapons, weaponTypeLabel } from 'spectra/helpers';
+  import { whileCurrent, progressive, S, fmtMetric, isSteam, isKnife, groupWeapons, weaponTypeLabel, isWorldWeapon } from 'spectra/helpers';
   import { matchReads, teamClass, unitAsReady, readDimUnitAsReady, PENDING_UNIT, dimPres, cellValue, matchPres, MetricTd } from 'spectra/helpers';
   import { WeaponCell, liveIconManifest } from 'spectra/helpers';
   // The expandable-row mechanism (rowexpand.js — functions, not a component, by
@@ -99,7 +99,9 @@
     const weaponsOf = new Map();
     for (const c of DIM_COLUMNS) {
       for (const r of byWeapon.get(c.metric).rows) {
-        if (!r.dim) continue;
+        // The World pseudo-weapon is never a weapon row of this table
+        // (isWorldWeapon): a weapon statistic never surfaces it.
+        if (!r.dim || isWorldWeapon(r.dim)) continue;
         if (!weaponsOf.has(r.subject)) weaponsOf.set(r.subject, new Set());
         weaponsOf.get(r.subject).add(r.dim);
       }

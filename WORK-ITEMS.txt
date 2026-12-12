@@ -1,0 +1,46 @@
+Settings:
+    - Custom CSS: remove text: "Clicking a button again replaces its rule. Edits apply as you type."
+    - Data: Parser Version's content appears to wrap when it doesn't need to
+    - Audio and Voice: remove text: "Voice is decoded as the replay plays and streamed in small pieces — no extra disk space, always in sync with the replay."
+    - About: remove text: "Checks GitHub Releases for a newer version and offers to install it when one exists."
+Help:
+    - The guide has gotten too long to be a single document.  I propose one tab in the guide per top-level tab, along with one "overview" tab to house everything else.  make sure navigation to the guide still works, and make searching work across-tabs as if all the documents were concatenated together (next while selecting the last match of one tab should send you to the first match of the next tab).  the sections guide on the left should mirror whichever tab you have open, it shouldn't be an exhaustive list of the whole guide
+SQL Console:
+    - remove the row cap and timeout.  if we don't have a way to cancel a running query, that'll be our escape hatch
+    - make history and saved queries searchable
+    - currently we paginate by 10 at a time, lets make it 100
+Analysis Primitives:
+    - zone set editor
+        - the text formatting of the labels for the inputs/controls in the zone set editor doesn't match the metrics/reports/components editors
+        - the zone set editor's radar should expand to fill available space.  currently when "maximizing" the editor, the radar stays square
+        - the zone set editor flashes when switching from a zone set of one map to a zone set of another
+        - after dismissing a warning/error on this screen, the zone sets list on the left and the editor on the right don't return to their full height
+        - the hint in bottom/top is too long
+        - origins in the filter should be title case, "user" isn't the term we use, we say "Custom"
+Maps:
+    - there are per-map loading screens in the game files.  locate them, onboard them to extraction, crop them to square, apply a gaussian blur, dim them, and then use them as the backgrounds of the map buttons.  do all of those mutations during extraction, we're not planning on using them for anything else
+Profiles:
+    - the trend line should be full panel width
+    - Aim -> Encounters: rename this subtab "Overall", move "by weapon" to its own subtab named "Speed", remove its panel title, make it all weapons and paginate the table by 20s
+    - Aim -> Weapons: remove the panel title.  lets make this table all weapons, not just top 8, but paginate by 20s.  rename this subtab "Accuracy"
+    - Positioning -> Heatmaps: specifically the profiles heatmaps view's control group in the top right seems to reserve too much space to its left.  there's an empty void to the left of the map select
+Match:
+    - Rounds: subtab selection doesn't seem to be persisting between tab switches, always goes back to "Match rounds"
+        - Match rounds -> click to expand row: move bomb below kills, make both full-width, add killer zone and victim zone to kills
+    - Economy: subtab selection doesn't seem to be persisting between tab switches, always goes back to "Economy rounds"
+    - Utility -> charts: clicking on one of the bars on the charts should have the same behavior as clicking the buttons directly below, corresponding by round
+    - Combat -> kill tags: add killer zone and victim zone
+    - Positioning (Heatmaps and Zones): specifically in the match view, the radar starts undersized and then fits to screen for these
+    - Aim -> Weapons: convert this to an expandable row table (we have a common component for this).  currently this is the only table that demands to be expanded by chevrons on the left, and it feels weird.  i think it was done this way because this would be the only expandable row table that's ALSO separated by team, so we have to be aware of that and probably add that optional functionality to the common component
+Replay:
+    - opening any popover from the bottom control group causes the replay to hitch (stop until the popover draws, then immediately resume, the pause/play button never switches, so I don't think its pausing and then playing again).  all per-team/per-player volume popovers do this too
+Cross-cutting:
+    - default window width to 1320, height unchanged
+    - heatmaps (maps, profile, match): after generating, put the legend to the left of the radar centered vertically.  also, the crosshair cursor should be reserved only for times when the user could draw a bounding box on the heatmap and get a result (so not pre-generated, not for kind=presence, etc)
+    - zone set editor pan/zoom is seemingly vastly more performant than heatmaps/zones pan/zoom.  investigate and fix
+    - heatmaps, zones, and zone set editor: zooming is currently limitted: good.  problem: panning doesn't seem to be.  if it is, its nowhere near limitted enough to be meaningful
+    - positioning->zones (maps, profile, match): hovering yields a crosshair cursor, which is a bit misleading, as the area can not be click-and-drag selected for a bounding box.  also, lets keep the hues for its gradients, but cut them to half opacity.  also, lets have the radar reserve its space before a map is selected on non-match views similar to heatmaps
+    - positioning->zones and positioning->heatmaps should both default to kind=K/D
+    - whenever we show a match in a table, lets standardize what we show as 3 columns: "match" (team_X N-M team_Y), "map" (clickable map link, where possible), "import date".  relevant locations: profile->combat->openings, profile->combat->clutches, profile->matches->history, maps->positioning->heatmaps->select area, profile->positioning->heatmaps->select area, profile->matches->records (not a table, but we should show all three, each on its own line on these cards)
+
+This is stored at repo root as WORK-ITEMS.txt for reference.  This file is to remain untracked.
