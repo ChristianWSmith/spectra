@@ -29,11 +29,13 @@ const eventZoneCols = "src, seq, role, zone, zone_key"
 // (markTableWriteBehind → markMatchWritesBehind).
 func (s *Store) ReplaceEventZones(matchID int64, rows []models.EventZone, zoneHash string) error {
 	const op = "couldn't save the zone linkages"
-	tx, err := s.db.Begin()
-	if err != nil {
-		return fmt.Errorf("%s: %w", op, err)
-	}
-	defer func() { _ = tx.Rollback() }()
+	return s.inTx(op, func(tx *sql.Tx) error { return ReplaceEventZonesTx(tx, matchID, rows, zoneHash) })
+}
+
+// ReplaceEventZonesTx is ReplaceEventZones inside the caller's transaction
+// (WriteDerivation runs it beside the derivation stamp).
+func ReplaceEventZonesTx(tx *sql.Tx, matchID int64, rows []models.EventZone, zoneHash string) error {
+	const op = "couldn't save the zone linkages"
 	if _, err := tx.Exec(`DELETE FROM event_zones WHERE match_id = ?`, matchID); err != nil {
 		return fmt.Errorf("%s: %w", op, err)
 	}
@@ -58,9 +60,6 @@ func (s *Store) ReplaceEventZones(matchID int64, rows []models.EventZone, zoneHa
 		return fmt.Errorf("%s: %w", op, err)
 	}
 	if err := markTableWriteBehind(tx, matchID, "event_zones"); err != nil {
-		return fmt.Errorf("%s: %w", op, err)
-	}
-	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("%s: %w", op, err)
 	}
 	return nil

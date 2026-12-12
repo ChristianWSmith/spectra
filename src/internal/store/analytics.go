@@ -271,7 +271,13 @@ func (s *Store) SetMatchRuleVersion(matchID int64, ruleVersion int) error {
 // one transaction (delete-then-insert).
 func (s *Store) ReplaceRoundClassifications(matchID int64, rows []models.RoundClassification) error {
 	const op = "couldn't save the round classifications"
-	return s.replaceMatchRows(op, "round_classifications", "match_id, "+roundClassCols, matchID, len(rows),
+	return s.inTx(op, func(tx *sql.Tx) error { return ReplaceRoundClassificationsTx(tx, matchID, rows) })
+}
+
+// ReplaceRoundClassificationsTx is ReplaceRoundClassifications inside the caller's transaction (WriteDerivation runs it beside the stamp).
+func ReplaceRoundClassificationsTx(tx *sql.Tx, matchID int64, rows []models.RoundClassification) error {
+	const op = "couldn't save the round classifications"
+	return replaceMatchRowsTx(tx, op, "round_classifications", "match_id, "+roundClassCols, matchID, len(rows),
 		func(stmt *sql.Stmt, i int) error {
 			r := rows[i]
 			if _, err := stmt.Exec(matchID, r.Round, scrub(r.Label), r.Confidence, r.RuleVersion, scrub(r.Explanation)); err != nil {
@@ -285,7 +291,13 @@ func (s *Store) ReplaceRoundClassifications(matchID int64, rows []models.RoundCl
 // transaction.
 func (s *Store) ReplacePlayerRounds(matchID int64, rows []models.PlayerRoundStat) error {
 	const op = "couldn't save the per-round player stats"
-	return s.replaceMatchRows(op, "player_round_stats", "match_id, "+playerRoundCols, matchID, len(rows),
+	return s.inTx(op, func(tx *sql.Tx) error { return ReplacePlayerRoundsTx(tx, matchID, rows) })
+}
+
+// ReplacePlayerRoundsTx is ReplacePlayerRounds inside the caller's transaction (WriteDerivation runs it beside the stamp).
+func ReplacePlayerRoundsTx(tx *sql.Tx, matchID int64, rows []models.PlayerRoundStat) error {
+	const op = "couldn't save the per-round player stats"
+	return replaceMatchRowsTx(tx, op, "player_round_stats", "match_id, "+playerRoundCols, matchID, len(rows),
 		func(stmt *sql.Stmt, i int) error {
 			r := rows[i]
 			if _, err := stmt.Exec(
@@ -303,7 +315,13 @@ func (s *Store) ReplacePlayerRounds(matchID int64, rows []models.PlayerRoundStat
 // (seq is rewritten 0..n-1 in slice order so the PK stays dense).
 func (s *Store) ReplaceKillTags(matchID int64, rows []models.KillTag) error {
 	const op = "couldn't save the kill tags"
-	return s.replaceMatchRows(op, "kill_tags", "match_id, "+killTagCols, matchID, len(rows),
+	return s.inTx(op, func(tx *sql.Tx) error { return ReplaceKillTagsTx(tx, matchID, rows) })
+}
+
+// ReplaceKillTagsTx is ReplaceKillTags inside the caller's transaction (WriteDerivation runs it beside the stamp).
+func ReplaceKillTagsTx(tx *sql.Tx, matchID int64, rows []models.KillTag) error {
+	const op = "couldn't save the kill tags"
+	return replaceMatchRowsTx(tx, op, "kill_tags", "match_id, "+killTagCols, matchID, len(rows),
 		func(stmt *sql.Stmt, i int) error {
 			r := rows[i]
 			if _, err := stmt.Exec(
@@ -321,7 +339,13 @@ func (s *Store) ReplaceKillTags(matchID int64, rows []models.KillTag) error {
 // index, and the rows are the one-per-live-kill output of analytics.KillCredit.
 func (s *Store) ReplaceKillCredit(matchID int64, rows []models.KillCredit) error {
 	const op = "couldn't save the kill credit"
-	return s.replaceMatchRows(op, "kill_credit", "match_id, "+killCreditCols, matchID, len(rows),
+	return s.inTx(op, func(tx *sql.Tx) error { return ReplaceKillCreditTx(tx, matchID, rows) })
+}
+
+// ReplaceKillCreditTx is ReplaceKillCredit inside the caller's transaction (WriteDerivation runs it beside the stamp).
+func ReplaceKillCreditTx(tx *sql.Tx, matchID int64, rows []models.KillCredit) error {
+	const op = "couldn't save the kill credit"
+	return replaceMatchRowsTx(tx, op, "kill_credit", "match_id, "+killCreditCols, matchID, len(rows),
 		func(stmt *sql.Stmt, i int) error {
 			r := rows[i]
 			if _, err := stmt.Exec(
@@ -338,7 +362,13 @@ func (s *Store) ReplaceKillCredit(matchID int64, rows []models.KillCredit) error
 // analytics.Clutches; the key is match_id, round, steam_id, side).
 func (s *Store) ReplaceClutches(matchID int64, rows []models.ClutchRecord) error {
 	const op = "couldn't save the clutches"
-	return s.replaceMatchRows(op, "clutches", "match_id, "+clutchCols, matchID, len(rows),
+	return s.inTx(op, func(tx *sql.Tx) error { return ReplaceClutchesTx(tx, matchID, rows) })
+}
+
+// ReplaceClutchesTx is ReplaceClutches inside the caller's transaction (WriteDerivation runs it beside the stamp).
+func ReplaceClutchesTx(tx *sql.Tx, matchID int64, rows []models.ClutchRecord) error {
+	const op = "couldn't save the clutches"
+	return replaceMatchRowsTx(tx, op, "clutches", "match_id, "+clutchCols, matchID, len(rows),
 		func(stmt *sql.Stmt, i int) error {
 			r := rows[i]
 			if _, err := stmt.Exec(
@@ -355,7 +385,13 @@ func (s *Store) ReplaceClutches(matchID int64, rows []models.ClutchRecord) error
 // (seq rewritten 0..n-1 in slice order).
 func (s *Store) ReplaceUtility(matchID int64, rows []models.UtilityEvent) error {
 	const op = "couldn't save the utility events"
-	return s.replaceMatchRows(op, "utility_events", "match_id, "+utilityCols, matchID, len(rows),
+	return s.inTx(op, func(tx *sql.Tx) error { return ReplaceUtilityTx(tx, matchID, rows) })
+}
+
+// ReplaceUtilityTx is ReplaceUtility inside the caller's transaction (WriteDerivation runs it beside the stamp).
+func ReplaceUtilityTx(tx *sql.Tx, matchID int64, rows []models.UtilityEvent) error {
+	const op = "couldn't save the utility events"
+	return replaceMatchRowsTx(tx, op, "utility_events", "match_id, "+utilityCols, matchID, len(rows),
 		func(stmt *sql.Stmt, i int) error {
 			r := rows[i]
 			if _, err := stmt.Exec(
@@ -412,11 +448,13 @@ type TradeCounts struct {
 // table reaches every database through CREATE IF NOT EXISTS.
 func (s *Store) ReplaceTradeOpps(matchID int64, counts map[string]TradeCounts, trades []models.KillTag) error {
 	const op = "couldn't save the trade opportunities"
-	tx, err := s.db.Begin()
-	if err != nil {
-		return fmt.Errorf("%s: %w", op, err)
-	}
-	defer func() { _ = tx.Rollback() }()
+	return s.inTx(op, func(tx *sql.Tx) error { return ReplaceTradeOppsTx(tx, matchID, counts, trades) })
+}
+
+// ReplaceTradeOppsTx is ReplaceTradeOpps inside the caller's transaction
+// (WriteDerivation runs it beside the derivation stamp).
+func ReplaceTradeOppsTx(tx *sql.Tx, matchID int64, counts map[string]TradeCounts, trades []models.KillTag) error {
+	const op = "couldn't save the trade opportunities"
 	keys := make([]string, 0, len(counts))
 	for sid, c := range counts {
 		if c.Opps > 0 || c.Attempts > 0 || c.Traded > 0 || c.MateDeaths > 0 {
@@ -472,9 +510,6 @@ func (s *Store) ReplaceTradeOpps(matchID int64, counts map[string]TradeCounts, t
 	if err := markMatchWritesBehind(tx, matchID, []string{"match_trade_opps", "match_trade_forced_opps", "trade_kill_tags"}, players); err != nil {
 		return fmt.Errorf("%s: %w", op, err)
 	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("%s: %w", op, err)
-	}
 	return nil
 }
 
@@ -497,7 +532,13 @@ func (s *Store) ReplaceTradeOpps(matchID int64, counts map[string]TradeCounts, t
 // behind and the next run rewrites every table.
 func (s *Store) ReplaceRoundSideClasses(matchID int64, rows []models.RoundSideClass) error {
 	const op = "couldn't save the round eco classes"
-	return s.replaceMatchRows(op, "round_side_classes", "match_id, "+roundSideClassCols, matchID, len(rows),
+	return s.inTx(op, func(tx *sql.Tx) error { return ReplaceRoundSideClassesTx(tx, matchID, rows) })
+}
+
+// ReplaceRoundSideClassesTx is ReplaceRoundSideClasses inside the caller's transaction (WriteDerivation runs it beside the stamp).
+func ReplaceRoundSideClassesTx(tx *sql.Tx, matchID int64, rows []models.RoundSideClass) error {
+	const op = "couldn't save the round eco classes"
+	return replaceMatchRowsTx(tx, op, "round_side_classes", "match_id, "+roundSideClassCols, matchID, len(rows),
 		func(stmt *sql.Stmt, i int) error {
 			r := rows[i]
 			// verdict is stored NULL when unknown ('' in the model).

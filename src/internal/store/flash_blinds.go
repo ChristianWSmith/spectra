@@ -10,7 +10,13 @@ import (
 // (analyze writes them, from analytics.FlashPairs and the utility seq mapping).
 func (s *Store) ReplaceFlashBlinds(matchID int64, rows []models.FlashBlind) error {
 	const op = "couldn't save the flash blinds"
-	return s.replaceMatchRows(op, "utility_flash_blinds",
+	return s.inTx(op, func(tx *sql.Tx) error { return ReplaceFlashBlindsTx(tx, matchID, rows) })
+}
+
+// ReplaceFlashBlindsTx is ReplaceFlashBlinds inside the caller's transaction (WriteDerivation runs it beside the stamp).
+func ReplaceFlashBlindsTx(tx *sql.Tx, matchID int64, rows []models.FlashBlind) error {
+	const op = "couldn't save the flash blinds"
+	return replaceMatchRowsTx(tx, op, "utility_flash_blinds",
 		"match_id, flash_seq, blind_seq, round, thrower, victim, blind_tick, flash_tick, flash_end_tick, dur_ms",
 		matchID, len(rows),
 		func(stmt *sql.Stmt, i int) error {

@@ -1,0 +1,62 @@
+package store
+
+import (
+	"database/sql"
+	"errors"
+	"fmt"
+)
+
+// inTx runs fn in one transaction: BEGIN, fn, COMMIT (the deferred rollback
+// swallows every failure path). op labels the begin and commit failures; fn's
+// errors pass through unwrapped (the writers label their own rows).
+func (s *Store) inTx(op string, fn func(tx *sql.Tx) error) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return fmt.Errorf("%s: %w", op, err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := fn(tx); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("%s: %w", op, err)
+	}
+	return nil
+}
+
+// WriteDerivation is the ONE writer of a derivation's output for one match:
+// write runs its Replace*Tx writers and the match_derivation_stamps row for
+// (matchID, derivation) is upserted with inputHash in the SAME transaction, so
+// a stamp exists exactly when every output row of that derivation committed
+// (a failing write leaves neither). The stamp is provenance for the fingerprint
+// freshness (analytics.Fingerprints); no reader consults it yet.
+func (s *Store) WriteDerivation(matchID int64, derivation, inputHash string, write func(tx *sql.Tx) error) error {
+	const op = "couldn't save the derivation"
+	return s.inTx(op, func(tx *sql.Tx) error {
+		if err := write(tx); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`INSERT INTO match_derivation_stamps (match_id, derivation, input_hash)
+			VALUES (?, ?, ?)
+			ON CONFLICT(match_id, derivation) DO UPDATE SET input_hash = excluded.input_hash`,
+			matchID, derivation, inputHash); err != nil {
+			return fmt.Errorf("%s: %w", op, err)
+		}
+		return nil
+	})
+}
+
+// DerivationStamp returns the input hash stamped for one (match, derivation),
+// and false when the derivation never wrote the match.
+func (s *Store) DerivationStamp(matchID int64, derivation string) (string, bool, error) {
+	var hash string
+	err := s.db.QueryRow(`SELECT input_hash FROM match_derivation_stamps WHERE match_id = ? AND derivation = ?`,
+		matchID, derivation).Scan(&hash)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, fmt.Errorf("couldn't read the derivation stamp: %w", err)
+	}
+	return hash, true, nil
+}

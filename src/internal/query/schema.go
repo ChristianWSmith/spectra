@@ -76,6 +76,7 @@ var tableNotes = map[string]string{
 
 	// Trade provenance: the forced subset of the stored trade counts.
 	"match_trade_forced_opps": "per-match FORCED trade opportunities (a teammate's window kill the position model could not credit — out of range or no death position); provenance only, the count is already inside match_trade_opps.opps",
+	"match_derivation_stamps": "per-match derivation fingerprints: one row per (match, derivation) holding the input hash the derivation last wrote under (analytics/derivations.go); written beside the derivation's rows, provenance only",
 
 	// Freeze-end per-player samples: the Hero buy-class input and the loadout
 	// the Economy rounds expansion reads (the same instant, the same key).
