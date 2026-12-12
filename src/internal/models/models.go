@@ -382,7 +382,6 @@ type PlayerStats struct {
 	Score       int `json:"score"`
 	EntryKills  int `json:"entryKills"`
 	EntryDeaths int `json:"entryDeaths"`
-	TradeKills  int `json:"tradeKills"`
 	BestStreak  int `json:"bestStreak"`
 }
 

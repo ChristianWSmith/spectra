@@ -185,7 +185,7 @@ func TestComputeTradeKillsDefaultAndConfigurable(t *testing.T) {
 func boardTrade(t *testing.T, st *store.Store, id int64) map[string]int {
 	t.Helper()
 	res, err := st.RunReadOnly(
-		`SELECT steam_id, trade_kills FROM player_stats WHERE match_id = ?`,
+		`SELECT ps.steam_id, (SELECT COUNT(*) FROM trade_kill_tags tk WHERE tk.match_id = ps.match_id AND tk.a_steam = ps.steam_id) FROM player_stats ps WHERE ps.match_id = ?`,
 		[]any{id}, 500, 5000)
 	if err != nil {
 		t.Fatalf("read player_stats.trade_kills: %v", err)

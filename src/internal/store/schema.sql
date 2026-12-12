@@ -53,10 +53,10 @@ CREATE TABLE IF NOT EXISTS matches (
 	enc_messages INTEGER NOT NULL DEFAULT 0,
 	-- Analytics provenance: the analysis_config.rule_version the match's
 	-- derived rows (round_classifications / player_round_stats /
-	-- kill_tags / kill_credit / utility_events + player_stats.trade_kills) were last
+	-- kill_tags / trade_kill_tags / kill_credit / utility_events) were last
 	-- computed under. Written ONLY at the end of a successful
 	-- analytics.Compute (store.SetMatchRuleVersion — the one writer);
-	-- 0 = never analyzed / unknown (rule_version starts at 1 — 5 now, after
+	-- 0 = never analyzed / unknown (rule_version starts at 1 — 6 now, after
 	-- the 2026-11-18 enemy-damage and projectile-link utility bumps and the
 	-- kill-credit and flash-pairing bumps of store.DefaultConfig — so 0 is
 	-- never a real version). The behind read (store.MatchListFilter.Behind)
@@ -133,7 +133,6 @@ CREATE TABLE IF NOT EXISTS player_stats (
 	-- had zero readers. Baseline-only schema: this drop rides the
 	-- owner's owed wipe + re-import (make deep-clean CONFIRM=1) —
 	-- there is no migration path by design (AGENTS.md no-versioning).
-	trade_kills INTEGER NOT NULL DEFAULT 0,
 	best_streak INTEGER NOT NULL DEFAULT 0,
 	-- Row stamps (metrics expansion §5, 2026-11-17): team is the
 	-- player's TEAM key — the sideparity teamKeyAt vocabulary (the
@@ -603,8 +602,8 @@ CREATE INDEX IF NOT EXISTS idx_player_round_stats_player ON player_round_stats(m
 --
 -- The trade KILL count is not stored here: a kill by an opportunity within
 -- the window — and a forced window kill that received no opportunity — is
--- counted into player_stats.trade_kills (analytics.Compute), so
--- trade_kills ≤ opps for every player and match.
+-- counted from trade_kill_tags (analytics.Compute), so the trade kills of a
+-- player never exceed opps for every player and match.
 --
 -- HUMANS ONLY (is_bot = 0): bots are not stored. SPARSE: a player with all
 -- four counts at 0 writes no row — reads treat "no row" as 0.
@@ -832,6 +831,28 @@ CREATE TABLE IF NOT EXISTS kill_tags (
 CREATE INDEX IF NOT EXISTS idx_kill_tags_match_kind ON kill_tags(match_id, kind);
 CREATE INDEX IF NOT EXISTS idx_kill_tags_player ON kill_tags(match_id, a_steam);
 
+-- Trade kill rows (analytics.TradeOpps, written by store.ReplaceTradeOpps in
+-- the same transaction as match_trade_opps and match_trade_forced_opps): one
+-- row per credited trade — a = the teammate who made the trade kill, b = the
+-- killer it answered. The kill_tags columns minus kind (every row is a trade);
+-- kill_tags keeps only KillTags' rows, so each table has ONE producer. seq is
+-- the row's position in the pass's sorted trade list. GetKillTags reads it as
+-- kind 'trade'. Pre-release: a DB without this table is wiped + re-imported.
+CREATE TABLE IF NOT EXISTS trade_kill_tags (
+	match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+	seq INTEGER NOT NULL,
+	tick INTEGER NOT NULL DEFAULT 0,
+	round INTEGER NOT NULL DEFAULT 0,
+	a_steam TEXT NOT NULL DEFAULT '',
+	a_name TEXT NOT NULL DEFAULT '',
+	b_steam TEXT NOT NULL DEFAULT '',
+	b_name TEXT NOT NULL DEFAULT '',
+	distance REAL NOT NULL DEFAULT 0,
+	won_by TEXT NOT NULL DEFAULT '',
+	PRIMARY KEY (match_id, seq)
+);
+CREATE INDEX IF NOT EXISTS idx_trade_kill_tags_player ON trade_kill_tags(match_id, a_steam);
+
 -- Kill credit: one row per LIVE kill event, keyed by events.seq (post-match
 -- kills have no row). THE stored kill / team-kill / death / assist credit
 -- rule (analytics.KillCredit, written by ReplaceKillCredit). Facts are not
@@ -974,7 +995,9 @@ CREATE TABLE IF NOT EXISTS saved_filters (
 -- Go GetConfig seeds DefaultConfig on first use (trade 5s / trade-opp
 -- 1000u — the 2026-11-18 bump of store.DefaultConfig.RuleVersion 1 → 2:
 -- the enemy-damage folds in analytics.rounds.go / analytics.utility.go
--- (owner ruling 2026-11-17) changed stored analysis outputs).
+-- (owner ruling 2026-11-17) changed stored analysis outputs; the 2026-12-12
+-- bump 5 → 6 retired player_stats.trade_kills, the trade kills now counted
+-- from trade_kill_tags).
 -- The DEFAULTs MIRROR store.DefaultConfig — the Go seed is the ONE
 -- canonical source (GetConfig's explicit INSERT writes every column, so
 -- these are never read in practice). The
@@ -990,7 +1013,7 @@ CREATE TABLE IF NOT EXISTS analysis_config (
 	id INTEGER PRIMARY KEY CHECK (id = 1),
 	trade_window_s REAL NOT NULL DEFAULT 5.0,
 	trade_opp_distance INTEGER NOT NULL DEFAULT 1000,
-	rule_version INTEGER NOT NULL DEFAULT 5
+	rule_version INTEGER NOT NULL DEFAULT 6
 );
 
 -- Buy loadout definitions (owner brief 2026-12-06): the FOUR one-player
@@ -1368,9 +1391,9 @@ CREATE TABLE IF NOT EXISTS builtin_overrides (
 -- the owner's wipe gate, not before it (ruling 24).
 INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origin, created_at) VALUES
 ('match_trade_rate', 'Trade success %', 'Trade success %',
- 'SELECT ps.steam_id AS subject_key, '''' AS dim, 1.0*ps.trade_kills / mto.opps AS value FROM player_stats ps {{TRADE_OPPS}} WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}',
+ 'SELECT ps.steam_id AS subject_key, '''' AS dim, 1.0*(SELECT COUNT(*) FROM trade_kill_tags tk WHERE tk.match_id = ps.match_id AND tk.a_steam = ps.steam_id) / mto.opps AS value FROM player_stats ps {{TRADE_OPPS}} WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}',
  'percent',
- 'Formula: sum(trade_kills) / sum(match_trade_opps.opps) — trade kills ÷ trade opportunities, addressed per player over the joined sources. ',
+ 'Formula: count(trade_kill_tags rows by a_steam) / sum(match_trade_opps.opps) — trade kills ÷ trade opportunities, addressed per player over the joined sources. ',
  'builtin', CURRENT_TIMESTAMP),
 ('match_trade_attempt_rate', 'Trade attempt %', 'Trade attempt %',
  'SELECT ps.steam_id AS subject_key, '''' AS dim, 1.0*COALESCE(mto.attempts, 0) / mto.opps AS value FROM player_stats ps {{TRADE_OPPS}} WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}',
@@ -1474,9 +1497,9 @@ ORDER BY p.steam_id',
  'float2',
  'Formula: sum(kills) / max(sum(deaths), 1) — kills per death pooled over the player''s career, addressed per player; the denominator is floored at one.',
  'builtin', CURRENT_TIMESTAMP),
-('career_trade_rate', 'Trade %', 'Trade%', '{{CAREER_HEAD}}{{RATIO_STORED:match_trade_kills:match_trade_opps}} AS value {{EXISTS_STORED:match_trade_kills}}', 'percent', 'Formula: sum(trade_kills) / sum(trade opportunities) — trade kills ÷ trade opportunities over the career, addressed per player — at most 100%: every success carries an opportunity.', 'builtin', CURRENT_TIMESTAMP),
+('career_trade_rate', 'Trade %', 'Trade%', '{{CAREER_HEAD}}{{RATIO_STORED:match_trade_kills:match_trade_opps}} AS value {{EXISTS_STORED:match_trade_kills}}', 'percent', 'Formula: count(trade_kill_tags rows by a_steam) / sum(trade opportunities) — trade kills ÷ trade opportunities over the career, addressed per player — at most 100%: every success carries an opportunity.', 'builtin', CURRENT_TIMESTAMP),
 ('career_trade_opps', 'Trade opportunities', '', '{{CAREER_HEAD}}{{SUM_STORED:match_trade_opps}} AS value {{EXISTS_STORED:match_trade_opps}}', 'int', 'Formula: sum(match_trade_opps.opps) — career trade opportunities, addressed per player.', 'builtin', CURRENT_TIMESTAMP),
-('career_trade_kills', 'Trade kills', '', '{{CAREER_HEAD}}{{SUM_STORED:match_trade_kills}} AS value {{EXISTS_STORED:match_trade_kills}}', 'int', 'Formula: sum(trade_kills) — career kills that avenged a teammate inside the trade window, addressed per player.', 'builtin', CURRENT_TIMESTAMP),
+('career_trade_kills', 'Trade kills', '', '{{CAREER_HEAD}}{{SUM_STORED:match_trade_kills}} AS value {{EXISTS_STORED:match_trade_kills}}', 'int', 'Formula: count(trade_kill_tags rows by a_steam) — career kills that avenged a teammate inside the trade window, addressed per player.', 'builtin', CURRENT_TIMESTAMP),
 ('career_trade_attempt_rate', 'Trade attempt %', '', '{{CAREER_HEAD}}{{RATIO_STORED:match_trade_attempts:match_trade_opps}} AS value {{EXISTS_STORED:match_trade_attempts}}', 'percent', 'Formula: sum(match_trade_opps.attempts) / sum(match_trade_opps.opps) — career trade attempts over trade opportunities, addressed per player.', 'builtin', CURRENT_TIMESTAMP),
 ('career_traded_deaths', 'Traded deaths', '', '{{CAREER_HEAD}}{{SUM_STORED:match_traded_deaths}} AS value {{EXISTS_STORED:match_traded_deaths}}', 'int', 'Formula: sum(match_trade_opps.traded) — career deaths avenged by a teammate inside the trade window, addressed per player.', 'builtin', CURRENT_TIMESTAMP),
 ('career_trade_rate_deaths', 'Traded-death %', '', '{{CAREER_HEAD}}{{RATIO_STORED:match_traded_deaths:match_trade_mate_deaths}} AS value {{EXISTS_STORED:match_traded_deaths}}', 'percent', 'Formula: sum(traded deaths) / sum(match_trade_mate_deaths) — career deaths avenged by a teammate over career deaths with at least one teammate alive, addressed per player. NULL with no such deaths. No favorable direction.', 'builtin', CURRENT_TIMESTAMP),
@@ -1568,9 +1591,9 @@ fold AS (
  'Formula: count(player_round_stats rows WHERE assists > 0) — the player''s rounds with ≥1 assist: the KAST A component as a count of rounds, addressed per player.',
  'builtin', CURRENT_TIMESTAMP),
 ('match_trade_kills', 'Trade kills', 'Trade kills',
- 'SELECT ps.steam_id AS subject_key, '''' AS dim, ps.trade_kills AS value FROM player_stats ps WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}',
+ 'SELECT ps.steam_id AS subject_key, '''' AS dim, (SELECT COUNT(*) FROM trade_kill_tags tk WHERE tk.match_id = ps.match_id AND tk.a_steam = ps.steam_id) AS value FROM player_stats ps WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}',
  'int',
- 'Formula: sum(trade_kills) — kills of the killer of a teammate''s death inside the trade window by a player who was a trade opportunity for that death, addressed per player — the Trade column and Trade success rate''s numerator.',
+ 'Formula: count(trade_kill_tags rows by a_steam) — kills of the killer of a teammate''s death inside the trade window by a player who was a trade opportunity for that death, addressed per player — the Trade column and Trade success rate''s numerator.',
  'builtin', CURRENT_TIMESTAMP),
 ('match_clutches', 'Clutches', '',
  '{{CLUTCH_CTE}} {{CLUTCH_STAT:COUNT(*)}}',
@@ -1616,9 +1639,9 @@ fold AS (
 -- table read through its curated victim-side source (whitelist.go
 -- kill_tags_victim).
 ('match_untraded_deaths', 'Untraded deaths', '',
- '{{ROLLUP_OPEN}}match_id AS mid, b_steam AS grp, SUM(CASE WHEN (kind = ''untraded'') THEN 1 ELSE 0 END) AS v FROM kill_tags AS kill_tags_victim WHERE kill_tags_victim.match_id = :match_id AND ({{HUMAN:b_steam:kill_tags_victim.b_steam}}) {{ROLLUP_CLOSE}}',
+ 'SELECT ps.steam_id AS subject_key, '''' AS dim, COALESCE(f.untraded, 0) AS value FROM player_stats ps LEFT JOIN (SELECT match_id, b_steam AS steam_id, COUNT(*) AS untraded FROM kill_tags WHERE match_id = :match_id AND kind = ''untraded'' GROUP BY match_id, b_steam) f ON f.match_id = ps.match_id AND f.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}',
  'int',
- 'Formula: count(kill_tags rows WHERE kind = ''untraded'') — deaths of this player nobody answered inside the window, addressed per player — the Combat tab''s Untraded deaths column.',
+ 'Formula: count(kill_tags rows WHERE kind = ''untraded'') — deaths of this player nobody answered inside the window, addressed per player, one row per rostered player (0 when none) — the Combat tab''s Untraded deaths column.',
  'builtin', CURRENT_TIMESTAMP),
 -- ---- addendum: the opening-duel trio (3 rows, profile scope) — the
 -- additive sum(a + b) chain is what the duel total needs.
@@ -1985,7 +2008,7 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
 'WITH {{PROFILE_WINDOW_MINE}}, {{PROFILE_WINDOW_SET}}, {{PROFILE_BASELINE_SET}}, union_set AS (SELECT match_id FROM window_set UNION SELECT match_id FROM baseline_set), {{KILLS_SET:union_set}}, {{KILLS_EK}}, {{FLASH_SET:union_set}}, {{PROFILE_STYLE_FOLD_CTES}} {{CAREER_HEAD}}(SELECT CASE WHEN (SELECT COUNT(*) FROM window_set) = 0 THEN NULL ELSE (SELECT COUNT(*) FROM (SELECT DISTINCT fb.match_id, fb.btick FROM fb JOIN window_set s ON s.match_id = fb.match_id WHERE fb.thrower = :steam_id AND fb.victim = fb.thrower)) END) - (SELECT CASE WHEN (SELECT COUNT(*) FROM baseline_set) = 0 THEN NULL ELSE (SELECT COUNT(*) FROM (SELECT DISTINCT fb.match_id, fb.btick FROM fb JOIN baseline_set s ON s.match_id = fb.match_id WHERE fb.thrower = :steam_id AND fb.victim = fb.thrower)) END) AS value',
  'int', 'The window self-flashes minus the baseline count for :baseline. One row, dim empty; NULL when the set has no matches.', 'builtin', CURRENT_TIMESTAMP),
 ('profile_style_trade_involvement_per_round', 'Profile trade involvement per round delta vs baseline', '',
-'WITH {{PROFILE_WINDOW_MINE}}, {{PROFILE_WINDOW_SET}}, {{PROFILE_BASELINE_SET}}, union_set AS (SELECT match_id FROM window_set UNION SELECT match_id FROM baseline_set), {{KILLS_SET:union_set}}, {{KILLS_EK}}, {{KILLS_AK}}, spk AS (SELECT match_id, attacker AS steam_id, COUNT(*) AS n FROM ek GROUP BY match_id, attacker), spa AS (SELECT match_id, assister AS steam_id, COUNT(*) AS n FROM ak WHERE assist_kind = ''plain'' GROUP BY match_id, assister), {{DAMAGE_SET:union_set}}, spd AS (SELECT match_id, attacker AS steam_id, SUM(capped_dmg) AS n FROM edmg GROUP BY match_id, attacker), {{FLASH_SET:union_set}}, {{PROFILE_STYLE_FOLD_CTES}} {{CAREER_HEAD}}(SELECT 1.0 * ((SELECT COALESCE(SUM(ps.trade_kills), 0) FROM player_stats ps JOIN window_set s ON s.match_id = ps.match_id WHERE ps.steam_id = :steam_id) + (SELECT COALESCE(SUM(COALESCE(mto.traded, 0)), 0) FROM player_stats ps JOIN window_set s ON s.match_id = ps.match_id {{TRADE_OPPS}} WHERE ps.steam_id = :steam_id)) / NULLIF((SELECT COUNT(*) FROM player_round_stats r JOIN window_set s ON s.match_id = r.match_id WHERE r.steam_id = :steam_id), 0)) - (SELECT 1.0 * ((SELECT COALESCE(SUM(ps.trade_kills), 0) FROM player_stats ps JOIN baseline_set s ON s.match_id = ps.match_id WHERE ps.steam_id = :steam_id) + (SELECT COALESCE(SUM(COALESCE(mto.traded, 0)), 0) FROM player_stats ps JOIN baseline_set s ON s.match_id = ps.match_id {{TRADE_OPPS}} WHERE ps.steam_id = :steam_id)) / NULLIF((SELECT COUNT(*) FROM player_round_stats r JOIN baseline_set s ON s.match_id = r.match_id WHERE r.steam_id = :steam_id), 0)) AS value',
+'WITH {{PROFILE_WINDOW_MINE}}, {{PROFILE_WINDOW_SET}}, {{PROFILE_BASELINE_SET}}, union_set AS (SELECT match_id FROM window_set UNION SELECT match_id FROM baseline_set), {{KILLS_SET:union_set}}, {{KILLS_EK}}, {{KILLS_AK}}, spk AS (SELECT match_id, attacker AS steam_id, COUNT(*) AS n FROM ek GROUP BY match_id, attacker), spa AS (SELECT match_id, assister AS steam_id, COUNT(*) AS n FROM ak WHERE assist_kind = ''plain'' GROUP BY match_id, assister), {{DAMAGE_SET:union_set}}, spd AS (SELECT match_id, attacker AS steam_id, SUM(capped_dmg) AS n FROM edmg GROUP BY match_id, attacker), {{FLASH_SET:union_set}}, {{PROFILE_STYLE_FOLD_CTES}} {{CAREER_HEAD}}(SELECT 1.0 * ((SELECT COALESCE(SUM((SELECT COUNT(*) FROM trade_kill_tags tk WHERE tk.match_id = ps.match_id AND tk.a_steam = ps.steam_id)), 0) FROM player_stats ps JOIN window_set s ON s.match_id = ps.match_id WHERE ps.steam_id = :steam_id) + (SELECT COALESCE(SUM(COALESCE(mto.traded, 0)), 0) FROM player_stats ps JOIN window_set s ON s.match_id = ps.match_id {{TRADE_OPPS}} WHERE ps.steam_id = :steam_id)) / NULLIF((SELECT COUNT(*) FROM player_round_stats r JOIN window_set s ON s.match_id = r.match_id WHERE r.steam_id = :steam_id), 0)) - (SELECT 1.0 * ((SELECT COALESCE(SUM((SELECT COUNT(*) FROM trade_kill_tags tk WHERE tk.match_id = ps.match_id AND tk.a_steam = ps.steam_id)), 0) FROM player_stats ps JOIN baseline_set s ON s.match_id = ps.match_id WHERE ps.steam_id = :steam_id) + (SELECT COALESCE(SUM(COALESCE(mto.traded, 0)), 0) FROM player_stats ps JOIN baseline_set s ON s.match_id = ps.match_id {{TRADE_OPPS}} WHERE ps.steam_id = :steam_id)) / NULLIF((SELECT COUNT(*) FROM player_round_stats r JOIN baseline_set s ON s.match_id = r.match_id WHERE r.steam_id = :steam_id), 0)) AS value',
  'float2', 'The window trade involvement per round minus the baseline value for :baseline: (trade kills + traded deaths) over the rounds of the set. One row, dim empty; NULL when a set has no rounds.', 'builtin', CURRENT_TIMESTAMP),
 ('profile_utility_unused_utility_per_round', 'Profile unused utility per round delta vs baseline', '',
 'WITH {{PROFILE_WINDOW_MINE}}, {{PROFILE_WINDOW_SET}}, {{PROFILE_BASELINE_SET}}, union_set AS (SELECT match_id FROM window_set UNION SELECT match_id FROM baseline_set), {{KILLS_SET:union_set}}, {{KILLS_EK}}, {{FLASH_SET:union_set}}, {{PROFILE_STYLE_FOLD_CTES}} {{CAREER_HEAD}}(SELECT 1.0 * (SELECT COALESCE(SUM(COALESCE(dp.price, 0)), 0) FROM k JOIN window_set s ON s.match_id = k.match_id LEFT JOIN dinv dp ON dp.match_id = k.match_id AND dp.round = k.round AND dp.steam_id = k.victim WHERE k.victim = :steam_id) / NULLIF((SELECT COUNT(*) FROM player_round_stats r JOIN window_set s ON s.match_id = r.match_id WHERE r.steam_id = :steam_id), 0)) - (SELECT 1.0 * (SELECT COALESCE(SUM(COALESCE(dp.price, 0)), 0) FROM k JOIN baseline_set s ON s.match_id = k.match_id LEFT JOIN dinv dp ON dp.match_id = k.match_id AND dp.round = k.round AND dp.steam_id = k.victim WHERE k.victim = :steam_id) / NULLIF((SELECT COUNT(*) FROM player_round_stats r JOIN baseline_set s ON s.match_id = r.match_id WHERE r.steam_id = :steam_id), 0)) AS value',
@@ -2474,7 +2497,7 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
 INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origin, created_at) VALUES
 ('team_opening_kills', 'Team opening kills', '', 'WITH op AS (SELECT a_steam AS killer, b_steam AS victim FROM kill_tags WHERE kill_tags.match_id = :match_id AND kind = ''opening'' AND a_steam <> '''' AND b_steam <> ''''), pt AS (SELECT DISTINCT rps.match_id AS match_id, rps.steam_id AS steam_id, rsc.team AS team FROM round_player_sides AS rps {{SIDE_CLASS_JOIN:rsc:rps}} WHERE rps.match_id = :match_id AND rsc.team <> '''' AND {{HUMAN:rps.steam_id}}) {{ROLLUP_OPEN}}pt.match_id AS mid, pt.team AS grp, SUM((SELECT COUNT(*) FROM op WHERE op.killer = pt.steam_id)) AS v FROM pt {{ROLLUP_CLOSE}}', 'int', 'Formula: count(kill_tags rows WHERE kind = opening) by the opening killer, summed over the team players, addressed per team (no partition), over the joined sources.', 'builtin', CURRENT_TIMESTAMP),
 ('team_opening_success_rate', 'Team opening success %', '', 'WITH op AS (SELECT a_steam AS killer, b_steam AS victim FROM kill_tags WHERE kill_tags.match_id = :match_id AND kind = ''opening'' AND a_steam <> '''' AND b_steam <> ''''), pt AS (SELECT DISTINCT rps.match_id AS match_id, rps.steam_id AS steam_id, rsc.team AS team FROM round_player_sides AS rps {{SIDE_CLASS_JOIN:rsc:rps}} WHERE rps.match_id = :match_id AND rsc.team <> '''' AND {{HUMAN:rps.steam_id}}) {{ROLLUP_OPEN}}pt.match_id AS mid, pt.team AS grp, 1.0 * SUM((SELECT COUNT(*) FROM op WHERE op.killer = pt.steam_id)) / NULLIF(SUM((SELECT COUNT(*) FROM op WHERE op.killer = pt.steam_id OR op.victim = pt.steam_id)), 0) AS v FROM pt {{ROLLUP_CLOSE}}', 'percent', 'Formula: team opening kills ÷ team opening attempts, summed over the team players (the opening_success_rate counting), addressed per team (no partition), over the joined sources.', 'builtin', CURRENT_TIMESTAMP),
-('team_trade_rate', 'Team trade success %', '', 'WITH pt AS (SELECT DISTINCT rps.match_id AS match_id, rps.steam_id AS steam_id, rsc.team AS team FROM round_player_sides AS rps {{SIDE_CLASS_JOIN:rsc:rps}} WHERE rps.match_id = :match_id AND rsc.team <> '''' AND {{HUMAN:rps.steam_id}}) {{ROLLUP_OPEN}}pt.match_id AS mid, pt.team AS grp, 1.0 * SUM(ps.trade_kills) / NULLIF(SUM(mto.opps), 0) AS v FROM pt JOIN player_stats AS ps ON ps.match_id = pt.match_id AND ps.steam_id = pt.steam_id LEFT JOIN match_trade_opps AS mto ON mto.match_id = ps.match_id AND mto.steam_id = ps.steam_id {{ROLLUP_CLOSE}}', 'percent', 'Formula: sum(trade_kills) ÷ sum(match_trade_opps.opps) over the team players (the trade_rate counting), addressed per team (no partition), over the joined sources.', 'builtin', CURRENT_TIMESTAMP),
+('team_trade_rate', 'Team trade success %', '', 'WITH pt AS (SELECT DISTINCT rps.match_id AS match_id, rps.steam_id AS steam_id, rsc.team AS team FROM round_player_sides AS rps {{SIDE_CLASS_JOIN:rsc:rps}} WHERE rps.match_id = :match_id AND rsc.team <> '''' AND {{HUMAN:rps.steam_id}}) {{ROLLUP_OPEN}}pt.match_id AS mid, pt.team AS grp, 1.0 * SUM((SELECT COUNT(*) FROM trade_kill_tags tk WHERE tk.match_id = ps.match_id AND tk.a_steam = ps.steam_id)) / NULLIF(SUM(mto.opps), 0) AS v FROM pt JOIN player_stats AS ps ON ps.match_id = pt.match_id AND ps.steam_id = pt.steam_id LEFT JOIN match_trade_opps AS mto ON mto.match_id = ps.match_id AND mto.steam_id = ps.steam_id {{ROLLUP_CLOSE}}', 'percent', 'Formula: count(trade_kill_tags rows by a_steam) ÷ sum(match_trade_opps.opps) over the team players (the trade_rate counting), addressed per team (no partition), over the joined sources.', 'builtin', CURRENT_TIMESTAMP),
 ('team_utility_damage_per_round', 'Team utility damage per round', '', 'WITH enr AS (SELECT ue.thrower AS steam_id, SUM(d.capped_dmg) AS dmg FROM utility_events AS ue JOIN events AS d ON d.match_id = ue.match_id AND d.round = ue.round AND {{LIVE_EVENT:d:damage}} AND d.attacker = ue.thrower AND d.attacker <> d.victim AND d.tick >= ue.throw_tick AND d.tick < ue.tick AND ue.throw_tick > 0 {{SIDE_JOIN:sa:d:attacker}} {{SIDE_JOIN:sv:d:victim}} WHERE ue.match_id = :match_id AND {{NOT_SAME_SIDE:sa:sv}} AND ((ue.kind = ''he'' AND d.weapon = ''HE Grenade'') OR (ue.kind = ''molotov'' AND d.weapon IN (''Molotov'', ''Incendiary Grenade'')) OR (ue.kind = ''flash'' AND d.weapon = ''Flashbang'') OR (ue.kind = ''smoke'' AND d.weapon = ''Smoke Grenade'') OR (ue.kind = ''decoy'' AND d.weapon = ''Decoy Grenade'')) GROUP BY ue.thrower), pst AS (SELECT thrower AS steam_id, SUM(damage) AS dmg FROM utility_events WHERE match_id = :match_id AND kind IN (''he'', ''molotov'') GROUP BY thrower), rp AS (SELECT steam_id, COUNT(*) AS n FROM round_player_sides WHERE match_id = :match_id GROUP BY steam_id), pt AS (SELECT DISTINCT rps.match_id AS match_id, rps.steam_id AS steam_id, rsc.team AS team FROM round_player_sides AS rps {{SIDE_CLASS_JOIN:rsc:rps}} WHERE rps.match_id = :match_id AND rsc.team <> '''' AND {{HUMAN:rps.steam_id}}) {{ROLLUP_OPEN}}pt.match_id AS mid, pt.team AS grp, 1.0 * SUM(COALESCE(pst.dmg, 0) + COALESCE(enr.dmg, 0)) / NULLIF(MAX((SELECT COUNT(DISTINCT rp.round) FROM round_player_sides AS rp JOIN pt AS p2 ON p2.steam_id = rp.steam_id AND p2.match_id = rp.match_id WHERE rp.match_id = pt.match_id AND p2.team = pt.team)), 0) AS v FROM pt LEFT JOIN pst ON pst.steam_id = pt.steam_id LEFT JOIN enr ON enr.steam_id = pt.steam_id {{ROLLUP_CLOSE}}', 'float1', 'Formula: sum(utility damage) of the team players ÷ rounds the team played (the utility_damage_per_round counting), addressed per team (no partition), over the joined sources.', 'builtin', CURRENT_TIMESTAMP),
 ('team_smokes_thrown', 'Team smokes thrown', '',
  'WITH pt AS (SELECT DISTINCT rps.match_id AS match_id, rps.steam_id AS steam_id, rsc.team AS team FROM round_player_sides AS rps {{SIDE_CLASS_JOIN:rsc:rps}} WHERE rps.match_id = :match_id AND rsc.team <> '''' AND {{HUMAN:rps.steam_id}}), th AS (SELECT thrower AS steam_id, COUNT(*) AS n FROM utility_events WHERE match_id = :match_id AND kind = ''smoke'' GROUP BY thrower) {{ROLLUP_OPEN}}pt.match_id AS mid, pt.team AS grp, SUM(COALESCE(th.n, 0)) AS v FROM pt LEFT JOIN th ON th.steam_id = pt.steam_id {{ROLLUP_CLOSE}}',
@@ -2997,7 +3020,7 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
 ('career_dpr', 'Deaths per round', 'DPR', '{{CAREER_HEAD}}{{RATIO_STORED:match_deaths:match_rounds}} AS value {{EXISTS_STORED:match_rounds}}', 'float2', 'Formula: sum(deaths) / sum(rounds recorded) — deaths per round pooled over the player''s career, addressed per player.', 'builtin', CURRENT_TIMESTAMP),
 ('career_apr', 'Assists per round', 'APR', '{{CAREER_HEAD}}{{RATIO_STORED:match_assists:match_rounds}} AS value {{EXISTS_STORED:match_rounds}}', 'float2', 'Formula: sum(assists) / sum(rounds recorded) — assists per round pooled over the career, addressed per player; assists are the scoreboard A (flash assists not counted).', 'builtin', CURRENT_TIMESTAMP),
 ('career_trade_involvement_per_round', 'Trade involvement per round', '', '{{CAREER_HEAD}}1.0 * ({{SUM_STORED:match_trade_kills}} + {{SUM_STORED:match_traded_deaths}}) / NULLIF({{SUM_STORED:match_rounds}}, 0) AS value {{EXISTS_STORED:match_rounds}}', 'float2', 'Formula: sum(trade kills + traded deaths) / sum(rounds recorded) — career trade kills and traded deaths per round, addressed per player.', 'builtin', CURRENT_TIMESTAMP),
-('career_trade_kill_share', 'Trade-kill share', '', '{{CAREER_HEAD}}1.0 * (SELECT COUNT(*) FROM (SELECT DISTINCT kt.match_id, kt.tick, kt.a_steam, kt.b_steam FROM kill_tags kt JOIN matches AS m ON m.id = kt.match_id AND {{READY_COND:m}} WHERE kt.kind = ''trade'' AND kt.a_steam = :steam_id)) / NULLIF({{SUM_STORED:match_kills}}, 0) AS value {{EXISTS_STORED:match_kills}}', 'percent', 'Formula: distinct trade kills / sum(kills) — the trade-kill share of career kills, addressed per player — a percent.', 'builtin', CURRENT_TIMESTAMP),
+('career_trade_kill_share', 'Trade-kill share', '', '{{CAREER_HEAD}}1.0 * (SELECT COUNT(*) FROM (SELECT DISTINCT kt.match_id, kt.tick, kt.a_steam, kt.b_steam FROM trade_kill_tags kt JOIN matches AS m ON m.id = kt.match_id AND {{READY_COND:m}} WHERE kt.a_steam = :steam_id)) / NULLIF({{SUM_STORED:match_kills}}, 0) AS value {{EXISTS_STORED:match_kills}}', 'percent', 'Formula: distinct trade kills / sum(kills) — the trade-kill share of career kills, addressed per player — a percent.', 'builtin', CURRENT_TIMESTAMP),
 ('career_utility_enabled_kill_share', 'Utility-enabled kill share', '', '{{CAREER_HEAD}}1.0 * ({{SUM_STORED:match_flash_assists}} + {{SUM_STORED:match_blind_kills}}) / NULLIF({{SUM_STORED:match_team_kills}}, 0) AS value {{EXISTS_STORED:match_team_kills}}', 'percent', 'Formula: sum(flash assists + blind kills) / sum(team kills) — the share of team kills a flash enabled, addressed per player — a percent.', 'builtin', CURRENT_TIMESTAMP),
 ('career_damage_share', 'Damage share', '', '{{CAREER_HEAD}}{{RATIO_STORED:match_total_damage:match_team_damage}} AS value {{EXISTS_STORED:match_total_damage}}', 'percent', 'Formula: sum(total_damage) / sum(team damage) — the share of team damage to enemies dealt by this player, addressed per player — a percent.', 'builtin', CURRENT_TIMESTAMP),
 ('career_assist_share', 'Assist share', '', '{{CAREER_HEAD}}{{RATIO_STORED:match_assists:match_team_assists}} AS value {{EXISTS_STORED:match_assists}}', 'percent', 'Formula: sum(assists) / sum(team assists) — the share of team assists earned by this player, addressed per player — a percent.', 'builtin', CURRENT_TIMESTAMP),

@@ -37,7 +37,8 @@ var tableNotes = map[string]string{
 	"round_side_classes":    "per-round per-SIDE stored buy class + why (the eco rule's output — full|force|eco|save|pistol) — written by analytics.Compute at analyze time, read verbatim by GetEconomy",
 	"player_round_stats":    "per-player per-round stats: KAST components, traded/survived, damage, spend",
 	"kill_credit":           "the one kill/death/assist credit rule per live kill (seq = events.seq): counts_as_kill, team_kill, counts_as_death, is_leaver_self_kill, assist_kind ('' | plain | flash); no row for post-match kills; written by analyze",
-	"kill_tags":             "detected kill tags (opening/trade/traded/untraded) between two players",
+	"kill_tags":             "detected kill tags (opening/traded/untraded) between two players, written by analyze (KillTags); the trade rows live in trade_kill_tags and read here as kind 'trade' only through GetKillTags",
+	"trade_kill_tags":       "one row per trade kill: a_steam (the teammate who avenged) killed b_steam (the killer of their teammate) inside the trade window; written by analyze (TradeOpps) beside match_trade_opps",
 	"utility_events":        "grenade throws/detonations: damage, flash ms, site",
 	"grenade_links":         "the throw → detonation link per grenade (throw_seq, det_seq: events.seq of each side), from the projectile entity id both carry; written by analyze",
 	"utility_flash_blinds":  "flash → blind pairs: each blind a flash's thrower applied in [detonation, detonation + 5 s] (flash_seq = the flash's utility_events.seq, blind_seq = events.seq of the blind, dur_ms NULL when the demo gave no duration); written by analyze",
@@ -119,9 +120,6 @@ var columnNotes = map[string]map[string]string{
 	},
 	"utility_events": {
 		"kind": "he|flash|smoke|molotov|incendiary|decoy",
-	},
-	"player_stats": {
-		"trade_kills": "trade kills: a teammate of the victim within the trade opportunity distance killed the killer inside the trade window (cfg.TradeOppDistance, cfg.TradeWindowS; tradeopps.go)",
 	},
 	"metrics": {
 		"origin":     "builtin|user|plugin — the builtin origin ships seeded with the app (exactly one row: match_trade_rate)",

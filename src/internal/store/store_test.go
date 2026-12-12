@@ -68,7 +68,7 @@ func testExtracted(sha string, extractedAt time.Time) *models.ExtractedMatch {
 			{SteamID: "100", Side: "ct", Name: "al\x00ice",
 				MVPs: 1, Score: 22,
 				EntryKills: 1,
-				TradeKills: 2, BestStreak: 5,
+				BestStreak: 5,
 			},
 			{SteamID: "200", Side: "t", Name: "bob",
 				Score:       11,

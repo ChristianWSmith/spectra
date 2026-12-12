@@ -307,7 +307,7 @@ func scanJob(row interface{ Scan(...any) error }) (models.Job, error) {
 // eventRowCols, roundRowSelect, GetScoreboard), so they are named here for
 // the schema test to pin against the DDL instead.
 const (
-	playerStatsCols = `steam_id, side, name, mvps, score, entry_kills, entry_deaths, trade_kills,
+	playerStatsCols = `steam_id, side, name, mvps, score, entry_kills, entry_deaths,
 		best_streak, team, won, map`
 
 	roundCols = `number, winner, winner_team, reason, start_tick, end_tick,
@@ -451,7 +451,7 @@ func (s *Store) SaveExtracted(matchID int64, em *models.ExtractedMatch) error {
 
 	statsStmt, err := tx.Prepare(
 		`INSERT INTO player_stats (match_id, ` + playerStatsCols + `)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 	)
 	if err != nil {
 		return fmt.Errorf("saving the match data: %w", err)
@@ -460,7 +460,7 @@ func (s *Store) SaveExtracted(matchID int64, em *models.ExtractedMatch) error {
 	for _, ps := range em.PlayerStats {
 		if _, err := statsStmt.Exec(
 			matchID, scrub(ps.SteamID), scrub(ps.Side), scrub(ps.Name), ps.MVPs, ps.Score,
-			ps.EntryKills, ps.EntryDeaths, ps.TradeKills, ps.BestStreak,
+			ps.EntryKills, ps.EntryDeaths, ps.BestStreak,
 			teamOfPlayer(ps.Side), b2i(models.WinFor(ps.Side, em.Match.ScoreCT, em.Match.ScoreT)),
 			scrub(em.Match.Map),
 		); err != nil {
@@ -821,6 +821,22 @@ func (s *Store) replaceMatchRows(op, table, cols string, matchID int64, n int, f
 		return fmt.Errorf("%s: %w", op, err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := replaceMatchRowsIn(tx, op, table, cols, matchID, n, fill); err != nil {
+		return err
+	}
+	if err := markTableWriteBehind(tx, matchID, table); err != nil {
+		return fmt.Errorf("%s: %w", op, err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("%s: %w", op, err)
+	}
+	return nil
+}
+
+// replaceMatchRowsIn is the delete-then-insert body of replaceMatchRows, run
+// inside the caller's transaction (several tables in one commit share it).
+// The caller marks the write-behind and commits.
+func replaceMatchRowsIn(tx *sql.Tx, op, table, cols string, matchID int64, n int, fill func(*sql.Stmt, int) error) error {
 	if _, err := tx.Exec(`DELETE FROM `+table+` WHERE match_id = ?`, matchID); err != nil {
 		return fmt.Errorf("%s: %w", op, err)
 	}
@@ -835,12 +851,6 @@ func (s *Store) replaceMatchRows(op, table, cols string, matchID int64, n int, f
 		if err := fill(stmt, i); err != nil {
 			return err
 		}
-	}
-	if err := markTableWriteBehind(tx, matchID, table); err != nil {
-		return fmt.Errorf("%s: %w", op, err)
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("%s: %w", op, err)
 	}
 	return nil
 }

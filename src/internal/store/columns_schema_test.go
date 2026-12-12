@@ -31,6 +31,7 @@ func TestColumnListConstsMatchSchema(t *testing.T) {
 		{"roundSideClassCols", "round_side_classes", roundSideClassCols},
 		{"playerRoundCols", "player_round_stats", playerRoundCols},
 		{"killTagCols", "kill_tags", killTagCols},
+		{"tradeKillTagCols", "trade_kill_tags", tradeKillTagCols},
 		{"killCreditCols", "kill_credit", killCreditCols},
 		{"utilityCols", "utility_events", utilityCols},
 		{"eventZoneCols", "event_zones", eventZoneCols},

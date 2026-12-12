@@ -221,7 +221,7 @@ bindings.MetricsService.ListMetrics = () => Promise.resolve(METRICS);
 const METRICS = [
   {
     id: 1, name: 'match_trade_rate', title: 'Trade rate', shortName: '',
-    expr: 'from player_stats, match_trade_opps: ratio(sum(trade_kills), sum(opps))',
+    expr: 'from trade_kill_tags, match_trade_opps: ratio(count(*), sum(opps))',
     scope: 'match', format: 'percent',
     doc: 'Formula: trade successes / opportunities',
     origin: 'builtin', pluginId: '', denominator: 'rounds',
@@ -899,7 +899,7 @@ console.log('D. a built-in row loads with its expression editable (owner ruling 
   // The scripted override: SaveBuiltinMetric stores the expression on the
   // served row, RestoreBuiltinMetric puts the shipped one back (the value the
   // store would return). A refused edit rejects with the gate's message.
-  const SHIPPED_TRADE_EXPR = 'from player_stats, match_trade_opps: ratio(sum(trade_kills), sum(opps))';
+  const SHIPPED_TRADE_EXPR = 'from trade_kill_tags, match_trade_opps: ratio(count(*), sum(opps))';
   const builtinCalls = [];
   let refuseEdit = null;
   bindings.handlers.SaveBuiltinMetric = (id, expr) => {
@@ -970,7 +970,7 @@ console.log('D. a built-in row loads with its expression editable (owner ruling 
   check(
     'the loaded definition fills every field (title, expression, format, doc)',
     r.querySelector('#bld-title')?.value === 'Trade rate' &&
-      (r.querySelector('#bld-expr')?.value || '').includes('ratio(sum(trade_kills)') &&
+      (r.querySelector('#bld-expr')?.value || '').includes('ratio(count(*)') &&
       r.querySelector('#bld-format')?.value === 'percent' &&
       (r.querySelector('#bld-doc')?.value || '').includes('trade successes'),
     `title=${r.querySelector('#bld-title')?.value}`,

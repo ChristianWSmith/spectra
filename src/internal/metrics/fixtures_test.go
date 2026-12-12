@@ -160,8 +160,9 @@ func seededStoreWith(t *testing.T, extra string) *store.Store {
 // gradient only career_adr_sigma still reads — every ADR seed now
 // recomputes from total_damage with the `rounds` denominator, owner
 // rule 2026-11-16), rounds_played = 24 (map_adr's per-match divisor
-// matches it — the corpus has no absent-round player), trade_kills = i
-// per match for player i (1..8), match_trade_opps (opps = 10i, attempts = i,
+// matches it — the corpus has no absent-round player), trade kills are
+// counted from the trade_kill_tags rows of the seed (a_steam; the career values
+// are 0 or 18 per player, see the career_trade_* fixtures), match_trade_opps (opps = 10i, attempts = i,
 // traded = i, mate_deaths = 2i per match for i ≤ 6), entry_kills = i per match (the
 // 2026-11-18 swap that retired the identical opening_kills column —
 // same values, so every opening-duel expectation kept its number),
@@ -251,7 +252,7 @@ var builtinSeed = []struct {
 	},
 	{
 		name:           "match_trade_rate",
-		expr:           "SELECT ps.steam_id AS subject_key, '' AS dim, 1.0*ps.trade_kills / mto.opps AS value FROM player_stats ps LEFT JOIN match_trade_opps mto ON mto.match_id = ps.match_id AND mto.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)",
+		expr:           "SELECT ps.steam_id AS subject_key, '' AS dim, 1.0*(SELECT COUNT(*) FROM trade_kill_tags tk WHERE tk.match_id = ps.match_id AND tk.a_steam = ps.steam_id) / mto.opps AS value FROM player_stats ps LEFT JOIN match_trade_opps mto ON mto.match_id = ps.match_id AND mto.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)",
 		scope:          "match",
 		format:         "percent",
 		shortName:      "Trade success %",
@@ -423,7 +424,7 @@ var builtinSeed = []struct {
 		name: "career_trade_kills", expr: "SELECT :steam_id AS subject_key, '' AS dim, (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_trade_kills')) AS value WHERE EXISTS (SELECT 1 FROM metric('match_trade_kills'))",
 		scope: "profile", format: "int", shortName: "",
 		interpretation: "career trade metric (corpus values pinned by the known-answer test)",
-		rows:           8, wantValues: []float64{3, 6, 9, 12, 15, 18, 21, 24}, wantLabels: eightLabels,
+		rows:           8, wantValues: []float64{0, 18, 0, 18, 18, 0, 18, 0}, wantLabels: eightLabels,
 	},
 	{
 		name: "career_trade_attempt_rate", expr: "SELECT :steam_id AS subject_key, '' AS dim, 1.0 * (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_trade_attempts')) / NULLIF((SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_trade_opps')), 0) AS value WHERE EXISTS (SELECT 1 FROM metric('match_trade_attempts'))",
@@ -450,7 +451,7 @@ var builtinSeed = []struct {
 		name: "career_trade_rate", expr: "SELECT :steam_id AS subject_key, '' AS dim, 1.0 * (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_trade_kills')) / NULLIF((SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_trade_opps')), 0) AS value WHERE EXISTS (SELECT 1 FROM metric('match_trade_kills'))",
 		scope: "profile", format: "percent", shortName: "Trade%",
 		interpretation: "career trade opportunities ratio (recomputes the join — cross-scope ref ban)",
-		rows:           8, wantValues: []float64{0.1, 0.1, 0.1, 0.1, 0.1, 0.1, math.NaN(), math.NaN()},
+		rows:           8, wantValues: []float64{0, 0.3, 0, 0.15, 0.12, 0, math.NaN(), math.NaN()},
 		wantLabels: eightLabels,
 	},
 	// ---- inferred set, match scope (27). Corpus math (seed.sql header):
@@ -533,7 +534,7 @@ var builtinSeed = []struct {
 	},
 	{
 		// trade_kills = i per match for player i (1..8) → library 3i.
-		name: "match_trade_kills", expr: "SELECT ps.steam_id AS subject_key, '' AS dim, ps.trade_kills AS value FROM player_stats ps WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)",
+		name: "match_trade_kills", expr: "SELECT ps.steam_id AS subject_key, '' AS dim, (SELECT COUNT(*) FROM trade_kill_tags tk WHERE tk.match_id = ps.match_id AND tk.a_steam = ps.steam_id) AS value FROM player_stats ps WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)",
 		scope: "match", format: "int", shortName: "Trade kills",
 		interpretation: "stored trade-kill count (corpus: 3i)",
 		rows:           8, wantValues: []float64{3, 6, 9, 12, 15, 18, 21, 24},
@@ -665,7 +666,7 @@ var builtinSeed = []struct {
 		// 18, the other 4 with 0 — rows with no untraded duel, never a
 		// missing row), and the per-subject N is that victim's own
 		// kill tag rows (18/36 alternating) → not asserted.
-		name: "match_untraded_deaths", expr: "SELECT grp AS subject_key, '' AS dim, v AS value FROM (SELECT match_id AS mid, b_steam AS grp, SUM(CASE WHEN (kind = 'untraded') THEN 1 ELSE 0 END) AS v FROM kill_tags AS kill_tags_victim WHERE kill_tags_victim.match_id = :match_id AND (b_steam <> '' AND NOT is_bot_key(kill_tags_victim.b_steam)) GROUP BY mid, grp ORDER BY mid, grp) WHERE mid = :match_id",
+		name: "match_untraded_deaths", expr: "SELECT ps.steam_id AS subject_key, '' AS dim, COALESCE(f.untraded, 0) AS value FROM player_stats ps LEFT JOIN (SELECT match_id, b_steam AS steam_id, COUNT(*) AS untraded FROM kill_tags WHERE match_id = :match_id AND kind = 'untraded' GROUP BY match_id, b_steam) f ON f.match_id = ps.match_id AND f.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)",
 		scope: "match", format: "int", shortName: "",
 		interpretation: "unanswered deaths (b_steam side; corpus: 0,18,0,18,18,0,18,0)",
 		rows:           8, wantValues: []float64{0, 18, 0, 18, 18, 0, 18, 0},
@@ -946,7 +947,7 @@ var builtinSeed = []struct {
 	// engine-side pins (emission, refusal set,
 	// filtered pool, empty pool) live in argmax_test.go.
 	{
-		name: "match_top_fragger", expr: "SELECT '' AS subject_key, '' AS dim, v AS value, idkey AS idkey FROM (SELECT mid, grp, idkey, v FROM (SELECT match_id AS mid, match_id AS grp, steam_id AS idkey, kills AS v, ROW_NUMBER() OVER (PARTITION BY match_id ORDER BY kills DESC, steam_id ASC) AS rn FROM (SELECT ps.match_id, ps.steam_id, ps.side, ps.name, ps.mvps, ps.score, ps.entry_kills, ps.entry_deaths, ps.trade_kills, ps.best_streak, ps.team, ps.won, ps.map, COALESCE(f.kills, 0) AS kills\n  FROM player_stats ps\n  LEFT JOIN (WITH k AS (SELECT e.match_id, e.round, e.attacker, e.victim, e.assister, e.weapon, e.headshot, kc.counts_as_kill, kc.team_kill, kc.counts_as_death, kc.is_leaver_self_kill, kc.assist_kind FROM events e JOIN kill_credit kc ON kc.match_id = e.match_id AND kc.seq = e.seq WHERE e.match_id = :match_id),\nek AS (SELECT * FROM k WHERE counts_as_kill = 1),\nfold AS (\n    SELECT match_id, attacker AS steam_id, 'kills' AS f, COUNT(*) AS n FROM ek GROUP BY match_id, attacker\n  )\n  SELECT match_id, steam_id, SUM(CASE WHEN f = 'kills' THEN n END) AS kills FROM fold GROUP BY match_id, steam_id) f ON f.match_id = ps.match_id AND f.steam_id = ps.steam_id\n  WHERE ps.match_id = :match_id) player_stats WHERE player_stats.match_id = :match_id AND (player_stats.steam_id <> '' AND NOT is_bot_key(player_stats.steam_id))) WHERE rn = 1 ORDER BY mid, grp) WHERE mid = :match_id",
+		name: "match_top_fragger", expr: "SELECT '' AS subject_key, '' AS dim, v AS value, idkey AS idkey FROM (SELECT mid, grp, idkey, v FROM (SELECT match_id AS mid, match_id AS grp, steam_id AS idkey, kills AS v, ROW_NUMBER() OVER (PARTITION BY match_id ORDER BY kills DESC, steam_id ASC) AS rn FROM (SELECT ps.match_id, ps.steam_id, ps.side, ps.name, ps.mvps, ps.score, ps.entry_kills, ps.entry_deaths, ps.best_streak, ps.team, ps.won, ps.map, COALESCE(f.kills, 0) AS kills\n  FROM player_stats ps\n  LEFT JOIN (WITH k AS (SELECT e.match_id, e.round, e.attacker, e.victim, e.assister, e.weapon, e.headshot, kc.counts_as_kill, kc.team_kill, kc.counts_as_death, kc.is_leaver_self_kill, kc.assist_kind FROM events e JOIN kill_credit kc ON kc.match_id = e.match_id AND kc.seq = e.seq WHERE e.match_id = :match_id),\nek AS (SELECT * FROM k WHERE counts_as_kill = 1),\nfold AS (\n    SELECT match_id, attacker AS steam_id, 'kills' AS f, COUNT(*) AS n FROM ek GROUP BY match_id, attacker\n  )\n  SELECT match_id, steam_id, SUM(CASE WHEN f = 'kills' THEN n END) AS kills FROM fold GROUP BY match_id, steam_id) f ON f.match_id = ps.match_id AND f.steam_id = ps.steam_id\n  WHERE ps.match_id = :match_id) player_stats WHERE player_stats.match_id = :match_id AND (player_stats.steam_id <> '' AND NOT is_bot_key(player_stats.steam_id))) WHERE rn = 1 ORDER BY mid, grp) WHERE mid = :match_id",
 		scope: "match", subject: "match", format: "identity", shortName: "",
 		interpretation: "the match's leading fragger by stored kills (corpus: Heidi, 16 kills, over the 8-player pool)",
 		rows:           3, wantValues: []float64{16, 16, 16}, wantLabels: "Heidi,Heidi,Heidi",
@@ -2200,9 +2201,9 @@ var builtinSeed = []struct {
 		interpretation: "Formula: team opening kills ÷ team opening attempts, summed over the team players (the opening_success_rate counting), addressed per team (no partition), over the joined sources.",
 	},
 	{
-		name: "team_trade_rate", expr: "WITH pt AS (SELECT DISTINCT rps.match_id AS match_id, rps.steam_id AS steam_id, rsc.team AS team FROM round_player_sides AS rps JOIN round_side_classes AS rsc ON rsc.match_id = rps.match_id AND rsc.round = rps.round AND rsc.side = rps.side WHERE rps.match_id = :match_id AND rsc.team <> '' AND rps.steam_id <> '' AND NOT is_bot_key(rps.steam_id)) SELECT grp AS subject_key, '' AS dim, v AS value FROM (SELECT pt.match_id AS mid, pt.team AS grp, 1.0 * SUM(ps.trade_kills) / NULLIF(SUM(mto.opps), 0) AS v FROM pt JOIN player_stats AS ps ON ps.match_id = pt.match_id AND ps.steam_id = pt.steam_id LEFT JOIN match_trade_opps AS mto ON mto.match_id = ps.match_id AND mto.steam_id = ps.steam_id GROUP BY mid, grp ORDER BY mid, grp) WHERE mid = :match_id",
+		name: "team_trade_rate", expr: "WITH pt AS (SELECT DISTINCT rps.match_id AS match_id, rps.steam_id AS steam_id, rsc.team AS team FROM round_player_sides AS rps JOIN round_side_classes AS rsc ON rsc.match_id = rps.match_id AND rsc.round = rps.round AND rsc.side = rps.side WHERE rps.match_id = :match_id AND rsc.team <> '' AND rps.steam_id <> '' AND NOT is_bot_key(rps.steam_id)) SELECT grp AS subject_key, '' AS dim, v AS value FROM (SELECT pt.match_id AS mid, pt.team AS grp, 1.0 * SUM((SELECT COUNT(*) FROM trade_kill_tags tk WHERE tk.match_id = ps.match_id AND tk.a_steam = ps.steam_id)) / NULLIF(SUM(mto.opps), 0) AS v FROM pt JOIN player_stats AS ps ON ps.match_id = pt.match_id AND ps.steam_id = pt.steam_id LEFT JOIN match_trade_opps AS mto ON mto.match_id = ps.match_id AND mto.steam_id = ps.steam_id GROUP BY mid, grp ORDER BY mid, grp) WHERE mid = :match_id",
 		scope: "match", subject: "team", format: "percent", shortName: "",
-		interpretation: "Formula: sum(trade_kills) ÷ sum(match_trade_opps.opps) over the team players (the trade_rate counting), addressed per team (no partition), over the joined sources.",
+		interpretation: "Formula: count(trade_kill_tags rows by a_steam) ÷ sum(match_trade_opps.opps) over the team players (the trade_rate counting), addressed per team (no partition), over the joined sources.",
 	},
 	{
 		name: "team_utility_damage_per_round", expr: "WITH enr AS (SELECT ue.thrower AS steam_id, SUM(d.capped_dmg) AS dmg FROM utility_events AS ue JOIN events AS d ON d.match_id = ue.match_id AND d.round = ue.round AND d.kind = 'damage' AND d.post_match = 0 AND d.attacker = ue.thrower AND d.attacker <> d.victim AND d.tick >= ue.throw_tick AND d.tick < ue.tick AND ue.throw_tick > 0 LEFT JOIN round_player_sides sa ON sa.match_id = d.match_id AND sa.round = d.round AND sa.steam_id = d.attacker LEFT JOIN round_player_sides sv ON sv.match_id = d.match_id AND sv.round = d.round AND sv.steam_id = d.victim WHERE ue.match_id = :match_id AND NOT (COALESCE(sa.side, '') <> '' AND sa.side = sv.side) AND ((ue.kind = 'he' AND d.weapon = 'HE Grenade') OR (ue.kind = 'molotov' AND d.weapon IN ('Molotov', 'Incendiary Grenade')) OR (ue.kind = 'flash' AND d.weapon = 'Flashbang') OR (ue.kind = 'smoke' AND d.weapon = 'Smoke Grenade') OR (ue.kind = 'decoy' AND d.weapon = 'Decoy Grenade')) GROUP BY ue.thrower), pst AS (SELECT thrower AS steam_id, SUM(damage) AS dmg FROM utility_events WHERE match_id = :match_id AND kind IN ('he', 'molotov') GROUP BY thrower), rp AS (SELECT steam_id, COUNT(*) AS n FROM round_player_sides WHERE match_id = :match_id GROUP BY steam_id), pt AS (SELECT DISTINCT rps.match_id AS match_id, rps.steam_id AS steam_id, rsc.team AS team FROM round_player_sides AS rps JOIN round_side_classes AS rsc ON rsc.match_id = rps.match_id AND rsc.round = rps.round AND rsc.side = rps.side WHERE rps.match_id = :match_id AND rsc.team <> '' AND rps.steam_id <> '' AND NOT is_bot_key(rps.steam_id)) SELECT grp AS subject_key, '' AS dim, v AS value FROM (SELECT pt.match_id AS mid, pt.team AS grp, 1.0 * SUM(COALESCE(pst.dmg, 0) + COALESCE(enr.dmg, 0)) / NULLIF(MAX((SELECT COUNT(DISTINCT rp.round) FROM round_player_sides AS rp JOIN pt AS p2 ON p2.steam_id = rp.steam_id AND p2.match_id = rp.match_id WHERE rp.match_id = pt.match_id AND p2.team = pt.team)), 0) AS v FROM pt LEFT JOIN pst ON pst.steam_id = pt.steam_id LEFT JOIN enr ON enr.steam_id = pt.steam_id GROUP BY mid, grp ORDER BY mid, grp) WHERE mid = :match_id",
@@ -2213,10 +2214,10 @@ var builtinSeed = []struct {
 		name: "career_trade_involvement_per_round", expr: `SELECT :steam_id AS subject_key, '' AS dim, 1.0 * ((SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_trade_kills')) + (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_traded_deaths'))) / NULLIF((SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_rounds')), 0) AS value WHERE EXISTS (SELECT 1 FROM metric('match_rounds'))`,
 		scope: "profile", format: "float2", shortName: "",
 		interpretation: "corpus: (trade kills + traded deaths) over 72 rounds per player; trade kills and traded deaths follow the seed's per-player index",
-		rows:           8, wantValues: []float64{1.0 / 12, 1.0 / 6, 1.0 / 4, 1.0 / 3, 5.0 / 12, 1.0 / 2, 7.0 / 24, 1.0 / 3},
+		rows:           8, wantValues: []float64{1.0 / 24, 1.0 / 3, 1.0 / 8, 5.0 / 12, 11.0 / 24, 1.0 / 4, 1.0 / 4, 0},
 	},
 	{
-		name: "career_trade_kill_share", expr: `SELECT :steam_id AS subject_key, '' AS dim, 1.0 * (SELECT COUNT(*) FROM (SELECT DISTINCT kt.match_id, kt.tick, kt.a_steam, kt.b_steam FROM kill_tags kt JOIN matches AS m ON m.id = kt.match_id AND m.status = 'ready' WHERE kt.kind = 'trade' AND kt.a_steam = :steam_id)) / NULLIF((SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_kills')), 0) AS value WHERE EXISTS (SELECT 1 FROM metric('match_kills'))`,
+		name: "career_trade_kill_share", expr: `SELECT :steam_id AS subject_key, '' AS dim, 1.0 * (SELECT COUNT(*) FROM (SELECT DISTINCT kt.match_id, kt.tick, kt.a_steam, kt.b_steam FROM trade_kill_tags kt JOIN matches AS m ON m.id = kt.match_id AND m.status = 'ready' WHERE kt.a_steam = :steam_id)) / NULLIF((SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_kills')), 0) AS value WHERE EXISTS (SELECT 1 FROM metric('match_kills'))`,
 		scope: "profile", format: "percent", shortName: "",
 		interpretation: "corpus: DISTINCT trade-tagged kills over kills per player, addressed per player — the numerator counts each trade kill once however many deaths it answered (kill_tags kind=trade, distinct match/tick/a/b), so it can never top the kill denominator",
 		rows:           8, wantValues: []float64{0, 1.0 / 2, 0, 1.0 / 2, 1.0 / 4, 0, 1.0 / 2, 0},

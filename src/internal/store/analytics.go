@@ -34,7 +34,11 @@ import (
 //
 // RuleVersion is bumped only when an analysis RULE's output changes
 // (a threshold save bumps it too, through SetConfig; so does an
-// equipment-price change): 4 → 5 when the flash → blind pairing became ONE
+// equipment-price change): 5 → 6 when the trade kills stopped being a
+// player_stats column (player_stats.trade_kills, an analysis output in an
+// ingest table) and became the trade_kill_tags rows (TradeOpps — one producer
+// per kill table); the stored values are the same, but the rule now
+// writes a different table, so matches analyzed under v5 are behind. 4 → 5 when the flash → blind pairing became ONE
 // stored fact (utility_flash_blinds, analytics.FlashPairs) that utility_events
 // flash_ms/affected and the flash metrics both read; matches analyzed under v4
 // have no such rows, so they are behind. 3 → 4 on the kill-credit rule: the kill /
@@ -60,7 +64,7 @@ import (
 var DefaultConfig = models.AnalysisConfig{
 	TradeWindowS:     models.DefaultTradeWindowS,
 	TradeOppDistance: models.DefaultTradeOppDistance,
-	RuleVersion:      5,
+	RuleVersion:      6,
 }
 
 // Per-table column lists (G1): each const is the row WITHOUT the
@@ -78,6 +82,10 @@ const (
 	playerRoundCols = `round, steam_id, name, traded, kast, money_start, equip, spent, rule_version, side`
 
 	killTagCols = `seq, tick, round, kind, a_steam, a_name, b_steam, b_name, distance, won_by`
+
+	// tradeKillTagCols: the trade_kill_tags row without match_id and kind (every
+	// row is a trade). The GetKillTags union projects it as kind 'trade'.
+	tradeKillTagCols = `seq, tick, round, a_steam, a_name, b_steam, b_name, distance, won_by`
 
 	// killCreditCols: the kill_credit row without match_id (seq = events.seq).
 	killCreditCols = `seq, counts_as_kill, team_kill, counts_as_death, is_leaver_self_kill, assist_kind`
@@ -341,46 +349,6 @@ func (s *Store) ReplaceUtility(matchID int64, rows []models.UtilityEvent) error 
 		})
 }
 
-// ReplaceTradeKills rewrites one match's player_stats.trade_kills from the
-// trade-kill rule of analytics.tradeOppCounts (tradeopps.go), the ONE
-// definition of a trade kill. It is the only writer of the column. Every
-// player row resets to 0 first so a recompute under a smaller window leaves
-// no stale counts; steam IDs without a player_stats row are ignored. Every
-// consumer of the column (scoreboard Trade, career trades, profile trade
-// rate, the trade_rate and trade_rate_deaths builtin metrics) follows
-// analysis_config.TradeWindowS and TradeOppDistance.
-func (s *Store) ReplaceTradeKills(matchID int64, counts map[string]int) error {
-	const op = "couldn't save the trade kills"
-	tx, err := s.db.Begin()
-	if err != nil {
-		return fmt.Errorf("%s: %w", op, err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.Exec(`UPDATE player_stats SET trade_kills = 0 WHERE match_id = ?`, matchID); err != nil {
-		return fmt.Errorf("%s: %w", op, err)
-	}
-	stmt, err := tx.Prepare(`UPDATE player_stats SET trade_kills = ? WHERE match_id = ? AND steam_id = ?`)
-	if err != nil {
-		return fmt.Errorf("%s: %w", op, err)
-	}
-	defer func() { _ = stmt.Close() }()
-	for sid, n := range counts {
-		if n <= 0 {
-			continue
-		}
-		if _, err := stmt.Exec(n, matchID, scrub(sid)); err != nil {
-			return fmt.Errorf("%s: %w", op, err)
-		}
-	}
-	if err := markTableWriteBehind(tx, matchID, "player_stats"); err != nil {
-		return fmt.Errorf("%s: %w", op, err)
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("%s: %w", op, err)
-	}
-	return nil
-}
-
 // TradeCounts is one player's match_trade_opps row (schema.sql documents
 // each count): opportunities, attempts, traded deaths and the deaths with a
 // teammate alive. Forced is the PROVENANCE subset of Opps: the opportunities
@@ -396,34 +364,39 @@ type TradeCounts struct {
 	Forced     int
 }
 
-// ReplaceTradeOpps swaps a match's match_trade_opps rows, and beside them
-// the match's match_trade_forced_opps rows (the forced subset of opps —
-// see TradeCounts.Forced), each table in its own transaction (canonical
-// replaceMatchRows — delete-then-insert, so a recompute under a smaller
-// distance leaves no stale count). Rows are SPARSE: a steam ID whose
+// ReplaceTradeOpps swaps a match's match_trade_opps rows, beside them the
+// match's match_trade_forced_opps rows (the forced subset of opps — see
+// TradeCounts.Forced), and the match's trade_kill_tags rows (the trade kill
+// rows of the same pass, trades — sorted by the caller), ALL in ONE
+// transaction: delete-then-insert per table, so a recompute under a smaller
+// distance leaves no stale count and no table can disagree with the others.
+// Rows are SPARSE: a steam ID whose
 // counts are all ≤ 0 writes no row (reads treat absence as 0 — the same
 // rule as a missing player_stats row), and a match with nothing to count
 // ends up with no rows at all; the forced table is sparser still (only a
 // forced opportunity writes a row).
 //
-// CONTRACT: the counts arrive pre-derived from analytics.Compute — the
-// ONE writer, which applies cfg.TradeOppDistance, the trade window and
-// the forced-opportunity rule at analyze time (see AGENTS.md "Analysis-rule
-// derived values": every rules-derived value is stored at analyze time;
-// read-time thresholding is forbidden). This writer applies no rule of its
-// own; both tables derive from the SAME map, so one run cannot disagree
-// with itself. Like the neighboring Replace* functions, each table's
-// transaction commits INDEPENDENTLY: a failed pass may have already
-// committed a table — no cross-table rollback is attempted; the pass never
-// stamps (compute.go's RULE STAMP note), so the match stays behind and the
-// next run rewrites every table.
+// CONTRACT: the counts and trades arrive pre-derived from analytics.Compute
+// — the ONE writer (tradeOppCounts), which applies cfg.TradeOppDistance, the
+// trade window and the forced-opportunity rule at analyze time (see AGENTS.md
+// "Analysis-rule derived values": every rules-derived value is stored at
+// analyze time; read-time thresholding is forbidden). This writer applies no
+// rule of its own; all three tables derive from the SAME pass, so one run
+// cannot disagree with itself. The single transaction means a failed pass
+// commits none of them; the pass never stamps (compute.go's RULE STAMP
+// note), so the match stays behind and the next run rewrites them.
 //
 // The forced count lives in its own TABLE on purpose: a new column on
 // match_trade_opps would not reach an existing database (the baseline
 // schema only CREATEs — pre-release policy: wipe + re-import), while a new
 // table reaches every database through CREATE IF NOT EXISTS.
-func (s *Store) ReplaceTradeOpps(matchID int64, counts map[string]TradeCounts) error {
+func (s *Store) ReplaceTradeOpps(matchID int64, counts map[string]TradeCounts, trades []models.KillTag) error {
 	const op = "couldn't save the trade opportunities"
+	tx, err := s.db.Begin()
+	if err != nil {
+		return fmt.Errorf("%s: %w", op, err)
+	}
+	defer func() { _ = tx.Rollback() }()
 	keys := make([]string, 0, len(counts))
 	for sid, c := range counts {
 		if c.Opps > 0 || c.Attempts > 0 || c.Traded > 0 || c.MateDeaths > 0 {
@@ -431,7 +404,7 @@ func (s *Store) ReplaceTradeOpps(matchID int64, counts map[string]TradeCounts) e
 		}
 	}
 	sort.Strings(keys) // deterministic insert order (row errors name no index, but reproducibility is free)
-	if err := s.replaceMatchRows(op, "match_trade_opps", "match_id, "+matchTradeOppsCols, matchID, len(keys),
+	if err := replaceMatchRowsIn(tx, op, "match_trade_opps", "match_id, "+matchTradeOppsCols, matchID, len(keys),
 		func(stmt *sql.Stmt, i int) error {
 			sid := keys[i]
 			c := counts[sid]
@@ -449,14 +422,40 @@ func (s *Store) ReplaceTradeOpps(matchID int64, counts map[string]TradeCounts) e
 		}
 	}
 	sort.Strings(forcedKeys)
-	return s.replaceMatchRows(op, "match_trade_forced_opps", "match_id, "+matchTradeForcedOppsCols, matchID, len(forcedKeys),
+	if err := replaceMatchRowsIn(tx, op, "match_trade_forced_opps", "match_id, "+matchTradeForcedOppsCols, matchID, len(forcedKeys),
 		func(stmt *sql.Stmt, i int) error {
 			sid := forcedKeys[i]
 			if _, err := stmt.Exec(matchID, scrub(sid), counts[sid].Forced); err != nil {
 				return fmt.Errorf("%s: %w", op, err)
 			}
 			return nil
-		})
+		}); err != nil {
+		return err
+	}
+	if err := replaceMatchRowsIn(tx, op, "trade_kill_tags", "match_id, "+tradeKillTagCols, matchID, len(trades),
+		func(stmt *sql.Stmt, i int) error {
+			r := trades[i]
+			if _, err := stmt.Exec(
+				matchID, i, r.Tick, r.Round, scrub(r.ASteam), scrub(r.AName),
+				scrub(r.BSteam), scrub(r.BName), r.Distance, scrub(r.WonBy),
+			); err != nil {
+				return fmt.Errorf("%s: %w", op, err)
+			}
+			return nil
+		}); err != nil {
+		return err
+	}
+	players, err := playerIDsOf(tx, []int64{matchID})
+	if err != nil {
+		return fmt.Errorf("%s: %w", op, err)
+	}
+	if err := markMatchWritesBehind(tx, matchID, []string{"match_trade_opps", "match_trade_forced_opps", "trade_kill_tags"}, players); err != nil {
+		return fmt.Errorf("%s: %w", op, err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("%s: %w", op, err)
+	}
+	return nil
 }
 
 // ReplaceRoundSideClasses swaps a match's round_side_classes rows in one
@@ -537,24 +536,42 @@ func (s *Store) GetKillTags(matchID int64, kind string) ([]models.KillTag, error
 	// The pinned killTagCols list, qualified for the joins (the const itself
 	// stays the one column-list spelling; "match_id", "tick", "kind" and
 	// "seq" exist on every joined table).
+	// The kill tags are two tables with ONE producer each: kill_tags (KillTags'
+	// opening / traded / untraded rows) and trade_kill_tags (TradeOpps' trade
+	// rows, read here as kind 'trade'). The union is ordered as the one pass
+	// always ordered them: round, tick, kind rank (opening, trade, traded,
+	// untraded), then each table's own seq (its insert order).
 	cols := "k." + strings.ReplaceAll(killTagCols, ", ", ", k.")
+	var branches []string
+	var args []any
+	k := scrub(kind)
+	if k == "" || k != "trade" {
+		b := `SELECT match_id, ` + killTagCols + ` FROM kill_tags WHERE match_id = ?`
+		args = append(args, matchID)
+		if k != "" {
+			b += ` AND kind = ?`
+			args = append(args, k)
+		}
+		branches = append(branches, b)
+	}
+	if k == "" || k == "trade" {
+		branches = append(branches, `SELECT match_id, seq, tick, round, 'trade' AS kind, a_steam, a_name, b_steam, b_name, distance, won_by FROM trade_kill_tags WHERE match_id = ?`)
+		args = append(args, matchID)
+	}
 	q := `SELECT ` + cols + `,
 		COALESCE(MAX(az.zone), '') AS killer_zone,
 		COALESCE(MAX(vz.zone), '') AS victim_zone
-		FROM kill_tags k
+		FROM (` + strings.Join(branches, ` UNION ALL `) + `) k
 		LEFT JOIN events e ON e.match_id = k.match_id AND e.tick = k.tick
 			AND e.attacker = k.a_steam AND e.victim = k.b_steam AND e.kind = 'kill'
 		LEFT JOIN event_zones az ON az.match_id = e.match_id AND az.src = 'event'
 			AND az.seq = e.seq AND az.role = 'attacker'
 		LEFT JOIN event_zones vz ON vz.match_id = e.match_id AND vz.src = 'event'
 			AND vz.seq = e.seq AND vz.role = 'victim'
-		WHERE k.match_id = ?`
-	args := []any{matchID}
-	if k := scrub(kind); k != "" {
-		q += ` AND k.kind = ?`
-		args = append(args, k)
-	}
-	q += ` GROUP BY k.seq ORDER BY k.seq ASC`
+		GROUP BY k.kind, k.seq
+		ORDER BY k.round ASC, k.tick ASC,
+			CASE k.kind WHEN 'opening' THEN 0 WHEN 'trade' THEN 1 WHEN 'traded' THEN 2 WHEN 'untraded' THEN 3 ELSE 0 END ASC,
+			k.seq ASC`
 	rows, err := s.db.Query(q, args...)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the kill tags: %w", err)
