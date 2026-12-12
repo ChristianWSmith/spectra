@@ -184,13 +184,12 @@ The built-in list grows with each release, so this chapter does not count it.`,
 
 **Shared pieces.** Place one of these where its name is. Each brings a named piece of SQL, such as a common table, a join or a list, and it is usually used inside a \`WITH\` list. The clearest way to use one is to copy a built-in metric that uses it.
 
-- \`{{KILLS_CTE}}\`, \`{{KILLS_EK}}\`, \`{{KILLS_AK}}\`, \`{{KILLS_EKR}}\`, \`{{KILLS_ROUND}}\`: the counted kills, the one kill rule every kill metric shares. The variants give the counted entry kills, the counted assists, the entry kills per round, and the round-grain kills.
+- \`{{KILLS_CTE}}\`, \`{{KILLS_EK}}\`, \`{{KILLS_AK}}\`, \`{{KILLS_EKR}}\`, \`{{KILLS_ROUND}}\`: the counted kills, the one kill rule every kill metric shares, read from the stored kill_credit flags (analytics.KillCredit). The variants give the counted entry kills, the counted assists, the entry kills per round, and the round-grain kills.
 - \`{{DAMAGE_CTE}}\`, \`{{DAMAGE_ROUND_CTE}}\`: the counted damage, and the same rule restricted to a round.
 - \`{{BLIND_CTE}}\`: the blind-event rows of a match, one for each flash detonation, with its attacker and victim and their sides.
 - \`{{UTILITY_WEAPONS}}\`: the utility weapons (grenades and fire), as the list an \`IN\` test reads.
 - \`{{CLUTCH_CTE}}\`: the clutch situations.
 - \`{{ALIVE_CTE}}\`: the alive-count substrate the clutches are built on, for any count of players alive per side. It is a \`WITH\` list of four CTEs, one row per kill tick of the match: \`kt\` (\`match_id\`, \`round\`, \`tick\`: the kill ticks), \`sd\` (\`side\`: the two sides), \`alv\` (\`match_id\`, \`round\`, \`tick\`, \`side\`, \`steam_id\`: the players alive at each kill tick, from the roster \`round_player_sides\`, less those killed by then or disconnected) and \`cnt\` (\`match_id\`, \`round\`, \`tick\`, \`side\`, \`n\`: the players alive on each side at each kill tick). Your statement reads \`cnt\` (or \`alv\`) after it. For example, to count the kill ticks where one side has two players alive and the other has three or more, per side and round: \`{{ALIVE_CTE}} SELECT a.side AS subject_key, CAST(a.round AS TEXT) AS dim, COUNT(*) AS value FROM cnt a JOIN cnt b ON b.match_id = a.match_id AND b.round = a.round AND b.tick = a.tick AND b.side <> a.side WHERE a.match_id = :match_id AND a.n = 2 AND b.n >= 3 GROUP BY a.side, a.round\`.
-- \`{{DISCONNECT_JOIN}}\`: the join that marks players who disconnected.
 - \`{{CAREER_HEAD}}\`: the opening of a career statement, its \`subject_key\` and \`dim\` columns.
 - \`{{PLAYER_STATS_COLS}}\`, \`{{PLAYER_STATS_HUMANS}}\`, \`{{PLAYER_FOLD_JOIN}}\`, \`{{PLAYER_ROUND_COLS}}\`, \`{{PLAYER_ROUND_FOLD_JOIN}}\`, \`{{PLAYER_ROUND_ROSTER_JOIN}}\`: the per-player building blocks: the match's player rows with bots left out, and the joins that attach a round to its player's roster row.
 - \`{{ROLLUP_OPEN}}\`, \`{{ROLLUP_MATCH_OPEN}}\`, \`{{ROLLUP_CLOSE}}\`: the open and close of a per-match rollup.
@@ -212,7 +211,6 @@ The built-in list grows with each release, so this chapter does not count it.`,
 | \`{{ROLLUP_HUMAN_CLOSE:col}}\` | the close of a per-match rollup, with the humans-only guard on \`col\` |
 | \`{{MATCH_ROUNDS:alias}}\` | the number of rounds in the match named \`alias\` |
 | \`{{LIVE_EVENT:alias:kind}}\` | an event of one kind that is not after the match |
-| \`{{FAKE_KILL}}\` | a leaver's disconnect self-kill is a death, not a suicide |
 | \`{{TEAM_FREE}}\`, \`{{TEAM_FREE:alias}}\` | the rule that a kill is not a team kill; with \`alias\`, for a row whose sides are \`alias.a_side\` (the attacker's) and \`alias.v_side\` (the victim's) |
 | \`{{NOT_SAME_SIDE:a:b}}\` | the two side-joined rows \`a\` and \`b\` are not a team pair (their sides are not both known and equal) |
 | \`{{TEAM_CLASS_WIN:CLASS}}\` | the whole team statement of a team's round win rate in the rounds it bought \`CLASS\` (\`force\`, \`pistol\`, \`eco\`, \`full\` or \`hero\`) |

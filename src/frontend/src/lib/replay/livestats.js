@@ -108,7 +108,7 @@ function foldEvent(e, et, byNumber, sideAt, acc, dc) {
     // credits the victim's own kill.
     if (atk && atk !== vic && !sameSide(side(atk, et, sideAt), vt)) bump(kills, atk);
     // A leaver's disconnect self-kill gives no assist credit (owner ruling
-    // 2026-11-28) — the same FAKE_KILL row the stored assist metrics exclude.
+    // 2026-11-28) — the same leaver self-kill the stored assist metrics exclude (kill_credit).
     const leaverSelfKill = isDisconnectSelfKill(e, dc);
     if (asr && asr !== vic && !sameSide(vt, side(asr, et, sideAt)) && !e.assistedFlash && !leaverSelfKill) {
       bump(assists, asr);

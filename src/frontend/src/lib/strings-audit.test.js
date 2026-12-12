@@ -130,6 +130,11 @@ const PENDING_DENYLIST = {};
 const DENYLIST_EXEMPT = {
   'frontend/src/lib/builtins/match/panelhelpers.js': [
     {
+      text: '(SELECT COUNT(*) FROM events e JOIN kill_credit kc ON kc.match_id = e.match_id AND kc.seq = e.seq WHERE e.match_id = r.match_id AND e.round = r.number AND kc.counts_as_kill = 1), ',
+      kind: 'sql-code',
+      why: 'the Rounds tab’s rounds read (SQL_ROUNDS): the per-round kill count, the counted kills of the stored kill_credit rows (read-only SQL, scoped to the round by r.number)',
+    },
+    {
       text: 'SELECT side, equip_value FROM round_economy ',
       kind: 'sql-code',
       why: 'the Rounds tab’s round economy component query (read-only SQL, scoped to the round by :match_id and :round)',
