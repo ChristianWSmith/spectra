@@ -1,7 +1,7 @@
 <script>
   import { Slot } from 'spectra/helpers';
   import { ProfileLink } from 'spectra/helpers';
-  import { markBestFn, teamBlocks, TeamBlock, reportSlot, nullableRatio, nullableSum, diffTone, toggleSortStack, metricTitle, PENDING_READ } from 'spectra/helpers';
+  import { markBestFn, teamBlocks, TeamBlock, reportSlot, diffTone, toggleSortStack, metricTitle, PENDING_READ } from 'spectra/helpers';
   import { SortTh } from 'spectra/helpers';
   import { openRow, CONTROL_SELECTOR, whileCurrent, progressive, S, fmtMetric, fmtInt } from 'spectra/helpers';
   import { metricCatalog, metricHeader } from 'spectra/helpers';
@@ -53,28 +53,29 @@
   const LOWER_IS_BETTER = new Set(['match_deaths', 'match_entry_deaths']);
   // The team is the group header of each block, so it has no column.
   // The per-side reads (CR-021): the dim is the player's round side ('ct' or 't'), one row per player and side.
-  const SIDE_METRICS = ['match_side_kills', 'match_side_deaths', 'match_side_assists', 'match_side_dmg', 'match_side_kast', 'match_side_rounds', 'match_side_plus_minus'];
-  // A column's per-side value, from the stored side inputs g(name) of one player. A ratio is over the
-  // player's rounds on that side; K/D and KDA divide by at least one death, as the match metrics do.
-  // A column with no entry has no per-side value, so under CT or T its cells are dashes.
+  // The ratio columns (ADR, KAST%, K/D, KDA) are stored side metrics (match_side_adr, match_side_kast_pct,
+  // match_side_kd, match_side_kda): the view reads them and computes nothing.
+  const SIDE_METRICS = ['match_side_kills', 'match_side_deaths', 'match_side_assists', 'match_side_dmg', 'match_side_rounds', 'match_side_plus_minus', 'match_side_adr', 'match_side_kast_pct', 'match_side_kd', 'match_side_kda'];
+  // A column's per-side value, from the stored side reads g(name) of one player. A column with no entry
+  // has no per-side value, so under CT or T its cells are dashes.
   const SIDE_VALUE = {
     match_kills: (g) => g('match_side_kills'),
     match_deaths: (g) => g('match_side_deaths'),
     match_assists: (g) => g('match_side_assists'),
     match_total_damage: (g) => g('match_side_dmg'),
     match_plus_minus: (g) => g('match_side_plus_minus'),
-    match_adr: (g) => nullableRatio(g('match_side_dmg'), g('match_side_rounds')),
-    match_kast: (g) => nullableRatio(g('match_side_kast'), g('match_side_rounds')),
-    match_kd: (g) => perDeath(g('match_side_kills'), g('match_side_deaths')),
-    match_kda: (g) => perDeath(nullableSum(g('match_side_kills'), g('match_side_assists')), g('match_side_deaths')),
+    match_adr: (g) => g('match_side_adr'),
+    match_kast: (g) => g('match_side_kast_pct'),
+    match_kd: (g) => g('match_side_kd'),
+    match_kda: (g) => g('match_side_kda'),
   };
+  // The stored read each ratio column's state comes from.
   const SIDE_INPUTS = {
-    match_adr: ['match_side_dmg', 'match_side_rounds'],
-    match_kast: ['match_side_kast', 'match_side_rounds'],
-    match_kd: ['match_side_kills', 'match_side_deaths'],
-    match_kda: ['match_side_kills', 'match_side_assists', 'match_side_deaths'],
+    match_adr: ['match_side_adr'],
+    match_kast: ['match_side_kast_pct'],
+    match_kd: ['match_side_kd'],
+    match_kda: ['match_side_kda'],
   };
-  const perDeath = (n, d) => (n == null || d == null ? null : n / Math.max(d, 1));
 
   // The reads, each its own slot: the roster, the team names, the stored team scores, one unit per column and one
   // unit per side metric. The table draws at once; each cell, header and score fills in as its read arrives.

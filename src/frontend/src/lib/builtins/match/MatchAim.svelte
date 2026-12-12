@@ -1,7 +1,7 @@
 <script>
   import { PendingDot, Slot } from 'spectra/helpers';
   import { ProfileLink, TeamBlock } from 'spectra/helpers';
-  import { markBestFn, bestDimMarks, isBestDim, dimNumber, sumDims, weightedRate, metricTitle, teamBlocks, sortedRoster, PENDING_PRES } from 'spectra/helpers';
+  import { markBestFn, bestDimMarks, isBestDim, dimNumber, metricTitle, teamBlocks, sortedRoster } from 'spectra/helpers';
   import { whileCurrent, progressive, S, fmtMetric, isSteam, isKnife, groupWeapons, weaponTypeLabel, isWorldWeapon } from 'spectra/helpers';
   import { matchReads, teamClass, unitAsReady, readDimUnitAsReady, PENDING_UNIT, dimPres, cellValue, matchPres, MetricTd } from 'spectra/helpers';
   import { WeaponCell, liveIconManifest } from 'spectra/helpers';
@@ -43,18 +43,19 @@
   // The weapon columns (the merged Weapons tab, CR3-070): the per-weapon hit and damage columns, each a
   // match-scope metric partitioned by weapon (the dim), then the per-weapon time columns. A time column's
   // summary is the player's existing match-scope metric of the same measure (summary), read from the main
-  // table. The count and rate columns' summary is derived from the per-weapon values (summaryValue).
+  // table. A count or rate column's summary cell reads its player-level total (total): a stored metric
+  // summing the same per-weapon rows the table shows, so the cell is the sum of the rows above it.
   const WEAPON_COLUMNS = [
-    { metric: 'match_weapon_damage', label: S.combat.thWeaponDamage, short: S.combat.thWeaponDamage, format: 'int', mark: 'higher' },
+    { metric: 'match_weapon_damage', total: 'match_weapon_total_damage', label: S.combat.thWeaponDamage, short: S.combat.thWeaponDamage, format: 'int', mark: 'higher' },
     // The per-weapon damage per round (dim = weapon). Its summary cell is blank: the stored value is per weapon, and
     // no player total of it is stored, so the cell is not summed from the weapon rows.
     { metric: 'match_weapon_dpr', label: S.combat.thWeaponDpr, short: S.combat.thWeaponDpr, format: 'float1', mark: 'higher', noSummary: true },
-    { metric: 'match_weapon_kills', label: S.combat.thWeaponKills, short: S.combat.thWeaponKills, format: 'int', mark: 'higher' },
-    { metric: 'match_weapon_headshots', label: S.combat.thWeaponHeadshots, short: S.combat.thWeaponHeadshots, format: 'int', mark: 'higher' },
-    { metric: 'match_weapon_hs_pct', label: S.combat.thWeaponHsPct, short: S.combat.thWeaponHsPct, format: 'percent', mark: 'higher', rate: true },
-    { metric: 'match_weapon_shots', label: S.combat.thWeaponShots, short: S.combat.thWeaponShots, format: 'int', mark: 'higher' },
-    { metric: 'match_weapon_hits', label: S.combat.thWeaponHits, short: S.combat.thWeaponHits, format: 'int', mark: 'higher' },
-    { metric: 'match_weapon_accuracy', label: S.combat.thWeaponAccuracy, short: S.combat.thWeaponAccuracy, format: 'percent', mark: 'higher', rate: true },
+    { metric: 'match_weapon_kills', total: 'match_weapon_total_kills', label: S.combat.thWeaponKills, short: S.combat.thWeaponKills, format: 'int', mark: 'higher' },
+    { metric: 'match_weapon_headshots', total: 'match_weapon_total_headshots', label: S.combat.thWeaponHeadshots, short: S.combat.thWeaponHeadshots, format: 'int', mark: 'higher' },
+    { metric: 'match_weapon_hs_pct', total: 'match_weapon_total_hs_pct', label: S.combat.thWeaponHsPct, short: S.combat.thWeaponHsPct, format: 'percent', mark: 'higher', rate: true },
+    { metric: 'match_weapon_shots', total: 'match_weapon_total_shots', label: S.combat.thWeaponShots, short: S.combat.thWeaponShots, format: 'int', mark: 'higher' },
+    { metric: 'match_weapon_hits', total: 'match_weapon_total_hits', label: S.combat.thWeaponHits, short: S.combat.thWeaponHits, format: 'int', mark: 'higher' },
+    { metric: 'match_weapon_accuracy', total: 'match_weapon_total_accuracy', label: S.combat.thWeaponAccuracy, short: S.combat.thWeaponAccuracy, format: 'percent', mark: 'higher', rate: true },
     // T36: the head accuracy column sits just after accuracy. T37: its weapon rows are the per-weapon head accuracy
     // (match_weapon_head_accuracy, the shot-level rule); its summary cell is the player's match head accuracy.
     { metric: 'match_weapon_head_accuracy', summary: 'match_aim_head_accuracy', label: S.match.aimHeadAccuracy, short: S.match.aimHeadAccuracy, format: 'percent', mark: 'higher' },
@@ -63,20 +64,11 @@
   ];
   // Every weapon column has a by-weapon read (the dim is the weapon); the summary cell reads its `summary` metric when set.
   const DIM_COLUMNS = WEAPON_COLUMNS;
-  // The count columns sum to the player's summary; the rate columns are the ratio of the totals they are built from.
-  const COUNT_METRICS = new Set(['match_weapon_kills', 'match_weapon_headshots', 'match_weapon_damage', 'match_weapon_shots', 'match_weapon_hits']);
-  const RATE_PARTS = {
-    // headshot kills over kills, over the weapons with kills (a missing headshot row is no headshot).
-    match_weapon_hs_pct: { den: 'match_weapon_kills', num: 'match_weapon_headshots', gate: 'match_weapon_kills' },
-    // shots with at least one counted hit (a multi-pellet shot counts once) over shots, over the weapons with shots
-    // (a missing hit row is no hit).
-    match_weapon_accuracy: { den: 'match_weapon_shots', num: 'match_weapon_hits', gate: 'match_weapon_shots' },
-  };
   // The reads, each its own slot: the roster and the team names, one unit per match metric and one per weapon
   // column. A unit still in flight is PENDING_UNIT: its cells draw the pending marker until it arrives.
   const teamReads = matchReads(() => spectra);
   const roster = $derived(teamReads.roster);
-  const SCALAR_NAMES = [...new Set([...COLUMNS.map((c) => c.metric), ...WEAPON_COLUMNS.map((c) => c.summary).filter(Boolean)])];
+  const SCALAR_NAMES = [...new Set([...COLUMNS.map((c) => c.metric), ...WEAPON_COLUMNS.flatMap((c) => [c.summary, c.total]).filter(Boolean)])];
   let byMetric = $state(new Map(SCALAR_NAMES.map((n) => [n, PENDING_UNIT])));
   let byWeapon = $state(new Map(DIM_COLUMNS.map((c) => [c.metric, PENDING_UNIT])));
   // The open player's weapon rows (rowexpand.js — ONE at a time: opening a
@@ -191,26 +183,9 @@
       return v !== null && v !== 0;
     });
 
-  // The summary value of a count or rate column: the sum of the player's per-weapon values that are present,
-  // or the ratio of the totals a rate is built from, over the weapons its formula covers. Null when none.
-  function summaryValue(p, metric) {
-    if (COUNT_METRICS.has(metric)) {
-      if (data.byWeapon.get(metric).state !== 'fresh') return null;
-      return sumDims(p.weapons.map((w) => dimVal(metric, p.steam, w)));
-    }
-    const part = RATE_PARTS[metric];
-    if (!part) return null;
-    if ([part.den, part.num].some((m) => data.byWeapon.get(m).state !== 'fresh')) return null;
-    return weightedRate(p.weapons.map((w) => ({ den: dimVal(part.gate, p.steam, w), num: dimVal(part.num, p.steam, w) })));
-  }
-  // A summary cell's presentation: the total or rate, a time column's match-scope value, or the state.
+  // A summary cell's presentation: the player's stored total or match-scope value, or its state.
   function summaryPres(p, c) {
-    if (c.summary) return matchPres(data.byMetric.get(c.summary), p.steam);
-    const u = data.byWeapon.get(c.metric);
-    if (u.pending) return PENDING_PRES;
-    const v = summaryValue(p, c.metric);
-    if (v !== null) return { kind: 'value', value: v };
-    return u.state === 'failed' ? { kind: 'failed', title: '' } : { kind: 'nodata' };
+    return matchPres(data.byMetric.get(c.summary ?? c.total), p.steam);
   }
 
 
@@ -264,7 +239,7 @@
                     {#if c.noSummary}
                       <td class="num"></td>
                     {:else}
-                      {@const u = c.summary ? data.byMetric.get(c.summary) : data.byWeapon.get(c.metric)}
+                      {@const u = c.summary || c.total ? data.byMetric.get(c.summary ?? c.total) : data.byWeapon.get(c.metric)}
                       {@const best = c.summary ? isBest(c.summary, p.steam) : false}
                       {@const total = c.summary ? '' : c.rate ? S.combat.weaponTotalRateTitle : S.combat.weaponTotalTitle}
                       <MetricTd
