@@ -442,13 +442,19 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   whose `touched` holds an analysis table goes behind for its next read
   (`metricValueFreshCond`'s rule axis).
 - **Nothing computes ahead (the read gate).** For METRIC VALUES there is
-  no sweep, no scheduler and no metric progress event (`metriccompute.go`:
-  "The sweep, its scheduler and its progress events are gone"). A value is
-  computed when a read asks for it: the read gate
-  (`internal/metrics/read_gate.go`, installed by `main.go`) computes
+  no sweep and no scheduler (`metriccompute.go`: "The sweep and its
+  scheduler are gone"). A value is computed when a read asks for it: the read
+  gate (`internal/metrics/read_gate.go`, installed by `main.go`) computes
   exactly the units that read is missing or behind, single-flighted per
   unit, upstream `metric('…')` units first, stores them through `RunRaw`
-  and then serves the fresh rows. A write only marks values behind —
+  and then serves the fresh rows. While it computes, the gate reports unit
+  progress through its `ProgressSink` (units settled over units planned per
+  metric; no fraction within a unit), and `metricprogress.go` emits it as
+  `spectra:metric-progress` (throttled to 100 ms per metric; stage changes and
+  the closing report are never held). Each read that reported closes with
+  `spectra:metric-done {metricIds}`: the frontend flushes its read cache and
+  clears only those metrics' entries. A read that finds everything fresh
+  reports nothing and emits no done. A write only marks values behind —
   import analyze (`SaveExtracted` → `markMatchWritesBehind`), a rules
   save (`SetConfig` → `bumpRuleAffectedMetrics`) and a plugin operation
   (`ReplacePluginMetrics` / `DeletePluginMetrics`) mark and stop there;
@@ -768,7 +774,7 @@ Canonical homes (extend these, don't fork them):
 | Source editor | `frontend/src/lib/components/SourceEditor.svelte` (the one source box: Monaco, or a textarea fallback when it cannot load) over `frontend/src/lib/editor/monaco.js` (the lazy loader, the Go-template language, the completion adapter). Completion lists are pure: `editor/sqlCompletions.js`, `editor/templateCompletions.js`, `editor/helperCatalog.js` (the component helpers, checked against the frame by `componentHelperCatalog.test.js`), with their data in `editor/completionSources.js`. |
 | Builtin helper names | `frontend/src/lib/helperdefs.js` holds the helper definitions (the canonical function of each name, re-using fmt.js, rounds.js, sideparity.js, teams.js, econ.js, nav.js); `builtinhelpers.js` is the surface (`spectra/helpers`) that re-exports them with the shared components. A built-in or a user component imports the names it needs from `spectra/helpers` and nothing else |
 | Listbox keyboard navigation | `frontend/src/lib/listnav.js` — THE arrow, wrap-around and Enter handling of an option list (`stepActive`, `onListKey`) and its scroll-into-view (`scrollActive`). Pickers and suggestion lists use it; never re-write the arrow handling inline |
-| Metric progress and reload wiring | `frontend/src/lib/metricslive.svelte.js` `liveMetrics()` — THE one place a panel subscribes to the metric-progress feed and the metric-done event (the listeners are registered in `lib/services.js`; no Go code emits those two events today — see **Nothing computes ahead**); components reach it through the `spectra` prop or the BUILTIN_HELPERS entry. Never re-add the subscribe pair inline |
+| Metric progress and reload wiring | `frontend/src/lib/metricslive.svelte.js` `liveMetrics()` — THE one place a panel subscribes to the metric-progress feed and the metric-done event (the listeners are registered in `lib/services.js`; the Go emitter is `src/metricprogress.go`, fed by the read gate — see **Nothing computes ahead**); components reach it through the `spectra` prop or the BUILTIN_HELPERS entry. Never re-add the subscribe pair inline |
 | Progress presentation | `PRODUCT.md` `### Defaults` — THE statement (Progress presentation); never restate it in this file |
 | Loading / pre-fetch preference ladder | `PRODUCT.md` `### Defaults` — THE statement; route loading/prefetch preference questions there, never restate the ladder in this file |
 | Library-wide index coverage | `internal/store/schema.sql` — the one baseline index block; new library-wide (`steam_id`/`kind`-leading, pending-job) indexes go in the Tier-1 block with their rationale comment, never beside their table alone |
