@@ -6,6 +6,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/ChristianWSmith/spectra/internal/analytics"
 	"github.com/ChristianWSmith/spectra/internal/mappack"
@@ -62,6 +63,11 @@ type HeatmapEventRow struct {
 	Map     string `json:"map"`
 	ScoreCT int    `json:"scoreCt"`
 	ScoreT  int    `json:"scoreT"`
+	// ExtractedAt is the match's import date (matches.extracted_at, through
+	// MatchListOrder): the list's third leading cell, beside the score line and
+	// the map. The Go zero (a match the extract never stamped) draws as the dash
+	// through fmtDate.
+	ExtractedAt time.Time `json:"extractedAt"`
 	// The teams rows' clan names for this row's match ("" when the extract
 	// recorded none): the list's match cell is the score line, which names
 	// TEAMS — the frontend resolves a missing name from RostersForMatches'
@@ -251,6 +257,7 @@ func heatEventList(st *store.Store, matchIDs []int64, kind string, f HeatmapFilt
 			Map:           m.Map,
 			ScoreCT:       m.ScoreCT,
 			ScoreT:        m.ScoreT,
+			ExtractedAt:   m.ExtractedAt,
 			CTName:        m.CTName,
 			TName:         m.TName,
 			Round:         row.Round,

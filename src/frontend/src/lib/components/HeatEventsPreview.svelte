@@ -11,9 +11,9 @@
   import SideChip from './SideChip.svelte';
   import Chip from './Chip.svelte';
   import { replayAround, zoneOf } from '../helperdefs.js';
-  import { scoreline } from '../teams.js';
   import { parseThrow } from '../throwfacts.js';
   import UtilLogRow from './UtilLogRow.svelte';
+  import MatchCells from './MatchCells.svelte';
 
   let {
     open = false,
@@ -53,20 +53,21 @@
   // exactly the point the row draws). A NULL linkage is the honest unknown: zoneOf reads it as
   // null and the cell draws the dash.
   const coords = (p) => (p ? `${Math.round(p.x)}, ${Math.round(p.y)}` : DASH);
-  // The match cell: the score line the Match header shows — the two TEAMS and
-  // their final score (team_X 13–7 team_Y), never the map: the map is what the
-  // whole selection is already on. The row carries its match's team clan names;
-  // a match that recorded none synthesizes `team_<player>` from the page's
-  // roster rows through the canonical scoreline (lib/teams.js).
+  // The match cell: the standard three leading cells (MatchCells) — the score
+  // line the Match header shows (team_X 13–7 team_Y), the map link and the
+  // import date. The row carries its match's team clan names and import date;
+  // a match that recorded no clan name synthesizes `team_<player>` from the
+  // page's roster rows through the canonical scoreline (lib/teams.js).
   const rosters = $derived(result ? result.rosters || null : null);
-  const matchLabel = (r) =>
-    scoreline({
-      ctName: r.ctName,
-      tName: r.tName,
-      scoreCt: r.scoreCt,
-      scoreT: r.scoreT,
-      players: (rosters && rosters[r.matchId]) || [],
-    });
+  const leadOf = (r) => ({
+    ctName: r.ctName,
+    tName: r.tName,
+    scoreCt: r.scoreCt,
+    scoreT: r.scoreT,
+    map: r.map,
+    extractedAt: r.extractedAt,
+    players: (rosters && rosters[r.matchId]) || [],
+  });
   // The page window: which page of the selection is on screen and whether
   // another follows it (the card fetches the offset; the overlay only shows it).
   const page = $derived(pageSize > 0 ? Math.floor(offset / pageSize) + 1 : 1);
@@ -148,6 +149,8 @@
         <tr>
           <th scope="col"><span class="sr-only">{S.utility.colPlay}</span></th>
           <th scope="col">{S.heatmaps.listColMatch}</th>
+          <th scope="col">{S.profiles.thMap}</th>
+          <th scope="col" title={S.profiles.importedTitle}>{S.profiles.thImported}</th>
           <th scope="col">{S.heatmaps.listColRound}</th>
           <th scope="col">{S.utility.colKind}</th>
           <th scope="col">{S.utility.colThrower}</th>
@@ -164,7 +167,7 @@
             r={logRowOf(r)}
             tickRate={r.tickRate}
             cls={sideCls(r)}
-            matchLead={{ label: matchLabel(r) }}
+            matchLead={leadOf(r)}
             showTime={false}
             navigate={spectra.navigate}
             report={spectra.report}
@@ -179,6 +182,8 @@
         <tr>
           <th scope="col"><span class="sr-only">{S.utility.colPlay}</span></th>
           <th scope="col">{S.heatmaps.listColMatch}</th>
+          <th scope="col">{S.profiles.thMap}</th>
+          <th scope="col" title={S.profiles.importedTitle}>{S.profiles.thImported}</th>
           <th scope="col">{S.heatmaps.listColRound}</th>
           <th scope="col">{S.heatmaps.listColWho}</th>
           <th scope="col">{S.heatmaps.listColWhat}</th>
@@ -199,7 +204,7 @@
                 <span class="codicon codicon-play" aria-hidden="true"></span>
               </button>
             </td>
-            <td>{matchLabel(r)}</td>
+            <MatchCells {...leadOf(r)} navigate={spectra.navigate} />
             <td>{r.round}</td>
             <td>
               {#if r.attacker}<SideChip side={r.attacker.side} /> {nameOf(r.attacker)}{:else}{DASH}{/if}

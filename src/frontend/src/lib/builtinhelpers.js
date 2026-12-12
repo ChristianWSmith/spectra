@@ -54,6 +54,9 @@ export { default as EmptyTableRow } from './components/EmptyTableRow.svelte';
 export { default as EmptyNote } from './components/EmptyNote.svelte';
 export { default as ErrorBanner } from './components/ErrorBanner.svelte';
 export { default as StatCard } from './components/StatCard.svelte';
+// MatchCells: the three leading identifying cells (score line, map link,
+// import date) of every table that shows a match.
+export { default as MatchCells } from './components/MatchCells.svelte';
 export { default as CardPile } from './components/CardPile.svelte';
 export { default as MetricStatCard } from './components/MetricStatCard.svelte';
 export { default as RateRing } from './components/RateRing.svelte';

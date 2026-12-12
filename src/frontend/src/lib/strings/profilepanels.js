@@ -25,7 +25,6 @@ export const profilePanels = {
   // P4 openings (DESIGN 5.8): the headline table and the per-match rates.
   openingsHeading: 'Openings',
   openingsByMatchHeading: 'Openings by match',
-  thOpeningMatch: 'Match',
   thAttemptRate: 'Attempt %',
   thSuccessRate: 'Success %',
   thDeathRate: 'Death %',
@@ -41,14 +40,11 @@ export const profilePanels = {
   clutchSizeLabel: '1v{n}',
   noClutchSituations: 'None in this window',
   clutchListHeading: 'Clutch situations',
-  thClutchMatch: 'Match',
-  thClutchDate: 'Imported',
   thClutchRound: 'Round',
   thClutchOutcome: 'Outcome',
   clutchNoneSelected: 'No clutch outcome selected. Toggle won or lost above.',
   clutchNoneWon: 'No won clutches in this player’s matches.',
   clutchNoneLost: 'No lost clutches in this player’s matches.',
-  openClutchMatch: 'Open match {id}',
   noClutchList: 'No clutches in this player’s matches yet.',
   clutchListFailed: 'The clutch list could not be loaded.',
   // P7 utility (DESIGN 5.11): the grouped table of the career utility metrics.

@@ -87,13 +87,8 @@ export const profiles = {
   matchHistoryHeading: 'Match history',
   importedTitle: 'Import date of the demo — CS2 demos record no played time',
   thImported: 'Imported',
-  thResult: 'Result',
-  thScore: 'Score',
   thKastPct: 'KAST %',
   openMatchRow: 'Open match {id}',
-  startSideTitle: 'Side the player started the match on',
-  scoreFinishedCt: 'Your team first: finished on CT',
-  scoreFinishedT: 'Your team first: finished on T',
   noHistory: 'No matches yet.',
   loadingDetail: 'Loading…',
   // Builtin panel copy.

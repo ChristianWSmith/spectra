@@ -1404,14 +1404,16 @@ func (s *Store) GetTrend(steamID, metric string) ([]models.ProfileTrendPoint, er
 	return out, nil
 }
 
-// playerHistoryFrom is the match set every per-match profile fold reads:
-// the player's extracted matches (one player_stats row each), most
-// recent first, capped at 100 — the history table's window. Both
-// GetPlayerHistory and GetPlayerMapADR build on it, so a Maps-card row's
-// Matches cell and its ADR cell always describe the SAME matches (one
-// spelling of the window, never two that can drift apart).
-const playerHistoryFrom = `FROM player_stats ps
-	 JOIN matches m ON m.id = ps.match_id
+// playerHistoryJoin / playerHistoryTail are the FROM and the WHERE/ORDER/LIMIT
+// of the match set every per-match profile fold reads: the player's extracted
+// matches (one player_stats row each), most recent first, capped at 100 — the
+// history table's window (ONE spelling of that window, never two that can
+// drift apart). The teams join (store.matchTeamsJoin) goes between them when a
+// read needs a match's clan names (GetPlayerHistory).
+const playerHistoryJoin = `FROM player_stats ps
+	 JOIN matches m ON m.id = ps.match_id`
+
+const playerHistoryTail = `
 	 WHERE ps.steam_id = ? AND m.extracted_at IS NOT NULL
 	 ORDER BY m.extracted_at DESC, m.id DESC
 	 LIMIT 100`
@@ -1437,15 +1439,20 @@ const playerHistoryFrom = `FROM player_stats ps
 // 0..100 percent they have always rendered; Kills and Deaths stay raw
 // columns (Q2 — a value triple composes per half).
 func (s *Store) GetPlayerHistory(steamID string) ([]models.ProfileHistoryRow, error) {
+	// The two COALESCE'd name columns are the canonical teams join
+	// (matchTeamsJoin) — the same clan-name read GetMatchSummary and
+	// GetTeamNames do; a name the extract recorded none stays "" and the
+	// frontend's scoreline synthesizes or falls back.
 	rows, err := s.db.Query(
-		`SELECT m.id, m.extracted_at, m.map, m.score_ct, m.score_t, ps.side,
+		`SELECT m.id, m.extracted_at, m.map, m.score_ct, m.score_t,
+			COALESCE(ct.name, ''), COALESCE(t.name, ''), ps.side,
 			(SELECT rps.side FROM round_player_sides rps
 			 JOIN rounds r ON r.match_id = rps.match_id AND r.number = rps.round
 			 WHERE rps.match_id = ps.match_id AND rps.steam_id = ps.steam_id
 			   AND rps.side IN ('ct','t')
 			 ORDER BY r.number ASC LIMIT 1),
 			0, 0
-		 `+playerHistoryFrom, scrub(steamID),
+		 `+playerHistoryJoin+matchTeamsJoin+playerHistoryTail, scrub(steamID),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the player history: %w", err)
@@ -1457,7 +1464,7 @@ func (s *Store) GetPlayerHistory(steamID string) ([]models.ProfileHistoryRow, er
 		var extracted sql.NullTime
 		var startSide sql.NullString
 		if err := rows.Scan(
-			&r.MatchID, &extracted, &r.Map, &r.ScoreCT, &r.ScoreT, &r.Side, &startSide,
+			&r.MatchID, &extracted, &r.Map, &r.ScoreCT, &r.ScoreT, &r.CTName, &r.TName, &r.Side, &startSide,
 			&r.Kills, &r.Deaths,
 		); err != nil {
 			return nil, fmt.Errorf("couldn't load the player history: %w", err)

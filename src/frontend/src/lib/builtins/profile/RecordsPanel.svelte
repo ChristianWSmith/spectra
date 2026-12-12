@@ -1,6 +1,6 @@
 <script>
   import { NODATA_READ, settledValue } from 'spectra/helpers';
-  import { S, DASH, fmtDate, fmtMetric, MetricCell, RateRing, StatCard, CardPile, progressive, whileCurrent, splitTable, readCell, percentCell, openMatch, PendingDot, Slot } from 'spectra/helpers';
+  import { S, DASH, fmtDate, fmtMetric, MetricCell, RateRing, StatCard, CardPile, progressive, whileCurrent, splitTable, readCell, percentCell, openMatch, PendingDot, Slot, scoreline, mapPath } from 'spectra/helpers';
   import { untrack } from 'svelte';
   import { awaitedCell } from 'spectra/helpers';
   // A match with no id (or none in the read) is no data: the yellow dot.
@@ -8,7 +8,8 @@
   // Records (builtin profile panel, DESIGN 5.17 P13): the five all-time record metrics
   // for the context's player, one card each. The holder is the player the profile
   // shows; the value is the stored record read. Each card also shows the match that sets
-  // the record (its stored companion metric, value = the match id) and that match's
+  // the record (its stored companion metric, value = the match id) as three identifying
+  // lines — the score line (which opens the match), the map's own page link and the
   // import date (the match row, read through getMatch). The view orders and formats only.
   // Each record is a stat card (the stat-grid pattern).
   // The observations part is a separate item and is not shown here.
@@ -71,22 +72,44 @@
         {/if}
       {/snippet}
       {#snippet subSlot()}
-        <span class="prof-record-match" title={S.profilePanels.recordMatchTitle}>
-          {#if mid != null && !matchRows.has(mid)}<PendingDot />
-          {:else if mid != null}
-            <button
-              type="button"
-              class="btn small"
-              title={S.fill(S.profilePanels.openRecordMatch, { id: mid })}
-              onclick={() => openMatch(spectra, mid)}>{matchRows.get(mid)?.map || DASH}</button
-            >
-          {:else}
-            <Slot read={NODATA_READ} />
-          {/if}
-        </span>
-        <span class="prof-record-date" title={S.profilePanels.recordDateTitle}>
-          {#if mid == null}<Slot read={NODATA_READ} />{:else if matchRows.has(mid)}{fmtDate(matchRows.get(mid)?.extractedAt)}{:else}<PendingDot />{/if}
-        </span>
+        {#if mid != null && !matchRows.has(mid)}
+          <PendingDot />
+        {:else if mid != null}
+          {@const m = matchRows.get(mid)}
+          <!-- The three identifying lines of the match standard: the score line
+               (which opens the match), the map's own page link, the import date. -->
+          <span class="prof-record-lines">
+            <span class="prof-record-match" title={S.profilePanels.recordMatchTitle}>
+              {#if m}
+                <button
+                  type="button"
+                  class="btn small"
+                  title={S.fill(S.profilePanels.openRecordMatch, { id: mid })}
+                  onclick={() => openMatch(spectra, mid)}>{scoreline({ ctName: m.ctName, tName: m.tName, scoreCt: m.scoreCT, scoreT: m.scoreT })}</button
+                >
+              {:else}
+                <Slot read={NODATA_READ} />
+              {/if}
+            </span>
+            <span class="prof-record-map">
+              {#if m && mapPath(m.map)}
+                <button
+                  type="button"
+                  class="btn small ghost"
+                  title={S.fill(S.maps.openMapTitle, { map: m.map })}
+                  onclick={() => spectra.navigate(mapPath(m.map))}>{m.map}</button
+                >
+              {:else}
+                {m?.map || DASH}
+              {/if}
+            </span>
+            <span class="prof-record-date" title={S.profilePanels.recordDateTitle}>
+              {#if m}{fmtDate(m.extractedAt)}{:else}{DASH}{/if}
+            </span>
+          </span>
+        {:else}
+          <Slot read={NODATA_READ} />
+        {/if}
       {/snippet}
     </StatCard>
   {/each}

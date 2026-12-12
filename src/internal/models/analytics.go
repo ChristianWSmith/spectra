@@ -329,6 +329,13 @@ type ProfileHistoryRow struct {
 	ADR         *float64  `json:"adr"`     // stored `match_adr` metric row; nil = no fresh row
 	KASTPct     *float64  `json:"kastPct"` // stored `match_kast` metric row (0..100); nil = no fresh row
 	KD          *float64  `json:"kd"`      // stored `match_kd` metric row (a rate); nil = no fresh row
+	// CTName/TName are the teams rows' clan names for this match ("" when the
+	// extract recorded none) — the canonical teams join, the same read
+	// GetMatchSummary and GetTeamNames do. The history's match cell is the
+	// score line, which names TEAMS; the frontend synthesizes `team_<player>`
+	// from a roster when it has one, else the neutral Team 1/Team 2 fallback.
+	CTName string `json:"ctName"`
+	TName  string `json:"tName"`
 }
 
 // WinFor reports whether side won the match with the given final score —

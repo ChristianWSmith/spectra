@@ -253,6 +253,19 @@ func TestHeatEventsOrder(t *testing.T) {
 			t.Fatalf("row %d out of order: %+v before %+v", i, p, c)
 		}
 	}
+	// The list's third leading cell: each row carries its match's import date
+	// (matches.extracted_at through MatchesInListOrder — the column the order
+	// read already returns, never a re-read per row).
+	byID := map[int64]store.MatchListOrder{}
+	for _, m := range order {
+		byID[m.ID] = m
+	}
+	for _, r := range got.Rows {
+		want := byID[r.MatchID]
+		if want.ExtractedAt.IsZero() || !r.ExtractedAt.Equal(want.ExtractedAt) {
+			t.Fatalf("row %d extractedAt = %v, want the match's %v", r.EventID, r.ExtractedAt, want.ExtractedAt)
+		}
+	}
 }
 
 // TestHeatEventsRefusesPresence: presence is a sample raster with no events.

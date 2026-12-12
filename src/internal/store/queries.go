@@ -233,9 +233,14 @@ const matchSummaryCols = `m.id, m.path, m.map, m.size, m.score_ct, m.score_t,
 	COALESCE(ct.name, ''), COALESCE(t.name, ''), m.real_rounds, m.playback_time_s,
 	m.extracted_at, m.status, m.error, m.sha256`
 
-const matchSummaryFrom = ` FROM matches m
+// matchTeamsJoin is the teams join of the matchSummary projection — the ONE
+// spelling of the clan-name read (GetMatchSummary, GetTeamNames and the player
+// history all join it onto their own FROM; nobody re-types it).
+const matchTeamsJoin = `
 	LEFT JOIN teams ct ON ct.match_id = m.id AND ct.side = 'ct'
 	LEFT JOIN teams t ON t.match_id = m.id AND t.side = 't'`
+
+const matchSummaryFrom = ` FROM matches m` + matchTeamsJoin
 
 // MatchListFilter narrows ListMatches: the library row's structured
 // facets, ANDed with each other and with the free-text query. The zero
@@ -693,7 +698,11 @@ func (s *Store) GetMatch(id int64) (*models.Match, error) {
 		m         models.Match
 		extracted sql.NullTime
 	)
-	err := s.db.QueryRow(`SELECT `+matchColumnsSQL+` FROM matches WHERE id = ?`, id).Scan(
+	// The teams join is the canonical one (matchTeamsJoin): the match header
+	// carries the clan names a score line names TEAMS with ("" when the extract
+	// recorded none — callers synthesize or fall back, never this read).
+	err := s.db.QueryRow(`SELECT `+matchColumnsSQL+`, COALESCE(ct.name, ''), COALESCE(t.name, '')
+		FROM matches m`+matchTeamsJoin+` WHERE m.id = ?`, id).Scan(
 		&m.ID, &m.Path, &m.SHA256, &m.Size, &m.Map, &m.PatchVersion, &m.TickRate,
 		&m.DurationTicks, &m.PlaybackTimeS, &m.Frames, &m.ServerName, &m.ClientName,
 		&m.GameDir, &m.NetProto, &m.IsPOV, &m.RealRounds, &m.ScoreCT,
@@ -702,6 +711,7 @@ func (s *Store) GetMatch(id int64) (*models.Match, error) {
 		&m.Status, &m.Error, &m.SampleRate, &m.PositionFrames,
 		&m.PositionEncoding,
 		&m.EncryptedMessages,
+		&m.CTName, &m.TName,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
