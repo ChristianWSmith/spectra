@@ -1152,19 +1152,20 @@ func TestListMetricsPageSearch(t *testing.T) {
 	}
 	ref := metricRowsRef(t, s)
 
-	// Name substring, ASCII case-insensitive: "adr" and "ADR" hit the SAME nine
-	// rows — the eight builtins whose name/title carries the substring (career_adr,
+	// Name substring, ASCII case-insensitive: "adr" and "ADR" hit the SAME ten
+	// rows — the nine builtins whose name/title carries the substring (career_adr,
 	// career_adr_sigma, career_adr_spread_share, career_map_adr, career_side_adr,
-	// match_adr, match_adr_z and profile_adr_delta, the 2026-12 lazy-metrics
-	// profile delta) plus the user's adr_per_round — in the
-	// canonical group order (builtins name-ASC, then user).
+	// match_adr, match_adr_z, match_side_adr (the 2026-12 match-views wave, title
+	// "ADR by side") and profile_adr_delta, the 2026-12 lazy-metrics profile
+	// delta) plus the user's adr_per_round — in the canonical group order
+	// (builtins name-ASC, then user).
 	for _, q := range []string{"adr", "ADR"} {
 		page, err := s.ListMetricsPage(q, "", "", 0, 100)
 		if err != nil {
 			t.Fatalf("ListMetricsPage(%q): %v", q, err)
 		}
-		if len(page.Rows) != 9 || page.HasNext {
-			t.Errorf("query %q → %d rows (HasNext=%v), want 9 (8 builtins + adr_per_round)",
+		if len(page.Rows) != 10 || page.HasNext {
+			t.Errorf("query %q → %d rows (HasNext=%v), want 10 (9 builtins + adr_per_round)",
 				q, len(page.Rows), page.HasNext)
 			continue
 		}
@@ -1190,12 +1191,14 @@ func TestListMetricsPageSearch(t *testing.T) {
 	// plugin's "Plugin K/D" (the canonical group order still holds). The P13 match companion
 	// record_highest_kd_match ("Match: highest K/D") adds one more title,
 	// and the zone K/D triplet (match, career, map — 2026-12-10) adds three.
+	// The 2026-12 match-views wave adds match_side_kd ("K/D by side") — one
+	// more title; match_side_kda ("KDA by side") does not contain "K/D".
 	page, err := s.ListMetricsPage("K/D", "", "", 0, 100)
 	if err != nil {
 		t.Fatalf("ListMetricsPage(K/D): %v", err)
 	}
-	if got := metricIDs(page.Rows); len(got) != 14 || page.HasNext {
-		t.Fatalf("title query → %d rows (HasNext=%v), want 14 (the zone K/D builtins, all-players included)", len(got), page.HasNext)
+	if got := metricIDs(page.Rows); len(got) != 15 || page.HasNext {
+		t.Fatalf("title query → %d rows (HasNext=%v), want 15 (the zone K/D builtins, all-players included, and match_side_kd)", len(got), page.HasNext)
 	} else if want := metricIDs(filterMetricRef(ref, "K/D")); !sameIDs(got, want) {
 		t.Errorf("title query ids = %v, want %v", got, want)
 	}
