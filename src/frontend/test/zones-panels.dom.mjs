@@ -33,6 +33,12 @@ import { copyClosure, fillServiceStub } from './copy-closure.mjs';
 // Section K pins where the floating control cluster renders: at the PANEL's root, outside
 // the radar's wrap (the wrap is capped by --radar-h × aspect, so its corner is not the
 // panel's), the way HeatmapCard renders its own .heat-foot in the card's section.
+// Section A0 pins the loading-line freeze on the FIRST load (pack reads held in the
+// driver: no "loading map pack…" line, no ctx touch, exactly one paint per radar after
+// the release), section A/B the reserve's fill-model parity (the pre-map blank box and
+// the loaded radar box read through one computed-style function must be identical), and
+// section L the same freeze over a held pack reload (the pack flow a map/set switch
+// takes): no line, no redraw in flight, exactly one repaint each after the release.
 //
 // Run: node test/zones-panels.dom.mjs   (from frontend/)
 import { registerHooks } from 'node:module';
@@ -93,6 +99,7 @@ process.on('unhandledRejection', (e) => {
 });
 
 const dir = join('.dom-cache', 'zones-panels');
+const S = await import(STRINGS);
 // The three panels and everything they reach are copied by closure (test/copy-closure.mjs);
 // services.js is scripted below and never walked.
 copyClosure({
@@ -322,6 +329,29 @@ globalThis.fetch = async (url) => {
     : { ok: false, json: async () => null };
 };
 
+// The pack-read gate (sections A0 and L): while it is armed every meta.json
+// call PARKS instead of answering, so a pack read can be held open across a
+// set of assertions — the flight window the freeze pins measure. Releasing
+// drains the parked calls into the stub above (which still counts every
+// read), so a release costs the reads nothing.
+const heldPackReads = [];
+let packReadsHeld = false;
+const realFetch = globalThis.fetch;
+globalThis.fetch = (url, ...rest) => {
+  const run = () => realFetch(url, ...rest);
+  if (packReadsHeld && String(url).includes('meta.json')) {
+    return new Promise((resolve) => heldPackReads.push(() => resolve(run())));
+  }
+  return run();
+};
+const holdPackReads = () => {
+  packReadsHeld = true;
+};
+const releasePackReads = () => {
+  packReadsHeld = false;
+  for (const release of heldPackReads.splice(0)) release();
+};
+
 // The radar draws through this recording context: each clearRect starts a frame and every
 // fillText in it is a drawn label — the zone's name, then its "<kind>: <figure>" line. A
 // jsdom canvas paints no pixels, so the DRAW is asserted through its calls; the colour and
@@ -339,8 +369,15 @@ const stageRects = []; // fillRect args — the stage's view rect
 const fontSets = []; // ctx.font = … (label fonts and the placer's measure)
 const textPos = []; // { text, x, y } per fillText
 const xforms = []; // setTransform args
-dom.window.HTMLCanvasElement.prototype.getContext = () =>
-  new Proxy(
+// Per-canvas clearRect counts (sections A0 and L): a paint always clears the
+// backing store first, so a count per canvas element is "how many frames has
+// THIS radar painted" — the freeze pins read it to prove that a held pack
+// read paints nothing and that releasing it paints exactly once per radar.
+const clearsByCanvas = new Map();
+const clearsOfCanvas = (el) => (el ? clearsByCanvas.get(el) || 0 : -1);
+dom.window.HTMLCanvasElement.prototype.getContext = function () {
+  const el = this;
+  return new Proxy(
     {},
     {
       get: (t, k) =>
@@ -349,8 +386,10 @@ dom.window.HTMLCanvasElement.prototype.getContext = () =>
           : k === 'measureText'
             ? () => ({ width: 0 })
             : (...a) => {
-                if (k === 'clearRect') frames.push([]);
-                else if (k === 'fillText') {
+                if (k === 'clearRect') {
+                  frames.push([]);
+                  clearsByCanvas.set(el, (clearsByCanvas.get(el) || 0) + 1);
+                } else if (k === 'fillText') {
                   frame().push(a[0]);
                   textPos.push({ text: a[0], x: a[1], y: a[2] });
                 } else if (k === 'fillRect') stageRects.push(a);
@@ -363,10 +402,14 @@ dom.window.HTMLCanvasElement.prototype.getContext = () =>
       },
     },
   );
+};
 
 const target = document.createElement('div');
 document.body.appendChild(target);
 viewstate.resetViewState();
+// First load under a held pack read (section A0): every radar mounts with its
+// meta.json read parked, so the flight window starts at mount.
+holdPackReads();
 const app = mount(Harness, { target, props: { spectra, context: { matchId: 7, steamId: ALPHA, round: null, mapName: MAP } } });
 await settle();
 
@@ -394,6 +437,58 @@ const fireZoneSetsChanged = () => {
   for (const cb of [...(globalThis.__zoneEvents['spectra:zone-sets-changed'] || [])]) cb({});
 };
 
+// --- A0. the first load holds the empty box while its pack reads are in flight ---
+// The owner's flash: zones flashed "loading map pack…" before the radar
+// appeared. The first load under a HELD pack read is the flight window: no
+// line may render (a fast flight must never paint it), and no radar may touch
+// its ctx at all — the reserved empty box stands. Releasing the reads is the
+// settle: each mounted radar then paints EXACTLY once (the match and map
+// radars; the profile is still pre-map and its reserve never paints).
+console.log('A0. the first load holds the empty box while its pack reads are in flight');
+{
+  const panelRadar = (cls) => rootOf(cls)?.querySelector('canvas.heat-canvas');
+  const loadingLine = () => text(target).includes(S.heatmaps.loadingMapPack);
+  check(
+    'no "loading map pack…" line while the pack reads are in flight (a fast flight never paints it)',
+    !loadingLine(),
+    text(target).slice(0, 160),
+  );
+  check(
+    'no radar touches its ctx while the pack reads are in flight (the reserved empty box stands)',
+    ['.match-zones', '.map-zones', '.prof-zones'].every((cls) => clearsOfCanvas(panelRadar(cls)) === 0),
+    JSON.stringify(
+      Object.fromEntries(['.match-zones', '.map-zones', '.prof-zones'].map((c) => [c, clearsOfCanvas(panelRadar(c))])),
+    ),
+  );
+  releasePackReads();
+  await settle();
+  const painted = Object.fromEntries(['.match-zones', '.map-zones', '.prof-zones'].map((c) => [c, clearsOfCanvas(panelRadar(c))]));
+  check(
+    'exactly one paint per radar after the reads settle (the match and the map radars; the profile reserve paints never)',
+    painted['.match-zones'] === 1 && painted['.map-zones'] === 1 && painted['.prof-zones'] === 0,
+    JSON.stringify(painted),
+  );
+}
+
+// The box's sizing INPUTS, read as computed styles: jsdom lays nothing out
+// AND loads no stylesheet, so what a box's size is MADE of here is the fitRadar
+// cap and aspect on the .zr root plus the canvas attributes that give the wrap
+// its height — the stylesheet's width cap itself is pinned by rule read (see
+// section A). Sections A and B feed the SAME function the reserved blank and
+// the loaded radar, so their records are directly comparable (the fill-model
+// parity pin).
+const boxInputs = (wrap) => {
+  const zr = wrap && wrap.closest('.zr');
+  const zrCs = zr ? getComputedStyle(zr) : null;
+  const cv = wrap && wrap.querySelector('canvas');
+  return {
+    zr: !!zr,
+    radarH: zrCs ? zrCs.getPropertyValue('--radar-h').trim() : '',
+    aspect: zrCs ? zrCs.getPropertyValue('--heat-aspect').trim() : '',
+    canvas: cv ? `${cv.getAttribute('width')}x${cv.getAttribute('height')}` : '',
+  };
+};
+
 console.log("A. the panels mount with the active set's labels and read nothing until Generate");
 {
   check("match-zones lists set A's zone labels in the set's order",
@@ -402,17 +497,39 @@ console.log("A. the panels mount with the active set's labels and read nothing u
   check("map-zones lists set A's zone labels",
     JSON.stringify(labelsIn('.map-zones')) === JSON.stringify(['Alpha Zone', 'Bravo Zone']),
     JSON.stringify(labelsIn('.map-zones')));
-  check('profile-zones waits at its map pick (no list, no radar)',
+  check('profile-zones waits at its map pick (no list — the reserved frame draws no radar)',
     !rootOf('.prof-zones')?.querySelector('.zr-list') && text(rootOf('.prof-zones')).length > 0,
     text(rootOf('.prof-zones')).slice(0, 120));
   // …and it RESERVES the radar's frame while it waits (the heatmaps' rule,
-  // item: the layout must not jump when the map is picked): the note stays,
-  // and an aspect-1 placeholder — ZonesRadar's no-pack fallback aspect —
-  // holds the radar's final size in the flow.
+  // item: the layout must not jump when the map is picked): the reserve is
+  // ZonesRadar's OWN frame in its no-map state — .zr with fitRadar's
+  // --radar-h cap, the pre-pack --heat-aspect and the .heat-canvas-wrap
+  // width cap — never a hand-written box. Every input that sizes the blank
+  // is captured here as a computed-style record and compared with the
+  // loaded radar's in section B (the fill-model parity ruling: the blank
+  // box must BE the loaded box).
   const profReserve = rootOf('.prof-zones')?.querySelector('.heat-radar-reserve');
-  check('profile-zones reserves its radar frame pre-map (aspect-1 placeholder beside the note)',
-    !!profReserve && (profReserve.getAttribute('style') || '').includes('aspect-ratio: 1'),
-    profReserve ? profReserve.getAttribute('style') : 'no .heat-radar-reserve');
+  const reserveBox = boxInputs(profReserve);
+  check(
+    'profile-zones reserves its radar frame pre-map (ZonesRadar\'s own chain: fitRadar cap, pre-pack aspect, canvas height)',
+    reserveBox.zr && reserveBox.radarH !== '' && reserveBox.aspect !== '' && reserveBox.canvas !== '',
+    JSON.stringify(reserveBox),
+  );
+  globalThis.__reserveBox = reserveBox;
+  // The WIDTH half of the model is the stylesheet's (jsdom loads no
+  // stylesheet, so it is pinned by rule read the way heatmap-layer reads
+  // it): one .heat-canvas-wrap rule caps both the blank wrap and the loaded
+  // radar's wrap — width 100% bounded by --radar-h × --heat-aspect — so the
+  // two caps resolve identically once the vars above match.
+  const m3a = readFileSync(new URL('../public/style-m3a.css', import.meta.url), 'utf8');
+  const wrapRule = /^\s*\.heat-canvas-wrap\s*\{([^}]*)\}/m.exec(m3a);
+  check(
+    'the blank wrap and the loaded wrap share the ONE width model (the .heat-canvas-wrap cap rule)',
+    !!wrapRule &&
+      /max-width:\s*calc\(var\(--radar-h, 60vh\) \* var\(--heat-aspect, 1\)\)/.test(wrapRule[1]) &&
+      /width:\s*100%/.test(wrapRule[1]),
+    wrapRule ? wrapRule[1].replace(/\s+/g, ' ').trim() : 'no .heat-canvas-wrap rule',
+  );
   // The zones radar NEVER takes a bbox (no drill anywhere on it), so its
   // canvas must not wear the stylesheet's crosshair (canvas.heat-canvas) —
   // that cursor promises a drag that would yield a result.
@@ -463,6 +580,19 @@ console.log('B. profile-zones picks its map and shows the same set, without a re
     JSON.stringify(labelsIn('.prof-zones')));
   check('the map pick reads nothing (the figures wait for Generate)',
     globalThis.__valueReads.length === 0, JSON.stringify(globalThis.__valueReads));
+  // THE FILL-MODEL PARITY (the owner's ruling): the blank box the panel
+  // reserved before the pick and the box the loaded radar occupies now are
+  // the SAME box under the same inputs — the same fitRadar cap, the same
+  // --heat-aspect, the same stylesheet width cap, the same canvas-driven
+  // height. Both records come from boxInputs (above), taken in one window
+  // of the same mount, so a hand-written reserve or a divergent aspect
+  // fallback fails here with both records in the message.
+  const loadedBox = boxInputs(rootOf('.prof-zones')?.querySelector('.zr-wrap'));
+  check(
+    'the reserved blank box and the loaded radar box are identical (fill-model parity: same cap, aspect, width, height)',
+    !!globalThis.__reserveBox && JSON.stringify(loadedBox) === JSON.stringify(globalThis.__reserveBox),
+    `reserve=${JSON.stringify(globalThis.__reserveBox)} loaded=${JSON.stringify(loadedBox)}`,
+  );
 }
 
 console.log('B2. Generate fires exactly one zone read per panel, with the floor z band on the wire');
@@ -1167,6 +1297,51 @@ console.log('K. the float cluster sits at the panel root, outside the radar wrap
     rule
       ? `${rule[1].trim().replace(/\s+/g, ' ')} { ${rule[2].trim().replace(/\s+/g, ' ')} }`
       : 'no .map-zones rule',
+  );
+}
+
+// --- L. a pack reload in flight freezes every radar (the switch's rule) --------
+// The assets announcement drives the SAME pack flow a map/set switch takes
+// (ZonesRadar's effect lands `pack = null` synchronously and starts a fresh
+// meta.json read per radar). Held open by the gate, every frozen frame must
+// stay: no loading line (the frame is not empty — it holds the last coherent
+// picture, so the line has nothing to explain) and not one ctx touch on any
+// radar. Releasing the reads repaints each radar EXACTLY once.
+console.log('L. a pack reload in flight freezes every radar (no line, no redraw)');
+{
+  await settle(); // drain anything the previous section queued before the baseline
+  const panelRadar = (cls) => rootOf(cls)?.querySelector('canvas.heat-canvas');
+  const panels = ['.match-zones', '.prof-zones', '.map-zones'];
+  const loadingLine = () => text(target).includes(S.heatmaps.loadingMapPack);
+  const clearsNow = () => Object.fromEntries(panels.map((c) => [c, clearsOfCanvas(panelRadar(c))]));
+  const before = clearsNow();
+  holdPackReads();
+  for (const cb of [...(globalThis.__assetsListeners || [])]) {
+    try {
+      cb();
+    } catch (e) {
+      errors.push(e);
+    }
+  }
+  await settle();
+  check(
+    'no "loading map pack…" line while the reloads are in flight (the frozen frame says enough)',
+    !loadingLine(),
+    text(target).slice(0, 160),
+  );
+  const during = clearsNow();
+  check(
+    'no radar redraws while the reloads are in flight (every last coherent frame stays)',
+    panels.every((c) => during[c] === before[c]),
+    `before=${JSON.stringify(before)} during=${JSON.stringify(during)}`,
+  );
+  releasePackReads();
+  await settle();
+  const after = clearsNow();
+  check(
+    'exactly one repaint per radar after the reads settle (the frozen frame is replaced once each)',
+    panels.every((c) => after[c] === before[c] + 1),
+    `before=${JSON.stringify(before)} after=${JSON.stringify(after)}`,
   );
 }
 

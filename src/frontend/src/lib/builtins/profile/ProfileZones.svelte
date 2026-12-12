@@ -219,11 +219,26 @@
   {#if !map}
     <p class="muted">{S.profiles.zonesMapPick}</p>
     <!-- The radar's frame, reserved while no map is picked (the heatmaps'
-         rule): an aspect-1 placeholder — ZonesRadar's no-pack fallback
-         aspect — holds the radar's final size in the flow, so the layout
-         does not jump when a map is picked. heat-radar-reserve is the
-         marker class HeatmapCard's reserve carries (no CSS of its own). -->
-    <div class="heat-canvas-wrap heat-radar-reserve" style="aspect-ratio: 1" aria-hidden="true"></div>
+         rule): ZonesRadar ITSELF in its reserve state (map '' → no pack
+         read, no paint, no list) — the loaded radar's own .zr chain, so the
+         blank box is the loaded box by construction: the same fitRadar
+         --radar-h cap, the same pre-pack --heat-aspect fallback, the same
+         .heat-canvas-wrap width cap and the same canvas-driven height (the
+         wrap's background is the box the empty state shows). There is no
+         hand-written aspect here: a mismatch would be a jump the moment a
+         map is picked. heat-radar-reserve marks the frame (the class
+         HeatmapCard's reserve carries) while no map is picked. -->
+    <ZonesRadar
+      map=""
+      {zoneMeta}
+      {unit}
+      subject={steamId}
+      {kind}
+      {format}
+      {layer}
+      onLayers={onPackLayers}
+      onCanvas={onRadarCanvas}
+    />
   {:else if zoneRows.length === 0}
     <p class="muted">{S.fill(S.heatmaps.zoneSetMissing, { map })}</p>
   {:else}

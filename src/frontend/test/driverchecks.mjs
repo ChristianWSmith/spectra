@@ -1667,7 +1667,21 @@ export const EXPECTED = {
   // zones-panels 107 → 109 (2026-12-11, the pan bound): +2 — section J's
   // middle-drag pins: a large drag stops at the bound (radarview clampPan) and
   // the stage still overlaps the backing store at it.
-  'zones-panels.dom.mjs': 109,
+  // zones-panels 109 → 117 (2026-12-12, the loading-line freeze and the
+  // reserve's fill-model parity): +8 — section A0 holds every first-load
+  // meta.json read in the driver (the pack-read gate) and pins that no
+  // "loading map pack…" line renders during the flight, that no radar touches
+  // its ctx at all (the reserved empty box stands), and that releasing the
+  // reads paints each mounted radar exactly once (the profile's reserve paints
+  // never); section A's pre-map reserve pin re-points at ZonesRadar's OWN
+  // reserve chain (the .zr frame with fitRadar's cap and the pre-pack aspect,
+  // captured as a computed-style record) and adds the shared .heat-canvas-wrap
+  // width-model rule read, section B compares the record with the loaded
+  // radar's — the blank box must be the loaded box; section L holds the pack
+  // reads open across an assets announcement (the same pack flow a map/set
+  // switch takes) and pins that no line renders and no radar redraws in
+  // flight, with exactly one repaint per radar after the release.
+  'zones-panels.dom.mjs': 117,
 };
 
 // Checks = the drivers' `  ok` / `  FAIL` line protocol plus node:test
