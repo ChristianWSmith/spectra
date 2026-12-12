@@ -6123,6 +6123,22 @@ check('KA: docked + playing: the replay keeps playing (no pause from the effect)
 globalThis.__stubEngine.pause();
 await sleep();
 
+// The covered view's tree rule — the ?back= displaced-view overlay's
+// popover-toggle fix (2026-12-12 frameprobe A/B): while the overlay is up
+// (inert ⟺ .rp-keepalive-cover), the view host must be OUT OF THE TREE.
+// With its boxes present, .content overflows and becomes
+// scrollable/composited, and every replay popover open/close pays a
+// measured ~185 ms re-composite against that layer; display:none (the
+// kept-view house pattern) drops boxes/overflow/layer and every toggle
+// measured ≤35 ms. jsdom has no layout — the rule text is the pin
+// (the stylesheet-pin doctrine above).
+const coveredViewRule = ruleBody(cssMain, '.app-views[inert] {');
+check(
+  'KA: the covered view host leaves the tree while the overlay is up (display:none — the popover-toggle re-composite fix)',
+  coveredViewRule != null && /display:\s*none/.test(coveredViewRule),
+  coveredViewRule ?? 'missing .app-views[inert] rule',
+);
+
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
 console.log(failures ?`\n${failures} FAILURE(S)` : '\nALL PASS');
 process.exit(failures || errors.length ? 1 : 0);

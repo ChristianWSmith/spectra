@@ -280,6 +280,15 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // it, then handed to the first createSfxEngine call — never re-used;
   // closed by closePrimeContext() when no engine ever adopts it.
   let primeCtx = null;
+  // The voice TWIN of the sfx prime (also load() entry): the voice
+  // context must be born inside the same opening-click activation
+  // window — born later (setEnabled at engine construction, after the
+  // async load) its device start is a synchronous resume() in the FIRST
+  // replay interaction's frame (the measured first-click hitch that
+  // read as "popovers hitching"). Adopted by the first createVoiceEngine
+  // through audioContext; closePrimeVoiceContext() closes it when no
+  // engine ever adopts it.
+  let primeVoiceCtx = null;
   let sfxErr = $state('');
   // The volume popover: one Popover anchored to the volume-codicon
   // button (codicon-unmute, codicon-mute while audioAllMuted),
@@ -2191,6 +2200,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
     live = false;
     teardown();
     closePrimeContext(); // an un-adopted primed context must not outlive the view
+    closePrimeVoiceContext(); // same rule for the voice prime
   }
 
   // takePrimeContext hands the early sfx AudioContext (primed at load()
@@ -2207,6 +2217,26 @@ import { copyText as copyClipboard } from '../clipboard.js';
   function closePrimeContext() {
     const c = primeCtx;
     primeCtx = null;
+    if (c) {
+      try {
+        c.close();
+      } catch {
+        /* already closed */
+      }
+    }
+  }
+
+  // The voice prime's take/close twins — verbatim mirror of the sfx
+  // pair above (audio.js adopts through createVoiceEngine's audioContext
+  // param; the engine's destroy closes an adopted context).
+  function takePrimeVoiceContext() {
+    const c = primeVoiceCtx;
+    primeVoiceCtx = null;
+    return c;
+  }
+  function closePrimeVoiceContext() {
+    const c = primeVoiceCtx;
+    primeVoiceCtx = null;
     if (c) {
       try {
         c.close();
@@ -2325,6 +2355,16 @@ import { copyText as copyClipboard } from '../clipboard.js';
   async function load() {
     loading = true;
     loadError = '';
+    // VOICE PRIME (first-load audio): the voice AudioContext is born
+    // HERE — synchronously at load() entry, before any await — so its
+    // first resume attempt runs inside the opening click's user
+    // activation window. Born later instead (setEnabled at engine
+    // construction, after the async load), the context stays suspended
+    // until the first replay interaction, whose pointerdown then pays
+    // the whole audio device start synchronously in its own frame.
+    // No voice in this match → the engine never adopts it and the
+    // failure/unmount paths close it (closePrimeVoiceContext).
+    if (live && !primeVoiceCtx) primeVoiceCtx = primeAudioContext();
     entrySel = query.sel || '';
     entrySelTick = 0;
     entryDefaultTick = 0;
@@ -2375,6 +2415,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
         // A SURFACED failure drops its memo entry (only a rejected one can
         // go): this visit's error stands alone, a later visit retries fresh.
         closePrimeContext();
+        closePrimeVoiceContext();
         dropRejectedReplayPreload(id);
       };
 
@@ -2640,6 +2681,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
         // A load that dies before startEngine never adopts the primed
         // context — close it here (cleanup() is the unmount backstop).
         closePrimeContext();
+        closePrimeVoiceContext();
         // A SURFACED failure drops its memo entry (only a rejected one
         // can go — see dropRejectedReplayPreload): this visit's error
         // stands alone — load() runs once per mount, so there is no
@@ -2919,6 +2961,11 @@ import { copyText as copyClipboard } from '../clipboard.js';
       voiceEngine = createVoiceEngine({
         engine,
         matchId: id,
+        // The load()-entry prime, adopted exactly like the sfx engine's
+        // (see takePrimeVoiceContext): born inside the opening click's
+        // activation window, so its device start is never paid by the
+        // first replay interaction's frame.
+        audioContext: takePrimeVoiceContext(),
         fetchPCM: (steamId, fromTick, toTick) =>
           fetchVoicePCM(id, steamId, fromTick, toTick),
         onError: (msg) => {
@@ -2950,6 +2997,10 @@ import { copyText as copyClipboard } from '../clipboard.js';
       // level is pushed again from the view-owned slider maps.
       for (const p of voicePlayers) pushVoiceLevel(p.steamId);
       voiceEngine.setEnabled(true).catch(() => {});
+    } else {
+      // No voice in this match: the load()-entry voice prime is never
+      // adopted — close it (the same rule as the no-sounds sfx path).
+      closePrimeVoiceContext();
     }
     // Sound effects (guns + utility + C4 + announcer — the sound half
     // of the replay): the manifest read is MEMOIZED and PRIMED at load()

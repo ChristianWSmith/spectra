@@ -491,6 +491,21 @@ textarea.mono {
 .app-views {
   position: relative;
 }
+/* The covered view leaves the render TREE while the replay overlay is up
+   (inert ⟺ .rp-keepalive-cover, App.svelte). The displaced view behind
+   the overlay stays MOUNTED for the no-remount minimize (keep-alive), but
+   it must not sit in the tree: with its boxes present, .content overflows
+   and becomes scrollable/composited, and every replay popover open/close
+   pays a full re-composite against that layer — a measured ~185 ms frame
+   per toggle (2026-12-12 frameprobe A/B, ?back= flow: display:contents
+   beneath = 184-188 ms on 4/4 toggles; visibility:hidden — out of paint,
+   boxes kept — = still ~185 ms; display:none = every toggle ≤35 ms).
+   display:none is the house pattern for this exact instance: the kept
+   match/player/map are display:none'd on every navigation away from them
+   and restore on return, so nothing here re-measures or remounts. */
+.app-views[inert] {
+  display: none;
+}
 
 /* A warm pane (lib/warm.js): mounted and laid out at the real width, but invisible, out of the flow, and
    clipped to no height, so it never shows or scrolls and never takes space. Its panels load and their

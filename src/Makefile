@@ -60,9 +60,17 @@ run: build
 #                                            NAV=1 starts on #/?probe=1 and navigates to
 #                                            the replay 2 s after boot, the in-app path;
 #                                            FULLSCREEN=1 starts the window fullscreen)
+# Two facts for INTERACTIVE probe sessions (clicks via xdotool while the
+# session runs): GDK_BACKEND=x11 is exported below because the stock
+# launch is Wayland-native and invisible to xdotool; and the probe
+# timeline is capped (TIMELINE_CAP=4000 frames ≈ 66.7 s of 60 Hz
+# playback) — finish scripted clicks before t≈60 s after play start or
+# their frames are dropped from the report. When picking the window with
+# xdotool, filter candidates by size (width/height > 500): the app also
+# exposes a 1×1 helper window whose class matches first.
 probe-run:
 	@test -n "$(MATCH)" || { echo "usage: make probe-run MATCH=<match id> [SECS=20]" >&2; exit 2; }
-	SPECTRA_START_HASH='$(if $(NAV),#/?probe=1$(if $(EXP),&exp=$(EXP)),#/replay/$(MATCH)?probe=1$(if $(EXP),&exp=$(EXP)))' SPECTRA_PROBE_NAV='$(if $(NAV),#/replay/$(MATCH))' SPECTRA_WINDOW_FULLSCREEN='$(if $(FULLSCREEN),1)' SPECTRA_PROBE_EXIT_AFTER='$(or $(SECS),20)' $(MAKE) run
+	GDK_BACKEND=x11 SPECTRA_START_HASH='$(if $(NAV),#/?probe=1$(if $(EXP),&exp=$(EXP)),#/replay/$(MATCH)?probe=1$(if $(EXP),&exp=$(EXP)))' SPECTRA_PROBE_NAV='$(if $(NAV),#/replay/$(MATCH))' SPECTRA_WINDOW_FULLSCREEN='$(if $(FULLSCREEN),1)' SPECTRA_PROBE_EXIT_AFTER='$(or $(SECS),20)' $(MAKE) run
 	@echo "probe report: $(APP_DATA)/probe/latest.json"
 
 # probe-matches — the most recent matches in the dev library (id, map, server,
