@@ -28,12 +28,25 @@ const (
 	vtexFormatDXT5     = 2
 	vtexFormatRGBA8888 = 4
 	vtexFormatBC7      = 20
-	// vtexFormatPNGRGBA8888 (16) stores every mip as a complete PNG stream
-	// (VRF PNG_RGBA8888): no fixed size, decoded by readPNGMip0. The raster
-	// game icons (teamcounter_skull_png.vtex_c, 91×91, one mip) use it.
+	// vtexFormatPNGRGBA8888 (16) and vtexFormatPNGDXT5 (18) store every mip
+	// as a complete PNG stream (VRF decodes PNG_DXT5 IDENTICALLY to
+	// PNG_RGBA8888 — the enum name describes the in-memory layout the
+	// texture had before it was baked to PNG, not the stored bytes): no
+	// fixed size, decoded by readPNGMip0. The raster game icons
+	// (teamcounter_skull_png.vtex_c, 91×91, one mip) use 16; the per-map
+	// loading-screen slides (panorama/images/map_icons/screenshots/…)
+	// use 18.
 	vtexFormatPNGRGBA8888 = 16
+	vtexFormatPNGDXT5     = 18
 	vtexFormatBGRA8888    = 28
 )
+
+// isPNGStreamFormat reports whether format stores each mip as a complete
+// PNG file (see the two PNG_* constants): those textures skip the
+// fixed-size mip walk entirely and decode through readPNGMip0.
+func isPNGStreamFormat(format int) bool {
+	return format == vtexFormatPNGRGBA8888 || format == vtexFormatPNGDXT5
+}
 
 // COMPRESSED_MIP_SIZE (extra data type 4) compression methods.
 const (
@@ -95,8 +108,8 @@ func decodeVTex(data []byte) (*image.NRGBA, error) {
 
 // vtexRawMip0 is decodeVTex's container/header parse, smaller-mip skip and
 // mip-0 decompression, stopping at the raw top-level pixel bytes. Formats
-// stored as complete PNG streams (PNG_RGBA8888) are decoded and returned as
-// raw RGBA8888. It exists as the container half of decodeVTex so a caller
+// stored as complete PNG streams (PNG_RGBA8888, PNG_DXT5) are decoded and
+// returned as raw RGBA8888. It exists as the container half of decodeVTex so a caller
 // can reach the raw blocks without re-deriving the walk (decodePixels
 // decodes every format the walk sizes).
 func vtexRawMip0(data []byte) (int, int, int, []byte, error) {
@@ -187,7 +200,7 @@ func vtexRawMip0(data []byte) (int, int, int, []byte, error) {
 	// --- pixel data: mips stored smallest-first after the DATA block ---
 	pix := data[dataOff+dataSize:]
 	raw, err := readMip0Raw(pix, width, height, format, numMips, compressedSizes, mipMethod)
-	if format == vtexFormatPNGRGBA8888 {
+	if isPNGStreamFormat(format) {
 		format = vtexFormatRGBA8888 // the PNG stream was decoded into an RGBA raster
 	}
 	return width, height, format, raw, err
@@ -197,7 +210,7 @@ func vtexRawMip0(data []byte) (int, int, int, []byte, error) {
 // returning its raw pixel bytes. PNG-stream textures are decoded here and
 // returned as RGBA8888 bytes (the one format the streams normalize to).
 func readMip0Raw(pix []byte, w, h, format, numMips int, compressed []int, method uint32) ([]byte, error) {
-	if format == vtexFormatPNGRGBA8888 {
+	if isPNGStreamFormat(format) {
 		img, err := readPNGMip0(pix, w, h, numMips)
 		if err != nil {
 			return nil, err
@@ -260,11 +273,13 @@ func readMip0Raw(pix []byte, w, h, format, numMips int, compressed []int, method
 	return raw, nil
 }
 
-// readPNGMip0 is readMip0 for vtexFormatPNGRGBA8888. Each mip is a whole
-// PNG file, so there is no size table to consult: the smaller mips (stored
-// first, mip numMips-1 down to 1) are skipped by walking each stream to its
-// IEND chunk, then mip 0's stream is decoded and checked against the header
-// size. Only a mip whose PNG decodes to exactly w×h is accepted.
+// readPNGMip0 is readMip0 for the PNG-stream formats (vtexFormatPNGRGBA8888
+// and vtexFormatPNGDXT5 — same stored layout, see isPNGStreamFormat). Each
+// mip is a whole PNG file, so there is no size table to consult: the smaller
+// mips (stored first, mip numMips-1 down to 1) are skipped by walking each
+// stream to its IEND chunk, then mip 0's stream is decoded and checked
+// against the header size. Only a mip whose PNG decodes to exactly w×h is
+// accepted.
 func readPNGMip0(pix []byte, w, h, numMips int) (*image.NRGBA, error) {
 	for m := numMips - 1; m >= 1; m-- {
 		n, err := pngStreamLen(pix)

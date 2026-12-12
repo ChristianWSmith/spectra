@@ -7,7 +7,10 @@
 //      question glyph, exactly one per header — with the title and the
 //      directory hint still in place and the rows rendering beside it;
 //   B. clicking it opens the guide at the maps section (openDocs);
-//   C. no runtime errors over the whole run.
+//   C. each tile backgrounds itself with its own loading.png (the extracted,
+//      pre-dimmed art — set inline with the assets tick, no CSS filter), and
+//      an extraction announcement repaints the tiles with a fresh URL;
+//   D. no runtime errors over the whole run.
 // The App-side half of the wiring (App hands the view its openDocs) is
 // pinned in app-dock.dom.mjs, which mounts the view stubs.
 //
@@ -19,7 +22,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const h = await boot('maps');
-const { dom, bindings, escaped, sleep, settle } = h;
+const { dom, bindings, escaped, sleep, settle, services } = h;
 
 // The directory's one read: two official maps with their counts.
 bindings.handlers.ListMaps = () => [
@@ -92,7 +95,40 @@ console.log('B. clicking the `?` opens the guide at the maps section');
   );
 }
 
-console.log('C. no runtime errors');
+console.log('C. every tile backgrounds itself with its own loading-screen file');
+{
+  // The background is set inline (the URL carries the assets tick, so an
+  // extraction repaints it); read the attribute AND the CSSOM, because
+  // jsdom serializes url() through cssstyle either way.
+  const bg = (t) => `${t.getAttribute('style') || ''} ${t.style?.backgroundImage || ''}`;
+  const tiles = [...target.querySelectorAll('.maps-tile')];
+  check(
+    'each tile carries its own map’s loading.png as a background image',
+    tiles.length === 2 &&
+      tiles.every((t) => {
+        const name = t.querySelector('.maps-name')?.textContent.trim();
+        return name && bg(t).includes(`/api/mappack/${name}/loading.png`);
+      }),
+    tiles.map((t) => bg(t)).join(' | '),
+  );
+  check(
+    'the tile sets no CSS filter or dim — the extracted file ships blurred and dimmed',
+    tiles.length === 2 && tiles.every((t) => !/filter|brightness|blur|opacity/.test(bg(t).toLowerCase())),
+    tiles.map((t) => bg(t)).join(' | '),
+  );
+  // A first-run extraction WRITES these files, so the assets announcement
+  // must repaint them (a plain list re-read would keep the same URL).
+  bindings.handlers.ExtractAll = () => ({ cs2Dir: '', steps: [] });
+  await services.extractAll('');
+  await settle();
+  check(
+    'the assets announcement repaints the tiles with a fresh background URL',
+    tiles.length === 2 && tiles.every((t) => bg(t).includes('?v=1')),
+    tiles.map((t) => bg(t)).join(' | '),
+  );
+}
+
+console.log('D. no runtime errors');
 check('no runtime errors', escaped.length === 0, escaped.join(' | '));
 
 unmount(inst);

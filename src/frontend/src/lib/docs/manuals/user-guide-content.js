@@ -533,7 +533,9 @@ The **Reports** tab makes the **Career report** for this player. See **Reports**
     title: 'Maps',
     blocks: `**Maps** in the sidebar lists every map in your library. Click a map to open its page. The list shows each
 map as a square tile, four to a row, with the last row centred: its logo when Spectra has extracted it from your CS2
-install (the name alone when it has not), its name, and its match and round counts.
+install (the name alone when it has not), its name, and its match and round counts. Each tile carries that map's own
+loading-screen art from your CS2 install, blurred and dimmed behind the logo and name; a map without that art shows the
+plain tile.
 
 A map page opens with a back button to the list, then the map's logo and name, and the tabs **Overview**, **Economy**,
 **XvY**, **Positioning** and **Reports**. Every statistic on the page pools the ready matches on that map across your library, and each

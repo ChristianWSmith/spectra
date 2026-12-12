@@ -331,3 +331,40 @@ func TestRealInstallWindowBarsCoverageLabel(t *testing.T) {
 		t.Errorf("window-bars label = unknown, want a decided label (composes to solid at 0.5)")
 	}
 }
+
+// TestDecodeRealCS2LoadingScreen decodes one real 1080p loading-screen
+// slide from the local install — the map tile's background source — and
+// pins its dimensions: the slides are PNG_DXT5 (format 18) 1920×1080,
+// the format this decoder used to refuse outright. Skipped when CS2
+// isn't installed (CI never has it; the synthetic fixtures carry the
+// portable coverage). The decode is in memory — nothing Valve-derived
+// is kept.
+func TestDecodeRealCS2LoadingScreen(t *testing.T) {
+	cs2Dir := FindCS2("")
+	if cs2Dir == "" {
+		t.Skip("no local CS2 install found")
+	}
+	pak := resolvePak(cs2Dir)
+	if pak == "" {
+		t.Fatalf("no pak01_dir.vpk under %s", cs2Dir)
+	}
+	v, err := openVPK(pak)
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	defer v.close()
+	raw, found, err := v.read("panorama/images/map_icons/screenshots/1080p/de_dust2_png.vtex_c")
+	if err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	if !found {
+		t.Fatal("the 1080p de_dust2 loading-screen slide is not in the VPK")
+	}
+	img, err := decodeVTex(raw)
+	if err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if b := img.Bounds(); b.Dx() != 1920 || b.Dy() != 1080 {
+		t.Errorf("slide bounds = %v, want 1920×1080", b)
+	}
+}

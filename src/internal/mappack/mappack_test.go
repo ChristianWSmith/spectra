@@ -32,7 +32,7 @@ func buildVTex(t *testing.T, w, h, format int, rawPix []byte, compress bool) []b
 	t.Helper()
 	// A PNG-format mip is a whole PNG stream whose length is its own, so
 	// rawPix is that stream and carries no fixed-size check.
-	if format != vtexFormatPNGRGBA8888 {
+	if !isPNGStreamFormat(format) {
 		bpp := pixelBPP(format)
 		if bpp == 0 {
 			t.Fatalf("bad format %d", format)

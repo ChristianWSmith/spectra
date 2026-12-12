@@ -71,6 +71,11 @@ const (
 type ExtractResult struct {
 	Map  string `json:"map"`
 	File string `json:"file"` // radar.png path
+	// Notes are non-failing per-map findings of the pack pass (currently
+	// the loading-screen background: a missing/undecodable slide is a
+	// note, never an error). The caller folds them into the run's
+	// "map packs" step notes.
+	Notes []string `json:"notes,omitempty"`
 	// Record is the map's pack record (the manifest and its zones): the caller
 	// the caller writes it to the store after promote (extractBatch, extractdb.go). Not part of the JSON.
 	Record PackRecord `json:"-"`
@@ -305,8 +310,11 @@ type GeometryOutcome struct {
 // ExtractMapPacksAndGeometry runs ExtractMapPacks and, when WithRenderGeometry
 // is set, each supported map's render geometry (ExtractRenderGeometry) under
 // the SAME per-map job and work token: a map's job takes one token and does
-// its pack and its geometry before releasing it. Geometry is keyed by map
-// name (it reads maps/<map>.vpk and writes <dir>/<map>.render), so it needs
+// its pack and its geometry before releasing it. The pack job also writes the
+// map tile's background (loading.png, extractLoadingScreen) — best-effort: a
+// slide the install lacks or cannot decode is a note on ExtractResult, never
+// an error. Geometry is keyed by map name (it reads maps/<map>.vpk and writes
+// <dir>/<map>.render), so it needs
 // no ordering against the other maps. A supported map with no radar pack in
 // the install still gets a geometry-only job. Geometry failures are reported
 // in the returned GeometryOutcome, not in errs, so callers can attribute them
@@ -442,6 +450,10 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 	// (jobs is v.names' sorted order) — deterministic run to run.
 	packErr := make([]error, len(jobs)) // nil = the map extracted
 	packRec := make([]PackRecord, len(jobs))
+	// packNotes holds each map's non-failing pack-pass findings (the
+	// loading-screen background): folded into ExtractResult.Notes and from
+	// there into the run's "map packs" step notes. Never an error.
+	packNotes := make([][]string, len(jobs))
 	geoErr := make([]error, len(jobs)) // nil = the geometry was written
 	//
 	// Progress: ONE stream for the whole step. A job is a map's unit of work
@@ -481,6 +493,15 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 				extractJobHook(job.mapName) // test seam: observe in-flight maps (inside the token)
 			}
 			packRec[i], packErr[i] = extractOne(v, job.mapName, job.radarPath, outDir, &cfg)
+			if packErr[i] == nil {
+				// The tile background (loading.png) rides the same job and
+				// token, right beside the pack write: best-effort, and a
+				// missing/undecodable slide is a NOTE for the run (never an
+				// error) — see extractLoadingScreen.
+				if note := extractLoadingScreen(v, job.mapName, filepath.Join(outDir, job.mapName)); note != "" {
+					packNotes[i] = []string{note}
+				}
+			}
 			tickPart(mapPartPack)
 		}
 		if job.geometry {
@@ -511,6 +532,7 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 			maps = append(maps, ExtractResult{
 				Map:    job.mapName,
 				File:   filepath.Join(outDir, job.mapName, packRadarPNG),
+				Notes:  packNotes[i],
 				Record: packRec[i],
 			})
 		}

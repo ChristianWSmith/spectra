@@ -1,6 +1,7 @@
 package mappack
 
 import (
+	"image"
 	"image/color"
 	"testing"
 
@@ -562,5 +563,56 @@ func TestLabelPathComposesBC7Material(t *testing.T) {
 	labels = materialLabels(table, []*materialDecl{decl}, mapsFull, [][]uint16{{0, 0}}, fakeReader{})
 	if labels[0] != labelUnknown {
 		t.Errorf("missing-texture label = %s, want unknown", labelNames[labels[0]])
+	}
+}
+
+// --- PNG-stream textures -------------------------------------------------
+
+// TestDecodeVTexPNGDXT5Format covers format 18 (PNG_DXT5): the per-map
+// loading-screen slides store every mip as a whole PNG stream, exactly
+// like format 16 — VRF decodes the two identically — so 18 routes
+// through readPNGMip0 rather than the fixed-size mip walk (which
+// pixelBPP refuses by construction: it has no entry for a PNG stream).
+// A one-mip texture decodes to the PNG's exact pixels; a multi-mip
+// stream skips the smaller PNGs by their own lengths first.
+func TestDecodeVTexPNGDXT5Format(t *testing.T) {
+	if pixelBPP(vtexFormatPNGDXT5) != 0 {
+		t.Fatalf("pixelBPP(%d) = %d — a PNG stream has no linear size, the walk must not take it",
+			vtexFormatPNGDXT5, pixelBPP(vtexFormatPNGDXT5))
+	}
+	const w, h = 6, 4
+	src := image.NewNRGBA(image.Rect(0, 0, w, h))
+	for i := range src.Pix {
+		src.Pix[i] = byte(i*7 + 1)
+	}
+	data := buildVTex(t, w, h, vtexFormatPNGDXT5, pngBytes(t, src), false)
+	img, err := decodeVTex(data)
+	if err != nil {
+		t.Fatalf("decodeVTex(PNG_DXT5): %v", err)
+	}
+	if img.Bounds().Dx() != w || img.Bounds().Dy() != h {
+		t.Fatalf("bounds %v, want %dx%d", img.Bounds(), w, h)
+	}
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			if got, want := img.NRGBAAt(x, y), src.NRGBAAt(x, y); got != want {
+				t.Fatalf("pixel (%d,%d) = %v, want %v", x, y, got, want)
+			}
+		}
+	}
+
+	// Two mips, smallest stored first: the 3×2 PNG (mip 1) is skipped by
+	// its own length before mip 0 decodes — the same walk format 16 uses.
+	small := image.NewNRGBA(image.Rect(0, 0, 3, 2))
+	for i := range small.Pix {
+		small.Pix[i] = byte(i + 1)
+	}
+	mips := append(pngBytes(t, small), pngBytes(t, src)...)
+	got, err := readPNGMip0(mips, w, h, 2)
+	if err != nil {
+		t.Fatalf("readPNGMip0 two mips: %v", err)
+	}
+	if got.NRGBAAt(w-1, h-1) != src.NRGBAAt(w-1, h-1) {
+		t.Error("two-mip decode read the wrong mip")
 	}
 }

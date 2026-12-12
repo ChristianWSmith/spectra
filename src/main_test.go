@@ -10,6 +10,7 @@ import "testing"
 func TestValidPackFile(t *testing.T) {
 	valid := []string{
 		"meta.json",
+		"loading.png",
 		"radar.png",
 		"radar_lower.png",
 		"radar_upper_r.png",
@@ -35,6 +36,7 @@ func TestValidPackFile(t *testing.T) {
 		"meta.json/x",     // path segment
 		"radar_upper.Png", // case
 		"radar_a-b.png",   // '-' not allowed
+		"loading2.png",    // only the fixed background name passes, no prefix
 	}
 	for _, f := range invalid {
 		if validPackFile(f) {

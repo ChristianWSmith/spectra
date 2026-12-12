@@ -771,7 +771,13 @@ export const EXPECTED = {
   // hint intact, the rows still rendering) ×4, B (one openDocs call with the
   // `maps` section id) and C (no runtime errors). The App half of the wiring
   // is pinned in app-dock. Measured by a plain run (ALL PASS, 6 ok lines).
-  'maps.dom.mjs': 6,
+  // maps 6 → 9 (2026-12-11, the loading-screen tile backgrounds): +3 — the
+  // new section C (each tile backgrounds ITSELF with its own loading.png and
+  // no CSS filter, the extracted file ships pre-dimmed; and an assets
+  // announcement repaints the tiles with a fresh `?v=` URL, because a
+  // first-run extraction is what WRITES those files), with the runtime-error
+  // leg re-lettered to D. Measured by a plain run (ALL PASS, 9 ok lines).
+  'maps.dom.mjs': 9,
   'match-picker.dom.mjs': 43,
   'payload-tree.dom.mjs': 20,
   // player-card 174 → 177 (2026-12-11, the popover pre-warm): +1 the

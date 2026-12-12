@@ -4,7 +4,7 @@
   // single place the map list is fetched, MapService.ListMaps); each row shows the map's own
   // logo when the icon manifest has one, the bare name otherwise, and its match and round counts.
   import * as S from '../strings/index.js';
-  import { loadMapNames, onLibraryChanged, errText } from '../services.js';
+  import { loadMapNames, onLibraryChanged, onAssetsChanged, errText } from '../services.js';
   import { mapPath } from '../maps.js';
   import { mapIconURL } from '../replay/icons.js';
   import { liveIconManifest } from '../iconmanifest.svelte.js';
@@ -43,6 +43,20 @@
       gen++;
     };
   });
+
+  // The tile background (loading.png) is a FILE the extraction writes, so the
+  // assets announcement bumps the tick that suffixes its URL: re-reading the
+  // list alone keeps the same URL and the webview would keep showing its
+  // cached miss instead of the file that now exists (a first-run extraction).
+  // The list re-reads too — a run can add maps to the library.
+  let assetsTick = $state(0);
+  $effect(() => {
+    const off = onAssetsChanged(() => {
+      assetsTick++;
+      load();
+    });
+    return () => off?.();
+  });
 </script>
 
 <div class="view">
@@ -69,7 +83,12 @@
       {#each maps as m (m.map)}
         {@const logo = mapIconURL(m.map, iconManifest)}
         <li>
-          <button class="btn maps-tile" title={S.fill(S.maps.openMapTitle, { map: m.map })} onclick={() => nav(mapPath(m.map))}>
+          <button
+            class="btn maps-tile"
+            title={S.fill(S.maps.openMapTitle, { map: m.map })}
+            style={`background-image: url('/api/mappack/${m.map}/loading.png?v=${assetsTick}')`}
+            onclick={() => nav(mapPath(m.map))}
+          >
             {#if logo}<img src={logo} alt="" class="maps-logo" />{/if}
             <span class="maps-name">{m.map}</span>
             <span class="maps-counts muted">
@@ -110,6 +129,15 @@
     padding: 12px;
     box-sizing: border-box;
     text-align: center;
+    /* The map's own loading-screen art, cropped and dimmed by the extractor
+       (no CSS filter — the file ships ready): a missing file 404s and the tile
+       keeps its plain styling. */
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    /* Legibility over that art (its brightest patches are still a background):
+       a soft shadow, inherited by the name and the counts line. */
+    text-shadow: 0 1px 3px rgb(0 0 0 / 0.6);
   }
   .maps-logo {
     width: 85%;

@@ -541,6 +541,7 @@ func runImport(path string) {
 //	                                map_packs row and the extracted zone set)
 //	/api/mappack/<map>/radar.png    decoded radar image
 //	/api/mappack/<map>/radar_*.png  multi-floor layer images (layers[])
+//	/api/mappack/<map>/loading.png  the map tile's blurred, dimmed background
 //
 // Paths are strictly validated (map = [a-z0-9_]+, file = validPackFile)
 // so a crafted URL can't escape the data dir. 404 when the pack is
@@ -681,8 +682,9 @@ func validPackName(s string) bool {
 	return true
 }
 
-// validPackFile reports whether file is a safe pack filename: meta.json
-// or a radar image (radar.png / radar_<section>.png — the extractor's
+// validPackFile reports whether file is a safe pack filename: meta.json,
+// the map tile's background (loading.png — the extractor's fixed name for
+// it) or a radar image (radar.png / radar_<section>.png — the extractor's
 // packLayerFile spelling). Anchored to the radar prefix with only
 // lowercase letters/digits/_ before .png, so no path segment can pass
 // ("..", "radar/../x.png", an uppercase or dotted variant all fail) —
@@ -690,6 +692,9 @@ func validPackName(s string) bool {
 // 404'd the multi-floor layer images.
 func validPackFile(file string) bool {
 	if file == "meta.json" {
+		return true
+	}
+	if file == "loading.png" { // the map tile's background (mappack packLoadingPNG)
 		return true
 	}
 	if len(file) < len("radar.png") || len(file) > 64 || !strings.HasSuffix(file, ".png") {

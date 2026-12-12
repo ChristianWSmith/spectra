@@ -249,6 +249,8 @@ func stepMapPacks(cs2Dir string, d extractDirs, sel mapSelection, remembered []s
 	packs = extractStep{Name: stepNameMapPacks, Count: len(maps), Errors: errs, Notes: notes}
 	for _, m := range maps {
 		packs.Items = append(packs.Items, m.Map)
+		// The pack pass's own non-failing findings (the tile background).
+		packs.Notes = append(packs.Notes, m.Notes...)
 		if skipped := m.Record.Skipped; skipped > 0 {
 			packs.Notes = append(packs.Notes, fmt.Sprintf("%s: %d zone(s) without an outline skipped", m.Map, skipped))
 		}
