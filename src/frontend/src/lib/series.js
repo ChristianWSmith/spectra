@@ -1,9 +1,14 @@
 // Series arithmetic the built-in charts and panels share: a rolling mean, a chart's
 // axis top, a percent of a maximum, pairing two lists, and runs of equal keys.
 
-// rollingMean is the mean of each value and the w-1 before it, null until w values exist.
+// rollingMean is the mean of each value and the w-1 before it: null until w values exist, and null for any
+// window that holds a missing (null) value, never a mean that counts the gap as 0.
 export function rollingMean(values, w) {
-  return values.map((_, i) => (i + 1 < w ? null : values.slice(i + 1 - w, i + 1).reduce((a, b) => a + b, 0) / w));
+  return values.map((_, i) => {
+    if (i + 1 < w) return null;
+    const win = values.slice(i + 1 - w, i + 1);
+    return win.some((v) => v == null) ? null : win.reduce((a, b) => a + b, 0) / w;
+  });
 }
 
 // positiveMax is the largest value, or 1 when no value is above zero (a chart's axis never tops at zero).
@@ -48,22 +53,21 @@ export function nullableSum(a, b) {
   return a == null || b == null ? null : a + b;
 }
 
-// sumDims is the sum of the values that are present (not null), or null when none is.
+// sumDims is the sum of the values, or null when any value is missing: a partial total is never returned.
 export function sumDims(values) {
-  let sum = null;
-  for (const v of values) if (v !== null) sum = (sum ?? 0) + v;
-  return sum;
+  if (values.length === 0 || values.some((v) => v == null)) return null;
+  return values.reduce((a, b) => a + b, 0);
 }
 
-// weightedRate is the ratio of the totals over the pairs { den, num } with a positive den (a null num counts
-// as 0); null when no pair has a positive den.
+// weightedRate is the ratio of the totals over the pairs { den, num } with a positive den. A pair whose num
+// OR den is missing (null) is left out entirely: a missing num never counts as 0. Null when no pair qualifies.
 export function weightedRate(pairs) {
   let num = 0;
   let den = 0;
   for (const p of pairs) {
-    if (p.den === null || p.den <= 0) continue;
+    if (p.den == null || p.num == null || p.den <= 0) continue;
     den += p.den;
-    num += p.num ?? 0;
+    num += p.num;
   }
   return den > 0 ? num / den : null;
 }

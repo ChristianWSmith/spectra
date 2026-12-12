@@ -84,7 +84,7 @@ export const BUILTIN_HELPERS = Object.freeze({
   [HELPERS_KEY]: {
     load: () => (providedHelpers.has(HELPERS_KEY) ? Promise.resolve(providedHelpers.get(HELPERS_KEY)) : import('./helperbarrel.js')),
     names: {
-    rollingMean: 'the mean of each value and the w-1 before it (null until w values exist)',
+    rollingMean: 'the mean of each value and the w-1 before it (null until w values exist, and for any window with a missing value)',
     positiveMax: 'the largest value, or 1 when none is above zero (a chart axis top)',
     percentOfMax: 'a value as a percent of a maximum, clamped to 0..100 (null without a value or a positive maximum)',
     zipLongest: 'two lists paired by position, to the longer one’s length (a missing entry is undefined)',
@@ -134,8 +134,8 @@ export const BUILTIN_HELPERS = Object.freeze({
     dimNumber: 'one (subject, dim) cell’s stored number, or null when absent',
     scalarOf: 'a one-row metric read’s value as a number, or null unless fresh',
     unitMax: 'the largest finite stored value of a fresh metric unit, or null',
-    sumDims: 'the sum of the present values, or null when none is present',
-    weightedRate: 'the ratio of the totals over the pairs with a positive denominator, or null',
+    sumDims: 'the sum of the values, or null when none is present or any is missing',
+    weightedRate: 'the ratio of the totals over the pairs with a positive denominator and a present numerator (a pair missing either is left out), or null',
     valueOrNull: 'a presentation’s value when it is a value, else null',
     TeamBlock: 'a player table’s block for one team: a head row in the team colour, then the rows',
     rowOf: 'one result row shaped into an object by a column spec',
