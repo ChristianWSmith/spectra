@@ -13,8 +13,8 @@ func TestMacroAdoptionBatch3ExpandsToRawText(t *testing.T) {
 		macro string
 		raw   string
 	}{
-		{"{{KILLS_EK}}", "ek AS (SELECT * FROM k WHERE attacker <> '' AND attacker <> victim AND NOT (COALESCE(a_side, '') <> '' AND a_side = v_side))"},
-		{"{{KILLS_AK}}", "ak AS (SELECT * FROM k WHERE assister <> '' AND assister <> victim AND attacker <> '' AND attacker <> victim AND fake = 0 AND NOT (COALESCE(a_side, '') <> '' AND a_side = v_side) AND NOT (COALESCE(s_side, '') <> '' AND s_side = v_side))"},
+		{"{{KILLS_EK}}", "ek AS (SELECT * FROM k WHERE counts_as_kill = 1)"},
+		{"{{KILLS_AK}}", "ak AS (SELECT * FROM k WHERE assist_kind <> '')"},
 		{"{{SIDE_DOMAIN}}", "sd AS (SELECT 'ct' AS side UNION ALL SELECT 't')"},
 		{"{{FOLD_PIVOT:two_k}}", "SELECT match_id, steam_id, SUM(CASE WHEN f = 'two_k' THEN n END) AS two_k FROM fold GROUP BY match_id, steam_id"},
 		{"{{CLUTCH_STAT:COUNT(*)}}", "SELECT c.steam_id AS subject_key, '' AS dim, COUNT(*) AS value FROM clutch c WHERE c.steam_id <> '' AND NOT is_bot_key(c.steam_id) GROUP BY c.steam_id"},
@@ -45,8 +45,8 @@ func TestMacroAdoptionBatch3RewrittenRowsUseMacros(t *testing.T) {
 		{"match_clutches", "{{CLUTCH_STAT:COUNT(*)}}", "SELECT c.steam_id AS subject_key, '' AS dim, COUNT(*) AS value FROM clutch c WHERE c.steam_id <> '' AND NOT is_bot_key(c.steam_id) GROUP BY c.steam_id"},
 		{"match_kast", "{{ROLLUP_OPEN}}", "SELECT grp AS subject_key, '' AS dim, v AS value FROM (SELECT "},
 		{"match_round_score", "{{SIDE_DOMAIN}}", "sd AS (SELECT 'ct' AS side UNION ALL SELECT 't')"},
-		{"profile_style_assist_share", "{{KILLS_AK}}", "ak AS (SELECT * FROM k WHERE assister <> '' AND assister <> victim AND attacker <> '' AND attacker <> victim AND fake = 0 AND NOT (COALESCE(a_side, '') <> '' AND a_side = v_side) AND NOT (COALESCE(s_side, '') <> '' AND s_side = v_side))"},
-		{"profile_utility_blind_kills", "{{KILLS_EK}}", "ek AS (SELECT * FROM k WHERE attacker <> '' AND attacker <> victim AND NOT (COALESCE(a_side, '') <> '' AND a_side = v_side))"},
+		{"profile_style_assist_share", "{{KILLS_AK}}", "ak AS (SELECT * FROM k WHERE assist_kind <> '')"},
+		{"profile_utility_blind_kills", "{{KILLS_EK}}", "ek AS (SELECT * FROM k WHERE counts_as_kill = 1)"},
 	}
 	for _, r := range rows {
 		var expr, run string

@@ -44,6 +44,8 @@ func TestLeaverSelfKillIsDeathNotSuicide(t *testing.T) {
 		  (?, 1, 400, 1, 'kill', 'L', 'L', 'World'),
 		  (?, 2, 400, 1, 'player_disconnect', 'L', '', ''),
 		  (?, 3, 700, 1, 'kill', 'M', 'M', 'World')`, id, id, id)
+	insertKillCredit(t, s, id, 1, 0, 0, 1, 1, "")
+	insertKillCredit(t, s, id, 3, 0, 0, 1, 0, "")
 
 	counts := func(name string) map[string]int {
 		t.Helper()
@@ -117,6 +119,7 @@ func TestLeaverSelfKillGivesNoAssist(t *testing.T) {
 	exec(`INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, assister, weapon) VALUES
 		  (?, 1, 400, 1, 'kill', 'L', 'L', 'A', 'World'),
 		  (?, 2, 400, 1, 'player_disconnect', 'L', '', '', '')`, id, id)
+	insertKillCredit(t, s, id, 1, 0, 0, 1, 1, "")
 
 	counts := func(name string) map[string]int {
 		t.Helper()

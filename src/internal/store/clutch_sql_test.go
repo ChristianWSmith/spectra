@@ -38,6 +38,9 @@ func seedClutchFixture(t *testing.T, s *Store, id int64) {
 		  (?, 1, 200, 1, 'kill', 'B', 'D'),
 		  (?, 2, 300, 1, 'kill', 'A', 'C'),
 		  (?, 3, 400, 1, 'kill', 'A', 'B')`, id, id, id)
+	insertKillCredit(t, s, id, 1, 1, 0, 1, 0, "")
+	insertKillCredit(t, s, id, 2, 1, 0, 1, 0, "")
+	insertKillCredit(t, s, id, 3, 1, 0, 1, 0, "")
 }
 
 // clutchMetric runs one clutch metric's stored expr against the match and
@@ -185,6 +188,8 @@ func seedAliveRosterFixture(t *testing.T, s *Store, id int64) {
 		  (?, 3, 1000, 1, 'kill', 'B', 'D'),
 		  (?, 4, 2400, 2, 'player_disconnect', 'X', ''),
 		  (?, 5, 2500, 2, 'kill', 'Z', 'X')`, id, id, id, id, id)
+	insertKillCredit(t, s, id, 3, 1, 0, 1, 0, "")
+	insertKillCredit(t, s, id, 5, 1, 0, 1, 0, "")
 }
 
 // TestXvYRosterRule pins the inclusive kill-tick rule and the
@@ -309,8 +314,8 @@ func TestClutchCTEExpansionPinned(t *testing.T) {
 		name, text, sha string
 		n               int
 	}{
-		{"ClutchCTE", ClutchCTE, "155cb425373000215e4952066ca05597c71e724bc263bc5406919fecfe785bce", 4297},
-		{"ClutchSetFold(x)", ClutchSetFold("x"), "4a751682faa0f1165868603219b71acec47d7eb0a1f0a6525e4d8dcb18cee949", 4324},
+		{"ClutchCTE", ClutchCTE, "a4dc2365d11bc7503f837316566539c3c8d0296796e08bb0ccd08b1c492b3501", 4621},
+		{"ClutchSetFold(x)", ClutchSetFold("x"), "1148bd7093dabfba82a12f7b962a1d2ad7606a4c73311ef89235260e30650692", 4648},
 	}
 	for _, p := range pins {
 		sum := sha256.Sum256([]byte(p.text))
