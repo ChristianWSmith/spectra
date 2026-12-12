@@ -401,7 +401,7 @@ func TestUtilityPairingAndFlash(t *testing.T) {
 	// Round-1 freeze-end samples (the damage sum's enemy gate); the
 	// two blind rows are unaffected (the flash branch carries no gate).
 	sides := map[int]map[string]string{1: {"A": "ct", "X": "t", "Y": "t"}}
-	got := Utility(events, players, testCfg, sides, blindDetails, nil)
+	got := Utility(events, players, testCfg, sides, FlashPairs(events, testCfg, blindDetails, nil), nil)
 	if len(got) != 2 {
 		t.Fatalf("utility rows = %d (%+v), want 2 (HE + flash; un-detonated smoke skipped)", len(got), got)
 	}

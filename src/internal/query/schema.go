@@ -39,6 +39,7 @@ var tableNotes = map[string]string{
 	"kill_tags":             "detected kill tags (opening/trade/traded/untraded) between two players",
 	"utility_events":        "grenade throws/detonations: damage, flash ms, site",
 	"grenade_links":         "the throw → detonation link per grenade (throw_seq, det_seq: events.seq of each side), from the projectile entity id both carry; written by analyze",
+	"utility_flash_blinds":  "flash → blind pairs: each blind a flash's thrower applied in [detonation, detonation + 5 s] (flash_seq = the flash's utility_events.seq, blind_seq = events.seq of the blind, dur_ms NULL when the demo gave no duration); written by analyze",
 	"event_zones":           "which zone each stored event and grenade row sits in, resolved against the map's active zone set when the match was analyzed: src names the table seq points into (event = events.seq, utility = utility_events.seq), role the party (attacker/victim, throw/det); zone is NULL when it is honestly unknown",
 	"match_trade_opps":      "per-match stored trade counts per player (opps = trade opportunities, attempts, traded = own deaths avenged, mate_deaths = own deaths with a teammate alive) — written by analytics.Compute under the match's rule version",
 	"death_positions":       "the death-tick positions: the victim (alive 0) at each death and every living participant at that tick (x, y, z NULL when unknown) — the trade-opportunity input",

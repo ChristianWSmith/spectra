@@ -90,10 +90,10 @@ func ComputeForBatch(st *store.Store, matchID int64, cfg Config) error {
 // rebuildCareer flag is the ONE difference between them (see the two
 // wrappers' docs).
 func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, rebuildCareer bool, progress func(float64)) error {
-	// Progress: the seven Replace* steps below are each one unit of the
-	// pass, and the career rebuild (when this pass owns it) is the eighth.
+	// Progress: the nine Replace* steps below are each one unit of the
+	// pass, and the career rebuild (when this pass owns it) is the tenth.
 	// report forwards a fraction only when a callback was supplied.
-	const replaceSteps = 8
+	const replaceSteps = 9
 	const totalSteps = replaceSteps + 1
 	done := 0
 	report := func(f float64) {
@@ -211,7 +211,10 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	if err != nil {
 		return err
 	}
-	utils := Utility(evs, players, cfg, sides, blindDetails, grenades)
+	// The flash → blind pairing (FlashPairs) runs first: utility_events
+	// flash_ms/affected and utility_flash_blinds both read it.
+	flashPairs := FlashPairs(evs, cfg, blindDetails, grenades)
+	utils := Utility(evs, players, cfg, sides, flashPairs, grenades)
 
 	// Replace* take matchID as their own argument (rows stay unstamped —
 	// the MatchID column is written from the parameter). The round-level
@@ -285,6 +288,10 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 		return err
 	}
 	if err := st.ReplaceUtility(matchID, utils); err != nil {
+		return err
+	}
+	stepDone()
+	if err := st.ReplaceFlashBlinds(matchID, FlashBlindRows(flashPairs, utils)); err != nil {
 		return err
 	}
 	stepDone()

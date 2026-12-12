@@ -18,8 +18,6 @@ const (
 	// demo (measured), so 4 s.
 	utilBurnWindowS = 7.0
 	utilHEWindowS   = 4.0
-	// utilFlashWindowS bounds blind attribution after a flash detonation.
-	utilFlashWindowS = 5.0
 )
 
 // utilKind normalizes a weapon string to the stored utility kind (pairing
@@ -85,11 +83,10 @@ func utilKind(weapon string) string {
 // Throws that never detonate are skipped; detonations without a known
 // throw still emit (thrower from the detonation event's attacker).
 //
-// blindDetails carries the blind events' detail_json keyed by event Seq
-// (models.Event.Seq — the store's UNIQUE (match_id, seq) insertion order;
-// store.GetBlindFlashDetails). The typed-column read (models.EventFromRow)
-// never populates ev.DetailJSON, so the durations must arrive through this
-// side channel; they are parsed ONCE here, not per attribution-loop hit.
+// pairs is FlashPairs' output for the same events (the flash → blind pairing,
+// built once before Utility): a flash row's FlashMs sums the durations of its
+// victim-bearing pairs and Affected lists their victims. Its FlashSeq keys are
+// the detonations' events.seq.
 //
 // sides is the extractor's exact per-round freeze-end side samples (the
 // same map PlayerRounds/Kill tags take — resolveRoundSides
@@ -98,36 +95,15 @@ func utilKind(weapon string) string {
 //
 // grenades is the throw and detonation entity rows (store.GrenadeEntities —
 // the projectile entity ids the link reads). nil means no entity ids are
-// known, so every pairing takes the tick heuristic.
-func Utility(events []models.Event, players []PlayerRef, cfg Config, sides map[int]map[string]string, blindDetails map[int]string, grenades []models.GrenadeEntity) []UtilityEvent {
+// known, so every pairing takes the tick heuristic. The throw pairing is
+// matchedThrows, shared with FlashPairs.
+func Utility(events []models.Event, players []PlayerRef, cfg Config, sides map[int]map[string]string, pairs []models.FlashBlind, grenades []models.GrenadeEntity) []UtilityEvent {
 	names := nameOf(players)
 	sorted := sortedEvents(events)
-
-	// The projectile link: a detonation with an entity id takes exactly the
-	// throw GrenadeLinks gives it (none → unpaired). Entity-less grenades
-	// (hasEntity false) take the tick heuristic over entity-less throws.
-	pairWindow := cfg.ticks(utilPairWindowS)
-	hasEntity := make(map[int]bool, len(grenades))
-	for _, g := range grenades {
-		if g.Entity >= 0 {
-			hasEntity[g.Seq] = true
-		}
-	}
-	linkedThrow := make(map[int]int) // detonation seq → throw seq
-	for _, l := range GrenadeLinks(grenades, pairWindow) {
-		linkedThrow[l.DetSeq] = l.ThrowSeq
-	}
-
-	// seq → flash duration (ms); blind rows without a readable
-	// flashDurationMs detail contribute 0.
-	flashMsBySeq := make(map[int]int, len(blindDetails))
-	for seq, det := range blindDetails {
-		var detail struct {
-			FlashDurationMs int `json:"flashDurationMs"`
-		}
-		if json.Unmarshal([]byte(det), &detail) == nil {
-			flashMsBySeq[seq] = detail.FlashDurationMs
-		}
+	matched := matchedThrows(events, cfg, grenades)
+	pairsByDet := make(map[int][]models.FlashBlind)
+	for _, p := range pairs {
+		pairsByDet[p.FlashSeq] = append(pairsByDet[p.FlashSeq], p)
 	}
 
 	byRound := map[int][]models.Event{}
@@ -144,108 +120,57 @@ func Utility(events []models.Event, players []PlayerRef, cfg Config, sides map[i
 		}
 		return 0
 	}
-	flashWindow := cfg.ticks(utilFlashWindowS)
 
 	var out []UtilityEvent
 	for round, roundEvents := range byRound {
 		teamR := resolveRoundSides(sides, round)
-		var dets []models.Event
-		var throws []models.Event
 		for _, e := range roundEvents {
-			switch e.Kind {
-			case models.EventGrenade:
-				dets = append(dets, e)
-			case models.EventGrenadeThrow:
-				throws = append(throws, e)
+			if e.Kind != models.EventGrenade {
+				continue
 			}
-		}
-		throwBySeq := make(map[int]*models.Event, len(throws))
-		for i := range throws {
-			throwBySeq[throws[i].Seq] = &throws[i]
-		}
-		for _, e := range dets {
 			kind := utilKind(e.Weapon)
 			// The MATCHED throw is captured — its own tick and origin are
 			// the row's throw-side facts (owner ruling: everything with a
 			// time or place is throw-based).
 			throwTick := -1
-			var matched *models.Event
-			if hasEntity[e.Seq] {
-				if ts, ok := linkedThrow[e.Seq]; ok {
-					if th := throwBySeq[ts]; th != nil {
-						throwTick = th.Tick
-						matched = th
-					}
-				}
-			} else {
-				// Tick heuristic (no entity id): nearest preceding
-				// same-thrower/same-kind entity-less throw within the
-				// pair window (seq-sorted: last eligible wins).
-				for i := range throws {
-					th := &throws[i]
-					if hasEntity[th.Seq] || th.Attacker != e.Attacker || utilKind(th.Weapon) != kind {
-						continue
-					}
-					if th.Tick > e.Tick || e.Tick-th.Tick > pairWindow {
-						continue
-					}
-					throwTick = th.Tick
-					matched = th
-				}
-			}
-			// The thrower is already throw-based — the paired throw's
-			// attacker (the pairing requires the same attacker, so a
-			// paired row lands on the detonation's own attacker; an
-			// unpaired row keeps it).
-			thrower := e.Attacker
-			if matched != nil {
-				thrower = matched.Attacker
-			}
-			// The paired throw's origin, nil when unpaired or when the
-			// throw carried no position — never a guessed coordinate.
 			var throwX, throwY *float64
-			if matched != nil {
-				throwX, throwY = matched.PosX, matched.PosY
+			thrower := e.Attacker
+			if m, ok := matched[e.Seq]; ok {
+				throwTick = m.Tick
+				thrower = m.Attacker
+				throwX, throwY = m.PosX, m.PosY
 			}
 
 			burn := burnWindow(kind)
-			flash := kind == "flash"
 			attributionEnd := e.Tick
 			if burn > 0 {
 				attributionEnd = e.Tick + burn
 			}
-			if flash {
-				attributionEnd = e.Tick + flashWindow
-			}
-			damage, flashMs := 0, 0
+			damage := 0
 			affectedSet := map[string]bool{}
 			for _, ev := range roundEvents {
-				if ev.Tick < e.Tick || ev.Tick > attributionEnd {
+				if ev.Kind != models.EventDamage || ev.Tick < e.Tick || ev.Tick > attributionEnd {
 					continue
 				}
-				switch ev.Kind {
-				case models.EventDamage:
-					if burn > 0 && utilKind(ev.Weapon) == kind && ev.Victim != "" {
-						// Enemy damage only (owner ruling
-						// 2026-11-17): both sides known AND
-						// equal → same-side → skip the STAT;
-						// an unknown side counts (the
-						// permissive rule — the same
-						// predicate as the events.same_side
-						// stamp and the rounds.go fold
-						// above). The victim still lands in
-						// affected — that list records who
-						// was hit, like the flash branch.
-						if !sameSide(teamR[ev.Attacker], teamR[ev.Victim]) {
-							damage += ev.Dmg
-						}
-						affectedSet[ev.Victim] = true
+				if burn > 0 && utilKind(ev.Weapon) == kind && ev.Victim != "" {
+					// Enemy damage only (owner ruling 2026-11-17): both
+					// sides known AND equal → same-side → skip the STAT;
+					// an unknown side counts. The victim still lands in
+					// affected — that list records who was hit.
+					if !sameSide(teamR[ev.Attacker], teamR[ev.Victim]) {
+						damage += ev.Dmg
 					}
-				case models.EventBlind:
-					if flash && ev.Attacker == e.Attacker && ev.Victim != "" {
-						affectedSet[ev.Victim] = true
-						flashMs += flashMsBySeq[ev.Seq]
-					}
+					affectedSet[ev.Victim] = true
+				}
+			}
+			flashMs := 0
+			for _, p := range pairsByDet[e.Seq] {
+				if p.Victim == "" {
+					continue
+				}
+				affectedSet[p.Victim] = true
+				if p.DurMs != nil {
+					flashMs += *p.DurMs
 				}
 			}
 			affected := make([]string, 0, len(affectedSet))
@@ -279,18 +204,16 @@ func Utility(events []models.Event, players []PlayerRef, cfg Config, sides map[i
 				FlashMs:     flashMs,
 				Affected:    string(affectedJSON),
 				Site:        e.Site,
+				DetSeq:      e.Seq,
 			})
 		}
 	}
 	// Within a round the rows order by the EFFECTIVE throw tick — the
 	// paired throw's tick, the detonation tick for an unpaired row (the
 	// honest fallback, never an interpolated throw time) — with the
-	// detonation tick as the secondary tiebreak (two rows sharing one
-	// throw keep their detonation order). Stable, so equal keys keep
+	// detonation tick as the secondary tiebreak. Stable, so equal keys keep
 	// emission order. `seq` is written from this slice order by
-	// store.ReplaceUtility, so it now follows THROW chronology rather
-	// than detonation chronology; its consumers are display order and the
-	// (match_id, seq) PK only — nothing assumes seq ≈ detonation ticks.
+	// store.ReplaceUtility; FlashBlindRows maps the flash pairs onto it.
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].Round != out[j].Round {
 			return out[i].Round < out[j].Round

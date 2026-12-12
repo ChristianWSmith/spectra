@@ -239,6 +239,26 @@ type UtilityEvent struct {
 	Affected      string   `json:"affected"` // JSON array of steamIDs
 	Site          string   `json:"site"`
 	TrajectoryRef string   `json:"trajectoryRef"`
+	// DetSeq is the detonation's events.seq the row was built from. Analytics
+	// only (never stored): store.ReplaceUtility numbers Seq from the slice index.
+	DetSeq int `json:"-"`
+}
+
+// FlashBlind is one flash → blind pair (utility_flash_blinds): a blind the
+// flash's thrower applied inside [detonation tick, detonation tick + 5 s]. One
+// blind may pair with several overlapping flashes. FlashSeq is the detonation's
+// utility_events.seq once stored (analytics.FlashBlindRows maps it); BlindSeq is
+// the blind's events.seq. DurMs is nil when the demo carried no duration.
+type FlashBlind struct {
+	FlashSeq     int
+	BlindSeq     int
+	Round        int
+	Thrower      string
+	Victim       string
+	BlindTick    int
+	FlashTick    int
+	FlashEndTick int
+	DurMs        *int
 }
 
 // EffectiveTick is the row's throw-based tick — THE display/ordering
