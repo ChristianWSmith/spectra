@@ -57,6 +57,7 @@
   import { whileCurrent } from '../current.js';
   import { seed, remember, mapKey } from '../viewstate.svelte.js';
   import { viewTf, zoomAt, panView, clampPan, resetView } from '../radarview.js';
+  import { rafCoalesce } from '../rafcoalesce.js';
   import { expandable } from '../expandable.svelte.js';
   import { nextCopyName } from '../copyname.js';
   import { untrack } from 'svelte';
@@ -1169,7 +1170,13 @@
   // so the FIRST load still draws empty → grid → radar while a later map switch
   // freezes its last coherent frame instead of flashing the fallback grid.
   let paintedOnce = false;
-  $effect(() => {
+  // The frame paint, extracted from the effect below so the burst coalescer's
+  // frame callback can run it (lib/rafcoalesce.js): every reactive input is
+  // read at the TOP — the effect re-collects its dependencies from exactly
+  // these reads — then the gates, then the paint. The coalescer decides WHEN
+  // this runs (synchronously on a frame's first change, one coalesced run for
+  // the rest of a burst); WHAT it paints is unchanged.
+  function drawFrame() {
     const c = canvas;
     const v = view;
     const zv = pz; // pan/zoom: the whole frame draws under it
@@ -1272,7 +1279,39 @@
     // A completed draw: from here on the radarReady gate may freeze THIS frame
     // while a later map's radar state loads (radarReady above).
     paintedOnce = true;
+  }
+  // Burst coalescing (lib/rafcoalesce.js): the FIRST change of a frame paints
+  // synchronously — one dispatched event behaves exactly as an unconditional
+  // draw did — and marks landing before that frame's rAF collapse into ONE
+  // coalesced paint, so a wheel/trackpad burst never queues a full repaint per
+  // event.
+  //
+  // The explicit read list is LOAD-BEARING: Svelte re-collects an effect's
+  // dependencies on every run, and a run whose paint is deferred (mark returns
+  // without drawing) reads nothing on its own — without these reads the effect
+  // would subscribe to nothing and the NEXT change would never schedule a
+  // repaint (the editor would freeze after one burst). The list mirrors the
+  // inputs drawFrame reads at its top; drawFrame re-reads them live when it
+  // paints.
+  const paint = rafCoalesce(drawFrame);
+  $effect(() => {
+    void canvas;
+    void view;
+    void pz;
+    void radarImg;
+    void shownZones;
+    void selected;
+    void draft;
+    void vIndex;
+    void addMode;
+    void radarReady;
+    paint.mark();
   });
+  // Unmount: drop the frame the last mark armed so a coalesced repaint never
+  // paints a dead canvas. This effect reads nothing, so it runs once and its
+  // cleanup is the teardown — the mark effect above must NOT cancel on re-run
+  // (its cleanup would close the coalescing window on every change).
+  $effect(() => () => paint.cancel());
 
   // --- Keyboard and lifecycle ---------------------------------------------------
   // The maps and the sets re-read on every library change (a fresh import), on every finished

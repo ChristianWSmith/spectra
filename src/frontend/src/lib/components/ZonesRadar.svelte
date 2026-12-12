@@ -50,6 +50,7 @@
   import { dimPres, valueOrNull, STATE_WORD } from '../builtins/match/panelhelpers.js';
   import { seed, remember, mapKey } from '../viewstate.svelte.js';
   import { zoomAt, panView, clampPan, resetView } from '../radarview.js';
+  import { rafCoalesce } from '../rafcoalesce.js';
 
   let {
     map = '',
@@ -287,9 +288,45 @@
   const bw = $derived(Math.max(1, Math.round(boxW * dpr)));
   const bh = $derived(Math.max(1, Math.round((bw * H) / W)));
 
+  // Burst coalescing (lib/rafcoalesce.js): the FIRST change of a frame paints
+  // synchronously — one dispatched event behaves exactly as an unconditional
+  // draw did — and marks landing before that frame's rAF collapse into ONE
+  // coalesced paint, so a wheel/trackpad burst never queues a full repaint per
+  // event. `draw` itself is untouched: this only decides WHEN it runs.
+  //
+  // The explicit read list below is LOAD-BEARING: Svelte re-collects an
+  // effect's dependencies on every run, and a run whose paint is deferred
+  // (mark returns without drawing) reads nothing on its own — without these
+  // reads the effect would subscribe to nothing and the NEXT change would
+  // never schedule a repaint (the radar would freeze after one burst). The
+  // list is every input draw() reads, directly or through drawZones (the
+  // figure text reads unit/subject/format through presAt/presText); draw()
+  // re-reads them live when it paints.
+  const paint = rafCoalesce(draw);
   $effect(() => {
-    draw();
+    void canvas;
+    void radar;
+    void bw;
+    void bh;
+    void dpr;
+    void cb;
+    void pz;
+    void baseTf;
+    void zoneShapes;
+    void W;
+    void H;
+    void kind;
+    void scale;
+    void unit;
+    void subject;
+    void format;
+    paint.mark();
   });
+  // Unmount: drop the frame the last mark armed so a coalesced repaint never
+  // paints a dead canvas. This effect reads nothing, so it runs once and its
+  // cleanup is the teardown — the mark effect above must NOT cancel on re-run
+  // (its cleanup would close the coalescing window on every change).
+  $effect(() => () => paint.cancel());
 
   // --- Pan and zoom (lib/radarview.js) ---------------------------------------
   // The owner's ruling: pan = MIDDLE-button drag (it claims nothing else —

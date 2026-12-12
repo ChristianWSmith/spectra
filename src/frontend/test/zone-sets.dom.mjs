@@ -245,6 +245,16 @@ const settle = async (rounds = 6) => {
     flushSync();
   }
 };
+// The radars' burst coalescing (lib/rafcoalesce.js): a frame's first mark
+// paints synchronously, and marks landing before that frame's requestAnimationFrame
+// fires collapse into ONE coalesced draw. A pin that reads the canvas after
+// MULTIPLE gestures therefore waits a frame first (jsdom's rAF runs on its
+// ~16 ms clock; 40 ms is safely past it), so the coalesced draw has landed —
+// this is a frame boundary, not a settle of the async reads.
+const rafFrame = async () => {
+  await sleep(40);
+  flushSync();
+};
 const click = (el) => el.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, cancelable: true }));
 const setText = async (el, value) => {
   el.value = value;
@@ -3015,6 +3025,7 @@ console.log('AZ. pan and zoom: middle-button drag and wheel zoom-to-cursor');
   }
   // The ceiling: repeated wheels stop at exactly 8×...
   for (let i = 0; i < 20; i++) wheelOn(canvasA, 240, 170, -100);
+  await rafFrame(); // burst: the coalesced draw has landed before the pin reads
   check('repeated wheel-in stops at the 8× ceiling', lastXf()[0] === 8, `z=${lastXf()[0]}`);
   const atMax = [...lastXf()];
   const evMax = wheelOn(canvasA, 240, 170, -100);
@@ -3028,6 +3039,7 @@ console.log('AZ. pan and zoom: middle-button drag and wheel zoom-to-cursor');
   // (radarview's min), so a pan that slid the image off-stage can always
   // zoom back out to recover it (lead ruling; the first shipped floor was 1×).
   for (let i = 0; i < 30; i++) wheelOn(canvasA, 240, 170, 100);
+  await rafFrame(); // burst: the coalesced draw has landed before the pin reads
   check('repeated wheel-out stops at the 0.5× floor', lastXf()[0] === 0.5, `z=${lastXf()[0]}`);
   const atMin = [...lastXf()];
   const evMin = wheelOn(canvasA, 240, 170, 100);
@@ -3066,6 +3078,7 @@ console.log('AZ. pan and zoom: middle-button drag and wheel zoom-to-cursor');
   // off-canvas had no recovery gesture — 2026-12-11). The +120/+80 drag
   // above is inside the bound at z 0.5 and passes untouched; this one is
   // deliberately far outside it.
+  await rafFrame(); // let the pan's frame land so this gesture's first mark paints sync
   {
     const zNow = lastXf()[0];
     const slackX = Math.min(0.25 * canvasA.width, (canvasA.width * zNow) / 2);
@@ -3106,6 +3119,7 @@ console.log('AZ. pan and zoom: middle-button drag and wheel zoom-to-cursor');
   const canvasB = q('canvas.zs-canvas');
   canvasB.getBoundingClientRect = () => ({ left: 0, top: 0, width: canvasB.width, height: canvasB.height, right: canvasB.width, bottom: canvasB.height });
   for (let i = 0; i < 2; i++) wheelOn(canvasB, 512, 512, -100);
+  await rafFrame(); // burst: the coalesced draw has landed before the pin reads
   check(
     'the wheel zooms while an outline is being drawn (the ruling removed the drawing gate)',
     lastXf()[0] > 1 && !!q('.zs-draw-hint'),
