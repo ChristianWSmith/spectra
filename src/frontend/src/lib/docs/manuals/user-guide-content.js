@@ -472,8 +472,9 @@ all of them; a map; and a side (both, T or CT). **Clear all** resets them.
 
 # Aim
 
-- **Encounters** shows the aim figures as cards: time to damage, time to kill, time to first shot, crosshair placement, accuracy, head accuracy, spray accuracy, spotted accuracy, spotted head accuracy and counter-strafe rate. A table below gives time to damage and time to kill for each weapon.
-- **Weapons** shows the headshot and accuracy rates, and each weapon's share of hits by body location.
+- **Overall** shows the aim figures as cards: time to damage, time to kill, time to first shot, crosshair placement, accuracy, head accuracy, spray accuracy, spotted accuracy, spotted head accuracy and counter-strafe rate.
+- **Speed** shows time to damage and time to kill for each weapon in a table, with more rows loaded on request.
+- **Accuracy** shows the headshot and accuracy rates, and each weapon's share of hits by body location, for every weapon, with more rows loaded on request.
 
 # Utility
 

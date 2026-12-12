@@ -142,7 +142,7 @@
   // The sub-tab ids of each tab, in ProfileView's SUBS order (the first is the one shown
   // when the tab mounts, so it is not pre-mounted). premounted.test.js pins them to SUBS.
   const PROFILE_SUB_IDS = {
-    aim: ['encounters', 'weapons'],
+    aim: ['encounters', 'speed', 'weapons'],
     combat: ['openings', 'trades', 'clutches'],
     playstyle: ['teammates', 'opponents'],
     matches: ['matches', 'maps', 'records'],

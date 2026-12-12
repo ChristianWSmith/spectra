@@ -243,6 +243,13 @@
       summary: S.fill(S.profiles.trendSummary, { label: trendLabel, min: fmtDisplayValue(min, trendFormat), max: fmtDisplayValue(max, trendFormat), win: ROLL }),
       option: {
         tooltip: { trigger: 'axis', formatter: (params) => escapeHtml(tipOf(pts[params[0].dataIndex])) },
+        // Full-bleed plot (owner, 2026-12-11): the chart must run to the panel's
+        // edges. ECharts' own grid defaults (left 15%, top 65, right 10%, bottom 80)
+        // hold the plot off them, so the grid is set HERE, local to this option —
+        // echartstyle.js's house style is shared by every chart. left/right 0 put the
+        // plot's edges on the panel's; containLabel pulls the y tick labels back
+        // inside the canvas; the top clears the top-right legend (echartstyle.js).
+        grid: { left: 0, right: 0, top: 28, bottom: 0, containLabel: true },
         legend: { data: series.map((s) => s.name) },
         xAxis: { type: 'category', data: labels, boundaryGap: false, axisLabel: { hideOverlap: true } },
         yAxis: { type: 'value', scale: true },
