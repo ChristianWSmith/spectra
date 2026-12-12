@@ -805,25 +805,14 @@ func affectedOrNotFound(res sql.Result, op string) error {
 	return nil
 }
 
-// replaceMatchRows is the canonical delete-then-insert transaction for one
-// match's child table: BEGIN, DELETE FROM <table> WHERE match_id = ?,
-// prepare INSERT INTO <table> (<cols>) VALUES (?, …) — placeholders derived
-// from the column list — fill n rows in slice order, COMMIT (the deferred
-// rollback swallows every failure path). op wraps the begin/
-// delete/prepare/commit failures with the caller's label; fill returns its
-// per-row error ALREADY labeled (row errors carry context the helper cannot
-// know, e.g. a row index), so they pass through unwrapped. Transaction shape
-// and error text are identical to the five hand-rolled Replace* bodies this
-// replaces.
-func (s *Store) replaceMatchRows(op, table, cols string, matchID int64, n int, fill func(*sql.Stmt, int) error) error {
-	return s.inTx(op, func(tx *sql.Tx) error {
-		return replaceMatchRowsTx(tx, op, table, cols, matchID, n, fill)
-	})
-}
-
-// replaceMatchRowsTx is replaceMatchRows inside the caller's transaction: the
-// delete-then-insert of one child table plus its write-behind mark. The caller
-// commits (the derivation writers run several tables in one commit).
+// replaceMatchRowsTx is the canonical delete-then-insert of one match's child
+// table inside the caller's transaction, plus its write-behind mark: DELETE
+// FROM <table> WHERE match_id = ?, prepare INSERT INTO <table> (<cols>) VALUES
+// (?, …) — placeholders derived from the column list — fill n rows in slice
+// order. The caller commits (the derivation writers run several tables in one
+// commit). op wraps the delete/prepare failures with the caller's label; fill
+// returns its per-row error ALREADY labeled (row errors carry context the
+// helper cannot know, e.g. a row index), so they pass through unwrapped.
 func replaceMatchRowsTx(tx *sql.Tx, op, table, cols string, matchID int64, n int, fill func(*sql.Stmt, int) error) error {
 	if err := replaceMatchRowsIn(tx, op, table, cols, matchID, n, fill); err != nil {
 		return err
@@ -834,7 +823,7 @@ func replaceMatchRowsTx(tx *sql.Tx, op, table, cols string, matchID int64, n int
 	return nil
 }
 
-// replaceMatchRowsIn is the delete-then-insert body of replaceMatchRows, run
+// replaceMatchRowsIn is the delete-then-insert body of replaceMatchRowsTx, run
 // inside the caller's transaction (several tables in one commit share it).
 // The caller marks the write-behind and commits.
 func replaceMatchRowsIn(tx *sql.Tx, op, table, cols string, matchID int64, n int, fill func(*sql.Stmt, int) error) error {
