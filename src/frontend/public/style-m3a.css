@@ -701,7 +701,10 @@
 }
 
 /* Local delta: the filter fields bottom-align under their labels. The controls stack in four rows
-   (kind and side; team and player; rounds from and to; floor and zones), each row right-aligned.
+   (kind and side; team and player; rounds from and to; floor and zones). Each row starts at the
+   block's LEFT edge (owner, 2026-12-11: a right-packed row whose first field is the profile's map
+   select left an empty void to its left of that field — the rows read as one left-aligned form
+   instead; the shared group shifts the same way everywhere it renders, which is intended parity).
    The block FLOATS: absolute in .heat-head's top-right corner, out of the flex flow, so it reserves
    no vertical space and never pushes the radar down. An opaque panel background keeps it legible
    over the map, and max-width stops it covering the whole radar. */
@@ -711,7 +714,7 @@
   right: 0;
   z-index: 2;
   flex-direction: column;
-  align-items: flex-end;
+  align-items: flex-start;
   gap: 6px;
   max-width: min(380px, 100%);
   padding: 8px;
@@ -725,7 +728,7 @@
 .heat-row {
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
+  justify-content: flex-start;
   align-items: flex-end;
   gap: 10px;
 }

@@ -1,12 +1,13 @@
 <script>
   import { S, cellFormat, compareAsc, dimsOf, MetricTd, splitTable } from 'spectra/helpers';
-  import { WeaponCell, liveIconManifest } from 'spectra/helpers';
+  import { WeaponCell, liveIconManifest, LoadMore, createPager } from 'spectra/helpers';
   // Aim by weapon (builtin profile panel, DESIGN 5.12 P8): the aim time-to-damage and
-  // time-to-kill per weapon for the context's player, all time — the panel under the
-  // Encounters cards (profile-aim), one row per weapon (the dim). The view orders, labels
-  // and formats the fetched values; it computes nothing. Its heading is the panel's own:
-  // the table draws its headers while the reads are in flight, and the rows fill in as
-  // they arrive.
+  // time-to-kill per weapon for the context's player, all time — the Aim tab's Speed
+  // sub-tab (its own sub-tab is the heading; the panel draws none), one row per
+  // weapon (the dim). The view orders, labels
+  // and formats the fetched values; it computes nothing. The rows page 20 at a time
+  // (LoadMore); the table draws its headers while the reads are in flight, and the
+  // rows fill in as they arrive.
 
   let { spectra, context } = $props();
   const steamId = $derived(context.steamId);
@@ -15,6 +16,9 @@
   const BY_WEAPON = ['career_aim_ttd_ms_by_weapon', 'career_aim_ttk_ms_by_weapon'];
 
   const table = splitTable(() => ({ spectra, steamId, seeds: [...BY_WEAPON] }));
+
+  // The rows page: every fetched weapon is listed, 20 at a time (paging.svelte.js).
+  const pager = createPager(20);
 
   // The icon manifest, loaded once for the view: the weapon cells draw the gun icon, or the name
   // when there is none (null until it loads).
@@ -31,11 +35,11 @@
   };
   // The weapons with a by-weapon value, by name.
   const weapons = $derived(dimsOf(reads, BY_WEAPON).sort(compareAsc));
+  const rows = $derived(pager.take(weapons));
 
 </script>
 
 <div>
-  <h2>{S.profiles.aimByWeaponHeading}</h2>
   {#if weapons.length || table.pendingOf(BY_WEAPON)}
     <div class="table-scroll">
       <table class="data-table prof-aim-weapons">
@@ -47,7 +51,7 @@
           </tr>
         </thead>
         <tbody>
-          {#each weapons as w (w)}
+          {#each rows as w (w)}
             <tr>
               <td class="mono"><WeaponCell name={w} manifest={icons} /></td>
               {#each BY_WEAPON as name (name)}
@@ -59,4 +63,5 @@
       </table>
     </div>
   {/if}
+  <LoadMore {pager} total={weapons.length} />
 </div>

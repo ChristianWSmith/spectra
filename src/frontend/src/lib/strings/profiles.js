@@ -15,8 +15,11 @@ export const profiles = {
   tabEconomy: 'Economy',
   tabPlaystyle: 'Others',
   tabMatches: 'Matches',
-  // The Aim tab's player-encounter sub-tab (the Aim panel).
-  subEncounters: 'Encounters',
+  // The Aim tab's sub-tabs: Overall (the aim cards), Speed (the per-weapon
+  // times) and Accuracy (the per-weapon rates).
+  subOverall: 'Overall',
+  subSpeed: 'Speed',
+  subAccuracy: 'Accuracy',
   // The Matches tab's history sub-tab (the match rows; Maps sits beside it).
   tabHistory: 'History',
   tabReports: 'Reports',
@@ -69,7 +72,6 @@ export const profiles = {
   noSides: 'No CT/T breakdown yet.',
   mapsHeading: 'Maps',
   aimCrosshairHeading: 'Crosshair placement',
-  aimByWeaponHeading: 'By weapon',
   thTimeToDamage: 'Time to damage',
   thTimeToKill: 'Time to kill',
   thAimMetric: 'Metric',
@@ -78,8 +80,6 @@ export const profiles = {
   thWinRate: 'Win %',
   openMapTitle: 'Open {map} matches for this player in the Library',
   noMaps: 'No per-map breakdown yet.',
-  weaponsPrefix: 'Weapons ',
-  topPrefix: '(top ',
   thWeapon: 'Weapon',
   thHsPct: 'HS %',
   thAccuracy: 'Accuracy %',

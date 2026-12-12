@@ -3,7 +3,7 @@
   // Aim and engagements (builtin profile panel, DESIGN 5.12 P8): the aim_* values for
   // the context's player, all time. The view orders, labels and formats the fetched
   // values; it computes nothing. Each value is a card (the stat-grid pattern), with its unit.
-  // The per-weapon times are the panel beneath this one (profile-aim-byweapon).
+  // The per-weapon times are the Aim tab's Speed sub-tab (profile-aim-byweapon), beside this one.
 
   let { spectra, context } = $props();
   const steamId = $derived(context.steamId);

@@ -22,14 +22,15 @@
   // keyed by; the host always mounts this component with it (PlayerProfile's profile context).
   let { spectra, context = null, tab = 'overview', onTab = null, scope = null, onScope = null, premounted = [] } = $props();
 
-  // The sub-tabs of a tab that holds more than one panel. Aim holds Encounters and
-  // Weapons; Combat holds Openings, Trades and Clutches; Playstyle holds Teammates
+  // The sub-tabs of a tab that holds more than one panel. Aim holds Overall,
+  // Speed and Accuracy; Combat holds Openings, Trades and Clutches; Playstyle holds Teammates
   // and Opponents; Matches holds History, Maps and Records; Positioning holds
   // Heatmaps and Zones. Overview, Utility and Economy have no sub-tabs.
   const SUBS = {
     aim: [
-      { id: 'encounters', label: S.profiles.subEncounters },
-      { id: 'weapons', label: S.profiles.weaponsPrefix.trim() },
+      { id: 'encounters', label: S.profiles.subOverall },
+      { id: 'speed', label: S.profiles.subSpeed },
+      { id: 'weapons', label: S.profiles.subAccuracy },
     ],
     combat: [
       { id: 'openings', label: S.profilePanels.openingsHeading },
@@ -126,6 +127,7 @@
 {#snippet subChild(id)}
   {#if id === 'encounters'}
     <spectra.Child name="profile-aim" />
+  {:else if id === 'speed'}
     <spectra.Child name="profile-aim-byweapon" />
   {:else if id === 'weapons'}
     <spectra.Child name="profile-weapons" />

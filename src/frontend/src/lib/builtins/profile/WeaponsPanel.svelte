@@ -3,19 +3,23 @@
   import { EmptyTableRow, MetricCell, MetricTd } from 'spectra/helpers';
   import { WeaponCell, liveIconManifest } from 'spectra/helpers';
   import { splitTable, sortRows, sortHeaders, SortTh } from 'spectra/helpers';
+  import { dimsOf, valueOrNull } from 'spectra/helpers';
+  import { LoadMore, createPager } from 'spectra/helpers';
   // Weapons (builtin profile panel): the headshot and accuracy rates and the hit-location
-  // share per weapon (the kill, damage, shot and hit counts pick the top rows and are not shown), each cell one stored partitioned read for the context's player
-  // (the dim is the weapon; the hit-location dim is "weapon · hitgroup"). The top
-  // rows are chosen by kills, then damage, then name (DEFAULT_SORT); the header
-  // sort (sortHeaders: a column's default direction, then the flip) orders those rows. Weapon damage is a
+  // share per weapon — the Aim tab's Accuracy sub-tab (its sub-tab is the heading; the
+  // panel draws none). EVERY weapon the reads carry is a row (the kill, damage, shot and
+  // hit counts are not shown), paged 20 at a time (paging.svelte.js); each cell is one
+  // stored partitioned read for the context's player
+  // (the dim is the weapon; the hit-location dim is "weapon · hitgroup"). The rows are
+  // ordered by kills, then damage, then name (DEFAULT_SORT); the header
+  // sort (sortHeaders: a column's default direction, then the flip) re-orders those rows. Weapon damage is a
   // tick-join builtin (ruling 24). The hit shares are drawn as pie (donut) charts; the
   // view computes nothing: every value is a fetched metric cell.
-  import { dimsOf, valueOrNull } from 'spectra/helpers';
 
   let { spectra, context } = $props();
   const steamId = $derived(context.steamId);
 
-  // The metrics read for the weapon rows. Only the rates are shown; the counts pick the top rows.
+  // The metrics read for the weapon rows. Only the rates are shown; the counts order them.
   const SEEDS = [
     'career_weapon_kills',
     'career_weapon_damage',
@@ -31,7 +35,6 @@
     career_weapon_accuracy: S.profiles.thAccuracy,
   };
   const HIT = 'career_weapon_hit_location';
-  const TOP = 8;
   // The stored body hit groups as columns: [stored name, catalog label]. The Generic and
   // Unknown groups are not surfaced.
   const HIT_GROUPS = S.profiles.hitGroupOrder.split(',').map((g) => [g, S.profiles[`hit${g}`]]);
@@ -48,15 +51,18 @@
   const reads = $derived(table.reads);
   const { cellFor, rawValue } = table;
 
-  // The rule that picks the top rows: kills desc, then damage desc, then weapon
+  // The rule that orders the rows: kills desc, then damage desc, then weapon
   // name asc. The stack's last entry is the primary key (see sortRows).
   const DEFAULT_SORT = [
     { key: 'weapon', desc: false },
     { key: 'career_weapon_damage', desc: true },
     { key: 'career_weapon_kills', desc: true },
   ];
-  // The header sort the reader picked; it orders the rows already chosen.
+  // The header sort the reader picked; it orders the rows.
   const head = sortHeaders(DEFAULT_SORT, { weapon: false });
+
+  // The rows page: every fetched weapon is a row, 20 at a time (paging.svelte.js).
+  const pager = createPager(20);
 
   // The weapon rows come from the three weapon seeds only (the hit-location dims
   // are "weapon · hitgroup", not weapons).
@@ -87,10 +93,12 @@
     }
     return rawValue(key, weapon);
   }
-  // The top rows are chosen by the default rule; the reader's header sort orders them.
+  // Every weapon row is shown, ordered by the default rule (kills desc, damage
+  // desc, name asc — the counts are not shown); the reader's header sort re-orders them.
   const weapons = $derived(
-    sortRows(sortRows(dimsOf(reads, SEEDS), DEFAULT_SORT, valueOf).slice(0, TOP), head.stack, valueOf),
+    sortRows(sortRows(dimsOf(reads, SEEDS), DEFAULT_SORT, valueOf), head.stack, valueOf),
   );
+  const rows = $derived(pager.take(weapons));
   const empty = $derived(table.empty);
 
   // The circle's share is the stored value. No data (no hit row, no fabricated 0) and every other state are not a
@@ -99,7 +107,6 @@
 </script>
 
 <div>
-  <h2>{S.profiles.weaponsPrefix}<span class="muted">{S.profiles.topPrefix}{weapons.length})</span></h2>
   <div class="table-scroll">
     <table class="data-table prof-weapons">
       <thead>
@@ -114,7 +121,7 @@
         </tr>
       </thead>
       <tbody>
-        {#each weapons as w (w)}
+        {#each rows as w (w)}
           <tr>
             <td class="mono"><WeaponCell name={w} manifest={icons} /></td>
             {#each SHOWN as name (name)}
@@ -144,6 +151,7 @@
       </tbody>
     </table>
   </div>
+  <LoadMore {pager} total={weapons.length} />
 </div>
 
 <style>
