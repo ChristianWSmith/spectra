@@ -28,6 +28,7 @@ export const common = {
   // docs popup (DocsPopup.svelte — routed at merge, strings Stage 1 ∥ docs wave)
   closeHelp: 'Close help',
   tocLabel: 'Contents',
+  guideTabsLabel: 'Guide tabs', // the strip's aria-label (div.tabs[role=tablist])
   searchSections: 'Search', // header input: placeholder + aria-label
   searchPrev: 'Previous match', // match-stepper button: title + aria-label
   searchNext: 'Next match', // match-stepper button: title + aria-label

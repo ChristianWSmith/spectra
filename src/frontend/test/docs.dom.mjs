@@ -118,8 +118,10 @@ const tocItems = () => $('.doc-toc-item');
 const tocCurrent = () => document.querySelector('.doc-toc-item.active');
 const body = () => q('.doc-body');
 const searchBox = () => q('.doc-search');
-// The strip: the active button's index IS the open tab (docs are the strip, in registration order).
-const activeIdx = () => $$('.doc-switch-btn').findIndex((b) => b.classList.contains('active'));
+// The strip: the canonical tabs element — the active .tab's index IS the open tab (docs are the
+// strip, in registration order).
+const stripSel = '.doc-panel [role="tablist"] .tab';
+const activeIdx = () => $$(stripSel).findIndex((b) => b.classList.contains('active'));
 const curDoc = () => docs[activeIdx()];
 const tabOf = (sectionId) => docs.find((d) => d.sections.some((s) => s.id === sectionId));
 const titleOf = (sectionId) => tabOf(sectionId).sections.find((s) => s.id === sectionId).title;
@@ -179,10 +181,41 @@ globalThis.__set({ open: true, section: null, token: 0 });
 await settle();
 check('the sheet is open', !!q('.doc-panel'));
 check('the header carries the open tab\'s title', q('.doc-head h1')?.textContent === docs[0].title, q('.doc-head h1')?.textContent);
-const strip = $$('.doc-switch-btn');
-check('one strip button per guide tab', strip.length === docs.length, `${strip.length} vs ${docs.length}`);
+const tablist = q('.doc-panel [role="tablist"]');
+check(
+  'the strip is the canonical tabs element (div.tabs[role=tablist], named)',
+  !!tablist && tablist.classList.contains('tabs') && !!tablist.getAttribute('aria-label'),
+  tablist ? `${tablist.className} / ${tablist.getAttribute('aria-label')}` : 'no tablist',
+);
+const strip = tablist ? [...tablist.querySelectorAll('.tab')] : [];
+check('one tab element per guide tab', strip.length === docs.length, `${strip.length} vs ${docs.length}`);
+check(
+  'every strip item is a role=tab button (no plain-button strip)',
+  strip.length > 0 &&
+    strip.every((b) => b.tagName === 'BUTTON' && b.getAttribute('role') === 'tab') &&
+    !q('.doc-switch') &&
+    !q('.doc-switch-btn'),
+  strip.map((b) => `${b.tagName}/${b.getAttribute('role')}`).join(','),
+);
 check('the strip lists the tabs in order', strip.map((b) => b.textContent).join('|') === docs.map((d) => d.title).join('|'));
+check(
+  'exactly the active tab wears aria-selected (the first here)',
+  strip.filter((b) => b.getAttribute('aria-selected') === 'true').length === 1 &&
+    strip[0].getAttribute('aria-selected') === 'true',
+  strip.map((b) => b.getAttribute('aria-selected')).join(','),
+);
+check(
+  "the active tab is the strip's only tab stop (roving tabindex)",
+  strip[0]?.getAttribute('tabindex') === '0' && strip.slice(1).every((b) => b.getAttribute('tabindex') === '-1'),
+  strip.map((b) => b.getAttribute('tabindex')).join(','),
+);
 check('the first tab is active', activeIdx() === 0, String(activeIdx()));
+key(strip[0], 'ArrowRight');
+await settle();
+check('an arrow key moves the strip selection (the roving keyboard)', activeIdx() === 1, String(activeIdx()));
+key(strip[1], 'ArrowLeft');
+await settle();
+check('a back arrow returns it to the first tab', activeIdx() === 0, String(activeIdx()));
 check('one list entry per Overview section', tocItems().length === docs[0].sections.length, `${tocItems().length} vs ${docs[0].sections.length}`);
 check('one body section per Overview section', $('.doc-section').length === docs[0].sections.length);
 check('the first section is current', tocCurrent()?.textContent === docs[0].sections[0].title, tocCurrent()?.textContent);

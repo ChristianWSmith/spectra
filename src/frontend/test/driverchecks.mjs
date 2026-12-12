@@ -506,7 +506,16 @@ export const EXPECTED = {
   // restored after the click). Measured at 46 by a plain run of the driver
   // (countChecks), exit 0, no FAIL/UNCAUGHT; re-checked green under
   // `node --test`.
-  'docs.dom.mjs': 46,
+  // docs 46 → 52 (2026-12-12, the guide strip on the canonical tabs element): +6
+  // section A — the strip re-pointed at `div.tabs[role=tablist]` + `.tab`
+  // (chrome-only: the content is not a tabpanel, per the owner): the tablist
+  // element itself (the .tabs class + its aria-label), every strip item a
+  // role=tab BUTTON with no `.doc-switch` leftover anywhere, exactly the
+  // active tab wearing aria-selected, the roving tabindex (active 0, the rest
+  // −1), and the two arrow-key legs (the strip's roving keyboard moving the
+  // selection right and back). Measured at 52 by a plain run of the driver
+  // (countChecks), exit 0, no FAIL/UNCAUGHT.
+  'docs.dom.mjs': 52,
   // econ-tables 107 → 108: −3 the KAST%
   // error-dismissal sub-checks (combatError died with the KAST% metric
   // column), +4 the new section K (fixed block first, the four

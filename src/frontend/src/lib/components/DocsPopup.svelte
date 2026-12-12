@@ -256,8 +256,25 @@
     activateTab(i);
   }
 
-  // activateTab — switch the tab BODY: the strip's active button, that tab's contents list and
-  // body, scrolled to its top. The caller — a click, an open request, a search walk — lands
+  // stripKey — the strip's keyboard: the arrow keys (and Home/End) move the selection with the
+  // roving tabindex the canonical tabs element carries (the AnalysisPrimitives strip's handler),
+  // so the element's markup never strands a tab one Tab-stop away. A key pick is a deliberate tab
+  // pick — switchTo, like a click (it never inherits a search walk).
+  function stripKey(e, i) {
+    const last = docs.length - 1;
+    let next = null;
+    if (e.key === 'ArrowRight') next = i >= last ? 0 : i + 1;
+    else if (e.key === 'ArrowLeft') next = i <= 0 ? last : i - 1;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = last;
+    if (next === null) return;
+    e.preventDefault();
+    switchTo(next);
+    e.currentTarget.parentElement?.children[next]?.focus();
+  }
+
+  // activateTab — switch the tab BODY: the strip's active tab, that tab's contents list and
+  // body, scrolled to its top. The caller — a click, a key, an open request, a search walk — lands
   // whatever comes next through the landing effect above.
   function activateTab(i) {
     docIdx = i;
@@ -337,14 +354,23 @@
       </button>
     </div>
     {#if docs.length > 1}
-      <div class="doc-switch">
+      <!-- The strip is the canonical tabs element — `div.tabs[role=tablist]` +
+           `.tab`, the shape PlayerProfile and AnalysisPrimitives draw theirs in
+           (the ap-tab strip's chrome: no tabpanel pairing, the owner's ruling —
+           the content below keeps its exact behaviour, the strip is chrome).
+           Roving tabindex + the arrow keys (that strip's handler) keep keyboard
+           switching working. -->
+      <div class="tabs" role="tablist" aria-label={S.common.guideTabsLabel}>
         {#each docs as d, i (d.id)}
           <button
             type="button"
-            class="doc-switch-btn"
+            role="tab"
+            class="tab"
             class:active={i === docIdx}
-            aria-current={i === docIdx ? 'true' : undefined}
-            onclick={() => switchTo(i)}>{d.title}</button
+            aria-selected={i === docIdx}
+            tabindex={i === docIdx ? 0 : -1}
+            onclick={() => switchTo(i)}
+            onkeydown={(e) => stripKey(e, i)}>{d.title}</button
           >
         {/each}
       </div>
@@ -496,36 +522,8 @@
      rail — so the nav reads "chapter + section" at a glance, and only
      ONE entry (the true current) ever carries aria-current. */
   
-  /* The tab strip (one button per guide tab, registration order): a
-     horizontal row under the header, above the contents list and body.
-     It wraps at narrow widths, so a tab is never clipped out of reach. */
-  .doc-switch {
-    flex: 0 0 auto;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 2px 4px;
-    padding: 6px 16px;
-    border-bottom: 1px solid var(--border);
-  }
-  .doc-switch-btn {
-    background: none;
-    border: 0;
-    border-radius: var(--radius);
-    color: var(--text);
-    font: inherit;
-    font-size: 0.92em;
-    line-height: 1.3;
-    padding: 4px 10px;
-    white-space: nowrap;
-    cursor: pointer;
-  }
-  .doc-switch-btn:hover {
-    background: var(--btn-hover-bg);
-  }
-  .doc-switch-btn.active {
-    background: var(--btn-hover-bg);
-    font-weight: 600;
-  }
+  /* The tab strip (one tab per guide tab, registration order) is the
+     canonical `.tabs`/`.tab` element (style.css) — no local skin. */
   .doc-body {
     flex: 1;
     min-width: 0;
