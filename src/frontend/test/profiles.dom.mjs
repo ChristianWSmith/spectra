@@ -1713,7 +1713,7 @@ console.log('N. the split tables render fresh numbers beside dashes for behind/p
   const careerReads = bindings.calls.filter((c) => c.method === 'GetCareerHeatmap');
   check(
     'Positioning: Generate reads the career raster on the picked map, window and side all',
-    careerReads.length === 1 && careerReads[0].args[0] === '76561198000000001' && careerReads[0].args[1] === 'all' && careerReads[0].args[2] === 'de_mirage' && careerReads[0].args[3] === 'all' && careerReads[0].args[4] === 'kills',
+    careerReads.length === 1 && careerReads[0].args[0] === '76561198000000001' && careerReads[0].args[1] === 'all' && careerReads[0].args[2] === 'de_mirage' && careerReads[0].args[3] === 'all' && careerReads[0].args[4] === 'kd',
     JSON.stringify(careerReads.map((c) => c.args.slice(0, 5))),
   );
   document.body.removeChild(posHost);

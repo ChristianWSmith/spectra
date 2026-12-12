@@ -33,7 +33,7 @@
       showTeam={false}
       showPlayer={false}
       kindGroups={KIND_GROUPS}
-      defaultKind="kills"
+      defaultKind="kd"
       reserveRadar={true}
       showRoundRange={false}
     />

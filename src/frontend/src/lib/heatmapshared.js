@@ -14,9 +14,11 @@ export const KIND_GROUPS = [
 
 // The control defaults a heatmap card starts from (and restores to on a key change).
 // `gen` is the generating settings stored WITH the raster; null until the first Generate.
+// K/D is the default kind (owner, 2026-12-11 — the positioning batch): every
+// surface that starts a raster or a zone read opens on it.
 export function heatDefaults() {
   return {
-    kind: 'presence',
+    kind: 'kd',
     player: '',
     team: '',
     finalTeam: '',
@@ -40,10 +42,12 @@ export function filterKey(k, p, t, ft, from, to, l) {
 // is the generated figures (null until the first Generate) and `lastKey` /
 // `readEpoch` are what `dirty` compares against, so a restored panel comes
 // back with the controls AND the read they were generated under (the same
-// record shape HeatmapCard keeps for its raster).
+// record shape HeatmapCard keeps for its raster). The kind defaults to K/D
+// with the heatmap card's (owner, 2026-12-11): both Positioning surfaces
+// open on it.
 export function zoneDefaults() {
   return {
-    kind: 'presence',
+    kind: 'kd',
     player: '',
     team: '',
     finalTeam: '',

@@ -218,6 +218,12 @@
   />
   {#if !map}
     <p class="muted">{S.profiles.zonesMapPick}</p>
+    <!-- The radar's frame, reserved while no map is picked (the heatmaps'
+         rule): an aspect-1 placeholder — ZonesRadar's no-pack fallback
+         aspect — holds the radar's final size in the flow, so the layout
+         does not jump when a map is picked. heat-radar-reserve is the
+         marker class HeatmapCard's reserve carries (no CSS of its own). -->
+    <div class="heat-canvas-wrap heat-radar-reserve" style="aspect-ratio: 1" aria-hidden="true"></div>
   {:else if zoneRows.length === 0}
     <p class="muted">{S.fill(S.heatmaps.zoneSetMissing, { map })}</p>
   {:else}

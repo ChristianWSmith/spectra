@@ -79,8 +79,11 @@
 
   // The ONE drill affordance predicate (lib/heatkinds.js — generic: any
   // future bbox-less kind is covered here and in Heatmaps.onRegion, never
-  // a kind-name special case in either place).
-  const drillable = $derived(region && heatRegionTakesBBox(kind));
+  // a kind-name special case in either place) — AND a raster to drill:
+  // before the first Generate a drag yields no result at all, so the
+  // crosshair (which promises one) and the "Drag a box" title stay off
+  // until a grid exists. The cursor and the title read this one gate.
+  const drillable = $derived(region && heatRegionTakesBBox(kind) && !!grid);
 
   let canvas = $state(null);
   let radar = $state(null); // decoded radar image | null
@@ -691,9 +694,7 @@
     class="heat-canvas"
     width={bw}
     height={bh}
-    title={drillable
-      ? S.common.heatmapLayerDrillTitle
-      : S.common.heatmapLayerNoDrillTitle}
+    title={drillable ? S.common.heatmapLayerDrillTitle : S.common.heatmapLayerNoDrillTitle}
     style={drillable ? undefined : 'cursor: default'}
     onpointerdown={beginDrag}
     onpointermove={moveDrag}

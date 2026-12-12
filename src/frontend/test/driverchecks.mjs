@@ -683,7 +683,11 @@ export const EXPECTED = {
   // translates the draw, the selbox stays screen-space, the left-drag drill emits
   // the composed world box (and NOT the unzoomed one), and pan/zoom emit no region
   // and reload no image)
-  'heatmap-layer.dom.mjs': 123, // 115 → 116 (2026-12-11, the floor/zones row wrap pin: +1 the source pin that {#if showLayers || showMap} wraps the row and closes after it)
+  // heatmap-layer 123 → 124 (2026-12-11, the positioning batch): +1 — the
+  // pre-generate drill-affordance pin: before any raster, even a drillable kind
+  // (kills) shows neither the "Drag a box" title nor the stylesheet crosshair,
+  // because a drag there lands no region at all.
+  'heatmap-layer.dom.mjs': 124,
   'landmark-row.dom.mjs': 33,
   // library 167 → 169 (2026-11-15, library-side-color): the score cells
   // and the matchup names were RE-PINNED to the START-side colour rule
@@ -1529,7 +1533,12 @@ export const EXPECTED = {
   // Section A pins the render condition (no radar → no cluster), section K the ancestry in
   // all three panels (a direct child of the panel root, with no .heat-canvas-wrap and no
   // .zr among its ancestors) and the panel roots' declared positioning context.
-  'zones-panels.dom.mjs': 105,
+  // zones-panels 105 → 107 (2026-12-11, the positioning batch): +2 — section A's
+  // pre-map pins over the NEW ProfileZones radar reserve (an aspect-1 placeholder
+  // beside the map-pick note, the heatmaps' rule) and over ZonesRadar's canvas
+  // keeping the default cursor (the stylesheet crosshair is the heatmap's promise
+  // of a bbox; the zones radar never takes one).
+  'zones-panels.dom.mjs': 107,
 };
 
 // Checks = the drivers' `  ok` / `  FAIL` line protocol plus node:test

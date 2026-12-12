@@ -262,9 +262,15 @@ const zoneValueRead = (surface, kindOf, filterOf) => (...args) => {
 };
 const slot = (value) => ({ done: Promise.resolve({ state: 'ok', value }) });
 const slotOf = (fn) => (...args) => ({ done: fn(...args).then((v) => ({ state: 'ok', value: v })) });
+// The metric catalogue the panels read their figure FORMAT from. Every name is
+// mapped to 'int' by the listMetrics stub below — including the K/D folds, whose
+// real catalogue tag is float2 — so a figure renders as the integer the fixture
+// stores whatever kind is chosen.
 const METRICS = [
-  'match_zone_all_presence', 'match_zone_all_kills', 'match_zone_presence', 'match_zone_kills',
-  'career_zone_presence', 'career_zone_kills', 'map_zone_all_presence', 'map_zone_all_kills',
+  'match_zone_all_presence', 'match_zone_all_kills', 'match_zone_kd', 'match_zone_all_kd',
+  'match_zone_presence', 'match_zone_kills',
+  'career_zone_presence', 'career_zone_kills', 'career_zone_kd',
+  'map_zone_all_presence', 'map_zone_all_kills', 'map_zone_all_kd',
 ];
 const spectra = Object.freeze({
   report: (e) => errors.push(e),
@@ -399,6 +405,21 @@ console.log("A. the panels mount with the active set's labels and read nothing u
   check('profile-zones waits at its map pick (no list, no radar)',
     !rootOf('.prof-zones')?.querySelector('.zr-list') && text(rootOf('.prof-zones')).length > 0,
     text(rootOf('.prof-zones')).slice(0, 120));
+  // …and it RESERVES the radar's frame while it waits (the heatmaps' rule,
+  // item: the layout must not jump when the map is picked): the note stays,
+  // and an aspect-1 placeholder — ZonesRadar's no-pack fallback aspect —
+  // holds the radar's final size in the flow.
+  const profReserve = rootOf('.prof-zones')?.querySelector('.heat-radar-reserve');
+  check('profile-zones reserves its radar frame pre-map (aspect-1 placeholder beside the note)',
+    !!profReserve && (profReserve.getAttribute('style') || '').includes('aspect-ratio: 1'),
+    profReserve ? profReserve.getAttribute('style') : 'no .heat-radar-reserve');
+  // The zones radar NEVER takes a bbox (no drill anywhere on it), so its
+  // canvas must not wear the stylesheet's crosshair (canvas.heat-canvas) —
+  // that cursor promises a drag that would yield a result.
+  const zrCanvas = rootOf('.match-zones')?.querySelector('canvas.heat-canvas');
+  check('the zones radar canvas keeps the default cursor (no crosshair over a surface with no bbox)',
+    !!zrCanvas && zrCanvas.style.cursor === 'default',
+    zrCanvas ? zrCanvas.style.cursor : 'no canvas');
   // The render condition (the cluster rides the radar's own branch): with no
   // radar mounted there is no Generate / Regenerate / Save / Clear cluster
   // either — the panel gates the render exactly where the wrap-gated render
@@ -449,8 +470,8 @@ console.log('B2. Generate fires exactly one zone read per panel, with the floor 
   globalThis.__valueReads.length = 0;
   await generateOn('.match-zones');
   const [matchRead] = globalThis.__valueReads;
-  check('exactly one read, for match 7 and the presence kind',
-    globalThis.__valueReads.length === 1 && matchRead.surface === 'match' && matchRead.kind === 'presence',
+  check('exactly one read, for match 7 and the K/D kind (the default)',
+    globalThis.__valueReads.length === 1 && matchRead.surface === 'match' && matchRead.kind === 'kd',
     JSON.stringify(globalThis.__valueReads.map((r) => [r.surface, r.kind])));
   check("the read carries the selected floor's z band and its unknown-Z flag (the heatmap's wire)",
     !!matchRead.filter && matchRead.filter.zMin === -1000 && matchRead.filter.zMax === -500 &&
@@ -459,11 +480,11 @@ console.log('B2. Generate fires exactly one zone read per panel, with the floor 
     JSON.stringify(matchRead.filter));
   await generateOn('.map-zones');
   check('the map panel reads its own grain (GetMapZoneValues, the map and the kind)',
-    readsFor('map', 'presence') === 1 && globalThis.__valueReads.length === 2,
+    readsFor('map', 'kd') === 1 && globalThis.__valueReads.length === 2,
     JSON.stringify(globalThis.__valueReads.map((r) => [r.surface, r.kind])));
   await generateOn('.prof-zones');
   check('the profile panel reads its own grain (GetCareerZoneValues, this player and the picked map)',
-    readsFor('career', 'presence') === 1 &&
+    readsFor('career', 'kd') === 1 &&
       globalThis.__valueReads.length === 3,
     JSON.stringify(globalThis.__valueReads.map((r) => [r.surface, r.kind])));
   check('Generate becomes Regenerate once figures exist',
@@ -485,7 +506,7 @@ console.log('C. a control change marks the figures out of date; no read fires un
   check('the stale line shows after a control change', staleIn('.match-zones'));
   check('a control change alone reads nothing', globalThis.__valueReads.length === 0,
     JSON.stringify(globalThis.__valueReads));
-  setKind('.match-zones', 'presence'); // back, so section D starts from a matching control
+  setKind('.match-zones', 'kd'); // back to the generated kind, so section D starts from a matching control
   await settle();
 }
 

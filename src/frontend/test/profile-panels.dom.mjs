@@ -1290,7 +1290,7 @@ console.log('Q. positioning: no zone table (zones on the radar), the map select 
   // the box and opens the list popup, which reads GetCareerHeatmapEvents for the box.
   const realRect = dom.window.HTMLCanvasElement.prototype.getBoundingClientRect;
   bindings.ProfileService.GetCareerHeatmap = () =>
-    Promise.resolve({ kind: 'kills', w: 4, h: 4, max: 5, samples: 100, pad: 450, minX: -50, maxX: 50, minY: -50, maxY: 50, cells: Array.from({ length: 16 }, (_, i) => (i === 5 ? 5 : 0)) });
+    Promise.resolve({ kind: 'kd', w: 4, h: 4, max: 5, samples: 100, pad: 450, minX: -50, maxX: 50, minY: -50, maxY: 50, cells: Array.from({ length: 16 }, (_, i) => (i === 5 ? 5 : 0)) });
   dom.window.HTMLCanvasElement.prototype.getBoundingClientRect = () => ({ left: 0, top: 0, right: 200, bottom: 200, width: 200, height: 200, x: 0, y: 0 });
   m.target.querySelector('.heat-generate').dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, cancelable: true }));
   for (let i = 0; i < 30; i++) await new Promise((r) => setTimeout(r, 10));
@@ -1307,7 +1307,7 @@ console.log('Q. positioning: no zone table (zones on the radar), the map select 
   for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 10));
   check('Q: profile card: a drag draws the box', !!m.target.querySelector('.heat-selbox') || !!listArgs, text(m.target).slice(0, 120));
   check('Q: profile card: a drag lists the events of the box (career scope, the generating filter)',
-    !!listArgs && listArgs[0] === A && listArgs[2] === 'de_dust2' && listArgs[4] === 'kills' && listArgs[6] && listArgs[6].minX <= listArgs[6].maxX,
+    !!listArgs && listArgs[0] === A && listArgs[2] === 'de_dust2' && listArgs[4] === 'kd' && listArgs[6] && listArgs[6].minX <= listArgs[6].maxX,
     JSON.stringify(listArgs && listArgs.slice(0, 7)));
   check('Q: profile card: the popup shows the empty selection', text(document.body).includes('no events inside this selection'), text(document.body).slice(0, 160));
   dom.window.HTMLCanvasElement.prototype.getBoundingClientRect = realRect;
