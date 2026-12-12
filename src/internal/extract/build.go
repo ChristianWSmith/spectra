@@ -5,7 +5,22 @@ import (
 	"strconv"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/rules"
 )
+
+// matchWinnerTeam is the match's winning team key from the final team
+// scores (ct/t = the side each team finished on, so the key is the team's
+// own): 'ct' or 't' for the higher score, ” for a tie. Stamped once here at
+// ingest; every reader takes matches.winner_team.
+func matchWinnerTeam(scoreCT, scoreT int) string {
+	switch {
+	case scoreCT > scoreT:
+		return "ct"
+	case scoreT > scoreCT:
+		return "t"
+	}
+	return ""
+}
 
 // build assembles the accumulated state into the normalized extract output.
 // Match ID/Path/SHA256/Size/Status/Error stay zero — the store owns them.
@@ -39,6 +54,7 @@ func (a *agg) build() *models.ExtractedMatch {
 		HalfCT:            a.halfCT,
 		HalfT:             a.halfT,
 		SideSwitches:      a.sideSwitches,
+		WinnerTeam:        matchWinnerTeam(a.ctTeam.score, a.tTeam.score),
 		EntityClasses:     a.meta.entityClasses,
 		EndEntityCount:    a.meta.endEntityCount,
 		ParserVersion:     ParserVersion,
@@ -103,10 +119,11 @@ func (a *agg) build() *models.ExtractedMatch {
 	}
 
 	out.Rounds = make([]models.Round, 0, len(a.rounds))
-	for _, r := range a.rounds {
+	for i, r := range a.rounds {
 		out.Rounds = append(out.Rounds, models.Round{
 			Number:          r.number,
 			Winner:          r.winner,
+			WinnerTeam:      rules.TeamKeyAt(r.winner, i, len(a.rounds), a.sideSwitches),
 			Reason:          r.reason,
 			StartTick:       r.startTick,
 			EndTick:         r.endTick,

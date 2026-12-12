@@ -6,12 +6,14 @@ import "time"
 // includes both team names so the list shows the matchup without joins in
 // the frontend).
 type MatchSummary struct {
-	ID          int64     `json:"id"`
-	Path        string    `json:"path"`
-	Map         string    `json:"map"`
-	Size        int64     `json:"size"`
-	ScoreCT     int       `json:"scoreCT"`
-	ScoreT      int       `json:"scoreT"`
+	ID      int64  `json:"id"`
+	Path    string `json:"path"`
+	Map     string `json:"map"`
+	Size    int64  `json:"size"`
+	ScoreCT int    `json:"scoreCT"`
+	ScoreT  int    `json:"scoreT"`
+	// WinnerTeam is the match's winning team key ('ct'|'t', '' tie/unknown), stamped at ingest.
+	WinnerTeam  string    `json:"winnerTeam"`
 	CTName      string    `json:"ctName"`
 	TName       string    `json:"tName"`
 	RealRounds  int       `json:"realRounds"`
@@ -93,6 +95,7 @@ type PlayerStatsRow struct {
 type RoundRow struct {
 	Number          int     `json:"number"`
 	Winner          string  `json:"winner"`
+	WinnerTeam      string  `json:"winnerTeam"`
 	Reason          string  `json:"reason"`
 	DurationS       float64 `json:"durationS"`
 	BombSite        string  `json:"bombSite"`

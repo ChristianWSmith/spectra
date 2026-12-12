@@ -281,27 +281,29 @@ const (
 // Match is the header/lifecycle row for one imported demo (matches table).
 // Zero Status means "ready" for extract-produced values.
 type Match struct {
-	ID             int64     `json:"id"`
-	Path           string    `json:"path"`
-	SHA256         string    `json:"sha256"`
-	Size           int64     `json:"size"`
-	Map            string    `json:"map"`
-	PatchVersion   int       `json:"patchVersion"`
-	TickRate       float64   `json:"tickRate"`
-	DurationTicks  int       `json:"durationTicks"`
-	PlaybackTimeS  float64   `json:"playbackTimeS"`
-	Frames         int       `json:"frames"`
-	ServerName     string    `json:"serverName"`
-	ClientName     string    `json:"clientName"`
-	GameDir        string    `json:"gameDir"`
-	NetProto       string    `json:"netProto"`
-	IsPOV          bool      `json:"isPov"`
-	RealRounds     int       `json:"realRounds"`
-	ScoreCT        int       `json:"scoreCT"`
-	ScoreT         int       `json:"scoreT"`
-	HalfCT         int       `json:"halfCT"`
-	HalfT          int       `json:"halfT"`
-	SideSwitches   int       `json:"sideSwitches"`
+	ID            int64   `json:"id"`
+	Path          string  `json:"path"`
+	SHA256        string  `json:"sha256"`
+	Size          int64   `json:"size"`
+	Map           string  `json:"map"`
+	PatchVersion  int     `json:"patchVersion"`
+	TickRate      float64 `json:"tickRate"`
+	DurationTicks int     `json:"durationTicks"`
+	PlaybackTimeS float64 `json:"playbackTimeS"`
+	Frames        int     `json:"frames"`
+	ServerName    string  `json:"serverName"`
+	ClientName    string  `json:"clientName"`
+	GameDir       string  `json:"gameDir"`
+	NetProto      string  `json:"netProto"`
+	IsPOV         bool    `json:"isPov"`
+	RealRounds    int     `json:"realRounds"`
+	ScoreCT       int     `json:"scoreCT"`
+	ScoreT        int     `json:"scoreT"`
+	HalfCT        int     `json:"halfCT"`
+	HalfT         int     `json:"halfT"`
+	SideSwitches  int     `json:"sideSwitches"`
+	// WinnerTeam is the match's winning team key ('ct'|'t', '' tie/unknown), stamped at ingest.
+	WinnerTeam     string    `json:"winnerTeam"`
 	EntityClasses  int       `json:"entityClasses"`
 	EndEntityCount int       `json:"endEntityCount"`
 	ParserVersion  string    `json:"parserVersion"`
@@ -391,11 +393,13 @@ type PlayerStats struct {
 // demos never emit round-MVP data (the golden demo does not) — empty
 // means "absent", not zero.
 type Round struct {
-	MatchID   int64  `json:"matchId"`
-	Number    int    `json:"number"`
-	Winner    string `json:"winner"` // "ct" | "t" | "" (unresolved)
-	Reason    string `json:"reason"` // CTWin | TerroristsWin | BombDefused | TargetBombed | …
-	StartTick int    `json:"startTick"`
+	MatchID int64  `json:"matchId"`
+	Number  int    `json:"number"`
+	Winner  string `json:"winner"` // "ct" | "t" | "" (unresolved)
+	// WinnerTeam is the winning round's team key (rules.TeamKeyAt); stamped at ingest.
+	WinnerTeam string `json:"winnerTeam"`
+	Reason     string `json:"reason"` // CTWin | TerroristsWin | BombDefused | TargetBombed | …
+	StartTick  int    `json:"startTick"`
 	// EndTick is the tick the round was WON, not the round's end: the round
 	// owns every tick up to the next round's StartTick (the last round up to
 	// the demo's last tick). Scoring reads it; spans and durations do not.

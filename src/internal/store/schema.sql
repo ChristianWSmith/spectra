@@ -29,6 +29,10 @@ CREATE TABLE IF NOT EXISTS matches (
 	half_ct INTEGER NOT NULL DEFAULT 0,
 	half_t INTEGER NOT NULL DEFAULT 0,
 	side_switches INTEGER NOT NULL DEFAULT 0,
+	-- The match's winning team key ('ct' | 't' = the side the team finished on;
+	-- '' = a tie or unknown). Stamped ONCE at ingest from score_ct/score_t
+	-- (extract build); every reader takes it, nobody re-derives it.
+	winner_team TEXT NOT NULL DEFAULT '',
 	entity_classes INTEGER NOT NULL DEFAULT 0,
 	end_entity_count INTEGER NOT NULL DEFAULT 0,
 	parser_version TEXT NOT NULL DEFAULT '',
@@ -154,6 +158,9 @@ CREATE TABLE IF NOT EXISTS rounds (
 	match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
 	number INTEGER NOT NULL,
 	winner TEXT NOT NULL DEFAULT '',
+	-- The winning round's TEAM key (rules.TeamKeyAt through the counted index
+	-- and side_switches), '' when winner is ''. Stamped once at ingest.
+	winner_team TEXT NOT NULL DEFAULT '',
 	reason TEXT NOT NULL DEFAULT '',
 	start_tick INTEGER NOT NULL DEFAULT 0,
 	-- The tick the round was WON (the win event), not the round's end: a round
