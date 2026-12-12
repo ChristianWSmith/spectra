@@ -7,7 +7,7 @@
   // row per clutch across the player's matches (GetProfileClutches, in match order) —
   // the panel under the by-size cards (profile-clutches). The three leading cells are
   // the match standard (MatchCells): the score line, the map link and the import date,
-  // read through getMatch (one read per distinct match). The won / lost toggles select
+  // read through getMatches (one batched read for the distinct matches). The won / lost toggles select
   // which outcomes are listed; they belong with the table they filter. The view orders,
   // labels and formats the fetched values; it computes nothing.
 
@@ -37,10 +37,14 @@
           clutchList = list;
           listSlot = slot;
           // A match that fails to load shows the dash; it does not hide the list.
+          // One batched header read for every distinct match: a match the read names no row for is null.
           const ids = [...new Set(list.map((c) => c.matchId))];
-          reads.each(ids, (id) => id, (id) => settledValue(spectra.stateful.getMatch(id)), {
-            apply: (row, slot) => (matches = new Map(matches).set(slot.name, row ?? null)),
-            fail: (_, slot) => (matches = new Map(matches).set(slot.name, null)),
+          reads.add('matches', () => settledValue(spectra.stateful.getMatches(ids)), {
+            apply: (rows) => {
+              const byId = new Map((rows || []).map((r) => [r.id, r]));
+              matches = new Map(ids.map((id) => [id, byId.get(id) ?? null]));
+            },
+            fail: () => (matches = new Map(ids.map((id) => [id, null]))),
           });
         },
         fail: (e, slot) => {

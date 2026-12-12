@@ -144,6 +144,7 @@ export const LibraryService = {
 };
 export const MatchService = {
   GetMatch: rec('GetMatch'),
+  GetMatches: rec('GetMatches'),
   GetScoreboard: rec('GetScoreboard'),
   GetRounds: rec('GetRounds'),
   // The Match-header read set: getMatch/getRounds/getMatchSummary are the

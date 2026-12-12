@@ -138,11 +138,13 @@ func TestGetPlayerHistoryReadsStoredMetricRows(t *testing.T) {
 		t.Errorf("older assists/adr/kast = %v/%v/%v, want nil/nil/nil (no fresh rows → honest gap)",
 			rows[1].Assists, rows[1].ADR, rows[1].KASTPct)
 	}
-	// The raw/inferred cells the history keeps are untouched — K and D
-	// stay stored columns (Q2: the triple composes per half, so the
-	// retired ps.assists select is the only assist source that died).
-	if rows[0].Kills != 10 || rows[0].Deaths != 0 || rows[0].Map == "" {
-		t.Errorf("newer row lost its raw columns: %+v", rows[0])
+	// K and D are the stored match_kills/match_deaths rows (Q2: the triple
+	// composes per half); the older match has no fresh row, so both stay nil.
+	if rows[0].Kills == nil || *rows[0].Kills != 10 || rows[0].Deaths == nil || *rows[0].Deaths != 0 || rows[0].Map == "" {
+		t.Errorf("newer row lost its K/D metric cells or map: %+v", rows[0])
+	}
+	if rows[1].Kills != nil || rows[1].Deaths != nil {
+		t.Errorf("older kills/deaths = %v/%v, want nil/nil (no fresh rows → honest gap)", rows[1].Kills, rows[1].Deaths)
 	}
 }
 

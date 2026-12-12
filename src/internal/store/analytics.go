@@ -1498,8 +1498,9 @@ const playerHistoryTail = `
 // cell ABSENT (nil → the profile's honest "—"), never a fabricated 0
 // and never a fallback-to-Go recomputation. The display scale follows
 // the definition's format tag (see seriesMetric) so the cells keep the
-// 0..100 percent they have always rendered; Kills and Deaths stay raw
-// columns (Q2 — a value triple composes per half).
+// 0..100 percent they have always rendered; Kills and Deaths read the
+// STORED match_kills/match_deaths rows (Q2 — a value triple composes per
+// half), nil when the match has no fresh row.
 func (s *Store) GetPlayerHistory(steamID string) ([]models.ProfileHistoryRow, error) {
 	// The name columns resolve in ONE query: the canonical teams join
 	// (matchTeamsJoin) for the clan names — the same read GetMatchSummary
@@ -1516,7 +1517,7 @@ func (s *Store) GetPlayerHistory(steamID string) ([]models.ProfileHistoryRow, er
 			 WHERE rps.match_id = ps.match_id AND rps.steam_id = ps.steam_id
 			   AND rps.side IN ('ct','t')
 			 ORDER BY r.number ASC LIMIT 1),
-			0, 0
+			NULL, NULL
 		 `+playerHistoryJoin+matchTeamsJoin+captainsJoin+playerHistoryTail, scrub(steamID),
 	)
 	if err != nil {
@@ -1552,7 +1553,7 @@ func (s *Store) GetPlayerHistory(steamID string) ([]models.ProfileHistoryRow, er
 	// The metric-backed cells (K, D, A, ADR, KAST%, KD), filled from ONE series
 	// read (the history rows are keyed by match id, so the read's trend order
 	// does not matter here). A metric definition absent from the catalog (or
-	// a match with no fresh row) leaves that cell nil, or 0 for K and D.
+	// a match with no fresh row) leaves that cell nil.
 	assists, assistsFound, err := s.seriesMetricFor("match_assists")
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the player history: %w", err)
@@ -1626,12 +1627,14 @@ func (s *Store) GetPlayerHistory(steamID string) ([]models.ProfileHistoryRow, er
 		}
 		if killsFound {
 			if v, ok := m[kills.id]; ok {
-				out[i].Kills = int(v)
+				k := int(v)
+				out[i].Kills = &k
 			}
 		}
 		if deathsFound {
 			if v, ok := m[deaths.id]; ok {
-				out[i].Deaths = int(v)
+				d := int(v)
+				out[i].Deaths = &d
 			}
 		}
 		if assistsFound {
