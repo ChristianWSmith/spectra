@@ -5,13 +5,14 @@ import (
 	"sort"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/thresholds"
 )
 
 // utilFlashWindowS bounds blind attribution after a flash detonation: a blind
 // the flash's thrower applies in [detonation, detonation + 5 s] (inclusive)
 // pairs with that flash. The window is a code constant (seconds, converted
 // with cfg.ticks); the metric floor and cap are read-time (damage_sql.go).
-const utilFlashWindowS = 5.0
+const utilFlashWindowS = thresholds.UtilFlashWindowS
 
 // matchedThrows is the throw each grenade detonation is paired with, keyed by
 // the detonation's events.seq: the projectile link (GrenadeLinks) where the
