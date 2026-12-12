@@ -147,6 +147,8 @@ for (const rel of [
   // keepalive.js is the mini-player dock's resume rule
   // (shouldResumeOnReturn) — Replay imports it next to nav.js.
   'keepalive.js',
+  // the threshold registry's frontend copy (smokevoxels.js imports SMOKE_RADIUS from it)
+  'thresholds.generated.js',
 ]) {
   writeFileSync(join(dir, rel), readFileSync(join('src/lib', rel), 'utf8'));
 }

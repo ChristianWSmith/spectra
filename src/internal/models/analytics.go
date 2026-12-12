@@ -1,6 +1,10 @@
 package models
 
-import "time"
+import (
+	"time"
+
+	"github.com/ChristianWSmith/spectra/internal/thresholds"
+)
 
 // M3 (Deep Match Analytics) row vocabulary. These types flow between
 // internal/store (persistence), internal/analytics (pure computation) and
@@ -14,8 +18,8 @@ import "time"
 // the death position, is a trade kill. These are the ONE source of the
 // defaults: store.DefaultConfig seeds from them and the docs refer to them.
 const (
-	DefaultTradeWindowS     = 5.0
-	DefaultTradeOppDistance = 1000
+	DefaultTradeWindowS     = thresholds.TradeWindowS
+	DefaultTradeOppDistance = thresholds.TradeOppDistance
 )
 
 // AnalysisConfig is the single-row analysis_config: the versioned

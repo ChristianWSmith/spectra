@@ -54,6 +54,7 @@ import (
 	"sort"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/thresholds"
 )
 
 // Config is the versioned rules input for the analytics pass. TickRate is
@@ -104,7 +105,7 @@ func (c Config) playerFull(side string) int {
 
 // DefaultTickRate is the CS2 fixed simulation rate used when Config's is
 // unset.
-const DefaultTickRate = 64.0
+const DefaultTickRate = thresholds.UtilDefaultTickRate
 
 // ConfigFrom builds the analytics rules input from a stored config row
 // (models.AnalysisConfig) — the ONE constructor shared by the import
@@ -216,7 +217,7 @@ func sameSide(a, b string) bool { return a != "" && a == b }
 // pistolEvery is the counted-round sequence stride between half-start
 // pistol rounds under MR12 (indexes 0, 12, 24, …; OT not special-cased —
 // see package doc).
-const pistolEvery = 12
+const pistolEvery = thresholds.PistolEveryRounds
 
 // buyClassAllSides classifies both sides of one round via buyClass,
 // each against ITS side's thresholds (returning ctLabel, ctWhy, tLabel,

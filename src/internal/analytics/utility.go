@@ -6,18 +6,15 @@ import (
 	"strings"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/thresholds"
 )
 
-// Utility pairing windows (seconds — converted with cfg.TickRate).
+// Utility pairing windows (seconds — converted with cfg.TickRate). The values are
+// the registry's (internal/thresholds): one place per threshold.
 const (
-	// utilPairWindowS pairs a grenade_throw with the nearest same-thrower /
-	// same-kind detonation ≤ 30 s later in the same round.
-	utilPairWindowS = 30.0
-	// utilBurnWindowS bounds damage attribution after detonation:
-	// molotov/incendiary burn 7 s; HE lands within ~3.3 s in the golden
-	// demo (measured), so 4 s.
-	utilBurnWindowS = 7.0
-	utilHEWindowS   = 4.0
+	utilPairWindowS = thresholds.UtilPairWindowS
+	utilBurnWindowS = thresholds.UtilBurnWindowS
+	utilHEWindowS   = thresholds.UtilHEWindowS
 )
 
 // utilKind normalizes a weapon string to the stored utility kind (pairing

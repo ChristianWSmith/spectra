@@ -13,6 +13,7 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/metrics"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
+	"github.com/ChristianWSmith/spectra/internal/thresholds"
 )
 
 // HeatmapBBox is the world rectangle a heatmap list read selects. A row is
@@ -425,7 +426,7 @@ func loadGrenadePairs(st *store.Store, rows []HeatmapEventRow, tickRate map[int6
 			}
 			rate := tickRate[id]
 			if rate <= 0 {
-				rate = 64
+				rate = thresholds.UtilDefaultTickRate
 			}
 			links = analytics.GrenadeLinks(ents, int(heatLinkWindowS*rate+0.5))
 		}
@@ -451,8 +452,8 @@ func loadGrenadePairs(st *store.Store, rows []HeatmapEventRow, tickRate map[int6
 	return p, visit(models.EventGrenade, p.detBySeq)
 }
 
-// heatLinkWindowS bounds a throw → detonation link (analytics.utilPairWindowS: 30 s).
-const heatLinkWindowS = 30.0
+// heatLinkWindowS bounds a throw → detonation link (the registry's UTIL_PAIR_WINDOW_S, shared with analytics.utilPairWindowS).
+const heatLinkWindowS = thresholds.UtilPairWindowS
 
 // blastOf is the utility row of a detonation: the one at the detonation's tick by its thrower of its
 // kind, preferring the row whose blast point is the detonation's own point.

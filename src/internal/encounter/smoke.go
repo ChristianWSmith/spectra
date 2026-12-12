@@ -1,5 +1,7 @@
 package encounter
 
+import "github.com/ChristianWSmith/spectra/internal/thresholds"
+
 // Smoke-aware sight lines (owner ruling 2026-12-05: "smoke aware encounter
 // windows, but NOT blind-aware"). Live smoke reduces visibility; blind/flash
 // events play NO part — they stay demo-truth display data.
@@ -14,7 +16,7 @@ package encounter
 // retrieved 2026-12-05). It is an APPROXIMATION, never a measured CS2
 // constant: every consumer treats the cloud as a sphere of this radius and
 // nothing more precise is claimed.
-const SmokeRadius = 144.0
+const SmokeRadius = thresholds.SmokeRadius
 
 // SmokeCloud is a smoke's RECONSTRUCTED voxel cloud (smokevox.Timeline —
 // the owner's marriage ruling, 2026-12-06: visibility and the replay's

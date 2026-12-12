@@ -1,5 +1,7 @@
 package models
 
+import "github.com/ChristianWSmith/spectra/internal/thresholds"
+
 // utilityWeaponKinds maps the canonical utility weapon names — exactly the
 // strings demoinfocs' common.EquipmentType.String() emits for EqHE, EqFlash,
 // EqSmoke, EqMolotov, EqIncendiary and EqDecoy, which is what extract's
@@ -46,12 +48,12 @@ var utilityWeaponKinds = map[string]string{
 // here — a side can only carry its own, so the difference only matters
 // if this table is ever read cross-side.
 var utilityPrices = map[string]int{
-	"HE Grenade":         300,
-	"Flashbang":          200,
-	"Smoke Grenade":      300,
-	"Molotov":            400,
-	"Incendiary Grenade": 500,
-	"Decoy Grenade":      50,
+	"HE Grenade":         thresholds.UtilPriceHE,
+	"Flashbang":          thresholds.UtilPriceFlash,
+	"Smoke Grenade":      thresholds.UtilPriceSmoke,
+	"Molotov":            thresholds.UtilPriceMolotov,
+	"Incendiary Grenade": thresholds.UtilPriceIncendiary,
+	"Decoy Grenade":      thresholds.UtilPriceDecoy,
 }
 
 // UtilityPrice returns the canonical buy price ($) of a canonical
