@@ -881,8 +881,13 @@ export const EXPECTED = {
   // section O (the shared `?` is the header's LAST element right of the
   // .spacer with the shared labels + question glyph, exactly one per header,
   // and a click opens the guide at the profiles section).
-  // Measured by a plain run (ALL PASS, 138 ok lines).
-  'profiles.dom.mjs': 138,
+  // profiles 138 → 140 (2026-12-12, the aim split): +2 — section N's two
+  // sub-tab shape pins (the Speed pane's four speed cards sit above the
+  // by-weapon table, the Accuracy pane's six accuracy cards above the
+  // weapons table). The Overall sub-tab's removal re-pointed pins in place
+  // (the sub-tab label list, the M2 pre-mount set 13 → 12 panels), same count.
+  // Measured by a plain run (ALL PASS, 140 ok lines).
+  'profiles.dom.mjs': 140,
   // progress-presentation 19 → 17 (2026-11-30, CR-101 — the Details tab
   // is removed): its two Explorer checks (the loading lines and the
   // rules-version absence pin) went with MatchDetails.svelte.
@@ -1427,7 +1432,7 @@ export const EXPECTED = {
   'match-rounds.dom.mjs': 40,
   'match-tabs.dom.mjs': 47, // 17 → 47 (2026-12-11, floor re-pin; +2 the Overview frame-chrome pins)
   // profile-panels 21 → 162 (2026-12-11, floor re-pin)
-  'profile-panels.dom.mjs': 164, // 162 → 164 (2026-12-11, the floor/zones row wrap pins: +2 the absent-before / present-after pair on the Profile positioning card)
+  'profile-panels.dom.mjs': 165, // 162 → 164 (2026-12-11, the floor/zones row wrap pins: +2 the absent-before / present-after pair on the Profile positioning card); 164 → 165 (2026-12-12, the aim split: +1 section F's Accuracy-card pin — the six precision cards mount with stats="accuracy", beside the speed set re-pointed in place at A3 and F)
   // reports-explorer-panels 10 → 8 (2026-12-11, floor re-pin): the floor had
   // drifted above the driver — measured at 8 by a plain run and re-checked at
   // 8 under `node --test` (the liveness probe's mode); both modes agree.

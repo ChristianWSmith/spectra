@@ -1450,6 +1450,10 @@ console.log('N. the split tables render fresh numbers beside dashes for behind/p
     def(209, 'career_weapon_kills', 'int'),
     def(210, 'career_weapon_damage', 'int'),
     def(211, 'career_weapon_headshots', 'int'),
+    // The Aim split's Speed sub-tab: the by-weapon times carry the definitions
+    // (and one stored row below) so that pane's table renders for the order pin.
+    def(236, 'career_aim_ttd_ms_by_weapon', 'int'),
+    def(237, 'career_aim_ttk_ms_by_weapon', 'int'),
     // CAREER_SLOTS' one fixed seed — its resolution is what makes the
     // career effect issue the compute-state read the split cells share
     // (an empty id list returns before it).
@@ -1463,6 +1467,8 @@ console.log('N. the split tables render fresh numbers beside dashes for behind/p
       { metricId: 201, subjectKey: '76561198000000001', dim: 't', value: 61, n: 12 },
       { metricId: 203, subjectKey: '76561198000000001', dim: 'ct', value: 42.56, n: 13 },
       { metricId: 203, subjectKey: '76561198000000001', dim: 't', value: 38.2, n: 12 },
+      { metricId: 236, subjectKey: '76561198000000001', dim: 'ak47', value: 310, n: 20 },
+      { metricId: 237, subjectKey: '76561198000000001', dim: 'ak47', value: 420, n: 20 },
     ]);
   bindings.MetricsService.GetMetricComputeState = () =>
     Promise.resolve([
@@ -1478,6 +1484,8 @@ console.log('N. the split tables render fresh numbers beside dashes for behind/p
       { metricId: 209, state: 'behind' },
       { metricId: 210, state: 'behind' },
       { metricId: 211, state: 'failed', error: 'engine exploded' },
+      { metricId: 236, state: 'fresh' },
+      { metricId: 237, state: 'fresh' },
     ]);
   invalidate();
   const target = document.createElement('div');
@@ -1493,6 +1501,25 @@ console.log('N. the split tables render fresh numbers beside dashes for behind/p
   document.body.appendChild(aimTarget);
   mount(profileMod.default, { target: aimTarget, props: { steamId: '76561198000000001', nav: () => {}, query: { tab: 'aim' } } });
   await sleep(140);
+  // The Aim split (2026-12-12): each sub-tab shows its cards FIRST, then its table —
+  // Speed's four speed cards above the by-weapon times, Accuracy's six accuracy cards
+  // above the weapons table. The cards are found by their pile class and the tables by
+  // theirs (neither pane draws a heading; the sub-tab is the name).
+  const cardsAbove = (pane, tableSel) => {
+    const cards = pane?.querySelector('.prof-aim');
+    const table = pane?.querySelector(tableSel);
+    return !!cards && !!table && !!(cards.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING);
+  };
+  const speedPane = aimTarget.querySelector('.prof-subpane[data-sub="speed"]');
+  check(
+    'aim Speed: the four speed cards sit above the by-weapon table',
+    !!speedPane &&
+      speedPane.querySelectorAll('.prof-aim .stat-cell').length === 4 &&
+      cardsAbove(speedPane, 'table.prof-aim-weapons'),
+    speedPane
+      ? `cards=${speedPane.querySelectorAll('.prof-aim .stat-cell').length} table=${!!speedPane.querySelector('table.prof-aim-weapons')} order=${speedPane.querySelector('.prof-aim') && speedPane.querySelector('table.prof-aim-weapons') ? speedPane.querySelector('.prof-aim').compareDocumentPosition(speedPane.querySelector('table.prof-aim-weapons')) : 'n/a'}`
+      : 'no speed pane',
+  );
   // R-SUB: a profile tab shows one panel per sub-tab. Matches holds History, Maps and Records;
   // History is the default, so Maps mounts only once its own sub-tab is selected.
   const matchesTarget = document.createElement('div');
@@ -1595,6 +1622,14 @@ console.log('N. the split tables render fresh numbers beside dashes for behind/p
       (weaponsCell.querySelector('span[title]')?.getAttribute('title') || '') === 'engine exploded',
     weaponsCell ? `cell=${weaponsCell.textContent.trim()} title=${weaponsCell.querySelector('span[title]')?.getAttribute('title')} dot=${weaponsCell.querySelector('.pending-dot')?.className}` : 'no weapons cell',
   );
+  const accuracyPane = aimTarget.querySelector('.prof-subpane[data-sub="weapons"]');
+  check(
+    'aim Accuracy: the six accuracy cards sit above the weapons table',
+    !!accuracyPane &&
+      accuracyPane.querySelectorAll('.prof-aim .stat-cell').length === 6 &&
+      cardsAbove(accuracyPane, 'table.prof-weapons'),
+    accuracyPane ? `cards=${accuracyPane.querySelectorAll('.prof-aim .stat-cell').length}` : 'no accuracy pane',
+  );
 
   document.body.removeChild(target);
   document.body.removeChild(matchesTarget);
@@ -1681,7 +1716,9 @@ console.log('N. the split tables render fresh numbers beside dashes for behind/p
   };
   const TOP = ['Overview', 'Aim', 'Utility', 'Positioning', 'Combat', 'Economy', 'Others', 'Matches', 'Reports'];
   const SUBS_OF = {
-    aim: ['Overall', 'Speed', 'Accuracy'],
+    // The Aim tab's Overall sub-tab is gone (the aim split, 2026-12-12): Speed and
+    // Accuracy each hold their own cards above their table.
+    aim: ['Speed', 'Accuracy'],
     combat: ['Openings', 'Trades', 'Clutches'],
     playstyle: ['Teammates', 'Opponents'],
     matches: ['History', 'Maps', 'Records'],
@@ -1785,8 +1822,8 @@ console.log('M2. PlayerProfile: the sub-tab panels pre-mount hidden after their 
   const SUB_STEP_MS = 250; // lib/warm.js PREMOUNT_SUBTAB_STEP_MS
   const pause = (ms) => new Promise((r) => setTimeout(r, ms));
   // The sub-tab panels that are not a tab's first (the first is shown when its tab mounts).
-  const EXTRA = ['aim/speed', 'aim/weapons', 'positioning/zones', 'combat/trades', 'combat/clutches', 'playstyle/opponents', 'matches/maps', 'matches/records'];
-  const FIRST = ['aim/encounters', 'positioning/heatmaps', 'combat/openings', 'playstyle/teammates', 'matches/matches'];
+  const EXTRA = ['aim/weapons', 'positioning/zones', 'combat/trades', 'combat/clutches', 'playstyle/opponents', 'matches/maps', 'matches/records'];
+  const FIRST = ['aim/speed', 'positioning/heatmaps', 'combat/openings', 'playstyle/teammates', 'matches/matches'];
   stubPlayerMetrics();
   invalidate();
   // Section N's sub-tab clicks are recorded in the registry (the pick a fresh
@@ -1810,8 +1847,8 @@ console.log('M2. PlayerProfile: the sub-tab panels pre-mount hidden after their 
     }
   }
   const keys = [...firstSeen.keys()];
-  check('every sub-tab panel of every profile tab is pre-mounted (13 panels, the first of each tab with its tab)',
-    keys.length === 13 && [...EXTRA, ...FIRST].every((k) => firstSeen.has(k)), keys.join(' '));
+  check('every sub-tab panel of every profile tab is pre-mounted (12 panels, the first of each tab with its tab)',
+    keys.length === 12 && [...EXTRA, ...FIRST].every((k) => firstSeen.has(k)), keys.join(' '));
   const extraOrder = EXTRA.map((k) => [k, firstSeen.get(k)]).sort((a, b) => a[1] - b[1]);
   const gaps = extraOrder.slice(1).map((e, k) => e[1] - extraOrder[k][1]);
   check(`the pre-mounted sub-tab panels appear one per step: every gap is at least ${SUB_STEP_MS} ms (poll granularity 10 ms)`,
@@ -1821,7 +1858,7 @@ console.log('M2. PlayerProfile: the sub-tab panels pre-mount hidden after their 
     keys.map((k) => `${k}:${firstSeen.get(k)}/${tabSeen.get(k.split('/')[0])}`).join(' '));
   const subs = [...host.querySelectorAll('.prof-subpane[data-sub]')];
   check('the sub-tab panels sit in their hidden tab panes (warm-hidden), not in display: none',
-    subs.length === 13 && subs.every((p) => p.closest('.warm-hidden') && !p.closest('[style*="display: none"]')),
+    subs.length === 12 && subs.every((p) => p.closest('.warm-hidden') && !p.closest('[style*="display: none"]')),
     subs.map((p) => p.dataset.sub).join(','));
   unmount(inst);
   host.remove();
@@ -1838,7 +1875,7 @@ console.log('M2. PlayerProfile: the sub-tab panels pre-mount hidden after their 
   const callsAtUnmount = bindings.calls.length;
   await pause(900);
   check('an unmount mid-stagger stops the sub-tab timers: no panel mounts and no read runs after it',
-    subsAtUnmount < 13 && callsAtUnmount > 0 && bindings.calls.length === callsAtUnmount,
+    subsAtUnmount < 12 && callsAtUnmount > 0 && bindings.calls.length === callsAtUnmount,
     `sub panels ${subsAtUnmount} at unmount, binding calls ${callsAtUnmount} -> ${bindings.calls.length}`);
 }
 

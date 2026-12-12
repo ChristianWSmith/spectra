@@ -15,9 +15,8 @@ export const profiles = {
   tabEconomy: 'Economy',
   tabPlaystyle: 'Others',
   tabMatches: 'Matches',
-  // The Aim tab's sub-tabs: Overall (the aim cards), Speed (the per-weapon
-  // times) and Accuracy (the per-weapon rates).
-  subOverall: 'Overall',
+  // The Aim tab's sub-tabs: Speed (the time-to-event cards over the per-weapon
+  // times) and Accuracy (the precision cards over the per-weapon rates).
   subSpeed: 'Speed',
   subAccuracy: 'Accuracy',
   // The Matches tab's history sub-tab (the match rows; Maps sits beside it).

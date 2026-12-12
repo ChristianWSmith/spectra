@@ -5,7 +5,7 @@
   // time-to-kill per weapon for the context's player, all time — the Aim tab's Speed
   // sub-tab (its own sub-tab is the heading; the panel draws none), one row per
   // weapon (the dim). The view orders, labels
-  // and formats the fetched values; it computes nothing. The rows page 20 at a time
+  // and formats the fetched values; it computes nothing. The rows page 10 at a time
   // (LoadMore); the table draws its headers while the reads are in flight, and the
   // rows fill in as they arrive.
 
@@ -17,8 +17,8 @@
 
   const table = splitTable(() => ({ spectra, steamId, seeds: [...BY_WEAPON] }));
 
-  // The rows page: every fetched weapon is listed, 20 at a time (paging.svelte.js).
-  const pager = createPager(20);
+  // The rows page: every fetched weapon is listed, one default page at a time (paging.svelte.js).
+  const pager = createPager();
 
   // The icon manifest, loaded once for the view: the weapon cells draw the gun icon, or the name
   // when there is none (null until it loads).

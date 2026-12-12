@@ -22,13 +22,12 @@
   // keyed by; the host always mounts this component with it (PlayerProfile's profile context).
   let { spectra, context = null, tab = 'overview', onTab = null, scope = null, onScope = null, premounted = [] } = $props();
 
-  // The sub-tabs of a tab that holds more than one panel. Aim holds Overall,
-  // Speed and Accuracy; Combat holds Openings, Trades and Clutches; Playstyle holds Teammates
+  // The sub-tabs of a tab that holds more than one panel. Aim holds Speed and
+  // Accuracy; Combat holds Openings, Trades and Clutches; Playstyle holds Teammates
   // and Opponents; Matches holds History, Maps and Records; Positioning holds
   // Heatmaps and Zones. Overview, Utility and Economy have no sub-tabs.
   const SUBS = {
     aim: [
-      { id: 'encounters', label: S.profiles.subOverall },
       { id: 'speed', label: S.profiles.subSpeed },
       { id: 'weapons', label: S.profiles.subAccuracy },
     ],
@@ -125,11 +124,13 @@
 {/if}
 
 {#snippet subChild(id)}
-  {#if id === 'encounters'}
-    <spectra.Child name="profile-aim" />
-  {:else if id === 'speed'}
+  {#if id === 'speed'}
+    <!-- The Speed sub-tab: its cards first, then the by-weapon times. -->
+    <spectra.Child name="profile-aim" props={{ stats: 'speed' }} />
     <spectra.Child name="profile-aim-byweapon" />
   {:else if id === 'weapons'}
+    <!-- The Accuracy sub-tab: its cards first, then the weapons table. -->
+    <spectra.Child name="profile-aim" props={{ stats: 'accuracy' }} />
     <spectra.Child name="profile-weapons" />
   {:else if id === 'openings'}
     <spectra.Child name="profile-openings" />

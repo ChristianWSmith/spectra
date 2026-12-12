@@ -629,19 +629,21 @@ console.log('A2. career cells fill in as each read arrives: the first render is 
   invalidate();
 }
 
-console.log('A3. split table (aim) draws at once: the cards and the by-weapon headers first, each seed fills its cells as it arrives');
+console.log('A3. split table (aim) draws at once: the speed cards and the by-weapon headers first, each seed fills its cells as it arrives');
 {
   // Every seed read waits on its own controllable promise (as A2): the table draws its labels and headers at once,
   // each value cell is a pending marker, and a release resolves one seed so its cells fill in while the rest wait.
+  // The Speed sub-tab's shape (the aim split): the four speed cards above the by-weapon times — the cards mount
+  // with `stats="speed"`, so only their four metrics are read here.
   const original = bindings.MetricsService.GetMetricValuesForPlayer;
   const held = [];
   bindings.MetricsService.GetMetricValuesForPlayer = (steam, ids) =>
     new Promise((resolve) => held.push({ ids, go: () => resolve(original(steam, ids)) }));
   invalidate();
-  const m = await mountPanels([panels['profile-aim'], panels['profile-aim-byweapon']], ctx(A));
+  const m = await mountPanels([panels['profile-aim'], panels['profile-aim-byweapon']], ctx(A), { stats: 'speed' });
   const dots = () => m.target.querySelectorAll('.pending-dot').length;
   const idOfMetric = (n) => DEFS.find((d) => d.name === n).id;
-  check('A3 first render: the eleven card values are pending markers while their reads are in flight', dots() === 11, dots() + ' markers, ' + held.length + ' reads');
+  check('A3 first render: the four speed-card values are pending markers while their reads are in flight', dots() === 4, dots() + ' markers, ' + held.length + ' reads');
   check('A3 first render: the by-weapon table draws its three headers before any weapon row', m.target.querySelectorAll('table.prof-aim-weapons thead th').length === 3 && m.target.querySelectorAll('table.prof-aim-weapons tbody tr').length === 0, String(m.target.querySelectorAll('table.prof-aim-weapons thead th').length));
   check('A3 first render: the page is not held (no busy box)', !m.target.querySelector('.load-busy'), String(m.target.querySelector('.load-busy')?.className));
   check('A3 first render: no dash or chip while the reads are in flight', !m.target.querySelector('.chip.status') && !/—/.test(text(m.target.querySelector('.prof-aim'))));
@@ -653,7 +655,7 @@ console.log('A3. split table (aim) draws at once: the cards and the by-weapon he
   // The one-batch draw of the same panel (no hold) is the reference: the streamed table must match it exactly.
   bindings.MetricsService.GetMetricValuesForPlayer = original;
   invalidate();
-  const batch = await mountPanels([panels['profile-aim'], panels['profile-aim-byweapon']], ctx(A));
+  const batch = await mountPanels([panels['profile-aim'], panels['profile-aim-byweapon']], ctx(A), { stats: 'speed' });
   check('A3 the final values match the one-batch draw', text(batch.target) === streamed, streamed.slice(0, 120));
   batch.cleanup();
 }
@@ -792,19 +794,31 @@ console.log('E. the context picks the player: another player gets their own rows
   m.cleanup();
 }
 
-console.log('F. aim (P8): the aim_* values');
+console.log('F. aim (P8): the aim_* cards by sub-tab — speed above the by-weapon times, accuracy above the weapons table');
 {
-  const m = await mountPanels([panels['profile-aim'], panels['profile-aim-byweapon']], ctx(A));
+  const m = await mountPanels([panels['profile-aim'], panels['profile-aim-byweapon']], ctx(A), { stats: 'speed' });
   const rows = cardsOf(m.target);
   check('the aim panel has no approximation notice and no All time text (CR3-110, CR3-161)', !text(m.target).includes("Engagements are approximated") && !/All time/.test(text(m.target)), text(m.target).slice(0, 160));
   check(
-    'aim values show as cards: the stored value; a NULL is the yellow no-data dot',
-    JSON.stringify(rows) === JSON.stringify([['Time to damage', '350 ms'], ['Time to kill', ''], ['Time to first shot', '412 ms'], ['Crosshair placement', '3.5°σ 1.8°'], ['Accuracy', '25%'], ['Head accuracy', '40%'], ['Spray accuracy', ''], ['Spotted accuracy', '20%'], ['Spotted head accuracy', '10%'], ['Counter-strafing %', '60%']]) && m.target.querySelectorAll('.stat-cell .pending-dot-nodata').length === 2,
+    'the Speed cards show as cards: the stored value; a NULL is the yellow no-data dot',
+    JSON.stringify(rows) === JSON.stringify([['Time to damage', '350 ms'], ['Time to kill', ''], ['Time to first shot', '412 ms'], ['Counter-strafing %', '60%']]) && m.target.querySelectorAll('.stat-cell .pending-dot-nodata').length === 1,
     JSON.stringify(rows),
   );
   // The by-weapon values: one row per weapon that has a time (awp has none, so no row); the cells carry the unit.
   const byWeapon = [...m.target.querySelectorAll('table.prof-aim-weapons tbody tr')].map((tr) => [...tr.children].map(text));
   check('aim by weapon: one row per weapon with a time (ak47: 310 ms to damage, 420 ms to kill)', JSON.stringify(byWeapon) === JSON.stringify([['ak47', '310 ms', '420 ms']]), JSON.stringify(byWeapon));
+  m.cleanup();
+}
+{
+  // The Accuracy sub-tab's own cards (the aim split): the precision and placement set,
+  // the crosshair card's two values on one card, the spray NULL the yellow dot.
+  const m = await mountComponent(panels['profile-aim'], ctx(A), { stats: 'accuracy' });
+  const rows = cardsOf(m.target);
+  check(
+    'the Accuracy cards show as cards: the stored value; a NULL is the yellow no-data dot',
+    JSON.stringify(rows) === JSON.stringify([['Crosshair placement', '3.5°σ 1.8°'], ['Accuracy', '25%'], ['Head accuracy', '40%'], ['Spray accuracy', ''], ['Spotted accuracy', '20%'], ['Spotted head accuracy', '10%']]) && m.target.querySelectorAll('.stat-cell .pending-dot-nodata').length === 1,
+    JSON.stringify(rows),
+  );
   m.cleanup();
 }
 
