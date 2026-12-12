@@ -605,8 +605,9 @@ func duelsTable(m *metricSet, players []matchPlayer, nameOf map[string]string) S
 	return tableSec(0, "", header, rows)
 }
 
-// clutchesTable is the Clutches table: each clutch situation with its player,
-// size, outcome, bomb state and equipment, then the team totals.
+// clutchesTable is the Clutches table: one row per clutch situation, with its
+// player, size, outcome, bomb state and equipment. The view draws no team
+// totals, so the table has none.
 func clutchesTable(m *metricSet, rep *MatchReport) Section {
 	var rows [][]string
 	for _, c := range rep.Clutches {
