@@ -207,7 +207,7 @@ func EnsureZoneLinks(st *store.Store, matchID int64) ([]models.EventZone, error)
 	if has && rec == hash {
 		return st.EventZoneRows(matchID)
 	}
-	events, err := st.GetEvents(models.EventFilter{MatchID: matchID, Limit: store.MaxEventLimit})
+	events, err := loadLiveEvents(st, matchID)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the events: %w", err)
 	}
