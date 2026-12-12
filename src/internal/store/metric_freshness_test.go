@@ -156,8 +156,8 @@ func TestBuiltinsDeriveTouchedAtOpen(t *testing.T) {
 			t.Errorf("builtin %s touched = %v, gate derives %v", m.Name, m.Touched, st.Touched)
 		}
 	}
-	if n != 453 { // 2026-12-09: + the eight map statistics; 2026-12-10: + the 45 zone statistics; + the 30 all-players zone statistics (Match + Maps); 2026-12-12: + 3 economy metrics (team_role_win_rate, team_role_rounds, match_round_side_deaths), + 3 round-grid metrics (match_round_player_kills/assists/deaths)
-		t.Fatalf("builtins = %d, want 453", n)
+	if n != 466 { // 2026-12-09: + the eight map statistics; 2026-12-10: + the 45 zone statistics; + the 30 all-players zone statistics (Match + Maps); 2026-12-12: + 3 economy metrics (team_role_win_rate, team_role_rounds, match_round_side_deaths), + 3 round-grid metrics (match_round_player_kills/assists/deaths), + the match-views wave (match_side_adr, match_side_kast_pct, match_side_kd, match_side_kda, match_weapon_total_kills/headshots/damage/shots/hits/hs_pct/accuracy, match_overview_score, match_overview_fav)
+		t.Fatalf("builtins = %d, want 466", n)
 	}
 	tr, err := s.GetMetricByName("match_trade_rate")
 	if err != nil {
