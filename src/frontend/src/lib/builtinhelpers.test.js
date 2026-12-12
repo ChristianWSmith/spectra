@@ -25,7 +25,7 @@ registerHooks({
 });
 const copies = await import('./helperdefs.js');
 import { fmtMs, fmtClock, fmtMoney, fmtInt, roundClock, fmtZeroDash, chatClock, chatTag } from './fmt.js';
-import { roundIndexLabel, roundScoreLabel, separatorFlags, moneyResetIndexes, roundStartTick, roundEndTick, isCounted } from './rounds.js';
+import { roundIndexLabel, roundScoreAt, roundScoreLabel, separatorFlags, moneyResetIndexes, roundStartTick, roundEndTick, isCounted } from './rounds.js';
 import { teamNames, playerSideAt, playerTeamClass, teamClass } from './teams.js';
 import { sideAtRound, winnerTeamKey, teamKeyAt, flipIndexes } from './sideparity.js';
 import { econValue, lossPips } from './econ.js';
@@ -84,7 +84,10 @@ test('the clock and round label helpers match rounds.js and fmt.js', () => {
     assert.equal(copies.roundIndexLabel(v), roundIndexLabel(v), `roundIndexLabel(${JSON.stringify(v)})`);
   }
   for (const n of [1, 5, 12, 30, 99]) {
-    assert.equal(copies.roundScoreLabel(ROUNDS, n), roundScoreLabel(ROUNDS, n), `roundScoreLabel(${n})`);
+    const score = n % 2 ? { ct: n, t: 1 } : null;
+    assert.equal(copies.roundScoreLabel(n, score), roundScoreLabel(n, score), `roundScoreLabel(${n})`);
+    const rows = [{ subject: 'ct', dim: String(n), value: n }, { subject: 't', dim: String(n), value: 1 }];
+    assert.deepEqual(copies.roundScoreAt(rows, n), roundScoreAt(rows, n), `roundScoreAt(${n})`);
     assert.equal(copies.roundStartTick(ROUNDS, n), roundStartTick(ROUNDS, n));
     assert.equal(copies.roundEndTick(ROUNDS, n), roundEndTick(ROUNDS, n));
   }

@@ -19,7 +19,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { isCounted, pistolRounds, roundStartTick, roundEndTick, roundAtTick, roundsByNumber, roundPlayRange, roundIndexLabel, roundScoreLabel, scoreThrough, inFreezeTime, freezeWindowAt, freezeWindows, seekTargetTick, loopAroundSkippingFreeze, separatorAfter, separatorFlags, moneyResetIndexes } from './rounds.js';
+import { isCounted, pistolRounds, roundStartTick, roundEndTick, roundAtTick, roundsByNumber, roundPlayRange, roundIndexLabel, roundScoreAt, roundScoreLabel, scoreThrough, inFreezeTime, freezeWindowAt, freezeWindows, seekTargetTick, loopAroundSkippingFreeze, separatorAfter, separatorFlags, moneyResetIndexes } from './rounds.js';
 import { flipIndexes } from './sideparity.js';
 import { LAST_TICK } from './nav.js';
 
@@ -464,26 +464,35 @@ test('scoreThrough: wins belong to the team that played the winning side (halfti
   assert.deepEqual(scoreThrough(won, 24, 1), { ct: 12, t: 12 });
   assert.deepEqual(scoreThrough(won, 24, 0), { ct: 24, t: 0 });
   assert.deepEqual(scoreThrough(won, 12, 1), { ct: 0, t: 12 });
-  assert.equal(roundScoreLabel(won, 13, 1), 'RD13 | 1-12');
 });
 
-test('roundScoreLabel: `RD<n> | <ct>-<t>` composed from roundIndexLabel + scoreThrough', () => {
-  // Y = CT score, Z = T score (the same ct–t order RoundDetail reads).
-  assert.equal(roundScoreLabel(SCORE_ROUNDS, 1), 'RD1 | 1-0');
-  assert.equal(roundScoreLabel(SCORE_ROUNDS, 2), 'RD2 | 1-1');
-  assert.equal(roundScoreLabel(SCORE_ROUNDS, 3), 'RD3 | 2-1');
-  // An undecided round adds nothing to the scoreline (scoreThrough's
-  // own rule) and a legacy pre-match row takes the canonical W/K letter
-  // with the 0-0 it has.
-  assert.equal(roundScoreLabel(SCORE_ROUNDS, 4), 'RD4 | 2-1');
-  assert.equal(roundScoreLabel(SCORE_ROUNDS, -1), 'RDW | 0-0');
-  assert.equal(roundScoreLabel(SCORE_ROUNDS, -2), 'RDK | 0-0');
-  // The round row itself (number-bearing object) and a round outside the
-  // list both still label — never a crash, never a guessed score.
-  assert.equal(roundScoreLabel(SCORE_ROUNDS, { number: 2 }), 'RD2 | 1-1');
-  assert.equal(roundScoreLabel(SCORE_ROUNDS, 9), 'RD9 | 2-1');
-  assert.equal(roundScoreLabel([], 5), 'RD5 | 0-0');
-  assert.equal(roundScoreLabel(null, 5), 'RD5 | 0-0');
+test('roundScoreAt: the running score through a round from the stored match_round_score rows', () => {
+  // Rows as the metric read carries them: subject = the team key, dim = the round number.
+  const rows = [
+    { subject: 'ct', dim: '1', value: 1 },
+    { subject: 't', dim: '1', value: 0 },
+    { subject: 'ct', dim: '2', value: 1 },
+    { subject: 't', dim: '2', value: 1 },
+    { subject: 'ct', dim: '3', value: 2 },
+  ];
+  assert.deepEqual(roundScoreAt(rows, 1), { ct: 1, t: 0 });
+  assert.deepEqual(roundScoreAt(rows, { number: 2 }), { ct: 1, t: 1 });
+  // A round with only one team's stored value, or no row at all, has no score: never 0-0.
+  assert.equal(roundScoreAt(rows, 3), null);
+  assert.equal(roundScoreAt(rows, 9), null);
+  assert.equal(roundScoreAt([], 1), null);
+  assert.equal(roundScoreAt(null, 1), null);
+});
+
+test('roundScoreLabel: `RD<n> | <ct>-<t>` from the stored score, a dash when it is missing', () => {
+  assert.equal(roundScoreLabel(1, { ct: 1, t: 0 }), 'RD1 | 1-0');
+  assert.equal(roundScoreLabel({ number: 2 }, { ct: 1, t: 1 }), 'RD2 | 1-1');
+  // A legacy negative row takes the canonical W/K letter.
+  assert.equal(roundScoreLabel(-1, { ct: 0, t: 0 }), 'RDW | 0-0');
+  assert.equal(roundScoreLabel(-2, null), 'RDK | \u2014');
+  // A pending or missing score never reads as 0-0.
+  assert.equal(roundScoreLabel(5, null), 'RD5 | \u2014');
+  assert.equal(roundScoreLabel(5, undefined), 'RD5 | \u2014');
 });
 
 test('inFreezeTime: true only inside a round with a usable freeze window', () => {
