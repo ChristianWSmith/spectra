@@ -1,12 +1,14 @@
-// The user guide's written sections. user-guide.js composes them around the
-// metric-language chapter: the player sections come first, then the metric
-// builder (the chapter's entry point), then the chapter, then the reference
-// sections for the other builders. That is why there are two exports.
+// The user guide's written sections — ONE export per guide TAB.
+// user-guide.js registers them (the metric-language chapter composed into
+// the metric-builder tab), and ITS registration order is the tab order the
+// popup's strip renders; this file's layout is only where the prose lives.
 //
-// Copy is content: a claim here must match the code. Section ids are pinned by
-// docsregistry.test.js, docslockstep.test.js and the app's help links; a new
-// section needs the pinned order and count updated in the same change.
-export const guideSectionsBeforeManual = [
+// Copy is content: a claim here must match the code. Section ids are the
+// lockstep contract and never move with a tab: they are pinned by
+// docsregistry.test.js, docslockstep.test.js and the app's help links; a
+// new section needs the pinned per-tab order and count updated in the same
+// change.
+export const overviewSections = [
   {
     id: 'introduction',
     title: 'Introduction',
@@ -24,13 +26,14 @@ The sidebar takes you around:
 - **Maps**: every map in your library, with a page for each.
 - **Help**: opens this guide. It sits just above Settings, and the \`?\` buttons in most view headers open the section for that view.
 - **Settings**: at the bottom of the sidebar.
-- **Power-user tabs**: the code button above Help opens a folder with the Metric builder, Analysis primitives, Reports builder, Component builder and SQL console. You can ignore these until you want to customize Spectra or query your data directly.
+- **Power-user tabs**: the code button above Help opens a folder with the Reports builder, Component builder, Metric builder, Analysis primitives and SQL console. You can ignore these until you want to customize Spectra or query your data directly.
 
 Reports is a tab on every match and every player profile, and it is also a page of its own.
 
-The guide floats over the screen, so your work stays where it was behind it. The contents list on the left
-shows every section. The search box marks matches in the text. Press \`Enter\` for the next match and
-\`Shift+Enter\` for the previous one.
+The guide floats over the screen, so your work stays where it was behind it. The tabs across the top open one
+part of the guide at a time, and the contents list on the left shows the sections of the tab you have open.
+The search box marks matches in the text: press \`Enter\` for the next match and \`Shift+Enter\` for the
+previous one. When the matches in one tab run out, the search carries on in the next tab that has them.
 
 Spectra needs the network for two things only. When it starts, it checks GitHub for a newer version. After
 an import, it fetches the profile picture of each new player from Steam's community site, at most once a day
@@ -109,6 +112,9 @@ Spectra never changes or deletes your original demo files. Its own copy is what 
 - Each file in the **Demos from your import dirs** panel also has **Delete from disk**. It asks first and
   deletes that one file.`,
   },
+];
+
+export const librarySections = [
   {
     id: 'library',
     title: 'The Library',
@@ -150,6 +156,9 @@ hidden until something new goes wrong. A problem also leaves the list once a lat
 
 When the library is empty, the Library says *No matches yet* and points to **Import…** and drag and drop.`,
   },
+];
+
+export const matchSections = [
   {
     id: 'understanding-a-match',
     title: 'Understanding a match',
@@ -450,6 +459,24 @@ details. **Export** saves the feed as CSV or JSON. The **▶** on an event plays
 If a match has no replay data, the stage says so and offers **Go to Library**. Run **Re-parse** on the match in the Library to fix it.`,
   },
   {
+    id: 'reports',
+    title: 'Reports',
+    blocks: `**Reports** turns a match, a map or a player's career into a document. It is a tab on every match, a tab on a
+map's page, and a page of its own with a match picker.
+
+- **Report template**: pick **Match report**, **Map report** or **Career report**, plus any template a plugin adds. A match's Reports tab offers only match templates, a map page's Reports tab only map templates, and the Reports page match and career templates.
+- **Subject**: a match report covers one match, a map report covers one map, and a career report covers one player. A match's Reports tab covers that match, a map page's Reports tab that map, and a player's profile covers that player; on the Reports page, pick the player beside the template.
+- **Save report** asks where to save the document. It writes Markdown, with a suggested file name that ends in \`.md\`. The button stays off until there is a match, a map or a player to cover, and it reads *Generating…* while the report is made.
+
+# Built-in reports
+
+The **Match report**, **Map report** and **Career report** are Markdown copies of the view they come from. Each tab becomes a
+heading, each sub-tab a subheading, and each panel a table. Charts, heatmaps and the Reports tab itself are left out.`,
+  },
+];
+
+export const profilesSections = [
+  {
     id: 'profiles',
     title: 'Profiles',
     blocks: `**Profiles** in the sidebar lists every human player in your library. Use the search box to find someone.
@@ -530,6 +557,9 @@ the number of rounds under it. Below them, three cards for the rounds the player
 
 The **Reports** tab makes the **Career report** for this player. See **Reports**.`,
   },
+];
+
+export const mapsSections = [
   {
     id: 'maps',
     title: 'Maps',
@@ -595,21 +625,9 @@ The map name in a match's header also opens that map's page.
 
 `,
   },
-  {
-    id: 'reports',
-    title: 'Reports',
-    blocks: `**Reports** turns a match, a map or a player's career into a document. It is a tab on every match, a tab on a
-map's page, and a page of its own with a match picker.
+];
 
-- **Report template**: pick **Match report**, **Map report** or **Career report**, plus any template a plugin adds. A match's Reports tab offers only match templates, a map page's Reports tab only map templates, and the Reports page match and career templates.
-- **Subject**: a match report covers one match, a map report covers one map, and a career report covers one player. A match's Reports tab covers that match, a map page's Reports tab that map, and a player's profile covers that player; on the Reports page, pick the player beside the template.
-- **Save report** asks where to save the document. It writes Markdown, with a suggested file name that ends in \`.md\`. The button stays off until there is a match, a map or a player to cover, and it reads *Generating…* while the report is made.
-
-# Built-in reports
-
-The **Match report**, **Map report** and **Career report** are Markdown copies of the view they come from. Each tab becomes a
-heading, each sub-tab a subheading, and each panel a table. Charts, heatmaps and the Reports tab itself are left out.`,
-  },
+export const settingsSections = [
   {
     id: 'settings',
     title: 'Settings',
@@ -625,6 +643,9 @@ heading, each sub-tab a subheading, and each panel a table. Charts, heatmaps and
 - **Plugins** — **Build plugin…** packs your own metrics, report templates and components into a plugin file you can share. The save dialog suggests a file name such as my-plugin-1.0.0.json, from the plugin's id and version. Bundling runs the same checks as saving, so a metric that saves can be bundled, including copies of built-in metrics and metrics that use macros. A bundled metric may read built-in metrics and other metrics in the same plugin. A reference to any other metric of yours is refused, with a message to include that metric in the plugin. **Browse…** picks a plugin file, and **Install from path** installs it. Each plugin row shows how many metrics, report templates and components it adds. Enable, disable or remove plugins here. Install only plugins you built or got from someone you trust. Plugins do not update themselves.
 - **Custom CSS** — a stylesheet applied on top of the theme and **UI scale**. Changes apply as you type. **Reset overrides** empties it.`,
   },
+];
+
+export const metricBuilderSections = [
   {
     id: 'metric-builder',
     title: 'The metric Builder',
@@ -687,7 +708,7 @@ A cancelled metric runs again only when you **save** it. Until then its values s
   },
 ];
 
-export const guideSectionsAfterManual = [
+export const reportsBuilderSections = [
   {
     id: 'reports-builder',
     title: 'The Reports builder',
@@ -717,6 +738,9 @@ Every \`{{ … }}\` names one value by its path from the top of the data. \`{{.M
 
 To loop over a list, use \`{{range .Scoreboard}} … {{end}}\`. Inside the loop, \`.\` is the row being printed (\`{{.Name}}\`, \`{{.Kills}}\`), and \`$\` still means the top of the data. \`{{.Metrics}}\` (match scope) is looked up rather than looped. It holds the stat values the built-ins print (ADR, HS%, KD, KDA, assists, openings, trades, best streak, enemies flashed) under each player's \`SteamID\`, with a dash where a value is not current. Read one with \`{{index $.Metrics .SteamID}}\`. Number formatting (\`{{printf "%.1f" .DurationS}}\`) and value tests (\`{{if eq .Channel "all"}}\`) are used in the built-ins too. Each built-in's body loads in the editor, so the built-in templates are worked examples.`,
   },
+];
+
+export const componentBuilderSections = [
   {
     id: 'component-builder',
     title: 'The Component builder',
@@ -843,6 +867,9 @@ A component can also import the public Svelte modules: \`svelte\`, \`svelte/stor
 
 The source editor completes these names as you type: \`spectra.\` for the helpers, \`spectra.ui.\` for the pieces, \`context.\` for its fields, and \`import {\` for the names a helper import accepts.`,
   },
+];
+
+export const analysisPrimitivesSections = [
   {
     id: 'zone-sets',
     title: 'Analysis primitives',
@@ -908,6 +935,9 @@ the cost of one player's kit and of five. **Edit** opens a loadout editor. **Acc
 **Save rules** applies every change at once and recalculates the numbers that depend on them. Equipment prices come from your
 CS2 data, so read it first if they are missing.`,
   },
+];
+
+export const sqlConsoleSections = [
   {
     id: 'sql-console',
     title: 'SQL console',

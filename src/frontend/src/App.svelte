@@ -149,13 +149,15 @@
   // Documentation popup (the user guide) — TRANSIENT by State placement:
   // dialogs never restore, so open/target live only in this $state (no
   // URL, no viewstate registry, no storage). `docsSection` is the target
-  // for the NEXT open (null = the guide's top/TOC) and is cleared on
-  // close; `docsToken` bumps on every request so asking for the SAME
-  // section while already open still re-targets (the popup's scroll
-  // effect is value-keyed). Entry points call openDocs: the sidebar
-  // Help button (null), Builder's `?` ('metric-language') and every
-  // view-header `?` (HelpButton.svelte — the section each view passes,
-  // Match following its active tab).
+  // for the NEXT open (null = the guide's top: the Overview tab's first
+  // section) and is cleared on close; `docsToken` bumps on every request
+  // so asking for the SAME section while already open still re-targets
+  // (the popup's scroll effect is value-keyed). The popup resolves a
+  // section id to its OWNING TAB itself (registry.findDocBySection), so
+  // entry points pass a bare section id. Entry points call openDocs: the
+  // sidebar Help button (null), Builder's `?` ('metric-language') and
+  // every view-header `?` (HelpButton.svelte — the section each view
+  // passes, Match following its active tab).
   let docsOpen = $state(false);
   let docsSection = $state(null);
   let docsToken = $state(0);

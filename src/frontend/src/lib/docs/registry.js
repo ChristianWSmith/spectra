@@ -104,9 +104,25 @@ export function getDoc(id) {
   return docs.get(id);
 }
 
-// listDocs — registration order. The popup renders its manual switcher
-// only when this is longer than one (design §2.2: written generically
-// on day one so the second manual needs no renderer work).
+// findDocBySection — the document that OWNS a section id, or undefined.
+// THE section→tab resolver: the guide's documents are its TABS (one per
+// strip entry), so every entry point that carries only a section id —
+// an openDocs(section) `?`, an in-manual link — lands on the right tab
+// through this (docslockstep.test.js pins that every mapped section
+// lives in its surface's tab). Section ids are unique across the shipped
+// tabs; the first registered owner wins for a hypothetical duplicate.
+export function findDocBySection(sectionId) {
+  for (const d of docs.values()) {
+    if (d.sections.some((s) => s.id === sectionId)) return d;
+  }
+  return undefined;
+}
+
+// listDocs — registration order, which for the shipped guide IS the tab
+// order the popup's strip renders (user-guide.js registers in strip
+// order). The popup renders its tab strip only when this is longer than
+// one (design §2.2: written generically on day one so the second manual
+// needs no renderer work).
 export function listDocs() {
   return [...docs.values()];
 }

@@ -14,8 +14,12 @@ import { parseProps, placedEntries } from './componentruntime/placementrows.js';
 import { PANEL_SOURCES, PANEL_DIRS } from './builtins/generated/sources.js';
 import { BUILTIN_HELPERS } from './componentruntime/compile.js';
 import { BUILTIN_COMPONENTS, builtinShippedSource, builtinSourceDir } from './componentbuiltins.js';
-import { guideSectionsBeforeManual, guideSectionsAfterManual } from './docs/manuals/user-guide-content.js';
+import { listDocs } from './docs/registry.js';
+import './docs/manuals/index.js'; // registers the guide tabs (one document per tab)
 import { generate, OUT_FILE, panelRegistry } from '../../scripts/gen-builtin-sources.mjs';
+
+// Every section of every guide tab — the guide's prose the (f) checks read.
+const guideSections = () => listDocs().flatMap((d) => d.sections);
 
 // (a) every builtin the Component builder lists passes the save gate.
 test('(a) each listed builtin source compiles through the save gate', async () => {
@@ -188,8 +192,7 @@ test('placements: rows mount in order, hidden rows are not mounted', () => {
 // (f) the guide describes editing a builtin, restore to default and use as
 // my view, in the user's words (no table or component-id terms).
 test('(f) the guide describes editing, restore to default and use as my view', () => {
-  const all = [...guideSectionsBeforeManual, ...guideSectionsAfterManual];
-  const section = all.find((s) => s.id === 'component-builder');
+  const section = guideSections().find((s) => s.id === 'component-builder');
   assert.ok(section, 'the Component builder guide section exists');
   const text = section.blocks;
   assert.match(text, /Restore to default/);
@@ -203,7 +206,7 @@ test('(f) the guide describes editing, restore to default and use as my view', (
 // (f) for C5h (owner ruling 44): the guide describes editing a builtin report,
 // editing a builtin metric, and restore to default, in the user's domain.
 test('C5h (f): the guide describes editing a builtin report and metric, and restore to default', () => {
-  const all = [...guideSectionsBeforeManual, ...guideSectionsAfterManual];
+  const all = guideSections();
   const metric = all.find((s) => s.id === 'metric-builder');
   const report = all.find((s) => s.id === 'reports-builder');
   assert.ok(metric && report, 'the metric and report builder guide sections exist');

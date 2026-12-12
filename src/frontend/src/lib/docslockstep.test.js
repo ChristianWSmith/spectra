@@ -14,10 +14,10 @@
 //   2. an entry whose section is missing from the guide → "add the
 //      section (or an explicit placeholder) before merge"
 //   3. an entry whose surface no longer exists → "stale entry"
-// Sections a mapping may name must exist in the registered user-guide;
-// a placeholder counts as a section here (the guide's own no-placeholder
-// reality is docs.dom.mjs section E's separate, deliberately re-pin-able
-// contract).
+// Sections a mapping may name must exist in one of the guide's tabs (the
+// guide is registered as one document per tab, user-guide.js); a
+// placeholder counts as a section here (the guide's own no-placeholder
+// reality is docs.dom.mjs's separate, deliberately re-pin-able contract).
 //
 // PLACEMENT: unit tests live FLAT in `src/lib/` — the fast suite
 // `node --test src/lib/*.test.js` (from `frontend/`) expands to
@@ -49,8 +49,8 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { NAV_ACTIONS } from './nav.js';
 import { MATCH_TABS, MATCH_TAB_SECTIONS } from './router.js';
-import { getDoc } from './docs/registry.js';
-import './docs/manuals/index.js'; // registers the shipped user guide
+import { listDocs, findDocBySection } from './docs/registry.js';
+import './docs/manuals/index.js'; // registers the shipped user guide (one doc per tab)
 
 const appSrc = readFileSync(new URL('../App.svelte', import.meta.url), 'utf8');
 const settingsSrc = readFileSync(new URL('./views/Settings.svelte', import.meta.url), 'utf8');
@@ -58,9 +58,11 @@ const viewFiles = readdirSync(new URL('./views/', import.meta.url))
   .filter((f) => f.endsWith('.svelte'))
   .sort();
 
-const guide = getDoc('user-guide');
-assert.ok(guide, 'manuals/index.js must have registered the user guide');
-const sectionIds = new Set(guide.sections.map((s) => s.id));
+// The guide registers as ELEVEN documents, one per tab (user-guide.js, in strip order); every
+// census below checks its mapped section against the UNION of the tabs' sections.
+const guideDocs = listDocs();
+assert.ok(guideDocs.length > 0, 'manuals/index.js must have registered the guide tabs');
+const sectionIds = new Set(guideDocs.flatMap((d) => d.sections.map((s) => s.id)));
 
 // ---------------------------------------------------------------------------
 // The mapping tables — THE contract (dated 2026-11-14). Surface → the guide
@@ -153,6 +155,48 @@ test('lockstep: every nav destination (lib/nav.js NAV_ACTIONS) maps to a guide s
   for (const a of NAV_ACTIONS) assertCovered(`nav destination "${a.label}"`, NAV_SECTIONS[a.label]);
 });
 
+// The TAB MIRROR (guide tabs, 2026-12-11): the popup's strip is the guide's navigation, so it must
+// mirror the app dock's own navigation — one tab per nav destination (plus Overview, the guide's
+// landing tab), and every mapped section living in the tab of the surface that names it (a `?`
+// opens its section's owning tab — the popup resolves section → tab through findDocBySection).
+test('lockstep: the guide tabs mirror the nav — tab titles are the nav labels (plus Overview), and each mapped section lives in its surface\'s tab', () => {
+  const tabs = listDocs();
+  const titles = tabs.map((d) => d.title);
+  assert.equal(titles[0], 'Overview', 'the strip opens on Overview');
+  assert.deepEqual(
+    titles.filter((t) => t !== 'Overview').sort(),
+    NAV_ACTIONS.map((a) => a.label).sort(),
+    'the strip\'s tabs are the nav\'s labels — one tab per destination (plus Overview); update both in the same change',
+  );
+  // Every nav destination's section sits in the tab that carries its label.
+  for (const [label, sectionId] of Object.entries(NAV_SECTIONS)) {
+    const tab = tabs.find((d) => d.title === label);
+    assert.ok(tab, `nav label "${label}" has no guide tab`);
+    assert.ok(
+      tab.sections.some((s) => s.id === sectionId),
+      `nav destination "${label}" maps to "${sectionId}", which must live in the ${label} tab`,
+    );
+  }
+  // Every match tab's section lives in the Match tab — Match's header `?` targets the ACTIVE tab's
+  // section, so the popup must resolve it there (the Reports tab's `reports` included: lead ruling
+  // 2026-12-11).
+  const matchTab = tabs.find((d) => d.title === 'Match');
+  assert.ok(matchTab, 'the Match guide tab exists');
+  for (const t of MATCH_TABS) {
+    assert.ok(
+      matchTab.sections.some((s) => s.id === TAB_SECTIONS[t]),
+      `match tab "${t}" maps to "${TAB_SECTIONS[t]}", which must live in the Match tab`,
+    );
+  }
+  // The sidebar Help button (openDocs(null)) lands on Overview's first section.
+  const overview = tabs.find((d) => d.title === 'Overview');
+  assert.ok(overview, 'the Overview guide tab exists');
+  assert.ok(
+    overview.sections.some((s) => s.id === SIDEBAR_SECTIONS.Help),
+    `sidebar "${SIDEBAR_SECTIONS.Help}" must live in the Overview tab`,
+  );
+});
+
 test('lockstep: every sidebar chrome button (App.svelte) maps to a guide section', () => {
   const start = appSrc.indexOf('<nav class="sidebar"');
   assert.ok(start >= 0, 'App.svelte no longer has <nav class="sidebar"> — re-derive the sidebar census');
@@ -189,9 +233,11 @@ test('lockstep: every Settings panel (Settings.svelte <h2>) is documented in the
       .trim(),
   );
   assert.ok(panels.length >= 5, `only ${panels.length} Settings <h2> panels found — the census is broken`);
-  // The guide side: the settings section's `- **Panel** — …` bullets.
-  const sec = guide.sections.find((s) => s.id === 'settings');
-  assert.ok(sec, 'the guide has no settings section');
+  // The guide side: the settings section's `- **Panel** — …` bullets —
+  // the section lives in the Settings TAB (a cross-doc lookup through
+  // the same resolver the popup's openDocs uses).
+  const sec = findDocBySection('settings')?.sections.find((s) => s.id === 'settings');
+  assert.ok(sec, 'the guide has no settings section (the Settings tab must carry it)');
   const bullets = [...sec.blocks.matchAll(/^- \*\*(.+?)\*\* — (.+)$/gm)].map((m) => ({
     name: m[1],
     desc: m[2].trim(),

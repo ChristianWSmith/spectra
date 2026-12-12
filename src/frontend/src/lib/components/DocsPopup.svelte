@@ -1,19 +1,26 @@
 <script>
   // DocsPopup — the help sheet: the canonical Dialog wearing the manual's panel shape (see the style
-  // block). The sheet lists the manual's sections, searches them, and renders the chosen section's
-  // body. Escape, backdrop click, focus and role come from Dialog.svelte.
+  // block). The guide is ELEVEN documents, one per tab (registry.listDocs — user-guide.js registers
+  // them in strip order): the tab strip under the header picks the tab, the left column lists THAT
+  // tab's sections, and the body renders it. The header search marks matching text in the body and
+  // steps through the marks as ONE cursor over every tab — a step past a tab's last mark lands on
+  // the next tab's first, skipping the tabs with no match, and a step back past the first lands on
+  // the previous tab's last (as if the documents were concatenated). Escape, backdrop click, focus
+  // and role come from Dialog.svelte.
   //
-  // The navigation is deliberately flat: one list of sections in document order. Clicking a
-  // section (or an in-manual link) scrolls its heading into view. Search filters the list and marks
-  // the matching text in the body.
+  // Navigation is deliberately flat inside a tab: one list of that tab's sections in document order.
+  // Clicking a section (or an in-manual link) scrolls its heading into view; an id that is not in
+  // the open tab resolves to its OWNING tab (registry.findDocBySection), so a bare-id prose link
+  // never dead-ends. Search does NOT filter the list — it marks the body and steps through it.
   //
-  // State: transient (none of it outlives the session): the open document, the query and the
-  // current section. Content is generic: every manual in the registry (docs/manuals/index.js
-  // self-registers them); the switcher appears only when there is more than one.
+  // State: transient (none of it outlives the session) — the open document, the query and the
+  // current section, all component $state (dialogs never restore: AGENTS "State placement"; no
+  // route query, no viewstate entry). Content is generic: every manual in the registry
+  // (docs/manuals/index.js self-registers them); the strip appears only when there is more than one.
   import { tick } from 'svelte';
   import Dialog from './Dialog.svelte';
   import DocBlocks from './DocBlocks.svelte';
-  import { listDocs, sectionAnchor } from '../docs/registry.js';
+  import { listDocs, sectionAnchor, findDocBySection } from '../docs/registry.js';
   import '../docs/manuals/index.js'; // self-registering manuals
   import * as S from '../strings/index.js'; // chrome copy (strings-audit Check B)
 
@@ -31,6 +38,27 @@
   let matchIdx = $state(0);
   let matchCount = $state(0);
 
+  // The landing machinery — PLAIN variables on purpose: the effect below sets them together with
+  // its trigger and reads them after the render; making them $state would re-fire the effect on its
+  // own writes.
+  //   pendingSection — an open request's (or a cross-tab link's) section, landed once its tab has
+  //                    rendered (an open may have to SWITCH tabs first);
+  //   sectionOwned   — the open's tab switch is in flight: the tab-change run that follows counts
+  //                    the marks and never repositions them (the open lands on its section, not on
+  //                    a search mark);
+  //   walk           — a cross-tab search walk { dir, left, origin }: where the cursor looks for
+  //                    the next mark. dir -1 lands on the tab's LAST mark, so a BACKWARD step
+  //                    survives the reset below; left counts the tabs still to visit (the current
+  //                    one included); origin is where the walk started, for the all-empty return;
+  //   prevOpen / prevTok / prevNeedle — what the last effect run saw, so ONE effect can tell an
+  //                    open request from a new query from a tab change.
+  let pendingSection = null;
+  let sectionOwned = false;
+  let walk = null;
+  let prevOpen = false;
+  let prevTok = null; // no run yet — the first open classifies through prevOpen anyway
+  let prevNeedle = '';
+
   const doc = $derived(docs.length ? docs[Math.min(docIdx, docs.length - 1)] : null);
   const needle = $derived(query.trim().toLowerCase());
 
@@ -40,30 +68,134 @@
     if (open) docs = listDocs();
   });
 
-  // Scroll-to-section on open, and on a re-requested target (the same section asked for again still
-  // re-targets: the token changes). Opening only scrolls; focus stays where Dialog put it.
+  // THE landing effect — ONE effect owns every landing (an open request, a new query, a tab
+  // change), so a section scroll and a match scroll can never fight over the body's scrollTop. An
+  // open request (token/section — incl. the same section asked for again, the token changes)
+  // resolves its section to the OWNING tab and scrolls there once the tab has rendered; a new query
+  // starts in the open tab and only walks on when that tab has no mark of its own; a tab change
+  // lands the search cursor (its first mark, or its LAST when the change came from a backward
+  // step). The marks are rebuilt by DocBlocks after the render, so every count runs after a tick.
   $effect(() => {
-    if (!open) return;
-    void token;
-    if (!doc || !bodyEl) return;
-    goTo(section || doc.sections[0].id, false);
+    const isOpen = open;
+    const tok = token;
+    const target = section;
+    const q = needle;
+    void docIdx; // a tab change (a click, a step, a walk, an open's switch) re-runs the landing
+    void doc;
+    void docs;
+    void bodyEl;
+    if (!isOpen) {
+      prevOpen = false;
+      return;
+    }
+    // Not ready yet (the registry or the body is not there): keep the prev* flags, so this open
+    // still classifies as an open when the ready run comes.
+    if (!docs.length || !bodyEl || !doc) return;
+    const reopened = !prevOpen;
+    const isToken = reopened || tok !== prevTok;
+    const isQuery = q !== prevNeedle;
+    prevOpen = true;
+    prevTok = tok;
+    prevNeedle = q;
+
+    // A new query starts in the tab that is open; an empty query never walks.
+    if (isQuery) walk = q ? { dir: 1, left: docs.length, origin: docIdx } : null;
+    if (isToken) {
+      // A null request (the sidebar Help) and an unknown id both land at the guide's top — the
+      // Overview tab's first section. The landing is the SECTION's; a persisted query does not
+      // re-walk on open.
+      walk = null;
+      const owner = (target && findDocBySection(target)) || docs[0];
+      const land = target && findDocBySection(target) ? target : owner.sections[0].id;
+      pendingSection = land;
+      const i = docs.findIndex((d) => d.id === owner.id);
+      if (i !== docIdx) {
+        sectionOwned = true; // the tab-change run that follows counts only
+        activateTab(i);
+      }
+    }
+
+    void tick().then(() => {
+      if (!open) return;
+      // 1) an open request (or a cross-tab in-manual link) lands on its section, once its tab has
+      //    rendered. The marks are COUNTED but never repositioned — the section scroll owns the
+      //    landing. (A cross-tab link sets pendingSection outside this effect; the run its tab
+      //    switch triggered arrives here the same way.)
+      if (pendingSection != null) {
+        if (doc && doc.sections.some((s) => s.id === pendingSection)) {
+          const p = pendingSection;
+          pendingSection = null;
+          goTo(p, false);
+          matchCount = marksOf().length;
+          if (matchIdx >= matchCount) matchIdx = Math.max(0, matchCount - 1);
+        }
+        return; // otherwise the tab switch's re-run lands it
+      }
+      // 2) the open's tab switch: count the new tab's marks, never reposition them.
+      if (sectionOwned) {
+        sectionOwned = false;
+        matchCount = marksOf().length;
+        if (matchIdx >= matchCount) matchIdx = Math.max(0, matchCount - 1);
+        return;
+      }
+      // 3) a query, a tab click or a cross-tab search step: land the cursor.
+      matchCount = marksOf().length;
+      if (matchCount > 0) {
+        matchIdx = walk && walk.dir < 0 ? matchCount - 1 : 0; // a backward step → the LAST mark
+        showMatch();
+        walk = null;
+        return;
+      }
+      // No mark in this tab: a walk looks in the other tabs — in its direction, wrapping, skipping
+      // the empty ones, bounded by the tab count (left counts the tabs still to visit, this one
+      // included, so the walk always ends back on its origin's side).
+      if (walk && walk.left > 1) {
+        walk = { ...walk, left: walk.left - 1 };
+        activateTab(nextTab(walk.dir));
+        return;
+      }
+      if (walk && docIdx !== walk.origin) {
+        // Every tab was tried and none matches: back to where the search started.
+        const origin = walk.origin;
+        walk = null;
+        activateTab(origin);
+        return;
+      }
+      walk = null;
+      matchIdx = 0;
+    });
   });
 
   // Scroll a section's heading to the top of the body. A click or an in-manual link also moves focus
-  // to the heading (userInitiated).
+  // to the heading (userInitiated). The target need not be in the OPEN tab: an in-manual link may
+  // name any section id, so an id that is not here resolves to its OWNING tab — switch, then land
+  // once it has rendered (the landing effect above consumes pendingSection) — so a bare-id prose
+  // link can never dead-end. Never a hash change: the hash is the router.
   function goTo(sectionId, userInitiated = false) {
     if (!bodyEl || !doc) return;
     const el = bodyEl.querySelector('#' + sectionAnchor(doc.id, sectionId));
-    if (!el) {
-      // An unknown target goes to the top of this document. Never a hash change: the hash is the router.
-      current = doc.sections[0].id;
-      bodyEl.scrollTop = 0;
+    if (el) {
+      current = sectionId;
+      // bodyEl is position:relative, so offsetTop is section-relative.
+      bodyEl.scrollTop = Math.max(0, el.offsetTop - 8);
+      if (userInitiated) el.focus(); // section headings carry tabindex="-1"
       return;
     }
-    current = sectionId;
-    // bodyEl is position:relative, so offsetTop is section-relative.
-    bodyEl.scrollTop = Math.max(0, el.offsetTop - 8);
-    if (userInitiated) el.focus(); // section headings carry tabindex="-1"
+    const owner = findDocBySection(sectionId);
+    if (owner && owner.id !== doc.id) {
+      pendingSection = sectionId;
+      activateTab(docs.findIndex((d) => d.id === owner.id));
+      return;
+    }
+    // An unknown target goes to the top of the guide (the Overview tab's first section).
+    const top = docs[0];
+    if (top && top.id !== doc.id) {
+      pendingSection = top.sections[0].id;
+      activateTab(0);
+      return;
+    }
+    current = doc.sections[0].id;
+    bodyEl.scrollTop = 0;
   }
 
   // The content's match marks, in document order (the section headings and the body's marks).
@@ -84,27 +216,23 @@
     if (sec) current = sec.id;
   }
 
-  // Step to the next (dir 1) or previous (dir -1) match, wrapping at both ends. Focus stays in the
-  // search box.
+  // Step to the next (dir 1) or previous (dir -1) match. Inside the tab it is one move; past either
+  // end the cursor WALKS the tabs in that direction — wrapping, skipping the tabs with no mark —
+  // and lands on the target tab's first mark, or its LAST mark when stepping back (the walk keeps
+  // its direction, so the landing above sets matchIdx to marks.length − 1, not 0). Focus stays in
+  // the search box.
   function stepMatch(dir) {
     const n = matchCount;
     if (!n) return;
-    matchIdx = (matchIdx + dir + n) % n;
-    showMatch();
-  }
-
-  // A new query or a new document starts on the first match. The marks are rebuilt by DocBlocks
-  // after the render, so the count is read after the next tick.
-  $effect(() => {
-    void needle;
-    void docIdx;
-    void doc;
-    tick().then(() => {
-      matchCount = marksOf().length;
-      matchIdx = 0;
+    const at = matchIdx + dir;
+    if (at >= 0 && at < n) {
+      matchIdx = at;
       showMatch();
-    });
-  });
+      return;
+    }
+    walk = { dir, left: docs.length, origin: docIdx };
+    activateTab(nextTab(dir));
+  }
 
   // Escape in the search box clears a non-empty query first and stops there, so Dialog's backdrop
   // never sees it. An empty box lets Escape through (Dialog closes the sheet). Enter steps to the
@@ -121,10 +249,25 @@
     }
   }
 
+  // A tab click picks a tab outright: it never inherits a search walk (with an active query the
+  // landing above puts the cursor on that tab's FIRST mark — the existing reset behaviour).
   function switchTo(i) {
+    walk = null;
+    activateTab(i);
+  }
+
+  // activateTab — switch the tab BODY: the strip's active button, that tab's contents list and
+  // body, scrolled to its top. The caller — a click, an open request, a search walk — lands
+  // whatever comes next through the landing effect above.
+  function activateTab(i) {
     docIdx = i;
     current = docs[i].sections[0].id;
     if (bodyEl) bodyEl.scrollTop = 0;
+  }
+
+  // nextTab — the neighbour of the open tab in `dir`, wrapping over the strip.
+  function nextTab(dir) {
+    return (((docIdx + dir) % docs.length) + docs.length) % docs.length;
   }
 
   // Search-hit rendering for the section headings: plain segments as text, matched segments as
@@ -193,21 +336,21 @@
         <span class="codicon codicon-close" aria-hidden="true"></span>
       </button>
     </div>
+    {#if docs.length > 1}
+      <div class="doc-switch">
+        {#each docs as d, i (d.id)}
+          <button
+            type="button"
+            class="doc-switch-btn"
+            class:active={i === docIdx}
+            aria-current={i === docIdx ? 'true' : undefined}
+            onclick={() => switchTo(i)}>{d.title}</button
+          >
+        {/each}
+      </div>
+    {/if}
     <div class="doc-main">
       <nav class="doc-toc" aria-label={S.common.tocLabel}>
-        {#if docs.length > 1}
-          <div class="doc-switch">
-            {#each docs as d, i (d.id)}
-              <button
-                type="button"
-                class="doc-switch-btn"
-                class:active={i === docIdx}
-                aria-current={i === docIdx ? 'true' : undefined}
-                onclick={() => switchTo(i)}>{d.title}</button
-              >
-            {/each}
-          </div>
-        {/if}
         {#each doc.sections as s (s.id)}
           <button
             type="button"
@@ -310,8 +453,9 @@
     gap: 2px;
     align-items: stretch;
   }
-  /* Both the section entries and the switcher's manual entries are
-     buttons in this column — one button vocabulary for the whole nav. */
+  /* The section entries are buttons in this column — the contents list
+     is the OPEN TAB's own (the tab strip lives above .doc-main). One
+     button vocabulary for the nav column. */
   .doc-toc button {
     display: block;
     width: 100%;
@@ -352,14 +496,35 @@
      rail — so the nav reads "chapter + section" at a glance, and only
      ONE entry (the true current) ever carries aria-current. */
   
-  /* The honest empty state when the search filter leaves nothing. */
+  /* The tab strip (one button per guide tab, registration order): a
+     horizontal row under the header, above the contents list and body.
+     It wraps at narrow widths, so a tab is never clipped out of reach. */
   .doc-switch {
+    flex: 0 0 auto;
     display: flex;
-    flex-direction: column;
-    gap: 2px;
-    padding-bottom: 8px;
-    margin-bottom: 6px;
-    border-bottom: 1px solid var(--divider);
+    flex-wrap: wrap;
+    gap: 2px 4px;
+    padding: 6px 16px;
+    border-bottom: 1px solid var(--border);
+  }
+  .doc-switch-btn {
+    background: none;
+    border: 0;
+    border-radius: var(--radius);
+    color: var(--text);
+    font: inherit;
+    font-size: 0.92em;
+    line-height: 1.3;
+    padding: 4px 10px;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .doc-switch-btn:hover {
+    background: var(--btn-hover-bg);
+  }
+  .doc-switch-btn.active {
+    background: var(--btn-hover-bg);
+    font-weight: 600;
   }
   .doc-body {
     flex: 1;
@@ -389,7 +554,7 @@
      Separators are CSS, never content: the markdown subset degrades a
      literal `---` to text (pinned by docsmd.test.js), so each major
      AFTER the first carries the divider rule. The colour is
-     var(--divider) — the same border .doc-switch uses — with margin and
+     var(--divider) — the panel's own divider token — with margin and
      padding so the line does not crowd the heading above it. */
   .doc-body .doc-section > h2 {
     font-size: 1.5rem;
