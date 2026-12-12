@@ -1101,8 +1101,24 @@
       "expr": "WITH {{KILLS_CTE}}, {{KILLS_EK}}, kl AS (SELECT round, attacker AS steam_id, COUNT(*) AS n FROM ek GROUP BY round, attacker), de AS (SELECT round, victim AS steam_id, COUNT(*) AS n FROM k WHERE counts_as_death = 1 GROUP BY round, victim), kd AS (SELECT prs.round AS round, prs.steam_id AS steam_id, COALESCE(kl.n, 0) - COALESCE(de.n, 0) AS diff FROM player_round_stats prs {{PLAYER_ROUND_ROSTER_JOIN}} LEFT JOIN kl ON kl.round = prs.round AND kl.steam_id = prs.steam_id LEFT JOIN de ON de.round = prs.round AND de.steam_id = prs.steam_id WHERE prs.match_id = :match_id) SELECT steam_id AS subject_key, CAST(round AS TEXT) AS dim, SUM(diff) OVER (PARTITION BY steam_id ORDER BY round) AS value FROM kd"
     },
     {
+      "name": "match_round_player_assists",
+      "expr": "WITH {{KILLS_CTE}}, agg AS (SELECT round, assister AS steam_id, COUNT(*) AS n FROM k WHERE assist_kind = 'plain' GROUP BY round, assister), pr AS (SELECT prs.round AS round, prs.steam_id AS steam_id, COALESCE(agg.n, 0) AS n FROM player_round_stats prs {{PLAYER_ROUND_ROSTER_JOIN}} LEFT JOIN agg ON agg.round = prs.round AND agg.steam_id = prs.steam_id WHERE prs.match_id = :match_id) SELECT steam_id AS subject_key, CAST(round AS TEXT) AS dim, n AS value FROM pr"
+    },
+    {
+      "name": "match_round_player_deaths",
+      "expr": "WITH {{KILLS_CTE}}, agg AS (SELECT round, victim AS steam_id, COUNT(*) AS n FROM k WHERE counts_as_death = 1 GROUP BY round, victim), pr AS (SELECT prs.round AS round, prs.steam_id AS steam_id, COALESCE(agg.n, 0) AS n FROM player_round_stats prs {{PLAYER_ROUND_ROSTER_JOIN}} LEFT JOIN agg ON agg.round = prs.round AND agg.steam_id = prs.steam_id WHERE prs.match_id = :match_id) SELECT steam_id AS subject_key, CAST(round AS TEXT) AS dim, n AS value FROM pr"
+    },
+    {
+      "name": "match_round_player_kills",
+      "expr": "WITH {{KILLS_CTE}}, {{KILLS_EK}}, agg AS (SELECT round, attacker AS steam_id, COUNT(*) AS n FROM ek GROUP BY round, attacker), pr AS (SELECT prs.round AS round, prs.steam_id AS steam_id, COALESCE(agg.n, 0) AS n FROM player_round_stats prs {{PLAYER_ROUND_ROSTER_JOIN}} LEFT JOIN agg ON agg.round = prs.round AND agg.steam_id = prs.steam_id WHERE prs.match_id = :match_id) SELECT steam_id AS subject_key, CAST(round AS TEXT) AS dim, n AS value FROM pr"
+    },
+    {
       "name": "match_round_score",
       "expr": "WITH {{SIDE_DOMAIN}}, {{ROUND_TEAM_WINS}} SELECT sd.side AS subject_key, CAST(rt.number AS TEXT) AS dim, CASE WHEN SUM(rt.unk) OVER (PARTITION BY sd.side ORDER BY rt.number) \u003e 0 THEN NULL ELSE SUM(CASE WHEN rt.wteam = sd.side THEN 1 ELSE 0 END) OVER (PARTITION BY sd.side ORDER BY rt.number) END AS value FROM sd CROSS JOIN rt"
+    },
+    {
+      "name": "match_round_side_deaths",
+      "expr": "WITH {{SIDE_DOMAIN}}, {{KILLS_CTE}}, de AS (SELECT round, victim AS steam_id, COUNT(*) AS n FROM k WHERE counts_as_death = 1 GROUP BY round, victim), pr AS (SELECT prs.round AS round, prs.side AS side, COALESCE(de.n, 0) AS n FROM player_round_stats prs {{PLAYER_ROUND_ROSTER_JOIN}} LEFT JOIN de ON de.round = prs.round AND de.steam_id = prs.steam_id WHERE prs.match_id = :match_id) SELECT sd.side AS subject_key, CAST(pr.round AS TEXT) AS dim, SUM(pr.n) AS value FROM sd JOIN pr ON pr.side = sd.side GROUP BY sd.side, pr.round"
     },
     {
       "name": "match_rounds",
@@ -1759,6 +1775,14 @@
     {
       "name": "team_pistol_won",
       "expr": "{{ROLLUP_OPEN}}round_side_classes.match_id AS mid, round_side_classes.team AS grp, SUM(CASE WHEN ((round_side_classes.class = 'pistol') AND (rounds.winner = round_side_classes.side)) THEN 1 ELSE 0 END) AS v FROM round_side_classes {{ROUND_CLASS_ROUNDS_JOIN}} WHERE round_side_classes.match_id = :match_id AND (round_side_classes.team \u003c\u003e '') {{ROLLUP_CLOSE}}"
+    },
+    {
+      "name": "team_role_rounds",
+      "expr": "WITH pr AS (SELECT x.team AS team, CASE WHEN x.own_rank \u003e x.opp_rank THEN 'favorite' WHEN x.own_rank \u003c x.opp_rank THEN 'underdog' ELSE 'even' END AS role, x.won AS won FROM (SELECT own.team AS team, {{BUY_RANK:own.class}} AS own_rank, {{BUY_RANK:opp.class}} AS opp_rank, CASE WHEN rd.winner_team = own.team THEN 1 ELSE 0 END AS won FROM round_side_classes AS own JOIN round_side_classes AS opp ON opp.match_id = own.match_id AND opp.round = own.round AND opp.side = CASE own.side WHEN 'ct' THEN 't' ELSE 'ct' END JOIN rounds AS rd ON rd.match_id = own.match_id AND rd.number = own.round WHERE own.match_id = :match_id AND own.side \u003c\u003e '' AND own.team \u003c\u003e '' AND rd.winner \u003c\u003e '' AND rd.winner_team \u003c\u003e '') AS x WHERE x.own_rank IS NOT NULL AND x.opp_rank IS NOT NULL) SELECT pr.team AS subject_key, pr.role AS dim, COUNT(*) AS value FROM pr GROUP BY pr.team, pr.role"
+    },
+    {
+      "name": "team_role_win_rate",
+      "expr": "WITH pr AS (SELECT x.team AS team, CASE WHEN x.own_rank \u003e x.opp_rank THEN 'favorite' WHEN x.own_rank \u003c x.opp_rank THEN 'underdog' ELSE 'even' END AS role, x.won AS won FROM (SELECT own.team AS team, {{BUY_RANK:own.class}} AS own_rank, {{BUY_RANK:opp.class}} AS opp_rank, CASE WHEN rd.winner_team = own.team THEN 1 ELSE 0 END AS won FROM round_side_classes AS own JOIN round_side_classes AS opp ON opp.match_id = own.match_id AND opp.round = own.round AND opp.side = CASE own.side WHEN 'ct' THEN 't' ELSE 'ct' END JOIN rounds AS rd ON rd.match_id = own.match_id AND rd.number = own.round WHERE own.match_id = :match_id AND own.side \u003c\u003e '' AND own.team \u003c\u003e '' AND rd.winner \u003c\u003e '' AND rd.winner_team \u003c\u003e '') AS x WHERE x.own_rank IS NOT NULL AND x.opp_rank IS NOT NULL) SELECT pr.team AS subject_key, pr.role AS dim, 1.0 * SUM(pr.won) / COUNT(*) AS value FROM pr GROUP BY pr.team, pr.role"
     },
     {
       "name": "team_round_smokes_thrown",

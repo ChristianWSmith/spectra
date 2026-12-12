@@ -1,0 +1,242 @@
+// Package thresholds is the ONE place an analysis or metric threshold VALUE is written.
+//
+// Go consts, the SQL {{CONST:NAME}} macro (store.metricConstants), the AnalysisConfig
+// defaults and the frontend copies all DERIVE from the entries below: a Go package that
+// needs a threshold imports the typed const, the metric SQL reads the SQL-consumer rows,
+// and the frontend imports thresholds.generated.js (written by `go generate` in this
+// package from All). To add a threshold, see "Adding a threshold" in AGENTS.md.
+//
+// This package is a stdlib-only leaf: it imports nothing from the module, so any package
+// may import it without a cycle.
+package thresholds
+
+// Source kinds: where a value comes from.
+const (
+	KindGame     = "game"     // a CS2 game fact; Ref names a CS2.md entry (bold topic)
+	KindResearch = "research" // a measured or documented approximation; Ref names the evidence
+	KindOwner    = "owner"    // an owner ruling; Ref names the DESIGN.md section or ruling
+	KindTuning   = "tuning"   // a chosen engineering value; Ref names the reason
+)
+
+// Axis values: which layer of the analysis the threshold belongs to.
+const (
+	AxisAnalysisRule = "analysis-rule" // an AnalysisConfig default (owner-editable, stored per match)
+	AxisMetricConst  = "metric-const"  // a {{CONST:NAME}} value read by metric SQL
+	AxisCodeAnalysis = "code-analysis" // a fixed window or stride inside an analytics pass
+	AxisCodeConst    = "code-const"    // any other code constant shared across layers
+)
+
+// Source says where a value comes from. Ref is a CS2.md entry topic for KindGame.
+type Source struct {
+	Kind string
+	Ref  string
+}
+
+// Consumers says which layers read the value. The Go consumer is the typed const.
+type Consumers struct {
+	Go, SQL, JS bool
+}
+
+// Entry is one threshold: its name (unique, SQL-style), value, unit and provenance.
+type Entry struct {
+	Name      string
+	Value     float64
+	Unit      string
+	Source    Source
+	Consumers Consumers
+	Axis      string
+	Doc       string
+}
+
+// Typed consts: the Go side of each entry. Untyped, so each converts to the int or float64
+// its consumer needs. Values here are the only written copies.
+const (
+	// Counter-strafing (DESIGN.md 4.8, owner ruling 2026-11-28): a shot counts as fired while
+	// nearly stopped when its horizontal speed is below this fraction of the weapon's max run
+	// speed. 0.34 is CS_PLAYER_SPEED_DUCK_MODIFIER. The 0.95 remap top is not a threshold.
+	CounterStrafeFraction = 0.34
+
+	// Utility metrics (DESIGN.md 4.7). Times are whole milliseconds.
+	UtilBlindFloorMS = 300
+	UtilBlindCapMS   = 4870
+	// UtilDefaultTickRate is the tick rate assumed when a match has none recorded, and the
+	// CS2 fixed simulation rate (analytics.DefaultTickRate, heat-event fallback).
+	UtilDefaultTickRate = 64
+
+	// Unused utility value at death (DESIGN.md 4.7): list prices ($), CS2 game files, m_nPrice.
+	UtilPriceFlash      = 200
+	UtilPriceSmoke      = 300
+	UtilPriceHE         = 300
+	UtilPriceMolotov    = 400
+	UtilPriceIncendiary = 500
+	UtilPriceDecoy      = 50
+
+	// Aim metrics (DESIGN.md 4.8). Times are whole milliseconds, angles whole degrees.
+	AimEngageWindowMS = 2000
+	AimShotConeDeg    = 10
+	AimTTKKillGraceMS = 250
+	BurstMinShots     = 4
+	BurstGapMS        = 1000
+
+	// Utility pairing and attribution windows (seconds). UtilPairWindowS also bounds the
+	// heat-event throw → detonation link.
+	UtilPairWindowS  = 30.0
+	UtilBurnWindowS  = 7.0
+	UtilHEWindowS    = 4.0
+	UtilFlashWindowS = 5.0
+
+	// PistolEveryRounds is the counted-round sequence stride between half-start pistol rounds
+	// under MR12 (indexes 0, 12, 24, …).
+	PistolEveryRounds = 12
+
+	// Trade-kill defaults (AnalysisConfig seeds): the window in seconds and the opportunity
+	// radius in world units.
+	TradeWindowS     = 5.0
+	TradeOppDistance = 1000
+
+	// SmokeRadius is the smoke cloud radius in world units. 144 is the CS:GO-documented value;
+	// CS2's is unpublished, so it is an approximation (see encounter.SmokeRadius).
+	SmokeRadius = 144.0
+)
+
+// All is every threshold, in the order the generated files list them.
+var All = []Entry{
+	{
+		Name: "COUNTER_STRAFE_FRACTION", Value: CounterStrafeFraction, Unit: "fraction",
+		Source:    Source{Kind: KindGame, Ref: "Player movement speed for accuracy (horizontal vs 3-D)"},
+		Consumers: Consumers{SQL: true}, Axis: AxisMetricConst,
+		Doc: "share of a weapon's max run speed below which a shot counts as fired while nearly stopped (counter-strafing)",
+	},
+	{
+		Name: "UTIL_BLIND_FLOOR_MS", Value: UtilBlindFloorMS, Unit: "ms",
+		Source:    Source{Kind: KindOwner, Ref: "DESIGN.md 4.7"},
+		Consumers: Consumers{SQL: true}, Axis: AxisMetricConst,
+		Doc: "a flash blind shorter than this is not counted as blinded (0.3 s floor)",
+	},
+	{
+		Name: "UTIL_BLIND_CAP_MS", Value: UtilBlindCapMS, Unit: "ms",
+		Source:    Source{Kind: KindOwner, Ref: "DESIGN.md 4.7"},
+		Consumers: Consumers{SQL: true}, Axis: AxisMetricConst,
+		Doc: "per enemy, teammate or self, per flash: summed blind time capped at this (4.87 s)",
+	},
+	{
+		Name: "UTIL_DEFAULT_TICK_RATE", Value: UtilDefaultTickRate, Unit: "ticks/s",
+		Source:    Source{Kind: KindResearch, Ref: "CS2 fixed simulation rate, golden demo"},
+		Consumers: Consumers{Go: true, SQL: true, JS: true}, Axis: AxisMetricConst,
+		Doc: "tick rate assumed when a match has none recorded",
+	},
+	{
+		Name: "UTIL_PRICE_FLASH", Value: UtilPriceFlash, Unit: "$",
+		Source:    Source{Kind: KindGame, Ref: "Death drops (`mp_death_drop_gun` / `mp_death_drop_grenade`)"},
+		Consumers: Consumers{Go: true, SQL: true}, Axis: AxisMetricConst,
+		Doc: "Flashbang list price, game-file m_nPrice",
+	},
+	{
+		Name: "UTIL_PRICE_SMOKE", Value: UtilPriceSmoke, Unit: "$",
+		Source:    Source{Kind: KindGame, Ref: "Death drops (`mp_death_drop_gun` / `mp_death_drop_grenade`)"},
+		Consumers: Consumers{Go: true, SQL: true}, Axis: AxisMetricConst,
+		Doc: "Smoke Grenade list price, game-file m_nPrice",
+	},
+	{
+		Name: "UTIL_PRICE_HE", Value: UtilPriceHE, Unit: "$",
+		Source:    Source{Kind: KindGame, Ref: "Death drops (`mp_death_drop_gun` / `mp_death_drop_grenade`)"},
+		Consumers: Consumers{Go: true, SQL: true}, Axis: AxisMetricConst,
+		Doc: "HE Grenade list price, game-file m_nPrice",
+	},
+	{
+		Name: "UTIL_PRICE_MOLOTOV", Value: UtilPriceMolotov, Unit: "$",
+		Source:    Source{Kind: KindGame, Ref: "Death drops (`mp_death_drop_gun` / `mp_death_drop_grenade`)"},
+		Consumers: Consumers{Go: true, SQL: true}, Axis: AxisMetricConst,
+		Doc: "Molotov list price, game-file m_nPrice",
+	},
+	{
+		Name: "UTIL_PRICE_INCENDIARY", Value: UtilPriceIncendiary, Unit: "$",
+		Source:    Source{Kind: KindGame, Ref: "Death drops (`mp_death_drop_gun` / `mp_death_drop_grenade`)"},
+		Consumers: Consumers{Go: true, SQL: true}, Axis: AxisMetricConst,
+		Doc: "Incendiary Grenade list price, game-file m_nPrice",
+	},
+	{
+		Name: "UTIL_PRICE_DECOY", Value: UtilPriceDecoy, Unit: "$",
+		Source:    Source{Kind: KindGame, Ref: "Death drops (`mp_death_drop_gun` / `mp_death_drop_grenade`)"},
+		Consumers: Consumers{Go: true, SQL: true}, Axis: AxisMetricConst,
+		Doc: "Decoy Grenade list price, game-file m_nPrice",
+	},
+	{
+		Name: "AIM_ENGAGE_WINDOW_MS", Value: AimEngageWindowMS, Unit: "ms",
+		Source:    Source{Kind: KindTuning, Ref: "DESIGN.md 4.8 engagement window"},
+		Consumers: Consumers{SQL: true}, Axis: AxisMetricConst,
+		Doc: "milliseconds after a sighting within which the player must damage or fire at the enemy for an engagement to count (2 s)",
+	},
+	{
+		Name: "AIM_SHOT_CONE_DEG", Value: AimShotConeDeg, Unit: "deg",
+		Source:    Source{Kind: KindTuning, Ref: "DESIGN.md 4.8 time to first shot"},
+		Consumers: Consumers{SQL: true}, Axis: AxisMetricConst,
+		Doc: "degrees between the shot's view direction and the enemy's head within which a shot counts toward time to first shot",
+	},
+	{
+		Name: "AIM_TTK_KILL_GRACE_MS", Value: AimTTKKillGraceMS, Unit: "ms",
+		Source:    Source{Kind: KindTuning, Ref: "DESIGN.md 4.8 time to kill"},
+		Consumers: Consumers{SQL: true}, Axis: AxisMetricConst,
+		Doc: "milliseconds after an encounter's last visible tick within which a kill still counts as inside that encounter (time to kill)",
+	},
+	{
+		Name: "BURST_MIN_SHOTS", Value: BurstMinShots, Unit: "shots",
+		Source:    Source{Kind: KindTuning, Ref: "DESIGN.md 4.8 spray accuracy"},
+		Consumers: Consumers{SQL: true}, Axis: AxisMetricConst,
+		Doc: "consecutive shots by one player in one round that make a burst (spray accuracy)",
+	},
+	{
+		Name: "BURST_GAP_MS", Value: BurstGapMS, Unit: "ms",
+		Source:    Source{Kind: KindTuning, Ref: "DESIGN.md 4.8 spray accuracy"},
+		Consumers: Consumers{SQL: true}, Axis: AxisMetricConst,
+		Doc: "maximum milliseconds between neighbouring shots inside a burst (spray accuracy)",
+	},
+	{
+		Name: "UTIL_PAIR_WINDOW_S", Value: UtilPairWindowS, Unit: "s",
+		Source:    Source{Kind: KindTuning, Ref: "pairs a grenade_throw with its detonation in the same round"},
+		Consumers: Consumers{Go: true}, Axis: AxisCodeAnalysis,
+		Doc: "grenade_throw pairs with the nearest same-thrower / same-kind detonation at most this many seconds later in the same round; also bounds the heat-event link",
+	},
+	{
+		Name: "UTIL_BURN_WINDOW_S", Value: UtilBurnWindowS, Unit: "s",
+		Source:    Source{Kind: KindResearch, Ref: "molotov/incendiary burn, golden demo"},
+		Consumers: Consumers{Go: true}, Axis: AxisCodeAnalysis,
+		Doc: "damage attribution after a molotov or incendiary detonation",
+	},
+	{
+		Name: "UTIL_HE_WINDOW_S", Value: UtilHEWindowS, Unit: "s",
+		Source:    Source{Kind: KindResearch, Ref: "HE lands within ~3.3 s, golden demo"},
+		Consumers: Consumers{Go: true}, Axis: AxisCodeAnalysis,
+		Doc: "damage attribution after an HE detonation",
+	},
+	{
+		Name: "UTIL_FLASH_WINDOW_S", Value: UtilFlashWindowS, Unit: "s",
+		Source:    Source{Kind: KindTuning, Ref: "flash blind attribution (flashpairs.go)"},
+		Consumers: Consumers{Go: true}, Axis: AxisCodeAnalysis,
+		Doc: "a blind the flash's thrower applies in [detonation, detonation + window] pairs with that flash",
+	},
+	{
+		Name: "PISTOL_EVERY_ROUNDS", Value: PistolEveryRounds, Unit: "rounds",
+		Source:    Source{Kind: KindGame, Ref: "MR12 regulation + MR3 overtime (round cadence, scoring, side"},
+		Consumers: Consumers{Go: true}, Axis: AxisCodeAnalysis,
+		Doc: "counted-round sequence stride between half-start pistol rounds under MR12",
+	},
+	{
+		Name: "TRADE_WINDOW_S", Value: TradeWindowS, Unit: "s",
+		Source:    Source{Kind: KindOwner, Ref: "trade-kill rule defaults (tradeopps.go)"},
+		Consumers: Consumers{Go: true, JS: true}, Axis: AxisAnalysisRule,
+		Doc: "trade-kill window: a teammate kills the killer within this many seconds of the death",
+	},
+	{
+		Name: "TRADE_OPP_DISTANCE", Value: TradeOppDistance, Unit: "world units",
+		Source:    Source{Kind: KindOwner, Ref: "trade-kill rule defaults (tradeopps.go)"},
+		Consumers: Consumers{Go: true, JS: true}, Axis: AxisAnalysisRule,
+		Doc: "trade-opportunity radius in world units (inclusive) around the death position",
+	},
+	{
+		Name: "SMOKE_RADIUS", Value: SmokeRadius, Unit: "world units",
+		Source:    Source{Kind: KindResearch, Ref: "Smoke volume: the community voxel-flood-fill model (and one external solver's design doc)"},
+		Consumers: Consumers{Go: true, JS: true}, Axis: AxisCodeConst,
+		Doc: "smoke cloud radius; an approximation (CS:GO documented value), never a measured CS2 constant",
+	},
+}

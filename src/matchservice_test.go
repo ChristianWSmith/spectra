@@ -336,3 +336,30 @@ func sameIntPtr(a, b *int) bool {
 	}
 	return *a == *b
 }
+
+// TestGetMatchesBatchesHeaders: the batch read returns the same header rows
+// GetMatch returns, in input order, one per id that exists; an unknown id is
+// skipped rather than failing the batch, and an empty input is an empty slice.
+func TestGetMatchesBatchesHeaders(t *testing.T) {
+	svc, id := newMatchServiceFixture(t)
+	one, err := svc.GetMatch(id)
+	if err != nil {
+		t.Fatalf("GetMatch: %v", err)
+	}
+	got, err := svc.GetMatches([]int64{id, id + 1000, id})
+	if err != nil {
+		t.Fatalf("GetMatches: %v", err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("GetMatches rows = %d, want 2 (the unknown id skipped)", len(got))
+	}
+	for i, m := range got {
+		if m.ID != one.ID || m.Map != one.Map || m.ScoreCT != one.ScoreCT || m.ScoreT != one.ScoreT || m.CopyState != one.CopyState {
+			t.Errorf("row %d = %+v, want the GetMatch row %+v", i, m, one)
+		}
+	}
+	empty, err := svc.GetMatches(nil)
+	if err != nil || len(empty) != 0 {
+		t.Errorf("GetMatches(nil) = %v, %v; want an empty result", empty, err)
+	}
+}

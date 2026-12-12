@@ -700,6 +700,24 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   before wording it. Surface→section coverage is pinned by
   `src/lib/docslockstep.test.js` (run from `frontend/`).
 
+### Adding a threshold (one source of truth)
+
+Every analysis or metric threshold VALUE is written once, in `src/internal/thresholds`
+(`All`, plus the typed consts it declares). Go consts, the SQL `{{CONST:NAME}}` macro
+(`store.metricConstants` derives from it), the AnalysisConfig defaults and the frontend
+copies all derive from that registry. To add or change a threshold:
+
+- Add the entry to `thresholds.All` (and its typed const), with a `Source` (a `game`
+  entry must name an existing CS2.md bold topic in `Ref`), the `Axis`, and the `Consumers`.
+- Import the typed const in Go; set `Consumers.SQL` to expose it to metric SQL and
+  write `{{CONST:NAME}}` in the SQL; set `Consumers.JS` to expose it to the frontend.
+- Run `go generate` in `src/internal/thresholds` to rewrite
+  `src/frontend/src/lib/thresholds.generated.js`. `TestGeneratedJSIsCurrent` fails while it is stale.
+- Name every new SQL constant in the metric-language manual's constant list
+  (`src/frontend/src/lib/docs/manuals/metric-language.js`); `TestManualListsEveryConstMacro` pins it.
+- A value change reaches an existing database's metric SQL only through a wipe:
+  `fillRunExprs` fills `run_expr` only where it is empty.
+
 ### New builtins share from the start (owner, 2026-12-08)
 
 - **Metrics:** write a new builtin metric with the existing macros wherever one

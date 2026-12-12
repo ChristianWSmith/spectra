@@ -26,6 +26,7 @@
   import { onMount, onDestroy } from 'svelte';
   import * as S from '../strings/index.js';
   import { buildHash } from '../router.js';
+  import { TRADE_WINDOW_S, TRADE_OPP_DISTANCE } from '../thresholds.generated.js';
   import HelpButton from '../components/HelpButton.svelte';
   import LoadBox from '../components/LoadBox.svelte';
   import LoadoutEditor from '../components/LoadoutEditor.svelte';
@@ -91,8 +92,8 @@
   // derives its dollar values from (getAnalysisConfig's `loadouts` +
   // `values`), edited in LoadoutEditor and shown on the four lo- cards.
   let cfg = $state({
-    tradeWindowS: 5,
-    tradeOppDistance: 1000,
+    tradeWindowS: TRADE_WINDOW_S,
+    tradeOppDistance: TRADE_OPP_DISTANCE,
     ruleVersion: 0,
     loadouts: null, // {force:{t,ct}, full:{t,ct}} — Item = {id, qty}
     values: null, // derived: {force:{t,ct}, full:{t,ct}, teamForce, teamFull}

@@ -962,6 +962,8 @@ const MATCH_STAMPS = {
 };
 bindings.handlers.GetMatch = (id) =>
   MATCH_STAMPS[id] ? { id, map: 'de_dust2', extractedAt: MATCH_STAMPS[id], ctName: 'alpha', tName: 'beta', scoreCT: 13, scoreT: 9 } : null;
+// The batch twin: one row per named match that exists (the Go skip rule).
+bindings.handlers.GetMatches = (ids) => ids.map((id) => bindings.handlers.GetMatch(id)).filter(Boolean);
 {
   const m = await mountComponent(panels['profile-records'], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
@@ -1499,7 +1501,7 @@ console.log('C3. clutches: the situation list and each match row fill in as thei
       { matchId: 12, date: '2026-03-05', round: 2, size: 4, steamId: A, name: 'Alice', startTick: 50, endTick: 90, bombState: 'planted', equip: 2500, won: true, killTicks: '[60]' },
     ] : []);
   const list = holdReads(bindings.ProfileService, 'GetProfileClutches');
-  const matchRead = holdReads(bindings.MatchService, 'GetMatch');
+  const matchRead = holdReads(bindings.MatchService, 'GetMatches');
   invalidate();
   const m = await mountPanels([panels['profile-clutches'], panels['profile-clutches-situations']], ctx(A));
   check('C3 list held: no list table, no empty note (the list is pending), no busy frame', m.target.querySelectorAll('table').length === 0 && !m.target.textContent.includes('No clutches') && !busy(m.target), text(m.target).slice(-80));
@@ -1524,7 +1526,7 @@ console.log('C3. clutches: the situation list and each match row fill in as thei
 console.log('C4. records: each card value and its match fill in as their reads arrive');
 {
   const values = holdReads(bindings.MetricsService, 'GetMetricValuesForPlayer');
-  const matchRead = holdReads(bindings.MatchService, 'GetMatch');
+  const matchRead = holdReads(bindings.MatchService, 'GetMatches');
   const m = await mountComponent(panels['profile-records'], ctx(A));
   check('C4 values held: the five cards are drawn with pending markers and no busy frame', m.target.querySelectorAll('.stat-cell').length === 5 && dotsIn(m.target) > 0 && !busy(m.target), dotsIn(m.target) + ' markers');
   values.release();

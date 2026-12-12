@@ -1,7 +1,7 @@
 <script>
   import { Slot } from 'spectra/helpers';
   import { DataTable } from 'spectra/helpers';
-  import { bySide, openReplay, matchTab, openRoundsTab, economySource, whileCurrent, progressive, errText, S } from 'spectra/helpers';
+  import { bySide, openReplay, matchTab, openRoundsTab, economySource, whileCurrent, errText, S } from 'spectra/helpers';
   import { EmptyNote } from 'spectra/helpers';
   import { WinnerCell, SideChip, sideAtRound, sideClassOf, teamClass, PENDING_READ, valueRead, zipLongest } from 'spectra/helpers';
   import { openRow, CONTROL_SELECTOR, toggleExpanded, seedExpanded, loadThen, openPlayer, WeaponCell } from 'spectra/helpers';
@@ -20,8 +20,8 @@
   gearLoadoutLines,
 } from 'spectra/helpers';
 
-  // Economy rounds: one row per counted round. Deaths are the stored round-grain
-  // metric raw_player_round_deaths, read per round and summed per side; a round
+  // Economy rounds: one row per counted round. Deaths are the stored match-grain
+  // metric match_round_side_deaths (one read, subject = side, dim = round); a round
   // with no stored value shows a dash.
   // The table is keyed by TEAM, not by side: the two team columns are named after
   // the teams (lib/teams.js: a team is keyed by the side it finished on, 'ct' or
@@ -55,48 +55,36 @@
   const icons = $derived(iconHolder.value);
   const skullSrc = $derived(iconURL('teamcounter_skull', icons));
 
-  // Each round's deaths, read as its own slot (progressive): a round's cell is the pending marker until its
-  // read settles, and a failed round is the dash (its read is reported to the frame).
+  // The match's deaths by side and round: ONE stored read (match_round_side_deaths, subject = side, dim = round).
+  // Until it settles every round's cell is the pending marker; a failed read is the dash for every round. A side
+  // with no stored row in a round (no sampled player) is no data.
   $effect(() =>
     whileCurrent((isCurrent) => {
       const matchId = context.matchId;
       const list = rows.map((r) => r.round);
       deaths = new Map();
       if (matchId == null || list.length === 0) return;
-      const set = progressive({ isCurrent, errText });
-      set.each(
-        list,
-        (round) => round,
-        (round) =>
-          spectra
-            .metricAsReady('raw_round_player_round_deaths', { match_id: matchId, round })
-            .then((m) => {
-              // One stored row per player per round, its dim the side sampled: the
-              // side's deaths are the sum over its players (ruling 41).
-              const by = {};
-              if (m && m.state === 'fresh') {
-                for (const v of m.rows) {
-                  const side = v.dim;
-                  if (side !== 'ct' && side !== 't') continue;
-                  if (by[side] === undefined) by[side] = 0;
-                  by[side] = v.value == null || by[side] === null ? null : by[side] + v.value;
-                }
-              }
-              return by;
-            })
-            .catch((e) => {
-              spectra.report(e);
-              throw e;
-            }),
-        {
-          apply: (by, slot) => {
-            deaths = new Map(deaths).set(slot.name, by);
-          },
-          fail: (msg, slot) => {
-            deaths = new Map(deaths).set(slot.name, null);
-          },
-        },
-      );
+      spectra
+        .metricAsReady('match_round_side_deaths', { match_id: matchId })
+        .then((m) => {
+          if (!isCurrent()) return;
+          const byRound = new Map();
+          if (m && m.state === 'fresh') {
+            for (const v of m.rows) {
+              const side = v.subject;
+              const round = Number(v.dim);
+              if (side !== 'ct' && side !== 't') continue;
+              if (!byRound.has(round)) byRound.set(round, {});
+              byRound.get(round)[side] = v.value == null ? null : Number(v.value);
+            }
+          }
+          deaths = new Map(list.map((round) => [round, byRound.get(round) || {}]));
+        })
+        .catch((e) => {
+          if (!isCurrent()) return;
+          spectra.report(e);
+          deaths = new Map(list.map((round) => [round, null]));
+        });
     }),
   );
 
@@ -128,16 +116,17 @@
 
   // --- The gear expansion: one round's loadout per team --------------------
 
-  // SQL_GEAR: one round's freeze-end roster — each playing human's equipment
-  // value (round_player_freeze_equip) with their items (round_player_freeze_gear,
-  // LEFT joined, so a player with no stored loadout keeps their row and the
-  // missing items read as the dash, never fabricated). The players join filters
-  // bots: this is a roster snapshot, not an event record. An econ panel reads
-  // its own tables — never player_round_stats (econutilpanels.test.js).
+  // SQL_GEAR: one round's freeze-end roster — each participant's equipment value
+  // (round_player_freeze_equip) with their items (round_player_freeze_gear, LEFT joined,
+  // so a player with no stored loadout keeps their row and the missing items read as the
+  // dash, never fabricated). The players join is LEFT and keeps bots (ruling 6B): a bot's
+  // row shows, so the side totals (raw_round_econ_series) match the rows on screen. A row
+  // with no players row takes its key as its name (the app's fallback). An econ panel
+  // reads its own tables — never player_round_stats (econutilpanels.test.js).
   const SQL_GEAR =
     'SELECT f.steam_id, p.name, f.side, f.equip, g.item, g.qty ' +
     'FROM round_player_freeze_equip f ' +
-    'JOIN players p ON p.match_id = f.match_id AND p.steam_id = f.steam_id AND p.is_bot = 0 ' +
+    'LEFT JOIN players p ON p.match_id = f.match_id AND p.steam_id = f.steam_id ' +
     'LEFT JOIN round_player_freeze_gear g ON g.match_id = f.match_id AND g.round = f.round AND g.steam_id = f.steam_id ' +
     'WHERE f.match_id = :match_id AND f.round = :round ' +
     'ORDER BY f.side, f.equip DESC, f.steam_id, g.item';
@@ -182,9 +171,12 @@
       gear = { ...gear, [round]: { state: 'pending', value: null, error: '' } };
       loadThen(
         gearCurrent,
-        spectra.queryAsReady(SQL_GEAR, { match_id: matchId, round }),
-        (res) => {
-          gear = { ...gear, [round]: gearState(res.rows) };
+        Promise.all([
+          spectra.queryAsReady(SQL_GEAR, { match_id: matchId, round }),
+          spectra.metricAsReady('raw_round_econ_series', { match_id: matchId, round }),
+        ]),
+        ([res, econ]) => {
+          gear = { ...gear, [round]: gearState(res.rows, sideTotals(econ)) };
         },
         (e) => {
           spectra.report(e);
@@ -205,13 +197,26 @@
     if (next.length) open = next;
   });
 
+  // sideTotals: one round's side totals, read from the stored raw_round_econ_series metric
+  // (dim equip = round_economy.equip_value, subject = the side). A side with no stored value,
+  // or a read that is not fresh, is null (a dash), never a sum of the rows.
+  function sideTotals(m) {
+    const by = { ct: null, t: null };
+    if (m && m.state === 'fresh') {
+      for (const v of m.rows) {
+        if (v.dim !== 'equip' || (v.subject !== 'ct' && v.subject !== 't')) continue;
+        by[v.subject] = v.value == null ? null : Number(v.value);
+      }
+    }
+    return by;
+  }
+
   // gearState: one round's gear rows → the two per-side rosters and the side totals.
-  // Each roster is sorted by equipment value, HIGHEST FIRST (the owner's
-  // ruling) so the sides pair positionally; the totals are the sum of the SHOWN
-  // rows — never round_economy.equip_value — so a bot-laden match can never
-  // disagree with what is on screen. A round with no rows at all is nodata: the
-  // missing-loadout line, never a fabricated zero.
-  function gearState(rs) {
+  // Each roster is sorted by equipment value, HIGHEST FIRST (the owner's ruling) so the
+  // sides pair positionally; the totals are the stored side totals (sideTotals), so a
+  // total is round_economy.equip_value, bots included. A round with no rows at all is
+  // nodata: the missing-loadout line, never a fabricated zero.
+  function gearState(rs, totals) {
     // A missing gear number is null (a dash), never 0 or a guessed quantity.
     const known = (v) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
     const bySteam = new Map();
@@ -237,9 +242,7 @@
     const ct = roster('ct');
     const t = roster('t');
     if (ct.length === 0 && t.length === 0) return { state: 'nodata', value: null, error: '' };
-    // A total is null when any shown row's equip is missing: never a silent partial sum.
-    const total = (ps) => (ps.length && ps.every((p) => p.equip != null) ? ps.reduce((sum, p) => sum + p.equip, 0) : null);
-    return { state: 'value', value: { ct, t, totalCT: total(ct), totalT: total(t) }, error: '' };
+    return { state: 'value', value: { ct, t, totalCT: totals.ct, totalT: totals.t }, error: '' };
   }
 
   // One team's side of a loaded round: its roster (the side's players, highest

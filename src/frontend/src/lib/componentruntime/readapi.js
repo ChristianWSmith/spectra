@@ -80,6 +80,7 @@ import { sameKind } from '../viewstate.svelte.js';
  *   listMapNames: () => Promise<any[]>,
  *   listReportTemplates: () => Promise<any[]>,
  *   getMatch: (matchId: number) => Promise<any>,
+ *   getMatches: (matchIds: number[]) => Promise<any[]>,
  *   getScoreboard: (matchId: number, sortKey: string, desc: boolean) => Promise<any[]>,
  *   getRounds: (matchId: number) => Promise<any[]>,
  *   getClutches: (matchId: number) => Promise<any[]>,
@@ -120,6 +121,7 @@ import { sameKind } from '../viewstate.svelte.js';
  *   saveText: (filename: string, mime: string, text: string) => Promise<string>,
  *   saveCanvasPNG: (canvas: HTMLCanvasElement, filename: string) => Promise<string>,
  *   getMatch: (matchId: number) => Promise<any>,
+ *   getMatches: (matchIds: number[]) => Promise<any[]>,
  *   getScoreboard: (matchId: number, sortKey: string, desc: boolean) => Promise<any[]>,
  *   getRounds: (matchId: number) => Promise<any[]>,
  *   getClutches: (matchId: number) => Promise<any[]>,
@@ -643,6 +645,7 @@ export function createReadApi({ reads, writes = null, report, nav, context = () 
     return value;
   };
   const getMatch = ownedRead('getMatch');
+  const getMatches = ownedRead('getMatches');
   const getScoreboard = ownedRead('getScoreboard');
   const getRounds = ownedRead('getRounds');
   const getClutches = ownedRead('getClutches');
@@ -683,6 +686,7 @@ export function createReadApi({ reads, writes = null, report, nav, context = () 
   const slotOf = (name, read) => (...args) => stateOf(read(...args), { name });
   const stateful = Object.freeze({
     getMatch: slotOf('getMatch', getMatch),
+    getMatches: slotOf('getMatches', getMatches),
     getScoreboard: slotOf('getScoreboard', getScoreboard),
     getRounds: slotOf('getRounds', getRounds),
     getClutches: slotOf('getClutches', getClutches),

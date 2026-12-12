@@ -321,9 +321,10 @@ const DEF_NAMES = [
   ...UTIL_NAMES, ...Object.keys(UTIL_TEAMS.ct),
   ...TRADE_NAMES, ...Object.keys(TRADE_TEAMS.ct), ...Object.keys(OPEN_TEAMS.ct),
   ...WEAPON_NAMES, ...DUEL_NAMES, ...AIM_NAMES, ...Object.keys(TEAM_BOMBS),
-  'match_round_events_grid', 'raw_round_kills', 'raw_round_assists', 'raw_round_deaths',
+  'match_round_events_grid', 'match_round_player_kills', 'match_round_player_assists', 'match_round_player_deaths',
   // The economy panel (EconCards, in the pre-mounted hidden tabs) reads these buy-class metrics by name.
   'team_buy_class_win_rate', 'team_buy_class_rounds', 'team_buy_class_avg_equip',
+  'team_role_win_rate', 'team_role_rounds',
 ];
 // Each metric carries its formula as its doc (the header tooltip reads it).
 // The catalog's label fields mirror the schema seeds: a scoreboard or roster header reads its shortName, and a trade
@@ -492,18 +493,18 @@ const GRID_DMG = {
   3: { [ALPHA]: 0, [BRAVO]: 90, [CHARLIE]: 10, [DELTA]: 30, [ECHO]: 0 },
 };
 const GRID_COUNTS = {
-  raw_round_kills: { 1: { [ALPHA]: 2, [BRAVO]: 0, [CHARLIE]: 1, [DELTA]: 0, [ECHO]: 0 } },
-  raw_round_assists: { 1: { [ALPHA]: 0, [BRAVO]: 1, [CHARLIE]: 0, [DELTA]: 0, [ECHO]: 0 } },
-  raw_round_deaths: { 1: { [ALPHA]: 1, [BRAVO]: 1, [CHARLIE]: 2, [DELTA]: 1, [ECHO]: 0 } },
+  match_round_player_kills: { 1: { [ALPHA]: 2, [BRAVO]: 0, [CHARLIE]: 1, [DELTA]: 0, [ECHO]: 0 } },
+  match_round_player_assists: { 1: { [ALPHA]: 0, [BRAVO]: 1, [CHARLIE]: 0, [DELTA]: 0, [ECHO]: 0 } },
+  match_round_player_deaths: { 1: { [ALPHA]: 1, [BRAVO]: 1, [CHARLIE]: 2, [DELTA]: 1, [ECHO]: 0 } },
 };
 for (const [round, row] of Object.entries(GRID_DMG)) {
   for (const [steam, value] of Object.entries(row)) VALUES.push({ matchId: 7, metricId: idOf('match_round_events_grid'), subjectKey: steam, dim: round, value, valueKey: '' });
 }
 VALUES.push({ matchId: 7, metricId: idOf('match_round_events_grid'), subjectKey: '', dim: 'max', value: 90, valueKey: '' });
-const ROUND_VALUES = [];
+// The match-grain counts: one row per player per round (dim = round), read once per match.
 for (const [name, rounds] of Object.entries(GRID_COUNTS)) {
   for (const [round, row] of Object.entries(rounds)) {
-    for (const [steam, value] of Object.entries(row)) ROUND_VALUES.push({ matchId: 7, round: Number(round), metricId: idOf(name), subjectKey: steam, dim: '', value, valueKey: '' });
+    for (const [steam, value] of Object.entries(row)) VALUES.push({ matchId: 7, metricId: idOf(name), subjectKey: steam, dim: round, value, valueKey: '' });
   }
 }
 
@@ -544,7 +545,7 @@ const reads = {
   listMetrics: async () => DEFS,
   getMetricValuesForMatch: async (matchId, ids) => VALUES.filter((v) => v.matchId === matchId && ids.includes(v.metricId)),
   getMetricValuesForPlayer: async () => [],
-  getMetricValuesForRound: async (matchId, round, ids) => ROUND_VALUES.filter((v) => v.matchId === matchId && v.round === round && ids.includes(v.metricId)),
+  getMetricValuesForRound: async () => [],
   getMetricComputeState: async () => [],
   getMetricStates: async () => [],
   componentQuery: async (sql) => answer(sql),
@@ -1877,10 +1878,10 @@ console.log('P6. round-events grid: the frame draws at once; the rounds and each
     ...reads,
     getMetricValuesForMatch: async (matchId, ids) => {
       if (ids.includes(idOf('match_round_events_grid'))) await gridGate.p;
+      if (ids.includes(idOf('match_round_player_kills'))) await killsGate.p;
       return reads.getMetricValuesForMatch(matchId, ids);
     },
     getMetricValuesForRound: async (matchId, round, ids) => {
-      if (ids.includes(idOf('raw_round_kills'))) await killsGate.p;
       return reads.getMetricValuesForRound(matchId, round, ids);
     },
   };
