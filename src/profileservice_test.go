@@ -241,8 +241,10 @@ func TestGetProfileHistoryStartingSide(t *testing.T) {
 		t.Errorf("startSide = %q/%q, want t (match 2) then ct (match 1)",
 			p.History[0].StartSide, p.History[1].StartSide)
 	}
-	if p.History[0].Win || !p.History[1].Win {
-		t.Errorf("win = %v/%v, want false/true (final side vs 13–10)", p.History[0].Win, p.History[1].Win)
+	// Win reads the stored match_won metric; this fixture never runs the metric
+	// sweep, so no row exists and each match's Win is the honest nil (a dash).
+	if p.History[0].Win != nil || p.History[1].Win != nil {
+		t.Errorf("win = %v/%v, want nil/nil with no stored match_won row", p.History[0].Win, p.History[1].Win)
 	}
 	// The Assists/ADR/KAST cells read STORED metric rows (D13 for
 	// ADR/KAST, W3a for the triple's A half). This fixture never runs the

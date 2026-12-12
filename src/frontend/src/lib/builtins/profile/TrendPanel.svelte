@@ -161,14 +161,16 @@
     return displayScale(r.value, wFormat);
   });
 
-  // Outcome of one match from the history: 'win', 'loss', or 'none' (not in the history).
+  // Outcome of one match from the history: 'win', 'loss', 'unknown' (the history has the match but no stored
+  // result, a dash), or 'none' (not in the history).
   function outcomeOf(matchId) {
     if (!historyDone) return 'pending';
     const h = history.get(matchId);
     if (!h) return 'none';
+    if (h.win == null) return 'unknown';
     return h.win ? 'win' : 'loss';
   }
-  const letterOf = (outcome) => (outcome === 'win' || outcome === 'loss' ? resultLetter(outcome === 'win') : '');
+  const letterOf = (outcome) => (outcome === 'win' || outcome === 'loss' ? resultLetter(outcome === 'win') : outcome === 'unknown' ? '—' : '');
 
   // The map name comes from the match record, so the tooltip (rendered as HTML) is escaped.
   // The tooltip text of one point, on one line: the patch and the honest import
@@ -194,12 +196,13 @@
       win: chartToken('--success'),
       loss: chartToken('--danger'),
       none: chartToken('--muted'),
+      unknown: chartToken('--muted'),
       pending: chartToken('--muted'),
       rolling: chartToken('--accent'),
     };
     // Colourblind mode: each match's point takes a shape too (win circle, loss triangle, no result a square).
     const cbOn = colorblindOn();
-    const SHAPE = { win: 'circle', loss: 'triangle', none: 'rect', pending: 'rect' };
+    const SHAPE = { win: 'circle', loss: 'triangle', none: 'rect', unknown: 'rect', pending: 'rect' };
     const values = pts.map((p) => p.value);
     const roll = rollingMean(values, ROLL);
     // x is the trend's sequence (patch order), so the labels are the sequence numbers.

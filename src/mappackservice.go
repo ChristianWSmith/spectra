@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"sync"
 	"time"
 
@@ -185,16 +186,21 @@ type MapPackStatus struct {
 // GetMapPackStatus detects the CS2 install (manual path wins over
 // auto-detect) and lists already-extracted packs. Detection failures are
 // not errors — Found=false simply means the frontend shows the
-// "Counter-Strike 2 not found" prompt variant instead.
-func (s *MapPackService) GetMapPackStatus() MapPackStatus {
+// "Counter-Strike 2 not found" prompt variant instead. A failed read of the
+// extracted-pack list is an error.
+func (s *MapPackService) GetMapPackStatus() (MapPackStatus, error) {
 	manual, _ := s.kvs.Get(prefsMapPackCS2PathKey).(string)
 	path := mappack.FindCS2(manual)
+	maps, err := extractedMaps(s.st)
+	if err != nil {
+		return MapPackStatus{}, err
+	}
 	c := checkAssets(s.st)
 	return MapPackStatus{
 		Found:              path != "",
 		Path:               path,
 		Manual:             manual != "" && path != "",
-		Maps:               extractedMaps(s.st),
+		Maps:               maps,
 		Shapes:             c.Shapes,
 		Weapons:            c.Weapons,
 		Packs:              c.Packs,
@@ -202,7 +208,7 @@ func (s *MapPackService) GetMapPackStatus() MapPackStatus {
 		Sounds:             c.Sounds,
 		Complete:           c.complete(),
 		SkipFirstRunPrompt: s.skipFirstRunPrompt,
-	}
+	}, nil
 }
 
 // ExtractAllOutcome is returned by ExtractAll: the one in-app CS2 extraction
@@ -355,13 +361,14 @@ func (s *MapPackService) ChooseCS2Dir() string {
 }
 
 // extractedMaps lists the maps that have an extracted pack row, sorted by name.
-func extractedMaps(st *store.Store) []string {
+// A failed read is an error: an empty list would read as "no packs extracted".
+func extractedMaps(st *store.Store) ([]string, error) {
 	if st == nil {
-		return nil
+		return nil, nil
 	}
 	names, err := st.MapPackNames()
 	if err != nil {
-		return nil
+		return nil, fmt.Errorf("couldn't read the extracted maps: %w", err)
 	}
-	return names
+	return names, nil
 }

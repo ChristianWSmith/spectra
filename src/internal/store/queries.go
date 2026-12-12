@@ -742,7 +742,7 @@ var scoreboardMetrics = []string{"match_kills", "match_deaths", "match_assists",
 
 // GetScoreboard returns one match's roster rows (bots excluded — HumanOnly),
 // with the fold cells read from the stored metric values for the match
-// (a player with no fresh value leaves that cell at its zero). The rows are
+// (a player with no fresh value leaves that cell nil: JSON null, which the view draws as a dash). The rows are
 // sorted by the kills metric (kills DESC by default, ASC when desc is false
 // and the key is "match_kills"), then by name.
 func (s *Store) GetScoreboard(id int64, sortKey string, desc bool) ([]models.PlayerStatsRow, error) {
@@ -781,13 +781,13 @@ func (s *Store) GetScoreboard(id int64, sortKey string, desc bool) ([]models.Pla
 	for i := range out {
 		sid := out[i].SteamID
 		v := scalars[sid]
-		out[i].Kills = int(v["match_kills"])
-		out[i].Deaths = int(v["match_deaths"])
-		out[i].Assists = int(v["match_assists"])
-		out[i].ADR = v["match_adr"]
-		out[i].TotalDamage = int(v["match_total_damage"])
-		out[i].UtilityDamage = int(v["match_utility_weapon_damage"])
-		out[i].RoundsPlayed = int(v["match_raw_rounds_played"])
+		out[i].Kills = metricIntPtr(v, "match_kills")
+		out[i].Deaths = metricIntPtr(v, "match_deaths")
+		out[i].Assists = metricIntPtr(v, "match_assists")
+		out[i].ADR = metricFloatPtr(v, "match_adr")
+		out[i].TotalDamage = metricIntPtr(v, "match_total_damage")
+		out[i].UtilityDamage = metricIntPtr(v, "match_utility_weapon_damage")
+		out[i].RoundsPlayed = metricIntPtr(v, "match_raw_rounds_played")
 		kb := weapons[sid]
 		if kb == nil {
 			kb = map[string]int{}
@@ -802,15 +802,38 @@ func (s *Store) GetScoreboard(id int64, sortKey string, desc bool) ([]models.Pla
 		desc = true
 	}
 	sort.SliceStable(out, func(i, j int) bool {
-		if out[i].Kills == out[j].Kills {
+		// A row with no kills value sorts last whichever way the order runs.
+		if out[i].Kills == nil || out[j].Kills == nil {
+			return out[i].Kills != nil && out[j].Kills == nil
+		}
+		if *out[i].Kills == *out[j].Kills {
 			return false
 		}
 		if desc {
-			return out[i].Kills > out[j].Kills
+			return *out[i].Kills > *out[j].Kills
 		}
-		return out[i].Kills < out[j].Kills
+		return *out[i].Kills < *out[j].Kills
 	})
 	return out, nil
+}
+
+// metricIntPtr is a stored integer metric value of one subject, nil when the metric has no fresh value.
+func metricIntPtr(v map[string]float64, name string) *int {
+	x, ok := v[name]
+	if !ok {
+		return nil
+	}
+	n := int(x)
+	return &n
+}
+
+// metricFloatPtr is a stored real metric value of one subject, nil when the metric has no fresh value.
+func metricFloatPtr(v map[string]float64, name string) *float64 {
+	x, ok := v[name]
+	if !ok {
+		return nil
+	}
+	return &x
 }
 
 // scoreboardValues reads one match's stored scoreboard metric values: the
@@ -1139,8 +1162,8 @@ func (s *Store) eventWhere(f models.EventFilter, exactRound *int) (whereClause, 
 	//     the heatmap's sideAt "" ≠ "ct"; no parity is ever guessed).
 	//   Team = the endpoint's START side (identity): ap/vp.side — the
 	//     players joins eventRowFrom already carries — mapped through
-	//     rules.StartSide over the match's side-switch count (one tiny
-	//     query, only when the key is set). The heatmap has NO identity
+	//     rules.StartSide over EACH ROW's match side-switch count (the matches
+	//     row of e.match_id, so a multi-match query never shares one count). The heatmap has NO identity
 	//     notion (its selector is side-at-round), so Team mirrors Side's
 	//     endpoints with the start-side value; the parity lives in
 	//     internal/rules, never re-expressed in SQL.
@@ -1165,24 +1188,34 @@ func (s *Store) eventWhere(f models.EventFilter, exactRound *int) (whereClause, 
 		w.add(clause, args...)
 	}
 	if tv := scrub(f.Team); tv == "ct" || tv == "t" {
-		var sw int
-		if err := s.db.QueryRow(`SELECT side_switches FROM matches WHERE id = ?`, f.MatchID).
-			Scan(&sw); err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return w, fmt.Errorf("couldn't load the side switches: %w", err)
+		// The endpoint's team identity at THIS event's match: the final side
+		// that starts the match as tv, per the match's own side-switch count.
+		// rules.StartSide owns the parity, so each distinct count stored in
+		// the matches table goes through it once here, and the row reads its
+		// match's count (e.match_id) — never one match's count for every
+		// match a multi-match query carries.
+		counts, err := s.distinctSideSwitches()
+		if err != nil {
+			return w, err
 		}
-		// The two Go-computed identities: rules.StartSide owns the flip
-		// (odd switch count), so SQL only maps a final side onto its
-		// identity literal — the parity never lands here. Both inputs are
-		// valid sides, so StartSide always yields ct/t (never "").
-		startCT := rules.StartSide("ct", sw)
-		startT := rules.StartSide("t", sw)
+		var sw strings.Builder
+		var swArgs []any
+		if len(counts) == 0 {
+			sw.WriteString("NULL")
+		} else {
+			sw.WriteString("CASE (SELECT m.side_switches FROM matches m WHERE m.id = e.match_id)")
+			for _, n := range counts {
+				sw.WriteString(" WHEN ? THEN ?")
+				swArgs = append(swArgs, n, finalSideForTeam(tv, n))
+			}
+			sw.WriteString(" END")
+		}
 		endpoint := func(role string) (string, []any) {
 			alias := "ap"
 			if role == "victim" {
 				alias = "vp"
 			}
-			return "(CASE " + alias + ".side WHEN 'ct' THEN ? WHEN 't' THEN ? END = ?)",
-				[]any{startCT, startT, tv}
+			return "((" + sw.String() + ") = " + alias + ".side)", swArgs
 		}
 		clause, args := endpointScopeClause(endpoint, f.KillRole)
 		w.add(clause, args...)
@@ -1521,13 +1554,14 @@ func (s *Store) GetBlindFlashDetails(matchID int64) (map[int]string, error) {
 // replay's flash-white overlay needs instead of the whole detail_json.
 // json_valid guards malformed payloads (json_extract would error — the
 // guard the nearDist reads in analytics.go use); a blind row without the
-// field, or a non-integer value, maps to 0 (the caller drops those).
-func (s *Store) GetBlindFlashDurations(matchID int64) (map[int]int, error) {
+// field, or a non-number value, is nil: no duration was recorded (the
+// caller decides; MatchService.GetBlindDurations drops those rows).
+func (s *Store) GetBlindFlashDurations(matchID int64) (map[int]*int, error) {
 	rows, err := s.db.Query(
 		`SELECT seq,
-		   CASE WHEN json_valid(detail_json)
-		        THEN COALESCE(CAST(json_extract(detail_json, '$.flashDurationMs') AS INTEGER), 0)
-		        ELSE 0 END
+		   CASE WHEN json_valid(detail_json) AND json_type(detail_json, '$.flashDurationMs') IN ('integer', 'real')
+		        THEN CAST(json_extract(detail_json, '$.flashDurationMs') AS INTEGER)
+		        ELSE NULL END
 		  FROM events
 		  WHERE match_id = ? AND kind = ?
 		  ORDER BY seq`,
@@ -1537,14 +1571,19 @@ func (s *Store) GetBlindFlashDurations(matchID int64) (map[int]int, error) {
 		return nil, fmt.Errorf("couldn't load the blind durations: %w", err)
 	}
 	defer rows.Close()
-	out := map[int]int{}
+	out := map[int]*int{}
 	for rows.Next() {
 		var seq int
-		var ms int
+		var ms sql.NullInt64
 		if err := rows.Scan(&seq, &ms); err != nil {
 			return nil, fmt.Errorf("couldn't load the blind durations: %w", err)
 		}
-		out[seq] = ms
+		if ms.Valid {
+			n := int(ms.Int64)
+			out[seq] = &n
+		} else {
+			out[seq] = nil
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("couldn't load the blind durations: %w", err)
@@ -1561,20 +1600,21 @@ func (s *Store) GetBlindFlashDurations(matchID int64) (map[int]int, error) {
 // models.IsKit / the firearm sets; the frontend never re-derives it) and
 // labels dropped guns with their mag/reserve at death. json_valid guards
 // malformed payloads
-// (json_extract would error); a row missing a field maps to "" / 0 —
-// the consumer draws nothing for those (never a guessed cat).
+// (json_extract would error); a row missing a field maps to "" for cat and
+// nil for mag/reserve — the consumer draws nothing for those (never a guessed
+// cat, never a 0 round count).
 func (s *Store) GetDropDetails(matchID int64) ([]models.DropDetail, error) {
 	rows, err := s.db.Query(
 		`SELECT seq,
 		   CASE WHEN json_valid(detail_json)
 		        THEN COALESCE(json_extract(detail_json, '$.cat'), '')
 		        ELSE '' END,
-		   CASE WHEN json_valid(detail_json)
-		        THEN COALESCE(CAST(json_extract(detail_json, '$.mag') AS INTEGER), 0)
-		        ELSE 0 END,
-		   CASE WHEN json_valid(detail_json)
-		        THEN COALESCE(CAST(json_extract(detail_json, '$.reserve') AS INTEGER), 0)
-		        ELSE 0 END
+		   CASE WHEN json_valid(detail_json) AND json_type(detail_json, '$.mag') IN ('integer', 'real')
+		        THEN CAST(json_extract(detail_json, '$.mag') AS INTEGER)
+		        ELSE NULL END,
+		   CASE WHEN json_valid(detail_json) AND json_type(detail_json, '$.reserve') IN ('integer', 'real')
+		        THEN CAST(json_extract(detail_json, '$.reserve') AS INTEGER)
+		        ELSE NULL END
 		  FROM events
 		  WHERE match_id = ? AND kind = ?
 		  ORDER BY seq`,
@@ -1587,8 +1627,17 @@ func (s *Store) GetDropDetails(matchID int64) ([]models.DropDetail, error) {
 	var out []models.DropDetail
 	for rows.Next() {
 		var d models.DropDetail
-		if err := rows.Scan(&d.Seq, &d.Cat, &d.Mag, &d.Reserve); err != nil {
+		var mag, reserve sql.NullInt64
+		if err := rows.Scan(&d.Seq, &d.Cat, &mag, &reserve); err != nil {
 			return nil, fmt.Errorf("couldn't load the drop details: %w", err)
+		}
+		if mag.Valid {
+			n := int(mag.Int64)
+			d.Mag = &n
+		}
+		if reserve.Valid {
+			n := int(reserve.Int64)
+			d.Reserve = &n
 		}
 		out = append(out, d)
 	}
@@ -1780,4 +1829,38 @@ func (s *Store) GetGenericEvents(id int64, name string, round int, limit int, of
 		return nil, fmt.Errorf("couldn't load the events: %w", err)
 	}
 	return out, nil
+}
+
+// distinctSideSwitches returns the side-switch counts the matches table
+// holds, each once. A Team filter maps every count through rules.StartSide.
+func (s *Store) distinctSideSwitches() ([]int, error) {
+	rows, err := s.db.Query(`SELECT DISTINCT side_switches FROM matches ORDER BY side_switches`)
+	if err != nil {
+		return nil, fmt.Errorf("couldn't load the side switches: %w", err)
+	}
+	defer rows.Close()
+	var out []int
+	for rows.Next() {
+		var n int
+		if err := rows.Scan(&n); err != nil {
+			return nil, fmt.Errorf("couldn't load the side switches: %w", err)
+		}
+		out = append(out, n)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("couldn't load the side switches: %w", err)
+	}
+	return out, nil
+}
+
+// finalSideForTeam is the final side (player_stats.side) whose team starts
+// the match as the identity tv, given the match's side-switch count. The
+// parity is rules.StartSide's; "" when no final side maps to tv.
+func finalSideForTeam(tv string, switches int) string {
+	for _, fs := range []string{"ct", "t"} {
+		if rules.StartSide(fs, switches) == tv {
+			return fs
+		}
+	}
+	return ""
 }

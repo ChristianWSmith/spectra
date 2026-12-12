@@ -234,13 +234,10 @@ func (m *metricSet) hasDim(dim string, names ...string) bool {
 
 // statRows is a two-column "Stat | Value" table body for a list of names,
 // each shown in its catalog title with its own format. A metric with no
-// stored value shows the dash.
+// stored value, or one the catalog lacks, shows the dash: every name gets its row.
 func (m *metricSet) statRows(subject string, names ...string) [][]string {
 	rows := make([][]string, 0, len(names))
 	for _, n := range names {
-		if _, ok := m.defs[n]; !ok {
-			continue
-		}
 		rows = append(rows, mdRow(m.title(n), m.cell(n, subject, "")))
 	}
 	return rows

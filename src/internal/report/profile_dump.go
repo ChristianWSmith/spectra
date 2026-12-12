@@ -1,6 +1,7 @@
 package report
 
 import (
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -284,11 +285,17 @@ func careerCardTable(m *metricSet, steamID string) Section {
 func trendSection(st *store.Store, m *metricSet, steamID string) Section {
 	const title = "Trend"
 	def, err := st.GetMetricByName("match_adr")
-	if err != nil {
+	if errors.Is(err, store.ErrNotFound) {
 		return textSec(3, title, "No trend data.")
 	}
+	if err != nil {
+		return textSec(3, title, "Trend could not be read: "+err.Error())
+	}
 	series, err := st.GetPlayerMetricSeries(steamID, []int64{def.ID})
-	if err != nil || len(series) < 2 {
+	if err != nil {
+		return textSec(3, title, "Trend could not be read: "+err.Error())
+	}
+	if len(series) < 2 {
 		return textSec(3, title, "Not enough matches for a trend yet.")
 	}
 	lo, hi := series[0].Value, series[0].Value
@@ -514,9 +521,12 @@ func historySection(st *store.Store, steamID string, hist []models.ProfileHistor
 		if err != nil {
 			return Section{}, err
 		}
-		result := "Loss"
-		if h.Win {
-			result = "Win"
+		result := reportCellDash
+		if h.Win != nil {
+			result = "Loss"
+			if *h.Win {
+				result = "Win"
+			}
 		}
 		start := h.StartSide
 		if start == "" {

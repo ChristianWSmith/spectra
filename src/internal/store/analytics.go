@@ -1457,7 +1457,9 @@ const playerHistoryTail = `
 // round is counted — knife/warmup rounds are discarded at ingest, so no
 // counted-round predicate is needed here); a match with no stored sample
 // yields "" rather than a guess). Side stays player_stats.side (final
-// side) — the input models.WinFor uses below.
+// side). Win reads the STORED `match_won` metric row through the same series
+// read as the cells below (never a re-derivation of the winner from the score);
+// a match with no fresh row leaves Win nil.
 //
 // The Assists, ADR and KAST% cells read the STORED match-scope metric
 // rows (the `match_assists`/`match_adr`/`match_kast` seeds — design §3.5's gated D13
@@ -1510,7 +1512,6 @@ func (s *Store) GetPlayerHistory(steamID string) ([]models.ProfileHistoryRow, er
 		r.TName = teamDisplayName(clanT, capB)
 		r.ExtractedAt = nullTime(extracted)
 		r.StartSide = startSide.String
-		r.Win = models.WinFor(r.Side, r.ScoreCT, r.ScoreT)
 		out = append(out, r)
 	}
 	if err := rows.Err(); err != nil {
@@ -1536,6 +1537,10 @@ func (s *Store) GetPlayerHistory(steamID string) ([]models.ProfileHistoryRow, er
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the player history: %w", err)
 	}
+	won, wonFound, err := s.seriesMetricFor("match_won")
+	if err != nil {
+		return nil, fmt.Errorf("couldn't load the player history: %w", err)
+	}
 	kd, kdFound, err := s.seriesMetricFor("match_kd")
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the player history: %w", err)
@@ -1548,7 +1553,10 @@ func (s *Store) GetPlayerHistory(steamID string) ([]models.ProfileHistoryRow, er
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the player history: %w", err)
 	}
-	ids := make([]int64, 0, 6)
+	ids := make([]int64, 0, 7)
+	if wonFound {
+		ids = append(ids, won.id)
+	}
 	if killsFound {
 		ids = append(ids, kills.id)
 	}
@@ -1620,6 +1628,12 @@ func (s *Store) GetPlayerHistory(steamID string) ([]models.ProfileHistoryRow, er
 			if v, ok := m[kd.id]; ok {
 				scaled := v * kd.scale
 				out[i].KD = &scaled
+			}
+		}
+		if wonFound {
+			if v, ok := m[won.id]; ok {
+				w := v != 0
+				out[i].Win = &w
 			}
 		}
 	}

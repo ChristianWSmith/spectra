@@ -67,22 +67,22 @@ type MatchListPage struct {
 // underlying player_stats columns are untouched; they back the seeds
 // and the SQL console.
 type PlayerStatsRow struct {
-	SteamID           string  `json:"steamId"`
-	Name              string  `json:"name"`
-	IsBot             bool    `json:"isBot"`
-	Side              string  `json:"side"`
-	FinalStatePresent bool    `json:"finalStatePresent"` // provenance: false = absent from final snapshot (PRD §6.1)
-	RoundsPlayed      int     `json:"roundsPlayed"`
-	Kills             int     `json:"kills"`
-	Deaths            int     `json:"deaths"`
-	Assists           int     `json:"assists"`
-	ADR               float64 `json:"adr"`
-	TotalDamage       int     `json:"totalDamage"`
-	EntryKills        int     `json:"entryKills"`
-	UtilityDamage     int     `json:"utilityDamage"`
-	MVPs              int     `json:"mvps"`
-	Score             int     `json:"score"`
-	KillsByWeapon     string  `json:"killsByWeapon"`
+	SteamID           string   `json:"steamId"`
+	Name              string   `json:"name"`
+	IsBot             bool     `json:"isBot"`
+	Side              string   `json:"side"`
+	FinalStatePresent bool     `json:"finalStatePresent"` // provenance: false = absent from final snapshot (PRD §6.1)
+	RoundsPlayed      *int     `json:"roundsPlayed"`      // nil = no fresh stored value (a dash)
+	Kills             *int     `json:"kills"`             // nil = no fresh stored value (a dash)
+	Deaths            *int     `json:"deaths"`            // nil = no fresh stored value (a dash)
+	Assists           *int     `json:"assists"`           // nil = no fresh stored value (a dash)
+	ADR               *float64 `json:"adr"`               // nil = no fresh stored value (a dash)
+	TotalDamage       *int     `json:"totalDamage"`       // nil = no fresh stored value (a dash)
+	EntryKills        int      `json:"entryKills"`
+	UtilityDamage     *int     `json:"utilityDamage"` // nil = no fresh stored value (a dash)
+	MVPs              int      `json:"mvps"`
+	Score             int      `json:"score"`
+	KillsByWeapon     string   `json:"killsByWeapon"`
 }
 
 // RoundRow is the round-browser row (round joined with display names).
@@ -172,9 +172,9 @@ type EventDetail struct {
 // never a guessed classification.
 type DropDetail struct {
 	Seq     int    `json:"seq"`
-	Cat     string `json:"cat"` // "gun" | "util" | "kit" | "" (missing payload)
-	Mag     int    `json:"mag"`
-	Reserve int    `json:"reserve"`
+	Cat     string `json:"cat"`     // "gun" | "util" | "kit" | "" (missing payload)
+	Mag     *int   `json:"mag"`     // nil = the payload carries no mag (a dash, never 0)
+	Reserve *int   `json:"reserve"` // nil = the payload carries no reserve (a dash, never 0)
 }
 
 // EventFromRow is THE EventRow → Event conversion (the typed-columns read
