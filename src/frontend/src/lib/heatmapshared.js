@@ -16,6 +16,13 @@ export const KIND_GROUPS = [
 // `gen` is the generating settings stored WITH the raster; null until the first Generate.
 // K/D is the default kind (owner, 2026-12-11 — the positioning batch): every
 // surface that starts a raster or a zone read opens on it.
+// `showZones` — the zones OVERLAY on the radar — is OFF by default (owner,
+// 2026-12-12): zones are a viewing choice the user asks for, never part of the
+// fetch, so every heatmap surface (match, profile, maps) opens with them off.
+// This record is the ONE spelling of that default; the card seeds and
+// remembers it, so a session keeps the toggle's value and a fresh launch
+// starts off (a stored record without the key simply takes this default —
+// pre-release, no migration).
 export function heatDefaults() {
   return {
     kind: 'kd',
@@ -29,6 +36,7 @@ export function heatDefaults() {
     gridLayer: 0,
     lastKey: '',
     gen: null,
+    showZones: false,
   };
 }
 

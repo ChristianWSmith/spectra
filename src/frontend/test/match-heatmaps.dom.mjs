@@ -89,6 +89,7 @@ copyClosure({
   dir,
   entries: [
   'builtins/match/HeatmapsPanel.svelte',
+  'builtins/map/MapHeatmaps.svelte',
   'components/HeatmapLayer.svelte',
   'components/StatusChip.svelte',
   ],
@@ -204,9 +205,20 @@ const harnessListSrc = `<script>
 <HeatmapCard {spectra} {listScope} {registryKey} {generate} map="zonefixture" players={[]} roster={[]} rounds={[]} teamLabels={{ ct: 'CT', t: 'T' }} showMap={true} showTeam={false} showPlayer={false} showRoundRange={false} defaultKind="kills" />`;
 compileTo(strip(harnessListSrc), 'harness-list.svelte', join(dir, 'harness-list.js'));
 
+// The Maps heatmaps surface (builtins/map/MapHeatmaps.svelte): the third host of
+// the same card, mounted through its own panel so the zones-toggle default can be
+// read off it too (the three-surface pin).
+const harnessMapSrc = `<script>
+  import MapHeatmaps from './builtins/map/MapHeatmaps.js';
+  let { spectra, context } = $props();
+</script>
+<MapHeatmaps {spectra} {context} />`;
+compileTo(harnessMapSrc, 'harness-map.svelte', join(dir, 'harness-map.js'));
+
 const { mount, unmount, flushSync } = await import('svelte');
 const { default: Harness } = await import(pathToFileURL(join(dir, 'harness.js')).href);
 const { default: HarnessList } = await import(pathToFileURL(join(dir, 'harness-list.js')).href);
+const { default: HarnessMap } = await import(pathToFileURL(join(dir, 'harness-map.js')).href);
 const viewstate = await import(pathToFileURL(join(dir, 'viewstate.svelte.js')).href);
 
 const sleep = (ms = 40) => new Promise((r) => setTimeout(r, ms));
@@ -486,7 +498,7 @@ console.log('H. Clear drops the generated raster back to the pre-generate state,
   check('the legend row is gone with the raster (no empty band left behind the Generate button)', target.querySelector('.heat-legend') === null, target.querySelector('.heat-legend') ? target.querySelector('.heat-legend').textContent : 'absent');
 }
 
-console.log('G. the zones: names on the radar, one label per area, and the Zones toggle paints them on the layer canvas');
+console.log('G. the zones: OFF on a fresh mount, and the Zones toggle paints the names on the layer canvas');
 {
   // The Save button exports the layer's own canvas (HeatmapCard saveRaster -> onCanvas), so the zone
   // names drawn on that canvas are the ones a saved image carries. A recording 2d context logs the
@@ -601,22 +613,29 @@ console.log('G. the zones: names on the radar, one label per area, and the Zones
   const labelsPainted = () => zoneCalls.filter(([name]) => name === 'fillText').map(([, args]) => String(args[0]));
   // A Site (two pieces that touch) is one area, so each paint names it once: as many A Site as Mid labels.
   const countOf = (t) => labelsPainted().filter((x) => x === t).length;
+  const zonesBox = zoneTarget.querySelector('#heat-zones');
+  // Zones are OFF by default on every heatmap surface (owner, 2026-12-12): a
+  // fresh mount reads the toggle unchecked and paints no zone name — the
+  // overlay is a viewing choice the user makes, never the opening state.
+  check(
+    'fresh mount: the zones toggle reads OFF and no zone name is painted',
+    !!zonesBox && zonesBox.checked === false && labelsPainted().length === 0,
+    `${zonesBox ? String(zonesBox.checked) : 'missing toggle'} / ${labelsPainted().join(',')}`,
+  );
+  zoneCalls.length = 0;
+  zonesBox.checked = true;
+  zonesBox.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  await settle(5);
   check(
     'Zones on: each zone name is painted on the radar canvas (A Site once per paint, as Mid)',
-    countOf('A Site') > 0 && countOf('A Site') === countOf('Mid'),
+    zoneCalls.length > 0 && countOf('A Site') > 0 && countOf('A Site') === countOf('Mid'),
     labelsPainted().join(','),
   );
-  const zonesBox = zoneTarget.querySelector('#heat-zones');
   zoneCalls.length = 0;
   zonesBox.checked = false;
   zonesBox.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
   await settle(5);
   check('Zones off: the radar canvas is repainted with no zone name', zoneCalls.length > 0 && labelsPainted().length === 0, labelsPainted().join(','));
-  zoneCalls.length = 0;
-  zonesBox.checked = true;
-  zonesBox.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
-  await settle(5);
-  check('Zones back on: the zone names are painted again', labelsPainted().includes('Mid'), labelsPainted().join(','));
   unmount(zoneApp);
   globalThis.fetch = realFetch;
   globalThis.Image = realImage;
@@ -898,6 +917,43 @@ console.log("J. an assets announcement reloads the card's pack exactly once");
   target.remove();
   globalThis.fetch = realFetch;
   globalThis.Image = realImage;
+}
+
+console.log('K. the Maps heatmaps surface starts with the zones toggle OFF');
+{
+  // The third heatmap host (builtins/map/MapHeatmaps): it mounts the same card,
+  // so a fresh mount there must read the zones toggle unchecked too — with
+  // section G's Match card and profile-panels' Profile card this is the
+  // three-surface default pin (owner, 2026-12-12: zones off by default on all
+  // three Positioning heatmaps surfaces).
+  const realFetch = globalThis.fetch;
+  // No pack answers: the floor/zones row is the card's own (showMap), so the
+  // toggle renders without one, and the card's pack load must not hit the network.
+  globalThis.fetch = async () => ({ ok: false });
+  const target = document.createElement('div');
+  document.body.appendChild(target);
+  const spectra = Object.freeze({
+    navigate: () => {},
+    track: (p) => p,
+    report: (e) => errors.push(e),
+    readMetrics: async (names) => new Map(names.map((n) => [n, { state: 'fresh', error: '', doc: '', rows: [] }])),
+    stateful,
+  });
+  viewstate.resetViewState();
+  const app = mount(HarnessMap, { target, props: { spectra, context: { mapName: 'zonefixture' } } });
+  for (let i = 0; i < 10; i++) {
+    await sleep(10);
+    flushSync();
+  }
+  const box = target.querySelector('#heat-zones');
+  check(
+    'fresh mount: the Maps card reads the zones toggle OFF',
+    !!box && box.checked === false,
+    box ? String(box.checked) : 'missing toggle',
+  );
+  unmount(app);
+  target.remove();
+  globalThis.fetch = realFetch;
 }
 
 viewstate.resetViewState();

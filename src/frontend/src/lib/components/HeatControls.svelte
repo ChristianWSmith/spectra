@@ -2,7 +2,7 @@
   import * as S from '../strings/index.js';
   import { heatKindLabel } from '../heatkinds.js';
   import { isCounted, roundScoreLabel } from '../rounds.js';
-  import { KIND_GROUPS } from '../heatmapshared.js';
+  import { KIND_GROUPS, heatDefaults } from '../heatmapshared.js';
 
   // The ONE control group of a heat surface (HM-ZONES items 5 and 2): the
   // heatmap card and the three Zones panels render this component, so the
@@ -21,7 +21,11 @@
   //                 the team filter's final-side key, `layer` the floor index).
   //                 Every host binds `kind`; the fallback is K/D, the default
   //                 kind the card and the zones panels start on (owner,
-  //                 2026-12-11).
+  //                 2026-12-11). The showZones fallback reads the card's own
+  //                 default (heatmapshared heatDefaults — OFF since 2026-12-12,
+  //                 owner: zones start toggled off on every heatmap surface);
+  //                 that record is the ONE spelling of the default, and every
+  //                 host that renders the zones checkbox binds the value.
   //   kindGroups    the kind selector's groups (default: the shared registry)
   //   players       the Player picker's humans; rounds the match's rounds;
   //                 sideSwitches the match's side switches (the round pickers'
@@ -45,7 +49,7 @@
     roundFrom = $bindable(-1),
     roundTo = $bindable(-1),
     layer = $bindable(0),
-    showZones = $bindable(true),
+    showZones = $bindable(heatDefaults().showZones),
     kindGroups = KIND_GROUPS,
     players = [],
     rounds = [],

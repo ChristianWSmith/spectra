@@ -1312,6 +1312,14 @@ console.log('Q. positioning: no zone table (zones on the radar), the map select 
     !!zoneRow && m.target.querySelectorAll('.heat-row').length === 2,
     m.target.querySelectorAll('.heat-row').length + ' rows',
   );
+  // Zones are OFF by default on every heatmap surface (owner, 2026-12-12): the
+  // Profile card, mounted fresh, reads its toggle unchecked — the overlay is a
+  // viewing choice the user makes, never the opening state.
+  check(
+    'Q: the zones toggle reads OFF on the freshly mounted Profile card',
+    m.target.querySelector('#heat-zones')?.checked === false,
+    String(m.target.querySelector('#heat-zones')?.checked),
+  );
   check('Q: T52: no zone table on the Profile card (zones are on the radar)', !m.target.querySelector('.heat-zone-table'));
   check('Q: T54: the reserved frame is replaced by the radar once a map is picked', !m.target.querySelector('.heat-radar-reserve') && !!m.target.querySelector('.heat-canvas-wrap'));
   await pickMap('de_dust2');
