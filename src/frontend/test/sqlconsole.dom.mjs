@@ -7,14 +7,16 @@ import './compile-worker-node.mjs';
 // flight), and clicking it hands App's openDocs the `sql-console`
 // section id. C–I pin the console's own surface: the save form, the
 // Export popover and Run sharing ONE toolbar in the Statement card,
-// history lines as rows with a click-to-load body (a FRESH save form —
-// a stale tie would silently update another saved row) and per-line
-// Remove (a server delete), the results grid paging its rows through
+// the two list searches (history filtering the loaded lines in place,
+// saved queries searching server-side), history lines as rows with a
+// click-to-load body (a FRESH save form — a stale tie would silently
+// update another saved row) and per-line Remove (a server delete),
+// the results grid paging its rows through
 // the footer's Prev/Next (the export still carries every returned row),
 // and the schema accordion.
 //
 // The console's reads are scripted: the three mount-time reads (schema,
-// history, saved queries) plus ONE run over a 25-row fixture (sections
+// history, saved queries) plus ONE run over a 250-row fixture (sections
 // H/I) — the engine itself is pinned in Go (session_test.go /
 // query_store_test.go), the loading lines in
 // progress-presentation.dom.mjs.
@@ -119,7 +121,19 @@ bindings.QueryService.GetSchema = () =>
     { name: 'query_history', note: 'SQL console run history', columns: [{ name: 'sql', type: 'TEXT' }] },
   ]);
 bindings.QueryService.ListHistory = () => Promise.resolve(historyFix);
-bindings.QueryService.ListSavedQueriesPage = () => Promise.resolve({ rows: savedFix, hasNext: false });
+// The saved-list read is scripted WITH the search needle: it records the
+// call (sections E2 reads the args back) and narrows the fixture the way
+// the store's LIKE search does, so a needle with no match answers [].
+bindings.QueryService.ListSavedQueriesPage = (afterName, q, limit) => {
+  bindings.calls.push({ method: 'ListSavedQueriesPage', args: [afterName, q, limit] });
+  const needle = String(q || '').toLowerCase();
+  const rows = needle
+    ? savedFix.filter((sq) =>
+        [sq.name, sq.description, sq.sql].some((v) => String(v || '').toLowerCase().includes(needle)),
+      )
+    : savedFix;
+  return Promise.resolve({ rows, hasNext: false });
+};
 // The mutators run through the stub's rec() — every call is recorded
 // (method + args) and answered with a row shaped like the backend's.
 bindings.handlers.SaveQuery = (name, q, description) => ({
@@ -139,14 +153,14 @@ bindings.handlers.UpdateQuery = (id, name, q, description) => ({
 bindings.handlers.DeleteQuery = () => null;
 bindings.handlers.DeleteHistory = () => null;
 bindings.handlers.ClearHistory = () => null;
-// The ONE scripted run (sections H/I): 25 rows so a three-page grid and
-// an export over every row are observable at all — the grid's paging is
-// what the checks drive, never the engine.
+// The ONE scripted run (sections H/I): 250 rows so a three-page grid at
+// 100 rows a page and an export over every row are observable at all —
+// the grid's paging is what the checks drive, never the engine.
 const runFixture = () => ({
   columns: ['id'],
-  rows: Array.from({ length: 25 }, (_, i) => [i + 1]),
+  rows: Array.from({ length: 250 }, (_, i) => [i + 1]),
   ms: 4,
-  rowCount: 25,
+  rowCount: 250,
   truncated: false,
 });
 bindings.handlers.Run = runFixture;
@@ -299,9 +313,10 @@ check(
   hdr ? [...hdr.children].map((c) => c.className || c.tagName).join(' | ') : 'no header',
 );
 check(
-  'the header keeps its own notes (defaults · read-only) and the view stays mounted',
+  'the header keeps its own note (read-only, unbounded) and the view stays mounted',
   !!document.querySelector('.view.sql-view') &&
-    /rows cap/.test(document.querySelector('.sql-head-note')?.textContent || ''),
+    /no row limit/.test(document.querySelector('.sql-head-note')?.textContent || '') &&
+    /read-only/.test(document.querySelector('.sql-head-note')?.textContent || ''),
   document.querySelector('.sql-head-note')?.textContent || 'no head note',
 );
 
@@ -497,6 +512,72 @@ check(
   `${editor.value} / ${nameIn.value}`,
 );
 
+console.log('E2. both list cards carry a search box — history narrows in place, saved searches server-side');
+{
+  const savedInput = savedCard?.querySelector('input[type="search"]');
+  const histInput = histCard?.querySelector('input[type="search"]');
+  check(
+    'each card’s header carries a search input, labelled and hinted in the user’s terms',
+    !!savedInput &&
+      savedInput.getAttribute('aria-label') === 'Search saved queries' &&
+      savedInput.placeholder === 'Search saved queries…' &&
+      !!histInput &&
+      histInput.getAttribute('aria-label') === 'Search history' &&
+      histInput.placeholder === 'Search history…',
+    `saved=${savedInput?.getAttribute('aria-label')} history=${histInput?.getAttribute('aria-label')}`,
+  );
+  type(histInput, 'rounds');
+  await sleep();
+  check(
+    'the history search narrows the loaded lines in place (client-side)',
+    histRows().length === 1 &&
+      (histRows()[0].querySelector('.sql-hist-sql')?.textContent || '').includes('FROM rounds'),
+    `${histRows().length} rows`,
+  );
+  type(histInput, 'nothing here');
+  await sleep();
+  check(
+    'a history needle with no match shows the no-match note, never “No runs yet”',
+    histRows().length === 0 &&
+      /No matches/.test(histCard?.textContent || '') &&
+      !/No runs yet/.test(histCard?.textContent || ''),
+    `${histRows().length} rows`,
+  );
+  type(histInput, '');
+  await sleep();
+  check('clearing the history search restores every line', histRows().length === 2, `${histRows().length} rows`);
+  bindings.resetCalls();
+  type(savedInput, 'open');
+  await sleep(80);
+  const savedCalls = () => bindings.calls.filter((c) => c.method === 'ListSavedQueriesPage');
+  check(
+    'the saved search refetches SERVER-side with the needle and returns the narrowed rows',
+    savedCalls().length === 1 && savedCalls()[0].args[1] === 'open' &&
+      savedRows().length === 1 &&
+      (savedRows()[0].querySelector('.sql-saved-name')?.textContent || '') === 'openings',
+    JSON.stringify(savedCalls().map((c) => c.args)),
+  );
+  type(savedInput, 'zzz');
+  await sleep(80);
+  const cleared = savedCalls().length;
+  check(
+    'a saved needle with no match shows the no-match note, never “Nothing saved yet”',
+    /No matches/.test(savedCard?.textContent || '') &&
+      !/Nothing saved yet/.test(savedCard?.textContent || '') &&
+      savedRows().length === 0,
+    `${savedCalls().length} calls, ${savedRows().length} rows`,
+  );
+  type(savedInput, '');
+  await sleep(80);
+  check(
+    'clearing the saved search refetches the full list from the server',
+    savedCalls().length > cleared &&
+      savedCalls().at(-1).args[1] === '' &&
+      savedRows().length === 1,
+    JSON.stringify(savedCalls().map((c) => c.args)),
+  );
+}
+
 console.log('F. a line’s Remove asks first, then deletes it server-side (history is persisted)');
 bindings.resetCalls();
 const cfOpen = () => !!document.querySelector('.cf-actions');
@@ -646,8 +727,8 @@ const pagerBtn = (label) =>
   [...(pager()?.querySelectorAll('button') || [])].find((b) => b.textContent.trim() === label);
 const firstCell = () => gridRows()[0]?.querySelector('td')?.textContent;
 check(
-  'running renders ONE page of the result — 10 of 25 rows, footer naming the absolute range',
-  gridRows().length === 10 && pagerText() === 'Rows 1–10 of 25' && firstCell() === '1',
+  'running renders ONE page of the result — 100 of 250 rows, footer naming the absolute range',
+  gridRows().length === 100 && pagerText() === 'Rows 1–100 of 250' && firstCell() === '1',
   `${gridRows().length} rows / ${pagerText()} / first=${firstCell()}`,
 );
 check(
@@ -662,27 +743,27 @@ check(
 click(pagerBtn('Next'));
 await sleep();
 check(
-  'Next → rows 11–20 with Prev armed',
-  gridRows().length === 10 && pagerText() === 'Rows 11–20 of 25' &&
-    firstCell() === '11' && !pagerBtn('Prev').disabled,
+  'Next → rows 101–200 with Prev armed',
+  gridRows().length === 100 && pagerText() === 'Rows 101–200 of 250' &&
+    firstCell() === '101' && !pagerBtn('Prev').disabled,
   `${gridRows().length} / ${pagerText()} / first=${firstCell()}`,
 );
 click(pagerBtn('Next'));
 await sleep();
 check(
   'the last page holds the remainder and disarms Next',
-  gridRows().length === 5 && pagerText() === 'Rows 21–25 of 25' &&
-    firstCell() === '21' && pagerBtn('Next').disabled,
+  gridRows().length === 50 && pagerText() === 'Rows 201–250 of 250' &&
+    firstCell() === '201' && pagerBtn('Next').disabled,
   `${gridRows().length} / ${pagerText()} / first=${firstCell()}`,
 );
 click(pagerBtn('Prev'));
 await sleep();
-check('Prev walks back to the middle page', pagerText() === 'Rows 11–20 of 25', pagerText());
+check('Prev walks back to the middle page', pagerText() === 'Rows 101–200 of 250', pagerText());
 click(runBtn);
 await sleep(80);
 check(
   'a re-run resets the grid to the first page',
-  pagerText() === 'Rows 1–10 of 25' && pagerBtn('Prev').disabled,
+  pagerText() === 'Rows 1–100 of 250' && pagerBtn('Prev').disabled,
   pagerText(),
 );
 bindings.handlers.Run = () => ({
@@ -705,7 +786,7 @@ await sleep();
 check('the X closes the results overlay', !document.querySelector('.preview-overlay'));
 
 console.log('I. the Export control is ONE popover offering JSON then CSV (the canonical idiom)');
-// Back on the 25-row result: H's last run left the single-page fixture,
+// Back on the 250-row result: H's last run left the single-page fixture,
 // and the export pins read what actually crosses the save dialog.
 bindings.handlers.Run = runFixture;
 click(runBtn);
@@ -766,7 +847,7 @@ check(
 );
 check(
   'the JSON carries EVERY returned row, not just the page on screen',
-  !!jsonPayload && jsonPayload.columns[0] === 'id' && jsonPayload.rows.length === 25,
+  !!jsonPayload && jsonPayload.columns[0] === 'id' && jsonPayload.rows.length === 250,
   jsonPayload ? String(jsonPayload.rows.length) : 'no payload',
 );
 bindings.resetCalls();

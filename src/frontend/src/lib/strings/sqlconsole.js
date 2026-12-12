@@ -9,8 +9,9 @@
 
 export const sqlconsole = {
   heading: 'SQL console',
-  // Server defaults echoed in the header (store.DefaultRowLimit / DefaultTimeoutMS).
-  headNote: 'rows cap 5,000 · timeout 5 s · read-only',
+  // The header's note: the console's runs are read-only and unbounded
+  // (store.RunConsole — no row cap, no timeout).
+  headNote: 'read-only · no row limit · no timeout',
   slowChip: 'running…',
   slowElapsed: '{s} s',
   runningLabel: 'Running…',
@@ -38,8 +39,6 @@ export const sqlconsole = {
   resultsTitle: 'Results',
   msChip: '{ms} ms',
   rowsChip: '{count} rows',
-  truncatedTitle: 'Hit the row limit — narrow the query for more.',
-  truncatedChip: 'showing first {count} (truncated)',
   exportTitle: 'Export every returned row as JSON or CSV',
   exportLabel: 'Export',
   exportFormatAria: 'Export format',
@@ -53,6 +52,11 @@ export const sqlconsole = {
   runHint: 'Run a statement to see rows here.',
   savedHeading: 'Saved queries',
   savedEmpty: 'Nothing saved yet — run a statement, name it, describe it, press Save.',
+  savedFilterPlaceholder: 'Search saved queries…',
+  savedFilterAria: 'Search saved queries',
+  historyFilterPlaceholder: 'Search history…',
+  historyFilterAria: 'Search history',
+  noMatches: 'No matches.',
   showingSaved: 'Showing {count} saved queries',
   loading: 'Loading…',
   loadMore: 'Load more',

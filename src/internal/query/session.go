@@ -1,15 +1,15 @@
 // Package query is the read-only SQL console session (PRD §5.17
 // power-user escape hatch): statement validation + execution on
-// the store's separate read-only connection, result mapping with row cap
-// and timing, run history, and the schema browser with provenance notes.
+// the store's separate read-only connection, result mapping with timing,
+// run history, and the schema browser with provenance notes.
 //
 // Safety layers live in internal/store (documented on RunReadOnly): the
-// single-statement/write-verb validator runs BEFORE execution, the session
-// connection is `mode=ro` + `query_only` (the write handle is never
-// reachable from a console statement), a context deadline is interrupted
-// server-side by the driver's progress handler, and reads stop at the row
-// cap. This package composes them and owns the console-facing policy:
-// defaults (5 000 rows / 5 000 ms), history FIFO depth
+// single-statement/write-verb validator runs BEFORE execution, and the
+// session connection is `mode=ro` + `query_only` (the write handle is
+// never reachable from a console statement). This package composes them
+// and owns the console-facing policy: the console's runs are UNBOUNDED
+// (no row cap, no deadline — store.RunConsole, the owner's ruling for
+// the console path, 2026-12-11), history FIFO depth
 // (100, newest kept), the rejection of statements carrying parameters
 // (the console supplies no values — store.HasParameters), and the schema
 // notes for known tables.
@@ -47,20 +47,21 @@ type Session struct {
 func New(st *store.Store) *Session { return &Session{st: st} }
 
 // Run validates sqlText (single statement, read verbs only) and executes it
-// read-only with the row cap and statement timeout. It writes NO history:
-// a read has no side effect on the console's history — the caller records
-// the run explicitly through RecordHistory. A statement carrying parameters
-// is refused with errStatementParams (this session supplies no values — see below).
-// A statement that reads the zone-event linkages names the matches it reads
-// through its own filter, so each one is re-linked first (store's
-// RefreshZoneLinksForRead — the staleness ruling the metric read path shares):
-// a zone-set edit can never be answered with stale zone labels. The result is
-// models.QueryResult (row-major
-// JSON scalars + timing + truncation + an Err string instead of a rejected
-// call, so history can record failures too). Defaults are the store's
-// (limit ≤0 → store.DefaultRowLimit, timeoutMS ≤0 → store.DefaultTimeoutMS):
-// RunReadOnly owns the normalization.
-func (s *Session) Run(sqlText string, limit, timeoutMS int) models.QueryResult {
+// read-only with NO row cap and NO timeout (store.RunConsole — the
+// console's unbounded path, the owner's ruling 2026-12-11; a runaway
+// statement has no cancel, which is the accepted escape hatch). It writes
+// NO history: a read has no side effect on the console's history — the
+// caller records the run explicitly through RecordHistory. A statement
+// carrying parameters is refused with errStatementParams (this session
+// supplies no values — see below). A statement that reads the zone-event
+// linkages names the matches it reads through its own filter, so each one
+// is re-linked first (store's RefreshZoneLinksForRead — the staleness
+// ruling the metric read path shares): a zone-set edit can never be
+// answered with stale zone labels. The result is models.QueryResult
+// (row-major JSON scalars + timing + an Err string instead of a rejected
+// call, so history can record failures too). Truncated is never set —
+// there is no cap to hit.
+func (s *Session) Run(sqlText string) models.QueryResult {
 	// Parameters first: this session supplies no values, so a statement
 	// carrying markers is refused HERE (clear, user-facing) instead of
 	// reaching the driver and failing with its raw missing-argument text.
@@ -78,7 +79,7 @@ func (s *Session) Run(sqlText string, limit, timeoutMS int) models.QueryResult {
 		// failure path carries no needless mark-behind. RunConsole applies
 		// the same gate again on its way to execution; this is it, run early.
 	} else if err = s.st.RefreshZoneLinksForRead(sqlText); err == nil {
-		res, err = s.st.RunConsole(sqlText, nil, limit, timeoutMS)
+		res, err = s.st.RunConsole(sqlText, nil)
 	}
 	out := models.QueryResult{
 		Columns:   res.Columns,
@@ -108,8 +109,8 @@ func (s *Session) RecordHistory(sqlText string, ms int64, rows int, ok bool) {
 }
 
 // ComponentRead is a user component's `query(sql)`: the
-// same validation and read-only connection as Run, but with no row cap,
-// no timeout, and no history entry — a component read is not a console
+// same validation, read-only connection and unbounded execution as Run,
+// but with no history entry — a component read is not a console
 // run, so it never lands in the console's history. Parameters are refused
 // exactly as Run refuses them (this path supplies no values either). The
 // component gate refuses the stored-value tables (store.ReadUnbounded).

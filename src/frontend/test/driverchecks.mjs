@@ -1194,7 +1194,20 @@ export const EXPECTED = {
   // gone), the busy "Running…" branch stays plain text, and the
   // right-cluster pin (Export then Run, shortcut on Run's title) is
   // untouched.
-  'sqlconsole.dom.mjs': 48,
+  // sqlconsole 48 → 72 (2026-12-11, console search + unbounded runs): the pin
+  // had drifted BELOW the driver — a plain run measured 65 checks before this
+  // wave (the floor last moved 2026-11-16); +7 the NEW section E2 (both
+  // cards' type=search inputs with their catalog labels; the history needle
+  // narrowing the loaded lines in place, its no-match note replacing "No runs
+  // yet" and the clear restoring every line; the saved needle refetching
+  // SERVER-side with the needle and its narrowed rows, its no-match note
+  // never saying "Nothing saved yet", and the clear refetching the full
+  // list). Sections H/I re-derived in place for the 100-row page over a
+  // 250-row fixture (same check counts), and the head-note pin re-pointed
+  // at the unbounded wording (the console's row cap and timeout are gone).
+  // Measured at 72 by a plain run of the driver and re-checked at 72 under
+  // `node --test` (the liveness probe's mode); both modes agree.
+  'sqlconsole.dom.mjs': 72,
   'stat-card.dom.mjs': 12,
   // toggle-switch 8 (2026-12-11, opt-in): the ToggleSwitch contract — the parent
   // owns the value, so a click reports the requested state and the box returns

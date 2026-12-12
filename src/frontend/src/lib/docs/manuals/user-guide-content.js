@@ -911,9 +911,9 @@ CS2 data, so read it first if they are missing.`,
 separate read-only connection, one at a time. Writes and multi-statement scripts are rejected before they run.
 
 - **Schema** (left): every table with a note. Expand one to see its columns, and click a column name to insert it into your statement.
-- **Statement**: the editor, with the name, description and **Save** fields for keeping the statement. **Run** (or **Ctrl/Cmd+Enter**) runs it. The limits are 5,000 rows, a 5-second timeout and read-only access. A statement with parameters (\`?\` or \`:name\`) is refused, so write the values into the statement yourself.
-- **Results**: open full screen, with the query time, the row count and a *truncated* chip when the row cap was reached. **Export** saves the rows as **JSON** or **CSV**.
-- **Saved queries**: click one to load it. The ✕ beside a query deletes it, after asking you to confirm.
-- **History (last 50)**: the statements you have run. Click one to load it, with its name and description cleared. Each line's ✕ removes it, and **Clear** removes them all — both ask you to confirm first.`,
+- **Statement**: the editor, with the name, description and **Save** fields for keeping the statement. **Run** (or **Ctrl/Cmd+Enter**) runs it. Every run is read-only, and there is no row limit and no timeout. A statement with parameters (\`?\` or \`:name\`) is refused, so write the values into the statement yourself.
+- **Results**: open full screen, with the query time and the row count. **Export** saves every returned row as **JSON** or **CSV**.
+- **Saved queries**: the search box narrows the list by name, description or statement text. Click one to load it. The ✕ beside a query deletes it, after asking you to confirm.
+- **History (last 50)**: the statements you have run; the search box keeps only the ones matching your text. Click one to load it, with its name and description cleared. Each line's ✕ removes it, and **Clear** removes them all — both ask you to confirm first.`,
   },
 ];

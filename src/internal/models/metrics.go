@@ -172,15 +172,18 @@ type SchemaTableRow struct {
 }
 
 // QueryResult is one SQL-console run: columns + row-major JSON-scalar
-// values + the grid's timing/truncation metadata. Err is a STRING (not a
+// values + the grid's timing metadata. Err is a STRING (not a
 // rejected call) so the run can land in history as ok=false — the console
-// contract. The store's ROResult stays the pure execution result (row cap
-// and timing without history semantics, shared with the metrics preview).
+// contract. Console and component runs are unbounded (store.RunConsole /
+// store.ReadUnbounded), so RowCount is every returned row and Truncated
+// is never set — it stays in the JSON contract. The store's ROResult
+// stays the pure execution result (row cap and timing without history
+// semantics, shared with the metrics preview).
 type QueryResult struct {
 	Columns   []string `json:"columns"`
 	Rows      [][]any  `json:"rows"`
-	RowCount  int      `json:"rowCount"`  // returned rows (≤ cap)
-	Truncated bool     `json:"truncated"` // hit the cap
+	RowCount  int      `json:"rowCount"`  // returned rows
+	Truncated bool     `json:"truncated"` // never set (unbounded runs); kept for the JSON contract
 	MS        int64    `json:"ms"`
 	Err       string   `json:"err,omitempty"`
 }

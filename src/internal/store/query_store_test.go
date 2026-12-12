@@ -297,7 +297,8 @@ func TestRunReadOnlyRowCap(t *testing.T) {
 	if len(res.Rows) != total || res.Truncated {
 		t.Fatalf("rows = %d truncated = %v, want all %d untruncated", len(res.Rows), res.Truncated, total)
 	}
-	// limit ≤0 → DefaultRowLimit (5000): plenty for these rows, no cap hit.
+	// limit 0 → DefaultRowLimit (5000): plenty for these rows, no cap hit.
+	// (A negative limit is the unbounded sentinel — the console's path.)
 	res, err = s.RunReadOnly(`SELECT tick FROM events`, nil, 0, 5000)
 	if err != nil || len(res.Rows) != total || res.Truncated {
 		t.Fatalf("default limit run: rows=%d truncated=%v err=%v", len(res.Rows), res.Truncated, err)
@@ -480,7 +481,7 @@ func TestSavedQueries(t *testing.T) {
 	if _, err := s.SaveQuery("second", "SELECT 2", "second row"); err != nil {
 		t.Fatalf("SaveQuery: %v", err)
 	}
-	listPage, err := s.ListSavedQueriesPage("", 0)
+	listPage, err := s.ListSavedQueriesPage("", "", 0)
 	if err != nil || len(listPage.Rows) != 2 {
 		t.Fatalf("list = %d (err %v), want 2", len(listPage.Rows), err)
 	}
@@ -504,7 +505,7 @@ func TestSavedQueries(t *testing.T) {
 		t.Fatalf("updated = %+v, want rewritten fields and the original created_at", up)
 	}
 	// The paged read (the console's window) carries it too.
-	page, err := s.ListSavedQueriesPage("", 0)
+	page, err := s.ListSavedQueriesPage("", "", 0)
 	if err != nil || len(page.Rows) != 2 {
 		t.Fatalf("page = %d rows (err %v), want 2", len(page.Rows), err)
 	}
@@ -528,7 +529,7 @@ func TestSavedQueries(t *testing.T) {
 	if err := s.DeleteQuery(q.ID); err == nil {
 		t.Error("second delete succeeded, want ErrNotFound")
 	}
-	if page, _ := s.ListSavedQueriesPage("", 0); len(page.Rows) != 2 {
+	if page, _ := s.ListSavedQueriesPage("", "", 0); len(page.Rows) != 2 {
 		t.Fatalf("list after delete = %d, want 2 (openings v2 + taken)", len(page.Rows))
 	}
 }
@@ -561,11 +562,11 @@ func seedSavedNames(t *testing.T, s *Store, n int) []string {
 // walkSavedPage drains every window from afterName, returning each
 // window's row count and the concatenated names in order. It fails the
 // test on a runaway loop (a cursor that never advances would spin).
-func walkSavedPage(t *testing.T, s *Store, afterName string, limit int) (sizes []int, names []string) {
+func walkSavedPage(t *testing.T, s *Store, afterName, q string, limit int) (sizes []int, names []string) {
 	t.Helper()
 	seen := 0
 	for {
-		page, err := s.ListSavedQueriesPage(afterName, limit)
+		page, err := s.ListSavedQueriesPage(afterName, q, limit)
 		if err != nil {
 			t.Fatalf("ListSavedQueriesPage(after=%q): %v", afterName, err)
 		}
@@ -617,7 +618,7 @@ func TestListSavedQueriesPageWindows(t *testing.T) {
 	s := openMem(t)
 	want := seedSavedNames(t, s, 45)
 
-	sizes, got := walkSavedPage(t, s, "", 20)
+	sizes, got := walkSavedPage(t, s, "", "", 20)
 	if len(sizes) != 3 || sizes[0] != 20 || sizes[1] != 20 || sizes[2] != 5 {
 		t.Errorf("window sizes = %v, want [20 20 5]", sizes)
 	}
@@ -646,7 +647,7 @@ func TestListSavedQueriesPageBoundaries(t *testing.T) {
 	s := openMem(t)
 	seeded := seedSavedNames(t, s, ListSavedQueriesPageSize)
 
-	page, err := s.ListSavedQueriesPage("", 0)
+	page, err := s.ListSavedQueriesPage("", "", 0)
 	if err != nil {
 		t.Fatalf("ListSavedQueriesPage: %v", err)
 	}
@@ -662,7 +663,7 @@ func TestListSavedQueriesPageBoundaries(t *testing.T) {
 	// q50 sorts after every seeded name, so the expected order is the
 	// seeded names followed by it.
 	full := append(append([]string(nil), seeded...), "q50")
-	first, err := s.ListSavedQueriesPage("", ListSavedQueriesPageSize)
+	first, err := s.ListSavedQueriesPage("", "", ListSavedQueriesPageSize)
 	if err != nil {
 		t.Fatalf("ListSavedQueriesPage(first): %v", err)
 	}
@@ -674,7 +675,7 @@ func TestListSavedQueriesPageBoundaries(t *testing.T) {
 		t.Errorf("first window = %v, want the first %d reference names %v", got, ListSavedQueriesPageSize, want)
 	}
 	cursor := first.Rows[len(first.Rows)-1].Name
-	second, err := s.ListSavedQueriesPage(cursor, ListSavedQueriesPageSize)
+	second, err := s.ListSavedQueriesPage(cursor, "", ListSavedQueriesPageSize)
 	if err != nil {
 		t.Fatalf("ListSavedQueriesPage(second): %v", err)
 	}
@@ -697,7 +698,7 @@ func TestListSavedQueriesPageCursorPositions(t *testing.T) {
 	full := seedSavedNames(t, s, 25)
 
 	// Cursor at the 10th name in order → the remaining 15.
-	page, err := s.ListSavedQueriesPage(full[9], 50)
+	page, err := s.ListSavedQueriesPage(full[9], "", 50)
 	if err != nil {
 		t.Fatalf("ListSavedQueriesPage(mid): %v", err)
 	}
@@ -710,7 +711,7 @@ func TestListSavedQueriesPageCursorPositions(t *testing.T) {
 
 	// Cursor at the last row → an empty window, no successor.
 	last := full[len(full)-1]
-	page, err = s.ListSavedQueriesPage(last, 50)
+	page, err = s.ListSavedQueriesPage(last, "", 50)
 	if err != nil {
 		t.Fatalf("ListSavedQueriesPage(end): %v", err)
 	}
@@ -729,12 +730,79 @@ func TestListSavedQueriesPageCursorPositions(t *testing.T) {
 	if err := s.DeleteQuery(id); err != nil {
 		t.Fatalf("DeleteQuery: %v", err)
 	}
-	page, err = s.ListSavedQueriesPage(full[9], 50)
+	page, err = s.ListSavedQueriesPage(full[9], "", 50)
 	if err != nil {
 		t.Fatalf("ListSavedQueriesPage(deleted cursor): %v", err)
 	}
 	if got, want := pageNames(page), full[10:]; !sameStrings(got, want) {
 		t.Errorf("deleted cursor rows = %v, want the same 15 names after the position %v", got, want)
+	}
+}
+
+// TestListSavedQueriesPageSearch pins the console's saved-list search:
+// the needle narrows the window by name, description OR statement (the
+// case-insensitive substring LIKE the library's other searches use), an
+// empty needle is no filter at all, a needle that matches nothing is an
+// empty window (never an error), and the keyset cursor keeps tiling the
+// FILTERED order — HasNext and every window boundary answer against the
+// narrowed set.
+func TestListSavedQueriesPageSearch(t *testing.T) {
+	s := openMem(t)
+	// Each row carries the needle in exactly one searchable column.
+	for _, q := range []struct{ name, sql, desc string }{
+		{"openings", "SELECT 1", "opening kills by player"},
+		{"trades", "SELECT * FROM match_trade_opps", "trade opportunities"},
+		{"utility", "SELECT * FROM utility_events", "flash assists by side"},
+	} {
+		if _, err := s.SaveQuery(q.name, q.sql, q.desc); err != nil {
+			t.Fatalf("SaveQuery(%q): %v", q.name, err)
+		}
+	}
+	for _, c := range []struct{ needle, want string }{
+		{"open", "openings"},          // the name
+		{"OPEN", "openings"},          // case-insensitive, like the library search
+		{"opportunit", "trades"},      // the description
+		{"utility_events", "utility"}, // the statement
+	} {
+		page, err := s.ListSavedQueriesPage("", c.needle, 0)
+		if err != nil {
+			t.Fatalf("search %q: %v", c.needle, err)
+		}
+		if got := pageNames(page); len(got) != 1 || got[0] != c.want || page.HasNext {
+			t.Errorf("search %q = %v (HasNext %v), want exactly [%s]", c.needle, got, page.HasNext, c.want)
+		}
+	}
+	// No needle: every row, exactly as the unfiltered list.
+	page, err := s.ListSavedQueriesPage("", "", 0)
+	if err != nil || len(page.Rows) != 3 {
+		t.Fatalf("empty needle = %d rows (err %v), want 3", len(page.Rows), err)
+	}
+	// A needle that matches nothing: an empty window, no successor, and a
+	// non-nil Rows slice for the JSON [].
+	page, err = s.ListSavedQueriesPage("", "no such saved query", 0)
+	if err != nil || len(page.Rows) != 0 || page.HasNext {
+		t.Fatalf("miss = %d rows, HasNext=%v (err %v), want an empty window", len(page.Rows), page.HasNext, err)
+	}
+	if page.Rows == nil {
+		t.Error("miss rows = nil, want an empty (non-nil) slice for the JSON []")
+	}
+	// The cursor tiles the FILTERED order: five more rows carry a second
+	// needle in their description, windows of 2 over it are 2/2/1 and name
+	// every carrying row once, in name ASC order — the three rows above
+	// carry no part of that needle and never appear.
+	want := []string{"w0", "w1", "w2", "w3", "w4"} // name ASC, whatever the insertion order
+	for i := 4; i >= 0; i-- {                      // saved in REVERSE name order, like seedSavedNames
+		name := fmt.Sprintf("w%d", i)
+		if _, err := s.SaveQuery(name, "SELECT 1", "a windowed needle"); err != nil {
+			t.Fatalf("SaveQuery(%q): %v", name, err)
+		}
+	}
+	sizes, got := walkSavedPage(t, s, "", "windowed", 2)
+	if len(sizes) != 3 || sizes[0] != 2 || sizes[1] != 2 || sizes[2] != 1 {
+		t.Errorf("filtered window sizes = %v, want [2 2 1]", sizes)
+	}
+	if !sameStrings(got, want) {
+		t.Errorf("filtered paged names = %v, want the carrying rows %v", got, want)
 	}
 }
 
