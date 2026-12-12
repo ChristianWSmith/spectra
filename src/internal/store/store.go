@@ -172,6 +172,15 @@ func (s *Store) Close() error {
 // into SQL.
 func scrub(s string) string { return strings.ReplaceAll(s, "\x00", "") }
 
+// nullableInt maps a nil pointer to SQL NULL (a value that was never sampled
+// or stamped), otherwise the integer — never 0 for "unknown".
+func nullableInt(p *int) any {
+	if p == nil {
+		return nil
+	}
+	return *p
+}
+
 // b2i converts a bool to its SQLite INTEGER encoding (0/1).
 func b2i(b bool) int64 {
 	if b {

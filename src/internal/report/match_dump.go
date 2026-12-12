@@ -514,7 +514,7 @@ func economyRoundsTable(rep *MatchReport) Section {
 			strconv.Itoa(e.Round), winner,
 			orDash(e.ClassCT), orDash(e.ClassT),
 			strconv.Itoa(e.EquipCT), strconv.Itoa(e.EquipT),
-			strconv.Itoa(e.LossBonusCT), strconv.Itoa(e.LossBonusT),
+			optInt(e.LossBonusCT), optInt(e.LossBonusT),
 		))
 	}
 	return tableSec(3, "Rounds", []string{"Round", "Winner", "CT buy", "T buy", "CT equip", "T equip", "CT loss bonus", "T loss bonus"}, rows)
@@ -689,4 +689,12 @@ func teamUtilityTable(m *metricSet, rep *MatchReport) Section {
 		rows = append(rows, mdRow(c.label, m.cellAs(c.metric, "ct", "", c.format), m.cellAs(c.metric, "t", "", c.format)))
 	}
 	return tableSec(0, "", []string{"Team metric", rep.CTName, rep.TName}, rows)
+}
+
+// optInt renders a stored nullable integer; "-" when it was never stored.
+func optInt(p *int) string {
+	if p == nil {
+		return reportCellDash
+	}
+	return strconv.Itoa(*p)
 }
