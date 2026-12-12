@@ -157,14 +157,14 @@ const ROUNDS = [
   [4, 't', 4000, 4900, 't'],
 ];
 
-// The economy rows the economy query returns (17 columns, see builtins/econ/Economy.svelte
+// The economy rows the economy query returns (19 columns, see builtins/econ/Economy.svelte
 // SQL_ECON): number, winner, equip ct/t, money ct/t, spent ct/t, free pistol
-// ct/t, label, explanation, rule version, class ct/why, class t/why.
+// ct/t, label, explanation, rule version, class ct/why, class t/why, stored loss bonus ct/t.
 const ECON = [
-  [1, 'ct', 4000, 2000, 500, 300, 0, 0, 0, 0, 'pistol', 'pistol round', 3, 'full', 'full buy', 'eco', 'eco below force'],
-  [2, 't', 1000, 3000, 200, 100, 0, 0, 0, 0, '', '', 3, 'eco', '', 'full', ''],
-  [3, 'ct', 3500, 2500, 0, 0, 0, 0, 0, 0, '', '', 3, 'force', '', 'force', ''],
-  [4, 't', 2000, 4500, 0, 0, 0, 0, 0, 0, '', '', 3, 'full', '', 'full', ''],
+  [1, 'ct', 4000, 2000, 500, 300, 0, 0, 0, 0, 'pistol', 'pistol round', 3, 'full', 'full buy', 'eco', 'eco below force', 1900, 1900],
+  [2, 't', 1000, 3000, 200, 100, 0, 0, 0, 0, '', '', 3, 'eco', '', 'full', '', 1400, 2400],
+  [3, 'ct', 3500, 2500, 0, 0, 0, 0, 0, 0, '', '', 3, 'force', '', 'force', '', 1900, 1900],
+  [4, 't', 2000, 4500, 0, 0, 0, 0, 0, 0, '', '', 3, 'full', '', 'full', '', 1400, 2400],
 ];
 
 // The utility rows (16 columns, see builtins/util/Utility.svelte SQL_UTIL): seq, tick, throw
