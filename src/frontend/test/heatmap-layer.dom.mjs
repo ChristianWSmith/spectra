@@ -616,7 +616,9 @@ check(
   /const genSel = \{ kind, player, team, roundFrom, roundTo, steamIds: teamIds \}/.test(norm) &&
     norm.includes('gen = genSel;') &&
     norm.includes('gen = null;') &&
-    /remember\(k, \{[^}]*gen \}\)/.test(norm) &&
+    // The record ends `..., gen, showZones` (showZones rides the record since
+    // 2026-12-12, zones off by default — heatDefaults).
+    /remember\(k, \{[^}]*gen, showZones \}\)/.test(norm) &&
     /gen: null,/.test(sharedSrc),
 );
 

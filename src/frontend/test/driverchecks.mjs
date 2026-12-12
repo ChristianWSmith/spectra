@@ -1392,7 +1392,11 @@ export const EXPECTED = {
   // match-heatmaps 59 → 61 (2026-12-11, the post-unmount subscription teardown): +2 — section J
   // unmounts the card and fires one more assets announcement: it reloads no pack, and the
   // card's listener is gone from the registry (a leak would pile listeners up across mounts).
-  'match-heatmaps.dom.mjs': 61,
+  // match-heatmaps 61 → 62 (2026-12-12, zones off by default): +1 — section K mounts the
+  // Maps heatmaps panel (the third heatmap host) and reads its zones toggle OFF on a fresh
+  // mount; section G was RE-POINTED in place (fresh mount reads the toggle off and paints no
+  // zone name, then the toggle paints them on and off again — same three checks as before).
+  'match-heatmaps.dom.mjs': 62,
   'match-panels.dom.mjs': 258, // 40 → 257 (2026-12-11, floor re-pin); 257 → 258 (2026-12-11, the weapons table's canonical expandable row: +1 the single-open pin — opening a second player collapses the first; the disclosure flows re-pinned to row clicks with per-player snapshots, same counts)
   // match-rounds 36 → 40 (2026-12-11, the round-detail kill zones): +3 — the zone
   // columns' header pair after Victim, the two plain-text zone cells (never chips),
@@ -1403,7 +1407,9 @@ export const EXPECTED = {
   'match-rounds.dom.mjs': 40,
   'match-tabs.dom.mjs': 47, // 17 → 47 (2026-12-11, floor re-pin; +2 the Overview frame-chrome pins)
   // profile-panels 21 → 162 (2026-12-11, floor re-pin)
-  'profile-panels.dom.mjs': 164, // 162 → 164 (2026-12-11, the floor/zones row wrap pins: +2 the absent-before / present-after pair on the Profile positioning card)
+  // profile-panels 164 → 165 (2026-12-12, zones off by default): +1 — the Profile card's
+  // zones toggle reads OFF on a fresh mount once a map is picked (the three-surface pin).
+  'profile-panels.dom.mjs': 165, // 162 → 164 (2026-12-11, the floor/zones row wrap pins: +2 the absent-before / present-after pair on the Profile positioning card)
   // reports-explorer-panels 10 → 8 (2026-12-11, floor re-pin): the floor had
   // drifted above the driver — measured at 8 by a plain run and re-checked at
   // 8 under `node --test` (the liveness probe's mode); both modes agree.

@@ -73,10 +73,11 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
 
   // View-local controls AND the generated raster restore per registry key (the
   // host's key carries the match id, so match A's raster never seeds match B). The
-  // record holds controls + grid + gridLayer + lastKey + gen TOGETHER, so a restored
+  // record holds controls + grid + gridLayer + lastKey + gen + showZones TOGETHER, so a restored
   // raster is consistent with the controls it was fetched under and still knows the
   // population it depicts (gen — the region drill's source while the raster is
-  // stale). Loading, error, region notes and pack data stay transient.
+  // stale). showZones rides the record as plain viewing state (off by default,
+  // owner 2026-12-12). Loading, error, region notes and pack data stay transient.
   const heatKey = $derived(registryKey);
   // Deliberate ONE-TIME init capture (Svelte's state_referenced_locally fix): the
   // combined reseed/write-through $effect below owns every later key change.
@@ -121,7 +122,9 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
   let gridLayer = $state(heatSeed.gridLayer);
   // Zone outlines over the radar (MA-01): a viewing control only, never part
   // of the fetch; it draws outlines and names only, no statistic. Missing zone geometry is stated by zoneNote below.
-  let showZones = $state(true);
+  // Seeded WITH the record (heatDefaults: off by default, owner 2026-12-12), so a
+  // session keeps the toggle's value and a fresh launch starts with zones off.
+  let showZones = $state(heatSeed.showZones);
   let pack = $state(null);
   let packTried = $state(false); // pack load attempt finished (ok or failed)
   // Bumped ONLY by the assets (extraction) listener: the pack files (meta.json,
@@ -334,9 +337,10 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
       gridLayer = s.gridLayer;
       lastKey = s.lastKey;
       gen = s.gen;
+      showZones = s.showZones;
       return;
     }
-    remember(k, { kind, player, team, finalTeam, roundFrom, roundTo, layer, grid, gridLayer, lastKey, gen });
+    remember(k, { kind, player, team, finalTeam, roundFrom, roundTo, layer, grid, gridLayer, lastKey, gen, showZones });
   });
 
   // The heavy fetch fires only on Generate — never on control changes.
