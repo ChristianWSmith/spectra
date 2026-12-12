@@ -908,7 +908,9 @@ func tradePtrF(v float64) *float64 { return &v }
 // stored result or an emitted event, never the runner's internals.
 func waitUntil(t *testing.T, what string, cond func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
+	// The bound only caps a hang; under -race and a loaded machine a
+	// batch's computes plus career rebuild can exceed a few seconds.
+	deadline := time.Now().Add(60 * time.Second)
 	for !cond() {
 		if time.Now().After(deadline) {
 			t.Fatalf("timed out waiting for %s", what)
@@ -1016,6 +1018,13 @@ func TestRecomputeAllResolvesBehindSet(t *testing.T) {
 	if v, err := storedRuleVersion(st, idCurrent); err != nil || v != ver {
 		t.Errorf("current match stamp = %d, %v; want %d (unchanged)", v, err, ver)
 	}
+
+	// Phase 1's RecomputeAll armed the follow-up coordinator, which
+	// polls the runner and re-resolves the behind set on its own. Its
+	// last round must finish before phase 2 or the rules bump below:
+	// otherwise it can observe the bumped rules and submit these very
+	// matches first, so the phase-3 RecomputeAll reports them skipped.
+	waitFollowUpIdle(t, as)
 
 	// Phase 2: nothing is behind anymore.
 	again, err := as.RecomputeAll()
