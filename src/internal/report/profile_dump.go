@@ -514,9 +514,12 @@ func historySection(st *store.Store, steamID string, hist []models.ProfileHistor
 		if err != nil {
 			return Section{}, err
 		}
-		result := "Loss"
-		if h.Win {
-			result = "Win"
+		result := reportCellDash
+		if h.Win != nil {
+			result = "Loss"
+			if *h.Win {
+				result = "Win"
+			}
 		}
 		start := h.StartSide
 		if start == "" {

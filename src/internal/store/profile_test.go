@@ -62,9 +62,19 @@ func TestGetPlayerHistoryStartSide(t *testing.T) {
 	if rows[0].CTName != "alpha" || rows[0].TName != "beta" {
 		t.Errorf("team names = %q/%q, want the teams rows' clan names alpha/beta", rows[0].CTName, rows[0].TName)
 	}
-	// Win follows the FINAL side (score 1–0: ct won, t lost).
-	if rows[0].Win {
-		t.Error("win = true for the t side of a 1–0 CT win, want false")
+	// Win is the stored match_won metric row, never a re-derivation: with no
+	// stored row it is nil (a dash), not a guess from the final side.
+	if rows[0].Win != nil {
+		t.Errorf("win = %v with no stored match_won row, want nil", *rows[0].Win)
+	}
+	// The stored row is the answer: alice (final side t) lost this 1–0 match.
+	insertSeedMetricValue(t, s, "match_won", "100", id, 0, true)
+	rows, err = s.GetPlayerHistory("100")
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("GetPlayerHistory after match_won: rows=%d err=%v", len(rows), err)
+	}
+	if rows[0].Win == nil || *rows[0].Win {
+		t.Errorf("win = %v, want the stored match_won 0 (false)", rows[0].Win)
 	}
 
 	// W3a — the A half of the K/D/A triple is METRIC-backed: the raw

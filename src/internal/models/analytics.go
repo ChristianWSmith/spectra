@@ -324,7 +324,7 @@ type ProfileHistoryRow struct {
 	MatchID     int64     `json:"matchId"`
 	ExtractedAt time.Time `json:"extractedAt"`
 	Map         string    `json:"map"`
-	Win         bool      `json:"win"`
+	Win         *bool     `json:"win"` // stored match_won metric row (1 = won); nil = no fresh row (a dash)
 	ScoreCT     int       `json:"scoreCT"`
 	ScoreT      int       `json:"scoreT"`
 	Side        string    `json:"side"`      // final side (drives Win)
