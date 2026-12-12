@@ -212,6 +212,8 @@
   // disagree with what is on screen. A round with no rows at all is nodata: the
   // missing-loadout line, never a fabricated zero.
   function gearState(rs) {
+    // A missing gear number is null (a dash), never 0 or a guessed quantity.
+    const known = (v) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
     const bySteam = new Map();
     for (const r of rs) {
       const [steam, name, side, equip, item, qty] = r;
@@ -221,18 +223,22 @@
           steamId: steam,
           name: name || steam,
           side: side === 't' ? 't' : 'ct',
-          equip: Number(equip) || 0,
+          equip: known(equip),
           items: [],
         };
         bySteam.set(steam, p);
       }
-      if (item) p.items.push({ name: item, qty: Number(qty) || 1 });
+      if (item) {
+        const q = known(qty);
+        p.items.push({ name: item, qty: q == null ? null : q || 1 });
+      }
     }
     const roster = (s) => [...bySteam.values()].filter((p) => p.side === s).sort((a, b) => b.equip - a.equip);
     const ct = roster('ct');
     const t = roster('t');
     if (ct.length === 0 && t.length === 0) return { state: 'nodata', value: null, error: '' };
-    const total = (ps) => (ps.length ? ps.reduce((sum, p) => sum + p.equip, 0) : null);
+    // A total is null when any shown row's equip is missing: never a silent partial sum.
+    const total = (ps) => (ps.length && ps.every((p) => p.equip != null) ? ps.reduce((sum, p) => sum + p.equip, 0) : null);
     return { state: 'value', value: { ct, t, totalCT: total(ct), totalT: total(t) }, error: '' };
   }
 
@@ -339,14 +345,14 @@
     {#if ln.top.length}
       <span class="gear-line">
         {#each ln.top as it (it.name)}
-          <span class="gear-item"><WeaponCell name={it.name} manifest={icons} tint={tint} />{#if it.qty > 1}<span class="gear-qty">×{it.qty}</span>{/if}</span>
+          <span class="gear-item"><WeaponCell name={it.name} manifest={icons} tint={tint} />{#if it.qty == null}<span class="gear-qty">×{DASH}</span>{:else if it.qty > 1}<span class="gear-qty">×{it.qty}</span>{/if}</span>
         {/each}
       </span>
     {/if}
     {#if ln.rest.length}
       <span class="gear-line">
         {#each ln.rest as it (it.name)}
-          <span class="gear-item"><WeaponCell name={it.name} manifest={icons} tint={tint} />{#if it.qty > 1}<span class="gear-qty">×{it.qty}</span>{/if}</span>
+          <span class="gear-item"><WeaponCell name={it.name} manifest={icons} tint={tint} />{#if it.qty == null}<span class="gear-qty">×{DASH}</span>{:else if it.qty > 1}<span class="gear-qty">×{it.qty}</span>{/if}</span>
         {/each}
       </span>
     {/if}

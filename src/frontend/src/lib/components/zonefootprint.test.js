@@ -53,6 +53,26 @@ test('zonesInBand keeps zones on the floor band and zones without a Z', () => {
   assert.equal(zonesInBand(zones, null, null).length, 3);
 });
 
+test('zonesInBand is half-open [zMin, zMax): the low bound is in, the high bound is out', () => {
+  const at = (cz) => ({ label: String(cz), cz, poly: square });
+  // A centroid exactly on the band's low bound belongs to the band; exactly on the high bound it does not.
+  assert.deepEqual(zonesInBand([at(100), at(500)], 100, 500).map((z) => z.label), ['100']);
+  assert.deepEqual(zonesInBand([at(499.9), at(500)], 100, 500).map((z) => z.label), ['499.9']);
+});
+
+test('zonesInBand: a planeless zone overlaps a band only when the half-open intervals meet', () => {
+  const flat = (zMin, zMax) => ({ label: `${zMin}-${zMax}`, cz: null, zMin, zMax, volume: false, poly: square });
+  // [0,100) touches the band [100,500) only at 100, which is not shared: no overlap.
+  assert.deepEqual(zonesInBand([flat(0, 100)], 100, 500).map((z) => z.label), []);
+  // [400,600) overlaps the band [100,500).
+  assert.deepEqual(zonesInBand([flat(400, 600)], 100, 500).map((z) => z.label), ['400-600']);
+  // [500,600) starts at the band's exclusive high bound: no overlap.
+  assert.deepEqual(zonesInBand([flat(500, 600)], 100, 500).map((z) => z.label), []);
+  // A zero-height zone at 300 sits in [100,500); one at 500 does not.
+  assert.deepEqual(zonesInBand([flat(300, 300)], 100, 500).map((z) => z.label), ['300-300']);
+  assert.deepEqual(zonesInBand([flat(500, 500)], 100, 500).map((z) => z.label), []);
+});
+
 test('zoneOutlines carries the place name apart from the label', () => {
   const out = zoneOutlines({ places: [{ name: 'T Start', label: 'T Spawn', planes: [[1, 0, 0, 1]], footprint: square, centroid: [5, 5, 0] }] });
   assert.equal(out.zones[0].name, 'T Start');

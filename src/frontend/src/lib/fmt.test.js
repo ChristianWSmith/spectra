@@ -27,6 +27,7 @@ import {
   chatTag,
   chatLine,
   roundClock,
+  DASH,
 } from './fmt.js';
 
 test('fmtClock renders m:ss with a zero-padded seconds part', () => {
@@ -236,8 +237,11 @@ test('fmtMoney renders the signed, rounded, grouped Economy style', () => {
   assert.equal(fmtMoney(1234.56), '$' + group(1235)); // rounds to whole dollars
   assert.equal(fmtMoney(-5), '−$5'); // U+2212 minus, abs value
   assert.equal(fmtMoney(-1234.56), '−$' + group(1235));
-  assert.equal(fmtMoney(NaN), '$0');
-  assert.equal(fmtMoney(undefined), '$0');
+  // A missing value is a dash, never $0 (a real 0 still reads $0).
+  assert.equal(fmtMoney(NaN), DASH);
+  assert.equal(fmtMoney(undefined), DASH);
+  assert.equal(fmtMoney(null), DASH);
+  assert.equal(fmtMoney(''), DASH);
   assert.equal(fmtMoney('42'), '$' + group(42));
 });
 
@@ -304,7 +308,9 @@ test('fmtMs renders ms as seconds with one decimal', () => {
   assert.equal(fmtMs(0), '0.0s');
   assert.equal(fmtMs(999), '1.0s');
   assert.equal(fmtMs(-500), '-0.5s');
-  assert.equal(fmtMs(NaN), 'NaNs');
+  assert.equal(fmtMs(null), DASH);
+  assert.equal(fmtMs(undefined), DASH);
+  assert.equal(fmtMs(NaN), DASH);
 });
 
 // fmtZeroDash — the zero → em-dash rule for the utility tables' value

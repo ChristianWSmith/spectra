@@ -179,14 +179,17 @@ export function catalogMap(catalog) {
 // loadoutValue is the per-player dollar value of one loadout: every
 // selected item's price × its quantity. Returns null when ANY selected
 // id has no price in the catalog — an unknown price is unknown (never a
-// fabricated 0), so the caller shows a dash instead of a number.
+// fabricated 0), so the caller shows a dash instead of a number. A missing
+// or non-positive quantity counts as 1, the rule models/buyloadouts.go applies.
 export function loadoutValue(items, byId) {
   const map = byId || new Map();
   let total = 0;
   for (const it of items || []) {
     const c = map.get(it.id);
     if (!c || typeof c.price !== 'number') return null;
-    total += c.price * (Number(it.qty) || 0);
+    const q = Number(it.qty);
+    const qty = Number.isFinite(q) && q > 0 ? q : 1;
+    total += c.price * qty;
   }
   return total;
 }

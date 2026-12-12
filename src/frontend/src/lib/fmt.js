@@ -179,10 +179,12 @@ export function normTickRate(tickRate) {
 
 // fmtMoney renders a money amount in the signed, rounded, grouped style
 // the Economy view canonicalised: "$1,234" and "−$1,234" (U+2212 minus,
-// abs value grouped by the locale). Whole dollars only; a missing /
-// non-numeric value counts as 0.
+// abs value grouped by the locale). Whole dollars only. A missing or
+// non-numeric value is a dash, never $0.
 export function fmtMoney(v) {
-  const n = Math.round(Number(v) || 0);
+  const x = v == null || v === '' ? NaN : Number(v);
+  if (!Number.isFinite(x)) return DASH;
+  const n = Math.round(x);
   return (n < 0 ? '−$' : '$') + Math.abs(n).toLocaleString();
 }
 
@@ -229,7 +231,9 @@ export function fmtMetric(v, format, key, resolveName) {
 // fmtMs renders a millisecond duration as seconds with one decimal
 // ("1.5s") — flash durations in Utility / CompareRounds.
 export function fmtMs(ms) {
-  return (ms / 1000).toFixed(1) + 's';
+  const x = ms == null || ms === '' ? NaN : Number(ms);
+  if (!Number.isFinite(x)) return DASH;
+  return (x / 1000).toFixed(1) + 's';
 }
 
 // fmtZeroDash — THE zero → em-dash rule for the utility tables' value
@@ -336,9 +340,9 @@ export function fmtPatch(n) {
   return `${s[0]}.${s.slice(1, 3)}.${s[3]}.${s[4]}`;
 }
 
-// round1 rounds a float to one decimal (the ±float formatter).
+// round1 rounds a float to one decimal (the ±float formatter). A non-finite value is null, never 0.
 export function round1(x) {
-  if (!Number.isFinite(x)) return 0;
+  if (!Number.isFinite(x)) return null;
   return Math.round(x * 10) / 10;
 }
 

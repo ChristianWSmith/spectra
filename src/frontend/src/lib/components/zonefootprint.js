@@ -67,16 +67,22 @@ export function zoneOutlines(meta) {
 // (event_zones; internal/zones holds the resolver). This module keeps only the
 // DRAWING layer below — what a zone looks like on the radar.
 
-// zonesInBand keeps the zones on a floor's world-Z band ([zMin, zMax], from the
-// layer). A zone with planes is banded by its centroid Z. A planeless zone with
-// both height bounds is banded by the overlap of [zMin, zMax] with the band.
-// A layer without a band, or a zone it cannot place (no Z), is not filtered out:
-// the band only hides zones it can place on another floor.
+// zonesInBand keeps the zones on a floor's world-Z band, HALF-OPEN [zMin, zMax) (the
+// convention of the Go heatmap band, src/analyticservice.go, and layers.js layerIndexForZ).
+// A zone with planes is banded by its centroid Z: zMin <= cz < zMax. A planeless zone with
+// both height bounds is banded by the overlap of [z.zMin, z.zMax) with the band. Two half-open
+// intervals overlap exactly when z.zMin < zMax && z.zMax > zMin (for a non-empty zone). A
+// zero-height zone (z.zMin === z.zMax) sits at its one Z, so it is banded by that point.
+// A layer without a band, or a zone it cannot place (no Z), is not filtered out: the band
+// only hides zones it can place on another floor.
 export function zonesInBand(zones, zMin, zMax) {
   if (!isFiniteN(zMin) || !isFiniteN(zMax)) return zones;
   return zones.filter((z) => {
-    if (!z.volume && isFiniteN(z.zMin) && isFiniteN(z.zMax)) return z.zMin <= zMax && z.zMax >= zMin;
-    return z.cz === null || (z.cz >= zMin && z.cz <= zMax);
+    if (!z.volume && isFiniteN(z.zMin) && isFiniteN(z.zMax)) {
+      if (z.zMin === z.zMax) return z.zMin >= zMin && z.zMin < zMax;
+      return z.zMin < zMax && z.zMax > zMin;
+    }
+    return z.cz === null || (z.cz >= zMin && z.cz < zMax);
   });
 }
 

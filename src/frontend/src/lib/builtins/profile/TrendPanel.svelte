@@ -204,8 +204,10 @@
     const roll = rollingMean(values, ROLL);
     // x is the trend's sequence (patch order), so the labels are the sequence numbers.
     const labels = pts.map((p) => String(p.seq + 1));
-    const min = Math.min(...values);
-    const max = Math.max(...values);
+    // The summary's extremes are over the present values only: a missing point is no value, never a 0.
+    const present = values.filter((v) => v != null);
+    const min = present.length ? Math.min(...present) : null;
+    const max = present.length ? Math.max(...present) : null;
     const names = {
       match: S.profiles.trendLegendMatch,
       rolling: S.fill(S.profiles.trendLegendRolling, { n: ROLL }),

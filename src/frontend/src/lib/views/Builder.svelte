@@ -261,7 +261,7 @@
   // stays reachable on hover).
   const exprErrorText = $derived(
     exprCheck.state === 'error'
-      ? `${exprCheck.msg}${exprCheck.pos >= 0 ? ` · byte ${exprCheck.pos}` : ''}`
+      ? `${exprCheck.msg}${exprCheck.pos != null ? ` · byte ${exprCheck.pos}` : ''}`
       : '',
   );
 
@@ -587,11 +587,11 @@
           if (seq !== exprSeq) return;
           exprCheck = ok
             ? { state: 'valid' }
-            : { state: 'error', msg: e.message || 'invalid', pos: Number(e.pos) || 0 };
+            : { state: 'error', msg: e.message || 'invalid', pos: e.pos == null || e.pos === '' || !Number.isFinite(Number(e.pos)) ? null : Number(e.pos) };
         })
         .catch((err) => {
           if (seq !== exprSeq) return;
-          exprCheck = { state: 'error', msg: errText(err), pos: -1 };
+          exprCheck = { state: 'error', msg: errText(err), pos: null };
         });
     }, 400);
     return () => clearTimeout(t);
@@ -831,10 +831,6 @@
       return;
     }
     form.expr = formatExpr(form.expr);
-    if (!form.doc.trim()) {
-      saveError = 'Doc is required for user metrics — document the formula.';
-      return;
-    }
     // The short-name cap (N3): thirty characters, counted as characters
     // (never UTF-16 units) — the same bound SaveMetric enforces
     // server-side, surfaced here before the round trip. The input's
@@ -931,7 +927,7 @@
         preview = {
           rows: (pv && pv.rows) || [],
           format: spec.format,
-          ms: pv ? pv.ms : 0,
+          ms: pv?.ms ?? null,
           truncated: pv ? !!pv.truncated : false,
         };
         previewKey = null;

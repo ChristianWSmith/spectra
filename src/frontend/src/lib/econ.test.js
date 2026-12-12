@@ -46,10 +46,12 @@ test('invariant: net worth is never below equipment value', () => {
   }
 });
 
-test('characterization: missing or non-numeric samples read 0', () => {
-  assert.deepEqual(econColumns({}, 'ct'), { equip: 0, net: 0 });
-  assert.deepEqual(econColumns({ equipCT: 'x', moneyCT: NaN }, 'ct'), { equip: 0, net: 0 });
-  assert.deepEqual(econColumns({ equipT: 5000, moneyT: 250 }, 'ct'), { equip: 0, net: 0 });
+test('missing or non-numeric samples are null, never 0; a real 0 stays 0', () => {
+  assert.deepEqual(econColumns({}, 'ct'), { equip: null, net: null });
+  assert.deepEqual(econColumns({ equipCT: 'x', moneyCT: NaN }, 'ct'), { equip: null, net: null });
+  assert.deepEqual(econColumns({ equipT: 5000, moneyT: 250 }, 'ct'), { equip: null, net: null });
+  assert.deepEqual(econColumns({ equipT: 5000, moneyT: null }, 't'), { equip: 5000, net: null });
+  assert.deepEqual(econColumns({ equipT: 0, moneyT: 0 }, 't'), { equip: 0, net: 0 });
   assert.deepEqual(econColumns({ equipT: 5000, moneyT: 250 }, 't'), { equip: 5000, net: 5250 });
 });
 
@@ -58,7 +60,7 @@ test('characterization: econValue picks the metric (non-equip reads net worth)',
   assert.equal(econValue(r, 'ct', 'equip'), 4000);
   assert.equal(econValue(r, 'ct', 'networth'), 4600);
   assert.equal(econValue(r, 'ct', ''), 4600); // only two metrics exist
-  assert.equal(econValue(r, 't', 'equip'), 0);
+  assert.equal(econValue(r, 't', 'equip'), null);
 });
 
 // lossPips — the five-rung loss-bonus ladder behind the buy-types

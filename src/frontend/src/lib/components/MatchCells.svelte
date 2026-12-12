@@ -19,8 +19,8 @@
   let {
     ctName = '',
     tName = '',
-    scoreCt = 0,
-    scoreT = 0,
+    scoreCt = null,
+    scoreT = null,
     players = [],
     map = '',
     extractedAt = null,

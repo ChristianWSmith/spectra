@@ -46,6 +46,14 @@ test('the category order the editor renders in is fixed and complete', () => {
   assert.deepEqual(LOADOUT_CATEGORIES, ['primary', 'secondary', 'armor', 'utility', 'kit']);
 });
 
+test('loadoutValue counts a missing or non-positive quantity as 1, as the Go side does', () => {
+  // AK-47 is 2700 in the catalog (see the sum below); a missing or <=0 qty is one AK-47.
+  assert.equal(loadoutValue([{ id: 'AK-47' }], byId), 2700);
+  assert.equal(loadoutValue([{ id: 'AK-47', qty: 0 }], byId), 2700);
+  assert.equal(loadoutValue([{ id: 'AK-47', qty: -3 }], byId), 2700);
+  assert.equal(loadoutValue([{ id: 'AK-47', qty: 2 }], byId), 5400);
+});
+
 test('loadoutValue sums price × qty and is null when a price is unknown', () => {
   assert.equal(loadoutValue([], byId), 0);
   assert.equal(

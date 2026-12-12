@@ -8,6 +8,11 @@ test('rollingMean is null until w values exist, then the mean of the last w', ()
   assert.deepEqual(rollingMean([3], 2), [null]);
 });
 
+test('rollingMean is null for any window holding a missing value, never a mean that counts it as 0', () => {
+  assert.deepEqual(rollingMean([1, null, 3, 4], 2), [null, null, null, 3.5]);
+  assert.deepEqual(rollingMean([2, 4, null], 2), [null, 3, null]);
+});
+
 test('positiveMax is the largest value, or 1 when none is above zero', () => {
   assert.equal(positiveMax([2, 7, 4]), 7);
   assert.equal(positiveMax([]), 1);

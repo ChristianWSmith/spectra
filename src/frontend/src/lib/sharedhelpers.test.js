@@ -139,6 +139,7 @@ test('dimNumber, scalarOf and unitMax read stored numbers, null when absent or n
 });
 
 test('sumDims and weightedRate sum the present values and take the ratio of the totals', () => {
+  // An absent dim row is no events (zero): a null is not missing data, so it adds nothing.
   assert.equal(sumDims([null, null]), null);
   assert.equal(sumDims([1, null, 2]), 3);
   assert.equal(weightedRate([{ den: 0, num: 5 }, { den: 2, num: 1 }, { den: null, num: 9 }, { den: 2, num: null }]), 0.25);

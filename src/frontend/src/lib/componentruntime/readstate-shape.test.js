@@ -247,3 +247,18 @@ test('stateful.query settles a read with rows to value, and one with no rows to 
   await b.done;
   assert.equal(b.state, 'nodata');
 });
+
+test('stateful.query: a null or malformed reply is a FAILED read, never nodata', async () => {
+  for (const reply of [null, undefined, 'rows', { columns: 'n', rows: [] }, { columns: ['n'], rows: 5 }]) {
+    const api = metricHarness({ states: [], values: [], query: reply });
+    const slot = api.stateful.query('SELECT 1');
+    await slot.done;
+    assert.equal(slot.state, 'failed', JSON.stringify(reply));
+    assert.notEqual(slot.error, '', JSON.stringify(reply));
+  }
+  // A Go nil slice (null rows, null columns) on an otherwise valid reply is an empty result: nodata.
+  const nilSlices = metricHarness({ states: [], values: [], query: { columns: null, rows: null } });
+  const c = nilSlices.stateful.query('SELECT 1 WHERE 0');
+  await c.done;
+  assert.equal(c.state, 'nodata');
+});

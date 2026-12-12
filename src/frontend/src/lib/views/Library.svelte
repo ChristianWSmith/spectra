@@ -860,7 +860,8 @@
     if (!ok) return;
     try {
       const freed = await evictDemoCopy(m.id);
-      notice = `Freed ${fmtBytes(typeof freed === 'number' ? freed : m.size)}`;
+      // The byte figure only when the reply carries one; the row's own size column is not claimed as the amount.
+      notice = typeof freed === 'number' ? `Freed ${fmtBytes(freed)}` : 'Demo copy freed';
       await refreshList();
     } catch (e) {
       error = errText(e);

@@ -79,7 +79,9 @@ test('scoreline: THE match score line — the two teams around the final score',
   // No clan names: the same team_<player> synthesis teamNames gives the header.
   assert.equal(scoreline({ scoreCt: 9, scoreT: 13, players: SB }), 'team_kRaSnaL 9–13 team_zed');
   // Nothing recorded: the neutral fallback, never an empty or guessed name.
-  assert.equal(scoreline(), 'Team 1 0–0 Team 2');
+  // A missing score is a dash (never 0, never "null"); a real 0 still reads 0.
+  assert.equal(scoreline(), 'Team 1 —–— Team 2');
+  assert.equal(scoreline({ scoreCt: 0, scoreT: null }), 'Team 1 0–— Team 2');
 });
 
 test('teamClass: team identity colour by FINAL side (R5)', () => {
