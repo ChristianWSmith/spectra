@@ -2647,3 +2647,18 @@ at the end of the section.
   `ffprobe` (2026-12-09). The soundevent name `Music.BombTenSecCount` came
   from the session's research pass and was not re-verified. No web source was
   checked.
+
+- **Captain assignments in a demo (does a CS2 demo record each team's
+  captain?)** — **Answer** — No. Neither the demo data nor the parser surface
+  carries a captain: demoinfocs-golang v6 (v6.0.0-rc.2) contains zero
+  `captain` occurrences anywhere in the module, and its `common.Player`,
+  `common.PlayerInfo` and `common.TeamState` (team id, score, clan name,
+  country flag) expose no captain flag or entity property; CS2 has no
+  in-game captain concept to record. Spectra therefore derives each team's
+  representative itself at ingest (`team_captains`, `store.synthCaptains`),
+  keeping the seam where a parser-exposed assignment would enter without a
+  schema change.
+  **Source** — local grep of the demoinfocs-golang v6.0.0-rc.2 module cache
+  (0 matches, 2026-12-12) +
+  https://pkg.go.dev/github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common#Player
+  (2026-12-12).

@@ -1,8 +1,9 @@
 // JS fixture for the team_<player> synthesis — the cross-layer twin of
-// Go's TestSynthTeamNames (internal/report/report_test.go): SAME inputs,
-// SAME outputs, SAME tie-break (lowest SteamID per side, then name), so
-// the JS display surfaces (lib/teams.js) and Go's GetTeamNames/report
-// render agree. The Go test's comment names this file as its fixture.
+// Go's store.synthCaptains (internal/store/team_captains.go,
+// TestSynthCaptains): SAME inputs, SAME outputs, SAME tie-break (lowest
+// SteamID per side, then name), so the JS display surfaces (lib/teams.js)
+// and the backend's stored team_captains render agree. The Go test's
+// comment names this file as its fixture.
 // Run: node --test src/lib/teams.test.js   (from frontend/)
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -17,9 +18,9 @@ const ROUNDS = [
   ...Array.from({ length: 24 }, (_, i) => ({ number: i + 1 })),
 ];
 
-// Same scoreboard as TestSynthTeamNames (models.PlayerStatsRow → the JS
-// row shape: steamId/name/side), including the sideless player that must
-// never name a side.
+// Same roster as Go's TestSynthCaptains (internal/store; models.Player →
+// the JS row shape: steamId/name/side), including the sideless player that
+// must never name a side.
 const SB = [
   { steamId: 'B00', name: 'zed', side: 't' },
   { steamId: 'A00', name: 'kRaSnaL', side: 'ct' },
@@ -27,8 +28,8 @@ const SB = [
   { steamId: 'C00', name: 'sideless', side: '' },
 ];
 
-test('synthTeamNames picks the lowest SteamID per side (Go fixture)', () => {
-  // Go: ct, tn := synthTeamNames(sb) → team_kRaSnaL / team_zed
+test('synthTeamName picks the lowest SteamID per side (the Go twin fixture)', () => {
+  // Go: store.synthCaptains picks A00 (ct) / B00 (t) → the reads show team_kRaSnaL / team_zed
   assert.equal(synthTeamName(SB, 'ct'), 'team_kRaSnaL');
   assert.equal(synthTeamName(SB, 't'), 'team_zed');
   // Sides without a player yield '' (teamNames falls back to Team 1/Team 2).

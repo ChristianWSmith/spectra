@@ -395,6 +395,20 @@ func (s *Store) SaveExtracted(matchID int64, em *models.ExtractedMatch) error {
 		}
 	}
 
+	// The score line's team captains (team_captains): the roster rows just
+	// written are the pick's input, so the row lands in THIS transaction
+	// with them — a captain row is never readable without its roster (the
+	// `team_<player>` names need both). No row when neither side records a
+	// representative (the reads keep their neutral fallback).
+	if a, b := captainsOf(em); a != "" || b != "" {
+		if _, err := tx.Exec(
+			`INSERT INTO team_captains (match_id, captain_a_steam_id, captain_b_steam_id) VALUES (?, ?, ?)`,
+			matchID, scrub(a), scrub(b),
+		); err != nil {
+			return fmt.Errorf("saving the match data: %w", err)
+		}
+	}
+
 	// Ingest-owned row stamps (metrics expansion §5): these three
 	// tables are written ONLY by SaveExtracted, so their stamps travel
 	// WITH the row they describe — a reprocess re-stamps them with the

@@ -310,11 +310,11 @@ type Match struct {
 	WarningsCount  int       `json:"warningsCount"`
 	Status         string    `json:"status"`
 	Error          string    `json:"error"`
-	// The teams rows' clan names for this match ("" when the extract recorded
-	// none): a score line names TEAMS, never sides — the canonical teams join
-	// (store.matchTeamsJoin, the MatchSummary projection's own). Callers
-	// synthesize `team_<player>` or fall back to the neutral Team 1/Team 2;
-	// this read never guesses.
+	// CTName/TName are the match's DISPLAY names for the score line, which
+	// names TEAMS, never sides (sides switch at halftime): the clan name the
+	// extract recorded, else `team_<captain>` resolved from team_captains
+	// (store.teamDisplayName: clan → captain → ""), else "" — the caller's
+	// neutral Team 1/Team 2. This read never guesses.
 	CTName string `json:"ctName"`
 	TName  string `json:"tName"`
 	// Position sidecar mirror (matches.sample_rate / position_frames): 0

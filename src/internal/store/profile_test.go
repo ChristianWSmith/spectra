@@ -114,3 +114,75 @@ func TestGetPlayerHistoryStartSide(t *testing.T) {
 		}
 	}
 }
+
+// TestGetPlayerHistoryTeamNames: the history row's match cell names TEAMS
+// with the display-name precedence — the clan name the extract recorded
+// wins, else `team_<captain>` from team_captains (the ingest-time pick),
+// else "" — the frontend's neutral Team 1/Team 2 (never a guess). The
+// roster and the captain row land in one transaction (SaveExtracted), so
+// the names never lag the roster.
+func TestGetPlayerHistoryTeamNames(t *testing.T) {
+	s := openMem(t)
+
+	// (a) the clan name wins over the stored captain.
+	clan := saveTestMatch(t, s, "/d/hist-clan.dem", "sha-hist-clan", time.Now())
+
+	// (b) clan-less → `team_<captain>` per side (the pick: each final
+	// side's lowest SteamID — 100 alice, 200 bob).
+	idB, err := s.CreateMatchRow("/d/hist-captain.dem", "sha-hist-captain", 11)
+	if err != nil {
+		t.Fatalf("CreateMatchRow: %v", err)
+	}
+	emB := testExtracted("sha-hist-captain", time.Now())
+	emB.Teams[0].Name, emB.Teams[1].Name = "", ""
+	emB.Players[0].Name, emB.Players[1].Name = "alice", "bob"
+	if err := s.SaveExtracted(idB, emB); err != nil {
+		t.Fatalf("SaveExtracted: %v", err)
+	}
+	if err := s.SetMatchStatus(idB, models.StatusReady, ""); err != nil {
+		t.Fatalf("ready: %v", err)
+	}
+
+	// (c) clan-less with no roster rows at all → "" (the neutral fallback;
+	// a match whose roster the extract never stored is never a guess).
+	idC, err := s.CreateMatchRow("/d/hist-noroster.dem", "sha-hist-noroster", 12)
+	if err != nil {
+		t.Fatalf("CreateMatchRow: %v", err)
+	}
+	emC := testExtracted("sha-hist-noroster", time.Now())
+	emC.Teams[0].Name, emC.Teams[1].Name = "", ""
+	emC.Players = nil
+	if err := s.SaveExtracted(idC, emC); err != nil {
+		t.Fatalf("SaveExtracted: %v", err)
+	}
+	if err := s.SetMatchStatus(idC, models.StatusReady, ""); err != nil {
+		t.Fatalf("ready: %v", err)
+	}
+
+	rows, err := s.GetPlayerHistory("100")
+	if err != nil {
+		t.Fatalf("GetPlayerHistory: %v", err)
+	}
+	byID := map[int64]models.ProfileHistoryRow{}
+	for _, r := range rows {
+		byID[r.MatchID] = r
+	}
+	for _, tc := range []struct {
+		id   int64
+		name string
+		ct   string
+		t_   string
+	}{
+		{clan, "clan", "alpha", "beta"},
+		{idB, "captain", "team_alice", "team_bob"},
+		{idC, "no roster", "", ""},
+	} {
+		r, ok := byID[tc.id]
+		if !ok {
+			t.Fatalf("%s: match %d missing from the history", tc.name, tc.id)
+		}
+		if r.CTName != tc.ct || r.TName != tc.t_ {
+			t.Errorf("%s: team names = %q/%q, want %q/%q", tc.name, r.CTName, r.TName, tc.ct, tc.t_)
+		}
+	}
+}
