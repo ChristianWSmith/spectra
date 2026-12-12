@@ -484,14 +484,26 @@ func (s *Store) GetRoundClasses(matchID int64) ([]models.RoundClassification, er
 }
 
 // GetKillTags returns a match's kill tags (kind "" = all kinds),
-// ordered by seq. Each tag carries the stored zones of its killer and
+// ordered by seq. Each tag carries the zones of its killer and
 // victim: the kill's event row (the join the seeded opening-weapon metric
 // uses) with one LEFT JOIN per zone role over that event's seq. A kill
 // whose event row is missing reads NULL → the empty zone, and MAX folds a
 // multiply-matched event back to ONE row per tag ((match_id, seq) is the
-// tag's key). The zones are read as stored (heatevents.go's precedent) —
-// this statement never resolves a position itself.
+// tag's key).
+//
+// The match's linkages are refreshed FIRST (store.RefreshZoneLinks — the
+// same liveness fillHeatEventZones applies): a zone-set write invalidates
+// them (zoneSetChanged drops the map's stale fingerprints), and a kill-tag
+// zone cell serves the map's ACTIVE set. The refresh is the lazy probe
+// (main's wireZoneLinkRefresh → analytics.EnsureZoneLinks): once per read,
+// for the one match this read is bound to — never per tag — and it
+// re-derives nothing while the fingerprint still matches. The statement
+// itself still resolves no position; the linkage is data and analytics
+// owns the resolution.
 func (s *Store) GetKillTags(matchID int64, kind string) ([]models.KillTag, error) {
+	if err := s.RefreshZoneLinks(matchID); err != nil {
+		return nil, fmt.Errorf("couldn't load the kill tags: %w", err)
+	}
 	// The pinned killTagCols list, qualified for the joins (the const itself
 	// stays the one column-list spelling; "match_id", "tick", "kind" and
 	// "seq" exist on every joined table).

@@ -405,7 +405,10 @@ export const EXPECTED = {
   // cells between the names and the distance (stored labels, no chip) and the dash pair for
   // a kill with no linkage; the header-order, distance-index and colspan pins re-based in
   // place (same counts).
-  'combat.dom.mjs': 107,
+  // combat 107 → 111 (2026-12-12, the kill-tag zone epoch): +4 — section P (the stored
+  // labels on mount, a plain re-render reading nothing, the zone-set write re-running the
+  // read, the re-read row carrying the active set's labels).
+  'combat.dom.mjs': 111,
   'confirm-dialog.dom.mjs': 20,
   // docs (documentation popup, 2026-11-14): NEW at 41 — section A (the
   // sidebar Help button's chrome/position/never-active pins, the sheet
