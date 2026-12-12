@@ -491,7 +491,12 @@ export function createReadApi({ reads, writes = null, report, nav, context = () 
       // delivered to its other waiters): a dead owner gets the quiet refusal, not the rows.
       if (!owner.alive()) throw new OwnerGoneError();
       if (res && res.err) throw new Error(res.err);
-      return { columns: (res && res.columns) || [], rows: (res && res.rows) || [] };
+      // A null or malformed reply is a FAILED read, never an empty result (which would read as nodata).
+      // A Go nil slice arrives as null, so a missing columns or rows list is an empty result, not a failure.
+      if (!res || typeof res !== 'object' || (res.columns != null && !Array.isArray(res.columns)) || (res.rows != null && !Array.isArray(res.rows))) {
+        throw new Error('the query returned a malformed reply');
+      }
+      return { columns: res.columns || [], rows: res.rows || [] };
     } catch (e) {
       throw fail(e);
     }
