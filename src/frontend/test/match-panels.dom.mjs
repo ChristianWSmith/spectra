@@ -159,7 +159,7 @@ const PLAYERS = [
   { steam: BOT, name: 'Bot', side: 't', score: 9, is_bot: 1 },
 ];
 
-// Per-player stored values (metric name → value). Echo has no trade_kills row.
+// Per-player stored values (metric name → value). Echo has no trade kill rows.
 const STATS = {
   [ALICE]: { match_kills: 4, match_deaths: 11, match_plus_minus: -1, match_assists: 2, match_adr: 18.3, match_total_damage: 440, match_utility_weapon_damage: 60, match_mvps: 0, match_entry_rate: 0.1, match_entry_kills: 0, match_entry_deaths: 1, match_entry_plus_minus: -1, match_kast: 0.46, match_hs_pct: 0.25, match_kd: 0.36, match_kda: 0.55, match_two_k: 0, match_three_k: 0, match_four_k: 0, match_five_k: 0, match_trade_kills: 0, match_best_streak: 1, match_dmg_no_kill: 40, match_teamkills: 0, match_rounds_with_assist: 3, match_untraded_deaths: 9, match_damage_taken: 380, match_money_spent_total: 14000, match_bomb_plants: 0, match_bomb_defuses: 0 },
   [ALPHA]:{ match_kills: 20, match_deaths: 10, match_plus_minus: 10, match_assists: 3, match_adr: 90.5, match_total_damage: 1800, match_utility_weapon_damage: 150, match_mvps: 2, match_entry_rate: 0.5, match_entry_kills: 4, match_entry_deaths: 1, match_entry_plus_minus: 3, match_kast: 0.75, match_hs_pct: 0.5, match_kd: 2, match_kda: 2.3, match_two_k: 2, match_three_k: 1, match_four_k: 0, match_five_k: 0, match_trade_kills: 2, match_best_streak: 3, match_dmg_no_kill: 120, match_teamkills: 0, match_rounds_with_assist: 9, match_untraded_deaths: 4, match_damage_taken: 1500, match_money_spent_total: 22000, match_bomb_plants: 2, match_bomb_defuses: 1 },

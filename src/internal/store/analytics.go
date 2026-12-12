@@ -34,7 +34,11 @@ import (
 //
 // RuleVersion is bumped only when an analysis RULE's output changes
 // (a threshold save bumps it too, through SetConfig; so does an
-// equipment-price change): 4 → 5 when the flash → blind pairing became ONE
+// equipment-price change): 5 → 6 when the trade kills stopped being a
+// player_stats column (player_stats.trade_kills, an analysis output in an
+// ingest table) and became the trade_kill_tags rows (TradeOpps — one producer
+// per kill table); the stored values are the same, but the rule now
+// writes a different table, so matches analyzed under v5 are behind. 4 → 5 when the flash → blind pairing became ONE
 // stored fact (utility_flash_blinds, analytics.FlashPairs) that utility_events
 // flash_ms/affected and the flash metrics both read; matches analyzed under v4
 // have no such rows, so they are behind. 3 → 4 on the kill-credit rule: the kill /
@@ -60,7 +64,7 @@ import (
 var DefaultConfig = models.AnalysisConfig{
 	TradeWindowS:     models.DefaultTradeWindowS,
 	TradeOppDistance: models.DefaultTradeOppDistance,
-	RuleVersion:      5,
+	RuleVersion:      6,
 }
 
 // Per-table column lists (G1): each const is the row WITHOUT the
@@ -343,46 +347,6 @@ func (s *Store) ReplaceUtility(matchID int64, rows []models.UtilityEvent) error 
 			}
 			return nil
 		})
-}
-
-// ReplaceTradeKills rewrites one match's player_stats.trade_kills from the
-// trade-kill rule of analytics.tradeOppCounts (tradeopps.go), the ONE
-// definition of a trade kill. It is the only writer of the column. Every
-// player row resets to 0 first so a recompute under a smaller window leaves
-// no stale counts; steam IDs without a player_stats row are ignored. Every
-// consumer of the column (scoreboard Trade, career trades, profile trade
-// rate, the trade_rate and trade_rate_deaths builtin metrics) follows
-// analysis_config.TradeWindowS and TradeOppDistance.
-func (s *Store) ReplaceTradeKills(matchID int64, counts map[string]int) error {
-	const op = "couldn't save the trade kills"
-	tx, err := s.db.Begin()
-	if err != nil {
-		return fmt.Errorf("%s: %w", op, err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.Exec(`UPDATE player_stats SET trade_kills = 0 WHERE match_id = ?`, matchID); err != nil {
-		return fmt.Errorf("%s: %w", op, err)
-	}
-	stmt, err := tx.Prepare(`UPDATE player_stats SET trade_kills = ? WHERE match_id = ? AND steam_id = ?`)
-	if err != nil {
-		return fmt.Errorf("%s: %w", op, err)
-	}
-	defer func() { _ = stmt.Close() }()
-	for sid, n := range counts {
-		if n <= 0 {
-			continue
-		}
-		if _, err := stmt.Exec(n, matchID, scrub(sid)); err != nil {
-			return fmt.Errorf("%s: %w", op, err)
-		}
-	}
-	if err := markTableWriteBehind(tx, matchID, "player_stats"); err != nil {
-		return fmt.Errorf("%s: %w", op, err)
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("%s: %w", op, err)
-	}
-	return nil
 }
 
 // TradeCounts is one player's match_trade_opps row (schema.sql documents

@@ -137,7 +137,7 @@ func seedStyleTwoMatches(t *testing.T) (*store.Store, *ReadGate) {
 		{styleR, "t", "Bravo"},
 	} {
 		exec(`INSERT INTO players (match_id, steam_id, name, is_bot, side) VALUES (2, ?, ?, 0, ?)`, p.steam, p.steam, p.side)
-		exec(`INSERT INTO player_stats (match_id, steam_id, side, name, mvps, score, entry_kills, trade_kills, team) VALUES (2, ?, ?, ?, 0, 0, 0, 0, ?)`,
+		exec(`INSERT INTO player_stats (match_id, steam_id, side, name, mvps, score, entry_kills, team) VALUES (2, ?, ?, ?, 0, 0, 0, ?)`,
 			p.steam, p.side, p.steam, p.team)
 	}
 	exec(`INSERT INTO player_round_stats (match_id, round, steam_id) VALUES (2, 1, ?)`, styleP)
@@ -155,7 +155,6 @@ func seedStyleTwoMatches(t *testing.T) (*store.Store, *ReadGate) {
 	// P's one kill of match 2, a trade kill: the kill-after-death cell needs a
 	// subject kill in the window (match 2 has none in the fixture above).
 	exec(`INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon) VALUES (2, 10, 110, 1, 'kill', ?, ?, 'AK-47')`, styleP, styleR)
-	exec(`UPDATE player_stats SET trade_kills = 1 WHERE match_id = 2 AND steam_id = ?`, styleP)
 	// The window half of the share cell reads DISTINCT trade tags now, so the
 	// match-2 trade credit needs its tag row too (one credit, one kill).
 	exec(`INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam) VALUES (2, 0, 110, 1, ?, ?)`, styleP, styleR)

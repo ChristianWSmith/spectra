@@ -71,7 +71,7 @@ func seedUtilityFixture(t *testing.T, path string) {
 	sides := map[string]string{utilSubject: "ct", utilMate: "ct", utilE1: "t", utilE2: "t", utilE3: "t"}
 	for who, side := range sides {
 		exec(`INSERT INTO players (match_id, steam_id, name, is_bot, side) VALUES (1, ?, ?, 0, ?)`, who, who, side)
-		exec(`INSERT INTO player_stats (match_id, steam_id, side, name, mvps, score, entry_kills, trade_kills) VALUES (1, ?, ?, ?, 0, 0, 0, 0)`, who, side, who)
+		exec(`INSERT INTO player_stats (match_id, steam_id, side, name, mvps, score, entry_kills) VALUES (1, ?, ?, ?, 0, 0, 0)`, who, side, who)
 	}
 	for r := 1; r <= 4; r++ {
 		exec(`INSERT INTO rounds (match_id, number, winner) VALUES (1, ?, 'ct')`, r)

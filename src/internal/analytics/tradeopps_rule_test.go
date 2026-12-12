@@ -231,7 +231,7 @@ const (
 	qAttempts = `SELECT COALESCE(SUM(attempts), 0) FROM match_trade_opps WHERE steam_id = ?`
 	qTraded   = `SELECT COALESCE(SUM(traded), 0) FROM match_trade_opps WHERE steam_id = ?`
 	qMate     = `SELECT COALESCE(SUM(mate_deaths), 0) FROM match_trade_opps WHERE steam_id = ?`
-	qKills    = `SELECT COALESCE(SUM(trade_kills), 0) FROM player_stats WHERE steam_id = ?`
+	qKills    = `SELECT COUNT(*) FROM trade_kill_tags WHERE a_steam = ?`
 )
 
 // wantTrade is one player's expected stored counts.

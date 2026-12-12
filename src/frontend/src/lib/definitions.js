@@ -94,7 +94,7 @@ export const NETWORTH_DEF = `Net worth — ${lowerFirst(glossaryText('Net worth'
 // Percent scale: 0..100 — the metric stores a 0..1 fraction and the
 // column renders it ×100 (fmtPercent).
 // Trade% (Combat scoreboard column) — the `match_trade_rate_deaths` metric's
-// tooltip: 100 × player_stats.trade_kills / the player's
+// tooltip: 100 × trade kill rows (trade_kill_tags, a_steam = the player) / the player's
 // OWN deaths (a trade kill answers a teammate's death inside the trade
 // window; the denominator is the player's own deaths, so the rate is
 // not a share of teammate deaths). It is a ratio rather than a share,

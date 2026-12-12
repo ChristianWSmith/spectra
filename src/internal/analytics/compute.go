@@ -15,13 +15,13 @@ import (
 // the player_career rollup (orchestration; the career rebuild
 // is the cheap full-aggregate path — see store.RebuildCareer).
 //
-// player_stats.trade_kills is written here from tradeOppCounts (tradeopps.go),
-// the ONE definition of a trade kill: a death is traded when a living human
-// teammate of the victim, within cfg.TradeOppDistance (default 1000u) of the
-// death position, killed the killer within cfg.TradeWindowS (default 5 s).
-// Every consumer of the column (the scoreboard Trade column, profile trade
-// rate and the trade_rate builtin metric) reads the stored value. The
-// extractor writes no trade kills. match_trade_opps (the trade-opportunity
+// trade_kill_tags is written here from tradeOppCounts (tradeopps.go), the ONE
+// definition of a trade kill: a death is traded when a living human teammate
+// of the victim, within cfg.TradeOppDistance (default 1000u) of the death
+// position, killed the killer within cfg.TradeWindowS (default 5 s). Every
+// consumer of a trade kill (the scoreboard Trade column, profile trade rate
+// and the trade_rate builtin metric) counts those stored rows. The extractor
+// writes no trade kills. match_trade_opps (the trade-opportunity
 // counts, tradeopps.go) and round_side_classes (the per-side eco classes,
 // classify.go) are written the same way: cfg.TradeOppDistance /
 // cfg.TradeWindowS / cfg.Buy (the four side-specific team thresholds,
@@ -90,10 +90,10 @@ func ComputeForBatch(st *store.Store, matchID int64, cfg Config) error {
 // rebuildCareer flag is the ONE difference between them (see the two
 // wrappers' docs).
 func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, rebuildCareer bool, progress func(float64)) error {
-	// Progress: the nine Replace* steps below are each one unit of the
-	// pass, and the career rebuild (when this pass owns it) is the tenth.
+	// Progress: the eight Replace* steps below are each one unit of the
+	// pass, and the career rebuild (when this pass owns it) is the ninth.
 	// report forwards a fraction only when a callback was supplied.
-	const replaceSteps = 9
+	const replaceSteps = 8
 	const totalSteps = replaceSteps + 1
 	done := 0
 	report := func(f float64) {
@@ -258,7 +258,7 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	stepDone()
 	// Trade counts — the ONE writer of match_trade_opps (with the forced
 	// provenance beside it in match_trade_forced_opps) and of the trade
-	// kills (player_stats.trade_kills), both from tradeOppCounts. Both
+	// kills (trade_kill_tags), both from tradeOppCounts. Both
 	// gate on the trade window and, for the radius-model half, the
 	// opportunity radius (cfg.TradeWindowS,
 	// cfg.TradeOppDistance), so a change
@@ -269,13 +269,6 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	// wrote (death_positions). Each table's transaction commits independently
 	// — a failed pass never stamps (RULE STAMP note above), so the next run
 	// rewrites every table.
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	if err := st.ReplaceTradeKills(matchID, tradeKillCounts(trades)); err != nil {
-		return fmt.Errorf("couldn't save the trade kills: %w", err)
-	}
-	stepDone()
 	if err := ctx.Err(); err != nil {
 		return err
 	}

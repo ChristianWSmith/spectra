@@ -91,11 +91,13 @@ func TestTradeKillsOpportunityRuleOnDemo(t *testing.T) {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
 
-	// The extractor writes no trade kills: the column is 0 before Compute.
-	for sid, n := range tradeKillsByPlayer(t, st, id) {
-		if n != 0 {
-			t.Errorf("player %s: extractor stored trade_kills = %d, want 0 (Compute is the only writer)", sid, n)
-		}
+	// The extractor writes no trade kill rows: trade_kill_tags is empty before Compute.
+	pre, err := st.RunReadOnly(`SELECT COUNT(*) FROM trade_kill_tags WHERE match_id = ?`, []any{id}, 1, 0)
+	if err != nil {
+		t.Fatalf("count trade_kill_tags before Compute: %v", err)
+	}
+	if n, _ := pre.Rows[0][0].(int64); n != 0 {
+		t.Errorf("extractor stored %d trade kill rows, want 0 (Compute is the only writer)", n)
 	}
 
 	// Default config: the stored value is the opportunity rule's count.
@@ -172,16 +174,17 @@ func TestTradeKillsOpportunityRuleOnDemo(t *testing.T) {
 	t.Logf("trade_kills: default total=%d, 1s total=%d", total, narrowTotal)
 }
 
-// tradeKillsByPlayer reads the stored trade_kills column per SteamID —
-// the scoreboard DTO no longer carries the seed-backed passthroughs
-// (2026-11-18), so the raw column is read directly.
+// tradeKillsByPlayer counts the stored trade kill rows (trade_kill_tags, the
+// rows a player made the trade kill with) per SteamID — the scoreboard DTO no
+// longer carries the seed-backed passthroughs (2026-11-18), so the raw rows
+// are read directly.
 func tradeKillsByPlayer(t *testing.T, st *store.Store, id int64) map[string]int {
 	t.Helper()
 	res, err := st.RunReadOnly(
-		`SELECT steam_id, trade_kills FROM player_stats WHERE match_id = ?`,
+		`SELECT ps.steam_id, (SELECT COUNT(*) FROM trade_kill_tags tk WHERE tk.match_id = ps.match_id AND tk.a_steam = ps.steam_id) FROM player_stats ps WHERE ps.match_id = ?`,
 		[]any{id}, 500, 5000)
 	if err != nil {
-		t.Fatalf("read player_stats.trade_kills: %v", err)
+		t.Fatalf("read the trade kill rows: %v", err)
 	}
 	out := map[string]int{}
 	for _, row := range res.Rows {

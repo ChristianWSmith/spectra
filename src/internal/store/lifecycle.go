@@ -307,7 +307,7 @@ func scanJob(row interface{ Scan(...any) error }) (models.Job, error) {
 // eventRowCols, roundRowSelect, GetScoreboard), so they are named here for
 // the schema test to pin against the DDL instead.
 const (
-	playerStatsCols = `steam_id, side, name, mvps, score, entry_kills, entry_deaths, trade_kills,
+	playerStatsCols = `steam_id, side, name, mvps, score, entry_kills, entry_deaths,
 		best_streak, team, won, map`
 
 	roundCols = `number, winner, winner_team, reason, start_tick, end_tick,
@@ -451,7 +451,7 @@ func (s *Store) SaveExtracted(matchID int64, em *models.ExtractedMatch) error {
 
 	statsStmt, err := tx.Prepare(
 		`INSERT INTO player_stats (match_id, ` + playerStatsCols + `)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 	)
 	if err != nil {
 		return fmt.Errorf("saving the match data: %w", err)
@@ -460,7 +460,7 @@ func (s *Store) SaveExtracted(matchID int64, em *models.ExtractedMatch) error {
 	for _, ps := range em.PlayerStats {
 		if _, err := statsStmt.Exec(
 			matchID, scrub(ps.SteamID), scrub(ps.Side), scrub(ps.Name), ps.MVPs, ps.Score,
-			ps.EntryKills, ps.EntryDeaths, ps.TradeKills, ps.BestStreak,
+			ps.EntryKills, ps.EntryDeaths, ps.BestStreak,
 			teamOfPlayer(ps.Side), b2i(models.WinFor(ps.Side, em.Match.ScoreCT, em.Match.ScoreT)),
 			scrub(em.Match.Map),
 		); err != nil {

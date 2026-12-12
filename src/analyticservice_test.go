@@ -581,7 +581,7 @@ func TestTradeOppDistanceChangeRecomputesStoredCounts(t *testing.T) {
 	// like the retired reader did.
 	missedRow := func(t *testing.T, sid string) int {
 		t.Helper()
-		res, err := st.RunReadOnly(`SELECT COALESCE(SUM(v), 0) FROM (SELECT MAX(COALESCE(mto.opps, 0) - ps.trade_kills, 0) AS v FROM player_stats ps LEFT JOIN match_trade_opps mto ON mto.match_id = ps.match_id AND mto.steam_id = ps.steam_id WHERE ps.match_id = ? AND ps.steam_id = ?)`, []any{id, sid}, 1, 0)
+		res, err := st.RunReadOnly(`SELECT COALESCE(SUM(v), 0) FROM (SELECT MAX(COALESCE(mto.opps, 0) - (SELECT COUNT(*) FROM trade_kill_tags tk WHERE tk.match_id = ps.match_id AND tk.a_steam = ps.steam_id), 0) AS v FROM player_stats ps LEFT JOIN match_trade_opps mto ON mto.match_id = ps.match_id AND mto.steam_id = ps.steam_id WHERE ps.match_id = ? AND ps.steam_id = ?)`, []any{id, sid}, 1, 0)
 		if err != nil {
 			t.Fatalf("stored missed(%s): %v", sid, err)
 		}

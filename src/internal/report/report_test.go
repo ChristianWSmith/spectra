@@ -47,8 +47,6 @@ func seedMatch(t *testing.T, st *store.Store) int64 {
 		em.PlayerStats = append(em.PlayerStats, models.PlayerStats{
 			SteamID: string(rune('A'+i)) + "00", Side: side, Name: "player" + string(rune('0'+i)),
 			MVPs: 1, Score: 20,
-
-			TradeKills: 2,
 		})
 	}
 	for r := 1; r <= 5; r++ {

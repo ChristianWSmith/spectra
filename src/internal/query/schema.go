@@ -121,9 +121,6 @@ var columnNotes = map[string]map[string]string{
 	"utility_events": {
 		"kind": "he|flash|smoke|molotov|incendiary|decoy",
 	},
-	"player_stats": {
-		"trade_kills": "trade kills: a teammate of the victim within the trade opportunity distance killed the killer inside the trade window (cfg.TradeOppDistance, cfg.TradeWindowS; tradeopps.go)",
-	},
 	"metrics": {
 		"origin":     "builtin|user|plugin — the builtin origin ships seeded with the app (exactly one row: match_trade_rate)",
 		"short_name": "optional user-entered short label — read ONLY at width-constrained metric column headers (short_name || title || name; title || name everywhere else)",

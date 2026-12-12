@@ -134,7 +134,7 @@ func TestGoldenCombatProfileSurfaces(t *testing.T) {
 		t.Fatal("no scoreboard rows")
 	}
 	missedRes, err := st.RunReadOnly(
-		`SELECT ps.steam_id, MAX(COALESCE(mto.opps, 0) - ps.trade_kills, 0)
+		`SELECT ps.steam_id, MAX(COALESCE(mto.opps, 0) - (SELECT COUNT(*) FROM trade_kill_tags tk WHERE tk.match_id = ps.match_id AND tk.a_steam = ps.steam_id), 0)
 		 FROM player_stats ps
 		 LEFT JOIN match_trade_opps mto ON mto.match_id = ps.match_id AND mto.steam_id = ps.steam_id
 		 WHERE ps.match_id = ?`,
@@ -208,7 +208,7 @@ func TestGoldenCombatProfileSurfaces(t *testing.T) {
 		t.Fatalf("read match_trade_opps: %v", err)
 	}
 	killsRes, err := st.RunReadOnly(
-		`SELECT steam_id, trade_kills FROM player_stats WHERE match_id = ?`,
+		`SELECT ps.steam_id, (SELECT COUNT(*) FROM trade_kill_tags tk WHERE tk.match_id = ps.match_id AND tk.a_steam = ps.steam_id) FROM player_stats ps WHERE ps.match_id = ?`,
 		[]any{id}, 500, 5000,
 	)
 	if err != nil {

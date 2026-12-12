@@ -52,8 +52,9 @@ var tableClasses = map[string]tableClass{
 	// The one stored kill / team-kill / death / assist credit rule (one row per
 	// live kill event; analytics.KillCredit). Rule-versioned analysis output.
 	"kill_credit": {Kind: kindAnalysis, Readable: true, RuleAxis: true, Producers: []string{"KillCredit"}},
-	"player_stats": {Kind: kindFact, Readable: true, RuleAxis: true,
-		RuleFields: []string{ruleTradeWindow, ruleTradeDistance}, Producers: []string{"TradeOpps"}},
+	// player_stats is an ingest fact again: its trade_kills column (an
+	// analysis output) is retired, the trade kills are the trade_kill_tags rows.
+	"player_stats": {Kind: kindFact, Readable: true},
 	"player_round_stats": {Kind: kindAnalysis, Readable: true, RuleAxis: true,
 		RuleFields: []string{ruleTradeWindow}, Producers: []string{"PlayerRounds"}},
 	"match_trade_opps": {Kind: kindAnalysis, Readable: true, RuleAxis: true,

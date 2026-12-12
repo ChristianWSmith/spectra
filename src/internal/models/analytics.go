@@ -21,7 +21,7 @@ const (
 // AnalysisConfig is the single-row analysis_config: the versioned
 // heuristic thresholds. Every threshold here is an analysis-rule INPUT
 // whose OUTPUTS are stored at analyze time — trade window →
-// player_stats.trade_kills (and the forced subset of match_trade_opps —
+// trade_kill_tags (the trade kills, counted per teammate) and the forced subset of match_trade_opps —
 // owner, 2026-12-06), trade-opp distance → match_trade_opps — so a save
 // that changes a value bumps RuleVersion, the affected matches go behind
 // and RecomputeAll rewrites their stored rows (AGENTS.md
