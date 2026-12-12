@@ -15,47 +15,6 @@ import (
 // rule axis gates on, the rule-value edit's affected tables, and the scoped
 // cascade a dependency's change walks through metric_deps.
 
-// analysisTables are the analysis-owned tables: the rows analytics writes from
-// the rule values (round classes, kill tags, trade opportunities, utility,
-// the trade-kill column of player_stats) and the zone-event linkages
-// (event_zones — resolved against the map's zone set at the same analyze
-// time). player_stats counts as
-// analysis even though extract writes its base columns (03 §4, conservative).
-var analysisTables = []string{
-	"kill_tags", "match_trade_opps", "player_round_stats",
-	"player_stats", "round_classifications", "round_side_classes", "utility_events",
-	"event_zones",
-}
-
-// zoneSetTouchedTables are the tables a zone-set write reaches (store's
-// zoneSetChanged — save, select, restore, copy, delete, re-extraction, a
-// plugin's bundle): the linkages a zone resolves into, and the zone sets
-// themselves, which metrics may read (the owner's ruling: a user aggregates
-// over their own zones, in metrics they author too). A metric whose touched
-// set holds one of them is bumped behind when a map's effective zone set
-// changes — zone writes are not match writes, so markMatchWritesBehind never
-// fires for them.
-var zoneSetTouchedTables = []string{
-	"event_zones", "zone_sets", "zone_set_zones", "zone_set_overrides",
-	"zone_set_override_zones", "map_zone_selection",
-}
-
-// zoneSetDefinitionTables are the five DEFINITION tables of
-// zoneSetTouchedTables — everything but the linkages: the rows a write
-// touches when it changes a map's zone definitions while leaving every
-// reader's EFFECTIVE set unchanged (an unselected set saved or deleted, a
-// selection cleared to the same fallback, a re-extraction while another set
-// is selected). zoneSetChanged bumps with these on a definition-only change
-// and with zoneSetTouchedTables when the effective set moved (an effective
-// change always implies a definition change, so the full set covers both).
-// A metric reading event_zones alone is untouched by a definition-only
-// write: its linkages still resolve against the same effective set — that
-// split is what keeps a definition write from re-linking anything.
-var zoneSetDefinitionTables = []string{
-	"zone_sets", "zone_set_zones", "zone_set_overrides",
-	"zone_set_override_zones", "map_zone_selection",
-}
-
 // analysisTouchedExpr is the SQL test "m.touched holds an analysis table",
 // spelled over the metrics alias m. instr over the delimited list is exact
 // (no LIKE wildcard in a table name).
@@ -106,13 +65,13 @@ func touchesAnalysis(touched string) bool {
 func affectedRuleTables(oldCfg, curCfg models.AnalysisConfig, oldLoadouts, curLoadouts models.BuyLoadouts) []string {
 	var out []string
 	if oldCfg.TradeWindowS != curCfg.TradeWindowS {
-		out = append(out, "kill_tags", "player_stats", "match_trade_opps", "player_round_stats")
+		out = append(out, ruleFieldTables(ruleTradeWindow)...)
 	}
 	if oldCfg.TradeOppDistance != curCfg.TradeOppDistance {
-		out = append(out, "kill_tags", "player_stats", "match_trade_opps")
+		out = append(out, ruleFieldTables(ruleTradeDistance)...)
 	}
 	if !SameLoadouts(oldLoadouts, curLoadouts) {
-		out = append(out, "round_classifications", "round_side_classes")
+		out = append(out, ruleFieldTables(ruleLoadouts)...)
 	}
 	return out
 }

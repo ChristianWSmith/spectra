@@ -1,0 +1,201 @@
+package store
+
+import (
+	"reflect"
+	"slices"
+	"sort"
+	"testing"
+)
+
+// The literal lists below are the pre-classification contents of every table
+// list, copied from the files they used to live in. Each derived view must
+// still equal its oracle exactly: the classification is a refactor of where
+// the contents are written, never a change to them.
+
+func sortedCopy(s []string) []string {
+	out := slices.Clone(s)
+	sort.Strings(out)
+	return out
+}
+
+func TestTableListsDeriveTheirOldContents(t *testing.T) {
+	cases := []struct {
+		name string
+		got  []string
+		want []string
+	}{
+		{"analysisTables", analysisTables, []string{
+			"kill_tags", "match_trade_opps", "player_round_stats",
+			"player_stats", "round_classifications", "round_side_classes", "utility_events",
+			"event_zones",
+		}},
+		{"zoneSetTouchedTables", zoneSetTouchedTables, []string{
+			"event_zones", "zone_sets", "zone_set_zones", "zone_set_overrides",
+			"zone_set_override_zones", "map_zone_selection",
+		}},
+		{"zoneSetDefinitionTables", zoneSetDefinitionTables, []string{
+			"zone_sets", "zone_set_zones", "zone_set_overrides",
+			"zone_set_override_zones", "map_zone_selection",
+		}},
+		{"priceRuleTables", priceRuleTables, []string{"round_classifications", "round_side_classes"}},
+		{"ruleFieldTables(trade window)", ruleFieldTables(ruleTradeWindow),
+			[]string{"kill_tags", "player_stats", "match_trade_opps", "player_round_stats"}},
+		{"ruleFieldTables(trade distance)", ruleFieldTables(ruleTradeDistance),
+			[]string{"kill_tags", "player_stats", "match_trade_opps"}},
+		{"ruleFieldTables(loadouts)", ruleFieldTables(ruleLoadouts),
+			[]string{"round_classifications", "round_side_classes"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if !reflect.DeepEqual(sortedCopy(c.got), sortedCopy(c.want)) {
+				t.Fatalf("got %v, want the old contents %v", sortedCopy(c.got), sortedCopy(c.want))
+			}
+		})
+	}
+}
+
+// TestMetricReadableDerivesTheOldAllowlist holds the derived metricReadable to
+// the literal map it replaced: same keys, same verdicts.
+func TestMetricReadableDerivesTheOldAllowlist(t *testing.T) {
+	if !reflect.DeepEqual(metricReadable, wantMetricReadable) {
+		for k, v := range wantMetricReadable {
+			if metricReadable[k] != v {
+				t.Errorf("%s: got %v, want %v", k, metricReadable[k], v)
+			}
+		}
+		for k := range metricReadable {
+			if _, ok := wantMetricReadable[k]; !ok {
+				t.Errorf("%s: classified but absent from the old allowlist", k)
+			}
+		}
+	}
+}
+
+// TestComputeDenialsAreTheReasonedNonAxisWrites pins the write-side split the
+// old analysisWriteDenials map held: the Compute-written tables off the rule
+// axis are exactly these, each with a reason.
+func TestComputeDenialsAreTheReasonedNonAxisWrites(t *testing.T) {
+	var got []string
+	for name, c := range tableClasses {
+		if len(c.Producers) > 0 && !c.RuleAxis {
+			got = append(got, name)
+			if c.Reason == "" {
+				t.Errorf("%s is a Compute write off the rule axis with no reason", name)
+			}
+		}
+	}
+	want := []string{"grenade_links", "match_trade_forced_opps", "matches", "player_career", "zone_scans"}
+	if !reflect.DeepEqual(sortedCopy(got), want) {
+		t.Fatalf("non-axis Compute writes = %v, want %v", sortedCopy(got), want)
+	}
+}
+
+var wantMetricReadable = map[string]bool{
+	// Source tables.
+	"events":                    true,
+	"kill_tags":                 true,
+	"encounters":                true,
+	"encounter_windows":         true,
+	"encounter_window_samples":  true,
+	"rounds":                    true,
+	"player_stats":              true,
+	"player_round_stats":        true,
+	"round_economy":             true,
+	"utility_events":            true,
+	"grenade_links":             true,
+	"chat":                      true,
+	"match_trade_opps":          true,
+	"round_classifications":     true,
+	"round_side_classes":        true,
+	"round_player_sides":        true,
+	"round_player_freeze_equip": true,
+	// round_player_freeze_gear is the freeze-end loadout snapshot (the
+	// kit/armor/helmet-inclusive gear list beside the values above): a
+	// fact table like its sibling — readable, so a metric may break the
+	// same instant's gear down; a roster read still filters bots.
+	"round_player_freeze_gear": true,
+	// Engine-read tables.
+	"matches": true,
+	"players": true,
+	// The raw payload escape hatch (owner, 2026-11-20; 03 §2).
+	"generic_events": true,
+
+	// Denied. metric_values is classified denied for AUTHOR reads: a stored
+	// value is reached only through metric('…'), which the compiler joins
+	// under its own alias (AnalyzeMetricSQL's refAliases). generic_events
+	// is the raw-payload table; the rest are fact tables
+	// outside the source list, app state, the engine's own tables and
+	// voice (sidecar-only).
+	"metric_values":   false,
+	"metric_runs":     false,
+	"metric_mark_seq": false,
+	"teams":           true,
+	// The score line's team representatives (team_captains): ingest-written
+	// display lineage — how a clan-less match's teams get their
+	// `team_<player>` names — not a fact a metric aggregates over. Denied
+	// like app state; flip deliberately if a metric ever groups by captain.
+	"team_captains":      false,
+	"round_player_money": true,
+	"death_inventory":    true,
+	"death_positions":    true,
+	"weapons":            true,
+	"sound_events":       true,
+	"components":         false,
+	"layout_placements":  false,
+	"builtin_overrides":  false,
+	"warnings":           false,
+	"jobs":               false,
+	"query_history":      false,
+	"saved_queries":      false,
+	"saved_filters":      false,
+	"report_templates":   false,
+	"plugins":            false,
+	"analysis_config":    false,
+	// The buy-threshold rule definitions and their extracted price input
+	// (models.BuyLoadouts / equipment_prices): denied like
+	// analysis_config — a metric must not read the rules its own
+	// freshness is gated on.
+	"buy_loadouts":     false,
+	"equipment_prices": false,
+	"metrics":          false,
+	"metric_deps":      false,
+	"component_refs":   false,
+	"player_career":    false,
+	// Forced trade opportunities — provenance of the forced subset of
+	// match_trade_opps.opps (which already includes it). No metric needs
+	// the split: denied like app state; flip deliberately if a breakdown
+	// metric ever ships.
+	"match_trade_forced_opps": false,
+	// Avatar fetch bookkeeping (requested_at, status per steam_id): app
+	// state, not a match fact.
+	"player_avatars": false,
+	// The zone-event linkages: which zone each stored event/grenade row sits in,
+	// resolved against the map's ACTIVE zone set at analyze time (owner ruling:
+	// a user aggregates over their own zones, so the linkage is a fact a metric
+	// may read — unlike the engine's own tables below).
+	"event_zones": true,
+	// Learned floors behind the replay's elevation marks: app state.
+	"floor_spots": false,
+	"floor_scans": false,
+	// The zone-set WRITE hook's per-match record of which effective zone set its
+	// linkages were computed against (store zoneSetChanged): provenance of the
+	// linkage, not a fact a metric reads — denied like floor_scans.
+	"zone_scans": false,
+	// Map zone sets (zone_sets, zone_set_zones, zone_set_overrides, zone_set_override_zones,
+	// map_zone_selection): the map's own zone definitions, not match facts — readable
+	// (owner ruling, 2026-12-10): a zone set is USER data a metric must be able to
+	// aggregate over ("hamstringing our users" to hide it), the same standing the
+	// extracted zone data has in the zone views. A metric still cannot read the rule
+	// values its own freshness is gated on (analysis_config, buy_loadouts below), and
+	// every write to these tables marks the metrics that read them behind
+	// (zoneSetTouchedTables).
+	"zone_sets":               true,
+	"zone_set_zones":          true,
+	"zone_set_overrides":      true,
+	"zone_set_override_zones": true,
+	"map_zone_selection":      true,
+	// Extracted map packs (map_packs): the manifest the replay and the zone
+	// views read, app state from the CS2 install, not match facts.
+	"map_packs":          false,
+	"extraction_pending": false,
+}

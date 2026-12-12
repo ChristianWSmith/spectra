@@ -182,7 +182,7 @@ func (s *Store) SetEquipmentPrices(prices map[string]int) (bool, error) {
 
 // priceRuleTables are the derived tables a changed price set makes stale: the round classes
 // (the four team thresholds are derived from the prices).
-var priceRuleTables = []string{"round_classifications", "round_side_classes"}
+var priceRuleTables = ruleFieldTables(rulePrices)
 
 // writePricesTx replaces the equipment_prices rows with prices, in the caller's transaction. An
 // empty set is the caller's to skip (it is never a wipe).
