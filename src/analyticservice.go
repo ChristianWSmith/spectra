@@ -39,7 +39,7 @@ import (
 // copy loop to drift. Two twins are deliberately kept below, each for a
 // shape the models type does not have.
 
-// ClutchRow is one 1vN clutch (alive-count situation, computed in SQL).
+// ClutchRow is one 1vN clutch (a stored clutches row, derived by analyze).
 // ReplayAnchorTick = start_tick for deep
 // link. KEPT (not models.Clutch): the synthetic per-row ID the frontend
 // keys its list on (models.Clutch has no id — rows are stored, not
@@ -1166,8 +1166,8 @@ func (s *AnalyticsService) GetRoundClasses(matchID int64) ([]models.RoundClassif
 	return s.st.GetRoundClasses(matchID)
 }
 
-// GetClutches returns a match's 1vN clutches, computed from the roster and events over
-// every counted round (store.ClutchRows; no stored table).
+// GetClutches returns a match's 1vN clutches, read from the stored clutches table
+// (store.ClutchRows; analytics.Clutches derived them at analyze time).
 func (s *AnalyticsService) GetClutches(matchID int64) ([]ClutchRow, error) {
 	rows, err := s.st.ClutchRows(matchID)
 	if err != nil {

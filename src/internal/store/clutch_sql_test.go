@@ -38,6 +38,11 @@ func seedClutchFixture(t *testing.T, s *Store, id int64) {
 		  (?, 1, 200, 1, 'kill', 'B', 'D'),
 		  (?, 2, 300, 1, 'kill', 'A', 'C'),
 		  (?, 3, 400, 1, 'kill', 'A', 'B')`, id, id, id)
+	// The clutches rows analytics.Clutches derives for this fixture (the store
+	// cannot import the analytics rule; TestClutchEquivalence pins the rule).
+	exec(`INSERT INTO clutches (match_id, round, steam_id, side, size, start_tick, end_tick, how, won, equip, bomb_state, kill_ticks, name) VALUES
+		  (?, 1, 'A', 'ct', 2, 200, 400, 'won', 1, 4000, 'carried', '[300,400]', 'Alice'),
+		  (?, 1, 'B', 't', 1, 300, 400, 'lost', 0, 3000, 'carried', 'null', 'Bob')`, id, id)
 	insertKillCredit(t, s, id, 1, 1, 0, 1, 0, "")
 	insertKillCredit(t, s, id, 2, 1, 0, 1, 0, "")
 	insertKillCredit(t, s, id, 3, 1, 0, 1, 0, "")
@@ -242,41 +247,6 @@ func TestXvYRosterRule(t *testing.T) {
 
 }
 
-// TestClutchRosterRule pins the inclusive kill-tick rule and the
-// disconnect-within-round rule of the clutch CTE's alive count (it reads the
-// roster, not a per-tick table).
-func TestClutchRosterRule(t *testing.T) {
-	s, err := Open(":memory:")
-	if err != nil {
-		t.Fatalf("Open: %v", err)
-	}
-	defer func() { _ = s.Close() }()
-	id, err := s.CreateMatchRow("alive-roster-fixture", "sha-alive-roster-fixture", 0)
-	if err != nil {
-		t.Fatalf("CreateMatchRow: %v", err)
-	}
-	seedAliveRosterFixture(t, s, id)
-
-	// The clutch CTE's alive count is the same rule: round 1 at tick 1000 has
-	// CT 1 alive (A) against T 2, so A is the 1v2 that starts at the kill tick.
-	clutches, err := s.ClutchRows(id)
-	if err != nil {
-		t.Fatalf("ClutchRows: %v", err)
-	}
-	found := false
-	for _, c := range clutches {
-		if c.Round == 1 && c.SteamID == "A" {
-			found = true
-			if c.Size != 2 || c.StartTick != 1000 {
-				t.Errorf("A round 1 clutch = size %d start %d, want size 2 start 1000", c.Size, c.StartTick)
-			}
-		}
-	}
-	if !found {
-		t.Errorf("no round 1 clutch for A in %+v", clutches)
-	}
-}
-
 // TestClutchesTableGone pins the drop: the table is gone and no seeded metric
 // still carries the placeholder.
 func TestClutchesTableGone(t *testing.T) {
@@ -307,15 +277,15 @@ func TestClutchesTableGone(t *testing.T) {
 }
 
 // TestClutchCTEExpansionPinned pins the expanded clutch CTE, per-match and set form, byte for
-// byte: the alive-count substrate was extracted from it (ALIVE_CTE), and the clutch text must
-// come out exactly as it was before (sha256 and length of the text).
+// byte (sha256 and length of the text). The clutch CTE reads the stored clutches table
+// (analytics.Clutches); the rule itself is pinned by analytics.TestClutchEquivalence.
 func TestClutchCTEExpansionPinned(t *testing.T) {
 	pins := []struct {
 		name, text, sha string
 		n               int
 	}{
-		{"ClutchCTE", ClutchCTE, "a4dc2365d11bc7503f837316566539c3c8d0296796e08bb0ccd08b1c492b3501", 4621},
-		{"ClutchSetFold(x)", ClutchSetFold("x"), "1148bd7093dabfba82a12f7b962a1d2ad7606a4c73311ef89235260e30650692", 4648},
+		{"ClutchCTE", ClutchCTE, "2ea8e2e388b8db04ddbefa2d46c40acda152225906574b45ba6d169caee0096a", 350},
+		{"ClutchSetFold(x)", ClutchSetFold("x"), "8df6af176732518d3f75d8df0967b77a7d1791d1cdcb3806f12ebb87e2d58400", 361},
 	}
 	for _, p := range pins {
 		sum := sha256.Sum256([]byte(p.text))
@@ -326,7 +296,7 @@ func TestClutchCTEExpansionPinned(t *testing.T) {
 }
 
 // TestAliveCTEMacroExpansion pins the alive-count macros: {{ALIVE_CTE}} is the per-match
-// WITH list (kt, sd, alv, cnt, the clutch CTE's first four steps) and {{ALIVE_SET:n}} the same
+// WITH list (kt, sd, alv, cnt) and {{ALIVE_SET:n}} the same
 // body over a set CTE, with no WITH, for a statement that joins it to its own list.
 func TestAliveCTEMacroExpansion(t *testing.T) {
 	got, err := ExpandMetricMacros("{{ALIVE_CTE}} SELECT 1")
