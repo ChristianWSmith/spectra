@@ -2303,6 +2303,42 @@ var builtinSeed = []struct {
 		rows:           0,
 	},
 	{
+		name: "team_role_win_rate", expr: `WITH pr AS (SELECT x.team AS team, CASE WHEN x.own_rank > x.opp_rank THEN 'favorite' WHEN x.own_rank < x.opp_rank THEN 'underdog' ELSE 'even' END AS role, x.won AS won FROM (SELECT own.team AS team, {{BUY_RANK:own.class}} AS own_rank, {{BUY_RANK:opp.class}} AS opp_rank, CASE WHEN rd.winner_team = own.team THEN 1 ELSE 0 END AS won FROM round_side_classes AS own JOIN round_side_classes AS opp ON opp.match_id = own.match_id AND opp.round = own.round AND opp.side = CASE own.side WHEN 'ct' THEN 't' ELSE 'ct' END JOIN rounds AS rd ON rd.match_id = own.match_id AND rd.number = own.round WHERE own.match_id = :match_id AND own.side <> '' AND own.team <> '' AND rd.winner <> '' AND rd.winner_team <> '') AS x WHERE x.own_rank IS NOT NULL AND x.opp_rank IS NOT NULL) SELECT pr.team AS subject_key, pr.role AS dim, 1.0 * SUM(pr.won) / COUNT(*) AS value FROM pr GROUP BY pr.team, pr.role`,
+		scope: "match", subject: "team", partition: "role", format: "percent", shortName: "",
+		interpretation: "Formula: rounds the team won ÷ rounds it played, per role: favorite if its buy class ranks above the other side's, underdog if below, even if equal — addressed per team, partitioned by role, over the joined sources — a percent.",
+		rows:           0,
+	},
+	{
+		name: "team_role_rounds", expr: `WITH pr AS (SELECT x.team AS team, CASE WHEN x.own_rank > x.opp_rank THEN 'favorite' WHEN x.own_rank < x.opp_rank THEN 'underdog' ELSE 'even' END AS role, x.won AS won FROM (SELECT own.team AS team, {{BUY_RANK:own.class}} AS own_rank, {{BUY_RANK:opp.class}} AS opp_rank, CASE WHEN rd.winner_team = own.team THEN 1 ELSE 0 END AS won FROM round_side_classes AS own JOIN round_side_classes AS opp ON opp.match_id = own.match_id AND opp.round = own.round AND opp.side = CASE own.side WHEN 'ct' THEN 't' ELSE 'ct' END JOIN rounds AS rd ON rd.match_id = own.match_id AND rd.number = own.round WHERE own.match_id = :match_id AND own.side <> '' AND own.team <> '' AND rd.winner <> '' AND rd.winner_team <> '') AS x WHERE x.own_rank IS NOT NULL AND x.opp_rank IS NOT NULL) SELECT pr.team AS subject_key, pr.role AS dim, COUNT(*) AS value FROM pr GROUP BY pr.team, pr.role`,
+		scope: "match", subject: "team", partition: "role", format: "int", shortName: "",
+		interpretation: "Formula: count of rounds that team played in each role (favorite, underdog or even, as team_role_win_rate) — addressed per team, partitioned by role, over the joined sources — a count.",
+		rows:           0,
+	},
+	{
+		name: "match_round_side_deaths", expr: `WITH {{SIDE_DOMAIN}}, {{KILLS_CTE}}, de AS (SELECT round, victim AS steam_id, COUNT(*) AS n FROM k WHERE counts_as_death = 1 GROUP BY round, victim), pr AS (SELECT prs.round AS round, prs.side AS side, COALESCE(de.n, 0) AS n FROM player_round_stats prs {{PLAYER_ROUND_ROSTER_JOIN}} LEFT JOIN de ON de.round = prs.round AND de.steam_id = prs.steam_id WHERE prs.match_id = :match_id) SELECT sd.side AS subject_key, CAST(pr.round AS TEXT) AS dim, SUM(pr.n) AS value FROM sd JOIN pr ON pr.side = sd.side GROUP BY sd.side, pr.round`,
+		scope: "match", subject: "match", partition: "round", format: "int", shortName: "",
+		interpretation: "Formula: sum of the deaths (kill_credit counts_as_death, the victim being the player) of the players sampled on that side in the round — addressed per match, subject = side, dim = round. A side with no sampled player in a round has no value.",
+		rows:           0,
+	},
+	{
+		name: "match_round_player_kills", expr: `WITH {{KILLS_CTE}}, {{KILLS_EK}}, agg AS (SELECT round, attacker AS steam_id, COUNT(*) AS n FROM ek GROUP BY round, attacker), pr AS (SELECT prs.round AS round, prs.steam_id AS steam_id, COALESCE(agg.n, 0) AS n FROM player_round_stats prs {{PLAYER_ROUND_ROSTER_JOIN}} LEFT JOIN agg ON agg.round = prs.round AND agg.steam_id = prs.steam_id WHERE prs.match_id = :match_id) SELECT steam_id AS subject_key, CAST(round AS TEXT) AS dim, n AS value FROM pr`,
+		scope: "match", subject: "", partition: "round", format: "int", shortName: "",
+		interpretation: "Formula: count(enemy kill events by attacker in the round), the raw_round_kills rule for every round of the match — addressed per player, dim = round — a count. A player with no kill in a round is 0; a player absent from a round has no row.",
+		rows:           0,
+	},
+	{
+		name: "match_round_player_assists", expr: `WITH {{KILLS_CTE}}, agg AS (SELECT round, assister AS steam_id, COUNT(*) AS n FROM k WHERE assist_kind = 'plain' GROUP BY round, assister), pr AS (SELECT prs.round AS round, prs.steam_id AS steam_id, COALESCE(agg.n, 0) AS n FROM player_round_stats prs {{PLAYER_ROUND_ROSTER_JOIN}} LEFT JOIN agg ON agg.round = prs.round AND agg.steam_id = prs.steam_id WHERE prs.match_id = :match_id) SELECT steam_id AS subject_key, CAST(round AS TEXT) AS dim, n AS value FROM pr`,
+		scope: "match", subject: "", partition: "round", format: "int", shortName: "",
+		interpretation: "Formula: count(cross-side, non-flash assists by assister in the round), the raw_round_assists rule for every round of the match — addressed per player, dim = round — a count.",
+		rows:           0,
+	},
+	{
+		name: "match_round_player_deaths", expr: `WITH {{KILLS_CTE}}, agg AS (SELECT round, victim AS steam_id, COUNT(*) AS n FROM k WHERE counts_as_death = 1 GROUP BY round, victim), pr AS (SELECT prs.round AS round, prs.steam_id AS steam_id, COALESCE(agg.n, 0) AS n FROM player_round_stats prs {{PLAYER_ROUND_ROSTER_JOIN}} LEFT JOIN agg ON agg.round = prs.round AND agg.steam_id = prs.steam_id WHERE prs.match_id = :match_id) SELECT steam_id AS subject_key, CAST(round AS TEXT) AS dim, n AS value FROM pr`,
+		scope: "match", subject: "", partition: "round", format: "int", shortName: "",
+		interpretation: "Formula: count(kill events by victim in the round, a disconnect self-kill included: a leaver's death), the raw_round_deaths rule for every round of the match — addressed per player, dim = round — a count.",
+		rows:           0,
+	},
+	{
 		name: "career_avg_flash_assists", expr: `SELECT :steam_id AS subject_key, '' AS dim, 1.0 * (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_flash_assists')) / NULLIF((SELECT COUNT(*) FROM metric('match_won')), 0) AS value WHERE EXISTS (SELECT 1 FROM metric('match_flash_assists'))`,
 		scope: "profile", format: "float1", shortName: "",
 		interpretation: "Corpus snapshot: the corpus has no flash assists, so each of the eight players reads 0.",

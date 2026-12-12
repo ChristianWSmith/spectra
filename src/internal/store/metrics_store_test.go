@@ -984,8 +984,8 @@ func TestListMetricsPageWindowsTileListOrder(t *testing.T) {
 	}
 
 	ref := metricRowsRef(t, s)
-	if len(ref) != 680 { // 447 builtins (2026-12-10: + the 45 zone statistics; + the 30 all-players zone statistics) + 230 user + 3 plugin
-		t.Fatalf("reference list = %d rows, want 680 (447 builtins + 230 user + 3 plugin)", len(ref))
+	if len(ref) != 686 { // 453 builtins (2026-12-10: + the 45 zone statistics; + the 30 all-players zone statistics; 2026-12-12: + the six economy and round-grid metrics) + 230 user + 3 plugin
+		t.Fatalf("reference list = %d rows, want 686 (453 builtins + 230 user + 3 plugin)", len(ref))
 	}
 	sizes, got := walkMetricPage(t, s, "", "", "", 0, ListMetricsPageSize)
 	// 680 rows, so the windows are 100 x6 then 80 (the last window starts at 600).
@@ -1087,7 +1087,7 @@ func TestListMetricsPageCursorPositions(t *testing.T) {
 	for i := range 250 {
 		seedUserMetric(t, s, fmt.Sprintf("c%03d", i), "")
 	}
-	ref := metricIDs(metricRowsRef(t, s)) // 447 builtins + 250 users
+	ref := metricIDs(metricRowsRef(t, s)) // 453 builtins + 250 users
 
 	// Cursor leaving exactly the last 500 rows in order: the store caps a
 	// window at 500 rows, so the remainder must fit under the cap.
@@ -1265,9 +1265,9 @@ func TestListMetricsPageOriginFilter(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("ReplacePluginMetrics: %v", err)
 	}
-	ref := metricRowsRef(t, s) // 447 builtins + 5 user + 2 plugin
-	if len(ref) != 454 {
-		t.Fatalf("reference = %d rows, want 454 (447 builtins + 5 user + 2 plugin)", len(ref))
+	ref := metricRowsRef(t, s) // 453 builtins + 5 user + 2 plugin
+	if len(ref) != 460 {
+		t.Fatalf("reference = %d rows, want 460 (453 builtins + 5 user + 2 plugin)", len(ref))
 	}
 
 	// Every filter value in ONE window: exactly its checked set, in the

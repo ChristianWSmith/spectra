@@ -139,8 +139,8 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list builtins: %v", err)
 	}
-	if len(res.Rows) != 447 {
-		t.Fatalf("builtins = %d, want 447", len(res.Rows))
+	if len(res.Rows) != 453 {
+		t.Fatalf("builtins = %d, want 453", len(res.Rows))
 	}
 	scopes := map[string]int{}
 	// A seed over an EMPTY primary or an empty corpus table honestly
