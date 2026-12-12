@@ -8,7 +8,7 @@
   // Weapons (builtin profile panel): the headshot and accuracy rates and the hit-location
   // share per weapon — the Aim tab's Accuracy sub-tab (its sub-tab is the heading; the
   // panel draws none). EVERY weapon the reads carry is a row (the kill, damage, shot and
-  // hit counts are not shown), paged 20 at a time (paging.svelte.js); each cell is one
+  // hit counts are not shown), paged 10 at a time (paging.svelte.js); each cell is one
   // stored partitioned read for the context's player
   // (the dim is the weapon; the hit-location dim is "weapon · hitgroup"). The rows are
   // ordered by kills, then damage, then name (DEFAULT_SORT); the header
@@ -61,8 +61,8 @@
   // The header sort the reader picked; it orders the rows.
   const head = sortHeaders(DEFAULT_SORT, { weapon: false });
 
-  // The rows page: every fetched weapon is a row, 20 at a time (paging.svelte.js).
-  const pager = createPager(20);
+  // The rows page: every fetched weapon is a row, one default page at a time (paging.svelte.js).
+  const pager = createPager();
 
   // The weapon rows come from the three weapon seeds only (the hit-location dims
   // are "weapon · hitgroup", not weapons).
