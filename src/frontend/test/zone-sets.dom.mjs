@@ -18,7 +18,10 @@ import './compile-worker-node.mjs';
 //   K. a game-hull zone's Bottom and Top are prefilled; the first typed end converts it to an
 //      outline; the height section has no clear button and Bottom/Top sit side by side;
 //   L. Restore default is offered for every loaded set and dimmed when it cannot act;
-//   M. the editor card's expand toggle takes the panel to the window, Escape collapses it.
+//   M. the editor card's expand toggle takes the panel to the window, Escape collapses it;
+//      expanded the radar COVERS the stage box (fill, cover scale, centred offsets, picking
+//      through the cover affine, the pan bound reaching the cropped edges) and collapsing
+//      returns the contain fit.
 //   N. the layer band filters the zones list AND the drawn radar (one derived list for both),
 //      an empty layer gets its own copy, the selection clears when its zone leaves the band,
 //      and the Floor… picker is gone;
@@ -740,6 +743,36 @@ const fireRO = () => {
   for (const inst of [...roShim]) inst.cb([], inst);
   flushSync();
 };
+// A recording context for the whole section: the frame's FIT RECT (drawImage's
+// image rect, or the grid fallback's frame rect — the same (x, y, w, h) shape,
+// and section M draws only the grid) and the setTransform view (the pane's
+// pan/zoom the clamped drags below move). The pins read the LAST of each.
+const prevCtxM = dom.window.HTMLCanvasElement.prototype.getContext;
+const fitDraws = []; // drawImage / fillRect → [x, y, w, h]
+const viewXfs = []; // setTransform(z, 0, 0, z, tx, ty)
+dom.window.HTMLCanvasElement.prototype.getContext = () =>
+  new Proxy(
+    {},
+    {
+      get: (t, k) =>
+        k in t
+          ? t[k]
+          : k === 'measureText'
+            ? () => ({ width: 0 })
+            : (...a) => {
+                if (k === 'setTransform') viewXfs.push(a);
+                else if (k === 'drawImage' || k === 'fillRect') {
+                  const o = k === 'fillRect' ? 0 : 1;
+                  fitDraws.push([a[o], a[o + 1], a[o + 2], a[o + 3]]);
+                }
+              },
+      set: (t, k, v) => ((t[k] = v), true),
+    },
+  );
+// No pan/zoom record from an earlier section: the cover pins start from the
+// fit state (and the section resets the registry again on its way out, so the
+// drags below never leak into a later section's mount).
+viewstate.resetViewState();
 fixtures();
 await mounted();
 click(rowNamed('Dust Ext'));
@@ -776,15 +809,150 @@ check(
 );
 // The expanded card hands the stage a bigger box; the observer leg delivers it
 // and canvasStyle recomputes — THE growth pin (a stage the expand never grows
-// leaves the radar at its old square).
+// leaves the radar at its old square). Expanded the radar now COVERS the box
+// (the owner's ruling, 2026-12-12), so the width is the box width exactly.
 stageBox = { w: 900, h: 700 };
 fireRO();
 const afterPx = canvasPx();
 check(
-  'the radar grows with the expanded stage (canvasStyle recomputes to the larger box)',
-  afterPx > beforePx,
+  'the expanded radar takes the stage box (canvasStyle recomputes to the larger box)',
+  afterPx === 900,
   `w ${beforePx} -> ${afterPx}`,
 );
+// --- COVER: the expanded radar fills the stage ------------------------------
+// The stage box is 900×700 and the grid frame is 1024×1024: cover draws it at
+// s = max(900/1024, 700/1024) = 900/1024 — a 900×900 rect centred at
+// (0, −100). Contain would have banded it to 700×700; the pins read the DRAW.
+const cvM = q('canvas.zs-canvas');
+const cssBox = () => {
+  const st = cvM.getAttribute('style') || '';
+  const w = /width:\s*(\d+)\s*px/.exec(st);
+  const h = /height:\s*(\d+)\s*px/.exec(st);
+  return { w: w ? Number(w[1]) : 0, h: h ? Number(h[1]) : 0 };
+};
+{
+  const css = cssBox();
+  check(
+    'the expanded radar fills the stage box (CSS width AND height)',
+    css.w === 900 && css.h === 700,
+    JSON.stringify(css),
+  );
+  check(
+    'the backing store is the stage box (CSS 1:1 — cover never distorts)',
+    cvM.width === 900 && cvM.height === 700,
+    `${cvM.width}×${cvM.height}`,
+  );
+  const draw = fitDraws[fitDraws.length - 1];
+  check(
+    'the map covers both stage axes (drawn rect ≥ stage — no bands)',
+    !!draw && draw[2] >= 900 && draw[3] >= 700,
+    JSON.stringify(draw),
+  );
+  check(
+    'the cover scale is max (contain would band the square frame to 700×700)',
+    !!draw && draw[2] === 900 && draw[3] === 900,
+    JSON.stringify(draw),
+  );
+  check(
+    'the cover rect is centred (offsets are (stage − drawn)/2)',
+    !!draw && draw[0] === (900 - draw[2]) / 2 && draw[1] === (700 - draw[3]) / 2,
+    JSON.stringify(draw),
+  );
+}
+// --- picking under cover: a click lands on what is drawn --------------------
+// The canvas box IS the stage (identity rect): client px = backing px. The
+// cover maps backing → image through the SAME affine the draw recorded
+// (setTransform over the cover rect), so each expected world point reads off
+// the draw: stage centre (450, 350) = image (512, 512) = world (0, 0) (the
+// cover centres the map); image (612, 512) = backing (537.890625, 350) →
+// world (400, 0); image (512, 612) = backing (450, 437.890625) → (0, −400).
+cvM.getBoundingClientRect = () => ({ left: 0, top: 0, width: 900, height: 700, right: 900, bottom: 700 });
+click(qa('.zs-zones button').find((b) => b.textContent.includes(S.zoneEditor.addZone)));
+await settle(4);
+for (const [x, y] of [
+  [450, 350],
+  [537.890625, 350],
+  [450, 437.890625],
+]) {
+  cvM.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, clientX: x, clientY: y }));
+}
+flushSync();
+cvM.dispatchEvent(new dom.window.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 450, clientY: 437.890625 }));
+await settle(6);
+check('right-click closes the outline drawn under cover', zoneRows().length === 3, `zones=${zoneRows().length}`);
+click(qa('.bld-actions .btn.primary')[0]);
+await settle(12);
+{
+  const placed = saveCalls[saveCalls.length - 1];
+  const drawn = placed && placed.zones.find((z) => z.polygon.length === 3);
+  const want = [
+    [0, 0],
+    [400, 0],
+    [0, -400],
+  ];
+  check(
+    'a corner placed under cover lands at the composed world coordinates',
+    !!drawn && want.every((p, i) => drawn.polygon[i][0] === p[0] && drawn.polygon[i][1] === p[1]),
+    JSON.stringify(drawn && drawn.polygon),
+  );
+}
+// --- pan reaches the crop: the bound re-derived for cover -------------------
+// At fit the cover rect is [−100, 800] over the 700 px stage (both y edges
+// cropped; x fits exactly). clampPan's fit rect keeps the DRAWN rect overlapping
+// the stage by slack = min(0.25·stage, drawn/2) → tx ∈ [−675, 675],
+// ty ∈ [−625, 625] at z 1 — so a hard drag brings each cropped edge back in.
+{
+  const lastXfM = () => viewXfs[viewXfs.length - 1];
+  // Fit first: the crop exists (that is what the two drags must reach).
+  const fitXf = lastXfM();
+  check(
+    'at fit the cover crops the stage (the overflow is what the pan must reach)',
+    fitXf[0] === 1 && fitXf[5] - 100 < 0 && fitXf[5] - 100 + 900 > 700,
+    JSON.stringify(fitXf),
+  );
+  // Drag DOWN hard: the map's TOP edge lands at ty + oy = 525 ∈ [0, 700].
+  cvM.dispatchEvent(new dom.window.MouseEvent('pointerdown', { bubbles: true, cancelable: true, button: 1, clientX: 100, clientY: 100 }));
+  cvM.dispatchEvent(new dom.window.MouseEvent('pointermove', { bubbles: true, clientX: 100, clientY: 20000 }));
+  flushSync();
+  cvM.dispatchEvent(new dom.window.MouseEvent('pointerup', { bubbles: true, button: 1, clientX: 100, clientY: 20000 }));
+  {
+    const xf = lastXfM();
+    const top = xf[5] - 100;
+    check(
+      'a hard drag down stops at the cover bound with the map top edge in view',
+      xf[5] === 625 && top >= 0 && top <= 700,
+      `ty=${xf[5]} top=${top}`,
+    );
+  }
+  // Drag UP hard: the map's BOTTOM edge lands at ty + oy + 900 = 175 ∈ [0, 700].
+  cvM.dispatchEvent(new dom.window.MouseEvent('pointerdown', { bubbles: true, cancelable: true, button: 1, clientX: 100, clientY: 100 }));
+  cvM.dispatchEvent(new dom.window.MouseEvent('pointermove', { bubbles: true, clientX: 100, clientY: -20000 }));
+  flushSync();
+  cvM.dispatchEvent(new dom.window.MouseEvent('pointerup', { bubbles: true, button: 1, clientX: 100, clientY: -20000 }));
+  {
+    const xf = lastXfM();
+    const bottom = xf[5] - 100 + 900;
+    check(
+      'a hard drag up stops at the cover bound with the map bottom edge in view',
+      xf[5] === -625 && bottom >= 0 && bottom <= 700,
+      `ty=${xf[5]} bottom=${bottom}`,
+    );
+  }
+  // Drag RIGHT hard: the map's LEFT edge lands at tx + ox = 675 ∈ [0, 900].
+  cvM.dispatchEvent(new dom.window.MouseEvent('pointerdown', { bubbles: true, cancelable: true, button: 1, clientX: 100, clientY: 100 }));
+  cvM.dispatchEvent(new dom.window.MouseEvent('pointermove', { bubbles: true, clientX: 20000, clientY: 100 }));
+  flushSync();
+  cvM.dispatchEvent(new dom.window.MouseEvent('pointerup', { bubbles: true, button: 1, clientX: 20000, clientY: 100 }));
+  {
+    const xf = lastXfM();
+    const left = xf[4];
+    check(
+      'a hard drag right stops at the cover bound with the map left edge in view',
+      xf[4] === 675 && left >= 0 && left <= 900,
+      `tx=${xf[4]} left=${left}`,
+    );
+  }
+}
 // The stage centres the radar: a square source's leftover space splits evenly
 // instead of pooling below it (read off the source the way section O reads the
 // separator rule — jsdom has no layout to observe it in).
@@ -793,8 +961,37 @@ check('the stage centres the radar vertically (align-items: center)', /align-ite
 card?.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
 await settle(2);
 check('Escape collapses the expanded editor card', !card?.classList.contains('editor-expanded'));
+// Back to CONTAIN: re-deliver the collapsed stage box through the observer
+// (the real app's resize does), and the radar must return to the contain fit —
+// image-sized backing store with the image drawn to fill it, no cover offsets
+// (the pre-expand draw, bit for bit).
+stageBox = { w: 300, h: 300 };
+fireRO();
+{
+  const css = cssBox();
+  check(
+    'collapsed, the radar returns to the contain fit (the stage box again)',
+    css.w === 300 && css.h === 300 && css.w === beforePx,
+    JSON.stringify(css),
+  );
+  check(
+    'collapsed, the backing store is the image again',
+    cvM.width === 1024 && cvM.height === 1024,
+    `${cvM.width}×${cvM.height}`,
+  );
+  const draw = fitDraws[fitDraws.length - 1];
+  check(
+    'collapsed, the image fills the backing store (the contain draw)',
+    !!draw && draw.join() === '0,0,1024,1024',
+    JSON.stringify(draw),
+  );
+}
 unmounted();
 globalThis.ResizeObserver = realRO;
+dom.window.HTMLCanvasElement.prototype.getContext = prevCtxM;
+// The cover section's drags left a pan record behind: drop it so no later
+// section ever seeds its view from it.
+viewstate.resetViewState();
 
 // --- N. the layer band filters the list and the radar --------------------------
 console.log('N. the layer band filters the zones list and the drawn radar');

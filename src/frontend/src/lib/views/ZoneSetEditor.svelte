@@ -272,6 +272,44 @@
     if (layer) return { toImage: layer.tf.toImage, toWorld: layer.tf.toWorld, scale: layer.tf.scale, width: layer.width, height: layer.height, file: layer.file };
     return { toImage: pack.transform.toImage, toWorld: pack.transform.toWorld, scale: pack.transform.scale, width: pack.transform.width, height: pack.transform.height, file: pack.meta.radar ? pack.meta.radar.file : null };
   });
+  // --- The fit on screen --------------------------------------------------------
+  // CONTAIN while the card is collapsed — the radar's own aspect, the largest
+  // size that fits the stage's box, centred (align-items: center on .zs-stage:
+  // a square source in a wide box leaves side bands) — exactly the pre-cover
+  // behaviour — and COVER while the card is expanded (the owner's ruling,
+  // 2026-12-12): the canvas takes the stage's full box and the map is drawn at
+  // s = max(stage / image), centred, so BOTH stage axes are used and the
+  // overflow is CROPPED instead of banded. Never a non-uniform scale: under
+  // cover the canvas BACKING STORE becomes the stage box, so the CSS box and
+  // the backing store stay 1:1 and toWorldPoint's client → px mapping holds.
+  // The crop stays reachable by the existing pan/zoom — clampPan's fit rect
+  // (radarview.js) carries the cover rect; the collapsed state passes none and
+  // the classic contain bound runs unchanged.
+  let coverBox = $derived.by(() => {
+    // Collapsed: no cover terms — the backing store stays the image and only
+    // the CSS box re-fits on a stage resize (no redraw).
+    if (!editorPanel.on) return null;
+    const { w, h } = stageSize;
+    if (!w || !h) return null; // not measured yet: contain until the observer lands
+    const bw = Math.floor(w);
+    const bh = Math.floor(h);
+    const s = Math.max(bw / view.width, bh / view.height);
+    return { bw, bh, s, ox: (bw - view.width * s) / 2, oy: (bh - view.height * s) / 2 };
+  });
+  // clampPan's fit argument: the drawn image rect at z 1 in backing px — null
+  // collapsed (the fit image IS the backing store), the cover rect expanded.
+  // The bound's derivation (why every cropped edge stays reachable) lives with
+  // clampPan in radarview.js.
+  const fitRect = () => (coverBox ? { w: coverBox.s * view.width, h: coverBox.s * view.height, ox: coverBox.ox, oy: coverBox.oy } : null);
+  // The radar fills its stage box: cover (full box) expanded, the contain fit
+  // (largest aspect-preserving size) collapsed.
+  let canvasStyle = $derived.by(() => {
+    const { w, h } = stageSize;
+    if (!w || !h) return '';
+    if (coverBox) return `width:${coverBox.bw}px;height:${coverBox.bh}px`;
+    const s = Math.min(w / view.width, h / view.height);
+    return `width:${Math.floor(view.width * s)}px;height:${Math.floor(view.height * s)}px`;
+  });
   // The composed transform: the pack's (world truth — makeTransform is never
   // re-derived) with this pane's pan/zoom on top. Every pointer → world read
   // goes through it (toWorldPoint below), so hit tests, vertex placement and
@@ -279,7 +317,22 @@
   // view at draw time through ctx.setTransform instead (see the draw effect),
   // because a CSS transform on the canvas would move getBoundingClientRect
   // and break the client → px mapping those reads depend on.
-  let tf = $derived(viewTf(view, pz));
+  let tf = $derived.by(() => {
+    const c = coverBox;
+    if (!c) return viewTf(view, pz);
+    // COVER folds the fit mapping (scale + centring offsets) in FRONT of the
+    // pack transform, so this composed affine is exactly the one the draw
+    // applies — setTransform(z…) over drawImage at (ox, oy, s·image): a pick
+    // lands on what is drawn at any zoom, with no special case on either side.
+    const base = {
+      toImage: (x, y) => {
+        const p = view.toImage(x, y);
+        return { x: p.x * c.s + c.ox, y: p.y * c.s + c.oy };
+      },
+      toWorld: (px, py) => view.toWorld((px - c.ox) / c.s, (py - c.oy) / c.s),
+    };
+    return viewTf(base, pz);
+  });
   let layerList = $derived(pack && pack.transform && pack.transform.layers ? pack.transform.layers : []);
   // The Z band of the layer on screen — the SAME clamped index `view` uses above, so
   // the radar image and the zone band always follow one layer. Null without a layer
@@ -317,16 +370,6 @@
       selected = -1;
       vIndex = -1;
     }
-  });
-  // The radar fills the stage at its own aspect: the largest size that fits the stage's box.
-  // Aspect-FIT and centred (align-items: center on .zs-stage): a square source in a wide box
-  // leaves side bands rather than cropping or distorting — whether it should cover-crop instead
-  // is the owner's open geometry question, deliberately not implemented here.
-  let canvasStyle = $derived.by(() => {
-    const { w, h } = stageSize;
-    if (!w || !h) return '';
-    const s = Math.min(w / view.width, h / view.height);
-    return `width:${Math.floor(view.width * s)}px;height:${Math.floor(view.height * s)}px`;
   });
   // The CURRENT map's radar state has settled: the pack read finished (packTried) and the
   // layer's image either decoded (radarImg) or will never exist for this view (!view.file —
@@ -1083,8 +1126,12 @@
       const dx = ((e.clientX - panning.x) * canvas.width) / rect.width;
       const dy = ((e.clientY - panning.y) * canvas.height) / rect.height;
       // clampPan after panView (radarview.js): the drag stops at the
-      // bound — the image can never be panned fully off-stage.
-      pz = clampPan(panView(pz, dx, dy), canvas.width, canvas.height);
+      // bound — the image can never be panned fully off-stage. The fit
+      // rect carries the COVER mapping under the expanded card (the
+      // drawn image at z 1 in backing px); collapsed it is null and the
+      // classic contain bound runs. The cover bound's derivation — why
+      // every cropped edge stays reachable — is documented with clampPan.
+      pz = clampPan(panView(pz, dx, dy), canvas.width, canvas.height, fitRect());
       panning = { x: e.clientX, y: e.clientY };
     }
     if (!dragging || readOnly) return;
@@ -1157,8 +1204,10 @@
       if (next.z === pz.z) return;
       e.preventDefault();
       // Defensive clamp after zoomAt (radarview.js): a zoom-out carried
-      // the anchor translation outward; the bound holds either way.
-      pz = clampPan(next, c.width, c.height);
+      // the anchor translation outward; the bound holds either way (the
+      // fit rect: the cover mapping under the expanded card, null
+      // collapsed — see the pan handler above).
+      pz = clampPan(next, c.width, c.height, fitRect());
     };
     c.addEventListener('wheel', onWheel, { passive: false });
     return () => c.removeEventListener('wheel', onWheel);
@@ -1186,32 +1235,47 @@
     // holds a coherent frame. Return BEFORE touching ctx — setting c.width alone
     // clears the backing store, which is the flash this gate exists for.
     if (!radarReady && paintedOnce) return;
-    c.width = v.width;
-    c.height = v.height;
+    // Cover under the expanded card: the backing store IS the stage box and the
+    // map is drawn into the fit rect below (scale + centring offsets). Collapsed:
+    // the backing store is the image and the fit rect is the whole of it — the
+    // contain model, draw-for-draw identical to the pre-cover code.
+    const fitC = coverBox;
+    c.width = fitC ? fitC.bw : v.width;
+    c.height = fitC ? fitC.bh : v.height;
     const ctx = c.getContext('2d');
     // Clear in identity, then draw the WHOLE frame under the pane's
     // pan/zoom: ctx.setTransform applies the view to the drawn
     // coordinates at draw time, never as a CSS transform on the canvas
     // (a CSS transform would move getBoundingClientRect and break
     // toWorldPoint's client → px mapping — and every hit test with it).
-    // The backing store stays view.width × view.height; world geometry
-    // (polygons, corner handles, labels) follows through the transform.
+    // The backing store is the stage box (cover) or view.width × view.height
+    // (contain); world geometry (polygons, corner handles, labels) follows
+    // through the transform, and the image sits in the SAME fit rect the
+    // composed tf folds in front of it — so a pick lands on what is drawn.
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, c.width, c.height);
     ctx.setTransform(zv.z, 0, 0, zv.z, zv.tx, zv.ty);
-    if (img) ctx.drawImage(img, 0, 0, c.width, c.height);
+    const fs = fitC ? fitC.s : 1;
+    const fx = fitC ? fitC.ox : 0;
+    const fy = fitC ? fitC.oy : 0;
+    const iw = fs * v.width;
+    const ih = fs * v.height;
+    if (img) ctx.drawImage(img, fx, fy, iw, ih);
     else {
       ctx.fillStyle = '#1b1f2a';
-      ctx.fillRect(0, 0, c.width, c.height);
+      ctx.fillRect(fx, fy, iw, ih);
       ctx.strokeStyle = 'rgba(120,130,150,0.18)';
-      for (let g = 0; g <= c.width; g += 64) {
+      // The grid IS this map's frame: lines at image-px multiples of 64,
+      // carried by the fit rect (contain: exactly the old backing-store grid).
+      for (let g = 0; g <= v.width; g += 64) {
+        const p = g * fs;
         ctx.beginPath();
-        ctx.moveTo(g, 0);
-        ctx.lineTo(g, c.height);
+        ctx.moveTo(fx + p, fy);
+        ctx.lineTo(fx + p, fy + ih);
         ctx.stroke();
         ctx.beginPath();
-        ctx.moveTo(0, g);
-        ctx.lineTo(c.width, g);
+        ctx.moveTo(fx, fy + p);
+        ctx.lineTo(fx + iw, fy + p);
         ctx.stroke();
       }
     }
