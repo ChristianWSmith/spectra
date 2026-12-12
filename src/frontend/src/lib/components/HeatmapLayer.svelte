@@ -76,6 +76,12 @@
     // handle is handed over on mount/replace and withdrawn (null) on
     // teardown (effect below), so the view never holds a dead element.
     onCanvas = () => {},
+    // The card's overlay content (HeatmapCard's legend): rendered INSIDE
+    // .heat-canvas-wrap beside the canvas, so it is anchored to the
+    // wrap's box — an HTML overlay the draw-time pan/zoom (ctx transform
+    // only) can never move. Absent = nothing rendered (the test harness
+    // passes its own stub).
+    children = undefined,
   } = $props();
 
   // The ONE drill affordance predicate (lib/heatkinds.js — generic: any
@@ -789,4 +795,5 @@
       style={`left:${drag.left}px;top:${drag.top}px;width:${drag.width}px;height:${drag.height}px`}
     ></div>
   {/if}
+  {@render children?.()}
 </div>
