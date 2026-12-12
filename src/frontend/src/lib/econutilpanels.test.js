@@ -160,7 +160,7 @@ test('the Economy overview cards read the stored team-keyed buy-class metrics by
   for (const name of ['avg_equip_gap', 'team_lost_equip', 'team_force_wins', 'team_pistol_won']) {
     assert.ok(!cards.includes(`'${name}'`), `cards no longer read ${name}`);
   }
-  for (const name of ['team_role_win_rate', 'team_role_rounds']) {
+  for (const name of ['team_role_win_rate', 'team_role_rounds', 'team_role_wins']) {
     assert.ok(cards.includes(`'${name}'`), `cards read ${name}`);
   }
 });

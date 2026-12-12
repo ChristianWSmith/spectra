@@ -31,13 +31,13 @@ import { buildHash } from './router.js';
 import { playerSideAt, playerTeamClass, sideClassOf, pickPlayer, resolveSide } from './teams.js';
 import * as S from './strings/index.js';
 import { progressive } from './progressive.js';
-import { barRow, bySide, econColumns, econValue, gearLoadout, gearLoadoutLines, isKnife, lossPips, verdictRanks, BUY_CLASSES } from './econ.js';
+import { barRow, bySide, econColumns, econValue, gearLoadout, gearLoadoutLines, isKnife, lossPips, BUY_CLASSES } from './econ.js';
 import { asTick, entryLoopAround, entryLoopSpan, isSteam, openProfile, replayHash } from './nav.js';
-import { moneyResetIndexes, pistolRounds, roundEndTick, roundIndexLabel, roundScoreAt, roundScoreLabel, roundStartTick, scoreThrough, separatorAfter, separatorFlags } from './rounds.js';
+import { moneyResetIndexes, roundEndTick, roundIndexLabel, roundScoreAt, roundScoreLabel, roundStartTick, scoreThrough, separatorAfter, separatorFlags } from './rounds.js';
 import { eraOf, flipIndexes, sideAtRound, sideInEra, startSideFor, teamKeyAt, winnerTeamKey } from './sideparity.js';
 import { synthTeamName, teamNames, teamClass, roundCutClasses, scoreline } from './teams.js';
 import { roundPlayRange } from './rounds.js';
-export { econColumns, econValue, gearLoadout, gearLoadoutLines, verdictRanks, entryLoopAround, entryLoopSpan, eraOf, flipIndexes, isKnife, isSteam, lossPips, moneyResetIndexes, roundEndTick, roundIndexLabel, roundScoreAt, roundScoreLabel, roundStartTick, scoreThrough, separatorAfter, separatorFlags, sideAtRound, sideInEra, startSideFor, synthTeamName, teamKeyAt, teamNames, teamClass, roundCutClasses, winnerTeamKey, scoreline };
+export { econColumns, econValue, gearLoadout, gearLoadoutLines, entryLoopAround, entryLoopSpan, eraOf, flipIndexes, isKnife, isSteam, lossPips, moneyResetIndexes, roundEndTick, roundIndexLabel, roundScoreAt, roundScoreLabel, roundStartTick, scoreThrough, separatorAfter, separatorFlags, sideAtRound, sideInEra, startSideFor, synthTeamName, teamKeyAt, teamNames, teamClass, roundCutClasses, winnerTeamKey, scoreline };
 // mapPath is the route of one map's page (#/map/:name), null for a name with
 // no valid map id — the map cell of a match row links through it.
 export { mapPath } from './maps.js';
@@ -186,20 +186,11 @@ export function applyLossBonuses(rows, flips) {
   }
   return rows;
 }
-// buildEconRows shapes the economy query's rows (see ECON_SQL in the
-// economy panels) and the round-side samples into the view's economy rows.
+// buildEconRows shapes the economy query's rows (see SQL_ECON) into the view's economy rows. The pistol
+// flag is the STORED round label (round_classifications.label = 'pistol', analytics.Classify: round 1 and the
+// first round after the first side switch, overtime never), and each side's round verdict is the STORED
+// round_side_classes.verdict; nothing is re-derived here.
 export function buildEconRows(ecoRows, sideRows) {
-  // The TRUE pistol rounds (rounds.pistolRounds — round 1 + the round the
-  // first side flip lands on, derived from the stored side samples; round 1
-  // only when the samples cannot say). Stamped per row as `pistolRound`, so
-  // every reader (EconCurve's strip buttons, tooltip chip and cell title)
-  // shares ONE derivation. The round's buy-class label (x[10]) still rides
-  // along as `label`, but no longer decides the flag: an OT round whose
-  // teams both bought pistols is not a pistol round.
-  const pistol = pistolRounds(
-    ecoRows.map((x) => Number(x[0])),
-    sideRows,
-  );
   // A missing economy number is null (rendered as a dash), never 0.
   const known = (v) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
   const rows = ecoRows.map((x) => ({
@@ -220,7 +211,9 @@ export function buildEconRows(ecoRows, sideRows) {
     classWhyCT: x[14] || '',
     classT: x[15] || '',
     classWhyT: x[16] || '',
-    pistolRound: pistol.has(Number(x[0])),
+    verdictCT: x[17] || '',
+    verdictT: x[18] || '',
+    pistolRound: x[10] === 'pistol',
     wonCT: x[1] === 'ct',
     wonT: x[1] === 't',
   }));
@@ -271,7 +264,8 @@ const SQL_ECON =
   'COALESCE(ct.spent, 0), COALESCE(t.spent, 0), ' +
   'COALESCE(ct.free_pistol_value, 0), COALESCE(t.free_pistol_value, 0), ' +
   "COALESCE(rc.label, ''), COALESCE(rc.explanation, ''), COALESCE(rc.rule_version, 0), " +
-  "COALESCE(rsct.class, ''), COALESCE(rsct.why, ''), COALESCE(rst.class, ''), COALESCE(rst.why, '') " +
+  "COALESCE(rsct.class, ''), COALESCE(rsct.why, ''), COALESCE(rst.class, ''), COALESCE(rst.why, ''), " +
+  "COALESCE(rsct.verdict, ''), COALESCE(rst.verdict, '') " +
   'FROM rounds r ' +
   "LEFT JOIN round_economy ct ON ct.match_id = r.match_id AND ct.round = r.number AND ct.side = 'ct' " +
   "LEFT JOIN round_economy t ON t.match_id = r.match_id AND t.round = r.number AND t.side = 't' " +

@@ -17,7 +17,7 @@
     { key: 'full', label: S.economy.cardFullBuyLabel, dim: 'full' },
   ];
   const BUY_METRICS = ['team_buy_class_win_rate', 'team_buy_class_rounds', 'team_buy_class_avg_equip'];
-  const ROLE_METRICS = ['team_role_win_rate', 'team_role_rounds'];
+  const ROLE_METRICS = ['team_role_win_rate', 'team_role_rounds', 'team_role_wins'];
   const READ_METRICS = [...BUY_METRICS, ...ROLE_METRICS];
 
   let { spectra, context, back = '', ...given } = $props();
@@ -73,13 +73,15 @@
   const percentText = (v) => fmtMetric(v, 'percent');
 
   // A rate card's bars: one row per team, its stored win rate in the role (team_role_win_rate, dim = role),
-  // scaled to the full bar. Its title counts the wins over the rounds in the role (team_role_rounds). A team
-  // with no stored rate in the role shows a dash and an empty bar; a read still in flight is pending.
+  // scaled to the full bar. Its title reads the stored wins in the role (team_role_wins) over the stored rounds
+  // in the role (team_role_rounds). A team with no stored rate in the role shows a dash and an empty bar; a read
+  // still in flight is pending.
   function rateBars(role) {
     const u = reads.team_role_win_rate;
     return ['ct', 't'].map((team) => {
       const v = teamVal('team_role_win_rate', team, role);
       const n = teamVal('team_role_rounds', team, role);
+      const w = teamVal('team_role_wins', team, role);
       const read =
         src.pending || u === undefined || u.state === 'processing'
           ? { state: 'pending', value: null, error: '' }
@@ -89,9 +91,9 @@
               ? { state: 'nodata', value: null, error: '' }
               : { state: 'value', value: v, error: '' };
       const title =
-        v == null || n == null || n <= 0
+        v == null || w == null || n == null || n <= 0
           ? ''
-          : S.fill(S.economy.cardVerdictOf, { won: fmtMetric(Math.round(v * n), 'int'), rounds: fmtMetric(n, 'int') });
+          : S.fill(S.economy.cardVerdictOf, { won: fmtMetric(w, 'int'), rounds: fmtMetric(n, 'int') });
       return { team, read, ...barRow(v), title };
     });
   }

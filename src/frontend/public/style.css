@@ -2421,12 +2421,6 @@ button.rcut.rcut-side-t {
 
 /* --- Round detail ---------------------------------------------------------- */
 
-.round-side {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
 /* RoundDetail's ribbon row: the strip sits BETWEEN the two icon-only
    round-transport buttons and the whole row centers in the view. The
    centering deliberately lives HERE, not on the shared .round-strip-wrap
