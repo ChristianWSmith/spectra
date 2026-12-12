@@ -535,7 +535,7 @@ both the heatmap radar and the zones radar pan and zoom this way.
 
 # Combat
 
-- **Openings**: the career opening rates in a table, and the opening rates match by match.
+- **Openings**: the career opening rates as cards, and the opening rates match by match.
 - **Trades**: the career trade figures, including the trade rate.
 - **Clutches**: one card per size, from 1v1 to 1v5, with the win rate and the number of situations. Below them, a list of the clutch situations with **won** and **lost** toggles.
 
