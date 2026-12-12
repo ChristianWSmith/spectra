@@ -269,8 +269,10 @@ func TestGoldenCombatProfileSurfaces(t *testing.T) {
 			t.Errorf("player %s: folded per-weapon headshots = %d, player_stats.headshots = %d",
 				p.Name, sum, headshotsBy[p.SteamID])
 		}
-		if sum > p.Kills {
-			t.Errorf("player %s: folded headshots %d > kills %d", p.Name, sum, p.Kills)
+		if p.Kills == nil {
+			t.Errorf("player %s: scoreboard kills missing", p.Name)
+		} else if sum > *p.Kills {
+			t.Errorf("player %s: folded headshots %d > kills %d", p.Name, sum, *p.Kills)
 		}
 	}
 	if anyWeaponHS == 0 {
