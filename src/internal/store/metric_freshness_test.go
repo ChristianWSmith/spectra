@@ -165,7 +165,10 @@ func TestBuiltinsDeriveTouchedAtOpen(t *testing.T) {
 	}
 	// The bot guard is the is_bot_key predicate (a function of steam_id), so the
 	// statement no longer reads the players table.
-	if !equalStrings(tr.Touched, []string{"match_trade_opps", "player_stats"}) {
+	// The trade kills are the trade_kill_tags rows (the analysis table the
+	// trade_kill_tags seed counts), so the set names it beside the opps and
+	// the roster reads.
+	if !equalStrings(tr.Touched, []string{"match_trade_opps", "player_stats", "trade_kill_tags"}) {
 		t.Fatalf("trade_rate touched = %v", tr.Touched)
 	}
 }

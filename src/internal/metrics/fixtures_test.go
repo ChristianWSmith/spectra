@@ -2923,7 +2923,9 @@ func TestSyntheticCorpusCounts(t *testing.T) {
 	for table, want := range map[string]int{
 		"matches": 3, "players": 24, "player_stats": 24, "rounds": 72,
 		"events": 1944, "player_round_stats": 576, "round_economy": 144,
-		"kill_tags": 216, "utility_events": 216,
+		// kill_tags holds the non-trade kill rows; the 72 trade rows moved to
+		// trade_kill_tags (analysis table, pinned below).
+		"kill_tags": 144, "trade_kill_tags": 72, "utility_events": 216,
 		"chat": 12,
 		// Subject-axis seed inputs: force class rows for matches 2-3
 		// only (match 1 belongs to join_test's classification rig).
