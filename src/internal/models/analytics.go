@@ -344,14 +344,14 @@ type CareerSummary struct {
 }
 
 // ProfileHistoryRow is one match-history entry for a player profile.
-// Assists, ADR and KASTPct are the STORED match-scope metric values
-// (design §3.5's D13 for ADR/KAST, the inferred-conversion W3a swap for
-// the K/D/A triple's A half — the same `match_assists`/`match_adr`/`match_kast` rows the
-// profile's trend reads, never the query-time SQL arithmetic or the raw
-// ps.assists select they replaced): nil means the match has no FRESH row
-// for that metric, and the profile renders the honest "—" in that cell
-// (never a fabricated 0, never a fallback-to-Go recomputation). Kills and
-// Deaths stay raw stored columns (Q2: a triple composes per half).
+// Kills, Deaths, Assists, ADR and KASTPct are the STORED match-scope metric
+// values (the same `match_kills`/`match_deaths`/`match_assists`/`match_adr`/
+// `match_kast` rows the profile's trend reads, never the query-time SQL
+// arithmetic or the raw ps.assists select they replaced; design §3.5's D13
+// for ADR/KAST, the inferred-conversion W3a swap for the K/D/A triple): nil
+// means the match has no FRESH row for that metric, and the profile renders
+// the honest "—" in that cell (never a fabricated 0, never a
+// fallback-to-Go recomputation).
 //
 // Side is the player's FINAL side (player_stats.side — the side the
 // end-of-demo roster shows, and the input WinFor needs: the final score
@@ -369,12 +369,12 @@ type ProfileHistoryRow struct {
 	ScoreT      int       `json:"scoreT"`
 	Side        string    `json:"side"`      // final side (drives Win)
 	StartSide   string    `json:"startSide"` // starting side ("" = unknown)
-	Kills       int       `json:"kills"`
-	Deaths      int       `json:"deaths"`
-	Assists     *float64  `json:"assists"` // stored `match_assists` metric row; nil = no fresh row
-	ADR         *float64  `json:"adr"`     // stored `match_adr` metric row; nil = no fresh row
-	KASTPct     *float64  `json:"kastPct"` // stored `match_kast` metric row (0..100); nil = no fresh row
-	KD          *float64  `json:"kd"`      // stored `match_kd` metric row (a rate); nil = no fresh row
+	Kills       *int      `json:"kills"`     // stored `match_kills` metric row; nil = no fresh row
+	Deaths      *int      `json:"deaths"`    // stored `match_deaths` metric row; nil = no fresh row
+	Assists     *float64  `json:"assists"`   // stored `match_assists` metric row; nil = no fresh row
+	ADR         *float64  `json:"adr"`       // stored `match_adr` metric row; nil = no fresh row
+	KASTPct     *float64  `json:"kastPct"`   // stored `match_kast` metric row (0..100); nil = no fresh row
+	KD          *float64  `json:"kd"`        // stored `match_kd` metric row (a rate); nil = no fresh row
 	// CTName/TName are the row's DISPLAY names for the match cell (the score
 	// line names TEAMS): the clan name the extract recorded, else
 	// `team_<captain>` resolved from team_captains (store.teamDisplayName:

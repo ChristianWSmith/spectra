@@ -211,8 +211,14 @@ func TestGetProfileDesignedHybrid(t *testing.T) {
 		if v != nil {
 			t.Errorf("history[%d] assists = %v, want null with no stored metric rows (nil → the profile's —)", i, v)
 		}
-		if _, raw := r["kills"]; !raw {
-			t.Errorf("history[%d] lost its raw K/D columns: %s", i, r)
+		for _, k := range []string{"kills", "deaths"} {
+			kv, ok := r[k]
+			if !ok {
+				t.Errorf("history[%d] carries no %q key (the metric-backed K/D half): %s", i, k, r)
+			}
+			if kv != nil {
+				t.Errorf("history[%d] %s = %v, want null with no stored metric rows (nil → the profile's —)", i, k, kv)
+			}
 		}
 	}
 	// The staying Go stats are still REAL values, not zeros: two
