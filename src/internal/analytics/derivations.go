@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/ChristianWSmith/spectra/internal/store"
 	"github.com/ChristianWSmith/spectra/internal/thresholds"
 )
 
@@ -218,4 +219,29 @@ func fingerprintOf(name string, cfg Config, zoneHash string, memo map[string]str
 	fp := hex.EncodeToString(h.Sum(nil))
 	memo[name] = fp
 	return fp, nil
+}
+
+// LiveFingerprints is the live per-derivation fingerprint map the store
+// publishes (store.PublishFingerprints, SetConfig): the fingerprints of the
+// rules in input, under the default tick rate (ConfigFrom with 0). The zone
+// set hash is not passed: ZoneLinks, the one derivation that reads it, is not
+// part of the stamp freshness check (store.stampExcludedDerivations).
+func LiveFingerprints(in store.AnalysisInput) (map[string]string, error) {
+	return Fingerprints(ConfigFrom(in.Config, in.Buy, 0), "")
+}
+
+// PublishLiveFingerprints publishes the stored rules' live fingerprints
+// (store.PublishFingerprints). The service calls it at startup, so an upgrade
+// that moved a derivation's Version bumps the metrics it reaches, and after a
+// write that moved the rule inputs outside SetConfig (an equipment price set).
+func PublishLiveFingerprints(st *store.Store) error {
+	in, err := st.GetAnalysisInput()
+	if err != nil {
+		return err
+	}
+	fps, err := LiveFingerprints(in)
+	if err != nil {
+		return err
+	}
+	return st.PublishFingerprints(fps)
 }

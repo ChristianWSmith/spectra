@@ -143,7 +143,7 @@ func TestPooledReferencesCountOnlyReadyMatches(t *testing.T) {
 	}
 	cfg.TradeWindowS = cfg.TradeWindowS + 1
 	cfg.RuleVersion = cfg.RuleVersion + 1
-	if _, _, err := st.SetConfig(cfg, loadouts); err != nil {
+	if _, _, err := setConfigFP(st, cfg, loadouts); err != nil {
 		t.Fatalf("SetConfig (rule edit): %v", err)
 	}
 	// The rule edit's analysis re-run re-stamps the READY match only; a match

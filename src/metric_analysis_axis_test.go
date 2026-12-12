@@ -81,7 +81,7 @@ func TestMatchMetricReadsBehindUntilItsAnalysisLands(t *testing.T) {
 	next := cur
 	next.TradeWindowS = cur.TradeWindowS + 1
 	next.RuleVersion = cur.RuleVersion + 1
-	if _, _, err := f.st.SetConfig(next, loadouts); err != nil {
+	if _, _, err := setConfigFP(f.st, next, loadouts); err != nil {
 		t.Fatalf("SetConfig: %v", err)
 	}
 	if got := live(); got != next.RuleVersion {

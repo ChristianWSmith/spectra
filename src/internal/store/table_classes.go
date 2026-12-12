@@ -79,6 +79,8 @@ var tableClasses = map[string]tableClass{
 		Reason: "the forced-opportunity provenance of match_trade_opps.opps (already folded in): not metric-readable, so it can never appear in a touched set"},
 	"match_derivation_stamps": {Kind: kindProvenance,
 		Reason: "the per-(match, derivation) fingerprint each analytics derivation wrote beside its rows: provenance, not metric-readable (no metric reads a stamp)"},
+	"analysis_fingerprints": {Kind: kindProvenance,
+		Reason: "the live fingerprint per analysis derivation under the current rules: provenance the stamp freshness reads, not metric-readable"},
 	"zone_scans": {Kind: kindProvenance, Producers: []string{"ZoneLinks"},
 		Reason: "the per-match fingerprint of the effective zone set behind event_zones' linkages: provenance, not metric-readable"},
 	"player_career": {Kind: kindAnalysis, Producers: []string{"CareerRebuild"},

@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 
+	"github.com/ChristianWSmith/spectra/internal/analytics"
 	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/mappack"
 	"github.com/ChristianWSmith/spectra/internal/store"
@@ -41,7 +42,13 @@ func applyExtraction(st *store.Store, b *extractBatch) (rulesChanged bool, err e
 		w.PricesSet = true
 		w.Prices = b.weapons.Prices
 	}
-	return st.ApplyExtraction(w)
+	rulesChanged, err = st.ApplyExtraction(w)
+	if err != nil || !rulesChanged {
+		return rulesChanged, err
+	}
+	// A moved price set moves the buy thresholds, so the live fingerprints
+	// move with it (the classify derivation reads them).
+	return true, analytics.PublishLiveFingerprints(st)
 }
 
 // weaponFacts converts the extracted weapon stats into the weapons table's rows.

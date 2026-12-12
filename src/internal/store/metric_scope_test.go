@@ -94,6 +94,16 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GetConfig: %v", err)
 		}
+		loadouts, err := s.GetLoadouts()
+		if err != nil {
+			t.Fatalf("GetLoadouts: %v", err)
+		}
+		// Seed the live fingerprints the rules imply before any metric is
+		// written: the first publish of an unpublished derivation counts as a
+		// change, which would bump every metric and blur the edit's precision.
+		if err := s.PublishFingerprints(testFingerprints(cfg, loadouts)); err != nil {
+			t.Fatalf("PublishFingerprints: %v", err)
+		}
 		f := fixture{s: s, live: cfg.RuleVersion}
 		f.matchID = seedReadyMatch(t, s, "scope-b")
 		f.trade = touchedMetric(t, s, "trade_kills_rate", "match", rawCountSQL("trade_kill_tags", "match"), []string{"trade_kill_tags", "players"})
@@ -136,7 +146,7 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 		next, nextLoad := cur, loadouts
 		change(&next, &nextLoad)
 		next.RuleVersion = cur.RuleVersion + 1
-		if _, _, err := f.s.SetConfig(next, nextLoad); err != nil {
+		if _, _, err := f.s.setConfigT(next, nextLoad); err != nil {
 			t.Fatalf("SetConfig: %v", err)
 		}
 		if err := f.s.SetMatchRuleVersion(f.matchID, next.RuleVersion); err != nil {

@@ -44,7 +44,7 @@ func bumpRules(t *testing.T, f *depsFixture) int {
 	next := cur
 	next.TradeWindowS = cur.TradeWindowS + 1
 	next.RuleVersion = cur.RuleVersion + 1
-	if _, _, err := f.st.SetConfig(next, loadouts); err != nil {
+	if _, _, err := setConfigFP(f.st, next, loadouts); err != nil {
 		t.Fatalf("SetConfig: %v", err)
 	}
 	return next.RuleVersion

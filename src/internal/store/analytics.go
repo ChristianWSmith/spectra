@@ -159,7 +159,7 @@ func (s *Store) GetConfig() (models.AnalysisConfig, error) {
 // reached (round_classifications + round_side_classes), because the derived
 // team thresholds are what the classification stores. The derived dollar
 // values themselves are never written (models/buyloadouts.go).
-func (s *Store) SetConfig(c models.AnalysisConfig, loadouts models.BuyLoadouts) (models.AnalysisConfig, models.BuyLoadouts, error) {
+func (s *Store) SetConfig(c models.AnalysisConfig, loadouts models.BuyLoadouts, fps map[string]string) (models.AnalysisConfig, models.BuyLoadouts, error) {
 	old, err := s.GetConfig()
 	if err != nil {
 		return models.AnalysisConfig{}, models.BuyLoadouts{}, err
@@ -183,7 +183,6 @@ func (s *Store) SetConfig(c models.AnalysisConfig, loadouts models.BuyLoadouts) 
 		return models.AnalysisConfig{}, models.BuyLoadouts{},
 			errors.New("the analysis rules changed without a rule-version bump")
 	}
-	tables := affectedRuleTables(old, c, oldLoadouts, loadouts)
 	tx, err := s.db.Begin()
 	if err != nil {
 		return models.AnalysisConfig{}, models.BuyLoadouts{}, fmt.Errorf("couldn't save the analysis rules: %w", err)
@@ -205,19 +204,21 @@ func (s *Store) SetConfig(c models.AnalysisConfig, loadouts models.BuyLoadouts) 
 	if err := s.insertLoadouts(tx, loadouts); err != nil {
 		return models.AnalysisConfig{}, models.BuyLoadouts{}, fmt.Errorf("couldn't save the buy loadouts: %w", err)
 	}
-	if len(tables) > 0 {
-		if err := bumpRuleAffectedMetrics(tx, tables); err != nil {
-			return models.AnalysisConfig{}, models.BuyLoadouts{}, err
+	// The live fingerprints move with the rules in this same transaction: a
+	// changed derivation bumps every metric touching its tables (by
+	// derivation, publishFingerprintsTx). The rule_version restamp below is
+	// a write only; nothing consults it for freshness any more (PR3 removes it).
+	if err := publishFingerprintsTx(tx, fps); err != nil {
+		return models.AnalysisConfig{}, models.BuyLoadouts{}, err
+	}
+	if valuesChanged && c.RuleVersion != old.RuleVersion {
+		if _, err := tx.Exec(`UPDATE metric_values SET rule_version = ? WHERE rule_version = ?`,
+			c.RuleVersion, old.RuleVersion); err != nil {
+			return models.AnalysisConfig{}, models.BuyLoadouts{}, fmt.Errorf("couldn't save the analysis rules: %w", err)
 		}
-		if c.RuleVersion != old.RuleVersion {
-			if _, err := tx.Exec(`UPDATE metric_values SET rule_version = ? WHERE rule_version = ?`,
-				c.RuleVersion, old.RuleVersion); err != nil {
-				return models.AnalysisConfig{}, models.BuyLoadouts{}, fmt.Errorf("couldn't save the analysis rules: %w", err)
-			}
-			if _, err := tx.Exec(`UPDATE metric_runs SET rule_version = ? WHERE rule_version = ?`,
-				c.RuleVersion, old.RuleVersion); err != nil {
-				return models.AnalysisConfig{}, models.BuyLoadouts{}, fmt.Errorf("couldn't save the analysis rules: %w", err)
-			}
+		if _, err := tx.Exec(`UPDATE metric_runs SET rule_version = ? WHERE rule_version = ?`,
+			c.RuleVersion, old.RuleVersion); err != nil {
+			return models.AnalysisConfig{}, models.BuyLoadouts{}, fmt.Errorf("couldn't save the analysis rules: %w", err)
 		}
 	}
 	if err := tx.Commit(); err != nil {

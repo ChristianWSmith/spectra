@@ -166,6 +166,11 @@ func main() {
 	// backfill imports the zones of packs on disk that have no extracted zone set yet, once per
 	// start: an install whose packs predate the zone tables needs no re-extraction.
 	backfillLegacyFiles(st, data.MapsDir())
+	// The live analysis fingerprints under the stored rules: an upgrade that
+	// moved a derivation's Version bumps the metrics it reaches (store.PublishFingerprints).
+	if err := analytics.PublishLiveFingerprints(st); err != nil {
+		log.Fatal(err)
+	}
 	// The metric value read gate: a read computes what it asks for that is
 	// missing or behind (metrics.InstallReadGate, LAZY-METRICS-PLAN.md phase 1).
 	readGate := metrics.InstallReadGate(st)

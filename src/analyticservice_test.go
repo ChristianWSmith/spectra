@@ -1048,7 +1048,7 @@ func TestRecomputeAllResolvesBehindSet(t *testing.T) {
 		}
 		cfg.RuleVersion = to
 		// Values unchanged: a generation move (the guard allows it).
-		if _, _, err := st.SetConfig(cfg, models.DefaultBuyLoadouts()); err != nil {
+		if _, _, err := setConfigFP(st, cfg, models.DefaultBuyLoadouts()); err != nil {
 			t.Fatalf("SetConfig (rules bump to %d): %v", to, err)
 		}
 	}

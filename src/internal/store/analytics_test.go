@@ -87,7 +87,7 @@ func TestConfigSeedAndSet(t *testing.T) {
 	// Round-trip the new field with the rest of the config. The values
 	// change from the defaults, so the version must move with them (the
 	// SetConfig guard: a value change arrives bumped).
-	saved, loadouts, err := s.SetConfig(models.AnalysisConfig{
+	saved, loadouts, err := s.setConfigT(models.AnalysisConfig{
 		TradeWindowS: 3.5, TradeOppDistance: 350, RuleVersion: 8,
 	}, models.DefaultBuyLoadouts())
 	if err != nil {
@@ -124,7 +124,7 @@ func TestSetConfigRefusesAValueChangedWithoutVersionBump(t *testing.T) {
 	// Values changed, version standing → refused, nothing stored.
 	next := base
 	next.TradeWindowS = base.TradeWindowS + 1
-	if _, _, err := s.SetConfig(next, models.DefaultBuyLoadouts()); err == nil {
+	if _, _, err := s.setConfigT(next, models.DefaultBuyLoadouts()); err == nil {
 		t.Fatal("a value change at the standing rule version was accepted, want a refusal")
 	}
 	if got, err := s.GetConfig(); err != nil || got != base {
@@ -134,7 +134,7 @@ func TestSetConfigRefusesAValueChangedWithoutVersionBump(t *testing.T) {
 	// Values changed, version decreased → refused the same way (the
 	// decrease would strand every stamped match above the live version).
 	next.RuleVersion = base.RuleVersion - 1
-	if _, _, err := s.SetConfig(next, models.DefaultBuyLoadouts()); err == nil {
+	if _, _, err := s.setConfigT(next, models.DefaultBuyLoadouts()); err == nil {
 		t.Fatal("a value change with a decreased rule version was accepted, want a refusal")
 	}
 
@@ -143,22 +143,22 @@ func TestSetConfigRefusesAValueChangedWithoutVersionBump(t *testing.T) {
 	bumped.RuleVersion = base.RuleVersion + 1
 	load := models.DefaultBuyLoadouts()
 	load.Force.T = append(load.Force.T, models.LoadoutItem{ID: "AWP", Qty: 1})
-	if _, _, err := s.SetConfig(bumped, load); err != nil {
+	if _, _, err := s.setConfigT(bumped, load); err != nil {
 		t.Fatalf("a bumped loadout edit: %v", err)
 	}
-	if _, _, err := s.SetConfig(bumped, models.DefaultBuyLoadouts()); err == nil {
+	if _, _, err := s.setConfigT(bumped, models.DefaultBuyLoadouts()); err == nil {
 		t.Fatal("a loadout change at the standing rule version was accepted, want a refusal")
 	}
 
 	// Identical values at the standing version are the normal no-op path
 	// (the service returns before SetConfig, but the store must not refuse
 	// it either), and a version bump with no value change stays legal.
-	if _, _, err := s.SetConfig(bumped, load); err != nil {
+	if _, _, err := s.setConfigT(bumped, load); err != nil {
 		t.Fatalf("an identical-values save: %v", err)
 	}
 	onlyBump := bumped
 	onlyBump.RuleVersion = bumped.RuleVersion + 1
-	if _, _, err := s.SetConfig(onlyBump, load); err != nil {
+	if _, _, err := s.setConfigT(onlyBump, load); err != nil {
 		t.Fatalf("a version-only move: %v", err)
 	}
 }

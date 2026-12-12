@@ -81,7 +81,7 @@ func TestBehindFacet(t *testing.T) {
 
 	// Live rules at v3: current is AT the version, older is behind it,
 	// never (stamp 0) is behind it.
-	if _, _, err := s.SetConfig(models.AnalysisConfig{
+	if _, _, err := s.setConfigT(models.AnalysisConfig{
 		TradeWindowS: 5, TradeOppDistance: 1000, RuleVersion: 3,
 	}, models.DefaultBuyLoadouts()); err != nil {
 		t.Fatalf("SetConfig: %v", err)
