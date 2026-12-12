@@ -556,8 +556,13 @@ console.log("A. the panels mount with the active set's labels and read nothing u
   // come from the user's Generate, never from a mount effect.
   check('no zone-value read fires on mount (the figures wait for Generate)',
     globalThis.__valueReads.length === 0, JSON.stringify(globalThis.__valueReads));
-  check('no stored-metric read fires either (the data layer is the zone read)',
-    globalThis.__metricReads.length === 0, JSON.stringify(globalThis.__metricReads));
+  // MatchZones reads the stored match_round_score once on mount: the round pickers' scorelines
+  // are a stored metric by design (the running score per round, not a zone figure). That is the
+  // ONLY stored-metric read allowed; every other metric read (and any zone figure) still fails here.
+  check('no stored-metric read fires except the match_round_score scorelines (the data layer is the zone read)',
+    globalThis.__metricReads.every((names) => names.length === 1 && names[0] === 'match_round_score') &&
+      globalThis.__metricReads.length <= 1,
+    JSON.stringify(globalThis.__metricReads));
   check('Generate is offered before any figures on the two mapped panels',
     text(generateBtn('.match-zones')) === 'Generate' && text(generateBtn('.map-zones')) === 'Generate',
     `${text(generateBtn('.match-zones'))} / ${text(generateBtn('.map-zones'))}`);

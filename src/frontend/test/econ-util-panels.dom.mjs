@@ -148,12 +148,13 @@ const ROSTER = [
 // The clan name exists for CT only: T is named by its lowest SteamID player.
 const TEAMS = [['ct', 'Alpha Squad'], ['t', '']];
 
-// Rounds: number, winner, start tick, end tick (64 ticks a second).
+// Rounds: number, winner, start tick, end tick, winner_team (64 ticks a second). No side switch, so
+// the team that won a round finished on the side that won it: winner_team equals winner.
 const ROUNDS = [
-  [1, 'ct', 1000, 1900],
-  [2, 't', 2000, 2900],
-  [3, 'ct', 3000, 3900],
-  [4, 't', 4000, 4900],
+  [1, 'ct', 1000, 1900, 'ct'],
+  [2, 't', 2000, 2900, 't'],
+  [3, 'ct', 3000, 3900, 'ct'],
+  [4, 't', 4000, 4900, 't'],
 ];
 
 // The economy rows the economy query returns (17 columns, see builtins/econ/Economy.svelte
@@ -255,8 +256,10 @@ function answer(sql) {
   if (matchId !== MATCH) return { columns: ['x'], rows: [] };
   if (/round_economy/.test(sql)) return { columns: ['c'], rows: ECON.map((r) => [...r]) };
   if (/score_ct, score_t, side_switches FROM matches/.test(sql)) return { columns: ['a', 'b', 'c'], rows: [[2, 1, 0]] };
+  // The economy's match read (SQL_MATCH): the side switches and the stored match winner (ct won 2-1).
+  if (/side_switches, winner_team FROM matches/.test(sql)) return { columns: ['a', 'b'], rows: [[0, 'ct']] };
   if (/tick_rate, side_switches FROM matches/.test(sql)) return { columns: ['a', 'b'], rows: [[64, 0]] };
-  if (/number, winner, start_tick, end_tick FROM rounds/.test(sql)) return { columns: ['a'], rows: ROUNDS.map((r) => [...r]) };
+  if (/number, winner, start_tick, end_tick, winner_team FROM rounds/.test(sql)) return { columns: ['a'], rows: ROUNDS.map((r) => [...r]) };
   if (/^SELECT round, steam_id, side FROM round_player_sides/.test(sql)) return { columns: ['a'], rows: [] };
   if (/FROM utility_events/.test(sql)) return { columns: ['a'], rows: UTIL.map((r) => [...r]) };
   if (/FROM teams/.test(sql)) return { columns: ['side', 'name'], rows: TEAMS.map((r) => [...r]) };

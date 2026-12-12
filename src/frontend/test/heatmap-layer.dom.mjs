@@ -397,9 +397,10 @@ const ctrlSrc = readFileSync('src/lib/components/HeatControls.svelte', 'utf8');
 const panelSrc = readFileSync('src/lib/builtins/match/HeatmapsPanel.svelte', 'utf8');
 // The shared heatmap logic (pad, arrival filter, kd polarity, default gen) lives in heatmapshared.js.
 const sharedSrc = readFileSync('src/lib/heatmapshared.js', 'utf8');
-const scoreLabelCalls = (ctrlSrc.match(/roundScoreLabel\(rounds, r\.number, sideSwitches\)/g) || []).length;
+// The score is the stored match_round_score (HeatControls' roundScores prop, read through roundScoreAt).
+const scoreLabelCalls = (ctrlSrc.match(/roundScoreLabel\(r\.number, roundScoreAt\(roundScores, r\.number\)\)/g) || []).length;
 check(
-  'both round-range options render roundScoreLabel(rounds, r.number, sideSwitches)',
+  'both round-range options render roundScoreLabel(r.number, roundScoreAt(roundScores, r.number))',
   scoreLabelCalls === 2,
   String(scoreLabelCalls),
 );
