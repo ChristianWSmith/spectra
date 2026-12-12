@@ -27,7 +27,7 @@ func TestTableListsDeriveTheirOldContents(t *testing.T) {
 		{"analysisTables", analysisTables, []string{
 			"kill_credit", "kill_tags", "match_trade_opps", "player_round_stats",
 			"player_stats", "round_classifications", "round_side_classes", "utility_events",
-			"event_zones",
+			"event_zones", "trade_kill_tags",
 		}},
 		{"zoneSetTouchedTables", zoneSetTouchedTables, []string{
 			"event_zones", "zone_sets", "zone_set_zones", "zone_set_overrides",
@@ -39,9 +39,9 @@ func TestTableListsDeriveTheirOldContents(t *testing.T) {
 		}},
 		{"priceRuleTables", priceRuleTables, []string{"round_classifications", "round_side_classes"}},
 		{"ruleFieldTables(trade window)", ruleFieldTables(ruleTradeWindow),
-			[]string{"kill_tags", "player_stats", "match_trade_opps", "player_round_stats"}},
+			[]string{"kill_tags", "player_stats", "match_trade_opps", "player_round_stats", "trade_kill_tags"}},
 		{"ruleFieldTables(trade distance)", ruleFieldTables(ruleTradeDistance),
-			[]string{"kill_tags", "player_stats", "match_trade_opps"}},
+			[]string{"player_stats", "match_trade_opps", "trade_kill_tags"}},
 		{"ruleFieldTables(loadouts)", ruleFieldTables(ruleLoadouts),
 			[]string{"round_classifications", "round_side_classes"}},
 	}
@@ -107,6 +107,7 @@ var wantMetricReadable = map[string]bool{
 	"grenade_links":             true,
 	"chat":                      true,
 	"match_trade_opps":          true,
+	"trade_kill_tags":           true,
 	"round_classifications":     true,
 	"round_side_classes":        true,
 	"round_player_sides":        true,

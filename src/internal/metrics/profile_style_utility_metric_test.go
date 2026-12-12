@@ -158,7 +158,7 @@ func seedStyleTwoMatches(t *testing.T) (*store.Store, *ReadGate) {
 	exec(`UPDATE player_stats SET trade_kills = 1 WHERE match_id = 2 AND steam_id = ?`, styleP)
 	// The window half of the share cell reads DISTINCT trade tags now, so the
 	// match-2 trade credit needs its tag row too (one credit, one kill).
-	exec(`INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam) VALUES (2, 0, 110, 1, 'trade', ?, ?)`, styleP, styleR)
+	exec(`INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam) VALUES (2, 0, 110, 1, ?, ?)`, styleP, styleR)
 	// Q's kill of R, assisted by P, in both matches: the assist share is NULL
 	// when the team has no counted assist, so each set needs one.
 	exec(`INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, assister, assisted_flash) VALUES (2, 11, 111, 1, 'kill', ?, ?, 'AK-47', ?, 0)`, styleQ, styleR, styleP)

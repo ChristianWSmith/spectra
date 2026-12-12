@@ -43,7 +43,12 @@ var tableClasses = map[string]tableClass{
 	// bump maps (RuleFields). Producers are the Compute derivations that
 	// write them (see analytics compute.go).
 	"kill_tags": {Kind: kindAnalysis, Readable: true, RuleAxis: true,
-		RuleFields: []string{ruleTradeWindow, ruleTradeDistance}, Producers: []string{"KillTags", "TradeOpps"}},
+		RuleFields: []string{ruleTradeWindow}, Producers: []string{"KillTags"}},
+	// The trade kill rows (tradeOppCounts): one row per credited trade, the
+	// teammate's kill of the killer. A table of its own so kill_tags has ONE
+	// producer; GetKillTags reads it as kind 'trade'.
+	"trade_kill_tags": {Kind: kindAnalysis, Readable: true, RuleAxis: true,
+		RuleFields: []string{ruleTradeWindow, ruleTradeDistance}, Producers: []string{"TradeOpps"}},
 	// The one stored kill / team-kill / death / assist credit rule (one row per
 	// live kill event; analytics.KillCredit). Rule-versioned analysis output.
 	"kill_credit": {Kind: kindAnalysis, Readable: true, RuleAxis: true, Producers: []string{"KillCredit"}},

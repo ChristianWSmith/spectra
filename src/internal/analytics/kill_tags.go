@@ -40,9 +40,9 @@ const (
 // tradeOppCounts (tradeopps.go), the ONE definition of a trade kill: a death
 // is traded when a living human teammate of the victim, within
 // cfg.TradeOppDistance, killed the killer within cfg.TradeWindowS. Each
-// credited opportunity yields one trade row on the teammate's kill, and
-// player_stats.trade_kills counts those same rows. Compute appends them and
-// calls sortKillTags.
+// credited opportunity yields one trade row on the teammate's kill, written
+// to trade_kill_tags (NOT here: kill_tags keeps only the rows KillTags
+// detects). The trade rows are read back beside these through GetKillTags.
 // One kill can yield multiple rows (kinds are independent detections: the
 // first kill can also be untraded or traded per victim). Kills of a discarded round
 // never reach this pass (the extractor does not store knife/warmup round

@@ -183,7 +183,7 @@ func seedStyleFixture(t *testing.T, path string) {
 	// the fixture the share seeds are pinned against: the fixed numerator
 	// counts DISTINCT identities, so P reads 1/1, never 2/1.
 	tradeTag := func(seq, tick int, a, b string) {
-		exec(`INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam) VALUES (1, ?, ?, 1, 'trade', ?, ?)`,
+		exec(`INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam) VALUES (1, ?, ?, 1, ?, ?)`,
 			seq, tick, a, b)
 	}
 	tradeTag(0, 1050, styleP, styleS) // P's one kill, credited twice (two deaths answered)

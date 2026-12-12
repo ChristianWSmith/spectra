@@ -105,9 +105,9 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 		// traded and kast are folded from the trade window (analytics.rounds.go),
 		// so a window edit reaches this table too.
 		f.rounds = touchedMetric(t, s, "kast_rate", "match", rawCountSQL("player_round_stats", "match"), []string{"player_round_stats", "players"})
-		// the trade kill tags are appended from tradeOppCounts (kill_tags.go),
-		// so both trade inputs — window and radius — reach them.
-		f.tags = touchedMetric(t, s, "trade_tag_count", "match", rawCountSQL("kill_tags", "match"), []string{"kill_tags"})
+		// the trade kill rows are written by tradeOppCounts (tradeopps.go) into
+		// trade_kill_tags, so both trade inputs — window and radius — reach them.
+		f.tags = touchedMetric(t, s, "trade_tag_count", "match", rawCountSQL("trade_kill_tags", "match"), []string{"trade_kill_tags"})
 		for _, m := range []models.MetricRow{f.trade, f.tradeDep, f.eco, f.facts, f.distOne, f.rounds, f.tags} {
 			insertFreshMatchRow(t, s, m, f.matchID, f.live)
 		}
@@ -301,13 +301,13 @@ func TestAffectedRuleTablesBranchSets(t *testing.T) {
 			name: "trade window",
 			got: affectedRuleTables(base, windowed,
 				models.DefaultBuyLoadouts(), models.DefaultBuyLoadouts()),
-			want: []string{"kill_tags", "player_stats", "match_trade_opps", "player_round_stats"},
+			want: []string{"kill_tags", "player_stats", "match_trade_opps", "player_round_stats", "trade_kill_tags"},
 		},
 		{
 			name: "trade-opportunity distance",
 			got: affectedRuleTables(base, distance,
 				models.DefaultBuyLoadouts(), models.DefaultBuyLoadouts()),
-			want: []string{"kill_tags", "player_stats", "match_trade_opps"},
+			want: []string{"player_stats", "match_trade_opps", "trade_kill_tags"},
 		},
 		{
 			name: "buy loadouts",
@@ -348,7 +348,7 @@ func TestAffectedRuleTablesBranchSets(t *testing.T) {
 // its Reason. Every entry must exist in the schema.
 var analysisComputeWrites = []string{
 	"round_classifications", "round_side_classes", "player_round_stats",
-	"kill_tags", "kill_credit", "player_stats", "match_trade_opps", "match_trade_forced_opps",
+	"kill_tags", "trade_kill_tags", "kill_credit", "player_stats", "match_trade_opps", "match_trade_forced_opps",
 	"utility_events", "utility_flash_blinds", "grenade_links", "event_zones", "zone_scans",
 	"player_career", "matches",
 }

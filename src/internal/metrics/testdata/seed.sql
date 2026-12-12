@@ -74,7 +74,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (1, 25, 3200, 1, 'blind', '76561198000000002', '76561198000000006', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (1, 26, 3201, 1, 'blind', '76561198000000003', '76561198000000007', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 0, 3005, 1, 'opening', '76561198000000001', '76561198000000005', 101, 'ct');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 1, 3005, 1, 'trade', '76561198000000005', '76561198000000001', 101, 't');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (1, 1, 3005, 1, '76561198000000005', '76561198000000001', 101, 't');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 2, 3005, 1, 'untraded', '76561198000000001', '76561198000000005', 101, 'ct');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 0, 3300, 1, '76561198000000002', 'Bob', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 1, 3350, 1, '76561198000000003', 'Carol', 'flash', 0, 600, 'a');
@@ -110,7 +110,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (1, 52, 6200, 2, 'blind', '76561198000000003', '76561198000000007', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (1, 53, 6201, 2, 'blind', '76561198000000004', '76561198000000008', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 3, 6005, 2, 'opening', '76561198000000006', '76561198000000002', 102, 't');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 4, 6005, 2, 'trade', '76561198000000002', '76561198000000006', 102, 'ct');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (1, 4, 6005, 2, '76561198000000002', '76561198000000006', 102, 'ct');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 5, 6005, 2, 'untraded', '76561198000000006', '76561198000000002', 102, 't');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 3, 6300, 2, '76561198000000003', 'Carol', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 4, 6350, 2, '76561198000000004', 'Dave', 'flash', 0, 600, 'a');
@@ -146,7 +146,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (1, 79, 9200, 3, 'blind', '76561198000000004', '76561198000000008', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (1, 80, 9201, 3, 'blind', '76561198000000005', '76561198000000001', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 6, 9005, 3, 'opening', '76561198000000003', '76561198000000007', 103, 'ct');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 7, 9005, 3, 'trade', '76561198000000007', '76561198000000003', 103, 't');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (1, 7, 9005, 3, '76561198000000007', '76561198000000003', 103, 't');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 8, 9005, 3, 'untraded', '76561198000000003', '76561198000000007', 103, 'ct');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 6, 9300, 3, '76561198000000004', 'Dave', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 7, 9350, 3, '76561198000000005', 'Eve', 'flash', 0, 600, 'a');
@@ -182,7 +182,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (1, 106, 12200, 4, 'blind', '76561198000000005', '76561198000000001', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (1, 107, 12201, 4, 'blind', '76561198000000006', '76561198000000002', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 9, 12005, 4, 'opening', '76561198000000008', '76561198000000004', 104, 't');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 10, 12005, 4, 'trade', '76561198000000004', '76561198000000008', 104, 'ct');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (1, 10, 12005, 4, '76561198000000004', '76561198000000008', 104, 'ct');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 11, 12005, 4, 'untraded', '76561198000000008', '76561198000000004', 104, 't');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 9, 12300, 4, '76561198000000005', 'Eve', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 10, 12350, 4, '76561198000000006', 'Frank', 'flash', 0, 600, 'a');
@@ -218,7 +218,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (1, 133, 15200, 5, 'blind', '76561198000000006', '76561198000000002', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (1, 134, 15201, 5, 'blind', '76561198000000007', '76561198000000003', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 12, 15005, 5, 'opening', '76561198000000001', '76561198000000005', 105, 'ct');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 13, 15005, 5, 'trade', '76561198000000005', '76561198000000001', 105, 't');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (1, 13, 15005, 5, '76561198000000005', '76561198000000001', 105, 't');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 14, 15005, 5, 'untraded', '76561198000000001', '76561198000000005', 105, 'ct');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 12, 15300, 5, '76561198000000006', 'Frank', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 13, 15350, 5, '76561198000000007', 'Grace', 'flash', 0, 600, 'a');
@@ -254,7 +254,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (1, 160, 18200, 6, 'blind', '76561198000000007', '76561198000000003', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (1, 161, 18201, 6, 'blind', '76561198000000008', '76561198000000004', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 15, 18005, 6, 'opening', '76561198000000006', '76561198000000002', 106, 't');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 16, 18005, 6, 'trade', '76561198000000002', '76561198000000006', 106, 'ct');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (1, 16, 18005, 6, '76561198000000002', '76561198000000006', 106, 'ct');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 17, 18005, 6, 'untraded', '76561198000000006', '76561198000000002', 106, 't');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 15, 18300, 6, '76561198000000007', 'Grace', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 16, 18350, 6, '76561198000000008', 'Heidi', 'flash', 0, 600, 'a');
@@ -290,7 +290,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (1, 187, 21200, 7, 'blind', '76561198000000008', '76561198000000004', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (1, 188, 21201, 7, 'blind', '76561198000000001', '76561198000000005', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 18, 21005, 7, 'opening', '76561198000000003', '76561198000000007', 107, 'ct');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 19, 21005, 7, 'trade', '76561198000000007', '76561198000000003', 107, 't');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (1, 19, 21005, 7, '76561198000000007', '76561198000000003', 107, 't');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 20, 21005, 7, 'untraded', '76561198000000003', '76561198000000007', 107, 'ct');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 18, 21300, 7, '76561198000000008', 'Heidi', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 19, 21350, 7, '76561198000000001', 'Alice', 'flash', 0, 600, 'a');
@@ -326,7 +326,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (1, 214, 24200, 8, 'blind', '76561198000000001', '76561198000000005', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (1, 215, 24201, 8, 'blind', '76561198000000002', '76561198000000006', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 21, 24005, 8, 'opening', '76561198000000008', '76561198000000004', 108, 't');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 22, 24005, 8, 'trade', '76561198000000004', '76561198000000008', 108, 'ct');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (1, 22, 24005, 8, '76561198000000004', '76561198000000008', 108, 'ct');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 23, 24005, 8, 'untraded', '76561198000000008', '76561198000000004', 108, 't');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 21, 24300, 8, '76561198000000001', 'Alice', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 22, 24350, 8, '76561198000000002', 'Bob', 'flash', 0, 600, 'a');
@@ -362,7 +362,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (1, 241, 27200, 9, 'blind', '76561198000000002', '76561198000000006', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (1, 242, 27201, 9, 'blind', '76561198000000003', '76561198000000007', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 24, 27005, 9, 'opening', '76561198000000001', '76561198000000005', 109, 'ct');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 25, 27005, 9, 'trade', '76561198000000005', '76561198000000001', 109, 't');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (1, 25, 27005, 9, '76561198000000005', '76561198000000001', 109, 't');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 26, 27005, 9, 'untraded', '76561198000000001', '76561198000000005', 109, 'ct');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 24, 27300, 9, '76561198000000002', 'Bob', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 25, 27350, 9, '76561198000000003', 'Carol', 'flash', 0, 600, 'a');
@@ -398,7 +398,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (1, 268, 30200, 10, 'blind', '76561198000000003', '76561198000000007', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (1, 269, 30201, 10, 'blind', '76561198000000004', '76561198000000008', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 27, 30005, 10, 'opening', '76561198000000006', '76561198000000002', 110, 't');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 28, 30005, 10, 'trade', '76561198000000002', '76561198000000006', 110, 'ct');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (1, 28, 30005, 10, '76561198000000002', '76561198000000006', 110, 'ct');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 29, 30005, 10, 'untraded', '76561198000000006', '76561198000000002', 110, 't');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 27, 30300, 10, '76561198000000003', 'Carol', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 28, 30350, 10, '76561198000000004', 'Dave', 'flash', 0, 600, 'a');
@@ -434,7 +434,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (1, 295, 33200, 11, 'blind', '76561198000000004', '76561198000000008', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (1, 296, 33201, 11, 'blind', '76561198000000005', '76561198000000001', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 30, 33005, 11, 'opening', '76561198000000003', '76561198000000007', 111, 'ct');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 31, 33005, 11, 'trade', '76561198000000007', '76561198000000003', 111, 't');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (1, 31, 33005, 11, '76561198000000007', '76561198000000003', 111, 't');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 32, 33005, 11, 'untraded', '76561198000000003', '76561198000000007', 111, 'ct');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 30, 33300, 11, '76561198000000004', 'Dave', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 31, 33350, 11, '76561198000000005', 'Eve', 'flash', 0, 600, 'a');
@@ -470,7 +470,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (1, 322, 36200, 12, 'blind', '76561198000000005', '76561198000000001', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (1, 323, 36201, 12, 'blind', '76561198000000006', '76561198000000002', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 33, 36005, 12, 'opening', '76561198000000008', '76561198000000004', 112, 't');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 34, 36005, 12, 'trade', '76561198000000004', '76561198000000008', 112, 'ct');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (1, 34, 36005, 12, '76561198000000004', '76561198000000008', 112, 'ct');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 35, 36005, 12, 'untraded', '76561198000000008', '76561198000000004', 112, 't');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 33, 36300, 12, '76561198000000005', 'Eve', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 34, 36350, 12, '76561198000000006', 'Frank', 'flash', 0, 600, 'a');
@@ -506,7 +506,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (1, 349, 39200, 13, 'blind', '76561198000000006', '76561198000000002', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (1, 350, 39201, 13, 'blind', '76561198000000007', '76561198000000003', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 36, 39005, 13, 'opening', '76561198000000001', '76561198000000005', 113, 'ct');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 37, 39005, 13, 'trade', '76561198000000005', '76561198000000001', 113, 't');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (1, 37, 39005, 13, '76561198000000005', '76561198000000001', 113, 't');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 38, 39005, 13, 'untraded', '76561198000000001', '76561198000000005', 113, 'ct');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 36, 39300, 13, '76561198000000006', 'Frank', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 37, 39350, 13, '76561198000000007', 'Grace', 'flash', 0, 600, 'a');
@@ -542,7 +542,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (1, 376, 42200, 14, 'blind', '76561198000000007', '76561198000000003', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (1, 377, 42201, 14, 'blind', '76561198000000008', '76561198000000004', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 39, 42005, 14, 'opening', '76561198000000006', '76561198000000002', 114, 't');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 40, 42005, 14, 'trade', '76561198000000002', '76561198000000006', 114, 'ct');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (1, 40, 42005, 14, '76561198000000002', '76561198000000006', 114, 'ct');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 41, 42005, 14, 'untraded', '76561198000000006', '76561198000000002', 114, 't');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 39, 42300, 14, '76561198000000007', 'Grace', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 40, 42350, 14, '76561198000000008', 'Heidi', 'flash', 0, 600, 'a');
@@ -578,7 +578,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (1, 403, 45200, 15, 'blind', '76561198000000008', '76561198000000004', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (1, 404, 45201, 15, 'blind', '76561198000000001', '76561198000000005', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 42, 45005, 15, 'opening', '76561198000000003', '76561198000000007', 115, 'ct');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 43, 45005, 15, 'trade', '76561198000000007', '76561198000000003', 115, 't');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (1, 43, 45005, 15, '76561198000000007', '76561198000000003', 115, 't');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 44, 45005, 15, 'untraded', '76561198000000003', '76561198000000007', 115, 'ct');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 42, 45300, 15, '76561198000000008', 'Heidi', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 43, 45350, 15, '76561198000000001', 'Alice', 'flash', 0, 600, 'a');
@@ -614,7 +614,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (1, 430, 48200, 16, 'blind', '76561198000000001', '76561198000000005', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (1, 431, 48201, 16, 'blind', '76561198000000002', '76561198000000006', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 45, 48005, 16, 'opening', '76561198000000008', '76561198000000004', 116, 't');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 46, 48005, 16, 'trade', '76561198000000004', '76561198000000008', 116, 'ct');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (1, 46, 48005, 16, '76561198000000004', '76561198000000008', 116, 'ct');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 47, 48005, 16, 'untraded', '76561198000000008', '76561198000000004', 116, 't');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 45, 48300, 16, '76561198000000001', 'Alice', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 46, 48350, 16, '76561198000000002', 'Bob', 'flash', 0, 600, 'a');
@@ -650,7 +650,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (1, 457, 51200, 17, 'blind', '76561198000000002', '76561198000000006', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (1, 458, 51201, 17, 'blind', '76561198000000003', '76561198000000007', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 48, 51005, 17, 'opening', '76561198000000001', '76561198000000005', 117, 'ct');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 49, 51005, 17, 'trade', '76561198000000005', '76561198000000001', 117, 't');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (1, 49, 51005, 17, '76561198000000005', '76561198000000001', 117, 't');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 50, 51005, 17, 'untraded', '76561198000000001', '76561198000000005', 117, 'ct');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 48, 51300, 17, '76561198000000002', 'Bob', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 49, 51350, 17, '76561198000000003', 'Carol', 'flash', 0, 600, 'a');
@@ -686,7 +686,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (1, 484, 54200, 18, 'blind', '76561198000000003', '76561198000000007', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (1, 485, 54201, 18, 'blind', '76561198000000004', '76561198000000008', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 51, 54005, 18, 'opening', '76561198000000006', '76561198000000002', 118, 't');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 52, 54005, 18, 'trade', '76561198000000002', '76561198000000006', 118, 'ct');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (1, 52, 54005, 18, '76561198000000002', '76561198000000006', 118, 'ct');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 53, 54005, 18, 'untraded', '76561198000000006', '76561198000000002', 118, 't');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 51, 54300, 18, '76561198000000003', 'Carol', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 52, 54350, 18, '76561198000000004', 'Dave', 'flash', 0, 600, 'a');
@@ -722,7 +722,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (1, 511, 57200, 19, 'blind', '76561198000000004', '76561198000000008', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (1, 512, 57201, 19, 'blind', '76561198000000005', '76561198000000001', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 54, 57005, 19, 'opening', '76561198000000003', '76561198000000007', 119, 'ct');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 55, 57005, 19, 'trade', '76561198000000007', '76561198000000003', 119, 't');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (1, 55, 57005, 19, '76561198000000007', '76561198000000003', 119, 't');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 56, 57005, 19, 'untraded', '76561198000000003', '76561198000000007', 119, 'ct');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 54, 57300, 19, '76561198000000004', 'Dave', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 55, 57350, 19, '76561198000000005', 'Eve', 'flash', 0, 600, 'a');
@@ -758,7 +758,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (1, 538, 60200, 20, 'blind', '76561198000000005', '76561198000000001', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (1, 539, 60201, 20, 'blind', '76561198000000006', '76561198000000002', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 57, 60005, 20, 'opening', '76561198000000008', '76561198000000004', 120, 't');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 58, 60005, 20, 'trade', '76561198000000004', '76561198000000008', 120, 'ct');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (1, 58, 60005, 20, '76561198000000004', '76561198000000008', 120, 'ct');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 59, 60005, 20, 'untraded', '76561198000000008', '76561198000000004', 120, 't');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 57, 60300, 20, '76561198000000005', 'Eve', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 58, 60350, 20, '76561198000000006', 'Frank', 'flash', 0, 600, 'a');
@@ -794,7 +794,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (1, 565, 63200, 21, 'blind', '76561198000000006', '76561198000000002', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (1, 566, 63201, 21, 'blind', '76561198000000007', '76561198000000003', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 60, 63005, 21, 'opening', '76561198000000001', '76561198000000005', 121, 'ct');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 61, 63005, 21, 'trade', '76561198000000005', '76561198000000001', 121, 't');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (1, 61, 63005, 21, '76561198000000005', '76561198000000001', 121, 't');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 62, 63005, 21, 'untraded', '76561198000000001', '76561198000000005', 121, 'ct');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 60, 63300, 21, '76561198000000006', 'Frank', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 61, 63350, 21, '76561198000000007', 'Grace', 'flash', 0, 600, 'a');
@@ -830,7 +830,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (1, 592, 66200, 22, 'blind', '76561198000000007', '76561198000000003', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (1, 593, 66201, 22, 'blind', '76561198000000008', '76561198000000004', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 63, 66005, 22, 'opening', '76561198000000006', '76561198000000002', 122, 't');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 64, 66005, 22, 'trade', '76561198000000002', '76561198000000006', 122, 'ct');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (1, 64, 66005, 22, '76561198000000002', '76561198000000006', 122, 'ct');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 65, 66005, 22, 'untraded', '76561198000000006', '76561198000000002', 122, 't');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 63, 66300, 22, '76561198000000007', 'Grace', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 64, 66350, 22, '76561198000000008', 'Heidi', 'flash', 0, 600, 'a');
@@ -866,7 +866,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (1, 619, 69200, 23, 'blind', '76561198000000008', '76561198000000004', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (1, 620, 69201, 23, 'blind', '76561198000000001', '76561198000000005', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 66, 69005, 23, 'opening', '76561198000000003', '76561198000000007', 123, 'ct');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 67, 69005, 23, 'trade', '76561198000000007', '76561198000000003', 123, 't');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (1, 67, 69005, 23, '76561198000000007', '76561198000000003', 123, 't');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 68, 69005, 23, 'untraded', '76561198000000003', '76561198000000007', 123, 'ct');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 66, 69300, 23, '76561198000000008', 'Heidi', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 67, 69350, 23, '76561198000000001', 'Alice', 'flash', 0, 600, 'a');
@@ -902,7 +902,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (1, 646, 72200, 24, 'blind', '76561198000000001', '76561198000000005', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (1, 647, 72201, 24, 'blind', '76561198000000002', '76561198000000006', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 69, 72005, 24, 'opening', '76561198000000008', '76561198000000004', 124, 't');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 70, 72005, 24, 'trade', '76561198000000004', '76561198000000008', 124, 'ct');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (1, 70, 72005, 24, '76561198000000004', '76561198000000008', 124, 'ct');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, 71, 72005, 24, 'untraded', '76561198000000008', '76561198000000004', 124, 't');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 69, 72300, 24, '76561198000000001', 'Alice', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 70, 72350, 24, '76561198000000002', 'Bob', 'flash', 0, 600, 'a');
@@ -1153,7 +1153,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (2, 25, 3200, 1, 'blind', '76561198000000002', '76561198000000006', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (2, 26, 3201, 1, 'blind', '76561198000000003', '76561198000000007', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 0, 3005, 1, 'opening', '76561198000000001', '76561198000000005', 101, 'ct');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 1, 3005, 1, 'trade', '76561198000000005', '76561198000000001', 101, 't');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (2, 1, 3005, 1, '76561198000000005', '76561198000000001', 101, 't');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 2, 3005, 1, 'untraded', '76561198000000001', '76561198000000005', 101, 'ct');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 0, 3300, 1, '76561198000000002', 'Bob', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 1, 3350, 1, '76561198000000003', 'Carol', 'flash', 0, 600, 'a');
@@ -1189,7 +1189,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (2, 52, 6200, 2, 'blind', '76561198000000003', '76561198000000007', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (2, 53, 6201, 2, 'blind', '76561198000000004', '76561198000000008', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 3, 6005, 2, 'opening', '76561198000000006', '76561198000000002', 102, 't');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 4, 6005, 2, 'trade', '76561198000000002', '76561198000000006', 102, 'ct');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (2, 4, 6005, 2, '76561198000000002', '76561198000000006', 102, 'ct');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 5, 6005, 2, 'untraded', '76561198000000006', '76561198000000002', 102, 't');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 3, 6300, 2, '76561198000000003', 'Carol', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 4, 6350, 2, '76561198000000004', 'Dave', 'flash', 0, 600, 'a');
@@ -1225,7 +1225,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (2, 79, 9200, 3, 'blind', '76561198000000004', '76561198000000008', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (2, 80, 9201, 3, 'blind', '76561198000000005', '76561198000000001', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 6, 9005, 3, 'opening', '76561198000000003', '76561198000000007', 103, 'ct');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 7, 9005, 3, 'trade', '76561198000000007', '76561198000000003', 103, 't');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (2, 7, 9005, 3, '76561198000000007', '76561198000000003', 103, 't');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 8, 9005, 3, 'untraded', '76561198000000003', '76561198000000007', 103, 'ct');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 6, 9300, 3, '76561198000000004', 'Dave', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 7, 9350, 3, '76561198000000005', 'Eve', 'flash', 0, 600, 'a');
@@ -1261,7 +1261,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (2, 106, 12200, 4, 'blind', '76561198000000005', '76561198000000001', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (2, 107, 12201, 4, 'blind', '76561198000000006', '76561198000000002', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 9, 12005, 4, 'opening', '76561198000000008', '76561198000000004', 104, 't');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 10, 12005, 4, 'trade', '76561198000000004', '76561198000000008', 104, 'ct');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (2, 10, 12005, 4, '76561198000000004', '76561198000000008', 104, 'ct');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 11, 12005, 4, 'untraded', '76561198000000008', '76561198000000004', 104, 't');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 9, 12300, 4, '76561198000000005', 'Eve', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 10, 12350, 4, '76561198000000006', 'Frank', 'flash', 0, 600, 'a');
@@ -1297,7 +1297,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (2, 133, 15200, 5, 'blind', '76561198000000006', '76561198000000002', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (2, 134, 15201, 5, 'blind', '76561198000000007', '76561198000000003', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 12, 15005, 5, 'opening', '76561198000000001', '76561198000000005', 105, 'ct');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 13, 15005, 5, 'trade', '76561198000000005', '76561198000000001', 105, 't');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (2, 13, 15005, 5, '76561198000000005', '76561198000000001', 105, 't');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 14, 15005, 5, 'untraded', '76561198000000001', '76561198000000005', 105, 'ct');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 12, 15300, 5, '76561198000000006', 'Frank', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 13, 15350, 5, '76561198000000007', 'Grace', 'flash', 0, 600, 'a');
@@ -1333,7 +1333,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (2, 160, 18200, 6, 'blind', '76561198000000007', '76561198000000003', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (2, 161, 18201, 6, 'blind', '76561198000000008', '76561198000000004', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 15, 18005, 6, 'opening', '76561198000000006', '76561198000000002', 106, 't');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 16, 18005, 6, 'trade', '76561198000000002', '76561198000000006', 106, 'ct');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (2, 16, 18005, 6, '76561198000000002', '76561198000000006', 106, 'ct');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 17, 18005, 6, 'untraded', '76561198000000006', '76561198000000002', 106, 't');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 15, 18300, 6, '76561198000000007', 'Grace', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 16, 18350, 6, '76561198000000008', 'Heidi', 'flash', 0, 600, 'a');
@@ -1369,7 +1369,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (2, 187, 21200, 7, 'blind', '76561198000000008', '76561198000000004', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (2, 188, 21201, 7, 'blind', '76561198000000001', '76561198000000005', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 18, 21005, 7, 'opening', '76561198000000003', '76561198000000007', 107, 'ct');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 19, 21005, 7, 'trade', '76561198000000007', '76561198000000003', 107, 't');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (2, 19, 21005, 7, '76561198000000007', '76561198000000003', 107, 't');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 20, 21005, 7, 'untraded', '76561198000000003', '76561198000000007', 107, 'ct');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 18, 21300, 7, '76561198000000008', 'Heidi', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 19, 21350, 7, '76561198000000001', 'Alice', 'flash', 0, 600, 'a');
@@ -1405,7 +1405,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (2, 214, 24200, 8, 'blind', '76561198000000001', '76561198000000005', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (2, 215, 24201, 8, 'blind', '76561198000000002', '76561198000000006', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 21, 24005, 8, 'opening', '76561198000000008', '76561198000000004', 108, 't');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 22, 24005, 8, 'trade', '76561198000000004', '76561198000000008', 108, 'ct');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (2, 22, 24005, 8, '76561198000000004', '76561198000000008', 108, 'ct');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 23, 24005, 8, 'untraded', '76561198000000008', '76561198000000004', 108, 't');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 21, 24300, 8, '76561198000000001', 'Alice', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 22, 24350, 8, '76561198000000002', 'Bob', 'flash', 0, 600, 'a');
@@ -1441,7 +1441,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (2, 241, 27200, 9, 'blind', '76561198000000002', '76561198000000006', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (2, 242, 27201, 9, 'blind', '76561198000000003', '76561198000000007', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 24, 27005, 9, 'opening', '76561198000000001', '76561198000000005', 109, 'ct');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 25, 27005, 9, 'trade', '76561198000000005', '76561198000000001', 109, 't');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (2, 25, 27005, 9, '76561198000000005', '76561198000000001', 109, 't');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 26, 27005, 9, 'untraded', '76561198000000001', '76561198000000005', 109, 'ct');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 24, 27300, 9, '76561198000000002', 'Bob', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 25, 27350, 9, '76561198000000003', 'Carol', 'flash', 0, 600, 'a');
@@ -1477,7 +1477,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (2, 268, 30200, 10, 'blind', '76561198000000003', '76561198000000007', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (2, 269, 30201, 10, 'blind', '76561198000000004', '76561198000000008', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 27, 30005, 10, 'opening', '76561198000000006', '76561198000000002', 110, 't');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 28, 30005, 10, 'trade', '76561198000000002', '76561198000000006', 110, 'ct');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (2, 28, 30005, 10, '76561198000000002', '76561198000000006', 110, 'ct');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 29, 30005, 10, 'untraded', '76561198000000006', '76561198000000002', 110, 't');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 27, 30300, 10, '76561198000000003', 'Carol', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 28, 30350, 10, '76561198000000004', 'Dave', 'flash', 0, 600, 'a');
@@ -1513,7 +1513,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (2, 295, 33200, 11, 'blind', '76561198000000004', '76561198000000008', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (2, 296, 33201, 11, 'blind', '76561198000000005', '76561198000000001', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 30, 33005, 11, 'opening', '76561198000000003', '76561198000000007', 111, 'ct');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 31, 33005, 11, 'trade', '76561198000000007', '76561198000000003', 111, 't');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (2, 31, 33005, 11, '76561198000000007', '76561198000000003', 111, 't');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 32, 33005, 11, 'untraded', '76561198000000003', '76561198000000007', 111, 'ct');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 30, 33300, 11, '76561198000000004', 'Dave', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 31, 33350, 11, '76561198000000005', 'Eve', 'flash', 0, 600, 'a');
@@ -1549,7 +1549,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (2, 322, 36200, 12, 'blind', '76561198000000005', '76561198000000001', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (2, 323, 36201, 12, 'blind', '76561198000000006', '76561198000000002', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 33, 36005, 12, 'opening', '76561198000000008', '76561198000000004', 112, 't');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 34, 36005, 12, 'trade', '76561198000000004', '76561198000000008', 112, 'ct');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (2, 34, 36005, 12, '76561198000000004', '76561198000000008', 112, 'ct');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 35, 36005, 12, 'untraded', '76561198000000008', '76561198000000004', 112, 't');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 33, 36300, 12, '76561198000000005', 'Eve', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 34, 36350, 12, '76561198000000006', 'Frank', 'flash', 0, 600, 'a');
@@ -1585,7 +1585,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (2, 349, 39200, 13, 'blind', '76561198000000006', '76561198000000002', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (2, 350, 39201, 13, 'blind', '76561198000000007', '76561198000000003', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 36, 39005, 13, 'opening', '76561198000000001', '76561198000000005', 113, 'ct');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 37, 39005, 13, 'trade', '76561198000000005', '76561198000000001', 113, 't');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (2, 37, 39005, 13, '76561198000000005', '76561198000000001', 113, 't');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 38, 39005, 13, 'untraded', '76561198000000001', '76561198000000005', 113, 'ct');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 36, 39300, 13, '76561198000000006', 'Frank', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 37, 39350, 13, '76561198000000007', 'Grace', 'flash', 0, 600, 'a');
@@ -1621,7 +1621,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (2, 376, 42200, 14, 'blind', '76561198000000007', '76561198000000003', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (2, 377, 42201, 14, 'blind', '76561198000000008', '76561198000000004', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 39, 42005, 14, 'opening', '76561198000000006', '76561198000000002', 114, 't');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 40, 42005, 14, 'trade', '76561198000000002', '76561198000000006', 114, 'ct');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (2, 40, 42005, 14, '76561198000000002', '76561198000000006', 114, 'ct');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 41, 42005, 14, 'untraded', '76561198000000006', '76561198000000002', 114, 't');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 39, 42300, 14, '76561198000000007', 'Grace', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 40, 42350, 14, '76561198000000008', 'Heidi', 'flash', 0, 600, 'a');
@@ -1657,7 +1657,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (2, 403, 45200, 15, 'blind', '76561198000000008', '76561198000000004', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (2, 404, 45201, 15, 'blind', '76561198000000001', '76561198000000005', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 42, 45005, 15, 'opening', '76561198000000003', '76561198000000007', 115, 'ct');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 43, 45005, 15, 'trade', '76561198000000007', '76561198000000003', 115, 't');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (2, 43, 45005, 15, '76561198000000007', '76561198000000003', 115, 't');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 44, 45005, 15, 'untraded', '76561198000000003', '76561198000000007', 115, 'ct');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 42, 45300, 15, '76561198000000008', 'Heidi', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 43, 45350, 15, '76561198000000001', 'Alice', 'flash', 0, 600, 'a');
@@ -1693,7 +1693,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (2, 430, 48200, 16, 'blind', '76561198000000001', '76561198000000005', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (2, 431, 48201, 16, 'blind', '76561198000000002', '76561198000000006', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 45, 48005, 16, 'opening', '76561198000000008', '76561198000000004', 116, 't');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 46, 48005, 16, 'trade', '76561198000000004', '76561198000000008', 116, 'ct');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (2, 46, 48005, 16, '76561198000000004', '76561198000000008', 116, 'ct');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 47, 48005, 16, 'untraded', '76561198000000008', '76561198000000004', 116, 't');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 45, 48300, 16, '76561198000000001', 'Alice', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 46, 48350, 16, '76561198000000002', 'Bob', 'flash', 0, 600, 'a');
@@ -1729,7 +1729,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (2, 457, 51200, 17, 'blind', '76561198000000002', '76561198000000006', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (2, 458, 51201, 17, 'blind', '76561198000000003', '76561198000000007', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 48, 51005, 17, 'opening', '76561198000000001', '76561198000000005', 117, 'ct');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 49, 51005, 17, 'trade', '76561198000000005', '76561198000000001', 117, 't');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (2, 49, 51005, 17, '76561198000000005', '76561198000000001', 117, 't');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 50, 51005, 17, 'untraded', '76561198000000001', '76561198000000005', 117, 'ct');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 48, 51300, 17, '76561198000000002', 'Bob', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 49, 51350, 17, '76561198000000003', 'Carol', 'flash', 0, 600, 'a');
@@ -1765,7 +1765,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (2, 484, 54200, 18, 'blind', '76561198000000003', '76561198000000007', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (2, 485, 54201, 18, 'blind', '76561198000000004', '76561198000000008', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 51, 54005, 18, 'opening', '76561198000000006', '76561198000000002', 118, 't');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 52, 54005, 18, 'trade', '76561198000000002', '76561198000000006', 118, 'ct');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (2, 52, 54005, 18, '76561198000000002', '76561198000000006', 118, 'ct');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 53, 54005, 18, 'untraded', '76561198000000006', '76561198000000002', 118, 't');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 51, 54300, 18, '76561198000000003', 'Carol', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 52, 54350, 18, '76561198000000004', 'Dave', 'flash', 0, 600, 'a');
@@ -1801,7 +1801,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (2, 511, 57200, 19, 'blind', '76561198000000004', '76561198000000008', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (2, 512, 57201, 19, 'blind', '76561198000000005', '76561198000000001', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 54, 57005, 19, 'opening', '76561198000000003', '76561198000000007', 119, 'ct');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 55, 57005, 19, 'trade', '76561198000000007', '76561198000000003', 119, 't');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (2, 55, 57005, 19, '76561198000000007', '76561198000000003', 119, 't');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 56, 57005, 19, 'untraded', '76561198000000003', '76561198000000007', 119, 'ct');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 54, 57300, 19, '76561198000000004', 'Dave', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 55, 57350, 19, '76561198000000005', 'Eve', 'flash', 0, 600, 'a');
@@ -1837,7 +1837,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (2, 538, 60200, 20, 'blind', '76561198000000005', '76561198000000001', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (2, 539, 60201, 20, 'blind', '76561198000000006', '76561198000000002', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 57, 60005, 20, 'opening', '76561198000000008', '76561198000000004', 120, 't');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 58, 60005, 20, 'trade', '76561198000000004', '76561198000000008', 120, 'ct');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (2, 58, 60005, 20, '76561198000000004', '76561198000000008', 120, 'ct');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 59, 60005, 20, 'untraded', '76561198000000008', '76561198000000004', 120, 't');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 57, 60300, 20, '76561198000000005', 'Eve', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 58, 60350, 20, '76561198000000006', 'Frank', 'flash', 0, 600, 'a');
@@ -1873,7 +1873,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (2, 565, 63200, 21, 'blind', '76561198000000006', '76561198000000002', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (2, 566, 63201, 21, 'blind', '76561198000000007', '76561198000000003', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 60, 63005, 21, 'opening', '76561198000000001', '76561198000000005', 121, 'ct');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 61, 63005, 21, 'trade', '76561198000000005', '76561198000000001', 121, 't');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (2, 61, 63005, 21, '76561198000000005', '76561198000000001', 121, 't');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 62, 63005, 21, 'untraded', '76561198000000001', '76561198000000005', 121, 'ct');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 60, 63300, 21, '76561198000000006', 'Frank', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 61, 63350, 21, '76561198000000007', 'Grace', 'flash', 0, 600, 'a');
@@ -1909,7 +1909,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (2, 592, 66200, 22, 'blind', '76561198000000007', '76561198000000003', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (2, 593, 66201, 22, 'blind', '76561198000000008', '76561198000000004', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 63, 66005, 22, 'opening', '76561198000000006', '76561198000000002', 122, 't');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 64, 66005, 22, 'trade', '76561198000000002', '76561198000000006', 122, 'ct');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (2, 64, 66005, 22, '76561198000000002', '76561198000000006', 122, 'ct');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 65, 66005, 22, 'untraded', '76561198000000006', '76561198000000002', 122, 't');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 63, 66300, 22, '76561198000000007', 'Grace', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 64, 66350, 22, '76561198000000008', 'Heidi', 'flash', 0, 600, 'a');
@@ -1945,7 +1945,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (2, 619, 69200, 23, 'blind', '76561198000000008', '76561198000000004', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (2, 620, 69201, 23, 'blind', '76561198000000001', '76561198000000005', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 66, 69005, 23, 'opening', '76561198000000003', '76561198000000007', 123, 'ct');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 67, 69005, 23, 'trade', '76561198000000007', '76561198000000003', 123, 't');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (2, 67, 69005, 23, '76561198000000007', '76561198000000003', 123, 't');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 68, 69005, 23, 'untraded', '76561198000000003', '76561198000000007', 123, 'ct');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 66, 69300, 23, '76561198000000008', 'Heidi', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 67, 69350, 23, '76561198000000001', 'Alice', 'flash', 0, 600, 'a');
@@ -1981,7 +1981,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (2, 646, 72200, 24, 'blind', '76561198000000001', '76561198000000005', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (2, 647, 72201, 24, 'blind', '76561198000000002', '76561198000000006', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 69, 72005, 24, 'opening', '76561198000000008', '76561198000000004', 124, 't');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 70, 72005, 24, 'trade', '76561198000000004', '76561198000000008', 124, 'ct');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (2, 70, 72005, 24, '76561198000000004', '76561198000000008', 124, 'ct');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (2, 71, 72005, 24, 'untraded', '76561198000000008', '76561198000000004', 124, 't');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 69, 72300, 24, '76561198000000001', 'Alice', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 70, 72350, 24, '76561198000000002', 'Bob', 'flash', 0, 600, 'a');
@@ -2232,7 +2232,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (3, 25, 3200, 1, 'blind', '76561198000000002', '76561198000000006', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (3, 26, 3201, 1, 'blind', '76561198000000003', '76561198000000007', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 0, 3005, 1, 'opening', '76561198000000001', '76561198000000005', 101, 'ct');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 1, 3005, 1, 'trade', '76561198000000005', '76561198000000001', 101, 't');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (3, 1, 3005, 1, '76561198000000005', '76561198000000001', 101, 't');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 2, 3005, 1, 'untraded', '76561198000000001', '76561198000000005', 101, 'ct');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 0, 3300, 1, '76561198000000002', 'Bob', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 1, 3350, 1, '76561198000000003', 'Carol', 'flash', 0, 600, 'a');
@@ -2268,7 +2268,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (3, 52, 6200, 2, 'blind', '76561198000000003', '76561198000000007', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (3, 53, 6201, 2, 'blind', '76561198000000004', '76561198000000008', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 3, 6005, 2, 'opening', '76561198000000006', '76561198000000002', 102, 't');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 4, 6005, 2, 'trade', '76561198000000002', '76561198000000006', 102, 'ct');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (3, 4, 6005, 2, '76561198000000002', '76561198000000006', 102, 'ct');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 5, 6005, 2, 'untraded', '76561198000000006', '76561198000000002', 102, 't');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 3, 6300, 2, '76561198000000003', 'Carol', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 4, 6350, 2, '76561198000000004', 'Dave', 'flash', 0, 600, 'a');
@@ -2304,7 +2304,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (3, 79, 9200, 3, 'blind', '76561198000000004', '76561198000000008', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (3, 80, 9201, 3, 'blind', '76561198000000005', '76561198000000001', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 6, 9005, 3, 'opening', '76561198000000003', '76561198000000007', 103, 'ct');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 7, 9005, 3, 'trade', '76561198000000007', '76561198000000003', 103, 't');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (3, 7, 9005, 3, '76561198000000007', '76561198000000003', 103, 't');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 8, 9005, 3, 'untraded', '76561198000000003', '76561198000000007', 103, 'ct');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 6, 9300, 3, '76561198000000004', 'Dave', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 7, 9350, 3, '76561198000000005', 'Eve', 'flash', 0, 600, 'a');
@@ -2340,7 +2340,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (3, 106, 12200, 4, 'blind', '76561198000000005', '76561198000000001', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (3, 107, 12201, 4, 'blind', '76561198000000006', '76561198000000002', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 9, 12005, 4, 'opening', '76561198000000008', '76561198000000004', 104, 't');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 10, 12005, 4, 'trade', '76561198000000004', '76561198000000008', 104, 'ct');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (3, 10, 12005, 4, '76561198000000004', '76561198000000008', 104, 'ct');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 11, 12005, 4, 'untraded', '76561198000000008', '76561198000000004', 104, 't');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 9, 12300, 4, '76561198000000005', 'Eve', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 10, 12350, 4, '76561198000000006', 'Frank', 'flash', 0, 600, 'a');
@@ -2376,7 +2376,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (3, 133, 15200, 5, 'blind', '76561198000000006', '76561198000000002', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (3, 134, 15201, 5, 'blind', '76561198000000007', '76561198000000003', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 12, 15005, 5, 'opening', '76561198000000001', '76561198000000005', 105, 'ct');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 13, 15005, 5, 'trade', '76561198000000005', '76561198000000001', 105, 't');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (3, 13, 15005, 5, '76561198000000005', '76561198000000001', 105, 't');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 14, 15005, 5, 'untraded', '76561198000000001', '76561198000000005', 105, 'ct');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 12, 15300, 5, '76561198000000006', 'Frank', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 13, 15350, 5, '76561198000000007', 'Grace', 'flash', 0, 600, 'a');
@@ -2412,7 +2412,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (3, 160, 18200, 6, 'blind', '76561198000000007', '76561198000000003', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (3, 161, 18201, 6, 'blind', '76561198000000008', '76561198000000004', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 15, 18005, 6, 'opening', '76561198000000006', '76561198000000002', 106, 't');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 16, 18005, 6, 'trade', '76561198000000002', '76561198000000006', 106, 'ct');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (3, 16, 18005, 6, '76561198000000002', '76561198000000006', 106, 'ct');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 17, 18005, 6, 'untraded', '76561198000000006', '76561198000000002', 106, 't');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 15, 18300, 6, '76561198000000007', 'Grace', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 16, 18350, 6, '76561198000000008', 'Heidi', 'flash', 0, 600, 'a');
@@ -2448,7 +2448,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (3, 187, 21200, 7, 'blind', '76561198000000008', '76561198000000004', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (3, 188, 21201, 7, 'blind', '76561198000000001', '76561198000000005', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 18, 21005, 7, 'opening', '76561198000000003', '76561198000000007', 107, 'ct');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 19, 21005, 7, 'trade', '76561198000000007', '76561198000000003', 107, 't');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (3, 19, 21005, 7, '76561198000000007', '76561198000000003', 107, 't');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 20, 21005, 7, 'untraded', '76561198000000003', '76561198000000007', 107, 'ct');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 18, 21300, 7, '76561198000000008', 'Heidi', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 19, 21350, 7, '76561198000000001', 'Alice', 'flash', 0, 600, 'a');
@@ -2484,7 +2484,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (3, 214, 24200, 8, 'blind', '76561198000000001', '76561198000000005', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (3, 215, 24201, 8, 'blind', '76561198000000002', '76561198000000006', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 21, 24005, 8, 'opening', '76561198000000008', '76561198000000004', 108, 't');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 22, 24005, 8, 'trade', '76561198000000004', '76561198000000008', 108, 'ct');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (3, 22, 24005, 8, '76561198000000004', '76561198000000008', 108, 'ct');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 23, 24005, 8, 'untraded', '76561198000000008', '76561198000000004', 108, 't');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 21, 24300, 8, '76561198000000001', 'Alice', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 22, 24350, 8, '76561198000000002', 'Bob', 'flash', 0, 600, 'a');
@@ -2520,7 +2520,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (3, 241, 27200, 9, 'blind', '76561198000000002', '76561198000000006', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (3, 242, 27201, 9, 'blind', '76561198000000003', '76561198000000007', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 24, 27005, 9, 'opening', '76561198000000001', '76561198000000005', 109, 'ct');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 25, 27005, 9, 'trade', '76561198000000005', '76561198000000001', 109, 't');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (3, 25, 27005, 9, '76561198000000005', '76561198000000001', 109, 't');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 26, 27005, 9, 'untraded', '76561198000000001', '76561198000000005', 109, 'ct');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 24, 27300, 9, '76561198000000002', 'Bob', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 25, 27350, 9, '76561198000000003', 'Carol', 'flash', 0, 600, 'a');
@@ -2556,7 +2556,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (3, 268, 30200, 10, 'blind', '76561198000000003', '76561198000000007', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (3, 269, 30201, 10, 'blind', '76561198000000004', '76561198000000008', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 27, 30005, 10, 'opening', '76561198000000006', '76561198000000002', 110, 't');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 28, 30005, 10, 'trade', '76561198000000002', '76561198000000006', 110, 'ct');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (3, 28, 30005, 10, '76561198000000002', '76561198000000006', 110, 'ct');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 29, 30005, 10, 'untraded', '76561198000000006', '76561198000000002', 110, 't');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 27, 30300, 10, '76561198000000003', 'Carol', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 28, 30350, 10, '76561198000000004', 'Dave', 'flash', 0, 600, 'a');
@@ -2592,7 +2592,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (3, 295, 33200, 11, 'blind', '76561198000000004', '76561198000000008', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (3, 296, 33201, 11, 'blind', '76561198000000005', '76561198000000001', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 30, 33005, 11, 'opening', '76561198000000003', '76561198000000007', 111, 'ct');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 31, 33005, 11, 'trade', '76561198000000007', '76561198000000003', 111, 't');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (3, 31, 33005, 11, '76561198000000007', '76561198000000003', 111, 't');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 32, 33005, 11, 'untraded', '76561198000000003', '76561198000000007', 111, 'ct');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 30, 33300, 11, '76561198000000004', 'Dave', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 31, 33350, 11, '76561198000000005', 'Eve', 'flash', 0, 600, 'a');
@@ -2628,7 +2628,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (3, 322, 36200, 12, 'blind', '76561198000000005', '76561198000000001', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (3, 323, 36201, 12, 'blind', '76561198000000006', '76561198000000002', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 33, 36005, 12, 'opening', '76561198000000008', '76561198000000004', 112, 't');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 34, 36005, 12, 'trade', '76561198000000004', '76561198000000008', 112, 'ct');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (3, 34, 36005, 12, '76561198000000004', '76561198000000008', 112, 'ct');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 35, 36005, 12, 'untraded', '76561198000000008', '76561198000000004', 112, 't');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 33, 36300, 12, '76561198000000005', 'Eve', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 34, 36350, 12, '76561198000000006', 'Frank', 'flash', 0, 600, 'a');
@@ -2664,7 +2664,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (3, 349, 39200, 13, 'blind', '76561198000000006', '76561198000000002', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (3, 350, 39201, 13, 'blind', '76561198000000007', '76561198000000003', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 36, 39005, 13, 'opening', '76561198000000001', '76561198000000005', 113, 'ct');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 37, 39005, 13, 'trade', '76561198000000005', '76561198000000001', 113, 't');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (3, 37, 39005, 13, '76561198000000005', '76561198000000001', 113, 't');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 38, 39005, 13, 'untraded', '76561198000000001', '76561198000000005', 113, 'ct');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 36, 39300, 13, '76561198000000006', 'Frank', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 37, 39350, 13, '76561198000000007', 'Grace', 'flash', 0, 600, 'a');
@@ -2700,7 +2700,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (3, 376, 42200, 14, 'blind', '76561198000000007', '76561198000000003', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (3, 377, 42201, 14, 'blind', '76561198000000008', '76561198000000004', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 39, 42005, 14, 'opening', '76561198000000006', '76561198000000002', 114, 't');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 40, 42005, 14, 'trade', '76561198000000002', '76561198000000006', 114, 'ct');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (3, 40, 42005, 14, '76561198000000002', '76561198000000006', 114, 'ct');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 41, 42005, 14, 'untraded', '76561198000000006', '76561198000000002', 114, 't');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 39, 42300, 14, '76561198000000007', 'Grace', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 40, 42350, 14, '76561198000000008', 'Heidi', 'flash', 0, 600, 'a');
@@ -2736,7 +2736,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (3, 403, 45200, 15, 'blind', '76561198000000008', '76561198000000004', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (3, 404, 45201, 15, 'blind', '76561198000000001', '76561198000000005', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 42, 45005, 15, 'opening', '76561198000000003', '76561198000000007', 115, 'ct');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 43, 45005, 15, 'trade', '76561198000000007', '76561198000000003', 115, 't');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (3, 43, 45005, 15, '76561198000000007', '76561198000000003', 115, 't');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 44, 45005, 15, 'untraded', '76561198000000003', '76561198000000007', 115, 'ct');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 42, 45300, 15, '76561198000000008', 'Heidi', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 43, 45350, 15, '76561198000000001', 'Alice', 'flash', 0, 600, 'a');
@@ -2772,7 +2772,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (3, 430, 48200, 16, 'blind', '76561198000000001', '76561198000000005', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (3, 431, 48201, 16, 'blind', '76561198000000002', '76561198000000006', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 45, 48005, 16, 'opening', '76561198000000008', '76561198000000004', 116, 't');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 46, 48005, 16, 'trade', '76561198000000004', '76561198000000008', 116, 'ct');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (3, 46, 48005, 16, '76561198000000004', '76561198000000008', 116, 'ct');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 47, 48005, 16, 'untraded', '76561198000000008', '76561198000000004', 116, 't');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 45, 48300, 16, '76561198000000001', 'Alice', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 46, 48350, 16, '76561198000000002', 'Bob', 'flash', 0, 600, 'a');
@@ -2808,7 +2808,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (3, 457, 51200, 17, 'blind', '76561198000000002', '76561198000000006', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (3, 458, 51201, 17, 'blind', '76561198000000003', '76561198000000007', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 48, 51005, 17, 'opening', '76561198000000001', '76561198000000005', 117, 'ct');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 49, 51005, 17, 'trade', '76561198000000005', '76561198000000001', 117, 't');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (3, 49, 51005, 17, '76561198000000005', '76561198000000001', 117, 't');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 50, 51005, 17, 'untraded', '76561198000000001', '76561198000000005', 117, 'ct');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 48, 51300, 17, '76561198000000002', 'Bob', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 49, 51350, 17, '76561198000000003', 'Carol', 'flash', 0, 600, 'a');
@@ -2844,7 +2844,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (3, 484, 54200, 18, 'blind', '76561198000000003', '76561198000000007', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (3, 485, 54201, 18, 'blind', '76561198000000004', '76561198000000008', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 51, 54005, 18, 'opening', '76561198000000006', '76561198000000002', 118, 't');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 52, 54005, 18, 'trade', '76561198000000002', '76561198000000006', 118, 'ct');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (3, 52, 54005, 18, '76561198000000002', '76561198000000006', 118, 'ct');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 53, 54005, 18, 'untraded', '76561198000000006', '76561198000000002', 118, 't');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 51, 54300, 18, '76561198000000003', 'Carol', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 52, 54350, 18, '76561198000000004', 'Dave', 'flash', 0, 600, 'a');
@@ -2880,7 +2880,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (3, 511, 57200, 19, 'blind', '76561198000000004', '76561198000000008', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (3, 512, 57201, 19, 'blind', '76561198000000005', '76561198000000001', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 54, 57005, 19, 'opening', '76561198000000003', '76561198000000007', 119, 'ct');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 55, 57005, 19, 'trade', '76561198000000007', '76561198000000003', 119, 't');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (3, 55, 57005, 19, '76561198000000007', '76561198000000003', 119, 't');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 56, 57005, 19, 'untraded', '76561198000000003', '76561198000000007', 119, 'ct');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 54, 57300, 19, '76561198000000004', 'Dave', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 55, 57350, 19, '76561198000000005', 'Eve', 'flash', 0, 600, 'a');
@@ -2916,7 +2916,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (3, 538, 60200, 20, 'blind', '76561198000000005', '76561198000000001', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (3, 539, 60201, 20, 'blind', '76561198000000006', '76561198000000002', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 57, 60005, 20, 'opening', '76561198000000008', '76561198000000004', 120, 't');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 58, 60005, 20, 'trade', '76561198000000004', '76561198000000008', 120, 'ct');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (3, 58, 60005, 20, '76561198000000004', '76561198000000008', 120, 'ct');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 59, 60005, 20, 'untraded', '76561198000000008', '76561198000000004', 120, 't');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 57, 60300, 20, '76561198000000005', 'Eve', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 58, 60350, 20, '76561198000000006', 'Frank', 'flash', 0, 600, 'a');
@@ -2952,7 +2952,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (3, 565, 63200, 21, 'blind', '76561198000000006', '76561198000000002', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (3, 566, 63201, 21, 'blind', '76561198000000007', '76561198000000003', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 60, 63005, 21, 'opening', '76561198000000001', '76561198000000005', 121, 'ct');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 61, 63005, 21, 'trade', '76561198000000005', '76561198000000001', 121, 't');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (3, 61, 63005, 21, '76561198000000005', '76561198000000001', 121, 't');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 62, 63005, 21, 'untraded', '76561198000000001', '76561198000000005', 121, 'ct');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 60, 63300, 21, '76561198000000006', 'Frank', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 61, 63350, 21, '76561198000000007', 'Grace', 'flash', 0, 600, 'a');
@@ -2988,7 +2988,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (3, 592, 66200, 22, 'blind', '76561198000000007', '76561198000000003', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (3, 593, 66201, 22, 'blind', '76561198000000008', '76561198000000004', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 63, 66005, 22, 'opening', '76561198000000006', '76561198000000002', 122, 't');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 64, 66005, 22, 'trade', '76561198000000002', '76561198000000006', 122, 'ct');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (3, 64, 66005, 22, '76561198000000002', '76561198000000006', 122, 'ct');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 65, 66005, 22, 'untraded', '76561198000000006', '76561198000000002', 122, 't');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 63, 66300, 22, '76561198000000007', 'Grace', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 64, 66350, 22, '76561198000000008', 'Heidi', 'flash', 0, 600, 'a');
@@ -3024,7 +3024,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (3, 619, 69200, 23, 'blind', '76561198000000008', '76561198000000004', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (3, 620, 69201, 23, 'blind', '76561198000000001', '76561198000000005', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 66, 69005, 23, 'opening', '76561198000000003', '76561198000000007', 123, 'ct');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 67, 69005, 23, 'trade', '76561198000000007', '76561198000000003', 123, 't');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (3, 67, 69005, 23, '76561198000000007', '76561198000000003', 123, 't');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 68, 69005, 23, 'untraded', '76561198000000003', '76561198000000007', 123, 'ct');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 66, 69300, 23, '76561198000000008', 'Heidi', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 67, 69350, 23, '76561198000000001', 'Alice', 'flash', 0, 600, 'a');
@@ -3060,7 +3060,7 @@ INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, 
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (3, 646, 72200, 24, 'blind', '76561198000000001', '76561198000000005', 'flashbang', 15, 0);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, distance, dmg) VALUES (3, 647, 72201, 24, 'blind', '76561198000000002', '76561198000000006', 'flashbang', 15, 0);
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 69, 72005, 24, 'opening', '76561198000000008', '76561198000000004', 124, 't');
-INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 70, 72005, 24, 'trade', '76561198000000004', '76561198000000008', 124, 'ct');
+INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam, distance, won_by) VALUES (3, 70, 72005, 24, '76561198000000004', '76561198000000008', 124, 'ct');
 INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (3, 71, 72005, 24, 'untraded', '76561198000000008', '76561198000000004', 124, 't');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 69, 72300, 24, '76561198000000001', 'Alice', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 70, 72350, 24, '76561198000000002', 'Bob', 'flash', 0, 600, 'a');

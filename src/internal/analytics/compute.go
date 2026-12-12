@@ -195,16 +195,15 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	credits := KillCredit(evs, sides)
 	prs := PlayerRounds(evs, rounds, players, cfg, sides, money)
 	engs := KillTags(evs, rounds, cfg, players, sides)
-	// Trade kill rows: tradeOppCounts is the ONE trade-kill definition. Its
-	// rows join the kill tags, and the per-player trade_kills are counted from
-	// the same rows.
+	// Trade rows: tradeOppCounts is the ONE trade-kill definition. Its rows
+	// are the trade_kill_tags table (a table of their own, so kill_tags has
+	// ONE producer, KillTags), written beside match_trade_opps below.
 	deathPos, err := st.GetDeathPositions(matchID)
 	if err != nil {
 		return fmt.Errorf("couldn't load the death positions: %w", err)
 	}
 	tradeCounts, trades := tradeOppCounts(evs, rounds, sides, engs, deathPos, players, cfg)
-	engs = append(engs, trades...)
-	sortKillTags(engs)
+	sortKillTags(trades)
 	// The projectile entity rows of every grenade (the link's input): the
 	// throw_tick Utility stores is the linked throw's tick.
 	grenades, err := st.GrenadeEntities(matchID)
@@ -280,7 +279,7 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := st.ReplaceTradeOpps(matchID, tradeCounts); err != nil {
+	if err := st.ReplaceTradeOpps(matchID, tradeCounts, trades); err != nil {
 		return fmt.Errorf("couldn't save the trade opportunities: %w", err)
 	}
 	stepDone()

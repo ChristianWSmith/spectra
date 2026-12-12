@@ -824,6 +824,28 @@ CREATE TABLE IF NOT EXISTS kill_tags (
 CREATE INDEX IF NOT EXISTS idx_kill_tags_match_kind ON kill_tags(match_id, kind);
 CREATE INDEX IF NOT EXISTS idx_kill_tags_player ON kill_tags(match_id, a_steam);
 
+-- Trade kill rows (analytics.TradeOpps, written by store.ReplaceTradeOpps in
+-- the same transaction as match_trade_opps and match_trade_forced_opps): one
+-- row per credited trade — a = the teammate who made the trade kill, b = the
+-- killer it answered. The kill_tags columns minus kind (every row is a trade);
+-- kill_tags keeps only KillTags' rows, so each table has ONE producer. seq is
+-- the row's position in the pass's sorted trade list. GetKillTags reads it as
+-- kind 'trade'. Pre-release: a DB without this table is wiped + re-imported.
+CREATE TABLE IF NOT EXISTS trade_kill_tags (
+	match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+	seq INTEGER NOT NULL,
+	tick INTEGER NOT NULL DEFAULT 0,
+	round INTEGER NOT NULL DEFAULT 0,
+	a_steam TEXT NOT NULL DEFAULT '',
+	a_name TEXT NOT NULL DEFAULT '',
+	b_steam TEXT NOT NULL DEFAULT '',
+	b_name TEXT NOT NULL DEFAULT '',
+	distance REAL NOT NULL DEFAULT 0,
+	won_by TEXT NOT NULL DEFAULT '',
+	PRIMARY KEY (match_id, seq)
+);
+CREATE INDEX IF NOT EXISTS idx_trade_kill_tags_player ON trade_kill_tags(match_id, a_steam);
+
 -- Kill credit: one row per LIVE kill event, keyed by events.seq (post-match
 -- kills have no row). THE stored kill / team-kill / death / assist credit
 -- rule (analytics.KillCredit, written by ReplaceKillCredit). Facts are not
@@ -2891,7 +2913,7 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
 ('career_dpr', 'Deaths per round', 'DPR', '{{CAREER_HEAD}}{{RATIO_STORED:match_deaths:match_rounds}} AS value {{EXISTS_STORED:match_rounds}}', 'float2', 'Formula: sum(deaths) / sum(rounds recorded) — deaths per round pooled over the player''s career, addressed per player.', 'builtin', CURRENT_TIMESTAMP),
 ('career_apr', 'Assists per round', 'APR', '{{CAREER_HEAD}}{{RATIO_STORED:match_assists:match_rounds}} AS value {{EXISTS_STORED:match_rounds}}', 'float2', 'Formula: sum(assists) / sum(rounds recorded) — assists per round pooled over the career, addressed per player; assists are the scoreboard A (flash assists not counted).', 'builtin', CURRENT_TIMESTAMP),
 ('career_trade_involvement_per_round', 'Trade involvement per round', '', '{{CAREER_HEAD}}1.0 * ({{SUM_STORED:match_trade_kills}} + {{SUM_STORED:match_traded_deaths}}) / NULLIF({{SUM_STORED:match_rounds}}, 0) AS value {{EXISTS_STORED:match_rounds}}', 'float2', 'Formula: sum(trade kills + traded deaths) / sum(rounds recorded) — career trade kills and traded deaths per round, addressed per player.', 'builtin', CURRENT_TIMESTAMP),
-('career_trade_kill_share', 'Trade-kill share', '', '{{CAREER_HEAD}}1.0 * (SELECT COUNT(*) FROM (SELECT DISTINCT kt.match_id, kt.tick, kt.a_steam, kt.b_steam FROM kill_tags kt JOIN matches AS m ON m.id = kt.match_id AND {{READY_COND:m}} WHERE kt.kind = ''trade'' AND kt.a_steam = :steam_id)) / NULLIF({{SUM_STORED:match_kills}}, 0) AS value {{EXISTS_STORED:match_kills}}', 'percent', 'Formula: distinct trade kills / sum(kills) — the trade-kill share of career kills, addressed per player — a percent.', 'builtin', CURRENT_TIMESTAMP),
+('career_trade_kill_share', 'Trade-kill share', '', '{{CAREER_HEAD}}1.0 * (SELECT COUNT(*) FROM (SELECT DISTINCT kt.match_id, kt.tick, kt.a_steam, kt.b_steam FROM trade_kill_tags kt JOIN matches AS m ON m.id = kt.match_id AND {{READY_COND:m}} WHERE kt.a_steam = :steam_id)) / NULLIF({{SUM_STORED:match_kills}}, 0) AS value {{EXISTS_STORED:match_kills}}', 'percent', 'Formula: distinct trade kills / sum(kills) — the trade-kill share of career kills, addressed per player — a percent.', 'builtin', CURRENT_TIMESTAMP),
 ('career_utility_enabled_kill_share', 'Utility-enabled kill share', '', '{{CAREER_HEAD}}1.0 * ({{SUM_STORED:match_flash_assists}} + {{SUM_STORED:match_blind_kills}}) / NULLIF({{SUM_STORED:match_team_kills}}, 0) AS value {{EXISTS_STORED:match_team_kills}}', 'percent', 'Formula: sum(flash assists + blind kills) / sum(team kills) — the share of team kills a flash enabled, addressed per player — a percent.', 'builtin', CURRENT_TIMESTAMP),
 ('career_damage_share', 'Damage share', '', '{{CAREER_HEAD}}{{RATIO_STORED:match_total_damage:match_team_damage}} AS value {{EXISTS_STORED:match_total_damage}}', 'percent', 'Formula: sum(total_damage) / sum(team damage) — the share of team damage to enemies dealt by this player, addressed per player — a percent.', 'builtin', CURRENT_TIMESTAMP),
 ('career_assist_share', 'Assist share', '', '{{CAREER_HEAD}}{{RATIO_STORED:match_assists:match_team_assists}} AS value {{EXISTS_STORED:match_assists}}', 'percent', 'Formula: sum(assists) / sum(team assists) — the share of team assists earned by this player, addressed per player — a percent.', 'builtin', CURRENT_TIMESTAMP),

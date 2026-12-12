@@ -817,6 +817,22 @@ func (s *Store) replaceMatchRows(op, table, cols string, matchID int64, n int, f
 		return fmt.Errorf("%s: %w", op, err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := replaceMatchRowsIn(tx, op, table, cols, matchID, n, fill); err != nil {
+		return err
+	}
+	if err := markTableWriteBehind(tx, matchID, table); err != nil {
+		return fmt.Errorf("%s: %w", op, err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("%s: %w", op, err)
+	}
+	return nil
+}
+
+// replaceMatchRowsIn is the delete-then-insert body of replaceMatchRows, run
+// inside the caller's transaction (several tables in one commit share it).
+// The caller marks the write-behind and commits.
+func replaceMatchRowsIn(tx *sql.Tx, op, table, cols string, matchID int64, n int, fill func(*sql.Stmt, int) error) error {
 	if _, err := tx.Exec(`DELETE FROM `+table+` WHERE match_id = ?`, matchID); err != nil {
 		return fmt.Errorf("%s: %w", op, err)
 	}
@@ -831,12 +847,6 @@ func (s *Store) replaceMatchRows(op, table, cols string, matchID int64, n int, f
 		if err := fill(stmt, i); err != nil {
 			return err
 		}
-	}
-	if err := markTableWriteBehind(tx, matchID, table); err != nil {
-		return fmt.Errorf("%s: %w", op, err)
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("%s: %w", op, err)
 	}
 	return nil
 }
