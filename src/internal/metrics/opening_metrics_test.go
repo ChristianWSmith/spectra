@@ -82,6 +82,7 @@ func openingStore(t *testing.T) *store.Store {
 		must(`INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon) VALUES (1, ?, ?, ?, 'kill', ?, ?, ?)`,
 			r.round, tick, r.round, openingSteam(r.killer), openingSteam(r.victim), r.weapon)
 	}
+	seedKillCreditAll(t, db)
 	return st
 }
 

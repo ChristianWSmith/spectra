@@ -65,6 +65,7 @@ func roundGridStore(t *testing.T) *store.Store {
 	if _, err := db.Exec(roundGridSQL); err != nil {
 		t.Fatalf("load round grid fixture: %v", err)
 	}
+	seedKillCreditAll(t, db)
 	return st
 }
 

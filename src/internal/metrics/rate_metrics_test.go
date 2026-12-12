@@ -176,6 +176,7 @@ func seedRateFixture(t *testing.T, path string) {
 		exec(`INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, assister, assisted_flash) VALUES (?, ?, ?, ?, 'kill', ?, ?, ?, ?)`,
 			k.mid, i+1, k.tick, k.round, k.attacker, k.victim, k.assister, k.flash)
 	}
+	seedKillCreditAll(t, db)
 }
 
 // rateRun runs one seeded builtin's stored expr for subject through the raw path. A statement

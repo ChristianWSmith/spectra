@@ -109,12 +109,14 @@ func TestRecordMatchKDCountsAnyRoundCount(t *testing.T) {
 			if _, err := s.db.Exec(`INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim) VALUES (?, ?, ?, 1, 'kill', 'P1', 'P9')`, id, seq, seq); err != nil {
 				t.Fatalf("%s: kill: %v", c.name, err)
 			}
+			insertKillCredit(t, s, id, seq, 1, 0, 1, 0, "")
 		}
 		for d := 0; d < c.deaths; d++ {
 			seq++
 			if _, err := s.db.Exec(`INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim) VALUES (?, ?, ?, 1, 'kill', 'P9', 'P1')`, id, seq, seq); err != nil {
 				t.Fatalf("%s: death: %v", c.name, err)
 			}
+			insertKillCredit(t, s, id, seq, 1, 0, 1, 0, "")
 		}
 		rows, err := s.db.Query(expr, sql.Named("match_id", id))
 		if err != nil {

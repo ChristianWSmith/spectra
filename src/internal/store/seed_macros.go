@@ -117,7 +117,6 @@ func expandSetMacros(seed string) string {
 //	  {{DIM_RATIO:num:den}}        per-dim ratio of two such sums (NULL on zero)
 //	  {{ROUND_LABEL_COUNT:x}}      per-player count of counted rounds labelled x
 //	  {{SIDE_CLASS_COUNT:x}}       per-player count of side rounds classed x
-//	  {{FAKE_KILL}}                the fake-kill flag of a kill row
 //	  {{TEAM_ROUND_UTIL:agg}}      the team-by-round statement of a utility aggregate (agg over ue)
 //	  {{TOP_PER_MATCH:col}}        head of a match's top subject ranked by col
 //	  {{TOP_PER_MATCH_CLOSE}}      tail of that top-per-match statement
@@ -153,7 +152,6 @@ var (
 	rollupHumanClose  = regexp.MustCompile(`\{\{ROLLUP_HUMAN_CLOSE:([\w.:]+)\}\}`)
 	liveEventMacro    = regexp.MustCompile(`\{\{LIVE_EVENT:(\w+):(\w+)\}\}`)
 	readyCondMacro    = regexp.MustCompile(`\{\{READY_COND:(\w+)\}\}`)
-	fakeKillMacro     = regexp.MustCompile(`\{\{FAKE_KILL\}\}`)
 	notWorldMacro     = regexp.MustCompile(`\{\{NOT_WORLD:([\w.]+)\}\}`)
 	topPerMatchMacro  = regexp.MustCompile(`\{\{TOP_PER_MATCH:(\w+)\}\}`)
 	topPerMatchClose  = regexp.MustCompile(`\{\{TOP_PER_MATCH_CLOSE\}\}`)
@@ -256,9 +254,6 @@ func expandRowMacros(seed string) string {
 	})
 	seed = expandMacro(seed, sideClassMacro, func(g []string) string {
 		return expandCountTemplate(sideClassTemplate, g[1])
-	})
-	seed = expandMacro(seed, fakeKillMacro, func(g []string) string {
-		return "(e.victim <> '''' AND e.attacker = e.victim AND e.weapon = ''" + models.WorldWeapon + "'' AND dc.attacker IS NOT NULL) AS fake"
 	})
 	// {{NOT_WORLD:col}} — the World pseudo-weapon exclusion every
 	// weapon-partitioned statistic carries (models.WorldWeapon is the one
@@ -457,7 +452,7 @@ func expandProfileMacros(seed string) string {
 
 // profileStyleFoldCTEsText is the CTE text of PROFILE_STYLE_FOLD_CTES (kk, dmgu, dinv), as the
 // profile style and utility metrics wrote it inline.
-const profileStyleFoldCTEsText = `kk AS (SELECT e.match_id AS match_id, e.round AS round, e.tick AS tick, e.attacker AS attacker, e.victim AS victim, sa.side AS a_side, sv.side AS v_side FROM events AS e {{SIDE_JOIN:sa:e:attacker}} {{SIDE_JOIN:sv:e:victim}} WHERE e.match_id IN (SELECT match_id FROM union_set) AND {{LIVE_EVENT:e:kill}} AND e.attacker <> '''' AND e.victim <> '''' AND e.attacker <> e.victim AND {{NOT_SAME_SIDE:sa:sv}}), dmgu AS (SELECT e.match_id AS match_id, e.round AS round, e.attacker AS attacker, e.victim AS victim, e.weapon AS weapon, e.capped_dmg AS capped_dmg, e.tick AS tick FROM events AS e {{SIDE_JOIN:sa:e:attacker}} {{SIDE_JOIN:sv:e:victim}} WHERE e.match_id IN (SELECT match_id FROM union_set) AND {{LIVE_EVENT:e:damage}} AND e.attacker <> '''' AND e.attacker <> e.victim AND {{NOT_SAME_SIDE:sa:sv}}), dinv AS (SELECT match_id, round, steam_id, SUM(CASE item WHEN ''Flashbang'' THEN 200 WHEN ''Smoke Grenade'' THEN 300 WHEN ''HE Grenade'' THEN 300 WHEN ''Molotov'' THEN 400 WHEN ''Incendiary Grenade'' THEN 500 WHEN ''Decoy Grenade'' THEN 50 END) AS price FROM death_inventory WHERE match_id IN (SELECT match_id FROM union_set) AND kind = ''util'' GROUP BY match_id, round, steam_id)`
+const profileStyleFoldCTEsText = `kk AS (SELECT e.match_id AS match_id, e.round AS round, e.tick AS tick, e.attacker AS attacker, e.victim AS victim, sa.side AS a_side FROM events AS e JOIN kill_credit AS kc ON kc.match_id = e.match_id AND kc.seq = e.seq {{SIDE_JOIN:sa:e:attacker}} WHERE e.match_id IN (SELECT match_id FROM union_set) AND kc.counts_as_kill = 1 AND e.victim <> ''''), dmgu AS (SELECT e.match_id AS match_id, e.round AS round, e.attacker AS attacker, e.victim AS victim, e.weapon AS weapon, e.capped_dmg AS capped_dmg, e.tick AS tick FROM events AS e {{SIDE_JOIN:sa:e:attacker}} {{SIDE_JOIN:sv:e:victim}} WHERE e.match_id IN (SELECT match_id FROM union_set) AND {{LIVE_EVENT:e:damage}} AND e.attacker <> '''' AND e.attacker <> e.victim AND {{NOT_SAME_SIDE:sa:sv}}), dinv AS (SELECT match_id, round, steam_id, SUM(CASE item WHEN ''Flashbang'' THEN 200 WHEN ''Smoke Grenade'' THEN 300 WHEN ''HE Grenade'' THEN 300 WHEN ''Molotov'' THEN 400 WHEN ''Incendiary Grenade'' THEN 500 WHEN ''Decoy Grenade'' THEN 50 END) AS price FROM death_inventory WHERE match_id IN (SELECT match_id FROM union_set) AND kind = ''util'' GROUP BY match_id, round, steam_id)`
 
 // unusedUtilFoldMacro expands `{{UNUSED_UTIL_FOLD:KEY}}`: the join of a player's death rows to the
 // value of one grenade kind (KEY) they died holding, unused. The per-death total is the join's util
@@ -480,6 +475,6 @@ func expandUnusedUtilMacros(seed string) string {
 		if !ok {
 			return g[0]
 		}
-		return "LEFT JOIN (WITH {{KILLS_CTE}} SELECT k.match_id, k.victim AS steam_id, COUNT(*) AS deaths, SUM(COALESCE(u.price, 0)) AS util FROM k LEFT JOIN (SELECT match_id, round, steam_id, SUM(CASE WHEN item = ''" + item + "'' THEN {{CONST:UTIL_PRICE_" + g[1] + "}} ELSE 0 END) AS price FROM death_inventory WHERE match_id = :match_id AND kind = ''util'' GROUP BY match_id, round, steam_id) u ON u.match_id = k.match_id AND u.round = k.round AND u.steam_id = k.victim WHERE k.victim <> '''' GROUP BY k.match_id, k.victim) {{PLAYER_FOLD_JOIN}}"
+		return "LEFT JOIN (WITH {{KILLS_CTE}} SELECT k.match_id, k.victim AS steam_id, COUNT(*) AS deaths, SUM(COALESCE(u.price, 0)) AS util FROM k LEFT JOIN (SELECT match_id, round, steam_id, SUM(CASE WHEN item = ''" + item + "'' THEN {{CONST:UTIL_PRICE_" + g[1] + "}} ELSE 0 END) AS price FROM death_inventory WHERE match_id = :match_id AND kind = ''util'' GROUP BY match_id, round, steam_id) u ON u.match_id = k.match_id AND u.round = k.round AND u.steam_id = k.victim WHERE k.counts_as_death = 1 GROUP BY k.match_id, k.victim) {{PLAYER_FOLD_JOIN}}"
 	})
 }

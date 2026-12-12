@@ -16,7 +16,7 @@ import (
 // edge. The Go rule's per-kill flags are pinned, the stored kill_credit rows
 // must equal them, and the Go per-player kills / deaths / assists must equal
 // the SQL metrics match_kills / match_deaths / match_assists (their expanded
-// run_expr, still on the ek/ak CTEs this wave).
+// run_expr, which read the stored kill_credit flags through the k CTE).
 const (
 	kcCT1 = "76561198000000001"
 	kcCT2 = "76561198000000002"

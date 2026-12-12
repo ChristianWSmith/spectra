@@ -183,6 +183,7 @@ func seedClutchFixture(t *testing.T, path string) {
 			}
 		}
 	}
+	seedKillCreditAll(t, db)
 }
 
 func clutchFixtureStore(t *testing.T) *store.Store {
@@ -197,6 +198,7 @@ func clutchFixtureStore(t *testing.T) *store.Store {
 		_ = st.Close()
 	})
 	seedClutchFixture(t, path)
+	stampSeededMatches(t, st, path)
 	return st
 }
 

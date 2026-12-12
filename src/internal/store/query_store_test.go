@@ -150,6 +150,7 @@ func seedROData(t *testing.T, s *Store) (matches, events int) {
 	); err != nil {
 		t.Fatalf("seed event: %v", err)
 	}
+	insertKillCredit(t, s, 1, 0, 0, 0, 0, 0, "")
 	return 5, 1
 }
 

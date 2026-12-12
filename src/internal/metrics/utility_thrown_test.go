@@ -115,6 +115,7 @@ func seedThrownFixture(t *testing.T, path string) {
 	held(1500, 1, 2, "Decoy Grenade")
 	held(2500, 2, 1, "Smoke Grenade")
 	held(2500, 2, 2, "Molotov")
+	seedKillCreditAll(t, db)
 }
 
 func thrownStore(t *testing.T) *store.Store {

@@ -113,6 +113,7 @@ func seedDuelsSplitFixture(t *testing.T, path string) {
 		exec(`INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, headshot) VALUES (1, ?, ?, ?, 'kill', ?, ?, 'AK-47', 0)`,
 			i+1, k.tick, k.round, k.attacker, k.vict)
 	}
+	seedKillCreditAll(t, db)
 }
 
 func duelsSplitStore(t *testing.T) *store.Store {

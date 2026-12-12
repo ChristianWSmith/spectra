@@ -163,6 +163,7 @@ func seedStyleTwoMatches(t *testing.T) (*store.Store, *ReadGate) {
 	// when the team has no counted assist, so each set needs one.
 	exec(`INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, assister, assisted_flash) VALUES (2, 11, 111, 1, 'kill', ?, ?, 'AK-47', ?, 0)`, styleQ, styleR, styleP)
 	exec(`INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, assister, assisted_flash) VALUES (1, 100, 3000, 1, 'kill', ?, ?, 'AK-47', ?, 0)`, styleQ, styleR, styleP)
+	seedKillCreditAll(t, db)
 	// Raw-seeded ready matches model analyzed rows: the import stamps
 	// analyzed_rule_version before a match flips to ready, and every
 	// analysis-dependent read — the pool probes of AnalysisPending included —
@@ -205,6 +206,7 @@ func seedUtilityTwoMatches(t *testing.T) (*store.Store, *ReadGate) {
 	exec(`DELETE FROM events WHERE match_id = 2 AND kind = 'kill' AND attacker = ? AND victim = ? AND tick = 1300`, utilMate, utilE3)
 	storeFlashBlinds(t, st, path, 1, 64)
 	storeFlashBlinds(t, st, path, 2, 64)
+	seedKillCreditAll(t, db)
 	// Raw-seeded ready matches model analyzed rows: the import stamps
 	// analyzed_rule_version before a match flips to ready, and every
 	// analysis-dependent read — the pool probes of AnalysisPending included —

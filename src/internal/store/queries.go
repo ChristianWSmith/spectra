@@ -222,7 +222,7 @@ var roundRowSelect = `SELECT r.number, r.winner, r.winner_team, r.reason,
 			r.end_tick) - r.start_tick) AS REAL) / m2.tick_rate ELSE 0 END
 		FROM matches m2 WHERE m2.id = r.match_id), 0), r.bomb_site,
 	r.mvp, COALESCE(mp.name, ''), r.mvp_reason, r.equip_ct, r.equip_t,
-	(SELECT COUNT(*) FROM events e WHERE e.match_id = r.match_id AND e.round = r.number AND e.kind = 'kill'),
+	(SELECT COUNT(*) FROM events e JOIN kill_credit kc ON kc.match_id = e.match_id AND kc.seq = e.seq WHERE e.match_id = r.match_id AND e.round = r.number AND kc.counts_as_kill = 1),
 	r.first_kill_steam, COALESCE(fp.name, ''), r.first_death_steam, COALESCE(dp.name, ''),
 	r.start_tick, r.end_tick, r.freeze_end_tick
 	FROM rounds r
