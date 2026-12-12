@@ -40,7 +40,7 @@ func TestMacroAdoptionBatch1RewrittenRowsRunRawText(t *testing.T) {
 		macro   string
 		runText string
 	}{
-		{"match_flash_assists", "{{LIVE_EVENT:e:kill}}", "e.kind = 'kill' AND e.post_match = 0"},
+		{"match_flash_assists", "JOIN kill_credit AS kcr ON kcr.match_id = e.match_id AND kcr.seq = e.seq", "kcr.counts_as_kill = 1 AND e.victim <> ''"},
 		{"match_side_kills", "{{KILLS_CTE}}", "FROM k WHERE counts_as_kill = 1 GROUP BY round, attacker"},
 		{"match_adr", "{{PLAYER_FOLD_JOIN}}", "f ON f.match_id = ps.match_id AND f.steam_id = ps.steam_id"},
 		{"career_aim_accuracy", "{{CAREER_HEAD}}", "SELECT :steam_id AS subject_key, '' AS dim, "},
