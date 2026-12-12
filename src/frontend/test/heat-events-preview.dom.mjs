@@ -1,7 +1,9 @@
 // jsdom driver for HeatEventsPreview: the popup a drag or click on a Profile or Maps heatmap
-// opens. Pins the rows (kill feed and throw-log shapes), the truncation chip, the empty,
-// loading and error states, and that a row's replay button opens the replay at its tick,
-// following the attacker. The spectra handle is a stub that records navigations.
+// opens. Pins the rows (kill feed shape with its killer and victim columns — chips retained on
+// both, each side's stored zone and point, honest dashes for an absent side — and the throw-log
+// shape), the truncation chip, the empty, loading and error states, and that a row's replay
+// button opens the replay at its tick, following the attacker. The spectra handle is a stub
+// that records navigations.
 //
 // jsdom is intentionally not a project dependency; from frontend/ run:
 //   npm i --no-save jsdom
@@ -93,6 +95,17 @@ const killRow = {
   kind: 'kills', weapon: 'AK-47', headshot: true, wallbang: false, throughSmoke: false, attackerBlind: false,
   damage: 0, attacker: { steamId: '100', name: 'alpha', side: 'ct' }, victim: { steamId: '200', name: 'bravo', side: 't' },
   pos: { x: 100, y: 100, z: 10 },
+  // Both parties' stored linkages and points (heatevents.go fills both roles for a
+  // kill-shaped row): the killer and victim zone cells read these.
+  attackerZone: 'mid', victimZone: 'b site',
+  attackerPos: { x: 100, y: 100, z: 10 }, victimPos: { x: 50, y: 50, z: 5 },
+};
+// A death-shaped row with no recorded killer (a world or fall kill): the killer cell, its
+// chip and its zone are the honest dash — never a guess — while the victim keeps hers.
+const deathRow = {
+  ...killRow, eventId: 13, kind: 'deaths', attacker: null,
+  attackerZone: undefined, attackerPos: undefined,
+  victimZone: 'b site', victimPos: { x: 50, y: 50, z: 5 },
 };
 const throwRow = {  // (kept for the shape of a throw row; the grenade section below mounts its own)
   eventId: 12, matchId: 8, map: 'de_test', extractedAt: '2026-03-04T10:00:00Z',
@@ -101,9 +114,9 @@ const throwRow = {  // (kept for the shape of a throw row; the grenade section b
   pos: { x: 60, y: 60, z: 20 }, detailJson: '{"strength":"full","crouch":false,"jump":false,"speed":0}',
 };
 // The cells of one row, whitespace-normalised: the popup's column order is
-// [play][match][map][import date][round]… — the play button first, the match
-// cell the team score line, the map cell its page link, the date cell the
-// import date, the round its own cell, and no clock anywhere.
+// [play][match][map][import date][round][killer][victim][event][killer zone][victim zone] —
+// the play button first, the match cell the team score line, the map cell its page link, the
+// date cell the import date, the round its own cell, and no clock anywhere.
 const cellsOf = (tr) => [...tr.children].map((c) => c.textContent.replace(/\s+/g, ' ').trim());
 const isClock = (t) => /^\d{1,2}:\d{2}$/.test(t);
 // The import date of the standard's date cell: fmtDate's own locale format.
@@ -121,8 +134,8 @@ check('the kill row shows the attacker and the victim', rows()[0].textContent.in
 check('the kill row shows the weapon and the headshot flag', rows()[0].textContent.includes('AK-47') && rows()[0].textContent.includes('headshot'));
 {
   const cells = cellsOf(rows()[0]);
-  check('the kill row is play, match score line, map link, import date, round, player, event, where — play first, no clock',
-    cells.length === 8 && cells[1] === 'Ninjas in Pyjamas 13–7 FaZe Clan' && cells[2] === 'de_test' &&
+  check('the kill row is play, match score line, map link, import date, round, killer, victim, event, killer zone, victim zone — play first, no clock',
+    cells.length === 10 && cells[1] === 'Ninjas in Pyjamas 13–7 FaZe Clan' && cells[2] === 'de_test' &&
       cells[3] === shownDate('2026-03-03T10:00:00Z') && cells[4] === '3' && !cells.some(isClock),
     JSON.stringify(cells));
   const mapCell = rows()[0].children[2];
@@ -134,28 +147,62 @@ check('the kill row shows the weapon and the headshot flag', rows()[0].textConte
   check('the head row carries no Time column',
     ![...overlay().querySelectorAll('thead th')].some((th) => th.textContent.trim() === 'Time'),
     [...overlay().querySelectorAll('thead th')].map((th) => th.textContent.trim()).join('|'));
-  check('the head row is play, Match, Map, Imported, Round, Player, Event, Where',
+  check('the head row is play, Match, Map, Imported, Round, Killer, Victim, Event, Killer zone, Victim zone',
     [...overlay().querySelectorAll('thead th')].map((th) => th.textContent.trim()).join('|') ===
-      '|Match|Map|Imported|Round|Player|Event|Where',
+      '|Match|Map|Imported|Round|Killer|Victim|Event|Killer zone|Victim zone',
     [...overlay().querySelectorAll('thead th')].map((th) => th.textContent.trim()).join('|'));
+}
+// The killer and the victim are separate cells now, each keeping the CT/T chip the old
+// single player cell drew (the same side source: the party's side that round).
+{
+  const killer = rows()[0].children[5];
+  const victim = rows()[0].children[6];
+  check('the killer cell keeps its CT/T chip beside the name',
+    !!killer.querySelector('.chip.side.ct') && killer.textContent.includes('alpha'), killer.textContent);
+  check('the victim cell keeps its CT/T chip beside the name',
+    !!victim.querySelector('.chip.side.t') && victim.textContent.includes('bravo'), victim.textContent);
 }
 
 await set({ result: { rows: [killRow], total: 5, truncated: true, limit: 1 } });
 check('a truncated list shows the showing chip', overlayText().includes('showing 1 of 5'), overlayText().slice(0, 160));
 
-// The where cell reads the row's STORED zone (event_zones): the label of the position the row
-// draws, or the canonical dash when the linkage is unknown (no active zone set, no position).
-await set({ result: { rows: [{ ...killRow, zone: 'mid' }], total: 1, truncated: false, limit: 500 } });
-{
-  const cells = cellsOf(rows()[0]);
-  check('the where cell reads the stored zone before the coordinates',
-    cells[7] === 'mid 100, 100', cells[7]);
-}
+// The two zone cells read each party's STORED zone (event_zones): the label of that party's
+// position beside that party's stored point, or the canonical dash when the linkage is
+// unknown (no active zone set, no stored position for that party).
 await set({ result: { rows: [killRow], total: 1, truncated: false, limit: 500 } });
 {
   const cells = cellsOf(rows()[0]);
+  check('the killer and victim zone cells each read their own stored zone and point',
+    cells[8] === 'mid 100, 100' && cells[9] === 'b site 50, 50', JSON.stringify([cells[8], cells[9]]));
+}
+// A kill whose killer linkage is unknown keeps the victim's zone: each side is honest alone.
+await set({ result: { rows: [{ ...killRow, attackerZone: undefined }], total: 1, truncated: false, limit: 500 } });
+{
+  const cells = cellsOf(rows()[0]);
+  check('the killer zone cell draws the dash when its linkage is unknown, never a blank',
+    cells[8] === '— 100, 100', cells[8]);
+  check('the victim zone cell keeps its own zone when the killer has none',
+    cells[9] === 'b site 50, 50', cells[9]);
+}
+await set({ result: { rows: [{ ...killRow, attackerZone: undefined, victimZone: undefined, victimPos: undefined }], total: 1, truncated: false, limit: 500 } });
+{
+  const cells = cellsOf(rows()[0]);
   check('a row with no stored zone draws the dash, never a blank',
-    cells[7] === '— 100, 100', cells[7]);
+    cells[8] === '— 100, 100', cells[8]);
+}
+// A death-shaped row with no recorded killer: no chip, no name, no zone — the dash on the
+// killer side, while the victim keeps hers.
+await set({ result: { rows: [deathRow], total: 1, truncated: false, limit: 500 } });
+{
+  const cells = cellsOf(rows()[0]);
+  const killer = rows()[0].children[5];
+  const victim = rows()[0].children[6];
+  check('a death-shaped row with no recorded killer shows the dash, no chip',
+    cells[5] === '—' && !killer.querySelector('.chip'), JSON.stringify([cells[5], cells[8]]));
+  check('its victim cell keeps the CT/T chip and the name',
+    !!victim.querySelector('.chip.side.t') && victim.textContent.includes('bravo'), victim.textContent);
+  check('its killer zone cell draws the dash for the absent side',
+    cells[8] === '—', cells[8]);
 }
 
 await set({ result: { rows: [], total: 0, truncated: false, limit: 500 } });

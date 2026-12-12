@@ -83,9 +83,7 @@ export const heatmaps = {
   listFlagBlind: "blind",
   listColMatch: "Match",
   listColRound: "Round",
-  listColWho: "Player",
   listColWhat: "Event",
-  listColWhere: "Where",
   listReplay: "Open the replay at this event",
 
   // Builtin panel copy.
