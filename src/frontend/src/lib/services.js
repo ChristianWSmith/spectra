@@ -1477,6 +1477,14 @@ async function recordHistory(sql, ms, rows, ok) {
     // Best-effort: a history write failure is dropped, as Run's always was.
   }
 }
+// cancelQuery stops the console run in flight (Go: the run registry in
+// queryservice.go — the statement's context is cancelled, the driver
+// interrupts it, and Run comes back with the canceled failure in .err,
+// which the console renders like any failed run). It is a NO-OP with
+// nothing running: the console shows Cancel only while a run runs.
+export function cancelQuery() {
+  return QueryService.CancelQuery();
+}
 export function getSchema() {
   return metricValues.readRecordIn('library', 'GetSchema', {}, () => QueryService.GetSchema());
 }

@@ -79,6 +79,8 @@ export const MetricsService = {
 // console drivers script the methods they drive on top.
 export const QueryService = {
   Run: rec('Run'),
+  // The console's escape hatch: stops the run in flight (the run registry).
+  CancelQuery: rec('CancelQuery'),
   // The console's explicit history write, called once after each run.
   RecordHistory: rec('RecordHistory'),
   // The user-component read (componentruntime/reads.js → componentQuery).

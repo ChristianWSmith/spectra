@@ -1270,7 +1270,13 @@ export const EXPECTED = {
   // at the unbounded wording (the console's row cap and timeout are gone).
   // Measured at 72 by a plain run of the driver and re-checked at 72 under
   // `node --test` (the liveness probe's mode); both modes agree.
-  'sqlconsole.dom.mjs': 72,
+  // sqlconsole 72 → 78 (2026-12-12, console cancel): +6 the NEW section J (the
+  // Cancel control's whole contract — absent while idle, armed beside Run while
+  // a run is in flight with Run busy and still rightmost, a click reaching the
+  // CancelQuery binding exactly once, the canceled result rendering as an error
+  // row with the results closed, and the controls back to idle once the run
+  // settles). Measured at 78 by a plain run of the driver.
+  'sqlconsole.dom.mjs': 78,
   'stat-card.dom.mjs': 12,
   // toggle-switch 8 (2026-12-11, opt-in): the ToggleSwitch contract — the parent
   // owns the value, so a click reports the requested state and the box returns

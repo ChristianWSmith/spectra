@@ -2,8 +2,10 @@ package main
 
 import (
 	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
@@ -149,5 +151,143 @@ func TestDeleteHistoryServiceFlow(t *testing.T) {
 	}
 	if err := s.DeleteHistory(9999); errors.Is(err, store.ErrNotFound) {
 		t.Errorf("service leaked raw store.ErrNotFound: %v", err)
+	}
+}
+
+// --- The console's run registry: one run at a time, cancelable -------------
+
+// consoleRunForever is the runaway statement the Cancel exists to stop: a
+// read-only recursive-CTE bomb that never finishes on its own (the shape
+// the console's own interrupt path is proven against in
+// store.TestRunReadOnlyTimeout). Single statement, no parameters.
+const consoleRunForever = `WITH RECURSIVE c(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM c) SELECT COUNT(*) FROM c`
+
+// newFileQueryService opens a FILE-backed store for a console run: the
+// console's read-only connection refuses an in-memory database (store's
+// roDB), so the run path needs a file. The save/update flows above use
+// newQueryService (in-memory) — they never run a statement.
+func newFileQueryService(t *testing.T) *QueryService {
+	t.Helper()
+	st, err := store.Open(filepath.Join(t.TempDir(), "console.db"))
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = st.CloseRO()
+		_ = st.Close()
+	})
+	return &QueryService{st: st}
+}
+
+// waitForRunRegistered blocks until the run has claimed the registry's
+// single slot — the state from which CancelQuery reaches it — and fails
+// the test if it never does.
+func waitForRunRegistered(t *testing.T, s *QueryService) {
+	t.Helper()
+	deadline := time.Now().Add(15 * time.Second)
+	for {
+		s.runMu.Lock()
+		registered := s.runCancel != nil
+		s.runMu.Unlock()
+		if registered {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the console run never registered for cancel")
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+}
+
+// TestQueryServiceCancelInterruptsRunningRun: the escape hatch end to end
+// through the service — a runaway statement is registered for cancel
+// while it runs, CancelQuery interrupts it promptly, the run comes back
+// with the canceled failure in QueryResult.Err (never the timeout
+// wording: this path sets no deadline), and the slot it held is released.
+func TestQueryServiceCancelInterruptsRunningRun(t *testing.T) {
+	s := newFileQueryService(t)
+
+	done := make(chan models.QueryResult, 1)
+	go func() {
+		res, err := s.Run(consoleRunForever)
+		if err != nil {
+			res.Err = err.Error() // Run's contract: failures ride Err; keep the goroutine honest
+		}
+		done <- res
+	}()
+	waitForRunRegistered(t, s)
+	// The slot is claimed before the statement starts: a beat lets the
+	// bomb get INTO execution, so the cancel interrupts a RUNNING
+	// statement — the case the shared read-only handle needs.
+	time.Sleep(100 * time.Millisecond)
+
+	start := time.Now()
+	s.CancelQuery()
+	select {
+	case res := <-done:
+		el := time.Since(start)
+		if !strings.Contains(res.Err, "canceled") {
+			t.Fatalf("canceled run = %q, want the canceled failure", res.Err)
+		}
+		if strings.Contains(res.Err, "timeout") {
+			t.Errorf("canceled run = %q, a cancel must never wear the timeout wording", res.Err)
+		}
+		if el > 10*time.Second {
+			t.Errorf("cancel returned after %s, want the statement stopped promptly", el.Round(time.Millisecond))
+		}
+		t.Logf("console run canceled after %s", el.Round(time.Millisecond))
+	case <-time.After(15 * time.Second):
+		t.Fatal("the canceled run did not return — the statement still holds the read-only handle")
+	}
+
+	// The run released its slot on the way out: a cancel with nothing in
+	// flight is a no-op (the button is only shown while a run runs).
+	s.CancelQuery()
+	s.runMu.Lock()
+	held := s.runCancel != nil
+	s.runMu.Unlock()
+	if held {
+		t.Error("the run slot is still held after the run settled")
+	}
+}
+
+// TestQueryServiceRefusesASecondRunWhileOneIsRunning: one console run at
+// a time (the shared read-only handle takes one statement): a second Run
+// during an in-flight run answers the refusal as an error RESULT and
+// never reaches the statement, so it can neither queue behind the first
+// nor overwrite the cancel slot the first run still needs.
+func TestQueryServiceRefusesASecondRunWhileOneIsRunning(t *testing.T) {
+	s := newFileQueryService(t)
+
+	done := make(chan models.QueryResult, 1)
+	go func() {
+		res, err := s.Run(consoleRunForever)
+		if err != nil {
+			res.Err = err.Error()
+		}
+		done <- res
+	}()
+	waitForRunRegistered(t, s)
+
+	res, err := s.Run(`SELECT 1`)
+	if err != nil {
+		t.Fatalf("second Run: %v", err)
+	}
+	if !strings.Contains(res.Err, "already running") {
+		t.Errorf("second Run = %+v, want the in-flight refusal", res)
+	}
+	if res.RowCount != 0 || len(res.Columns) != 0 {
+		t.Errorf("second Run answered %d rows / %v, want none: it never ran", res.RowCount, res.Columns)
+	}
+
+	// The first run still owns the slot, so its cancel reaches it.
+	s.CancelQuery()
+	select {
+	case first := <-done:
+		if !strings.Contains(first.Err, "canceled") {
+			t.Errorf("first run = %q, want the canceled failure", first.Err)
+		}
+	case <-time.After(15 * time.Second):
+		t.Fatal("the first run did not return after its cancel")
 	}
 }

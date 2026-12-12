@@ -13,7 +13,9 @@ import './compile-worker-node.mjs';
 // update another saved row) and per-line Remove (a server delete),
 // the results grid paging its rows through
 // the footer's Prev/Next (the export still carries every returned row),
-// and the schema accordion.
+// the schema accordion, and J the Cancel control that stops an in-flight
+// run (shown only while a run runs, reaching the CancelQuery binding,
+// its canceled result landing as an error row).
 //
 // The console's reads are scripted: the three mount-time reads (schema,
 // history, saved queries) plus ONE run over a 250-row fixture (sections
@@ -864,6 +866,60 @@ check(
   'picking CSV offers a .csv name through the same dialog',
   csvSaves.length === 1 && /\.csv$/.test(csvSaves[0].args[0]),
   JSON.stringify(csvSaves.map((c) => c.args[0])),
+);
+
+console.log('J. Cancel exists only while a run is in flight and stops it');
+bindings.resetCalls();
+check(
+  'idle: the right cluster holds Run alone — no Cancel control beside it',
+  !!rightCluster && rightCluster.children.length === 1 &&
+    rightCluster.textContent.includes('Run') && !rightCluster.textContent.includes('Cancel'),
+  rightCluster ? [...rightCluster.children].map((c) => c.className || c.tagName).join(' | ') : 'no cluster',
+);
+// A run that does not settle on its own: the driver scripts Run to hand
+// back a promise this section resolves by hand, so the in-flight state
+// (the Cancel control, the busy Run) is observable at all.
+let finishRun;
+bindings.handlers.Run = () =>
+  new Promise((resolve) => {
+    finishRun = resolve;
+  });
+click(runBtn);
+await sleep();
+const cancelBtn = () => rightCluster.querySelector('button:not(.primary)');
+check(
+  'while a run is in flight: Cancel is armed beside Run and Run reads Running…',
+  !!cancelBtn() && cancelBtn().textContent.trim() === 'Cancel' && !cancelBtn().disabled &&
+    runBtn.disabled && runBtn.textContent.trim() === 'Running…',
+  rightCluster ? [...rightCluster.children].map((c) => `${c.className}:${c.textContent.trim()}`).join(' | ') : 'no cluster',
+);
+check(
+  'Run stays rightmost — Cancel parks to its left',
+  rightCluster.lastElementChild === runBtn && rightCluster.firstElementChild === cancelBtn(),
+);
+click(cancelBtn());
+await sleep();
+const cancelCalls = () => bindings.calls.filter((c) => c.method === 'CancelQuery');
+check(
+  'clicking Cancel invokes the CancelQuery binding exactly once',
+  cancelCalls().length === 1,
+  JSON.stringify(cancelCalls()),
+);
+// The canceled run settles like any failed run: the backend's error
+// result lands in the Statement card's error slot, and the results stay
+// closed (a failure never opens them).
+finishRun({ err: 'the query was canceled', columns: [], rows: [], ms: 5, rowCount: 0, truncated: false });
+await sleep(80);
+const cancelErr = [...stmtCard.querySelectorAll('p.error')].find((p) => /canceled/.test(p.textContent));
+check(
+  'the canceled result renders as an error row in the Statement card, with no results opened',
+  !!cancelErr && cancelErr.getAttribute('role') === 'alert' && !document.querySelector('.preview-overlay'),
+  cancelErr ? cancelErr.textContent.trim() : 'no error row',
+);
+check(
+  'once the run settles: Cancel is gone and Run is armed again',
+  !cancelBtn() && !runBtn.disabled && runBtn.textContent.trim() === 'Run',
+  [...rightCluster.children].map((c) => `${c.className}:${c.textContent.trim()}`).join(' | '),
 );
 
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));

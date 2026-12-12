@@ -9,6 +9,7 @@ package integration_test
 // committed SQL seed.
 
 import (
+	"context"
 	"database/sql"
 	"path/filepath"
 	"regexp"
@@ -243,7 +244,7 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 // same two calls): Run, then RecordHistory with the run's own figures. Run
 // writes no history itself, so runs counted by the history check go through here.
 func runRecorded(s *query.Session, sqlText string) models.QueryResult {
-	res := s.Run(sqlText)
+	res := s.Run(context.Background(), sqlText)
 	s.RecordHistory(sqlText, res.MS, res.RowCount, res.Err == "")
 	return res
 }
@@ -251,8 +252,10 @@ func runRecorded(s *query.Session, sqlText string) models.QueryResult {
 // TestConsoleSafety composes the console session against the same
 // library: reads work, injection shapes die before execution, data stays
 // intact and history records every run. The console runs unbounded — no
-// row cap, no timeout (the runaway-statement interrupt belongs to the
-// bounded read API, store.RunReadOnly, which this file does not exercise).
+// row cap, no timeout — and is cancellable through the caller's context
+// (the runaway-statement interrupt belongs to the bounded read API,
+// store.RunReadOnly, and to the console's CancelQuery; neither is
+// exercised here).
 func TestConsoleSafety(t *testing.T) {
 	st := openSeededLibrary(t)
 	s := query.New(st)

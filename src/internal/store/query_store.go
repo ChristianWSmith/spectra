@@ -27,7 +27,7 @@ import (
 //     page write to the main file and query_only refuses writes on the
 //     connection (temp/attached schemas), so no statement can mutate data
 //     even if (1) were bypassed. The write connection is never used here.
-//  3. A context deadline is enforced server-side: modernc.org/sqlite v1.61
+//  3. A context deadline or cancel is enforced server-side: modernc.org/sqlite v1.61
 //     installs sqlite3_progress_handler (every 1000 VM steps) plus
 //     sqlite3_interrupt when the context is done, so a runaway statement
 //     (e.g. a recursive-CTE bomb) is interrupted during its FIRST
@@ -41,12 +41,16 @@ import (
 //     can never flood the frontend grid.
 //
 // The console itself runs UNBOUNDED (RunConsole below): no row cap and
-// no deadline — the owner's ruling for the console path (2026-12-11),
-// with no cancel as the escape hatch for a runaway statement. Layers 3
-// and 4 stay for bounded callers: RunReadOnly (the ONE exported
-// execution entry) applies them by default and takes an explicit
-// unbounded sentinel (below) for the console's and the component reads'
-// unbounded asks, so every production read runs on one path.
+// no deadline — the owner's ruling for the console path (2026-12-11).
+// Its escape hatch for a runaway statement is CANCELLATION: RunConsole
+// takes the caller's context, so the console service's run registry
+// (queryservice.go, CancelQuery) interrupts the statement through layer
+// 3's interrupt and the per-row check, and the failure is worded as a
+// cancel (ctxErr below), never as a timeout. Layers 3 and 4 stay for
+// bounded callers: RunReadOnly applies them by default and takes an
+// explicit unbounded sentinel (below) for the console's and the
+// component reads' unbounded asks, so every production read runs on one
+// path (runRO).
 //
 // The write-side history/saved-query tables live on the normal handle —
 // only query RESULTS are read-only.
@@ -165,14 +169,16 @@ const unbounded = -1
 
 // RunReadOnly validates and executes one statement on the read-only
 // connection (layers 1–4 above; see file doc). It is the ONE exported
-// execution entry: limit > 0 caps at limit, limit 0 uses DefaultRowLimit
-// (the bounded default), limit < 0 runs with NO cap (unbounded);
-// timeoutMS follows the same ladder (> 0 a deadline, 0
-// DefaultTimeoutMS, < 0 none). RunConsole and ReadUnbounded take the
-// sentinel — the console's runs and component reads are unbounded by
-// ruling (2026-12-11). Errors are returned unwrapped from the driver/ctx
-// (message includes the timeout on a deadline); MS always reports the
-// wall time spent.
+// entry of the bounded ladder: limit > 0 caps at limit, limit 0 uses
+// DefaultRowLimit (the bounded default), limit < 0 runs with NO cap
+// (unbounded); timeoutMS follows the same ladder (> 0 a deadline, 0
+// DefaultTimeoutMS, < 0 none). It builds its own context from that
+// ladder; the console's path (RunConsole) instead takes the caller's
+// context, so its run can be cancelled — both run the one runRO body.
+// RunReadOnly and ReadUnbounded take the sentinel — the component reads
+// are unbounded by ruling (2026-12-11). Errors are returned unwrapped
+// from the driver/ctx (message includes the timeout on a deadline, or
+// says "canceled" on a cancel); MS always reports the wall time spent.
 func (s *Store) RunReadOnly(q string, args []any, limit, timeoutMS int) (ROResult, error) {
 	if err := ValidateReadOnlySQL(q); err != nil {
 		return ROResult{}, err
@@ -197,12 +203,15 @@ func (s *Store) RunReadOnly(q string, args []any, limit, timeoutMS int) (ROResul
 // metric_runs or metric_deps is refused before execution. The console
 // reads metric values only through metric('name'), which
 // expandConsoleMetrics rewrites to the fresh read (the read gate runs
-// first). The statement then runs through RunReadOnly's unbounded
-// sentinel: NO row cap and NO deadline — the owner's ruling for the
-// console path (2026-12-11). RunReadOnly stays ungated for its other
+// first). The statement then runs on runRO with NO row cap and NO
+// deadline — the owner's ruling for the console path (2026-12-11) — and
+// with the CALLER'S context, which is the console's escape hatch: the
+// service's run registry (queryservice.go, CancelQuery) cancels it, the
+// driver interrupts the statement server-side and the failure comes back
+// worded as a cancel (ctxErr). RunReadOnly stays ungated for its other
 // callers: the metric engine and its tests read the stored tables
 // through it.
-func (s *Store) RunConsole(q string, args []any) (ROResult, error) {
+func (s *Store) RunConsole(ctx context.Context, q string, args []any) (ROResult, error) {
 	if err := ValidateConsoleReadSQL(q); err != nil {
 		return ROResult{}, err
 	}
@@ -210,7 +219,7 @@ func (s *Store) RunConsole(q string, args []any) (ROResult, error) {
 	if err != nil {
 		return ROResult{}, err
 	}
-	return s.RunReadOnly(expanded, args, unbounded, unbounded)
+	return s.runRO(ctx, expanded, args, unbounded, unbounded)
 }
 
 // ReadUnbounded validates and executes one statement on the same
@@ -228,10 +237,10 @@ func (s *Store) ReadUnbounded(q string, args []any) (ROResult, error) {
 	return s.RunReadOnly(q, args, unbounded, unbounded)
 }
 
-// runRO is the one execution body behind RunReadOnly (the exported
-// entry — RunConsole and ReadUnbounded reach it through): limit ≤0
-// means no row cap; timeoutMS only words the deadline error and is 0
-// when ctx carries no deadline. The statement is already validated.
+// runRO is the one execution body behind RunReadOnly, RunConsole and
+// ReadUnbounded: limit ≤0 means no row cap; timeoutMS only words a
+// deadline failure and is 0 when ctx carries no deadline (a cancel is
+// worded by ctxErr regardless of it). The statement is already validated.
 func (s *Store) runRO(ctx context.Context, q string, args []any, limit, timeoutMS int) (ROResult, error) {
 	db, err := s.roDB()
 	if err != nil {
@@ -253,7 +262,7 @@ func (s *Store) runRO(ctx context.Context, q string, args []any, limit, timeoutM
 	out := ROResult{Columns: cols}
 	for rows.Next() {
 		if cerr := ctx.Err(); cerr != nil {
-			return ROResult{MS: elapsed()}, timeoutErr(cerr, timeoutMS)
+			return ROResult{MS: elapsed()}, ctxErr(cerr, timeoutMS)
 		}
 		if limit > 0 && len(out.Rows) >= limit {
 			out.Truncated = true // one row beyond the cap was fetched and discarded
@@ -279,15 +288,28 @@ func (s *Store) runRO(ctx context.Context, q string, args []any, limit, timeoutM
 	return out, nil
 }
 
-// timeoutErr formats a deadline/ interrupt failure.
-func timeoutErr(err error, timeoutMS int) error {
+// errQueryCanceled is the failure a CANCELED read-only statement reports:
+// the console's Cancel button (queryservice.go's run registry) or any
+// other caller cancelling the context the statement runs under. It is
+// the caller's own action, so it never wears the timeout wording below —
+// that would name a deadline no console run ever had. User-facing copy
+// (the console's error row): domain words, no package prefix.
+var errQueryCanceled = errors.New("the query was canceled")
+
+// ctxErr words a context failure of a read-only statement: a cancel
+// reports errQueryCanceled ("canceled"), a deadline keeps the timeout
+// message with its budget in ms.
+func ctxErr(err error, timeoutMS int) error {
+	if errors.Is(err, context.Canceled) {
+		return errQueryCanceled
+	}
 	return fmt.Errorf("the query exceeded the %d ms timeout: %w", timeoutMS, err)
 }
 
-// roErr distinguishes deadline/interrupt failures from SQL failures.
+// roErr distinguishes deadline/cancel failures from SQL failures.
 func roErr(err error, ctx context.Context, timeoutMS int) error {
 	if ctx.Err() != nil {
-		return timeoutErr(ctx.Err(), timeoutMS)
+		return ctxErr(ctx.Err(), timeoutMS)
 	}
 	return fmt.Errorf("couldn't run the query: %w", err)
 }

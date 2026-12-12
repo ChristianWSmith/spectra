@@ -15,6 +15,7 @@
   import LoadBox from '../components/LoadBox.svelte';
   import {
     runQuery,
+    cancelQuery,
     getSchema,
     listSavedQueriesPage,
     saveQuery,
@@ -232,6 +233,16 @@
       elapsed = 0;
       refreshHistory();
     }
+  }
+
+  // cancelRun is the escape hatch for a runaway statement: a fire-and-
+  // forget call to the run registry (QueryService.CancelQuery), which
+  // interrupts the statement server-side. The in-flight run settles on
+  // its own with the backend's canceled failure, so run()'s error branch
+  // renders it like any failed run — there is no separate cancel state,
+  // and a cancel with nothing running reaches a no-op on the backend.
+  function cancelRun() {
+    Promise.resolve(cancelQuery()).catch(() => {});
   }
 
   function toggleTable(name) {
@@ -612,6 +623,13 @@
                  as the canonical Popover (Replay's speed / Builder's
                  filters): the host span is the anchor, the trigger
                  carries the aria trio, Escape returns focus to it. -->
+            <!-- Cancel exists only while a statement runs (run()'s own
+                 state): it stops that run, which settles as a canceled
+                 failure in the error slot below. It sits LEFT of Run so
+                 Run stays rightmost in both states. -->
+            {#if running}
+              <button class="btn" onclick={cancelRun}>{S.sqlconsole.cancel}</button>
+            {/if}
             <button
               class="btn primary"
               title={S.sqlconsole.runTitle}
