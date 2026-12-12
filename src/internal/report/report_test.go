@@ -152,25 +152,20 @@ func TestBuiltinsAndFind(t *testing.T) {
 	}
 }
 
-func TestSynthTeamNames(t *testing.T) {
-	sb := []models.PlayerStatsRow{
-		{SteamID: "B00", Name: "zed", Side: "t"},
-		{SteamID: "A00", Name: "kRaSnaL", Side: "ct"},
-		{SteamID: "A01", Name: "lowix", Side: "ct"},
-		{SteamID: "C00", Name: "sideless", Side: ""},
+// TestTeamNames pins the report's display-name resolution: the match
+// header's own names (GetMatch resolves clan → `team_<captain>` → "") pass
+// through, and the bare side is the last resort so the template always has
+// a name. The captain pick itself is store.synthCaptains, pinned in
+// internal/store/team_captains_test.go.
+func TestTeamNames(t *testing.T) {
+	if ct, tn := teamNames(&models.Match{CTName: "Alpha", TName: "Bravo"}); ct != "Alpha" || tn != "Bravo" {
+		t.Errorf("teamNames(clan) = %q / %q, want Alpha / Bravo", ct, tn)
 	}
-	ct, tn := synthTeamNames(sb)
-	if ct != "team_kRaSnaL" || tn != "team_zed" {
-		t.Fatalf("synthTeamNames = %q / %q, want team_kRaSnaL / team_zed", ct, tn)
+	if ct, tn := teamNames(&models.Match{CTName: "team_kRaSnaL"}); ct != "team_kRaSnaL" || tn != "T" {
+		t.Errorf("teamNames(captain) = %q / %q, want team_kRaSnaL / T", ct, tn)
 	}
-	// Input order must not matter (callers pass store-sorted scoreboards).
-	ct2, tn2 := synthTeamNames([]models.PlayerStatsRow{sb[3], sb[2], sb[1], sb[0]})
-	if ct2 != ct || tn2 != tn {
-		t.Errorf("synthTeamNames reordered = %q / %q, want %q / %q", ct2, tn2, ct, tn)
-	}
-	// No recorded sides → empty pair (teamNames falls back to CT/T).
-	if ct3, tn3 := synthTeamNames(nil); ct3 != "" || tn3 != "" {
-		t.Errorf("synthTeamNames(nil) = %q / %q, want empty", ct3, tn3)
+	if ct, tn := teamNames(&models.Match{}); ct != "CT" || tn != "T" {
+		t.Errorf("teamNames(empty) = %q / %q, want CT / T", ct, tn)
 	}
 }
 

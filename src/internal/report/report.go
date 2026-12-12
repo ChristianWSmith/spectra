@@ -274,7 +274,7 @@ func BuildMatchData(st *store.Store, matchID int64) (*MatchReport, error) {
 	if err != nil {
 		return nil, err
 	}
-	ctName, tName := teamNames(st, matchID, sb)
+	ctName, tName := teamNames(m)
 	// The metric-backed display cells (design §3.6's Go read-back, Q2's
 	// per-half conversion, and the 2026-11-17 count-seed conversion):
 	// ONE canonical read of the stored fresh rows for this match fills
@@ -298,24 +298,14 @@ func BuildMatchData(st *store.Store, matchID int64) (*MatchReport, error) {
 	return rep, nil
 }
 
-// teamNames resolves display names for a match's two teams (the score line
-// names teams, never sides — sides switch at halftime): the demo's clan
-// names via store.GetTeamNames (one targeted read for this match, not a
-// whole-library listing) when the extract recorded them, else a
-// synthesized `team_<playerName>` from
-// each final side's scoreboard rows (lowest SteamID — deterministic), else
-// the bare side when no player records one at all. A GetTeamNames failure
-// only costs the real names.
-func teamNames(st *store.Store, matchID int64, sb []models.PlayerStatsRow) (ctName, tName string) {
-	ctName, tName = synthTeamNames(sb)
-	if ct, t, err := st.GetTeamNames(matchID); err == nil {
-		if ct != "" {
-			ctName = ct
-		}
-		if t != "" {
-			tName = t
-		}
-	}
+// teamNames resolves the match report's two display names from the match
+// header: GetMatch's own resolution — the demo's clan name, else
+// `team_<captain>` from team_captains (the stored representative the
+// ingest-time synthesis picked; store.synthCaptains), else "" — with the
+// bare side as the last resort, because the template needs a name. One
+// source (the read), no report-side derivation.
+func teamNames(m *models.Match) (ctName, tName string) {
+	ctName, tName = m.CTName, m.TName
 	if ctName == "" {
 		ctName = "CT"
 	}
@@ -323,35 +313,6 @@ func teamNames(st *store.Store, matchID int64, sb []models.PlayerStatsRow) (ctNa
 		tName = "T"
 	}
 	return ctName, tName
-}
-
-// synthTeamNames derives `team_<playerName>` names from a scoreboard's
-// final sides — the pick is the lowest SteamID on each side so the name
-// doesn't depend on the store's sort order. Sides without a player yield
-// "" (teamNames falls back to the bare side).
-//
-// CROSS-LAYER TWIN: frontend/src/lib/teams.js implements the same
-// `team_<player>` synthesis for display-only surfaces (no store access).
-// Different layers, deliberately both kept — the fixture is
-// TestSynthTeamNames here; the matching JS fixture is
-// frontend/src/lib/teams.test.js (same inputs/outputs, same tie-break).
-func synthTeamNames(sb []models.PlayerStatsRow) (ctName, tName string) {
-	pick := func(side string) string {
-		name, steamID := "", ""
-		for _, r := range sb {
-			if r.Side != side || r.Name == "" {
-				continue
-			}
-			if name == "" || r.SteamID < steamID || (r.SteamID == steamID && r.Name < name) {
-				name, steamID = r.Name, r.SteamID
-			}
-		}
-		if name == "" {
-			return ""
-		}
-		return "team_" + name
-	}
-	return pick("ct"), pick("t")
 }
 
 // Render executes template body against data and returns the document.

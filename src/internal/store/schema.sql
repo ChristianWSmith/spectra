@@ -94,6 +94,25 @@ CREATE TABLE IF NOT EXISTS players (
 	PRIMARY KEY (match_id, steam_id)
 );
 
+-- team_captains: each of a match's two teams' representative player — the
+-- id the score line's `team_<player>` fallback name is resolved through
+-- (captain id -> players.name -> "team_" + name), so every backend read
+-- consumes this ONE stored source instead of re-deriving a pick. A/B are
+-- TEAM identities, never the side at the moment: A = team-a = the team that
+-- FINISHED CT, B = team-b = the team that finished T (the teams.side /
+-- lib/teams.js teamClass convention), so a halftime swap never moves them.
+-- '' = that side records no representative (never guessed). Written only by
+-- SaveExtracted, in the same transaction as players/teams (a captain row is
+-- never readable without its roster); the demo's own captain assignment
+-- would enter there when a demo carries one (CS2 demos do not — CS2.md
+-- "Captain assignments in a demo"). Reads join by match_id only, and that
+-- is the primary key, so no further index is needed.
+CREATE TABLE IF NOT EXISTS team_captains (
+	match_id INTEGER PRIMARY KEY REFERENCES matches(id) ON DELETE CASCADE,
+	captain_a_steam_id TEXT NOT NULL DEFAULT '',
+	captain_b_steam_id TEXT NOT NULL DEFAULT ''
+);
+
 CREATE TABLE IF NOT EXISTS player_stats (
 	match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
 	steam_id TEXT NOT NULL,

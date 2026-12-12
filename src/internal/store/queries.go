@@ -659,10 +659,12 @@ func (s *Store) GetMatchSummary(id int64) (models.MatchSummary, error) {
 	return mm, nil
 }
 
-// GetTeamNames returns a match's two display names: the score line names
-// TEAMS, never sides (sides switch at halftime — see the teams join). Both
-// are "" when the extract recorded none (callers synthesize `team_<player>`
-// or fall back to the bare side). ErrNotFound when the match is absent.
+// GetTeamNames returns a match's two CLAN names exactly as the extract
+// recorded them — the raw read under the display names (GetMatch resolves
+// clan → `team_<captain>` → "" through teamDisplayName). The score line
+// names TEAMS, never sides (sides switch at halftime — see the teams
+// join). Both are "" when the extract recorded none. ErrNotFound when the
+// match is absent.
 func (s *Store) GetTeamNames(id int64) (ctName, tName string, err error) {
 	err = s.db.QueryRow(
 		`SELECT COALESCE(ct.name, ''), COALESCE(t.name, '')`+matchSummaryFrom+` WHERE m.id = ?`, id,
@@ -697,12 +699,19 @@ func (s *Store) GetMatch(id int64) (*models.Match, error) {
 	var (
 		m         models.Match
 		extracted sql.NullTime
+		clanCT    string
+		clanT     string
+		capA      string
+		capB      string
 	)
-	// The teams join is the canonical one (matchTeamsJoin): the match header
-	// carries the clan names a score line names TEAMS with ("" when the extract
-	// recorded none — callers synthesize or fall back, never this read).
-	err := s.db.QueryRow(`SELECT `+matchColumnsSQL+`, COALESCE(ct.name, ''), COALESCE(t.name, '')
-		FROM matches m`+matchTeamsJoin+` WHERE m.id = ?`, id).Scan(
+	// The teams join is the canonical one (matchTeamsJoin), and the captains
+	// join resolves team_captains to its roster names: the header carries the
+	// DISPLAY names a score line names TEAMS with — the clan name the extract
+	// recorded, else `team_<captain>`, else "" (teamDisplayName; the caller's
+	// neutral Team 1/Team 2 — this read never guesses).
+	err := s.db.QueryRow(`SELECT `+matchColumnsSQL+`, COALESCE(ct.name, ''), COALESCE(t.name, ''),
+		COALESCE(capa.name, ''), COALESCE(capb.name, '')
+		FROM matches m`+matchTeamsJoin+captainsJoin+` WHERE m.id = ?`, id).Scan(
 		&m.ID, &m.Path, &m.SHA256, &m.Size, &m.Map, &m.PatchVersion, &m.TickRate,
 		&m.DurationTicks, &m.PlaybackTimeS, &m.Frames, &m.ServerName, &m.ClientName,
 		&m.GameDir, &m.NetProto, &m.IsPOV, &m.RealRounds, &m.ScoreCT,
@@ -711,7 +720,7 @@ func (s *Store) GetMatch(id int64) (*models.Match, error) {
 		&m.Status, &m.Error, &m.SampleRate, &m.PositionFrames,
 		&m.PositionEncoding,
 		&m.EncryptedMessages,
-		&m.CTName, &m.TName,
+		&clanCT, &clanT, &capA, &capB,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
@@ -719,6 +728,8 @@ func (s *Store) GetMatch(id int64) (*models.Match, error) {
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the match: %w", err)
 	}
+	m.CTName = teamDisplayName(clanCT, capA)
+	m.TName = teamDisplayName(clanT, capB)
 	m.ExtractedAt = nullTime(extracted)
 	return &m, nil
 }

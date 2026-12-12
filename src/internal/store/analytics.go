@@ -1427,8 +1427,9 @@ func (s *Store) GetTrend(steamID, metric string) ([]models.ProfileTrendPoint, er
 // of the match set every per-match profile fold reads: the player's extracted
 // matches (one player_stats row each), most recent first, capped at 100 — the
 // history table's window (ONE spelling of that window, never two that can
-// drift apart). The teams join (store.matchTeamsJoin) goes between them when a
-// read needs a match's clan names (GetPlayerHistory).
+// drift apart). The teams join (store.matchTeamsJoin) and, when a read needs
+// display names, the captains join (captainsJoin) go between them
+// (GetPlayerHistory).
 const playerHistoryJoin = `FROM player_stats ps
 	 JOIN matches m ON m.id = ps.match_id`
 
@@ -1458,20 +1459,23 @@ const playerHistoryTail = `
 // 0..100 percent they have always rendered; Kills and Deaths stay raw
 // columns (Q2 — a value triple composes per half).
 func (s *Store) GetPlayerHistory(steamID string) ([]models.ProfileHistoryRow, error) {
-	// The two COALESCE'd name columns are the canonical teams join
-	// (matchTeamsJoin) — the same clan-name read GetMatchSummary and
-	// GetTeamNames do; a name the extract recorded none stays "" and the
-	// frontend's scoreline synthesizes or falls back.
+	// The name columns resolve in ONE query: the canonical teams join
+	// (matchTeamsJoin) for the clan names — the same read GetMatchSummary
+	// and GetTeamNames do — plus the captains join (team_captains ⋈
+	// players) for the `team_<player>` fallback, applied per side by
+	// teamDisplayName (clan → `team_<captain>` → "" the frontend's neutral
+	// Team 1/Team 2; never a guess).
 	rows, err := s.db.Query(
 		`SELECT m.id, m.extracted_at, m.map, m.score_ct, m.score_t,
-			COALESCE(ct.name, ''), COALESCE(t.name, ''), ps.side,
+			COALESCE(ct.name, ''), COALESCE(t.name, ''),
+			COALESCE(capa.name, ''), COALESCE(capb.name, ''), ps.side,
 			(SELECT rps.side FROM round_player_sides rps
 			 JOIN rounds r ON r.match_id = rps.match_id AND r.number = rps.round
 			 WHERE rps.match_id = ps.match_id AND rps.steam_id = ps.steam_id
 			   AND rps.side IN ('ct','t')
 			 ORDER BY r.number ASC LIMIT 1),
 			0, 0
-		 `+playerHistoryJoin+matchTeamsJoin+playerHistoryTail, scrub(steamID),
+		 `+playerHistoryJoin+matchTeamsJoin+captainsJoin+playerHistoryTail, scrub(steamID),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the player history: %w", err)
@@ -1482,12 +1486,16 @@ func (s *Store) GetPlayerHistory(steamID string) ([]models.ProfileHistoryRow, er
 		var r models.ProfileHistoryRow
 		var extracted sql.NullTime
 		var startSide sql.NullString
+		var clanCT, clanT, capA, capB string
 		if err := rows.Scan(
-			&r.MatchID, &extracted, &r.Map, &r.ScoreCT, &r.ScoreT, &r.CTName, &r.TName, &r.Side, &startSide,
+			&r.MatchID, &extracted, &r.Map, &r.ScoreCT, &r.ScoreT,
+			&clanCT, &clanT, &capA, &capB, &r.Side, &startSide,
 			&r.Kills, &r.Deaths,
 		); err != nil {
 			return nil, fmt.Errorf("couldn't load the player history: %w", err)
 		}
+		r.CTName = teamDisplayName(clanCT, capA)
+		r.TName = teamDisplayName(clanT, capB)
 		r.ExtractedAt = nullTime(extracted)
 		r.StartSide = startSide.String
 		r.Win = models.WinFor(r.Side, r.ScoreCT, r.ScoreT)

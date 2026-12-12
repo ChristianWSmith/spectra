@@ -91,10 +91,15 @@ var metricReadable = map[string]bool{
 	// is the raw-payload table; the rest are fact tables
 	// outside the source list, app state, the engine's own tables and
 	// voice (sidecar-only).
-	"metric_values":      false,
-	"metric_runs":        false,
-	"metric_mark_seq":    false,
-	"teams":              true,
+	"metric_values":   false,
+	"metric_runs":     false,
+	"metric_mark_seq": false,
+	"teams":           true,
+	// The score line's team representatives (team_captains): ingest-written
+	// display lineage — how a clan-less match's teams get their
+	// `team_<player>` names — not a fact a metric aggregates over. Denied
+	// like app state; flip deliberately if a metric ever groups by captain.
+	"team_captains":      false,
 	"round_player_money": true,
 	"death_inventory":    true,
 	"death_positions":    true,

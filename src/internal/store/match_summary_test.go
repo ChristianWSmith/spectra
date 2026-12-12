@@ -69,3 +69,60 @@ func TestGetTeamNamesMatchesList(t *testing.T) {
 		t.Errorf("GetTeamNames(missing) err = %v, want ErrNotFound", err)
 	}
 }
+
+// TestGetMatchTeamNames: the match header's display names — the clan name
+// the extract recorded wins, else `team_<captain>` from team_captains (the
+// ingest-time pick), else "" — the caller's neutral Team 1/Team 2 (never a
+// guess). GetTeamNames stays the RAW clan read underneath it, so a caller
+// that wants the clan alone still gets it.
+func TestGetMatchTeamNames(t *testing.T) {
+	s := openMem(t)
+
+	// Clan recorded → the clan name, and the raw read agrees.
+	clan := saveTestMatch(t, s, "/d/match-names.dem", "sha-match-names", time.Now())
+	m, err := s.GetMatch(clan)
+	if err != nil {
+		t.Fatalf("GetMatch: %v", err)
+	}
+	if m.CTName != "alpha" || m.TName != "beta" {
+		t.Errorf("GetMatch (clan) = %q/%q, want alpha/beta", m.CTName, m.TName)
+	}
+	if ct, tn, err := s.GetTeamNames(clan); err != nil || ct != "alpha" || tn != "beta" {
+		t.Errorf("GetTeamNames = %q/%q, %v; want alpha/beta (the raw clan read)", ct, tn, err)
+	}
+
+	// Clan-less → `team_<captain>` per side; the raw clan read stays "".
+	idB, err := s.CreateMatchRow("/d/match-captain.dem", "sha-match-captain", 21)
+	if err != nil {
+		t.Fatalf("CreateMatchRow: %v", err)
+	}
+	em := testExtracted("sha-match-captain", time.Now())
+	em.Teams[0].Name, em.Teams[1].Name = "", ""
+	em.Players[0].Name, em.Players[1].Name = "alice", "bob"
+	if err := s.SaveExtracted(idB, em); err != nil {
+		t.Fatalf("SaveExtracted: %v", err)
+	}
+	mB, err := s.GetMatch(idB)
+	if err != nil {
+		t.Fatalf("GetMatch: %v", err)
+	}
+	if mB.CTName != "team_alice" || mB.TName != "team_bob" {
+		t.Errorf("GetMatch (captain) = %q/%q, want team_alice/team_bob", mB.CTName, mB.TName)
+	}
+	if ct, tn, err := s.GetTeamNames(idB); err != nil || ct != "" || tn != "" {
+		t.Errorf("GetTeamNames = %q/%q, %v; want the raw clan read empty", ct, tn, err)
+	}
+
+	// Never extracted → no clan, no captains: "" on both sides, no error.
+	idC, err := s.CreateMatchRow("/d/match-bare.dem", "sha-match-bare", 22)
+	if err != nil {
+		t.Fatalf("CreateMatchRow: %v", err)
+	}
+	mC, err := s.GetMatch(idC)
+	if err != nil {
+		t.Fatalf("GetMatch (bare): %v", err)
+	}
+	if mC.CTName != "" || mC.TName != "" {
+		t.Errorf("GetMatch (bare) = %q/%q, want empty (the neutral fallback)", mC.CTName, mC.TName)
+	}
+}

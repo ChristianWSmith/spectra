@@ -10,12 +10,14 @@
 // the neutral 'Team 1' / 'Team 2' fallback (strings/match.js) as a last resort:
 // a side label never names a team (owner ruling R2).
 //
-// CROSS-LAYER TWIN: Go's report.synthTeamNames (internal/report/report.go)
-// implements the same synthesis for surfaces with store access, and the
-// MatchService.GetTeamNames getter serves it to the frontend. The Go
-// fixture is TestSynthTeamNames (internal/report/report_test.go); this
+// CROSS-LAYER TWIN: Go's store.synthCaptains (internal/store/team_captains.go)
+// picks the same representative at INGEST into team_captains, and the
+// backend's reads (GetMatch, GetPlayerHistory) resolve `team_<player>`
+// from that stored table — this file is the twin for display-only surfaces
+// that read a roster instead (the library Matchup column, the heatmap event
+// list). The Go fixture is internal/store/team_captains_test.go; this
 // file's fixture is src/lib/teams.test.js — same inputs/outputs, same
-// tie-break. Keep the three in sync or the labels diverge per surface.
+// tie-break. Keep them in sync or the labels diverge per surface.
 
 import { sideAtRound, teamKeyAt } from './sideparity.js';
 import { match as matchStrings } from './strings/index.js';
