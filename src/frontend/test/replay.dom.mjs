@@ -2140,10 +2140,14 @@ check(
 );
 click(followPanelOpts()[2]); // 3. Alpha3 → slot 2
 await sleep();
+// Preload re-point (the canonical Popover's preload mode): the panel is
+// MOUNTED behind the hidden slot now, so "closed" is the ATTRIBUTE, not
+// the node's absence — hiddenIn also fails if preload were dropped and
+// the node vanished again.
 check(
   'picking a player drives the follow slot and closes the panel',
   followBtn()?.textContent.trim() === '3. Alpha3' &&
-    !controls.querySelector('#rp-follow .rp-follow-pop'),
+    hiddenIn(controls, '#rp-follow .rp-follow-pop'),
   followBtn()?.textContent,
 );
 await chooseCam('Free');
@@ -2944,8 +2948,9 @@ check(
   leftNames() + ' | ' + rightNames(),
 );
 // The follow popover must not offer a player the camera cannot track
-// (the same playerConnected filter the old select applied — the panel
-// only mounts while open).
+// (the same playerConnected filter the old select applied — the panel is
+// preloaded behind the hidden slot, so the open below is what arms the
+// gate: closed renders every slot, the SHOWN panel filters them).
 await chooseCam('Follow');
 click(followBtn());
 await sleep();
@@ -3267,7 +3272,8 @@ check(
 );
 
 // --- U: opening a popover reaches the renderer NOWHERE (the pre-warm fix) --
-// The owner's stutter fix pre-warms the six popovers: each panel mounts
+// The owner's stutter fix pre-warms the seven popovers (the five transport
+// controls, the categories menu and the follow selector): each panel mounts
 // ONCE behind a `hidden` slot and opening flips the attribute — no mount,
 // no style/layout/paint block mid-playback. The hypothesis research
 // ruled OUT (a redraw coupling between a popover's open flag and the
@@ -3375,6 +3381,17 @@ await popoverCycle(controls, '#rp-cam > button', '.rp-cam-pop', 'camera popover'
 await popoverCycle(controls, '#rp-ui', '.rp-ui-pop', 'UI-overlays popover');
 await popoverCycle(controls, '.rp-vol > button', '.rp-vol-pop', 'volume popover');
 await popoverCycle(panel, '.lm-cats > button', '.lm-cat-menu', 'categories popover');
+// The follow selector only EXISTS in Follow mode — the {#if camMode ===
+// 'follow'} gate around its host stays — so the cycle enters the mode
+// first (chooseCam's own traffic settles BEFORE the snapshot popoverCycle
+// takes) and leaves the mode the way it found it (Free), so the sections
+// after this one keep the state they were written under. Its option gate
+// reads uiTick per frame — the reason the panel preloads behind the
+// closed-state short-circuit — so this leg is what pins that opening the
+// list WHILE following reaches no renderer call either.
+await chooseCam('Follow');
+await popoverCycle(controls, '#rp-follow > button', '.rp-follow-pop', 'follow popover');
+await chooseCam('Free');
 
 // --- Conditional fields — the HIDE half (the owner's ruling) ----------
 // harness1 mounts with the SPARSE default (round starts): round_start

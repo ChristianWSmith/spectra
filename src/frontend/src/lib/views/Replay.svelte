@@ -4293,10 +4293,14 @@ import { copyText as copyClipboard } from '../clipboard.js';
                  onFollowPlayer handler runs unchanged; only rendered
                  while camMode is 'follow' — exactly where the select
                  sat, between the camera control and the overlays popover.
-                 NOT preloaded (unlike its five siblings): the trigger
-                 itself only exists once camMode is 'follow', and the list
-                 reads uiTick per frame, so a preloaded copy would re-render
-                 every frame while hidden. -->
+                 Preloaded like its five siblings — the trigger itself only
+                 exists once camMode is 'follow', but opening the list in
+                 follow mode hitched the same way the other six did. What
+                 makes the preload safe HERE is the closed-state
+                 short-circuit on the option gate below: the list reads
+                 uiTick per frame, and a preloaded hidden copy must not, so
+                 while closed the gate never calls playerConnected and the
+                 panel renders its static rows behind `hidden`. -->
             <span class="rp-pop-host" id="rp-follow" bind:this={followAnchor}>
               <button
                 class="btn"
@@ -4306,13 +4310,18 @@ import { copyText as copyClipboard } from '../clipboard.js';
                 title={S.replay.followPlayerTitle}
                 onclick={() => (followOpen = !followOpen)}>{followLabel}</button
               >
-              <Popover open={followOpen} anchor={followAnchor} onClose={() => (followOpen = false)}>
+              <Popover open={followOpen} preload anchor={followAnchor} onClose={() => (followOpen = false)}>
                 <div class="rp-pop rp-follow-pop" role="group" aria-label={S.replay.followPlayerAria}>
                   {#each players as p, i (i)}
                     <!-- Only players IN the match at the playhead are followable —
                          a disconnected slot has no position for the camera to
-                         track (the same filter the card columns apply). -->
-                    {#if playerConnected(i, uiTick)}
+                         track (the same filter the card columns apply).
+                         The gate reads uiTick (per frame), so it is
+                         short-circuited while the panel is closed: a
+                         preloaded hidden copy would otherwise re-render
+                         every frame. Closed renders every slot behind
+                         `hidden`; the OPEN path filters exactly as before. -->
+                    {#if !followOpen || playerConnected(i, uiTick)}
                       <button
                         class="btn small"
                         class:primary={uiFollow === i}
