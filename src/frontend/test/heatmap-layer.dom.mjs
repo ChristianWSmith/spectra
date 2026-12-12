@@ -1519,6 +1519,95 @@ console.log('T. pan and zoom: wheel zoom-to-cursor, middle-drag pan, the drill r
     globalThis.__regions.length === regionsNow && imgSrcs.length === srcsNow,
     `regions ${regionsNow} -> ${globalThis.__regions.length}, images ${srcsNow} -> ${imgSrcs.length}`,
   );
+
+  // --- the pan bound (radarview clampPan) --------------------------------
+  // A large middle-drag stops at the bound instead of carrying the radar
+  // off-stage: the drawn image rect keeps overlapping the backing store by
+  // at least slack = min(0.25·bw, bw·z/2) on each axis (a radar panned
+  // fully off-canvas had no recovery gesture — 2026-12-11).
+  {
+    const z = radarDest()[2] / bw;
+    const slack = Math.min(0.25 * bw, (bw * z) / 2);
+    await pointerOn('pointerdown', 100, 100, { button: 1, cancelable: true });
+    await pointerOn('pointermove', 4000, 4000);
+    await pointerOn('pointerup', 4000, 4000);
+    const d = radarDest();
+    const want = bw - slack;
+    check(
+      'a large middle-drag stops at the pan bound (the image can never leave the stage)',
+      !!d && d[0] === want && d[1] === want,
+      `tx ${d && d[0]}, ty ${d && d[1]}, want ${want} (z=${z})`,
+    );
+    check(
+      'at the bound the drawn image still overlaps the backing store',
+      !!d &&
+        Math.min(d[0] + d[2], bw) - Math.max(d[0], 0) >= slack - 1e-9 &&
+        Math.min(d[1] + d[3], bw) - Math.max(d[1], 0) >= slack - 1e-9,
+      JSON.stringify(d) + ` slack=${slack}`,
+    );
+  }
+}
+
+console.log('U. the overlay resolution cap: the render stays bounded at deep zoom');
+{
+  // The cap (HeatmapLayer drawOverlay, K = 4): the field→pixel render
+  // never exceeds K× the BACKING store's pixels, so a zoom step costs a
+  // bounded pixel count instead of O(z²) (~25 MP / ~102 MB of ImageData
+  // per tick at z 8 before the cap). The default fixture grid is too
+  // small for the cap to bind below the 8× ceiling (its rect is 63
+  // device px), so this swaps in a raster spanning the WHOLE radar —
+  // its uncapped render at deep zoom would be (bw·z)².
+  const cU = document.querySelector('canvas.heat-canvas');
+  globalThis.__setGrid({
+    kind: 'presence',
+    w: 4,
+    h: 4,
+    max: 16,
+    samples: 100,
+    minX: -512,
+    maxX: 512,
+    minY: -512,
+    maxY: 512,
+    cells: Array.from({ length: 16 }, (_, i) => i + 1),
+  });
+  await sleep();
+  const K = 4;
+  const overlayAt = () => imageArgs.filter((e) => isOverlay(e.src)).at(-1);
+  {
+    // Below the binding point nothing changes: the render IS the
+    // uncapped round(ow·z) — crisp cells exactly as before the cap.
+    const o = overlayAt();
+    check(
+      'below the cap the render is the uncapped zoomed size (no quality change)',
+      !!o && o.src.width === Math.round(o.args[2]) && o.src.height === Math.round(o.args[3]),
+      o
+        ? `render ${o.src.width}×${o.src.height}, uncapped ${Math.round(o.args[2])}×${Math.round(o.args[3])}`
+        : 'no overlay draw',
+    );
+  }
+  const wheelU = async (deltaY) => {
+    const ev = new dom.window.WheelEvent('wheel', {
+      clientX: 512,
+      clientY: 512,
+      deltaY,
+      bubbles: true,
+      cancelable: true,
+    });
+    cU.dispatchEvent(ev);
+    await sleep();
+  };
+  for (let i = 0; i < 10; i++) await wheelU(-100); // z ≈ 4.65 — well past the cap
+  const o = overlayAt();
+  const uncapped = o ? Math.round(o.args[2]) : 0;
+  check(
+    'at deep zoom the render is capped at K× the backing store (and the cap engaged)',
+    !!o &&
+      o.src.width * o.src.height <= K * cU.width * cU.height + 1 &&
+      o.src.width < uncapped,
+    o
+      ? `render ${o.src.width}×${o.src.height}, uncapped ${uncapped}, cap ${K * cU.width * cU.height}`
+      : 'no overlay draw',
+  );
 }
 
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));

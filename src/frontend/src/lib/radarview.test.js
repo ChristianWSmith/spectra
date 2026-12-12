@@ -17,10 +17,15 @@
 //     exact no-op);
 //   * panView is a pure translation; resetView is a fresh fit state
 //     (never a shared module-level object — the viewstate registry's
-//     seed() shallow-copies its defaults).
+//     seed() shallow-copies its defaults);
+//   * clampPan, THE pan bound: the exact per-axis bounds at z 0.5 / 1 /
+//     8, the fit state legal at every z, in-bounds views untouched, and
+//     the two composition properties — panView→clampPan and
+//     zoomAt→clampPan can never leave the drawn image without overlap
+//     with the backing store.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resetView, viewTf, zoomAt, panView } from './radarview.js';
+import { resetView, viewTf, zoomAt, panView, clampPan } from './radarview.js';
 import { makeTransform } from './components/mapxform.js';
 
 // A real pack transform (the bundled de_mirage shape): pos (-2048, 2048),
@@ -120,4 +125,115 @@ test('zoomAt then viewTf: the composed transform still round-trips world', () =>
     assert.ok(Math.abs(back.x - w.x) < 1e-6, `${w.x} → ${back.x}`);
     assert.ok(Math.abs(back.y - w.y) < 1e-6, `${w.y} → ${back.y}`);
   }
+});
+
+// The pan bound (clampPan): the drawn image rect [tx, tx + bw·z] must keep
+// overlapping the backing store [0, bw] by at least slack per axis. A
+// non-square stage pins the two axes apart.
+const BW = 1024;
+const BH = 768;
+const slackOf = (size, z) => Math.min(0.25 * size, (size * z) / 2);
+const overlapX = (v) => Math.min(v.tx + BW * v.z, BW) - Math.max(v.tx, 0);
+const overlapY = (v) => Math.min(v.ty + BH * v.z, BH) - Math.max(v.ty, 0);
+const inBound = (v) =>
+  overlapX(v) >= slackOf(BW, v.z) - 1e-9 && overlapY(v) >= slackOf(BH, v.z) - 1e-9;
+
+test('clampPan: exact bounds at z 0.5, 1 and 8; identity when in bounds', () => {
+  // slack = min(0.25·size, size·z/2): throughout z ∈ [0.5, 8] the first
+  // term wins (0.25·size ≤ size·z/2 ⟺ z ≥ 0.5), so slack is a quarter of
+  // the stage and the bound is [slack − size·z, size − slack].
+  for (const [z, loX, hiX] of [
+    [0.5, -256, 768], // slack − bw·z = 256 − 512, bw − slack = 1024 − 256
+    [1, -768, 768],
+    [8, -7936, 768],
+  ]) {
+    const loY = 192 - BH * z;
+    const hiY = BH - 192;
+    // Exactly at the bound: unchanged (a drag stops smoothly ON it).
+    assert.deepEqual(clampPan({ z, tx: hiX, ty: hiY }, BW, BH), { z, tx: hiX, ty: hiY });
+    assert.deepEqual(clampPan({ z, tx: loX, ty: loY }, BW, BH), { z, tx: loX, ty: loY });
+    // One step past each edge: clamped TO the edge.
+    assert.equal(clampPan({ z, tx: hiX + 1, ty: 0 }, BW, BH).tx, hiX);
+    assert.equal(clampPan({ z, tx: loX - 1, ty: 0 }, BW, BH).tx, loX);
+    assert.equal(clampPan({ z, tx: 0, ty: hiY + 1 }, BW, BH).ty, hiY);
+    assert.equal(clampPan({ z, tx: 0, ty: loY - 1 }, BW, BH).ty, loY);
+  }
+  // In bounds: a fresh view with the same values (pure — the input is
+  // never mutated, views are shared through the viewstate registry).
+  const inside = { z: 2, tx: 100, ty: -50 };
+  assert.deepEqual(clampPan(inside, BW, BH), inside);
+  assert.deepEqual(inside, { z: 2, tx: 100, ty: -50 });
+  // The fit state is legal at EVERY z in [0.5, 8] — the property the
+  // zoom-out recovery ("zoom back out, see everything") rests on.
+  for (let z = 0.5; z <= 8.0001; z += 0.05) {
+    const fit = clampPan({ z, tx: 0, ty: 0 }, BW, BH);
+    assert.equal(fit.tx, 0, `z=${z}`);
+    assert.equal(fit.ty, 0, `z=${z}`);
+  }
+  // At z 8 every part of the image is reachable without the bound
+  // moving it: the left edge at the stage's left (tx 0), the right edge
+  // at the stage's right (tx = bw − 8·bw), both inside [lo, hi].
+  assert.deepEqual(clampPan({ z: 8, tx: 0, ty: 0 }, BW, BH), { z: 8, tx: 0, ty: 0 });
+  assert.deepEqual(clampPan({ z: 8, tx: BW - 8 * BW, ty: BH - 8 * BH }, BW, BH), {
+    z: 8,
+    tx: BW - 8 * BW,
+    ty: BH - 8 * BH,
+  });
+});
+
+test('clampPan: slack is capped at half the image below the zoom floor', () => {
+  // z 0.1 is below zoomAt's 0.5 floor — clampPan must not assume the
+  // floor: there 0.25·size would exceed half the image, so the cap
+  // (size·z/2) wins and the bound stays sane.
+  const z = 0.1;
+  const slackX = (BW * z) / 2; // 51.2 < 256 — the cap, not 0.25·bw
+  const slackY = (BH * z) / 2; // 38.4 < 192
+  const v = clampPan({ z, tx: 99999, ty: -99999 }, BW, BH);
+  assert.equal(v.tx, BW - slackX);
+  assert.equal(v.ty, slackY - BH * z);
+  // …and it still keeps that much of the stage showing the image.
+  assert.ok(overlapX(v) >= slackX - 1e-9);
+  assert.ok(overlapY(v) >= slackY - 1e-9);
+});
+
+test('clampPan: panView→clampPan never yields zero overlap', () => {
+  // Whatever the drag (any magnitude, any direction, any zoom), the
+  // clamped view keeps at least slack of the stage showing the image —
+  // the radar can never be panned off-stage (the recovery gesture the
+  // bound replaces: before it, an off-stage radar was lost until restart).
+  for (const z of [0.5, 1, 2, 8]) {
+    for (const d of [-1e6, -50000, -5000, -1, 0, 1, 5000, 50000, 1e6]) {
+      const v = clampPan(panView({ z, tx: 0, ty: 0 }, d, -d), BW, BH);
+      assert.ok(inBound(v), `z=${z} d=${d} → ${JSON.stringify(v)}`);
+      assert.ok(overlapX(v) > 0 && overlapY(v) > 0, `z=${z} d=${d}`);
+    }
+  }
+});
+
+test('clampPan: zoomAt→clampPan preserves the invariant through a wheel+pan session', () => {
+  // The wheel handler's composition (defensive clamp after zoomAt) and
+  // the pan handler's (clamp after panView), driven through a long
+  // session from the fit state: zoom in past the ceiling, pan hard at
+  // every step, zoom back out to the floor.
+  let v = resetView();
+  const step = () => {
+    assert.ok(inBound(v), JSON.stringify(v));
+    assert.ok(overlapX(v) > 0 && overlapY(v) > 0, JSON.stringify(v));
+  };
+  step();
+  for (let i = 0; i < 40; i++) {
+    v = clampPan(zoomAt(v, 1.15, 500, 400), BW, BH);
+    step();
+    v = clampPan(panView(v, 9000, -7000), BW, BH);
+    step();
+    v = clampPan(panView(v, -3000, 4000), BW, BH);
+    step();
+  }
+  for (let i = 0; i < 80; i++) {
+    v = clampPan(zoomAt(v, 1 / 1.15, 100, 700), BW, BH);
+    step();
+    v = clampPan(panView(v, -12000, 9000), BW, BH);
+    step();
+  }
+  assert.equal(v.z, 0.5, 'the session ends at the zoom floor');
 });

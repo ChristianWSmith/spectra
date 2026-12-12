@@ -3059,6 +3059,33 @@ console.log('AZ. pan and zoom: middle-button drag and wheel zoom-to-cursor');
     lastXf()[4] === afterPan[4] && lastXf()[5] === afterPan[5],
     `tx ${afterPan[4]} → ${lastXf()[4]}`,
   );
+  // --- the pan bound (radarview clampPan) --------------------------------
+  // A large middle-drag stops at the bound instead of carrying the image
+  // off-stage: the drawn rect keeps overlapping the backing store by at
+  // least slack = min(0.25·bw, bw·z/2) per axis (a radar panned fully
+  // off-canvas had no recovery gesture — 2026-12-11). The +120/+80 drag
+  // above is inside the bound at z 0.5 and passes untouched; this one is
+  // deliberately far outside it.
+  {
+    const zNow = lastXf()[0];
+    const slackX = Math.min(0.25 * canvasA.width, (canvasA.width * zNow) / 2);
+    const slackY = Math.min(0.25 * canvasA.height, (canvasA.height * zNow) / 2);
+    pointerOn(canvasA, 'pointerdown', 100, 100, { button: 1, cancelable: true });
+    pointerOn(canvasA, 'pointermove', 3000, 3000);
+    pointerOn(canvasA, 'pointerup', 3000, 3000);
+    const xf = lastXf();
+    check(
+      'a large middle-drag stops at the pan bound (the image can never leave the stage)',
+      xf[4] === canvasA.width - slackX && xf[5] === canvasA.height - slackY,
+      `tx ${xf[4]}, ty ${xf[5]}, want ${canvasA.width - slackX}/${canvasA.height - slackY} (z=${zNow})`,
+    );
+    check(
+      'at the bound the drawn image still overlaps the backing store',
+      Math.min(xf[4] + canvasA.width * xf[0], canvasA.width) - Math.max(xf[4], 0) >= slackX - 1e-9 &&
+        Math.min(xf[5] + canvasA.height * xf[0], canvasA.height) - Math.max(xf[5], 0) >= slackY - 1e-9,
+      JSON.stringify(xf),
+    );
+  }
   const saveA = qa('.bld-actions .btn.primary')[0];
   check(
     'pan and zoom never dirty the document (Save stays dimmed on a clean set)',

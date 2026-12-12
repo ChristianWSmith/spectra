@@ -77,9 +77,41 @@ export function zoomAt(view, factor, cx, cy, { min = 0.5, max = 8 } = {}) {
 }
 
 // panView — translate by (dx, dy) canvas px. Pure translation: no
-// clamp, no anchor (the replay's panBy is unclamped the same way) — a
-// consumer that wants the image pinned inside its box clamps at its own
-// edge, where it knows the box.
+// clamp, no anchor (the replay's panBy is unclamped the same way) —
+// compose clampPan (below) after it for the radar surfaces' bound.
 export function panView(view, dx, dy) {
   return { ...view, tx: view.tx + dx, ty: view.ty + dy };
+}
+
+// clampPan — THE pan bound for the radar surfaces (one canonical home,
+// shared by the heatmap layer, the zones radar and the zone-set editor):
+// per axis, the DRAWN image rect [tx, tx + bw·z] must keep overlapping
+// the backing store [0, bw] (bh likewise) by at least
+//
+//   slack = min(0.25·bw, bw·z / 2)
+//
+// i.e. tx clamps to [slack − bw·z, bw − slack]. bw/bh are the FIT
+// image's size in the SAME units as tx/ty (each consumer's backing
+// store / canvas size — at z 1 the image is exactly bw×bh). Properties:
+// the fit state (tx 0) is legal at every z in [0.5, 8]; every part of
+// the image stays reachable at z 8 (the bound spans bw·z + bw − 2·slack,
+// which is ≥ bw·z because slack ≤ bw/2); at least a quarter of the stage
+// always shows the radar; and a drag that pushes the image off-stage
+// stops smoothly at the bound instead of losing it (before this bound a
+// radar panned fully off-canvas was lost until process restart — there
+// is no reset gesture, only zooming back out). The slack cap at half
+// the image keeps the bound sane below the zoom floor too (a caller
+// with a smaller min, or a degenerate z), where 0.25·bw would exceed
+// the image itself.
+//
+// Compose AFTER panView (a pan stops at the bound) and defensively
+// AFTER zoomAt (zoom-to-cursor carries the translation outward as z
+// grows). Never inside viewTf — the world-stays-the-truth transform
+// stays the pure composition, and this stays a pure view→view step.
+export function clampPan(view, bw, bh) {
+  const slackX = Math.min(0.25 * bw, (bw * view.z) / 2);
+  const slackY = Math.min(0.25 * bh, (bh * view.z) / 2);
+  const tx = Math.min(Math.max(view.tx, slackX - bw * view.z), bw - slackX);
+  const ty = Math.min(Math.max(view.ty, slackY - bh * view.z), bh - slackY);
+  return { ...view, tx, ty };
 }

@@ -1096,6 +1096,38 @@ console.log('J. pan and zoom on the zones radar: wheel zoom-to-cursor, middle-dr
     globalThis.__valueReads.length === readsBefore && !staleIn('.match-zones'),
     `reads ${readsBefore} -> ${globalThis.__valueReads.length}, stale=${staleIn('.match-zones')}`,
   );
+
+  // --- the pan bound (radarview clampPan) --------------------------------
+  // A large middle-drag stops at the bound instead of carrying the stage
+  // off the backing store: the drawn rect keeps overlapping it by at least
+  // slack = min(0.25·bw, bw·z/2) per axis (a radar panned fully off-canvas
+  // had no recovery gesture — 2026-12-11). bw/bh come off the FIT stage
+  // rect recorded before this section (z 1 → the rect IS the backing
+  // store); the harness's stage fillRect carries it either way.
+  {
+    const bwFit = fitRect[2];
+    const bhFit = fitRect[3];
+    const stage0 = stageRects[stageRects.length - 1];
+    const z = stage0[2] / bwFit;
+    const slackX = Math.min(0.25 * bwFit, (bwFit * z) / 2);
+    const slackY = Math.min(0.25 * bhFit, (bhFit * z) / 2);
+    pointerOn('pointerdown', 0, 0, { button: 1, cancelable: true });
+    pointerOn('pointermove', 10, 10);
+    pointerOn('pointerup', 10, 10);
+    await settle();
+    const after = stageRects[stageRects.length - 1];
+    check(
+      'a large middle-drag stops at the pan bound (the stage can never leave the backing store)',
+      after[0] === bwFit - slackX && after[1] === bhFit - slackY,
+      `tx ${after[0]}, ty ${after[1]}, want ${bwFit - slackX}/${bhFit - slackY} (z=${z})`,
+    );
+    check(
+      'at the bound the stage still overlaps the backing store',
+      Math.min(after[0] + after[2], bwFit) - Math.max(after[0], 0) >= slackX - 1e-9 &&
+        Math.min(after[1] + after[3], bhFit) - Math.max(after[1], 0) >= slackY - 1e-9,
+      JSON.stringify(after),
+    );
+  }
 }
 
 // --- K. the floating control cluster anchors to the PANEL, not to the radar ----
