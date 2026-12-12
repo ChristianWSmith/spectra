@@ -528,8 +528,8 @@ function script() {
       name: sid === A ? 'amy' : 'zoe',
       wins: sid === A ? 1 : 4,
       history: [
-        { matchId: 1, extractedAt: '2026-03-03T10:00:00Z', map: 'de_mirage', win: true, side: 'ct', scoreCT: 13, scoreT: 8, startSide: 'ct', adr: 40, kastPct: 70 },
-        { matchId: 2, extractedAt: '2026-03-01T10:00:00Z', map: 'de_cache', win: false, side: 't', scoreCT: 13, scoreT: 10, startSide: 't', adr: 35, kastPct: 60 },
+        { matchId: 1, extractedAt: '2026-03-03T10:00:00Z', map: 'de_mirage', ctName: 'alpha', tName: 'beta', win: true, side: 'ct', scoreCT: 13, scoreT: 8, startSide: 'ct', adr: 40, kastPct: 70 },
+        { matchId: 2, extractedAt: '2026-03-01T10:00:00Z', map: 'de_cache', ctName: 'alpha', tName: 'beta', win: false, side: 't', scoreCT: 13, scoreT: 10, startSide: 't', adr: 35, kastPct: 60 },
       ],
     });
   bindings.ProfileService.GetCareerTrend = () => Promise.resolve(trendSeries);
@@ -559,6 +559,8 @@ const releaseInOrder = async (held) => {
   }
 };
 const rowsOf = (root) => [...root.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map(text));
+// The import date the match-standard date cell shows (fmtDate's locale date-time).
+const shownDate = (iso) => new Date(iso).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 // A card panel's rows: each stat cell's label and value (the stat-grid pattern).
 // A rate cell draws its value as a ring: the shown value is the ring's label (its text is the aria-label's value).
 const shownOf = (c) => {
@@ -750,22 +752,28 @@ console.log('C. sides, maps and weapons: stored dim rows, zero shows as 0, NULL 
   m.cleanup();
 }
 
-console.log('D. match history: K/D/A, ADR and KAST are match-bound reads');
+console.log('D. match history: the match-standard leading cells, then K/D/A, ADR and KAST match-bound reads');
 {
   const m = await mountComponent(panels['profile-history'], ctx(A));
   const rows = [...m.target.querySelectorAll('tbody tr')];
   const cells = rows.map((tr) => [...tr.children].map(text));
-  check('seven columns: the start side is in the score cell (PF-13)', cells[0] && cells[0].length === 7 && m.target.querySelectorAll('thead th').length === 7, JSON.stringify(cells[0]));
-  check('row one: K/D is the stored match_kd rate (no kills, deaths or assists halves)', cells[0] && cells[0][4] === '4.25', JSON.stringify(cells[0]));
-  check('row one: ADR and KAST are the stored match values', cells[0] && cells[0][5] === '40.5' && cells[0][6] === '70%', JSON.stringify(cells[0]));
-  check('row two: no match_kd row is the yellow no-data dot (no dash), the rest are stored', cells[1] && cells[1][4] === '' && !!rows[1].children[4].querySelector('.pending-dot-nodata') && cells[1][5] === '35.0', JSON.stringify(cells[1]));
-  check('the W/L and the start side come from the match record', cells[0] && cells[0][2] === 'W' && cells[1][2] === 'L' && cells[0][3].endsWith(' CT'), JSON.stringify(cells.map((c) => c[2])));
-  // R-SCORE (XT-05): the score reads the player's team first, and the cell's
-  // tooltip names the side the player finished on.
-  const scoreTd = (i) => rows[i] && rows[i].children[3];
-  check('R-SCORE: a T-finishing row reads the player team score first (10–13)', cells[1] && cells[1][3].startsWith('10–13'), JSON.stringify(cells[1]));
-  check('R-SCORE: a CT-finishing row keeps the CT score first (13–8)', cells[0] && cells[0][3].startsWith('13–8'), JSON.stringify(cells[0]));
-  check('R-SCORE: the score tooltip says the side the player finished on', scoreTd(0)?.title === 'Your team first: finished on CT' && scoreTd(1)?.title === 'Your team first: finished on T', JSON.stringify([scoreTd(0)?.title, scoreTd(1)?.title]));
+  check('six columns: the three leading match-standard cells (score line, map, import date) then K/D, ADR, KAST',
+    cells[0] && cells[0].length === 6 && m.target.querySelectorAll('thead th').length === 6 &&
+      [...m.target.querySelectorAll('thead th')].map(text).join('|') === 'Match|Map|Imported|K/D|ADR|KAST %',
+    JSON.stringify(cells[0]) + ' / ' + [...m.target.querySelectorAll('thead th')].map(text).join('|'));
+  check('row one: the match cell is the score line, the map cell that map, the date cell the import date',
+    cells[0] && cells[0][0] === 'alpha 13–8 beta' && cells[0][1] === 'de_mirage' &&
+      cells[0][2] === shownDate('2026-03-03T10:00:00Z'), JSON.stringify(cells[0]));
+  check('the map cell is the map page link (its tooltip names the map)',
+    !!rows[0].children[1].querySelector('button') &&
+      rows[0].children[1].querySelector('button').getAttribute('title') === 'Open de_mirage',
+    rows[0].children[1].innerHTML.slice(0, 120));
+  check('row one: K/D is the stored match_kd rate (no kills, deaths or assists halves)', cells[0] && cells[0][3] === '4.25', JSON.stringify(cells[0]));
+  check('row one: ADR and KAST are the stored match values', cells[0] && cells[0][4] === '40.5' && cells[0][5] === '70%', JSON.stringify(cells[0]));
+  check('row two: no match_kd row is the yellow no-data dot (no dash), the rest are stored', cells[1] && cells[1][3] === '' && !!rows[1].children[3].querySelector('.pending-dot-nodata') && cells[1][4] === '35.0', JSON.stringify(cells[1]));
+  check('row two: its own score line, map and import date (the standard is per row)',
+    cells[1] && cells[1][0] === 'alpha 13–10 beta' && cells[1][1] === 'de_cache' &&
+      cells[1][2] === shownDate('2026-03-01T10:00:00Z'), JSON.stringify(cells[1]));
   m.cleanup();
 }
 
@@ -919,9 +927,8 @@ const MATCH_STAMPS = {
   7: '2026-11-01T12:00:00Z', 8: '2026-11-02T12:00:00Z', 9: '2026-11-03T12:00:00Z',
   10: '2026-11-04T12:00:00Z', 11: '2026-11-05T12:00:00Z', 12: '2026-11-12T12:00:00Z',
 };
-bindings.handlers.GetMatch = (id) => (MATCH_STAMPS[id] ? { id, map: 'de_dust2', extractedAt: MATCH_STAMPS[id] } : null);
-// The card's date is the locale date-time the existing formatter shows (fmtDate's options).
-const shownDate = (iso) => new Date(iso).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+bindings.handlers.GetMatch = (id) =>
+  MATCH_STAMPS[id] ? { id, map: 'de_dust2', extractedAt: MATCH_STAMPS[id], ctName: 'alpha', tName: 'beta', scoreCT: 13, scoreT: 9 } : null;
 {
   const m = await mountComponent(panels['profile-records'], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
@@ -931,22 +938,25 @@ const shownDate = (iso) => new Date(iso).toLocaleString(undefined, { year: 'nume
     text(c.querySelector('.field-label')),
     text(c.querySelector('.stat-value')),
     text(c.querySelector('.prof-record-match')),
+    text(c.querySelector('.prof-record-map')),
     text(c.querySelector('.prof-record-date')),
   ]);
   check(
-    'five record cards: the metric title, the value, the match map and its import date',
+    'five record cards: the metric title, the value, then the score line, the map link and the import date (one line each)',
     JSON.stringify(shown) === JSON.stringify([
-      ['Most kills in a match', '17', 'de_dust2', shownDate(MATCH_STAMPS[7])],
-      ['Highest K/D in a match', '3.50', 'de_dust2', shownDate(MATCH_STAMPS[8])],
-      ['Most clutch wins in a match', '4', 'de_dust2', shownDate(MATCH_STAMPS[9])],
-      ['Longest win streak', '9', 'de_dust2', shownDate(MATCH_STAMPS[10])],
-      ['Highest opening success in a match', '60%', 'de_dust2', shownDate(MATCH_STAMPS[11])],
+      ['Most kills in a match', '17', 'alpha 13–9 beta', 'de_dust2', shownDate(MATCH_STAMPS[7])],
+      ['Highest K/D in a match', '3.50', 'alpha 13–9 beta', 'de_dust2', shownDate(MATCH_STAMPS[8])],
+      ['Most clutch wins in a match', '4', 'alpha 13–9 beta', 'de_dust2', shownDate(MATCH_STAMPS[9])],
+      ['Longest win streak', '9', 'alpha 13–9 beta', 'de_dust2', shownDate(MATCH_STAMPS[10])],
+      ['Highest opening success in a match', '60%', 'alpha 13–9 beta', 'de_dust2', shownDate(MATCH_STAMPS[11])],
     ]),
     JSON.stringify(shown),
   );
   check('no holder caption and no all-time basis line on Records', !/Held by|All time/.test(text(m.target)) && !m.target.querySelector('.prof-basis'), text(m.target).slice(0, 120));
   const link = cells[0].querySelector('.prof-record-match button');
-  check('the match map is a button that opens that match (the match id is its tooltip)', !!link && link.textContent === 'de_dust2' && link.title === 'Open match 7', link ? link.outerHTML : 'no button');
+  check('the score line is a button that opens that match (the match id is its tooltip)', !!link && link.textContent === 'alpha 13–9 beta' && link.title === 'Open match 7', link ? link.outerHTML : 'no button');
+  const mapLink = cells[0].querySelector('.prof-record-map button');
+  check('the map line is a button that opens that map’s page (its tooltip names the map)', !!mapLink && mapLink.textContent === 'de_dust2' && mapLink.title === 'Open de_dust2', mapLink ? mapLink.outerHTML : 'no button');
   m.cleanup();
 }
 {
@@ -954,7 +964,7 @@ const shownDate = (iso) => new Date(iso).toLocaleString(undefined, { year: 'nume
   await new Promise((r) => setTimeout(r, 0));
   await new Promise((r) => setTimeout(r, 0));
   const cells = [...m.target.querySelectorAll('.prof-records .stat-cell')];
-  check('another player gets their own record, match and date; a missing record is the yellow no-data dot, with no match or date', text(cells[0].querySelector('.stat-value')) === '40' && !/Held by/.test(text(m.target)) && text(cells[0].querySelector('.prof-record-match')) === 'de_dust2' && text(cells[0].querySelector('.prof-record-date')) === shownDate(MATCH_STAMPS[12]) && text(cells[1].querySelector('.stat-value')) === '' && cells[1].querySelectorAll('.pending-dot-nodata').length === 3 && text(cells[1].querySelector('.prof-record-match')) === '' && text(cells[1].querySelector('.prof-record-date')) === '', JSON.stringify(cells.map(text)));
+  check('another player gets their own record, match and date; a missing record is the yellow no-data dot, with no match or date', text(cells[0].querySelector('.stat-value')) === '40' && !/Held by/.test(text(m.target)) && text(cells[0].querySelector('.prof-record-match')) === 'alpha 13–9 beta' && text(cells[0].querySelector('.prof-record-map')) === 'de_dust2' && text(cells[0].querySelector('.prof-record-date')) === shownDate(MATCH_STAMPS[12]) && text(cells[1].querySelector('.stat-value')) === '' && cells[1].querySelectorAll('.pending-dot-nodata').length === 2 && text(cells[1].querySelector('.prof-record-match')) === '' && text(cells[1].querySelector('.prof-record-date')) === '', JSON.stringify(cells.map(text)));
   m.cleanup();
 }
 
@@ -979,7 +989,10 @@ console.log('K. openings (P4) and clutches (P5): headline values, per-match rate
     JSON.stringify(headRows),
   );
   const matchRows = [...perMatch.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map(text));
-  check('per-match rates: each match row shows its map, attempt, success and death rate; a missing success is the yellow no-data dot', matchRows.length === 2 && matchRows[0].slice(1).join() === '25%,50%,25%' && matchRows[0][0].endsWith('de_mirage') && matchRows[1].slice(1).join() === '50%,,50%' && matchRows[1][0].endsWith('de_cache') && !!perMatch.querySelectorAll('tbody tr')[1].children[2].querySelector('.pending-dot-nodata'), JSON.stringify(matchRows));
+  check('per-match rates: each match row leads with the score line, map and import date, then attempt, success and death rate; a missing success is the yellow no-data dot',
+    matchRows.length === 2 && matchRows[0].slice(3).join() === '25%,50%,25%' && matchRows[0][0] === 'alpha 13–8 beta' &&
+      matchRows[0][1] === 'de_mirage' && matchRows[1].slice(3).join() === '50%,,50%' && matchRows[1][1] === 'de_cache' &&
+      !!perMatch.querySelectorAll('tbody tr')[1].children[4].querySelector('.pending-dot-nodata'), JSON.stringify(matchRows));
   m.cleanup();
 }
 {
@@ -1032,24 +1045,28 @@ console.log('K2. clutch situation list: one row per fetched clutch; no clutches 
   const list = m.target.querySelector('table');
   const listRows = list ? rowsOf(list) : [];
   check(
-    'clutch list: one row per fetched clutch, in fetched order: match, date, round, size, outcome',
+    'clutch list: one row per fetched clutch, in fetched order: score line, map, import date, round, size, outcome',
     JSON.stringify(listRows) === JSON.stringify([
-      ['de_dust2', shownDate(MATCH_STAMPS[11]), '3', '1v2', 'won'],
-      ['de_dust2', shownDate(MATCH_STAMPS[12]), '2', '1v4', 'won'],
+      ['alpha 13–9 beta', 'de_dust2', shownDate(MATCH_STAMPS[11]), '3', '1v2', 'won'],
+      ['alpha 13–9 beta', 'de_dust2', shownDate(MATCH_STAMPS[12]), '2', '1v4', 'won'],
     ]),
     JSON.stringify(listRows),
   );
   check('clutch list: the default filter is won only (the lost clutch is hidden until the lost toggle is on)', [...m.target.querySelectorAll('.comb-kind')].map((b) => b.getAttribute('aria-pressed')).join() === 'true,false', JSON.stringify([...m.target.querySelectorAll('.comb-kind')].map((b) => b.getAttribute('aria-pressed'))));
-  check('clutch list: the match id opens its match (a button)', !!list && list.querySelectorAll('tbody button').length === 2);
+  check('clutch list: each map cell links that map’s page (a button), and each row stays clickable to open its match',
+    !!list && list.querySelectorAll('tbody .mc-map button').length === 2 &&
+      [...list.querySelectorAll('tbody .mc-map button')].every((b) => b.title === 'Open de_dust2') &&
+      [...list.querySelectorAll('tbody tr')].every((tr) => tr.classList.contains('clickable')),
+    String(list && list.querySelectorAll('tbody button').length));
   m.target.querySelectorAll('.comb-kind')[1].click();
   await new Promise((r) => setTimeout(r, 0));
   const bothRows = m.target.querySelector('table') ? rowsOf(m.target.querySelector('table')) : [];
   check(
     'clutch list: the lost toggle lists the lost clutch too, in fetched order, with the lost chip',
     JSON.stringify(bothRows) === JSON.stringify([
-      ['de_dust2', shownDate(MATCH_STAMPS[11]), '3', '1v2', 'won'],
-      ['de_dust2', shownDate(MATCH_STAMPS[11]), '7', '1v1', 'lost'],
-      ['de_dust2', shownDate(MATCH_STAMPS[12]), '2', '1v4', 'won'],
+      ['alpha 13–9 beta', 'de_dust2', shownDate(MATCH_STAMPS[11]), '3', '1v2', 'won'],
+      ['alpha 13–9 beta', 'de_dust2', shownDate(MATCH_STAMPS[11]), '7', '1v1', 'lost'],
+      ['alpha 13–9 beta', 'de_dust2', shownDate(MATCH_STAMPS[12]), '2', '1v4', 'won'],
     ]),
     JSON.stringify(bothRows),
   );
@@ -1385,7 +1402,7 @@ console.log('C1. match history: the headers draw at once, each match row fills i
   const profile = holdReads(bindings.ProfileService, 'GetProfile');
   const series = holdReads(bindings.MetricsService, 'GetMetricSeries');
   const m = await mountComponent(panels['profile-history'], ctx(A));
-  check('C1 profile held: the seven headers are drawn, no body row, no empty row, no busy frame', m.target.querySelectorAll('thead th').length === 7 && m.target.querySelectorAll('tbody tr').length === 0 && !emptyRow(m.target) && !busy(m.target), text(m.target).slice(0, 80));
+  check('C1 profile held: the six headers are drawn, no body row, no empty row, no busy frame', m.target.querySelectorAll('thead th').length === 6 && m.target.querySelectorAll('tbody tr').length === 0 && !emptyRow(m.target) && !busy(m.target), text(m.target).slice(0, 80));
   profile.release();
   await h.settle(40);
   check('C1 profile arrived: one row per match; its three stored cells are pending markers while the match reads are in flight', m.target.querySelectorAll('tbody tr').length === 2 && dotsIn(m.target) === 6, m.target.querySelectorAll('tbody tr').length + ' rows, ' + dotsIn(m.target) + ' markers');
@@ -1446,8 +1463,8 @@ console.log('C3. clutches: the situation list and each match row fill in as thei
   check('C3 list held: no list table, no empty note (the list is pending), no busy frame', m.target.querySelectorAll('table').length === 0 && !m.target.textContent.includes('No clutches') && !busy(m.target), text(m.target).slice(-80));
   list.release();
   await h.settle(40);
-  // Each row's map and date are pending markers until its match read lands; the cards wait on the newest read too.
-  check('C3 list arrived: two rows, each map and date a pending marker until its match reads', m.target.querySelectorAll('table tbody tr').length === 2 && m.target.querySelectorAll('table tbody .pending-dot:not(.pending-dot-nodata)').length === 4, m.target.querySelectorAll('table tbody tr').length + ' rows, ' + dotsIn(m.target) + ' markers');
+  // Each row's three standard cells (score line, map, date) are pending markers until its match read lands; the cards wait on the newest read too.
+  check('C3 list arrived: two rows, each standard cell a pending marker until its match reads', m.target.querySelectorAll('table tbody tr').length === 2 && m.target.querySelectorAll('table tbody .pending-dot:not(.pending-dot-nodata)').length === 6, m.target.querySelectorAll('table tbody tr').length + ' rows, ' + dotsIn(m.target) + ' markers');
   matchRead.release();
   await h.settle(60);
   check('C3 match reads arrive: no marker remains, the rows show the match maps', dotsIn(m.target) === 0 && rowsOf(m.target).length === 2, dotsIn(m.target) + ' markers');

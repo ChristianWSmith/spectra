@@ -3,12 +3,14 @@
   // heatmap selection popup (HeatEventsPreview). The row reads the throw log's row shape (utilRow /
   // logRowOf in throwfacts.js): the thrower and the throw chips, the detonation time, damage, blind
   // ms, players affected, the detonation zone and the throw zone with the copy button that puts the
-  // throw's setpos/setang console pair on the clipboard. `matchLead` ({label}) adds the leading
-  // match and round columns the popup shows, since its rows span matches (the play button stays
+  // throw's setpos/setang console pair on the clipboard. `matchLead` (the match-standard inputs:
+  // score line, map link, import date) adds the leading match columns the popup shows through
+  // MatchCells, since its rows span matches (the play button stays
   // first in both shapes); the throw log passes null and keeps its own columns, `showTime` (default
   // true) between the thrower and the numbers — the popup drops the clock (its rows carry a round
   // number instead).
   import ProfileLink from './ProfileLink.svelte';
+  import MatchCells from './MatchCells.svelte';
   import * as S from '../strings/index.js';
   import { DASH, fmtMs, fmtZeroDash, roundClock } from '../fmt.js';
   import { roundIndexLabel } from '../rounds.js';
@@ -85,7 +87,7 @@
     </button>
   </td>
   {#if matchLead}
-    <td class="util-match muted">{matchLead.label}</td>
+    <MatchCells {...matchLead} {navigate} />
     <td class="mono">{r.round}</td>
   {/if}
   <td><span class="chip util-kind {r.kind}">{utilKindLabel(r.kind)}</span></td>

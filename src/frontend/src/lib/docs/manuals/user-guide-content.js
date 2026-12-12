@@ -313,7 +313,8 @@ The Positioning tab has two sub-tabs: **Heatmaps** and **Zones**.
 - **Save image** writes the radar and heatmap to a file. **Clear** removes the heatmap.
 - **Zones** shows or hides the outlines and names of the map's named places.
 - Drag a box on the radar (or click a cell) to list the events inside it in a table. Each row leads with a **Replay**
-  button that opens the replay at that event, and shows the match as the two teams and their score, the round, the
+  button that opens the replay at that event, and shows the match as the two teams and their score, the map and the
+  import date, the round, the
   players, the weapon or grenade with its throw details, where it happened and its zone. Presence has no events, so it
   cannot be listed. The table pages through the selection and says how many rows it holds in all.
 
@@ -515,8 +516,8 @@ This tab has two sub-tabs: **Heatmaps** and **Zones**.
 
 **Heatmaps** is the player's career heatmap on one map. This panel has its own map control. A drag on the radar (or a click on a cell)
 lists the events inside that region across the player's matches on the map, in a table of the same rows as the
-heatmap's selection list: a **Replay** button per row, the match as the two teams and their score, the round, the
-event, and its place and zone. The list pages through the selection and says how many rows it holds in all.
+heatmap's selection list: a **Replay** button per row, the match as the two teams and their score, the map and the
+import date, the round, the event, and its place and zone. The list pages through the selection and says how many rows it holds in all.
 
 **Zones** draws the map's zones on a radar, each zone coloured by the player's own career figure for the chosen
 **Kind** — the same kinds the heatmap offers — and labelled with its name and that figure. It takes the same map
@@ -549,9 +550,9 @@ the number of rounds under it. Below them, three cards for the rounds the player
 
 # Matches
 
-- **History**: matches, most recent first, with the import date, map, result, score, starting side, K/D, ADR and KAST %. Click a row to open the match. CS2 demos do not record when a match was played, so the date is when Spectra read the file.
+- **History**: matches, most recent first, with the match as the two teams and their score, the map, the import date, K/D, ADR and KAST %. Click a row to open the match, and the map cell to open that map's page. CS2 demos do not record when a match was played, so the date is when Spectra read the file.
 - **Maps**: matches, win rate, ADR, KPR, DPR, APR and K/D on each map. Click a row to open the Library filtered to that player and map.
-- **Records**: the player's all-time records, each with the match that set it.
+- **Records**: the player's all-time records, each with the score line of the match that set it, that map's page link and the import date.
 
 # Reports
 
@@ -603,7 +604,8 @@ the last CT death always ends the round as a T win.
 
 **Heatmaps** draws the map's raster over those matches. Pick the side and the kind of event. A drag on the radar (or a
 click on a cell) lists the events inside that region across the matches, with the same table the **Positioning** tab of a
-match shows: a **Replay** button per row, the match as the two teams and their score, the round, the players, the
+match shows: a **Replay** button per row, the match as the two teams and their score, the map and the import date, the
+round, the players, the
 weapon or grenade, the place and its zone. The list pages through the selection and says how many rows it holds in
 all.
 

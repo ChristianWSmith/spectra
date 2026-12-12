@@ -1,14 +1,16 @@
 <script>
-  import { LoadMore, createPager, openMatch, DASH, whileCurrent, openRow, liveMetrics, fmt1, fmtDate, fmtMetric, S } from 'spectra/helpers';
-  // Match history (builtin profile panel), most recent first. The match rows
-  // (import date, map, result, score, starting side) are the player's recorded
-  // history. The K/D, ADR and KAST cells are stored match-scope rates read
-  // for the context's player in ONE read: metricsByMatch takes the series of
-  // every metric (one call) and each match's compute state (one call per row).
+  import { LoadMore, createPager, openMatch, whileCurrent, openRow, liveMetrics, fmt1, fmtMetric, S } from 'spectra/helpers';
+  // Match history (builtin profile panel), most recent first. The three
+  // leading cells are the match standard (MatchCells): the score line, the map
+  // link and the import date; the K/D, ADR and KAST cells are stored
+  // match-scope rates read for the context's player in ONE read: metricsByMatch
+  // takes the series of every metric (one call) and each match's compute state
+  // (one call per row).
   import { MetricTd } from 'spectra/helpers';
-  import { EmptyTableRow, SideChip } from 'spectra/helpers';
+  import { EmptyTableRow } from 'spectra/helpers';
+  import { MatchCells } from 'spectra/helpers';
 
-  import { historyRead, matchCell, resultLetter } from 'spectra/helpers';
+  import { historyRead, matchCell } from 'spectra/helpers';
 
   let { spectra, context } = $props();
   const steamId = $derived(context.steamId);
@@ -49,15 +51,6 @@
     return matchCell(matchReads, h.matchId, defs.get(name), name, sweep.progress);
   }
 
-  // R-SCORE (XT-05): the score reads your team first. The row's final side
-  // (h.side, the win flag's side) is your team; a row with no known side keeps
-  // the recorded CT-first order and carries no side tooltip.
-  function scoreCells(h) {
-    if (h.side === 'ct') return { first: h.scoreCT, second: h.scoreT, title: S.profiles.scoreFinishedCt };
-    if (h.side === 't') return { first: h.scoreT, second: h.scoreCT, title: S.profiles.scoreFinishedT };
-    return { first: h.scoreCT, second: h.scoreT, title: '' };
-  }
-
   // The table pages PAGE matches at a time (the load button adds the next PAGE). The
   // rows are already fetched; the page only slices them.
   const pager = createPager();
@@ -70,10 +63,9 @@
     <table class="data-table">
       <thead>
         <tr>
-          <th scope="col" title={S.profiles.importedTitle}>{S.profiles.thImported}</th>
+          <th scope="col">{S.heatmaps.listColMatch}</th>
           <th scope="col">{S.profiles.thMap}</th>
-          <th scope="col">{S.profiles.thResult}</th>
-          <th scope="col" class="num">{S.profiles.thScore}</th>
+          <th scope="col" title={S.profiles.importedTitle}>{S.profiles.thImported}</th>
           <th scope="col" class="num" title={defs.get('match_kd')?.doc}>{S.profiles.colKdHead}</th>
           <th scope="col" class="num" title={defs.get('match_adr')?.doc}>{S.profiles.thAdr}</th>
           <th scope="col" class="num" title={defs.get('match_kast')?.doc}>{S.profiles.thKastPct}</th>
@@ -82,7 +74,6 @@
       <tbody>
         {#each rows as h, i (i)}
           {@const kd = stored(h, 'match_kd')}
-          {@const sc = scoreCells(h)}
           {@const adr = stored(h, 'match_adr')}
           {@const kast = stored(h, 'match_kast')}
           <tr
@@ -91,27 +82,21 @@
             title={S.fill(S.profiles.openMatchRow, { id: h.matchId })}
             {...openRow(() => openMatch(spectra, h.matchId))}
           >
-            <td>{fmtDate(h.extractedAt)}</td>
-            <td>{h.map || DASH}</td>
-            <td>
-              <span class="chip status {h.win ? 'ok' : 'bad'}">
-                {resultLetter(h.win)}
-              </span>
-            </td>
-            <td class="num" title={sc.title}>
-              {sc.first}–{sc.second}
-              <!-- h.startSide is the START side: side data, so it takes the
-                   side colour (side-ct / side-t), never a team colour. The start
-                   side sits in the score cell (PF-13) to keep the table within
-                   the default width; no value is dropped. -->
-              <SideChip side={h.startSide} title={S.profiles.startSideTitle} />
-            </td>
+            <MatchCells
+              ctName={h.ctName}
+              tName={h.tName}
+              scoreCt={h.scoreCT}
+              scoreT={h.scoreT}
+              map={h.map}
+              extractedAt={h.extractedAt}
+              navigate={spectra.navigate}
+            />
             <MetricTd pres={kd} format={(v) => fmtMetric(v, 'float2')} />
             <MetricTd pres={adr} format={(v) => fmt1(v)} />
             <MetricTd pres={kast} format={(v) => fmtMetric(v, 'percent')} />
           </tr>
         {:else}
-          {#if historyDone}<EmptyTableRow colspan={7} text={S.profiles.noHistory} />{/if}
+          {#if historyDone}<EmptyTableRow colspan={6} text={S.profiles.noHistory} />{/if}
         {/each}
       </tbody>
     </table>

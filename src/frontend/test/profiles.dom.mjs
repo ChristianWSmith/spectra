@@ -534,27 +534,28 @@ await sleep(100); // mount + getProfile + getCareerTrend + listPlayers
   const head = [...histTable.querySelectorAll('thead th')].map((th) => th.textContent.trim());
   check(
     'match-history column header reads "Imported", never "Date"',
-    head[0] === 'Imported' && !head.includes('Date'),
+    head[2] === 'Imported' && !head.includes('Date'),
     JSON.stringify(head),
   );
   check(
     'the header tooltip names the import date + the no-played-time rule',
-    /Import date/.test(histTable.querySelector('thead th').getAttribute('title') || '') &&
-      /no played time/.test(histTable.querySelector('thead th').getAttribute('title') || ''),
-    histTable.querySelector('thead th').getAttribute('title'),
+    /Import date/.test(histTable.querySelectorAll('thead th')[2].getAttribute('title') || '') &&
+      /no played time/.test(histTable.querySelectorAll('thead th')[2].getAttribute('title') || ''),
+    histTable.querySelectorAll('thead th')[2].getAttribute('title'),
   );
   check(
     'the history cell still renders a date (fmtDate of extractedAt)',
-    /2026/.test(histTable.querySelector('tbody tr td').textContent),
-    histTable.querySelector('tbody tr td').textContent,
+    /2026/.test(histTable.querySelectorAll('tbody tr td')[2].textContent),
+    histTable.querySelectorAll('tbody tr td')[2].textContent,
   );
   {
     // The K/D cell is the stored match_kd rate read from the match-grain SERIES
     // (4.25 — the raw ps.kills / ps.deaths columns behind the DTO are 10/5, 2.0,
     // and must never print). The second match has no fresh match_kd row and
-    // must render the honest dash (never 0).
+    // must render the honest dash (never 0). The three leading cells are the
+    // match standard (score line, map, import date), so K/D is the fourth.
     const kd = [...histTable.querySelectorAll('tbody tr')].map(
-      (tr) => tr.querySelectorAll('td')[4]?.textContent.trim(),
+      (tr) => tr.querySelectorAll('td')[3]?.textContent.trim(),
     );
     check(
       'the K/D cell renders the stored SERIES match_kd rate (never the raw kills / deaths)',
@@ -563,7 +564,7 @@ await sleep(100); // mount + getProfile + getCareerTrend + listPlayers
     );
     check(
       'a match with no fresh match_kd row renders the yellow no-data dot, never a 0 or a dash',
-      kd[1] === '' && !!histTable.querySelectorAll('tbody tr')[1].querySelectorAll('td')[4].querySelector('.pending-dot-nodata'),
+      kd[1] === '' && !!histTable.querySelectorAll('tbody tr')[1].querySelectorAll('td')[3].querySelector('.pending-dot-nodata'),
       JSON.stringify(kd),
     );
   }
@@ -1357,7 +1358,7 @@ console.log('M. the Profiles list shows Matches played from the list read (no me
     const table = [...m2.querySelectorAll('table.data-table')].find((t) =>
       t.textContent.includes('KAST %'),
     );
-    return table ? [...table.querySelectorAll('tbody tr')].map((tr) => tr.children[4]) : [];
+    return table ? [...table.querySelectorAll('tbody tr')].map((tr) => tr.children[3]) : [];
   };
   {
     const cells = histCells();
@@ -1408,7 +1409,7 @@ console.log('M. the Profiles list shows Matches played from the list read (no me
     const cells = [...m3.querySelectorAll('table.data-table')]
       .find((t) => t.textContent.includes('KAST %'))
       ?.querySelectorAll('tbody tr');
-    const first = cells ? cells[0]?.children[4] : null;
+    const first = cells ? cells[0]?.children[3] : null;
     check(
       'a BEHIND K/D seed renders the blue pending dot (never the raw 10/5, no state word or chip)',
       !!first &&

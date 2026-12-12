@@ -2238,6 +2238,15 @@ button.rcut.rcut-side-t {
   text-overflow: ellipsis;
 }
 
+/* A record card's three identifying lines (the match standard): the score
+   line, the map's own page link and the import date, one per line. */
+.prof-record-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: flex-start;
+}
+
 .roster-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;

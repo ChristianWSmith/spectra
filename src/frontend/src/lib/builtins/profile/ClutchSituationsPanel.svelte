@@ -1,15 +1,15 @@
 <script>
-  import { NODATA_READ, settledValue } from 'spectra/helpers';
-  import { LoadMore, createPager, S, fmtDate, Slot, EmptyNote, openMatch, openRow, progressive, whileCurrent, OutcomeChip, ClutchToggles, PendingDot } from 'spectra/helpers';
+  import { NODATA_READ, PENDING_READ, settledValue } from 'spectra/helpers';
+  import { LoadMore, createPager, S, Slot, EmptyNote, openMatch, openRow, progressive, whileCurrent, OutcomeChip, ClutchToggles, MatchCells } from 'spectra/helpers';
   // A row whose match is known but has no stored row is no data: the yellow dot.
 
   // Clutch situations (builtin profile panel, DESIGN 5.9 P5): the situation list — one
   // row per clutch across the player's matches (GetProfileClutches, in match order) —
-  // the panel under the by-size cards (profile-clutches). Each row names its match by
-  // the match's map and imported date, read through getMatch (one read per distinct
-  // match). The won / lost toggles select which outcomes are listed; they belong with
-  // the table they filter. The view orders, labels and formats the fetched values; it
-  // computes nothing.
+  // the panel under the by-size cards (profile-clutches). The three leading cells are
+  // the match standard (MatchCells): the score line, the map link and the import date,
+  // read through getMatch (one read per distinct match). The won / lost toggles select
+  // which outcomes are listed; they belong with the table they filter. The view orders,
+  // labels and formats the fetched values; it computes nothing.
 
   let { spectra, context } = $props();
   const steamId = $derived(context.steamId);
@@ -51,7 +51,7 @@
     }),
   );
 
-  // The match a clutch names: its map (the title) and its import time. A match still in flight is not yet in matches.
+  // The match a clutch names: its score line, map and import time. A match still in flight is not yet in matches.
   const matchOf = (c) => matches.get(c.matchId) || null;
 
   // The won / lost toggles select which outcomes are listed (the Match view's clutch filter):
@@ -95,8 +95,9 @@
       <table class="data-table">
         <thead>
           <tr>
-            <th scope="col">{S.profilePanels.thClutchMatch}</th>
-            <th scope="col">{S.profilePanels.thClutchDate}</th>
+            <th scope="col">{S.heatmaps.listColMatch}</th>
+            <th scope="col">{S.profiles.thMap}</th>
+            <th scope="col" title={S.profiles.importedTitle}>{S.profiles.thImported}</th>
             <th scope="col" class="num">{S.profilePanels.thClutchRound}</th>
             <th scope="col">{S.profilePanels.thClutchSize}</th>
             <th scope="col">{S.profilePanels.thClutchOutcome}</th>
@@ -106,28 +107,21 @@
           {#each rows as c (c.matchId + ':' + c.round + ':' + c.startTick)}
             {@const m = matchOf(c)}
             <tr class="clickable" tabindex="0" {...openRow(() => openMatch(spectra, c.matchId))}>
-              <td>
-                {#if matches.has(c.matchId)}
-                  <button
-                    type="button"
-                    class="btn small"
-                    title={S.fill(S.profilePanels.openClutchMatch, { id: c.matchId })}
-                    onclick={(e) => {
-                      e.stopPropagation();
-                      openMatch(spectra, c.matchId);
-                    }}>{#if m?.map}{m.map}{:else}<Slot read={NODATA_READ} />{/if}</button
-                  >
-                {:else}
-                  <PendingDot />
-                {/if}
-              </td>
-              <td>
-                {#if matches.has(c.matchId)}
-                  {#if m}{fmtDate(m.extractedAt)}{:else}<Slot read={NODATA_READ} />{/if}
-                {:else}
-                  <PendingDot />
-                {/if}
-              </td>
+              {#if !matches.has(c.matchId)}
+                <MatchCells slot={PENDING_READ} />
+              {:else if m}
+                <MatchCells
+                  ctName={m.ctName}
+                  tName={m.tName}
+                  scoreCt={m.scoreCT}
+                  scoreT={m.scoreT}
+                  map={m.map}
+                  extractedAt={m.extractedAt}
+                  navigate={spectra.navigate}
+                />
+              {:else}
+                <MatchCells slot={NODATA_READ} />
+              {/if}
               <td class="num">{c.round}</td>
               <td>{S.fill(S.profilePanels.clutchSizeLabel, { n: c.size })}</td>
               <td>

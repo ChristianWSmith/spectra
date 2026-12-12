@@ -5,17 +5,23 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 )
 
 // MatchListOrder is one match's row in the heatmap event list: its map, its
-// score line, the display names of its two teams, and its place in the
-// app-wide match order.
+// score line, the display names of its two teams, its import date and its
+// place in the app-wide match order.
 type MatchListOrder struct {
 	ID       int64
 	Map      string
 	ScoreCT  int
 	ScoreT   int
 	TickRate float64
+	// ExtractedAt is matches.extracted_at (sql.NullTime: a match the extract
+	// never stamped yields the zero time, which the frontend draws as the dash
+	// through fmtDate). The ORDER BY below COALESCEs it with imported_at — this
+	// field exposes the column, it never changes the order.
+	ExtractedAt time.Time
 	// CTName/TName are the teams rows' clan names ("" when the extract
 	// recorded none) — the score line names TEAMS, never sides, so the
 	// caller synthesizes `team_<player>` from RostersForMatches for the
@@ -40,7 +46,7 @@ func (s *Store) MatchesInListOrder(matchIDs []int64) ([]MatchListOrder, error) {
 	// The teams joins are the canonical matchSummaryFrom join (the one
 	// projection shared with GetMatchSummary and GetTeamNames).
 	rows, err := s.db.Query(`SELECT m.id, m.map, m.score_ct, m.score_t, COALESCE(m.tick_rate, 0),
-		COALESCE(ct.name, ''), COALESCE(t.name, '')`+matchSummaryFrom+`
+		m.extracted_at, COALESCE(ct.name, ''), COALESCE(t.name, '')`+matchSummaryFrom+`
 		WHERE m.id IN (`+placeholders+`)
 		ORDER BY (m.patch_version = 0) ASC, m.patch_version ASC, COALESCE(m.extracted_at, m.imported_at) ASC, m.id ASC`, args...)
 	if err != nil {
@@ -50,9 +56,11 @@ func (s *Store) MatchesInListOrder(matchIDs []int64) ([]MatchListOrder, error) {
 	var out []MatchListOrder
 	for rows.Next() {
 		var m MatchListOrder
-		if err := rows.Scan(&m.ID, &m.Map, &m.ScoreCT, &m.ScoreT, &m.TickRate, &m.CTName, &m.TName); err != nil {
+		var extracted sql.NullTime
+		if err := rows.Scan(&m.ID, &m.Map, &m.ScoreCT, &m.ScoreT, &m.TickRate, &extracted, &m.CTName, &m.TName); err != nil {
 			return nil, fmt.Errorf("couldn't read the match order: %w", err)
 		}
+		m.ExtractedAt = nullTime(extracted)
 		out = append(out, m)
 	}
 	if err := rows.Err(); err != nil {

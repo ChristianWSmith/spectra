@@ -628,12 +628,11 @@ export const EXPECTED = {
   // button without it, role="alert" text). The driver had no EXPECTED entry; 7 is
   // the measured count by a plain run, re-checked at 7 under `node --test`.
   'error-banner.dom.mjs': 7,
-  // heat-events-preview 29 (2026-12-11, opt-in): the popup a heatmap drag or
-  // click opens — row shapes, the truncation chip, the empty/loading/error
-  // states and the replay hand-off at a row's tick. The driver had no EXPECTED
-  // entry; 29 is the measured count by a plain run, re-checked at 29 under
-  // `node --test`.
-  'heat-events-preview.dom.mjs': 29,
+  // heat-events-preview 29 → 31 (2026-12-11, the match-standard columns): +2 —
+  // the map cell is the map page link (its tooltip names the map) and the head
+  // row pins the leading Match | Map | Imported columns; the row-shape pins
+  // widened in place (the score line, map link and import date cells).
+  'heat-events-preview.dom.mjs': 31,
   // heatmap-layer 49 → 71 (2026-11-15, heatmap drag area-select): +22 in
   // the new section O — the rubber-band gesture's two shapes: the overlay
   // while held (presence + CSS-px geometry) with nothing emitted until the

@@ -35,9 +35,12 @@ import { barRow, bySide, econColumns, econValue, gearLoadout, gearLoadoutLines, 
 import { asTick, entryLoopAround, entryLoopSpan, isSteam, openProfile, replayHash } from './nav.js';
 import { moneyResetIndexes, pistolRounds, roundEndTick, roundIndexLabel, roundScoreLabel, roundStartTick, scoreThrough, separatorAfter, separatorFlags } from './rounds.js';
 import { eraOf, flipIndexes, sideAtRound, sideInEra, startSideFor, teamKeyAt, winnerTeamKey } from './sideparity.js';
-import { synthTeamName, teamNames, teamClass, roundCutClasses } from './teams.js';
+import { synthTeamName, teamNames, teamClass, roundCutClasses, scoreline } from './teams.js';
 import { roundPlayRange } from './rounds.js';
-export { econColumns, econValue, gearLoadout, gearLoadoutLines, verdictRanks, entryLoopAround, entryLoopSpan, eraOf, flipIndexes, isKnife, isSteam, lossPips, moneyResetIndexes, roundEndTick, roundIndexLabel, roundScoreLabel, roundStartTick, scoreThrough, separatorAfter, separatorFlags, sideAtRound, sideInEra, startSideFor, synthTeamName, teamKeyAt, teamNames, teamClass, roundCutClasses, winnerTeamKey };
+export { econColumns, econValue, gearLoadout, gearLoadoutLines, verdictRanks, entryLoopAround, entryLoopSpan, eraOf, flipIndexes, isKnife, isSteam, lossPips, moneyResetIndexes, roundEndTick, roundIndexLabel, roundScoreLabel, roundStartTick, scoreThrough, separatorAfter, separatorFlags, sideAtRound, sideInEra, startSideFor, synthTeamName, teamKeyAt, teamNames, teamClass, roundCutClasses, winnerTeamKey, scoreline };
+// mapPath is the route of one map's page (#/map/:name), null for a name with
+// no valid map id — the map cell of a match row links through it.
+export { mapPath } from './maps.js';
 export { roundPlayRange };
 export { BUY_CLASSES, barRow, bySide, pickPlayer, resolveSide, roundsByNumber, asTick, sideClassOf, playerSideAt, playerTeamClass, round1, fmtInt, fmt1, fmt2, fmtMoney, fmtMs, fmtClock, fmtZeroDash, tickSeconds, normTickRate, roundClock, chatClock, isCounted };
 export { DASH, chatTag } from './fmt.js';

@@ -56,6 +56,12 @@ func TestGetPlayerHistoryStartSide(t *testing.T) {
 	if rows[0].StartSide != "ct" {
 		t.Errorf("startSide = %q, want the first counted round's sample ct", rows[0].StartSide)
 	}
+	// The match cell is the score line, which names TEAMS: the row carries the
+	// teams rows' clan names through the canonical teams join (alpha/beta in the
+	// fixture), never a synthesized or guessed name.
+	if rows[0].CTName != "alpha" || rows[0].TName != "beta" {
+		t.Errorf("team names = %q/%q, want the teams rows' clan names alpha/beta", rows[0].CTName, rows[0].TName)
+	}
 	// Win follows the FINAL side (score 1–0: ct won, t lost).
 	if rows[0].Win {
 		t.Error("win = true for the t side of a 1–0 CT win, want false")
