@@ -182,7 +182,7 @@ func matchReadNames() []string {
 	for _, z := range matchOverviewZ {
 		out = append(out, z.z, z.metric)
 	}
-	out = append(out, "match_adr", "match_kills", "match_deaths", "match_assists")
+	out = append(out, "match_overview_score", "match_overview_fav", "match_adr", "match_kills", "match_deaths", "match_assists")
 	for _, c := range matchScoreboardCols {
 		out = append(out, c.metric)
 	}
@@ -333,30 +333,26 @@ func overviewSections(m *metricSet, players []matchPlayer, rep *MatchReport) []S
 	out := []Section{headingSec(2, "Overview")}
 	out = append(out, headingSec(3, "Top players"))
 
+	// The score (match_overview_score: the sum of the stored z-scores) and the favourable stats
+	// (match_overview_fav: one row per z-score above zero, dim = the z metric) are stored metrics;
+	// this section only ranks and labels them.
 	type cand struct {
-		p    matchPlayer
-		zSum float64
-		adr  float64
-		adrO bool
+		p     matchPlayer
+		score float64
+		adr   float64
+		adrO  bool
 	}
 	var cands []cand
 	for _, p := range players {
-		var sum float64
-		any := false
-		for _, z := range matchOverviewZ {
-			if v, ok := m.value(z.z, p.steam, ""); ok {
-				sum += v
-				any = true
-			}
-		}
-		if !any {
+		score, ok := m.value("match_overview_score", p.steam, "")
+		if !ok {
 			continue
 		}
 		adr, adrOK := m.value("match_adr", p.steam, "")
-		cands = append(cands, cand{p: p, zSum: sum, adr: adr, adrO: adrOK})
+		cands = append(cands, cand{p: p, score: score, adr: adr, adrO: adrOK})
 	}
 	idx := rankIndexes(len(cands), []rankKey{
-		{desc: true, num: func(i int) (float64, bool) { return cands[i].zSum, true }},
+		{desc: true, num: func(i int) (float64, bool) { return cands[i].score, true }},
 		{desc: true, num: func(i int) (float64, bool) { return cands[i].adr, cands[i].adrO }},
 	})
 	var top [][]string
@@ -372,8 +368,8 @@ func overviewSections(m *metricSet, players []matchPlayer, rep *MatchReport) []S
 		}
 		var favs []fav
 		for _, z := range matchOverviewZ {
-			v, ok := m.value(z.z, c.p.steam, "")
-			if !ok || v <= 0 {
+			v, ok := m.value("match_overview_fav", c.p.steam, z.z)
+			if !ok {
 				continue
 			}
 			favs = append(favs, fav{z: v, label: m.title(z.metric) + " " + m.cellAs(z.metric, c.p.steam, "", z.format)})

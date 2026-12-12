@@ -2,7 +2,7 @@
   import { PendingDot, Slot } from 'spectra/helpers';
   import { ProfileLink, PlayerAvatar } from 'spectra/helpers';
   import { S, STATE_WORD, isSteam, whileCurrent, progressive, fmtMetric, matchReads } from 'spectra/helpers';
-  import { rosterOf, cellValue, sortRows, DASH, teamClass, unitAsReady } from 'spectra/helpers';
+  import { rosterOf, cellValue, sortRows, DASH, teamClass, unitAsReady, readDimUnitAsReady, dimNumber } from 'spectra/helpers';
   import { unitRead, unitMax, percentOfMax } from 'spectra/helpers';
   import { CardPile } from 'spectra/helpers';
 
@@ -25,12 +25,12 @@
     { z: 'match_trade_rate_z', metric: 'match_trade_rate', label: S.match.summaryMetricTrade, format: 'percent' },
     { z: 'match_clutch_wins_z', metric: 'match_clutch_wins', label: S.match.summaryClutchWins, format: 'int' },
   ];
-  // The top players: five cards, ranked by the sum of their stored favourable z-scores (the
-  // sum is the player's z over the favourable stats); ADR breaks ties.
+  // The top players: five cards, ranked by the stored match_overview_score (the sum of the players' z-scores);
+  // ADR breaks ties. The last key is the primary one (sortRows).
   const TOP_PLAYERS = 5;
   const TOP_ORDER = [
-    { key: 'match_adr', desc: true },
-    { key: 'zSum', desc: true },
+    { key: 'adr', desc: true },
+    { key: 'score', desc: true },
   ];
   // The metrics a card shows: the two favourable ones with the largest z-score.
   const FAVOURABLE = 2;
@@ -42,59 +42,59 @@
   const teamReads = matchReads(() => spectra);
   const roster = $derived(teamReads.roster);
   let units = $state({});
+  // The favourable stats: one dim row per z-score above zero (match_overview_fav, dim = the z metric).
+  let favUnit = $state(null);
 
   $effect(() =>
     whileCurrent((isCurrent) => {
       const matchId = context.matchId;
       teamReads.reset();
       units = {};
+      favUnit = null;
       if (matchId == null) return;
       const reads = progressive({ isCurrent });
       teamReads.add(reads);
       // Each name is one slot (match_adr is both the tie-break and the ADR card's base value).
-      for (const name of new Set(['match_adr', ...Z_METRICS.map((c) => c.z), ...Z_METRICS.map((c) => c.metric)])) {
+      for (const name of new Set(['match_adr', 'match_overview_score', ...Z_METRICS.map((c) => c.metric)])) {
         reads.add(name, () => unitAsReady(spectra, name), { apply: (u) => (units = { ...units, [name]: u }) });
       }
+      reads.add('match_overview_fav', () => readDimUnitAsReady(spectra, 'match_overview_fav'), { apply: (u) => (favUnit = u) });
     }),
   );
 
   const fmtOf = (format) => (v) => fmtMetric(v, format);
 
-  const zUnits = $derived(Z_METRICS.map((c) => units[c.z]));
   const baseUnits = $derived(Z_METRICS.map((c) => units[c.metric]));
   const names = $derived(teamReads.names);
-  // The ranking needs the roster, the adr tie-break and every z-score; a base value only fills its cell.
+  // The ranking needs the roster, the score, the adr tie-break and the favourable stats; a base value only fills its cell.
   const ranked = $derived.by(() => {
-    if (!roster || !units.match_adr || zUnits.some((u) => !u)) return null;
+    if (!roster || !units.match_overview_score || !units.match_adr || !favUnit) return null;
     const candidates = rosterOf(roster)
-      .map((p) => {
-        const zs = zUnits.map((u) => cellValue(u, p.steamId)).filter((z) => z != null);
-        return {
-          steam: p.steamId,
-          name: p.name,
-          side: p.side,
-          zSum: zs.length ? zs.reduce((a, b) => a + b, 0) : null,
-          adr: cellValue(units.match_adr, p.steamId),
-        };
-      })
-      .filter((p) => p.zSum != null);
+      .map((p) => ({
+        steam: p.steamId,
+        name: p.name,
+        side: p.side,
+        score: cellValue(units.match_overview_score, p.steamId),
+        adr: cellValue(units.match_adr, p.steamId),
+      }))
+      .filter((p) => p.score != null);
     // Each bar is a share of the lobby's largest stored value of its base metric.
     const lobbyMax = baseUnits.map((u) => (u ? unitMax(u) : null));
     const top = sortRows(candidates, TOP_ORDER, (k, p) => p[k]).slice(0, TOP_PLAYERS).map((p) => {
-      // The two favourable metrics with the largest z-score; a z of zero or below is not favourable.
-      // Each shows its stored value with a bar: the value's share of the lobby's largest one.
+      // The two favourable metrics with the largest z-score (the stored rows: a z above zero). Each shows its
+      // stored value with a bar: the value's share of the lobby's largest one.
       const favs = Z_METRICS.map((c, i) => {
         const v = baseUnits[i] ? cellValue(baseUnits[i], p.steam) : null;
         const max = lobbyMax[i];
         return {
           key: c.z,
           label: c.label,
-          z: cellValue(zUnits[i], p.steam),
+          z: dimNumber(favUnit, p.steam, c.z),
           value: unitRead(baseUnits[i], p.steam),
           format: c.format,
           pct: percentOfMax(v, max),
         };
-      }).filter((f) => f.z != null && f.z > 0);
+      }).filter((f) => f.z != null);
       const ranks = sortRows(favs, [{ key: 'z', desc: true }], (k, f) => f[k]).slice(0, FAVOURABLE);
       return {
         steam: p.steam,
@@ -113,7 +113,7 @@
   // The text when no card shows: the state of the first z-score read that is not fresh, else a dash.
   const noneState = $derived.by(() => {
     if (!ranked) return null;
-    const bad = zUnits.find((u) => u.state !== 'fresh');
+    const bad = [units.match_overview_score, favUnit].find((u) => u && u.state !== 'fresh');
     return bad ? STATE_WORD[bad.state] || bad.state : DASH;
   });
 </script>
