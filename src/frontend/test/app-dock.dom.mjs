@@ -823,7 +823,7 @@ fire('spectra:metric-progress', { metricId: 'wk1', stage: 'compute', done: 2, to
 await sleep();
 check('a NEW source re-shows the dismissed pill', !!pill());
 
-fire('spectra:metric-done');
+fire('spectra:metric-done', { metricIds: ['wk1'] });
 await sleep();
 check('the pill stays while the job is still live', !!pill());
 fire('spectra:job-done', { jobId: 901 });

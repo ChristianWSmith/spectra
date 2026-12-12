@@ -121,20 +121,19 @@ export function metricStateTitle(state, error) {
 }
 
 // liveMetricState merges the two state SOURCES a view holds: the LIVE
-// progress feed (spectra:metric-progress — no Go code emits it today,
-// so the refetch-time word is the one that reaches a cell) wins over
-// the GetMetricComputeState word when it does carry a run for this
-// metric (design §5: processing in lieu of everything). stateMap is
-// metricId → {state, error}.
+// progress feed (spectra:metric-progress, emitted while a read computes
+// the metric's units) wins over the GetMetricComputeState word when it
+// does carry a run for this metric (design §5: processing in lieu of
+// everything). stateMap is metricId → {state, error}.
 export function liveMetricState(progressMap, stateMap, metricId) {
   if (progressMap && progressMap.has(metricId)) return 'processing';
   const entry = stateMap && stateMap.get(metricId);
   return (entry && entry.state) || '';
 }
 
-// metricProgressFrac is the honest k/N behind a processing chip's
-// quantified bar (done/total from spectra:metric-progress); null when
-// the feed carries no denominator for this metric yet — StatusChip
+// metricProgressFrac is the honest units-settled/units-planned behind a
+// processing chip's quantified bar (done/total from spectra:metric-progress);
+// null when the feed carries no denominator for this metric yet — StatusChip
 // then draws the indeterminate bar, never a fabricated percentage.
 export function metricProgressFrac(progressMap, metricId) {
   const p = progressMap && progressMap.get(metricId);
@@ -142,9 +141,9 @@ export function metricProgressFrac(progressMap, metricId) {
   return p.done / p.total;
 }
 
-// metricProgressStage is the payload's phase (metrics.StageRemove |
-// metrics.StageCompute) for the chip's tooltip/pct suffix — the display
-// layer translates it (StatusChip STAGE_LABELS), never this module.
+// metricProgressStage is the payload's phase (metrics.StageCompute, the
+// only stage the read gate reports) for the chip's tooltip/pct suffix — the
+// display layer translates it (StatusChip STAGE_LABELS), never this module.
 export function metricProgressStage(progressMap, metricId) {
   const p = progressMap && progressMap.get(metricId);
   return (p && p.stage) || '';

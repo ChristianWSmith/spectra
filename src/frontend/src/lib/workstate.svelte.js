@@ -14,9 +14,10 @@
 //   jobs      — spectra:job-progress / job-done through services.js's
 //               canonical jobProgress store (map empty = done).
 //   metrics   — spectra:metric-progress / metric-done through the
-//               canonical metricProgress store (map empty = done); no Go
-//               code emits those two events today, so this source stays
-//               at rest (a value is worked out inside a read).
+//               canonical metricProgress store (the named metrics' entries
+//               clear on metric-done, so the map empties when every read
+//               that reported has closed); a read that computes a unit
+//               lights it, and the read's close puts it out.
 //   analysis  — spectra:analysis-progress / -done keyed by match (a run
 //               announces its start, each member announces completion).
 //   hold      — spectra:work-hold through services.js's work-hold store:

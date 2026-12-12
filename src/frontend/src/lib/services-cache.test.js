@@ -904,6 +904,33 @@ test('subscribeMetricProgress: the live k/N feed updates on progress and clears 
   assert.equal(seen.length, before, 'an unsubscribed store gets no more snapshots');
 });
 
+// metric-done names the metrics whose progress the read reported. The store
+// clears ONLY those entries, so a concurrent read's bar for another metric
+// stays up; a done that names none clears nothing.
+test('metric-done clears only the named metrics’ progress entries', () => {
+  // The progress store is process-scoped: clear what an earlier test left.
+  fire('spectra:metric-done', { metricIds: [7] });
+  const seen = [];
+  const off = services.subscribeMetricProgress((snap) => seen.push(snap));
+  fire('spectra:metric-progress', { metricId: 21, stage: 'compute', done: 1, total: 2 });
+  fire('spectra:metric-progress', { metricId: 22, stage: 'compute', done: 0, total: 3 });
+  assert.equal(seen[seen.length - 1].size, 2, 'two reads in flight');
+
+  fire('spectra:metric-done', { metricIds: [21] });
+  let snap = seen[seen.length - 1];
+  assert.equal(snap.has(21), false, 'the named metric’s entry is cleared');
+  assert.equal(snap.get(22).total, 3, 'the other read’s metric keeps its bar');
+
+  const before = seen.length;
+  fire('spectra:metric-done', { metricIds: [] });
+  assert.equal(seen.length, before, 'a done that names nothing changes nothing');
+  assert.equal(seen[seen.length - 1].size, 1);
+
+  fire('spectra:metric-done', { metricIds: [22] });
+  assert.equal(seen[seen.length - 1].size, 0, 'the last named metric clears the feed');
+  off();
+});
+
 // The canonical value reads join the ONE cachedRead (keyed (method,
 // args), flushed by the listener set above — metric-done included);
 // GetMetricComputeState is DELIBERATELY UNCACHED (design §5: the

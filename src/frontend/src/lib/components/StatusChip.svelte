@@ -63,6 +63,8 @@
     queued: 'waiting',
     load: 'reading replay data',
     raster: 'building heatmap',
+    // A metric's units are being computed in a read (metrics.StageCompute).
+    compute: 'computing',
   };
 
   let stageText = $derived(STAGE_LABELS[stage] || stage);
