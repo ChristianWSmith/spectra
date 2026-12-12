@@ -1544,13 +1544,14 @@ func (s *Store) GetBlindFlashDetails(matchID int64) (map[int]string, error) {
 // replay's flash-white overlay needs instead of the whole detail_json.
 // json_valid guards malformed payloads (json_extract would error — the
 // guard the nearDist reads in analytics.go use); a blind row without the
-// field, or a non-integer value, maps to 0 (the caller drops those).
-func (s *Store) GetBlindFlashDurations(matchID int64) (map[int]int, error) {
+// field, or a non-number value, is nil: no duration was recorded (the
+// caller decides; MatchService.GetBlindDurations drops those rows).
+func (s *Store) GetBlindFlashDurations(matchID int64) (map[int]*int, error) {
 	rows, err := s.db.Query(
 		`SELECT seq,
-		   CASE WHEN json_valid(detail_json)
-		        THEN COALESCE(CAST(json_extract(detail_json, '$.flashDurationMs') AS INTEGER), 0)
-		        ELSE 0 END
+		   CASE WHEN json_valid(detail_json) AND json_type(detail_json, '$.flashDurationMs') IN ('integer', 'real')
+		        THEN CAST(json_extract(detail_json, '$.flashDurationMs') AS INTEGER)
+		        ELSE NULL END
 		  FROM events
 		  WHERE match_id = ? AND kind = ?
 		  ORDER BY seq`,
@@ -1560,14 +1561,19 @@ func (s *Store) GetBlindFlashDurations(matchID int64) (map[int]int, error) {
 		return nil, fmt.Errorf("couldn't load the blind durations: %w", err)
 	}
 	defer rows.Close()
-	out := map[int]int{}
+	out := map[int]*int{}
 	for rows.Next() {
 		var seq int
-		var ms int
+		var ms sql.NullInt64
 		if err := rows.Scan(&seq, &ms); err != nil {
 			return nil, fmt.Errorf("couldn't load the blind durations: %w", err)
 		}
-		out[seq] = ms
+		if ms.Valid {
+			n := int(ms.Int64)
+			out[seq] = &n
+		} else {
+			out[seq] = nil
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("couldn't load the blind durations: %w", err)
@@ -1584,20 +1590,21 @@ func (s *Store) GetBlindFlashDurations(matchID int64) (map[int]int, error) {
 // models.IsKit / the firearm sets; the frontend never re-derives it) and
 // labels dropped guns with their mag/reserve at death. json_valid guards
 // malformed payloads
-// (json_extract would error); a row missing a field maps to "" / 0 —
-// the consumer draws nothing for those (never a guessed cat).
+// (json_extract would error); a row missing a field maps to "" for cat and
+// nil for mag/reserve — the consumer draws nothing for those (never a guessed
+// cat, never a 0 round count).
 func (s *Store) GetDropDetails(matchID int64) ([]models.DropDetail, error) {
 	rows, err := s.db.Query(
 		`SELECT seq,
 		   CASE WHEN json_valid(detail_json)
 		        THEN COALESCE(json_extract(detail_json, '$.cat'), '')
 		        ELSE '' END,
-		   CASE WHEN json_valid(detail_json)
-		        THEN COALESCE(CAST(json_extract(detail_json, '$.mag') AS INTEGER), 0)
-		        ELSE 0 END,
-		   CASE WHEN json_valid(detail_json)
-		        THEN COALESCE(CAST(json_extract(detail_json, '$.reserve') AS INTEGER), 0)
-		        ELSE 0 END
+		   CASE WHEN json_valid(detail_json) AND json_type(detail_json, '$.mag') IN ('integer', 'real')
+		        THEN CAST(json_extract(detail_json, '$.mag') AS INTEGER)
+		        ELSE NULL END,
+		   CASE WHEN json_valid(detail_json) AND json_type(detail_json, '$.reserve') IN ('integer', 'real')
+		        THEN CAST(json_extract(detail_json, '$.reserve') AS INTEGER)
+		        ELSE NULL END
 		  FROM events
 		  WHERE match_id = ? AND kind = ?
 		  ORDER BY seq`,
@@ -1610,8 +1617,17 @@ func (s *Store) GetDropDetails(matchID int64) ([]models.DropDetail, error) {
 	var out []models.DropDetail
 	for rows.Next() {
 		var d models.DropDetail
-		if err := rows.Scan(&d.Seq, &d.Cat, &d.Mag, &d.Reserve); err != nil {
+		var mag, reserve sql.NullInt64
+		if err := rows.Scan(&d.Seq, &d.Cat, &mag, &reserve); err != nil {
 			return nil, fmt.Errorf("couldn't load the drop details: %w", err)
+		}
+		if mag.Valid {
+			n := int(mag.Int64)
+			d.Mag = &n
+		}
+		if reserve.Valid {
+			n := int(reserve.Int64)
+			d.Reserve = &n
 		}
 		out = append(out, d)
 	}

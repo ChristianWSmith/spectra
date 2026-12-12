@@ -172,9 +172,9 @@ type EventDetail struct {
 // never a guessed classification.
 type DropDetail struct {
 	Seq     int    `json:"seq"`
-	Cat     string `json:"cat"` // "gun" | "util" | "kit" | "" (missing payload)
-	Mag     int    `json:"mag"`
-	Reserve int    `json:"reserve"`
+	Cat     string `json:"cat"`     // "gun" | "util" | "kit" | "" (missing payload)
+	Mag     *int   `json:"mag"`     // nil = the payload carries no mag (a dash, never 0)
+	Reserve *int   `json:"reserve"` // nil = the payload carries no reserve (a dash, never 0)
 }
 
 // EventFromRow is THE EventRow → Event conversion (the typed-columns read

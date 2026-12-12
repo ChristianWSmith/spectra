@@ -163,8 +163,8 @@ func TestGetTeamNames(t *testing.T) {
 
 // TestGetBlindDurations: the replay flash-white overlay's narrow read —
 // blind rows only (a kill carrying the same payload field stays out),
-// events.seq order, a missing duration maps to 0 (the frontend drops
-// those), and a match with no blinds yields an empty slice, never an
+// events.seq order, a missing duration is left out (no 0-length flash is
+// drawn), and a match with no blinds yields an empty slice, never an
 // error.
 func TestGetBlindDurations(t *testing.T) {
 	st, err := store.Open(":memory:")
@@ -179,7 +179,7 @@ func TestGetBlindDurations(t *testing.T) {
 	if err := st.SaveExtracted(id, &models.ExtractedMatch{Events: []models.Event{
 		{Tick: 10, Round: 1, Kind: models.EventBlind, Victim: "1",
 			DetailJSON: `{"flashDurationMs":1200}`},
-		{Tick: 20, Round: 1, Kind: models.EventBlind, Victim: "2"}, // no duration → 0
+		{Tick: 20, Round: 1, Kind: models.EventBlind, Victim: "2"}, // no duration → left out
 		{Tick: 30, Round: 1, Kind: models.EventKill, Victim: "1",
 			DetailJSON: `{"flashDurationMs":999}`}, // not a blind row
 	}}); err != nil {
@@ -193,7 +193,7 @@ func TestGetBlindDurations(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetBlindDurations: %v", err)
 	}
-	want := []BlindDuration{{Seq: 0, Ms: 1200}, {Seq: 1, Ms: 0}}
+	want := []BlindDuration{{Seq: 0, Ms: 1200}}
 	if len(got) != len(want) {
 		t.Fatalf("GetBlindDurations = %+v, want %+v", got, want)
 	}
@@ -245,14 +245,15 @@ func TestGetDropDetails(t *testing.T) {
 		t.Fatalf("GetDropDetails: %v", err)
 	}
 	want := []models.DropDetail{
-		{Seq: 0, Cat: "gun", Mag: 17, Reserve: 90},
-		{Seq: 1, Cat: "util", Mag: 0, Reserve: 0},
+		{Seq: 0, Cat: "gun", Mag: intPtr(17), Reserve: intPtr(90)},
+		// No mag or reserve in the payload: nil (a dash), never 0.
+		{Seq: 1, Cat: "util", Mag: nil, Reserve: nil},
 	}
 	if len(got) != len(want) {
-		t.Fatalf("GetDropDetails = %+v, want %+v", got, want)
+		t.Fatalf("GetDropDetails = %+v, want %d rows", got, len(want))
 	}
 	for i := range want {
-		if got[i] != want[i] {
+		if got[i].Seq != want[i].Seq || got[i].Cat != want[i].Cat || !sameIntPtr(got[i].Mag, want[i].Mag) || !sameIntPtr(got[i].Reserve, want[i].Reserve) {
 			t.Errorf("GetDropDetails[%d] = %+v, want %+v", i, got[i], want[i])
 		}
 	}
@@ -324,4 +325,14 @@ func TestGetEventDetails(t *testing.T) {
 	if empty, err := svc.GetEventDetails(nil); err != nil || len(empty) != 0 {
 		t.Errorf("GetEventDetails(nil) = %+v, %v; want empty slice, nil", empty, err)
 	}
+}
+
+func intPtr(n int) *int { return &n }
+
+// sameIntPtr reports whether two nullable ints are both nil or both hold the same value.
+func sameIntPtr(a, b *int) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
 }

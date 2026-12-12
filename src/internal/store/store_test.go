@@ -1774,11 +1774,12 @@ func TestGetBlindFlashDurations(t *testing.T) {
 	if len(ms) != 3 {
 		t.Fatalf("GetBlindFlashDurations len = %d (%v), want 3 blind rows only", len(ms), ms)
 	}
-	if ms[0] != 3200 {
-		t.Errorf("seq 0 ms = %d, want the stored flashDurationMs (3200)", ms[0])
+	if ms[0] == nil || *ms[0] != 3200 {
+		t.Errorf("seq 0 ms = %v, want the stored flashDurationMs (3200)", ms[0])
 	}
-	if ms[1] != 0 || ms[2] != 0 {
-		t.Errorf("seq 1/2 ms = %d/%d, want 0/0 (missing or malformed payload)", ms[1], ms[2])
+	// A missing or non-numeric payload is nil (no recorded duration), never 0.
+	if ms[1] != nil || ms[2] != nil {
+		t.Errorf("seq 1/2 ms = %v/%v, want nil/nil (missing or malformed payload)", ms[1], ms[2])
 	}
 	other, err := s.CreateMatchRow("/demos/other.dem", "sha-other-durations", 0)
 	if err != nil {
@@ -1805,10 +1806,10 @@ func TestGetDropDetails(t *testing.T) {
 		{Tick: 100, Round: 1, Kind: models.EventWeaponDrop, Attacker: "100", Weapon: "AK-47",
 			DetailJSON: `{"player":"alice","cat":"gun","mag":30,"reserve":90}`},
 		{Tick: 101, Round: 1, Kind: models.EventWeaponDrop, Attacker: "200", Weapon: "HE Grenade",
-			DetailJSON: `{"player":"bob","cat":"util"}`}, // no ammo fields → 0/0
+			DetailJSON: `{"player":"bob","cat":"util"}`}, // no ammo fields → nil/nil
 		{Tick: 102, Round: 1, Kind: models.EventWeaponDrop, Attacker: "300", Weapon: "AWP"},
 		{Tick: 103, Round: 1, Kind: models.EventWeaponDrop, Attacker: "400", Weapon: "M4A4",
-			DetailJSON: `{oops`}, // malformed → json_valid guards → ""/0/0
+			DetailJSON: `{oops`}, // malformed → json_valid guards → ""/nil/nil
 		{Tick: 104, Round: 1, Kind: models.EventKill, Victim: "100",
 			DetailJSON: `{"cat":"gun","mag":10}`}, // not a weapon_drop row
 	}}); err != nil {
@@ -1819,16 +1820,17 @@ func TestGetDropDetails(t *testing.T) {
 		t.Fatalf("GetDropDetails: %v", err)
 	}
 	want := []models.DropDetail{
-		{Seq: 0, Cat: "gun", Mag: 30, Reserve: 90},
-		{Seq: 1, Cat: "util", Mag: 0, Reserve: 0},
-		{Seq: 2, Cat: "", Mag: 0, Reserve: 0},
-		{Seq: 3, Cat: "", Mag: 0, Reserve: 0},
+		{Seq: 0, Cat: "gun", Mag: intPtr(30), Reserve: intPtr(90)},
+		// No mag or reserve in the payload: nil (a dash), never 0.
+		{Seq: 1, Cat: "util"},
+		{Seq: 2, Cat: ""},
+		{Seq: 3, Cat: ""},
 	}
 	if len(det) != len(want) {
 		t.Fatalf("GetDropDetails len = %d (%v), want %d weapon_drop rows only", len(det), det, len(want))
 	}
 	for i := range want {
-		if det[i] != want[i] {
+		if det[i].Seq != want[i].Seq || det[i].Cat != want[i].Cat || !sameIntPtr(det[i].Mag, want[i].Mag) || !sameIntPtr(det[i].Reserve, want[i].Reserve) {
 			t.Errorf("GetDropDetails[%d] = %+v, want %+v", i, det[i], want[i])
 		}
 	}
@@ -1867,4 +1869,14 @@ func TestRoundDurationRunsToNextStart(t *testing.T) {
 			t.Errorf("round %d duration = %v, want %v", r.Number, r.DurationS, want[i])
 		}
 	}
+}
+
+func intPtr(n int) *int { return &n }
+
+// sameIntPtr reports whether two nullable ints are both nil or both hold the same value.
+func sameIntPtr(a, b *int) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
 }

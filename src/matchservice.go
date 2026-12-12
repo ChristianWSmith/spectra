@@ -88,7 +88,8 @@ type BlindDuration struct {
 
 // GetBlindDurations returns every blind event's flash duration for a
 // match in events.seq order (thin delegate over
-// store.GetBlindFlashDurations). A match with no blind rows — or an
+// store.GetBlindFlashDurations; a blind with no recorded duration is left out).
+// A match with no blind rows — or an
 // unknown match — returns an empty slice, never an error (unlike the
 // header reads): the overlay is optional by contract.
 func (s *MatchService) GetBlindDurations(matchID int64) ([]BlindDuration, error) {
@@ -98,7 +99,12 @@ func (s *MatchService) GetBlindDurations(matchID int64) ([]BlindDuration, error)
 	}
 	out := make([]BlindDuration, 0, len(bySeq))
 	for seq, ms := range bySeq {
-		out = append(out, BlindDuration{Seq: seq, Ms: ms})
+		if ms == nil {
+			// No recorded duration: the overlay has nothing to draw, so the row is dropped
+			// here rather than sent as a 0 length.
+			continue
+		}
+		out = append(out, BlindDuration{Seq: seq, Ms: *ms})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Seq < out[j].Seq })
 	return out, nil
