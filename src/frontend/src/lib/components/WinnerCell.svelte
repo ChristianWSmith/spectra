@@ -9,15 +9,15 @@
   // resolved TEAM name when the caller could resolve one, otherwise the
   // bare side label exactly as before.
   //
-  // Resolution happens in the CALLER through the canonical helper
-  // (../sideparity.js winnerTeamKey → lib/teams.js teamNames), because
-  // only the caller holds the match's rounds, side switches and name map.
+  // Resolution happens in the CALLER: the team is the stored rounds.winner_team
+  // (roundWinnerTeam) and the name is lib/teams.js teamNames of that key, because
+  // only the caller holds the match's rounds and name map.
   // This component deliberately does no parity arithmetic: an empty
   // `name` (unknown winner side, unresolved round) falls back to the
   // bare chip — never a guessed team name.
   //
   //   name    — resolved team display name ('' → fall back to the side)
-  //   team    — 'ct' | 't' | '': the side the winning team finished on (winnerTeamKey).
+  //   team    — 'ct' | 't' | '': the winning team's key (the stored winner_team).
   //             A resolved name is the team, so it takes the team colour
   //             (team-a / team-b, R5), never the side tint.
   //   winner  — 'ct' | 't' | '' (the round's winner side, for the bare side

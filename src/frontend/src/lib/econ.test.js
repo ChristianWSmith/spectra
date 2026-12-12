@@ -215,7 +215,7 @@ test('verdictOutcome reads the buy classes of a decided round', () => {
   assert.equal(verdictOutcome({ winner: '', classCT: 'full', classT: 'eco' }), 'noWinner');
 });
 test('rolesByTeam counts each team’s favourite and underdog rounds, with the wins', () => {
-  const rounds = [1, 2].map((n) => ({ number: n, winner: 'ct' }));
+  const rounds = [1, 2].map((n) => ({ number: n, winner: 'ct', winnerTeam: 'ct' }));
   const rows = [{ round: 1, winner: 'ct', classCT: 'full', classT: 'eco' }];
   const roles = rolesByTeam(rows, rounds, 0);
   assert.deepEqual(roles.ct.fav, { n: 1, won: 1 });

@@ -18,6 +18,8 @@ import (
 // keeps CT through round 12 and plays T from round 13 (the halftime swap), so the side and the
 // team scores differ from round 13 on. The oracle below applies the same rule independently.
 const roundTeamsSQL = `
+-- rounds.winner_team (stamped at ingest in production) follows the same rule: the winning side's team.
+UPDATE rounds SET winner_team = CASE WHEN winner = 'ct' THEN CASE WHEN number <= 12 THEN 'ct' ELSE 't' END WHEN winner = 't' THEN CASE WHEN number <= 12 THEN 't' ELSE 'ct' END ELSE '' END WHERE true;
 INSERT INTO round_side_classes (match_id, round, side, class, team)
 SELECT match_id, number, 'ct', '', CASE WHEN number <= 12 THEN 'ct' ELSE 't' END FROM rounds WHERE true
 ON CONFLICT (match_id, round, side) DO UPDATE SET team = excluded.team;

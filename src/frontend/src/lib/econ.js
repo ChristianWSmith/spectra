@@ -195,10 +195,12 @@ export function verdictOutcome(r) {
 export function rolesByTeam(rows, rounds, sideSwitches) {
   const zero = () => ({ fav: { n: 0, won: 0 }, und: { n: 0, won: 0 }, even: { n: 0, won: 0 } });
   const out = { ct: zero(), t: zero() };
+  // The round's winning team is the stored rounds.winner_team (the rounds list carries it), never re-derived.
+  const wonBy = new Map((rounds || []).map((x) => [x.number, x.winnerTeam || '']));
   for (const r of rows) {
     const rr = verdictRanks(r);
     if (!rr || rr[0] === null || rr[1] === null) continue;
-    const won = winnerTeamKey(rounds, sideSwitches, r.round, r.winner);
+    const won = wonBy.get(r.round) || '';
     const ctTeam = winnerTeamKey(rounds, sideSwitches, r.round, 'ct');
     if (!won || !ctTeam) continue;
     const tTeam = ctTeam === 'ct' ? 't' : 'ct';

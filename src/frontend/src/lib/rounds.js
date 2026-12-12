@@ -523,9 +523,9 @@ export function inFreezeTime(rounds, tick) {
 // time order, so "number <= round" is "through this round"; isCounted keeps legacy negative rows'
 // wins out of the scoreline, and unknown winners (winner === "") count for neither team.
 // sideSwitches is the match's side_switches; pass the match's value, since 0 reads every round as
-// on its starting side. Consumers: RoundDetail's scoreline, Replay's HUD score (which passes the
-// last round that ENDED at the playhead, so a mid-round readout never shows a result the round has
-// not produced yet), and the round pickers (roundScoreLabel). Pure view aggregate over
+// on its starting side. The replay is the remaining caller (Replay's HUD score passes the last round
+// that ENDED at the playhead, so a mid-round readout never shows a result the round has not produced
+// yet). Every other surface reads the stored match_round_score (roundScoreAt, roundScoreLabel). Pure view aggregate over
 // already-fetched rows: the stored form is the match_round_score metric; see AGENTS.md
 // "View-level aggregates".
 export function scoreThrough(rounds, roundNumber, sideSwitches) {
@@ -541,19 +541,31 @@ export function scoreThrough(rounds, roundNumber, sideSwitches) {
   return { ct, t };
 }
 
-// roundScoreLabel — THE round-option label for a round <select>: the
-// canonical ``RD<n> | <ct>-<t>`` spelling every round picker renders
-// (Utility's throw log, Combat's kill tags filter, Heatmaps' round
-// ranges). Composed ONLY from roundIndexLabel (the display label —
-// counted numbers, W/K for a legacy negative row) and scoreThrough (the
-// team scoreline through that round, sideSwitches passed through); neither
-// may be re-spelled at a call site. Y = the team that finished CT, Z = the
-// team that finished T (the same ct–t order RoundDetail's scoreline and
-// Replay's HUD read). A round outside `rounds` (or one with no decided
-// winner yet) still labels honestly: its own number with the scoreline it
-// actually has.
-export function roundScoreLabel(rounds, number, sideSwitches) {
+// roundScoreAt is the running team score through a round, read from the stored match_round_score
+// metric's rows ({subject, dim, value}: subject 'ct' | 't', dim = round number). { ct, t } when both
+// teams have a stored value for that round, null otherwise (pending, failed, or no data): a missing
+// score is never 0-0.
+export function roundScoreAt(scoreRows, roundNumber) {
+  const dim = String(roundNumber && typeof roundNumber === 'object' ? roundNumber.number : roundNumber);
+  let ct = null;
+  let t = null;
+  for (const r of scoreRows || []) {
+    if (r.dim !== dim) continue;
+    if (r.subject === 'ct') ct = r.value;
+    else if (r.subject === 't') t = r.value;
+  }
+  if (!Number.isFinite(Number(ct)) || ct === null || !Number.isFinite(Number(t)) || t === null) return null;
+  return { ct: Number(ct), t: Number(t) };
+}
+
+// roundScoreLabel — THE round-option label for a round <select>: the canonical ``RD<n> | <ct>-<t>``
+// spelling every round picker renders (Utility's throw log, Combat's kill tags filter, Heatmaps' round
+// ranges). Composed from roundIndexLabel (the display label: counted numbers, W/K for a legacy
+// negative row) and the team score the caller read through roundScoreAt. ct is the team that finished
+// CT, t the team that finished T. A null score (pending or missing) labels the round with a dash, never
+// 0-0.
+export function roundScoreLabel(number, score) {
   const n = number && typeof number === 'object' ? number.number : number;
-  const s = scoreThrough(rounds, n, sideSwitches);
-  return `RD${roundIndexLabel(n)} | ${s.ct}-${s.t}`;
+  const label = `RD${roundIndexLabel(n)}`;
+  return score ? `${label} | ${score.ct}-${score.t}` : `${label} | \u2014`;
 }

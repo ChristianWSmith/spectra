@@ -1,5 +1,5 @@
 <script>
-  import { SQL_ROSTER, SQL_TEAMS, SQL_ROUND_SPANS, roundsOf, rosterOf, namesOf, whileCurrent, progressive, toggleExpanded, seedExpanded, S, throwsByKey, reportSlot, toList, tickRateOf, logRowOf, zoneEpoch } from 'spectra/helpers';
+  import { SQL_ROSTER, SQL_TEAMS, SQL_ROUND_SPANS, readDimUnitAsReady, roundsOf, rosterOf, namesOf, whileCurrent, progressive, toggleExpanded, seedExpanded, S, throwsByKey, reportSlot, toList, tickRateOf, logRowOf, zoneEpoch } from 'spectra/helpers';
   // The throw log's zones are the stored zone-event linkages (event_zones): one LEFT JOIN per
   // role (throw, det) over the row's own utility seq. A row with no linkage, or a NULL zone
   // (no active zone set, no stored position), reads null and the log draws the dash — the log
@@ -41,6 +41,7 @@
   let utilFailed = $state(false);
   let rounds = $state(null); // the round spans, raw
   let head = $state(null); // the match's [tick_rate, side_switches] row
+  let scoreRows = $state(null); // the stored running round score (match_round_score rows); null until it settles
   let teams = $state(null);
   let roster = $state(null);
   let throwMap = $state(null); // throwKey → the parsed throw contract; null until the read settles
@@ -53,6 +54,7 @@
     names: teams && roster ? namesOf(teams, players) : { ct: S.match.summaryTeam1, t: S.match.summaryTeam2 },
     tickRate: tickRateOf(Number(head?.[0])),
     sideSwitches: head ? Number(head[1]) || 0 : 0,
+    roundScores: scoreRows || [],
   });
   // The grenade log is pending until its read settles: its empty state would otherwise read as "no grenades".
   const utilPending = $derived(util === null && !utilFailed);
@@ -91,6 +93,7 @@
       utilFailed = false;
       rounds = null;
       head = null;
+      scoreRows = null;
       teams = null;
       roster = null;
       throwMap = null;
@@ -105,6 +108,8 @@
         },
       });
       reads.add('rounds', () => spectra.queryAsReady(ROUNDS_SQL), { apply: (r) => (rounds = r.rows), fail: failed });
+      // The stored running round score (match_round_score): the round labels of the log, one match-scope read.
+      reads.add('scores', () => readDimUnitAsReady(spectra, 'match_round_score'), { apply: (u) => (scoreRows = u.rows || []), fail: failed });
       reads.add('match', () => spectra.queryAsReady(MATCH_SQL), {
         apply: (r) => {
           head = r.rows[0] || [0, 0];
@@ -203,6 +208,7 @@
       props={{
         rows: view.rows,
         rounds: view.rounds,
+        roundScores: view.roundScores,
         players: view.players,
         names: view.names,
         sideSwitches: view.sideSwitches,

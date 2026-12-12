@@ -1,6 +1,6 @@
 <script>
   import { matchTab, openReplay, loadThen, whileCurrent, runWork, listedPlayers, teamNames, matchKey, HeatmapCard } from 'spectra/helpers';
-  import { settledValue } from 'spectra/helpers';
+  import { settledValue, readDimUnitAsReady } from 'spectra/helpers';
 
   // The Heatmaps tab: the match's heatmap card. This wrapper reads the match
   // (map, roster, rounds, players), supplies the fetch
@@ -20,7 +20,7 @@
   // `players` stays humans-only for the Player picker.
   let roster = $state([]);
   let rounds = $state([]);
-  let sideSwitches = $state(0);
+  let roundScores = $state([]);
   let map = $state('');
   // The map the radar draws: the select's value. The select is hidden (owner decision, a hack):
   // it stays in the DOM, set to the match's map, and still drives the radar if it is ever shown.
@@ -36,10 +36,15 @@
     whileCurrent((isCurrent) => {
       loadThen(
         isCurrent,
-        Promise.all([settledValue(spectra.stateful.getMatch(id)), settledValue(spectra.stateful.getScoreboard(id, 'match_kills', true)), settledValue(spectra.stateful.getRounds(id))]),
-        ([m, sb, rs]) => {
+        Promise.all([
+          settledValue(spectra.stateful.getMatch(id)),
+          settledValue(spectra.stateful.getScoreboard(id, 'match_kills', true)),
+          settledValue(spectra.stateful.getRounds(id)),
+          readDimUnitAsReady(spectra, 'match_round_score'),
+        ]),
+        ([m, sb, rs, scores]) => {
           map = (m && m.map) || '';
-          sideSwitches = (m && m.sideSwitches) || 0;
+          roundScores = (scores && scores.rows) || [];
           players = listedPlayers(sb) || [];
           roster = Array.isArray(sb) ? sb : [];
           rounds = rs || [];
@@ -85,7 +90,7 @@
   {players}
   {roster}
   {rounds}
-  {sideSwitches}
+  {roundScores}
   {teamLabels}
   loaded={matchLoaded}
   {generate}

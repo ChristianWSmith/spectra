@@ -252,3 +252,53 @@ func TestIngestWonStampFollowsWinForResult(t *testing.T) {
 		})
 	}
 }
+
+// TestIngestWinnerTeamStamps pins the stored winner keys: matches.winner_team
+// is the match's team key and rounds.winner_team each round's winning team
+// (teamKeyForRound — the independent expectation), both written by the
+// extract build and read back through GetMatch, GetRounds and the library
+// summary. A round with no winner stores an empty key.
+func TestIngestWinnerTeamStamps(t *testing.T) {
+	s := openMem(t)
+	id := saveTestMatch(t, s, "/d/winner.dem", "sha-winner", time.Now())
+	em := stampFixture("sha-winner", time.Now())
+	em.Match.WinnerTeam = "ct"
+	for i := range em.Rounds {
+		em.Rounds[i].WinnerTeam = teamKeyForRound(em.Rounds[i].Winner, em.Rounds[i].Number)
+	}
+	em.Rounds[0].Winner = ""
+	em.Rounds[0].WinnerTeam = ""
+	if err := s.SaveExtracted(id, em); err != nil {
+		t.Fatalf("SaveExtracted: %v", err)
+	}
+
+	m, err := s.GetMatch(id)
+	if err != nil {
+		t.Fatalf("GetMatch: %v", err)
+	}
+	if m.WinnerTeam != "ct" {
+		t.Errorf("match winner_team = %q, want ct", m.WinnerTeam)
+	}
+	sum, err := s.GetMatchSummary(id)
+	if err != nil {
+		t.Fatalf("GetMatchSummary: %v", err)
+	}
+	if sum.WinnerTeam != "ct" {
+		t.Errorf("summary winner_team = %q, want ct", sum.WinnerTeam)
+	}
+	rows, err := s.GetRounds(id)
+	if err != nil {
+		t.Fatalf("GetRounds: %v", err)
+	}
+	if len(rows) != 24 {
+		t.Fatalf("rounds = %d, want 24", len(rows))
+	}
+	// Round 1 has no winner (empty team); round 2 is the ct win before the
+	// switch (team t); round 13 is the ct win after it (team ct).
+	want := map[int]string{1: "", 2: "t", 13: "ct", 24: "ct"}
+	for _, r := range rows {
+		if w, ok := want[r.Number]; ok && r.WinnerTeam != w {
+			t.Errorf("round %d winner_team = %q, want %q", r.Number, r.WinnerTeam, w)
+		}
+	}
+}

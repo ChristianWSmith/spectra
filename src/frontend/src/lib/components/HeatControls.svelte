@@ -1,7 +1,7 @@
 <script>
   import * as S from '../strings/index.js';
   import { heatKindLabel } from '../heatkinds.js';
-  import { isCounted, roundScoreLabel } from '../rounds.js';
+  import { isCounted, roundScoreAt, roundScoreLabel } from '../rounds.js';
   import { KIND_GROUPS, heatDefaults } from '../heatmapshared.js';
 
   // The ONE control group of a heat surface (HM-ZONES items 5 and 2): the
@@ -28,8 +28,8 @@
   //                 host that renders the zones checkbox binds the value.
   //   kindGroups    the kind selector's groups (default: the shared registry)
   //   players       the Player picker's humans; rounds the match's rounds;
-  //                 sideSwitches the match's side switches (the round pickers'
-  //                 scorelines are by team, lib/rounds.js roundScoreLabel)
+  //                 roundScores the stored running round score rows (match_round_score):
+  //                 the round pickers' labels (lib/rounds.js roundScoreLabel; a missing score is a dash)
   //   teamLabels    the team names the Team selector shows
   //   showTeam / showPlayer / showRoundRange   the field rows' gates (the
   //                 Profile and Maps heatmaps and Zones panels pass false:
@@ -53,7 +53,7 @@
     kindGroups = KIND_GROUPS,
     players = [],
     rounds = [],
-    sideSwitches = 0,
+    roundScores = [],
     teamLabels = { ct: '', t: '' },
     showTeam = true,
     showPlayer = true,
@@ -139,7 +139,7 @@
           <!-- Counted rounds only (lib/rounds.js): knife/warmup rounds are
                numbered negatively, and -1 is this range's "all" sentinel. -->
           {#each rounds.filter(isCounted) as r (r.number)}
-            <option value={r.number}>{roundScoreLabel(rounds, r.number, sideSwitches)}</option>
+            <option value={r.number}>{roundScoreLabel(r.number, roundScoreAt(roundScores, r.number))}</option>
           {/each}
         </select>
       </div>
@@ -148,7 +148,7 @@
         <select class="input" id="heat-to" bind:value={roundTo}>
           <option value={-1}>{S.heatmaps.allRounds}</option>
           {#each rounds.filter(isCounted) as r (r.number)}
-            <option value={r.number}>{roundScoreLabel(rounds, r.number, sideSwitches)}</option>
+            <option value={r.number}>{roundScoreLabel(r.number, roundScoreAt(roundScores, r.number))}</option>
           {/each}
         </select>
       </div>

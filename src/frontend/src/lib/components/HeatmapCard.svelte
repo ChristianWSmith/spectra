@@ -28,7 +28,8 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
   //   map           the match's map name ('' = unknown)
   //   registryKey   the viewstate key the controls and the raster restore under
   //   players       the picker's humans; roster the whole scoreboard (team membership)
-  //   rounds        the match's rounds; teamLabels the team names the selector shows
+  //   rounds        the match's rounds; roundScores the stored running round score rows (the round pickers' labels);
+  //                 teamLabels the team names the selector shows
   //   loaded        the host's match read has landed (the pack note waits for it)
   //   generate      (kind, filter) => grid promise
   //   onRegion      (bbox, value, source, filter) => void, optional (the Match card: the replay)
@@ -54,8 +55,7 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
     players = [],
     roster = [],
     rounds = [],
-    // The match's side switches: the round pickers' scorelines are by team (lib/rounds.js scoreThrough).
-    sideSwitches = 0,
+    roundScores = [],
     teamLabels,
     loaded = true,
     generate,
@@ -547,7 +547,7 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
       {kindGroups}
       {players}
       {rounds}
-      {sideSwitches}
+      {roundScores}
       {teamLabels}
       {showTeam}
       {showPlayer}

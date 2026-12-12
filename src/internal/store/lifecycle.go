@@ -310,7 +310,7 @@ const (
 	playerStatsCols = `steam_id, side, name, mvps, score, entry_kills, entry_deaths, trade_kills,
 		best_streak, team, won, map`
 
-	roundCols = `number, winner, reason, start_tick, end_tick,
+	roundCols = `number, winner, winner_team, reason, start_tick, end_tick,
 		mvp, mvp_reason, equip_ct, equip_t, bomb_site, freeze_end_tick,
 		first_kill_steam, first_death_steam`
 
@@ -470,7 +470,7 @@ func (s *Store) SaveExtracted(matchID int64, em *models.ExtractedMatch) error {
 
 	roundsStmt, err := tx.Prepare(
 		`INSERT INTO rounds (match_id, ` + roundCols + `)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 	)
 	if err != nil {
 		return fmt.Errorf("saving the match data: %w", err)
@@ -478,7 +478,7 @@ func (s *Store) SaveExtracted(matchID int64, em *models.ExtractedMatch) error {
 	defer roundsStmt.Close()
 	for _, r := range em.Rounds {
 		if _, err := roundsStmt.Exec(
-			matchID, r.Number, scrub(r.Winner), scrub(r.Reason), r.StartTick, r.EndTick,
+			matchID, r.Number, scrub(r.Winner), scrub(r.WinnerTeam), scrub(r.Reason), r.StartTick, r.EndTick,
 			scrub(r.MVP), scrub(r.MVPReason), r.EquipCT, r.EquipT,
 			scrub(r.BombSite), r.FreezeEndTick, scrub(r.FirstKillSteam), scrub(r.FirstDeathSteam),
 		); err != nil {
@@ -676,7 +676,7 @@ func (s *Store) SaveExtracted(matchID int64, em *models.ExtractedMatch) error {
 		`UPDATE matches SET `+strings.Join(set, ", ")+` WHERE id = ?`,
 		scrub(m.Map), m.PatchVersion, m.TickRate, m.DurationTicks, m.PlaybackTimeS, m.Frames,
 		scrub(m.ServerName), scrub(m.ClientName), scrub(m.GameDir), scrub(m.NetProto), b2i(m.IsPOV),
-		m.RealRounds, m.ScoreCT, m.ScoreT, m.HalfCT, m.HalfT, m.SideSwitches,
+		m.RealRounds, m.ScoreCT, m.ScoreT, m.HalfCT, m.HalfT, m.SideSwitches, scrub(m.WinnerTeam),
 		m.EntityClasses, m.EndEntityCount, scrub(m.ParserVersion), m.ExtractedAt, m.ParseMS,
 		m.WarningsCount, models.StatusParsing, "", m.EncryptedMessages, matchID,
 	)

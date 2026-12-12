@@ -723,11 +723,15 @@ function econDb(countedN, switches) {
     db.exec(m[0]);
   }
   const run = (sql, ...args) => db.prepare(sql).run(...args);
-  run("INSERT INTO matches (id, sha256, tick_rate, score_ct, score_t, side_switches) VALUES (3, 'fixture', 64, 13, 11, ?)", switches);
+  // The stored winner keys (ingest stamps them): the match's team that scored more, and each round's winning team
+  // through the one switch after counted round 12 (rules.TeamKeyAt): before the switch side ct is team t.
+  run("INSERT INTO matches (id, sha256, tick_rate, score_ct, score_t, side_switches, winner_team) VALUES (3, 'fixture', 64, 13, 11, ?, 'ct')", switches);
   const eco = economyRows(countedN);
   const cnt = counted(countedN);
   cnt.forEach((r, i) => {
-    run('INSERT INTO rounds (match_id, number, winner, start_tick, end_tick, equip_ct, equip_t) VALUES (3, ?, ?, ?, ?, ?, ?)', r.number, r.winner, r.startTick, r.endTick, r.equipCT, r.equipT);
+    const firstEra = !(switches > 0 && r.number > 12);
+    const winnerTeam = r.winner !== 'ct' && r.winner !== 't' ? '' : firstEra ? (r.winner === 'ct' ? 't' : 'ct') : r.winner;
+    run('INSERT INTO rounds (match_id, number, winner, winner_team, start_tick, end_tick, equip_ct, equip_t) VALUES (3, ?, ?, ?, ?, ?, ?, ?)', r.number, r.winner, winnerTeam, r.startTick, r.endTick, r.equipCT, r.equipT);
     const e = eco[i];
     run("INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, spent, free_pistol_value) VALUES (3, ?, 'ct', ?, ?, 0, 0)", r.number, e.equipCT, e.moneyCT);
     run("INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, spent, free_pistol_value) VALUES (3, ?, 't', ?, ?, 0, 0)", r.number, e.equipT, e.moneyT);

@@ -2294,7 +2294,7 @@ var builtinSeed = []struct {
 		rows:           0,
 	},
 	{
-		name: "match_round_score", expr: `WITH sd AS (SELECT 'ct' AS side UNION ALL SELECT 't'), rt AS (SELECT w.number AS number, w.wteam AS wteam, CASE WHEN w.winner IN ('ct', 't') AND (w.wteam IS NULL OR w.wteam NOT IN ('ct', 't')) THEN 1 ELSE 0 END AS unk FROM (SELECT rd.number AS number, rd.winner AS winner, (SELECT rsc.team FROM round_side_classes AS rsc WHERE rsc.match_id = rd.match_id AND rsc.round = rd.number AND rsc.side = rd.winner) AS wteam FROM rounds AS rd WHERE rd.match_id = :match_id AND rd.number >= 1) AS w) SELECT sd.side AS subject_key, CAST(rt.number AS TEXT) AS dim, CASE WHEN SUM(rt.unk) OVER (PARTITION BY sd.side ORDER BY rt.number) > 0 THEN NULL ELSE SUM(CASE WHEN rt.wteam = sd.side THEN 1 ELSE 0 END) OVER (PARTITION BY sd.side ORDER BY rt.number) END AS value FROM sd CROSS JOIN rt`,
+		name: "match_round_score", expr: `WITH sd AS (SELECT 'ct' AS side UNION ALL SELECT 't'), rt AS (SELECT rd.number AS number, rd.winner_team AS wteam, CASE WHEN rd.winner IN ('ct', 't') AND rd.winner_team NOT IN ('ct', 't') THEN 1 ELSE 0 END AS unk FROM rounds AS rd WHERE rd.match_id = :match_id AND rd.number >= 1) SELECT sd.side AS subject_key, CAST(rt.number AS TEXT) AS dim, CASE WHEN SUM(rt.unk) OVER (PARTITION BY sd.side ORDER BY rt.number) > 0 THEN NULL ELSE SUM(CASE WHEN rt.wteam = sd.side THEN 1 ELSE 0 END) OVER (PARTITION BY sd.side ORDER BY rt.number) END AS value FROM sd CROSS JOIN rt`,
 		scope: "match", subject: "match", partition: "round", format: "int", shortName: "",
 		interpretation: "Per team per match, dim = round: the team's running total of counted round wins (NULL once a round's winner has no known team).",
 		rows:           0,

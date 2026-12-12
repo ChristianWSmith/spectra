@@ -19,7 +19,7 @@ import (
 // Round 1: Ann and Cy on ct (eco), Ben and Dee on t (full). Round 2: Ann on ct (force), Cy on
 // t (eco). Round 3 has no buy class, only its team mapping.
 const matchRoundExtraSQL = `
-INSERT INTO rounds (match_id, number, winner) VALUES (1, 1, 't'), (1, 2, 'ct'), (1, 3, 't');
+INSERT INTO rounds (match_id, number, winner, winner_team) VALUES (1, 1, 't', 't'), (1, 2, 'ct', 'ct'), (1, 3, 't', 'ct');
 UPDATE matches SET score_ct = 2, score_t = 1 WHERE id = 1;
 INSERT INTO round_side_classes (match_id, round, side, class, team) VALUES
  (1, 1, 'ct', 'eco', 'ct'), (1, 1, 't', 'full', 't'), (1, 2, 'ct', 'force', 'ct'), (1, 2, 't', 'eco', 't'),
@@ -171,7 +171,7 @@ func TestMatchRoundKillDiffKnownAnswer(t *testing.T) {
 func TestTeamBuyClassKnownAnswer(t *testing.T) {
 	st := matchRoundStoreWith(t, `
 UPDATE round_side_classes SET team = side WHERE match_id = 1;
-INSERT INTO rounds (match_id, number, winner) VALUES (1, 4, '');
+INSERT INTO rounds (match_id, number, winner, winner_team) VALUES (1, 4, '', '');
 INSERT INTO round_side_classes (match_id, round, side, class, team) VALUES (1, 4, 'ct', 'eco', 'ct');
 INSERT INTO round_economy (match_id, round, side, equip_value) VALUES (1, 4, 'ct', 2000);
 `)
@@ -195,7 +195,7 @@ INSERT INTO round_economy (match_id, round, side, equip_value) VALUES (1, 4, 'ct
 // and the last round equals the stored final score (set to ct 2, t 3 here).
 func TestMatchRoundScoreOvertimeSwapKnownAnswer(t *testing.T) {
 	st := matchRoundStoreWith(t, `
-INSERT INTO rounds (match_id, number, winner) VALUES (1, 4, 'ct'), (1, 5, 'ct');
+INSERT INTO rounds (match_id, number, winner, winner_team) VALUES (1, 4, 'ct', 't'), (1, 5, 'ct', 't');
 UPDATE matches SET score_ct = 2, score_t = 3 WHERE id = 1;
 INSERT INTO round_side_classes (match_id, round, side, class, team) VALUES
  (1, 4, 'ct', '', 't'), (1, 4, 't', '', 'ct'), (1, 5, 'ct', '', 't'), (1, 5, 't', '', 'ct');

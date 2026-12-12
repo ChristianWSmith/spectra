@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strconv"
 
-	"github.com/ChristianWSmith/spectra/internal/rules"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
@@ -441,10 +440,10 @@ func scoreboardSections(m *metricSet, blocks []matchBlock, rep *MatchReport) []S
 // team scores.
 func roundsSection(m *metricSet, rep *MatchReport) Section {
 	var rows [][]string
-	for i, r := range rep.Rounds {
+	for _, r := range rep.Rounds {
 		winner := reportCellDash
-		if key := teamKeyOfRound(rep, i, r.Winner); key != "" {
-			winner = teamNameOfKey(key, rep.CTName, rep.TName)
+		if r.WinnerTeam != "" {
+			winner = teamNameOfKey(r.WinnerTeam, rep.CTName, rep.TName)
 		}
 		mvp := orDash(r.MVPName)
 		first := reportCellDash
@@ -466,16 +465,6 @@ func roundsSection(m *metricSet, rep *MatchReport) Section {
 	// the second the team that finished T (TName), the same order as the Buy classes table.
 	scoreHead := "Score (" + rep.CTName + "–" + rep.TName + ")"
 	return tableSec(2, "Rounds", []string{"Round", "Winner", "Reason", "Duration", "Site", "MVP", "First blood", "Kills", scoreHead}, rows)
-}
-
-// teamKeyOfRound maps a round's winning side onto the team that won it, through
-// the match's side switches (rules.TeamKeyAt). It returns "" when the side is
-// not ct or t.
-func teamKeyOfRound(rep *MatchReport, index int, winnerSide string) string {
-	if winnerSide != "ct" && winnerSide != "t" {
-		return ""
-	}
-	return rules.TeamKeyAt(winnerSide, index, len(rep.Rounds), rep.Match.SideSwitches)
 }
 
 // orDash is the view's DASH for an empty text cell.
@@ -513,10 +502,10 @@ func economyRoundsTable(rep *MatchReport) Section {
 	var rows [][]string
 	for _, e := range rep.Economy {
 		winner := reportCellDash
-		for i, r := range rep.Rounds {
+		for _, r := range rep.Rounds {
 			if r.Number == e.Round {
-				if key := teamKeyOfRound(rep, i, e.Winner); key != "" {
-					winner = teamNameOfKey(key, rep.CTName, rep.TName)
+				if r.WinnerTeam != "" {
+					winner = teamNameOfKey(r.WinnerTeam, rep.CTName, rep.TName)
 				}
 				break
 			}

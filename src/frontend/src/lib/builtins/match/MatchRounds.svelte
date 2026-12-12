@@ -270,7 +270,7 @@
   const backTo = () => back || matchPath(matchId ?? context.matchId);
 
   function winnerName(d, r) {
-    return roundWinnerName(d.rounds, d.switches, r.number, r.winner, d.teams);
+    return roundWinnerName(d.rounds, r.number, d.teams);
   }
   // The running round score of a round (the stored match_round_score per side and round), as the read its
   // Slot draws: a not-fresh metric is its own state, and a side with no stored value is no data.
@@ -284,7 +284,7 @@
   const scoreText = (v) => fmtMetric(v, 'int');
   // The winning team's final side (its team colour), '' when the round cannot place it.
   function winnerTeam(d, r) {
-    return roundWinnerTeam(d.rounds, d.switches, r.number, r.winner);
+    return roundWinnerTeam(d.rounds, r.number);
   }
 
   // The replay at the round's start, looped over the whole round (to the tick before the next round), back to this tab.

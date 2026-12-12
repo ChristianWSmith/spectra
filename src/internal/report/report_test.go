@@ -25,7 +25,7 @@ func seedMatch(t *testing.T, st *store.Store) int64 {
 			Map: "De_Mirage", PatchVersion: 14000, TickRate: 64,
 			DurationTicks: 2000, PlaybackTimeS: 31.25, Frames: 2000,
 			ServerName: "fixture-server", ClientName: "GOTV", GameDir: "csgo",
-			RealRounds: 5, ScoreCT: 3, ScoreT: 2,
+			RealRounds: 5, ScoreCT: 3, ScoreT: 2, WinnerTeam: "ct",
 			EntityClasses: 220, EndEntityCount: 80, ParserVersion: "vtest-1",
 			ExtractedAt: time.Date(2026, 10, 31, 12, 0, 0, 0, time.UTC),
 			ParseMS:     99, WarningsCount: 1,
@@ -57,7 +57,7 @@ func seedMatch(t *testing.T, st *store.Store) int64 {
 			winner = "t"
 		}
 		em.Rounds = append(em.Rounds, models.Round{
-			Number: r, Winner: winner, Reason: winner + "Win",
+			Number: r, Winner: winner, WinnerTeam: winner, Reason: winner + "Win",
 			StartTick: (r - 1) * 400, EndTick: r*400 - 1, FreezeEndTick: (r-1)*400 + 30,
 			MVP: "A00", MVPReason: "kill", EquipCT: 24000, EquipT: 21000,
 			FirstKillSteam: "A00", FirstDeathSteam: "A05",

@@ -24,7 +24,7 @@ var matchColumns = []string{
 	"id", "path", "sha256", "size", "map", "patch_version", "tick_rate",
 	"duration_ticks", "playback_time_s", "frames", "server_name", "client_name",
 	"game_dir", "net_proto", "is_pov", "real_rounds",
-	"score_ct", "score_t", "half_ct", "half_t", "side_switches",
+	"score_ct", "score_t", "half_ct", "half_t", "side_switches", "winner_team",
 	"entity_classes", "end_entity_count", "parser_version", "extracted_at",
 	"parse_ms", "warnings_count", "status", "error",
 	"sample_rate", "position_frames", "position_encoding", "enc_messages",
@@ -209,7 +209,7 @@ var eventRowFrom = ` FROM events e
 // ingame-tick base as the rounds) and falls back to its win tick only when
 // that tick is not past the round's start. Never from end_tick: that is
 // the tick the round was won.
-var roundRowSelect = `SELECT r.number, r.winner, r.reason,
+var roundRowSelect = `SELECT r.number, r.winner, r.winner_team, r.reason,
 	COALESCE((SELECT CASE WHEN r.start_tick > 0 AND m2.tick_rate > 0
 		THEN CAST(MAX(0, COALESCE(
 			(SELECT MIN(n.start_tick) FROM rounds n WHERE n.match_id = r.match_id AND n.start_tick > r.start_tick),
@@ -229,7 +229,7 @@ var roundRowSelect = `SELECT r.number, r.winner, r.reason,
 // matchSummaryCols/matchSummaryFrom are the library-list projection and its
 // teams join — ONE denormalized read model shared by ListMatches
 // (search/sort), GetMatchSummary (one row) and GetTeamNames (names only).
-const matchSummaryCols = `m.id, m.path, m.map, m.size, m.score_ct, m.score_t,
+const matchSummaryCols = `m.id, m.path, m.map, m.size, m.score_ct, m.score_t, m.winner_team,
 	COALESCE(ct.name, ''), COALESCE(t.name, ''), m.real_rounds, m.playback_time_s,
 	m.extracted_at, m.status, m.error, m.sha256`
 
@@ -685,7 +685,7 @@ func scanMatchSummary(row interface{ Scan(...any) error }) (models.MatchSummary,
 		extracted sql.NullTime
 	)
 	if err := row.Scan(
-		&mm.ID, &mm.Path, &mm.Map, &mm.Size, &mm.ScoreCT, &mm.ScoreT, &mm.CTName, &mm.TName,
+		&mm.ID, &mm.Path, &mm.Map, &mm.Size, &mm.ScoreCT, &mm.ScoreT, &mm.WinnerTeam, &mm.CTName, &mm.TName,
 		&mm.RealRounds, &mm.DurationS, &extracted, &mm.Status, &mm.Error, &mm.SHA256,
 	); err != nil {
 		return models.MatchSummary{}, err
@@ -715,7 +715,7 @@ func (s *Store) GetMatch(id int64) (*models.Match, error) {
 		&m.ID, &m.Path, &m.SHA256, &m.Size, &m.Map, &m.PatchVersion, &m.TickRate,
 		&m.DurationTicks, &m.PlaybackTimeS, &m.Frames, &m.ServerName, &m.ClientName,
 		&m.GameDir, &m.NetProto, &m.IsPOV, &m.RealRounds, &m.ScoreCT,
-		&m.ScoreT, &m.HalfCT, &m.HalfT, &m.SideSwitches, &m.EntityClasses,
+		&m.ScoreT, &m.HalfCT, &m.HalfT, &m.SideSwitches, &m.WinnerTeam, &m.EntityClasses,
 		&m.EndEntityCount, &m.ParserVersion, &extracted, &m.ParseMS, &m.WarningsCount,
 		&m.Status, &m.Error, &m.SampleRate, &m.PositionFrames,
 		&m.PositionEncoding,
@@ -911,7 +911,7 @@ func (s *Store) GetRounds(id int64) ([]models.RoundRow, error) {
 func scanRoundRow(row interface{ Scan(...any) error }) (models.RoundRow, error) {
 	var rr models.RoundRow
 	err := row.Scan(
-		&rr.Number, &rr.Winner, &rr.Reason, &rr.DurationS, &rr.BombSite,
+		&rr.Number, &rr.Winner, &rr.WinnerTeam, &rr.Reason, &rr.DurationS, &rr.BombSite,
 		&rr.MVP, &rr.MVPName, &rr.MVPReason, &rr.EquipCT, &rr.EquipT, &rr.Kills,
 		&rr.FirstKillSteam, &rr.FirstKillName, &rr.FirstDeathSteam, &rr.FirstDeathName,
 		&rr.StartTick, &rr.EndTick, &rr.FreezeEndTick,
