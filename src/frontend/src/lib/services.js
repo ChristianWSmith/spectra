@@ -51,7 +51,7 @@ export function errText(e) {
 
 // --- Read-through cache (transparent) ---------------------------------------
 // One canonical cache for the repeated single-match/library reads:
-// getMatch, getRounds, getScoreboard, listMatches, getMatchSummary,
+// getMatch, getMatches, getRounds, getScoreboard, listMatches, getMatchSummary,
 // getTeamNames. Views call the exported functions as usual —
 // the cache lives inside them, keyed by (method, args), so per-argument
 // freshness falls out of the key (Match's sort-driven GetScoreboard
@@ -487,9 +487,12 @@ export function getMatch(id) {
 }
 
 // getMatches is the batch header read: one row per id that exists, in input order (the Go
-// MatchService.GetMatches owns the skip rule). One call for a panel's whole match list.
+// MatchService.GetMatches owns the skip rule). One call for a panel's whole match list. It is a
+// library-unit whole-record read: the id list is the cache key (cachedRead's outer layer) and the
+// drainer scope's argument, so two id lists, even two orders of one set, never share a result.
 export function getMatches(ids) {
-  return MatchService.GetMatches(ids);
+  const list = Array.from(ids || []);
+  return recordIn('library', 'GetMatches', list, { ids: list }, () => MatchService.GetMatches(list));
 }
 
 export function getScoreboard(id, sortKey, desc) {
