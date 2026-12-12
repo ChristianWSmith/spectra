@@ -1575,7 +1575,17 @@ export const EXPECTED = {
   // the bound (radarview clampPan) and the drawn image still overlaps the backing
   // store at it; the exact +120/+80 drag above stays inside the bound at z 0.5
   // and passes untouched (a translation pin, not a limit pin).
-  'zone-sets.dom.mjs': 311,
+  // 311 → 325 (2026-12-12, the expanded radar covers the stage): +14 — section M's
+  // cover block (the owner's ruling): the expanded canvas's CSS box and backing
+  // store are the stage box on BOTH axes, the drawn frame uses the cover scale
+  // max (contain would band the square frame to 700×700) with centred offsets,
+  // a corner placed under cover lands at the composed world coordinates (the
+  // click → world path through the same affine the draw records), the cover pan
+  // bound brings each cropped edge back into the stage (down/up/right hard drags
+  // stop at the re-derived bound), and collapsing returns the contain fit (CSS
+  // box, image-sized backing store, the image filling it); the growth pin went
+  // from "> before" to the exact stage-box width.
+  'zone-sets.dom.mjs': 325,
   // zones-panels: the three Zones panels' coherence rule — a zone-set write landing while
   // a panel is mounted re-reads BOTH the set (labels) and the stored values (cells keyed by
   // the set's zone_key positions), the first delivery and a map change never trigger a

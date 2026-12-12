@@ -22,7 +22,9 @@
 //     8, the fit state legal at every z, in-bounds views untouched, and
 //     the two composition properties — panView→clampPan and
 //     zoomAt→clampPan can never leave the drawn image without overlap
-//     with the backing store.
+//     with the backing store; and the COVER fit (the expanded zone-set
+//     editor's 4th argument): the drawn-rect bounds, the centred state
+//     legal at every z, and every cropped edge reachable at every zoom.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resetView, viewTf, zoomAt, panView, clampPan } from './radarview.js';
@@ -236,4 +238,72 @@ test('clampPan: zoomAt→clampPan preserves the invariant through a wheel+pan se
     step();
   }
   assert.equal(v.z, 0.5, 'the session ends at the zoom floor');
+});
+
+// The COVER fit (the zone-set editor's expanded stage, radarview.js clampPan's
+// 4th argument): the backing store is the STAGE box and the map (1024² here) is
+// drawn at s = max(stage/image) and centred — stage 900×700 → s = 900/1024, a
+// drawn 900×900 rect at (0, −100), so the y edges are cropped while x fits
+// exactly. The bound must keep the crop pan-reachable.
+const CBW = 900;
+const CBH = 700;
+const coverFit = { w: 900, h: 900, ox: 0, oy: -100 };
+
+test('clampPan: the cover fit bounds the DRAWN rect, not the backing store', () => {
+  // Exact per-axis bounds: drawn left = ox·z + tx ∈ [slack − drawnW, bw − slack],
+  // drawn top likewise (slack = min(0.25·stage, drawn/2) = 225 / 175 here).
+  for (const [z, loX, hiX, loY, hiY] of [
+    [0.5, -225, 675, -225, 575],
+    [1, -675, 675, -625, 625],
+    [8, -6975, 675, -6225, 1325],
+  ]) {
+    assert.deepEqual(clampPan({ z, tx: hiX, ty: hiY }, CBW, CBH, coverFit), { z, tx: hiX, ty: hiY });
+    assert.deepEqual(clampPan({ z, tx: loX, ty: loY }, CBW, CBH, coverFit), { z, tx: loX, ty: loY });
+    assert.equal(clampPan({ z, tx: hiX + 1, ty: 0 }, CBW, CBH, coverFit).tx, hiX);
+    assert.equal(clampPan({ z, tx: loX - 1, ty: 0 }, CBW, CBH, coverFit).tx, loX);
+    assert.equal(clampPan({ z, tx: 0, ty: hiY + 1 }, CBW, CBH, coverFit).ty, hiY);
+    assert.equal(clampPan({ z, tx: 0, ty: loY - 1 }, CBW, CBH, coverFit).ty, loY);
+  }
+  // The CENTRED state is legal at every z — zoom-out recovery from cover
+  // (the same property the contain bound pins above).
+  for (let z = 0.5; z <= 8.0001; z += 0.05) {
+    const v = clampPan({ z, tx: 0, ty: 0 }, CBW, CBH, coverFit);
+    assert.equal(v.tx, 0, `z=${z}`);
+    assert.equal(v.ty, 0, `z=${z}`);
+  }
+  // At each bound a CROPPED edge sits inside the stage: the lower bound
+  // brings the drawn rect's far edge to slack, the upper bound its near
+  // edge to bw − slack — so both cropped edges come back into view.
+  for (const z of [0.5, 1, 2, 8]) {
+    const lo = clampPan({ z, tx: -1e9, ty: -1e9 }, CBW, CBH, coverFit);
+    const hi = clampPan({ z, tx: 1e9, ty: 1e9 }, CBW, CBH, coverFit);
+    const edges = [
+      coverFit.ox * z + lo.tx + coverFit.w * z, // right edge at the tx lower bound
+      coverFit.ox * z + hi.tx, // left edge at the tx upper bound
+      coverFit.oy * z + lo.ty + coverFit.h * z, // bottom edge at the ty lower bound
+      coverFit.oy * z + hi.ty, // top edge at the ty upper bound
+    ];
+    assert.ok(edges[0] >= 0 && edges[0] <= CBW, `right ${edges[0]} z=${z}`);
+    assert.ok(edges[1] >= 0 && edges[1] <= CBW, `left ${edges[1]} z=${z}`);
+    assert.ok(edges[2] >= 0 && edges[2] <= CBH, `bottom ${edges[2]} z=${z}`);
+    assert.ok(edges[3] >= 0 && edges[3] <= CBH, `top ${edges[3]} z=${z}`);
+  }
+  // Every part of the map is reachable at every zoom: take any image point
+  // (offset u of the drawn rect), clamp the drawn-left edge that would put
+  // it at a stage edge into the bound, and the point must still land inside
+  // the stage — the bound never strands the cropped overflow.
+  for (const z of [0.5, 1, 2, 4, 8]) {
+    const W = coverFit.w * z;
+    const slackX = Math.min(0.25 * CBW, W / 2);
+    for (const u of [0, W / 3, (2 * W) / 3, W]) {
+      for (const t of [0, CBW]) {
+        const want = Math.min(Math.max(t - u, slackX - W), CBW - slackX);
+        const tx = want - coverFit.ox * z;
+        const v = clampPan({ z, tx, ty: 0 }, CBW, CBH, coverFit);
+        assert.equal(v.tx, tx, `legal tx unchanged z=${z} u=${u} t=${t}`);
+        const pos = coverFit.ox * z + v.tx + u;
+        assert.ok(pos >= 0 && pos <= CBW, `z=${z} u=${u} t=${t} pos=${pos}`);
+      }
+    }
+  }
 });

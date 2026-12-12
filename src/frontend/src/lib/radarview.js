@@ -85,33 +85,63 @@ export function panView(view, dx, dy) {
 
 // clampPan — THE pan bound for the radar surfaces (one canonical home,
 // shared by the heatmap layer, the zones radar and the zone-set editor):
-// per axis, the DRAWN image rect [tx, tx + bw·z] must keep overlapping
-// the backing store [0, bw] (bh likewise) by at least
+// per axis, the DRAWN image rect must keep overlapping the backing
+// store [0, bw] (bh likewise) by at least slack:
 //
-//   slack = min(0.25·bw, bw·z / 2)
+//   drawn = [fit.ox·z + tx,  fit.ox·z + tx + fit.w·z]
+//   slack = min(0.25·bw, fit.w·z / 2)
+//   tx ∈ [slack − (fit.ox + fit.w)·z,  bw − slack − fit.ox·z]
 //
-// i.e. tx clamps to [slack − bw·z, bw − slack]. bw/bh are the FIT
-// image's size in the SAME units as tx/ty (each consumer's backing
-// store / canvas size — at z 1 the image is exactly bw×bh). Properties:
-// the fit state (tx 0) is legal at every z in [0.5, 8]; every part of
-// the image stays reachable at z 8 (the bound spans bw·z + bw − 2·slack,
-// which is ≥ bw·z because slack ≤ bw/2); at least a quarter of the stage
-// always shows the radar; and a drag that pushes the image off-stage
-// stops smoothly at the bound instead of losing it (before this bound a
-// radar panned fully off-canvas was lost until process restart — there
-// is no reset gesture, only zooming back out). The slack cap at half
-// the image keeps the bound sane below the zoom floor too (a caller
-// with a smaller min, or a degenerate z), where 0.25·bw would exceed
-// the image itself.
+// `fit` ({ w, h, ox, oy }) is the image's drawn rect at z 1 in backing
+// px and defaults to null = the CONTAIN model every radar surface
+// ships with: the fit image IS the backing store ({ w: bw, h: bh,
+// ox 0, oy 0 }), which collapses the bound to the classic
+// [slack − bw·z, bw − slack]. bw/bh are the backing store in the SAME
+// units as tx/ty (each consumer's backing store / canvas size — at z 1
+// with the default fit the image is exactly bw×bh).
+//
+// The zone-set editor's EXPANDED stage passes the COVER fit instead:
+// its backing store is the stage box and the map is drawn at
+// s = max(stage / image) and centred (fit.ox/oy ≤ 0, one axis exactly
+// fitting), so the crop's overflow must stay pan-reachable under the
+// same rule. Cover properties (fit.w ≥ bw because s ≥ stage/image):
+//   - the centred state (tx 0, ty 0) is legal at every z in [0.5, 8]:
+//     fit.ox ≤ 0 clears the upper bound, and the lower bound
+//     slack − (fit.ox + fit.w)·z ≤ 0 because slack ≤ fit.w·z/2;
+//   - every part of the map is reachable at every z: the legal drawn
+//     left edge spans [slack − fit.w·z − fit.ox·z, bw − slack −
+//     fit.ox·z] (length fit.w·z − bw + 2·slack ≥ 0); at the lower
+//     bound the drawn rect's FAR edge sits at slack ∈ [0, bw] and at
+//     the upper bound its NEAR edge at bw − slack ∈ [0, bw] — so each
+//     cropped edge comes back into the stage — and for any image point
+//     at offset u ∈ [0, fit.w·z] a legal tx places it in [0, bw]
+//     (clamp −u into the interval: it escapes only when u exceeds
+//     fit.w·z − slack, where the lower end already serves it).
+//
+// Contain properties (the default fit): the fit state (tx 0) is legal
+// at every z in [0.5, 8]; every part of the image stays reachable at
+// z 8 (the bound spans bw·z + bw − 2·slack, which is ≥ bw·z because
+// slack ≤ bw/2); at least a quarter of the stage always shows the
+// radar; and a drag that pushes the image off-stage stops smoothly at
+// the bound instead of losing it (before this bound a radar panned
+// fully off-canvas was lost until process restart — there is no reset
+// gesture, only zooming back out). The slack cap at half the DRAWN
+// image keeps the bound sane below the zoom floor too (a caller with a
+// smaller min, or a degenerate z), where 0.25·bw would exceed the
+// image itself.
 //
 // Compose AFTER panView (a pan stops at the bound) and defensively
 // AFTER zoomAt (zoom-to-cursor carries the translation outward as z
 // grows). Never inside viewTf — the world-stays-the-truth transform
 // stays the pure composition, and this stays a pure view→view step.
-export function clampPan(view, bw, bh) {
-  const slackX = Math.min(0.25 * bw, (bw * view.z) / 2);
-  const slackY = Math.min(0.25 * bh, (bh * view.z) / 2);
-  const tx = Math.min(Math.max(view.tx, slackX - bw * view.z), bw - slackX);
-  const ty = Math.min(Math.max(view.ty, slackY - bh * view.z), bh - slackY);
+export function clampPan(view, bw, bh, fit = null) {
+  const fw = fit ? fit.w : bw;
+  const fh = fit ? fit.h : bh;
+  const fox = fit ? fit.ox : 0;
+  const foy = fit ? fit.oy : 0;
+  const slackX = Math.min(0.25 * bw, (fw * view.z) / 2);
+  const slackY = Math.min(0.25 * bh, (fh * view.z) / 2);
+  const tx = Math.min(Math.max(view.tx, slackX - (fox + fw) * view.z), bw - slackX - fox * view.z);
+  const ty = Math.min(Math.max(view.ty, slackY - (foy + fh) * view.z), bh - slackY - foy * view.z);
   return { ...view, tx, ty };
 }
