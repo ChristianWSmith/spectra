@@ -1880,3 +1880,58 @@ func sameIntPtr(a, b *int) bool {
 	}
 	return *a == *b
 }
+
+// TestEventRowKillCredit pins the kill_credit join on the event read: an
+// analyzed kill carries its stored flags (non-nil, including the false
+// values), an unanalyzed kill and every non-kill row carry NULLs (nil,
+// never a guessed false), and the single-event read (scanEventDetail)
+// carries the same flags.
+func TestEventRowKillCredit(t *testing.T) {
+	s := openMem(t)
+	id := saveTestMatch(t, s, "/d/a.dem", "sha-killcredit-row", time.Now())
+	// Only seq 0 is analyzed; seq 2 (the other kill) is left unanalyzed.
+	if err := s.ReplaceKillCredit(id, []models.KillCredit{{
+		Seq: 0, CountsAsKill: true, TeamKill: false, CountsAsDeath: true,
+		IsLeaverSelfKill: false, AssistKind: models.AssistFlash,
+	}}); err != nil {
+		t.Fatalf("ReplaceKillCredit: %v", err)
+	}
+	rows, err := s.GetEvents(models.EventFilter{MatchID: id})
+	if err != nil {
+		t.Fatalf("GetEvents: %v", err)
+	}
+	var analyzed, unanalyzed *models.EventRow
+	for i := range rows {
+		r := &rows[i]
+		switch {
+		case r.Seq == 0:
+			analyzed = r
+		case r.Seq == 2:
+			unanalyzed = r
+		case r.CountsAsKill != nil || r.TeamKill != nil || r.CountsAsDeath != nil ||
+			r.IsLeaverSelfKill != nil || r.AssistKind != nil:
+			t.Errorf("non-kill-credit row seq %d (%s) carries flags", r.Seq, r.Kind)
+		}
+	}
+	if analyzed == nil || unanalyzed == nil {
+		t.Fatalf("kill rows seq 0 / seq 2 missing from %+v", rows)
+	}
+	if analyzed.CountsAsKill == nil || !*analyzed.CountsAsKill ||
+		analyzed.TeamKill == nil || *analyzed.TeamKill ||
+		analyzed.CountsAsDeath == nil || !*analyzed.CountsAsDeath ||
+		analyzed.IsLeaverSelfKill == nil || *analyzed.IsLeaverSelfKill ||
+		analyzed.AssistKind == nil || *analyzed.AssistKind != models.AssistFlash {
+		t.Errorf("analyzed kill flags = %+v, want counts/death true, team/leaver false, assist flash", analyzed)
+	}
+	if unanalyzed.CountsAsKill != nil || unanalyzed.TeamKill != nil || unanalyzed.CountsAsDeath != nil ||
+		unanalyzed.IsLeaverSelfKill != nil || unanalyzed.AssistKind != nil {
+		t.Errorf("unanalyzed kill carries flags: %+v, want all nil", unanalyzed)
+	}
+	detail, err := s.GetEvent(analyzed.ID)
+	if err != nil {
+		t.Fatalf("GetEvent: %v", err)
+	}
+	if detail.CountsAsKill == nil || !*detail.CountsAsKill || detail.AssistKind == nil || *detail.AssistKind != models.AssistFlash {
+		t.Errorf("GetEvent flags = %+v, want the same stored flags as the list", detail.EventRow)
+	}
+}
