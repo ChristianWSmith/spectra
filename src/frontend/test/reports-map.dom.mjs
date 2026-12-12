@@ -12,7 +12,14 @@ import './compile-worker-node.mjs';
 //   D. the map tab's selection restores under its OWN view-state key and
 //      never writes the match Reports' saved pick;
 //   E. the tab pick itself survives an unmount and a remount (the map's
-//      record in the view registry, keyed by the map).
+//      record in the view registry, keyed by the map);
+//   F. the Positioning sub-tabs keep BOTH panes mounted — the map page's
+//      radar never tears down on a Heatmaps ↔ Zones switch (the owner's
+//      bug: the old {#if} unmounted the inactive pane, so every switch
+//      rebuilt the card, re-read the pack — loadMapPack never caches —
+//      and the canvas came back blank). The pane nodes, the radar canvas
+//      and the pack reads all survive the round trip, and the pick still
+//      lands in the map's own sub-tab record.
 //
 // jsdom is a declared devDependency of frontend/ — a plain `npm ci`
 // there provides it (never `npm i --no-save`). From frontend/ run:
@@ -23,6 +30,17 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const h = await boot('map-reports');
+// jsdom has no layout observers: Svelte's bind:clientWidth (the heatmap radar's
+// wrap) creates a ResizeObserver internally, and the app's webview always has
+// one — the same no-op stub match-heatmaps mounts.
+globalThis.ResizeObserver = class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
+// jsdom has no canvas backend: the layer's draw bails on a null context, and
+// overriding getContext keeps jsdom's not-implemented note off the run's output.
+h.dom.window.HTMLCanvasElement.prototype.getContext = () => null;
 const { bindings, escaped, settle } = h;
 const dom = h.dom;
 
@@ -169,6 +187,117 @@ console.log('E. the tab pick survives an unmount and a remount (the map record i
   check('the map record names the picked tab under the map key',
     viewstate.seed('map:de_mirage:tabs', { tab: 'overview' }).tab === 'xvy',
     JSON.stringify(viewstate.seed('map:de_mirage:tabs', { tab: 'overview' })));
+}
+
+console.log('F. the Positioning sub-tabs keep both panes mounted (the radar never tears down)');
+{
+  const S = (await import(pathToFileURL(h.bundle(resolve('src/lib/strings/index.js'))).href));
+  // The pack read: loadMapPack tries both sources, and this harness serves
+  // neither, so a switch that rebuilt a pane would show up as fresh meta.json
+  // rounds — the blank frame's actual cause (the pack never caches, and the
+  // radar image decode follows it).
+  const realFetch = globalThis.fetch;
+  let packReads = 0;
+  globalThis.fetch = (url) => {
+    const s = String(url);
+    if (s.includes('meta.json')) {
+      packReads++;
+      return Promise.resolve({ ok: false, json: async () => null });
+    }
+    try {
+      return realFetch(url);
+    } catch (e) {
+      return Promise.reject(e);
+    }
+  };
+
+  click(tabButton(root, 'Positioning'));
+  await settle(200);
+  const heatPane = root.querySelector('.map-subpane[data-sub="heatmaps"]');
+  const zonesPane = root.querySelector('.map-subpane[data-sub="zones"]');
+  const heatCanvas = heatPane?.querySelector('canvas.heat-canvas');
+  check(
+    'opening Positioning mounts BOTH sub-tab panes: Heatmaps shown, Zones warm-hidden',
+    !!heatPane &&
+      !!zonesPane &&
+      !heatPane.classList.contains('warm-hidden') &&
+      zonesPane.classList.contains('warm-hidden'),
+    `${!!heatPane}/${!!zonesPane} heat=${heatPane?.className} zones=${zonesPane?.className}`,
+  );
+  check(
+    'exactly one pane is laid out (display: contents on the shown one, never display: none)',
+    root.querySelectorAll('.map-subpane:not(.warm-hidden)').length === 1 &&
+      root.querySelectorAll('.map-subpane[style*="display: none"]').length === 0,
+    String(root.querySelectorAll('.map-subpane:not(.warm-hidden)').length),
+  );
+  check('the Heatmaps pane holds the radar canvas', !!heatCanvas, heatPane ? heatPane.innerHTML.slice(0, 600) : 'no heat pane');
+  check(
+    'the Zones pane opens on its no-zone-set note (the note branch, no active set here)',
+    !!zonesPane && !!zonesPane.querySelector('p.muted') &&
+      zonesPane.textContent.includes(S.fill(S.heatmaps.zoneSetMissing, { map: 'de_mirage' })),
+    zonesPane ? zonesPane.textContent.slice(0, 120) : 'no zones pane',
+  );
+
+  const readsAtShow = packReads;
+  click(tabButton(root, 'Zones'));
+  await settle(120);
+  check(
+    'switching to Zones keeps the Heatmaps pane its OWN node (no remount)',
+    !!heatPane &&
+      root.querySelector('.map-subpane[data-sub="heatmaps"]') === heatPane &&
+      heatPane.isConnected &&
+      heatPane.classList.contains('warm-hidden'),
+    String(root.querySelector('.map-subpane[data-sub="heatmaps"]') === heatPane),
+  );
+  check(
+    'the radar canvas is the same element through the switch',
+    !!heatCanvas && root.querySelector('canvas.heat-canvas') === heatCanvas && heatCanvas.isConnected,
+    String(root.querySelector('canvas.heat-canvas') === heatCanvas),
+  );
+  check(
+    'switching loads no pack (the blank frame was the refetch)',
+    packReads === readsAtShow,
+    `${readsAtShow} -> ${packReads}`,
+  );
+  check(
+    'the sub-tab pick is recorded under the map key',
+    viewstate.seed('map:de_mirage:subtabs', { positioning: '' }).positioning === 'zones',
+    JSON.stringify(viewstate.seed('map:de_mirage:subtabs', { positioning: '' })),
+  );
+
+  click(tabButton(root, 'Heatmaps'));
+  await settle(120);
+  check(
+    'switching back keeps the same pane and canvas (the whole round trip)',
+    root.querySelector('.map-subpane[data-sub="heatmaps"]') === heatPane &&
+      !!heatCanvas &&
+      root.querySelector('canvas.heat-canvas') === heatCanvas &&
+      !heatPane.classList.contains('warm-hidden'),
+    String(root.querySelector('canvas.heat-canvas') === heatCanvas),
+  );
+  check(
+    'the Zones pane is still mounted, hidden',
+    !!zonesPane &&
+      root.querySelector('.map-subpane[data-sub="zones"]') === zonesPane &&
+      zonesPane.classList.contains('warm-hidden'),
+    String(root.querySelector('.map-subpane[data-sub="zones"]') === zonesPane),
+  );
+  check(
+    'exactly one radar in the DOM across the round trip (mounted once)',
+    root.querySelectorAll('canvas.heat-canvas').length === 1,
+    String(root.querySelectorAll('canvas.heat-canvas').length),
+  );
+  check(
+    'still no pack read on the way back',
+    packReads === readsAtShow,
+    `${readsAtShow} -> ${packReads}`,
+  );
+  check(
+    'the pick persisted back to Heatmaps under the map key',
+    viewstate.seed('map:de_mirage:subtabs', { positioning: '' }).positioning === 'heatmaps',
+    JSON.stringify(viewstate.seed('map:de_mirage:subtabs', { positioning: '' })),
+  );
+  globalThis.fetch = realFetch;
 }
 
 await unmount(inst);
