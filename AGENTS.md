@@ -334,8 +334,10 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   any cleanup or refactor, and whenever a removed feature may have left
   helpers behind. It covers Go (`src/cmd/deadscan`), frontend JS and Svelte
   (imports, reachability, unused declarations) and CSS selectors
-  (`src/frontend/scripts/deadscan.mjs`). It never edits and never fails, so
-  every line is a candidate to verify by hand. Before deleting a flagged
+  (`src/frontend/scripts/deadscan.mjs`). It never edits, but it exits 1 on
+  findings (`cmd/deadscan/main.go`) and `make test-full` runs both scanners,
+  so a finding fails the suite — and every line it flags is still a candidate
+  to verify by hand. Before deleting a flagged
   symbol, check the roadmap, the owning file's last commit, the Wails
   bindings (a service method can be called only from JS), and any in-flight
   agent worktrees under `.claude/worktrees/`. Oracles and test seams marked
