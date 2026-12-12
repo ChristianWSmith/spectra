@@ -153,12 +153,24 @@ svelteCompile(
   { css: 'injected' },
 );
 
+// The card's pending K/D/A marker (before analysis) is PendingDot, compiled the same way.
+svelteCompile(
+  readFileSync('src/lib/components/PendingDot.svelte', 'utf8').replace(
+    "from '../strings/index.js'",
+    `from '${pathToFileURL('src/lib/strings/index.js').href}'`,
+  ),
+  'PendingDot.svelte',
+  join(dir, 'components', 'PendingDot.js'),
+  { css: 'injected' },
+);
+
 svelteCompile(
   // plumbing (Strings Stage 3): the card imports the strings catalog —
   // resolve it from the real tree.
   readFileSync('src/lib/components/PlayerCard.svelte', 'utf8')
     .replace("from './VoicePopover.svelte'", "from './VoicePopover.js'")
     .replace("from './SideChip.svelte'", "from './SideChip.js'")
+    .replace("from './PendingDot.svelte'", "from './PendingDot.js'")
     .replace("from '../strings/index.js'", `from '${pathToFileURL('src/lib/strings/index.js').href}'`),
   'PlayerCard.svelte',
   join(dir, 'components', 'PlayerCard.js'),
