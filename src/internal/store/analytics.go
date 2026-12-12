@@ -830,7 +830,7 @@ func (s *Store) GetMatchRoster(matchID int64) ([]models.PlayerRef, error) {
 		 JOIN players p ON p.match_id = ps.match_id AND p.steam_id = ps.steam_id
 		 WHERE ps.match_id = ? AND p.is_bot = 0
 		 ORDER BY (SELECT COUNT(*) FROM events e JOIN kill_credit kc ON kc.match_id = e.match_id AND kc.seq = e.seq
-		   WHERE e.match_id = ps.match_id AND kc.counts_as_kill = 1 AND e.attacker = ps.steam_id)) DESC, p.name ASC`,
+		   WHERE e.match_id = ps.match_id AND kc.counts_as_kill = 1 AND e.attacker = ps.steam_id) DESC, p.name ASC`,
 		matchID,
 	)
 	if err != nil {
