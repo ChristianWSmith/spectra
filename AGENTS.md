@@ -376,9 +376,10 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   the dispatch input (two sources, one release).
 - **The SQL console is read-only by construction:** `QueryService` /
   `internal/query` validate the statement and run it on a separate
-  `mode=ro` + `query_only` connection (timeout + row cap); the write
-  handle is never reachable from the console. Keep that layering when
-  touching either side.
+  `mode=ro` + `query_only` connection — unbounded (no row cap, no
+  timeout), with runs interruptible through the single-slot registry's
+  `CancelQuery` binding; the write handle is never reachable from the
+  console. Keep that layering when touching either side.
 - **Metric pipeline (landed 2026-11-21):** metrics are raw SQL, and
   components are Svelte source stored in the database. Where the code still
   differs from a rule in this file, the rule says so. Do not extend the retired
