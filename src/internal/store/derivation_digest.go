@@ -53,9 +53,13 @@ func (s *Store) MatchTableDigest(table string, matchID int64) (string, int, erro
 	}
 	slices.Sort(lines)
 	h := sha256.New()
-	fmt.Fprintf(h, "%s\n", table)
+	if _, err := fmt.Fprintf(h, "%s\n", table); err != nil {
+		return "", 0, err
+	}
 	for _, l := range lines {
-		fmt.Fprintf(h, "%s\n", l)
+		if _, err := fmt.Fprintf(h, "%s\n", l); err != nil {
+			return "", 0, err
+		}
 	}
 	return hex.EncodeToString(h.Sum(nil)), len(lines), nil
 }

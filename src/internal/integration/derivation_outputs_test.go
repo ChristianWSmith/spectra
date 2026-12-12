@@ -179,7 +179,9 @@ func goldenDerivationOutputs(t *testing.T) map[string]string {
 			if err != nil {
 				t.Fatalf("digest %s: %v", table, err)
 			}
-			fmt.Fprintf(h, "%s %s %d\n", table, digest, n)
+			if _, err := fmt.Fprintf(h, "%s %s %d\n", table, digest, n); err != nil {
+				t.Fatalf("hash %s: %v", table, err)
+			}
 		}
 		out[d.Name] = fmt.Sprintf("%x", h.Sum(nil))
 	}
