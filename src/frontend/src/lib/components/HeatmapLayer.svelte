@@ -1,7 +1,7 @@
 <script>
   import { makeTransform } from './mapxform.js';
   import { finalZoneShapes } from './zonefootprint.js';
-  import { placeZoneLabels } from './zonelabel.js';
+  import { placeZoneLabelsCached } from './zonelabel.js';
   import { renderHeatField } from '../heatramp.js';
   import { colorblindOn } from '../chartcolors.svelte.js';
   import { heatRegionTakesBBox } from '../heatkinds.js';
@@ -13,7 +13,7 @@
     cellAt,
   } from '../heatselect.js';
   import { seed, remember, mapKey } from '../viewstate.svelte.js';
-  import { viewTf, zoomAt, panView, resetView } from '../radarview.js';
+  import { viewTf, zoomAt, panView, clampPan, resetView } from '../radarview.js';
   import * as S from '../strings/index.js'; // chrome copy (strings-audit Check B)
 
   // Canvas heatmap layer: map-pack radar as base, HeatmapGrid raster as
@@ -315,6 +315,12 @@
   // zoneShapes holds each zone as one set of loops (finalZoneShapes): the
   // smaller of two overlapping zones wins, the larger is cut, and a contained
   // zone is a hole. Each zone is one path, filled even-odd.
+  //
+  // The label placement's pan cache (zonelabel.js placeZoneLabelsCached):
+  // component state, never rendered — { sig, dpr, placed }, keyed by
+  // everything but the translation (see the call inside drawZones).
+  const labelCache = { sig: null, dpr: 0, placed: [] };
+
   function drawZones(ctx, v) {
     if (!baseTf || !zoneShapes.length) return;
     const sx = bw / W;
@@ -323,9 +329,19 @@
     // every point lands where the radar image lands, so the outlines
     // follow pan and zoom with the art they sit on.
     const k = v.z;
-    const at = (x, y) => {
+    // The view baked into the coordinate math (draw-time application):
+    // every point lands where the radar image lands, so the outlines
+    // follow pan and zoom with the art they sit on. at0 is the
+    // translation-ZERO form (the label placer's input, below — its
+    // placements come back translated by (v.tx, v.ty)); at is that plus
+    // the view's translation, so the formula exists exactly once.
+    const at0 = (x, y) => {
       const p = baseTf.toImage(x, y);
-      return [p.x * sx * k + v.tx, p.y * sy * k + v.ty];
+      return [p.x * sx * k, p.y * sy * k];
+    };
+    const at = (x, y) => {
+      const [px, py] = at0(x, y);
+      return [px + v.tx, py + v.ty];
     };
     ctx.save();
     ctx.lineWidth = Math.max(1, dpr);
@@ -358,24 +374,36 @@
     // the ENLARGED area the label will actually sit in (a zoomed-in zone
     // has more room for its name, and the placer is told so), and a placed
     // label never grows with the zoom.
-    const toPx = (loop) => loop.map(([x, y]) => at(x, y));
-    const placed = placeZoneLabels(
+    //
+    // Through the pan fast path (zonelabel.js): the groups are built at
+    // translation ZERO (at0, above) and the placement comes back
+    // translated by (v.tx, v.ty) — placeZoneLabels is
+    // translation-equivariant (pinned there), so a pan-only draw shifts
+    // the boxes instead of re-running the grid search + the measureText
+    // ladder per pointermove. The sig names every input but the
+    // translation: the zone set, the transform, the drawn scale and the
+    // zoom (dpr rides the options).
+    const placed = placeZoneLabelsCached(
       zoneShapes.map((g) => ({
         label: g.label,
-        holes: g.holes.map(toPx),
+        holes: g.holes.map((loop) => loop.map(([x, y]) => at0(x, y))),
         areas: g.areas.map((a) => ({
-          loops: a.loops.map(toPx),
-          anchor: at(a.anchor[0], a.anchor[1]),
+          loops: a.loops.map((loop) => loop.map(([x, y]) => at0(x, y))),
+          anchor: at0(a.anchor[0], a.anchor[1]),
           size: a.size * sx * sy * k * k,
         })),
       })),
       {
         dpr,
+        tx: v.tx,
+        ty: v.ty,
+        sig: [zoneShapes, baseTf, sx, sy, k],
         measure: (text, px) => {
           ctx.font = `${px}px "Noto Sans", sans-serif`;
           return ctx.measureText(text).width;
         },
       },
+      labelCache,
     );
     ctx.fillStyle = 'rgba(240, 242, 246, 0.9)';
     for (const p of placed) {
@@ -424,6 +452,11 @@
   // grid object and the device-pixel rect size — are unchanged.
   let overlay = null; // { grid, ow, oh, cv } | null
 
+  // The render-resolution cap (K in drawOverlay): the raster never
+  // renders more than K× the BACKING store's pixels, so the zoom tail
+  // costs a bounded number of pixels instead of O(z²).
+  const OVERLAY_PIXEL_CAP = 4;
+
   function overlayCanvas(g, ow, oh, colorblind) {
     if (overlay && overlay.grid === g && overlay.ow === ow && overlay.oh === oh && overlay.cb === colorblind) {
       return overlay.cv;
@@ -470,9 +503,17 @@
     //
     // Under the view the raster re-renders at ZOOMED device size (rw/rh
     // carry the zoom into the cache key, so a zoom step invalidates it
-    // and renderHeatField runs again at the new resolution — an O(z²)
-    // pixel cost per step, the price of cells that stay ~1:1 on screen
-    // instead of browser-upscaled) and draws at the view's rect.
+    // and renderHeatField runs again at the new resolution) and draws at
+    // the view's rect — but only up to a RESOLUTION CAP: the render is
+    // capped at K = 4× the BACKING store's pixels
+    // (s = min(1, √(K·bw·bh / (ow·z · oh·z))), rw = round(ow·z·s)).
+    // Below the cap nothing changes (crisp cells exactly as before);
+    // above it the raster upscales through the existing drawImage
+    // smoothing — a heat field is smooth, while an uncapped re-render is
+    // an O(z²) pixel cost per wheel tick (~25 MP / ~102 MB of
+    // ImageData at z 8 for a full-radar raster), which was the actual
+    // zoom-jank bug. Past the cap rw/rh stop growing with z, so the
+    // rw/rh-keyed cache also coalesces zoom steps past it.
     const p0 = baseTf.toImage(g.minX, g.maxY);
     const p1 = baseTf.toImage(g.maxX, g.minY);
     const sx = bw / W;
@@ -481,8 +522,9 @@
     const oy = p0.y * sy;
     const ow = Math.max(1, Math.round((p1.x - p0.x) * sx));
     const oh = Math.max(1, Math.round((p1.y - p0.y) * sy));
-    const rw = Math.max(1, Math.round(ow * v.z));
-    const rh = Math.max(1, Math.round(oh * v.z));
+    const cap = Math.min(1, Math.sqrt((OVERLAY_PIXEL_CAP * bw * bh) / (ow * v.z * oh * v.z)));
+    const rw = Math.max(1, Math.round(ow * v.z * cap));
+    const rh = Math.max(1, Math.round(oh * v.z * cap));
     const off = overlayCanvas(g, rw, rh, colorblind);
     if (!off) return;
     ctx.save();
@@ -588,7 +630,9 @@
       if (!(rect.width > 0) || !(rect.height > 0)) return;
       const dx = ((e.clientX - panning.x) * canvas.width) / rect.width;
       const dy = ((e.clientY - panning.y) * canvas.height) / rect.height;
-      pz = panView(pz, dx, dy);
+      // clampPan after panView (radarview.js): the drag stops at the
+      // bound — the image can never be panned fully off-stage.
+      pz = clampPan(panView(pz, dx, dy), canvas.width, canvas.height);
       panning = { x: e.clientX, y: e.clientY };
       return;
     }
@@ -681,7 +725,9 @@
       const next = zoomAt(pz, e.deltaY < 0 ? 1.15 : 1 / 1.15, px, py);
       if (next.z === pz.z) return;
       e.preventDefault();
-      pz = next;
+      // Defensive clamp after zoomAt (radarview.js): a zoom-out carried
+      // the anchor translation outward; the bound holds either way.
+      pz = clampPan(next, c.width, c.height);
     };
     c.addEventListener('wheel', onWheel, { passive: false });
     return () => c.removeEventListener('wheel', onWheel);

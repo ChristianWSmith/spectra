@@ -62,6 +62,61 @@ export function placeZoneLabels(groups, { measure, dpr = 1 }) {
   return out;
 }
 
+// translatePlacements — move placements by (dx, dy). placeZoneLabels is
+// translation-equivariant (pinned by the invariance pin in
+// zonelabel.test.js): feeding it the same geometry shifted by (dx, dy)
+// yields exactly these placements shifted by (dx, dy).
+export function translatePlacements(placed, dx, dy) {
+  if (!dx && !dy) return placed;
+  return placed.map((p) => ({ ...p, x: p.x + dx, y: p.y + dy }));
+}
+
+// placeZoneLabelsCached — THE pan fast path over placeZoneLabels for a
+// radar whose view changes mostly by translation: the zones radar and
+// the heatmap layer re-place their labels on EVERY draw, and a
+// middle-drag used to re-run the whole grid search (plus a measureText
+// per font step) per pointermove.
+//
+//   groups    the geometry at translation ZERO (the cache's base)
+//   tx, ty    the current translation — the result is the base
+//             placement translated by exactly (tx, ty)
+//   sig       everything else that can change the placement (the zone
+//             set, the transform, the drawn scale, …) — an ARRAY,
+//             compared elementwise against the cached one (=== for a
+//             non-array); any difference re-places
+//   cache     a caller-owned slot ({ sig, dpr, placed } | null) — a
+//             plain object kept as component state, never rendered.
+//             null degrades to a plain placeZoneLabels call.
+//
+// The groups must be built WITHOUT the translation on purpose: the
+// invariance pin says placing them and then translating equals placing
+// the translated geometry, so the search runs once per (sig, dpr) and a
+// pan only shifts the boxes.
+export function placeZoneLabelsCached(groups, { measure, dpr = 1, tx = 0, ty = 0, sig = null }, cache) {
+  if (cache && cache.dpr === dpr && sameSig(cache.sig, sig)) {
+    return translatePlacements(cache.placed, tx, ty);
+  }
+  const placed = placeZoneLabels(groups, { measure, dpr });
+  if (cache) {
+    cache.sig = sig;
+    cache.dpr = dpr;
+    cache.placed = placed;
+  }
+  return translatePlacements(placed, tx, ty);
+}
+
+// sameSig — an array sig compares elementwise (callers rebuild the array
+// every draw, so its identity never holds); anything else compares ===.
+function sameSig(a, b) {
+  if (Array.isArray(a) && Array.isArray(b)) {
+    if (a === b) return true;
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+    return true;
+  }
+  return a === b;
+}
+
 // fitFont: the first (largest) font size at which the label's box fits inside
 // the area and clears the placed boxes; null when none does.
 function fitFont(text, shape, sizes, measure, placed) {

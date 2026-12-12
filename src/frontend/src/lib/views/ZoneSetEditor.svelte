@@ -56,7 +56,7 @@
   } from '../zoneedit.js';
   import { whileCurrent } from '../current.js';
   import { seed, remember, mapKey } from '../viewstate.svelte.js';
-  import { viewTf, zoomAt, panView, resetView } from '../radarview.js';
+  import { viewTf, zoomAt, panView, clampPan, resetView } from '../radarview.js';
   import { expandable } from '../expandable.svelte.js';
   import { nextCopyName } from '../copyname.js';
   import { untrack } from 'svelte';
@@ -1050,7 +1050,9 @@
       const rect = canvas.getBoundingClientRect();
       const dx = ((e.clientX - panning.x) * canvas.width) / rect.width;
       const dy = ((e.clientY - panning.y) * canvas.height) / rect.height;
-      pz = panView(pz, dx, dy);
+      // clampPan after panView (radarview.js): the drag stops at the
+      // bound — the image can never be panned fully off-stage.
+      pz = clampPan(panView(pz, dx, dy), canvas.width, canvas.height);
       panning = { x: e.clientX, y: e.clientY };
     }
     if (!dragging || readOnly) return;
@@ -1122,7 +1124,9 @@
       // through to the page — the editor has nothing more to give.
       if (next.z === pz.z) return;
       e.preventDefault();
-      pz = next;
+      // Defensive clamp after zoomAt (radarview.js): a zoom-out carried
+      // the anchor translation outward; the bound holds either way.
+      pz = clampPan(next, c.width, c.height);
     };
     c.addEventListener('wheel', onWheel, { passive: false });
     return () => c.removeEventListener('wheel', onWheel);

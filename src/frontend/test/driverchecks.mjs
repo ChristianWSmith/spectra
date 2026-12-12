@@ -687,7 +687,14 @@ export const EXPECTED = {
   // pre-generate drill-affordance pin: before any raster, even a drillable kind
   // (kills) shows neither the "Drag a box" title nor the stylesheet crosshair,
   // because a drag there lands no region at all.
-  'heatmap-layer.dom.mjs': 124,
+  // heatmap-layer 124 → 128 (2026-12-11, the pan bound + the overlay resolution
+  // cap): +4 — section T's two middle-drag pins (a large drag stops at the pan
+  // bound — radarview clampPan — and the drawn image still overlaps the backing
+  // store at it) and section U's two overlay pins (below the cap the render is
+  // the uncapped zoomed size; at deep zoom it stays within K = 4× the backing
+  // store's pixels and the cap demonstrably engaged — a full-radar raster
+  // fixture, since the default 63 px grid never binds below z 8).
+  'heatmap-layer.dom.mjs': 128,
   'landmark-row.dom.mjs': 33,
   // library 167 → 169 (2026-11-15, library-side-color): the score cells
   // and the matchup names were RE-PINNED to the START-side colour rule
@@ -1465,7 +1472,11 @@ export const EXPECTED = {
   // corner handles land at radius ÷ z (3.5 screen px) and the on-canvas label at
   // 12 ÷ z px, both divided by the SAME z the draw transformed with (un-compensated
   // they render 5·z and 12·z px wide while the pick reach stays 8 screen px).
-  'zone-sets.dom.mjs': 303,
+  // 303 → 305 (2026-12-11, the pan bound): +2 — AZ's large middle-drag stops at
+  // the bound (radarview clampPan) and the drawn image still overlaps the backing
+  // store at it; the exact +120/+80 drag above stays inside the bound at z 0.5
+  // and passes untouched (a translation pin, not a limit pin).
+  'zone-sets.dom.mjs': 305,
   // zones-panels: the three Zones panels' coherence rule — a zone-set write landing while
   // a panel is mounted re-reads BOTH the set (labels) and the stored values (cells keyed by
   // the set's zone_key positions), the first delivery and a map change never trigger a
@@ -1544,7 +1555,10 @@ export const EXPECTED = {
   // beside the map-pick note, the heatmaps' rule) and over ZonesRadar's canvas
   // keeping the default cursor (the stylesheet crosshair is the heatmap's promise
   // of a bbox; the zones radar never takes one).
-  'zones-panels.dom.mjs': 107,
+  // zones-panels 107 → 109 (2026-12-11, the pan bound): +2 — section J's
+  // middle-drag pins: a large drag stops at the bound (radarview clampPan) and
+  // the stage still overlaps the backing store at it.
+  'zones-panels.dom.mjs': 109,
 };
 
 // Checks = the drivers' `  ok` / `  FAIL` line protocol plus node:test
