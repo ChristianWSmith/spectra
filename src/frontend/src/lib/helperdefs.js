@@ -375,10 +375,13 @@ export { loadMapPack } from './components/mapxform.js';
 // against the map's ACTIVE zone set when the match was analyzed, never at read
 // time). It takes the row itself — the position it names is already the one the
 // row draws — and returns the zone label, or null for the honest unknown (no
-// active zone set, or no stored position for that party). It never resolves
-// geometry; the caller draws the dash and never a guess.
-export function zoneOf(event) {
-  const zone = event && typeof event.zone === 'string' ? event.zone : '';
+// active zone set, or no stored position for that party). `field` names which
+// linkage on the row to read: the default "zone" is the row's own, and a
+// kill-shaped row also carries "attackerZone" and "victimZone" (the killer and
+// victim zone columns). It never resolves geometry; the caller draws the dash
+// and never a guess.
+export function zoneOf(event, field = 'zone') {
+  const zone = event && typeof event[field] === 'string' ? event[field] : '';
   return zone ? zone : null;
 }
 export { zoneOutlines } from './components/zonefootprint.js';

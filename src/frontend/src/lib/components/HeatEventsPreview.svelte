@@ -2,8 +2,9 @@
   // HeatEventsPreview: the events inside a heatmap selection (a drag or click on the Profile or
   // Maps heatmap), in a full-screen table over the card. Rows are the list read's (heatevents.go):
   // a grenade row reads like the match throw log (thrower, throw chips, where it landed and its
-  // zone); a kill, death or damage row reads as the kill feed (attacker to victim, weapon, flags).
-  // Each row opens the replay at its tick, following the thrower or the attacker.
+  // zone); a kill, death or damage row reads as the kill feed — the killer and the victim in
+  // their own columns, each with its CT/T chip, the weapon and flags, and each one's stored zone
+  // with its point. Each row opens the replay at its tick, following the thrower or the attacker.
   import * as S from '../strings/index.js';
   import { DASH } from '../fmt.js';
   import PreviewOverlay from './PreviewOverlay.svelte';
@@ -48,10 +49,10 @@
     open ? S.fill(S.heatmaps.listTitle, { kind: kindLabel(kind), count: result ? result.total : 0 }) : '',
   );
 
-  // Each row carries the stored zone of the position it shows (event_zones, resolved when the
-  // match was analyzed — heatZoneRole says which party's linkage a kind reads, so the zone names
-  // exactly the point the row draws). A NULL linkage is the honest unknown: zoneOf reads it as
-  // null and the cell draws the dash.
+  // Each kill-shaped row carries BOTH parties' stored zones (event_zones: resolved when the
+  // match was analyzed) — the killer's and the victim's, each beside that party's stored point,
+  // so a cell names exactly the position its label was resolved against. A NULL linkage or a
+  // missing point is the honest unknown: zoneOf reads it as null and the cell draws the dash.
   const coords = (p) => (p ? `${Math.round(p.x)}, ${Math.round(p.y)}` : DASH);
   // The match cell: the standard three leading cells (MatchCells) — the score
   // line the Match header shows (team_X 13–7 team_Y), the map link and the
@@ -138,6 +139,10 @@
   {/if}
 {/snippet}
 
+{#snippet zoneCell(label, pt)}
+  {label ?? DASH}{#if pt}{' '}<span class="muted">{coords(pt)}</span>{/if}
+{/snippet}
+
 <PreviewOverlay {open} {title} {onClose} chips={chipsRow}>
   {#if loading}
     <p class="muted">{S.heatmaps.listLoading}</p>
@@ -185,9 +190,11 @@
           <th scope="col">{S.profiles.thMap}</th>
           <th scope="col" title={S.profiles.importedTitle}>{S.profiles.thImported}</th>
           <th scope="col">{S.heatmaps.listColRound}</th>
-          <th scope="col">{S.heatmaps.listColWho}</th>
+          <th scope="col">{S.match.colKiller}</th>
+          <th scope="col">{S.match.colVictim}</th>
           <th scope="col">{S.heatmaps.listColWhat}</th>
-          <th scope="col">{S.heatmaps.listColWhere}</th>
+          <th scope="col">{S.match.colKillerZone}</th>
+          <th scope="col">{S.match.colVictimZone}</th>
         </tr>
       {/snippet}
       {#snippet tbody()}
@@ -206,20 +213,16 @@
             </td>
             <MatchCells {...leadOf(r)} navigate={spectra.navigate} />
             <td>{r.round}</td>
-            <td>
-              {#if r.attacker}<SideChip side={r.attacker.side} /> {nameOf(r.attacker)}{:else}{DASH}{/if}
-              <span class="muted">→</span>
-              {#if r.victim}<SideChip side={r.victim.side} /> {nameOf(r.victim)}{:else}{DASH}{/if}
-            </td>
+            <td>{#if r.attacker}<SideChip side={r.attacker.side} /> {nameOf(r.attacker)}{:else}{DASH}{/if}</td>
+            <td>{#if r.victim}<SideChip side={r.victim.side} /> {nameOf(r.victim)}{:else}{DASH}{/if}</td>
             <td>
               <span class="heat-event-kind">{kindLabel(r.kind)}</span>
               {#if r.weapon}<Chip>{r.weapon}</Chip>{/if}
               {#if r.kind === 'damage'}<Chip>{S.fill(S.heatmaps.listDamage, { dmg: r.damage })}</Chip>{/if}
               {#each flagsOf(r) as f (f)}<Chip>{f}</Chip>{/each}
             </td>
-            <td>
-              {zoneOf(r) ?? DASH}{' '}<span class="muted">{coords(r.pos)}</span>
-            </td>
+            <td>{@render zoneCell(zoneOf(r, 'attackerZone'), r.attackerPos)}</td>
+            <td>{@render zoneCell(zoneOf(r, 'victimZone'), r.victimPos)}</td>
           </tr>
         {/each}
       {/snippet}

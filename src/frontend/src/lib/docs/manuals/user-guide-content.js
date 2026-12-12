@@ -314,9 +314,9 @@ The Positioning tab has two sub-tabs: **Heatmaps** and **Zones**.
 - **Zones** shows or hides the outlines and names of the map's named places.
 - Drag a box on the radar (or click a cell) to list the events inside it in a table. Each row leads with a **Replay**
   button that opens the replay at that event, and shows the match as the two teams and their score, the map and the
-  import date, the round, the
-  players, the weapon or grenade with its throw details, where it happened and its zone. Presence has no events, so it
-  cannot be listed. The table pages through the selection and says how many rows it holds in all.
+  import date, the round, the players as killer and victim, the weapon or grenade with its throw details, and each of
+  their places and zones. Presence has no events, so it cannot be listed. The table pages through the selection and
+  says how many rows it holds in all.
 
 **Zones** draws the map's zones on a radar, like the heatmap does, each zone coloured by its figure for the chosen
 **Kind** — the same kinds the heatmap offers, below — and labelled with its name and that figure. It takes the same
@@ -519,7 +519,8 @@ This tab has two sub-tabs: **Heatmaps** and **Zones**.
 **Heatmaps** is the player's career heatmap on one map. This panel has its own map control. A drag on the radar (or a click on a cell)
 lists the events inside that region across the player's matches on the map, in a table of the same rows as the
 heatmap's selection list: a **Replay** button per row, the match as the two teams and their score, the map and the
-import date, the round, the event, and its place and zone. The list pages through the selection and says how many rows it holds in all.
+import date, the round, the event, the players as killer and victim, and each of their places and zones. The list pages
+through the selection and says how many rows it holds in all.
 
 **Zones** draws the map's zones on a radar, each zone coloured by the player's own career figure for the chosen
 **Kind** — the same kinds the heatmap offers — and labelled with its name and that figure. It takes the same map
@@ -607,9 +608,9 @@ the last CT death always ends the round as a T win.
 **Heatmaps** draws the map's raster over those matches. Pick the side and the kind of event. A drag on the radar (or a
 click on a cell) lists the events inside that region across the matches, with the same table the **Positioning** tab of a
 match shows: a **Replay** button per row, the match as the two teams and their score, the map and the import date, the
-round, the players, the
-weapon or grenade, the place and its zone. The list pages through the selection and says how many rows it holds in
-all.
+round, the players as killer and victim, the
+weapon or grenade, and each of their places and zones. The list pages through the selection and says how many rows it
+holds in all.
 
 **Zones** draws the map's zones on a radar, each zone coloured by its figure pooled over the map's matches and every
 player for the chosen **Kind** — the same kinds the heatmap offers — and labelled with its name and that figure. It

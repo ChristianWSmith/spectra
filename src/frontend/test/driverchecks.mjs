@@ -644,7 +644,13 @@ export const EXPECTED = {
   // the map cell is the map page link (its tooltip names the map) and the head
   // row pins the leading Match | Map | Imported columns; the row-shape pins
   // widened in place (the score line, map link and import date cells).
-  'heat-events-preview.dom.mjs': 31,
+  // heat-events-preview 31 → 38 (2026-12-12, the killer/victim split): +7 —
+  // the head row and the row shape re-pin to the ten columns (Killer, Victim,
+  // Killer zone, Victim zone), both party cells keep their CT/T chip, each zone
+  // cell reads its own stored zone beside its stored point (the dash for an
+  // unknown linkage, the victim's kept when only the killer's is missing), and
+  // a death-shaped row with no recorded killer draws the dash with no chip.
+  'heat-events-preview.dom.mjs': 38,
   // heatmap-layer 49 → 71 (2026-11-15, heatmap drag area-select): +22 in
   // the new section O — the rubber-band gesture's two shapes: the overlay
   // while held (presence + CSS-px geometry) with nothing emitted until the

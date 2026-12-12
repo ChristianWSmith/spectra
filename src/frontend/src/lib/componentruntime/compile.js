@@ -385,7 +385,7 @@ export const BUILTIN_HELPERS = Object.freeze({
     subscribeActiveZones: 'subscribe(map, fn): fn gets the map’s active zone meta now and after each zone-set change; returns the unsubscribe',
     zoneEpoch: 'the count of zone-set changes this process has seen: read it in a $effect so the read re-runs after a zone set changes — a subscription alone misses a change that lands while nothing is held',
     logRowOf: 'one throw-log row: the utility row’s fields, its paired throw and the stored zones of the throw and the detonation (throwfacts.js)',
-    zoneOf: 'the zone stored on an event row’s linkage: the row’s own zone field, or null when it has none (no active zone set, or no stored position) — it never resolves geometry',
+    zoneOf: 'the zone stored on an event row’s linkage: the row’s own zone field, or the linkage named by the second argument (attackerZone / victimZone on a kill-shaped row), or null when it has none (no active zone set, or no stored position) — it never resolves geometry',
     copyText: 'write text to the clipboard (rejects when the platform refuses)',
     parseThrow: 'a grenade_throw row’s detail_json read into the throw contract fields (null when absent)',
     throwChips: 'the chips a parsed throw shows, one per known aspect (strength, stance, jump, movement, direction)',

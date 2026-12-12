@@ -55,7 +55,7 @@ func ZoneLinks(events []models.Event, utils []models.UtilityEvent, zoneList []mo
 		switch e.Kind {
 		case models.EventKill, models.EventDamage:
 			if e.Attacker != "" {
-				x, y, z := attackerLinkPoint(e)
+				x, y, z := AttackerLinkPoint(e)
 				add(models.EventZoneSrcEvent, e.Seq, models.EventZoneRoleAttacker, x, y, z)
 			}
 			if e.Victim != "" {
@@ -101,14 +101,18 @@ func resolveZoneLink(zoneList []models.Zone, x, y, z *float64) (string, int) {
 	return label, idx
 }
 
-// attackerLinkPoint is the point an attacker's linkage resolves against: the
+// AttackerLinkPoint is the point an attacker's linkage resolves against: the
 // attacker's own stored position. A kill with no attacker position falls back
 // to the event's position — the heatmap's documented rule (heatmapEvents: a
 // world kill has no killer entity and a vanished pawn reads {0,0,0}, so the
 // kill point is where it happened), kept here so the linkage names exactly the
 // point the kills heatmap plots. A damage row has no such rule: its attacker
 // position is unknown when the row carries none, never the victim's point.
-func attackerLinkPoint(e models.Event) (x, y, z *float64) {
+//
+// It is exported because a read that shows a kill-shaped row's attacker side
+// (the heat list's killer column) must name the SAME point the linkage was
+// resolved against — never a second spelling of the fallback.
+func AttackerLinkPoint(e models.Event) (x, y, z *float64) {
 	if e.Kind == models.EventKill {
 		if e.AttackerPosX == nil || e.AttackerPosY == nil {
 			return e.PosX, e.PosY, e.PosZ

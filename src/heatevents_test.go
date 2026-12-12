@@ -493,6 +493,33 @@ func TestHeatEventsCarryStoredZones(t *testing.T) {
 	if r := one("damage"); r.Zone != "damage-victim" {
 		t.Errorf("damage zone = %q, want the victim's zone", r.Zone)
 	}
+	// The killer and victim zone columns: a kill-shaped row carries BOTH parties'
+	// stored labels beside the plotted role's own (Zone and the plotted party's
+	// label are the same stored row), and each party's stored point.
+	if r := one("kills"); r.AttackerZone != "kill-attacker" || r.VictimZone != "kill-victim" {
+		t.Errorf("kills zones = (killer %q, victim %q), want (kill-attacker, kill-victim)",
+			r.AttackerZone, r.VictimZone)
+	}
+	if r := one("deaths"); r.AttackerZone != "kill-attacker" || r.VictimZone != "kill-victim" {
+		t.Errorf("deaths zones = (killer %q, victim %q), want (kill-attacker, kill-victim)",
+			r.AttackerZone, r.VictimZone)
+	}
+	// A damage row's attacker has no stored position: no killer zone and no killer
+	// point — the dash, never the victim's borrowed as the killer's.
+	if r := one("damage"); r.AttackerZone != "" || r.AttackerPos != nil {
+		t.Errorf("damage killer side = (zone %q, pos %+v), want empty", r.AttackerZone, r.AttackerPos)
+	}
+	// A grenade row's table reads Zone / ThrowZone / DetZone; it carries no
+	// killer and victim labels (a grenade event names no victim).
+	if r := one("smoke_thrown"); r.AttackerZone != "" || r.VictimZone != "" {
+		t.Errorf("throw row killer/victim zones = (%q, %q), want empty", r.AttackerZone, r.VictimZone)
+	}
+	// Both parties' points: the attacker's own (the point its zone resolved
+	// against) and the event's victim/hit position.
+	if r := one("kills"); pointText(r.AttackerPos) != "100,100,10" || pointText(r.VictimPos) != "50,50,5" {
+		t.Errorf("kills points = (killer %s, victim %s), want (100,100,10 and 50,50,5)",
+			pointText(r.AttackerPos), pointText(r.VictimPos))
+	}
 	// A throw row: its own origin, plus the linked detonation's blast.
 	if r := one("smoke_thrown"); r.Zone != "throw-origin" || r.ThrowZone != "throw-origin" || r.DetZone != "blast" {
 		t.Errorf("throw row zones = (own %q, throw %q, det %q), want (throw-origin, throw-origin, blast)",
@@ -502,5 +529,126 @@ func TestHeatEventsCarryStoredZones(t *testing.T) {
 	if r := one("smoke_det"); r.Zone != "blast" || r.DetZone != "blast" || r.ThrowZone != "throw-origin" {
 		t.Errorf("det row zones = (own %q, throw %q, det %q), want (blast, throw-origin, blast)",
 			r.Zone, r.ThrowZone, r.DetZone)
+	}
+}
+
+// pointText spells a row's stored point for a test comparison ("x,y,z", or
+// "none" for the honest unknown — the party has no stored position).
+func pointText(p *HeatmapPoint) string {
+	if p == nil {
+		return "none"
+	}
+	if p.Z == nil {
+		return fmt.Sprintf("%g,%g,?", p.X, p.Y)
+	}
+	return fmt.Sprintf("%g,%g,%g", p.X, p.Y, *p.Z)
+}
+
+// killerVictimZoneSquares is the zone set for the honest-absence shapes below:
+// one disjoint square per event point, so a row's killer and victim labels
+// name exactly the party whose position the linkage was resolved against.
+func killerVictimZoneSquares() []models.Zone {
+	sq := func(label string, c float64) models.Zone {
+		return models.Zone{Name: label, Label: label, Polygon: [][2]float64{
+			{c - 5, c - 5}, {c + 5, c - 5}, {c + 5, c + 5}, {c - 5, c + 5},
+		}}
+	}
+	return []models.Zone{
+		sq("death-spot", 50),
+		sq("pawn-spot", 100),
+		sq("hit-spot", 150),
+	}
+}
+
+// TestHeatEventsKillShapedRowsCarryBothSides: the killer and victim columns of
+// a kill-shaped row are honest about what the event recorded. A world kill
+// (no attacker at all) has no killer: no killer zone, no killer point, no
+// chip — the dash. A kill whose attacker position was never stored reads the
+// linkage's fallback point (analytics.AttackerLinkPoint: the event's own point
+// — the rule the linkage was written under), so the killer zone and the killer
+// point name that same spot. A damage row's attacker has no stored position,
+// so its killer side stays empty instead of borrowing the victim's. The victim
+// carries its name and round side whatever the killer side does.
+func TestHeatEventsKillShapedRowsCarryBothSides(t *testing.T) {
+	st, err := store.Open(t.TempDir() + "/heatboth.db")
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	id := seedCareerMatch(t, st, "ev-both", []models.Event{
+		// A world kill: no attacker entity, no attacker position.
+		{Tick: 100, Round: 1, Kind: models.EventKill, Victim: "200", Weapon: "World",
+			PosX: pf(50), PosY: pf(50), PosZ: pf(5)},
+		// A kill whose attacker position was never stored: both parties' linkages
+		// resolve against the event's own point.
+		{Tick: 200, Round: 1, Kind: models.EventKill, Attacker: "100", Victim: "200", Weapon: "AK-47",
+			PosX: pf(100), PosY: pf(100), PosZ: pf(10)},
+		// A damage row: the attacker has no stored position.
+		{Tick: 300, Round: 1, Kind: models.EventDamage, Attacker: "100", Victim: "200", Weapon: "AK-47", Dmg: 30,
+			PosX: pf(150), PosY: pf(150), PosZ: pf(5)},
+	})
+	st.SetZoneLinkRefresh(func(mid int64) error {
+		_, err := analytics.EnsureZoneLinks(st, mid)
+		return err
+	})
+	if _, err := st.UpsertExtractedZoneSet("de_test", killerVictimZoneSquares()); err != nil {
+		t.Fatalf("zone set: %v", err)
+	}
+	filter := HeatmapFilter{RoundFrom: -1, RoundTo: -1}
+	huge := HeatmapBBox{MinX: -1e9, MinY: -1e9, MaxX: 1e9, MaxY: 1e9}
+	list := func(kind string) map[int64]HeatmapEventRow {
+		t.Helper()
+		got, err := heatEventList(st, []int64{id}, kind, filter, huge, 100, 0)
+		if err != nil {
+			t.Fatalf("%s: %v", kind, err)
+		}
+		byTick := map[int64]HeatmapEventRow{}
+		for _, r := range got.Rows {
+			byTick[int64(r.Tick)] = r
+		}
+		return byTick
+	}
+	kills := list("kills")
+	world, ok := kills[100]
+	if !ok {
+		t.Fatal("the world kill is missing from the kills list")
+	}
+	if world.Attacker != nil || world.AttackerZone != "" || world.AttackerPos != nil {
+		t.Errorf("world kill killer side = (%+v, zone %q, pos %s), want empty",
+			world.Attacker, world.AttackerZone, pointText(world.AttackerPos))
+	}
+	if world.Victim == nil || world.Victim.SteamID != "200" || world.Victim.Name != "b" || world.Victim.Side != "t" {
+		t.Errorf("world kill victim = %+v, want the recorded player with its round side", world.Victim)
+	}
+	if world.VictimZone != "death-spot" || pointText(world.VictimPos) != "50,50,5" {
+		t.Errorf("world kill victim side = (zone %q, pos %s), want (death-spot, 50,50,5)",
+			world.VictimZone, pointText(world.VictimPos))
+	}
+	fallback, ok := kills[200]
+	if !ok {
+		t.Fatal("the no-attacker-position kill is missing from the kills list")
+	}
+	if fallback.Attacker == nil || fallback.Attacker.SteamID != "100" || fallback.Attacker.Side != "ct" {
+		t.Fatalf("kill attacker = %+v, want the recorded player with its round side", fallback.Attacker)
+	}
+	if fallback.AttackerZone != "pawn-spot" || pointText(fallback.AttackerPos) != "100,100,10" {
+		t.Errorf("kill killer side = (zone %q, pos %s), want the linkage's fallback (pawn-spot, 100,100,10)",
+			fallback.AttackerZone, pointText(fallback.AttackerPos))
+	}
+	if fallback.VictimZone != "pawn-spot" || pointText(fallback.VictimPos) != "100,100,10" {
+		t.Errorf("kill victim side = (zone %q, pos %s), want (pawn-spot, 100,100,10)",
+			fallback.VictimZone, pointText(fallback.VictimPos))
+	}
+	damage, ok := list("damage")[300]
+	if !ok {
+		t.Fatal("the damage row is missing from the damage list")
+	}
+	if damage.AttackerZone != "" || damage.AttackerPos != nil {
+		t.Errorf("damage killer side = (zone %q, pos %s), want empty (never the victim's point)",
+			damage.AttackerZone, pointText(damage.AttackerPos))
+	}
+	if damage.VictimZone != "hit-spot" || pointText(damage.VictimPos) != "150,150,5" {
+		t.Errorf("damage victim side = (zone %q, pos %s), want (hit-spot, 150,150,5)",
+			damage.VictimZone, pointText(damage.VictimPos))
 	}
 }
