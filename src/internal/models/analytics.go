@@ -184,6 +184,12 @@ type KillTag struct {
 	BName    string  `json:"bName"`
 	Distance float64 `json:"distance"`
 	WonBy    string  `json:"wonBy"` // team of the killer ("ct"|"t")
+	// The stored zone of the killer and of the victim (event_zones, read with
+	// the tag — heatevents.go's stored-linkage precedent): "" when the kill
+	// carries no linkage (no active zone set, no stored position), never a
+	// resolved-at-read zone.
+	KillerZone string `json:"killerZone"`
+	VictimZone string `json:"victimZone"`
 }
 
 // UtilityEvent is one utility_events row: a grenade throw paired with its

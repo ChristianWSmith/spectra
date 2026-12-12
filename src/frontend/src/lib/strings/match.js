@@ -98,6 +98,8 @@ export const match = {
   colTime: 'Time',
   colKiller: 'Killer',
   colVictim: 'Victim',
+  colKillerZone: 'Killer zone',
+  colVictimZone: 'Victim zone',
   colFlags: 'Flags',
   colAlive: 'Alive',
   aliveTitle: 'Players still alive on each side at this kill (XvY)',

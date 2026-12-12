@@ -51,7 +51,13 @@
   const tabsProps = $derived({
     tab,
     ontab: selectTab,
-    sub: routeSub,
+    // The sub-tab is scoped to the route's tab the same way the round params
+    // below are: a tab click sets `tab` synchronously while routeSub updates
+    // only when the async hashchange lands, so one flush per click shows the
+    // NEW tab with the OLD tab's sub. Ungated, that stale sub was recorded as
+    // the incoming tab's pick — `rounds` is the one id shared by Rounds and
+    // Economy, so switching between them reset each to the other's sub.
+    sub: routeTab === tab ? routeSub : '',
     // The route's ?round=N names ONE surface — the tab its path carries (the
     // router attaches any query to any route, so the scoping is here): the
     // Rounds tab's round detail, or the Economy tab's gear expansion, never

@@ -139,6 +139,16 @@ const DENYLIST_EXEMPT = {
       kind: 'sql-code',
       why: 'the Rounds tab’s round side-class component query (read-only SQL, scoped to the round)',
     },
+    {
+      text: "LEFT JOIN event_zones az ON az.match_id = e.match_id AND az.src = 'event' AND az.seq = e.seq AND az.role = 'attacker' ",
+      kind: 'sql-code',
+      why: 'the Rounds tab’s round detail component query (read-only SQL): the killer-zone linkage join over the stored event_zones rows',
+    },
+    {
+      text: "LEFT JOIN event_zones vz ON vz.match_id = e.match_id AND vz.src = 'event' AND vz.seq = e.seq AND vz.role = 'victim' ",
+      kind: 'sql-code',
+      why: 'the same round detail query’s victim-zone linkage join',
+    },
   ],
   'internal/store/query_store.go': [
     {

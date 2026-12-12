@@ -26,6 +26,10 @@ export function groupKillTags(killTags) {
         bSteam: e.bSteam,
         bName: e.bName,
         distance: e.distance,
+        // The kill's stored zones are per-KILL: every kind row of the same
+        // kill carries the same pair, so the first appearance rides the group.
+        killerZone: e.killerZone || '',
+        victimZone: e.victimZone || '',
         kinds: [],
       };
       groups.set(key, g);

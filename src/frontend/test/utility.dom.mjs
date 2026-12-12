@@ -390,6 +390,28 @@ check('no shared round strip under the charts', !$('.util-summary .round-strip')
 const dmgLabels = ribbonCells(dmgCard).map((c) => c.textContent.trim());
 check('the damage ribbon has a cell for round 13, labelled by its round', dmgLabels.includes('13'), dmgLabels.join(',') || 'no ribbon');
 check('the two charts remain', !!$('.util-card-damage') && !!$('.util-card-blind'));
+// A click on a chart bar behaves exactly like the ribbon button below it: EChart
+// carries the optional onselect click relay and the bars hand it the round from
+// the chart's own roundNumbers category axis into openRound (source pins — an
+// ECharts hit-test click cannot be simulated in jsdom).
+{
+  const echartSrc = readFileSync('src/lib/components/EChart.svelte', 'utf8');
+  check(
+    'EChart carries the optional onselect click relay (registered on mount, removed on destroy)',
+    /onselect = null/.test(echartSrc) &&
+      /chart\.on\('click', onChartClick\)/.test(echartSrc) &&
+      /chart\.off\('click', onChartClick\)/.test(echartSrc),
+    'no onselect relay in EChart.svelte',
+  );
+  const barsSrc = readFileSync('src/lib/builtins/util/UtilBars.svelte', 'utf8');
+  check(
+    'the utility bars pass a clicked bar to openRound through roundNumbers[dataIndex] (the ribbon’s own path)',
+    /onselect=\{\(p\) =>/.test(barsSrc) &&
+      /roundNumbers\[p\.dataIndex\]/.test(barsSrc) &&
+      /openRound\(r\)/.test(barsSrc),
+    'UtilBars.svelte has no bar-click onselect',
+  );
+}
 
 // --- C7 as revised by W17: the consolidation ----------------------------
 // The throw-log card (filters, count, ONE round selector) now LEADS the

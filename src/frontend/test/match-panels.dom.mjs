@@ -1099,7 +1099,10 @@ const summaryRows = () => [...root.querySelectorAll('tbody tr.player-row')].map(
 const weaponRowsAll = () => [...root.querySelectorAll('tbody tr.weapon-row')];
 check('one team block per side, each headed by its team name (Alpha Squad, then team_Charlie)',
   JSON.stringify(weaponTeamHeads()) === JSON.stringify(['Alpha Squad', 'team_Charlie']), JSON.stringify(weaponTeamHeads()));
-// Each player line is a native disclosure whose summary is the name; collapsed by default, so no weapon rows.
+// Each player line is the canonical expandable row (rowexpand.js): a clickable,
+// focusable row with aria-expanded, ONE player open at a time — clicking the row
+// expands it and collapses the player above; the name's ProfileLink is a control
+// and is ignored by the row handler. Collapsed by default, so no weapon rows.
 // The summary totals the counts over the player's weapons (the per-weapon rows below) and derives HS % and
 // accuracy from those totals.
 // The time columns (CR3-070, the merged Aim table) carry the player's match-scope time totals as the summary.
@@ -1117,11 +1120,12 @@ check('the summary rows mark only the time totals (Charlie, time to damage and t
   [...root.querySelectorAll('tbody tr.player-row td.best')].every((td) => [9, 10, 11].includes([...td.parentElement.children].indexOf(td))) &&
   [...root.querySelectorAll('tbody tr.player-row td.best')].map((td) => text(td.parentElement.children[0])).join('|') === 'Alpha|Charlie|Charlie',
   [...root.querySelectorAll('tbody tr.player-row td.best')].map((td) => text(td.parentElement.children[0])).join('|'));
-const detailsOf = (name) => [...root.querySelectorAll('tbody tr.player-row details')].find((d) => text(d.querySelector('summary')) === name);
-const setOpen = async (name, open) => {
-  const d = detailsOf(name);
-  d.open = open;
-  d.dispatchEvent(new Event('toggle'));
+// The expand toggle is the ROW itself (rowexpand.js): a click on the row — never
+// on its controls — flips it. One player is open at a time, so each expansion is
+// captured as a snapshot before the next player opens.
+const playerRowOf = (name) => [...root.querySelectorAll('tbody tr.player-row')].find((tr) => text(tr.children[0]) === name);
+const openPlayer = async (name) => {
+  playerRowOf(name)?.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, cancelable: true }));
   await settle(4);
 };
 // The player an expanded weapon row belongs to: the nearest summary row above it.
@@ -1130,7 +1134,13 @@ const ownerOf = (tr) => {
   while (p && !p.classList.contains('player-row')) p = p.previousElementSibling;
   return text(p.children[0]);
 };
-await setOpen('Alpha', true);
+const capture = () =>
+  weaponRowsAll().map((tr) => ({
+    owner: ownerOf(tr),
+    cells: [...tr.children].map((td) => ({ t: text(td), best: td.classList.contains('best') })),
+  }));
+const snap = {};
+await openPlayer('Alpha');
 check('expanded: the player shows one row per weapon (AK-47, AWP), the stored values formatted',
   JSON.stringify(weaponRowsAll().map((tr) => [...tr.children].map((td) => text(td)))) === JSON.stringify([
     ['AK-47', '600', '40.0', '5', '2', '40%', '40', '18', '45%', '20%', '300', '900'],
@@ -1139,22 +1149,36 @@ check('expanded: the player shows one row per weapon (AK-47, AWP), the stored va
 check('expanded: the weapons are grouped by type, rifle (AK-47) then sniper (AWP), under a heading each',
   JSON.stringify([...root.querySelectorAll('tr.weapon-type-head th')].map((th) => text(th))) === JSON.stringify(['Rifles', 'Snipers']),
   JSON.stringify([...root.querySelectorAll('tr.weapon-type-head th')].map((th) => text(th))));
-await setOpen('Bravo', true);
-await setOpen('Charlie', true);
-await setOpen('Delta', true);
+snap.Alpha = capture();
+await openPlayer('Bravo');
+check('opening a second player collapses the first (ONE expanded player at a time)',
+  playerRowOf('Alpha').getAttribute('aria-expanded') === 'false' &&
+    playerRowOf('Bravo').getAttribute('aria-expanded') === 'true' &&
+    weaponRowsAll().length > 0 &&
+    weaponRowsAll().every((tr) => ownerOf(tr) === 'Bravo'),
+  JSON.stringify(weaponRowsAll().map(ownerOf)));
+snap.Bravo = capture();
+await openPlayer('Charlie');
+snap.Charlie = capture();
+await openPlayer('Delta');
+snap.Delta = capture();
 check('CR3-072: the blank Desert Eagle row (zeros only) is left out; Delta shows its AWP alone',
-  JSON.stringify(weaponRowsAll().filter((tr) => ownerOf(tr) === 'Delta').map((tr) => text(tr.children[0]))) === JSON.stringify(['AWP']),
-  JSON.stringify(weaponRowsAll().filter((tr) => ownerOf(tr) === 'Delta').map((tr) => text(tr.children[0]))));
+  JSON.stringify(snap.Delta.map((r) => r.cells[0].t)) === JSON.stringify(['AWP']),
+  JSON.stringify(snap.Delta.map((r) => r.cells[0].t)));
 check('a knife that did damage stays (Bravo); one only swung is left out (Delta, above), its swings out of the totals too',
-  JSON.stringify(weaponRowsAll().filter((tr) => ownerOf(tr) === 'Bravo').map((tr) => text(tr.children[0]))) === JSON.stringify(['AK-47', 'Knife']),
-  JSON.stringify(weaponRowsAll().filter((tr) => ownerOf(tr) === 'Bravo').map((tr) => text(tr.children[0]))));
+  JSON.stringify(snap.Bravo.map((r) => r.cells[0].t)) === JSON.stringify(['AK-47', 'Knife']),
+  JSON.stringify(snap.Bravo.map((r) => r.cells[0].t)));
 check('the summary stays in place when expanded: the name leads each player line, the totals stay',
   JSON.stringify(summaryRows()) === JSON.stringify(SUMMARY), JSON.stringify(summaryRows()));
 // The best marks are within each weapon: the highest value among the rows of one weapon, as 'player/weapon'.
+// ONE player is open at a time now (the canonical rowexpand rule), so the per-weapon marks come from the
+// per-player snapshots — walked in team-block order (Alpha, Bravo, Charlie, Delta), the order the live
+// query read them in when every disclosure could be open at once.
 const weaponBestOf = (col) => {
   const idx = WEAPON_COLS.indexOf(col) + 1;
-  return weaponRowsAll().filter((tr) => tr.children[idx].classList.contains('best'))
-    .map((tr) => `${ownerOf(tr)}/${text(tr.children[0])}`).join('|');
+  return Object.entries(snap)
+    .flatMap(([name, rows]) => rows.filter((r) => r.cells[idx].best).map((r) => `${name}/${r.cells[0].t}`))
+    .join('|');
 };
 check('Kills: the highest within each weapon is marked (Alpha, AK-47 and Alpha, AWP)', weaponBestOf('Kills') === 'Alpha/AK-47|Alpha/AWP', weaponBestOf('Kills'));
 check('Headshots: the highest within each weapon (Charlie, AK-47; Alpha, AWP)', weaponBestOf('Headshots') === 'Alpha/AWP|Charlie/AK-47', weaponBestOf('Headshots'));
@@ -1165,7 +1189,11 @@ check('Damage: the highest within each weapon (Alpha, AK-47; Alpha, AWP)', weapo
 // Fifteen count and rate marks (one per weapon per column, two on the AK-47 shots), four time marks within the weapons
 // (the lowest per weapon: AK-47 and AWP on each time column) and the two summary time marks.
 check('the per-weapon head accuracy marks are within each weapon: Alpha (AWP), Charlie (AK-47), in row order', weaponBestOf('Head accuracy %') === 'Alpha/AWP|Charlie/AK-47', weaponBestOf('Head accuracy %'));
-check('the best marks: fifteen count and rate marks, two damage-per-round marks (AK-47 Alpha, AWP Delta), six time and head marks within the weapons (two per time column, two per-weapon head accuracy), three on the summaries (Charlie on both time totals, Alpha on the head accuracy), one on Bravo\'s knife damage and one on its hits: twenty-eight', root.querySelectorAll('tbody td.best').length === 28, String(root.querySelectorAll('tbody td.best').length));
+check('the best marks: fifteen count and rate marks, two damage-per-round marks (AK-47 Alpha, AWP Delta), six time and head marks within the weapons (two per time column, two per-weapon head accuracy), three on the summaries (Charlie on both time totals, Alpha on the head accuracy), one on Bravo\'s knife damage and one on its hits: twenty-eight',
+  root.querySelectorAll('tbody tr.player-row td.best').length +
+    Object.values(snap).reduce((n, rows) => n + rows.reduce((m, r) => m + r.cells.filter((c) => c.best).length, 0), 0) === 28,
+  String(root.querySelectorAll('tbody tr.player-row td.best').length +
+    Object.values(snap).reduce((n, rows) => n + rows.reduce((m, r) => m + r.cells.filter((c) => c.best).length, 0), 0)));
 
 // --- M. the M6 duels: the openings table, the kill and killed-by matrices -------------
 console.log('M. duels (match 7)');
@@ -1362,27 +1390,26 @@ check('the Encounters view shows no approximation notice (owner decision: remove
 root = await mountPanel({ source: AIM_SOURCE, context: MATCH, props: { ...BACK, sub: 'weapons' } });
 check('Weapons sub-tab: the per-weapon table, and no player table', root.querySelector('table.aim-table') === null && root.querySelector('table.aim-weapon-table') !== null);
 aimSub = root.querySelector('table.aim-weapon-table');
-// The per-weapon sub-table (R-WEAP): grouped by team, then player. Each player line is a native disclosure
-// whose value cells are the player's existing match-scope time metrics (Time to damage, Time to kill); its
-// expansion lists that player's weapons with the stored per-weapon values. The lowest value within each
-// weapon is marked.
+// The per-weapon sub-table (R-WEAP): grouped by team, then player. Each player line is the canonical
+// expandable row (rowexpand.js — ONE open at a time) whose value cells are the player's existing
+// match-scope time metrics (Time to damage, Time to kill); its expansion lists that player's weapons
+// with the stored per-weapon values. The lowest value within each weapon is marked.
 const subPlayerRows = () => [...aimSub.querySelectorAll('tbody tr.player-row')].map((tr) => [...tr.children].map((td) => text(td)));
 const subWeaponRows = () => [...aimSub.querySelectorAll('tbody tr.weapon-row')];
-const subDetails = (name) => [...aimSub.querySelectorAll('tbody tr.player-row details')].find((d) => text(d.querySelector('summary')) === name);
-const subSetOpen = async (name, open) => {
-  const d = subDetails(name);
-  d.open = open;
-  d.dispatchEvent(new Event('toggle'));
+// One player open at a time: each expansion is captured (live row elements keep their
+// cells after the collapse removes them from the DOM) before the next player opens.
+const subSnap = [];
+const subOpen = async (name) => {
+  const tr = [...aimSub.querySelectorAll('tbody tr.player-row')].find((r) => text(r.children[0]) === name);
+  tr?.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, cancelable: true }));
   await settle(4);
-};
-const subOwner = (tr) => {
-  let p = tr.previousElementSibling;
-  while (p && !p.classList.contains('player-row')) p = p.previousElementSibling;
-  return text(p.children[0]);
+  subSnap.push({ name, rows: subWeaponRows() });
 };
 const subBest = (col) => {
   const i = headers(aimSub).indexOf(col);
-  return subWeaponRows().filter((tr) => tr.children[i] && tr.children[i].classList.contains('best')).map((tr) => `${subOwner(tr)}/${text(tr.children[0])}`).join('|');
+  return subSnap
+    .flatMap(({ name, rows }) => rows.filter((tr) => tr.children[i] && tr.children[i].classList.contains('best')).map((tr) => `${name}/${text(tr.children[0])}`))
+    .join('|');
 };
 check('the per-weapon sub-table is under the player table, with the two weapon columns after Name',
   aimSub !== null && JSON.stringify(headers(aimSub)) === JSON.stringify(['Name', 'Damage', 'Damage per round', 'Kills', 'Headshots', 'HS %', 'Shots', 'Hits', 'Accuracy %', 'Head accuracy %', 'TTD (ms)', 'TTK (ms)']), JSON.stringify(headers(aimSub)));
@@ -1394,19 +1421,19 @@ check('collapsed: one summary row per weapon player with the player totals and t
 check('the summary row marks the player-level best (Charlie, time to damage and time to kill), the existing aggregate',
   subBest('TTD (ms)') === '' && [...aimSub.querySelectorAll('tbody tr.player-row td.best')].map((td) => text(td.parentElement.children[0])).join('|') === 'Alpha|Charlie|Charlie',
   [...aimSub.querySelectorAll('tbody tr.player-row td.best')].map((td) => text(td.parentElement.children[0])).join('|'));
-await subSetOpen('Alpha', true);
-await subSetOpen('Bravo', true);
-await subSetOpen('Charlie', true);
-await subSetOpen('Delta', true);
+await subOpen('Alpha');
+await subOpen('Bravo');
+await subOpen('Charlie');
+await subOpen('Delta');
 check('expanded: one row per (player, weapon) under each player, with the stored values and dashes',
-  JSON.stringify(subWeaponRows().map((tr) => [...tr.children].map((td) => text(td)))) === JSON.stringify([
+  JSON.stringify(subSnap.flatMap((s) => s.rows).map((tr) => [...tr.children].map((td) => text(td)))) === JSON.stringify([
     ['AK-47', '600', '40.0', '5', '2', '40%', '40', '18', '45%', '20%', '300', '900'],
     ['AWP', '200', '13.5', '2', '2', '100%', '6', '3', '50%', '50%', '500', 'no-data dot'],
     ['AK-47', '300', '20.0', '2', '1', '50%', '30', '9', '30%', '50%', '420', '980'],
     ['Knife', '40', 'no-data dot', 'no-data dot', 'no-data dot', 'no-data dot', '4', '1', 'no-data dot', 'no-data dot', 'no-data dot', 'no-data dot'],
     ['AK-47', '420', '28.0', '4', '3', '75%', '40', '12', '30%', '60%', '250', 'no-data dot'],
     ['AWP', '90', '18.0', '1', '0', 'no-data dot', '5', '1', '20%', 'no-data dot', 'no-data dot', '700'],
-  ]), JSON.stringify(subWeaponRows().map((tr) => [...tr.children].map((td) => text(td)))));
+  ]), JSON.stringify(subSnap.flatMap((s) => s.rows).map((tr) => [...tr.children].map((td) => text(td)))));
 check('the summary rows keep their values once expanded', JSON.stringify(subPlayerRows()) === JSON.stringify(SUMMARY), JSON.stringify(subPlayerRows()));
 check('time to damage by weapon is lower-is-better within each weapon: Alpha (AWP), Charlie (AK-47)', subBest('TTD (ms)') === 'Alpha/AWP|Charlie/AK-47', subBest('TTD (ms)'));
 check('time to kill by weapon is lower-is-better within each weapon: Alpha (AK-47), Delta (AWP)', subBest('TTK (ms)') === 'Alpha/AK-47|Delta/AWP', subBest('TTK (ms)'));

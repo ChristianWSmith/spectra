@@ -1684,14 +1684,16 @@ canvas.heat-canvas {
   background: var(--panel);
 }
 
+/* ONE column: the kill feed first, the bomb timeline below it, each full-width
+   (owner, 2026-12-11 — the two columns read as two lists stacked). */
 .round-detail-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   align-items: start;
 }
 
-/* Each column stacks its sections with one even gap, so the two columns read as two lists. */
+/* Each part stacks its sections with one even gap. */
 .round-detail-col {
   display: flex;
   flex-direction: column;
@@ -1701,12 +1703,6 @@ canvas.heat-canvas {
 
 .round-detail-col h3 {
   margin: 0 0 6px;
-}
-
-@media (max-width: 820px) {
-  .round-detail-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 /* The play column is a fixed width in the rows and in the column heads, and its button sits

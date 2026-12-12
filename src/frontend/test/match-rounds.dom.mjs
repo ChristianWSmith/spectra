@@ -207,9 +207,10 @@ function answer(sql) {
   // The round detail's reads (the expansion): a 64-tick match, no MVP reason, and no kill or bomb rows.
   if (/SELECT tick_rate FROM matches/.test(sql)) return { columns: [], rows: [[64]] };
   if (/SELECT mvp_reason FROM rounds/.test(sql)) return { columns: [], rows: [['']] };
-  // Round 4 carries one kill row, so the expansion's column mapping is pinned.
+  // Round 4 carries one kill row WITH both zone linkages (az.zone, vz.zone — the
+  // trailing two columns), so the expansion's column mapping is pinned.
   // The economy is not read here: the expansion links to the Economy tab instead.
-  if (/e\.round = 4 AND e\.kind = 'kill'/.test(sql)) return { columns: [], rows: [[1, 1200, '76561198000000001', 'Alpha', '76561198000000002', 'Bravo', 'ak47', 1, 0, 0, 0, 0, 0]] };
+  if (/e\.round = 4 AND e\.kind = 'kill'/.test(sql)) return { columns: [], rows: [[1, 1200, '76561198000000001', 'Alpha', '76561198000000002', 'Bravo', 'ak47', 1, 0, 0, 0, 0, 0, 'Top mid', 'Connector']] };
   if (/^SELECT (e\.id|id, tick|side, equip_value|side, class)/.test(sql)) return { columns: [], rows: [] };
   if (/FROM rounds r/.test(sql)) {
     const rows = matchId === 7 ? ROUNDS_7 : matchId === 9 ? ROUNDS_9 : [];
@@ -404,7 +405,7 @@ check('round 4 expansion renders the kill and the HS flag', open4() && rowsOf(ro
 const expRow = rowsOf(root)[4];
 const expCols = [...expRow.querySelectorAll('.round-detail-col')];
 check(
-  'the expanded row carries two detail parts (kills left, bomb right) and no economy table',
+  'the expanded row carries two detail parts (kills first, bomb below) and no economy table',
   open4() && expRow.querySelectorAll('h3').length === 2 &&
     expCols.length === 2 &&
     expCols[0].querySelector('h3')?.textContent.includes('Kills') &&
@@ -412,6 +413,40 @@ check(
     ![...expRow.querySelectorAll('th')].some((th) => /Side|Equip|Money|Class/.test(th.textContent)),
   open4() ? String(expRow.querySelectorAll('h3').length) + ' :: ' + expRow.textContent.slice(0, 160) : 'no expansion',
 );
+// The two detail parts stack in ONE full-width column (kills above bomb): jsdom
+// has no layout, so the rule IS the pin (the style-m3a.css source, one rule only —
+// the old 820px media twin is gone with the two-column layout).
+{
+  const gridRules = readFileSync('public/style-m3a.css', 'utf8').match(/\.round-detail-grid\s*\{[^}]*\}/g) || [];
+  check(
+    'the detail grid stacks kills above bomb in one full-width column (single .round-detail-grid rule, minmax(0, 1fr))',
+    gridRules.length === 1 && /grid-template-columns:\s*minmax\(0,\s*1fr\)/.test(gridRules[0]),
+    JSON.stringify(gridRules),
+  );
+}
+// The kill's killer and victim zones (the event_zones linkages), rendered as PLAIN
+// TEXT cells right after the two names — never chips (the throw-log precedent).
+{
+  const killThs = [...expCols[0].querySelectorAll('thead th')].map((th) => th.textContent.trim());
+  check(
+    'the kill feed carries Killer zone and Victim zone right after the Victim column',
+    killThs.indexOf('Killer zone') === killThs.indexOf('Victim') + 1 &&
+      killThs.indexOf('Victim zone') === killThs.indexOf('Killer zone') + 1,
+    JSON.stringify(killThs),
+  );
+  // Scoped to the kill table's OWN body: a bare `tbody tr` also matches through
+  // the outer round table's tbody ancestor (the expansion row sits in it), which
+  // would hand back the header row first in document order.
+  const killTable = expCols[0].querySelector('table');
+  const killTr = killTable?.querySelector('tbody > tr');
+  const zoneTds = killTr ? [killTr.children[4], killTr.children[5]] : [];
+  check(
+    'the kill row shows both zones as plain text (Top mid / Connector), no chip in either cell',
+    zoneTds.length === 2 && zoneTds.every((td) => !!td && !td.querySelector('.chip')) &&
+      zoneTds[0].textContent.trim() === 'Top mid' && zoneTds[1].textContent.trim() === 'Connector',
+    zoneTds.map((td) => td?.textContent.trim()).join(' | '),
+  );
+}
 // The Economy-tab cross-link in the expansion was removed (owner, 2026-12-07):
 // the expanded row carries no `.round-economy-link` at all.
 check('the expansion carries no cross-link to the Economy tab',

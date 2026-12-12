@@ -75,23 +75,23 @@ test('radarCapPx: the radar top to the limit, less what sits under the radar; ne
   assert.equal(radarCapPx({ limit: 500, top: 480, chromeBelow: 0 }), RADAR_MIN_PX);
 });
 
-test('the hidden-pane residual: the CSS fallback against the correct cap under the realistic geometry', () => {
+test('the hidden-pane residual: the CSS fallback geometry the show no longer paints', () => {
   // While --radar-h is unset (a pane hidden at mount, before the show writes), the
   // radar sizes to the stylesheet fallback: 60vh of the viewport (style-m3a.css,
-  // .heat-canvas-wrap). Under this file's realistic rects (900px viewport, the radar
-  // 300px down with 13px under it) the fallback is SMALLER than the correct cap, so a
-  // first-ever show paints at most one slightly under-sized frame — the too-tall flash
-  // the item-1 finding was about is gone, and A2 (a synchronous write inside the
-  // ResizeObserver callback) was not taken.
+  // .heat-canvas-wrap). The show no longer paints it at all: the hidden→shown
+  // transition writes synchronously in the observer's delivery (pinned below), so
+  // these numbers now document why the OLD frame path was wrong — under this file's
+  // realistic rects (900px viewport, the radar 300px down with 13px under it) the
+  // fallback is SMALLER than the correct cap (one under-sized frame per show), and
+  // one geometry where it is TALLER follows.
   const viewport = 900;
   const fallback = 0.6 * viewport;
   const correct = radarCapPx({ limit: 884, top: 300, chromeBelow: 13 });
   assert.equal(correct, 571);
   assert.ok(fallback < correct, `fallback ${fallback}px < correct ${correct}px`);
   // The one geometry where the fallback IS taller: a very tall header floors the cap
-  // at RADAR_MIN_PX, which 60vh exceeds — one frame too tall there, recorded as the
-  // accepted residual (writing inside the observer callback would trade it for a
-  // loop notice on every show).
+  // at RADAR_MIN_PX, which 60vh exceeds — one frame too tall there under the frame
+  // path, gone with the synchronous transition write.
   assert.ok(fallback > RADAR_MIN_PX, `fallback ${fallback}px > floor ${RADAR_MIN_PX}px`);
 });
 
@@ -143,21 +143,26 @@ test('fitRadar: every box from the card up to the scroll area is observed', () =
   assert.ok(f.observed.includes(f.scroller));
 });
 
-test('fitRadar: a pane measured while hidden writes no cap, and the show writes the real one', () => {
+test('fitRadar: a pane measured while hidden writes no cap, and the show writes the real one SYNCHRONOUSLY', () => {
   const f = fakeLayout({ wrapContentTop: 40, hidden: { display: 'none' } });
   fitRadar(f.node);
   // Hidden: the pane's collapsed rect would measure an 831px cap (the item-1 finding —
   // that write painted one stale too-tall frame when the pane showed), so nothing is
   // written at all and no value rides into the show.
   assert.equal(f.vars['--radar-h'], undefined);
-  // The pane shows: the observer re-measures. The write still waits for the frame —
-  // it is never made inside the observer's callback.
+  // The pane shows: the observer's delivery IS the hidden→shown transition, and it
+  // writes the real cap right there — no frame of the smaller CSS fallback (60vh)
+  // paints first (the match-view undersized-then-fits finding, 2026-12-11).
   f.outer.cs.display = 'block';
   f.state.wrapContentTop = 300;
   f.fire();
-  assert.equal(f.vars['--radar-h'], undefined, 'no write inside the ResizeObserver callback');
+  assert.equal(f.vars['--radar-h'], '571px', 'the transition writes synchronously inside the delivery');
+  // The write changed the card's box, so the observer delivers again: that follow-up
+  // falls back to the frame path and, finding the value unchanged, writes nothing.
+  f.vars['--radar-h'] = 'marker';
+  f.fire();
   f.flush();
-  assert.equal(f.vars['--radar-h'], '571px');
+  assert.equal(f.vars['--radar-h'], 'marker', 'the follow-up delivery writes nothing (no loop)');
 });
 
 test('fitRadar: a cap written while visible is cleared when the pane hides, so the show cannot paint it stale', () => {
@@ -176,7 +181,7 @@ test('fitRadar: a cap written while visible is cleared when the pane hides, so t
   assert.equal(f.vars['--radar-h'], '571px');
 });
 
-test('fitRadar: the write is not made inside the ResizeObserver callback, and an unchanged value is not written again', () => {
+test('fitRadar: a re-measure while visible is not made inside the ResizeObserver callback, and an unchanged value is not written again', () => {
   const f = fakeLayout();
   fitRadar(f.node);
   assert.equal(f.vars['--radar-h'], '571px');

@@ -210,9 +210,9 @@ counts (2K to 5K), Entry %, opening kills, opening deaths, opening plus-minus, t
 One row per round. Each row shows the winner, how the round ended, its duration, the bomb site, the MVP, the
 first kill, the kill count and the score after the round. A round runs from its start to the tick before the next round starts, and the last round runs to the end of the demo. Its duration is measured the same way. The **▶** watches the round in the replay.
 
-Click a row, or press Enter on it, to expand it. The expanded row shows the kill feed and the bomb timeline. Each
-event has its own **▶** to watch it. A dash means the demo does not record that fact, such as a bomb site for a
-round that had none.
+Click a row, or press Enter on it, to expand it. The expanded row shows the kill feed — each kill's killer and
+victim zone — and the bomb timeline. Each event has its own **▶** to watch it. A dash means the demo does not
+record that fact, such as a bomb site for a round that had none.
 
 The **Round events** sub-tab shows the damage each player dealt in each round, one row per round. Click a
 cell to open that round in **Match rounds**.
@@ -259,7 +259,7 @@ A match imported before loadouts were recorded shows no gear. Re-parse records i
 # Utility
 
 - **Summary** counts each kind of grenade thrown, and how well each kind worked: flash success, enemies blinded, blind time per flash, HE damage and the other effect measures. **Waste at death** shows the value of the utility each player still held when they died.
-- **Charts** show the utility damage, blind time and smokes thrown in each round, one bar per team. Each round links to the throws behind it.
+- **Charts** show the utility damage, blind time and smokes thrown in each round, one bar per team. Each round links to the throws behind it — click a bar or a round in the ribbon beneath.
 - **Utility throw log** lists every throw. It has **Kind** and **Thrower** filters and a count of the grenades that match them.
 
 Each round in the throw log is one summary row showing the score, the number of throws and the mix of kinds.
@@ -280,7 +280,7 @@ its damage, its blind time and the players it affected.
 
 # Combat
 
-- **Kill tags** lists every detected kill. The **Kind** dropdown filters by **opening**, **trade**, **traded** and **untraded**. A kill matching any checked kind is listed. The **Round** dropdown filters by round. The list opens with only the opening kills checked. Each row's **▶** follows the killer.
+- **Kill tags** lists every detected kill. The **Kind** dropdown filters by **opening**, **trade**, **traded** and **untraded**. A kill matching any checked kind is listed. The **Round** dropdown filters by round. The list opens with only the opening kills checked. Each row's **▶** follows the killer. Each row also shows the zone the killer was in and the zone the victim was in.
 - **Openings** has one row per player: how often they took an opening duel, won it, died in it, and were traded after dying in it.
 - **Trades** has one row per player: trade opportunities, trade kills, trade success, traded deaths and how often they traded.
 - **Duels** is a matrix. Rows are killers and columns are victims. Each cell is the number of kills for that pair. Row totals are each player's kills, and column totals are each player's deaths.
@@ -338,7 +338,8 @@ time to first shot, crosshair placement, accuracy, head accuracy, spray accuracy
 accuracy, and counter-strafe rate (how often the player stopped moving before taking a shot). The best value in each column is marked.
 
 The **Weapons** sub-tab groups each player's weapons by weapon type, sorted by kills. Each row shows damage,
-kills, headshots, shots, hits, accuracy and the time to damage and time to kill. Grenades are left out.`,
+kills, headshots, shots, hits, accuracy and the time to damage and time to kill. Grenades are left out. Click a
+player's row to open its weapon list.`,
   },
   {
     id: 'replay',
