@@ -645,19 +645,24 @@
       .catch((e) => (error = errText(e)));
   }
 
+  // Fail CLOSED: when the job list cannot be read, jobsPending stays true (the free stays disabled) and
+  // the error is shown. Returns false on a failed read.
   async function refreshJobsPending() {
     try {
       const jobs = await listJobs();
       jobsPending = (jobs || []).some((j) => j.status === 'queued' || j.status === 'running');
-    } catch {
-      jobsPending = false; // no job list → don't block the button on a failed read
+      return true;
+    } catch (e) {
+      jobsPending = true;
+      dataError = 'Could not read the import queue, so Free all copies stays off: ' + errText(e);
+      return false;
     }
   }
 
   async function onFreeAllCopies() {
     dataMsg = '';
     dataError = '';
-    await refreshJobsPending();
+    if (!(await refreshJobsPending())) return;
     if (jobsPending) {
       dataError = 'An import is still running — try again once it finishes.';
       return;
@@ -676,7 +681,8 @@
     dataBusy = true;
     try {
       const freed = await freeAllDemoCopies();
-      dataMsg = `Freed ${fmtBytes(typeof freed === 'number' ? freed : 0)}.`;
+      // The byte figure only when the reply carries one; never "Freed 0 B" for an unknown amount.
+      dataMsg = typeof freed === 'number' ? `Freed ${fmtBytes(freed)}.` : 'Demo copies freed.';
       await refreshDataInfo();
       await refreshJobsPending();
     } catch (e) {
