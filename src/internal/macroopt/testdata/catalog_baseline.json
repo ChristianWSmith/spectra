@@ -189,10 +189,6 @@
       "expr": "{{CAREER_HEAD}}{{RATIO_STORED_FLOOR:match_kills:match_deaths}} AS value"
     },
     {
-      "name": "career_kill_after_death_share",
-      "expr": "{{CAREER_HEAD}}1.0 * (SELECT COUNT(*) FROM (SELECT DISTINCT kt.match_id, kt.tick, kt.a_steam, kt.b_steam FROM kill_tags kt JOIN matches AS m ON m.id = kt.match_id AND {{READY_COND:m}} WHERE kt.kind = 'trade' AND kt.a_steam = :steam_id)) / NULLIF({{SUM_STORED:match_kills}}, 0) AS value {{EXISTS_STORED:match_kills}}"
-    },
-    {
       "name": "career_kills",
       "expr": "{{CAREER_HEAD}}{{SUM_STORED:match_kills}} AS value"
     },
@@ -411,6 +407,10 @@
     {
       "name": "career_trade_involvement_per_round",
       "expr": "{{CAREER_HEAD}}1.0 * ({{SUM_STORED:match_trade_kills}} + {{SUM_STORED:match_traded_deaths}}) / NULLIF({{SUM_STORED:match_rounds}}, 0) AS value {{EXISTS_STORED:match_rounds}}"
+    },
+    {
+      "name": "career_trade_kill_share",
+      "expr": "{{CAREER_HEAD}}1.0 * (SELECT COUNT(*) FROM (SELECT DISTINCT kt.match_id, kt.tick, kt.a_steam, kt.b_steam FROM kill_tags kt JOIN matches AS m ON m.id = kt.match_id AND {{READY_COND:m}} WHERE kt.kind = 'trade' AND kt.a_steam = :steam_id)) / NULLIF({{SUM_STORED:match_kills}}, 0) AS value {{EXISTS_STORED:match_kills}}"
     },
     {
       "name": "career_trade_kills",
