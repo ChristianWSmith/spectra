@@ -81,41 +81,52 @@ func matchedThrows(events []models.Event, cfg Config, grenades []models.GrenadeE
 // FlashPairs is THE flash → blind pairing (utility_flash_blinds): every flash
 // detonation paired with each blind its thrower applied in the same round
 // inside [detonation tick, detonation tick + 5 s]. The thrower is the paired
-// throw's attacker (the detonation's own attacker when unpaired). Victim ''
-// blinds are kept (the read-side filter drops them); DurMs is the extractor's
-// flashDurationMs, nil when absent or unreadable. FlashSeq is the detonation's
-// events.seq here; FlashBlindRows maps it to the stored utility seq.
-//
-// It runs BEFORE Utility, which reads the same pairs for utility_events
-// flash_ms and affected — one implementation for both.
+// throw's attacker (the detonation's own attacker when unpaired). Its FlashSeq
+// is the detonation's events.seq here; FlashBlindRows maps it to the stored
+// utility seq. It runs BEFORE Utility, which reads the same pairs for
+// utility_events flash_ms and affected — one implementation for both.
 func FlashPairs(events []models.Event, cfg Config, blindDetails map[int]string, grenades []models.GrenadeEntity) []models.FlashBlind {
-	durs := flashDurations(blindDetails)
 	matched := matchedThrows(events, cfg, grenades)
-	window := cfg.ticks(utilFlashWindowS)
-	byRound := map[int][]models.Event{}
+	var dets, blinds []models.Event
 	for _, e := range sortedEvents(events) {
-		byRound[e.Round] = append(byRound[e.Round], e)
+		switch {
+		case e.Kind == models.EventGrenade && utilKind(e.Weapon) == "flash":
+			if m, ok := matched[e.Seq]; ok {
+				e.Attacker = m.Attacker
+			}
+			dets = append(dets, e)
+		case e.Kind == models.EventBlind:
+			blinds = append(blinds, e)
+		}
+	}
+	return PairFlashes(dets, blinds, blindDetails, cfg)
+}
+
+// PairFlashes is the pairing rule itself, over already-resolved inputs: dets are
+// flash detonations (Seq, Tick, Round, and Attacker = the thrower), blinds are
+// blind events (Seq, Tick, Round, Attacker, Victim). Each (detonation, blind) of
+// the same round and thrower with the blind inside [detonation tick, detonation
+// tick + 5 s] (inclusive) is one row. Victim ” blinds are kept (the read-side
+// filter drops them); DurMs is nil when the blind's flashDurationMs is absent.
+// FlashPairs and the stored-fixture helpers both call it.
+func PairFlashes(dets, blinds []models.Event, blindDetails map[int]string, cfg Config) []models.FlashBlind {
+	durs := flashDurations(blindDetails)
+	window := cfg.ticks(utilFlashWindowS)
+	blindsByRound := map[int][]models.Event{}
+	for _, b := range blinds {
+		blindsByRound[b.Round] = append(blindsByRound[b.Round], b)
 	}
 	var out []models.FlashBlind
-	for _, roundEvents := range byRound {
-		for _, det := range roundEvents {
-			if det.Kind != models.EventGrenade || utilKind(det.Weapon) != "flash" {
+	for _, det := range dets {
+		end := det.Tick + window
+		for _, b := range blindsByRound[det.Round] {
+			if b.Attacker != det.Attacker || b.Tick < det.Tick || b.Tick > end {
 				continue
 			}
-			thrower := det.Attacker
-			if m, ok := matched[det.Seq]; ok {
-				thrower = m.Attacker
-			}
-			end := det.Tick + window
-			for _, b := range roundEvents {
-				if b.Kind != models.EventBlind || b.Attacker != thrower || b.Tick < det.Tick || b.Tick > end {
-					continue
-				}
-				out = append(out, models.FlashBlind{
-					FlashSeq: det.Seq, BlindSeq: b.Seq, Round: det.Round, Thrower: thrower, Victim: b.Victim,
-					BlindTick: b.Tick, FlashTick: det.Tick, FlashEndTick: end, DurMs: durs[b.Seq],
-				})
-			}
+			out = append(out, models.FlashBlind{
+				FlashSeq: det.Seq, BlindSeq: b.Seq, Round: det.Round, Thrower: det.Attacker, Victim: b.Victim,
+				BlindTick: b.Tick, FlashTick: det.Tick, FlashEndTick: end, DurMs: durs[b.Seq],
+			})
 		}
 	}
 	sort.SliceStable(out, func(i, j int) bool {
