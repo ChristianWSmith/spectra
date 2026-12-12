@@ -90,7 +90,7 @@ var Derivations = []Derivation{
 	{Name: "TradeOpps", Version: 1, Tables: []string{"match_trade_opps", "match_trade_forced_opps", "trade_kill_tags"},
 		Inputs: []string{InTradeWindow, InTradeDistance, InTickRate}, Thresholds: []string{"UTIL_DEFAULT_TICK_RATE"},
 		Upstream: []string{"KillTags"},
-		Entry: []string{"tradeOppCounts"}},
+		Entry:    []string{"tradeOppCounts"}},
 	{Name: "Classify", Version: 1, Tables: []string{"round_classifications", "round_side_classes"},
 		Inputs: []string{InBuy}, Entry: []string{"Classify"}},
 	// FlashPairs is the in-memory flash → blind pairing (no table of its own):
@@ -98,7 +98,7 @@ var Derivations = []Derivation{
 	// FlashPairs and Utility share matchedThrows, which consumes GrenadeLinks.
 	{Name: "FlashPairs", Version: 1, Inputs: []string{InTickRate},
 		Thresholds: []string{"UTIL_FLASH_WINDOW_S", "UTIL_PAIR_WINDOW_S", "UTIL_DEFAULT_TICK_RATE"},
-		Upstream: []string{"GrenadeLinks"}, Entry: []string{"FlashPairs"}},
+		Upstream:   []string{"GrenadeLinks"}, Entry: []string{"FlashPairs"}},
 	{Name: "Utility", Version: 1, Tables: []string{"utility_events"},
 		Inputs:     []string{InTickRate},
 		Thresholds: []string{"UTIL_BURN_WINDOW_S", "UTIL_HE_WINDOW_S", "UTIL_PAIR_WINDOW_S", "UTIL_DEFAULT_TICK_RATE"},
