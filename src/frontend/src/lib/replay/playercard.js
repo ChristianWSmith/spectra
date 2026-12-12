@@ -441,12 +441,26 @@ export const STATS_TITLE =
   'at the playhead: counted rounds started so far; enemy damage only ' +
   '(ADR = Σenemy damage ÷ counted rounds started)';
 
+// statsPending — true while the live fold has no stored kill credit to read
+// (the match is not analyzed: livestats.js sets `pending` on every row). The
+// K/D/A numbers are then PENDING — the card shows the pending dot, never 0.
+export function statsPending(stats) {
+  return !!(stats && stats.pending);
+}
+
+// adrText renders the ADR column: one decimal, "—" while unknown.
+export function adrText(stats) {
+  return stats && Number.isFinite(stats.adr) ? stats.adr.toFixed(1) : '—';
+}
+
 // statsText renders the compact live stats row: "K/D/A 12/5/3 · ADR 87.4".
 // A missing row (no fold yet) renders honest placeholders, and an ADR
 // with no counted round started is "—" — never a 0 presented as a fact.
+// A pending row reads "K/D/A pending" (the card draws the pending dot in
+// place of the numbers; this string is the plain-text form of that state).
 export function statsText(stats) {
   if (!stats) return 'K/D/A — · ADR —';
+  if (statsPending(stats)) return `K/D/A pending · ADR ${adrText(stats)}`;
   const n = (v) => (Number.isInteger(v) && v >= 0 ? String(v) : '—');
-  const adr = Number.isFinite(stats.adr) ? stats.adr.toFixed(1) : '—';
-  return `K/D/A ${n(stats.k)}/${n(stats.d)}/${n(stats.a)} · ADR ${adr}`;
+  return `K/D/A ${n(stats.k)}/${n(stats.d)}/${n(stats.a)} · ADR ${adrText(stats)}`;
 }

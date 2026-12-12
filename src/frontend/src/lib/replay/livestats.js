@@ -19,26 +19,23 @@
 //     folds rounds CountedRounds returned). Every stored round is
 //     counted since the knife/warmup discard; the gate is the legacy
 //     guard over a pre-reprocess match's negative rows,
-//   - kills: enemy-only — side of killer vs victim resolved AT THE EVENT
-//     TICK by the injected sideAt callback; an unknown side never matches
-//     (Go's sameSide: a != "" && a == b), so an unknown side is
-//     PERMISSIVE and the kill counts,
-//   - no self-kill kill credit: attacker ≠ victim is UNCONDITIONAL
-//     (PlayerRounds' kill-credit line, ruling 2026-11-17 — the side gate
-//     alone would credit a victim their own kill in a round whose sides
-//     are unknown),
-//   - a disconnect-time World self-kill (killer == victim, weapon World,
-//     a player_disconnect for that identity on the SAME tick) is a REAL
-//     DEATH for the leaver (owner ruling 2026-11-28): it ticks the
-//     leaver's deaths, never a suicide, and gives no kill credit. It is
-//     folded like any other kill row (so an assister on it is credited
-//     as PlayerRounds credits it). The render surfaces (feed list, kill
-//     ticker, death marker) still suppress the row under the frontend
-//     predicate lib/replay/selfkill.js isDisconnectSelfKill,
-//   - assists: assister set, ≠ victim, cross-team, !assistedFlash, and
-//     NOT on the leaver's disconnect self-kill (owner ruling 2026-11-28:
-//     a disconnect-caused death gives no assist credit to anyone),
-//   - deaths: every death of the player (no side gate),
+//   - kills, deaths, assists: read from the STORED kill credit flags on
+//     each kill row (EventRow countsAsKill / countsAsDeath / assistKind,
+//     joined from the kill_credit table). analytics/killcredit.go KillCredit
+//     is THE rule — enemy-only kills, the unknown-side-permissive gate,
+//     attacker ≠ victim, team kills, the disconnect-time World self-kill
+//     (a real death for the leaver, owner ruling 2026-11-28: a death, no
+//     kill credit, no assist credit for anyone) and flash assists are all
+//     decided there. This fold never re-derives them and never looks up a
+//     side for them:
+//       kill    countsAsKill          → killer +1 K
+//       death   countsAsDeath         → victim +1 D (every death, no side gate)
+//       assist  assistKind 'plain'    → assister +1 A ('flash' is not credited)
+//   - PENDING: a live kill row with null flags has no stored credit to
+//     read (the match is not analyzed yet). If ANY such row is loaded, every
+//     row reports pending: k/d/a are null (rendered as a pending read,
+//     never 0) until kill_credit exists. Post-match kills carry no credit
+//     row by design and do not make a match pending.
 //   - damage: enemy damage ONLY — same-side damage (friendly fire) is
 //     skipped, gated with the same parity rule as the backend stamp
 //     (extract's sameSide, applied in SQL through the round_player_sides join): both sides
@@ -51,15 +48,14 @@
 //
 // ONE RULE, NO DRIFT (owner ruling 2026-11-17; the analytics enemy
 // folds landed in the 2026-11-18 rule version bump — store.DefaultConfig.RuleVersion):
-// this playhead fold and the stored numbers state the identical
-// enemy-only rule. internal/analytics rounds.go PlayerRounds folds the
-// same rows with the same gates (enemy-only kills and damage, unknown
-// side permissive, a disconnect-time World self-kill is a death) and
-// internal/analytics utility.go Utility sums utility damage under that
-// same side gate, so the stored PlayerRound DMG/UtilDmg agree with the
-// ADR this fold renders. The disconnect-self-kill render criterion lives
-// in lib/replay/selfkill.js isDisconnectSelfKill (feed list, kill
-// ticker, death marker); the stats fold does not use it.
+// this playhead fold and the stored numbers state the identical rule:
+// kill / death / assist credit is the stored kill_credit fact the rows
+// carry (analytics/killcredit.go — read here, never re-derived), and the
+// damage gate mirrors internal/analytics rounds.go PlayerRounds and
+// internal/analytics utility.go, so the stored PlayerRound DMG/UtilDmg
+// agree with the ADR this fold renders. The disconnect-self-kill render
+// criterion lives in lib/replay/selfkill.js isDisconnectSelfKill (feed
+// list, kill ticker, death marker) and does not feed the stats fold.
 //
 // Pure (no DOM, no services, no globals): node-tested by
 // src/lib/livestats.test.js. sideAt is injected so the module stays a
@@ -72,7 +68,6 @@
 //     that only folds the rows the playhead advanced past (the view's
 //     per-tick path — see the cursor section at the bottom).
 import { isCounted, roundsByNumber } from '../rounds.js';
-import { disconnectSet, isDisconnectSelfKill } from './selfkill.js';
 
 // sameSide — the JS twin of internal/analytics/rounds.go sameSide: an
 // unknown side ("") never matches anything, which is exactly what makes
@@ -88,32 +83,23 @@ function sameSide(a, b) {
 // ({kills, deaths, assists, dmg} — plain counters, keyed by steam id).
 //   et       the row's tick, already validated finite and ≤ playhead
 //   byNumber round number → round row (counted-round gate, module header)
-//   sideAt   injected side lookup (see liveStats)
-//   dc       disconnectSet of the match's player_disconnect rows (selfkill.js)
-function foldEvent(e, et, byNumber, sideAt, acc, dc) {
+//   sideAt   injected side lookup (damage only — kill credit is stored)
+function foldEvent(e, et, byNumber, sideAt, acc) {
   // Counted rounds only — see the module header.
   if (!isCounted(byNumber.get(Number(e.round)))) return;
   const { kills, deaths, assists, dmg } = acc;
   if (e.kind === 'kill') {
-    const atk = String(e.attacker || '');
+    // The stored credit flags (EventRow, from kill_credit). A null flag set
+    // is an unanalyzed kill: it has no credit to read, so it folds nothing
+    // (the match is pending — see liveStats; never a guessed credit).
+    if (e.countsAsKill == null) return;
     const vic = String(e.victim || '');
     const asr = String(e.assister || '');
-    // A disconnect-time World self-kill falls through like any other kill
-    // row: attacker === victim gives no kill credit, and the victim's
-    // death counts (owner ruling 2026-11-28 — a real death, never a
-    // suicide). See the module header.
-    const vt = vic ? side(vic, et, sideAt) : '';
-    // attacker ≠ victim is UNCONDITIONAL (PlayerRounds' kill-credit
-    // line): without it a self-kill in a round whose sides are unknown
-    // credits the victim's own kill.
-    if (atk && atk !== vic && !sameSide(side(atk, et, sideAt), vt)) bump(kills, atk);
-    // A leaver's disconnect self-kill gives no assist credit (owner ruling
-    // 2026-11-28) — the same FAKE_KILL row the stored assist metrics exclude.
-    const leaverSelfKill = isDisconnectSelfKill(e, dc);
-    if (asr && asr !== vic && !sameSide(vt, side(asr, et, sideAt)) && !e.assistedFlash && !leaverSelfKill) {
-      bump(assists, asr);
-    }
-    if (vic) bump(deaths, vic);
+    if (e.countsAsKill) bump(kills, String(e.attacker || ''));
+    if (e.countsAsDeath) bump(deaths, vic);
+    // Only a plain assist is credited (flash assists are not — the stored
+    // assist_kind carries the distinction).
+    if (e.assistKind === 'plain' && asr) bump(assists, asr);
   } else if (e.kind === 'damage') {
     const atk = String(e.attacker || '');
     if (!atk) return;
@@ -170,16 +156,27 @@ function scanRounds(rounds, playhead) {
   return { byNumber: roundsByNumber(rounds), started: startedCount(rounds, playhead) };
 }
 
+// killCreditPending — true when a loaded live kill has no stored credit
+// (its kill_credit flags are null): the match is not analyzed, so no K/D/A
+// can be read. Post-match kills never carry a kill_credit row by design
+// (analytics loadLiveEvents drops the tail), so they are not a signal.
+function killCreditPending(events) {
+  for (const e of events || []) {
+    if (e && e.kind === 'kill' && !e.postMatch && e.countsAsKill == null) return true;
+  }
+  return false;
+}
+
 // emit — the output shape: rows seeded for every steamId (plus whoever
 // the counters touched), the counters copied in, ADR over the counted
 // rounds started so far (null while none started). This tail is shared
 // verbatim, so both entry points return the SAME structure.
-function emit(acc, started, steamIds) {
+function emit(acc, started, steamIds, pending) {
   const out = new Map();
   const rowFor = (id) => {
     let row = out.get(id);
     if (!row) {
-      row = { k: 0, d: 0, a: 0, adr: null };
+      row = { k: 0, d: 0, a: 0, adr: null, pending };
       out.set(id, row);
     }
     return row;
@@ -193,6 +190,15 @@ function emit(acc, started, steamIds) {
   for (const [id, n] of acc.kills) out.get(id).k = n;
   for (const [id, n] of acc.deaths) out.get(id).d = n;
   for (const [id, n] of acc.assists) out.get(id).a = n;
+  // Pending (the match has unflagged live kills): the K/D/A counters are
+  // not known yet — null, never the 0 the empty counters would show.
+  if (pending) {
+    for (const row of out.values()) {
+      row.k = null;
+      row.d = null;
+      row.a = null;
+    }
+  }
   // ADR per player: their ENEMY damage (same-side hits excluded by the
   // damage gate above — owner ruling 2026-11-17) over the counted rounds
   // started so far. With 0 started rounds every adr stays null — the
@@ -216,9 +222,11 @@ function emit(acc, started, steamIds) {
 //            row even with no events (a player with 0 kills is a fact,
 //            not an absence)
 //
-// Returns Map<steamId, {k, d, a, adr}>; adr is null while no counted
-// round has started yet. Rows are seeded for every steamId, plus any
-// steam id only present in the events.
+// Returns Map<steamId, {k, d, a, adr, pending}>; adr is null while no
+// counted round has started yet. pending is true for every row while a
+// loaded live kill has no stored credit (match not analyzed): k/d/a are
+// then null, never 0. Rows are seeded for every steamId, plus any steam
+// id only present in the events.
 export function liveStats(events, opts = {}) {
   const rounds = Array.isArray(opts.rounds) ? opts.rounds : [];
   const sideAt = typeof opts.sideAt === 'function' ? opts.sideAt : null;
@@ -228,7 +236,7 @@ export function liveStats(events, opts = {}) {
 
   const { byNumber, started } = scanRounds(rounds, playhead);
   const acc = newAcc();
-  const dc = disconnectSet(events);
+  const pending = killCreditPending(events);
 
   for (const e of events || []) {
     if (!e) continue;
@@ -236,10 +244,10 @@ export function liveStats(events, opts = {}) {
     // A row without a usable tick cannot be placed at the playhead —
     // dropped, never guessed into the fold.
     if (!Number.isFinite(et) || et > playhead) continue;
-    foldEvent(e, et, byNumber, sideAt, acc, dc);
+    foldEvent(e, et, byNumber, sideAt, acc);
   }
 
-  return emit(acc, started, steamIds);
+  return emit(acc, started, steamIds, pending);
 }
 
 // --- Incremental fold (the playhead cursor) ---------------------------------
@@ -285,7 +293,7 @@ export function createLiveStatsCursor() {
     next: 0, // index of the first row NOT yet folded
     tick: Number.NEGATIVE_INFINITY, // the playhead the counters reflect
     byNumber: new Map(),
-    dc: new Map(), // disconnectSet of the rows (the leaver self-kill test)
+    pending: false, // some loaded live kill has no stored credit (killCreditPending)
     started: 0, // counted rounds started at/before `tick`
     acc: newAcc(), // kills / deaths / assists / dmg counters
   };
@@ -317,7 +325,7 @@ function resetCursor(c, events, rounds, sideAt) {
   c.usable = tickSorted(events);
   c.acc = newAcc();
   c.byNumber = roundsByNumber(rounds);
-  c.dc = disconnectSet(events); // the leaver self-kill set (foldEvent)
+  c.pending = killCreditPending(events);
   c.started = 0;
   c.next = 0;
   c.tick = Number.NEGATIVE_INFINITY;
@@ -340,7 +348,7 @@ function advanceCursor(c, playhead) {
         // every later row sits at or after it (the non-finite rows that
         // follow can never fold anyway).
         if (et > playhead) break;
-        foldEvent(e, et, c.byNumber, c.sideAt, c.acc, c.dc);
+        foldEvent(e, et, c.byNumber, c.sideAt, c.acc);
       }
     }
     i++;
@@ -378,5 +386,5 @@ export function liveStatsIncremental(cursor, events, opts = {}) {
   if (playhead < cursor.tick) resetCursor(cursor, events, rounds, sideAt);
   if (playhead !== cursor.tick) advanceCursor(cursor, playhead);
 
-  return emit(cursor.acc, cursor.started, steamIds);
+  return emit(cursor.acc, cursor.started, steamIds, cursor.pending);
 }

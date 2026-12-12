@@ -43,10 +43,11 @@
   //               Replay through replay/playercard.js reloadProgress
   //               (the ONE formula); null = not reloading / unknown →
   //               the ring is not rendered at all (never a guessed arc)
-  //   stats       {k, d, a, adr} from replay/livestats.js at the
+  //   stats       {k, d, a, adr, pending} from replay/livestats.js at the
   //               playhead, or null before the fold runs → the stats row
   //               renders "—", never a fabricated 0 (adr null = no
-  //               counted round started yet → "—")
+  //               counted round started yet → "—"; pending (match not
+  //               analyzed) → the K/D/A numbers show the pending dot)
   //   icons       preloadIcons(...) Map<name, HTMLImageElement|null>
   //   iconURLs    manifest URLs ({name: url}, icons.js iconURL); either
   //               may be null — iconURLs wins, then icons' image src; a
@@ -76,7 +77,9 @@
   // card itself does no work beyond reading props. Every row has a FIXED
   // height in the CSS below — nothing (DEAD chip, a wrapping grenade row,
   // the stats row) may resize the card while it plays.
+  import PendingDot from './PendingDot.svelte';
   import {
+    adrText,
     ammoText,
     armorChip,
     carriesC4,
@@ -87,6 +90,7 @@
     mainOf,
     moneyText,
     STATS_TITLE,
+    statsPending,
     statsText,
     utilityOf,
     weaponName as weaponNameOf,
@@ -139,6 +143,8 @@
   // fact — the same rule carriesC4 applies to a missing inventory).
   const hasKit = $derived(kit === true);
   const statsLine = $derived(statsText(stats));
+  const kdaPending = $derived(statsPending(stats));
+  const adrLabel = $derived(adrText(stats));
 
   // iconSrc resolves a canonical equipment name to an <img> source —
   // manifest URLs first, else the src of a preloaded image; null means
@@ -438,7 +444,7 @@
 
   <!-- Live K/D/A + ADR at the playhead (replay/livestats.js) — a FIXED
        height row, so its values ticking never moves the stack. -->
-  <div class="pc-stats" title={STATS_TITLE}>{statsLine}</div>
+  <div class="pc-stats" title={STATS_TITLE}>{#if kdaPending}K/D/A <PendingDot /> · ADR {adrLabel}{:else}{statsLine}{/if}</div>
 </div>
 
 <style>

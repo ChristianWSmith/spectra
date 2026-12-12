@@ -373,6 +373,18 @@ check(
   q(rootC4, '.pc-stats')?.textContent === 'K/D/A — · ADR —',
   q(rootC4, '.pc-stats')?.textContent,
 );
+// Pending (the match is not analyzed — livestats sets pending on every row):
+// the K/D/A numbers show the pending dot, never 0; the ADR still reads.
+const rootPending = await show({
+  card: { ...c4Card, stats: { k: null, d: null, a: null, adr: 5, pending: true }, onToggleMute: () => {} },
+});
+check(
+  'pending stats: the K/D/A numbers show the pending dot, never 0',
+  !!q(rootPending, '.pc-stats .pending-dot') &&
+    !/\d+\/\d+\/\d+/.test(q(rootPending, '.pc-stats')?.textContent || '') &&
+    /ADR 5\.0/.test(q(rootPending, '.pc-stats')?.textContent || ''),
+  q(rootPending, '.pc-stats')?.textContent,
+);
 const rootC4b = await show({
   card: { ...c4Card, iconURLs: null, icons: null, onToggleMute: () => {} },
 });

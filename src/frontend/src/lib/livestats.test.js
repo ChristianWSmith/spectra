@@ -10,6 +10,11 @@
 // entry points: the pure liveStats and the incremental cursor the view
 // drives per tick (the cursor is pinned to the pure fold's output, row
 // order included).
+// Kill / death / assist credit is READ from the stored kill_credit flags on
+// each kill row (EventRow countsAsKill / teamKill / countsAsDeath /
+// isLeaverSelfKill / assistKind — analytics/killcredit.go decides them).
+// The fixtures below state the stored result for each kill; the fold is
+// pinned to reading it, and to the PENDING state for an unanalyzed match.
 // Run: node --test src/lib/livestats.test.js   (from frontend/)
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -32,7 +37,15 @@ const ROUNDS = [
 const SIDES = { A: 'ct', B: 'ct', C: 'ct', X: 't', Y: 't' };
 const sideAt = (id, tick) => SIDES[String(id)] || '';
 
-const kill = (over = {}) => ({ kind: 'kill', tick: 100, round: 1, ...over });
+// The STORED kill credit a kill row carries (kill_credit, joined onto the
+// event row). CREDIT = an enemy kill with a death; TEAM = a team kill; LEAVER =
+// the disconnect-time World self-kill of a leaver (a death, no credit);
+// WORLD = a genuine world-hazard self-kill (a death, no credit).
+const CREDIT = { countsAsKill: true, teamKill: false, countsAsDeath: true, isLeaverSelfKill: false, assistKind: '' };
+const TEAM = { countsAsKill: false, teamKill: true, countsAsDeath: true, isLeaverSelfKill: false, assistKind: '' };
+const LEAVER = { countsAsKill: false, teamKill: false, countsAsDeath: true, isLeaverSelfKill: true, assistKind: '' };
+const WORLD = { countsAsKill: false, teamKill: false, countsAsDeath: true, isLeaverSelfKill: false, assistKind: '' };
+const kill = (over = {}) => ({ ...CREDIT, kind: 'kill', tick: 100, round: 1, ...CREDIT, ...over });
 const dmg = (over = {}) => ({ kind: 'damage', tick: 100, round: 1, ...over });
 
 const fold = (events, opts = {}) =>
@@ -44,38 +57,43 @@ const fold = (events, opts = {}) =>
     ...opts,
   });
 
-test('enemy kill: killer +1 K, victim +1 D; teamkill is not a K', () => {
+test('enemy kill: killer +1 K, victim +1 D; a stored team kill is not a K', () => {
   const out = fold([
     kill({ attacker: 'A', victim: 'X' }), // enemy → K for A
-    kill({ attacker: 'A', victim: 'B' }), // friendly → no K, still a death for B
+    kill({ attacker: 'A', victim: 'B', ...TEAM }), // friendly → no K, still a death for B
   ]);
   assert.equal(out.get('A').k, 1, 'teamkill must not credit a kill');
   assert.equal(out.get('X').d, 1);
   assert.equal(out.get('B').d, 1, 'every death counts, no side gate');
 });
 
-test('an UNKNOWN side is permissive — the kill counts (Go sameSide)', () => {
+test('the side lookup never decides kill credit — the stored flag does, unknown sides included', () => {
+  // The stored credit is permissive for an unknown side (killcredit.go), so
+  // the fold credits the flagged kill whatever sideAt says.
   const unknownSideAt = () => '';
   const out = fold([kill({ attacker: 'A', victim: 'X' })], { sideAt: unknownSideAt });
   assert.equal(out.get('A').k, 1, 'unknown vs unknown must not block a kill');
   assert.equal(out.get('X').d, 1);
-  // …and the same permissiveness covers a known attacker vs an unknown victim.
   const half = fold([kill({ attacker: 'A', victim: '?' })], {
     sideAt: (id) => (id === 'A' ? 'ct' : ''),
   });
   assert.equal(half.get('A').k, 1);
+  // …and the reverse: sides that look like enemies do not override a stored
+  // team kill (the fold reads the flag, never re-derives it from sides).
+  const looksEnemy = fold([kill({ attacker: 'A', victim: 'X', ...TEAM })], { sideAt });
+  assert.equal(looksEnemy.get('A').k, 0, 'a stored team kill is no K, whatever the sides say');
 });
 
-test('assists: assister set, ≠ victim, cross-team, !assistedFlash', () => {
+test('assists: only a stored PLAIN assist credits the assister (flash / none do not)', () => {
   const out = fold([
-    kill({ attacker: 'A', victim: 'X', assister: 'C' }), // cross-team, plain → assist
-    kill({ attacker: 'A', victim: 'X', assister: 'B' }), // same side as victim? B is ct, X t → assist
-    kill({ attacker: 'A', victim: 'X', assister: 'C', assistedFlash: true }), // flash assist → no
-    kill({ attacker: 'A', victim: 'X', assister: 'X' }), // assister == victim → no
-    kill({ attacker: 'A', victim: 'X', assister: '' }), // no assister → no
+    kill({ attacker: 'A', victim: 'X', assister: 'C', assistKind: 'plain' }), // plain → assist
+    kill({ attacker: 'A', victim: 'X', assister: 'B', assistKind: 'plain' }), // cross-team plain → assist
+    kill({ attacker: 'A', victim: 'X', assister: 'C', assistKind: 'flash' }), // flash assist → no
+    kill({ attacker: 'A', victim: 'X', assister: 'X' }), // assister == victim → stored ''
+    kill({ attacker: 'A', victim: 'X', assister: '' }), // no assister → stored ''
   ]);
-  assert.equal(out.get('C').a, 1, 'flash-assisted assist must not count');
-  assert.equal(out.get('B').a, 1, 'cross-team assister counts');
+  assert.equal(out.get('C').a, 1, 'only the plain assist counts (the flash row does not)');
+  assert.equal(out.get('B').a, 1, 'a stored plain assister counts');
   assert.equal(out.get('X').a, 0, 'a victim cannot assist themselves');
   assert.equal(out.get('A').a, 0);
 });
@@ -84,15 +102,16 @@ test('assists: assister set, ≠ victim, cross-team, !assistedFlash', () => {
 //
 // Owner ruling 2026-11-28: a disconnect-time World self-kill is a REAL
 // DEATH for the leaver — it ticks the leaver's deaths, is never a
-// suicide, and gives no kill credit to anyone. This fold mirrors the
-// stored fold (PlayerRounds) exactly.
+// suicide, and gives no kill or assist credit. The stored flags carry
+// that (LEAVER: countsAsDeath, isLeaverSelfKill, no credit); the fold
+// reads them.
 
 const disconnect = (over = {}) => ({ kind: 'player_disconnect', tick: 200, round: 1, ...over });
 
 test('a disconnect-time World self-kill is a real DEATH for the leaver — no K, no suicide', () => {
   const out = fold([
     disconnect({ attacker: 'X', tick: 200 }),
-    kill({ attacker: 'X', victim: 'X', weapon: 'World', tick: 200, assister: 'C' }),
+    kill({ attacker: 'X', victim: 'X', weapon: 'World', tick: 200, assister: 'C', ...LEAVER }),
   ]);
   assert.equal(out.get('X').d, 1, 'the leaver death ticks the live card (owner ruling 2026-11-28)');
   assert.equal(out.get('X').k, 0, 'a self-kill is never kill credit');
@@ -100,31 +119,24 @@ test('a disconnect-time World self-kill is a real DEATH for the leaver — no K,
 });
 
 test('a genuine world-hazard self-kill (no same-tick disconnect) still counts as a death', () => {
-  // Same shape, but the disconnect is at ANOTHER tick — the criterion is
-  // the (player, tick) SET, not "this player ever disconnected".
+  // Stored as a genuine world death (WORLD: not the leaver's disconnect
+  // self-kill, so no LEAVER flag): a death, never kill credit.
   const out = fold([
     disconnect({ attacker: 'X', tick: 150 }),
-    kill({ attacker: 'X', victim: 'X', weapon: 'World', tick: 200 }),
+    kill({ attacker: 'X', victim: 'X', weapon: 'World', tick: 200, ...WORLD }),
   ]);
   assert.equal(out.get('X').d, 1, 'a real world death is still a death');
   assert.equal(out.get('X').k, 0, 'never kill credit');
   // …and a World self-kill with NO disconnect row at all counts too.
-  const lone = fold([kill({ attacker: 'X', victim: 'X', weapon: 'World', tick: 300 })]);
+  const lone = fold([kill({ attacker: 'X', victim: 'X', weapon: 'World', tick: 300, ...WORLD })]);
   assert.equal(lone.get('X').d, 1);
-  // The disconnect must be for the SAME identity: another player's
-  // disconnect on the same tick excludes nothing.
-  const other = fold([
-    disconnect({ attacker: 'Y', tick: 200 }),
-    kill({ attacker: 'X', victim: 'X', weapon: 'World', tick: 200 }),
-  ]);
-  assert.equal(other.get('X').d, 1, "a different player's disconnect never excludes this death");
+  assert.equal(lone.get('X').k, 0);
 });
 
-test('attacker === victim never earns kill credit (unknown sides included)', () => {
-  // The side gate alone is not enough: an unknown side is permissive, so
-  // a self-kill in a round with no side info would credit the victim's
-  // own kill without the UNCONDITIONAL attacker ≠ victim half.
-  const out = fold([kill({ attacker: 'X', victim: 'X', weapon: 'World', tick: 200 })], {
+test('a self-kill never earns kill credit (the stored flag is false, sides unknown)', () => {
+  // The stored credit is false for every self-kill (attacker ≠ victim is part
+  // of the rule in killcredit.go); with no side info the fold still gives no K.
+  const out = fold([kill({ attacker: 'X', victim: 'X', weapon: 'World', tick: 200, ...WORLD })], {
     sideAt: () => '',
   });
   assert.equal(out.get('X').k, 0, 'a self-kill is never a kill, known or unknown sides');
@@ -209,8 +221,8 @@ test('every steam id gets a row (0 kills is a fact), events add their own', () =
   for (const id of ['A', 'X', 'B', 'Z']) {
     assert.ok(out.get(id), `row for ${id}`);
   }
-  assert.deepEqual(out.get('B'), { k: 0, d: 0, a: 0, adr: 0 });
-  assert.deepEqual(out.get('Z'), { k: 0, d: 0, a: 0, adr: 0 });
+  assert.deepEqual(out.get('B'), { k: 0, d: 0, a: 0, adr: 0, pending: false });
+  assert.deepEqual(out.get('Z'), { k: 0, d: 0, a: 0, adr: 0, pending: false });
   // No steamIds → rows still appear for whoever the events touched.
   const actors = fold([kill({ attacker: 'A', victim: 'X' })], { steamIds: [] });
   assert.equal(actors.get('A').k, 1);
@@ -220,7 +232,7 @@ test('every steam id gets a row (0 kills is a fact), events add their own', () =
 test('defensive inputs never throw', () => {
   assert.deepEqual([...liveStats(null, {})], []);
   assert.deepEqual([...liveStats([], {})], []);
-  const odd = liveStats([null, { kind: 'kill' }, { kind: 'kill', tick: 'x', round: 1 }], {
+  const odd = liveStats([null, { kind: 'kill' }, { ...CREDIT, kind: 'kill', tick: 'x', round: 1 }], {
     rounds: [null, { number: '1' }, { startTick: 'nope', number: 2 }],
     tick: '1500',
     steamIds: null,
@@ -259,20 +271,20 @@ const SWEEP_ROSTER = ['A', 'B', 'C', 'X', 'Y', 'Z'];
 // fold, so they would keep passing while testing nothing of the cursor
 // (the defect this fixture was repaired for: 999 used to precede 990).
 const SWEEP_EVENTS = [
-  { kind: 'kill', tick: -4000, round: -2, attacker: 'A', victim: 'X' }, // knife — dropped
+  { ...CREDIT, kind: 'kill', tick: -4000, round: -2, attacker: 'A', victim: 'X' }, // knife — dropped
   { kind: 'damage', tick: -1500, round: -1, attacker: 'X', victim: 'A', dmg: 40 }, // warmup — dropped
   { kind: 'damage', tick: 10, round: 1, attacker: 'A', victim: 'X', dmg: 30 },
-  { kind: 'kill', tick: 12, round: 1, attacker: 'A', victim: 'X' },
-  { kind: 'kill', tick: 13, round: 1, attacker: 'A', victim: 'B' }, // teamkill — no K
-  { kind: 'kill', tick: 40, round: 1, attacker: 'A', victim: 'X', assister: 'C' },
-  { kind: 'kill', tick: 41, round: 1, attacker: 'A', victim: 'X', assister: 'C', assistedFlash: true },
+  { ...CREDIT, kind: 'kill', tick: 12, round: 1, attacker: 'A', victim: 'X' },
+  { ...CREDIT, kind: 'kill', tick: 13, round: 1, attacker: 'A', victim: 'B', ...TEAM }, // teamkill — no K
+  { ...CREDIT, kind: 'kill', tick: 40, round: 1, attacker: 'A', victim: 'X', assister: 'C', assistKind: 'plain' },
+  { ...CREDIT, kind: 'kill', tick: 41, round: 1, attacker: 'A', victim: 'X', assister: 'C', assistKind: 'flash' },
   { kind: 'damage', tick: 990, round: 1, attacker: 'C', victim: 'X', dmg: 8 },
-  { kind: 'kill', tick: 999, round: 99, attacker: 'A', victim: 'X' }, // round row absent — dropped
+  { ...CREDIT, kind: 'kill', tick: 999, round: 99, attacker: 'A', victim: 'X' }, // round row absent — dropped
   null, // a hole in the rows — never folds, never breaks the walk
   { kind: 'damage', tick: 'x', round: 1, attacker: 'A', dmg: 7 }, // unusable tick — dropped
-  { kind: 'kill', tick: 1005, round: 2, attacker: 'X', victim: 'A' },
+  { ...CREDIT, kind: 'kill', tick: 1005, round: 2, attacker: 'X', victim: 'A' },
   { kind: 'damage', tick: 1500, round: 2, attacker: 'X', victim: 'A', dmg: 12 },
-  { kind: 'kill', tick: 2100, round: 3, attacker: 'B', victim: 'Y' },
+  { ...CREDIT, kind: 'kill', tick: 2100, round: 3, attacker: 'B', victim: 'Y' },
   { kind: 'damage', tick: 2500, round: 3, attacker: 'Z', victim: 'Y', dmg: 66 },
   // Disconnect-artifact rows at the tail (still tick-sorted): a fake
   // disconnect-time World self-kill (must earn NO stat through BOTH
@@ -280,8 +292,8 @@ const SWEEP_EVENTS = [
   // beside a genuine world-hazard self-kill (no same-tick disconnect →
   // still a death for Z).
   { kind: 'player_disconnect', tick: 2600, round: 3, attacker: 'Y' },
-  { kind: 'kill', tick: 2600, round: 3, attacker: 'Y', victim: 'Y', weapon: 'World', assister: 'C' },
-  { kind: 'kill', tick: 2600, round: 3, attacker: 'Z', victim: 'Z', weapon: 'World' },
+  { ...CREDIT, kind: 'kill', tick: 2600, round: 3, attacker: 'Y', victim: 'Y', weapon: 'World', assister: 'C', ...LEAVER },
+  { ...CREDIT, kind: 'kill', tick: 2600, round: 3, attacker: 'Z', victim: 'Z', weapon: 'World', ...WORLD },
 ];
 
 const sweepOpts = (tick, over = {}) => ({
@@ -343,7 +355,7 @@ test('incremental: a REPLACEMENT rows array resets the cursor (identity is the k
   // New identity (what drawNorm does on every refetch) + one more kill
   // the cursor has never seen — the rebuild must fold it, not skip it.
   const rows2 = SWEEP_EVENTS.concat([
-    { kind: 'kill', tick: 3000, round: 3, attacker: 'C', victim: 'Y' },
+    { ...CREDIT, kind: 'kill', tick: 3000, round: 3, attacker: 'C', victim: 'Y' },
   ]);
   for (const tick of [100, 2500, 3100]) {
     sameRows(
@@ -362,9 +374,9 @@ test('incremental: a SAME-identity rows array never resets the cursor (the categ
   // the sweep's equivalence pins still hold, they just never walk).
   // This pin has to OBSERVE the walk, so it brings its own ordered rows.
   const rows = [
-    { kind: 'kill', tick: 10, round: 1, attacker: 'A', victim: 'X' },
+    { ...CREDIT, kind: 'kill', tick: 10, round: 1, attacker: 'A', victim: 'X' },
     { kind: 'damage', tick: 20, round: 1, attacker: 'A', victim: 'X', dmg: 30 },
-    { kind: 'kill', tick: 1500, round: 2, attacker: 'B', victim: 'Y' },
+    { ...CREDIT, kind: 'kill', tick: 1500, round: 2, attacker: 'B', victim: 'Y' },
     { kind: 'damage', tick: 2500, round: 3, attacker: 'Z', victim: 'Y', dmg: 66 },
   ];
   const opts = (tick) => ({ rounds: SWEEP_ROUNDS, tick, sideAt, steamIds: SWEEP_ROSTER });
@@ -455,7 +467,7 @@ test('incremental: defensive inputs behave exactly like the pure fold', () => {
     steamIds: null,
     sideAt: null,
   };
-  const rows = [null, { kind: 'kill' }, { kind: 'kill', tick: 'x', round: 1 }];
+  const rows = [null, { kind: 'kill' }, { ...CREDIT, kind: 'kill', tick: 'x', round: 1 }];
   sameRows(liveStatsIncremental(cursor, rows, oddOpts), liveStats(rows, oddOpts), 'odd rows');
   // A non-finite playhead folds nothing and starts no rounds.
   sameRows(
@@ -471,4 +483,58 @@ test('incremental: defensive inputs behave exactly like the pure fold', () => {
   );
   // A null cursor is the pure fold.
   sameRows(liveStatsIncremental(null, SWEEP_EVENTS, sweepOpts(2500)), liveStats(SWEEP_EVENTS, sweepOpts(2500)), 'null cursor');
+});
+
+// --- Pending: a match with no kill_credit yet ---------------------------------
+//
+// An unanalyzed match's kill rows carry NULL credit flags (EventRow nil).
+// There is no stored credit to read, so the fold must never guess a K/D/A
+// number (and never show 0): every row reports pending with null K/D/A,
+// while the damage-side ADR still folds as before.
+
+const UNANALYZED = { kind: 'kill', tick: 100, round: 1, attacker: 'A', victim: 'X' }; // no flags
+
+test('pending: a loaded live kill with no stored credit → every row pending, K/D/A null (never 0)', () => {
+  const out = fold([
+    UNANALYZED,
+    dmg({ attacker: 'A', victim: 'X', dmg: 30 }),
+  ]);
+  for (const id of ['A', 'B', 'C', 'X', 'Y']) {
+    const row = out.get(id);
+    assert.equal(row.pending, true, `${id} is pending`);
+    assert.equal(row.k, null, `${id} K is pending, not 0`);
+    assert.equal(row.d, null, `${id} D is pending, not 0`);
+    assert.equal(row.a, null, `${id} A is pending, not 0`);
+  }
+  assert.equal(out.get('A').adr, 30 / 2, 'damage (and so ADR) is not pending');
+});
+
+test('pending: ONE unflagged live kill makes the whole match pending, flagged kills included', () => {
+  const out = fold([kill({ attacker: 'A', victim: 'X' }), UNANALYZED]);
+  assert.equal(out.get('A').pending, true);
+  assert.equal(out.get('A').k, null, 'the flagged kill is not shown while the match is pending');
+});
+
+test('pending: a post-match kill with no credit row does NOT make an analyzed match pending', () => {
+  const out = fold([
+    kill({ attacker: 'A', victim: 'X' }),
+    { kind: 'kill', tick: 1200, round: 2, attacker: 'B', victim: 'Y', postMatch: true },
+  ]);
+  assert.equal(out.get('A').pending, false);
+  assert.equal(out.get('A').k, 1);
+  assert.equal(out.get('B').k, 0, 'a post-match kill has no stored credit, so it folds nothing');
+});
+
+test('pending: the cursor carries the pending state exactly like the pure fold', () => {
+  const rows = [
+    { kind: 'damage', tick: 10, round: 1, attacker: 'A', victim: 'X', dmg: 30 },
+    UNANALYZED,
+    kill({ attacker: 'A', victim: 'X', tick: 1200, round: 2 }),
+  ];
+  const cursor = createLiveStatsCursor();
+  for (const tick of [0, 100, 1300, 2000]) {
+    const got = liveStatsIncremental(cursor, rows, sweepOpts(tick));
+    sameRows(got, liveStats(rows, sweepOpts(tick)), `pending @ ${tick}`);
+    assert.equal(got.get('A').pending, true);
+  }
 });

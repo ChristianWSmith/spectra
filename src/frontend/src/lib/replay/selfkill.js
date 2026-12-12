@@ -2,8 +2,8 @@
 //
 // At a disconnect/kick the game fires a World self-kill on that player's
 // exact tick (extract's criterion: same-tick `World` self-kill for the
-// identity that disconnected — agg.disconnectTick / flushWorldSelf, and
-// the frontend stats fold in replay/livestats.js foldEvent). The KILL ROW
+// identity that disconnected — agg.disconnectTick / flushWorldSelf; its
+// stored credit is kill_credit.is_leaver_self_kill). The KILL ROW
 // STAYS IN THE EVENTS (records stay records), but it is not a death that
 // happened — it is a disconnect side effect, so surfaces that RENDER a
 // death line suppress it under this ONE predicate while the disconnect
@@ -18,13 +18,11 @@
 // the death marker. Raw event reads, the events table and CSV/JSON
 // exports keep the record untouched.
 //
-// Twins: one criterion, three named homes, each cross-referencing the
-// others by name (the folds' consolidation landed 2026-11-18) — the
-// stored Go fold (internal/analytics/rounds.go PlayerRounds — no stat
-// for the pair), the playhead stats fold (replay/livestats.js
-// foldEvent — imports THIS predicate AND this module's disconnectSet,
-// it no longer carries its own copy of either) and this module (the
-// render surfaces: feed list, kill ticker, death marker).
+// Homes: the stored credit (analytics/killcredit.go — the
+// is_leaver_self_kill flag the playhead stats fold reads, livestats.js)
+// and this module, which owns the render criterion for the surfaces that
+// draw a death line: feed list (feed.js), kill ticker and death marker
+// (renderer.js). The stats fold no longer uses this predicate.
 
 // disconnectSet — the (player, tick) disconnect SET built from a match's
 // player_disconnect rows (EventRow.attacker carries the leaver's
