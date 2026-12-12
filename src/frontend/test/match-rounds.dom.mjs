@@ -191,6 +191,12 @@ const ROUNDS_9 = [
   }),
 ];
 
+// Match 10 is not analyzed: no kill_credit rows, so the SQL's kill count is NULL for every round (a dash, never 0).
+const ROUNDS_10 = [
+  [1, 'ct', 'Elimination', 30, 'A', '', '', '', '', '', '', null, 100, 150],
+  [2, 't', 'Time', 30, 'B', '', '', '', '', '', '', null, 200, 250],
+];
+
 const FACTS_7 = [
   'Test Server', 64.0, 125742, 181793649, '2026-11-18 21:00:15.014365321 +0000 UTC',
   'demoinfocs/v6', '/demos/de_mirage.dem.zst', 2,
@@ -221,7 +227,7 @@ function answer(sql) {
   if (/e\.round = 4 AND e\.kind = 'kill'/.test(sql)) return { columns: [], rows: [[1, 1200, '76561198000000001', 'Alpha', '76561198000000002', 'Bravo', 'ak47', 1, 0, 0, 0, 0, 0, 'Top mid', 'Connector']] };
   if (/^SELECT (e\.id|id, tick|side, equip_value|side, class)/.test(sql)) return { columns: [], rows: [] };
   if (/FROM rounds r/.test(sql)) {
-    const rows = matchId === 7 ? ROUNDS_7 : matchId === 9 ? ROUNDS_9 : [];
+    const rows = matchId === 7 ? ROUNDS_7 : matchId === 9 ? ROUNDS_9 : matchId === 10 ? ROUNDS_10 : [];
     // The stored winner_team (the last column): one switch after round 12, so the side that won a round
     // before the switch belongs to the other team (the side ct is team t in era 0).
     return { columns: [], rows: rows.map((r) => [...r, storedWinnerTeam(r[0], r[1])]) };
@@ -231,7 +237,7 @@ function answer(sql) {
     return { columns: [], rows: matchId in SWITCHES ? [[SWITCHES[matchId]]] : [] };
   }
   if (/FROM matches WHERE id/.test(sql)) {
-    if (matchId !== 7 && matchId !== 8 && matchId !== 9) return { columns: [], rows: [] };
+    if (matchId !== 7 && matchId !== 8 && matchId !== 9 && matchId !== 10) return { columns: [], rows: [] };
     return { columns: [], rows: [matchId === 8 ? [...FACTS_8] : [...FACTS_7]] };
   }
   if (/FROM player_stats/.test(sql)) {
@@ -506,6 +512,14 @@ check('match 9: the boundary rides round 13 (1-based row 15), not shifted by the
 
 root = await mountPanel({ source: panels.ROUNDS_SOURCE, context: { matchId: 8, steamId: null, round: null }, props: BACK });
 check('a match with no stored rounds shows no rows (match 8)', rowsOf(root).length === 0);
+
+// --- E3. the kill count is missing (a dash) for an unanalyzed match, a stored 0 otherwise ---
+console.log('E3. kills: a dash when the match is not analyzed (match 10), a real 0 when analyzed (match 9)');
+root = await mountPanel({ source: panels.ROUNDS_SOURCE, context: { matchId: 10, steamId: null, round: null }, props: BACK });
+const r10 = tableRows(root);
+check('match 10: each round shows a dash for kills, never 0', r10.length === 2 && r10[0][8] === '—' && r10[1][8] === '—', JSON.stringify(r10.map((r) => r[8])));
+root = await mountPanel({ source: panels.ROUNDS_SOURCE, context: { matchId: 9, steamId: null, round: null }, props: BACK });
+check('match 9 (analyzed): a stored 0 stays 0', tableRows(root)[0][8] === '0', tableRows(root)[0][8]);
 
 // --- I2. the Rounds tab shows only the round table (CR-030): no score chart, no team blocks (match 7) ---
 {
