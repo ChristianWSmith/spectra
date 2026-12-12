@@ -21,6 +21,7 @@
 
 import { sideAtRound, teamKeyAt } from './sideparity.js';
 import { match as matchStrings } from './strings/index.js';
+import { DASH } from './fmt.js';
 
 // pickPlayer chooses the player used to name one side's team: the lowest
 // SteamID on that side (then name). Deterministic by design — callers pass
@@ -64,10 +65,11 @@ export function teamNames({ ctName = '', tName = '', players = [] } = {}) {
 // needs the names and the score as separate coloured spans, so it composes
 // from teamNames and the score itself). Every surface showing a whole score
 // line calls this; never re-spell the shape at a call site. The scores are the
-// match's final ones (scoreCT/scoreT on a match row).
-export function scoreline({ ctName = '', tName = '', scoreCt = 0, scoreT = 0, players = [] } = {}) {
+// match's final ones (scoreCT/scoreT on a match row). A missing score is a dash, never 0 or "null".
+export function scoreline({ ctName = '', tName = '', scoreCt = null, scoreT = null, players = [] } = {}) {
   const { ct, t } = teamNames({ ctName, tName, players });
-  return `${ct} ${scoreCt}–${scoreT} ${t}`;
+  const score = (s) => (s == null ? DASH : s);
+  return `${ct} ${score(scoreCt)}–${score(scoreT)} ${t}`;
 }
 
 // --- Team identity colors ----------------------------------------------------
