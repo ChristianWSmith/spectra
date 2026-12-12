@@ -1369,7 +1369,14 @@ export const EXPECTED = {
   // cannot resurrect the withdrawn enable, and the withdrawal itself is
   // never an error). The retry mechanics moved from audio.js into the
   // shared audioresume.js helper; this pins the disable path through it.
-  'voice-engine.dom.mjs': 8,
+  // voice-engine 8 → 9 (2026-12-12, the voice context prime): +1 the
+  // adoption pin — a LIVE early prime is adopted as-is (setEnabled
+  // resumes IT, no fresh AudioContext is constructed, destroy closes it)
+  // while a CLOSED prime falls back to fresh construction; the mirror of
+  // the sfx engine's audioContext rule, and the fix for the first
+  // pointerdown's frame paying the audio device start (the measured
+  // ~100 ms first-click hitch that read as popover hitching).
+  'voice-engine.dom.mjs': 9,
   // Pinned at their observed executed-check counts (2026-11-21, the
   // kill-tags branch): these drivers were added without an EXPECTED entry.
   // C5f (owner ruling 43, 2026-11-21): the builder edits built-ins in place

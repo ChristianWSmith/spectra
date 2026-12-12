@@ -70,8 +70,10 @@ globalThis.document = dom.window.document;
 // parks it in 'blocked' (pending promise — autoplay policy) or
 // 'broken' (REJECTS — a dead audio device).
 let resumeMode = 'running';
+let ctxConstructions = 0; // adoption pin: a prime must construct NOTHING
 class FakeAudioContext {
   constructor() {
+    ctxConstructions++;
     this.state = 'suspended';
     this.currentTime = 0;
     this.destination = {};
@@ -469,4 +471,49 @@ test('an empty (0-sample) window builds no buffer and starts no source', async (
     FakeAudioContext.prototype.createBuffer = origCreate;
     FakeAudioContext.prototype.createBufferSource = origSource;
   }
+});
+
+test('an early primed context is adopted as-is; a closed prime falls back', async () => {
+  // The load()-entry prime (Replay.svelte) hands its context to the
+  // engine through audioContext — the sfx engine's rule, mirrored: a
+  // LIVE prime is adopted (resumed by setEnabled, no fresh construction,
+  // closed with the engine), a CLOSED one is refused for a fresh one.
+  // The point of the adoption is the first-interaction frame: a context
+  // born outside the opening click's activation window starts the audio
+  // device (a synchronous resume) in the first pointerdown's frame.
+  resumeMode = 'running';
+  const engine = makeEngine();
+  const mk = (audioContext) => {
+    const ve = createVoiceEngine({
+      engine,
+      matchId: 1,
+      fetchPCM: async () => ({ fromTick: 0, sampleRate: 16000, samples: new Int16Array(0) }),
+      onError: () => {},
+      onStateChange: () => {},
+      audioContext,
+    });
+    ve.setPlayers(PLAYERS);
+    return ve;
+  };
+
+  const primed = new FakeAudioContext();
+  const before = ctxConstructions;
+  const ve = mk(primed);
+  await ve.setEnabled(true);
+  assert.equal(ctxConstructions, before, 'a live prime is adopted: no fresh AudioContext');
+  assert.equal(primed.state, 'running', 'the prime itself was resumed');
+  ve.destroy();
+  assert.equal(primed.state, 'closed', 'the adopted prime closes with the engine');
+
+  const closed = new FakeAudioContext();
+  await closed.close();
+  const beforeClosed = ctxConstructions;
+  const ve2 = mk(closed);
+  await ve2.setEnabled(true);
+  assert.equal(
+    ctxConstructions,
+    beforeClosed + 1,
+    'a closed prime falls back to a fresh context',
+  );
+  ve2.destroy();
 });

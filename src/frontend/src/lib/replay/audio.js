@@ -114,7 +114,14 @@ export async function probeAudio() {
 // the GStreamer hint (failEnable). setEnabled(true) never throws and
 // never hangs (resume() is raced against RESUME_MS); destroy() removes
 // any parked listener.
-export function createVoiceEngine({ engine, matchId, fetchPCM, onError, onStateChange }) {
+// An EARLY context primed by the Replay (load() entry — created within
+// the opening click's user activation window) is adopted as-is through
+// the audioContext param, exactly like replay/sfx.js: a context born
+// OUTSIDE that window starts the audio device only on the first replay
+// interaction, and that device start is a synchronous resume() inside
+// the pointerdown's frame (the measured first-click hitch). A missing
+// or closed prime falls back to a fresh construction.
+export function createVoiceEngine({ engine, matchId, fetchPCM, onError, onStateChange, audioContext }) {
   const tr = normTickRate(engine.tickRate);
   // The fetch window's width in ticks — the ONE formula, shared with the
   // GetVoiceIndex request through voicewindows.js (the map describes
@@ -454,7 +461,10 @@ export function createVoiceEngine({ engine, matchId, fetchPCM, onError, onStateC
       if (!ctx) {
         try {
           const Ctx = window.AudioContext || window.webkitAudioContext;
-          ctx = new Ctx();
+          // The Replay's early prime (load() entry, inside the opening
+          // click's activation window) adopted as-is — sfx.js's rule
+          // verbatim; a missing/closed prime constructs fresh.
+          ctx = audioContext && audioContext.state !== 'closed' ? audioContext : new Ctx();
         } catch (e) {
           failEnable(errText(e));
           emit();
