@@ -225,3 +225,16 @@ var zoneSetTouchedTables = classTablesWhere(func(c tableClass) bool { return c.Z
 // still resolve against the same effective set — that split is what keeps a
 // definition write from re-linking anything.
 var zoneSetDefinitionTables = classTablesWhere(func(c tableClass) bool { return c.ZoneDefinition })
+
+// AnalysisProducers maps every table that names a producer (the analytics
+// derivations Compute writes it through) to those producer names, sorted. The
+// analytics derivation registry is checked against it.
+func AnalysisProducers() map[string][]string {
+	out := make(map[string][]string)
+	for name, c := range tableClasses {
+		if len(c.Producers) > 0 {
+			out[name] = slices.Clone(c.Producers)
+		}
+	}
+	return out
+}

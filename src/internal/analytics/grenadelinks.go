@@ -13,6 +13,11 @@ import (
 // same utility kind. A throw links at most one detonation (the first that claims it, in tick
 // order). An entity id recurs once its projectile is gone, so the round and the window bound
 // the match. A row with no entity (-1) links to nothing.
+// grenadeLinkTicks is GrenadeLinks' pairing window in ticks: the code window
+// utilPairWindowS converted at the match's tick rate. Compute and the matched
+// throw pairing (matchedThrows) both take it from here.
+func grenadeLinkTicks(cfg Config) int { return cfg.ticks(utilPairWindowS) }
+
 func GrenadeLinks(ents []models.GrenadeEntity, window int) []models.GrenadeLink {
 	var throws, dets []models.GrenadeEntity
 	for _, e := range ents {

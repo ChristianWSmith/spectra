@@ -304,7 +304,7 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	// The throw → detonation link of every grenade (grenade_links), from the projectile entity id
 	// both events carry. The heatmap list's multi-match rows read it.
 	if err := stamp("GrenadeLinks", func(tx *sql.Tx) error {
-		return store.ReplaceGrenadeLinksTx(tx, matchID, GrenadeLinks(grenades, cfg.ticks(utilPairWindowS)))
+		return store.ReplaceGrenadeLinksTx(tx, matchID, GrenadeLinks(grenades, grenadeLinkTicks(cfg)))
 	}); err != nil {
 		return err
 	}
