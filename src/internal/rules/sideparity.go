@@ -24,6 +24,11 @@
 // re-expresses them.
 package rules
 
+// RegulationRounds is the counted-round length of an MR12 regulation (two
+// halves of 12). Index RegulationRounds is the first overtime round: no
+// overtime round is a pistol round, and no side switch lands in OT start.
+const RegulationRounds = 24
+
 // FlipIndexes returns the 0-based indexes into a slice of n COUNTED rounds
 // at which the match's side switches happen, in canonical CS2 cadence order
 // (CS2.md, "MR12 regulation + MR3 overtime"): the first switch lands after

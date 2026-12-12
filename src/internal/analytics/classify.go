@@ -2,6 +2,8 @@ package analytics
 
 import (
 	"fmt"
+
+	"github.com/ChristianWSmith/spectra/internal/rules"
 )
 
 // buyClass classifies one side's buy for one round against that SIDE's
@@ -72,15 +74,68 @@ func buyClass(equip int, players []int, cfg Config, side string, pistol bool) (l
 	return "eco", fmt.Sprintf("equip %d < %s force threshold %d → eco", equip, tag, force)
 }
 
-// Classify derives one stored classification per non-warmup round, plus
+// buyRank is the buy hierarchy's order of one class (pistol < eco < hero <
+// force < full). ok is false for any other value, including the unknown empty class.
+func buyRank(class string) (int, bool) {
+	switch class {
+	case "pistol":
+		return 0, true
+	case "eco":
+		return 1, true
+	case "hero":
+		return 2, true
+	case "force":
+		return 3, true
+	case "full":
+		return 4, true
+	}
+	return 0, false
+}
+
+// buyVerdict is one side's round verdict against the other side's class:
+// "favorite" when its class ranks above the other side's, "underdog" when
+// below, "even" when equal. It is "" (unknown, stored NULL) when either
+// class is unknown — the rule every verdict reader shares.
+func buyVerdict(own, opp string) string {
+	ro, okO := buyRank(own)
+	rp, okP := buyRank(opp)
+	if !okO || !okP {
+		return ""
+	}
+	switch {
+	case ro > rp:
+		return "favorite"
+	case ro < rp:
+		return "underdog"
+	}
+	return "even"
+}
+
+// pistolRound reports whether counted index idx is a pistol round: round 1
+// (index 0) and the first round after the FIRST side switch (flips[0], the
+// second half's pistol, index 12 under MR12). Overtime is never a pistol
+// round, so a flip at or past rules.RegulationRounds does not count. flips
+// is rules.FlipIndexes over the match's counted rounds.
+func pistolRound(idx int, flips []int) bool {
+	if idx == 0 {
+		return true
+	}
+	return len(flips) > 0 && idx == flips[0] && idx < rules.RegulationRounds
+}
+
+// Classify derives one stored classification per counted round, plus
 // the per-side classes (round_side_classes) of the SAME pass — both are
 // analysis-rule outputs written by Compute under the run's config, never
 // re-derived at read time (AGENTS.md "Analysis-rule derived values").
-// Pistol rounds are detected by position in the non-warmup sequence
-// (MR12: index % 12 == 0). Every other round's label is the buy class of
+// Pistol rounds (pistolRound: round 1 and the first round after the first
+// side switch, overtime never) take the label "pistol" and the pistol class
+// on both sides. Every other round's label is the buy class of
 // the LOWER-equip side (ties → CT) — an "eco"/"force" round is defined by
 // the weaker side; both sides' reasoning lands in the explanation, and
-// each side's class is judged against ITS OWN thresholds. freeze carries
+// each side's class is judged against ITS OWN thresholds. Each side row also
+// carries its round verdict (buyVerdict: favorite | underdog | even, "" when
+// either class is unknown). switches is the match's recorded side switch
+// count (rules.FlipIndexes places the pistol switch). freeze carries
 // that round's per-player freeze-end equipment values (by side — the Hero
 // input); an absent round counts zero qualifying players, so a Hero claim
 // needs stored per-player samples and never a guess.
@@ -88,7 +143,7 @@ func buyClass(equip int, players []int, cfg Config, side string, pistol bool) (l
 //
 // The returned side rows are ordered round ASC, then ct before t, for a
 // deterministic insert order.
-func Classify(eco []RoundEconomyView, rounds []RoundInfo, freeze map[int]map[string][]int, cfg Config) ([]Classification, []RoundSideClass) {
+func Classify(eco []RoundEconomyView, rounds []RoundInfo, freeze map[int]map[string][]int, cfg Config, switches int) ([]Classification, []RoundSideClass) {
 	// No usable prices → no thresholds → NO classes stored (never a guessed
 	// threshold): every row stays absent and the Economy view shows its
 	// honest "unknown" chip until prices land and a rule bump re-analyzes
@@ -114,6 +169,7 @@ func Classify(eco []RoundEconomyView, rounds []RoundInfo, freeze map[int]map[str
 	real := CountedRounds(rounds)
 	out := make([]Classification, 0, len(real))
 	sides := make([]RoundSideClass, 0, 2*len(real))
+	flips := rules.FlipIndexes(len(real), switches)
 	for idx, r := range real {
 		ctEquip, tEquip := r.EquipCT, r.EquipT
 		if ctEquip == 0 {
@@ -122,7 +178,7 @@ func Classify(eco []RoundEconomyView, rounds []RoundInfo, freeze map[int]map[str
 		if tEquip == 0 {
 			tEquip = equipT[r.Number]
 		}
-		pistol := idx%pistolEvery == 0
+		pistol := pistolRound(idx, flips)
 
 		ct, ctWhy, t, tWhy := buyClassAllSides(ctEquip, tEquip, freeze[r.Number], cfg, pistol)
 		label := ct
@@ -131,7 +187,7 @@ func Classify(eco []RoundEconomyView, rounds []RoundInfo, freeze map[int]map[str
 		}
 		explanation := fmtExplanation(ctWhy, tWhy, label)
 		if pistol {
-			explanation = fmt.Sprintf("non-warmup round index %d (MR12 half start): %s; CT: %s; T: %s",
+			explanation = fmt.Sprintf("counted round index %d (pistol: round 1 or the first round after the first side switch; overtime never): %s; CT: %s; T: %s",
 				idx, explanation, ctWhy, tWhy)
 		}
 		out = append(out, Classification{
@@ -142,8 +198,8 @@ func Classify(eco []RoundEconomyView, rounds []RoundInfo, freeze map[int]map[str
 			Explanation: explanation,
 		})
 		sides = append(sides,
-			RoundSideClass{Round: r.Number, Side: "ct", Class: ct, Why: ctWhy},
-			RoundSideClass{Round: r.Number, Side: "t", Class: t, Why: tWhy},
+			RoundSideClass{Round: r.Number, Side: "ct", Class: ct, Why: ctWhy, Verdict: buyVerdict(ct, t)},
+			RoundSideClass{Round: r.Number, Side: "t", Class: t, Why: tWhy, Verdict: buyVerdict(t, ct)},
 		)
 	}
 	return out, sides
