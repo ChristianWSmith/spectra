@@ -1502,9 +1502,11 @@ console.log('N. the split tables render fresh numbers beside dashes for behind/p
   mount(profileMod.default, { target: aimTarget, props: { steamId: '76561198000000001', nav: () => {}, query: { tab: 'aim' } } });
   await sleep(140);
   // The Aim split (2026-12-12): each sub-tab shows its cards FIRST, then its table —
-  // Speed's four speed cards above the by-weapon times, Accuracy's six accuracy cards
-  // above the weapons table. The cards are found by their pile class and the tables by
-  // theirs (neither pane draws a heading; the sub-tab is the name).
+  // Speed's three speed cards above the by-weapon times, Accuracy's six accuracy cards
+  // above the weapons table (counter-strafe rate moved into the accuracy set and spray
+  // accuracy left the pile, so six stands). The cards are found by their pile class and
+  // the tables by theirs (each pane's pile also draws its centred heading — the
+  // sub-tab's own string — which identifies neither table).
   const cardsAbove = (pane, tableSel) => {
     const cards = pane?.querySelector('.prof-aim');
     const table = pane?.querySelector(tableSel);
@@ -1512,9 +1514,9 @@ console.log('N. the split tables render fresh numbers beside dashes for behind/p
   };
   const speedPane = aimTarget.querySelector('.prof-subpane[data-sub="speed"]');
   check(
-    'aim Speed: the four speed cards sit above the by-weapon table',
+    'aim Speed: the three speed cards sit above the by-weapon table',
     !!speedPane &&
-      speedPane.querySelectorAll('.prof-aim .stat-cell').length === 4 &&
+      speedPane.querySelectorAll('.prof-aim .stat-cell').length === 3 &&
       cardsAbove(speedPane, 'table.prof-aim-weapons'),
     speedPane
       ? `cards=${speedPane.querySelectorAll('.prof-aim .stat-cell').length} table=${!!speedPane.querySelector('table.prof-aim-weapons')} order=${speedPane.querySelector('.prof-aim') && speedPane.querySelector('table.prof-aim-weapons') ? speedPane.querySelector('.prof-aim').compareDocumentPosition(speedPane.querySelector('table.prof-aim-weapons')) : 'n/a'}`
@@ -1610,8 +1612,9 @@ console.log('N. the split tables render fresh numbers beside dashes for behind/p
     `rows=${maps?.querySelectorAll('tbody tr').length} cell=${mapsCell?.textContent.trim()}`,
   );
 
-  // The Accuracy sub-tab holds the weapons table (it draws no heading: the sub-tab is
-  // the name), located by its table class rather than a panel h2.
+  // The Accuracy sub-tab holds the weapons table. Its pile draws the sub-tab's name
+  // as a centred heading (2026-12-12), so the pane is located by the TABLE's class —
+  // an h2 in the pane names the pile, not the table.
   await clickSub(aimTarget, 'Accuracy');
   const weapons = aimTarget.querySelector('table.prof-weapons');
   const weaponsCell = weapons?.querySelector('tbody tr td');
@@ -1623,6 +1626,8 @@ console.log('N. the split tables render fresh numbers beside dashes for behind/p
     weaponsCell ? `cell=${weaponsCell.textContent.trim()} title=${weaponsCell.querySelector('span[title]')?.getAttribute('title')} dot=${weaponsCell.querySelector('.pending-dot')?.className}` : 'no weapons cell',
   );
   const accuracyPane = aimTarget.querySelector('.prof-subpane[data-sub="weapons"]');
+  // Six stands after the card changes (owner, 2026-12-12): spray accuracy left the
+  // pile and the counter-strafe rate joined it — the same count, different cards.
   check(
     'aim Accuracy: the six accuracy cards sit above the weapons table',
     !!accuracyPane &&

@@ -217,7 +217,6 @@
     extraControls={mapSelect}
   />
   {#if !map}
-    <p class="muted">{S.profiles.zonesMapPick}</p>
     <!-- The radar's frame, reserved while no map is picked (the heatmaps'
          rule): ZonesRadar ITSELF in its reserve state (map '' → no pack
          read, no paint, no list) — the loaded radar's own .zr chain, so the

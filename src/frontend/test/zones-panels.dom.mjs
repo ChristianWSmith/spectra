@@ -500,6 +500,13 @@ console.log("A. the panels mount with the active set's labels and read nothing u
   check('profile-zones waits at its map pick (no list — the reserved frame draws no radar)',
     !rootOf('.prof-zones')?.querySelector('.zr-list') && text(rootOf('.prof-zones')).length > 0,
     text(rootOf('.prof-zones')).slice(0, 120));
+  // The pre-map note is gone from the PROFILE arm only (owner, 2026-12-12): the
+  // reserved radar frame is the affordance while it waits. The string was this
+  // panel's own — neither MapZones ("No map is selected.") nor MatchZones
+  // ("map name unknown — zones unavailable") ever rendered it.
+  check('profile-zones draws no pre-map note while it waits',
+    !/Choose a map to see its zones/.test(text(rootOf('.prof-zones'))),
+    text(rootOf('.prof-zones')).slice(0, 120));
   // …and it RESERVES the radar's frame while it waits (the heatmaps' rule,
   // item: the layout must not jump when the map is picked): the reserve is
   // ZonesRadar's OWN frame in its no-map state — .zr with fitRadar's

@@ -1,10 +1,10 @@
 // cardpiles.test.js — who a card pile's heading belongs to.
 // CardPile's `label` prop is the pile's own centred heading (lib/components
-// CardPile.svelte). It is OPTIONAL: a pile mounted under a tab or sub-tab that
-// already carries its name draws no heading of its own — the nav label is the
-// one spelling — and an absent `label` draws no empty row. A pile with no nav
-// label above it (one panel, one tab) still passes `label=`, so the pile stays
-// a named row of its view.
+// CardPile.svelte). It is OPTIONAL: an absent `label` draws no empty row, and a
+// pile whose tab or sub-tab already names it may draw none of its own — the nav
+// label is then the one spelling. Drawing one there is not a violation either:
+// the owner requires a card pile to carry its heading (2026-12-12), so the aim
+// piles and the openings pile pass the very string their sub-tab spells.
 //
 // This scans every <CardPile …> opening tag in the checkout's Svelte sources
 // and pins BOTH halves: the piles that carry no heading are exactly the ones
@@ -27,10 +27,10 @@ const IGNORE = new Set(['node_modules', 'bindings', 'dist', '.dom-cache']);
 // players keeps its heading: no nav label says "Top players"). Identified by
 // file and hook class, not line number, so an edit above a pile does not
 // churn this list. A new unlabelled pile fails here until it is named or its
-// nav label is shown to carry the name.
+// nav label is shown to carry the name. The aim piles and the openings pile
+// LEFT this list on 2026-12-12, when the owner required every card pile to
+// carry its heading: they pass their sub-tab's own string instead.
 const NAV_NAMED = [
-  'frontend/src/lib/builtins/profile/AimPanel.svelte [prof-aim]',
-  'frontend/src/lib/builtins/profile/OpeningsPanel.svelte [prof-cards]',
   'frontend/src/lib/builtins/profile/RecordsPanel.svelte [prof-records]',
   'frontend/src/lib/builtins/profile/TradesPanel.svelte [prof-trades]',
 ];
@@ -68,7 +68,7 @@ function openingTag(src, from) {
   return src.slice(from);
 }
 
-test('a card pile draws a heading only where no tab or sub-tab already names it', () => {
+test('a card pile that draws no heading is one its tab or sub-tab already names', () => {
   const files = walk(SRC);
   assert.ok(files.length > 30, `walked only ${files.length} Svelte files — the scan is broken`);
   const sites = [];

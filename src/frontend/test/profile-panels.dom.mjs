@@ -638,8 +638,8 @@ console.log('A3. split table (aim) draws at once: the speed cards and the by-wea
 {
   // Every seed read waits on its own controllable promise (as A2): the table draws its labels and headers at once,
   // each value cell is a pending marker, and a release resolves one seed so its cells fill in while the rest wait.
-  // The Speed sub-tab's shape (the aim split): the four speed cards above the by-weapon times — the cards mount
-  // with `stats="speed"`, so only their four metrics are read here.
+  // The Speed sub-tab's shape (the aim split): the three speed cards above the by-weapon times — the cards mount
+  // with `stats="speed"`, so only their three metrics are read here.
   const original = bindings.MetricsService.GetMetricValuesForPlayer;
   const held = [];
   bindings.MetricsService.GetMetricValuesForPlayer = (steam, ids) =>
@@ -648,7 +648,7 @@ console.log('A3. split table (aim) draws at once: the speed cards and the by-wea
   const m = await mountPanels([panels['profile-aim'], panels['profile-aim-byweapon']], ctx(A), { stats: 'speed' });
   const dots = () => m.target.querySelectorAll('.pending-dot').length;
   const idOfMetric = (n) => DEFS.find((d) => d.name === n).id;
-  check('A3 first render: the four speed-card values are pending markers while their reads are in flight', dots() === 4, dots() + ' markers, ' + held.length + ' reads');
+  check('A3 first render: the three speed-card values are pending markers while their reads are in flight', dots() === 3, dots() + ' markers, ' + held.length + ' reads');
   check('A3 first render: the by-weapon table draws its three headers before any weapon row', m.target.querySelectorAll('table.prof-aim-weapons thead th').length === 3 && m.target.querySelectorAll('table.prof-aim-weapons tbody tr').length === 0, String(m.target.querySelectorAll('table.prof-aim-weapons thead th').length));
   check('A3 first render: the page is not held (no busy box)', !m.target.querySelector('.load-busy'), String(m.target.querySelector('.load-busy')?.className));
   check('A3 first render: no dash or chip while the reads are in flight', !m.target.querySelector('.chip.status') && !/—/.test(text(m.target.querySelector('.prof-aim'))));
@@ -809,9 +809,12 @@ console.log('F. aim (P8): the aim_* cards by sub-tab — speed above the by-weap
   check('the aim panel has no approximation notice and no All time text (CR3-110, CR3-161)', !text(m.target).includes("Engagements are approximated") && !/All time/.test(text(m.target)), text(m.target).slice(0, 160));
   check(
     'the Speed cards show as cards: the stored value; a NULL is the yellow no-data dot',
-    JSON.stringify(rows) === JSON.stringify([['Time to damage', '350 ms'], ['Time to kill', ''], ['Time to first shot', '412 ms'], ['Counter-strafing %', '60%']]) && m.target.querySelectorAll('.stat-cell .pending-dot-nodata').length === 1,
+    JSON.stringify(rows) === JSON.stringify([['Time to damage', '350 ms'], ['Time to kill', ''], ['Time to first shot', '412 ms']]) && m.target.querySelectorAll('.stat-cell .pending-dot-nodata').length === 1,
     JSON.stringify(rows),
   );
+  // The pile's own centred heading: the sub-tab's name, spelled by the nav too
+  // (the owner's card-pile heading requirement, 2026-12-12).
+  check('F: the Speed pile carries its centred heading (Speed)', JSON.stringify([...m.target.querySelectorAll('.card-pile-head')].map(text)) === JSON.stringify(['Speed']), JSON.stringify([...m.target.querySelectorAll('.card-pile-head')].map(text)));
   // The by-weapon values: one row per weapon that has a time (awp has none, so no row); the cells carry the unit.
   const byWeapon = [...m.target.querySelectorAll('table.prof-aim-weapons tbody tr')].map((tr) => [...tr.children].map(text));
   check('aim by weapon: one row per weapon with a time (ak47: 310 ms to damage, 420 ms to kill)', JSON.stringify(byWeapon) === JSON.stringify([['ak47', '310 ms', '420 ms']]), JSON.stringify(byWeapon));
@@ -821,15 +824,20 @@ console.log('F. aim (P8): the aim_* cards by sub-tab — speed above the by-weap
   m.cleanup();
 }
 {
-  // The Accuracy sub-tab's own cards (the aim split): the precision and placement set,
-  // the crosshair card's two values on one card, the spray NULL the yellow dot.
+  // The Accuracy sub-tab's own cards (the aim split): the precision and placement set
+  // plus the counter-strafe rate (an accuracy card, owner, 2026-12-12), the crosshair
+  // card's two values on one card. Spray accuracy is no longer shown (the metric
+  // exists; the pile does not carry it), and it held this fixture's only NULL — so
+  // every card here renders its stored value and no yellow dot appears.
   const m = await mountComponent(panels['profile-aim'], ctx(A), { stats: 'accuracy' });
   const rows = cardsOf(m.target);
   check(
-    'the Accuracy cards show as cards: the stored value; a NULL is the yellow no-data dot',
-    JSON.stringify(rows) === JSON.stringify([['Crosshair placement', '3.5°σ 1.8°'], ['Accuracy', '25%'], ['Head accuracy', '40%'], ['Spray accuracy', ''], ['Spotted accuracy', '20%'], ['Spotted head accuracy', '10%']]) && m.target.querySelectorAll('.stat-cell .pending-dot-nodata').length === 1,
+    'the Accuracy cards show as cards: crosshair placement, accuracy, head accuracy, spotted accuracy, spotted head accuracy, counter-strafing',
+    JSON.stringify(rows) === JSON.stringify([['Crosshair placement', '3.5°σ 1.8°'], ['Accuracy', '25%'], ['Head accuracy', '40%'], ['Spotted accuracy', '20%'], ['Spotted head accuracy', '10%'], ['Counter-strafing %', '60%']]) &&
+      m.target.querySelectorAll('.stat-cell .pending-dot-nodata').length === 0,
     JSON.stringify(rows),
   );
+  check('F: the Accuracy pile carries its centred heading (Accuracy)', JSON.stringify([...m.target.querySelectorAll('.card-pile-head')].map(text)) === JSON.stringify(['Accuracy']), JSON.stringify([...m.target.querySelectorAll('.card-pile-head')].map(text)));
   m.cleanup();
 }
 
@@ -1000,10 +1008,11 @@ console.log('K. openings (P4) and clutches (P5): headline values, per-match rate
   const m = await mountPanels([panels['profile-openings'], panels['profile-openings-bymatch']], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
   const heads = [...m.target.querySelectorAll('h2')].map(text);
-  // The headline pile draws no heading of its own: the Combat tab's Openings
-  // sub-tab carries that name (one spelling). The by-match table keeps the
-  // heading it needs — "Openings by match" is not the sub-tab's label.
-  check('openings: the headline pile draws no heading of its own; the table keeps its own', JSON.stringify(heads) === JSON.stringify(['Openings by match']), JSON.stringify(heads));
+  // The headline pile carries its own centred heading (the owner's card-pile
+  // heading requirement, 2026-12-12): "Openings", the content's name — the same
+  // string the Combat tab's Openings sub-tab spells. The by-match table keeps
+  // the heading it needs — "Openings by match" is not the sub-tab's label.
+  check('openings: the headline pile carries its heading (Openings); the table keeps its own', JSON.stringify(heads) === JSON.stringify(['Openings', 'Openings by match']), JSON.stringify(heads));
   const perMatch = m.target.querySelector('table');
   const headRows = [...m.target.querySelectorAll('.prof-cards .stat-cell')].map((c) => [text(c.querySelector('.field-label')), text(c.querySelector('.stat-value'))]);
   check(

@@ -890,6 +890,11 @@ export const EXPECTED = {
   // weapons table). The Overall sub-tab's removal re-pointed pins in place
   // (the sub-tab label list, the M2 pre-mount set 13 → 12 panels), same count.
   // Measured by a plain run (ALL PASS, 140 ok lines).
+  // profiles 140 → 140 (2026-12-12, the aim card moves): section N's Speed
+  // pin re-derived in place at three cards (the counter-strafe rate moved to
+  // the Accuracy pile and spray accuracy left it, so Accuracy's six stands)
+  // and its comment re-pointed at the piles' new centred headings — same count,
+  // measured by a plain run (ALL PASS, 140 ok lines).
   'profiles.dom.mjs': 140,
   // progress-presentation 19 → 17 (2026-11-30, CR-101 — the Details tab
   // is removed): its two Explorer checks (the loading lines and the
@@ -1448,7 +1453,13 @@ export const EXPECTED = {
   // 166 → 168 (2026-12-12, the World pseudo-weapon filter pins): +2 — the weapon table and
   // the by-weapon table render no World row from the fixture. (Lead merge: three waves
   // raised this floor independently from the same base; the executed count is the sum.)
-  'profile-panels.dom.mjs': 168, // 162 → 164 (2026-12-11, the floor/zones row wrap pins: +2 the absent-before / present-after pair on the Profile positioning card)
+  // 168 → 170 (2026-12-12, the card-pile headings): +2 — section F pins each aim pile's
+  // centred heading (Speed, Accuracy) beside its card-set pins re-derived in place (Speed
+  // 4 → 3 cards after the counter-strafe move; Accuracy 6 after −spray +counter-strafe),
+  // and K's openings heading pin re-pointed in place (the pile now draws "Openings"
+  // above the table's own heading) — same count there. Measured by a plain run
+  // (ALL PASS, 170 ok lines).
+  'profile-panels.dom.mjs': 170, // 162 → 164 (2026-12-11, the floor/zones row wrap pins: +2 the absent-before / present-after pair on the Profile positioning card)
   // reports-explorer-panels 10 → 8 (2026-12-11, floor re-pin): the floor had
   // drifted above the driver — measured at 8 by a plain run and re-checked at
   // 8 under `node --test` (the liveness probe's mode); both modes agree.
@@ -1694,7 +1705,13 @@ export const EXPECTED = {
   // reads open across an assets announcement (the same pack flow a map/set
   // switch takes) and pins that no line renders and no radar redraws in
   // flight, with exactly one repaint per radar after the release.
-  'zones-panels.dom.mjs': 117,
+  // zones-panels 117 → 118 (2026-12-12, the profile's pre-map note removal): +1 —
+  // section A pins that the profile zones panel draws NO pre-map note while it waits
+  // (the reserved radar frame is the affordance); the string was the profile's own,
+  // so the match and map panels' waits are untouched. The existing "waits at its map
+  // pick" pin passes unchanged. Measured by a plain run
+  // (ALL PASS, 118 ok lines).
+  'zones-panels.dom.mjs': 118,
 };
 
 // Checks = the drivers' `  ok` / `  FAIL` line protocol plus node:test
