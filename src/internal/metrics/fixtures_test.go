@@ -160,8 +160,9 @@ func seededStoreWith(t *testing.T, extra string) *store.Store {
 // gradient only career_adr_sigma still reads — every ADR seed now
 // recomputes from total_damage with the `rounds` denominator, owner
 // rule 2026-11-16), rounds_played = 24 (map_adr's per-match divisor
-// matches it — the corpus has no absent-round player), trade_kills = i
-// per match for player i (1..8), match_trade_opps (opps = 10i, attempts = i,
+// matches it — the corpus has no absent-round player), trade kills are
+// counted from the trade_kill_tags rows of the seed (a_steam; the career values
+// are 0 or 18 per player, see the career_trade_* fixtures), match_trade_opps (opps = 10i, attempts = i,
 // traded = i, mate_deaths = 2i per match for i ≤ 6), entry_kills = i per match (the
 // 2026-11-18 swap that retired the identical opening_kills column —
 // same values, so every opening-duel expectation kept its number),
