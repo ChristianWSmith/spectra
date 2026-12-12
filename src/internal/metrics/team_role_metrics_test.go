@@ -16,7 +16,7 @@ import "testing"
 const teamRoleExtraSQL = `
 INSERT INTO rounds (match_id, number, winner, winner_team) VALUES (1, 4, 'ct', 'ct');
 INSERT INTO round_side_classes (match_id, round, side, class, team) VALUES (1, 4, 'ct', 'force', 'ct'), (1, 4, 't', 'force', 't');
-`
+` + fixtureVerdictSQL
 
 // TestTeamRoleMetrics pins the team-keyed favourite, underdog and even win rates and round counts
 // (team_role_win_rate, team_role_rounds): subject = the team's final side, dim = role.

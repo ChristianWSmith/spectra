@@ -73,7 +73,7 @@ const (
 
 	roundClassCols = `round, label, confidence, rule_version, explanation`
 
-	roundSideClassCols = `round, side, class, why, team`
+	roundSideClassCols = `round, side, class, why, team, verdict`
 
 	playerRoundCols = `round, steam_id, name, traded, kast, money_start, equip, spent, rule_version, side`
 
@@ -481,7 +481,12 @@ func (s *Store) ReplaceRoundSideClasses(matchID int64, rows []models.RoundSideCl
 	return s.replaceMatchRows(op, "round_side_classes", "match_id, "+roundSideClassCols, matchID, len(rows),
 		func(stmt *sql.Stmt, i int) error {
 			r := rows[i]
-			if _, err := stmt.Exec(matchID, r.Round, scrub(r.Side), scrub(r.Class), scrub(r.Why), scrub(r.Team)); err != nil {
+			// verdict is stored NULL when unknown ('' in the model).
+			var verdict any
+			if r.Verdict != "" {
+				verdict = r.Verdict
+			}
+			if _, err := stmt.Exec(matchID, r.Round, scrub(r.Side), scrub(r.Class), scrub(r.Why), scrub(r.Team), verdict); err != nil {
 				return fmt.Errorf("%s: %w", op, err)
 			}
 			return nil
