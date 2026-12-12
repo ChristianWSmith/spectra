@@ -9,7 +9,7 @@ import (
 
 // Trade counts of one match (DESIGN 4.4), stored in match_trade_opps (the
 // forced subset beside it in match_trade_forced_opps) and in
-// player_stats.trade_kills by Compute. Every rules-derived value is STORED
+// trade_kill_tags by Compute. Every rules-derived value is STORED
 // at analyze time (AGENTS.md "Analysis-rule derived values"); this file is
 // the ONE implementation of the trade-kill rule and of its predicates.
 //
@@ -21,7 +21,7 @@ import (
 //	killed the killer within cfg.TradeWindowS seconds after the death
 //	(default models.DefaultTradeWindowS = 5 s, converted to ticks by
 //	cfg.ticks; the window is inclusive at its edge).
-//	That teammate's kill is a TRADE KILL (player_stats.trade_kills).
+//	That teammate's kill is a TRADE KILL (one trade_kill_tags row).
 //
 // Both defaults are the constants in internal/models (analytics.go); the
 // store's seeded DefaultConfig and every doc refer to them. The window and
@@ -48,7 +48,7 @@ import (
 //   - opps: the opportunities of the player (radius-model + forced).
 //   - attempts: opportunities in which the player damaged the killer within
 //     the window after the death tick ('damage' events, player → killer).
-//   - kills (player_stats.trade_kills): opportunities in which the player
+//   - kills (trade_kill_tags rows with a_steam = the player): opportunities in which the player
 //     killed the killer within the window ('kill' events, player → killer),
 //     plus the forced successes above (a window kill that received no
 //     opportunity). This is the trade-kill rule above, counted per
@@ -71,9 +71,9 @@ import (
 // tradeOppCounts derives the per-player trade counts and the trade kills of
 // one match. Each credited opportunity yields ONE trade kill tag row, attributed
 // to the kill it answers: the teammate's kill of the killer (a = teammate,
-// b = killer) inside the window. The per-player trade_kills are counted from
-// those same rows (tradeKillCounts), so the chips and the totals come from one
-// pass. Inputs: the typed events (kills and damage), the
+// b = killer) inside the window, written to trade_kill_tags. The per-player
+// trade kills are counts of those same rows, so the chips and the totals come
+// from one pass. Inputs: the typed events (kills and damage), the
 // counted rounds, the freeze-end sides, the kill tags (for 'traded'), the
 // death positions, the roster and the config (window and radius).
 func tradeOppCounts(
@@ -324,16 +324,6 @@ func firstKillIn(kills []models.Event, lo, hi int) (models.Event, bool) {
 		}
 	}
 	return models.Event{}, false
-}
-
-// tradeKillCounts is player_stats.trade_kills: the trade kill rows per killer
-// (a = teammate who made the trade kill).
-func tradeKillCounts(trades []KillTag) map[string]int {
-	out := map[string]int{}
-	for _, t := range trades {
-		out[t.ASteam]++
-	}
-	return out
 }
 
 // dist3 is the Euclidean distance between two world positions.

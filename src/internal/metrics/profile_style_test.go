@@ -125,8 +125,8 @@ func seedStyleFixture(t *testing.T, path string) {
 	}
 	for _, p := range players {
 		exec(`INSERT INTO players (match_id, steam_id, name, is_bot, side) VALUES (1, ?, ?, 0, ?)`, p.steam, p.steam, p.side)
-		exec(`INSERT INTO player_stats (match_id, steam_id, side, name, mvps, score, entry_kills, trade_kills, team) VALUES (1, ?, ?, ?, 0, 0, 0, ?, ?)`,
-			p.steam, p.side, p.steam, p.trade, p.team)
+		exec(`INSERT INTO player_stats (match_id, steam_id, side, name, mvps, score, entry_kills, team) VALUES (1, ?, ?, ?, 0, 0, 0, ?)`,
+			p.steam, p.side, p.steam, p.team)
 	}
 	// match_trade_opps: the traded column is the traded-death count; opps
 	// comes from the roster (P 2 — one opportunity per answered death, the
@@ -183,7 +183,7 @@ func seedStyleFixture(t *testing.T, path string) {
 	// the fixture the share seeds are pinned against: the fixed numerator
 	// counts DISTINCT identities, so P reads 1/1, never 2/1.
 	tradeTag := func(seq, tick int, a, b string) {
-		exec(`INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam) VALUES (1, ?, ?, 1, 'trade', ?, ?)`,
+		exec(`INSERT INTO trade_kill_tags (match_id, seq, tick, round, a_steam, b_steam) VALUES (1, ?, ?, 1, ?, ?)`,
 			seq, tick, a, b)
 	}
 	tradeTag(0, 1050, styleP, styleS) // P's one kill, credited twice (two deaths answered)

@@ -19,7 +19,7 @@ registerHooks({
 });
 const {
   S, DEFAULT_TICK_RATE, tickRateOf, dimKey, readAsReady, settledValue, sortedRoster, toList, parseJsonArray,
-  toggleIn, filterSummary, replayAround, NODATA_READ, markBestFn, bestDimMarks, isBestDim, sumDims, weightedRate,
+  toggleIn, filterSummary, replayAround, NODATA_READ, markBestFn, bestDimMarks, isBestDim,
 } = await import('./helperdefs.js');
 const {
   PENDING_READ, valueRead, unitRead, metricTitle, dimNumber, scalarOf, unitMax, valueOrNull,
@@ -136,14 +136,6 @@ test('dimNumber, scalarOf and unitMax read stored numbers, null when absent or n
   assert.equal(scalarOf({ state: 'stale', rows: [{ value: 3 }] }), null);
   assert.equal(unitMax({ state: 'fresh', map: new Map([['a', 2], ['b', '9'], ['c', NaN]]) }), 9);
   assert.equal(unitMax({ state: 'stale', map: new Map([['a', 2]]) }), null);
-});
-
-test('sumDims and weightedRate sum the present values and take the ratio of the totals', () => {
-  // An absent dim row is no events (zero): a null is not missing data, so it adds nothing.
-  assert.equal(sumDims([null, null]), null);
-  assert.equal(sumDims([1, null, 2]), 3);
-  assert.equal(weightedRate([{ den: 0, num: 5 }, { den: 2, num: 1 }, { den: null, num: 9 }, { den: 2, num: null }]), 0.25);
-  assert.equal(weightedRate([{ den: 0, num: 1 }]), null);
 });
 
 test('valueOrNull is a presentation’s value, else null', () => {

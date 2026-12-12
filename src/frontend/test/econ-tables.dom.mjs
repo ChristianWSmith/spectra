@@ -378,8 +378,6 @@ const economyRows = (n) =>
       equipT: 3800 + i * 100,
       moneyCT: 1500,
       moneyT: 2000,
-      lossBonusCT: 1400,
-      lossBonusT: 1900,
       inferredCT: true,
       inferredT: true,
       pistolRound: number === 1 || number === 13,
@@ -803,13 +801,26 @@ function econDb(countedN, switches) {
   run("INSERT INTO matches (id, sha256, tick_rate, score_ct, score_t, side_switches, winner_team) VALUES (3, 'fixture', 64, 13, 11, ?, 'ct')", switches);
   const eco = economyRows(countedN);
   const cnt = counted(countedN);
+  // The stored loss bonus per side (round_economy.loss_count / loss_bonus, stamped once at ingest by
+  // rules.ApplyLossBonuses): the count BEFORE each round, the bonus a loss pays on it. The fixture
+  // seeds no side samples, so no switch is detected and each side keeps its own count.
+  const lossStored = (() => {
+    const count = { ct: 1, t: 1 };
+    return cnt.map((r) => {
+      const before = { ct: count.ct, t: count.t };
+      if (r.winner === 'ct') { count.ct = Math.max(0, count.ct - 1); count.t = Math.min(4, count.t + 1); }
+      else if (r.winner === 't') { count.t = Math.max(0, count.t - 1); count.ct = Math.min(4, count.ct + 1); }
+      const bonus = (c) => 1400 + 500 * Math.min(c, 4);
+      return { ct: { count: before.ct, bonus: bonus(before.ct) }, t: { count: before.t, bonus: bonus(before.t) } };
+    });
+  })();
   cnt.forEach((r, i) => {
     const firstEra = !(switches > 0 && r.number > 12);
     const winnerTeam = r.winner !== 'ct' && r.winner !== 't' ? '' : firstEra ? (r.winner === 'ct' ? 't' : 'ct') : r.winner;
     run('INSERT INTO rounds (match_id, number, winner, winner_team, start_tick, end_tick, equip_ct, equip_t) VALUES (3, ?, ?, ?, ?, ?, ?, ?)', r.number, r.winner, winnerTeam, r.startTick, r.endTick, r.equipCT, r.equipT);
     const e = eco[i];
-    run("INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, spent, free_pistol_value) VALUES (3, ?, 'ct', ?, ?, 0, 0)", r.number, e.equipCT, e.moneyCT);
-    run("INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, spent, free_pistol_value) VALUES (3, ?, 't', ?, ?, 0, 0)", r.number, e.equipT, e.moneyT);
+    run("INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, spent, free_pistol_value, loss_count, loss_bonus) VALUES (3, ?, 'ct', ?, ?, 0, 0, ?, ?)", r.number, e.equipCT, e.moneyCT, lossStored[i].ct.count, lossStored[i].ct.bonus);
+    run("INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, spent, free_pistol_value, loss_count, loss_bonus) VALUES (3, ?, 't', ?, ?, 0, 0, ?, ?)", r.number, e.equipT, e.moneyT, lossStored[i].t.count, lossStored[i].t.bonus);
     run('INSERT INTO round_classifications (match_id, round, label, explanation, rule_version) VALUES (3, ?, ?, ?, ?)', r.number, e.pistolRound ? 'pistol' : '', e.classWhyCT, e.ruleVersion);
     run("INSERT INTO round_side_classes (match_id, round, side, class, why, verdict) VALUES (3, ?, 'ct', ?, ?, ?)", r.number, e.classCT, e.classWhyCT, storedVerdict(e.classCT, e.classT));
     run("INSERT INTO round_side_classes (match_id, round, side, class, why, verdict) VALUES (3, ?, 't', ?, ?, ?)", r.number, e.classT, e.classWhyT, storedVerdict(e.classT, e.classCT));
@@ -861,6 +872,8 @@ function econDb(countedN, switches) {
     for (let k = 0; k < p.kills; k++) {
       seq += 1;
       run("INSERT INTO events (match_id, seq, round, kind, attacker, victim) VALUES (3, ?, 1, 'kill', ?, '')", seq, p.steamId);
+      // The stored kill credit the roster and rounds reads count (kill_credit): each fixture kill is a counted kill.
+      run('INSERT INTO kill_credit (match_id, seq, counts_as_kill, team_kill, counts_as_death, is_leaver_self_kill, assist_kind) VALUES (3, ?, 1, 0, 0, 0, \'\')', seq);
     }
   }
   run("INSERT INTO teams (match_id, side, name) VALUES (3, 'ct', 'Alpha')");

@@ -159,7 +159,7 @@ const PLAYERS = [
   { steam: BOT, name: 'Bot', side: 't', score: 9, is_bot: 1 },
 ];
 
-// Per-player stored values (metric name → value). Echo has no trade_kills row.
+// Per-player stored values (metric name → value). Echo has no trade kill rows.
 const STATS = {
   [ALICE]: { match_kills: 4, match_deaths: 11, match_plus_minus: -1, match_assists: 2, match_adr: 18.3, match_total_damage: 440, match_utility_weapon_damage: 60, match_mvps: 0, match_entry_rate: 0.1, match_entry_kills: 0, match_entry_deaths: 1, match_entry_plus_minus: -1, match_kast: 0.46, match_hs_pct: 0.25, match_kd: 0.36, match_kda: 0.55, match_two_k: 0, match_three_k: 0, match_four_k: 0, match_five_k: 0, match_trade_kills: 0, match_best_streak: 1, match_dmg_no_kill: 40, match_teamkills: 0, match_rounds_with_assist: 3, match_untraded_deaths: 9, match_damage_taken: 380, match_money_spent_total: 14000, match_bomb_plants: 0, match_bomb_defuses: 0 },
   [ALPHA]:{ match_kills: 20, match_deaths: 10, match_plus_minus: 10, match_assists: 3, match_adr: 90.5, match_total_damage: 1800, match_utility_weapon_damage: 150, match_mvps: 2, match_entry_rate: 0.5, match_entry_kills: 4, match_entry_deaths: 1, match_entry_plus_minus: 3, match_kast: 0.75, match_hs_pct: 0.5, match_kd: 2, match_kda: 2.3, match_two_k: 2, match_three_k: 1, match_four_k: 0, match_five_k: 0, match_trade_kills: 2, match_best_streak: 3, match_dmg_no_kill: 120, match_teamkills: 0, match_rounds_with_assist: 9, match_untraded_deaths: 4, match_damage_taken: 1500, match_money_spent_total: 22000, match_bomb_plants: 2, match_bomb_defuses: 1 },
@@ -318,6 +318,9 @@ const DEF_NAMES = [
   'match_top_fragger',
   'match_kpr', 'match_kpr_z', 'match_kast_z',
   'match_side_kills', 'match_side_deaths', 'match_side_assists', 'match_side_dmg', 'match_side_kast', 'match_side_rounds', 'match_side_plus_minus', 'match_side_won',
+  'match_side_adr', 'match_side_kast_pct', 'match_side_kd', 'match_side_kda',
+  'match_weapon_total_kills', 'match_weapon_total_headshots', 'match_weapon_total_damage', 'match_weapon_total_shots', 'match_weapon_total_hits', 'match_weapon_total_hs_pct', 'match_weapon_total_accuracy',
+  'match_overview_score', 'match_overview_fav',
   ...UTIL_NAMES, ...Object.keys(UTIL_TEAMS.ct),
   ...TRADE_NAMES, ...Object.keys(TRADE_TEAMS.ct), ...Object.keys(OPEN_TEAMS.ct),
   ...WEAPON_NAMES, ...DUEL_NAMES, ...AIM_NAMES, ...Object.keys(TEAM_BOMBS),
@@ -420,9 +423,21 @@ const SIDE = {
   [CHARLIE]: { t: { match_side_rounds: 8, match_side_won: 6, match_side_kills: 12, match_side_deaths: 4, match_side_assists: 3, match_side_dmg: 960, match_side_kast: 6, match_side_plus_minus: 8 } },
   [DELTA]: { t: { match_side_rounds: 8, match_side_won: 2, match_side_kills: 3, match_side_deaths: 12, match_side_assists: 0, match_side_dmg: 240, match_side_kast: 2, match_side_plus_minus: -9 } },
 };
+// The stored side ratios, as the engine computes them from the inputs above: ADR and KAST% over the side's
+// rounds (KAST% only where a KAST row exists), K/D and KDA over max(deaths, 1).
+const sideRatios = (s) => {
+  const out = {};
+  const r = s.match_side_rounds;
+  if (s.match_side_dmg !== undefined) out.match_side_adr = s.match_side_dmg / r;
+  if (s.match_side_kast !== undefined) out.match_side_kast_pct = s.match_side_kast / r;
+  const d = Math.max(s.match_side_deaths, 1);
+  out.match_side_kd = s.match_side_kills / d;
+  out.match_side_kda = (s.match_side_kills + s.match_side_assists) / d;
+  return out;
+};
 for (const [steam, sides] of Object.entries(SIDE)) {
   for (const [side, stats] of Object.entries(sides)) {
-    for (const [name, value] of Object.entries(stats)) VALUES.push({ matchId: 7, metricId: idOf(name), subjectKey: steam, dim: side, value, valueKey: '' });
+    for (const [name, value] of Object.entries({ ...stats, ...sideRatios(stats) })) VALUES.push({ matchId: 7, metricId: idOf(name), subjectKey: steam, dim: side, value, valueKey: '' });
   }
 }
 
@@ -437,6 +452,14 @@ for (const [steam, stats] of Object.entries(TOP_STATS)) {
     VALUES.push({ matchId: 7, metricId: idOf(name), subjectKey: steam, dim: '', value, valueKey: '' });
   }
 }
+// The top-player score and favourable stats, derived from the z-scores above as the stored metrics are:
+// match_overview_score is the sum of the z-scores a player has; match_overview_fav keeps each z above zero (dim = the z metric).
+const OVERVIEW_Z = ['match_kpr_z', 'match_dpr_fz', 'match_apr_z', 'match_adr_z', 'match_kast_z', 'match_opening_success_z', 'match_trade_rate_z', 'match_clutch_wins_z'];
+for (const [steam, stats] of Object.entries(TOP_STATS)) {
+  const zs = OVERVIEW_Z.filter((n) => stats[n] !== undefined);
+  if (zs.length) VALUES.push({ matchId: 7, metricId: idOf('match_overview_score'), subjectKey: steam, dim: '', value: zs.reduce((a, n) => a + stats[n], 0), valueKey: '' });
+  for (const n of zs) if (stats[n] > 0) VALUES.push({ matchId: 7, metricId: idOf('match_overview_fav'), subjectKey: steam, dim: n, value: stats[n], valueKey: '' });
+}
 
 // The weapon and duel values (the dim is the weapon, or the opponent or victim's steam id).
 for (const [weapon, players] of Object.entries(WEAPON)) {
@@ -445,6 +468,37 @@ for (const [weapon, players] of Object.entries(WEAPON)) {
       VALUES.push({ matchId: 7, metricId: idOf(name), subjectKey: steam, dim: weapon, value, valueKey: '' });
     }
   }
+}
+// The player-level weapon totals (the summary cells, match_weapon_total_*): the sums of the per-weapon rows
+// with the World pseudo-weapon left out, as the stored metric never has its row; the rates are over the
+// weapons with kills (hs %) or shots (accuracy), as the stored metric gates them.
+const WEAPON_TOTALS = {};
+for (const [weapon, players] of Object.entries(WEAPON)) {
+  if (weapon === 'World') continue;
+  const knife = /knife|bayonet|karambit|daggers/i.test(weapon);
+  for (const [steam, stats] of Object.entries(players)) {
+    // An idle knife (no damage) is hidden by the view and left out of the stored totals.
+    if (knife && (stats.match_weapon_damage ?? 0) <= 0) continue;
+    const t = (WEAPON_TOTALS[steam] ??= {});
+    for (const k of ['kills', 'headshots', 'damage', 'shots', 'hits']) {
+      const v = stats[`match_weapon_${k}`];
+      if (v !== undefined) t[k] = (t[k] ?? 0) + v;
+    }
+    if ((stats.match_weapon_kills ?? 0) > 0) {
+      t.hsDen = (t.hsDen ?? 0) + stats.match_weapon_kills;
+      t.hsNum = (t.hsNum ?? 0) + (stats.match_weapon_headshots ?? 0);
+    }
+    if ((stats.match_weapon_shots ?? 0) > 0) {
+      t.accDen = (t.accDen ?? 0) + stats.match_weapon_shots;
+      t.accNum = (t.accNum ?? 0) + (stats.match_weapon_hits ?? 0);
+    }
+  }
+}
+for (const [steam, t] of Object.entries(WEAPON_TOTALS)) {
+  const put = (name, value) => VALUES.push({ matchId: 7, metricId: idOf(name), subjectKey: steam, dim: '', value, valueKey: '' });
+  for (const k of ['kills', 'headshots', 'damage', 'shots', 'hits']) if (t[k] !== undefined) put(`match_weapon_total_${k}`, t[k]);
+  if (t.hsDen > 0) put('match_weapon_total_hs_pct', t.hsNum / t.hsDen);
+  if (t.accDen > 0) put('match_weapon_total_accuracy', t.accNum / t.accDen);
 }
 for (const [steam, stats] of Object.entries(OPEN_RATES)) {
   for (const [name, value] of Object.entries(stats)) {

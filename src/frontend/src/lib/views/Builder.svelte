@@ -68,7 +68,7 @@
   const PREVIEW_LIMIT = 200;
   // Placeholder shows the current grammar: a single source, or a comma
   // list the engine joins (doc.go — the join extension).
-  const EXAMPLE = 'from player_stats, match_trade_opps: ratio(sum(trade_kills), sum(opps))';
+  const EXAMPLE = 'from trade_kill_tags, match_trade_opps: ratio(count(*), sum(opps))';
 
   // Window size for the metric list: one page per fetch, one more per
   // Load-more click (backend default store.ListMetricsPageSize is the

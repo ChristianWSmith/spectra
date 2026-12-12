@@ -64,8 +64,8 @@ test('characterization: econValue picks the metric (non-equip reads net worth)',
 });
 
 // lossPips — the five-rung loss-bonus ladder behind the buy-types
-// table's Loss CT/T pip stacks (store applyLossBonuses: base $1400,
-// +$500 per consecutive loss, max 4 → every stored value is one of
+// table's Loss CT/T pip stacks (round_economy.loss_bonus, stamped at ingest:
+// base $1400, +$500 per consecutive loss, max 4 → every stored value is one of
 // $1400/$1900/$2400/$2900/$3400). The formula is the lead ruling's
 // clamp(round((v − 1400) / 500) + 1, 0…5); the render site (Economy)
 // must never re-derive it.
@@ -84,11 +84,12 @@ test('lossPips: out-of-ladder and unparseable values never guess a step', () => 
   // Above the max clamps to the full stack, never a sixth pip.
   assert.equal(lossPips(3900), 5);
   assert.equal(lossPips(10000), 5);
-  // Garbage reads 0 rather than a fabricated bonus.
-  assert.equal(lossPips(undefined), 0);
-  assert.equal(lossPips(null), 0);
-  assert.equal(lossPips('x'), 0);
-  assert.equal(lossPips(NaN), 0);
+  // A missing or garbage value is null (a dash), never a fabricated 0 or step.
+  assert.equal(lossPips(undefined), null);
+  assert.equal(lossPips(null), null);
+  assert.equal(lossPips(''), null);
+  assert.equal(lossPips('x'), null);
+  assert.equal(lossPips(NaN), null);
   // A numeric string coerces (the wire carries numbers, but a route/JSON
   // round-trip may hand one over as text).
   assert.equal(lossPips('1900'), 2);

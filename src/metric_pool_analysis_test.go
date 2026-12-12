@@ -114,7 +114,7 @@ func servedMap(t *testing.T, f *depsFixture, mapName string, m models.MetricRow)
 func TestCareerMetricReadsBehindWhileItsPoolHoldsABehindMatch(t *testing.T) {
 	f := poolFixture(t)
 	career := f.save(t, models.MetricRow{Name: "pool_career_analysis",
-		Expr: "SELECT p.steam_id AS subject_key, '' AS dim, COUNT(*) AS value FROM player_stats p WHERE p.steam_id = :steam_id GROUP BY p.steam_id"})
+		Expr: "SELECT p.steam_id AS subject_key, '' AS dim, COUNT(*) AS value FROM player_round_stats p WHERE p.steam_id = :steam_id GROUP BY p.steam_id"})
 
 	// Baseline: the pool is fully current, so the career unit computes.
 	if n := servedPlayer(t, f, poolAliceSID, career); n != 1 {
@@ -148,7 +148,7 @@ func TestCareerMetricReadsBehindWhileItsPoolHoldsABehindMatch(t *testing.T) {
 func TestMapMetricReadsBehindWhileItsMapPoolHoldsABehindMatch(t *testing.T) {
 	f := poolFixture(t)
 	onMap := f.save(t, models.MetricRow{Name: "pool_map_analysis",
-		Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM player_stats p JOIN matches m ON m.id = p.match_id WHERE m.map = :map_name"})
+		Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM player_round_stats p JOIN matches m ON m.id = p.match_id WHERE m.map = :map_name"})
 
 	if n := servedMap(t, f, "de_mirage", onMap); n != 1 {
 		t.Fatalf("baseline served %d row(s), want 1 (a current pool computes)", n)
@@ -180,7 +180,7 @@ func TestMapMetricReadsBehindWhileItsMapPoolHoldsABehindMatch(t *testing.T) {
 func TestLibraryMetricReadsBehindWhileAnyReadyMatchIsBehind(t *testing.T) {
 	f := poolFixture(t)
 	library := f.save(t, models.MetricRow{Name: "pool_library_analysis",
-		Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM player_stats"})
+		Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM player_round_stats"})
 
 	if n := servedPlayer(t, f, "", library); n != 1 {
 		t.Fatalf("baseline served %d row(s), want 1 (a current pool computes)", n)
@@ -241,11 +241,11 @@ func TestFactOnlyMetricsNeverRefuseAtPoolScopes(t *testing.T) {
 func TestCareerMetricsRefuseTogetherThroughRefsAndDirectReads(t *testing.T) {
 	f := poolFixture(t)
 	f.save(t, models.MetricRow{Name: "pool_ref_upstream",
-		Expr: "SELECT steam_id AS subject_key, '' AS dim, 1.0 AS value FROM player_stats WHERE match_id = :match_id"})
+		Expr: "SELECT steam_id AS subject_key, '' AS dim, 1.0 AS value FROM player_round_stats WHERE match_id = :match_id GROUP BY steam_id"})
 	viaRef := f.save(t, models.MetricRow{Name: "pool_ref_career",
 		Expr: "SELECT :steam_id AS subject_key, '' AS dim, COUNT(value) AS value FROM metric('pool_ref_upstream')"})
 	direct := f.save(t, models.MetricRow{Name: "pool_direct_career",
-		Expr: "SELECT p.steam_id AS subject_key, '' AS dim, COUNT(*) AS value FROM player_stats p WHERE p.steam_id = :steam_id GROUP BY p.steam_id"})
+		Expr: "SELECT p.steam_id AS subject_key, '' AS dim, COUNT(*) AS value FROM player_round_stats p WHERE p.steam_id = :steam_id GROUP BY p.steam_id"})
 
 	// Baseline: both paths compute over a current pool.
 	if n := servedPlayer(t, f, poolAliceSID, viaRef); n != 1 {

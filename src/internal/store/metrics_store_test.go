@@ -474,6 +474,19 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	"career_side_plus_minus":            {"profile", "int", ""},
 	"match_trade_involvement_per_round": {"match", "float2", "Trade involvement per round"},
 	"match_side_dmg":                    {"match", "int", ""},
+	"match_side_adr":                    {"match", "float1", ""},
+	"match_side_kast_pct":               {"match", "percent", "KAST %"},
+	"match_side_kd":                     {"match", "float2", "K/D"},
+	"match_side_kda":                    {"match", "float2", "KDA"},
+	"match_weapon_total_kills":          {"match", "int", ""},
+	"match_weapon_total_headshots":      {"match", "int", ""},
+	"match_weapon_total_damage":         {"match", "int", ""},
+	"match_weapon_total_shots":          {"match", "int", ""},
+	"match_weapon_total_hits":           {"match", "int", ""},
+	"match_weapon_total_hs_pct":         {"match", "percent", "HS %"},
+	"match_weapon_total_accuracy":       {"match", "percent", "Accuracy %"},
+	"match_overview_score":              {"match", "float2", ""},
+	"match_overview_fav":                {"match", "float2", ""},
 	"match_weapon_kills":                {"match", "int", "Kills"},
 	"match_weapon_headshots":            {"match", "int", "Headshots"},
 	"match_weapon_damage":               {"match", "int", "Damage"},
@@ -985,13 +998,13 @@ func TestListMetricsPageWindowsTileListOrder(t *testing.T) {
 	}
 
 	ref := metricRowsRef(t, s)
-	if len(ref) != 680 { // 447 builtins (2026-12-10: + the 45 zone statistics; + the 30 all-players zone statistics) + 230 user + 3 plugin
-		t.Fatalf("reference list = %d rows, want 680 (447 builtins + 230 user + 3 plugin)", len(ref))
+	if len(ref) != 699 { // 466 builtins (2026-12-10: + the 45 zone statistics; + the 30 all-players zone statistics; 2026-12-12: + the economy, round-grid and match-views metrics) + 230 user + 3 plugin
+		t.Fatalf("reference list = %d rows, want 699 (466 builtins + 230 user + 3 plugin)", len(ref))
 	}
 	sizes, got := walkMetricPage(t, s, "", "", "", 0, ListMetricsPageSize)
-	// 680 rows, so the windows are 100 x6 then 80 (the last window starts at 600).
-	if len(sizes) != 7 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 100 || sizes[5] != 100 || sizes[6] != 80 {
-		t.Errorf("window sizes = %v, want [100 100 100 100 100 100 80] (680 rows; the last window starts at 600)", sizes)
+	// 699 rows, so the windows are 100 x6 then 99 (the last window starts at 600).
+	if len(sizes) != 7 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 100 || sizes[5] != 100 || sizes[6] != 99 {
+		t.Errorf("window sizes = %v, want [100 100 100 100 100 100 99] (699 rows; the last window starts at 600)", sizes)
 	}
 	if !sameIDs(metricIDs(got), metricIDs(ref)) {
 		t.Errorf("paged ids diverge from the ListMetrics reference order")
@@ -1088,7 +1101,7 @@ func TestListMetricsPageCursorPositions(t *testing.T) {
 	for i := range 250 {
 		seedUserMetric(t, s, fmt.Sprintf("c%03d", i), "")
 	}
-	ref := metricIDs(metricRowsRef(t, s)) // 447 builtins + 250 users
+	ref := metricIDs(metricRowsRef(t, s)) // 466 builtins + 250 users
 
 	// Cursor leaving exactly the last 500 rows in order: the store caps a
 	// window at 500 rows, so the remainder must fit under the cap.
@@ -1140,19 +1153,20 @@ func TestListMetricsPageSearch(t *testing.T) {
 	}
 	ref := metricRowsRef(t, s)
 
-	// Name substring, ASCII case-insensitive: "adr" and "ADR" hit the SAME nine
-	// rows — the eight builtins whose name/title carries the substring (career_adr,
+	// Name substring, ASCII case-insensitive: "adr" and "ADR" hit the SAME ten
+	// rows — the nine builtins whose name/title carries the substring (career_adr,
 	// career_adr_sigma, career_adr_spread_share, career_map_adr, career_side_adr,
-	// match_adr, match_adr_z and profile_adr_delta, the 2026-12 lazy-metrics
-	// profile delta) plus the user's adr_per_round — in the
-	// canonical group order (builtins name-ASC, then user).
+	// match_adr, match_adr_z, match_side_adr (the 2026-12 match-views wave, title
+	// "ADR by side") and profile_adr_delta, the 2026-12 lazy-metrics profile
+	// delta) plus the user's adr_per_round — in the canonical group order
+	// (builtins name-ASC, then user).
 	for _, q := range []string{"adr", "ADR"} {
 		page, err := s.ListMetricsPage(q, "", "", 0, 100)
 		if err != nil {
 			t.Fatalf("ListMetricsPage(%q): %v", q, err)
 		}
-		if len(page.Rows) != 9 || page.HasNext {
-			t.Errorf("query %q → %d rows (HasNext=%v), want 9 (8 builtins + adr_per_round)",
+		if len(page.Rows) != 10 || page.HasNext {
+			t.Errorf("query %q → %d rows (HasNext=%v), want 10 (9 builtins + adr_per_round)",
 				q, len(page.Rows), page.HasNext)
 			continue
 		}
@@ -1178,12 +1192,14 @@ func TestListMetricsPageSearch(t *testing.T) {
 	// plugin's "Plugin K/D" (the canonical group order still holds). The P13 match companion
 	// record_highest_kd_match ("Match: highest K/D") adds one more title,
 	// and the zone K/D triplet (match, career, map — 2026-12-10) adds three.
+	// The 2026-12 match-views wave adds match_side_kd ("K/D by side") — one
+	// more title; match_side_kda ("KDA by side") does not contain "K/D".
 	page, err := s.ListMetricsPage("K/D", "", "", 0, 100)
 	if err != nil {
 		t.Fatalf("ListMetricsPage(K/D): %v", err)
 	}
-	if got := metricIDs(page.Rows); len(got) != 14 || page.HasNext {
-		t.Fatalf("title query → %d rows (HasNext=%v), want 14 (the zone K/D builtins, all-players included)", len(got), page.HasNext)
+	if got := metricIDs(page.Rows); len(got) != 15 || page.HasNext {
+		t.Fatalf("title query → %d rows (HasNext=%v), want 15 (the zone K/D builtins, all-players included, and match_side_kd)", len(got), page.HasNext)
 	} else if want := metricIDs(filterMetricRef(ref, "K/D")); !sameIDs(got, want) {
 		t.Errorf("title query ids = %v, want %v", got, want)
 	}
@@ -1266,9 +1282,9 @@ func TestListMetricsPageOriginFilter(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("ReplacePluginMetrics: %v", err)
 	}
-	ref := metricRowsRef(t, s) // 447 builtins + 5 user + 2 plugin
-	if len(ref) != 454 {
-		t.Fatalf("reference = %d rows, want 454 (447 builtins + 5 user + 2 plugin)", len(ref))
+	ref := metricRowsRef(t, s) // 466 builtins + 5 user + 2 plugin
+	if len(ref) != 473 {
+		t.Fatalf("reference = %d rows, want 473 (466 builtins + 5 user + 2 plugin)", len(ref))
 	}
 
 	// Every filter value in ONE window: exactly its checked set, in the

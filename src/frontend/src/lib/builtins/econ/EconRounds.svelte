@@ -283,7 +283,8 @@
   function lossOf(team, r) {
     const side = sideOf(r, team);
     const value = side ? bySide(side, r.lossBonusCT, r.lossBonusT) : null;
-    return { pips: lossPips(value), title: side ? fmtMoney(value) : DASH };
+    // A stored bonus only: null (not stored, or no side) is a dash, never a zero stack.
+    return { pips: value == null ? null : lossPips(value), title: value == null ? DASH : fmtMoney(value) };
   }
 
   function toggleWhy(r, team) {
@@ -516,14 +517,14 @@
             {@render deathsCell(dCT, 'ct', 'econ-col-left')}
             {@render deathsCell(dT, 't', 'econ-col-right')}
             <td class="num econ-loss econ-team-col econ-col-left" title={lCT.title}>
-              {#each PIP_SLOTS_REVERSED as pip (pip)}
+              {#if lCT.pips == null}{DASH}{:else}{#each PIP_SLOTS_REVERSED as pip (pip)}
                 <span class="econ-loss-pip {pip <= lCT.pips ? teamClass('ct') : ''}"></span>
-              {/each}
+              {/each}{/if}
             </td>
             <td class="num econ-loss econ-team-col econ-col-right" title={lT.title}>
-              {#each PIP_SLOTS as pip (pip)}
+              {#if lT.pips == null}{DASH}{:else}{#each PIP_SLOTS as pip (pip)}
                 <span class="econ-loss-pip {pip <= lT.pips ? teamClass('t') : ''}"></span>
-              {/each}
+              {/each}{/if}
             </td>
           </tr>
           {#if whyOpen.startsWith(r.round + ':')}

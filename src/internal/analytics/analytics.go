@@ -34,9 +34,9 @@
 //     end, or the demo carried no start-account prop).
 //   - Kill tag kinds are opening|trade|traded|untraded; the entry kind is
 //     deferred (player_stats.entry_kills from the extractor already covers
-//     per-player entry attribution). The trade kind is the trade-kill rule
-//     of tradeopps.go (one row per credited opportunity), the same rule that
-//     counts player_stats.trade_kills.
+//     per-player entry attribution). The trade rows are the trade-kill rule
+//     of tradeopps.go (one row per credited opportunity, in trade_kill_tags),
+//     the one definition of a trade kill.
 //   - opportunities, attempts, traded deaths and mate deaths
 //     (match_trade_opps; DESIGN 4.4) are derived from the death_positions
 //     the extractor stores at each death tick, gated on

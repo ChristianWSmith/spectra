@@ -382,7 +382,6 @@ type PlayerStats struct {
 	Score       int `json:"score"`
 	EntryKills  int `json:"entryKills"`
 	EntryDeaths int `json:"entryDeaths"`
-	TradeKills  int `json:"tradeKills"`
 	BestStreak  int `json:"bestStreak"`
 }
 
@@ -434,6 +433,11 @@ type RoundEconomy struct {
 	MoneySamples    int    `json:"moneySamples"`
 	Spent           int    `json:"spent"`
 	FreePistolValue int    `json:"freePistolValue"`
+	// LossCount / LossBonus: the side's team loss count before this round and
+	// the bonus that count pays on a loss (thresholds.LossBonus*). Stamped once
+	// at ingest (rules.ApplyLossBonuses); nil = not stored (NULL).
+	LossCount *int `json:"lossCount"`
+	LossBonus *int `json:"lossBonus"`
 }
 
 // Event is one normalized typed event (events table). Seq is insertion

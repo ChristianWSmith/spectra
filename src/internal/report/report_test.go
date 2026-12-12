@@ -2,6 +2,7 @@ package report
 
 import (
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -26,8 +27,20 @@ func seedKillCredit(t *testing.T, st *store.Store, matchID int64, events []model
 	if err != nil {
 		t.Fatalf("GetRoundPlayerSides: %v", err)
 	}
-	if err := st.ReplaceKillCredit(matchID, analytics.KillCredit(evs, sides)); err != nil {
+	credits := analytics.KillCredit(evs, sides)
+	if err := st.ReplaceKillCredit(matchID, credits); err != nil {
 		t.Fatalf("ReplaceKillCredit: %v", err)
+	}
+	rounds, err := st.GetRoundInfos(matchID)
+	if err != nil {
+		t.Fatalf("GetRoundInfos: %v", err)
+	}
+	players, err := st.GetPlayerRefs(matchID)
+	if err != nil {
+		t.Fatalf("GetPlayerRefs: %v", err)
+	}
+	if err := st.ReplaceClutches(matchID, analytics.Clutches(evs, credits, sides, rounds, players)); err != nil {
+		t.Fatalf("ReplaceClutches: %v", err)
 	}
 }
 
@@ -67,8 +80,6 @@ func seedMatch(t *testing.T, st *store.Store) int64 {
 		em.PlayerStats = append(em.PlayerStats, models.PlayerStats{
 			SteamID: string(rune('A'+i)) + "00", Side: side, Name: "player" + string(rune('0'+i)),
 			MVPs: 1, Score: 20,
-
-			TradeKills: 2,
 		})
 	}
 	for r := 1; r <= 5; r++ {
@@ -694,7 +705,7 @@ func TestMatchReportEconomyBuyClasses(t *testing.T) {
 		t.Fatalf("Economy tab rows = %d, report rows = %d", len(raw), len(data.Economy))
 	}
 	for i := range raw {
-		if raw[i] != data.Economy[i] {
+		if !reflect.DeepEqual(raw[i], data.Economy[i]) { // loss bonuses are pointers: compare values
 			t.Errorf("round %d report row %+v != Economy tab row %+v (one stored read)",
 				raw[i].Round, data.Economy[i], raw[i])
 		}

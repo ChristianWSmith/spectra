@@ -26,7 +26,7 @@ func TestMatchMetricReadsBehindUntilItsAnalysisLands(t *testing.T) {
 	matchID := readyMatchIDs(t, f.st)[0]
 
 	marked := f.save(t, models.MetricRow{Name: "analysis_axis_reached",
-		Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM player_stats WHERE match_id = :match_id"})
+		Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM player_round_stats WHERE match_id = :match_id"})
 	unreached := f.save(t, models.MetricRow{Name: "analysis_axis_unreached",
 		Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM utility_events WHERE match_id = :match_id"})
 	facts := f.save(t, models.MetricRow{Name: "analysis_axis_facts",

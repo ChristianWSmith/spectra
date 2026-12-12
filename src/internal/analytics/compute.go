@@ -15,13 +15,13 @@ import (
 // the player_career rollup (orchestration; the career rebuild
 // is the cheap full-aggregate path — see store.RebuildCareer).
 //
-// player_stats.trade_kills is written here from tradeOppCounts (tradeopps.go),
-// the ONE definition of a trade kill: a death is traded when a living human
-// teammate of the victim, within cfg.TradeOppDistance (default 1000u) of the
-// death position, killed the killer within cfg.TradeWindowS (default 5 s).
-// Every consumer of the column (the scoreboard Trade column, profile trade
-// rate and the trade_rate builtin metric) reads the stored value. The
-// extractor writes no trade kills. match_trade_opps (the trade-opportunity
+// trade_kill_tags is written here from tradeOppCounts (tradeopps.go), the ONE
+// definition of a trade kill: a death is traded when a living human teammate
+// of the victim, within cfg.TradeOppDistance (default 1000u) of the death
+// position, killed the killer within cfg.TradeWindowS (default 5 s). Every
+// consumer of a trade kill (the scoreboard Trade column, profile trade rate
+// and the trade_rate builtin metric) counts those stored rows. The extractor
+// writes no trade kills. match_trade_opps (the trade-opportunity
 // counts, tradeopps.go) and round_side_classes (the per-side eco classes,
 // classify.go) are written the same way: cfg.TradeOppDistance /
 // cfg.TradeWindowS / cfg.Buy (the four side-specific team thresholds,
@@ -195,16 +195,15 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	credits := KillCredit(evs, sides)
 	prs := PlayerRounds(evs, rounds, players, cfg, sides, money)
 	engs := KillTags(evs, rounds, cfg, players, sides)
-	// Trade kill rows: tradeOppCounts is the ONE trade-kill definition. Its
-	// rows join the kill tags, and the per-player trade_kills are counted from
-	// the same rows.
+	// Trade rows: tradeOppCounts is the ONE trade-kill definition. Its rows
+	// are the trade_kill_tags table (a table of their own, so kill_tags has
+	// ONE producer, KillTags), written beside match_trade_opps below.
 	deathPos, err := st.GetDeathPositions(matchID)
 	if err != nil {
 		return fmt.Errorf("couldn't load the death positions: %w", err)
 	}
 	tradeCounts, trades := tradeOppCounts(evs, rounds, sides, engs, deathPos, players, cfg)
-	engs = append(engs, trades...)
-	sortKillTags(engs)
+	sortKillTags(trades)
 	// The projectile entity rows of every grenade (the link's input): the
 	// throw_tick Utility stores is the linked throw's tick.
 	grenades, err := st.GrenadeEntities(matchID)
@@ -243,6 +242,12 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 		return err
 	}
 	stepDone()
+	// The 1vN clutch situations (clutches): derived from the kill credit, the
+	// live events, the round sides and the rounds, the rule the clutch readers share.
+	if err := st.ReplaceClutches(matchID, Clutches(evs, credits, sides, rounds, players)); err != nil {
+		return err
+	}
+	stepDone()
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -259,7 +264,7 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	stepDone()
 	// Trade counts — the ONE writer of match_trade_opps (with the forced
 	// provenance beside it in match_trade_forced_opps) and of the trade
-	// kills (player_stats.trade_kills), both from tradeOppCounts. Both
+	// kills (trade_kill_tags), both from tradeOppCounts. Both
 	// gate on the trade window and, for the radius-model half, the
 	// opportunity radius (cfg.TradeWindowS,
 	// cfg.TradeOppDistance), so a change
@@ -273,14 +278,7 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := st.ReplaceTradeKills(matchID, tradeKillCounts(trades)); err != nil {
-		return fmt.Errorf("couldn't save the trade kills: %w", err)
-	}
-	stepDone()
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	if err := st.ReplaceTradeOpps(matchID, tradeCounts); err != nil {
+	if err := st.ReplaceTradeOpps(matchID, tradeCounts, trades); err != nil {
 		return fmt.Errorf("couldn't save the trade opportunities: %w", err)
 	}
 	stepDone()

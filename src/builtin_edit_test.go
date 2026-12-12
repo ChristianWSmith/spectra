@@ -103,7 +103,7 @@ func TestBuiltinMetricEditMarksBehindAndRecomputesScopeOnly(t *testing.T) {
 		}
 	}
 
-	edit := strings.Replace(b.Expr, "1.0*ps.trade_kills", "3.0*ps.trade_kills", 1)
+	edit := strings.Replace(b.Expr, "1.0*(SELECT COUNT(*) FROM trade_kill_tags", "3.0*(SELECT COUNT(*) FROM trade_kill_tags", 1)
 	if edit == b.Expr {
 		t.Fatal("test edit did not change match_trade_rate's expr; update the replacement")
 	}
@@ -137,7 +137,7 @@ func TestBuiltinMetricRestoreRecomputesShipped(t *testing.T) {
 		t.Fatal("match_trade_rate has no stored values to compare; the fixture is wrong")
 	}
 
-	edit := strings.Replace(b.Expr, "1.0*ps.trade_kills", "3.0*ps.trade_kills", 1)
+	edit := strings.Replace(b.Expr, "1.0*(SELECT COUNT(*) FROM trade_kill_tags", "3.0*(SELECT COUNT(*) FROM trade_kill_tags", 1)
 	if _, err := f.svc.SaveBuiltinMetric(b.ID, edit); err != nil {
 		t.Fatalf("SaveBuiltinMetric: %v", err)
 	}

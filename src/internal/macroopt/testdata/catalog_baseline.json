@@ -230,15 +230,15 @@
     },
     {
       "name": "career_matchup_deaths",
-      "expr": "WITH ek AS (SELECT e.match_id AS match_id, e.round AS round, e.attacker AS attacker, e.victim AS victim, sa.side AS a_side, sv.side AS v_side FROM events AS e JOIN matches AS m ON m.id = e.match_id AND {{READY_COND:m}} LEFT JOIN round_player_sides AS sa ON sa.match_id = e.match_id AND sa.round = e.round AND sa.steam_id = e.attacker LEFT JOIN round_player_sides AS sv ON sv.match_id = e.match_id AND sv.round = e.round AND sv.steam_id = e.victim WHERE {{LIVE_EVENT:e:kill}} AND e.attacker \u003c\u003e '' AND e.victim \u003c\u003e '' AND e.attacker \u003c\u003e e.victim) SELECT :steam_id AS subject_key, ek.attacker AS dim, COUNT(*) AS value FROM ek WHERE ek.victim = :steam_id AND ek.a_side \u003c\u003e '' AND ek.v_side \u003c\u003e '' AND ek.a_side \u003c\u003e ek.v_side AND EXISTS (SELECT 1 FROM players AS pl WHERE pl.match_id = ek.match_id AND pl.steam_id = ek.attacker AND pl.is_bot = 0) GROUP BY ek.attacker"
+      "expr": "WITH ek AS (SELECT e.match_id AS match_id, e.round AS round, e.attacker AS attacker, e.victim AS victim, sa.side AS a_side, sv.side AS v_side, kcr.counts_as_kill AS counts_as_kill, kcr.counts_as_death AS counts_as_death FROM events AS e JOIN kill_credit AS kcr ON kcr.match_id = e.match_id AND kcr.seq = e.seq JOIN matches AS m ON m.id = e.match_id AND {{READY_COND:m}} LEFT JOIN round_player_sides AS sa ON sa.match_id = e.match_id AND sa.round = e.round AND sa.steam_id = e.attacker LEFT JOIN round_player_sides AS sv ON sv.match_id = e.match_id AND sv.round = e.round AND sv.steam_id = e.victim WHERE e.victim \u003c\u003e '') SELECT :steam_id AS subject_key, ek.attacker AS dim, COUNT(*) AS value FROM ek WHERE ek.counts_as_death = 1 AND ek.victim = :steam_id AND ek.a_side \u003c\u003e '' AND ek.v_side \u003c\u003e '' AND ek.a_side \u003c\u003e ek.v_side AND EXISTS (SELECT 1 FROM players AS pl WHERE pl.match_id = ek.match_id AND pl.steam_id = ek.attacker AND pl.is_bot = 0) GROUP BY ek.attacker"
     },
     {
       "name": "career_matchup_kd",
-      "expr": "WITH ek AS (SELECT e.match_id AS match_id, e.round AS round, e.attacker AS attacker, e.victim AS victim, sa.side AS a_side, sv.side AS v_side FROM events AS e JOIN matches AS m ON m.id = e.match_id AND {{READY_COND:m}} LEFT JOIN round_player_sides AS sa ON sa.match_id = e.match_id AND sa.round = e.round AND sa.steam_id = e.attacker LEFT JOIN round_player_sides AS sv ON sv.match_id = e.match_id AND sv.round = e.round AND sv.steam_id = e.victim WHERE {{LIVE_EVENT:e:kill}} AND e.attacker \u003c\u003e '' AND e.victim \u003c\u003e '' AND e.attacker \u003c\u003e e.victim), mt AS (SELECT o.steam_id AS opp, me.match_id AS mid, me.round AS rnd FROM round_player_sides AS me JOIN matches AS m ON m.id = me.match_id AND {{READY_COND:m}} JOIN round_player_sides AS o ON o.match_id = me.match_id AND o.round = me.round AND o.side \u003c\u003e '' AND o.side \u003c\u003e me.side AND o.steam_id \u003c\u003e :steam_id JOIN players AS pl ON pl.match_id = o.match_id AND pl.steam_id = o.steam_id AND pl.is_bot = 0 WHERE me.steam_id = :steam_id AND me.side \u003c\u003e ''), ms AS (SELECT opp, COUNT(DISTINCT mid) AS matches, COUNT(*) AS rounds FROM mt GROUP BY opp), kc AS (SELECT ek.victim AS opp, COUNT(*) AS n FROM ek WHERE ek.attacker = :steam_id AND ek.a_side \u003c\u003e '' AND ek.v_side \u003c\u003e '' AND ek.a_side \u003c\u003e ek.v_side GROUP BY ek.victim), dc AS (SELECT ek.attacker AS opp, COUNT(*) AS n FROM ek WHERE ek.victim = :steam_id AND ek.a_side \u003c\u003e '' AND ek.v_side \u003c\u003e '' AND ek.a_side \u003c\u003e ek.v_side GROUP BY ek.attacker) SELECT :steam_id AS subject_key, ms.opp AS dim, 1.0 * COALESCE(kc.n, 0) / MAX(COALESCE(dc.n, 0), 1) AS value FROM ms LEFT JOIN kc ON kc.opp = ms.opp LEFT JOIN dc ON dc.opp = ms.opp"
+      "expr": "WITH ek AS (SELECT e.match_id AS match_id, e.round AS round, e.attacker AS attacker, e.victim AS victim, sa.side AS a_side, sv.side AS v_side, kcr.counts_as_kill AS counts_as_kill, kcr.counts_as_death AS counts_as_death FROM events AS e JOIN kill_credit AS kcr ON kcr.match_id = e.match_id AND kcr.seq = e.seq JOIN matches AS m ON m.id = e.match_id AND {{READY_COND:m}} LEFT JOIN round_player_sides AS sa ON sa.match_id = e.match_id AND sa.round = e.round AND sa.steam_id = e.attacker LEFT JOIN round_player_sides AS sv ON sv.match_id = e.match_id AND sv.round = e.round AND sv.steam_id = e.victim WHERE e.victim \u003c\u003e ''), mt AS (SELECT o.steam_id AS opp, me.match_id AS mid, me.round AS rnd FROM round_player_sides AS me JOIN matches AS m ON m.id = me.match_id AND {{READY_COND:m}} JOIN round_player_sides AS o ON o.match_id = me.match_id AND o.round = me.round AND o.side \u003c\u003e '' AND o.side \u003c\u003e me.side AND o.steam_id \u003c\u003e :steam_id JOIN players AS pl ON pl.match_id = o.match_id AND pl.steam_id = o.steam_id AND pl.is_bot = 0 WHERE me.steam_id = :steam_id AND me.side \u003c\u003e ''), ms AS (SELECT opp, COUNT(DISTINCT mid) AS matches, COUNT(*) AS rounds FROM mt GROUP BY opp), kc AS (SELECT ek.victim AS opp, COUNT(*) AS n FROM ek WHERE ek.counts_as_kill = 1 AND ek.attacker = :steam_id AND ek.a_side \u003c\u003e '' AND ek.v_side \u003c\u003e '' AND ek.a_side \u003c\u003e ek.v_side GROUP BY ek.victim), dc AS (SELECT ek.attacker AS opp, COUNT(*) AS n FROM ek WHERE ek.counts_as_death = 1 AND ek.victim = :steam_id AND ek.a_side \u003c\u003e '' AND ek.v_side \u003c\u003e '' AND ek.a_side \u003c\u003e ek.v_side GROUP BY ek.attacker) SELECT :steam_id AS subject_key, ms.opp AS dim, 1.0 * COALESCE(kc.n, 0) / MAX(COALESCE(dc.n, 0), 1) AS value FROM ms LEFT JOIN kc ON kc.opp = ms.opp LEFT JOIN dc ON dc.opp = ms.opp"
     },
     {
       "name": "career_matchup_kills",
-      "expr": "WITH ek AS (SELECT e.match_id AS match_id, e.round AS round, e.attacker AS attacker, e.victim AS victim, sa.side AS a_side, sv.side AS v_side FROM events AS e JOIN matches AS m ON m.id = e.match_id AND {{READY_COND:m}} LEFT JOIN round_player_sides AS sa ON sa.match_id = e.match_id AND sa.round = e.round AND sa.steam_id = e.attacker LEFT JOIN round_player_sides AS sv ON sv.match_id = e.match_id AND sv.round = e.round AND sv.steam_id = e.victim WHERE {{LIVE_EVENT:e:kill}} AND e.attacker \u003c\u003e '' AND e.victim \u003c\u003e '' AND e.attacker \u003c\u003e e.victim) SELECT :steam_id AS subject_key, ek.victim AS dim, COUNT(*) AS value FROM ek WHERE ek.attacker = :steam_id AND ek.a_side \u003c\u003e '' AND ek.v_side \u003c\u003e '' AND ek.a_side \u003c\u003e ek.v_side AND EXISTS (SELECT 1 FROM players AS pl WHERE pl.match_id = ek.match_id AND pl.steam_id = ek.victim AND pl.is_bot = 0) GROUP BY ek.victim"
+      "expr": "WITH ek AS (SELECT e.match_id AS match_id, e.round AS round, e.attacker AS attacker, e.victim AS victim, sa.side AS a_side, sv.side AS v_side, kcr.counts_as_kill AS counts_as_kill, kcr.counts_as_death AS counts_as_death FROM events AS e JOIN kill_credit AS kcr ON kcr.match_id = e.match_id AND kcr.seq = e.seq JOIN matches AS m ON m.id = e.match_id AND {{READY_COND:m}} LEFT JOIN round_player_sides AS sa ON sa.match_id = e.match_id AND sa.round = e.round AND sa.steam_id = e.attacker LEFT JOIN round_player_sides AS sv ON sv.match_id = e.match_id AND sv.round = e.round AND sv.steam_id = e.victim WHERE e.victim \u003c\u003e '') SELECT :steam_id AS subject_key, ek.victim AS dim, COUNT(*) AS value FROM ek WHERE ek.counts_as_kill = 1 AND ek.attacker = :steam_id AND ek.a_side \u003c\u003e '' AND ek.v_side \u003c\u003e '' AND ek.a_side \u003c\u003e ek.v_side AND EXISTS (SELECT 1 FROM players AS pl WHERE pl.match_id = ek.match_id AND pl.steam_id = ek.victim AND pl.is_bot = 0) GROUP BY ek.victim"
     },
     {
       "name": "career_matchup_matches",
@@ -410,7 +410,7 @@
     },
     {
       "name": "career_trade_kill_share",
-      "expr": "{{CAREER_HEAD}}1.0 * (SELECT COUNT(*) FROM (SELECT DISTINCT kt.match_id, kt.tick, kt.a_steam, kt.b_steam FROM kill_tags kt JOIN matches AS m ON m.id = kt.match_id AND {{READY_COND:m}} WHERE kt.kind = 'trade' AND kt.a_steam = :steam_id)) / NULLIF({{SUM_STORED:match_kills}}, 0) AS value {{EXISTS_STORED:match_kills}}"
+      "expr": "{{CAREER_HEAD}}1.0 * (SELECT COUNT(*) FROM (SELECT DISTINCT kt.match_id, kt.tick, kt.a_steam, kt.b_steam FROM trade_kill_tags kt JOIN matches AS m ON m.id = kt.match_id AND {{READY_COND:m}} WHERE kt.a_steam = :steam_id)) / NULLIF({{SUM_STORED:match_kills}}, 0) AS value {{EXISTS_STORED:match_kills}}"
     },
     {
       "name": "career_trade_kills",
@@ -782,7 +782,7 @@
     },
     {
       "name": "match_blind_kills",
-      "expr": "WITH {{FLASH_PAIR_CTE}}, kk AS (SELECT e.round AS round, e.tick AS tick, e.attacker AS attacker, e.victim AS victim, sa.side AS a_side FROM events AS e {{SIDE_JOIN:sa:e:attacker}} {{SIDE_JOIN:sv:e:victim}} WHERE e.match_id = :match_id AND {{LIVE_EVENT:e:kill}} AND e.attacker \u003c\u003e '' AND e.victim \u003c\u003e '' AND e.attacker \u003c\u003e e.victim AND {{NOT_SAME_SIDE:sa:sv}}), bk AS (SELECT steam_id, COUNT(*) AS n FROM (SELECT DISTINCT fb.thrower AS steam_id, kk.tick AS tick, kk.victim AS victim FROM fb JOIN kk ON kk.round = fb.round AND kk.attacker = fb.thrower AND kk.victim = fb.victim AND kk.tick \u003e= fb.btick AND kk.tick \u003c= fb.dend WHERE {{TEAM_FREE:fb}} AND fb.victim \u003c\u003e '' AND fb.victim \u003c\u003e fb.thrower) GROUP BY steam_id) SELECT ps.steam_id AS subject_key, '' AS dim, COALESCE(bk.n, 0) AS value FROM player_stats ps LEFT JOIN bk ON bk.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}"
+      "expr": "WITH {{FLASH_PAIR_CTE}}, kk AS (SELECT e.round AS round, e.tick AS tick, e.attacker AS attacker, e.victim AS victim, sa.side AS a_side FROM events AS e JOIN kill_credit AS kcr ON kcr.match_id = e.match_id AND kcr.seq = e.seq {{SIDE_JOIN:sa:e:attacker}} WHERE e.match_id = :match_id AND kcr.counts_as_kill = 1 AND e.victim \u003c\u003e ''), bk AS (SELECT steam_id, COUNT(*) AS n FROM (SELECT DISTINCT fb.thrower AS steam_id, kk.tick AS tick, kk.victim AS victim FROM fb JOIN kk ON kk.round = fb.round AND kk.attacker = fb.thrower AND kk.victim = fb.victim AND kk.tick \u003e= fb.btick AND kk.tick \u003c= fb.dend WHERE {{TEAM_FREE:fb}} AND fb.victim \u003c\u003e '' AND fb.victim \u003c\u003e fb.thrower) GROUP BY steam_id) SELECT ps.steam_id AS subject_key, '' AS dim, COALESCE(bk.n, 0) AS value FROM player_stats ps LEFT JOIN bk ON bk.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}"
     },
     {
       "name": "match_bomb_defuses",
@@ -898,7 +898,7 @@
     },
     {
       "name": "match_flash_assists",
-      "expr": "WITH {{FLASH_PAIR_CTE}}, kk AS (SELECT e.round AS round, e.tick AS tick, e.attacker AS attacker, e.victim AS victim, sa.side AS a_side FROM events AS e {{SIDE_JOIN:sa:e:attacker}} {{SIDE_JOIN:sv:e:victim}} WHERE e.match_id = :match_id AND {{LIVE_EVENT:e:kill}} AND e.attacker \u003c\u003e '' AND e.victim \u003c\u003e '' AND e.attacker \u003c\u003e e.victim AND {{NOT_SAME_SIDE:sa:sv}}), fa AS (SELECT steam_id, COUNT(*) AS n FROM (SELECT DISTINCT fb.thrower AS steam_id, kk.tick AS tick, kk.victim AS victim FROM fb JOIN kk ON kk.round = fb.round AND kk.victim = fb.victim AND kk.attacker \u003c\u003e fb.thrower AND kk.a_side = fb.t_side AND kk.tick \u003e= fb.btick AND kk.tick \u003c= fb.dend WHERE COALESCE(fb.t_side, '') \u003c\u003e '' AND {{TEAM_FREE:fb}} AND fb.victim \u003c\u003e '' AND fb.victim \u003c\u003e fb.thrower) GROUP BY steam_id) SELECT ps.steam_id AS subject_key, '' AS dim, COALESCE(fa.n, 0) AS value FROM player_stats ps LEFT JOIN fa ON fa.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}"
+      "expr": "WITH {{FLASH_PAIR_CTE}}, kk AS (SELECT e.round AS round, e.tick AS tick, e.attacker AS attacker, e.victim AS victim, sa.side AS a_side FROM events AS e JOIN kill_credit AS kcr ON kcr.match_id = e.match_id AND kcr.seq = e.seq {{SIDE_JOIN:sa:e:attacker}} WHERE e.match_id = :match_id AND kcr.counts_as_kill = 1 AND e.victim \u003c\u003e ''), fa AS (SELECT steam_id, COUNT(*) AS n FROM (SELECT DISTINCT fb.thrower AS steam_id, kk.tick AS tick, kk.victim AS victim FROM fb JOIN kk ON kk.round = fb.round AND kk.victim = fb.victim AND kk.attacker \u003c\u003e fb.thrower AND kk.a_side = fb.t_side AND kk.tick \u003e= fb.btick AND kk.tick \u003c= fb.dend WHERE COALESCE(fb.t_side, '') \u003c\u003e '' AND {{TEAM_FREE:fb}} AND fb.victim \u003c\u003e '' AND fb.victim \u003c\u003e fb.thrower) GROUP BY steam_id) SELECT ps.steam_id AS subject_key, '' AS dim, COALESCE(fa.n, 0) AS value FROM player_stats ps LEFT JOIN fa ON fa.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}"
     },
     {
       "name": "match_flash_success_rate",
@@ -1081,6 +1081,14 @@
       "expr": "SELECT t.subject_key AS subject_key, '' AS dim, CASE WHEN d.value \u003e 0 THEN 1.0 * t.value / d.value END AS value FROM metric('match_traded_opening_deaths') AS t JOIN metric('match_opening_deaths') AS d ON d.subject_key = t.subject_key JOIN player_stats AS ps ON ps.match_id = :match_id AND ps.steam_id = t.subject_key"
     },
     {
+      "name": "match_overview_fav",
+      "expr": "SELECT f.subject_key AS subject_key, f.dim AS dim, f.value AS value FROM (SELECT subject_key, 'match_kpr_z' AS dim, value FROM metric('match_kpr_z') UNION ALL SELECT subject_key, 'match_dpr_fz' AS dim, value FROM metric('match_dpr_fz') UNION ALL SELECT subject_key, 'match_apr_z' AS dim, value FROM metric('match_apr_z') UNION ALL SELECT subject_key, 'match_adr_z' AS dim, value FROM metric('match_adr_z') UNION ALL SELECT subject_key, 'match_kast_z' AS dim, value FROM metric('match_kast_z') UNION ALL SELECT subject_key, 'match_opening_success_z' AS dim, value FROM metric('match_opening_success_z') UNION ALL SELECT subject_key, 'match_trade_rate_z' AS dim, value FROM metric('match_trade_rate_z') UNION ALL SELECT subject_key, 'match_clutch_wins_z' AS dim, value FROM metric('match_clutch_wins_z')) AS f WHERE f.value \u003e 0 AND :match_id \u003e 0"
+    },
+    {
+      "name": "match_overview_score",
+      "expr": "WITH z AS (SELECT subject_key, value FROM (SELECT subject_key, value FROM metric('match_kpr_z') UNION ALL SELECT subject_key, value FROM metric('match_dpr_fz') UNION ALL SELECT subject_key, value FROM metric('match_apr_z') UNION ALL SELECT subject_key, value FROM metric('match_adr_z') UNION ALL SELECT subject_key, value FROM metric('match_kast_z') UNION ALL SELECT subject_key, value FROM metric('match_opening_success_z') UNION ALL SELECT subject_key, value FROM metric('match_trade_rate_z') UNION ALL SELECT subject_key, value FROM metric('match_clutch_wins_z')) WHERE value IS NOT NULL) SELECT z.subject_key AS subject_key, '' AS dim, SUM(z.value) AS value FROM z WHERE :match_id \u003e 0 GROUP BY z.subject_key"
+    },
+    {
       "name": "match_pair_share",
       "expr": "SELECT m.subject_key AS subject_key, m.dim AS dim, CASE WHEN d.value \u003e 0 THEN 1.0 * m.value / d.value END AS value FROM metric('match_killed_by_matrix') AS m JOIN metric('match_deaths') AS d ON d.subject_key = m.subject_key JOIN player_stats AS ps ON ps.match_id = :match_id AND ps.steam_id = m.subject_key"
     },
@@ -1101,8 +1109,24 @@
       "expr": "WITH {{KILLS_CTE}}, {{KILLS_EK}}, kl AS (SELECT round, attacker AS steam_id, COUNT(*) AS n FROM ek GROUP BY round, attacker), de AS (SELECT round, victim AS steam_id, COUNT(*) AS n FROM k WHERE counts_as_death = 1 GROUP BY round, victim), kd AS (SELECT prs.round AS round, prs.steam_id AS steam_id, COALESCE(kl.n, 0) - COALESCE(de.n, 0) AS diff FROM player_round_stats prs {{PLAYER_ROUND_ROSTER_JOIN}} LEFT JOIN kl ON kl.round = prs.round AND kl.steam_id = prs.steam_id LEFT JOIN de ON de.round = prs.round AND de.steam_id = prs.steam_id WHERE prs.match_id = :match_id) SELECT steam_id AS subject_key, CAST(round AS TEXT) AS dim, SUM(diff) OVER (PARTITION BY steam_id ORDER BY round) AS value FROM kd"
     },
     {
+      "name": "match_round_player_assists",
+      "expr": "WITH {{KILLS_CTE}}, agg AS (SELECT round, assister AS steam_id, COUNT(*) AS n FROM k WHERE assist_kind = 'plain' GROUP BY round, assister), pr AS (SELECT prs.round AS round, prs.steam_id AS steam_id, COALESCE(agg.n, 0) AS n FROM player_round_stats prs {{PLAYER_ROUND_ROSTER_JOIN}} LEFT JOIN agg ON agg.round = prs.round AND agg.steam_id = prs.steam_id WHERE prs.match_id = :match_id) SELECT steam_id AS subject_key, CAST(round AS TEXT) AS dim, n AS value FROM pr"
+    },
+    {
+      "name": "match_round_player_deaths",
+      "expr": "WITH {{KILLS_CTE}}, agg AS (SELECT round, victim AS steam_id, COUNT(*) AS n FROM k WHERE counts_as_death = 1 GROUP BY round, victim), pr AS (SELECT prs.round AS round, prs.steam_id AS steam_id, COALESCE(agg.n, 0) AS n FROM player_round_stats prs {{PLAYER_ROUND_ROSTER_JOIN}} LEFT JOIN agg ON agg.round = prs.round AND agg.steam_id = prs.steam_id WHERE prs.match_id = :match_id) SELECT steam_id AS subject_key, CAST(round AS TEXT) AS dim, n AS value FROM pr"
+    },
+    {
+      "name": "match_round_player_kills",
+      "expr": "WITH {{KILLS_CTE}}, {{KILLS_EK}}, agg AS (SELECT round, attacker AS steam_id, COUNT(*) AS n FROM ek GROUP BY round, attacker), pr AS (SELECT prs.round AS round, prs.steam_id AS steam_id, COALESCE(agg.n, 0) AS n FROM player_round_stats prs {{PLAYER_ROUND_ROSTER_JOIN}} LEFT JOIN agg ON agg.round = prs.round AND agg.steam_id = prs.steam_id WHERE prs.match_id = :match_id) SELECT steam_id AS subject_key, CAST(round AS TEXT) AS dim, n AS value FROM pr"
+    },
+    {
       "name": "match_round_score",
       "expr": "WITH {{SIDE_DOMAIN}}, {{ROUND_TEAM_WINS}} SELECT sd.side AS subject_key, CAST(rt.number AS TEXT) AS dim, CASE WHEN SUM(rt.unk) OVER (PARTITION BY sd.side ORDER BY rt.number) \u003e 0 THEN NULL ELSE SUM(CASE WHEN rt.wteam = sd.side THEN 1 ELSE 0 END) OVER (PARTITION BY sd.side ORDER BY rt.number) END AS value FROM sd CROSS JOIN rt"
+    },
+    {
+      "name": "match_round_side_deaths",
+      "expr": "WITH {{SIDE_DOMAIN}}, {{KILLS_CTE}}, de AS (SELECT round, victim AS steam_id, COUNT(*) AS n FROM k WHERE counts_as_death = 1 GROUP BY round, victim), pr AS (SELECT prs.round AS round, prs.side AS side, COALESCE(de.n, 0) AS n FROM player_round_stats prs {{PLAYER_ROUND_ROSTER_JOIN}} LEFT JOIN de ON de.round = prs.round AND de.steam_id = prs.steam_id WHERE prs.match_id = :match_id) SELECT sd.side AS subject_key, CAST(pr.round AS TEXT) AS dim, SUM(pr.n) AS value FROM sd JOIN pr ON pr.side = sd.side GROUP BY sd.side, pr.round"
     },
     {
       "name": "match_rounds",
@@ -1125,6 +1149,10 @@
       "expr": "SELECT ps.steam_id AS subject_key, '' AS dim, COALESCE(f.shots, 0) AS value FROM player_stats ps LEFT JOIN (WITH fold AS (\n    SELECT match_id, attacker AS steam_id, 'shots' AS f, COUNT(*) AS n FROM events e WHERE e.match_id = :match_id AND {{LIVE_EVENT:e:weapon_fire}} GROUP BY match_id, attacker\n  )\n  {{FOLD_PIVOT:shots}}) {{PLAYER_FOLD_JOIN}} WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}"
     },
     {
+      "name": "match_side_adr",
+      "expr": "SELECT n.subject_key AS subject_key, n.dim AS dim, 1.0 * n.value / NULLIF(d.value, 0) AS value FROM metric('match_side_dmg') AS n JOIN metric('match_side_rounds') AS d ON d.subject_key = n.subject_key AND d.dim = n.dim WHERE :match_id \u003e 0"
+    },
+    {
       "name": "match_side_assists",
       "expr": "WITH {{KILLS_CTE}}, {{KILLS_AK}} SELECT r.steam_id AS subject_key, r.side AS dim, SUM(COALESCE(f.n, 0)) AS value FROM player_round_stats r LEFT JOIN (SELECT round, assister AS steam_id, COUNT(*) AS n FROM ak WHERE assist_kind = 'plain' GROUP BY round, assister) f ON f.round = r.round AND f.steam_id = r.steam_id WHERE r.match_id = :match_id AND {{HUMAN:r.steam_id}} GROUP BY r.steam_id, r.side"
     },
@@ -1139,6 +1167,18 @@
     {
       "name": "match_side_kast",
       "expr": "SELECT r.steam_id AS subject_key, r.side AS dim, SUM(r.kast) AS value FROM player_round_stats r WHERE r.match_id = :match_id AND {{HUMAN:r.steam_id}} GROUP BY r.steam_id, r.side"
+    },
+    {
+      "name": "match_side_kast_pct",
+      "expr": "SELECT n.subject_key AS subject_key, n.dim AS dim, 1.0 * n.value / NULLIF(d.value, 0) AS value FROM metric('match_side_kast') AS n JOIN metric('match_side_rounds') AS d ON d.subject_key = n.subject_key AND d.dim = n.dim WHERE :match_id \u003e 0"
+    },
+    {
+      "name": "match_side_kd",
+      "expr": "SELECT k.subject_key AS subject_key, k.dim AS dim, 1.0 * COALESCE(k.value, 0) / MAX(COALESCE(d.value, 0), 1) AS value FROM metric('match_side_kills') AS k LEFT JOIN metric('match_side_deaths') AS d ON d.subject_key = k.subject_key AND d.dim = k.dim WHERE :match_id \u003e 0"
+    },
+    {
+      "name": "match_side_kda",
+      "expr": "SELECT k.subject_key AS subject_key, k.dim AS dim, 1.0 * (COALESCE(k.value, 0) + COALESCE(a.value, 0)) / MAX(COALESCE(d.value, 0), 1) AS value FROM metric('match_side_kills') AS k LEFT JOIN metric('match_side_assists') AS a ON a.subject_key = k.subject_key AND a.dim = k.dim LEFT JOIN metric('match_side_deaths') AS d ON d.subject_key = k.subject_key AND d.dim = k.dim WHERE :match_id \u003e 0"
     },
     {
       "name": "match_side_kills",
@@ -1202,7 +1242,7 @@
     },
     {
       "name": "match_trade_kills",
-      "expr": "SELECT ps.steam_id AS subject_key, '' AS dim, ps.trade_kills AS value FROM player_stats ps WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}"
+      "expr": "SELECT ps.steam_id AS subject_key, '' AS dim, (SELECT COUNT(*) FROM trade_kill_tags tk WHERE tk.match_id = ps.match_id AND tk.a_steam = ps.steam_id) AS value FROM player_stats ps WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}"
     },
     {
       "name": "match_trade_mate_deaths",
@@ -1214,7 +1254,7 @@
     },
     {
       "name": "match_trade_rate",
-      "expr": "SELECT ps.steam_id AS subject_key, '' AS dim, 1.0*ps.trade_kills / mto.opps AS value FROM player_stats ps {{TRADE_OPPS}} WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}"
+      "expr": "SELECT ps.steam_id AS subject_key, '' AS dim, 1.0*(SELECT COUNT(*) FROM trade_kill_tags tk WHERE tk.match_id = ps.match_id AND tk.a_steam = ps.steam_id) / mto.opps AS value FROM player_stats ps {{TRADE_OPPS}} WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}"
     },
     {
       "name": "match_trade_rate_deaths",
@@ -1238,7 +1278,7 @@
     },
     {
       "name": "match_untraded_deaths",
-      "expr": "{{ROLLUP_OPEN}}match_id AS mid, b_steam AS grp, SUM(CASE WHEN (kind = 'untraded') THEN 1 ELSE 0 END) AS v FROM kill_tags AS kill_tags_victim WHERE kill_tags_victim.match_id = :match_id AND ({{HUMAN:b_steam:kill_tags_victim.b_steam}}) {{ROLLUP_CLOSE}}"
+      "expr": "SELECT ps.steam_id AS subject_key, '' AS dim, COALESCE(f.untraded, 0) AS value FROM player_stats ps LEFT JOIN (SELECT match_id, b_steam AS steam_id, COUNT(*) AS untraded FROM kill_tags WHERE match_id = :match_id AND kind = 'untraded' GROUP BY match_id, b_steam) f ON f.match_id = ps.match_id AND f.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}"
     },
     {
       "name": "match_unused_decoy_at_death",
@@ -1338,7 +1378,7 @@
     },
     {
       "name": "match_weapon_headshots",
-      "expr": "SELECT events.attacker AS subject_key, events.weapon AS dim, SUM(CASE WHEN ((({{LIVE_EVENT:events:kill}}) AND (events.attacker != events.victim)) AND (events.headshot = 1)) THEN 1 ELSE 0 END) AS value FROM events WHERE events.match_id = :match_id AND {{HUMAN:events.attacker}} AND {{NOT_WORLD:events.weapon}} GROUP BY events.attacker, events.weapon"
+      "expr": "SELECT events.attacker AS subject_key, events.weapon AS dim, SUM(CASE WHEN ((kc.counts_as_kill = 1) AND (events.headshot = 1)) THEN 1 ELSE 0 END) AS value FROM events LEFT JOIN kill_credit AS kc ON kc.match_id = events.match_id AND kc.seq = events.seq WHERE events.match_id = :match_id AND {{HUMAN:events.attacker}} AND {{NOT_WORLD:events.weapon}} GROUP BY events.attacker, events.weapon"
     },
     {
       "name": "match_weapon_hits",
@@ -1350,11 +1390,39 @@
     },
     {
       "name": "match_weapon_kills",
-      "expr": "SELECT events.attacker AS subject_key, events.weapon AS dim, SUM(CASE WHEN (({{LIVE_EVENT:events:kill}}) AND (events.attacker != events.victim)) THEN 1 ELSE 0 END) AS value FROM events WHERE events.match_id = :match_id AND {{HUMAN:events.attacker}} AND {{NOT_WORLD:events.weapon}} GROUP BY events.attacker, events.weapon"
+      "expr": "SELECT events.attacker AS subject_key, events.weapon AS dim, SUM(CASE WHEN (kc.counts_as_kill = 1) THEN 1 ELSE 0 END) AS value FROM events LEFT JOIN kill_credit AS kc ON kc.match_id = events.match_id AND kc.seq = events.seq WHERE events.match_id = :match_id AND {{HUMAN:events.attacker}} AND {{NOT_WORLD:events.weapon}} GROUP BY events.attacker, events.weapon"
     },
     {
       "name": "match_weapon_shots",
       "expr": "SELECT events.attacker AS subject_key, events.weapon AS dim, COUNT(*) AS value FROM events WHERE events.match_id = :match_id AND {{LIVE_EVENT:events:weapon_fire}} AND events.weapon NOT IN ({{UTILITY_WEAPONS}}) AND {{HUMAN:events.attacker}} AND {{NOT_WORLD:events.weapon}} GROUP BY events.attacker, events.weapon"
+    },
+    {
+      "name": "match_weapon_total_accuracy",
+      "expr": "SELECT k.subject_key AS subject_key, '' AS dim, 1.0 * SUM(COALESCE(n.value, 0)) / SUM(k.value) AS value FROM metric('match_weapon_shots') AS k LEFT JOIN metric('match_weapon_hits') AS n ON n.subject_key = k.subject_key AND n.dim = k.dim LEFT JOIN metric('match_weapon_damage') AS dd ON dd.subject_key = k.subject_key AND dd.dim = k.dim WHERE k.value \u003e 0 AND :match_id \u003e 0 AND NOT ((LOWER(k.dim) LIKE '%knife%' OR LOWER(k.dim) LIKE '%bayonet%' OR LOWER(k.dim) LIKE '%karambit%' OR LOWER(k.dim) LIKE '%daggers%') AND COALESCE(dd.value, 0) \u003c= 0) GROUP BY k.subject_key"
+    },
+    {
+      "name": "match_weapon_total_damage",
+      "expr": "SELECT r.subject_key AS subject_key, '' AS dim, SUM(r.value) AS value FROM metric('match_weapon_damage') AS r LEFT JOIN metric('match_weapon_damage') AS dd ON dd.subject_key = r.subject_key AND dd.dim = r.dim WHERE :match_id \u003e 0 AND NOT ((LOWER(r.dim) LIKE '%knife%' OR LOWER(r.dim) LIKE '%bayonet%' OR LOWER(r.dim) LIKE '%karambit%' OR LOWER(r.dim) LIKE '%daggers%') AND COALESCE(dd.value, 0) \u003c= 0) GROUP BY r.subject_key"
+    },
+    {
+      "name": "match_weapon_total_headshots",
+      "expr": "SELECT r.subject_key AS subject_key, '' AS dim, SUM(r.value) AS value FROM metric('match_weapon_headshots') AS r LEFT JOIN metric('match_weapon_damage') AS dd ON dd.subject_key = r.subject_key AND dd.dim = r.dim WHERE :match_id \u003e 0 AND NOT ((LOWER(r.dim) LIKE '%knife%' OR LOWER(r.dim) LIKE '%bayonet%' OR LOWER(r.dim) LIKE '%karambit%' OR LOWER(r.dim) LIKE '%daggers%') AND COALESCE(dd.value, 0) \u003c= 0) GROUP BY r.subject_key"
+    },
+    {
+      "name": "match_weapon_total_hits",
+      "expr": "SELECT r.subject_key AS subject_key, '' AS dim, SUM(r.value) AS value FROM metric('match_weapon_hits') AS r LEFT JOIN metric('match_weapon_damage') AS dd ON dd.subject_key = r.subject_key AND dd.dim = r.dim WHERE :match_id \u003e 0 AND NOT ((LOWER(r.dim) LIKE '%knife%' OR LOWER(r.dim) LIKE '%bayonet%' OR LOWER(r.dim) LIKE '%karambit%' OR LOWER(r.dim) LIKE '%daggers%') AND COALESCE(dd.value, 0) \u003c= 0) GROUP BY r.subject_key"
+    },
+    {
+      "name": "match_weapon_total_hs_pct",
+      "expr": "SELECT k.subject_key AS subject_key, '' AS dim, 1.0 * SUM(COALESCE(n.value, 0)) / SUM(k.value) AS value FROM metric('match_weapon_kills') AS k LEFT JOIN metric('match_weapon_headshots') AS n ON n.subject_key = k.subject_key AND n.dim = k.dim LEFT JOIN metric('match_weapon_damage') AS dd ON dd.subject_key = k.subject_key AND dd.dim = k.dim WHERE k.value \u003e 0 AND :match_id \u003e 0 AND NOT ((LOWER(k.dim) LIKE '%knife%' OR LOWER(k.dim) LIKE '%bayonet%' OR LOWER(k.dim) LIKE '%karambit%' OR LOWER(k.dim) LIKE '%daggers%') AND COALESCE(dd.value, 0) \u003c= 0) GROUP BY k.subject_key"
+    },
+    {
+      "name": "match_weapon_total_kills",
+      "expr": "SELECT r.subject_key AS subject_key, '' AS dim, SUM(r.value) AS value FROM metric('match_weapon_kills') AS r LEFT JOIN metric('match_weapon_damage') AS dd ON dd.subject_key = r.subject_key AND dd.dim = r.dim WHERE :match_id \u003e 0 AND NOT ((LOWER(r.dim) LIKE '%knife%' OR LOWER(r.dim) LIKE '%bayonet%' OR LOWER(r.dim) LIKE '%karambit%' OR LOWER(r.dim) LIKE '%daggers%') AND COALESCE(dd.value, 0) \u003c= 0) GROUP BY r.subject_key"
+    },
+    {
+      "name": "match_weapon_total_shots",
+      "expr": "SELECT r.subject_key AS subject_key, '' AS dim, SUM(r.value) AS value FROM metric('match_weapon_shots') AS r LEFT JOIN metric('match_weapon_damage') AS dd ON dd.subject_key = r.subject_key AND dd.dim = r.dim WHERE :match_id \u003e 0 AND NOT ((LOWER(r.dim) LIKE '%knife%' OR LOWER(r.dim) LIKE '%bayonet%' OR LOWER(r.dim) LIKE '%karambit%' OR LOWER(r.dim) LIKE '%daggers%') AND COALESCE(dd.value, 0) \u003c= 0) GROUP BY r.subject_key"
     },
     {
       "name": "match_won",
@@ -1530,7 +1598,7 @@
     },
     {
       "name": "profile_style_trade_involvement_per_round",
-      "expr": "WITH {{PROFILE_WINDOW_MINE}}, {{PROFILE_WINDOW_SET}}, {{PROFILE_BASELINE_SET}}, union_set AS (SELECT match_id FROM window_set UNION SELECT match_id FROM baseline_set), {{KILLS_SET:union_set}}, {{KILLS_EK}}, {{KILLS_AK}}, spk AS (SELECT match_id, attacker AS steam_id, COUNT(*) AS n FROM ek GROUP BY match_id, attacker), spa AS (SELECT match_id, assister AS steam_id, COUNT(*) AS n FROM ak WHERE assist_kind = 'plain' GROUP BY match_id, assister), {{DAMAGE_SET:union_set}}, spd AS (SELECT match_id, attacker AS steam_id, SUM(capped_dmg) AS n FROM edmg GROUP BY match_id, attacker), {{FLASH_SET:union_set}}, {{PROFILE_STYLE_FOLD_CTES}} {{CAREER_HEAD}}(SELECT 1.0 * ((SELECT COALESCE(SUM(ps.trade_kills), 0) FROM player_stats ps JOIN window_set s ON s.match_id = ps.match_id WHERE ps.steam_id = :steam_id) + (SELECT COALESCE(SUM(COALESCE(mto.traded, 0)), 0) FROM player_stats ps JOIN window_set s ON s.match_id = ps.match_id {{TRADE_OPPS}} WHERE ps.steam_id = :steam_id)) / NULLIF((SELECT COUNT(*) FROM player_round_stats r JOIN window_set s ON s.match_id = r.match_id WHERE r.steam_id = :steam_id), 0)) - (SELECT 1.0 * ((SELECT COALESCE(SUM(ps.trade_kills), 0) FROM player_stats ps JOIN baseline_set s ON s.match_id = ps.match_id WHERE ps.steam_id = :steam_id) + (SELECT COALESCE(SUM(COALESCE(mto.traded, 0)), 0) FROM player_stats ps JOIN baseline_set s ON s.match_id = ps.match_id {{TRADE_OPPS}} WHERE ps.steam_id = :steam_id)) / NULLIF((SELECT COUNT(*) FROM player_round_stats r JOIN baseline_set s ON s.match_id = r.match_id WHERE r.steam_id = :steam_id), 0)) AS value"
+      "expr": "WITH {{PROFILE_WINDOW_MINE}}, {{PROFILE_WINDOW_SET}}, {{PROFILE_BASELINE_SET}}, union_set AS (SELECT match_id FROM window_set UNION SELECT match_id FROM baseline_set), {{KILLS_SET:union_set}}, {{KILLS_EK}}, {{KILLS_AK}}, spk AS (SELECT match_id, attacker AS steam_id, COUNT(*) AS n FROM ek GROUP BY match_id, attacker), spa AS (SELECT match_id, assister AS steam_id, COUNT(*) AS n FROM ak WHERE assist_kind = 'plain' GROUP BY match_id, assister), {{DAMAGE_SET:union_set}}, spd AS (SELECT match_id, attacker AS steam_id, SUM(capped_dmg) AS n FROM edmg GROUP BY match_id, attacker), {{FLASH_SET:union_set}}, {{PROFILE_STYLE_FOLD_CTES}} {{CAREER_HEAD}}(SELECT 1.0 * ((SELECT COALESCE(SUM((SELECT COUNT(*) FROM trade_kill_tags tk WHERE tk.match_id = ps.match_id AND tk.a_steam = ps.steam_id)), 0) FROM player_stats ps JOIN window_set s ON s.match_id = ps.match_id WHERE ps.steam_id = :steam_id) + (SELECT COALESCE(SUM(COALESCE(mto.traded, 0)), 0) FROM player_stats ps JOIN window_set s ON s.match_id = ps.match_id {{TRADE_OPPS}} WHERE ps.steam_id = :steam_id)) / NULLIF((SELECT COUNT(*) FROM player_round_stats r JOIN window_set s ON s.match_id = r.match_id WHERE r.steam_id = :steam_id), 0)) - (SELECT 1.0 * ((SELECT COALESCE(SUM((SELECT COUNT(*) FROM trade_kill_tags tk WHERE tk.match_id = ps.match_id AND tk.a_steam = ps.steam_id)), 0) FROM player_stats ps JOIN baseline_set s ON s.match_id = ps.match_id WHERE ps.steam_id = :steam_id) + (SELECT COALESCE(SUM(COALESCE(mto.traded, 0)), 0) FROM player_stats ps JOIN baseline_set s ON s.match_id = ps.match_id {{TRADE_OPPS}} WHERE ps.steam_id = :steam_id)) / NULLIF((SELECT COUNT(*) FROM player_round_stats r JOIN baseline_set s ON s.match_id = r.match_id WHERE r.steam_id = :steam_id), 0)) AS value"
     },
     {
       "name": "profile_style_utility_enabled_kill_share",
@@ -1706,7 +1774,7 @@
     },
     {
       "name": "team_flash_assists",
-      "expr": "WITH {{FLASH_PAIR_CTE}}, kk AS (SELECT e.round AS round, e.tick AS tick, e.attacker AS attacker, e.victim AS victim, sa.side AS a_side FROM events AS e {{SIDE_JOIN:sa:e:attacker}} {{SIDE_JOIN:sv:e:victim}} WHERE e.match_id = :match_id AND {{LIVE_EVENT:e:kill}} AND e.attacker \u003c\u003e '' AND e.victim \u003c\u003e '' AND e.attacker \u003c\u003e e.victim AND {{NOT_SAME_SIDE:sa:sv}}), fa AS (SELECT steam_id, COUNT(*) AS n FROM (SELECT DISTINCT fb.thrower AS steam_id, kk.tick AS tick, kk.victim AS victim FROM fb JOIN kk ON kk.round = fb.round AND kk.victim = fb.victim AND kk.attacker \u003c\u003e fb.thrower AND kk.a_side = fb.t_side AND kk.tick \u003e= fb.btick AND kk.tick \u003c= fb.dend WHERE COALESCE(fb.t_side, '') \u003c\u003e '' AND {{TEAM_FREE:fb}} AND fb.victim \u003c\u003e '' AND fb.victim \u003c\u003e fb.thrower) GROUP BY steam_id), pt AS (SELECT DISTINCT rps.match_id AS match_id, rps.steam_id AS steam_id, rsc.team AS team FROM round_player_sides AS rps {{SIDE_CLASS_JOIN:rsc:rps}} WHERE rps.match_id = :match_id AND rsc.team \u003c\u003e '' AND {{HUMAN:rps.steam_id}}) {{ROLLUP_OPEN}}pt.match_id AS mid, pt.team AS grp, SUM(COALESCE(fa.n, 0)) AS v FROM pt LEFT JOIN fa ON fa.steam_id = pt.steam_id {{ROLLUP_CLOSE}}"
+      "expr": "WITH {{FLASH_PAIR_CTE}}, kk AS (SELECT e.round AS round, e.tick AS tick, e.attacker AS attacker, e.victim AS victim, sa.side AS a_side FROM events AS e JOIN kill_credit AS kcr ON kcr.match_id = e.match_id AND kcr.seq = e.seq {{SIDE_JOIN:sa:e:attacker}} WHERE e.match_id = :match_id AND kcr.counts_as_kill = 1 AND e.victim \u003c\u003e ''), fa AS (SELECT steam_id, COUNT(*) AS n FROM (SELECT DISTINCT fb.thrower AS steam_id, kk.tick AS tick, kk.victim AS victim FROM fb JOIN kk ON kk.round = fb.round AND kk.victim = fb.victim AND kk.attacker \u003c\u003e fb.thrower AND kk.a_side = fb.t_side AND kk.tick \u003e= fb.btick AND kk.tick \u003c= fb.dend WHERE COALESCE(fb.t_side, '') \u003c\u003e '' AND {{TEAM_FREE:fb}} AND fb.victim \u003c\u003e '' AND fb.victim \u003c\u003e fb.thrower) GROUP BY steam_id), pt AS (SELECT DISTINCT rps.match_id AS match_id, rps.steam_id AS steam_id, rsc.team AS team FROM round_player_sides AS rps {{SIDE_CLASS_JOIN:rsc:rps}} WHERE rps.match_id = :match_id AND rsc.team \u003c\u003e '' AND {{HUMAN:rps.steam_id}}) {{ROLLUP_OPEN}}pt.match_id AS mid, pt.team AS grp, SUM(COALESCE(fa.n, 0)) AS v FROM pt LEFT JOIN fa ON fa.steam_id = pt.steam_id {{ROLLUP_CLOSE}}"
     },
     {
       "name": "team_flash_time",
@@ -1761,6 +1829,14 @@
       "expr": "{{ROLLUP_OPEN}}round_side_classes.match_id AS mid, round_side_classes.team AS grp, SUM(CASE WHEN ((round_side_classes.class = 'pistol') AND (rounds.winner = round_side_classes.side)) THEN 1 ELSE 0 END) AS v FROM round_side_classes {{ROUND_CLASS_ROUNDS_JOIN}} WHERE round_side_classes.match_id = :match_id AND (round_side_classes.team \u003c\u003e '') {{ROLLUP_CLOSE}}"
     },
     {
+      "name": "team_role_rounds",
+      "expr": "WITH pr AS (SELECT x.team AS team, CASE WHEN x.own_rank \u003e x.opp_rank THEN 'favorite' WHEN x.own_rank \u003c x.opp_rank THEN 'underdog' ELSE 'even' END AS role, x.won AS won FROM (SELECT own.team AS team, {{BUY_RANK:own.class}} AS own_rank, {{BUY_RANK:opp.class}} AS opp_rank, CASE WHEN rd.winner_team = own.team THEN 1 ELSE 0 END AS won FROM round_side_classes AS own JOIN round_side_classes AS opp ON opp.match_id = own.match_id AND opp.round = own.round AND opp.side = CASE own.side WHEN 'ct' THEN 't' ELSE 'ct' END JOIN rounds AS rd ON rd.match_id = own.match_id AND rd.number = own.round WHERE own.match_id = :match_id AND own.side \u003c\u003e '' AND own.team \u003c\u003e '' AND rd.winner \u003c\u003e '' AND rd.winner_team \u003c\u003e '') AS x WHERE x.own_rank IS NOT NULL AND x.opp_rank IS NOT NULL) SELECT pr.team AS subject_key, pr.role AS dim, COUNT(*) AS value FROM pr GROUP BY pr.team, pr.role"
+    },
+    {
+      "name": "team_role_win_rate",
+      "expr": "WITH pr AS (SELECT x.team AS team, CASE WHEN x.own_rank \u003e x.opp_rank THEN 'favorite' WHEN x.own_rank \u003c x.opp_rank THEN 'underdog' ELSE 'even' END AS role, x.won AS won FROM (SELECT own.team AS team, {{BUY_RANK:own.class}} AS own_rank, {{BUY_RANK:opp.class}} AS opp_rank, CASE WHEN rd.winner_team = own.team THEN 1 ELSE 0 END AS won FROM round_side_classes AS own JOIN round_side_classes AS opp ON opp.match_id = own.match_id AND opp.round = own.round AND opp.side = CASE own.side WHEN 'ct' THEN 't' ELSE 'ct' END JOIN rounds AS rd ON rd.match_id = own.match_id AND rd.number = own.round WHERE own.match_id = :match_id AND own.side \u003c\u003e '' AND own.team \u003c\u003e '' AND rd.winner \u003c\u003e '' AND rd.winner_team \u003c\u003e '') AS x WHERE x.own_rank IS NOT NULL AND x.opp_rank IS NOT NULL) SELECT pr.team AS subject_key, pr.role AS dim, 1.0 * SUM(pr.won) / COUNT(*) AS value FROM pr GROUP BY pr.team, pr.role"
+    },
+    {
       "name": "team_round_smokes_thrown",
       "expr": "{{TEAM_ROUND_UTIL:SUM(CASE WHEN ue.kind = 'smoke' THEN 1 ELSE 0 END)}}"
     },
@@ -1778,7 +1854,7 @@
     },
     {
       "name": "team_trade_rate",
-      "expr": "WITH pt AS (SELECT DISTINCT rps.match_id AS match_id, rps.steam_id AS steam_id, rsc.team AS team FROM round_player_sides AS rps {{SIDE_CLASS_JOIN:rsc:rps}} WHERE rps.match_id = :match_id AND rsc.team \u003c\u003e '' AND {{HUMAN:rps.steam_id}}) {{ROLLUP_OPEN}}pt.match_id AS mid, pt.team AS grp, 1.0 * SUM(ps.trade_kills) / NULLIF(SUM(mto.opps), 0) AS v FROM pt JOIN player_stats AS ps ON ps.match_id = pt.match_id AND ps.steam_id = pt.steam_id LEFT JOIN match_trade_opps AS mto ON mto.match_id = ps.match_id AND mto.steam_id = ps.steam_id {{ROLLUP_CLOSE}}"
+      "expr": "WITH pt AS (SELECT DISTINCT rps.match_id AS match_id, rps.steam_id AS steam_id, rsc.team AS team FROM round_player_sides AS rps {{SIDE_CLASS_JOIN:rsc:rps}} WHERE rps.match_id = :match_id AND rsc.team \u003c\u003e '' AND {{HUMAN:rps.steam_id}}) {{ROLLUP_OPEN}}pt.match_id AS mid, pt.team AS grp, 1.0 * SUM((SELECT COUNT(*) FROM trade_kill_tags tk WHERE tk.match_id = ps.match_id AND tk.a_steam = ps.steam_id)) / NULLIF(SUM(mto.opps), 0) AS v FROM pt JOIN player_stats AS ps ON ps.match_id = pt.match_id AND ps.steam_id = pt.steam_id LEFT JOIN match_trade_opps AS mto ON mto.match_id = ps.match_id AND mto.steam_id = ps.steam_id {{ROLLUP_CLOSE}}"
     },
     {
       "name": "team_util_nades",
@@ -1880,11 +1956,11 @@
     },
     {
       "name": "CLUTCH_CTE",
-      "definition": "WITH kt AS (SELECT DISTINCT e.match_id AS match_id, e.round AS round, e.tick AS tick FROM events e JOIN kill_credit kc ON kc.match_id = e.match_id AND kc.seq = e.seq WHERE e.match_id = :match_id AND kc.counts_as_death = 1),\nsd AS (SELECT 'ct' AS side UNION ALL SELECT 't'),\nalv AS (SELECT kt.match_id AS match_id, kt.round AS round, kt.tick AS tick, rs.side AS side, rs.steam_id AS steam_id FROM kt JOIN round_player_sides rs ON rs.match_id = kt.match_id AND rs.round = kt.round LEFT JOIN rounds ro ON ro.match_id = kt.match_id AND ro.number = kt.round WHERE NOT EXISTS (SELECT 1 FROM events k JOIN kill_credit kc ON kc.match_id = k.match_id AND kc.seq = k.seq WHERE k.match_id = kt.match_id AND k.round = kt.round AND kc.counts_as_death = 1 AND k.victim = rs.steam_id AND k.tick \u003c= kt.tick) AND NOT EXISTS (SELECT 1 FROM events dc WHERE dc.match_id = kt.match_id AND dc.kind = 'player_disconnect' AND dc.attacker = rs.steam_id AND dc.tick \u003e= ro.start_tick AND dc.tick \u003c= kt.tick)),\ncnt AS (SELECT kt.match_id AS match_id, kt.round AS round, kt.tick AS tick, sd.side AS side, (SELECT COUNT(*) FROM alv WHERE alv.match_id = kt.match_id AND alv.round = kt.round AND alv.tick = kt.tick AND alv.side = sd.side) AS n FROM kt CROSS JOIN sd),\ncand AS (SELECT a.match_id AS match_id, a.round AS round, a.tick AS tick, a.side AS side, b.n AS opp, (SELECT al.steam_id FROM alv al WHERE al.match_id = a.match_id AND al.round = a.round AND al.tick = a.tick AND al.side = a.side) AS solo FROM cnt a JOIN cnt b ON b.match_id = a.match_id AND b.round = a.round AND b.tick = a.tick AND b.side \u003c\u003e a.side WHERE a.n = 1 AND b.n \u003e= 1),\nstarts AS (SELECT match_id, round, solo, side, MIN(tick) AS start_tick, opp AS size FROM cand GROUP BY match_id, round, solo, side),\ndeaths AS (SELECT e.match_id AS match_id, e.round AS round, e.victim AS solo, MIN(e.tick) AS dtick FROM events e JOIN kill_credit kc ON kc.match_id = e.match_id AND kc.seq = e.seq WHERE e.match_id = :match_id AND kc.counts_as_death = 1 GROUP BY e.match_id, e.round, e.victim),\nwont AS (SELECT s.match_id AS match_id, s.round AS round, s.solo AS solo, MIN(z.tick) AS wtick FROM starts s JOIN cnt z ON z.match_id = s.match_id AND z.round = s.round AND z.side \u003c\u003e s.side AND z.n = 0 AND z.tick \u003e s.start_tick GROUP BY s.match_id, s.round, s.solo),\nended AS (SELECT s.match_id AS match_id, s.round AS round, s.solo AS solo, s.side AS side, s.start_tick AS start_tick, s.size AS size, CASE WHEN d.dtick IS NOT NULL AND (w.wtick IS NULL OR d.dtick \u003c= w.wtick) THEN 'lost' WHEN w.wtick IS NOT NULL THEN 'won' ELSE 'round' END AS how, CASE WHEN d.dtick IS NOT NULL AND (w.wtick IS NULL OR d.dtick \u003c= w.wtick) THEN d.dtick WHEN w.wtick IS NOT NULL THEN w.wtick ELSE r.end_tick END AS end_tick, r.winner AS winner, r.equip_ct AS equip_ct, r.equip_t AS equip_t FROM starts s LEFT JOIN deaths d ON d.match_id = s.match_id AND d.round = s.round AND d.solo = s.solo LEFT JOIN wont w ON w.match_id = s.match_id AND w.round = s.round AND w.solo = s.solo JOIN rounds r ON r.match_id = s.match_id AND r.number = s.round),\nclutch AS (SELECT e.match_id AS match_id, e.round AS round, e.solo AS steam_id, e.side AS side, e.start_tick AS start_tick, e.end_tick AS end_tick, e.size AS size, e.how AS how, CASE WHEN e.how = 'won' THEN 1 WHEN e.how = 'lost' THEN 0 WHEN e.winner = e.side THEN 1 ELSE 0 END AS won, CASE WHEN e.side = 'ct' THEN e.equip_ct ELSE e.equip_t END AS equip, (SELECT CASE WHEN bs.p \u003e= 0 THEN CASE WHEN bs.en \u003c 0 THEN 'planted' ELSE 'none' END WHEN bs.dr \u003e= 0 AND bs.dr \u003e bs.pu THEN 'dropped' ELSE 'carried' END FROM (SELECT COALESCE(MAX(CASE WHEN kind = 'bomb_plant' THEN tick END), -1) AS p, COALESCE(MAX(CASE WHEN kind IN ('bomb_explode', 'bomb_defuse') THEN tick END), -1) AS en, COALESCE(MAX(CASE WHEN kind = 'bomb_drop' THEN tick END), -1) AS dr, COALESCE(MAX(CASE WHEN kind = 'bomb_pickup' THEN tick END), -1) AS pu FROM events WHERE match_id = e.match_id AND round = e.round AND kind IN ('bomb_plant', 'bomb_explode', 'bomb_defuse', 'bomb_drop', 'bomb_pickup') AND tick \u003c= e.start_tick) bs) AS bomb_state, (SELECT CASE WHEN COUNT(*) = 0 THEN 'null' ELSE '[' || group_concat(k.tick, ',') || ']' END FROM (SELECT ev.tick AS tick FROM events ev JOIN kill_credit kc ON kc.match_id = ev.match_id AND kc.seq = ev.seq WHERE ev.match_id = e.match_id AND ev.round = e.round AND kc.counts_as_kill = 1 AND ev.attacker = e.solo AND ev.tick \u003e e.start_tick AND (ev.tick \u003c e.end_tick OR (e.how \u003c\u003e 'lost' AND ev.tick \u003c= e.end_tick)) ORDER BY ev.tick) k) AS kill_ticks, (SELECT p.name FROM players p WHERE p.match_id = e.match_id AND p.steam_id = e.solo LIMIT 1) AS name FROM ended e)"
+      "definition": "WITH clutch AS (SELECT cl.match_id AS match_id, cl.round AS round, cl.steam_id AS steam_id, cl.side AS side, cl.start_tick AS start_tick, cl.end_tick AS end_tick, cl.size AS size, cl.how AS how, cl.won AS won, cl.equip AS equip, cl.bomb_state AS bomb_state, cl.kill_ticks AS kill_ticks, cl.name AS name FROM clutches cl WHERE cl.match_id = :match_id)"
     },
     {
       "name": "CLUTCH_SET",
-      "definition": "kt AS (SELECT DISTINCT e.match_id AS match_id, e.round AS round, e.tick AS tick FROM events e JOIN kill_credit kc ON kc.match_id = e.match_id AND kc.seq = e.seq WHERE e.match_id IN (SELECT match_id FROM {{1}}) AND kc.counts_as_death = 1),\nsd AS (SELECT 'ct' AS side UNION ALL SELECT 't'),\nalv AS (SELECT kt.match_id AS match_id, kt.round AS round, kt.tick AS tick, rs.side AS side, rs.steam_id AS steam_id FROM kt JOIN round_player_sides rs ON rs.match_id = kt.match_id AND rs.round = kt.round LEFT JOIN rounds ro ON ro.match_id = kt.match_id AND ro.number = kt.round WHERE NOT EXISTS (SELECT 1 FROM events k JOIN kill_credit kc ON kc.match_id = k.match_id AND kc.seq = k.seq WHERE k.match_id = kt.match_id AND k.round = kt.round AND kc.counts_as_death = 1 AND k.victim = rs.steam_id AND k.tick \u003c= kt.tick) AND NOT EXISTS (SELECT 1 FROM events dc WHERE dc.match_id = kt.match_id AND dc.kind = 'player_disconnect' AND dc.attacker = rs.steam_id AND dc.tick \u003e= ro.start_tick AND dc.tick \u003c= kt.tick)),\ncnt AS (SELECT kt.match_id AS match_id, kt.round AS round, kt.tick AS tick, sd.side AS side, (SELECT COUNT(*) FROM alv WHERE alv.match_id = kt.match_id AND alv.round = kt.round AND alv.tick = kt.tick AND alv.side = sd.side) AS n FROM kt CROSS JOIN sd),\ncand AS (SELECT a.match_id AS match_id, a.round AS round, a.tick AS tick, a.side AS side, b.n AS opp, (SELECT al.steam_id FROM alv al WHERE al.match_id = a.match_id AND al.round = a.round AND al.tick = a.tick AND al.side = a.side) AS solo FROM cnt a JOIN cnt b ON b.match_id = a.match_id AND b.round = a.round AND b.tick = a.tick AND b.side \u003c\u003e a.side WHERE a.n = 1 AND b.n \u003e= 1),\nstarts AS (SELECT match_id, round, solo, side, MIN(tick) AS start_tick, opp AS size FROM cand GROUP BY match_id, round, solo, side),\ndeaths AS (SELECT e.match_id AS match_id, e.round AS round, e.victim AS solo, MIN(e.tick) AS dtick FROM events e JOIN kill_credit kc ON kc.match_id = e.match_id AND kc.seq = e.seq WHERE e.match_id IN (SELECT match_id FROM {{1}}) AND kc.counts_as_death = 1 GROUP BY e.match_id, e.round, e.victim),\nwont AS (SELECT s.match_id AS match_id, s.round AS round, s.solo AS solo, MIN(z.tick) AS wtick FROM starts s JOIN cnt z ON z.match_id = s.match_id AND z.round = s.round AND z.side \u003c\u003e s.side AND z.n = 0 AND z.tick \u003e s.start_tick GROUP BY s.match_id, s.round, s.solo),\nended AS (SELECT s.match_id AS match_id, s.round AS round, s.solo AS solo, s.side AS side, s.start_tick AS start_tick, s.size AS size, CASE WHEN d.dtick IS NOT NULL AND (w.wtick IS NULL OR d.dtick \u003c= w.wtick) THEN 'lost' WHEN w.wtick IS NOT NULL THEN 'won' ELSE 'round' END AS how, CASE WHEN d.dtick IS NOT NULL AND (w.wtick IS NULL OR d.dtick \u003c= w.wtick) THEN d.dtick WHEN w.wtick IS NOT NULL THEN w.wtick ELSE r.end_tick END AS end_tick, r.winner AS winner, r.equip_ct AS equip_ct, r.equip_t AS equip_t FROM starts s LEFT JOIN deaths d ON d.match_id = s.match_id AND d.round = s.round AND d.solo = s.solo LEFT JOIN wont w ON w.match_id = s.match_id AND w.round = s.round AND w.solo = s.solo JOIN rounds r ON r.match_id = s.match_id AND r.number = s.round),\nclutch AS (SELECT e.match_id AS match_id, e.round AS round, e.solo AS steam_id, e.side AS side, e.start_tick AS start_tick, e.end_tick AS end_tick, e.size AS size, e.how AS how, CASE WHEN e.how = 'won' THEN 1 WHEN e.how = 'lost' THEN 0 WHEN e.winner = e.side THEN 1 ELSE 0 END AS won, CASE WHEN e.side = 'ct' THEN e.equip_ct ELSE e.equip_t END AS equip, (SELECT CASE WHEN bs.p \u003e= 0 THEN CASE WHEN bs.en \u003c 0 THEN 'planted' ELSE 'none' END WHEN bs.dr \u003e= 0 AND bs.dr \u003e bs.pu THEN 'dropped' ELSE 'carried' END FROM (SELECT COALESCE(MAX(CASE WHEN kind = 'bomb_plant' THEN tick END), -1) AS p, COALESCE(MAX(CASE WHEN kind IN ('bomb_explode', 'bomb_defuse') THEN tick END), -1) AS en, COALESCE(MAX(CASE WHEN kind = 'bomb_drop' THEN tick END), -1) AS dr, COALESCE(MAX(CASE WHEN kind = 'bomb_pickup' THEN tick END), -1) AS pu FROM events WHERE match_id = e.match_id AND round = e.round AND kind IN ('bomb_plant', 'bomb_explode', 'bomb_defuse', 'bomb_drop', 'bomb_pickup') AND tick \u003c= e.start_tick) bs) AS bomb_state, (SELECT CASE WHEN COUNT(*) = 0 THEN 'null' ELSE '[' || group_concat(k.tick, ',') || ']' END FROM (SELECT ev.tick AS tick FROM events ev JOIN kill_credit kc ON kc.match_id = ev.match_id AND kc.seq = ev.seq WHERE ev.match_id = e.match_id AND ev.round = e.round AND kc.counts_as_kill = 1 AND ev.attacker = e.solo AND ev.tick \u003e e.start_tick AND (ev.tick \u003c e.end_tick OR (e.how \u003c\u003e 'lost' AND ev.tick \u003c= e.end_tick)) ORDER BY ev.tick) k) AS kill_ticks, (SELECT p.name FROM players p WHERE p.match_id = e.match_id AND p.steam_id = e.solo LIMIT 1) AS name FROM ended e)"
+      "definition": "clutch AS (SELECT cl.match_id AS match_id, cl.round AS round, cl.steam_id AS steam_id, cl.side AS side, cl.start_tick AS start_tick, cl.end_tick AS end_tick, cl.size AS size, cl.how AS how, cl.won AS won, cl.equip AS equip, cl.bomb_state AS bomb_state, cl.kill_ticks AS kill_ticks, cl.name AS name FROM clutches cl WHERE cl.match_id IN (SELECT match_id FROM {{1}}))"
     },
     {
       "name": "CLUTCH_STAT",
@@ -2004,7 +2080,7 @@
     },
     {
       "name": "PLAYER_STATS_COLS",
-      "definition": "SELECT ps.match_id, ps.steam_id, ps.side, ps.name, ps.mvps, ps.score, ps.entry_kills, ps.entry_deaths, ps.trade_kills, ps.best_streak, ps.team, ps.won, ps.map,"
+      "definition": "SELECT ps.match_id, ps.steam_id, ps.side, ps.name, ps.mvps, ps.score, ps.entry_kills, ps.entry_deaths, ps.best_streak, ps.team, ps.won, ps.map,"
     },
     {
       "name": "PROFILE_BASELINE_SET",

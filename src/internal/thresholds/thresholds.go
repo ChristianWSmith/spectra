@@ -93,6 +93,14 @@ const (
 	// SmokeRadius is the smoke cloud radius in world units. 144 is the CS:GO-documented value;
 	// CS2's is unpublished, so it is an approximation (see encounter.SmokeRadius).
 	SmokeRadius = 144.0
+
+	// Loss bonus (CS2.md "Loss bonus"): a lost round pays LossBonusBase plus
+	// LossBonusStep per loss in the team's count, the count capped at LossBonusMax.
+	// Every half starts the count at LossBonusStart (mp_starting_losses).
+	LossBonusBase  = 1400
+	LossBonusStep  = 500
+	LossBonusMax   = 4 // mp_consecutive_loss_max
+	LossBonusStart = 1 // mp_starting_losses
 )
 
 // All is every threshold, in the order the generated files list them.
@@ -228,5 +236,29 @@ var All = []Entry{
 		Source:    Source{Kind: KindResearch, Ref: "Smoke volume: the community voxel-flood-fill model (and one external solver's design doc)"},
 		Consumers: Consumers{Go: true, JS: true}, Axis: AxisCodeConst,
 		Doc: "smoke cloud radius; an approximation (CS:GO documented value), never a measured CS2 constant",
+	},
+	{
+		Name: "LOSS_BONUS_BASE", Value: LossBonusBase, Unit: "$",
+		Source:    Source{Kind: KindGame, Ref: "Loss bonus"},
+		Consumers: Consumers{Go: true}, Axis: AxisCodeConst,
+		Doc: "the CS2 loser bonus paid for a lost round at loss count 0 (cash_team_loser_bonus)",
+	},
+	{
+		Name: "LOSS_BONUS_STEP", Value: LossBonusStep, Unit: "$",
+		Source:    Source{Kind: KindGame, Ref: "Loss bonus"},
+		Consumers: Consumers{Go: true}, Axis: AxisCodeConst,
+		Doc: "added per loss in the team's loss count (cash_team_loser_bonus_consecutive_rounds)",
+	},
+	{
+		Name: "LOSS_BONUS_MAX", Value: LossBonusMax, Unit: "losses",
+		Source:    Source{Kind: KindGame, Ref: "Loss bonus"},
+		Consumers: Consumers{Go: true}, Axis: AxisCodeConst,
+		Doc: "the loss count is capped here (mp_consecutive_loss_max); the bonus tops out at $3400",
+	},
+	{
+		Name: "LOSS_BONUS_START", Value: LossBonusStart, Unit: "losses",
+		Source:    Source{Kind: KindGame, Ref: "Loss bonus"},
+		Consumers: Consumers{Go: true}, Axis: AxisCodeConst,
+		Doc: "the loss count both teams start each half at (mp_starting_losses)",
 	},
 }

@@ -19,7 +19,7 @@ import (
 func TestAnalyticsTablesFreshOpen(t *testing.T) {
 	s, path := openFileStore(t)
 	analyticsTables := []string{
-		"round_classifications", "round_side_classes", "player_round_stats", "kill_tags", "kill_credit",
+		"round_classifications", "round_side_classes", "player_round_stats", "kill_tags", "trade_kill_tags", "kill_credit", "clutches",
 		"utility_events", "match_trade_opps", "match_trade_forced_opps", "player_career", "saved_filters",
 		"analysis_config",
 	}
@@ -71,9 +71,10 @@ func TestConfigSeedAndSet(t *testing.T) {
 	// The seed version (store.DefaultConfig.RuleVersion): 1 → 2 with the
 	// enemy-damage folds (2026-11-18), 2 → 3 with the projectile-link utility pairing,
 	// 3 → 4 with the kill-credit rule (kill_credit), 4 → 5 with the stored flash
-	// pairing (utility_flash_blinds).
-	if c.TradeWindowS != 5.0 || c.RuleVersion != 5 {
-		t.Errorf("seeded config = %+v, want defaults 5/v5", c)
+	// pairing (utility_flash_blinds), 5 → 6 with the trade kills moving to
+	// trade_kill_tags (player_stats.trade_kills retired).
+	if c.TradeWindowS != 5.0 || c.RuleVersion != 6 {
+		t.Errorf("seeded config = %+v, want defaults 5/v6", c)
 	}
 	if c.TradeOppDistance != 1000 {
 		t.Errorf("seeded tradeOppDistance = %d, want the 1000u default", c.TradeOppDistance)
@@ -86,12 +87,12 @@ func TestConfigSeedAndSet(t *testing.T) {
 	// change from the defaults, so the version must move with them (the
 	// SetConfig guard: a value change arrives bumped).
 	saved, loadouts, err := s.SetConfig(models.AnalysisConfig{
-		TradeWindowS: 3.5, TradeOppDistance: 350, RuleVersion: 6,
+		TradeWindowS: 3.5, TradeOppDistance: 350, RuleVersion: 7,
 	}, models.DefaultBuyLoadouts())
 	if err != nil {
 		t.Fatalf("SetConfig: %v", err)
 	}
-	if saved.TradeWindowS != 3.5 || saved.RuleVersion != 6 {
+	if saved.TradeWindowS != 3.5 || saved.RuleVersion != 7 {
 		t.Errorf("saved = %+v", saved)
 	}
 	// The loadout definitions ride the same call: defaults round-trip.
@@ -161,6 +162,14 @@ func TestSetConfigRefusesAValueChangedWithoutVersionBump(t *testing.T) {
 	}
 }
 
+// lossOf reads a stored nullable loss bonus; -1 when the row was never stored.
+func lossOf(p *int) int {
+	if p == nil {
+		return -1
+	}
+	return *p
+}
+
 func TestGetEconomyLossBonusFollowsTeams(t *testing.T) {
 	s := openMem(t)
 	id := saveTestMatch(t, s, "/d/teams.dem", "sha-teams", time.Now())
@@ -176,7 +185,12 @@ func TestGetEconomyLossBonusFollowsTeams(t *testing.T) {
 		{Number: 3, Winner: "t", EquipCT: 25000, EquipT: 15000, StartTick: 4001, EndTick: 6000},
 		{Number: 4, Winner: "ct", EquipCT: 25000, EquipT: 15000, StartTick: 6001, EndTick: 8000},
 	}
-	em.RoundEconomy = nil
+	// One economy row per side per round, as extraction writes them: the
+	// loss bonus is stamped onto these rows at ingest.
+	em.RoundEconomy = []models.RoundEconomy{
+		{Round: 1, Side: "ct"}, {Round: 1, Side: "t"}, {Round: 2, Side: "ct"}, {Round: 2, Side: "t"},
+		{Round: 3, Side: "ct"}, {Round: 3, Side: "t"}, {Round: 4, Side: "ct"}, {Round: 4, Side: "t"},
+	}
 	em.RoundSides = []models.RoundPlayerSide{
 		{Round: 1, SteamID: "100", Side: "ct"}, {Round: 1, SteamID: "200", Side: "t"},
 		{Round: 2, SteamID: "100", Side: "ct"}, {Round: 2, SteamID: "200", Side: "t"},
@@ -203,9 +217,9 @@ func TestGetEconomyLossBonusFollowsTeams(t *testing.T) {
 		{2400, 1400}, // A (T) won r3 → count 0; B (CT) lost it → count 2
 	}
 	for i, w := range want {
-		if rows[i].LossBonusCT != w.ct || rows[i].LossBonusT != w.t {
+		if lossOf(rows[i].LossBonusCT) != w.ct || lossOf(rows[i].LossBonusT) != w.t {
 			t.Errorf("round %d bonuses = CT %d / T %d, want %d/%d (team-tracked ladder)",
-				rows[i].Round, rows[i].LossBonusCT, rows[i].LossBonusT, w.ct, w.t)
+				rows[i].Round, lossOf(rows[i].LossBonusCT), lossOf(rows[i].LossBonusT), w.ct, w.t)
 		}
 	}
 }
@@ -252,22 +266,19 @@ func TestGetEconomyLossBonus(t *testing.T) {
 	//   r1: both teams enter at count 1 → 1900/1900 (pistol rule);
 	//   r2: CT won → count 0 → 1400; T lost twice → count 2 → 2400;
 	//   r3: CT still 0 → 1400; T count 3 → 2900.
-	if rows[0].LossBonusCT != 1900 || rows[0].LossBonusT != 1900 {
+	if lossOf(rows[0].LossBonusCT) != 1900 || lossOf(rows[0].LossBonusT) != 1900 {
 		t.Errorf("round 1 bonuses = %d/%d, want 1900/1900 (half starts at loss count 1)",
-			rows[0].LossBonusCT, rows[0].LossBonusT)
+			lossOf(rows[0].LossBonusCT), lossOf(rows[0].LossBonusT))
 	}
-	if rows[1].LossBonusCT != 1400 || rows[1].LossBonusT != 2400 {
+	if lossOf(rows[1].LossBonusCT) != 1400 || lossOf(rows[1].LossBonusT) != 2400 {
 		t.Errorf("round 2 bonuses = %d/%d, want 1400/2400 (win steps down, 2-loss T)",
-			rows[1].LossBonusCT, rows[1].LossBonusT)
+			lossOf(rows[1].LossBonusCT), lossOf(rows[1].LossBonusT))
 	}
-	if rows[2].LossBonusCT != 1400 || rows[2].LossBonusT != 2900 {
+	if lossOf(rows[2].LossBonusCT) != 1400 || lossOf(rows[2].LossBonusT) != 2900 {
 		t.Errorf("round 3 bonuses = %d/%d, want 1400/2900 (3-loss T)",
-			rows[2].LossBonusCT, rows[2].LossBonusT)
+			lossOf(rows[2].LossBonusCT), lossOf(rows[2].LossBonusT))
 	}
 	for _, r := range rows {
-		if !r.InferredCT || !r.InferredT {
-			t.Errorf("round %d inferred flags = %v/%v, want true/true", r.Round, r.InferredCT, r.InferredT)
-		}
 		if !r.WonCT || r.WonT {
 			t.Errorf("round %d won = %v/%v", r.Round, r.WonCT, r.WonT)
 		}
@@ -933,5 +944,30 @@ func rebuildAllCareers(t *testing.T, s *Store) {
 	_ = rows.Close()
 	if err := s.RebuildCareerFor(ids); err != nil {
 		t.Fatalf("RebuildCareerFor: %v", err)
+	}
+}
+
+// TestGetEconomyLossBonusNilWhenNotStored: a round with no stored economy
+// row reads a nil loss bonus on both sides — unknown, never 0.
+func TestGetEconomyLossBonusNilWhenNotStored(t *testing.T) {
+	s := openMem(t)
+	id := saveTestMatch(t, s, "/d/nostore.dem", "sha-nostore", time.Now())
+	em := testExtracted("sha-nostore", time.Now())
+	em.Match.RealRounds = 1
+	em.Rounds = []models.Round{{Number: 1, Winner: "ct", EquipCT: 20000, EquipT: 20000, StartTick: 100, EndTick: 2000}}
+	em.RoundEconomy = nil
+	em.RoundSides = nil
+	if err := s.SaveExtracted(id, em); err != nil {
+		t.Fatalf("SaveExtracted: %v", err)
+	}
+	rows, err := s.GetEconomy(id)
+	if err != nil {
+		t.Fatalf("GetEconomy: %v", err)
+	}
+	if len(rows) != 1 {
+		t.Fatalf("rows = %d, want 1", len(rows))
+	}
+	if rows[0].LossBonusCT != nil || rows[0].LossBonusT != nil {
+		t.Errorf("unstored loss bonus = %v/%v, want nil/nil", rows[0].LossBonusCT, rows[0].LossBonusT)
 	}
 }

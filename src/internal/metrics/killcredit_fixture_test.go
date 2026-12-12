@@ -87,6 +87,57 @@ func seedKillCredit(t *testing.T, db *sql.DB, matchID int64) {
 			t.Fatalf("seedKillCredit insert seq %d: %v", r.Seq, err)
 		}
 	}
+	seedClutches(t, db, matchID, events, sides)
+}
+
+// seedClutches replaces one match's clutches rows with analytics.Clutches over
+// the same credit, events and sides the kill credit was written from, and the
+// match's rounds and players. The clutch metrics read the stored rows, so a
+// fixture that seeds kill credit (seedKillCredit) gets its clutches too.
+func seedClutches(t *testing.T, db *sql.DB, matchID int64, events []models.Event, sides map[int]map[string]string) {
+	t.Helper()
+	rrows, err := db.Query(`SELECT number, winner, start_tick, end_tick, freeze_end_tick, equip_ct, equip_t
+		FROM rounds WHERE match_id = ? ORDER BY number`, matchID)
+	if err != nil {
+		t.Fatalf("seedClutches rounds: %v", err)
+	}
+	var rounds []models.RoundInfo
+	for rrows.Next() {
+		var r models.RoundInfo
+		if err := rrows.Scan(&r.Number, &r.Winner, &r.StartTick, &r.EndTick, &r.FreezeEndTick, &r.EquipCT, &r.EquipT); err != nil {
+			t.Fatalf("seedClutches scan round: %v", err)
+		}
+		rounds = append(rounds, r)
+	}
+	if err := rrows.Close(); err != nil {
+		t.Fatalf("seedClutches close rounds: %v", err)
+	}
+	prows, err := db.Query(`SELECT steam_id, name, side FROM players WHERE match_id = ?`, matchID)
+	if err != nil {
+		t.Fatalf("seedClutches players: %v", err)
+	}
+	var players []models.PlayerRef
+	for prows.Next() {
+		var p models.PlayerRef
+		if err := prows.Scan(&p.SteamID, &p.Name, &p.Side); err != nil {
+			t.Fatalf("seedClutches scan player: %v", err)
+		}
+		players = append(players, p)
+	}
+	if err := prows.Close(); err != nil {
+		t.Fatalf("seedClutches close players: %v", err)
+	}
+	credits := analytics.KillCredit(events, sides)
+	if _, err := db.Exec(`DELETE FROM clutches WHERE match_id = ?`, matchID); err != nil {
+		t.Fatalf("seedClutches clear: %v", err)
+	}
+	for _, c := range analytics.Clutches(events, credits, sides, rounds, players) {
+		if _, err := db.Exec(`INSERT INTO clutches (match_id, round, steam_id, side, size, start_tick, end_tick, how, won, equip, bomb_state, kill_ticks, name)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, matchID, c.Round, c.SteamID, c.Side, c.Size,
+			c.StartTick, c.EndTick, c.How, b2i(c.Won), c.Equip, c.BombState, c.KillTicks, c.Name); err != nil {
+			t.Fatalf("seedClutches insert round %d: %v", c.Round, err)
+		}
+	}
 }
 
 func b2i(b bool) int {

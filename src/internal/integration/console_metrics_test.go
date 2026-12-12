@@ -92,8 +92,20 @@ func seedLibraryKillCredit(t *testing.T, st *store.Store, db *sql.DB) {
 		if err != nil {
 			t.Fatalf("kill_credit sides: %v", err)
 		}
-		if err := st.ReplaceKillCredit(id, analytics.KillCredit(evs, sides)); err != nil {
+		credits := analytics.KillCredit(evs, sides)
+		if err := st.ReplaceKillCredit(id, credits); err != nil {
 			t.Fatalf("kill_credit replace: %v", err)
+		}
+		rounds, err := st.GetRoundInfos(id)
+		if err != nil {
+			t.Fatalf("clutches rounds: %v", err)
+		}
+		players, err := st.GetPlayerRefs(id)
+		if err != nil {
+			t.Fatalf("clutches players: %v", err)
+		}
+		if err := st.ReplaceClutches(id, analytics.Clutches(evs, credits, sides, rounds, players)); err != nil {
+			t.Fatalf("clutches replace: %v", err)
 		}
 	}
 	// The analyze stage also stamps each analyzed match's rule version; the
@@ -139,8 +151,8 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list builtins: %v", err)
 	}
-	if len(res.Rows) != 447 {
-		t.Fatalf("builtins = %d, want 447", len(res.Rows))
+	if len(res.Rows) != 466 {
+		t.Fatalf("builtins = %d, want 466", len(res.Rows))
 	}
 	scopes := map[string]int{}
 	// A seed over an EMPTY primary or an empty corpus table honestly
@@ -224,6 +236,11 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 		"map_zone_all_smoke_thrown": true, "map_zone_all_smoke_det": true,
 		"map_zone_all_molotov_thrown": true, "map_zone_all_molotov_det": true,
 		"map_zone_all_decoy_thrown": true, "map_zone_all_decoy_det": true,
+		// 2026-12-12: the corpus has no round side classes with a team, so the team role rows
+		// (favorite, underdog, even) have no rows here; the weapon totals have no weapon_fire
+		// shots or hits on this corpus, so their accuracy, shots and hits rows have none either.
+		"team_role_win_rate": true, "team_role_rounds": true,
+		"match_weapon_total_shots": true, "match_weapon_total_hits": true, "match_weapon_total_accuracy": true,
 	}
 	for _, r := range res.Rows {
 		name, expr := r[0].(string), r[1].(string)
@@ -299,8 +316,11 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 	// 2026-12-09: + map_bomb_defuse_pct (the ninth map statistic): map scope, 372 builtins in all.
 	// 2026-12-10: + the 45 zone statistics (15 heatmap kinds x match, career and map scope).
 	// + the 30 all-players zone statistics (15 heatmap kinds x match and map scope).
-	if scopes["match"] != 243 || scopes["profile"] != 137 || scopes["map"] != 40 {
-		t.Errorf("scope split = %d match / %d profile / %d map, want 243 / 137 / 40", scopes["match"], scopes["profile"], scopes["map"])
+	// 2026-12-12: + the 13 match-views and economy metrics (match scope): the six economy and round-grid
+	// metrics, the side ratios, the weapon totals and the overview score. The corpus has no round side
+	// classes for the team role rows, so those five have no rows here (see emptyOK).
+	if scopes["match"] != 262 || scopes["profile"] != 137 || scopes["map"] != 40 {
+		t.Errorf("scope split = %d match / %d profile / %d map, want 262 / 137 / 40", scopes["match"], scopes["profile"], scopes["map"])
 	}
 }
 

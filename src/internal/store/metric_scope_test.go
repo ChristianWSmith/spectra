@@ -48,8 +48,8 @@ func insertFreshMatchRow(t *testing.T, s *Store, m models.MetricRow, matchID int
 
 // TestFactOnlyMetricStaysFreshAcrossAnalysisCodeBump (a): an analysis code
 // bump (the rule stamp moves, no value changes) marks analysis-touching
-// metrics behind and leaves a fact-only metric fresh. player_stats counts as
-// analysis.
+// metrics behind and leaves a fact-only metric fresh. kill_credit is the
+// analysis table the analysis-touching metric reads.
 func TestFactOnlyMetricStaysFreshAcrossAnalysisCodeBump(t *testing.T) {
 	s := mustOpenMemory(t)
 	cfg, err := s.GetConfig()
@@ -59,7 +59,7 @@ func TestFactOnlyMetricStaysFreshAcrossAnalysisCodeBump(t *testing.T) {
 	live := cfg.RuleVersion
 	matchID := seedReadyMatch(t, s, "scope-a")
 	facts := touchedMetric(t, s, "facts_only", "match", rawCountSQL("events", "match"), []string{"events", "matches", "players"})
-	analysis := touchedMetric(t, s, "analysis_touch", "match", rawCountSQL("events", "match"), []string{"player_stats", "players"})
+	analysis := touchedMetric(t, s, "analysis_touch", "match", rawCountSQL("events", "match"), []string{"kill_credit", "players"})
 	insertFreshMatchRow(t, s, facts, matchID, live)
 	insertFreshMatchRow(t, s, analysis, matchID, live)
 	if c := coverageOf(t, s, facts.ID, live); c.Behind {
@@ -96,7 +96,7 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 		}
 		f := fixture{s: s, live: cfg.RuleVersion}
 		f.matchID = seedReadyMatch(t, s, "scope-b")
-		f.trade = touchedMetric(t, s, "trade_kills_rate", "match", rawCountSQL("player_stats", "match"), []string{"player_stats", "players"})
+		f.trade = touchedMetric(t, s, "trade_kills_rate", "match", rawCountSQL("trade_kill_tags", "match"), []string{"trade_kill_tags", "players"})
 		f.tradeDep = touchedMetric(t, s, "trade_dependent", "match", rawCountSQL("events", "match"),
 			[]string{"events"}, "trade_kills_rate")
 		f.eco = touchedMetric(t, s, "eco_class", "match", rawCountSQL("round_classifications", "match"), []string{"round_classifications"})
@@ -105,9 +105,9 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 		// traded and kast are folded from the trade window (analytics.rounds.go),
 		// so a window edit reaches this table too.
 		f.rounds = touchedMetric(t, s, "kast_rate", "match", rawCountSQL("player_round_stats", "match"), []string{"player_round_stats", "players"})
-		// the trade kill tags are appended from tradeOppCounts (kill_tags.go),
-		// so both trade inputs — window and radius — reach them.
-		f.tags = touchedMetric(t, s, "trade_tag_count", "match", rawCountSQL("kill_tags", "match"), []string{"kill_tags"})
+		// the trade kill rows are written by tradeOppCounts (tradeopps.go) into
+		// trade_kill_tags, so both trade inputs — window and radius — reach them.
+		f.tags = touchedMetric(t, s, "trade_tag_count", "match", rawCountSQL("trade_kill_tags", "match"), []string{"trade_kill_tags"})
 		for _, m := range []models.MetricRow{f.trade, f.tradeDep, f.eco, f.facts, f.distOne, f.rounds, f.tags} {
 			insertFreshMatchRow(t, s, m, f.matchID, f.live)
 		}
@@ -144,7 +144,7 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 		}
 	}
 
-	t.Run("trade window reaches player_stats, kill_tags, match_trade_opps, player_round_stats and their dependents", func(t *testing.T) {
+	t.Run("trade window reaches kill_tags, trade_kill_tags, match_trade_opps, player_round_stats and their dependents", func(t *testing.T) {
 		f := build(t)
 		edit(t, f, func(c *models.AnalysisConfig, _ *models.BuyLoadouts) { c.TradeWindowS += 1 })
 		next := f.live + 1
@@ -197,14 +197,14 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 	// pass would cover a radius edit), and this subtest pinned that claim as
 	// "match_trade_opps only". The claim is wrong: the radius is the second
 	// input of tradeOppCounts (tradeopps.go), whose credited opportunities
-	// feed BOTH player_stats.trade_kills and the appended trade kill tags,
+	// feed BOTH the trade_kill_tags rows and the trade kill counts,
 	// and analytics compute.go's Trade counts note says so outright — "Both
 	// gate on the trade window and, for the radius-model half, the
 	// opportunity radius (cfg.TradeWindowS, cfg.TradeOppDistance), so a
 	// change to either bumps rule_version → RecomputeAll rewrites these
 	// rows." Under-marking serves stale numbers as fresh; over-marking only
 	// costs a recompute of a few metrics that produce identical values.
-	t.Run("trade-opportunity distance reaches match_trade_opps, player_stats and kill_tags", func(t *testing.T) {
+	t.Run("trade-opportunity distance reaches match_trade_opps, trade_kill_tags", func(t *testing.T) {
 		f := build(t)
 		edit(t, f, func(c *models.AnalysisConfig, _ *models.BuyLoadouts) { c.TradeOppDistance += 100 })
 		next := f.live + 1
@@ -276,9 +276,9 @@ func TestAffectedRuleTablesCoversEveryRuleField(t *testing.T) {
 // "at least one" floor that let a missing table ship (the distance branch
 // named match_trade_opps alone while the radius also feeds the trade kills
 // and the trade kill tags) — so each branch is asserted here table for
-// table: the trade window its four window-folded tables, the
-// trade-opportunity distance match_trade_opps + player_stats + kill_tags
-// (all three gate on cfg.TradeOppDistance, per the Trade counts note in
+// table: the trade window its window-folded tables, the
+// trade-opportunity distance match_trade_opps + trade_kill_tags
+// (both gate on cfg.TradeOppDistance, per the Trade counts note in
 // analytics compute.go), and the buy loadouts the round classes.
 func TestAffectedRuleTablesBranchSets(t *testing.T) {
 	base := models.AnalysisConfig{
@@ -301,13 +301,13 @@ func TestAffectedRuleTablesBranchSets(t *testing.T) {
 			name: "trade window",
 			got: affectedRuleTables(base, windowed,
 				models.DefaultBuyLoadouts(), models.DefaultBuyLoadouts()),
-			want: []string{"kill_tags", "player_stats", "match_trade_opps", "player_round_stats"},
+			want: []string{"kill_tags", "match_trade_opps", "player_round_stats", "trade_kill_tags"},
 		},
 		{
 			name: "trade-opportunity distance",
 			got: affectedRuleTables(base, distance,
 				models.DefaultBuyLoadouts(), models.DefaultBuyLoadouts()),
-			want: []string{"kill_tags", "player_stats", "match_trade_opps"},
+			want: []string{"match_trade_opps", "trade_kill_tags"},
 		},
 		{
 			name: "buy loadouts",
@@ -335,8 +335,8 @@ func TestAffectedRuleTablesBranchSets(t *testing.T) {
 
 // analysisComputeWrites is EVERY table analytics.Compute writes, hand-listed
 // from the writers it calls: ReplaceRoundClassifications, ReplaceRoundSideClasses,
-// ReplacePlayerRounds, ReplaceKillTags, ReplaceTradeKills (player_stats.trade_kills),
-// ReplaceTradeOpps (both of its tables), ReplaceUtility, ReplaceGrenadeLinks,
+// ReplacePlayerRounds, ReplaceKillTags, ReplaceTradeOpps (match_trade_opps,
+// match_trade_forced_opps, trade_kill_tags), ReplaceUtility, ReplaceGrenadeLinks,
 // ReplaceEventZones (both of its tables), RebuildCareerFor and
 // SetMatchRuleVersion (the match stamp). It is the oracle the classification
 // (tableClasses in table_classes.go) is checked against, both ways: every name
@@ -348,7 +348,7 @@ func TestAffectedRuleTablesBranchSets(t *testing.T) {
 // its Reason. Every entry must exist in the schema.
 var analysisComputeWrites = []string{
 	"round_classifications", "round_side_classes", "player_round_stats",
-	"kill_tags", "kill_credit", "player_stats", "match_trade_opps", "match_trade_forced_opps",
+	"kill_tags", "trade_kill_tags", "kill_credit", "clutches", "match_trade_opps", "match_trade_forced_opps",
 	"utility_events", "utility_flash_blinds", "grenade_links", "event_zones", "zone_scans",
 	"player_career", "matches",
 }

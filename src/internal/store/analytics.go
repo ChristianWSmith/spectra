@@ -34,7 +34,11 @@ import (
 //
 // RuleVersion is bumped only when an analysis RULE's output changes
 // (a threshold save bumps it too, through SetConfig; so does an
-// equipment-price change): 4 → 5 when the flash → blind pairing became ONE
+// equipment-price change): 5 → 6 when the trade kills stopped being a
+// player_stats column (player_stats.trade_kills, an analysis output in an
+// ingest table) and became the trade_kill_tags rows (TradeOpps — one producer
+// per kill table); the stored values are the same, but the rule now
+// writes a different table, so matches analyzed under v5 are behind. 4 → 5 when the flash → blind pairing became ONE
 // stored fact (utility_flash_blinds, analytics.FlashPairs) that utility_events
 // flash_ms/affected and the flash metrics both read; matches analyzed under v4
 // have no such rows, so they are behind. 3 → 4 on the kill-credit rule: the kill /
@@ -60,7 +64,7 @@ import (
 var DefaultConfig = models.AnalysisConfig{
 	TradeWindowS:     models.DefaultTradeWindowS,
 	TradeOppDistance: models.DefaultTradeOppDistance,
-	RuleVersion:      5,
+	RuleVersion:      6,
 }
 
 // Per-table column lists (G1): each const is the row WITHOUT the
@@ -79,8 +83,15 @@ const (
 
 	killTagCols = `seq, tick, round, kind, a_steam, a_name, b_steam, b_name, distance, won_by`
 
+	// tradeKillTagCols: the trade_kill_tags row without match_id and kind (every
+	// row is a trade). The GetKillTags union projects it as kind 'trade'.
+	tradeKillTagCols = `seq, tick, round, a_steam, a_name, b_steam, b_name, distance, won_by`
+
 	// killCreditCols: the kill_credit row without match_id (seq = events.seq).
 	killCreditCols = `seq, counts_as_kill, team_kill, counts_as_death, is_leaver_self_kill, assist_kind`
+
+	// clutchCols: the clutches row without match_id (the 1vN situation of analytics.Clutches).
+	clutchCols = `round, steam_id, side, size, start_tick, end_tick, how, won, equip, bomb_state, kill_ticks, name`
 
 	utilityCols = `seq, tick, throw_tick, round, thrower, thrower_name, kind, throw_x, throw_y, det_x, det_y,
 		damage, flash_ms, affected, site, trajectory_ref`
@@ -323,6 +334,23 @@ func (s *Store) ReplaceKillCredit(matchID int64, rows []models.KillCredit) error
 		})
 }
 
+// ReplaceClutches swaps a match's clutches rows in one transaction (the rows of
+// analytics.Clutches; the key is match_id, round, steam_id, side).
+func (s *Store) ReplaceClutches(matchID int64, rows []models.ClutchRecord) error {
+	const op = "couldn't save the clutches"
+	return s.replaceMatchRows(op, "clutches", "match_id, "+clutchCols, matchID, len(rows),
+		func(stmt *sql.Stmt, i int) error {
+			r := rows[i]
+			if _, err := stmt.Exec(
+				matchID, r.Round, r.SteamID, r.Side, r.Size, r.StartTick, r.EndTick, scrub(r.How),
+				b2i(r.Won), r.Equip, scrub(r.BombState), scrub(r.KillTicks), scrub(r.Name),
+			); err != nil {
+				return fmt.Errorf("%s: %w", op, err)
+			}
+			return nil
+		})
+}
+
 // ReplaceUtility swaps a match's utility_events rows in one transaction
 // (seq rewritten 0..n-1 in slice order).
 func (s *Store) ReplaceUtility(matchID int64, rows []models.UtilityEvent) error {
@@ -341,46 +369,6 @@ func (s *Store) ReplaceUtility(matchID int64, rows []models.UtilityEvent) error 
 		})
 }
 
-// ReplaceTradeKills rewrites one match's player_stats.trade_kills from the
-// trade-kill rule of analytics.tradeOppCounts (tradeopps.go), the ONE
-// definition of a trade kill. It is the only writer of the column. Every
-// player row resets to 0 first so a recompute under a smaller window leaves
-// no stale counts; steam IDs without a player_stats row are ignored. Every
-// consumer of the column (scoreboard Trade, career trades, profile trade
-// rate, the trade_rate and trade_rate_deaths builtin metrics) follows
-// analysis_config.TradeWindowS and TradeOppDistance.
-func (s *Store) ReplaceTradeKills(matchID int64, counts map[string]int) error {
-	const op = "couldn't save the trade kills"
-	tx, err := s.db.Begin()
-	if err != nil {
-		return fmt.Errorf("%s: %w", op, err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.Exec(`UPDATE player_stats SET trade_kills = 0 WHERE match_id = ?`, matchID); err != nil {
-		return fmt.Errorf("%s: %w", op, err)
-	}
-	stmt, err := tx.Prepare(`UPDATE player_stats SET trade_kills = ? WHERE match_id = ? AND steam_id = ?`)
-	if err != nil {
-		return fmt.Errorf("%s: %w", op, err)
-	}
-	defer func() { _ = stmt.Close() }()
-	for sid, n := range counts {
-		if n <= 0 {
-			continue
-		}
-		if _, err := stmt.Exec(n, matchID, scrub(sid)); err != nil {
-			return fmt.Errorf("%s: %w", op, err)
-		}
-	}
-	if err := markTableWriteBehind(tx, matchID, "player_stats"); err != nil {
-		return fmt.Errorf("%s: %w", op, err)
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("%s: %w", op, err)
-	}
-	return nil
-}
-
 // TradeCounts is one player's match_trade_opps row (schema.sql documents
 // each count): opportunities, attempts, traded deaths and the deaths with a
 // teammate alive. Forced is the PROVENANCE subset of Opps: the opportunities
@@ -396,34 +384,39 @@ type TradeCounts struct {
 	Forced     int
 }
 
-// ReplaceTradeOpps swaps a match's match_trade_opps rows, and beside them
-// the match's match_trade_forced_opps rows (the forced subset of opps —
-// see TradeCounts.Forced), each table in its own transaction (canonical
-// replaceMatchRows — delete-then-insert, so a recompute under a smaller
-// distance leaves no stale count). Rows are SPARSE: a steam ID whose
+// ReplaceTradeOpps swaps a match's match_trade_opps rows, beside them the
+// match's match_trade_forced_opps rows (the forced subset of opps — see
+// TradeCounts.Forced), and the match's trade_kill_tags rows (the trade kill
+// rows of the same pass, trades — sorted by the caller), ALL in ONE
+// transaction: delete-then-insert per table, so a recompute under a smaller
+// distance leaves no stale count and no table can disagree with the others.
+// Rows are SPARSE: a steam ID whose
 // counts are all ≤ 0 writes no row (reads treat absence as 0 — the same
 // rule as a missing player_stats row), and a match with nothing to count
 // ends up with no rows at all; the forced table is sparser still (only a
 // forced opportunity writes a row).
 //
-// CONTRACT: the counts arrive pre-derived from analytics.Compute — the
-// ONE writer, which applies cfg.TradeOppDistance, the trade window and
-// the forced-opportunity rule at analyze time (see AGENTS.md "Analysis-rule
-// derived values": every rules-derived value is stored at analyze time;
-// read-time thresholding is forbidden). This writer applies no rule of its
-// own; both tables derive from the SAME map, so one run cannot disagree
-// with itself. Like the neighboring Replace* functions, each table's
-// transaction commits INDEPENDENTLY: a failed pass may have already
-// committed a table — no cross-table rollback is attempted; the pass never
-// stamps (compute.go's RULE STAMP note), so the match stays behind and the
-// next run rewrites every table.
+// CONTRACT: the counts and trades arrive pre-derived from analytics.Compute
+// — the ONE writer (tradeOppCounts), which applies cfg.TradeOppDistance, the
+// trade window and the forced-opportunity rule at analyze time (see AGENTS.md
+// "Analysis-rule derived values": every rules-derived value is stored at
+// analyze time; read-time thresholding is forbidden). This writer applies no
+// rule of its own; all three tables derive from the SAME pass, so one run
+// cannot disagree with itself. The single transaction means a failed pass
+// commits none of them; the pass never stamps (compute.go's RULE STAMP
+// note), so the match stays behind and the next run rewrites them.
 //
 // The forced count lives in its own TABLE on purpose: a new column on
 // match_trade_opps would not reach an existing database (the baseline
 // schema only CREATEs — pre-release policy: wipe + re-import), while a new
 // table reaches every database through CREATE IF NOT EXISTS.
-func (s *Store) ReplaceTradeOpps(matchID int64, counts map[string]TradeCounts) error {
+func (s *Store) ReplaceTradeOpps(matchID int64, counts map[string]TradeCounts, trades []models.KillTag) error {
 	const op = "couldn't save the trade opportunities"
+	tx, err := s.db.Begin()
+	if err != nil {
+		return fmt.Errorf("%s: %w", op, err)
+	}
+	defer func() { _ = tx.Rollback() }()
 	keys := make([]string, 0, len(counts))
 	for sid, c := range counts {
 		if c.Opps > 0 || c.Attempts > 0 || c.Traded > 0 || c.MateDeaths > 0 {
@@ -431,7 +424,7 @@ func (s *Store) ReplaceTradeOpps(matchID int64, counts map[string]TradeCounts) e
 		}
 	}
 	sort.Strings(keys) // deterministic insert order (row errors name no index, but reproducibility is free)
-	if err := s.replaceMatchRows(op, "match_trade_opps", "match_id, "+matchTradeOppsCols, matchID, len(keys),
+	if err := replaceMatchRowsIn(tx, op, "match_trade_opps", "match_id, "+matchTradeOppsCols, matchID, len(keys),
 		func(stmt *sql.Stmt, i int) error {
 			sid := keys[i]
 			c := counts[sid]
@@ -449,14 +442,40 @@ func (s *Store) ReplaceTradeOpps(matchID int64, counts map[string]TradeCounts) e
 		}
 	}
 	sort.Strings(forcedKeys)
-	return s.replaceMatchRows(op, "match_trade_forced_opps", "match_id, "+matchTradeForcedOppsCols, matchID, len(forcedKeys),
+	if err := replaceMatchRowsIn(tx, op, "match_trade_forced_opps", "match_id, "+matchTradeForcedOppsCols, matchID, len(forcedKeys),
 		func(stmt *sql.Stmt, i int) error {
 			sid := forcedKeys[i]
 			if _, err := stmt.Exec(matchID, scrub(sid), counts[sid].Forced); err != nil {
 				return fmt.Errorf("%s: %w", op, err)
 			}
 			return nil
-		})
+		}); err != nil {
+		return err
+	}
+	if err := replaceMatchRowsIn(tx, op, "trade_kill_tags", "match_id, "+tradeKillTagCols, matchID, len(trades),
+		func(stmt *sql.Stmt, i int) error {
+			r := trades[i]
+			if _, err := stmt.Exec(
+				matchID, i, r.Tick, r.Round, scrub(r.ASteam), scrub(r.AName),
+				scrub(r.BSteam), scrub(r.BName), r.Distance, scrub(r.WonBy),
+			); err != nil {
+				return fmt.Errorf("%s: %w", op, err)
+			}
+			return nil
+		}); err != nil {
+		return err
+	}
+	players, err := playerIDsOf(tx, []int64{matchID})
+	if err != nil {
+		return fmt.Errorf("%s: %w", op, err)
+	}
+	if err := markMatchWritesBehind(tx, matchID, []string{"match_trade_opps", "match_trade_forced_opps", "trade_kill_tags"}, players); err != nil {
+		return fmt.Errorf("%s: %w", op, err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("%s: %w", op, err)
+	}
+	return nil
 }
 
 // ReplaceRoundSideClasses swaps a match's round_side_classes rows in one
@@ -542,24 +561,42 @@ func (s *Store) GetKillTags(matchID int64, kind string) ([]models.KillTag, error
 	// The pinned killTagCols list, qualified for the joins (the const itself
 	// stays the one column-list spelling; "match_id", "tick", "kind" and
 	// "seq" exist on every joined table).
+	// The kill tags are two tables with ONE producer each: kill_tags (KillTags'
+	// opening / traded / untraded rows) and trade_kill_tags (TradeOpps' trade
+	// rows, read here as kind 'trade'). The union is ordered as the one pass
+	// always ordered them: round, tick, kind rank (opening, trade, traded,
+	// untraded), then each table's own seq (its insert order).
 	cols := "k." + strings.ReplaceAll(killTagCols, ", ", ", k.")
+	var branches []string
+	var args []any
+	k := scrub(kind)
+	if k == "" || k != "trade" {
+		b := `SELECT match_id, ` + killTagCols + ` FROM kill_tags WHERE match_id = ?`
+		args = append(args, matchID)
+		if k != "" {
+			b += ` AND kind = ?`
+			args = append(args, k)
+		}
+		branches = append(branches, b)
+	}
+	if k == "" || k == "trade" {
+		branches = append(branches, `SELECT match_id, seq, tick, round, 'trade' AS kind, a_steam, a_name, b_steam, b_name, distance, won_by FROM trade_kill_tags WHERE match_id = ?`)
+		args = append(args, matchID)
+	}
 	q := `SELECT ` + cols + `,
 		COALESCE(MAX(az.zone), '') AS killer_zone,
 		COALESCE(MAX(vz.zone), '') AS victim_zone
-		FROM kill_tags k
+		FROM (` + strings.Join(branches, ` UNION ALL `) + `) k
 		LEFT JOIN events e ON e.match_id = k.match_id AND e.tick = k.tick
 			AND e.attacker = k.a_steam AND e.victim = k.b_steam AND e.kind = 'kill'
 		LEFT JOIN event_zones az ON az.match_id = e.match_id AND az.src = 'event'
 			AND az.seq = e.seq AND az.role = 'attacker'
 		LEFT JOIN event_zones vz ON vz.match_id = e.match_id AND vz.src = 'event'
 			AND vz.seq = e.seq AND vz.role = 'victim'
-		WHERE k.match_id = ?`
-	args := []any{matchID}
-	if k := scrub(kind); k != "" {
-		q += ` AND k.kind = ?`
-		args = append(args, k)
-	}
-	q += ` GROUP BY k.seq ORDER BY k.seq ASC`
+		GROUP BY k.kind, k.seq
+		ORDER BY k.round ASC, k.tick ASC,
+			CASE k.kind WHEN 'opening' THEN 0 WHEN 'trade' THEN 1 WHEN 'traded' THEN 2 WHEN 'untraded' THEN 3 ELSE 0 END ASC,
+			k.seq ASC`
 	rows, err := s.db.Query(q, args...)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the kill tags: %w", err)
@@ -630,9 +667,9 @@ func (s *Store) GetUtility(matchID int64) ([]models.UtilityEvent, error) {
 // equivalence test). PistolRound derives from the STORED round label
 // (round_classifications.label = "pistol") — the same label the round
 // chips render, so the two can never disagree; it is a stored fact, not a
-// rule re-derivation. Loss bonus is INFERRED (reconstructed
-// from round winners under the CS2 loss-count rules — see
-// applyLossBonuses); InferredCT/ InferredT are set accordingly. SpentCT/
+// rule re-derivation. LossBonusCT/T are round_economy.loss_bonus, stamped
+// once at ingest (rules.ApplyLossBonuses, the CS2 loss-count walk); nil
+// when the side's row was never stored. SpentCT/
 // SpentT carry round_economy.spent — the side's real per-round buy spend
 // (sum of the players' cumulative money-spent deltas between freeze-time
 // ends, see extract.agg.freezeEnd). FreePistolCT/FreePistolT carry
@@ -652,7 +689,8 @@ func (s *Store) GetEconomy(matchID int64) ([]models.EconomyRow, error) {
 			COALESCE(rc.label, ''), COALESCE(rc.explanation, ''),
 			COALESCE(rc.rule_version, 0),
 			COALESCE(rsct.class, ''), COALESCE(rsct.why, ''),
-			COALESCE(rst.class, ''), COALESCE(rst.why, '')
+			COALESCE(rst.class, ''), COALESCE(rst.why, ''),
+			ct.loss_bonus, t.loss_bonus
 		 FROM rounds r
 		 LEFT JOIN round_economy ct ON ct.match_id = r.match_id AND ct.round = r.number AND ct.side = 'ct'
 		 LEFT JOIN round_economy t ON t.match_id = r.match_id AND t.round = r.number AND t.side = 't'
@@ -672,7 +710,8 @@ func (s *Store) GetEconomy(matchID int64) ([]models.EconomyRow, error) {
 		if err := rows.Scan(&r.Round, &r.Winner, &r.EquipCT, &r.EquipT,
 			&r.MoneyCT, &r.MoneyT, &r.SpentCT, &r.SpentT, &r.FreePistolCT, &r.FreePistolT,
 			&r.Label, &r.Explanation, &r.RuleVersion,
-			&r.ClassCT, &r.ClassWhyCT, &r.ClassT, &r.ClassWhyT); err != nil {
+			&r.ClassCT, &r.ClassWhyCT, &r.ClassT, &r.ClassWhyT,
+			&r.LossBonusCT, &r.LossBonusT); err != nil {
 			return nil, fmt.Errorf("couldn't load the economy: %w", err)
 		}
 		r.PistolRound = r.Label == "pistol"
@@ -681,120 +720,14 @@ func (s *Store) GetEconomy(matchID int64) ([]models.EconomyRow, error) {
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("couldn't load the economy: %w", err)
 	}
-	// Outcome flags + loss-bonus reconstruction (inferred — Inferred*
-	// signals the fact/inference badge).
+	// Outcome flags. The loss bonus is a stored ingest fact (round_economy
+	// loss_bonus, NULL when not stored); nothing is re-derived here.
 	for i := range out {
 		r := &out[i]
 		r.WonCT = r.Winner == "ct"
 		r.WonT = r.Winner == "t"
-		r.InferredCT, r.InferredT = true, true
 	}
-	exact, _ := s.GetRoundPlayerSides(matchID)
-	applyLossBonuses(out, sideFlips(out, exact))
 	return out, nil
-}
-
-// CS2 loss-bonus rules (verified against the game — see CS2.md):
-//
-//   - per-TEAM loss count: +1 after a loss, -1 after a win (min 0, max 4;
-//     mp_consecutive_loss_aversion = 1 — a win STEPS DOWN, it does not
-//     reset the ladder);
-//   - every half starts with the loss count at 1 (mp_starting_losses), so
-//     losing a pistol round pays $1900, not $1400;
-//   - a lost round pays cash_team_loser_bonus (1400) +
-//     cash_team_loser_bonus_consecutive_rounds (500) × count, capped at
-//     3400 (count 4).
-//
-// Sides are not teams: they swap at every side switch, so the walk tracks
-// two teams (A opens CT, B opens T) and re-maps sides per round.
-const (
-	lossBonusBase  = 1400
-	lossBonusStep  = 500
-	lossBonusMax   = 4 // mp_consecutive_loss_max
-	lossBonusStart = 1 // mp_starting_losses
-)
-
-// applyLossBonuses fills LossBonusCT/LossBonusT for every round: the bonus
-// the side's team would collect by LOSING that round (never 0 in CS2 —
-// even a team off a win earns the $1400 base). flips[i] marks a side
-// switch on the boundary before round i.
-func applyLossBonuses(out []models.EconomyRow, flips []bool) {
-	bonus := func(count int) int {
-		if count > lossBonusMax {
-			count = lossBonusMax
-		}
-		return lossBonusBase + lossBonusStep*count
-	}
-	stepDown := func(c int) int {
-		if c > 0 {
-			return c - 1
-		}
-		return 0
-	}
-	stepUp := func(c int) int {
-		if c < lossBonusMax {
-			return c + 1
-		}
-		return lossBonusMax
-	}
-	counts := [2]int{lossBonusStart, lossBonusStart} // team A, team B
-	flip := false                                    // sides swapped vs the first half
-	teamOn := func(side string) int {                // 0 = team A, 1 = team B
-		// A opens CT: before the first switch CT names A, afterwards B.
-		ctIsA := !flip
-		if side == "ct" {
-			if ctIsA {
-				return 0
-			}
-			return 1
-		}
-		if ctIsA {
-			return 1
-		}
-		return 0
-	}
-	for i := range out {
-		r := &out[i]
-		if i < len(flips) && flips[i] {
-			flip = !flip
-			counts = [2]int{lossBonusStart, lossBonusStart} // half start
-		}
-		ct, t := teamOn("ct"), teamOn("t")
-		r.LossBonusCT = bonus(counts[ct])
-		r.LossBonusT = bonus(counts[t])
-		switch r.Winner {
-		case "ct":
-			counts[ct] = stepDown(counts[ct])
-			counts[t] = stepUp(counts[t])
-		case "t":
-			counts[t] = stepDown(counts[t])
-			counts[ct] = stepUp(counts[ct])
-		}
-	}
-}
-
-// sideFlips reports, per round index, whether the side↔team mapping
-// differs from the previous round (a side switch happened at that
-// boundary). The comparison uses the extractor's exact per-round
-// freeze-end sides (round_player_sides): a player observed on the other
-// side proves the switch. Rounds missing exact samples on either side of
-// the boundary report no flip.
-func sideFlips(rounds []models.EconomyRow, exact map[int]map[string]string) []bool {
-	n := len(rounds)
-	flips := make([]bool, n)
-	for i := 1; i < n; i++ {
-		prev, cur := exact[rounds[i-1].Round], exact[rounds[i].Round]
-		if len(prev) == 0 || len(cur) == 0 {
-			continue
-		}
-		for sid, ps := range prev {
-			if cs, ok := cur[sid]; ok && ps != "" && cs != "" && ps != cs {
-				flips[i] = true
-				break
-			}
-		}
-	}
-	return flips
 }
 
 // GetPlayerRefs returns one match's participants (identity + final side +

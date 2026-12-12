@@ -25,7 +25,7 @@ const (
 // AnalysisConfig is the single-row analysis_config: the versioned
 // heuristic thresholds. Every threshold here is an analysis-rule INPUT
 // whose OUTPUTS are stored at analyze time — trade window →
-// player_stats.trade_kills (and the forced subset of match_trade_opps —
+// trade_kill_tags (the trade kills, counted per teammate) and the forced subset of match_trade_opps —
 // owner, 2026-12-06), trade-opp distance → match_trade_opps — so a save
 // that changes a value bumps RuleVersion, the affected matches go behind
 // and RecomputeAll rewrites their stored rows (AGENTS.md
@@ -160,7 +160,7 @@ type PlayerRoundStat struct {
 }
 
 // Clutch is one 1vN clutch as store.ClutchRows computes it from the roster and events
-// (alive-count situation; no stored table). KillTicks is a JSON array of int ticks.
+// (a clutches row, derived by analytics.Clutches at analyze time). KillTicks is a JSON array of int ticks.
 type Clutch struct {
 	MatchID      int64  `json:"matchId"`
 	Round        int    `json:"round"`
@@ -316,14 +316,14 @@ type EconomyRow struct {
 	ClassT       string `json:"classT"`
 	ClassWhyCT   string `json:"classWhyCT"`
 	ClassWhyT    string `json:"classWhyT"`
-	LossBonusCT  int    `json:"lossBonusCT"`
-	LossBonusT   int    `json:"lossBonusT"`
-	InferredCT   bool   `json:"inferredCT"`
-	InferredT    bool   `json:"inferredT"`
-	WonCT        bool   `json:"wonCT"`
-	WonT         bool   `json:"wonT"`
-	PistolRound  bool   `json:"pistolRound"`
-	RuleVersion  int    `json:"ruleVersion"`
+	// LossBonusCT/T: the stored loss bonus (round_economy.loss_bonus); nil
+	// when not stored — never 0 for unknown.
+	LossBonusCT *int `json:"lossBonusCT"`
+	LossBonusT  *int `json:"lossBonusT"`
+	WonCT       bool `json:"wonCT"`
+	WonT        bool `json:"wonT"`
+	PistolRound bool `json:"pistolRound"`
+	RuleVersion int  `json:"ruleVersion"`
 	// Label/Explanation are the stored round-level classification
 	// (round_classifications), "" when the round has no stored row.
 	Label       string `json:"label"`
