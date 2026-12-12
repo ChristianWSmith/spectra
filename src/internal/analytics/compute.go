@@ -90,10 +90,10 @@ func ComputeForBatch(st *store.Store, matchID int64, cfg Config) error {
 // rebuildCareer flag is the ONE difference between them (see the two
 // wrappers' docs).
 func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, rebuildCareer bool, progress func(float64)) error {
-	// Progress: the eight Replace* steps below are each one unit of the
-	// pass, and the career rebuild (when this pass owns it) is the ninth.
+	// Progress: the nine Replace* steps below are each one unit of the
+	// pass, and the career rebuild (when this pass owns it) is the tenth.
 	// report forwards a fraction only when a callback was supplied.
-	const replaceSteps = 8
+	const replaceSteps = 9
 	const totalSteps = replaceSteps + 1
 	done := 0
 	report := func(f float64) {
@@ -239,6 +239,12 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 		return err
 	}
 	if err := st.ReplaceKillCredit(matchID, credits); err != nil {
+		return err
+	}
+	stepDone()
+	// The 1vN clutch situations (clutches): derived from the kill credit, the
+	// live events, the round sides and the rounds, the rule the clutch readers share.
+	if err := st.ReplaceClutches(matchID, Clutches(evs, credits, sides, rounds, players)); err != nil {
 		return err
 	}
 	stepDone()

@@ -52,6 +52,9 @@ var tableClasses = map[string]tableClass{
 	// The one stored kill / team-kill / death / assist credit rule (one row per
 	// live kill event; analytics.KillCredit). Rule-versioned analysis output.
 	"kill_credit": {Kind: kindAnalysis, Readable: true, RuleAxis: true, Producers: []string{"KillCredit"}},
+	// The 1vN clutch situations (analytics.Clutches): derived once per match,
+	// read by ClutchRows, the profile list and the clutch metrics.
+	"clutches": {Kind: kindAnalysis, Readable: true, RuleAxis: true, Producers: []string{"Clutches"}},
 	// player_stats is an ingest fact again: its trade_kills column (an
 	// analysis output) is retired, the trade kills are the trade_kill_tags rows.
 	"player_stats": {Kind: kindFact, Readable: true},

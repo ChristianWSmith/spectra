@@ -348,7 +348,7 @@ func TestAffectedRuleTablesBranchSets(t *testing.T) {
 // its Reason. Every entry must exist in the schema.
 var analysisComputeWrites = []string{
 	"round_classifications", "round_side_classes", "player_round_stats",
-	"kill_tags", "trade_kill_tags", "kill_credit", "match_trade_opps", "match_trade_forced_opps",
+	"kill_tags", "trade_kill_tags", "kill_credit", "clutches", "match_trade_opps", "match_trade_forced_opps",
 	"utility_events", "utility_flash_blinds", "grenade_links", "event_zones", "zone_scans",
 	"player_career", "matches",
 }

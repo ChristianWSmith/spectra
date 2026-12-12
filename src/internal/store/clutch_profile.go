@@ -20,8 +20,8 @@ ORDER BY (mt.patch_version = 0) ASC, mt.patch_version ASC, mt.extracted_at ASC, 
 
 // GetProfileClutches returns one player's 1vN clutches across every extracted
 // match they appear in, in match order (see profileClutchesSQL). The clutch
-// rules are the per-match ClutchRows rules (the same clutch CTE); nothing is
-// stored. An unknown or clutch-less player yields an empty list.
+// rows are the stored clutches table (the per-match ClutchRows rows, see
+// analytics.Clutches). An unknown or clutch-less player yields an empty list.
 func (s *Store) GetProfileClutches(steamID string) ([]models.ProfileClutch, error) {
 	rows, err := s.db.Query(profileClutchesSQL, sql.Named("steam_id", steamID))
 	if err != nil {

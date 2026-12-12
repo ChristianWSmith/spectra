@@ -90,6 +90,9 @@ const (
 	// killCreditCols: the kill_credit row without match_id (seq = events.seq).
 	killCreditCols = `seq, counts_as_kill, team_kill, counts_as_death, is_leaver_self_kill, assist_kind`
 
+	// clutchCols: the clutches row without match_id (the 1vN situation of analytics.Clutches).
+	clutchCols = `round, steam_id, side, size, start_tick, end_tick, how, won, equip, bomb_state, kill_ticks, name`
+
 	utilityCols = `seq, tick, throw_tick, round, thrower, thrower_name, kind, throw_x, throw_y, det_x, det_y,
 		damage, flash_ms, affected, site, trajectory_ref`
 
@@ -324,6 +327,23 @@ func (s *Store) ReplaceKillCredit(matchID int64, rows []models.KillCredit) error
 			if _, err := stmt.Exec(
 				matchID, r.Seq, b2i(r.CountsAsKill), b2i(r.TeamKill), b2i(r.CountsAsDeath),
 				b2i(r.IsLeaverSelfKill), scrub(r.AssistKind),
+			); err != nil {
+				return fmt.Errorf("%s: %w", op, err)
+			}
+			return nil
+		})
+}
+
+// ReplaceClutches swaps a match's clutches rows in one transaction (the rows of
+// analytics.Clutches; the key is match_id, round, steam_id, side).
+func (s *Store) ReplaceClutches(matchID int64, rows []models.ClutchRecord) error {
+	const op = "couldn't save the clutches"
+	return s.replaceMatchRows(op, "clutches", "match_id, "+clutchCols, matchID, len(rows),
+		func(stmt *sql.Stmt, i int) error {
+			r := rows[i]
+			if _, err := stmt.Exec(
+				matchID, r.Round, r.SteamID, r.Side, r.Size, r.StartTick, r.EndTick, scrub(r.How),
+				b2i(r.Won), r.Equip, scrub(r.BombState), scrub(r.KillTicks), scrub(r.Name),
 			); err != nil {
 				return fmt.Errorf("%s: %w", op, err)
 			}

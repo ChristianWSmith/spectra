@@ -27,8 +27,20 @@ func seedKillCredit(t *testing.T, st *store.Store, matchID int64, events []model
 	if err != nil {
 		t.Fatalf("GetRoundPlayerSides: %v", err)
 	}
-	if err := st.ReplaceKillCredit(matchID, analytics.KillCredit(evs, sides)); err != nil {
+	credits := analytics.KillCredit(evs, sides)
+	if err := st.ReplaceKillCredit(matchID, credits); err != nil {
 		t.Fatalf("ReplaceKillCredit: %v", err)
+	}
+	rounds, err := st.GetRoundInfos(matchID)
+	if err != nil {
+		t.Fatalf("GetRoundInfos: %v", err)
+	}
+	players, err := st.GetPlayerRefs(matchID)
+	if err != nil {
+		t.Fatalf("GetPlayerRefs: %v", err)
+	}
+	if err := st.ReplaceClutches(matchID, analytics.Clutches(evs, credits, sides, rounds, players)); err != nil {
+		t.Fatalf("ReplaceClutches: %v", err)
 	}
 }
 

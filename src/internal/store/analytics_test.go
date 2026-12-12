@@ -19,7 +19,7 @@ import (
 func TestAnalyticsTablesFreshOpen(t *testing.T) {
 	s, path := openFileStore(t)
 	analyticsTables := []string{
-		"round_classifications", "round_side_classes", "player_round_stats", "kill_tags", "trade_kill_tags", "kill_credit",
+		"round_classifications", "round_side_classes", "player_round_stats", "kill_tags", "trade_kill_tags", "kill_credit", "clutches",
 		"utility_events", "match_trade_opps", "match_trade_forced_opps", "player_career", "saved_filters",
 		"analysis_config",
 	}

@@ -869,6 +869,28 @@ CREATE TABLE IF NOT EXISTS kill_credit (
 	PRIMARY KEY (match_id, seq)
 );
 
+-- Clutches: one row per 1vN clutch situation (analytics.Clutches, written by
+-- ReplaceClutches). The clutcher is steam_id, size the opponents alive at the
+-- start, how 'won' | 'lost' | 'round', kill_ticks the JSON array text of the
+-- clutcher's kills in the situation ('null' for none). Readers read the rows;
+-- nothing is computed from the roster at read time.
+CREATE TABLE IF NOT EXISTS clutches (
+	match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+	round INTEGER NOT NULL,
+	steam_id TEXT NOT NULL,
+	side TEXT NOT NULL,
+	size INTEGER NOT NULL,
+	start_tick INTEGER NOT NULL,
+	end_tick INTEGER NOT NULL,
+	how TEXT NOT NULL,
+	won INTEGER NOT NULL,
+	equip INTEGER NOT NULL,
+	bomb_state TEXT NOT NULL,
+	kill_ticks TEXT NOT NULL,
+	name TEXT NOT NULL,
+	PRIMARY KEY (match_id, round, steam_id, side)
+);
+
 -- Utility rows: one row per grenade DETONATION paired with its throw.
 -- Throw-side facts are throw-based (throw_tick + throw_x/throw_y — 0/NULL
 -- when no throw paired, never an interpolated throw time); det_x/det_y
