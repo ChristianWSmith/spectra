@@ -666,7 +666,7 @@ var builtinSeed = []struct {
 		// 18, the other 4 with 0 — rows with no untraded duel, never a
 		// missing row), and the per-subject N is that victim's own
 		// kill tag rows (18/36 alternating) → not asserted.
-		name: "match_untraded_deaths", expr: "SELECT grp AS subject_key, '' AS dim, v AS value FROM (SELECT match_id AS mid, b_steam AS grp, SUM(CASE WHEN (kind = 'untraded') THEN 1 ELSE 0 END) AS v FROM kill_tags AS kill_tags_victim WHERE kill_tags_victim.match_id = :match_id AND (b_steam <> '' AND NOT is_bot_key(kill_tags_victim.b_steam)) GROUP BY mid, grp ORDER BY mid, grp) WHERE mid = :match_id",
+		name: "match_untraded_deaths", expr: "SELECT ps.steam_id AS subject_key, '' AS dim, COALESCE(f.untraded, 0) AS value FROM player_stats ps LEFT JOIN (SELECT match_id, b_steam AS steam_id, COUNT(*) AS untraded FROM kill_tags WHERE match_id = :match_id AND kind = 'untraded' GROUP BY match_id, b_steam) f ON f.match_id = ps.match_id AND f.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)",
 		scope: "match", format: "int", shortName: "",
 		interpretation: "unanswered deaths (b_steam side; corpus: 0,18,0,18,18,0,18,0)",
 		rows:           8, wantValues: []float64{0, 18, 0, 18, 18, 0, 18, 0},
