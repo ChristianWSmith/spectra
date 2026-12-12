@@ -2068,7 +2068,7 @@
     },
     {
       "name": "ROUND_TEAM_WINS",
-      "definition": "rt AS (SELECT w.number AS number, w.wteam AS wteam, CASE WHEN w.winner IN ('ct', 't') AND (w.wteam IS NULL OR w.wteam NOT IN ('ct', 't')) THEN 1 ELSE 0 END AS unk FROM (SELECT rd.number AS number, rd.winner AS winner, (SELECT rsc.team FROM round_side_classes AS rsc WHERE rsc.match_id = rd.match_id AND rsc.round = rd.number AND rsc.side = rd.winner) AS wteam FROM rounds AS rd WHERE rd.match_id = :match_id AND rd.number \u003e= 1) AS w)"
+      "definition": "rt AS (SELECT rd.number AS number, rd.winner_team AS wteam, CASE WHEN rd.winner IN ('ct', 't') AND rd.winner_team NOT IN ('ct', 't') THEN 1 ELSE 0 END AS unk FROM rounds AS rd WHERE rd.match_id = :match_id AND rd.number \u003e= 1)"
     },
     {
       "name": "SIDE_CLASS_JOIN",
