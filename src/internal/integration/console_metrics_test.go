@@ -151,8 +151,9 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list builtins: %v", err)
 	}
-	if len(res.Rows) != 466 {
-		t.Fatalf("builtins = %d, want 466", len(res.Rows))
+	// 467 builtins: 2026-12-12 team_role_wins joins the team role rows.
+	if len(res.Rows) != 467 {
+		t.Fatalf("builtins = %d, want 467", len(res.Rows))
 	}
 	scopes := map[string]int{}
 	// A seed over an EMPTY primary or an empty corpus table honestly
@@ -236,10 +237,10 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 		"map_zone_all_smoke_thrown": true, "map_zone_all_smoke_det": true,
 		"map_zone_all_molotov_thrown": true, "map_zone_all_molotov_det": true,
 		"map_zone_all_decoy_thrown": true, "map_zone_all_decoy_det": true,
-		// 2026-12-12: the corpus has no round side classes with a team, so the team role rows
-		// (favorite, underdog, even) have no rows here; the weapon totals have no weapon_fire
-		// shots or hits on this corpus, so their accuracy, shots and hits rows have none either.
-		"team_role_win_rate": true, "team_role_rounds": true,
+		// 2026-12-12: the corpus rounds carry no winner_team, so the team role rows (favorite,
+		// underdog, even: a round needs a winning team) have no rows here; the weapon totals have no
+		// weapon_fire shots or hits on this corpus, so their accuracy, shots and hits rows have none either.
+		"team_role_win_rate": true, "team_role_rounds": true, "team_role_wins": true,
 		"match_weapon_total_shots": true, "match_weapon_total_hits": true, "match_weapon_total_accuracy": true,
 	}
 	for _, r := range res.Rows {
@@ -317,10 +318,9 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 	// 2026-12-10: + the 45 zone statistics (15 heatmap kinds x match, career and map scope).
 	// + the 30 all-players zone statistics (15 heatmap kinds x match and map scope).
 	// 2026-12-12: + the 13 match-views and economy metrics (match scope): the six economy and round-grid
-	// metrics, the side ratios, the weapon totals and the overview score. The corpus has no round side
-	// classes for the team role rows, so those five have no rows here (see emptyOK).
-	if scopes["match"] != 262 || scopes["profile"] != 137 || scopes["map"] != 40 {
-		t.Errorf("scope split = %d match / %d profile / %d map, want 262 / 137 / 40", scopes["match"], scopes["profile"], scopes["map"])
+	// metrics, the side ratios, the weapon totals and the overview score. 2026-12-12: + team_role_wins (match scope).
+	if scopes["match"] != 263 || scopes["profile"] != 137 || scopes["map"] != 40 {
+		t.Errorf("scope split = %d match / %d profile / %d map, want 263 / 137 / 40", scopes["match"], scopes["profile"], scopes["map"])
 	}
 }
 

@@ -56,7 +56,7 @@ CREATE TABLE IF NOT EXISTS matches (
 	-- kill_tags / trade_kill_tags / kill_credit / utility_events) were last
 	-- computed under. Written ONLY at the end of a successful
 	-- analytics.Compute (store.SetMatchRuleVersion — the one writer);
-	-- 0 = never analyzed / unknown (rule_version starts at 1 — 6 now, after
+	-- 0 = never analyzed / unknown (rule_version starts at 1 — 7 now, after
 	-- the 2026-11-18 enemy-damage and projectile-link utility bumps and the
 	-- kill-credit and flash-pairing bumps of store.DefaultConfig — so 0 is
 	-- never a real version). The behind read (store.MatchListFilter.Behind)
@@ -1022,7 +1022,10 @@ CREATE TABLE IF NOT EXISTS saved_filters (
 -- the enemy-damage folds in analytics.rounds.go / analytics.utility.go
 -- (owner ruling 2026-11-17) changed stored analysis outputs; the 2026-12-12
 -- bump 5 → 6 retired player_stats.trade_kills, the trade kills now counted
--- from trade_kill_tags).
+-- from trade_kill_tags); the 2026-12-12 bump 6 → 7 moved the pistol rule to
+-- round 1 + the first round after the first side switch (overtime never, stored
+-- as round_classifications.label = 'pistol') and stored each side's round verdict
+-- (round_side_classes.verdict).
 -- The DEFAULTs MIRROR store.DefaultConfig — the Go seed is the ONE
 -- canonical source (GetConfig's explicit INSERT writes every column, so
 -- these are never read in practice). The
@@ -1038,7 +1041,7 @@ CREATE TABLE IF NOT EXISTS analysis_config (
 	id INTEGER PRIMARY KEY CHECK (id = 1),
 	trade_window_s REAL NOT NULL DEFAULT 5.0,
 	trade_opp_distance INTEGER NOT NULL DEFAULT 1000,
-	rule_version INTEGER NOT NULL DEFAULT 6
+	rule_version INTEGER NOT NULL DEFAULT 7
 );
 
 -- Buy loadout definitions (owner brief 2026-12-06): the FOUR one-player

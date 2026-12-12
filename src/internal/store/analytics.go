@@ -64,7 +64,7 @@ import (
 var DefaultConfig = models.AnalysisConfig{
 	TradeWindowS:     models.DefaultTradeWindowS,
 	TradeOppDistance: models.DefaultTradeOppDistance,
-	RuleVersion:      6,
+	RuleVersion:      7,
 }
 
 // Per-table column lists (G1): each const is the row WITHOUT the

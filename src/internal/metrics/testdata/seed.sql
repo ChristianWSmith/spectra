@@ -3301,18 +3301,18 @@ INSERT INTO match_trade_opps (match_id, steam_id, opps, attempts, traded, mate_d
 -- round_player_sides, which the corpus still does not carry — those
 -- stay no-row), so no pinned expectation moves.
 UPDATE round_economy SET team = side;
-INSERT INTO round_side_classes (match_id, round, side, class, why, team) VALUES (2, 2, 'ct', 'force', 'seed fixture', 'ct');
-INSERT INTO round_side_classes (match_id, round, side, class, why, team) VALUES (2, 2, 't', 'force', 'seed fixture', 't');
-INSERT INTO round_side_classes (match_id, round, side, class, why, team) VALUES (2, 3, 'ct', 'force', 'seed fixture', 'ct');
-INSERT INTO round_side_classes (match_id, round, side, class, why, team) VALUES (2, 3, 't', 'force', 'seed fixture', 't');
-INSERT INTO round_side_classes (match_id, round, side, class, why, team) VALUES (2, 4, 'ct', 'force', 'seed fixture', 'ct');
-INSERT INTO round_side_classes (match_id, round, side, class, why, team) VALUES (2, 4, 't', 'force', 'seed fixture', 't');
-INSERT INTO round_side_classes (match_id, round, side, class, why, team) VALUES (3, 2, 'ct', 'force', 'seed fixture', 'ct');
-INSERT INTO round_side_classes (match_id, round, side, class, why, team) VALUES (3, 2, 't', 'force', 'seed fixture', 't');
-INSERT INTO round_side_classes (match_id, round, side, class, why, team) VALUES (3, 3, 'ct', 'force', 'seed fixture', 'ct');
-INSERT INTO round_side_classes (match_id, round, side, class, why, team) VALUES (3, 3, 't', 'force', 'seed fixture', 't');
-INSERT INTO round_side_classes (match_id, round, side, class, why, team) VALUES (3, 4, 'ct', 'force', 'seed fixture', 'ct');
-INSERT INTO round_side_classes (match_id, round, side, class, why, team) VALUES (3, 4, 't', 'force', 'seed fixture', 't');
+INSERT INTO round_side_classes (match_id, round, side, class, why, team, verdict) VALUES (2, 2, 'ct', 'force', 'seed fixture', 'ct', 'even');
+INSERT INTO round_side_classes (match_id, round, side, class, why, team, verdict) VALUES (2, 2, 't', 'force', 'seed fixture', 't', 'even');
+INSERT INTO round_side_classes (match_id, round, side, class, why, team, verdict) VALUES (2, 3, 'ct', 'force', 'seed fixture', 'ct', 'even');
+INSERT INTO round_side_classes (match_id, round, side, class, why, team, verdict) VALUES (2, 3, 't', 'force', 'seed fixture', 't', 'even');
+INSERT INTO round_side_classes (match_id, round, side, class, why, team, verdict) VALUES (2, 4, 'ct', 'force', 'seed fixture', 'ct', 'even');
+INSERT INTO round_side_classes (match_id, round, side, class, why, team, verdict) VALUES (2, 4, 't', 'force', 'seed fixture', 't', 'even');
+INSERT INTO round_side_classes (match_id, round, side, class, why, team, verdict) VALUES (3, 2, 'ct', 'force', 'seed fixture', 'ct', 'even');
+INSERT INTO round_side_classes (match_id, round, side, class, why, team, verdict) VALUES (3, 2, 't', 'force', 'seed fixture', 't', 'even');
+INSERT INTO round_side_classes (match_id, round, side, class, why, team, verdict) VALUES (3, 3, 'ct', 'force', 'seed fixture', 'ct', 'even');
+INSERT INTO round_side_classes (match_id, round, side, class, why, team, verdict) VALUES (3, 3, 't', 'force', 'seed fixture', 't', 'even');
+INSERT INTO round_side_classes (match_id, round, side, class, why, team, verdict) VALUES (3, 4, 'ct', 'force', 'seed fixture', 'ct', 'even');
+INSERT INTO round_side_classes (match_id, round, side, class, why, team, verdict) VALUES (3, 4, 't', 'force', 'seed fixture', 't', 'even');
 
 -- Partition stamp fills (metrics expansion §8 M5/M6 rows, 2026-11-17):
 -- deliberate fixture extension in the round_side_classes block's style.
