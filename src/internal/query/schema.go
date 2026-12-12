@@ -11,6 +11,7 @@ var tableNotes = map[string]string{
 	// M1 core library.
 	"matches":                  "imported demo files: identity (sha256), parse metadata, score/outcome, sidecar position meta",
 	"teams":                    "per-match team rows by side (name, flag, score, spend)",
+	"team_captains":            "per-match team captains (one SteamID64 per side): the representative player team_<captain> display names resolve from when a team has no clan name",
 	"players":                  "per-match player roster: SteamID64, name, final side (label source for metric previews)",
 	"player_stats":             "per-match scoreboard rollup per player (K/D/A, ADR, openings, trades, weapon JSON)",
 	"rounds":                   "per-round outcome + timing (winner, reason, ticks, first kill, MVP) — one row per COUNTED round (knife/warmup rounds are discarded at ingest)",
