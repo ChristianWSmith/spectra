@@ -33,7 +33,11 @@ func TestMapPackStatusIsPresenceOnly(t *testing.T) {
 	xdg.DataHome = t.TempDir()
 	t.Cleanup(func() { xdg.DataHome = prevDataHome })
 
-	raw, err := json.Marshal(s.GetMapPackStatus())
+	status, err := s.GetMapPackStatus()
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(status)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,11 +199,17 @@ func TestSkipFirstRunPromptLeavesGateUnchanged(t *testing.T) {
 	xdg.DataHome = t.TempDir()
 	t.Cleanup(func() { xdg.DataHome = prevDataHome })
 
-	plain := (&MapPackService{kvs: kvstore.New()}).GetMapPackStatus()
+	plain, err := (&MapPackService{kvs: kvstore.New()}).GetMapPackStatus()
+	if err != nil {
+		t.Fatal(err)
+	}
 	if plain.SkipFirstRunPrompt {
 		t.Error("SkipFirstRunPrompt = true without the flag")
 	}
-	skipped := (&MapPackService{kvs: kvstore.New(), skipFirstRunPrompt: true}).GetMapPackStatus()
+	skipped, err := (&MapPackService{kvs: kvstore.New(), skipFirstRunPrompt: true}).GetMapPackStatus()
+	if err != nil {
+		t.Fatal(err)
+	}
 	if !skipped.SkipFirstRunPrompt {
 		t.Error("SkipFirstRunPrompt = false with the flag set")
 	}

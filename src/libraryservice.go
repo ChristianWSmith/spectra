@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -420,17 +421,19 @@ func (s *LibraryService) GetContentNotices(id int64) ([]models.ContentNotice, er
 		return nil, err
 	}
 	// The firearm check reads the weapons table, which extraction writes
-	// directly: a re-read of the CS2 data clears a notice at once.
+	// directly: a re-read of the CS2 data clears a notice at once. A read
+	// failure is an error, not a list of unsupported firearms.
 	known := map[string]bool{}
-	wErr := error(nil)
 	if s.st != nil {
-		var weapons []store.WeaponFact
-		weapons, wErr = s.st.WeaponFacts()
+		weapons, err := s.st.WeaponFacts()
+		if err != nil {
+			return nil, fmt.Errorf("couldn't load the weapon data: %w", err)
+		}
 		for _, w := range weapons {
 			known[w.Key] = true
 		}
 	}
-	hasWeapon := func(k string) bool { return wErr == nil && known[k] }
+	hasWeapon := func(k string) bool { return known[k] }
 	mapSupported := func(name string) bool { return s.mapPackOnDisk(name) || s.mapOffered(name) }
 	return models.EvaluateContent(facts, hasWeapon, mapSupported, s.mapPackOnDisk), nil
 }
@@ -564,5 +567,10 @@ func (s *LibraryService) mapPackOnDisk(name string) bool {
 		return false
 	}
 	ok, err := s.st.HasMapPack(name)
-	return err == nil && ok
+	if err != nil {
+		// A failed read is not a missing pack: say so, and report none (the notice stays).
+		slog.Warn("map pack lookup", "map", name, "error", err)
+		return false
+	}
+	return ok
 }
