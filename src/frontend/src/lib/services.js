@@ -67,10 +67,10 @@ export function errText(e) {
 //   spectra:files-dropped   - import kickoff (its own events may lag the
 //                             call site's refetch)
 //   spectra:metric-done     - the metric DATA change (stored
-//                             metric_values rows were replaced — design
-//                             §5's flush; no Go code emits it today —
-//                             the metric sweep is gone, metriccompute.go
-//                             — so the entry waits with the listener set)
+//                             metric_values rows were replaced by a read
+//                             that computed them — design §5's flush;
+//                             metricprogress.go emits it on every read
+//                             that reported progress)
 //   spectra:zone-sets-changed - a zone-set write committed (the
 //                             editor's saves, a re-extraction's rewritten
 //                             sets, a plugin's sets): the zone sets are
@@ -85,7 +85,7 @@ export function errText(e) {
 // extraction), spectra:heatmap-progress (Heatmaps' generate),
 // spectra:analysis-progress (a re-run's start note) and
 // spectra:metric-progress (the metric k/N feed — it changes no row; the
-// rows would land at metric-done; no Go code emits it today either)
+// rows land at metric-done)
 // change no row — they are NOT in the listener list
 // below and never flush; each reaches only its own chip.
 // Mutating wrappers (deleteMatch/importPaths/reprocess/setAnalysisConfig)
@@ -1195,8 +1195,7 @@ export function validateExpr(expr) {
 // {metricId, subjectKey, dim, value, valueKey} — no stamp field exists to render.
 // Read-cached through the SAME cachedRead as every other read here
 // (keyed (method, args), flushed by the spectra:* listeners above —
-// metric-done joins them for the stored rows it would replace, though no
-// Go code emits it today). metricIDs = the view's pin/checkbox set (empty = every
+// metric-done joins them for the stored rows a read computed). metricIDs = the view's pin/checkbox set (empty = every
 // metric). Match grain vs career grain: steamID "" reads the whole
 // career bucket (the value slot's unit coverage + Builder's
 // all-players preview), non-empty narrows to one player.
@@ -1364,9 +1363,9 @@ export function getPlayerRefs(matchID) {
 // getMetricComputeState is DELIBERATELY NOT cached (design §5): the
 // transient processing/failed words live in Go memory and change
 // without a data event — a cache would serve them stale. Every view
-// refetches it on mount; spectra:metric-done would be the other moment,
-// but no Go code emits it (the metric sweep is gone), so a state change
-// is seen on the view's next read.
+// refetches it on mount; spectra:metric-done is the other moment (a read
+// that computed units closes with it), and a state change is also seen on
+// the view's next read.
 export function getMetricComputeState() {
   return metricValues.readRecordIn('library', 'GetMetricComputeState', {}, () => MetricsService.GetMetricComputeState());
 }
@@ -1394,16 +1393,16 @@ export function cancelMetric(id) {
 
 // --- Metric compute progress store -----------------------------------------
 // spectra:metric-progress {metricId, stage, done, total} — the ONE feed
-// of a metric run's honest k/N (progress-only, so it never flushes the
-// read cache above). Mirrors the jobProgress store: keyed by metricId,
-// subscribed by every value slot so a cell flips to processing the
-// moment a run starts on its metric (and its bar quantifies when the
-// feed carries done/total). Cleared on spectra:metric-done — the run is
-// over, the refetch carries the outcome. NO GO CODE EMITS EITHER EVENT
-// TODAY: the sweep, its scheduler and its progress events are gone
-// (metriccompute.go) and a value is worked out inside a read, so the
-// store stays empty until an emitter returns. Listeners register lazily
-// on the first subscription (services.js is a singleton; nothing
+// of a metric's honest k/N while a read computes its units (progress-only,
+// so it never flushes the read cache above). done and total count UNITS
+// the read settled and planned for that metric (metricprogress.go); stage
+// is 'compute'. Mirrors the jobProgress store: keyed by metricId, subscribed
+// by every value slot so a cell flips to processing the moment a read starts
+// computing its metric (and its bar quantifies from done/total).
+// spectra:metric-done {metricIds} closes the read: it flushes the read cache
+// (the rows it computed changed) and clears ONLY the named metrics' entries,
+// so a concurrent read's bars for other metrics stay up. Listeners register
+// lazily on the first subscription (services.js is a singleton; nothing
 // subscribes before a view mounts).
 const metricProgress = new Map(); // metricId -> {metricId, stage, done, total}
 const metricProgressSubs = new Set();
@@ -1424,10 +1423,12 @@ function ensureMetricProgressEvents() {
       emitMetricProgress();
     }
   });
-  Events.On('spectra:metric-done', () => {
-    if (metricProgress.size === 0) return;
-    metricProgress.clear();
-    emitMetricProgress();
+  Events.On('spectra:metric-done', (ev) => {
+    const d = ev && ev.data;
+    const ids = d && Array.isArray(d.metricIds) ? d.metricIds : [];
+    let cleared = false;
+    for (const id of ids) cleared = metricProgress.delete(id) || cleared;
+    if (cleared) emitMetricProgress();
   });
 }
 

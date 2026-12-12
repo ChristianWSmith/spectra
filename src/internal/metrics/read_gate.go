@@ -51,9 +51,36 @@ import (
 // is running. Unset, a statement runs on a context only its release cancels.
 type RunScope func(parent context.Context, metricID int64) (context.Context, context.CancelFunc)
 
+// StageCompute is the one progress stage the read gate reports: a metric's
+// units are being computed in the read (see ProgressSink).
+const StageCompute = "compute"
+
+// ProgressSink receives the unit-level progress of the reads (the app
+// installs it through ReadGate.SetProgressSink; the zero value is a no-op).
+// The honest figure is units only: done is the units a metric has settled
+// within one Read and total the units that read has planned for it, a unit
+// counted once when the read first reaches it. A unit settles fresh (no
+// compute), computed, refused or failed; total can grow while the read runs,
+// when an upstream metric('...') unit is discovered. Progress is reported only
+// for a metric the read actually computes a unit of, so a read that finds
+// everything fresh reports nothing.
+//
+// Progress(metricID, stage, done, total) fires when a metric starts computing
+// a unit and after each of its settled units once it has reported. Done fires
+// once at the end of every Read that reported any progress, on every exit path
+// (success, error or cancel), naming each metric it reported. The sink is
+// called on the reading goroutine; the app's sink throttles it.
+type ProgressSink struct {
+	Progress func(metricID int64, stage string, done, total int)
+	Done     func(metricIDs []int64)
+}
+
 // ReadGate computes the missing and behind units a value read needs.
 type ReadGate struct {
 	st *store.Store
+	// progress is the sink for unit-level progress (see ProgressSink). The
+	// zero value reports nothing.
+	progress ProgressSink
 	// run computes one unit. InstallReadGate sets it to RunRaw; tests
 	// count or slow the calls through it.
 	run func(ctx context.Context, st *store.Store, metricID int64, version, ruleVersion int, expr string, scope store.RawScope) error
@@ -119,6 +146,15 @@ type readRun struct {
 	// map is how a dependent learns its input is unavailable instead of
 	// reading the input's stale rows as NULLs and storing a partial value.
 	pending map[unitFlightKey]bool
+	// Progress (see ProgressSink): counted marks the units already in some
+	// metric's planned total, planned and settled count them per metric, and
+	// reported lists the metrics this read has reported progress for, in the
+	// order Done names them.
+	counted  map[unitFlightKey]bool
+	planned  map[int64]int
+	settled  map[int64]int
+	reported map[int64]bool
+	order    []int64
 }
 
 // unitKey is one unit's identity for the read's settled/pending bookkeeping.
@@ -149,6 +185,12 @@ func (g *ReadGate) SetRunScope(s RunScope) {
 	g.scope = s
 }
 
+// SetProgressSink installs the progress sink the reads report through (see
+// ProgressSink). Unset, the gate reports nothing.
+func (g *ReadGate) SetProgressSink(s ProgressSink) {
+	g.progress = s
+}
+
 // Read computes every missing or behind unit the request needs, and the
 // upstream units each of those reads. A failed compute returns an error
 // naming the metric. Metrics the request names explicitly fail the read;
@@ -173,13 +215,24 @@ func (g *ReadGate) Read(req store.ValueReadRequest) error {
 	}
 	blocked := blockedMetricIDs(all, edges, held)
 	rc := &readRun{
-		rule:    cfg.RuleVersion,
-		byName:  make(map[string]models.MetricRow, len(all)),
-		blocked: blocked,
-		plans:   map[int64]*unitPlan{},
-		stack:   map[unitFlightKey]bool{},
-		done:    map[unitFlightKey]error{},
-		pending: map[unitFlightKey]bool{},
+		rule:     cfg.RuleVersion,
+		byName:   make(map[string]models.MetricRow, len(all)),
+		blocked:  blocked,
+		plans:    map[int64]*unitPlan{},
+		stack:    map[unitFlightKey]bool{},
+		done:     map[unitFlightKey]error{},
+		pending:  map[unitFlightKey]bool{},
+		counted:  map[unitFlightKey]bool{},
+		planned:  map[int64]int{},
+		settled:  map[int64]int{},
+		reported: map[int64]bool{},
+	}
+	if g.progress.Done != nil {
+		defer func() {
+			if len(rc.order) > 0 {
+				g.progress.Done(rc.order)
+			}
+		}()
 	}
 	for _, m := range all {
 		rc.byName[m.Name] = m
@@ -213,6 +266,9 @@ func (g *ReadGate) Read(req store.ValueReadRequest) error {
 		scopes, err := g.scopesFor(req, p.binds, m.ID)
 		if err != nil {
 			return fmt.Errorf("couldn't compute metric %q: %w", m.Name, err)
+		}
+		for _, sc := range scopes {
+			g.planUnit(rc, m.ID, unitKey(m.ID, sc))
 		}
 		for _, sc := range scopes {
 			if err := g.ensureUnit(rc, p, sc); err != nil {
@@ -515,9 +571,40 @@ func (g *ReadGate) ensureUnit(rc *readRun, p *unitPlan, sc store.RawScope) error
 	if rc.stack[key] {
 		return fmt.Errorf("couldn't compute metric %q: its metric() references form a cycle", p.row.Name)
 	}
+	g.planUnit(rc, p.row.ID, key)
 	err := g.computeUnit(rc, p, sc, key)
 	rc.done[key] = err
+	rc.settled[p.row.ID]++
+	if rc.reported[p.row.ID] {
+		g.reportProgress(rc, p.row.ID)
+	}
 	return err
+}
+
+// planUnit counts one unit into its metric's planned total, once per read.
+// A total that grows after the metric has reported is re-reported.
+func (g *ReadGate) planUnit(rc *readRun, metricID int64, key unitFlightKey) {
+	if rc.counted[key] {
+		return
+	}
+	rc.counted[key] = true
+	rc.planned[metricID]++
+	if rc.reported[metricID] {
+		g.reportProgress(rc, metricID)
+	}
+}
+
+// reportProgress sends the metric's current settled/planned figure to the
+// sink, and records the metric for the read's Done. A nil sink is a no-op.
+func (g *ReadGate) reportProgress(rc *readRun, metricID int64) {
+	if g.progress.Progress == nil {
+		return
+	}
+	if !rc.reported[metricID] {
+		rc.reported[metricID] = true
+		rc.order = append(rc.order, metricID)
+	}
+	g.progress.Progress(metricID, StageCompute, rc.settled[metricID], rc.planned[metricID])
 }
 
 // computeUnit computes one unit of p unless it is fresh. Concurrent callers
@@ -601,6 +688,11 @@ func (g *ReadGate) computeUnit(rc *readRun, p *unitPlan, sc store.RawScope, key 
 	ctx, release := g.scope(context.Background(), p.row.ID)
 	defer release()
 	ctx = withUnitStamp(ctx, stamp)
+	// The metric starts computing: report it (its first report is its stage
+	// change, and the read's Done will name it).
+	if !rc.reported[p.row.ID] {
+		g.reportProgress(rc, p.row.ID)
+	}
 	if err := g.run(ctx, g.st, p.row.ID, p.row.Version, rc.rule, p.row.RunExpr, sc); err != nil {
 		if ctx.Err() != nil {
 			// The user cancelled this run: the statement wrote nothing, and

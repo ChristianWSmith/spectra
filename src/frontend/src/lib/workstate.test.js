@@ -44,7 +44,7 @@ work.subscribeWork((s) => (last = s));
 // the same events the backend would send.
 test.beforeEach(() => {
   for (const jobId of [1, 2, 3]) fire('spectra:job-done', { jobId });
-  fire('spectra:metric-done');
+  fire('spectra:metric-done', { metricIds: ['m1', 'm2'] });
   fire('spectra:analysis-done', { matchId: 5, error: '' });
   fire('spectra:work-hold', 0); // the free-memory hold store is process-scoped too
   work.resetWorkState();
@@ -77,9 +77,22 @@ test('determinate aggregation: one entry only — a second job or another source
   // A metric sweep beside the job also makes it two active sources.
   fire('spectra:metric-progress', { metricId: 'm1', stage: 'compute', done: 1, total: 4 });
   assert.equal(last.progress, 0, 'jobs + metrics → indeterminate');
-  fire('spectra:metric-done');
+  fire('spectra:metric-done', { metricIds: ['m1'] });
   assert.equal(last.progress, 0.42, 'metrics finished → the job’s point again');
   fire('spectra:job-done', { jobId: 1 });
+});
+
+// A metric's busy entry is cleared by the metric-done that names it, and only
+// by that: a concurrent read's metric still computing keeps the pill up.
+test('metric busy clears after done for the named metrics only', async () => {
+  fire('spectra:metric-progress', { metricId: 'm1', stage: 'compute', done: 0, total: 2 });
+  assert.equal(last.visible, true, 'a read computing a unit lights the pill');
+  fire('spectra:metric-progress', { metricId: 'm2', stage: 'compute', done: 0, total: 1 });
+  fire('spectra:metric-done', { metricIds: ['m1'] });
+  assert.equal(last.visible, true, 'm2 is still computing — the pill stays up');
+  fire('spectra:metric-done', { metricIds: ['m2'] });
+  await sleep(SETTLE + 50);
+  assert.equal(last.visible, false, 'every reported metric closed → idle');
 });
 
 test('runWork refcounts concurrent same-source runs (busy until the LAST one settles)', async () => {

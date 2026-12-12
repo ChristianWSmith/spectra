@@ -276,6 +276,10 @@ func main() {
 	// The read gate registers every statement it runs with the run registry,
 	// so CancelMetric can interrupt it.
 	readGate.SetRunScope(metricsSvc.startRun)
+	// The reads report their units' progress as spectra:metric-progress and
+	// close it with spectra:metric-done (metricprogress.go). The headless
+	// second gate (runImport) keeps the zero sink: nothing to show there.
+	readGate.SetProgressSink(metricProgressSink(app))
 
 	// Profile pictures (internal/avatars): fetched in the background after
 	// an import's analyze pass, one request at a time. Closed after the

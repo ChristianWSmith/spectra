@@ -15,8 +15,10 @@ import (
 // read gate, internal/metrics read_gate.go), and a write only marks values
 // behind. This file keeps the per-metric state the Builder reads, the
 // cancel-hold words, and the run registry CancelMetric and
-// ListRunningMetrics serve. The sweep, its scheduler and its progress events
-// are gone.
+// ListRunningMetrics serve. The sweep and its scheduler are gone. Progress
+// is the read's own: the gate reports settled/planned units per metric
+// through its ProgressSink, and metricprogress.go emits them as
+// spectra:metric-progress, closing each read with spectra:metric-done.
 
 // The state vocabulary (owner-ruled — state only, never a version
 // number; surfaced at metric granularity by GetMetricComputeState):
