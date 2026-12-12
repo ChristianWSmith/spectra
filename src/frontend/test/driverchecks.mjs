@@ -1023,7 +1023,16 @@ export const EXPECTED = {
   // argument and the saved file named for the map; D the pick under its own
   // 'reports:map' view-state key with the match Reports key untouched; and
   // no runtime errors.
-  'reports-map.dom.mjs': 13,
+  // reports-map 13 → 28 (2026-12-12, the Positioning sub-tab keep-mounted): +13 —
+  // section F pins the map page's radar surviving a Heatmaps ↔ Zones switch (both
+  // sub-tab panes mounted once the tab shows, warm-hidden while the other shows —
+  // the Profile/Match spelling): the pane nodes and the radar canvas keep their
+  // identity across the round trip, no meta.json pack round is spent on a switch
+  // (loadMapPack never caches — the blank frame's cause), the Zones note branch
+  // still opens the pane, and the pick lands in the map's sub-tab record both ways.
+  // Measured 28 by a plain run (the pre-section-F run measured 15 against this
+  // entry's old 13, so the floor now carries the true count).
+  'reports-map.dom.mjs': 28,
   // reports-builder (2026-11-16, w21): NEW at 51 — a NEW driver for the
   // template-authoring view (views/ReportsBuilder.svelte): A the mount
   // shape + the header `?` opening the guide at reports-builder; B the

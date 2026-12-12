@@ -9,7 +9,9 @@
   // view registry under the map's key (mapKey, viewstate.svelte.js): leaving the page and coming
   // back (or an unmount) restores it, and another map's pick never leaks in. The URL carries no
   // tab segment, so nothing here is URL-owned. The Positioning sub-tab is picked the same way,
-  // under the map's own subtabs record (the Profile sub-tabs' shape).
+  // under the map's own subtabs record (the Profile sub-tabs' shape), and its two panes stay
+  // mounted once the tab shows (warm-hidden while the other shows — the Profile/Match spelling),
+  // so switching never rebuilds the radar.
   import { S, SubTabs, seed, remember, mapKey } from 'spectra/helpers';
 
   let { context, spectra } = $props();
@@ -88,13 +90,29 @@
     {:else if current.id === 'reports'}
       <spectra.Child name="map-reports" props={{ map: true }} />
     {:else if current.id === 'positioning'}
-      <!-- The Positioning tab's own level: the heatmap card and the zone table, one at a time. -->
+      <!-- The Positioning tab's own level: the heatmap card and the zone table, one at a
+           time — but BOTH stay mounted once this tab shows, the Profile sub-tab panes'
+           spelling (ProfileView's prof-subpane / MatchTabs' tab-subpane): the hidden one
+           is warm-hidden (clipped, out of the flow) and the shown one lays out with
+           display: contents. A sub-tab switch therefore only moves the class, so the
+           radar is never destroyed and rebuilt — the map page's own flash (owner bug:
+           switching Heatmaps → Zones tore the whole radar down for a split second, blank
+           until the pack, image and fit settled again; loadMapPack never caches). -->
       <SubTabs label={S.maps.tabPositioning} items={POSITIONING_SUBS} selected={sub} onselect={(id) => (subPick = id)} />
-      {#if sub === 'zones'}
-        <spectra.Child name="map-zones" props={{}} />
-      {:else}
-        <spectra.Child name="map-heatmaps" props={{}} />
-      {/if}
+      {#each POSITIONING_SUBS as s (s.id)}
+        <div
+          class="map-subpane"
+          data-sub={s.id}
+          class:warm-hidden={s.id !== sub}
+          style:display={s.id === sub ? 'contents' : null}
+        >
+          {#if s.id === 'zones'}
+            <spectra.Child name="map-zones" props={{}} />
+          {:else}
+            <spectra.Child name="map-heatmaps" props={{}} />
+          {/if}
+        </div>
+      {/each}
     {/if}
   </section>
 {:else}
