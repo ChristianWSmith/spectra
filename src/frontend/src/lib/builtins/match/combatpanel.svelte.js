@@ -18,6 +18,8 @@ export function combatPanel(getSpectra, getMatchId, { read, apply, reloadOn = nu
   let players = $state([]);
   let sideSwitches = $state(0);
   let rounds = $state([]);
+  let matchWinner = $state('');
+  let roundScores = $state([]);
   let tickRate = $state(DEFAULT_TICK_RATE);
   // The list is pending until its read settles (the panel draws its frame and a pending marker at once).
   let listPending = $state(true);
@@ -40,6 +42,8 @@ export function combatPanel(getSpectra, getMatchId, { read, apply, reloadOn = nu
       players = [];
       sideSwitches = 0;
       rounds = [];
+      matchWinner = '';
+      roundScores = [];
       tickRate = DEFAULT_TICK_RATE;
       // One failure is the panel's error and one report to the frame, however many of its reads fail.
       const report = onceReporter(getSpectra(), isCurrent);
@@ -67,6 +71,8 @@ export function combatPanel(getSpectra, getMatchId, { read, apply, reloadOn = nu
           if (field === 'players') players = value;
           else if (field === 'sideSwitches') sideSwitches = value;
           else if (field === 'rounds') rounds = value;
+          else if (field === 'matchWinner') matchWinner = value;
+          else if (field === 'roundScores') roundScores = value;
           else if (field === 'tickRate') tickRate = value;
         },
         fail,
@@ -95,6 +101,12 @@ export function combatPanel(getSpectra, getMatchId, { read, apply, reloadOn = nu
     },
     get rounds() {
       return rounds;
+    },
+    get matchWinner() {
+      return matchWinner;
+    },
+    get roundScores() {
+      return roundScores;
     },
     get tickRate() {
       return tickRate;

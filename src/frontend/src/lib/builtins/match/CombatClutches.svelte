@@ -3,7 +3,7 @@
   import { DataTable } from 'spectra/helpers';
   import { ClutchToggles, OutcomeChip } from 'spectra/helpers';
   import { EmptyNote } from 'spectra/helpers';
-  import { DASH, S, entryLoopSpanAround, matchRecord, cellText, fmtMetric, ringSlices, matchWinnerKey, onceReporter, valueRead, NODATA_READ } from 'spectra/helpers';
+  import { DASH, S, entryLoopSpanAround, matchRecord, cellText, fmtMetric, ringSlices, onceReporter, valueRead, NODATA_READ } from 'spectra/helpers';
   import { EmptyTableRow } from 'spectra/helpers';
   // Combat · Clutches. The detected 1vN
   // situations of the match (size, player, outcome, bomb state).
@@ -33,13 +33,9 @@
   const error = $derived(combat.error);
   const listPending = $derived(combat.listPending);
   const players = $derived(combat.players);
-  const sideSwitches = $derived(combat.sideSwitches);
-  const rounds = $derived(combat.rounds);
   const tickRate = $derived(combat.tickRate);
-  // The match winner: the team (ct or t) with more counted round wins. Each round's
-  // winning side is mapped to its team by winnerTeamKey (the side-switch rule the other
-  // panels use). '' on a tie or when no round is decided yet (the rounds not loaded).
-  const matchWinner = $derived(matchWinnerKey(rounds, sideSwitches));
+  // The match winner: the stored matches.winner_team ('ct' | 't'); '' on a tie or when the match read has not settled.
+  const matchWinner = $derived(combat.matchWinner);
   // CR-056: a player's name takes its team's colour (the final side's team class), not the side of the round.
   const nameCls = (steam, name) => playerTeamClass(players, steam, name);
 

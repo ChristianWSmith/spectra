@@ -29,7 +29,7 @@
   import {
     S, errText, metricCatalog, settledValue, loadThen, whileCurrent,
     subscribeActiveZones, zoneEpoch, listedPlayers, teamNames,
-    seed, remember, ZonesRadar, HeatControls, ErrorBanner,
+    seed, remember, ZonesRadar, HeatControls, ErrorBanner, readDimUnitAsReady,
     filterKey, teamIdsFor, fetchFilter, zoneDefaults, zoneUnit,
   } from 'spectra/helpers';
 
@@ -68,7 +68,7 @@
   let players = $state([]);
   let roster = $state([]);
   let rounds = $state([]);
-  let sideSwitches = $state(0);
+  let roundScores = $state([]);
   let catalog = $state(new Map());
   const teamLabels = $derived(teamNames({ players }));
   $effect(() =>
@@ -78,7 +78,7 @@
       players = [];
       roster = [];
       rounds = [];
-      sideSwitches = 0;
+      roundScores = [];
       if (matchId == null) return;
       loadThen(
         isCurrent,
@@ -87,10 +87,11 @@
           settledValue(spectra.stateful.getScoreboard(matchId, 'match_kills', true)),
           settledValue(spectra.stateful.getRounds(matchId)),
           metricCatalog(spectra),
+          readDimUnitAsReady(spectra, 'match_round_score'),
         ]),
-        ([m, sb, rs, cat]) => {
+        ([m, sb, rs, cat, scores]) => {
           map = (m && m.map) || '';
-          sideSwitches = (m && m.sideSwitches) || 0;
+          roundScores = (scores && scores.rows) || [];
           players = listedPlayers(sb) || [];
           roster = Array.isArray(sb) ? sb : [];
           rounds = rs || [];
@@ -259,7 +260,7 @@
       bind:layer
       {players}
       {rounds}
-      {sideSwitches}
+      {roundScores}
       {teamLabels}
       layers={packLayers}
     />

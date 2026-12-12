@@ -33,11 +33,11 @@ import * as S from './strings/index.js';
 import { progressive } from './progressive.js';
 import { barRow, bySide, econColumns, econValue, gearLoadout, gearLoadoutLines, isKnife, lossPips, verdictRanks, BUY_CLASSES } from './econ.js';
 import { asTick, entryLoopAround, entryLoopSpan, isSteam, openProfile, replayHash } from './nav.js';
-import { moneyResetIndexes, pistolRounds, roundEndTick, roundIndexLabel, roundScoreLabel, roundStartTick, scoreThrough, separatorAfter, separatorFlags } from './rounds.js';
+import { moneyResetIndexes, pistolRounds, roundEndTick, roundIndexLabel, roundScoreAt, roundScoreLabel, roundStartTick, scoreThrough, separatorAfter, separatorFlags } from './rounds.js';
 import { eraOf, flipIndexes, sideAtRound, sideInEra, startSideFor, teamKeyAt, winnerTeamKey } from './sideparity.js';
 import { synthTeamName, teamNames, teamClass, roundCutClasses, scoreline } from './teams.js';
 import { roundPlayRange } from './rounds.js';
-export { econColumns, econValue, gearLoadout, gearLoadoutLines, verdictRanks, entryLoopAround, entryLoopSpan, eraOf, flipIndexes, isKnife, isSteam, lossPips, moneyResetIndexes, roundEndTick, roundIndexLabel, roundScoreLabel, roundStartTick, scoreThrough, separatorAfter, separatorFlags, sideAtRound, sideInEra, startSideFor, synthTeamName, teamKeyAt, teamNames, teamClass, roundCutClasses, winnerTeamKey, scoreline };
+export { econColumns, econValue, gearLoadout, gearLoadoutLines, verdictRanks, entryLoopAround, entryLoopSpan, eraOf, flipIndexes, isKnife, isSteam, lossPips, moneyResetIndexes, roundEndTick, roundIndexLabel, roundScoreAt, roundScoreLabel, roundStartTick, scoreThrough, separatorAfter, separatorFlags, sideAtRound, sideInEra, startSideFor, synthTeamName, teamKeyAt, teamNames, teamClass, roundCutClasses, winnerTeamKey, scoreline };
 // mapPath is the route of one map's page (#/map/:name), null for a name with
 // no valid map id — the map cell of a match row links through it.
 export { mapPath } from './maps.js';
@@ -118,14 +118,17 @@ export function sideBySteam(players) {
 }
 // roundWinnerName is the team name of a round's winner side ('' when the round
 // cannot place it): the match's team name for the side that won that round.
-export function roundWinnerName(rounds, sideSwitches, roundNumber, winnerSide, names) {
-  const key = winnerTeamKey(rounds, sideSwitches, roundNumber, winnerSide);
+// The stored winner_team (rounds.winner_team, stamped at ingest) is read, never re-derived here.
+export function roundWinnerName(rounds, roundNumber, names) {
+  const key = roundWinnerTeam(rounds, roundNumber);
   return key ? names[key] : '';
 }
 // roundWinnerTeam is the winning team's final side (its team colour class key, 'ct' | 't'), '' when
-// the round cannot place it.
-export function roundWinnerTeam(rounds, sideSwitches, roundNumber, winnerSide) {
-  return winnerTeamKey(rounds, sideSwitches, roundNumber, winnerSide) || '';
+// the round has no winner or is not in the list.
+export function roundWinnerTeam(rounds, roundNumber) {
+  const n = Number(roundNumber);
+  const r = (rounds || []).find((x) => x.number === n);
+  return (r && r.winnerTeam) || '';
 }
 // sideFlips: per row index, whether the side-to-team mapping changed from the
 // row before (a player observed on the other side proves the switch).
@@ -256,8 +259,8 @@ export function followPlayer(spectra, matchId, back, steam) {
 // The economy of one match, read the way the Economy view reads it: the rounds, the economy rows, the team names,
 // the side switches and the winner. The Economy composer loads it for its panels; a panel mounted alone (a
 // component preview) loads it itself. Null when there is no match to read.
-const SQL_MATCH = 'SELECT score_ct, score_t, side_switches FROM matches WHERE id = :match_id';
-export const SQL_ROUND_SPANS = 'SELECT number, winner, start_tick, end_tick FROM rounds WHERE match_id = :match_id ORDER BY number';
+const SQL_MATCH = 'SELECT side_switches, winner_team FROM matches WHERE id = :match_id';
+export const SQL_ROUND_SPANS = 'SELECT number, winner, start_tick, end_tick, winner_team FROM rounds WHERE match_id = :match_id ORDER BY number';
 const SQL_ECON =
   'SELECT r.number, r.winner, r.equip_ct, r.equip_t, ' +
   'COALESCE(ct.money_sampled_sum, 0), COALESCE(t.money_sampled_sum, 0), ' +
@@ -288,7 +291,7 @@ export const SQL_ROSTER =
 // the roster of a roster read, the team names of a teams read over that roster,
 // and one integer of a match read (side switches, by column).
 export function roundsOf(rows) {
-  return rows.map((r) => ({ number: Number(r[0]), winner: r[1] || '', startTick: Number(r[2]), endTick: Number(r[3]) }));
+  return rows.map((r) => ({ number: Number(r[0]), winner: r[1] || '', startTick: Number(r[2]), endTick: Number(r[3]), winnerTeam: r[4] || '' }));
 }
 export function rosterOf(rows) {
   return rows.map((r) => ({ steamId: r[0], name: r[1], side: r[2] }));
@@ -320,11 +323,9 @@ export function economyReads(spectra, matchId, { isCurrent = () => true, errText
   const failed = (msg, slot) => fail?.(msg, slot);
   reads.add('match', () => Q.match, {
     apply: (m) => {
-      const head = m.rows[0] || [0, 0, 0];
-      const scoreCT = Number(head[0]) || 0;
-      const scoreT = Number(head[1]) || 0;
-      apply('sideSwitches', Number(head[2]) || 0);
-      apply('matchWinner', scoreCT === scoreT ? '' : scoreCT > scoreT ? 'ct' : 't');
+      const head = m.rows[0] || [0, ''];
+      apply('sideSwitches', Number(head[0]) || 0);
+      apply('matchWinner', head[1] || '');
     },
     fail: failed,
   });
@@ -493,7 +494,6 @@ export { linePath, xOf, yOf } from './chartgeom.js';
 export { ringSlices } from './rings.js';
 export { sqrtShade } from './heatramp.js';
 export { verdictOutcome, rolesByTeam } from './econ.js';
-export { matchWinnerKey } from './sideparity.js';
 export { cutClassesOf } from './teams.js';
 export { withSubHash } from './nav.js';
 export { throwsByKey, kindMix } from './throwfacts.js';

@@ -254,11 +254,11 @@
   const sepFlags = $derived(separatorFlags(rows.map((r) => ({ number: r.round }))));
 
   function winnerName(r) {
-    return roundWinnerName(rounds, sideSwitches, r.round, r.winner, names);
+    return roundWinnerName(rounds, r.round, names);
   }
   // The winning team's final side (its team colour class key), '' when the round cannot place it.
   function winnerTeam(r) {
-    return roundWinnerTeam(rounds, sideSwitches, r.round, r.winner);
+    return roundWinnerTeam(rounds, r.round);
   }
 
   // One team's buy class in a round: the side it held picks the stored class.

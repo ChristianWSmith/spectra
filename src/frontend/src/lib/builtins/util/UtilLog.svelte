@@ -2,7 +2,7 @@
   import { DataTable, PendingDot, KindFilter, EmptyNote, openRow, CONTROL_SELECTOR, UtilLogRow } from 'spectra/helpers';
   import { groupBy, playerTeamClass, plural, S, kindMix, toggleIn, filterSummary, replayAround } from 'spectra/helpers';
   import { matchTab, utilKindLabel } from 'spectra/helpers';
-  import { roundScoreLabel, roundsByNumber } from 'spectra/helpers';
+  import { roundScoreAt, roundScoreLabel, roundsByNumber } from 'spectra/helpers';
 
   // Utility throw log: the kind and thrower filters, the count, and one row per round
   // (the throw count and the kind mix). A round row is expandable (the shared rowexpand.js
@@ -14,6 +14,7 @@
     context,
     rows = [],
     rounds = [],
+    roundScores = [],
     players = [],
     sideSwitches = 0,
     tickRate = 64,
@@ -133,7 +134,7 @@
             <td>
               <span class="codicon {isOpen ? 'codicon-chevron-down' : 'codicon-chevron-right'}" aria-hidden="true"></span>
             </td>
-            <td class="util-round-label">{roundScoreLabel(rounds, round, sideSwitches)}</td>
+            <td class="util-round-label">{roundScoreLabel(round, roundScoreAt(roundScores, round))}</td>
             <td class="num util-round-count">
               {list.length}{S.utility.grenadeWord}{plural(list.length)}
             </td>

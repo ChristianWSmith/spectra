@@ -1,7 +1,7 @@
 <script>
   import { PendingDot } from 'spectra/helpers';
   import { DataTable } from 'spectra/helpers';
-  import { DASH, S, roundClock, entryLoopAround, roundScoreLabel, roundsByNumber, matchRecord, KILL_TAG_DIST_DEF, KILL_TAG_KIND_TITLES } from 'spectra/helpers';
+  import { DASH, S, roundClock, entryLoopAround, roundScoreAt, roundScoreLabel, roundsByNumber, matchRecord, KILL_TAG_DIST_DEF, KILL_TAG_KIND_TITLES } from 'spectra/helpers';
   import { EmptyTableRow } from 'spectra/helpers';
   // Combat · Kill tags. The duels of
   // the match: round → time into round → killer vs victim → distance in
@@ -40,8 +40,8 @@
   const error = $derived(combat.error);
   const listPending = $derived(combat.listPending);
   const players = $derived(combat.players);
-  const sideSwitches = $derived(combat.sideSwitches);
   const rounds = $derived(combat.rounds);
+  const roundScores = $derived(combat.roundScores);
   const tickRate = $derived(combat.tickRate);
   const nameCls = combat.nameCls;
 
@@ -135,7 +135,7 @@
         >
           <option value="all">{S.combat.allRounds}</option>
           {#each engRoundOptions as n (n)}
-            <option value={String(n)}>{roundScoreLabel(rounds, n, sideSwitches)}</option>
+            <option value={String(n)}>{roundScoreLabel(n, roundScoreAt(roundScores, n))}</option>
           {/each}
         </select>
       </label>

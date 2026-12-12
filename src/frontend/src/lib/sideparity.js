@@ -142,15 +142,3 @@ export function winnerTeamKey(rounds, sideSwitches, roundNumber, winnerSide) {
   return ctSide === winnerSide ? 'ct' : 't';
 }
 
-// matchWinnerKey is the team that won the most counted rounds ('ct' | 't'), '' on a tie or with no decided round.
-export function matchWinnerKey(rounds, sideSwitches) {
-  let ct = 0;
-  let t = 0;
-  for (const r of rounds) {
-    if (!isCounted(r)) continue;
-    const key = winnerTeamKey(rounds, sideSwitches, r.number, r.winner);
-    if (key === 'ct') ct++;
-    else if (key === 't') t++;
-  }
-  return ct === t ? '' : ct > t ? 'ct' : 't';
-}

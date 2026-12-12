@@ -1197,8 +1197,8 @@
                  this row is the side's own team colour through teamClass (team-a or team-b; A/B is set
                  by the side the team finished on). Sides switch at halftime, so this never flips
                  mid-match. -->
-            {@const winnerSide = m && m.scoreCT > m.scoreT ? 'ct' : m && m.scoreT > m.scoreCT ? 't' : ''}
-            {@const loserSide = m && m.scoreCT < m.scoreT ? 'ct' : m && m.scoreT < m.scoreCT ? 't' : ''}
+            {@const winnerSide = m ? m.winnerTeam || '' : ''}
+            {@const loserSide = winnerSide ? (winnerSide === 'ct' ? 't' : 'ct') : ''}
             <tr
               data-pending-import={m ? null : ''}
               class:clickable={!!m && isViewable(m)}

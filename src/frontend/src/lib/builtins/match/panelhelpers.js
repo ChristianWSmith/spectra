@@ -54,7 +54,7 @@ export const SQL_ROUNDS =
   "SELECT r.number, r.winner, r.reason, (CAST(r.end_tick - r.start_tick AS REAL) / (SELECT m.tick_rate FROM matches m WHERE m.id = r.match_id)), r.bomb_site, r.mvp, COALESCE(mp.name, ''), " +
   "r.first_kill_steam, COALESCE(fp.name, ''), r.first_death_steam, COALESCE(dp.name, ''), " +
   "(SELECT COUNT(*) FROM events e WHERE e.match_id = r.match_id AND e.round = r.number AND e.kind = 'kill'), " +
-  'r.start_tick, r.end_tick FROM rounds r ' +
+  'r.start_tick, r.end_tick, r.winner_team FROM rounds r ' +
   "LEFT JOIN players mp ON mp.match_id = r.match_id AND r.mvp <> '' AND mp.steam_id = r.mvp " +
   "LEFT JOIN players fp ON fp.match_id = r.match_id AND r.first_kill_steam <> '' AND fp.steam_id = r.first_kill_steam " +
   "LEFT JOIN players dp ON dp.match_id = r.match_id AND r.first_death_steam <> '' AND dp.steam_id = r.first_death_steam " +
@@ -168,6 +168,7 @@ const ROUND_SPEC = {
   kills: [11, 'count'],
   startTick: [12, 'num'],
   endTick: [13, 'num'],
+  winnerTeam: [14, 'str'],
 };
 export function roundOf(r) {
   return rowOf(r, ROUND_SPEC);
