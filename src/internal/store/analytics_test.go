@@ -70,9 +70,10 @@ func TestConfigSeedAndSet(t *testing.T) {
 	}
 	// The seed version (store.DefaultConfig.RuleVersion): 1 → 2 with the
 	// enemy-damage folds (2026-11-18), 2 → 3 with the projectile-link utility pairing,
-	// 3 → 4 with the kill-credit rule (kill_credit).
-	if c.TradeWindowS != 5.0 || c.RuleVersion != 4 {
-		t.Errorf("seeded config = %+v, want defaults 5/v4", c)
+	// 3 → 4 with the kill-credit rule (kill_credit), 4 → 5 with the stored flash
+	// pairing (utility_flash_blinds).
+	if c.TradeWindowS != 5.0 || c.RuleVersion != 5 {
+		t.Errorf("seeded config = %+v, want defaults 5/v5", c)
 	}
 	if c.TradeOppDistance != 1000 {
 		t.Errorf("seeded tradeOppDistance = %d, want the 1000u default", c.TradeOppDistance)
@@ -85,12 +86,12 @@ func TestConfigSeedAndSet(t *testing.T) {
 	// change from the defaults, so the version must move with them (the
 	// SetConfig guard: a value change arrives bumped).
 	saved, loadouts, err := s.SetConfig(models.AnalysisConfig{
-		TradeWindowS: 3.5, TradeOppDistance: 350, RuleVersion: 5,
+		TradeWindowS: 3.5, TradeOppDistance: 350, RuleVersion: 6,
 	}, models.DefaultBuyLoadouts())
 	if err != nil {
 		t.Fatalf("SetConfig: %v", err)
 	}
-	if saved.TradeWindowS != 3.5 || saved.RuleVersion != 5 {
+	if saved.TradeWindowS != 3.5 || saved.RuleVersion != 6 {
 		t.Errorf("saved = %+v", saved)
 	}
 	// The loadout definitions ride the same call: defaults round-trip.
