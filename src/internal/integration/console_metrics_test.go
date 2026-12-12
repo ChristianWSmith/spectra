@@ -92,8 +92,20 @@ func seedLibraryKillCredit(t *testing.T, st *store.Store, db *sql.DB) {
 		if err != nil {
 			t.Fatalf("kill_credit sides: %v", err)
 		}
-		if err := st.ReplaceKillCredit(id, analytics.KillCredit(evs, sides)); err != nil {
+		credits := analytics.KillCredit(evs, sides)
+		if err := st.ReplaceKillCredit(id, credits); err != nil {
 			t.Fatalf("kill_credit replace: %v", err)
+		}
+		rounds, err := st.GetRoundInfos(id)
+		if err != nil {
+			t.Fatalf("clutches rounds: %v", err)
+		}
+		players, err := st.GetPlayerRefs(id)
+		if err != nil {
+			t.Fatalf("clutches players: %v", err)
+		}
+		if err := st.ReplaceClutches(id, analytics.Clutches(evs, credits, sides, rounds, players)); err != nil {
+			t.Fatalf("clutches replace: %v", err)
 		}
 	}
 	// The analyze stage also stamps each analyzed match's rule version; the
