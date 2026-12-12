@@ -968,7 +968,14 @@ export const EXPECTED = {
   // NO renderer call"). The closed-side pin that asserted the panel's
   // ABSENCE after a pick was re-pointed to `hiddenIn` (same check, same
   // count). Measured by a plain run (576 executed `ok` lines, ALL PASS).
-  'replay.dom.mjs': 576,
+  // replay 576 → 577 (2026-12-12, the displaced-view overlay's popover
+  // toggle): +1 the covered-view tree rule — while the ?back= replay
+  // overlay is up (inert ⟺ .rp-keepalive-cover), .app-views is
+  // display:none, because its boxes make .content overflow/scroll and
+  // every popover open/close pays a measured ~185 ms re-composite
+  // (frameprobe A/B: display:contents 184-188 ms on 4/4 toggles,
+  // visibility:hidden still ~185 ms, display:none clean).
+  'replay.dom.mjs': 577,
   // reports 18 → 20: section G gained the
   // two EXPORTED-document order pins (the appendix sections follow the
   // match sequence with the pref, and return to the default order when
