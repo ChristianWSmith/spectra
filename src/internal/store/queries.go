@@ -1162,8 +1162,8 @@ func (s *Store) eventWhere(f models.EventFilter, exactRound *int) (whereClause, 
 	//     the heatmap's sideAt "" ≠ "ct"; no parity is ever guessed).
 	//   Team = the endpoint's START side (identity): ap/vp.side — the
 	//     players joins eventRowFrom already carries — mapped through
-	//     rules.StartSide over the match's side-switch count (one tiny
-	//     query, only when the key is set). The heatmap has NO identity
+	//     rules.StartSide over EACH ROW's match side-switch count (the matches
+	//     row of e.match_id, so a multi-match query never shares one count). The heatmap has NO identity
 	//     notion (its selector is side-at-round), so Team mirrors Side's
 	//     endpoints with the start-side value; the parity lives in
 	//     internal/rules, never re-expressed in SQL.
@@ -1188,24 +1188,34 @@ func (s *Store) eventWhere(f models.EventFilter, exactRound *int) (whereClause, 
 		w.add(clause, args...)
 	}
 	if tv := scrub(f.Team); tv == "ct" || tv == "t" {
-		var sw int
-		if err := s.db.QueryRow(`SELECT side_switches FROM matches WHERE id = ?`, f.MatchID).
-			Scan(&sw); err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return w, fmt.Errorf("couldn't load the side switches: %w", err)
+		// The endpoint's team identity at THIS event's match: the final side
+		// that starts the match as tv, per the match's own side-switch count.
+		// rules.StartSide owns the parity, so each distinct count stored in
+		// the matches table goes through it once here, and the row reads its
+		// match's count (e.match_id) — never one match's count for every
+		// match a multi-match query carries.
+		counts, err := s.distinctSideSwitches()
+		if err != nil {
+			return w, err
 		}
-		// The two Go-computed identities: rules.StartSide owns the flip
-		// (odd switch count), so SQL only maps a final side onto its
-		// identity literal — the parity never lands here. Both inputs are
-		// valid sides, so StartSide always yields ct/t (never "").
-		startCT := rules.StartSide("ct", sw)
-		startT := rules.StartSide("t", sw)
+		var sw strings.Builder
+		var swArgs []any
+		if len(counts) == 0 {
+			sw.WriteString("NULL")
+		} else {
+			sw.WriteString("CASE (SELECT m.side_switches FROM matches m WHERE m.id = e.match_id)")
+			for _, n := range counts {
+				sw.WriteString(" WHEN ? THEN ?")
+				swArgs = append(swArgs, n, finalSideForTeam(tv, n))
+			}
+			sw.WriteString(" END")
+		}
 		endpoint := func(role string) (string, []any) {
 			alias := "ap"
 			if role == "victim" {
 				alias = "vp"
 			}
-			return "(CASE " + alias + ".side WHEN 'ct' THEN ? WHEN 't' THEN ? END = ?)",
-				[]any{startCT, startT, tv}
+			return "((" + sw.String() + ") = " + alias + ".side)", swArgs
 		}
 		clause, args := endpointScopeClause(endpoint, f.KillRole)
 		w.add(clause, args...)
@@ -1819,4 +1829,38 @@ func (s *Store) GetGenericEvents(id int64, name string, round int, limit int, of
 		return nil, fmt.Errorf("couldn't load the events: %w", err)
 	}
 	return out, nil
+}
+
+// distinctSideSwitches returns the side-switch counts the matches table
+// holds, each once. A Team filter maps every count through rules.StartSide.
+func (s *Store) distinctSideSwitches() ([]int, error) {
+	rows, err := s.db.Query(`SELECT DISTINCT side_switches FROM matches ORDER BY side_switches`)
+	if err != nil {
+		return nil, fmt.Errorf("couldn't load the side switches: %w", err)
+	}
+	defer rows.Close()
+	var out []int
+	for rows.Next() {
+		var n int
+		if err := rows.Scan(&n); err != nil {
+			return nil, fmt.Errorf("couldn't load the side switches: %w", err)
+		}
+		out = append(out, n)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("couldn't load the side switches: %w", err)
+	}
+	return out, nil
+}
+
+// finalSideForTeam is the final side (player_stats.side) whose team starts
+// the match as the identity tv, given the match's side-switch count. The
+// parity is rules.StartSide's; "" when no final side maps to tv.
+func finalSideForTeam(tv string, switches int) string {
+	for _, fs := range []string{"ct", "t"} {
+		if rules.StartSide(fs, switches) == tv {
+			return fs
+		}
+	}
+	return ""
 }
