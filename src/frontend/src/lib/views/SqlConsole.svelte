@@ -34,14 +34,14 @@
 
   let { nav = () => {}, openDocs = () => {} } = $props();
 
-  // The header's server-defaults note (store.DefaultRowLimit / DefaultTimeoutMS) is catalog copy: sqlconsole.headNote.
+  // The header's note (store.RunConsole: read-only and unbounded) is catalog copy: sqlconsole.headNote.
   // Results page size: the grid renders ONE page of returned rows at a
   // time and the footer walks every row (there is no render cap and no
-  // "first N rows" note — exports already carry the whole result, and
-  // the server cap is the only truncation). The page index is TRANSIENT
+  // "first N rows" note — exports already carry the whole result, and a
+  // run returns every row). The page index is TRANSIENT
   // view-local state: never the registry, never the route query (State
   // placement) — it resets to page 1 on every run.
-  const RESULT_PAGE = 10;
+  const RESULT_PAGE = 100;
   // Tooltip cap for the list rows' title attributes: the full statement
   // loads into the editor on click, so a hover preview never puts a
   // multi-MB raw SQL string into a DOM attribute (cellTitle gates on
@@ -72,6 +72,17 @@
 
   let history = $state([]);
   let historyError = $state('');
+  // The history filter: a case-insensitive substring match on the loaded
+  // lines — the card shows the last 50 runs, and that list IS the
+  // surface, so the filter never re-reads (client-side, like the
+  // Component Builder's list filter).
+  let historyQuery = $state('');
+  const historyNeedle = $derived(historyQuery.trim().toLowerCase());
+  const filteredHistory = $derived(
+    historyNeedle
+      ? history.filter((h) => String(h.sql || '').toLowerCase().includes(historyNeedle))
+      : history,
+  );
   // Saved list: ONE keyset window per fetch (SAVED_PAGE) — the console's
   // "Load more" (store.ListSavedQueriesPage): savedHasNext is the
   // backend's limit+1 probe and the cursor is the last rendered row's
@@ -80,6 +91,11 @@
   // remembered (State placement — transient window state, never in the
   // registry or the URL).
   const SAVED_PAGE = 50;
+  // The saved filter runs SERVER-side (ListSavedQueriesPage's q): the
+  // needle narrows the window by name, description or statement, and
+  // every needle change restarts the window from its first page.
+  let savedQuery = $state('');
+  const savedNeedle = $derived(savedQuery.trim());
   let saved = $state([]);
   let savedHasNext = $state(false);
   let loadingMore = $state(false);
@@ -120,7 +136,12 @@
   $effect(() => {
     refreshSchema();
     refreshHistory();
-    refreshSaved();
+  });
+  // The saved list refetches on every needle change: the search is
+  // server-side, so a new needle is a new first window (the gen tag in
+  // refreshSaved drops a reply that lands after a later change).
+  $effect(() => {
+    refreshSaved(savedNeedle);
   });
 
   async function refreshHistory() {
@@ -132,14 +153,15 @@
     }
   }
 
-  async function refreshSaved() {
+  async function refreshSaved(q = savedNeedle) {
     // Any full (re)fetch restarts the window: first window, replace —
-    // never append onto the previous window's rows (mount, save and
-    // delete all land here). The gen tag drops a stale reply so a
-    // Load-more racing a restart cannot interleave rows.
+    // never append onto the previous window's rows (mount, save,
+    // delete and every needle change all land here). The gen tag drops
+    // a stale reply so a Load-more racing a restart cannot interleave
+    // rows.
     const gen = ++savedGen;
     try {
-      const page = await listSavedQueriesPage('', SAVED_PAGE);
+      const page = await listSavedQueriesPage('', q, SAVED_PAGE);
       if (gen !== savedGen) return;
       saved = (page && page.rows) || [];
       savedHasNext = !!(page && page.hasNext);
@@ -151,16 +173,17 @@
 
   // loadMoreSaved appends the NEXT window: the cursor is the last
   // rendered row's name (unique — no tie-break, and a deleted row's name
-  // still positions the window). Duplicate names are filtered out anyway
-  // (a restart may have shifted the list), because a repeated keyed
-  // {#each} id would throw.
+  // still positions the window), under the CURRENT search needle so a
+  // filtered window keeps tiling the filtered order. Duplicate names are
+  // filtered out anyway (a restart may have shifted the list), because a
+  // repeated keyed {#each} id would throw.
   async function loadMoreSaved() {
     if (loadingMore || !savedHasNext || !saved.length) return;
     loadingMore = true;
     const gen = savedGen;
     try {
       const last = saved[saved.length - 1];
-      const page = await listSavedQueriesPage(last.name, SAVED_PAGE);
+      const page = await listSavedQueriesPage(last.name, savedNeedle, SAVED_PAGE);
       if (gen !== savedGen) return; // a refresh replaced the list meanwhile
       const seen = new Set(saved.map((sq) => sq.name));
       const add = ((page && page.rows) || []).filter((sq) => !seen.has(sq.name));
@@ -187,7 +210,7 @@
       ticker = setInterval(() => (elapsed = Math.floor((Date.now() - started) / 1000)), 250);
     }, 200);
     try {
-      const r = await runQuery(sql, 0, 0);
+      const r = await runQuery(sql);
       if (r && r.err) {
         result = null;
         runError = r.err;
@@ -358,7 +381,7 @@
   // --- Result grid page rendering -------------------------------------------
 
   // One page of the returned rows: pageCount walks EVERY returned row (no
-  // render cap — the server's cap is the only truncation), pageRows
+  // render cap — a run returns every row), pageRows
   // slices the current window, and the grid keys each row by its
   // ABSOLUTE index so a row never reuses its neighbour's identity when
   // the page moves.
@@ -619,11 +642,6 @@
             <div class="sql-chips">
               <span class="chip">{S.fill(S.sqlconsole.msChip, { ms: result.ms })}</span>
               <span class="chip">{S.fill(S.sqlconsole.rowsChip, { count: result.rowCount })}</span>
-              {#if result.truncated}
-                <span class="chip sql-trunc" title={S.sqlconsole.truncatedTitle}
-                  >{S.fill(S.sqlconsole.truncatedChip, { count: result.rowCount })}</span
-                >
-              {/if}
             </div>
           {/if}
           <!-- Export moves with the results: it exports what is on screen here. -->
@@ -726,12 +744,21 @@
       <div class="sql-lower">
         <section class="panel">
           <!-- The save form moved to the Statement card (owner, 2026-11-15)
-               — this card keeps its heading, list and footer. -->
+               — this card keeps its heading, search, list and footer. -->
           <h2>{S.sqlconsole.savedHeading}</h2>
+          <div class="bld-search-row">
+            <input
+              class="input bld-search"
+              type="search"
+              aria-label={S.sqlconsole.savedFilterAria}
+              placeholder={S.sqlconsole.savedFilterPlaceholder}
+              bind:value={savedQuery}
+            />
+          </div>
           {#if savedError}
             <p class="error" role="alert">
               {savedError}
-              <button class="btn small" onclick={refreshSaved}>{S.sqlconsole.retry}</button>
+              <button class="btn small" onclick={() => refreshSaved()}>{S.sqlconsole.retry}</button>
             </p>
           {/if}
           <div class="sql-hist-list">
@@ -759,7 +786,9 @@
               </div>
             {:else}
               {#if !savedError}
-                <p class="muted" role="status">{S.sqlconsole.savedEmpty}</p>
+                <p class="muted" role="status">
+                  {savedNeedle ? S.sqlconsole.noMatches : S.sqlconsole.savedEmpty}
+                </p>
               {/if}
             {/each}
           </div>
@@ -781,11 +810,20 @@
             <h2>{S.sqlconsole.historyHeading}</h2>
             <button class="btn small" onclick={clearHistory} disabled={!history.length}>{S.sqlconsole.clear}</button>
           </div>
+          <div class="bld-search-row">
+            <input
+              class="input bld-search"
+              type="search"
+              aria-label={S.sqlconsole.historyFilterAria}
+              placeholder={S.sqlconsole.historyFilterPlaceholder}
+              bind:value={historyQuery}
+            />
+          </div>
           {#if historyError}
             <p class="error" role="alert">{historyError}</p>
           {/if}
           <div class="sql-hist-list">
-            {#each history as h (h.id)}
+            {#each filteredHistory as h (h.id)}
               <!-- One history line = a ROW plus two buttons (the
                    saved-queries row pattern): nested <button> is invalid,
                    so the loadable body is the .sql-hist-load button and
@@ -817,7 +855,9 @@
               </div>
             {:else}
               {#if !historyError}
-                <p class="muted" role="status">{S.sqlconsole.noRuns}</p>
+                <p class="muted" role="status">
+                  {historyNeedle ? S.sqlconsole.noMatches : S.sqlconsole.noRuns}
+                </p>
               {/if}
             {/each}
           </div>

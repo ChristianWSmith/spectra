@@ -5,7 +5,7 @@ package integration_test
 // store lifecycle: the baseline schema (metrics/saved_queries/query_history
 // + plugins tables) → synthetic library seed → builtin metric previews →
 // console session safety (multi-statement rejection, write rejection,
-// timeout). No demo bytes: the corpus is internal/metrics'
+// unbounded runs). No demo bytes: the corpus is internal/metrics'
 // committed SQL seed.
 
 import (
@@ -14,7 +14,6 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/ChristianWSmith/spectra/internal/metrics"
 	"github.com/ChristianWSmith/spectra/internal/metrics/eagertest"
@@ -244,14 +243,16 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 // same two calls): Run, then RecordHistory with the run's own figures. Run
 // writes no history itself, so runs counted by the history check go through here.
 func runRecorded(s *query.Session, sqlText string) models.QueryResult {
-	res := s.Run(sqlText, 0, 0)
+	res := s.Run(sqlText)
 	s.RecordHistory(sqlText, res.MS, res.RowCount, res.Err == "")
 	return res
 }
 
 // TestConsoleSafety composes the console session against the same
 // library: reads work, injection shapes die before execution, data stays
-// intact, history records every run, and the timeout interrupts.
+// intact and history records every run. The console runs unbounded — no
+// row cap, no timeout (the runaway-statement interrupt belongs to the
+// bounded read API, store.RunReadOnly, which this file does not exercise).
 func TestConsoleSafety(t *testing.T) {
 	st := openSeededLibrary(t)
 	s := query.New(st)
@@ -304,14 +305,6 @@ func TestConsoleSafety(t *testing.T) {
 	}
 	if failed != 4 {
 		t.Errorf("failed history entries = %d, want 4", failed)
-	}
-
-	// Timeout interrupts a runaway statement.
-	start := time.Now()
-	r := s.Run(`WITH RECURSIVE c(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM c) SELECT COUNT(*) FROM c`, 0, 300)
-	el := time.Since(start)
-	if !strings.Contains(r.Err, "timeout") || el > 1300*time.Millisecond {
-		t.Fatalf("bomb: err %q after %s", r.Err, el)
 	}
 
 	// Schema browser has notes on known tables.

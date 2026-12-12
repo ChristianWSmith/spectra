@@ -1454,15 +1454,15 @@ export function onMetricDone(callback) {
 // the bound text, the same route as componentQuery). The history row is an
 // explicit action: the fetch closure records it once per run that executes, so a
 // drainer-coalesced read that shares this fetch records one row. A failed record
-// never fails the run.
-export function runQuery(sql, limit, timeoutMS) {
-  return metricValues.readSQL(sql, () => runAndRecord(sql, limit, timeoutMS));
+// never fails the run. The run itself is unbounded — no row cap, no timeout.
+export function runQuery(sql) {
+  return metricValues.readSQL(sql, () => runAndRecord(sql));
 }
-async function runAndRecord(sql, limit, timeoutMS) {
+async function runAndRecord(sql) {
   const t0 = Date.now();
   let res;
   try {
-    res = await QueryService.Run(sql, limit || 0, timeoutMS || 0);
+    res = await QueryService.Run(sql);
   } catch (e) {
     await recordHistory(sql, Date.now() - t0, 0, false);
     throw e;
@@ -1597,13 +1597,16 @@ export function setPlacements(surface, rows) { return ComponentService.SetPlacem
 export function resetPlacements(surface) { return ComponentService.ResetPlacements(surface || ''); }
 // listSavedQueriesPage is the console saved list's keyset window ("Load
 // more"): `limit` rows strictly after `afterName` ("" = the first
-// window), name ASC — saved names are unique, so the cursor is just the
-// last rendered row's name (see store.ListSavedQueriesPage). Plain call,
-// no read cache: save/delete refetch the first window immediately, and a
+// window) in name ASC, narrowed by the search needle `q` ("" = no
+// search — a substring of the name, description or statement, matched
+// server-side by store.ListSavedQueriesPage). Saved names are unique,
+// so the cursor is just the last rendered row's name. Plain call, no
+// read cache: save/delete refetch the first window immediately, and a
 // cached window would only go stale between them.
-export function listSavedQueriesPage(afterName, limit) {
+export function listSavedQueriesPage(afterName, q, limit) {
   const n = limit || 0;
-  return metricValues.readRecordIn('library', 'ListSavedQueriesPage', { afterName, limit: n }, () => QueryService.ListSavedQueriesPage(afterName, n));
+  const needle = q || '';
+  return metricValues.readRecordIn('library', 'ListSavedQueriesPage', { afterName, q: needle, limit: n }, () => QueryService.ListSavedQueriesPage(afterName, needle, n));
 }
 // saveQuery INSERTs a new saved row; name AND description are both
 // required server-side (neither is required to Run — that path takes raw

@@ -1472,11 +1472,6 @@ canvas.heat-canvas {
   flex-wrap: wrap;
 }
 
-.sql-trunc {
-  color: var(--warn);
-  border-color: var(--warn-50);
-}
-
 .sql-results {
   max-height: 44vh;
   overflow: auto;

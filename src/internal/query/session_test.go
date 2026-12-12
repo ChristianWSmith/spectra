@@ -41,8 +41,8 @@ func seededStore(t *testing.T) *store.Store {
 // runRecorded is the console's run-then-record loop: Run, then RecordHistory
 // with the run's own figures (the frontend makes the same two calls). Run
 // itself writes no history, so the history assertions below go through here.
-func runRecorded(s *query.Session, sqlText string, limit, timeoutMS int) models.QueryResult {
-	res := s.Run(sqlText, limit, timeoutMS)
+func runRecorded(s *query.Session, sqlText string) models.QueryResult {
+	res := s.Run(sqlText)
 	s.RecordHistory(sqlText, res.MS, res.RowCount, res.Err == "")
 	return res
 }
@@ -53,10 +53,10 @@ func runRecorded(s *query.Session, sqlText string, limit, timeoutMS int) models.
 func TestSessionRunWritesNoHistory(t *testing.T) {
 	st := seededStore(t)
 	s := query.New(st)
-	if res := s.Run(`SELECT 1`, 0, 0); res.Err != "" {
+	if res := s.Run(`SELECT 1`); res.Err != "" {
 		t.Fatalf("run error: %s", res.Err)
 	}
-	if res := s.Run(`SELECT * FROM no_such_table`, 0, 0); res.Err == "" {
+	if res := s.Run(`SELECT * FROM no_such_table`); res.Err == "" {
 		t.Fatal("unknown table ran; want an error result")
 	}
 	if hist, err := st.ListQueryHistory(0); err != nil || len(hist) != 0 {
@@ -72,7 +72,7 @@ func TestSessionRunHappyPath(t *testing.T) {
 	st := seededStore(t)
 	s := query.New(st)
 
-	res := runRecorded(s, `SELECT kind, COUNT(*) AS n FROM events GROUP BY kind ORDER BY kind`, 0, 0)
+	res := runRecorded(s, `SELECT kind, COUNT(*) AS n FROM events GROUP BY kind ORDER BY kind`)
 	if res.Err != "" {
 		t.Fatalf("run error: %s", res.Err)
 	}
@@ -113,7 +113,7 @@ func TestSessionRefusesMetricStoredTables(t *testing.T) {
 			`SELECT * FROM "` + table + `"`,
 			`WITH x AS (SELECT * FROM ` + table + `) SELECT COUNT(*) FROM x`,
 		} {
-			res := runRecorded(s, q, 0, 0)
+			res := runRecorded(s, q)
 			if res.Err == "" {
 				t.Errorf("Run(%q) ran; want a refusal", q)
 				continue
@@ -148,7 +148,7 @@ func TestSessionMetricRefRunsThroughGate(t *testing.T) {
 	if err := store.ValidateConsoleReadSQL(q); err != nil {
 		t.Fatalf("ValidateConsoleReadSQL(%q) refused a metric reference: %v", q, err)
 	}
-	res := runRecorded(s, q, 0, 0)
+	res := runRecorded(s, q)
 	if res.Err != "" {
 		t.Fatalf("Run(%q) err: %s", q, res.Err)
 	}
@@ -156,7 +156,7 @@ func TestSessionMetricRefRunsThroughGate(t *testing.T) {
 		t.Fatalf("Run(%q) returned no rows; want the builtin's career values", q)
 	}
 
-	bad := runRecorded(s, `SELECT value FROM metric('no_such_metric_here')`, 0, 0)
+	bad := runRecorded(s, `SELECT value FROM metric('no_such_metric_here')`)
 	if !strings.Contains(bad.Err, "no metric named") {
 		t.Errorf("unknown metric err = %q, want \"no metric named ...\"", bad.Err)
 	}
@@ -171,7 +171,7 @@ func TestSessionFactsQueryStillRuns(t *testing.T) {
 		`SELECT COUNT(*) AS n FROM events`,
 		`SELECT name FROM metrics`,
 	} {
-		if res := runRecorded(s, q, 0, 0); res.Err != "" {
+		if res := runRecorded(s, q); res.Err != "" {
 			t.Errorf("Run(%q) refused: %s", q, res.Err)
 		}
 	}
@@ -181,7 +181,7 @@ func TestSessionRejectsMultiStatement(t *testing.T) {
 	st := seededStore(t)
 	s := query.New(st)
 
-	res := runRecorded(s, `SELECT 1; DROP TABLE matches`, 0, 0)
+	res := runRecorded(s, `SELECT 1; DROP TABLE matches`)
 	if res.Err == "" {
 		t.Fatal("multi-statement input accepted, want rejection")
 	}
@@ -211,7 +211,7 @@ func TestSessionRejectsWrites(t *testing.T) {
 		"UPDATE players SET name = 'pwned'",
 		"ATTACH DATABASE 'evil.db' AS evil",
 	} {
-		res := runRecorded(s, q, 0, 0)
+		res := runRecorded(s, q)
 		if res.Err == "" {
 			t.Errorf("Run(%q) accepted, want rejection", q)
 		}
@@ -244,7 +244,7 @@ func TestSessionRejectsParameterizedStatements(t *testing.T) {
 	s := query.New(st)
 
 	const want = "this statement has parameters — replace them with values"
-	res := runRecorded(s, `SELECT id FROM matches WHERE id = ?`, 0, 0)
+	res := runRecorded(s, `SELECT id FROM matches WHERE id = ?`)
 	if res.Err != want {
 		t.Errorf("err = %q, want %q", res.Err, want)
 	}
@@ -257,12 +257,12 @@ func TestSessionRejectsParameterizedStatements(t *testing.T) {
 	}
 
 	// A '?' inside a string literal is text, not a marker — it runs.
-	res = runRecorded(s, `SELECT '?' AS s`, 0, 0)
+	res = runRecorded(s, `SELECT '?' AS s`)
 	if res.Err != "" {
 		t.Errorf("quoted '?' rejected: %s", res.Err)
 	}
 	// A plain statement still runs (and records its success).
-	res = runRecorded(s, `SELECT kind FROM events GROUP BY kind ORDER BY kind`, 0, 0)
+	res = runRecorded(s, `SELECT kind FROM events GROUP BY kind ORDER BY kind`)
 	if res.Err != "" {
 		t.Fatalf("plain run error: %s", res.Err)
 	}
@@ -272,51 +272,6 @@ func TestSessionRejectsParameterizedStatements(t *testing.T) {
 	hist, err = st.ListQueryHistory(10)
 	if err != nil || len(hist) != 3 || !hist[0].OK || !hist[1].OK || hist[2].OK {
 		t.Fatalf("history = %+v (err %v), want newest-first: success, success, failure", hist, err)
-	}
-}
-
-// TestSessionTimeout: the default-less explicit timeout interrupts the
-// recursive-CTE bomb (driver progress handler) within slack.
-func TestSessionTimeout(t *testing.T) {
-	st := seededStore(t)
-	s := query.New(st)
-	const timeout = 400
-	start := time.Now()
-	res := runRecorded(s,
-		`WITH RECURSIVE c(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM c) SELECT COUNT(*) FROM c`,
-		0, timeout,
-	)
-	el := time.Since(start)
-	if res.Err == "" {
-		t.Fatal("CTE bomb finished without error, want timeout")
-	}
-	if !strings.Contains(res.Err, "timeout") {
-		t.Errorf("err = %q, want timeout", res.Err)
-	}
-	if el > timeout+1000*time.Millisecond {
-		t.Errorf("wall %s > timeout %dms + 1s", el, timeout)
-	}
-	t.Logf("console bomb interrupted after %s (timeout %dms)", el.Round(time.Millisecond), timeout)
-}
-
-// TestSessionRowCap: limit parameter + Truncated flag; ≤0 → default 5000.
-func TestSessionRowCap(t *testing.T) {
-	st := seededStore(t)
-	s := query.New(st)
-
-	res := runRecorded(s, `SELECT id, tick FROM events ORDER BY id`, 25, 0)
-	if res.Err != "" {
-		t.Fatalf("err: %s", res.Err)
-	}
-	if res.RowCount != 25 || !res.Truncated {
-		t.Fatalf("rows=%d truncated=%v, want 25 + truncated", res.RowCount, res.Truncated)
-	}
-	res = runRecorded(s, `SELECT id FROM events ORDER BY id`, 0, 0) // default 5000 < 1944? no: 1944 < 5000
-	if res.Err != "" {
-		t.Fatalf("err: %s", res.Err)
-	}
-	if res.RowCount != 1944 || res.Truncated {
-		t.Fatalf("default-cap rows=%d truncated=%v, want 1944 untruncated", res.RowCount, res.Truncated)
 	}
 }
 
@@ -387,7 +342,7 @@ func TestSessionSchema(t *testing.T) {
 }
 
 // TestConsoleTypicalQuery measures console latency on the seed
-// (bounded by timeout; target ms-level for typical queries).
+// (target ms-level for typical queries).
 func TestConsoleTypicalQuery(t *testing.T) {
 	st := seededStore(t)
 	s := query.New(st)
@@ -398,7 +353,7 @@ func TestConsoleTypicalQuery(t *testing.T) {
 	}
 	for _, q := range queries {
 		start := time.Now()
-		res := runRecorded(s, q, 5000, 0)
+		res := runRecorded(s, q)
 		el := time.Since(start)
 		if res.Err != "" {
 			t.Fatalf("query %q: %s", q, res.Err)
@@ -417,8 +372,8 @@ func TestSavedQueriesAndHistoryServiceFlow(t *testing.T) {
 	st := seededStore(t)
 	s := query.New(st)
 
-	runRecorded(s, `SELECT 1`, 0, 0)
-	runRecorded(s, `SELECT * FROM no_such_table`, 0, 0) // failed → history ok=false
+	runRecorded(s, `SELECT 1`)
+	runRecorded(s, `SELECT * FROM no_such_table`) // failed → history ok=false
 	hist, err := st.ListQueryHistory(0)
 	if err != nil || len(hist) != 2 {
 		t.Fatalf("history = %d (err %v), want 2", len(hist), err)
@@ -437,7 +392,7 @@ func TestSavedQueriesAndHistoryServiceFlow(t *testing.T) {
 	if _, err := st.SaveQuery("kinds", "SELECT 1", "dup"); err == nil {
 		t.Error("duplicate saved name accepted")
 	}
-	page, err := st.ListSavedQueriesPage("", 0)
+	page, err := st.ListSavedQueriesPage("", "", 0)
 	if err != nil || len(page.Rows) != 1 || page.Rows[0].ID != q.ID {
 		t.Fatalf("list = %+v (err %v)", page.Rows, err)
 	}

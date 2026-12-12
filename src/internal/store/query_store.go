@@ -36,16 +36,29 @@ import (
 //     handler down when the first step returns rows, so stepping that
 //     happens LATER during row iteration is not server-side interruptible;
 //     iteration is bounded instead by the row cap and a per-row ctx check.
-//  4. Row cap: reads stop at `limit` rows (Truncated set when more
-//     existed), so a wide result can never flood the frontend grid.
+//  4. Row cap (bounded reads only): a read through RunReadOnly stops at
+//     `limit` rows (Truncated set when more existed), so a wide result
+//     can never flood the frontend grid.
+//
+// The console itself runs UNBOUNDED (RunConsole below): no row cap and
+// no deadline — the owner's ruling for the console path (2026-12-11),
+// with no cancel as the escape hatch for a runaway statement. Layers 3
+// and 4 stay for bounded callers: RunReadOnly (the ONE exported
+// execution entry) applies them by default and takes an explicit
+// unbounded sentinel (below) for the console's and the component reads'
+// unbounded asks, so every production read runs on one path.
 //
 // The write-side history/saved-query tables live on the normal handle —
 // only query RESULTS are read-only.
 
 const (
-	// DefaultRowLimit is the console row cap (result grid cap).
+	// DefaultRowLimit is the bounded read's row cap (RunReadOnly's default
+	// when a caller passes no limit). The console itself runs unbounded —
+	// RunConsole passes no cap.
 	DefaultRowLimit = 5000
-	// DefaultTimeoutMS is the console statement timeout (5 s).
+	// DefaultTimeoutMS is the bounded read's statement timeout (5 s),
+	// RunReadOnly's default when a caller passes none. The console runs
+	// with no deadline (RunConsole).
 	DefaultTimeoutMS = 5000
 	// QueryHistoryCap is the history FIFO depth (newest kept).
 	QueryHistoryCap = 100
@@ -143,33 +156,53 @@ func (s *Store) CloseRO() error {
 	return first
 }
 
+// unbounded is RunReadOnly's sentinel for "NO row cap and NO deadline":
+// 0 still means "use the default", a positive value is an explicit cap
+// or timeout, and this negative value turns both off — the console's and
+// the component reads' unbounded ask, routed through the one exported
+// execution entry instead of around it.
+const unbounded = -1
+
 // RunReadOnly validates and executes one statement on the read-only
-// connection (layers 1–4 above; see file doc). limit ≤0 uses
-// DefaultRowLimit, timeoutMS ≤0 uses DefaultTimeoutMS. Errors are
-// returned unwrapped from the driver/ctx (message includes the timeout on
-// deadline); MS always reports the wall time spent.
+// connection (layers 1–4 above; see file doc). It is the ONE exported
+// execution entry: limit > 0 caps at limit, limit 0 uses DefaultRowLimit
+// (the bounded default), limit < 0 runs with NO cap (unbounded);
+// timeoutMS follows the same ladder (> 0 a deadline, 0
+// DefaultTimeoutMS, < 0 none). RunConsole and ReadUnbounded take the
+// sentinel — the console's runs and component reads are unbounded by
+// ruling (2026-12-11). Errors are returned unwrapped from the driver/ctx
+// (message includes the timeout on a deadline); MS always reports the
+// wall time spent.
 func (s *Store) RunReadOnly(q string, args []any, limit, timeoutMS int) (ROResult, error) {
 	if err := ValidateReadOnlySQL(q); err != nil {
 		return ROResult{}, err
 	}
-	if limit <= 0 {
+	if limit == 0 {
 		limit = DefaultRowLimit
 	}
-	if timeoutMS <= 0 {
+	if timeoutMS == 0 {
 		timeoutMS = DefaultTimeoutMS
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(timeoutMS)*time.Millisecond)
-	defer cancel()
+	ctx := context.Background()
+	if timeoutMS > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, time.Duration(timeoutMS)*time.Millisecond)
+		defer cancel()
+	}
 	return s.runRO(ctx, q, args, limit, timeoutMS)
 }
 
-// RunConsole is RunReadOnly behind the SQL console's stored-value gate
-// (ValidateConsoleReadSQL): a statement naming metric_values, metric_runs
-// or metric_deps is refused before execution. The console reads metric
-// values only through metric('name'), which expandConsoleMetrics rewrites
-// to the fresh read (the read gate runs first). RunReadOnly itself stays
-// ungated: the metric engine and its tests read the stored tables through it.
-func (s *Store) RunConsole(q string, args []any, limit, timeoutMS int) (ROResult, error) {
+// RunConsole is the SQL console's execution path: the stored-value gate
+// (ValidateConsoleReadSQL) first — a statement naming metric_values,
+// metric_runs or metric_deps is refused before execution. The console
+// reads metric values only through metric('name'), which
+// expandConsoleMetrics rewrites to the fresh read (the read gate runs
+// first). The statement then runs through RunReadOnly's unbounded
+// sentinel: NO row cap and NO deadline — the owner's ruling for the
+// console path (2026-12-11). RunReadOnly stays ungated for its other
+// callers: the metric engine and its tests read the stored tables
+// through it.
+func (s *Store) RunConsole(q string, args []any) (ROResult, error) {
 	if err := ValidateConsoleReadSQL(q); err != nil {
 		return ROResult{}, err
 	}
@@ -177,25 +210,28 @@ func (s *Store) RunConsole(q string, args []any, limit, timeoutMS int) (ROResult
 	if err != nil {
 		return ROResult{}, err
 	}
-	return s.RunReadOnly(expanded, args, limit, timeoutMS)
+	return s.RunReadOnly(expanded, args, unbounded, unbounded)
 }
 
 // ReadUnbounded validates and executes one statement on the same
 // read-only connection as RunReadOnly (layers 1–2), with NO row cap and
-// NO timeout: the user-component read path (`query(sql)` in the component
-// read API). The component gate (ValidateComponentReadSQL) refuses the
-// stored-value tables, so a component reads metric values only through
-// metric(...). Truncated is never set.
+// NO timeout (RunReadOnly's unbounded sentinel): the user-component
+// read path (`query(sql)` in the component read API). The component gate
+// (ValidateComponentReadSQL) refuses the stored-value tables, so a
+// component reads metric values only through metric(...). The console
+// (RunConsole) runs the same unbounded shape behind its own gate.
+// Truncated is never set.
 func (s *Store) ReadUnbounded(q string, args []any) (ROResult, error) {
 	if err := ValidateComponentReadSQL(q); err != nil {
 		return ROResult{}, err
 	}
-	return s.runRO(context.Background(), q, args, 0, 0)
+	return s.RunReadOnly(q, args, unbounded, unbounded)
 }
 
-// runRO is the one execution body behind RunReadOnly and ReadUnbounded:
-// limit ≤0 means no row cap; timeoutMS only words the deadline error and
-// is 0 when ctx carries no deadline. The statement is already validated.
+// runRO is the one execution body behind RunReadOnly (the exported
+// entry — RunConsole and ReadUnbounded reach it through): limit ≤0
+// means no row cap; timeoutMS only words the deadline error and is 0
+// when ctx carries no deadline. The statement is already validated.
 func (s *Store) runRO(ctx context.Context, q string, args []any, limit, timeoutMS int) (ROResult, error) {
 	db, err := s.roDB()
 	if err != nil {
@@ -655,7 +691,9 @@ const (
 
 // ListSavedQueriesPage returns ONE keyset window of the saved-query
 // list: the rows strictly after the cursor name (afterName "" starts the
-// first window) in name ASC order, limited to
+// first window) in name ASC order, narrowed by the search needle q
+// ("" = no search; a case-insensitive substring of the name, description
+// or SQL — the console's saved-list search), limited to
 // limit rows (<= 0 means ListSavedQueriesPageSize, clamped to
 // ListSavedQueriesPageMaxRows). HasNext reports whether another window
 // exists beyond the returned rows (the query reads limit+1 rows — a
@@ -668,20 +706,30 @@ const (
 // — a cursor row deleted between windows is deliberately NOT an
 // ErrNotFound: `name > ?` is a POSITION in the order, and deleting the
 // row it named moves no other row's position. "" is the first-window
-// sentinel (no stored name can equal it).
-func (s *Store) ListSavedQueriesPage(afterName string, limit int) (*models.SavedQueryPage, error) {
+// sentinel (no stored name can equal it). The search needle ANDs with
+// the cursor, so windows under a needle keep tiling the filtered order.
+func (s *Store) ListSavedQueriesPage(afterName, q string, limit int) (*models.SavedQueryPage, error) {
 	if limit <= 0 {
 		limit = ListSavedQueriesPageSize
 	}
 	if limit > ListSavedQueriesPageMaxRows {
 		limit = ListSavedQueriesPageMaxRows
 	}
-	var b strings.Builder
-	b.WriteString(`SELECT id, ` + savedQueryCols + ` FROM saved_queries`)
+	var conds []string
 	var args []any
 	if afterName != "" {
-		b.WriteString(` WHERE name > ?`)
+		conds = append(conds, `name > ?`)
 		args = append(args, afterName)
+	}
+	if qq := scrub(q); qq != "" {
+		like := "%" + qq + "%"
+		conds = append(conds, `(name LIKE ? OR description LIKE ? OR sql LIKE ?)`)
+		args = append(args, like, like, like)
+	}
+	var b strings.Builder
+	b.WriteString(`SELECT id, ` + savedQueryCols + ` FROM saved_queries`)
+	if len(conds) > 0 {
+		b.WriteString(` WHERE ` + strings.Join(conds, ` AND `))
 	}
 	// limit+1: the extra row is the "there is more" probe, never returned.
 	fmt.Fprintf(&b, " ORDER BY name ASC LIMIT %d", limit+1)

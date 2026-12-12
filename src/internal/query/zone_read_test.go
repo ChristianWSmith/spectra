@@ -174,7 +174,7 @@ func TestComponentReadRefreshesZoneLinkages(t *testing.T) {
 	// The console's Run shares the check.
 	selectNewZoneSet(t, st, id, "newer", "Newer")
 	res := s.Run(fmt.Sprintf(
-		`SELECT zone FROM event_zones WHERE match_id = %d AND src = 'utility' AND role = 'throw'`, id), 0, 0)
+		`SELECT zone FROM event_zones WHERE match_id = %d AND src = 'utility' AND role = 'throw'`, id))
 	if res.Err != "" {
 		t.Fatalf("console run: %s", res.Err)
 	}

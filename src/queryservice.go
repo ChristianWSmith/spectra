@@ -14,9 +14,9 @@ import (
 
 // QueryService is M5 §2.2: the read-only SQL console (PRD §5.17 power-user
 // escape hatch). Runs open a SEPARATE read-only connection (file:…?mode=ro
-// + query_only) with a statement timeout and row cap — the write connection
-// is never reachable from the console. History + saved queries persist in
-// `query_history` / `saved_queries`.
+// + query_only) and are UNBOUNDED — no row cap, no timeout — the write
+// connection is never reachable from the console. History + saved queries
+// persist in `query_history` / `saved_queries`.
 //
 // Every row type here is a models type (the shared contract package): the
 // SQL engine (internal/query) and the store produce them directly and this
@@ -28,16 +28,16 @@ type QueryService struct {
 	app *application.App
 }
 
-// Run executes one statement read-only (multi-statement input rejected).
-// limit ≤0 uses the default row cap; timeout ≤0 uses the 5 s default.
-// Run writes no history: the console calls RecordHistory after each run.
+// Run executes one statement read-only (multi-statement input rejected),
+// with no row cap and no timeout (the console's unbounded path —
+// store.RunConsole). Run writes no history: the console calls
+// RecordHistory after each run.
 //
-// Failures — single-statement/write-verb rejection, SQL errors, and the
-// statement timeout — are reported in QueryResult.Err (so the grid can
-// show them); the Go error stays reserved for harness failures and is nil
-// in practice.
-func (s *QueryService) Run(sql string, limit int, timeoutMS int) (models.QueryResult, error) {
-	return query.New(s.st).Run(sql, limit, timeoutMS), nil
+// Failures — single-statement/write-verb rejection and SQL errors — are
+// reported in QueryResult.Err (so the grid can show them); the Go error
+// stays reserved for harness failures and is nil in practice.
+func (s *QueryService) Run(sql string) (models.QueryResult, error) {
+	return query.New(s.st).Run(sql), nil
 }
 
 // RecordHistory appends one console run to the query history. The frontend
@@ -49,9 +49,9 @@ func (s *QueryService) RecordHistory(sql string, ms int64, rows int, ok bool) {
 }
 
 // ComponentQuery is the user-component read (`query(sql)` in the
-// component read API): one read-only statement on the console's read-only
-// connection, with no row cap, no timeout and no history entry. Failures
-// ride QueryResult.Err like Run's.
+// component read API): one read-only statement on the console's
+// read-only connection, unbounded like Run, with no history entry.
+// Failures ride QueryResult.Err like Run's.
 func (s *QueryService) ComponentQuery(sql string) (models.QueryResult, error) {
 	return query.New(s.st).ComponentRead(sql), nil
 }
@@ -71,12 +71,13 @@ func (s *QueryService) GetSchema() ([]models.SchemaTableRow, error) {
 // Saved queries + history.
 // ListSavedQueriesPage returns ONE keyset window of the saved-query list
 // (the SQL console's "Load more"): the rows strictly after afterName
-// ("" = the first window) in name ASC order, at most limit rows (0 = the
-// store's default window), plus HasNext (another window follows). The
-// cursor is the last row's name — saved names are unique, so no id
-// tie-break is needed.
-func (s *QueryService) ListSavedQueriesPage(afterName string, limit int) (*models.SavedQueryPage, error) {
-	return s.st.ListSavedQueriesPage(afterName, limit)
+// ("" = the first window) in name ASC order, narrowed by the search
+// needle q ("" = no search; a substring of the name, description or
+// SQL), at most limit rows (0 = the store's default window), plus
+// HasNext (another window follows). The cursor is the last row's name —
+// saved names are unique, so no id tie-break is needed.
+func (s *QueryService) ListSavedQueriesPage(afterName, q string, limit int) (*models.SavedQueryPage, error) {
+	return s.st.ListSavedQueriesPage(afterName, q, limit)
 }
 
 // SaveQuery stores a NEW saved query: name and description are BOTH
