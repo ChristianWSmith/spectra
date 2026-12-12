@@ -257,7 +257,9 @@ const harnessSrc = `<script>
     readMetrics: (names) =>
       Promise.resolve(new Map(names.map((n) => [n, CLUTCH_SIZE[n]
         ? { state: 'fresh', error: '', doc: '', rows: CLUTCH_SIZE[n].map(([subject, dim, value]) => ({ subject, dim, value })) }
-        : { state: 'fresh', error: '', doc: '', rows: Object.entries(CLUTCH_TEAM[n] || {}).map(([subject, value]) => ({ subject, value })) }]))),
+        : n === 'match_round_score'
+          ? { state: 'fresh', error: '', doc: '', rows: ['ct', 't'].flatMap((subject) => Array.from({ length: 30 }, (_, i) => ({ subject, dim: String(i + 1), value: 0 }))) }
+          : { state: 'fresh', error: '', doc: '', rows: Object.entries(CLUTCH_TEAM[n] || {}).map(([subject, value]) => ({ subject, value })) }]))),
     // The frame's banner: a failed read is reported here, not shown in the panel.
     report: (e) => (globalThis.__reported = (globalThis.__reported || []).concat(e && e.message ? e.message : String(e))),
   };
@@ -678,8 +680,9 @@ check(
 // A tied score has no match winner and falls back to the higher rate (Alpha outer).
 console.log('B2. clutch win rate rings: the outer ring is the match winner (round score), rate fallback on a tie');
 {
-  const ringsFor = async (rounds) => {
-    const root = await render({ ...base, rounds });
+  // The match's stored winner_team (the getMatch read) decides the outer ring; the rounds feed the rates.
+  const ringsFor = async (rounds, winnerTeam = '') => {
+    const root = await render({ ...base, rounds, match: { tickRate: 64, sideSwitches: 0, winnerTeam } });
     const svg = sections(root, 'Clutches')[0]?.querySelector('figure.clutch-rate svg.clutch-pie-svg');
     const fills = [...(svg?.querySelectorAll('circle.ring-fill') || [])];
     return { fills, outer: fills.find((c) => c.dataset.ring === 'outer'), inner: fills.find((c) => c.dataset.ring === 'inner') };
@@ -688,7 +691,7 @@ console.log('B2. clutch win rate rings: the outer ring is the match winner (roun
     { number: 6, winner: 't', startTick: 9040, endTick: 10000 },
     { number: 7, winner: 't', startTick: 10000, endTick: 10960 },
     { number: 8, winner: 'ct', startTick: 10960, endTick: 11000 },
-  ]);
+  ], 't');
   check('match won 2-1 by t: Bravo (team-b, 0.2) is the OUTER ring despite Alpha having the higher rate',
     decided.fills.length === 2 && !!decided.outer?.classList.contains('team-b') && !!decided.inner?.classList.contains('team-a') &&
       Math.abs(parseFloat(decided.outer.getAttribute('stroke-dasharray')) / (2 * Math.PI * 42) - 0.2) < 0.01 &&

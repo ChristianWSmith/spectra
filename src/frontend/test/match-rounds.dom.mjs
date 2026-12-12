@@ -200,6 +200,14 @@ const FACTS_8 = [null, null, null, null, null, '', '', 0];
 const SWITCHES = { 7: 1, 8: 0, 9: 1 };
 const TEAMS = { 7: [['ct', 'Alpha Squad'], ['t', '']], 8: [], 9: [['ct', 'Alpha Squad'], ['t', 'Charlie Crew']] };
 
+// rounds.winner_team of a fixture round: the winning side's team key, mapped through the one switch after
+// counted round 12 (rules.TeamKeyAt). Round 5 of match 9 has no winner and stores ''.
+function storedWinnerTeam(number, side) {
+  if (side !== 'ct' && side !== 't') return '';
+  if (number <= 12) return side === 'ct' ? 't' : 'ct';
+  return side;
+}
+
 // The component queries, answered for the fixture (a match with no rows answers none).
 function answer(sql) {
   const m = /\b(?:match_id|id) = (\d+)/.exec(sql);
@@ -214,7 +222,9 @@ function answer(sql) {
   if (/^SELECT (e\.id|id, tick|side, equip_value|side, class)/.test(sql)) return { columns: [], rows: [] };
   if (/FROM rounds r/.test(sql)) {
     const rows = matchId === 7 ? ROUNDS_7 : matchId === 9 ? ROUNDS_9 : [];
-    return { columns: [], rows: rows.map((r) => [...r]) };
+    // The stored winner_team (the last column): one switch after round 12, so the side that won a round
+    // before the switch belongs to the other team (the side ct is team t in era 0).
+    return { columns: [], rows: rows.map((r) => [...r, storedWinnerTeam(r[0], r[1])]) };
   }
   // The switches query also reads FROM matches, so it is answered first.
   if (/side_switches FROM matches/.test(sql)) {

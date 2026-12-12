@@ -248,6 +248,7 @@ const row = {
   size: 1048576,
   scoreCT: 13,
   scoreT: 9,
+  winnerTeam: 'ct',
   // No side switches recorded → the start-side colours (matchup names,
   // W/L cells) equal the final-side ones. Section K's fixtures carry an
   // ODD count instead, so both parities are pinned.
@@ -267,6 +268,7 @@ const parsingRow = {
   size: 2097152,
   scoreCT: 0,
   scoreT: 0,
+  winnerTeam: '',
   // Clan names a REAL fresh row never has (CreateMatchRow stores only
   // path/sha/size/status) — they never reach the cell: the
   // never-extracted gate shows the file name instead.
@@ -1004,6 +1006,7 @@ const queuedMatch = {
   size: 4096,
   scoreCT: 0,
   scoreT: 0,
+  winnerTeam: '',
   ctName: 'Queued',
   tName: 'Side',
   realRounds: 0,
@@ -1103,6 +1106,7 @@ const failedFreshRow = {
   size: 512 * 1024,
   scoreCT: 0,
   scoreT: 0,
+  winnerTeam: '',
   ctName: '',
   tName: '',
   realRounds: 0,
@@ -1123,6 +1127,7 @@ const reprocessParsingRow = {
   size: 4096,
   scoreCT: 13,
   scoreT: 9,
+  winnerTeam: 'ct',
   ctName: 'Old',
   tName: 'Guard',
   realRounds: 22,

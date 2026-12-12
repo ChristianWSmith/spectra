@@ -284,6 +284,7 @@ const stateful = Object.freeze({
 const spectra = Object.freeze({
   navigate: (h) => navs.push(h),
   track: (p) => p,
+  readMetricsAsReady: (names, onRead) => Promise.all(names.map((n) => onRead(n, { state: 'fresh', error: '', doc: '', value: null, rows: [] }))),
   readMetrics: async (names) => new Map(names.map((n) => [n, { state: 'fresh', error: '', doc: '', rows: [] }])),
   stateful,
 });
@@ -573,6 +574,7 @@ console.log('G. the zones: OFF on a fresh mount, and the Zones toggle paints the
     track: (p) => p,
     report: (e) => errors.push(e),
     stateful,
+    readMetricsAsReady: (names, onRead) => Promise.all(names.map((n) => onRead(n, { state: 'fresh', error: '', doc: '', value: null, rows: [] }))),
     readMetrics: async (names) =>
       new Map(
         names.map((n) => [
@@ -682,6 +684,7 @@ console.log('I. a zone-set change re-runs the open region list exactly once; a c
     navigate: () => {},
     track: (p) => p,
     report: (e) => errors.push(e),
+    readMetricsAsReady: (names, onRead) => Promise.all(names.map((n) => onRead(n, { state: 'fresh', error: '', doc: '', value: null, rows: [] }))),
     readMetrics: async (names) => new Map(names.map((n) => [n, { state: 'fresh', error: '', doc: '', rows: [] }])),
     stateful,
   });
@@ -866,6 +869,7 @@ console.log("J. an assets announcement reloads the card's pack exactly once");
     navigate: () => {},
     track: (p) => p,
     report: (e) => errors.push(e),
+    readMetricsAsReady: (names, onRead) => Promise.all(names.map((n) => onRead(n, { state: 'fresh', error: '', doc: '', value: null, rows: [] }))),
     readMetrics: async (names) => new Map(names.map((n) => [n, { state: 'fresh', error: '', doc: '', rows: [] }])),
     stateful,
   });
@@ -936,6 +940,7 @@ console.log('K. the Maps heatmaps surface starts with the zones toggle OFF');
     navigate: () => {},
     track: (p) => p,
     report: (e) => errors.push(e),
+    readMetricsAsReady: (names, onRead) => Promise.all(names.map((n) => onRead(n, { state: 'fresh', error: '', doc: '', value: null, rows: [] }))),
     readMetrics: async (names) => new Map(names.map((n) => [n, { state: 'fresh', error: '', doc: '', rows: [] }])),
     stateful,
   });

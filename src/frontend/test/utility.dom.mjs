@@ -193,17 +193,39 @@ const SUMMARY_METRICS = SUMMARY_METRIC_NAMES.map((name, i) => ({
   id: 1001 + i, name, title: name, scope: name.startsWith('team_') && !name.startsWith('team_round_') ? 'team' : 'match',
   format: '', doc: '', origin: 'builtin', expr: '', shortName: '', denominator: '', pluginId: '',
 }));
+// The stored running round score (match_round_score): one row per (team's final side, round) through the
+// round, the team that won each round through the one switch after round 12 (rounds.winner_team).
+const ROUND_SCORE_METRIC = {
+  id: 1990, name: 'match_round_score', title: 'match_round_score', scope: 'match', format: 'int', doc: '', origin: 'builtin',
+  expr: '', shortName: '', denominator: '', pluginId: '',
+};
+function runningScoreRows() {
+  const out = [];
+  let ct = 0;
+  let t = 0;
+  for (const round of rounds) {
+    const side = round.winner;
+    if (side === 'ct' || side === 't') {
+      const team = round.number <= 12 ? (side === 'ct' ? 't' : 'ct') : side;
+      if (team === 'ct') ct++;
+      else t++;
+    }
+    out.push({ subjectKey: 'ct', dim: String(round.number), value: ct }, { subjectKey: 't', dim: String(round.number), value: t });
+  }
+  return out;
+}
 const reads = {
-  listMetrics: async () => SUMMARY_METRICS,
+  listMetrics: async () => [...SUMMARY_METRICS, ROUND_SCORE_METRIC],
   // The summary's metrics are stored and fresh for the match: each row has one value per roster player.
   // The team-by-round metrics the charts read have one row per (team's final side, round), 0 included.
   // __metricGate (section O) holds the team-by-round reads until its test opens it, to pin the charts' first paint.
   // __metricGate (section O) holds the team-by-round reads until its test opens it, to pin the charts' first paint.
   getMetricValuesForMatch: async (matchId, metricIds) => {
-    const defOf = (metricId) => SUMMARY_METRICS.find((m) => m.id === metricId);
+    const defOf = (metricId) => [...SUMMARY_METRICS, ROUND_SCORE_METRIC].find((m) => m.id === metricId);
     if (metricIds.some((id) => defOf(id) && TEAM_ROUND_VALUE[defOf(id).name]) && globalThis.__metricGate) await globalThis.__metricGate();
     return metricIds.flatMap((metricId) => {
       const def = defOf(metricId);
+      if (def && def.name === 'match_round_score') return runningScoreRows().map((x) => ({ metricId, ...x, valueKey: '' }));
       if (def && TEAM_ROUND_VALUE[def.name]) return teamRoundRows(def.name).map((x) => ({ metricId, ...x, valueKey: '' }));
       return scoreboard.map((p) => ({ metricId, subjectKey: p.steamId, value: 1, valueKey: '' }));
     });
