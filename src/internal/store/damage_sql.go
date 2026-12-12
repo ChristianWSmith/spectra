@@ -45,26 +45,26 @@ const utilityWeaponsSQL = "'HE Grenade', 'Flashbang', 'Smoke Grenade', 'Molotov'
 // utilityWeaponsPlaceholder marks the utility-weapon list inside a schema.sql metric expr.
 const utilityWeaponsPlaceholder = "{{UTILITY_WEAPONS}}"
 
-// flashPairCTE links each flash detonation to the blinds it caused (DESIGN 4.7,
-// owner ruling 2026-11-28: the blind-to-flash window is measured FROM DETONATION).
-// Every threshold it reads is a {{CONST:...}} (metric_constants.go): the window,
-// the 0.3 s floor, the 4.87 s cap and the default tick rate. fl is the match's flash
-// detonations (utility_events kind 'flash'); fb pairs each detonation with the blinds
-// its thrower applied in the same round in [dtick, dend]. A blind inside two
-// overlapping windows pairs with both (one fseq per flash). fb carries floor_ok and
-// cap_ms; the metrics add their own enemy/team/self filter.
-const flashPairCTE = `fl AS (SELECT u.match_id AS match_id, u.round AS round, u.seq AS fseq, u.thrower AS thrower, st.side AS t_side, u.tick AS dtick, u.tick + {{CONST:UTIL_FLASH_WINDOW_MS}} * COALESCE(NULLIF(m.tick_rate, 0), {{CONST:UTIL_DEFAULT_TICK_RATE}}) / 1000.0 AS dend FROM utility_events AS u JOIN matches AS m ON m.id = u.match_id LEFT JOIN round_player_sides AS st ON st.match_id = u.match_id AND st.round = u.round AND st.steam_id = u.thrower WHERE u.match_id = :match_id AND u.kind = 'flash'), bn AS (SELECT e.match_id AS match_id, e.round AS round, e.tick AS tick, e.attacker AS attacker, e.victim AS victim, CASE WHEN json_valid(e.detail_json) THEN COALESCE(CAST(json_extract(e.detail_json, '$.flashDurationMs') AS INTEGER), 0) ELSE 0 END AS dur, sa.side AS a_side, sv.side AS v_side FROM events AS e {{SIDE_JOIN:sa:e:attacker}} {{SIDE_JOIN:sv:e:victim}} WHERE e.match_id = :match_id AND {{LIVE_EVENT:e:blind}}), fb AS (SELECT fl.fseq AS fseq, fl.match_id AS match_id, fl.round AS round, fl.thrower AS thrower, fl.t_side AS t_side, fl.dend AS dend, bn.victim AS victim, bn.tick AS btick, bn.dur AS dur, CASE WHEN bn.dur >= {{CONST:UTIL_BLIND_FLOOR_MS}} THEN 1 ELSE 0 END AS floor_ok, {{CONST:UTIL_BLIND_CAP_MS}} AS cap_ms, bn.a_side AS a_side, bn.v_side AS v_side FROM fl JOIN bn ON bn.match_id = fl.match_id AND bn.round = fl.round AND bn.attacker = fl.thrower AND bn.tick >= fl.dtick AND bn.tick <= fl.dend)`
+// flashPairCTE is the flash → blind link (DESIGN 4.7; the blind-to-flash window is
+// measured FROM DETONATION). The pairing itself is STORED: utility_flash_blinds holds
+// one row per (flash detonation, blind) — analytics.FlashPairs, written at analyze
+// time — so this is a thin read. fl is the match's flash detonations (utility_events
+// kind 'flash'; every one, paired or not). fb adds the read-time pieces only: the
+// 0.3 s floor (floor_ok), the 4.87 s cap (cap_ms), the thrower's and victim's sides
+// and a missing duration read as 0. A blind inside two overlapping windows pairs
+// with both (one fseq per flash). fb carries floor_ok and cap_ms; the metrics add
+// their own enemy/team/self filter and victim <> ”.
+const flashPairCTE = `fl AS (SELECT u.match_id AS match_id, u.round AS round, u.seq AS fseq, u.thrower AS thrower, st.side AS t_side FROM utility_events AS u LEFT JOIN round_player_sides AS st ON st.match_id = u.match_id AND st.round = u.round AND st.steam_id = u.thrower WHERE u.match_id = :match_id AND u.kind = 'flash'), fb AS (SELECT fl.fseq AS fseq, fl.match_id AS match_id, fl.round AS round, fl.thrower AS thrower, fl.t_side AS t_side, b.flash_end_tick AS dend, b.victim AS victim, b.blind_tick AS btick, COALESCE(b.dur_ms, 0) AS dur, CASE WHEN COALESCE(b.dur_ms, 0) >= {{CONST:UTIL_BLIND_FLOOR_MS}} THEN 1 ELSE 0 END AS floor_ok, {{CONST:UTIL_BLIND_CAP_MS}} AS cap_ms, sa.side AS a_side, sv.side AS v_side FROM fl JOIN utility_flash_blinds AS b ON b.match_id = fl.match_id AND b.flash_seq = fl.fseq {{SIDE_JOIN:sa:b:thrower}} {{SIDE_JOIN:sv:b:victim}})`
 
 // flashPairPlaceholder marks the flash-blind link inside a schema.sql metric expr.
 const flashPairPlaceholder = "{{FLASH_PAIR_CTE}}"
 
 // flashPairCTEOver is flashPairCTE over the matches in scope: the per-match form (set "")
-// binds :match_id, a set name reads the matches of that CTE (see matchScope). Only the two
-// match filters differ between the forms (the fl and bn reads).
+// binds :match_id, a set name reads the matches of that CTE (see matchScope). Only the fl
+// read carries the match filter; fb reaches the matches through fl's flash rows.
 func flashPairCTEOver(set string) string {
 	if set == "" {
 		return flashPairCTE
 	}
-	s := strings.ReplaceAll(flashPairCTE, "u.match_id = :match_id", matchScope("u.match_id", set))
-	return strings.ReplaceAll(s, "e.match_id = :match_id", matchScope("e.match_id", set))
+	return strings.ReplaceAll(flashPairCTE, "u.match_id = :match_id", matchScope("u.match_id", set))
 }

@@ -56,9 +56,9 @@ CREATE TABLE IF NOT EXISTS matches (
 	-- kill_tags / kill_credit / utility_events + player_stats.trade_kills) were last
 	-- computed under. Written ONLY at the end of a successful
 	-- analytics.Compute (store.SetMatchRuleVersion — the one writer);
-	-- 0 = never analyzed / unknown (rule_version starts at 1 — 4 now, after
+	-- 0 = never analyzed / unknown (rule_version starts at 1 — 5 now, after
 	-- the 2026-11-18 enemy-damage and projectile-link utility bumps and the
-	-- kill-credit bump of store.DefaultConfig — so 0 is
+	-- kill-credit and flash-pairing bumps of store.DefaultConfig — so 0 is
 	-- never a real version). The behind read (store.MatchListFilter.Behind)
 	-- compares it against the live rule version. SaveExtracted never
 	-- touches it (matchOwnedElsewhere): a reprocess keeps its old stamp
@@ -883,6 +883,27 @@ CREATE TABLE IF NOT EXISTS grenade_links (
 );
 CREATE INDEX IF NOT EXISTS idx_grenade_links_throw ON grenade_links(match_id, throw_seq);
 
+-- Flash → blind pairs (analytics.FlashPairs, written by analyze beside utility_events):
+-- one row per (flash detonation, blind) with the blind inside the detonation's 5 s
+-- window (the window is a code constant, so this table is not rule-versioned). A blind
+-- may pair with several overlapping flashes. flash_seq is the detonation's
+-- utility_events.seq (the key the flash metrics always joined on); blind_seq is events.seq.
+-- dur_ms is NULL when the demo carried no flashDurationMs. Victim '' rows are stored
+-- too; the enemy/team/self split and the floor/cap are read-time (damage_sql.go).
+CREATE TABLE IF NOT EXISTS utility_flash_blinds (
+	match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+	flash_seq INTEGER NOT NULL,
+	blind_seq INTEGER NOT NULL,
+	round INTEGER NOT NULL DEFAULT 0,
+	thrower TEXT NOT NULL DEFAULT '',
+	victim TEXT NOT NULL DEFAULT '',
+	blind_tick INTEGER NOT NULL DEFAULT 0,
+	flash_tick INTEGER NOT NULL DEFAULT 0,
+	flash_end_tick INTEGER NOT NULL DEFAULT 0,
+	dur_ms INTEGER,
+	PRIMARY KEY (match_id, flash_seq, blind_seq)
+);
+
 -- Zone-event linkage: the zone each stored event and grenade row sits in, resolved
 -- against the map's ACTIVE zone set at analyze time (analytics.Compute — written
 -- beside grenade_links, same pass). One row per (match, src, seq, role).
@@ -961,7 +982,7 @@ CREATE TABLE IF NOT EXISTS analysis_config (
 	id INTEGER PRIMARY KEY CHECK (id = 1),
 	trade_window_s REAL NOT NULL DEFAULT 5.0,
 	trade_opp_distance INTEGER NOT NULL DEFAULT 1000,
-	rule_version INTEGER NOT NULL DEFAULT 4
+	rule_version INTEGER NOT NULL DEFAULT 5
 );
 
 -- Buy loadout definitions (owner brief 2026-12-06): the FOUR one-player

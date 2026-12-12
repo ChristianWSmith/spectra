@@ -34,7 +34,10 @@ import (
 //
 // RuleVersion is bumped only when an analysis RULE's output changes
 // (a threshold save bumps it too, through SetConfig; so does an
-// equipment-price change): 3 → 4 on the kill-credit rule: the kill /
+// equipment-price change): 4 → 5 when the flash → blind pairing became ONE
+// stored fact (utility_flash_blinds, analytics.FlashPairs) that utility_events
+// flash_ms/affected and the flash metrics both read; matches analyzed under v4
+// have no such rows, so they are behind. 3 → 4 on the kill-credit rule: the kill /
 // team-kill / death / assist credit is ONE stored fact (kill_credit,
 // analytics.KillCredit), assists now credit only on a counting kill (never
 // on a world, self or team kill, nor an assister on the victim's side), and
@@ -57,7 +60,7 @@ import (
 var DefaultConfig = models.AnalysisConfig{
 	TradeWindowS:     models.DefaultTradeWindowS,
 	TradeOppDistance: models.DefaultTradeOppDistance,
-	RuleVersion:      4,
+	RuleVersion:      5,
 }
 
 // Per-table column lists (G1): each const is the row WITHOUT the

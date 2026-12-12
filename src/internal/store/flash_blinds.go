@@ -1,0 +1,28 @@
+package store
+
+import (
+	"database/sql"
+
+	"github.com/ChristianWSmith/spectra/internal/models"
+)
+
+// ReplaceFlashBlinds swaps a match's utility_flash_blinds rows in one transaction
+// (analyze writes them, from analytics.FlashPairs and the utility seq mapping).
+func (s *Store) ReplaceFlashBlinds(matchID int64, rows []models.FlashBlind) error {
+	const op = "couldn't save the flash blinds"
+	return s.replaceMatchRows(op, "utility_flash_blinds",
+		"match_id, flash_seq, blind_seq, round, thrower, victim, blind_tick, flash_tick, flash_end_tick, dur_ms",
+		matchID, len(rows),
+		func(stmt *sql.Stmt, i int) error {
+			r := rows[i]
+			var dur any
+			if r.DurMs != nil {
+				dur = *r.DurMs
+			}
+			if _, err := stmt.Exec(matchID, r.FlashSeq, r.BlindSeq, r.Round, scrub(r.Thrower), scrub(r.Victim),
+				r.BlindTick, r.FlashTick, r.FlashEndTick, dur); err != nil {
+				return err
+			}
+			return nil
+		})
+}

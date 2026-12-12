@@ -117,6 +117,7 @@ func seedStyleTwoMatches(t *testing.T) (*store.Store, *ReadGate) {
 		_ = st.Close()
 	})
 	seedStyleFixture(t, path)
+	storeFlashBlinds(t, st, path, 1, 64)
 
 	db, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)")
 	if err != nil {
@@ -202,6 +203,8 @@ func seedUtilityTwoMatches(t *testing.T) (*store.Store, *ReadGate) {
 	cloneUtilityMatch(t, db, []string{"players", "player_stats", "rounds", "round_player_sides", "player_round_stats", "utility_events", "events"})
 	exec(`DELETE FROM utility_events WHERE match_id = 2 AND kind = 'flash' AND seq > 2`)
 	exec(`DELETE FROM events WHERE match_id = 2 AND kind = 'kill' AND attacker = ? AND victim = ? AND tick = 1300`, utilMate, utilE3)
+	storeFlashBlinds(t, st, path, 1, 64)
+	storeFlashBlinds(t, st, path, 2, 64)
 	// Raw-seeded ready matches model analyzed rows: the import stamps
 	// analyzed_rule_version before a match flips to ready, and every
 	// analysis-dependent read — the pool probes of AnalysisPending included —
