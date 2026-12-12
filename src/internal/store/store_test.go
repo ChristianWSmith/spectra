@@ -413,8 +413,13 @@ func TestSaveExtractedRoundtrip(t *testing.T) {
 	// KDA is gone from the row (w13d): the stored `match_kda` metric is THE
 	// KDA value — a Go-computed copy would be a second presentation of
 	// the same number (models.PlayerStatsRow's doc comment).
-	if alice.Kills != 10 || alice.Deaths != 0 || alice.Assists != 2 || alice.ADR != 60 {
+	if alice.Kills == nil || *alice.Kills != 10 || alice.Deaths == nil || *alice.Deaths != 0 ||
+		alice.Assists == nil || *alice.Assists != 2 || alice.ADR == nil || *alice.ADR != 60 {
 		t.Errorf("alice stats mismatch: %+v", alice)
+	}
+	// bob has no stored scoreboard value: each cell is nil (a dash), never 0.
+	if bob.Kills != nil || bob.Deaths != nil || bob.Assists != nil || bob.ADR != nil {
+		t.Errorf("bob's unstored cells must be nil, got kills=%v deaths=%v assists=%v adr=%v", bob.Kills, bob.Deaths, bob.Assists, bob.ADR)
 	}
 	if bob.SteamID != "200" || bob.Name != "bob" || bob.Side != "t" {
 		t.Errorf("bob row mismatch: %+v", bob)

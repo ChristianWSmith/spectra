@@ -742,7 +742,7 @@ var scoreboardMetrics = []string{"match_kills", "match_deaths", "match_assists",
 
 // GetScoreboard returns one match's roster rows (bots excluded — HumanOnly),
 // with the fold cells read from the stored metric values for the match
-// (a player with no fresh value leaves that cell at its zero). The rows are
+// (a player with no fresh value leaves that cell nil: JSON null, which the view draws as a dash). The rows are
 // sorted by the kills metric (kills DESC by default, ASC when desc is false
 // and the key is "match_kills"), then by name.
 func (s *Store) GetScoreboard(id int64, sortKey string, desc bool) ([]models.PlayerStatsRow, error) {
@@ -781,13 +781,13 @@ func (s *Store) GetScoreboard(id int64, sortKey string, desc bool) ([]models.Pla
 	for i := range out {
 		sid := out[i].SteamID
 		v := scalars[sid]
-		out[i].Kills = int(v["match_kills"])
-		out[i].Deaths = int(v["match_deaths"])
-		out[i].Assists = int(v["match_assists"])
-		out[i].ADR = v["match_adr"]
-		out[i].TotalDamage = int(v["match_total_damage"])
-		out[i].UtilityDamage = int(v["match_utility_weapon_damage"])
-		out[i].RoundsPlayed = int(v["match_raw_rounds_played"])
+		out[i].Kills = metricIntPtr(v, "match_kills")
+		out[i].Deaths = metricIntPtr(v, "match_deaths")
+		out[i].Assists = metricIntPtr(v, "match_assists")
+		out[i].ADR = metricFloatPtr(v, "match_adr")
+		out[i].TotalDamage = metricIntPtr(v, "match_total_damage")
+		out[i].UtilityDamage = metricIntPtr(v, "match_utility_weapon_damage")
+		out[i].RoundsPlayed = metricIntPtr(v, "match_raw_rounds_played")
 		kb := weapons[sid]
 		if kb == nil {
 			kb = map[string]int{}
@@ -802,15 +802,38 @@ func (s *Store) GetScoreboard(id int64, sortKey string, desc bool) ([]models.Pla
 		desc = true
 	}
 	sort.SliceStable(out, func(i, j int) bool {
-		if out[i].Kills == out[j].Kills {
+		// A row with no kills value sorts last whichever way the order runs.
+		if out[i].Kills == nil || out[j].Kills == nil {
+			return out[i].Kills != nil && out[j].Kills == nil
+		}
+		if *out[i].Kills == *out[j].Kills {
 			return false
 		}
 		if desc {
-			return out[i].Kills > out[j].Kills
+			return *out[i].Kills > *out[j].Kills
 		}
-		return out[i].Kills < out[j].Kills
+		return *out[i].Kills < *out[j].Kills
 	})
 	return out, nil
+}
+
+// metricIntPtr is a stored integer metric value of one subject, nil when the metric has no fresh value.
+func metricIntPtr(v map[string]float64, name string) *int {
+	x, ok := v[name]
+	if !ok {
+		return nil
+	}
+	n := int(x)
+	return &n
+}
+
+// metricFloatPtr is a stored real metric value of one subject, nil when the metric has no fresh value.
+func metricFloatPtr(v map[string]float64, name string) *float64 {
+	x, ok := v[name]
+	if !ok {
+		return nil
+	}
+	return &x
 }
 
 // scoreboardValues reads one match's stored scoreboard metric values: the
