@@ -14,9 +14,11 @@ import (
 //	events.json   chat lines and blind flash durations (small; plain JSON)
 //	sounds.json   player sound rows (footsteps, lands, jumps, fall damage):
 //	              columnar, string columns dictionary-coded
-//	generic.json  generic rows Replay reads: buy-time boundaries and the
-//	              lingering smoke/fire start and end records. Only the fields
-//	              Replay reads are stored (tick, round, name, entity id, x/y).
+//	generic.json  generic rows Replay reads: buy-time boundaries, the
+//	              lingering smoke/fire start and end records, and the buy rows
+//	              the landmark feed lists (item_purchase). Only the fields
+//	              Replay reads are stored (tick, round, name, entity id, x/y,
+//	              the extracted row id, and for the feed's kinds the payload).
 //
 // Each document is written at import from the parsed match (library.ReplayEvents,
 // built on the store helpers that mirror the SaveExtracted inserts) and served
@@ -42,13 +44,24 @@ const (
 var ErrNoStream = errors.New("no replay event stream for this match")
 
 // ReplayGenericNames are the generic event names Replay reads: the buy-time
-// boundary (world.js buytime_ended) and the lingering-area start and end
-// records (world.js AREA_END_JOBS). Other generic kinds are not stored here.
+// boundary (world.js buytime_ended), the lingering-area start and end records
+// (world.js AREA_END_JOBS) and the feed's fixed-name generic category (Buys,
+// landmarks.js). Other generic kinds are not stored here.
 var ReplayGenericNames = []string{
 	"buytime_ended",
 	"smokegrenade_detonate", "smokegrenade_expired",
 	"inferno_startburn", "inferno_expire",
+	"item_purchase",
 }
+
+// feedGenericNames are the generic names the landmark feed lists. Their rows
+// carry the payload JSON the feed's detail view shows; the world kinds keep only
+// the fields the world reads.
+var feedGenericNames = map[string]bool{"item_purchase": true}
+
+// StoresGenericPayload reports whether a generic row of this name carries its
+// payload JSON in generic.json (the landmark feed's kinds).
+func StoresGenericPayload(name string) bool { return feedGenericNames[name] }
 
 // ReplayEvents is the import-time payload of the three documents.
 type ReplayEvents struct {
@@ -96,8 +109,12 @@ type GenericFact struct {
 	Name     string
 	Tick     int
 	Round    int
+	RowID    int64 // the 1-based position in the match's extracted generic events (the feed's row key)
 	EntityID *float64
 	X, Y     *float64
+	Payload  string // the payload JSON, for StoresGenericPayload names only
+	Who      string // the labeler's who and label (library.LabelGenericEvent), for StoresGenericPayload names only
+	Label    string
 }
 
 // eventsDoc is events.json.
@@ -116,8 +133,9 @@ type soundsDoc struct {
 	Rows      [][]int  `json:"rows"`
 }
 
-// genericDoc is generic.json: rows are [tick, round, nameIdx, entityId, x, y],
-// with null for an absent entity or position.
+// genericDoc is generic.json: rows are [tick, round, nameIdx, entityId, x, y,
+// rowId, payloadJson, who, label], with null for an absent entity, position or
+// (for the names the feed lists) payload, who and label.
 type genericDoc struct {
 	Names []string `json:"names"`
 	Rows  [][]any  `json:"rows"`
@@ -177,12 +195,15 @@ func (w *Writer) writeReplayEvents() error {
 	names := newDictionary()
 	gen := genericDoc{Rows: make([][]any, 0, len(ev.Generic))}
 	for _, g := range ev.Generic {
-		row := []any{g.Tick, g.Round, names.of(g.Name), nil, nil, nil}
+		row := []any{g.Tick, g.Round, names.of(g.Name), nil, nil, nil, g.RowID, nil, nil, nil}
 		if g.EntityID != nil {
 			row[3] = *g.EntityID
 		}
 		if g.X != nil && g.Y != nil {
 			row[4], row[5] = *g.X, *g.Y
+		}
+		if StoresGenericPayload(g.Name) {
+			row[7], row[8], row[9] = g.Payload, g.Who, g.Label
 		}
 		gen.Rows = append(gen.Rows, row)
 	}

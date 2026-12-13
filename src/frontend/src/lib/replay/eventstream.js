@@ -3,9 +3,10 @@
 //
 //   events   chat lines and blind flash durations (plain JSON)
 //   sounds   player sound rows (columnar, string columns dictionary-coded)
-//   generic  the generic rows Replay reads: buy-time boundaries and the
-//            lingering smoke/fire start and end records (tick, round, name,
-//            entity id, x/y — nothing else)
+//   generic  the generic rows Replay reads: buy-time boundaries, the lingering
+//            smoke/fire start and end records, and the feed's buys (tick, round,
+//            name, entity id, x/y, row id; the buys also carry the payload JSON
+//            and the who/label the producer's labeler built)
 //   rows     the draw, connection and blind event rows, keyed by the match's
 //            events.seq (never a global id); analysis fields are not here
 //            (see analysisoverlay.js)
@@ -184,6 +185,10 @@ function expandGeneric(doc) {
     entityId: r[3],
     x: r[4],
     y: r[5],
+    rowId: r[6],
+    payloadJson: r[7] || '',
+    who: r[8] || '',
+    label: r[9] || '',
   }));
 }
 

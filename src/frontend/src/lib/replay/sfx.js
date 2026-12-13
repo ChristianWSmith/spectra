@@ -254,7 +254,7 @@ export const SOUND_DETONATION_BUCKETS = DETONATION_BUCKETS;
 // outside the draw set would be fed rows the fetch never returns (dead
 // silence), and a draw kind dropped from the draw set would silently
 // kill its cue. The sound_events kinds (step/jump/land/fall) are NOT
-// here — they come from getSoundEvents, not the landmark rows.
+// here — they come from the sounds stream, not the landmark rows.
 export const SFX_CUE_KINDS = [
   'kill', // headshotKillCues (the dink/bare pair)
   'damage', // knifeCues

@@ -1,4 +1,4 @@
-package main
+package library
 
 import (
 	"encoding/json"
@@ -15,14 +15,14 @@ import (
 // the only place those payloads are parsed for display — never in a
 // second copy (see also models.GenericEvent).
 
-// labelGenericEvent builds the display fields for one generic event:
+// LabelGenericEvent builds the display fields for one generic event:
 // who = the payload's player name when it has one ("" otherwise), label =
 // a one-line detail string for the known categories (server_cvar,
 // player_team) and "" for everything else (the UI falls back to the event
 // name). Payload shapes vary by game build — the parsers below handle the
 // shapes observed in real libraries; unparsable payloads degrade to the
 // compact k=v fallback, never to an error.
-func labelGenericEvent(name, payload string) (who, label string) {
+func LabelGenericEvent(name, payload string) (who, label string) {
 	m := parsePayloadObject(payload)
 	switch name {
 	case "server_cvar":

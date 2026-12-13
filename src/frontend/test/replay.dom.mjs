@@ -585,21 +585,6 @@ export const getEvent = () => Promise.resolve(null);
 // services.js import): none in the stub, so every chunk resolves [] and the
 // grenade rows stay ENTITY-LESS (world.js's own fail-soft contract: an id
 // with no detail row is skipped upstream, never fabricated).
-// Player sounds are read from the replay events stream (eventstream.js):
-// the harness's fetch stub has no events.json, so the stream is absent and
-// the sound and chat reads resolve empty. feed.js's footstep read remains
-// on the services path.
-export const getSoundEvents = () => Promise.resolve([]);
-// buytime_ended — the ONE generic read the kit evidence needs (the
-// view's buy-vs-ground boundary). Round 1's buy window ended at tick 10
-// (the fixture's kit pickup at tick 0 is therefore a BUY — a gain, never
-// a drop terminator, which is exactly what the card badge pins).
-export const getGenericEvents = (id, name) =>
-  Promise.resolve(
-    name === 'buytime_ended'
-      ? [{ rowId: 1, name: 'buytime_ended', tick: 10, round: 1, payloadJson: '{}' }]
-      : [],
-  );
 export const getMatch = () => Promise.resolve({ map: '', sideSwitches: 1 });
 // The round rows — ONE fixture for the round-ribbon pins (section C)
 // and the scrubber round-tick pins (sections D/Q): round 1 spans the

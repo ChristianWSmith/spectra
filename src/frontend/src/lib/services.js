@@ -454,16 +454,6 @@ export function getWarnings(id) {
   return metricValues.readRecordIn('match:' + id, 'GetWarnings', {}, () => LibraryService.GetWarnings(id));
 }
 
-// round < 0 = all rounds, offset pages in rowid order (limit + 1 detects
-// "more rows" without silent truncation). Rows come back with Who/Label
-// pre-parsed by the one Go labeler (eventlabels.go).
-export function getGenericEvents(id, name, round, limit, offset) {
-  const o = offset || 0;
-  return metricValues.readRecordIn('match:' + id, 'GetGenericEvents', { name, round, limit, offset: o }, () =>
-    LibraryService.GetGenericEvents(id, name, round, limit, o),
-  );
-}
-
 export function getDataInfo() {
   return metricValues.readRecordIn('library', 'GetDataInfo', {}, () => LibraryService.GetDataInfo());
 }
@@ -518,21 +508,6 @@ export function getMatchSummary(id) {
 // the JS twin is lib/teams.js).
 export function getTeamNames(id) {
   return recordRead('GetTeamNames', [id], id, {}, () => MatchService.GetTeamNames(id));
-}
-
-// getSoundEvents returns the match's player sounds (footsteps/lands/jumps/
-// fall damage — sound_events) in an INCLUSIVE tick window; either bound
-// <= 0 is open on that side, so (0, 0) reads the whole match. Read-cached
-// like the other single-match reads (flushed with the rest on every
-// spectra:* data event); kind/steam filtering happens in the caller over
-// the returned window. TWO callers share this one read: the sfx engine's
-// footstep cue rows (Replay, (0, 0)) and the feed's `footsteps` source
-// (feed.js — the SAME (0, 0) key, so a match with footsteps does one DB
-// read for both).
-export function getSoundEvents(matchId, fromTick, toTick) {
-  return recordIn('match:' + matchId, 'GetSoundEvents', [matchId, fromTick, toTick], { fromTick, toTick }, () =>
-    MatchService.GetSoundEvents(matchId, fromTick, toTick),
-  );
 }
 
 // --- Replay sidecar meta ------------------------------------------------------
@@ -1501,19 +1476,6 @@ export async function clearActiveZoneSet(mapName) {
   await ZoneService.ClearActiveZoneSet(mapName);
   invalidate();
 }
-// fetchFloorPayload is GET /api/elevation/<map> (the floors players have stood on,
-// see replay/elevation.js), for the zone editor's floor picker. Fail-soft: null when
-// the map has no floors yet or the request fails.
-export async function fetchFloorPayload(mapName) {
-  try {
-    const res = await fetch(`/api/elevation/${encodeURIComponent(mapName)}`);
-    if (!res.ok) return null;
-    return await res.json();
-  } catch {
-    return null;
-  }
-}
-
 // --- Builtin edits and view placements (owner ruling 43; C5f) ----------------
 // listBuiltinOverrides is the edited builtins ({id, source}); a builtin absent
 // from it renders its shipped source. Not read-cached: the Builder re-reads it
