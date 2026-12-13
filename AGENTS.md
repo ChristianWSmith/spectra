@@ -699,6 +699,58 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   before wording it. Surface→section coverage is pinned by
   `src/lib/docslockstep.test.js` (run from `frontend/`).
 
+### Where does a value live?
+
+Each value lives in exactly one of three layers, and the flow runs one way:
+
+- **Import stores facts only.** `internal/extract` and `store.SaveExtracted` write what the demo and the extracted game data say: events, positions, inventory samples, equipment prices. The exceptions are listed below.
+- **Analysis derivations hold every interpretation.** `internal/analytics/derivations.go` is THE registry (`Derivations`, in Compute order). `analytics.Compute` runs each derivation and stamps its output per match (`store.WriteDerivation`, `match_derivation_stamps`) in the same transaction as its rows. A derivation's fingerprint (`analytics.Fingerprints`) is a sha256 over its name, its manual `Version`, the canonical value of each declared input, each declared threshold entry, and its upstream fingerprints. A change moves only the matches stamped under the old fingerprint.
+- **Metrics only aggregate.** Metric SQL reads the stored derivation rows. It never reads a rule value or a setting, and it never thresholds a rule output at read time (see the ownership table row "Analysis-rule derived values" in the Conventions section).
+
+The registry, in Compute order, with the tables each one writes:
+
+- `LossBonus`: `round_loss_bonus`
+- `FreePistols`: `round_free_pistols`
+- `KillCredit`: `kill_credit`
+- `DamageCredit`: `damage_credit`
+- `Clutches`: `clutches`
+- `AliveCounts`: `round_alive_counts`
+- `PlayerRounds`: `player_round_stats`
+- `KillTags`: `kill_tags`
+- `TradeOpps`: `match_trade_opps`, `match_trade_forced_opps`, `trade_kill_tags`
+- `DeathUtility`: `death_utility`
+- `Classify`: `round_classifications`, `round_side_classes`
+- `FlashPairs`: none (in memory; the flash-to-blind pairing that `Utility` and `FlashBlinds` consume)
+- `Utility`: `utility_events`
+- `FlashBlinds`: `utility_flash_blinds`
+- `AimFacts`: `aim_shots`, `aim_hits`, `aim_encounters`, `aim_encounter_shots`, `aim_kills` (knob-free facts)
+- `AimRules`: `aim_shot_rules`, `aim_encounter_rules`, `aim_kill_rules` (the interpretation under the five aim settings)
+- `GrenadeLinks`: `grenade_links`
+- `ThrowFacts`: `throw_facts`
+- `ZoneLinks`: `event_zones`
+- `EncounterBuild`: `encounter_windows`, `encounters`, `encounter_window_samples` (written by the importer, not Compute; see the first exception below)
+- `CareerRebuild`: `player_career` (a rollup; no per-match stamp)
+
+The user-settable inputs, each a declared derivation Input (`inputValue` in `derivations.go`):
+
+- Trade window and trade opportunity distance: `analysis_config.trade_window_s` and `trade_opp_distance` (`schema.sql`, `analysis_config`). Inputs `trade_window` and `trade_distance`, read by `PlayerRounds`, `KillTags` and `TradeOpps`.
+- Buy loadouts: the `buy_loadouts` table (`store/buyloadouts.go`), valued against `equipment_prices`. Input `buy`, read by `Classify`.
+- Flash blind floor: `analysis_settings` key `blind_floor_ms`. Input `blind_floor`, read by `FlashBlinds`.
+- Aim knobs: `analysis_settings` keys `aim_engage_window_ms`, `aim_shot_cone_deg`, `aim_ttk_grace_ms`, `burst_gap_ms` and `burst_min_shots` (defaults in `analysisSettingDefaults`, `store/analytics.go`). Inputs of the same names, read by `AimRules`.
+
+To add one, follow [Adding a user-settable analysis value (analysis_settings)](#adding-a-user-settable-analysis-value-analysis_settings).
+
+Documented exceptions, each with its reason:
+
+- **Encounter windows are built at import.** `encounter.Build` and `BuildWindows` run through the extractor's smoke gate during the per-frame parse, and `SaveEncounterWindows` writes the rows. Compute cannot rebuild them: the per-frame parser state is not kept after the parse, and the positions sidecar is quantised and pitch-less (`sidecar.go` `quantCoord` and `quantYaw`). The window samples do keep pitch and yaw, captured in the parse (`encounter_window_samples`). The rows are versioned by the `EncounterBuild` stamp, which is `encounter.BuildVersion` plus `SMOKE_RADIUS` (the registry entry the build reads). A stale stamp routes the match to Reprocess (re-parse), not Compute (`store/derivation_stamps.go`). **Bump `encounter.BuildVersion` whenever `Build`, `BuildWindows`, or the smoke-gate code or constants change.**
+- **Knife, warmup and pregame round discard is at import.** The extractor drops those rounds in `extract.agg.roundStart`. It is a parse-scope decision and is deliberately not user-settable (owner ruling, 2026-12-13). See the counted-rounds text in the ownership table near the end of the Conventions section.
+- **The team label pick stays in `synthCaptains` (`store/team_captains.go`).** It writes the canonical team names once, so the frontend cannot drift (owner ruling). `lib/teams.js` `pickPlayer` is the frontend twin.
+- **Zone label language stays as it is.** Localization will be handled at the extraction layer later (owner ruling).
+- **Counter-strafe fraction is a game fact, not a setting.** It is the registered threshold `COUNTER_STRAFE_FRACTION` (`thresholds.CounterStrafeFraction`), read by `AimFacts`, and it is not an `analysis_settings` row (owner ruling).
+- **Utility prices come from the extracted game data** (`equipment_prices`), never from code. A held utility kind with no price is NULL in `death_utility` (`DeathUtility` leaves `Value` and `Total` nil), never $0.
+- **Death-drop inference is still at import (known open item).** `extract/drops.go` `inferDeathDrops` turns the victim's inventory at death into `weapon_drop` events, and it picks the most expensive utility using import-time prices. Moving it to analysis needs a seq scheme for synthesized drop events. `events.seq` is a dense index (0..n in slice order, `store/lifecycle.go`), so removing the import drop rows would renumber every later event.
+- **Free spawn pistol.** It is excluded only when its original owner (`m_OriginalOwnerXuid`) is known and was on the holder's side that round. The full rule, including the $200 and $0 cases, is in CS2.md under "Original owner decides it" (around line 853).
+
 ### Adding a threshold (one source of truth)
 
 Every analysis or metric threshold VALUE is written once, in `src/internal/thresholds`
