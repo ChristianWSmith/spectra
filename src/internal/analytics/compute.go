@@ -91,10 +91,10 @@ func ComputeForBatch(st *store.Store, matchID int64, cfg Config) error {
 // rebuildCareer flag is the ONE difference between them (see the two
 // wrappers' docs).
 func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, rebuildCareer bool, progress func(float64)) error {
-	// Progress: the twelve Replace* steps below are each one unit of the
-	// pass, and the career rebuild (when this pass owns it) is the thirteenth.
+	// Progress: the thirteen Replace* steps below are each one unit of the
+	// pass, and the career rebuild (when this pass owns it) is the fourteenth.
 	// report forwards a fraction only when a callback was supplied.
-	const replaceSteps = 12
+	const replaceSteps = 13
 	const totalSteps = replaceSteps + 1
 	done := 0
 	report := func(f float64) {
@@ -296,6 +296,18 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	}); err != nil {
 		return err
 	}
+	// The utility each counted death held (death_utility): the raw death inventories,
+	// valued at the extracted utility prices the rules carry (Config.Buy.UtilityPrices).
+	inv, err := st.DeathInventory(matchID)
+	if err != nil {
+		return fmt.Errorf("couldn't load the death inventories: %w", err)
+	}
+	if err := stamp("DeathUtility", func(tx *sql.Tx) error {
+		return store.ReplaceDeathUtilityTx(tx, matchID, DeathUtility(cfg, CountedDeaths(evs, credits), inv))
+	}); err != nil {
+		return err
+	}
+	stepDone()
 	// The 1vN clutch situations (clutches): derived from the kill credit, the
 	// live events, the round sides and the rounds, the rule the clutch readers share.
 	if err := stamp("Clutches", func(tx *sql.Tx) error {

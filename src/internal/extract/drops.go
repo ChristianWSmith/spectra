@@ -30,8 +30,8 @@ import (
 //   - UTIL: at most ONE grenade: the last util the victim EQUIPPED this
 //     round (agg.lastHeldUtil — the per-frame active-weapon sample) if it
 //     is still in the inventory, else the MOST EXPENSIVE util in the
-//     inventory (models.UtilityPrice — the canonical price table), else
-//     no util drop.
+//     inventory (the extracted utility prices, ParseOptions.UtilityPrices;
+//     no util drop when a candidate is unpriced), else no util drop.
 //   - KIT: a defuse kit when the victim HAD one at the kill tick
 //     (hasKit — read by the handler from the pawn's
 //     m_pItemServices.m_bHasDefuser, NOT from Weapons(): the kit is not
@@ -113,7 +113,7 @@ func dropInventory(weapons []*common.Equipment) []inventoryItem {
 // header). Returns 0–3 decisions: a gun (first primary → first
 // secondary → none), at most one util, and a kit when the victim had
 // one. Pure — unit-tested by drops_test.go.
-func inferDeathDrops(inv []inventoryItem, lastHeldUtil string, hasKit bool) []dropDecision {
+func inferDeathDrops(inv []inventoryItem, lastHeldUtil string, hasKit bool, prices map[string]int) []dropDecision {
 	var out []dropDecision
 
 	// Gun: same first-primary / first-secondary scan semantics as
@@ -166,14 +166,25 @@ func inferDeathDrops(inv []inventoryItem, lastHeldUtil string, hasKit bool) []dr
 				break // last-held util beats price, first same-name entry wins
 			}
 		}
-		if best.name != lastHeldUtil {
+		// The price tiebreak needs every candidate priced: with one unpriced
+		// the most expensive is unknown, so no util drop is inferred (never a
+		// guess, never a $0 grenade).
+		priced := true
+		for _, it := range utils {
+			if p, ok := prices[it.name]; !ok || p <= 0 {
+				priced = false
+			}
+		}
+		if best.name != lastHeldUtil && priced {
 			for _, it := range utils[1:] {
-				if models.UtilityPrice(it.name) > models.UtilityPrice(best.name) {
+				if prices[it.name] > prices[best.name] {
 					best = it
 				}
 			}
 		}
-		out = append(out, dropDecision{name: best.name, cat: "util"})
+		if best.name == lastHeldUtil || priced {
+			out = append(out, dropDecision{name: best.name, cat: "util"})
+		}
 	}
 
 	// Kit (models.IsKit): the ONE decision that does NOT read the

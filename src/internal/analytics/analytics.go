@@ -79,6 +79,9 @@ type Config struct {
 	TickRate         float64
 	// BlindFloorMS is the flash blind floor (ms) the FlashBlinds rule stores (InBlindFloor).
 	BlindFloorMS float64
+	// UtilityPrices are the utility grenades' extracted list prices (Buy.UtilityPrices,
+	// canonical names): the DeathUtility derivation's valuation input. Absent = not priced.
+	UtilityPrices map[string]int
 }
 
 // thresholds returns the team equipment thresholds one side's freeze-end
@@ -126,6 +129,7 @@ func ConfigFrom(c models.AnalysisConfig, buy models.BuyRules, tickRate float64) 
 		TradeOppDistance: c.TradeOppDistance,
 		TickRate:         tickRate,
 		BlindFloorMS:     c.BlindFloorMS,
+		UtilityPrices:    buy.UtilityPrices,
 	}
 }
 

@@ -89,7 +89,7 @@ func parseGoldenDemo(t *testing.T, path string) *models.ExtractedMatch {
 		defer zr.Close()
 		r = zr
 	}
-	m, err := extract.Parse(context.Background(), r, extract.ParseOptions{})
+	m, err := extract.Parse(context.Background(), r, extract.ParseOptions{UtilityPrices: models.UtilityPrices(seededPrices)})
 	if err != nil {
 		t.Fatalf("extract.Parse %s: %v", path, err)
 	}

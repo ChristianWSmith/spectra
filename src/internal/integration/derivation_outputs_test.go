@@ -116,7 +116,7 @@ func goldenDerivationOutputs(t *testing.T) map[string]string {
 		defer zr.Close()
 		reader = zr
 	}
-	m, err := extract.Parse(context.Background(), reader, extract.ParseOptions{Voice: &countingVoiceSink{}})
+	m, err := extract.Parse(context.Background(), reader, extract.ParseOptions{UtilityPrices: models.UtilityPrices(seededPrices), Voice: &countingVoiceSink{}})
 	if err != nil {
 		t.Fatalf("extract.Parse: %v", err)
 	}

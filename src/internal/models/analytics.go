@@ -501,3 +501,27 @@ type GrenadeLink struct {
 	ThrowSeq int
 	DetSeq   int
 }
+
+// DeathUtilityItems is the utility item vocabulary of a death_utility row, in
+// column order (the death_inventory `item` spellings). Index i is the i-th
+// kind's count and value in DeathUtility.
+var DeathUtilityItems = [6]string{"Flashbang", "Smoke Grenade", "HE Grenade", "Molotov", "Incendiary Grenade", "Decoy Grenade"}
+
+// DeathUtility is one death_utility row: the utility one victim held at one
+// counted death, per kind (Counts[i] / Values[i] for DeathUtilityItems[i]).
+// A Value is the count × the extracted list price; nil = a held kind the
+// extracted prices do not price (absence, never $0). Total is the sum over
+// the kinds, nil when any Value is nil.
+type DeathUtility struct {
+	Round   int
+	SteamID string
+	Counts  [6]int
+	Values  [6]*int
+	Total   *int
+}
+
+// DeathRef is one counted death: the round and the victim's steam id.
+type DeathRef struct {
+	Round   int
+	SteamID string
+}

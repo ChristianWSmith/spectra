@@ -51,14 +51,6 @@ func TestEquipmentPricesRealInstall(t *testing.T) {
 			t.Errorf("%s price = %d, want %d", name, got, w)
 		}
 	}
-	// The grenade prices are the SAME game numbers models.utilityPrices
-	// carries (the one canonical buy-price table for the death-drop
-	// tiebreak): a fork here would let the two disagree.
-	for _, name := range []string{"HE Grenade", "Flashbang", "Smoke Grenade", "Molotov", "Incendiary Grenade", "Decoy Grenade"} {
-		if got, w := prices[name], models.UtilityPrice(name); got != w {
-			t.Errorf("%s: extracted %d vs models.UtilityPrice %d (one canonical price)", name, got, w)
-		}
-	}
 	// Every loadout-able item must price — a gap would leave the
 	// thresholds underivable for that item.
 	for id := range models.EquipmentKeys {

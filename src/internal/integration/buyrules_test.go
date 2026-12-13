@@ -19,6 +19,14 @@ var seededPrices = map[string]int{
 	"MP9":             1250,
 	"AK-47":           2700,
 	"M4A1":            2900,
+	// The utility grenades' list prices (the same m_nPrice reads): the death
+	// utility valuation and the death-drop tiebreak read them as extracted.
+	"HE Grenade":         300,
+	"Flashbang":          200,
+	"Smoke Grenade":      300,
+	"Molotov":            400,
+	"Incendiary Grenade": 500,
+	"Decoy Grenade":      50,
 }
 
 // defaultBuy is the analysis pass's buy rules in these tests: the four

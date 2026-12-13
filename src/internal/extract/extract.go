@@ -160,10 +160,14 @@ type StateSink interface {
 // <demo>.info companion (demoinfocs.MatchInfoDecryptionKey) and enables
 // decryption of svc_EncryptedData net-messages during the parse.
 type ParseOptions struct {
-	Progress  func(done, total int)
-	Positions PositionSink
-	State     StateSink
-	Voice     VoiceSink
+	// UtilityPrices are the extracted utility list prices (models.UtilityPrices of
+	// equipment_prices), the most-expensive tiebreak of the death-drop rule. Nil or
+	// partial = not extracted: a drop that needs an unpriced price is not inferred.
+	UtilityPrices map[string]int
+	Progress      func(done, total int)
+	Positions     PositionSink
+	State         StateSink
+	Voice         VoiceSink
 	// countedSamples, if non-nil, receives every counted frame's merged samples
 	// (the encounter windows' input; see windowCollector.addTicks). It is a test
 	// seam: the windows characterization replays the stream through it.
@@ -229,6 +233,7 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 	defer func() { _ = p.Close() }()
 
 	a := newAgg()
+	a.utilPrices = opts.UtilityPrices
 	registerHandlers(p, a)
 
 	// sinkErr carries a failing Position/Voice sink's error out of the

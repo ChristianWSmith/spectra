@@ -8,6 +8,7 @@ import (
 
 	"github.com/ChristianWSmith/spectra/internal/encounter"
 	"github.com/ChristianWSmith/spectra/internal/extract"
+	"github.com/ChristianWSmith/spectra/internal/models"
 )
 
 // posRecord is one player's position at one delivered frame, straight from the
@@ -32,7 +33,7 @@ func TestGoldenWindowSpeedMatchesPositionStream(t *testing.T) {
 		return func(tick int, a, b [3]float64) bool { return false }, nil
 	}
 	m, err := extract.Parse(context.Background(), openGoldenDemo(t), extract.ParseOptions{
-		Positions:      sink,
+		UtilityPrices: models.UtilityPrices(seededPrices), Positions: sink,
 		WindowOccluder: noGeometry,
 	})
 	if err != nil {

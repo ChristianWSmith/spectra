@@ -27,7 +27,7 @@ func TestTableListsDeriveTheirOldContents(t *testing.T) {
 		{"analysisTables", classTablesWhere(func(c tableClass) bool { return c.RuleAxis }), []string{
 			"clutches", "kill_credit", "kill_tags", "match_trade_opps", "player_round_stats",
 			"round_classifications", "round_side_classes", "utility_events",
-			"event_zones", "trade_kill_tags", "damage_credit", "round_alive_counts",
+			"event_zones", "trade_kill_tags", "damage_credit", "round_alive_counts", "death_utility",
 		}},
 		{"zoneSetTouchedTables", zoneSetTouchedTables, []string{
 			"event_zones", "zone_sets", "zone_set_zones", "zone_set_overrides",
@@ -37,7 +37,7 @@ func TestTableListsDeriveTheirOldContents(t *testing.T) {
 			"zone_sets", "zone_set_zones", "zone_set_overrides",
 			"zone_set_override_zones", "map_zone_selection",
 		}},
-		{"priceRuleTables", priceRuleTables, []string{"round_classifications", "round_side_classes"}},
+		{"priceRuleTables", priceRuleTables, []string{"round_classifications", "round_side_classes", "death_utility"}},
 		{"ruleFieldTables(trade window)", ruleFieldTables(ruleTradeWindow),
 			[]string{"kill_tags", "match_trade_opps", "player_round_stats", "trade_kill_tags"}},
 		{"ruleFieldTables(trade distance)", ruleFieldTables(ruleTradeDistance),

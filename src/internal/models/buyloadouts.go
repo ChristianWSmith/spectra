@@ -81,9 +81,15 @@ type BuyThresholds struct {
 // whether the current prices covered every loadout item. Ready = false
 // means no threshold could be derived (prices not extracted yet), and the
 // classification pass stores no round classes rather than guessing one.
+//
+// UtilityPrices are the utility grenades' extracted prices (UtilityPrices): the
+// death-utility derivation reads them, so they travel with the rules bundle.
+// They are excluded from the Buy fingerprint (json:"-"); the derivation that
+// reads them declares its own input (analytics InUtilPrices). Absent = not priced.
 type BuyRules struct {
-	Thresholds BuyThresholds
-	Ready      bool
+	Thresholds    BuyThresholds
+	Ready         bool
+	UtilityPrices map[string]int `json:"-"`
 }
 
 // loadoutSides is the deterministic iteration order of a side pair.
@@ -145,9 +151,10 @@ func DeriveBuyValues(l BuyLoadouts, prices map[string]int) (BuyValues, bool) {
 // classification rule compares a side's freeze-end equip against. Ready is
 // false when any loadout item's price is unknown (see DeriveBuyValues).
 func DeriveBuyThresholds(l BuyLoadouts, prices map[string]int) BuyRules {
+	utils := UtilityPrices(prices)
 	v, ok := DeriveBuyValues(l, prices)
 	if !ok {
-		return BuyRules{}
+		return BuyRules{UtilityPrices: utils}
 	}
 	return BuyRules{
 		Thresholds: BuyThresholds{
@@ -155,7 +162,8 @@ func DeriveBuyThresholds(l BuyLoadouts, prices map[string]int) BuyRules {
 			FullT: v.TeamFull.T, FullCT: v.TeamFull.CT,
 			PlayerFullT: v.Full.T, PlayerFullCT: v.Full.CT,
 		},
-		Ready: true,
+		Ready:         true,
+		UtilityPrices: utils,
 	}
 }
 

@@ -60,7 +60,7 @@ func TestGoldenKillAttackerInAirMatchesRawPayload(t *testing.T) {
 		t.Skip(reason)
 	}
 
-	m, err := extract.Parse(context.Background(), openGoldenDemo(t), extract.ParseOptions{})
+	m, err := extract.Parse(context.Background(), openGoldenDemo(t), extract.ParseOptions{UtilityPrices: models.UtilityPrices(seededPrices)})
 	if err != nil {
 		t.Fatalf("extract.Parse: %v", err)
 	}

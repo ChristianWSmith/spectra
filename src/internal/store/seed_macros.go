@@ -439,29 +439,30 @@ func expandProfileMacros(seed string) string {
 
 // profileStyleFoldCTEsText is the CTE text of PROFILE_STYLE_FOLD_CTES (kk, dmgu, dinv), as the
 // profile style and utility metrics wrote it inline.
-const profileStyleFoldCTEsText = `kk AS (SELECT e.match_id AS match_id, e.round AS round, e.tick AS tick, e.attacker AS attacker, e.victim AS victim, sa.side AS a_side FROM events AS e JOIN kill_credit AS kc ON kc.match_id = e.match_id AND kc.seq = e.seq {{SIDE_JOIN:sa:e:attacker}} WHERE e.match_id IN (SELECT match_id FROM union_set) AND kc.counts_as_kill = 1 AND e.victim <> ''''), dmgu AS (SELECT e.match_id AS match_id, e.round AS round, e.attacker AS attacker, e.victim AS victim, e.weapon AS weapon, e.capped_dmg AS capped_dmg, e.tick AS tick FROM events AS e JOIN damage_credit AS dc ON dc.match_id = e.match_id AND dc.seq = e.seq WHERE e.match_id IN (SELECT match_id FROM union_set) AND {{LIVE_EVENT:e:damage}} AND dc.counts = 1), dinv AS (SELECT match_id, round, steam_id, SUM(CASE item WHEN ''Flashbang'' THEN {{CONST:UTIL_PRICE_FLASH}} WHEN ''Smoke Grenade'' THEN {{CONST:UTIL_PRICE_SMOKE}} WHEN ''HE Grenade'' THEN {{CONST:UTIL_PRICE_HE}} WHEN ''Molotov'' THEN {{CONST:UTIL_PRICE_MOLOTOV}} WHEN ''Incendiary Grenade'' THEN {{CONST:UTIL_PRICE_INCENDIARY}} WHEN ''Decoy Grenade'' THEN {{CONST:UTIL_PRICE_DECOY}} END) AS price FROM death_inventory WHERE match_id IN (SELECT match_id FROM union_set) AND kind = ''util'' GROUP BY match_id, round, steam_id)`
+const profileStyleFoldCTEsText = `kk AS (SELECT e.match_id AS match_id, e.round AS round, e.tick AS tick, e.attacker AS attacker, e.victim AS victim, sa.side AS a_side FROM events AS e JOIN kill_credit AS kc ON kc.match_id = e.match_id AND kc.seq = e.seq {{SIDE_JOIN:sa:e:attacker}} WHERE e.match_id IN (SELECT match_id FROM union_set) AND kc.counts_as_kill = 1 AND e.victim <> ''''), dmgu AS (SELECT e.match_id AS match_id, e.round AS round, e.attacker AS attacker, e.victim AS victim, e.weapon AS weapon, e.capped_dmg AS capped_dmg, e.tick AS tick FROM events AS e JOIN damage_credit AS dc ON dc.match_id = e.match_id AND dc.seq = e.seq WHERE e.match_id IN (SELECT match_id FROM union_set) AND {{LIVE_EVENT:e:damage}} AND dc.counts = 1), dinv AS (SELECT match_id, round, steam_id, util_value AS price FROM death_utility WHERE match_id IN (SELECT match_id FROM union_set))`
 
 // unusedUtilFoldMacro expands `{{UNUSED_UTIL_FOLD:KEY}}`: the join of a player's death rows to the
 // value of one grenade kind (KEY) they died holding, unused. The per-death total is the join's util
 // column. It is expanded before the fragments are spliced, since its text holds {{KILLS_CTE}}.
 var unusedUtilFoldMacro = regexp.MustCompile(`\{\{UNUSED_UTIL_FOLD:(\w+)\}\}`)
 
-// unusedUtilItems is the death-inventory item name of each UNUSED_UTIL_FOLD key.
-var unusedUtilItems = map[string]string{
-	"SMOKE":      "Smoke Grenade",
-	"HE":         "HE Grenade",
-	"MOLOTOV":    "Molotov",
-	"INCENDIARY": "Incendiary Grenade",
-	"DECOY":      "Decoy Grenade",
+// unusedUtilColumns is the death_utility value column of each UNUSED_UTIL_FOLD key (the
+// utility item's list value at the death, NULL when that kind is unpriced).
+var unusedUtilColumns = map[string]string{
+	"SMOKE":      "smoke_value",
+	"HE":         "he_value",
+	"MOLOTOV":    "molotov_value",
+	"INCENDIARY": "incendiary_value",
+	"DECOY":      "decoy_value",
 }
 
 // expandUnusedUtilMacros applies the unused-utility macro.
 func expandUnusedUtilMacros(seed string) string {
 	return expandMacro(seed, unusedUtilFoldMacro, func(g []string) string {
-		item, ok := unusedUtilItems[g[1]]
+		col, ok := unusedUtilColumns[g[1]]
 		if !ok {
 			return g[0]
 		}
-		return "LEFT JOIN (WITH {{KILLS_CTE}} SELECT k.match_id, k.victim AS steam_id, COUNT(*) AS deaths, SUM(COALESCE(u.price, 0)) AS util FROM k LEFT JOIN (SELECT match_id, round, steam_id, SUM(CASE WHEN item = ''" + item + "'' THEN {{CONST:UTIL_PRICE_" + g[1] + "}} ELSE 0 END) AS price FROM death_inventory WHERE match_id = :match_id AND kind = ''util'' GROUP BY match_id, round, steam_id) u ON u.match_id = k.match_id AND u.round = k.round AND u.steam_id = k.victim WHERE k.counts_as_death = 1 GROUP BY k.match_id, k.victim) {{PLAYER_FOLD_JOIN}}"
+		return "LEFT JOIN (SELECT match_id, steam_id, COUNT(*) AS deaths, CASE WHEN COUNT(*) = COUNT(" + col + ") THEN SUM(" + col + ") END AS util FROM death_utility WHERE match_id = :match_id GROUP BY match_id, steam_id) {{PLAYER_FOLD_JOIN}}"
 	})
 }
