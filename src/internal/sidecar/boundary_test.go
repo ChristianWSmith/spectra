@@ -42,6 +42,7 @@ var replayBoundary = map[string]string{
 	"internal/library/voice_test.go":                     "checks the voice stream the writer produces",
 	"internal/integration/replay_test.go":                "replay sidecar golden round trip",
 	"internal/integration/asidecar_golden_test.go":       "checks the replay sidecar is unchanged by the analysis capture",
+	"internal/integration/replaydetails_golden_test.go":  "checks the detail payloads details.json carries for Replay",
 	"internal/integration/replayfacts_golden_test.go":    "checks the match facts meta.json carries for Replay",
 	"internal/integration/replayevents_golden_test.go":   "checks the replay event streams the writer produces against the store reads",
 	"internal/integration/replayrows_golden_test.go":     "checks the replay rows the import writes (rows.json) against the store reads",
