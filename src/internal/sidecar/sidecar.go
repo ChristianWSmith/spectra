@@ -148,6 +148,12 @@ type Meta struct {
 	// Voice is the voice presence header (MatchFacts). Nil = a sidecar
 	// written before the header — readers report no voice, never an error.
 	Voice *VoiceHeader `json:"voice,omitempty"`
+
+	// Analysis is the analysis stream's state (analysis.go): "pending" until the
+	// producer publishes analysis.json for the live fingerprint, then "current".
+	// Nil = a sidecar written before the stream existed (readers treat it as
+	// pending: the stream is absent).
+	Analysis *AnalysisState `json:"analysis,omitempty"`
 }
 
 // VoiceHeader is meta.json's voice block: the counts the voice badge and

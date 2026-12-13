@@ -1,0 +1,81 @@
+// The replay's ANALYSIS stream (SIDECAR-PLAN S5), served by GET
+// /api/sidecar/<matchId>/analysis (main.go handleSidecar). The producer writes it
+// after each analysis commit (internal/library/replayanalysis.go); Replay reads
+// it and never the database.
+//
+// The stream is current only when meta.json says so (`analysis.state` is
+// "current"). Any other answer (pending, no block yet, a missing or failed
+// stream) resolves state "pending": Replay then hides every analysis-dependent
+// overlay and says the analysis is pending. Nothing here is a guess: a pending
+// match shows no kill credit and no drops, and no encounter windows.
+//
+// Columnar layout (internal/sidecar/analysis.go):
+//   kills    [seq, countsAsKill, teamKill, countsAsDeath, isLeaverSelfKill,
+//             assistKind, throughSmoke, attackerBlind, assistedFlash]
+//   drops    [seq, sub, id, tick, round, attacker, attackerName, weapon,
+//             postMatch, posX, posY, posZ, cat, mag, reserve]
+//   windows  [steamId, round, startTick, endTick]
+//   floors   the elevation document (null when the map has no floor file)
+//
+// Each document is fetched once per Replay session (memoized per match);
+// forgetAnalysisStream clears it when a Replay opens, so a republished stream is
+// never served from an earlier read.
+
+export const PENDING = 'pending';
+export const CURRENT = 'current';
+
+const memo = new Map(); // matchId → Promise<{state, doc}>
+
+// forgetAnalysisStream drops every memoized analysis read.
+export function forgetAnalysisStream() {
+  memo.clear();
+}
+
+// sidecarDoc reads one replay sidecar document (GET /api/sidecar/<id>/<name>),
+// or null when it is absent or fails.
+async function sidecarDoc(matchId, name) {
+  try {
+    const res = await fetch(`/api/sidecar/${matchId}/${name}`);
+    if (!res.ok) return null;
+    const doc = await res.json();
+    return doc && typeof doc === 'object' ? doc : null;
+  } catch {
+    return null;
+  }
+}
+
+async function readAnalysis(matchId) {
+  const meta = await sidecarDoc(matchId, 'meta');
+  const state = meta && meta.analysis ? meta.analysis.state : '';
+  if (state !== CURRENT) return { state: PENDING, doc: null };
+  const doc = await sidecarDoc(matchId, 'analysis');
+  if (!doc) return { state: PENDING, doc: null };
+  return { state: CURRENT, doc };
+}
+
+// loadAnalysisStream resolves { state: 'current' | 'pending', doc } for a match.
+// doc is the parsed analysis.json only when state is current.
+export function loadAnalysisStream(matchId) {
+  if (!memo.has(matchId)) memo.set(matchId, readAnalysis(matchId));
+  return memo.get(matchId);
+}
+
+// windowRows expands the merged encounter windows into the objects the
+// encounter-visibility flag reads (lib/replay/encounterwindows.js). Pending
+// answers no windows.
+export function windowRows(stream) {
+  if (!stream || stream.state !== CURRENT) return [];
+  const rows = Array.isArray(stream.doc.windows) ? stream.doc.windows : [];
+  return rows.map((w) => ({
+    steam_id: w[0],
+    round: w[1],
+    start_tick: w[2],
+    end_tick: w[3],
+  }));
+}
+
+// floorDocument is the map's elevation document, or null (pending, or no floors).
+export function floorDocument(stream) {
+  if (!stream || stream.state !== CURRENT) return null;
+  return stream.doc.floors || null;
+}

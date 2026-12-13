@@ -19,7 +19,6 @@
   import {
     getEvent,
     getEventKeys,
-    getEnemyVisibility,
     getVoicePresence,
     getVoiceIndex,
     getPref,
@@ -31,6 +30,7 @@
   import { startProbeReport } from '../replay/probereport.js';
   import { soundBank } from '../replay/soundbank.js';
   import { rangesForPlayer } from '../replay/encounterwindows.js';
+  import { loadAnalysisStream, windowRows, forgetAnalysisStream, CURRENT } from '../replay/analysisstream.js';
   import { loadSoundStream, soundPresenceOf, forgetEventStreams, missingEventStreams } from '../replay/eventstream.js';
   import { radarShowsSlot } from '../replay/teamhide.js';
   import { contentNoticeText } from '../content.js';
@@ -192,7 +192,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
   //                    the renderer instead of re-deriving pack fields
   let data = $state(null); // parsed position store
   let rounds = $state([]);
-  // Match-wide enemy-visibility ranges (getEnemyVisibility, all rounds): the
+  // Match-wide enemy-visibility ranges (the analysis stream's windows, all rounds): the
   // hidden-team radar gate reads them per player (see radarPresence).
   let enemyVis = $state([]);
   let loading = $state(true);
@@ -201,6 +201,9 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // The replay event documents (chat, sounds, generic) are absent for this match:
   // the view says so instead of showing empty chat, sound and buy-time data.
   let eventDataMissing = $state(false);
+  // The analysis stream is not current (SIDECAR-PLAN S5): kill credit, drops and
+  // encounter windows are not shown, and the note says so.
+  let analysisPending = $state(false);
 
   // The landmark rail's visibility chain is the SAME as the stage's
   // ({#if loadError} → loading → noSidecar → data), so the collapsed
@@ -2357,7 +2360,9 @@ import { copyText as copyClipboard } from '../clipboard.js';
     // One fetch per event document per Replay open: drop the memo from any earlier
     // open, so a reprocessed match is never served from its previous parse.
     forgetEventStreams();
+    forgetAnalysisStream();
     eventDataMissing = false;
+    analysisPending = false;
     // VOICE PRIME (first-load audio): the voice AudioContext is born
     // HERE — synchronously at load() entry, before any await — so its
     // first resume attempt runs inside the opening click's user
@@ -2529,12 +2534,17 @@ import { copyText as copyClipboard } from '../clipboard.js';
       // Enemy-visibility ranges (match-wide, cached by the loader): the
       // hidden-team radar gate. Fail-soft: no ranges = a hidden team's players
       // stay hidden, a shown team is unaffected.
-      reads.add('enemyVis', () => getEnemyVisibility(id).catch(() => []), {
-        apply: (rs) => {
-          enemyVis = Array.isArray(rs) ? rs : [];
-          pushRadarPresence();
+      reads.add(
+        'enemyVis',
+        () => loadAnalysisStream(id).catch(() => ({ state: 'pending', doc: null })),
+        {
+          apply: (stream) => {
+            enemyVis = windowRows(stream);
+            analysisPending = !stream || stream.state !== CURRENT;
+            pushRadarPresence();
+          },
         },
-      });
+      );
 
       // Voice: presence gates the controls; the index (players + lanes + the
       // sparse-window map) is a dependent read, so it starts only once the
@@ -3960,6 +3970,9 @@ import { copyText as copyClipboard } from '../clipboard.js';
         <!-- Icon extraction failed after one attempt (handoff C): cards
              already fell back to text labels; this says why, once. -->
         <p class="note-amber" role="status">{iconNote}</p>
+      {/if}
+      {#if analysisPending && !noSidecar}
+        <p class="note-amber" role="status">{S.replay.analysisPending}</p>
       {/if}
       {#if eventDataMissing && !noSidecar}
         <p class="note-amber" role="status">

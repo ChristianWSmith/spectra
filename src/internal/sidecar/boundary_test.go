@@ -31,18 +31,23 @@ var replayBoundary = map[string]string{
 	"internal/library/library.go": "writes the replay sidecar at import",
 	// The replay row builder the import runs: reads the store, shapes rows.json.
 	"internal/library/replayrows.go": "builds the replay rows (rows.json) the import writes",
+	// The producer of the replay analysis stream and the meta analysis block
+	// (SIDECAR-PLAN S5): writing them after each analysis commit is allowed.
+	"internal/library/replayanalysis.go": "writes the replay analysis stream (analysis.json) and its meta state after each analysis commit",
 	// Tests of the Replay-serving and writer code above.
-	"perf_dev_test.go":                                 "voice reader test (Replay)",
-	"voicepcm_test.go":                                 "voice reader test (Replay)",
-	"voiceservice_test.go":                             "voice service test (Replay)",
-	"internal/library/library_test.go":                 "checks the replay sidecar the writer produces",
-	"internal/library/voice_test.go":                   "checks the voice stream the writer produces",
-	"internal/integration/replay_test.go":              "replay sidecar golden round trip",
-	"internal/integration/asidecar_golden_test.go":     "checks the replay sidecar is unchanged by the analysis capture",
-	"internal/integration/replayfacts_golden_test.go":  "checks the match facts meta.json carries for Replay",
-	"internal/integration/replayevents_golden_test.go": "checks the replay event streams the writer produces against the store reads",
-	"internal/integration/replayrows_golden_test.go":   "checks the replay rows the import writes (rows.json) against the store reads",
-	"sidecar_route_test.go":                            "serves the Replay sidecar routes with an empty store",
+	"perf_dev_test.go":                                   "voice reader test (Replay)",
+	"voicepcm_test.go":                                   "voice reader test (Replay)",
+	"voiceservice_test.go":                               "voice service test (Replay)",
+	"internal/library/library_test.go":                   "checks the replay sidecar the writer produces",
+	"internal/library/voice_test.go":                     "checks the voice stream the writer produces",
+	"internal/integration/replay_test.go":                "replay sidecar golden round trip",
+	"internal/integration/asidecar_golden_test.go":       "checks the replay sidecar is unchanged by the analysis capture",
+	"internal/integration/replayfacts_golden_test.go":    "checks the match facts meta.json carries for Replay",
+	"internal/integration/replayevents_golden_test.go":   "checks the replay event streams the writer produces against the store reads",
+	"internal/integration/replayrows_golden_test.go":     "checks the replay rows the import writes (rows.json) against the store reads",
+	"sidecar_route_test.go":                              "serves the Replay sidecar routes with an empty store",
+	"internal/library/replayanalysis_test.go":            "checks the analysis stream the producer writes (analysis.json and its meta state)",
+	"internal/integration/replayanalysis_golden_test.go": "checks the analysis stream the producer writes against the store reads",
 }
 
 // TestReplaySidecarImportersAreReplayOnly walks every Go file in the module and
@@ -112,14 +117,12 @@ const storePath = "github.com/ChristianWSmith/spectra/internal/store"
 // replayServingFiles are the Replay-serving Go files, relative to the module
 // root (src/), that must not read the store: Replay reads nothing but the
 // replay sidecar (SIDECAR.md).
-var replayServingFiles = []string{"replayservice.go", "voiceservice.go"}
+var replayServingFiles = []string{"voiceservice.go"}
 
 // replayStoreRatchet names the Replay-serving files that still import the
 // store, with the wave that removes the import. An entry the file no longer
 // needs is stale and fails.
-var replayStoreRatchet = map[string]string{
-	"replayservice.go": "S5: EnemyVisibility reads encounter windows from SQLite; S5 moves them to a replay-owned analysis stream",
-}
+var replayStoreRatchet = map[string]string{}
 
 // sidecarRouteFunc is the Replay sidecar HTTP route in main.go. Its closure
 // within main.go must not reference the store package.
