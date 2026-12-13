@@ -57,8 +57,8 @@ const (
 	// speed. 0.34 is CS_PLAYER_SPEED_DUCK_MODIFIER. The 0.95 remap top is not a threshold.
 	CounterStrafeFraction = 0.34
 
-	// Utility metrics (the flash-pair fold in damage_sql.go applies the floor and cap;
-	// schema.sql's flash rows carry both values). Times are whole milliseconds.
+	// Utility metrics (FlashBlinds stores the floor flag and the capped blind time per
+	// blind row; the floor is user-settable, the cap is a game fact). Whole milliseconds.
 	UtilBlindFloorMS = 300
 	UtilBlindCapMS   = 4870
 	// UtilDefaultTickRate is the tick rate assumed when a match has none recorded, and the
@@ -122,14 +122,14 @@ var All = []Entry{
 	},
 	{
 		Name: "UTIL_BLIND_FLOOR_MS", Value: UtilBlindFloorMS, Unit: "ms",
-		Source:    Source{Kind: KindOwner, Ref: "0.3 s blind floor (schema.sql flash rows)"},
-		Consumers: Consumers{SQL: true}, Axis: AxisMetricConst,
-		Doc: "a flash blind shorter than this is not counted as blinded (0.3 s floor)",
+		Source:    Source{Kind: KindOwner, Ref: "0.3 s blind floor (owner-settable default, analysis_settings)"},
+		Consumers: Consumers{Go: true, JS: true}, Axis: AxisAnalysisRule,
+		Doc: "default of the user-settable blind floor: a flash blind shorter than this is not counted as blinded (0.3 s)",
 	},
 	{
 		Name: "UTIL_BLIND_CAP_MS", Value: UtilBlindCapMS, Unit: "ms",
-		Source:    Source{Kind: KindOwner, Ref: "4.87 s blind cap (schema.sql flash rows)"},
-		Consumers: Consumers{SQL: true}, Axis: AxisMetricConst,
+		Source:    Source{Kind: KindOwner, Ref: "4.87 s blind cap (game maximum)"},
+		Consumers: Consumers{Go: true, JS: true}, Axis: AxisCodeAnalysis,
 		Doc: "per enemy, teammate or self, per flash: summed blind time capped at this (4.87 s)",
 	},
 	{

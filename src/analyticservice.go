@@ -24,6 +24,7 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/sidecar"
 	"github.com/ChristianWSmith/spectra/internal/store"
+	"github.com/ChristianWSmith/spectra/internal/thresholds"
 )
 
 // AnalyticsService is the M3 control plane: analysis config/rules, the
@@ -319,6 +320,7 @@ func throttledHeatmapProgress(window time.Duration, emit func(HeatmapProgressEve
 type AnalysisConfigView struct {
 	TradeWindowS     float64            `json:"tradeWindowS"`
 	TradeOppDistance int                `json:"tradeOppDistance"`
+	BlindFloorMS     float64            `json:"blindFloorMS"`
 	Loadouts         models.BuyLoadouts `json:"loadouts"`
 	Values           *models.BuyValues  `json:"values"`
 	PricesAvailable  bool               `json:"pricesAvailable"`
@@ -337,6 +339,7 @@ type AnalysisConfigView struct {
 type AnalysisConfigInput struct {
 	TradeWindowS     *float64            `json:"tradeWindowS"`
 	TradeOppDistance *int                `json:"tradeOppDistance"`
+	BlindFloorMS     *float64            `json:"blindFloorMS"`
 	Loadouts         *models.BuyLoadouts `json:"loadouts"`
 }
 
@@ -362,6 +365,7 @@ func (s *AnalyticsService) analysisView() (AnalysisConfigView, error) {
 	view := AnalysisConfigView{
 		TradeWindowS:     in.Config.TradeWindowS,
 		TradeOppDistance: in.Config.TradeOppDistance,
+		BlindFloorMS:     in.Config.BlindFloorMS,
 		Loadouts:         in.Loadouts,
 		PricesAvailable:  len(prices) > 0,
 	}
@@ -403,6 +407,7 @@ func (s *AnalyticsService) SetAnalysisConfig(in AnalysisConfigInput) (AnalysisCo
 	next := models.AnalysisConfig{
 		TradeWindowS:     cur.TradeWindowS,
 		TradeOppDistance: cur.TradeOppDistance,
+		BlindFloorMS:     cur.BlindFloorMS,
 	}
 	if in.TradeWindowS != nil {
 		next.TradeWindowS = *in.TradeWindowS
@@ -410,15 +415,23 @@ func (s *AnalyticsService) SetAnalysisConfig(in AnalysisConfigInput) (AnalysisCo
 	if in.TradeOppDistance != nil {
 		next.TradeOppDistance = *in.TradeOppDistance
 	}
+	if in.BlindFloorMS != nil {
+		next.BlindFloorMS = *in.BlindFloorMS
+	}
 	loadouts := cur.Loadouts
 	if in.Loadouts != nil {
 		loadouts = *in.Loadouts
 	}
-	if next.TradeWindowS <= 0 {
-		return AnalysisConfigView{}, errors.New("trade window must be at least 1 second")
+	// The same bounds the Analysis Primitives inputs carry (min/max on the trade
+	// window, min 0 on the distance); the UI is a convenience, this is the gate.
+	if !(next.TradeWindowS >= models.MinTradeWindowS && next.TradeWindowS <= models.MaxTradeWindowS) {
+		return AnalysisConfigView{}, fmt.Errorf("trade window must be between %g and %g seconds", models.MinTradeWindowS, models.MaxTradeWindowS)
 	}
 	if next.TradeOppDistance < 0 {
 		return AnalysisConfigView{}, errors.New("trade-opportunity distance can't be negative")
+	}
+	if !(next.BlindFloorMS >= 0 && next.BlindFloorMS <= thresholds.UtilBlindCapMS) {
+		return AnalysisConfigView{}, fmt.Errorf("blind floor must be between 0 and %d ms (the game's blind cap)", thresholds.UtilBlindCapMS)
 	}
 	prices, err := s.st.EquipmentPrices()
 	if err != nil {
@@ -431,6 +444,7 @@ func (s *AnalyticsService) SetAnalysisConfig(in AnalysisConfigInput) (AnalysisCo
 	// published, Changed false.
 	if next.TradeWindowS == cur.TradeWindowS &&
 		next.TradeOppDistance == cur.TradeOppDistance &&
+		next.BlindFloorMS == cur.BlindFloorMS &&
 		store.SameLoadouts(loadouts, cur.Loadouts) {
 		return cur, nil
 	}

@@ -29,6 +29,10 @@ export const analysisrules = {
   tradeOppTitle:
     'A death is a missed trade opportunity only if a living teammate of the victim was within this distance of the killer at the death tick. Measured at import; saving recomputes analyzed matches.',
   tradeOppLabel: 'Trade-opportunity distance (units)',
+  rangeError:
+    'Enter valid values before saving: trade window 1–30 seconds, trade-opportunity distance 0 or more, blind floor 0 to 4870 ms.',
+  blindFloorLabel: 'Flash blind floor (ms)',
+  blindFloorHint: 'A flash blind shorter than this does not count as blinded (default 300; the game cap of 4870 ms is fixed).',
   tradeOppHint:
     '“Missed trades” counts a death nobody answered only when a living teammate of the victim was within this distance of the killer (default 1000).',
 

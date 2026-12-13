@@ -314,6 +314,8 @@ const HINT_KEYS = {
   'settings.volFootstepsHint': 'hint under the footsteps-volume slider (default state)',
   'settings.soundEffectsNote': 'footnote under sound effects (provenance + playback)',
   'analysisrules.tradeOppHint': 'hint beside the trade-opportunity distance field (what counts)',
+  'analysisrules.rangeError': 'error shown when a rule value is outside its accepted range (blocks Save)',
+  'analysisrules.blindFloorHint': 'hint beside the flash blind floor field (what counts, default, fixed cap)',
   'analysisrules.loadoutCardsHint': 'footnote under the four loadout threshold cards (one player vs the team of five)',
   'analysisrules.loadoutEditorIntro': 'in-place note under the loadout editor title (what the definition covers)',
 };

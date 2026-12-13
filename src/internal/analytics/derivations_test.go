@@ -67,6 +67,7 @@ var configInputs = map[string]string{
 	"TradeOppDistance": InTradeDistance,
 	"Buy":              InBuy,
 	"TickRate":         InTickRate,
+	"BlindFloorMS":     InBlindFloor,
 }
 
 // TestConfigFieldsAreMapped fails when Config grows a field the registry does
@@ -472,7 +473,7 @@ func TestFingerprintUpstreamPropagates(t *testing.T) {
 		}
 	}
 	slices.Sort(got)
-	if want := []string{"AliveCounts", "Clutches", "DamageCredit", "KillCredit", "PlayerRounds"}; !reflect.DeepEqual(got, want) {
+	if want := []string{"AliveCounts", "Clutches", "DamageCredit", "FlashBlinds", "KillCredit", "PlayerRounds"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("a KillCredit Version bump moved %v, want %v", got, want)
 	}
 }

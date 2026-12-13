@@ -119,9 +119,10 @@ var tableClasses = map[string]tableClass{
 	"map_zone_selection":      {Kind: kindUser, Readable: true, ZoneTouched: true, ZoneDefinition: true},
 
 	// Denied: the rule values a metric's own freshness is gated on.
-	"analysis_config":  {Kind: kindRules, Reason: "a metric must not read the rule values its own freshness is gated on"},
-	"buy_loadouts":     {Kind: kindRules, Reason: "a metric must not read the rule values its own freshness is gated on"},
-	"equipment_prices": {Kind: kindRules, Reason: "a metric must not read the rule values its own freshness is gated on"},
+	"analysis_config":   {Kind: kindRules, Reason: "a metric must not read the rule values its own freshness is gated on"},
+	"buy_loadouts":      {Kind: kindRules, Reason: "a metric must not read the rule values its own freshness is gated on"},
+	"equipment_prices":  {Kind: kindRules, Reason: "a metric must not read the rule values its own freshness is gated on"},
+	"analysis_settings": {Kind: kindRules, Reason: "a metric must not read the rule values its own freshness is gated on"},
 
 	// Denied: metric bookkeeping. metric_values is reached only through
 	// metric('…'), which the compiler joins under its own alias.

@@ -26,7 +26,7 @@
   import { onMount, onDestroy } from 'svelte';
   import * as S from '../strings/index.js';
   import { buildHash } from '../router.js';
-  import { TRADE_WINDOW_S, TRADE_OPP_DISTANCE } from '../thresholds.generated.js';
+  import { TRADE_WINDOW_S, TRADE_OPP_DISTANCE, UTIL_BLIND_FLOOR_MS, UTIL_BLIND_CAP_MS } from '../thresholds.generated.js';
   import HelpButton from '../components/HelpButton.svelte';
   import LoadBox from '../components/LoadBox.svelte';
   import LoadoutEditor from '../components/LoadoutEditor.svelte';
@@ -95,6 +95,7 @@
   let cfg = $state({
     tradeWindowS: TRADE_WINDOW_S,
     tradeOppDistance: TRADE_OPP_DISTANCE,
+    blindFloorMS: UTIL_BLIND_FLOOR_MS,
     loadouts: null, // {force:{t,ct}, full:{t,ct}} — Item = {id, qty}
     values: null, // derived: {force:{t,ct}, full:{t,ct}, teamForce, teamFull}
     pricesAvailable: false,
@@ -112,12 +113,23 @@
   // (below) and Save rules is the one commit, so they are never pending
   // in cfg. Bump semantics stay server-side (SetAnalysisConfig no-ops an
   // identical save); this only reports them.
-  const CFG_FIELDS = ['tradeWindowS', 'tradeOppDistance'];
+  const CFG_FIELDS = ['tradeWindowS', 'tradeOppDistance', 'blindFloorMS'];
   let cfgPristine = $state(null);
   // A trade value is a number or nothing: a blank or non-numeric field is NaN, is never sent as 0,
   // and blocks Save. A typed 0 is a real 0 (the server judges it).
   const tradeNum = (x) => (x == null || String(x).trim() === '' ? NaN : Number(x));
-  const tradeValid = $derived(CFG_FIELDS.every((f) => Number.isFinite(tradeNum(cfg[f]))));
+  // The bounds are the server's (models.MinTradeWindowS..MaxTradeWindowS, distance >= 0,
+  // the blind floor 0..the game's blind cap); SetAnalysisConfig enforces the same.
+  const CFG_RANGE = {
+    tradeWindowS: [1, 30],
+    tradeOppDistance: [0, Infinity],
+    blindFloorMS: [0, UTIL_BLIND_CAP_MS],
+  };
+  const inRange = (f) => {
+    const x = tradeNum(cfg[f]);
+    return Number.isFinite(x) && x >= CFG_RANGE[f][0] && x <= CFG_RANGE[f][1];
+  };
+  const tradeValid = $derived(CFG_FIELDS.every(inRange));
   const tradeDirty = $derived.by(() => {
     if (!cfgPristine) return false;
     return CFG_FIELDS.some((f) => tradeNum(cfg[f]) !== cfgPristine[f]);
@@ -347,6 +359,7 @@
       const saved = await setAnalysisConfig({
         tradeWindowS: tradeNum(cfg.tradeWindowS),
         tradeOppDistance: tradeNum(cfg.tradeOppDistance),
+        blindFloorMS: tradeNum(cfg.blindFloorMS),
         loadouts: loadoutsNow || undefined,
       });
       if (saved) cfg = { ...cfg, ...saved };
@@ -438,7 +451,7 @@
     <section class="panel">
       <h2>{S.analysisrules.analysisRulesHeading}</h2>
       {#if !tradeValid}
-        <p class="error" role="alert">Enter both trade values as numbers before saving.</p>
+        <p class="error" role="alert">{S.analysisrules.rangeError}</p>
       {/if}
       {#if cfgError}
         <p class="error" role="alert">{cfgError}</p>
@@ -473,6 +486,19 @@
           />
           <span class="muted ap-hint"
             >{S.analysisrules.tradeOppHint}</span>
+        </div>
+        <div class="field-col">
+          <label class="field-label" for="ap-blind-floor">{S.analysisrules.blindFloorLabel}</label>
+          <input
+            class="input"
+            id="ap-blind-floor"
+            type="number"
+            min="0"
+            max={UTIL_BLIND_CAP_MS}
+            step="10"
+            bind:value={cfg.blindFloorMS}
+          />
+          <span class="muted ap-hint">{S.analysisrules.blindFloorHint}</span>
         </div>
       </div>
       <!-- The four side-specific buy thresholds (T/CT × force/full): each

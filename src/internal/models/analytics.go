@@ -22,6 +22,13 @@ const (
 	DefaultTradeOppDistance = thresholds.TradeOppDistance
 )
 
+// The accepted trade-window range in seconds (inclusive). The Analysis Primitives
+// input carries the same bounds; SetAnalysisConfig enforces them.
+const (
+	MinTradeWindowS = 1.0
+	MaxTradeWindowS = 30.0
+)
+
 // AnalysisConfig is the single-row analysis_config: the
 // heuristic thresholds. Every threshold here is an analysis-rule INPUT
 // whose OUTPUTS are stored at analyze time — trade window →
@@ -42,6 +49,10 @@ const (
 // policy: no ensure-column/ALTER path).
 type AnalysisConfig struct {
 	TradeWindowS float64 `json:"tradeWindowS"`
+	// BlindFloorMS is the user-settable flash blind floor (milliseconds): a blind
+	// shorter than this is not counted as blinded. Stored in analysis_settings
+	// (blind_floor_ms); the cap is the game maximum and is not settable.
+	BlindFloorMS float64 `json:"blindFloorMS"`
 	// TradeOppDistance is the trade-opportunity radius in world units
 	// (default 1000, inclusive): a living teammate of the victim within
 	// this distance of the victim's death position at the death tick is a
@@ -283,6 +294,17 @@ type FlashBlind struct {
 	FlashTick    int
 	FlashEndTick int
 	DurMs        *int
+	// The blind rule FlashBlinds stores (analytics.FlashBlindRows): Counts is the
+	// blind floor flag, CappedMS the capped (flash, victim) blind time, and the kill
+	// that followed the blind inside the window (KillSeq nil when none).
+	Counts              bool
+	CappedMS            int
+	KilledWhileBlind    bool
+	KillSeq             *int
+	AssistSeq           *int
+	Killer              string
+	KillerIsThrower     bool
+	KillerOnThrowerSide bool
 }
 
 // EffectiveTick is the row's throw-based tick — THE display/ordering

@@ -717,6 +717,30 @@ copies all derive from that registry. To add or change a threshold:
 - A value change reaches an existing database's metric SQL only through a wipe:
   `fillRunExprs` fills `run_expr` only where it is empty.
 
+### Adding a user-settable analysis value (analysis_settings)
+
+A value the owner sets in the Analysis Primitives rules panel (the flash blind floor
+today; aim engagement window, TTK grace, burst gap/minimum and aim cone in later waves)
+is a row of `analysis_settings(key, value)`, not an `analysis_config` column: a new
+column would not reach an existing database (no ALTER path), a new table does (the
+buy_loadouts precedent). The mechanism, end to end:
+
+- Its default is a `thresholds.All` entry (`Axis: AxisAnalysisRule`, `Consumers.Go` and
+  `Consumers.JS` for the UI). Add the key const and a row in `analysisSettingDefaults`
+  (`store/analytics.go`), and a field on `models.AnalysisConfig` filled by `settingsOf` /
+  `applySettings` there. `GetConfig` seeds missing rows (ON CONFLICT DO NOTHING).
+- It is a DECLARED derivation Input: an `In*` const and an `inputValue` case in
+  `analytics/derivations.go`, listed in the Inputs of every derivation whose rows read it,
+  and mapped in `configInputs` (`derivations_test.go`). A save then re-fingerprints only
+  those derivations (`SetConfig` publishes the fingerprints in the same transaction).
+- Validation lives at the persistence boundary: `AnalyticsService.SetAnalysisConfig`
+  rejects values outside the same bounds the UI input carries (the UI check is a
+  convenience, the service is the gate). The UI field is a `CFG_FIELDS` entry in
+  `views/AnalysisPrimitives.svelte` with a `CFG_RANGE` bound and a `saveCfg` payload key.
+- Metrics never read the setting: a rule outcome is stored by the derivation at analyze
+  time (for the blind floor: `utility_flash_blinds.counts`), and the metric aggregates it.
+- A value that is a game fact (the 4.87 s blind cap) is a plain threshold, not a setting.
+
 ### New builtins share from the start (owner, 2026-12-08)
 
 - **Metrics:** write a new builtin metric with the existing macros wherever one

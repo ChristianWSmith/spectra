@@ -51,6 +51,9 @@ const (
 	// InZoneSet is the effective zone set's fingerprint (store.ZoneSetZonesHash):
 	// the zone links resolve against it.
 	InZoneSet = "zone_set"
+	// InBlindFloor is Config.BlindFloorMS: the user-settable flash blind floor (ms,
+	// analysis_settings blind_floor_ms). A change re-fingerprints FlashBlinds only.
+	InBlindFloor = "blind_floor"
 )
 
 // Derivation is one registry entry.
@@ -117,8 +120,13 @@ var Derivations = []Derivation{
 		Inputs:     []string{InTickRate},
 		Thresholds: []string{"UTIL_BURN_WINDOW_S", "UTIL_HE_WINDOW_S", "UTIL_PAIR_WINDOW_S", "UTIL_DEFAULT_TICK_RATE"},
 		Upstream:   []string{"FlashPairs", "GrenadeLinks"}, Entry: []string{"Utility"}},
-	{Name: "FlashBlinds", Version: 1, Tables: []string{"utility_flash_blinds"},
-		Upstream: []string{"FlashPairs", "Utility"}, Entry: []string{"FlashBlindRows"}},
+	// FlashBlinds stores the blind rule (the floor flag, the capped blind time, the
+	// kill that followed the blind): the floor is a declared Input, the cap a declared
+	// threshold, the kill credit an upstream.
+	{Name: "FlashBlinds", Version: 2, Tables: []string{"utility_flash_blinds"},
+		Inputs:     []string{InBlindFloor},
+		Thresholds: []string{"UTIL_BLIND_CAP_MS"},
+		Upstream:   []string{"FlashPairs", "Utility", "KillCredit"}, Entry: []string{"FlashBlindRows"}},
 	{Name: "GrenadeLinks", Version: 1, Tables: []string{"grenade_links"},
 		Inputs: []string{InTickRate}, Thresholds: []string{"UTIL_PAIR_WINDOW_S", "UTIL_DEFAULT_TICK_RATE"},
 		Entry: []string{"GrenadeLinks", "grenadeLinkTicks"}},
@@ -176,6 +184,8 @@ func inputValue(name string, cfg Config, zoneHash string) (string, error) {
 		return strconv.FormatFloat(cfg.tr(), 'g', -1, 64), nil
 	case InZoneSet:
 		return zoneHash, nil
+	case InBlindFloor:
+		return strconv.FormatFloat(cfg.BlindFloorMS, 'g', -1, 64), nil
 	}
 	return "", fmt.Errorf("derivation input %q has no encoding", name)
 }

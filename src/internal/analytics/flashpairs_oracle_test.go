@@ -153,7 +153,7 @@ func TestFlashBlindRowsMapsToUtilitySeq(t *testing.T) {
 		{DetSeq: 12, Kind: "flash"},
 	}
 	pairs := []models.FlashBlind{{FlashSeq: 7, BlindSeq: 3}, {FlashSeq: 12, BlindSeq: 4}, {FlashSeq: 99, BlindSeq: 5}}
-	got := FlashBlindRows(pairs, utils)
+	got := FlashBlindRows(pairs, utils, nil, nil, Config{BlindFloorMS: 300})
 	want := []models.FlashBlind{{FlashSeq: 1, BlindSeq: 3}, {FlashSeq: 2, BlindSeq: 4}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("FlashBlindRows = %+v, want %+v (events seq 7 -> utility seq 1, 12 -> 2; orphan dropped)", got, want)

@@ -7,6 +7,7 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/analytics"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
+	"github.com/ChristianWSmith/spectra/internal/thresholds"
 )
 
 // storeFlashBlinds writes a fixture match's utility_flash_blinds rows the way analyze
@@ -51,6 +52,10 @@ func storeFlashBlinds(t *testing.T, st *store.Store, path string, matchID int64,
 	}
 	_ = rows.Close()
 	pairs := analytics.PairFlashes(dets, blinds, details, analytics.Config{TickRate: tickRate})
+	pairs, err = analytics.ApplyBlindRuleForMatch(st, matchID, pairs, analytics.Config{TickRate: tickRate, BlindFloorMS: thresholds.UtilBlindFloorMS})
+	if err != nil {
+		t.Fatalf("blind rule: %v", err)
+	}
 	if err := st.ReplaceFlashBlinds(matchID, pairs); err != nil {
 		t.Fatalf("ReplaceFlashBlinds: %v", err)
 	}

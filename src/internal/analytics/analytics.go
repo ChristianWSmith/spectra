@@ -77,6 +77,8 @@ type Config struct {
 	Buy              models.BuyRules
 	TradeOppDistance int
 	TickRate         float64
+	// BlindFloorMS is the flash blind floor (ms) the FlashBlinds rule stores (InBlindFloor).
+	BlindFloorMS float64
 }
 
 // thresholds returns the team equipment thresholds one side's freeze-end
@@ -123,6 +125,7 @@ func ConfigFrom(c models.AnalysisConfig, buy models.BuyRules, tickRate float64) 
 		Buy:              buy,
 		TradeOppDistance: c.TradeOppDistance,
 		TickRate:         tickRate,
+		BlindFloorMS:     c.BlindFloorMS,
 	}
 }
 
