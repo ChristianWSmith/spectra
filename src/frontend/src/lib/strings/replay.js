@@ -19,6 +19,10 @@ export const replay = {
   noReplayData: 'No replay data for this match',
   noSidecarNote:
     'This match was imported without position data — run Re-parse on it in\n          the Library, then come back.',
+  eventDataUnavailable:
+    'Chat, sounds and buy-time data are unavailable for this match.',
+  eventDataUnavailableNote:
+    'This match was imported before its replay event data was stored — run Re-parse on it in the Library, then come back.',
   goToLibrary: 'Go to Library',
   frameMismatchLead: 'frame count mismatch: stream has',
   frameMismatchMid: ', meta says',

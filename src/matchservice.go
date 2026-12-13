@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"sort"
 
 	"github.com/ChristianWSmith/spectra/internal/library"
 	"github.com/ChristianWSmith/spectra/internal/models"
@@ -98,60 +97,12 @@ func (s *MatchService) GetEventDetails(ids []int64) ([]models.EventDetail, error
 	return s.st.GetEventDetails(ids)
 }
 
-// BlindDuration is one blind event's flash length for the replay's
-// flash-white overlay: Seq is the events.seq key the frontend joins the
-// blind row on, Ms the flashDurationMs the extractor recorded on
-// detail_json (models.EventRow stays payload-free — the narrow payload
-// side channel store.GetBlindFlashDurations reads).
-type BlindDuration struct {
-	Seq int `json:"seq"`
-	Ms  int `json:"ms"`
-}
-
-// GetBlindDurations returns every blind event's flash duration for a
-// match in events.seq order (thin delegate over
-// store.GetBlindFlashDurations; a blind with no recorded duration is left out).
-// A match with no blind rows — or an
-// unknown match — returns an empty slice, never an error (unlike the
-// header reads): the overlay is optional by contract.
-func (s *MatchService) GetBlindDurations(matchID int64) ([]BlindDuration, error) {
-	bySeq, err := s.st.GetBlindFlashDurations(matchID)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]BlindDuration, 0, len(bySeq))
-	for seq, ms := range bySeq {
-		if ms == nil {
-			// No recorded duration: the overlay has nothing to draw, so the row is dropped
-			// here rather than sent as a 0 length.
-			continue
-		}
-		out = append(out, BlindDuration{Seq: seq, Ms: *ms})
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Seq < out[j].Seq })
-	return out, nil
-}
-
-// GetChat returns a match's chat lines; round < 0 selects all rounds,
-// player "" all senders (the landmark feed passes the active scope).
-func (s *MatchService) GetChat(matchID int64, round int, player string) ([]models.ChatRow, error) {
-	return s.st.GetChat(matchID, round, player)
-}
-
 // GetSoundEvents returns a match's player sounds (footsteps/lands/jumps/
 // fall damage — sound_events) in an INCLUSIVE tick window; either bound
 // <= 0 is open, so (0, 0) reads the whole match (thin delegate over
 // store.GetSoundEvents — its doc owns the exact semantics).
 func (s *MatchService) GetSoundEvents(matchID int64, fromTick, toTick int) ([]models.SoundEvent, error) {
 	return s.st.GetSoundEvents(matchID, fromTick, toTick)
-}
-
-// GetSoundEventPresence returns the match's sound-event counts by kind —
-// the "does this match have footstep data" signal (Total 0 = none). A
-// match with no rows or an unknown id yields the zero presence, never an
-// error (optional-read contract, same as the blind/drop payload reads).
-func (s *MatchService) GetSoundEventPresence(matchID int64) (models.SoundEventPresence, error) {
-	return s.st.GetSoundEventPresence(matchID)
 }
 
 // GetMatchSummary returns ONE match's library-list row (the ListMatches

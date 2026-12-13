@@ -36,6 +36,9 @@
 //	               slot table + its teammate colors, plus the state
 //	               stream's weaponNames when present — see state.go)
 //
+// events.json carries the replay's import-time event streams (chat, generic
+// rows, sound rows, blind flash durations) — see events.go.
+//
 // A second, independent stream (state.bin/state.idx) carries sparse
 // per-change player state — see state.go for its layout, rationale and
 // measurement. Voice is a third, per-player payload pair under voice/ —

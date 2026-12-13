@@ -1615,51 +1615,6 @@ func (s *Store) GetBlindFlashDetails(matchID int64) (map[int]string, error) {
 	return out, nil
 }
 
-// GetBlindFlashDurations returns the extractor's flashDurationMs for
-// every blind event of a match, keyed by events.seq (UNIQUE (match_id,
-// seq) — one entry per blind row). The SAME narrow payload side channel
-// as GetBlindFlashDetails — models.EventRow stays payload-free and
-// eventRowCols is not widened — but it pulls only the one integer the
-// replay's flash-white overlay needs instead of the whole detail_json.
-// json_valid guards malformed payloads (json_extract would error — the
-// guard the nearDist reads in analytics.go use); a blind row without the
-// field, or a non-number value, is nil: no duration was recorded (the
-// caller decides; MatchService.GetBlindDurations drops those rows).
-func (s *Store) GetBlindFlashDurations(matchID int64) (map[int]*int, error) {
-	rows, err := s.db.Query(
-		`SELECT seq,
-		   CASE WHEN json_valid(detail_json) AND json_type(detail_json, '$.flashDurationMs') IN ('integer', 'real')
-		        THEN CAST(json_extract(detail_json, '$.flashDurationMs') AS INTEGER)
-		        ELSE NULL END
-		  FROM events
-		  WHERE match_id = ? AND kind = ?
-		  ORDER BY seq`,
-		matchID, models.EventBlind,
-	)
-	if err != nil {
-		return nil, fmt.Errorf("couldn't load the blind durations: %w", err)
-	}
-	defer rows.Close()
-	out := map[int]*int{}
-	for rows.Next() {
-		var seq int
-		var ms sql.NullInt64
-		if err := rows.Scan(&seq, &ms); err != nil {
-			return nil, fmt.Errorf("couldn't load the blind durations: %w", err)
-		}
-		if ms.Valid {
-			n := int(ms.Int64)
-			out[seq] = &n
-		} else {
-			out[seq] = nil
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("couldn't load the blind durations: %w", err)
-	}
-	return out, nil
-}
-
 // GetDeathPositions returns every death_positions row of a match in
 // (round, tick, steam_id) order: the victim (alive false) and each living
 // participant at every counted death tick. NULL coordinates come back as
@@ -1685,55 +1640,6 @@ func (s *Store) GetDeathPositions(matchID int64) ([]models.DeathPosition, error)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("couldn't load the death positions: %w", err)
-	}
-	return out, nil
-}
-
-// GetChat returns a match's chat lines ordered by tick, id. Round < 0
-// selects all rounds (same sentinel as GetEvents — the landmark feed's
-// match-wide chat read passes -1); round detail reads exact rounds
-// instead, see queryChat. player "" = every sender, otherwise an exact
-// steam_id match (the landmark feed's player scope).
-func (s *Store) GetChat(matchID int64, round int, player string) ([]models.ChatRow, error) {
-	return s.queryChat(matchID, round, false, player)
-}
-
-// queryChat is GetChat with an exactRound switch: round detail reads
-// must match the round exactly (an unknown round yields no rows), while
-// the public GetChat sentinel (round < 0 = all rounds) feeds the landmark
-// chat source. The typed-event read no longer shares this switch — it
-// uses EventFilter's inclusive, partial round range (queryEvents).
-func (s *Store) queryChat(matchID int64, round int, exactRound bool, player string) ([]models.ChatRow, error) {
-	q := `SELECT id, ` + chatCols + `, decrypted FROM chat WHERE match_id = ?`
-	args := []any{matchID}
-	if round >= 0 || exactRound {
-		q += ` AND round = ?`
-		args = append(args, round)
-	}
-	if player != "" {
-		q += ` AND steam_id = ?`
-		args = append(args, player)
-	}
-	q += ` ORDER BY tick, id`
-	rows, err := s.db.Query(q, args...)
-	if err != nil {
-		return nil, fmt.Errorf("couldn't load the chat: %w", err)
-	}
-	defer rows.Close()
-	var out []models.ChatRow
-	for rows.Next() {
-		var (
-			c         models.ChatRow
-			decrypted int64
-		)
-		if err := rows.Scan(&c.ID, &c.Tick, &c.Round, &c.SteamID, &c.Name, &c.Text, &c.Kind, &c.Channel, &decrypted); err != nil {
-			return nil, fmt.Errorf("couldn't load the chat: %w", err)
-		}
-		c.Decrypted = i2b(decrypted)
-		out = append(out, c)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("couldn't load the chat: %w", err)
 	}
 	return out, nil
 }

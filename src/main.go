@@ -925,6 +925,14 @@ func serveSoundFile(w http.ResponseWriter, r *http.Request, dir, name string) {
 //	                                             (smokevoxels.json as
 //	                                             JSON; 404 when the match
 //	                                             has no journal stream)
+//	/api/sidecar/<matchID>/events               replay chat and blind
+//	                                             durations (events.json; 404
+//	                                             when the match predates them)
+//	/api/sidecar/<matchID>/sounds                replay player sound rows
+//	                                             (sounds.json; 404 likewise)
+//	/api/sidecar/<matchID>/generic               replay generic rows: buy
+//	                                             time and lingering areas
+//	                                             (generic.json; 404 likewise)
 //	/api/sidecar/<matchID>/doors                  door pose timeline
 //	                                             (doors.json as JSON;
 //	                                             404 when the match
@@ -954,7 +962,8 @@ func handleSidecar(w http.ResponseWriter, r *http.Request, p string) {
 	// (the fire-cell stream's route 404'd at this guard) — fixed while
 	// adding "smokevoxels".
 	if sub != "positions" && sub != "meta" && sub != "voice" && sub != "state" &&
-		sub != "tracks" && sub != "fires" && sub != "smokevoxels" && sub != "doors" {
+		sub != "tracks" && sub != "fires" && sub != "smokevoxels" && sub != "doors" &&
+		sub != "events" && sub != "sounds" && sub != "generic" {
 		http.NotFound(w, r)
 		return
 	}
@@ -1077,6 +1086,33 @@ func handleSidecar(w http.ResponseWriter, r *http.Request, p string) {
 		w.Header().Set("Content-Length", strconv.Itoa(len(doc)))
 		if _, err := w.Write(doc); err != nil {
 			log.Printf("sidecar: write smokevoxels: %v", err)
+		}
+	case "events", "sounds", "generic":
+		// The replay's import-time event documents (sidecar events.go): raw JSON,
+		// one per kind. A match imported before the streams existed is 404 —
+		// absence, and Replay reports the stream as unavailable.
+		var doc json.RawMessage
+		var err error
+		switch sub {
+		case "events":
+			doc, err = sidecar.ReadEvents(matchDir)
+		case "sounds":
+			doc, err = sidecar.ReadSounds(matchDir)
+		default:
+			doc, err = sidecar.ReadGeneric(matchDir)
+		}
+		if errors.Is(err, sidecar.ErrNoStream) {
+			http.NotFound(w, r)
+			return
+		}
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Content-Length", strconv.Itoa(len(doc)))
+		if _, err := w.Write(doc); err != nil {
+			log.Printf("sidecar: write %s: %v", sub, err)
 		}
 	case "doors":
 		// The per-match door pose timeline (sidecar doors.go): the raw

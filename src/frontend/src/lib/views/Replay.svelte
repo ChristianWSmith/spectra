@@ -19,8 +19,6 @@
   import {
     getEvent,
     getEventKeys,
-    getSoundEvents,
-    getSoundEventPresence,
     getEnemyVisibility,
     getVoicePresence,
     getVoiceIndex,
@@ -35,6 +33,7 @@
   import { startProbeReport } from '../replay/probereport.js';
   import { soundBank } from '../replay/soundbank.js';
   import { rangesForPlayer } from '../replay/encounterwindows.js';
+  import { loadSoundStream, soundPresenceOf, forgetEventStreams, missingEventStreams } from '../replay/eventstream.js';
   import { radarShowsSlot } from '../replay/teamhide.js';
   import { contentNoticeText } from '../content.js';
   import { loadMapNotice } from '../components/mapxform.js';
@@ -201,6 +200,9 @@ import { copyText as copyClipboard } from '../clipboard.js';
   let loading = $state(true);
   let loadError = $state('');
   let noSidecar = $state(false);
+  // The replay event documents (chat, sounds, generic) are absent for this match:
+  // the view says so instead of showing empty chat, sound and buy-time data.
+  let eventDataMissing = $state(false);
 
   // The landmark rail's visibility chain is the SAME as the stage's
   // ({#if loadError} → loading → noSidecar → data), so the collapsed
@@ -2352,6 +2354,10 @@ import { copyText as copyClipboard } from '../clipboard.js';
   async function load() {
     loading = true;
     loadError = '';
+    // One fetch per event document per Replay open: drop the memo from any earlier
+    // open, so a reprocessed match is never served from its previous parse.
+    forgetEventStreams();
+    eventDataMissing = false;
     // VOICE PRIME (first-load audio): the voice AudioContext is born
     // HERE — synchronously at load() entry, before any await — so its
     // first resume attempt runs inside the opening click's user
@@ -2643,6 +2649,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
           }
           blindRows = rows;
           chatLines = (ev && ev.chatLines) || [];
+          eventDataMissing = missingEventStreams().length > 0;
           maybeStart();
         },
       });
@@ -2651,19 +2658,20 @@ import { copyText as copyClipboard } from '../clipboard.js';
       // match whose sound table is empty fetches nothing and stays silent.
       const soundPresenceS = reads.add(
         'soundPresence',
-        () => getSoundEventPresence(id).catch(() => null),
+        () => loadSoundStream(id).then((rows) => soundPresenceOf(rows, id)),
         {},
       );
       reads.add(
         'soundEvents',
         (pres) => {
           const total = pres && Number.isFinite(pres.total) ? pres.total : 0;
-          return total > 0 ? getSoundEvents(id, 0, 0).catch(() => []) : null;
+          return total > 0 ? loadSoundStream(id) : null;
         },
         {
           after: soundPresenceS,
           apply: (rows) => {
             soundRows = rows || [];
+            eventDataMissing = missingEventStreams().length > 0;
             maybeStart();
           },
         },
@@ -3952,6 +3960,11 @@ import { copyText as copyClipboard } from '../clipboard.js';
         <!-- Icon extraction failed after one attempt (handoff C): cards
              already fell back to text labels; this says why, once. -->
         <p class="note-amber" role="status">{iconNote}</p>
+      {/if}
+      {#if eventDataMissing && !noSidecar}
+        <p class="note-amber" role="status">
+          {S.replay.eventDataUnavailable} {S.replay.eventDataUnavailableNote}
+        </p>
       {/if}
       {#if active && meta && data && data.frames !== meta.frames}
         <p class="note-amber" role="status">

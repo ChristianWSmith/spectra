@@ -80,21 +80,6 @@ func TestSoundEventsSaveAndRead(t *testing.T) {
 		t.Errorf("empty window returned %d rows", len(none))
 	}
 
-	// Presence: total + per-kind split, kinds with rows only.
-	pres, err := s.GetSoundEventPresence(id)
-	if err != nil {
-		t.Fatalf("GetSoundEventPresence: %v", err)
-	}
-	if pres.MatchID != id || pres.Total != 3 {
-		t.Fatalf("presence = %+v, want matchId %d / total 3", pres, id)
-	}
-	if pres.ByKind[models.SoundStep] != 1 || pres.ByKind[models.SoundLand] != 1 || pres.ByKind[models.SoundJump] != 1 {
-		t.Errorf("byKind = %v, want one of each", pres.ByKind)
-	}
-	if _, ok := pres.ByKind[models.SoundFall]; ok {
-		t.Errorf("byKind carries a fabricated fall entry: %v", pres.ByKind)
-	}
-
 	// A second SaveExtracted REPLACES the rows (childTables delete-first).
 	em.SoundEvents = em.SoundEvents[:1]
 	if err := s.SaveExtracted(id, em); err != nil {
@@ -107,11 +92,6 @@ func TestSoundEventsSaveAndRead(t *testing.T) {
 	if len(after) != 1 || after[0].Tick != 300 {
 		t.Errorf("after reprocess = %+v, want only the kept row", after)
 	}
-	pres, err = s.GetSoundEventPresence(id)
-	if err != nil || pres.Total != 1 {
-		t.Errorf("presence after reprocess = %+v, err %v, want total 1", pres, err)
-	}
-
 	// DeleteMatchData clears the rows with the rest of the children.
 	if err := s.DeleteMatchData(id); err != nil {
 		t.Fatalf("DeleteMatchData: %v", err)
@@ -122,20 +102,12 @@ func TestSoundEventsSaveAndRead(t *testing.T) {
 }
 
 // TestSoundEventsPresenceOptional pins the optional-read contract: a match
-// with no sound rows — or an unknown match id — yields a ZERO presence with
-// no error (the UI's "no footstep data" answer), like the blind/drop
-// payload reads. NUL bytes in a name are scrubbed like every other bound
+// with no sound rows — or an unknown match id — yields no rows and no error
+// (the UI's "no footstep data" answer). NUL bytes in a name are scrubbed like every other bound
 // string (demo-sourced text can carry them).
 func TestSoundEventsPresenceOptional(t *testing.T) {
 	s := openMem(t)
 
-	pres, err := s.GetSoundEventPresence(4242)
-	if err != nil {
-		t.Fatalf("presence for unknown match: %v", err)
-	}
-	if pres.Total != 0 || len(pres.ByKind) != 0 {
-		t.Errorf("unknown match presence = %+v, want zero", pres)
-	}
 	rows, err := s.GetSoundEvents(4242, 0, 0)
 	if err != nil || len(rows) != 0 {
 		t.Errorf("unknown match rows = %d, err %v; want empty", len(rows), err)

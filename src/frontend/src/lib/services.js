@@ -558,22 +558,6 @@ export function getEventKeys(filter) {
   return recordIn(unit, 'GetEventKeys', [filter], filter || {}, () => MatchService.GetEventKeys(filter));
 }
 
-// getBlindDurations returns [{seq, ms}] — the extractor's flash length
-// per blind event (the payload-side channel: models.EventRow stays
-// payload-free, so the duration needs this narrow read — the same rule
-// as store.GetBlindFlashDetails). The replay's flash-white overlay
-// joins it with the blind rows by seq; an empty array just means no
-// overlay.
-export function getBlindDurations(matchId) {
-  return metricValues.readRecordIn('match:' + matchId, 'GetBlindDurations', {}, () => MatchService.GetBlindDurations(matchId));
-}
-
-// round -1 = all rounds; player "" = all senders (exact steam_id match).
-export function getChat(matchId, round, player) {
-  const p = player || '';
-  return metricValues.readRecordIn('match:' + matchId, 'GetChat', { round, player: p }, () => MatchService.GetChat(matchId, round, p));
-}
-
 // getSoundEvents returns the match's player sounds (footsteps/lands/jumps/
 // fall damage — sound_events) in an INCLUSIVE tick window; either bound
 // <= 0 is open on that side, so (0, 0) reads the whole match. Read-cached
@@ -587,14 +571,6 @@ export function getSoundEvents(matchId, fromTick, toTick) {
   return recordIn('match:' + matchId, 'GetSoundEvents', [matchId, fromTick, toTick], { fromTick, toTick }, () =>
     MatchService.GetSoundEvents(matchId, fromTick, toTick),
   );
-}
-
-// getSoundEventPresence returns {matchId, total, byKind} — the "does this
-// match have footstep data" signal (total 0 = none; byKind omits kinds
-// with no rows). Also read-cached: a reprocess replaces the rows and the
-// spectra:* flush makes the next read fresh.
-export function getSoundEventPresence(matchId) {
-  return recordRead('GetSoundEventPresence', [matchId], matchId, {}, () => MatchService.GetSoundEventPresence(matchId));
 }
 
 // --- ReplayService ------------------------------------------------------------
