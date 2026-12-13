@@ -22,11 +22,22 @@ import (
 //	 "drops":   [[seq, sub, id, tick, round, attacker, attackerName, weapon,
 //	              postMatch, posX, posY, posZ, cat, mag, reserve], ...],
 //	 "windows": [[steamId, round, startTick, endTick], ...],
+//	 "stats":   {"kda": [[seq, tick, killer, victim, assister], ...],
+//	             "dmg": [[seq, tick, attacker, amount], ...],
+//	             "rounds": [[startTick, started], ...]},
 //	 "floors":  <elevation document, or null when the map has no floor file>}
 //
 // kills holds one row per kill event (the kill credit flags; null = not analyzed).
 // drops holds one row per death_drops row, ordered (seq, sub). windows are the
 // merged encounter-visibility ranges (round, then start tick, per player).
+// stats is the live scoreboard fold's contribution stream (the player card's
+// K/D/A/ADR at the playhead). The producer decides every rule (library
+// BuildAnalysisDoc): kda holds one row per credited live kill (killer = the
+// kill's +K, victim = its +D, assister = its plain +A; "" = no credit), dmg
+// one row per counted live damage event (amount = capped damage), and rounds
+// the cumulative count of counted rounds started at each start tick (ADR's
+// denominator: the last row at/before the playhead). Replay sums with tick
+// <= playhead and divides; it applies no rule of its own.
 // floors is the map's elevation document (the same bytes /api/elevation serves).
 const AnalysisName = "analysis.json"
 
@@ -88,12 +99,45 @@ type AnalysisWindow struct {
 	EndTick   int
 }
 
+// AnalysisKDA is one credited live kill's contribution: who gets +K, +D and
+// plain +A ("" = none). Tick places it at the playhead.
+type AnalysisKDA struct {
+	Seq      int
+	Tick     int
+	Killer   string
+	Victim   string
+	Assister string
+}
+
+// AnalysisDamage is one counted live damage event's capped amount, by attacker.
+type AnalysisDamage struct {
+	Seq      int
+	Tick     int
+	Attacker string
+	Amount   int
+}
+
+// AnalysisRoundStart is the count of counted rounds started at StartTick (the
+// cumulative count, so the last row at/before the playhead is the ADR denominator).
+type AnalysisRoundStart struct {
+	StartTick int
+	Started   int
+}
+
+// AnalysisStats is the live scoreboard fold's contribution stream.
+type AnalysisStats struct {
+	KDA    []AnalysisKDA
+	Damage []AnalysisDamage
+	Rounds []AnalysisRoundStart
+}
+
 // AnalysisDoc is the producer's input for analysis.json.
 type AnalysisDoc struct {
 	Fingerprint string
 	Kills       []AnalysisKill
 	Drops       []AnalysisDrop
 	Windows     []AnalysisWindow
+	Stats       AnalysisStats
 	// Floors is the elevation document as served (nil = the map has none).
 	Floors json.RawMessage
 }
@@ -124,18 +168,36 @@ func EncodeAnalysis(d AnalysisDoc) ([]byte, error) {
 	for _, w := range d.Windows {
 		windows = append(windows, []any{w.SteamID, w.Round, w.StartTick, w.EndTick})
 	}
+	kda := make([][]any, 0, len(d.Stats.KDA))
+	for _, c := range d.Stats.KDA {
+		kda = append(kda, []any{c.Seq, c.Tick, c.Killer, c.Victim, c.Assister})
+	}
+	dmg := make([][]any, 0, len(d.Stats.Damage))
+	for _, c := range d.Stats.Damage {
+		dmg = append(dmg, []any{c.Seq, c.Tick, c.Attacker, c.Amount})
+	}
+	rounds := make([][]any, 0, len(d.Stats.Rounds))
+	for _, c := range d.Stats.Rounds {
+		rounds = append(rounds, []any{c.StartTick, c.Started})
+	}
 	floors := d.Floors
 	if len(floors) == 0 {
 		floors = json.RawMessage("null")
+	}
+	type stats struct {
+		KDA    [][]any `json:"kda"`
+		Dmg    [][]any `json:"dmg"`
+		Rounds [][]any `json:"rounds"`
 	}
 	type doc struct {
 		Fingerprint string          `json:"fingerprint"`
 		Kills       [][]any         `json:"kills"`
 		Drops       [][]any         `json:"drops"`
 		Windows     [][]any         `json:"windows"`
+		Stats       stats           `json:"stats"`
 		Floors      json.RawMessage `json:"floors"`
 	}
-	raw, err := json.Marshal(doc{d.Fingerprint, kills, drops, windows, floors})
+	raw, err := json.Marshal(doc{d.Fingerprint, kills, drops, windows, stats{kda, dmg, rounds}, floors})
 	if err != nil {
 		return nil, fmt.Errorf("couldn't encode the analysis stream: %w", err)
 	}

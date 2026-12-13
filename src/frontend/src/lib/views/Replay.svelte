@@ -118,7 +118,7 @@
   // m_iCompTeammateColor the sidecar carries, mapped once here; the live
   // K/D/A + ADR fold feeds the cards' stats row.
   import { colorHexOf, colorSlotsOf, colorRankOf } from '../replay/playercolor.js';
-  import { createLiveStatsCursor, liveStatsIncremental } from '../replay/livestats.js';
+  import { createLiveStatsCursor, liveStatsIncremental, statsFromStream } from '../replay/livestats.js';
   // Card presence (player_connect / player_disconnect): which roster
   // slots are IN the match at the playhead — the ONE rule that decides
   // which player cards exist (the card columns' filter below) — plus the
@@ -205,6 +205,9 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // The analysis stream is not current (SIDECAR-PLAN S5): kill credit, drops and
   // encounter windows are not shown, and the note says so.
   let analysisPending = $state(false);
+  // The live K/D/A/ADR contributions (replay/livestats.js statsFromStream of the
+  // analysis stream; null while pending). Set beside enemyVis at both reads.
+  let analysisStats = $state(null);
 
   // The landmark rail's visibility chain is the SAME as the stage's
   // ({#if loadError} → loading → noSidecar → data), so the collapsed
@@ -1542,18 +1545,10 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // (handoff E — the dot's rim); the card columns read the same hex.
   const playerColorSlots = $derived(colorSlotsOf(players));
 
-  // Live K/D/A + ADR at the playhead: ONE $derived that folds the
-  // already-fetched drawable events (drawNorm: kill + damage rows) at
-  // uiTick through replay/livestats.js — the rules live there, mirroring
-  // the stored kill_credit flags on each kill row (counted rounds only,
-  // the credit read as analytics/killcredit.go decided it, ENEMY-ONLY
-  // damage — friendly fire excluded by the same-side gate, owner ruling
-  // 2026-11-17) — and hands each card its row (pending while unanalyzed).
-  // sideAtTick resolves a side from the position store's per-frame flags
-  // AT THE EVENT'S TICK (renderer sideFromFlags — the frame's bits only,
-  // never the final side: that is post-halftime and would misfile an
-  // early-round event); no bits → '' → unknown → permissive, exactly like
-  // Go's sameSide.
+  // Live K/D/A + ADR at the playhead: the producer's contribution stream
+  // (analysisStats, see replay/livestats.js) folded at uiTick. sideAtTick is
+  // the position store's per-frame side bits, used by the decoy plan and the
+  // renderer; the live fold itself no longer reads it.
   function sideAtTick(steamId, tick) {
     const id = String(steamId);
     const slot = players.findIndex((p) => p && p.steamId != null && String(p.steamId) === id);
@@ -1611,26 +1606,17 @@ import { copyText as copyClipboard } from '../clipboard.js';
     });
   }
 
-  // The fold runs through a CURSOR (replay/livestats.js — its contract,
-  // and why the rows/rounds/sideAt identities key it, live there): the
-  // rows are tick-sorted, so a forward playhead only folds the rows it
-  // passed (a late-match tick used to re-walk every drawable row at or
-  // before the playhead), while a backward seek / a refetched rows array
-  // rebuilds from the pure fold's rule. The cursor sits OUTSIDE the
-  // derived — it must outlive individual evaluations — and the derived
-  // still returns a fresh Map every evaluation, so every card re-renders.
+  // The fold runs through a CURSOR (replay/livestats.js): a forward playhead
+  // only folds the contributions it passed; a seek back or a new stream rebuilds.
+  // The cursor sits OUTSIDE the derived. A rebuild with unchanged content
+  // returns THE SAME Map (statsPrev), so the cards keep their prop identity.
   const statsCursor = createLiveStatsCursor();
-  // The last emitted Map is kept (plain, not reactive): a rebuild whose
-  // content is unchanged returns THE SAME Map, so the cards that read a
-  // steam's stats keep their prop identity on frames the stats did not move.
   let statsPrev = null;
   const statsBySteam = $derived(
     probeTimed('derive.statsBySteam', () => {
-      const next = liveStatsIncremental(statsCursor, drawNorm, {
-      rounds,
-      tick: uiTick,
-      sideAt: sideAtTick,
-      steamIds: players.map((p) => (p && p.steamId != null ? String(p.steamId) : '')),
+      const next = liveStatsIncremental(statsCursor, analysisStats, {
+        tick: uiTick,
+        steamIds: players.map((p) => (p && p.steamId != null ? String(p.steamId) : '')),
       });
       if (mapsShallowEqual(statsPrev, next)) return statsPrev;
       statsPrev = next;
@@ -2377,6 +2363,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
     if (!live || !r || !r.changed) return;
     enemyVis = windowRows(r.stream);
     analysisPending = r.stream.state !== CURRENT;
+    analysisStats = statsFromStream(r.stream.state === CURRENT ? r.stream.doc : null);
     pushRadarPresence();
     const [w, ix] = await Promise.all([
       loadWorld({ matchId: id, players: meta.players || [], stateIndex, ticks: data.ticks, tickRate: meta.tickRate ?? 0 }).catch(() => null),
@@ -2579,6 +2566,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
           apply: (stream) => {
             enemyVis = windowRows(stream);
             analysisPending = !stream || stream.state !== CURRENT;
+            analysisStats = statsFromStream(stream && stream.state === CURRENT ? stream.doc : null);
             pushRadarPresence();
           },
         },

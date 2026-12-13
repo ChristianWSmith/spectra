@@ -1,7 +1,9 @@
 package integration_test
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -15,6 +17,7 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/encounter"
 	"github.com/ChristianWSmith/spectra/internal/floorlearn"
 	"github.com/ChristianWSmith/spectra/internal/library"
+	"github.com/ChristianWSmith/spectra/internal/metrics/eagertest"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/sidecar"
 	"github.com/ChristianWSmith/spectra/internal/store"
@@ -81,6 +84,17 @@ func TestGoldenReplayAnalysisStreamEqualsDatabase(t *testing.T) {
 			t.Fatalf("%s: analytics.Compute: %v", name, err)
 		}
 
+		// The scoreboard reads the stored metric values (eagertest writes them,
+		// for a ready match only).
+		if err := st.SetMatchStatus(id, "ready", ""); err != nil {
+			t.Fatalf("%s: SetMatchStatus: %v", name, err)
+		}
+		if err := analytics.PublishLiveFingerprints(st); err != nil {
+			t.Fatalf("%s: PublishLiveFingerprints: %v", name, err)
+		}
+		if err := eagertest.All(context.Background(), st); err != nil {
+			t.Fatalf("%s: eagertest.All: %v", name, err)
+		}
 		doc, err := library.BuildAnalysisDoc(st, id)
 		if err != nil {
 			t.Fatalf("%s: BuildAnalysisDoc: %v", name, err)
@@ -90,10 +104,15 @@ func TestGoldenReplayAnalysisStreamEqualsDatabase(t *testing.T) {
 			t.Fatalf("%s: EncodeAnalysis: %v", name, err)
 		}
 		var got struct {
-			Kills   [][]any         `json:"kills"`
-			Drops   [][]any         `json:"drops"`
-			Windows [][]any         `json:"windows"`
-			Floors  json.RawMessage `json:"floors"`
+			Kills   [][]any `json:"kills"`
+			Drops   [][]any `json:"drops"`
+			Windows [][]any `json:"windows"`
+			Stats   struct {
+				KDA    [][]any `json:"kda"`
+				Dmg    [][]any `json:"dmg"`
+				Rounds [][]any `json:"rounds"`
+			} `json:"stats"`
+			Floors json.RawMessage `json:"floors"`
 		}
 		if err := json.Unmarshal(raw, &got); err != nil {
 			t.Fatalf("%s: stream is not JSON: %v", name, err)
@@ -114,6 +133,7 @@ func TestGoldenReplayAnalysisStreamEqualsDatabase(t *testing.T) {
 		if !reflect.DeepEqual(got.Windows, wantWindows) {
 			t.Errorf("%s: encounter windows differ from the store (got %d, want %d)", name, len(got.Windows), len(wantWindows))
 		}
+		checkStatsEqualScoreboard(t, st, id, name, got.Stats.KDA, got.Stats.Dmg, got.Stats.Rounds)
 		mapName := m.Match.Map
 		// The floors section is the elevation document exactly when the map has a
 		// floor file in the render directory, and null otherwise.
@@ -125,6 +145,70 @@ func TestGoldenReplayAnalysisStreamEqualsDatabase(t *testing.T) {
 		t.Logf("%s: %d kills, %d drops, %d windows, analysis.json %d bytes", name, len(got.Kills), len(got.Drops), len(got.Windows), len(raw))
 		_ = st.Close()
 	}
+}
+
+// checkStatsEqualScoreboard folds the live-stats contribution stream to end of
+// match (every tick) and compares each scoreboard row's K, D, A, DMG and ADR
+// with store.GetScoreboard: the stream is the scoreboard's rule, written once.
+func checkStatsEqualScoreboard(t *testing.T, st *store.Store, id int64, name string, kda, dmg, rounds [][]any) {
+	t.Helper()
+	type tally struct{ k, d, a, dmg int }
+	by := map[string]*tally{}
+	get := func(sid string) *tally {
+		if by[sid] == nil {
+			by[sid] = &tally{}
+		}
+		return by[sid]
+	}
+	num := func(v any) int { f, _ := v.(float64); return int(f) }
+	str := func(v any) string { s, _ := v.(string); return s }
+	for _, r := range kda {
+		if k := str(r[2]); k != "" {
+			get(k).k++
+		}
+		if v := str(r[3]); v != "" {
+			get(v).d++
+		}
+		if a := str(r[4]); a != "" {
+			get(a).a++
+		}
+	}
+	for _, r := range dmg {
+		if a := str(r[2]); a != "" {
+			get(a).dmg += num(r[3])
+		}
+	}
+	if len(rounds) == 0 {
+		t.Errorf("%s: no round rows in the stats stream", name)
+		return
+	}
+	total := num(rounds[len(rounds)-1][1])
+	rows, err := st.GetScoreboard(id, "match_kills", true)
+	if err != nil {
+		t.Fatalf("%s: GetScoreboard: %v", name, err)
+	}
+	for _, r := range rows {
+		got := by[r.SteamID]
+		if got == nil {
+			got = &tally{}
+		}
+		if r.Kills == nil || *r.Kills != got.k || r.Deaths == nil || *r.Deaths != got.d ||
+			r.Assists == nil || *r.Assists != got.a || r.TotalDamage == nil || *r.TotalDamage != got.dmg {
+			t.Errorf("%s: %s K/D/A/DMG differs from the scoreboard (stream %d/%d/%d/%d; scoreboard %s/%s/%s/%s)", name, r.SteamID, got.k, got.d, got.a, got.dmg,
+				ptrStr(r.Kills), ptrStr(r.Deaths), ptrStr(r.Assists), ptrStr(r.TotalDamage))
+			continue
+		}
+		if r.ADR == nil || total == 0 || *r.ADR != float64(got.dmg)/float64(total) {
+			t.Errorf("%s: %s ADR differs from the scoreboard (stream %d over %d rounds)", name, r.SteamID, got.dmg, total)
+		}
+	}
+}
+
+func ptrStr[T any](p *T) string {
+	if p == nil {
+		return "nil"
+	}
+	return fmt.Sprint(*p)
 }
 
 // roundTrip normalises a Go value the way the stream's JSON reads back, so the
