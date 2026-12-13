@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"slices"
 
 	"github.com/ChristianWSmith/spectra/internal/encounter"
 	"github.com/ChristianWSmith/spectra/internal/extract"
@@ -104,6 +105,68 @@ func (r *Reader) FramesProgress(from, to int32, cb func(done, total int)) ([]Fra
 		cb(len(r.ix.Frames), len(r.ix.Frames))
 	}
 	return out, nil
+}
+
+// FrameCount is the number of stored frames (one per demo frame the parser
+// emitted). Frame indexes run 0..FrameCount-1 in stored order.
+func (r *Reader) FrameCount() int {
+	n := 0
+	for _, b := range r.ix.Frames {
+		n += b.N
+	}
+	return n
+}
+
+// FramesAt returns the stored frames with index in [from, to), in stored
+// order. Indexes are clamped to the file; a block is decoded only when it
+// overlaps the range.
+func (r *Reader) FramesAt(from, to int) ([]Frame, error) {
+	var out []Frame
+	base := 0
+	for _, b := range r.ix.Frames {
+		lo, hi := base, base+b.N
+		base = hi
+		if hi <= from || lo >= to {
+			continue
+		}
+		raw, err := r.block(b)
+		if err != nil {
+			return nil, err
+		}
+		frames, err := decodeFrameBlock(raw, r.ix.Keys)
+		if err != nil {
+			return nil, err
+		}
+		if len(frames) != b.N {
+			return nil, fmt.Errorf("%w: frame block count", ErrCorrupt)
+		}
+		start := max(from, lo) - lo
+		end := min(to, hi) - lo
+		out = append(out, frames[start:end]...)
+	}
+	return out, nil
+}
+
+// FirstSightings returns players with each SteamID kept once, at its first
+// sighting in the frame. The parser may emit one key twice in a frame; the
+// replay sidecar kept the first, and consumers that must agree with it use
+// this. A frame without duplicate keys is returned unchanged.
+func FirstSightings(players []extract.PositionPlayer) []extract.PositionPlayer {
+	for i := range players {
+		for j := 0; j < i; j++ {
+			if players[j].SteamID != players[i].SteamID {
+				continue
+			}
+			kept := append([]extract.PositionPlayer(nil), players[:i]...)
+			for _, p := range players[i+1:] {
+				if !slices.ContainsFunc(kept, func(q extract.PositionPlayer) bool { return q.SteamID == p.SteamID }) {
+					kept = append(kept, p)
+				}
+			}
+			return kept
+		}
+	}
+	return players
 }
 
 // Ticks returns the counted tick samples whose tick lies in [from, to].

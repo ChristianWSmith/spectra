@@ -21,7 +21,6 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/analytics"
 	"github.com/ChristianWSmith/spectra/internal/asidecar"
 	"github.com/ChristianWSmith/spectra/internal/data"
-	"github.com/ChristianWSmith/spectra/internal/extract"
 	"github.com/ChristianWSmith/spectra/internal/library"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
@@ -1456,28 +1455,6 @@ func presenceSourceFor(st *store.Store, matchID int64) (presenceSource, error) {
 // heatmap's own: it does not import the replay sidecar's constant.
 const heatmapFrameRate = 64
 
-// distinctPlayers keeps the first sighting of each SteamID in one frame. The
-// replay sidecar kept one sample per key per frame; the analysis file keeps
-// what the parser emitted, so the raster dedupes to the same population. The
-// common case (no duplicate key) returns the slice unchanged.
-func distinctPlayers(players []extract.PositionPlayer) []extract.PositionPlayer {
-	for i := range players {
-		for j := 0; j < i; j++ {
-			if players[j].SteamID != players[i].SteamID {
-				continue
-			}
-			kept := append([]extract.PositionPlayer(nil), players[:i]...)
-			for _, p := range players[i+1:] {
-				if !slices.ContainsFunc(kept, func(q extract.PositionPlayer) bool { return q.SteamID == p.SteamID }) {
-					kept = append(kept, p)
-				}
-			}
-			return kept
-		}
-	}
-	return players
-}
-
 // presenceRaster accumulates time-weighted dwell per cell over one or more
 // matches into ONE shared raster (the career heatmap's single-grid rule; the
 // match heatmap is the one-source case).
@@ -1614,7 +1591,7 @@ func presenceRaster(srcs []presenceSource, f HeatmapFilter, progress func(stage 
 			if inFreezeTime(src.rounds, int(fr.Tick)) {
 				continue
 			}
-			for _, p := range distinctPlayers(fr.Players) {
+			for _, p := range asidecar.FirstSightings(fr.Players) {
 				sid := strconv.FormatUint(p.SteamID, 10)
 				if !keep(src, sid, rn) || !f.zInBand(float64(p.Z), true) {
 					continue
@@ -1678,7 +1655,7 @@ func presenceRaster(srcs []presenceSource, f HeatmapFilter, progress func(stage 
 			if inFreezeTime(src.rounds, int(fr.Tick)) {
 				continue
 			}
-			for _, p := range distinctPlayers(fr.Players) {
+			for _, p := range asidecar.FirstSightings(fr.Players) {
 				sid := strconv.FormatUint(p.SteamID, 10)
 				if !keep(src, sid, rn) || !f.zInBand(float64(p.Z), true) {
 					continue
