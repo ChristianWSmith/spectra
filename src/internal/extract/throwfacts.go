@@ -7,25 +7,18 @@ import (
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
 )
 
-// Throw facts are what the demo says about how a grenade was thrown. Each
-// is read from the thrower's pawn at the last FrameDone before the
-// projectile is created (the held grenade, not the projectile, carries
-// the throw strength). A fact the demo cannot say is absent, never guessed.
+// Throw facts are the raw observations of how a grenade was thrown, read from the
+// thrower's pawn at the last FrameDone before the projectile is created (the held
+// grenade, not the projectile, carries the throw strength). Import stores only what
+// the demo sampled: the raw m_flThrowStrength value, the view angles, the feet origin
+// and tick, and the holder's previous sampled origin and tick. Interpretation (the
+// strength bucket, the direction sector, the speed) is the analytics ThrowFacts
+// derivation's. A fact the demo cannot say is absent, never guessed.
 
-const (
-	// throwFactMaxAge is the widest gap (ticks) between the thrower's
-	// snapshot and the throw event that still describes the throw.
-	throwFactMaxAge = 4
-
-	// throwVelMaxGap is the widest gap (ticks) between two snapshots that
-	// is differenced into a velocity; wider spans may cross a pause in
-	// holding or a teleport.
-	throwVelMaxGap = 4
-)
-
-// throwDirNames are the eight 45° sectors of the horizontal velocity
-// relative to the view yaw, starting at forward and turning left.
-var throwDirNames = [8]string{"f", "fl", "l", "bl", "b", "br", "r", "fr"}
+// throwFactMaxAge is the widest gap (ticks) between the thrower's snapshot and the
+// throw event that still describes the throw. It picks the snapshot; it is not an
+// interpretation, so it stays here.
+const throwFactMaxAge = 4
 
 // heldGrenade is one grenade holder's state at a FrameDone.
 type heldGrenade struct {
@@ -36,9 +29,10 @@ type heldGrenade struct {
 	pitch    float64
 	air      bool
 	crouch   bool
-	strength string // "" when m_flThrowStrength is unreadable
-	vx, vy   float64
-	hasVel   bool // vx, vy differenced from the previous snapshot
+	strength *float64 // m_flThrowStrength; nil when unreadable
+	prevTick int      // the holder's previous snapshot's tick (hasPrev)
+	prevPos  r3.Vector
+	hasPrev  bool
 }
 
 // readHeldGrenade reads one holder's facts from the pawn that holds the
@@ -63,27 +57,12 @@ func readHeldGrenade(pawn *common.Player, w *common.Equipment, tick int) (heldGr
 	}
 	if w.Entity != nil {
 		if v, ok := w.Entity.PropertyValue("m_flThrowStrength"); ok {
-			if s, ok := throwStrength(float64(v.Float())); ok {
-				h.strength = s
+			if s := float64(v.Float()); !math.IsNaN(s) && !math.IsInf(s, 0) {
+				h.strength = &s
 			}
 		}
 	}
 	return h, true
-}
-
-// throwStrength classifies m_flThrowStrength: 1 is a left click (full),
-// 0 a right click (lob), anything strictly between a middle throw.
-func throwStrength(v float64) (string, bool) {
-	switch {
-	case math.IsNaN(v):
-		return "", false
-	case v >= 1:
-		return "left", true
-	case v <= 0:
-		return "right", true
-	default:
-		return "middle", true
-	}
 }
 
 // wrapDegrees maps an angle in degrees into [-180, 180). The engine's
@@ -97,52 +76,21 @@ func wrapDegrees(a float64) float64 {
 	return a - 180
 }
 
-// displacementVelocity differences two snapshots' feet origins into the
-// horizontal velocity (u/s). ok is false for a non-positive or too-wide
-// tick gap, so a stale pair never reads as a standstill.
-func displacementVelocity(p0, p1 r3.Vector, t0, t1 int, tickRate float64) (vx, vy float64, ok bool) {
-	dt := t1 - t0
-	if dt <= 0 || dt > throwVelMaxGap || tickRate <= 0 {
-		return 0, 0, false
-	}
-	k := tickRate / float64(dt)
-	return (p1.X - p0.X) * k, (p1.Y - p0.Y) * k, true
-}
-
-// throwDirection is the horizontal velocity's sector relative to the view
-// yaw (degrees). Forward is (cos yaw, sin yaw) and left is (-sin yaw,
-// cos yaw), so yaw 0 faces +X and left is +Y. ok is false when the
-// velocity is zero (a still throw has no direction).
-func throwDirection(yaw, vx, vy float64) (string, bool) {
-	if vx == 0 && vy == 0 {
-		return "", false
-	}
-	rad := yaw * math.Pi / 180
-	fx, fy := math.Cos(rad), math.Sin(rad)
-	lx, ly := -fy, fx
-	ang := math.Atan2(vx*lx+vy*ly, vx*fx+vy*fy)
-	k := int(math.Round(ang/(math.Pi/4))) % 8
-	if k < 0 {
-		k += 8
-	}
-	return throwDirNames[k], true
-}
-
-// noteHeldGrenade stores one holder's snapshot and differences its origin
-// against the holder's previous snapshot for the velocity. The velocity is
-// never read from Velocity(): that value is zero until the parser has
-// tracked the player, so a running thrower could read as still.
-func (a *agg) noteHeldGrenade(key uint64, h heldGrenade, tickRate float64) {
+// noteHeldGrenade stores one holder's snapshot and keeps the one before it, so the
+// analysis can difference the origins into a velocity. The velocity is never read
+// from Velocity(): that value is zero until the parser has tracked the player, so a
+// running thrower could read as still.
+func (a *agg) noteHeldGrenade(key uint64, h heldGrenade) {
 	if a.heldGrenades == nil {
 		a.heldGrenades = map[uint64]heldGrenade{}
 	}
 	if prev, ok := a.heldGrenades[key]; ok {
-		h.vx, h.vy, h.hasVel = displacementVelocity(prev.pos, h.pos, prev.tick, h.tick, tickRate)
+		h.prevTick, h.prevPos, h.hasPrev = prev.tick, prev.pos, true
 	}
 	a.heldGrenades[key] = h
 }
 
-// throwFacts returns the throw row's fact keys from the thrower's last
+// throwFacts returns the throw row's raw fact keys from the thrower's last
 // snapshot. nil when there is no snapshot, it is stale, or it is of another
 // grenade type (the held weapon must be the one thrown).
 func (a *agg) throwFacts(key uint64, tick int, eq common.EquipmentType) map[string]any {
@@ -151,19 +99,18 @@ func (a *agg) throwFacts(key uint64, tick int, eq common.EquipmentType) map[stri
 		return nil
 	}
 	f := map[string]any{
-		"crouch": h.crouch,
-		"jump":   h.air,
-		"pos":    []float64{h.pos.X, h.pos.Y, h.pos.Z},
-		"ang":    []float64{h.pitch, h.yaw},
+		"crouch":   h.crouch,
+		"jump":     h.air,
+		"pos":      []float64{h.pos.X, h.pos.Y, h.pos.Z},
+		"ang":      []float64{h.pitch, h.yaw},
+		"snapTick": h.tick,
 	}
-	if h.strength != "" {
-		f["strength"] = h.strength
+	if h.strength != nil {
+		f["throwStrengthRaw"] = *h.strength
 	}
-	if h.hasVel {
-		f["speed"] = math.Hypot(h.vx, h.vy)
-		if d, ok := throwDirection(h.yaw, h.vx, h.vy); ok {
-			f["dir"] = d
-		}
+	if h.hasPrev {
+		f["prevTick"] = h.prevTick
+		f["prevPos"] = []float64{h.prevPos.X, h.prevPos.Y, h.prevPos.Z}
 	}
 	return f
 }

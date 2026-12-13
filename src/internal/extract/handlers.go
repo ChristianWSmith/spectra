@@ -452,7 +452,6 @@ func registerHandlers(p *demoinfocs.Parser, a *agg) {
 		// (the death-drop util rule keys the victim of a later kill —
 		// which during a takeover is the human).
 		tick := p.GameState().IngameTick()
-		tickRate := p.TickRate()
 		targetBuf = appendTargets(targetBuf[:0], p.GameState().Participants().Playing(), demoinfocsControls)
 		for _, t := range targetBuf {
 			if !t.pawn.IsAlive() {
@@ -461,7 +460,7 @@ func registerHandlers(p *demoinfocs.Parser, a *agg) {
 			if w := t.pawn.ActiveWeapon(); w != nil && isUtilityEquipment(w.Type) {
 				a.noteHeldUtil(playerKey(t.identity), wepName(w))
 				if h, ok := readHeldGrenade(t.pawn, w, tick); ok {
-					a.noteHeldGrenade(playerKey(t.identity), h, tickRate)
+					a.noteHeldGrenade(playerKey(t.identity), h)
 				}
 			}
 		}

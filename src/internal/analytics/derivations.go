@@ -109,6 +109,12 @@ var Derivations = []Derivation{
 	{Name: "GrenadeLinks", Version: 1, Tables: []string{"grenade_links"},
 		Inputs: []string{InTickRate}, Thresholds: []string{"UTIL_PAIR_WINDOW_S", "UTIL_DEFAULT_TICK_RATE"},
 		Entry: []string{"GrenadeLinks", "grenadeLinkTicks"}},
+	// ThrowFacts interprets each grenade throw's raw import facts (strength bucket, direction
+	// sector, speed). It reads the stored raw values only, so no upstream.
+	{Name: "ThrowFacts", Version: 1, Tables: []string{"throw_facts"},
+		Inputs:     []string{InTickRate},
+		Thresholds: []string{"THROW_STRENGTH_LEFT", "THROW_STRENGTH_RIGHT", "THROW_VEL_MAX_GAP_TICKS", "UTIL_DEFAULT_TICK_RATE"},
+		Entry:      []string{"ThrowFacts"}},
 	{Name: "ZoneLinks", Version: 1, Tables: []string{"event_zones"},
 		Inputs: []string{InZoneSet}, Upstream: []string{"Utility"}, Entry: []string{"ZoneLinks"}},
 	// The rollups below are written by Compute's shared body but are not

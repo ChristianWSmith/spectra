@@ -91,10 +91,10 @@ func ComputeForBatch(st *store.Store, matchID int64, cfg Config) error {
 // rebuildCareer flag is the ONE difference between them (see the two
 // wrappers' docs).
 func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, rebuildCareer bool, progress func(float64)) error {
-	// Progress: the nine Replace* steps below are each one unit of the
-	// pass, and the career rebuild (when this pass owns it) is the tenth.
+	// Progress: the ten Replace* steps below are each one unit of the
+	// pass, and the career rebuild (when this pass owns it) is the eleventh.
 	// report forwards a fraction only when a callback was supplied.
-	const replaceSteps = 9
+	const replaceSteps = 10
 	const totalSteps = replaceSteps + 1
 	done := 0
 	report := func(f float64) {
@@ -224,6 +224,16 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	if err != nil {
 		return err
 	}
+	// The raw throw facts of every grenade_throw row, interpreted into the throw_facts values
+	// (ThrowFacts) at the match's tick rate.
+	throwRaws, err := st.ThrowRaws(matchID)
+	if err != nil {
+		return err
+	}
+	throwFacts, err := ThrowFacts(throwRaws, cfg)
+	if err != nil {
+		return err
+	}
 	// The flash → blind pairing (FlashPairs) runs first: utility_events
 	// flash_ms/affected and utility_flash_blinds both read it.
 	flashPairs := FlashPairs(evs, cfg, blindDetails, grenades)
@@ -308,6 +318,13 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	}); err != nil {
 		return err
 	}
+	// The interpreted throw facts (throw_facts): the strength bucket, direction sector and speed.
+	if err := stamp("ThrowFacts", func(tx *sql.Tx) error {
+		return store.ReplaceThrowFactsTx(tx, matchID, throwFacts)
+	}); err != nil {
+		return err
+	}
+	stepDone()
 	// The zone-event linkages (event_zones): the zone each stored event and
 	// grenade row sits in, resolved against the map's ACTIVE zone set HERE — at
 	// analyze time, never at read time. The ZoneLinks stamp is its fingerprint
