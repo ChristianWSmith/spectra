@@ -24,7 +24,7 @@ func runRef(t *testing.T, s *Store, name string, binds map[string]string, rule i
 	for k := range binds {
 		names = append(names, ":"+k)
 	}
-	q := "SELECT subject_key, dim, value FROM " + MetricRefSQL(name, names, rule)
+	q := "SELECT subject_key, dim, value FROM " + MetricRefSQL(name, names)
 	for k, v := range binds {
 		q = strings.ReplaceAll(q, ":"+k, v)
 	}
@@ -173,11 +173,11 @@ func TestMetricReferenceReadEqualsPlayerRead(t *testing.T) {
 // no read can add a second freshness test of its own.
 func TestFreshValueBuilderSpellsFreshnessOnce(t *testing.T) {
 	reads := map[string]freshRead{
-		"match":  {scope: scopeMatch, binds: map[string]sqlVal{"match_id": argVal(int64(1))}, rule: argVal(1)},
-		"round":  {scope: scopeRound, binds: map[string]sqlVal{"match_id": argVal(int64(1)), "round": argVal(int64(2))}, rule: argVal(1)},
-		"player": {scope: scopePlayer, rule: argVal(1)},
-		"series": {scope: scopeSeries, binds: map[string]sqlVal{"steam_id": argVal("76561198000000001")}, rule: argVal(1)},
-		"ref":    {scope: scopeRef, metricName: "x", binds: map[string]sqlVal{"match_id": namedVal("match_id")}, rule: literalVal("1")},
+		"match":  {scope: scopeMatch, binds: map[string]sqlVal{"match_id": argVal(int64(1))}},
+		"round":  {scope: scopeRound, binds: map[string]sqlVal{"match_id": argVal(int64(1)), "round": argVal(int64(2))}},
+		"player": {scope: scopePlayer},
+		"series": {scope: scopeSeries, binds: map[string]sqlVal{"steam_id": argVal("76561198000000001")}},
+		"ref":    {scope: scopeRef, metricName: "x", binds: map[string]sqlVal{"match_id": namedVal("match_id")}},
 	}
 	for name, r := range reads {
 		q, _ := freshValueSQL(r)

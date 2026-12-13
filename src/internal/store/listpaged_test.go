@@ -393,14 +393,11 @@ func TestListMatchesPageBehindFacet(t *testing.T) {
 
 	// Live rules at v1: rows 1..4 start at stamp 0 (behind). Make row 1
 	// current and row 3 non-ready → the behind set is rows 4, 2, 0.
-	if _, _, err := s.SetConfig(models.AnalysisConfig{
-		TradeWindowS: 5, TradeOppDistance: 1000, RuleVersion: 1,
-	}, models.DefaultBuyLoadouts()); err != nil {
+	cfg := models.AnalysisConfig{TradeWindowS: 5, TradeOppDistance: 1000, RuleVersion: 1}
+	if _, _, err := s.setConfigT(cfg, models.DefaultBuyLoadouts()); err != nil {
 		t.Fatalf("SetConfig: %v", err)
 	}
-	if err := s.SetMatchRuleVersion(ids[1], 1); err != nil {
-		t.Fatalf("stamp current: %v", err)
-	}
+	stampMatchAt(t, s, ids[1], testFingerprints(cfg, models.DefaultBuyLoadouts()))
 	if _, err := s.db.Exec(`UPDATE matches SET status = 'failed' WHERE id = ?`, ids[3]); err != nil {
 		t.Fatalf("flip failed: %v", err)
 	}

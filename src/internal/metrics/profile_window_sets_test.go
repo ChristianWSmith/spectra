@@ -129,12 +129,8 @@ func TestWindowUnitBehindAfterMatchWrite(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetMetricByName: %v", err)
 	}
-	cfg, err := st.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
 	fresh := func() bool {
-		ok, err := st.UnitFresh(m.ID, m.Version, m.Touched, cfg.RuleVersion, sc)
+		ok, err := st.UnitFresh(m.ID, m.Version, m.Touched, sc)
 		if err != nil {
 			t.Fatalf("UnitFresh: %v", err)
 		}
@@ -191,15 +187,11 @@ func TestWindowUnitNotBehindForOtherPlayer(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetMetricByName: %v", err)
 	}
-	cfg, err := st.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
 	// Match 7 belongs to the other player only.
 	if err := st.DeleteMatchData(7); err != nil {
 		t.Fatalf("DeleteMatchData(7): %v", err)
 	}
-	ok, err := st.UnitFresh(m.ID, m.Version, m.Touched, cfg.RuleVersion, sc)
+	ok, err := st.UnitFresh(m.ID, m.Version, m.Touched, sc)
 	if err != nil {
 		t.Fatalf("UnitFresh: %v", err)
 	}

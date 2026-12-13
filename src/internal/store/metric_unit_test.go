@@ -42,7 +42,7 @@ func TestMatchUnitCoverageIsPerMatch(t *testing.T) {
 		t.Errorf("HasFresh = %v, FreshRows = %d, want true and 1 (A and B stay fresh)", cov.HasFresh, cov.FreshRows)
 	}
 	for _, id := range []int64{a, b} {
-		ok, err := s.UnitFresh(m.ID, m.Version, m.Touched, cfg.RuleVersion, RawScope{MatchID: id})
+		ok, err := s.UnitFresh(m.ID, m.Version, m.Touched, RawScope{MatchID: id})
 		if err != nil || !ok {
 			t.Errorf("UnitFresh(match %d) = %v, %v; want true", id, ok, err)
 		}

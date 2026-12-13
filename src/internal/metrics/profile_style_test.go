@@ -276,11 +276,7 @@ func styleMatchRows(t *testing.T, st *store.Store, expr string) []store.RawMetri
 			args = append(args, sql.Named("match_id", int64(1)))
 		}
 	}
-	cfg, err := st.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	res, err := st.QueryMetric(t.Context(), rewriteRawRefs(expr, g, cfg.RuleVersion), args)
+	res, err := st.QueryMetric(t.Context(), rewriteRawRefs(expr, g), args)
 	if err != nil {
 		t.Fatalf("run %q: %v", expr, err)
 	}

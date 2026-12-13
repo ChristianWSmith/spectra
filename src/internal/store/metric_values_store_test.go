@@ -67,6 +67,18 @@ func stampAnalyzedRuleVersion(t *testing.T, s *Store, matchID int64) {
 	if err != nil {
 		t.Fatalf("GetConfig: %v", err)
 	}
+	loadouts, err := s.GetLoadouts()
+	if err != nil {
+		t.Fatalf("GetLoadouts: %v", err)
+	}
+	// The analyze stage stamps the derivations under the live fingerprints;
+	// publish them first (a fixture's rules are the seeded ones) so the stamps
+	// are current, as Compute would leave them.
+	fps := testFingerprints(cfg, loadouts)
+	if err := s.PublishFingerprints(fps); err != nil {
+		t.Fatalf("PublishFingerprints: %v", err)
+	}
+	stampMatchAt(t, s, matchID, fps)
 	if err := s.SetMatchRuleVersion(matchID, cfg.RuleVersion); err != nil {
 		t.Fatalf("SetMatchRuleVersion: %v", err)
 	}
@@ -75,7 +87,7 @@ func stampAnalyzedRuleVersion(t *testing.T, s *Store, matchID int64) {
 // coverageOf returns the single metric's coverage row.
 func coverageOf(t *testing.T, s *Store, metricID int64, liveRule int) MetricCoverage {
 	t.Helper()
-	all, err := s.MetricCoverage(liveRule)
+	all, err := s.MetricCoverage()
 	if err != nil {
 		t.Fatalf("MetricCoverage: %v", err)
 	}
@@ -141,7 +153,7 @@ func TestMetricCoverageBehindPredicate(t *testing.T) {
 	// its row stays fresh across the bump, with NO write of its own. The
 	// analysis-touched case is pinned in metric_scope_test.go.
 	cfg.RuleVersion = live + 1
-	if _, _, err := s.SetConfig(cfg, models.DefaultBuyLoadouts()); err != nil {
+	if _, _, err := s.setConfigT(cfg, models.DefaultBuyLoadouts()); err != nil {
 		t.Fatalf("SetConfig: %v", err)
 	}
 	if c := coverageOf(t, s, m.ID, live+1); c.Behind || c.FreshRows != 1 {
@@ -427,7 +439,7 @@ func TestWholeVersionBumpDuringStoreReadsBehind(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetMetric: %v", err)
 	}
-	if fresh, err := s.UnitFresh(m.ID, bumped.Version, []string{"events", "players"}, live, scope); err != nil || fresh {
+	if fresh, err := s.UnitFresh(m.ID, bumped.Version, []string{"events", "players"}, scope); err != nil || fresh {
 		t.Fatalf("unit fresh = %v, %v after its row was stamped under the pre-bump version; want behind",
 			fresh, err)
 	}

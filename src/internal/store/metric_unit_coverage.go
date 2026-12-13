@@ -75,28 +75,30 @@ func classifyBinds(expr string) bindShape {
 // analysis axis — their units ARE matches; the steam, map and library shapes
 // carry no single match, exactly as metricValueFreshCond passes for
 // match_id 0 rows.
-func (s *Store) libraryMissing(shape bindShape, metricID int64, version, rule int) (bool, error) {
-	const fresh = `r.metric_version >= ? AND r.rule_version >= ?`
+func (s *Store) libraryMissing(shape bindShape, metricID int64, version int, derivs []string) (bool, error) {
+	const fresh = `r.metric_version >= ?`
 	var unitsMissing string
 	switch shape {
 	case bindSteam:
+		// Career units carry no match: no stamp gates them.
 		unitsMissing = `EXISTS (SELECT 1 FROM players p JOIN matches mt ON mt.id = p.match_id
 			WHERE mt.status = 'ready' AND p.is_bot = 0
 			AND NOT EXISTS (SELECT 1 FROM metric_runs r WHERE r.metric_id = ? AND r.match_id = 0
 				AND r.scope_steam_id = p.steam_id AND r.scope_round = 0 AND ` + fresh + `))`
 	case bindRound:
+		// A round unit is fresh when its match is current and the run is fresh.
 		unitsMissing = `EXISTS (SELECT 1 FROM rounds rd JOIN matches mt ON mt.id = rd.match_id
 			WHERE mt.status = 'ready'
-			AND NOT EXISTS (SELECT 1 FROM metric_runs r WHERE r.metric_id = ? AND r.match_id = rd.match_id
-				AND r.scope_steam_id = '' AND r.scope_round = rd.number AND ` + fresh + analysisAxisClause + `))`
+			AND NOT (` + stampsCurrentSQL("rd.match_id", derivs) + ` AND EXISTS (SELECT 1 FROM metric_runs r WHERE r.metric_id = ? AND r.match_id = rd.match_id
+				AND r.scope_steam_id = '' AND r.scope_round = rd.number AND ` + fresh + `)))`
 	case bindMap:
 		unitsMissing = `EXISTS (SELECT 1 FROM matches mt WHERE mt.status = 'ready' AND ` + officialMapSQL + `
 			AND NOT EXISTS (SELECT 1 FROM metric_runs r WHERE r.metric_id = ? AND r.match_id = 0
 				AND r.scope_steam_id = '' AND r.scope_round = 0 AND r.scope_map = mt.map AND ` + fresh + `))`
 	case bindMatch:
 		unitsMissing = `EXISTS (SELECT 1 FROM matches mt WHERE mt.status = 'ready'
-			AND NOT EXISTS (SELECT 1 FROM metric_runs r WHERE r.metric_id = ? AND r.match_id = mt.id
-				AND r.scope_steam_id = '' AND r.scope_round = 0 AND ` + fresh + analysisAxisClause + `))`
+			AND NOT (` + stampsCurrentSQL("mt.id", derivs) + ` AND EXISTS (SELECT 1 FROM metric_runs r WHERE r.metric_id = ? AND r.match_id = mt.id
+				AND r.scope_steam_id = '' AND r.scope_round = 0 AND ` + fresh + `)))`
 	default:
 		// The library-wide unit exists only once a ready match does: an
 		// empty library owes nothing (the same guard the profile clause
@@ -105,16 +107,9 @@ func (s *Store) libraryMissing(shape bindShape, metricID int64, version, rule in
 			AND NOT EXISTS (SELECT 1 FROM metric_runs r WHERE r.metric_id = ? AND r.match_id = 0
 			AND r.scope_steam_id = '' AND r.scope_round = 0 AND ` + fresh + `)`
 	}
-	// The two MATCH-BOUND shapes above also spell the analysis axis
-	// (analysisAxisClause), whose bind follows the freshness clause's — the
-	// other shapes carry no match and no axis, so they keep three args.
-	args := []any{metricID, version, rule}
-	if shape == bindRound || shape == bindMatch {
-		args = append(args, rule)
-	}
 	var missing int
 	if err := s.db.QueryRow(`SELECT CASE WHEN `+unitsMissing+` THEN 1 ELSE 0 END`,
-		args...).Scan(&missing); err != nil {
+		metricID, version).Scan(&missing); err != nil {
 		return false, err
 	}
 	return missing != 0, nil
@@ -139,8 +134,9 @@ type unitMetric struct {
 	// probe (disabled, touched unknown, unparsed, the constant shapes, and the
 	// library-wide round and library shapes).
 	fixed bool
-	// rule is the rule version this metric's freshness is judged against.
-	rule int
+	// derivs are the stamped derivations this metric's touched set reads: a
+	// unit is fresh only while its match is current for each of them.
+	derivs []string
 	// word is the library-wide Behind word of a per-unit metric, read by the
 	// unit of the OTHER scope (a player read of a :match_id metric, a match
 	// read of a :steam_id metric). It is unit-independent: computed once per
@@ -155,7 +151,6 @@ type unitMetric struct {
 // here, once.
 type UnitCoverageView struct {
 	s       *Store
-	rule    int
 	metrics []unitMetric
 }
 
@@ -163,7 +158,7 @@ type UnitCoverageView struct {
 // order MetricCoverage uses) and classifies each metric. The library-wide
 // answers for round and library shapes are computed here (one bounded EXISTS
 // each); match and steam shapes are answered per unit by ForMatch and ForSteam.
-func (s *Store) LoadUnitCoverage(liveRuleVersion int) (*UnitCoverageView, error) {
+func (s *Store) LoadUnitCoverage() (*UnitCoverageView, error) {
 	rows, err := s.db.Query(
 		// The run form, as MetricCoverage reads it (see there).
 		`SELECT m.id, CASE WHEN m.run_expr <> '' THEN m.run_expr ELSE m.expr END, m.touched, m.version, m.enabled
@@ -197,9 +192,9 @@ func (s *Store) LoadUnitCoverage(liveRuleVersion int) (*UnitCoverageView, error)
 	}
 	_ = rows.Close()
 
-	v := &UnitCoverageView{s: s, rule: liveRuleVersion, metrics: make([]unitMetric, 0, len(list))}
+	v := &UnitCoverageView{s: s, metrics: make([]unitMetric, 0, len(list))}
 	for _, r := range list {
-		m := unitMetric{id: r.id, version: r.version, enabled: r.enabled, rule: liveRuleVersion}
+		m := unitMetric{id: r.id, version: r.version, enabled: r.enabled}
 		switch {
 		case !r.enabled:
 			// A disabled metric is never behind: nothing is pending for it.
@@ -208,15 +203,13 @@ func (s *Store) LoadUnitCoverage(liveRuleVersion int) (*UnitCoverageView, error)
 			// An unknown touched set reads behind, never fresh.
 			m.fixed = true
 		default:
-			if !touchesAnalysis(r.touched) {
-				m.rule = 0
-			}
+			m.derivs = derivationsTouching(r.touched)
 			m.shape = classifyBinds(r.expr)
 			switch m.shape {
 			case bindUnparsed, bindConstBehind:
 				m.fixed = true
 			case bindRound, bindLibrary, bindMap:
-				behind, err := s.libraryMissing(m.shape, r.id, r.version, m.rule)
+				behind, err := s.libraryMissing(m.shape, r.id, r.version, m.derivs)
 				if err != nil {
 					return nil, fmt.Errorf("couldn't load the metric coverage: %w", err)
 				}
@@ -228,15 +221,11 @@ func (s *Store) LoadUnitCoverage(liveRuleVersion int) (*UnitCoverageView, error)
 	return v, nil
 }
 
-// Rule is the live analysis rule version the view was loaded with (the fresh
-// counts of a unit are read against it).
-func (v *UnitCoverageView) Rule() int { return v.rule }
-
 // libraryWord is metric i's library-wide Behind word, cached on the view.
 func (v *UnitCoverageView) libraryWord(i int) (bool, error) {
 	m := &v.metrics[i]
 	if !m.wordKnown {
-		behind, err := v.s.libraryMissing(m.shape, m.id, m.version, m.rule)
+		behind, err := v.s.libraryMissing(m.shape, m.id, m.version, m.derivs)
 		if err != nil {
 			return false, err
 		}
@@ -257,7 +246,7 @@ func (v *UnitCoverageView) ForMatch(matchID int64) ([]UnitCoverage, error) {
 		var err error
 		switch m.shape {
 		case bindMatch:
-			behind, err = v.s.matchUnitBehind(m.id, matchID, m.version, m.rule)
+			behind, err = v.s.matchUnitBehind(m.id, matchID, m.version, m.derivs)
 		case bindSteam:
 			behind, err = v.libraryWord(i)
 		}
@@ -281,7 +270,7 @@ func (v *UnitCoverageView) ForMap(mapName string) ([]UnitCoverage, error) {
 		var err error
 		switch m.shape {
 		case bindMap:
-			behind, err = v.s.mapUnitBehind(m.id, mapName, m.version, m.rule)
+			behind, err = v.s.mapUnitBehind(m.id, mapName, m.version)
 		case bindMatch, bindSteam:
 			behind, err = v.libraryWord(i)
 		}
@@ -295,14 +284,14 @@ func (v *UnitCoverageView) ForMap(mapName string) ([]UnitCoverage, error) {
 
 // mapUnitBehind is ONE map unit's Behind word: true when the official map has a
 // ready match and the metric has no fresh map run record for it.
-func (s *Store) mapUnitBehind(metricID int64, mapName string, version, rule int) (bool, error) {
+func (s *Store) mapUnitBehind(metricID int64, mapName string, version int) (bool, error) {
 	var missing int
 	if err := s.db.QueryRow(
 		`SELECT CASE WHEN EXISTS (SELECT 1 FROM matches mt WHERE mt.status = 'ready' AND mt.map = ? AND `+officialMapSQL+`
 			AND NOT EXISTS (SELECT 1 FROM metric_runs r WHERE r.metric_id = ? AND r.match_id = 0
 				AND r.scope_steam_id = '' AND r.scope_round = 0 AND r.scope_map = mt.map
-				AND r.metric_version >= ? AND r.rule_version >= ?)) THEN 1 ELSE 0 END`,
-		mapName, metricID, version, rule,
+				AND r.metric_version >= ?)) THEN 1 ELSE 0 END`,
+		mapName, metricID, version,
 	).Scan(&missing); err != nil {
 		return false, fmt.Errorf("couldn't read the metric's map unit: %w", err)
 	}
@@ -322,7 +311,7 @@ func (v *UnitCoverageView) ForSteam(steamID string) ([]UnitCoverage, error) {
 		var err error
 		switch m.shape {
 		case bindSteam:
-			behind, err = v.s.steamUnitBehind(m.id, steamID, m.version, m.rule)
+			behind, err = v.s.steamUnitBehind(m.id, steamID, m.version)
 		case bindMatch:
 			behind, err = v.libraryWord(i)
 		}
@@ -338,13 +327,13 @@ func (v *UnitCoverageView) ForSteam(steamID string) ([]UnitCoverage, error) {
 // match is ready and has no fresh run record — or the match's analysis is
 // still behind the probe's rule version (analysisAxisClause, the axis
 // metricValueFreshCond spells for the same unit).
-func (s *Store) matchUnitBehind(metricID, matchID int64, version, rule int) (bool, error) {
+func (s *Store) matchUnitBehind(metricID, matchID int64, version int, derivs []string) (bool, error) {
 	var behind bool
 	if err := s.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM matches mt WHERE mt.id = ? AND mt.status = 'ready'
-		AND NOT EXISTS (SELECT 1 FROM metric_runs r WHERE r.metric_id = ? AND r.match_id = mt.id
+		AND NOT (`+stampsCurrentSQL("mt.id", derivs)+` AND EXISTS (SELECT 1 FROM metric_runs r WHERE r.metric_id = ? AND r.match_id = mt.id
 			AND r.scope_steam_id = '' AND r.scope_round = 0
-			AND r.metric_version >= ? AND r.rule_version >= ?`+analysisAxisClause+`))`,
-		matchID, metricID, version, rule, rule).Scan(&behind); err != nil {
+			AND r.metric_version >= ?)))`,
+		matchID, metricID, version).Scan(&behind); err != nil {
 		return false, fmt.Errorf("couldn't read the match's metric unit: %w", err)
 	}
 	return behind, nil
@@ -352,14 +341,14 @@ func (s *Store) matchUnitBehind(metricID, matchID int64, version, rule int) (boo
 
 // steamUnitBehind is ONE player's unit of a :steam_id metric: behind iff the
 // player is a human of a ready match and has no fresh career run record.
-func (s *Store) steamUnitBehind(metricID int64, steamID string, version, rule int) (bool, error) {
+func (s *Store) steamUnitBehind(metricID int64, steamID string, version int) (bool, error) {
 	var behind bool
 	if err := s.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM players p JOIN matches mt ON mt.id = p.match_id
 		WHERE mt.status = 'ready' AND p.is_bot = 0 AND p.steam_id = ?
 		AND NOT EXISTS (SELECT 1 FROM metric_runs r WHERE r.metric_id = ? AND r.match_id = 0
 			AND r.scope_steam_id = p.steam_id AND r.scope_round = 0
-			AND r.metric_version >= ? AND r.rule_version >= ?))`,
-		steamID, metricID, version, rule).Scan(&behind); err != nil {
+			AND r.metric_version >= ?))`,
+		steamID, metricID, version).Scan(&behind); err != nil {
 		return false, fmt.Errorf("couldn't read the player's metric unit: %w", err)
 	}
 	return behind, nil
@@ -374,7 +363,7 @@ func (s *Store) steamUnitBehind(metricID int64, steamID string, version, rule in
 // rule adjustment (rule 0 for a fact-only metric), and the same ready-match
 // probe as staleMatchUnits. Only the rows' own units are read; the library-wide
 // round and library words are never computed here.
-func (s *Store) MatchesPending(liveRuleVersion int, matchIDs []int64) (map[int64]bool, error) {
+func (s *Store) MatchesPending(matchIDs []int64) (map[int64]bool, error) {
 	out := map[int64]bool{}
 	if len(matchIDs) == 0 {
 		return out, nil
@@ -400,10 +389,7 @@ func (s *Store) MatchesPending(liveRuleVersion int, matchIDs []int64) (map[int64
 		if classifyBinds(expr) != bindMatch {
 			continue
 		}
-		m.rule = liveRuleVersion
-		if !touchesAnalysis(touched) {
-			m.rule = 0
-		}
+		m.derivs = derivationsTouching(touched)
 		metrics = append(metrics, m)
 	}
 	if err := rows.Err(); err != nil {
@@ -413,7 +399,7 @@ func (s *Store) MatchesPending(liveRuleVersion int, matchIDs []int64) (map[int64
 	_ = rows.Close()
 	for _, id := range matchIDs {
 		for _, m := range metrics {
-			behind, err := s.matchUnitBehind(m.id, id, m.version, m.rule)
+			behind, err := s.matchUnitBehind(m.id, id, m.version, m.derivs)
 			if err != nil {
 				return nil, err
 			}

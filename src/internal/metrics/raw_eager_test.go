@@ -17,7 +17,7 @@ import (
 // so a failure partway keeps the units already committed and leaves the
 // failed unit absent.
 func runRawMetric(ctx context.Context, st *store.Store, m models.MetricRow, ruleVersion int) error {
-	units, err := SweepUnits(st, m, ruleVersion)
+	units, err := SweepUnits(st, m)
 	if err != nil {
 		return err
 	}

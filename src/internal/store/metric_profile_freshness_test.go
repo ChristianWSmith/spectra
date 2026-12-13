@@ -123,7 +123,7 @@ func TestImportMarksOnlyMatchPlayersBehindForProfileMetrics(t *testing.T) {
 	}
 	behind := func(name, p string) bool {
 		r := refs[name]
-		fresh, err := s.UnitFresh(r.id, r.version, r.touched, live, RawScope{SteamID: p})
+		fresh, err := s.UnitFresh(r.id, r.version, r.touched, RawScope{SteamID: p})
 		if err != nil {
 			t.Fatalf("UnitFresh(%s, %s): %v", name, p, err)
 		}

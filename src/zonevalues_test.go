@@ -127,11 +127,7 @@ func seedZoneValueMatch(t *testing.T, st *store.Store) int64 {
 	if err := st.SaveExtracted(id, em); err != nil {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
-	cfg, err := st.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	if err := st.SetMatchRuleVersion(id, cfg.RuleVersion); err != nil {
+	if err := stampMatchLive(st, id); err != nil {
 		t.Fatalf("stamp analyzed rule: %v", err)
 	}
 	if err := st.SetMatchStatus(id, models.StatusReady, ""); err != nil {
@@ -548,11 +544,7 @@ func seedZonePoolMatch(t *testing.T, st *store.Store, sha, mapName string, ready
 	if err := st.SaveExtracted(id, em); err != nil {
 		t.Fatalf("SaveExtracted(%s): %v", sha, err)
 	}
-	cfg, err := st.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	if err := st.SetMatchRuleVersion(id, cfg.RuleVersion); err != nil {
+	if err := stampMatchLive(st, id); err != nil {
 		t.Fatalf("stamp analyzed rule: %v", err)
 	}
 	if ready {

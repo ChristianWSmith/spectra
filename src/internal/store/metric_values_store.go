@@ -85,18 +85,7 @@ type MetricCoverage struct {
 // read as a literal placeholder — the axis therefore takes no bind, and
 // the fact-only exemption rides `NOT analysisTouchedExpr` as in the rule
 // axis above.
-var metricValueFreshCond = `v.metric_version >= m.version AND (v.rule_version >= ? OR NOT ` + analysisTouchedExpr +
-	`) AND (NOT ` + analysisTouchedExpr + ` OR NOT EXISTS (SELECT 1 FROM matches am WHERE am.id = v.match_id AND am.analyzed_rule_version < v.rule_version))`
-
-// analysisAxisClause is the SAME analysis axis for a run-record probe: the
-// unit's match (the probe's outer `mt` alias) must have been analyzed at
-// the probe's rule version. The probe's rule is already adjusted the way
-// every other clause here is adjusted (rawBehind / LoadUnitCoverage zero it
-// for a fact-only metric), so a fact-only probe passes vacuously — 0 is
-// below no analyzed_rule_version. A unit with no match (match_id 0: career,
-// map, library) correlates to no row and passes, matching
-// metricValueFreshCond's row clause exactly.
-const analysisAxisClause = ` AND mt.analyzed_rule_version >= ?`
+var metricValueFreshCond = `v.metric_version >= m.version AND (v.match_id = 0 OR ` + rowStampsCurrentSQL + `)`
 
 // MetricCoverage reports every metric's coverage, in the canonical
 // metric-list order (metricOrder — builtin → user → plugin, name ASC), so
@@ -125,26 +114,23 @@ const analysisAxisClause = ` AND mt.analyzed_rule_version >= ?`
 // run records too, so the chain is covered by the run-record check. The read
 // gate takes the forward closure of a unit it computes: an upstream behind is
 // recomputed before any dependent that reads it.
-func (s *Store) MetricCoverage(liveRuleVersion int) ([]MetricCoverage, error) {
-	return s.metricCoverage(liveRuleVersion, true)
+func (s *Store) MetricCoverage() ([]MetricCoverage, error) {
+	return s.metricCoverage(true)
 }
 
-func (s *Store) metricCoverage(liveRuleVersion int, withFresh bool) ([]MetricCoverage, error) {
+func (s *Store) metricCoverage(withFresh bool) ([]MetricCoverage, error) {
 	freshCol := `0`
-	var args []any
 	if withFresh {
 		freshCol = `EXISTS (SELECT 1 FROM metric_values v WHERE v.metric_id = m.id AND ` + metricValueFreshCond + `)`
-		args = append(args, liveRuleVersion)
 	}
 	rows, err := s.db.Query(
 		// The run form (run_expr), not the macro form: the gate analyzes SQL, and a macro
 		// form such as {{DAMAGE_ROUND_CTE}} is refused, which would read the metric behind.
 		// A row saved without a run form (run_expr '') is plain SQL, so its expr stands.
 		`SELECT m.id, CASE WHEN m.run_expr <> '' THEN m.run_expr ELSE m.expr END, m.touched, m.version,
-			`+freshCol+` AS has_fresh, m.enabled
+			` + freshCol + ` AS has_fresh, m.enabled
 		FROM metrics m
-		ORDER BY `+metricOrder,
-		args...,
+		ORDER BY ` + metricOrder,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the metric coverage: %w", err)
@@ -191,13 +177,13 @@ func (s *Store) metricCoverage(liveRuleVersion int, withFresh bool) ([]MetricCov
 		case "":
 			c.Behind = true
 		default:
-			behind, units, err := s.rawBehind(c.MetricID, p.version, liveRuleVersion, p.touched, p.expr)
+			behind, units, err := s.rawBehind(c.MetricID, p.version, p.touched, p.expr)
 			if err != nil {
 				return nil, fmt.Errorf("couldn't load the metric coverage: %w", err)
 			}
 			c.Behind = behind
 			c.BehindMatches = units
-			steams, err := s.staleSteamUnits(c.MetricID, p.version, liveRuleVersion, p.touched, p.expr)
+			steams, err := s.staleSteamUnits(c.MetricID, p.version, p.touched, p.expr)
 			if err != nil {
 				return nil, fmt.Errorf("couldn't load the metric coverage: %w", err)
 			}
@@ -216,22 +202,18 @@ func (s *Store) metricCoverage(liveRuleVersion int, withFresh bool) ([]MetricCov
 // match_id with :round (each ready round). A ready match with no rounds
 // contributes no round unit, so it is covered (no-data, not behind). A
 // statement whose binds cannot be classified is behind, never fresh.
-func (s *Store) rawBehind(metricID int64, version, liveRuleVersion int, touched, expr string) (bool, []int64, error) {
+func (s *Store) rawBehind(metricID int64, version int, touched, expr string) (bool, []int64, error) {
 	// The bind shape is the one classification the per-unit read shares
 	// (classifyBinds, metric_unit_coverage.go).
 	shape := classifyBinds(expr)
 	if shape == bindUnparsed || shape == bindConstBehind {
 		return true, nil, nil
 	}
-	// Only an analysis-dependent metric answers to the rule generation: a
-	// fact-only run is fresh across a rule bump (rule 0 is always met).
-	if !touchesAnalysis(touched) {
-		liveRuleVersion = 0
-	}
+	derivs := derivationsTouching(touched)
 	if shape == bindMatch {
-		return s.staleMatchUnits(metricID, version, liveRuleVersion)
+		return s.staleMatchUnits(metricID, version, derivs)
 	}
-	missing, err := s.libraryMissing(shape, metricID, version, liveRuleVersion)
+	missing, err := s.libraryMissing(shape, metricID, version, derivs)
 	if err != nil {
 		return false, nil, err
 	}
@@ -244,7 +226,7 @@ func (s *Store) rawBehind(metricID int64, version, liveRuleVersion int, touched,
 // CAREER units (match_id 0): they carry no single match, so the analysis
 // axis (metricValueFreshCond, UnitFresh) passes for them and is not spelled
 // here either.
-func (s *Store) staleSteamUnits(metricID int64, version, liveRuleVersion int, touched, expr string) ([]string, error) {
+func (s *Store) staleSteamUnits(metricID int64, version int, touched, expr string) ([]string, error) {
 	st, gerr := AnalyzeMetricSQL(expr, nil)
 	if gerr != nil {
 		return nil, nil
@@ -256,15 +238,14 @@ func (s *Store) staleSteamUnits(metricID int64, version, liveRuleVersion int, to
 	if !used[":steam_id"] || used[":match_id"] || used[":round"] {
 		return nil, nil
 	}
-	if !touchesAnalysis(touched) {
-		liveRuleVersion = 0
-	}
+	// Career units carry no match, so no stamp gates them (their pool is
+	// refused at read time by AnalysisPending, and bumped on change).
 	rows, err := s.db.Query(`SELECT DISTINCT p.steam_id FROM players p JOIN matches mt ON mt.id = p.match_id
 		WHERE mt.status = 'ready' AND p.is_bot = 0
 		AND NOT EXISTS (SELECT 1 FROM metric_runs r WHERE r.metric_id = ? AND r.match_id = 0
 			AND r.scope_steam_id = p.steam_id AND r.scope_round = 0
-			AND r.metric_version >= ? AND r.rule_version >= ?)
-		ORDER BY p.steam_id`, metricID, version, liveRuleVersion)
+			AND r.metric_version >= ?)
+		ORDER BY p.steam_id`, metricID, version)
 	if err != nil {
 		return nil, err
 	}
@@ -282,11 +263,11 @@ func (s *Store) staleSteamUnits(metricID int64, version, liveRuleVersion int, to
 
 // MetricFreshForPlayer counts, per metric, the FRESH career rows (match_id 0)
 // of ONE player: the per-player half of the coverage read.
-func (s *Store) MetricFreshForPlayer(steamID string, liveRuleVersion int) (map[int64]int, error) {
+func (s *Store) MetricFreshForPlayer(steamID string) (map[int64]int, error) {
 	rows, err := s.db.Query(
 		`SELECT v.metric_id, COUNT(*) FROM metric_values v JOIN metrics m ON m.id = v.metric_id
 		 WHERE v.match_id = 0 AND v.subject_key = ? AND `+metricValueFreshCond+` GROUP BY v.metric_id`,
-		steamID, liveRuleVersion)
+		steamID)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the player's metric rows: %w", err)
 	}
@@ -308,11 +289,11 @@ func (s *Store) MetricFreshForPlayer(steamID string, liveRuleVersion int) (map[i
 
 // MetricFreshForMap counts, per metric, the FRESH map rows (match_id 0, the
 // map's scope tag) of ONE map: the per-map half of the coverage read.
-func (s *Store) MetricFreshForMap(mapName string, liveRuleVersion int) (map[int64]int, error) {
+func (s *Store) MetricFreshForMap(mapName string) (map[int64]int, error) {
 	rows, err := s.db.Query(
 		`SELECT v.metric_id, COUNT(*) FROM metric_values v JOIN metrics m ON m.id = v.metric_id
 		 WHERE v.match_id = 0 AND v.scope_steam_id = '' AND v.scope_round = 0 AND v.scope_map = ? AND `+metricValueFreshCond+` GROUP BY v.metric_id`,
-		mapName, liveRuleVersion)
+		mapName)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the map's metric rows: %w", err)
 	}
@@ -335,12 +316,12 @@ func (s *Store) MetricFreshForMap(mapName string, liveRuleVersion int) (map[int6
 // staleMatchUnits lists the ready matches whose unit of a :match_id metric has
 // no fresh run record (the per-unit spelling of the match clause). An empty
 // list means every ready match is fresh for this metric.
-func (s *Store) staleMatchUnits(metricID int64, version, liveRuleVersion int) (bool, []int64, error) {
+func (s *Store) staleMatchUnits(metricID int64, version int, derivs []string) (bool, []int64, error) {
 	rows, err := s.db.Query(`SELECT mt.id FROM matches mt WHERE mt.status = 'ready'
-		AND NOT EXISTS (SELECT 1 FROM metric_runs r WHERE r.metric_id = ? AND r.match_id = mt.id
+		AND NOT (`+stampsCurrentSQL("mt.id", derivs)+` AND EXISTS (SELECT 1 FROM metric_runs r WHERE r.metric_id = ? AND r.match_id = mt.id
 			AND r.scope_steam_id = '' AND r.scope_round = 0
-			AND r.metric_version >= ? AND r.rule_version >= ?`+analysisAxisClause+`)
-		ORDER BY mt.id`, metricID, version, liveRuleVersion, liveRuleVersion)
+			AND r.metric_version >= ?))
+		ORDER BY mt.id`, metricID, version)
 	if err != nil {
 		return false, nil, err
 	}
@@ -362,11 +343,11 @@ func (s *Store) staleMatchUnits(metricID int64, version, liveRuleVersion int) (b
 // MetricFreshForMatch counts, per metric, the FRESH rows (metricValueFreshCond)
 // that belong to ONE match: the per-match half of the coverage read. The match
 // view's state asks only whether this match holds fresh values.
-func (s *Store) MetricFreshForMatch(matchID int64, liveRuleVersion int) (map[int64]int, error) {
+func (s *Store) MetricFreshForMatch(matchID int64) (map[int64]int, error) {
 	rows, err := s.db.Query(
 		`SELECT v.metric_id, COUNT(*) FROM metric_values v JOIN metrics m ON m.id = v.metric_id
 		 WHERE v.match_id = ? AND `+metricValueFreshCond+` GROUP BY v.metric_id`,
-		matchID, liveRuleVersion)
+		matchID)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the match's metric rows: %w", err)
 	}
@@ -398,20 +379,18 @@ func (s *Store) MetricFreshForMatch(matchID int64, liveRuleVersion int) (map[int
 // rule is the adjusted one (0 for a fact-only metric, where the clause is
 // vacuous), so both axes of the freshness test are decided by the one
 // adjusted value — a unit with no match correlates to no row and passes.
-func (s *Store) UnitFresh(metricID int64, version int, touched []string, liveRuleVersion int, scope RawScope) (bool, error) {
-	if !touchesAnalysis(touchedColumn(touched)) {
-		liveRuleVersion = 0
-	}
+func (s *Store) UnitFresh(metricID int64, version int, touched []string, scope RawScope) (bool, error) {
+	derivs := derivationsTouching(touchedColumn(touched))
 	var n int
 	if err := s.db.QueryRow(
 		`SELECT COUNT(*) FROM metric_runs r
 		 WHERE r.metric_id = ? AND r.match_id = ? AND r.scope_steam_id = ? AND r.scope_round = ?
 		   AND r.scope_window = ? AND r.scope_map = ? AND r.scope_side = ? AND r.scope_baseline = ?
-		   AND r.metric_version >= ? AND r.rule_version >= ?
-		   AND NOT EXISTS (SELECT 1 FROM matches am WHERE am.id = r.match_id AND am.analyzed_rule_version < ?)`,
+		   AND r.metric_version >= ?
+		   AND (r.match_id = 0 OR `+stampsCurrentSQL("r.match_id", derivs)+`)`,
 		metricID, scope.MatchID, scrub(scope.SteamID), scope.Round,
 		scrub(scope.Window), scrub(scope.Map), scrub(scope.Side), scrub(scope.Baseline),
-		version, liveRuleVersion, liveRuleVersion,
+		version,
 	).Scan(&n); err != nil {
 		return false, fmt.Errorf("couldn't read the metric's unit: %w", err)
 	}
@@ -459,21 +438,21 @@ func (s *Store) UnitFresh(metricID int64, version int, touched []string, liveRul
 // unit settles with no error (ReadGate.computeUnit) and clears as soon as
 // the pool's behind matches reanalyze: the recovery paths dispatch exactly
 // this set.
-func (s *Store) AnalysisPending(touched []string, scope RawScope, liveRuleVersion int) (bool, error) {
-	if liveRuleVersion <= 0 {
+func (s *Store) AnalysisPending(touched []string, scope RawScope) (bool, error) {
+	derivs := derivationsTouching(touchedColumn(touched))
+	if len(derivs) == 0 {
 		return false, nil
 	}
-	if !touchesAnalysis(touchedColumn(touched)) {
-		return false, nil
-	}
+	// A pool match is behind when any derivation the metric touches is not
+	// current for it (stampsCurrentSQL over the match).
 	var (
 		q    string
 		args []any
 	)
 	switch {
 	case scope.MatchID > 0:
-		q = `SELECT EXISTS (SELECT 1 FROM matches WHERE id = ? AND analyzed_rule_version < ?)`
-		args = []any{scope.MatchID, liveRuleVersion}
+		q = `SELECT EXISTS (SELECT 1 FROM matches m WHERE m.id = ? AND NOT ` + stampsCurrentSQL("m.id", derivs) + `)`
+		args = []any{scope.MatchID}
 	case scope.SteamID != "":
 		// The career pool: the ready matches this player appears in as a
 		// human — the same membership ReadyMatchIDsForPlayer lists, so the
@@ -481,27 +460,24 @@ func (s *Store) AnalysisPending(touched []string, scope RawScope, liveRuleVersio
 		q = `SELECT EXISTS (SELECT 1 FROM players p
 			JOIN matches m ON m.id = p.match_id
 			WHERE p.steam_id = ? AND p.is_bot = 0 AND m.status = 'ready'
-			  AND m.analyzed_rule_version < ?)`
-		args = []any{scrub(scope.SteamID), liveRuleVersion}
+			  AND NOT ` + stampsCurrentSQL("m.id", derivs) + `)`
+		args = []any{scrub(scope.SteamID)}
 	case scope.Map != "" && mappack.IsMapName(scope.Map):
 		// The map pool: ReadyMatchIDsForMap's membership (ready matches on
-		// this official map) cut by the same behind conjunct. A name that
-		// is not an official map has no pool — the helper's guard — so
-		// there is nothing to wait for.
-		q = `SELECT EXISTS (SELECT 1 FROM matches
-			WHERE status = 'ready' AND map = ? AND analyzed_rule_version < ?)`
-		args = []any{scope.Map, liveRuleVersion}
+		// this official map) cut by the same stamp conjunct. A name that is
+		// not an official map has no pool — the helper's guard.
+		q = `SELECT EXISTS (SELECT 1 FROM matches m
+			WHERE m.status = 'ready' AND m.map = ? AND NOT ` + stampsCurrentSQL("m.id", derivs) + `)`
+		args = []any{scope.Map}
 	case scope.Map != "":
 		return false, nil
 	default:
-		// The library pool: every ready match (ReadyMatchIDs) cut by the
-		// behind conjunct.
-		q = `SELECT EXISTS (SELECT 1 FROM matches WHERE status = 'ready' AND analyzed_rule_version < ?)`
-		args = []any{liveRuleVersion}
+		// The library pool: every ready match (ReadyMatchIDs).
+		q = `SELECT EXISTS (SELECT 1 FROM matches m WHERE m.status = 'ready' AND NOT ` + stampsCurrentSQL("m.id", derivs) + `)`
 	}
 	var pending bool
 	if err := s.db.QueryRow(q, args...).Scan(&pending); err != nil {
-		return false, fmt.Errorf("couldn't read the pool's analysis stamps: %w", err)
+		return false, fmt.Errorf("couldn't read the analysis pool: %w", err)
 	}
 	return pending, nil
 }
@@ -897,15 +873,10 @@ func (s *Store) GetMetricValuesForMatch(matchID int64, metricIDs []int64) ([]mod
 	if err := s.gateValueRead(ValueReadRequest{Grain: GrainMatch, MatchID: matchID, MetricIDs: metricIDs}); err != nil {
 		return nil, fmt.Errorf("couldn't load the match metric values: %w", err)
 	}
-	cfg, err := s.GetConfig()
-	if err != nil {
-		return nil, fmt.Errorf("couldn't load the match metric values: %w", err)
-	}
 	q, args := freshValueSQL(freshRead{
 		scope:     scopeMatch,
 		metricIDs: metricIDs,
 		binds:     map[string]sqlVal{"match_id": argVal(matchID)},
-		rule:      argVal(cfg.RuleVersion),
 	})
 	rows, err := s.db.Query(q, args...)
 	if err != nil {
@@ -1017,15 +988,10 @@ func (s *Store) GetMetricValuesForRound(matchID, round int64, metricIDs []int64)
 	if err := s.gateValueRead(ValueReadRequest{Grain: GrainRound, MatchID: matchID, Round: round, MetricIDs: metricIDs}); err != nil {
 		return nil, fmt.Errorf("couldn't load the round metric values: %w", err)
 	}
-	cfg, err := s.GetConfig()
-	if err != nil {
-		return nil, fmt.Errorf("couldn't load the round metric values: %w", err)
-	}
 	q, args := freshValueSQL(freshRead{
 		scope:     scopeRound,
 		metricIDs: metricIDs,
 		binds:     map[string]sqlVal{"match_id": argVal(matchID), "round": argVal(round)},
-		rule:      argVal(cfg.RuleVersion),
 	})
 	rows, err := s.db.Query(q, args...)
 	if err != nil {
@@ -1051,10 +1017,6 @@ func (s *Store) GetMetricValuesForPlayer(steamID string, metricIDs []int64) ([]m
 	if err := s.gateValueRead(ValueReadRequest{Grain: GrainPlayer, SteamID: steamID, MetricIDs: metricIDs}); err != nil {
 		return nil, fmt.Errorf("couldn't load the player metric values: %w", err)
 	}
-	cfg, err := s.GetConfig()
-	if err != nil {
-		return nil, fmt.Errorf("couldn't load the player metric values: %w", err)
-	}
 	binds := map[string]sqlVal{}
 	if steamID != "" {
 		binds["steam_id"] = argVal(steamID)
@@ -1063,7 +1025,6 @@ func (s *Store) GetMetricValuesForPlayer(steamID string, metricIDs []int64) ([]m
 		scope:     scopePlayer,
 		metricIDs: metricIDs,
 		binds:     binds,
-		rule:      argVal(cfg.RuleVersion),
 	})
 	rows, err := s.db.Query(q, args...)
 	if err != nil {
@@ -1088,15 +1049,10 @@ func (s *Store) GetMetricValuesForMap(mapName string, metricIDs []int64) ([]mode
 	if err := s.gateValueRead(ValueReadRequest{Grain: GrainMap, Map: mapName, MetricIDs: metricIDs}); err != nil {
 		return nil, fmt.Errorf("couldn't load the map metric values: %w", err)
 	}
-	cfg, err := s.GetConfig()
-	if err != nil {
-		return nil, fmt.Errorf("couldn't load the map metric values: %w", err)
-	}
 	q, args := freshValueSQL(freshRead{
 		scope:     scopeMap,
 		metricIDs: metricIDs,
 		binds:     map[string]sqlVal{"map": argVal(mapName)},
-		rule:      argVal(cfg.RuleVersion),
 	})
 	rows, err := s.db.Query(q, args...)
 	if err != nil {
@@ -1205,15 +1161,10 @@ func (s *Store) GetPlayerMetricSeries(steamID string, metricIDs []int64) ([]mode
 	if err := s.gateValueRead(ValueReadRequest{Grain: GrainSeries, SteamID: scrub(steamID), MetricIDs: metricIDs}); err != nil {
 		return nil, fmt.Errorf("couldn't load the metric series: %w", err)
 	}
-	cfg, err := s.GetConfig()
-	if err != nil {
-		return nil, fmt.Errorf("couldn't load the metric series: %w", err)
-	}
 	q, args := freshValueSQL(freshRead{
 		scope:     scopeSeries,
 		metricIDs: metricIDs,
 		binds:     map[string]sqlVal{"steam_id": argVal(scrub(steamID))},
-		rule:      argVal(cfg.RuleVersion),
 	})
 	rows, err := s.db.Query(q, args...)
 	if err != nil {

@@ -21,11 +21,7 @@ import (
 // coverageOf returns one metric's (behind, freshRows) from THE predicate.
 func coverageOf(t *testing.T, st *store.Store, metricID int64) (behind bool, fresh int) {
 	t.Helper()
-	cfg, err := st.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	all, err := st.MetricCoverage(cfg.RuleVersion)
+	all, err := st.MetricCoverage()
 	if err != nil {
 		t.Fatalf("MetricCoverage: %v", err)
 	}
@@ -105,7 +101,7 @@ func TestBehindPredicateCycle(t *testing.T) {
 	}
 	cfg.TradeWindowS = cfg.TradeWindowS + 1 // a real change (the service's no-op compare)
 	cfg.RuleVersion = cfg.RuleVersion + 1
-	bumped, _, err := f.st.SetConfig(cfg, models.DefaultBuyLoadouts())
+	bumped, _, err := setConfigFP(f.st, cfg, models.DefaultBuyLoadouts())
 	if err != nil {
 		t.Fatalf("SetConfig: %v", err)
 	}

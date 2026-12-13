@@ -143,7 +143,7 @@ func TestPooledReferencesCountOnlyReadyMatches(t *testing.T) {
 	}
 	cfg.TradeWindowS = cfg.TradeWindowS + 1
 	cfg.RuleVersion = cfg.RuleVersion + 1
-	if _, _, err := st.SetConfig(cfg, loadouts); err != nil {
+	if _, _, err := setConfigFP(st, cfg, loadouts); err != nil {
 		t.Fatalf("SetConfig (rule edit): %v", err)
 	}
 	// The rule edit's analysis re-run re-stamps the READY match only; a match
@@ -155,8 +155,7 @@ func TestPooledReferencesCountOnlyReadyMatches(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetMetricByName: %v", err)
 	}
-	if fresh, err := st.UnitFresh(upRow.ID, upRow.Version, []string{"player_stats"},
-		cfg.RuleVersion, store.RawScope{MatchID: pooledReadyMatchB}); err != nil {
+	if fresh, err := st.UnitFresh(upRow.ID, upRow.Version, []string{"player_stats"}, store.RawScope{MatchID: pooledReadyMatchB}); err != nil {
 		t.Fatalf("UnitFresh: %v", err)
 	} else if fresh {
 		t.Errorf("the failed match's upstream unit recomputed; the compute pool is ready-only")
@@ -353,11 +352,7 @@ func TestCareerUnitRecomputesAfterLastReadyMatchLeaves(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: GetMetricByName: %v", stage, err)
 		}
-		cfg, err := st.GetConfig()
-		if err != nil {
-			t.Fatalf("%s: GetConfig: %v", stage, err)
-		}
-		ok, err := st.UnitFresh(m.ID, m.Version, m.Touched, cfg.RuleVersion,
+		ok, err := st.UnitFresh(m.ID, m.Version, m.Touched,
 			store.RawScope{SteamID: rawPoolReadySteam})
 		if err != nil {
 			t.Fatalf("%s: UnitFresh: %v", stage, err)
@@ -397,11 +392,7 @@ func unitFreshAt(t *testing.T, st *store.Store, name string, sc store.RawScope) 
 	if err != nil {
 		t.Fatalf("GetMetricByName(%s): %v", name, err)
 	}
-	cfg, err := st.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	ok, err := st.UnitFresh(m.ID, m.Version, m.Touched, cfg.RuleVersion, sc)
+	ok, err := st.UnitFresh(m.ID, m.Version, m.Touched, sc)
 	if err != nil {
 		t.Fatalf("UnitFresh: %v", err)
 	}

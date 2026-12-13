@@ -424,7 +424,15 @@ func (s *AnalyticsService) SetAnalysisConfig(in AnalysisConfigInput) (AnalysisCo
 		return cur, nil
 	}
 	next.RuleVersion = cur.RuleVersion + 1 // input ruleVersion ignored — bump on CHANGE
-	if _, _, err := s.st.SetConfig(next, loadouts); err != nil {
+	fps, err := analytics.LiveFingerprints(store.AnalysisInput{
+		Config:   next,
+		Loadouts: loadouts,
+		Buy:      models.DeriveBuyThresholds(loadouts, prices),
+	})
+	if err != nil {
+		return AnalysisConfigView{}, err
+	}
+	if _, _, err := s.st.SetConfig(next, loadouts, fps); err != nil {
 		return AnalysisConfigView{}, err
 	}
 	return s.analysisView()

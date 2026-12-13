@@ -79,18 +79,14 @@ func TestImportingMatchLeavesOtherMatchesFresh(t *testing.T) {
 		t.Errorf("C's fresh rows = %d, want 3", len(got))
 	}
 	check("after the read of C")
-	cfg, err := st.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
 	// A's and B's run records were never reset by C's read.
 	for _, id := range []int64{a, b} {
-		ok, err := st.UnitFresh(m.ID, m.Version, g.Touched, cfg.RuleVersion, store.RawScope{MatchID: id})
+		ok, err := st.UnitFresh(m.ID, m.Version, g.Touched, store.RawScope{MatchID: id})
 		if err != nil || !ok {
 			t.Errorf("match %d run record reset by C's read: %v, %v", id, ok, err)
 		}
 	}
-	cov, err := st.MetricCoverage(cfg.RuleVersion)
+	cov, err := st.MetricCoverage()
 	if err != nil {
 		t.Fatalf("MetricCoverage: %v", err)
 	}

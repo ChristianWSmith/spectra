@@ -659,6 +659,16 @@ CREATE TABLE IF NOT EXISTS match_derivation_stamps (
 );
 CREATE INDEX IF NOT EXISTS idx_match_derivation_stamps ON match_derivation_stamps(derivation, input_hash, match_id);
 
+-- The LIVE fingerprint per analysis derivation under the current rules
+-- (analytics.Fingerprints, published by store.PublishFingerprints and by the
+-- rule save in the same transaction). A match's stamp is current for a
+-- derivation iff it equals this row. Provenance of the rules, not metric-
+-- readable.
+CREATE TABLE IF NOT EXISTS analysis_fingerprints (
+	derivation TEXT PRIMARY KEY,
+	fingerprint TEXT NOT NULL
+);
+
 -- Stored metric VALUES (owner rulings 2026-11-13): every saved metric is
 -- stored and never calculated for a saved read; a metric is always ONE
 -- number addressed to a subject —

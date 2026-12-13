@@ -67,7 +67,7 @@ func All(ctx context.Context, st *store.Store) error {
 
 // one runs every stale unit of one metric in order.
 func one(ctx context.Context, st *store.Store, m models.MetricRow, ruleVersion int) error {
-	units, err := metrics.SweepUnits(st, m, ruleVersion)
+	units, err := metrics.SweepUnits(st, m)
 	if err != nil {
 		return err
 	}

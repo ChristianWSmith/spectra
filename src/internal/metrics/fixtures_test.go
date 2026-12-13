@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ChristianWSmith/spectra/internal/analytics"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
@@ -46,6 +47,24 @@ func stampSeededMatches(t *testing.T, st *store.Store, path string) {
 // stampMatchAnalyzed stamps ONE fixture match the way the analyze stage does.
 func stampMatchAnalyzed(t *testing.T, st *store.Store, matchID int64) {
 	t.Helper()
+	// The analyze stage stamps each derivation under the live fingerprints
+	// (analytics.Compute), so publish them and stamp the match with them.
+	in, err := st.GetAnalysisInput()
+	if err != nil {
+		t.Fatalf("GetAnalysisInput: %v", err)
+	}
+	fps, err := analytics.LiveFingerprints(in)
+	if err != nil {
+		t.Fatalf("LiveFingerprints: %v", err)
+	}
+	if err := st.PublishFingerprints(fps); err != nil {
+		t.Fatalf("PublishFingerprints: %v", err)
+	}
+	for d, fp := range fps {
+		if err := st.WriteDerivation(matchID, d, fp, func(*sql.Tx) error { return nil }); err != nil {
+			t.Fatalf("WriteDerivation(%s): %v", d, err)
+		}
+	}
 	cfg, err := st.GetConfig()
 	if err != nil {
 		t.Fatalf("GetConfig: %v", err)
@@ -2969,11 +2988,7 @@ func rawPreviewSteamRows(t *testing.T, st *store.Store, expr, steam string) []st
 			args = append(args, sql.Named("steam_id", steam))
 		}
 	}
-	cfg, err := st.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	res, err := st.QueryMetric(t.Context(), rewriteRawRefs(expr, g, cfg.RuleVersion), args)
+	res, err := st.QueryMetric(t.Context(), rewriteRawRefs(expr, g), args)
 	if err != nil {
 		t.Fatalf("run %q (steam %q): %v", expr, steam, err)
 	}

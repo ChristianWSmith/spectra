@@ -140,7 +140,7 @@ func TestMetricCoverageDisabledNeverBehind(t *testing.T) {
 	}
 	coverageOf := func() MetricCoverage {
 		t.Helper()
-		cov, err := s.MetricCoverage(0)
+		cov, err := s.MetricCoverage()
 		if err != nil {
 			t.Fatalf("MetricCoverage: %v", err)
 		}

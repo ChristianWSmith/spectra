@@ -190,7 +190,7 @@ func TestRuleVersionBumpDoesNotLoseARacingRuleSave(t *testing.T) {
 	raced := snapshot
 	raced.TradeWindowS += 1
 	raced.RuleVersion = snapshot.RuleVersion + 1
-	if _, _, err := st.SetConfig(raced, models.DefaultBuyLoadouts()); err != nil {
+	if _, _, err := st.setConfigT(raced, models.DefaultBuyLoadouts()); err != nil {
 		t.Fatalf("SetConfig: %v", err)
 	}
 	if err := st.SetMatchRuleVersion(matchID, raced.RuleVersion); err != nil {

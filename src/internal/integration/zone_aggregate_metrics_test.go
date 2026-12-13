@@ -270,11 +270,7 @@ func TestZoneAggregateMetricsCompute(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetMetricByName(match_zone_all_kills): %v", err)
 	}
-	cfg, err := st.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	fresh, err := st.UnitFresh(up.ID, up.Version, up.Touched, cfg.RuleVersion, store.RawScope{MatchID: m2})
+	fresh, err := st.UnitFresh(up.ID, up.Version, up.Touched, store.RawScope{MatchID: m2})
 	if err != nil {
 		t.Fatalf("UnitFresh(match_zone_all_kills): %v", err)
 	}

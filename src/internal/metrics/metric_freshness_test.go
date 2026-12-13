@@ -42,11 +42,7 @@ func TestRawScopesReadFreshAfterOneSweep(t *testing.T) {
 	if err := eagerAll(ctx, st); err != nil {
 		t.Fatalf("eagerAll: %v", err)
 	}
-	cfg, err := st.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	cov, err := st.MetricCoverage(cfg.RuleVersion)
+	cov, err := st.MetricCoverage()
 	if err != nil {
 		t.Fatalf("MetricCoverage: %v", err)
 	}
@@ -71,7 +67,7 @@ func TestRawScopesReadFreshAfterOneSweep(t *testing.T) {
 	if _, err := st.SaveMetricWithDeps(row, nil, true); err != nil {
 		t.Fatalf("SaveMetricWithDeps (semantic bump): %v", err)
 	}
-	cov, err = st.MetricCoverage(cfg.RuleVersion)
+	cov, err = st.MetricCoverage()
 	if err != nil {
 		t.Fatalf("MetricCoverage after bump: %v", err)
 	}

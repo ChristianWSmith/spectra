@@ -620,14 +620,14 @@ func (g *ReadGate) reportProgress(rc *readRun, metricID int64) {
 // cell keeps the honest behind state and a dependent never reads the refused
 // input's stale rows as NULLs (which would store a partial value).
 func (g *ReadGate) computeUnit(rc *readRun, p *unitPlan, sc store.RawScope, key unitFlightKey) error {
-	fresh, err := g.st.UnitFresh(p.row.ID, p.row.Version, p.touched, rc.rule, sc)
+	fresh, err := g.st.UnitFresh(p.row.ID, p.row.Version, p.touched, sc)
 	if err != nil {
 		return err
 	}
 	if fresh {
 		return nil
 	}
-	pending, err := g.st.AnalysisPending(p.touched, sc, rc.rule)
+	pending, err := g.st.AnalysisPending(p.touched, sc)
 	if err != nil {
 		return err
 	}
@@ -656,7 +656,7 @@ func (g *ReadGate) computeUnit(rc *readRun, p *unitPlan, sc store.RawScope, key 
 	}()
 	// Re-check under the flight: a leader that finished between the first
 	// check and the flight insert already stored this unit.
-	fresh, err = g.st.UnitFresh(p.row.ID, p.row.Version, p.touched, rc.rule, sc)
+	fresh, err = g.st.UnitFresh(p.row.ID, p.row.Version, p.touched, sc)
 	if err != nil {
 		f.err = err
 		return err
@@ -759,14 +759,14 @@ var errUnitPending = errors.New("unit is waiting for its analysis")
 // pending its analysis is refused the same way an enabled one is — never
 // reported as a failure.
 func (g *ReadGate) requireFresh(rc *readRun, up *unitPlan, sc store.RawScope) error {
-	fresh, err := g.st.UnitFresh(up.row.ID, up.row.Version, up.touched, rc.rule, sc)
+	fresh, err := g.st.UnitFresh(up.row.ID, up.row.Version, up.touched, sc)
 	if err != nil {
 		return err
 	}
 	if fresh {
 		return nil
 	}
-	pending, err := g.st.AnalysisPending(up.touched, sc, rc.rule)
+	pending, err := g.st.AnalysisPending(up.touched, sc)
 	if err != nil {
 		return err
 	}

@@ -19,6 +19,7 @@ func TestReadGateStoreSkipsAMarkThatLandedDuringTheCompute(t *testing.T) {
 	st := seededStore(t)
 	g := InstallReadGate(st)
 	m1 := lazyMatch(t, st)
+	stampMatchAnalyzed(t, st, m1)
 	m, err := st.SaveMetricWithDeps(models.MetricRow{
 		Name: "stamp_marked_mid_run", Title: "stamp_marked_mid_run", Origin: "user",
 		Expr:    "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM round_classifications WHERE match_id = :match_id",
@@ -28,22 +29,9 @@ func TestReadGateStoreSkipsAMarkThatLandedDuringTheCompute(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SaveMetricWithDeps: %v", err)
 	}
-	cfg, err := st.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	live := cfg.RuleVersion
 	scope := store.RawScope{MatchID: m1}
 	touched := []string{"round_classifications"}
-	// The unit is behind on the analysis rule axis: its run record carries
-	// the previous rule version while staying at a non-zero metric_version,
-	// so a mark on that record is a visible change of the run-record axis
-	// (the mark axis, metric_mark_seq, carries the marks a run record
-	// cannot show — a unit with none, or an already zeroed one).
-	if err := st.ReplaceRawMetricValues(m.ID, m.Version, live-1, scope, nil); err != nil {
-		t.Fatalf("ReplaceRawMetricValues: %v", err)
-	}
-	if fresh, err := st.UnitFresh(m.ID, m.Version, touched, live, scope); err != nil || fresh {
+	if fresh, err := st.UnitFresh(m.ID, m.Version, touched, scope); err != nil || fresh {
 		t.Fatalf("unit fresh = %v, %v; want behind before the read", fresh, err)
 	}
 
@@ -68,7 +56,7 @@ func TestReadGateStoreSkipsAMarkThatLandedDuringTheCompute(t *testing.T) {
 	if runs != 1 {
 		t.Fatalf("the read ran %d computes, want 1", runs)
 	}
-	if fresh, err := st.UnitFresh(m.ID, m.Version, touched, live, scope); err != nil || fresh {
+	if fresh, err := st.UnitFresh(m.ID, m.Version, touched, scope); err != nil || fresh {
 		t.Fatalf("unit fresh = %v, %v after a mark landed during its compute; want behind",
 			fresh, err)
 	}
@@ -85,6 +73,7 @@ func TestReadGateStoreSkipsAMarkOnAUnitWithNoRunRecord(t *testing.T) {
 	st := seededStore(t)
 	g := InstallReadGate(st)
 	m1 := lazyMatch(t, st)
+	stampMatchAnalyzed(t, st, m1)
 	m, err := st.SaveMetricWithDeps(models.MetricRow{
 		Name: "stamp_marked_mid_first_run", Title: "stamp_marked_mid_first_run", Origin: "user",
 		Expr:    "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM round_classifications WHERE match_id = :match_id",
@@ -94,17 +83,12 @@ func TestReadGateStoreSkipsAMarkOnAUnitWithNoRunRecord(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SaveMetricWithDeps: %v", err)
 	}
-	cfg, err := st.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	live := cfg.RuleVersion
 	scope := store.RawScope{MatchID: m1}
 	touched := []string{"round_classifications"}
 	// No run record at all: the unit has never been stored, so the mark
 	// below updates nothing (this is the case the run-record guard cannot
 	// see).
-	if fresh, err := st.UnitFresh(m.ID, m.Version, touched, live, scope); err != nil || fresh {
+	if fresh, err := st.UnitFresh(m.ID, m.Version, touched, scope); err != nil || fresh {
 		t.Fatalf("unit fresh = %v, %v; want behind before the first read", fresh, err)
 	}
 
@@ -130,7 +114,7 @@ func TestReadGateStoreSkipsAMarkOnAUnitWithNoRunRecord(t *testing.T) {
 	if runs != 1 {
 		t.Fatalf("the read ran %d computes, want 1", runs)
 	}
-	if fresh, err := st.UnitFresh(m.ID, m.Version, touched, live, scope); err != nil || fresh {
+	if fresh, err := st.UnitFresh(m.ID, m.Version, touched, scope); err != nil || fresh {
 		t.Fatalf("unit fresh = %v, %v after a mark landed on its first compute; want behind",
 			fresh, err)
 	}
@@ -146,6 +130,7 @@ func TestReadGateStoreSkipsASecondMarkOnAnAlreadyMarkedUnit(t *testing.T) {
 	st := seededStore(t)
 	g := InstallReadGate(st)
 	m1 := lazyMatch(t, st)
+	stampMatchAnalyzed(t, st, m1)
 	m, err := st.SaveMetricWithDeps(models.MetricRow{
 		Name: "stamp_marked_twice_mid_run", Title: "stamp_marked_twice_mid_run", Origin: "user",
 		Expr:    "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM round_classifications WHERE match_id = :match_id",
@@ -172,7 +157,7 @@ func TestReadGateStoreSkipsASecondMarkOnAnAlreadyMarkedUnit(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("ReplaceRoundClassifications: %v", err)
 	}
-	if fresh, err := st.UnitFresh(m.ID, m.Version, touched, live, scope); err != nil || fresh {
+	if fresh, err := st.UnitFresh(m.ID, m.Version, touched, scope); err != nil || fresh {
 		t.Fatalf("unit fresh = %v, %v; want behind after the first mark", fresh, err)
 	}
 
@@ -197,7 +182,7 @@ func TestReadGateStoreSkipsASecondMarkOnAnAlreadyMarkedUnit(t *testing.T) {
 	if runs != 1 {
 		t.Fatalf("the read ran %d computes, want 1", runs)
 	}
-	if fresh, err := st.UnitFresh(m.ID, m.Version, touched, live, scope); err != nil || fresh {
+	if fresh, err := st.UnitFresh(m.ID, m.Version, touched, scope); err != nil || fresh {
 		t.Fatalf("unit fresh = %v, %v after a second mark landed mid-compute; want behind",
 			fresh, err)
 	}
@@ -213,6 +198,7 @@ func TestReadGateStoresAComputeWithNoWrite(t *testing.T) {
 	st := seededStore(t)
 	g := InstallReadGate(st)
 	m1 := lazyMatch(t, st)
+	stampMatchAnalyzed(t, st, m1)
 	m, err := st.SaveMetricWithDeps(models.MetricRow{
 		Name: "stamp_stored_without_a_write", Title: "stamp_stored_without_a_write", Origin: "user",
 		Expr:    "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM rounds WHERE match_id = :match_id",
@@ -222,11 +208,6 @@ func TestReadGateStoresAComputeWithNoWrite(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SaveMetricWithDeps: %v", err)
 	}
-	cfg, err := st.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	live := cfg.RuleVersion
 	scope := store.RawScope{MatchID: m1}
 	touched := []string{"rounds"}
 
@@ -247,7 +228,7 @@ func TestReadGateStoresAComputeWithNoWrite(t *testing.T) {
 	if len(rows) == 0 {
 		t.Fatalf("the read served no row(s) for a fact-only compute with no write, want the stored value")
 	}
-	if fresh, err := st.UnitFresh(m.ID, m.Version, touched, live, scope); err != nil || !fresh {
+	if fresh, err := st.UnitFresh(m.ID, m.Version, touched, scope); err != nil || !fresh {
 		t.Fatalf("unit fresh = %v, %v after an untouched compute; want fresh", fresh, err)
 	}
 }

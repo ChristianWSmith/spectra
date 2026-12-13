@@ -102,11 +102,11 @@ func TestUnitCoverageMatchesLibrary(t *testing.T) {
 		}
 	}
 
-	view, err := s.LoadUnitCoverage(cfg.RuleVersion)
+	view, err := s.LoadUnitCoverage()
 	if err != nil {
 		t.Fatalf("LoadUnitCoverage: %v", err)
 	}
-	all, err := s.MetricCoverage(cfg.RuleVersion)
+	all, err := s.MetricCoverage()
 	if err != nil {
 		t.Fatalf("MetricCoverage: %v", err)
 	}

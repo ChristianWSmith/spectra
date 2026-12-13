@@ -246,8 +246,7 @@ func TestGoldenZoneMetricsCompute(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetMetricByName(map_zone_kills): %v", err)
 	}
-	poolFresh, err := st.UnitFresh(pool.ID, pool.Version, pool.Touched,
-		seeded.RuleVersion, store.RawScope{Map: "de_nuke"})
+	poolFresh, err := st.UnitFresh(pool.ID, pool.Version, pool.Touched, store.RawScope{Map: "de_nuke"})
 	if err != nil {
 		t.Fatalf("UnitFresh(map pool): %v", err)
 	}
@@ -276,8 +275,7 @@ func TestGoldenZoneMetricsCompute(t *testing.T) {
 	}
 	// The upstream's nuke match unit reads fresh again: the read forced it
 	// before summing (the P3 crux), rather than pooling stale rows.
-	upFresh, err := st.UnitFresh(savedUp.ID, savedUp.Version, savedUp.Touched,
-		seeded.RuleVersion, store.RawScope{MatchID: nukeID})
+	upFresh, err := st.UnitFresh(savedUp.ID, savedUp.Version, savedUp.Touched, store.RawScope{MatchID: nukeID})
 	if err != nil {
 		t.Fatalf("UnitFresh(upstream): %v", err)
 	}

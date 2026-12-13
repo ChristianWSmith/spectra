@@ -68,7 +68,7 @@ func TestComputeStampsSideClassTeams(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	cfg := ecoCfg(20000, 10000)
-	if _, _, err := st.SetConfig(cfg.analysis, models.DefaultBuyLoadouts()); err != nil {
+	if _, _, err := setConfigFP(st, cfg.analysis, models.DefaultBuyLoadouts()); err != nil {
 		t.Fatalf("SetConfig: %v", err)
 	}
 	id, err := st.CreateMatchRow("/d/side-team.dem", "sha-side-team", 1)

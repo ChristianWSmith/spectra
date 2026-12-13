@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ChristianWSmith/spectra/internal/analytics"
 	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/extract"
 	"github.com/ChristianWSmith/spectra/internal/models"
@@ -972,7 +973,7 @@ func TestRecomputeAllResolvesBehindSet(t *testing.T) {
 	// match behind and grow the set).
 	idCurrent := seedReadyMatch(t, st, 4)
 	ver := store.DefaultConfig.RuleVersion
-	if err := st.SetMatchRuleVersion(idCurrent, ver); err != nil {
+	if err := stampMatchLive(st, idCurrent); err != nil {
 		t.Fatalf("stamp current: %v", err)
 	}
 
@@ -1047,8 +1048,10 @@ func TestRecomputeAllResolvesBehindSet(t *testing.T) {
 			t.Fatalf("GetConfig: %v", err)
 		}
 		cfg.RuleVersion = to
-		// Values unchanged: a generation move (the guard allows it).
-		if _, _, err := st.SetConfig(cfg, models.DefaultBuyLoadouts()); err != nil {
+		// The trade window moves with the generation, so every derivation
+		// the matches were stamped under is stale (the guard allows the move).
+		cfg.TradeWindowS = float64(to)
+		if _, _, err := setConfigFP(st, cfg, models.DefaultBuyLoadouts()); err != nil {
 			t.Fatalf("SetConfig (rules bump to %d): %v", to, err)
 		}
 	}
@@ -1104,8 +1107,18 @@ func TestStartupReconciliationRecomputesBehindMatches(t *testing.T) {
 		t.Fatalf("in-flight runs with nothing behind = %d, want 0", as.rc.inFlight())
 	}
 
-	// A ready match never analyzed (stamp 0) is behind the seeded rules.
-	id := seedReadyMatch(t, st, 1)
+	// The startup publish (main) the live fingerprints come from.
+	if err := analytics.PublishLiveFingerprints(st); err != nil {
+		t.Fatalf("PublishLiveFingerprints: %v", err)
+	}
+	// A ready match never analyzed (no stamps) is behind the seeded rules.
+	id, err := st.CreateMatchRow("/d/startup-1.dem", "sha-startup-1", 1)
+	if err != nil {
+		t.Fatalf("CreateMatchRow: %v", err)
+	}
+	if err := st.SetMatchStatus(id, models.StatusReady, ""); err != nil {
+		t.Fatalf("SetMatchStatus: %v", err)
+	}
 	as.reconcileBehindAtStartup()
 	waitStamp(t, st, id, store.DefaultConfig.RuleVersion)
 	waitUntil(t, "the behind set to drain after startup reconciliation", func() bool {

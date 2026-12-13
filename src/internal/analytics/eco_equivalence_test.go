@@ -179,7 +179,7 @@ func seedEcoMatch(t *testing.T, cfg ecoRules) (*store.Store, int64) {
 		t.Fatalf("store.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	if _, _, err := st.SetConfig(cfg.analysis, models.DefaultBuyLoadouts()); err != nil {
+	if _, _, err := setConfigFP(st, cfg.analysis, models.DefaultBuyLoadouts()); err != nil {
 		t.Fatalf("SetConfig: %v", err)
 	}
 	id, err := st.CreateMatchRow("/d/eco-equiv.dem", "sha-eco-equiv", 1)

@@ -56,22 +56,36 @@ func TestFactOnlyMetricStaysFreshAcrossAnalysisCodeBump(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetConfig: %v", err)
 	}
+	loadouts := models.DefaultBuyLoadouts()
 	live := cfg.RuleVersion
 	matchID := seedReadyMatch(t, s, "scope-a")
 	facts := touchedMetric(t, s, "facts_only", "match", rawCountSQL("events", "match"), []string{"events", "matches", "players"})
-	analysis := touchedMetric(t, s, "analysis_touch", "match", rawCountSQL("events", "match"), []string{"kill_credit", "players"})
+	analysis := touchedMetric(t, s, "analysis_touch", "match", rawCountSQL("events", "match"), []string{"kill_tags", "players"})
 	insertFreshMatchRow(t, s, facts, matchID, live)
 	insertFreshMatchRow(t, s, analysis, matchID, live)
 	if c := coverageOf(t, s, facts.ID, live); c.Behind {
 		t.Fatalf("before the bump: fact-only = %+v, want fresh", c)
 	}
 
-	bumped := live + 1 // an analysis code bump: the stamp moves, nothing else
+	// A rule-version bump with no fingerprint change moves no stamp: nothing
+	// reads behind (the version is no longer a freshness input).
+	bumped := live + 1
+	if c := coverageOf(t, s, analysis.ID, bumped); c.Behind || c.FreshRows != 1 {
+		t.Errorf("analysis-touching across a bare version bump = %+v, want fresh", c)
+	}
+
+	// A fingerprint change the analysis touches (the trade window reaches
+	// kill_tags) bumps it; the fact-only metric stays fresh.
+	edited := cfg
+	edited.TradeWindowS += 1
+	if err := s.PublishFingerprints(testFingerprints(edited, loadouts)); err != nil {
+		t.Fatalf("PublishFingerprints: %v", err)
+	}
 	if c := coverageOf(t, s, facts.ID, bumped); c.Behind || c.FreshRows != 1 {
-		t.Errorf("fact-only across the bump = %+v, want fresh with its row", c)
+		t.Errorf("fact-only across the fingerprint change = %+v, want fresh with its row", c)
 	}
 	if c := coverageOf(t, s, analysis.ID, bumped); !c.Behind || c.FreshRows != 0 {
-		t.Errorf("analysis-touching across the bump = %+v, want behind", c)
+		t.Errorf("analysis-touching across the fingerprint change = %+v, want behind", c)
 	}
 }
 
@@ -94,8 +108,21 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GetConfig: %v", err)
 		}
+		loadouts, err := s.GetLoadouts()
+		if err != nil {
+			t.Fatalf("GetLoadouts: %v", err)
+		}
+		// Seed the live fingerprints the rules imply before any metric is
+		// written: the first publish of an unpublished derivation counts as a
+		// change, which would bump every metric and blur the edit's precision.
+		if err := s.PublishFingerprints(testFingerprints(cfg, loadouts)); err != nil {
+			t.Fatalf("PublishFingerprints: %v", err)
+		}
 		f := fixture{s: s, live: cfg.RuleVersion}
 		f.matchID = seedReadyMatch(t, s, "scope-b")
+		// The match is stamped current under the live fingerprints: its rows read
+		// fresh until an edit moves a fingerprint the match depends on.
+		stampMatchAt(t, s, f.matchID, testFingerprints(cfg, loadouts))
 		f.trade = touchedMetric(t, s, "trade_kills_rate", "match", rawCountSQL("trade_kill_tags", "match"), []string{"trade_kill_tags", "players"})
 		f.tradeDep = touchedMetric(t, s, "trade_dependent", "match", rawCountSQL("events", "match"),
 			[]string{"events"}, "trade_kills_rate")
@@ -136,9 +163,12 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 		next, nextLoad := cur, loadouts
 		change(&next, &nextLoad)
 		next.RuleVersion = cur.RuleVersion + 1
-		if _, _, err := f.s.SetConfig(next, nextLoad); err != nil {
+		if _, _, err := f.s.setConfigT(next, nextLoad); err != nil {
 			t.Fatalf("SetConfig: %v", err)
 		}
+		// The match is re-analyzed under the edited rules (Compute stamps it
+		// with the fingerprints the new rules imply).
+		stampMatchAt(t, f.s, f.matchID, testFingerprints(next, nextLoad))
 		if err := f.s.SetMatchRuleVersion(f.matchID, next.RuleVersion); err != nil {
 			t.Fatalf("SetMatchRuleVersion: %v", err)
 		}
