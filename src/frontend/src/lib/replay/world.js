@@ -37,7 +37,7 @@
 // Every read here is fail-soft: a failed side channel yields its empty
 // value (no stamps → no drop markers, no helmet cues, "no buy evidence")
 // and never a load error — the exact contract the inline code had.
-import { getEvents, getDropDetails, getGenericEvents, getEventDetails } from '../services.js';
+import { getEvents, getGenericEvents, getEventDetails } from '../services.js';
 import { DRAW_KINDS, normalizeWorld } from './landmarks.js';
 import { slotAliveHelmetAt } from './sfx.js';
 import { buildKitEvidence, buyEndsFromRows } from './kits.js';
@@ -146,12 +146,29 @@ export async function loadWorld(opts) {
   }
 }
 
+// dropPayload reads one weapon_drop row's detail JSON into the drop fields the
+// renderer draws: cat ("gun" | "util" | "kit", "" when absent) and the gun's
+// mag/reserve (null when the payload carries none, never 0).
+function dropPayload(detailJson) {
+  let p;
+  try {
+    p = JSON.parse(detailJson || '{}');
+  } catch {
+    return { cat: '', mag: null, reserve: null };
+  }
+  const int = (v) => (Number.isInteger(v) ? v : null);
+  return { cat: typeof p.cat === 'string' ? p.cat : '', mag: int(p.mag), reserve: int(p.reserve) };
+}
+
 async function loadWorldBody({ matchId, players, stateIndex, ticks, tickRate, onProgress }) {
-  const [rows, dropDetails] = await Promise.all([
-    getEvents({ matchId, kinds: DRAW_KINDS, offset: 0, limit: 0 }).catch(() => []),
-    getDropDetails(matchId).catch(() => []),
-  ]);
-  const dropsBySeq = new Map((dropDetails || []).map((d) => [d.seq, d]));
+  const rows = await getEvents({ matchId, kinds: DRAW_KINDS, offset: 0, limit: 0 }).catch(() => []);
+  // The drop payload (cat, mag, reserve) rides each weapon_drop row's own
+  // detail: one bulk read by the rows' ids (a drop id is negative and names
+  // its death_drops row). Keyed by id, so a kill row can never take a drop's
+  // payload. Fail-soft: a rejected read means no drop carries a payload.
+  const dropIds = (rows || []).filter((r) => r && r.kind === 'weapon_drop').map((r) => r.id);
+  const dropDetails = dropIds.length ? await getEventDetails(dropIds).catch(() => []) : [];
+  const dropsById = new Map((dropDetails || []).map((d) => [d.id, dropPayload(d.detailJson)]));
   // The slot table the helmet stamp resolves through (meta.players — the
   // SAME table buildStateIndex numbers slots by).
   const slotBySteam = new Map();
@@ -159,7 +176,7 @@ async function loadWorldBody({ matchId, players, stateIndex, ticks, tickRate, on
     if (p && p.steamId != null) slotBySteam.set(String(p.steamId), i);
   });
   const stamped = (rows || []).map((r) => {
-    const d = dropsBySeq.get(r.seq);
+    const d = dropsById.get(r.id);
     const withDrop = d
       ? { ...r, dropCat: d.cat, dropAmmo: { mag: d.mag, reserve: d.reserve } }
       : r;

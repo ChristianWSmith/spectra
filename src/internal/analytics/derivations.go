@@ -109,13 +109,13 @@ var Derivations = []Derivation{
 		Entry:      []string{"LossBonus"}},
 	{Name: "FreePistols", Version: 2, Tables: []string{"round_free_pistols"},
 		Thresholds: []string{"FREE_PISTOL_VALUE"}, Entry: []string{"FreePistols"}},
-	{Name: "KillCredit", Version: 1, Tables: []string{"kill_credit"},
+	{Name: "KillCredit", Version: 2, Tables: []string{"kill_credit"},
 		Entry: []string{"KillCredit"}},
-	{Name: "DamageCredit", Version: 1, Tables: []string{"damage_credit"},
+	{Name: "DamageCredit", Version: 2, Tables: []string{"damage_credit"},
 		Upstream: []string{"KillCredit"}, Entry: []string{"DamageCredit"}},
 	{Name: "Clutches", Version: 1, Tables: []string{"clutches"},
 		Upstream: []string{"KillCredit"}, Entry: []string{"Clutches"}},
-	{Name: "AliveCounts", Version: 1, Tables: []string{"round_alive_counts"},
+	{Name: "AliveCounts", Version: 2, Tables: []string{"round_alive_counts"},
 		Upstream: []string{"KillCredit"}, Entry: []string{"AliveCounts"}},
 	{Name: "PlayerRounds", Version: 2, Tables: []string{"player_round_stats"},
 		Inputs: []string{InTradeWindow, InTickRate}, Thresholds: []string{"UTIL_DEFAULT_TICK_RATE"},
@@ -128,6 +128,11 @@ var Derivations = []Derivation{
 		Entry:    []string{"tradeOppCounts"}},
 	{Name: "DeathUtility", Version: 1, Tables: []string{"death_utility"},
 		Inputs: []string{InUtilPrices}, Upstream: []string{"KillCredit"}, Entry: []string{"DeathUtility"}},
+	// DeathDrops is the inferred death-drop rule (the kill's stored last-held utility,
+	// the death inventory, the utility prices' tiebreak). Its inputs are stored facts
+	// and the price table only, so a price change re-derives it and nothing else.
+	{Name: "DeathDrops", Version: 2, Tables: []string{"death_drops"},
+		Inputs: []string{InUtilPrices}, Entry: []string{"DeathDrops"}},
 	{Name: "Classify", Version: 2, Tables: []string{"round_classifications", "round_side_classes"},
 		Inputs: []string{InBuy}, Entry: []string{"Classify"}},
 	// FlashPairs is the in-memory flash → blind pairing (no table of its own):
@@ -143,7 +148,7 @@ var Derivations = []Derivation{
 	// FlashBlinds stores the blind rule (the floor flag, the capped blind time, the
 	// kill that followed the blind): the floor is a declared Input, the cap a declared
 	// threshold, the kill credit an upstream.
-	{Name: "FlashBlinds", Version: 2, Tables: []string{"utility_flash_blinds"},
+	{Name: "FlashBlinds", Version: 3, Tables: []string{"utility_flash_blinds"},
 		Inputs:     []string{InBlindFloor},
 		Thresholds: []string{"UTIL_BLIND_CAP_MS"},
 		Upstream:   []string{"FlashPairs", "Utility", "KillCredit"}, Entry: []string{"FlashBlindRows"}},
@@ -151,7 +156,7 @@ var Derivations = []Derivation{
 	// counted hits, the encounter sighting facts, the in-encounter shots and the kills with their
 	// first damage. It reads the raw events, the encounter tables (EncounterBuild) and the kill
 	// credit; its constants are the counter-strafe fraction and the default tick rate.
-	{Name: "AimFacts", Version: 1,
+	{Name: "AimFacts", Version: 2,
 		Tables:     []string{"aim_shots", "aim_hits", "aim_encounters", "aim_encounter_shots", "aim_kills"},
 		Inputs:     []string{InWeaponSpeeds},
 		Thresholds: []string{"COUNTER_STRAFE_FRACTION", "UTIL_DEFAULT_TICK_RATE"},
@@ -159,20 +164,20 @@ var Derivations = []Derivation{
 	// AimRules interprets the facts under the five aim settings (the analysis_settings rows,
 	// declared Inputs): the burst membership of each shot, the engagement and first in-cone shot
 	// of each encounter, and the kill grace of each kill.
-	{Name: "AimRules", Version: 1,
+	{Name: "AimRules", Version: 2,
 		Tables:   []string{"aim_shot_rules", "aim_encounter_rules", "aim_kill_rules"},
 		Inputs:   []string{InAimEngageWindow, InAimShotCone, InAimTTKGrace, InBurstGap, InBurstMinShots},
 		Upstream: []string{"AimFacts"}, Entry: []string{"AimRules"}},
-	{Name: "GrenadeLinks", Version: 1, Tables: []string{"grenade_links"},
+	{Name: "GrenadeLinks", Version: 2, Tables: []string{"grenade_links"},
 		Inputs: []string{InTickRate}, Thresholds: []string{"UTIL_PAIR_WINDOW_S", "UTIL_DEFAULT_TICK_RATE"},
 		Entry: []string{"GrenadeLinks", "grenadeLinkTicks"}},
 	// ThrowFacts interprets each grenade throw's raw import facts (strength bucket, direction
 	// sector, speed). It reads the stored raw values only, so no upstream.
-	{Name: "ThrowFacts", Version: 1, Tables: []string{"throw_facts"},
+	{Name: "ThrowFacts", Version: 2, Tables: []string{"throw_facts"},
 		Inputs:     []string{InTickRate},
 		Thresholds: []string{"THROW_STRENGTH_LEFT", "THROW_STRENGTH_RIGHT", "THROW_VEL_MAX_GAP_TICKS", "UTIL_DEFAULT_TICK_RATE"},
 		Entry:      []string{"ThrowFacts"}},
-	{Name: "ZoneLinks", Version: 1, Tables: []string{"event_zones"},
+	{Name: "ZoneLinks", Version: 2, Tables: []string{"event_zones"},
 		Inputs: []string{InZoneSet}, Upstream: []string{"Utility"}, Entry: []string{"ZoneLinks"}},
 	// EncounterBuild is the import-built encounter rule (encounter.Build /
 	// BuildWindows through extract's smoke gate). Written by the importer's

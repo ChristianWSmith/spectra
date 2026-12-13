@@ -17,7 +17,7 @@ var tableNotes = map[string]string{
 	"rounds":                   "per-round outcome + timing (winner, reason, ticks, first kill, MVP) — one row per COUNTED round (knife/warmup rounds are discarded at ingest)",
 	"round_player_sides":       "per-round player sides from freeze-end samples (exact side per round — halftime switches)",
 	"round_player_money":       "per-round player money from round-end samples (start account, carried equipment, round spend)",
-	"death_inventory":          "the full inventory each victim held at a kill (one row per item; kind primary, secondary, util, knife_or_other or kit); weapon_drop events remain the inferred drops",
+	"death_inventory":          "the full inventory each victim held at a kill (one row per item; kind primary, secondary, util, knife_or_other or kit); the inferred drops are death_drops",
 	"weapons":                  "firearm movement facts from the CS2 install's weapon data, written by extraction: weapon_key (the weapon's key, weapon_ak47), max_run_speed and move_inaccuracy (game units); empty until the CS2 data is read",
 	"extraction_pending":       "at most one row: set when the last CS2 data read promoted its files but its database update failed; the CS2 data counts as incomplete until a later read succeeds",
 	"map_packs":                "extracted map packs, one row per official map: the radar image's size and name, transform, bomb sites, spawns, layers and source as JSON; replaced in place by re-extraction (the zones are the map's extracted zone set)",
@@ -48,6 +48,7 @@ var tableNotes = map[string]string{
 	"grenade_links":         "the throw → detonation link per grenade (throw_seq, det_seq: events.seq of each side), from the projectile entity id both carry; written by analyze",
 	"throw_facts":           "the interpreted facts of each grenade throw (events.seq): strength (left|middle|right), dir (the 8 sectors f..fr, relative to the view yaw), speed (horizontal u/s); NULL when the demo could not say; written by analyze from the raw values extract stores",
 	"death_utility":         "the utility each victim held at each counted death: per kind the count and count × extracted list price (NULL when unpriced), and util_value the total; written by analyze (analytics.DeathUtility)",
+	"death_drops":           "the inferred death drops (analytics.DeathDrops, inferred not observed): one row per item a killed player dropped, keyed by the KILL event seq and kind (gun|util|kit); mag/reserve for guns, x/y/z the victim position at the kill tick. NOT an events table: every typed-event read (GetEvents, GetEvent, GetEventDetails, GetEventKeys, the multi-match read) presents each row as a weapon_drop event after its kill (seq = the kill's seq, sub 1 gun, 2 util, 3 kit) with a negative id (-rowid); written by analyze",
 	"utility_flash_blinds":  "flash → blind pairs: each blind a flash's thrower applied in [detonation, detonation + 5 s] (flash_seq = the flash's utility_events.seq, blind_seq = events.seq of the blind), with the stored blind rule: counts (blind floor met), capped_ms (the flash-victim blind time, capped), and the kill inside the window (kill_seq = the thrower's kill, assist_seq = a teammate's kill on the thrower side)",
 	"aim_shots":             "the aim facts of each live weapon_fire (AimFacts): the shooter, round, tick, weapon, utility (a grenade throw), the match tick rate, in_encounter (a sighting covers the tick) and counter_strafed (horizontal speed below the counter-strafe fraction of the weapon's max run speed; NULL when unjudged)",
 	"aim_hits":              "the aim facts of each shot with a counted hit (AimFacts): one row per shot grouped by shooter, round, tick and weapon, with head (any hit to the head) and in_encounter",
@@ -102,7 +103,8 @@ var tableNotes = map[string]string{
 // columnNotes maps table → column → note.
 var columnNotes = map[string]map[string]string{
 	"events": {
-		"kind":           "taxonomy: kill|damage|blind|bomb_*|weapon_drop|weapon_pickup|grenade_*|round_*|player_connect|player_disconnect|bot_takeover",
+		"kind":           "taxonomy: kill|damage|blind|bomb_*|weapon_pickup|grenade_*|round_*|player_connect|player_disconnect|bot_takeover (weapon_drop is NOT stored here: it is read from death_drops)",
+		"seq":            "the stored order key; events ids are positive, and the read surface orders by seq, sub (sub 0 = the event, 1/2/3 = a kill's gun/util/kit drop)",
 		"attacker":       "SteamID64 of the actor ('' = world/no actor)",
 		"victim":         "SteamID64 of the affected player",
 		"assisted_flash": "kill was flash-assisted (victim blinded by the assister's flash)",

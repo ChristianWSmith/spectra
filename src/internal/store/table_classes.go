@@ -108,6 +108,8 @@ var tableClasses = map[string]tableClass{
 	"aim_kill_rules":      {Kind: kindAnalysis, Readable: true, Producers: []string{"AimRules"}, Reason: "the knob-dependent aim rule outcomes (AimRules): they fold the five aim analysis settings, so they move only with the AimRules fingerprint (analysis_settings), never through the rule-field bump maps"},
 	"death_utility": {Kind: kindAnalysis, Readable: true, RuleAxis: true,
 		RuleFields: []string{rulePrices}, Producers: []string{"DeathUtility"}},
+	"death_drops": {Kind: kindAnalysis, Readable: true, RuleAxis: true,
+		RuleFields: []string{rulePrices}, Producers: []string{"DeathDrops"}},
 	"grenade_links": {Kind: kindAnalysis, Readable: true, Producers: []string{"GrenadeLinks"},
 		Reason: "the grenade-pair links fold a fixed code window (analytics' utilPairWindowS), never a rule value, so no rule edit rewrites its rows"},
 	"throw_facts": {Kind: kindAnalysis, Readable: true, Producers: []string{"ThrowFacts"},

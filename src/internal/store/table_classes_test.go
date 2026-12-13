@@ -27,7 +27,7 @@ func TestTableListsDeriveTheirOldContents(t *testing.T) {
 		{"analysisTables", classTablesWhere(func(c tableClass) bool { return c.RuleAxis }), []string{
 			"clutches", "kill_credit", "kill_tags", "match_trade_opps", "player_round_stats",
 			"round_classifications", "round_side_classes", "utility_events",
-			"event_zones", "trade_kill_tags", "damage_credit", "round_alive_counts", "death_utility",
+			"event_zones", "trade_kill_tags", "damage_credit", "round_alive_counts", "death_utility", "death_drops",
 		}},
 		{"zoneSetTouchedTables", zoneSetTouchedTables, []string{
 			"event_zones", "zone_sets", "zone_set_zones", "zone_set_overrides",
@@ -37,7 +37,7 @@ func TestTableListsDeriveTheirOldContents(t *testing.T) {
 			"zone_sets", "zone_set_zones", "zone_set_overrides",
 			"zone_set_override_zones", "map_zone_selection",
 		}},
-		{"priceRuleTables", priceRuleTables, []string{"round_classifications", "round_side_classes", "death_utility"}},
+		{"priceRuleTables", priceRuleTables, []string{"round_classifications", "round_side_classes", "death_utility", "death_drops"}},
 		{"ruleFieldTables(trade window)", ruleFieldTables(ruleTradeWindow),
 			[]string{"kill_tags", "match_trade_opps", "player_round_stats", "trade_kill_tags"}},
 		{"ruleFieldTables(trade distance)", ruleFieldTables(ruleTradeDistance),
@@ -107,12 +107,13 @@ var wantMetricReadable = map[string]bool{
 	"kill_credit": true,
 	// The one which-damage-counts rule (analytics.DamageCredit), the alive
 	// count per side at each counting kill (AliveCounts), the death utility
-	// (DeathUtility), the grenade throw facts (ThrowFacts), the CS2 loss-bonus
+	// (DeathUtility), the inferred death drops (DeathDrops), the grenade throw facts (ThrowFacts), the CS2 loss-bonus
 	// level and the free spawn-pistol value per side (LossBonus, FreePistols):
 	// analysis outputs a metric reads, none of them an edit-able rule value.
 	"damage_credit":             true,
 	"round_alive_counts":        true,
 	"death_utility":             true,
+	"death_drops":               true,
 	"throw_facts":               true,
 	"round_loss_bonus":          true,
 	"round_free_pistols":        true,

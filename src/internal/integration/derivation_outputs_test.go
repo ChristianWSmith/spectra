@@ -92,11 +92,10 @@ func TestDerivationOutputsPinned(t *testing.T) {
 	}
 }
 
-// goldenDerivationOutputs stores the golden demo through the real pipeline
-// (parse → SaveExtracted → analytics.Compute) and digests, per per-match
-// derivation, the rows it wrote: the digest of each of its tables, combined in
-// the declared table order.
-func goldenDerivationOutputs(t *testing.T) map[string]string {
+// loadGoldenStore stores the golden demo through the real pipeline (parse →
+// SaveExtracted → encounter windows → analytics.Compute) and returns the store,
+// the match id, the parsed extraction and the config Compute ran under.
+func loadGoldenStore(t *testing.T) (*store.Store, int64, *models.ExtractedMatch, analytics.Config) {
 	t.Helper()
 	f, err := os.Open(demoPath) //nolint:gosec // path is the fixed repo-root golden demo
 	if err != nil {
@@ -124,7 +123,7 @@ func goldenDerivationOutputs(t *testing.T) map[string]string {
 	if err != nil {
 		t.Fatalf("open analytics store: %v", err)
 	}
-	defer func() { _ = gst.Close() }()
+	t.Cleanup(func() { _ = gst.Close() })
 	gid, err := gst.CreateMatchRow("golden-demo", "sha-golden-derivations", 0)
 	if err != nil {
 		t.Fatalf("CreateMatchRow: %v", err)
@@ -151,6 +150,16 @@ func goldenDerivationOutputs(t *testing.T) map[string]string {
 	if err := analytics.Compute(gst, gid, cfg); err != nil {
 		t.Fatalf("analytics.Compute: %v", err)
 	}
+	return gst, gid, m, cfg
+}
+
+// goldenDerivationOutputs stores the golden demo (loadGoldenStore) and digests, per per-match
+// derivation, the rows it wrote: the digest of each of its tables, combined in
+// the declared table order.
+func goldenDerivationOutputs(t *testing.T) map[string]string {
+	t.Helper()
+	gst, gid, _, cfg := loadGoldenStore(t)
+
 	// Every per-match derivation stamped the fingerprint Compute computed for
 	// it: the stamp is what PR2's freshness will read, so it must match the
 	// registry's fingerprint under the same config and zone set.

@@ -212,61 +212,6 @@ func TestGetBlindDurations(t *testing.T) {
 	}
 }
 
-// TestGetDropDetails: the replay drop layer's narrow read — weapon_drop
-// rows only in events.seq order (a kill carrying the same payload fields
-// stays out), cat/mag/reserve roundtrip, and a match with no drops
-// yields an empty slice, never an error.
-func TestGetDropDetails(t *testing.T) {
-	st, err := store.Open(":memory:")
-	if err != nil {
-		t.Fatalf("store.Open: %v", err)
-	}
-	t.Cleanup(func() { _ = st.Close() })
-	id, err := st.CreateMatchRow("/d/drops.dem", "sha-drop-details", 7)
-	if err != nil {
-		t.Fatalf("CreateMatchRow: %v", err)
-	}
-	if err := st.SaveExtracted(id, &models.ExtractedMatch{Events: []models.Event{
-		{Tick: 10, Round: 1, Kind: models.EventWeaponDrop, Attacker: "1", Weapon: "AK-47",
-			DetailJSON: `{"cat":"gun","mag":17,"reserve":90}`},
-		{Tick: 20, Round: 1, Kind: models.EventWeaponDrop, Attacker: "2", Weapon: "Flashbang",
-			DetailJSON: `{"cat":"util"}`},
-		{Tick: 30, Round: 1, Kind: models.EventKill, Victim: "1",
-			DetailJSON: `{"cat":"gun","mag":5}`}, // not a weapon_drop row
-	}}); err != nil {
-		t.Fatalf("SaveExtracted: %v", err)
-	}
-	if err := st.SetMatchStatus(id, models.StatusReady, ""); err != nil {
-		t.Fatalf("ready: %v", err)
-	}
-	svc := &MatchService{st: st}
-	got, err := svc.GetDropDetails(id)
-	if err != nil {
-		t.Fatalf("GetDropDetails: %v", err)
-	}
-	want := []models.DropDetail{
-		{Seq: 0, Cat: "gun", Mag: intPtr(17), Reserve: intPtr(90)},
-		// No mag or reserve in the payload: nil (a dash), never 0.
-		{Seq: 1, Cat: "util", Mag: nil, Reserve: nil},
-	}
-	if len(got) != len(want) {
-		t.Fatalf("GetDropDetails = %+v, want %d rows", got, len(want))
-	}
-	for i := range want {
-		if got[i].Seq != want[i].Seq || got[i].Cat != want[i].Cat || !sameIntPtr(got[i].Mag, want[i].Mag) || !sameIntPtr(got[i].Reserve, want[i].Reserve) {
-			t.Errorf("GetDropDetails[%d] = %+v, want %+v", i, got[i], want[i])
-		}
-	}
-	// A match with no drops: empty slice, nil error (fail-soft input).
-	other, err := st.CreateMatchRow("/d/none.dem", "sha-no-drops", 0)
-	if err != nil {
-		t.Fatalf("CreateMatchRow(other): %v", err)
-	}
-	if got, err := svc.GetDropDetails(other); err != nil || len(got) != 0 {
-		t.Errorf("no-drop match = %+v, %v; want empty slice, nil", got, err)
-	}
-}
-
 // TestGetEventDetails: the service delegate over the store's bulk detail
 // read — the wire surface the replay's grenade hydration calls. Input
 // order preserved for a shuffled request, unknown ids skipped, empty
@@ -325,16 +270,6 @@ func TestGetEventDetails(t *testing.T) {
 	if empty, err := svc.GetEventDetails(nil); err != nil || len(empty) != 0 {
 		t.Errorf("GetEventDetails(nil) = %+v, %v; want empty slice, nil", empty, err)
 	}
-}
-
-func intPtr(n int) *int { return &n }
-
-// sameIntPtr reports whether two nullable ints are both nil or both hold the same value.
-func sameIntPtr(a, b *int) bool {
-	if a == nil || b == nil {
-		return a == b
-	}
-	return *a == *b
 }
 
 // TestGetMatchesBatchesHeaders: the batch read returns the same header rows

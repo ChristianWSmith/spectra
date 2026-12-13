@@ -67,7 +67,6 @@ MatchService.GetPlayerRefs = (id) => {
 };
 MatchService.GetTeamNames = rec('GetTeamNames');
 MatchService.GetEvents = rec('GetEvents');
-MatchService.GetDropDetails = rec('GetDropDetails');
 MatchService.GetChat = rec('GetChat');
 MatchService.GetBlindDurations = rec('GetBlindDurations');
 LibraryService.GetGenericEvents = rec('GetGenericEvents');
@@ -135,7 +134,6 @@ test('the elevation fetch is fail-soft: a 404, a throw or a malformed body is nu
   handlers.GetRounds = () => [];
   handlers.GetTeamNames = () => ({ ct: 'Alpha', t: 'Bravo' });
   handlers.GetEvents = () => [];
-  handlers.GetDropDetails = () => [];
   handlers.GetGenericEvents = () => [];
   handlers.GetChat = () => [];
   handlers.GetBlindDurations = () => [];
@@ -172,7 +170,6 @@ test('the elevation document is read on every open while the pack/meta work happ
   handlers.GetRounds = () => [];
   handlers.GetTeamNames = () => ({ ct: 'Alpha', t: 'Bravo' });
   handlers.GetEvents = () => [];
-  handlers.GetDropDetails = () => [];
   handlers.GetGenericEvents = () => [];
   handlers.GetChat = () => [];
   handlers.GetBlindDurations = () => [];
@@ -217,7 +214,6 @@ test('a FULL bundle resolves with ZERO pref reads — prefs are never memoized',
   handlers.GetRounds = () => [];
   handlers.GetTeamNames = () => ({ ct: 'Alpha', t: 'Bravo' });
   handlers.GetEvents = () => [];
-  handlers.GetDropDetails = () => [];
   handlers.GetGenericEvents = () => [];
   handlers.GetChat = () => [];
   handlers.GetBlindDurations = () => [];
@@ -327,7 +323,6 @@ function scriptGrenadeBundle() {
       : [];
   handlers.GetEventDetails = (ids) =>
     ids.map((id) => ({ id, detailJson: '{"entity":4242}' }));
-  handlers.GetDropDetails = () => [];
   handlers.GetGenericEvents = () => [];
   handlers.GetChat = () => [];
   handlers.GetBlindDurations = () => [];

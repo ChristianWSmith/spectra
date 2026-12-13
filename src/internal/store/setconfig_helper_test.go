@@ -38,6 +38,7 @@ func testFingerprints(c models.AnalysisConfig, l models.BuyLoadouts) map[string]
 		"DamageCredit": "dc-v1",
 		"Clutches":     "cl-v1",
 		"DeathUtility": "du-v1",
+		"DeathDrops":   "dd-v1",
 		"LossBonus":    "lb-v1",
 		"FreePistols":  "fp2-v1",
 		"AliveCounts":  "ac-v1",

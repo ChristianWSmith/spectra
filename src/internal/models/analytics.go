@@ -535,3 +535,22 @@ type DeathRef struct {
 	Round   int
 	SteamID string
 }
+
+// DeathDrop is one death_drops row: an item a dying player dropped at one kill
+// (the inferred death-drop rule, analytics.DeathDrops). Seq is the KILL event's
+// seq; Kind is the drop's category ("gun"|"util"|"kit"); Mag/Reserve are the
+// gun's ammo at death and nil for every other kind. X/Y/Z are the victim's
+// position at the kill tick (nil when unknown).
+type DeathDrop struct {
+	Seq     int
+	Round   int
+	Tick    int
+	SteamID string
+	Kind    string
+	Item    string
+	Mag     *int
+	Reserve *int
+	X       *float64
+	Y       *float64
+	Z       *float64
+}

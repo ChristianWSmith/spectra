@@ -1954,7 +1954,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
         case 'wdrop':
           // A death-drop row (the map's drop layer). The gun|util
           // classification and the gun's ammo were JOINED onto this row
-          // by the view (getDropDetails — extract stamps cat on
+          // by the view (world.js reads the row detail — extract stamps cat on
           // detail_json from models.IsUtilityWeapon; the renderer never
           // re-derives the util rule). A row without the join (failed /
           // skipped side channel) keeps dropCat '' → drawDrops draws

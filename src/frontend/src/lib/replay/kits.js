@@ -40,7 +40,7 @@
 // Inputs are match-static (built once from the renderer's normalized
 // landmark rows — landmarks.js normalizeEvent output: kind / round /
 // tick / weapon / steamId plus x/y/z aliased from the stored positions,
-// and `dropCat` joined from store.GetDropDetails by the view):
+// and `dropCat` read from the row's detail by the view (world.js)):
 //
 //   kitDrops    weapon_drop rows with dropCat 'kit'   {tick, round,
 //               steamId = the victim's key, x/y/z = the victim's

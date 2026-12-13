@@ -223,8 +223,8 @@ type agg struct {
 	lastSpent map[uint64]int
 
 	// lastHeldUtil tracks each participant's last EQUIPPED utility this
-	// round (the death-drop util rule's "last held util first" input —
-	// extract.inferDeathDrops): sampled every frame from the active
+	// round (the death-drop util rule's "last held util first" input, read by
+	// analytics.DeathDrops through the held_util of the kill detail): sampled every frame from the active
 	// weapon (handlers.go FrameDone) and reset in roundStart alongside
 	// the other per-round state (ONE home: roundStart).
 	lastHeldUtil map[uint64]string
@@ -938,52 +938,20 @@ func (a *agg) kill(k killInfo) {
 			"killer":   k.killerName,
 			"victim":   k.victimName,
 			"assister": k.assisterName,
+			// The victim's last-held utility this round ("" = none): the raw
+			// input the DeathDrops derivation's utility tiebreak reads. Stored
+			// here (a per-death fact) so a price change re-derives the drops.
+			"held_util": a.lastHeldUtil[k.victimKey],
 		}),
 	}, "player_death")
 
-	// Death drops (weapon_drop — inference, no raw game event of its
-	// own): one row per inferred drop (a gun + at most one util + a kit
-	// when the victim had one — the inferDeathDrops rules). The position
-	// is the VICTIM's position at the kill tick, stored exactly like
-	// bomb_drop stores the C4 carrier's position at release: the item's
-	// real landing spot is a physics result the demo does not record —
-	// "stored at release, may slide short" (CS2.md's dropped-C4 caveat —
-	// same accepted semantics here). A victim with no stored position
-	// (zero vector) still stores the row — the frontend draws nothing
-	// without coordinates (drops.js), never a guessed one.
-	//
-	// Emitted for EVERY kill of a COUNTED round like the kill row itself:
-	// these are evidence rows for the map layer, not stats (kills of a
-	// discarded round never reach here — the guard above).
 	// Counted rounds only: a kill before the first RoundStart has no round
 	// (evRound would file it under round 1), so it is not an inventory fact.
+	// The death inventory feeds the DeathDrops and DeathUtility derivations
+	// (analytics); the drops themselves are inferred there, not emitted here.
 	if a.currentRound >= 1 {
 		a.deathInventory = append(a.deathInventory,
 			deathInventoryRows(k.tick, a.evRound(), keyStr(k.victimKey), k.inv, k.hasKit)...)
-	}
-	for _, d := range inferDeathDrops(k.inv, a.lastHeldUtil[k.victimKey], k.hasKit, a.utilPrices) {
-		detail := map[string]any{
-			"player": k.victimName,
-			"cat":    d.cat,
-			"source": "victim",
-		}
-		// Gun only: dropped guns track their ammo/mag state at death —
-		// the authoritative mag/reserve on the row (util and kit carry
-		// none; a kit row's detail_json is exactly player/cat/source).
-		if d.cat == "gun" {
-			detail["mag"] = d.mag
-			detail["reserve"] = d.reserve
-		}
-		a.addEvent(models.Event{
-			Tick:       k.tick,
-			Kind:       models.EventWeaponDrop,
-			Attacker:   keyStr(k.victimKey),
-			Weapon:     d.name,
-			PosX:       k.posX,
-			PosY:       k.posY,
-			PosZ:       k.posZ,
-			DetailJSON: detailJSON(detail),
-		}, "")
 	}
 
 	// Post-match kills (IsMatchStarted flipped back inside the final

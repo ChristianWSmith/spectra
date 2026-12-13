@@ -156,7 +156,6 @@ export const MatchService = {
   GetEvents: rec('GetEvents'),
   GetEvent: rec('GetEvent'),
   GetEventDetails: rec('GetEventDetails'),
-  GetDropDetails: rec('GetDropDetails'),
   // The roster read model: Reports' metrics appendix labels the stored
   // metric_values rows of one match through it (design §5).
   GetPlayerRefs: rec('GetPlayerRefs'),

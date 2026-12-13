@@ -506,10 +506,6 @@ export const getEvent = () => Promise.resolve(null);
 // Flash-white overlay durations (matched to blind rows by seq) — none
 // in the stub: the view's join yields [] and setBlinds receives it.
 export const getBlindDurations = () => Promise.resolve([]);
-// Death-drop payload projection (cat/mag/reserve by seq) — none in the
-// stub: the view's join leaves every weapon_drop row unstamped (the
-// fail-soft path drawDrops draws nothing for).
-export const getDropDetails = () => Promise.resolve([]);
 // Bulk EventDetail read (world.js's grenade-entity hydration — the STATIC
 // services.js import): none in the stub, so every chunk resolves [] and the
 // grenade rows stay ENTITY-LESS (world.js's own fail-soft contract: an id

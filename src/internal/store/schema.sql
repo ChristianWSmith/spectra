@@ -998,6 +998,28 @@ CREATE TABLE IF NOT EXISTS utility_events (
 );
 CREATE INDEX IF NOT EXISTS idx_utility_events_player ON utility_events(match_id, thrower);
 
+-- The inferred death drops (analytics.DeathDrops, written by analyze from the kill
+-- event's stored last-held utility, death_inventory and the extracted utility prices):
+-- one row per item a killed player dropped. seq is the KILL event's seq; kind is
+-- gun|util|kit; mag/reserve are the gun's ammo at death (NULL for util and kit); x/y/z
+-- the victim's position at the kill tick (NULL when unknown). Not observed facts: a
+-- drop is inferred, so a price change re-derives the rows.
+CREATE TABLE IF NOT EXISTS death_drops (
+	match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+	seq INTEGER NOT NULL,
+	round INTEGER NOT NULL,
+	tick INTEGER NOT NULL,
+	steam_id TEXT NOT NULL,
+	kind TEXT NOT NULL,
+	item TEXT NOT NULL,
+	mag INTEGER,
+	reserve INTEGER,
+	x REAL,
+	y REAL,
+	z REAL,
+	PRIMARY KEY (match_id, seq, kind)
+);
+
 -- The utility one victim held at one counted death (analytics.DeathUtility, written by analyze
 -- from death_inventory and the extracted utility prices — equipment_prices). Per kind: the count
 -- held, and the count × list price (NULL when the price is not extracted: absence, never $0).
@@ -1892,9 +1914,9 @@ fold AS (
  'Formula: sum(utility_events.flash_ms) — the total blind time this player''s flashes applied, addressed per player — whole milliseconds (no time format yet).',
  'builtin', CURRENT_TIMESTAMP),
 ('match_weapon_drops', 'Weapon drops', '',
- '{{ROLLUP_OPEN}}match_id AS mid, attacker AS grp, SUM(CASE WHEN (kind = ''weapon_drop'') THEN 1 ELSE 0 END) AS v FROM events WHERE events.match_id = :match_id AND ({{HUMAN:attacker:events.attacker}}) {{ROLLUP_CLOSE}}',
+ '{{ROLLUP_OPEN}}subj.match_id AS mid, subj.steam_id AS grp, SUM(COALESCE(dd.n, 0)) AS v FROM (SELECT DISTINCT match_id, attacker AS steam_id FROM events WHERE events.match_id = :match_id AND ({{HUMAN:attacker:events.attacker}})) subj LEFT JOIN (SELECT steam_id, COUNT(*) AS n FROM death_drops WHERE death_drops.match_id = :match_id GROUP BY steam_id) dd ON dd.steam_id = subj.steam_id WHERE subj.match_id = :match_id {{ROLLUP_CLOSE}}',
  'int',
- 'Formula: count(events rows WHERE kind = ''weapon_drop'') — weapon drops recorded at this player''s deaths, addressed per player — the per-drop list stays a replay detail.',
+ 'Formula: count(death_drops rows) — drops inferred at this player''s deaths (the DeathDrops derivation), addressed per player; a player in the match with no drops reads 0 — the per-drop list stays a replay detail.',
  'builtin', CURRENT_TIMESTAMP),
 -- ---- inferred set, profile scope (1 row).
 ('career_clutches', 'Clutches', '', '{{CAREER_HEAD}}{{SUM_STORED:match_clutches}} AS value {{EXISTS_STORED:match_clutches}}', 'int', 'Formula: sum(clutches) — the player''s career 1vN clutch count, addressed per player — the profile''s Clutches number; the list stays a match detail.', 'builtin', CURRENT_TIMESTAMP),

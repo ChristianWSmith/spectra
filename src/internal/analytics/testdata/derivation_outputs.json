@@ -1,15 +1,15 @@
 {
   "AimFacts": {
-    "version": 1,
-    "output": "d9ac178633f5e326c9f4b701c84a4ce375b06d5012ad590209dd20bf44d03875"
+    "version": 2,
+    "output": "8278b6a40228a625b9206230614b8316b291dd38a5b13afc566b268a321bf86c"
   },
   "AimRules": {
-    "version": 1,
-    "output": "b867d036457e34ffa6d758ede796490f6cdacf271ecd08b543def2253dc927c9"
+    "version": 2,
+    "output": "156f6b6d76165cd2384653d1a7796bf811997e8865f21f98feb9c4ccf0a63b0b"
   },
   "AliveCounts": {
-    "version": 1,
-    "output": "df42669c4dc47debe75389ff2ae56da290f64bfcc7dc6835c22aa55463568ebf"
+    "version": 2,
+    "output": "e970c5d25217693bddf37da3a1516a2ac2e63eb610960999ec611b613cce1ed6"
   },
   "Classify": {
     "version": 2,
@@ -20,8 +20,12 @@
     "output": "7c392b1e38ce683e6f8523fd128143c26358ee8c973ccc47efe6de47bc29b2c6"
   },
   "DamageCredit": {
-    "version": 1,
-    "output": "c6b21fd369fddc008a5d9e19359f42580f5037513cd0ae9d858590f6de675340"
+    "version": 2,
+    "output": "a06e42416f8459e72490a35be0d998e08146dc309de733b2e6558a85639462dd"
+  },
+  "DeathDrops": {
+    "version": 2,
+    "output": "3a951352196cc3c8118e95fc91efead7496aa9e4e528f09857ad6bbdea9da25c"
   },
   "DeathUtility": {
     "version": 1,
@@ -32,20 +36,20 @@
     "output": "3c0050f4541f3aaa8853df94ddeb4c63c8f693365b63bec0e0ebeac695c7cc4a"
   },
   "FlashBlinds": {
-    "version": 2,
-    "output": "a678fd14a0aa90c58ecd684ce9579b92272463fcf2aa7e46fc356a13b86feb42"
+    "version": 3,
+    "output": "22181144b25fdd202b416db079fbf5fc2004b79d505fb1cef07aec80539ac060"
   },
   "FreePistols": {
     "version": 2,
     "output": "565584b56039f60d72f907e8f8099af0d546564f2b66c9a55eaa8cf4c9e12bb6"
   },
   "GrenadeLinks": {
-    "version": 1,
-    "output": "bc07e9bb583cdad4116bcc01a643f902c13e7add8c93024a84c7bb94ff71be5d"
+    "version": 2,
+    "output": "d15a303f772f72bf8a23869038995f31b0956208d3e0fdc9ac0ced8d8a79efe3"
   },
   "KillCredit": {
-    "version": 1,
-    "output": "8c7c8a5ce1d5f2dfed2e74791a601d1d4a7be7512aa3387666f41cda9573f8ae"
+    "version": 2,
+    "output": "c919b07a0a21f27b9a199cd0ae4c27d98330f8cbd865a03db6c2b4c8d05f48eb"
   },
   "KillTags": {
     "version": 2,
@@ -60,8 +64,8 @@
     "output": "393ff5441fa6522247949d92681fcc2c5a0900d2e4262b41d47bd27197e4ad2c"
   },
   "ThrowFacts": {
-    "version": 1,
-    "output": "b837d00f1179a8078dfd653c438b9a757bba86be6ef2dcc0c6512e43b12a5750"
+    "version": 2,
+    "output": "329922f84d61dcae8d90b62f457ac56fc87e7c1c6968602b6c25a7ca00deb332"
   },
   "TradeOpps": {
     "version": 1,
@@ -72,7 +76,7 @@
     "output": "5eaf3f99b87258e8ad3fd74d53bf3edf2103cf36b6aa726f3a36252f8904c555"
   },
   "ZoneLinks": {
-    "version": 1,
-    "output": "bbadd9726f886bf29823629f0fb8b1a663e79a493ebba1778c17269d62d6b433"
+    "version": 2,
+    "output": "58de242373e1ef2c07a8c043caa326f9778a292437391621a65b3d04a5cd6e08"
   }
 }

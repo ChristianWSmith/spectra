@@ -85,7 +85,6 @@ const GENERIC = {
 function scriptWorld() {
   bindings.resetCalls();
   bindings.handlers.GetEvents = () => ROWS.map((r) => ({ ...r }));
-  bindings.handlers.GetDropDetails = () => [];
   bindings.handlers.GetEvent = () => null;
   bindings.handlers.GetEventDetails = () => [];
   bindings.handlers.GetGenericEvents = (id, name) =>

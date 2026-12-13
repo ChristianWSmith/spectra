@@ -51,7 +51,7 @@
 // a dropped item).
 //
 // The gun|util split (drawDrops' layer gate) is the STORED
-// detail_json.cat the view joins onto rows by seq (getDropDetails —
+// detail_json.cat the view reads from each drop row's detail (world.js —
 // never re-derived here; models.IsUtilityWeapon owns that rule) and
 // the dropped gun's mag/reserve ammo rides the same join
 // (row.dropAmmo). Pure, seek-safe — unit-tested by src/lib/drops.test.js.
