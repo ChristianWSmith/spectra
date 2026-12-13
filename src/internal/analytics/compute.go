@@ -91,10 +91,10 @@ func ComputeForBatch(st *store.Store, matchID int64, cfg Config) error {
 // rebuildCareer flag is the ONE difference between them (see the two
 // wrappers' docs).
 func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, rebuildCareer bool, progress func(float64)) error {
-	// Progress: the ten Replace* steps below are each one unit of the
-	// pass, and the career rebuild (when this pass owns it) is the eleventh.
+	// Progress: the eleven Replace* steps below are each one unit of the
+	// pass, and the career rebuild (when this pass owns it) is the twelfth.
 	// report forwards a fraction only when a callback was supplied.
-	const replaceSteps = 10
+	const replaceSteps = 11
 	const totalSteps = replaceSteps + 1
 	done := 0
 	report := func(f float64) {
