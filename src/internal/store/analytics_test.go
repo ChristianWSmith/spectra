@@ -691,7 +691,7 @@ func TestCareerRebuildMath(t *testing.T) {
 	}
 }
 
-func TestGetEventsAdvancedFilters(t *testing.T) {
+func TestGetEventsScansPositions(t *testing.T) {
 	s := openMem(t)
 	id, err := s.CreateMatchRow("/d/f.dem", "sha-adv", 1)
 	if err != nil {
@@ -704,48 +704,14 @@ func TestGetEventsAdvancedFilters(t *testing.T) {
 			Weapon: "AK-47", Headshot: true, Distance: 10, Dmg: 100, PosX: pf(5), PosY: pf(-5), PosZ: pf(1)},
 		{Tick: 200, Round: 1, Kind: models.EventDamage, Attacker: "200", Victim: "100",
 			Weapon: "AWP", Headshot: false, Distance: 50, Dmg: 30, PosX: pf(100), PosY: pf(100)},
-		{Tick: 300, Round: 1, Kind: models.EventDamage, Attacker: "100", Victim: "200",
-			Weapon: "HE Grenade", Headshot: false, Distance: 5, Dmg: 15, PosX: pf(-100), PosY: pf(-100)},
 	}
 	if err := s.SaveExtracted(id, em); err != nil {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
-	get := func(f models.EventFilter) []models.EventRow {
-		t.Helper()
-		f.MatchID = id
-		rows, err := s.GetEvents(f)
-		if err != nil {
-			t.Fatalf("GetEvents(%+v): %v", f, err)
-		}
-		return rows
-	}
-	if got := get(models.EventFilter{Weapon: "AWP"}); len(got) != 1 || got[0].Tick != 200 {
-		t.Errorf("weapon=AWP → %+v", got)
-	}
-	// Distance is a PARTIAL range over the event's own distance column
-	// (units of the hit): either side may be open, 0 = open, and the two
-	// bounds AND together. Distances in the fixture: 10, 50, 5.
-	if got := get(models.EventFilter{DistanceMax: 12}); len(got) != 2 {
-		t.Errorf("distance<=12 → %+v", got)
-	}
-	if got := get(models.EventFilter{DistanceMin: 10}); len(got) != 2 {
-		t.Errorf("distance>=10 (open max) → %+v", got)
-	}
-	if got := get(models.EventFilter{DistanceMin: 6, DistanceMax: 40}); len(got) != 1 || got[0].Tick != 100 {
-		t.Errorf("distance 6..40 → %+v", got)
-	}
-	if got := get(models.EventFilter{DistanceMin: 60}); len(got) != 0 {
-		t.Errorf("distance>=60 (open max) → %+v", got)
-	}
-	if got := get(models.EventFilter{DistanceMin: 0, DistanceMax: 0}); len(got) != 3 {
-		t.Errorf("distance 0/0 = both sides open → %+v", got)
-	}
-	if got := get(models.EventFilter{HeadshotOnly: true}); len(got) != 1 || !got[0].Headshot {
-		t.Errorf("headshot only → %+v", got)
-	}
 	// Positions still scan out of the event SELECT.
-	if got := get(models.EventFilter{Weapon: "AK-47"}); len(got) != 1 || got[0].PosX == nil || *got[0].PosX != 5 {
-		t.Errorf("positions not scanned: %+v", got[0])
+	got, err := s.GetEvents(models.EventFilter{MatchID: id, Kind: models.EventKill})
+	if err != nil || len(got) != 1 || got[0].PosX == nil || *got[0].PosX != 5 {
+		t.Errorf("positions not scanned: %+v (%v)", got, err)
 	}
 }
 

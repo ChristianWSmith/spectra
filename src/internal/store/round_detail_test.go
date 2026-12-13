@@ -16,9 +16,9 @@ import (
 //     is what the timeline, Context view and the analytics pass read.
 //     The old "Round < 0 = all rounds" sentinel is gone — a negative
 //     bound is just an ordinary (here: unknown) round number.
-//   - roundDetailOf matches its round EXACTLY through queryEvents'
-//     exactRound (the range's 0 = open sentinel cannot express a round
-//     0): a round with no rounds row — including any negative number,
+//   - roundDetailOf matches its round EXACTLY (a round-number match over
+//     the match's events; the range's 0 = open sentinel cannot express a
+//     round 0): a round with no rounds row — including any negative number,
 //     which no stored round carries since the knife/warmup discard — is
 //     ErrNotFound, never the whole match.
 //
@@ -70,7 +70,7 @@ func TestRoundDetailExactRound(t *testing.T) {
 // roundDetailRead is the round drill-down the store tests read back: one
 // round row, its economy rows, and its events matched EXACTLY on that round.
 // Production has no round-detail read; this helper stands in for it and calls
-// the same exact-round path (queryEvents).
+// the same exact-round match.
 type roundDetailRead struct {
 	Round   models.RoundRow
 	Economy []models.RoundEconomy
@@ -108,9 +108,15 @@ func roundDetailOf(s *Store, id int64, round int) (*roundDetailRead, error) {
 	if err := econRows.Err(); err != nil {
 		return nil, err
 	}
-	events, err := s.queryEvents(models.EventFilter{MatchID: id}, &round)
+	all, err := s.GetEvents(models.EventFilter{MatchID: id})
 	if err != nil {
 		return nil, err
+	}
+	var events []models.EventRow
+	for _, e := range all {
+		if e.Round == round {
+			events = append(events, e)
+		}
 	}
 	return &roundDetailRead{Round: rr, Economy: economy, Events: events}, nil
 }

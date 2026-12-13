@@ -6,12 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"slices"
 	"sort"
 	"strings"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
-	"github.com/ChristianWSmith/spectra/internal/rules"
 )
 
 // matchColumns is the full matches column list in scan order — the ONE
@@ -1007,151 +1005,19 @@ func kindsToAny(kinds []string) []any {
 	return out
 }
 
-// heatmapScopedGrenades — the grenade projectile rows the heatmap's
-// party rule covers (the two the rasterizers query — grenade_throw /
-// grenade — plus the bounce/rest siblings of the same throw: same
-// thrower, same side — a mixed sided/unsided flight would be
-// incoherent).
-var heatmapScopedGrenades = []string{
-	models.EventGrenade, models.EventGrenadeThrow,
-	models.EventGrenadeBounce, models.EventGrenadeLand,
-}
-
-// heatmapScopedKinds — every event kind the Side/Team keys constrain:
-// kill (the kills AND deaths heatmaps both query EventKill — the
-// endpoint comes from the enabled view's KillRole), damage, and the
-// grenade projectile rows. Every OTHER kind has no heatmap population:
-// the side/team setting is never guessed onto one (this also keeps
-// playerless kinds like round_start visible under a side filter).
-var heatmapScopedKinds = append([]string{models.EventKill, models.EventDamage}, heatmapScopedGrenades...)
-
-// endpointScopeClause renders ONE Side/Team clause — the per-kind
-// endpoint scoping over heatmapScopedKinds, AND'ed into the WHERE by the
-// caller:
-//
-//	(kind = kill       → the KillRole endpoint: kills-only → attacker,
-//	                      deaths-only → victim, both/neither → either)
-//	OR (kind = damage  → victim)               (the damage heatmap's party)
-//	OR (kind IN grenades → the thrower)        (the throw heatmaps' party)
-//	OR (kind NOT IN <covered>)                 (no heatmap population:
-//	                                            unconstrained)
-//
-// `endpoint` renders the per-role test with its own arguments: Side
-// builds the round_player_sides EXISTS (the endpoint's side AT e.round);
-// Team builds the rules.StartSide CASE over the already-joined final
-// side (ap/vp.side — eventRowFrom's players joins). killRole selects the
-// kill row's endpoint — the same derivation the SteamID clause uses
-// (killRoleFor). The caller validates its literal first: an invalid
-// side/team never reaches here (no clause — the KillRole discipline).
-func endpointScopeClause(endpoint func(role string) (string, []any), killRole string) (string, []any) {
-	att, attArgs := endpoint("attacker")
-	vic, vicArgs := endpoint("victim")
-	kill, killArgs := att, attArgs
-	if role := scrub(killRole); role == "victim" {
-		kill, killArgs = vic, vicArgs
-	} else if role != "attacker" { // "any"/""/unknown → either endpoint
-		kill = "(" + att + " OR " + vic + ")"
-		killArgs = append(append([]any{}, attArgs...), vicArgs...)
-	}
-	ph := func(list []string) string {
-		return strings.TrimSuffix(strings.Repeat("?,", len(list)), ",")
-	}
-	clause := "(" +
-		"(e.kind = ? AND " + kill + ")" +
-		" OR (e.kind = ? AND " + vic + ")" +
-		" OR (e.kind IN (" + ph(heatmapScopedGrenades) + ") AND " + att + ")" +
-		" OR (e.kind NOT IN (" + ph(heatmapScopedKinds) + ")))"
-	args := make([]any, 0, 2+len(killArgs)+len(vicArgs)+len(attArgs)+
-		len(heatmapScopedGrenades)+len(heatmapScopedKinds))
-	args = append(args, models.EventKill)
-	args = append(args, killArgs...)
-	args = append(args, models.EventDamage)
-	args = append(args, vicArgs...)
-	args = append(args, kindsToAny(heatmapScopedGrenades)...)
-	args = append(args, attArgs...)
-	args = append(args, kindsToAny(heatmapScopedKinds)...)
-	return clause, args
-}
-
-// GetEvents returns typed timeline rows for a filter, ordered by seq.
-// The round bounds are a PARTIAL inclusive range (RoundFrom/RoundTo, 0 =
-// open on that side — round 0 never exists, so 0 is the "unset"
-// sentinel): both unset selects every round of the match (the read the
-// Replay landmark feed, heatmaps and analytics pass make); Kind ""/Kinds
-// nil all kinds; SteamID matches attacker or victim. Limit <= 0 means
-// the hard cap of DefaultEventLimit. Round detail needs EXACT matching
-// for its round instead (the range cannot express round 0 — 0 is the
-// open sentinel) — see queryEvents' exactRound.
+// GetEvents returns typed timeline rows for a filter, ordered by seq. Kind ""
+// and Kinds nil select every kind; SteamID matches attacker or victim. Limit
+// <= 0 means the hard cap of DefaultEventLimit.
 func (s *Store) GetEvents(f models.EventFilter) ([]models.EventRow, error) {
-	return s.queryEvents(f, nil)
+	return s.queryEvents(f)
 }
 
-// playerScope is the player restriction of an event filter. restricted
-// false = no player clause. restricted with an empty ids = nobody.
-// SteamIDs (non-nil) is the list form; SteamID the single selector; when
-// both are set they AND (the intersection), the heatmap raster's rule
-// (analytics admitsPlayer). Blank and NUL-bearing ids are dropped.
-func playerScope(f models.EventFilter) (ids []string, restricted bool) {
-	single := scrub(f.SteamID)
-	if f.SteamIDs != nil {
-		restricted = true
-		for _, id := range f.SteamIDs {
-			if id = scrub(id); id != "" {
-				ids = append(ids, id)
-			}
-		}
-	}
-	if single == "" {
-		return ids, restricted
-	}
-	if !restricted {
-		return []string{single}, true
-	}
-	var both []string
-	if slices.Contains(ids, single) {
-		both = []string{single}
-	}
-	return both, true
-}
-
-// inList renders a `?,?,…` placeholder list and its args for an IN clause.
-func inList(ids []string) (string, []any) {
-	args := make([]any, len(ids))
-	for i, id := range ids {
-		args[i] = id
-	}
-	return strings.TrimSuffix(strings.Repeat("?,", len(ids)), ","), args
-}
-
-// eventWhere builds THE one typed-event filter → whereClause: every
-// optional filter ANDs into the shared builder (no bound empty-string
-// parameter, no placeholder-count drift). BOTH typed-event reads share
-// it — queryEvents (the rows the feed lists) and GetEventKeys (the
-// scrubber-marker answer) — so "what matches" can never drift between
-// the list and the markers: ONE matcher, one clause set (round range,
-// kinds, player, kill-role, side, team, weapon, distance, headshot).
-// It carries no LIMIT/OFFSET: paging belongs to the caller.
-//
-// exactRound, when non-nil, replaces the round range with `e.round = ?`
-// for THAT number — the round-detail read must match its round exactly
-// (an unknown round is simply not found; 0 never matches). nil = the
-// documented EventFilter contract: an INCLUSIVE, PARTIAL range where each
-// bound adds its own clause only when non-zero, so a negative bound
-// filters exactly like a positive one (negative numbers are ordinary
-// bounds of the open range — a range flag, not a warmup concept) and 0 on
-// a side means "no bound on that side".
-func (s *Store) eventWhere(f models.EventFilter, exactRound *int) (whereClause, error) {
+// eventWhere builds THE one typed-event filter → whereClause: every optional
+// filter ANDs into the shared builder. The single-row feed read and the
+// multi-match heatmap read share it, so both match the same rows. It carries
+// no LIMIT/OFFSET: paging belongs to the caller.
+func eventWhere(f models.EventFilter) whereClause {
 	var w whereClause
-	if exactRound != nil {
-		w.add("e.round = ?", *exactRound)
-	} else {
-		if f.RoundFrom != 0 {
-			w.add("e.round >= ?", f.RoundFrom)
-		}
-		if f.RoundTo != 0 {
-			w.add("e.round <= ?", f.RoundTo)
-		}
-	}
 	if k := scrub(f.Kind); k != "" && len(f.Kinds) == 0 {
 		w.add("e.kind = ?", k)
 	}
@@ -1161,152 +1027,26 @@ func (s *Store) eventWhere(f models.EventFilter, exactRound *int) (whereClause, 
 		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(kinds)), ",")
 		w.add("e.kind IN ("+placeholders+")", kindsToAny(kinds)...)
 	}
-	if ids, restricted := playerScope(f); restricted {
-		if len(ids) == 0 {
-			w.add("1 = 0")
-		} else {
-			in, args := inList(ids)
-			w.add("(e.attacker IN ("+in+") OR e.victim IN ("+in+"))", append(append([]any{}, args...), args...)...)
-		}
+	if id := scrub(f.SteamID); id != "" {
+		w.add("(e.attacker = ? OR e.victim = ?)", id, id)
 	}
-	// Kill-role clause (EventFilter.KillRole — the FE's killRoleFor(cats)
-	// derivation over the CATEGORY ids): Kills-only means "X's kills"
-	// (attacker), Deaths-only means "X's deaths" (victim). Scoped to
-	// kind='kill' rows ONLY — every other kind keeps the either-endpoint
-	// "involved in" semantics of the SteamID clause above (damage/blinds:
-	// attacker OR victim) — and the sid guard means a role with NO player
-	// selected never fires (no-op). "any"/"" (both or neither category
-	// enabled) adds no clause: today's behavior. Structurally separate
-	// from the round-range block above — the Side/Team clauses (the heatmap
-	// mirror) land after this block. The kind literal rides a
-	// placeholder (models.EventKill), so the clause can never drift from
-	// the stored spelling.
-	if ids, _ := playerScope(f); len(ids) > 0 {
-		in, args := inList(ids)
-		switch scrub(f.KillRole) {
-		case "attacker":
-			w.add("(e.kind != ? OR e.attacker IN ("+in+"))", append([]any{models.EventKill}, args...)...)
-		case "victim":
-			w.add("(e.kind != ? OR e.victim IN ("+in+"))", append([]any{models.EventKill}, args...)...)
-		}
-	}
-	// Side/Team clauses (EventFilter.Side / EventFilter.Team — the FE's
-	// side-at-round / start-side keys): THE mirror of the heatmap's Team
-	// selector (analyticservice.heatmapEvents side-checks `party`, the
-	// endpoint ITS player filter uses, at the EVENT'S ROUND through
-	// round_player_sides) — the owner's rule is that a feed carrying
-	// these settings reflects the settings the heatmap was generated
-	// from. Both keys are independent AND'ed clauses over the SAME
-	// endpoint map (endpointScopeClause): kill → the KillRole endpoint
-	// (kills-only → the kills heatmap's attacker, deaths-only → the
-	// deaths heatmap's victim, both/neither → either endpoint — no
-	// single heatmap view), damage → victim, the grenade projectile
-	// rows → the thrower, every other kind UNCONSTRAINED (no heatmap
-	// population exists to reflect — the setting is never guessed onto
-	// one, which also keeps playerless kinds like round_start visible
-	// under a side filter).
-	//   Side = the endpoint's side AT e.round: the exact freeze-end
-	//     sample (round_player_sides — no sample → no match, mirroring
-	//     the heatmap's sideAt "" ≠ "ct"; no parity is ever guessed).
-	//   Team = the endpoint's START side (identity): ap/vp.side — the
-	//     players joins eventRowFrom already carries — mapped through
-	//     rules.StartSide over EACH ROW's match side-switch count (the matches
-	//     row of e.match_id, so a multi-match query never shares one count). The heatmap has NO identity
-	//     notion (its selector is side-at-round), so Team mirrors Side's
-	//     endpoints with the start-side value; the parity lives in
-	//     internal/rules, never re-expressed in SQL.
-	// Both literals validate FIRST (only the exact "ct"/"t" spellings —
-	// anything else adds no clause, the KillRole discipline: never a
-	// guessed filter). Structurally separate from the round-range block
-	// above and the kill-role clause — the blocks compose (side+team+player+role).
-	if sv := scrub(f.Side); sv == "ct" || sv == "t" {
-		endpoint := func(role string) (string, []any) {
-			col := "attacker"
-			if role == "victim" {
-				col = "victim"
-			}
-			// The endpoint's side at THIS event's round — the correlated
-			// lookup mirrors the heatmap's exact[round][steam] read.
-			return "EXISTS (SELECT 1 FROM round_player_sides rps" +
-				" WHERE rps.match_id = e.match_id AND rps.round = e.round" +
-				" AND rps.steam_id = e." + col + " AND rps.side = ?)", []any{sv}
-		}
-		clause, args := endpointScopeClause(endpoint, f.KillRole)
-		w.add(clause, args...)
-	}
-	if tv := scrub(f.Team); tv == "ct" || tv == "t" {
-		// The endpoint's team identity at THIS event's match: the final side
-		// that starts the match as tv, per the match's own side-switch count.
-		// rules.StartSide owns the parity, so each distinct count stored in
-		// the matches table goes through it once here, and the row reads its
-		// match's count (e.match_id) — never one match's count for every
-		// match a multi-match query carries.
-		counts, err := s.distinctSideSwitches()
-		if err != nil {
-			return w, err
-		}
-		var sw strings.Builder
-		var swArgs []any
-		if len(counts) == 0 {
-			sw.WriteString("NULL")
-		} else {
-			sw.WriteString("CASE (SELECT m.side_switches FROM matches m WHERE m.id = e.match_id)")
-			for _, n := range counts {
-				sw.WriteString(" WHEN ? THEN ?")
-				swArgs = append(swArgs, n, finalSideForTeam(tv, n))
-			}
-			sw.WriteString(" END")
-		}
-		endpoint := func(role string) (string, []any) {
-			alias := "ap"
-			if role == "victim" {
-				alias = "vp"
-			}
-			return "((" + sw.String() + ") = " + alias + ".side)", swArgs
-		}
-		clause, args := endpointScopeClause(endpoint, f.KillRole)
-		w.add(clause, args...)
-	}
-	// M3 advanced filters: every clause is an AND'ed bound
-	// parameter; zero/""/nil means unconstrained. The distance bounds are
-	// a partial range (either side may be open).
-	if ww := scrub(f.Weapon); ww != "" {
-		w.add("e.weapon = ?", ww)
-	}
-	if f.DistanceMin > 0 {
-		w.add("e.distance >= ?", f.DistanceMin)
-	}
-	if f.DistanceMax > 0 {
-		w.add("e.distance <= ?", f.DistanceMax)
-	}
-	if f.HeadshotOnly {
-		w.add("e.headshot = 1")
-	}
-	return w, nil
+	return w
 }
 
-// queryEvents is the ROWS read (the feed's typed fetch, the round-detail
-// read, the once-per-match world/draw fetch): the shared eventWhere
-// clause set plus the row projection, paged by f.Offset/f.Limit (Limit
-// <= 0 → the DefaultEventLimit hard cap).
-func (s *Store) queryEvents(f models.EventFilter, exactRound *int) ([]models.EventRow, error) {
-	w, err := s.eventWhere(f, exactRound)
-	if err != nil {
-		return nil, err
-	}
+// queryEvents is the ROWS read (the feed's typed fetch): the shared eventWhere
+// clause set plus the row projection, paged by f.Limit (Limit <= 0 → the
+// DefaultEventLimit hard cap).
+func (s *Store) queryEvents(f models.EventFilter) ([]models.EventRow, error) {
+	w := eventWhere(f)
 	limit := f.Limit
 	if limit <= 0 {
 		limit = DefaultEventLimit
 	}
 	q := `SELECT ` + eventRowCols + eventRowFrom + ` WHERE e.match_id = ?` + w.sql() + ` ORDER BY e.seq, e.sub LIMIT ?`
-	args := make([]any, 0, 1+len(w.args)+2)
+	args := make([]any, 0, 1+len(w.args)+1)
 	args = append(args, f.MatchID)
 	args = append(args, w.bound()...)
 	args = append(args, limit)
-	if f.Offset > 0 {
-		q += ` OFFSET ?`
-		args = append(args, f.Offset)
-	}
 
 	rows, err := s.db.Query(q, args...)
 	if err != nil {
@@ -1380,10 +1120,7 @@ func (s *Store) queryEventsForMatches(f models.EventFilter, matchIDs []int64, li
 	if len(matchIDs) == 0 {
 		return nil, nil
 	}
-	w, err := s.eventWhere(f, nil)
-	if err != nil {
-		return nil, err
-	}
+	w := eventWhere(f)
 	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(matchIDs)), ",")
 	q := `SELECT e.match_id, ` + eventRowCols + eventRowFrom +
 		` WHERE e.match_id IN (` + placeholders + `)` + w.sql() + ` ORDER BY e.seq, e.sub LIMIT ?`
@@ -1615,38 +1352,4 @@ func scanEventRow(row interface{ Scan(...any) error }) (models.EventRow, error) 
 		&er.CountsAsKill, &er.TeamKill, &er.CountsAsDeath, &er.IsLeaverSelfKill, &er.AssistKind,
 	)
 	return er, err
-}
-
-// distinctSideSwitches returns the side-switch counts the matches table
-// holds, each once. A Team filter maps every count through rules.StartSide.
-func (s *Store) distinctSideSwitches() ([]int, error) {
-	rows, err := s.db.Query(`SELECT DISTINCT side_switches FROM matches ORDER BY side_switches`)
-	if err != nil {
-		return nil, fmt.Errorf("couldn't load the side switches: %w", err)
-	}
-	defer rows.Close()
-	var out []int
-	for rows.Next() {
-		var n int
-		if err := rows.Scan(&n); err != nil {
-			return nil, fmt.Errorf("couldn't load the side switches: %w", err)
-		}
-		out = append(out, n)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("couldn't load the side switches: %w", err)
-	}
-	return out, nil
-}
-
-// finalSideForTeam is the final side (player_stats.side) whose team starts
-// the match as the identity tv, given the match's side-switch count. The
-// parity is rules.StartSide's; "" when no final side maps to tv.
-func finalSideForTeam(tv string, switches int) string {
-	for _, fs := range []string{"ct", "t"} {
-		if rules.StartSide(fs, switches) == tv {
-			return fs
-		}
-	}
-	return ""
 }

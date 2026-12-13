@@ -197,71 +197,16 @@ func EventFromRow(r EventRow) Event {
 	}
 }
 
-// EventFilter selects timeline rows. RoundFrom/RoundTo bound e.round
-// INCLUSIVELY and are a PARTIAL range: 0 = open on that side (round 0
-// never exists — extract numbers stored rounds 1.., so 0 is the only
-// correct "unset" sentinel), both unset = every round of the match.
-// Negative bounds stay ordinary bounds of the same open range (a range
-// flag, not a warmup concept — no stored round carries them since the
-// knife/warmup discard). A round is NOT a filter here as a
-// range: an exact round match goes through store.queryEvents'
-// exactRound, see that function. Kind "" = all kinds; SteamID matches attacker OR
-// victim (kind="kill" rows may be narrowed to ONE endpoint by KillRole —
-// see that field). Offset/Limit paginate (Limit <= 0 means "no limit" —
-// the store still applies a hard cap).
+// EventFilter selects timeline rows of one match. Kind "" = all kinds; Kinds,
+// when non-empty, is the multi-kind form and takes precedence over Kind.
+// SteamID matches attacker OR victim. Limit <= 0 means "no limit" — the store
+// still applies a hard cap.
 type EventFilter struct {
-	MatchID int64 `json:"matchId"`
-	// RoundFrom/RoundTo: inclusive round bounds, 0 = open on that side.
-	RoundFrom int    `json:"roundFrom,omitempty"`
-	RoundTo   int    `json:"roundTo,omitempty"`
-	Kind      string `json:"kind"`
-	SteamID   string `json:"steamId"`
-	// SteamIDs is the list form of SteamID — the team drill-down passes
-	// every roster id of the selected team. nil = no list; a non-nil list
-	// restricts to its ids (empty = nobody). With SteamID also set the
-	// two AND (the heatmap's admitsPlayer rule): the player must be on the
-	// list. A one-element list is exactly the SteamID clause.
-	SteamIDs []string `json:"steamIds,omitempty"`
-	Offset   int      `json:"offset"`
-	Limit    int      `json:"limit"`
-	// Kinds is the multi-kind form of Kind — an IN filter over several
-	// event kinds at once (the Replay landmark feed fetches a category's
-	// whole kind set in one query). Non-empty Kinds takes precedence over
-	// Kind; empty = fall through to the single-Kind clause.
-	Kinds []string `json:"kinds,omitempty"`
-	// M3 advanced filters. Zero/""/nil = unconstrained; the distance
-	// bounds are a PARTIAL range over e.distance (units of the event's
-	// own distance column) — either side may be open, <= 0 = open.
-	Weapon       string  `json:"weapon,omitempty"`
-	DistanceMin  float64 `json:"distanceMin,omitempty"`
-	DistanceMax  float64 `json:"distanceMax,omitempty"`
-	HeadshotOnly bool    `json:"headshotOnly,omitempty"`
-	// KillRole narrows the SteamID clause to ONE endpoint of kind="kill"
-	// rows only: "attacker" = X's kills, "victim" = X's deaths — the FE's
-	// killRoleFor(cats) derivation over the CATEGORY ids (Kills-only /
-	// Deaths-only; both or neither → "any"/"" = no clause, today's
-	// either-endpoint match). Every OTHER kind keeps attacker-OR-victim
-	// regardless ("involved in" for damage/blinds), and with SteamID
-	// empty the role never fires (a role with no player selected is a
-	// no-op). queryEvents applies it as its own clause, structurally
-	// separate from the round range.
-	KillRole string `json:"killRole,omitempty"`
-	// Side is the side AT the event's round — the exact per-round
-	// freeze-end sample (round_player_sides), which swaps at halftime —
-	// mirrored from the heatmap's Team selector (analyticservice.
-	// heatmapEvents side-checks the same party at the same round, so a
-	// feed filtered Side=ct is the population a Side=CT heatmap was
-	// generated from). "" | "ct" | "t"; any other literal is ignored
-	// (no clause — never a guessed filter). Only the endpoint(s) the
-	// heatmap's party rule names are constrained — see queryEvents.
-	Side string `json:"side,omitempty"`
-	// Team is the team IDENTITY of the endpoint: the side that player
-	// OPENED the match on (players.side flipped through rules.StartSide
-	// over the match's side-switch count — constant across halftime,
-	// unlike Side). "" | "ct" | "t"; any other literal is ignored. The
-	// heatmap has no identity notion (its selector is side-at-round), so
-	// Team mirrors Side's ENDPOINTS with the start-side value.
-	Team string `json:"team,omitempty"`
+	MatchID int64    `json:"matchId"`
+	Kind    string   `json:"kind"`
+	Kinds   []string `json:"kinds,omitempty"`
+	SteamID string   `json:"steamId"`
+	Limit   int      `json:"limit"`
 }
 
 // ChatRow is one chat line with display name (chat table join players).
