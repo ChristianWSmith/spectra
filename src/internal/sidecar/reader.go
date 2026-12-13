@@ -117,8 +117,7 @@ func (r *Reader) Meta() Meta { return r.meta }
 // frameRange clamps a [fromFrame, toFrame) request against the meta's
 // frame count: fromFrame clamps to [0, Frames]; toFrame <= fromFrame or
 // toFrame > Frames means Frames (i.e. "through the end"), so (0, 0) is
-// the whole match. THE range contract, in one place for ReadRange and
-// LoadProgress.
+// the whole match. THE range contract, in one place for ReadRange.
 func (r *Reader) frameRange(fromFrame, toFrame int) (int, int) {
 	frames := r.meta.Frames
 	if fromFrame < 0 {
@@ -138,9 +137,7 @@ func (r *Reader) frameRange(fromFrame, toFrame int) (int, int) {
 // toFrame) range in order, calling visit with each block's IN-RANGE frame
 // bytes (whole frames only — a block boundary never splits one) and the
 // running count of in-range frames delivered so far. THE shared block
-// walk: ReadRange concatenates the visits into the raw q16 stream,
-// LoadProgress decodes them per visit (which is what gives an honest
-// per-block progress denominator without re-opening anything). The
+// walk: ReadRange concatenates the visits into the raw q16 stream. The
 // corrupt-index checks and the walked-vs-index frame-count integrity
 // check live here, once. visit errors propagate unwrapped; read errors
 // carry the messages the walk has always produced.

@@ -123,6 +123,20 @@ func writeSynthetic(t *testing.T, dir string, n int) Meta {
 	return meta
 }
 
+// sideFlagString maps the flags-byte side bits back to the models side
+// vocabulary ("" for unknown). Test-only: the replay read path never decodes
+// frames.
+func sideFlagString(flags byte) string {
+	switch (flags >> sideShift) & 3 {
+	case flagSideT:
+		return "t"
+	case flagSideCT:
+		return "ct"
+	default:
+		return ""
+	}
+}
+
 // assertFrames checks every decoded frame against the synthetic source:
 // slots resolve to the right SteamIDs, integer coordinates survive
 // quantization, mask bits track aliveness, and yaw/flags re-encode to the

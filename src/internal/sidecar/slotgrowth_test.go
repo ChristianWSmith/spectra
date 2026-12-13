@@ -58,32 +58,12 @@ func TestLateJoiningKeyGetsAppendedSlot(t *testing.T) {
 		}
 	}
 
-	// Round trip: the closed stream decodes the bot's payload under its
-	// own slot, and the state stream carries its record there too.
+	// Round trip: the state stream carries the bot's record on its slot.
 	// (ReadRange(0, 0) = through the end — the half-open range contract.)
 	r, err := Open(dir)
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
-	raw, err := r.ReadRange(0, 0)
-	if err != nil {
-		t.Fatalf("ReadRange: %v", err)
-	}
-	frames, err := DecodeFrames(raw, r.Meta().Players)
-	if err != nil {
-		t.Fatalf("DecodeFrames: %v", err)
-	}
-	if len(frames) != 2 {
-		t.Fatalf("frames = %d, want 2", len(frames))
-	}
-	gotKeys := map[uint64]bool{}
-	for _, p := range frames[1].Players {
-		gotKeys[p.SteamID] = true
-	}
-	if !gotKeys[botKey] || !gotKeys[slotA] || !gotKeys[slotB] {
-		t.Errorf("frame 2 players = %v, want A + B + the late bot", gotKeys)
-	}
-
 	stRaw, err := r.ReadStateRange(0, 0)
 	if err != nil {
 		t.Fatalf("ReadStateRange: %v", err)
