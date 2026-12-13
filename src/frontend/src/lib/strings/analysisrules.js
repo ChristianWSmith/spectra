@@ -17,11 +17,9 @@ export const analysisrules = {
   // Component builder, SQL console). Tier 2 (in-place explanatory note,
   // declared in strings-audit's HINT_KEYS).
   headNote:
-    'Zone sets describe a map’s areas and heights; analysis rules set the trade window and buy thresholds — both are the inputs your metrics and components read.',
+    'Zone sets describe a map’s areas and heights; parameters set the trade window and buy thresholds — both are the inputs your metrics and components read.',
   zonesTab: 'Zones',
-  rulesTab: 'Analysis rules',
-  // The rules panel's heading (the panel this view hosts)
-  analysisRulesHeading: 'Analysis rules',
+  rulesTab: 'Parameters',
 
   // Analysis rules panel
   tradeWindowLabel: 'Trade window (seconds)',
@@ -67,7 +65,7 @@ export const analysisrules = {
   loadoutEditorTitle: '{side} {tier} minimum loadout',
   loadoutCancel: 'Cancel',
   loadoutEditorIntro:
-    'The cheapest set of gear one player must hold for this buy. The team threshold is five times the value. Accept keeps the edit on its card until Save rules applies it.',
+    'The cheapest set of gear one player must hold for this buy. The team threshold is five times the value. Accept keeps the edit on its card until Save parameters applies it.',
   loadoutEditorNoPrices: 'Equipment values need extracted CS2 data.',
   loadoutCatPrimary: 'Primary weapons',
   loadoutCatSecondary: 'Secondary weapons',
@@ -78,21 +76,21 @@ export const analysisrules = {
   loadoutTeamValue: 'Team threshold (five players)',
   // The editor's primary action ACCEPTS the draft: it stages the
   // definition on the card (saved/unsaved chip) and commits nothing —
-  // Save rules is the one commit (see saveRules below).
+  // Save parameters is the one commit (see saveRules below).
   loadoutAccept: 'Accept',
   loadoutCardSaved: 'saved',
   loadoutCardUnsaved: 'unsaved',
   loadoutCardUnsavedTitle:
-    'Accepted here but not applied yet — Save rules applies every accepted change and refreshes the analysis once.',
+    'Accepted here but not applied yet — Save parameters applies every accepted change and refreshes the analysis once.',
   loadoutQtyMaxed: 'At most {max} of these fit one player’s gear.',
   loadoutGrenadeFull: 'All {max} grenade slots are taken — remove one first.',
   loadoutUtilityMaxed: 'One player carries at most {max} grenades.',
   loadoutOrderForceHigh: '{side} Force is above {side} Full — lower Force or raise Full.',
   loadoutOrderFullLow: '{side} Full is below {side} Force — raise Full or lower Force.',
-  // Save rules is THE commit: it stores the trade rules and every accepted
+  // Save parameters is THE commit: it stores the trade rules and every accepted
   // loadout in ONE call — one rule bump, one background recompute.
-  saveRules: 'Save rules',
-  noChanges: 'No changes — the rules above are already saved.',
-  saveNoChanges: 'No changes — the rules were already saved with these values.',
-  saveRecomputing: 'Saved — matches behind the new rules recompute in the background.',
+  saveRules: 'Save parameters',
+  noChanges: 'No changes — the parameters above are already saved.',
+  saveNoChanges: 'No changes — the parameters were already saved with these values.',
+  saveRecomputing: 'Saved — matches behind the new parameters recompute in the background.',
 };

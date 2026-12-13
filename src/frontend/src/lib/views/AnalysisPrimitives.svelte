@@ -483,7 +483,6 @@
   </div>
   <div class="ap-pane" style:display={tab === 'rules' ? 'contents' : 'none'}>
     <section class="panel">
-      <h2>{S.analysisrules.analysisRulesHeading}</h2>
       {#if !tradeValid}
         <p class="error" role="alert">{S.analysisrules.rangeError}</p>
       {/if}

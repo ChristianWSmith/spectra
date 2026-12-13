@@ -217,19 +217,19 @@ func (s *Store) getConfigRow() (models.AnalysisConfig, error) {
 			DefaultConfig.TradeWindowS,
 			DefaultConfig.TradeOppDistance,
 		); err != nil {
-			return models.AnalysisConfig{}, fmt.Errorf("couldn't load the analysis rules: %w", err)
+			return models.AnalysisConfig{}, fmt.Errorf("couldn't load the parameters: %w", err)
 		}
 		// Re-read whatever row is there now: mine (defaults), or a
 		// concurrent seeder's / SetConfig's that won the race.
 		if err := s.db.QueryRow(
 			`SELECT `+analysisConfigCols+` FROM analysis_config WHERE id = 1`,
 		).Scan(&c.TradeWindowS, &c.TradeOppDistance); err != nil {
-			return models.AnalysisConfig{}, fmt.Errorf("couldn't load the analysis rules: %w", err)
+			return models.AnalysisConfig{}, fmt.Errorf("couldn't load the parameters: %w", err)
 		}
 		return c, nil
 	}
 	if err != nil {
-		return models.AnalysisConfig{}, fmt.Errorf("couldn't load the analysis rules: %w", err)
+		return models.AnalysisConfig{}, fmt.Errorf("couldn't load the parameters: %w", err)
 	}
 	return c, nil
 }
@@ -257,7 +257,7 @@ func (s *Store) getConfigRow() (models.AnalysisConfig, error) {
 func (s *Store) SetConfig(c models.AnalysisConfig, loadouts models.BuyLoadouts, fpsByRate map[float64]map[string]string) (models.AnalysisConfig, models.BuyLoadouts, error) {
 	tx, err := s.db.Begin()
 	if err != nil {
-		return models.AnalysisConfig{}, models.BuyLoadouts{}, fmt.Errorf("couldn't save the analysis rules: %w", err)
+		return models.AnalysisConfig{}, models.BuyLoadouts{}, fmt.Errorf("couldn't save the parameters: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.Exec(
@@ -267,7 +267,7 @@ func (s *Store) SetConfig(c models.AnalysisConfig, loadouts models.BuyLoadouts, 
 			trade_opp_distance = excluded.trade_opp_distance`,
 		c.TradeWindowS, c.TradeOppDistance,
 	); err != nil {
-		return models.AnalysisConfig{}, models.BuyLoadouts{}, fmt.Errorf("couldn't save the analysis rules: %w", err)
+		return models.AnalysisConfig{}, models.BuyLoadouts{}, fmt.Errorf("couldn't save the parameters: %w", err)
 	}
 	for key, v := range settingsOf(c) {
 		if _, err := tx.Exec(
@@ -275,7 +275,7 @@ func (s *Store) SetConfig(c models.AnalysisConfig, loadouts models.BuyLoadouts, 
 			 ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
 			key, v,
 		); err != nil {
-			return models.AnalysisConfig{}, models.BuyLoadouts{}, fmt.Errorf("couldn't save the analysis rules: %w", err)
+			return models.AnalysisConfig{}, models.BuyLoadouts{}, fmt.Errorf("couldn't save the parameters: %w", err)
 		}
 	}
 	if _, err := tx.Exec(`DELETE FROM buy_loadouts WHERE id = 1`); err != nil {
@@ -291,7 +291,7 @@ func (s *Store) SetConfig(c models.AnalysisConfig, loadouts models.BuyLoadouts, 
 		return models.AnalysisConfig{}, models.BuyLoadouts{}, err
 	}
 	if err := tx.Commit(); err != nil {
-		return models.AnalysisConfig{}, models.BuyLoadouts{}, fmt.Errorf("couldn't save the analysis rules: %w", err)
+		return models.AnalysisConfig{}, models.BuyLoadouts{}, fmt.Errorf("couldn't save the parameters: %w", err)
 	}
 	cfg, err := s.GetConfig()
 	if err != nil {
