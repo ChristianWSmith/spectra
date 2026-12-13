@@ -157,12 +157,13 @@ test('no sidecar fetch also calls a binding', () => {
   }
 });
 
-test('getReplayMeta composes the drainer match and roster reads with the sidecar fetch', () => {
+test('getReplayMeta reads the sidecar meta alone (no database read)', () => {
   const code = byName.get('getReplayMeta').code;
   assert.deepEqual(bindingCalls(code), [], 'getReplayMeta calls no binding itself');
-  assert.match(code, /\bgetMatch\(id\)/, 'the match row is a database read');
-  assert.match(code, /\bgetPlayerRefs\(id\)/, 'the roster is a database read');
-  assert.match(code, /\bfetchSidecarMeta\(id\)/, 'the sidecar meta is a sidecar read');
+  assert.doesNotMatch(code, /\bgetMatch\(/, 'the match facts are the sidecar meta, not a database read');
+  assert.doesNotMatch(code, /\bgetPlayerRefs\(/, 'the roster is the sidecar meta, not a database read');
+  assert.doesNotMatch(code, /\bgetTeamNames\(/, 'the team names are the sidecar meta, not a database read');
+  assert.match(code, /\bfetchSidecarMeta\(id\)/, 'the sidecar meta is the one read');
   assert.ok(ROUTES.test(byName.get('getMatch').code), 'getMatch is a drainer route');
   assert.ok(ROUTES.test(byName.get('getPlayerRefs').code), 'getPlayerRefs is a drainer route');
   assert.match(byName.get('fetchSidecarMeta').code, /fetch\(`\/api\/sidecar\/\$\{id\}\/meta`\)/, 'meta.json route');

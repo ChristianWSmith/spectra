@@ -434,6 +434,14 @@ func (s *LibraryService) GetContentNotices(id int64) ([]models.ContentNotice, er
 	return models.EvaluateContent(facts, hasWeapon, mapSupported, s.mapPackOnDisk), nil
 }
 
+// mapState is the import-time view of a map's content state (library.Options.MapState):
+// supported when its pack is extracted or the CS2 install offers it, extracted
+// when its pack is on disk. The same two checks GetContentNotices evaluates.
+func (s *LibraryService) mapState(name string) (supported, extracted bool) {
+	extracted = s.mapPackOnDisk(name)
+	return extracted || s.mapOffered(name), extracted
+}
+
 // mapOffered reports whether the CS2 install offers the named map (the probe:
 // its map VPK and overview are present). The install is the manual path pref
 // when set, else auto-detection. A missing or unreadable install offers none.

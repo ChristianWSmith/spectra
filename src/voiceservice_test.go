@@ -49,7 +49,7 @@ func voiceFixtureHeader() sidecar.Meta {
 	return sidecar.Meta{
 		TickRate:      64,
 		DurationTicks: 1280,
-		PlayerNames:   map[string]string{"1": "p0", "2": "p1"},
+		Roster:        []sidecar.RosterEntry{{SteamID: "1", Name: "p0"}, {SteamID: "2", Name: "p1"}},
 		Voice:         &sidecar.VoiceHeader{Chunks: 4, Players: 2, Casters: 1, KeyFound: true},
 	}
 }

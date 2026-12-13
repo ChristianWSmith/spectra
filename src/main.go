@@ -299,9 +299,13 @@ func main() {
 	avatarSvc := avatars.Start(avatars.NewFetcher(st, data.AvatarsDir()))
 	defer avatarSvc.Close()
 
+	// The import's map-content notice reads the same map state the library
+	// service does (pack on disk, CS2 install), so it is built before the importer.
+	libState := &LibraryService{st: st, kvs: kvs}
 	imp := library.New(library.Options{
-		Store: st,
-		Parse: extract.Parse,
+		Store:    st,
+		Parse:    extract.Parse,
+		MapState: libState.mapState,
 		Emit: func(name string, payload any) {
 			app.Event.Emit(name, payload)
 		},
@@ -504,6 +508,7 @@ func runImport(path string) {
 	wireHeadroom(b, kvs, nil) // the stored gate applies; there is no frontend to tell
 	// Headless import stores the match and marks it ready; no metric value
 	// is computed (the read gate computes values on the first read).
+	headlessState := &LibraryService{st: st, kvs: kvs}
 	imp := library.New(library.Options{
 		Store:             st,
 		Parse:             extract.Parse,
@@ -512,6 +517,7 @@ func runImport(path string) {
 		Concurrency:       b.Size,
 		Budget:            b,
 		EncounterGeometry: renderGeometry.WindowOccluder,
+		MapState:          headlessState.mapState,
 	})
 	defer imp.Shutdown()
 

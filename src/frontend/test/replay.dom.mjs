@@ -315,6 +315,11 @@ writeFileSync(
     hasSidecar: true,
     tickRate: 64,
     frames: 10,
+    // The match facts meta.json carries (map, side switches, team names).
+    map: '',
+    sideSwitches: 1,
+    teamNames: { ct: 'Alpha', t: 'Bravo' },
+    mapNotice: null,
     // Roster for the card columns: 3 finished-ct, 2 finished-t, plus one
     // player with NO final side — grouping must place them left (last-
     // payload fallback finds nothing: the stubbed positions have no mask)

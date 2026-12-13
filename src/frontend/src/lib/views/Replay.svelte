@@ -21,10 +21,7 @@
     getEventKeys,
     getSoundEvents,
     getSoundEventPresence,
-    getMatch,
-    getContentNotices,
     getRounds,
-    getTeamNames,
     getEnemyVisibility,
     getVoicePresence,
     getVoiceIndex,
@@ -1301,7 +1298,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
   //           ENDED at the playhead (mid-round the current round's result
   //           is not shown: never display a win the round hasn't
   //           produced); rounds.js scoreThrough is the ONE rule.
-  //   teamNames — the two SIDES' names at the playhead (getTeamNames'
+  //   teamNames — the two SIDES' names at the playhead (the sidecar's team names:
   //           clan/synthesized names, keyed by the teams' FINAL side —
   //           the extract's end-of-demo snapshot). hudTeamNames re-pairs
   //           them to the columns' CURRENT sides (leftSide/rightSide at
@@ -1524,7 +1521,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
 
   const leftSide = $derived(columnSideAt(cardGroups.left, uiFrame));
   const rightSide = $derived(columnSideAt(cardGroups.right, uiFrame));
-  // Team names: getTeamNames' clan/synthesized names; a missing name falls
+  // Team names: the sidecar's clan names; a missing name falls
   // back to the neutral Team 1 / Team 2 (teams.js teamNames), never to a side.
   const leftTeamName = $derived((teamNames && teamNames.ct) || neutralTeamNames().ct);
   const rightTeamName = $derived((teamNames && teamNames.t) || neutralTeamNames().t);
@@ -2490,29 +2487,22 @@ import { copyText as copyClipboard } from '../clipboard.js';
 
       // The replay meta: the GATE. A match without a sidecar (or a meta that
       // never resolves to one) shows the noSidecar panel and nothing else.
+      // The match facts (map, side switches, team names, the map-content
+      // notice) are meta.json's own header: they arrive with the meta gate, so
+      // there is no database read beside it.
       reads.add('meta', () => stages.meta, {
         fail: surface,
         apply: (m) => {
           meta = m;
           noSidecar = !m || !m.hasSidecar;
+          matchMap = (m && m.map) || '';
+          sideSwitches = (m && m.sideSwitches) || 0;
+          mapContentLine = m && m.mapNotice ? contentNoticeText({ kind: 'map', ...m.mapNotice }) : '';
+          teamNames = (m && m.teamNames) || null;
           maybeStart();
         },
       });
 
-      // Match row (map name, side switches) and the round/team chrome: cache
-      // hits on the primed keys; each fills its own part of the frame.
-      reads.add('match', () => getMatch(id).catch(() => null), {
-        apply: (match) => {
-          matchMap = (match && match.map) || '';
-          sideSwitches = (match && match.sideSwitches) || 0;
-        },
-      });
-      reads.add('contentMap', () => getContentNotices(id).catch(() => []), {
-        apply: (ns) => {
-          const map = (ns || []).find((n) => n.kind === 'map');
-          mapContentLine = map ? contentNoticeText(map) : '';
-        },
-      });
       // Enemy-visibility ranges (match-wide, cached by the loader): the
       // hidden-team radar gate. Fail-soft: no ranges = a hidden team's players
       // stay hidden, a shown team is unaffected.
@@ -2520,11 +2510,6 @@ import { copyText as copyClipboard } from '../clipboard.js';
         apply: (rs) => {
           enemyVis = Array.isArray(rs) ? rs : [];
           pushRadarPresence();
-        },
-      });
-      reads.add('teamNames', () => getTeamNames(id).catch(() => null), {
-        apply: (tn) => {
-          teamNames = tn || null;
         },
       });
       reads.add('rounds', () => getRounds(id).catch(() => []), {

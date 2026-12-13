@@ -2,6 +2,7 @@ package sidecar
 
 import (
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"math"
 	"os"
@@ -507,7 +508,7 @@ func TestMatchFactsRoundtrip(t *testing.T) {
 	}
 	w.SetMatchFacts(MatchFacts{
 		DurationTicks: 1280,
-		PlayerNames:   map[string]string{"76561198000000001": "alpha"},
+		Roster:        []RosterEntry{{SteamID: "76561198000000001", Name: "alpha", Side: "ct"}},
 		Voice:         &VoiceHeader{Chunks: 4, Players: 2, Casters: 1, KeyFound: true},
 	})
 	if _, err := w.Close(64); err != nil {
@@ -517,8 +518,8 @@ func TestMatchFactsRoundtrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadMeta: %v", err)
 	}
-	if m.DurationTicks != 1280 || m.PlayerNames["76561198000000001"] != "alpha" {
-		t.Errorf("facts = duration %d names %v", m.DurationTicks, m.PlayerNames)
+	if m.DurationTicks != 1280 || m.NamesBySteamID()["76561198000000001"] != "alpha" {
+		t.Errorf("facts = duration %d roster %v", m.DurationTicks, m.Roster)
 	}
 	if m.Voice == nil || *m.Voice != (VoiceHeader{Chunks: 4, Players: 2, Casters: 1, KeyFound: true}) {
 		t.Errorf("voice = %+v, want the set header", m.Voice)
@@ -536,8 +537,82 @@ func TestMatchFactsRoundtrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Open(bare): %v", err)
 	}
-	if bm := r.Meta(); bm.DurationTicks != 0 || bm.PlayerNames != nil || bm.Voice != nil {
+	if bm := r.Meta(); bm.DurationTicks != 0 || bm.Roster != nil || bm.Voice != nil {
 		t.Errorf("bare meta carries facts: %+v", bm)
+	}
+}
+
+// TestMatchFactsReplayRoundtrip pins the replay's match facts: the map, side
+// switches, team names, roster and map notice set through SetMatchFacts come
+// back unchanged from ReadMeta, the JSON keys are the documented ones, and two
+// writes of the same facts produce byte-identical meta.json (deterministic output).
+func TestMatchFactsReplayRoundtrip(t *testing.T) {
+	facts := MatchFacts{
+		DurationTicks: 1280,
+		Map:           "de_dust2",
+		SideSwitches:  1,
+		TeamNames:     TeamNames{CT: "Alpha", T: ""},
+		Roster: []RosterEntry{
+			{SteamID: "76561198000000002", Name: "Bee", Side: "t"},
+			{SteamID: "76561198000000009", Name: "Alpha", Side: "ct", IsBot: true},
+		},
+		MapNotice: &MapNotice{Name: "de_dust2", Missing: true},
+	}
+	write := func(dir string) []byte {
+		w, err := NewWriter(dir, 0)
+		if err != nil {
+			t.Fatalf("NewWriter: %v", err)
+		}
+		w.SetMatchFacts(facts)
+		if _, err := w.Close(64); err != nil {
+			t.Fatalf("Close: %v", err)
+		}
+		raw, err := os.ReadFile(filepath.Join(dir, MetaName))
+		if err != nil {
+			t.Fatalf("read meta.json: %v", err)
+		}
+		return raw
+	}
+	// createdAt is the one wall-clock field; everything else must match byte for byte.
+	strip := func(raw []byte) string {
+		var doc map[string]any
+		if err := json.Unmarshal(raw, &doc); err != nil {
+			t.Fatalf("meta.json: %v", err)
+		}
+		delete(doc, "createdAt")
+		out, _ := json.Marshal(doc)
+		return string(out)
+	}
+	first := write(t.TempDir())
+	if strip(first) != strip(write(t.TempDir())) {
+		t.Error("two writes of the same facts differ: meta.json is not deterministic")
+	}
+	dir := t.TempDir()
+	write(dir)
+	m, err := ReadMeta(dir)
+	if err != nil {
+		t.Fatalf("ReadMeta: %v", err)
+	}
+	if m.Map != "de_dust2" || m.SideSwitches != 1 || m.TeamNames != (TeamNames{CT: "Alpha"}) {
+		t.Errorf("map/switches/teams = %q %d %+v", m.Map, m.SideSwitches, m.TeamNames)
+	}
+	if len(m.Roster) != 2 || m.Roster[1] != facts.Roster[1] || m.Roster[0] != facts.Roster[0] {
+		t.Errorf("roster = %+v", m.Roster)
+	}
+	if got := m.NamesBySteamID()["76561198000000009"]; got != "Alpha" {
+		t.Errorf("NamesBySteamID = %v", m.NamesBySteamID())
+	}
+	if m.MapNotice == nil || *m.MapNotice != (MapNotice{Name: "de_dust2", Missing: true}) {
+		t.Errorf("map notice = %+v", m.MapNotice)
+	}
+	var keys map[string]json.RawMessage
+	if err := json.Unmarshal(first, &keys); err != nil {
+		t.Fatalf("meta.json: %v", err)
+	}
+	for _, key := range []string{"map", "sideSwitches", "teamNames", "roster", "mapNotice"} {
+		if _, ok := keys[key]; !ok {
+			t.Errorf("meta.json lacks the %q key", key)
+		}
 	}
 }
 
