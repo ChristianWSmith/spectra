@@ -569,16 +569,6 @@ type SoundEvent struct {
 	SOSName    string `json:"sosName"`
 }
 
-// SoundEventPresence is the match-level "does this match carry player
-// sound data" summary: Total is every sound_events row of the match
-// (0 = none — the UI's footstep-data signal), ByKind the per-kind split
-// (kinds with no rows are absent from the map, never a fabricated 0).
-type SoundEventPresence struct {
-	MatchID int64          `json:"matchId"`
-	Total   int            `json:"total"`
-	ByKind  map[string]int `json:"byKind"`
-}
-
 // Job is one import/reprocess unit (jobs table). Progress is the job-wide
 // 0..1 point: every stage maps its own point into its StageRange (StageRanges),
 // so the value never moves backward and never reaches 1 before the job is

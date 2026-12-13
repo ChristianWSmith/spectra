@@ -475,10 +475,6 @@ func TestSaveExtractedRoundtrip(t *testing.T) {
 	if detail.Events[2].AttackerInAir {
 		t.Errorf("third event attackerInAir = true, want false: %+v", detail.Events[2])
 	}
-	if len(detail.Chat) != 1 || detail.Chat[0].Text != "glhf" || detail.Chat[0].Name != "alice" ||
-		detail.Chat[0].Kind != "chat" || detail.Chat[0].Channel != "all" {
-		t.Errorf("detail chat mismatch: %+v", detail.Chat)
-	}
 
 	// A round number with no rounds row is simply not found — the exact
 	// match never falls through to "every row of the match" (round 0
@@ -593,19 +589,6 @@ func TestSaveExtractedRoundtrip(t *testing.T) {
 		t.Errorf("GetEvent(999999) err = %v, want ErrNotFound", err)
 	}
 
-	chat, err := s.GetChat(id, -1, "")
-	if err != nil {
-		t.Fatalf("GetChat: %v", err)
-	}
-	if len(chat) != 2 || chat[0].Tick != 5 || chat[1].Tick != 10 {
-		t.Errorf("GetChat mismatch: %+v", chat)
-	}
-	// channel round-trip: the system row keeps '' (no channel), the chat
-	// row keeps its stored channel — the read never invents one.
-	if chat[0].Channel != "" || chat[1].Channel != "all" {
-		t.Errorf("GetChat channels = %q/%q, want \"\"/\"all\"", chat[0].Channel, chat[1].Channel)
-	}
-
 	warns, err := s.GetWarnings(id)
 	if err != nil {
 		t.Fatalf("GetWarnings: %v", err)
@@ -692,10 +675,9 @@ func TestSaveExtractedReplaces(t *testing.T) {
 		{"board", len(mustBoard(t, s, id))},
 		{"rounds", len(mustRounds(t, s, id))},
 		{"events", len(mustEvents(t, s, models.EventFilter{MatchID: id}))},
-		{"chat", len(mustChat(t, s, id, -1))},
 		{"warnings", len(mustWarnings(t, s, id).Messages)},
 	}
-	want := map[string]int{"board": 2, "rounds": 1, "events": 5, "chat": 2, "warnings": 1}
+	want := map[string]int{"board": 2, "rounds": 1, "events": 5, "warnings": 1}
 	for _, c := range checks {
 		if c.n != want[c.name] {
 			t.Errorf("%s count = %d, want %d (no duplicates)", c.name, c.n, want[c.name])
@@ -1694,15 +1676,6 @@ func mustEvents(t *testing.T, s *Store, f models.EventFilter) []models.EventRow 
 	return e
 }
 
-func mustChat(t *testing.T, s *Store, id int64, round int) []models.ChatRow {
-	t.Helper()
-	c, err := s.GetChat(id, round, "")
-	if err != nil {
-		t.Fatalf("GetChat: %v", err)
-	}
-	return c
-}
-
 func mustWarnings(t *testing.T, s *Store, id int64) models.WarningListPage {
 	t.Helper()
 	w, err := s.GetWarnings(id)
@@ -1750,51 +1723,6 @@ func TestGetBlindFlashDetails(t *testing.T) {
 	}
 	if d, err := s.GetBlindFlashDetails(other); err != nil || len(d) != 0 {
 		t.Errorf("empty match = %v, %v; want empty map, nil", d, err)
-	}
-}
-
-// TestGetBlindFlashDurations pins the replay's flash-white side channel:
-// only THIS match's blind rows contribute, keyed by match-scoped seq;
-// a blind row without flashDurationMs — and one with a malformed
-// payload — map to 0 instead of erroring (json_valid guards the
-// json_extract), and other kinds stay out.
-func TestGetBlindFlashDurations(t *testing.T) {
-	s := openMem(t)
-	id, err := s.CreateMatchRow("/demos/flash-dur.dem", "sha-blind-durations", 0)
-	if err != nil {
-		t.Fatalf("CreateMatchRow: %v", err)
-	}
-	if err := s.SaveExtracted(id, &models.ExtractedMatch{Events: []models.Event{
-		{Tick: 100, Round: 1, Kind: models.EventBlind, Victim: "200",
-			DetailJSON: `{"player":"bob","flashDurationMs":3200}`},
-		{Tick: 101, Round: 1, Kind: models.EventBlind, Victim: "300"}, // no detail → 0
-		{Tick: 102, Round: 1, Kind: models.EventBlind, Victim: "400",
-			DetailJSON: `{not json`}, // malformed → json_valid guards → 0
-		{Tick: 103, Round: 1, Kind: models.EventKill, Victim: "200",
-			DetailJSON: `{"flashDurationMs":999}`}, // not a blind row
-	}}); err != nil {
-		t.Fatalf("SaveExtracted: %v", err)
-	}
-	ms, err := s.GetBlindFlashDurations(id)
-	if err != nil {
-		t.Fatalf("GetBlindFlashDurations: %v", err)
-	}
-	if len(ms) != 3 {
-		t.Fatalf("GetBlindFlashDurations len = %d (%v), want 3 blind rows only", len(ms), ms)
-	}
-	if ms[0] == nil || *ms[0] != 3200 {
-		t.Errorf("seq 0 ms = %v, want the stored flashDurationMs (3200)", ms[0])
-	}
-	// A missing or non-numeric payload is nil (no recorded duration), never 0.
-	if ms[1] != nil || ms[2] != nil {
-		t.Errorf("seq 1/2 ms = %v/%v, want nil/nil (missing or malformed payload)", ms[1], ms[2])
-	}
-	other, err := s.CreateMatchRow("/demos/other.dem", "sha-other-durations", 0)
-	if err != nil {
-		t.Fatalf("CreateMatchRow(other): %v", err)
-	}
-	if m, err := s.GetBlindFlashDurations(other); err != nil || len(m) != 0 {
-		t.Errorf("empty match = %v, %v; want empty map, nil", m, err)
 	}
 }
 

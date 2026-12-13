@@ -25,10 +25,12 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -1176,6 +1178,7 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 		KeyFound: netKey != nil,
 	}
 	sw.SetMatchFacts(facts)
+	sw.SetReplayEvents(ReplayEvents(em))
 	meta, err := sw.Close(em.Match.TickRate)
 	if err != nil {
 		cleanupPartial()
@@ -1481,6 +1484,78 @@ func ReplayFacts(em *models.ExtractedMatch) sidecar.MatchFacts {
 		Roster:        rosterEntries(store.ExtractedRoster(em)),
 		Rounds:        roundFacts(store.ExtractedRounds(em)),
 	}
+}
+
+// ReplayEvents is the replay's import-time event payload (events.json, sounds.json,
+// generic.json): the chat lines and blind durations, the sound rows, and the
+// generic rows Replay reads, each built from the store helpers that mirror
+// SaveExtracted's inserts. The golden test compares these against the store reads.
+func ReplayEvents(em *models.ExtractedMatch) sidecar.ReplayEvents {
+	var ev sidecar.ReplayEvents
+	for _, c := range store.ExtractedChatRows(em) {
+		ev.Chat = append(ev.Chat, sidecar.ChatFact{ID: c.ID, Tick: c.Tick, Round: c.Round, SteamID: c.SteamID, Name: c.Name, Text: c.Text, Kind: c.Kind, Channel: c.Channel, Decrypted: c.Decrypted})
+	}
+	for _, s := range store.ExtractedSoundRows(em) {
+		ev.Sounds = append(ev.Sounds, sidecar.SoundFact{Tick: s.Tick, Round: s.Round, SteamID: s.SteamID, Kind: s.Kind, Material: s.Material, TeamPrefix: s.TeamPrefix})
+	}
+	for _, b := range store.ExtractedBlindFlashes(em) {
+		ev.Blinds = append(ev.Blinds, sidecar.BlindFact{Seq: b.Seq, Ms: b.Ms})
+	}
+	replayNames := make(map[string]bool, len(sidecar.ReplayGenericNames))
+	for _, n := range sidecar.ReplayGenericNames {
+		replayNames[n] = true
+	}
+	for _, g := range store.ExtractedGenericEvents(em) {
+		if !replayNames[g.Name] {
+			continue
+		}
+		f := sidecar.GenericFact{Name: g.Name, Tick: g.Tick, Round: g.Round}
+		f.EntityID, f.X, f.Y = replayGenericPayload(g.PayloadJSON)
+		ev.Generic = append(ev.Generic, f)
+	}
+	return ev
+}
+
+// replayGenericPayload extracts the payload fields Replay reads from one generic
+// row, with the frontend's rules (world.js genericEntityId and genericPosition):
+// entityid is a positive number once coerced like JavaScript's Number(); the
+// position needs both x and y to be numbers. Anything else is nil.
+func replayGenericPayload(payload string) (entity, x, y *float64) {
+	var p map[string]any
+	if err := json.Unmarshal([]byte(payload), &p); err != nil || p == nil {
+		return nil, nil, nil
+	}
+	if id, ok := jsNumber(p["entityid"]); ok && id > 0 && !math.IsInf(id, 0) {
+		entity = &id
+	}
+	px, okX := p["x"].(float64)
+	py, okY := p["y"].(float64)
+	if okX && okY {
+		x, y = &px, &py
+	}
+	return entity, x, y
+}
+
+// jsNumber coerces a decoded JSON value the way JavaScript's Number() does for the
+// values a payload carries: numbers as is, booleans to 1 or 0, strings parsed (an
+// unparsable string is NaN, so not ok), and null or other types not ok.
+func jsNumber(v any) (float64, bool) {
+	switch t := v.(type) {
+	case float64:
+		return t, true
+	case bool:
+		if t {
+			return 1, true
+		}
+		return 0, true
+	case string:
+		n, err := strconv.ParseFloat(strings.TrimSpace(t), 64)
+		if err != nil {
+			return 0, false
+		}
+		return n, true
+	}
+	return 0, false
 }
 
 // roundFacts converts the stored round rows into the sidecar's round facts.

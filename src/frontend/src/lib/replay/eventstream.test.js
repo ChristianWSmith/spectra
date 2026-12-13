@@ -1,0 +1,101 @@
+// The replay event readers: columnar documents expand to row objects, generic
+// rows page like the store read, each document is fetched once per session, and
+// an absent document is reported. Run: node --test src/lib/replay/eventstream.test.js
+// (from frontend/).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  forgetEventStreams,
+  loadSoundStream,
+  loadGenericStream,
+  loadEventStream,
+  genericRowsOf,
+  soundPresenceOf,
+  blindDurationsOf,
+  missingEventStreams,
+} from './eventstream.js';
+
+// Stub the asset server: each route answers from a fixture, and every fetch is counted.
+function stubFetch(routes) {
+  const calls = [];
+  globalThis.fetch = async (url) => {
+    calls.push(url);
+    const name = String(url).split('/').pop();
+    if (!(name in routes)) return { ok: false, status: 404, json: async () => null };
+    return { ok: true, status: 200, json: async () => JSON.parse(JSON.stringify(routes[name])) };
+  };
+  return calls;
+}
+
+const sounds = {
+  steamIds: ['1', '2'],
+  kinds: ['step', 'land'],
+  materials: ['concrete', ''],
+  teams: ['ct', ''],
+  rows: [
+    [10, 1, 0, 0, 0, 0],
+    [20, 1, 1, 1, 1, 1],
+    [30, 2, 0, 0, 0, 0],
+  ],
+};
+const generic = {
+  names: ['buytime_ended', 'smokegrenade_detonate'],
+  rows: [
+    [10, 1, 0, null, null, null],
+    [20, 1, 1, 5, 100, 200],
+    [30, 2, 1, 6, 1, 2],
+    [40, 2, 1, null, null, null],
+  ],
+};
+
+test('sound rows expand from the columnar document, in tick order', async () => {
+  forgetEventStreams();
+  stubFetch({ 'sounds': sounds });
+  const rows = await loadSoundStream(9);
+  assert.equal(rows.length, 3);
+  assert.deepEqual(rows[0], { tick: 10, round: 1, steamId: '1', kind: 'step', material: 'concrete', teamPrefix: 'ct' });
+  assert.equal(rows[1].steamId, '2');
+  assert.deepEqual(soundPresenceOf(rows, 9), { matchId: 9, total: 3, byKind: { step: 2, land: 1 } });
+});
+
+test('generic rows filter by name and round in stored order and page like the store', async () => {
+  forgetEventStreams();
+  stubFetch({ 'generic': generic });
+  const rows = await loadGenericStream(9);
+  assert.deepEqual(genericRowsOf(rows, 9, 'smokegrenade_detonate', 2, 0, 0).map((r) => r.tick), [30, 40]);
+  assert.deepEqual(genericRowsOf(rows, 9, 'smokegrenade_detonate', -1, 1, 1).map((r) => r.tick), [30]);
+  assert.equal(genericRowsOf(rows, 9, 'smokegrenade_detonate', -1, 0, 5).length, 0);
+  assert.equal(genericRowsOf(rows, 9, '', -1, 0, 0)[0].matchId, 9);
+  assert.equal(genericRowsOf(rows, 9, 'smokegrenade_detonate', -1, 0, 0)[0].entityId, 5);
+});
+
+test('each document is fetched once per session and shared by every reader', async () => {
+  forgetEventStreams();
+  const calls = stubFetch({ 'sounds': sounds, 'events': { chat: [], blinds: [{ seq: 4, ms: 1200 }] } });
+  await loadSoundStream(9);
+  await loadSoundStream(9);
+  const doc = await loadEventStream(9);
+  await loadEventStream(9);
+  assert.equal(calls.filter((u) => u.endsWith('/sounds')).length, 1);
+  assert.equal(calls.filter((u) => u.endsWith('/events')).length, 1);
+  assert.deepEqual(blindDurationsOf(doc), [{ seq: 4, ms: 1200 }]);
+});
+
+test('forgetEventStreams drops the memo, so the next open fetches again', async () => {
+  forgetEventStreams();
+  const calls = stubFetch({ 'sounds': sounds });
+  await loadSoundStream(9);
+  forgetEventStreams();
+  await loadSoundStream(9);
+  assert.equal(calls.filter((u) => u.endsWith('/sounds')).length, 2);
+});
+
+test('an absent document resolves null and is reported as missing', async () => {
+  forgetEventStreams();
+  stubFetch({});
+  assert.equal(await loadSoundStream(9), null);
+  assert.equal(await loadGenericStream(9), null);
+  assert.deepEqual(missingEventStreams().sort(), ['generic', 'sounds'].sort());
+  assert.deepEqual(genericRowsOf(null, 9, 'buytime_ended', -1, 0, 0), []);
+  assert.deepEqual(soundPresenceOf(null, 9), { matchId: 9, total: 0, byKind: {} });
+});

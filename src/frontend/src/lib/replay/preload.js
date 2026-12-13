@@ -51,15 +51,12 @@ import {
   getReplayMeta,
   getVoicePresence,
   getVoiceIndex,
-  getSoundEventPresence,
-  getSoundEvents,
   getEvents,
-  getBlindDurations,
-  getChat,
   onAssetsChanged,
   fetchFloorPayload,
 } from '../services.js';
 import { loadState } from './state.js';
+import { loadEventStream, loadSoundStream, chatRowsOf, blindDurationsOf } from './eventstream.js';
 import { loadWorld } from './world.js';
 import { parsePositions } from './engine.js';
 import { voiceWindowTicks } from './voicewindows.js';
@@ -464,7 +461,9 @@ function startStages(id, entry) {
   const primesP = gate
     .then(async (m) => {
       if (!m) return;
-      await Promise.all([voicePresenceP, primeSounds(id)]);
+      // The sound document is primed here (the one fetch per open): the sound gate
+      // in Replay reads the same memoized rows.
+      await Promise.all([voicePresenceP, loadSoundStream(id)]);
     })
     .finally(() => completeStage(entry, 'match'));
 
@@ -569,15 +568,6 @@ async function assembleBundle(s) {
     blinds: ev ? ev.blinds : { rows: [], durs: [] },
     chatLines: ev ? ev.chatLines : [],
   };
-}
-
-// primeSounds — the sound reads Replay gates the same way (presence first,
-// the full cachedRead only when the table has rows): priming both so
-// Replay's own await is a cache hit, never a second DB read.
-async function primeSounds(id) {
-  const pres = await getSoundEventPresence(id).catch(() => null);
-  const total = pres && Number.isFinite(pres.total) ? pres.total : 0;
-  if (total > 0) await getSoundEvents(id, 0, 0).catch(() => []);
 }
 
 // fetchAndParse — the positions FETCH (determinate byte stage) + the
@@ -716,6 +706,7 @@ async function loadPackStage(map, entry) {
 // Same fail-soft defaults as the view had (any failure → [] → no overlay,
 // no chat, every card visible — never a load error).
 async function readEvents(id, entry) {
+  const docP = loadEventStream(id);
   const [connRows, blinds, chatLines] = await Promise.all([
     getEvents({
       matchId: id,
@@ -727,15 +718,13 @@ async function readEvents(id, entry) {
       limit: 0,
     }).catch(() => []),
     (async () => {
-      const [rows, durs] = await Promise.all([
+      const [rows, doc] = await Promise.all([
         getEvents({ matchId: id, kinds: ['blind'], offset: 0, limit: 0 }).catch(() => []),
-        getBlindDurations(id).catch(() => []),
+        docP,
       ]);
-      return { rows: rows || [], durs: durs || [] };
+      return { rows: rows || [], durs: blindDurationsOf(doc) };
     })(),
-    getChat(id, -1, '')
-      .then((c) => c || [])
-      .catch(() => []),
+    docP.then((doc) => chatRowsOf(doc)),
   ]);
   completeStage(entry, 'events');
   return { connRows: connRows || [], blinds, chatLines };

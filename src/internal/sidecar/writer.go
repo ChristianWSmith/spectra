@@ -22,6 +22,7 @@ import (
 // one match directory.
 type Writer struct {
 	dir      string
+	events   *ReplayEvents // import-time replay event streams (events.go); nil = empty
 	bin      *os.File
 	enc      *zstd.Encoder
 	tickRate float64
@@ -286,6 +287,11 @@ func (w *Writer) Close(tickRate float64) (Meta, error) {
 	// all when this parse observed no door entities (a stale one was
 	// already removed at NewWriter).
 	if err := w.writeDoors(); err != nil {
+		return meta, err
+	}
+	// Replay event streams (events.go): always written, so every sidecar
+	// imported with them carries the file (an empty stream is still a stream).
+	if err := w.writeReplayEvents(); err != nil {
 		return meta, err
 	}
 	if err := w.bin.Close(); err != nil {

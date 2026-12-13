@@ -37,7 +37,8 @@
 // Every read here is fail-soft: a failed side channel yields its empty
 // value (no stamps → no drop markers, no helmet cues, "no buy evidence")
 // and never a load error — the exact contract the inline code had.
-import { getEvents, getGenericEvents, getEventDetails } from '../services.js';
+import { getEvents, getEventDetails } from '../services.js';
+import { loadGenericStream, genericRowsOf } from './eventstream.js';
 import { DRAW_KINDS, normalizeWorld } from './landmarks.js';
 import { slotAliveHelmetAt } from './sfx.js';
 import { buildKitEvidence, buyEndsFromRows } from './kits.js';
@@ -190,12 +191,13 @@ async function loadWorldBody({ matchId, players, stateIndex, ticks, tickRate, on
   // all rounds in ONE call; limit 0 = the store's default page (500).
   // Fail-soft: an error → [] → an EMPTY boundary map, and a round with
   // no row reads as "no buy evidence" (never an invented buy window).
-  const bt = await getGenericEvents(matchId, 'buytime_ended', -1, 0, 0).catch(() => []);
+  const genericDoc = await loadGenericStream(matchId);
+  const bt = genericRowsOf(genericDoc, matchId, 'buytime_ended', -1, 0, 0);
   // The recorded lingering-area ends (AREA_END_JOBS): fail-soft like
   // every side channel — a rejected read yields an EMPTY map and every
   // smoke/fire row keeps NO `areaEndTick`, so the renderer falls back to
   // its measured natural lifetime (never an invented end).
-  const { starts: areaStarts } = await loadAreaEnds(matchId);
+  const { starts: areaStarts } = await loadAreaEnds(matchId, genericDoc);
   // The per-tick projectile flight tracks (sidecar tracks.json): fetched
   // with the recorded area ends — both are fail-soft side channels that
   // only shape what the replay draws. null (no stream / failed read) →
@@ -365,37 +367,22 @@ function stampFireOut(row, fireOuts) {
   return { ...row, fireOutTick: out };
 }
 
-// genericEntityId — the pairing id out of one generic row's payload:
+// genericEntityId — the pairing id of one generic row: the payload's
 // `entityid`, the game event's OWN field (the CS2.md pairing key for
 // smokegrenade_detonate/smokegrenade_expired and inferno_startburn/
 // inferno_expire). null = absent / non-numeric / 0 — that row can never
 // honestly pair (never a guessed id).
 function genericEntityId(row) {
-  if (!row || !row.payloadJson) return null;
-  let raw;
-  try {
-    raw = JSON.parse(row.payloadJson).entityid;
-  } catch {
-    return null; // malformed payload → unknown, never a throw
-  }
-  const id = Number(raw);
+  if (!row) return null;
+  const id = Number(row.entityId);
   return Number.isFinite(id) && id > 0 ? id : null;
 }
 
-// genericPosition — the detonation x/y out of one generic START row's
-// payload (the game event's own `x`/`y`, the same fields smokes.go reads).
-// null = absent or non-numeric → that candidate cannot be told apart by
-// position (pickAreaStart then leaves an ambiguous slot unstamped).
+// genericPosition — the detonation x/y of one generic START row (both numbers,
+// else null: the generic document stores the pair only when both are present).
 function genericPosition(row) {
-  if (!row || !row.payloadJson) return null;
-  let p;
-  try {
-    p = JSON.parse(row.payloadJson);
-  } catch {
-    return null;
-  }
-  if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return null;
-  return { x: p.x, y: p.y };
+  if (!row || !Number.isFinite(row.x) || !Number.isFinite(row.y)) return null;
+  return { x: row.x, y: row.y };
 }
 
 // loadGrenadeTracks — the per-tick projectile flight tracks (the
@@ -449,11 +436,11 @@ async function loadGrenadeTracks(matchId) {
 // entity id cannot repeat inside a round, and each end consumes only a
 // start that PRECEDES it — an end before every waiting start is
 // skipped, never force-matched.
-async function loadAreaEnds(matchId) {
+async function loadAreaEnds(matchId, genericDoc) {
   const names = [];
   for (const job of AREA_END_JOBS) names.push(job.start, job.end);
   const lists = await Promise.all(
-    names.map((n) => getGenericEvents(matchId, n, -1, GENERIC_PAGE, 0).catch(() => [])),
+    names.map((n) => genericRowsOf(genericDoc, matchId, n, -1, GENERIC_PAGE, 0)),
   );
   const byName = new Map(names.map((n, i) => [n, lists[i] || []]));
   const starts = new Map();

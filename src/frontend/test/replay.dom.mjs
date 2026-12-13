@@ -511,21 +511,16 @@ export const getEventKeys = (filter) => {
   return Promise.resolve(rows.map((r) => ({ id: r.id, tick: r.tick, kind: r.kind })));
 };
 export const getEvent = () => Promise.resolve(null);
-// Flash-white overlay durations (matched to blind rows by seq) — none
-// in the stub: the view's join yields [] and setBlinds receives it.
-export const getBlindDurations = () => Promise.resolve([]);
 // Bulk EventDetail read (world.js's grenade-entity hydration — the STATIC
 // services.js import): none in the stub, so every chunk resolves [] and the
 // grenade rows stay ENTITY-LESS (world.js's own fail-soft contract: an id
 // with no detail row is skipped upstream, never fabricated).
 export const getEventDetails = () => Promise.resolve([]);
-// Player sounds (sound_events): the fixture has NONE — presence reports
-// total 0, so the view's gate fetches NOTHING (the presence-zero path:
-// no rows, no cues, no error) and the sound-events read below is never
-// reached in this harness.
-export const getSoundEventPresence = () => Promise.resolve({ matchId: 1, total: 0, byKind: {} });
+// Player sounds are read from the replay events stream (eventstream.js):
+// the harness's fetch stub has no events.json, so the stream is absent and
+// the sound and chat reads resolve empty. feed.js's footstep read remains
+// on the services path.
 export const getSoundEvents = () => Promise.resolve([]);
-export const getChat = () => Promise.resolve([]);
 // buytime_ended — the ONE generic read the kit evidence needs (the
 // view's buy-vs-ground boundary). Round 1's buy window ended at tick 10
 // (the fixture's kit pickup at tick 0 is therefore a BUY — a gain, never
@@ -1060,6 +1055,8 @@ export const snapshot = (canvas, matchId, tick, onResult) => {
 // pattern — its one relative import resolves against this cache's stubs)
 // so section R can pin the module's OWN routing: rejection → the callback,
 // cancel ("") → a silent null settle.
+// eventstream.js: the replay event-stream reader (world.js, preload.js, Replay.svelte).
+writeFileSync(join(dir, 'replay', 'eventstream.js'), readFileSync('src/lib/replay/eventstream.js', 'utf8'));
 writeFileSync(join(dir, 'replay', 'input-real.js'), readFileSync('src/lib/replay/input.js', 'utf8'));
 
 // The voice engine stays INERT (the default fixture never constructs it —

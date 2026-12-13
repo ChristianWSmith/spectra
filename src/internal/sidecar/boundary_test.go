@@ -30,15 +30,16 @@ var replayBoundary = map[string]string{
 	// Writer: the import path writes the replay sidecar (writing is allowed).
 	"internal/library/library.go": "writes the replay sidecar at import",
 	// Tests of the Replay-serving and writer code above.
-	"perf_dev_test.go":                                "voice reader test (Replay)",
-	"voicepcm_test.go":                                "voice reader test (Replay)",
-	"voiceservice_test.go":                            "voice service test (Replay)",
-	"internal/library/library_test.go":                "checks the replay sidecar the writer produces",
-	"internal/library/voice_test.go":                  "checks the voice stream the writer produces",
-	"internal/integration/replay_test.go":             "replay sidecar golden round trip",
-	"internal/integration/asidecar_golden_test.go":    "checks the replay sidecar is unchanged by the analysis capture",
-	"internal/integration/replayfacts_golden_test.go": "checks the match facts meta.json carries for Replay",
-	"sidecar_route_test.go":                           "serves the Replay sidecar routes with an empty store",
+	"perf_dev_test.go":                                 "voice reader test (Replay)",
+	"voicepcm_test.go":                                 "voice reader test (Replay)",
+	"voiceservice_test.go":                             "voice service test (Replay)",
+	"internal/library/library_test.go":                 "checks the replay sidecar the writer produces",
+	"internal/library/voice_test.go":                   "checks the voice stream the writer produces",
+	"internal/integration/replay_test.go":              "replay sidecar golden round trip",
+	"internal/integration/asidecar_golden_test.go":     "checks the replay sidecar is unchanged by the analysis capture",
+	"internal/integration/replayfacts_golden_test.go":  "checks the match facts meta.json carries for Replay",
+	"internal/integration/replayevents_golden_test.go": "checks the replay event streams the writer produces against the store reads",
+	"sidecar_route_test.go":                            "serves the Replay sidecar routes with an empty store",
 }
 
 // TestReplaySidecarImportersAreReplayOnly walks every Go file in the module and
