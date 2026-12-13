@@ -2,6 +2,7 @@ package main
 
 import (
 	"database/sql"
+
 	"github.com/ChristianWSmith/spectra/internal/analytics"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"

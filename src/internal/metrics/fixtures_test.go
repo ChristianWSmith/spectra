@@ -3,13 +3,13 @@ package metrics
 import (
 	"database/sql"
 	"fmt"
-	"github.com/ChristianWSmith/spectra/internal/analytics"
 	"math"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
 
+	"github.com/ChristianWSmith/spectra/internal/analytics"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
