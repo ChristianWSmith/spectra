@@ -57,3 +57,10 @@ func (s *Store) DeathInventory(matchID int64) ([]models.DeathInventoryItem, erro
 	}
 	return out, nil
 }
+
+// ReplaceDeathUtility swaps a match's death_utility rows in one transaction (the write marks the
+// metrics that read them behind, as every analysis write does).
+func (s *Store) ReplaceDeathUtility(matchID int64, rows []models.DeathUtility) error {
+	const op = "couldn't save the death utility"
+	return s.inTx(op, func(tx *sql.Tx) error { return ReplaceDeathUtilityTx(tx, matchID, rows) })
+}
