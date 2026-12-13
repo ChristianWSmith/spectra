@@ -182,9 +182,6 @@
   </div>
   {#if tpl && !profile && !map}
     <div class="rep-targets">
-      {#if embedded}
-        <EmptyNote>{S.reports.coversThisMatch}</EmptyNote>
-      {/if}
       {#if tpl.scope === 'profile'}
         <div class="rep-field">
           <label class="field-label" for="rep-player">{S.reports.playerLabel}</label>

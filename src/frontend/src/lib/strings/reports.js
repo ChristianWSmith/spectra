@@ -15,7 +15,6 @@ export const reports = {
   originTitle: 'Origin',
   noTemplates: 'No report templates available.',
   noMatches: 'No matches in the library yet.',
-  coversThisMatch: 'This report covers this match.',
   matchLabel: 'Match',
   playerLabel: 'Player',
   rendering: "Generating…",
