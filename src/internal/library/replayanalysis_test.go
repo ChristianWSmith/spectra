@@ -1,12 +1,18 @@
 package library
 
 import (
+	"database/sql"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync"
 	"testing"
+	"time"
 
+	"github.com/ChristianWSmith/spectra/internal/analytics"
+	"github.com/ChristianWSmith/spectra/internal/floorlearn"
+	"github.com/ChristianWSmith/spectra/internal/floors"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/sidecar"
 	"github.com/ChristianWSmith/spectra/internal/store"
@@ -118,7 +124,7 @@ func TestStaleFingerprintReconciledToPending(t *testing.T) {
 	if err := PublishAnalysis(st, id); err != nil {
 		t.Fatalf("PublishAnalysis: %v", err)
 	}
-	if err := ReconcileAnalysisStreams(st); err != nil {
+	if err := ReconcileAnalysisStreams(st, nil); err != nil {
 		t.Fatalf("ReconcileAnalysisStreams: %v", err)
 	}
 	if s := metaState(t, dir); s == nil || s.State != sidecar.AnalysisCurrent {
@@ -127,7 +133,7 @@ func TestStaleFingerprintReconciledToPending(t *testing.T) {
 	if err := sidecar.SetAnalysisState(dir, sidecar.AnalysisState{State: sidecar.AnalysisCurrent, Fingerprint: "old-rules"}); err != nil {
 		t.Fatalf("SetAnalysisState: %v", err)
 	}
-	if err := ReconcileAnalysisStreams(st); err != nil {
+	if err := ReconcileAnalysisStreams(st, nil); err != nil {
 		t.Fatalf("ReconcileAnalysisStreams: %v", err)
 	}
 	if s := metaState(t, dir); s == nil || s.State != sidecar.AnalysisPending {
@@ -139,7 +145,7 @@ func TestStaleFingerprintReconciledToPending(t *testing.T) {
 // (written at import, before any analysis) is pending once reconciled.
 func TestMissingAnalysisBlockReconciledToPending(t *testing.T) {
 	st, _, dir := streamFixture(t)
-	if err := ReconcileAnalysisStreams(st); err != nil {
+	if err := ReconcileAnalysisStreams(st, nil); err != nil {
 		t.Fatalf("ReconcileAnalysisStreams: %v", err)
 	}
 	if s := metaState(t, dir); s == nil || s.State != sidecar.AnalysisPending {
@@ -159,7 +165,7 @@ func TestCrashBetweenCommitAndStreamRecovered(t *testing.T) {
 	if err := MarkAnalysisPending(id); err != nil {
 		t.Fatalf("MarkAnalysisPending: %v", err)
 	}
-	if err := ReconcileAnalysisStreams(st); err != nil {
+	if err := ReconcileAnalysisStreams(st, nil); err != nil {
 		t.Fatalf("ReconcileAnalysisStreams: %v", err)
 	}
 	if s := metaState(t, dir); s == nil || s.State != sidecar.AnalysisPending {
@@ -188,6 +194,202 @@ func TestRepublishMapFloorsMarksAndPublishes(t *testing.T) {
 	}
 	if s := metaState(t, dir); s == nil || s.State != sidecar.AnalysisCurrent {
 		t.Fatalf("after the republish: state %+v, want current (match %d)", s, id)
+	}
+}
+
+// stampDerivations publishes the match's live fingerprints for its tick rate and
+// stamps every stream derivation with its live value: the match is current for
+// the stream's inputs. stale names one derivation to stamp with a value that is
+// not the live one (nothing else changes).
+func stampDerivations(t *testing.T, st *store.Store, id int64, stale string) {
+	t.Helper()
+	mt, err := st.GetMatch(id)
+	if err != nil {
+		t.Fatalf("GetMatch: %v", err)
+	}
+	fps, err := analysisFingerprintsByRate{}.of(st, mt.TickRate)
+	if err != nil {
+		t.Fatalf("live fingerprints: %v", err)
+	}
+	// The fixture's match records no tick rate, so the freshness check reads the
+	// default rate's published fingerprints.
+	if err := st.PublishFingerprintsByRate(map[float64]map[string]string{analytics.DefaultTickRate: fps}); err != nil {
+		t.Fatalf("PublishFingerprintsByRate: %v", err)
+	}
+	noop := func(*sql.Tx) error { return nil }
+	for _, d := range analysisFingerprintDerivations {
+		hash := fps[d]
+		if d == stale {
+			hash = "stale-" + d
+		}
+		if err := st.WriteDerivation(id, d, hash, noop); err != nil {
+			t.Fatalf("WriteDerivation(%s): %v", d, err)
+		}
+	}
+}
+
+// writeTestFloors writes the match's map floor file (a changed floor hash is the
+// input only Replay copies).
+func writeTestFloors(t *testing.T, st *store.Store, id int64) {
+	t.Helper()
+	mt, err := st.GetMatch(id)
+	if err != nil {
+		t.Fatalf("GetMatch: %v", err)
+	}
+	p := floorlearn.FloorsPath(renderDirFunc(), mt.Map)
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f := &floors.File{Cell: 16, OffX: 8, OffY: 8, Floors: 1,
+		Columns: []floors.Column{{GX: 0, GY: 0, Heights: []int32{0}, Floors: []uint32{0}}}}
+	if err := floors.WriteFile(p, f); err != nil {
+		t.Fatalf("write floors: %v", err)
+	}
+}
+
+// TestReconcileRepublishesOnFloorChangeWhenDerivationsCurrent: a floor-file
+// rewrite with no new derivation changes leaves the stream stale in its floor
+// hash only. Reconcile rebuilds it from the store and publishes it current with
+// the new fingerprint and the new floors.
+func TestReconcileRepublishesOnFloorChangeWhenDerivationsCurrent(t *testing.T) {
+	st, id, dir := streamFixture(t)
+	stampDerivations(t, st, id, "")
+	if err := PublishAnalysis(st, id); err != nil {
+		t.Fatalf("PublishAnalysis: %v", err)
+	}
+	before := metaState(t, dir)
+	writeTestFloors(t, st, id)
+	if err := ReconcileAnalysisStreams(st, nil); err != nil {
+		t.Fatalf("ReconcileAnalysisStreams: %v", err)
+	}
+	fp, err := AnalysisFingerprint(st, id)
+	if err != nil {
+		t.Fatalf("AnalysisFingerprint: %v", err)
+	}
+	s := metaState(t, dir)
+	if s == nil || s.State != sidecar.AnalysisCurrent || s.Fingerprint != fp || fp == before.Fingerprint {
+		t.Fatalf("after reconcile: state %+v, want current with the new fingerprint %q (was %q)", s, fp, before.Fingerprint)
+	}
+	raw, err := sidecar.ReadAnalysis(dir)
+	if err != nil {
+		t.Fatalf("ReadAnalysis: %v", err)
+	}
+	var doc struct {
+		Fingerprint string          `json:"fingerprint"`
+		Floors      json.RawMessage `json:"floors"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatalf("stream is not JSON: %v", err)
+	}
+	if doc.Fingerprint != fp || string(doc.Floors) == "null" {
+		t.Errorf("stream: fingerprint %q floors %s, want %q and the floor document", doc.Fingerprint, doc.Floors, fp)
+	}
+}
+
+// TestReconcileStaleDerivationStaysPending: a derivation the stream copies that
+// is not current (stamped under another value) is never published from; the
+// match stays pending for its recompute.
+func TestReconcileStaleDerivationStaysPending(t *testing.T) {
+	st, id, dir := streamFixture(t)
+	stampDerivations(t, st, id, "KillCredit")
+	if err := PublishAnalysis(st, id); err != nil {
+		t.Fatalf("PublishAnalysis: %v", err)
+	}
+	writeTestFloors(t, st, id)
+	raw, err := sidecar.ReadAnalysis(dir)
+	if err != nil {
+		t.Fatalf("ReadAnalysis: %v", err)
+	}
+	if err := ReconcileAnalysisStreams(st, nil); err != nil {
+		t.Fatalf("ReconcileAnalysisStreams: %v", err)
+	}
+	if s := metaState(t, dir); s == nil || s.State != sidecar.AnalysisPending {
+		t.Fatalf("stale derivation: state %+v, want pending", s)
+	}
+	after, err := sidecar.ReadAnalysis(dir)
+	if err != nil {
+		t.Fatalf("ReadAnalysis after: %v", err)
+	}
+	if string(after) != string(raw) {
+		t.Errorf("a stream was rewritten under a stale derivation")
+	}
+}
+
+// TestReconcileUnchangedFingerprintNotRewritten: a stream current under the live
+// fingerprint is left untouched (no rewrite, same mtime).
+func TestReconcileUnchangedFingerprintNotRewritten(t *testing.T) {
+	st, id, dir := streamFixture(t)
+	stampDerivations(t, st, id, "")
+	if err := PublishAnalysis(st, id); err != nil {
+		t.Fatalf("PublishAnalysis: %v", err)
+	}
+	path := filepath.Join(dir, "analysis.json")
+	old := time.Date(2000, 1, 2, 3, 4, 5, 0, time.UTC)
+	if err := os.Chtimes(path, old, old); err != nil {
+		t.Fatalf("Chtimes: %v", err)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ReconcileAnalysisStreams(st, nil); err != nil {
+		t.Fatalf("ReconcileAnalysisStreams: %v", err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !info.ModTime().Equal(old) || string(now) != string(raw) {
+		t.Errorf("an unchanged stream was rewritten (mtime %v, want %v)", info.ModTime(), old)
+	}
+}
+
+// TestReconcileDefersToInFlightRecompute: a recompute holds the compute lock and
+// has marked the match pending. Reconcile waits for the lock and does not
+// publish over the run; once the run publishes, reconcile judges the match
+// again and leaves its stream alone.
+func TestReconcileDefersToInFlightRecompute(t *testing.T) {
+	st, id, dir := streamFixture(t)
+	stampDerivations(t, st, id, "")
+	if err := PublishAnalysis(st, id); err != nil {
+		t.Fatalf("PublishAnalysis: %v", err)
+	}
+	writeTestFloors(t, st, id)
+	lock := &sync.Mutex{}
+	lock.Lock()
+	if err := MarkAnalysisPending(id); err != nil {
+		t.Fatalf("MarkAnalysisPending: %v", err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- ReconcileAnalysisStreams(st, lock) }()
+	time.Sleep(100 * time.Millisecond)
+	if s := metaState(t, dir); s == nil || s.State != sidecar.AnalysisPending {
+		t.Fatalf("reconcile published while the recompute held the lock: %+v", s)
+	}
+	if err := PublishAnalysis(st, id); err != nil {
+		t.Fatalf("the recompute's publish: %v", err)
+	}
+	want, err := os.ReadFile(filepath.Join(dir, "analysis.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lock.Unlock()
+	if err := <-done; err != nil {
+		t.Fatalf("ReconcileAnalysisStreams: %v", err)
+	}
+	got, err := os.ReadFile(filepath.Join(dir, "analysis.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != string(want) {
+		t.Errorf("reconcile rewrote the stream over the recompute's publish")
+	}
+	if s := metaState(t, dir); s == nil || s.State != sidecar.AnalysisCurrent {
+		t.Fatalf("after the recompute and reconcile: state %+v, want current", s)
 	}
 }
 

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync"
 
 	"github.com/ChristianWSmith/spectra/internal/analytics"
 	"github.com/ChristianWSmith/spectra/internal/data"
@@ -293,11 +294,22 @@ func RepublishMapFloors(st *store.Store, mapName string) error {
 	return nil
 }
 
-// ReconcileAnalysisStreams re-marks pending every ready match whose stream is
-// not current under the live fingerprints: a stream absent or pending, or built
-// from fingerprints the rules no longer have. Run at startup and after the
-// fingerprints are published. A match with no sidecar is skipped.
-func ReconcileAnalysisStreams(st *store.Store) error {
+// ReconcileAnalysisStreams brings every ready match's stream up to the live
+// fingerprints. A stream already current under the live fingerprint is left
+// alone. Any other stream (absent, pending, or built under fingerprints the
+// rules no longer have) is rebuilt from the store when every derivation it
+// copies (analysisFingerprintDerivations) is current under the published
+// fingerprints: the stream's inputs may have changed only in what Replay copies
+// (the floor file), and nothing else will republish it. A match with a stale or
+// missing derivation is marked pending, and its recompute publishes it.
+//
+// computeLock is the ONE analytics-pass lock (main's computeLock, shared with
+// the import and the recompute runner; nil = no lock). Each rebuild holds it, so
+// a recompute running for the match finishes first and the reconcile re-judges
+// the match after it, never publishing over that run. Run at startup, after the
+// fingerprints are published, after a CS2 read and after a rules save. A match
+// with no sidecar is skipped.
+func ReconcileAnalysisStreams(st *store.Store, computeLock *sync.Mutex) error {
 	ready, err := st.ReadyMatchMaps()
 	if err != nil {
 		return err
@@ -313,34 +325,77 @@ func ReconcileAnalysisStreams(st *store.Store) error {
 		if err != nil {
 			return err
 		}
-		mt, err := st.GetMatch(m.ID)
-		if err != nil {
-			return fmt.Errorf("couldn't load the match: %w", err)
-		}
-		fps, err := c.of(st, mt.TickRate)
+		live, err := liveStreamFingerprint(st, c, floorHashes, m.ID)
 		if err != nil {
 			return err
 		}
-		fh, ok := floorHashes[m.Map]
-		if !ok {
-			fh, err = floorFileHash(m.Map)
-			if err != nil {
-				return fmt.Errorf("couldn't read the floor file: %w", err)
-			}
-			floorHashes[m.Map] = fh
-		}
-		live := fingerprintFrom(fps, fh)
 		if meta.Analysis != nil && meta.Analysis.State == sidecar.AnalysisCurrent && meta.Analysis.Fingerprint == live {
 			continue
 		}
-		if meta.Analysis != nil && meta.Analysis.State == sidecar.AnalysisPending {
-			continue
-		}
-		if err := sidecar.SetAnalysisState(dir, sidecar.AnalysisState{State: sidecar.AnalysisPending}); err != nil {
+		if err := reconcileStream(st, computeLock, m.ID); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// liveStreamFingerprint is the fingerprint a match's stream would carry now,
+// reading the per-rate and per-map caches the reconcile pass shares.
+func liveStreamFingerprint(st *store.Store, c analysisFingerprintsByRate, floorHashes map[string]string, matchID int64) (string, error) {
+	mt, err := st.GetMatch(matchID)
+	if err != nil {
+		return "", fmt.Errorf("couldn't load the match: %w", err)
+	}
+	fps, err := c.of(st, mt.TickRate)
+	if err != nil {
+		return "", err
+	}
+	fh, ok := floorHashes[mt.Map]
+	if !ok {
+		fh, err = floorFileHash(mt.Map)
+		if err != nil {
+			return "", fmt.Errorf("couldn't read the floor file: %w", err)
+		}
+		floorHashes[mt.Map] = fh
+	}
+	return fingerprintFrom(fps, fh), nil
+}
+
+// reconcileStream rebuilds one match's stream under the compute lock, judging
+// it again once the lock is held (a recompute may have just published it). A
+// current derivation set publishes the stream; a stale or missing one leaves the
+// stream pending (marked if it is not already).
+func reconcileStream(st *store.Store, computeLock *sync.Mutex, matchID int64) error {
+	if computeLock != nil {
+		computeLock.Lock()
+		defer computeLock.Unlock()
+	}
+	dir := analysisStreamDir(matchID)
+	meta, err := sidecar.ReadMeta(dir)
+	if errors.Is(err, sidecar.ErrNoSidecar) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	live, err := liveStreamFingerprint(st, analysisFingerprintsByRate{}, map[string]string{}, matchID)
+	if err != nil {
+		return err
+	}
+	if meta.Analysis != nil && meta.Analysis.State == sidecar.AnalysisCurrent && meta.Analysis.Fingerprint == live {
+		return nil
+	}
+	current, err := st.DerivationsCurrent(matchID, analysisFingerprintDerivations)
+	if err != nil {
+		return err
+	}
+	if !current {
+		if meta.Analysis != nil && meta.Analysis.State == sidecar.AnalysisPending {
+			return nil
+		}
+		return sidecar.SetAnalysisState(dir, sidecar.AnalysisState{State: sidecar.AnalysisPending})
+	}
+	return PublishAnalysis(st, matchID)
 }
 
 // BuildAnalysisDoc is the producer's read of one match's analysis document,
