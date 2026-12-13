@@ -323,9 +323,15 @@ func main() {
 	// Floor scan (internal/floorlearn): confirms the floors players stood on,
 	// in the background. Kicked at start, after each import and reprocess
 	// (AfterImport), and after CS2 data is read (MapPackService.onCS2Read).
+	// Replay analysis streams (SIDECAR-PLAN S5): a match whose stream is stale
+	// under the stored rules is marked pending before Replay can open it.
+	if err := library.ReconcileAnalysisStreams(st); err != nil {
+		log.Printf("replay analysis: reconcile: %v", err)
+	}
 	floorSvc := floorlearn.Start(floorlearn.Options{
 		Store: st, MatchesDir: data.MatchesDir(), FloorsDir: data.RenderGeometryDir(),
 		Budget: b, Busy: imp.Busy,
+		Republish: func(mapName string) error { return library.RepublishMapFloors(st, mapName) },
 	})
 	defer floorSvc.Close()
 	floorSvcRef.Store(floorSvc)
@@ -344,7 +350,6 @@ func main() {
 
 	app.RegisterService(application.NewService(&LibraryService{st: st, imp: imp, sc: sc, kvs: kvs, app: app, budget: b}))
 	app.RegisterService(application.NewService(&MatchService{st: st, imp: imp}))
-	app.RegisterService(application.NewService(&ReplayService{st: st, app: app}))
 	analyticsSvc := &AnalyticsService{st: st, app: app, computeLock: computeLock, budget: b,
 		encounters: encbuild.EncounterSource{MatchesDir: data.MatchesDir(), Geometry: renderGeometry.WindowOccluder}}
 	app.RegisterService(application.NewService(analyticsSvc))
@@ -966,7 +971,7 @@ func handleSidecar(w http.ResponseWriter, r *http.Request, p string) {
 	// adding "smokevoxels".
 	if sub != "positions" && sub != "meta" && sub != "voice" && sub != "state" &&
 		sub != "tracks" && sub != "fires" && sub != "smokevoxels" && sub != "doors" &&
-		sub != "events" && sub != "sounds" && sub != "generic" && sub != "rows" {
+		sub != "events" && sub != "sounds" && sub != "generic" && sub != "rows" && sub != "analysis" {
 		http.NotFound(w, r)
 		return
 	}
@@ -1090,7 +1095,7 @@ func handleSidecar(w http.ResponseWriter, r *http.Request, p string) {
 		if _, err := w.Write(doc); err != nil {
 			log.Printf("sidecar: write smokevoxels: %v", err)
 		}
-	case "events", "sounds", "generic", "rows":
+	case "events", "sounds", "generic", "rows", "analysis":
 		// The replay's import-time event documents (sidecar events.go): raw JSON,
 		// one per kind. A match imported before the streams existed is 404 —
 		// absence, and Replay reports the stream as unavailable.
@@ -1103,10 +1108,12 @@ func handleSidecar(w http.ResponseWriter, r *http.Request, p string) {
 			doc, err = sidecar.ReadSounds(matchDir)
 		case "rows":
 			doc, err = sidecar.ReadRows(matchDir)
+		case "analysis":
+			doc, err = sidecar.ReadAnalysis(matchDir)
 		default:
 			doc, err = sidecar.ReadGeneric(matchDir)
 		}
-		if errors.Is(err, sidecar.ErrNoStream) {
+		if errors.Is(err, sidecar.ErrNoStream) || errors.Is(err, sidecar.ErrNoAnalysis) {
 			http.NotFound(w, r)
 			return
 		}

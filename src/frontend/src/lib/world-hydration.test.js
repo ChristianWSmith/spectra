@@ -36,6 +36,7 @@ registerHooks({
 const bindings = await import('../../test/stubs/bindings.mjs');
 const { loadWorld } = await import('./replay/world.js');
 const { forgetEventStreams } = await import('./replay/eventstream.js');
+const { forgetAnalysisStream } = await import('./replay/analysisstream.js');
 
 // The rows stream (rows.json): one row per seq, grenade entity in the entity
 // column. The fixture mirrors what the import writes for these rows.
@@ -104,19 +105,30 @@ function installFetch() {
 }
 
 // scriptWorld resets the bindings stub and the sidecar documents, then answers
-// the overlay read (kill and weapon_drop rows) and the drop-detail read.
-function scriptWorld({ overlay = [], drops = {}, rows = STREAM_ROWS } = {}) {
+// the rows stream and the analysis stream: current (meta says so, with the
+// analysis document) or pending (meta says pending, no analysis document).
+function scriptWorld({ analysis = null, rows = STREAM_ROWS } = {}) {
   bindings.resetCalls();
   forgetEventStreams();
+  forgetAnalysisStream();
   for (const k of Object.keys(sidecarDocs)) delete sidecarDocs[k];
   sidecarDocs['/rows'] = toRowsDoc(rows);
   sidecarDocs['/generic'] = { names: [], rows: [] };
+  if (analysis) {
+    sidecarDocs['/meta'] = { analysis: { state: 'current', fingerprint: 'fp' } };
+    sidecarDocs['/analysis'] = analysis;
+  } else {
+    sidecarDocs['/meta'] = { analysis: { state: 'pending' } };
+  }
   installFetch();
-  bindings.handlers.GetEvents = () => overlay.map((r) => ({ ...r }));
+  bindings.handlers.GetEvents = () => [];
   bindings.handlers.GetGenericEvents = () => [];
   bindings.handlers.GetEvent = () => null;
-  bindings.handlers.GetEventDetails = (ids) => ids.map((id) => drops[id]).filter(Boolean);
+  bindings.handlers.GetEventDetails = () => [];
 }
+
+// The kill row the analysis tests join credit onto (seq 7, its drop shares the seq).
+const KILL_ROW = { seq: 7, tick: 170, round: 1, kind: 'kill', attacker: '100', victim: '200', weapon: 'ak47' };
 
 function load() {
   return loadWorld({ matchId: 7, players: [], stateIndex: null, ticks: null, tickRate: 64 });
@@ -142,40 +154,35 @@ test('no grenade detail read runs: the entities ride the stream, GetEventDetails
   assert.equal(bindings.callCount('GetEvent'), 0, 'no per-row detail read either');
 });
 
-test('the analysis overlay joins kill credit by seq; a death drop follows its kill and takes its payload by id', async () => {
-  const overlay = [
-    {
-      id: 900,
-      seq: 7,
-      tick: 170,
-      round: 1,
-      kind: 'kill',
-      attacker: '100',
-      victim: '200',
-      weapon: 'ak47',
-      countsAsKill: true,
-      countsAsDeath: true,
-      teamKill: false,
-      assistKind: '',
-      throughSmoke: true,
-      attackerBlind: false,
-      assistedFlash: false,
-    },
-    { id: -5, seq: 7, tick: 170, round: 1, kind: 'weapon_drop', attacker: '200', weapon: 'ak47' },
-  ];
+test('the analysis stream joins kill credit by seq; a death drop follows its kill and carries its payload', async () => {
   scriptWorld({
-    overlay,
-    drops: { '-5': { id: -5, kind: 'weapon_drop', detailJson: '{"cat":"gun","mag":30,"reserve":90}' } },
+    rows: [...STREAM_ROWS, KILL_ROW],
+    analysis: {
+      fingerprint: 'fp',
+      kills: [[7, true, false, true, false, '', true, false, false]],
+      drops: [[7, 1, -5, 170, 1, '200', '', 'ak47', false, null, null, null, 'gun', 30, 90]],
+      windows: [],
+      floors: null,
+    },
   });
   const world = await load();
   const kill = world.rows.find((r) => r.kind === 'kill');
-  assert.equal(kill.countsAsKill, true, 'kill credit comes from the overlay');
-  assert.equal(kill.throughSmoke, true, 'the kill-row flag comes from the overlay');
-  const idx = world.rows.findIndex((r) => r.kind === 'kill');
-  const drop = world.rows[idx + 1];
-  assert.equal(drop.kind, 'weapon_drop', 'the drop sorts right after its kill (same seq)');
+  assert.equal(kill.countsAsKill, true, 'kill credit comes from the analysis stream');
+  assert.equal(kill.throughSmoke, true, 'the kill-row flag comes from the analysis stream');
+  const drop = world.rows.find((r) => r.kind === 'weapon_drop');
+  assert.ok(drop, 'the drop row loads');
+  assert.ok(world.rows.indexOf(drop) > world.rows.indexOf(kill), 'the drop sorts after its kill (same seq)');
   assert.equal(drop.dropCat, 'gun');
   assert.deepEqual(drop.dropAmmo, { mag: 30, reserve: 90 });
+});
+
+test('a pending analysis stream gives kill rows no credit and no drops (honest, never a guess)', async () => {
+  scriptWorld({ rows: [...STREAM_ROWS, KILL_ROW], analysis: null });
+  const world = await load();
+  const kill = world.rows.find((r) => r.kind === 'kill');
+  assert.ok(kill, 'the import kill row still loads');
+  assert.equal(kill.countsAsKill, null, 'no credit while pending');
+  assert.equal(world.rows.some((r) => r.kind === 'weapon_drop'), false, 'no drops while pending');
 });
 
 test('a missing rows stream is an empty anchor, not a load error', async () => {
@@ -185,13 +192,3 @@ test('a missing rows stream is an empty anchor, not a load error', async () => {
   assert.deepEqual(world.rows, [], 'no stream and no overlay rows → no rows');
 });
 
-test('a failed drop-detail read leaves the drop without a payload (fail-soft)', async () => {
-  scriptWorld({
-    overlay: [{ id: -5, seq: 7, tick: 170, round: 1, kind: 'weapon_drop', attacker: '200', weapon: 'ak47' }],
-  });
-  bindings.handlers.GetEventDetails = () => Promise.reject(new Error('read failed'));
-  const world = await load();
-  const drop = world.rows.find((r) => r.kind === 'weapon_drop');
-  assert.ok(drop, 'the drop row itself still loads');
-  assert.equal('dropCat' in drop, false, 'no payload, so no drop category');
-});

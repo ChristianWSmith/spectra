@@ -52,10 +52,10 @@ import {
   getVoicePresence,
   getVoiceIndex,
   onAssetsChanged,
-  fetchFloorPayload,
 } from '../services.js';
 import { loadState } from './state.js';
 import { loadEventStream, loadRowsStream, loadSoundStream, chatRowsOf, blindDurationsOf } from './eventstream.js';
+import { loadAnalysisStream, floorDocument, forgetAnalysisStream } from './analysisstream.js';
 
 // The control kinds the card-visibility rule reads (playercard.js indexConnections).
 const CONNECTION_KINDS = new Set(['player_connect', 'player_disconnect', 'bot_takeover']);
@@ -331,7 +331,7 @@ export function replayStages(id, opts) {
   const entry = entryFor(id, opts);
   if (!entry) return null;
   const { meta, state, pack, positions, world, events } = entry.slots;
-  return { meta, state, pack, positions, world, events, elevation: startElevation(entry) };
+  return { meta, state, pack, positions, world, events, elevation: startElevation(entry, id) };
 }
 
 // startElevation — the learned elevation document (GET /api/elevation/<map>,
@@ -361,13 +361,17 @@ export function replayStages(id, opts) {
 // Fail-soft exactly like the door geometry: a 404, a rejected read or a
 // malformed body answers null (no marks) and never rejects, so a floor
 // document problem can never fail the load.
-function startElevation(entry) {
+function startElevation(entry, id) {
   const { gate, matchMapP, pack } = entry.slots;
   const rawP = gate.then((m) => {
     if (!m) return null;
     return matchMapP.then((mm) => {
       const map = (mm && mm.map) || '';
-      return map ? fetchFloorPayload(map) : null;
+      if (!map) return null;
+      // The floors ride the match's analysis stream (SIDECAR-PLAN S5): read fresh
+      // here, since the floor scan's republish is not announced to the memo.
+      forgetAnalysisStream();
+      return loadAnalysisStream(id).then(floorDocument);
     });
   });
   return Promise.all([rawP, pack]).then(

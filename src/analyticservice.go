@@ -587,6 +587,12 @@ func (s *AnalyticsService) SetAnalysisConfig(in AnalysisConfigInput) (AnalysisCo
 	if _, _, err := s.st.SetConfig(next, loadouts, fps); err != nil {
 		return AnalysisConfigView{}, err
 	}
+	// The published fingerprints moved: every replay analysis stream built under
+	// the old ones is pending now (SIDECAR-PLAN S5). A failure is logged; the
+	// startup reconcile re-marks them.
+	if err := library.ReconcileAnalysisStreams(s.st); err != nil {
+		log.Printf("replay analysis: reconcile after a rules save: %v", err)
+	}
 	saved, err := s.analysisView()
 	if err != nil {
 		return AnalysisConfigView{}, err
@@ -1042,10 +1048,26 @@ func (s *AnalyticsService) RecomputeAnalysis(matchID int64) error {
 // analyseMatch is one match's analysis run under the compute slot: the
 // EncounterBuild step first (when its stamp is stale), then the derivations.
 func analyseMatch(st *store.Store, matchID int64, cfg analytics.Config, src encbuild.EncounterSource) error {
+	if err := library.MarkAnalysisPending(matchID); err != nil {
+		return err
+	}
 	if _, err := encbuild.EncounterBuildStep(st, matchID, src); err != nil {
 		return err
 	}
-	return analytics.Compute(st, matchID, cfg)
+	if err := analytics.Compute(st, matchID, cfg); err != nil {
+		return err
+	}
+	publishReplayAnalysis(st, matchID)
+	return nil
+}
+
+// publishReplayAnalysis publishes the replay analysis stream after an analysis
+// commit (SIDECAR-PLAN S5). A failure leaves the match pending and is logged: it
+// never fails the analysis the DB already committed.
+func publishReplayAnalysis(st *store.Store, matchID int64) {
+	if err := library.PublishAnalysis(st, matchID); err != nil {
+		log.Printf("analysis: replay analysis stream (match %d): %v", matchID, err)
+	}
 }
 
 // RecomputeAllResult is RecomputeAll's answer — honest k/N for the
@@ -1174,10 +1196,17 @@ func (s *AnalyticsService) submitBehindBatch(behind []int64) (RecomputeAllResult
 // analyseMatchBatch is analyseMatch for a batch member (ComputeForBatch: the
 // career rollup is the batch's deferred rebuild, not the member's).
 func analyseMatchBatch(st *store.Store, matchID int64, cfg analytics.Config, src encbuild.EncounterSource) error {
+	if err := library.MarkAnalysisPending(matchID); err != nil {
+		return err
+	}
 	if _, err := encbuild.EncounterBuildStep(st, matchID, src); err != nil {
 		return err
 	}
-	return analytics.ComputeForBatch(st, matchID, cfg)
+	if err := analytics.ComputeForBatch(st, matchID, cfg); err != nil {
+		return err
+	}
+	publishReplayAnalysis(st, matchID)
+	return nil
 }
 
 func analysisFailureIsInfrastructure(err error) bool {

@@ -1300,9 +1300,21 @@ func (im *Importer) analyze(ctx context.Context, matchID int64, rep *progressRep
 	if _, err := encbuild.EncounterBuildStep(im.st, matchID, im.encounterSource()); err != nil {
 		return err
 	}
-	return analytics.ComputeContextProgress(ctx, im.st, matchID, analytics.ConfigFrom(cfg, buy, 0), func(f float64) {
+	if err := MarkAnalysisPending(matchID); err != nil {
+		return err
+	}
+	if err := analytics.ComputeContextProgress(ctx, im.st, matchID, analytics.ConfigFrom(cfg, buy, 0), func(f float64) {
 		rep.emit(models.StageAnalyze, f)
-	})
+	}); err != nil {
+		return err
+	}
+	// The replay analysis stream (SIDECAR-PLAN S5) follows the DB commit. A failed
+	// publish leaves the match pending (honest, and the next publish recovers it);
+	// it never fails the analysis the DB already committed.
+	if err := PublishAnalysis(im.st, matchID); err != nil {
+		slog.Error("library: analysis stream", "match", matchID, "error", err)
+	}
+	return nil
 }
 
 // analysisInput reads the rules the pass classifies under — the ONE store

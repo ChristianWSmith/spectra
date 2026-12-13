@@ -16,7 +16,6 @@ import {
   ProfileService,
   MapService,
   VoiceService,
-  ReplayService,
   MapPackService,
   IconService,
   SoundService,
@@ -537,15 +536,6 @@ export function getEvent(id) {
   return metricValues.readRecordIn('library', 'GetEvent', { id }, () => MatchService.GetEvent(id));
 }
 
-// getEventDetails is getEvent's BULK variant: the EventDetail rows for a
-// SET of ids in one call (the replay's grenade-entity hydration —
-// lib/replay/world.js). Plain like getEvent — NOT a cachedRead: the
-// payload side channel is read once per world load and nothing shares
-// the answer, so it never enters the flush list.
-export function getEventDetails(ids) {
-  return metricValues.readRecordIn('library', 'GetEventDetails', { ids: ids || [] }, () => MatchService.GetEventDetails(ids));
-}
-
 // getEventKeys returns the id/tick/kind of EVERY event matching the SAME
 // filter as getEvents — the replay's scrubber-marker answer (the store
 // shares one clause builder between the two reads, and this read is
@@ -573,19 +563,9 @@ export function getSoundEvents(matchId, fromTick, toTick) {
   );
 }
 
-// --- ReplayService ------------------------------------------------------------
+// --- Replay sidecar meta ------------------------------------------------------
 // Bulk position bytes do NOT ride the bindings (base64-inflated); the Replay
 // view fetches them from HTTP /api/sidecar/<matchId>/positions directly.
-
-// getEnemyVisibility is the per-player enemy-visibility ranges of a match (all
-// rounds for round <= 0): the merged tick ranges during which each player is
-// inside an encounter window with any enemy. Read the flag with
-// lib/replay/encounterwindows.js (rangesForPlayer + isVisibleToEnemyAt).
-export function getEnemyVisibility(matchId, round = 0) {
-  return recordRead('EnemyVisibility', [matchId, round], matchId, { round }, () =>
-    ReplayService.EnemyVisibility(matchId, round),
-  );
-}
 
 // getReplayMeta is the replay's meta, read from the sidecar alone: meta.json
 // (its own HTTP route, no drainer) carries the frames, sample and tick rates,

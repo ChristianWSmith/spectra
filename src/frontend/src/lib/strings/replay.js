@@ -19,6 +19,7 @@ export const replay = {
   noReplayData: 'No replay data for this match',
   noSidecarNote:
     'This match was imported without position data — run Re-parse on it in\n          the Library, then come back.',
+  analysisPending: 'Analysis pending: kill credit, drops and visibility are not shown yet.',
   eventDataUnavailable:
     'Chat, sounds and buy-time data are unavailable for this match.',
   eventDataUnavailableNote:
