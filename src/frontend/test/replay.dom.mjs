@@ -517,6 +517,9 @@ globalThis.__analysisDoc = () => ({
   kills: KILL_ROWS.map((k) => [k.seq, k.countsAsKill, k.teamKill, k.countsAsDeath, k.isLeaverSelfKill, k.assistKind, false, false, false]),
   drops: [],
   windows: (globalThis.__enemyVis || []).map((w) => [w.steam_id, w.round, w.start_tick, w.end_tick]),
+  // The live K/D/A/ADR contributions (the producer's stats block): no credited
+  // kills or counted damage, one counted round started at tick 0.
+  stats: { kda: [], dmg: [], rounds: [[0, 1]] },
   floors: null,
 });
 const rowsForKinds = (f) => {
