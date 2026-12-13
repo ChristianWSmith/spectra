@@ -233,23 +233,58 @@ func fingerprintOf(name string, cfg Config, zoneHash string, memo map[string]str
 // publishes (store.PublishFingerprints, SetConfig): the fingerprints of the
 // rules in input, under the default tick rate (ConfigFrom with 0). The zone
 // set hash is not passed: ZoneLinks, the one derivation that reads it, is not
-// part of the stamp freshness check (store.stampExcludedDerivations).
+// part of the stamp freshness check (store.stampExcludedDerivations). It is
+// the default-rate entry of LiveFingerprintsByRate's map.
 func LiveFingerprints(in store.AnalysisInput) (map[string]string, error) {
 	return Fingerprints(ConfigFrom(in.Config, in.Buy, 0), "")
 }
 
-// PublishLiveFingerprints publishes the stored rules' live fingerprints
-// (store.PublishFingerprints). The service calls it at startup, so an upgrade
-// that moved a derivation's Version bumps the metrics it reaches, and after a
-// write that moved the rule inputs outside SetConfig (an equipment price set).
+// LiveFingerprintsByRate is the live fingerprint map for EVERY tick rate a
+// publish must cover (store.FingerprintTickRates — the library's distinct
+// effective rates plus the default): the default-rate entry is
+// LiveFingerprints's own map, each other rate's is Fingerprints under
+// ConfigFrom at that rate. One map per rate because InTickRate is a declared
+// input of several derivations: their fingerprint differs per rate, and a
+// match's stamp is judged against the row published for the match's own rate
+// (a demo recorded at any other rate would read out-of-date forever).
+func LiveFingerprintsByRate(st *store.Store, in store.AnalysisInput) (map[float64]map[string]string, error) {
+	rates, err := st.FingerprintTickRates()
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[float64]map[string]string, len(rates))
+	for _, rate := range rates {
+		if rate == DefaultTickRate {
+			fps, err := LiveFingerprints(in)
+			if err != nil {
+				return nil, err
+			}
+			out[rate] = fps
+			continue
+		}
+		fps, err := Fingerprints(ConfigFrom(in.Config, in.Buy, rate), "")
+		if err != nil {
+			return nil, err
+		}
+		out[rate] = fps
+	}
+	return out, nil
+}
+
+// PublishLiveFingerprints publishes the stored rules' live fingerprints, one
+// map per tick rate the library needs (store.PublishFingerprintsByRate). The
+// service calls it at startup, so an upgrade that moved a derivation's
+// Version bumps the metrics it reaches, and after a write that moved the rule
+// inputs outside SetConfig (an equipment price set — the extraction now
+// publishes those inside its own transaction, store.ApplyExtraction).
 func PublishLiveFingerprints(st *store.Store) error {
 	in, err := st.GetAnalysisInput()
 	if err != nil {
 		return err
 	}
-	fps, err := LiveFingerprints(in)
+	fps, err := LiveFingerprintsByRate(st, in)
 	if err != nil {
 		return err
 	}
-	return st.PublishFingerprints(fps)
+	return st.PublishFingerprintsByRate(fps)
 }

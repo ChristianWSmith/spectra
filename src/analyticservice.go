@@ -424,7 +424,10 @@ func (s *AnalyticsService) SetAnalysisConfig(in AnalysisConfigInput) (AnalysisCo
 		return cur, nil
 	}
 	next.RuleVersion = cur.RuleVersion + 1 // input ruleVersion ignored — bump on CHANGE
-	fps, err := analytics.LiveFingerprints(store.AnalysisInput{
+	// One fingerprint map per tick rate the library needs: the rule save
+	// must move the published row at EVERY rate, or a non-default-rate
+	// match's stamp would keep matching the pre-save row.
+	fps, err := analytics.LiveFingerprintsByRate(s.st, store.AnalysisInput{
 		Config:   next,
 		Loadouts: loadouts,
 		Buy:      models.DeriveBuyThresholds(loadouts, prices),

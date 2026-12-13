@@ -9,11 +9,22 @@ import (
 )
 
 // setConfigT saves the rules the way the analytics service does, with the
-// live fingerprints the rules imply. The store tests cannot import analytics
-// (a cycle), so testFingerprints mirrors the registry's inputs: a fingerprint
-// moves exactly when a derivation's declared inputs move.
+// live fingerprints the rules imply — one map per tick rate the library
+// needs (the store tests cannot import analytics (a cycle), so
+// testFingerprints mirrors the registry's inputs: a fingerprint moves
+// exactly when a derivation's declared inputs move; it is the same map at
+// every rate, which is all the store-side fixtures need).
 func (s *Store) setConfigT(c models.AnalysisConfig, l models.BuyLoadouts) (models.AnalysisConfig, models.BuyLoadouts, error) {
-	return s.SetConfig(c, l, testFingerprints(c, l))
+	rates, err := s.FingerprintTickRates()
+	if err != nil {
+		return models.AnalysisConfig{}, models.BuyLoadouts{}, err
+	}
+	fp := testFingerprints(c, l)
+	fps := make(map[float64]map[string]string, len(rates))
+	for _, rate := range rates {
+		fps[rate] = fp
+	}
+	return s.SetConfig(c, l, fps)
 }
 
 func testFingerprints(c models.AnalysisConfig, l models.BuyLoadouts) map[string]string {

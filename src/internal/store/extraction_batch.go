@@ -30,6 +30,16 @@ type ExtractionWrite struct {
 	WeaponsSet bool
 	Prices     map[string]int
 	PricesSet  bool
+	// Fingerprints are the prospective analysis fingerprints for every tick
+	// rate a publish covers (analytics.LiveFingerprintsByRate), computed by
+	// the caller from the NEW price state BEFORE the write: they commit in
+	// the SAME transaction as the price rows, so a crash between the two can
+	// never leave results computed under the old prices reading as current.
+	// Required whenever PricesSet moves the prices (ApplyExtraction refuses
+	// a price-changing write that carries none); optional otherwise — a
+	// supplied map publishes even when the prices turned out unchanged (the
+	// publish is a no-op then, the fps are the same).
+	Fingerprints map[float64]map[string]string
 }
 
 // ApplyExtraction writes the run's payload in ONE transaction and reports
@@ -46,10 +56,14 @@ type ExtractionWrite struct {
 // marking the legacy weapons import makes): nothing in the analysis pass
 // reads weapons, so the library's matches do NOT go behind and rule_version
 // stays put — the marked metrics recompute on their next read. A weapon set
-// that equals the stored one is not a change. The pending marker
-// (MarkExtractionPending) is cleared in the same transaction, so a complete
-// apply never leaves a stale marker behind. Any error rolls the whole
-// payload back and reports rulesChanged false.
+// that equals the stored one is not a change. The prospective analysis
+// fingerprints the caller computed from the NEW prices (ExtractionWrite.
+// Fingerprints) publish in this SAME transaction — beside the price rows,
+// never in a second one a crash could separate them from — and a price-moving
+// write that carries none is refused before anything is written. The pending
+// marker (MarkExtractionPending) is cleared in the same transaction, so a
+// complete apply never leaves a stale marker behind. Any error rolls the
+// whole payload back and reports rulesChanged false.
 func (s *Store) ApplyExtraction(w ExtractionWrite) (rulesChanged bool, err error) {
 	if len(w.Packs) == 0 && !w.WeaponsSet && !w.PricesSet {
 		return false, nil
@@ -66,6 +80,11 @@ func (s *Store) ApplyExtraction(w ExtractionWrite) (rulesChanged bool, err error
 		}
 		pricesChanged = !samePrices(old, w.Prices)
 	}
+	if pricesChanged && w.Fingerprints == nil {
+		// The crash window this parameter exists for: price rows without
+		// their publish would leave the old fingerprints looking current.
+		return false, errors.New("a price-changing extraction must carry the fingerprints to publish with it")
+	}
 	weaponsChanged := false
 	if w.WeaponsSet {
 		old, err := s.WeaponFacts()
@@ -80,14 +99,6 @@ func (s *Store) ApplyExtraction(w ExtractionWrite) (rulesChanged bool, err error
 		return false, fmt.Errorf("couldn't save the extraction: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	for _, p := range w.Packs {
-		if err := upsertMapPackTx(tx, p.Pack); err != nil {
-			return false, err
-		}
-		if _, err := upsertExtractedZoneSetTx(tx, p.Pack.Map, p.Zones); err != nil {
-			return false, err
-		}
-	}
 	if w.WeaponsSet {
 		if err := replaceWeaponFactsTx(tx, w.Weapons); err != nil {
 			return false, err
@@ -102,9 +113,29 @@ func (s *Store) ApplyExtraction(w ExtractionWrite) (rulesChanged bool, err error
 			return false, err
 		}
 	}
+	// The prospective fingerprints commit HERE, beside the price rows they
+	// were computed from — one transaction, no window in which the prices
+	// are new and the published "current" fingerprints are not.
+	if w.Fingerprints != nil {
+		if err := publishFingerprintsTx(tx, w.Fingerprints); err != nil {
+			return false, err
+		}
+	}
 	if weaponsChanged {
 		// Weapon-only marking: metrics behind, rule_version untouched.
 		if err := bumpRuleAffectedMetrics(tx, weaponRuleTables); err != nil {
+			return false, err
+		}
+	}
+	// The pack writes come LAST inside the transaction: their failure is the
+	// one forced mid-apply error a test can reach, and it must roll back the
+	// price rows AND their fingerprint publish together (the atomicity the
+	// Fingerprints field exists to guarantee).
+	for _, p := range w.Packs {
+		if err := upsertMapPackTx(tx, p.Pack); err != nil {
+			return false, err
+		}
+		if _, err := upsertExtractedZoneSetTx(tx, p.Pack.Map, p.Zones); err != nil {
 			return false, err
 		}
 	}
