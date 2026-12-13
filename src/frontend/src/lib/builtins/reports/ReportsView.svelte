@@ -29,8 +29,10 @@
   // The mount's surface is required and fixed for the component's life. An
   // unrecognized surface draws nothing rather than guessing a scope.
   let { spectra, context, surface } = $props();
+  // svelte-ignore state_referenced_locally (the surface is fixed at mount)
   const known = Object.hasOwn(SURFACE_TEMPLATES, surface);
   if (!known) {
+    // svelte-ignore state_referenced_locally (the surface is fixed at mount)
     console.warn(S.fill(S.reports.unknownSurfaceWarning, { surface: String(surface) }));
   }
 
