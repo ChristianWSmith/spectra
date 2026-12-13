@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/ChristianWSmith/spectra/internal/encounter"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
 	"github.com/ChristianWSmith/spectra/internal/thresholds"
@@ -13,7 +14,7 @@ import (
 // registry tunable (SMOKE_RADIUS), and with nothing else: no tick rate, no
 // rule input. Every rate's published map therefore carries the same value.
 func TestEncounterBuildFingerprintFollowsItsInputs(t *testing.T) {
-	base, err := EncounterBuildFingerprint()
+	base, err := EncounterBuildFingerprintFor(encounter.DefaultRuleCanonical())
 	if err != nil || base == "" {
 		t.Fatalf("EncounterBuildFingerprint = %q, %v", base, err)
 	}
@@ -26,7 +27,7 @@ func TestEncounterBuildFingerprintFollowsItsInputs(t *testing.T) {
 			Derivations[i].Version++
 		}
 	}
-	bumped, err := EncounterBuildFingerprint()
+	bumped, err := EncounterBuildFingerprintFor(encounter.DefaultRuleCanonical())
 	if err != nil || bumped == base {
 		t.Errorf("EncounterBuild fingerprint after a Version bump = %q (%v), want a change from %q", bumped, err, base)
 	}
@@ -40,14 +41,14 @@ func TestEncounterBuildFingerprintFollowsItsInputs(t *testing.T) {
 			thresholds.All[i].Value++
 		}
 	}
-	moved, err := EncounterBuildFingerprint()
+	moved, err := EncounterBuildFingerprintFor(encounter.DefaultRuleCanonical())
 	if err != nil || moved == base {
 		t.Errorf("EncounterBuild fingerprint after a SMOKE_RADIUS change = %q (%v), want a change from %q", moved, err, base)
 	}
 	thresholds.All = savedThr
 
 	// Rate-independent: the same value under the default and a non-default rate.
-	in := models.AnalysisConfig{}
+	in := models.AnalysisConfig{VisGridN: 2, VisRequired: 1, VisMinTicks: 2, VisGapTicks: 4}
 	atDefault, err := Fingerprints(ConfigFrom(in, models.BuyRules{}, 0), "")
 	if err != nil {
 		t.Fatalf("Fingerprints(default): %v", err)

@@ -9,6 +9,7 @@ import (
 
 	"github.com/ChristianWSmith/spectra/internal/analytics"
 	"github.com/ChristianWSmith/spectra/internal/budget"
+	"github.com/ChristianWSmith/spectra/internal/encounter"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
@@ -24,7 +25,7 @@ type runSeen struct {
 // live build fingerprint, as a completed build does beside its rows.
 func stampEncounterBuildLive(t *testing.T, st *store.Store, matchID int64) {
 	t.Helper()
-	fp, err := analytics.EncounterBuildFingerprint()
+	fp, err := analytics.EncounterBuildFingerprintFor(encounter.DefaultRuleCanonical())
 	if err != nil {
 		t.Fatalf("EncounterBuildFingerprint: %v", err)
 	}

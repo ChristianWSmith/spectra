@@ -14,7 +14,7 @@
 //
 // The sampling method (encounter.Sampler) and the timeline rules (Timeline)
 // are the two pluggable parts. The default method is the visible-face grid
-// (encounter.DefaultSampler) and the timeline rules are a no-op; the stamp
+// (encounter.DefaultSampler) and the default timeline (encounter.DefaultTimeline); the stamp
 // fingerprints both (see analytics).
 package encbuild
 
@@ -51,16 +51,13 @@ type Rule struct {
 	Timeline encounter.Timeline
 }
 
-// DefaultRule is the default rule (the visible-face grid at N=2, one point
-// required, no timeline rules).
-func DefaultRule() Rule {
-	return Rule{Method: encounter.DefaultSampler(), Timeline: encounter.Timeline{}}
-}
-
 // Result is one build's output: the stored rows, ready for the store write.
 type Result struct {
 	Windows []models.EncounterWindow
 	Stats   encounter.Stats
+	// Rule is the canonical text of the rule the build ran under (set by
+	// BuildEncounters; the EncounterBuild fingerprint is computed from it).
+	Rule string
 }
 
 // Build runs the rule over the inputs under occ (the map's sight-line
@@ -89,6 +86,7 @@ func Build(in Inputs, occ encounter.Occluder, rule Rule) (Result, error) {
 	shots := append([]encounter.Shot(nil), in.Shots...)
 	encs, st := encounter.Build(frames, shots, rounds, gated, 0, rule.Method)
 	wins, encs := encounter.BuildWindows(frames, encs)
+	wins, encs = encounter.ApplyTimeline(wins, encs, rule.Timeline)
 	return Result{Windows: windowRows(wins, encs, smokes), Stats: st}, nil
 }
 

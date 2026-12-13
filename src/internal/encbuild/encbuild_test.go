@@ -72,11 +72,17 @@ func TestMergeFramesDropsRepeatedTick(t *testing.T) {
 	}
 }
 
+// defaultRule is the default rule the build runs under: the visible-face grid at
+// N=2 with one point required, and the default timeline rules.
+func defaultRule() Rule {
+	return Rule{Method: encounter.DefaultSampler(), Timeline: encounter.DefaultTimeline()}
+}
+
 // TestDefaultRuleIsVisibleFaceGrid pins the default rule text: the fingerprint of
 // the build moves when the method, its parameters or the timeline rules change.
 func TestDefaultRuleIsVisibleFaceGrid(t *testing.T) {
-	const want = "method=visible-face-grid;params=n=2,required=1;timeline min=0 gap=0 max=0"
-	r := DefaultRule()
+	const want = "method=visible-face-grid;params=n=2,required=1;timeline min=2 gap=4 max=0"
+	r := defaultRule()
 	if got := encounter.RuleCanonical(r.Method, r.Timeline); got != want {
 		t.Fatalf("DefaultRule's canonical text = %q, want %q", got, want)
 	}
@@ -85,23 +91,20 @@ func TestDefaultRuleIsVisibleFaceGrid(t *testing.T) {
 	}
 }
 
-// TestTimelineRulesRefusedUntilImplemented: a non-default timeline rule is an
-// error, never a silent no-op stored under a fingerprint that does not hold it.
-func TestTimelineRulesRefusedUntilImplemented(t *testing.T) {
-	r := DefaultRule()
-	r.Timeline = encounter.Timeline{MinTicks: 2}
+// TestTimelineRejectsNegatives: a negative timeline value is an error, never a
+// silent rule the fingerprint cannot describe.
+func TestTimelineRejectsNegatives(t *testing.T) {
+	r := defaultRule()
+	r.Timeline = encounter.Timeline{GapTicks: -1}
 	if _, err := Build(Inputs{}, nil, r); err == nil {
-		t.Fatal("Build with a non-default timeline = nil error, want the refusal")
-	}
-	if err := (encounter.Timeline{}).Check(); err != nil {
-		t.Fatalf("zero timeline Check = %v, want nil", err)
+		t.Fatal("Build with a negative timeline = nil error")
 	}
 }
 
 // TestBuildWithoutFramesIsEmpty: a match with no frames builds no windows and
 // no error, as the import did for a match with no frames.
 func TestBuildWithoutFramesIsEmpty(t *testing.T) {
-	res, err := Build(Inputs{}, func(int, [3]float64, [3]float64) bool { return false }, DefaultRule())
+	res, err := Build(Inputs{}, func(int, [3]float64, [3]float64) bool { return false }, defaultRule())
 	if err != nil || len(res.Windows) != 0 {
 		t.Fatalf("Build(no frames) = %d windows, %v; want none, nil", len(res.Windows), err)
 	}

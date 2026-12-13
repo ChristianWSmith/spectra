@@ -73,6 +73,15 @@ const (
 	BurstMinShots     = 4
 	BurstGapMS        = 1000
 
+	// Encounter visibility defaults (the EncounterBuild rule; owner addendum 2026-12-13,
+	// ANALYSIS-VISIBILITY.md): the visible-face grid density and points required, and the
+	// timeline rules (ticks; distance in world units, 0 = off).
+	VisGridN       = 2
+	VisRequired    = 1
+	VisMinTicks    = 2
+	VisGapTicks    = 4
+	VisMaxDistance = 0
+
 	// Utility pairing and attribution windows (seconds). UtilPairWindowS also bounds the
 	// heat-event throw → detonation link.
 	UtilPairWindowS  = 30.0
@@ -152,6 +161,36 @@ var All = []Entry{
 		Source:    Source{Kind: KindTuning, Ref: "4-shot burst minimum (schema.sql burst rows)"},
 		Consumers: Consumers{Go: true, JS: true}, Axis: AxisAnalysisRule,
 		Doc: "consecutive shots by one player in one round that make a burst (spray accuracy)",
+	},
+	{
+		Name: "VIS_GRID_N", Value: VisGridN, Unit: "points per edge",
+		Source:    Source{Kind: KindTuning, Ref: "visible-face grid N=2 (owner addendum 2026-12-13)"},
+		Consumers: Consumers{Go: true, JS: true}, Axis: AxisAnalysisRule,
+		Doc: "points per box edge of each visible face in the encounter visibility grid (2..5); cost grows with N squared",
+	},
+	{
+		Name: "VIS_REQUIRED", Value: VisRequired, Unit: "points",
+		Source:    Source{Kind: KindTuning, Ref: "any visible point (owner addendum 2026-12-13)"},
+		Consumers: Consumers{Go: true, JS: true}, Axis: AxisAnalysisRule,
+		Doc: "visible points a viewer needs on a target for a sighting, capped per view at the points visible",
+	},
+	{
+		Name: "VIS_MIN_TICKS", Value: VisMinTicks, Unit: "ticks",
+		Source:    Source{Kind: KindTuning, Ref: "2-tick minimum visible duration (owner addendum 2026-12-13)"},
+		Consumers: Consumers{Go: true, JS: true}, Axis: AxisAnalysisRule,
+		Doc: "shortest sighting that counts, in ticks (0 = off)",
+	},
+	{
+		Name: "VIS_GAP_TICKS", Value: VisGapTicks, Unit: "ticks",
+		Source:    Source{Kind: KindTuning, Ref: "4-tick gap tolerance (owner addendum 2026-12-13)"},
+		Consumers: Consumers{Go: true, JS: true}, Axis: AxisAnalysisRule,
+		Doc: "invisible ticks two sightings of the same pair may have between them and still merge (0 = off)",
+	},
+	{
+		Name: "VIS_MAX_DISTANCE", Value: VisMaxDistance, Unit: "units",
+		Source:    Source{Kind: KindTuning, Ref: "unlimited by default (owner addendum 2026-12-13)"},
+		Consumers: Consumers{Go: true, JS: true}, Axis: AxisAnalysisRule,
+		Doc: "farthest apart, in world units, two players may be and still count as a sighting (0 = unlimited)",
 	},
 	{
 		Name: "BURST_GAP_MS", Value: BurstGapMS, Unit: "ms",

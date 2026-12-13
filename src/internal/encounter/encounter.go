@@ -18,7 +18,7 @@ import "sort"
 // a change to a registry tunable the build reads (SMOKE_RADIUS), makes every
 // match built under the old rule behind, and the fix is a re-parse
 // (Reprocess), because the per-frame parser state is not kept.
-const BuildVersion = 3
+const BuildVersion = 4
 
 // Pos is one participant's sampled position at a frame.
 type Pos struct {

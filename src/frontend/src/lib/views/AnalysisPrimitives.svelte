@@ -36,6 +36,11 @@
     AIM_TTK_KILL_GRACE_MS,
     BURST_GAP_MS,
     BURST_MIN_SHOTS,
+    VIS_GRID_N,
+    VIS_REQUIRED,
+    VIS_MIN_TICKS,
+    VIS_GAP_TICKS,
+    VIS_MAX_DISTANCE,
   } from '../thresholds.generated.js';
   import HelpButton from '../components/HelpButton.svelte';
   import LoadBox from '../components/LoadBox.svelte';
@@ -111,6 +116,11 @@
     aimTTKGraceMS: AIM_TTK_KILL_GRACE_MS,
     burstGapMS: BURST_GAP_MS,
     burstMinShots: BURST_MIN_SHOTS,
+    visGridN: VIS_GRID_N,
+    visRequired: VIS_REQUIRED,
+    visMinTicks: VIS_MIN_TICKS,
+    visGapTicks: VIS_GAP_TICKS,
+    visMaxDistance: VIS_MAX_DISTANCE,
     loadouts: null, // {force:{t,ct}, full:{t,ct}} — Item = {id, qty}
     values: null, // derived: {force:{t,ct}, full:{t,ct}, teamForce, teamFull}
     pricesAvailable: false,
@@ -137,6 +147,11 @@
     'aimTTKGraceMS',
     'burstGapMS',
     'burstMinShots',
+    'visGridN',
+    'visRequired',
+    'visMinTicks',
+    'visGapTicks',
+    'visMaxDistance',
   ];
   let cfgPristine = $state(null);
   // A trade value is a number or nothing: a blank or non-numeric field is NaN, is never sent as 0,
@@ -153,6 +168,11 @@
     aimTTKGraceMS: [0, 2000],
     burstGapMS: [0, 2000],
     burstMinShots: [1, 30],
+    visGridN: [2, 5],
+    visRequired: [1, Infinity],
+    visMinTicks: [0, Infinity],
+    visGapTicks: [0, Infinity],
+    visMaxDistance: [0, Infinity],
   };
   const inRange = (f) => {
     const x = tradeNum(cfg[f]);
@@ -394,6 +414,11 @@
         aimTTKGraceMS: tradeNum(cfg.aimTTKGraceMS),
         burstGapMS: tradeNum(cfg.burstGapMS),
         burstMinShots: tradeNum(cfg.burstMinShots),
+        visGridN: tradeNum(cfg.visGridN),
+        visRequired: tradeNum(cfg.visRequired),
+        visMinTicks: tradeNum(cfg.visMinTicks),
+        visGapTicks: tradeNum(cfg.visGapTicks),
+        visMaxDistance: tradeNum(cfg.visMaxDistance),
         loadouts: loadoutsNow || undefined,
       });
       if (saved) cfg = { ...cfg, ...saved };
@@ -559,6 +584,41 @@
           <span class="muted ap-hint">{S.analysisrules.burstMinHint}</span>
         </div>
       </div>
+      <!-- Encounter visibility (the EncounterBuild rule): the visible-face grid
+           density and points required, then the timeline rules. Saving moves
+           the EncounterBuild fingerprint, so analyzed matches recompute. The
+           cost note says what a denser grid costs. -->
+      <section class="ap-vis-group" aria-labelledby="ap-vis-head">
+        <h3 id="ap-vis-head" class="field-label ap-vis-head">{S.analysisrules.visHeading}</h3>
+        <p class="muted ap-hint ap-vis-note">{S.analysisrules.visCostNote}</p>
+        <div class="ap-rules">
+        <div class="field-col">
+          <label class="field-label" for="ap-vis-grid">{S.analysisrules.visGridLabel}</label>
+          <input class="input" id="ap-vis-grid" type="number" min="2" max="5" step="1" bind:value={cfg.visGridN} />
+          <span class="muted ap-hint">{S.analysisrules.visGridHint}</span>
+        </div>
+        <div class="field-col">
+          <label class="field-label" for="ap-vis-required">{S.analysisrules.visRequiredLabel}</label>
+          <input class="input" id="ap-vis-required" type="number" min="1" step="1" bind:value={cfg.visRequired} />
+          <span class="muted ap-hint">{S.analysisrules.visRequiredHint}</span>
+        </div>
+        <div class="field-col">
+          <label class="field-label" for="ap-vis-min">{S.analysisrules.visMinLabel}</label>
+          <input class="input" id="ap-vis-min" type="number" min="0" step="1" bind:value={cfg.visMinTicks} />
+          <span class="muted ap-hint">{S.analysisrules.visMinHint}</span>
+        </div>
+        <div class="field-col">
+          <label class="field-label" for="ap-vis-gap">{S.analysisrules.visGapLabel}</label>
+          <input class="input" id="ap-vis-gap" type="number" min="0" step="1" bind:value={cfg.visGapTicks} />
+          <span class="muted ap-hint">{S.analysisrules.visGapHint}</span>
+        </div>
+        <div class="field-col">
+          <label class="field-label" for="ap-vis-dist">{S.analysisrules.visDistLabel}</label>
+          <input class="input" id="ap-vis-dist" type="number" min="0" step="10" bind:value={cfg.visMaxDistance} />
+          <span class="muted ap-hint">{S.analysisrules.visDistHint}</span>
+        </div>
+        </div>
+      </section>
       <!-- The four side-specific buy thresholds (T/CT × force/full): each
            card shows the definition's label, its saved/unsaved chip (an
            accepted-but-uncommitted edit reads Unsaved until Save rules

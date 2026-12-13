@@ -75,6 +75,16 @@ type AnalysisConfig struct {
 	AimTTKGraceMS     float64 `json:"aimTTKGraceMS"`
 	BurstGapMS        float64 `json:"burstGapMS"`
 	BurstMinShots     float64 `json:"burstMinShots"`
+	// The encounter visibility rule (analysis_settings; the EncounterBuild derivation
+	// reads them): VisGridN is the visible-face grid's points per box edge (2..5),
+	// VisRequired the points needed (>= 1), VisMinTicks the shortest sighting in ticks,
+	// VisGapTicks the gap tolerance in ticks and VisMaxDistance the farthest pair
+	// distance in world units (0 = unlimited). Zero min/gap/distance are off.
+	VisGridN       int `json:"visGridN"`
+	VisRequired    int `json:"visRequired"`
+	VisMinTicks    int `json:"visMinTicks"`
+	VisGapTicks    int `json:"visGapTicks"`
+	VisMaxDistance int `json:"visMaxDistance"`
 }
 
 // RoundInfo is one round's summary for the analytics pass (read from the
