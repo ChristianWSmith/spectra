@@ -57,6 +57,7 @@ func weaponHitLocationStore(t *testing.T) *store.Store {
 		must(`INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, hitgroup, post_match) VALUES (1, ?, ?, 1, 'damage', ?, ?, ?, ?, ?)`,
 			i+1, (i+1)*10, weaponHitSteam(h.attacker), weaponHitSteam(h.victim), h.weapon, h.hitgroup, h.postMatch)
 	}
+	seedKillCreditAll(t, db)
 	return st
 }
 

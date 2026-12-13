@@ -258,6 +258,14 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 		return err
 	}
 	stepDone()
+	// The damage credit (damage_credit): one row per live damage event, the
+	// which-damage-counts rule every damage metric folds (DamageCredit reads the
+	// kill credit for the converted flag).
+	if err := stamp("DamageCredit", func(tx *sql.Tx) error {
+		return store.ReplaceDamageCreditTx(tx, matchID, DamageCredit(evs, sides, credits))
+	}); err != nil {
+		return err
+	}
 	// The 1vN clutch situations (clutches): derived from the kill credit, the
 	// live events, the round sides and the rounds, the rule the clutch readers share.
 	if err := stamp("Clutches", func(tx *sql.Tx) error {

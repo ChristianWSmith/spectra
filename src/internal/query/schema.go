@@ -36,6 +36,7 @@ var tableNotes = map[string]string{
 	"round_classifications": "per-round buy classification with a human explanation",
 	"round_side_classes":    "per-round per-SIDE stored buy class + why (the eco rule's output — full|force|eco|save|pistol) — written by analytics.Compute at analyze time, read verbatim by GetEconomy",
 	"player_round_stats":    "per-player per-round stats: KAST components, traded/survived, damage, spend",
+	"damage_credit":         "the one which-damage-counts rule per live damage event (seq = events.seq): counts (the folded damage), team_damage, self_damage, converted (a credited kill of the same tick and pair); no row for post-match damage; written by analyze",
 	"kill_credit":           "the one kill/death/assist credit rule per live kill (seq = events.seq): counts_as_kill, team_kill, counts_as_death, is_leaver_self_kill, assist_kind ('' | plain | flash); no row for post-match kills; written by analyze",
 	"clutches":              "the 1vN clutch situations: one row per clutcher per round and side (steam_id, side, size = opponents alive at the start, won, how 'won'|'lost'|'round', start_tick, end_tick, equip, bomb_state, kill_ticks JSON); written by analyze",
 	"kill_tags":             "detected kill tags (opening/traded/untraded) between two players, written by analyze (KillTags); the trade rows live in trade_kill_tags and read here as kind 'trade' only through GetKillTags",

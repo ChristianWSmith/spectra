@@ -33,6 +33,7 @@ func testFingerprints(c models.AnalysisConfig, l models.BuyLoadouts) map[string]
 	buy := fmt.Sprint(l)
 	return map[string]string{
 		"KillCredit":   "kc-v1",
+		"DamageCredit": "dc-v1",
 		"Clutches":     "cl-v1",
 		"PlayerRounds": "pr|" + window,
 		"KillTags":     "kt|" + window,

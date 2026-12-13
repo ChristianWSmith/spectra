@@ -32,6 +32,9 @@ func seedKillCredit(t *testing.T, st *store.Store, matchID int64, events []model
 	if err := st.ReplaceKillCredit(matchID, credits); err != nil {
 		t.Fatalf("ReplaceKillCredit: %v", err)
 	}
+	if err := st.ReplaceDamageCredit(matchID, analytics.DamageCredit(evs, sides, credits)); err != nil {
+		t.Fatalf("ReplaceDamageCredit: %v", err)
+	}
 	rounds, err := st.GetRoundInfos(matchID)
 	if err != nil {
 		t.Fatalf("GetRoundInfos: %v", err)

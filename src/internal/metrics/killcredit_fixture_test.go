@@ -8,15 +8,15 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/models"
 )
 
-// seedKillCreditAll writes kill_credit for every match of db that has a kill
-// event, the way ingest does after the events: the rule is analytics.KillCredit,
+// seedKillCreditAll writes kill_credit and damage_credit for every match of db
+// that has a kill or damage event, the way ingest does after the events: the rule is analytics.KillCredit,
 // run over each match's live events (post_match = 0) and its round sides
 // (round_player_sides). A fixture that inserts kill events by raw SQL calls it
 // after the inserts, so the kill, team kill, death and assist metrics read the
 // stored credit they would read in a real match.
 func seedKillCreditAll(t *testing.T, db *sql.DB) {
 	t.Helper()
-	rows, err := db.Query(`SELECT DISTINCT match_id FROM events WHERE kind = 'kill' ORDER BY match_id`)
+	rows, err := db.Query(`SELECT DISTINCT match_id FROM events WHERE kind IN ('kill', 'damage') ORDER BY match_id`)
 	if err != nil {
 		t.Fatalf("seedKillCredit matches: %v", err)
 	}
@@ -80,7 +80,18 @@ func seedKillCredit(t *testing.T, db *sql.DB, matchID int64) {
 	if _, err := db.Exec(`DELETE FROM kill_credit WHERE match_id = ?`, matchID); err != nil {
 		t.Fatalf("seedKillCredit clear: %v", err)
 	}
-	for _, r := range analytics.KillCredit(events, sides) {
+	credits := analytics.KillCredit(events, sides)
+	if _, err := db.Exec(`DELETE FROM damage_credit WHERE match_id = ?`, matchID); err != nil {
+		t.Fatalf("seedDamageCredit clear: %v", err)
+	}
+	for _, r := range analytics.DamageCredit(events, sides, credits) {
+		if _, err := db.Exec(`INSERT INTO damage_credit (match_id, seq, counts, team_damage, self_damage, converted)
+			VALUES (?, ?, ?, ?, ?, ?)`, matchID, r.Seq, b2i(r.Counts), b2i(r.TeamDamage),
+			b2i(r.SelfDamage), b2i(r.Converted)); err != nil {
+			t.Fatalf("seedDamageCredit insert seq %d: %v", r.Seq, err)
+		}
+	}
+	for _, r := range credits {
 		if _, err := db.Exec(`INSERT INTO kill_credit (match_id, seq, counts_as_kill, team_kill, counts_as_death, is_leaver_self_kill, assist_kind)
 			VALUES (?, ?, ?, ?, ?, ?, ?)`, matchID, r.Seq, b2i(r.CountsAsKill), b2i(r.TeamKill),
 			b2i(r.CountsAsDeath), b2i(r.IsLeaverSelfKill), r.AssistKind); err != nil {

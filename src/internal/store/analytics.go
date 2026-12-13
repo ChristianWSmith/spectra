@@ -66,6 +66,9 @@ const (
 	// killCreditCols: the kill_credit row without match_id (seq = events.seq).
 	killCreditCols = `seq, counts_as_kill, team_kill, counts_as_death, is_leaver_self_kill, assist_kind`
 
+	// damageCreditCols: the damage_credit row without match_id (seq = events.seq).
+	damageCreditCols = `seq, counts, team_damage, self_damage, converted`
+
 	// clutchCols: the clutches row without match_id (the 1vN situation of analytics.Clutches).
 	clutchCols = `round, steam_id, side, size, start_tick, end_tick, how, won, equip, bomb_state, kill_ticks, name`
 
@@ -265,6 +268,29 @@ func ReplaceKillCreditTx(tx *sql.Tx, matchID int64, rows []models.KillCredit) er
 			if _, err := stmt.Exec(
 				matchID, r.Seq, b2i(r.CountsAsKill), b2i(r.TeamKill), b2i(r.CountsAsDeath),
 				b2i(r.IsLeaverSelfKill), scrub(r.AssistKind),
+			); err != nil {
+				return fmt.Errorf("%s: %w", op, err)
+			}
+			return nil
+		})
+}
+
+// ReplaceDamageCredit swaps a match's damage_credit rows in one transaction. The
+// seq is the damage event's events.seq, and the rows are the one-per-live-damage
+// output of analytics.DamageCredit.
+func (s *Store) ReplaceDamageCredit(matchID int64, rows []models.DamageCredit) error {
+	const op = "couldn't save the damage credit"
+	return s.inTx(op, func(tx *sql.Tx) error { return ReplaceDamageCreditTx(tx, matchID, rows) })
+}
+
+// ReplaceDamageCreditTx is ReplaceDamageCredit inside the caller's transaction (WriteDerivation runs it beside the stamp).
+func ReplaceDamageCreditTx(tx *sql.Tx, matchID int64, rows []models.DamageCredit) error {
+	const op = "couldn't save the damage credit"
+	return replaceMatchRowsTx(tx, op, "damage_credit", "match_id, "+damageCreditCols, matchID, len(rows),
+		func(stmt *sql.Stmt, i int) error {
+			r := rows[i]
+			if _, err := stmt.Exec(
+				matchID, r.Seq, b2i(r.Counts), b2i(r.TeamDamage), b2i(r.SelfDamage), b2i(r.Converted),
 			); err != nil {
 				return fmt.Errorf("%s: %w", op, err)
 			}

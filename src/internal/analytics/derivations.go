@@ -81,6 +81,8 @@ type Derivation struct {
 var Derivations = []Derivation{
 	{Name: "KillCredit", Version: 1, Tables: []string{"kill_credit"},
 		Entry: []string{"KillCredit"}},
+	{Name: "DamageCredit", Version: 1, Tables: []string{"damage_credit"},
+		Upstream: []string{"KillCredit"}, Entry: []string{"DamageCredit"}},
 	{Name: "Clutches", Version: 1, Tables: []string{"clutches"},
 		Upstream: []string{"KillCredit"}, Entry: []string{"Clutches"}},
 	{Name: "PlayerRounds", Version: 2, Tables: []string{"player_round_stats"},

@@ -43,11 +43,6 @@ func TestSpreadStabilityKnownAnswer(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = db.Close() })
 
-	adr, err := st.GetMetricByName("match_adr")
-	if err != nil {
-		t.Fatalf("GetMetricByName(adr): %v", err)
-	}
-
 	players := map[string]string{
 		"A": "76561198000000011",
 		"B": "76561198000000012",
@@ -66,7 +61,7 @@ func TestSpreadStabilityKnownAnswer(t *testing.T) {
 		{"C", f(0)}, {"C", f(0)}, {"C", f(0)},
 		{"D", nil}, {"D", nil},
 	}
-	for i, e := range entries {
+	for i := range entries {
 		id := int64(1000 + i)
 		if _, err := db.Exec(
 			`INSERT INTO matches (id, path, sha256, size, map, patch_version, extracted_at, status)
@@ -75,6 +70,18 @@ func TestSpreadStabilityKnownAnswer(t *testing.T) {
 		); err != nil {
 			t.Fatalf("insert match %d: %v", id, err)
 		}
+	}
+	// The matches are completed ones (the analyze stage's stamp), so the
+	// analysis-dependent metric below reads fresh instead of behind. The stamp
+	// publishes the live fingerprints first, which can move match_adr's version
+	// (it reads damage_credit), so the metric is read after it.
+	stampReadyAnalyzed(t, st, db)
+	adr, err := st.GetMetricByName("match_adr")
+	if err != nil {
+		t.Fatalf("GetMetricByName(adr): %v", err)
+	}
+	for i, e := range entries {
+		id := int64(1000 + i)
 		var arg any
 		if e.value != nil {
 			arg = *e.value
@@ -87,9 +94,6 @@ func TestSpreadStabilityKnownAnswer(t *testing.T) {
 			t.Fatalf("insert adr value for %s: %v", e.player, err)
 		}
 	}
-	// The matches are completed ones (the analyze stage's stamp), so the
-	// analysis-dependent metric below reads fresh instead of behind.
-	stampReadyAnalyzed(t, st, db)
 
 	sigma, err := st.GetMetricByName("career_adr_sigma")
 	if err != nil {
