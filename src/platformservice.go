@@ -612,14 +612,57 @@ func reportTemplatesFor(st *store.Store) ([]report.Template, error) {
 	return tpls, nil
 }
 
-// renderTemplateDoc validates tpl's scope against the target, builds that
-// scope's data map and renders tpl's body — THE render path: the
+// errReportOutOfDate is the refusal a render answers with while the scope's
+// matches are behind the analysis rules: the render path refuses BEFORE it
+// reads, so a stored render and a draft preview can never disagree about
+// staleness (renderTemplateDoc's own invariant). Plain user copy — it reaches
+// errText verbatim into the Reports view's error banner and the Builder's
+// draft-preview error slot (no implementation nouns, tier-2 length).
+var errReportOutOfDate = errors.New("This report's data is out of date — the analysis for it is still updating. Try again once it's ready.")
+
+// reportScopeBehind resolves a template's scope to the target the behind-set
+// is probed with (store.ScopeBehind): the match scope is that one match, the
+// profile and map scopes their whole ready pool (one behind match refuses
+// both — owner ruling 12). A target that names no scope (no match id, steam
+// id or map name, an unknown scope) probes nothing: the build below reports
+// the missing or unknown target with its own copy, never the staleness
+// refusal.
+func reportScopeBehind(st *store.Store, scope string, matchID int64, steamID string, mapName string) (bool, error) {
+	var rs store.RawScope
+	switch scope {
+	case "match":
+		rs.MatchID = matchID
+	case "profile":
+		rs.SteamID = steamID
+	case "map":
+		rs.Map = mapName
+	default:
+		return false, nil
+	}
+	if rs.MatchID <= 0 && rs.SteamID == "" && rs.Map == "" {
+		return false, nil
+	}
+	return st.ScopeBehind(rs)
+}
+
+// renderTemplateDoc validates tpl's scope against the target, refuses while
+// the scope's analysis is behind, builds that scope's data map and renders
+// tpl's body — THE render path: the
 // id-addressed render (renderReportDoc) and the Builder's draft preview
 // (RenderReportDraft) both land here, so a preview and a stored render
-// can never disagree about how a scope resolves. Each scope reads only
+// can never disagree about how a scope resolves — nor about staleness: the
+// refusal sits at this entry, ahead of the scope switch, for both callers.
+// Each scope reads only
 // its own target argument: a scope whose target is missing reports that,
 // never a fallback.
 func renderTemplateDoc(st *store.Store, tpl report.Template, matchID int64, steamID string, mapName string) (string, error) {
+	behind, err := reportScopeBehind(st, tpl.Scope, matchID, steamID, mapName)
+	if err != nil {
+		return "", err
+	}
+	if behind {
+		return "", errReportOutOfDate
+	}
 	switch tpl.Scope {
 	case "match":
 		data, err := report.BuildMatchData(st, matchID)

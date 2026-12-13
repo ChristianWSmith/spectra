@@ -26,6 +26,8 @@
 //   not-applicable -> not-applicable (a cross-scope read; metric() decides it by notApplicableFor, no error)
 // Raw resolved values (the record reads, the SQL reads) map by the nodata rule: null, undefined or [] is
 // nodata, anything else is value. A SQL read's value is the QueryRead; its nodata rule is "no rows".
+// A read whose value is not the rows themselves carries its own rule in stateOf's opts: getKillTags
+// answers the [rows, behind] tuple and is judged on its rows (readapi.js tupleNodata).
 //
 // The edge adapter that answers in this shape is spectra.stateful (readapi.js); the raw reads beside it
 // keep their own return values.

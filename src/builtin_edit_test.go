@@ -9,6 +9,7 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/report"
 	"github.com/ChristianWSmith/spectra/internal/store"
+	"github.com/ChristianWSmith/spectra/internal/store/storetest"
 )
 
 // Owner rulings 43 and 44: a builtin report template and a builtin metric
@@ -213,6 +214,7 @@ func TestBuiltinReportEditRendersAndRestores(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	matchID := seedPlatformMatch(t, st)
+	storetest.StampAnalyzed(t, st, matchID)
 	svc := &PlatformService{st: st}
 
 	var shipped string

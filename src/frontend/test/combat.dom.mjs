@@ -164,10 +164,13 @@ const hit = (name) => {
 export const getCombatStats = () => { hit('getCombatStats'); return wait(d().stats || []); };
 export const getClutches = () => wait(d().clutches || []);
 // Section P arms __killTagReads to count the kill-tags reads (null = quiet).
+// The read answers the [rows, behind] tuple (the Go binding's shape): the
+// rows, plus the flag that says the match's kill-tag analysis is not current
+// for the published rules (section Q).
 export const getKillTags = () => {
   const c = globalThis.__killTagReads;
   if (c) c.n += 1;
-  return wait(d().killTags || []);
+  return wait([d().killTags || [], !!d().killTagsBehind]);
 };
 export const getPlayerRounds = () => { hit('getPlayerRounds'); return wait(d().playerRounds || []); };
 export const getRounds = () => wait(d().rounds || []);
@@ -1378,6 +1381,24 @@ console.log('P. a zone-set write re-runs the kill-tags read (the zone epoch)');
     JSON.stringify(cells()),
   );
   globalThis.__killTagReads = null;
+}
+
+console.log('Q. the read\u2019s behind flag marks the table (the pending dot)');
+// The kill-tag read carries [rows, behind]: behind marks the rows as possibly
+// stale relative to the current rules — the metric vocabulary's pending dot,
+// with its word as the tooltip, beside the table. The rows still render (a
+// flag never hides data), and a current read draws no marker.
+{
+  const rootQ = await render({ ...base, killTagsBehind: true });
+  const secQ = sections(rootQ, 'Kill tags')[0];
+  const rootFresh = await render(base);
+  const secFresh = sections(rootFresh, 'Kill tags')[0];
+  const markerOf = (sec) => sec?.querySelector('span[title="Out of date"] .pending-dot');
+  check('Q a behind read shows the pending dot beside the table', !!markerOf(secQ), secQ ? 'marker missing' : 'no Kill tags section');
+  check('Q a current read draws no marker', !markerOf(secFresh), 'marker on a current read');
+  const qRows = rows(secQ?.querySelector('table')).length;
+  const freshRows = rows(secFresh?.querySelector('table')).length;
+  check('Q the behind dot keeps every row on the table', qRows > 0 && qRows === freshRows, `${qRows} vs ${freshRows}`);
 }
 
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');

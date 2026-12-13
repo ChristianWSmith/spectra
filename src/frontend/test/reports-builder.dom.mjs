@@ -721,6 +721,24 @@ console.log('H. preview gating — never a fabricated target, the DRAFT body ren
   check('the composed document renders in the preview panel',
     $('.rb-doc', document.body).length === 1 && $('.rb-doc', document.body)[0].textContent.startsWith('DRAFT match'),
     $('.rb-doc', document.body)[0]?.textContent.slice(0, 60));
+  // The render funnel refuses while the target's analysis is behind (the
+  // Go side's entry check) with ONE plain-domain copy; the preview shows it
+  // in its error slot — the same copy the stored render refuses with.
+  {
+    const refusal = "This report's data is out of date — the analysis for it is still updating. Try again once it's ready.";
+    const realDraft = bindings.handlers.RenderReportDraft;
+    bindings.handlers.RenderReportDraft = () => Promise.reject(new Error(refusal));
+    try {
+      click(previewBtn());
+      await sleep(100);
+      const alert = [...document.querySelectorAll('p.error[role="alert"]')].find((p) => p.textContent.includes('out of date'));
+      check('a refused draft preview shows the refusal copy in the error slot',
+        !!alert && alert.textContent.trim() === refusal,
+        alert ? alert.textContent.trim() : 'no error slot');
+    } finally {
+      bindings.handlers.RenderReportDraft = realDraft;
+    }
+  }
   await setInput($('#rb-body')[0], 'edited');
   check('editing the body clears the stale document (never a preview of an older draft)',
     $('.rb-doc', document.body).length === 0 &&

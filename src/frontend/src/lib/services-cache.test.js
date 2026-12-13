@@ -472,6 +472,40 @@ test('analytics family is read-cached (item: warm per-match analytics)', async (
   assert.equal(bindings.callCount('GetClutches'), 2);
 });
 
+// The four analytics reads whose Go side carries a staleness flag resolve the TUPLE
+// [rows, behind] (the binding's own shape, passed through the cache untouched) — the
+// shape CombatKillTags and the component read API destructure. getClutches, which
+// carries no flag, keeps plain rows.
+test('the four flagged analytics reads resolve the [rows, behind] tuple', async () => {
+  services.invalidate();
+  bindings.resetCalls();
+  bindings.handlers.GetEconomy = () => [[{ round: 1 }], true];
+  bindings.handlers.GetRoundClasses = () => [[], false];
+  bindings.handlers.GetKillTags = () => [[{ seq: 3 }], true];
+  bindings.handlers.GetUtility = () => [[], false];
+  bindings.handlers.GetClutches = () => [{ id: 1 }];
+  try {
+    const [econ, econBehind] = await services.getEconomy(7);
+    assert.equal(econBehind, true, 'the flag rides beside the rows');
+    assert.equal(econ.length, 1);
+    const [classes, classesBehind] = await services.getRoundClasses(7);
+    assert.deepEqual(classes, []);
+    assert.equal(classesBehind, false);
+    const [tags, tagsBehind] = await services.getKillTags(7, '');
+    assert.equal(tagsBehind, true);
+    assert.equal(tags[0].seq, 3);
+    const [utils, utilsBehind] = await services.getUtility(7);
+    assert.deepEqual(utils, []);
+    assert.equal(utilsBehind, false);
+    const clutches = await services.getClutches(7);
+    assert.equal(clutches.length, 1, 'an unflagged read keeps its rows');
+  } finally {
+    for (const m of ['GetEconomy', 'GetRoundClasses', 'GetKillTags', 'GetUtility', 'GetClutches']) {
+      delete bindings.handlers[m];
+    }
+  }
+});
+
 test('listPlayers/listMetrics are library-wide reads behind cachedRead (item 3)', async () => {
   services.invalidate();
   bindings.resetCalls();

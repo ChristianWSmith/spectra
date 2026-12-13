@@ -46,7 +46,7 @@ func TestPerfServiceDevDB(t *testing.T) {
 	}
 
 	t0 = time.Now()
-	if _, err := as.GetEconomy(matchID); err != nil {
+	if _, _, err := as.GetEconomy(matchID); err != nil {
 		t.Fatalf("GetEconomy: %v", err)
 	}
 	t.Logf("GetEconomy: %s", time.Since(t0).Round(time.Millisecond))

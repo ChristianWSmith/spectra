@@ -308,7 +308,11 @@ export const EXPECTED = {
   // section D New pin inverted — with unsaved edits, New switches
   // immediately with no dialog instead of asking first. The check count
   // is unchanged (the pin was replaced in place).
-  'builder.dom.mjs': 148,
+  // 148 → 150 (2026-12-13, the preview's behind indicator): +2 section I
+  // (the preview toolbar shows the pending dot for a behind metric and no
+  // state chip; the list row of the same metric still draws no chip —
+  // owner ruling 10 covers the preview only).
+  'builder.dom.mjs': 150,
   // builtins-snapshot 53 (2026-12-11, opt-in): a mount smoke over every built-in
   // registry component (27 ids through the real ComponentFrame). The driver had
   // no EXPECTED entry; 53 is the executed-check count measured by a plain run
@@ -408,7 +412,10 @@ export const EXPECTED = {
   // combat 107 → 111 (2026-12-12, the kill-tag zone epoch): +4 — section P (the stored
   // labels on mount, a plain re-render reading nothing, the zone-set write re-running the
   // read, the re-read row carrying the active set's labels).
-  'combat.dom.mjs': 111,
+  // combat 111 → 114 (2026-12-13, the kill-tag behind flag): +3 — section Q (the behind
+  // read's pending dot beside the table, a current read drawing no marker, the dot keeping
+  // every row on the table).
+  'combat.dom.mjs': 114,
   'confirm-dialog.dom.mjs': 20,
   // docs (documentation popup, 2026-11-14): NEW at 41 — section A (the
   // sidebar Help button's chrome/position/never-active pins, the sheet
@@ -1112,7 +1119,10 @@ export const EXPECTED = {
   // 86 → 87 (2026-12-11, the New button exempt from the switch guard): +1
   // section K's new pin — with unsaved edits, New switches immediately
   // with no dialog (the edits go).
-  'reports-builder.dom.mjs': 87,
+  // 87 → 88 (2026-12-13, the report refusal): +1 section H (a draft preview
+  // the render funnel refuses shows the out-of-date copy in the preview's
+  // error slot).
+  'reports-builder.dom.mjs': 88,
   // reports 44 → 50 (2026-11-16, w21 reports-builder): +6 the NEW
   // section J — the template CARDS' origin surfacing, now that the
   // Reports builder adds user templates to this catalog: one card per
@@ -1127,7 +1137,10 @@ export const EXPECTED = {
   // driver — the harness shed checks since the 2026-11-18 pin. Measured at 17
   // by a plain run of the driver and re-checked at 17 under `node --test` (the
   // liveness probe's mode); both modes agree.
-  'reports.dom.mjs': 17,
+  // reports 17 → 19 (2026-12-13, the report refusal): +2 section K (a render
+  // the funnel refuses puts the out-of-date copy verbatim in the error banner,
+  // and a refused render saves nothing).
+  'reports.dom.mjs': 19,
   // round-detail 64 → 76 (2026-11-15, round-view C5): header = title only
   // (meta line + buy-class chip moved out — +2 the Round info card pins:
   // renamed card, meta line landed, First kill absence), +2 ribbon pins

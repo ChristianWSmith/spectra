@@ -18,7 +18,7 @@ import (
 // store.GetEconomy (the only public surface for them).
 func ecoSideClasses(t *testing.T, st *store.Store, matchID int64, round int) (ct, tCls string) {
 	t.Helper()
-	rows, err := st.GetEconomy(matchID)
+	rows, _, err := st.GetEconomy(matchID)
 	if err != nil {
 		t.Fatalf("GetEconomy: %v", err)
 	}
@@ -68,7 +68,7 @@ func TestComputeWritesSideClasses(t *testing.T) {
 	if err := Compute(st, bare, ecoCfg(20000, 10000).config()); err != nil {
 		t.Fatalf("Compute(zero rounds): %v", err)
 	}
-	rows, err := st.GetEconomy(bare)
+	rows, _, err := st.GetEconomy(bare)
 	if err != nil {
 		t.Fatalf("GetEconomy(bare): %v", err)
 	}

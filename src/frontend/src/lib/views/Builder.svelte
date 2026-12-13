@@ -168,6 +168,9 @@
   const CHIPLESS_STATES = new Set(['processing', 'behind', 'no-data', 'failed']);
   // The dot's tone for a failed metric: a constant, so the markup names no literal.
   const FAILED = 'failed';
+  // The behind word (owner ruling 10): a constant for the same reason, used at the
+  // ONE site that shows it — the preview toolbar chip.
+  const BEHIND = 'behind';
   function chipStateOf(id) {
     const s = stateOf(id);
     return s && !CHIPLESS_STATES.has(s) ? s : '';
@@ -1570,6 +1573,16 @@
           />
           {:else if preview && !previewAdhoc && previewKey && stateOf(previewKey.id) === FAILED}
           <span title={chipTitleOf(previewKey.id)}><PendingDot tone={FAILED} /></span>
+          {:else if preview && !previewAdhoc && previewKey && stateOf(previewKey.id) === BEHIND}
+          <!-- Owner ruling 10: the preview toolbar is the ONE site that shows
+               `behind` — the metric vocabulary's pending dot, never a StatusChip
+               word (the list rows and the editor card stay marker-less, at
+               CHIPLESS_STATES above). Known imprecision, deliberate: the word
+               comes from the LIBRARY-wide compute state (GetMetricComputeState)
+               while the preview's unit is the newest ready match
+               (newestReadyMatch), so a metric fresh library-wide yet behind for
+               that one match reads current here, and the reverse. -->
+          <span title={S.builtins.stateOutOfDate}><PendingDot /></span>
           {/if}
           <!-- Timing is provenance ONLY for an ad-hoc run (it genuinely
              computed — design §5). A clean-saved preview shows the

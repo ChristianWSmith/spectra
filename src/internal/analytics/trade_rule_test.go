@@ -155,7 +155,7 @@ func TestComputeTradeKillsDefaultAndConfigurable(t *testing.T) {
 	}
 	// The per-kill chip comes from the same pass: one stored trade row, B's
 	// kill of Y (the answer to A's death).
-	rows5, err := st.GetKillTags(id, KindTrade)
+	rows5, _, err := st.GetKillTags(id, KindTrade)
 	if err != nil {
 		t.Fatalf("GetKillTags(trade): %v", err)
 	}
@@ -171,7 +171,7 @@ func TestComputeTradeKillsDefaultAndConfigurable(t *testing.T) {
 	if at1["B"] != 0 {
 		t.Errorf("trade_kills@1s = %v, want B=0 (4 s gap outside the 1 s window)", at1)
 	}
-	rows1, err := st.GetKillTags(id, KindTrade)
+	rows1, _, err := st.GetKillTags(id, KindTrade)
 	if err != nil {
 		t.Fatalf("GetKillTags(trade)@1s: %v", err)
 	}

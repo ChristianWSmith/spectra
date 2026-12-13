@@ -33,7 +33,7 @@ import { isHuman, listedPlayers } from '../players.js';
 import { metricStateWord } from '../metricstate.js';
 import * as S from '../strings/index.js';
 import { LIVE_OWNER, OwnerGoneError, isOwnerGone } from './owner.js';
-import { stateOf, wordOfMetricRead, noRows, notApplicableFor } from './readstate.js';
+import { stateOf, wordOfMetricRead, noRows, notApplicableFor, hasNoRecord } from './readstate.js';
 import { sameKind } from '../viewstate.svelte.js';
 
 /**
@@ -84,7 +84,7 @@ import { sameKind } from '../viewstate.svelte.js';
  *   getScoreboard: (matchId: number, sortKey: string, desc: boolean) => Promise<any[]>,
  *   getRounds: (matchId: number) => Promise<any[]>,
  *   getClutches: (matchId: number) => Promise<any[]>,
- *   getKillTags: (matchId: number, kind: string) => Promise<any[]>,
+ *   getKillTags: (matchId: number, kind: string) => Promise<[any[], boolean]>,
  *   getHeatmap: (matchId: number, kind: string, filter: object) => Promise<any>,
  *   getHeatmapKD: (matchId: number, filter: object) => Promise<any>,
  *   getPlayerRefs: (matchId: number) => Promise<any[]>,
@@ -125,7 +125,7 @@ import { sameKind } from '../viewstate.svelte.js';
  *   getScoreboard: (matchId: number, sortKey: string, desc: boolean) => Promise<any[]>,
  *   getRounds: (matchId: number) => Promise<any[]>,
  *   getClutches: (matchId: number) => Promise<any[]>,
- *   getKillTags: (matchId: number, kind: string) => Promise<any[]>,
+ *   getKillTags: (matchId: number, kind: string) => Promise<[any[], boolean]>,
  *   getHeatmap: (matchId: number, kind: string, filter: object) => Promise<any>,
  *   getHeatmapKD: (matchId: number, filter: object) => Promise<any>,
  *   getPlayerRefs: (matchId: number) => Promise<any[]>,
@@ -683,14 +683,17 @@ export function createReadApi({ reads, writes = null, report, nav, context = () 
   // the quiet owner-gone path and the raw return value all come from it unchanged. metric() and query()
   // are the drainer-backed reads of the rest of the surface: metric() maps its MetricRead words
   // (wordOfMetricRead), query() is nodata when it has no rows.
-  const slotOf = (name, read) => (...args) => stateOf(read(...args), { name });
+  // A read that answers the (rows, behind) tuple is no-data when its ROWS are empty: the
+  // behind flag rides beside them and never turns an empty list into a value.
+  const tupleNodata = (v) => hasNoRecord(Array.isArray(v) ? v[0] : v);
+  const slotOf = (name, read, opts) => (...args) => stateOf(read(...args), { name, ...opts });
   const stateful = Object.freeze({
     getMatch: slotOf('getMatch', getMatch),
     getMatches: slotOf('getMatches', getMatches),
     getScoreboard: slotOf('getScoreboard', getScoreboard),
     getRounds: slotOf('getRounds', getRounds),
     getClutches: slotOf('getClutches', getClutches),
-    getKillTags: slotOf('getKillTags', getKillTags),
+    getKillTags: slotOf('getKillTags', getKillTags, { nodata: tupleNodata }),
     getHeatmap: slotOf('getHeatmap', getHeatmap),
     getHeatmapKD: slotOf('getHeatmapKD', getHeatmapKD),
     getPlayerRefs: slotOf('getPlayerRefs', getPlayerRefs),

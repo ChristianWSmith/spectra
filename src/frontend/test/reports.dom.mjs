@@ -11,6 +11,8 @@ import './compile-worker-node.mjs';
 //   I. the header `?` opens the guide at the reports section;
 //   J. origin surfacing: builtin + user + plugin cards render, select, and a
 //      stale tplId heals;
+//   K. a render that refuses (its data is out of date) puts the copy in the
+//      error banner and saves nothing;
 //   First paint: the template grid draws at once and fills in.
 //
 // services.js runs against the shared TEST STUBS (no live Wails
@@ -334,6 +336,39 @@ console.log('J. origin surfacing: builtin + user + plugin cards render, select, 
       !j2.textContent.includes('vanished-template'),
     active2 ? active2.querySelector('.rep-tpl-title')?.textContent.trim() : 'no active card',
   );
+}
+
+console.log('K. a refused render shows its copy in the error banner and saves nothing');
+// The Go render funnel refuses while the target's analysis is behind
+// (renderTemplateDoc's entry) with one plain-domain copy; the view shows
+// whatever comes back in its ONE error slot, so pinning the copy here pins
+// the whole path from refusal to banner. The stub plays the Go side.
+{
+  viewstate.resetViewState();
+  const k = await mountReports();
+  const refusal = "This report's data is out of date — the analysis for it is still updating. Try again once it's ready.";
+  const before = (globalThis.__downloads || []).length;
+  bindings.handlers.RenderReport = () => Promise.reject(new Error(refusal));
+  try {
+    click(saveBtn(k));
+    await sleep(120);
+    const banner = k.querySelector('p.error[role="alert"]');
+    check(
+      'the refusal copy reaches the error banner verbatim',
+      !!banner && banner.textContent.trim() === refusal,
+      banner ? banner.textContent.trim() : 'no banner',
+    );
+    check(
+      'a refused render saves nothing',
+      (globalThis.__downloads || []).length === before,
+      String((globalThis.__downloads || []).length - before),
+    );
+  } finally {
+    bindings.handlers.RenderReport = () => 'REPORT BODY';
+  }
+  await unmount(k);
+  k.remove();
+  inst = null;
 }
 
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));

@@ -213,7 +213,7 @@ func TestEcoStoredMatchesLegacyReadTimeClassification(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := ecoCfg(tc.full, tc.force)
 			st, id := seedEcoMatch(t, cfg)
-			got, err := st.GetEconomy(id)
+			got, _, err := st.GetEconomy(id)
 			if err != nil {
 				t.Fatalf("GetEconomy: %v", err)
 			}
@@ -251,7 +251,7 @@ func TestEcoStoredMatchesLegacyReadTimeClassification(t *testing.T) {
 func TestEcoClassMatrixPins(t *testing.T) {
 	cfg := ecoCfg(20000, 10000)
 	st, id := seedEcoMatch(t, cfg)
-	rows, err := st.GetEconomy(id)
+	rows, _, err := st.GetEconomy(id)
 	if err != nil {
 		t.Fatalf("GetEconomy: %v", err)
 	}
