@@ -79,11 +79,27 @@ func seedAimMatch(t *testing.T, s *Store, wins []aimWindow, evs []aimEvent) {
 	if _, err := s.db.Exec(`DELETE FROM events WHERE match_id = ?`, id); err != nil {
 		t.Fatalf("clear events: %v", err)
 	}
+	if _, err := s.db.Exec(`DELETE FROM kill_credit WHERE match_id = ?`, id); err != nil {
+		t.Fatalf("clear kill credit: %v", err)
+	}
 	for i, e := range evs {
 		if _, err := s.db.Exec(`INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, hitgroup, post_match)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
 			id, 1000+i, e.tick, e.round, e.kind, e.attacker, e.victim, e.weapon, e.hitgroup); err != nil {
 			t.Fatalf("event: %v", err)
+		}
+		if e.kind == "kill" {
+			// The rule (analytics.KillCredit) with no round sides: the fixture's kills have
+			// unknown sides, so a kill with an attacker and another victim counts (permissive).
+			counts := 0
+			if e.attacker != "" && e.attacker != e.victim {
+				counts = 1
+			}
+			death := 0
+			if e.victim != "" {
+				death = 1
+			}
+			insertKillCredit(t, s, id, 1000+i, counts, 0, death, 0, "")
 		}
 	}
 }
