@@ -60,7 +60,7 @@ func TestThrowFactsMergeIntoEventDetail(t *testing.T) {
 		t.Errorf("merged detail = %v; want %v", d, want)
 	}
 
-	ev, err := s.GetEvent(eventIDAt(t, s, id, raws[0].Seq))
+	ev, err := eventDetail(s, eventIDAt(t, s, id, raws[0].Seq))
 	if err != nil || ev == nil {
 		t.Fatalf("GetEvent: %v", err)
 	}

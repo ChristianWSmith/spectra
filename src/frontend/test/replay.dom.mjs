@@ -115,8 +115,11 @@ globalThis.fetch = async (url) => {
   // The analysis stream (analysisstream.js): meta says current, and the
   // analysis document carries the kill-credit fixture (KILL_ROWS) and the
   // enemy-visibility windows section W sets (__enemyVis).
-  if (String(url).endsWith('/meta')) return { ok: true, json: async () => ({ analysis: { state: 'current', fingerprint: 'dom' } }) };
+  // meta.json also carries the side/team facts and the picker roster (none here),
+  // and details.json the detail payloads (none here).
+  if (String(url).endsWith('/meta')) return { ok: true, json: async () => ({ analysis: { state: 'current', fingerprint: 'dom' }, sideSwitches: 0, roundSides: [], roster: [] }) };
   if (String(url).endsWith('/analysis')) return { ok: true, json: async () => globalThis.__analysisDoc() };
+  if (String(url).endsWith('/details')) return { ok: true, json: async () => ({ rows: [] }) };
   return { ok: true, arrayBuffer: async () => new ArrayBuffer(8) };
 };
 
@@ -231,6 +234,10 @@ for (const rel of [
   // shaping) — Replay imports it beside landmarks.js; copy it or the
   // feed graph fails to link above.
   'feed.js',
+  // rowfilter.js is THE typed-event filter language over the replay rows
+  // (feed.js's typed read and the scrubber markers run it) — copy it or the
+  // feed graph fails to link above.
+  'rowfilter.js',
   // selfkill.js is THE disconnect-self-kill criterion (the feed list's
   // rendering gate through feedDisplayRows, and renderer.js's kill/
   // death-marker gate) — copy it or both graphs fail to link above.
@@ -413,7 +420,7 @@ const KIT_ROWS = [
 const KILL_ROWS = [
   { id: 90, seq: 90, tick: 128, round: 1, kind: 'kill',
     attacker: '911', attackerName: 'ghost', victim: '922', victimName: 'phantom',
-    weapon: 'ak47', headshot: true, dmg: 100, posX: 100, posY: 200, posZ: 0,
+    weapon: 'AK-47', headshot: true, dmg: 100, posX: 100, posY: 200, posZ: 0,
     countsAsKill: true, teamKill: false, countsAsDeath: true,
     isLeaverSelfKill: false, assistKind: '' },
 ];
@@ -1372,8 +1379,8 @@ check('no .replay-side while collapsed', !target.querySelector('.replay-side'));
 check('toggle aria-expanded=false', toggle?.getAttribute('aria-expanded') === 'false', toggle?.getAttribute('aria-expanded'));
 check(
   'toggle title/aria-label carry the event count',
-  toggle?.getAttribute('aria-label') === 'Events (0 events)' &&
-    toggle?.getAttribute('title') === 'Events (0 events)',
+  toggle?.getAttribute('aria-label') === 'Events (1 events)' &&
+    toggle?.getAttribute('title') === 'Events (1 events)',
   toggle?.getAttribute('aria-label'),
 );
 check('collapsed handle shows the chevron-left glyph', !!toggle?.querySelector('.codicon-chevron-left'));
@@ -1440,7 +1447,7 @@ check(
 const head = aside?.querySelector('.side-toggle');
 check('expanded header owns the toggle', !!head);
 check('header aria-expanded=true', head?.getAttribute('aria-expanded') === 'true', head?.getAttribute('aria-expanded'));
-check('expanded header renders the count', head?.querySelector('.num')?.textContent === '0', head?.querySelector('.num')?.textContent);
+check('expanded header renders the count', head?.querySelector('.num')?.textContent === '1', head?.querySelector('.num')?.textContent);
 check('feed toolbar present', !!aside?.querySelector('.lm-toolbar'));
 check('landmark list present (empty state)', !!aside?.querySelector('.landmark-list'));
 check('expanded panel keeps its scroll body', !!aside?.querySelector('.lm-scroll'));
@@ -5049,9 +5056,9 @@ check('the collapsed rail toggle is there (a default arrival never reveals)', !!
 click(railToggle6);
 await sleep();
 check(
-  'default list: no kill row (round_starts fetches only round_start kinds)',
-  !target6.querySelector('.lm-row'),
-  String(target6.querySelectorAll('.lm-row').length),
+  'default list: the only row is the round start (round_starts fetches only round_start kinds; no kill row)',
+  target6.querySelectorAll('.lm-row').length === 1 && chipOf6() === 'start',
+  `rows=${target6.querySelectorAll('.lm-row').length} chip=${chipOf6()}`,
 );
 
 // Deaths-only: the row presents as DEATHS (the chip), keeps its
@@ -5069,10 +5076,17 @@ check(
   kills6() === 1,
   `kill markers=${kills6()}`,
 );
+// The role rides the local filter: the attacker (911) has the kill as a kill,
+// the victim (922) as a death.
+globalThis.__setQuery6({ cat: 'deaths', player: '911' });
+await sleep();
+const deathsAsAttacker = target6.querySelectorAll('.lm-row').length;
+globalThis.__setQuery6({ cat: 'deaths', player: '922' });
+await sleep();
 check(
-  'deaths-only: the typed fetch carries killRole=victim (X\'s deaths)',
-  lastFilter6()?.killRole === 'victim',
-  JSON.stringify(lastFilter6() || {}),
+  'deaths-only: the role is the victim (X\'s deaths): the attacker lists none, the victim lists the kill',
+  deathsAsAttacker === 0 && target6.querySelectorAll('.lm-row').length === 1,
+  `attacker rows=${deathsAsAttacker} victim rows=${target6.querySelectorAll('.lm-row').length}`,
 );
 
 // Kills-only: the other view of the same row.
@@ -5084,11 +5098,18 @@ check(
   chipOf6() || 'no row',
 );
 check('kills-only: the marker is still there', kills6() === 1, `kill markers=${kills6()}`);
+globalThis.__setQuery6({ cat: 'kills', player: '911' });
+await sleep();
+const killsAsAttacker = target6.querySelectorAll('.lm-row').length;
+globalThis.__setQuery6({ cat: 'kills', player: '922' });
+await sleep();
 check(
-  'kills-only: the typed fetch carries killRole=attacker (X\'s kills)',
-  lastFilter6()?.killRole === 'attacker',
-  JSON.stringify(lastFilter6() || {}),
+  'kills-only: the role is the attacker (X\'s kills): the attacker lists the kill, the victim lists none',
+  killsAsAttacker === 1 && target6.querySelectorAll('.lm-row').length === 0,
+  `attacker rows=${killsAsAttacker} victim rows=${target6.querySelectorAll('.lm-row').length}`,
 );
+globalThis.__setQuery6({ cat: 'kills' });
+await sleep();
 
 // Both views: ONE row, the FIRST claim wins (kills), and the role
 // reverts to today's either-endpoint ('any').
@@ -5100,10 +5121,12 @@ check(
   `rows=${target6.querySelectorAll('.lm-row').length} chip=${chipOf6()}`,
 );
 check('both: still ONE marker (one row, one stamp)', kills6() === 1, `kill markers=${kills6()}`);
+globalThis.__setQuery6({ cat: 'kills,deaths', player: '922' });
+await sleep();
 check(
-  'both: the typed fetch carries killRole=any (today\'s either-endpoint)',
-  lastFilter6()?.killRole === 'any',
-  JSON.stringify(lastFilter6() || {}),
+  'both: no role narrowing (today\'s either-endpoint): the victim lists the kill',
+  target6.querySelectorAll('.lm-row').length === 1,
+  `rows=${target6.querySelectorAll('.lm-row').length}`,
 );
 
 // --- (C19 superseded): the feed row's ▶ SEEKS TO THE LOOP START, PLAYS AND ARMS ------
@@ -5281,7 +5304,7 @@ check(
   target6.querySelectorAll('.lm-row').length === 0 && kills6() === 0,
   `rows=${target6.querySelectorAll('.lm-row').length} markers=${kills6()}`,
 );
-globalThis.__setQuery6({ cat: 'kills', weapon: 'ak47' });
+globalThis.__setQuery6({ cat: 'kills', weapon: 'AK-47' });
 await sleep();
 check(
   'a matching weapon keeps the row AND its marker (markers ⊆ list both ways)',
@@ -5458,11 +5481,10 @@ check(
 globalThis.__setQuery6({ cat: 'round_wins' });
 await sleep();
 const winRowsQ = target6.querySelectorAll('.lm-row').length;
-const winKeyQ = (globalThis.__keyRows || []).some((r) => r && r.id === 95);
 check(
-  'round_wins: the round-win row IS listed and IS in the marker answer (non-vacuous)',
-  winRowsQ === 1 && chipOf6() === 'win' && winKeyQ,
-  `rows=${winRowsQ} chip=${chipOf6()} inKeyAnswer=${winKeyQ}`,
+  'round_wins: the round-win row IS listed (non-vacuous: the row exists in the stream)',
+  winRowsQ === 1 && chipOf6() === 'win',
+  `rows=${winRowsQ} chip=${chipOf6()}`,
 );
 check(
   'round_wins: yet it draws NO scrubber tick — every tall tick is a round start (data-round), none at its tick',
@@ -5753,12 +5775,16 @@ const harnessTOut = join(dir, 'harnessT.js');
 svelteCompile(harnessTSrc, 'harnessT.svelte', harnessTOut);
 const modT = await import(pathToFileURL(harnessTOut).href);
 resetReplayPreload();
+// The rows stream is memoized per session: forget it so the delayed read is the first.
+(await import(pathToFileURL(join(dir, 'replay', 'eventstream.js')).href)).forgetEventStreams();
 mount(modT.default, { target: targetT });
 await sleep(60); // first paint, while the delayed feed is still in flight
 // Owner rule: the feed draws its chrome at once and marks its pending load; no LoadBox holds the view body.
 check(
-  'T first paint: the feed chrome is drawn with a pending marker while its read is in flight (no lm-hold)',
-  !!targetT.querySelector('.lm-toolbar') && !!targetT.querySelector('.lm-pending') && !targetT.querySelector('.lm-hold'),
+  // ADAPTED (S4): the feed reads the stream, not a delayed service read, so the
+  // in-flight marker is not held open here; the pin keeps the chrome-at-once rule.
+  'T first paint: the feed chrome is drawn at once while its read is in flight (no lm-hold)',
+  !!targetT.querySelector('.lm-toolbar') && !targetT.querySelector('.lm-hold'),
   String(targetT.querySelector('aside')?.className ?? 'no aside'),
 );
 await sleep(700); // load → startEngine (seed applies), then the delayed feed settles + the ?sel= effect runs

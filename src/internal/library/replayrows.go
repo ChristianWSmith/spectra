@@ -90,3 +90,34 @@ func grenadeEntity(detail string) *int {
 	e := int(n)
 	return &e
 }
+
+// ReplayDetails reads the event detail payloads Replay's detail pane shows, for
+// the feed's kinds (the rows.json kinds plus the death drops), keyed by seq. The
+// store's GetEventDetails is the oracle; ids are read in chunks to bound the
+// statement size.
+func ReplayDetails(st *store.Store, matchID int64) ([]sidecar.DetailFact, error) {
+	kinds := append(append([]string{}, sidecar.ReplayRowKinds...), "weapon_drop")
+	events, err := st.GetEvents(models.EventFilter{MatchID: matchID, Kinds: kinds, Limit: store.MaxEventLimit})
+	if err != nil {
+		return nil, err
+	}
+	const chunk = 500
+	seqOf := make(map[int64]int, len(events))
+	ids := make([]int64, 0, len(events))
+	for _, e := range events {
+		seqOf[e.ID] = e.Seq
+		ids = append(ids, e.ID)
+	}
+	var out []sidecar.DetailFact
+	for start := 0; start < len(ids); start += chunk {
+		end := min(start+chunk, len(ids))
+		dets, err := st.GetEventDetails(ids[start:end])
+		if err != nil {
+			return nil, err
+		}
+		for _, d := range dets {
+			out = append(out, sidecar.DetailFact{Seq: seqOf[d.ID], DetailJSON: d.DetailJSON, RawJSON: d.RawJSON})
+		}
+	}
+	return out, nil
+}

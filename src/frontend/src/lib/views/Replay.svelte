@@ -17,8 +17,6 @@
   // tick, selection after entry) is local.
   import { onMount, tick as svelteTick, untrack } from 'svelte';
   import {
-    getEvent,
-    getEventKeys,
     getVoicePresence,
     getVoiceIndex,
     getPref,
@@ -26,6 +24,7 @@
     errText,
   } from '../services.js';
   import { createEngine, SPEEDS } from '../replay/engine.js';
+  import { detailOf, loadDetailsStream } from '../replay/eventstream.js';
   import { REPLAY_PREF, replaySavedFilters } from '../replay/prefs.js';
   import { startProbeReport } from '../replay/probereport.js';
   import { soundBank } from '../replay/soundbank.js';
@@ -68,6 +67,7 @@
     entrySelection,
     fetchEntryRow,
     landmarkExportRows,
+    markerRows,
   } from '../replay/feed.js';
   import { attachReplayInput, snapshot } from '../replay/input.js';
   import { createVoiceEngine, fetchVoicePCM } from '../replay/audio.js';
@@ -552,7 +552,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // card claims a kit — tri-state `kit`: null = unknown).
   let world = $state(null);
   // The SCRUBBER-MARKER answer: the event ids matching the CURRENT feed
-  // filter (getEventKeys — keys-only, unpaged; null until the first
+  // filter (markerRows — the typed rows, unpaged; null until the first
   // answer lands, an empty Set when the answer is empty/unreadable).
   // The marker derived intersects the world rows with it, so markers can
   // only ever be a SUBSET of the list.
@@ -671,13 +671,13 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // the FULL filter — cats, rounds, player, side, team, killRole, bbox,
   // weapon, distance, headshot).
   function fetchMarkerKeys(f, my) {
-    return getEventKeys(buildFeedQuery(id, f))
-      .then((keys) => {
+    return markerRows(id, f)
+      .then((rows) => {
         if (my !== gen) return;
-        // Keyed by events.seq (the world rows carry seq, not a global id). A
-        // death drop shares its kill's seq and never draws a marker, so its
-        // key is left out rather than letting it mark the kill.
-        markerKeys = new Set((keys || []).filter((k) => k.kind !== 'weapon_drop').map((k) => k.seq));
+        // Keyed by events.seq (the world rows carry seq, not a global id). The
+        // death drops are already left out (markerRows): a drop shares its
+        // kill's seq and never draws a marker.
+        markerKeys = new Set(rows.map((r) => r.seq));
       })
       .catch(() => {
         // Fail-soft: an unreadable answer is an EMPTY marker set (no
@@ -897,7 +897,9 @@ import { copyText as copyClipboard } from '../clipboard.js';
     detail = null;
     if (row.source === 'event') {
       try {
-        detail = await getEvent(row.id);
+        const details = await loadDetailsStream(id);
+        if (!details) throw new Error('replay details unavailable');
+        detail = { ...row, ...detailOf(details, row.seq) };
       } catch (e) {
         detailError = errText(e);
       }
@@ -932,10 +934,10 @@ import { copyText as copyClipboard } from '../clipboard.js';
     }
     if (!feedSettled) return;
     selApplied = true;
-    if (pick && pick.id) {
+    if (pick && pick.seq) {
       // The enabled-claim stamp takes the category set CURRENT at
       // resolution (a one-shot: this effect never re-runs for it).
-      fetchEntryRow(id, pick.id, filter.cats)
+      fetchEntryRow(id, pick.seq, filter.cats)
         .then((hit) => {
           if (!hit) return;
           selected = hit.row;

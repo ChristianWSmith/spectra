@@ -50,7 +50,7 @@
 //     rides the JOB and is applied in normalize(), the fetch reads the
 //     whole match through the shared cache. buildFeedQuery, the paging
 //     rule, the merge and the marker answer were all untouched.
-import { getEvents, getGenericEvents, getEvent, getSoundEvents } from '../services.js';
+import { getGenericEvents, getSoundEvents } from '../services.js';
 import {
   enabledSources,
   typedKindsFor,
@@ -59,6 +59,9 @@ import {
   normalizeGeneric,
 } from './landmarks.js';
 import { disconnectSet, isDisconnectSelfKill } from './selfkill.js';
+import { detailOf, loadDetailsStream, loadMetaDocument, loadRowsStream } from './eventstream.js';
+import { loadAnalysisOverlay, mergeAnalysis } from './analysisoverlay.js';
+import { filterEventRows } from './rowfilter.js';
 
 // The feed's page size: a page read requests size+1 (the probe row that
 // says "there is more" without truncating silently) and keeps size.
@@ -174,12 +177,10 @@ const typedSource = {
   jobs(filter) {
     return enabledSources(filter.cats).event ? [{ key: 'event' }] : [];
   },
+  // The typed list reads the replay sidecar through typedRows (the stream the
+  // scrubber markers share). A match without its rows stream is unavailable.
   fetch(matchId, filter, job, offset) {
-    return getEvents({
-      ...buildFeedQuery(matchId, filter),
-      offset,
-      limit: PAGE + 1, // probe row → "load more" without silent truncation
-    });
+    return typedPage(matchId, filter, offset, PAGE + 1); // probe row → "load more" without silent truncation
   },
   normalize(row, job, ctx) {
     // cats rides the stamp: a kill row presents as 'deaths' under a
@@ -189,6 +190,59 @@ const typedSource = {
   },
   seqOf: (row) => row.seq,
 };
+
+// typedRows — THE typed-event stream of a match, as the feed's filter language
+// sees it: rows.json merged with the analysis overlay (kill credit and the death
+// drops, through analysisoverlay.js's one seam), in seq order, plus the meta
+// facts the side and team clauses read. A match without its rows stream is
+// unavailable: the read rejects, never an empty list.
+async function typedRows(matchId) {
+  const [stream, overlay, meta] = await Promise.all([
+    loadRowsStream(matchId),
+    loadAnalysisOverlay(matchId),
+    loadMetaDocument(matchId),
+  ]);
+  if (!stream) throw new Error('replay rows unavailable');
+  return { rows: mergeAnalysis(stream, overlay), facts: meta };
+}
+
+// typedPage — one page of the typed list: the filter's rows from offset, at most
+// limit of them (the store's OFFSET/LIMIT over the same clauses).
+async function typedPage(matchId, filter, offset, limit) {
+  const { rows, facts } = await typedRows(matchId);
+  return filterEventRows(rows, buildFeedQuery(matchId, filter), { offset, limit, facts });
+}
+
+// pickerRoster — THE filter bar's player picker: the match's human roster
+// (meta.json, extract order), ordered by counted kills (kill rows whose kill
+// credit the analysis overlay counts; pending-aware: an unanalyzed match counts
+// none and keeps the roster order; ties keep roster order), with the kill
+// weapons the match carries (the distinct weapons of its kill rows). The
+// scoreboard read is not used.
+export async function pickerRoster(matchId) {
+  const [{ rows }, meta] = await Promise.all([typedRows(matchId), loadMetaDocument(matchId)]);
+  if (!meta || !Array.isArray(meta.roster)) throw new Error('replay roster unavailable');
+  const kills = new Map();
+  const weapons = new Set();
+  for (const r of rows) {
+    if (r.kind !== 'kill') continue;
+    if (r.weapon) weapons.add(r.weapon);
+    if (r.countsAsKill === true) kills.set(r.attacker, (kills.get(r.attacker) || 0) + 1);
+  }
+  const humans = meta.roster
+    .map((p, i) => ({ steamId: p.steamId, name: p.name, side: p.side, isBot: !!p.isBot, i }))
+    .filter((p) => !p.isBot)
+    .sort((a, b) => (kills.get(b.steamId) || 0) - (kills.get(a.steamId) || 0) || a.i - b.i);
+  return { players: humans.map(({ steamId, name, side }) => ({ steamId, name, side })), weapons: [...weapons] };
+}
+
+// markerRows — THE scrubber-marker answer: every typed row the CURRENT filter
+// matches, unpaged (the marker set is the whole answer, never a page of it),
+// minus the death drops (a drop shares its kill's seq and never draws a marker).
+export async function markerRows(matchId, filter) {
+  const rows = await typedPage(matchId, filter, 0, Number.MAX_SAFE_INTEGER);
+  return rows.filter((r) => r.kind !== 'weapon_drop');
+}
 
 // The generic source — ONE job per fixed-name category (Q3a: every
 // generic category now carries its own `name`, so the old name-picker
@@ -406,30 +460,34 @@ export function feedDisplayRows(rows, connRows) {
 // --- The ?sel= deep-link resolution ---------------------------------------
 
 // entrySelection — the feed half of a ?sel= arrival: the landmark the
-// selection names when it is ALREADY in the loaded feed ({row}), else
-// the typed event id to fetch ({id} — a typed landmark resolves by id
-// even beyond the loaded pages), else null (nothing to select). Pure:
-// the view owns the applying (selection state + the entry seek).
+// selection names when it is ALREADY in the loaded feed ({row}), else the typed
+// event's seq to resolve ({seq} — a typed landmark resolves by seq beyond the
+// loaded pages), else null (nothing to select). Pure: the view owns the applying
+// (selection state + the entry seek).
 export function entrySelection(sel, rows) {
   if (!sel) return null;
   const hit = (rows || []).find((r) => r.key === sel);
   if (hit) return { row: hit };
   if (sel.startsWith('e:')) {
     const n = Number(sel.slice(2));
-    if (Number.isFinite(n) && n > 0) return { id: n };
+    if (Number.isFinite(n) && n > 0) return { seq: n };
   }
   return null;
 }
 
-// fetchEntryRow — the id half of entrySelection: the event DETAIL (the
-// detail pane's payloads) plus its normalized landmark row under the
-// CURRENT category set (the stamp decides which view it presents as).
-// null = the id resolves to nothing (never an error to the caller).
-export async function fetchEntryRow(matchId, eventId, cats) {
-  const d = await getEvent(eventId);
-  if (!d) return null;
-  const row = normalizeEvent(d, { cats });
-  return row ? { row, detail: d } : null;
+// fetchEntryRow — the seq half of entrySelection: the typed row of that seq from
+// the match's stream (the same merged stream the list reads) under the CURRENT
+// category set (the stamp decides which view it presents as), plus its detail
+// payloads. null = the seq names no typed row (never an error to the caller).
+export async function fetchEntryRow(matchId, seq, cats) {
+  const { rows } = await typedRows(matchId);
+  const raw = rows.find((r) => r.seq === seq);
+  if (!raw) return null;
+  const row = normalizeEvent(raw, { cats });
+  if (!row) return null;
+  const details = await loadDetailsStream(matchId);
+  if (!details) throw new Error('replay details unavailable');
+  return { row, detail: { ...raw, ...detailOf(details, seq) } };
 }
 
 // --- The feed's export projection -----------------------------------------

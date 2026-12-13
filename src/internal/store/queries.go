@@ -1435,65 +1435,6 @@ func (s *Store) queryEventsForMatches(f models.EventFilter, matchIDs []int64, li
 	return out, nil
 }
 
-// GetEventKeys returns the IDENTITY/TICK/KIND of EVERY event matching
-// the filter — the scrubber-marker answer (the replay asks "which world
-// rows does the LIST contain?" per filter change). It shares eventWhere
-// with GetEvents, so side/team/killRole/bbox/weapon/distance/headshot/
-// rounds/player/kinds apply EXACTLY as they do to the list — ONE
-// matcher, never a JS re-implementation of the SQL. NO paging at all
-// (f.Limit/f.Offset are deliberately ignored): the marker set is the
-// whole answer, not a page of it, and the row cap that truncates the
-// list must never truncate the markers. Ordered by seq like the list, so
-// the two stay comparable row-for-row. A match with no rows — or an
-// unknown match — returns an empty slice, never an error.
-func (s *Store) GetEventKeys(f models.EventFilter) ([]models.EventKey, error) {
-	w, err := s.eventWhere(f, nil)
-	if err != nil {
-		return nil, err
-	}
-	q := `SELECT e.id, e.seq, e.tick, e.kind` + eventRowFrom +
-		` WHERE e.match_id = ?` + w.sql() + ` ORDER BY e.seq, e.sub`
-	args := make([]any, 0, 1+len(w.args))
-	args = append(args, f.MatchID)
-	args = append(args, w.bound()...)
-	rows, err := s.db.Query(q, args...)
-	if err != nil {
-		return nil, fmt.Errorf("couldn't load the event keys: %w", err)
-	}
-	defer rows.Close()
-	out := make([]models.EventKey, 0, 64)
-	for rows.Next() {
-		var k models.EventKey
-		if err := rows.Scan(&k.ID, &k.Seq, &k.Tick, &k.Kind); err != nil {
-			return nil, fmt.Errorf("couldn't load the event keys: %w", err)
-		}
-		out = append(out, k)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("couldn't load the event keys: %w", err)
-	}
-	return out, nil
-}
-
-// GetEvent returns one event with its JSON payloads (ErrNotFound when
-// absent).
-func (s *Store) GetEvent(id int64) (*models.EventDetail, error) {
-	from := eventRowFrom
-	if id < 0 {
-		from = dropRowFrom
-	}
-	det, err := scanEventDetail(s.db.QueryRow(
-		`SELECT `+eventRowCols+`, `+throwDetailMerged+`, e.raw_json`+from+throwFactsJoin+` WHERE e.id = ?`, id,
-	))
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, ErrNotFound
-	}
-	if err != nil {
-		return nil, fmt.Errorf("couldn't load the event: %w", err)
-	}
-	return &det, nil
-}
-
 // scanEventDetail scans one `eventRowCols, e.detail_json, e.raw_json`
 // row — THE payload-row scan shared by GetEvent and GetEventDetails, so
 // a bulk row can never drift from the single read. eventRowCols stays

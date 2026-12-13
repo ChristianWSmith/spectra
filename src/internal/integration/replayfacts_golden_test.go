@@ -64,6 +64,27 @@ func TestGoldenReplayFactsEqualDatabase(t *testing.T) {
 		}
 
 		got := library.ReplayFacts(m)
+		// Round sides: the sidecar's list is round_player_sides, row for row, in
+		// the store's read order (round, then steamID).
+		sides, err := st.GetRoundPlayerSides(id)
+		if err != nil {
+			t.Fatalf("%s: GetRoundPlayerSides: %v", name, err)
+		}
+		var wantSides []sidecar.RoundSide
+		for round, bySteam := range sides {
+			for steam, side := range bySteam {
+				wantSides = append(wantSides, sidecar.RoundSide{Round: round, SteamID: steam, Side: side})
+			}
+		}
+		sort.Slice(wantSides, func(i, j int) bool {
+			if wantSides[i].Round != wantSides[j].Round {
+				return wantSides[i].Round < wantSides[j].Round
+			}
+			return wantSides[i].SteamID < wantSides[j].SteamID
+		})
+		if (len(wantSides) > 0 || len(got.RoundSides) > 0) && !reflect.DeepEqual(got.RoundSides, wantSides) {
+			t.Errorf("%s: round sides differ from round_player_sides (got %d, want %d rows)", name, len(got.RoundSides), len(wantSides))
+		}
 		if got.Map != row.Map {
 			t.Errorf("%s: map %q, database %q", name, got.Map, row.Map)
 		}

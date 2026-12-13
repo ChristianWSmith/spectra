@@ -709,7 +709,7 @@ export function normalizeEvent(ev, opts = {}) {
   // progress ring surrounds.
   return {
     ...ev,
-    key: 'e:' + ev.id,
+    key: 'e:' + ev.seq,
     source: 'event',
     category,
     bucket: drawBucket(ev.kind, ev.weapon),
@@ -759,7 +759,7 @@ export function normalizeWorld(ev) {
   if (!ev) return null; // defensive: a null row yields null, never a throw
   return {
     ...ev,
-    key: 'e:' + ev.id,
+    key: 'e:' + ev.seq,
     source: 'event',
     bucket: drawBucket(ev.kind, ev.weapon),
     // Landmark position/attribution aliases the renderer's world layers

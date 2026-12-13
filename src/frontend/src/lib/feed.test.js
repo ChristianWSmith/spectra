@@ -452,8 +452,8 @@ test('entrySelection: the loaded row first, else the typed id, else nothing', ()
   ];
   assert.deepEqual(entrySelection('e:1', rows), { row: rows[0] });
   assert.deepEqual(entrySelection('c:2', rows), { row: rows[1] });
-  // Beyond the loaded pages: a typed landmark resolves by id.
-  assert.deepEqual(entrySelection('e:42', rows), { id: 42 });
+  // Beyond the loaded pages: a typed landmark resolves by its seq.
+  assert.deepEqual(entrySelection('e:42', rows), { seq: 42 });
   // Nothing to select: a chat/generic key past the pages, a malformed id
   // and an absent selection all resolve to null (never a guess).
   assert.equal(entrySelection('c:99', rows), null);

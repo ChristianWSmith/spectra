@@ -520,34 +520,6 @@ export function getTeamNames(id) {
   return recordRead('GetTeamNames', [id], id, {}, () => MatchService.GetTeamNames(id));
 }
 
-// The round bounds (roundFrom/roundTo) are an inclusive, PARTIAL range
-// over the round number: 0/absent = open on that side (both unset = all
-// rounds; round 0 never exists, so 0 can only mean "unset"); kind/
-// steamId "" = all; kinds (optional) is the multi-kind IN form the
-// landmark feed's categories use; limit 0 = up to the store's 50k hard
-// cap. The distance bounds (distanceMin/distanceMax) follow the same
-// partial-range rule.
-export function getEvents(filter) {
-  const unit = filter && filter.matchId ? 'match:' + filter.matchId : 'library';
-  return metricValues.readRecordIn(unit, 'GetEvents', filter || {}, () => MatchService.GetEvents(filter));
-}
-
-export function getEvent(id) {
-  return metricValues.readRecordIn('library', 'GetEvent', { id }, () => MatchService.GetEvent(id));
-}
-
-// getEventKeys returns the id/tick/kind of EVERY event matching the SAME
-// filter as getEvents — the replay's scrubber-marker answer (the store
-// shares one clause builder between the two reads, and this read is
-// UNPAGED: the marker set is the whole answer, never a page of it).
-// Read-cached on the whole filter object — marker answers re-query per
-// filter change, and every spectra:* data event flushes the cache like
-// the rest of the reads here.
-export function getEventKeys(filter) {
-  const unit = filter && filter.matchId ? 'match:' + filter.matchId : 'library';
-  return recordIn(unit, 'GetEventKeys', [filter], filter || {}, () => MatchService.GetEventKeys(filter));
-}
-
 // getSoundEvents returns the match's player sounds (footsteps/lands/jumps/
 // fall damage — sound_events) in an INCLUSIVE tick window; either bound
 // <= 0 is open on that side, so (0, 0) reads the whole match. Read-cached

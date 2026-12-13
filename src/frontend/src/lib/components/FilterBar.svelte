@@ -28,8 +28,7 @@
   //              for the weapon select).
   //   showReset — false hides the local Reset (the parent owns a full
   //              reset that also clears the category selection).
-  import { getScoreboard } from '../services.js';
-  import { listedPlayers } from '../players.js';
+  import { pickerRoster } from '../replay/feed.js';
   import {
     sideVal,
     applicableFilterFields,
@@ -128,6 +127,7 @@
 
   let f = $state(seedFilter());
   let players = $state([]);
+  let killWeapons = $state([]);
 
   // Conditional fields — WHICH rows render. The derivation lives in
   // replay/landmarks.js (canonical home beside CATEGORIES; this component
@@ -171,12 +171,15 @@
   $effect(() => {
     if (!id) {
       players = [];
+      killWeapons = [];
       return;
     }
     let live = true;
-    getScoreboard(id, 'match_kills', true)
-      .then((sb) => {
-        if (live) players = listedPlayers(sb) || [];
+    pickerRoster(id)
+      .then((picked) => {
+        if (!live) return;
+        players = picked.players;
+        killWeapons = picked.weapons;
       })
       .catch((e) => {
         if (live) onerror(e);
@@ -184,26 +187,14 @@
     return () => (live = false);
   });
 
-  function weaponKeys(json) {
-    if (!json) return [];
-    try {
-      const o = JSON.parse(json);
-      return o && typeof o === 'object' ? Object.keys(o) : [];
-    } catch {
-      return [];
-    }
-  }
-
-  // Weapon options: canonical list ∪ every killsByWeapon key seen in the
-  // scoreboard for this match (∪ the current selection, so a pending
+  // Weapon options: canonical list ∪ every kill weapon of this match
+  // (pickerRoster's weapons, read from the replay stream) (∪ the current selection, so a pending
   // filter never renders an orphaned value) — deduped by the Set, so a
   // weapon appears ONCE under its display name no matter which source
   // supplied it.
   const weapons = $derived.by(() => {
     const set = new Set(COMMON_WEAPONS);
-    for (const p of players) {
-      for (const w of weaponKeys(p.killsByWeapon)) set.add(w);
-    }
+    for (const w of killWeapons) set.add(w);
     if (f.weapon) set.add(f.weapon);
     return [...set].sort((a, b) => a.localeCompare(b));
   });

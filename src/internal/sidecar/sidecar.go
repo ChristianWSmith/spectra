@@ -145,6 +145,13 @@ type Meta struct {
 	// no replay sidecar (re-import).
 	Rounds []RoundFact `json:"rounds,omitempty"`
 
+	// RoundSides are the per-round side samples (MatchFacts): one entry per
+	// (round, player) the extractor sampled, the same rows round_player_sides
+	// stores. The replay's side and team filters read them; a missing entry is
+	// an unknown side (never a guess). Absent = no samples (or a sidecar written
+	// before the facts were carried).
+	RoundSides []RoundSide `json:"roundSides,omitempty"`
+
 	// Voice is the voice presence header (MatchFacts). Nil = a sidecar
 	// written before the header — readers report no voice, never an error.
 	Voice *VoiceHeader `json:"voice,omitempty"`
@@ -217,7 +224,16 @@ type MatchFacts struct {
 	TeamNames     TeamNames
 	Roster        []RosterEntry
 	Rounds        []RoundFact
+	RoundSides    []RoundSide
 	Voice         *VoiceHeader
+}
+
+// RoundSide is one per-round side sample: the side a player stood on at a round
+// (ct or t; "" when the extractor recorded none).
+type RoundSide struct {
+	Round   int    `json:"round"`
+	SteamID string `json:"steamId"`
+	Side    string `json:"side"`
 }
 
 // idxEntry mirrors one 16-byte positions.idx record.
