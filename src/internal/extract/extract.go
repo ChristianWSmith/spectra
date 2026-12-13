@@ -206,8 +206,9 @@ type ParseOptions struct {
 	// named in the match; the encounter windows are then built during the
 	// parse. doors carries the demo's per-door pose timeline (collected
 	// while the parse runs) so the occluder can place each door leaf at the
-	// pose it had at each tick. Nil means no windows.
-	WindowOccluder func(mapName string, doors []encounter.DoorTrack) (encounter.Occluder, error)
+	// pose it had at each tick. The returned release func is called once the
+	// windows are built; it is not called on error. Nil means no windows.
+	WindowOccluder func(mapName string, doors []encounter.DoorTrack) (encounter.Occluder, func(), error)
 }
 
 // Parse reads one raw .dem stream, aggregating a normalized ExtractedMatch.
@@ -785,16 +786,30 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 		if len(wc.frames) > 0 {
 			// The map name is final only now. A missing geometry cache is a
 			// warning: the match still imports, without windows.
-			occ, err := opts.WindowOccluder(m.Match.Map, doorTracks)
-			if err != nil {
-				m.Warnings = append(m.Warnings, "sight-line checks skipped: "+err.Error())
-			} else {
+			if err := buildWindowsLeased(opts.WindowOccluder, m.Match.Map, doorTracks, func(occ encounter.Occluder) {
 				wc.occ = occ
 				wc.build(m)
+			}); err != nil {
+				m.Warnings = append(m.Warnings, "sight-line checks skipped: "+err.Error())
 			}
 		}
 	}
 	return m, nil
+}
+
+// buildWindowsLeased leases the map's geometry and runs build with it. The
+// lease is released on every exit from build, a panic included, so a failed
+// build can never pin the map in the cache. A lease error means build did
+// not run.
+func buildWindowsLeased(hook func(string, []encounter.DoorTrack) (encounter.Occluder, func(), error),
+	mapName string, doors []encounter.DoorTrack, build func(encounter.Occluder)) error {
+	occ, release, err := hook(mapName, doors)
+	if err != nil {
+		return err
+	}
+	defer release()
+	build(occ)
+	return nil
 }
 
 // frameTotal reports the demo's recorded frame count, or 0 when unknown

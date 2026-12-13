@@ -31,6 +31,7 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/avatars"
 	"github.com/ChristianWSmith/spectra/internal/budget"
 	"github.com/ChristianWSmith/spectra/internal/data"
+	"github.com/ChristianWSmith/spectra/internal/encounter"
 	"github.com/ChristianWSmith/spectra/internal/extract"
 	"github.com/ChristianWSmith/spectra/internal/floorlearn"
 	"github.com/ChristianWSmith/spectra/internal/library"
@@ -47,6 +48,10 @@ import (
 //
 //go:embed all:frontend/dist
 var assets embed.FS
+
+// renderGeometry is the process-wide render geometry cache: every import in
+// this process shares one resident copy per map (see encounter.GeometryCache).
+var renderGeometry = encounter.NewGeometryCache(data.RenderGeometryDir)
 
 const (
 	// appName is the lowercase identifier, NOT the display name: it feeds
@@ -305,7 +310,7 @@ func main() {
 		ComputeLock:    computeLock,
 		Budget:         b,
 		AfterImport:    func(matchID int64) { avatarSvc.Enqueue(matchID); kickFloorScan() },
-		WindowOccluder: windowOccluderFor(),
+		WindowOccluder: renderGeometry.WindowOccluder,
 	})
 	defer imp.Shutdown()
 
@@ -504,7 +509,7 @@ func runImport(path string) {
 		CopyEnabled:    copyOnImportPref(kvs),
 		Concurrency:    b.Size,
 		Budget:         b,
-		WindowOccluder: windowOccluderFor(),
+		WindowOccluder: renderGeometry.WindowOccluder,
 	})
 	defer imp.Shutdown()
 

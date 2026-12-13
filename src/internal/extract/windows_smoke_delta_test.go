@@ -33,8 +33,8 @@ func TestGoldenSmokedFlagSphereVsCells(t *testing.T) {
 	// A pass-through occluder: this test pins the SMOKE stamping, not the
 	// map geometry the window seeds read (door_timeline_golden_test.go's
 	// pattern).
-	occ := func(string, []encounter.DoorTrack) (encounter.Occluder, error) {
-		return func(int, [3]float64, [3]float64) bool { return false }, nil
+	occ := func(string, []encounter.DoorTrack) (encounter.Occluder, func(), error) {
+		return func(int, [3]float64, [3]float64) bool { return false }, func() {}, nil
 	}
 	m, err := Parse(context.Background(), openGoldenDemo(t), ParseOptions{
 		SmokeVoxels:    sink,

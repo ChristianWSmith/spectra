@@ -60,11 +60,11 @@ func TestGoldenNukeDoorTimeline(t *testing.T) {
 	var got []encounter.DoorTrack
 	sink := &doorCaptureSink{}
 	opts := ParseOptions{
-		WindowOccluder: func(_ string, tracks []encounter.DoorTrack) (encounter.Occluder, error) {
+		WindowOccluder: func(_ string, tracks []encounter.DoorTrack) (encounter.Occluder, func(), error) {
 			got = tracks
 			// A pass-through occluder: this test pins the TIMELINE the
 			// parse collects, not the geometry it is read against.
-			return func(int, [3]float64, [3]float64) bool { return false }, nil
+			return func(int, [3]float64, [3]float64) bool { return false }, func() {}, nil
 		},
 		// The sidecar stream's ONE delivery (extract.DoorSink): the
 		// same tracks the occluder above receives — the parse's two

@@ -179,9 +179,9 @@ func TestGoldenDetectionGateCharacterization(t *testing.T) {
 	sink := &recordingSmokeVoxSink{}
 	rec := &gateRecorder{}
 	var occ encounter.Occluder
-	factory := func(string, []encounter.DoorTrack) (encounter.Occluder, error) {
+	factory := func(string, []encounter.DoorTrack) (encounter.Occluder, func(), error) {
 		occ = func(int, [3]float64, [3]float64) bool { return false }
-		return occ, nil
+		return occ, func() {}, nil
 	}
 	m, err := Parse(context.Background(), openGoldenDemo(t), ParseOptions{
 		SmokeVoxels:    sink,
