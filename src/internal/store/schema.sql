@@ -465,11 +465,10 @@ CREATE TABLE IF NOT EXISTS sound_events (
 	team_prefix TEXT NOT NULL DEFAULT '',
 	sos_name TEXT NOT NULL DEFAULT ''
 );
--- The one access path: GetSoundEvents is always match-scoped and
--- tick-ordered (inclusive window), and the presence count is the same
--- match-bounded scan. Deliberately NO (match_id, kind) twin — every reader
--- of this table is match-bounded, so a second index would only duplicate
--- match_id's leading column without a distinct query to serve.
+-- The one access path: every reader of this table is match-scoped and
+-- tick-ordered, and the presence count is the same match-bounded scan.
+-- Deliberately NO (match_id, kind) twin — a second index would only
+-- duplicate match_id's leading column without a distinct query to serve.
 CREATE INDEX IF NOT EXISTS idx_sound_events_match_tick ON sound_events(match_id, tick);
 
 -- Deep match analytics: derived per-match rows, cross-match career
