@@ -43,28 +43,24 @@ func seedFreshMetricValue(t *testing.T, s *Store, name, steamID string, matchID 
 // behind) and must never be served by a fresh-only read.
 func insertSeedMetricValue(t *testing.T, s *Store, name, steamID string, matchID int64, value float64, fresh bool) {
 	t.Helper()
-	// Stamp BEFORE reading the metric: stampAnalyzedRuleVersion publishes the
+	// Stamp BEFORE reading the metric: stampAnalyzedDerivations publishes the
 	// live fingerprints, and a fingerprint move bumps the metrics the changed
 	// derivations reach — a def read before that would store the row under
 	// the pre-bump version, which every fresh-only read then refuses (the row
 	// would read as stale). The analysis axis is stamped here too: a
 	// match-bound row whose match still trails the live rule is behind.
 	if matchID > 0 {
-		stampAnalyzedRuleVersion(t, s, matchID)
+		stampAnalyzedDerivations(t, s, matchID)
 	}
 	def, err := s.GetMetricByName(name)
 	if err != nil {
 		t.Fatalf("GetMetricByName(%s): %v", name, err)
 	}
-	cfg, err := s.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
 	version := def.Version
 	if !fresh {
 		version = 0
 	}
-	if err := s.InsertMetricValues(def.ID, version, cfg.RuleVersion, []MetricValueRow{
+	if err := s.InsertMetricValues(def.ID, version, []MetricValueRow{
 		{MatchID: matchID, SubjectKey: steamID, Value: value},
 	}); err != nil {
 		t.Fatalf("InsertMetricValues(%s): %v", name, err)
@@ -204,13 +200,6 @@ func TestPlayerSeriesCountsOnlyReadyMatches(t *testing.T) {
 	// analyze stage leaves it, or there is nothing to serve.
 	if err := s.SetMatchStatus(outside, models.StatusReady, ""); err != nil {
 		t.Fatalf("SetMatchStatus(ready): %v", err)
-	}
-	cfg, err := s.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	if err := s.SetMatchRuleVersion(outside, cfg.RuleVersion); err != nil {
-		t.Fatalf("SetMatchRuleVersion: %v", err)
 	}
 	// The row a completed recompute writes for the ready match: fresh again,
 	// so the point is back — and only now that the match counts again.

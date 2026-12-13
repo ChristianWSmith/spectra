@@ -133,16 +133,10 @@ func seedMatch(t *testing.T, st *store.Store) int64 {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
 	seedKillCredit(t, st, id, em.Events)
-	// The import pipeline analyzes a match (which stamps its analysis rule
-	// version) and only then marks it ready; the fixture stands in for that
-	// stage, or every analysis-dependent freshness read sees 0/never behind.
-	cfg, err := st.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	if err := st.SetMatchRuleVersion(id, cfg.RuleVersion); err != nil {
-		t.Fatalf("SetMatchRuleVersion: %v", err)
-	}
+	// The import pipeline analyzes a match (which stamps its derivations)
+	// and only then marks it ready; the fixture stands in for that
+	// stage, or every analysis-dependent freshness read sees no stamps
+	// behind. storetest.StampAnalyzed below does that.
 	// The import pipeline marks a match ready after its analyze stage; the sweep counts only ready matches.
 	if err := st.SetMatchStatus(id, models.StatusReady, ""); err != nil {
 		t.Fatalf("SetMatchStatus: %v", err)
@@ -276,7 +270,7 @@ func TestRenderMatchSnapshot(t *testing.T) {
 		t.Fatalf("GetMetricByName(match_kills): %v", err)
 	}
 	killsV := 10.0
-	if err := st.ReplaceRawMetricValues(killsDef.ID, killsDef.Version, cfg.RuleVersion,
+	if err := st.ReplaceRawMetricValues(killsDef.ID, killsDef.Version,
 		store.RawScope{MatchID: id}, []store.RawMetricRow{{SubjectKey: "A00", Value: &killsV}}); err != nil {
 		t.Fatalf("ReplaceRawMetricValues(match_kills): %v", err)
 	}
@@ -365,10 +359,6 @@ func TestReportMetricReadBack(t *testing.T) {
 	}
 	defer func() { _ = st.Close() }()
 	id := seedMatch(t, st)
-	cfg, err := st.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
 	def := func(name string) models.MetricRow {
 		t.Helper()
 		d, err := st.GetMetricByName(name)
@@ -397,7 +387,7 @@ func TestReportMetricReadBack(t *testing.T) {
 	}
 	insert := func(d models.MetricRow, version int, steamID string, v float64) {
 		t.Helper()
-		if err := st.ReplaceRawMetricValues(d.ID, version, cfg.RuleVersion, store.RawScope{MatchID: id},
+		if err := st.ReplaceRawMetricValues(d.ID, version, store.RawScope{MatchID: id},
 			[]store.RawMetricRow{{SubjectKey: steamID, Value: &v}}); err != nil {
 			t.Fatalf("ReplaceRawMetricValues(%s): %v", d.Name, err)
 		}
@@ -461,10 +451,6 @@ func TestReportCompoundCellsComposePerHalf(t *testing.T) {
 	}
 	defer func() { _ = st.Close() }()
 	id := seedMatch(t, st)
-	cfg, err := st.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
 	def := func(name string) models.MetricRow {
 		t.Helper()
 		d, err := st.GetMetricByName(name)
@@ -483,7 +469,7 @@ func TestReportCompoundCellsComposePerHalf(t *testing.T) {
 
 	insert := func(d models.MetricRow, version int, steamID string, v float64) {
 		t.Helper()
-		if err := st.ReplaceRawMetricValues(d.ID, version, cfg.RuleVersion, store.RawScope{MatchID: id},
+		if err := st.ReplaceRawMetricValues(d.ID, version, store.RawScope{MatchID: id},
 			[]store.RawMetricRow{{SubjectKey: steamID, Value: &v}}); err != nil {
 			t.Fatalf("ReplaceRawMetricValues(%s): %v", d.Name, err)
 		}

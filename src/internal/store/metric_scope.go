@@ -5,76 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-
-	"github.com/ChristianWSmith/spectra/internal/models"
 )
 
 // Scope-aware freshness. A metric's
 // touched set decides WHICH data it reads; its binds decide WHICH units of
-// that data a change reaches. This file holds the analysis classification the
-// rule axis gates on, the rule-value edit's affected tables, and the scoped
-// cascade a dependency's change walks through metric_deps.
-
-// analysisTouchedExpr is the SQL test "m.touched holds an analysis table",
-// spelled over the metrics alias m. instr over the delimited list is exact
-// (no LIKE wildcard in a table name).
-var analysisTouchedExpr = func() string {
-	parts := make([]string, 0, len(analysisTables))
-	for _, t := range analysisTables {
-		parts = append(parts, "instr(',' || m.touched || ',', ',"+t+",') > 0")
-	}
-	return "(" + strings.Join(parts, " OR ") + ")"
-}()
-
-// touchesAnalysis is the Go spelling of analysisTouchedExpr for one encoded
-// touched set. An unknown set (”) is not analysis here; the caller reads it
-// behind by the unknown-set rule before this matters.
-func touchesAnalysis(touched string) bool {
-	for _, t := range parseTouched(touched) {
-		for _, a := range analysisTables {
-			if t == a {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// affectedRuleTables names the analysis tables an analysis-rule edit reaches
-// (ruling 26: the rule's analysis table, nothing else). Each rule's stored
-// outputs are listed on AnalysisConfig: the trade window reaches the trade
-// kills in player_stats, the per-round window-derived columns of
-// player_round_stats (traded and kast — both folded from the window in
-// analytics.rounds.go), the kill tags AND match_trade_opps (a forced
-// opportunity is a window success — owner, 2026-12-06 — so the opps count
-// moves with the window), the trade-opportunity distance reaches
-// match_trade_opps AND the same radius-fed outputs the window reaches — the
-// trade kills in player_stats and the trade kill tags (the radius is the
-// other input of tradeOppCounts: both gate on cfg.TradeWindowS and
-// cfg.TradeOppDistance, per the Trade counts note in analytics compute.go,
-// so a radius change rewrites those rows on the next recompute), and the buy
-// loadouts — the definitions the four team thresholds derive from (the old
-// global eco_full_buy/eco_force pair) — reach the round classes.
-//
-// Completeness is pinned by TestAffectedRuleTablesCoversEveryRuleField: a
-// rule value this map does not reach still degrades conservatively (a value
-// edit bumps rule_version, and SetConfig refuses a value change that did
-// not move the version, so the whole library goes behind — over-invalidation,
-// never pre-edit rows served at the live version), but the direct map is the
-// rule and the pin wants it complete.
-func affectedRuleTables(oldCfg, curCfg models.AnalysisConfig, oldLoadouts, curLoadouts models.BuyLoadouts) []string {
-	var out []string
-	if oldCfg.TradeWindowS != curCfg.TradeWindowS {
-		out = append(out, ruleFieldTables(ruleTradeWindow)...)
-	}
-	if oldCfg.TradeOppDistance != curCfg.TradeOppDistance {
-		out = append(out, ruleFieldTables(ruleTradeDistance)...)
-	}
-	if !SameLoadouts(oldLoadouts, curLoadouts) {
-		out = append(out, ruleFieldTables(ruleLoadouts)...)
-	}
-	return out
-}
+// that data a change reaches. This file holds the scoped cascade a
+// dependency's change walks through metric_deps.
 
 // changeScope is the unit a dependency's data changed for. Whole means every
 // unit (a library-wide change); otherwise MatchID, SteamID and/or MapName name
@@ -748,9 +684,6 @@ func argVal(v any) sqlVal { return sqlVal{expr: "?", arg: v, hasArg: true} }
 
 // namedVal is a named bind, written as :name for the statement's executor.
 func namedVal(name string) sqlVal { return sqlVal{expr: ":" + name} }
-
-// literalVal is a SQL text written as is (no argument).
-func literalVal(s string) sqlVal { return sqlVal{expr: s} }
 
 // freshRead describes one fresh-value read for freshValueSQL.
 type freshRead struct {

@@ -125,8 +125,6 @@ export const economy = {
   gearNone: "No loadout recorded for this round.",
   tipEquip: "equip",
   titleDeaths: "Deaths suffered by this team's players in this round",
-  ruleOpen: " (rules v",
-  ruleClose: ") — click for full text",
-  rulesPrefix: "rules v",
+  whyMore: " — click for full text",
 
 };

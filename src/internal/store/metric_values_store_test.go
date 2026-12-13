@@ -48,20 +48,20 @@ func seedReadyMatch(t *testing.T, s *Store, sha string) int64 {
 	if err != nil {
 		t.Fatalf("CreateMatchRow: %v", err)
 	}
-	stampAnalyzedRuleVersion(t, s, id)
+	stampAnalyzedDerivations(t, s, id)
 	if err := s.SetMatchStatus(id, models.StatusReady, ""); err != nil {
 		t.Fatalf("SetMatchStatus: %v", err)
 	}
 	return id
 }
 
-// stampAnalyzedRuleVersion stands in for the analyze stage, which stamps a
-// match's analysis rule version (analytics.Compute → SetMatchRuleVersion)
+// stampAnalyzedDerivations stands in for the analyze stage, which stamps a
+// match's derivations (analytics.Compute → store.WriteDerivation)
 // before the import flips it to ready: a ready match in production has been
-// analyzed under SOME rule version, so a fixture that only flips the status
-// would leave 0/never — which every analysis-dependent freshness read
+// analyzed, so a fixture that only flips the status
+// would leave the stamps absent — which every analysis-dependent freshness read
 // (metricValueFreshCond, UnitFresh, AnalysisPending) treats as behind.
-func stampAnalyzedRuleVersion(t *testing.T, s *Store, matchID int64) {
+func stampAnalyzedDerivations(t *testing.T, s *Store, matchID int64) {
 	t.Helper()
 	cfg, err := s.GetConfig()
 	if err != nil {
@@ -79,13 +79,10 @@ func stampAnalyzedRuleVersion(t *testing.T, s *Store, matchID int64) {
 		t.Fatalf("PublishFingerprints: %v", err)
 	}
 	stampMatchAt(t, s, matchID, fps)
-	if err := s.SetMatchRuleVersion(matchID, cfg.RuleVersion); err != nil {
-		t.Fatalf("SetMatchRuleVersion: %v", err)
-	}
 }
 
 // coverageOf returns the single metric's coverage row.
-func coverageOf(t *testing.T, s *Store, metricID int64, liveRule int) MetricCoverage {
+func coverageOf(t *testing.T, s *Store, metricID int64) MetricCoverage {
 	t.Helper()
 	all, err := s.MetricCoverage()
 	if err != nil {
@@ -116,7 +113,7 @@ func storedCount(t *testing.T, s *Store, metricID int64) int {
 }
 
 // TestMetricCoverageBehindPredicate pins THE clause matrix (design §4's
-// one spelling): absent / metric_version behind / rule_version behind /
+// one spelling): absent / metric_version behind / a stale derivation stamp /
 // all-live, plus the library-empty guards that make an empty library
 // no-data instead of permanent behindness.
 func TestMetricCoverageBehindPredicate(t *testing.T) {
@@ -125,38 +122,38 @@ func TestMetricCoverageBehindPredicate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetConfig: %v", err)
 	}
-	live := cfg.RuleVersion
 
 	matchID := seedReadyMatch(t, s, "cov-1")
 	m := seedValueMetric(t, s, "cov_match", "match")
 
 	// (1) Never computed: a ready match exists and has no rows → behind.
-	if c := coverageOf(t, s, m.ID, live); !c.Behind || c.FreshRows != 0 {
+	if c := coverageOf(t, s, m.ID); !c.Behind || c.FreshRows != 0 {
 		t.Errorf("absent = %+v, want behind with 0 fresh rows", c)
 	}
 
 	// (2) All-live: a row stamped with the current versions covers the
 	// unit → not behind, one fresh row (and the OUTDATED rows are what
 	// count as invisible — see (4)).
-	if err := s.InsertMetricValues(m.ID, m.Version, live, []MetricValueRow{
+	if err := s.InsertMetricValues(m.ID, m.Version, []MetricValueRow{
 		{MatchID: matchID, SubjectKey: "76561198000000001", Value: 3},
 	}); err != nil {
 		t.Fatalf("insert: %v", err)
 	}
-	stampRun(t, s, m.ID, matchID, m.Version, live)
-	if c := coverageOf(t, s, m.ID, live); c.Behind || c.FreshRows != 1 {
+	stampRun(t, s, m.ID, matchID, m.Version)
+	if c := coverageOf(t, s, m.ID); c.Behind || c.FreshRows != 1 {
 		t.Errorf("live = %+v, want fresh (not behind)", c)
 	}
 
-	// (3) Rule axis: a rules bump (SetConfig's rule_version + 1) moves no
-	// fact-only metric. This fixture reads only facts (events, players), so
-	// its row stays fresh across the bump, with NO write of its own. The
-	// analysis-touched case is pinned in metric_scope_test.go.
-	cfg.RuleVersion = live + 1
+	// (3) Rule axis: a rules edit (SetConfig moving the published
+	// fingerprints) moves no fact-only metric. This fixture reads only facts
+	// (events, players), so its row stays fresh across the edit, with NO
+	// write of its own. The analysis-touched case is pinned in
+	// metric_scope_test.go.
+	cfg.TradeWindowS += 1
 	if _, _, err := s.setConfigT(cfg, models.DefaultBuyLoadouts()); err != nil {
 		t.Fatalf("SetConfig: %v", err)
 	}
-	if c := coverageOf(t, s, m.ID, live+1); c.Behind || c.FreshRows != 1 {
+	if c := coverageOf(t, s, m.ID); c.Behind || c.FreshRows != 1 {
 		t.Errorf("fact-only across a rules bump = %+v, want fresh with its row", c)
 	}
 	if n := storedCount(t, s, m.ID); n != 1 {
@@ -167,13 +164,13 @@ func TestMetricCoverageBehindPredicate(t *testing.T) {
 	// the METRIC's version (the save-side cascade walk) — the row fails
 	// metric_version < version → behind again.
 	clearMetricValues(t, s, m.ID)
-	if err := s.InsertMetricValues(m.ID, m.Version, live+1, []MetricValueRow{
+	if err := s.InsertMetricValues(m.ID, m.Version, []MetricValueRow{
 		{MatchID: matchID, SubjectKey: "76561198000000001", Value: 3},
 	}); err != nil {
 		t.Fatalf("reinsert: %v", err)
 	}
-	stampRun(t, s, m.ID, matchID, m.Version, live+1)
-	if c := coverageOf(t, s, m.ID, live+1); c.Behind {
+	stampRun(t, s, m.ID, matchID, m.Version)
+	if c := coverageOf(t, s, m.ID); c.Behind {
 		t.Errorf("re-stamped = %+v, want fresh", c)
 	}
 	if _, err := s.SaveMetricWithDeps(models.MetricRow{
@@ -182,7 +179,7 @@ func TestMetricCoverageBehindPredicate(t *testing.T) {
 	}, nil, true); err != nil {
 		t.Fatalf("semantic save: %v", err)
 	}
-	if c := coverageOf(t, s, m.ID, live+1); !c.Behind || c.FreshRows != 0 {
+	if c := coverageOf(t, s, m.ID); !c.Behind || c.FreshRows != 0 {
 		t.Errorf("version-behind = %+v, want behind with 0 fresh", c)
 	}
 
@@ -193,7 +190,7 @@ func TestMetricCoverageBehindPredicate(t *testing.T) {
 	// (cov-1 is ready here), so the career bucket owes a run even though
 	// no player_stats row exists yet.
 	p := seedValueMetric(t, s, "cov_profile", "profile")
-	if c := coverageOf(t, s, p.ID, live+1); !c.Behind {
+	if c := coverageOf(t, s, p.ID); !c.Behind {
 		t.Errorf("profile over a ready match with no run = %+v, want behind", c)
 	}
 	// With library data present, the cleared career bucket IS behind.
@@ -202,7 +199,7 @@ func TestMetricCoverageBehindPredicate(t *testing.T) {
 		pid, "76561198000000002"); err != nil {
 		t.Fatalf("seed player_stats: %v", err)
 	}
-	if c := coverageOf(t, s, p.ID, live+1); !c.Behind {
+	if c := coverageOf(t, s, p.ID); !c.Behind {
 		t.Errorf("profile with data, no career rows = %+v, want behind", c)
 	}
 
@@ -210,7 +207,7 @@ func TestMetricCoverageBehindPredicate(t *testing.T) {
 	// leaves the old rows live but the new unit uncovered → behind (the
 	// import trigger's whole point).
 	seedReadyMatch(t, s, "cov-3")
-	if c := coverageOf(t, s, m.ID, live+1); !c.Behind {
+	if c := coverageOf(t, s, m.ID); !c.Behind {
 		t.Errorf("new uncovered match = %+v, want behind", c)
 	}
 }
@@ -230,7 +227,7 @@ func TestInsertMetricValuesRollsBackAtomically(t *testing.T) {
 		{MatchID: matchID, SubjectKey: "76561198000000001", Value: 1},
 		{MatchID: matchID, SubjectKey: "76561198000000002", Value: 2},
 	}
-	if err := s.InsertMetricValues(m.ID, m.Version, 1, good); err != nil {
+	if err := s.InsertMetricValues(m.ID, m.Version, good); err != nil {
 		t.Fatalf("insert good: %v", err)
 	}
 	if n := storedCount(t, s, m.ID); n != 2 {
@@ -245,7 +242,7 @@ func TestInsertMetricValuesRollsBackAtomically(t *testing.T) {
 		{MatchID: matchID, SubjectKey: "76561198000000003", Value: 9},
 		{MatchID: matchID, SubjectKey: "76561198000000003", Value: 10}, // PK conflict
 	}
-	if err := s.InsertMetricValues(m.ID, m.Version, 1, bad); err == nil {
+	if err := s.InsertMetricValues(m.ID, m.Version, bad); err == nil {
 		t.Fatal("duplicate-key insert succeeded, want a constraint error")
 	}
 	if n := storedCount(t, s, m.ID); n != 2 {
@@ -267,7 +264,7 @@ func TestInsertMetricValuesRollsBackAtomically(t *testing.T) {
 	if n := storedCount(t, s, m.ID); n != 0 {
 		t.Fatalf("rows after re-run phase 1 = %d, want 0 (absent → behind)", n)
 	}
-	if err := s.InsertMetricValues(m.ID, m.Version, 1, []MetricValueRow{
+	if err := s.InsertMetricValues(m.ID, m.Version, []MetricValueRow{
 		{MatchID: matchID, SubjectKey: "76561198000000003", Value: 9},
 	}); err != nil {
 		t.Fatalf("re-run insert: %v", err)
@@ -389,11 +386,11 @@ func rawCountSQL(table, scope string) string {
 // stampRun writes the run record a raw match-scope unit leaves behind: the
 // raw behind predicate reads metric_runs, not the stored rows alone. Every
 // fixture that inserts a value for a match-scope metric stamps its run too.
-func stampRun(t *testing.T, s *Store, metricID, matchID int64, version, rule int) {
+func stampRun(t *testing.T, s *Store, metricID, matchID int64, version int) {
 	t.Helper()
 	if _, err := s.db.Exec(`INSERT OR REPLACE INTO metric_runs
-		(metric_id, match_id, scope_steam_id, scope_round, metric_version, rule_version, computed_at)
-		VALUES (?, ?, '', 0, ?, ?, CURRENT_TIMESTAMP)`, metricID, matchID, version, rule); err != nil {
+		(metric_id, match_id, scope_steam_id, scope_round, metric_version, computed_at)
+		VALUES (?, ?, '', 0, ?, CURRENT_TIMESTAMP)`, metricID, matchID, version); err != nil {
 		t.Fatalf("stamp run: %v", err)
 	}
 }
@@ -408,11 +405,6 @@ func stampRun(t *testing.T, s *Store, metricID, matchID int64, version, rule int
 // the second.
 func TestWholeVersionBumpDuringStoreReadsBehind(t *testing.T) {
 	s, _ := openFileStore(t)
-	cfg, err := s.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	live := cfg.RuleVersion
 	m := seedValueMetric(t, s, "bump_during_store", "match")
 	matchID := seedReadyMatch(t, s, "bump-during-store")
 	scope := RawScope{MatchID: matchID}
@@ -429,7 +421,7 @@ func TestWholeVersionBumpDuringStoreReadsBehind(t *testing.T) {
 	one := 1.0
 	rows := []RawMetricRow{{SubjectKey: "76561198000000003", Value: &one}}
 	// Store under the plan's pre-bump version, the way RunRaw does.
-	if err := s.ReplaceRawMetricValuesIfUnmoved(m.ID, m.Version, live, scope, rows, stamp); err != nil {
+	if err := s.ReplaceRawMetricValuesIfUnmoved(m.ID, m.Version, scope, rows, stamp); err != nil {
 		t.Fatalf("store: %v", err)
 	}
 	if n := storedCount(t, s, m.ID); n != 1 {

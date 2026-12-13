@@ -16,10 +16,6 @@ import (
 
 // All computes every stale unit of every enabled metric, dependencies first.
 func All(ctx context.Context, st *store.Store) error {
-	cfg, err := st.GetConfig()
-	if err != nil {
-		return err
-	}
 	all, err := st.ListMetrics()
 	if err != nil {
 		return err
@@ -51,7 +47,7 @@ func All(ctx context.Context, st *store.Store) error {
 			if !ready {
 				continue
 			}
-			if err := one(ctx, st, m, cfg.RuleVersion); err != nil {
+			if err := one(ctx, st, m); err != nil {
 				return err
 			}
 			done[m.Name] = true
@@ -66,13 +62,13 @@ func All(ctx context.Context, st *store.Store) error {
 }
 
 // one runs every stale unit of one metric in order.
-func one(ctx context.Context, st *store.Store, m models.MetricRow, ruleVersion int) error {
+func one(ctx context.Context, st *store.Store, m models.MetricRow) error {
 	units, err := metrics.SweepUnits(st, m)
 	if err != nil {
 		return err
 	}
 	for _, sc := range units {
-		if err := metrics.RunRaw(ctx, st, m.ID, m.Version, ruleVersion, m.RunExpr, sc); err != nil {
+		if err := metrics.RunRaw(ctx, st, m.ID, m.Version, m.RunExpr, sc); err != nil {
 			return err
 		}
 	}

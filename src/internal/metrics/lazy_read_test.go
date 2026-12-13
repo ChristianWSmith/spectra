@@ -42,9 +42,9 @@ func lazyCount(t *testing.T, st *store.Store, q string, args ...any) string {
 func countRuns(g *ReadGate) *atomic.Int64 {
 	var n atomic.Int64
 	inner := g.run
-	g.run = func(ctx context.Context, st *store.Store, id int64, v, r int, expr string, sc store.RawScope) error {
+	g.run = func(ctx context.Context, st *store.Store, id int64, v int, expr string, sc store.RawScope) error {
 		n.Add(1)
-		return inner(ctx, st, id, v, r, expr, sc)
+		return inner(ctx, st, id, v, expr, sc)
 	}
 	return &n
 }
@@ -244,10 +244,10 @@ func TestLazyReadSingleFlight(t *testing.T) {
 	id := lazyMetricID(t, st, "match_kills")
 	var calls atomic.Int64
 	inner := g.run
-	g.run = func(ctx context.Context, s *store.Store, mid int64, v, r int, expr string, sc store.RawScope) error {
+	g.run = func(ctx context.Context, s *store.Store, mid int64, v int, expr string, sc store.RawScope) error {
 		calls.Add(1)
 		time.Sleep(100 * time.Millisecond) // hold the flight open so the readers overlap
-		return inner(ctx, s, mid, v, r, expr, sc)
+		return inner(ctx, s, mid, v, expr, sc)
 	}
 
 	const readers = 8

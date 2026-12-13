@@ -54,10 +54,10 @@ func pairingDownScopes() []struct {
 		binds map[string]sqlVal
 	}{
 		{"library", map[string]sqlVal{}},
-		{"match", map[string]sqlVal{"match_id": literalVal("7701")}},
-		{"round", map[string]sqlVal{"match_id": literalVal("7701"), "round": literalVal("3")}},
-		{"map", map[string]sqlVal{"map_name": literalVal("'de_pair'")}},
-		{"steam", map[string]sqlVal{"steam_id": literalVal("'u_steam'")}},
+		{"match", map[string]sqlVal{"match_id": {expr: "7701"}}},
+		{"round", map[string]sqlVal{"match_id": {expr: "7701"}, "round": {expr: "3"}}},
+		{"map", map[string]sqlVal{"map_name": {expr: "'de_pair'"}}},
+		{"steam", map[string]sqlVal{"steam_id": {expr: "'u_steam'"}}},
 	}
 }
 
@@ -106,8 +106,8 @@ func TestRefScopeServesExactlyThePairingMatrix(t *testing.T) {
 	insert := func(subject string, matchID int64, steam string, round int, mapName string) {
 		t.Helper()
 		if _, err := s.db.Exec(
-			`INSERT INTO metric_values (metric_id, match_id, subject_key, dim, value, metric_version, rule_version,
-			 scope_steam_id, scope_round, scope_map) VALUES (?, ?, ?, '', 1, ?, 0, ?, ?, ?)`,
+			`INSERT INTO metric_values (metric_id, match_id, subject_key, dim, value, metric_version,
+			 scope_steam_id, scope_round, scope_map) VALUES (?, ?, ?, '', 1, ?, ?, ?, ?)`,
 			up.ID, matchID, subject, up.Version, steam, round, mapName); err != nil {
 			t.Fatalf("insert unit row %s/%d: %v", subject, matchID, err)
 		}

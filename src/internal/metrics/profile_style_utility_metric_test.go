@@ -164,7 +164,7 @@ func seedStyleTwoMatches(t *testing.T) (*store.Store, *ReadGate) {
 	exec(`INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, assister, assisted_flash) VALUES (1, 100, 3000, 1, 'kill', ?, ?, 'AK-47', ?, 0)`, styleQ, styleR, styleP)
 	seedKillCreditAll(t, db)
 	// Raw-seeded ready matches model analyzed rows: the import stamps
-	// analyzed_rule_version before a match flips to ready, and every
+	// the match's derivation stamps before a match flips to ready, and every
 	// analysis-dependent read — the pool probes of AnalysisPending included —
 	// gates on the stamp.
 	stampReadyAnalyzed(t, st, db)
@@ -207,7 +207,7 @@ func seedUtilityTwoMatches(t *testing.T) (*store.Store, *ReadGate) {
 	storeFlashBlinds(t, st, path, 2, 64)
 	seedKillCreditAll(t, db)
 	// Raw-seeded ready matches model analyzed rows: the import stamps
-	// analyzed_rule_version before a match flips to ready, and every
+	// the match's derivation stamps before a match flips to ready, and every
 	// analysis-dependent read — the pool probes of AnalysisPending included —
 	// gates on the stamp.
 	stampReadyAnalyzed(t, st, db)

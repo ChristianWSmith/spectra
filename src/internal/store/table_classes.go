@@ -5,7 +5,7 @@ import "slices"
 // tableClasses is THE classification of every schema table: one row per
 // table, from which every per-purpose list in this package derives — the
 // metric gate's readable allowlist (metricReadable), the freshness rule axis
-// (analysisTables), the rule-input bump maps (affectedRuleTables,
+// (RuleAxis), the rule-input bump maps (
 // priceRuleTables), and the zone-set bump lists (zoneSetTouchedTables,
 // zoneSetDefinitionTables). A list is a view of this map, never its own
 // literal, so a table cannot be classified in one place and forgotten in
@@ -32,8 +32,11 @@ var tableClasses = map[string]tableClass{
 	"death_positions":          {Kind: kindFact, Readable: true},
 	"weapons":                  {Kind: kindFact, Readable: true},
 	"sound_events":             {Kind: kindFact, Readable: true},
-	// Engine-read tables.
-	"matches": {Kind: kindFact, Readable: true, Reason: "the per-match rule stamp: it marks metrics behind through the match-write path (markTableWriteBehind on 'matches'), not through the rule axis", Producers: []string{"RuleStamp"}},
+	// matches: the match header. analytics.Compute does not write it (the
+	// pass's own outputs are stamped per derivation — match_derivation_stamps),
+	// so it carries no Producers; metrics that read it go behind through the
+	// match-write path (markTableWriteBehind on 'matches').
+	"matches": {Kind: kindFact, Readable: true},
 	"players": {Kind: kindFact, Readable: true},
 	"teams":   {Kind: kindFact, Readable: true},
 	// The raw payload escape hatch (owner, 2026-11-20; 03 §2).
@@ -153,11 +156,11 @@ type tableClass struct {
 	Readable bool
 	// Reason says why the classification is not self-evident.
 	Reason string
-	// RuleAxis puts the table in the freshness rule axis (analysisTables):
-	// analysis rows the rule values rewrite, read by metric_values' freshness.
+	// RuleAxis marks the analysis-owned tables: rows analytics writes from
+	// the rule values, whose freshness rides the derivation stamps.
 	RuleAxis bool
 	// RuleFields are the rule inputs whose edit rewrites this table's rows
-	// (affectedRuleTables; the prices input is priceRuleTables).
+	// (the rule-input bump maps, e.g. priceRuleTables).
 	RuleFields []string
 	// ZoneTouched: a zone-set write reaches this table (zoneSetTouchedTables).
 	ZoneTouched bool
@@ -195,14 +198,6 @@ var metricReadable = func() map[string]bool {
 	}
 	return out
 }()
-
-// analysisTables are the analysis-owned tables of the freshness rule axis
-// (RuleAxis): the rows analytics writes from the rule values (round classes,
-// kill tags, trade opportunities, utility, the trade-kill column of
-// player_stats) and the zone-event linkages (event_zones — resolved against
-// the map's zone set at the same analyze time). player_stats counts as
-// analysis even though extract writes its base columns (03 §4, conservative).
-var analysisTables = classTablesWhere(func(c tableClass) bool { return c.RuleAxis })
 
 // zoneSetTouchedTables are the tables a zone-set write reaches (store's
 // zoneSetChanged — save, select, restore, copy, delete, re-extraction, a

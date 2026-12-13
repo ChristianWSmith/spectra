@@ -6,11 +6,6 @@ import "testing"
 // metric('x') behind for the changed match only.
 func TestMetricRefChangeMarksReaderBehindForOneMatch(t *testing.T) {
 	s := mustOpenMemory(t)
-	cfg, err := s.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	live := cfg.RuleVersion
 	m1 := seedReadyMatch(t, s, "ref-d1")
 	m2 := seedReadyMatch(t, s, "ref-d2")
 	x := touchedMetric(t, s, "ref_source_d", "match", rawMatchExpr, []string{"events"})
@@ -20,10 +15,10 @@ func TestMetricRefChangeMarksReaderBehindForOneMatch(t *testing.T) {
 
 	row := []RawMetricRow{{SubjectKey: "", Dim: "", Value: ptrFloat(1)}}
 	for _, mid := range []int64{m1, m2} {
-		if err := s.ReplaceRawMetricValues(x.ID, x.Version, live, RawScope{MatchID: mid}, row); err != nil {
+		if err := s.ReplaceRawMetricValues(x.ID, x.Version, RawScope{MatchID: mid}, row); err != nil {
 			t.Fatalf("source run %d: %v", mid, err)
 		}
-		if err := s.ReplaceRawMetricValues(y.ID, y.Version, live, RawScope{MatchID: mid}, row); err != nil {
+		if err := s.ReplaceRawMetricValues(y.ID, y.Version, RawScope{MatchID: mid}, row); err != nil {
 			t.Fatalf("reader run %d: %v", mid, err)
 		}
 	}

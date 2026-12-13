@@ -46,20 +46,15 @@ func createRaw(t *testing.T, s *Store, name, expr string, touched []string) mode
 // rewrites that header, so a metric reading it must recompute too.
 func TestImportMarksLibraryMetricBehindByTouchedTable(t *testing.T) {
 	s := mustOpenMemory(t)
-	cfg, err := s.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	live := cfg.RuleVersion
 	seedReadyMatch(t, s, "import-a-1")
 	evt := createRaw(t, s, "import_lib_events", libRawSQL, []string{"events"})
 	fact := createRaw(t, s, "import_lib_matches", matchesRawSQL, []string{"matches"})
 	for _, m := range []models.MetricRow{evt, fact} {
-		if err := s.ReplaceRawMetricValues(m.ID, m.Version, live, RawScope{}, nil); err != nil {
+		if err := s.ReplaceRawMetricValues(m.ID, m.Version, RawScope{}, nil); err != nil {
 			t.Fatalf("ReplaceRawMetricValues(%s): %v", m.Name, err)
 		}
 	}
-	if c := coverageOf(t, s, evt.ID, live); c.Behind {
+	if c := coverageOf(t, s, evt.ID); c.Behind {
 		t.Fatalf("events metric before import = %+v, want fresh", c)
 	}
 	newID, err := s.CreateMatchRow("/d/import-a-2.dem", "import-a-2", 1)
@@ -72,10 +67,10 @@ func TestImportMarksLibraryMetricBehindByTouchedTable(t *testing.T) {
 	if err := s.SetMatchStatus(newID, models.StatusReady, ""); err != nil {
 		t.Fatalf("ready: %v", err)
 	}
-	if c := coverageOf(t, s, evt.ID, live); !c.Behind {
+	if c := coverageOf(t, s, evt.ID); !c.Behind {
 		t.Fatalf("events metric after import = %+v, want behind", c)
 	}
-	if c := coverageOf(t, s, fact.ID, live); !c.Behind {
+	if c := coverageOf(t, s, fact.ID); !c.Behind {
 		t.Fatalf("matches-only metric after import = %+v, want behind", c)
 	}
 }
@@ -83,16 +78,11 @@ func TestImportMarksLibraryMetricBehindByTouchedTable(t *testing.T) {
 // (b) A reprocess of match M marks behind M's per-match values only.
 func TestReprocessMarksOnlyItsOwnMatchBehind(t *testing.T) {
 	s := mustOpenMemory(t)
-	cfg, err := s.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	live := cfg.RuleVersion
 	m1 := seedReadyMatch(t, s, "reproc-m")
 	n1 := seedReadyMatch(t, s, "reproc-n")
 	m := createRaw(t, s, "reproc_per_match", matchRawSQL, []string{"events"})
 	for _, id := range []int64{m1, n1} {
-		if err := s.ReplaceRawMetricValues(m.ID, m.Version, live, RawScope{MatchID: id}, nil); err != nil {
+		if err := s.ReplaceRawMetricValues(m.ID, m.Version, RawScope{MatchID: id}, nil); err != nil {
 			t.Fatalf("ReplaceRawMetricValues(%d): %v", id, err)
 		}
 	}
@@ -112,7 +102,7 @@ func TestReprocessMarksOnlyItsOwnMatchBehind(t *testing.T) {
 	if mRuns != 0 {
 		t.Fatalf("M's run records = %d, want 0 after reprocess", mRuns)
 	}
-	if c := coverageOf(t, s, m.ID, live); !c.Behind {
+	if c := coverageOf(t, s, m.ID); !c.Behind {
 		t.Fatalf("after reprocess of M = %+v, want behind (M has no run)", c)
 	}
 }
@@ -120,24 +110,19 @@ func TestReprocessMarksOnlyItsOwnMatchBehind(t *testing.T) {
 // (c) Deleting a match marks behind the library-wide metrics it fed.
 func TestDeleteMarksLibraryMetricBehind(t *testing.T) {
 	s := mustOpenMemory(t)
-	cfg, err := s.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	live := cfg.RuleVersion
 	doomed := seedReadyMatch(t, s, "del-c-1")
 	seedReadyMatch(t, s, "del-c-2")
 	evt := createRaw(t, s, "delete_lib_events", libRawSQL, []string{"events"})
-	if err := s.ReplaceRawMetricValues(evt.ID, evt.Version, live, RawScope{}, nil); err != nil {
+	if err := s.ReplaceRawMetricValues(evt.ID, evt.Version, RawScope{}, nil); err != nil {
 		t.Fatalf("ReplaceRawMetricValues: %v", err)
 	}
-	if c := coverageOf(t, s, evt.ID, live); c.Behind {
+	if c := coverageOf(t, s, evt.ID); c.Behind {
 		t.Fatalf("before delete = %+v, want fresh", c)
 	}
 	if err := s.DeleteMatchData(doomed); err != nil {
 		t.Fatalf("DeleteMatchData: %v", err)
 	}
-	if c := coverageOf(t, s, evt.ID, live); !c.Behind {
+	if c := coverageOf(t, s, evt.ID); !c.Behind {
 		t.Fatalf("after delete = %+v, want behind", c)
 	}
 }
@@ -146,14 +131,9 @@ func TestDeleteMarksLibraryMetricBehind(t *testing.T) {
 // unrelated match M.
 func TestImportLeavesUnrelatedMatchStateAlone(t *testing.T) {
 	s := mustOpenMemory(t)
-	cfg, err := s.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	live := cfg.RuleVersion
 	m1 := seedReadyMatch(t, s, "unrel-m")
 	m := createRaw(t, s, "unrelated_per_match", matchRawSQL, []string{"events"})
-	if err := s.ReplaceRawMetricValues(m.ID, m.Version, live, RawScope{MatchID: m1}, nil); err != nil {
+	if err := s.ReplaceRawMetricValues(m.ID, m.Version, RawScope{MatchID: m1}, nil); err != nil {
 		t.Fatalf("ReplaceRawMetricValues: %v", err)
 	}
 	before := rawRunVersion(t, s, m.ID, m1)
@@ -184,24 +164,19 @@ func TestImportLeavesUnrelatedMatchStateAlone(t *testing.T) {
 // value-invariant.
 func TestDeleteMarksMatchesOnlyLibraryMetricBehind(t *testing.T) {
 	s := mustOpenMemory(t)
-	cfg, err := s.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	live := cfg.RuleVersion
 	doomed := seedReadyMatch(t, s, "del-b-1")
 	seedReadyMatch(t, s, "del-b-2")
 	fact := createRaw(t, s, "delete_lib_matches", matchesRawSQL, []string{"matches"})
-	if err := s.ReplaceRawMetricValues(fact.ID, fact.Version, live, RawScope{}, nil); err != nil {
+	if err := s.ReplaceRawMetricValues(fact.ID, fact.Version, RawScope{}, nil); err != nil {
 		t.Fatalf("ReplaceRawMetricValues: %v", err)
 	}
-	if c := coverageOf(t, s, fact.ID, live); c.Behind {
+	if c := coverageOf(t, s, fact.ID); c.Behind {
 		t.Fatalf("matches-only metric before delete = %+v, want fresh", c)
 	}
 	if err := s.DeleteMatchData(doomed); err != nil {
 		t.Fatalf("DeleteMatchData: %v", err)
 	}
-	if c := coverageOf(t, s, fact.ID, live); !c.Behind {
+	if c := coverageOf(t, s, fact.ID); !c.Behind {
 		t.Fatalf("matches-only metric after delete = %+v, want behind", c)
 	}
 }
@@ -213,15 +188,10 @@ func TestDeleteMarksMatchesOnlyLibraryMetricBehind(t *testing.T) {
 // rebuild alike — leaves it fresh.
 func TestReprocessLeavesUntouchedCareerMetricFresh(t *testing.T) {
 	s := mustOpenMemory(t)
-	cfg, err := s.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	live := cfg.RuleVersion
 	m1 := seedReadyMatch(t, s, "reproc-c-m")
 	seedReadyMatch(t, s, "reproc-c-n")
 	fact := createRaw(t, s, "reproc_career_zone_sets", zoneSetsRawSQL, []string{"zone_sets"})
-	if err := s.ReplaceRawMetricValues(fact.ID, fact.Version, live, RawScope{}, nil); err != nil {
+	if err := s.ReplaceRawMetricValues(fact.ID, fact.Version, RawScope{}, nil); err != nil {
 		t.Fatalf("ReplaceRawMetricValues: %v", err)
 	}
 	if err := s.SaveExtracted(m1, &models.ExtractedMatch{Events: []models.Event{{Seq: 0, Kind: "kill"}}}); err != nil {
@@ -233,7 +203,7 @@ func TestReprocessLeavesUntouchedCareerMetricFresh(t *testing.T) {
 	if err := s.RebuildCareerForMatches([]int64{m1}); err != nil {
 		t.Fatalf("RebuildCareerForMatches: %v", err)
 	}
-	if c := coverageOf(t, s, fact.ID, live); c.Behind {
+	if c := coverageOf(t, s, fact.ID); c.Behind {
 		t.Fatalf("zone-set career metric after reprocess = %+v, want fresh", c)
 	}
 }
@@ -245,11 +215,6 @@ func TestReprocessLeavesUntouchedCareerMetricFresh(t *testing.T) {
 // mark from one write cannot masquerade as the other's.
 func TestCreateAndReadyMarkMatchesHeaderMetricBehind(t *testing.T) {
 	s := mustOpenMemory(t)
-	cfg, err := s.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	live := cfg.RuleVersion
 	seedReadyMatch(t, s, "hdr-ready-1")
 	count := createRaw(t, s, "header_ready_count",
 		"SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM matches WHERE status = 'ready'",
@@ -262,29 +227,29 @@ func TestCreateAndReadyMarkMatchesHeaderMetricBehind(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GetMetricByName: %v", err)
 		}
-		if err := s.ReplaceRawMetricValues(m.ID, m.Version, live, RawScope{}, nil); err != nil {
+		if err := s.ReplaceRawMetricValues(m.ID, m.Version, RawScope{}, nil); err != nil {
 			t.Fatalf("ReplaceRawMetricValues: %v", err)
 		}
 	}
 	recompute()
-	if c := coverageOf(t, s, count.ID, live); c.Behind {
+	if c := coverageOf(t, s, count.ID); c.Behind {
 		t.Fatalf("before the create = %+v, want fresh", c)
 	}
 	queued, err := s.CreateMatchRow("/d/hdr-new.dem", "hdr-new", 1)
 	if err != nil {
 		t.Fatalf("CreateMatchRow: %v", err)
 	}
-	if c := coverageOf(t, s, count.ID, live); !c.Behind {
+	if c := coverageOf(t, s, count.ID); !c.Behind {
 		t.Fatalf("after CreateMatchRow = %+v, want behind", c)
 	}
 	recompute()
-	if c := coverageOf(t, s, count.ID, live); c.Behind {
+	if c := coverageOf(t, s, count.ID); c.Behind {
 		t.Fatalf("recomputed = %+v, want fresh", c)
 	}
 	if err := s.SetMatchStatus(queued, models.StatusReady, ""); err != nil {
 		t.Fatalf("SetMatchStatus: %v", err)
 	}
-	if c := coverageOf(t, s, count.ID, live); !c.Behind {
+	if c := coverageOf(t, s, count.ID); !c.Behind {
 		t.Fatalf("after the ready flip = %+v, want behind", c)
 	}
 }
@@ -296,11 +261,6 @@ func TestCreateAndReadyMarkMatchesHeaderMetricBehind(t *testing.T) {
 // header write bumps it.
 func TestRestartRepairMarksMatchesHeaderMetricBehind(t *testing.T) {
 	s, path := openFileStore(t)
-	cfg, err := s.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	live := cfg.RuleVersion
 	seedReadyMatch(t, s, "repair-ready")
 	count := createRaw(t, s, "restart_failed_count",
 		"SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM matches WHERE status = 'failed'",
@@ -313,12 +273,12 @@ func TestRestartRepairMarksMatchesHeaderMetricBehind(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GetMetricByName: %v", err)
 		}
-		if err := handle.ReplaceRawMetricValues(m.ID, m.Version, live, RawScope{}, nil); err != nil {
+		if err := handle.ReplaceRawMetricValues(m.ID, m.Version, RawScope{}, nil); err != nil {
 			t.Fatalf("ReplaceRawMetricValues: %v", err)
 		}
 	}
 	recompute(s)
-	if c := coverageOf(t, s, count.ID, live); c.Behind {
+	if c := coverageOf(t, s, count.ID); c.Behind {
 		t.Fatalf("before the stuck row = %+v, want fresh", c)
 	}
 	// A row a dead process left queued with no job of its own: CreateMatchRow
@@ -329,7 +289,7 @@ func TestRestartRepairMarksMatchesHeaderMetricBehind(t *testing.T) {
 		t.Fatalf("CreateMatchRow: %v", err)
 	}
 	recompute(s)
-	if c := coverageOf(t, s, count.ID, live); c.Behind {
+	if c := coverageOf(t, s, count.ID); c.Behind {
 		t.Fatalf("before the restart = %+v, want fresh", c)
 	}
 	if err := s.Close(); err != nil {
@@ -340,7 +300,7 @@ func TestRestartRepairMarksMatchesHeaderMetricBehind(t *testing.T) {
 		t.Fatalf("reopen: %v", err)
 	}
 	defer func() { _ = s2.Close() }()
-	if c := coverageOf(t, s2, count.ID, live); !c.Behind {
+	if c := coverageOf(t, s2, count.ID); !c.Behind {
 		t.Fatalf("after the restart repair = %+v, want behind", c)
 	}
 }
@@ -355,25 +315,20 @@ func TestRestartRepairMarksMatchesHeaderMetricBehind(t *testing.T) {
 // and the map's unit.
 func TestMatchStatusRewriteMarksMatchUnitBehind(t *testing.T) {
 	s := mustOpenMemory(t)
-	cfg, err := s.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	live := cfg.RuleVersion
 	m1 := seedReadyMatch(t, s, "hdr-save-m")
 	m := createRaw(t, s, "match_score_ct",
 		"SELECT '' AS subject_key, '' AS dim, score_ct AS value FROM matches WHERE id = :match_id",
 		[]string{"matches"})
-	if err := s.ReplaceRawMetricValues(m.ID, m.Version, live, RawScope{MatchID: m1}, nil); err != nil {
+	if err := s.ReplaceRawMetricValues(m.ID, m.Version, RawScope{MatchID: m1}, nil); err != nil {
 		t.Fatalf("ReplaceRawMetricValues: %v", err)
 	}
-	if c := coverageOf(t, s, m.ID, live); c.Behind {
+	if c := coverageOf(t, s, m.ID); c.Behind {
 		t.Fatalf("before the status write = %+v, want fresh", c)
 	}
 	if err := s.SetMatchStatus(m1, models.StatusReady, ""); err != nil {
 		t.Fatalf("SetMatchStatus: %v", err)
 	}
-	if c := coverageOf(t, s, m.ID, live); !c.Behind {
+	if c := coverageOf(t, s, m.ID); !c.Behind {
 		t.Fatalf("after the status write = %+v, want behind", c)
 	}
 }
@@ -386,22 +341,17 @@ func TestMatchStatusRewriteMarksMatchUnitBehind(t *testing.T) {
 // — a match-bound metric reading an untouched table keeps its fresh rows.
 func TestEncounterRewriteMarksEncounterReadersBehind(t *testing.T) {
 	s := mustOpenMemory(t)
-	cfg, err := s.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	live := cfg.RuleVersion
 	m1 := seedReadyMatch(t, s, "enc-rewrite")
 	enc := createRaw(t, s, "encounter_engagements",
 		"SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM encounters WHERE match_id = :match_id",
 		[]string{"encounters"})
 	other := createRaw(t, s, "encounter_rewrite_unrelated", matchRawSQL, []string{"events"})
 	for _, m := range []models.MetricRow{enc, other} {
-		if err := s.ReplaceRawMetricValues(m.ID, m.Version, live, RawScope{MatchID: m1}, nil); err != nil {
+		if err := s.ReplaceRawMetricValues(m.ID, m.Version, RawScope{MatchID: m1}, nil); err != nil {
 			t.Fatalf("ReplaceRawMetricValues(%s): %v", m.Name, err)
 		}
 	}
-	if c := coverageOf(t, s, enc.ID, live); c.Behind {
+	if c := coverageOf(t, s, enc.ID); c.Behind {
 		t.Fatalf("encounter metric before the rewrite = %+v, want fresh", c)
 	}
 	if err := s.SaveEncounterWindows(m1, []models.EncounterWindow{{
@@ -410,10 +360,10 @@ func TestEncounterRewriteMarksEncounterReadersBehind(t *testing.T) {
 	}}); err != nil {
 		t.Fatalf("SaveEncounterWindows: %v", err)
 	}
-	if c := coverageOf(t, s, enc.ID, live); !c.Behind {
+	if c := coverageOf(t, s, enc.ID); !c.Behind {
 		t.Errorf("encounter metric after the rewrite = %+v, want behind", c)
 	}
-	if c := coverageOf(t, s, other.ID, live); c.Behind {
+	if c := coverageOf(t, s, other.ID); c.Behind {
 		t.Errorf("unrelated events metric after the rewrite = %+v, want fresh", c)
 	}
 }
@@ -430,11 +380,6 @@ func TestEncounterRewriteMarksEncounterReadersBehind(t *testing.T) {
 // a stale map number as fresh.
 func TestMatchRowCreateWholeBumpsMapShapedMetrics(t *testing.T) {
 	s := mustOpenMemory(t)
-	cfg, err := s.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	live := cfg.RuleVersion
 	// A ready match on the map, so the map metric has exactly one unit to
 	// judge freshness by before and after the create.
 	seed := seedReadyMatch(t, s, "map-create-pool")
@@ -446,10 +391,10 @@ func TestMatchRowCreateWholeBumpsMapShapedMetrics(t *testing.T) {
 		[]string{"matches"})
 	before := currentVersion(t, s, m.ID)
 	row := []RawMetricRow{{SubjectKey: "", Dim: "", Value: ptrFloat(1)}}
-	if err := s.ReplaceRawMetricValues(m.ID, before, live, RawScope{Map: "de_pin"}, row); err != nil {
+	if err := s.ReplaceRawMetricValues(m.ID, before, RawScope{Map: "de_pin"}, row); err != nil {
 		t.Fatalf("ReplaceRawMetricValues: %v", err)
 	}
-	if c := coverageOf(t, s, m.ID, live); c.Behind {
+	if c := coverageOf(t, s, m.ID); c.Behind {
 		t.Fatalf("map metric before the create = %+v, want fresh", c)
 	}
 	if _, err := s.CreateMatchRow("/d/map-create.dem", "map-create", 1); err != nil {
@@ -465,45 +410,41 @@ func TestMatchRowCreateWholeBumpsMapShapedMetrics(t *testing.T) {
 	if v, ok := values[0]; !ok || v >= after {
 		t.Errorf("map unit stamp = %d (present %v), want the pre-create version %d < %d", v, ok, before, after)
 	}
-	if c := coverageOf(t, s, m.ID, live); !c.Behind {
+	if c := coverageOf(t, s, m.ID); !c.Behind {
 		t.Errorf("map metric after the create = %+v, want behind", c)
 	}
 }
 
-// An analyze stamps matches.analyzed_rule_version (SetMatchRuleVersion, the
+// An analyze stamps matches.the match's derivation stamps (the derivation stamps, the
 // ONE writer of the column) — a write to the matches header, so every metric
 // whose touched set holds matches goes behind for the match. The mark is
 // table-granular: a match-bound metric reading another table keeps its fresh
-// rows. A metric reading score_ct does not move when the stamp lands, and the
+// rows. A metric reading score_ct does not move when the header write lands, and the
 // table-granular rule still sanctions the mark (matches is its table).
-func TestAnalysisStampMarksMatchesReadersBehind(t *testing.T) {
+func TestMatchHeaderWriteMarksMatchesReadersBehind(t *testing.T) {
 	s := mustOpenMemory(t)
-	cfg, err := s.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	live := cfg.RuleVersion
 	m1 := seedReadyMatch(t, s, "rule-stamp")
 	score := createRaw(t, s, "stamp_match_score",
 		"SELECT '' AS subject_key, '' AS dim, score_ct AS value FROM matches WHERE id = :match_id",
 		[]string{"matches"})
 	other := createRaw(t, s, "stamp_unrelated_events", matchRawSQL, []string{"events"})
 	for _, m := range []models.MetricRow{score, other} {
-		if err := s.ReplaceRawMetricValues(m.ID, m.Version, live, RawScope{MatchID: m1}, nil); err != nil {
+		if err := s.ReplaceRawMetricValues(m.ID, m.Version, RawScope{MatchID: m1}, nil); err != nil {
 			t.Fatalf("ReplaceRawMetricValues(%s): %v", m.Name, err)
 		}
 	}
-	if c := coverageOf(t, s, score.ID, live); c.Behind {
-		t.Fatalf("header metric before the stamp = %+v, want fresh", c)
+	if c := coverageOf(t, s, score.ID); c.Behind {
+		t.Fatalf("header metric before the header write = %+v, want fresh", c)
 	}
-	// The analyze's own stamp: same generation, still a header write.
-	if err := s.SetMatchRuleVersion(m1, live); err != nil {
-		t.Fatalf("SetMatchRuleVersion: %v", err)
+	// A match-header write (store.SetPositionMeta — the same
+	// markTableWriteBehind('matches') every header write makes).
+	if err := s.SetPositionMeta(m1, 64, 120, "zstd"); err != nil {
+		t.Fatalf("SetPositionMeta: %v", err)
 	}
-	if c := coverageOf(t, s, score.ID, live); !c.Behind {
-		t.Errorf("header metric after the analysis stamp = %+v, want behind", c)
+	if c := coverageOf(t, s, score.ID); !c.Behind {
+		t.Errorf("header metric after the header write = %+v, want behind", c)
 	}
-	if c := coverageOf(t, s, other.ID, live); c.Behind {
-		t.Errorf("events metric after the analysis stamp = %+v, want fresh", c)
+	if c := coverageOf(t, s, other.ID); c.Behind {
+		t.Errorf("events metric after the header write = %+v, want fresh", c)
 	}
 }

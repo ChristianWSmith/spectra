@@ -86,7 +86,8 @@
   }
 
   // Analysis rules (the Analysis rules sub-tab: classification + trade
-  // window configurable here; rule_version recorded on save).
+  // window configurable here; the save's `changed` flag says whether
+  // anything moved).
   // The buy thresholds are no longer two money fields: they are the FOUR
   // side-specific loadout definitions (T/CT × force/full) the backend
   // derives its dollar values from (getAnalysisConfig's `loadouts` +
@@ -94,7 +95,6 @@
   let cfg = $state({
     tradeWindowS: TRADE_WINDOW_S,
     tradeOppDistance: TRADE_OPP_DISTANCE,
-    ruleVersion: 0,
     loadouts: null, // {force:{t,ct}, full:{t,ct}} — Item = {id, qty}
     values: null, // derived: {force:{t,ct}, full:{t,ct}, teamForce, teamFull}
     pricesAvailable: false,
@@ -339,12 +339,11 @@
     cfgError = '';
     cfgMsg = '';
     if (!tradeValid) return; // Save is disabled and the rules panel names the blank field
-    const preVersion = cfg.ruleVersion; // for the defensive no-bump check
     try {
       // THE commit (owner brief 2026-12-07): every accepted loadout plus
-      // the two trade values go in ONE SetAnalysisConfig — one rule bump
-      // for the whole batch, then ONE RecomputeAll below. N accepts and a
-      // single accept behave identically.
+      // the two trade values go in ONE SetAnalysisConfig — one fingerprint
+      // move for the whole batch, then ONE RecomputeAll below. N accepts
+      // and a single accept behave identically.
       const saved = await setAnalysisConfig({
         tradeWindowS: tradeNum(cfg.tradeWindowS),
         tradeOppDistance: tradeNum(cfg.tradeOppDistance),
@@ -355,19 +354,19 @@
       // rules identical): every card goes back to Saved.
       stagedLoadouts = null;
       // The pristine snapshot follows the save: whatever the form says now
-      // IS the stored rules (bumped or byte-identical), so Save goes back
+      // IS the stored rules (stored or byte-identical), so Save goes back
       // to disabled until the next edit.
       snapCfg();
-      if (saved && Number(saved.ruleVersion) === Number(preVersion)) {
+      if (saved && saved.changed === false) {
         // Defensive (the pristine gate should already prevent this): the
-        // server judged the values identical and did NOT bump — say "No
-        // changes", never the recompute note that implies a new version.
+        // server judged the values identical and stored nothing — say "No
+        // changes", never the recompute note that implies a moved rule.
         cfgMsg = S.analysisrules.saveNoChanges;
       } else {
-        // Save = recompute: the bump sends the matches behind the new
-        // rules off in the background (RecomputeAll — no manual re-run
-        // step). RecomputeAll resolves AT SUBMISSION (services.js), so
-        // awaiting it never waits on the compute itself.
+        // Save = recompute: the moved fingerprints send the matches behind
+        // the new rules off in the background (RecomputeAll — no manual
+        // re-run step). RecomputeAll resolves AT SUBMISSION (services.js),
+        // so awaiting it never waits on the compute itself.
         cfgMsg = S.analysisrules.saveRecomputing;
         try {
           await recomputeAll();

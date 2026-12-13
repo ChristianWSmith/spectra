@@ -145,8 +145,7 @@ func seedTradeRule(t *testing.T) (*store.Store, int64) {
 func tradeRuleCfg(distance int) Config {
 	return Config{
 		TradeWindowS: 5, Buy: testBuy(20000, 10000),
-		TradeOppDistance: distance, RuleVersion: 1,
-	}
+		TradeOppDistance: distance}
 }
 
 // TestTradeKillShareDistinctAtMostOne pins the profile Trade-kill share
@@ -163,16 +162,11 @@ func tradeRuleCfg(distance int) Config {
 // through the production run first.
 func TestTradeKillShareDistinctAtMostOne(t *testing.T) {
 	st, id := seedTradeRule(t)
-	cfg, err := st.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	// The analysis must run at the store's LIVE generation: a match stamped
-	// below it reads its analysis as still pending, and every
-	// analysis-dependent match row (the metric() input below included) reads
-	// behind instead of fresh.
+	// The analysis must run under the LIVE published fingerprints: a match
+	// stamped under anything else reads its analysis as still pending, and
+	// every analysis-dependent match row (the metric() input below included)
+	// reads behind instead of fresh.
 	runCfg := tradeRuleCfg(1000)
-	runCfg.RuleVersion = cfg.RuleVersion
 	if err := Compute(st, id, runCfg); err != nil {
 		t.Fatalf("Compute: %v", err)
 	}
@@ -181,14 +175,14 @@ func TestTradeKillShareDistinctAtMostOne(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetMetricByName(match_kills): %v", err)
 	}
-	if err := metrics.RunRaw(ctx, st, km.ID, km.Version, cfg.RuleVersion, km.RunExpr, store.RawScope{MatchID: id}); err != nil {
+	if err := metrics.RunRaw(ctx, st, km.ID, km.Version, km.RunExpr, store.RawScope{MatchID: id}); err != nil {
 		t.Fatalf("store match_kills: %v", err)
 	}
 	share, err := st.GetMetricByName("career_trade_kill_share")
 	if err != nil {
 		t.Fatalf("GetMetricByName(career_trade_kill_share): %v", err)
 	}
-	if err := metrics.RunRaw(ctx, st, share.ID, share.Version, cfg.RuleVersion, share.RunExpr, store.RawScope{SteamID: "101"}); err != nil {
+	if err := metrics.RunRaw(ctx, st, share.ID, share.Version, share.RunExpr, store.RawScope{SteamID: "101"}); err != nil {
 		t.Fatalf("run career_trade_kill_share: %v", err)
 	}
 	vals, err := st.GetMetricValuesForPlayer("101", []int64{share.ID})

@@ -30,9 +30,9 @@ import (
 // output pin (integration derivation_outputs test) fails when a derivation's
 // rows move without its Version bumping.
 //
-// RuleVersion is deliberately NOT an input: it is the global rule stamp the
-// rows carry (PR3 removes it), and a bump of it must not invalidate a
-// derivation whose own inputs did not change.
+// A rule value is an input only through its declared name here: a change
+// that no derivation declares moves no fingerprint, so it can never
+// invalidate a derivation whose own inputs did not change.
 
 // Input names: the typed declared inputs. Each names one value a derivation
 // reads from Config (or the match / zone set it is computed against).
@@ -83,7 +83,7 @@ var Derivations = []Derivation{
 		Entry: []string{"KillCredit"}},
 	{Name: "Clutches", Version: 1, Tables: []string{"clutches"},
 		Upstream: []string{"KillCredit"}, Entry: []string{"Clutches"}},
-	{Name: "PlayerRounds", Version: 1, Tables: []string{"player_round_stats"},
+	{Name: "PlayerRounds", Version: 2, Tables: []string{"player_round_stats"},
 		Inputs: []string{InTradeWindow, InTickRate}, Thresholds: []string{"UTIL_DEFAULT_TICK_RATE"},
 		Upstream: []string{"KillCredit"}, Entry: []string{"PlayerRounds"}},
 	{Name: "KillTags", Version: 1, Tables: []string{"kill_tags"},
@@ -92,7 +92,7 @@ var Derivations = []Derivation{
 		Inputs: []string{InTradeWindow, InTradeDistance, InTickRate}, Thresholds: []string{"UTIL_DEFAULT_TICK_RATE"},
 		Upstream: []string{"KillTags"},
 		Entry:    []string{"tradeOppCounts"}},
-	{Name: "Classify", Version: 1, Tables: []string{"round_classifications", "round_side_classes"},
+	{Name: "Classify", Version: 2, Tables: []string{"round_classifications", "round_side_classes"},
 		Inputs: []string{InBuy}, Entry: []string{"Classify"}},
 	// FlashPairs is the in-memory flash → blind pairing (no table of its own):
 	// Utility consumes it, and FlashBlinds writes its rows.
@@ -115,7 +115,6 @@ var Derivations = []Derivation{
 	// per-match derivations: no stamp, and their own invariants are tested
 	// where they live.
 	{Name: "CareerRebuild", Version: 1, Tables: []string{"player_career"}, Rollup: true},
-	{Name: "RuleStamp", Version: 1, Tables: []string{"matches"}, Rollup: true},
 }
 
 // DerivationNamed returns the registry entry with the given name.

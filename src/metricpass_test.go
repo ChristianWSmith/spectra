@@ -63,7 +63,7 @@ func storedRows(t *testing.T, st *store.Store, metricID int64) int {
 
 // TestBehindPredicateCycle is the behind-predicate PAIR (design §4,
 // pinned like rule_stamp_test.go): a freshly saved metric is behind →
-// computes → fresh; a RULES bump (rule_version + 1, with zero writes of
+// computes → fresh; a RULES edit (moved fingerprints, with zero writes of
 // its own) makes every row fail the predicate → behind again → the next
 // sweep recomputes it → fresh. The same behind set drives
 // GetMetricComputeState's word for it.
@@ -92,7 +92,7 @@ func TestBehindPredicateCycle(t *testing.T) {
 
 	// Rules edit: a trade-window change (the rule's analysis table is
 	// player_stats, which this fact-only metric does not touch) plus the
-	// rule_version bump. The metric reads only events, so no rule value
+	// fingerprint move. The metric reads only events, so no rule value
 	// reaches it: its rows stay fresh, and SetConfig writes nothing physical
 	// (ruling 26: only the metrics an edit reaches are recalculated).
 	cfg, err := f.st.GetConfig()
@@ -100,13 +100,12 @@ func TestBehindPredicateCycle(t *testing.T) {
 		t.Fatalf("GetConfig: %v", err)
 	}
 	cfg.TradeWindowS = cfg.TradeWindowS + 1 // a real change (the service's no-op compare)
-	cfg.RuleVersion = cfg.RuleVersion + 1
 	bumped, _, err := setConfigFP(f.st, cfg, models.DefaultBuyLoadouts())
 	if err != nil {
 		t.Fatalf("SetConfig: %v", err)
 	}
-	if bumped.RuleVersion != cfg.RuleVersion {
-		t.Fatalf("rule_version = %d, want %d", bumped.RuleVersion, cfg.RuleVersion)
+	if bumped.TradeWindowS != cfg.TradeWindowS {
+		t.Fatalf("stored trade window = %v, want %v", bumped.TradeWindowS, cfg.TradeWindowS)
 	}
 	if behind, fresh := coverageOf(t, f.st, m.ID); behind || fresh == 0 {
 		t.Errorf("rules-edited coverage = (behind=%v, fresh=%d), want (false, >0) for a fact-only metric", behind, fresh)

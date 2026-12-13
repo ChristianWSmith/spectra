@@ -33,7 +33,7 @@ var tableNotes = map[string]string{
 	"jobs":                     "import job queue state (queued/running/done/failed + progress)",
 
 	// M3 analytics (derived rows).
-	"round_classifications": "per-round buy classification with rule_version + human explanation",
+	"round_classifications": "per-round buy classification with a human explanation",
 	"round_side_classes":    "per-round per-SIDE stored buy class + why (the eco rule's output — full|force|eco|save|pistol) — written by analytics.Compute at analyze time, read verbatim by GetEconomy",
 	"player_round_stats":    "per-player per-round stats: KAST components, traded/survived, damage, spend",
 	"kill_credit":           "the one kill/death/assist credit rule per live kill (seq = events.seq): counts_as_kill, team_kill, counts_as_death, is_leaver_self_kill, assist_kind ('' | plain | flash); no row for post-match kills; written by analyze",

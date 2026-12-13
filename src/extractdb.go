@@ -20,11 +20,12 @@ type extractBatch struct {
 }
 
 // applyExtraction writes the batch into st in one store transaction (store.ApplyExtraction) and
-// reports whether the run MOVED rule_version (rulesChanged — a changed equipment-price set, the
-// only rule bump an extraction makes; see store.ApplyExtraction). An equipment price change
-// bumps rule_version there, the same bump-on-diff the prices always made, now applied with the
-// rest of the run; the frontend reads the flag to kick one background recompute for the matches
-// that now read behind. The prospective fingerprints under the NEW price state are computed
+// reports whether the run MOVED the published analysis fingerprints
+// (rulesChanged — a changed equipment-price set, the
+// only fingerprint move an extraction makes; see store.ApplyExtraction). An equipment price change
+// publishes the new fingerprints there, the same publish-on-diff the prices always made, now
+// applied with the rest of the run; the frontend reads the flag to kick one background recompute
+// for the matches that now read behind. The prospective fingerprints under the NEW price state are computed
 // BEFORE the write and handed to ApplyExtraction, so the price rows and the fingerprint publish
 // commit in ONE transaction (a separate publish after the commit left a crash window in which
 // results computed under the old prices read as current). An empty batch is nothing to write. A

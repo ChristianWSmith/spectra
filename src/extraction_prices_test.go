@@ -17,17 +17,18 @@ import (
 // after promote), and GetAnalysisConfig reports pricesAvailable with live loadout
 // values, with NO import anywhere in the loop. It then pins the
 // price-change invalidation under the extraction path: the first price set
-// bumps rule_version, an identical re-delivery is a no-op (bump-on-diff),
-// a CHANGED set bumps again → the analyzed match goes behind → a recompute
-// brings it current. Skipped without a CS2 install (the same real-install
+// moves the published fingerprints, an identical re-delivery is a no-op
+// (publish-on-diff), a CHANGED set moves them again → the analyzed match
+// goes behind → a recompute brings it current. Skipped without a CS2 install (the same real-install
 // pattern as mappack's TestEquipmentPricesRealInstall).
 func TestExtractionDeliversPricesWithoutImport(t *testing.T) {
 	cs2 := mappack.FindCS2("")
 	if cs2 == "" {
 		t.Skip("no local CS2 install found")
 	}
-	// A file-backed store: the read session (storedRuleVersion, the behind
-	// facet) is a mode=ro connection and cannot read a :memory: database.
+	// A file-backed store: the read session (the behind facet, the
+	// fingerprint read-back) is a mode=ro connection and cannot read a
+	// :memory: database.
 	st, err := store.Open(filepath.Join(t.TempDir(), "extractionprices.db"))
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
@@ -50,6 +51,10 @@ func TestExtractionDeliversPricesWithoutImport(t *testing.T) {
 	if before.PricesAvailable || before.Values != nil {
 		t.Fatalf("pricesAvailable=%v values=%+v before extraction, want unavailable", before.PricesAvailable, before.Values)
 	}
+	beforeFps, err := fingerprintRows(st)
+	if err != nil {
+		t.Fatalf("fingerprintRows (before): %v", err)
+	}
 
 	// Extract → the table fills. This is the whole fix in one line: no
 	// import, no backfill, no price file.
@@ -67,8 +72,12 @@ func TestExtractionDeliversPricesWithoutImport(t *testing.T) {
 	if !after.PricesAvailable || after.Values == nil {
 		t.Fatalf("pricesAvailable=%v values=%+v after extraction, want live values (no import needed)", after.PricesAvailable, after.Values)
 	}
-	if after.RuleVersion == before.RuleVersion {
-		t.Fatalf("rule_version = %d after the first price set, want a bump (the rule-input change)", after.RuleVersion)
+	afterFps, err := fingerprintRows(st)
+	if err != nil {
+		t.Fatalf("fingerprintRows (after): %v", err)
+	}
+	if afterFps == beforeFps {
+		t.Fatal("the published fingerprints did not move with the first price set (the rule-input change)")
 	}
 	catalog, err := as.GetEquipmentCatalog()
 	if err != nil || len(catalog) == 0 {
@@ -118,7 +127,7 @@ func TestExtractionDeliversPricesWithoutImport(t *testing.T) {
 	if err := as.RecomputeAnalysis(id); err != nil {
 		t.Fatalf("RecomputeAnalysis: %v", err)
 	}
-	waitStamp(t, st, id, after.RuleVersion)
+	waitStamp(t, st, id)
 
 	// Identical re-delivery (a re-run over an unchanged install): no bump —
 	// the invalidation is bump-on-DIFF, not bump-on-extraction.
@@ -133,8 +142,15 @@ func TestExtractionDeliversPricesWithoutImport(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetAnalysisConfig (identical): %v", err)
 	}
-	if current.RuleVersion != after.RuleVersion {
-		t.Fatalf("identical price set bumped rule_version to %d (want %d)", current.RuleVersion, after.RuleVersion)
+	if !current.PricesAvailable || current.Values == nil {
+		t.Fatalf("pricesAvailable=%v values=%+v after an identical delivery, want the live values", current.PricesAvailable, current.Values)
+	}
+	currentFps, err := fingerprintRows(st)
+	if err != nil {
+		t.Fatalf("fingerprintRows (identical): %v", err)
+	}
+	if currentFps != afterFps {
+		t.Fatalf("an identical price set moved the published fingerprints:\n%s\nwant unchanged:\n%s", currentFps, afterFps)
 	}
 
 	// A CHANGED price set (the game shipped a new AK price) → bump → the
@@ -151,8 +167,15 @@ func TestExtractionDeliversPricesWithoutImport(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetAnalysisConfig (changed): %v", err)
 	}
-	if bumped.RuleVersion != after.RuleVersion+1 {
-		t.Fatalf("rule_version after a changed price set = %d, want %d (exactly one bump)", bumped.RuleVersion, after.RuleVersion+1)
+	if !bumped.PricesAvailable || bumped.Values == nil {
+		t.Fatalf("pricesAvailable=%v values=%+v after a changed delivery, want the live values", bumped.PricesAvailable, bumped.Values)
+	}
+	bumpedFps, err := fingerprintRows(st)
+	if err != nil {
+		t.Fatalf("fingerprintRows (changed): %v", err)
+	}
+	if bumpedFps == afterFps {
+		t.Fatal("a changed price set did not move the published fingerprints")
 	}
 	behind, err := st.ListMatches("", "", false, store.MatchListFilter{Behind: true})
 	if err != nil {
@@ -171,5 +194,5 @@ func TestExtractionDeliversPricesWithoutImport(t *testing.T) {
 	if err := as.RecomputeAnalysis(id); err != nil {
 		t.Fatalf("RecomputeAnalysis (after price change): %v", err)
 	}
-	waitStamp(t, st, id, bumped.RuleVersion)
+	waitStamp(t, st, id)
 }

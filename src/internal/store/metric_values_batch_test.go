@@ -11,14 +11,10 @@ import (
 // on that id alone while the rest of the batch still comes back.
 func TestGetMetricValuesForMatchBatchIsolatesPerId(t *testing.T) {
 	s, _ := openFileStore(t)
-	cfg, err := s.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
 	match := seedReadyMatch(t, s, "batch-a")
 	ok := seedOrderMetric(t, s, "batch_ok", "builtin")
 	bad := seedOrderMetric(t, s, "batch_bad", "builtin")
-	if err := s.InsertMetricValues(ok.ID, ok.Version, cfg.RuleVersion, []MetricValueRow{
+	if err := s.InsertMetricValues(ok.ID, ok.Version, []MetricValueRow{
 		{MatchID: match, SubjectKey: "76561198000000002", Value: 3},
 	}); err != nil {
 		t.Fatalf("InsertMetricValues: %v", err)

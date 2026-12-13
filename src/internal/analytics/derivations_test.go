@@ -58,8 +58,10 @@ func TestDerivationRegistryAgreesWithTableClasses(t *testing.T) {
 	}
 }
 
-// configInputs maps each Config field to the declared input it is. RuleVersion
-// is deliberately not an input (see derivations.go).
+// configInputs maps each Config field to the declared input it is — every
+// field, so a rule value that no derivation declares fails
+// TestConfigFieldsAreMapped until it is mapped (see derivations.go: a
+// value is an input only through its declared name).
 var configInputs = map[string]string{
 	"TradeWindowS":     InTradeWindow,
 	"TradeOppDistance": InTradeDistance,
@@ -74,7 +76,7 @@ func TestConfigFieldsAreMapped(t *testing.T) {
 	ty := reflect.TypeOf(Config{})
 	for i := 0; i < ty.NumField(); i++ {
 		name := ty.Field(i).Name
-		if _, ok := configInputs[name]; !ok && name != "RuleVersion" {
+		if _, ok := configInputs[name]; !ok {
 			t.Errorf("Config.%s has no declared input — map it in configInputs (derivations_test.go) and declare it on the derivations that read it", name)
 		}
 	}
@@ -318,7 +320,6 @@ func fingerprintTestConfig() Config {
 		TradeWindowS:     5,
 		TradeOppDistance: 1000,
 		TickRate:         64,
-		RuleVersion:      7,
 		Buy: models.BuyRules{Ready: true, Thresholds: models.BuyThresholds{
 			ForceT: 4000, ForceCT: 4200, FullT: 20000, FullCT: 21000, PlayerFullT: 4000, PlayerFullCT: 4200,
 		}},
@@ -401,8 +402,6 @@ func TestFingerprintSensitivity(t *testing.T) {
 		{"buy thresholds (declared by Classify only)",
 			func(c *Config) { c.Buy.Thresholds.FullT = 19000 }, "", []string{"Classify"}},
 		{"zone set (declared by ZoneLinks only)", func(c *Config) {}, "zh2", []string{"ZoneLinks"}},
-		{"RuleVersion is not an input (the global stamp)",
-			func(c *Config) { c.RuleVersion = 99 }, "", nil},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

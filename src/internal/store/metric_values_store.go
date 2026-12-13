@@ -22,9 +22,10 @@ import (
 //
 //	Behind      the metric needs a recompute (see MetricCoverage — the
 //	            ONE spelling the sweep AND the read-state surface share)
-//	HasFresh    true when some row carries BOTH live stamps (metric_version >= the
-//	            metric's live version AND rule_version >= the live
-//	            analysis rule version) — the canonical read's supply
+//	HasFresh    true when some row carries both live stamps (metric_version
+//	            >= the metric's live version, and for a match-bound row
+//	            derivation stamps current against the published
+//	            fingerprints) — the canonical read's supply
 //	            (stale rows are never counted here, so a metric can
 //	            report Behind with HasFresh false while outdated rows
 //	            physically exist: present-but-invisible, design §4's
@@ -52,39 +53,22 @@ type MetricCoverage struct {
 
 // metricValueFreshCond is THE row-level freshness test (the behind
 // predicate's row clause, negated): a row is fresh iff it was computed
-// under the metric's CURRENT version and the CURRENT analysis rule
-// version. Stamps are INTERNAL-ONLY (never rendered); both columns
-// default 0, so any unstamped row fails and reads as behind — the
-// analyzed_rule_version 0/never-behind precedent. Kept as one const so
+// under the metric's CURRENT version and, for a match-bound row, from
+// analysis stamps that are current against the published fingerprints.
+// Stamps are INTERNAL-ONLY (never rendered); metric_version defaults to 0,
+// so an unstamped row fails and reads as behind. Kept as one const so
 // the sweep's selection, the canonical read and any coverage query can
 // never spell the comparison differently (design §4: one spelling).
 //
-// The rule stamp counts only for an analysis-dependent metric (its touched
-// set holds an analysis table, see analysisTables): a fact-only metric
-// stays fresh across an analysis code bump, because nothing it reads was
-// computed under the rules.
-//
-// ANALYSIS AXIS (the second conjunct): for the same analysis-dependent
-// metric, a MATCH-BOUND row (v.match_id > 0 — a match or round unit) is
-// fresh only when the match it was computed from carries
-// analyzed_rule_version >= the row's own rule stamp. Without it a rules
-// save's restamp (SetConfig moves metric_values.rule_version to the new
-// generation) and the read gate's recompute would both serve a number
-// computed from the OLD rule's analysis rows as fresh at the NEW rule —
-// the value is only provenance-clean when the analysis that fed it is at
-// least as new as the value itself. Rows with v.match_id = 0 (career,
-// map, library) carry no single match, so the clause passes for them and
-// they are judged by their run records alone (see UnitFresh).
-//
-// The row's OWN rule stamp is compared instead of a second bound of the
-// live rule: every analysis row that reaches here has already passed
-// `v.rule_version >= ?` (live), and a match's analyzed_rule_version never
-// exceeds the live rule, so `analyzed >= v.rule_version` ⟺
-// `analyzed >= live`. freshValueSQL substitutes the ONE `?` of this const
-// (strings.Replace, first only), so a second bind here would silently
-// read as a literal placeholder — the axis therefore takes no bind, and
-// the fact-only exemption rides `NOT analysisTouchedExpr` as in the rule
-// axis above.
+// The derivation stamps count only where the row's match has them: a
+// MATCH-BOUND row (v.match_id > 0 — a match or round unit) is fresh only
+// when every derivation its touched set reads is current for that match
+// (rowStampsCurrentSQL). Rows with v.match_id = 0 (career, map, library)
+// carry no single match, so the clause passes for them and they are
+// judged by their run records and the pool probe instead (see UnitFresh).
+// A fact-only metric touches no derivation, so its rows never take the
+// stamp clause: it stays fresh across an analysis change, because nothing
+// it reads was computed under the rules.
 var metricValueFreshCond = `v.metric_version >= m.version AND (v.match_id = 0 OR ` + rowStampsCurrentSQL + `)`
 
 // MetricCoverage reports every metric's coverage, in the canonical
@@ -375,7 +359,7 @@ func (s *Store) MetricFreshForMatch(matchID int64) (map[int64]int, error) {
 // The ANALYSIS AXIS rides here too (metricValueFreshCond's second conjunct,
 // in the run-record spelling): a match-bound unit (scope.MatchID > 0) of an
 // analysis-dependent metric is fresh only when that match's
-// analyzed_rule_version has reached the probe's rule version. The probe's
+// the match's derivation stamps has reached the probe's rule version. The probe's
 // rule is the adjusted one (0 for a fact-only metric, where the clause is
 // vacuous), so both axes of the freshness test are decided by the one
 // adjusted value — a unit with no match correlates to no row and passes.
@@ -398,12 +382,12 @@ func (s *Store) UnitFresh(metricID int64, version int, touched []string, scope R
 }
 
 // AnalysisPending reports whether the read gate must NOT compute this unit
-// right now: some match the unit POOLS over is still carrying analysis rows
-// from an older rule version than liveRuleVersion (0/never included), and
+// right now: some match the unit POOLS over still carries analysis rows
+// stamped under fingerprints that have since moved, and
 // the metric reads an analysis table. Computing such a unit would store
-// numbers derived from the OLD rule's analysis and stamp them fresh at the
-// live rule — the exact wrong-data case the analysis axis of the freshness
-// test (metricValueFreshCond / UnitFresh) exists to expose. The gate leaves
+// numbers derived from the OLD rules' analysis and stamp them fresh at the
+// live ones — the exact wrong-data case the derivation-stamp axis of the
+// freshness test (metricValueFreshCond / UnitFresh) exists to expose. The gate leaves
 // the unit behind instead, so the cell keeps the honest pending state until
 // the analysis lands (the auto-recompute, the startup reconciler or
 // RecomputeAll).
@@ -411,7 +395,7 @@ func (s *Store) UnitFresh(metricID int64, version int, touched []string, scope R
 // Which matches a unit waits on is its POOL — the ready matches its
 // statement pools over — cut by THE behind-set definition
 // (MatchListFilter.Behind, queries.go: status 'ready' AND
-// analyzed_rule_version below the live rule), so the gate refuses exactly
+// a stamp that is not current), so the gate refuses exactly
 // the units the recovery batch dispatches, no more and no less:
 //
 //   - a match-bound unit (scope.MatchID > 0) waits on its own match;
@@ -430,8 +414,8 @@ func (s *Store) UnitFresh(metricID int64, version int, touched []string, scope R
 // staleness, two answers. Pooling makes the two refuse (and compute)
 // together.
 //
-// The refusal never over-reaches: a fact-only metric (liveRuleVersion <= 0,
-// or a touched set holding no analysis table) is exempt exactly as before,
+// The refusal never over-reaches: a fact-only metric (a touched set
+// holding no analysis table) is exempt exactly as before,
 // and a pool with no behind match probes false and computes. Each pool
 // probe is ONE EXISTS over the pool's own indexes (idx_players_steam,
 // idx_matches_map) — never a pool fetched and iterated in Go. A refused
@@ -697,8 +681,8 @@ func unitPool(q rowQuerier, scope RawScope) ([]int64, bool, error) {
 // rows (the caller clears them when the metric as a whole fails). It takes
 // no stamp, so it stores unconditionally — the read gate's path is
 // ReplaceRawMetricValuesIfUnmoved.
-func (s *Store) ReplaceRawMetricValues(metricID int64, metricVersion, ruleVersion int, scope RawScope, rows []RawMetricRow) error {
-	return s.replaceRawMetricValues(metricID, metricVersion, ruleVersion, scope, rows, nil)
+func (s *Store) ReplaceRawMetricValues(metricID int64, metricVersion int, scope RawScope, rows []RawMetricRow) error {
+	return s.replaceRawMetricValues(metricID, metricVersion, scope, rows, nil)
 }
 
 // ReplaceRawMetricValuesIfUnmoved stores one raw run's result exactly like
@@ -710,13 +694,13 @@ func (s *Store) ReplaceRawMetricValues(metricID int64, metricVersion, ruleVersio
 // moved stamp stores nothing and returns nil: nothing is written, the unit
 // stays behind, and its next read recomputes it against the write (no retry,
 // no error).
-func (s *Store) ReplaceRawMetricValuesIfUnmoved(metricID int64, metricVersion, ruleVersion int, scope RawScope, rows []RawMetricRow, stamp UnitStamp) error {
-	return s.replaceRawMetricValues(metricID, metricVersion, ruleVersion, scope, rows, &stamp)
+func (s *Store) ReplaceRawMetricValuesIfUnmoved(metricID int64, metricVersion int, scope RawScope, rows []RawMetricRow, stamp UnitStamp) error {
+	return s.replaceRawMetricValues(metricID, metricVersion, scope, rows, &stamp)
 }
 
 // replaceRawMetricValues is the one body both entries share; a nil stamp
 // skips the moved check.
-func (s *Store) replaceRawMetricValues(metricID int64, metricVersion, ruleVersion int, scope RawScope, rows []RawMetricRow, stamp *UnitStamp) error {
+func (s *Store) replaceRawMetricValues(metricID int64, metricVersion int, scope RawScope, rows []RawMetricRow, stamp *UnitStamp) error {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return fmt.Errorf("couldn't save the metric values: %w", err)
@@ -756,15 +740,15 @@ func (s *Store) replaceRawMetricValues(metricID int64, metricVersion, ruleVersio
 		return fmt.Errorf("couldn't save the metric values: %w", err)
 	}
 	if _, err := tx.Exec(
-		`INSERT INTO metric_runs (metric_id, match_id, scope_steam_id, scope_round, scope_window, scope_map, scope_side, scope_baseline, metric_version, rule_version, computed_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		append(append([]any{metricID, scope.MatchID}, unit...), metricVersion, ruleVersion, time.Now())...,
+		`INSERT INTO metric_runs (metric_id, match_id, scope_steam_id, scope_round, scope_window, scope_map, scope_side, scope_baseline, metric_version, computed_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		append(append([]any{metricID, scope.MatchID}, unit...), metricVersion, time.Now())...,
 	); err != nil {
 		return fmt.Errorf("couldn't save the metric values: %w", err)
 	}
 	stmt, err := tx.Prepare(
-		`INSERT INTO metric_values (metric_id, match_id, subject_key, dim, value, value_key, metric_version, rule_version, computed_at, scope_steam_id, scope_round, scope_window, scope_map, scope_side, scope_baseline, row_json)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		`INSERT INTO metric_values (metric_id, match_id, subject_key, dim, value, value_key, metric_version, computed_at, scope_steam_id, scope_round, scope_window, scope_map, scope_side, scope_baseline, row_json)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 	)
 	if err != nil {
 		return fmt.Errorf("couldn't save the metric values: %w", err)
@@ -777,7 +761,7 @@ func (s *Store) replaceRawMetricValues(metricID int64, metricVersion, ruleVersio
 			value = *r.Value
 		}
 		args := []any{metricID, scope.MatchID, scrub(r.SubjectKey), scrub(r.Dim), value, scrub(r.ValueKey),
-			metricVersion, ruleVersion, now}
+			metricVersion, now}
 		args = append(args, unit...)
 		if _, err := stmt.Exec(append(args, scrub(r.RowJSON))...); err != nil {
 			return fmt.Errorf("couldn't save the metric values: %w", err)

@@ -23,10 +23,6 @@ func libraryUnitAnswer(c MetricCoverage, listed []string, unit string) bool {
 // and enabled flags are the library's.
 func TestUnitCoverageMatchesLibrary(t *testing.T) {
 	s, _ := openFileStore(t)
-	cfg, err := s.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
 	m1 := seedReadyMatch(t, s, "uc-a")
 	m2 := seedReadyMatch(t, s, "uc-b")
 	unready, err := s.CreateMatchRow("/d/uc-q.dem", "uc-q", 1)
@@ -83,10 +79,10 @@ func TestUnitCoverageMatchesLibrary(t *testing.T) {
 
 	// Fresh units: match one for the match metric, a player for the steam
 	// metric, and the library unit for the library metric.
-	stampRun(t, s, matchM.ID, m1, matchM.Version, cfg.RuleVersion)
-	stampRun(t, s, libM.ID, 0, libM.Version, cfg.RuleVersion)
-	if _, err := s.db.Exec(`INSERT INTO metric_runs (metric_id, match_id, scope_steam_id, scope_round, metric_version, rule_version)
-		VALUES (?, 0, '76561198000000001', 0, ?, ?)`, steamOnly.ID, steamOnly.Version, cfg.RuleVersion); err != nil {
+	stampRun(t, s, matchM.ID, m1, matchM.Version)
+	stampRun(t, s, libM.ID, 0, libM.Version)
+	if _, err := s.db.Exec(`INSERT INTO metric_runs (metric_id, match_id, scope_steam_id, scope_round, metric_version)
+		VALUES (?, 0, '76561198000000001', 0, ?)`, steamOnly.ID, steamOnly.Version); err != nil {
 		t.Fatalf("stamp steam run: %v", err)
 	}
 

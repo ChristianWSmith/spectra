@@ -43,35 +43,35 @@ type ExtractionWrite struct {
 }
 
 // ApplyExtraction writes the run's payload in ONE transaction and reports
-// whether the run MOVED rule_version (rulesChanged — the flag the frontend's
-// extractAll wrapper reads to kick exactly one background recompute: a moved
-// rule version leaves analyzed matches reading behind until they re-run).
+// whether the run MOVED the published analysis fingerprints (rulesChanged —
+// the flag the frontend's extractAll wrapper reads to kick exactly one
+// background recompute: a moved fingerprint row leaves analyzed matches
+// reading behind until they re-run).
 //
 // The two rule-input families are deliberately split (the audit's
 // over-invalidation fix): a changed price set is a rule-input change — the
-// four team thresholds derive from the prices — so it bumps rule_version
-// through bumpRuleTx (the same bump SetEquipmentPrices makes), and it is the
-// ONLY thing that sets rulesChanged. A changed weapon-stat set marks only
-// the weapons-touching metrics behind (bumpRuleAffectedMetrics, the same
-// marking the legacy weapons import makes): nothing in the analysis pass
-// reads weapons, so the library's matches do NOT go behind and rule_version
-// stays put — the marked metrics recompute on their next read. A weapon set
-// that equals the stored one is not a change. The prospective analysis
-// fingerprints the caller computed from the NEW prices (ExtractionWrite.
-// Fingerprints) publish in this SAME transaction — beside the price rows,
-// never in a second one a crash could separate them from — and a price-moving
-// write that carries none is refused before anything is written. The pending
-// marker (MarkExtractionPending) is cleared in the same transaction, so a
-// complete apply never leaves a stale marker behind. Any error rolls the
-// whole payload back and reports rulesChanged false.
+// four team thresholds derive from the prices — so it marks the round-class
+// tables affected (markRuleInputsChangedTx, the same marking SetEquipmentPrices
+// makes), and it is the ONLY thing that sets rulesChanged. A changed
+// weapon-stat set marks only the weapons-touching metrics behind
+// (bumpRuleAffectedMetrics, the same marking the legacy weapons import
+// makes): nothing in the analysis pass reads weapons, so the library's
+// matches do NOT go behind and rulesChanged stays false — the marked
+// metrics recompute on their next read. A weapon set that equals the stored
+// one is not a change. The prospective analysis fingerprints the caller
+// computed from the NEW prices (ExtractionWrite.Fingerprints) publish in
+// this SAME transaction — beside the price rows, never in a second one a
+// crash could separate them from — and a price-moving write that carries
+// none is refused before anything is written. The pending marker
+// (MarkExtractionPending) is cleared in the same transaction, so a complete
+// apply never leaves a stale marker behind. Any error rolls the whole
+// payload back and reports rulesChanged false.
 func (s *Store) ApplyExtraction(w ExtractionWrite) (rulesChanged bool, err error) {
 	if len(w.Packs) == 0 && !w.WeaponsSet && !w.PricesSet {
 		return false, nil
 	}
 	// Every read happens before the transaction opens: the write path is one
-	// connection. The rule version is deliberately NOT read here — bumpRuleTx
-	// increments it inside the transaction, so a rules save landing in this
-	// gap cannot be overwritten by a version this call snapshotted earlier.
+	// connection.
 	pricesChanged := false
 	if w.PricesSet && len(w.Prices) > 0 {
 		old, err := s.EquipmentPrices()
@@ -108,8 +108,8 @@ func (s *Store) ApplyExtraction(w ExtractionWrite) (rulesChanged bool, err error
 		if err := writePricesTx(tx, w.Prices); err != nil {
 			return false, err
 		}
-		// The rule bump: prices move the round classes (see the function doc).
-		if err := bumpRuleTx(tx, priceRuleTables); err != nil {
+		// The rule-input marking: prices move the round classes (see the function doc).
+		if err := markRuleInputsChangedTx(tx, priceRuleTables); err != nil {
 			return false, err
 		}
 	}
@@ -122,7 +122,7 @@ func (s *Store) ApplyExtraction(w ExtractionWrite) (rulesChanged bool, err error
 		}
 	}
 	if weaponsChanged {
-		// Weapon-only marking: metrics behind, rule_version untouched.
+		// Weapon-only marking: metrics behind, nothing published.
 		if err := bumpRuleAffectedMetrics(tx, weaponRuleTables); err != nil {
 			return false, err
 		}
@@ -150,7 +150,7 @@ func (s *Store) ApplyExtraction(w ExtractionWrite) (rulesChanged bool, err error
 
 // weaponRuleTables are the derived tables a changed weapon-stat set makes stale: the
 // counter-strafing metrics read the weapons table (max_run_speed). Marked behind
-// WITHOUT a rule_version bump (see ApplyExtraction) — nothing in the analysis
+// WITHOUT a fingerprint publish (see ApplyExtraction) — nothing in the analysis
 // pass reads weapons.
 var weaponRuleTables = []string{"weapons"}
 

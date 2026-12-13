@@ -154,9 +154,8 @@ func TestMetricRefBehindOrMissingReadsNull(t *testing.T) {
 			"(SELECT v.value FROM metric('ref_source_e') v WHERE v.subject_key = p.steam_id) AS value " +
 			"FROM players p WHERE p.match_id = :match_id AND p.is_bot = 0",
 	})
-	rule := ruleVersionOf(t, f.st)
 	match := readyMatchIDs(t, f.st)[0]
-	if err := metrics.RunRaw(t.Context(), f.st, x.ID, x.Version, rule, x.RunExpr, store.RawScope{MatchID: match}); err != nil {
+	if err := metrics.RunRaw(t.Context(), f.st, x.ID, x.Version, x.RunExpr, store.RawScope{MatchID: match}); err != nil {
 		t.Fatalf("RunRaw source: %v", err)
 	}
 
@@ -179,7 +178,7 @@ func TestMetricRefBehindOrMissingReadsNull(t *testing.T) {
 		t.Fatalf("make missing: %v", err)
 	}
 
-	if err := metrics.RunRaw(t.Context(), f.st, y.ID, y.Version, rule, y.RunExpr, store.RawScope{MatchID: match}); err != nil {
+	if err := metrics.RunRaw(t.Context(), f.st, y.ID, y.Version, y.RunExpr, store.RawScope{MatchID: match}); err != nil {
 		t.Fatalf("RunRaw reader: %v", err)
 	}
 	seen := map[string]*float64{}

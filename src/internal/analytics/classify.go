@@ -194,7 +194,6 @@ func Classify(eco []RoundEconomyView, rounds []RoundInfo, freeze map[int]map[str
 			Round:       r.Number,
 			Label:       label,
 			Confidence:  1.0,
-			RuleVersion: cfg.RuleVersion,
 			Explanation: explanation,
 		})
 		sides = append(sides,

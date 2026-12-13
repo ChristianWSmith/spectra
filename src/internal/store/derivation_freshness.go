@@ -32,7 +32,6 @@ var stampExcludedDerivations = []string{
 	"ZoneLinks",
 	// Rollups have no per-match stamp (analytics.Derivation.Rollup).
 	"CareerRebuild",
-	"RuleStamp",
 }
 
 // stampFreshnessDerivation reports whether a derivation takes part in the

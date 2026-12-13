@@ -103,8 +103,7 @@ func TestTradeKillsOpportunityRuleOnDemo(t *testing.T) {
 	// Default config: the stored value is the opportunity rule's count.
 	cfg := analytics.ConfigFrom(models.AnalysisConfig{
 		TradeWindowS:     models.DefaultTradeWindowS,
-		TradeOppDistance: models.DefaultTradeOppDistance, RuleVersion: 1,
-	}, defaultBuy(), 0)
+		TradeOppDistance: models.DefaultTradeOppDistance}, defaultBuy(), 0)
 	if err := analytics.Compute(st, id, cfg); err != nil {
 		t.Fatalf("analytics.Compute(default): %v", err)
 	}

@@ -52,10 +52,10 @@ type lazyRunLog struct {
 func recordRuns(g *ReadGate) *lazyRunLog {
 	log := &lazyRunLog{}
 	inner := g.run
-	g.run = func(ctx context.Context, st *store.Store, id int64, v, r int, expr string, sc store.RawScope) error {
+	g.run = func(ctx context.Context, st *store.Store, id int64, v int, expr string, sc store.RawScope) error {
 		log.ids = append(log.ids, id)
 		log.scopes = append(log.scopes, sc)
-		return inner(ctx, st, id, v, r, expr, sc)
+		return inner(ctx, st, id, v, expr, sc)
 	}
 	return log
 }

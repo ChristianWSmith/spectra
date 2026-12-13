@@ -23,6 +23,7 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/metrics"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
+	"github.com/ChristianWSmith/spectra/internal/store/storetest"
 )
 
 // The fixture's three players: two humans and one synthetic bot key (the
@@ -56,7 +57,7 @@ func aggLink(seq int, role string) models.EventZone {
 
 // saveAggregateMatch stores one ready, analyzed match on mapName with the
 // given events and linkages, and returns its id. The production stamp order
-// (analyze → SetMatchRuleVersion → SetMatchStatus) is preserved: a match
+// (analyze → stamp the derivations → SetMatchStatus) is preserved: a match
 // that is "ready but never analyzed" is a state the import path cannot
 // produce, and the read gate refuses such a unit.
 func saveAggregateMatch(t *testing.T, st *store.Store, path, sha string, seed int64, mapName string,
@@ -79,13 +80,7 @@ func saveAggregateMatch(t *testing.T, st *store.Store, path, sha string, seed in
 	if err := st.SaveExtracted(id, m); err != nil {
 		t.Fatalf("SaveExtracted(%s): %v", path, err)
 	}
-	cfg, err := st.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	if err := st.SetMatchRuleVersion(id, cfg.RuleVersion); err != nil {
-		t.Fatalf("SetMatchRuleVersion(%s): %v", path, err)
-	}
+	storetest.StampAnalyzed(t, st, id)
 	if err := st.SetMatchStatus(id, "ready", ""); err != nil {
 		t.Fatalf("SetMatchStatus(%s): %v", path, err)
 	}

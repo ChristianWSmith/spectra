@@ -61,7 +61,7 @@ type MetricRow struct {
 // argmax winner's player key on an identity row, ” on every numeric
 // row — the surface renders it as a name (unresolved ⇒ dash, never the
 // raw key). Deliberately carries NO stamp: metric_version /
-// rule_version / computed_at are INTERNAL-ONLY and never leave the
+// computed_at are INTERNAL-ONLY and never leave the
 // store, so no view, tooltip or export can render one.
 type MetricValue struct {
 	MetricID   int64    `json:"metricId"`
@@ -100,7 +100,7 @@ type PlayerMetricValueResult struct {
 // plus Patch and ExtractedAt — the sparkline's x axis and its tooltip's
 // "when" (CS2 patch order, import time as the within-patch tiebreaker;
 // see store.GetTrend's doc). Like MetricValue it carries NO stamps:
-// metric_version / rule_version / computed_at stay internal, while
+// metric_version / computed_at stay internal, while
 // patch/imported-at are MATCH facts (already public on every match DTO),
 // never metric-version state.
 type MetricSeriesPoint struct {

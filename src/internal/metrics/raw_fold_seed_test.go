@@ -33,7 +33,7 @@ func TestRawFoldSeeds(t *testing.T) {
 			if err != nil {
 				t.Fatalf("GetMetricByName: %v", err)
 			}
-			if err := runRawMetric(t.Context(), st, m, 0); err != nil {
+			if err := runRawMetric(t.Context(), st, m); err != nil {
 				t.Fatalf("runRawMetric: %v", err)
 			}
 			cnt, err := st.RunReadOnly(

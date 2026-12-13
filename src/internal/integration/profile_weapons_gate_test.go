@@ -170,8 +170,7 @@ func TestGoldenProfileWeaponsGate(t *testing.T) {
 	}
 	cfg := analytics.ConfigFrom(models.AnalysisConfig{
 		TradeWindowS:     5.0,
-		TradeOppDistance: store.DefaultConfig.TradeOppDistance, RuleVersion: 1,
-	}, defaultBuy(), 0)
+		TradeOppDistance: store.DefaultConfig.TradeOppDistance}, defaultBuy(), 0)
 	if err := analytics.Compute(st, id, cfg); err != nil {
 		t.Fatalf("analytics.Compute: %v", err)
 	}

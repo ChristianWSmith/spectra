@@ -10,28 +10,26 @@ import (
 
 // The POOL SEMANTICS of the analysis axis (store.AnalysisPending): a
 // career, map or library unit of an analysis-touching metric must not
-// compute while ANY ready match it pools over is stamped below the live
-// analysis rule — the same ready ∧ older-stamp behind set the recompute
-// batch dispatches (MatchListFilter.Behind). Computing would store a
-// pooled number derived from the old rule's analysis rows and stamp it
-// fresh at the live rule.
+// compute while ANY ready match it pools over carries a stamp that is not
+// current against the published fingerprints — the same ready ∧
+// not-current behind set the recompute batch dispatches
+// (MatchListFilter.Behind). Computing would store a pooled number derived
+// from the old rules' analysis rows and stamp it fresh.
 //
-// The pool lever in these pins is the stamp itself (SetMatchRuleVersion):
-// the predicate under test reads stamps, so stamps are what a fixture
-// sets. bumpRules moves the live rule one generation with a real value
-// change, leaving every match behind; stampPool then re-stamps every ready
-// match except the named ids, modelling the recovery batch having run for
-// all but those.
+// The pool lever in these pins is the stamp itself: the predicate under
+// test reads stamps, so stamps are what a fixture sets. bumpRules moves
+// the published fingerprints with a real value change, leaving every match
+// behind; stampPool then re-stamps every ready match except the named ids,
+// modelling the recovery batch having run for all but those.
 
 // alice is the seeded human of every corpus match (matches 1-3), so her
 // career pool is exactly those three matches.
 const poolAliceSID = "76561198000000001"
 
-// bumpRules raises the live analysis rule one generation the way
-// SetAnalysisConfig does (a value change plus the version bump) and
-// returns the new live version. Every match's stamp stays where it was,
-// so the whole library reads behind.
-func bumpRules(t *testing.T, f *depsFixture) int {
+// bumpRules moves the published analysis fingerprints the way
+// SetAnalysisConfig does (a real value change). Every match's stamp stays
+// where it was, so the whole library reads behind.
+func bumpRules(t *testing.T, f *depsFixture) {
 	t.Helper()
 	cur, err := f.st.GetConfig()
 	if err != nil {
@@ -43,16 +41,14 @@ func bumpRules(t *testing.T, f *depsFixture) int {
 	}
 	next := cur
 	next.TradeWindowS = cur.TradeWindowS + 1
-	next.RuleVersion = cur.RuleVersion + 1
 	if _, _, err := setConfigFP(f.st, next, loadouts); err != nil {
 		t.Fatalf("SetConfig: %v", err)
 	}
-	return next.RuleVersion
 }
 
-// stampPool re-stamps every ready match at the live rule except the ids
-// left behind — the recovery batch's re-stamp, with the named matches the
-// ones it has not reached yet.
+// stampPool re-stamps every ready match with the live fingerprints except
+// the ids left behind — the recovery batch's re-stamp, with the named
+// matches the ones it has not reached yet.
 func stampPool(t *testing.T, f *depsFixture, behind ...int64) {
 	t.Helper()
 	ids, err := f.st.ReadyMatchIDs()
@@ -71,7 +67,7 @@ func stampPool(t *testing.T, f *depsFixture, behind ...int64) {
 			continue
 		}
 		if err := stampMatchLive(f.st, id); err != nil {
-			t.Fatalf("SetMatchRuleVersion(%d): %v", id, err)
+			t.Fatalf("stampMatchLive(%d): %v", id, err)
 		}
 	}
 }
@@ -277,14 +273,14 @@ func TestCareerMetricsRefuseTogetherThroughRefsAndDirectReads(t *testing.T) {
 }
 
 // The store-side predicate itself, called directly (the gate's unit above
-// exercises the same function through reads). liveRuleVersion 0 — a
-// fact-only probe's adjusted rule — must never refuse, whatever the pool
-// holds, and the touched-set guard is the same one at every scope.
+// exercises the same function through reads). A fact-only probe must
+// never refuse, whatever the pool holds, and the touched-set guard is the
+// same one at every scope.
 func TestAnalysisPendingExemptionsAtPoolScopes(t *testing.T) {
 	f := poolFixture(t)
 	behind := readyMatchIDs(t, f.st)
-	if err := stampMatchStale(f.st, behind[0]); err != nil { // stamp 0 = never analyzed
-		t.Fatalf("SetMatchRuleVersion: %v", err)
+	if err := stampMatchStale(f.st, behind[0]); err != nil { // a stale stamp = not analyzed
+		t.Fatalf("stampMatchStale: %v", err)
 	}
 	scopes := []store.RawScope{{SteamID: poolAliceSID}, {Map: "de_mirage"}, {}}
 	for _, sc := range scopes {

@@ -16,13 +16,13 @@ import (
 // sweep's compute step without its phase 1). Each unit commits on its own,
 // so a failure partway keeps the units already committed and leaves the
 // failed unit absent.
-func runRawMetric(ctx context.Context, st *store.Store, m models.MetricRow, ruleVersion int) error {
+func runRawMetric(ctx context.Context, st *store.Store, m models.MetricRow) error {
 	units, err := SweepUnits(st, m)
 	if err != nil {
 		return err
 	}
 	for _, sc := range units {
-		if err := RunRaw(ctx, st, m.ID, m.Version, ruleVersion, m.RunExpr, sc); err != nil {
+		if err := RunRaw(ctx, st, m.ID, m.Version, m.RunExpr, sc); err != nil {
 			return err
 		}
 	}
@@ -33,10 +33,6 @@ func runRawMetric(ctx context.Context, st *store.Store, m models.MetricRow, rule
 // enabled metric's stale units, dependencies first, through runRawMetric (the
 // same order eagertest.All uses; that package cannot be imported from here).
 func eagerAll(ctx context.Context, st *store.Store) error {
-	cfg, err := st.GetConfig()
-	if err != nil {
-		return err
-	}
 	all, err := st.ListMetrics()
 	if err != nil {
 		return err
@@ -68,7 +64,7 @@ func eagerAll(ctx context.Context, st *store.Store) error {
 			if !ready {
 				continue
 			}
-			if err := runRawMetric(ctx, st, m, cfg.RuleVersion); err != nil {
+			if err := runRawMetric(ctx, st, m); err != nil {
 				return err
 			}
 			done[m.Name] = true

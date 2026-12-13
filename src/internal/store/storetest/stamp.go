@@ -10,9 +10,9 @@ import (
 )
 
 // StampAnalyzed stamps ONE fixture match the way the analyze stage does
-// (analytics.Compute): the live analysis fingerprints are published, every
+// (analytics.Compute): the live analysis fingerprints are published and every
 // per-match derivation is stamped with the fingerprint it would have been
-// computed under, and the match carries the live analysis rule version. A
+// computed under. A
 // fixture that inserts ANALYSED matches without this leaves every freshness
 // predicate failing closed, so reads return NULL/empty where the test wants
 // known numbers.
@@ -35,10 +35,6 @@ func StampAnalyzedMatches(t testing.TB, st *store.Store, matchIDs []int64) {
 	if err != nil {
 		t.Fatalf("GetAnalysisInput: %v", err)
 	}
-	cfg, err := st.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
 	if err := analytics.PublishLiveFingerprints(st); err != nil {
 		t.Fatalf("PublishLiveFingerprints: %v", err)
 	}
@@ -51,9 +47,6 @@ func StampAnalyzedMatches(t testing.TB, st *store.Store, matchIDs []int64) {
 			if err := st.WriteDerivation(matchID, d, fp, func(*sql.Tx) error { return nil }); err != nil {
 				t.Fatalf("WriteDerivation(match %d, %s): %v", matchID, d, err)
 			}
-		}
-		if err := st.SetMatchRuleVersion(matchID, cfg.RuleVersion); err != nil {
-			t.Fatalf("SetMatchRuleVersion(%d): %v", matchID, err)
 		}
 	}
 }

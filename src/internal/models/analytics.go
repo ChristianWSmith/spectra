@@ -22,17 +22,17 @@ const (
 	DefaultTradeOppDistance = thresholds.TradeOppDistance
 )
 
-// AnalysisConfig is the single-row analysis_config: the versioned
+// AnalysisConfig is the single-row analysis_config: the
 // heuristic thresholds. Every threshold here is an analysis-rule INPUT
 // whose OUTPUTS are stored at analyze time — trade window →
 // trade_kill_tags (the trade kills, counted per teammate) and the forced subset of match_trade_opps —
 // owner, 2026-12-06), trade-opp distance → match_trade_opps — so a save
-// that changes a value bumps RuleVersion, the affected matches go behind
-// and RecomputeAll rewrites their stored rows (AGENTS.md
+// that changes a value moves the published analysis fingerprints, the
+// affected matches go behind and RecomputeAll rewrites their stored rows
+// (AGENTS.md
 // "Analysis-rule derived values": read-time thresholding of rule outputs
-// is forbidden). RuleVersion bumps by one whenever SetConfig stores
-// CHANGED values; saving identical values is a no-op (no bump — see
-// AnalyticsService.SetAnalysisConfig).
+// is forbidden). Saving identical values is a no-op — see
+// AnalyticsService.SetAnalysisConfig.
 //
 // The buy thresholds are NOT here: they are the four loadout item-lists
 // (models.BuyLoadouts, persisted in buy_loadouts) DERIVED against the
@@ -48,12 +48,12 @@ type AnalysisConfig struct {
 	// trade opportunity (DESIGN 4.4). The positions are stored at extract
 	// time (death_positions); this threshold is applied at ANALYZE time by
 	// analytics.Compute — the counts are stored per match in
-	// match_trade_opps, so a change bumps
-	// rule_version → the match goes behind → RecomputeAll rewrites them
+	// match_trade_opps, so a change moves
+	// the published fingerprints → the match goes behind → RecomputeAll
+	// rewrites them
 	// (owner, 2026-11-12: read-time thresholding of rule outputs is
 	// forbidden — AGENTS.md "Analysis-rule derived values").
 	TradeOppDistance int `json:"tradeOppDistance"`
-	RuleVersion      int `json:"ruleVersion"`
 }
 
 // RoundInfo is one round's summary for the analytics pass (read from the
@@ -99,14 +99,13 @@ type PlayerRef struct {
 }
 
 // RoundClassification is one round_classifications row: the stored buy-class
-// label with its rule version and the REQUIRED human-readable explanation
+// label and the REQUIRED human-readable explanation
 // (transparent rules).
 type RoundClassification struct {
 	MatchID     int64   `json:"matchId"`
 	Round       int     `json:"round"`
 	Label       string  `json:"label"` // pistol|eco|hero|force|full (v1)
 	Confidence  float64 `json:"confidence"`
-	RuleVersion int     `json:"ruleVersion"`
 	Explanation string  `json:"explanation"`
 }
 
@@ -142,16 +141,15 @@ type RoundSideClass struct {
 // player-round without a sample reads 0 (absence-as-zero, owner ruling
 // 2026-11-18).
 type PlayerRoundStat struct {
-	MatchID     int64  `json:"matchId"`
-	Round       int    `json:"round"`
-	SteamID     string `json:"steamId"`
-	Name        string `json:"name"`
-	Traded      bool   `json:"traded"`
-	KAST        bool   `json:"kast"`
-	MoneyStart  int    `json:"moneyStart"`
-	Equip       int    `json:"equip"`
-	Spent       int    `json:"spent"`
-	RuleVersion int    `json:"ruleVersion"`
+	MatchID    int64  `json:"matchId"`
+	Round      int    `json:"round"`
+	SteamID    string `json:"steamId"`
+	Name       string `json:"name"`
+	Traded     bool   `json:"traded"`
+	KAST       bool   `json:"kast"`
+	MoneyStart int    `json:"moneyStart"`
+	Equip      int    `json:"equip"`
+	Spent      int    `json:"spent"`
 	// Side is the player's freeze-end side sample for this round
 	// (round_player_sides' exact value; "" = no sample — never guessed).
 	Side string `json:"side"`
@@ -323,7 +321,6 @@ type EconomyRow struct {
 	WonCT       bool `json:"wonCT"`
 	WonT        bool `json:"wonT"`
 	PistolRound bool `json:"pistolRound"`
-	RuleVersion int  `json:"ruleVersion"`
 	// Label/Explanation are the stored round-level classification
 	// (round_classifications), "" when the round has no stored row.
 	Label       string `json:"label"`

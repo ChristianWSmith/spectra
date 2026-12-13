@@ -30,16 +30,16 @@ import (
 // analyze time, and read back by the trade metric rows and
 // store.GetEconomy respectively.
 //
-// RULE STAMP: a successful pass ends by writing cfg.RuleVersion to
-// matches.analyzed_rule_version (store.SetMatchRuleVersion — the one
-// writer), and the zero-round no-op below stamps too: a match computed
-// under this version is never left "behind". A FAILED pass never stamps —
-// the previous stamp (0 = never) stays; the path observing the failure
+// DERIVATION STAMPS: every per-match derivation writes its rows and its
+// fingerprint stamp in ONE transaction (store.WriteDerivation, below), so a
+// finished pass leaves the match current for each derivation that committed —
+// including the zero-round ones, whose writers still commit their (empty)
+// rows and stamps. A FAILED pass leaves the stamps of the steps that
+// committed; the path observing the failure
 // then either flips the match to failed (a verdict on its data: the
 // import pipeline, AnalyticsService.markAnalysisFailed) or leaves it
-// ready and behind to retry (an infrastructure interruption). The stamp
-// is written LAST, after the career rebuild, so a stamped match means
-// the whole pass committed.
+// ready and behind to retry (an infrastructure interruption). There is no
+// final "the pass succeeded" claim: currentness is per derivation.
 //
 // cfg.TickRate is filled from the match row when unset/<= 0. A match with
 // no extracted rounds is a no-op (not an error). Errors name the failing
@@ -51,8 +51,8 @@ func Compute(st *store.Store, matchID int64, cfg Config) error {
 
 // ComputeContext is Compute with a cancel point: ctx is checked before every write step, so a
 // cancelled pass stops at a step boundary and returns ctx.Err(). Each step commits on its own, and
-// the rule stamp is written last, so a stopped pass never claims the rule version and the match stays
-// behind (retryable).
+// each step's stamp commits with its rows, so a stopped pass never claims a derivation it did not
+// write: the match stays behind for it (retryable).
 func ComputeContext(ctx context.Context, st *store.Store, matchID int64, cfg Config) error {
 	return compute(ctx, st, matchID, cfg, true, nil)
 }
@@ -336,14 +336,11 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 			return fmt.Errorf("couldn't rebuild the career: %w", err)
 		}
 	}
-	// The stamp lands last (see the RULE STAMP note): only a pass that
+	// The stamp lands last (see the note above): only a pass that
 	// reached here — every replace committed, and the career rebuild when
-	// this path owns it — claims the rule version.
+	// this path owns it — is finished.
 	if err := ctx.Err(); err != nil {
 		return err
-	}
-	if err := st.SetMatchRuleVersion(matchID, cfg.RuleVersion); err != nil {
-		return fmt.Errorf("couldn't save the analysis version: %w", err)
 	}
 	report(1)
 	return nil

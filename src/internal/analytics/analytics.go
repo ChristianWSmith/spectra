@@ -71,12 +71,11 @@ import (
 // Buy.Ready is false when the prices are unavailable (nothing extracted
 // yet): Classify then stores no round classes rather than guessing a
 // threshold, and the Economy view shows its honest "unknown" chip until a
-// price write bumps rule_version and the match re-analyzes.
+// price write moves the published fingerprints and the match re-analyzes.
 type Config struct {
 	TradeWindowS     float64
 	Buy              models.BuyRules
 	TradeOppDistance int
-	RuleVersion      int
 	TickRate         float64
 }
 
@@ -123,7 +122,6 @@ func ConfigFrom(c models.AnalysisConfig, buy models.BuyRules, tickRate float64) 
 		TradeWindowS:     c.TradeWindowS,
 		Buy:              buy,
 		TradeOppDistance: c.TradeOppDistance,
-		RuleVersion:      c.RuleVersion,
 		TickRate:         tickRate,
 	}
 }

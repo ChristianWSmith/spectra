@@ -19,6 +19,7 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/metrics"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
+	"github.com/ChristianWSmith/spectra/internal/store/storetest"
 )
 
 // zoneFixture is one zone labelled like a place every defuse map carries:
@@ -135,16 +136,15 @@ func TestGoldenZoneMetricsCompute(t *testing.T) {
 	if err := st.SaveExtracted(nukeID, nuke); err != nil {
 		t.Fatalf("SaveExtracted(nuke): %v", err)
 	}
-	// Production stamps analyzed_rule_version as part of analyze, BEFORE the
-	// match flips to ready (internal/library: analyze → SetMatchRuleVersion →
-	// SetMatchStatus). The golden match above gets that stamp from
+	// Production stamps each analyzed match's derivations as part of analyze,
+	// BEFORE the
+	// match flips to ready (internal/library: analyze → SetMatchStatus). The
+	// golden match above gets those stamps from
 	// analytics.Compute; this fixture builds its rows directly, so it has to
-	// carry the same stamp. Without it the match is "ready but never
+	// carry the same stamps. Without them the match is "ready but never
 	// analyzed" — a state the import path cannot produce — and the read gate
 	// correctly refuses the unit as AnalysisPending, leaving no rows here.
-	if err := st.SetMatchRuleVersion(nukeID, seeded.RuleVersion); err != nil {
-		t.Fatalf("SetMatchRuleVersion(nuke): %v", err)
-	}
+	storetest.StampAnalyzed(t, st, nukeID)
 	if err := st.SetMatchStatus(nukeID, "ready", ""); err != nil {
 		t.Fatalf("SetMatchStatus(nuke): %v", err)
 	}

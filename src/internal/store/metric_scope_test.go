@@ -1,7 +1,6 @@
 package store
 
 import (
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -9,9 +8,9 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/models"
 )
 
-// Scope-aware freshness: the rule
-// axis gates on analysis-touching metrics, a rule-value edit recalculates
-// exactly the metrics that touch its analysis table (and their dependents),
+// Scope-aware freshness: a metric's touched set says which data it reads,
+// a rule-value edit's moved fingerprints bump exactly the metrics that
+// touch one of the changed derivation's tables (and their dependents),
 // and a dependency's change marks behind only the dependents bound to the
 // changed unit.
 
@@ -36,14 +35,14 @@ func touchedMetric(t *testing.T, s *Store, name, scope, expr string, touched []s
 
 // insertFreshMatchRow stores one fresh sugar row for a match at the given
 // stamps.
-func insertFreshMatchRow(t *testing.T, s *Store, m models.MetricRow, matchID int64, rule int) {
+func insertFreshMatchRow(t *testing.T, s *Store, m models.MetricRow, matchID int64) {
 	t.Helper()
-	if err := s.InsertMetricValues(m.ID, m.Version, rule, []MetricValueRow{
+	if err := s.InsertMetricValues(m.ID, m.Version, []MetricValueRow{
 		{MatchID: matchID, SubjectKey: "76561198000000001", Value: 1},
 	}); err != nil {
 		t.Fatalf("InsertMetricValues(%s): %v", m.Name, err)
 	}
-	stampRun(t, s, m.ID, matchID, m.Version, rule)
+	stampRun(t, s, m.ID, matchID, m.Version)
 }
 
 // TestFactOnlyMetricStaysFreshAcrossAnalysisCodeBump (a): an analysis code
@@ -57,20 +56,18 @@ func TestFactOnlyMetricStaysFreshAcrossAnalysisCodeBump(t *testing.T) {
 		t.Fatalf("GetConfig: %v", err)
 	}
 	loadouts := models.DefaultBuyLoadouts()
-	live := cfg.RuleVersion
 	matchID := seedReadyMatch(t, s, "scope-a")
 	facts := touchedMetric(t, s, "facts_only", "match", rawCountSQL("events", "match"), []string{"events", "matches", "players"})
 	analysis := touchedMetric(t, s, "analysis_touch", "match", rawCountSQL("events", "match"), []string{"kill_tags", "players"})
-	insertFreshMatchRow(t, s, facts, matchID, live)
-	insertFreshMatchRow(t, s, analysis, matchID, live)
-	if c := coverageOf(t, s, facts.ID, live); c.Behind {
+	insertFreshMatchRow(t, s, facts, matchID)
+	insertFreshMatchRow(t, s, analysis, matchID)
+	if c := coverageOf(t, s, facts.ID); c.Behind {
 		t.Fatalf("before the bump: fact-only = %+v, want fresh", c)
 	}
 
 	// A rule-version bump with no fingerprint change moves no stamp: nothing
 	// reads behind (the version is no longer a freshness input).
-	bumped := live + 1
-	if c := coverageOf(t, s, analysis.ID, bumped); c.Behind || c.FreshRows != 1 {
+	if c := coverageOf(t, s, analysis.ID); c.Behind || c.FreshRows != 1 {
 		t.Errorf("analysis-touching across a bare version bump = %+v, want fresh", c)
 	}
 
@@ -81,10 +78,10 @@ func TestFactOnlyMetricStaysFreshAcrossAnalysisCodeBump(t *testing.T) {
 	if err := s.PublishFingerprints(testFingerprints(edited, loadouts)); err != nil {
 		t.Fatalf("PublishFingerprints: %v", err)
 	}
-	if c := coverageOf(t, s, facts.ID, bumped); c.Behind || c.FreshRows != 1 {
+	if c := coverageOf(t, s, facts.ID); c.Behind || c.FreshRows != 1 {
 		t.Errorf("fact-only across the fingerprint change = %+v, want fresh with its row", c)
 	}
-	if c := coverageOf(t, s, analysis.ID, bumped); !c.Behind || c.FreshRows != 0 {
+	if c := coverageOf(t, s, analysis.ID); !c.Behind || c.FreshRows != 0 {
 		t.Errorf("analysis-touching across the fingerprint change = %+v, want behind", c)
 	}
 }
@@ -96,7 +93,6 @@ func TestFactOnlyMetricStaysFreshAcrossAnalysisCodeBump(t *testing.T) {
 func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 	type fixture struct {
 		s                   *Store
-		live                int
 		trade, tradeDep     models.MetricRow
 		eco, facts, distOne models.MetricRow
 		rounds, tags        models.MetricRow
@@ -119,7 +115,7 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 		if err := s.PublishFingerprints(testFingerprints(cfg, loadouts)); err != nil {
 			t.Fatalf("PublishFingerprints: %v", err)
 		}
-		f := fixture{s: s, live: cfg.RuleVersion}
+		f := fixture{s: s}
 		f.matchID = seedReadyMatch(t, s, "scope-b")
 		// The match is stamped current under the live fingerprints: its rows read
 		// fresh until an edit moves a fingerprint the match depends on.
@@ -142,7 +138,7 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 		// behind: the counter-example that keeps these lists honest.
 		f.clutch = touchedMetric(t, s, "clutch_wins", "match", rawCountSQL("clutches", "match"), []string{"clutches"})
 		for _, m := range []models.MetricRow{f.trade, f.tradeDep, f.eco, f.facts, f.distOne, f.rounds, f.tags, f.clutch} {
-			insertFreshMatchRow(t, s, m, f.matchID, f.live)
+			insertFreshMatchRow(t, s, m, f.matchID)
 		}
 		return f
 	}
@@ -153,7 +149,7 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 	// The fixture's match is then stamped at the NEW version: this pin is
 	// about WHICH metrics an edit marks behind (the mark precision, ruling
 	// 26), and the read side carries a second, coarser gate — while a
-	// match's analyzed_rule_version trails the live rule, every
+	// match's the match's derivation stamps trails the live rule, every
 	// analysis-dependent match metric reads behind (pinned by its own test),
 	// which would make every row here "behind" and the precision unobservable.
 	edit := func(t *testing.T, f fixture, change func(*models.AnalysisConfig, *models.BuyLoadouts)) {
@@ -168,22 +164,17 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 		}
 		next, nextLoad := cur, loadouts
 		change(&next, &nextLoad)
-		next.RuleVersion = cur.RuleVersion + 1
 		if _, _, err := f.s.setConfigT(next, nextLoad); err != nil {
 			t.Fatalf("SetConfig: %v", err)
 		}
 		// The match is re-analyzed under the edited rules (Compute stamps it
 		// with the fingerprints the new rules imply).
 		stampMatchAt(t, f.s, f.matchID, testFingerprints(next, nextLoad))
-		if err := f.s.SetMatchRuleVersion(f.matchID, next.RuleVersion); err != nil {
-			t.Fatalf("SetMatchRuleVersion: %v", err)
-		}
 	}
 
 	t.Run("trade window reaches kill_tags, trade_kill_tags, match_trade_opps, player_round_stats and their dependents", func(t *testing.T) {
 		f := build(t)
 		edit(t, f, func(c *models.AnalysisConfig, _ *models.BuyLoadouts) { c.TradeWindowS += 1 })
-		next := f.live + 1
 		for _, tc := range []struct {
 			m      models.MetricRow
 			behind bool
@@ -203,7 +194,7 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 			// so the clutch value stays current while the trade ones go behind.
 			{f.clutch, false},
 		} {
-			if c := coverageOf(t, f.s, tc.m.ID, next); c.Behind != tc.behind {
+			if c := coverageOf(t, f.s, tc.m.ID); c.Behind != tc.behind {
 				t.Errorf("%s behind = %v, want %v (%+v)", tc.m.Name, c.Behind, tc.behind, c)
 			}
 		}
@@ -216,7 +207,6 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 			// eco-threshold pair) — reaches the round classes only.
 			l.Force.T = append(l.Force.T, models.LoadoutItem{ID: "AWP", Qty: 1})
 		})
-		next := f.live + 1
 		for _, tc := range []struct {
 			m      models.MetricRow
 			behind bool
@@ -226,7 +216,7 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 			{f.tags, false},   // nor do the kill tags
 			{f.clutch, false}, // nor does a derivation with no rule input at all
 		} {
-			if c := coverageOf(t, f.s, tc.m.ID, next); c.Behind != tc.behind {
+			if c := coverageOf(t, f.s, tc.m.ID); c.Behind != tc.behind {
 				t.Errorf("%s behind = %v, want %v (%+v)", tc.m.Name, c.Behind, tc.behind, c)
 			}
 		}
@@ -241,13 +231,12 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 	// and analytics compute.go's Trade counts note says so outright — "Both
 	// gate on the trade window and, for the radius-model half, the
 	// opportunity radius (cfg.TradeWindowS, cfg.TradeOppDistance), so a
-	// change to either bumps rule_version → RecomputeAll rewrites these
+	// change to either moves the published fingerprints → RecomputeAll rewrites these
 	// rows." Under-marking serves stale numbers as fresh; over-marking only
 	// costs a recompute of a few metrics that produce identical values.
 	t.Run("trade-opportunity distance reaches match_trade_opps, trade_kill_tags", func(t *testing.T) {
 		f := build(t)
 		edit(t, f, func(c *models.AnalysisConfig, _ *models.BuyLoadouts) { c.TradeOppDistance += 100 })
-		next := f.live + 1
 		for _, tc := range []struct {
 			m      models.MetricRow
 			behind bool
@@ -259,127 +248,19 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 			{f.rounds, false}, // the window-derived columns do not move with the radius
 			{f.clutch, false}, // Clutches declares no radius input either
 		} {
-			if c := coverageOf(t, f.s, tc.m.ID, next); c.Behind != tc.behind {
+			if c := coverageOf(t, f.s, tc.m.ID); c.Behind != tc.behind {
 				t.Errorf("%s behind = %v, want %v (%+v)", tc.m.Name, c.Behind, tc.behind, c)
 			}
 		}
 	})
 }
 
-// TestAffectedRuleTablesCoversEveryRuleField pins the completeness of the
-// rule→table map: every rule VALUE on AnalysisConfig (everything except
-// RuleVersion, the generation counter itself) must reach at least one
-// analysis table when it changes, and so must the buy loadouts. A new rule
-// field that lands here unmapped fails this pin rather than silently
-// riding only the rule_version bump — though that fallback still degrades
-// conservatively (SetAnalysisConfig bumps the version for any change its
-// compare sees, and SetConfig refuses a value change that did not move it,
-// so the whole library goes behind: over-invalidation, never pre-edit rows
-// served fresh). An unsupported field type fails with instructions to
-// extend the pin — the flip below must be honest for the new kind too.
-func TestAffectedRuleTablesCoversEveryRuleField(t *testing.T) {
-	base := models.AnalysisConfig{
-		TradeWindowS:     models.DefaultTradeWindowS,
-		TradeOppDistance: models.DefaultTradeOppDistance,
-		RuleVersion:      3,
-	}
-	rv := reflect.ValueOf(&base).Elem()
-	for i := 0; i < rv.NumField(); i++ {
-		f := rv.Type().Field(i)
-		if f.Name == "RuleVersion" {
-			continue // the generation counter, not a rule value
-		}
-		cur := base
-		field := reflect.ValueOf(&cur).Elem().Field(i)
-		switch field.Kind() {
-		case reflect.Int:
-			field.SetInt(field.Int() + 1)
-		case reflect.Float64:
-			field.SetFloat(field.Float() + 1)
-		default:
-			t.Fatalf("AnalysisConfig.%s: kind %s has no flip here — extend this pin alongside the new field", f.Name, field.Kind())
-		}
-		if got := affectedRuleTables(base, cur, models.DefaultBuyLoadouts(), models.DefaultBuyLoadouts()); len(got) == 0 {
-			t.Errorf("a change to %s reaches no analysis table — map it in affectedRuleTables", f.Name)
-		}
-	}
-	// The loadouts are the other rule input (the four team thresholds
-	// derive from them): a changed definition reaches the round classes.
-	changedLoad := models.DefaultBuyLoadouts()
-	changedLoad.Force.T = append(changedLoad.Force.T, models.LoadoutItem{ID: "AWP", Qty: 1})
-	if got := affectedRuleTables(base, base, models.DefaultBuyLoadouts(), changedLoad); len(got) == 0 {
-		t.Errorf("a buy-loadout change reaches no analysis table, want the round classes")
-	}
-}
-
-// TestAffectedRuleTablesBranchSets pins the EXACT table set of each branch.
-// The completeness pin above only demands ONE table per changed field — the
-// "at least one" floor that let a missing table ship (the distance branch
-// named match_trade_opps alone while the radius also feeds the trade kills
-// and the trade kill tags) — so each branch is asserted here table for
-// table: the trade window its window-folded tables, the
-// trade-opportunity distance match_trade_opps + trade_kill_tags
-// (both gate on cfg.TradeOppDistance, per the Trade counts note in
-// analytics compute.go), and the buy loadouts the round classes.
-func TestAffectedRuleTablesBranchSets(t *testing.T) {
-	base := models.AnalysisConfig{
-		TradeWindowS:     models.DefaultTradeWindowS,
-		TradeOppDistance: models.DefaultTradeOppDistance,
-		RuleVersion:      3,
-	}
-	windowed := base
-	windowed.TradeWindowS++
-	distance := base
-	distance.TradeOppDistance += 100
-	changedLoad := models.DefaultBuyLoadouts()
-	changedLoad.Force.T = append(changedLoad.Force.T, models.LoadoutItem{ID: "AWP", Qty: 1})
-	for _, tc := range []struct {
-		name string
-		got  []string
-		want []string
-	}{
-		{
-			name: "trade window",
-			got: affectedRuleTables(base, windowed,
-				models.DefaultBuyLoadouts(), models.DefaultBuyLoadouts()),
-			want: []string{"kill_tags", "match_trade_opps", "player_round_stats", "trade_kill_tags"},
-		},
-		{
-			name: "trade-opportunity distance",
-			got: affectedRuleTables(base, distance,
-				models.DefaultBuyLoadouts(), models.DefaultBuyLoadouts()),
-			want: []string{"match_trade_opps", "trade_kill_tags"},
-		},
-		{
-			name: "buy loadouts",
-			got:  affectedRuleTables(base, base, models.DefaultBuyLoadouts(), changedLoad),
-			want: []string{"round_classifications", "round_side_classes"},
-		},
-	} {
-		counts := map[string]int{}
-		for _, g := range tc.got {
-			counts[g]++
-		}
-		for _, w := range tc.want {
-			if counts[w] == 0 {
-				t.Errorf("%s branch: missing table %q (got %v)", tc.name, w, tc.got)
-			}
-			counts[w]--
-		}
-		for g, n := range counts {
-			if n != 0 {
-				t.Errorf("%s branch: unexpected table %q ×%d (want %v)", tc.name, g, n, tc.want)
-			}
-		}
-	}
-}
-
 // analysisComputeWrites is EVERY table analytics.Compute writes, hand-listed
 // from the writers it calls: ReplaceRoundClassifications, ReplaceRoundSideClasses,
 // ReplacePlayerRounds, ReplaceKillTags, ReplaceTradeOpps (match_trade_opps,
 // match_trade_forced_opps, trade_kill_tags), ReplaceUtility, ReplaceGrenadeLinks,
-// ReplaceEventZones (both of its tables), RebuildCareerFor and
-// SetMatchRuleVersion (the match stamp). It is the oracle the classification
+// ReplaceEventZones (both of its tables) and RebuildCareerFor. It is the
+// oracle the classification
 // (tableClasses in table_classes.go) is checked against, both ways: every name
 // here carries Producers, and every table with Producers is here.
 //
@@ -391,7 +272,7 @@ var analysisComputeWrites = []string{
 	"round_classifications", "round_side_classes", "player_round_stats",
 	"kill_tags", "trade_kill_tags", "kill_credit", "clutches", "match_trade_opps", "match_trade_forced_opps",
 	"utility_events", "utility_flash_blinds", "grenade_links", "event_zones",
-	"player_career", "matches",
+	"player_career",
 }
 
 // TestAnalysisTablesCoverEveryAnalysisWrite pins the rule axis's table
@@ -426,15 +307,16 @@ func TestAnalysisTablesCoverEveryAnalysisWrite(t *testing.T) {
 			t.Errorf("tableClasses gives %q Producers %v, but analytics.Compute does not write it — extend analysisComputeWrites or drop the producer", name, c.Producers)
 		}
 	}
-	// The vocabulary itself must be real tables too (a renamed analysis table
-	// would make analysisTouchedExpr test for a name nothing stores).
-	for _, tbl := range analysisTables {
+	// The rule-axis vocabulary itself must be real tables too (a renamed
+	// analysis table would make a touched set name nothing that stores).
+	axis := classTablesWhere(func(c tableClass) bool { return c.RuleAxis })
+	for _, tbl := range axis {
 		if !schemaHas(tbl) {
-			t.Errorf("analysisTables names %q, which is not a table in the schema", tbl)
+			t.Errorf("the rule axis names %q, which is not a table in the schema", tbl)
 		}
 	}
-	if len(analysisComputeWrites) < 12 || len(analysisTables) < 8 {
-		t.Fatalf("analysisComputeWrites = %d, analysisTables = %d — the hand lists are shorter than the shipped writers", len(analysisComputeWrites), len(analysisTables))
+	if len(analysisComputeWrites) < 12 || len(axis) < 8 {
+		t.Fatalf("analysisComputeWrites = %d, rule axis = %d — the hand lists are shorter than the shipped writers", len(analysisComputeWrites), len(axis))
 	}
 }
 
@@ -443,11 +325,6 @@ func TestAnalysisTablesCoverEveryAnalysisWrite(t *testing.T) {
 // readable and fresh.
 func TestMatchBoundChangeLeavesOtherMatchesFresh(t *testing.T) {
 	s := mustOpenMemory(t)
-	cfg, err := s.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	live := cfg.RuleVersion
 	m1 := seedReadyMatch(t, s, "scope-c1")
 	m2 := seedReadyMatch(t, s, "scope-c2")
 	x := touchedMetric(t, s, "match_source", "match", rawMatchExpr, []string{"events"})
@@ -455,22 +332,22 @@ func TestMatchBoundChangeLeavesOtherMatchesFresh(t *testing.T) {
 
 	row := []RawMetricRow{{SubjectKey: "", Dim: "", Value: ptrFloat(1)}}
 	for _, mid := range []int64{m1, m2} {
-		if err := s.ReplaceRawMetricValues(x.ID, x.Version, live, RawScope{MatchID: mid}, row); err != nil {
+		if err := s.ReplaceRawMetricValues(x.ID, x.Version, RawScope{MatchID: mid}, row); err != nil {
 			t.Fatalf("source run %d: %v", mid, err)
 		}
-		if err := s.ReplaceRawMetricValues(d.ID, d.Version, live, RawScope{MatchID: mid}, row); err != nil {
+		if err := s.ReplaceRawMetricValues(d.ID, d.Version, RawScope{MatchID: mid}, row); err != nil {
 			t.Fatalf("dependent run %d: %v", mid, err)
 		}
 	}
-	if c := coverageOf(t, s, d.ID, live); c.Behind {
+	if c := coverageOf(t, s, d.ID); c.Behind {
 		t.Fatalf("dependent after its runs = %+v, want fresh", c)
 	}
 
 	// The source changes for match 1 only.
-	if err := s.ReplaceRawMetricValues(x.ID, x.Version, live, RawScope{MatchID: m1}, row); err != nil {
+	if err := s.ReplaceRawMetricValues(x.ID, x.Version, RawScope{MatchID: m1}, row); err != nil {
 		t.Fatalf("source change: %v", err)
 	}
-	if c := coverageOf(t, s, d.ID, live); !c.Behind {
+	if c := coverageOf(t, s, d.ID); !c.Behind {
 		t.Errorf("dependent after a match-1 change = %+v, want behind", c)
 	}
 	if rows, _ := s.GetMetricValuesForMatch(m2, []int64{d.ID}); len(rows) != 1 {
@@ -480,10 +357,10 @@ func TestMatchBoundChangeLeavesOtherMatchesFresh(t *testing.T) {
 		t.Errorf("match 1's dependent rows = %d, want 0 (stale rows hidden)", len(rows))
 	}
 	// Re-running the dependent for match 1 closes the gap.
-	if err := s.ReplaceRawMetricValues(d.ID, d.Version, live, RawScope{MatchID: m1}, row); err != nil {
+	if err := s.ReplaceRawMetricValues(d.ID, d.Version, RawScope{MatchID: m1}, row); err != nil {
 		t.Fatalf("dependent rerun: %v", err)
 	}
-	if c := coverageOf(t, s, d.ID, live); c.Behind {
+	if c := coverageOf(t, s, d.ID); c.Behind {
 		t.Errorf("dependent after its match-1 rerun = %+v, want fresh", c)
 	}
 }
@@ -492,27 +369,22 @@ func TestMatchBoundChangeLeavesOtherMatchesFresh(t *testing.T) {
 // marks only that player's rows of a player-bound dependent.
 func TestPlayerBoundChangeLeavesOtherPlayersFresh(t *testing.T) {
 	s := mustOpenMemory(t)
-	cfg, err := s.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	live := cfg.RuleVersion
 	const p1, p2 = "76561198000000001", "76561198000000002"
 	x := touchedMetric(t, s, "player_source", "profile", rawSteamExpr, []string{"events"})
 	d := touchedMetric(t, s, "player_dependent", "profile", rawSteamExpr, []string{"events"}, "player_source")
 
 	row := []RawMetricRow{{SubjectKey: "", Dim: "", Value: ptrFloat(1)}}
 	for _, p := range []string{p1, p2} {
-		if err := s.ReplaceRawMetricValues(x.ID, x.Version, live, RawScope{SteamID: p}, row); err != nil {
+		if err := s.ReplaceRawMetricValues(x.ID, x.Version, RawScope{SteamID: p}, row); err != nil {
 			t.Fatalf("source run: %v", err)
 		}
 		own := []RawMetricRow{{SubjectKey: p, Dim: "", Value: ptrFloat(2)}}
-		if err := s.ReplaceRawMetricValues(d.ID, d.Version, live, RawScope{SteamID: p}, own); err != nil {
+		if err := s.ReplaceRawMetricValues(d.ID, d.Version, RawScope{SteamID: p}, own); err != nil {
 			t.Fatalf("dependent run: %v", err)
 		}
 	}
 
-	if err := s.ReplaceRawMetricValues(x.ID, x.Version, live, RawScope{SteamID: p1}, row); err != nil {
+	if err := s.ReplaceRawMetricValues(x.ID, x.Version, RawScope{SteamID: p1}, row); err != nil {
 		t.Fatalf("source change: %v", err)
 	}
 	// No ready match means no player unit to enumerate, so the freshness
@@ -533,37 +405,32 @@ func TestPlayerBoundChangeLeavesOtherPlayersFresh(t *testing.T) {
 // library-unit change marks it behind.
 func TestUnboundDependentFollowsOnlyTheLibraryChange(t *testing.T) {
 	s := mustOpenMemory(t)
-	cfg, err := s.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	live := cfg.RuleVersion
 	m1 := seedReadyMatch(t, s, "scope-e")
 	x := touchedMetric(t, s, "unit_source", "match", rawMatchExpr, []string{"events"})
 	d := touchedMetric(t, s, "library_dependent", "match", rawLibExpr, []string{"events"}, "unit_source")
 
 	row := []RawMetricRow{{SubjectKey: "", Dim: "", Value: ptrFloat(1)}}
-	if err := s.ReplaceRawMetricValues(x.ID, x.Version, live, RawScope{MatchID: m1}, row); err != nil {
+	if err := s.ReplaceRawMetricValues(x.ID, x.Version, RawScope{MatchID: m1}, row); err != nil {
 		t.Fatalf("source run: %v", err)
 	}
 	// The dependency's first run is itself a change to its unit, so the
 	// dependent is read at its version after that run, as a read does.
-	if err := s.ReplaceRawMetricValues(x.ID, x.Version, live, RawScope{MatchID: m1}, row); err != nil {
+	if err := s.ReplaceRawMetricValues(x.ID, x.Version, RawScope{MatchID: m1}, row); err != nil {
 		t.Fatalf("source run: %v", err)
 	}
-	if err := s.ReplaceRawMetricValues(d.ID, currentVersion(t, s, d.ID), live, RawScope{}, row); err != nil {
+	if err := s.ReplaceRawMetricValues(d.ID, currentVersion(t, s, d.ID), RawScope{}, row); err != nil {
 		t.Fatalf("dependent run: %v", err)
 	}
-	if c := coverageOf(t, s, d.ID, live); c.Behind || c.FreshRows != 1 {
+	if c := coverageOf(t, s, d.ID); c.Behind || c.FreshRows != 1 {
 		t.Fatalf("dependent after its run = %+v, want fresh", c)
 	}
 	// The source's MATCH-unit change is not readable by a reference that
 	// binds nothing (it reads the library unit), so the dependent stays
 	// fresh instead of taking a needless whole bump.
-	if err := s.ReplaceRawMetricValues(x.ID, x.Version, live, RawScope{MatchID: m1}, row); err != nil {
+	if err := s.ReplaceRawMetricValues(x.ID, x.Version, RawScope{MatchID: m1}, row); err != nil {
 		t.Fatalf("source change: %v", err)
 	}
-	if c := coverageOf(t, s, d.ID, live); c.Behind {
+	if c := coverageOf(t, s, d.ID); c.Behind {
 		t.Errorf("unbound dependent after a match-unit change = %+v, want fresh (its reference cannot read it)", c)
 	}
 
@@ -571,19 +438,19 @@ func TestUnboundDependentFollowsOnlyTheLibraryChange(t *testing.T) {
 	// version bumps, so every one of its rows reads behind.
 	lib := touchedMetric(t, s, "library_source", "profile", rawLibExpr, []string{"events"})
 	e := touchedMetric(t, s, "library_follow", "profile", rawLibExpr, []string{"events"}, "library_source")
-	if err := s.ReplaceRawMetricValues(lib.ID, lib.Version, live, RawScope{}, row); err != nil {
+	if err := s.ReplaceRawMetricValues(lib.ID, lib.Version, RawScope{}, row); err != nil {
 		t.Fatalf("library source run: %v", err)
 	}
-	if err := s.ReplaceRawMetricValues(e.ID, currentVersion(t, s, e.ID), live, RawScope{}, row); err != nil {
+	if err := s.ReplaceRawMetricValues(e.ID, currentVersion(t, s, e.ID), RawScope{}, row); err != nil {
 		t.Fatalf("library dependent run: %v", err)
 	}
-	if c := coverageOf(t, s, e.ID, live); c.Behind || c.FreshRows != 1 {
+	if c := coverageOf(t, s, e.ID); c.Behind || c.FreshRows != 1 {
 		t.Fatalf("library dependent after its run = %+v, want fresh", c)
 	}
-	if err := s.ReplaceRawMetricValues(lib.ID, lib.Version, live, RawScope{}, row); err != nil {
+	if err := s.ReplaceRawMetricValues(lib.ID, lib.Version, RawScope{}, row); err != nil {
 		t.Fatalf("library source change: %v", err)
 	}
-	if c := coverageOf(t, s, e.ID, live); !c.Behind || c.FreshRows != 0 {
+	if c := coverageOf(t, s, e.ID); !c.Behind || c.FreshRows != 0 {
 		t.Errorf("unbound dependent after a library change = %+v, want behind with its rows hidden", c)
 	}
 }
@@ -592,16 +459,11 @@ func TestUnboundDependentFollowsOnlyTheLibraryChange(t *testing.T) {
 // keeps the values of players the rebuild did not touch.
 func TestCareerRebuildInvalidatesOnlyChangedPlayers(t *testing.T) {
 	s := mustOpenMemory(t)
-	cfg, err := s.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	live := cfg.RuleVersion
 	const p1, p2 = "76561198000000001", "76561198000000002"
 	career := touchedMetric(t, s, "career_player", "profile", rawSteamExpr, []string{"events"})
 	for _, p := range []string{p1, p2} {
 		own := []RawMetricRow{{SubjectKey: p, Dim: "", Value: ptrFloat(1)}}
-		if err := s.ReplaceRawMetricValues(career.ID, career.Version, live, RawScope{SteamID: p}, own); err != nil {
+		if err := s.ReplaceRawMetricValues(career.ID, career.Version, RawScope{SteamID: p}, own); err != nil {
 			t.Fatalf("run: %v", err)
 		}
 	}
@@ -658,11 +520,6 @@ const rawRoundExpr = "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FRO
 // the read that hides a behind row.
 func TestRoundUnitChangeLeavesOtherRoundsFresh(t *testing.T) {
 	s := mustOpenMemory(t)
-	cfg, err := s.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	live := cfg.RuleVersion
 	m1 := seedReadyMatch(t, s, "scope-round")
 	x := touchedMetric(t, s, "round_source", "match", rawMatchExpr, []string{"events"})
 	d := touchedMetric(t, s, "round_dependent", "match", rawRoundExpr, []string{"events"}, "round_source")
@@ -670,13 +527,13 @@ func TestRoundUnitChangeLeavesOtherRoundsFresh(t *testing.T) {
 
 	row := []RawMetricRow{{SubjectKey: "", Dim: "", Value: ptrFloat(1)}}
 	for r := 1; r <= 3; r++ {
-		if err := s.ReplaceRawMetricValues(d.ID, dv, live, RawScope{MatchID: m1, Round: r}, row); err != nil {
+		if err := s.ReplaceRawMetricValues(d.ID, dv, RawScope{MatchID: m1, Round: r}, row); err != nil {
 			t.Fatalf("dependent round %d run: %v", r, err)
 		}
 	}
 
 	// The source's data changes for round 2 only.
-	if err := s.ReplaceRawMetricValues(x.ID, xv, live, RawScope{MatchID: m1, Round: 2}, row); err != nil {
+	if err := s.ReplaceRawMetricValues(x.ID, xv, RawScope{MatchID: m1, Round: 2}, row); err != nil {
 		t.Fatalf("source round-2 change: %v", err)
 	}
 	values, runs := storedStamps(t, s, d.ID, m1)
@@ -695,7 +552,7 @@ func TestRoundUnitChangeLeavesOtherRoundsFresh(t *testing.T) {
 
 	// A change that names no round is the match-unit write: every round of
 	// the match goes behind.
-	if err := s.ReplaceRawMetricValues(x.ID, xv, live, RawScope{MatchID: m1}, row); err != nil {
+	if err := s.ReplaceRawMetricValues(x.ID, xv, RawScope{MatchID: m1}, row); err != nil {
 		t.Fatalf("source match change: %v", err)
 	}
 	values, runs = storedStamps(t, s, d.ID, m1)
@@ -715,11 +572,6 @@ func TestRoundUnitChangeLeavesOtherRoundsFresh(t *testing.T) {
 // fail the first assertion.
 func TestRoundUnitChangeDoesNotReachMapDependent(t *testing.T) {
 	s := mustOpenMemory(t)
-	cfg, err := s.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	live := cfg.RuleVersion
 	m1 := seedReadyMatch(t, s, "scope-map-round")
 	// Name the match's map, so the match-unit change below can name the map
 	// unit precisely (a blank map would fall through to the whole bump).
@@ -733,26 +585,26 @@ func TestRoundUnitChangeDoesNotReachMapDependent(t *testing.T) {
 	xv, dmv := currentVersion(t, s, x.ID), currentVersion(t, s, dm.ID)
 
 	row := []RawMetricRow{{SubjectKey: "", Dim: "", Value: ptrFloat(1)}}
-	if err := s.ReplaceRawMetricValues(dm.ID, dmv, live, RawScope{Map: "de_scope"}, row); err != nil {
+	if err := s.ReplaceRawMetricValues(dm.ID, dmv, RawScope{Map: "de_scope"}, row); err != nil {
 		t.Fatalf("map unit run: %v", err)
 	}
-	if c := coverageOf(t, s, dm.ID, live); c.Behind {
+	if c := coverageOf(t, s, dm.ID); c.Behind {
 		t.Fatalf("map dependent after its run = %+v, want fresh", c)
 	}
 
 	// The round-unit change must not move the map unit.
-	if err := s.ReplaceRawMetricValues(x.ID, xv, live, RawScope{MatchID: m1, Round: 2}, row); err != nil {
+	if err := s.ReplaceRawMetricValues(x.ID, xv, RawScope{MatchID: m1, Round: 2}, row); err != nil {
 		t.Fatalf("source round change: %v", err)
 	}
-	if c := coverageOf(t, s, dm.ID, live); c.Behind {
+	if c := coverageOf(t, s, dm.ID); c.Behind {
 		t.Errorf("map dependent after a ROUND-unit change = %+v, want fresh (a round change carries no map)", c)
 	}
 
 	// The match-unit change reaches it: the match names its map.
-	if err := s.ReplaceRawMetricValues(x.ID, xv, live, RawScope{MatchID: m1}, row); err != nil {
+	if err := s.ReplaceRawMetricValues(x.ID, xv, RawScope{MatchID: m1}, row); err != nil {
 		t.Fatalf("source match change: %v", err)
 	}
-	if c := coverageOf(t, s, dm.ID, live); !c.Behind {
+	if c := coverageOf(t, s, dm.ID); !c.Behind {
 		t.Errorf("map dependent after a MATCH-unit change = %+v, want behind", c)
 	}
 }

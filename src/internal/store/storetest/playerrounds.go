@@ -15,7 +15,7 @@ import (
 // read-only metric path, so st must be file-backed (not ":memory:").
 func PlayerRounds(t testing.TB, st *store.Store, matchID int64, steamID string) []models.PlayerRoundStat {
 	t.Helper()
-	q := `SELECT round, steam_id, name, traded, kast, money_start, equip, spent, rule_version, side
+	q := `SELECT round, steam_id, name, traded, kast, money_start, equip, spent, side
 		FROM player_round_stats WHERE match_id = ?`
 	args := []any{matchID}
 	if steamID != "" {
@@ -30,17 +30,16 @@ func PlayerRounds(t testing.TB, st *store.Store, matchID int64, steamID string) 
 	out := make([]models.PlayerRoundStat, 0, len(res.Rows))
 	for _, row := range res.Rows {
 		out = append(out, models.PlayerRoundStat{
-			MatchID:     matchID,
-			Round:       intOf(t, row[0]),
-			SteamID:     textOf(t, row[1]),
-			Name:        textOf(t, row[2]),
-			Traded:      intOf(t, row[3]) != 0,
-			KAST:        intOf(t, row[4]) != 0,
-			MoneyStart:  intOf(t, row[5]),
-			Equip:       intOf(t, row[6]),
-			Spent:       intOf(t, row[7]),
-			RuleVersion: intOf(t, row[8]),
-			Side:        textOf(t, row[9]),
+			MatchID:    matchID,
+			Round:      intOf(t, row[0]),
+			SteamID:    textOf(t, row[1]),
+			Name:       textOf(t, row[2]),
+			Traded:     intOf(t, row[3]) != 0,
+			KAST:       intOf(t, row[4]) != 0,
+			MoneyStart: intOf(t, row[5]),
+			Equip:      intOf(t, row[6]),
+			Spent:      intOf(t, row[7]),
+			Side:       textOf(t, row[8]),
 		})
 	}
 	return out

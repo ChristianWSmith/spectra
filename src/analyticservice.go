@@ -313,10 +313,15 @@ func throttledHeatmapProgress(window time.Duration, emit func(HeatmapProgressEve
 type AnalysisConfigView struct {
 	TradeWindowS     float64            `json:"tradeWindowS"`
 	TradeOppDistance int                `json:"tradeOppDistance"`
-	RuleVersion      int                `json:"ruleVersion"`
 	Loadouts         models.BuyLoadouts `json:"loadouts"`
 	Values           *models.BuyValues  `json:"values"`
 	PricesAvailable  bool               `json:"pricesAvailable"`
+	// Changed reports whether THIS SetAnalysisConfig stored new values: a
+	// save the store judged identical returns the stored view with Changed
+	// false (no write, no fingerprint publish, nothing goes behind), so the
+	// caller can say "no changes" instead of kicking a recompute. A read
+	// (GetAnalysisConfig) always leaves it false.
+	Changed bool `json:"changed"`
 }
 
 // AnalysisConfigInput is the SetAnalysisConfig request. Loadouts is the
@@ -351,7 +356,6 @@ func (s *AnalyticsService) analysisView() (AnalysisConfigView, error) {
 	view := AnalysisConfigView{
 		TradeWindowS:     in.Config.TradeWindowS,
 		TradeOppDistance: in.Config.TradeOppDistance,
-		RuleVersion:      in.Config.RuleVersion,
 		Loadouts:         in.Loadouts,
 		PricesAvailable:  len(prices) > 0,
 	}
@@ -362,11 +366,13 @@ func (s *AnalyticsService) analysisView() (AnalysisConfigView, error) {
 	return view, nil
 }
 
-// SetAnalysisConfig stores the rules and bumps rule_version ONLY when
+// SetAnalysisConfig stores the rules ONLY when
 // something actually changed: an identical save is a NO-OP — no store
-// write, no bump, the current view returned untouched (a Save that changes
-// nothing must leave every match's behind-state alone). The input's
-// ruleVersion is ignored; the stored one is authoritative.
+// write, no fingerprint publish, the current view returned untouched with
+// Changed false (a Save that changes
+// nothing must leave every match's behind-state alone). A save that DID
+// change something returns the stored view with Changed true, which is the
+// caller's signal to kick its one background recompute.
 //
 // VALIDATION (the persistence boundary — this gate, not only the UI):
 //
@@ -391,7 +397,6 @@ func (s *AnalyticsService) SetAnalysisConfig(in AnalysisConfigInput) (AnalysisCo
 	next := models.AnalysisConfig{
 		TradeWindowS:     cur.TradeWindowS,
 		TradeOppDistance: cur.TradeOppDistance,
-		RuleVersion:      cur.RuleVersion,
 	}
 	if in.TradeWindowS != nil {
 		next.TradeWindowS = *in.TradeWindowS
@@ -416,14 +421,13 @@ func (s *AnalyticsService) SetAnalysisConfig(in AnalysisConfigInput) (AnalysisCo
 	if err := validateLoadoutThresholds(loadouts, prices); err != nil {
 		return AnalysisConfigView{}, err
 	}
-	// Identical rules → return the stored view as-is: no write, no bump.
+	// Identical rules → return the stored view as-is: no write, nothing
+	// published, Changed false.
 	if next.TradeWindowS == cur.TradeWindowS &&
 		next.TradeOppDistance == cur.TradeOppDistance &&
-		next.RuleVersion == cur.RuleVersion &&
 		store.SameLoadouts(loadouts, cur.Loadouts) {
 		return cur, nil
 	}
-	next.RuleVersion = cur.RuleVersion + 1 // input ruleVersion ignored — bump on CHANGE
 	// One fingerprint map per tick rate the library needs: the rule save
 	// must move the published row at EVERY rate, or a non-default-rate
 	// match's stamp would keep matching the pre-save row.
@@ -438,7 +442,12 @@ func (s *AnalyticsService) SetAnalysisConfig(in AnalysisConfigInput) (AnalysisCo
 	if _, _, err := s.st.SetConfig(next, loadouts, fps); err != nil {
 		return AnalysisConfigView{}, err
 	}
-	return s.analysisView()
+	saved, err := s.analysisView()
+	if err != nil {
+		return AnalysisConfigView{}, err
+	}
+	saved.Changed = true
+	return saved, nil
 }
 
 // validateLoadoutThresholds enforces full ≥ force per side on the
@@ -893,7 +902,7 @@ type RecomputeAllResult struct {
 
 // RecomputeAll SUBMITS a background re-run of every match behind the
 // current rules (store.MatchListFilter.Behind: ready AND an older
-// analyzed_rule_version — 0/never counts as behind). The set is resolved
+// the match's derivation stamps — 0/never counts as behind). The set is resolved
 // SERVER-SIDE at submission, so the button can never act on a stale
 // client list; every id goes through the same runner as
 // RecomputeAnalysis — per-match dedupe, the single compute slot, and the
@@ -903,8 +912,8 @@ type RecomputeAllResult struct {
 //
 // Config capture: the rules are read ONCE, before the first submit, and
 // the SAME analytics.Config rides every run of the batch — so every member
-// computes AND stamps one rule_version (a save-rules change mid-batch
-// therefore lands on the next batch, never half of this one).
+// computes against one fingerprint generation (a save-rules change
+// mid-batch therefore lands on the next batch, never half of this one).
 //
 // Follow-up: the batch it just submitted arms the ONE bounded follow-up
 // coordinator (followUpLoop): when the runner drains it re-resolves the
@@ -940,7 +949,7 @@ func (s *AnalyticsService) RecomputeAll() (RecomputeAllResult, error) {
 
 // behindIDs resolves the behind set SERVER-side (the ONE spelling
 // RecomputeAll and the follow-up coordinator share): ready matches whose
-// analyzed_rule_version is older than the live rule version.
+// the match's derivation stamps is older than the live rule version.
 func (s *AnalyticsService) behindIDs() ([]int64, error) {
 	behind, err := s.st.ListMatches("", "", false, store.MatchListFilter{Behind: true})
 	if err != nil {
@@ -1163,7 +1172,7 @@ func (s *AnalyticsService) emitEvent(name string, payload any) {
 // per-side classes come from round_side_classes and the round label from
 // round_classifications (both written by analytics.Compute at analyze
 // time under the run's config), so the rows are uniformly stale until a
-// rules change bumps rule_version → behind → RecomputeAll — never a mix
+// rules change moves the published fingerprints → behind → RecomputeAll — never a mix
 // of new-threshold side chips against old-threshold round chips (AGENTS.md
 // "Analysis-rule derived values"). Loss bonus stays a read-time
 // reconstruction (hardcoded CS2 loss-count rules — not a config rule) and

@@ -371,9 +371,6 @@ const economyRows = (n) =>
       classT: number % 2 ? 'eco' : 'force',
       classWhyCT: 'two rifles held over',
       classWhyT: 'low buy after a loss',
-      // Go's RuleVersion is an int (models.EconomyRow) — the side-chip
-      // tooltip composes "(rules v{rule})", so the fixture must too.
-      ruleVersion: 1,
       equipCT: 4000 + i * 100,
       equipT: 3800 + i * 100,
       moneyCT: 1500,
@@ -821,7 +818,7 @@ function econDb(countedN, switches) {
     const e = eco[i];
     run("INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, spent, free_pistol_value, loss_count, loss_bonus) VALUES (3, ?, 'ct', ?, ?, 0, 0, ?, ?)", r.number, e.equipCT, e.moneyCT, lossStored[i].ct.count, lossStored[i].ct.bonus);
     run("INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, spent, free_pistol_value, loss_count, loss_bonus) VALUES (3, ?, 't', ?, ?, 0, 0, ?, ?)", r.number, e.equipT, e.moneyT, lossStored[i].t.count, lossStored[i].t.bonus);
-    run('INSERT INTO round_classifications (match_id, round, label, explanation, rule_version) VALUES (3, ?, ?, ?, ?)', r.number, e.pistolRound ? 'pistol' : '', e.classWhyCT, e.ruleVersion);
+    run('INSERT INTO round_classifications (match_id, round, label, explanation) VALUES (3, ?, ?, ?)', r.number, e.pistolRound ? 'pistol' : '', e.classWhyCT);
     run("INSERT INTO round_side_classes (match_id, round, side, class, why, verdict) VALUES (3, ?, 'ct', ?, ?, ?)", r.number, e.classCT, e.classWhyCT, storedVerdict(e.classCT, e.classT));
     run("INSERT INTO round_side_classes (match_id, round, side, class, why, verdict) VALUES (3, ?, 't', ?, ?, ?)", r.number, e.classT, e.classWhyT, storedVerdict(e.classT, e.classCT));
     // The gear expansion's reads: the freeze-end roster values and the loadouts

@@ -33,7 +33,7 @@ func TestAnalyticsTablesFreshOpen(t *testing.T) {
 	}
 	id := saveTestMatch(t, s, "/d/analytics.dem", "sha-analytics", time.Now())
 	if err := s.ReplaceRoundClassifications(id, []models.RoundClassification{
-		{Round: 1, Label: "pistol", Confidence: 1, RuleVersion: 1, Explanation: "half start"},
+		{Round: 1, Label: "pistol", Confidence: 1, Explanation: "half start"},
 	}); err != nil {
 		t.Fatalf("ReplaceRoundClassifications: %v", err)
 	}
@@ -68,14 +68,8 @@ func TestConfigSeedAndSet(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetConfig: %v", err)
 	}
-	// The seed version (store.DefaultConfig.RuleVersion): 1 → 2 with the
-	// enemy-damage folds (2026-11-18), 2 → 3 with the projectile-link utility pairing,
-	// 3 → 4 with the kill-credit rule (kill_credit), 4 → 5 with the stored flash
-	// pairing (utility_flash_blinds), 5 → 6 with the trade kills moving to
-	// trade_kill_tags (player_stats.trade_kills retired), 6 → 7 with the pistol rule
-	// and the stored round verdicts.
-	if c.TradeWindowS != 5.0 || c.RuleVersion != 7 {
-		t.Errorf("seeded config = %+v, want defaults 5/v7", c)
+	if c.TradeWindowS != 5.0 {
+		t.Errorf("seeded config = %+v, want the 5 s default", c)
 	}
 	if c.TradeOppDistance != 1000 {
 		t.Errorf("seeded tradeOppDistance = %d, want the 1000u default", c.TradeOppDistance)
@@ -84,16 +78,13 @@ func TestConfigSeedAndSet(t *testing.T) {
 	if c2, err := s.GetConfig(); err != nil || c2 != c {
 		t.Errorf("second GetConfig = %+v, %v", c2, err)
 	}
-	// Round-trip the new field with the rest of the config. The values
-	// change from the defaults, so the version must move with them (the
-	// SetConfig guard: a value change arrives bumped).
+	// Round-trip the values with the rest of the config.
 	saved, loadouts, err := s.setConfigT(models.AnalysisConfig{
-		TradeWindowS: 3.5, TradeOppDistance: 350, RuleVersion: 8,
-	}, models.DefaultBuyLoadouts())
+		TradeWindowS: 3.5, TradeOppDistance: 350}, models.DefaultBuyLoadouts())
 	if err != nil {
 		t.Fatalf("SetConfig: %v", err)
 	}
-	if saved.TradeWindowS != 3.5 || saved.RuleVersion != 8 {
+	if saved.TradeWindowS != 3.5 {
 		t.Errorf("saved = %+v", saved)
 	}
 	// The loadout definitions ride the same call: defaults round-trip.
@@ -105,61 +96,6 @@ func TestConfigSeedAndSet(t *testing.T) {
 	}
 	if c3, err := s.GetConfig(); err != nil || c3.TradeOppDistance != 350 {
 		t.Errorf("re-read tradeOppDistance = %d, %v, want 350", c3.TradeOppDistance, err)
-	}
-}
-
-// TestSetConfigRefusesAValueChangedWithoutVersionBump pins the guard: CHANGED
-// rule values must arrive with a MOVED RuleVersion (upward — a decrease would
-// leave matches stamped above the live version, reading pre-edit rows as
-// fresh). The refusal happens before any write, so a refused call leaves the
-// stored pair untouched. A version move with identical values stays legal
-// (a generation bump with no field change), and so does a normal bumped edit.
-func TestSetConfigRefusesAValueChangedWithoutVersionBump(t *testing.T) {
-	s := openMem(t)
-	base, err := s.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-
-	// Values changed, version standing → refused, nothing stored.
-	next := base
-	next.TradeWindowS = base.TradeWindowS + 1
-	if _, _, err := s.setConfigT(next, models.DefaultBuyLoadouts()); err == nil {
-		t.Fatal("a value change at the standing rule version was accepted, want a refusal")
-	}
-	if got, err := s.GetConfig(); err != nil || got != base {
-		t.Errorf("config after the refused save = %+v (%v), want the untouched %+v", got, err, base)
-	}
-
-	// Values changed, version decreased → refused the same way (the
-	// decrease would strand every stamped match above the live version).
-	next.RuleVersion = base.RuleVersion - 1
-	if _, _, err := s.setConfigT(next, models.DefaultBuyLoadouts()); err == nil {
-		t.Fatal("a value change with a decreased rule version was accepted, want a refusal")
-	}
-
-	// A loadout change rides the same guard (it moves the round classes).
-	bumped := base
-	bumped.RuleVersion = base.RuleVersion + 1
-	load := models.DefaultBuyLoadouts()
-	load.Force.T = append(load.Force.T, models.LoadoutItem{ID: "AWP", Qty: 1})
-	if _, _, err := s.setConfigT(bumped, load); err != nil {
-		t.Fatalf("a bumped loadout edit: %v", err)
-	}
-	if _, _, err := s.setConfigT(bumped, models.DefaultBuyLoadouts()); err == nil {
-		t.Fatal("a loadout change at the standing rule version was accepted, want a refusal")
-	}
-
-	// Identical values at the standing version are the normal no-op path
-	// (the service returns before SetConfig, but the store must not refuse
-	// it either), and a version bump with no value change stays legal.
-	if _, _, err := s.setConfigT(bumped, load); err != nil {
-		t.Fatalf("an identical-values save: %v", err)
-	}
-	onlyBump := bumped
-	onlyBump.RuleVersion = bumped.RuleVersion + 1
-	if _, _, err := s.setConfigT(onlyBump, load); err != nil {
-		t.Fatalf("a version-only move: %v", err)
 	}
 }
 
@@ -249,7 +185,7 @@ func TestGetEconomyLossBonus(t *testing.T) {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
 	if err := s.ReplaceRoundClassifications(id, []models.RoundClassification{
-		{Round: 1, Label: "pistol", Confidence: 1, RuleVersion: 1, Explanation: "half start"},
+		{Round: 1, Label: "pistol", Confidence: 1, Explanation: "half start"},
 	}); err != nil {
 		t.Fatalf("ReplaceRoundClassifications: %v", err)
 	}
@@ -330,9 +266,9 @@ func TestGetEconomyUnanalyzedClassesAreHonestUnknown(t *testing.T) {
 	if err != nil || len(rows) != 1 {
 		t.Fatalf("GetEconomy = %d rows, %v, want 1", len(rows), err)
 	}
-	if rows[0].Label != "" || rows[0].Explanation != "" || rows[0].RuleVersion != 0 || rows[0].PistolRound {
-		t.Errorf("unanalyzed row label/pistol = %q/%q/v%d/%v, want \"\"/\"\"/0/false",
-			rows[0].Label, rows[0].Explanation, rows[0].RuleVersion, rows[0].PistolRound)
+	if rows[0].Label != "" || rows[0].Explanation != "" || rows[0].PistolRound {
+		t.Errorf("unanalyzed row label/pistol = %q/%q/%v, want \"\"/\"\"/false",
+			rows[0].Label, rows[0].Explanation, rows[0].PistolRound)
 	}
 	emptyClasses(rows[0], "never analyzed")
 
@@ -341,7 +277,7 @@ func TestGetEconomyUnanalyzedClassesAreHonestUnknown(t *testing.T) {
 	// PistolRound still derives from it — while the side classes stay
 	// empty until a re-run.
 	if err := s.ReplaceRoundClassifications(id, []models.RoundClassification{
-		{Round: 1, Label: "pistol", Confidence: 1, RuleVersion: 1, Explanation: "half start"},
+		{Round: 1, Label: "pistol", Confidence: 1, Explanation: "half start"},
 	}); err != nil {
 		t.Fatalf("ReplaceRoundClassifications: %v", err)
 	}
@@ -380,7 +316,7 @@ func TestRoundSideClassesReachExistingDB(t *testing.T) {
 	}
 	// The old build's analyzed shape: round label only.
 	if err := s.ReplaceRoundClassifications(id, []models.RoundClassification{
-		{Round: 1, Label: "pistol", Confidence: 1, RuleVersion: 1, Explanation: "half start"},
+		{Round: 1, Label: "pistol", Confidence: 1, Explanation: "half start"},
 	}); err != nil {
 		t.Fatalf("ReplaceRoundClassifications: %v", err)
 	}
@@ -457,7 +393,6 @@ func TestAnalysisConfigDDLDefaultsMatchGoSeed(t *testing.T) {
 	cols := map[string]float64{
 		"trade_window_s":     DefaultConfig.TradeWindowS,
 		"trade_opp_distance": float64(DefaultConfig.TradeOppDistance),
-		"rule_version":       float64(DefaultConfig.RuleVersion),
 	}
 	for col, want := range cols {
 		re := regexp.MustCompile(`\b` + col + `\s+(?:INTEGER|REAL) NOT NULL DEFAULT ([0-9.]+)`)

@@ -59,7 +59,7 @@ func TestComputeWritesGrenadeLinks(t *testing.T) {
 		t.Fatalf("store.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	if _, _, err := setConfigFP(st, models.AnalysisConfig{TradeWindowS: 5, TradeOppDistance: 1000, RuleVersion: 1}, models.DefaultBuyLoadouts()); err != nil {
+	if _, _, err := setConfigFP(st, models.AnalysisConfig{TradeWindowS: 5, TradeOppDistance: 1000}, models.DefaultBuyLoadouts()); err != nil {
 		t.Fatalf("SetConfig: %v", err)
 	}
 	id, err := st.CreateMatchRow("/d/links.dem", "sha-grenade-links", 1)

@@ -22,6 +22,7 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/query"
 	"github.com/ChristianWSmith/spectra/internal/store"
+	"github.com/ChristianWSmith/spectra/internal/store/storetest"
 )
 
 func openSeededLibrary(t *testing.T) *store.Store {
@@ -138,16 +139,10 @@ func seedLibraryKillCredit(t *testing.T, st *store.Store, db *sql.DB) {
 			t.Fatalf("clutches replace: %v", err)
 		}
 	}
-	// The analyze stage also stamps each analyzed match's rule version; the
-	// freshness reads (metric() over match values) need that stamp.
-	cfg, err := st.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
+	// The analyze stage also stamps each analyzed match's derivations; the
+	// freshness reads (metric() over match values) need those stamps.
 	for _, id := range ids {
-		if err := st.SetMatchRuleVersion(id, cfg.RuleVersion); err != nil {
-			t.Fatalf("SetMatchRuleVersion: %v", err)
-		}
+		storetest.StampAnalyzed(t, st, id)
 	}
 }
 
@@ -310,7 +305,7 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 				t.Fatalf("scopes: %v", err)
 			}
 			for _, sc := range scopesToRun {
-				if err := metrics.RunRaw(t.Context(), st, id, int(version), 0, expr, sc); err != nil {
+				if err := metrics.RunRaw(t.Context(), st, id, int(version), expr, sc); err != nil {
 					t.Fatalf("run (scope %+v): %v", sc, err)
 				}
 			}

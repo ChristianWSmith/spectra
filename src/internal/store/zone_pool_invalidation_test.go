@@ -14,35 +14,24 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/models"
 )
 
-// liveRuleVersion is the analysis rule version a freshness read is judged
-// against (the config's own stamp).
-func liveRuleVersion(t *testing.T, s *Store) int {
-	t.Helper()
-	cfg, err := s.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	return cfg.RuleVersion
-}
-
 // seedCareerFresh stores ONE fresh career row for steam on the named metric:
 // the player's own unit reads fresh until something marks the metric behind.
-func seedCareerFresh(t *testing.T, s *Store, name, steam string, live int) {
+func seedCareerFresh(t *testing.T, s *Store, name, steam string) {
 	t.Helper()
 	m := mustGetMetric(t, s, name)
 	one := 1.0
-	if err := s.ReplaceRawMetricValues(m.ID, m.Version, live, RawScope{SteamID: steam},
+	if err := s.ReplaceRawMetricValues(m.ID, m.Version, RawScope{SteamID: steam},
 		[]RawMetricRow{{SubjectKey: steam, Dim: "de_mirage|0", Value: &one}}); err != nil {
 		t.Fatalf("ReplaceRawMetricValues(%s): %v", name, err)
 	}
 }
 
 // seedMapFresh stores ONE fresh map unit row for mapName on the named metric.
-func seedMapFresh(t *testing.T, s *Store, name, mapName string, live int) {
+func seedMapFresh(t *testing.T, s *Store, name, mapName string) {
 	t.Helper()
 	m := mustGetMetric(t, s, name)
 	one := 1.0
-	if err := s.ReplaceRawMetricValues(m.ID, m.Version, live, RawScope{Map: mapName},
+	if err := s.ReplaceRawMetricValues(m.ID, m.Version, RawScope{Map: mapName},
 		[]RawMetricRow{{SubjectKey: mapName, Dim: mapName + "|0", Value: &one}}); err != nil {
 		t.Fatalf("ReplaceRawMetricValues(%s): %v", name, err)
 	}
@@ -50,7 +39,7 @@ func seedMapFresh(t *testing.T, s *Store, name, mapName string, live int) {
 
 // careerFreshRows counts the named metric's fresh career rows for steam:
 // 0 means that player's unit reads behind.
-func careerFreshRows(t *testing.T, s *Store, name, steam string, live int) int {
+func careerFreshRows(t *testing.T, s *Store, name, steam string) int {
 	t.Helper()
 	got, err := s.MetricFreshForPlayer(steam)
 	if err != nil {
@@ -61,7 +50,7 @@ func careerFreshRows(t *testing.T, s *Store, name, steam string, live int) int {
 
 // mapFreshRows counts the named metric's fresh map unit rows for mapName:
 // 0 means that map's unit reads behind.
-func mapFreshRows(t *testing.T, s *Store, name, mapName string, live int) int {
+func mapFreshRows(t *testing.T, s *Store, name, mapName string) int {
 	t.Helper()
 	got, err := s.MetricFreshForMap(mapName)
 	if err != nil {
@@ -103,34 +92,33 @@ func selectZoneSet(t *testing.T, s *Store, mapName, name, zoneName string) int64
 func TestZoneSetWriteMarksZonePoolsBehind(t *testing.T) {
 	s := openMem(t)
 	saveZoneMapMatch(t, s, "de_mirage", "sha-zone-pools")
-	live := liveRuleVersion(t, s)
 
-	seedCareerFresh(t, s, "career_zone_kills", "100", live)
-	seedMapFresh(t, s, "map_zone_kills", "de_mirage", live)
-	seedMapFresh(t, s, "map_zone_all_kills", "de_mirage", live)
-	seedCareerFresh(t, s, "career_kills", "100", live)
-	if n := careerFreshRows(t, s, "career_zone_kills", "100", live); n == 0 {
+	seedCareerFresh(t, s, "career_zone_kills", "100")
+	seedMapFresh(t, s, "map_zone_kills", "de_mirage")
+	seedMapFresh(t, s, "map_zone_all_kills", "de_mirage")
+	seedCareerFresh(t, s, "career_kills", "100")
+	if n := careerFreshRows(t, s, "career_zone_kills", "100"); n == 0 {
 		t.Fatal("the career zone pool is not fresh before the write")
 	}
-	if n := mapFreshRows(t, s, "map_zone_kills", "de_mirage", live); n == 0 {
+	if n := mapFreshRows(t, s, "map_zone_kills", "de_mirage"); n == 0 {
 		t.Fatal("the map zone pool is not fresh before the write")
 	}
-	if n := mapFreshRows(t, s, "map_zone_all_kills", "de_mirage", live); n == 0 {
+	if n := mapFreshRows(t, s, "map_zone_all_kills", "de_mirage"); n == 0 {
 		t.Fatal("the all-players map zone pool is not fresh before the write")
 	}
 
 	selectZoneSet(t, s, "de_mirage", "pools", "P")
 
-	if n := careerFreshRows(t, s, "career_zone_kills", "100", live); n != 0 {
+	if n := careerFreshRows(t, s, "career_zone_kills", "100"); n != 0 {
 		t.Errorf("career zone pool after a zone-set write = %d fresh rows, want 0 (behind)", n)
 	}
-	if n := mapFreshRows(t, s, "map_zone_kills", "de_mirage", live); n != 0 {
+	if n := mapFreshRows(t, s, "map_zone_kills", "de_mirage"); n != 0 {
 		t.Errorf("map zone pool after a zone-set write = %d fresh rows, want 0 (behind)", n)
 	}
-	if n := mapFreshRows(t, s, "map_zone_all_kills", "de_mirage", live); n != 0 {
+	if n := mapFreshRows(t, s, "map_zone_all_kills", "de_mirage"); n != 0 {
 		t.Errorf("all-players map zone pool after a zone-set write = %d fresh rows, want 0 (behind)", n)
 	}
-	if n := careerFreshRows(t, s, "career_kills", "100", live); n == 0 {
+	if n := careerFreshRows(t, s, "career_kills", "100"); n == 0 {
 		t.Errorf("a pool that reads no zone table went behind: %d fresh rows", n)
 	}
 }
@@ -221,26 +209,25 @@ func TestZoneSetWriteMarksEveryMapAndPlayerBehind(t *testing.T) {
 	s := openMem(t)
 	saveZoneMapMatch(t, s, "de_mirage", "sha-zone-breadth-mirage")
 	saveZoneMapMatch(t, s, "de_dust2", "sha-zone-breadth-dust2")
-	live := liveRuleVersion(t, s)
 
 	// Fresh units for the OTHER map and for the player, plus non-zone pools.
-	seedCareerFresh(t, s, "career_zone_kills", "100", live)
-	seedMapFresh(t, s, "map_zone_kills", "de_dust2", live)
-	seedCareerFresh(t, s, "career_kills", "100", live)
-	seedMapFresh(t, s, "map_matches", "de_dust2", live)
+	seedCareerFresh(t, s, "career_zone_kills", "100")
+	seedMapFresh(t, s, "map_zone_kills", "de_dust2")
+	seedCareerFresh(t, s, "career_kills", "100")
+	seedMapFresh(t, s, "map_matches", "de_dust2")
 
 	selectZoneSet(t, s, "de_mirage", "breadth", "B")
 
-	if n := careerFreshRows(t, s, "career_zone_kills", "100", live); n != 0 {
+	if n := careerFreshRows(t, s, "career_zone_kills", "100"); n != 0 {
 		t.Errorf("career zone pool after a zone-set write on another map = %d fresh rows, want 0", n)
 	}
-	if n := mapFreshRows(t, s, "map_zone_kills", "de_dust2", live); n != 0 {
+	if n := mapFreshRows(t, s, "map_zone_kills", "de_dust2"); n != 0 {
 		t.Errorf("the other map's zone pool = %d fresh rows, want 0 (the bump is per metric, not per unit)", n)
 	}
-	if n := careerFreshRows(t, s, "career_kills", "100", live); n == 0 {
+	if n := careerFreshRows(t, s, "career_kills", "100"); n == 0 {
 		t.Errorf("a career pool reading no zone table went behind: %d fresh rows", n)
 	}
-	if n := mapFreshRows(t, s, "map_matches", "de_dust2", live); n == 0 {
+	if n := mapFreshRows(t, s, "map_matches", "de_dust2"); n == 0 {
 		t.Errorf("a map pool reading no zone table went behind: %d fresh rows", n)
 	}
 }

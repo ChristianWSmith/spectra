@@ -2,6 +2,7 @@ package store
 
 import (
 	"database/sql"
+	"maps"
 	"math"
 	"testing"
 	"time"
@@ -28,23 +29,19 @@ func counterStrafeRun(t *testing.T, s *Store, steam string) (float64, bool) {
 // TestReplaceWeaponFactsMarksWeaponMetricsBehind pins the legacy weapons
 // import's invalidation (packsink.go → ReplaceWeaponFacts): replacing the
 // table with a CHANGED set marks the weapons-touching metrics behind — the
-// same marking ApplyExtraction's weapon path makes — while rule_version
-// stays put (nothing in the analysis pass reads weapons) and an identical
-// set is a full no-op: no rewrite, no marking.
+// same marking ApplyExtraction's weapon path makes — while the published
+// fingerprints stay put (nothing in the analysis pass reads weapons) and an
+// identical set is a full no-op: no rewrite, no marking.
 func TestReplaceWeaponFactsMarksWeaponMetricsBehind(t *testing.T) {
 	s := openMem(t)
-	cfg, err := s.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	live := cfg.RuleVersion
 	// A ready match is the library-wide unit's guard: an empty library owes
 	// nothing, so the marking below needs one ready row to be observable.
 	seedReadyMatch(t, s, "legacy-weapons")
+	fpsBefore := publishedFps(t, s)
 	m := touchedMetric(t, s, "legacy_strafe_rate", "match",
 		"SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM weapons", []string{"weapons"})
-	insertFreshMatchRow(t, s, m, 0, live) // library-wide unit: run at match 0
-	if c := coverageOf(t, s, m.ID, live); c.Behind {
+	insertFreshMatchRow(t, s, m, 0) // library-wide unit: run at match 0
+	if c := coverageOf(t, s, m.ID); c.Behind {
 		t.Fatalf("weapons metric before any import = %+v, want fresh", c)
 	}
 	metricVersion := func() int {
@@ -61,14 +58,14 @@ func TestReplaceWeaponFactsMarksWeaponMetricsBehind(t *testing.T) {
 	if err := s.ReplaceWeaponFacts(facts); err != nil {
 		t.Fatalf("ReplaceWeaponFacts: %v", err)
 	}
-	if c := coverageOf(t, s, m.ID, live); !c.Behind {
+	if c := coverageOf(t, s, m.ID); !c.Behind {
 		t.Errorf("weapons metric after a changed import = %+v, want behind", c)
 	}
 	if got := metricVersion(); got != v0+1 {
 		t.Errorf("metric version after the import = %d, want %d (one marking)", got, v0+1)
 	}
-	if c, err := s.GetConfig(); err != nil || c.RuleVersion != live {
-		t.Errorf("rule_version after a weapons import = %+v (%v), want unchanged %d", c, err, live)
+	if got, want := publishedFps(t, s), fpsBefore; !maps.Equal(got, want) {
+		t.Errorf("published fingerprints after a weapons import = %v, want unchanged %v", got, want)
 	}
 
 	// An identical set is a full no-op: no second marking.

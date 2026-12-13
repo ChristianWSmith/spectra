@@ -60,7 +60,6 @@ func TestGoldenRoundScoreLastRoundIsFinalScore(t *testing.T) {
 		cfg := analytics.ConfigFrom(models.AnalysisConfig{
 			TradeWindowS:     5.0,
 			TradeOppDistance: store.DefaultConfig.TradeOppDistance,
-			RuleVersion:      1,
 		}, defaultBuy(), 0)
 		if err := analytics.Compute(st, id, cfg); err != nil {
 			t.Fatalf("%s: analytics.Compute: %v", name, err)
@@ -70,7 +69,7 @@ func TestGoldenRoundScoreLastRoundIsFinalScore(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: GetMetricByName: %v", name, err)
 		}
-		if err := metrics.RunRaw(context.Background(), st, mt.ID, mt.Version, 1, mt.RunExpr, store.RawScope{MatchID: id}); err != nil {
+		if err := metrics.RunRaw(context.Background(), st, mt.ID, mt.Version, mt.RunExpr, store.RawScope{MatchID: id}); err != nil {
 			t.Fatalf("%s: RunRaw: %v", name, err)
 		}
 		res, err := st.RunReadOnly(

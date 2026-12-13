@@ -135,7 +135,6 @@ func TestRuleChangeSendsNonDefaultRateMatchBehind(t *testing.T) {
 	// A rule save moving a tick-rate-declared input.
 	next := in.Config
 	next.TradeWindowS += 1
-	next.RuleVersion = in.Config.RuleVersion + 1
 	nextIn := store.AnalysisInput{Config: next, Loadouts: in.Loadouts, Buy: in.Buy}
 	fps, err := LiveFingerprintsByRate(st, nextIn)
 	if err != nil {

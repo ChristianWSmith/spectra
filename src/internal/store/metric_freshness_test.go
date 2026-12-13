@@ -15,11 +15,6 @@ import (
 // is known, the same rows read fresh.
 func TestUnknownTouchedReadsBehind(t *testing.T) {
 	s := mustOpenMemory(t)
-	cfg, err := s.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	live := cfg.RuleVersion
 	matchID := seedReadyMatch(t, s, "unknown-touched")
 	m, err := s.SaveMetricWithDeps(models.MetricRow{
 		Name: "unknown_touched", Title: "unknown_touched",
@@ -29,17 +24,17 @@ func TestUnknownTouchedReadsBehind(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SaveMetricWithDeps: %v", err)
 	}
-	if err := s.InsertMetricValues(m.ID, m.Version, live, []MetricValueRow{
+	if err := s.InsertMetricValues(m.ID, m.Version, []MetricValueRow{
 		{MatchID: matchID, SubjectKey: "76561198000000001", Value: 1},
 	}); err != nil {
 		t.Fatalf("InsertMetricValues: %v", err)
 	}
-	stampRun(t, s, m.ID, matchID, m.Version, live)
-	if c := coverageOf(t, s, m.ID, live); !c.Behind || c.FreshRows != 1 {
+	stampRun(t, s, m.ID, matchID, m.Version)
+	if c := coverageOf(t, s, m.ID); !c.Behind || c.FreshRows != 1 {
 		t.Fatalf("unknown touched = %+v, want behind with its row counted", c)
 	}
 	markTouched(t, s, m.ID)
-	if c := coverageOf(t, s, m.ID, live); c.Behind {
+	if c := coverageOf(t, s, m.ID); c.Behind {
 		t.Fatalf("known touched = %+v, want fresh", c)
 	}
 }
@@ -49,11 +44,6 @@ func TestUnknownTouchedReadsBehind(t *testing.T) {
 // library-wide raw metric never reads behind after its own run.
 func TestRawRunRecordsCoverTheirUnits(t *testing.T) {
 	s := mustOpenMemory(t)
-	cfg, err := s.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	live := cfg.RuleVersion
 	m, err := s.SaveMetricWithDeps(models.MetricRow{
 		Name: "lib_raw", Title: "lib_raw", Origin: "user",
 		Expr:    "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE 1 = 0",
@@ -63,11 +53,11 @@ func TestRawRunRecordsCoverTheirUnits(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SaveMetricWithDeps: %v", err)
 	}
-	if c := coverageOf(t, s, m.ID, live); c.Behind {
+	if c := coverageOf(t, s, m.ID); c.Behind {
 		t.Fatalf("empty library = %+v, want not behind (no unit yet)", c)
 	}
 	seedReadyMatch(t, s, "lib-raw")
-	if c := coverageOf(t, s, m.ID, live); !c.Behind {
+	if c := coverageOf(t, s, m.ID); !c.Behind {
 		t.Fatalf("never run on a ready library = %+v, want behind", c)
 	}
 	// The status flip moved the library (only ready matches count), so the
@@ -76,16 +66,16 @@ func TestRawRunRecordsCoverTheirUnits(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetMetricByName: %v", err)
 	}
-	if err := s.ReplaceRawMetricValues(m.ID, m.Version, live, RawScope{}, nil); err != nil {
+	if err := s.ReplaceRawMetricValues(m.ID, m.Version, RawScope{}, nil); err != nil {
 		t.Fatalf("ReplaceRawMetricValues: %v", err)
 	}
-	if c := coverageOf(t, s, m.ID, live); c.Behind || c.FreshRows != 0 {
+	if c := coverageOf(t, s, m.ID); c.Behind || c.FreshRows != 0 {
 		t.Fatalf("after a zero-row library run = %+v, want fresh with no rows", c)
 	}
 	if _, err := s.db.Exec(`UPDATE metrics SET version = version + 1 WHERE id = ?`, m.ID); err != nil {
 		t.Fatalf("bump: %v", err)
 	}
-	if c := coverageOf(t, s, m.ID, live); !c.Behind {
+	if c := coverageOf(t, s, m.ID); !c.Behind {
 		t.Fatalf("after a version bump = %+v, want behind", c)
 	}
 }
@@ -96,11 +86,6 @@ func TestRawRunRecordsCoverTheirUnits(t *testing.T) {
 // run record.
 func TestRawRoundScopeCoveredWhenMatchHasNoRounds(t *testing.T) {
 	s := mustOpenMemory(t)
-	cfg, err := s.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	live := cfg.RuleVersion
 	bare := seedReadyMatch(t, s, "no-rounds")
 	m, err := s.SaveMetricWithDeps(models.MetricRow{
 		Name: "round_raw", Title: "round_raw", Origin: "user",
@@ -111,19 +96,19 @@ func TestRawRoundScopeCoveredWhenMatchHasNoRounds(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SaveMetricWithDeps: %v", err)
 	}
-	if c := coverageOf(t, s, m.ID, live); c.Behind {
+	if c := coverageOf(t, s, m.ID); c.Behind {
 		t.Fatalf("ready match with no rounds = %+v, want no-data (not behind)", c)
 	}
 	if _, err := s.db.Exec(`INSERT INTO rounds (match_id, number) VALUES (?, 1)`, bare); err != nil {
 		t.Fatalf("insert round: %v", err)
 	}
-	if c := coverageOf(t, s, m.ID, live); !c.Behind {
+	if c := coverageOf(t, s, m.ID); !c.Behind {
 		t.Fatalf("round with no run record = %+v, want behind", c)
 	}
-	if err := s.ReplaceRawMetricValues(m.ID, m.Version, live, RawScope{MatchID: bare, Round: 1}, nil); err != nil {
+	if err := s.ReplaceRawMetricValues(m.ID, m.Version, RawScope{MatchID: bare, Round: 1}, nil); err != nil {
 		t.Fatalf("ReplaceRawMetricValues: %v", err)
 	}
-	if c := coverageOf(t, s, m.ID, live); c.Behind {
+	if c := coverageOf(t, s, m.ID); c.Behind {
 		t.Fatalf("round after its run = %+v, want fresh", c)
 	}
 }
@@ -170,53 +155,6 @@ func TestBuiltinsDeriveTouchedAtOpen(t *testing.T) {
 	// the roster reads.
 	if !equalStrings(tr.Touched, []string{"match_trade_opps", "player_stats", "trade_kill_tags"}) {
 		t.Fatalf("trade_rate touched = %v", tr.Touched)
-	}
-}
-
-// TestAnalysisRuleAxisAgreesAcrossSpellings: the freshness rule axis is
-// spelled twice — analysisTouchedExpr in SQL (the stored-value predicate
-// metricValueFreshCond evaluates over metrics.touched) and touchesAnalysis
-// in Go (UnitFresh's clamp over the touched set it is handed) — and the two
-// must classify every stored set the same way, or a metric could read fresh
-// on one path and behind on the other.
-func TestAnalysisRuleAxisAgreesAcrossSpellings(t *testing.T) {
-	s := mustOpenMemory(t)
-	// Read the catalog first: the store serves one connection at a time, so
-	// a second query must not run while this cursor is open.
-	type storedMetric struct {
-		id      int64
-		name    string
-		touched string
-	}
-	var all []storedMetric
-	rows, err := s.db.Query(`SELECT id, name, touched FROM metrics`)
-	if err != nil {
-		t.Fatalf("list metrics: %v", err)
-	}
-	for rows.Next() {
-		var m storedMetric
-		if err := rows.Scan(&m.id, &m.name, &m.touched); err != nil {
-			rows.Close()
-			t.Fatalf("scan metric: %v", err)
-		}
-		all = append(all, m)
-	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		t.Fatalf("list metrics: %v", err)
-	}
-	rows.Close()
-	if len(all) == 0 {
-		t.Fatal("no metrics in the catalog")
-	}
-	for _, m := range all {
-		var sqlSays int
-		if err := s.db.QueryRow(`SELECT `+analysisTouchedExpr+` FROM metrics m WHERE m.id = ?`, m.id).Scan(&sqlSays); err != nil {
-			t.Fatalf("rule axis of %s: %v", m.name, err)
-		}
-		if goSays := touchesAnalysis(m.touched); (sqlSays == 1) != goSays {
-			t.Errorf("metric %s (touched %q): SQL rule axis = %v, Go rule axis = %v", m.name, m.touched, sqlSays == 1, goSays)
-		}
 	}
 }
 

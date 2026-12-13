@@ -37,18 +37,11 @@ var matchColumnsSQL = strings.Join(matchColumns, ", ")
 // path/sha256/size stay lifecycle-owned (CreateMatchRow wrote them) and
 // position_* stay sidecar-owned (SetPositionMeta writes them from the
 // sidecar's close meta).
-//
-// analyzed_rule_version is analytics-owned (SetMatchRuleVersion stamps it
-// at the END of a successful analytics.Compute): it is deliberately NOT
-// in matchColumns — neither GetMatch's SELECT nor SaveExtracted's UPDATE
-// walks it, so a reprocess keeps the old stamp until its analyze stage
-// re-stamps it and every hot match read stays column-free. It is listed
-// here so that ownership is pinned in one place (and the skip already
-// exists, should the column ever join matchColumns).
+// Every match column that is neither extract-owned nor lifecycle-owned is
+// listed here so the ownership split is pinned in one place.
 var matchOwnedElsewhere = map[string]bool{
 	"id": true, "path": true, "sha256": true, "size": true,
 	"sample_rate": true, "position_frames": true, "position_encoding": true,
-	"analyzed_rule_version": true,
 }
 
 // Event limits: DefaultEventLimit is what GetEvents applies when the caller
@@ -304,17 +297,12 @@ func matchListWhere(query string, filters []MatchListFilter) (string, []any) {
 		}
 		if f.Behind {
 			// The behind predicate (see MatchListFilter): an uncorrelated
-			// scalar subquery — one lookup per query, never per row. The
-			// COALESCE wraps the WHOLE subquery (an empty analysis_config
-			// yields no row at all, so a per-row COALESCE would still be
-			// NULL): an unseeded single-row table reads as "no rules saved
-			// yet", standing at store.DefaultConfig.RuleVersion — the value
-			// interpolated here and the same number analysis_config's own
-			// column default seeds — instead of NULL comparisons that
-			// silently match nothing. The interpolation keeps the two from
-			// drifting in code; TestBehindFacetUnseededConfig pins the value.
+			// EXISTS per derivation — one lookup per query, never per row.
 			// Stamp freshness: behind while any stamped derivation is not
-			// current for the match (a stale stamp, or none at all).
+			// current for the match (a stale stamp, or none at all, and a
+			// derivation with no published fingerprint fails closed).
+			// TestBehindFacetUnpublishedFingerprintsFailClosed pins that
+			// arm.
 			conds = append(conds, `NOT `+stampsCurrentSQL("m.id", stampedDerivations)+`
 				AND m.status = ?`)
 			args = append(args, models.StatusReady)

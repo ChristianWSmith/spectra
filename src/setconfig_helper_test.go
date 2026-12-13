@@ -2,6 +2,8 @@ package main
 
 import (
 	"database/sql"
+	"fmt"
+	"strings"
 
 	"github.com/ChristianWSmith/spectra/internal/analytics"
 	"github.com/ChristianWSmith/spectra/internal/models"
@@ -38,13 +40,7 @@ func stampMatchLive(st *store.Store, matchID int64) error {
 			return err
 		}
 	}
-	// The analyze stage also writes the rule version it analyzed under (the
-	// provenance column; no freshness reads it).
-	cfg, err := st.GetConfig()
-	if err != nil {
-		return err
-	}
-	return st.SetMatchRuleVersion(matchID, cfg.RuleVersion)
+	return nil
 }
 
 // stampMatchStale stamps every derivation of one match with a fingerprint no
@@ -64,4 +60,21 @@ func stampMatchStale(st *store.Store, matchID int64) error {
 		}
 	}
 	return nil
+}
+
+// fingerprintRows reads the published analysis fingerprints back as one
+// ordered "derivation=fingerprint;" string — the cheap observable of "did
+// this write move what the freshness predicates compare against".
+func fingerprintRows(st *store.Store) (string, error) {
+	res, err := st.RunReadOnly(
+		`SELECT derivation || '=' || fingerprint || ';' FROM analysis_fingerprints
+		 ORDER BY derivation, tick_rate`, nil, 1, 0)
+	if err != nil {
+		return "", err
+	}
+	var b strings.Builder
+	for _, row := range res.Rows {
+		fmt.Fprint(&b, row[0])
+	}
+	return b.String(), nil
 }

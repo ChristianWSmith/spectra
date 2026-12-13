@@ -18,7 +18,7 @@ type refRow struct {
 // runRef runs MetricRefSQL for a metric with the named binds substituted by
 // literal values (the statement's executor does that binding in production)
 // and returns its rows as a statement would see them.
-func runRef(t *testing.T, s *Store, name string, binds map[string]string, rule int) []refRow {
+func runRef(t *testing.T, s *Store, name string, binds map[string]string) []refRow {
 	t.Helper()
 	names := make([]string, 0, len(binds))
 	for k := range binds {
@@ -66,22 +66,17 @@ func sortedKeys(rows []refRow) []refRow {
 // value, the behind mark the statement sees.
 func TestMetricReferenceReadEqualsMatchRead(t *testing.T) {
 	s, _ := openFileStore(t)
-	cfg, err := s.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	live := cfg.RuleVersion
 	match := seedReadyMatch(t, s, "builder-ref-match")
 	m := seedOrderMetric(t, s, "builder_ref_match", "user")
 
-	if err := s.InsertMetricValues(m.ID, m.Version, live, []MetricValueRow{
+	if err := s.InsertMetricValues(m.ID, m.Version, []MetricValueRow{
 		{MatchID: match, SubjectKey: "76561198000000001", Value: 1},
 		{MatchID: match, SubjectKey: "76561198000000002", Value: 2},
 	}); err != nil {
 		t.Fatalf("insert fresh: %v", err)
 	}
 	const staleKey = "76561198000000003"
-	if err := s.InsertMetricValues(m.ID, 0, live, []MetricValueRow{
+	if err := s.InsertMetricValues(m.ID, 0, []MetricValueRow{
 		{MatchID: match, SubjectKey: staleKey, Value: 77},
 	}); err != nil {
 		t.Fatalf("insert stale: %v", err)
@@ -91,7 +86,7 @@ func TestMetricReferenceReadEqualsMatchRead(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetMetricValuesForMatch: %v", err)
 	}
-	ref := runRef(t, s, m.Name, map[string]string{"match_id": strconv.FormatInt(match, 10)}, live)
+	ref := runRef(t, s, m.Name, map[string]string{"match_id": strconv.FormatInt(match, 10)})
 
 	var refFresh, refStale []refRow
 	for _, r := range sortedKeys(ref) {
@@ -130,16 +125,11 @@ func TestMetricReferenceReadEqualsMatchRead(t *testing.T) {
 // career read's, and are not part of this comparison.
 func TestMetricReferenceReadEqualsPlayerRead(t *testing.T) {
 	s, _ := openFileStore(t)
-	cfg, err := s.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	live := cfg.RuleVersion
 	m := seedOrderMetric(t, s, "builder_ref_player", "user")
 
 	const a, b = "76561198000000011", "76561198000000012"
 	for _, steam := range []string{a, b} {
-		if err := s.ReplaceRawMetricValues(m.ID, m.Version, live, RawScope{SteamID: steam}, []RawMetricRow{
+		if err := s.ReplaceRawMetricValues(m.ID, m.Version, RawScope{SteamID: steam}, []RawMetricRow{
 			{SubjectKey: steam, Dim: "", Value: ptrFloat(5)},
 		}); err != nil {
 			t.Fatalf("career write %s: %v", steam, err)
@@ -150,7 +140,7 @@ func TestMetricReferenceReadEqualsPlayerRead(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetMetricValuesForPlayer: %v", err)
 	}
-	ref := runRef(t, s, m.Name, map[string]string{"steam_id": "'" + a + "'"}, live)
+	ref := runRef(t, s, m.Name, map[string]string{"steam_id": "'" + a + "'"})
 	var refFresh []refRow
 	for _, r := range ref {
 		if r.value.Valid {

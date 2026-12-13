@@ -276,7 +276,7 @@
     const side = sideOf(r, team);
     const cls = side ? bySide(side, r.classCT, r.classT) : '';
     const why = side ? bySide(side, r.classWhyCT, r.classWhyT) : '';
-    return { side, cls: cls || 'unknown', why: why || S.economy.noExplanation, rule: r.ruleVersion };
+    return { side, cls: cls || 'unknown', why: why || S.economy.noExplanation };
   }
 
   // One team's loss bonus in a round: its pip count and the exact amount for the title.
@@ -311,7 +311,6 @@
       side,
       cls: side ? bySide(side, r.classCT, r.classT) || 'unknown' : 'unknown',
       why: side ? bySide(side, r.classWhyCT, r.classWhyT) : null,
-      rule: r.ruleVersion,
     };
   });
 </script>
@@ -492,7 +491,7 @@
               {#if ctc.side}
                 <button
                   class="chip econ-cls {ctc.cls}"
-                  title={ctc.why + S.economy.ruleOpen + ctc.rule + S.economy.ruleClose}
+                  title={ctc.why + S.economy.whyMore}
                   aria-expanded={whyOpen === r.round + ':ct'}
                   onclick={() => toggleWhy(r, 'ct')}
                 >
@@ -506,7 +505,7 @@
                 <SideChip side={tc.side} />
                 <button
                   class="chip econ-cls {tc.cls}"
-                  title={tc.why + S.economy.ruleOpen + tc.rule + S.economy.ruleClose}
+                  title={tc.why + S.economy.whyMore}
                   aria-expanded={whyOpen === r.round + ':t'}
                   onclick={() => toggleWhy(r, 't')}
                 >
@@ -539,9 +538,6 @@
                   </span>
                   <span class="econ-why-text">{whyText?.why || S.economy.noExplanation}</span>
                   <span class="spacer"></span>
-                  <span class="econ-why-rules mono">
-                    {S.economy.rulesPrefix}{whyText?.rule ?? r.ruleVersion}
-                  </span>
                   <button
                     class="btn small ghost"
                     aria-label={S.economy.closeExplanation}
