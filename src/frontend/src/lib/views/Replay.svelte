@@ -22,14 +22,12 @@
     getEnemyVisibility,
     getVoicePresence,
     getVoiceIndex,
-    listSavedFilters,
-    saveFilter,
-    deleteSavedFilter,
     getPref,
     setPref,
     errText,
   } from '../services.js';
   import { createEngine, SPEEDS } from '../replay/engine.js';
+  import { REPLAY_PREF, replaySavedFilters } from '../replay/prefs.js';
   import { startProbeReport } from '../replay/probereport.js';
   import { soundBank } from '../replay/soundbank.js';
   import { rangesForPlayer } from '../replay/encounterwindows.js';
@@ -1138,15 +1136,14 @@ import { copyText as copyClipboard } from '../clipboard.js';
     revealFilter = f; // re-baseline on EVERY active run (edits included)
   });
 
-  // --- Saved filter presets (scope "match") ----------------------------------
+  // --- Saved filter presets (Replay-owned prefs, lib/replay/prefs.js) ----------
   let saved = $state([]);
   let savedSel = $state('');
   let savedError = $state('');
 
   async function refreshSaved() {
     try {
-      const rows = await listSavedFilters();
-      saved = (rows || []).filter((s) => s.scope === 'match');
+      saved = await replaySavedFilters.list();
       if (savedSel && !saved.some((s) => String(s.id) === savedSel)) savedSel = '';
     } catch (e) {
       savedError = errText(e);
@@ -1173,7 +1170,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
     const name = prompt('Save current filter as:');
     if (!name) return;
     try {
-      const row = await saveFilter(name, 'match', JSON.stringify(serializeLandmarkFilter(filter)));
+      const row = await replaySavedFilters.save(name, JSON.stringify(serializeLandmarkFilter(filter)));
       await refreshSaved();
       if (row) savedSel = String(row.id);
       savedError = '';
@@ -1197,7 +1194,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
     });
     if (!ok) return;
     try {
-      await deleteSavedFilter(s.id);
+      await replaySavedFilters.remove(s.id);
       savedSel = '';
       savedError = '';
       await refreshSaved();
@@ -1968,7 +1965,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // (startEngine pushes the current state too).
   $effect(() => {
     let live = true;
-    getPref('drop_layers')
+    getPref(REPLAY_PREF.dropLayers)
       .then((v) => {
         if (!live) return;
         const on = String(v || '').split(',').filter(Boolean);
@@ -1996,7 +1993,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
     if (dropGuns) on.push('guns');
     if (dropUtil) on.push('util');
     if (dropKits) on.push('kits');
-    setPref('drop_layers', on.join(',')).catch(() => {});
+    setPref(REPLAY_PREF.dropLayers, on.join(',')).catch(() => {});
   }
 
   // --- Follow camera (?follow=<steamid17>) -----------------------------------
@@ -2453,8 +2450,8 @@ import { copyText as copyClipboard } from '../clipboard.js';
         'prefs',
         () =>
           Promise.all([
-            getPref('skip_freeze').catch(() => null),
-            getPref('ui_layers').catch(() => null),
+            getPref(REPLAY_PREF.skipFreeze).catch(() => null),
+            getPref(REPLAY_PREF.uiLayers).catch(() => null),
             getPref('voice_volume').catch(() => null),
             getPref('guns_volume').catch(() => null),
             getPref('utility_volume').catch(() => null),
@@ -3387,7 +3384,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
   }
   function persistUiLayers() {
     const on = UI_LAYER_TOKENS.filter((t) => (t === 'trails' ? uiTrails : uiHud[t]));
-    setPref('ui_layers', on.join(',')).catch(() => {});
+    setPref(REPLAY_PREF.uiLayers, on.join(',')).catch(() => {});
   }
 
   // setUiLayer — ONE popover row's checkbox (the E3 rework of the old
@@ -3426,7 +3423,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
   function toggleSkipFreeze() {
     uiSkipFreeze = !uiSkipFreeze;
     engine?.setSkipFreeze(uiSkipFreeze);
-    setPref('skip_freeze', uiSkipFreeze).catch(() => {});
+    setPref(REPLAY_PREF.skipFreeze, uiSkipFreeze).catch(() => {});
   }
 
   // The Follow player selector (spec 17) — only rendered while camMode

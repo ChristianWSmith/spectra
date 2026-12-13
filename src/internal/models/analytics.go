@@ -473,15 +473,6 @@ type ProfileTrendPoint struct {
 	ExtractedAt time.Time `json:"extractedAt"` // import time — the within-patch tiebreaker
 }
 
-// SavedFilterRow is one saved_filters preset row.
-type SavedFilterRow struct {
-	ID         int64     `json:"id"`
-	Name       string    `json:"name"`
-	Scope      string    `json:"scope"` // "library" | "match"
-	FilterJSON string    `json:"filterJson"`
-	CreatedAt  time.Time `json:"createdAt"`
-}
-
 // ProfileClutch is one clutch in a player's profile situation list
 // (store.GetProfileClutches): the Clutch fields plus the match's import date
 // (YYYY-MM-DD, the extracted_at day) for the list's date column. Rows are in

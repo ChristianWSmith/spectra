@@ -38,7 +38,7 @@ import (
 //
 // Row vocabulary: every derived view is served AS a models type
 // (models.AnalysisConfig, EconomyRow, RoundClassification, PlayerRoundStat,
-// Kill tag, SavedFilterRow) — their JSON tags are the
+// Kill tag) — their JSON tags are the
 // frontend contract and the store returns them directly, so there is no
 // copy loop to drift. Two twins are deliberately kept below, each for a
 // shape the models type does not have.
@@ -1801,20 +1801,6 @@ func eventHeatmapKind(kind string) (eventKind, utilKind string) {
 	}
 	return eventKind, utilKind
 }
-
-// Saved filters.
-func (s *AnalyticsService) ListSavedFilters() ([]models.SavedFilterRow, error) {
-	return s.st.ListSavedFilters()
-}
-
-func (s *AnalyticsService) SaveFilter(name, scope, filterJSON string) (models.SavedFilterRow, error) {
-	if name == "" {
-		return models.SavedFilterRow{}, errors.New("give the filter a name")
-	}
-	return s.st.CreateSavedFilter(name, scope, filterJSON)
-}
-
-func (s *AnalyticsService) DeleteSavedFilter(id int64) error { return s.st.DeleteSavedFilter(id) }
 
 // checkAimBound is the persistence-boundary check of one aim setting: a finite value within
 // [lo, hi] (NaN fails every comparison, so it is refused too).

@@ -162,7 +162,7 @@ func TestOpenBaselineSchemaIdempotent(t *testing.T) {
 		"matches", "teams", "players", "player_stats", "rounds",
 		"round_economy", "events", "generic_events", "chat", "sound_events", "warnings", "jobs",
 		"round_classifications", "player_round_stats", "kill_tags",
-		"utility_events", "player_career", "saved_filters", "analysis_config",
+		"utility_events", "player_career", "analysis_config",
 		"metrics", "saved_queries", "query_history",
 		"plugins", "round_player_sides",
 		"components", "layout_placements",

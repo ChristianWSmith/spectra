@@ -20,7 +20,7 @@ func TestAnalyticsTablesFreshOpen(t *testing.T) {
 	s, path := openFileStore(t)
 	analyticsTables := []string{
 		"round_classifications", "round_side_classes", "player_round_stats", "kill_tags", "trade_kill_tags", "kill_credit", "clutches",
-		"utility_events", "match_trade_opps", "match_trade_forced_opps", "player_career", "saved_filters",
+		"utility_events", "match_trade_opps", "match_trade_forced_opps", "player_career",
 		"analysis_config",
 	}
 	for _, table := range analyticsTables {
@@ -689,36 +689,6 @@ func TestCareerRebuildMath(t *testing.T) {
 	}
 	if _, err := s.GetTrend("100", "nope"); err == nil {
 		t.Error("GetTrend(nope) err = nil, want unknown-metric error")
-	}
-}
-
-func TestSavedFiltersCRUD(t *testing.T) {
-	s := openMem(t)
-	r1, err := s.CreateSavedFilter("opening deaths", "library", `{"kind":"kill"}`)
-	if err != nil {
-		t.Fatalf("CreateSavedFilter: %v", err)
-	}
-	if r1.ID == 0 || r1.Name != "opening deaths" || r1.CreatedAt.IsZero() {
-		t.Errorf("row = %+v", r1)
-	}
-	if _, err := s.CreateSavedFilter("opening deaths", "library", "{}"); err == nil {
-		t.Error("duplicate name in same scope: err = nil")
-	} else if !strings.Contains(err.Error(), "already exists") {
-		t.Errorf("duplicate error = %v, want friendly already-exists message", err)
-	}
-	// Same name, different scope is allowed.
-	if _, err := s.CreateSavedFilter("opening deaths", "match", "{}"); err != nil {
-		t.Fatalf("same name other scope: %v", err)
-	}
-	all, err := s.ListSavedFilters()
-	if err != nil || len(all) != 2 {
-		t.Fatalf("ListSavedFilters = %+v, %v", all, err)
-	}
-	if err := s.DeleteSavedFilter(r1.ID); err != nil {
-		t.Fatalf("DeleteSavedFilter: %v", err)
-	}
-	if err := s.DeleteSavedFilter(r1.ID); !errors.Is(err, ErrNotFound) {
-		t.Errorf("second delete err = %v, want ErrNotFound", err)
 	}
 }
 

@@ -56,7 +56,7 @@ func TestMetricReadableSettledList(t *testing.T) {
 	denied := []string{"sqlite_master", "sqlite_schema", "sqlite_sequence", "metric_values",
 		"metric_mark_seq",
 		"jobs", "query_history", "saved_queries",
-		"saved_filters", "report_templates", "plugins", "analysis_config", "layout_placements",
+		"report_templates", "plugins", "analysis_config", "layout_placements",
 		"metrics", "metric_deps", "warnings", "player_career", "match_trade_forced_opps", "no_such_table"}
 	for _, n := range readable {
 		if !metricReadableTable(n) {
@@ -173,14 +173,14 @@ func TestMetricGateResolution(t *testing.T) {
 		{"comma join second", "SELECT * FROM players, jobs", "jobs"},
 		{"comma join third", "SELECT * FROM players p, events e, metrics m WHERE p.match_id = e.match_id", "metrics"},
 		{"comma after join", "SELECT * FROM players p JOIN events e ON p.match_id = e.match_id, jobs j", "jobs"},
-		{"comma join generic", "SELECT * FROM rounds r, saved_filters t", "saved_filters"},
+		{"comma join generic", "SELECT * FROM rounds r, report_templates t", "report_templates"},
 		{"cte body", "WITH x AS (SELECT * FROM jobs) SELECT * FROM x", "jobs"},
 		{"second cte", "WITH a AS (SELECT 1 FROM players), b AS (SELECT * FROM saved_queries) SELECT * FROM a, b", "saved_queries"},
 		{"recursive cte", "WITH RECURSIVE r(n) AS (SELECT 1 FROM plugins UNION ALL SELECT n+1 FROM r) SELECT * FROM r", "plugins"},
 		{"subquery in from", "SELECT * FROM (SELECT * FROM jobs) s", "jobs"},
 		{"subquery in where", "SELECT * FROM players WHERE EXISTS (SELECT 1 FROM metric_deps)", "metric_deps"},
 		{"subquery in select list", "SELECT (SELECT COUNT(*) FROM query_history) FROM players", "query_history"},
-		{"subquery join", "SELECT * FROM players p LEFT JOIN (SELECT * FROM saved_filters) f ON 1", "saved_filters"},
+		{"subquery join", "SELECT * FROM players p LEFT JOIN (SELECT * FROM report_templates) f ON 1", "report_templates"},
 		{"double-quoted", `SELECT * FROM "jobs"`, "jobs"},
 		{"double-quoted join", `SELECT * FROM players JOIN "Metric_Values" ON 1`, "metric_values"},
 		{"in table", "SELECT * FROM players WHERE steam_id IN jobs", "jobs"},

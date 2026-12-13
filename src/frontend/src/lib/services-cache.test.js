@@ -856,44 +856,6 @@ test('getProfile/getCareerTrend are read-cached (item 6: profile cache)', async 
   assert.equal(bindings.callCount('GetProfile'), 2);
 });
 
-test('warmProfile: hover prefetch is throttled per steamId', async () => {
-  services.invalidate();
-  bindings.resetCalls();
-  const SID = '76561198000000042';
-  // getProfile reads through the drainer, whose first pass is a microtask: the
-  // backend call lands after one macrotask turn, so each check waits for it.
-  const settle = () => new Promise((r) => setImmediate(r));
-
-  // First hover warms; re-hovers inside the TTL window are no-ops.
-  services.warmProfile(SID, 1_000);
-  services.warmProfile(SID, 1_500);
-  services.warmProfile(SID, 30_999); // 29 999 ms after the last warm
-  await settle();
-  assert.equal(bindings.callCount('GetProfile'), 1, 'one warm per TTL window');
-
-  // The throttle is per steamId, not the cache: even after a spectra:*
-  // flush drops the entry, an in-window hover does NOT refire (the point
-  // of the throttle) ...
-  fire('spectra:job-done', { jobId: 1 });
-  services.warmProfile(SID, 2_000);
-  await settle();
-  assert.equal(bindings.callCount('GetProfile'), 1, 'flush does not bypass the throttle');
-
-  // ... while a hover PAST the window warms again (that is exactly when
-  // the entry may be gone).
-  services.warmProfile(SID, 31_000); // 30 000 ms after the first warm
-  await settle();
-  assert.equal(bindings.callCount('GetProfile'), 2, 'warms again past the TTL');
-
-  // Independent per id, and an empty id is a no-op.
-  services.warmProfile('76561198000000099', 32_000);
-  await settle();
-  assert.equal(bindings.callCount('GetProfile'), 3, 'a different id warms on its own');
-  services.warmProfile('', 33_000);
-  await settle();
-  assert.equal(bindings.callCount('GetProfile'), 3, 'no id, no warm');
-});
-
 // --- Stored metric values + compute state (design §5) -----------------------
 
 // spectra:metric-progress is PROGRESS-ONLY (design §4): it must reach

@@ -37,7 +37,7 @@ const ACTIONS = [
   'setDemoDirs', 'resetDemoDirs', 'chooseDemoDir', 'setDemoCopyOnImport', 'setParallelWork',
   'setMemoryHeadroom',
   'deleteDemoFile', 'freeAllDemoCopies', 'setAnalysisConfig', 'recomputeAnalysis', 'recomputeAll',
-  'checkForUpdateNow', 'installUpdate', 'cancelUpdate', 'restartForUpdate', 'skipUpdateVersion', 'saveFilter', 'deleteSavedFilter', 'saveMetric', 'deleteMetric',
+  'checkForUpdateNow', 'installUpdate', 'cancelUpdate', 'restartForUpdate', 'skipUpdateVersion', 'saveMetric', 'deleteMetric',
   'setMetricEnabled', 'saveBuiltinMetric', 'restoreBuiltinMetric', 'cancelMetric',
   'saveComponent', 'deleteComponent', 'saveBuiltinOverride', 'deleteBuiltinOverride',
   'saveZoneSet', 'copyZoneSet', 'deleteZoneSet', 'setActiveZoneSet', 'clearActiveZoneSet', 'restoreZoneSet',
@@ -47,6 +47,9 @@ const ACTIONS = [
   'setCS2Dir', 'chooseCS2Dir', 'extractAll', 'setMapsSelected',
   'choosePluginFile', 'recordPluginRefs', 'saveFile', 'writeFile', 'saveExport', 'setPref',
   'deletePref',
+  // A kvstore read, uncached on purpose: prefs are a JSON file, not the store, and
+  // Replay's saved filters re-list right after a save (lib/replay/prefs.js).
+  'getPrefFresh',
 ];
 
 // Every route a read may take. cachedRead is not one: it is the outer layer of

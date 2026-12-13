@@ -156,7 +156,6 @@ var tableClasses = map[string]tableClass{
 	"jobs":               {Kind: kindApp},
 	"query_history":      {Kind: kindApp},
 	"saved_queries":      {Kind: kindApp},
-	"saved_filters":      {Kind: kindApp},
 	"report_templates":   {Kind: kindApp},
 	"plugins":            {Kind: kindApp},
 	"player_avatars":     {Kind: kindApp, Reason: "avatar fetch bookkeeping (requested_at, status per steam_id)"},

@@ -561,14 +561,9 @@ export const getVoiceLanes = () => Promise.resolve(null);
 export const getVoiceIndex = () => Promise.resolve(null);
 export const voiceWavURL = () => '';
 export const extractIcons = () => Promise.resolve({ ok: false });
-export const listSavedFilters = () => Promise.resolve(globalThis.__savedFilters ?? []);
-export const saveFilter = () => Promise.resolve(null);
-// The preset delete records its id (section G pins the confirm flow
-// around it) and answers like the backend's row-shaped mutators.
-export const deleteSavedFilter = (id) => {
-  (globalThis.__filterDeletes ??= []).push(id);
-  return Promise.resolve(null);
-};
+// Saved landmark filters are Replay-owned prefs now (lib/replay/prefs.js): the
+// list lives under replay.saved_filters, read uncached through getPrefFresh.
+export const getPrefFresh = (key) => Promise.resolve((globalThis.__prefs || {})[key]);
 // Pref store: a FRESH profile by default (every key unset — undefined,
 // exactly what a fresh kvstore yields), but written through by the view:
 // setPref persists into it and getPref both records the KEYS the view
@@ -597,7 +592,6 @@ export const subscribeJobProgress = (cb) => {
   cb(new Map());
   return () => {};
 };
-export const warmProfile = () => {};
 // Enemy-visibility ranges for section W (per-player merged tick ranges, the
 // Go EnemyVisibility shape). Empty by default; section W sets __enemyVis.
 export const getEnemyVisibility = () => Promise.resolve(globalThis.__enemyVis ?? []);
@@ -1056,6 +1050,8 @@ export const snapshot = (canvas, matchId, tick, onResult) => {
 // so section R can pin the module's OWN routing: rejection → the callback,
 // cancel ("") → a silent null settle.
 // eventstream.js: the replay event-stream reader (world.js, preload.js, Replay.svelte).
+writeFileSync(join(dir, 'replay', 'prefs.js'), readFileSync('src/lib/replay/prefs.js', 'utf8'));
+writeFileSync(join(dir, 'replay', 'savedfilters.js'), readFileSync('src/lib/replay/savedfilters.js', 'utf8'));
 writeFileSync(join(dir, 'replay', 'eventstream.js'), readFileSync('src/lib/replay/eventstream.js', 'utf8'));
 writeFileSync(join(dir, 'replay', 'input-real.js'), readFileSync('src/lib/replay/input.js', 'utf8'));
 
@@ -1201,8 +1197,8 @@ try {
   // ONE saved filter preset: the saved-row controls (and the delete
   // prompt pinned in section G) act on it. The list is read once per
   // mount, so it is seeded here, before the first one.
-  globalThis.__savedFilters = [
-    { id: 7, name: 'smokes on A', scope: 'match', filterJson: '{}' },
+  globalThis.__prefs['replay.saved_filters'] = [
+    { id: 7, name: 'smokes on A', filterJson: '{}', createdAt: '2026-12-01T00:00:00.000Z' },
   ];
   mount(mod.default, { target });
 } catch (e) {
@@ -1990,7 +1986,7 @@ check(
 );
 check(
   'the view READ skip_freeze on load (the same store a reload reads back)',
-  (globalThis.__prefReads || []).includes('skip_freeze'),
+  (globalThis.__prefReads || []).includes('replay.skip_freeze'),
   JSON.stringify(globalThis.__prefReads),
 );
 click(skipBtn);
@@ -1999,8 +1995,8 @@ check(
   'clicking arms it (aria-pressed + on) and persists the skip_freeze pref',
   skipBtn.getAttribute('aria-pressed') === 'true' &&
     skipBtn.classList.contains('on') &&
-    globalThis.__prefs['skip_freeze'] === true,
-  `${skipBtn.getAttribute('aria-pressed')} warn=${skipBtn.classList.contains('on')} pref=${JSON.stringify(globalThis.__prefs['skip_freeze'])}`,
+    globalThis.__prefs['replay.skip_freeze'] === true,
+  `${skipBtn.getAttribute('aria-pressed')} warn=${skipBtn.classList.contains('on')} pref=${JSON.stringify(globalThis.__prefs['replay.skip_freeze'])}`,
 );
 click(skipBtn); // back OFF — the sections below must never skip a freeze
 await sleep();
@@ -2393,12 +2389,12 @@ check(
 );
 check(
   'fresh profile: the drop_layers pref is unset',
-  globalThis.__prefs['drop_layers'] === undefined,
-  JSON.stringify(globalThis.__prefs['drop_layers']),
+  globalThis.__prefs['replay.drop_layers'] === undefined,
+  JSON.stringify(globalThis.__prefs['replay.drop_layers']),
 );
 check(
   'the view READ drop_layers on mount — the same store a reload would read back',
-  (globalThis.__prefReads || []).includes('drop_layers'),
+  (globalThis.__prefReads || []).includes('replay.drop_layers'),
   JSON.stringify(globalThis.__prefReads),
 );
 check(
@@ -2457,8 +2453,8 @@ check(
 );
 check(
   'the drop_layers pref persisted as the comma list',
-  globalThis.__prefs['drop_layers'] === 'guns',
-  JSON.stringify(globalThis.__prefs['drop_layers']),
+  globalThis.__prefs['replay.drop_layers'] === 'guns',
+  JSON.stringify(globalThis.__prefs['replay.drop_layers']),
 );
 check(
   'renderer.setDropLayers received {guns:true, util:false, kits:false}',
@@ -2470,45 +2466,45 @@ check(
 await setDropBox('Utility');
 check(
   'both on: pref = "guns,util" and the renderer got both',
-  globalThis.__prefs['drop_layers'] === 'guns,util' && globalThis.__dropLayers?.guns && globalThis.__dropLayers?.util,
-  `${JSON.stringify(globalThis.__prefs['drop_layers'])} / ${JSON.stringify(globalThis.__dropLayers)}`,
+  globalThis.__prefs['replay.drop_layers'] === 'guns,util' && globalThis.__dropLayers?.guns && globalThis.__dropLayers?.util,
+  `${JSON.stringify(globalThis.__prefs['replay.drop_layers'])} / ${JSON.stringify(globalThis.__dropLayers)}`,
 );
 await setDropBox('Guns');
 check(
   'the two layers are independent: unchecking Guns leaves Utility on',
-  globalThis.__prefs['drop_layers'] === 'util' &&
+  globalThis.__prefs['replay.drop_layers'] === 'util' &&
     dropBoxes[0].checked === false &&
     dropBoxes[1].checked === true,
-  `${JSON.stringify(globalThis.__prefs['drop_layers'])} / ${JSON.stringify(dropBoxes.map((cb) => cb.checked))}`,
+  `${JSON.stringify(globalThis.__prefs['replay.drop_layers'])} / ${JSON.stringify(dropBoxes.map((cb) => cb.checked))}`,
 );
 check(
   'the pref survives for a reload — the mount effect reads the SAME store back',
-  globalThis.__prefs['drop_layers'] === 'util' &&
-    (globalThis.__prefReads || []).includes('drop_layers'),
-  JSON.stringify(globalThis.__prefs['drop_layers']),
+  globalThis.__prefs['replay.drop_layers'] === 'util' &&
+    (globalThis.__prefReads || []).includes('replay.drop_layers'),
+  JSON.stringify(globalThis.__prefs['replay.drop_layers']),
 );
 // The THIRD layer: Kits toggles independently of Guns/Utility and lands
 // in the same durable comma list.
 await setDropBox('Kits');
 check(
   'kits toggles independently: pref = "util,kits", renderer got kits:true',
-  globalThis.__prefs['drop_layers'] === 'util,kits' &&
+  globalThis.__prefs['replay.drop_layers'] === 'util,kits' &&
     globalThis.__dropLayers?.kits === true &&
     globalThis.__dropLayers?.util === true &&
     globalThis.__dropLayers?.guns === false,
-  `${JSON.stringify(globalThis.__prefs['drop_layers'])} / ${JSON.stringify(globalThis.__dropLayers)}`,
+  `${JSON.stringify(globalThis.__prefs['replay.drop_layers'])} / ${JSON.stringify(globalThis.__dropLayers)}`,
 );
 await setDropBox('Kits'); // back off — later sections count layers as off
 check(
   'unchecking Kits leaves Utility on (three independent flags)',
-  globalThis.__prefs['drop_layers'] === 'util' &&
+  globalThis.__prefs['replay.drop_layers'] === 'util' &&
     dropBoxes[2].checked === false &&
     dropBoxes[1].checked === true,
-  `${JSON.stringify(globalThis.__prefs['drop_layers'])} / ${JSON.stringify(dropBoxes.map((cb) => cb.checked))}`,
+  `${JSON.stringify(globalThis.__prefs['replay.drop_layers'])} / ${JSON.stringify(dropBoxes.map((cb) => cb.checked))}`,
 );
 // Player trails: the UI row flips the flag and pushes renderer.setTrails;
 // it never touches the drops pref.
-const prefBeforeTrails = globalThis.__prefs['drop_layers'];
+const prefBeforeTrails = globalThis.__prefs['replay.drop_layers'];
 trailsBox?.click();
 await sleep();
 check(
@@ -2516,7 +2512,7 @@ check(
   trailsBox?.checked === true && globalThis.__trails === true,
   `${trailsBox?.checked} ${globalThis.__trails}`,
 );
-check('trails leaves the drops pref alone', globalThis.__prefs['drop_layers'] === prefBeforeTrails);
+check('trails leaves the drops pref alone', globalThis.__prefs['replay.drop_layers'] === prefBeforeTrails);
 trailsBox?.click(); // back OFF — later sections expect the default
 await sleep();
 check('the trails row turns them back OFF', globalThis.__trails === false && trailsBox?.checked === false);
@@ -3515,7 +3511,9 @@ check(
     const bar = document.querySelector('.cf-actions');
     return bar && [...bar.querySelectorAll('button')].find((b) => b.textContent.trim() === label);
   };
-  const deletes = () => globalThis.__filterDeletes ?? [];
+  // The preset list is the pref; an id that left it was deleted.
+  const deletes = () =>
+    [7].filter((id) => !(globalThis.__prefs['replay.saved_filters'] ?? []).some((r) => r.id === id));
   const delBtn = actionBtns[2];
   savedSelect.value = '7';
   savedSelect.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
@@ -3544,7 +3542,7 @@ check(
   click(cfBtn('Delete'));
   await sleep();
   check(
-    'a confirmed delete calls DeleteSavedFilter with the preset id',
+    'a confirmed delete removes the preset with its id from the saved list',
     deletes().length === 1 && deletes()[0] === 7,
     JSON.stringify(deletes()),
   );
@@ -4337,7 +4335,7 @@ check('the stage indicator list is gone with Stage indicators hidden', !target3.
 // them (owner ruling 2026-12-09), so the profile would hand these hidden flags
 // to every later mount — drop the stored pref so later sections start from the
 // default layers, as a fresh profile does.
-delete globalThis.__prefs['ui_layers'];
+delete globalThis.__prefs['replay.ui_layers'];
 click(target3.querySelector('#rp-ui')); // close the panel — the legs below only need the flags
 await sleep();
 const playBtn3 = target3.querySelector('.replay-transport button[aria-label="Pause"]');
@@ -5949,8 +5947,8 @@ delete globalThis.__replayQuery;
 // "persist the visibility settings in the replay view, as well as skip freeze
 // time. Camera mode shouldn't be persisted.")
 console.log('Y. ui_layers + skip_freeze restore on entry and are written on toggle; camera_mode is never read or written');
-globalThis.__prefs['ui_layers'] = 'feed,chat,trails';
-globalThis.__prefs['skip_freeze'] = true;
+globalThis.__prefs['replay.ui_layers'] = 'feed,chat,trails';
+globalThis.__prefs['replay.skip_freeze'] = true;
 globalThis.__prefs['camera_mode'] = 'free';
 globalThis.__prefReads.length = 0; // the harness holds this array by reference
 globalThis.__overlayLayers = undefined;
@@ -5969,7 +5967,7 @@ check(
   yTarget.querySelector('#rp-cam > button')?.getAttribute('aria-label') === 'Camera mode: Smart',
   yTarget.querySelector('#rp-cam > button')?.getAttribute('aria-label'),
 );
-check('Y: the stored ui_layers pref is read on entry', yReads.includes('ui_layers'), JSON.stringify(yReads));
+check('Y: the stored ui_layers pref is read on entry', yReads.includes('replay.ui_layers'), JSON.stringify(yReads));
 check(
   'Y: the renderer receives the restored layers (score off, feed and chat on)',
   globalThis.__overlayLayers?.hud === false && globalThis.__overlayLayers?.feed === true && globalThis.__overlayLayers?.chat === true,
@@ -5995,8 +5993,8 @@ yBoxes[0].click();
 await sleep();
 check(
   'Y: toggling a UI row writes the full ui_layers list',
-  globalThis.__prefs['ui_layers'] === 'score,feed,chat,trails',
-  JSON.stringify(globalThis.__prefs['ui_layers']),
+  globalThis.__prefs['replay.ui_layers'] === 'score,feed,chat,trails',
+  JSON.stringify(globalThis.__prefs['replay.ui_layers']),
 );
 check('Y: the score row pushed hud=true to the renderer', globalThis.__overlayLayers?.hud === true);
 // Trails off: written, and the renderer is pushed false.
@@ -6004,8 +6002,8 @@ yBoxes[4].click();
 await sleep();
 check(
   'Y: toggling trails writes ui_layers without trails and pushes setTrails(false)',
-  globalThis.__prefs['ui_layers'] === 'score,feed,chat' && globalThis.__trails === false,
-  `${JSON.stringify(globalThis.__prefs['ui_layers'])} / ${globalThis.__trails}`,
+  globalThis.__prefs['replay.ui_layers'] === 'score,feed,chat' && globalThis.__trails === false,
+  `${JSON.stringify(globalThis.__prefs['replay.ui_layers'])} / ${globalThis.__trails}`,
 );
 // Camera: choosing Smart (the mode already in force) must not write the camera pref.
 yTarget.querySelector('#rp-cam > button')?.click();
@@ -6030,20 +6028,20 @@ await sleep();
 check(
   'Y: the X-key callback toggles skip_freeze on the view and persists it',
   yTarget.querySelector('#rp-skip-freeze')?.getAttribute('aria-pressed') !== yBefore &&
-    globalThis.__prefs['skip_freeze'] === (yTarget.querySelector('#rp-skip-freeze')?.getAttribute('aria-pressed') === 'true'),
-  `${yBefore} -> ${yTarget.querySelector('#rp-skip-freeze')?.getAttribute('aria-pressed')} pref=${JSON.stringify(globalThis.__prefs['skip_freeze'])}`,
+    globalThis.__prefs['replay.skip_freeze'] === (yTarget.querySelector('#rp-skip-freeze')?.getAttribute('aria-pressed') === 'true'),
+  `${yBefore} -> ${yTarget.querySelector('#rp-skip-freeze')?.getAttribute('aria-pressed')} pref=${JSON.stringify(globalThis.__prefs['replay.skip_freeze'])}`,
 );
 click(yBtn);
 await sleep();
 check(
   'Y: the toolbar button toggles skip_freeze back and persists it',
-  yBtn?.getAttribute('aria-pressed') === yBefore && globalThis.__prefs['skip_freeze'] === (yBefore === 'true'),
-  `${yBtn?.getAttribute('aria-pressed')} pref=${JSON.stringify(globalThis.__prefs['skip_freeze'])}`,
+  yBtn?.getAttribute('aria-pressed') === yBefore && globalThis.__prefs['replay.skip_freeze'] === (yBefore === 'true'),
+  `${yBtn?.getAttribute('aria-pressed')} pref=${JSON.stringify(globalThis.__prefs['replay.skip_freeze'])}`,
 );
 // Back to the defaults (score + feed on; chat off) for the sections after this one.
 yBoxes[2].click();
 await sleep();
-check('Y: the default ui_layers list is restored in the profile', globalThis.__prefs['ui_layers'] === 'score,feed', JSON.stringify(globalThis.__prefs['ui_layers']));
+check('Y: the default ui_layers list is restored in the profile', globalThis.__prefs['replay.ui_layers'] === 'score,feed', JSON.stringify(globalThis.__prefs['replay.ui_layers']));
 delete globalThis.__prefs['camera_mode'];
 
 // Section KA: the keep-alive activation effect tracks ONLY `active`. The
