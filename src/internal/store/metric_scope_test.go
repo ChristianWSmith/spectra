@@ -97,6 +97,7 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 		eco, facts, distOne models.MetricRow
 		rounds, tags        models.MetricRow
 		clutch              models.MetricRow
+		flash               models.MetricRow
 		matchID             int64
 	}
 	build := func(t *testing.T) fixture {
@@ -137,7 +138,8 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 		// so a clutch metric must stay CURRENT while the trade derivations go
 		// behind: the counter-example that keeps these lists honest.
 		f.clutch = touchedMetric(t, s, "clutch_wins", "match", rawCountSQL("clutches", "match"), []string{"clutches"})
-		for _, m := range []models.MetricRow{f.trade, f.tradeDep, f.eco, f.facts, f.distOne, f.rounds, f.tags, f.clutch} {
+		f.flash = touchedMetric(t, s, "flash_blind_rows", "match", rawCountSQL("utility_flash_blinds", "match"), []string{"utility_flash_blinds"})
+		for _, m := range []models.MetricRow{f.trade, f.tradeDep, f.eco, f.facts, f.distOne, f.rounds, f.tags, f.clutch, f.flash} {
 			insertFreshMatchRow(t, s, m, f.matchID)
 		}
 		return f
@@ -193,6 +195,23 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 			// Clutches declares no window input: its fingerprint does not move,
 			// so the clutch value stays current while the trade ones go behind.
 			{f.clutch, false},
+		} {
+			if c := coverageOf(t, f.s, tc.m.ID); c.Behind != tc.behind {
+				t.Errorf("%s behind = %v, want %v (%+v)", tc.m.Name, c.Behind, tc.behind, c)
+			}
+		}
+	})
+
+	t.Run("the blind floor reaches the flash-blind metrics only", func(t *testing.T) {
+		f := build(t)
+		edit(t, f, func(c *models.AnalysisConfig, _ *models.BuyLoadouts) { c.BlindFloorMS += 150 })
+		for _, tc := range []struct {
+			m      models.MetricRow
+			behind bool
+		}{
+			{f.flash, true}, // utility_flash_blinds reads the floor
+			{f.trade, false}, {f.tradeDep, false}, {f.tags, false},
+			{f.eco, false}, {f.facts, false}, {f.distOne, false}, {f.rounds, false}, {f.clutch, false},
 		} {
 			if c := coverageOf(t, f.s, tc.m.ID); c.Behind != tc.behind {
 				t.Errorf("%s behind = %v, want %v (%+v)", tc.m.Name, c.Behind, tc.behind, c)

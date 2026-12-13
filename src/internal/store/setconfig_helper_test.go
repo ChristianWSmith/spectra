@@ -31,6 +31,7 @@ func testFingerprints(c models.AnalysisConfig, l models.BuyLoadouts) map[string]
 	window := fmt.Sprintf("%g", c.TradeWindowS)
 	distance := fmt.Sprint(c.TradeOppDistance)
 	buy := fmt.Sprint(l)
+	floor := fmt.Sprint(c.BlindFloorMS)
 	return map[string]string{
 		"KillCredit":   "kc-v1",
 		"Clutches":     "cl-v1",
@@ -40,7 +41,7 @@ func testFingerprints(c models.AnalysisConfig, l models.BuyLoadouts) map[string]
 		"Classify":     "cf|" + buy,
 		"FlashPairs":   "fp-v1",
 		"Utility":      "ut-v1",
-		"FlashBlinds":  "fb-v1",
+		"FlashBlinds":  "fb-v1|" + floor,
 		"GrenadeLinks": "gl-v1",
 		"ZoneLinks":    "zl-v1",
 	}
