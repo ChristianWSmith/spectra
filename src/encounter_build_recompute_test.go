@@ -21,9 +21,15 @@ type runSeen struct {
 }
 
 // stampEncounterBuildLive writes the match's EncounterBuild stamp under the
-// live build fingerprint, as a completed build does beside its rows.
+// live build fingerprint, as a completed build does beside its rows. The live
+// fingerprints are published first (the app does this at startup and on every
+// rule save): a stamp is current only against a published fingerprint, so
+// without it the match reads stale and the run would build its windows.
 func stampEncounterBuildLive(t *testing.T, st *store.Store, matchID int64) {
 	t.Helper()
+	if err := analytics.PublishLiveFingerprints(st); err != nil {
+		t.Fatalf("PublishLiveFingerprints: %v", err)
+	}
 	fp, err := analytics.EncounterBuildFingerprint()
 	if err != nil {
 		t.Fatalf("EncounterBuildFingerprint: %v", err)

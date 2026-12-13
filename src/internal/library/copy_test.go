@@ -32,11 +32,12 @@ func newImporterWithCopyDir(t *testing.T, copyDir string) (*Importer, *store.Sto
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	im := New(Options{
-		Store:         st,
-		Parse:         fakeParse,
-		ParserVersion: "test",
-		SidecarDir:    t.TempDir(),
-		CopyDir:       copyDir,
+		Store:             st,
+		Parse:             fakeParse,
+		ParserVersion:     "test",
+		SidecarDir:        t.TempDir(),
+		CopyDir:           copyDir,
+		EncounterGeometry: noWallsGeometry,
 	})
 	t.Cleanup(im.Shutdown)
 	return im, st
@@ -59,6 +60,9 @@ func newCopyTestImporter(t *testing.T, copyDir string, o Options) (*Importer, *s
 	o.ParserVersion = "test"
 	o.SidecarDir = t.TempDir()
 	o.CopyDir = copyDir
+	if o.EncounterGeometry == nil {
+		o.EncounterGeometry = noWallsGeometry
+	}
 	im := New(o)
 	t.Cleanup(im.Shutdown)
 	return im, st
