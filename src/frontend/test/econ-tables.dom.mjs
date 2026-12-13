@@ -1219,10 +1219,13 @@ check(
 // untouched here.
 {
   const panel = table?.closest('section');
+  // The Economy rounds sub-tab is one panel, so the sub-tab label ("Rounds") names it and the
+  // panel draws no heading of its own (the single-panel rule, 2026-12-13).
+  const roundsPane = root.querySelector('[data-tab="Economy"] [data-sub="rounds"]');
   check(
-    'the panel title reads Rounds (the Buy types rename, 2026-11-18)',
-    panel?.querySelector('h2')?.textContent.trim() === 'Rounds',
-    panel?.querySelector('h2')?.textContent.trim(),
+    'the Economy rounds panel draws no heading (its sub-tab label names it)',
+    !!table && !!roundsPane && !roundsPane.querySelector('h2'),
+    roundsPane ? String(roundsPane.querySelector('h2')?.textContent.trim()) : 'no rounds pane',
   );
   const heads = headerTexts(table);
   check(

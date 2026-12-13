@@ -124,3 +124,26 @@
     </StatCard>
   {/each}
 </CardPile>
+
+<style>
+  /* The record cards: a three-column grid (the pile's flex wrap would size them by width), two columns
+     under 1000px and one under 640px, the breakpoints the other views' layouts use. Each card fills its column. */
+  :global(.prof-records.card-pile) {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+  :global(.prof-records.card-pile > *) {
+    max-width: none;
+  }
+  @media (max-width: 1000px) {
+    :global(.prof-records.card-pile) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (max-width: 640px) {
+    :global(.prof-records.card-pile) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

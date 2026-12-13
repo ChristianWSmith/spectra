@@ -25,6 +25,9 @@ export const profilePanels = {
   // P4 openings (DESIGN 5.8): the headline table and the per-match rates.
   openingsHeading: 'Openings',
   openingsByMatchHeading: 'Openings by match',
+  // The Aim tab's Speed and Accuracy sub-tabs: their by-weapon tables, each under its own heading.
+  aimByWeaponHeading: 'Time by weapon',
+  weaponsHeading: 'Weapons',
   thAttemptRate: 'Attempt %',
   thSuccessRate: 'Success %',
   thDeathRate: 'Death %',
