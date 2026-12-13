@@ -33,6 +33,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -1207,6 +1208,12 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 	} else if err := sidecar.WriteRows(sidecarPath, rows); err != nil {
 		slog.Error("library: replay rows", "match", matchID, "error", err)
 	}
+	// details.json: the event detail payloads, read from the store with the rows.
+	if details, err := ReplayDetails(im.st, matchID); err != nil {
+		slog.Error("library: replay details", "match", matchID, "error", err)
+	} else if err := sidecar.WriteDetails(sidecarPath, details); err != nil {
+		slog.Error("library: replay details", "match", matchID, "error", err)
+	}
 	// Weapon facts and equipment prices do NOT belong to the import: extraction
 	// delivers them straight into the weapons and equipment_prices tables
 	// (store.ApplyExtraction, run by extractdb.go after promote), so
@@ -1503,7 +1510,29 @@ func ReplayFacts(em *models.ExtractedMatch) sidecar.MatchFacts {
 		TeamNames:     sidecar.TeamNames{CT: ct, T: t},
 		Roster:        rosterEntries(store.ExtractedRoster(em)),
 		Rounds:        roundFacts(store.ExtractedRounds(em)),
+		RoundSides:    roundSideFacts(em.RoundSides),
 	}
+}
+
+// roundSideFacts maps the extract's per-round side samples onto the sidecar's
+// RoundSide entries, as SaveExtracted writes round_player_sides: the same rows,
+// NUL bytes scrubbed, in (round, steamID) order (the store's read order).
+func roundSideFacts(in []models.RoundPlayerSide) []sidecar.RoundSide {
+	out := make([]sidecar.RoundSide, 0, len(in))
+	for _, rs := range in {
+		out = append(out, sidecar.RoundSide{
+			Round:   rs.Round,
+			SteamID: strings.ReplaceAll(rs.SteamID, "\x00", ""),
+			Side:    strings.ReplaceAll(rs.Side, "\x00", ""),
+		})
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].Round != out[j].Round {
+			return out[i].Round < out[j].Round
+		}
+		return out[i].SteamID < out[j].SteamID
+	})
+	return out
 }
 
 // ReplayEvents is the replay's import-time event payload (events.json, sounds.json,

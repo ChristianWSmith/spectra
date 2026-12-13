@@ -510,7 +510,7 @@ func TestSaveExtractedRoundtrip(t *testing.T) {
 	if !all[0].AttackerInAir {
 		t.Errorf("GetEvents[0].AttackerInAir = false, want true (column in eventRowCols/scanEventRow)")
 	}
-	det, err := s.GetEvent(all[0].ID)
+	det, err := eventDetail(s, all[0].ID)
 	if err != nil {
 		t.Fatalf("GetEvent: %v", err)
 	}
@@ -585,7 +585,7 @@ func TestSaveExtractedRoundtrip(t *testing.T) {
 	if marks[2].PosX != nil {
 		t.Errorf("kill without a position still included but pos should be nil, got %v", *marks[2].PosX)
 	}
-	if _, err := s.GetEvent(999999); !errors.Is(err, ErrNotFound) {
+	if _, err := eventDetail(s, 999999); !errors.Is(err, ErrNotFound) {
 		t.Errorf("GetEvent(999999) err = %v, want ErrNotFound", err)
 	}
 
@@ -1796,11 +1796,11 @@ func TestDeathDropsReadAsWeaponDropEvents(t *testing.T) {
 	if r, err := s.GetEvents(models.EventFilter{MatchID: id, SteamID: "100", Limit: 100}); err != nil || len(r) != 2 {
 		t.Errorf("attacker alice = %d rows (%v), want her two kills and no drops", len(r), err)
 	}
-	if keys, err := s.GetEventKeys(models.EventFilter{MatchID: id, Kind: "weapon_drop"}); err != nil || len(keys) != 4 || keys[0].ID >= 0 {
-		t.Errorf("event keys = %+v (%v), want four negative-id drop keys", keys, err)
+	if drops, err := s.GetEvents(models.EventFilter{MatchID: id, Kind: "weapon_drop"}); err != nil || len(drops) != 4 || drops[0].ID >= 0 {
+		t.Errorf("drop rows = %+v (%v), want four negative-id drop rows", drops, err)
 	}
 
-	got, err := s.GetEvent(gun.ID)
+	got, err := eventDetail(s, gun.ID)
 	if err != nil {
 		t.Fatalf("GetEvent(drop): %v", err)
 	}
@@ -1951,7 +1951,7 @@ func TestEventRowKillCredit(t *testing.T) {
 		unanalyzed.IsLeaverSelfKill != nil || unanalyzed.AssistKind != nil {
 		t.Errorf("unanalyzed kill carries flags: %+v, want all nil", unanalyzed)
 	}
-	detail, err := s.GetEvent(analyzed.ID)
+	detail, err := eventDetail(s, analyzed.ID)
 	if err != nil {
 		t.Fatalf("GetEvent: %v", err)
 	}

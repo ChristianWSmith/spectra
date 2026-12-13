@@ -48,12 +48,8 @@ const ALLOWED_FETCH_PREFIXES = [
 // helpers). The lead reconciles this list with w-sc2-meta at merge.
 const SERVICE_RATCHET = {
   getReplayMeta: { wave: 'allowed', reason: 'replay meta from the sidecar meta.json alone (match facts, roster, rounds)' },
-  getEvent: { wave: 'S4', reason: 'selected event row from SQLite (global DB ids, kill-credit joins); S4 selection over the event rows' },
-  getEvents: { wave: 'S4', reason: 'the S4 feed list (feed.js, owned by the feed worker) reads the event rows from SQLite; the analysis overlay no longer does' },
   getSoundEvents: { wave: 'S4', reason: 'feed footsteps source from SQLite (feed.js); S4 feed over the events stream' },
   getGenericEvents: { wave: 'S4', reason: 'feed landmark generic rows from SQLite (feed.js); S4 feed over the events stream' },
-  getEventKeys: { wave: 'S4', reason: 'scrubber event keys from SQLite; S4 derives them over the S3 rows' },
-  getScoreboard: { wave: 'S4', reason: 'filter-bar scoreboard from SQLite; S4 derives it over the S3 rows' },
   saveExport: { wave: 'allowed', reason: 'native save dialog glue (save.js); Go streams the URL through app HTTP routes, no DB read' },
   saveFile: { wave: 'allowed', reason: 'native save dialog, no data read' },
   writeFile: { wave: 'allowed', reason: 'writes the bytes the user chose, no data read' },

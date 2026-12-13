@@ -248,7 +248,7 @@ test('normalizeWorld: every DRAW_KINDS kind yields a row — the world path has 
   for (const k of DRAW_KINDS) {
     const row = normalizeWorld({ id: 7, seq: 1, tick: 64, round: 1, kind: k, weapon: 'ak47' });
     assert.ok(row, `normalizeWorld dropped ${k}`);
-    assert.equal(row.key, 'e:7');
+    assert.equal(row.key, 'e:1'); // keyed by seq, not the DB id
     assert.equal(row.source, 'event');
     assert.equal(row.bucket, drawBucket(k, 'ak47'), k);
     // The enabled stamp is FEED-ONLY by construction: a world row never
@@ -567,7 +567,7 @@ test('normalizeEvent tags the row, keeps source fields and drops unknown kinds',
     weapon: 'ak47', dmg: 100, headshot: true, posX: 1.5,
   };
   const row = normalizeEvent(ev, { roundsByNumber: new Map() });
-  assert.equal(row.key, 'e:7');
+  assert.equal(row.key, 'e:3'); // keyed by seq, not the DB id
   assert.equal(row.source, 'event');
   assert.equal(row.category, 'kills');
   assert.equal(row.bucket, 'kill');

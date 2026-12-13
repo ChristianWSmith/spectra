@@ -25,28 +25,42 @@ const feedFilterFixture = "../../frontend/test/fixtures/replay-feed-filter.json"
 const feedFilterDemo = "de_anubis.dem.zst"
 
 // feedFilterCase is one matrix entry. Seqs is the store's answer (by seq, in
-// store order); Unsupported names a clause the rows cannot answer, which the
-// frontend must refuse rather than guess (no SQL answer is recorded for it).
+// store order) over rows.json plus the analysis rows (the drops).
 type feedFilterCase struct {
-	Name        string         `json:"name"`
-	Filter      map[string]any `json:"filter"`
-	Offset      int            `json:"offset"`
-	Limit       int            `json:"limit"`
-	Seqs        []int          `json:"seqs"`
-	Unsupported string         `json:"unsupported,omitempty"`
+	Name   string         `json:"name"`
+	Filter map[string]any `json:"filter"`
+	Offset int            `json:"offset"`
+	Limit  int            `json:"limit"`
+	Seqs   []int          `json:"seqs"`
+}
+
+// feedFacts is the subset of meta.json the side and team clauses read: the
+// side-switch count, the per-round side samples and the roster's final sides.
+// It is library.ReplayFacts' output, so the fixture is the product's own data.
+type feedFacts struct {
+	SideSwitches int                   `json:"sideSwitches"`
+	RoundSides   []sidecar.RoundSide   `json:"roundSides"`
+	Roster       []sidecar.RosterEntry `json:"roster"`
 }
 
 type feedFilterMatch struct {
-	Name  string           `json:"name"`
-	Rows  json.RawMessage  `json:"rows"`
-	Cases []feedFilterCase `json:"cases"`
+	Name         string           `json:"name"`
+	Rows         json.RawMessage  `json:"rows"`
+	AnalysisRows json.RawMessage  `json:"analysisRows"`
+	Facts        feedFacts        `json:"facts"`
+	Cases        []feedFilterCase `json:"cases"`
 }
 
 type feedFilterDoc struct {
-	Generator string            `json:"generator"`
-	RowKinds  []string          `json:"rowKinds"`
-	Matches   []feedFilterMatch `json:"matches"`
+	Generator     string            `json:"generator"`
+	RowKinds      []string          `json:"rowKinds"`
+	AnalysisKinds []string          `json:"analysisKinds"`
+	Matches       []feedFilterMatch `json:"matches"`
 }
+
+// feedAnalysisKinds are the event kinds the feed reads from the analysis side
+// (death drops), outside rows.json until the analysis stream carries them.
+var feedAnalysisKinds = []string{"weapon_drop"}
 
 // feedMatrix builds the filter matrix from the match's own rows so every
 // case names players, weapons and positions that exist in the demo.
@@ -126,21 +140,31 @@ func feedMatrix(rows []sidecar.RowFact) []feedFilterCase {
 		c("bbox-around-kill", map[string]any{"bbox": box}, 0, 0),
 		c("bbox-whole-map", map[string]any{"bbox": map[string]any{"minX": -1e7, "minY": -1e7, "maxX": 1e7, "maxY": 1e7}}, 0, 0),
 		c("bbox-inverted", map[string]any{"bbox": map[string]any{"minX": 5, "minY": 5, "maxX": -5, "maxY": -5}}, 0, 0),
+		c("side-ct", map[string]any{"side": "ct"}, 0, 0),
+		c("side-t-kills", map[string]any{"side": "t", "kinds": []string{"kill"}}, 0, 0),
+		c("side-ct-attacker", map[string]any{"side": "ct", "steamId": a, "killRole": "attacker", "kinds": []string{"kill", "damage"}}, 0, 0),
+		c("side-t-victim", map[string]any{"side": "t", "steamId": a, "killRole": "victim", "kinds": []string{"kill"}}, 0, 0),
+		c("team-ct", map[string]any{"team": "ct"}, 0, 0),
+		c("team-t-damage", map[string]any{"team": "t", "kinds": []string{"damage"}}, 0, 0),
+		c("side-and-team", map[string]any{"side": "ct", "team": "t"}, 0, 0),
+		c("side-team-player", map[string]any{"side": "t", "team": "ct", "steamId": b, "killRole": "any"}, 0, 0),
+		c("side-unknown-value", map[string]any{"side": "left"}, 0, 0),
+		c("drops", map[string]any{"kinds": []string{"weapon_drop"}}, 0, 0),
+		c("drops-and-kills", map[string]any{"kinds": []string{"weapon_drop", "kill"}, "roundFrom": 2}, 0, 0),
 		c("combined", map[string]any{"steamId": a, "killRole": "attacker", "kinds": []string{"kill", "damage"}, "roundFrom": 2, "roundTo": 8, "weapon": topWeapon, "bbox": box}, 0, 0),
 		c("paged", map[string]any{"kinds": []string{"damage"}}, 10, 5),
 		c("paged-past-end", map[string]any{"kinds": []string{"damage"}}, 1000000, 5),
-		{Name: "unsupported-side", Filter: map[string]any{"side": "ct"}, Unsupported: "side"},
-		{Name: "unsupported-team", Filter: map[string]any{"team": "t"}, Unsupported: "team"},
-		{Name: "unsupported-analysis-kind", Filter: map[string]any{"kinds": []string{"weapon_drop"}}, Unsupported: "kind weapon_drop"},
 	}
 }
 
 // eventFilterOf maps a matrix filter onto models.EventFilter, the way the
 // frontend's buildFeedQuery names map onto the Go wire fields. An empty kinds
-// list is the row stream's whole kind set (the store would otherwise read
-// every kind, including the analysis-owned ones rows.json never carries).
+// list is the feed's whole row stream (rows.json plus the analysis drops), not
+// every store kind.
 func eventFilterOf(matchID int64, f map[string]any, offset, limit int) models.EventFilter {
-	ef := models.EventFilter{MatchID: matchID, Offset: offset, Limit: limit, Kinds: sidecar.ReplayRowKinds}
+	// The row stream is rows.json plus the analysis rows (drops) the feed reads.
+	kinds := append(append([]string{}, sidecar.ReplayRowKinds...), feedAnalysisKinds...)
+	ef := models.EventFilter{MatchID: matchID, Offset: offset, Limit: limit, Kinds: kinds}
 	str := func(k string) string { s, _ := f[k].(string); return s }
 	num := func(k string) float64 { v, _ := f[k].(float64); return v }
 	if v, ok := f["roundFrom"].(int); ok {
@@ -159,6 +183,8 @@ func eventFilterOf(matchID int64, f map[string]any, offset, limit int) models.Ev
 			ef.SteamIDs = []string{}
 		}
 	}
+	ef.Side = str("side")
+	ef.Team = str("team")
 	ef.KillRole = str("killRole")
 	ef.Weapon = str("weapon")
 	ef.DistanceMin = num("distanceMin")
@@ -188,7 +214,11 @@ func TestGoldenReplayFeedFilterFixture(t *testing.T) {
 	if err != nil {
 		t.Fatalf("glob golden demos: %v", err)
 	}
-	doc := feedFilterDoc{Generator: "internal/integration TestGoldenReplayFeedFilterFixture", RowKinds: sidecar.ReplayRowKinds}
+	doc := feedFilterDoc{
+		Generator:     "internal/integration TestGoldenReplayFeedFilterFixture",
+		RowKinds:      sidecar.ReplayRowKinds,
+		AnalysisKinds: feedAnalysisKinds,
+	}
 	for _, path := range files {
 		name := filepath.Base(path)
 		if name != feedFilterDemo {
@@ -219,12 +249,33 @@ func TestGoldenReplayFeedFilterFixture(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: EncodeRows: %v", name, err)
 		}
-		fm := feedFilterMatch{Name: name, Rows: raw}
+		drops, err := st.GetEvents(models.EventFilter{MatchID: id, Kinds: feedAnalysisKinds, Limit: store.MaxEventLimit})
+		if err != nil {
+			t.Fatalf("%s: GetEvents(drops): %v", name, err)
+		}
+		dropFacts := make([]sidecar.RowFact, 0, len(drops))
+		for _, e := range drops {
+			dropFacts = append(dropFacts, sidecar.RowFact{
+				Seq: e.Seq, Tick: e.Tick, Round: e.Round, Kind: e.Kind,
+				Attacker: e.Attacker, AttackerName: e.AttackerName, Victim: e.Victim, VictimName: e.VictimName,
+				Assister: e.Assister, AssisterName: e.AssisterName, Weapon: e.Weapon,
+				Headshot: e.Headshot, Wallbang: e.Wallbang, Noscope: e.Noscope,
+				AttackerInAir: e.AttackerInAir, PostMatch: e.PostMatch,
+				Distance: e.Distance, Hitgroup: e.Hitgroup, Dmg: e.Dmg, Site: e.Site,
+				PosX: e.PosX, PosY: e.PosY, PosZ: e.PosZ,
+				AttackerPosX: e.AttackerPosX, AttackerPosY: e.AttackerPosY, AttackerPosZ: e.AttackerPosZ,
+			})
+		}
+		analysisRaw, err := sidecar.EncodeRows(dropFacts)
+		if err != nil {
+			t.Fatalf("%s: EncodeRows(drops): %v", name, err)
+		}
+		facts := library.ReplayFacts(m)
+		fm := feedFilterMatch{
+			Name: name, Rows: raw, AnalysisRows: analysisRaw,
+			Facts: feedFacts{SideSwitches: facts.SideSwitches, RoundSides: facts.RoundSides, Roster: facts.Roster},
+		}
 		for _, c := range feedMatrix(rows) {
-			if c.Unsupported != "" {
-				fm.Cases = append(fm.Cases, c)
-				continue
-			}
 			got, err := st.GetEvents(eventFilterOf(id, c.Filter, c.Offset, c.Limit))
 			if err != nil {
 				t.Fatalf("%s/%s: GetEvents: %v", name, c.Name, err)

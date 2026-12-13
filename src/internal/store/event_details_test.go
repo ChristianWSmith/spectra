@@ -8,6 +8,19 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/models"
 )
 
+// eventDetail reads one event's detail through the batch read, the store's one
+// payload read: ErrNotFound when the id names no event.
+func eventDetail(s *Store, id int64) (*models.EventDetail, error) {
+	dets, err := s.GetEventDetails([]int64{id})
+	if err != nil {
+		return nil, err
+	}
+	if len(dets) == 0 {
+		return nil, ErrNotFound
+	}
+	return &dets[0], nil
+}
+
 // bulkDetailFixture saves ONE match with grenade rows carrying detail +
 // raw payloads (and a kill row for the typed-columns comparison), a
 // player roster so the playersJoin name joins have something to resolve,
@@ -71,7 +84,7 @@ func TestGetEventDetailsBulkEqualsSingle(t *testing.T) {
 		if got[i].ID != wantID {
 			t.Errorf("GetEventDetails[%d].ID = %d, want %d (input order preserved)", i, got[i].ID, wantID)
 		}
-		single, err := s.GetEvent(wantID)
+		single, err := eventDetail(s, wantID)
 		if err != nil {
 			t.Fatalf("GetEvent(%d): %v", wantID, err)
 		}

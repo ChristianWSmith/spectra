@@ -79,6 +79,34 @@ export function loadRowsStream(matchId) {
   return document(matchId, 'rows').then((doc) => (doc ? expandRows(doc) : null));
 }
 
+// loadDetailsStream resolves the event detail payloads of a match (details.json)
+// as a Map seq → { detailJson, rawJson }, or null when the document is absent. An
+// event the document does not list has both payloads "" (see detailOf).
+export function loadDetailsStream(matchId) {
+  return document(matchId, 'details').then((doc) => (doc ? expandDetails(doc) : null));
+}
+
+// expandDetails turns the sparse details document into the seq-keyed map.
+function expandDetails(doc) {
+  const rows = Array.isArray(doc.rows) ? doc.rows : [];
+  const out = new Map();
+  for (const r of rows) out.set(r[0], { detailJson: r[1] || '', rawJson: r[2] || '' });
+  return out;
+}
+
+// detailOf answers the detail payloads of one event by seq: an event the stream
+// does not list carries none ("" and ""). A null map (no stream) is the caller's
+// unavailable state, never answered here.
+export function detailOf(map, seq) {
+  return map.get(seq) || { detailJson: '', rawJson: '' };
+}
+
+// loadMetaDocument resolves the sidecar's meta.json (the match facts the side and
+// team clauses read: roundSides, sideSwitches, roster), or null when absent.
+export function loadMetaDocument(matchId) {
+  return document(matchId, 'meta');
+}
+
 // loadGenericStream resolves the expanded generic rows of a match, or null.
 export function loadGenericStream(matchId) {
   return document(matchId, 'generic').then((doc) => (doc ? expandGeneric(doc) : null));
