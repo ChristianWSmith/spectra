@@ -64,6 +64,7 @@ const SERVICE_RATCHET = {
   setPref: { wave: 'allowed', reason: 'UI prefs to the Wails kvstore (JSON file, not SQLite)' },
   errText: { wave: 'allowed', reason: 'pure error-string helper, no data read' },
   onEvent: { wave: 'allowed', reason: 'Wails event subscription, no data read' },
+  onLibraryChanged: { wave: 'allowed', reason: 'library-changed event subscription (the live analysis refresh re-reads meta.json), no data read' },
   onAssetsChanged: { wave: 'allowed', reason: 'asset-change event subscription, no data read' },
   subscribeJobProgress: { wave: 'allowed', reason: 'job progress event subscription, no data read' },
 };

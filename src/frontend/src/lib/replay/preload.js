@@ -334,6 +334,15 @@ export function replayStages(id, opts) {
   return { meta, state, pack, positions, world, events, elevation: startElevation(entry, id) };
 }
 
+// replayElevation is the live refresh's read of the learned elevation index for
+// an open replay (Replay's library-changed check): the same fresh read every
+// open makes (startElevation), against the memo's pack. null when the match has
+// no memo entry (it was never preloaded or was flushed).
+export function replayElevation(matchId) {
+  const entry = memos.get(String(matchId));
+  return entry ? startElevation(entry, matchId, false) : Promise.resolve(null);
+}
+
 // startElevation — the learned elevation document (GET /api/elevation/<map>,
 // replay/elevation.js) read FRESH ON EVERY OPEN: one promise per
 // replayStages call, deliberately never stored on the memo entry.
@@ -361,7 +370,7 @@ export function replayStages(id, opts) {
 // Fail-soft exactly like the door geometry: a 404, a rejected read or a
 // malformed body answers null (no marks) and never rejects, so a floor
 // document problem can never fail the load.
-function startElevation(entry, id) {
+function startElevation(entry, id, reread = true) {
   const { gate, matchMapP, pack } = entry.slots;
   const rawP = gate.then((m) => {
     if (!m) return null;
@@ -370,7 +379,9 @@ function startElevation(entry, id) {
       if (!map) return null;
       // The floors ride the match's analysis stream (SIDECAR-PLAN S5): read fresh
       // here, since the floor scan's republish is not announced to the memo.
-      forgetAnalysisStream();
+      // The live refresh (replayElevation) passes reread false: its analysis read
+      // is already the memo's, so the floors come from that one stream.
+      if (reread) forgetAnalysisStream();
       return loadAnalysisStream(id).then(floorDocument);
     });
   });

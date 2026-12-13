@@ -5,10 +5,14 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/analytics"
+	"github.com/ChristianWSmith/spectra/internal/asidecar"
 	"github.com/ChristianWSmith/spectra/internal/data"
+	"github.com/ChristianWSmith/spectra/internal/encbuild"
+	"github.com/ChristianWSmith/spectra/internal/encounter"
 	"github.com/ChristianWSmith/spectra/internal/floorlearn"
 	"github.com/ChristianWSmith/spectra/internal/library"
 	"github.com/ChristianWSmith/spectra/internal/models"
@@ -34,13 +38,18 @@ func TestGoldenReplayAnalysisStreamEqualsDatabase(t *testing.T) {
 	if len(files) == 0 {
 		t.Skip("no golden demos present")
 	}
+	dir := data.RenderGeometryDir()
+	if _, err := os.Stat(filepath.Join(dir, "de_cache.render")); err != nil {
+		t.Skipf("render cache absent (%v): extract the CS2 assets to run this", err)
+	}
+	cache := encounter.NewGeometryCache(func() string { return dir })
 	for _, path := range files {
 		name := filepath.Base(path)
 		if skip, reason := shouldSkip(path); skip {
 			t.Logf("%s: %s", name, reason)
 			continue
 		}
-		m := parseGoldenDemo(t, path)
+		root := t.TempDir()
 		st, err := store.Open(filepath.Join(t.TempDir(), "replayanalysis.db"))
 		if err != nil {
 			t.Fatalf("open store: %v", err)
@@ -49,8 +58,19 @@ func TestGoldenReplayAnalysisStreamEqualsDatabase(t *testing.T) {
 		if err != nil {
 			t.Fatalf("CreateMatchRow: %v", err)
 		}
+		// The real import path: the analysis sidecar is written during the parse,
+		// then the EncounterBuild rule runs over it (the windows the stream carries).
+		aw := asidecar.NewWriter(filepath.Join(root, strconv.FormatInt(id, 10)))
+		m := parseGoldenFile(t, path, aw)
+		if _, err := aw.Close(); err != nil {
+			t.Fatalf("%s: analysis sidecar close: %v", name, err)
+		}
 		if err := st.SaveExtracted(id, m); err != nil {
 			t.Fatalf("%s: SaveExtracted: %v", name, err)
+		}
+		src := encbuild.EncounterSource{MatchesDir: root, Geometry: cache.WindowOccluder}
+		if err := encbuild.EncounterBuildRun(st, id, src); err != nil {
+			t.Fatalf("%s: EncounterBuildRun: %v", name, err)
 		}
 		cfg := analytics.ConfigFrom(models.AnalysisConfig{
 			TradeWindowS:     5.0,
@@ -88,6 +108,9 @@ func TestGoldenReplayAnalysisStreamEqualsDatabase(t *testing.T) {
 			t.Errorf("%s: death drops differ from the store (got %d, want %d rows)", name, len(got.Drops), len(wantDrops))
 		}
 		wantWindows := expectedWindowColumns(t, st, id)
+		if len(wantWindows) == 0 {
+			t.Errorf("%s: the encounter build produced no windows; the windows equivalence would be vacuous", name)
+		}
 		if !reflect.DeepEqual(got.Windows, wantWindows) {
 			t.Errorf("%s: encounter windows differ from the store (got %d, want %d)", name, len(got.Windows), len(wantWindows))
 		}

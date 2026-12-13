@@ -2,10 +2,14 @@ package floorlearn
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 
+	"github.com/ChristianWSmith/spectra/internal/asidecar"
+	"github.com/ChristianWSmith/spectra/internal/extract"
 	"github.com/ChristianWSmith/spectra/internal/floors"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
@@ -223,5 +227,49 @@ func TestFloorDirUntouchedOnNoFloorFile(t *testing.T) {
 	}
 	if entries, _ := os.ReadDir(floorDir); len(entries) != 0 {
 		t.Fatalf("floor dir gained %d entries", len(entries))
+	}
+}
+
+// writeOneFrameSidecar writes a match sidecar whose only frame has one player
+// at (x, 8, 0): on the deck at x 8, off every floor at x 5000.
+func writeOneFrameSidecar(t *testing.T, matchDir string, x float32) {
+	t.Helper()
+	w := asidecar.NewWriter(matchDir)
+	if err := w.AddFrame(0, []extract.PositionPlayer{{SteamID: 1, X: x, Y: 8, Z: 0}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A pass republishes exactly the maps whose scan stored floor spots: not a map
+// whose scanned matches stored none, and not a map with no sidecar.
+func TestPassRepublishesOnlyMapsThatStoredSpots(t *testing.T) {
+	st := openStore(t)
+	floorDir := t.TempDir()
+	matchDir := t.TempDir()
+	stored := addMatch(t, st, "stored", "de_stored")
+	none := addMatch(t, st, "none", "de_none")
+	addMatch(t, st, "nosidecar", "de_nosidecar") // no sidecar: scanned as nothing stored
+	for _, mapName := range []string{"de_stored", "de_none", "de_nosidecar"} {
+		writeFloors(t, floorDir, mapName, deckFile(2, 0))
+	}
+	writeOneFrameSidecar(t, filepath.Join(matchDir, fmt.Sprint(stored)), 8)
+	writeOneFrameSidecar(t, filepath.Join(matchDir, fmt.Sprint(none)), 5000)
+
+	var republished []string
+	s := &Service{o: Options{
+		Store: st, MatchesDir: matchDir, FloorsDir: floorDir,
+		Republish: func(mapName string) error { republished = append(republished, mapName); return nil },
+	}, kick: make(chan struct{}, 1), done: make(chan struct{})}
+	if n, err := s.Pass(context.Background()); err != nil || n != 3 {
+		t.Fatalf("pass scanned %d (err %v), want 3", n, err)
+	}
+	if want := []string{"de_stored"}; !reflect.DeepEqual(republished, want) {
+		t.Fatalf("republished %v, want %v", republished, want)
+	}
+	if spots, _ := st.FloorSpots("de_none"); len(spots) != 0 {
+		t.Fatalf("a map whose scan stored nothing has %d spots", len(spots))
 	}
 }

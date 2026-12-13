@@ -25,10 +25,12 @@ export const PENDING = 'pending';
 export const CURRENT = 'current';
 
 const memo = new Map(); // matchId → Promise<{state, doc}>
+const seen = new Map(); // matchId → the meta key (state|fingerprint) the memo was read under
 
 // forgetAnalysisStream drops every memoized analysis read.
 export function forgetAnalysisStream() {
   memo.clear();
+  seen.clear();
 }
 
 // sidecarDoc reads one replay sidecar document (GET /api/sidecar/<id>/<name>),
@@ -44,8 +46,14 @@ async function sidecarDoc(matchId, name) {
   }
 }
 
-async function readAnalysis(matchId) {
-  const meta = await sidecarDoc(matchId, 'meta');
+// metaKey is the part of meta.json the analysis stream is keyed by: the state
+// and the fingerprint it was built under. A change to either is a new stream.
+function metaKey(meta) {
+  const a = meta && meta.analysis ? meta.analysis : {};
+  return `${a.state || ''}|${a.fingerprint || ''}`;
+}
+
+async function readAnalysis(matchId, meta) {
   const state = meta && meta.analysis ? meta.analysis.state : '';
   if (state !== CURRENT) return { state: PENDING, doc: null };
   const doc = await sidecarDoc(matchId, 'analysis');
@@ -56,8 +64,30 @@ async function readAnalysis(matchId) {
 // loadAnalysisStream resolves { state: 'current' | 'pending', doc } for a match.
 // doc is the parsed analysis.json only when state is current.
 export function loadAnalysisStream(matchId) {
-  if (!memo.has(matchId)) memo.set(matchId, readAnalysis(matchId));
+  if (!memo.has(matchId)) {
+    const read = sidecarDoc(matchId, 'meta').then((meta) => {
+      seen.set(matchId, metaKey(meta));
+      return readAnalysis(matchId, meta);
+    });
+    memo.set(matchId, read);
+  }
   return memo.get(matchId);
+}
+
+// refreshAnalysisStream is the live check Replay runs when the library changes
+// while a replay is open. It re-reads meta.json only; analysis.json is fetched
+// only when the stream's state or fingerprint moved, so an unchanged stream
+// costs one small read and no re-application. Resolves { changed, stream }
+// (stream is the fresh read when changed). A failed meta read is not a change.
+export async function refreshAnalysisStream(matchId) {
+  const meta = await sidecarDoc(matchId, 'meta');
+  if (!meta) return { changed: false, stream: null };
+  const key = metaKey(meta);
+  if (memo.has(matchId) && seen.get(matchId) === key) return { changed: false, stream: null };
+  seen.set(matchId, key);
+  const read = readAnalysis(matchId, meta);
+  memo.set(matchId, read);
+  return { changed: true, stream: await read };
 }
 
 // windowRows expands the merged encounter windows into the objects the

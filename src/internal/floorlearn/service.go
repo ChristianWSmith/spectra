@@ -160,15 +160,19 @@ func (s *Service) Pass(ctx context.Context) (int, error) {
 		if !s.acquire(ctx) {
 			return scanned, ctx.Err()
 		}
-		err = s.scanMatch(ctx, m, f, h)
+		stored, err := s.scanMatch(ctx, m, f, h)
 		s.release()
+		if stored > 0 {
+			// Spots stored before an interruption or a failure are still floors
+			// the map's streams must carry.
+			changed[m.Map] = true
+		}
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			return scanned, err // interrupted: no record, the match is retried later
 		}
 		if err != nil {
 			slog.Error("floorlearn: scan", "match", m.ID, "error", err)
 		}
-		changed[m.Map] = true
 		scanned++
 	}
 	return scanned, nil
@@ -177,26 +181,27 @@ func (s *Service) Pass(ctx context.Context) (int, error) {
 // scanMatch confirms the floors one match stands on and records its scan. A
 // missing or broken sidecar is logged and recorded, so it is not retried every
 // start. Spots are saved per chunk, so an interrupted scan keeps its progress.
-func (s *Service) scanMatch(ctx context.Context, m store.MatchMap, f *floors.File, hash string) error {
+func (s *Service) scanMatch(ctx context.Context, m store.MatchMap, f *floors.File, hash string) (int, error) {
 	dir := filepath.Join(s.o.MatchesDir, fmt.Sprint(m.ID))
 	r, err := asidecar.Open(dir)
 	if err != nil {
 		slog.Info("floorlearn: no usable position sidecar; match recorded", "match", m.ID, "error", err)
-		return s.o.Store.SetFloorScanHash(m.ID, hash)
+		return 0, s.o.Store.SetFloorScanHash(m.ID, hash)
 	}
 	total := r.FrameCount()
-	stored, err := s.o.Store.FloorSpots(m.Map)
+	existing, err := s.o.Store.FloorSpots(m.Map)
 	if err != nil {
-		return err
+		return 0, err
 	}
-	known := Confirmed(f, stored)
+	added := 0
+	known := Confirmed(f, existing)
 	stride := floorFrameRate / SamplesPerSecond
 	if stride < 1 {
 		stride = 1
 	}
 	for from := 0; from < total; from += chunkFrames {
 		if err := ctx.Err(); err != nil {
-			return err
+			return added, err
 		}
 		samples, err := r.FramesAt(from, from+chunkFrames)
 		if err != nil {
@@ -209,10 +214,11 @@ func (s *Service) scanMatch(ctx context.Context, m store.MatchMap, f *floors.Fil
 		}
 		spots := Confirm(f, known, m.Map, m.ID, frames, from, stride)
 		if err := s.o.Store.AddFloorSpots(spots); err != nil {
-			return err
+			return added, err
 		}
+		added += len(spots)
 	}
-	return s.o.Store.SetFloorScanHash(m.ID, hash)
+	return added, s.o.Store.SetFloorScanHash(m.ID, hash)
 }
 
 // waitIdle blocks while imports run. It returns false when ctx ends first.
