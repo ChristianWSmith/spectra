@@ -1087,6 +1087,12 @@ export const EXPECTED = {
   // Measured 28 by a plain run (the pre-section-F run measured 15 against this
   // entry's old 13, so the floor now carries the true count).
   'reports-map.dom.mjs': 28,
+  // reports-subtabs (2026-12-13, the Reports subtabs): NEW at 20 — a NEW driver for the
+  // Reports builtin on the Match, Profile, Map and standalone surfaces: each lists exactly
+  // the compatible registry types (a user template added later appears, a plugin round
+  // template never does), no panel header draws, the save sits in the floating cluster,
+  // and the Map tab drops the covers-this-map note. Measured 20 by a plain run.
+  'reports-subtabs.dom.mjs': 20,
   // reports-builder (2026-11-16, w21): NEW at 51 — a NEW driver for the
   // template-authoring view (views/ReportsBuilder.svelte): A the mount
   // shape + the header `?` opening the guide at reports-builder; B the

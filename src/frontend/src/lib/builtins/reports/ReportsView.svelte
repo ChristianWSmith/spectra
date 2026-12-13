@@ -141,8 +141,9 @@
   const canSave = $derived(targetReady(tpl, { matchId, steamId, mapName }));
 </script>
 
-<div>
-  <h2>{S.reports.templateHeading}</h2>
+<!-- One subtab is one view: no panel header (owner, 2026-12-13). The save cluster floats bottom-right, the
+     heatmap card's own arrangement (style-m3a.css .heat-foot / .heat-float). -->
+<div class="rep-view">
   {#if m.docError}
     <!-- The one error slot for render + save (cancel stays silent). -->
     <ErrorBanner>{m.docError}</ErrorBanner>
@@ -179,13 +180,10 @@
       {/if}
     {/each}
   </div>
-  {#if tpl && !profile}
+  {#if tpl && !profile && !map}
     <div class="rep-targets">
       {#if embedded}
         <EmptyNote>{S.reports.coversThisMatch}</EmptyNote>
-      {/if}
-      {#if map}
-        <EmptyNote>{S.reports.coversThisMap}</EmptyNote>
       {/if}
       {#if tpl.scope === 'profile'}
         <div class="rep-field">
@@ -201,6 +199,13 @@
       {/if}
     </div>
   {/if}
+  {#if tpl}
+    <div class="heat-foot">
+      <div class="heat-float">
+        <div class="heat-float-row">{@render generate()}</div>
+      </div>
+    </div>
+  {/if}
 </div>
 
 {#snippet generate()}
@@ -211,8 +216,3 @@
   </button>
 {/snippet}
 
-<div>
-  {#if tpl}
-    <div class="row-between">{@render generate()}</div>
-  {/if}
-</div>

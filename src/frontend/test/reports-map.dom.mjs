@@ -5,8 +5,8 @@ import './compile-worker-node.mjs';
 //   A. the tab strip lists Overview, Economy, XvY, Positioning and Reports,
 //      in that order, and the Reports tab is the last one;
 //   B. the Reports tab offers ONLY map templates (a match or career
-//      template never reaches the map page), names the page's map as its
-//      target, and gates Save on that target;
+//      template never reaches the map page), has no covers-this-map note,
+//      and gates Save on the page's map as its target;
 //   C. Save renders against the page's map — renderReport takes the map
 //      name as its fourth argument — and lands the Markdown file;
 //   D. the map tab's selection restores under its OWN view-state key and
@@ -140,7 +140,7 @@ console.log('B. the Reports tab offers only map templates and gates Save on the 
   check('the tile carries its scope and origin chips',
     tiles.length === 1 && [...tiles[0].querySelectorAll('.chip')].map((c) => c.textContent.trim()).join(',') === 'map,builtin',
     tiles.length ? [...tiles[0].querySelectorAll('.chip')].map((c) => c.textContent.trim()).join(',') : 'no tile');
-  check('the note names this map as what the report covers', r.textContent.includes('This report covers this map.'),
+  check('no covers-this-map note (the Map tab drops it, owner 2026-12-13)', !r.textContent.includes('This report covers this map.'),
     r.textContent.slice(0, 200));
   const btn = saveBtn(r);
   check('Save is enabled: the page map is what the report covers', !!btn && btn.disabled === false,
