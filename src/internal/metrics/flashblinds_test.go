@@ -52,10 +52,22 @@ func storeFlashBlinds(t *testing.T, st *store.Store, path string, matchID int64,
 	}
 	_ = rows.Close()
 	pairs := analytics.PairFlashes(dets, blinds, details, analytics.Config{TickRate: tickRate})
-	pairs, err = analytics.ApplyBlindRuleForMatch(st, matchID, pairs, analytics.Config{TickRate: tickRate, BlindFloorMS: thresholds.UtilBlindFloorMS})
+	// The blind rule over the live events and round sides analyze reads.
+	evRows, err := st.GetEvents(models.EventFilter{MatchID: matchID, Limit: store.MaxEventLimit})
 	if err != nil {
-		t.Fatalf("blind rule: %v", err)
+		t.Fatalf("read events: %v", err)
 	}
+	var evs []models.Event
+	for _, r := range evRows {
+		if !r.PostMatch {
+			evs = append(evs, models.EventFromRow(r))
+		}
+	}
+	sides, err := st.GetRoundPlayerSides(matchID)
+	if err != nil {
+		t.Fatalf("read sides: %v", err)
+	}
+	pairs = analytics.ApplyBlindRule(pairs, evs, sides, analytics.Config{TickRate: tickRate, BlindFloorMS: thresholds.UtilBlindFloorMS})
 	if err := st.ReplaceFlashBlinds(matchID, pairs); err != nil {
 		t.Fatalf("ReplaceFlashBlinds: %v", err)
 	}

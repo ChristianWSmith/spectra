@@ -6,7 +6,6 @@ import (
 	"strconv"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
-	"github.com/ChristianWSmith/spectra/internal/store"
 	"github.com/ChristianWSmith/spectra/internal/thresholds"
 )
 
@@ -254,23 +253,4 @@ func blindDurMS(p models.FlashBlind) int {
 		return 0
 	}
 	return *p.DurMs
-}
-
-// ApplyBlindRuleForMatch is ApplyBlindRule over a stored match: the live events and the
-// round sides analyze would read. The fixtures that seed utility rows by hand call it
-// after PairFlashes, so their stored blind rule is the analyze pass's.
-func ApplyBlindRuleForMatch(st *store.Store, matchID int64, pairs []models.FlashBlind, cfg Config) ([]models.FlashBlind, error) {
-	rows, err := loadLiveEvents(st, matchID)
-	if err != nil {
-		return nil, err
-	}
-	evs := make([]models.Event, len(rows))
-	for i, r := range rows {
-		evs[i] = models.EventFromRow(r)
-	}
-	sides, err := st.GetRoundPlayerSides(matchID)
-	if err != nil {
-		return nil, err
-	}
-	return ApplyBlindRule(pairs, evs, sides, cfg), nil
 }
