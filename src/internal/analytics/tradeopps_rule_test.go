@@ -132,6 +132,13 @@ func seedTradeRule(t *testing.T) (*store.Store, int64) {
 	if err := st.SetMatchStatus(id, models.StatusReady, ""); err != nil {
 		t.Fatalf("SetMatchStatus: %v", err)
 	}
+	// The freshness predicates compare a match's derivation stamps against the
+	// PUBLISHED fingerprints (the service publishes them at startup), so a
+	// fixture store needs that publish too: without it every stamped match
+	// reads behind and the metric('…') input below serves nothing.
+	if err := PublishLiveFingerprints(st); err != nil {
+		t.Fatalf("PublishLiveFingerprints: %v", err)
+	}
 	return st, id
 }
 

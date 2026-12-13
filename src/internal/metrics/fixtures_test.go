@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ChristianWSmith/spectra/internal/analytics"
 	"github.com/ChristianWSmith/spectra/internal/store"
+	"github.com/ChristianWSmith/spectra/internal/store/storetest"
 )
 
 // stampReadyAnalyzed is the analyze stage's stamp for fixtures that seed
@@ -29,6 +29,34 @@ func stampReadyAnalyzed(t *testing.T, st *store.Store, db *sql.DB) {
 		cfg.RuleVersion); err != nil {
 		t.Fatalf("stamp analyzed matches: %v", err)
 	}
+	// The rule version is only half of an analyzed match: freshness also
+	// compares each derivation stamp against the published fingerprints, so
+	// stamp the derivations the analyze stage would have written (and publish
+	// what they are compared against) for the same set of matches.
+	storetest.StampAnalyzedMatches(t, st, readyMatchIDs(t, db))
+}
+
+// readyMatchIDs lists the fixture matches the analyzed-rule stamp just
+// reached, in id order.
+func readyMatchIDs(t *testing.T, db *sql.DB) []int64 {
+	t.Helper()
+	rows, err := db.Query(`SELECT id FROM matches WHERE status = 'ready' ORDER BY id`)
+	if err != nil {
+		t.Fatalf("list analyzed matches: %v", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			t.Fatalf("list analyzed matches: %v", err)
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("list analyzed matches: %v", err)
+	}
+	return ids
 }
 
 // stampSeededMatches is stampReadyAnalyzed for a fixture that seeds matches
@@ -44,34 +72,12 @@ func stampSeededMatches(t *testing.T, st *store.Store, path string) {
 	stampReadyAnalyzed(t, st, db)
 }
 
-// stampMatchAnalyzed stamps ONE fixture match the way the analyze stage does.
+// stampMatchAnalyzed stamps ONE fixture match the way the analyze stage does:
+// the shared storetest helper owns the sequence (publish the live
+// fingerprints, stamp every derivation, stamp the rule version).
 func stampMatchAnalyzed(t *testing.T, st *store.Store, matchID int64) {
 	t.Helper()
-	// The analyze stage stamps each derivation under the live fingerprints
-	// (analytics.Compute), so publish them and stamp the match with them.
-	in, err := st.GetAnalysisInput()
-	if err != nil {
-		t.Fatalf("GetAnalysisInput: %v", err)
-	}
-	fps, err := analytics.LiveFingerprints(in)
-	if err != nil {
-		t.Fatalf("LiveFingerprints: %v", err)
-	}
-	if err := st.PublishFingerprints(fps); err != nil {
-		t.Fatalf("PublishFingerprints: %v", err)
-	}
-	for d, fp := range fps {
-		if err := st.WriteDerivation(matchID, d, fp, func(*sql.Tx) error { return nil }); err != nil {
-			t.Fatalf("WriteDerivation(%s): %v", d, err)
-		}
-	}
-	cfg, err := st.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	if err := st.SetMatchRuleVersion(matchID, cfg.RuleVersion); err != nil {
-		t.Fatalf("SetMatchRuleVersion: %v", err)
-	}
+	storetest.StampAnalyzed(t, st, matchID)
 }
 
 // seededStore opens a file-backed store and loads the synthetic corpus
@@ -121,6 +127,11 @@ func seededStoreWith(t *testing.T, extra string) *store.Store {
 	// The seed SQL predates kill_credit (ingest writes it after the events), so the
 	// kill metrics would read zero kills: derive every seeded match's credit here.
 	seedKillCreditAll(t, db)
+	// The corpus is a library of COMPLETED matches, so it is ANALYZED too:
+	// publish the live fingerprints and stamp every match's derivations the way
+	// analytics.Compute does, or every freshness predicate fails closed and the
+	// reads below serve NULL/empty where the tests want known numbers.
+	storetest.StampAnalyzedMatches(t, st, readyMatchIDs(t, db))
 	_ = db.Close()
 	return st
 }

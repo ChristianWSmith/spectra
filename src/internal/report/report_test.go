@@ -10,6 +10,7 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/analytics"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
+	"github.com/ChristianWSmith/spectra/internal/store/storetest"
 )
 
 // seedKillCredit writes the match's kill_credit rows the way the analyze
@@ -158,6 +159,11 @@ func seedMatch(t *testing.T, st *store.Store) int64 {
 	if err := st.ReplacePlayerRounds(id, prs); err != nil {
 		t.Fatalf("ReplacePlayerRounds: %v", err)
 	}
+	// The analyze stage stamps every derivation's fingerprint beside its rows
+	// and publishes the live fingerprints they are compared against; a
+	// fixture with the rows but neither reads every analysis-dependent value
+	// as behind (NULL/empty) instead of the numbers the report must show.
+	storetest.StampAnalyzed(t, st, id)
 	return id
 }
 
