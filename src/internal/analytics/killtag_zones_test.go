@@ -113,7 +113,7 @@ func TestKillTagsServeTheActiveZoneSet(t *testing.T) {
 
 	// No zone set exists yet: the stored linkages are the honest unknown, and
 	// the read serves them as stored — the probe finds the fingerprint fresh.
-	tags, err := st.GetKillTags(id, "")
+	tags, _, err := st.GetKillTags(id, "")
 	if err != nil {
 		t.Fatalf("GetKillTags (no set): %v", err)
 	}
@@ -133,7 +133,7 @@ func TestKillTagsServeTheActiveZoneSet(t *testing.T) {
 
 	// The next read re-links the requested match against the set in force and
 	// serves its labels: X stood at 200,200 (Beta), A fell at 10,10 (Alpha).
-	tags, err = st.GetKillTags(id, "")
+	tags, _, err = st.GetKillTags(id, "")
 	if err != nil {
 		t.Fatalf("GetKillTags (active set): %v", err)
 	}
@@ -175,7 +175,7 @@ func TestKillTagsSkipReLinkWhenNothingChanged(t *testing.T) {
 	// readSentinel asserts the read served the stored rows with one probe.
 	readSentinel := func(t *testing.T, st *store.Store, id int64, probes *zoneLinkProbe) {
 		t.Helper()
-		tags, err := st.GetKillTags(id, "")
+		tags, _, err := st.GetKillTags(id, "")
 		if err != nil {
 			t.Fatalf("GetKillTags: %v", err)
 		}

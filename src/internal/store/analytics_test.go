@@ -53,7 +53,7 @@ func TestAnalyticsTablesFreshOpen(t *testing.T) {
 			t.Errorf("table %s missing after reopen: %v", table, err)
 		}
 	}
-	rows, err := s2.GetRoundClasses(id)
+	rows, _, err := s2.GetRoundClasses(id)
 	if err != nil {
 		t.Fatalf("GetRoundClasses after reopen: %v", err)
 	}
@@ -137,7 +137,7 @@ func TestGetEconomyLossBonusFollowsTeams(t *testing.T) {
 	if err := s.SaveExtracted(id, em); err != nil {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
-	rows, err := s.GetEconomy(id)
+	rows, _, err := s.GetEconomy(id)
 	if err != nil {
 		t.Fatalf("GetEconomy: %v", err)
 	}
@@ -189,7 +189,7 @@ func TestGetEconomyLossBonus(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("ReplaceRoundClassifications: %v", err)
 	}
-	rows, err := s.GetEconomy(id)
+	rows, _, err := s.GetEconomy(id)
 	if err != nil {
 		t.Fatalf("GetEconomy: %v", err)
 	}
@@ -262,7 +262,7 @@ func TestGetEconomyUnanalyzedClassesAreHonestUnknown(t *testing.T) {
 	}
 
 	// Shape 1: never analyzed — no stored round label, no side classes.
-	rows, err := s.GetEconomy(id)
+	rows, _, err := s.GetEconomy(id)
 	if err != nil || len(rows) != 1 {
 		t.Fatalf("GetEconomy = %d rows, %v, want 1", len(rows), err)
 	}
@@ -281,7 +281,7 @@ func TestGetEconomyUnanalyzedClassesAreHonestUnknown(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("ReplaceRoundClassifications: %v", err)
 	}
-	rows, err = s.GetEconomy(id)
+	rows, _, err = s.GetEconomy(id)
 	if err != nil || len(rows) != 1 {
 		t.Fatalf("GetEconomy (post-label) = %d rows, %v, want 1", len(rows), err)
 	}
@@ -343,7 +343,7 @@ func TestRoundSideClassesReachExistingDB(t *testing.T) {
 		t.Fatalf("reopen: %v", err)
 	}
 	t.Cleanup(func() { _ = s2.Close() })
-	rows, err := s2.GetEconomy(id)
+	rows, _, err := s2.GetEconomy(id)
 	if err != nil {
 		t.Fatalf("GetEconomy on a pre-change DB: %v", err)
 	}
@@ -363,7 +363,7 @@ func TestRoundSideClassesReachExistingDB(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("ReplaceRoundSideClasses after reopen: %v", err)
 	}
-	rows, err = s2.GetEconomy(id)
+	rows, _, err = s2.GetEconomy(id)
 	if err != nil || len(rows) != 1 {
 		t.Fatalf("GetEconomy after write = %d rows, %v", len(rows), err)
 	}
@@ -434,7 +434,7 @@ func TestGetEconomySpent(t *testing.T) {
 	if err := s.SaveExtracted(id, em); err != nil {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
-	rows, err := s.GetEconomy(id)
+	rows, _, err := s.GetEconomy(id)
 	if err != nil {
 		t.Fatalf("GetEconomy: %v", err)
 	}
@@ -481,7 +481,7 @@ func TestGetEconomyFreePistol(t *testing.T) {
 	if err := s.SaveExtracted(id, em); err != nil {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
-	rows, err := s.GetEconomy(id)
+	rows, _, err := s.GetEconomy(id)
 	if err != nil {
 		t.Fatalf("GetEconomy: %v", err)
 	}
@@ -549,7 +549,7 @@ func TestGetEconomyNetWorthInvariant(t *testing.T) {
 	if err := s.SaveExtracted(id, em); err != nil {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
-	rows, err := s.GetEconomy(id)
+	rows, _, err := s.GetEconomy(id)
 	if err != nil {
 		t.Fatalf("GetEconomy: %v", err)
 	}
@@ -896,7 +896,7 @@ func TestGetEconomyLossBonusNilWhenNotStored(t *testing.T) {
 	if err := s.SaveExtracted(id, em); err != nil {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
-	rows, err := s.GetEconomy(id)
+	rows, _, err := s.GetEconomy(id)
 	if err != nil {
 		t.Fatalf("GetEconomy: %v", err)
 	}

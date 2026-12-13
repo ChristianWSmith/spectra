@@ -22,7 +22,7 @@ export const SPECTRA_HELPERS = [
   call('getScoreboard', 'matchId, sortKey, desc', 'The scoreboard of a match, one row per player, sorted by sortKey (desc for descending).'),
   call('getRounds', 'matchId', 'The rounds of a match: the number, winner and span of each.'),
   call('getClutches', 'matchId', 'The clutch situations of a match: one row per 1vN.'),
-  call('getKillTags', 'matchId, kind', 'The kill tags of a match, for one kind (an empty kind is every kind).'),
+  call('getKillTags', 'matchId, kind', 'The kill tags of a match, for one kind (an empty kind is every kind): [rows, behind], where behind says the stored tags are out of date.'),
   call('getHeatmap', 'matchId, kind, filter', 'The heatmap raster of a match for one event kind and filter.'),
   call('getHeatmapKD', 'matchId, filter', 'The signed kill and death heatmap raster of a match.'),
   call('getPlayerRefs', 'matchId', 'The roster of a match: each player’s identity, final side and bot flag.'),

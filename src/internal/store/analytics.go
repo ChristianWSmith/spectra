@@ -467,14 +467,23 @@ func ReplaceRoundSideClassesTx(tx *sql.Tx, matchID int64, rows []models.RoundSid
 		})
 }
 
-// GetRoundClasses returns a match's stored classifications by round ASC.
-func (s *Store) GetRoundClasses(matchID int64) ([]models.RoundClassification, error) {
+// GetRoundClasses returns a match's stored classifications by round ASC,
+// with the behind flag: true while this read's analysis tables
+// (round_classifications) are not current for the match, so its rows may
+// lag the current rules. The flag is INFORMATIONAL — a read never refuses
+// on it (report refusal is the render path's job); it reaches the frontend
+// as the second tuple element ([rows, behind]).
+func (s *Store) GetRoundClasses(matchID int64) ([]models.RoundClassification, bool, error) {
+	behind, err := s.AnalysisPending([]string{"round_classifications"}, RawScope{MatchID: matchID})
+	if err != nil {
+		return nil, false, err
+	}
 	rows, err := s.db.Query(
 		`SELECT `+roundClassCols+`
 		 FROM round_classifications WHERE match_id = ? ORDER BY round ASC`, matchID,
 	)
 	if err != nil {
-		return nil, fmt.Errorf("couldn't load the round classes: %w", err)
+		return nil, false, fmt.Errorf("couldn't load the round classes: %w", err)
 	}
 	defer rows.Close()
 	var out []models.RoundClassification
@@ -482,14 +491,14 @@ func (s *Store) GetRoundClasses(matchID int64) ([]models.RoundClassification, er
 		var r models.RoundClassification
 		r.MatchID = matchID
 		if err := rows.Scan(&r.Round, &r.Label, &r.Confidence, &r.Explanation); err != nil {
-			return nil, fmt.Errorf("couldn't load the round classes: %w", err)
+			return nil, false, fmt.Errorf("couldn't load the round classes: %w", err)
 		}
 		out = append(out, r)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("couldn't load the round classes: %w", err)
+		return nil, false, fmt.Errorf("couldn't load the round classes: %w", err)
 	}
-	return out, nil
+	return out, behind, nil
 }
 
 // GetKillTags returns a match's kill tags (kind "" = all kinds),
@@ -509,9 +518,18 @@ func (s *Store) GetRoundClasses(matchID int64) ([]models.RoundClassification, er
 // re-derives nothing while the fingerprint still matches. The statement
 // itself still resolves no position; the linkage is data and analytics
 // owns the resolution.
-func (s *Store) GetKillTags(matchID int64, kind string) ([]models.KillTag, error) {
+//
+// The behind flag covers this read's two analysis tables (kill_tags and
+// trade_kill_tags): true while they are not current for the match, so the
+// tags may lag the current rules. INFORMATIONAL only — the read never
+// refuses on it; it reaches the frontend as the second tuple element.
+func (s *Store) GetKillTags(matchID int64, kind string) ([]models.KillTag, bool, error) {
+	behind, err := s.AnalysisPending([]string{"kill_tags", "trade_kill_tags"}, RawScope{MatchID: matchID})
+	if err != nil {
+		return nil, false, err
+	}
 	if err := s.RefreshZoneLinks(matchID); err != nil {
-		return nil, fmt.Errorf("couldn't load the kill tags: %w", err)
+		return nil, false, fmt.Errorf("couldn't load the kill tags: %w", err)
 	}
 	// The pinned killTagCols list, qualified for the joins (the const itself
 	// stays the one column-list spelling; "match_id", "tick", "kind" and
@@ -554,7 +572,7 @@ func (s *Store) GetKillTags(matchID int64, kind string) ([]models.KillTag, error
 			k.seq ASC`
 	rows, err := s.db.Query(q, args...)
 	if err != nil {
-		return nil, fmt.Errorf("couldn't load the kill tags: %w", err)
+		return nil, false, fmt.Errorf("couldn't load the kill tags: %w", err)
 	}
 	defer rows.Close()
 	var out []models.KillTag
@@ -562,24 +580,32 @@ func (s *Store) GetKillTags(matchID int64, kind string) ([]models.KillTag, error
 		var r models.KillTag
 		r.MatchID = matchID
 		if err := rows.Scan(&r.Seq, &r.Tick, &r.Round, &r.Kind, &r.ASteam, &r.AName, &r.BSteam, &r.BName, &r.Distance, &r.WonBy, &r.KillerZone, &r.VictimZone); err != nil {
-			return nil, fmt.Errorf("couldn't load the kill tags: %w", err)
+			return nil, false, fmt.Errorf("couldn't load the kill tags: %w", err)
 		}
 		out = append(out, r)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("couldn't load the kill tags: %w", err)
+		return nil, false, fmt.Errorf("couldn't load the kill tags: %w", err)
 	}
-	return out, nil
+	return out, behind, nil
 }
 
-// GetUtility returns a match's per-grenade rows, ordered by seq.
-func (s *Store) GetUtility(matchID int64) ([]models.UtilityEvent, error) {
+// GetUtility returns a match's per-grenade rows, ordered by seq, with the
+// behind flag: true while this read's analysis table (utility_events) is not
+// current for the match, so the rows may lag the current rules.
+// INFORMATIONAL only — the read never refuses on it; it reaches the frontend
+// as the second tuple element.
+func (s *Store) GetUtility(matchID int64) ([]models.UtilityEvent, bool, error) {
+	behind, err := s.AnalysisPending([]string{"utility_events"}, RawScope{MatchID: matchID})
+	if err != nil {
+		return nil, false, err
+	}
 	rows, err := s.db.Query(
 		`SELECT `+utilityCols+`
 		 FROM utility_events WHERE match_id = ? ORDER BY seq ASC`, matchID,
 	)
 	if err != nil {
-		return nil, fmt.Errorf("couldn't load the utility: %w", err)
+		return nil, false, fmt.Errorf("couldn't load the utility: %w", err)
 	}
 	defer rows.Close()
 	var out []models.UtilityEvent
@@ -592,16 +618,16 @@ func (s *Store) GetUtility(matchID int64) ([]models.UtilityEvent, error) {
 			&throwX, &throwY, &detX, &detY,
 			&r.Damage, &r.FlashMs, &r.Affected, &r.Site, &r.TrajectoryRef,
 		); err != nil {
-			return nil, fmt.Errorf("couldn't load the utility: %w", err)
+			return nil, false, fmt.Errorf("couldn't load the utility: %w", err)
 		}
 		r.ThrowX, r.ThrowY = nullFloat(throwX), nullFloat(throwY)
 		r.DetX, r.DetY = nullFloat(detX), nullFloat(detY)
 		out = append(out, r)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("couldn't load the utility: %w", err)
+		return nil, false, fmt.Errorf("couldn't load the utility: %w", err)
 	}
-	return out, nil
+	return out, behind, nil
 }
 
 // GetEconomy returns the per-round economy view: rounds ⋈ round_economy ⋈
@@ -635,7 +661,18 @@ func (s *Store) GetUtility(matchID int64) ([]models.UtilityEvent, error) {
 // lib/econ.test.js) and can therefore never fall below the equipment
 // value — subtracting the granted pistols dropped it below equipment
 // value on every side holding less cash than the pistols it still had.
-func (s *Store) GetEconomy(matchID int64) ([]models.EconomyRow, error) {
+//
+// The behind flag covers this read's two ANALYSIS tables
+// (round_classifications and round_side_classes — rounds and round_economy
+// are ingest facts, which never gate): true while they are not current for
+// the match, so the classes may lag the current rules. INFORMATIONAL only —
+// the read never refuses on it; it reaches the frontend as the second tuple
+// element.
+func (s *Store) GetEconomy(matchID int64) ([]models.EconomyRow, bool, error) {
+	behind, err := s.AnalysisPending([]string{"round_classifications", "round_side_classes"}, RawScope{MatchID: matchID})
+	if err != nil {
+		return nil, false, err
+	}
 	rows, err := s.db.Query(
 		`SELECT r.number, r.winner, r.equip_ct, r.equip_t,
 			COALESCE(ct.money_sampled_sum, 0), COALESCE(t.money_sampled_sum, 0),
@@ -655,7 +692,7 @@ func (s *Store) GetEconomy(matchID int64) ([]models.EconomyRow, error) {
 		 ORDER BY r.number ASC`, matchID,
 	)
 	if err != nil {
-		return nil, fmt.Errorf("couldn't load the economy: %w", err)
+		return nil, false, fmt.Errorf("couldn't load the economy: %w", err)
 	}
 	defer rows.Close()
 	var out []models.EconomyRow
@@ -666,13 +703,13 @@ func (s *Store) GetEconomy(matchID int64) ([]models.EconomyRow, error) {
 			&r.Label, &r.Explanation,
 			&r.ClassCT, &r.ClassWhyCT, &r.ClassT, &r.ClassWhyT,
 			&r.LossBonusCT, &r.LossBonusT); err != nil {
-			return nil, fmt.Errorf("couldn't load the economy: %w", err)
+			return nil, false, fmt.Errorf("couldn't load the economy: %w", err)
 		}
 		r.PistolRound = r.Label == "pistol"
 		out = append(out, r)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("couldn't load the economy: %w", err)
+		return nil, false, fmt.Errorf("couldn't load the economy: %w", err)
 	}
 	// Outcome flags. The loss bonus is a stored ingest fact (round_economy
 	// loss_bonus, NULL when not stored); nothing is re-derived here.
@@ -681,7 +718,7 @@ func (s *Store) GetEconomy(matchID int64) ([]models.EconomyRow, error) {
 		r.WonCT = r.Winner == "ct"
 		r.WonT = r.Winner == "t"
 	}
-	return out, nil
+	return out, behind, nil
 }
 
 // GetPlayerRefs returns one match's participants (identity + final side +

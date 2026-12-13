@@ -256,7 +256,7 @@ func BuildMatchData(st *store.Store, matchID int64) (*MatchReport, error) {
 	if err != nil {
 		return nil, err
 	}
-	econ, err := st.GetEconomy(matchID)
+	econ, _, err := st.GetEconomy(matchID)
 	if err != nil {
 		return nil, err
 	}
@@ -270,7 +270,7 @@ func BuildMatchData(st *store.Store, matchID int64) (*MatchReport, error) {
 	if err != nil {
 		return nil, err
 	}
-	utility, err := st.GetUtility(matchID)
+	utility, _, err := st.GetUtility(matchID)
 	if err != nil {
 		return nil, err
 	}

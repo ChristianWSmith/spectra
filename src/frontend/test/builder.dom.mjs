@@ -1795,6 +1795,26 @@ console.log('I. compute-state surface: list chips, editor card, k/N progress, dr
     `stored=${JSON.stringify(storedCalls)} preview=${JSON.stringify(previewCalls)}`,
   );
 
+  {
+    // Owner ruling 10: the preview toolbar is the ONE site where `behind`
+    // shows — the metric vocabulary's pending dot with its word as the
+    // tooltip, never a StatusChip word. The list row and the editor card
+    // stay marker-less (pinned above): the ruling covers the preview only.
+    const dot = document.querySelector('.preview-overlay .toolbar span[title="Out of date"] .pending-dot');
+    const chip = document.querySelector('.preview-overlay .toolbar .chip.status');
+    check(
+      'preview toolbar: the behind metric shows the pending dot, never a state chip',
+      !!dot && !chip,
+      dot ? `dot present, chip=${!!chip}` : `toolbar=${document.querySelector('.preview-overlay .toolbar')?.textContent.replace(/\s+/g, ' ')}`,
+    );
+    const rowChip = chipOf('adr_avg');
+    check(
+      'list item: the same behind metric still draws no chip (the ruling covers the preview only)',
+      !rowChip,
+      rowChip ? `${rowChip.className} "${rowChip.textContent.trim()}"` : 'no chip',
+    );
+  }
+
   type(r.querySelector('#bld-name'), 'adr_avg_edited'); // dirty the form
   await sleep(20);
   storedCalls.length = 0;

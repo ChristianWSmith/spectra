@@ -19,6 +19,12 @@
   const id = $derived(context.matchId);
 
   let killTags = $state([]);
+  // The read's behind flag (the [rows, behind] tuple): the match's kill-tag
+  // analysis is not current for the published rules, so these rows may lag.
+  // The flag only marks them — the table still shows every row it has (a
+  // staleness flag never hides data; the report refusal is the render
+  // path's job, not this read's).
+  let tagsBehind = $state(false);
   // The match's kill tags, with its match data (the team colour of each name,
   // the row clock) and the error line.
   const combat = combatPanel(
@@ -26,8 +32,10 @@
     () => id,
     {
       read: (matchId) => spectra.getKillTags(matchId, ''),
-      apply: (list) => {
-        killTags = list;
+      apply: (value) => {
+        const [list, behind] = value || [[], false];
+        killTags = list || [];
+        tagsBehind = !!behind;
       },
       // A zone-set write re-runs this read: the rows carry the ACTIVE set's zone
       // labels (Go re-links them on read), and this panel stays mounted across
@@ -140,6 +148,11 @@
         </select>
       </label>
     </div>
+    {#if tagsBehind}
+      <!-- The read's behind flag: the stored tags may lag the current rules.
+           The metric vocabulary's pending dot, with its word as the tooltip. -->
+      <span title={S.builtins.stateOutOfDate}><PendingDot /></span>
+    {/if}
   </div>
   <DataTable>
     {#snippet thead()}

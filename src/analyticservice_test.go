@@ -775,11 +775,37 @@ func TestEcoThresholdChangeRecomputesStoredClasses(t *testing.T) {
 		t.Fatalf("ready: %v", err)
 	}
 
+	// The four reads' staleness flags, at the SERVICE layer: each answers
+	// behind from ITS OWN analysis tables, so the flags move with the rule
+	// that touched them — never a library-wide word. want maps each read to
+	// the flag the current stamps must give it.
+	assertFlags := func(t *testing.T, want map[string]bool, when string) {
+		t.Helper()
+		for _, tc := range []struct {
+			name string
+			run  func() (bool, error)
+		}{
+			{"GetEconomy", func() (bool, error) { _, b, err := as.GetEconomy(id); return b, err }},
+			{"GetRoundClasses", func() (bool, error) { _, b, err := as.GetRoundClasses(id); return b, err }},
+			{"GetKillTags", func() (bool, error) { _, b, err := as.GetKillTags(id, ""); return b, err }},
+			{"GetUtility", func() (bool, error) { _, b, err := as.GetUtility(id); return b, err }},
+		} {
+			got, err := tc.run()
+			if err != nil {
+				t.Fatalf("%s (%s): %v", tc.name, when, err)
+			}
+			if got != want[tc.name] {
+				t.Errorf("%s behind = %v %s, want %v", tc.name, got, when, want[tc.name])
+			}
+		}
+	}
+	current := map[string]bool{"GetEconomy": false, "GetRoundClasses": false, "GetKillTags": false, "GetUtility": false}
+
 	// round 2's stored classes + round label + pistol flag, read straight
 	// from the store (AnalyticsService.GetEconomy is this read verbatim).
 	round2 := func(t *testing.T) (ct, tCls, label string, pistol bool) {
 		t.Helper()
-		rows, err := st.GetEconomy(id)
+		rows, _, err := st.GetEconomy(id)
 		if err != nil {
 			t.Fatalf("GetEconomy: %v", err)
 		}
@@ -803,9 +829,10 @@ func TestEcoThresholdChangeRecomputesStoredClasses(t *testing.T) {
 	if !stampsCurrent(t, st, id) {
 		t.Fatal("match not current after the first run (seeded rules + the first price set)")
 	}
-	if rows, err := st.GetRoundClasses(id); err != nil || len(rows) != 2 {
+	if rows, _, err := st.GetRoundClasses(id); err != nil || len(rows) != 2 {
 		t.Fatalf("round classes = %d, %v, want 2", len(rows), err)
 	}
+	assertFlags(t, current, "on a current match")
 
 	// Save a NARROWER CT full-buy loadout (USP-S + Kevlar Vest + MP9,
 	// $2100 → team $10500, exactly the CT force line): CT 12000 becomes a
@@ -833,6 +860,13 @@ func TestEcoThresholdChangeRecomputesStoredClasses(t *testing.T) {
 		t.Fatal("match not behind after the eco threshold change")
 	}
 
+	// The eco rule's tables moved, so the reads that carry them flag
+	// behind; the kill-tag and utility tables' producers did not move, so
+	// those two flags stay current (each read's OWN touched set).
+	assertFlags(t, map[string]bool{
+		"GetEconomy": true, "GetRoundClasses": true, "GetKillTags": false, "GetUtility": false,
+	}, "after the eco rule save")
+
 	// BEFORE the re-run the stored classes are the OLD ones — the read
 	// never re-classifies, so the Economy tab cannot disagree with the
 	// round chips (the bug this test pins away).
@@ -852,6 +886,7 @@ func TestEcoThresholdChangeRecomputesStoredClasses(t *testing.T) {
 	if !stampsCurrent(t, st, id) {
 		t.Error("match not current after the re-run")
 	}
+	assertFlags(t, current, "after the re-run")
 	behind, err = st.ListMatches("", "", false, store.MatchListFilter{Behind: true})
 	if err != nil {
 		t.Fatalf("ListMatches(behind after): %v", err)

@@ -119,7 +119,7 @@ func TestTradeForcedOpportunityABCScenario(t *testing.T) {
 
 	// The trade tag carries the KILL's own distance (77u, B→C) — a forced
 	// tally fabricates no range data, never a distance to A's death.
-	tags, err := st.GetKillTags(id, KindTrade)
+	tags, _, err := st.GetKillTags(id, KindTrade)
 	if err != nil {
 		t.Fatalf("GetKillTags(trade): %v", err)
 	}

@@ -406,7 +406,7 @@ func loadGrenadePairs(st *store.Store, rows []HeatmapEventRow, tickRate map[int6
 		ids = append(ids, r.MatchID)
 	}
 	for _, id := range ids {
-		u, err := st.GetUtility(id)
+		u, _, err := st.GetUtility(id)
 		if err != nil {
 			return p, err
 		}

@@ -257,13 +257,33 @@ const matchSummaryFrom = ` FROM matches m` + matchTeamsJoin
 // never analyzed) — AND status = 'ready' (a queued/parsing/failed match cannot
 // be re-run, so it is never "behind" for this purpose; the re-run list's
 // status === 'ready' rule). This predicate is THE behind spelling, and it
-// lives here — in matchListWhere, the one WHERE shared by ListMatches,
-// ListMatchesPage and CountMatches — so the list, the page window and
-// the count can never disagree about who is behind.
+// lives here — in behindCond below, the arm matchListWhere's Behind facet
+// builds from (and the render refusal reads through it) — so the list, the
+// page window, the count and a report's refusal can never disagree about
+// who is behind.
 type MatchListFilter struct {
 	Map    string `json:"map"`
 	Player string `json:"player"`
 	Behind bool   `json:"behind"`
+}
+
+// behindCond renders the behind-set arm for a matches-table alias, with its
+// bound arguments: an uncorrelated EXISTS per derivation — one lookup per
+// query, never per row. Stamp freshness: behind while any stamped derivation
+// is not current for the match (a stale stamp, or none at all, and a
+// derivation with no published fingerprint fails closed —
+// TestBehindFacetUnpublishedFingerprintsFailClosed pins that arm) — AND
+// status = 'ready' (a queued/parsing/failed match cannot be re-run, so it is
+// never "behind" for this purpose; the re-run list's status === 'ready' rule).
+//
+// This is THE behind-set spelling: matchListWhere (the one WHERE behind
+// ListMatches/ListMatchesPage/CountMatches share) builds its Behind facet
+// from it, and ScopeBehind (behind.go, the render refusal) asks the same
+// question of a scope's match pool through it, so the library list and a
+// report's refusal can never disagree about who is behind.
+func behindCond(alias string) (string, []any) {
+	return `NOT ` + stampsCurrentSQL(alias+`.id`, stampedDerivations) + `
+			AND ` + alias + `.status = ?`, []any{models.StatusReady}
 }
 
 // matchListWhere renders the shared ListMatches/ListMatchesPage filter
@@ -296,16 +316,9 @@ func matchListWhere(query string, filters []MatchListFilter) (string, []any) {
 			args = append(args, p, "%"+p+"%")
 		}
 		if f.Behind {
-			// The behind predicate (see MatchListFilter): an uncorrelated
-			// EXISTS per derivation — one lookup per query, never per row.
-			// Stamp freshness: behind while any stamped derivation is not
-			// current for the match (a stale stamp, or none at all, and a
-			// derivation with no published fingerprint fails closed).
-			// TestBehindFacetUnpublishedFingerprintsFailClosed pins that
-			// arm.
-			conds = append(conds, `NOT `+stampsCurrentSQL("m.id", stampedDerivations)+`
-				AND m.status = ?`)
-			args = append(args, models.StatusReady)
+			cond, cargs := behindCond("m")
+			conds = append(conds, cond)
+			args = append(args, cargs...)
 		}
 	}
 	if len(conds) == 0 {

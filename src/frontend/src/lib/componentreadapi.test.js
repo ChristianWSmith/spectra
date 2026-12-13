@@ -244,6 +244,42 @@ test('navigate takes a hash or a path with a query', () => {
   assert.deepEqual(navs, ['/match/5', '/match/5/rounds?sel=3']);
 });
 
+// ---- the tuple read (getKillTags) ------------------------------------------
+// The one stored read that carries a staleness flag: it resolves [rows, behind], the owned
+// read passes the tuple through untouched, and the stateful slot's nodata rule reads the
+// ROWS — an empty list behind the flag is still no data, never a value holding a flag.
+test('getKillTags resolves the [rows, behind] tuple and its slot judges the rows', async () => {
+  const scripted = { value: [[{ seq: 1 }], true] };
+  const reads = {
+    listMetrics: async () => DEFS,
+    getMetricValuesForMatch: async () => [],
+    getMetricValuesForRound: async () => [],
+    getMetricValuesForPlayer: async () => [],
+    getMetricStates: async () => [],
+    componentQuery: async () => ({ columns: [], rows: [] }),
+    getKillTags: async () => scripted.value,
+  };
+  const api = createReadApi({ reads, report: () => {} });
+
+  const raw = await api.getKillTags(5, 'opening');
+  assert.deepEqual(raw, [[{ seq: 1 }], true], 'the tuple reaches the component untouched');
+
+  const slot = api.stateful.getKillTags(5, 'opening');
+  await slot.done;
+  assert.equal(slot.state, 'value');
+  assert.equal(slot.value[1], true, 'the flag rides in the slot value');
+
+  // An empty list is no data whatever the flag says (behind never makes a slot hold data).
+  scripted.value = [[], true];
+  const behindEmpty = api.stateful.getKillTags(5, 'opening');
+  await behindEmpty.done;
+  assert.equal(behindEmpty.state, 'nodata');
+  scripted.value = [[], false];
+  const freshEmpty = api.stateful.getKillTags(5, '');
+  await freshEmpty.done;
+  assert.equal(freshEmpty.state, 'nodata');
+});
+
 test('the API surface is exactly the documented set', () => {
   const { api } = harness();
   // The owned stored-data reads (getMatch … renderReport) are on the surface beside the metric reads:

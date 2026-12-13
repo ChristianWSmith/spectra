@@ -527,7 +527,7 @@ func economyRoundsTable(rep *MatchReport) Section {
 // killTagsTable is the Combat tab's kill tags: each tagged kill with its round
 // time (round-relative, m:ss), kind, killer, victim and distance.
 func killTagsTable(st *store.Store, rep *MatchReport) (Section, error) {
-	tags, err := st.GetKillTags(rep.Match.ID, "")
+	tags, _, err := st.GetKillTags(rep.Match.ID, "")
 	if err != nil {
 		return Section{}, err
 	}

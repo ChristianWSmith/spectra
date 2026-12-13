@@ -87,7 +87,7 @@ func TestComputeWritesGrenadeLinks(t *testing.T) {
 			t.Fatalf("pass %d: links = %+v, want throw seq 0 linked to detonation seq 2", pass, got)
 		}
 		// The stored utility row carries the linked throw's tick (100), the same pairing every reader sees.
-		utils, err := st.GetUtility(id)
+		utils, _, err := st.GetUtility(id)
 		if err != nil {
 			t.Fatalf("GetUtility: %v", err)
 		}

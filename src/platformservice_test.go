@@ -15,6 +15,7 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/plugin"
 	"github.com/ChristianWSmith/spectra/internal/store"
+	"github.com/ChristianWSmith/spectra/internal/store/storetest"
 )
 
 // useTempXDG points the XDG data dir at a temp dir for one test (plugin
@@ -34,13 +35,24 @@ func useTempXDG(t *testing.T) string {
 // the match id.
 func seedPlatformMatch(t *testing.T, st *store.Store) int64 {
 	t.Helper()
-	id, err := st.CreateMatchRow("/demos/platform-fixture.dem", "sha-platform-fixture", 7)
+	return seedPlatformMatchAs(t, st, "/demos/platform-fixture.dem", "sha-platform-fixture", "De_Inferno")
+}
+
+// seedPlatformMatchAs is seedPlatformMatch with its own identity and map: a
+// test that needs MORE THAN ONE fixture match (a profile or map pool with
+// several targets) seeds each with a distinct path and sha (matches.sha256
+// is UNIQUE) and, when the map pool is what is under test, an official map
+// name (mappack.IsMapName gates that pool, exactly as the metric read gate's
+// does).
+func seedPlatformMatchAs(t *testing.T, st *store.Store, path, sha, mapName string) int64 {
+	t.Helper()
+	id, err := st.CreateMatchRow(path, sha, 7)
 	if err != nil {
 		t.Fatalf("CreateMatchRow: %v", err)
 	}
 	em := &models.ExtractedMatch{
 		Match: models.Match{
-			Map: "De_Inferno", TickRate: 64, DurationTicks: 1280, Frames: 1280,
+			Map: mapName, TickRate: 64, DurationTicks: 1280, Frames: 1280,
 			EntityClasses: 211, EndEntityCount: 77, ParserVersion: "vtest-1",
 			ExtractedAt:   time.Date(2026, 10, 31, 12, 0, 0, 0, time.UTC),
 			WarningsCount: 2, EncryptedMessages: 3, RealRounds: 1,
@@ -111,6 +123,9 @@ func TestPluginLifecycleViaService(t *testing.T) {
 	}
 	defer func() { _ = st.Close() }()
 	id := seedPlatformMatch(t, st)
+	// The refusal refuses an UNANALYZED ready match, so every render test
+	// stamps its fixture first (storetest stamps the way analyze does).
+	storetest.StampAnalyzed(t, st, id)
 	svc := &PlatformService{st: st}
 
 	src := writeRootPluginFile(t)
@@ -321,6 +336,7 @@ func TestHandleExportRoutes(t *testing.T) {
 	}
 	defer func() { _ = st.Close() }()
 	id := seedPlatformMatch(t, st)
+	storetest.StampAnalyzed(t, st, id)
 
 	// Report attachment: template id with extension.
 	req := httptest.NewRequest("GET", "/api/export/1/report?template=match.md", nil)
@@ -401,6 +417,7 @@ func TestReportTemplateLifecycleViaService(t *testing.T) {
 	}
 	defer func() { _ = st.Close() }()
 	matchID := seedPlatformMatch(t, st)
+	storetest.StampAnalyzed(t, st, matchID)
 	svc := &PlatformService{st: st}
 
 	// Server-side validation: scope, title and body are all required,
@@ -867,5 +884,149 @@ func TestBundleSharedGate(t *testing.T) {
 	}
 	if !reads {
 		t.Errorf("chain_top is not a dependent of chain_base after install (deps = %+v)", deps)
+	}
+}
+
+// moveRulesFP is the rules-save seam a refusal test needs: it saves the
+// analysis rules with one value changed, publishing the fingerprints that
+// value implies — exactly the move that leaves every stamped match behind.
+func moveRulesFP(t *testing.T, st *store.Store) {
+	t.Helper()
+	in, err := st.GetAnalysisInput()
+	if err != nil {
+		t.Fatalf("GetAnalysisInput: %v", err)
+	}
+	moved := in.Config
+	moved.TradeWindowS = in.Config.TradeWindowS + 1
+	if _, _, err := setConfigFP(st, moved, in.Loadouts); err != nil {
+		t.Fatalf("SetConfig(moved rules): %v", err)
+	}
+}
+
+// TestReportRefusesWhileBehind pins the refusal at the render funnel's
+// entry: while the target match's stamps are not current for the published
+// rules, the stored render AND the draft preview answer the one out-of-date
+// copy (they can never disagree — the funnel's invariant), a target the
+// library does not know still reports its own missing-target error, and
+// both render again once the match is re-analyzed under the new rules.
+func TestReportRefusesWhileBehind(t *testing.T) {
+	useTempXDG(t)
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	defer func() { _ = st.Close() }()
+	id := seedPlatformMatch(t, st)
+	svc := &PlatformService{st: st}
+	if err := stampMatchLive(st, id); err != nil {
+		t.Fatalf("stampMatchLive: %v", err)
+	}
+
+	if _, err := svc.RenderReport("match.md", id, "", ""); err != nil {
+		t.Fatalf("RenderReport(current): %v", err)
+	}
+	if _, err := svc.RenderReportDraft("match", "draft map={{.Match.Map}}", id, "", ""); err != nil {
+		t.Fatalf("RenderReportDraft(current): %v", err)
+	}
+
+	// The rules move: the match's stamps are no longer current.
+	moveRulesFP(t, st)
+	if _, err := svc.RenderReport("match.md", id, "", ""); err == nil || err.Error() != errReportOutOfDate.Error() {
+		t.Fatalf("RenderReport(behind) = %v, want the refusal copy %q", err, errReportOutOfDate.Error())
+	}
+	if _, err := svc.RenderReportDraft("match", "draft", id, "", ""); err == nil || err.Error() != errReportOutOfDate.Error() {
+		t.Fatalf("RenderReportDraft(behind) = %v, want the refusal copy %q", err, errReportOutOfDate.Error())
+	}
+	// An unknown target is still the missing-target error: the refusal is
+	// about staleness, never about a match the library does not hold.
+	if _, err := svc.RenderReportDraft("match", "draft", 999999, "", ""); err == nil || err.Error() == errReportOutOfDate.Error() {
+		t.Fatalf("RenderReportDraft(unknown match) = %v, want a missing-target error", err)
+	}
+
+	// The recompute lands (the match is stamped under the new rules): both
+	// funnels render again.
+	if err := stampMatchLive(st, id); err != nil {
+		t.Fatalf("stampMatchLive(after rules move): %v", err)
+	}
+	if _, err := svc.RenderReport("match.md", id, "", ""); err != nil {
+		t.Fatalf("RenderReport(after recompute): %v", err)
+	}
+	if _, err := svc.RenderReportDraft("match", "draft", id, "", ""); err != nil {
+		t.Fatalf("RenderReportDraft(after recompute): %v", err)
+	}
+}
+
+// TestReportRefusalCoversProfilePool pins the profile scope's pool rule
+// (owner ruling 12): ONE behind ready match in the player's history refuses
+// the whole profile report, a player in no behind match is not refused, and
+// analyzing the outstanding match clears it.
+func TestReportRefusalCoversProfilePool(t *testing.T) {
+	useTempXDG(t)
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	defer func() { _ = st.Close() }()
+	first := seedPlatformMatchAs(t, st, "/demos/profile-a.dem", "sha-profile-a", "De_Inferno")
+	second := seedPlatformMatchAs(t, st, "/demos/profile-b.dem", "sha-profile-b", "De_Inferno")
+	svc := &PlatformService{st: st}
+	// The player appears in both fixture matches; only the first was ever
+	// analyzed, so the pool holds a behind ready match.
+	if err := stampMatchLive(st, first); err != nil {
+		t.Fatalf("stampMatchLive(first): %v", err)
+	}
+	if _, err := svc.RenderReportDraft("profile", "profile report", first, "1", ""); err == nil || err.Error() != errReportOutOfDate.Error() {
+		t.Fatalf("RenderReportDraft(profile, behind pool) = %v, want the refusal copy", err)
+	}
+	// A player the behind match does not contain shares no pool with it and
+	// renders (the seeded fixture roster is 1-4, so use a stranger id).
+	if _, err := svc.RenderReportDraft("profile", "profile report", first, "76561198000000000", ""); err != nil {
+		t.Fatalf("RenderReportDraft(profile, uninvolved player): %v", err)
+	}
+	// The outstanding match is analyzed: the pool is current and the report
+	// renders.
+	if err := stampMatchLive(st, second); err != nil {
+		t.Fatalf("stampMatchLive(second): %v", err)
+	}
+	if out, err := svc.RenderReportDraft("profile", "profile report", first, "1", ""); err != nil || out != "profile report" {
+		t.Fatalf("RenderReportDraft(profile, current pool) = %q, %v", out, err)
+	}
+}
+
+// TestReportRefusalCoversMapPool pins the map scope's pool rule the same
+// way: one behind ready match ON the named official map refuses that map's
+// report, another map's pool is judged on its own members, and analyzing
+// the outstanding match clears it.
+func TestReportRefusalCoversMapPool(t *testing.T) {
+	useTempXDG(t)
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	defer func() { _ = st.Close() }()
+	first := seedPlatformMatchAs(t, st, "/demos/map-a.dem", "sha-map-a", "de_inferno")
+	second := seedPlatformMatchAs(t, st, "/demos/map-b.dem", "sha-map-b", "de_inferno")
+	other := seedPlatformMatchAs(t, st, "/demos/map-c.dem", "sha-map-c", "de_dust2")
+	svc := &PlatformService{st: st}
+	if err := stampMatchLive(st, first); err != nil {
+		t.Fatalf("stampMatchLive(first): %v", err)
+	}
+	if err := stampMatchLive(st, other); err != nil {
+		t.Fatalf("stampMatchLive(other): %v", err)
+	}
+	// de_inferno holds one analyzed and one never-analyzed match → refused.
+	if _, err := svc.RenderReportDraft("map", "map report", 0, "", "de_inferno"); err == nil || err.Error() != errReportOutOfDate.Error() {
+		t.Fatalf("RenderReportDraft(map, behind pool) = %v, want the refusal copy", err)
+	}
+	// de_dust2's only match is current → renders.
+	if out, err := svc.RenderReportDraft("map", "map report", 0, "", "de_dust2"); err != nil || out != "map report" {
+		t.Fatalf("RenderReportDraft(map, current pool) = %q, %v", out, err)
+	}
+	// The outstanding de_inferno match is analyzed: the pool is current.
+	if err := stampMatchLive(st, second); err != nil {
+		t.Fatalf("stampMatchLive(second): %v", err)
+	}
+	if out, err := svc.RenderReportDraft("map", "map report", 0, "", "de_inferno"); err != nil || out != "map report" {
+		t.Fatalf("RenderReportDraft(map, current pool) = %q, %v", out, err)
 	}
 }

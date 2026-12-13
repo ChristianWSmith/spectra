@@ -231,7 +231,9 @@ func EnsureZoneLinks(st *store.Store, matchID int64) ([]models.EventZone, error)
 	for i, er := range events {
 		evs[i] = models.EventFromRow(er)
 	}
-	utils, err := st.GetUtility(matchID)
+	// The behind flag is the render refusal's to act on (renderTemplateDoc);
+	// this linkage refresh reads the rows as they are.
+	utils, _, err := st.GetUtility(matchID)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the utility: %w", err)
 	}

@@ -192,7 +192,7 @@ func TestComputeFailureLeavesMatchBehind(t *testing.T) {
 	}
 	// The pass got PAST several replaces before dying (they commit per
 	// table) — proof the failure was mid-pass, not at the first write.
-	classes, err := st.GetRoundClasses(id)
+	classes, _, err := st.GetRoundClasses(id)
 	if err != nil {
 		t.Fatalf("GetRoundClasses: %v", err)
 	}

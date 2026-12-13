@@ -355,7 +355,7 @@ func TestImportRunsAnalyzeStage(t *testing.T) {
 	if job.MatchID == 0 {
 		t.Fatal("job has no match link")
 	}
-	classes, err := st.GetRoundClasses(job.MatchID)
+	classes, _, err := st.GetRoundClasses(job.MatchID)
 	if err != nil || len(classes) != 1 || classes[0].Label != "pistol" {
 		t.Fatalf("round classes = %+v, %v, want 1 pistol row", classes, err)
 	}
@@ -373,7 +373,7 @@ func TestImportRunsAnalyzeStage(t *testing.T) {
 		t.Fatalf("career = %+v, %v, want 1 match after analyze", career, err)
 	}
 	// Economy rows join classifications (label carried through GetEconomy).
-	econ, err := st.GetEconomy(job.MatchID)
+	econ, _, err := st.GetEconomy(job.MatchID)
 	if err != nil || len(econ) != 1 || econ[0].Label != "pistol" {
 		t.Fatalf("economy = %+v, %v", econ, err)
 	}

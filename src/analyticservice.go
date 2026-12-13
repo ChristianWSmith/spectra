@@ -1177,12 +1177,18 @@ func (s *AnalyticsService) emitEvent(name string, payload any) {
 // "Analysis-rule derived values"). Loss bonus stays a read-time
 // reconstruction (hardcoded CS2 loss-count rules — not a config rule) and
 // the inferred flags label it.
-func (s *AnalyticsService) GetEconomy(matchID int64) ([]models.EconomyRow, error) {
+//
+// The second result is the read's behind flag (true = those analysis rows
+// are not current for this match): INFORMATIONAL for callers — this read
+// never refuses — rendered only where a consuming panel exists (none does
+// for this read today).
+func (s *AnalyticsService) GetEconomy(matchID int64) ([]models.EconomyRow, bool, error) {
 	return s.st.GetEconomy(matchID)
 }
 
-// GetRoundClasses returns stored classifications.
-func (s *AnalyticsService) GetRoundClasses(matchID int64) ([]models.RoundClassification, error) {
+// GetRoundClasses returns stored classifications, with the read's behind
+// flag (see GetEconomy): informational, never a refusal.
+func (s *AnalyticsService) GetRoundClasses(matchID int64) ([]models.RoundClassification, bool, error) {
 	return s.st.GetRoundClasses(matchID)
 }
 
@@ -1204,16 +1210,20 @@ func (s *AnalyticsService) GetClutches(matchID int64) ([]ClutchRow, error) {
 	return out, nil
 }
 
-// GetKillTags returns detected kill tags; kind "" = all.
-func (s *AnalyticsService) GetKillTags(matchID int64, kind string) ([]models.KillTag, error) {
+// GetKillTags returns detected kill tags; kind "" = all, with the read's
+// behind flag (see GetEconomy): informational, never a refusal. This is the
+// ONE read of the four that a panel consumes (CombatKillTags), so its flag
+// is the one that reaches a render — the blue pending dot beside the table.
+func (s *AnalyticsService) GetKillTags(matchID int64, kind string) ([]models.KillTag, bool, error) {
 	return s.st.GetKillTags(matchID, kind)
 }
 
-// GetUtility returns per-grenade rows.
-func (s *AnalyticsService) GetUtility(matchID int64) ([]UtilityRow, error) {
-	rows, err := s.st.GetUtility(matchID)
+// GetUtility returns per-grenade rows, with the read's behind flag (see
+// GetEconomy): informational, never a refusal.
+func (s *AnalyticsService) GetUtility(matchID int64) ([]UtilityRow, bool, error) {
+	rows, behind, err := s.st.GetUtility(matchID)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	out := make([]UtilityRow, len(rows))
 	for i, r := range rows {
@@ -1236,7 +1246,7 @@ func (s *AnalyticsService) GetUtility(matchID int64) ([]UtilityRow, error) {
 		}
 		out[i] = u
 	}
-	return out, nil
+	return out, behind, nil
 }
 
 // GetHeatmap computes a raster for kind presence|kills|deaths|damage or

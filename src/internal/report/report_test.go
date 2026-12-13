@@ -689,7 +689,7 @@ func TestMatchReportEconomyBuyClasses(t *testing.T) {
 	}
 	// The same rows the Economy tab serves — both are stored reads now, so
 	// the comparison is direct (no enrichment step on either side).
-	raw, err := st.GetEconomy(id)
+	raw, _, err := st.GetEconomy(id)
 	if err != nil {
 		t.Fatalf("GetEconomy: %v", err)
 	}
