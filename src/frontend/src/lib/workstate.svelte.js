@@ -9,8 +9,10 @@
 // import (App copies the snapshot into its own $state through
 // subscribeWork).
 //
-// The eight sources (owner ruling 2026-11-17 — all of them; hold added
-// 2026-12-07 with the free-memory gate):
+// The seven sources (owner ruling 2026-11-17 — all of them; hold added
+// 2026-12-07 with the free-memory gate). Analysis is NOT one of them: a
+// background recompute is light work (no budget token, no heavy-work
+// indicator), so its spectra:analysis-* events never drive the pill:
 //   jobs      — spectra:job-progress / job-done through services.js's
 //               canonical jobProgress store (map empty = done).
 //   metrics   — spectra:metric-progress / metric-done through the
@@ -18,8 +20,6 @@
 //               clear on metric-done, so the map empties when every read
 //               that reported has closed); a read that computes a unit
 //               lights it, and the read's close puts it out.
-//   analysis  — spectra:analysis-progress / -done keyed by match (a run
-//               announces its start, each member announces completion).
 //   hold      — spectra:work-hold through services.js's work-hold store:
 //               how many jobs the free-memory gate is holding back. A
 //               VISIBILITY source only — a held job is not running, so it
@@ -71,7 +71,7 @@
 // (progress 0 = the indeterminate bar per StatusChip's contract). Two
 // determinate stores, or any other active source, shows indeterminate —
 // no invented cross-source math.
-import { subscribeJobProgress, subscribeMetricProgress, subscribeWorkHold, onEvent, errText } from './services.js';
+import { subscribeJobProgress, subscribeMetricProgress, subscribeWorkHold, errText } from './services.js';
 import { setCompileTracker } from './componentruntime/compileclient.js';
 
 // The settle window: hide only after the aggregate stays empty this long.
@@ -89,7 +89,6 @@ let wrappedLive = 0; // how many wrapped sources currently have count > 0
 // Event-driven sources.
 let jobsActive = false;
 let metricsActive = false;
-let analysisActive = false;
 // holdCount — how many jobs the free-memory gate is holding back right
 // now (spectra:work-hold, services.js's work-hold store). It is a
 // VISIBILITY source, not a progress source: a held job is not running,
@@ -100,7 +99,6 @@ let analysisActive = false;
 let holdCount = 0;
 let jobsSnap = new Map(); // jobId -> payload (determinate read)
 let metricsSnap = new Map(); // metricId -> payload (determinate read)
-const analysisRuns = new Map(); // matchId -> the stage of its in-flight run (queued, analyze, career)
 
 let dismissed = false;
 let error = '';
@@ -111,7 +109,7 @@ const subs = new Set();
 let wired = false;
 
 function anyActive() {
-  return jobsActive || metricsActive || analysisActive || wrappedLive > 0 || holdCount > 0;
+  return jobsActive || metricsActive || wrappedLive > 0 || holdCount > 0;
 }
 
 // The pill's display snapshot. status 'failed' + the held message when an
@@ -134,15 +132,11 @@ function snapshot() {
 // a single entry → that entry's job-wide point + stage; anything else is
 // 0 (StatusChip's indeterminate bar — never a fabricated aggregate).
 function determinate() {
-  const activeSources =
-    (jobsActive ? 1 : 0) + (metricsActive ? 1 : 0) + (analysisActive ? 1 : 0) + (wrappedLive > 0 ? 1 : 0);
+  const activeSources = (jobsActive ? 1 : 0) + (metricsActive ? 1 : 0) + (wrappedLive > 0 ? 1 : 0);
   if (activeSources !== 1) return { progress: 0, stage: '' };
   if (jobsActive && jobsSnap.size === 1) {
     const p = jobsSnap.values().next().value;
     return { progress: typeof p.progress === 'number' ? p.progress : 0, stage: (p && p.stage) || '' };
-  }
-  if (analysisActive && !jobsActive && !metricsActive && wrappedLive === 0) {
-    return { progress: 0, stage: analysisStage() };
   }
   if (metricsActive && metricsSnap.size === 1) {
     const p = metricsSnap.values().next().value;
@@ -152,19 +146,6 @@ function determinate() {
     };
   }
   return { progress: 0, stage: '' };
-}
-
-// analysisStage: the dock's stage while only analysis runs. The one run
-// that has started names the work (analyze, career); a run that is only
-// queued shows 'queued'. Many queued matches read as one 'queued' line: the
-// dock keeps one pill per source, never a row per match.
-function analysisStage() {
-  let stage = '';
-  for (const st of analysisRuns.values()) {
-    if (st !== 'queued') return st;
-    stage = 'queued';
-  }
-  return stage;
 }
 
 function emit() {
@@ -227,12 +208,6 @@ function setJobsActive(next) {
 function setMetricsActive(next) {
   if (next === metricsActive) return;
   metricsActive = next;
-  if (next) clearDismissed();
-}
-
-function setAnalysisActive(next) {
-  if (next === analysisActive) return;
-  analysisActive = next;
   if (next) clearDismissed();
 }
 
@@ -331,23 +306,6 @@ function wire() {
     setMetricsActive(snap.size > 0);
     evaluate();
   });
-  // analysis: one in-flight set keyed by match — a run announces its
-  // start (analysis-progress) and each member its completion
-  // (analysis-done); the set emptying is the aggregate completion.
-  onEvent('spectra:analysis-progress', (p) => {
-    if (p && p.matchId != null) {
-      // A later stage of the same match replaces its stage (queued → analyze
-      // → career), so the entry is one per match, however many events it sends.
-      analysisRuns.set(p.matchId, p.stage || '');
-      setAnalysisActive(true);
-      evaluate();
-    }
-  });
-  onEvent('spectra:analysis-done', (p) => {
-    if (p && p.matchId != null) analysisRuns.delete(p.matchId);
-    setAnalysisActive(analysisRuns.size > 0);
-    evaluate();
-  });
   // hold: the free-memory gate's held-job count (services.js's work-hold
   // store — the canonical event path, same shape as the job store). The
   // count arriving here is ALWAYS the truth: Go publishes on changes
@@ -368,11 +326,9 @@ export function resetWorkState() {
   wrappedLive = 0;
   jobsActive = false;
   metricsActive = false;
-  analysisActive = false;
   holdCount = 0;
   jobsSnap = new Map();
   metricsSnap = new Map();
-  analysisRuns.clear();
   dismissed = false;
   error = '';
   visible = false;
