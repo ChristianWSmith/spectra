@@ -60,9 +60,7 @@ export const economy = {
   thLossCT: 'Loss CT',
   thLossT: 'Loss T',
   openRound: 'Open round {round}',
-  chipTitle: '{why} (rules v{rule}) — click for full text',
   noExplanation: 'no explanation recorded',
-  rulesV: 'rules v',
   closeExplanation: 'Close explanation',
   // Builtin panel copy: read by builtins/panels.
   equipDef: "Equipment value — freeze-time-end value of the gear a side actually holds — every weapon (picked up and carried over included), armor, grenades and the defuse kit. Never this round’s spend.",

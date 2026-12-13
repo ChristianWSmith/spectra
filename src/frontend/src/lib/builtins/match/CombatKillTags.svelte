@@ -240,5 +240,5 @@
 </div>
 
 <style>
-  /* The pending marker (a read still in flight): the MetricCell dot, in the CT side colour. */
+  /* The pending marker (a read still in flight): the MetricCell dot, in the neutral grey (--muted). */
 </style>

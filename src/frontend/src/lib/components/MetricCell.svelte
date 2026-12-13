@@ -1,7 +1,7 @@
 <script>
   // MetricCell — the body of a stored-value table cell, drawn from one
   // presentation (metricstate.js metricPresentation): the formatted value, or the
-  // Slot's dot for the state. Pending is the blue dot, no data the yellow dot, and
+  // Slot's dot for the state. Pending is the grey dot, no data the yellow dot, and
   // a failed read the red dot (the only chip state the presentation keeps).
   import PendingDot from './PendingDot.svelte';
 
@@ -15,5 +15,5 @@
 
 <style>
   /* The pending marker (a read still in flight): the best-in-column dot's geometry (6 px, round, at
-     the cell's edge, as the Match scoreboard), in the CT side colour. */
+     the cell's edge, as the Match scoreboard), in the neutral grey (--muted). */
 </style>

@@ -2,7 +2,7 @@
   import PendingDot from './PendingDot.svelte';
   import { slotState } from './slotstate.js';
   // Slot: one value on screen, from one read. The read is a spectra.metric read (MetricRead) or a
-  // progressive slot, or undefined while it has not arrived. It draws the blue pending dot while in
+  // progressive slot, or undefined while it has not arrived. It draws the grey pending dot while in
   // flight (or behind with nothing stored), the formatted value when fresh, a yellow dot for no data
   // (or the fallback text when asked), a red dot when it failed, a red dot for not applicable, and
   // nothing once its owner has gone. The normalization is slotstate.js.

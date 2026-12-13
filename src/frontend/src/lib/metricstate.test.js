@@ -26,10 +26,10 @@ test('the vocabulary is exactly the five design states', () => {
 
 // --- Precedence (design §5's table, in order) -------------------------------
 
-test('processing draws no chip: a row shows its value, no row shows the blue pending dot', () => {
+test('processing draws no chip: a row shows its value, no row shows the grey pending dot', () => {
   // Owner ruling (lazy metrics): most metrics are partly recomputed most of
   // the time, so the processing chip was noise. A row present shows its
-  // value; without one, the BLUE pending dot (a compute is running), never
+  // value; without one, the GREY pending dot (a compute is running), never
   // the yellow no-data dot.
   assert.deepEqual(metricPresentation('processing', ROW, true), {
     kind: 'value',
@@ -71,12 +71,12 @@ test('no-data renders the dash — never a fabricated 0', () => {
   // The empty-library state is also a dash (nothing to compute over).
   assert.deepEqual(metricPresentation('no-data', null, false), { kind: 'nodata' });
   // Behind with no rows is NOT no-data in the read API's word, but the UI
-  // shows the blue pending dot for it (no behind chip).
+  // shows the grey pending dot for it (no behind chip).
   assert.deepEqual(metricPresentation('behind', null, false), { kind: 'pending' });
 });
 
-test('behind draws no chip: a row shows its value, no row shows the blue pending dot', () => {
-  // Owner ruling: the behind chip was noise, and behind with no row is the blue pending dot.
+test('behind draws no chip: a row shows its value, no row shows the grey pending dot', () => {
+  // Owner ruling: the behind chip was noise, and behind with no row is the grey pending dot.
   assert.deepEqual(metricPresentation('behind', null, false), { kind: 'pending' });
   assert.deepEqual(metricPresentation('behind', null, true), { kind: 'pending' });
   assert.deepEqual(metricPresentation('behind', ROW, true), { kind: 'value', value: 4.25 });
