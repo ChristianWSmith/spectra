@@ -104,7 +104,7 @@
   const empty = $derived(table.empty);
 
   // The circle's share is the stored value. No data (no hit row, no fabricated 0) and every other state are not a
-  // circle: they draw the MetricCell's state dot (the yellow no-data dot, the blue pending dot, the red failed dot).
+  // circle: they draw the MetricCell's state dot (the yellow no-data dot, the grey pending dot, the red failed dot).
 
 </script>
 

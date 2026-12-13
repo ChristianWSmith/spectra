@@ -1,10 +1,16 @@
 package integration_test
 
-// M7 gate — the Weapons table's migration to partition='weapon' metric
-// seeds (plan §7 M7), run through the gate BEFORE the third column
-// shipped: the career weapon_* stored rows the profile reads (kills and
-// headshots per weapon) must equal the SHIPPED seed expressions'
-// partitioned metric values EXACTLY
+// M7 gate — the Weapons table's partition='weapon' metric seeds (plan §7 M7):
+// the career weapon_* stored rows the profile reads (kills and headshots per
+// weapon) must come back present, non-NULL and in agreement for every human ×
+// weapon. The comparison this header once claimed — the fold against the
+// shipped seed expressions run through the real engine — is structurally
+// degenerate now: both sides read the SAME metric_values rows (the sweep runs
+// the seeded exprs to store them), so there is no independent reference left
+// to compare them against. A NULL row is the one divergence left: the fold
+// skips it, the candidate carries NaN. What is left to pin is stored-row
+// integrity; the census below still classifies any delta by its named root
+// cause.
 // (owner ruling 2026-11-17: "if the numbers diverge, fix the metric
 // until they match — we don't do exceptions").
 //
@@ -30,13 +36,6 @@ package integration_test
 // implementation, and its values read the capped_dmg ingest stamp, not
 // the dropped column — its numbers do not move here. The kills and
 // headshots legs stand EXACTLY as they were (their columns live).
-//
-// The test computes both sides over the golden demo and classifies every
-// delta by its root cause, so the verdict rides on numbers:
-//
-//	fold side   the retired fold's per-weapon {kills, headshots}
-//	candidate   the SHIPPED seed row's expression compiled through the
-//	            real engine (Address{Partition: "weapon", Profile: true})
 //
 // Skipped under -short and when the demo is absent or an LFS pointer,
 // like every other golden-demo test here.
@@ -137,13 +136,12 @@ func storedWeaponRows(t *testing.T, st *store.Store, name string) []weaponRow {
 	return out
 }
 
-// TestGoldenProfileWeaponsGate runs the M7 gate and reports the full
-// comparison. It PINS exact equality for both fold-referenced shipped
-// weapon seeds — kills and headshots (weapon_damage's leg retired with
-// its column, 2026-11-18; see the header) — the 2026-11-18 flip of
-// ME6's divergence pin: a green run is the
-// migrated state; a red run fails with the census's named root cause and
-// example rows for the escalation).
+// TestGoldenProfileWeaponsGate runs the stored-row integrity pin and reports
+// the full comparison. It PINS agreement between the two stored-row reads of
+// both fold-referenced shipped weapon seeds — kills and headshots
+// (weapon_damage's leg retired with its column, 2026-11-18; see the header):
+// a green run is the migrated state; a red run fails with the census's named
+// root cause and example rows for the escalation).
 func TestGoldenProfileWeaponsGate(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping golden-demo parse in -short mode")

@@ -99,7 +99,7 @@
     return !!e && e.bySteam.size > 0;
   }
   // THE state machine for one half (lib/metricstate.js — design §5):
-  // fresh → the stored value, still calculating → the blue pending dot,
+  // fresh → the stored value, still calculating → the grey pending dot,
   // no fresh row → the yellow no-data dot, failed → the red dot. The
   // state word reaches the cell through the TITLE — never a chip inside
   // a picker row, invariant 9.

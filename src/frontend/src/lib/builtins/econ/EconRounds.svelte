@@ -657,7 +657,7 @@
     margin-left: 0;
     margin-right: 3px;
   }
-  /* The pending marker (a read still in flight): the MetricCell dot, in the CT side colour. */
+  /* The pending marker (a read still in flight): the MetricCell dot, in the neutral grey (--muted). */
   .econ-skulls {
     white-space: nowrap;
   }

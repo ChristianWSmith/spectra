@@ -66,9 +66,11 @@
   let { nav = () => {}, openDocs = () => {} } = $props();
 
   const PREVIEW_LIMIT = 200;
-  // Placeholder shows the current grammar: a single source, or a comma
-  // list the engine joins (doc.go — the join extension).
-  const EXAMPLE = 'from trade_kill_tags, match_trade_opps: ratio(count(*), sum(opps))';
+  // Placeholder shown while the expression box is empty (SQL — the language
+  // the box is set to): the metric-language manual's Worked example *Kills in
+  // one match*, verbatim — TestBuilderExpressionPlaceholderPassesTheSaveGate
+  // pins the string to the manual and through the save gate.
+  const EXAMPLE = 'SELECT \'\' AS subject_key, \'\' AS dim, COUNT(*) AS value\nFROM events\nWHERE kind = \'kill\' AND match_id = :match_id';
 
   // Window size for the metric list: one page per fetch, one more per
   // Load-more click (backend default store.ListMetricsPageSize is the

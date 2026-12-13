@@ -576,7 +576,7 @@ const cardsOf = (root) => [...root.querySelectorAll('.stat-cell')].map((c) => [t
 
 script();
 
-console.log('A. summary cells (P1): eight cells, the ADR sigma on the ADR card, values, sample lines, all time, a behind blue dot');
+console.log('A. summary cells (P1): eight cells, the ADR sigma on the ADR card, values, sample lines, all time, a behind grey dot');
 {
   const m = await mountComponent(panels['profile-career'], ctx(A));
   const cells = [...m.target.querySelectorAll('.stat-cell')];
@@ -584,7 +584,7 @@ console.log('A. summary cells (P1): eight cells, the ADR sigma on the ADR card, 
   const samples = cells.map((c) => text(c.querySelector('.prof-sample')));
   check('eight P1 cards: KPR, DPR, K/D, ADR (with its spread), win, KAST, opening, clutch', cells.length === 8, JSON.stringify(cells.map(text)));
   check('KPR and DPR are separate cards, one value each', values[0] === '0.75' && values[1] === '0.62', values.slice(0, 2).join(' | '));
-  check('K/D is its own card: the behind K/D is the blue pending dot, no chip, no dash (owner ruling: behind with nothing stored)', !cells[2].querySelector('.chip.status') && !!cells[2].querySelector('.pending-dot:not(.pending-dot-nodata)') && values[2] === '', values[2]);
+  check('K/D is its own card: the behind K/D is the grey pending dot, no chip, no dash (owner ruling: behind with nothing stored)', !cells[2].querySelector('.chip.status') && !!cells[2].querySelector('.pending-dot:not(.pending-dot-nodata)') && values[2] === '', values[2]);
   check('the card is titled with the metric name only', text(cells[3].querySelector('.field-label')) === 'ADR', text(cells[3].querySelector('.field-label')));
   check('ADR shows its value, the sigma symbol, then the sigma value', values[3] === '37.2 σ 2.5', values[3]);
   check('the behind K/D has no no-data copy: the pending cell carries no title', !cells[2].querySelector('[title="no data for this player"]'), cells[2].getAttribute('title') || '');
@@ -620,13 +620,13 @@ console.log('A2. career cells fill in as each read arrives: the first render is 
   const dots = () => m.target.querySelectorAll('.pending-dot').length;
   check('first render: the eight cells are drawn while the first read batch is still in flight', cells().length === 8 && held.length >= 1, cells().length + ' cells, ' + held.length + ' reads');
   check('first render: every value is a pending marker (ADR and its sigma included: 9 markers), no dash, no chip', dots() === 9 && !m.target.querySelector('.chip.status') && !cells().some((c) => text(c.children[1]) === '—'), dots() + ' markers');
-  check('first render: the pending marker is the CT dot in each value cell (role img, labelled loading)', cells()[0].querySelector('.pending-dot').getAttribute('aria-label') === 'loading' && cells()[0].querySelector('.pending-dot').getAttribute('role') === 'img');
+  check('first render: the pending marker is the grey dot in each value cell (role img, labelled loading)', cells()[0].querySelector('.pending-dot').getAttribute('aria-label') === 'loading' && cells()[0].querySelector('.pending-dot').getAttribute('role') === 'img');
   check('first render: the panel is not held behind the spinner (no busy box)', !m.target.querySelector('.load-busy'), String(m.target.querySelector('.load-busy')?.className));
   // Release the held batches in order: the cells fill as their passes land, and the rest of the markers settle.
   await releaseInOrder(held);
-  // Once every read has landed, K/D is behind with nothing stored (the blue pending dot) and clutches has no row (the yellow no-data dot).
+  // Once every read has landed, K/D is behind with nothing stored (the grey pending dot) and clutches has no row (the yellow no-data dot).
   const values = cells().map(shownOf);
-  check('all reads arrive: only the behind K/D (blue) and the no-data clutch (yellow) dots remain', dots() === 2 && !!cells()[2].querySelector('.pending-dot:not(.pending-dot-nodata)') && !!cells()[7].querySelector('.pending-dot-nodata'), dots() + ' markers');
+  check('all reads arrive: only the behind K/D (grey) and the no-data clutch (yellow) dots remain', dots() === 2 && !!cells()[2].querySelector('.pending-dot:not(.pending-dot-nodata)') && !!cells()[7].querySelector('.pending-dot-nodata'), dots() + ' markers');
   check('the final values match the one-batch draw: KPR, DPR, ADR with its sigma, the rates as rings', values[0] === '0.75' && values[1] === '0.62' && values[3] === '37.2 σ 2.5' && values[4] === '50%' && values[5] === '70%' && values[6] === '40%', JSON.stringify(values));
   check('the sample lines arrive with their counts (openings, clutches)', text(cells()[6].querySelector('.prof-sample')) === '5 openings' && text(cells()[7].querySelector('.prof-sample')) === '0 clutches');
   m.cleanup();
@@ -653,7 +653,7 @@ console.log('A3. split table (aim) draws at once: the speed cards and the by-wea
   check('A3 first render: the page is not held (no busy box)', !m.target.querySelector('.load-busy'), String(m.target.querySelector('.load-busy')?.className));
   check('A3 first render: no dash or chip while the reads are in flight', !m.target.querySelector('.chip.status') && !/—/.test(text(m.target.querySelector('.prof-aim'))));
   await releaseInOrder(held);
-  // A seed with no row for this player is the yellow no-data dot, not a pending marker: the blue pending dots are what remain in flight.
+  // A seed with no row for this player is the yellow no-data dot, not a pending marker: the grey pending dots are what remain in flight.
   check('A3 all seeds arrive: no pending marker remains (a seed with no row is the yellow dot)', m.target.querySelectorAll('.pending-dot:not(.pending-dot-nodata)').length === 0, dots() + ' markers');
   const streamed = text(m.target);
   m.cleanup();

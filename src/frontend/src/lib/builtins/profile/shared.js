@@ -4,7 +4,7 @@ import { S, metricStateTitle, metricPresentation, DEFAULT_CARDS, composedSequenc
 // its values through `spectra.metric()` (a MetricRead: state, value, rows),
 // and this module maps one read onto what a cell shows: a value, the honest
 // dash, or a state dot. NULL is a dash, never a zero (owner ruling 23); only
-// a failed metric draws a dot (the red one; lib/metricstate.js: processing and behind show the blue pending dot).
+// a failed metric draws a dot (the red one; lib/metricstate.js: processing and behind show the grey pending dot).
 
 // defaultCardDefs: the profile-scope metric definitions of the default selection
 // (DEFAULT_CARDS.profile), in the default sequence. The Career cards and their

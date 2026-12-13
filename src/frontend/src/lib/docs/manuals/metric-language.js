@@ -158,7 +158,7 @@ The other metric must already be saved, and a metric cannot reference itself, di
     id: 'previewing',
     title: 'Previewing',
     parent: 'metric-language',
-    blocks: `Preview, in the metric editor, shows the stored values of a metric you have saved and not changed since. It reads the rows the screens read: for a match metric, the values for the newest ready match; for a career metric, the values for every player. Nothing is calculated for the preview. If a row you expect is missing, the metric has not been worked out yet, so it reads as *behind* or *processing*.
+    blocks: `Preview, in the metric editor, shows the stored values of a metric you have saved and not changed since. It reads the rows the screens read: for a match metric, the values for the newest ready match; for a career metric, the values for every player. Nothing is calculated for the preview. If a row you expect is missing, the metric has not been worked out yet: the toolbar shows nothing while it is being worked out, and a grey pulsing dot reading **Out of date** on hover while its stored values are behind.
 
 A statement you have not saved, or have changed since saving, is refused by Preview with *previewing raw SQL isn't available yet; save the metric and its values appear once it has run*. Save it, and its values appear in the list and on the screens that show metrics once a view has read them. A statement that fails when it runs shows the failed state, with its error text.
 

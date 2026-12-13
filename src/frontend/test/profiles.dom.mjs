@@ -913,7 +913,7 @@ console.log('I. PlayerProfile P1 summary (DESIGN 5.5): the six cells read STORED
     const valueSlot = winCell?.querySelector('.stat-value');
     const chip = valueSlot?.querySelector('.chip.status');
     check(
-      'behind draws no chip: the value slot is the blue pending dot, never a number',
+      'behind draws no chip: the value slot is the grey pending dot, never a number',
       !!valueSlot && !chip && valueSlot.textContent.trim() === '' && !!valueSlot.querySelector('.pending-dot:not(.pending-dot-nodata)'),
       valueSlot ? `${chip ? chip.className : 'no chip'} "${valueSlot.textContent.trim()}"` : 'no cell',
     );
@@ -1411,7 +1411,7 @@ console.log('M. the Profiles list shows Matches played from the list read (no me
       ?.querySelectorAll('tbody tr');
     const first = cells ? cells[0]?.children[3] : null;
     check(
-      'a BEHIND K/D seed renders the blue pending dot (never the raw 10/5, no state word or chip)',
+      'a BEHIND K/D seed renders the grey pending dot (never the raw 10/5, no state word or chip)',
       !!first &&
         first.textContent.trim() === '' &&
         !!first.querySelector('.pending-dot:not(.pending-dot-nodata)') &&
@@ -1558,19 +1558,19 @@ console.log('N. the split tables render fresh numbers beside dashes for behind/p
   );
   const behindCell = ctRow?.children[2];
   check(
-    'sides: a BEHIND seed in a fresh row is the blue pending dot, no chip (owner ruling)',
+    'sides: a BEHIND seed in a fresh row is the grey pending dot, no chip (owner ruling)',
     !!behindCell && !behindCell.querySelector('.chip.status') && behindCell.textContent.trim() === '' && !!behindCell.querySelector('.pending-dot:not(.pending-dot-nodata)'),
     behindCell ? `text=${behindCell.textContent.trim()}` : 'no Win% cell',
   );
   const busyCell = ctRow?.children[6];
   check(
-    'sides: a PROCESSING seed is the blue pending dot in the K/D cell, no chip (its number is withheld, never stale)',
+    'sides: a PROCESSING seed is the grey pending dot in the K/D cell, no chip (its number is withheld, never stale)',
     !!busyCell && !busyCell.querySelector('.chip.status') && busyCell.textContent.trim() === '' && !!busyCell.querySelector('.pending-dot:not(.pending-dot-nodata)'),
     busyCell ? `text=${busyCell.textContent.trim()}` : 'no K/D cell',
   );
   const kastCell = ctRow?.children[5];
   check(
-    'sides: the BEHIND KAST seed is the blue pending dot, no chip',
+    'sides: the BEHIND KAST seed is the grey pending dot, no chip',
     !!kastCell && !kastCell.querySelector('.chip.status') && kastCell.textContent.trim() === '' && !!kastCell.querySelector('.pending-dot:not(.pending-dot-nodata)'),
     kastCell ? `text=${kastCell.textContent.trim()}` : 'no KAST cell',
   );

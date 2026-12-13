@@ -51,7 +51,7 @@ test('no-data maps to nodata', () => {
   assert.equal(w.value, null);
 });
 
-test('behind maps to pending (owner ruling: a behind metric with no stored row shows the blue pending dot)', () => {
+test('behind maps to pending (owner ruling: a behind metric with no stored row shows the grey pending dot)', () => {
   const w = wordOfMetricRead(metricRead('behind'));
   assert.equal(w.state, 'pending');
   assert.equal(w.value, null);

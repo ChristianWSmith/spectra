@@ -3,7 +3,7 @@
 // are normalized here, so Slot.svelte only draws the result.
 //
 //   {kind: 'pending'}          a read still in flight (or not arrived), or behind with nothing stored:
-//                              the blue PendingDot
+//                              the grey PendingDot
 //   {kind: 'value', text}      the stored value, formatted: no dot
 //   {kind: 'fallback', text}   no data: a yellow no-data dot.
 //                              text is null unless the caller asked for text (the fallback option);

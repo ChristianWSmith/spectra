@@ -14,7 +14,7 @@ package thresholds
 const (
 	KindGame     = "game"     // a CS2 game fact; Ref names a CS2.md entry (bold topic)
 	KindResearch = "research" // a measured or documented approximation; Ref names the evidence
-	KindOwner    = "owner"    // an owner ruling; Ref names the DESIGN.md section or ruling
+	KindOwner    = "owner"    // an owner ruling; Ref names the in-repo text that carries the value
 	KindTuning   = "tuning"   // a chosen engineering value; Ref names the reason
 )
 
@@ -51,19 +51,22 @@ type Entry struct {
 // Typed consts: the Go side of each entry. Untyped, so each converts to the int or float64
 // its consumer needs. Values here are the only written copies.
 const (
-	// Counter-strafing (DESIGN.md 4.8, owner ruling 2026-11-28): a shot counts as fired while
+	// Counter-strafing (CS2.md "Player movement speed for accuracy (horizontal vs 3-D)";
+	// the counter-strafe rows in schema.sql carry the value): a shot counts as fired while
 	// nearly stopped when its horizontal speed is below this fraction of the weapon's max run
 	// speed. 0.34 is CS_PLAYER_SPEED_DUCK_MODIFIER. The 0.95 remap top is not a threshold.
 	CounterStrafeFraction = 0.34
 
-	// Utility metrics (DESIGN.md 4.7). Times are whole milliseconds.
+	// Utility metrics (the flash-pair fold in damage_sql.go applies the floor and cap;
+	// schema.sql's flash rows carry both values). Times are whole milliseconds.
 	UtilBlindFloorMS = 300
 	UtilBlindCapMS   = 4870
 	// UtilDefaultTickRate is the tick rate assumed when a match has none recorded, and the
 	// CS2 fixed simulation rate (analytics.DefaultTickRate, heat-event fallback).
 	UtilDefaultTickRate = 64
 
-	// Unused utility value at death (DESIGN.md 4.7): list prices ($), CS2 game files, m_nPrice.
+	// Unused utility value at death (schema.sql's unused-utility rows carry the same note):
+	// list prices ($), CS2 game files, m_nPrice.
 	UtilPriceFlash      = 200
 	UtilPriceSmoke      = 300
 	UtilPriceHE         = 300
@@ -71,7 +74,8 @@ const (
 	UtilPriceIncendiary = 500
 	UtilPriceDecoy      = 50
 
-	// Aim metrics (DESIGN.md 4.8). Times are whole milliseconds, angles whole degrees.
+	// Aim metrics (the shared aim SQL in aim_sql.go; schema.sql's aim rows read them). Times are
+	// whole milliseconds, angles whole degrees.
 	AimEngageWindowMS = 2000
 	AimShotConeDeg    = 10
 	AimTTKKillGraceMS = 250
@@ -113,13 +117,13 @@ var All = []Entry{
 	},
 	{
 		Name: "UTIL_BLIND_FLOOR_MS", Value: UtilBlindFloorMS, Unit: "ms",
-		Source:    Source{Kind: KindOwner, Ref: "DESIGN.md 4.7"},
+		Source:    Source{Kind: KindOwner, Ref: "0.3 s blind floor (schema.sql flash rows)"},
 		Consumers: Consumers{SQL: true}, Axis: AxisMetricConst,
 		Doc: "a flash blind shorter than this is not counted as blinded (0.3 s floor)",
 	},
 	{
 		Name: "UTIL_BLIND_CAP_MS", Value: UtilBlindCapMS, Unit: "ms",
-		Source:    Source{Kind: KindOwner, Ref: "DESIGN.md 4.7"},
+		Source:    Source{Kind: KindOwner, Ref: "4.87 s blind cap (schema.sql flash rows)"},
 		Consumers: Consumers{SQL: true}, Axis: AxisMetricConst,
 		Doc: "per enemy, teammate or self, per flash: summed blind time capped at this (4.87 s)",
 	},
@@ -167,31 +171,31 @@ var All = []Entry{
 	},
 	{
 		Name: "AIM_ENGAGE_WINDOW_MS", Value: AimEngageWindowMS, Unit: "ms",
-		Source:    Source{Kind: KindTuning, Ref: "DESIGN.md 4.8 engagement window"},
+		Source:    Source{Kind: KindTuning, Ref: "2 s engagement window (schema.sql aim rows)"},
 		Consumers: Consumers{SQL: true}, Axis: AxisMetricConst,
 		Doc: "milliseconds after a sighting within which the player must damage or fire at the enemy for an engagement to count (2 s)",
 	},
 	{
 		Name: "AIM_SHOT_CONE_DEG", Value: AimShotConeDeg, Unit: "deg",
-		Source:    Source{Kind: KindTuning, Ref: "DESIGN.md 4.8 time to first shot"},
+		Source:    Source{Kind: KindTuning, Ref: "10° shot cone (schema.sql aim rows)"},
 		Consumers: Consumers{SQL: true}, Axis: AxisMetricConst,
 		Doc: "degrees between the shot's view direction and the enemy's head within which a shot counts toward time to first shot",
 	},
 	{
 		Name: "AIM_TTK_KILL_GRACE_MS", Value: AimTTKKillGraceMS, Unit: "ms",
-		Source:    Source{Kind: KindTuning, Ref: "DESIGN.md 4.8 time to kill"},
+		Source:    Source{Kind: KindTuning, Ref: "250 ms kill grace (aim_metrics_test.go)"},
 		Consumers: Consumers{SQL: true}, Axis: AxisMetricConst,
 		Doc: "milliseconds after an encounter's last visible tick within which a kill still counts as inside that encounter (time to kill)",
 	},
 	{
 		Name: "BURST_MIN_SHOTS", Value: BurstMinShots, Unit: "shots",
-		Source:    Source{Kind: KindTuning, Ref: "DESIGN.md 4.8 spray accuracy"},
+		Source:    Source{Kind: KindTuning, Ref: "4-shot burst minimum (schema.sql burst rows)"},
 		Consumers: Consumers{SQL: true}, Axis: AxisMetricConst,
 		Doc: "consecutive shots by one player in one round that make a burst (spray accuracy)",
 	},
 	{
 		Name: "BURST_GAP_MS", Value: BurstGapMS, Unit: "ms",
-		Source:    Source{Kind: KindTuning, Ref: "DESIGN.md 4.8 spray accuracy"},
+		Source:    Source{Kind: KindTuning, Ref: "1 s gap between burst shots (schema.sql burst rows)"},
 		Consumers: Consumers{SQL: true}, Axis: AxisMetricConst,
 		Doc: "maximum milliseconds between neighbouring shots inside a burst (spray accuracy)",
 	},

@@ -289,7 +289,7 @@ its damage, its blind time and the players it affected.
 
 # Combat
 
-- **Kill tags** lists every detected kill. The **Kind** dropdown filters by **opening**, **trade**, **traded** and **untraded**. A kill matching any checked kind is listed. The **Round** dropdown filters by round. The list opens with only the opening kills checked. Each row's **▶** follows the killer. Each row also shows the zone the killer was in and the zone the victim was in.
+- **Kill tags** lists every detected kill. The **Kind** dropdown filters by **opening**, **trade**, **traded** and **untraded**. A kill matching any checked kind is listed. The **Round** dropdown filters by round. The list opens with only the opening kills checked. Each row's **▶** follows the killer. Each row also shows the zone the killer was in and the zone the victim was in. When the match's stored kill tags are out of date, a grey pulsing dot with **Out of date** on hover sits beside the filters.
 - **Openings** has one row per player: how often they took an opening duel, won it, died in it, and were traded after dying in it.
 - **Trades** has one row per player: trade opportunities, trade kills, trade success, traded deaths and how often they traded.
 - **Duels** is a matrix. Rows are killers and columns are victims. Each cell is the number of kills for that pair. Row totals are each player's kills, and column totals are each player's deaths.
@@ -685,7 +685,9 @@ A NULL \`value\` shows as a yellow dot. The binds decide the scope: \`:match_id\
 short names for larger pieces of SQL, which are expanded when the statement is checked. The metric language chapter below
 lists the tables, the checks and the macros.
 
-**Preview** opens a full-screen view with the rows sorted highest first. For a saved metric you have not changed, it shows
+**Preview** opens a full-screen view with the rows sorted highest first. The preview's toolbar also shows the metric's state:
+while its stored values are out of date, a grey pulsing dot there reads **Out of date** on hover. The list rows and the editor
+stay unmarked by that state. For a saved metric you have not changed, it shows
 the stored values. A statement you have not saved, or have changed since saving, is refused with the message *previewing raw
 SQL isn't available yet; save the metric and its values appear once it has run*. The live check is what you have until you save it.
 Saving a changed statement marks its values behind, and they are worked out again when a view next reads them.
@@ -727,7 +729,7 @@ Switching to another template while your edits are unsaved asks you to confirm f
 
 The **editor** has **Title**, **Scope** (**match**, one match, **profile**, one player across all their matches, or **map**, one map across matches) and the **Template body**. The body is the document itself, written with \`{{ … }}\` placeholders that fill in from the match, the map or the player the report is for.
 
-The bottom-right corner holds the preview controls, in order: **Preview target**, **Preview**, **Save template**. **Preview** renders the body you are editing, unsaved, in a full-screen view. Nothing is chosen for you, so Preview stays off until you pick a target.
+The bottom-right corner holds the preview controls, in order: **Preview target**, **Preview**, **Save template**. **Preview** renders the body you are editing, unsaved, in a full-screen view. If the target's analysis is out of date, the preview refuses and says so — the same refusal the report itself gives (see **Reports**). Nothing is chosen for you, so Preview stays off until you pick a target.
 
 The bottom-left corner holds **Copy**, and **Delete** on your own templates. **Copy** stores the template shown as a new one of
 your own — its title carries a \`-copy\` suffix — and opens it; a built-in template has no Copy, because it is edited in place.
@@ -795,7 +797,7 @@ What a component can use is listed in [Component helpers](#component-helpers).`,
 | \`spectra.metricsByMatch(steamId, names, matchIds)\` | One player's values for several metrics across many matches, in one read. Resolves to a Map from each match id to a Map from metric name to that metric's read, the same shape as \`spectra.metric\`. |
 | \`spectra.query(sql, binds?)\` | A live, read-only statement over the library, with no freshness: it reads now. Resolves to \`{ columns, rows }\`. A failed read rejects, and its error shows in the component's box. |
 
-**Stored data.** These read the library directly and resolve to its rows: \`spectra.getMatch(matchId)\`, \`getScoreboard(matchId, sortKey, desc)\`, \`getRounds(matchId)\`, \`getClutches(matchId)\`, \`getKillTags(matchId, kind)\`, \`getHeatmap(matchId, kind, filter)\`, \`getHeatmapKD(matchId, filter)\`, \`getPlayerRefs(matchId)\`, \`getMetricValuesForMatch(matchId, ids)\`, \`getMetricComputeState(scope, id)\`, \`getProfile(steamId)\`, \`getProfileClutches(steamId)\`, \`getCareerTrend(steamId, metric, scope?)\`, \`getCareerHeatmap(steamId, window, map, side, kind, filter)\`, \`getMapHeatmap(mapName, side, kind, filter)\`, \`listMetrics()\`, \`listPlayers(query)\`, \`listMapNames()\`, \`listReportTemplates()\` and \`renderReport(templateId, matchId, steamId, mapName)\`. \`getKillTags\` carries a staleness flag: it resolves to \`[rows, behind]\` instead of rows alone — \`behind\` marks the match's stored kill-tag analysis out of date, a marker that never refuses. \`spectra.stateful.getKillTags\` judges an empty list on its rows, so an out-of-date empty list is still nodata. \`spectra.stateful\` has the same reads as slots: \`spectra.stateful.getMatch(matchId)\` returns at once a slot \`{ name, state, value, error, done }\`, with \`state\` pending until it settles to \`value\`, \`nodata\` or \`failed\`.
+**Stored data.** These read the library directly and resolve to its rows: \`spectra.getMatch(matchId)\`, \`getScoreboard(matchId, sortKey, desc)\`, \`getRounds(matchId)\`, \`getClutches(matchId)\`, \`getKillTags(matchId, kind)\`, \`getHeatmap(matchId, kind, filter)\`, \`getHeatmapKD(matchId, filter)\`, \`getPlayerRefs(matchId)\`, \`getMetricValuesForMatch(matchId, ids)\`, \`getMetricComputeState(scope, id)\`, \`getProfile(steamId)\`, \`getProfileClutches(steamId)\`, \`getCareerTrend(steamId, metric, scope?)\`, \`getCareerHeatmap(steamId, window, map, side, kind, filter)\`, \`getMapHeatmap(mapName, side, kind, filter)\`, \`getZoneValues(matchId, kind, filter)\`, \`getCareerZoneValues(steamId, map, kind, filter)\`, \`getMapZoneValues(mapName, kind, filter)\`, \`listMetrics()\`, \`listPlayers(query)\`, \`listMapNames()\`, \`listReportTemplates()\` and \`renderReport(templateId, matchId, steamId, mapName)\`. \`getKillTags\` carries a staleness flag: it resolves to \`[rows, behind]\` instead of rows alone — \`behind\` marks the match's stored kill-tag analysis out of date, a marker that never refuses. \`spectra.stateful.getKillTags\` judges an empty list on its rows, so an out-of-date empty list is still nodata. \`spectra.stateful\` has the same reads as slots: \`spectra.stateful.getMatch(matchId)\` returns at once a slot \`{ name, state, value, error, done }\`, with \`state\` pending until it settles to \`value\`, \`nodata\` or \`failed\`.
 
 Three variants draw a panel that fills in piece by piece, without a spinner holding the frame: \`spectra.metricAsReady\` and \`spectra.queryAsReady\` for one read, and \`spectra.readMetricsAsReady(names, onRead)\`, which calls \`onRead(name, read)\` as each read settles.
 
@@ -832,7 +834,7 @@ Three variants draw a panel that fills in piece by piece, without a spinner hold
 **Display**
 
 - **\`spectra.fmtMetric(value, format)\`**: the text of a stored value, in the metric's format (\`int\`, \`float1\`, \`float2\`, \`percent\`, \`currency\`). A \`percent\` is a 0 to 1 fraction. The \`identity\` format names a player: \`fmtMetric(value, \'identity\', steamId, resolveName)\`.
-- **\`spectra.metricPresentation(state, row, unitHasRows)\`**: maps a read onto what a cell shows, as a value or a dot: blue while a value is being calculated, yellow for no data, red when the calculation failed. \`ui.MetricCell\` takes its result.
+- **\`spectra.metricPresentation(state, row, unitHasRows)\`**: maps a read onto what a cell shows, as a value or a dot: grey while a value is being calculated, yellow for no data, red when the calculation failed. \`ui.MetricCell\` takes its result.
 - **\`spectra.dash\`**: the dash a missing value shows.
 - **\`spectra.ui\`**: the shared display pieces, used as \`<spectra.ui.StatCard …>\`.
 
@@ -844,7 +846,7 @@ Three variants draw a panel that fills in piece by piece, without a spinner hold
 | \`ui.LoadBox\` | The loading shell: holds its height while a load runs, and shows a spinner over the content | \`busy\`, \`name\`, \`key\`, \`tag\`, \`class\`, children |
 | \`ui.MetricCell\` | A metric's cell | \`pres\`, \`format\` |
 | \`ui.MetricTd\` | A numeric table cell for one stored value | \`pres\`, \`format\`, \`title\`, \`cls\` |
-| \`ui.PendingDot\` | The marker for a read with no value to show: a small dot, blue while the read is in flight | \`box\`, \`tone\` (\`pending\`, \`nodata\`, \`failed\` or \`na\`) |
+| \`ui.PendingDot\` | The marker for a read with no value to show: a small dot, grey while the read is in flight | \`box\`, \`tone\` (\`pending\`, \`nodata\`, \`failed\` or \`na\`) |
 | \`ui.Slot\` | One value from one read: the value when fresh, otherwise the matching dot | \`read\`, \`format\`, \`fallback\`, \`failed\`, \`box\` |
 | \`ui.RetryButton\` | The button beside a failed read, to load it again | \`onretry\`, \`label\` |
 | \`ui.SortTh\` | A sortable table header cell (the view keeps its sort state) | \`label\`, \`cls\`, \`title\`, \`active\`, \`desc\`, \`ariaSort\`, \`onclick\` |
@@ -938,7 +940,8 @@ numbers that depend on them.
 The buy thresholds **T Force**, **CT Force**, **T Full** and **CT Full** are the loadouts the Force and Full buy types are
 derived from. Each threshold card shows the gear it covers — the guns and armour first, then the kit, Zeus and grenades — and
 the cost of one player's kit and of five. **Edit** opens a loadout editor. **Accept** keeps your change as **unsaved**, and
-**Save rules** applies every change at once and recalculates the numbers that depend on them. Equipment prices come from your
+**Save rules** applies every change at once and recalculates the numbers that depend on them — when nothing actually
+changed, it says so and recalculates nothing. Equipment prices come from your
 CS2 data, so read it first if they are missing.`,
   },
 ];

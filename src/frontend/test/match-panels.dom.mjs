@@ -670,7 +670,7 @@ const mountPanels = async ({ sources, context, props = {}, reads: readsOverride 
 };
 
 // A cell that is only a Slot dot reads as its state: the yellow dot is 'no-data dot', the red one 'failed dot'.
-// The pending marker: a blue dot. The yellow no-data and red failed dots are not pending.
+// The pending marker: a grey dot. The yellow no-data and red failed dots are not pending.
 const PENDING_DOT = '.pending-dot:not(.pending-dot-nodata):not(.pending-dot-failed)';
 const text = (el) => {
   if (!el) return '';
@@ -876,7 +876,7 @@ rows = tableRows(root);
 const kIdx = headers(root).indexOf('K');
 const adrIdx = headers(root).indexOf('ADR');
 const kCells = [...root.querySelectorAll(`tbody tr td:nth-child(${kIdx + 1})`)];
-check('a metric being calculated draws no state word: the blue pending dot in every row (owner ruling: yellow is only nothing-to-compute)',
+check('a metric being calculated draws no state word: the grey pending dot in every row (owner ruling: yellow is only nothing-to-compute)',
   kCells.length === rows.length && kCells.every((td) => !!td.querySelector(PENDING_DOT)), JSON.stringify(rows.map((r) => r[kIdx])));
 const failedCells = [...root.querySelectorAll(`tbody tr td:nth-child(${adrIdx + 1})`)];
 check('a failed metric header names the failure in its tooltip',
