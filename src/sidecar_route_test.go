@@ -96,6 +96,7 @@ func TestSidecarRouteServesWithEmptyStore(t *testing.T) {
 		matchID + "/events",
 		matchID + "/sounds",
 		matchID + "/generic",
+		matchID + "/rows",
 		matchID + "/voice/pcm?steamId=" + steam + "&fromTick=0&toTick=640",
 		matchID + "/voice/wav?steamId=" + steam,
 	}
@@ -122,8 +123,8 @@ func TestSidecarRouteServesWithEmptyStore(t *testing.T) {
 	}
 
 	// A fresh import always writes the replay event documents (events, sounds,
-	// generic), so the route serves them as 200.
-	for _, doc := range []string{"events", "sounds", "generic"} {
+	// generic, rows), so the route serves them as 200.
+	for _, doc := range []string{"events", "sounds", "generic", "rows"} {
 		if got := populated[matchID+"/"+doc]; got.code != http.StatusOK {
 			t.Errorf("%s: status %d after a fresh import, want 200", doc, got.code)
 		}

@@ -1,0 +1,92 @@
+package library
+
+import (
+	"encoding/json"
+	"strconv"
+
+	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/sidecar"
+	"github.com/ChristianWSmith/spectra/internal/store"
+)
+
+// ReplayRows reads one match's replay event rows (rows.json) from the store
+// right after SaveExtracted, before any analysis: the draw kinds and the
+// connection kinds (sidecar.ReplayRowKinds), keyed by events.seq. weapon_drop
+// rows (death_drops) are not read, and the analysis fields are not projected
+// (sidecar.RowFact). The store's read is the oracle; the golden test compares
+// the written stream against it.
+func ReplayRows(st *store.Store, matchID int64) ([]sidecar.RowFact, error) {
+	rows, err := st.GetEvents(models.EventFilter{MatchID: matchID, Kinds: sidecar.ReplayRowKinds, Limit: store.MaxEventLimit})
+	if err != nil {
+		return nil, err
+	}
+	var grenadeIDs []int64
+	for _, r := range rows {
+		if isGrenadeRowKind(r.Kind) {
+			grenadeIDs = append(grenadeIDs, r.ID)
+		}
+	}
+	details := map[int64]string{}
+	if len(grenadeIDs) > 0 {
+		dets, err := st.GetEventDetails(grenadeIDs)
+		if err != nil {
+			return nil, err
+		}
+		for _, d := range dets {
+			details[d.ID] = d.DetailJSON
+		}
+	}
+	out := make([]sidecar.RowFact, 0, len(rows))
+	for _, r := range rows {
+		f := sidecar.RowFact{
+			Seq: r.Seq, Tick: r.Tick, Round: r.Round, Kind: r.Kind,
+			Attacker: r.Attacker, AttackerName: r.AttackerName,
+			Victim: r.Victim, VictimName: r.VictimName,
+			Assister: r.Assister, AssisterName: r.AssisterName,
+			Weapon: r.Weapon, Headshot: r.Headshot, Wallbang: r.Wallbang, Noscope: r.Noscope,
+			AttackerInAir: r.AttackerInAir, PostMatch: r.PostMatch,
+			Distance: r.Distance, Hitgroup: r.Hitgroup, Dmg: r.Dmg, Site: r.Site,
+			PosX: r.PosX, PosY: r.PosY, PosZ: r.PosZ,
+			AttackerPosX: r.AttackerPosX, AttackerPosY: r.AttackerPosY, AttackerPosZ: r.AttackerPosZ,
+		}
+		if isGrenadeRowKind(r.Kind) {
+			f.Entity = grenadeEntity(details[r.ID])
+		}
+		out = append(out, f)
+	}
+	return out, nil
+}
+
+// isGrenadeRowKind marks the grenade kinds whose detail payload carries the
+// projectile entity (world.js GRENADE_KINDS).
+func isGrenadeRowKind(kind string) bool {
+	return kind == "grenade_throw" || kind == "grenade" || kind == "grenade_bounce"
+}
+
+// grenadeEntity reads the detail payload's entity the way the frontend did
+// (world.js grenadeEntity): Number(entity) kept only when it is a positive
+// finite number. Anything else is nil (entity-less, the renderer's fallback).
+func grenadeEntity(detail string) *int {
+	var p map[string]any
+	if detail == "" || json.Unmarshal([]byte(detail), &p) != nil {
+		return nil
+	}
+	var n float64
+	switch v := p["entity"].(type) {
+	case float64:
+		n = v
+	case string:
+		f, err := strconv.ParseFloat(v, 64)
+		if err != nil {
+			return nil
+		}
+		n = f
+	default:
+		return nil
+	}
+	if !(n > 0) || n > 1<<53 {
+		return nil
+	}
+	e := int(n)
+	return &e
+}

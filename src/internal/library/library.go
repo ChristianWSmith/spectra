@@ -1199,6 +1199,14 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 		im.failJob(jobID, matchID, models.StageStore, err.Error(), false)
 		return
 	}
+	// rows.json: the draw-kind event rows, read from the store now that the
+	// match's events are saved and before analysis writes kill credit. A
+	// failed read leaves no document, which Replay reports as unavailable.
+	if rows, err := ReplayRows(im.st, matchID); err != nil {
+		slog.Error("library: replay rows", "match", matchID, "error", err)
+	} else if err := sidecar.WriteRows(sidecarPath, rows); err != nil {
+		slog.Error("library: replay rows", "match", matchID, "error", err)
+	}
 	// Weapon facts and equipment prices do NOT belong to the import: extraction
 	// delivers them straight into the weapons and equipment_prices tables
 	// (store.ApplyExtraction, run by extractdb.go after promote), so

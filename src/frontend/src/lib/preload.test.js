@@ -77,8 +77,13 @@ let metaFetches = 0;
 let packMetaFetches = 0;
 // elevScript — the scripted answer for GET /api/elevation/<map> (null = 404).
 let elevScript = null;
+// rowsDoc — the scripted rows.json (null = 404: no stream).
+let rowsDoc = null;
 globalThis.fetch = async (url) => {
   const u = String(url);
+  if (u.endsWith('/rows')) {
+    return rowsDoc ? { ok: true, status: 200, json: async () => rowsDoc } : { ok: false, status: 404 };
+  }
   if (u.includes('/api/elevation/')) {
     if (elevScript) return elevScript();
     return { ok: false, status: 404 };
@@ -304,25 +309,25 @@ function scriptGrenadeBundle() {
     players: [{ steamId: '1', name: 'x', side: 'ct' }],
   });
   handlers.MatchFacts = { map: 'de_dust2', sideSwitches: 1, teamNames: { ct: 'Alpha', t: 'Bravo' } };
-  // The anchor read (DRAW_KINDS → includes grenade_bounce) carries a
-  // bounce row + grenade rows (the hydration gate opens); the ids are
-  // the denominator. The feed's own conn/blind reads get nothing.
-  handlers.GetEvents = (f) =>
-    f && Array.isArray(f.kinds) && f.kinds.includes('grenade_bounce')
-      ? [
-          { id: 11, seq: 0, tick: 100, round: 1, kind: 'grenade_bounce', attacker: '100', weapon: 'hegrenade' },
-          { id: 12, seq: 1, tick: 110, round: 1, kind: 'grenade', attacker: '100', weapon: 'smokegrenade' },
-          { id: 13, seq: 2, tick: 120, round: 1, kind: 'grenade', attacker: '100', weapon: 'flashbang' },
-        ]
-      : [];
-  handlers.GetEventDetails = (ids) =>
-    ids.map((id) => ({ id, detailJson: '{"entity":4242}' }));
+  // The anchor is the rows stream: a bounce and two grenades, the first two
+  // carrying the projectile entity 4242 (rows.json column 22). The overlay
+  // read (kill and death-drop rows) gets nothing.
+  rowsDoc = {
+    s: ['grenade_bounce', '100', 'hegrenade', '', 'grenade', 'smokegrenade', 'flashbang'],
+    rows: [
+      [0, 100, 1, 0, 1, 3, 3, 3, 3, 3, 2, 0, 0, 3, 0, 3, null, null, null, null, null, null, 4242],
+      [1, 110, 1, 4, 1, 3, 3, 3, 3, 3, 5, 0, 0, 3, 0, 3, null, null, null, null, null, null, 4242],
+      [2, 120, 1, 4, 1, 3, 3, 3, 3, 3, 6, 0, 0, 3, 0, 3, null, null, null, null, null, null, null],
+    ],
+  };
+  handlers.GetEvents = () => [];
+  handlers.GetEventDetails = () => [];
   handlers.GetGenericEvents = () => [];
   handlers.GetChat = () => [];
   handlers.GetBlindDurations = () => [];
 }
 
-test('the world stage carries a real denominator while the bundle hydrates grenades', async () => {
+test('the world stage carries no denominator: the grenade entities ride the rows stream', async () => {
   fresh();
   scriptGrenadeBundle();
 
@@ -332,19 +337,14 @@ test('the world stage carries a real denominator while the bundle hydrates grena
   try {
     const bundle = await p;
     assert.ok(bundle.world && bundle.world.rows.length === 3, 'loadWorld ran');
+    assert.equal(bindings.callCount('GetEventDetails'), 0, 'no grenade detail read runs');
+    assert.equal(bundle.world.rows[0].entity, 4242, 'the entity rides the stream row');
 
     const world = seen.filter((s) => s.stage === 'loading world events');
     assert.ok(world.length > 0, 'the world stage surfaced to the subscriber');
-    const firstWithTotal = world.find((s) => s.total > 0);
     assert.ok(
-      firstWithTotal,
-      `the world stage carried a denominator (saw: ${JSON.stringify(world)})`,
-    );
-    assert.equal(firstWithTotal.total, 3, 'the denominator = the unique grenade ids');
-    assert.equal(firstWithTotal.unit, 'grenade reads');
-    assert.ok(
-      world.some((s) => s.done === s.total && s.total > 0),
-      'the stage reached done === total while still head',
+      world.every((s) => !(s.total > 0)),
+      `the world stage has no hydration reads to count (saw: ${JSON.stringify(world)})`,
     );
   } finally {
     off();

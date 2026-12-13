@@ -930,6 +930,9 @@ func serveSoundFile(w http.ResponseWriter, r *http.Request, dir, name string) {
 //	                                             when the match predates them)
 //	/api/sidecar/<matchID>/sounds                replay player sound rows
 //	                                             (sounds.json; 404 likewise)
+//	/api/sidecar/<matchID>/rows                  replay draw and connection
+//	                                             event rows keyed by seq
+//	                                             (rows.json; 404 likewise)
 //	/api/sidecar/<matchID>/generic               replay generic rows: buy
 //	                                             time and lingering areas
 //	                                             (generic.json; 404 likewise)
@@ -963,7 +966,7 @@ func handleSidecar(w http.ResponseWriter, r *http.Request, p string) {
 	// adding "smokevoxels".
 	if sub != "positions" && sub != "meta" && sub != "voice" && sub != "state" &&
 		sub != "tracks" && sub != "fires" && sub != "smokevoxels" && sub != "doors" &&
-		sub != "events" && sub != "sounds" && sub != "generic" {
+		sub != "events" && sub != "sounds" && sub != "generic" && sub != "rows" {
 		http.NotFound(w, r)
 		return
 	}
@@ -1087,7 +1090,7 @@ func handleSidecar(w http.ResponseWriter, r *http.Request, p string) {
 		if _, err := w.Write(doc); err != nil {
 			log.Printf("sidecar: write smokevoxels: %v", err)
 		}
-	case "events", "sounds", "generic":
+	case "events", "sounds", "generic", "rows":
 		// The replay's import-time event documents (sidecar events.go): raw JSON,
 		// one per kind. A match imported before the streams existed is 404 —
 		// absence, and Replay reports the stream as unavailable.
@@ -1098,6 +1101,8 @@ func handleSidecar(w http.ResponseWriter, r *http.Request, p string) {
 			doc, err = sidecar.ReadEvents(matchDir)
 		case "sounds":
 			doc, err = sidecar.ReadSounds(matchDir)
+		case "rows":
+			doc, err = sidecar.ReadRows(matchDir)
 		default:
 			doc, err = sidecar.ReadGeneric(matchDir)
 		}

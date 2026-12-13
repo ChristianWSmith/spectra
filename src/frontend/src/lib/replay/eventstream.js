@@ -6,6 +6,9 @@
 //   generic  the generic rows Replay reads: buy-time boundaries and the
 //            lingering smoke/fire start and end records (tick, round, name,
 //            entity id, x/y — nothing else)
+//   rows     the draw, connection and blind event rows, keyed by the match's
+//            events.seq (never a global id); analysis fields are not here
+//            (see analysisoverlay.js)
 //
 // Replay reads these and never SQLite. Each document is fetched ONCE per Replay
 // session: the first call for a match memoizes the promise, and every later read
@@ -69,6 +72,13 @@ export function loadSoundStream(matchId) {
   return document(matchId, 'sounds').then((doc) => (doc ? expandSounds(doc) : null));
 }
 
+// loadRowsStream resolves the expanded event rows of a match (rows.json), or
+// null when absent. Each row is an EventRow-shaped object keyed by seq; the
+// optional fields (positions, entity) exist only when the document carries them.
+export function loadRowsStream(matchId) {
+  return document(matchId, 'rows').then((doc) => (doc ? expandRows(doc) : null));
+}
+
 // loadGenericStream resolves the expanded generic rows of a match, or null.
 export function loadGenericStream(matchId) {
   return document(matchId, 'generic').then((doc) => (doc ? expandGeneric(doc) : null));
@@ -89,6 +99,50 @@ function expandSounds(doc) {
     material: mats[r[4]],
     teamPrefix: teams[r[5]],
   }));
+}
+
+// expandRows turns the columnar rows document into row objects. Column order
+// is rows.json's (internal/sidecar/rows.go): seq, tick, round, kind, attacker,
+// attackerName, victim, victimName, assister, assisterName, weapon, flags,
+// distance, hitgroup, dmg, site, posX, posY, posZ, attackerPosX/Y/Z, entity.
+// Flag bits: 1 headshot, 2 wallbang, 4 noscope, 8 attackerInAir, 16 postMatch.
+const ROW_FLAG = { headshot: 1, wallbang: 2, noscope: 4, attackerInAir: 8, postMatch: 16 };
+const ROW_POS = [
+  ['posX', 16],
+  ['posY', 17],
+  ['posZ', 18],
+  ['attackerPosX', 19],
+  ['attackerPosY', 20],
+  ['attackerPosZ', 21],
+];
+export function expandRows(doc) {
+  const s = Array.isArray(doc.s) ? doc.s : [];
+  const str = (i) => (typeof i === 'number' && s[i] != null ? s[i] : '');
+  const rows = Array.isArray(doc.rows) ? doc.rows : [];
+  return rows.map((r) => {
+    const flags = r[11] | 0;
+    const row = {
+      seq: r[0],
+      tick: r[1],
+      round: r[2],
+      kind: str(r[3]),
+      attacker: str(r[4]),
+      attackerName: str(r[5]),
+      victim: str(r[6]),
+      victimName: str(r[7]),
+      assister: str(r[8]),
+      assisterName: str(r[9]),
+      weapon: str(r[10]),
+      distance: r[12],
+      hitgroup: str(r[13]),
+      dmg: r[14],
+      site: str(r[15]),
+    };
+    for (const [key, idx] of Object.entries(ROW_FLAG)) row[key] = (flags & idx) !== 0;
+    for (const [key, idx] of ROW_POS) if (r[idx] != null) row[key] = r[idx];
+    if (r[22] != null) row.entity = r[22];
+    return row;
+  });
 }
 
 // expandGeneric turns the generic document into row objects.

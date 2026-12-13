@@ -3,10 +3,11 @@
 // top priority — the two products share one event vocabulary and
 // nothing else).
 //
-//   OWNS  · the once-per-match fetch: the kinds:DRAW_KINDS anchor read
-//           + its side channels (the death-drop payload projection, the
-//           per-kill victimHelmet stamp from the state stream, the
-//           grenade-entity hydration, the buytime_ended boundary the
+//   OWNS  · the once-per-match fetch: the anchor rows (rows.json, keyed by
+//           events.seq) merged with the analysis overlay (kill credit and
+//           death drops, analysisoverlay.js) + its side channels (the
+//           death-drop payload projection, the per-kill victimHelmet stamp
+//           from the state stream, the buytime_ended boundary the
 //           kit evidence needs, the recorded lingering-area ends
 //           — smokegrenade_expired / inferno_expire paired to their
 //           start rows and stamped as `areaEndTick` — and the per-tick
@@ -37,25 +38,16 @@
 // Every read here is fail-soft: a failed side channel yields its empty
 // value (no stamps → no drop markers, no helmet cues, "no buy evidence")
 // and never a load error — the exact contract the inline code had.
-import { getEvents, getEventDetails } from '../services.js';
-import { loadGenericStream, genericRowsOf } from './eventstream.js';
-import { DRAW_KINDS, normalizeWorld } from './landmarks.js';
+import { getEventDetails } from '../services.js';
+import { loadGenericStream, genericRowsOf, loadRowsStream } from './eventstream.js';
+import { loadAnalysisOverlay, mergeAnalysis } from './analysisoverlay.js';
+import { normalizeWorld } from './landmarks.js';
 import { slotAliveHelmetAt } from './sfx.js';
 import { buildKitEvidence, buyEndsFromRows } from './kits.js';
 import { parseFiresDoc, parseFireOuts, fireCellKey } from './firecells.js';
 import { parseSmokeVoxDoc } from './smokevoxels.js';
 import { parseDoorRuns } from './doors.js';
 import { frameProbe } from './frameprobe.js';
-
-// The grenade kinds whose rows carry a projectile entity (the bulk
-// EventDetail read hydrates it — see hydrateGrenadeEntities).
-const GRENADE_KINDS = new Set(['grenade_throw', 'grenade', 'grenade_bounce']);
-
-// BULK_CHUNK — the ids per GetEventDetails IPC call: the same number as
-// the store's IN-list chunk (internal/store inListChunk), so one call is
-// one SQL statement and neither side has to split the other's payload.
-// Exported for world-hydration.test.js, which pins the chunk boundary.
-export const BULK_CHUNK = 400;
 
 // AREA_END_JOBS — the recorded lingering-area END pairs stamped onto the
 // typed smoke/fire rows (`areaEndTick` — the renderer's OWN end for the
@@ -88,16 +80,9 @@ const AREA_END_JOBS = [
 // a pair, never cross one).
 const GENERIC_PAGE = 5000;
 
-// HYDRATION_UNIT — the onProgress unit for the hydration denominator,
-// lowercase-plural like the preload ledger's other units ('images' in
-// the pack stage, 'bytes' in positions): one unit per unique grenade
-// detail id ATTEMPTED. 'grenade reads' names the work the denominator
-// actually counts — the bulk GetEventDetails reads, not rows or bytes.
-const HYDRATION_UNIT = 'grenade reads';
-
 // loadWorld — the ONE match-static world fetch. Sequential like the
 // inline code it replaces: the anchor read and its side channel first,
-// then the grenade hydration, then the buytime boundary (the kit
+// then the buytime boundary (the kit
 // evidence's second input) and the recorded area ends — so startEngine's
 // pushes always see a complete world.
 //
@@ -111,31 +96,10 @@ const HYDRATION_UNIT = 'grenade reads';
 //   ticks     — data.ticks: the LAST frame ≤ the kill tick (the stamp's
 //               binary search); null → no stamps.
 //   tickRate  — meta.tickRate: the kit evidence's window arithmetic.
-//   onProgress — OPTIONAL, additive: {done, total, unit} reports in the
-//               preload ledger's vocabulary (preload.js: the pack stage
-//               reports unit 'images', positions unit 'bytes'; this one
-//               reports unit 'grenade reads' — one unit per unique
-//               grenade detail id ATTEMPTED). Absent (default) = zero
-//               reports, exactly today's behavior. It fires ONCE with
-//               {done: 0, total: <unique grenade ids>, unit} immediately
-//               BEFORE the bulk chunk reads start — and only when they
-//               WILL run: a match with no bounce rows reports NOTHING
-//               (indeterminate is honest; claiming work that never ran
-//               is not; the binding resolves statically with the module
-//               graph, so there is no runtime import that could fail
-//               here) — then once per
-//               chunk SETTLE: each chunk adds its own length to done
-//               whether it RESOLVED or REJECTED (fail-soft contract: a
-//               failed chunk's ids were attempted work, so done reaches
-//               total even when every chunk rejects — the bar never
-//               sticks below 100%). The anchor/drop/buytime/area-end
-//               reads are IPC calls with no honest count → never reported
-//               (an invented step denominator is the fake-stage this
-//               ledger refuses). The bar may reach 100% while the
-//               trailing buytime + area-end reads and normalize still
-//               finish — the denominator counts the hydration reads; the
-//               stage completes when the whole load resolves — honest,
-//               since every counted id was really attempted.
+//   onProgress — accepted for the caller's contract and never called by
+//               this load: the anchor is the rows.json stream (grenade
+//               entities ride it), so no detail read runs and there is no
+//               honest denominator to report.
 // frameprobe: the world-load span (every path, success or throw) — the
 // body is unchanged in loadWorldBody below.
 export async function loadWorld(opts) {
@@ -161,13 +125,17 @@ function dropPayload(detailJson) {
   return { cat: typeof p.cat === 'string' ? p.cat : '', mag: int(p.mag), reserve: int(p.reserve) };
 }
 
-async function loadWorldBody({ matchId, players, stateIndex, ticks, tickRate, onProgress }) {
-  const rows = await getEvents({ matchId, kinds: DRAW_KINDS, offset: 0, limit: 0 }).catch(() => []);
+async function loadWorldBody({ matchId, players, stateIndex, ticks, tickRate }) {
+  // The typed rows: rows.json (keyed by events.seq, import facts only) merged
+  // with the analysis overlay (kill credit and death drops, analysisoverlay.js).
+  // A missing stream is an empty anchor, as a failed read always was.
+  const [streamRows, overlay] = await Promise.all([loadRowsStream(matchId), loadAnalysisOverlay(matchId)]);
+  const rows = mergeAnalysis(streamRows || [], overlay);
   // The drop payload (cat, mag, reserve) rides each weapon_drop row's own
   // detail: one bulk read by the rows' ids (a drop id is negative and names
   // its death_drops row). Keyed by id, so a kill row can never take a drop's
   // payload. Fail-soft: a rejected read means no drop carries a payload.
-  const dropIds = (rows || []).filter((r) => r && r.kind === 'weapon_drop').map((r) => r.id);
+  const dropIds = overlay.drops.map((r) => r.id);
   const dropDetails = dropIds.length ? await getEventDetails(dropIds).catch(() => []) : [];
   const dropsById = new Map((dropDetails || []).map((d) => [d.id, dropPayload(d.detailJson)]));
   // The slot table the helmet stamp resolves through (meta.players — the
@@ -183,7 +151,9 @@ async function loadWorldBody({ matchId, players, stateIndex, ticks, tickRate, on
       : r;
     return stampVictimHelmet(withDrop, { slotBySteam, stateIndex, ticks });
   });
-  const hydrated = await hydrateGrenadeEntities(stamped, onProgress);
+  // Grenade entities arrive on the stream rows (rows.json `entity`), so no
+  // detail read is needed for them.
+  const hydrated = stamped;
   // buytime_ended — the ONE generic read the defuse-kit evidence needs:
   // the per-round buy-window boundary that separates a kit bought on the
   // buy menu from one taken off a dead CT (both are the SAME item_pickup
@@ -568,103 +538,6 @@ function stampVictimHelmet(row, { slotBySteam, stateIndex, ticks }) {
     if (frame >= 0) helmet = slotAliveHelmetAt(stateIndex, slot, frame);
   }
   return { ...row, victimHelmet: helmet };
-}
-
-// grenadeEntity — the projectile entity id out of one row's
-// detail_json (extract stamps it on grenade_throw / grenade /
-// grenade_bounce rows: the ONE id the throw, every bounce and the
-// blast share — extract/handlers.go). models.EventRow stays
-// payload-free, so the value reaches the view through the EventDetail
-// read (BULK in hydrateGrenadeEntities); 0/absent = unknown and the
-// renderer falls back to its round+weapon pairing (never a guessed id).
-function grenadeEntity(detailJson) {
-  if (!detailJson) return 0;
-  try {
-    const e = Number(JSON.parse(detailJson).entity);
-    return Number.isFinite(e) && e > 0 ? e : 0;
-  } catch {
-    return 0; // malformed payload → unknown, never a throw
-  }
-}
-
-// hydrateGrenadeEntities — stamps `entity` onto the draw rows the
-// renderer's flight join reads (renderer.joinBounceVerts: throw →
-// bounces → det by projectile). Worth doing ONLY when the match
-// actually HAS bounce rows (a pre-bounce import has none → zero extra
-// reads), because the payloads live on the detail read, not on the list
-// read.
-//
-// The read is BULK — one GetEventDetails call per BULK_CHUNK ids, the
-// chunks in parallel — instead of the one-IPC-round-trip-per-row N+1 it
-// replaces (2,534 getEvent calls on the measured sample match, each a
-// full binding call + JSON EventDetail on the load's critical path). The
-// rows are fed through the SAME grenadeEntity normalization the per-row
-// path used, so the output is byte-identical: a missing / malformed / 0
-// payload leaves the row entity-less (the renderer's fallback pairing),
-// an id with no detail row is skipped upstream (the store never
-// fabricates one).
-//
-// Fail-soft, at the same granularity as before: the bulk read goes
-// through services.js getEventDetails — a STATIC import, so an
-// "unresolvable binding" can no longer happen at runtime (that failure
-// mode is impossible-by-construction: it would fail the whole module
-// graph at load, not this call; fail-soft here now means a REJECTED
-// call, which the per-chunk catch below keeps covering) and each chunk
-// catches its own failure, so a failed chunk leaves exactly its rows
-// entity-less while the rest still stamp.
-//
-// onProgress (loadWorld's optional callback) reports the ONE honest
-// denominator this phase has — the unique grenade detail ids, counted as
-// ATTEMPTED work:
-//   · {done: 0, total: ids.length, unit: 'grenade reads'} fires once,
-//     right before the chunks run (the binding is already resolved with
-//     the module graph — nothing lazy left to fail).
-//   · every chunk adds its own length to done when it SETTLES, resolved
-//     OR rejected — a failed chunk's ids were still attempted work, so
-//     done always reaches total (even when every chunk rejects: the bar
-//     never sticks below 100% forever).
-//   · the no-bounce/no-target early return reports nothing at all.
-// The other loadWorld phases (anchor read, drop details, buytime
-// boundary, recorded area ends) are IPC calls with no honest count →
-// never reported.
-async function hydrateGrenadeEntities(rows, onProgress) {
-  const targets = rows.filter((r) => GRENADE_KINDS.has(r.kind) && Number.isFinite(r.id));
-  if (!targets.length || !rows.some((r) => r.kind === 'grenade_bounce')) return rows;
-  const ids = [...new Set(targets.map((r) => r.id))];
-  const chunks = [];
-  for (let i = 0; i < ids.length; i += BULK_CHUNK) chunks.push(ids.slice(i, i + BULK_CHUNK));
-  // The reads are about to run — the denominator lands now (total = the
-  // UNIQUE ids after dedupe, done counting ids ATTEMPTED per settle).
-  // The bulk read is services.js getEventDetails (a STATIC import): the
-  // binding resolves with the module graph, so the old dynamic-import
-  // "unresolvable binding" guard is impossible-by-construction — a
-  // rejected call is the only failure left, covered per chunk below.
-  const total = ids.length;
-  let done = 0;
-  if (onProgress) onProgress({ done: 0, total, unit: HYDRATION_UNIT });
-  const lists = await Promise.all(
-    chunks.map(async (chunk) => {
-      try {
-        return await getEventDetails(chunk);
-      } catch {
-        return []; // fail-soft: that chunk's rows stay entity-less
-      } finally {
-        // Attempted, not succeeded: a rejected chunk's ids were real
-        // work, so done reaches total either way.
-        done += chunk.length;
-        if (onProgress) onProgress({ done, total, unit: HYDRATION_UNIT });
-      }
-    }),
-  );
-  const byId = new Map();
-  for (const list of lists) {
-    for (const d of list || []) {
-      const e = grenadeEntity(d && d.detailJson);
-      if (e > 0 && Number.isFinite(d.id)) byId.set(d.id, e);
-    }
-  }
-  if (!byId.size) return rows;
-  return rows.map((r) => (byId.has(r.id) ? { ...r, entity: byId.get(r.id) } : r));
 }
 
 // pushWorldToRenderer — THE renderer half of the world pushes (the

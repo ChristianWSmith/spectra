@@ -92,6 +92,7 @@ function scriptWorld() {
   forgetEventStreams();
   for (const k of Object.keys(sidecarDocs)) delete sidecarDocs[k];
   sidecarDocs['/generic'] = toStreamDoc(GENERIC);
+  sidecarDocs['/rows'] = toRowsDoc(ROWS);
   installSidecarFetch();
 }
 
@@ -109,6 +110,45 @@ function installSidecarFetch() {
     }
     return { ok: false, status: 404 };
   };
+}
+
+// toRowsDoc writes the rows.json document (the columnar layout rows.go documents)
+// for the typed rows: seq, tick, round, kind, attacker, victim, weapon, the
+// positions and the grenade entity. Only the columns the world reads are set.
+function toRowsDoc(rows) {
+  const s = [];
+  const idx = (v) => {
+    const str = v == null ? '' : String(v);
+    let i = s.indexOf(str);
+    if (i < 0) {
+      s.push(str);
+      i = s.length - 1;
+    }
+    return i;
+  };
+  const out = rows.map((r) => {
+    const a = new Array(23).fill(null);
+    a[0] = r.seq;
+    a[1] = r.tick;
+    a[2] = r.round;
+    a[3] = idx(r.kind);
+    a[4] = idx(r.attacker);
+    a[5] = idx('');
+    a[6] = idx(r.victim);
+    a[7] = idx('');
+    a[8] = idx('');
+    a[9] = idx('');
+    a[10] = idx(r.weapon);
+    a[11] = 0;
+    a[12] = 0;
+    a[13] = idx('');
+    a[14] = 0;
+    a[15] = idx('');
+    a[16] = r.posX ?? null;
+    a[17] = r.posY ?? null;
+    return a;
+  });
+  return { s, rows: out };
 }
 
 // toStreamDoc writes the generic.json document the import would write for
@@ -132,8 +172,10 @@ function load() {
   return loadWorld({ matchId: 7, players: [], stateIndex: null, ticks: null, tickRate: 64 });
 }
 
+// The world rows are keyed by events.seq now (the stream carries no global
+// id); the fixtures use seq == id, so the assertions keep their row numbers.
 function rowsById(world) {
-  return new Map(world.rows.map((r) => [r.id, r]));
+  return new Map(world.rows.map((r) => [r.seq, r]));
 }
 
 test('loadWorld stamps the recorded area end on PAIRED smoke/fire rows (entityid + round)', async () => {
@@ -182,7 +224,7 @@ test('the area reads take EVERY row of the generic stream (no store page truncat
   const endTick = 10000 + (N - 1) * 10 + 50;
   const exp = [{ rowId: 5000, tick: endTick, round: 1, payloadJson: `{"entityid":${1000 + N - 1}}` }];
   const rows = [
-    { id: 900, seq: 1, tick: 10000 + (N - 1) * 10, round: 1, kind: 'grenade', attacker: '1', weapon: 'Smoke Grenade', posX: 0, posY: 0 },
+    { id: 900, seq: 900, tick: 10000 + (N - 1) * 10, round: 1, kind: 'grenade', attacker: '1', weapon: 'Smoke Grenade', posX: 0, posY: 0 },
   ];
   const world = await loadSlot(rows, { smokegrenade_detonate: det, smokegrenade_expired: exp });
   assert.equal(rowsById(world).get(900).areaEndTick, endTick, 'the last of 780 starts pairs with its expire');
@@ -260,6 +302,8 @@ test('no fires channel at all → no fireOutTick anywhere (absence is today\'s b
 function loadSlot(rows, generic, fires = null) {
   scriptWorld();
   if (fires) sidecarDocs['/fires'] = fires;
+  sidecarDocs['/rows'] = toRowsDoc(rows);
+  installSidecarFetch();
   bindings.handlers.GetEvents = () => rows.map((r) => ({ ...r }));
   sidecarDocs['/generic'] = toStreamDoc(generic);
   installSidecarFetch();
@@ -267,8 +311,8 @@ function loadSlot(rows, generic, fires = null) {
 }
 
 const ANUBIS_FIRE_ROWS = [
-  { id: 101, seq: 1, tick: 12488, round: 2, kind: 'grenade', attacker: '1', weapon: 'Molotov', posX: 166.31, posY: 493.49 },
-  { id: 102, seq: 2, tick: 12488, round: 2, kind: 'grenade', attacker: '1', weapon: 'Molotov', posX: -83, posY: 99 },
+  { id: 101, seq: 101, tick: 12488, round: 2, kind: 'grenade', attacker: '1', weapon: 'Molotov', posX: 166.31, posY: 493.49 },
+  { id: 102, seq: 102, tick: 12488, round: 2, kind: 'grenade', attacker: '1', weapon: 'Molotov', posX: -83, posY: 99 },
 ];
 const ANUBIS_FIRE_STARTS = [
   { rowId: 201, tick: 12488, round: 2, payloadJson: '{"entityid":158,"x":166.31,"y":493.49,"z":0}' },
@@ -309,8 +353,8 @@ test('two fires on one round+tick: each typed row takes its own entity, end and 
 
 test('two smokes on one round+tick: each typed row takes its own entity and end, in any start order', async () => {
   const rows = [
-    { id: 111, seq: 1, tick: 3000, round: 2, kind: 'grenade', attacker: '1', weapon: 'Smoke Grenade', posX: 500, posY: 500 },
-    { id: 112, seq: 2, tick: 3000, round: 2, kind: 'grenade', attacker: '1', weapon: 'Smoke Grenade', posX: -300, posY: 200 },
+    { id: 111, seq: 111, tick: 3000, round: 2, kind: 'grenade', attacker: '1', weapon: 'Smoke Grenade', posX: 500, posY: 500 },
+    { id: 112, seq: 112, tick: 3000, round: 2, kind: 'grenade', attacker: '1', weapon: 'Smoke Grenade', posX: -300, posY: 200 },
   ];
   const starts = [
     { rowId: 211, tick: 3000, round: 2, payloadJson: '{"entityid":7,"x":500,"y":500,"z":0}' },
@@ -332,7 +376,7 @@ test('two smokes on one round+tick: each typed row takes its own entity and end,
 
 test('a single start in the slot stamps with NO positions (today’s behavior)', async () => {
   const rows = [
-    { id: 121, seq: 1, tick: 3000, round: 2, kind: 'grenade', attacker: '1', weapon: 'Smoke Grenade', posX: 1, posY: 1 },
+    { id: 121, seq: 121, tick: 3000, round: 2, kind: 'grenade', attacker: '1', weapon: 'Smoke Grenade', posX: 1, posY: 1 },
   ];
   const world = await loadSlot(rows, {
     smokegrenade_detonate: [{ rowId: 221, tick: 3000, round: 2, payloadJson: '{"entityid":7}' }],
@@ -345,7 +389,7 @@ test('a single start in the slot stamps with NO positions (today’s behavior)',
 
 test('ambiguous slot with NO candidate positions: no stamp (unknown is never guessed)', async () => {
   const rows = [
-    { id: 131, seq: 1, tick: 3000, round: 2, kind: 'grenade', attacker: '1', weapon: 'Smoke Grenade', posX: 500, posY: 500 },
+    { id: 131, seq: 131, tick: 3000, round: 2, kind: 'grenade', attacker: '1', weapon: 'Smoke Grenade', posX: 500, posY: 500 },
   ];
   const world = await loadSlot(rows, {
     smokegrenade_detonate: [
@@ -364,7 +408,7 @@ test('ambiguous slot with NO candidate positions: no stamp (unknown is never gue
 
 test('ambiguous slot with NO row position: no stamp', async () => {
   const rows = [
-    { id: 141, seq: 1, tick: 3000, round: 2, kind: 'grenade', attacker: '1', weapon: 'Smoke Grenade' },
+    { id: 141, seq: 141, tick: 3000, round: 2, kind: 'grenade', attacker: '1', weapon: 'Smoke Grenade' },
   ];
   const world = await loadSlot(rows, {
     smokegrenade_detonate: [
@@ -380,7 +424,7 @@ test('ambiguous slot with NO row position: no stamp', async () => {
 
 test('ambiguous slot with an EXACT distance tie: no stamp', async () => {
   const rows = [
-    { id: 151, seq: 1, tick: 3000, round: 2, kind: 'grenade', attacker: '1', weapon: 'Smoke Grenade', posX: 0, posY: 50 },
+    { id: 151, seq: 151, tick: 3000, round: 2, kind: 'grenade', attacker: '1', weapon: 'Smoke Grenade', posX: 0, posY: 50 },
   ];
   const world = await loadSlot(rows, {
     smokegrenade_detonate: [
