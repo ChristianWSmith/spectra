@@ -143,6 +143,12 @@ func readFrontend(dirs []string) []feSite {
 // fieldKey names a struct field of a module type as "pkg.Type.field".
 // It reports false for fields of other types and for sync or channel fields,
 // which are synchronisation state rather than data a writer feeds.
+// The answer depends only on the type and the field index, and fieldKey runs
+// for every field-shaped instruction of the program — once per bound method
+// before — so a successful answer is memoized: the relPos and types.TypeString
+// work behind it was the scan's largest single source of allocation. A miss
+// re-derives the answer, which is cheap for a false one now that relPos is
+// memoized.
 func (s *scan) fieldKey(recv types.Type, idx int) (string, bool) {
 	t := recv
 	if p, ok := t.(*types.Pointer); ok {
@@ -156,6 +162,9 @@ func (s *scan) fieldKey(recv types.Type, idx int) (string, bool) {
 	if !ok || idx < 0 || idx >= st.NumFields() {
 		return "", false
 	}
+	if key, hit := s.fieldMemo[named][idx]; hit {
+		return key, true
+	}
 	if _, _, ok := s.relPos(named.Obj().Pos()); !ok {
 		return "", false
 	}
@@ -163,7 +172,12 @@ func (s *scan) fieldKey(recv types.Type, idx int) (string, bool) {
 	if ts := types.TypeString(f.Type(), nil); strings.Contains(ts, "sync") || strings.HasPrefix(ts, "chan ") {
 		return "", false
 	}
-	return named.Obj().Pkg().Path() + "." + named.Obj().Name() + "." + f.Name(), true
+	key := named.Obj().Pkg().Path() + "." + named.Obj().Name() + "." + f.Name()
+	if s.fieldMemo[named] == nil {
+		s.fieldMemo[named] = map[int]string{}
+	}
+	s.fieldMemo[named][idx] = key
+	return key, true
 }
 
 // isWriteAddr reports whether the field address fa may be written: stored to,
@@ -245,6 +259,10 @@ func (s *scan) markReflFed(t types.Type, seen map[types.Type]bool) {
 // markCallEscapes marks structs whose pointer is passed to a call outside the
 // module or to a dynamic call. Such a callee may write any field.
 func (s *scan) markCallEscapes(fn *ssa.Function) {
+	// One traversal guard for the whole function: marking is monotone, so a
+	// type visited for one argument is already fully marked for the next,
+	// and a fresh map per argument re-walked the same type graphs.
+	seen := map[types.Type]bool{}
 	for _, b := range fn.Blocks {
 		for _, in := range b.Instrs {
 			ci, ok := in.(ssa.CallInstruction)
@@ -280,7 +298,7 @@ func (s *scan) markCallEscapes(fn *ssa.Function) {
 				if mi, ok := a.(*ssa.MakeInterface); ok {
 					a = mi.X // a value passed as any is seen by the callee's reflection
 				}
-				s.markReflFed(a.Type(), map[types.Type]bool{})
+				s.markReflFed(a.Type(), seen)
 			}
 		}
 	}

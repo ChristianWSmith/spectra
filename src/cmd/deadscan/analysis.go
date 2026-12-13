@@ -79,6 +79,32 @@ type scan struct {
 	// registered with application.NewService.
 	bound      map[string]*boundMethod
 	boundTypes map[string]bool
+
+	// relMemo and relMemoOut together are relPos's per-file memo, keyed by
+	// absolute file name: relMemo holds the module-relative slash path of a
+	// file inside the module, relMemoOut marks a file outside it, and a file
+	// in neither has not been looked up yet. Positions repeat over a few
+	// thousand files and filepath.Rel ran for every one of them; the line
+	// still comes from the position.
+	relMemo    map[string]string
+	relMemoOut map[string]bool
+
+	// fieldMemo caches fieldKey's successful answers: the struct type, then
+	// the field index. fieldKey ran for every field-shaped instruction of the
+	// program, once per bound method before, and the relPos and
+	// types.TypeString work behind it was the scan's largest single source of
+	// allocation. A miss re-derives the answer (a false one is cheap now that
+	// relPos is memoized) and a success is stored.
+	fieldMemo map[types.Type]map[int]string
+
+	// reachSet and reachStack are the visited set and the traversal stack of
+	// reach, shared by every walk and cleared per call instead of
+	// reallocated: the production graph is walked once per bound method, and
+	// a fresh map per walk was the scan's largest source of garbage. Reach
+	// walks must not nest — a caller must consume the returned set before the
+	// next walk starts.
+	reachSet   map[*ssa.Function]bool
+	reachStack []*ssa.Function
 }
 
 // keyOf is the identity of a declaration: file, line and name. SSA functions
@@ -90,16 +116,28 @@ func keyOf(file string, line int, name string) string {
 
 // relPos maps a position to a module-relative slash path and line. It
 // reports false for positions outside the module (stdlib, module cache).
+// The per-file answer is memoized (relMemo / relMemoOut): the same few
+// thousand files supply every position in the scan, and filepath.Rel ran for
+// each of them before.
 func (s *scan) relPos(pos token.Pos) (string, int, bool) {
 	if !pos.IsValid() {
 		return "", 0, false
 	}
 	p := s.fset.Position(pos)
-	rel, err := filepath.Rel(s.root, p.Filename)
-	if err != nil || filepath.IsAbs(rel) || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+	if rel, ok := s.relMemo[p.Filename]; ok {
+		return rel, p.Line, true
+	}
+	if s.relMemoOut[p.Filename] {
 		return "", 0, false
 	}
-	return filepath.ToSlash(rel), p.Line, true
+	rel, err := filepath.Rel(s.root, p.Filename)
+	if err != nil || filepath.IsAbs(rel) || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		s.relMemoOut[p.Filename] = true
+		return "", 0, false
+	}
+	rel = filepath.ToSlash(rel)
+	s.relMemo[p.Filename] = rel
+	return rel, p.Line, true
 }
 
 func isTestFile(file string) bool { return strings.HasSuffix(file, "_test.go") }
@@ -164,6 +202,10 @@ func loadScan(root string) (*scan, error) {
 		testFileUse:  map[string]bool{},
 		bound:        map[string]*boundMethod{},
 		boundTypes:   map[string]bool{},
+		relMemo:      map[string]string{},
+		relMemoOut:   map[string]bool{},
+		fieldMemo:    map[types.Type]map[int]string{},
+		reachSet:     map[*ssa.Function]bool{},
 	}
 	if len(pkgs) > 0 {
 		s.fset = pkgs[0].Fset
@@ -177,6 +219,20 @@ func loadScan(root string) (*scan, error) {
 	prog, _ := ssautil.AllPackages(pkgs, ssa.InstantiateGenerics)
 	prog.Build()
 	s.prog = prog
+	// The dependencies' syntax and type information exist only to build their
+	// SSA bodies from source, which is what ssautil.AllPackages does. Nothing
+	// after this reads them — the module's own packages are the load's
+	// initial packages and keep theirs — and holding them kept most of the
+	// parsed and type-checked dependency graph alive for the whole scan.
+	initial := make(map[*packages.Package]bool, len(pkgs))
+	for _, p := range pkgs {
+		initial[p] = true
+	}
+	packages.Visit(pkgs, nil, func(p *packages.Package) {
+		if !initial[p] {
+			p.Syntax, p.TypesInfo = nil, nil
+		}
+	})
 	return s, nil
 }
 
@@ -338,8 +394,8 @@ func (s *scan) collectRoots() {
 func (s *scan) buildGraphs() {
 	s.prodRes = analyze(dedupe(s.prodRoots))
 	s.testRes = analyze(dedupe(s.testRoots))
-	prodFns := reach(s.prodRes.CallGraph, s.prodRoots)
-	testFns := reach(s.testRes.CallGraph, s.testRoots)
+	prodFns := s.reach(s.prodRes.CallGraph, s.prodRoots, map[*ssa.Function]bool{})
+	testFns := s.reach(s.testRes.CallGraph, s.testRoots, map[*ssa.Function]bool{})
 	s.prodSet = s.keysOf(prodFns)
 	s.testSet = s.keysOf(testFns)
 	for fn := range testFns {
@@ -395,11 +451,12 @@ func (s *scan) keysOf(fns map[*ssa.Function]bool) map[string]bool {
 }
 
 // reach returns the functions reachable from roots over call-graph edges and
-// anonymous-function nesting. Dispatch edges come from RTA; reflection-only
-// reachability has no edge and is not followed.
-func reach(g *callgraph.Graph, roots []*ssa.Function) map[*ssa.Function]bool {
-	seen := map[*ssa.Function]bool{}
-	stack := append([]*ssa.Function(nil), roots...)
+// anonymous-function nesting, recording them in seen. Dispatch edges come from
+// RTA; reflection-only reachability has no edge and is not followed. The
+// traversal stack is shared by every walk, so walks must not nest.
+func (s *scan) reach(g *callgraph.Graph, roots []*ssa.Function, seen map[*ssa.Function]bool) map[*ssa.Function]bool {
+	stack := s.reachStack[:0]
+	stack = append(stack, roots...)
 	for len(stack) > 0 {
 		f := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
@@ -414,7 +471,18 @@ func reach(g *callgraph.Graph, roots []*ssa.Function) map[*ssa.Function]bool {
 			}
 		}
 	}
+	s.reachStack = stack
 	return seen
+}
+
+// reachFrom returns every function reachable from fn over the production call
+// graph, including fn itself. The production graph is walked once per bound
+// method, so the visited set is one map cleared per walk instead of a fresh
+// map every time: reallocating it was the scan's largest source of garbage.
+// The result must be consumed before the next walk starts.
+func (s *scan) reachFrom(fn *ssa.Function) map[*ssa.Function]bool {
+	clear(s.reachSet)
+	return s.reach(s.prodRes.CallGraph, []*ssa.Function{fn}, s.reachSet)
 }
 
 func dedupe(fns []*ssa.Function) []*ssa.Function {
