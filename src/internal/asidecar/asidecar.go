@@ -33,6 +33,7 @@
 package asidecar
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 
@@ -54,6 +55,9 @@ const (
 	magic      = "SPAN"
 	headerSize = 24
 )
+
+// ErrCorrupt marks a file whose structure does not parse.
+var ErrCorrupt = errors.New("asidecar: corrupt analysis file")
 
 // Path returns the analysis file path for a match's sidecar directory.
 func Path(matchDir string) string {
@@ -100,6 +104,19 @@ func sideCode(s string) (byte, error) {
 	return 0, fmt.Errorf("asidecar: unknown side %q", s)
 }
 
+// sideString is sideCode's inverse.
+func sideString(c byte) (string, error) {
+	switch c {
+	case 0:
+		return "", nil
+	case 1:
+		return "t", nil
+	case 2:
+		return "ct", nil
+	}
+	return "", fmt.Errorf("%w: side code %d", ErrCorrupt, c)
+}
+
 // flag bits of a frame sample's flags byte.
 const (
 	flagAir  = 1 << 0
@@ -116,10 +133,13 @@ func putLE64(b []byte, v uint64) {
 	putLE32(b[4:], uint32(v>>32))
 }
 
-// zEnc is a shared, stateless zstd encoder.
-var zEnc = mustZstd()
+// zEnc and zDec are shared, stateless zstd coders.
+var (
+	zEnc = mustZstdEncoder()
+	zDec = mustZstdDecoder()
+)
 
-func mustZstd() *zstd.Encoder {
+func mustZstdEncoder() *zstd.Encoder {
 	enc, err := zstd.NewWriter(nil)
 	if err != nil {
 		panic(fmt.Sprintf("asidecar: zstd encoder: %v", err))
@@ -127,4 +147,45 @@ func mustZstd() *zstd.Encoder {
 	return enc
 }
 
+func mustZstdDecoder() *zstd.Decoder {
+	dec, err := zstd.NewReader(nil)
+	if err != nil {
+		panic(fmt.Sprintf("asidecar: zstd decoder: %v", err))
+	}
+	return dec
+}
+
 func compress(b []byte) []byte { return zEnc.EncodeAll(b, nil) }
+
+func decompress(b []byte) ([]byte, error) {
+	out, err := zDec.DecodeAll(b, nil)
+	if err != nil {
+		return nil, fmt.Errorf("%w: zstd: %v", ErrCorrupt, err)
+	}
+	return out, nil
+}
+
+// checkHeader validates the fixed header and returns the index bounds.
+func checkHeader(data []byte) (idxOff, idxLen uint64, err error) {
+	if len(data) < headerSize || string(data[:4]) != magic {
+		return 0, 0, fmt.Errorf("%w: bad header", ErrCorrupt)
+	}
+	ver := le32(data[4:8])
+	if ver != Version {
+		return 0, 0, fmt.Errorf("%w: version %d, want %d", ErrCorrupt, ver, Version)
+	}
+	idxOff = le64(data[8:16])
+	idxLen = le64(data[16:24])
+	if idxOff < headerSize || idxOff > uint64(len(data)) || idxLen > uint64(len(data))-idxOff {
+		return 0, 0, fmt.Errorf("%w: index out of range", ErrCorrupt)
+	}
+	return idxOff, idxLen, nil
+}
+
+func le32(b []byte) uint32 {
+	return uint32(b[0]) | uint32(b[1])<<8 | uint32(b[2])<<16 | uint32(b[3])<<24
+}
+
+func le64(b []byte) uint64 {
+	return uint64(le32(b)) | uint64(le32(b[4:]))<<32
+}

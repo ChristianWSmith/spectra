@@ -1,0 +1,389 @@
+package asidecar
+
+import (
+	"encoding/json"
+	"fmt"
+	"math"
+	"os"
+
+	"github.com/ChristianWSmith/spectra/internal/encounter"
+	"github.com/ChristianWSmith/spectra/internal/extract"
+)
+
+// Reader serves one match's analysis file with range access by tick. It
+// reads the file once at Open; blocks are decoded on demand.
+type Reader struct {
+	data []byte
+	ix   index
+}
+
+// Frame is one stored frame: the alive players at Tick, in the order the
+// parser emitted them. Players is nil for an empty frame.
+type Frame struct {
+	Tick    int32
+	Players []extract.PositionPlayer
+}
+
+// TickSample is one positioned player's counted-tick values.
+type TickSample struct {
+	SteamID  uint64
+	Weapon   string
+	HasSpeed bool
+	Speed    float64 // horizontal units/s; meaningful only when HasSpeed
+}
+
+// TickFrame is one counted tick's samples, in the order they were written
+// (grouped per player on disk; restored to the written order here).
+type TickFrame struct {
+	Tick    int32
+	Samples []TickSample
+}
+
+// Open reads the analysis file of the match whose sidecar directory is
+// matchDir. A missing file is reported with an error wrapping
+// os.ErrNotExist; a malformed one wraps ErrCorrupt.
+func Open(matchDir string) (*Reader, error) {
+	data, err := os.ReadFile(Path(matchDir))
+	if err != nil {
+		return nil, err
+	}
+	idxOff, idxLen, err := checkHeader(data)
+	if err != nil {
+		return nil, err
+	}
+	var ix index
+	if err := json.Unmarshal(data[idxOff:idxOff+idxLen], &ix); err != nil {
+		return nil, fmt.Errorf("%w: index: %v", ErrCorrupt, err)
+	}
+	if ix.Version != Version {
+		return nil, fmt.Errorf("%w: index version %d", ErrCorrupt, ix.Version)
+	}
+	r := &Reader{data: data, ix: ix}
+	for _, refs := range [][]blockRef{ix.Frames, ix.Ticks} {
+		for _, b := range refs {
+			if b.Off < headerSize || b.Off > idxOff || b.Len > idxOff-b.Off {
+				return nil, fmt.Errorf("%w: block out of range", ErrCorrupt)
+			}
+		}
+	}
+	return r, nil
+}
+
+// Frames returns the stored frames whose tick lies in [from, to] (inclusive),
+// in stored order.
+func (r *Reader) Frames(from, to int32) ([]Frame, error) {
+	var out []Frame
+	for _, b := range r.ix.Frames {
+		if b.Last < from || b.First > to {
+			continue
+		}
+		raw, err := r.block(b)
+		if err != nil {
+			return nil, err
+		}
+		frames, err := decodeFrameBlock(raw, r.ix.Keys)
+		if err != nil {
+			return nil, err
+		}
+		for _, f := range frames {
+			if f.Tick >= from && f.Tick <= to {
+				out = append(out, f)
+			}
+		}
+	}
+	return out, nil
+}
+
+// Ticks returns the counted tick samples whose tick lies in [from, to].
+func (r *Reader) Ticks(from, to int32) ([]TickFrame, error) {
+	var out []TickFrame
+	for _, b := range r.ix.Ticks {
+		if b.Last < from || b.First > to {
+			continue
+		}
+		raw, err := r.block(b)
+		if err != nil {
+			return nil, err
+		}
+		ticks, err := decodeTickBlock(raw, r.ix.Keys, r.ix.Weapons)
+		if err != nil {
+			return nil, err
+		}
+		for _, t := range ticks {
+			if t.Tick >= from && t.Tick <= to {
+				out = append(out, t)
+			}
+		}
+	}
+	return out, nil
+}
+
+// Doors returns the stored door pose timeline (nil when none was written).
+func (r *Reader) Doors() ([]encounter.DoorTrack, error) {
+	if r.ix.Doors.Len == 0 {
+		return nil, nil
+	}
+	raw, err := r.section(r.ix.Doors)
+	if err != nil {
+		return nil, err
+	}
+	var tracks []encounter.DoorTrack
+	if err := json.Unmarshal(raw, &tracks); err != nil {
+		return nil, fmt.Errorf("%w: doors: %v", ErrCorrupt, err)
+	}
+	return tracks, nil
+}
+
+// SmokeVoxels returns the stored smoke generations. Cells is left nil: the
+// journal bytes are the stored truth and the cell stream is materialized
+// from them by the reconstruction.
+func (r *Reader) SmokeVoxels() ([]extract.SmokeVoxRecord, error) {
+	if r.ix.Smokes.Len == 0 {
+		return nil, nil
+	}
+	raw, err := r.section(r.ix.Smokes)
+	if err != nil {
+		return nil, err
+	}
+	var wire []smokeWire
+	if err := json.Unmarshal(raw, &wire); err != nil {
+		return nil, fmt.Errorf("%w: smoke voxels: %v", ErrCorrupt, err)
+	}
+	out := make([]extract.SmokeVoxRecord, 0, len(wire))
+	for _, s := range wire {
+		out = append(out, extract.SmokeVoxRecord{
+			Entity: s.Entity, Round: s.Round, DetTick: s.DetTick, ExpTick: s.ExpTick,
+			DetX: s.Det[0], DetY: s.Det[1], DetZ: s.Det[2], Log: s.Log,
+		})
+	}
+	return out, nil
+}
+
+func (r *Reader) block(b blockRef) ([]byte, error) {
+	return decompress(r.data[b.Off : b.Off+b.Len])
+}
+
+func (r *Reader) section(s section) ([]byte, error) {
+	if s.Off < headerSize || s.Off+s.Len > uint64(len(r.data)) {
+		return nil, fmt.Errorf("%w: section out of range", ErrCorrupt)
+	}
+	return decompress(r.data[s.Off : s.Off+s.Len])
+}
+
+// decodeFrameBlock inverts encodeFrameBlock.
+func decodeFrameBlock(raw []byte, keys []uint64) ([]Frame, error) {
+	c := &cursor{b: raw}
+	n, err := c.count(1)
+	if err != nil {
+		return nil, err
+	}
+	ticks := make([]int32, n)
+	var prev int64
+	for i := range ticks {
+		d, err := c.varint()
+		if err != nil {
+			return nil, err
+		}
+		prev += d
+		ticks[i] = int32(prev)
+	}
+	counts := make([]int, n)
+	total := 0
+	for i := range counts {
+		v, err := c.count(0)
+		if err != nil {
+			return nil, err
+		}
+		counts[i] = v
+		total += v
+	}
+	players := make([][]extract.PositionPlayer, n)
+	for i, cnt := range counts {
+		if cnt > 0 {
+			players[i] = make([]extract.PositionPlayer, cnt)
+		}
+	}
+	groups, err := c.count(1)
+	if err != nil {
+		return nil, err
+	}
+	filled := 0
+	for g := 0; g < groups; g++ {
+		kidx, err := c.uvarint()
+		if err != nil {
+			return nil, err
+		}
+		if kidx >= uint64(len(keys)) {
+			return nil, fmt.Errorf("%w: key index", ErrCorrupt)
+		}
+		m, err := c.count(1)
+		if err != nil {
+			return nil, err
+		}
+		frames := make([]int, m)
+		prevF := 0
+		for k := range frames {
+			d, err := c.uvarint()
+			if err != nil {
+				return nil, err
+			}
+			prevF += int(d)
+			frames[k] = prevF
+		}
+		slots := make([]int, m)
+		for k := range slots {
+			s, err := c.uvarint()
+			if err != nil {
+				return nil, err
+			}
+			slots[k] = int(s)
+		}
+		var cols [5][]uint64
+		for ci := range cols {
+			cols[ci], err = c.planes(m, 4)
+			if err != nil {
+				return nil, err
+			}
+		}
+		flags, err := c.take(m)
+		if err != nil {
+			return nil, err
+		}
+		for k := 0; k < m; k++ {
+			f := frames[k]
+			if f >= n || slots[k] >= counts[f] {
+				return nil, fmt.Errorf("%w: sample position", ErrCorrupt)
+			}
+			side, err := sideString(flags[k] >> sideBit)
+			if err != nil {
+				return nil, err
+			}
+			players[f][slots[k]] = extract.PositionPlayer{
+				SteamID: keys[kidx],
+				X:       math.Float32frombits(uint32(cols[0][k])),
+				Y:       math.Float32frombits(uint32(cols[1][k])),
+				Z:       math.Float32frombits(uint32(cols[2][k])),
+				Yaw:     math.Float32frombits(uint32(cols[3][k])),
+				Pitch:   math.Float32frombits(uint32(cols[4][k])),
+				Air:     flags[k]&flagAir != 0,
+				Duck:    flags[k]&flagDuck != 0,
+				Side:    side,
+			}
+			filled++
+		}
+	}
+	if filled != total {
+		return nil, fmt.Errorf("%w: sample count", ErrCorrupt)
+	}
+	out := make([]Frame, n)
+	for i := range out {
+		out[i] = Frame{Tick: ticks[i], Players: players[i]}
+	}
+	return out, nil
+}
+
+// decodeTickBlock inverts encodeTickBlock.
+func decodeTickBlock(raw []byte, keys []uint64, weapons []string) ([]TickFrame, error) {
+	c := &cursor{b: raw}
+	n, err := c.count(1)
+	if err != nil {
+		return nil, err
+	}
+	ticks := make([]int32, n)
+	var prev int64
+	for i := range ticks {
+		d, err := c.varint()
+		if err != nil {
+			return nil, err
+		}
+		prev += d
+		ticks[i] = int32(prev)
+	}
+	counts := make([]int, n)
+	total := 0
+	for i := range counts {
+		v, err := c.count(0)
+		if err != nil {
+			return nil, err
+		}
+		counts[i] = v
+		total += v
+	}
+	samples := make([][]TickSample, n)
+	for i, cnt := range counts {
+		if cnt > 0 {
+			samples[i] = make([]TickSample, cnt)
+		}
+	}
+	groups, err := c.count(1)
+	if err != nil {
+		return nil, err
+	}
+	filled := 0
+	for g := 0; g < groups; g++ {
+		kidx, err := c.uvarint()
+		if err != nil {
+			return nil, err
+		}
+		if kidx >= uint64(len(keys)) {
+			return nil, fmt.Errorf("%w: key index", ErrCorrupt)
+		}
+		m, err := c.count(1)
+		if err != nil {
+			return nil, err
+		}
+		ticksOf := make([]int, m)
+		prevT := 0
+		for k := range ticksOf {
+			d, err := c.uvarint()
+			if err != nil {
+				return nil, err
+			}
+			prevT += int(d)
+			ticksOf[k] = prevT
+		}
+		slots := make([]int, m)
+		for k := range slots {
+			s, err := c.uvarint()
+			if err != nil {
+				return nil, err
+			}
+			slots[k] = int(s)
+		}
+		weapon := make([]uint64, m)
+		for k := range weapon {
+			if weapon[k], err = c.uvarint(); err != nil {
+				return nil, err
+			}
+		}
+		flags, err := c.take(m)
+		if err != nil {
+			return nil, err
+		}
+		speeds, err := c.planes(m, 8)
+		if err != nil {
+			return nil, err
+		}
+		for k := 0; k < m; k++ {
+			ti := ticksOf[k]
+			if ti >= n || slots[k] >= counts[ti] || weapon[k] >= uint64(len(weapons)) {
+				return nil, fmt.Errorf("%w: tick sample position", ErrCorrupt)
+			}
+			samples[ti][slots[k]] = TickSample{
+				SteamID:  keys[kidx],
+				Weapon:   weapons[weapon[k]],
+				HasSpeed: flags[k] != 0,
+				Speed:    math.Float64frombits(speeds[k]),
+			}
+			filled++
+		}
+	}
+	if filled != total {
+		return nil, fmt.Errorf("%w: tick sample count", ErrCorrupt)
+	}
+	out := make([]TickFrame, n)
+	for i := range out {
+		out[i] = TickFrame{Tick: ticks[i], Samples: samples[i]}
+	}
+	return out, nil
+}
