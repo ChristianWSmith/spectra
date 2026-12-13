@@ -751,6 +751,26 @@ Documented exceptions, each with its reason:
 - **Death-drop inference is still at import (known open item).** `extract/drops.go` `inferDeathDrops` turns the victim's inventory at death into `weapon_drop` events, and it picks the most expensive utility using import-time prices. Moving it to analysis needs a seq scheme for synthesized drop events. `events.seq` is a dense index (0..n in slice order, `store/lifecycle.go`), so removing the import drop rows would renumber every later event.
 - **Free spawn pistol.** It is excluded only when its original owner (`m_OriginalOwnerXuid`) is known and was on the holder's side that round. The full rule, including the $200 and $0 cases, is in CS2.md under "Original owner decides it" (around line 853).
 
+### Replay and the replay sidecar are one-to-one (owner, 2026-12-13)
+
+**Nothing but Replay reads the replay sidecar** (`internal/sidecar`, served by `main.go` `handleSidecar` and `voiceservice.go`). **Replay reads nothing but the replay sidecar.** The reason: Replay's performance needs may change, and no other subsystem may couple to its storage format or sampling. Analysis-side readers (heatmaps, floor learning, encounter building) use the separate **analysis sidecar** (`internal/asidecar`). The two contracts evolve independently; the small amount of duplicated data is accepted. Import and analysis own facts, the sidecar owns availability, Replay owns presentation. There are no DB fallbacks: missing data is an honest "unavailable" state.
+
+Documented exceptions (owner rulings, 2026-12-13). These are the ONLY non-sidecar sources Replay may read:
+- **Static game assets**, read-only presentation assets: map-pack radar and layer images (`/api/mappack/`, `/maps/`), the map-pack notice (`/api/mappack/<map>/notice.json`, availability on this machine, evaluated per request with no DB), door geometry (`/api/doorgeom/`), and icon and sound manifests and banks (`/api/icons/`, `/api/sounds/`).
+- **Replay-owned UI state**: Replay's prefs (layers, volumes, mutes, skip-freeze) and its saved landmark filters live in Replay's own prefs store, which is neither SQLite nor the sidecar. Volumes shared with Settings stay shared prefs.
+- **App glue that is not data**: event subscriptions, file-save dialogs and error formatting (the `allowed` rows in the ratchet).
+
+Not exceptions. These go INTO the replay sidecar:
+- match facts written at import;
+- floors (learned floors and confirmed floor spots);
+- analysis results Replay shows (encounter windows, kill credit, death drops). The producer rewrites a small replay-owned analysis stream atomically after each analysis DB commit, and `meta.json` carries `analysis: pending|current`.
+- canonical rules (the K/D/A/ADR fold, kit matching), which are computed by the producer and never re-applied in the frontend.
+
+Enforced by:
+- `internal/sidecar/boundary_test.go`, covering importers and Replay-serving code with no store access;
+- `src/sidecar_route_test.go`, which serves every stream with an empty DB;
+- `src/frontend/src/lib/replay-sidecar-boundary.test.js`, a ratchet over Replay's import closure. It fails on new reads and on stale entries. Its remaining rows carry their SIDECAR wave and shrink to the exceptions above.
+
 ### Adding a threshold (one source of truth)
 
 Every analysis or metric threshold VALUE is written once, in `src/internal/thresholds`
