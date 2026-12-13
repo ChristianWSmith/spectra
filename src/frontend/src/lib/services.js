@@ -760,6 +760,31 @@ export function subscribeWorkHold(cb) {
   return () => workHoldSubs.delete(cb);
 }
 
+// --- Encounter-build store ----------------------------------------------------
+// spectra:encounter-build (AnalyticsService): one steady "analysing
+// visibility" state for a recompute batch that rebuilds stale encounter
+// windows, true at the batch's start and false when its last member
+// finishes. Notify on change only; a payload {active} is the only shape.
+const encounterBuildSubs = new Set();
+let encounterBuildActive = false;
+let encounterBuildOn = false;
+
+export function subscribeEncounterBuild(cb) {
+  if (!encounterBuildOn) {
+    encounterBuildOn = true;
+    Events.On('spectra:encounter-build', (ev) => {
+      const d = ev && ev.data;
+      const on = !!(d && d.active);
+      if (on === encounterBuildActive) return;
+      encounterBuildActive = on;
+      for (const fn of encounterBuildSubs) fn(encounterBuildActive);
+    });
+  }
+  encounterBuildSubs.add(cb);
+  cb(encounterBuildActive);
+  return () => encounterBuildSubs.delete(cb);
+}
+
 // onJobDone / onLibraryChanged / onFilesDropped are the refresh triggers.
 export function onJobDone(callback) {
   return onEvent('spectra:job-done', callback);

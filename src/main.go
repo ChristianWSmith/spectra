@@ -31,6 +31,7 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/avatars"
 	"github.com/ChristianWSmith/spectra/internal/budget"
 	"github.com/ChristianWSmith/spectra/internal/data"
+	"github.com/ChristianWSmith/spectra/internal/encbuild"
 	"github.com/ChristianWSmith/spectra/internal/encounter"
 	"github.com/ChristianWSmith/spectra/internal/extract"
 	"github.com/ChristianWSmith/spectra/internal/floorlearn"
@@ -304,13 +305,13 @@ func main() {
 		Emit: func(name string, payload any) {
 			app.Event.Emit(name, payload)
 		},
-		ParserVersion:  extract.ParserVersion,
-		CopyEnabled:    copyOnImportPref(kvs),
-		Concurrency:    b.Size,
-		ComputeLock:    computeLock,
-		Budget:         b,
-		AfterImport:    func(matchID int64) { avatarSvc.Enqueue(matchID); kickFloorScan() },
-		WindowOccluder: renderGeometry.WindowOccluder,
+		ParserVersion:     extract.ParserVersion,
+		CopyEnabled:       copyOnImportPref(kvs),
+		Concurrency:       b.Size,
+		ComputeLock:       computeLock,
+		Budget:            b,
+		AfterImport:       func(matchID int64) { avatarSvc.Enqueue(matchID); kickFloorScan() },
+		EncounterGeometry: renderGeometry.WindowOccluder,
 	})
 	defer imp.Shutdown()
 
@@ -339,7 +340,8 @@ func main() {
 	app.RegisterService(application.NewService(&LibraryService{st: st, imp: imp, sc: sc, kvs: kvs, app: app, budget: b}))
 	app.RegisterService(application.NewService(&MatchService{st: st, imp: imp}))
 	app.RegisterService(application.NewService(&ReplayService{st: st, app: app}))
-	analyticsSvc := &AnalyticsService{st: st, app: app, computeLock: computeLock, reprocess: imp.Reprocess}
+	analyticsSvc := &AnalyticsService{st: st, app: app, computeLock: computeLock, budget: b,
+		encounters: encbuild.EncounterSource{MatchesDir: data.MatchesDir(), Geometry: renderGeometry.WindowOccluder}}
 	app.RegisterService(application.NewService(analyticsSvc))
 	app.RegisterService(application.NewService(&ProfileService{st: st, app: app}))
 	app.RegisterService(application.NewService(&MapService{st: st, app: app}))
@@ -503,13 +505,13 @@ func runImport(path string) {
 	// Headless import stores the match and marks it ready; no metric value
 	// is computed (the read gate computes values on the first read).
 	imp := library.New(library.Options{
-		Store:          st,
-		Parse:          extract.Parse,
-		ParserVersion:  extract.ParserVersion,
-		CopyEnabled:    copyOnImportPref(kvs),
-		Concurrency:    b.Size,
-		Budget:         b,
-		WindowOccluder: renderGeometry.WindowOccluder,
+		Store:             st,
+		Parse:             extract.Parse,
+		ParserVersion:     extract.ParserVersion,
+		CopyEnabled:       copyOnImportPref(kvs),
+		Concurrency:       b.Size,
+		Budget:            b,
+		EncounterGeometry: renderGeometry.WindowOccluder,
 	})
 	defer imp.Shutdown()
 

@@ -20,7 +20,9 @@ import (
 
 	"github.com/ChristianWSmith/spectra/internal/analytics"
 	"github.com/ChristianWSmith/spectra/internal/asidecar"
+	"github.com/ChristianWSmith/spectra/internal/budget"
 	"github.com/ChristianWSmith/spectra/internal/data"
+	"github.com/ChristianWSmith/spectra/internal/encbuild"
 	"github.com/ChristianWSmith/spectra/internal/library"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
@@ -198,12 +200,22 @@ type AnalyticsService struct {
 	// runner then keeps its private slot (still serialized, just not
 	// across services). Adopted before the first submit (useComputeLock).
 	computeLock *sync.Mutex
-	// reprocess queues a re-parse of one match (the importer's Reprocess).
-	// The recompute batch routes a match whose EncounterBuild stamp is stale
-	// here: Compute cannot rebuild the encounter rows (they come from the
-	// import's per-frame parse), and a re-parse's import stamps them current.
-	// Nil in package tests: such a match is then skipped, not computed.
-	reprocess func(matchID int64) (int64, error)
+	// budget is the machine-wide work-token pool. A stale encounter build takes
+	// one token (heavy runs only) before the compute slot. Nil in package tests.
+	budget *budget.Budget
+	// encounters is where the EncounterBuild step reads its sidecar and geometry.
+	encounters encbuild.EncounterSource
+}
+
+// eventEncounterBuild is spectra:encounter-build: one steady "analysing
+// visibility" state for a recompute batch that rebuilds stale encounter
+// windows (true at the batch's start, false when its last member finishes).
+const eventEncounterBuild = "spectra:encounter-build"
+
+// EncounterBuildEvent is the payload of spectra:encounter-build.
+type EncounterBuildEvent struct {
+	Active bool `json:"active"`
+	Total  int  `json:"total"`
 }
 
 // Event names emitted by AnalyticsService. Deliberately NOT
@@ -639,6 +651,9 @@ type recomputeRunner struct {
 	// adopts the shared lock main injects through
 	// AnalyticsService.computeLock (useComputeLock, before any submit).
 	slot *sync.Mutex
+	// budget is the machine-wide work-token pool a heavy run takes one token
+	// from (see runJob.heavy). nil = unbudgeted (package tests).
+	budget *budget.Budget
 	// jobs is the FIFO of queued runs not yet started, drained by ONE
 	// runner goroutine (drain) that is alive exactly while draining is
 	// true. A bulk batch therefore holds one goroutine and a slice of
@@ -662,6 +677,15 @@ func (r *recomputeRunner) gate() *sync.Mutex {
 		r.slot = &sync.Mutex{}
 	}
 	return r.slot
+}
+
+// useBudget points the runner at the shared work-token pool (main's budget).
+func (r *recomputeRunner) useBudget(b *budget.Budget) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.budget == nil {
+		r.budget = b
+	}
 }
 
 // useComputeLock points the runner at the shared compute lock (wired by
@@ -725,6 +749,9 @@ func (r *recomputeRunner) stopFollowUp(forced bool) bool {
 type careerBatch struct {
 	remaining int
 	rebuild   func() error
+	// onDone runs once, after the last member finishes (nil = none). A batch
+	// with stale encounter builds uses it to end its one visibility state.
+	onDone func()
 }
 
 // markQueued records matchID as queued; false when it is already queued
@@ -752,6 +779,10 @@ type runJob struct {
 	emit    func(name string, payload any)
 	compute func() error
 	batch   *careerBatch
+	// heavy marks a run that rebuilds the encounter windows (its EncounterBuild
+	// stamp is stale): it takes ONE budget token BEFORE the compute slot, and a
+	// current match takes none (the token-before-slot order is the invariant).
+	heavy bool
 }
 
 // spawn enqueues one already-queued match. The queued state is announced
@@ -762,12 +793,12 @@ type runJob struct {
 // on the compute slot. Light work: the runs take no machine work token
 // (budget) — only the compute slot, shared with the importer's analyze
 // pass (see recomputeRunner.slot).
-func (r *recomputeRunner) spawn(matchID int64, emit func(name string, payload any), compute func() error, batch *careerBatch) {
+func (r *recomputeRunner) spawnJob(matchID int64, emit func(name string, payload any), compute func() error, batch *careerBatch, heavy bool) {
 	emit(eventAnalysisProgress, AnalysisProgressEvent{
 		MatchID: matchID, Stage: models.StageQueued, Done: 0, Total: 0,
 	})
 	r.mu.Lock()
-	r.jobs = append(r.jobs, runJob{matchID: matchID, emit: emit, compute: compute, batch: batch})
+	r.jobs = append(r.jobs, runJob{matchID: matchID, emit: emit, compute: compute, batch: batch, heavy: heavy})
 	start := !r.draining
 	r.draining = true
 	r.mu.Unlock()
@@ -804,6 +835,15 @@ func (r *recomputeRunner) drain() {
 // implies the rebuild ran).
 func (r *recomputeRunner) run(job runJob) {
 	matchID, emit, compute, batch := job.matchID, job.emit, job.compute, job.batch
+	if job.heavy {
+		// The budget token comes BEFORE the compute slot (imports take the token,
+		// then the slot; the reverse order would deadlock). Nil budget = unbudgeted.
+		r.mu.Lock()
+		b := r.budget
+		r.mu.Unlock()
+		b.Acquire()
+		defer b.Release()
+	}
 	slot := r.gate() // one run at a time — see the serialization rationale
 	slot.Lock()
 	defer slot.Unlock()
@@ -819,6 +859,7 @@ func (r *recomputeRunner) run(job runJob) {
 		r.mu.Lock()
 		batch.remaining--
 		last := batch.remaining == 0 && batch.rebuild != nil
+		finished := batch.remaining == 0
 		r.mu.Unlock()
 		if last {
 			// Its own stage, so the dock does not show the last match as
@@ -837,6 +878,9 @@ func (r *recomputeRunner) run(job runJob) {
 				err = fmt.Errorf("rebuild career: %w", rbErr)
 			}
 		}
+		if finished && batch.onDone != nil {
+			batch.onDone()
+		}
 	}
 	r.mu.Lock()
 	delete(r.running, matchID)
@@ -848,16 +892,16 @@ func (r *recomputeRunner) run(job runJob) {
 	emit(eventAnalysisDone, AnalysisDoneEvent{MatchID: matchID, Error: msg})
 }
 
-// submit queues compute on a new goroutine for matchID and returns false
-// when that match is already queued or running (dedupe — no second run).
-// It returns as soon as the run is queued: the goroutine first waits for
-// the slot, then flips queued → running (emitting analysis-progress) and
-// runs compute, then flips running → gone and emits analysis-done.
-func (r *recomputeRunner) submit(matchID int64, emit func(name string, payload any), compute func() error) bool {
+// submit queues one match's run and returns false when that match is already
+// queued or running (dedupe — no second run). heavy marks a run that may
+// rebuild encounter windows (its stamp is stale): it takes a budget token
+// before the compute slot. It returns as soon as the run is queued; the drain
+// goroutine runs it in FIFO order.
+func (r *recomputeRunner) submit(matchID int64, heavy bool, emit func(name string, payload any), compute func() error) bool {
 	if !r.markQueued(matchID) {
 		return false
 	}
-	r.spawn(matchID, emit, compute, nil)
+	r.spawnJob(matchID, emit, compute, nil, heavy)
 	return true
 }
 
@@ -870,7 +914,9 @@ func (r *recomputeRunner) submit(matchID int64, emit func(name string, payload a
 // can never decrement the count while later ids are still being accepted.
 // An empty accepted set rebuilds nothing — the runs it would have joined
 // already own their own rebuild.
-func (r *recomputeRunner) submitBatch(ids []int64, emit func(name string, payload any), compute func(id int64) error, rebuild func() error) (submitted, skipped int) {
+// submitBatch queues ids as ONE batch. heavy names the members whose encounter
+// windows are stale (they take a budget token before the slot); nil = none.
+func (r *recomputeRunner) submitBatch(ids []int64, heavy map[int64]bool, emit func(name string, payload any), compute func(id int64) error, rebuild func() error) (submitted, skipped int) {
 	r.mu.Lock()
 	if r.queued == nil {
 		r.queued = map[int64]bool{}
@@ -879,6 +925,7 @@ func (r *recomputeRunner) submitBatch(ids []int64, emit func(name string, payloa
 		r.running = map[int64]bool{}
 	}
 	accepted := make([]int64, 0, len(ids))
+	nHeavy := 0
 	for _, id := range ids {
 		if r.queued[id] || r.running[id] {
 			skipped++
@@ -886,15 +933,23 @@ func (r *recomputeRunner) submitBatch(ids []int64, emit func(name string, payloa
 		}
 		r.queued[id] = true // also dedupes a repeated id inside ids
 		accepted = append(accepted, id)
+		if heavy[id] {
+			nHeavy++
+		}
 	}
 	r.mu.Unlock()
 	if len(accepted) == 0 {
 		return 0, skipped
 	}
 	batch := &careerBatch{remaining: len(accepted), rebuild: rebuild}
+	if nHeavy > 0 {
+		// ONE steady visibility state for the whole batch (not one per match).
+		batch.onDone = func() { emit(eventEncounterBuild, EncounterBuildEvent{Active: false}) }
+		emit(eventEncounterBuild, EncounterBuildEvent{Active: true, Total: nHeavy})
+	}
 	for _, id := range accepted {
 		id := id
-		r.spawn(id, emit, func() error { return compute(id) }, batch)
+		r.spawnJob(id, emit, func() error { return compute(id) }, batch, heavy[id])
 	}
 	return len(accepted), skipped
 }
@@ -912,11 +967,26 @@ func (s *AnalyticsService) RecomputeAnalysis(matchID int64) error {
 	}
 	cfg := analytics.ConfigFrom(in.Config, in.Buy, 0)
 	st := s.st
+	src := s.encounters
+	stale, err := st.EncounterBuildStale(matchID)
+	if err != nil {
+		return err
+	}
 	s.rc.useComputeLock(s.computeLock) // share the ONE lock with the importer
-	s.rc.submit(matchID, s.emitEvent, func() error {
-		return analytics.Compute(st, matchID, cfg)
+	s.rc.useBudget(s.budget)
+	s.rc.submit(matchID, stale, s.emitEvent, func() error {
+		return analyseMatch(st, matchID, cfg, src)
 	})
 	return nil
+}
+
+// analyseMatch is one match's analysis run under the compute slot: the
+// EncounterBuild step first (when its stamp is stale), then the derivations.
+func analyseMatch(st *store.Store, matchID int64, cfg analytics.Config, src encbuild.EncounterSource) error {
+	if _, err := encbuild.EncounterBuildStep(st, matchID, src); err != nil {
+		return err
+	}
+	return analytics.Compute(st, matchID, cfg)
 }
 
 // RecomputeAllResult is RecomputeAll's answer — honest k/N for the
@@ -1001,22 +1071,16 @@ func (s *AnalyticsService) behindIDs() ([]int64, error) {
 // rules are read here, before the first submit, and the same
 // analytics.Config rides every member — see RecomputeAll's doc).
 func (s *AnalyticsService) submitBehindBatch(behind []int64) (RecomputeAllResult, error) {
-	// A stale EncounterBuild stamp needs the re-parse, whatever else is
-	// stale: Compute would leave it behind forever. Those go to Reprocess.
-	ids, stale, err := s.partitionEncounterStale(behind)
-	if err != nil {
-		return RecomputeAllResult{}, err
-	}
-	reprocessed := 0
-	for _, id := range stale {
-		if s.reprocess == nil {
-			continue
+	// A stale EncounterBuild stamp is no longer a re-parse: the batch member
+	// rebuilds its windows from the analysis sidecar under the compute slot,
+	// after taking its budget token (heavy). Current members take none.
+	heavy := make(map[int64]bool)
+	for _, id := range behind {
+		stale, err := s.st.EncounterBuildStale(id)
+		if err != nil {
+			return RecomputeAllResult{}, err
 		}
-		if _, err := s.reprocess(id); err != nil {
-			log.Printf("recompute: re-parsing match %d (encounter build stamp stale): %v", id, err)
-			continue
-		}
-		reprocessed++
+		heavy[id] = stale
 	}
 	in, err := s.st.GetAnalysisInput()
 	if err != nil {
@@ -1024,20 +1088,16 @@ func (s *AnalyticsService) submitBehindBatch(behind []int64) (RecomputeAllResult
 	}
 	cfg := analytics.ConfigFrom(in.Config, in.Buy, 0)
 	st := s.st
+	src := s.encounters
 	rebuild := func() error {
-		return st.RebuildCareerForMatches(ids)
+		return st.RebuildCareerForMatches(behind)
 	}
 	s.rc.useComputeLock(s.computeLock) // share the ONE lock with the importer
-	submitted, skipped := s.rc.submitBatch(ids, s.emitEvent,
+	s.rc.useBudget(s.budget)
+	submitted, skipped := s.rc.submitBatch(behind, heavy, s.emitEvent,
 		func(id int64) error {
-			err := analytics.ComputeForBatch(st, id, cfg)
+			err := analyseMatchBatch(st, id, cfg, src)
 			if err != nil {
-				// The owner's ruling: a recovery-path analysis failure
-				// flips the match (see markAnalysisFailed). The flip is
-				// decided HERE, on the per-match pass's own error — the
-				// batch's deferred career rebuild error rides this
-				// member's analysis-done in spawn and is a cross-match
-				// rollup failure, never this match's verdict.
 				s.markAnalysisFailed(id, err)
 			}
 			return err
@@ -1046,57 +1106,21 @@ func (s *AnalyticsService) submitBehindBatch(behind []int64) (RecomputeAllResult
 	)
 	return RecomputeAllResult{
 		Submitted:   submitted,
-		Skipped:     skipped + len(stale) - reprocessed,
-		Reprocessed: reprocessed,
+		Skipped:     skipped,
+		Reprocessed: 0,
 		Total:       len(behind),
 	}, nil
 }
 
-// partitionEncounterStale splits the behind set: the matches whose
-// EncounterBuild stamp is stale (returned second, for a re-parse) and the
-// rest (returned first, for Compute).
-func (s *AnalyticsService) partitionEncounterStale(behind []int64) (compute, stale []int64, err error) {
-	for _, id := range behind {
-		isStale, err := s.st.EncounterBuildStale(id)
-		if err != nil {
-			return nil, nil, err
-		}
-		if isStale {
-			stale = append(stale, id)
-			continue
-		}
-		compute = append(compute, id)
+// analyseMatchBatch is analyseMatch for a batch member (ComputeForBatch: the
+// career rollup is the batch's deferred rebuild, not the member's).
+func analyseMatchBatch(st *store.Store, matchID int64, cfg analytics.Config, src encbuild.EncounterSource) error {
+	if _, err := encbuild.EncounterBuildStep(st, matchID, src); err != nil {
+		return err
 	}
-	return compute, stale, nil
+	return analytics.ComputeForBatch(st, matchID, cfg)
 }
 
-// analysisFailureIsInfrastructure reports whether a recovery-path
-// analysis error is an infrastructure interruption rather than a verdict
-// on this match's stored data.
-//
-// THE BOUNDARY, drawn from the error values the call actually returns:
-// analytics.ComputeForBatch runs on context.Background(), and its whole
-// error surface is store I/O (every derivation in internal/analytics is
-// total — it returns no error of its own) plus, defensively, context
-// errors. So the split is by CAUSE. An error that says the environment
-// was unavailable must not kill the match — a later run succeeds, so the
-// match stays ready and behind and the recovery paths retry it:
-//
-//   - context cancellation/deadline (the pass was stopped, not judged);
-//   - a closed database (database/sql's handle error — its sentinel is
-//     package-private, so it is matched on its text; the flip's own
-//     write would fail on a closed handle anyway, the classification
-//     keeps the intent explicit);
-//   - SQLite's resource conditions — busy/locked (another writer) and
-//     readonly/full/cantopen/ioerr/protocol (the file itself), matched
-//     on the primary result code because modernc reports extended codes.
-//
-// Everything else — a scan failing on this match's malformed rows, a
-// constraint violation from its derived data, a missing analysis table —
-// is a fact about THIS match that a retry reproduces exactly (analysis
-// is deterministic), so it warrants failed. Disk conditions in that
-// remainder are accepted: the flip write shares the failure domain, and
-// the owner's rule is first failure.
 func analysisFailureIsInfrastructure(err error) bool {
 	if err == nil {
 		return false

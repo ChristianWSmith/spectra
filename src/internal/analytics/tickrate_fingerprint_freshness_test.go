@@ -37,7 +37,7 @@ func seedTickRateMatch(t *testing.T, st *store.Store, name string, tickRate floa
 	if err != nil {
 		t.Fatalf("EncounterBuildFingerprint: %v", err)
 	}
-	if err := st.SaveEncounterWindows(id, nil, fp); err != nil {
+	if err := saveEncounterWindowsForTest(st, id, nil, fp); err != nil {
 		t.Fatalf("SaveEncounterWindows: %v", err)
 	}
 	if err := st.SetMatchStatus(id, models.StatusReady, ""); err != nil {

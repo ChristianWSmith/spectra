@@ -9,11 +9,16 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 
 	"github.com/klauspost/compress/zstd"
 
 	"github.com/ChristianWSmith/spectra/internal/analytics"
+	"github.com/ChristianWSmith/spectra/internal/asidecar"
+	"github.com/ChristianWSmith/spectra/internal/data"
+	"github.com/ChristianWSmith/spectra/internal/encbuild"
+	"github.com/ChristianWSmith/spectra/internal/encounter"
 	"github.com/ChristianWSmith/spectra/internal/extract"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
@@ -97,6 +102,10 @@ func TestDerivationOutputsPinned(t *testing.T) {
 // the match id, the parsed extraction and the config Compute ran under.
 func loadGoldenStore(t *testing.T) (*store.Store, int64, *models.ExtractedMatch, analytics.Config) {
 	t.Helper()
+	dir := data.RenderGeometryDir()
+	if _, err := os.Stat(filepath.Join(dir, "de_cache.render")); err != nil {
+		t.Skipf("render cache absent (%v): the encounter build needs the geometry", err)
+	}
 	f, err := os.Open(demoPath) //nolint:gosec // path is the fixed repo-root golden demo
 	if err != nil {
 		t.Fatalf("open golden demo: %v", err)
@@ -115,10 +124,6 @@ func loadGoldenStore(t *testing.T) (*store.Store, int64, *models.ExtractedMatch,
 		defer zr.Close()
 		reader = zr
 	}
-	m, err := extract.Parse(context.Background(), reader, extract.ParseOptions{UtilityPrices: models.UtilityPrices(seededPrices), Voice: &countingVoiceSink{}})
-	if err != nil {
-		t.Fatalf("extract.Parse: %v", err)
-	}
 	gst, err := store.Open(filepath.Join(t.TempDir(), "derivations.db"))
 	if err != nil {
 		t.Fatalf("open analytics store: %v", err)
@@ -128,17 +133,25 @@ func loadGoldenStore(t *testing.T) (*store.Store, int64, *models.ExtractedMatch,
 	if err != nil {
 		t.Fatalf("CreateMatchRow: %v", err)
 	}
+	// The import writes the analysis sidecar; the EncounterBuild step builds
+	// the encounter rows from it (the pin covers them too).
+	matchesDir := t.TempDir()
+	aw := asidecar.NewWriter(filepath.Join(matchesDir, strconv.FormatInt(gid, 10)))
+	m, err := extract.Parse(context.Background(), reader, extract.ParseOptions{
+		UtilityPrices: models.UtilityPrices(seededPrices), Voice: &countingVoiceSink{}, Analysis: aw,
+	})
+	if err != nil {
+		t.Fatalf("extract.Parse: %v", err)
+	}
+	if _, err := aw.Close(); err != nil {
+		t.Fatalf("analysis sidecar close: %v", err)
+	}
 	if err := gst.SaveExtracted(gid, m); err != nil {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
-	// The import writes the encounter windows beside the extraction (the
-	// EncounterBuild derivation's rows and stamp), so the pin covers them too.
-	ebFP, err := analytics.EncounterBuildFingerprint()
-	if err != nil {
-		t.Fatalf("EncounterBuildFingerprint: %v", err)
-	}
-	if err := gst.SaveEncounterWindows(gid, m.Windows, ebFP); err != nil {
-		t.Fatalf("SaveEncounterWindows: %v", err)
+	src := encbuild.EncounterSource{MatchesDir: matchesDir, Geometry: encounter.NewGeometryCache(func() string { return dir }).WindowOccluder}
+	if err := encbuild.EncounterBuildRun(gst, gid, src); err != nil {
+		t.Fatalf("EncounterBuildRun: %v", err)
 	}
 	cfg := analytics.ConfigFrom(models.AnalysisConfig{
 		TradeWindowS:     5.0,

@@ -373,15 +373,15 @@ func smokeVoxByteVal(v any) (byte, bool) {
 	}
 }
 
-// smokeVoxKey joins a captured journal to its window-build volume: the
+// SmokeVoxKey joins a captured journal to its window-build volume: the
 // stored round plus the projectile entity id — the SAME key the replay's
 // journal map uses (smokeVoxKey(round, entity) in smokevoxels.js), so the
 // stamped visibility and the drawn cells address one smoke identically.
-type smokeVoxKey struct {
-	round, entity int
+type SmokeVoxKey struct {
+	Round, Entity int
 }
 
-// materializeSmokeVoxels runs the canonical reconstruction
+// MaterializeSmokeVoxels runs the canonical reconstruction
 // (internal/smokevox) over every captured journal: decode → growth → HE
 // carve, once, after the match's detonation rows exist. Each record gains
 // its resolved cell delta stream (the sidecar's `cells` field), and the
@@ -390,8 +390,8 @@ type smokeVoxKey struct {
 // propagation are one truth. A journal that does not decode keeps Cells
 // nil (the replay falls back to reconstructing from Log; visibility falls
 // back to the sphere) — absence is ordinary, never a guess.
-func materializeSmokeVoxels(recs []SmokeVoxRecord, blasts []smokevox.Blast) map[smokeVoxKey]*smokevox.Timeline {
-	out := make(map[smokeVoxKey]*smokevox.Timeline, len(recs))
+func MaterializeSmokeVoxels(recs []SmokeVoxRecord, blasts []smokevox.Blast) map[SmokeVoxKey]*smokevox.Timeline {
+	out := make(map[SmokeVoxKey]*smokevox.Timeline, len(recs))
 	for i := range recs {
 		r := &recs[i]
 		frames, err := smokevox.DecodeLog(r.Log)
@@ -406,18 +406,18 @@ func materializeSmokeVoxels(recs []SmokeVoxRecord, blasts []smokevox.Blast) map[
 		tl.ExpTick = r.ExpTick
 		tl.ApplyBlasts(blasts)
 		r.Cells = tl.Deltas()
-		out[smokeVoxKey{round: r.Round, entity: r.Entity}] = tl
+		out[SmokeVoxKey{Round: r.Round, Entity: r.Entity}] = tl
 	}
 	return out
 }
 
-// heBlasts is the carve's input: the match's HE detonation rows only
+// HEBlasts is the carve's input: the match's HE detonation rows only
 // (owner ruling 2026-12-06: HE `grenadeBlast` rows, C4 excluded v1).
 // A row with no position cannot place a carve sphere — skipped, never a
 // guessed origin.
-func heBlasts(m *models.ExtractedMatch) []smokevox.Blast {
+func HEBlasts(events []models.Event) []smokevox.Blast {
 	var out []smokevox.Blast
-	for _, e := range m.Events {
+	for _, e := range events {
 		if e.Kind != models.EventGrenade || models.UtilityWeaponKind(e.Weapon) != "he" {
 			continue
 		}

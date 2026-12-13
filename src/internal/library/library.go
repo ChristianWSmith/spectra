@@ -43,7 +43,7 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/asidecar"
 	"github.com/ChristianWSmith/spectra/internal/budget"
 	"github.com/ChristianWSmith/spectra/internal/data"
-	"github.com/ChristianWSmith/spectra/internal/encounter"
+	"github.com/ChristianWSmith/spectra/internal/encbuild"
 	"github.com/ChristianWSmith/spectra/internal/extract"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/sidecar"
@@ -273,14 +273,11 @@ type Options struct {
 	Concurrency   func() int
 	ComputeLock   *sync.Mutex
 	Budget        *budget.Budget
-	// WindowOccluder, when set, supplies the world collision for a map. Encounter
-	// windows are built during the parse, from the in-memory frame stream, and
-	// use this geometry for one-way sight-line checks. doors is the demo's
-	// per-door pose timeline (see extract.ParseOptions.WindowOccluder), which
-	// the provider binds to the map's door geometry. Encounters are never
-	// derived from the sidecar. A per-map error skips the match's encounter
-	// windows and adds a warning; it never fails the import.
-	WindowOccluder func(mapName string, doors []encounter.DoorTrack) (encounter.Occluder, func(), error)
+	// EncounterGeometry supplies the sight-line geometry the EncounterBuild
+	// derivation leases during analysis (encbuild.EncounterSource). The import
+	// itself builds no windows: it stores the analysis sidecar, and analysis
+	// builds from it. A missing map geometry fails that match's analysis.
+	EncounterGeometry encbuild.EncounterGeometry
 	// AfterImport, when set, is called with the match id after the job's
 	// analyze pass and the ready status, before the job is marked done. It
 	// must not block: the profile-picture fetch (internal/avatars) only
@@ -324,18 +321,18 @@ var workerCount = budget.MachineTokens()
 // per-job cancellation contexts. Create with New; call Shutdown before
 // closing the store.
 type Importer struct {
-	st             *store.Store
-	parse          func(ctx context.Context, r io.Reader, opts extract.ParseOptions) (*models.ExtractedMatch, error)
-	emit           func(event string, data any)
-	parserVersion  string
-	sidecarDir     string
-	copyDir        string
-	copyEnabled    func() bool                                                                           // nil ⇒ copy (the default)
-	concurrency    func() int                                                                            // nil ⇒ 1 (sequential; see Options.Concurrency)
-	computeLock    *sync.Mutex                                                                           // nil ⇒ a private lock (see im.analyze)
-	budget         *budget.Budget                                                                        // nil ⇒ unbudgeted (see Options.Budget)
-	afterImport    func(matchID int64)                                                                   // nil ⇒ no background step (see Options.AfterImport)
-	windowOccluder func(mapName string, doors []encounter.DoorTrack) (encounter.Occluder, func(), error) // nil ⇒ no encounter windows
+	st                *store.Store
+	parse             func(ctx context.Context, r io.Reader, opts extract.ParseOptions) (*models.ExtractedMatch, error)
+	emit              func(event string, data any)
+	parserVersion     string
+	sidecarDir        string
+	copyDir           string
+	copyEnabled       func() bool                // nil ⇒ copy (the default)
+	concurrency       func() int                 // nil ⇒ 1 (sequential; see Options.Concurrency)
+	computeLock       *sync.Mutex                // nil ⇒ a private lock (see im.analyze)
+	budget            *budget.Budget             // nil ⇒ unbudgeted (see Options.Budget)
+	afterImport       func(matchID int64)        // nil ⇒ no background step (see Options.AfterImport)
+	encounterGeometry encbuild.EncounterGeometry // nil ⇒ an encounter build fails for the match
 
 	mu        sync.Mutex
 	cond      *sync.Cond // workers wait for work AND a free slot
@@ -364,23 +361,23 @@ func New(o Options) *Importer {
 		copyDir = data.DemosDir()
 	}
 	im := &Importer{
-		st:             o.Store,
-		parse:          o.Parse,
-		emit:           o.Emit,
-		parserVersion:  o.ParserVersion,
-		sidecarDir:     sidecarDir,
-		copyDir:        copyDir,
-		copyEnabled:    o.CopyEnabled,
-		concurrency:    o.Concurrency,
-		computeLock:    o.ComputeLock,
-		budget:         o.Budget,
-		afterImport:    o.AfterImport,
-		windowOccluder: o.WindowOccluder,
-		queued:         map[int64]queueItem{},
-		cancels:        map[int64]context.CancelFunc{},
-		cancelled:      map[int64]bool{},
-		pending:        map[int64]matchLifecycle{},
-		sha:            newSHAGate(),
+		st:                o.Store,
+		parse:             o.Parse,
+		emit:              o.Emit,
+		parserVersion:     o.ParserVersion,
+		sidecarDir:        sidecarDir,
+		copyDir:           copyDir,
+		copyEnabled:       o.CopyEnabled,
+		concurrency:       o.Concurrency,
+		computeLock:       o.ComputeLock,
+		budget:            o.Budget,
+		afterImport:       o.AfterImport,
+		encounterGeometry: o.EncounterGeometry,
+		queued:            map[int64]queueItem{},
+		cancels:           map[int64]context.CancelFunc{},
+		cancelled:         map[int64]bool{},
+		pending:           map[int64]matchLifecycle{},
+		sha:               newSHAGate(),
 	}
 	if im.computeLock == nil {
 		im.computeLock = &sync.Mutex{}
@@ -1066,8 +1063,7 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 		return
 	}
 	em, err := im.parse(ctx, reader, extract.ParseOptions{
-		UtilityPrices:  models.UtilityPrices(prices),
-		WindowOccluder: im.windowOccluder,
+		UtilityPrices: models.UtilityPrices(prices),
 		// Frames carry no determinate point mid-parse: a Source 2 demo
 		// only reveals its frame total at the very end (see
 		// extract.ParseOptions.Progress), so bytes read drive the bar.
@@ -1203,15 +1199,6 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 		im.failJob(jobID, matchID, models.StageStore, err.Error(), false)
 		return
 	}
-	// Encounter windows were built during the parse. Derived data: a failure
-	// is logged and never fails the import. Always written (an empty window
-	// set too): the EncounterBuild stamp records the build rule that produced
-	// the rows, and a match with no windows was built under it all the same.
-	if fp, err := analytics.EncounterBuildFingerprint(); err != nil {
-		slog.Error("library: encounter build fingerprint", "match", matchID, "error", err)
-	} else if err := im.st.SaveEncounterWindows(matchID, em.Windows, fp); err != nil {
-		slog.Error("library: encounter windows", "match", matchID, "error", err)
-	}
 	// Weapon facts and equipment prices do NOT belong to the import: extraction
 	// delivers them straight into the weapons and equipment_prices tables
 	// (store.ApplyExtraction, run by extractdb.go after promote), so
@@ -1296,6 +1283,13 @@ func (im *Importer) analyze(ctx context.Context, matchID int64, rep *progressRep
 	// under that rate's fingerprints, which must be on the row before the
 	// pass runs or the match reads behind.
 	if err := analytics.EnsureMatchRatePublished(im.st, matchID); err != nil {
+		return err
+	}
+	// The encounter build runs next, under the import's own budget token (the
+	// import took it before the slot), when the match's EncounterBuild stamp is
+	// stale: a fresh import always is. Its rows and stamp commit together, and
+	// Compute's AimFacts reads them.
+	if _, err := encbuild.EncounterBuildStep(im.st, matchID, im.encounterSource()); err != nil {
 		return err
 	}
 	return analytics.ComputeContextProgress(ctx, im.st, matchID, analytics.ConfigFrom(cfg, buy, 0), func(f float64) {
@@ -1466,4 +1460,10 @@ func netKeyFromInfoFile(path string) []byte {
 		return nil
 	}
 	return key
+}
+
+// encounterSource is where this importer's encounter build reads its inputs:
+// the matches directory (each match's analysis sidecar) and the geometry.
+func (im *Importer) encounterSource() encbuild.EncounterSource {
+	return encbuild.EncounterSource{MatchesDir: im.sidecarDir, Geometry: im.encounterGeometry}
 }

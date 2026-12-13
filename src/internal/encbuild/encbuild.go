@@ -1,0 +1,231 @@
+// Package encbuild is the encounter build rule as an analysis derivation's
+// pure core: it turns one match's stored analysis facts (the analysis sidecar's
+// frames, counted tick samples, door pose timeline and smoke voxel journals,
+// plus the match's event and round facts) into the encounter windows and
+// encounters the analytics layer stores.
+//
+// The rule is the one the import used to run during the parse (windowCollector
+// in extract, removed when the build moved here), and it is byte-equivalent to it: the same frame
+// merge (add + addTicks), the same smoke gate, the same encounter.Build /
+// BuildWindows and the same row conversion. Nothing here reads the database or
+// the render geometry: the caller supplies the occluder and the loaded facts,
+// so the outputs stay separable from their store write (the sidecar project
+// publishes them later).
+//
+// The sampling method (encounter.Sampler) and the timeline rules (Timeline)
+// are the two pluggable parts. Today's method is encounter.HullCorners and the
+// timeline rules are a no-op; the stamp fingerprints both (see analytics).
+package encbuild
+
+import (
+	"sort"
+	"strconv"
+
+	"github.com/ChristianWSmith/spectra/internal/asidecar"
+	"github.com/ChristianWSmith/spectra/internal/encounter"
+	"github.com/ChristianWSmith/spectra/internal/extract"
+	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/smokevox"
+)
+
+// Inputs are the facts one match's build reads. Frames and Ticks are the
+// analysis sidecar's streams in stored order; Shots, Rounds and Smokes come
+// from the match's events and rounds (see ShotsOf, RoundRangesOf and
+// SmokeVolumesOf); Journals and HE feed the smoke voxel reconstruction.
+type Inputs struct {
+	Frames   []asidecar.Frame
+	Ticks    []asidecar.TickFrame
+	Doors    []encounter.DoorTrack
+	Journals []extract.SmokeVoxRecord
+	HE       []smokevox.Blast
+	Shots    []encounter.Shot
+	Rounds   map[int]encounter.Range
+	Smokes   []encounter.SmokeVolume
+}
+
+// Rule is the full rule a build runs under: the sampling method and the
+// timeline rules. The zero value of Timeline and HullCorners{} are today's rule.
+type Rule struct {
+	Method   encounter.Sampler
+	Timeline encounter.Timeline
+}
+
+// DefaultRule is today's rule (the 8-point hull corners, no timeline rules).
+func DefaultRule() Rule {
+	return Rule{Method: encounter.HullCorners{}, Timeline: encounter.Timeline{}}
+}
+
+// Result is one build's output: the stored rows, ready for the store write.
+type Result struct {
+	Windows []models.EncounterWindow
+	Stats   encounter.Stats
+}
+
+// Build runs the rule over the inputs under occ (the map's sight-line
+// occluder, door-aware). A nil or empty frame set builds nothing (no windows,
+// no error), as the import did for a match with no frames.
+func Build(in Inputs, occ encounter.Occluder, rule Rule) (Result, error) {
+	if rule.Method == nil {
+		rule.Method = encounter.HullCorners{}
+	}
+	if err := rule.Timeline.Check(); err != nil {
+		return Result{}, err
+	}
+	frames := MergeFrames(in.Frames, in.Ticks)
+	if len(frames) == 0 {
+		return Result{}, nil
+	}
+	smokes := joinedSmokes(in.Smokes, in.Journals, in.HE)
+	rounds := in.Rounds
+	gated := smokeGate(occ, rounds, smokes)
+	shots := append([]encounter.Shot(nil), in.Shots...)
+	encs, st := encounter.Build(frames, shots, rounds, gated, 0, rule.Method)
+	wins, encs := encounter.BuildWindows(frames, encs)
+	return Result{Windows: windowRows(wins, encs, smokes), Stats: st}, nil
+}
+
+// MergeFrames replays the parse's frame and tick stream into the window
+// builder's frames: every stored frame in order (a repeated tick is dropped, as
+// the collector dropped it), and the counted tick samples of the frame at the
+// same tick, by steam id: in-air, weapon and speed (the speed was derived at
+// write time by extract's rule). A tick sample whose frame is absent, or whose
+// player is not in the frame, changes nothing, exactly as before.
+func MergeFrames(frames []asidecar.Frame, ticks []asidecar.TickFrame) []encounter.Frame {
+	out := make([]encounter.Frame, 0, len(frames))
+	ti := 0
+	haveTick := false
+	var lastTick int32
+	for _, fr := range frames {
+		if !haveTick || fr.Tick != lastTick {
+			f := encounter.Frame{Tick: int(fr.Tick), Players: make(map[uint64]encounter.Pos, len(fr.Players))}
+			for _, p := range fr.Players {
+				f.Players[p.SteamID] = encounter.Pos{
+					X: float64(p.X), Y: float64(p.Y), Z: float64(p.Z),
+					Duck: p.Duck, Side: p.Side, Yaw: float64(p.Yaw), Pitch: float64(p.Pitch),
+				}
+			}
+			out = append(out, f)
+			lastTick, haveTick = fr.Tick, true
+		}
+		for ti < len(ticks) && ticks[ti].Tick < fr.Tick {
+			ti++
+		}
+		if ti < len(ticks) && ticks[ti].Tick == fr.Tick {
+			applyTick(&out[len(out)-1], ticks[ti]) // stored ticks are unique: the writer dropped repeats
+			ti++
+		}
+	}
+	return out
+}
+
+// applyTick merges one counted tick's samples into the frame at its tick.
+func applyTick(f *encounter.Frame, tf asidecar.TickFrame) {
+	for _, s := range tf.Samples {
+		pos, ok := f.Players[s.SteamID]
+		if !ok {
+			continue
+		}
+		pos.Air = s.InAir
+		if s.HasSpeed {
+			v := s.Speed
+			pos.Speed = &v
+		} else {
+			pos.Speed = nil
+		}
+		pos.Weapon = s.Weapon
+		f.Players[s.SteamID] = pos
+	}
+}
+
+// joinedSmokes pairs each smoke volume with its reconstructed voxel timeline
+// by (round, entity); an unjoined volume keeps the sphere fallback.
+func joinedSmokes(smokes []encounter.SmokeVolume, journals []extract.SmokeVoxRecord, he []smokevox.Blast) []encounter.SmokeVolume {
+	out := append([]encounter.SmokeVolume(nil), smokes...)
+	if len(journals) == 0 {
+		return out
+	}
+	recs := append([]extract.SmokeVoxRecord(nil), journals...)
+	tls := extract.MaterializeSmokeVoxels(recs, he)
+	for i := range out {
+		if tl := tls[extract.SmokeVoxKey{Round: out[i].Round, Entity: out[i].Entity}]; tl != nil {
+			out[i].Cells = tl
+		}
+	}
+	return out
+}
+
+// smokeGate wraps the map/door occluder with the smoke model: a segment is
+// blocked when geometry blocks it or a live smoke cloud covers it. The volumes'
+// round is resolved from the tick (rounds are tick-disjoint in production).
+func smokeGate(occ encounter.Occluder, rounds map[int]encounter.Range, smokes []encounter.SmokeVolume) encounter.Occluder {
+	if len(smokes) == 0 {
+		return occ
+	}
+	byRound := make(map[int][]encounter.SmokeVolume, len(smokes))
+	for _, v := range smokes {
+		byRound[v.Round] = append(byRound[v.Round], v)
+	}
+	spans := make([]roundSpan, 0, len(rounds))
+	for r, rng := range rounds {
+		spans = append(spans, roundSpan{round: r, start: rng.Start, end: rng.End})
+	}
+	sort.Slice(spans, func(i, j int) bool { return spans[i].start < spans[j].start })
+	return func(tick int, a, b [3]float64) bool {
+		if occ(tick, a, b) {
+			return true
+		}
+		r, ok := roundOfTick(spans, tick)
+		if !ok {
+			return false // outside every round: no window can live here
+		}
+		return encounter.SmokedAt(r, tick, a, b, byRound[r])
+	}
+}
+
+// roundSpan is one counted round's tick range, for the gate's tick→round lookup.
+type roundSpan struct {
+	round      int
+	start, end int
+}
+
+// roundOfTick resolves tick to its round (ok=false when in no round).
+func roundOfTick(spans []roundSpan, tick int) (int, bool) {
+	for i := sort.Search(len(spans), func(k int) bool { return spans[k].start > tick }) - 1; i >= 0; i-- {
+		if tick <= spans[i].end {
+			return spans[i].round, true
+		}
+	}
+	return 0, false
+}
+
+// windowRows converts built windows and encounters into the stored rows, with
+// the smoke flag stamped per sample at build time.
+func windowRows(wins []encounter.Window, encs []encounter.Encounter, smokes []encounter.SmokeVolume) []models.EncounterWindow {
+	rows := make([]models.EncounterWindow, len(wins))
+	for i, w := range wins {
+		rows[i] = models.EncounterWindow{
+			Round: w.Round, P1: strconv.FormatUint(w.P1, 10), P2: strconv.FormatUint(w.P2, 10),
+			StartTick: w.Start, EndTick: w.End,
+		}
+		for _, sm := range w.Samples {
+			rows[i].Samples = append(rows[i].Samples, models.WindowSample{
+				Tick: sm.Tick, P1Eye: sm.P1Eye, P1World: sm.P1World, P2Eye: sm.P2Eye, P2World: sm.P2World,
+				P1Air: sm.P1Air, P2Air: sm.P2Air, P1Speed: sm.P1Speed, P2Speed: sm.P2Speed,
+				P1Weapon: sm.P1Weapon, P2Weapon: sm.P2Weapon,
+				P1Pitch: sm.P1Pitch, P2Pitch: sm.P2Pitch,
+				P1Yaw: sm.P1Yaw, P2Yaw: sm.P2Yaw,
+				Smoked: encounter.SmokedAt(w.Round, sm.Tick, sm.P1Eye, sm.P2Eye, smokes),
+			})
+		}
+	}
+	for _, e := range encs {
+		if e.Window < 0 || e.Window >= len(rows) {
+			continue
+		}
+		rows[e.Window].Encounters = append(rows[e.Window].Encounters, models.Encounter{
+			Shooter: strconv.FormatUint(e.Shooter, 10), Enemy: strconv.FormatUint(e.Enemy, 10),
+			StartTick: e.Start, EndTick: e.End, SeedTick: e.Seed,
+		})
+	}
+	return rows
+}

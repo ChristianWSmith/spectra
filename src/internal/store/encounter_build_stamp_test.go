@@ -27,14 +27,14 @@ func dropBuildStamp(t *testing.T, s *Store, matchID int64) {
 // The EncounterBuild stamp is written in the same transaction as the rows: a
 // save stamps the build it was given, and the stamp reads current only under
 // that same live fingerprint.
-func TestSaveEncounterWindowsStampsBuildWithRows(t *testing.T) {
+func TestEncounterWindowsWriteStampsBuildWithRows(t *testing.T) {
 	s := mustOpenMemory(t)
 	m := seedReadyMatch(t, s, "enc-stamp-rows")
 	dropBuildStamp(t, s, m) // the fixture's analyze-stage stamps include it
 	if stale, err := s.EncounterBuildStale(m); err != nil || !stale {
 		t.Fatalf("EncounterBuildStale before any save = %v, %v; want stale (never built)", stale, err)
 	}
-	if err := s.SaveEncounterWindows(m, encounterWin(), "eb-v1"); err != nil {
+	if err := saveEncounterWindowsForTest(s, m, encounterWin(), "eb-v1"); err != nil {
 		t.Fatalf("SaveEncounterWindows: %v", err)
 	}
 	got, ok, err := s.DerivationStamp(m, EncounterBuildDerivation)
@@ -57,7 +57,7 @@ func TestSaveEncounterWindowsStampsBuildWithRows(t *testing.T) {
 
 // A failing stamp write rolls the rows back with it: no encounter rows and no
 // stamp for the match, so a stamp exists exactly when the rows committed.
-func TestSaveEncounterWindowsFailedStampLeavesNoRows(t *testing.T) {
+func TestEncounterWindowsWriteFailedStampLeavesNoRows(t *testing.T) {
 	s := mustOpenMemory(t)
 	m := seedReadyMatch(t, s, "enc-stamp-fail")
 	dropBuildStamp(t, s, m)
@@ -65,7 +65,7 @@ func TestSaveEncounterWindowsFailedStampLeavesNoRows(t *testing.T) {
 		BEGIN SELECT RAISE(ABORT, 'stamp refused'); END`); err != nil {
 		t.Fatalf("create trigger: %v", err)
 	}
-	if err := s.SaveEncounterWindows(m, encounterWin(), "eb-v1"); err == nil {
+	if err := saveEncounterWindowsForTest(s, m, encounterWin(), "eb-v1"); err == nil {
 		t.Fatal("SaveEncounterWindows with a refused stamp = nil error, want the failure")
 	}
 	for _, tbl := range []string{"encounter_windows", "encounters", "encounter_window_samples"} {
@@ -95,7 +95,7 @@ func TestEncounterBuildBumpMarksOnlyEncounterReadersBehind(t *testing.T) {
 		t.Fatalf("PublishFingerprints: %v", err)
 	}
 	stampMatchAt(t, s, m, fps)
-	if err := s.SaveEncounterWindows(m, encounterWin(), testEncounterBuild); err != nil {
+	if err := saveEncounterWindowsForTest(s, m, encounterWin(), testEncounterBuild); err != nil {
 		t.Fatalf("SaveEncounterWindows: %v", err)
 	}
 	enc := createRaw(t, s, "encounter_bump_reader",
@@ -135,7 +135,7 @@ func TestEncounterBuildBumpMarksOnlyEncounterReadersBehind(t *testing.T) {
 	}
 
 	// The re-parse: the import writes the rows and the stamp under the new build.
-	if err := s.SaveEncounterWindows(m, encounterWin(), "eb-v2"); err != nil {
+	if err := saveEncounterWindowsForTest(s, m, encounterWin(), "eb-v2"); err != nil {
 		t.Fatalf("re-parse SaveEncounterWindows: %v", err)
 	}
 	if stale, err := s.EncounterBuildStale(m); err != nil || stale {

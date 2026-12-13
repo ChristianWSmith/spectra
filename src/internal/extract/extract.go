@@ -23,7 +23,6 @@ import (
 
 	"github.com/ChristianWSmith/spectra/internal/encounter"
 	"github.com/ChristianWSmith/spectra/internal/models"
-	"github.com/ChristianWSmith/spectra/internal/smokevox"
 )
 
 // ParserVersion is recorded per match (matches.parser_version).
@@ -194,8 +193,7 @@ type ParseOptions struct {
 	State         StateSink
 	Voice         VoiceSink
 	// countedSamples, if non-nil, receives every counted frame's merged samples
-	// (the encounter windows' input; see windowCollector.addTicks). It is a test
-	// seam: the windows characterization replays the stream through it.
+	// (the tick stream the analysis sidecar stores). It is a test seam.
 	countedSamples func(tick int32, round int, tickRate float64, players []models.TickSample)
 	// GrenadePaths, if non-nil, receives the per-frame CHANGED positions
 	// of every live grenade projectile (GrenadePathSink — the per-tick
@@ -219,25 +217,14 @@ type ParseOptions struct {
 	// changes what the replay sinks receive.
 	Analysis AnalysisSink
 	// Doors, if non-nil, receives the parse's complete door pose
-	// timeline ONCE at parse end (DoorSink — doors.go): the same
-	// tracks the WindowOccluder call below serves, so the stored
-	// stream (doors.json) and the in-memory occluder carry identical
-	// poses. Collected while the window collector runs (a parse with
-	// no WindowOccluder collects none and never calls the sink).
-	// Nil means no timeline stream.
+	// timeline ONCE at parse end (DoorSink — doors.go). The same tracks the
+	// analysis sink receives. Nil means no timeline stream.
 	Doors  DoorSink
 	NetKey []byte
 	// OnBuild, if non-nil, is called once when the parse has finished and the
 	// match is about to be assembled (a.build): the demo's frames are all read,
 	// and this is the tail work before the caller can save anything. Nil is safe.
 	OnBuild func()
-	// WindowOccluder, when set, supplies the sight-line geometry for the map
-	// named in the match; the encounter windows are then built during the
-	// parse. doors carries the demo's per-door pose timeline (collected
-	// while the parse runs) so the occluder can place each door leaf at the
-	// pose it had at each tick. The returned release func is called once the
-	// windows are built; it is not called on error. Nil means no windows.
-	WindowOccluder func(mapName string, doors []encounter.DoorTrack) (encounter.Occluder, func(), error)
 }
 
 // Parse reads one raw .dem stream, aggregating a normalized ExtractedMatch.
@@ -269,15 +256,10 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 	// sinkErr carries a failing Position/Voice sink's error out of the
 	// handlers below; cancel aborts the parse so demoinfocs stops.
 	var sinkErr error
-	var wc *windowCollector // encounter windows, collected as frames arrive (nil: none)
 	// doorTL is the door pose timeline (nil: not collected). It runs whenever
-	// a window occluder or the analysis sink needs it, independently of the
-	// windows themselves: the analysis sidecar always carries the doors.
+	// the analysis or the replay door sink needs it.
 	var doorTL *doorTimeline
-	if opts.WindowOccluder != nil {
-		wc = &windowCollector{}
-		doorTL = &wc.doors
-	} else if opts.Analysis != nil {
+	if opts.Analysis != nil || opts.Doors != nil {
 		doorTL = &doorTimeline{}
 	}
 
@@ -452,7 +434,7 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 	// Journals are captured when EITHER consumer is wired: the sidecar
 	// sink stores them, and the window stamping reconstructs them (the
 	// marriage — one capture, both readers).
-	voxNeeds := opts.SmokeVoxels != nil || opts.Analysis != nil || wc != nil
+	voxNeeds := opts.SmokeVoxels != nil || opts.Analysis != nil
 	if voxNeeds {
 		p.RegisterEventHandler(func(e events.SmokeStart) {
 			voxSampler.noteDet(e, p.GameState().IngameTick())
@@ -490,8 +472,8 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 		// whose stored number (build.renumber's dense 1..N) is len(a.rounds).
 		countedFrame := gateOpen && !a.discarding
 		// The encounter windows and the round money need both samples on every counted frame.
-		wantPos := gateOpen && (opts.Positions != nil || opts.Analysis != nil || countedFrame || wc != nil)
-		wantState := gateOpen && (opts.State != nil || countedFrame || wc != nil)
+		wantPos := gateOpen && (opts.Positions != nil || opts.Analysis != nil || countedFrame)
+		wantState := gateOpen && (opts.State != nil || countedFrame)
 		// Per-tick grenade flight tracks (GrenadePathSink): gated exactly
 		// like the row store — a throw row exists only when the gate is
 		// open and the round is not being discarded (agg.addEvent), so a
@@ -520,7 +502,7 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 		// feeds back into them), so taking them before the first AddFrame
 		// yields the same samples the per-sink reads used to take.
 		var ingame int32
-		if (wantPos || wantState || wc != nil || wantGren || wantFire || wantSmoke) && sinkErr == nil {
+		if (wantPos || wantState || wantGren || wantFire || wantSmoke) && sinkErr == nil {
 			gs := p.GameState()
 			// Takeover routing (takeover.go appendTargets): during a
 			// reconnect takeover the human's own pawn is the stale
@@ -614,15 +596,6 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 			}
 			fireOuts = fireOuts[:0]
 		}
-		if wc != nil && gateOpen {
-			frameBuf = frameBuf[:0]
-			for i, row := range posBuf {
-				if posOKBuf[i] {
-					frameBuf = append(frameBuf, row)
-				}
-			}
-			wc.add(ingame, frameBuf)
-		}
 		if gateOpen && (opts.Positions != nil || opts.Analysis != nil) && sinkErr == nil {
 			frameBuf = frameBuf[:0]
 			for i, row := range posBuf {
@@ -665,9 +638,6 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 			tickBuf = tickBuf[:0]
 			for i, st := range stateBuf {
 				tickBuf = append(tickBuf, tickSample(st, posBuf[i], posOKBuf[i]))
-			}
-			if wc != nil {
-				wc.addTicks(ingame, len(a.rounds), p.TickRate(), tickBuf)
 			}
 			if opts.Analysis != nil && sinkErr == nil {
 				if err := opts.Analysis.AddTicks(ingame, len(a.rounds), p.TickRate(), tickBuf); err != nil {
@@ -732,7 +702,7 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 	// marriage ruling, 2026-12-06). Windows are on ⇒ journals are
 	// captured even when no sidecar sink is wired (visibility needs them).
 	var voxRecs []SmokeVoxRecord
-	if opts.SmokeVoxels != nil || opts.Analysis != nil || wc != nil {
+	if opts.SmokeVoxels != nil || opts.Analysis != nil {
 		voxRecs = voxSampler.finish()
 	}
 
@@ -812,9 +782,8 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 	// the match (and its HE detonation rows) exists. The materialized
 	// cell deltas ride the records to the sidecar; the timelines join the
 	// window stamping below — one truth for both consumers.
-	var voxTLs map[smokeVoxKey]*smokevox.Timeline
 	if len(voxRecs) > 0 {
-		voxTLs = materializeSmokeVoxels(voxRecs, heBlasts(m))
+		MaterializeSmokeVoxels(voxRecs, HEBlasts(m.Events))
 		if opts.SmokeVoxels != nil {
 			if err := opts.SmokeVoxels.AddSmokeVoxels(voxRecs); err != nil {
 				return nil, fmt.Errorf("extract: smoke voxel sink: %w", err)
@@ -839,42 +808,14 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 			return nil, fmt.Errorf("extract: analysis door sink: %w", err)
 		}
 	}
-	if wc != nil {
-		wc.voxels = voxTLs
-		// The replay door sink stays on the windows path: it is written only
-		// when the occluder is wired, exactly as before.
-		if opts.Doors != nil && len(doorTracks) > 0 {
-			if err := opts.Doors.AddDoors(doorTracks); err != nil {
-				return nil, fmt.Errorf("extract: door sink: %w", err)
-			}
-		}
-		if len(wc.frames) > 0 {
-			// The map name is final only now. A missing geometry cache is a
-			// warning: the match still imports, without windows.
-			if err := buildWindowsLeased(opts.WindowOccluder, m.Match.Map, doorTracks, func(occ encounter.Occluder) {
-				wc.occ = occ
-				wc.build(m)
-			}); err != nil {
-				m.Warnings = append(m.Warnings, "sight-line checks skipped: "+err.Error())
-			}
+	// The replay door sink: written whenever the timeline was collected
+	// (the same tracks the analysis sink carries).
+	if opts.Doors != nil && len(doorTracks) > 0 {
+		if err := opts.Doors.AddDoors(doorTracks); err != nil {
+			return nil, fmt.Errorf("extract: door sink: %w", err)
 		}
 	}
 	return m, nil
-}
-
-// buildWindowsLeased leases the map's geometry and runs build with it. The
-// lease is released on every exit from build, a panic included, so a failed
-// build can never pin the map in the cache. A lease error means build did
-// not run.
-func buildWindowsLeased(hook func(string, []encounter.DoorTrack) (encounter.Occluder, func(), error),
-	mapName string, doors []encounter.DoorTrack, build func(encounter.Occluder)) error {
-	occ, release, err := hook(mapName, doors)
-	if err != nil {
-		return err
-	}
-	defer release()
-	build(occ)
-	return nil
 }
 
 // frameTotal reports the demo's recorded frame count, or 0 when unknown

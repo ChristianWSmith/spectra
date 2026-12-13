@@ -285,6 +285,30 @@ test('a bulk recompute does not flash the pill per match', async () => {
   assert.equal(last.visible, false, 'no analysis activity is shown at any point');
 });
 
+test('a stale encounter build batch is ONE steady visibility state, not one per match', async () => {
+  fire('spectra:encounter-build', { active: true, total: 3 });
+  assert.equal(last.visible, true, 'the batch shows the pill');
+  assert.equal(last.progress, 0, 'visibility carries no progress point (indeterminate)');
+  for (let id = 1; id <= 3; id++) {
+    fire('spectra:analysis-progress', { matchId: id, stage: 'analyze', done: 0, total: 0 });
+    fire('spectra:analysis-done', { matchId: id, error: '' });
+  }
+  assert.equal(last.visible, true, 'still up while the batch runs, across its matches');
+  fire('spectra:encounter-build', { active: false, total: 0 });
+  await sleep(SETTLE + 50);
+  assert.equal(last.visible, false, 'the batch end lets the pill settle away');
+});
+
+test('a new encounter build batch re-shows a dismissed pill (a NEW source, Q3)', () => {
+  fire('spectra:encounter-build', { active: true, total: 1 });
+  work.dismissWork();
+  assert.equal(last.visible, false, 'the ✕ hides the pill');
+  fire('spectra:encounter-build', { active: false, total: 0 });
+  fire('spectra:encounter-build', { active: true, total: 1 });
+  assert.equal(last.visible, true, 'the idle→busy edge clears dismissal');
+  fire('spectra:encounter-build', { active: false, total: 0 });
+});
+
 test('analysis never re-shows a dismissed pill (only a heavy source does)', async () => {
   fire('spectra:job-progress', { jobId: 1, stage: 'parse', progress: 0.3 });
   assert.equal(last.visible, true);

@@ -155,7 +155,7 @@ func (c *GeometryCache) evictIdle(e *geometryEntry, gen uint64) {
 	}
 }
 
-// WindowOccluder is the extract.ParseOptions.WindowOccluder hook: it leases
+// WindowOccluder is the encbuild.EncounterGeometry hook: it leases
 // the map's geometry and binds the demo's door timeline. release must be
 // called once the windows built from the occluder are done.
 func (c *GeometryCache) WindowOccluder(mapName string, tracks []DoorTrack) (Occluder, func(), error) {

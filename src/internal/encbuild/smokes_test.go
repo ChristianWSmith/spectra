@@ -1,4 +1,4 @@
-package extract
+package encbuild
 
 import (
 	"testing"
@@ -33,7 +33,7 @@ func TestSmokeVolumesPairFIFO(t *testing.T) {
 			smokeGen("smokegrenade_expired", 300, 1, `{"entityid":5}`),
 		},
 	}
-	vols := smokeVolumes(m)
+	vols := SmokeVolumesOf(m.Events, m.GenericEvents)
 	if len(vols) != 2 {
 		t.Fatalf("volumes = %d, want 2 (FIFO per entityid)", len(vols))
 	}
@@ -99,7 +99,7 @@ func TestSmokeVolumesPairingGuards(t *testing.T) {
 			0},
 	}
 	for _, c := range cases {
-		if got := len(smokeVolumes(&models.ExtractedMatch{Events: c.evs, GenericEvents: c.gen})); got != c.want {
+		if got := len(SmokeVolumesOf(c.evs, c.gen)); got != c.want {
 			t.Errorf("%s: volumes = %d, want %d", c.name, got, c.want)
 		}
 	}
@@ -121,15 +121,15 @@ func TestBlindAndFlashEventsNeverSetSmokeFlag(t *testing.T) {
 		smokeGen("player_blind", 199, 1, `{"userid":5,"blind_duration":3.1}`),
 	}
 	// Blind/flash rows ALONE: no volume at all.
-	if vols := smokeVolumes(&models.ExtractedMatch{GenericEvents: noise}); len(vols) != 0 {
+	if vols := SmokeVolumesOf(nil, noise); len(vols) != 0 {
 		t.Fatalf("blind/flash-only volumes = %d, want 0 (blind plays no part)", len(vols))
 	}
 	// Interleaved with a real pair: the volumes are byte-identical to the
 	// pair alone — the noise cannot add, remove or move a volume.
-	alone := smokeVolumes(&models.ExtractedMatch{GenericEvents: pair})
-	mixed := smokeVolumes(&models.ExtractedMatch{GenericEvents: []models.GenericEvent{
+	alone := SmokeVolumesOf(nil, pair)
+	mixed := SmokeVolumesOf(nil, []models.GenericEvent{
 		noise[0], pair[0], noise[1], pair[1], noise[2],
-	}})
+	})
 	if len(alone) != 1 || len(mixed) != 1 || alone[0] != mixed[0] {
 		t.Errorf("with blind rows = %+v, want the same single volume as without: %+v", mixed, alone)
 	}

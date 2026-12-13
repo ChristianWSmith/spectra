@@ -1,7 +1,8 @@
-package extract
+package encbuild
 
 import (
 	"encoding/json"
+	"strconv"
 
 	"github.com/ChristianWSmith/spectra/internal/encounter"
 	"github.com/ChristianWSmith/spectra/internal/models"
@@ -9,30 +10,20 @@ import (
 
 // Smoke lifetimes for the encounter windows (owner ruling 2026-12-05: smoke
 // aware, NOT blind-aware). A cloud's live span is the demo's own pairing of
-// smokegrenade_detonate → smokegrenade_expired by entityid + round — the SAME
-// pairing rule the replay frontend applies (frontend/src/lib/replay/world.js
-// loadAreaEnds), so the stored flag and the replay's drawn cloud share one
-// truth. Blind/flash events (player_blind, flashbang_explode, …) never reach
-// this file: only the two smokegrenade_* names are read.
-
-// smokeGenericStart / smokeGenericEnd are the two raw game-event names whose
-// rows pair into one smoke lifetime (CS2.md "Smoke ⇄ fire interactions": the
-// entityid + round pair is verified on the golden demo).
+// smokegrenade_detonate → smokegrenade_expired by entityid + round, the same
+// pairing the replay frontend applies (world.js loadAreaEnds).
 const (
 	smokeGenericStart = "smokegrenade_detonate"
 	smokeGenericEnd   = "smokegrenade_expired"
 )
 
-// smokeStart is one detonation waiting for its expiry.
 type smokeStart struct {
 	tick int
 	pos  [3]float64
 	have bool // a position was recorded; a volume is never built without one
 }
 
-// smokeEntityPayload is the pair of raw payload fields read here: entityid is
-// the game event's own pairing key, x/y/z the detonation position the event
-// carries. Pointers = presence: a missing field is unknown, never a zero.
+// smokeEntityPayload is the raw payload fields read here. Pointers = presence.
 type smokeEntityPayload struct {
 	EntityID *float64 `json:"entityid"`
 	X        *float64 `json:"x"`
@@ -40,29 +31,21 @@ type smokeEntityPayload struct {
 	Z        *float64 `json:"z"`
 }
 
-// smokeVolumes pairs a match's raw smoke rows into live volumes. The rules,
-// mirroring world.js loadAreaEnds exactly:
+// SmokeVolumesOf pairs a match's raw smoke rows into live volumes (the rules
+// the import applied, mirroring world.js loadAreaEnds):
 //
-//   - a row whose entityid is absent / non-numeric / <= 0 can never honestly
-//     pair — skipped, never a guessed id;
-//   - pairing is FIFO per (round, entityid): starts and ends come back in row
-//     order (chronological), one live entity id cannot repeat inside a round;
-//   - an end that PRECEDES (or equals) its earliest waiting start is
-//     discarded, never force-matched, and leaves the start still waiting;
+//   - an entityid that is absent, non-numeric or <= 0 never pairs;
+//   - pairing is FIFO per (round, entityid), in row order;
+//   - an end that precedes or equals its earliest waiting start is discarded;
 //   - an end with no waiting start is ignored;
-//   - a detonation with no recorded position yields no volume (unknown is
-//     absent, never a guessed 0,0,0).
+//   - a detonation with no recorded position yields no volume.
 //
-// Position: the typed `grenade` row for the SAME game event at the same
-// (round, tick) — demoinfocs dispatches the typed handler and then
-// GenericGameEvent inside one handleGameEvent call, so the ticks are equal by
-// construction (world.js AREA_END_JOBS comment, verified 123/123 on the dev
-// library). The raw payload's own x/y/z is the fallback when no typed row
-// exists (e.g. a deduped blast).
-func smokeVolumes(m *models.ExtractedMatch) []encounter.SmokeVolume {
+// The position is the typed grenade row of the same (round, tick) when one
+// exists, else the raw payload's x/y/z. events and generic are in row order.
+func SmokeVolumesOf(events []models.Event, generic []models.GenericEvent) []encounter.SmokeVolume {
 	type roundTick struct{ round, tick int }
 	typedPos := make(map[roundTick][3]float64)
-	for _, e := range m.Events {
+	for _, e := range events {
 		if e.Kind == models.EventGrenade && models.UtilityWeaponKind(e.Weapon) == "smoke" &&
 			e.PosX != nil && e.PosY != nil && e.PosZ != nil {
 			key := roundTick{e.Round, e.Tick}
@@ -74,7 +57,7 @@ func smokeVolumes(m *models.ExtractedMatch) []encounter.SmokeVolume {
 	type entKey struct{ round, entity int }
 	waiting := make(map[entKey][]smokeStart)
 	var out []encounter.SmokeVolume
-	for _, g := range m.GenericEvents {
+	for _, g := range generic {
 		if g.Round <= 0 {
 			continue
 		}
@@ -101,7 +84,7 @@ func smokeVolumes(m *models.ExtractedMatch) []encounter.SmokeVolume {
 				continue
 			}
 			if g.Tick <= q[0].tick {
-				continue // end precedes its start → not this area's end
+				continue // end precedes its start: not this area's end
 			}
 			if q[0].have {
 				out = append(out, encounter.SmokeVolume{
@@ -114,4 +97,10 @@ func smokeVolumes(m *models.ExtractedMatch) []encounter.SmokeVolume {
 		}
 	}
 	return out
+}
+
+// parseSteamID parses a decimal steam id; ok is false for anything else.
+func parseSteamID(s string) (uint64, bool) {
+	id, err := strconv.ParseUint(s, 10, 64)
+	return id, err == nil
 }
