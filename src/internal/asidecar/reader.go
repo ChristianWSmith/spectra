@@ -72,8 +72,17 @@ func Open(matchDir string) (*Reader, error) {
 // Frames returns the stored frames whose tick lies in [from, to] (inclusive),
 // in stored order.
 func (r *Reader) Frames(from, to int32) ([]Frame, error) {
+	return r.FramesProgress(from, to, nil)
+}
+
+// FramesProgress is Frames with progress: cb (when non-nil) is called after
+// each frame block is walked, with the blocks done and the blocks in the file.
+func (r *Reader) FramesProgress(from, to int32, cb func(done, total int)) ([]Frame, error) {
 	var out []Frame
-	for _, b := range r.ix.Frames {
+	for i, b := range r.ix.Frames {
+		if cb != nil {
+			cb(i, len(r.ix.Frames))
+		}
 		if b.Last < from || b.First > to {
 			continue
 		}
@@ -90,6 +99,9 @@ func (r *Reader) Frames(from, to int32) ([]Frame, error) {
 				out = append(out, f)
 			}
 		}
+	}
+	if cb != nil {
+		cb(len(r.ix.Frames), len(r.ix.Frames))
 	}
 	return out, nil
 }

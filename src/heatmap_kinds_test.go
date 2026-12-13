@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ChristianWSmith/spectra/internal/asidecar"
 	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/extract"
 	"github.com/ChristianWSmith/spectra/internal/models"
-	"github.com/ChristianWSmith/spectra/internal/sidecar"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
@@ -784,10 +784,7 @@ func TestHeatmapPresenceBandFilter(t *testing.T) {
 	// 100 frames @ tick = frame index: player 100 stands at (0,0,z=0),
 	// player 200 at (100,0,z=200) — 200 sits above the [0,100) band.
 	dir := filepath.Join(data.MatchesDir(), strconv.FormatInt(id, 10))
-	w, err := sidecar.NewWriter(dir, 64)
-	if err != nil {
-		t.Fatalf("NewWriter: %v", err)
-	}
+	w := asidecar.NewWriter(dir)
 	for i := 0; i < 100; i++ {
 		players := []extract.PositionPlayer{
 			{SteamID: 100, X: 0, Y: 0, Z: 0},
@@ -797,7 +794,7 @@ func TestHeatmapPresenceBandFilter(t *testing.T) {
 			t.Fatalf("AddFrame: %v", err)
 		}
 	}
-	if _, err := w.Close(64); err != nil {
+	if _, err := w.Close(); err != nil {
 		t.Fatalf("Close sidecar: %v", err)
 	}
 
@@ -972,10 +969,7 @@ func TestHeatmapPresenceSkipsFreezeTime(t *testing.T) {
 	writeFrames := func(t *testing.T, id int64, freezeEnd int) {
 		t.Helper()
 		dir := filepath.Join(data.MatchesDir(), strconv.FormatInt(id, 10))
-		w, err := sidecar.NewWriter(dir, 64)
-		if err != nil {
-			t.Fatalf("NewWriter: %v", err)
-		}
+		w := asidecar.NewWriter(dir)
 		for i := 0; i < 100; i++ {
 			// 100 frames @ tick = frame index (the band test's seeding):
 			// ticks < freezeEnd are the buy phase (standing at the
@@ -992,7 +986,7 @@ func TestHeatmapPresenceSkipsFreezeTime(t *testing.T) {
 				t.Fatalf("AddFrame %d: %v", i, err)
 			}
 		}
-		if _, err := w.Close(64); err != nil {
+		if _, err := w.Close(); err != nil {
 			t.Fatalf("Close sidecar: %v", err)
 		}
 	}
