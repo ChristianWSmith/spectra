@@ -110,6 +110,11 @@ func seedAimMatch(t *testing.T, s *Store, wins []aimWindow, evs []aimEvent) {
 // does (AimFacts, then AimRules under the default settings): the aim metrics read their rows.
 func writeAimDerivations(t *testing.T, s *Store, id int64) {
 	t.Helper()
+	// Read the weapon facts before the transaction: the store's one write connection is busy inside it.
+	facts, err := s.WeaponFacts()
+	if err != nil {
+		t.Fatalf("weapon facts: %v", err)
+	}
 	tx, err := s.db.Begin()
 	if err != nil {
 		t.Fatalf("begin: %v", err)
@@ -117,6 +122,7 @@ func writeAimDerivations(t *testing.T, s *Store, id int64) {
 	defer func() { _ = tx.Rollback() }()
 	if err := ReplaceAimFactsTx(tx, id, AimFactConsts{
 		CounterStrafeFraction: thresholds.CounterStrafeFraction, DefaultRate: thresholds.UtilDefaultTickRate,
+		WeaponSpeeds: WeaponSpeedsOf(facts),
 	}); err != nil {
 		t.Fatalf("aim facts: %v", err)
 	}

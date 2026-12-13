@@ -52,6 +52,10 @@ const (
 	// InUtilPrices is the utility grenades' extracted list prices (Config.Buy.UtilityPrices:
 	// equipment_prices, canonical names). Absent prices are part of the value.
 	InUtilPrices = "utility_prices"
+	// InWeaponSpeeds is the weapons' max run speeds (Config.WeaponSpeeds: the weapons
+	// table's max_run_speed, canonical keys). A change re-fingerprints AimFacts (the
+	// counter-strafe flag it stores) and AimRules through its upstream.
+	InWeaponSpeeds = "weapon_speeds"
 	// InZoneSet is the effective zone set's fingerprint (store.ZoneSetZonesHash):
 	// the zone links resolve against it.
 	InZoneSet = "zone_set"
@@ -149,6 +153,7 @@ var Derivations = []Derivation{
 	// credit; its constants are the counter-strafe fraction and the default tick rate.
 	{Name: "AimFacts", Version: 1,
 		Tables:     []string{"aim_shots", "aim_hits", "aim_encounters", "aim_encounter_shots", "aim_kills"},
+		Inputs:     []string{InWeaponSpeeds},
 		Thresholds: []string{"COUNTER_STRAFE_FRACTION", "UTIL_DEFAULT_TICK_RATE"},
 		Upstream:   []string{"KillCredit", store.EncounterBuildDerivation}, Entry: []string{"AimFacts"}},
 	// AimRules interprets the facts under the five aim settings (the analysis_settings rows,
@@ -215,6 +220,8 @@ func inputValue(name string, cfg Config, zoneHash string) (string, error) {
 		return strconv.FormatFloat(cfg.tr(), 'g', -1, 64), nil
 	case InUtilPrices:
 		return canonicalPrices(cfg.UtilityPrices), nil
+	case InWeaponSpeeds:
+		return canonicalWeaponSpeeds(cfg.WeaponSpeeds), nil
 	case InZoneSet:
 		return zoneHash, nil
 	case InBlindFloor:
@@ -231,6 +238,21 @@ func inputValue(name string, cfg Config, zoneHash string) (string, error) {
 		return strconv.FormatFloat(cfg.BurstMinShots, 'g', -1, 64), nil
 	}
 	return "", fmt.Errorf("derivation input %q has no encoding", name)
+}
+
+// canonicalWeaponSpeeds encodes the weapons' max run speeds as "key=speed" pairs in key
+// order (the fingerprint form: a changed, added or removed weapon changes the text).
+func canonicalWeaponSpeeds(speeds map[string]float64) string {
+	keys := make([]string, 0, len(speeds))
+	for k := range speeds {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	var b strings.Builder
+	for _, k := range keys {
+		fmt.Fprintf(&b, "%s=%s;", k, strconv.FormatFloat(speeds[k], 'g', -1, 64))
+	}
+	return b.String()
 }
 
 // canonicalPrices encodes a price table as "name=price" pairs in name order (the

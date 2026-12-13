@@ -361,7 +361,7 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	stepDone()
 	// The aim facts (knob-free) and the aim rule outcomes (the five aim settings) are two
 	// derivations, each its own stamp: AimRules reads the AimFacts rows written just above.
-	if err := stamp("AimFacts", func(tx *sql.Tx) error { return AimFacts(tx, matchID) }); err != nil {
+	if err := stamp("AimFacts", func(tx *sql.Tx) error { return AimFacts(tx, matchID, cfg) }); err != nil {
 		return err
 	}
 	stepDone()

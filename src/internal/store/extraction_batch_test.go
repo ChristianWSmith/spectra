@@ -159,11 +159,10 @@ func TestWeaponOnlyExtractionMarksOnlyWeaponMetrics(t *testing.T) {
 }
 
 // TestCounterStrafeMetricTouchesAimShots: the counter-strafing metrics read the aim_shots table
-// (AimFacts) and no longer the weapons table, so their touched set is aim_shots and matches. The
-// weapons table is read by AimFacts when it writes aim_shots.counter_strafed, not by the metric;
-// a weapon-stat change therefore marks these metrics behind only through the AimFacts stamp, which
-// the weapon path does not reset (a known gap: the stored flags keep the old threshold until
-// AimFacts is recomputed). Pinned as the touched set the seed reads.
+// (AimFacts) and no longer the weapons table, so their touched set is aim_shots and matches. A
+// weapon-stat change reaches them through the AimFacts fingerprint (InWeaponSpeeds): the publish
+// bumps the aim_shots readers and the AimFacts stamp goes stale, so the recompute rewrites the
+// flag. Pinned as the touched set the seed reads.
 func TestCounterStrafeMetricTouchesAimShots(t *testing.T) {
 	st := openMem(t)
 	var touched string

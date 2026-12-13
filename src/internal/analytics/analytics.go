@@ -88,6 +88,9 @@ type Config struct {
 	// UtilityPrices are the utility grenades' extracted list prices (Buy.UtilityPrices,
 	// canonical names): the DeathUtility derivation's valuation input. Absent = not priced.
 	UtilityPrices map[string]int
+	// WeaponSpeeds are the weapons' max run speeds (Buy.WeaponSpeeds, weapon_key ->
+	// units/s): the AimFacts counter-strafe judgment reads them. Absent = no threshold.
+	WeaponSpeeds map[string]float64
 }
 
 // thresholds returns the team equipment thresholds one side's freeze-end
@@ -141,6 +144,7 @@ func ConfigFrom(c models.AnalysisConfig, buy models.BuyRules, tickRate float64) 
 		BurstGapMS:        c.BurstGapMS,
 		BurstMinShots:     c.BurstMinShots,
 		UtilityPrices:     buy.UtilityPrices,
+		WeaponSpeeds:      buy.WeaponSpeeds,
 	}
 }
 

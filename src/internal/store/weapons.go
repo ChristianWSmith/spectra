@@ -18,6 +18,16 @@ type WeaponFact struct {
 	MoveInaccuracy float64
 }
 
+// WeaponSpeedsOf maps facts to the weapon_key -> max run speed the analysis rules carry
+// (analytics.Config.WeaponSpeeds, the AimFacts counter-strafe threshold).
+func WeaponSpeedsOf(facts []WeaponFact) map[string]float64 {
+	out := make(map[string]float64, len(facts))
+	for _, f := range facts {
+		out[f.Key] = f.MaxRunSpeed
+	}
+	return out
+}
+
 // WeaponFacts returns every weapons row, sorted by key.
 func (s *Store) WeaponFacts() ([]WeaponFact, error) {
 	rows, err := s.db.Query(`SELECT weapon_key, max_run_speed, move_inaccuracy FROM weapons ORDER BY weapon_key`)
@@ -38,8 +48,10 @@ func (s *Store) WeaponFacts() ([]WeaponFact, error) {
 
 // ReplaceWeaponFacts replaces every weapons row with facts, in one transaction, and marks the
 // weapons-touching metrics behind when the set CHANGED (bumpRuleAffectedMetrics over
-// weaponRuleTables — the same marking ApplyExtraction's weapon path makes, WITHOUT a
-// fingerprint publish: nothing in the analysis pass reads weapons). An identical set writes
+// weaponRuleTables). It does NOT publish fingerprints: AimFacts reads the max run speeds, so a
+// changed set moves its fingerprint, and the caller publishes it (the startup publish in main
+// runs after the legacy weapons import; ApplyExtraction publishes inside its own transaction).
+// An identical set writes
 // nothing at all: no rewrite, no marking. It is the weapons write the startup import of a
 // legacy weapons.json goes through (packsink.go), with the rows read from the file; an empty
 // slice leaves the table empty. The extraction's own weapon write runs inside

@@ -74,6 +74,7 @@ var configInputs = map[string]string{
 	"BurstGapMS":        InBurstGap,
 	"BurstMinShots":     InBurstMinShots,
 	"UtilityPrices":     InUtilPrices,
+	"WeaponSpeeds":      InWeaponSpeeds,
 }
 
 // TestConfigFieldsAreMapped fails when Config grows a field the registry does
@@ -415,6 +416,8 @@ func TestFingerprintSensitivity(t *testing.T) {
 		{"buy thresholds (declared by Classify only)",
 			func(c *Config) { c.Buy.Thresholds.FullT = 19000 }, "", []string{"Classify"}},
 		{"zone set (declared by ZoneLinks only)", func(c *Config) {}, "zh2", []string{"ZoneLinks"}},
+		{"weapon max run speed (declared by AimFacts; AimRules through its upstream)",
+			func(c *Config) { c.WeaponSpeeds = map[string]float64{"weapon_ak47": 215} }, "", []string{"AimFacts", "AimRules"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -513,5 +516,34 @@ func TestFingerprintThresholdValueReachesItsReaders(t *testing.T) {
 	slices.Sort(got)
 	if want := []string{"FlashBlinds", "FlashPairs", "Utility", "ZoneLinks"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("UTIL_FLASH_WINDOW_S moved %v, want %v", got, want)
+	}
+}
+
+// TestFingerprintWeaponSpeedMovesOnlyAimDerivations: a weapon max-run-speed change (the
+// weapons table's counter-strafe threshold input) moves the AimFacts fingerprint and the AimRules
+// fingerprint through its upstream, and nothing else; a weapon that is added, removed, or
+// re-speeded all move it.
+func TestFingerprintWeaponSpeedMovesOnlyAimDerivations(t *testing.T) {
+	base := fingerprintTestConfig()
+	base.WeaponSpeeds = map[string]float64{"weapon_ak47": 215, "weapon_awp": 200}
+	cases := map[string]map[string]float64{
+		"re-speed":  {"weapon_ak47": 220, "weapon_awp": 200},
+		"added":     {"weapon_ak47": 215, "weapon_awp": 200, "weapon_glock": 220},
+		"removed":   {"weapon_ak47": 215},
+		"no change": {"weapon_ak47": 215, "weapon_awp": 200},
+	}
+	for name, speeds := range cases {
+		t.Run(name, func(t *testing.T) {
+			mut := base
+			mut.WeaponSpeeds = speeds
+			got := changedDerivations(t, base, mut, "zh", "zh")
+			want := []string{"AimFacts", "AimRules"}
+			if name == "no change" {
+				want = nil
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("changed = %v, want %v", got, want)
+			}
+		})
 	}
 }

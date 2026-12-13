@@ -90,6 +90,10 @@ type BuyRules struct {
 	Thresholds    BuyThresholds
 	Ready         bool
 	UtilityPrices map[string]int `json:"-"`
+	// WeaponSpeeds are the weapons' max run speeds (weapon_key -> units/s, the weapons
+	// table's max_run_speed): the AimFacts counter-strafe threshold reads them. Excluded
+	// from the Buy fingerprint (json:"-"); AimFacts declares its own input (InWeaponSpeeds).
+	WeaponSpeeds map[string]float64 `json:"-"`
 }
 
 // loadoutSides is the deterministic iteration order of a side pair.

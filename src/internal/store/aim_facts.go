@@ -3,6 +3,8 @@ package store
 import (
 	"database/sql"
 	"fmt"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
@@ -36,6 +38,10 @@ import (
 type AimFactConsts struct {
 	CounterStrafeFraction float64
 	DefaultRate           float64
+	// WeaponSpeeds are the weapons' max run speeds (weapon_key -> units/s) the counter-strafe
+	// judgement compares against: the analysis input the fingerprint covers (InWeaponSpeeds),
+	// so the rows are exactly what that fingerprint names. A weapon absent here has no threshold.
+	WeaponSpeeds map[string]float64
 }
 
 // aimUtilityList is the utility weapon list (the grenade throws), as SQL text.
@@ -56,7 +62,7 @@ func ReplaceAimFactsTx(tx *sql.Tx, matchID int64, c AimFactConsts) error {
 			return fmt.Errorf("%s: %w", op, err)
 		}
 	}
-	for _, stmt := range aimFactStatements() {
+	for _, stmt := range aimFactStatements(c.WeaponSpeeds) {
 		if _, err := tx.Exec(stmt, args...); err != nil {
 			return fmt.Errorf("%s: %w", op, err)
 		}
@@ -80,19 +86,20 @@ var aimAngleAt = "(SELECT " + aimAngleExpr + " FROM encounter_windows AS w JOIN 
 
 // aimFactStatements is the INSERT … SELECT of each fact table, in dependency order (none reads
 // another fact table, so the order is cosmetic).
-func aimFactStatements() []string {
+func aimFactStatements(speeds map[string]float64) []string {
+	wsp := aimWeaponSpeedsCTE(speeds)
 	rateExpr := "COALESCE(NULLIF(m.tick_rate, 0), :default_rate)"
 	return []string{
 		// aim_shots: every live weapon_fire. counter_strafed follows the counter-strafe rule
 		// (the speed is the MAX sampled speed of the shooter in the round's windows).
-		"WITH wk(display, weapon_key) AS (VALUES " + strings.ReplaceAll(weaponKeyValues(), "''", "'") + ") " +
+		"WITH wk(display, weapon_key) AS (VALUES " + strings.ReplaceAll(weaponKeyValues(), "''", "'") + "), " + wsp + " " +
 			"INSERT INTO aim_shots (match_id, seq, shooter, round, tick, weapon, utility, rate, in_encounter, counter_strafed) " +
 			"SELECT e.match_id, e.seq, e.attacker, e.round, e.tick, e.weapon, " +
 			"CASE WHEN e.weapon IN (" + aimUtilityList + ") THEN 1 ELSE 0 END, " + rateExpr + ", " +
 			"CASE WHEN " + aimSightingCover + " THEN 1 ELSE 0 END, " +
 			"(SELECT CASE WHEN spd.speed IS NULL OR wp.max_run_speed IS NULL THEN NULL WHEN spd.speed < wp.max_run_speed * :fraction THEN 1 ELSE 0 END " +
 			"FROM (SELECT MAX(CASE WHEN w.p1 = e.attacker THEN s.p1_speed ELSE s.p2_speed END) AS speed FROM encounter_windows AS w JOIN encounter_window_samples AS s ON s.window_id = w.id AND s.tick = e.tick WHERE w.match_id = e.match_id AND w.round = e.round AND (w.p1 = e.attacker OR w.p2 = e.attacker)) AS spd " +
-			"LEFT JOIN wk ON wk.display = e.weapon LEFT JOIN weapons AS wp ON wp.weapon_key = wk.weapon_key) " +
+			"LEFT JOIN wk ON wk.display = e.weapon LEFT JOIN wsp AS wp ON wp.weapon_key = wk.weapon_key) " +
 			"FROM events AS e JOIN matches AS m ON m.id = e.match_id " +
 			"WHERE e.match_id = :match_id AND e.kind = 'weapon_fire' AND e.post_match = 0",
 
@@ -133,4 +140,23 @@ func aimFactStatements() []string {
 			"FROM events AS e JOIN kill_credit AS kc ON kc.match_id = e.match_id AND kc.seq = e.seq JOIN matches AS m ON m.id = e.match_id " +
 			"WHERE e.match_id = :match_id AND e.attacker <> '' AND kc.counts_as_kill = 1 AND e.victim <> ''",
 	}
+}
+
+// aimWeaponSpeedsCTE is the wsp CTE of the aim fact statements: the weapon_key -> max run speed
+// rows the counter-strafe judgement joins, in key order. An empty set is a zero-row CTE, so every
+// shot's judgement is NULL (no threshold known).
+func aimWeaponSpeedsCTE(speeds map[string]float64) string {
+	if len(speeds) == 0 {
+		return "wsp(weapon_key, max_run_speed) AS (SELECT NULL, NULL WHERE 0)"
+	}
+	keys := make([]string, 0, len(speeds))
+	for k := range speeds {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	rows := make([]string, 0, len(keys))
+	for _, k := range keys {
+		rows = append(rows, "('"+strings.ReplaceAll(k, "'", "''")+"', "+strconv.FormatFloat(speeds[k], 'g', -1, 64)+")")
+	}
+	return "wsp(weapon_key, max_run_speed) AS (VALUES " + strings.Join(rows, ", ") + ")"
 }

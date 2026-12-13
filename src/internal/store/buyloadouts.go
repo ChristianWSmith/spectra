@@ -332,9 +332,15 @@ func (s *Store) GetAnalysisInput() (AnalysisInput, error) {
 	if err != nil {
 		return AnalysisInput{}, err
 	}
+	weapons, err := s.WeaponFacts()
+	if err != nil {
+		return AnalysisInput{}, err
+	}
+	buy := models.DeriveBuyThresholds(loadouts, prices)
+	buy.WeaponSpeeds = WeaponSpeedsOf(weapons)
 	return AnalysisInput{
 		Config:   cfg,
 		Loadouts: loadouts,
-		Buy:      models.DeriveBuyThresholds(loadouts, prices),
+		Buy:      buy,
 	}, nil
 }

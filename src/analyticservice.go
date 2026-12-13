@@ -507,10 +507,16 @@ func (s *AnalyticsService) SetAnalysisConfig(in AnalysisConfigInput) (AnalysisCo
 	// One fingerprint map per tick rate the library needs: the rule save
 	// must move the published row at EVERY rate, or a non-default-rate
 	// match's stamp would keep matching the pre-save row.
+	weapons, err := s.st.WeaponFacts()
+	if err != nil {
+		return AnalysisConfigView{}, err
+	}
+	buy := models.DeriveBuyThresholds(loadouts, prices)
+	buy.WeaponSpeeds = store.WeaponSpeedsOf(weapons)
 	fps, err := analytics.LiveFingerprintsByRate(s.st, store.AnalysisInput{
 		Config:   next,
 		Loadouts: loadouts,
-		Buy:      models.DeriveBuyThresholds(loadouts, prices),
+		Buy:      buy,
 	})
 	if err != nil {
 		return AnalysisConfigView{}, err

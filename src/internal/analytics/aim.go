@@ -8,11 +8,13 @@ import (
 )
 
 // AimFacts is the AimFacts derivation's writer for one match: the knob-free aim facts
-// (store.ReplaceAimFactsTx). It reads the two game constants it binds; no Config field.
-func AimFacts(tx *sql.Tx, matchID int64) error {
+// (store.ReplaceAimFactsTx). It reads the two game constants it binds and the weapons' max run
+// speeds the counter-strafe judgement compares against (Config.WeaponSpeeds, InWeaponSpeeds).
+func AimFacts(tx *sql.Tx, matchID int64, cfg Config) error {
 	return store.ReplaceAimFactsTx(tx, matchID, store.AimFactConsts{
 		CounterStrafeFraction: thresholds.CounterStrafeFraction,
 		DefaultRate:           thresholds.UtilDefaultTickRate,
+		WeaponSpeeds:          cfg.WeaponSpeeds,
 	})
 }
 

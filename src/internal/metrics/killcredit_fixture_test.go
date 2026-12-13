@@ -177,20 +177,37 @@ func b2i(b bool) int {
 // damage rows must run this after seedKillCredit.
 func seedAimDerivations(t *testing.T, db *sql.DB, matchID int64) {
 	t.Helper()
+	speeds := map[string]float64{}
+	wrows, err := db.Query(`SELECT weapon_key, max_run_speed FROM weapons`)
+	if err != nil {
+		t.Fatalf("seedAimDerivations weapons: %v", err)
+	}
+	for wrows.Next() {
+		var k string
+		var v float64
+		if err := wrows.Scan(&k, &v); err != nil {
+			t.Fatalf("seedAimDerivations scan weapon: %v", err)
+		}
+		speeds[k] = v
+	}
+	if err := wrows.Close(); err != nil {
+		t.Fatalf("seedAimDerivations close weapons: %v", err)
+	}
 	tx, err := db.Begin()
 	if err != nil {
 		t.Fatalf("seedAimDerivations begin: %v", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	if err := analytics.AimFacts(tx, matchID); err != nil {
-		t.Fatalf("seedAimDerivations AimFacts: %v", err)
-	}
 	cfg := analytics.Config{
+		WeaponSpeeds:      speeds,
 		AimEngageWindowMS: thresholds.AimEngageWindowMS,
 		AimShotConeDeg:    thresholds.AimShotConeDeg,
 		AimTTKGraceMS:     thresholds.AimTTKKillGraceMS,
 		BurstGapMS:        thresholds.BurstGapMS,
 		BurstMinShots:     thresholds.BurstMinShots,
+	}
+	if err := analytics.AimFacts(tx, matchID, cfg); err != nil {
+		t.Fatalf("seedAimDerivations AimFacts: %v", err)
 	}
 	if err := analytics.AimRules(tx, matchID, cfg); err != nil {
 		t.Fatalf("seedAimDerivations AimRules: %v", err)

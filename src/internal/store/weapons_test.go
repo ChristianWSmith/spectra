@@ -144,12 +144,10 @@ func TestCounterStrafeRateSynthetic(t *testing.T) {
 		t.Fatalf("counter_strafe_rate = %v (valid %v), want 20/30", got, ok)
 	}
 
-	// An empty weapons table: no threshold for any weapon, so NULL. The flag is
-	// written into aim_shots by AimFacts from the weapons table, and a weapon
-	// change marks the metric behind without re-stamping AimFacts, so the facts
-	// are rewritten here the way the recompute rewrites them. Without that the
-	// stored flags keep the old thresholds (a known staleness gap, see the
-	// weapon change path in ReplaceWeaponFacts).
+	// An empty weapons table: no threshold for any weapon, so NULL. AimFacts writes the
+	// flag from the weapons' max run speeds, which a weapon change moves through the AimFacts
+	// fingerprint (InWeaponSpeeds); the facts are rewritten here the way the recompute rewrites
+	// them (the analytics recompute path is pinned in the root package).
 	if err := s.ReplaceWeaponFacts(nil); err != nil {
 		t.Fatalf("ReplaceWeaponFacts(nil): %v", err)
 	}
