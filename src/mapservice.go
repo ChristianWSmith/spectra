@@ -28,37 +28,19 @@ func (s *MapService) ListMaps() ([]models.MapSummary, error) {
 	if err != nil {
 		return nil, err
 	}
-	return summarizeMaps(rows, ""), nil
-}
-
-// GetMap returns the summary of one map (an official id such as "de_mirage").
-// An id that fails mappack.IsMapName is an error. A valid map with no ready
-// matches is not an error: it returns the zero summary carrying only the id.
-func (s *MapService) GetMap(mapID string) (models.MapSummary, error) {
-	if !mappack.IsMapName(mapID) {
-		return models.MapSummary{}, fmt.Errorf("%q is not a map id (expected a de_ map name)", mapID)
-	}
-	rows, err := s.st.ReadyMatchMaps()
-	if err != nil {
-		return models.MapSummary{}, err
-	}
-	if out := summarizeMaps(rows, mapID); len(out) == 1 {
-		return out[0], nil
-	}
-	return models.MapSummary{Map: mapID}, nil
+	return summarizeMaps(rows), nil
 }
 
 // summarizeMaps groups ready-match rows by their exact map name, keeping only
-// names that pass mappack.IsMapName, sorted by map id. A non-empty want keeps
-// only that map. The latest stamp follows the library's patch-then-import
-// order (see models.MapSummary): LatestPatch is the greatest patch_version
-// (0, unknown, sorts below every real patch), and LatestImportedAt is the
-// greatest import stamp among the matches at that patch.
-func summarizeMaps(rows []store.ReadyMatchMap, want string) []models.MapSummary {
+// names that pass mappack.IsMapName, sorted by map id. The latest stamp follows
+// the library's patch-then-import order (see models.MapSummary): LatestPatch is
+// the greatest patch_version (0, unknown, sorts below every real patch), and
+// LatestImportedAt is the greatest import stamp among the matches at that patch.
+func summarizeMaps(rows []store.ReadyMatchMap) []models.MapSummary {
 	byMap := map[string]*models.MapSummary{}
 	stamps := map[string]*time.Time{}
 	for _, r := range rows {
-		if !mappack.IsMapName(r.Map) || (want != "" && r.Map != want) {
+		if !mappack.IsMapName(r.Map) {
 			continue
 		}
 		sum := byMap[r.Map]
