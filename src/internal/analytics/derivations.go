@@ -160,7 +160,7 @@ var Derivations = []Derivation{
 	// counted hits, the encounter sighting facts, the in-encounter shots and the kills with their
 	// first damage. It reads the raw events, the encounter tables (EncounterBuild) and the kill
 	// credit; its constants are the counter-strafe fraction and the default tick rate.
-	{Name: "AimFacts", Version: 2,
+	{Name: "AimFacts", Version: 3,
 		Tables:     []string{"aim_shots", "aim_hits", "aim_encounters", "aim_encounter_shots", "aim_kills"},
 		Inputs:     []string{InWeaponSpeeds},
 		Thresholds: []string{"COUNTER_STRAFE_FRACTION", "UTIL_DEFAULT_TICK_RATE"},
@@ -248,6 +248,9 @@ func inputValue(name string, cfg Config, zoneHash string) (string, error) {
 	case InBurstMinShots:
 		return strconv.FormatFloat(cfg.BurstMinShots, 'g', -1, 64), nil
 	case InEncounterRule:
+		if cfg.EncounterRule != "" {
+			return cfg.EncounterRule, nil
+		}
 		return encounter.DefaultRuleCanonical(), nil
 	}
 	return "", fmt.Errorf("derivation input %q has no encoding", name)
@@ -362,11 +365,10 @@ func fingerprintOf(name string, cfg Config, zoneHash string, memo map[string]str
 	return fp, nil
 }
 
-// EncounterBuildFingerprint is the live EncounterBuild fingerprint: the stamp
-// EncounterBuildRun writes beside the encounter rows. It reads no config, so it
-// is the same under every tick rate and rule set.
-func EncounterBuildFingerprint() (string, error) {
-	return fingerprintOf(store.EncounterBuildDerivation, Config{}, "", map[string]string{})
+// EncounterBuildFingerprintFor is the EncounterBuild fingerprint under the rule
+// text (encounter.RuleText): the stamp a build under that rule writes.
+func EncounterBuildFingerprintFor(rule string) (string, error) {
+	return fingerprintOf(store.EncounterBuildDerivation, Config{EncounterRule: rule}, "", map[string]string{})
 }
 
 // LiveFingerprints is the live per-derivation fingerprint map the store

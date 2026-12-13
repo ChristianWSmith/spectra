@@ -59,7 +59,7 @@ func EncounterBuildRun(st *store.Store, matchID int64, src EncounterSource) erro
 	if err != nil {
 		return fmt.Errorf("encounter build: %w", err)
 	}
-	fp, err := analytics.EncounterBuildFingerprint()
+	fp, err := analytics.EncounterBuildFingerprintFor(res.Rule)
 	if err != nil {
 		return fmt.Errorf("encounter build: %w", err)
 	}
@@ -73,6 +73,36 @@ func EncounterBuildRun(st *store.Store, matchID int64, src EncounterSource) erro
 // sidecar's frames, counted ticks, doors and smoke journals, and the match's
 // rounds, events (shots, smoke rows, HE rows) and map.
 func BuildEncounters(st *store.Store, matchID int64, src EncounterSource) (Result, error) {
+	rule, text, err := LiveRule(st)
+	if err != nil {
+		return Result{}, err
+	}
+	res, err := buildWithRule(st, matchID, src, rule)
+	if err != nil {
+		return Result{}, err
+	}
+	res.Rule = text
+	return res, nil
+}
+
+// LiveRule is the encounter build rule the stored visibility settings name, and
+// its canonical text (the EncounterBuild fingerprint's input). A stored rule the
+// build cannot run is an error here, before any write.
+func LiveRule(st *store.Store) (Rule, string, error) {
+	cfg, err := st.GetConfig()
+	if err != nil {
+		return Rule{}, "", fmt.Errorf("couldn't load the analysis settings: %w", err)
+	}
+	text := analytics.ConfigFrom(cfg, models.BuyRules{}, 0).EncounterRule
+	m, tl, err := encounter.ParseRule(text)
+	if err != nil {
+		return Rule{}, "", fmt.Errorf("the visibility settings are invalid: %w", err)
+	}
+	return Rule{Method: m, Timeline: tl}, text, nil
+}
+
+// buildWithRule is BuildEncounters under an explicit rule.
+func buildWithRule(st *store.Store, matchID int64, src EncounterSource, rule Rule) (Result, error) {
 	if src.Geometry == nil {
 		return Result{}, ErrNoEncounterGeometry
 	}
@@ -85,8 +115,19 @@ func BuildEncounters(st *store.Store, matchID int64, src EncounterSource) (Resul
 		return Result{}, fmt.Errorf("the render geometry is unavailable: %w", err)
 	}
 	defer release()
-	return Build(in, occ, DefaultRule())
+	return Build(in, occ, rule)
 }
+
+// preSidecarError is a match imported before the analysis sidecar existed: its
+// build can never run, and the fix is a re-import (pre-release policy: no migration).
+// It unwraps to the missing-file error, and its text is the user-facing message.
+type preSidecarError struct{ cause error }
+
+func (e *preSidecarError) Error() string {
+	return "this match was imported before encounter analysis existed, so its encounter windows can't be built; re-import this match to fix it"
+}
+
+func (e *preSidecarError) Unwrap() error { return e.cause }
 
 // LoadInputs reads one match's build inputs from its analysis sidecar under
 // matchesDir and the store, and returns them with the match's map name. The
@@ -100,7 +141,9 @@ func LoadInputs(st *store.Store, matchID int64, matchesDir string) (Inputs, stri
 	r, err := asidecar.Open(dir)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return Inputs{}, "", fmt.Errorf("the analysis sidecar is missing: %w", err)
+			// A match imported before the analysis sidecar existed has no sidecar and no
+			// migration path (pre-release policy: wipe and re-import).
+			return Inputs{}, "", &preSidecarError{cause: err}
 		}
 		return Inputs{}, "", fmt.Errorf("couldn't read the analysis sidecar: %w", err)
 	}

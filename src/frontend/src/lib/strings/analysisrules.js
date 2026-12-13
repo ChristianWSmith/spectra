@@ -28,7 +28,7 @@ export const analysisrules = {
     'A death is a missed trade opportunity only if a living teammate of the victim was within this distance of the killer at the death tick. Measured at import; saving recomputes analyzed matches.',
   tradeOppLabel: 'Trade-opportunity distance (units)',
   rangeError:
-    'Enter valid values before saving: trade window 1–30 s, distance 0 or more, blind floor 0–4870 ms, aim window 0–5000 ms, cone 0–90°, grace 0–2000 ms, burst gap 0–2000 ms, burst min 1–30.',
+    'Enter valid values before saving: trade window 1–30 s, blind floor 0–4870 ms, aim window 0–5000 ms, cone 0–90°, grace and burst gap 0–2000 ms, burst min 1–30, grid 2–5, points 1+, others 0+.',
   blindFloorLabel: 'Flash blind floor (ms)',
   blindFloorHint: 'A flash blind shorter than this does not count as blinded (default 300; the game cap of 4870 ms is fixed).',
   aimEngageLabel: 'Aim engagement window (ms)',
@@ -41,6 +41,20 @@ export const analysisrules = {
   burstGapHint: 'Neighbouring shots closer than this are one burst (default 1000).',
   burstMinLabel: 'Burst minimum shots',
   burstMinHint: 'The shortest run of shots that counts as a burst (default 4).',
+  // Encounter visibility (the EncounterBuild rule; the Visibility group)
+  visHeading: 'Visibility',
+  visCostNote:
+    'Cost grows with the grid density squared: a grid of 3 points per edge takes roughly 1.5 to 2 times as long to build as the default 2. Saving recomputes analyzed matches.',
+  visGridLabel: 'Visibility grid (points per edge)',
+  visGridHint: 'Points on each visible face of a player box, from 2 to 5 (default 2).',
+  visRequiredLabel: 'Points required',
+  visRequiredHint: 'Visible points a player needs on the enemy for a sighting. Capped at the points visible from that view (default 1, any point).',
+  visMinLabel: 'Minimum visible duration (ticks)',
+  visMinHint: 'A sighting shorter than this many ticks does not count. 0 turns the minimum off (default 2).',
+  visGapLabel: 'Gap tolerance (ticks)',
+  visGapHint: 'Two sightings of the same pair in the same round merge when the ticks between them are at most this many. 0 turns merging off (default 4).',
+  visDistLabel: 'Maximum distance (units)',
+  visDistHint: 'Samples farther apart than this many world units are not sightings. 0 means unlimited (default 0).',
   tradeOppHint:
     '“Missed trades” counts a death nobody answered only when a living teammate of the victim was within this distance of the killer (default 1000).',
 

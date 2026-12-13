@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/ChristianWSmith/spectra/internal/encounter"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
@@ -33,7 +34,7 @@ func seedTickRateMatch(t *testing.T, st *store.Store, name string, tickRate floa
 	}
 	// Import writes the encounter windows and their EncounterBuild stamp;
 	// Compute never does, so the fixture stands in for the import step.
-	fp, err := EncounterBuildFingerprint()
+	fp, err := EncounterBuildFingerprintFor(encounter.DefaultRuleCanonical())
 	if err != nil {
 		t.Fatalf("EncounterBuildFingerprint: %v", err)
 	}

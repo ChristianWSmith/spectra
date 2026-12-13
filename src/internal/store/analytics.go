@@ -48,6 +48,11 @@ var DefaultConfig = models.AnalysisConfig{
 	AimTTKGraceMS:     thresholds.AimTTKKillGraceMS,
 	BurstGapMS:        thresholds.BurstGapMS,
 	BurstMinShots:     thresholds.BurstMinShots,
+	VisGridN:          thresholds.VisGridN,
+	VisRequired:       thresholds.VisRequired,
+	VisMinTicks:       thresholds.VisMinTicks,
+	VisGapTicks:       thresholds.VisGapTicks,
+	VisMaxDistance:    thresholds.VisMaxDistance,
 }
 
 // Setting keys of analysis_settings (user-settable analysis values that are not
@@ -61,6 +66,11 @@ const (
 	settingAimTTKGraceMS     = "aim_ttk_grace_ms"
 	settingBurstGapMS        = "burst_gap_ms"
 	settingBurstMinShots     = "burst_min_shots"
+	settingVisGridN          = "vis_grid_n"
+	settingVisRequired       = "vis_required"
+	settingVisMinTicks       = "vis_min_ticks"
+	settingVisGapTicks       = "vis_gap_ticks"
+	settingVisMaxDistance    = "vis_max_distance"
 )
 
 // analysisSettingDefaults is every analysis_settings key with its seeded default.
@@ -74,6 +84,11 @@ var analysisSettingDefaults = []struct {
 	{settingAimTTKGraceMS, thresholds.AimTTKKillGraceMS},
 	{settingBurstGapMS, thresholds.BurstGapMS},
 	{settingBurstMinShots, thresholds.BurstMinShots},
+	{settingVisGridN, thresholds.VisGridN},
+	{settingVisRequired, thresholds.VisRequired},
+	{settingVisMinTicks, thresholds.VisMinTicks},
+	{settingVisGapTicks, thresholds.VisGapTicks},
+	{settingVisMaxDistance, thresholds.VisMaxDistance},
 }
 
 // settingsOf is the analysis_settings row set a config carries.
@@ -85,6 +100,11 @@ func settingsOf(c models.AnalysisConfig) map[string]float64 {
 		settingAimTTKGraceMS:     c.AimTTKGraceMS,
 		settingBurstGapMS:        c.BurstGapMS,
 		settingBurstMinShots:     c.BurstMinShots,
+		settingVisGridN:          float64(c.VisGridN),
+		settingVisRequired:       float64(c.VisRequired),
+		settingVisMinTicks:       float64(c.VisMinTicks),
+		settingVisGapTicks:       float64(c.VisGapTicks),
+		settingVisMaxDistance:    float64(c.VisMaxDistance),
 	}
 }
 
@@ -96,6 +116,11 @@ func applySettings(c *models.AnalysisConfig, vals map[string]float64) {
 	c.AimTTKGraceMS = vals[settingAimTTKGraceMS]
 	c.BurstGapMS = vals[settingBurstGapMS]
 	c.BurstMinShots = vals[settingBurstMinShots]
+	c.VisGridN = int(vals[settingVisGridN])
+	c.VisRequired = int(vals[settingVisRequired])
+	c.VisMinTicks = int(vals[settingVisMinTicks])
+	c.VisGapTicks = int(vals[settingVisGapTicks])
+	c.VisMaxDistance = int(vals[settingVisMaxDistance])
 }
 
 // readSettings seeds any missing analysis_settings default (ON CONFLICT DO NOTHING,

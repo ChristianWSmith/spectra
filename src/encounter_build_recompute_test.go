@@ -9,6 +9,7 @@ import (
 
 	"github.com/ChristianWSmith/spectra/internal/analytics"
 	"github.com/ChristianWSmith/spectra/internal/budget"
+	"github.com/ChristianWSmith/spectra/internal/encounter"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
@@ -30,7 +31,7 @@ func stampEncounterBuildLive(t *testing.T, st *store.Store, matchID int64) {
 	if err := analytics.PublishLiveFingerprints(st); err != nil {
 		t.Fatalf("PublishLiveFingerprints: %v", err)
 	}
-	fp, err := analytics.EncounterBuildFingerprint()
+	fp, err := analytics.EncounterBuildFingerprintFor(encounter.DefaultRuleCanonical())
 	if err != nil {
 		t.Fatalf("EncounterBuildFingerprint: %v", err)
 	}

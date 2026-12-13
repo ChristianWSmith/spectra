@@ -493,6 +493,43 @@ func TestSetAnalysisConfigBoundsTheAimSettings(t *testing.T) {
 	}
 }
 
+// TestSetAnalysisConfigBoundsTheVisibilitySettings: the visibility grid is 2..5
+// points per edge, points required is at least 1, and the timeline rules (minimum
+// ticks, gap ticks, maximum distance) are never negative; the edges are stored.
+func TestSetAnalysisConfigBoundsTheVisibilitySettings(t *testing.T) {
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	as := &AnalyticsService{st: st}
+	if _, err := as.GetAnalysisConfig(); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	i := func(v int) *int { return &v }
+	bad := []AnalysisConfigInput{
+		{VisGridN: i(1)}, {VisGridN: i(6)},
+		{VisRequired: i(0)},
+		{VisMinTicks: i(-1)}, {VisGapTicks: i(-1)}, {VisMaxDistance: i(-1)},
+	}
+	for _, in := range bad {
+		if _, err := as.SetAnalysisConfig(in); err == nil {
+			t.Errorf("save %+v accepted, want the visibility bound refused", in)
+		}
+	}
+	edges := AnalysisConfigInput{VisGridN: i(5), VisRequired: i(3), VisMinTicks: i(0), VisGapTicks: i(0), VisMaxDistance: i(0)}
+	if _, err := as.SetAnalysisConfig(edges); err != nil {
+		t.Fatalf("edge values refused: %v", err)
+	}
+	got, err := as.GetAnalysisConfig()
+	if err != nil {
+		t.Fatalf("GetAnalysisConfig: %v", err)
+	}
+	if got.VisGridN != 5 || got.VisRequired != 3 || got.VisMinTicks != 0 || got.VisGapTicks != 0 || got.VisMaxDistance != 0 {
+		t.Errorf("stored visibility settings = %+v, want the accepted edges", got)
+	}
+}
+
 func TestSetAnalysisConfigValidatesFullAgainstForcePerSide(t *testing.T) {
 	st, err := store.Open(":memory:")
 	if err != nil {

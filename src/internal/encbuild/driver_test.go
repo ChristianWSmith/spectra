@@ -97,7 +97,7 @@ func TestEncounterBuildStepSkipsCurrentMatch(t *testing.T) {
 // EncounterBuildRunStamp writes the current EncounterBuild stamp with no rows,
 // to make a match current without a demo.
 func EncounterBuildRunStamp(st *store.Store, matchID int64) error {
-	fp, err := analytics.EncounterBuildFingerprint()
+	fp, err := analytics.EncounterBuildFingerprintFor(encounter.DefaultRuleCanonical())
 	if err != nil {
 		return err
 	}

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/ChristianWSmith/spectra/internal/analytics"
+	"github.com/ChristianWSmith/spectra/internal/encounter"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
@@ -49,7 +50,7 @@ func counterStrafeShot(t *testing.T, st *store.Store, speed float64) int64 {
 		samples = append(samples, models.WindowSample{Tick: tick, P1Speed: &v,
 			P1Eye: [3]float64{1, 2, 64}, P1World: [3]float64{1, 2, 0}, P2Eye: [3]float64{3, 4, 64}, P2World: [3]float64{3, 4, 0}})
 	}
-	fp, err := analytics.EncounterBuildFingerprint()
+	fp, err := analytics.EncounterBuildFingerprintFor(encounter.DefaultRuleCanonical())
 	if err != nil {
 		t.Fatalf("EncounterBuildFingerprint: %v", err)
 	}

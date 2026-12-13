@@ -54,6 +54,7 @@ import (
 	"fmt"
 	"sort"
 
+	"github.com/ChristianWSmith/spectra/internal/encounter"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/thresholds"
 )
@@ -85,6 +86,9 @@ type Config struct {
 	AimTTKGraceMS     float64
 	BurstGapMS        float64
 	BurstMinShots     float64
+	// EncounterRule is the EncounterBuild rule's canonical text (encounter.RuleText of the
+	// visibility settings). Empty = the default rule (encounter.DefaultRuleCanonical).
+	EncounterRule string
 	// UtilityPrices are the utility grenades' extracted list prices (Buy.UtilityPrices,
 	// canonical names): the DeathUtility derivation's valuation input. Absent = not priced.
 	UtilityPrices map[string]int
@@ -121,6 +125,17 @@ func (c Config) playerFull(side string) int {
 // unset.
 const DefaultTickRate = thresholds.UtilDefaultTickRate
 
+// encounterRuleOf is the EncounterBuild rule text a stored config names. A config
+// with no visibility density (VisGridN 0, which the store never holds: its seeded
+// defaults and SetAnalysisConfig's bounds start at 2) names the default rule, so a
+// bare config literal means the defaults rather than an invalid rule.
+func encounterRuleOf(c models.AnalysisConfig) string {
+	if c.VisGridN == 0 {
+		return ""
+	}
+	return encounter.RuleText(c.VisGridN, c.VisRequired, c.VisMinTicks, c.VisGapTicks, c.VisMaxDistance)
+}
+
 // ConfigFrom builds the analytics rules input from a stored config row
 // (models.AnalysisConfig) — the ONE constructor shared by the import
 // pipeline (library.analyze), AnalyticsService.RecomputeAnalysis and
@@ -143,6 +158,7 @@ func ConfigFrom(c models.AnalysisConfig, buy models.BuyRules, tickRate float64) 
 		AimTTKGraceMS:     c.AimTTKGraceMS,
 		BurstGapMS:        c.BurstGapMS,
 		BurstMinShots:     c.BurstMinShots,
+		EncounterRule:     encounterRuleOf(c),
 		UtilityPrices:     buy.UtilityPrices,
 		WeaponSpeeds:      buy.WeaponSpeeds,
 	}
