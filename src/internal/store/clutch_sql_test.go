@@ -7,6 +7,8 @@ import (
 	"math"
 	"strings"
 	"testing"
+
+	"github.com/ChristianWSmith/spectra/internal/models"
 )
 
 // clutchFixture is one counted round with two clutches, written straight to
@@ -195,11 +197,24 @@ func seedAliveRosterFixture(t *testing.T, s *Store, id int64) {
 		  (?, 5, 2500, 2, 'kill', 'Z', 'X')`, id, id, id, id, id)
 	insertKillCredit(t, s, id, 3, 1, 0, 1, 0, "")
 	insertKillCredit(t, s, id, 5, 1, 0, 1, 0, "")
+	// The alive rule is analytics.AliveCounts (stored at analyze time; the
+	// analytics package pins it against the old SQL). Here the stored rows carry
+	// the counts that rule gives for this fixture, worked by hand: round 1 at tick
+	// 1000 has A alive (its disconnect at 50 is before the round start, 100), E out
+	// (disconnect at 995 is in the window) and D dead; round 2 at tick 2500 has Y
+	// alive and X out (disconnect at 2400 is in the window).
+	if err := s.ReplaceAliveCounts(id, []models.AliveCount{
+		{Round: 1, Tick: 1000, Seq: 3, Side: "ct", Alive: 1}, {Round: 1, Tick: 1000, Seq: 3, Side: "t", Alive: 2},
+		{Round: 2, Tick: 2500, Seq: 5, Side: "ct", Alive: 1}, {Round: 2, Tick: 2500, Seq: 5, Side: "t", Alive: 1},
+	}); err != nil {
+		t.Fatalf("ReplaceAliveCounts: %v", err)
+	}
 }
 
-// TestXvYRosterRule pins the inclusive kill-tick rule and the
-// disconnect-within-round rule of the xvy metric (both read the roster, not
-// a per-tick table).
+// TestXvYRosterRule pins the raw_round_xvy read of the stored alive counts: the
+// per-round, per-side count at each kill tick, with the rule's inclusive kill
+// tick and disconnect window worked in the fixture (the rule itself is pinned
+// by analytics.TestAliveCountsEquivalence).
 func TestXvYRosterRule(t *testing.T) {
 	s, err := Open(":memory:")
 	if err != nil {
@@ -296,8 +311,9 @@ func TestClutchCTEExpansionPinned(t *testing.T) {
 }
 
 // TestAliveCTEMacroExpansion pins the alive-count macros: {{ALIVE_CTE}} is the per-match
-// WITH list (kt, sd, alv, cnt) and {{ALIVE_SET:n}} the same
-// body over a set CTE, with no WITH, for a statement that joins it to its own list.
+// WITH list over round_alive_counts (cnt only: the rule is stored at analyze time),
+// and {{ALIVE_SET:n}} the same body over a set CTE, with no WITH, for a statement
+// that joins it to its own list.
 func TestAliveCTEMacroExpansion(t *testing.T) {
 	got, err := ExpandMetricMacros("{{ALIVE_CTE}} SELECT 1")
 	if err != nil {
@@ -306,19 +322,19 @@ func TestAliveCTEMacroExpansion(t *testing.T) {
 	if got != AliveCTE+" SELECT 1" {
 		t.Errorf("ALIVE_CTE expanded to %q, want the AliveCTE text", got)
 	}
-	for _, name := range []string{"kt", "sd", "alv", "cnt"} {
-		if !strings.Contains(got, name+" AS (") {
-			t.Errorf("ALIVE_CTE lacks the %s CTE", name)
-		}
+	if !strings.HasPrefix(got, "WITH cnt AS (") || !strings.Contains(got, "FROM round_alive_counts ac WHERE ac.match_id = :match_id") {
+		t.Errorf("ALIVE_CTE = %q, want the cnt read of round_alive_counts for :match_id", got)
 	}
-	if strings.Contains(got, "cand AS (") {
-		t.Errorf("ALIVE_CTE carries the 1vN narrowing (cand)")
+	for _, rule := range []string{"alv", "kill_credit", "round_player_sides", "events"} {
+		if strings.Contains(got, rule) {
+			t.Errorf("ALIVE_CTE reads %s at read time (the rule is stored)", rule)
+		}
 	}
 	set, err := ExpandMetricMacros("WITH ms AS (SELECT 1 AS match_id), {{ALIVE_SET:ms}} SELECT 1")
 	if err != nil {
 		t.Fatalf("expand ALIVE_SET: %v", err)
 	}
-	if !strings.Contains(set, "match_id IN (SELECT match_id FROM ms)") || strings.Contains(set, "{{") || strings.Contains(set, "WITH kt") {
+	if !strings.Contains(set, "ac.match_id IN (SELECT match_id FROM ms)") || strings.Contains(set, "{{") || strings.Contains(set, "WITH cnt") {
 		t.Errorf("ALIVE_SET expanded to %q", set)
 	}
 }

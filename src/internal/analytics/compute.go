@@ -91,10 +91,10 @@ func ComputeForBatch(st *store.Store, matchID int64, cfg Config) error {
 // rebuildCareer flag is the ONE difference between them (see the two
 // wrappers' docs).
 func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, rebuildCareer bool, progress func(float64)) error {
-	// Progress: the nine Replace* steps below are each one unit of the
-	// pass, and the career rebuild (when this pass owns it) is the tenth.
+	// Progress: the ten Replace* steps below are each one unit of the
+	// pass, and the career rebuild (when this pass owns it) is the eleventh.
 	// report forwards a fraction only when a callback was supplied.
-	const replaceSteps = 9
+	const replaceSteps = 10
 	const totalSteps = replaceSteps + 1
 	done := 0
 	report := func(f float64) {
@@ -235,7 +235,7 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	// come from the ONE Classify pass above (same config, same inputs), so the
 	// round chips and the Economy tab's side chips can never disagree — and
 	// neither is ever re-derived at read time (AGENTS.md "Analysis-rule derived
-	// values"). Progress: the same nine steps as before, unchanged.
+	// values"). Progress: one unit per Replace* step (the alive counts added one).
 	stamp := func(name string, write func(tx *sql.Tx) error) error {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -262,6 +262,14 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	// live events, the round sides and the rounds, the rule the clutch readers share.
 	if err := stamp("Clutches", func(tx *sql.Tx) error {
 		return store.ReplaceClutchesTx(tx, matchID, Clutches(evs, credits, sides, rounds, players))
+	}); err != nil {
+		return err
+	}
+	stepDone()
+	// The alive count per side at each counting kill tick (round_alive_counts):
+	// the same alive rule Clutches reads (alive.go), stored for the XvY metrics.
+	if err := stamp("AliveCounts", func(tx *sql.Tx) error {
+		return store.ReplaceAliveCountsTx(tx, matchID, AliveCounts(evs, credits, sides, rounds))
 	}); err != nil {
 		return err
 	}

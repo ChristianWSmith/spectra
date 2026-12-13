@@ -95,14 +95,8 @@ func KillTags(events []models.Event, rounds []RoundInfo, cfg Config, players []P
 			if kt == "" || vt == "" {
 				continue
 			}
-			if !firstKillDone {
-				firstKillDone = true
-				emit(e, KindOpening, e.Attacker, e.Victim, kt)
-			}
-			// Victim-side row: every kill with known sides gets exactly
-			// one — traded (a teammate of the victim answered inside
-			// the window) or untraded (nobody did). Without the
-			// positive branch an answered kill emitted nothing at all.
+			// answered: a teammate of the victim killed the killer inside the
+			// window (the traded row of this kill; the untraded row otherwise).
 			answered := false
 			for _, later := range roundEvents {
 				if later.Kind != models.EventKill || later.Tick <= e.Tick || later.Tick-e.Tick > window {
@@ -113,6 +107,19 @@ func KillTags(events []models.Event, rounds []RoundInfo, cfg Config, players []P
 					break
 				}
 			}
+			if !firstKillDone {
+				firstKillDone = true
+				// The opening row carries whether its kill was answered and
+				// the kill's weapon (kill_tags.traded / weapon): the opening
+				// metrics read them, not the events.
+				emit(e, KindOpening, e.Attacker, e.Victim, kt)
+				out[len(out)-1].Traded = answered
+				out[len(out)-1].Weapon = e.Weapon
+			}
+			// Victim-side row: every kill with known sides gets exactly
+			// one — traded (a teammate of the victim answered inside
+			// the window) or untraded (nobody did). Without the
+			// positive branch an answered kill emitted nothing at all.
 			if answered {
 				emit(e, KindTraded, e.Attacker, e.Victim, kt)
 			} else {

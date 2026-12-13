@@ -41,10 +41,6 @@ import (
 //     array text, or 'null' when there are none.
 func Clutches(events []models.Event, credits []models.KillCredit, sides map[int]map[string]string,
 	rounds []models.RoundInfo, players []models.PlayerRef) []models.ClutchRecord {
-	evBySeq := make(map[int]models.Event, len(events))
-	for _, e := range events {
-		evBySeq[e.Seq] = e
-	}
 	roundInfo := make(map[int]models.RoundInfo, len(rounds))
 	for _, r := range rounds {
 		roundInfo[r.Number] = r
@@ -55,62 +51,16 @@ func Clutches(events []models.Event, credits []models.KillCredit, sides map[int]
 			names[p.SteamID] = p.Name
 		}
 	}
-	disconnects := map[string][]int{}
 	bombs := map[int][]models.Event{}
 	for _, e := range events {
-		switch {
-		case e.Kind == models.EventDisconnect && e.Attacker != "":
-			disconnects[e.Attacker] = append(disconnects[e.Attacker], e.Tick)
-		case isBombClutchKind(e.Kind):
+		if isBombClutchKind(e.Kind) {
 			bombs[e.Round] = append(bombs[e.Round], e)
 		}
 	}
-	// Counting deaths and counting kills of the credits, by round.
-	type death struct {
-		tick   int
-		victim string
-	}
-	deathsBy := map[int][]death{}
-	killsBy := map[int][]models.Event{}
-	for _, c := range credits {
-		e, ok := evBySeq[c.Seq]
-		if !ok || e.Kind != models.EventKill {
-			continue
-		}
-		if c.CountsAsDeath {
-			deathsBy[e.Round] = append(deathsBy[e.Round], death{tick: e.Tick, victim: e.Victim})
-		}
-		if c.CountsAsKill {
-			killsBy[e.Round] = append(killsBy[e.Round], e)
-		}
-	}
-
-	// alive returns the roster members of one side alive at tick t of round r.
-	alive := func(r, t int, side string) []string {
-		var out []string
-		ri, hasRound := roundInfo[r]
-		for sid, s := range sides[r] {
-			if s != side {
-				continue
-			}
-			dead := false
-			for _, d := range deathsBy[r] {
-				if d.victim == sid && d.tick <= t {
-					dead = true
-					break
-				}
-			}
-			if dead {
-				continue
-			}
-			if hasRound && disconnectedBetween(disconnects[sid], ri.StartTick, t) {
-				continue
-			}
-			out = append(out, sid)
-		}
-		sort.Strings(out)
-		return out
-	}
+	// The alive rule (alive.go) is the one copy: the counting deaths, the
+	// disconnect windows and the roster alive at a kill tick.
+	rule := newAliveRule(events, credits, sides, rounds)
+	deathsBy, alive, killsBy := rule.deathsBy, rule.alive, rule.killsBy
 
 	type start struct {
 		round, tick, size int

@@ -138,6 +138,9 @@ func seedLibraryKillCredit(t *testing.T, st *store.Store, db *sql.DB) {
 		if err := st.ReplaceClutches(id, analytics.Clutches(evs, credits, sides, rounds, players)); err != nil {
 			t.Fatalf("clutches replace: %v", err)
 		}
+		if err := st.ReplaceAliveCounts(id, analytics.AliveCounts(evs, credits, sides, rounds)); err != nil {
+			t.Fatalf("alive counts replace: %v", err)
+		}
 	}
 	// The analyze stage also stamps each analyzed match's derivations; the
 	// freshness reads (metric() over match values) need those stamps.

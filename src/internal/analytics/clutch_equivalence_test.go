@@ -108,7 +108,24 @@ type clOut struct {
 	KillTicks                              string
 }
 
-func TestClutchEquivalence(t *testing.T) {
+// clFixture is the seeded clutch fixture: the store and the write connection,
+// the match, and the derivation inputs (live events, round sides, kill credit,
+// rounds, players) the Go derivations read.
+type clFixture struct {
+	st      *store.Store
+	db      *sql.DB
+	matchID int64
+	evs     []models.Event
+	sides   map[int]map[string]string
+	credits []models.KillCredit
+	infos   []models.RoundInfo
+	players []models.PlayerRef
+}
+
+// clSeedFixture seeds clFixtureRounds into a fresh store and stores its kill
+// credit (the Clutches and AliveCounts derivations' upstream).
+func clSeedFixture(t *testing.T) clFixture {
+	t.Helper()
 	path := filepath.Join(t.TempDir(), "clutch.db")
 	st, err := store.Open(path)
 	if err != nil {
@@ -179,6 +196,13 @@ func TestClutchEquivalence(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetPlayerRefs: %v", err)
 	}
+	return clFixture{st: st, db: db, matchID: matchID, evs: evs, sides: sides, credits: credits, infos: infos, players: players}
+}
+
+func TestClutchEquivalence(t *testing.T) {
+	fx := clSeedFixture(t)
+	st, db, matchID := fx.st, fx.db, fx.matchID
+	evs, sides, credits, infos, players := fx.evs, fx.sides, fx.credits, fx.infos, fx.players
 	derived := Clutches(evs, credits, sides, infos, players)
 	if err := st.ReplaceClutches(matchID, derived); err != nil {
 		t.Fatalf("ReplaceClutches: %v", err)

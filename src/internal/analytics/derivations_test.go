@@ -466,7 +466,7 @@ func TestFingerprintUpstreamPropagates(t *testing.T) {
 		}
 	}
 	slices.Sort(got)
-	if want := []string{"Clutches", "KillCredit", "PlayerRounds"}; !reflect.DeepEqual(got, want) {
+	if want := []string{"AliveCounts", "Clutches", "KillCredit", "PlayerRounds"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("a KillCredit Version bump moved %v, want %v", got, want)
 	}
 }

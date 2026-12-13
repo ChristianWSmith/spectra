@@ -43,6 +43,9 @@ func seedKillCredit(t *testing.T, st *store.Store, matchID int64, events []model
 	if err := st.ReplaceClutches(matchID, analytics.Clutches(evs, credits, sides, rounds, players)); err != nil {
 		t.Fatalf("ReplaceClutches: %v", err)
 	}
+	if err := st.ReplaceAliveCounts(matchID, analytics.AliveCounts(evs, credits, sides, rounds)); err != nil {
+		t.Fatalf("ReplaceAliveCounts: %v", err)
+	}
 }
 
 // seedMatch builds a hand-made match fixture: 10 players (5 per side),
