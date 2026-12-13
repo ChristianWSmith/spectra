@@ -13,10 +13,10 @@ import (
 	"time"
 
 	"github.com/ChristianWSmith/spectra/internal/analytics"
+	"github.com/ChristianWSmith/spectra/internal/asidecar"
 	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/extract"
 	"github.com/ChristianWSmith/spectra/internal/models"
-	"github.com/ChristianWSmith/spectra/internal/sidecar"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
@@ -101,10 +101,7 @@ func TestHeatmapPresenceProgressDenominators(t *testing.T) {
 	// TestHeatmapPresenceBandFilter's sidecar seeding): a single zstd
 	// block, so the load phase reports 0 → 100 in two honest steps.
 	dir := filepath.Join(data.MatchesDir(), strconv.FormatInt(id, 10))
-	w, err := sidecar.NewWriter(dir, 64)
-	if err != nil {
-		t.Fatalf("NewWriter: %v", err)
-	}
+	w := asidecar.NewWriter(dir)
 	for i := 0; i < 100; i++ {
 		players := []extract.PositionPlayer{
 			{SteamID: 100, X: 0, Y: 0, Z: 0},
@@ -114,7 +111,7 @@ func TestHeatmapPresenceProgressDenominators(t *testing.T) {
 			t.Fatalf("AddFrame %d: %v", i, err)
 		}
 	}
-	if _, err := w.Close(64); err != nil {
+	if _, err := w.Close(); err != nil {
 		t.Fatalf("Close sidecar: %v", err)
 	}
 

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/klauspost/compress/zstd"
 
+	"github.com/ChristianWSmith/spectra/internal/asidecar"
 	"github.com/ChristianWSmith/spectra/internal/extract"
 )
 
@@ -93,7 +95,8 @@ func TestGoldenStateStream(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewWriter: %v", err)
 	}
-	em, err := extract.Parse(t.Context(), zr, extract.ParseOptions{Positions: w, State: w})
+	aw := asidecar.NewWriter(dir)
+	em, err := extract.Parse(t.Context(), zr, extract.ParseOptions{Positions: w, State: w, Analysis: aw})
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
@@ -122,9 +125,18 @@ func TestGoldenStateStream(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadRange: %v", err)
 	}
-	frames, err := DecodeFrames(posRaw, meta.Players)
+	// Frame ticks come from the analysis sidecar: the replay sidecar's
+	// position decoder is not part of the replay read path.
+	if _, err := aw.Close(); err != nil {
+		t.Fatalf("analysis Close: %v", err)
+	}
+	ar, err := asidecar.Open(dir)
 	if err != nil {
-		t.Fatalf("DecodeFrames: %v", err)
+		t.Fatalf("analysis Open: %v", err)
+	}
+	frames, err := ar.Frames(math.MinInt32, math.MaxInt32, nil)
+	if err != nil {
+		t.Fatalf("analysis Frames: %v", err)
 	}
 	stateRaw, err := r.ReadStateRange(0, 0)
 	if err != nil {
@@ -143,7 +155,7 @@ func TestGoldenStateStream(t *testing.T) {
 	if len(em.Rounds) == 0 {
 		t.Fatal("no counted rounds")
 	}
-	if frames[0].Tick != em.Rounds[0].StartTick {
+	if int(frames[0].Tick) != em.Rounds[0].StartTick {
 		t.Errorf("first position frame tick = %d, want the first counted round's startTick %d",
 			frames[0].Tick, em.Rounds[0].StartTick)
 	}
@@ -272,7 +284,7 @@ func TestGoldenStateStream(t *testing.T) {
 	// ---- weapon_fire ↔ attackButton acceptance cross-check ----
 	ticks := make([]int, len(frames))
 	for i, fr := range frames {
-		ticks[i] = fr.Tick
+		ticks[i] = int(fr.Tick)
 	}
 	// Per-slot attack transitions (records only carry changes).
 	type attackPoint struct {

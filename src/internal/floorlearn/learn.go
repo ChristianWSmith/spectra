@@ -15,9 +15,25 @@ import (
 	"math"
 
 	"github.com/ChristianWSmith/spectra/internal/floors"
-	"github.com/ChristianWSmith/spectra/internal/sidecar"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
+
+// floorFrameRate is the demo frame rate the scan's sample stride is taken
+// from: the analysis sidecar stores one frame per demo frame, at 64 a second
+// (the value is floorlearn's own; it does not import the replay sidecar).
+const floorFrameRate = 64
+
+// Frame is one stored frame as floor learning reads it: the players alive at
+// that frame, one entry per SteamID.
+type Frame struct {
+	Players []Player
+}
+
+// Player is one player's sample: feet position and whether they are airborne.
+type Player struct {
+	X, Y, Z float64
+	Air     bool
+}
 
 const (
 	// SamplesPerSecond is how often a position is judged (8 of the 64 frames
@@ -107,7 +123,7 @@ func Confirmed(f *floors.File, spots []store.FloorSpot) map[uint32]bool {
 // confirmed. known is updated in place, so a later call does not repeat a
 // floor. stride is the number of frames per sample.
 func Confirm(f *floors.File, known map[uint32]bool, mapName string, matchID int64,
-	frames []sidecar.FrameWithPlayers, first, stride int) []store.FloorSpot {
+	frames []Frame, first, stride int) []store.FloorSpot {
 	if stride < 1 {
 		stride = 1
 	}

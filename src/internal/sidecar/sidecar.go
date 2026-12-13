@@ -66,10 +66,9 @@ const (
 	maxSlots = 16
 	// coordClamp bounds world coordinates into the int16 grid.
 	coordClamp = 32767
-	// side bits in the flags byte: 0 unknown, 1 t, 2 ct (sideMask is the
-	// value mask; shift by sideShift at use).
+	// side bits in the flags byte: 0 unknown, 1 t, 2 ct (shift by sideShift
+	// at use).
 	sideShift       = 2
-	sideMask        = 3
 	flagSideUnknown = 0
 	flagSideT       = 1
 	flagSideCT      = 2
@@ -216,19 +215,6 @@ func sideFlagBits(side string) byte {
 		return flagSideCT << sideShift
 	default:
 		return flagSideUnknown << sideShift
-	}
-}
-
-// sideFlagString maps decoded flags-byte side bits back to the models side
-// vocabulary ("" for unknown).
-func sideFlagString(flags byte) string {
-	switch (flags >> sideShift) & sideMask {
-	case flagSideT:
-		return "t"
-	case flagSideCT:
-		return "ct"
-	default:
-		return ""
 	}
 }
 

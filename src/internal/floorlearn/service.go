@@ -12,9 +12,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ChristianWSmith/spectra/internal/asidecar"
 	"github.com/ChristianWSmith/spectra/internal/budget"
 	"github.com/ChristianWSmith/spectra/internal/floors"
-	"github.com/ChristianWSmith/spectra/internal/sidecar"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
@@ -163,35 +163,33 @@ func (s *Service) Pass(ctx context.Context) (int, error) {
 // start. Spots are saved per chunk, so an interrupted scan keeps its progress.
 func (s *Service) scanMatch(ctx context.Context, m store.MatchMap, f *floors.File, hash string) error {
 	dir := filepath.Join(s.o.MatchesDir, fmt.Sprint(m.ID))
-	r, err := sidecar.Open(dir)
+	r, err := asidecar.Open(dir)
 	if err != nil {
 		slog.Info("floorlearn: no usable position sidecar; match recorded", "match", m.ID, "error", err)
 		return s.o.Store.SetFloorScanHash(m.ID, hash)
 	}
-	meta := r.Meta()
+	total := r.FrameCount()
 	stored, err := s.o.Store.FloorSpots(m.Map)
 	if err != nil {
 		return err
 	}
 	known := Confirmed(f, stored)
-	stride := meta.SampleRate / SamplesPerSecond
+	stride := floorFrameRate / SamplesPerSecond
 	if stride < 1 {
 		stride = 1
 	}
-	for from := 0; from < meta.Frames; from += chunkFrames {
+	for from := 0; from < total; from += chunkFrames {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		to := from + chunkFrames
-		raw, err := r.ReadRange(from, to)
+		samples, err := r.FramesAt(from, from+chunkFrames)
 		if err != nil {
 			slog.Warn("floorlearn: unreadable position sidecar; match recorded", "match", m.ID, "frame", from, "error", err)
 			break
 		}
-		frames, err := sidecar.DecodeFrames(raw, meta.Players)
-		if err != nil {
-			slog.Warn("floorlearn: unreadable position sidecar; match recorded", "match", m.ID, "frame", from, "error", err)
-			break
+		frames := make([]Frame, len(samples))
+		for i, fr := range samples {
+			frames[i] = frameOf(fr)
 		}
 		spots := Confirm(f, known, m.Map, m.ID, frames, from, stride)
 		if err := s.o.Store.AddFloorSpots(spots); err != nil {
@@ -246,4 +244,15 @@ func floorHash(path string) (string, error) {
 	}
 	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:]), nil
+}
+
+// frameOf converts one stored analysis frame to floor learning's view: each
+// SteamID once (its first sighting), at full precision.
+func frameOf(fr asidecar.Frame) Frame {
+	players := asidecar.FirstSightings(fr.Players)
+	out := Frame{Players: make([]Player, len(players))}
+	for i, p := range players {
+		out.Players[i] = Player{X: float64(p.X), Y: float64(p.Y), Z: float64(p.Z), Air: p.Air}
+	}
+	return out
 }

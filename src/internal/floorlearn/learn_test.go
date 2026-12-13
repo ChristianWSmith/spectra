@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/floors"
-	"github.com/ChristianWSmith/spectra/internal/sidecar"
 )
 
 // deckFile is a floor file of one flat deck: a row of columns along x, all on
@@ -18,8 +17,8 @@ func deckFile(cols int, z int32) *floors.File {
 }
 
 // standing is one frame with one player standing at (x, y, z).
-func standing(x, y, z float64) sidecar.FrameWithPlayers {
-	return sidecar.FrameWithPlayers{Players: []sidecar.FramePlayer{{X: x, Y: y, Z: z}}}
+func standing(x, y, z float64) Frame {
+	return Frame{Players: []Player{{X: x, Y: y, Z: z}}}
 }
 
 // One footstep confirms the whole floor: a later footstep on another column of
@@ -27,14 +26,14 @@ func standing(x, y, z float64) sidecar.FrameWithPlayers {
 func TestOneFootstepConfirmsWholeFloor(t *testing.T) {
 	f := deckFile(10, 0)
 	known := map[uint32]bool{}
-	spots := Confirm(f, known, "de_test", 1, []sidecar.FrameWithPlayers{standing(40, 8, 0)}, 0, 1)
+	spots := Confirm(f, known, "de_test", 1, []Frame{standing(40, 8, 0)}, 0, 1)
 	if len(spots) != 1 {
 		t.Fatalf("first footstep spots = %d, want 1", len(spots))
 	}
 	if !known[0] {
 		t.Fatal("floor 0 not confirmed after a footstep on it")
 	}
-	again := Confirm(f, known, "de_test", 1, []sidecar.FrameWithPlayers{standing(120, 8, 0)}, 0, 1)
+	again := Confirm(f, known, "de_test", 1, []Frame{standing(120, 8, 0)}, 0, 1)
 	if len(again) != 0 {
 		t.Fatalf("footstep on an already confirmed floor added %d spots", len(again))
 	}
@@ -45,12 +44,12 @@ func TestOneFootstepConfirmsWholeFloor(t *testing.T) {
 func TestOnlyStandingNearAHeightConfirms(t *testing.T) {
 	f := deckFile(4, 0)
 	known := map[uint32]bool{}
-	airborne := sidecar.FrameWithPlayers{Players: []sidecar.FramePlayer{{X: 8, Y: 8, Z: 0, Air: true}}}
-	if got := Confirm(f, known, "m", 1, []sidecar.FrameWithPlayers{airborne}, 0, 1); len(got) != 0 {
+	airborne := Frame{Players: []Player{{X: 8, Y: 8, Z: 0, Air: true}}}
+	if got := Confirm(f, known, "m", 1, []Frame{airborne}, 0, 1); len(got) != 0 {
 		t.Fatalf("airborne sample confirmed %d spots", len(got))
 	}
 	tooHigh := standing(8, 8, 40) // 40 units above the deck: no standable height within 18
-	if got := Confirm(f, known, "m", 1, []sidecar.FrameWithPlayers{tooHigh}, 0, 1); len(got) != 0 {
+	if got := Confirm(f, known, "m", 1, []Frame{tooHigh}, 0, 1); len(got) != 0 {
 		t.Fatalf("sample 40 units off the deck confirmed %d spots", len(got))
 	}
 }
@@ -61,7 +60,7 @@ func TestReachIsStrict(t *testing.T) {
 	known := map[uint32]bool{}
 	// x = 32: the column centred 8 is exactly 24 away, so it is out of reach
 	// (it would otherwise win, being first in order and at the same height).
-	got := Confirm(f, known, "m", 1, []sidecar.FrameWithPlayers{standing(32, 8, 0)}, 0, 1)
+	got := Confirm(f, known, "m", 1, []Frame{standing(32, 8, 0)}, 0, 1)
 	if len(got) != 1 || got[0].X != 24 {
 		t.Fatalf("spots = %+v, want one at the column centred 24", got)
 	}
@@ -71,11 +70,11 @@ func TestReachIsStrict(t *testing.T) {
 func TestOnlySampleFramesCount(t *testing.T) {
 	f := deckFile(2, 0)
 	known := map[uint32]bool{}
-	frames := []sidecar.FrameWithPlayers{standing(8, 8, 0), standing(8, 8, 0)} // absolute frames 1 and 2
+	frames := []Frame{standing(8, 8, 0), standing(8, 8, 0)} // absolute frames 1 and 2
 	if got := Confirm(f, known, "m", 1, frames, 1, 8); len(got) != 0 {
 		t.Fatalf("off-stride frames confirmed %d spots", len(got))
 	}
-	frames = []sidecar.FrameWithPlayers{standing(8, 8, 0)} // absolute frame 8
+	frames = []Frame{standing(8, 8, 0)} // absolute frame 8
 	if got := Confirm(f, known, "m", 1, frames, 8, 8); len(got) != 1 {
 		t.Fatalf("on-stride frame confirmed %d spots, want 1", len(got))
 	}

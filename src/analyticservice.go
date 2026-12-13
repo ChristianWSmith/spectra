@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"math"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -18,10 +19,10 @@ import (
 	sqlite3 "modernc.org/sqlite/lib"
 
 	"github.com/ChristianWSmith/spectra/internal/analytics"
+	"github.com/ChristianWSmith/spectra/internal/asidecar"
 	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/library"
 	"github.com/ChristianWSmith/spectra/internal/models"
-	"github.com/ChristianWSmith/spectra/internal/sidecar"
 	"github.com/ChristianWSmith/spectra/internal/store"
 	"github.com/ChristianWSmith/spectra/internal/thresholds"
 )
@@ -1446,6 +1447,14 @@ func presenceSourceFor(st *store.Store, matchID int64) (presenceSource, error) {
 		sideAt: func(steamID string, round int) string { return exact[round][steamID] }}, nil
 }
 
+// heatmapFrameRate is the rate the presence dwell is weighted by: each
+// counted player-frame deposits 1/heatmapFrameRate seconds. The analysis
+// sidecar stores every demo frame, one per frame the parser emits (the
+// cadence the replay sidecar always had: its frames were 1:1 with demo
+// frames), so the sampling ticks are the demo's frames. The value is the
+// heatmap's own: it does not import the replay sidecar's constant.
+const heatmapFrameRate = 64
+
 // presenceRaster accumulates time-weighted dwell per cell over one or more
 // matches into ONE shared raster (the career heatmap's single-grid rule; the
 // match heatmap is the one-source case).
@@ -1505,18 +1514,21 @@ func presenceRaster(srcs []presenceSource, f HeatmapFilter, progress func(stage 
 		emit(stage, int(math.Round(sum*heatmapUnitScale)), len(frac)*heatmapUnitScale)
 	}
 	report()
-	// Whole sidecar stream, decoded with honest per-block progress
-	// (sidecar.LoadProgress = Open → block walk → DecodeFrames per block).
-	load := func(src presenceSource, cb func(done, total int)) (sidecar.Stream, bool, error) {
+	// Whole analysis stream, read with honest per-block progress
+	// (asidecar.Open → Frames, one callback per block).
+	load := func(src presenceSource, cb func(done, total int)) ([]asidecar.Frame, bool, error) {
 		dir := filepath.Join(data.MatchesDir(), strconv.FormatInt(src.matchID, 10))
-		stream, err := sidecar.LoadProgress(dir, 0, 0, cb)
-		if err != nil {
-			if skipNoSidecar && errors.Is(err, sidecar.ErrNoSidecar) {
-				return sidecar.Stream{}, false, nil
+		r, err := asidecar.Open(dir)
+		if err == nil {
+			var frames []asidecar.Frame
+			if frames, err = r.Frames(math.MinInt32, math.MaxInt32, cb); err == nil {
+				return frames, true, nil
 			}
-			return sidecar.Stream{}, false, fmt.Errorf("couldn't load the heatmap: %w", err)
 		}
-		return stream, true, nil
+		if skipNoSidecar && errors.Is(err, os.ErrNotExist) {
+			return nil, false, nil
+		}
+		return nil, false, fmt.Errorf("couldn't load the heatmap: %w", err)
 	}
 	keep := func(src presenceSource, steamID string, round int) bool {
 		if !f.admitsPlayer(steamID) {
@@ -1536,12 +1548,12 @@ func presenceRaster(srcs []presenceSource, f HeatmapFilter, progress func(stage 
 
 	// Extent pass: sampled extents (every 8th frame) for the bounds. The
 	// per-frame loop feeds the raster unit's first half.
-	streams := make([]*sidecar.Stream, len(srcs))
+	streams := make([][]asidecar.Frame, len(srcs))
 	present := make([]bool, len(srcs))
 	minX, minY := math.Inf(1), math.Inf(1)
 	maxX, maxY := math.Inf(-1), math.Inf(-1)
 	for i, src := range srcs {
-		stream, ok, err := load(src, func(done, total int) {
+		frames, ok, err := load(src, func(done, total int) {
 			if total > 0 {
 				frac[2*i] = float64(done) / float64(total)
 				report()
@@ -1558,10 +1570,10 @@ func presenceRaster(srcs []presenceSource, f HeatmapFilter, progress func(stage 
 		frac[2*i] = 1
 		present[i] = true
 		if single {
-			streams[i] = &stream
+			streams[i] = frames
 		}
-		n := float64(len(stream.Frames))
-		for j, fr := range stream.Frames {
+		n := float64(len(frames))
+		for j, fr := range frames {
 			if j&63 == 0 && n > 0 {
 				frac[2*i+1] = 0.5 * float64(j) / n
 				report()
@@ -1569,23 +1581,23 @@ func presenceRaster(srcs []presenceSource, f HeatmapFilter, progress func(stage 
 			if j%8 != 0 {
 				continue
 			}
-			rn, found := store.RoundForTick(src.rounds, fr.Tick)
+			rn, found := store.RoundForTick(src.rounds, int(fr.Tick))
 			if !found || !inRoundRange(rn) {
 				continue
 			}
 			// Freeze frames are not live play: they set no extent (inFreezeTime
 			// — the same skip the add pass applies, or the bounds would
 			// describe samples the dwell pass drops).
-			if inFreezeTime(src.rounds, fr.Tick) {
+			if inFreezeTime(src.rounds, int(fr.Tick)) {
 				continue
 			}
-			for _, p := range fr.Players {
+			for _, p := range asidecar.FirstSightings(fr.Players) {
 				sid := strconv.FormatUint(p.SteamID, 10)
-				if !keep(src, sid, rn) || !f.zInBand(p.Z, true) {
+				if !keep(src, sid, rn) || !f.zInBand(float64(p.Z), true) {
 					continue
 				}
-				minX, minY = math.Min(minX, p.X), math.Min(minY, p.Y)
-				maxX, maxY = math.Max(maxX, p.X), math.Max(maxY, p.Y)
+				minX, minY = math.Min(minX, float64(p.X)), math.Min(minY, float64(p.Y))
+				maxX, maxY = math.Max(maxX, float64(p.X)), math.Max(maxY, float64(p.Y))
 			}
 		}
 		frac[2*i+1] = 0.5
@@ -1613,8 +1625,8 @@ func presenceRaster(srcs []presenceSource, f HeatmapFilter, progress func(stage 
 		if !present[i] {
 			continue
 		}
-		stream := streams[i]
-		if stream == nil {
+		frames := streams[i]
+		if !single {
 			reloaded, _, err := load(src, func(done, total int) {
 				if total > 0 {
 					frac[2*i+1] = 0.5 + 0.25*float64(done)/float64(total)
@@ -1624,35 +1636,31 @@ func presenceRaster(srcs []presenceSource, f HeatmapFilter, progress func(stage 
 			if err != nil {
 				return HeatmapGrid{}, err
 			}
-			stream = &reloaded
+			frames = reloaded
 		}
-		sampleRate := stream.Meta.SampleRate
-		if sampleRate <= 0 {
-			sampleRate = sidecar.SampleRate
-		}
-		dt := 1.0 / float64(sampleRate)
-		n := float64(len(stream.Frames))
-		for j, fr := range stream.Frames {
+		dt := 1.0 / heatmapFrameRate
+		n := float64(len(frames))
+		for j, fr := range frames {
 			if j&63 == 0 && n > 0 {
 				frac[2*i+1] = addBase + addWidth*float64(j)/n
 				report()
 			}
-			rn, found := store.RoundForTick(src.rounds, fr.Tick)
+			rn, found := store.RoundForTick(src.rounds, int(fr.Tick))
 			if !found || !inRoundRange(rn) {
 				continue
 			}
 			// Freeze frames deposit no dwell (the buy phase is not live play —
 			// inFreezeTime): skipping the whole frame keeps the per-player dt
 			// honest for the frames that DO count.
-			if inFreezeTime(src.rounds, fr.Tick) {
+			if inFreezeTime(src.rounds, int(fr.Tick)) {
 				continue
 			}
-			for _, p := range fr.Players {
+			for _, p := range asidecar.FirstSightings(fr.Players) {
 				sid := strconv.FormatUint(p.SteamID, 10)
-				if !keep(src, sid, rn) || !f.zInBand(p.Z, true) {
+				if !keep(src, sid, rn) || !f.zInBand(float64(p.Z), true) {
 					continue
 				}
-				if g.add(p.X, p.Y, dt) {
+				if g.add(float64(p.X), float64(p.Y), dt) {
 					samples++
 				}
 			}

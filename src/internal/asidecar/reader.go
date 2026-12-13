@@ -1,0 +1,263 @@
+package asidecar
+
+import (
+	"encoding/json"
+	"fmt"
+	"math"
+	"os"
+	"slices"
+
+	"github.com/ChristianWSmith/spectra/internal/extract"
+)
+
+// Reader serves one match's analysis file with range access. It
+// reads the file once at Open; blocks are decoded on demand.
+type Reader struct {
+	data []byte
+	ix   index
+}
+
+// Frame is one stored frame: the alive players at Tick, in the order the
+// parser emitted them. Players is nil for an empty frame.
+type Frame struct {
+	Tick    int32
+	Players []extract.PositionPlayer
+}
+
+// Open reads the analysis file of the match whose sidecar directory is
+// matchDir. A missing file is reported with an error wrapping
+// os.ErrNotExist; a malformed one wraps ErrCorrupt.
+func Open(matchDir string) (*Reader, error) {
+	data, err := os.ReadFile(Path(matchDir))
+	if err != nil {
+		return nil, err
+	}
+	idxOff, idxLen, err := checkHeader(data)
+	if err != nil {
+		return nil, err
+	}
+	var ix index
+	if err := json.Unmarshal(data[idxOff:idxOff+idxLen], &ix); err != nil {
+		return nil, fmt.Errorf("%w: index: %v", ErrCorrupt, err)
+	}
+	if ix.Version != Version {
+		return nil, fmt.Errorf("%w: index version %d", ErrCorrupt, ix.Version)
+	}
+	r := &Reader{data: data, ix: ix}
+	for _, refs := range [][]blockRef{ix.Frames, ix.Ticks} {
+		for _, b := range refs {
+			if b.Off < headerSize || b.Off > idxOff || b.Len > idxOff-b.Off {
+				return nil, fmt.Errorf("%w: block out of range", ErrCorrupt)
+			}
+		}
+	}
+	return r, nil
+}
+
+// Frames returns the stored frames whose tick lies in [from, to] (inclusive),
+// in stored order. cb (when non-nil) is called before each frame block is
+// walked and once at the end, with the blocks done and the blocks in the file.
+func (r *Reader) Frames(from, to int32, cb func(done, total int)) ([]Frame, error) {
+	var out []Frame
+	for i, b := range r.ix.Frames {
+		if cb != nil {
+			cb(i, len(r.ix.Frames))
+		}
+		if b.Last < from || b.First > to {
+			continue
+		}
+		raw, err := r.block(b)
+		if err != nil {
+			return nil, err
+		}
+		frames, err := decodeFrameBlock(raw, r.ix.Keys)
+		if err != nil {
+			return nil, err
+		}
+		for _, f := range frames {
+			if f.Tick >= from && f.Tick <= to {
+				out = append(out, f)
+			}
+		}
+	}
+	if cb != nil {
+		cb(len(r.ix.Frames), len(r.ix.Frames))
+	}
+	return out, nil
+}
+
+// FrameCount is the number of stored frames (one per demo frame the parser
+// emitted). Frame indexes run 0..FrameCount-1 in stored order.
+func (r *Reader) FrameCount() int {
+	n := 0
+	for _, b := range r.ix.Frames {
+		n += b.N
+	}
+	return n
+}
+
+// FramesAt returns the stored frames with index in [from, to), in stored
+// order. Indexes are clamped to the file; a block is decoded only when it
+// overlaps the range.
+func (r *Reader) FramesAt(from, to int) ([]Frame, error) {
+	var out []Frame
+	base := 0
+	for _, b := range r.ix.Frames {
+		lo, hi := base, base+b.N
+		base = hi
+		if hi <= from || lo >= to {
+			continue
+		}
+		raw, err := r.block(b)
+		if err != nil {
+			return nil, err
+		}
+		frames, err := decodeFrameBlock(raw, r.ix.Keys)
+		if err != nil {
+			return nil, err
+		}
+		if len(frames) != b.N {
+			return nil, fmt.Errorf("%w: frame block count", ErrCorrupt)
+		}
+		start := max(from, lo) - lo
+		end := min(to, hi) - lo
+		out = append(out, frames[start:end]...)
+	}
+	return out, nil
+}
+
+// FirstSightings returns players with each SteamID kept once, at its first
+// sighting in the frame. The parser may emit one key twice in a frame; the
+// replay sidecar kept the first, and consumers that must agree with it use
+// this. A frame without duplicate keys is returned unchanged.
+func FirstSightings(players []extract.PositionPlayer) []extract.PositionPlayer {
+	for i := range players {
+		for j := 0; j < i; j++ {
+			if players[j].SteamID != players[i].SteamID {
+				continue
+			}
+			kept := append([]extract.PositionPlayer(nil), players[:i]...)
+			for _, p := range players[i+1:] {
+				if !slices.ContainsFunc(kept, func(q extract.PositionPlayer) bool { return q.SteamID == p.SteamID }) {
+					kept = append(kept, p)
+				}
+			}
+			return kept
+		}
+	}
+	return players
+}
+
+func (r *Reader) block(b blockRef) ([]byte, error) {
+	return decompress(r.data[b.Off : b.Off+b.Len])
+}
+func decodeFrameBlock(raw []byte, keys []uint64) ([]Frame, error) {
+	c := &cursor{b: raw}
+	n, err := c.count(1)
+	if err != nil {
+		return nil, err
+	}
+	ticks := make([]int32, n)
+	var prev int64
+	for i := range ticks {
+		d, err := c.varint()
+		if err != nil {
+			return nil, err
+		}
+		prev += d
+		ticks[i] = int32(prev)
+	}
+	counts := make([]int, n)
+	total := 0
+	for i := range counts {
+		v, err := c.count(0)
+		if err != nil {
+			return nil, err
+		}
+		counts[i] = v
+		total += v
+	}
+	players := make([][]extract.PositionPlayer, n)
+	for i, cnt := range counts {
+		if cnt > 0 {
+			players[i] = make([]extract.PositionPlayer, cnt)
+		}
+	}
+	groups, err := c.count(1)
+	if err != nil {
+		return nil, err
+	}
+	filled := 0
+	for g := 0; g < groups; g++ {
+		kidx, err := c.uvarint()
+		if err != nil {
+			return nil, err
+		}
+		if kidx >= uint64(len(keys)) {
+			return nil, fmt.Errorf("%w: key index", ErrCorrupt)
+		}
+		m, err := c.count(1)
+		if err != nil {
+			return nil, err
+		}
+		frames := make([]int, m)
+		prevF := 0
+		for k := range frames {
+			d, err := c.uvarint()
+			if err != nil {
+				return nil, err
+			}
+			prevF += int(d)
+			frames[k] = prevF
+		}
+		slots := make([]int, m)
+		for k := range slots {
+			s, err := c.uvarint()
+			if err != nil {
+				return nil, err
+			}
+			slots[k] = int(s)
+		}
+		var cols [5][]uint64
+		for ci := range cols {
+			cols[ci], err = c.planes(m, 4)
+			if err != nil {
+				return nil, err
+			}
+		}
+		flags, err := c.take(m)
+		if err != nil {
+			return nil, err
+		}
+		for k := 0; k < m; k++ {
+			f := frames[k]
+			if f >= n || slots[k] >= counts[f] {
+				return nil, fmt.Errorf("%w: sample position", ErrCorrupt)
+			}
+			side, err := sideString(flags[k] >> sideBit)
+			if err != nil {
+				return nil, err
+			}
+			players[f][slots[k]] = extract.PositionPlayer{
+				SteamID: keys[kidx],
+				X:       math.Float32frombits(uint32(cols[0][k])),
+				Y:       math.Float32frombits(uint32(cols[1][k])),
+				Z:       math.Float32frombits(uint32(cols[2][k])),
+				Yaw:     math.Float32frombits(uint32(cols[3][k])),
+				Pitch:   math.Float32frombits(uint32(cols[4][k])),
+				Air:     flags[k]&flagAir != 0,
+				Duck:    flags[k]&flagDuck != 0,
+				Side:    side,
+			}
+			filled++
+		}
+	}
+	if filled != total {
+		return nil, fmt.Errorf("%w: sample count", ErrCorrupt)
+	}
+	out := make([]Frame, n)
+	for i := range out {
+		out[i] = Frame{Tick: ticks[i], Players: players[i]}
+	}
+	return out, nil
+}
