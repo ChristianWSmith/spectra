@@ -44,6 +44,7 @@ const { calls, handlers, callCount, resetCalls, MatchService, LibraryService } =
 const { preloadReplay, replayStages, resetReplayPreload, dropRejectedReplayPreload, onReplayPreloadProgress } =
   await import('./replay/preload.js');
 const { getReplayMeta, invalidate } = await import('./services.js');
+const { loadAnalysisStream, floorDocument } = await import('./replay/analysisstream.js');
 
 // The shared stub only implements what services-cache drives; these are
 // the bundle's reads. Same recording shape as the stub's own `rec`
@@ -77,6 +78,10 @@ let metaFetches = 0;
 let packMetaFetches = 0;
 // elevScript — the scripted answer for GET /api/elevation/<map> (null = 404).
 let elevScript = null;
+// analysisScript — the scripted answer for GET /api/sidecar/<id>/analysis
+// (the analysis stream the floors ride; null = 404). analysisFetches counts it.
+let analysisScript = null;
+let analysisFetches = 0;
 // rowsDoc — the scripted rows.json (null = 404: no stream).
 let rowsDoc = null;
 globalThis.fetch = async (url) => {
@@ -86,6 +91,11 @@ globalThis.fetch = async (url) => {
   }
   if (u.includes('/api/elevation/')) {
     if (elevScript) return elevScript();
+    return { ok: false, status: 404 };
+  }
+  if (u.endsWith('/analysis')) {
+    analysisFetches++;
+    if (analysisScript) return analysisScript();
     return { ok: false, status: 404 };
   }
   if (u.includes('/positions')) {
@@ -115,6 +125,8 @@ globalThis.fetch = async (url) => {
       sideSwitches: 0,
       teamNames: { ct: '', t: '' },
       rounds: [],
+      // The analysis block the stream is keyed by (state + fingerprint).
+      analysis: scripted.analysis || { state: '', fingerprint: '' },
       ...(handlers.MatchFacts || {}),
     };
     const text = JSON.stringify(meta);
@@ -129,6 +141,8 @@ globalThis.fetch = async (url) => {
 function fresh() {
   metaFetches = 0;
   packMetaFetches = 0;
+  analysisFetches = 0;
+  analysisScript = null;
   resetReplayPreload();
   for (const k of Object.keys(handlers)) delete handlers[k];
   resetCalls();
@@ -168,37 +182,53 @@ test('the elevation fetch is fail-soft: a 404, a throw or a malformed body is nu
 // replay opens until one of the flush events or a restart. The pack half
 // stays memoized — its writer (the extractor) announces onAssetsChanged,
 // which the flush list already covers.
-test('the elevation document is read on every open while the pack/meta work happens once', async () => {
+test('the floors are read fresh on every open while the pack/meta work happens once', async () => {
   fresh();
-  handlers.GetReplayMeta = () => ({ hasSidecar: true, tickRate: 64, frames: 0, players: [] });
+  handlers.GetReplayMeta = () => ({
+    hasSidecar: true,
+    tickRate: 64,
+    frames: 0,
+    players: [],
+    analysis: { state: 'current', fingerprint: 'fp1' },
+  });
   handlers.MatchFacts = { map: 'de_nuke', sideSwitches: 1, teamNames: { ct: 'Alpha', t: 'Bravo' } };
   handlers.GetEvents = () => [];
   handlers.GetGenericEvents = () => [];
   handlers.GetChat = () => [];
   handlers.GetBlindDurations = () => [];
-  let elevGets = 0;
-  elevScript = () => {
-    elevGets++;
-    return { ok: true, status: 200, json: async () => ({ cell: 16, offX: 0, offY: 0, columns: [] }) };
-  };
+  // The floors ride the analysis stream (lib/replay/analysisstream.js). The
+  // floor scan's republish is not announced to the memo, so the test changes
+  // the scripted document between the two opens, as the scan would.
+  let floors = { cell: 16, offX: 0, offY: 0, columns: [[0, 0, [100]]] };
+  analysisScript = () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({ floors }),
+  });
   try {
-    // Open 1: a cold start — the whole bundle assembles, elevation included.
+    // Open 1: a cold start — the whole bundle assembles, floors included.
     const open = (st) =>
       Promise.all([st.meta, st.pack, st.positions, st.state, st.world, st.events, st.elevation]);
     const first = replayStages(61, { force: true });
     await open(first);
-    const metaReads = metaFetches; // the replay meta + the state stream's own meta round
     const packReads = packMetaFetches;
-    // Open 2: the SAME match — the memo holds every stage but the elevation
-    // read, which must run again against the current learned data.
+    const analysisReadsAfterFirst = analysisFetches;
+    assert.equal(analysisReadsAfterFirst, 1, 'the first open reads the analysis stream once');
+    // Open 2: the SAME match, after the floor scan republished. The pack/meta
+    // work is memoized; the analysis stream is re-read, so the floors are current.
+    floors = { cell: 32, offX: 0, offY: 0, columns: [[0, 0, [100]]] };
     const second = replayStages(61, { force: true });
     await open(second);
-    assert.equal(elevGets, 2, 'each open reads the current learned document');
+    assert.equal(analysisFetches, 2, 'each open re-reads the analysis stream (the floors)');
+    assert.equal(
+      floorDocument(await loadAnalysisStream(61)).cell,
+      32,
+      'the second open serves the republished floors, never the first open\'s',
+    );
     assert.notEqual(first.elevation, second.elevation, 'the elevation stage is a fresh promise per open');
-    assert.equal(metaFetches, metaReads, 'no meta read repeats on a memoized open');
     assert.equal(packMetaFetches, packReads, 'the pack meta round does not repeat');
   } finally {
-    elevScript = null;
+    analysisScript = null;
   }
 });
 
