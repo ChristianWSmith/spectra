@@ -402,9 +402,3 @@ func (s *scan) classify() buckets {
 	}
 	return b
 }
-
-// reachFrom returns every function reachable from fn over the production
-// call graph, including fn itself.
-func (s *scan) reachFrom(fn *ssa.Function) map[*ssa.Function]bool {
-	return reach(s.prodRes.CallGraph, []*ssa.Function{fn})
-}

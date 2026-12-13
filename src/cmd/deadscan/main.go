@@ -62,8 +62,16 @@ func main() {
 	s.buildGraphs()
 	s.collectUses()
 	s.markTestInfra()
+	s.testRes = nil // the test call graph is read only while infrastructure is marked
 	s.markIfaceSatisfied()
 	s.markProdLiterals()
+	// Nothing after markProdLiterals reads a syntax tree or the type
+	// checker's information: classification and the report work from
+	// declarations, reachability and the SSA program. Holding both kept the
+	// parsed module alive through the report, where the scan's heap peaked.
+	for _, p := range s.pkgs {
+		p.Syntax, p.TypesInfo = nil, nil
+	}
 	b := s.classify()
 	failing := s.report(b, readFrontend(strings.Split(*jsDirs, ",")))
 	if failing > 0 {
