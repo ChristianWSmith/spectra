@@ -135,16 +135,25 @@ func TestCounterStrafeRateSynthetic(t *testing.T) {
 	insert(31, "AK-47")    // NULL speed: excluded
 	insert(32, "Glock-18") // no weapons row: excluded
 	insert(99, "AK-47")    // no window sample at this tick: excluded
+	// The counter-strafe seed reads the aim_shots table (AimFacts), so the shots
+	// are written the way analytics.Compute writes them.
+	writeAimDerivations(t, s, id)
 
 	got, ok := counterStrafeRun(t, s, "100")
 	if !ok || math.Abs(got-20.0/30.0) > 1e-9 {
 		t.Fatalf("counter_strafe_rate = %v (valid %v), want 20/30", got, ok)
 	}
 
-	// An empty weapons table: no threshold for any weapon, so NULL.
+	// An empty weapons table: no threshold for any weapon, so NULL. The flag is
+	// written into aim_shots by AimFacts from the weapons table, and a weapon
+	// change marks the metric behind without re-stamping AimFacts, so the facts
+	// are rewritten here the way the recompute rewrites them. Without that the
+	// stored flags keep the old thresholds (a known staleness gap, see the
+	// weapon change path in ReplaceWeaponFacts).
 	if err := s.ReplaceWeaponFacts(nil); err != nil {
 		t.Fatalf("ReplaceWeaponFacts(nil): %v", err)
 	}
+	writeAimDerivations(t, s, id)
 	if _, ok := counterStrafeRun(t, s, "100"); ok {
 		t.Error("counter_strafe_rate with an empty weapons table = a value, want NULL")
 	}
@@ -198,6 +207,8 @@ func TestMatchCounterStrafeRateSynthetic(t *testing.T) {
 	insert(31, "AK-47")
 	insert(32, "Glock-18")
 	insert(99, "AK-47")
+	// The match-scope seed reads the aim_shots table (AimFacts).
+	writeAimDerivations(t, s, id)
 
 	var run string
 	if err := s.db.QueryRow(`SELECT run_expr FROM metrics WHERE name = 'match_counter_strafe_rate'`).Scan(&run); err != nil {

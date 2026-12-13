@@ -40,7 +40,9 @@ func TestMacroAdoptionBatch1RewrittenRowsRunRawText(t *testing.T) {
 		macro   string
 		runText string
 	}{
-		{"match_flash_assists", "JOIN kill_credit AS kcr ON kcr.match_id = e.match_id AND kcr.seq = e.seq", "kcr.counts_as_kill = 1 AND e.victim <> ''"},
+		// The flash change moved this row onto the stored flash pairs (FLASH_PAIR_CTE over the
+		// blind rule's assist_seq); the kill_credit join it used to inline is gone.
+		{"match_flash_assists", "{{FLASH_PAIR_CTE}}", "DISTINCT fb.thrower AS steam_id, fb.assist_seq AS assist_seq FROM fb"},
 		{"match_side_kills", "{{KILLS_CTE}}", "FROM k WHERE counts_as_kill = 1 GROUP BY round, attacker"},
 		{"match_adr", "{{PLAYER_FOLD_JOIN}}", "f ON f.match_id = ps.match_id AND f.steam_id = ps.steam_id"},
 		{"career_aim_accuracy", "{{CAREER_HEAD}}", "SELECT :steam_id AS subject_key, '' AS dim, "},
