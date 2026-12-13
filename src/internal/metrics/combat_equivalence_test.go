@@ -345,8 +345,12 @@ func seedCombatKillCredit(t *testing.T, st *store.Store, matchID int64, em *mode
 		}
 		sides[rs.Round][rs.SteamID] = rs.Side
 	}
-	if err := st.ReplaceKillCredit(matchID, analytics.KillCredit(em.Events, sides)); err != nil {
+	credits := analytics.KillCredit(em.Events, sides)
+	if err := st.ReplaceKillCredit(matchID, credits); err != nil {
 		t.Fatalf("ReplaceKillCredit: %v", err)
+	}
+	if err := st.ReplaceDamageCredit(matchID, analytics.DamageCredit(em.Events, sides, credits)); err != nil {
+		t.Fatalf("ReplaceDamageCredit: %v", err)
 	}
 }
 

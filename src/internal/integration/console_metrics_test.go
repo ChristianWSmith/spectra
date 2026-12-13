@@ -127,6 +127,9 @@ func seedLibraryKillCredit(t *testing.T, st *store.Store, db *sql.DB) {
 		if err := st.ReplaceKillCredit(id, credits); err != nil {
 			t.Fatalf("kill_credit replace: %v", err)
 		}
+		if err := st.ReplaceDamageCredit(id, analytics.DamageCredit(evs, sides, credits)); err != nil {
+			t.Fatalf("damage_credit replace: %v", err)
+		}
 		rounds, err := st.GetRoundInfos(id)
 		if err != nil {
 			t.Fatalf("clutches rounds: %v", err)

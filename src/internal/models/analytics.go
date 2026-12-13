@@ -223,6 +223,19 @@ type KillCredit struct {
 	AssistKind       string `json:"assistKind"` // AssistPlain | AssistFlash | ""
 }
 
+// DamageCredit is one damage_credit row: the which-damage-counts flags of ONE
+// live damage event, keyed by the event's seq. counts is the damage the metrics
+// fold (neither self nor team); team_damage is both sides known and equal;
+// self_damage is an unset attacker or attacker = victim; converted is a credited
+// kill of the same tick and pair (the damage that converted to a kill).
+type DamageCredit struct {
+	Seq        int  `json:"seq"`
+	Counts     bool `json:"counts"`
+	TeamDamage bool `json:"teamDamage"`
+	SelfDamage bool `json:"selfDamage"`
+	Converted  bool `json:"converted"`
+}
+
 // UtilityEvent is one utility_events row: a grenade throw paired with its
 // nearest same-thrower/same-kind detonation. Tick is always the
 // DETONATION tick (a detonation is what emits a row); ThrowTick is the
