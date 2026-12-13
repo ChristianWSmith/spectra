@@ -272,16 +272,6 @@ func TestGetEventDetails(t *testing.T) {
 	}
 }
 
-func intPtr(n int) *int { return &n }
-
-// sameIntPtr reports whether two nullable ints are both nil or both hold the same value.
-func sameIntPtr(a, b *int) bool {
-	if a == nil || b == nil {
-		return a == b
-	}
-	return *a == *b
-}
-
 // TestGetMatchesBatchesHeaders: the batch read returns the same header rows
 // GetMatch returns, in input order, one per id that exists; an unknown id is
 // skipped rather than failing the batch, and an empty input is an empty slice.

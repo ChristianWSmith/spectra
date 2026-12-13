@@ -223,8 +223,8 @@ type agg struct {
 	lastSpent map[uint64]int
 
 	// lastHeldUtil tracks each participant's last EQUIPPED utility this
-	// round (the death-drop util rule's "last held util first" input —
-	// analytics.InferDeathDrops): sampled every frame from the active
+	// round (the death-drop util rule's "last held util first" input, read by
+	// analytics.DeathDrops through the held_util of the kill detail): sampled every frame from the active
 	// weapon (handlers.go FrameDone) and reset in roundStart alongside
 	// the other per-round state (ONE home: roundStart).
 	lastHeldUtil map[uint64]string

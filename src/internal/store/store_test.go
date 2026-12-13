@@ -1935,14 +1935,6 @@ func TestRoundDurationRunsToNextStart(t *testing.T) {
 
 func intPtr(n int) *int { return &n }
 
-// sameIntPtr reports whether two nullable ints are both nil or both hold the same value.
-func sameIntPtr(a, b *int) bool {
-	if a == nil || b == nil {
-		return a == b
-	}
-	return *a == *b
-}
-
 // TestEventRowKillCredit pins the kill_credit join on the event read: an
 // analyzed kill carries its stored flags (non-nil, including the false
 // values), an unanalyzed kill and every non-kill row carry NULLs (nil,

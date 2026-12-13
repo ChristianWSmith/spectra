@@ -1370,7 +1370,7 @@
     },
     {
       "name": "match_weapon_drops",
-      "expr": "{{ROLLUP_OPEN}}match_id AS mid, attacker AS grp, SUM(CASE WHEN (kind = 'weapon_drop') THEN 1 ELSE 0 END) AS v FROM events WHERE events.match_id = :match_id AND ({{HUMAN:attacker:events.attacker}}) {{ROLLUP_CLOSE}}"
+      "expr": "{{ROLLUP_OPEN}}match_id AS mid, steam_id AS grp, COUNT(*) AS v FROM death_drops WHERE death_drops.match_id = :match_id AND ({{HUMAN:steam_id:death_drops.steam_id}}) {{ROLLUP_CLOSE}}"
     },
     {
       "name": "match_weapon_head_accuracy",
