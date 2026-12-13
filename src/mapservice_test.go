@@ -47,7 +47,7 @@ func seedMapPatch(t *testing.T, st *store.Store, sha, mapName string, patch, rou
 	}
 }
 
-func TestMapServiceListAndGetExcludeWorkshop(t *testing.T) {
+func TestMapServiceListExcludesWorkshop(t *testing.T) {
 	st, err := store.Open(":memory:")
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
@@ -73,18 +73,6 @@ func TestMapServiceListAndGetExcludeWorkshop(t *testing.T) {
 	}
 	if list[1].Map != "de_mirage" || list[1].MatchCount != 1 || list[1].RoundCount != 30 {
 		t.Errorf("de_mirage summary = %+v, want 1 match and 30 rounds", list[1])
-	}
-
-	got, err := svc.GetMap("de_mirage")
-	if err != nil {
-		t.Fatalf("GetMap: %v", err)
-	}
-	if got.Map != list[1].Map || got.MatchCount != 1 || got.RoundCount != 30 {
-		t.Errorf("GetMap(de_mirage) = %+v, want the ListMaps row", got)
-	}
-	// A workshop-named id is not an official map: GetMap rejects it.
-	if _, err := svc.GetMap("workshop/123456/de_mirage"); err == nil {
-		t.Errorf("GetMap(workshop id) succeeded, want an error")
 	}
 }
 
@@ -126,28 +114,5 @@ func TestMapServiceLatestPatchThenImport(t *testing.T) {
 	dust := list[0]
 	if dust.LatestPatch != 0 || dust.LatestImportedAt == nil || !dust.LatestImportedAt.Equal(base.Add(time.Hour)) {
 		t.Errorf("de_dust2 latest = %+v, want patch 0 and the newer import", dust)
-	}
-}
-
-func TestMapServiceGetMapZeroMatchesAndBadID(t *testing.T) {
-	st, err := store.Open(":memory:")
-	if err != nil {
-		t.Fatalf("store.Open: %v", err)
-	}
-	t.Cleanup(func() { _ = st.Close() })
-	svc := &MapService{st: st}
-
-	zero, err := svc.GetMap("de_overpass")
-	if err != nil {
-		t.Fatalf("GetMap(valid, no matches): %v", err)
-	}
-	if zero != (models.MapSummary{Map: "de_overpass"}) {
-		t.Errorf("GetMap(no matches) = %+v, want zero summary with the id", zero)
-	}
-
-	for _, bad := range []string{"", "workshop/1/de_mirage", "Dust2", "de_", "de_Mirage"} {
-		if _, err := svc.GetMap(bad); err == nil {
-			t.Errorf("GetMap(%q) succeeded, want an error", bad)
-		}
 	}
 }

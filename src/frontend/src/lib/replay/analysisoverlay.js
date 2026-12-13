@@ -1,21 +1,17 @@
-// The replay's ANALYSIS overlay: the one place Replay reads analysis output
-// from SQLite, until the replay analysis stream (SIDECAR-PLAN S5) carries it.
-//
-// Two things are analysis, not import facts, so they are not in rows.json:
+// The replay's ANALYSIS overlay: the analysis results Replay shows, read from the
+// replay analysis stream (analysisstream.js, SIDECAR-PLAN S5) and never from the
+// database. rows.json carries the import facts; this overlay carries:
 //   · the kill-credit flags of each kill row (countsAsKill, teamKill,
 //     countsAsDeath, isLeaverSelfKill, assistKind) and the kill-row flags the
-//     analysis joins in (throughSmoke, attackerBlind, assistedFlash);
-//   · the death-drop rows (weapon_drop: death_drops), with their negative ids.
+//     analysis joins in (throughSmoke, attackerBlind, assistedFlash), keyed by
+//     the events.seq;
+//   · the death-drop rows (weapon_drop), each with its payload (dropCat, dropAmmo).
 //
-// loadAnalysisOverlay is the single seam S5 swaps for a replay-owned analysis
-// stream keyed by the same events.seq. Its callers (world.js loadWorldBody) see
-// only the overlay shape: kills (Map seq → the analysis fields) and drops (the
-// weapon_drop rows as the store returns them).
-//
-// Fail-soft: a rejected read leaves no overlay (no kill credit, no drop
-// markers), never a load error. The kill rows keep the flags they would have
-// had as the store returned them, and an unanalyzed match reads nil flags.
-import { getEvents } from '../services.js';
+// loadAnalysisOverlay returns { kills, drops, pending }. A pending match (the
+// stream is not current) has no kills and no drops and pending true: its kill
+// rows keep null flags, which Replay reads as "not analysed", never as a false
+// answer. Fail-soft: a failed read is pending, never a load error.
+import { loadAnalysisStream, CURRENT } from './analysisstream.js';
 
 // KILL_OVERLAY_FIELDS are the fields copied onto a kill row. A null flag is
 // kept as null: "not analyzed" stays distinct from a false answer.
@@ -30,35 +26,93 @@ export const KILL_OVERLAY_FIELDS = [
   'assistedFlash',
 ];
 
-// loadAnalysisOverlay reads the kill rows and the death-drop rows of one match
-// (one store read) and returns { kills: Map<seq, fields>, drops: rows }.
+const KILL_COLUMNS = ['seq', ...KILL_OVERLAY_FIELDS];
+
+// dropRow expands one drops row into the weapon_drop shape the replay reads: the
+// same fields the store's death-drop read carried (a drop has no victim, assist,
+// flags or distance of its own, and no kill credit: its seq is its kill's).
+function dropRow(d) {
+  const [seq, , id, tick, round, attacker, attackerName, weapon, postMatch, posX, posY, posZ, cat, mag, reserve] = d;
+  const row = {
+    id,
+    seq,
+    tick,
+    round,
+    kind: 'weapon_drop',
+    attacker,
+    attackerName,
+    victim: '',
+    victimName: '',
+    assister: '',
+    assisterName: '',
+    weapon,
+    headshot: false,
+    wallbang: false,
+    noscope: false,
+    throughSmoke: false,
+    attackerBlind: false,
+    assistedFlash: false,
+    attackerInAir: false,
+    postMatch: !!postMatch,
+    distance: 0,
+    hitgroup: '',
+    dmg: 0,
+    site: '',
+    countsAsKill: null,
+    teamKill: null,
+    countsAsDeath: null,
+    isLeaverSelfKill: null,
+    assistKind: null,
+    dropCat: typeof cat === 'string' ? cat : '',
+    dropAmmo: { mag: Number.isInteger(mag) ? mag : null, reserve: Number.isInteger(reserve) ? reserve : null },
+  };
+  if (posX != null) row.posX = posX;
+  if (posY != null) row.posY = posY;
+  if (posZ != null) row.posZ = posZ;
+  return row;
+}
+
+// unanalysedFields is a kill row's analysis fields before any analysis: null.
+function unanalysedFields() {
+  const fields = {};
+  for (const k of KILL_OVERLAY_FIELDS) fields[k] = null;
+  return fields;
+}
+
+// emptyOverlay is what a pending or failed read gives: no analysis at all.
+function emptyOverlay(pending) {
+  return { kills: new Map(), drops: [], pending };
+}
+
+// loadAnalysisOverlay reads one match's analysis stream and returns
+// { kills: Map<seq, fields>, drops: rows, pending }.
 export async function loadAnalysisOverlay(matchId) {
-  const rows = await getEvents({ matchId, kinds: ['kill', 'weapon_drop'], offset: 0, limit: 0 }).catch(() => []);
+  const stream = await loadAnalysisStream(matchId).catch(() => null);
+  if (!stream || stream.state !== CURRENT) return emptyOverlay(true);
   const kills = new Map();
-  const drops = [];
-  for (const r of rows || []) {
-    if (!r) continue;
-    if (r.kind === 'weapon_drop') {
-      drops.push(r);
-      continue;
-    }
-    if (r.kind !== 'kill') continue;
+  for (const k of stream.doc.kills || []) {
     const fields = {};
-    for (const k of KILL_OVERLAY_FIELDS) fields[k] = r[k] === undefined ? null : r[k];
-    kills.set(r.seq, fields);
+    KILL_OVERLAY_FIELDS.forEach((name, i) => {
+      const v = k[KILL_COLUMNS.indexOf(name)];
+      fields[name] = v === undefined ? null : v;
+    });
+    kills.set(k[0], fields);
   }
-  return { kills, drops };
+  const drops = (stream.doc.drops || []).map(dropRow);
+  return { kills, drops, pending: false };
 }
 
 // mergeAnalysis joins the overlay onto the import rows: each kill row takes its
 // seq's analysis fields, and the death-drop rows follow the rows that share
-// their seq (a drop's seq is its kill's seq, so the drop sorts after the kill).
+// their seq (a drop's seq is its kill's, so the drop sorts after the kill).
 // The result is ordered by seq, as the store read was.
 export function mergeAnalysis(streamRows, overlay) {
   const merged = streamRows.map((r) => {
     if (r.kind !== 'kill') return r;
-    const fields = overlay.kills.get(r.seq);
-    return fields ? { ...r, ...fields } : r;
+    // A kill with no stream entry (or a pending stream) is not analysed: its
+    // flags are null, as the store's read gave them.
+    const fields = overlay.kills.get(r.seq) || unanalysedFields();
+    return { ...r, ...fields };
   });
   return merged.concat(overlay.drops).sort((a, b) => a.seq - b.seq);
 }

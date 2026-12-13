@@ -33,6 +33,10 @@ type Options struct {
 	Busy func() bool
 	// Poll is how often a yielding scan re-checks Busy (default 500ms).
 	Poll time.Duration
+	// Republish is called once per map at the end of a pass that stored floor
+	// spots on it, so the map's replay analysis streams (which carry the floors)
+	// are republished. nil = nothing to republish.
+	Republish func(mapName string) error
 }
 
 // Service scans matches against their map's floor file in the background: one
@@ -100,6 +104,17 @@ func (s *Service) Pass(ctx context.Context) (int, error) {
 	hashes := map[string]string{}
 	files := map[string]*floors.File{}
 	scanned := 0
+	changed := map[string]bool{} // maps whose spots a scan stored this pass
+	defer func() {
+		if s.o.Republish == nil {
+			return
+		}
+		for mapName := range changed {
+			if err := s.o.Republish(mapName); err != nil {
+				slog.Error("floorlearn: republish floors", "map", mapName, "error", err)
+			}
+		}
+	}()
 	for _, m := range matches {
 		if err := ctx.Err(); err != nil {
 			return scanned, err
@@ -153,6 +168,7 @@ func (s *Service) Pass(ctx context.Context) (int, error) {
 		if err != nil {
 			slog.Error("floorlearn: scan", "match", m.ID, "error", err)
 		}
+		changed[m.Map] = true
 		scanned++
 	}
 	return scanned, nil

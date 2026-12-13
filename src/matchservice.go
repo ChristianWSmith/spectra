@@ -87,16 +87,6 @@ func (s *MatchService) GetEvent(id int64) (*models.EventDetail, error) {
 	return s.st.GetEvent(id)
 }
 
-// GetEventDetails returns the events for ids with their JSON payloads in
-// INPUT ORDER (unknown ids skipped, empty input → empty result) — the
-// bulk twin of GetEvent the replay's grenade-entity hydration reads
-// through (one chunked IPC call instead of one round trip per row; a
-// thin delegate over store.GetEventDetails, whose doc owns the exact
-// semantics).
-func (s *MatchService) GetEventDetails(ids []int64) ([]models.EventDetail, error) {
-	return s.st.GetEventDetails(ids)
-}
-
 // GetSoundEvents returns a match's player sounds (footsteps/lands/jumps/
 // fall damage — sound_events) in an INCLUSIVE tick window; either bound
 // <= 0 is open, so (0, 0) reads the whole match (thin delegate over

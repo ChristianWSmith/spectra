@@ -1,9 +1,8 @@
 // Enemy-visibility flag for the replay: "is this player inside an encounter
-// window with any enemy at this tick?". The Go side (ReplayService.EnemyVisibility
-// → store.ListEnemyVisibility) answers per player with MERGED tick ranges, so
-// the flag is a short list lookup, never a re-derivation from pair windows.
-// The loader that fetches those ranges lives in services.js (getEnemyVisibility);
-// this module is pure so the node tests run without the Wails bindings.
+// window with any enemy at this tick?". The ranges are the match's MERGED
+// per-player encounter windows, written by the producer into the replay analysis
+// stream (analysisstream.js windowRows), so the flag is a short list lookup,
+// never a re-derivation from pair windows. This module is pure.
 
 // rangesForPlayer picks one player's ranges out of the match-wide list. round
 // undefined or <= 0 keeps every round. Input order is preserved.

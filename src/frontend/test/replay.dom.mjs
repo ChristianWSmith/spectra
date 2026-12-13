@@ -112,6 +112,11 @@ globalThis.fetch = async (url) => {
   // rows.json (the event stream the world and the connection/blind reads take):
   // the harness's draw-kind fixtures, columnar as rows.go writes them.
   if (String(url).endsWith('/rows')) return { ok: true, json: async () => globalThis.__rowsStreamDoc() };
+  // The analysis stream (analysisstream.js): meta says current, and the
+  // analysis document carries the kill-credit fixture (KILL_ROWS) and the
+  // enemy-visibility windows section W sets (__enemyVis).
+  if (String(url).endsWith('/meta')) return { ok: true, json: async () => ({ analysis: { state: 'current', fingerprint: 'dom' } }) };
+  if (String(url).endsWith('/analysis')) return { ok: true, json: async () => globalThis.__analysisDoc() };
   return { ok: true, arrayBuffer: async () => new ArrayBuffer(8) };
 };
 
@@ -259,6 +264,9 @@ for (const rel of [
   // analysisoverlay.js is the analysis overlay the world merges onto the rows
   // stream (kill credit and death drops; the one S5 seam) — world.js imports it.
   'analysisoverlay.js',
+  // analysisstream.js is the replay analysis stream reader (meta state, kill
+  // credit, windows, floors) the overlay and Replay.svelte read through.
+  'analysisstream.js',
 ]) {
   writeFileSync(join(dir, 'replay', rel), readFileSync(join('src/lib/replay', rel), 'utf8'));
 }
@@ -491,6 +499,15 @@ function rowsStreamDoc() {
   return { s, rows };
 }
 globalThis.__rowsStreamDoc = rowsStreamDoc;
+// The analysis document (analysis.json, columnar): the kill-credit columns of
+// the KILL_ROWS fixture, no drops, and the windows section W sets (__enemyVis).
+globalThis.__analysisDoc = () => ({
+  fingerprint: 'dom',
+  kills: KILL_ROWS.map((k) => [k.seq, k.countsAsKill, k.teamKill, k.countsAsDeath, k.isLeaverSelfKill, k.assistKind, false, false, false]),
+  drops: [],
+  windows: (globalThis.__enemyVis || []).map((w) => [w.steam_id, w.round, w.start_tick, w.end_tick]),
+  floors: null,
+});
 const rowsForKinds = (f) => {
   const kinds = (f && f.kinds) || [];
   if (!kinds.length) return GROUPS.flatMap((g) => g.rows); // empty = all (the store contract)
@@ -561,7 +578,6 @@ export const getEvent = () => Promise.resolve(null);
 // services.js import): none in the stub, so every chunk resolves [] and the
 // grenade rows stay ENTITY-LESS (world.js's own fail-soft contract: an id
 // with no detail row is skipped upstream, never fabricated).
-export const getEventDetails = () => Promise.resolve([]);
 // Player sounds are read from the replay events stream (eventstream.js):
 // the harness's fetch stub has no events.json, so the stream is absent and
 // the sound and chat reads resolve empty. feed.js's footstep read remains
@@ -638,9 +654,6 @@ export const subscribeJobProgress = (cb) => {
   cb(new Map());
   return () => {};
 };
-// Enemy-visibility ranges for section W (per-player merged tick ranges, the
-// Go EnemyVisibility shape). Empty by default; section W sets __enemyVis.
-export const getEnemyVisibility = () => Promise.resolve(globalThis.__enemyVis ?? []);
 `, readFileSync('src/lib/services.js', 'utf8')),
 );
 

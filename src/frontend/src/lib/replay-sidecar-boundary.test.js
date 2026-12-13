@@ -49,14 +49,11 @@ const ALLOWED_FETCH_PREFIXES = [
 const SERVICE_RATCHET = {
   getReplayMeta: { wave: 'allowed', reason: 'replay meta from the sidecar meta.json alone (match facts, roster, rounds)' },
   getEvent: { wave: 'S4', reason: 'selected event row from SQLite (global DB ids, kill-credit joins); S4 selection over the event rows' },
-  getEvents: { wave: 'S5', reason: 'analysis overlay only (lib/replay/analysisoverlay.js: kill-credit flags and death-drop rows) and the feed list (S4 feed); S5 replaces the overlay with the analysis stream' },
-  getEventDetails: { wave: 'S5', reason: 'death-drop payloads (death_drops, analysis) by DB id from SQLite (world.js); S5 analysis stream' },
+  getEvents: { wave: 'S4', reason: 'the S4 feed list (feed.js, owned by the feed worker) reads the event rows from SQLite; the analysis overlay no longer does' },
   getSoundEvents: { wave: 'S4', reason: 'feed footsteps source from SQLite (feed.js); S4 feed over the events stream' },
   getGenericEvents: { wave: 'S4', reason: 'feed landmark generic rows from SQLite (feed.js); S4 feed over the events stream' },
   getEventKeys: { wave: 'S4', reason: 'scrubber event keys from SQLite; S4 derives them over the S3 rows' },
   getScoreboard: { wave: 'S4', reason: 'filter-bar scoreboard from SQLite; S4 derives it over the S3 rows' },
-  getEnemyVisibility: { wave: 'S5', reason: 'encounter windows from SQLite; S5 replay-owned analysis stream' },
-  fetchFloorPayload: { wave: 'S5', reason: 'learned floors via /api/elevation; S5 writes floors into the replay sidecar' },
   saveExport: { wave: 'allowed', reason: 'native save dialog glue (save.js); Go streams the URL through app HTTP routes, no DB read' },
   saveFile: { wave: 'allowed', reason: 'native save dialog, no data read' },
   writeFile: { wave: 'allowed', reason: 'writes the bytes the user chose, no data read' },
@@ -84,11 +81,14 @@ const FETCH_DELEGATED = {
   'src/lib/components/mapxform.js': 'loadMapPack: base is /api/mappack/<map> or the bundled /maps/<map> (static map pack)',
 };
 
+// Replay reads its floors from the analysis stream. services.js still holds the
+// zone editor's floor-picker read (fetchFloorPayload, not Replay): Replay's
+// closure never calls it, and the zone editor is outside the Replay boundary.
 const FETCH_RATCHET = {
   'services.js:fetchFloorPayload': {
     head: '/api/elevation/',
-    wave: 'S5',
-    reason: 'learned floors route; S5 writes floors into the replay sidecar',
+    wave: 'not-replay',
+    reason: 'zone editor floor picker (ZoneSetEditor.svelte), not Replay; Replay reads floors from the analysis stream',
   },
 };
 

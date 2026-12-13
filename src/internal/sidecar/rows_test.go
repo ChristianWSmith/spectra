@@ -1,6 +1,8 @@
 package sidecar
 
 import (
+	"encoding/json"
+	"fmt"
 	"os"
 	"reflect"
 	"regexp"
@@ -9,15 +11,25 @@ import (
 	"testing"
 )
 
-func TestRowsRoundTrip(t *testing.T) {
+// sampleRows is the rows.json fixture's content: a kill with a position and a
+// grenade with an entity, so every column kind is written at least once.
+func sampleRows() []RowFact {
 	x, y, z := 1.5, -2.25, 0.0
 	ent := 42
-	rows := []RowFact{
+	return []RowFact{
 		{Seq: 1, Tick: 10, Round: 1, Kind: "kill", Attacker: "76561198000000001", AttackerName: "a", Victim: "76561198000000002", VictimName: "b",
 			Weapon: "ak47", Headshot: true, PostMatch: true, Distance: 12.5, Dmg: 100, Site: "A",
 			PosX: &x, PosY: &y, PosZ: &z, AttackerPosX: &x, Entity: nil},
 		{Seq: 2, Tick: 20, Round: 1, Kind: "grenade", Attacker: "76561198000000001", Weapon: "Smoke Grenade", AttackerInAir: true, Wallbang: true, Entity: &ent},
 	}
+}
+
+// rowsFixture is the committed rows.json of sampleRows, read by the frontend
+// test (eventstream.test.js) so the JS decoder is pinned to the Go encoder.
+const rowsFixture = "../../frontend/src/lib/replay/testdata/rows-sample.json"
+
+func TestRowsRoundTrip(t *testing.T) {
+	rows := sampleRows()
 	raw, err := EncodeRows(rows)
 	if err != nil {
 		t.Fatal(err)
@@ -26,13 +38,112 @@ func TestRowsRoundTrip(t *testing.T) {
 	if err != nil || string(again) != string(raw) {
 		t.Fatalf("EncodeRows is not deterministic")
 	}
-	got, err := DecodeRows(raw)
+	got, err := decodeRowsForTest(raw)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(got, rows) {
 		t.Fatalf("round trip changed the rows:\n got %+v\nwant %+v", got, rows)
 	}
+}
+
+// TestRowsFixtureMatchesEncoder pins the committed fixture to EncodeRows, so
+// the frontend's expandRows test reads exactly what the import writes.
+func TestRowsFixtureMatchesEncoder(t *testing.T) {
+	want, err := EncodeRows(sampleRows())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(rowsFixture)
+	if err != nil {
+		t.Fatalf("read fixture: %v", err)
+	}
+	if string(got) != string(want) {
+		t.Fatalf("rows fixture drifted from EncodeRows; regenerate %s:\n got %s\nwant %s", rowsFixture, got, want)
+	}
+}
+
+// decodeRowsForTest is EncodeRows' inverse, test-only: production reads
+// rows.json in the frontend (expandRows). It is the oracle the round trip and
+// the golden check decode with.
+func decodeRowsForTest(raw []byte) ([]RowFact, error) {
+	var doc rowsDoc
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return nil, fmt.Errorf("couldn't decode the replay rows: %w", err)
+	}
+	str := func(v any) (string, error) {
+		f, ok := v.(float64)
+		if !ok || int(f) < 0 || int(f) >= len(doc.S) {
+			return "", fmt.Errorf("replay rows: string index %v out of range", v)
+		}
+		return doc.S[int(f)], nil
+	}
+	num := func(v any) float64 {
+		f, _ := v.(float64)
+		return f
+	}
+	optNum := func(v any) *float64 {
+		f, ok := v.(float64)
+		if !ok {
+			return nil
+		}
+		return &f
+	}
+	out := make([]RowFact, 0, len(doc.Rows))
+	for _, r := range doc.Rows {
+		if len(r) != 23 {
+			return nil, fmt.Errorf("replay rows: a row has %d columns, want 23", len(r))
+		}
+		var f RowFact
+		f.Seq, f.Tick, f.Round = int(num(r[0])), int(num(r[1])), int(num(r[2]))
+		var err error
+		if f.Kind, err = str(r[3]); err != nil {
+			return nil, err
+		}
+		if f.Attacker, err = str(r[4]); err != nil {
+			return nil, err
+		}
+		if f.AttackerName, err = str(r[5]); err != nil {
+			return nil, err
+		}
+		if f.Victim, err = str(r[6]); err != nil {
+			return nil, err
+		}
+		if f.VictimName, err = str(r[7]); err != nil {
+			return nil, err
+		}
+		if f.Assister, err = str(r[8]); err != nil {
+			return nil, err
+		}
+		if f.AssisterName, err = str(r[9]); err != nil {
+			return nil, err
+		}
+		if f.Weapon, err = str(r[10]); err != nil {
+			return nil, err
+		}
+		flags := int(num(r[11]))
+		f.Headshot = flags&rowFlagHeadshot != 0
+		f.Wallbang = flags&rowFlagWallbang != 0
+		f.Noscope = flags&rowFlagNoscope != 0
+		f.AttackerInAir = flags&rowFlagAttackerInAir != 0
+		f.PostMatch = flags&rowFlagPostMatch != 0
+		f.Distance = num(r[12])
+		if f.Hitgroup, err = str(r[13]); err != nil {
+			return nil, err
+		}
+		f.Dmg = int(num(r[14]))
+		if f.Site, err = str(r[15]); err != nil {
+			return nil, err
+		}
+		f.PosX, f.PosY, f.PosZ = optNum(r[16]), optNum(r[17]), optNum(r[18])
+		f.AttackerPosX, f.AttackerPosY, f.AttackerPosZ = optNum(r[19]), optNum(r[20]), optNum(r[21])
+		if e := optNum(r[22]); e != nil {
+			n := int(*e)
+			f.Entity = &n
+		}
+		out = append(out, f)
+	}
+	return out, nil
 }
 
 // TestReplayRowKindsMatchDrawKinds pins ReplayRowKinds to the frontend's

@@ -163,10 +163,6 @@ export const MatchService = {
   GetSoundEvents: rec('GetSoundEvents'),
   GetSoundEventPresence: rec('GetSoundEventPresence'),
 };
-export const ReplayService = {
-  // Per-player merged enemy-visibility ranges (the replay's encounter-window read).
-  EnemyVisibility: rec('EnemyVisibility'),
-};
 export const AnalyticsService = {
   // Background recompute (the cache tests pin its completion-driven flush).
   RecomputeAnalysis: rec('RecomputeAnalysis'),
@@ -200,11 +196,10 @@ export const ProfileService = {
   GetCareerHeatmap: rec('GetCareerHeatmap'),
   GetCareerHeatmapEvents: rec('GetCareerHeatmapEvents'),
 };
-// The Maps pillar's service: the map list (loadMapNames), one map's summary and
-// its pooled raster (getMapHeatmap). services.js imports it by name at link time.
+// The Maps pillar's service: the map list (loadMapNames) and its pooled raster
+// (getMapHeatmap). services.js imports it by name at link time.
 export const MapService = {
   ListMaps: rec('ListMaps'),
-  GetMap: rec('GetMap'),
   GetMapHeatmap: rec('GetMapHeatmap'),
   GetMapHeatmapEvents: rec('GetMapHeatmapEvents'),
 };

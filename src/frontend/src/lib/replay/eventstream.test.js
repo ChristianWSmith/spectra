@@ -4,6 +4,7 @@
 // (from frontend/).
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   forgetEventStreams,
   loadSoundStream,
@@ -135,4 +136,31 @@ test('genericRowsOf reproduces the store page clamp (500 default, 5000 max)', ()
   assert.equal(genericRowsOf(rows, 9, 'buytime_ended', -1, 0, 0).length, 500);
   assert.equal(genericRowsOf(rows, 9, 'buytime_ended', -1, 9000, 0).length, 5000);
   assert.equal(genericRowsOf(rows, 9, 'buytime_ended', -1, 10, 5995).length, 5);
+});
+
+// The committed rows.json the Go encoder writes for its sample rows
+// (internal/sidecar TestRowsFixtureMatchesEncoder pins the bytes). expandRows
+// must read it back to exactly the rows the Go test encodes.
+test('expandRows reads the committed rows.json fixture the Go encoder writes', async () => {
+  const { expandRows } = await import('./eventstream.js');
+  const doc = JSON.parse(readFileSync(new URL('./testdata/rows-sample.json', import.meta.url), 'utf8'));
+  assert.deepEqual(expandRows(doc), [
+    {
+      seq: 1, tick: 10, round: 1, kind: 'kill',
+      attacker: '76561198000000001', attackerName: 'a',
+      victim: '76561198000000002', victimName: 'b',
+      assister: '', assisterName: '', weapon: 'ak47',
+      distance: 12.5, hitgroup: '', dmg: 100, site: 'A',
+      headshot: true, wallbang: false, noscope: false, attackerInAir: false, postMatch: true,
+      posX: 1.5, posY: -2.25, posZ: 0, attackerPosX: 1.5,
+    },
+    {
+      seq: 2, tick: 20, round: 1, kind: 'grenade',
+      attacker: '76561198000000001', attackerName: '',
+      victim: '', victimName: '', assister: '', assisterName: '', weapon: 'Smoke Grenade',
+      distance: 0, hitgroup: '', dmg: 0, site: '',
+      headshot: false, wallbang: true, noscope: false, attackerInAir: true, postMatch: false,
+      entity: 42,
+    },
+  ]);
 });
