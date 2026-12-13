@@ -622,9 +622,9 @@ var builtinSeed = []struct {
 		rows:           8, wantAll: 5400, wantLabels: eightLabels,
 	},
 	{
-		// No weapon_drop events in the corpus → value 0; the subject's N
+		// No death_drops rows in the corpus → value 0; the subject's N
 		// is its own event count (270/234 alternating) → not asserted.
-		name: "match_weapon_drops", expr: "SELECT grp AS subject_key, '' AS dim, v AS value FROM (SELECT match_id AS mid, attacker AS grp, SUM(CASE WHEN (kind = 'weapon_drop') THEN 1 ELSE 0 END) AS v FROM events WHERE events.match_id = :match_id AND (attacker <> '' AND NOT is_bot_key(events.attacker)) GROUP BY mid, grp ORDER BY mid, grp) WHERE mid = :match_id",
+		name: "match_weapon_drops", expr: "SELECT grp AS subject_key, '' AS dim, v AS value FROM (SELECT match_id AS mid, steam_id AS grp, COUNT(*) AS v FROM death_drops WHERE death_drops.match_id = :match_id AND (steam_id <> '' AND NOT is_bot_key(death_drops.steam_id)) GROUP BY mid, grp ORDER BY mid, grp) WHERE mid = :match_id",
 		scope: "match", format: "int", shortName: "",
 		interpretation: "death-drop count (corpus: none recorded)",
 		rows:           8, wantAll: 0, wantLabels: eightLabels,

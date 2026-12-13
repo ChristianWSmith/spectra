@@ -73,6 +73,21 @@ const (
 // zstdMagic is the 4-byte frame magic 28 b5 2f fd; anything else is a raw .dem.
 var zstdMagic = [4]byte{0x28, 0xb5, 0x2f, 0xfd}
 
+// readEventKindCounts counts the stored typed events of a match per kind, read
+// through GetEvents (every kind, unlimited): the census the golden fixture pins.
+func readEventKindCounts(t *testing.T, st *store.Store, id int64) map[string]int {
+	t.Helper()
+	rows, err := st.GetEvents(models.EventFilter{MatchID: id, Limit: store.MaxEventLimit})
+	if err != nil {
+		t.Fatalf("GetEvents: %v", err)
+	}
+	counts := map[string]int{}
+	for _, r := range rows {
+		counts[r.Kind]++
+	}
+	return counts
+}
+
 // modelEventKinds is the full typed-event vocabulary (models.EventKind
 // constants). The fixture records a count for every kind, even 0.
 var modelEventKinds = []string{
@@ -102,10 +117,10 @@ var modelEventKinds = []string{
 	// was added — eventTotal 3,407 → 4,386, kinds distinct 18 → 19.
 	models.EventGrenadeBounce,
 	// weapon_drop / weapon_pickup (the dropped-gun/util map evidence):
-	// every golden kill carries an inventory, so weapon_drop is NOT zero
-	// there (~160 rows on de_cache — a gun + at most one util per
-	// death); weapon_pickup counts only gun/util item_pickup rows (buys
-	// included — the frontend rule filters them).
+	// weapon_drop is read back from death_drops (TestGolden counts it
+	// through GetEvents, drops included: 273 on de_cache — a gun + at most
+	// one util + a kit per death); weapon_pickup counts only gun/util
+	// item_pickup rows (buys included — the frontend rule filters them).
 	models.EventWeaponDrop,
 	models.EventWeaponPickup,
 	// grenade_land is the decoy ACTIVATION (models.EventGrenadeLand):
@@ -414,6 +429,20 @@ func TestGolden(t *testing.T) {
 	// M3 analytics pass over the same extract (always — its safety nets
 	// hold in both update and verify mode).
 	gotAnalytics := runGoldenAnalytics(t, m, gst, gid)
+	// The death drops are not import events (they are inferred at analyze and
+	// read back as weapon_drop rows), so the event census is taken through the
+	// typed-event read: every kind, drops included, as the feed lists them.
+	readKinds := readEventKindCounts(t, gst, gid)
+	for _, k := range modelEventKinds {
+		got.Events[k] = readKinds[k]
+	}
+	got.EventTotal, got.EventKindsDistinct = 0, len(readKinds)
+	for _, n := range readKinds {
+		got.EventTotal += n
+	}
+	if readKinds[models.EventWeaponDrop] == 0 {
+		t.Errorf("weapon_drop read back through GetEvents = 0 on the golden demo; want the death drops")
+	}
 
 	if *update {
 		if err := os.MkdirAll(filepath.Dir(fixturePath), 0o755); err != nil {

@@ -65,7 +65,7 @@ func (s *Store) queryZoneEventsForMatches(matchIDs []int64, eventKind string) ([
 		kindCond = " AND e.kind = ?"
 	}
 	q := `SELECT m.map, ez.role, ez.zone_key, e.match_id, ` + eventRowCols + eventRowFrom +
-		` JOIN event_zones ez ON ez.match_id = e.match_id AND ez.seq = e.seq` +
+		` JOIN event_zones ez ON ez.match_id = e.match_id AND ez.seq = e.seq AND e.sub = 0` +
 		` JOIN matches m ON m.id = e.match_id` +
 		` WHERE e.match_id IN (` + placeholders + `) AND ez.src = 'event' AND ez.zone_key IS NOT NULL` + kindCond +
 		` ORDER BY e.match_id, e.seq`

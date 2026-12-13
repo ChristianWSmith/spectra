@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/ChristianWSmith/spectra/internal/analytics"
 	"github.com/ChristianWSmith/spectra/internal/models"
 )
 
@@ -42,85 +41,6 @@ func TestDropCat(t *testing.T) {
 
 // TestInferDeathDrops pins the death-drop rule (the user's stated rules):
 // first primary → first secondary → no gun, ONE util: last-held-this-
-func TestKillEmitsKitDrop(t *testing.T) {
-	px, py, pz := 120.0, -340.0, 5.0
-	kill := func(hasKit bool) []models.Event {
-		a := newAgg()
-		a.kill(killInfo{
-			tick:       4200,
-			real:       true,
-			victimKey:  76561198000000001,
-			victimName: "KitHolder",
-			victimSide: "ct",
-			posX:       &px,
-			posY:       &py,
-			posZ:       &pz,
-			inv:        []analytics.InventoryItem{{Name: "M4A4", Mag: 30, Reserve: 90}},
-			hasKit:     hasKit,
-		})
-		var drops []models.Event
-		for _, ev := range a.events {
-			if ev.Kind == models.EventWeaponDrop {
-				drops = append(drops, ev)
-			}
-		}
-		return drops
-	}
-
-	without := kill(false)
-	if len(without) != 1 {
-		t.Fatalf("hasKit=false drops = %d, want 1 (gun only)", len(without))
-	}
-	if without[0].Weapon == "Defuse Kit" {
-		t.Error("hasKit=false produced a kit drop row")
-	}
-
-	with := kill(true)
-	if len(with) != 2 {
-		t.Fatalf("hasKit=true drops = %d, want 2 (gun + kit)", len(with))
-	}
-	kit := with[1]
-	if kit.Weapon != "Defuse Kit" {
-		t.Errorf("kit row weapon = %q, want %q", kit.Weapon, "Defuse Kit")
-	}
-	if kit.Attacker != "76561198000000001" {
-		t.Errorf("kit row attacker = %q, want the victim's key", kit.Attacker)
-	}
-	if kit.PosX == nil || *kit.PosX != 120 || kit.PosY == nil || *kit.PosY != -340 || kit.PosZ == nil || *kit.PosZ != 5 {
-		t.Errorf("kit row pos = %v/%v/%v, want the victim position 120/-340/5", kit.PosX, kit.PosY, kit.PosZ)
-	}
-	var detail map[string]any
-	if err := json.Unmarshal([]byte(kit.DetailJSON), &detail); err != nil {
-		t.Fatalf("kit DetailJSON: %v", err)
-	}
-	if detail["cat"] != "kit" || detail["player"] != "KitHolder" || detail["source"] != "victim" {
-		t.Errorf("kit detail = %v, want player/cat:\"kit\"/source:\"victim\"", detail)
-	}
-	if _, ok := detail["mag"]; ok {
-		t.Errorf("kit detail carries mag: %v (a kit has no ammo)", detail["mag"])
-	}
-	if _, ok := detail["reserve"]; ok {
-		t.Errorf("kit detail carries reserve: %v", detail["reserve"])
-	}
-	// The gun row is untouched by the kit decision (same name, ammo).
-	var gun *models.Event
-	for i := range with {
-		if with[i].Weapon == "M4A4" {
-			gun = &with[i]
-		}
-	}
-	if gun == nil {
-		t.Fatal("gun drop row missing")
-	}
-	var gdetail map[string]any
-	if err := json.Unmarshal([]byte(gun.DetailJSON), &gdetail); err != nil {
-		t.Fatalf("gun DetailJSON: %v", err)
-	}
-	if gdetail["cat"] != "gun" || gdetail["mag"] != float64(30) || gdetail["reserve"] != float64(90) {
-		t.Errorf("gun detail = %v, want cat gun + mag/reserve 30/90", gdetail)
-	}
-}
-
 // TestItemPickupKitGate pins the item_pickup handler's classification
 // gate for kits (handlers.go — the gate itself is dropCat): a kit row is
 // STORED (cat "kit"), knife/C4/armour stay filtered, and the stored row

@@ -59,7 +59,7 @@ func (s *Store) GetSoundEvents(matchID int64, fromTick, toTick int) ([]models.So
 // with no rows ABSENT from the map rather than a fabricated 0).
 //
 // Optional-read contract (the same rule as store.GetBlindFlashDurations /
-// GetDropDetails): a match with no sound rows — or an unknown match —
+// the blind-durations read): a match with no sound rows — or an unknown match —
 // yields a zero presence with no error; only a real query failure errors.
 // A second query therefore never runs: absence of rows IS the answer.
 func (s *Store) GetSoundEventPresence(matchID int64) (models.SoundEventPresence, error) {

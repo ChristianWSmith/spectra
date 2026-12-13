@@ -4,7 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"reflect"
 	"sort"
+	"strings"
 	"testing"
 	"time"
 
@@ -1794,56 +1796,112 @@ func TestGetBlindFlashDurations(t *testing.T) {
 	}
 }
 
-// TestGetDropDetails pins the replay drop layer's payload side channel
-// (the same narrow read as the blind durations): only weapon_drop rows
-// contribute in events.seq order, cat/mag/reserve roundtrip, a missing
-// field maps to ""/0 (never a guessed classification — the consumer
-// draws nothing), a malformed payload is guarded by json_valid, and
-// other kinds/matches stay out.
-func TestGetDropDetails(t *testing.T) {
+// TestDeathDropsReadAsWeaponDropEvents pins the drop read side: a death_drops row
+// reads as a weapon_drop event through every typed-event read, in timeline
+// order (the kill, then its gun, util and kit drops), under the same filters
+// as the events table, with a negative id that routes GetEvent and
+// GetEventDetails to the drop row.
+func TestDeathDropsReadAsWeaponDropEvents(t *testing.T) {
 	s := openMem(t)
-	id, err := s.CreateMatchRow("/demos/drops.dem", "sha-drop-details", 0)
+	id, err := s.CreateMatchRow("/demos/drops.dem", "sha-drop-reads", 0)
 	if err != nil {
 		t.Fatalf("CreateMatchRow: %v", err)
 	}
-	if err := s.SaveExtracted(id, &models.ExtractedMatch{Events: []models.Event{
-		{Tick: 100, Round: 1, Kind: models.EventWeaponDrop, Attacker: "100", Weapon: "AK-47",
-			DetailJSON: `{"player":"alice","cat":"gun","mag":30,"reserve":90}`},
-		{Tick: 101, Round: 1, Kind: models.EventWeaponDrop, Attacker: "200", Weapon: "HE Grenade",
-			DetailJSON: `{"player":"bob","cat":"util"}`}, // no ammo fields → nil/nil
-		{Tick: 102, Round: 1, Kind: models.EventWeaponDrop, Attacker: "300", Weapon: "AWP"},
-		{Tick: 103, Round: 1, Kind: models.EventWeaponDrop, Attacker: "400", Weapon: "M4A4",
-			DetailJSON: `{oops`}, // malformed → json_valid guards → ""/nil/nil
-		{Tick: 104, Round: 1, Kind: models.EventKill, Victim: "100",
-			DetailJSON: `{"cat":"gun","mag":10}`}, // not a weapon_drop row
-	}}); err != nil {
+	if err := s.SaveExtracted(id, &models.ExtractedMatch{
+		Players: []models.Player{{SteamID: "300", Name: "carol"}, {SteamID: "100", Name: "alice"}},
+		Events: []models.Event{
+			{Tick: 100, Round: 1, Kind: models.EventKill, Attacker: "100", Victim: "300", Weapon: "ak47"},
+			{Tick: 200, Round: 2, Kind: models.EventKill, Attacker: "100", Victim: "300", Weapon: "awp"},
+		},
+	}); err != nil {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
-	det, err := s.GetDropDetails(id)
+	x, y, z := 1.5, 2.5, 3.5
+	if err := s.ReplaceDeathDrops(id, []models.DeathDrop{
+		{Seq: 0, Round: 1, Tick: 100, SteamID: "300", Kind: "gun", Item: "AK-47", Mag: intPtr(30), Reserve: intPtr(90), X: &x, Y: &y, Z: &z},
+		{Seq: 0, Round: 1, Tick: 100, SteamID: "300", Kind: "util", Item: "HE Grenade", X: &x, Y: &y, Z: &z},
+		{Seq: 0, Round: 1, Tick: 100, SteamID: "300", Kind: "kit", Item: "Defuse Kit", X: &x, Y: &y, Z: &z},
+		{Seq: 1, Round: 2, Tick: 200, SteamID: "300", Kind: "gun", Item: "AWP", Mag: intPtr(5), Reserve: intPtr(10)},
+	}); err != nil {
+		t.Fatalf("ReplaceDeathDrops: %v", err)
+	}
+
+	all, err := s.GetEvents(models.EventFilter{MatchID: id, Limit: 100})
 	if err != nil {
-		t.Fatalf("GetDropDetails: %v", err)
+		t.Fatalf("GetEvents: %v", err)
 	}
-	want := []models.DropDetail{
-		{Seq: 0, Cat: "gun", Mag: intPtr(30), Reserve: intPtr(90)},
-		// No mag or reserve in the payload: nil (a dash), never 0.
-		{Seq: 1, Cat: "util"},
-		{Seq: 2, Cat: ""},
-		{Seq: 3, Cat: ""},
+	var kinds []string
+	for _, r := range all {
+		kinds = append(kinds, r.Kind)
 	}
-	if len(det) != len(want) {
-		t.Fatalf("GetDropDetails len = %d (%v), want %d weapon_drop rows only", len(det), det, len(want))
+	wantKinds := []string{"kill", "weapon_drop", "weapon_drop", "weapon_drop", "kill", "weapon_drop"}
+	if !reflect.DeepEqual(kinds, wantKinds) {
+		t.Fatalf("GetEvents kinds = %v, want %v (kill, then its gun, util, kit drops)", kinds, wantKinds)
 	}
-	for i := range want {
-		if det[i].Seq != want[i].Seq || det[i].Cat != want[i].Cat || !sameIntPtr(det[i].Mag, want[i].Mag) || !sameIntPtr(det[i].Reserve, want[i].Reserve) {
-			t.Errorf("GetDropDetails[%d] = %+v, want %+v", i, det[i], want[i])
-		}
+	gun := all[1]
+	if gun.ID >= 0 || gun.Weapon != "AK-47" || gun.Attacker != "300" || gun.Round != 1 || gun.Tick != 100 ||
+		gun.PosX == nil || *gun.PosX != x || gun.Seq != all[0].Seq {
+		t.Fatalf("gun drop row = %+v, want a negative id, the gun, the victim, the kill's seq and the position", gun)
 	}
+	if gun.AttackerName != "carol" {
+		t.Errorf("gun drop attacker name = %q, want carol", gun.AttackerName)
+	}
+	if all[0].ID < 0 {
+		t.Errorf("kill row id = %d, want the events id (positive)", all[0].ID)
+	}
+
+	weapons, err := s.GetEvents(models.EventFilter{MatchID: id, Kinds: []string{"weapon_drop"}, Limit: 100})
+	if err != nil {
+		t.Fatalf("GetEvents(kinds): %v", err)
+	}
+	if len(weapons) != 4 {
+		t.Fatalf("weapon_drop kinds filter = %d rows, want 4", len(weapons))
+	}
+	if r, err := s.GetEvents(models.EventFilter{MatchID: id, RoundFrom: 2, RoundTo: 2, Limit: 100}); err != nil || len(r) != 2 {
+		t.Errorf("round 2 = %d rows (%v), want the kill and its gun drop", len(r), err)
+	}
+	if r, err := s.GetEvents(models.EventFilter{MatchID: id, Weapon: "AK-47", Limit: 100}); err != nil || len(r) != 1 || r[0].Kind != "weapon_drop" {
+		t.Errorf("weapon filter = %+v (%v), want the AK-47 drop only", r, err)
+	}
+	if r, err := s.GetEvents(models.EventFilter{MatchID: id, SteamID: "100", Limit: 100}); err != nil || len(r) != 2 {
+		t.Errorf("attacker alice = %d rows (%v), want her two kills and no drops", len(r), err)
+	}
+	if keys, err := s.GetEventKeys(models.EventFilter{MatchID: id, Kind: "weapon_drop"}); err != nil || len(keys) != 4 || keys[0].ID >= 0 {
+		t.Errorf("event keys = %+v (%v), want four negative-id drop keys", keys, err)
+	}
+
+	got, err := s.GetEvent(gun.ID)
+	if err != nil {
+		t.Fatalf("GetEvent(drop): %v", err)
+	}
+	if got.Kind != "weapon_drop" || !strings.Contains(got.DetailJSON, `"mag":30`) || !strings.Contains(got.DetailJSON, `"cat":"gun"`) {
+		t.Errorf("GetEvent(drop) detail = %q, want the gun's cat and mag", got.DetailJSON)
+	}
+	det, err := s.GetEventDetails([]int64{all[0].ID, gun.ID, 999999})
+	if err != nil {
+		t.Fatalf("GetEventDetails: %v", err)
+	}
+	if len(det) != 2 || det[0].ID != all[0].ID || det[1].ID != gun.ID {
+		t.Errorf("GetEventDetails = %d rows, want the kill then the gun in input order, unknown id skipped", len(det))
+	}
+
+	multi := 0
+	if err := s.ForEachEventsForMatches(models.EventFilter{Kinds: []string{"weapon_drop"}}, []int64{id}, func(rows []MatchEventRow) error {
+		multi += len(rows)
+		return nil
+	}); err != nil {
+		t.Fatalf("ForEachEventsForMatches: %v", err)
+	}
+	if multi != 4 {
+		t.Errorf("multi-match drops = %d, want 4", multi)
+	}
+
 	other, err := s.CreateMatchRow("/demos/other-drops.dem", "sha-other-drops", 0)
 	if err != nil {
 		t.Fatalf("CreateMatchRow(other): %v", err)
 	}
-	if d, err := s.GetDropDetails(other); err != nil || len(d) != 0 {
-		t.Errorf("empty match = %v, %v; want empty slice, nil", d, err)
+	if r, err := s.GetEvents(models.EventFilter{MatchID: other, Limit: 100}); err != nil || len(r) != 0 {
+		t.Errorf("empty match = %v, %v; want no rows", r, err)
 	}
 }
 

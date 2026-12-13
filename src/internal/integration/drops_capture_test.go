@@ -13,13 +13,12 @@ package integration_test
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"fmt"
 	"os"
-	"path/filepath"
 	"testing"
 
-	"github.com/ChristianWSmith/spectra/internal/analytics"
-	"github.com/ChristianWSmith/spectra/internal/metrics/eagertest"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
@@ -52,9 +51,9 @@ type dropReadRow struct {
 }
 
 type dropMetricRow struct {
-	SubjectKey string   `json:"subject_key"`
-	Dim        string   `json:"dim"`
-	Value      *float64 `json:"value"`
+	SubjectKey string `json:"subject_key"`
+	Dim        string `json:"dim"`
+	Value      any    `json:"value"`
 }
 
 // TestDropsReadCapture pins the drop read surface on the golden demo. Without
@@ -66,35 +65,7 @@ func TestDropsReadCapture(t *testing.T) {
 	if skip, reason := shouldSkip(demoPath); skip {
 		t.Skip(reason)
 	}
-	m := parseGolden(t)
-	st, err := store.Open(filepath.Join(t.TempDir(), "drops-read.db"))
-	if err != nil {
-		t.Fatalf("open store: %v", err)
-	}
-	defer func() { _ = st.Close() }()
-	id, err := st.CreateMatchRow("golden-drops-read", "sha-golden-drops-read", 0)
-	if err != nil {
-		t.Fatalf("CreateMatchRow: %v", err)
-	}
-	if err := st.SaveExtracted(id, m); err != nil {
-		t.Fatalf("SaveExtracted: %v", err)
-	}
-	if err := st.SetMatchStatus(id, "ready", ""); err != nil {
-		t.Fatalf("SetMatchStatus: %v", err)
-	}
-	seeded, err := st.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	if err := analytics.PublishLiveFingerprints(st); err != nil {
-		t.Fatalf("PublishLiveFingerprints: %v", err)
-	}
-	if err := analytics.Compute(st, id, analytics.ConfigFrom(seeded, defaultBuy(), 0)); err != nil {
-		t.Fatalf("analytics.Compute: %v", err)
-	}
-	if err := eagertest.All(context.Background(), st); err != nil {
-		t.Fatalf("eagertest.All: %v", err)
-	}
+	st, id, _, _ := loadGoldenStore(t)
 
 	rows, err := st.GetEvents(models.EventFilter{MatchID: id, Limit: store.MaxEventLimit})
 	if err != nil {
@@ -132,13 +103,19 @@ func TestDropsReadCapture(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetMetricByName: %v", err)
 	}
-	values, err := st.GetMetricValuesForMatch(id, []int64{def.ID})
+	// The metric's statement run for this match. The stored read is not used:
+	// the live fingerprints of this fixture do not match its Compute config, so
+	// the read gate would hold the unit behind. The statement is the same one
+	// the stored unit runs.
+	res, err := st.QueryMetric(context.Background(), def.RunExpr, []any{sql.Named("match_id", id)})
 	if err != nil {
-		t.Fatalf("GetMetricValuesForMatch: %v", err)
+		t.Fatalf("QueryMetric(match_weapon_drops): %v", err)
 	}
 	got.MatchWeaponDrops = []dropMetricRow{}
-	for _, v := range values {
-		got.MatchWeaponDrops = append(got.MatchWeaponDrops, dropMetricRow{SubjectKey: v.SubjectKey, Dim: v.Dim, Value: v.Value})
+	for _, r := range res.Rows {
+		got.MatchWeaponDrops = append(got.MatchWeaponDrops, dropMetricRow{
+			SubjectKey: fmt.Sprint(r[0]), Dim: fmt.Sprint(r[1]), Value: r[2],
+		})
 	}
 
 	raw, err := json.MarshalIndent(got, "", "  ")

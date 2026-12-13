@@ -1914,9 +1914,9 @@ fold AS (
  'Formula: sum(utility_events.flash_ms) — the total blind time this player''s flashes applied, addressed per player — whole milliseconds (no time format yet).',
  'builtin', CURRENT_TIMESTAMP),
 ('match_weapon_drops', 'Weapon drops', '',
- '{{ROLLUP_OPEN}}match_id AS mid, attacker AS grp, SUM(CASE WHEN (kind = ''weapon_drop'') THEN 1 ELSE 0 END) AS v FROM events WHERE events.match_id = :match_id AND ({{HUMAN:attacker:events.attacker}}) {{ROLLUP_CLOSE}}',
+ '{{ROLLUP_OPEN}}match_id AS mid, steam_id AS grp, COUNT(*) AS v FROM death_drops WHERE death_drops.match_id = :match_id AND ({{HUMAN:steam_id:death_drops.steam_id}}) {{ROLLUP_CLOSE}}',
  'int',
- 'Formula: count(events rows WHERE kind = ''weapon_drop'') — weapon drops recorded at this player''s deaths, addressed per player — the per-drop list stays a replay detail.',
+ 'Formula: count(death_drops rows) — drops inferred at this player''s deaths (the DeathDrops derivation), addressed per player — the per-drop list stays a replay detail.',
  'builtin', CURRENT_TIMESTAMP),
 -- ---- inferred set, profile scope (1 row).
 ('career_clutches', 'Clutches', '', '{{CAREER_HEAD}}{{SUM_STORED:match_clutches}} AS value {{EXISTS_STORED:match_clutches}}', 'int', 'Formula: sum(clutches) — the player''s career 1vN clutch count, addressed per player — the profile''s Clutches number; the list stays a match detail.', 'builtin', CURRENT_TIMESTAMP),

@@ -186,14 +186,55 @@ const eventRowCols = `e.id, e.seq, e.tick, e.round, e.kind,
 	e.pos_x, e.pos_y, e.pos_z, e.apos_x, e.apos_y, e.apos_z, e.post_match,
 	kc.counts_as_kill, kc.team_kill, kc.counts_as_death, kc.is_leaver_self_kill, kc.assist_kind`
 
-// eventRowFrom's kill_credit join carries the stored credit flags of a kill
-// event (NULL for every event with no kill_credit row).
-var eventRowFrom = ` FROM events e
-	` + playersJoin(joinLeft, "ap", "e.match_id", "e.attacker", true) + `
+// eventsBranch projects the events table into the typed-event source shape.
+// Every row is sub 0: the kill, damage, blind and every other stored event.
+const eventsBranch = `SELECT id, seq, 0 AS sub, match_id, tick, round, kind, attacker, victim, assister, weapon,
+	headshot, wallbang, noscope, through_smoke, attacker_blind, post_match, attacker_inair, assisted_flash,
+	distance, hitgroup, dmg, capped_dmg, site, detail_json, raw_json, pos_x, pos_y, pos_z, apos_x, apos_y, apos_z
+	FROM events`
+
+// dropsBranch projects death_drops into the same row shape as a weapon_drop
+// event (kind 'weapon_drop'). The drop has no row of its own in events: its
+// seq is the kill's seq, its sub orders the drops of one death (gun 1, util 2,
+// kit 3) after the kill (sub 0), and its id is the negated death_drops rowid,
+// so a drop id is always negative and never collides with an events id.
+// attacker is the dead player's steam id, weapon the item, pos_* the victim's
+// position at the kill. detail_json carries the keys the old weapon_drop
+// detail carried (player, cat, source, and mag/reserve for a gun). post_match
+// is the kill's flag, read from the kill row it sits beside.
+const dropsBranch = `SELECT -d.rowid AS id, d.seq AS seq,
+	CASE d.kind WHEN 'gun' THEN 1 WHEN 'util' THEN 2 ELSE 3 END AS sub,
+	d.match_id AS match_id, d.tick AS tick, d.round AS round, '` + models.EventWeaponDrop + `' AS kind,
+	d.steam_id AS attacker, '' AS victim, '' AS assister, d.item AS weapon,
+	0 AS headshot, 0 AS wallbang, 0 AS noscope, 0 AS through_smoke, 0 AS attacker_blind,
+	COALESCE((SELECT k.post_match FROM events k WHERE k.match_id = d.match_id AND k.seq = d.seq AND k.kind = '` + models.EventKill + `'), 0) AS post_match,
+	0 AS attacker_inair, 0 AS assisted_flash, 0.0 AS distance, '' AS hitgroup, 0 AS dmg, 0 AS capped_dmg, '' AS site,
+	CASE WHEN d.kind = 'gun'
+		THEN json_object('cat', d.kind, 'player', COALESCE((SELECT p.name FROM players p WHERE p.match_id = d.match_id AND p.steam_id = d.steam_id), ''), 'mag', d.mag, 'reserve', d.reserve, 'source', 'victim')
+		ELSE json_object('cat', d.kind, 'player', COALESCE((SELECT p.name FROM players p WHERE p.match_id = d.match_id AND p.steam_id = d.steam_id), ''), 'source', 'victim')
+	END AS detail_json,
+	'' AS raw_json, d.x AS pos_x, d.y AS pos_y, d.z AS pos_z, NULL AS apos_x, NULL AS apos_y, NULL AS apos_z
+	FROM death_drops d`
+
+// eventRowJoins are the name joins and the kill_credit join every typed-event
+// read carries. The kill_credit flags belong to the kill row only (sub 0): a
+// drop shares its kill's seq and must not inherit the kill's credit.
+var eventRowJoins = playersJoin(joinLeft, "ap", "e.match_id", "e.attacker", true) + `
 	` + playersJoin(joinLeft, "vp", "e.match_id", "e.victim", true) + `
 	` + playersJoin(joinLeft, "asp", "e.match_id", "e.assister", true) + `
-	LEFT JOIN kill_credit kc ON kc.match_id = e.match_id AND kc.seq = e.seq
+	LEFT JOIN kill_credit kc ON kc.match_id = e.match_id AND kc.seq = e.seq AND e.sub = 0
 `
+
+// eventRowFrom is the typed-event source: the events rows UNION ALL the
+// death-drop rows (dropsBranch), aliased e, so every eventWhere clause
+// (match, kinds, player, role, side, team, weapon, distance, headshot, bbox,
+// rounds) applies to drops exactly as to events.
+var eventRowFrom = ` FROM (` + eventsBranch + ` UNION ALL ` + dropsBranch + `) e
+	` + eventRowJoins
+
+// dropRowFrom is the drop-only source, for a negative (drop) id read.
+var dropRowFrom = ` FROM (` + dropsBranch + `) e
+	` + eventRowJoins
 
 // roundRowSelect joins display names for MVP/first-kill/first-death
 // ("" when the SteamID is absent or unknown). The kill count is NULL for a
@@ -1278,7 +1319,7 @@ func (s *Store) queryEvents(f models.EventFilter, exactRound *int) ([]models.Eve
 	if limit <= 0 {
 		limit = DefaultEventLimit
 	}
-	q := `SELECT ` + eventRowCols + eventRowFrom + ` WHERE e.match_id = ?` + w.sql() + ` ORDER BY e.seq LIMIT ?`
+	q := `SELECT ` + eventRowCols + eventRowFrom + ` WHERE e.match_id = ?` + w.sql() + ` ORDER BY e.seq, e.sub LIMIT ?`
 	args := make([]any, 0, 1+len(w.args)+2)
 	args = append(args, f.MatchID)
 	args = append(args, w.bound()...)
@@ -1366,7 +1407,7 @@ func (s *Store) queryEventsForMatches(f models.EventFilter, matchIDs []int64, li
 	}
 	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(matchIDs)), ",")
 	q := `SELECT e.match_id, ` + eventRowCols + eventRowFrom +
-		` WHERE e.match_id IN (` + placeholders + `)` + w.sql() + ` ORDER BY e.seq LIMIT ?`
+		` WHERE e.match_id IN (` + placeholders + `)` + w.sql() + ` ORDER BY e.seq, e.sub LIMIT ?`
 	args := make([]any, 0, len(matchIDs)+len(w.args)+1)
 	for _, id := range matchIDs {
 		args = append(args, id)
@@ -1411,7 +1452,7 @@ func (s *Store) GetEventKeys(f models.EventFilter) ([]models.EventKey, error) {
 		return nil, err
 	}
 	q := `SELECT e.id, e.tick, e.kind` + eventRowFrom +
-		` WHERE e.match_id = ?` + w.sql() + ` ORDER BY e.seq`
+		` WHERE e.match_id = ?` + w.sql() + ` ORDER BY e.seq, e.sub`
 	args := make([]any, 0, 1+len(w.args))
 	args = append(args, f.MatchID)
 	args = append(args, w.bound()...)
@@ -1437,8 +1478,12 @@ func (s *Store) GetEventKeys(f models.EventFilter) ([]models.EventKey, error) {
 // GetEvent returns one event with its JSON payloads (ErrNotFound when
 // absent).
 func (s *Store) GetEvent(id int64) (*models.EventDetail, error) {
+	from := eventRowFrom
+	if id < 0 {
+		from = dropRowFrom
+	}
 	det, err := scanEventDetail(s.db.QueryRow(
-		`SELECT `+eventRowCols+`, `+throwDetailMerged+`, e.raw_json`+eventRowFrom+throwFactsJoin+` WHERE e.id = ?`, id,
+		`SELECT `+eventRowCols+`, `+throwDetailMerged+`, e.raw_json`+from+throwFactsJoin+` WHERE e.id = ?`, id,
 	))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
@@ -1492,28 +1537,43 @@ func (s *Store) GetEventDetails(ids []int64) ([]models.EventDetail, error) {
 		return []models.EventDetail{}, nil
 	}
 	byID := make(map[int64]models.EventDetail, len(ids))
-	for start := 0; start < len(ids); start += inListChunk {
-		part := ids[start:min(start+inListChunk, len(ids))]
-		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(part)), ",")
-		rows, err := s.db.Query(
-			`SELECT `+eventRowCols+`, `+throwDetailMerged+`, e.raw_json`+eventRowFrom+throwFactsJoin+
-				` WHERE e.id IN (`+placeholders+`)`, args64(part)...)
-		if err != nil {
-			return nil, fmt.Errorf("couldn't load the event details: %w", err)
+	// A negative id is a death drop (dropsBranch); the rest are events rows.
+	// The two sources are read apart so each id hits its own table.
+	var eventIDs, dropIDs []int64
+	for _, id := range ids {
+		if id < 0 {
+			dropIDs = append(dropIDs, id)
+		} else {
+			eventIDs = append(eventIDs, id)
 		}
-		for rows.Next() {
-			det, err := scanEventDetail(rows)
+	}
+	for _, group := range []struct {
+		ids  []int64
+		from string
+	}{{eventIDs, eventRowFrom}, {dropIDs, dropRowFrom}} {
+		for start := 0; start < len(group.ids); start += inListChunk {
+			part := group.ids[start:min(start+inListChunk, len(group.ids))]
+			placeholders := strings.TrimSuffix(strings.Repeat("?,", len(part)), ",")
+			rows, err := s.db.Query(
+				`SELECT `+eventRowCols+`, `+throwDetailMerged+`, e.raw_json`+group.from+throwFactsJoin+
+					` WHERE e.id IN (`+placeholders+`)`, args64(part)...)
 			if err != nil {
+				return nil, fmt.Errorf("couldn't load the event details: %w", err)
+			}
+			for rows.Next() {
+				det, err := scanEventDetail(rows)
+				if err != nil {
+					rows.Close()
+					return nil, fmt.Errorf("couldn't load the event details: %w", err)
+				}
+				byID[det.ID] = det
+			}
+			if err := rows.Err(); err != nil {
 				rows.Close()
 				return nil, fmt.Errorf("couldn't load the event details: %w", err)
 			}
-			byID[det.ID] = det
-		}
-		if err := rows.Err(); err != nil {
 			rows.Close()
-			return nil, fmt.Errorf("couldn't load the event details: %w", err)
 		}
-		rows.Close()
 	}
 	out := make([]models.EventDetail, 0, len(ids))
 	for _, id := range ids {
@@ -1596,62 +1656,6 @@ func (s *Store) GetBlindFlashDurations(matchID int64) (map[int]*int, error) {
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("couldn't load the blind durations: %w", err)
-	}
-	return out, nil
-}
-
-// GetDropDetails returns the weapon_drop payload projection (cat /
-// mag / reserve) for every death-drop row of a match in events.seq
-// order. The SAME narrow payload side channel as GetBlindFlashDurations
-// (models.EventRow stays payload-free and eventRowCols is not widened):
-// the replay's gun/util/kit layer gates on the STORED classification
-// (detail_json.cat — stamped at extract time by models.IsUtilityWeapon /
-// models.IsKit / the firearm sets; the frontend never re-derives it) and
-// labels dropped guns with their mag/reserve at death. json_valid guards
-// malformed payloads
-// (json_extract would error); a row missing a field maps to "" for cat and
-// nil for mag/reserve — the consumer draws nothing for those (never a guessed
-// cat, never a 0 round count).
-func (s *Store) GetDropDetails(matchID int64) ([]models.DropDetail, error) {
-	rows, err := s.db.Query(
-		`SELECT seq,
-		   CASE WHEN json_valid(detail_json)
-		        THEN COALESCE(json_extract(detail_json, '$.cat'), '')
-		        ELSE '' END,
-		   CASE WHEN json_valid(detail_json) AND json_type(detail_json, '$.mag') IN ('integer', 'real')
-		        THEN CAST(json_extract(detail_json, '$.mag') AS INTEGER)
-		        ELSE NULL END,
-		   CASE WHEN json_valid(detail_json) AND json_type(detail_json, '$.reserve') IN ('integer', 'real')
-		        THEN CAST(json_extract(detail_json, '$.reserve') AS INTEGER)
-		        ELSE NULL END
-		  FROM events
-		  WHERE match_id = ? AND kind = ?
-		  ORDER BY seq`,
-		matchID, models.EventWeaponDrop,
-	)
-	if err != nil {
-		return nil, fmt.Errorf("couldn't load the drop details: %w", err)
-	}
-	defer rows.Close()
-	var out []models.DropDetail
-	for rows.Next() {
-		var d models.DropDetail
-		var mag, reserve sql.NullInt64
-		if err := rows.Scan(&d.Seq, &d.Cat, &mag, &reserve); err != nil {
-			return nil, fmt.Errorf("couldn't load the drop details: %w", err)
-		}
-		if mag.Valid {
-			n := int(mag.Int64)
-			d.Mag = &n
-		}
-		if reserve.Valid {
-			n := int(reserve.Int64)
-			d.Reserve = &n
-		}
-		out = append(out, d)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("couldn't load the drop details: %w", err)
 	}
 	return out, nil
 }

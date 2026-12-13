@@ -89,7 +89,6 @@ const ROWS = [
 function scriptWorld() {
   bindings.resetCalls();
   bindings.handlers.GetEvents = () => ROWS.map((r) => ({ ...r }));
-  bindings.handlers.GetDropDetails = () => [];
   bindings.handlers.GetGenericEvents = () => [];
   bindings.handlers.GetEvent = (id) => DETAIL_BY_ID.get(id) ?? null;
   bindings.handlers.GetEventDetails = (ids) =>
@@ -159,7 +158,6 @@ test('hydration reads details in BULK chunks — never one call per row', async 
   }
   bindings.resetCalls();
   bindings.handlers.GetEvents = () => rows.map((r) => ({ ...r }));
-  bindings.handlers.GetDropDetails = () => [];
   bindings.handlers.GetGenericEvents = () => [];
   // The per-row read must NOT be touched any more; if it is, the call
   // log below catches it (the handler itself would answer anyway).
@@ -223,7 +221,6 @@ test('a FAILED chunk leaves exactly its rows entity-less (fail-soft, per chunk)'
   }
   bindings.resetCalls();
   bindings.handlers.GetEvents = () => rows.map((r) => ({ ...r }));
-  bindings.handlers.GetDropDetails = () => [];
   bindings.handlers.GetGenericEvents = () => [];
   bindings.handlers.GetEventDetails = (ids) => {
     if (ids.length === 1) throw new Error('second chunk read failed');
@@ -271,7 +268,6 @@ test('onProgress: the denominator lands before the reads, done reaches total', a
 
   bindings.resetCalls();
   bindings.handlers.GetEvents = () => rows.map((r) => ({ ...r }));
-  bindings.handlers.GetDropDetails = () => [];
   bindings.handlers.GetGenericEvents = () => [];
   bindings.handlers.GetEvent = () => null;
   // One interleaved log: every report AND every read, so "the
@@ -347,7 +343,6 @@ test('onProgress reaches total even when EVERY chunk read rejects (fail-soft)', 
   }
   bindings.resetCalls();
   bindings.handlers.GetEvents = () => rows.map((r) => ({ ...r }));
-  bindings.handlers.GetDropDetails = () => [];
   bindings.handlers.GetGenericEvents = () => [];
   bindings.handlers.GetEventDetails = () => Promise.reject(new Error('all chunk reads failed'));
 
@@ -382,7 +377,6 @@ test('onProgress reports NOTHING when no hydration read will run', async () => {
     { id: 601, seq: 0, tick: 100, round: 1, kind: 'grenade_throw', attacker: '100', weapon: 'smokegrenade' },
     { id: 602, seq: 1, tick: 110, round: 1, kind: 'grenade', attacker: '100', weapon: 'hegrenade' },
   ];
-  bindings.handlers.GetDropDetails = () => [];
   bindings.handlers.GetGenericEvents = () => [];
   bindings.handlers.GetEventDetails = () => {
     throw new Error('must not run');

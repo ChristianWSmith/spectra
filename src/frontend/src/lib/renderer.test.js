@@ -7227,7 +7227,7 @@ test('defuse ring denominator: kit evidence at the attempt start (5 s vs 10 s)',
 // re-derived) deciding the gate, the joined mag/reserve ammo label, and
 // pickup / round-end cleanup. Rows arrive exactly like Replay.svelte
 // builds them: normalizeEvent over a DRAW_KINDS row already joined with
-// getDropDetails (dropCat / dropAmmo ride the row).
+// the weapon_drop row's detail (dropCat / dropAmmo ride the row).
 
 // dropHarness — a store + renderer with gun/util drop rows, one
 // same-name pickup and the round's end loaded. `layers` is passed to
@@ -7419,7 +7419,7 @@ test('drop layer: a post-round drop draws in the round-over tail and dies AT the
 // drops.js's best-evidence window, which ANY later same-name pickup
 // closes (a mid-round kit BUY would erase a dropped kit).
 // Rows arrive exactly like Replay.svelte builds them: normalizeEvent
-// over DRAW_KINDS rows joined with getDropDetails (dropCat 'kit').
+// over DRAW_KINDS rows carrying the drop detail (dropCat 'kit').
 
 // kitHarness — a store + renderer with `rows` normalized, the kit
 // evidence built from those SAME rows (the real seam: the view builds
