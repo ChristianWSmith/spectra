@@ -270,8 +270,15 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 	// handlers below; cancel aborts the parse so demoinfocs stops.
 	var sinkErr error
 	var wc *windowCollector // encounter windows, collected as frames arrive (nil: none)
+	// doorTL is the door pose timeline (nil: not collected). It runs whenever
+	// a window occluder or the analysis sink needs it, independently of the
+	// windows themselves: the analysis sidecar always carries the doors.
+	var doorTL *doorTimeline
 	if opts.WindowOccluder != nil {
 		wc = &windowCollector{}
+		doorTL = &wc.doors
+	} else if opts.Analysis != nil {
+		doorTL = &doorTimeline{}
 	}
 
 	// Voice chunks (M4): net-message handlers run on the parse goroutine
@@ -527,13 +534,13 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 			// 2026-11-17).
 			targetBuf = appendTargets(targetBuf[:0], gs.Participants().Playing(), demoinfocsControls)
 			ingame = int32(gs.IngameTick())
-			if wc != nil {
+			if doorTL != nil {
 				// The door timeline runs on every frame the parse delivers
 				// (ungated): the occluder queries it only at window ticks,
 				// which are a subset of these, and a door absent from the
 				// stream must be known as absent there.
-				wc.doors.beginFrame(int(ingame))
-				wc.doors.observeEntities(gs.Entities())
+				doorTL.beginFrame(int(ingame))
+				doorTL.observeEntities(gs.Entities())
 			}
 			if wantGren {
 				// Per-tick projectile positions (grenadepath.go): live
@@ -819,21 +826,26 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 			}
 		}
 	}
+	// The door timeline's tracks feed every consumer from here: the stored
+	// replay stream (the DoorSink — doors.json, the replay's animated
+	// leaves), the analysis stream, and the sight-line occluder. One slice,
+	// one sort — they can never disagree about a pose.
+	var doorTracks []encounter.DoorTrack
+	if doorTL != nil {
+		doorTracks = doorTL.tracks(a.doorStarts, a.doorEnds)
+	}
+	if opts.Analysis != nil && len(doorTracks) > 0 {
+		if err := opts.Analysis.AddDoors(doorTracks); err != nil {
+			return nil, fmt.Errorf("extract: analysis door sink: %w", err)
+		}
+	}
 	if wc != nil {
 		wc.voxels = voxTLs
-		// The door timeline's tracks feed BOTH consumers from here:
-		// the stored stream (the DoorSink below — doors.json, the
-		// replay's animated leaves) and the sight-line occluder. One
-		// slice, one sort — the two can never disagree about a pose.
-		doorTracks := wc.doors.tracks(a.doorStarts, a.doorEnds)
+		// The replay door sink stays on the windows path: it is written only
+		// when the occluder is wired, exactly as before.
 		if opts.Doors != nil && len(doorTracks) > 0 {
 			if err := opts.Doors.AddDoors(doorTracks); err != nil {
 				return nil, fmt.Errorf("extract: door sink: %w", err)
-			}
-		}
-		if opts.Analysis != nil && len(doorTracks) > 0 {
-			if err := opts.Analysis.AddDoors(doorTracks); err != nil {
-				return nil, fmt.Errorf("extract: analysis door sink: %w", err)
 			}
 		}
 		if len(wc.frames) > 0 {

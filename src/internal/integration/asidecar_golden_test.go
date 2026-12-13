@@ -13,6 +13,7 @@ import (
 	"github.com/klauspost/compress/zstd"
 
 	"github.com/ChristianWSmith/spectra/internal/asidecar"
+	"github.com/ChristianWSmith/spectra/internal/encounter"
 	"github.com/ChristianWSmith/spectra/internal/extract"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/sidecar"
@@ -37,7 +38,15 @@ func (r *recordingAnalysis) AddFrame(tick int32, players []extract.PositionPlaye
 // the analysis sink optionally attached (nil: no analysis capture).
 func parseDemoForAnalysis(t *testing.T, replayDir string, analysis extract.AnalysisSink) {
 	t.Helper()
-	f, err := os.Open(demoPath) //nolint:gosec // fixed repo-root path
+	parseDemoFileForAnalysis(t, demoPath, replayDir, analysis, nil)
+}
+
+// parseDemoFileForAnalysis is parseDemoForAnalysis for any golden demo path,
+// with an optional WindowOccluder (nil: no windows, as a bare analysis import).
+func parseDemoFileForAnalysis(t *testing.T, path, replayDir string, analysis extract.AnalysisSink,
+	occluder func(string, []encounter.DoorTrack) (encounter.Occluder, func(), error)) {
+	t.Helper()
+	f, err := os.Open(path) //nolint:gosec // fixed repo-root golden demo
 	if err != nil {
 		t.Fatalf("open golden demo: %v", err)
 	}
@@ -60,9 +69,10 @@ func parseDemoForAnalysis(t *testing.T, replayDir string, analysis extract.Analy
 		t.Fatalf("sidecar writer: %v", err)
 	}
 	em, err := extract.Parse(t.Context(), reader, extract.ParseOptions{
-		UtilityPrices: models.UtilityPrices(seededPrices),
-		Positions:     w,
-		Analysis:      analysis,
+		UtilityPrices:  models.UtilityPrices(seededPrices),
+		Positions:      w,
+		Analysis:       analysis,
+		WindowOccluder: occluder,
 	})
 	if err != nil {
 		t.Fatalf("parse: %v", err)
@@ -223,4 +233,35 @@ func withoutCreatedAt(t *testing.T, raw []byte) []byte {
 		t.Fatalf("encode replay meta: %v", err)
 	}
 	return out
+}
+
+// TestAnalysisDoorsWithoutOccluder checks that the analysis sidecar carries the
+// door pose timeline even when no window occluder is wired (no windows are
+// built, and the replay door output is not written). inferno has doors.
+func TestAnalysisDoorsWithoutOccluder(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping golden-demo parse in -short mode")
+	}
+	path := "../../../golden/de_inferno.dem.zst"
+	if skip, reason := shouldSkip(path); skip {
+		t.Skip(reason)
+	}
+	matchDir := t.TempDir()
+	rec := &recordingAnalysis{Writer: asidecar.NewWriter(matchDir)}
+	parseDemoFileForAnalysis(t, path, t.TempDir(), rec, nil)
+	if _, err := rec.Close(); err != nil {
+		t.Fatalf("analysis close: %v", err)
+	}
+	r, err := asidecar.Open(matchDir)
+	if err != nil {
+		t.Fatalf("open analysis sidecar: %v", err)
+	}
+	doors, err := r.Doors()
+	if err != nil {
+		t.Fatalf("read doors: %v", err)
+	}
+	if len(doors) == 0 {
+		t.Fatalf("analysis sidecar has no door tracks without a window occluder")
+	}
+	t.Logf("analysis sidecar without occluder: %d door tracks", len(doors))
 }
