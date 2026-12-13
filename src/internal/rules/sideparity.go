@@ -14,10 +14,8 @@
 // for the stored `team` column on the round-scoped rows (round_economy,
 // round_player_sides, round_side_classes).
 //
-// Production callers today: rules.OtherSide (the team stamp below),
-// rules.StartSide (store.queryEvents' Team key — the replay filter's
-// start-side identity) and rules.TeamKeyAt (the team stamp beside each
-// row it describes). Every import stores round_player_sides, so data
+// Production callers today: rules.OtherSide (the team stamp below) and
+// rules.TeamKeyAt (the team stamp beside each row it describes). Every import stores round_player_sides, so data
 // lacking exact per-round sides gets NO parity guess — there is no
 // fallback pass. FlipIndexes is a fixture-pinned reference the
 // frontend twin is tested against; do not reintroduce a fallback that
@@ -76,22 +74,6 @@ func OtherSide(side string) string {
 		return "ct"
 	}
 	return ""
-}
-
-// StartSide returns the side a player/team OPENED the match on: their
-// final side flipped once per recorded side switch — i.e. flipped iff
-// the SWITCH COUNT IS ODD (every switch swaps both teams, so an even
-// count returns them to their opening sides; zero keeps the final side).
-// This is the era-0 form of sideInEra and the Go twin of frontend
-// sideparity.js startSideFor/sideInEra (flips = |switches| % 2, with the
-// negative-count guard normalized to zero exactly like the JS
-// max(1, s+1) era math), so the replay's Team filter key and the per-round
-// sides resolve the SAME start side from the same rule — the
-// parity lives HERE, never re-expressed in a caller's SQL. Unknown sides
-// ("", "CT", anything but ct/t) stay "" — missing data never gets a
-// guessed identity.
-func StartSide(finalSide string, switches int) string {
-	return sideInEra(finalSide, switches, 0)
 }
 
 // sideInEra returns the side the team that ENDED on finalSide played in

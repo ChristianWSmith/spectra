@@ -42,7 +42,7 @@ func ExtractedChatRows(em *models.ExtractedMatch) []models.ChatRow {
 }
 
 // ExtractedSoundRows returns the sound_events rows SaveExtracted writes in the
-// order GetSoundEvents reads them (tick, then insertion order).
+// order the table reads them (tick, then insertion order).
 func ExtractedSoundRows(em *models.ExtractedMatch) []models.SoundEvent {
 	out := make([]models.SoundEvent, 0, len(em.SoundEvents))
 	for _, se := range em.SoundEvents {
