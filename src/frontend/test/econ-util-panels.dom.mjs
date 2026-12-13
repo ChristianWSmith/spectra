@@ -157,14 +157,14 @@ const ROUNDS = [
   [4, 't', 4000, 4900, 't'],
 ];
 
-// The economy rows the economy query returns (21 columns, see helperdefs.js SQL_ECON): number, winner, equip ct/t,
-// money ct/t, spent ct/t, free pistol ct/t, label, explanation, rule version, class ct/why, class t/why, verdict ct/t
+// The economy rows the economy query returns (20 columns, see helperdefs.js SQL_ECON): number, winner, equip ct/t,
+// money ct/t, spent ct/t, free pistol ct/t, label, explanation, class ct/why, class t/why, verdict ct/t
 // (the stored round verdicts: the CT class against the T class and the reverse), stored loss bonus ct/t.
 const ECON = [
-  [1, 'ct', 4000, 2000, 500, 300, 0, 0, 0, 0, 'pistol', 'pistol round', 3, 'full', 'full buy', 'eco', 'eco below force', 'favorite', 'underdog', 1900, 1900],
-  [2, 't', 1000, 3000, 200, 100, 0, 0, 0, 0, '', '', 3, 'eco', '', 'full', '', 'underdog', 'favorite', 1400, 2400],
-  [3, 'ct', 3500, 2500, 0, 0, 0, 0, 0, 0, '', '', 3, 'force', '', 'force', '', 'even', 'even', 1900, 1900],
-  [4, 't', 2000, 4500, 0, 0, 0, 0, 0, 0, '', '', 3, 'full', '', 'full', '', 'even', 'even', 1400, 2400],
+  [1, 'ct', 4000, 2000, 500, 300, 0, 0, 0, 0, 'pistol', 'pistol round', 'full', 'full buy', 'eco', 'eco below force', 'favorite', 'underdog', 1900, 1900],
+  [2, 't', 1000, 3000, 200, 100, 0, 0, 0, 0, '', '', 'eco', '', 'full', '', 'underdog', 'favorite', 1400, 2400],
+  [3, 'ct', 3500, 2500, 0, 0, 0, 0, 0, 0, '', '', 'force', '', 'force', '', 'even', 'even', 1900, 1900],
+  [4, 't', 2000, 4500, 0, 0, 0, 0, 0, 0, '', '', 'full', '', 'full', '', 'even', 'even', 1400, 2400],
 ];
 
 // The utility rows (16 columns, see builtins/util/Utility.svelte SQL_UTIL): seq, tick, throw
