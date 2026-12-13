@@ -1,55 +1,15 @@
 package store
 
-// Tests for matches.analyzed_rule_version — the analytics rule stamp:
-// its write/read contract (including that a reprocess never clobbers it)
-// and the Behind list facet (the behind predicate + the ready gate + the
-// count) that {Behind: true} list and count reads are built on.
+// Tests for the Behind list facet: the behind predicate (derivation stamps
+// vs the published fingerprints) + the ready gate + the count that
+// {Behind: true} list and count reads are built on.
 
 import (
-	"errors"
 	"testing"
 	"time"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
 )
-
-// TestMatchRuleStamp pins the stamp's contract: a fresh import reads 0
-// (never analyzed — SaveExtracted does not write the column), set→get
-// roundtrips, a REPROCESS leaves the stamp untouched (the analyze stage
-// re-stamps afterwards; until then the old stamp still describes the
-// rows that are there), and unknown ids yield ErrNotFound.
-func TestMatchRuleStamp(t *testing.T) {
-	s, _ := openFileStore(t)
-	base := time.Now().Truncate(time.Second)
-	id := saveTestMatch(t, s, "/d/stamp.dem", "sha-stamp", base)
-
-	v, err := storedRuleVersion(s, id)
-	if err != nil || v != 0 {
-		t.Fatalf("initial stamp = %d, %v; want 0, nil (SaveExtracted must leave the default standing)", v, err)
-	}
-	if err := s.SetMatchRuleVersion(id, 3); err != nil {
-		t.Fatalf("SetMatchRuleVersion: %v", err)
-	}
-	if v, err := storedRuleVersion(s, id); err != nil || v != 3 {
-		t.Fatalf("stamp after set = %d, %v; want 3, nil", v, err)
-	}
-
-	// Reprocess: SaveExtracted rewrites every extract-owned column of the
-	// match row — the stamp must survive it (matchOwnedElsewhere's point).
-	if err := s.SaveExtracted(id, testExtracted("sha-stamp", base)); err != nil {
-		t.Fatalf("SaveExtracted: %v", err)
-	}
-	if v, err := storedRuleVersion(s, id); err != nil || v != 3 {
-		t.Fatalf("stamp after reprocess = %d, %v; want 3, nil (SaveExtracted must not clobber it)", v, err)
-	}
-
-	if _, err := storedRuleVersion(s, 424242); !errors.Is(err, ErrNotFound) {
-		t.Errorf("storedRuleVersion(unknown) = %v, want ErrNotFound", err)
-	}
-	if err := s.SetMatchRuleVersion(424242, 1); !errors.Is(err, ErrNotFound) {
-		t.Errorf("SetMatchRuleVersion(unknown) = %v, want ErrNotFound", err)
-	}
-}
 
 // listIDs projects a ListMatches result to its ids (the assertions below
 // compare id sequences).
@@ -67,8 +27,9 @@ func listIDs(t *testing.T, s *Store, query string, filters ...MatchListFilter) [
 }
 
 // TestBehindFacet pins THE behind predicate (matchListWhere's spelling):
-// analyzed_rule_version < the live rule version — 0/never is behind, an
-// equal stamp is current — restricted to status 'ready' (a non-ready row
+// any stamp-checked derivation of the match that is not current — a stale
+// stamp, or none at all — with no published fingerprint failing closed,
+// restricted to status 'ready' (a non-ready row
 // cannot be re-run), ANDed with the free-text query and the other facets,
 // and counted by CountMatches exactly as ListMatches lists it.
 func TestBehindFacet(t *testing.T) {
@@ -82,7 +43,7 @@ func TestBehindFacet(t *testing.T) {
 	// Live rules: current carries every live fingerprint, older carries the
 	// fingerprints of a different trade window (a stale stamp), never has no
 	// stamp at all: the facet reads each as its stamps say.
-	cfg := models.AnalysisConfig{TradeWindowS: 5, TradeOppDistance: 1000, RuleVersion: 3}
+	cfg := models.AnalysisConfig{TradeWindowS: 5, TradeOppDistance: 1000}
 	loadouts := models.DefaultBuyLoadouts()
 	if _, _, err := s.setConfigT(cfg, loadouts); err != nil {
 		t.Fatalf("SetConfig: %v", err)
@@ -124,14 +85,11 @@ func TestBehindFacet(t *testing.T) {
 	}
 }
 
-// TestBehindFacetUnseededConfig pins the COALESCE arm: a store whose
-// single analysis_config row has never been written (no GetConfig yet)
-// reads as store.DefaultConfig.RuleVersion — the value interpolated into
-// the predicate — so a match stamped BELOW that version is behind and one
-// stamped AT it is current: never a NULL comparison that silently matches
-// nothing, and never an older literal than the default (a literal of
-// DefaultConfig.RuleVersion-1 would drop the below-version row; a higher
-// one would swallow the at-version row — both sides pin the exact value).
+// TestBehindFacetUnpublishedFingerprintsFailClosed pins the fail-closed
+// arm: a store whose analysis_fingerprints row has never been published
+// yields no live fingerprint, so even a stamp that looks current cannot be
+// current — never a comparison against nothing that silently matches
+// nothing. Both a stamped and an unstamped match read behind.
 func TestBehindFacetUnpublishedFingerprintsFailClosed(t *testing.T) {
 	s := openMem(t)
 	base := time.Now().Truncate(time.Second)
@@ -139,24 +97,11 @@ func TestBehindFacetUnpublishedFingerprintsFailClosed(t *testing.T) {
 	stamped := saveTestMatch(t, s, "/d/stamped.dem", "sha-behind-stamped", base.Add(time.Hour))
 	// Nothing published yet: no live fingerprint exists, so even a stamp
 	// that looks current cannot be current (fail closed).
-	cfg := models.AnalysisConfig{TradeWindowS: 5, TradeOppDistance: 1000, RuleVersion: 3}
+	cfg := models.AnalysisConfig{TradeWindowS: 5, TradeOppDistance: 1000}
 	stampMatchAt(t, s, stamped, testFingerprints(cfg, models.DefaultBuyLoadouts()))
 
 	got := listIDs(t, s, "", MatchListFilter{Behind: true})
 	if len(got) != 2 || got[0] != never || got[1] != stamped {
 		t.Errorf("behind ids with no published fingerprints = %v, want [%d %d]", got, never, stamped)
 	}
-}
-
-// storedRuleVersion reads a match's analyzed_rule_version through the
-// read-only path; an unknown id yields ErrNotFound.
-func storedRuleVersion(s *Store, matchID int64) (int, error) {
-	res, err := s.RunReadOnly(`SELECT analyzed_rule_version FROM matches WHERE id = ?`, []any{matchID}, 1, 0)
-	if err != nil {
-		return 0, err
-	}
-	if len(res.Rows) == 0 {
-		return 0, ErrNotFound
-	}
-	return int(res.Rows[0][0].(int64)), nil
 }

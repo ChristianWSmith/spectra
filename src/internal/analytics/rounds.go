@@ -178,16 +178,15 @@ func PlayerRounds(events []models.Event, rounds []RoundInfo, players []PlayerRef
 			// side guess).
 			side := teamR[p.SteamID]
 			out = append(out, PlayerRound{
-				Round:       r.Number,
-				SteamID:     p.SteamID,
-				Name:        p.Name,
-				Traded:      t,
-				KAST:        k || a || t || s,
-				MoneyStart:  rm.MoneyStart,
-				Equip:       rm.Equip,
-				Spent:       rm.Spent,
-				RuleVersion: cfg.RuleVersion,
-				Side:        side,
+				Round:      r.Number,
+				SteamID:    p.SteamID,
+				Name:       p.Name,
+				Traded:     t,
+				KAST:       k || a || t || s,
+				MoneyStart: rm.MoneyStart,
+				Equip:      rm.Equip,
+				Spent:      rm.Spent,
+				Side:       side,
 			})
 		}
 	}

@@ -60,7 +60,7 @@ func TestRoundScoreThroughMatchesOracle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetMetricByName: %v", err)
 	}
-	if err := runRawMetric(t.Context(), st, m, 0); err != nil {
+	if err := runRawMetric(t.Context(), st, m); err != nil {
 		t.Fatalf("runRawMetric: %v", err)
 	}
 	keys, err := st.ReadyRounds()
@@ -130,7 +130,7 @@ func TestRoundKillTotalMatchesOracle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetMetricByName: %v", err)
 	}
-	if err := runRawMetric(t.Context(), st, m, 0); err != nil {
+	if err := runRawMetric(t.Context(), st, m); err != nil {
 		t.Fatalf("runRawMetric: %v", err)
 	}
 	keys, err := st.ReadyRounds()
@@ -171,7 +171,7 @@ func TestRoundSideMoneyMeanMatchesOracle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetMetricByName: %v", err)
 	}
-	if err := runRawMetric(t.Context(), st, m, 0); err != nil {
+	if err := runRawMetric(t.Context(), st, m); err != nil {
 		t.Fatalf("runRawMetric: %v", err)
 	}
 	keys, err := st.ReadyRounds()

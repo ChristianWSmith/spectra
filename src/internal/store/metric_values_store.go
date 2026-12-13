@@ -697,8 +697,8 @@ func unitPool(q rowQuerier, scope RawScope) ([]int64, bool, error) {
 // rows (the caller clears them when the metric as a whole fails). It takes
 // no stamp, so it stores unconditionally — the read gate's path is
 // ReplaceRawMetricValuesIfUnmoved.
-func (s *Store) ReplaceRawMetricValues(metricID int64, metricVersion, ruleVersion int, scope RawScope, rows []RawMetricRow) error {
-	return s.replaceRawMetricValues(metricID, metricVersion, ruleVersion, scope, rows, nil)
+func (s *Store) ReplaceRawMetricValues(metricID int64, metricVersion int, scope RawScope, rows []RawMetricRow) error {
+	return s.replaceRawMetricValues(metricID, metricVersion, scope, rows, nil)
 }
 
 // ReplaceRawMetricValuesIfUnmoved stores one raw run's result exactly like
@@ -710,13 +710,13 @@ func (s *Store) ReplaceRawMetricValues(metricID int64, metricVersion, ruleVersio
 // moved stamp stores nothing and returns nil: nothing is written, the unit
 // stays behind, and its next read recomputes it against the write (no retry,
 // no error).
-func (s *Store) ReplaceRawMetricValuesIfUnmoved(metricID int64, metricVersion, ruleVersion int, scope RawScope, rows []RawMetricRow, stamp UnitStamp) error {
-	return s.replaceRawMetricValues(metricID, metricVersion, ruleVersion, scope, rows, &stamp)
+func (s *Store) ReplaceRawMetricValuesIfUnmoved(metricID int64, metricVersion int, scope RawScope, rows []RawMetricRow, stamp UnitStamp) error {
+	return s.replaceRawMetricValues(metricID, metricVersion, scope, rows, &stamp)
 }
 
 // replaceRawMetricValues is the one body both entries share; a nil stamp
 // skips the moved check.
-func (s *Store) replaceRawMetricValues(metricID int64, metricVersion, ruleVersion int, scope RawScope, rows []RawMetricRow, stamp *UnitStamp) error {
+func (s *Store) replaceRawMetricValues(metricID int64, metricVersion int, scope RawScope, rows []RawMetricRow, stamp *UnitStamp) error {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return fmt.Errorf("couldn't save the metric values: %w", err)
@@ -756,15 +756,15 @@ func (s *Store) replaceRawMetricValues(metricID int64, metricVersion, ruleVersio
 		return fmt.Errorf("couldn't save the metric values: %w", err)
 	}
 	if _, err := tx.Exec(
-		`INSERT INTO metric_runs (metric_id, match_id, scope_steam_id, scope_round, scope_window, scope_map, scope_side, scope_baseline, metric_version, rule_version, computed_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		append(append([]any{metricID, scope.MatchID}, unit...), metricVersion, ruleVersion, time.Now())...,
+		`INSERT INTO metric_runs (metric_id, match_id, scope_steam_id, scope_round, scope_window, scope_map, scope_side, scope_baseline, metric_version, computed_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		append(append([]any{metricID, scope.MatchID}, unit...), metricVersion, time.Now())...,
 	); err != nil {
 		return fmt.Errorf("couldn't save the metric values: %w", err)
 	}
 	stmt, err := tx.Prepare(
-		`INSERT INTO metric_values (metric_id, match_id, subject_key, dim, value, value_key, metric_version, rule_version, computed_at, scope_steam_id, scope_round, scope_window, scope_map, scope_side, scope_baseline, row_json)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		`INSERT INTO metric_values (metric_id, match_id, subject_key, dim, value, value_key, metric_version, computed_at, scope_steam_id, scope_round, scope_window, scope_map, scope_side, scope_baseline, row_json)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 	)
 	if err != nil {
 		return fmt.Errorf("couldn't save the metric values: %w", err)
@@ -777,7 +777,7 @@ func (s *Store) replaceRawMetricValues(metricID int64, metricVersion, ruleVersio
 			value = *r.Value
 		}
 		args := []any{metricID, scope.MatchID, scrub(r.SubjectKey), scrub(r.Dim), value, scrub(r.ValueKey),
-			metricVersion, ruleVersion, now}
+			metricVersion, now}
 		args = append(args, unit...)
 		if _, err := stmt.Exec(append(args, scrub(r.RowJSON))...); err != nil {
 			return fmt.Errorf("couldn't save the metric values: %w", err)

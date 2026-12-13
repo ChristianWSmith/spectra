@@ -50,8 +50,8 @@ func clearMetricValues(t *testing.T, s *Store, metricID int64) {
 }
 
 // InsertMetricValues stores the whole fresh set for ONE metric, stamped
-// with both versions and computed_at, in one transaction.
-func (s *Store) InsertMetricValues(metricID int64, metricVersion, ruleVersion int, rows []MetricValueRow) error {
+// with its metric version and computed_at, in one transaction.
+func (s *Store) InsertMetricValues(metricID int64, metricVersion int, rows []MetricValueRow) error {
 	if len(rows) == 0 {
 		return nil // nothing to commit — the metric simply has no rows (absent → behind)
 	}
@@ -61,8 +61,8 @@ func (s *Store) InsertMetricValues(metricID int64, metricVersion, ruleVersion in
 	}
 	defer func() { _ = tx.Rollback() }()
 	stmt, err := tx.Prepare(
-		`INSERT INTO metric_values (metric_id, match_id, subject_key, dim, value, value_key, metric_version, rule_version, computed_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		`INSERT INTO metric_values (metric_id, match_id, subject_key, dim, value, value_key, metric_version, computed_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 	)
 	if err != nil {
 		return fmt.Errorf("couldn't save the metric values: %w", err)
@@ -70,7 +70,7 @@ func (s *Store) InsertMetricValues(metricID int64, metricVersion, ruleVersion in
 	defer stmt.Close()
 	now := time.Now()
 	for _, r := range rows {
-		if _, err := stmt.Exec(metricID, r.MatchID, scrub(r.SubjectKey), scrub(r.Dim), r.Value, scrub(r.ValueKey), metricVersion, ruleVersion, now); err != nil {
+		if _, err := stmt.Exec(metricID, r.MatchID, scrub(r.SubjectKey), scrub(r.Dim), r.Value, scrub(r.ValueKey), metricVersion, now); err != nil {
 			return fmt.Errorf("couldn't save the metric values: %w", err)
 		}
 	}

@@ -1,30 +1,76 @@
 package store
 
 import (
+	"maps"
 	"strings"
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
 )
 
+// publishedFps snapshots the default-rate published analysis fingerprints —
+// the freshness rows a rule-input change must move for the library's matches
+// to read behind.
+func publishedFps(t *testing.T, st *Store) map[string]string {
+	t.Helper()
+	rows, err := st.db.Query(`SELECT derivation, fingerprint FROM analysis_fingerprints WHERE tick_rate = ?`, defaultTickRate)
+	if err != nil {
+		t.Fatalf("read the published fingerprints: %v", err)
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var d, fp string
+		if err := rows.Scan(&d, &fp); err != nil {
+			t.Fatalf("scan the published fingerprints: %v", err)
+		}
+		out[d] = fp
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("read the published fingerprints: %v", err)
+	}
+	return out
+}
+
 // TestApplyExtractionSplitsPriceAndWeaponChanges pins the invalidation split
 // of the extraction's database write: a changed price set is the rule-input
-// change — it bumps rule_version EXACTLY once and reports the run as
-// rulesChanged (the flag the frontend's extractAll wrapper reads to kick one
-// background recompute) — while a weapon-stat change moves nothing else
-// (rule_version stays put, rulesChanged stays false: nothing in the analysis
-// pass reads weapons). An identical set of either kind is not a change, and a
+// change — it PUBLISHES the fingerprints it carries EXACTLY once and
+// reports the run as rulesChanged (the flag the frontend's extractAll wrapper
+// reads to kick one background recompute) — while a weapon-stat change
+// publishes nothing (rulesChanged stays false: nothing in the analysis pass
+// reads weapons). An identical set of either kind is not a change, and a
 // price-only run reports the flag too.
 func TestApplyExtractionSplitsPriceAndWeaponChanges(t *testing.T) {
 	st := openMem(t)
-	rule := func() int {
-		c, err := st.GetConfig()
-		if err != nil {
-			t.Fatal(err)
+	base := publishedFps(t, st)
+	// markFps tags the prospective map so "published exactly what it carried"
+	// is observable: the fixture fingerprints themselves are
+	// price-independent (testFingerprints), the production ones are not
+	// (analytics.Fingerprints derives the buy thresholds from the prices).
+	markFps := func(marker string) map[float64]map[string]string {
+		t.Helper()
+		out := map[float64]map[string]string{}
+		for rate, m := range extractionFingerprints(t, st) {
+			tagged := make(map[string]string, len(m))
+			for name, fp := range m {
+				tagged[name] = fp + marker
+			}
+			out[rate] = tagged
 		}
-		return c.RuleVersion
+		return out
 	}
-	base := rule()
+	wantFps := func(m map[float64]map[string]string) map[string]string {
+		t.Helper()
+		// The publish drops the derivations outside the stamp check
+		// (stampExcludedDerivations) — that is its contract, not a gap.
+		out := map[string]string{}
+		for name, fp := range m[defaultTickRate] {
+			if stampFreshnessDerivation(name) {
+				out[name] = fp
+			}
+		}
+		return out
+	}
 	ak := []WeaponFact{{Key: "weapon_ak47", MaxRunSpeed: 215, MoveInaccuracy: 0.175}}
 
 	moved, err := st.ApplyExtraction(ExtractionWrite{WeaponsSet: true, Weapons: ak})
@@ -32,67 +78,66 @@ func TestApplyExtractionSplitsPriceAndWeaponChanges(t *testing.T) {
 		t.Fatalf("first apply: %v", err)
 	}
 	if moved {
-		t.Error("a weapon-only run reported rulesChanged, want false (weapons never move rule_version)")
+		t.Error("a weapon-only run reported rulesChanged, want false (weapons never move the fingerprints)")
 	}
-	if got := rule(); got != base {
-		t.Fatalf("rule_version after the first weapon set = %d, want %d (unchanged)", got, base)
+	if got := publishedFps(t, st); !maps.Equal(got, base) {
+		t.Errorf("fingerprints after the first weapon set = %v, want unchanged %v", got, base)
 	}
 	if moved, err := st.ApplyExtraction(ExtractionWrite{WeaponsSet: true, Weapons: ak}); err != nil || moved {
 		t.Errorf("identical apply = (%v, %v), want (false, nil)", moved, err)
 	}
-	if got := rule(); got != base {
-		t.Errorf("identical weapon set bumped rule_version to %d, want no bump", got)
+	if got := publishedFps(t, st); !maps.Equal(got, base) {
+		t.Errorf("identical weapon set moved the fingerprints: %v", got)
 	}
 	newAk := []WeaponFact{{Key: "weapon_ak47", MaxRunSpeed: 220, MoveInaccuracy: 0.175}}
 	prices := map[string]int{"AK-47": 2700}
+	carried := markFps("|p1")
 	moved, err = st.ApplyExtraction(ExtractionWrite{WeaponsSet: true, Weapons: newAk, PricesSet: true, Prices: prices,
-		Fingerprints: extractionFingerprints(t, st)})
+		Fingerprints: carried})
 	if err != nil {
 		t.Fatalf("changed apply: %v", err)
 	}
 	if !moved {
 		t.Error("a changed price set did not report rulesChanged, want true")
 	}
-	if got := rule(); got != base+1 {
-		t.Errorf("rule_version after a changed weapon set and a new price set = %d, want exactly one more bump (%d)", got, base+1)
+	if got, want := publishedFps(t, st), wantFps(carried); !maps.Equal(got, want) {
+		t.Errorf("fingerprints after a price-moving apply = %v, want exactly what it carried %v", got, want)
 	}
 	if p, err := st.EquipmentPrices(); err != nil || p["AK-47"] != 2700 {
 		t.Errorf("prices after apply = %v (%v), want AK-47 2700", p, err)
 	}
+	afterPrice := publishedFps(t, st)
 
-	// A price-only change reports the flag and bumps once more.
+	// A price-only change reports the flag and publishes its own map again.
+	carried = markFps("|p2")
 	moved, err = st.ApplyExtraction(ExtractionWrite{PricesSet: true, Prices: map[string]int{"AK-47": 2600},
-		Fingerprints: extractionFingerprints(t, st)})
+		Fingerprints: carried})
 	if err != nil {
 		t.Fatalf("price-only apply: %v", err)
 	}
 	if !moved {
 		t.Error("a price-only run did not report rulesChanged, want true")
 	}
-	if got := rule(); got != base+2 {
-		t.Errorf("rule_version after a price-only change = %d, want %d", got, base+2)
+	if got, want := publishedFps(t, st), wantFps(carried); !maps.Equal(got, want) {
+		t.Errorf("fingerprints after a price-only change = %v, want exactly what it carried %v (not %v)", got, want, afterPrice)
 	}
 }
 
 // TestWeaponOnlyExtractionMarksOnlyWeaponMetrics pins the other half of the
 // split: a weapon-stat change marks the weapons-touching metrics behind and
-// moves NOTHING else — rule_version stays put (so no match goes behind and
-// the run never reports rulesChanged), and a player_stats-touching metric
-// stays fresh at the live version.
+// moves NOTHING else — the published fingerprints stay put (so no match goes
+// behind and the run never reports rulesChanged), and a
+// player_stats-touching metric stays fresh.
 func TestWeaponOnlyExtractionMarksOnlyWeaponMetrics(t *testing.T) {
 	st := openMem(t)
-	cfg, err := st.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	live := cfg.RuleVersion
 	matchID := seedReadyMatch(t, st, "weapons-split")
+	base := publishedFps(t, st)
 	weaponMetric := touchedMetric(t, st, "strafe_rate", "match",
 		"SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM weapons", []string{"weapons"})
 	analysisMetric := touchedMetric(t, st, "damage_total", "match",
 		rawCountSQL("player_stats", "match"), []string{"player_stats", "players"})
-	insertFreshMatchRow(t, st, weaponMetric, 0, live) // library-wide unit: run at match 0
-	insertFreshMatchRow(t, st, analysisMetric, matchID, live)
+	insertFreshMatchRow(t, st, weaponMetric, 0) // library-wide unit: run at match 0
+	insertFreshMatchRow(t, st, analysisMetric, matchID)
 
 	moved, err := st.ApplyExtraction(ExtractionWrite{WeaponsSet: true, Weapons: []WeaponFact{
 		{Key: "weapon_ak47", MaxRunSpeed: 215, MoveInaccuracy: 0.175},
@@ -103,13 +148,13 @@ func TestWeaponOnlyExtractionMarksOnlyWeaponMetrics(t *testing.T) {
 	if moved {
 		t.Error("a weapon-only run reported rulesChanged, want false")
 	}
-	if c, err := st.GetConfig(); err != nil || c.RuleVersion != live {
-		t.Errorf("rule_version after a weapon-only apply = %+v (%v), want unchanged %d", c, err, live)
+	if got := publishedFps(t, st); !maps.Equal(got, base) {
+		t.Errorf("fingerprints after a weapon-only apply = %v, want unchanged", got)
 	}
-	if c := coverageOf(t, st, weaponMetric.ID, live); !c.Behind {
+	if c := coverageOf(t, st, weaponMetric.ID); !c.Behind {
 		t.Errorf("weapons-touching metric after a weapon change = %+v, want behind", c)
 	}
-	if c := coverageOf(t, st, analysisMetric.ID, live); c.Behind {
+	if c := coverageOf(t, st, analysisMetric.ID); c.Behind {
 		t.Errorf("player_stats metric after a weapon change = %+v, want fresh (weapons reach nothing else)", c)
 	}
 }
@@ -128,10 +173,10 @@ func TestCounterStrafeMetricTouchesWeapons(t *testing.T) {
 }
 
 // TestApplyExtractionIsOneTransaction: a failing pack write rolls back the whole payload: no
-// weapon rows, no price rows, no rule bump, and the pending record survives until a later apply.
+// weapon rows, no price rows, no fingerprint publish, and the pending record survives until a later apply.
 func TestApplyExtractionIsOneTransaction(t *testing.T) {
 	st := openMem(t)
-	base, _ := st.GetConfig()
+	base := publishedFps(t, st)
 	if err := st.MarkExtractionPending("apply failed earlier"); err != nil {
 		t.Fatal(err)
 	}
@@ -157,8 +202,8 @@ func TestApplyExtractionIsOneTransaction(t *testing.T) {
 	if p, _ := st.EquipmentPrices(); len(p) != 0 {
 		t.Errorf("price rows after a failed apply = %v, want none", p)
 	}
-	if c, _ := st.GetConfig(); c.RuleVersion != base.RuleVersion {
-		t.Errorf("rule_version after a failed apply = %d, want %d", c.RuleVersion, base.RuleVersion)
+	if got := publishedFps(t, st); !maps.Equal(got, base) {
+		t.Errorf("fingerprints after a failed apply = %v, want the pre-apply rows (rolled back)", got)
 	}
 	if _, pending, _ := st.ExtractionPending(); !pending {
 		t.Error("pending record cleared by a failed apply, want it kept")
@@ -168,85 +213,5 @@ func TestApplyExtractionIsOneTransaction(t *testing.T) {
 	}
 	if _, pending, _ := st.ExtractionPending(); pending {
 		t.Error("pending record kept after a complete apply, want it cleared")
-	}
-}
-
-// TestRuleVersionBumpDoesNotLoseARacingRuleSave pins the increment's
-// atomicity. bumpRuleTx reads rule_version INSIDE the caller's transaction;
-// it used to be handed a version the caller snapshotted before Begin, so a
-// SetConfig landing in that gap was overwritten — rule_version could land
-// BELOW a generation matches were already stamped at, and
-// metricValueFreshCond's `>=` then served that older generation as current.
-// The snapshot parameter is gone with the fix (ApplyExtraction and
-// SetEquipmentPrices no longer read the config before their transaction), so
-// the seam a test can reach is bumpRuleTx itself: the racing save is
-// simulated landing between a reader's GetConfig and the bump's transaction.
-func TestRuleVersionBumpDoesNotLoseARacingRuleSave(t *testing.T) {
-	st := openMem(t)
-	snapshot, err := st.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	matchID := seedReadyMatch(t, st, "rule-bump-race")
-	metric := touchedMetric(t, st, "race_source", "match", rawCountSQL("events", "match"), []string{"events"})
-
-	// The racing rule save lands after that read and before the bump's
-	// transaction; a recompute then stamps the match and a metric row at the
-	// generation it moved to.
-	raced := snapshot
-	raced.TradeWindowS += 1
-	raced.RuleVersion = snapshot.RuleVersion + 1
-	if _, _, err := st.setConfigT(raced, models.DefaultBuyLoadouts()); err != nil {
-		t.Fatalf("SetConfig: %v", err)
-	}
-	if err := st.SetMatchRuleVersion(matchID, raced.RuleVersion); err != nil {
-		t.Fatalf("SetMatchRuleVersion: %v", err)
-	}
-	if err := st.InsertMetricValues(metric.ID, metric.Version, raced.RuleVersion, []MetricValueRow{
-		{MatchID: matchID, SubjectKey: "76561198000000001", Value: 1},
-	}); err != nil {
-		t.Fatalf("InsertMetricValues: %v", err)
-	}
-
-	// The extraction's / price save's bump, in its own transaction — with no
-	// snapshot to hand it.
-	tx, err := st.db.Begin()
-	if err != nil {
-		t.Fatalf("Begin: %v", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	if err := bumpRuleTx(tx, priceRuleTables); err != nil {
-		t.Fatalf("bumpRuleTx: %v", err)
-	}
-	if err := tx.Commit(); err != nil {
-		t.Fatalf("commit: %v", err)
-	}
-
-	// Both increments landed: the racing save's bump was not overwritten.
-	cur, err := st.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig after the bump: %v", err)
-	}
-	if cur.RuleVersion != snapshot.RuleVersion+2 {
-		t.Errorf("rule_version after the racing save and the bump = %d, want %d (both increments landed)",
-			cur.RuleVersion, snapshot.RuleVersion+2)
-	}
-	// The racing generation's rows rode along to the new one instead of being
-	// stranded at a version the counter no longer reaches.
-	var rowRule int
-	if err := st.db.QueryRow(`SELECT rule_version FROM metric_values WHERE metric_id = ?`, metric.ID).Scan(&rowRule); err != nil {
-		t.Fatalf("read the value row's rule stamp: %v", err)
-	}
-	if rowRule != cur.RuleVersion {
-		t.Errorf("metric row rule_version = %d, want %d (restamped onto the live generation)", rowRule, cur.RuleVersion)
-	}
-	// A match stamped at the racing generation reads behind the bump — the
-	// changed rule inputs moved the analysis it was computed under.
-	behind, err := st.CountMatches("", MatchListFilter{Behind: true})
-	if err != nil {
-		t.Fatalf("CountMatches: %v", err)
-	}
-	if behind != 1 {
-		t.Errorf("matches behind the live rules = %d, want 1 (the one stamped at the racing generation)", behind)
 	}
 }

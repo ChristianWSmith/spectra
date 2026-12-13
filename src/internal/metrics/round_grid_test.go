@@ -26,13 +26,13 @@ INSERT INTO players (match_id, steam_id, name, is_bot, side) VALUES (1, '7656119
 INSERT INTO round_player_sides (match_id, round, steam_id, side, team) VALUES
  (1, 1, '76561198000000001', 'ct', ''), (1, 1, '76561198000000002', 't', ''), (1, 1, '76561198000000003', 'ct', ''), (1, 1, '76561198000000004', 't', ''),
  (1, 2, '76561198000000001', 'ct', ''), (1, 2, '76561198000000003', 't', '');
-INSERT INTO player_round_stats (match_id, round, steam_id, name, traded, kast, money_start, equip, spent, rule_version) VALUES
- (1, 1, '76561198000000001', 'Ann', 0, 1, 8000, 3500, 2000, 1),
- (1, 1, '76561198000000002', 'Ben', 0, 0, 8000, 3500, 2000, 1),
- (1, 1, '76561198000000003', 'Cy', 0, 1, 8000, 3500, 2000, 1),
- (1, 1, '76561198000000004', 'Dee', 0, 0, 8000, 3500, 2000, 1),
- (1, 2, '76561198000000001', 'Ann', 0, 1, 8000, 3500, 2000, 1),
- (1, 2, '76561198000000003', 'Cy', 0, 0, 8000, 3500, 2000, 1);
+INSERT INTO player_round_stats (match_id, round, steam_id, name, traded, kast, money_start, equip, spent) VALUES
+ (1, 1, '76561198000000001', 'Ann', 0, 1, 8000, 3500, 2000),
+ (1, 1, '76561198000000002', 'Ben', 0, 0, 8000, 3500, 2000),
+ (1, 1, '76561198000000003', 'Cy', 0, 1, 8000, 3500, 2000),
+ (1, 1, '76561198000000004', 'Dee', 0, 0, 8000, 3500, 2000),
+ (1, 2, '76561198000000001', 'Ann', 0, 1, 8000, 3500, 2000),
+ (1, 2, '76561198000000003', 'Cy', 0, 0, 8000, 3500, 2000);
 INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, assister, weapon, assisted_flash, dmg, capped_dmg) VALUES
  (1, 0, 100, 1, 'damage', '76561198000000001', '76561198000000002', '', 'ak47', 0, 100, 60),
  (1, 1, 110, 1, 'damage', '76561198000000002', '76561198000000001', '', 'glock', 0, 30, 30),
@@ -79,7 +79,7 @@ func TestRoundGridRows(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetMetricByName: %v", err)
 	}
-	if err := runRawMetric(context.Background(), st, m, 0); err != nil {
+	if err := runRawMetric(context.Background(), st, m); err != nil {
 		t.Fatalf("runRawMetric: %v", err)
 	}
 	res, err := st.RunReadOnly(

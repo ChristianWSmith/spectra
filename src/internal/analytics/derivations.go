@@ -30,9 +30,9 @@ import (
 // output pin (integration derivation_outputs test) fails when a derivation's
 // rows move without its Version bumping.
 //
-// RuleVersion is deliberately NOT an input: it is the global rule stamp the
-// rows carry (PR3 removes it), and a bump of it must not invalidate a
-// derivation whose own inputs did not change.
+// A rule value is an input only through its declared name here: a change
+// that no derivation declares moves no fingerprint, so it can never
+// invalidate a derivation whose own inputs did not change.
 
 // Input names: the typed declared inputs. Each names one value a derivation
 // reads from Config (or the match / zone set it is computed against).
@@ -115,7 +115,6 @@ var Derivations = []Derivation{
 	// per-match derivations: no stamp, and their own invariants are tested
 	// where they live.
 	{Name: "CareerRebuild", Version: 1, Tables: []string{"player_career"}, Rollup: true},
-	{Name: "RuleStamp", Version: 1, Tables: []string{"matches"}, Rollup: true},
 }
 
 // DerivationNamed returns the registry entry with the given name.

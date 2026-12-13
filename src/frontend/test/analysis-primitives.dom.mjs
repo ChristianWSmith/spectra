@@ -25,7 +25,7 @@ import { copyClosure } from './copy-closure.mjs';
 //      including after a spectra:analysis-done event). The Stat
 //      definitions card is gone with it (its guide bullet died in the
 //      same change — docslockstep pins that census).
-//   C. Save = recompute: a save whose ruleVersion bumped kicks
+//   C. Save = recompute: a save the server reports as changed kicks
 //      RecomputeAll in the background — exactly once, with NO
 //      confirmation dialog — and says so in the status slot.
 //   D. Save honesty on the no-bump path: the server judged the values
@@ -285,13 +285,12 @@ bindings.SoundService.GetSoundManifest = () => Promise.resolve(soundManifestMock
 // --- Scripted rules + the background-recompute submission --------------
 // The analysis config's loadout half (the four side-specific buy
 // definitions) rides alongside the two scalar rules: GetAnalysisConfig answers
-// the whole contract shape, SetAnalysisConfig echoes it back with a bumped
-// version. pricesAvailable drives whether the four lo- cards show dollar
+// the whole contract shape, SetAnalysisConfig echoes it back with a
+// `changed` flag. pricesAvailable drives whether the four lo- cards show dollar
 // figures or the "run extraction" note.
 const RULES = {
   tradeWindowS: 5,
   tradeOppDistance: 1000,
-  ruleVersion: 3,
   loadouts: {
     force: { t: [{ id: 'Galil AR', qty: 1 }], ct: [{ id: 'MP9', qty: 1 }] },
     full: {
@@ -323,10 +322,10 @@ const EQUIPMENT = [
   // the T-side editor still has a row under that heading.
   { id: 'Zeus x27', category: 'kit', price: 200 },
 ];
-// setConfigImpl: section C runs the default (a real bump — the version
-// the form loaded is 3, the answer carries 4); section D scripts the
-// no-bump answer (the server's current row, version 4 after C's save).
-let setConfigImpl = (c) => ({ ...RULES, ...c, ruleVersion: RULES.ruleVersion + 1 });
+// setConfigImpl: section C runs the default (a real change — the answer
+// reports changed); section D scripts the no-op answer (the server's
+// current row, nothing moved after C's save).
+let setConfigImpl = (c) => ({ ...RULES, ...c, changed: true });
 bindings.handlers.GetAnalysisConfig = () => ({ ...RULES });
 bindings.handlers.SetAnalysisConfig = (c) => setConfigImpl(c);
 bindings.handlers.GetEquipmentCatalog = () => EQUIPMENT;
@@ -590,8 +589,8 @@ console.log('C. save = recompute: a bumped rules save kicks RecomputeAll in the 
 console.log('D. save honesty: a no-bump save says "No changes" and kicks no recompute');
 {
   // The server judges the values identical: it returns its current row
-  // untouched — version 4, the bump C's save landed on.
-  setConfigImpl = (c) => ({ ...c, ruleVersion: 4 });
+  // untouched with changed false.
+  setConfigImpl = (c) => ({ ...c, changed: false });
   type(tradeInput(), '9');
   await sleep(10);
   check('edit armed Save for the no-bump save', saveBtn() && !saveBtn().disabled);
@@ -671,9 +670,9 @@ console.log('F. the header `?` opens the guide at the zone-sets section (help-bu
 
 console.log('N. loadout editor: categories, quantities, the order block both ways, accept staging, commit, cancel');
 {
-  // Section D left the no-bump script in place; this section needs a
-  // bumping server again (Save rules commits the accepted definitions).
-  setConfigImpl = (c) => ({ ...RULES, ...c, ruleVersion: 99 });
+  // Section D left the no-op script in place; this section needs a
+  // changing server again (Save rules commits the accepted definitions).
+  setConfigImpl = (c) => ({ ...RULES, ...c, changed: true });
   const editBtn = (label) => {
     const card = rulesCard()?.querySelectorAll('.lo-card')[label];
     return card?.querySelector('.lo-edit');

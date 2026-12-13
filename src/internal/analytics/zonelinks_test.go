@@ -91,7 +91,7 @@ func mustEventZones(t *testing.T, st *store.Store, id int64) []models.EventZone 
 func TestComputeWritesZoneLinkages(t *testing.T) {
 	st, id := seedZoneLinkMatch(t)
 
-	if err := Compute(st, id, stampCfg(1)); err != nil {
+	if err := Compute(st, id, stampCfg()); err != nil {
 		t.Fatalf("Compute: %v", err)
 	}
 	rows := mustEventZones(t, st, id)
@@ -133,7 +133,7 @@ func TestComputeWritesZoneLinkages(t *testing.T) {
 // matches (the lazy twin does not re-link a fresh match).
 func TestZoneLinksResolveAgainstTheActiveSet(t *testing.T) {
 	st, id := seedZoneLinkMatch(t)
-	if err := Compute(st, id, stampCfg(1)); err != nil {
+	if err := Compute(st, id, stampCfg()); err != nil {
 		t.Fatalf("Compute: %v", err)
 	}
 	if _, err := st.UpsertExtractedZoneSet("de_cache", zoneLinkSquares()); err != nil {
@@ -251,7 +251,7 @@ func EnsureOrFatal(t *testing.T, st *store.Store, id int64) []models.EventZone {
 // by the next read instead of being served.
 func TestZoneLinksStampMatchesTheSetUsedForLinkages(t *testing.T) {
 	st, id := seedZoneLinkMatch(t)
-	if err := Compute(st, id, stampCfg(1)); err != nil {
+	if err := Compute(st, id, stampCfg()); err != nil {
 		t.Fatalf("Compute: %v", err)
 	}
 	// Analyze wrote rows resolved against the map's set — absent here, so the
@@ -370,7 +370,7 @@ func TestZoneLinksLazyRerunMatchesFullPass(t *testing.T) {
 	if _, err := st.UpsertExtractedZoneSet("de_cache", zoneLinkSquares()); err != nil {
 		t.Fatalf("UpsertExtractedZoneSet: %v", err)
 	}
-	if err := Compute(st, id, stampCfg(1)); err != nil {
+	if err := Compute(st, id, stampCfg()); err != nil {
 		t.Fatalf("Compute: %v", err)
 	}
 	full, err := st.EventZoneRows(id)

@@ -32,39 +32,15 @@ import (
 // inside the melee zone (5 m ≈ 200 u) would only ever select deaths that
 // get traded anyway — leaving the gated count at ~0 on real demos.
 //
-// RuleVersion is bumped only when an analysis RULE's output changes
-// (a threshold save bumps it too, through SetConfig; so does an
-// equipment-price change): 5 → 6 when the trade kills stopped being a
-// player_stats column (player_stats.trade_kills, an analysis output in an
-// ingest table) and became the trade_kill_tags rows (TradeOpps — one producer
-// per kill table); the stored values are the same, but the rule now
-// writes a different table, so matches analyzed under v5 are behind. 4 → 5 when the flash → blind pairing became ONE
-// stored fact (utility_flash_blinds, analytics.FlashPairs) that utility_events
-// flash_ms/affected and the flash metrics both read; matches analyzed under v4
-// have no such rows, so they are behind. 3 → 4 on the kill-credit rule: the kill /
-// team-kill / death / assist credit is ONE stored fact (kill_credit,
-// analytics.KillCredit), assists now credit only on a counting kill (never
-// on a world, self or team kill, nor an assister on the victim's side), and
-// the post-match tail (events.post_match = 1) is dropped at load, so stored
-// player_round_stats KAST and the kill/assist/death folds computed under v3
-// are behind. 2 → 3 when utility pairing moved to the
-// projectile link (analytics.Utility — utility_events.throw_tick is the
-// linked throw's tick, the tick heuristic only for entity-less grenades),
-// so stored utility rows computed under v2 are behind. 1 → 2 on
-// 2026-11-18 for the owner's 2026-11-17 enemy-damage ruling —
-// player_round_stats.dmg/util_dmg (analytics.rounds.go) and the
-// utility burn-window sum (analytics.utility.go) now fold same-side
-// damage out, so stored rows computed under v1 are behind → the
-// behind facet lists them → RecomputeAll rewrites them. Existing
-// databases: GetConfig's seed is insert-on-miss, so a pre-existing
-// analysis_config row keeps its stored version — the owner's pending
-// wipe + re-import covers those libraries (a fresh database seeds
-// v3 at first GetConfig); no ensure/ALTER path exists (AGENTS
-// "Version nothing until the first release").
+// A change to any of these values moves the published analysis
+// fingerprints (SetConfig), which is what sends analyzed matches behind:
+// their derivation stamps no longer equal the live rows, so RecomputeAll
+// rewrites the stored outputs under the new rules (AGENTS.md
+// "Analysis-rule derived values": read-time thresholding of rule outputs
+// is forbidden). Saving identical values is a no-op.
 var DefaultConfig = models.AnalysisConfig{
 	TradeWindowS:     models.DefaultTradeWindowS,
 	TradeOppDistance: models.DefaultTradeOppDistance,
-	RuleVersion:      7,
 }
 
 // Per-table column lists (G1): each const is the row WITHOUT the
@@ -73,13 +49,13 @@ var DefaultConfig = models.AnalysisConfig{
 // savedFilterCols has no match_id (saved_filters is library-scoped): the
 // INSERT names it verbatim, the getters prefix `id, `.
 const (
-	analysisConfigCols = `trade_window_s, trade_opp_distance, rule_version`
+	analysisConfigCols = `trade_window_s, trade_opp_distance`
 
-	roundClassCols = `round, label, confidence, rule_version, explanation`
+	roundClassCols = `round, label, confidence, explanation`
 
 	roundSideClassCols = `round, side, class, why, team, verdict`
 
-	playerRoundCols = `round, steam_id, name, traded, kast, money_start, equip, spent, rule_version, side`
+	playerRoundCols = `round, steam_id, name, traded, kast, money_start, equip, spent, side`
 
 	killTagCols = `seq, tick, round, kind, a_steam, a_name, b_steam, b_name, distance, won_by`
 
@@ -118,14 +94,14 @@ func (s *Store) GetConfig() (models.AnalysisConfig, error) {
 	var c models.AnalysisConfig
 	err := s.db.QueryRow(
 		`SELECT `+analysisConfigCols+` FROM analysis_config WHERE id = 1`,
-	).Scan(&c.TradeWindowS, &c.TradeOppDistance, &c.RuleVersion)
+	).Scan(&c.TradeWindowS, &c.TradeOppDistance)
 	if errors.Is(err, sql.ErrNoRows) {
 		if _, err := s.db.Exec(
 			`INSERT INTO analysis_config (id, `+analysisConfigCols+`)
-			 VALUES (1, ?, ?, ?)
+			 VALUES (1, ?, ?)
 			 ON CONFLICT(id) DO NOTHING`,
 			DefaultConfig.TradeWindowS,
-			DefaultConfig.TradeOppDistance, DefaultConfig.RuleVersion,
+			DefaultConfig.TradeOppDistance,
 		); err != nil {
 			return models.AnalysisConfig{}, fmt.Errorf("couldn't load the analysis rules: %w", err)
 		}
@@ -133,7 +109,7 @@ func (s *Store) GetConfig() (models.AnalysisConfig, error) {
 		// concurrent seeder's / SetConfig's that won the race.
 		if err := s.db.QueryRow(
 			`SELECT `+analysisConfigCols+` FROM analysis_config WHERE id = 1`,
-		).Scan(&c.TradeWindowS, &c.TradeOppDistance, &c.RuleVersion); err != nil {
+		).Scan(&c.TradeWindowS, &c.TradeOppDistance); err != nil {
 			return models.AnalysisConfig{}, fmt.Errorf("couldn't load the analysis rules: %w", err)
 		}
 		return c, nil
@@ -150,9 +126,7 @@ func (s *Store) GetConfig() (models.AnalysisConfig, error) {
 // A rule-value edit is a direct recalculation of the affected metrics (ruling
 // 26, no stub metrics): in the same transaction, every metric whose touched
 // set holds the edited rule's analysis table is bumped, with its dependents
-// through metric_deps. Metric values computed under the previous rule
-// generation are then restamped to the new one, so the metrics no edit reached
-// stay fresh (the rule axis would otherwise move every analysis metric).
+// through metric_deps.
 //
 // loadouts is the FOUR loadout definitions the buy thresholds derive from; a
 // change to any of them reaches the same tables the old eco-threshold pair
@@ -167,29 +141,6 @@ func (s *Store) GetConfig() (models.AnalysisConfig, error) {
 // stamp would keep matching the pre-save row and read fresh under the old
 // rules.
 func (s *Store) SetConfig(c models.AnalysisConfig, loadouts models.BuyLoadouts, fpsByRate map[float64]map[string]string) (models.AnalysisConfig, models.BuyLoadouts, error) {
-	old, err := s.GetConfig()
-	if err != nil {
-		return models.AnalysisConfig{}, models.BuyLoadouts{}, err
-	}
-	oldLoadouts, err := s.GetLoadouts()
-	if err != nil {
-		return models.AnalysisConfig{}, models.BuyLoadouts{}, err
-	}
-	// The invariant a rule-value edit must arrive with: CHANGED values carry a
-	// MOVED RuleVersion (the bump the metric restamp below and the behind
-	// facet both ride on). Storing changed values at the standing version
-	// would leave analyzed matches reading pre-edit rows at the live version
-	// — silent staleness — so it is refused here, before any write, rather
-	// than stored. A version move with identical values stays legal (a
-	// generation bump with no field change), and any increase is a bump: the
-	// restamp is keyed by old→new, never by +1.
-	valuesChanged := c.TradeWindowS != old.TradeWindowS ||
-		c.TradeOppDistance != old.TradeOppDistance ||
-		!SameLoadouts(loadouts, oldLoadouts)
-	if valuesChanged && c.RuleVersion <= old.RuleVersion {
-		return models.AnalysisConfig{}, models.BuyLoadouts{},
-			errors.New("the analysis rules changed without a rule-version bump")
-	}
 	tx, err := s.db.Begin()
 	if err != nil {
 		return models.AnalysisConfig{}, models.BuyLoadouts{}, fmt.Errorf("couldn't save the analysis rules: %w", err)
@@ -197,11 +148,10 @@ func (s *Store) SetConfig(c models.AnalysisConfig, loadouts models.BuyLoadouts, 
 	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.Exec(
 		`INSERT INTO analysis_config (id, `+analysisConfigCols+`)
-		 VALUES (1, ?, ?, ?)
+		 VALUES (1, ?, ?)
 		 ON CONFLICT(id) DO UPDATE SET trade_window_s = excluded.trade_window_s,
-			trade_opp_distance = excluded.trade_opp_distance,
-			rule_version = excluded.rule_version`,
-		c.TradeWindowS, c.TradeOppDistance, c.RuleVersion,
+			trade_opp_distance = excluded.trade_opp_distance`,
+		c.TradeWindowS, c.TradeOppDistance,
 	); err != nil {
 		return models.AnalysisConfig{}, models.BuyLoadouts{}, fmt.Errorf("couldn't save the analysis rules: %w", err)
 	}
@@ -214,20 +164,8 @@ func (s *Store) SetConfig(c models.AnalysisConfig, loadouts models.BuyLoadouts, 
 	// The live fingerprints move with the rules in this same transaction, at
 	// every rate a publish covers: a changed derivation bumps every metric
 	// touching its tables (by derivation and rate, publishFingerprintsTx).
-	// The rule_version restamp below is a write only; nothing consults it for
-	// freshness any more (PR3 removes it).
 	if err := publishFingerprintsTx(tx, fpsByRate); err != nil {
 		return models.AnalysisConfig{}, models.BuyLoadouts{}, err
-	}
-	if valuesChanged && c.RuleVersion != old.RuleVersion {
-		if _, err := tx.Exec(`UPDATE metric_values SET rule_version = ? WHERE rule_version = ?`,
-			c.RuleVersion, old.RuleVersion); err != nil {
-			return models.AnalysisConfig{}, models.BuyLoadouts{}, fmt.Errorf("couldn't save the analysis rules: %w", err)
-		}
-		if _, err := tx.Exec(`UPDATE metric_runs SET rule_version = ? WHERE rule_version = ?`,
-			c.RuleVersion, old.RuleVersion); err != nil {
-			return models.AnalysisConfig{}, models.BuyLoadouts{}, fmt.Errorf("couldn't save the analysis rules: %w", err)
-		}
 	}
 	if err := tx.Commit(); err != nil {
 		return models.AnalysisConfig{}, models.BuyLoadouts{}, fmt.Errorf("couldn't save the analysis rules: %w", err)
@@ -243,39 +181,6 @@ func (s *Store) SetConfig(c models.AnalysisConfig, loadouts models.BuyLoadouts, 
 	return cfg, stored, nil
 }
 
-// SetMatchRuleVersion stamps matches.analyzed_rule_version — the
-// rule_version the match's derived rows were computed under. It is the
-// ONE writer of the column and is called only at the END of a successful
-// analytics.Compute (a failed pass keeps the previous stamp — 0 = never —
-// so the match stays behind and retryable). SaveExtracted never touches
-// the column (matchOwnedElsewhere), so a reprocess keeps its old stamp
-// until its analyze stage re-stamps it. Unknown ids yield ErrNotFound.
-func (s *Store) SetMatchRuleVersion(matchID int64, ruleVersion int) error {
-	tx, err := s.db.Begin()
-	if err != nil {
-		return fmt.Errorf("couldn't save the analysis version: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	res, err := tx.Exec(
-		`UPDATE matches SET analyzed_rule_version = ? WHERE id = ?`, ruleVersion, matchID,
-	)
-	if err != nil {
-		return fmt.Errorf("couldn't save the analysis version: %w", err)
-	}
-	if err := affectedOrNotFound(res, "recording the analysis version"); err != nil {
-		return err
-	}
-	// A match-header write: metrics that read matches (this column included)
-	// go behind for the match and its players' careers.
-	if err := markTableWriteBehind(tx, matchID, "matches"); err != nil {
-		return fmt.Errorf("couldn't save the analysis version: %w", err)
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("couldn't save the analysis version: %w", err)
-	}
-	return nil
-}
-
 // ReplaceRoundClassifications swaps a match's round_classifications rows in
 // one transaction (delete-then-insert).
 func (s *Store) ReplaceRoundClassifications(matchID int64, rows []models.RoundClassification) error {
@@ -289,7 +194,7 @@ func ReplaceRoundClassificationsTx(tx *sql.Tx, matchID int64, rows []models.Roun
 	return replaceMatchRowsTx(tx, op, "round_classifications", "match_id, "+roundClassCols, matchID, len(rows),
 		func(stmt *sql.Stmt, i int) error {
 			r := rows[i]
-			if _, err := stmt.Exec(matchID, r.Round, scrub(r.Label), r.Confidence, r.RuleVersion, scrub(r.Explanation)); err != nil {
+			if _, err := stmt.Exec(matchID, r.Round, scrub(r.Label), r.Confidence, scrub(r.Explanation)); err != nil {
 				return fmt.Errorf("%s: %w", op, err)
 			}
 			return nil
@@ -312,7 +217,7 @@ func ReplacePlayerRoundsTx(tx *sql.Tx, matchID int64, rows []models.PlayerRoundS
 			if _, err := stmt.Exec(
 				matchID, r.Round, scrub(r.SteamID), scrub(r.Name),
 				b2i(r.Traded), b2i(r.KAST),
-				r.MoneyStart, r.Equip, r.Spent, r.RuleVersion, scrub(r.Side),
+				r.MoneyStart, r.Equip, r.Spent, scrub(r.Side),
 			); err != nil {
 				return fmt.Errorf("%s: %w", op, err)
 			}
@@ -576,7 +481,7 @@ func (s *Store) GetRoundClasses(matchID int64) ([]models.RoundClassification, er
 	for rows.Next() {
 		var r models.RoundClassification
 		r.MatchID = matchID
-		if err := rows.Scan(&r.Round, &r.Label, &r.Confidence, &r.RuleVersion, &r.Explanation); err != nil {
+		if err := rows.Scan(&r.Round, &r.Label, &r.Confidence, &r.Explanation); err != nil {
 			return nil, fmt.Errorf("couldn't load the round classes: %w", err)
 		}
 		out = append(out, r)
@@ -737,7 +642,6 @@ func (s *Store) GetEconomy(matchID int64) ([]models.EconomyRow, error) {
 			COALESCE(ct.spent, 0), COALESCE(t.spent, 0),
 			COALESCE(ct.free_pistol_value, 0), COALESCE(t.free_pistol_value, 0),
 			COALESCE(rc.label, ''), COALESCE(rc.explanation, ''),
-			COALESCE(rc.rule_version, 0),
 			COALESCE(rsct.class, ''), COALESCE(rsct.why, ''),
 			COALESCE(rst.class, ''), COALESCE(rst.why, ''),
 			ct.loss_bonus, t.loss_bonus
@@ -759,7 +663,7 @@ func (s *Store) GetEconomy(matchID int64) ([]models.EconomyRow, error) {
 		var r models.EconomyRow
 		if err := rows.Scan(&r.Round, &r.Winner, &r.EquipCT, &r.EquipT,
 			&r.MoneyCT, &r.MoneyT, &r.SpentCT, &r.SpentT, &r.FreePistolCT, &r.FreePistolT,
-			&r.Label, &r.Explanation, &r.RuleVersion,
+			&r.Label, &r.Explanation,
 			&r.ClassCT, &r.ClassWhyCT, &r.ClassT, &r.ClassWhyT,
 			&r.LossBonusCT, &r.LossBonusT); err != nil {
 			return nil, fmt.Errorf("couldn't load the economy: %w", err)

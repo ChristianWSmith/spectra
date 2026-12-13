@@ -12,17 +12,13 @@ import (
 // renders real values instead of the honest dash.
 func seedMapValues(t *testing.T, st *store.Store, mapName string) {
 	t.Helper()
-	cfg, err := st.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
 	put := func(name string, rows []store.RawMetricRow) {
 		t.Helper()
 		def, err := st.GetMetricByName(name)
 		if err != nil {
 			t.Fatalf("GetMetricByName(%s): %v", name, err)
 		}
-		if err := st.ReplaceRawMetricValues(def.ID, def.Version, cfg.RuleVersion,
+		if err := st.ReplaceRawMetricValues(def.ID, def.Version,
 			store.RawScope{Map: mapName}, rows); err != nil {
 			t.Fatalf("ReplaceRawMetricValues(%s): %v", name, err)
 		}

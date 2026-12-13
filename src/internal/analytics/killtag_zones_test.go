@@ -72,7 +72,7 @@ func (p *zoneLinkProbe) wantProbes(t *testing.T, want ...int64) {
 func seedLinkedKillTags(t *testing.T) (*store.Store, int64) {
 	t.Helper()
 	st, id := seedZoneLinkMatch(t)
-	if err := Compute(st, id, stampCfg(1)); err != nil {
+	if err := Compute(st, id, stampCfg()); err != nil {
 		t.Fatalf("Compute: %v", err)
 	}
 	if _, err := st.UpsertExtractedZoneSet("de_cache", zoneLinkSquares()); err != nil {
@@ -106,7 +106,7 @@ func assertKillTagZones(t *testing.T, tags []models.KillTag, killerZone, victimZ
 // half) fails the mark assertion — the mutation each half exists for.
 func TestKillTagsServeTheActiveZoneSet(t *testing.T) {
 	st, id := seedZoneLinkMatch(t)
-	if err := Compute(st, id, stampCfg(1)); err != nil {
+	if err := Compute(st, id, stampCfg()); err != nil {
 		t.Fatalf("Compute: %v", err)
 	}
 	probes := wireCountingZoneLinks(st)

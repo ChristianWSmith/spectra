@@ -82,11 +82,6 @@ func saveMatchPlayers(t *testing.T, s *Store, matchID int64, steamIDs ...string)
 
 func TestImportMarksOnlyMatchPlayersBehindForProfileMetrics(t *testing.T) {
 	s := mustOpenMemory(t)
-	cfg, err := s.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	live := cfg.RuleVersion
 	setBuiltinTouched(t, s)
 
 	const a, b, c = "76561198000000001", "76561198000000002", "76561198000000003"
@@ -116,7 +111,7 @@ func TestImportMarksOnlyMatchPlayersBehindForProfileMetrics(t *testing.T) {
 		}
 		refs[name] = metricRef{m.ID, m.Version, touched}
 		for _, p := range []string{a, b, c} {
-			if err := s.ReplaceRawMetricValues(m.ID, m.Version, live, RawScope{SteamID: p}, nil); err != nil {
+			if err := s.ReplaceRawMetricValues(m.ID, m.Version, RawScope{SteamID: p}, nil); err != nil {
 				t.Fatalf("stamp %s for %s: %v", name, p, err)
 			}
 		}

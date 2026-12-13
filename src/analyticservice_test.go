@@ -282,14 +282,14 @@ func TestRecomputeAnalysisSubmitsInBackground(t *testing.T) {
 		slot.Unlock()
 		t.Fatalf("duplicate submission: %v", err)
 	}
-	if v, err := storedRuleVersion(st, id); err != nil || v != 0 {
+	if stampsCurrent(t, st, id) {
 		slot.Unlock()
-		t.Fatalf("stamp while the run waits for the slot = %d, %v, want 0 (nothing has run)", v, err)
+		t.Fatal("match current while the run waits for the slot (nothing has run)")
 	}
 	slot.Unlock()
 
 	// The background run stamps the match at the seeded defaults.
-	waitStamp(t, st, id, store.DefaultConfig.RuleVersion)
+	waitStamp(t, st, id)
 }
 
 // servicePrices is the extracted price set these tests seed (the m_nPrice
@@ -308,17 +308,19 @@ var servicePrices = map[string]int{
 	"M4A1":            2900,
 }
 
-// TestSetAnalysisConfigBumpsOnlyOnChange pins the no-bump-on-identical
+// TestSetAnalysisConfigReportsChangedOnlyOnChange pins the no-op-save
 // contract: a save whose rules equal the stored ones returns the stored
-// view untouched (same rule_version — the observable of "no write, no
-// bump"), a caller-supplied version is ignored, and each single change
-// (trade window, trade-opportunity distance, one loadout) bumps by exactly
-// one. Validation runs first, so a rejected save never bumps. The
-// loadout definitions are read back with their live-derived values as
-// soon as prices exist, and the FIRST price set counts as a rule-input
-// change (one bump) — that is how a re-extraction's new prices reach
-// stored classifications.
-func TestSetAnalysisConfigBumpsOnlyOnChange(t *testing.T) {
+// view untouched with Changed FALSE (the observable of "no write, no
+// fingerprint publish" — the service's one "did anything move?" signal),
+// while each single change (trade window, trade-opportunity distance, one
+// loadout) returns Changed TRUE and stores the value; immediately
+// re-saving those stored values reports Changed false again. Validation
+// runs first, so a rejected save stores nothing. The loadout definitions
+// are read back with their live-derived values as soon as prices exist,
+// and the FIRST price set counts as a rule-input change (it moves the
+// published fingerprints) — that is how a re-extraction's new prices
+// reach stored classifications.
+func TestSetAnalysisConfigReportsChangedOnlyOnChange(t *testing.T) {
 	st, err := store.Open(":memory:")
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
@@ -331,8 +333,8 @@ func TestSetAnalysisConfigBumpsOnlyOnChange(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetAnalysisConfig: %v", err)
 	}
-	if cur.RuleVersion != store.DefaultConfig.RuleVersion {
-		t.Fatalf("seeded rule version = %d, want %d", cur.RuleVersion, store.DefaultConfig.RuleVersion)
+	if cur.Changed {
+		t.Fatal("a read reports Changed, want false (only a save that moved something reports it)")
 	}
 	if len(cur.Loadouts.Force.T) != 3 || cur.Loadouts.Full.CT[2].ID != "M4A1" {
 		t.Fatalf("seeded loadouts = %+v, want the four default item lists (spawn pistol first)", cur.Loadouts)
@@ -347,8 +349,8 @@ func TestSetAnalysisConfigBumpsOnlyOnChange(t *testing.T) {
 		t.Fatalf("prices reported available with nothing extracted: %+v", cur)
 	}
 
-	// The first extracted price set lands: one bump, and every value the
-	// view shows is derived from it (never persisted).
+	// The first extracted price set lands: the view now derives every value
+	// from it (never persisted).
 	if _, err := st.SetEquipmentPrices(servicePrices); err != nil {
 		t.Fatalf("SetEquipmentPrices: %v", err)
 	}
@@ -364,17 +366,17 @@ func TestSetAnalysisConfigBumpsOnlyOnChange(t *testing.T) {
 		t.Fatalf("derived team thresholds = %+v, want T 11250/19500 and CT 10500/18750", v)
 	}
 
-	// Identical save → the stored view back, version untouched.
+	// Identical save → the stored view back, Changed false.
 	saved, err := as.SetAnalysisConfig(AnalysisConfigInput{Loadouts: &cur.Loadouts})
 	if err != nil {
 		t.Fatalf("identical save: %v", err)
 	}
-	if saved.RuleVersion != cur.RuleVersion {
-		t.Errorf("identical save bumped to %d, want %d (no write, no bump)", saved.RuleVersion, cur.RuleVersion)
+	if saved.Changed {
+		t.Error("identical save reports Changed, want false (no write, nothing published)")
 	}
 
-	// One change at a time: each bumps by exactly 1 and stores the value;
-	// immediately re-saving those stored values bumps nothing.
+	// One change at a time: each reports Changed and stores the value;
+	// immediately re-saving those stored values reports nothing moved.
 	changes := []struct {
 		name string
 		in   func(AnalysisConfigView) AnalysisConfigInput
@@ -393,34 +395,38 @@ func TestSetAnalysisConfigBumpsOnlyOnChange(t *testing.T) {
 			return AnalysisConfigInput{Loadouts: &l}
 		}},
 	}
-	wantVersion := cur.RuleVersion
 	for _, ch := range changes {
 		next, err := as.SetAnalysisConfig(ch.in(cur))
 		if err != nil {
 			t.Fatalf("%s change: %v", ch.name, err)
 		}
-		wantVersion++
-		if next.RuleVersion != wantVersion {
-			t.Errorf("%s change: rule_version = %d, want %d (exactly one bump)", ch.name, next.RuleVersion, wantVersion)
+		if !next.Changed {
+			t.Errorf("%s change reports Changed false, want true (the values differ)", ch.name)
 		}
 		again, err := as.SetAnalysisConfig(AnalysisConfigInput{Loadouts: &next.Loadouts})
 		if err != nil {
 			t.Fatalf("%s identical re-save: %v", ch.name, err)
 		}
-		if again.RuleVersion != wantVersion {
-			t.Errorf("%s identical re-save: rule_version = %d, want %d (no bump)", ch.name, again.RuleVersion, wantVersion)
+		if again.Changed {
+			t.Errorf("%s identical re-save reports Changed, want false", ch.name)
 		}
 		cur = next
 	}
 
-	// Validation precedes the compare: a rejected save never bumps.
+	// Validation precedes the compare: a rejected save stores nothing.
 	zero := 0.0
 	if _, err := as.SetAnalysisConfig(AnalysisConfigInput{TradeWindowS: &zero}); err == nil {
 		t.Fatal("invalid trade window accepted")
 	}
 	got, err := as.GetAnalysisConfig()
-	if err != nil || got.RuleVersion != wantVersion {
-		t.Errorf("rule_version after a rejected save = %d, %v; want %d", got.RuleVersion, err, wantVersion)
+	if err != nil {
+		t.Fatalf("GetAnalysisConfig after a rejected save: %v", err)
+	}
+	if got.TradeWindowS != cur.TradeWindowS || got.TradeOppDistance != cur.TradeOppDistance ||
+		!store.SameLoadouts(got.Loadouts, cur.Loadouts) {
+		t.Errorf("stored rules after a rejected save = (%v, %v, %+v), want unchanged (%v, %v, %+v)",
+			got.TradeWindowS, got.TradeOppDistance, got.Loadouts,
+			cur.TradeWindowS, cur.TradeOppDistance, cur.Loadouts)
 	}
 }
 
@@ -430,7 +436,7 @@ func TestSetAnalysisConfigBumpsOnlyOnChange(t *testing.T) {
 // violation says nothing about T and vice versa), in BOTH editing
 // directions (raising Force can invalidate an existing Full, and
 // trimming Full can invalidate an existing Force), and a rejected save
-// never bumps rule_version.
+// stores nothing.
 func TestSetAnalysisConfigValidatesFullAgainstForcePerSide(t *testing.T) {
 	st, err := store.Open(":memory:")
 	if err != nil {
@@ -477,13 +483,15 @@ func TestSetAnalysisConfigValidatesFullAgainstForcePerSide(t *testing.T) {
 		t.Errorf("validation error %q does not name %q", err, want)
 	}
 
-	// Neither rejected save may have bumped the rules.
+	// Neither rejected save may have stored anything.
 	after, err := as.GetAnalysisConfig()
 	if err != nil {
 		t.Fatalf("GetAnalysisConfig: %v", err)
 	}
-	if after.RuleVersion != cur.RuleVersion {
-		t.Errorf("rule_version after two rejected saves = %d, want %d", after.RuleVersion, cur.RuleVersion)
+	if after.TradeWindowS != cur.TradeWindowS || after.TradeOppDistance != cur.TradeOppDistance ||
+		!store.SameLoadouts(after.Loadouts, cur.Loadouts) {
+		t.Errorf("stored rules after two rejected saves = (%v, %v), want unchanged (%v, %v)",
+			after.TradeWindowS, after.TradeOppDistance, cur.TradeWindowS, cur.TradeOppDistance)
 	}
 
 	// A valid save on BOTH sides lands with one bump (a real change:
@@ -494,8 +502,8 @@ func TestSetAnalysisConfigValidatesFullAgainstForcePerSide(t *testing.T) {
 	if err != nil {
 		t.Fatalf("valid save: %v", err)
 	}
-	if saved.RuleVersion != cur.RuleVersion+1 {
-		t.Errorf("valid save rule_version = %d, want %d", saved.RuleVersion, cur.RuleVersion+1)
+	if !saved.Changed {
+		t.Errorf("valid save reports Changed false, want true")
 	}
 }
 
@@ -631,8 +639,7 @@ func TestTradeOppDistanceChangeRecomputesStoredCounts(t *testing.T) {
 	if err := as.RecomputeAnalysis(id); err != nil {
 		t.Fatalf("RecomputeAnalysis: %v", err)
 	}
-	ver := store.DefaultConfig.RuleVersion
-	waitStamp(t, st, id, ver)
+	waitStamp(t, st, id)
 	// missed_trades = opps − trade_kills (floored 0); no trade kills in
 	// this fixture, so missed = opps: alice saw both deaths, dave saw
 	// carl's (500u is inside 1000u), carl saw none (dave died after him).
@@ -643,18 +650,19 @@ func TestTradeOppDistanceChangeRecomputesStoredCounts(t *testing.T) {
 	if n := opps(t, "100"); n != 2 {
 		t.Fatalf("alice opps @1000 = %d, want 2 (both teammate deaths)", n)
 	}
-	if v, err := storedRuleVersion(st, id); err != nil || v != ver {
-		t.Fatalf("stamp after first run = %d, %v, want %d (seeded default rules)", v, err, ver)
+	if !stampsCurrent(t, st, id) {
+		t.Fatal("match not current after the first run (seeded default rules)")
 	}
 
-	// Save a narrower radius: bump v2 → v3 and the match goes behind.
+	// Save a narrower radius: the published fingerprints move and the match
+	// goes behind.
 	dist := 200
 	saved, err := as.SetAnalysisConfig(AnalysisConfigInput{TradeOppDistance: &dist})
 	if err != nil {
 		t.Fatalf("SetAnalysisConfig(200): %v", err)
 	}
-	if saved.RuleVersion != ver+1 {
-		t.Fatalf("rule_version after distance change = %d, want %d (exactly one bump)", saved.RuleVersion, ver+1)
+	if !saved.Changed {
+		t.Fatal("distance change reports Changed false, want true")
 	}
 	behind, err := st.ListMatches("", "", false, store.MatchListFilter{Behind: true})
 	if err != nil {
@@ -673,7 +681,7 @@ func TestTradeOppDistanceChangeRecomputesStoredCounts(t *testing.T) {
 	if err := as.RecomputeAnalysis(id); err != nil {
 		t.Fatalf("RecomputeAnalysis (after bump): %v", err)
 	}
-	waitStamp(t, st, id, ver+1)
+	waitStamp(t, st, id)
 	// alice alone sees carl's 150u death; dave's only opportunity (carl's
 	// death, 500u away) leaves the count at 200u.
 	if missedRow(t, "100") != 1 || missedRow(t, "300") != 0 || missedRow(t, "400") != 0 {
@@ -683,8 +691,8 @@ func TestTradeOppDistanceChangeRecomputesStoredCounts(t *testing.T) {
 	if n := opps(t, "100"); n != 1 {
 		t.Errorf("alice opps @200 = %d, want 1 (only the 150u death)", n)
 	}
-	if v, err := storedRuleVersion(st, id); err != nil || v != ver+1 {
-		t.Errorf("stamp after re-run = %d, %v, want %d (current rules)", v, err, ver+1)
+	if !stampsCurrent(t, st, id) {
+		t.Error("match not current after the re-run")
 	}
 	behind, err = st.ListMatches("", "", false, store.MatchListFilter{Behind: true})
 	if err != nil {
@@ -718,16 +726,10 @@ func TestEcoThresholdChangeRecomputesStoredClasses(t *testing.T) {
 	t.Cleanup(func() { _ = st.Close() })
 	as := &AnalyticsService{st: st}
 	// The thresholds derive from these prices (rule-input change: the first
-	// set bumps rule_version once, before the first run below).
+	// set moves the published fingerprints, before the first run below).
 	if _, err := st.SetEquipmentPrices(servicePrices); err != nil {
 		t.Fatalf("SetEquipmentPrices: %v", err)
 	}
-	// Read back the version the price set left behind (seeded default + its bump).
-	seeded, err := as.GetAnalysisConfig()
-	if err != nil {
-		t.Fatalf("GetAnalysisConfig: %v", err)
-	}
-	ver := seeded.RuleVersion
 
 	em := &models.ExtractedMatch{
 		Match: models.Match{
@@ -793,12 +795,12 @@ func TestEcoThresholdChangeRecomputesStoredClasses(t *testing.T) {
 	if err := as.RecomputeAnalysis(id); err != nil {
 		t.Fatalf("RecomputeAnalysis: %v", err)
 	}
-	waitStamp(t, st, id, ver)
+	waitStamp(t, st, id)
 	if ct, tc, _, _ := round2(t); ct != "force" || tc != "eco" {
 		t.Fatalf("round 2 @ default loadouts = %q/%q, want force/eco (CT 12000: 10500 ≤ x < 18750)", ct, tc)
 	}
-	if v, err := storedRuleVersion(st, id); err != nil || v != ver {
-		t.Fatalf("stamp after first run = %d, %v, want %d (seeded rules + the first price set)", v, err, ver)
+	if !stampsCurrent(t, st, id) {
+		t.Fatal("match not current after the first run (seeded rules + the first price set)")
 	}
 	if rows, err := st.GetRoundClasses(id); err != nil || len(rows) != 2 {
 		t.Fatalf("round classes = %d, %v, want 2", len(rows), err)
@@ -806,7 +808,7 @@ func TestEcoThresholdChangeRecomputesStoredClasses(t *testing.T) {
 
 	// Save a NARROWER CT full-buy loadout (USP-S + Kevlar Vest + MP9,
 	// $2100 → team $10500, exactly the CT force line): CT 12000 becomes a
-	// full buy. Bump v3 → v4 and the match goes behind.
+	// full buy. The published fingerprints move and the match goes behind.
 	loadouts := models.DefaultBuyLoadouts()
 	loadouts.Full.CT = []models.LoadoutItem{
 		{ID: "USP-S", Qty: 1}, {ID: "Kevlar Vest", Qty: 1}, {ID: "MP9", Qty: 1},
@@ -815,8 +817,8 @@ func TestEcoThresholdChangeRecomputesStoredClasses(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SetAnalysisConfig(CT full): %v", err)
 	}
-	if saved.RuleVersion != ver+1 {
-		t.Fatalf("rule_version after loadout change = %d, want %d (exactly one bump)", saved.RuleVersion, ver+1)
+	if !saved.Changed {
+		t.Fatal("loadout change reports Changed false, want true")
 	}
 	behind, err := st.ListMatches("", "", false, store.MatchListFilter{Behind: true})
 	if err != nil {
@@ -842,12 +844,12 @@ func TestEcoThresholdChangeRecomputesStoredClasses(t *testing.T) {
 	if err := as.RecomputeAnalysis(id); err != nil {
 		t.Fatalf("RecomputeAnalysis (after bump): %v", err)
 	}
-	waitStamp(t, st, id, ver+1)
+	waitStamp(t, st, id)
 	if ct, tc, _, _ := round2(t); ct != "full" || tc != "eco" {
 		t.Errorf("round 2 @ CT full 10500 = %q/%q, want full/eco (stored rows must follow the thresholds)", ct, tc)
 	}
-	if v, err := storedRuleVersion(st, id); err != nil || v != ver+1 {
-		t.Errorf("stamp after re-run = %d, %v, want %d (current rules)", v, err, ver+1)
+	if !stampsCurrent(t, st, id) {
+		t.Error("match not current after the re-run")
 	}
 	behind, err = st.ListMatches("", "", false, store.MatchListFilter{Behind: true})
 	if err != nil {
@@ -920,14 +922,33 @@ func waitUntil(t *testing.T, what string, cond func() bool) {
 	}
 }
 
-// waitStamp waits until matchID's stored analyzed_rule_version equals want
-// — the recompute's last store write, so the match's counts are final.
-func waitStamp(t *testing.T, st *store.Store, matchID int64, want int) {
+// waitStamp waits until matchID's derivations are all current — the
+// recompute's last store write, so the match's counts are final. The live
+// fingerprints are published first: a test that never saved rules has no
+// published rows to compare against, and the app publishes them at startup
+// and on every rule save (the match can only read current against them).
+func waitStamp(t *testing.T, st *store.Store, matchID int64) {
 	t.Helper()
-	waitUntil(t, fmt.Sprintf("match %d stamped at rule version %d", matchID, want), func() bool {
-		v, err := storedRuleVersion(st, matchID)
-		return err == nil && v == want
+	if err := analytics.PublishLiveFingerprints(st); err != nil {
+		t.Fatalf("PublishLiveFingerprints: %v", err)
+	}
+	waitUntil(t, fmt.Sprintf("match %d's analysis stamps to catch up", matchID), func() bool {
+		cur, err := st.MatchStampsCurrent(matchID)
+		return err == nil && cur
 	})
+}
+
+// stampsCurrent is the recompute-completion signal for ONE check: every
+// stamp-checked derivation of the match equals the live published
+// fingerprint (store.MatchStampsCurrent). A match nothing has analyzed yet
+// reads false (no stamps), so "still false" also means "never ran".
+func stampsCurrent(t *testing.T, st *store.Store, matchID int64) bool {
+	t.Helper()
+	cur, err := st.MatchStampsCurrent(matchID)
+	if err != nil {
+		t.Fatalf("MatchStampsCurrent(%d): %v", matchID, err)
+	}
+	return cur
 }
 
 // waitFollowUpIdle waits for the follow-up coordinator to release (it
@@ -943,15 +964,15 @@ func waitFollowUpIdle(t *testing.T, as *AnalyticsService) {
 }
 
 // TestRecomputeAllResolvesBehindSet pins the bulk entry: the behind set
-// is resolved SERVER-SIDE (ready + stamp < live rule version — the
-// queued and the current-stamp rows are not in it), an id already in
-// flight is skipped rather than double-run, every member runs and ends
-// stamped at the ONE config version captured at submission, a second
+// is resolved SERVER-SIDE (ready + a stamp-checked derivation not current
+// — the queued and the already-current rows are not in it), an id already
+// in flight is skipped rather than double-run, every member runs and ends
+// current against the fingerprints published at submission, a second
 // call therefore reports nothing behind — and a rules save that lands
 // WHILE a batch runs is picked up by the bounded follow-up: the batch's
-// members finish at the captured version, the follow-up re-resolves the
-// behind set and re-runs them, so every match ends at the LIVE version
-// without another explicit call.
+// members finish against the captured fingerprints, the follow-up
+// re-resolves the behind set and re-runs them, so every match ends at the
+// LIVE fingerprints without another explicit call.
 func TestRecomputeAllResolvesBehindSet(t *testing.T) {
 	st, err := store.Open(filepath.Join(t.TempDir(), "testrecomputeallresolvesbehindset.db"))
 	if err != nil {
@@ -968,11 +989,9 @@ func TestRecomputeAllResolvesBehindSet(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateMatchRow(queued): %v", err)
 	}
-	// Current: stamped at the live version (defaults = the current rule
-	// version after the 2026-11-18 enemy-damage bump; stamping the old one would make this
-	// match behind and grow the set).
+	// Current: stamped with the live fingerprints (stamping stale ones would
+	// make this match behind and grow the set).
 	idCurrent := seedReadyMatch(t, st, 4)
-	ver := store.DefaultConfig.RuleVersion
 	if err := stampMatchLive(st, idCurrent); err != nil {
 		t.Fatalf("stamp current: %v", err)
 	}
@@ -994,30 +1013,29 @@ func TestRecomputeAllResolvesBehindSet(t *testing.T) {
 		t.Fatalf("RecomputeAll = %+v, want {submitted:2 skipped:1 total:3} (id1 in flight → skipped; queued/current not in the set)", res)
 	}
 	for _, id := range []int64{id2, id3} {
-		if v, err := storedRuleVersion(st, id); err != nil || v != 0 {
+		if stampsCurrent(t, st, id) {
 			slot.Unlock()
-			t.Fatalf("match %d stamp during submission = %d, %v, want 0 (queued, not run)", id, v, err)
+			t.Fatalf("match %d current during submission (queued, not run)", id)
 		}
 	}
 	slot.Unlock()
 
 	for _, id := range []int64{id1, id2, id3} {
-		waitStamp(t, st, id, ver)
+		waitStamp(t, st, id)
 	}
 
-	// Every member stamped at the captured version (v2 — the defaults
-	// since the 2026-11-18 enemy-damage bump);
-	// the rows outside the set are untouched.
+	// Every member is current against the fingerprints published at
+	// submission; the rows outside the set are untouched.
 	for _, id := range []int64{id1, id2, id3} {
-		if v, err := storedRuleVersion(st, id); err != nil || v != ver {
-			t.Errorf("match %d stamp = %d, %v; want %d (the batch's captured rule version)", id, v, err, ver)
+		if !stampsCurrent(t, st, id) {
+			t.Errorf("match %d not current after the batch", id)
 		}
 	}
-	if v, err := storedRuleVersion(st, idQueued); err != nil || v != 0 {
-		t.Errorf("queued match stamp = %d, %v; want 0 (excluded from the behind set)", v, err)
+	if stampsCurrent(t, st, idQueued) {
+		t.Error("queued match is current; want behind (excluded from the behind set)")
 	}
-	if v, err := storedRuleVersion(st, idCurrent); err != nil || v != ver {
-		t.Errorf("current match stamp = %d, %v; want %d (unchanged)", v, err, ver)
+	if !stampsCurrent(t, st, idCurrent) {
+		t.Error("already-current match went behind; want unchanged")
 	}
 
 	// Phase 1's RecomputeAll armed the follow-up coordinator, which
@@ -1041,21 +1059,20 @@ func TestRecomputeAllResolvesBehindSet(t *testing.T) {
 	// behind the live one; the bounded follow-up must re-resolve the set
 	// and re-run them so every match ends at the LIVE version — with no
 	// further call from anyone.
-	bumpRules := func(to int) {
+	bumpRules := func(window float64) {
 		t.Helper()
 		cfg, err := st.GetConfig()
 		if err != nil {
 			t.Fatalf("GetConfig: %v", err)
 		}
-		cfg.RuleVersion = to
-		// The trade window moves with the generation, so every derivation
-		// the matches were stamped under is stale (the guard allows the move).
-		cfg.TradeWindowS = float64(to)
+		// The trade window moves, so every derivation the matches were
+		// stamped under is stale against the newly published fingerprints.
+		cfg.TradeWindowS = window
 		if _, _, err := setConfigFP(st, cfg, models.DefaultBuyLoadouts()); err != nil {
-			t.Fatalf("SetConfig (rules bump to %d): %v", to, err)
+			t.Fatalf("SetConfig (trade window %v): %v", window, err)
 		}
 	}
-	bumpRules(ver + 1) // live = ver+1 → every ready match stamped ver is behind
+	bumpRules(6) // the published row moves → every ready match stamped at the old window is behind
 	slot = as.rc.gate()
 	slot.Lock()
 	res3, err := as.RecomputeAll()
@@ -1067,20 +1084,20 @@ func TestRecomputeAllResolvesBehindSet(t *testing.T) {
 		slot.Unlock()
 		t.Fatalf("RecomputeAll (mid-batch save) = %+v, want {submitted:4 skipped:0 total:4} (id1, id2, id3, idCurrent behind; idQueued not ready)", res3)
 	}
-	bumpRules(ver + 2) // the SECOND save lands while the batch is held in flight
+	bumpRules(7) // the SECOND save lands while the batch is held in flight
 	slot.Unlock()
 
-	// Without the follow-up these would stop at the captured ver+1 and
-	// waitStamp would time out; the follow-up re-runs them at ver+2.
+	// Without the follow-up these would stop at the first window and
+	// waitStamp would time out; the follow-up re-runs them at the second.
 	for _, id := range []int64{id1, id2, id3, idCurrent} {
-		waitStamp(t, st, id, ver+2)
+		waitStamp(t, st, id)
 	}
 	waitUntil(t, "the behind set to drain after the follow-up", func() bool {
 		n, err := st.CountMatches("", store.MatchListFilter{Behind: true})
 		return err == nil && n == 0
 	})
-	if v, err := storedRuleVersion(st, idQueued); err != nil || v != 0 {
-		t.Errorf("queued match stamp = %d, %v; want 0 (never re-runnable)", v, err)
+	if stampsCurrent(t, st, idQueued) {
+		t.Error("queued match is current; want behind (never re-runnable)")
 	}
 	waitFollowUpIdle(t, as)
 }
@@ -1120,7 +1137,7 @@ func TestStartupReconciliationRecomputesBehindMatches(t *testing.T) {
 		t.Fatalf("SetMatchStatus: %v", err)
 	}
 	as.reconcileBehindAtStartup()
-	waitStamp(t, st, id, store.DefaultConfig.RuleVersion)
+	waitStamp(t, st, id)
 	waitUntil(t, "the behind set to drain after startup reconciliation", func() bool {
 		n, err := st.CountMatches("", store.MatchListFilter{Behind: true})
 		return err == nil && n == 0
@@ -1331,19 +1348,6 @@ func TestRecomputeRunnerBatchSkipsInFlight(t *testing.T) {
 	if rebuilds != 1 {
 		t.Errorf("career rebuilds = %d, want 1 (only the batch member's own — the in-flight single run owns its rebuild)", rebuilds)
 	}
-}
-
-// storedRuleVersion reads a match's analyzed_rule_version through the
-// read-only path; an unknown id yields store.ErrNotFound.
-func storedRuleVersion(st *store.Store, matchID int64) (int, error) {
-	res, err := st.RunReadOnly(`SELECT analyzed_rule_version FROM matches WHERE id = ?`, []any{matchID}, 1, 0)
-	if err != nil {
-		return 0, err
-	}
-	if len(res.Rows) == 0 {
-		return 0, store.ErrNotFound
-	}
-	return int(res.Rows[0][0].(int64)), nil
 }
 
 // TestQueuedBatchAnnouncesEachMatchOnce pins the queued state of a large

@@ -2068,7 +2068,7 @@
     },
     {
       "name": "PLAYER_ROUND_COLS",
-      "definition": "SELECT prs.match_id, prs.round, prs.steam_id, prs.name, prs.traded, prs.kast, prs.money_start, prs.equip, prs.spent, prs.rule_version, prs.side,"
+      "definition": "SELECT prs.match_id, prs.round, prs.steam_id, prs.name, prs.traded, prs.kast, prs.money_start, prs.equip, prs.spent, prs.side,"
     },
     {
       "name": "PLAYER_ROUND_FOLD_JOIN",

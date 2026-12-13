@@ -27,7 +27,7 @@ func exactSides(rounds []RoundInfo, players []PlayerRef) map[int]map[string]stri
 	return out
 }
 
-var testCfg = Config{TradeWindowS: 5.0, Buy: testBuy(4000, 2000), RuleVersion: 1, TickRate: 64}
+var testCfg = Config{TradeWindowS: 5.0, Buy: testBuy(4000, 2000), TickRate: 64}
 
 func ev(seq, tick, round int, kind, attacker, victim string, extra ...func(*models.Event)) models.Event {
 	e := models.Event{Seq: seq, Tick: tick, Round: round, Kind: kind, Attacker: attacker, Victim: victim}
@@ -127,9 +127,6 @@ func TestClassifyPistolAndLabels(t *testing.T) {
 	for _, c := range got {
 		if c.Confidence != 1.0 {
 			t.Errorf("round %d confidence = %v, want 1.0", c.Round, c.Confidence)
-		}
-		if c.RuleVersion != testCfg.RuleVersion {
-			t.Errorf("round %d ruleVersion = %d, want %d", c.Round, c.RuleVersion, testCfg.RuleVersion)
 		}
 		if !strings.Contains(c.Explanation, "CT:") || !strings.Contains(c.Explanation, "T:") {
 			t.Errorf("round %d explanation missing side reasoning: %q", c.Round, c.Explanation)

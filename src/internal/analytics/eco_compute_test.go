@@ -34,7 +34,7 @@ func ecoSideClasses(t *testing.T, st *store.Store, matchID int64, round int) (ct
 // ecoCfg is the fixture's rules input at the given thresholds.
 func ecoCfg(full, force int) ecoRules {
 	return ecoRules{
-		analysis: models.AnalysisConfig{TradeWindowS: 5, TradeOppDistance: 1000, RuleVersion: 1},
+		analysis: models.AnalysisConfig{TradeWindowS: 5, TradeOppDistance: 1000},
 		buy:      testBuy(full, force),
 	}
 }

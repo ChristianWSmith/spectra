@@ -61,16 +61,12 @@ func TestMatchSideRatioKnownAnswers(t *testing.T) {
 // storeSideRatioBases stores the per-side input reads of match 1 (the ratios read them).
 func storeSideRatioBases(t *testing.T, st *store.Store) {
 	t.Helper()
-	cfg, err := st.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
 	for _, name := range []string{"match_side_rounds", "match_side_kills", "match_side_deaths", "match_side_assists", "match_side_dmg", "match_side_kast"} {
 		def, err := st.GetMetricByName(name)
 		if err != nil {
 			t.Fatalf("GetMetricByName %s: %v", name, err)
 		}
-		if err := RunRaw(t.Context(), st, def.ID, def.Version, cfg.RuleVersion, def.RunExpr, store.RawScope{MatchID: 1}); err != nil {
+		if err := RunRaw(t.Context(), st, def.ID, def.Version, def.RunExpr, store.RawScope{MatchID: 1}); err != nil {
 			t.Fatalf("RunRaw(%s): %v", name, err)
 		}
 	}

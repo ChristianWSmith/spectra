@@ -70,12 +70,13 @@ type extractReport struct {
 	// the previous rows: the run is recorded as pending (store.MarkExtractionPending)
 	// and the asset check reports the data incomplete until a run applies.
 	DBError string
-	// RulesChanged is set when the applied payload MOVED rule_version (a
-	// changed equipment-price set): analyzed matches now read behind the new
-	// rules, and the frontend's extractAll wrapper kicks exactly one
-	// background recompute for them. A weapons-only change never sets it —
-	// it marks metrics behind without moving the version (see
-	// store.ApplyExtraction), and a failed apply reports false.
+	// RulesChanged is set when the applied payload MOVED the published
+	// analysis fingerprints (a changed equipment-price set): analyzed
+	// matches now read behind the new rules, and the frontend's extractAll
+	// wrapper kicks exactly one background recompute for them. A
+	// weapons-only change never sets it — it marks metrics behind without
+	// publishing anything (see store.ApplyExtraction), and a failed apply
+	// reports false.
 	RulesChanged bool
 }
 
@@ -163,7 +164,7 @@ func runCS2Extraction(cs2Dir string, sel mapSelection, progress func(family, sta
 	}
 	// The files are live. The database payload follows in one transaction; on
 	// failure the run is recorded as pending so the asset check reports it.
-	// The transaction's answer carries the rule-version flag (rulesChanged).
+	// The transaction's answer carries the fingerprints-moved flag (rulesChanged).
 	rulesChanged, err := applyExtraction(st, batch)
 	if err != nil {
 		rep.DBError = fmt.Sprintf("extract: the new files are in place but the database was not updated; the asset check reports the data incomplete until a run completes: %v", err)

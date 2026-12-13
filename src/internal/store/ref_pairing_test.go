@@ -106,8 +106,8 @@ func TestRefScopeServesExactlyThePairingMatrix(t *testing.T) {
 	insert := func(subject string, matchID int64, steam string, round int, mapName string) {
 		t.Helper()
 		if _, err := s.db.Exec(
-			`INSERT INTO metric_values (metric_id, match_id, subject_key, dim, value, metric_version, rule_version,
-			 scope_steam_id, scope_round, scope_map) VALUES (?, ?, ?, '', 1, ?, 0, ?, ?, ?)`,
+			`INSERT INTO metric_values (metric_id, match_id, subject_key, dim, value, metric_version,
+			 scope_steam_id, scope_round, scope_map) VALUES (?, ?, ?, '', 1, ?, ?, ?, ?)`,
 			up.ID, matchID, subject, up.Version, steam, round, mapName); err != nil {
 			t.Fatalf("insert unit row %s/%d: %v", subject, matchID, err)
 		}

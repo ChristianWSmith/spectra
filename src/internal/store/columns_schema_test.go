@@ -94,8 +94,8 @@ func TestColumnListConstsMatchSchema(t *testing.T) {
 			t.Errorf("matchOwnedElsewhere: %q is not a column of matches", c)
 		}
 	}
-	if len(matchOwnedElsewhere) != 8 {
-		t.Errorf("matchOwnedElsewhere has %d entries, want 8 (id/path/sha256/size + 3 sidecar + the analytics rule stamp)", len(matchOwnedElsewhere))
+	if len(matchOwnedElsewhere) != 7 {
+		t.Errorf("matchOwnedElsewhere has %d entries, want 7 (id/path/sha256/size + 3 sidecar)", len(matchOwnedElsewhere))
 	}
 }
 
@@ -169,7 +169,7 @@ func TestReplaceMatchRowsPlaceholderCount(t *testing.T) {
 	}{
 		{"round_classifications", func() error {
 			return s.ReplaceRoundClassifications(id, []models.RoundClassification{
-				{Round: 1, Label: "full", Confidence: 1, RuleVersion: 1, Explanation: "x"},
+				{Round: 1, Label: "full", Confidence: 1, Explanation: "x"},
 			})
 		}},
 		{"round_side_classes", func() error {

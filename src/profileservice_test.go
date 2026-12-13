@@ -113,8 +113,7 @@ func newProfileFixture(t *testing.T) *ProfileService {
 		// is the CT round (won — round 1's winner = "ct"), match 2 the T
 		// round (lost).
 		roundStats := models.PlayerRoundStat{
-			Round: 1, SteamID: "100", Name: "alice", KAST: n == 1, RuleVersion: 1,
-		}
+			Round: 1, SteamID: "100", Name: "alice", KAST: n == 1}
 		// Kills, deaths and damage are event-derived folds now (not fields of the
 		// round row), so the fixture carries only the stored round fields.
 		if err := st.ReplacePlayerRounds(id, []models.PlayerRoundStat{roundStats}); err != nil {

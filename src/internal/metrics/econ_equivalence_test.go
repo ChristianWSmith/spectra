@@ -326,8 +326,8 @@ func econFixtureStore(t *testing.T) *store.Store {
 	}
 	for _, r := range []int{1, 13} {
 		if _, err := db.Exec(
-			`INSERT INTO round_classifications (match_id, round, label, confidence, rule_version, explanation)
-			 VALUES (1, ?, 'pistol', 1.0, 1, '')`, r,
+			`INSERT INTO round_classifications (match_id, round, label, confidence, explanation)
+			 VALUES (1, ?, 'pistol', 1.0, '')`, r,
 		); err != nil {
 			t.Fatalf("insert match1 label r%d: %v", r, err)
 		}
@@ -390,8 +390,8 @@ func econFixtureStore(t *testing.T) *store.Store {
 		}
 		if r.pistol {
 			if _, err := db.Exec(
-				`INSERT INTO round_classifications (match_id, round, label, confidence, rule_version, explanation)
-				 VALUES (2, ?, 'pistol', 1.0, 1, '')`, r.number,
+				`INSERT INTO round_classifications (match_id, round, label, confidence, explanation)
+				 VALUES (2, ?, 'pistol', 1.0, '')`, r.number,
 			); err != nil {
 				t.Fatalf("insert match2 label r%d: %v", r.number, err)
 			}

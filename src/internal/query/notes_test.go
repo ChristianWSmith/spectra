@@ -46,7 +46,6 @@ func TestStoredMetricsNotes(t *testing.T) {
 	for _, c := range []struct{ table, col string }{
 		{"metrics", "version"},
 		{"metric_values", "metric_version"},
-		{"metric_values", "rule_version"},
 	} {
 		if got := columnNote(c.table, c.col); got != "" {
 			t.Errorf("%s.%s note = %q, want \"\" (stamps are internal-only — no version language in the console)", c.table, c.col, got)

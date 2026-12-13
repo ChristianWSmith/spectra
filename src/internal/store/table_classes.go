@@ -32,8 +32,11 @@ var tableClasses = map[string]tableClass{
 	"death_positions":          {Kind: kindFact, Readable: true},
 	"weapons":                  {Kind: kindFact, Readable: true},
 	"sound_events":             {Kind: kindFact, Readable: true},
-	// Engine-read tables.
-	"matches": {Kind: kindFact, Readable: true, Reason: "the per-match rule stamp: it marks metrics behind through the match-write path (markTableWriteBehind on 'matches'), not through the rule axis", Producers: []string{"RuleStamp"}},
+	// matches: the match header. analytics.Compute does not write it (the
+	// pass's own outputs are stamped per derivation — match_derivation_stamps),
+	// so it carries no Producers; metrics that read it go behind through the
+	// match-write path (markTableWriteBehind on 'matches').
+	"matches": {Kind: kindFact, Readable: true},
 	"players": {Kind: kindFact, Readable: true},
 	"teams":   {Kind: kindFact, Readable: true},
 	// The raw payload escape hatch (owner, 2026-11-20; 03 §2).

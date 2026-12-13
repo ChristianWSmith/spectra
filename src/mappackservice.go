@@ -222,11 +222,12 @@ type ExtractAllOutcome struct {
 	// DBError is set when the files were promoted but the database update failed:
 	// the asset check reports the data incomplete until a run completes.
 	DBError string `json:"dbError,omitempty"`
-	// RulesChanged is set when the applied payload moved the analysis rule
-	// version (a changed equipment-price set): analyzed matches read behind
-	// the new rules, and the frontend's extractAll wrapper kicks exactly one
-	// background recompute for them. A weapons-only change never sets it
-	// (it marks metrics behind without moving the version).
+	// RulesChanged is set when the applied payload moved the published
+	// analysis fingerprints (a changed equipment-price set): analyzed
+	// matches read behind the new rules, and the frontend's extractAll
+	// wrapper kicks exactly one background recompute for them. A
+	// weapons-only change never sets it (it marks metrics behind without
+	// publishing anything).
 	RulesChanged bool `json:"rulesChanged"`
 }
 

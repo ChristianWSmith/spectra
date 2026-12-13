@@ -484,7 +484,6 @@ func runGoldenAnalytics(t *testing.T, m *models.ExtractedMatch, st *store.Store,
 	cfg := analytics.ConfigFrom(models.AnalysisConfig{
 		TradeWindowS:     5.0,
 		TradeOppDistance: store.DefaultConfig.TradeOppDistance,
-		RuleVersion:      1,
 	}, defaultBuy(), 0)
 	start := time.Now()
 	if err := analytics.PublishLiveFingerprints(st); err != nil {

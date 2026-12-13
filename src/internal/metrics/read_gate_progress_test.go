@@ -108,7 +108,7 @@ func TestReadGateProgressDoneFiresOnError(t *testing.T) {
 	rec := &progressRec{}
 	g.SetProgressSink(rec.sink())
 	m := progressMatchMetric(t, st, "progress_done_on_error")
-	g.run = func(context.Context, *store.Store, int64, int, int, string, store.RawScope) error {
+	g.run = func(context.Context, *store.Store, int64, int, string, store.RawScope) error {
 		return errors.New("boom")
 	}
 
@@ -137,7 +137,7 @@ func TestReadGateProgressDoneFiresOnCancel(t *testing.T) {
 		cancel()
 		return ctx, cancel
 	}
-	g.run = func(ctx context.Context, _ *store.Store, _ int64, _, _ int, _ string, _ store.RawScope) error {
+	g.run = func(ctx context.Context, _ *store.Store, _ int64, _ int, _ string, _ store.RawScope) error {
 		return ctx.Err()
 	}
 

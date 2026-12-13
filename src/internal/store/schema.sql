@@ -50,20 +50,7 @@ CREATE TABLE IF NOT EXISTS matches (
 	position_frames INTEGER NOT NULL DEFAULT 0,
 	position_encoding TEXT NOT NULL DEFAULT '',
 	-- Match header mirror: svc_EncryptedData count seen during the parse.
-	enc_messages INTEGER NOT NULL DEFAULT 0,
-	-- Analytics provenance: the analysis_config.rule_version the match's
-	-- derived rows (round_classifications / player_round_stats /
-	-- kill_tags / trade_kill_tags / kill_credit / utility_events) were last
-	-- computed under. Written ONLY at the end of a successful
-	-- analytics.Compute (store.SetMatchRuleVersion — the one writer);
-	-- 0 = never analyzed / unknown (rule_version starts at 1 — 7 now, after
-	-- the 2026-11-18 enemy-damage and projectile-link utility bumps and the
-	-- kill-credit and flash-pairing bumps of store.DefaultConfig — so 0 is
-	-- never a real version). The behind read (store.MatchListFilter.Behind)
-	-- compares it against the live rule version. SaveExtracted never
-	-- touches it (matchOwnedElsewhere): a reprocess keeps its old stamp
-	-- until its analyze stage re-stamps it.
-	analyzed_rule_version INTEGER NOT NULL DEFAULT 0
+	enc_messages INTEGER NOT NULL DEFAULT 0
 );
 -- Exact-name map lookups (the raw header spelling). The maps pillar groups
 -- by models.MapID in Go, so this serves the equality reads only; no index
@@ -504,7 +491,6 @@ CREATE TABLE IF NOT EXISTS round_classifications (
 	round INTEGER NOT NULL,
 	label TEXT NOT NULL DEFAULT '',
 	confidence REAL NOT NULL DEFAULT 0,
-	rule_version INTEGER NOT NULL DEFAULT 0,
 	explanation TEXT NOT NULL DEFAULT '',
 	PRIMARY KEY (match_id, round)
 );
@@ -526,8 +512,8 @@ CREATE TABLE IF NOT EXISTS round_classifications (
 -- chips) and this table is its side-scoped extension, written in the SAME
 -- Compute pass. A match analyzed before this table existed has NO rows:
 -- the Economy view renders the honest "unknown" chip (its classChip
--- fallback) and the force-buy summary counts 0 until a rules save bumps
--- rule_version → the match goes behind → RecomputeAll, or a reprocess
+-- fallback) and the force-buy summary counts 0 until a rules save moves
+-- the published fingerprints → the match goes behind → RecomputeAll, or a
 -- re-analyzes it. There is no backfill and no ensure/ALTER path
 -- (pre-release policy: stale local data is wiped + re-imported, never
 -- migrated). A NEW TABLE reaches every existing DB at Open; adding these
@@ -560,7 +546,6 @@ CREATE TABLE IF NOT EXISTS player_round_stats (
 	money_start INTEGER NOT NULL DEFAULT 0,
 	equip INTEGER NOT NULL DEFAULT 0,
 	spent INTEGER NOT NULL DEFAULT 0,
-	rule_version INTEGER NOT NULL DEFAULT 0,
 	-- `side` (metrics expansion §3.2, 2026-11-17): the player's freeze-
 	-- end side sample for THIS round (round_player_sides' exact value,
 	-- stamped with the row by analytics.PlayerRounds — '' when the round
@@ -610,8 +595,9 @@ CREATE INDEX IF NOT EXISTS idx_player_round_stats_player ON player_round_stats(m
 --
 -- HUMANS ONLY (is_bot = 0): bots are not stored. SPARSE: a player with all
 -- four counts at 0 writes no row — reads treat "no row" as 0.
--- A trade_opp_distance or trade_window_s change bumps rule_version
--- (SetConfig) → the match is behind → RecomputeAll rewrites these rows.
+-- A trade_opp_distance or trade_window_s change moves the published
+-- fingerprints (SetConfig) → the match is behind → RecomputeAll rewrites
+-- these rows.
 -- Pre-release policy: a DB that lacks this shape is wiped + re-imported,
 -- never migrated.
 CREATE TABLE IF NOT EXISTS match_trade_opps (
@@ -716,7 +702,6 @@ CREATE TABLE IF NOT EXISTS metric_values (
 	value           REAL,                         -- NULL = the statement had no data; shown as a dash, never 0
 	value_key       TEXT    NOT NULL DEFAULT '',  -- identity value (identity metrics only; '' otherwise)
 	metric_version  INTEGER NOT NULL DEFAULT 0,   -- metrics.version these values were computed under (0 = never stamped = behind)
-	rule_version    INTEGER NOT NULL DEFAULT 0,   -- analysis rule generation that fed them (provenance + rules-axis staleness)
 	computed_at     DATETIME,
 	-- Raw-SQL scope tags: the reserved binds a
 	-- run was supplied. '' and 0 for the unbound (library-wide) run and for
@@ -756,7 +741,6 @@ CREATE TABLE IF NOT EXISTS metric_runs (
 	scope_side     TEXT    NOT NULL DEFAULT '',
 	scope_baseline TEXT    NOT NULL DEFAULT '',
 	metric_version INTEGER NOT NULL DEFAULT 0,
-	rule_version   INTEGER NOT NULL DEFAULT 0,
 	computed_at    DATETIME,
 	PRIMARY KEY (metric_id, match_id, scope_steam_id, scope_round, scope_window, scope_map, scope_side, scope_baseline)
 );
@@ -1057,14 +1041,7 @@ CREATE TABLE IF NOT EXISTS saved_filters (
 
 -- Single-row rules config (plan M3 §3): id is pinned to 1 by CHECK; the
 -- Go GetConfig seeds DefaultConfig on first use (trade 5s / trade-opp
--- 1000u — the 2026-11-18 bump of store.DefaultConfig.RuleVersion 1 → 2:
--- the enemy-damage folds in analytics.rounds.go / analytics.utility.go
--- (owner ruling 2026-11-17) changed stored analysis outputs; the 2026-12-12
--- bump 5 → 6 retired player_stats.trade_kills, the trade kills now counted
--- from trade_kill_tags); the 2026-12-12 bump 6 → 7 moved the pistol rule to
--- round 1 + the first round after the first side switch (overtime never, stored
--- as round_classifications.label = 'pistol') and stored each side's round verdict
--- (round_side_classes.verdict).
+-- 1000u).
 -- The DEFAULTs MIRROR store.DefaultConfig — the Go seed is the ONE
 -- canonical source (GetConfig's explicit INSERT writes every column, so
 -- these are never read in practice). The
@@ -1079,8 +1056,7 @@ CREATE TABLE IF NOT EXISTS saved_filters (
 CREATE TABLE IF NOT EXISTS analysis_config (
 	id INTEGER PRIMARY KEY CHECK (id = 1),
 	trade_window_s REAL NOT NULL DEFAULT 5.0,
-	trade_opp_distance INTEGER NOT NULL DEFAULT 1000,
-	rule_version INTEGER NOT NULL DEFAULT 7
+	trade_opp_distance INTEGER NOT NULL DEFAULT 1000
 );
 
 -- Buy loadout definitions (owner brief 2026-12-06): the FOUR one-player
@@ -1111,9 +1087,9 @@ CREATE TABLE IF NOT EXISTS buy_loadouts (
 -- job completion by the extraction's price sink — store.SetEquipmentPrices;
 -- extraction is the only path prices arrive on, and there is no price
 -- file). A set that differs from the stored one is a rule-input change:
--- the writer bumps rule_version, so the derived thresholds move and every
--- analyzed match goes behind → RecomputeAll re-classifies under the new
--- prices. Empty until the CS2 data has been read: thresholds are then
+-- the writer moves the published fingerprints, so the derived thresholds
+-- move and every analyzed match goes behind → RecomputeAll re-classifies
+-- under the new prices. Empty until the CS2 data has been read: thresholds are then
 -- unavailable and no round classes are stored (never an estimated
 -- threshold).
 CREATE TABLE IF NOT EXISTS equipment_prices (

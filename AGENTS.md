@@ -422,25 +422,23 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   of them, plus their `metric_deps` dependents (`store/analytics.go`
   `SetConfig` — "ruling 26, no stub metrics"; there are no stub metrics).
   A rule-input change also arrives through an extraction: a changed
-  equipment-price set bumps the version inside the apply transaction
-  (`store.ApplyExtraction` → `bumpRuleTx`, which reads and increments the
-  version in ITS transaction — never from a version snapshotted before
-  `Begin`, so a rule save landing in that gap is not overwritten), the
-  run reports `rulesChanged` (`ExtractAllOutcome`), and `extractAll`
+  equipment-price set publishes the new analysis fingerprints inside the
+  apply transaction (`store.ApplyExtraction` → `publishFingerprintsTx`,
+  committed beside the price rows so a crash can never separate them),
+  the run reports `rulesChanged` (`ExtractAllOutcome` — "the published
+  fingerprints moved"), and `extractAll`
   (`frontend/src/lib/services.js`) kicks exactly one background recompute
   AFTER the run ends and the caches have flushed — the same
   `RecomputeAll` batch; a weapons-only change marks only
-  weapons-touching metrics behind and never moves the version.
-  A CODE change to analysis is a manual `store.DefaultConfig.RuleVersion`
-  bump: the seed is insert-on-miss (`GetConfig`), so it
-  reaches a fresh database only — an existing one keeps its stored
-  version, and pre-release the documented remedy is wipe + re-import
-  (`analytics.go`'s `DefaultConfig` note). `matches.analyzed_rule_version`
-  is PER-MATCH (stamped last by a successful `analytics.Compute`): when
-  the live version does move, every match stamped under an older one goes
+  weapons-touching metrics behind and never publishes anything.
+  A CODE change to analysis moves the derivation's fingerprint
+  (`analytics.Derivations` declares each derivation's inputs; the
+  coverage pin `TestEveryRuleValueChangeMovesAFingerprint` fails a rule
+  value that moves nothing), so every match stamped under the old
+  fingerprint goes
   behind (`MatchListFilter.Behind` → `RecomputeAll`) and every metric
-  whose `touched` holds an analysis table goes behind for its next read
-  (`metricValueFreshCond`'s rule axis).
+  whose `touched` holds one of that derivation's tables goes behind for
+  its next read (`publishFingerprintsTx` → `bumpRuleAffectedMetrics`).
 - **Nothing computes ahead (the read gate).** For METRIC VALUES there is
   no sweep and no scheduler (`metriccompute.go`: "The sweep and its
   scheduler are gone"). A value is computed when a read asks for it: the read
@@ -470,7 +468,7 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   `AnalyticsService.RecomputeAll` is the ANALYSIS bulk re-run (the
   matches behind the current rules), never a metric sweep: it resolves
   the behind set server-side, submits it under ONE config read (every
-  member stamps the same rule version), and arms the ONE bounded
+  member runs against the same published fingerprints), and arms the ONE bounded
   follow-up coordinator (`followUpLoop`, `recomputeFollowUpCap`) — once
   the batch drains it re-resolves the behind set under a freshly read
   config and submits again, so a rules save landing mid-batch reaches
@@ -800,8 +798,8 @@ Canonical homes (extend these, don't fork them):
 | Bot exclusion (frontend twin) | `frontend/src/lib/players.js` — `isHuman` / `listedPlayers` (+ `isBotId` backstop for flagless rows: synthetic 0xFF ids are 20 digits, real SteamID64s 17) |
 | Replay bot presence | `lib/replay/playercard.js` `presentAt` — the ONE card-presence rule; the sole place a bot may list (while covering a disconnected same-side human) |
 | Bot identity | `extract.isBotKey` + `players.is_bot` — never the "Bot " name prefix |
-| Analysis-rule derived values | every rules-derived value is STORED at analyze time by `internal/analytics` Compute — trade kills (`trade_kill_tags`), trade opportunities (`match_trade_opps` + the forced provenance in `match_trade_forced_opps`), kill tags, round and side eco classes (`round_classifications` + `round_side_classes`), `player_round_stats`, `utility_events`, `utility_flash_blinds` (the one flash → blind pairing, `analytics.FlashPairs`), `grenade_links`, `event_zones` + `zone_scans`, the `player_career` rollup and the `matches.analyzed_rule_version` stamp — read-time thresholding of rule outputs is forbidden (owner, 2026-11-12). Editing a rule value bumps only the metrics whose `touched` holds one of the rule's tables, plus their `metric_deps` dependents (`affectedRuleTables` → `bumpRuleAffectedMetrics`); a CODE change to analysis is a manual `store.DefaultConfig.RuleVersion` bump (insert-on-miss seed, so an existing library keeps its stored version — pre-release the remedy is wipe + re-import), which sends the matches behind it to `RecomputeAll` and leaves the analysis-touching metrics behind for their next read |
-| Stored metric values | value reads `store.GetMetricValuesForMatch`/`GetMetricValuesForPlayer` — THE reads (fresh rows only: a saved, unmodified definition reads stored; a dirty or unsaved draft has no rows — Preview refuses it until it is saved, `metricservice.go` `PreviewMetric`) + behind predicate `store.MetricCoverage` — ONE spelling (the fresh-row read and `GetMetricComputeState` run `metricValueFreshCond` verbatim; the read gate's `UnitFresh` and `LoadUnitCoverage`'s per-unit probes spell the same two axes — metric version and analysis rule version) + state vocabulary `frontend/src/lib/metricstate.js` `metricPresentation` + `GetMetricComputeState` — the five words (processing, failed, fresh, no-data, behind); stamps internal-only, no version ever reaches a render + save graph `store.SaveMetricWithDeps` — deps re-derived wholesale from the current expr, cycle rejection, rename splice, delete-blocked-while-referenced, cascade version bump. Definitions live in the `metrics` table (one baseline in `schema.sql`; `expr` is the macro form the editor shows and `run_expr` the expanded raw SQL that runs (`store.ExpandMetricMacros`, written by the save gate); result storage is by bound scope (`internal/store/metric_scope.go`); touched tables are derived at save — see **Metric pipeline** in the conventions) |
+| Analysis-rule derived values | every rules-derived value is STORED at analyze time by `internal/analytics` Compute — trade kills (`trade_kill_tags`), trade opportunities (`match_trade_opps` + the forced provenance in `match_trade_forced_opps`), kill tags, round and side eco classes (`round_classifications` + `round_side_classes`), `player_round_stats`, `utility_events`, `utility_flash_blinds` (the one flash → blind pairing, `analytics.FlashPairs`), `grenade_links`, `event_zones` + `zone_scans`, the `player_career` rollup — read-time thresholding of rule outputs is forbidden (owner, 2026-11-12). Editing a rule value moves the published analysis fingerprints and bumps only the metrics whose `touched` holds one of the changed derivation's tables, plus their `metric_deps` dependents (`publishFingerprintsTx` → `tablesProducedBy` → `bumpRuleAffectedMetrics`); a CODE change to a derivation's inputs moves its fingerprint the same way (its `Version` bump is what the golden output pin reads), which sends the matches behind it to `RecomputeAll` and leaves the analysis-touching metrics behind for their next read |
+| Stored metric values | value reads `store.GetMetricValuesForMatch`/`GetMetricValuesForPlayer` — THE reads (fresh rows only: a saved, unmodified definition reads stored; a dirty or unsaved draft has no rows — Preview refuses it until it is saved, `metricservice.go` `PreviewMetric`) + behind predicate `store.MetricCoverage` — ONE spelling (the fresh-row read and `GetMetricComputeState` run `metricValueFreshCond` verbatim; the read gate's `UnitFresh` and `LoadUnitCoverage`'s per-unit probes spell the same two axes — metric version and the match's derivation stamps against the published fingerprints) + state vocabulary `frontend/src/lib/metricstate.js` `metricPresentation` + `GetMetricComputeState` — the five words (processing, failed, fresh, no-data, behind); stamps internal-only, no version ever reaches a render + save graph `store.SaveMetricWithDeps` — deps re-derived wholesale from the current expr, cycle rejection, rename splice, delete-blocked-while-referenced, cascade version bump. Definitions live in the `metrics` table (one baseline in `schema.sql`; `expr` is the macro form the editor shows and `run_expr` the expanded raw SQL that runs (`store.ExpandMetricMacros`, written by the save gate); result storage is by bound scope (`internal/store/metric_scope.go`); touched tables are derived at save — see **Metric pipeline** in the conventions) |
 | Metric sequence (every metric list) | `frontend/src/lib/metricorder.js` — THE default sequence: `resolveOrder` over the scope's fixed entries (`@Name`, `@Team`, `@Score`) and the catalog's metric names, by `DEFAULT_RANKS` and `FIXED_RANKS`. `inSequence` (metric-only) and `composedSequence` (merged) are its views, `DEFAULT_CARDS.profile` is the shipped career card set, and `rawItems`/`isRawId` derive the recorded-value offers. There is no user-chosen order, pinning, hiding or economy placement (ruling 33): every list composes through this module, and a view shows what its component shows |
 | Metric save gate | `internal/metrics` `CheckRawSave` (over `GateSQL`; `metricservice.go` forwards to it) — THE one validation (one read-only statement, no `CREATE VIEW`, every table on the metric-readable allowlist, touched tables derived), shared by the Builder's live check (`ValidateExpr`), save and preview; no call site re-validates |
 | Round-grain statistics | Round-grain statistics are metrics keyed by round (owner ruling 2026-11-18). Round records (`player_round_stats` read through the one `getPlayerRounds` fetch) are displayed as records; a side with no player rows in a round shows a dash, never a guessed 0 |

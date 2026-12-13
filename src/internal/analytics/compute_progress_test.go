@@ -11,7 +11,7 @@ func TestComputeContextProgressMonotoneAndEndsAtOne(t *testing.T) {
 	st, id := seedStampedMatch(t)
 
 	var fractions []float64
-	err := ComputeContextProgress(context.Background(), st, id, stampCfg(7), func(f float64) {
+	err := ComputeContextProgress(context.Background(), st, id, stampCfg(), func(f float64) {
 		fractions = append(fractions, f)
 	})
 	if err != nil {
@@ -33,18 +33,18 @@ func TestComputeContextProgressMonotoneAndEndsAtOne(t *testing.T) {
 	if last := fractions[len(fractions)-1]; last != 1 {
 		t.Fatalf("last fraction = %v, want 1 (all: %v)", last, fractions)
 	}
-	if v, err := storedRuleVersion(st, id); err != nil || v != 7 {
-		t.Fatalf("stamp = %d, %v; want 7", v, err)
+	if !stampsCurrent(t, st, id) {
+		t.Fatal("match behind after the pass, want current")
 	}
 }
 
 // A nil callback is safe: the pass completes and stamps exactly as ComputeContext does.
 func TestComputeContextProgressNilCallbackIsSafe(t *testing.T) {
 	st, id := seedStampedMatch(t)
-	if err := ComputeContextProgress(context.Background(), st, id, stampCfg(7), nil); err != nil {
+	if err := ComputeContextProgress(context.Background(), st, id, stampCfg(), nil); err != nil {
 		t.Fatalf("ComputeContextProgress(nil): %v", err)
 	}
-	if v, err := storedRuleVersion(st, id); err != nil || v != 7 {
-		t.Fatalf("stamp = %d, %v; want 7", v, err)
+	if !stampsCurrent(t, st, id) {
+		t.Fatal("match behind after the pass, want current")
 	}
 }

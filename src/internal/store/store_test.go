@@ -130,7 +130,7 @@ func saveTestMatch(t *testing.T, s *Store, path, sha string, at time.Time) int64
 	// The analyze stage makes a match ready (the library does this after analysis).
 	// The stamp stays 0 here on purpose: SaveExtracted must leave it standing
 	// (TestMatchRuleStamp), so a fixture that needs a fully analyzed match
-	// stamps it itself — see stampAnalyzedRuleVersion.
+	// stamps it itself — see stampAnalyzedDerivations.
 	if err := s.SetMatchStatus(id, models.StatusReady, ""); err != nil {
 		t.Fatalf("ready: %v", err)
 	}

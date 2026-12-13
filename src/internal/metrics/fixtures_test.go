@@ -14,29 +14,19 @@ import (
 )
 
 // stampReadyAnalyzed is the analyze stage's stamp for fixtures that seed
-// matches with raw SQL: a production import stamps analyzed_rule_version on
-// every match before it flips it to ready, and every analysis-dependent
+// matches with raw SQL: a production import stamps every match's
+// derivations before it flips it to ready, and every analysis-dependent
 // freshness read (metricValueFreshCond, UnitFresh, AnalysisPending) gates on
-// it — a fixture that leaves the column at 0/never reads every
+// those stamps — a fixture that leaves them off reads every
 // analysis-dependent match metric behind. Call it AFTER the seed inserts.
 func stampReadyAnalyzed(t *testing.T, st *store.Store, db *sql.DB) {
 	t.Helper()
-	cfg, err := st.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	if _, err := db.Exec(`UPDATE matches SET analyzed_rule_version = ? WHERE status = 'ready'`,
-		cfg.RuleVersion); err != nil {
-		t.Fatalf("stamp analyzed matches: %v", err)
-	}
-	// The rule version is only half of an analyzed match: freshness also
-	// compares each derivation stamp against the published fingerprints, so
-	// stamp the derivations the analyze stage would have written (and publish
-	// what they are compared against) for the same set of matches.
+	// Publish the live fingerprints and stamp the derivations the analyze
+	// stage would have written, for the same set of matches.
 	storetest.StampAnalyzedMatches(t, st, readyMatchIDs(t, db))
 }
 
-// readyMatchIDs lists the fixture matches the analyzed-rule stamp just
+// readyMatchIDs lists the fixture matches the derivation stamp just
 // reached, in id order.
 func readyMatchIDs(t *testing.T, db *sql.DB) []int64 {
 	t.Helper()
@@ -110,15 +100,8 @@ func seededStoreWith(t *testing.T, extra string) *store.Store {
 		t.Fatalf("LoadSeed: %v", err)
 	}
 	// The corpus is a library of COMPLETED matches: the analyze stage stamps
-	// analyzed_rule_version on every one of them (the seed SQL predates the
-	// column), and every analysis-dependent freshness read gates on it. The
-	// config row is insert-on-miss (GetConfig), so fall back to the default
-	// generation the same way the store's own predicate does.
-	if _, err := db.Exec(`UPDATE matches SET analyzed_rule_version =
-		COALESCE((SELECT rule_version FROM analysis_config WHERE id = 1), ?)`,
-		store.DefaultConfig.RuleVersion); err != nil {
-		t.Fatalf("stamp seed analysis rule: %v", err)
-	}
+	// every one of them (the seed SQL predates the stamps), and every
+	// analysis-dependent freshness read gates on them.
 	if extra != "" {
 		if _, err := db.Exec(extra); err != nil {
 			t.Fatalf("seed extra: %v", err)
@@ -3029,12 +3012,8 @@ func storeMatchMetric(t *testing.T, st *store.Store, name string, matchIDs []int
 	if err != nil {
 		t.Fatalf("GetMetricByName(%s): %v", name, err)
 	}
-	cfg, err := st.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
 	for _, id := range matchIDs {
-		if err := RunRaw(t.Context(), st, def.ID, def.Version, cfg.RuleVersion, def.RunExpr, store.RawScope{MatchID: id}); err != nil {
+		if err := RunRaw(t.Context(), st, def.ID, def.Version, def.RunExpr, store.RawScope{MatchID: id}); err != nil {
 			t.Fatalf("RunRaw(%s, match %d): %v", name, id, err)
 		}
 	}
@@ -3087,13 +3066,9 @@ func storeSteamChain(t *testing.T, st *store.Store, expr string, matchIDs []int6
 				storeMatchMetric(t, st, name, matchIDs)
 				continue
 			}
-			cfg, err := st.GetConfig()
-			if err != nil {
-				t.Fatalf("GetConfig: %v", err)
-			}
 			for i := 1; i <= 8; i++ {
 				steam := fmt.Sprintf("7656119800000000%d", i)
-				if err := RunRaw(t.Context(), st, def.ID, def.Version, cfg.RuleVersion, def.RunExpr, store.RawScope{SteamID: steam}); err != nil {
+				if err := RunRaw(t.Context(), st, def.ID, def.Version, def.RunExpr, store.RawScope{SteamID: steam}); err != nil {
 					t.Fatalf("RunRaw(%s, steam %s): %v", name, steam, err)
 				}
 			}

@@ -112,9 +112,9 @@ func TestWindowUnitBehindAfterMatchWrite(t *testing.T) {
 
 	var runs int32
 	inner := g.run
-	g.run = func(ctx context.Context, st *store.Store, metricID int64, version, ruleVersion int, expr string, sc store.RawScope) error {
+	g.run = func(ctx context.Context, st *store.Store, metricID int64, version int, expr string, sc store.RawScope) error {
 		atomic.AddInt32(&runs, 1)
-		return inner(ctx, st, metricID, version, ruleVersion, expr, sc)
+		return inner(ctx, st, metricID, version, expr, sc)
 	}
 
 	sc := store.RawScope{SteamID: steamSets, Window: "all", Map: "all", Side: "all"}
@@ -172,9 +172,9 @@ func TestWindowUnitNotBehindForOtherPlayer(t *testing.T) {
 
 	var runs int32
 	inner := g.run
-	g.run = func(ctx context.Context, st *store.Store, metricID int64, version, ruleVersion int, expr string, sc store.RawScope) error {
+	g.run = func(ctx context.Context, st *store.Store, metricID int64, version int, expr string, sc store.RawScope) error {
 		atomic.AddInt32(&runs, 1)
-		return inner(ctx, st, metricID, version, ruleVersion, expr, sc)
+		return inner(ctx, st, metricID, version, expr, sc)
 	}
 
 	sc := store.RawScope{SteamID: steamSets, Window: "all", Map: "all", Side: "all"}

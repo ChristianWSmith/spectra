@@ -43,10 +43,6 @@ func TestSpreadStabilityKnownAnswer(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = db.Close() })
 
-	cfg, err := st.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
 	adr, err := st.GetMetricByName("match_adr")
 	if err != nil {
 		t.Fatalf("GetMetricByName(adr): %v", err)
@@ -84,9 +80,9 @@ func TestSpreadStabilityKnownAnswer(t *testing.T) {
 			arg = *e.value
 		}
 		if _, err := db.Exec(
-			`INSERT INTO metric_values (metric_id, match_id, subject_key, dim, value, metric_version, rule_version)
-			 VALUES (?, ?, ?, '', ?, ?, ?)`,
-			adr.ID, id, players[e.player], arg, adr.Version, cfg.RuleVersion,
+			`INSERT INTO metric_values (metric_id, match_id, subject_key, dim, value, metric_version)
+			 VALUES (?, ?, ?, '', ?, ?)`,
+			adr.ID, id, players[e.player], arg, adr.Version,
 		); err != nil {
 			t.Fatalf("insert adr value for %s: %v", e.player, err)
 		}

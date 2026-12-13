@@ -52,10 +52,6 @@ func TestWindowMeanKnownAnswer(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = db.Close() })
 
-	cfg, err := st.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
 	const steam = "76561198000000001"
 
 	// insertMatch writes match id with the given patch and extracted day.
@@ -82,9 +78,9 @@ func TestWindowMeanKnownAnswer(t *testing.T) {
 				arg = *v
 			}
 			if _, err := db.Exec(
-				`INSERT INTO metric_values (metric_id, match_id, subject_key, dim, value, metric_version, rule_version)
-				 VALUES (?, ?, ?, '', ?, ?, ?)`,
-				def.ID, matchOf(i), steam, arg, def.Version, cfg.RuleVersion,
+				`INSERT INTO metric_values (metric_id, match_id, subject_key, dim, value, metric_version)
+				 VALUES (?, ?, ?, '', ?, ?)`,
+				def.ID, matchOf(i), steam, arg, def.Version,
 			); err != nil {
 				t.Fatalf("insert %s value %d: %v", name, i, err)
 			}

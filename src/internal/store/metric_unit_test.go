@@ -20,16 +20,12 @@ func TestMatchUnitCoverageIsPerMatch(t *testing.T) {
 	b := seedReadyMatch(t, s, "unit-cov-b")
 	c := seedReadyMatch(t, s, "unit-cov-c")
 	m := seedValueMetric(t, s, "unit_cov", "match")
-	cfg, err := s.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
 	for _, id := range []int64{a, b} {
-		if err := s.ReplaceRawMetricValues(m.ID, m.Version, cfg.RuleVersion, RawScope{MatchID: id}, unitRows(1)); err != nil {
+		if err := s.ReplaceRawMetricValues(m.ID, m.Version, RawScope{MatchID: id}, unitRows(1)); err != nil {
 			t.Fatalf("ReplaceRawMetricValues(%d): %v", id, err)
 		}
 	}
-	cov := coverageOf(t, s, m.ID, cfg.RuleVersion)
+	cov := coverageOf(t, s, m.ID)
 	if !cov.Behind {
 		t.Fatalf("metric with an unrun match C must be behind")
 	}
@@ -47,10 +43,10 @@ func TestMatchUnitCoverageIsPerMatch(t *testing.T) {
 			t.Errorf("UnitFresh(match %d) = %v, %v; want true", id, ok, err)
 		}
 	}
-	if err := s.ReplaceRawMetricValues(m.ID, m.Version, cfg.RuleVersion, RawScope{MatchID: c}, unitRows(3)); err != nil {
+	if err := s.ReplaceRawMetricValues(m.ID, m.Version, RawScope{MatchID: c}, unitRows(3)); err != nil {
 		t.Fatalf("ReplaceRawMetricValues(C): %v", err)
 	}
-	cov = coverageOf(t, s, m.ID, cfg.RuleVersion)
+	cov = coverageOf(t, s, m.ID)
 	if cov.Behind || len(cov.BehindMatches) != 0 {
 		t.Errorf("after C's run: Behind=%v BehindMatches=%v, want fresh", cov.Behind, cov.BehindMatches)
 	}
@@ -69,16 +65,12 @@ func TestLibraryWideRunReplacesWholeResult(t *testing.T) {
 		t.Fatalf("SaveMetricWithDeps: %v", err)
 	}
 	markTouched(t, s, m.ID)
-	cfg, err := s.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
 	one, two := 1.0, 2.0
-	if err := s.ReplaceRawMetricValues(m.ID, m.Version, cfg.RuleVersion, RawScope{},
+	if err := s.ReplaceRawMetricValues(m.ID, m.Version, RawScope{},
 		[]RawMetricRow{{SubjectKey: "old", Value: &one}, {SubjectKey: "kept", Value: &one}}); err != nil {
 		t.Fatalf("first run: %v", err)
 	}
-	if err := s.ReplaceRawMetricValues(m.ID, m.Version, cfg.RuleVersion, RawScope{},
+	if err := s.ReplaceRawMetricValues(m.ID, m.Version, RawScope{},
 		[]RawMetricRow{{SubjectKey: "kept", Value: &two}}); err != nil {
 		t.Fatalf("second run: %v", err)
 	}

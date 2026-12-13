@@ -379,7 +379,7 @@ func unitStampFrom(ctx context.Context) (store.UnitStamp, bool) {
 // invalidated this result, so the unit stays behind for its next read. The
 // moved check runs inside the store's own transaction, so no write can slip
 // between the check and the store.
-func RunRaw(ctx context.Context, st *store.Store, metricID int64, version, ruleVersion int, expr string, scope store.RawScope) error {
+func RunRaw(ctx context.Context, st *store.Store, metricID int64, version int, expr string, scope store.RawScope) error {
 	supplied := rawSuppliedFor(scope)
 	g, perr, err := GateSQL(expr, rawExists(st), supplied)
 	if err != nil {
@@ -454,9 +454,9 @@ func RunRaw(ctx context.Context, st *store.Store, metricID int64, version, ruleV
 		// ReplaceRawMetricValuesIfUnmoved): a write that landed while the
 		// statement ran has already invalidated this result, so nothing is
 		// stored and the unit reads behind for its next read.
-		return st.ReplaceRawMetricValuesIfUnmoved(metricID, version, ruleVersion, scope, rows, stamp)
+		return st.ReplaceRawMetricValuesIfUnmoved(metricID, version, scope, rows, stamp)
 	}
-	return st.ReplaceRawMetricValues(metricID, version, ruleVersion, scope, rows)
+	return st.ReplaceRawMetricValues(metricID, version, scope, rows)
 }
 
 // rawResultRows reads the reserved columns of a raw result by name and

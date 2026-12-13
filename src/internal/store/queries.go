@@ -37,18 +37,11 @@ var matchColumnsSQL = strings.Join(matchColumns, ", ")
 // path/sha256/size stay lifecycle-owned (CreateMatchRow wrote them) and
 // position_* stay sidecar-owned (SetPositionMeta writes them from the
 // sidecar's close meta).
-//
-// analyzed_rule_version is analytics-owned (SetMatchRuleVersion stamps it
-// at the END of a successful analytics.Compute): it is deliberately NOT
-// in matchColumns — neither GetMatch's SELECT nor SaveExtracted's UPDATE
-// walks it, so a reprocess keeps the old stamp until its analyze stage
-// re-stamps it and every hot match read stays column-free. It is listed
-// here so that ownership is pinned in one place (and the skip already
-// exists, should the column ever join matchColumns).
+// Every match column that is neither extract-owned nor lifecycle-owned is
+// listed here so the ownership split is pinned in one place.
 var matchOwnedElsewhere = map[string]bool{
 	"id": true, "path": true, "sha256": true, "size": true,
 	"sample_rate": true, "position_frames": true, "position_encoding": true,
-	"analyzed_rule_version": true,
 }
 
 // Event limits: DefaultEventLimit is what GetEvents applies when the caller

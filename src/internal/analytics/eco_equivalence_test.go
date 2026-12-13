@@ -227,9 +227,6 @@ func TestEcoStoredMatchesLegacyReadTimeClassification(t *testing.T) {
 					t.Fatalf("round %d stored classes = %q/%q (why %q/%q), want filled",
 						r.Round, r.ClassCT, r.ClassT, r.ClassWhyCT, r.ClassWhyT)
 				}
-				if r.RuleVersion != 1 {
-					t.Errorf("round %d ruleVersion = %d, want 1", r.Round, r.RuleVersion)
-				}
 			}
 			// The oracle runs on the pre-table row shape (class fields
 			// blank) — the exact input the retired fill consumed.

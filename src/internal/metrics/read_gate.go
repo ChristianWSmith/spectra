@@ -83,7 +83,7 @@ type ReadGate struct {
 	progress ProgressSink
 	// run computes one unit. InstallReadGate sets it to RunRaw; tests
 	// count or slow the calls through it.
-	run func(ctx context.Context, st *store.Store, metricID int64, version, ruleVersion int, expr string, scope store.RawScope) error
+	run func(ctx context.Context, st *store.Store, metricID int64, version int, expr string, scope store.RawScope) error
 	// scope registers each statement the gate runs (see RunScope).
 	scope RunScope
 	// refNames lists the metric() names a statement reads: its dependency
@@ -133,14 +133,13 @@ type unitPlan struct {
 // statement plans it has built, the units on the current dependency chain
 // (the cycle guard), and the units it has already settled (the visited set).
 type readRun struct {
-	rule    int
 	byName  map[string]models.MetricRow
 	blocked map[int64]bool
 	plans   map[int64]*unitPlan
 	stack   map[unitFlightKey]bool
 	done    map[unitFlightKey]error
 	// pending holds the units this read REFUSED to compute because their
-	// match's analysis is still at an older rule version (store.AnalysisPending)
+	// match's derivation stamps are not current (store.AnalysisPending)
 	// or because one of their metric() inputs was refused the same way. A
 	// refused unit settles with no error — it simply stays behind — and this
 	// map is how a dependent learns its input is unavailable instead of
@@ -197,10 +196,6 @@ func (g *ReadGate) SetProgressSink(s ProgressSink) {
 // metrics it does not name (an all-metrics read) that the gate cannot
 // classify are skipped, as the sweep skips them.
 func (g *ReadGate) Read(req store.ValueReadRequest) error {
-	cfg, err := g.st.GetConfig()
-	if err != nil {
-		return err
-	}
 	all, err := g.st.ListMetrics()
 	if err != nil {
 		return err
@@ -215,7 +210,6 @@ func (g *ReadGate) Read(req store.ValueReadRequest) error {
 	}
 	blocked := blockedMetricIDs(all, edges, held)
 	rc := &readRun{
-		rule:     cfg.RuleVersion,
 		byName:   make(map[string]models.MetricRow, len(all)),
 		blocked:  blocked,
 		plans:    map[int64]*unitPlan{},
@@ -693,7 +687,7 @@ func (g *ReadGate) computeUnit(rc *readRun, p *unitPlan, sc store.RawScope, key 
 	if !rc.reported[p.row.ID] {
 		g.reportProgress(rc, p.row.ID)
 	}
-	if err := g.run(ctx, g.st, p.row.ID, p.row.Version, rc.rule, p.row.RunExpr, sc); err != nil {
+	if err := g.run(ctx, g.st, p.row.ID, p.row.Version, p.row.RunExpr, sc); err != nil {
 		if ctx.Err() != nil {
 			// The user cancelled this run: the statement wrote nothing, and
 			// the metric reads as failed with the cancel reason.

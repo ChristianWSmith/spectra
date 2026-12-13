@@ -45,11 +45,10 @@ func TestRunRawRefreshesZoneLinkages(t *testing.T) {
 		return nil
 	})
 	ctx := context.Background()
-	const rule = 1
 
 	zones := saveRawMetric(t, st, "zone_link_count",
 		"SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM event_zones WHERE match_id = :match_id")
-	if err := RunRaw(ctx, st, zones.ID, zones.Version, rule, zones.RunExpr, store.RawScope{MatchID: 7}); err != nil {
+	if err := RunRaw(ctx, st, zones.ID, zones.Version, zones.RunExpr, store.RawScope{MatchID: 7}); err != nil {
 		t.Fatalf("RunRaw(zones): %v", err)
 	}
 	if len(refreshed) != 1 || refreshed[0] != 7 {
@@ -60,7 +59,7 @@ func TestRunRawRefreshesZoneLinkages(t *testing.T) {
 	// linkages as stored.
 	library := saveRawMetric(t, st, "zone_link_total",
 		"SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM event_zones")
-	if err := RunRaw(ctx, st, library.ID, library.Version, rule, library.RunExpr, store.RawScope{}); err != nil {
+	if err := RunRaw(ctx, st, library.ID, library.Version, library.RunExpr, store.RawScope{}); err != nil {
 		t.Fatalf("RunRaw(library): %v", err)
 	}
 	if len(refreshed) != 1 {
@@ -70,7 +69,7 @@ func TestRunRawRefreshesZoneLinkages(t *testing.T) {
 	// A statement over another table never asks for a linkage.
 	plain := saveRawMetric(t, st, "plain_event_count",
 		"SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE match_id = :match_id")
-	if err := RunRaw(ctx, st, plain.ID, plain.Version, rule, plain.RunExpr, store.RawScope{MatchID: 7}); err != nil {
+	if err := RunRaw(ctx, st, plain.ID, plain.Version, plain.RunExpr, store.RawScope{MatchID: 7}); err != nil {
 		t.Fatalf("RunRaw(plain): %v", err)
 	}
 	if len(refreshed) != 1 {
@@ -112,11 +111,6 @@ func TestNonMatchBoundZoneMetricReadsStoredLinkages(t *testing.T) {
 		refreshed = append(refreshed, id)
 		return nil
 	})
-	cfg, err := st.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	rule := cfg.RuleVersion
 	ctx := context.Background()
 
 	// The accepted baseline: a career unit whose statement names no match.
@@ -124,7 +118,7 @@ func TestNonMatchBoundZoneMetricReadsStoredLinkages(t *testing.T) {
 	// result that reads fresh.
 	career := saveRawMetric(t, st, "zone_link_career_total",
 		"SELECT :steam_id AS subject_key, '' AS dim, COUNT(*) AS value FROM event_zones")
-	if err := RunRaw(ctx, st, career.ID, career.Version, rule, career.RunExpr, store.RawScope{SteamID: "100"}); err != nil {
+	if err := RunRaw(ctx, st, career.ID, career.Version, career.RunExpr, store.RawScope{SteamID: "100"}); err != nil {
 		t.Fatalf("RunRaw(career): %v", err)
 	}
 	if len(refreshed) != 0 {
@@ -142,7 +136,7 @@ func TestNonMatchBoundZoneMetricReadsStoredLinkages(t *testing.T) {
 	// match is re-linked first, so the value cannot come from stale rows.
 	named := saveRawMetric(t, st, "zone_link_named_match",
 		"SELECT :steam_id AS subject_key, '' AS dim, COUNT(*) AS value FROM event_zones WHERE match_id = "+strconv.FormatInt(matchID, 10))
-	if err := RunRaw(ctx, st, named.ID, named.Version, rule, named.RunExpr, store.RawScope{SteamID: "100"}); err != nil {
+	if err := RunRaw(ctx, st, named.ID, named.Version, named.RunExpr, store.RawScope{SteamID: "100"}); err != nil {
 		t.Fatalf("RunRaw(named): %v", err)
 	}
 	if len(refreshed) != 1 || refreshed[0] != matchID {
@@ -164,11 +158,11 @@ func TestRunRawRefreshFailureIsNotSwallowed(t *testing.T) {
 	ctx := context.Background()
 
 	st.SetZoneLinkRefresh(func(int64) error { return errors.New("relink failed") })
-	if err := RunRaw(ctx, st, m.ID, m.Version, 1, m.RunExpr, store.RawScope{MatchID: 7}); err == nil {
+	if err := RunRaw(ctx, st, m.ID, m.Version, m.RunExpr, store.RawScope{MatchID: 7}); err == nil {
 		t.Fatal("RunRaw succeeded although the linkage update failed")
 	}
 	st.SetZoneLinkRefresh(func(int64) error { return store.ErrNotFound })
-	if err := RunRaw(ctx, st, m.ID, m.Version, 1, m.RunExpr, store.RawScope{MatchID: 7}); err != nil {
+	if err := RunRaw(ctx, st, m.ID, m.Version, m.RunExpr, store.RawScope{MatchID: 7}); err != nil {
 		t.Fatalf("RunRaw with a vanished match: %v", err)
 	}
 }

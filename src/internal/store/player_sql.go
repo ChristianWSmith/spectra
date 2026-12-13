@@ -36,7 +36,7 @@ const guardedSumSQL = "CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END"
 // playerRoundColsSQL is the column preamble of a per-round fold over
 // player_round_stats (the prs alias): the round's identity and the per-round
 // stats a fold wrapper reads back. The fold column follows it in each metric.
-const playerRoundColsSQL = "SELECT prs.match_id, prs.round, prs.steam_id, prs.name, prs.traded, prs.kast, prs.money_start, prs.equip, prs.spent, prs.rule_version, prs.side,"
+const playerRoundColsSQL = "SELECT prs.match_id, prs.round, prs.steam_id, prs.name, prs.traded, prs.kast, prs.money_start, prs.equip, prs.spent, prs.side,"
 
 // playerRoundColsPlaceholder marks the preamble inside a schema.sql metric expr.
 const playerRoundColsPlaceholder = "{{PLAYER_ROUND_COLS}}"

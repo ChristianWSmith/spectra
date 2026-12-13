@@ -37,16 +37,16 @@ func TestReadGateStoreSkipsAMarkThatLandedDuringTheCompute(t *testing.T) {
 
 	inner := g.run
 	runs := 0
-	g.run = func(ctx context.Context, s *store.Store, id int64, v, r int, expr string, sc store.RawScope) error {
+	g.run = func(ctx context.Context, s *store.Store, id int64, v int, expr string, sc store.RawScope) error {
 		runs++
 		// A write to the match's analysis rows lands between the gate's
 		// freshness check and the store: it marks this unit behind.
 		if err := s.ReplaceRoundClassifications(sc.MatchID, []models.RoundClassification{
-			{Round: 1, Label: "test", Confidence: 1, RuleVersion: r},
+			{Round: 1, Label: "test", Confidence: 1},
 		}); err != nil {
 			return err
 		}
-		return inner(ctx, s, id, v, r, expr, sc)
+		return inner(ctx, s, id, v, expr, sc)
 	}
 
 	rows, err := st.GetMetricValuesForMatch(m1, []int64{m.ID})
@@ -94,17 +94,17 @@ func TestReadGateStoreSkipsAMarkOnAUnitWithNoRunRecord(t *testing.T) {
 
 	inner := g.run
 	runs := 0
-	g.run = func(ctx context.Context, s *store.Store, id int64, v, r int, expr string, sc store.RawScope) error {
+	g.run = func(ctx context.Context, s *store.Store, id int64, v int, expr string, sc store.RawScope) error {
 		runs++
 		// A write to the match's analysis rows lands between the gate's
 		// stamp and the store: it marks this unit behind, but there is no
 		// run record for it to zero.
 		if err := s.ReplaceRoundClassifications(sc.MatchID, []models.RoundClassification{
-			{Round: 1, Label: "test", Confidence: 1, RuleVersion: r},
+			{Round: 1, Label: "test", Confidence: 1},
 		}); err != nil {
 			return err
 		}
-		return inner(ctx, s, id, v, r, expr, sc)
+		return inner(ctx, s, id, v, expr, sc)
 	}
 
 	rows, err := st.GetMetricValuesForMatch(m1, []int64{m.ID})
@@ -140,20 +140,15 @@ func TestReadGateStoreSkipsASecondMarkOnAnAlreadyMarkedUnit(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SaveMetricWithDeps: %v", err)
 	}
-	cfg, err := st.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	live := cfg.RuleVersion
 	scope := store.RawScope{MatchID: m1}
 	touched := []string{"round_classifications"}
 	// Store the unit, then let a write mark it: the run record now exists
 	// at metric_version 0 — the mark state a further mark cannot move.
-	if err := st.ReplaceRawMetricValues(m.ID, m.Version, live, scope, nil); err != nil {
+	if err := st.ReplaceRawMetricValues(m.ID, m.Version, scope, nil); err != nil {
 		t.Fatalf("ReplaceRawMetricValues: %v", err)
 	}
 	if err := st.ReplaceRoundClassifications(m1, []models.RoundClassification{
-		{Round: 1, Label: "seed", Confidence: 1, RuleVersion: live},
+		{Round: 1, Label: "seed", Confidence: 1},
 	}); err != nil {
 		t.Fatalf("ReplaceRoundClassifications: %v", err)
 	}
@@ -163,16 +158,16 @@ func TestReadGateStoreSkipsASecondMarkOnAnAlreadyMarkedUnit(t *testing.T) {
 
 	inner := g.run
 	runs := 0
-	g.run = func(ctx context.Context, s *store.Store, id int64, v, r int, expr string, sc store.RawScope) error {
+	g.run = func(ctx context.Context, s *store.Store, id int64, v int, expr string, sc store.RawScope) error {
 		runs++
 		// A second write lands mid-compute: its mark sets the already
 		// zeroed record to zero again — no run-record change to see.
 		if err := s.ReplaceRoundClassifications(sc.MatchID, []models.RoundClassification{
-			{Round: 2, Label: "test", Confidence: 1, RuleVersion: r},
+			{Round: 2, Label: "test", Confidence: 1},
 		}); err != nil {
 			return err
 		}
-		return inner(ctx, s, id, v, r, expr, sc)
+		return inner(ctx, s, id, v, expr, sc)
 	}
 
 	rows, err := st.GetMetricValuesForMatch(m1, []int64{m.ID})
@@ -213,9 +208,9 @@ func TestReadGateStoresAComputeWithNoWrite(t *testing.T) {
 
 	inner := g.run
 	runs := 0
-	g.run = func(ctx context.Context, s *store.Store, id int64, v, r int, expr string, sc store.RawScope) error {
+	g.run = func(ctx context.Context, s *store.Store, id int64, v int, expr string, sc store.RawScope) error {
 		runs++
-		return inner(ctx, s, id, v, r, expr, sc)
+		return inner(ctx, s, id, v, expr, sc)
 	}
 
 	rows, err := st.GetMetricValuesForMatch(m1, []int64{m.ID})

@@ -49,11 +49,6 @@ func seedOrderMetric(t *testing.T, s *Store, name, origin string) models.MetricR
 // honesty.
 func TestGetMetricValuesForMatchFreshOrderedAndHonest(t *testing.T) {
 	s, _ := openFileStore(t)
-	cfg, err := s.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	live := cfg.RuleVersion
 
 	matchA := seedReadyMatch(t, s, "read-a")
 	matchB := seedReadyMatch(t, s, "read-b")
@@ -66,14 +61,14 @@ func TestGetMetricValuesForMatchFreshOrderedAndHonest(t *testing.T) {
 
 	// Fresh rows for match A: two players on the builtin metric, one on
 	// the others (subject_key ties break the order inside a metric).
-	if err := s.InsertMetricValues(builtin.ID, builtin.Version, live, []MetricValueRow{
+	if err := s.InsertMetricValues(builtin.ID, builtin.Version, []MetricValueRow{
 		{MatchID: matchA, SubjectKey: "76561198000000002", Value: 2},
 		{MatchID: matchA, SubjectKey: "76561198000000001", Value: 1},
 	}); err != nil {
 		t.Fatalf("insert builtin: %v", err)
 	}
 	for _, m := range []models.MetricRow{user, plugin} {
-		if err := s.InsertMetricValues(m.ID, m.Version, live, []MetricValueRow{
+		if err := s.InsertMetricValues(m.ID, m.Version, []MetricValueRow{
 			{MatchID: matchA, SubjectKey: "76561198000000001", Value: 9},
 		}); err != nil {
 			t.Fatalf("insert %s: %v", m.Name, err)
@@ -81,7 +76,7 @@ func TestGetMetricValuesForMatchFreshOrderedAndHonest(t *testing.T) {
 	}
 	// An OUTDATED row for the same match (metric_version 0 = never
 	// stamped = behind): physically present, never served.
-	if err := s.InsertMetricValues(user.ID, 0, live, []MetricValueRow{
+	if err := s.InsertMetricValues(user.ID, 0, []MetricValueRow{
 		{MatchID: matchA, SubjectKey: "76561198000000003", Value: 77},
 	}); err != nil {
 		t.Fatalf("insert stale: %v", err)
@@ -152,11 +147,6 @@ func TestGetMetricValuesForMatchFreshOrderedAndHonest(t *testing.T) {
 // metric filter.
 func TestGetMetricValuesForPlayerGrain(t *testing.T) {
 	s, _ := openFileStore(t)
-	cfg, err := s.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	live := cfg.RuleVersion
 
 	matchID := seedReadyMatch(t, s, "read-career")
 	other := seedOrderMetric(t, s, "career_a", "user")
@@ -168,14 +158,14 @@ func TestGetMetricValuesForPlayerGrain(t *testing.T) {
 	)
 	// Career rows (match 0) for two players + a MATCH row for the same
 	// metric — the grain split must keep them apart.
-	if err := s.InsertMetricValues(other.ID, other.Version, live, []MetricValueRow{
+	if err := s.InsertMetricValues(other.ID, other.Version, []MetricValueRow{
 		{MatchID: 0, SubjectKey: bob, Value: 20},
 		{MatchID: 0, SubjectKey: amy, Value: 10},
 		{MatchID: matchID, SubjectKey: amy, Value: 99},
 	}); err != nil {
 		t.Fatalf("insert career: %v", err)
 	}
-	if err := s.InsertMetricValues(second.ID, second.Version, live, []MetricValueRow{
+	if err := s.InsertMetricValues(second.ID, second.Version, []MetricValueRow{
 		{MatchID: 0, SubjectKey: amy, Value: 3},
 	}); err != nil {
 		t.Fatalf("insert second: %v", err)
@@ -241,18 +231,14 @@ func TestGetMetricValuesForPlayerGrain(t *testing.T) {
 // construction (design §5).
 func TestGetMetricValuesReadsCarryNoStampKeys(t *testing.T) {
 	s, _ := openFileStore(t)
-	cfg, err := s.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
 	matchID := seedReadyMatch(t, s, "read-dto")
 	m := seedValueMetric(t, s, "dto_metric", "match")
-	if err := s.InsertMetricValues(m.ID, m.Version, cfg.RuleVersion, []MetricValueRow{
+	if err := s.InsertMetricValues(m.ID, m.Version, []MetricValueRow{
 		{MatchID: matchID, SubjectKey: "76561198000000001", Value: 1},
 	}); err != nil {
 		t.Fatalf("insert: %v", err)
 	}
-	if err := s.InsertMetricValues(m.ID, m.Version, cfg.RuleVersion, []MetricValueRow{
+	if err := s.InsertMetricValues(m.ID, m.Version, []MetricValueRow{
 		{MatchID: 0, SubjectKey: "76561198000000001", Value: 2},
 	}); err != nil {
 		t.Fatalf("insert career: %v", err)
@@ -295,22 +281,17 @@ func TestGetMetricValuesReadsCarryNoStampKeys(t *testing.T) {
 // present-but-unserved like any other stale row.
 func TestMetricValueIdentityKeyRoundTrip(t *testing.T) {
 	s, _ := openFileStore(t)
-	cfg, err := s.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	live := cfg.RuleVersion
 
 	match := seedReadyMatch(t, s, "identity-read")
 	ident := seedOrderMetric(t, s, "ident_leader", "user")
 	numeric := seedOrderMetric(t, s, "plain_count", "user")
 
-	if err := s.InsertMetricValues(ident.ID, ident.Version, live, []MetricValueRow{
+	if err := s.InsertMetricValues(ident.ID, ident.Version, []MetricValueRow{
 		{MatchID: match, SubjectKey: "", ValueKey: "76561198000000008", Value: 16},
 	}); err != nil {
 		t.Fatalf("insert identity: %v", err)
 	}
-	if err := s.InsertMetricValues(numeric.ID, numeric.Version, live, []MetricValueRow{
+	if err := s.InsertMetricValues(numeric.ID, numeric.Version, []MetricValueRow{
 		{MatchID: match, SubjectKey: "76561198000000001", Value: 3},
 	}); err != nil {
 		t.Fatalf("insert numeric: %v", err)
@@ -336,7 +317,7 @@ func TestMetricValueIdentityKeyRoundTrip(t *testing.T) {
 	// An outdated identity row is present but never served (the ONE
 	// freshness spelling — an identity rides it unchanged).
 	staleMatch := seedReadyMatch(t, s, "identity-read-stale")
-	if err := s.InsertMetricValues(ident.ID, 0, live, []MetricValueRow{
+	if err := s.InsertMetricValues(ident.ID, 0, []MetricValueRow{
 		{MatchID: staleMatch, SubjectKey: "", ValueKey: "76561198000000001", Value: 99},
 	}); err != nil {
 		t.Fatalf("insert stale identity: %v", err)

@@ -10,16 +10,17 @@ import (
 
 // The ANALYSIS AXIS of metric freshness: a match-bound metric that reads an
 // analysis table is fresh only while the match it was computed from carries
-// analyzed_rule_version at the live rule version. A rules save bumps the
-// generation and the recompute follows; until the match's analysis lands,
+// a derivation stamp equal to the live published fingerprint. A rules save
+// moves the fingerprints and the recompute follows; until the match's
+// analysis lands,
 // every analysis-dependent number for it reads behind — never the pre-edit
 // number stamped fresh. A fact-only metric is exempt: nothing it reads was
 // computed under the rules.
 //
 // The three metrics pin the three cases a rules save creates: a table the
-// edit REACHES (marked behind by the save), a table it does NOT reach (only
-// its rule stamp moves — the case the axis alone decides), and a fact-only
-// metric (unaffected by both).
+// edit REACHES (its derivation's fingerprint moved), a table it does NOT
+// reach (its derivation is still current — the case the stamp axis alone
+// decides), and a fact-only metric (unaffected by both).
 func TestMatchMetricReadsBehindUntilItsAnalysisLands(t *testing.T) {
 	f := newSeededFixture(t)
 	metrics.InstallReadGate(f.st)
@@ -32,14 +33,6 @@ func TestMatchMetricReadsBehindUntilItsAnalysisLands(t *testing.T) {
 	facts := f.save(t, models.MetricRow{Name: "analysis_axis_facts",
 		Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE match_id = :match_id"})
 
-	live := func() int {
-		t.Helper()
-		cfg, err := f.st.GetConfig()
-		if err != nil {
-			t.Fatalf("GetConfig: %v", err)
-		}
-		return cfg.RuleVersion
-	}
 	// served is what the reader gets: the value read runs through the gate,
 	// so an empty answer means the unit was refused or is still behind.
 	served := func(step string, m models.MetricRow) int {
@@ -68,8 +61,8 @@ func TestMatchMetricReadsBehindUntilItsAnalysisLands(t *testing.T) {
 		}
 	}
 
-	// A rules save: one value changed, one generation up. The match's
-	// analysis stays where it was — the recompute has not run yet.
+	// A rules save: one value changed, the published fingerprints move. The
+	// match's analysis stays where it was — the recompute has not run yet.
 	cur, err := f.st.GetConfig()
 	if err != nil {
 		t.Fatalf("GetConfig: %v", err)
@@ -80,12 +73,8 @@ func TestMatchMetricReadsBehindUntilItsAnalysisLands(t *testing.T) {
 	}
 	next := cur
 	next.TradeWindowS = cur.TradeWindowS + 1
-	next.RuleVersion = cur.RuleVersion + 1
 	if _, _, err := setConfigFP(f.st, next, loadouts); err != nil {
 		t.Fatalf("SetConfig: %v", err)
-	}
-	if got := live(); got != next.RuleVersion {
-		t.Fatalf("live rule = %d, want %d", got, next.RuleVersion)
 	}
 
 	// BEFORE the recompute: both analysis metrics read behind — the one the
@@ -114,7 +103,7 @@ func TestMatchMetricReadsBehindUntilItsAnalysisLands(t *testing.T) {
 		t.Errorf("the fact-only metric reads behind after the rules save, want fresh")
 	}
 
-	// The recompute: the match's analysis lands at the new generation, and
+	// The recompute: the match's analysis lands at the new fingerprints, and
 	// every metric for it reads fresh again — the marked one recomputing on
 	// this very read, the unreached one's own stamp already at the live rule.
 	in, err := f.st.GetAnalysisInput()

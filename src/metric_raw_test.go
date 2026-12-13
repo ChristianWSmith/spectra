@@ -38,15 +38,6 @@ func rawStored(t *testing.T, st *store.Store, metricID int64) []rawRow {
 	return out
 }
 
-func ruleVersionOf(t *testing.T, st *store.Store) int {
-	t.Helper()
-	cfg, err := st.GetConfig()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return cfg.RuleVersion
-}
-
 // TestRawMetricSavesWithTouchedAndRuns: a raw statement saves, its gate's
 // touched set is stored, and a sweep writes its three-column result, with
 // the extra column kept as JSON.
@@ -120,7 +111,7 @@ func TestRawMissingReservedColumnFails(t *testing.T) {
 func TestRawNullRoundTripsAsNull(t *testing.T) {
 	f := newSeededFixture(t)
 	m := f.save(t, models.MetricRow{Name: "raw_null", Expr: "SELECT 'a' AS subject_key, '' AS dim, NULL AS value"})
-	if err := metrics.RunRaw(t.Context(), f.st, m.ID, m.Version, ruleVersionOf(t, f.st), m.RunExpr, store.RawScope{}); err != nil {
+	if err := metrics.RunRaw(t.Context(), f.st, m.ID, m.Version, m.RunExpr, store.RawScope{}); err != nil {
 		t.Fatalf("RunRaw: %v", err)
 	}
 	rows := rawStored(t, f.st, m.ID)
@@ -144,14 +135,13 @@ func TestRawMatchScopeReplacesOnlyItsMatch(t *testing.T) {
 		Name: "raw_per_match",
 		Expr: "SELECT steam_id AS subject_key, '' AS dim, :match_id AS value FROM players WHERE match_id = :match_id AND is_bot = 0",
 	})
-	rule := ruleVersionOf(t, f.st)
 	ids := readyMatchIDs(t, f.st)
 	if len(ids) < 2 {
 		t.Fatalf("need two ready matches, have %v", ids)
 	}
 	one, two := ids[0], ids[1]
 	for _, match := range []int64{one, two} {
-		if err := metrics.RunRaw(t.Context(), f.st, m.ID, m.Version, rule, m.RunExpr, store.RawScope{MatchID: match}); err != nil {
+		if err := metrics.RunRaw(t.Context(), f.st, m.ID, m.Version, m.RunExpr, store.RawScope{MatchID: match}); err != nil {
 			t.Fatalf("RunRaw(match %d): %v", match, err)
 		}
 	}
@@ -166,7 +156,7 @@ func TestRawMatchScopeReplacesOnlyItsMatch(t *testing.T) {
 		t.Fatalf("expected rows for both matches, got %d of %d for match one", oneRows, len(before))
 	}
 	// Replace match one's rows with an empty result: match two must keep its.
-	if err := f.st.ReplaceRawMetricValues(m.ID, m.Version, rule, store.RawScope{MatchID: one}, nil); err != nil {
+	if err := f.st.ReplaceRawMetricValues(m.ID, m.Version, store.RawScope{MatchID: one}, nil); err != nil {
 		t.Fatalf("replace match one: %v", err)
 	}
 	after := rawStored(t, f.st, m.ID)
@@ -188,7 +178,7 @@ func TestRawBindNotSuppliedFails(t *testing.T) {
 		Name: "raw_bind_run",
 		Expr: "SELECT steam_id AS subject_key, '' AS dim, 1 AS value FROM players WHERE match_id = :match_id",
 	})
-	err := metrics.RunRaw(t.Context(), f.st, m.ID, m.Version, ruleVersionOf(t, f.st), m.RunExpr, store.RawScope{})
+	err := metrics.RunRaw(t.Context(), f.st, m.ID, m.Version, m.RunExpr, store.RawScope{})
 	if err == nil || !strings.Contains(err.Error(), ":match_id") {
 		t.Fatalf("unbound run error = %v, want the unsupplied-bind refusal", err)
 	}

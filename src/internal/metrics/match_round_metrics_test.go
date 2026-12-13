@@ -66,11 +66,7 @@ func runMatchRoundMetric(t *testing.T, st *store.Store, name string) map[string]
 	if err != nil {
 		t.Fatalf("GetMetricByName(%s): %v", name, err)
 	}
-	cfg, err := st.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	if err := RunRaw(context.Background(), st, m.ID, m.Version, cfg.RuleVersion, m.RunExpr, store.RawScope{MatchID: 1}); err != nil {
+	if err := RunRaw(context.Background(), st, m.ID, m.Version, m.RunExpr, store.RawScope{MatchID: 1}); err != nil {
 		t.Fatalf("RunRaw(%s): %v", name, err)
 	}
 	res, err := st.RunReadOnly(

@@ -9,24 +9,19 @@ import "testing"
 // (scope_round = 0 on the match read).
 func TestGetMetricValuesForRoundScopesToOneRound(t *testing.T) {
 	s, _ := openFileStore(t)
-	cfg, err := s.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	live := cfg.RuleVersion
 	match := seedReadyMatch(t, s, "round-read")
 	m := seedOrderMetric(t, s, "round_side_probe", "builtin")
 
 	for _, round := range []int{1, 2} {
 		val := float64(round * 10)
-		if err := s.ReplaceRawMetricValues(m.ID, m.Version, live, RawScope{MatchID: match, Round: round}, []RawMetricRow{
+		if err := s.ReplaceRawMetricValues(m.ID, m.Version, RawScope{MatchID: match, Round: round}, []RawMetricRow{
 			{SubjectKey: "ct", Value: &val, RowJSON: "{}"},
 		}); err != nil {
 			t.Fatalf("store round %d: %v", round, err)
 		}
 	}
 	// A match-grain row for the same match must never appear in a round read.
-	if err := s.InsertMetricValues(m.ID, m.Version, live, []MetricValueRow{
+	if err := s.InsertMetricValues(m.ID, m.Version, []MetricValueRow{
 		{MatchID: match, SubjectKey: "t", Value: 99},
 	}); err != nil {
 		t.Fatalf("insert match row: %v", err)

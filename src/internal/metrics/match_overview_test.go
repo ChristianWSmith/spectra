@@ -31,10 +31,6 @@ func zLiteral(rows map[string]float64) string {
 // match_overview_fav keeps the z-scores above zero, dim = the z metric: A kpr 1.5 and kast 0.5, B adr 2.
 func TestMatchOverviewKnownAnswer(t *testing.T) {
 	st := weaponDuelsStore(t)
-	cfg, err := st.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
 	z := map[string]map[string]float64{
 		"match_kpr_z":  {wdA: 1.5},
 		"match_dpr_fz": {wdA: 0},
@@ -46,7 +42,7 @@ func TestMatchOverviewKnownAnswer(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GetMetricByName %s: %v", name, err)
 		}
-		if err := RunRaw(t.Context(), st, def.ID, def.Version, cfg.RuleVersion, zLiteral(z[name]), store.RawScope{MatchID: 1}); err != nil {
+		if err := RunRaw(t.Context(), st, def.ID, def.Version, zLiteral(z[name]), store.RawScope{MatchID: 1}); err != nil {
 			t.Fatalf("RunRaw(%s): %v", name, err)
 		}
 	}

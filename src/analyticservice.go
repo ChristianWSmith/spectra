@@ -313,10 +313,15 @@ func throttledHeatmapProgress(window time.Duration, emit func(HeatmapProgressEve
 type AnalysisConfigView struct {
 	TradeWindowS     float64            `json:"tradeWindowS"`
 	TradeOppDistance int                `json:"tradeOppDistance"`
-	RuleVersion      int                `json:"ruleVersion"`
 	Loadouts         models.BuyLoadouts `json:"loadouts"`
 	Values           *models.BuyValues  `json:"values"`
 	PricesAvailable  bool               `json:"pricesAvailable"`
+	// Changed reports whether THIS SetAnalysisConfig stored new values: a
+	// save the store judged identical returns the stored view with Changed
+	// false (no write, no fingerprint publish, nothing goes behind), so the
+	// caller can say "no changes" instead of kicking a recompute. A read
+	// (GetAnalysisConfig) always leaves it false.
+	Changed bool `json:"changed"`
 }
 
 // AnalysisConfigInput is the SetAnalysisConfig request. Loadouts is the
@@ -351,7 +356,6 @@ func (s *AnalyticsService) analysisView() (AnalysisConfigView, error) {
 	view := AnalysisConfigView{
 		TradeWindowS:     in.Config.TradeWindowS,
 		TradeOppDistance: in.Config.TradeOppDistance,
-		RuleVersion:      in.Config.RuleVersion,
 		Loadouts:         in.Loadouts,
 		PricesAvailable:  len(prices) > 0,
 	}
@@ -362,11 +366,13 @@ func (s *AnalyticsService) analysisView() (AnalysisConfigView, error) {
 	return view, nil
 }
 
-// SetAnalysisConfig stores the rules and bumps rule_version ONLY when
+// SetAnalysisConfig stores the rules ONLY when
 // something actually changed: an identical save is a NO-OP — no store
-// write, no bump, the current view returned untouched (a Save that changes
-// nothing must leave every match's behind-state alone). The input's
-// ruleVersion is ignored; the stored one is authoritative.
+// write, no fingerprint publish, the current view returned untouched with
+// Changed false (a Save that changes
+// nothing must leave every match's behind-state alone). A save that DID
+// change something returns the stored view with Changed true, which is the
+// caller's signal to kick its one background recompute.
 //
 // VALIDATION (the persistence boundary — this gate, not only the UI):
 //
@@ -391,7 +397,6 @@ func (s *AnalyticsService) SetAnalysisConfig(in AnalysisConfigInput) (AnalysisCo
 	next := models.AnalysisConfig{
 		TradeWindowS:     cur.TradeWindowS,
 		TradeOppDistance: cur.TradeOppDistance,
-		RuleVersion:      cur.RuleVersion,
 	}
 	if in.TradeWindowS != nil {
 		next.TradeWindowS = *in.TradeWindowS
@@ -416,14 +421,13 @@ func (s *AnalyticsService) SetAnalysisConfig(in AnalysisConfigInput) (AnalysisCo
 	if err := validateLoadoutThresholds(loadouts, prices); err != nil {
 		return AnalysisConfigView{}, err
 	}
-	// Identical rules → return the stored view as-is: no write, no bump.
+	// Identical rules → return the stored view as-is: no write, nothing
+	// published, Changed false.
 	if next.TradeWindowS == cur.TradeWindowS &&
 		next.TradeOppDistance == cur.TradeOppDistance &&
-		next.RuleVersion == cur.RuleVersion &&
 		store.SameLoadouts(loadouts, cur.Loadouts) {
 		return cur, nil
 	}
-	next.RuleVersion = cur.RuleVersion + 1 // input ruleVersion ignored — bump on CHANGE
 	// One fingerprint map per tick rate the library needs: the rule save
 	// must move the published row at EVERY rate, or a non-default-rate
 	// match's stamp would keep matching the pre-save row.
@@ -438,7 +442,12 @@ func (s *AnalyticsService) SetAnalysisConfig(in AnalysisConfigInput) (AnalysisCo
 	if _, _, err := s.st.SetConfig(next, loadouts, fps); err != nil {
 		return AnalysisConfigView{}, err
 	}
-	return s.analysisView()
+	saved, err := s.analysisView()
+	if err != nil {
+		return AnalysisConfigView{}, err
+	}
+	saved.Changed = true
+	return saved, nil
 }
 
 // validateLoadoutThresholds enforces full ≥ force per side on the

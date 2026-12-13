@@ -435,11 +435,6 @@
   color: var(--text);
 }
 
-.econ-why-rules {
-  color: var(--muted);
-  font-size: 0.9em;
-}
-
 /* --- Utility -------------------------------------------------------------- */
 
 .util-filters {

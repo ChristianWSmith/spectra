@@ -256,8 +256,9 @@ test('a mutating wrapper invalidates on success (no event needed)', async () => 
   assert.equal(bindings.callCount('GetMatch'), 2, 'delete flushed the cache');
 });
 
-// setAnalysisConfig is a mutating wrapper TOO (item 4): the save bumps
-// rule_version, which is an input to the cached stored-metric value
+// setAnalysisConfig is a mutating wrapper TOO (item 4): the save moves the
+// published analysis fingerprints, which are an input to the cached
+// stored-metric value
 // reads (fresh rows only) and the behind facet, SetAnalysisConfig emits no
 // event, and without the flush a rules edit served stale Combat/profile
 // numbers until an unrelated spectra:* event. The
@@ -267,7 +268,7 @@ test('a mutating wrapper invalidates on success (no event needed)', async () => 
 test('setAnalysisConfig invalidates on success (mutating wrapper)', async () => {
   services.invalidate();
   bindings.resetCalls();
-  bindings.handlers.SetAnalysisConfig = (c) => ({ ...c, ruleVersion: 3 });
+  bindings.handlers.SetAnalysisConfig = (c) => ({ ...c, changed: true });
   try {
     const first = services.getEconomy(7);
     await first;
@@ -279,7 +280,7 @@ test('setAnalysisConfig invalidates on success (mutating wrapper)', async () => 
       ecoForce: 10000,
       tradeOppDistance: 1500,
     });
-    assert.equal(saved.ruleVersion, 3, 'the wrapper returns the server row untouched');
+    assert.equal(saved.changed, true, 'the wrapper returns the server row untouched');
 
     const after = services.getEconomy(7);
     assert.notEqual(after, first, 'a rules save must flush the read cache');

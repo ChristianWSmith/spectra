@@ -291,13 +291,12 @@ bindings.SoundService.GetSoundManifest = () => Promise.resolve(soundManifestMock
 // --- Scripted rules + the background-recompute submission --------------
 // The analysis config's loadout half (the four side-specific buy
 // definitions) rides alongside the two scalar rules: GetAnalysisConfig answers
-// the whole contract shape, SetAnalysisConfig echoes it back with a bumped
-// version. pricesAvailable drives whether the four lo- cards show dollar
+// the whole contract shape, SetAnalysisConfig echoes it back with a
+// `changed` flag. pricesAvailable drives whether the four lo- cards show dollar
 // figures or the "run extraction" note.
 const RULES = {
   tradeWindowS: 5,
   tradeOppDistance: 1000,
-  ruleVersion: 3,
   loadouts: {
     force: { t: [{ id: 'Galil AR', qty: 1 }], ct: [{ id: 'MP9', qty: 1 }] },
     full: {
@@ -329,10 +328,10 @@ const EQUIPMENT = [
   // the T-side editor still has a row under that heading.
   { id: 'Zeus x27', category: 'kit', price: 200 },
 ];
-// setConfigImpl: section C runs the default (a real bump — the version
-// the form loaded is 3, the answer carries 4); section D scripts the
-// no-bump answer (the server's current row, version 4 after C's save).
-let setConfigImpl = (c) => ({ ...RULES, ...c, ruleVersion: RULES.ruleVersion + 1 });
+// setConfigImpl: section C runs the default (a real change — the answer
+// reports changed); section D scripts the no-op answer (the server's
+// current row, nothing moved after C's save).
+let setConfigImpl = (c) => ({ ...RULES, ...c, changed: true });
 bindings.handlers.GetAnalysisConfig = () => ({ ...RULES });
 bindings.handlers.SetAnalysisConfig = (c) => setConfigImpl(c);
 bindings.handlers.GetEquipmentCatalog = () => EQUIPMENT;

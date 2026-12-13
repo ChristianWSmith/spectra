@@ -151,19 +151,18 @@ export function buildEconRows(ecoRows, sideRows) {
     freePistolT: known(x[9]),
     label: x[10] || '',
     explanation: x[11] || '',
-    ruleVersion: known(x[12]),
-    classCT: x[13] || '',
-    classWhyCT: x[14] || '',
-    classT: x[15] || '',
-    classWhyT: x[16] || '',
-    verdictCT: x[17] || '',
-    verdictT: x[18] || '',
+    classCT: x[12] || '',
+    classWhyCT: x[13] || '',
+    classT: x[14] || '',
+    classWhyT: x[15] || '',
+    verdictCT: x[16] || '',
+    verdictT: x[17] || '',
     pistolRound: x[10] === 'pistol',
     wonCT: x[1] === 'ct',
     wonT: x[1] === 't',
     // The stored loss bonus per side (round_economy.loss_bonus); null = not stored.
-    lossBonusCT: known(x[19]),
-    lossBonusT: known(x[20]),
+    lossBonusCT: known(x[18]),
+    lossBonusT: known(x[19]),
   }));
   return rows;
 }
@@ -204,7 +203,7 @@ const SQL_ECON =
   'COALESCE(ct.money_sampled_sum, 0), COALESCE(t.money_sampled_sum, 0), ' +
   'COALESCE(ct.spent, 0), COALESCE(t.spent, 0), ' +
   'COALESCE(ct.free_pistol_value, 0), COALESCE(t.free_pistol_value, 0), ' +
-  "COALESCE(rc.label, ''), COALESCE(rc.explanation, ''), COALESCE(rc.rule_version, 0), " +
+  "COALESCE(rc.label, ''), COALESCE(rc.explanation, ''), " +
   "COALESCE(rsct.class, ''), COALESCE(rsct.why, ''), COALESCE(rst.class, ''), COALESCE(rst.why, ''), " +
   "COALESCE(rsct.verdict, ''), COALESCE(rst.verdict, ''), " +
   'ct.loss_bonus AS loss_bonus_ct, t.loss_bonus AS loss_bonus_t ' +

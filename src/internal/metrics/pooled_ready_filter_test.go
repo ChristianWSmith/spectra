@@ -142,7 +142,6 @@ func TestPooledReferencesCountOnlyReadyMatches(t *testing.T) {
 		t.Fatalf("GetLoadouts: %v", err)
 	}
 	cfg.TradeWindowS = cfg.TradeWindowS + 1
-	cfg.RuleVersion = cfg.RuleVersion + 1
 	if _, _, err := setConfigFP(st, cfg, loadouts); err != nil {
 		t.Fatalf("SetConfig (rule edit): %v", err)
 	}

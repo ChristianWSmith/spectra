@@ -93,9 +93,10 @@ export function errText(e) {
 // event round-trip for the others can land AFTER the call site's own
 // refetch - invalidating inside the wrapper closes that race without any
 // call-site change. setAnalysisConfig belongs because the config VALUES
-// are inputs to reads (the save bumps rule_version, and the cached
+// are inputs to reads (the save moves the published analysis
+// fingerprints, and the cached
 // stored-metric value reads plus the library's behind facet compare
-// against the live rule version): a save with no re-run changes what
+// against them): a save with no re-run changes what
 // those reads return and emits no event of its own, so without this
 // flush a rules edit served stale Combat/profile numbers until some
 // unrelated spectra:* event.
@@ -218,7 +219,7 @@ export function importPaths(paths) {
 // other and with the free-text query server-side). Normalized to ALL keys
 // so equivalent filters share one cache entry; callers that only want the
 // plain list pass nothing. behind selects the matches behind the current
-// analysis rules (ready AND an older analyzed_rule_version — see
+// analysis rules (ready AND a derivation stamp that is not current — see
 // store.MatchListFilter): it flows through the shared matchListWhere like
 // every other facet, so list, page window and count can never disagree
 // about who is behind.
@@ -812,14 +813,15 @@ export function getAnalysisConfig() {
 // setAnalysisConfig saves the four loadout definitions (and the two
 // scalar rules when present). The wrapper
 // INVALIDATES on success like every other mutating wrapper (see the
-// comment at the top of this file): a changed value bumps rule_version,
+// comment at the top of this file): a changed value moves the published
+// analysis fingerprints,
 // which is an input to the cached stored-metric value reads (fresh rows
 // only) and the behind facet, SetAnalysisConfig emits no event, and without the
 // flush a rules edit served stale Combat/profile numbers until an
 // unrelated spectra:* event. The save NO-BUMP lives server-side
 // (AnalyticsService.SetAnalysisConfig returns the current row untouched when the
-// saved values are identical) — the caller compares ruleVersion to tell a
-// real bump from a no-op; this wrapper never touches bump semantics.
+// saved values are identical) — the caller reads the response's `changed`
+// flag to tell a real save from a no-op; this wrapper never touches it.
 export function setAnalysisConfig(cfg) {
   return AnalyticsService.SetAnalysisConfig(cfg).then((r) => {
     invalidate();
