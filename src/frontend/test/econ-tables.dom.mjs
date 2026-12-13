@@ -785,7 +785,7 @@ const identitySeedValues = (ids) => {
 const { DatabaseSync } = await import('node:sqlite');
 const STORE_DDL = readFileSync(join(realpathSync(import.meta.dirname), '..', '..', 'internal', 'store', 'schema.sql'), 'utf8');
 function econDb(countedN, switches) {
-  const tables = ['matches', 'rounds', 'round_economy', 'round_classifications', 'round_side_classes', 'round_player_sides', 'round_player_freeze_equip', 'round_player_freeze_gear', 'players', 'player_stats', 'teams', 'events', 'kill_credit'];
+  const tables = ['matches', 'rounds', 'round_economy', 'round_loss_bonus', 'round_free_pistols', 'round_classifications', 'round_side_classes', 'round_player_sides', 'round_player_freeze_equip', 'round_player_freeze_gear', 'players', 'player_stats', 'teams', 'events', 'kill_credit'];
   const db = new DatabaseSync(':memory:');
   for (const t of tables) {
     const m = new RegExp('CREATE TABLE IF NOT EXISTS ' + t + ' \\([\\s\\S]*?\\n\\);').exec(STORE_DDL);
@@ -798,8 +798,8 @@ function econDb(countedN, switches) {
   run("INSERT INTO matches (id, sha256, tick_rate, score_ct, score_t, side_switches, winner_team) VALUES (3, 'fixture', 64, 13, 11, ?, 'ct')", switches);
   const eco = economyRows(countedN);
   const cnt = counted(countedN);
-  // The stored loss bonus per side (round_economy.loss_count / loss_bonus, stamped once at ingest by
-  // rules.ApplyLossBonuses): the count BEFORE each round, the bonus a loss pays on it. The fixture
+  // The stored loss bonus per side (round_loss_bonus.loss_count / loss_bonus, the LossBonus analysis
+  // derivation): the count BEFORE each round, the bonus a loss pays on it. The fixture
   // seeds no side samples, so no switch is detected and each side keeps its own count.
   const lossStored = (() => {
     const count = { ct: 1, t: 1 };
@@ -816,8 +816,10 @@ function econDb(countedN, switches) {
     const winnerTeam = r.winner !== 'ct' && r.winner !== 't' ? '' : firstEra ? (r.winner === 'ct' ? 't' : 'ct') : r.winner;
     run('INSERT INTO rounds (match_id, number, winner, winner_team, start_tick, end_tick, equip_ct, equip_t) VALUES (3, ?, ?, ?, ?, ?, ?, ?)', r.number, r.winner, winnerTeam, r.startTick, r.endTick, r.equipCT, r.equipT);
     const e = eco[i];
-    run("INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, spent, free_pistol_value, loss_count, loss_bonus) VALUES (3, ?, 'ct', ?, ?, 0, 0, ?, ?)", r.number, e.equipCT, e.moneyCT, lossStored[i].ct.count, lossStored[i].ct.bonus);
-    run("INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, spent, free_pistol_value, loss_count, loss_bonus) VALUES (3, ?, 't', ?, ?, 0, 0, ?, ?)", r.number, e.equipT, e.moneyT, lossStored[i].t.count, lossStored[i].t.bonus);
+    run("INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, spent) VALUES (3, ?, 'ct', ?, ?, 0)", r.number, e.equipCT, e.moneyCT);
+    run("INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, spent) VALUES (3, ?, 't', ?, ?, 0)", r.number, e.equipT, e.moneyT);
+    run("INSERT INTO round_loss_bonus (match_id, round, side, loss_count, loss_bonus) VALUES (3, ?, 'ct', ?, ?)", r.number, lossStored[i].ct.count, lossStored[i].ct.bonus);
+    run("INSERT INTO round_loss_bonus (match_id, round, side, loss_count, loss_bonus) VALUES (3, ?, 't', ?, ?)", r.number, lossStored[i].t.count, lossStored[i].t.bonus);
     run('INSERT INTO round_classifications (match_id, round, label, explanation) VALUES (3, ?, ?, ?)', r.number, e.pistolRound ? 'pistol' : '', e.classWhyCT);
     run("INSERT INTO round_side_classes (match_id, round, side, class, why, verdict) VALUES (3, ?, 'ct', ?, ?, ?)", r.number, e.classCT, e.classWhyCT, storedVerdict(e.classCT, e.classT));
     run("INSERT INTO round_side_classes (match_id, round, side, class, why, verdict) VALUES (3, ?, 't', ?, ?, ?)", r.number, e.classT, e.classWhyT, storedVerdict(e.classT, e.classCT));

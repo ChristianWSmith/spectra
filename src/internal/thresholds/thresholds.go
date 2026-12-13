@@ -105,6 +105,11 @@ const (
 	LossBonusStep  = 500
 	LossBonusMax   = 4 // mp_consecutive_loss_max
 	LossBonusStart = 1 // mp_starting_losses
+
+	// FreePistolValue is the equipment value a free spawn-issued default
+	// pistol (USP-S / P2000 / Glock-18) counts at when held at freeze time
+	// end (CS2.md "Free spawn-issued default pistol").
+	FreePistolValue = 200
 )
 
 // All is every threshold, in the order the generated files list them.
@@ -264,5 +269,11 @@ var All = []Entry{
 		Source:    Source{Kind: KindGame, Ref: "Loss bonus"},
 		Consumers: Consumers{Go: true}, Axis: AxisCodeConst,
 		Doc: "the loss count both teams start each half at (mp_starting_losses)",
+	},
+	{
+		Name: "FREE_PISTOL_VALUE", Value: FreePistolValue, Unit: "$",
+		Source:    Source{Kind: KindGame, Ref: "Free spawn-issued default pistol"},
+		Consumers: Consumers{Go: true}, Axis: AxisCodeConst,
+		Doc: "the equipment value a held free spawn-issued default pistol counts at (the game's price for the sidearm the round start issues)",
 	},
 }

@@ -18,7 +18,7 @@ import { GRENADE_ORDER, isGrenade } from './weapontypes.js';
 //
 // Because unspent money is never negative, net worth can never fall
 // below equipment value. (An earlier version also subtracted the free
-// spawn-issued default pistols held — round_economy.free_pistol_value —
+// spawn-issued default pistols held — round_free_pistols.value —
 // which made net worth dip BELOW equipment value whenever a side's cash
 // was smaller than the value of those granted pistols; pinned here so it
 // cannot come back. See CS2.md "Free spawn-issued default pistol".)
@@ -64,8 +64,8 @@ export function econValue(r, key, metric) {
 
 // lossPips — THE loss-bonus pip count for one side's stored bonus value
 // (the Economy table's Loss CT/T cells render it as a five-slot stack —
-// never re-derived at a call site). The value is round_economy.loss_bonus,
-// stamped at ingest (rules.ApplyLossBonuses: base $1400, +$500 per
+// never re-derived at a call site). The value is round_loss_bonus.loss_bonus,
+// stamped by the LossBonus analysis derivation (base $1400, +$500 per
 // consecutive loss, max 4), so every stored number is one of
 // $1400 / $1900 / $2400 / $2900 / $3400 and the ladder maps straight
 // onto its five rungs: pips = clamp(round((v − 1400) / 500) + 1, 0…5).

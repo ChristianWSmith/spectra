@@ -717,12 +717,17 @@ func runGoldenAnalytics(t *testing.T, m *models.ExtractedMatch, st *store.Store,
 	}
 
 	// Item-11 pin: equip + unspent money − free spawn-issued default
-	// pistols (the free_pistol_value COLUMN's round-trip property, not
-	// the chart's net worth — the chart plots equip + cash and reads
-	// 4600/5000 on round 1, 5000/4800 on round 13; CS2.md "Free
+	// pistols (the round_free_pistols value's round-trip property, not
+	// the chart's net worth — the chart plots equip + cash; CS2.md "Free
 	// spawn-issued default pistol") must read EXACTLY the starting money
 	// ($4000 = 5 × $800) for both sides of every pistol round: sides
 	// hold a different number of free spawn pistols at freeze end.
+	// The one exception is a pistol held that the demo records as picked up
+	// from another player (de_cache: CT round 1 holds a USP-S picked up from a
+	// teammate, T round 13 a Glock): the free value excludes it (CS2.md "Free
+	// spawn-issued default pistol"), so that side's net reads $200 above the
+	// starting money. Both are the picked-up cause and nothing else.
+	pickedUp := map[[2]any]int{{1, "ct"}: 4200, {13, "t"}: 4200}
 	pistolRounds := 0
 	for _, r := range economy {
 		if r.Label != "pistol" {
@@ -731,9 +736,16 @@ func runGoldenAnalytics(t *testing.T, m *models.ExtractedMatch, st *store.Store,
 		pistolRounds++
 		netCT := r.EquipCT + r.MoneyCT - r.FreePistolCT
 		netT := r.EquipT + r.MoneyT - r.FreePistolT
-		if netCT != 4000 || netT != 4000 {
-			t.Errorf("pistol round %d equip+money−free = CT %d / T %d, want 4000/4000 (free-pistol column round-trip)",
-				r.Round, netCT, netT)
+		wantCT, wantT := 4000, 4000
+		if v, ok := pickedUp[[2]any{r.Round, "ct"}]; ok {
+			wantCT = v
+		}
+		if v, ok := pickedUp[[2]any{r.Round, "t"}]; ok {
+			wantT = v
+		}
+		if netCT != wantCT || netT != wantT {
+			t.Errorf("pistol round %d equip+money−free = CT %d / T %d, want %d/%d (free-pistol round-trip)",
+				r.Round, netCT, netT, wantCT, wantT)
 		}
 	}
 	if pistolRounds != 2 {

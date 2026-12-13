@@ -293,7 +293,7 @@ func (u UtilityEvent) EffectiveTick() int {
 // over the side's players of the delta in the cumulative money-spent
 // counter between freeze-time ends; see extract.agg.freezeEnd).
 // FreePistol* carries
-// round_economy.free_pistol_value — the side's held free spawn-issued
+// round_free_pistols.value — the side's held free spawn-issued
 // default-pistol value at that freeze end (granted, not bought): they
 // count INSIDE Equip*, so net worth = Equip* + Money* (frontend
 // lib/econ.js; CS2.md "Free spawn-issued default pistol"). Per-player
@@ -314,7 +314,7 @@ type EconomyRow struct {
 	ClassT       string `json:"classT"`
 	ClassWhyCT   string `json:"classWhyCT"`
 	ClassWhyT    string `json:"classWhyT"`
-	// LossBonusCT/T: the stored loss bonus (round_economy.loss_bonus); nil
+	// LossBonusCT/T: the stored loss bonus (round_loss_bonus.loss_bonus); nil
 	// when not stored — never 0 for unknown.
 	LossBonusCT *int `json:"lossBonusCT"`
 	LossBonusT  *int `json:"lossBonusT"`

@@ -59,7 +59,7 @@ func ComputeContext(ctx context.Context, st *store.Store, matchID int64, cfg Con
 
 // ComputeContextProgress is ComputeContext with an optional progress callback.
 // progress, when non-nil, receives a fraction in [0,1] that never decreases during
-// one pass: eight fractions k/9 after each Replace* step (k = 1..8), then 8/9 just
+// one pass: eleven fractions k/12 after each Replace* step (k = 1..11), then 11/12 just
 // before the career rebuild, then exactly 1 once the rule stamp has landed. A
 // failed or cancelled pass stops reporting at the step it stopped at (it never
 // reaches 1). nil is safe and behaves exactly like ComputeContext.
@@ -91,10 +91,10 @@ func ComputeForBatch(st *store.Store, matchID int64, cfg Config) error {
 // rebuildCareer flag is the ONE difference between them (see the two
 // wrappers' docs).
 func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, rebuildCareer bool, progress func(float64)) error {
-	// Progress: the nine Replace* steps below are each one unit of the
-	// pass, and the career rebuild (when this pass owns it) is the tenth.
+	// Progress: the eleven Replace* steps below are each one unit of the
+	// pass, and the career rebuild (when this pass owns it) is the twelfth.
 	// report forwards a fraction only when a callback was supplied.
-	const replaceSteps = 9
+	const replaceSteps = 11
 	const totalSteps = replaceSteps + 1
 	done := 0
 	report := func(f float64) {
@@ -162,6 +162,12 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	freeze, err := st.GetRoundFreezeEquip(matchID)
 	if err != nil {
 		return fmt.Errorf("couldn't load the freeze-end equipment: %w", err)
+	}
+	// Freeze-end loadouts with each held item's original owner (round_player_freeze_gear)
+	// — the free spawn-issued pistol input (FreePistols).
+	gear, err := st.GetRoundFreezeGear(matchID)
+	if err != nil {
+		return fmt.Errorf("couldn't load the freeze-end gear: %w", err)
 	}
 
 	zoneSet, _, err := st.ActiveZoneSet(m.Map)
@@ -235,7 +241,7 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	// come from the ONE Classify pass above (same config, same inputs), so the
 	// round chips and the Economy tab's side chips can never disagree — and
 	// neither is ever re-derived at read time (AGENTS.md "Analysis-rule derived
-	// values"). Progress: the same nine steps as before, unchanged.
+	// values"). Progress: the eleven steps (compute's replaceSteps), the two derivations below included.
 	stamp := func(name string, write func(tx *sql.Tx) error) error {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -251,6 +257,21 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 		return err
 	}
 	stepDone()
+	stepDone()
+	// The CS2 loss-bonus level per side (round_loss_bonus) and the held free
+	// spawn-issued pistol value per side (round_free_pistols): both derived
+	// here from the stored facts, never at ingest or read time.
+	if err := stamp("LossBonus", func(tx *sql.Tx) error {
+		return store.ReplaceRoundLossBonusTx(tx, matchID, LossBonus(eco, rounds, sides))
+	}); err != nil {
+		return err
+	}
+	stepDone()
+	if err := stamp("FreePistols", func(tx *sql.Tx) error {
+		return store.ReplaceRoundFreePistolsTx(tx, matchID, FreePistols(gear, sides))
+	}); err != nil {
+		return err
+	}
 	stepDone()
 	if err := stamp("KillCredit", func(tx *sql.Tx) error {
 		return store.ReplaceKillCreditTx(tx, matchID, credits)
@@ -322,7 +343,7 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 		return err
 	}
 	if rebuildCareer {
-		// Fraction 8/9 is announced before the rollup starts (the rollup is the
+		// Fraction 11/12 is announced before the rollup starts (the rollup is the
 		// longest step, so the bar holds here until the pass ends).
 		report(float64(replaceSteps) / totalSteps)
 		steamIDs := make([]string, 0, len(players))

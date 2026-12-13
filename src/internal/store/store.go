@@ -39,7 +39,7 @@ const interruptedJobErr = "interrupted by restart"
 var childTables = []string{
 	"events", "generic_events", "chat", "sound_events", "round_economy", "rounds",
 	"round_player_sides", "round_player_money", "round_player_freeze_equip", "round_player_freeze_gear", "death_inventory", "death_positions", "player_stats", "players", "teams", "team_captains", "warnings",
-	"round_classifications", "round_side_classes", "player_round_stats",
+	"round_classifications", "round_side_classes", "round_loss_bonus", "round_free_pistols", "player_round_stats",
 	"match_derivation_stamps",
 	"kill_tags", "trade_kill_tags", "utility_events", "utility_flash_blinds", "grenade_links", "event_zones", "match_trade_opps", "match_trade_forced_opps",
 	"encounter_window_samples", "encounters", "encounter_windows",
@@ -172,15 +172,6 @@ func (s *Store) Close() error {
 // scrub removes NUL bytes from demo-sourced strings before they are bound
 // into SQL.
 func scrub(s string) string { return strings.ReplaceAll(s, "\x00", "") }
-
-// nullableInt maps a nil pointer to SQL NULL (a value that was never sampled
-// or stamped), otherwise the integer — never 0 for "unknown".
-func nullableInt(p *int) any {
-	if p == nil {
-		return nil
-	}
-	return *p
-}
 
 // b2i converts a bool to its SQLite INTEGER encoding (0/1).
 func b2i(b bool) int64 {

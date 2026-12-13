@@ -254,45 +254,56 @@ func wepName(w *common.Equipment) string {
 	return w.Type.String()
 }
 
-// defaultPistolFreeValue is what the game's equipment value assigns to a
-// free spawn-issued default sidearm (USP-S/P2000 for CT, Glock-18 for T)
-// that a player still holds at freeze time end: $200, although nobody paid
-// for it (CS2.md "Free spawn-issued default pistol" — verified on the
-// golden demo: a player with only a knife + default pistol reads
-// equipFTEnd = 200).
-const defaultPistolFreeValue = 200
-
-// freeSpawnPistolValue sums the free spawn-issued default pistols in a
-// player's freeze-time-end inventory at their equipment-value price.
-// The per-side total (round_economy.free_pistol_value) is recorded for
-// reference: these pistols are granted, not bought, and they count
-// INSIDE equipment value, so the chart's net worth (equip + cash)
-// includes them and can never fall below equipment value (CS2.md "Free
-// spawn-issued default pistol").
-//
-// Caveat (same CS2.md entry): demo data cannot tell a spawn-issued
-// default apart from a rebought ($200 buy-back) or picked-up one, so all
-// held USP-S/P2000/Glock-18 count as free here.
-func freeSpawnPistolValue(weapons []*common.Equipment) int {
-	v := 0
-	for _, w := range weapons {
-		if w == nil {
-			continue
-		}
-		switch w.Type {
-		case common.EqUSP, common.EqP2000, common.EqGlock:
-			v += defaultPistolFreeValue
-		}
-	}
-	return v
-}
-
 // gearItem is one item type in a player's freeze-time-end loadout: the
 // canonical name and how many the player held of it — the quantized row
 // models.FreezeGearItem stores (round_player_freeze_gear).
 type gearItem struct {
 	name string
 	qty  int
+	// owner is the SteamID64 (decimal) of the held instance's original owner,
+	// set only for a single held instance (qty 1); '' = not recorded
+	// (models.FreezeGearItem.OriginalOwner).
+	owner string
+}
+
+// originalOwnerOf reads a held weapon's original-owner SteamID64 off its
+// entity (m_OriginalOwnerXuidLow/High — the weapon's issuer or buyer, which
+// equals the holder when self-owned and differs when the weapon was picked up
+// from another player). ” when the entity or either prop is absent.
+func originalOwnerOf(w *common.Equipment) string {
+	if w == nil || w.Entity == nil {
+		return ""
+	}
+	lo, okLo := w.Entity.PropertyValue("m_OriginalOwnerXuidLow")
+	hi, okHi := w.Entity.PropertyValue("m_OriginalOwnerXuidHigh")
+	if !okLo || !okHi {
+		return ""
+	}
+	l, okL := uintProp(lo.Any)
+	h, okH := uintProp(hi.Any)
+	if !okL || !okH {
+		return ""
+	}
+	id := h<<32 | l
+	if id == 0 {
+		return ""
+	}
+	return keyStr(id)
+}
+
+// uintProp widens an entity property's unsigned or signed 32/64-bit value.
+func uintProp(v any) (uint64, bool) {
+	switch x := v.(type) {
+	case uint32:
+		return uint64(x), true
+	case uint64:
+		return x, true
+	case int32:
+		return uint64(uint32(x)), true
+	case int64:
+		return uint64(x), true
+	}
+	return 0, false
 }
 
 // freezeGearOf reads one participant's freeze-time-end loadout as
@@ -315,6 +326,7 @@ type gearItem struct {
 // row sets share their key. Pure — freeze_equip_test.go pins it.
 func freezeGearOf(weapons []*common.Equipment, kit, helmet bool, armor int) []gearItem {
 	counts := map[string]int{}
+	owners := map[string]string{}
 	for _, w := range weapons {
 		if w == nil {
 			continue
@@ -324,6 +336,7 @@ func freezeGearOf(weapons []*common.Equipment, kit, helmet bool, armor int) []ge
 			continue
 		}
 		counts[name]++
+		owners[name] = originalOwnerOf(w)
 	}
 	pose := func(name string) { // one row, never twice
 		if counts[name] == 0 {
@@ -342,7 +355,11 @@ func freezeGearOf(weapons []*common.Equipment, kit, helmet bool, armor int) []ge
 	}
 	out := make([]gearItem, 0, len(counts))
 	for _, name := range slices.Sorted(maps.Keys(counts)) {
-		out = append(out, gearItem{name: name, qty: counts[name]})
+		owner := ""
+		if counts[name] == 1 { // a quantized row names no single owner
+			owner = owners[name]
+		}
+		out = append(out, gearItem{name: name, qty: counts[name], owner: owner})
 	}
 	return out
 }

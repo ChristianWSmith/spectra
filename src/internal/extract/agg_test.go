@@ -820,69 +820,58 @@ func TestFreezeEndSpentDeltas(t *testing.T) {
 	}
 }
 
-// TestFreezeEndFreePistolValue: round_economy.free_pistol_value is the
-// per-side sum of the participants' held FREE spawn-issued default
-// pistols at that freeze end (extract.freeSpawnPistolValue) — granted,
-// not bought; they count inside equipment value, and the column is
-// recorded for reference (CS2.md "Free spawn-issued default pistol").
-// Samples without a side contribute nothing.
-func TestFreezeEndFreePistolValue(t *testing.T) {
+// TestFreezeEndCarriesGearOwner: the freeze-end loadout rows carry each held
+// item's original owner exactly as the sample holds it (round_player_freeze_gear
+// .original_owner); a row with no recorded owner stores ” (never a guess).
+// The free spawn-issued pistol value is analysis (analytics.FreePistols), not
+// an extraction output.
+func TestFreezeEndCarriesGearOwner(t *testing.T) {
 	a := newAgg()
 	a.roundStart(0, false, false, 115, "BOMB TARGET")
 	a.freezeEnd(10, 4000, 3600, 0, 0, []moneySample{
-		{key: 1, name: "a", side: "ct", money: 600, freePistol: 600},  // 3 USP-S held
-		{key: 2, name: "b", side: "ct", money: 200, freePistol: 0},    // upgraded sidearm
-		{key: 3, name: "c", side: "t", money: 1400, freePistol: 1000}, // 5 Glocks held
-		{key: 4, name: "d", side: "", money: 0, freePistol: 400},      // no side: dropped
+		{key: 1, name: "a", side: "ct", money: 600, gear: []gearItem{{name: "USP-S", qty: 1, owner: "1"}}},
+		{key: 2, name: "b", side: "ct", money: 200, gear: []gearItem{{name: "USP-S", qty: 1, owner: "77"}}},
+		{key: 3, name: "c", side: "t", money: 1400, gear: []gearItem{{name: "Glock-18", qty: 1}}},
 	})
-
-	if len(a.economy) != 2 {
-		t.Fatalf("economy rows = %d, want 2", len(a.economy))
+	want := map[string]string{"1": "1", "2": "77", "3": ""}
+	if len(a.freezeGear) != 3 {
+		t.Fatalf("gear rows = %d, want 3", len(a.freezeGear))
 	}
-	ct, tr := a.economy[0], a.economy[1]
-	if ct.Side != "ct" || ct.FreePistolValue != 600 {
-		t.Errorf("ct row = %+v, want free_pistol_value 600", ct)
-	}
-	if tr.Side != "t" || tr.FreePistolValue != 1000 {
-		t.Errorf("t row = %+v, want free_pistol_value 1000", tr)
-	}
-	m := a.build()
-	if len(m.RoundEconomy) != 2 || m.RoundEconomy[0].FreePistolValue != 600 || m.RoundEconomy[1].FreePistolValue != 1000 {
-		t.Fatalf("built round economy = %+v, want 600/1000", m.RoundEconomy)
+	for _, g := range a.freezeGear {
+		if g.OriginalOwner != want[g.SteamID] {
+			t.Errorf("steam %s owner = %q, want %q", g.SteamID, g.OriginalOwner, want[g.SteamID])
+		}
 	}
 }
 
-// TestFreeSpawnPistolValue: only the free spawn-issued default sidearms
-// (USP-S, P2000, Glock-18) count, at $200 each (the value the game's
-// equipment value assigns them — CS2.md "Free spawn-issued default
-// pistol"); every other weapon — knife, bought pistol, rifle, nil entry
-// — is worth 0 here.
-func TestFreeSpawnPistolValue(t *testing.T) {
-	weaps := func(types ...common.EquipmentType) []*common.Equipment {
-		out := make([]*common.Equipment, 0, len(types))
-		for _, ty := range types {
-			out = append(out, &common.Equipment{Type: ty})
+// TestFreezeGearOfOwnerOnlyForSingleItem: a quantized row (qty > 1) and the
+// kit/armor flags name no single owner; an entity-less weapon records none.
+func TestFreezeGearOfOwnerOnlyForSingleItem(t *testing.T) {
+	got := freezeGearOf([]*common.Equipment{
+		{Type: common.EqGlock}, {Type: common.EqGlock},
+		{Type: common.EqUSP},
+	}, true, false, 100)
+	for _, g := range got {
+		if g.owner != "" {
+			t.Errorf("%s owner = %q, want '' (no entity to read)", g.name, g.owner)
 		}
-		return out
 	}
-	cases := []struct {
-		name string
-		weps []*common.Equipment
-		want int
-	}{
-		{"empty", nil, 0},
-		{"knife only", weaps(common.EqKnife), 0},
-		{"one USP-S", weaps(common.EqKnife, common.EqUSP), 200},
-		{"P2000", weaps(common.EqP2000), 200},
-		{"Glock", weaps(common.EqGlock, common.EqKnife), 200},
-		{"bought pistol not free", weaps(common.EqP250, common.EqDeagle), 0},
-		{"rifle + free Glock", weaps(common.EqAK47, common.EqGlock), 200},
-		{"nil entry skipped", append(weaps(common.EqUSP), nil), 200},
+	if len(got) != 4 {
+		t.Errorf("gear items = %d, want 4 (Glock x2, USP-S, kit, vest)", len(got))
 	}
-	for _, c := range cases {
-		if got := freeSpawnPistolValue(c.weps); got != c.want {
-			t.Errorf("%s: freeSpawnPistolValue = %d, want %d", c.name, got, c.want)
-		}
+}
+
+// TestUintPropWidens: the owner props arrive as unsigned 32-bit values; the
+// widening keeps the full bit pattern and rejects other types.
+func TestUintPropWidens(t *testing.T) {
+	if v, ok := uintProp(uint32(0xFFFFFFFF)); !ok || v != 0xFFFFFFFF {
+		t.Errorf("uint32 = %d/%v", v, ok)
+	}
+	if v, ok := uintProp(int32(-1)); !ok || v != 0xFFFFFFFF {
+		t.Errorf("int32 -1 = %d/%v", v, ok)
+	}
+	if _, ok := uintProp("x"); ok {
+		t.Errorf("string accepted")
 	}
 }
 

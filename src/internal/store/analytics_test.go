@@ -99,6 +99,30 @@ func TestConfigSeedAndSet(t *testing.T) {
 	}
 }
 
+// putLossBonusRows writes round_loss_bonus rows for rounds 1..n from
+// [CT, T] bonus pairs, as analytics.LossBonus derives them (the walk itself
+// is tested in analytics). The loss count is the inverse of the CS2 formula.
+func putLossBonusRows(t *testing.T, s *Store, id int64, bonuses [][2]int) {
+	t.Helper()
+	var rows []models.RoundLossBonus
+	for i, b := range bonuses {
+		rows = append(rows,
+			models.RoundLossBonus{Round: i + 1, Side: "ct", LossCount: (b[0] - 1400) / 500, LossBonus: b[0]},
+			models.RoundLossBonus{Round: i + 1, Side: "t", LossCount: (b[1] - 1400) / 500, LossBonus: b[1]})
+	}
+	if err := s.ReplaceRoundLossBonus(id, rows); err != nil {
+		t.Fatalf("ReplaceRoundLossBonus: %v", err)
+	}
+}
+
+// putFreePistols writes round_free_pistols rows (analytics.FreePistols's output).
+func putFreePistols(t *testing.T, s *Store, id int64, rows ...models.RoundFreePistols) {
+	t.Helper()
+	if err := s.ReplaceRoundFreePistols(id, rows); err != nil {
+		t.Fatalf("ReplaceRoundFreePistols: %v", err)
+	}
+}
+
 // lossOf reads a stored nullable loss bonus; -1 when the row was never stored.
 func lossOf(p *int) int {
 	if p == nil {
@@ -122,8 +146,8 @@ func TestGetEconomyLossBonusFollowsTeams(t *testing.T) {
 		{Number: 3, Winner: "t", EquipCT: 25000, EquipT: 15000, StartTick: 4001, EndTick: 6000},
 		{Number: 4, Winner: "ct", EquipCT: 25000, EquipT: 15000, StartTick: 6001, EndTick: 8000},
 	}
-	// One economy row per side per round, as extraction writes them: the
-	// loss bonus is stamped onto these rows at ingest.
+	// One economy row per side per round, as extraction writes them; the
+	// loss bonus is the analysis row written below.
 	em.RoundEconomy = []models.RoundEconomy{
 		{Round: 1, Side: "ct"}, {Round: 1, Side: "t"}, {Round: 2, Side: "ct"}, {Round: 2, Side: "t"},
 		{Round: 3, Side: "ct"}, {Round: 3, Side: "t"}, {Round: 4, Side: "ct"}, {Round: 4, Side: "t"},
@@ -137,13 +161,6 @@ func TestGetEconomyLossBonusFollowsTeams(t *testing.T) {
 	if err := s.SaveExtracted(id, em); err != nil {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
-	rows, _, err := s.GetEconomy(id)
-	if err != nil {
-		t.Fatalf("GetEconomy: %v", err)
-	}
-	if len(rows) != 4 {
-		t.Fatalf("rows = %d, want 4", len(rows))
-	}
 	// Loss counts follow the TEAM across the side switch and restart at 1
 	// for each half (a pistol loss pays $1900); a win steps the count down
 	// by one, a loss up one (cap 4 = $3400).
@@ -152,6 +169,14 @@ func TestGetEconomyLossBonusFollowsTeams(t *testing.T) {
 		{1400, 2400}, // A won r1 (step down), B lost twice (count 2)
 		{1900, 1900}, // half 2 restarts both counts at 1 — B is now CT
 		{2400, 1400}, // A (T) won r3 → count 0; B (CT) lost it → count 2
+	}
+	putLossBonusRows(t, s, id, [][2]int{{want[0].ct, want[0].t}, {want[1].ct, want[1].t}, {want[2].ct, want[2].t}, {want[3].ct, want[3].t}})
+	rows, _, err := s.GetEconomy(id)
+	if err != nil {
+		t.Fatalf("GetEconomy: %v", err)
+	}
+	if len(rows) != 4 {
+		t.Fatalf("rows = %d, want 4", len(rows))
 	}
 	for i, w := range want {
 		if lossOf(rows[i].LossBonusCT) != w.ct || lossOf(rows[i].LossBonusT) != w.t {
@@ -184,6 +209,7 @@ func TestGetEconomyLossBonus(t *testing.T) {
 	if err := s.SaveExtracted(id, em); err != nil {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
+	putLossBonusRows(t, s, id, [][2]int{{1900, 1900}, {1400, 2400}, {1400, 2900}})
 	if err := s.ReplaceRoundClassifications(id, []models.RoundClassification{
 		{Round: 1, Label: "pistol", Confidence: 1, Explanation: "half start"},
 	}); err != nil {
@@ -475,12 +501,13 @@ func TestGetEconomyFreePistol(t *testing.T) {
 	}
 	// Round 2 has no round_economy rows on purpose (COALESCE path).
 	em.RoundEconomy = []models.RoundEconomy{
-		{Round: 1, Side: "ct", EquipValue: 4000, MoneySampledSum: 600, MoneySamples: 5, Spent: 3400, FreePistolValue: 600},
-		{Round: 1, Side: "t", EquipValue: 3600, MoneySampledSum: 1400, MoneySamples: 5, Spent: 2600, FreePistolValue: 1000},
+		{Round: 1, Side: "ct", EquipValue: 4000, MoneySampledSum: 600, MoneySamples: 5, Spent: 3400},
+		{Round: 1, Side: "t", EquipValue: 3600, MoneySampledSum: 1400, MoneySamples: 5, Spent: 2600},
 	}
 	if err := s.SaveExtracted(id, em); err != nil {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
+	putFreePistols(t, s, id, models.RoundFreePistols{Round: 1, Side: "ct", Value: 600}, models.RoundFreePistols{Round: 1, Side: "t", Value: 1000})
 	rows, _, err := s.GetEconomy(id)
 	if err != nil {
 		t.Fatalf("GetEconomy: %v", err)
@@ -513,13 +540,6 @@ func TestGetEconomyFreePistol(t *testing.T) {
 		t.Errorf("round 2 free pistols = CT %d / T %d, want 0/0 (no economy row)",
 			rows[1].FreePistolCT, rows[1].FreePistolT)
 	}
-	det, err := roundDetailOf(s, id, 1)
-	if err != nil {
-		t.Fatalf("roundDetailOf: %v", err)
-	}
-	if len(det.Economy) != 2 || det.Economy[0].FreePistolValue != 600 || det.Economy[1].FreePistolValue != 1000 {
-		t.Errorf("round detail economy = %+v, want free pistol 600/1000", det.Economy)
-	}
 }
 
 // TestGetEconomyNetWorthInvariant pins the store-side contract the
@@ -542,13 +562,14 @@ func TestGetEconomyNetWorthInvariant(t *testing.T) {
 	}
 	// Round 2 has no round_economy rows on purpose (COALESCE path).
 	em.RoundEconomy = []models.RoundEconomy{
-		{Round: 1, Side: "ct", EquipValue: 4400, MoneySampledSum: 600, MoneySamples: 5, Spent: 3400, FreePistolValue: 1000},
-		{Round: 1, Side: "t", EquipValue: 20300, MoneySampledSum: 100, MoneySamples: 5, Spent: 5000, FreePistolValue: 1000},
-		{Round: 2, Side: "ct", EquipValue: 12000, MoneySampledSum: 0, MoneySamples: 5, FreePistolValue: 600},
+		{Round: 1, Side: "ct", EquipValue: 4400, MoneySampledSum: 600, MoneySamples: 5, Spent: 3400},
+		{Round: 1, Side: "t", EquipValue: 20300, MoneySampledSum: 100, MoneySamples: 5, Spent: 5000},
+		{Round: 2, Side: "ct", EquipValue: 12000, MoneySampledSum: 0, MoneySamples: 5},
 	}
 	if err := s.SaveExtracted(id, em); err != nil {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
+	putFreePistols(t, s, id, models.RoundFreePistols{Round: 1, Side: "ct", Value: 1000}, models.RoundFreePistols{Round: 1, Side: "t", Value: 1000}, models.RoundFreePistols{Round: 2, Side: "ct", Value: 600})
 	rows, _, err := s.GetEconomy(id)
 	if err != nil {
 		t.Fatalf("GetEconomy: %v", err)

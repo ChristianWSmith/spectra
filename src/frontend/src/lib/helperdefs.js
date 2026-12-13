@@ -16,7 +16,7 @@
 // a dash, never a zero (ruling 23); a stored value is never recomputed here
 // except where the Go read it replaces does the same arithmetic on rows the
 // view has already fetched (AGENTS.md "View computation"). The loss bonus is
-// a stored ingest fact (round_economy.loss_bonus, rules.ApplyLossBonuses): the
+// a stored analysis row (round_loss_bonus, the LossBonus derivation): the
 // economy rows carry it as read, null when not stored, and nothing re-walks it.
 
 // FMT: number and clock formatting. The one implementation is lib/fmt.js:
@@ -160,7 +160,7 @@ export function buildEconRows(ecoRows, sideRows) {
     pistolRound: x[10] === 'pistol',
     wonCT: x[1] === 'ct',
     wonT: x[1] === 't',
-    // The stored loss bonus per side (round_economy.loss_bonus); null = not stored.
+    // The stored loss bonus per side (round_loss_bonus.loss_bonus); null = not stored.
     lossBonusCT: known(x[18]),
     lossBonusT: known(x[19]),
   }));
@@ -202,14 +202,18 @@ const SQL_ECON =
   'SELECT r.number, r.winner, r.equip_ct, r.equip_t, ' +
   'COALESCE(ct.money_sampled_sum, 0), COALESCE(t.money_sampled_sum, 0), ' +
   'COALESCE(ct.spent, 0), COALESCE(t.spent, 0), ' +
-  'COALESCE(ct.free_pistol_value, 0), COALESCE(t.free_pistol_value, 0), ' +
+  'COALESCE(fpct.value, 0), COALESCE(fpt.value, 0), ' +
   "COALESCE(rc.label, ''), COALESCE(rc.explanation, ''), " +
   "COALESCE(rsct.class, ''), COALESCE(rsct.why, ''), COALESCE(rst.class, ''), COALESCE(rst.why, ''), " +
   "COALESCE(rsct.verdict, ''), COALESCE(rst.verdict, ''), " +
-  'ct.loss_bonus AS loss_bonus_ct, t.loss_bonus AS loss_bonus_t ' +
+  'lbct.loss_bonus AS loss_bonus_ct, lbt.loss_bonus AS loss_bonus_t ' +
   'FROM rounds r ' +
   "LEFT JOIN round_economy ct ON ct.match_id = r.match_id AND ct.round = r.number AND ct.side = 'ct' " +
   "LEFT JOIN round_economy t ON t.match_id = r.match_id AND t.round = r.number AND t.side = 't' " +
+  "LEFT JOIN round_free_pistols fpct ON fpct.match_id = r.match_id AND fpct.round = r.number AND fpct.side = 'ct' " +
+  "LEFT JOIN round_free_pistols fpt ON fpt.match_id = r.match_id AND fpt.round = r.number AND fpt.side = 't' " +
+  "LEFT JOIN round_loss_bonus lbct ON lbct.match_id = r.match_id AND lbct.round = r.number AND lbct.side = 'ct' " +
+  "LEFT JOIN round_loss_bonus lbt ON lbt.match_id = r.match_id AND lbt.round = r.number AND lbt.side = 't' " +
   'LEFT JOIN round_classifications rc ON rc.match_id = r.match_id AND rc.round = r.number ' +
   "LEFT JOIN round_side_classes rsct ON rsct.match_id = r.match_id AND rsct.round = r.number AND rsct.side = 'ct' " +
   "LEFT JOIN round_side_classes rst ON rst.match_id = r.match_id AND rst.round = r.number AND rst.side = 't' " +

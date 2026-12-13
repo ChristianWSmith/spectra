@@ -63,22 +63,19 @@ type finalPlayer struct {
 // spent is the live cumulative cash-spent counter (entity property
 // m_pInGameMoneyServices.m_iTotalCashSpent) at this freeze end — freezeEnd
 // diffs consecutive samples into the per-round side spend.
-// freePistol is the equipment value of the free spawn-issued default
-// pistols this participant still holds at the same instant
-// (extract.freeSpawnPistolValue) — freezeEnd sums it per side into
-// round_economy.free_pistol_value.
 // gear is the participant's whole loadout at the same instant
-// (extract.freezeGearOf, quantized name → count) — freezeEnd stores it
-// per row (round_player_freeze_gear) beside the equip value above.
+// (extract.freezeGearOf, quantized name → count, with the held item's
+// original owner) — freezeEnd stores it per row (round_player_freeze_gear)
+// beside the equip value above. The free spawn-issued pistol value is
+// analysis (analytics.FreePistols), not extracted here.
 type moneySample struct {
-	key        uint64
-	name       string
-	side       string
-	money      int
-	equip      int
-	spent      int
-	freePistol int
-	gear       []gearItem
+	key   uint64
+	name  string
+	side  string
+	money int
+	equip int
+	spent int
+	gear  []gearItem
 }
 
 // moneyEndSample is one participant's round-END economy reading — the
@@ -670,15 +667,11 @@ func applyFirstTickMoney(rows []models.RoundPlayerMoney, first map[firstTickKey]
 
 // freezeEnd records freeze-time-end ticks/equip values on the current round
 // and samples each playing participant's money, cumulative money-spent
-// counter, free spawn-issued default-pistol value and side per side (the
-// extractor's sampling method, re-targeted at per-round-per-side
-// RoundEconomy rows + per-round-per-player RoundPlayerSide rows). The
-// per-side Spent on a RoundEconomy row is the sum of the participants'
-// cumulative-spent deltas since the previous freeze end (see the loop
-// below); the per-side FreePistolValue is the sum of their held free
-// default pistols (round_economy.free_pistol_value — recorded for
-// reference; they count inside equipment value, see
-// extract.freeSpawnPistolValue).
+// counter and side per side (the extractor's sampling method, re-targeted
+// at per-round-per-side RoundEconomy rows + per-round-per-player
+// RoundPlayerSide rows). The per-side Spent on a RoundEconomy row is the
+// sum of the participants' cumulative-spent deltas since the previous
+// freeze end (see the loop below).
 //
 // It also resolves the pending halftime score. GameHalfEnded fires BEFORE
 // the final round of the half increments the team score (golden demo:
@@ -712,7 +705,6 @@ func (a *agg) freezeEnd(tick, equipCT, equipT, scoreCT, scoreT int, samples []mo
 	sum := map[string]int{}
 	cnt := map[string]int{}
 	spent := map[string]int{}
-	freeP := map[string]int{}
 	for _, s := range samples {
 		if s.key == 0 {
 			continue
@@ -754,13 +746,13 @@ func (a *agg) freezeEnd(tick, equipCT, equipT, scoreCT, scoreT int, samples []mo
 				for _, g := range s.gear {
 					a.freezeGear = append(a.freezeGear, models.FreezeGearItem{
 						Round: r.number, SteamID: keyStr(s.key), Item: g.name, Qty: g.qty,
+						OriginalOwner: g.owner,
 					})
 				}
 			}
 			sum[s.side] += s.money
 			cnt[s.side]++
 			spent[s.side] += delta
-			freeP[s.side] += s.freePistol
 		}
 		if r != nil {
 			rounds := a.participation[s.key]
@@ -773,8 +765,8 @@ func (a *agg) freezeEnd(tick, equipCT, equipT, scoreCT, scoreT int, samples []mo
 	}
 	if r != nil {
 		a.economy = append(a.economy,
-			models.RoundEconomy{Round: r.number, Side: "ct", EquipValue: equipCT, MoneySampledSum: sum["ct"], MoneySamples: cnt["ct"], Spent: spent["ct"], FreePistolValue: freeP["ct"]},
-			models.RoundEconomy{Round: r.number, Side: "t", EquipValue: equipT, MoneySampledSum: sum["t"], MoneySamples: cnt["t"], Spent: spent["t"], FreePistolValue: freeP["t"]},
+			models.RoundEconomy{Round: r.number, Side: "ct", EquipValue: equipCT, MoneySampledSum: sum["ct"], MoneySamples: cnt["ct"], Spent: spent["ct"]},
+			models.RoundEconomy{Round: r.number, Side: "t", EquipValue: equipT, MoneySampledSum: sum["t"], MoneySamples: cnt["t"], Spent: spent["t"]},
 		)
 	}
 

@@ -11,6 +11,10 @@
     "version": 1,
     "output": "ba8894581f3ea7276d13334838601acc5d22e080b5ef5b17d1c15fede18852d4"
   },
+  "FreePistols": {
+    "version": 1,
+    "output": "c0d836a2a7e7d400efd464802d3370dd99ecb8f34ca4809acec080df58b02e6f"
+  },
   "GrenadeLinks": {
     "version": 1,
     "output": "bc07e9bb583cdad4116bcc01a643f902c13e7add8c93024a84c7bb94ff71be5d"
@@ -22,6 +26,10 @@
   "KillTags": {
     "version": 1,
     "output": "af7125c77d154824659ee5960f32b02d87dccf108a914d7beb6407b4ba1fed8c"
+  },
+  "LossBonus": {
+    "version": 1,
+    "output": "0c51ab757b6baf35fa253eebc2c17a7677cff03b22434a10bdd9564d65a1da9e"
   },
   "PlayerRounds": {
     "version": 2,

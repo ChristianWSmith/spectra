@@ -64,7 +64,7 @@ test('characterization: econValue picks the metric (non-equip reads net worth)',
 });
 
 // lossPips — the five-rung loss-bonus ladder behind the buy-types
-// table's Loss CT/T pip stacks (round_economy.loss_bonus, stamped at ingest:
+// table's Loss CT/T pip stacks (round_loss_bonus.loss_bonus, stamped by the LossBonus derivation:
 // base $1400, +$500 per consecutive loss, max 4 → every stored value is one of
 // $1400/$1900/$2400/$2900/$3400). The formula is the lead ruling's
 // clamp(round((v − 1400) / 500) + 1, 0…5); the render site (Economy)

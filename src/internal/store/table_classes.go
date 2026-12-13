@@ -69,6 +69,13 @@ var tableClasses = map[string]tableClass{
 		RuleFields: []string{ruleLoadouts, rulePrices}, Producers: []string{"Classify"}},
 	"round_side_classes": {Kind: kindAnalysis, Readable: true, RuleAxis: true,
 		RuleFields: []string{ruleLoadouts, rulePrices}, Producers: []string{"Classify"}},
+	// The CS2 loss-bonus level and the free spawn-issued pistol value per side:
+	// rule-free outputs of the stored facts (their constants are thresholds
+	// code constants, not analysis-rule values).
+	"round_loss_bonus": {Kind: kindAnalysis, Readable: true, Producers: []string{"LossBonus"},
+		Reason: "the CS2 loss-count walk folds the thresholds registry's LOSS_BONUS_* code constants over the stored counted rounds and sides — no analysis-rule value (loadouts, prices, trade windows) reaches its rows, so no rule edit rewrites them"},
+	"round_free_pistols": {Kind: kindAnalysis, Readable: true, Producers: []string{"FreePistols"},
+		Reason: "the free spawn-issued pistol value folds the thresholds registry's FREE_PISTOL_VALUE code constant over the stored freeze-end gear — no analysis-rule value reaches its rows"},
 	"utility_events": {Kind: kindAnalysis, Readable: true, RuleAxis: true, Producers: []string{"Utility"}},
 	"event_zones": {Kind: kindAnalysis, Readable: true, RuleAxis: true, ZoneTouched: true,
 		Producers: []string{"ZoneLinks"}},

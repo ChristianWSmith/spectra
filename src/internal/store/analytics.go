@@ -55,6 +55,10 @@ const (
 
 	roundSideClassCols = `round, side, class, why, team, verdict`
 
+	roundLossBonusCols = `round, side, loss_count, loss_bonus`
+
+	roundFreePistolsCols = `round, side, value`
+
 	playerRoundCols = `round, steam_id, name, traded, kast, money_start, equip, spent, side`
 
 	killTagCols = `seq, tick, round, kind, a_steam, a_name, b_steam, b_name, distance, won_by`
@@ -467,6 +471,76 @@ func ReplaceRoundSideClassesTx(tx *sql.Tx, matchID int64, rows []models.RoundSid
 		})
 }
 
+// ReplaceRoundLossBonus swaps a match's round_loss_bonus rows in one
+// transaction (canonical replaceMatchRows). The rows are derived by
+// analytics.LossBonus at analyze time; this writer applies no rule.
+func (s *Store) ReplaceRoundLossBonus(matchID int64, rows []models.RoundLossBonus) error {
+	const op = "couldn't save the loss bonus"
+	return s.inTx(op, func(tx *sql.Tx) error { return ReplaceRoundLossBonusTx(tx, matchID, rows) })
+}
+
+// ReplaceRoundLossBonusTx is ReplaceRoundLossBonus inside the caller's
+// transaction (WriteDerivation runs it beside the LossBonus stamp).
+func ReplaceRoundLossBonusTx(tx *sql.Tx, matchID int64, rows []models.RoundLossBonus) error {
+	const op = "couldn't save the loss bonus"
+	return replaceMatchRowsTx(tx, op, "round_loss_bonus", "match_id, "+roundLossBonusCols, matchID, len(rows),
+		func(stmt *sql.Stmt, i int) error {
+			r := rows[i]
+			if _, err := stmt.Exec(matchID, r.Round, scrub(r.Side), r.LossCount, r.LossBonus); err != nil {
+				return fmt.Errorf("%s: %w", op, err)
+			}
+			return nil
+		})
+}
+
+// ReplaceRoundFreePistols swaps a match's round_free_pistols rows in one
+// transaction (canonical replaceMatchRows). The rows are derived by
+// analytics.FreePistols at analyze time; this writer applies no rule.
+func (s *Store) ReplaceRoundFreePistols(matchID int64, rows []models.RoundFreePistols) error {
+	const op = "couldn't save the free pistols"
+	return s.inTx(op, func(tx *sql.Tx) error { return ReplaceRoundFreePistolsTx(tx, matchID, rows) })
+}
+
+// ReplaceRoundFreePistolsTx is ReplaceRoundFreePistols inside the caller's
+// transaction (WriteDerivation runs it beside the FreePistols stamp).
+func ReplaceRoundFreePistolsTx(tx *sql.Tx, matchID int64, rows []models.RoundFreePistols) error {
+	const op = "couldn't save the free pistols"
+	return replaceMatchRowsTx(tx, op, "round_free_pistols", "match_id, "+roundFreePistolsCols, matchID, len(rows),
+		func(stmt *sql.Stmt, i int) error {
+			r := rows[i]
+			if _, err := stmt.Exec(matchID, r.Round, scrub(r.Side), r.Value); err != nil {
+				return fmt.Errorf("%s: %w", op, err)
+			}
+			return nil
+		})
+}
+
+// GetRoundFreezeGear returns one match's freeze-end loadouts, one row per
+// item type per player per round (round_player_freeze_gear), in round, steam
+// id, item order. OriginalOwner is ” where the demo recorded none.
+func (s *Store) GetRoundFreezeGear(matchID int64) ([]models.FreezeGearItem, error) {
+	rows, err := s.db.Query(
+		`SELECT round, steam_id, item, qty, original_owner FROM round_player_freeze_gear
+		 WHERE match_id = ? ORDER BY round ASC, steam_id ASC, item ASC`, matchID,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("couldn't load the freeze-end gear: %w", err)
+	}
+	defer rows.Close()
+	var out []models.FreezeGearItem
+	for rows.Next() {
+		var g models.FreezeGearItem
+		if err := rows.Scan(&g.Round, &g.SteamID, &g.Item, &g.Qty, &g.OriginalOwner); err != nil {
+			return nil, fmt.Errorf("couldn't load the freeze-end gear: %w", err)
+		}
+		out = append(out, g)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("couldn't load the freeze-end gear: %w", err)
+	}
+	return out, nil
+}
+
 // GetRoundClasses returns a match's stored classifications by round ASC,
 // with the behind flag: true while this read's analysis tables
 // (round_classifications) are not current for the match, so its rows may
@@ -648,13 +722,13 @@ func (s *Store) GetUtility(matchID int64) ([]models.UtilityEvent, bool, error) {
 // equivalence test). PistolRound derives from the STORED round label
 // (round_classifications.label = "pistol") — the same label the round
 // chips render, so the two can never disagree; it is a stored fact, not a
-// rule re-derivation. LossBonusCT/T are round_economy.loss_bonus, stamped
-// once at ingest (rules.ApplyLossBonuses, the CS2 loss-count walk); nil
-// when the side's row was never stored. SpentCT/
+// rule re-derivation. LossBonusCT/T are round_loss_bonus.loss_bonus (the
+// LossBonus derivation's stored level, analytics.LossBonus); nil when the
+// side has no stored row. SpentCT/
 // SpentT carry round_economy.spent — the side's real per-round buy spend
 // (sum of the players' cumulative money-spent deltas between freeze-time
 // ends, see extract.agg.freezeEnd). FreePistolCT/FreePistolT carry
-// round_economy.free_pistol_value — the side's held free spawn-issued
+// round_free_pistols.value — the side's held free spawn-issued
 // default-pistol value at the same freeze end (CS2.md "Free spawn-issued
 // default pistol"). It is stored, NOT subtracted anywhere: the chart's
 // net worth is Equip* + Money* (frontend lib/econ.js, pinned by
@@ -669,7 +743,7 @@ func (s *Store) GetUtility(matchID int64) ([]models.UtilityEvent, bool, error) {
 // the read never refuses on it; it reaches the frontend as the second tuple
 // element.
 func (s *Store) GetEconomy(matchID int64) ([]models.EconomyRow, bool, error) {
-	behind, err := s.AnalysisPending([]string{"round_classifications", "round_side_classes"}, RawScope{MatchID: matchID})
+	behind, err := s.AnalysisPending([]string{"round_classifications", "round_side_classes", "round_loss_bonus", "round_free_pistols"}, RawScope{MatchID: matchID})
 	if err != nil {
 		return nil, false, err
 	}
@@ -677,14 +751,18 @@ func (s *Store) GetEconomy(matchID int64) ([]models.EconomyRow, bool, error) {
 		`SELECT r.number, r.winner, r.equip_ct, r.equip_t,
 			COALESCE(ct.money_sampled_sum, 0), COALESCE(t.money_sampled_sum, 0),
 			COALESCE(ct.spent, 0), COALESCE(t.spent, 0),
-			COALESCE(ct.free_pistol_value, 0), COALESCE(t.free_pistol_value, 0),
+			COALESCE(fpct.value, 0), COALESCE(fpt.value, 0),
 			COALESCE(rc.label, ''), COALESCE(rc.explanation, ''),
 			COALESCE(rsct.class, ''), COALESCE(rsct.why, ''),
 			COALESCE(rst.class, ''), COALESCE(rst.why, ''),
-			ct.loss_bonus, t.loss_bonus
+			lbct.loss_bonus, lbt.loss_bonus
 		 FROM rounds r
 		 LEFT JOIN round_economy ct ON ct.match_id = r.match_id AND ct.round = r.number AND ct.side = 'ct'
 		 LEFT JOIN round_economy t ON t.match_id = r.match_id AND t.round = r.number AND t.side = 't'
+		 LEFT JOIN round_free_pistols fpct ON fpct.match_id = r.match_id AND fpct.round = r.number AND fpct.side = 'ct'
+		 LEFT JOIN round_free_pistols fpt ON fpt.match_id = r.match_id AND fpt.round = r.number AND fpt.side = 't'
+		 LEFT JOIN round_loss_bonus lbct ON lbct.match_id = r.match_id AND lbct.round = r.number AND lbct.side = 'ct'
+		 LEFT JOIN round_loss_bonus lbt ON lbt.match_id = r.match_id AND lbt.round = r.number AND lbt.side = 't'
 		 LEFT JOIN round_classifications rc ON rc.match_id = r.match_id AND rc.round = r.number
 		 LEFT JOIN round_side_classes rsct ON rsct.match_id = r.match_id AND rsct.round = r.number AND rsct.side = 'ct'
 		 LEFT JOIN round_side_classes rst ON rst.match_id = r.match_id AND rst.round = r.number AND rst.side = 't'
@@ -712,7 +790,7 @@ func (s *Store) GetEconomy(matchID int64) ([]models.EconomyRow, bool, error) {
 		return nil, false, fmt.Errorf("couldn't load the economy: %w", err)
 	}
 	// Outcome flags. The loss bonus is a stored ingest fact (round_economy
-	// loss_bonus, NULL when not stored); nothing is re-derived here.
+	// round_loss_bonus, NULL when not stored); nothing is re-derived here.
 	for i := range out {
 		r := &out[i]
 		r.WonCT = r.Winner == "ct"
@@ -784,7 +862,7 @@ func (s *Store) GetMatchRoster(matchID int64) ([]models.PlayerRef, error) {
 // match (round ASC, side). The SELECT is hand-listed rather than
 // roundEconomyCols on purpose: the analytics view stops at the v1 fields
 // (models.RoundEconomyView) while the table also carries `spent` and
-// `free_pistol_value` (the writer's list, roundEconomyCols) — widen the
+// the free pistol value lives in round_free_pistols (roundEconomyCols is the writer's list) — widen the
 // view type first if the classification pass ever needs them.
 func (s *Store) GetRoundEconomyViews(matchID int64) ([]models.RoundEconomyView, error) {
 	rows, err := s.db.Query(
