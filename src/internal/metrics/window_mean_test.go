@@ -102,9 +102,6 @@ func TestWindowMeanKnownAnswer(t *testing.T) {
 	for i := 1; i <= 25; i++ {
 		insertMatch(int64(200-i), 1, i)
 	}
-	seed("match_kpr", func(i int) int64 { return int64(200 - i) }, plain)
-	seed("match_kd", func(i int) int64 { return int64(200 - i) }, nullAt)
-
 	// Set B: values 1..5 are patch 2.
 	for i := 1; i <= 25; i++ {
 		patch := 1
@@ -113,10 +110,16 @@ func TestWindowMeanKnownAnswer(t *testing.T) {
 		}
 		insertMatch(int64(300-i), patch, i)
 	}
-	seed("match_adr", func(i int) int64 { return int64(300 - i) }, plain)
 	// Every match above is a completed one (the analyze stage's stamp), so
-	// the analysis-dependent cells below read fresh instead of behind.
+	// the analysis-dependent cells below read fresh instead of behind. This
+	// runs BEFORE the values are stored: the publish the stamp does bumps the
+	// metrics a changed derivation reaches, and a value stored under the
+	// pre-bump version would read as stale.
 	stampReadyAnalyzed(t, st, db)
+
+	seed("match_kpr", func(i int) int64 { return int64(200 - i) }, plain)
+	seed("match_kd", func(i int) int64 { return int64(200 - i) }, nullAt)
+	seed("match_adr", func(i int) int64 { return int64(300 - i) }, plain)
 
 	def, err := st.GetMetricByName("career_profile_window_mean_20")
 	if err != nil {

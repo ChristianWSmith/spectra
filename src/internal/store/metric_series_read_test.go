@@ -43,6 +43,15 @@ func seedFreshMetricValue(t *testing.T, s *Store, name, steamID string, matchID 
 // behind) and must never be served by a fresh-only read.
 func insertSeedMetricValue(t *testing.T, s *Store, name, steamID string, matchID int64, value float64, fresh bool) {
 	t.Helper()
+	// Stamp BEFORE reading the metric: stampAnalyzedRuleVersion publishes the
+	// live fingerprints, and a fingerprint move bumps the metrics the changed
+	// derivations reach — a def read before that would store the row under
+	// the pre-bump version, which every fresh-only read then refuses (the row
+	// would read as stale). The analysis axis is stamped here too: a
+	// match-bound row whose match still trails the live rule is behind.
+	if matchID > 0 {
+		stampAnalyzedRuleVersion(t, s, matchID)
+	}
 	def, err := s.GetMetricByName(name)
 	if err != nil {
 		t.Fatalf("GetMetricByName(%s): %v", name, err)
@@ -50,13 +59,6 @@ func insertSeedMetricValue(t *testing.T, s *Store, name, steamID string, matchID
 	cfg, err := s.GetConfig()
 	if err != nil {
 		t.Fatalf("GetConfig: %v", err)
-	}
-	// A row meant to read fresh also needs its match's analysis stamp at the
-	// live rule (the analyze stage writes both; see stampAnalyzedRuleVersion)
-	// — the analysis axis of the freshness test gates a match-bound row whose
-	// match still trails the live rule.
-	if matchID > 0 {
-		stampAnalyzedRuleVersion(t, s, matchID)
 	}
 	version := def.Version
 	if !fresh {

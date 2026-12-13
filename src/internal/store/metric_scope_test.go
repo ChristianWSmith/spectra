@@ -100,6 +100,7 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 		trade, tradeDep     models.MetricRow
 		eco, facts, distOne models.MetricRow
 		rounds, tags        models.MetricRow
+		clutch              models.MetricRow
 		matchID             int64
 	}
 	build := func(t *testing.T) fixture {
@@ -135,7 +136,12 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 		// the trade kill rows are written by tradeOppCounts (tradeopps.go) into
 		// trade_kill_tags, so both trade inputs — window and radius — reach them.
 		f.tags = touchedMetric(t, s, "trade_tag_count", "match", rawCountSQL("trade_kill_tags", "match"), []string{"trade_kill_tags"})
-		for _, m := range []models.MetricRow{f.trade, f.tradeDep, f.eco, f.facts, f.distOne, f.rounds, f.tags} {
+		// The Clutches derivation declares NO trade-window (or radius, or
+		// loadout) input — its fingerprint moves with none of the edits below —
+		// so a clutch metric must stay CURRENT while the trade derivations go
+		// behind: the counter-example that keeps these lists honest.
+		f.clutch = touchedMetric(t, s, "clutch_wins", "match", rawCountSQL("clutches", "match"), []string{"clutches"})
+		for _, m := range []models.MetricRow{f.trade, f.tradeDep, f.eco, f.facts, f.distOne, f.rounds, f.tags, f.clutch} {
 			insertFreshMatchRow(t, s, m, f.matchID, f.live)
 		}
 		return f
@@ -193,6 +199,9 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 			// the trade kill tags ride the window half of tradeOppCounts too.
 			{f.tags, true},
 			{f.eco, false}, {f.facts, false}, // nothing else moves
+			// Clutches declares no window input: its fingerprint does not move,
+			// so the clutch value stays current while the trade ones go behind.
+			{f.clutch, false},
 		} {
 			if c := coverageOf(t, f.s, tc.m.ID, next); c.Behind != tc.behind {
 				t.Errorf("%s behind = %v, want %v (%+v)", tc.m.Name, c.Behind, tc.behind, c)
@@ -215,6 +224,7 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 			{f.eco, true}, {f.trade, false}, {f.tradeDep, false}, {f.facts, false}, {f.distOne, false},
 			{f.rounds, false}, // the window-derived columns do not move with the loadouts
 			{f.tags, false},   // nor do the kill tags
+			{f.clutch, false}, // nor does a derivation with no rule input at all
 		} {
 			if c := coverageOf(t, f.s, tc.m.ID, next); c.Behind != tc.behind {
 				t.Errorf("%s behind = %v, want %v (%+v)", tc.m.Name, c.Behind, tc.behind, c)
@@ -247,6 +257,7 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 			{f.tags, true}, // and the trade kill tags appended from the same rows
 			{f.eco, false}, {f.facts, false},
 			{f.rounds, false}, // the window-derived columns do not move with the radius
+			{f.clutch, false}, // Clutches declares no radius input either
 		} {
 			if c := coverageOf(t, f.s, tc.m.ID, next); c.Behind != tc.behind {
 				t.Errorf("%s behind = %v, want %v (%+v)", tc.m.Name, c.Behind, tc.behind, c)
