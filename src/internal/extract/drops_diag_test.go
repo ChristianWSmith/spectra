@@ -270,7 +270,7 @@ func diagDrops(t *testing.T, path string) {
 			if len(inv) == 0 {
 				inv = e.lastInv
 			}
-			for _, d := range inferDeathDrops(inv, e.lastHeld, e.hasKit) {
+			for _, d := range inferDeathDrops(inv, e.lastHeld, e.hasKit, dropTestPrices) {
 				switch d.cat {
 				case "gun":
 					switch {
@@ -361,7 +361,7 @@ func diagDrops(t *testing.T, path string) {
 		if len(inv) == 0 {
 			inv = e.lastInv
 		}
-		ds := inferDeathDrops(inv, e.lastHeld, e.hasKit)
+		ds := inferDeathDrops(inv, e.lastHeld, e.hasKit, dropTestPrices)
 		hasGun, hasUtil := false, false
 		for _, d := range ds {
 			if d.cat == "gun" {

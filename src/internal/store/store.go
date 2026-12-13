@@ -41,7 +41,7 @@ var childTables = []string{
 	"round_player_sides", "round_player_money", "round_player_freeze_equip", "round_player_freeze_gear", "death_inventory", "death_positions", "player_stats", "players", "teams", "team_captains", "warnings",
 	"round_classifications", "round_side_classes", "player_round_stats",
 	"match_derivation_stamps",
-	"kill_tags", "trade_kill_tags", "utility_events", "utility_flash_blinds", "grenade_links", "event_zones", "match_trade_opps", "match_trade_forced_opps",
+	"kill_tags", "trade_kill_tags", "utility_events", "utility_flash_blinds", "grenade_links", "death_utility", "event_zones", "match_trade_opps", "match_trade_forced_opps",
 	"encounter_window_samples", "encounters", "encounter_windows",
 	"metric_values", "metric_runs",
 }

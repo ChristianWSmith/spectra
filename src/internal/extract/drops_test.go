@@ -149,7 +149,7 @@ func TestInferDeathDrops(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			got := inferDeathDrops(c.inv, c.lastHeld, c.hasKit)
+			got := inferDeathDrops(c.inv, c.lastHeld, c.hasKit, dropTestPrices)
 			if !reflect.DeepEqual(got, c.want) {
 				t.Errorf("inferDeathDrops(%v, %q, %v) = %+v, want %+v", c.inv, c.lastHeld, c.hasKit, got, c.want)
 			}
@@ -162,7 +162,7 @@ func TestInferDeathDrops(t *testing.T) {
 // split is models.IsUtilityWeapon's — a "util" decision is always a
 // canonical grenade), and that hasKit can only ever yield the kit row.
 func TestInferDeathDropsNeverClassifiesNonItems(t *testing.T) {
-	decisions := inferDeathDrops([]inventoryItem{{name: "C4"}, {name: "Knife"}}, "", true)
+	decisions := inferDeathDrops([]inventoryItem{{name: "C4"}, {name: "Knife"}}, "", true, nil)
 	for _, d := range decisions {
 		if d.cat != "gun" && d.cat != "util" && d.cat != "kit" {
 			t.Fatalf("unexpected cat %q", d.cat)
@@ -315,5 +315,32 @@ func TestItemPickupKitGate(t *testing.T) {
 	}
 	if detail["cat"] != "kit" || detail["player"] != "KitPicker" {
 		t.Errorf("detail = %v, want player/\"KitPicker\" + cat \"kit\"", detail)
+	}
+}
+
+// dropTestPrices is the extracted utility price fixture the drop tests read (the
+// CS2 buy prices the golden library extracts).
+var dropTestPrices = map[string]int{
+	"HE Grenade":         300,
+	"Flashbang":          200,
+	"Smoke Grenade":      300,
+	"Molotov":            400,
+	"Incendiary Grenade": 500,
+	"Decoy Grenade":      50,
+}
+
+// TestInferDeathDropsUnpricedUtilNotGuessed: with no extracted price for a
+// candidate the price tiebreak is undecidable, so no util drop is inferred
+// (never a $0 or inventory-order guess); a last-held util needs no price.
+func TestInferDeathDropsUnpricedUtilNotGuessed(t *testing.T) {
+	inv := []inventoryItem{{name: "Flashbang"}, {name: "HE Grenade"}}
+	for _, d := range inferDeathDrops(inv, "", false, map[string]int{"Flashbang": 200}) {
+		if d.cat == "util" {
+			t.Errorf("util drop %q inferred with an unpriced candidate", d.name)
+		}
+	}
+	got := inferDeathDrops(inv, "Flashbang", false, nil)
+	if len(got) != 1 || got[0].name != "Flashbang" || got[0].cat != "util" {
+		t.Errorf("last-held util without prices = %+v, want the Flashbang drop", got)
 	}
 }

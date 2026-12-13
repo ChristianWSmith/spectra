@@ -2,36 +2,23 @@ package models
 
 import "testing"
 
-// TestUtilityPricesPinned pins THE canonical grenade price table
-// (models.utilityPrices — buy-menu $, see CS2.md "Death drops"): the
-// death-drop most-expensive tiebreak reads it, and no other layer may
-// carry a second table. A price change or a new utility name must land
-// here deliberately.
-func TestUtilityPricesPinned(t *testing.T) {
-	want := map[string]int{
+// TestUtilityPricesFromExtracted pins the utility price lookup: prices come
+// only from the extracted table — a grenade the table does not price is
+// absent (never a hardcoded fallback or a $0 grenade), non-positive prices
+// are absent, and non-utility items never leak in.
+func TestUtilityPricesFromExtracted(t *testing.T) {
+	got := UtilityPrices(map[string]int{
 		"HE Grenade":         300,
 		"Flashbang":          200,
-		"Smoke Grenade":      300,
-		"Molotov":            400,
-		"Incendiary Grenade": 500,
-		"Decoy Grenade":      50,
+		"Molotov":            0,
+		"Incendiary Grenade": -1,
+		"AK-47":              2700,
+	})
+	if len(got) != 2 || got["HE Grenade"] != 300 || got["Flashbang"] != 200 {
+		t.Errorf("UtilityPrices = %v, want only the two priced grenades", got)
 	}
-	for name, price := range want {
-		if got := UtilityPrice(name); got != price {
-			t.Errorf("UtilityPrice(%q) = %d, want %d", name, got, price)
-		}
-	}
-	// Every canonical utility weapon (IsUtilityWeapon) is priced — the
-	// utilityWeaponKinds vocabulary and the price table cannot drift
-	// apart silently.
-	for name := range utilityWeaponKinds {
-		if UtilityPrice(name) == 0 {
-			t.Errorf("utility weapon %q has no price in utilityPrices", name)
-		}
-	}
-	// Non-utility reads 0 — "not priced here", never a guessed $0.
-	if UtilityPrice("AK-47") != 0 || UtilityPrice("") != 0 || UtilityPrice("Knife") != 0 {
-		t.Errorf("non-utility name priced — the zero value must mean 'not utility'")
+	if len(UtilityPrices(nil)) != 0 {
+		t.Errorf("no extracted prices must yield no utility prices")
 	}
 }
 

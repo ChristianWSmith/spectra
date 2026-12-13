@@ -76,6 +76,8 @@ var tableClasses = map[string]tableClass{
 	// Analysis writes outside the rule axis: each says why it needs none.
 	"utility_flash_blinds": {Kind: kindAnalysis, Readable: true, Producers: []string{"FlashBlinds"},
 		Reason: "the flash → blind pairs fold the fixed 5 s flash window (analytics' utilFlashWindowS), a code constant, never a rule value, so no rule edit rewrites its rows; the read-time floor and cap are the rule-axis-free metric constants"},
+	"death_utility": {Kind: kindAnalysis, Readable: true, RuleAxis: true,
+		RuleFields: []string{rulePrices}, Producers: []string{"DeathUtility"}},
 	"grenade_links": {Kind: kindAnalysis, Readable: true, Producers: []string{"GrenadeLinks"},
 		Reason: "the grenade-pair links fold a fixed code window (analytics' utilPairWindowS), never a rule value, so no rule edit rewrites its rows"},
 	"match_trade_forced_opps": {Kind: kindAnalysis, Producers: []string{"TradeOpps"},

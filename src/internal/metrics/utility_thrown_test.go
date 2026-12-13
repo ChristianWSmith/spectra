@@ -115,6 +115,15 @@ func seedThrownFixture(t *testing.T, path string) {
 	held(1500, 1, 2, "Decoy Grenade")
 	held(2500, 2, 1, "Smoke Grenade")
 	held(2500, 2, 2, "Molotov")
+	// The death_utility rows analytics.DeathUtility derives from those inventories at the
+	// fixture prices (Smoke 300, Decoy 50, Molotov 400): one row per counted death.
+	// round, smoke_n, molotov_n, decoy_n, smoke_value, molotov_value, decoy_value, util_value
+	exec(`INSERT INTO death_utility (match_id, round, steam_id, flash_n, smoke_n, he_n, molotov_n, incendiary_n, decoy_n,
+		flash_value, smoke_value, he_value, molotov_value, incendiary_value, decoy_value, util_value)
+		VALUES (1, 1, ?, 0, 1, 0, 0, 0, 1, 0, 300, 0, 0, 0, 50, 350)`, thrownA)
+	exec(`INSERT INTO death_utility (match_id, round, steam_id, flash_n, smoke_n, he_n, molotov_n, incendiary_n, decoy_n,
+		flash_value, smoke_value, he_value, molotov_value, incendiary_value, decoy_value, util_value)
+		VALUES (1, 2, ?, 0, 1, 0, 1, 0, 0, 0, 300, 0, 400, 0, 0, 700)`, thrownA)
 	seedKillCreditAll(t, db)
 }
 

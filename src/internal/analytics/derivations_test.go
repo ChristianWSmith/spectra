@@ -67,6 +67,7 @@ var configInputs = map[string]string{
 	"TradeOppDistance": InTradeDistance,
 	"Buy":              InBuy,
 	"TickRate":         InTickRate,
+	"UtilityPrices":    InUtilPrices,
 }
 
 // TestConfigFieldsAreMapped fails when Config grows a field the registry does
@@ -440,7 +441,7 @@ func TestFingerprintTickRateReachesTheTickReaders(t *testing.T) {
 }
 
 // TestFingerprintUpstreamPropagates: a Version bump in KillCredit moves every
-// derivation that consumes it (Clutches, PlayerRounds) and nothing else.
+// derivation that consumes it (Clutches, PlayerRounds, DeathUtility) and nothing else.
 func TestFingerprintUpstreamPropagates(t *testing.T) {
 	cfg := fingerprintTestConfig()
 	before, err := Fingerprints(cfg, "zh")
@@ -466,7 +467,7 @@ func TestFingerprintUpstreamPropagates(t *testing.T) {
 		}
 	}
 	slices.Sort(got)
-	if want := []string{"Clutches", "KillCredit", "PlayerRounds"}; !reflect.DeepEqual(got, want) {
+	if want := []string{"Clutches", "DeathUtility", "KillCredit", "PlayerRounds"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("a KillCredit Version bump moved %v, want %v", got, want)
 	}
 }

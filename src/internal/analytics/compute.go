@@ -94,7 +94,7 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	// Progress: the nine Replace* steps below are each one unit of the
 	// pass, and the career rebuild (when this pass owns it) is the tenth.
 	// report forwards a fraction only when a callback was supplied.
-	const replaceSteps = 9
+	const replaceSteps = 10
 	const totalSteps = replaceSteps + 1
 	done := 0
 	report := func(f float64) {
@@ -254,6 +254,18 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	stepDone()
 	if err := stamp("KillCredit", func(tx *sql.Tx) error {
 		return store.ReplaceKillCreditTx(tx, matchID, credits)
+	}); err != nil {
+		return err
+	}
+	stepDone()
+	// The utility each counted death held (death_utility): the raw death inventories,
+	// valued at the extracted utility prices the rules carry (Config.Buy.UtilityPrices).
+	inv, err := st.DeathInventory(matchID)
+	if err != nil {
+		return fmt.Errorf("couldn't load the death inventories: %w", err)
+	}
+	if err := stamp("DeathUtility", func(tx *sql.Tx) error {
+		return store.ReplaceDeathUtilityTx(tx, matchID, DeathUtility(cfg, CountedDeaths(evs, credits), inv))
 	}); err != nil {
 		return err
 	}

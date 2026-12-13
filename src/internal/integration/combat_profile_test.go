@@ -44,7 +44,7 @@ func parseGolden(t *testing.T) *models.ExtractedMatch {
 		defer zr.Close()
 		reader = zr
 	}
-	m, err := extract.Parse(context.Background(), reader, extract.ParseOptions{})
+	m, err := extract.Parse(context.Background(), reader, extract.ParseOptions{UtilityPrices: models.UtilityPrices(seededPrices)})
 	if err != nil {
 		t.Fatalf("extract.Parse: %v", err)
 	}

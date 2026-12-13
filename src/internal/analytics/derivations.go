@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/ChristianWSmith/spectra/internal/store"
 	"github.com/ChristianWSmith/spectra/internal/thresholds"
@@ -47,6 +48,9 @@ const (
 	// InTickRate is the effective tick rate (Config.tr(): the match's tick rate,
 	// or the default when unknown).
 	InTickRate = "tick_rate"
+	// InUtilPrices is the utility grenades' extracted list prices (Config.Buy.UtilityPrices:
+	// equipment_prices, canonical names). Absent prices are part of the value.
+	InUtilPrices = "utility_prices"
 	// InZoneSet is the effective zone set's fingerprint (store.ZoneSetZonesHash):
 	// the zone links resolve against it.
 	InZoneSet = "zone_set"
@@ -92,6 +96,8 @@ var Derivations = []Derivation{
 		Inputs: []string{InTradeWindow, InTradeDistance, InTickRate}, Thresholds: []string{"UTIL_DEFAULT_TICK_RATE"},
 		Upstream: []string{"KillTags"},
 		Entry:    []string{"tradeOppCounts"}},
+	{Name: "DeathUtility", Version: 1, Tables: []string{"death_utility"},
+		Inputs: []string{InUtilPrices}, Upstream: []string{"KillCredit"}, Entry: []string{"DeathUtility"}},
 	{Name: "Classify", Version: 2, Tables: []string{"round_classifications", "round_side_classes"},
 		Inputs: []string{InBuy}, Entry: []string{"Classify"}},
 	// FlashPairs is the in-memory flash → blind pairing (no table of its own):
@@ -143,10 +149,27 @@ func inputValue(name string, cfg Config, zoneHash string) (string, error) {
 		return string(b), nil
 	case InTickRate:
 		return strconv.FormatFloat(cfg.tr(), 'g', -1, 64), nil
+	case InUtilPrices:
+		return canonicalPrices(cfg.UtilityPrices), nil
 	case InZoneSet:
 		return zoneHash, nil
 	}
 	return "", fmt.Errorf("derivation input %q has no encoding", name)
+}
+
+// canonicalPrices encodes a price table as "name=price" pairs in name order (the
+// fingerprint form: a changed, added or removed price changes the text).
+func canonicalPrices(prices map[string]int) string {
+	names := make([]string, 0, len(prices))
+	for name := range prices {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	var b strings.Builder
+	for _, name := range names {
+		fmt.Fprintf(&b, "%s=%d;", name, prices[name])
+	}
+	return b.String()
 }
 
 // thresholdValue is the canonical encoding of one thresholds registry entry.

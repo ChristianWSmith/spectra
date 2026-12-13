@@ -335,7 +335,7 @@ func TestGolden(t *testing.T) {
 		t.Fatalf("CreateMatchRow: %v", err)
 	}
 	voice := &countingVoiceSink{}
-	m, err := extract.Parse(context.Background(), reader, extract.ParseOptions{Voice: voice})
+	m, err := extract.Parse(context.Background(), reader, extract.ParseOptions{Voice: voice, UtilityPrices: models.UtilityPrices(seededPrices)})
 	parseSeconds := time.Since(start).Seconds()
 	if err != nil {
 		t.Fatalf("extract.Parse: %v", err)

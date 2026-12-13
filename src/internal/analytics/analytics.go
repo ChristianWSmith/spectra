@@ -77,6 +77,9 @@ type Config struct {
 	Buy              models.BuyRules
 	TradeOppDistance int
 	TickRate         float64
+	// UtilityPrices are the utility grenades' extracted list prices (Buy.UtilityPrices,
+	// canonical names): the DeathUtility derivation's valuation input. Absent = not priced.
+	UtilityPrices map[string]int
 }
 
 // thresholds returns the team equipment thresholds one side's freeze-end
@@ -123,6 +126,7 @@ func ConfigFrom(c models.AnalysisConfig, buy models.BuyRules, tickRate float64) 
 		Buy:              buy,
 		TradeOppDistance: c.TradeOppDistance,
 		TickRate:         tickRate,
+		UtilityPrices:    buy.UtilityPrices,
 	}
 }
 

@@ -259,7 +259,7 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 // from the writers it calls: ReplaceRoundClassifications, ReplaceRoundSideClasses,
 // ReplacePlayerRounds, ReplaceKillTags, ReplaceTradeOpps (match_trade_opps,
 // match_trade_forced_opps, trade_kill_tags), ReplaceUtility, ReplaceGrenadeLinks,
-// ReplaceEventZones (both of its tables) and RebuildCareerFor. It is the
+// ReplaceEventZones (both of its tables), ReplaceDeathUtilityTx and RebuildCareerFor. It is the
 // oracle the classification
 // (tableClasses in table_classes.go) is checked against, both ways: every name
 // here carries Producers, and every table with Producers is here.
@@ -271,7 +271,7 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 var analysisComputeWrites = []string{
 	"round_classifications", "round_side_classes", "player_round_stats",
 	"kill_tags", "trade_kill_tags", "kill_credit", "clutches", "match_trade_opps", "match_trade_forced_opps",
-	"utility_events", "utility_flash_blinds", "grenade_links", "event_zones",
+	"utility_events", "utility_flash_blinds", "grenade_links", "event_zones", "death_utility",
 	"player_career",
 }
 

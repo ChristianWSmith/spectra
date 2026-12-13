@@ -268,7 +268,7 @@ func TestTradeForcedOpportunitiesOnDemo(t *testing.T) {
 		defer zr.Close()
 		reader = zr
 	}
-	m, err := extract.Parse(context.Background(), reader, extract.ParseOptions{})
+	m, err := extract.Parse(context.Background(), reader, extract.ParseOptions{UtilityPrices: models.UtilityPrices(seededPrices)})
 	if err != nil {
 		t.Fatalf("extract.Parse: %v", err)
 	}

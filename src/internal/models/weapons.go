@@ -1,7 +1,5 @@
 package models
 
-import "github.com/ChristianWSmith/spectra/internal/thresholds"
-
 // utilityWeaponKinds maps the canonical utility weapon names — exactly the
 // strings demoinfocs' common.EquipmentType.String() emits for EqHE, EqFlash,
 // EqSmoke, EqMolotov, EqIncendiary and EqDecoy, which is what extract's
@@ -34,33 +32,20 @@ var utilityWeaponKinds = map[string]string{
 	"Decoy Grenade":      "decoy",
 }
 
-// utilityPrices is THE canonical buy-price table for the six utility
-// grenades ($, the game's buy-menu cost; CS2 prices — the Incendiary was
-// cut from CS:GO's $600 to $500 in the 2024-05-23 update, see CS2.md
-// "Death drops (mp_death_drop_gun / mp_death_drop_grenade)"). It exists
-// for ONE consumer today: extract.inferDeathDrops' most-expensive
-// tiebreak when the victim last held no util this round. No other layer
-// may re-derive grenade prices (econ.js prices no gear; there is no
-// second table) — pinned by models.TestUtilityPricesPinned.
-//
-// Molotov (T, $400) vs Incendiary (CT, $500): both spellings map to the
-// stored "molotov" kind elsewhere, but the PRICES differ, so both stay
-// here — a side can only carry its own, so the difference only matters
-// if this table is ever read cross-side.
-var utilityPrices = map[string]int{
-	"HE Grenade":         thresholds.UtilPriceHE,
-	"Flashbang":          thresholds.UtilPriceFlash,
-	"Smoke Grenade":      thresholds.UtilPriceSmoke,
-	"Molotov":            thresholds.UtilPriceMolotov,
-	"Incendiary Grenade": thresholds.UtilPriceIncendiary,
-	"Decoy Grenade":      thresholds.UtilPriceDecoy,
-}
-
-// UtilityPrice returns the canonical buy price ($) of a canonical
-// utility weapon name (0 when the name is not utility — the zero value
-// means "not priced here", never "$0 grenade").
-func UtilityPrice(weapon string) int {
-	return utilityPrices[weapon]
+// UtilityPrices returns the utility grenades' buy prices ($) out of an
+// extracted price table (equipment_prices — the game files' cost, the one
+// price source), keyed by canonical weapon name. A grenade the table does not
+// price, or prices at $0 or less, is ABSENT from the result: absence is
+// "not extracted yet", never a $0 grenade, and no hardcoded table stands in
+// for it. Non-utility names are never copied.
+func UtilityPrices(prices map[string]int) map[string]int {
+	out := make(map[string]int, len(utilityWeaponKinds))
+	for name := range utilityWeaponKinds {
+		if p, ok := prices[name]; ok && p > 0 {
+			out[name] = p
+		}
+	}
+	return out
 }
 
 // IsUtilityWeapon reports whether weapon is one of CS2's six utility

@@ -65,15 +65,6 @@ const (
 	// CS2 fixed simulation rate (analytics.DefaultTickRate, heat-event fallback).
 	UtilDefaultTickRate = 64
 
-	// Unused utility value at death (schema.sql's unused-utility rows carry the same note):
-	// list prices ($), CS2 game files, m_nPrice.
-	UtilPriceFlash      = 200
-	UtilPriceSmoke      = 300
-	UtilPriceHE         = 300
-	UtilPriceMolotov    = 400
-	UtilPriceIncendiary = 500
-	UtilPriceDecoy      = 50
-
 	// Aim metrics (the shared aim SQL in aim_sql.go; schema.sql's aim rows read them). Times are
 	// whole milliseconds, angles whole degrees.
 	AimEngageWindowMS = 2000
@@ -132,42 +123,6 @@ var All = []Entry{
 		Source:    Source{Kind: KindResearch, Ref: "CS2 fixed simulation rate, golden demo"},
 		Consumers: Consumers{Go: true, SQL: true, JS: true}, Axis: AxisMetricConst,
 		Doc: "tick rate assumed when a match has none recorded",
-	},
-	{
-		Name: "UTIL_PRICE_FLASH", Value: UtilPriceFlash, Unit: "$",
-		Source:    Source{Kind: KindGame, Ref: "Death drops (`mp_death_drop_gun` / `mp_death_drop_grenade`)"},
-		Consumers: Consumers{Go: true, SQL: true}, Axis: AxisMetricConst,
-		Doc: "Flashbang list price, game-file m_nPrice",
-	},
-	{
-		Name: "UTIL_PRICE_SMOKE", Value: UtilPriceSmoke, Unit: "$",
-		Source:    Source{Kind: KindGame, Ref: "Death drops (`mp_death_drop_gun` / `mp_death_drop_grenade`)"},
-		Consumers: Consumers{Go: true, SQL: true}, Axis: AxisMetricConst,
-		Doc: "Smoke Grenade list price, game-file m_nPrice",
-	},
-	{
-		Name: "UTIL_PRICE_HE", Value: UtilPriceHE, Unit: "$",
-		Source:    Source{Kind: KindGame, Ref: "Death drops (`mp_death_drop_gun` / `mp_death_drop_grenade`)"},
-		Consumers: Consumers{Go: true, SQL: true}, Axis: AxisMetricConst,
-		Doc: "HE Grenade list price, game-file m_nPrice",
-	},
-	{
-		Name: "UTIL_PRICE_MOLOTOV", Value: UtilPriceMolotov, Unit: "$",
-		Source:    Source{Kind: KindGame, Ref: "Death drops (`mp_death_drop_gun` / `mp_death_drop_grenade`)"},
-		Consumers: Consumers{Go: true, SQL: true}, Axis: AxisMetricConst,
-		Doc: "Molotov list price, game-file m_nPrice",
-	},
-	{
-		Name: "UTIL_PRICE_INCENDIARY", Value: UtilPriceIncendiary, Unit: "$",
-		Source:    Source{Kind: KindGame, Ref: "Death drops (`mp_death_drop_gun` / `mp_death_drop_grenade`)"},
-		Consumers: Consumers{Go: true, SQL: true}, Axis: AxisMetricConst,
-		Doc: "Incendiary Grenade list price, game-file m_nPrice",
-	},
-	{
-		Name: "UTIL_PRICE_DECOY", Value: UtilPriceDecoy, Unit: "$",
-		Source:    Source{Kind: KindGame, Ref: "Death drops (`mp_death_drop_gun` / `mp_death_drop_grenade`)"},
-		Consumers: Consumers{Go: true, SQL: true}, Axis: AxisMetricConst,
-		Doc: "Decoy Grenade list price, game-file m_nPrice",
 	},
 	{
 		Name: "AIM_ENGAGE_WINDOW_MS", Value: AimEngageWindowMS, Unit: "ms",

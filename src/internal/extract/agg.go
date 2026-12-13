@@ -231,6 +231,9 @@ type agg struct {
 	// weapon (handlers.go FrameDone) and reset in roundStart alongside
 	// the other per-round state (ONE home: roundStart).
 	lastHeldUtil map[uint64]string
+	// utilPrices are the extracted utility prices the death-drop tiebreak reads
+	// (ParseOptions.UtilityPrices); nil = none extracted.
+	utilPrices map[string]int
 
 	// pendingWorldSelf holds World self-kills awaiting their stat
 	// application: flushWorldSelf counts them at frame end (the victim's
@@ -966,7 +969,7 @@ func (a *agg) kill(k killInfo) {
 		a.deathInventory = append(a.deathInventory,
 			deathInventoryRows(k.tick, a.evRound(), keyStr(k.victimKey), k.inv, k.hasKit)...)
 	}
-	for _, d := range inferDeathDrops(k.inv, a.lastHeldUtil[k.victimKey], k.hasKit) {
+	for _, d := range inferDeathDrops(k.inv, a.lastHeldUtil[k.victimKey], k.hasKit, a.utilPrices) {
 		detail := map[string]any{
 			"player": k.victimName,
 			"cat":    d.cat,
