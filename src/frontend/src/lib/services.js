@@ -614,8 +614,8 @@ export function getEnemyVisibility(matchId, round = 0) {
 // getReplayMeta is the replay's meta, read from the sidecar alone: meta.json
 // (its own HTTP route, no drainer) carries the frames, sample and tick rates,
 // the slot table and colours, the roster, the map, side switches, team names
-// and the map-content notice. A match without a sidecar, or a sidecar written
-// before those facts (no roster), is hasSidecar false: the replay shows its
+// and the round rows. A match without a sidecar, or a sidecar written before
+// those facts (no roster or rounds), is hasSidecar false: the replay shows its
 // no-sidecar state, and nothing falls back to the database. The players follow
 // the sidecar slot table (colour when recorded), then the rest of the roster
 // ordered by name then steam id.
@@ -631,9 +631,9 @@ export async function getReplayMeta(id) {
     map: '',
     sideSwitches: 0,
     teamNames: null,
-    mapNotice: null,
+    rounds: [],
   };
-  if (!sc || !Array.isArray(sc.roster)) return meta;
+  if (!sc || !Array.isArray(sc.roster) || !Array.isArray(sc.rounds)) return meta;
   meta.hasSidecar = true;
   meta.frames = sc.frames;
   meta.sampleRate = sc.sampleRate;
@@ -641,7 +641,7 @@ export async function getReplayMeta(id) {
   meta.map = sc.map || '';
   meta.sideSwitches = sc.sideSwitches || 0;
   meta.teamNames = sc.teamNames || null;
-  meta.mapNotice = sc.mapNotice || null;
+  meta.rounds = sc.rounds;
   const bySteam = new Map(sc.roster.map((r) => [r.steamId, r]));
   const colors = sc.playerColors || [];
   (sc.players || []).forEach((steamId, slot) => {

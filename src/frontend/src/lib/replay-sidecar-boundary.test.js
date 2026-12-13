@@ -47,11 +47,7 @@ const ALLOWED_FETCH_PREFIXES = [
 // sidecar; prefs are the Wails kvstore; the rest are event glue or pure
 // helpers). The lead reconciles this list with w-sc2-meta at merge.
 const SERVICE_RATCHET = {
-  getMatch: { wave: 'S2', reason: 'match header and roster from SQLite; S2 moves match facts into meta.json' },
-  getTeamNames: { wave: 'S2', reason: 'team names from SQLite; S2 moves them into meta.json' },
-  getContentNotices: { wave: 'S2', reason: 'content notices from SQLite; S2 moves them into meta.json' },
-  getReplayMeta: { wave: 'S2', reason: 'roster part reads SQLite; S2 moves the roster into meta.json' },
-  getRounds: { wave: 'S2', reason: 'round bounds and side switches from SQLite; S2 moves them into meta.json' },
+  getReplayMeta: { wave: 'allowed', reason: 'replay meta from the sidecar meta.json alone (match facts, roster, rounds)' },
   getEvent: { wave: 'S3', reason: 'one raw event row from SQLite; S3 replay events stream' },
   getEvents: { wave: 'S3', reason: 'draw-kind event rows from SQLite; S3 replay events stream' },
   getEventDetails: { wave: 'S3', reason: 'drop and grenade payloads from SQLite; S3 replay events stream' },

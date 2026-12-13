@@ -556,7 +556,9 @@ func TestMatchFactsReplayRoundtrip(t *testing.T) {
 			{SteamID: "76561198000000002", Name: "Bee", Side: "t"},
 			{SteamID: "76561198000000009", Name: "Alpha", Side: "ct", IsBot: true},
 		},
-		MapNotice: &MapNotice{Name: "de_dust2", Missing: true},
+		Rounds: []RoundFact{
+			{Number: 1, Winner: "ct", WinnerTeam: "a", Reason: "CTWin", BombSite: "A", StartTick: 0, EndTick: 900, FreezeEndTick: 128},
+		},
 	}
 	write := func(dir string) []byte {
 		w, err := NewWriter(dir, 0)
@@ -602,14 +604,14 @@ func TestMatchFactsReplayRoundtrip(t *testing.T) {
 	if got := m.NamesBySteamID()["76561198000000009"]; got != "Alpha" {
 		t.Errorf("NamesBySteamID = %v", m.NamesBySteamID())
 	}
-	if m.MapNotice == nil || *m.MapNotice != (MapNotice{Name: "de_dust2", Missing: true}) {
-		t.Errorf("map notice = %+v", m.MapNotice)
+	if len(m.Rounds) != 1 || m.Rounds[0] != facts.Rounds[0] {
+		t.Errorf("rounds = %+v", m.Rounds)
 	}
 	var keys map[string]json.RawMessage
 	if err := json.Unmarshal(first, &keys); err != nil {
 		t.Fatalf("meta.json: %v", err)
 	}
-	for _, key := range []string{"map", "sideSwitches", "teamNames", "roster", "mapNotice"} {
+	for _, key := range []string{"map", "sideSwitches", "teamNames", "roster", "rounds"} {
 		if _, ok := keys[key]; !ok {
 			t.Errorf("meta.json lacks the %q key", key)
 		}

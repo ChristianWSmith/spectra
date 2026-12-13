@@ -340,7 +340,7 @@ func (w *Writer) Close(tickRate float64) (Meta, error) {
 	meta.SideSwitches = w.facts.SideSwitches
 	meta.TeamNames = w.facts.TeamNames
 	meta.Roster = w.facts.Roster
-	meta.MapNotice = w.facts.MapNotice
+	meta.Rounds = w.facts.Rounds
 	meta.Voice = w.facts.Voice
 	// State stream capability (state.go): weaponNames is written iff the
 	// stream exists — the honest capability marker. A match without the

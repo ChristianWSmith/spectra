@@ -5,7 +5,7 @@
 // ≥14-stage serial await chain in Replay's load().
 //
 // WHAT LIVES HERE — the UNcached heavy reads only. Reads already behind
-// services.cachedRead (getRounds, voice presence/
+// services.cachedRead (voice presence/
 // index, sound presence/sounds) are merely PRIMED by the preload — they
 // keep their single canonical home and their flush semantics, and
 // Replay awaits them as usual (a cache hit). The bundle carries the
@@ -49,7 +49,6 @@ import {
   onEvent,
   subscribeJobProgress,
   getReplayMeta,
-  getRounds,
   getVoicePresence,
   getVoiceIndex,
   getSoundEventPresence,
@@ -81,7 +80,7 @@ import { normTickRate } from '../fmt.js';
 // reads them fresh at load time (they never ride this ledger).
 const STAGES = [
   'meta', // getReplayMeta — gates everything (no sidecar → nothing else)
-  'match', // the cachedRead primes (rounds/voice/sounds)
+  'match', // the cachedRead primes (voice/sounds)
   'state', // loadState: meta.json + stream fetch + decode + index
   'pack', // radar meta.json + image decode (determinate: i/N images)
   'positions', // positions bytes (determinate: vs Content-Length)
@@ -461,12 +460,11 @@ function startStages(id, entry) {
   // The map name is a meta.json fact (the sidecar's own header), so it is read
   // from the meta gate, not from a database read.
   const matchMapP = meta.then((m) => ({ map: (m && m.map) || '' })).catch(() => null);
-  const roundsP = call(() => getRounds(id)).catch(() => []);
   const voicePresenceP = call(() => getVoicePresence(id)).catch(() => null);
   const primesP = gate
     .then(async (m) => {
       if (!m) return;
-      await Promise.all([roundsP, voicePresenceP, primeSounds(id)]);
+      await Promise.all([voicePresenceP, primeSounds(id)]);
     })
     .finally(() => completeStage(entry, 'match'));
 

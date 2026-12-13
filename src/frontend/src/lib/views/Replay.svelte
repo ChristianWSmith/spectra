@@ -21,7 +21,6 @@
     getEventKeys,
     getSoundEvents,
     getSoundEventPresence,
-    getRounds,
     getEnemyVisibility,
     getVoicePresence,
     getVoiceIndex,
@@ -38,6 +37,7 @@
   import { rangesForPlayer } from '../replay/encounterwindows.js';
   import { radarShowsSlot } from '../replay/teamhide.js';
   import { contentNoticeText } from '../content.js';
+  import { loadMapNotice } from '../components/mapxform.js';
   import {
     createRenderer,
     sideFromFlags,
@@ -2487,9 +2487,9 @@ import { copyText as copyClipboard } from '../clipboard.js';
 
       // The replay meta: the GATE. A match without a sidecar (or a meta that
       // never resolves to one) shows the noSidecar panel and nothing else.
-      // The match facts (map, side switches, team names, the map-content
-      // notice) are meta.json's own header: they arrive with the meta gate, so
-      // there is no database read beside it.
+      // The match facts (map, side switches, team names, rounds) are meta.json's
+      // own header: they arrive with the meta gate, so there is no database read
+      // beside it.
       reads.add('meta', () => stages.meta, {
         fail: surface,
         apply: (m) => {
@@ -2497,9 +2497,26 @@ import { copyText as copyClipboard } from '../clipboard.js';
           noSidecar = !m || !m.hasSidecar;
           matchMap = (m && m.map) || '';
           sideSwitches = (m && m.sideSwitches) || 0;
-          mapContentLine = m && m.mapNotice ? contentNoticeText({ kind: 'map', ...m.mapNotice }) : '';
           teamNames = (m && m.teamNames) || null;
           maybeStart();
+        },
+      });
+      // The round rows ride the meta gate (meta.json's header), read as their own
+      // step so they land after the meta like the database read they replace.
+      reads.add('rounds', () => stages.meta.then((m) => (m && m.rounds) || []).catch(() => []), {
+        apply: (rs) => {
+          rounds = rs || [];
+          // The DEFAULT entry tick (no explicit ?tick=): resolved from the
+          // first counted round, once rounds have landed.
+          entryDefaultTick = defaultEntryTick();
+          maybeStart();
+        },
+      });
+      // The map-content notice: an asset-route read keyed by the map name the
+      // meta carries. Presentation only: no notice and a failed read both show none.
+      reads.add('contentMap', () => stages.meta.then((m) => (m && m.hasSidecar ? loadMapNotice(m.map) : null)).catch(() => null), {
+        apply: (n) => {
+          mapContentLine = n ? contentNoticeText(n) : '';
         },
       });
 
@@ -2510,15 +2527,6 @@ import { copyText as copyClipboard } from '../clipboard.js';
         apply: (rs) => {
           enemyVis = Array.isArray(rs) ? rs : [];
           pushRadarPresence();
-        },
-      });
-      reads.add('rounds', () => getRounds(id).catch(() => []), {
-        apply: (rs) => {
-          rounds = rs || [];
-          // The DEFAULT entry tick (no explicit ?tick=): resolved from the
-          // first counted round, once rounds have landed.
-          entryDefaultTick = defaultEntryTick();
-          maybeStart();
         },
       });
 

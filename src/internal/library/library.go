@@ -283,11 +283,6 @@ type Options struct {
 	// must not block: the profile-picture fetch (internal/avatars) only
 	// queues the match. A nil hook is a no-op.
 	AfterImport func(matchID int64)
-	// MapState reports, for the map-content notice the import evaluates into
-	// meta.json: whether the map is supported (its pack is extracted or the
-	// CS2 install offers it) and whether its pack is extracted. Nil ⇒ neither
-	// (the notice reads as unsupported). Production wires LibraryService.
-	MapState func(mapName string) (supported, extracted bool)
 }
 
 // queueItem is one unit of work for the worker.
@@ -338,7 +333,6 @@ type Importer struct {
 	budget            *budget.Budget             // nil ⇒ unbudgeted (see Options.Budget)
 	afterImport       func(matchID int64)        // nil ⇒ no background step (see Options.AfterImport)
 	encounterGeometry encbuild.EncounterGeometry // nil ⇒ an encounter build fails for the match
-	mapState          func(mapName string) (supported, extracted bool)
 
 	mu        sync.Mutex
 	cond      *sync.Cond // workers wait for work AND a free slot
@@ -379,7 +373,6 @@ func New(o Options) *Importer {
 		budget:            o.Budget,
 		afterImport:       o.AfterImport,
 		encounterGeometry: o.EncounterGeometry,
-		mapState:          o.MapState,
 		queued:            map[int64]queueItem{},
 		cancels:           map[int64]context.CancelFunc{},
 		cancelled:         map[int64]bool{},
@@ -1175,7 +1168,7 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 	// the map-content notice and the voice counts. Each equals what SaveExtracted
 	// stores for the same field (store.Extracted*), so the sidecar and the
 	// database agree at ready.
-	facts := ReplayFacts(em, im.mapState)
+	facts := ReplayFacts(em)
 	facts.Voice = &sidecar.VoiceHeader{
 		Chunks:   voiceMeta.Chunks,
 		Players:  voiceMeta.Players,
@@ -1473,12 +1466,12 @@ func (im *Importer) encounterSource() encbuild.EncounterSource {
 }
 
 // ReplayFacts is the match-level facts meta.json carries for the replay (the
-// map, side switches, team names, roster and map-content notice, and the
-// timeline length), built from one extract. Each value equals what SaveExtracted
-// stores for the same field, so the sidecar and the database agree at ready.
-// mapState reports a map's content state for the notice (nil ⇒ neither
-// supported nor extracted, so the notice reads as unsupported).
-func ReplayFacts(em *models.ExtractedMatch, mapState func(mapName string) (supported, extracted bool)) sidecar.MatchFacts {
+// map, side switches, team names, roster, rounds and the timeline length), built
+// from one extract. Each value equals what SaveExtracted stores for the same
+// field (the store.Extracted* helpers), so the sidecar and the database agree at
+// ready. Availability of static map assets is not a match fact: the replay asks
+// for it at presentation time.
+func ReplayFacts(em *models.ExtractedMatch) sidecar.MatchFacts {
 	ct, t := store.ExtractedTeamNames(em)
 	return sidecar.MatchFacts{
 		DurationTicks: em.Match.DurationTicks,
@@ -1486,8 +1479,20 @@ func ReplayFacts(em *models.ExtractedMatch, mapState func(mapName string) (suppo
 		SideSwitches:  em.Match.SideSwitches,
 		TeamNames:     sidecar.TeamNames{CT: ct, T: t},
 		Roster:        rosterEntries(store.ExtractedRoster(em)),
-		MapNotice:     mapNoticeOf(store.ExtractedMapName(em), mapState),
+		Rounds:        roundFacts(store.ExtractedRounds(em)),
 	}
+}
+
+// roundFacts converts the stored round rows into the sidecar's round facts.
+func roundFacts(rows []models.Round) []sidecar.RoundFact {
+	out := make([]sidecar.RoundFact, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, sidecar.RoundFact{
+			Number: r.Number, Winner: r.Winner, WinnerTeam: r.WinnerTeam, Reason: r.Reason,
+			BombSite: r.BombSite, StartTick: r.StartTick, EndTick: r.EndTick, FreezeEndTick: r.FreezeEndTick,
+		})
+	}
+	return out
 }
 
 // rosterEntries converts the stored roster rows into the sidecar's entries.
@@ -1497,21 +1502,4 @@ func rosterEntries(rows []models.PlayerRef) []sidecar.RosterEntry {
 		out = append(out, sidecar.RosterEntry{SteamID: r.SteamID, Name: r.Name, Side: r.Side, IsBot: r.IsBot})
 	}
 	return out
-}
-
-// mapNoticeOf evaluates the map-content notice at import (models.EvaluateContent,
-// the one rule; the map-kind entry only, since the import evaluates no weapon
-// facts). Nil when the map needs no notice.
-func mapNoticeOf(mapName string, mapState func(string) (bool, bool)) *sidecar.MapNotice {
-	supported, extracted := func(string) bool { return false }, func(string) bool { return false }
-	if mapState != nil {
-		supported = func(name string) bool { ok, _ := mapState(name); return ok }
-		extracted = func(name string) bool { _, ok := mapState(name); return ok }
-	}
-	for _, n := range models.EvaluateContent(models.ContentFacts{Map: mapName}, func(string) bool { return false }, supported, extracted) {
-		if n.Kind == models.ContentMap {
-			return &sidecar.MapNotice{Name: n.Name, Missing: n.Missing}
-		}
-	}
-	return nil
 }

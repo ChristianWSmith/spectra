@@ -46,7 +46,7 @@ func TestMapPackRouteServesEditedExtractedOverride(t *testing.T) {
 	}
 
 	rec := httptest.NewRecorder()
-	handleMapPack(st, rec, httptest.NewRequest(http.MethodGet, "/api/mappack/de_mirage/meta.json", nil), "de_mirage/meta.json")
+	handleMapPack(&LibraryService{st: st}, rec, httptest.NewRequest(http.MethodGet, "/api/mappack/de_mirage/meta.json", nil), "de_mirage/meta.json")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rec.Code)
 	}

@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/library"
-	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/sidecar"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
@@ -15,9 +14,8 @@ import (
 // TestGoldenReplayFactsEqualDatabase pins the replay sidecar's match facts to the
 // database reads they replace: on every golden demo, the facts the import writes
 // into meta.json (library.ReplayFacts) deep-equal what the store reads back for
-// the same match once SaveExtracted has landed. The map notice is compared with
-// the same rule the library service evaluates (models.EvaluateContent over the
-// stored content facts), under each map state the notice can take.
+// the same match once SaveExtracted has landed. The rounds are compared on every
+// field the replay reads; the kill counts are analysis output and are not facts.
 func TestGoldenReplayFactsEqualDatabase(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping golden-demo parse in -short mode")
@@ -28,12 +26,6 @@ func TestGoldenReplayFactsEqualDatabase(t *testing.T) {
 	}
 	if len(files) == 0 {
 		t.Skip("no golden demos present")
-	}
-	// Map states the notice can take: unsupported, supported but not extracted, extracted.
-	states := map[string]func(string) (supported, extracted bool){
-		"unsupported": func(string) (bool, bool) { return false, false },
-		"missing":     func(string) (bool, bool) { return true, false },
-		"extracted":   func(string) (bool, bool) { return true, true },
 	}
 	for _, path := range files {
 		name := filepath.Base(path)
@@ -66,51 +58,47 @@ func TestGoldenReplayFactsEqualDatabase(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: GetPlayerRefs: %v", name, err)
 		}
-		facts, err := st.ContentFacts(id)
+		rounds, err := st.GetRounds(id)
 		if err != nil {
-			t.Fatalf("%s: ContentFacts: %v", name, err)
+			t.Fatalf("%s: GetRounds: %v", name, err)
 		}
 
-		if row.Map == "" {
-			t.Logf("%s: the golden demo names no map", name)
+		got := library.ReplayFacts(m)
+		if got.Map != row.Map {
+			t.Errorf("%s: map %q, database %q", name, got.Map, row.Map)
 		}
-		for stateName, mapState := range states {
-			got := library.ReplayFacts(m, mapState)
-			where := name + "/" + stateName
+		if got.SideSwitches != row.SideSwitches {
+			t.Errorf("%s: sideSwitches %d, database %d", name, got.SideSwitches, row.SideSwitches)
+		}
+		if got.DurationTicks != row.DurationTicks {
+			t.Errorf("%s: durationTicks %d, database %d", name, got.DurationTicks, row.DurationTicks)
+		}
+		if want := (sidecar.TeamNames{CT: ct, T: tn}); got.TeamNames != want {
+			t.Errorf("%s: teamNames %+v, database %+v", name, got.TeamNames, want)
+		}
 
-			if got.Map != row.Map {
-				t.Errorf("%s: map %q, database %q", where, got.Map, row.Map)
-			}
-			if got.SideSwitches != row.SideSwitches {
-				t.Errorf("%s: sideSwitches %d, database %d", where, got.SideSwitches, row.SideSwitches)
-			}
-			if got.DurationTicks != row.DurationTicks {
-				t.Errorf("%s: durationTicks %d, database %d", where, got.DurationTicks, row.DurationTicks)
-			}
-			if want := (sidecar.TeamNames{CT: ct, T: tn}); got.TeamNames != want {
-				t.Errorf("%s: teamNames %+v, database %+v", where, got.TeamNames, want)
-			}
+		wantRoster := make([]sidecar.RosterEntry, 0, len(refs))
+		for _, r := range refs {
+			wantRoster = append(wantRoster, sidecar.RosterEntry{SteamID: r.SteamID, Name: r.Name, Side: r.Side, IsBot: r.IsBot})
+		}
+		if !sameRoster(got.Roster, wantRoster) {
+			t.Errorf("%s: roster differs from GetPlayerRefs:\n got %+v\nwant %+v", name, got.Roster, wantRoster)
+		}
 
-			wantRoster := make([]sidecar.RosterEntry, 0, len(refs))
-			for _, r := range refs {
-				wantRoster = append(wantRoster, sidecar.RosterEntry{SteamID: r.SteamID, Name: r.Name, Side: r.Side, IsBot: r.IsBot})
-			}
-			if !sameRoster(got.Roster, wantRoster) {
-				t.Errorf("%s: roster differs from GetPlayerRefs:\n got %+v\nwant %+v", where, got.Roster, wantRoster)
-			}
-
-			notices := models.EvaluateContent(facts,
-				func(string) bool { return false },
-				func(n string) bool { ok, _ := mapState(n); return ok },
-				func(n string) bool { _, ok := mapState(n); return ok })
-			var wantNotice *sidecar.MapNotice
-			for _, n := range notices {
-				if n.Kind == models.ContentMap {
-					wantNotice = &sidecar.MapNotice{Name: n.Name, Missing: n.Missing}
-				}
-			}
-			if !reflect.DeepEqual(got.MapNotice, wantNotice) {
-				t.Errorf("%s: mapNotice %+v, database rule %+v", where, got.MapNotice, wantNotice)
+		wantRounds := make([]sidecar.RoundFact, 0, len(rounds))
+		for _, r := range rounds {
+			wantRounds = append(wantRounds, sidecar.RoundFact{
+				Number: r.Number, Winner: r.Winner, WinnerTeam: r.WinnerTeam, Reason: r.Reason,
+				BombSite: r.BombSite, StartTick: r.StartTick, EndTick: r.EndTick, FreezeEndTick: r.FreezeEndTick,
+			})
+		}
+		if !reflect.DeepEqual(got.Rounds, wantRounds) {
+			t.Errorf("%s: rounds differ from GetRounds:\n got %+v\nwant %+v", name, got.Rounds, wantRounds)
+		}
+		for _, r := range rounds {
+			if r.Kills != nil {
+				t.Errorf("%s: round %d has kill counts before analysis ran", name, r.Number)
+				break
 			}
 		}
 		_ = st.Close()

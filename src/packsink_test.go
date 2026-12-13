@@ -223,7 +223,7 @@ func TestMapPackRouteServesManifestFromStore(t *testing.T) {
 	}
 
 	rec := httptest.NewRecorder()
-	handleMapPack(st, rec, httptest.NewRequest(http.MethodGet, "/api/mappack/de_mirage/meta.json", nil), "de_mirage/meta.json")
+	handleMapPack(&LibraryService{st: st}, rec, httptest.NewRequest(http.MethodGet, "/api/mappack/de_mirage/meta.json", nil), "de_mirage/meta.json")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rec.Code)
 	}
@@ -232,7 +232,7 @@ func TestMapPackRouteServesManifestFromStore(t *testing.T) {
 	}
 
 	miss := httptest.NewRecorder()
-	handleMapPack(st, miss, httptest.NewRequest(http.MethodGet, "/api/mappack/de_nuke/meta.json", nil), "de_nuke/meta.json")
+	handleMapPack(&LibraryService{st: st}, miss, httptest.NewRequest(http.MethodGet, "/api/mappack/de_nuke/meta.json", nil), "de_nuke/meta.json")
 	if miss.Code != http.StatusNotFound {
 		t.Errorf("map with no pack row: status = %d, want 404", miss.Code)
 	}

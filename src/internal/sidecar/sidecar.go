@@ -135,10 +135,12 @@ type Meta struct {
 	// sidecar (re-import), never as an empty roster.
 	Roster []RosterEntry `json:"roster,omitempty"`
 
-	// MapNotice is the map-content notice the producer evaluated at import
-	// (models.EvaluateContent for the map): nil when the map is supported and
-	// extracted, otherwise the name and whether the CS2 data is missing it.
-	MapNotice *MapNotice `json:"mapNotice,omitempty"`
+	// Rounds are the match's round rows in round-number order (MatchFacts):
+	// the replay's round ribbon, counted-round gate and playhead round. Kill
+	// counts are not here (they are analysis output; see RoundFact). Absent in
+	// a sidecar written before the facts were carried: readers treat that as
+	// no replay sidecar (re-import).
+	Rounds []RoundFact `json:"rounds,omitempty"`
 
 	// Voice is the voice presence header (MatchFacts). Nil = a sidecar
 	// written before the header — readers report no voice, never an error.
@@ -171,11 +173,19 @@ type RosterEntry struct {
 	IsBot   bool   `json:"isBot"`
 }
 
-// MapNotice is the map-content notice: the base map name, and Missing when
-// the map is known but the user's CS2 data lacks its pack.
-type MapNotice struct {
-	Name    string `json:"name"`
-	Missing bool   `json:"missing"`
+// RoundFact is one round row as the replay reads it: the same JSON names as
+// models.RoundRow for these columns. It carries no kill counts or first
+// kill/death: the kill counts are analysis output (kill_credit), and the replay
+// does not read them yet (S5 owns them).
+type RoundFact struct {
+	Number        int    `json:"number"`
+	Winner        string `json:"winner"`
+	WinnerTeam    string `json:"winnerTeam"`
+	Reason        string `json:"reason"`
+	BombSite      string `json:"bombSite"`
+	StartTick     int    `json:"startTick"`
+	EndTick       int    `json:"endTick"`
+	FreezeEndTick int    `json:"freezeEndTick"`
 }
 
 // NamesBySteamID maps each roster SteamID to its name. A SteamID with no
@@ -197,7 +207,7 @@ type MatchFacts struct {
 	SideSwitches  int
 	TeamNames     TeamNames
 	Roster        []RosterEntry
-	MapNotice     *MapNotice
+	Rounds        []RoundFact
 	Voice         *VoiceHeader
 }
 

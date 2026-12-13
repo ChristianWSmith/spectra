@@ -87,6 +87,22 @@ export function makeTransform(meta) {
 // Returns { meta, transform, base } or null when neither source has the
 // map; callers then fall back to a plain world-coordinate grid.
 // base is the URL prefix for meta.radar.file.
+// loadMapNotice is one map's content notice, as the asset route answers it
+// (/api/mappack/<map>/notice.json: the pack on disk and the CS2 install, never the
+// database). Returns {kind, name, missing} or null when the map needs no notice;
+// a failed read is null (no notice), never an error.
+export async function loadMapNotice(map) {
+  if (!map) return null;
+  try {
+    const res = await fetch(`/api/mappack/${encodeURIComponent(map)}/notice.json`);
+    if (!res.ok) return null;
+    const doc = await res.json();
+    return doc.notice || null;
+  } catch {
+    return null;
+  }
+}
+
 export async function loadMapPack(map) {
   if (!map) return null;
   const enc = encodeURIComponent(map);

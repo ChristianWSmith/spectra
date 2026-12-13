@@ -434,12 +434,31 @@ func (s *LibraryService) GetContentNotices(id int64) ([]models.ContentNotice, er
 	return models.EvaluateContent(facts, hasWeapon, mapSupported, s.mapPackOnDisk), nil
 }
 
-// mapState is the import-time view of a map's content state (library.Options.MapState):
-// supported when its pack is extracted or the CS2 install offers it, extracted
-// when its pack is on disk. The same two checks GetContentNotices evaluates.
-func (s *LibraryService) mapState(name string) (supported, extracted bool) {
-	extracted = s.mapPackOnDisk(name)
-	return extracted || s.mapOffered(name), extracted
+// mapContentNotice is one map's content notice (models.EvaluateContent for the
+// map): the pack is extracted when its radar image is on disk, and the CS2
+// install may offer the map. Nil when the map needs no notice.
+func (s *LibraryService) mapContentNotice(name string) *models.ContentNotice {
+	return mapNoticeFor(name, mapRadarOnDisk, s.mapOffered)
+}
+
+// mapNoticeFor is the rule behind mapContentNotice: extracted and offered are the
+// two map facts; a map is supported when either holds.
+func mapNoticeFor(name string, extracted, offered func(string) bool) *models.ContentNotice {
+	supported := func(n string) bool { return extracted(n) || offered(n) }
+	for _, n := range models.EvaluateContent(models.ContentFacts{Map: name}, func(string) bool { return false }, supported, extracted) {
+		if n.Kind == models.ContentMap {
+			notice := n
+			return &notice
+		}
+	}
+	return nil
+}
+
+// mapRadarOnDisk reports whether a map's extracted pack is on disk (its radar
+// image, the file the asset gate checks).
+func mapRadarOnDisk(name string) bool {
+	_, err := os.Stat(filepath.Join(data.MapsDir(), name, "radar.png"))
+	return err == nil
 }
 
 // mapOffered reports whether the CS2 install offers the named map (the probe:
