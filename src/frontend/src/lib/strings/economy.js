@@ -107,7 +107,6 @@ export const economy = {
   curveToggleNetWorth: "Net worth",
   curveAriaNetWorth: "net worth",
   cellRound: "Round ",
-  colRounds: "Rounds",
   colBuy: "Buy",
   colDeaths: "Deaths",
   colLoss: "Loss",

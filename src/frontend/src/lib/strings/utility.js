@@ -100,7 +100,6 @@ export const utility = {
   titleTotalBlind: "total blind time",
   titleDamageDealt: "damage dealt",
   blindSuffix: " blind time",
-  throwLogHead: "Throw log",
   grenadeWord: " grenade",
   colThrower: "Thrower",
   panelUtility: "Utility",

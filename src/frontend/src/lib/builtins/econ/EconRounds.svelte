@@ -432,7 +432,6 @@
 {/snippet}
 
 <div>
-  <h2>{S.economy.colRounds}</h2>
   {#if rows.length === 0}
     <EmptyNote>{S.economy.noRounds}</EmptyNote>
   {:else}

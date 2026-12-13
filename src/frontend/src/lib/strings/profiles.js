@@ -83,7 +83,6 @@ export const profiles = {
   thHsPct: 'HS %',
   thAccuracy: 'Accuracy %',
   noWeapons: 'No weapon rows.',
-  matchHistoryHeading: 'Match history',
   importedTitle: 'Import date of the demo — CS2 demos record no played time',
   thImported: 'Imported',
   thKastPct: 'KAST %',

@@ -109,6 +109,7 @@
 </script>
 
 <div>
+  <h2>{S.profilePanels.weaponsHeading}</h2>
   <div class="table-scroll">
     <table class="data-table prof-weapons">
       <thead>

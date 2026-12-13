@@ -3,7 +3,7 @@
   import { WeaponCell, liveIconManifest, LoadMore, createPager, isWorldWeapon } from 'spectra/helpers';
   // Aim by weapon (builtin profile panel, DESIGN 5.12 P8): the aim time-to-damage and
   // time-to-kill per weapon for the context's player, all time — the Aim tab's Speed
-  // sub-tab (its own sub-tab is the heading; the panel draws none), one row per
+  // sub-tab, where the table draws its own heading (the sub-tab shares several panels), one row per
   // weapon (the dim). The view orders, labels
   // and formats the fetched values; it computes nothing. The rows page 10 at a time
   // (LoadMore); the table draws its headers while the reads are in flight, and the
@@ -42,6 +42,7 @@
 
 <div>
   {#if weapons.length || table.pendingOf(BY_WEAPON)}
+    <h2>{S.profilePanels.aimByWeaponHeading}</h2>
     <div class="table-scroll">
       <table class="data-table prof-aim-weapons">
         <thead>

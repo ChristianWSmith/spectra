@@ -58,7 +58,6 @@
 </script>
 
 <div>
-  <h2>{S.profiles.matchHistoryHeading}</h2>
   <div class="table-scroll">
     <table class="data-table">
       <thead>

@@ -74,7 +74,6 @@
 </script>
 
 <div class="util-throwlog" bind:this={root}>
-  <h2>{S.utility.throwLogHead}</h2>
   <div class="util-filters toolbar">
     <span class="util-field">
       <span class="field-label">{S.utility.colKind}</span>

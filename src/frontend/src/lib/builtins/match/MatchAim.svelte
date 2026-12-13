@@ -207,7 +207,6 @@
       {:else if data.weaponPlayers.length === 0}
         <p class="muted">{S.match.aimNoWeapons}</p>
       {:else}
-        <h3>{S.match.aimWeaponHeading}</h3>
         <table class="data-table freeze-first aim-weapon-table">
           <thead>
             <tr>
