@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/ChristianWSmith/spectra/internal/encounter"
 	"github.com/ChristianWSmith/spectra/internal/store"
 	"github.com/ChristianWSmith/spectra/internal/thresholds"
 )
@@ -121,6 +122,18 @@ var Derivations = []Derivation{
 		Entry:      []string{"ThrowFacts"}},
 	{Name: "ZoneLinks", Version: 1, Tables: []string{"event_zones"},
 		Inputs: []string{InZoneSet}, Upstream: []string{"Utility"}, Entry: []string{"ZoneLinks"}},
+	// EncounterBuild is the import-built encounter rule (encounter.Build /
+	// BuildWindows through extract's smoke gate). Written by the importer's
+	// SaveEncounterWindows, NOT by Compute: its stamp rides that transaction,
+	// and a stale stamp routes the match to Reprocess (see RecomputeAll). Its
+	// fingerprint reads no tick rate or rule input, so every rate's published
+	// map carries the same value (freshness joins a match at its own rate).
+	// The thresholds it reads are the registry entries the build consumes
+	// (SMOKE_RADIUS); the rest of the build's constants are code under
+	// encounter.BuildVersion.
+	{Name: store.EncounterBuildDerivation, Version: encounter.BuildVersion,
+		Tables:     []string{"encounter_window_samples", "encounters", "encounter_windows"},
+		Thresholds: []string{"SMOKE_RADIUS"}},
 	// The rollups below are written by Compute's shared body but are not
 	// per-match derivations: no stamp, and their own invariants are tested
 	// where they live.
@@ -236,6 +249,13 @@ func fingerprintOf(name string, cfg Config, zoneHash string, memo map[string]str
 	fp := hex.EncodeToString(h.Sum(nil))
 	memo[name] = fp
 	return fp, nil
+}
+
+// EncounterBuildFingerprint is the live EncounterBuild fingerprint: the
+// stamp the import writes beside the encounter rows (SaveEncounterWindows).
+// It reads no config, so it is the same under every tick rate and rule set.
+func EncounterBuildFingerprint() (string, error) {
+	return fingerprintOf(store.EncounterBuildDerivation, Config{}, "", map[string]string{})
 }
 
 // LiveFingerprints is the live per-derivation fingerprint map the store

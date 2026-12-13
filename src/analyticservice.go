@@ -205,6 +205,12 @@ type AnalyticsService struct {
 	// without wiring gets); main hands ONE shared budget in beside
 	// computeLock (useBudget, before any submit).
 	budget *budget.Budget
+	// reprocess queues a re-parse of one match (the importer's Reprocess).
+	// The recompute batch routes a match whose EncounterBuild stamp is stale
+	// here: Compute cannot rebuild the encounter rows (they come from the
+	// import's per-frame parse), and a re-parse's import stamps them current.
+	// Nil in package tests: such a match is then skipped, not computed.
+	reprocess func(matchID int64) (int64, error)
 }
 
 // Event names emitted by AnalyticsService. Deliberately NOT
@@ -892,12 +898,17 @@ func (s *AnalyticsService) RecomputeAnalysis(matchID int64) error {
 // RecomputeAllResult is RecomputeAll's answer — honest k/N for the
 // "re-run everything behind" button: Submitted runs were queued, Skipped
 // were already queued or running (the runner's per-match dedupe), Total
-// is the behind set resolved at submission (Submitted + Skipped == Total;
-// Total 0 = nothing is behind).
+// is the behind set resolved at submission (Submitted + Skipped +
+// Reprocessed == Total; Total 0 = nothing is behind). Reprocessed counts the
+// matches whose encounter build stamp is stale: they were queued for a
+// re-parse (Reprocess) instead of a Compute. Skipped also counts a re-parse
+// the importer refused (its demo file is missing, say); such a match stays
+// behind for the next run.
 type RecomputeAllResult struct {
-	Submitted int `json:"submitted"`
-	Skipped   int `json:"skipped"`
-	Total     int `json:"total"`
+	Submitted   int `json:"submitted"`
+	Skipped     int `json:"skipped"`
+	Reprocessed int `json:"reprocessed"`
+	Total       int `json:"total"`
 }
 
 // RecomputeAll SUBMITS a background re-run of every match behind the
@@ -965,7 +976,24 @@ func (s *AnalyticsService) behindIDs() ([]int64, error) {
 // submitBehindBatch queues ids as ONE batch under ONE config read (the
 // rules are read here, before the first submit, and the same
 // analytics.Config rides every member — see RecomputeAll's doc).
-func (s *AnalyticsService) submitBehindBatch(ids []int64) (RecomputeAllResult, error) {
+func (s *AnalyticsService) submitBehindBatch(behind []int64) (RecomputeAllResult, error) {
+	// A stale EncounterBuild stamp needs the re-parse, whatever else is
+	// stale: Compute would leave it behind forever. Those go to Reprocess.
+	ids, stale, err := s.partitionEncounterStale(behind)
+	if err != nil {
+		return RecomputeAllResult{}, err
+	}
+	reprocessed := 0
+	for _, id := range stale {
+		if s.reprocess == nil {
+			continue
+		}
+		if _, err := s.reprocess(id); err != nil {
+			log.Printf("recompute: re-parsing match %d (encounter build stamp stale): %v", id, err)
+			continue
+		}
+		reprocessed++
+	}
 	in, err := s.st.GetAnalysisInput()
 	if err != nil {
 		return RecomputeAllResult{}, err
@@ -993,7 +1021,30 @@ func (s *AnalyticsService) submitBehindBatch(ids []int64) (RecomputeAllResult, e
 		},
 		rebuild,
 	)
-	return RecomputeAllResult{Submitted: submitted, Skipped: skipped, Total: len(ids)}, nil
+	return RecomputeAllResult{
+		Submitted:   submitted,
+		Skipped:     skipped + len(stale) - reprocessed,
+		Reprocessed: reprocessed,
+		Total:       len(behind),
+	}, nil
+}
+
+// partitionEncounterStale splits the behind set: the matches whose
+// EncounterBuild stamp is stale (returned second, for a re-parse) and the
+// rest (returned first, for Compute).
+func (s *AnalyticsService) partitionEncounterStale(behind []int64) (compute, stale []int64, err error) {
+	for _, id := range behind {
+		isStale, err := s.st.EncounterBuildStale(id)
+		if err != nil {
+			return nil, nil, err
+		}
+		if isStale {
+			stale = append(stale, id)
+			continue
+		}
+		compute = append(compute, id)
+	}
+	return compute, stale, nil
 }
 
 // analysisFailureIsInfrastructure reports whether a recovery-path

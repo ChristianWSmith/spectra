@@ -275,6 +275,11 @@ var analysisComputeWrites = []string{
 	"player_career", "throw_facts",
 }
 
+// importStampedWrites are the tables the IMPORT writes under a build rule
+// (SaveEncounterWindows, stamped by EncounterBuild), not Compute. Their
+// producer is EncounterBuild, and that is the only producer they may name.
+var importStampedWrites = []string{"encounter_windows", "encounters", "encounter_window_samples"}
+
 // TestAnalysisTablesCoverEveryAnalysisWrite pins the rule axis's table
 // vocabulary against the analytics writes: every Compute-written table has a
 // classification with Producers; a write on the rule axis is metric-readable
@@ -303,6 +308,12 @@ func TestAnalysisTablesCoverEveryAnalysisWrite(t *testing.T) {
 		}
 	}
 	for name, c := range tableClasses {
+		if slices.Contains(importStampedWrites, name) {
+			if !slices.Equal(c.Producers, []string{EncounterBuildDerivation}) {
+				t.Errorf("import-stamped table %q has Producers %v, want [%s]", name, c.Producers, EncounterBuildDerivation)
+			}
+			continue
+		}
 		if len(c.Producers) > 0 && !slices.Contains(analysisComputeWrites, name) {
 			t.Errorf("tableClasses gives %q Producers %v, but analytics.Compute does not write it — extend analysisComputeWrites or drop the producer", name, c.Producers)
 		}

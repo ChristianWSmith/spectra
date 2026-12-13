@@ -36,14 +36,34 @@ func (s *Store) WriteDerivation(matchID int64, derivation, inputHash string, wri
 		if err := write(tx); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(`INSERT INTO match_derivation_stamps (match_id, derivation, input_hash)
-			VALUES (?, ?, ?)
-			ON CONFLICT(match_id, derivation) DO UPDATE SET input_hash = excluded.input_hash`,
-			matchID, derivation, inputHash); err != nil {
-			return fmt.Errorf("%s: %w", op, err)
-		}
-		return nil
+		return writeStampTx(tx, matchID, derivation, inputHash)
 	})
+}
+
+// writeStampTx upserts the (matchID, derivation) stamp in the caller's
+// transaction: the one spelling of a stamp row, shared by WriteDerivation and
+// the import-written derivations (SaveEncounterWindows).
+func writeStampTx(tx *sql.Tx, matchID int64, derivation, inputHash string) error {
+	if _, err := tx.Exec(`INSERT INTO match_derivation_stamps (match_id, derivation, input_hash)
+		VALUES (?, ?, ?)
+		ON CONFLICT(match_id, derivation) DO UPDATE SET input_hash = excluded.input_hash`,
+		matchID, derivation, inputHash); err != nil {
+		return fmt.Errorf("couldn't save the derivation: %w", err)
+	}
+	return nil
+}
+
+// EncounterBuildStale reports whether the match's EncounterBuild stamp is not
+// current under the live fingerprint (a missing stamp counts: fail closed).
+// Such a match cannot be repaired by Compute — its encounter rows come from the
+// import's per-frame parse — so the recompute runner routes it to Reprocess.
+func (s *Store) EncounterBuildStale(matchID int64) (bool, error) {
+	var stale bool
+	err := s.db.QueryRow(`SELECT NOT `+stampCurrentSQL("?", EncounterBuildDerivation), matchID).Scan(&stale)
+	if err != nil {
+		return false, fmt.Errorf("couldn't read the encounter build stamp: %w", err)
+	}
+	return stale, nil
 }
 
 // DerivationStamp returns the input hash stamped for one (match, derivation),

@@ -11,8 +11,17 @@ import (
 // ones its deletes and inserts touch, and the ones its mark below covers.
 var encounterTables = []string{"encounter_window_samples", "encounters", "encounter_windows"}
 
+// EncounterBuildDerivation is the derivation name of the encounter build rule:
+// the stamp SaveEncounterWindows writes beside the three tables, and the
+// tables' producer in tableClasses. analytics registers it with its fingerprint
+// (encounter.BuildVersion + SMOKE_RADIUS).
+const EncounterBuildDerivation = "EncounterBuild"
+
 // SaveEncounterWindows replaces a match's encounter windows, their samples and
-// their encounters in one transaction. Derived data: a re-run replaces it all.
+// their encounters in one transaction, and stamps the match's EncounterBuild
+// derivation with buildHash (the live EncounterBuild fingerprint, the build
+// rule that produced these rows) in the SAME transaction: a stamp exists
+// exactly when the rows committed. Derived data: a re-run replaces it all.
 //
 // The writer marks the tables it rewrites itself (one markTableWriteBehind per
 // table, the house pattern of replaceMatchRows): the import pipeline runs it
@@ -21,7 +30,7 @@ var encounterTables = []string{"encounter_window_samples", "encounters", "encoun
 // belongs to the write. Without it a second caller, or a reordered pipeline,
 // would serve the encounter-reading metrics (the match_aim_*/career_aim_*
 // family) stale values as fresh.
-func (s *Store) SaveEncounterWindows(matchID int64, wins []models.EncounterWindow) error {
+func (s *Store) SaveEncounterWindows(matchID int64, wins []models.EncounterWindow, buildHash string) error {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return fmt.Errorf("saving encounters: %w", err)
@@ -83,6 +92,9 @@ func (s *Store) SaveEncounterWindows(matchID int64, wins []models.EncounterWindo
 		if err := markTableWriteBehind(tx, matchID, t); err != nil {
 			return fmt.Errorf("saving encounters: %w", err)
 		}
+	}
+	if err := writeStampTx(tx, matchID, EncounterBuildDerivation, buildHash); err != nil {
+		return fmt.Errorf("saving encounters: %w", err)
 	}
 	return tx.Commit()
 }

@@ -357,7 +357,7 @@ func TestEncounterRewriteMarksEncounterReadersBehind(t *testing.T) {
 	if err := s.SaveEncounterWindows(m1, []models.EncounterWindow{{
 		Round: 1, P1: "100", P2: "200", StartTick: 1, EndTick: 60,
 		Encounters: []models.Encounter{{Shooter: "100", Enemy: "200", StartTick: 1, EndTick: 60, SeedTick: 1}},
-	}}); err != nil {
+	}}, testEncounterBuild); err != nil {
 		t.Fatalf("SaveEncounterWindows: %v", err)
 	}
 	if c := coverageOf(t, s, enc.ID); !c.Behind {

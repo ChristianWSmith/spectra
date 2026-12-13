@@ -116,7 +116,7 @@ func TestCounterStrafeRateSynthetic(t *testing.T) {
 		}
 		samples = append(samples, sm)
 	}
-	if err := s.SaveEncounterWindows(id, []models.EncounterWindow{{Round: 1, P1: "100", P2: "200", StartTick: 1, EndTick: 60, Samples: samples}}); err != nil {
+	if err := s.SaveEncounterWindows(id, []models.EncounterWindow{{Round: 1, P1: "100", P2: "200", StartTick: 1, EndTick: 60, Samples: samples}}, testEncounterBuild); err != nil {
 		t.Fatalf("SaveEncounterWindows: %v", err)
 	}
 	seq := 1000000
@@ -179,7 +179,7 @@ func TestMatchCounterStrafeRateSynthetic(t *testing.T) {
 		}
 		samples = append(samples, sm)
 	}
-	if err := s.SaveEncounterWindows(id, []models.EncounterWindow{{Round: 1, P1: "100", P2: "200", StartTick: 1, EndTick: 60, Samples: samples}}); err != nil {
+	if err := s.SaveEncounterWindows(id, []models.EncounterWindow{{Round: 1, P1: "100", P2: "200", StartTick: 1, EndTick: 60, Samples: samples}}, testEncounterBuild); err != nil {
 		t.Fatalf("SaveEncounterWindows: %v", err)
 	}
 	seq := 1000000

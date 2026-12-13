@@ -1054,6 +1054,11 @@ func TestRecomputeAllResolvesBehindSet(t *testing.T) {
 	if err := stampMatchLive(st, idCurrent); err != nil {
 		t.Fatalf("stamp current: %v", err)
 	}
+	// The import stamps the encounter build; these fixtures are behind for
+	// the Compute derivations only (a stale encounter build routes to Reprocess).
+	for _, id := range []int64{id1, id2, id3} {
+		stampEncounterBuildLive(t, st, id)
+	}
 
 	// Phase 1: one run already in flight — the batch skips it.
 	slot := as.rc.gate()
@@ -1195,6 +1200,7 @@ func TestStartupReconciliationRecomputesBehindMatches(t *testing.T) {
 	if err := st.SetMatchStatus(id, models.StatusReady, ""); err != nil {
 		t.Fatalf("SetMatchStatus: %v", err)
 	}
+	stampEncounterBuildLive(t, st, id)
 	as.reconcileBehindAtStartup()
 	waitStamp(t, st, id)
 	waitUntil(t, "the behind set to drain after startup reconciliation", func() bool {

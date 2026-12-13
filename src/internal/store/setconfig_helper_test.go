@@ -35,6 +35,8 @@ func testFingerprints(c models.AnalysisConfig, l models.BuyLoadouts) map[string]
 		"KillCredit":   "kc-v1",
 		"DamageCredit": "dc-v1",
 		"Clutches":     "cl-v1",
+		"AliveCounts":  "ac-v1",
+		"ThrowFacts":   "tf-v1",
 		"PlayerRounds": "pr|" + window,
 		"KillTags":     "kt|" + window,
 		"TradeOpps":    "to|" + window + "|" + distance,
@@ -44,8 +46,15 @@ func testFingerprints(c models.AnalysisConfig, l models.BuyLoadouts) map[string]
 		"FlashBlinds":  "fb-v1",
 		"GrenadeLinks": "gl-v1",
 		"ZoneLinks":    "zl-v1",
+		// The import-written EncounterBuild stamp (the encounter build
+		// fingerprint; the store cannot compute it, so tests pin a value).
+		EncounterBuildDerivation: testEncounterBuild,
 	}
 }
+
+// testEncounterBuild is the EncounterBuild fingerprint fixtures publish and
+// stamp under (SaveEncounterWindows' buildHash in tests).
+const testEncounterBuild = "eb-v1"
 
 // stampMatchAt stamps every stamped derivation of one match with the given
 // fingerprints, the way Compute writes them (WriteDerivation, no rows needed

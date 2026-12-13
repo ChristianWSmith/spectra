@@ -132,6 +132,15 @@ func goldenDerivationOutputs(t *testing.T) map[string]string {
 	if err := gst.SaveExtracted(gid, m); err != nil {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
+	// The import writes the encounter windows beside the extraction (the
+	// EncounterBuild derivation's rows and stamp), so the pin covers them too.
+	ebFP, err := analytics.EncounterBuildFingerprint()
+	if err != nil {
+		t.Fatalf("EncounterBuildFingerprint: %v", err)
+	}
+	if err := gst.SaveEncounterWindows(gid, m.Windows, ebFP); err != nil {
+		t.Fatalf("SaveEncounterWindows: %v", err)
+	}
 	cfg := analytics.ConfigFrom(models.AnalysisConfig{
 		TradeWindowS:     5.0,
 		TradeOppDistance: store.DefaultConfig.TradeOppDistance,

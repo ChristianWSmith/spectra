@@ -1179,11 +1179,13 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 		return
 	}
 	// Encounter windows were built during the parse. Derived data: a failure
-	// is logged and never fails the import.
-	if len(em.Windows) > 0 {
-		if err := im.st.SaveEncounterWindows(matchID, em.Windows); err != nil {
-			slog.Error("library: encounter windows", "match", matchID, "error", err)
-		}
+	// is logged and never fails the import. Always written (an empty window
+	// set too): the EncounterBuild stamp records the build rule that produced
+	// the rows, and a match with no windows was built under it all the same.
+	if fp, err := analytics.EncounterBuildFingerprint(); err != nil {
+		slog.Error("library: encounter build fingerprint", "match", matchID, "error", err)
+	} else if err := im.st.SaveEncounterWindows(matchID, em.Windows, fp); err != nil {
+		slog.Error("library: encounter windows", "match", matchID, "error", err)
 	}
 	// Weapon facts and equipment prices do NOT belong to the import: extraction
 	// delivers them straight into the weapons and equipment_prices tables
