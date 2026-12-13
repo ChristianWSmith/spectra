@@ -230,7 +230,7 @@ func markRuleInputsChangedTx(tx *sql.Tx, tables []string) error {
 		DefaultConfig.TradeWindowS,
 		DefaultConfig.TradeOppDistance,
 	); err != nil {
-		return fmt.Errorf("couldn't save the analysis rules: %w", err)
+		return fmt.Errorf("couldn't save the parameters: %w", err)
 	}
 	if err := bumpRuleAffectedMetrics(tx, tables); err != nil {
 		return err

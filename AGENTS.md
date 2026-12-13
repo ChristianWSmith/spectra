@@ -1025,6 +1025,7 @@ Canonical homes (extend these, don't fork them):
   an existing concept.
 - **Chips are lowercase** (owner, 2026-12-08; exceptions ratified 2026-12-09): the base `.chip` rule in `style.css` lowercases every chip's text. The ratified exceptions are: **T and CT stay capitalized** on chips (drawn only by `components/SideChip.svelte`, so the economy, rounds, profile and picker views match), and **player names and team names** on chips, which match their source. Every other chip is always lowercase, including kill-flag codes, W/L, round labels and SQL types. A chip keeps its case only through `keep-case` (or `keepCase` on `<Chip>`) for those exceptions, and each use is listed with its reason in `src/lib/chipcase.test.js`.
   Write chip-only catalog strings in lowercase; the test fails a capitalized one in a chip's text position.
+- **Single-panel views have no panel header** (owner, 2026-12-13): a single-panel view has no panel header — the subtab label names it. Drop the panel's `<h2>` and its now-dead strings; keep the view's own header (`view-header`) and the panel content. A view with several panels keeps a heading per panel.
 - **Design language — color vs pattern:** the side pair is "CT blue"
   (`--ct`) / T-orange (`--t`). In the Match view, player and team names
   ALWAYS take the team colour (`--team-a` / `--team-b`, fixed for the whole

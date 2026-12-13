@@ -250,7 +250,7 @@ value Spectra worked out from the demo rather than read from it.
 - **Buy types**: **Pistol** (the first round of each half), **Eco** (saving money), **Force** (a partial loadout),
   **Full buy** (a full loadout) and **Hero** (one player buys a full loadout while the team as a whole does not
   buy up). Each buy type's card shows its exact rule in its tooltip. The Force and Full thresholds are set in
-  **Analysis primitives → Analysis rules**.
+  **Analysis primitives → Parameters**.
 - **Favorite**, **underdog** and **even**: the team whose buy type is higher than its opponent's is the
   favorite that round. The lower one is the underdog. Two equal buy types make an even round.
 
@@ -299,7 +299,7 @@ its damage, its blind time and the players it affected.
 
 A death is **traded** when a living teammate of the victim kills the killer within **5 seconds** of the death,
 and that teammate was within **1000 game units** of where the victim died. That teammate's kill is a
-**trade kill**. Both values are set in **Analysis primitives → Analysis rules**. Changing them recalculates
+**trade kill**. Both values are set in **Analysis primitives → Parameters**. Changing them recalculates
 the numbers that depend on them.
 
 # Positioning
@@ -881,8 +881,8 @@ export const analysisPrimitivesSections = [
   {
     id: 'zone-sets',
     title: 'Analysis primitives',
-    blocks: `**Analysis primitives** (Power-user tabs) holds a map's zones and the analysis rules. The **Zones** sub-tab keeps
-and edits zone sets; the **Analysis rules** sub-tab sets the trade window, the trade-opportunity distance and the buy
+    blocks: `**Analysis primitives** (Power-user tabs) holds a map's zones and the parameters. The **Zones** sub-tab keeps
+and edits zone sets; the **Parameters** sub-tab sets the trade window, the trade-opportunity distance and the buy
 thresholds the analysis uses.
 
 # Zones
@@ -930,7 +930,7 @@ gives the step heights: a jump is 56 units, a stationary crouch jump 65. A zone 
 its own shape, so its Bottom and Top show that span. Typing either end turns the zone into an outline with those heights. A new drawn
 zone starts with its bottom at its floor and its top one crouch jump up.
 
-# Analysis rules
+# Parameters
 
 The **Trade window (seconds)** is how long after a teammate's death a living teammate's kill of the killer still counts as a
 trade. The **Trade-opportunity distance (units)** is how close to the killer a living teammate of the victim had to be at the
@@ -940,7 +940,7 @@ numbers that depend on them.
 The buy thresholds **T Force**, **CT Force**, **T Full** and **CT Full** are the loadouts the Force and Full buy types are
 derived from. Each threshold card shows the gear it covers — the guns and armour first, then the kit, Zeus and grenades — and
 the cost of one player's kit and of five. **Edit** opens a loadout editor. **Accept** keeps your change as **unsaved**, and
-**Save rules** applies every change at once and recalculates the numbers that depend on them — when nothing actually
+**Save parameters** applies every change at once and recalculates the numbers that depend on them — when nothing actually
 changed, it says so and recalculates nothing. Equipment prices come from your
 CS2 data, so read it first if they are missing.`,
   },

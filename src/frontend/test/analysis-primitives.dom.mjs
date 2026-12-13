@@ -29,7 +29,7 @@ import { copyClosure } from './copy-closure.mjs';
 //      RecomputeAll in the background — exactly once, with NO
 //      confirmation dialog — and says so in the status slot.
 //   D. Save honesty on the no-bump path: the server judged the values
-//      identical → "No changes — the rules were already saved with
+//      identical → "No changes — the parameters were already saved with
 //      these values.", and NO recompute is kicked.
 //   F. The header `?` opens the guide at the zone-sets section
 //      (help-buttons): the container's one `?`, right of the .spacer —
@@ -414,14 +414,12 @@ const type = (el, value) => {
   el.value = value;
   el.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
 };
-const saveBtn = () => $('button').find((b) => b.textContent.includes('Save rules'));
+const saveBtn = () => $('button').find((b) => b.textContent.includes('Save parameters'));
 const tradeInput = () => document.getElementById('ap-trade');
 const rulesCard = () =>
   $('section.panel').find((s) => {
-// textContent collapses nothing — template line breaks survive as
-// whitespace runs, so match against a single-space-normalized copy.
-    const h = s.querySelector('h2');
-    return h && h.textContent.includes('Analysis rules');
+
+    return !!s.querySelector('#ap-trade');
   });
 
 console.log('A. pristine gating + card shape: Save disabled, "No changes", no version display');
@@ -431,7 +429,7 @@ console.log('A. pristine gating + card shape: Save disabled, "No changes", no ve
   check('Save disabled while pristine', save && save.disabled, String(save && save.disabled));
   check(
     'honest "No changes" copy shown',
-    body().includes('No changes — the rules above are already saved.'),
+    body().includes('No changes — the parameters above are already saved.'),
   );
   {
     // T1 layout pin: a direct panel child would stretch full width, so
@@ -501,9 +499,9 @@ console.log('A. pristine gating + card shape: Save disabled, "No changes", no ve
   {
     const card = rulesCard();
     const btns = card ? [...card.querySelectorAll('button')] : [];
-    const saves = btns.filter((b) => b.textContent.includes('Save rules'));
+    const saves = btns.filter((b) => b.textContent.includes('Save parameters'));
     check(
-      'Save rules is the card\'s only SAVE (the four Edits are card controls, no re-run controls)',
+      'Save parameters is the card\'s only SAVE (the four Edits are card controls, no re-run controls)',
       saves.length === 1 && btns.length === 5 &&
         !btns.some((b) => /Re-run|Re-running/.test(b.textContent)),
       btns.map((b) => b.textContent.trim()).join(' | '),
@@ -519,7 +517,7 @@ console.log('A. pristine gating + card shape: Save disabled, "No changes", no ve
   type(tradeInput(), '5'); // back to pristine
   await sleep(10);
   check('revert disarms Save again', saveBtn() && saveBtn().disabled);
-  check('"No changes" back after revert', body().includes('No changes — the rules above are already saved.'));
+  check('"No changes" back after revert', body().includes('No changes — the parameters above are already saved.'));
 }
 
 
@@ -572,11 +570,11 @@ console.log('C. save = recompute: a bumped rules save kicks RecomputeAll in the 
   );
   check(
     'confirmation says the matches are recomputing in the background',
-    body().includes('matches behind the new rules recompute in the background'),
+    body().includes('matches behind the new parameters recompute in the background'),
   );
   check(
     'never the no-changes claim after a bump',
-    !body().includes('No changes — the rules were already saved with these values.'),
+    !body().includes('No changes — the parameters were already saved with these values.'),
   );
   check('Save disarmed after save (pristine re-snapshotted)', saveBtn() && saveBtn().disabled);
   check(
@@ -598,7 +596,7 @@ console.log('D. save honesty: a no-bump save says "No changes" and kicks no reco
   await sleep(50);
   check(
     'no-bump save says "No changes", never the recompute note',
-    body().includes('No changes — the rules were already saved with these values.') &&
+    body().includes('No changes — the parameters were already saved with these values.') &&
       !body().includes('recompute in the background'),
   );
   check(
@@ -671,7 +669,7 @@ console.log('F. the header `?` opens the guide at the zone-sets section (help-bu
 console.log('N. loadout editor: categories, quantities, the order block both ways, accept staging, commit, cancel');
 {
   // Section D left the no-op script in place; this section needs a
-  // changing server again (Save rules commits the accepted definitions).
+  // changing server again (Save parameters commits the accepted definitions).
   setConfigImpl = (c) => ({ ...RULES, ...c, changed: true });
   const editBtn = (label) => {
     const card = rulesCard()?.querySelectorAll('.lo-card')[label];
@@ -886,7 +884,7 @@ console.log('N. loadout editor: categories, quantities, the order block both way
   );
 
   // ACCEPT stages: the definition lands on its card as Unsaved and
-  // NOTHING reaches the backend — Save rules is the one apply step
+  // NOTHING reaches the backend — Save parameters is the one apply step
   // (owner brief 2026-12-07).
   const recomputeBefore = callCount('RecomputeAll');
   const cardsOf = () => [...rulesCard().querySelectorAll('.lo-card')];
@@ -942,7 +940,7 @@ console.log('N. loadout editor: categories, quantities, the order block both way
       .join(''),
   );
 
-  // THE commit: Save rules applies BOTH staged definitions in ONE call
+  // THE commit: Save parameters applies BOTH staged definitions in ONE call
   // and kicks EXACTLY ONE recompute — the batch guard (a batch of N
   // accepts must never fire N refreshes).
   click(saveBtn());
@@ -1359,8 +1357,8 @@ console.log('T. the sub-tabs: ?tab= selects them, absent/unknown falls back to Z
     `zones=${paneOf(t, '.stub-zones')?.style.display} rules=${paneOf(t, 'section.panel')?.style.display}`,
   );
   check(
-    'the strip lists Zones and Analysis rules, Zones selected',
-    JSON.stringify(tabsOf(t)) === JSON.stringify(['Zones', 'Analysis rules']) && selectedOf(t) === 'Zones',
+    'the strip lists Zones and Parameters, Zones selected',
+    JSON.stringify(tabsOf(t)) === JSON.stringify(['Zones', 'Parameters']) && selectedOf(t) === 'Zones',
     `${JSON.stringify(tabsOf(t))} / ${selectedOf(t)}`,
   );
   // The STRIP ELEMENT (owner: the top-level tab must use the tab element):
@@ -1415,7 +1413,7 @@ console.log('T. the sub-tabs: ?tab= selects them, absent/unknown falls back to Z
   const rq = queryBox({ tab: 'rules', map: 'de_mirage', set: '7' });
   t = await mountWith(rq);
   check(
-    '?tab=rules shows the Analysis rules pane and hides the zones pane (the editor stays mounted)',
+    '?tab=rules shows the Parameters pane and hides the zones pane (the editor stays mounted)',
     isShown(paneOf(t, 'section.panel')) && isHidden(paneOf(t, '.stub-zones')) && !!t.querySelector('.stub-zones'),
     `rules=${paneOf(t, 'section.panel')?.style.display} zones=${paneOf(t, '.stub-zones')?.style.display}`,
   );
@@ -1453,13 +1451,13 @@ console.log('T. the sub-tabs: ?tab= selects them, absent/unknown falls back to Z
     editorInput() === instance && editorInput()?.value === 'Half-typed',
     `same=${editorInput() === instance} value=${editorInput()?.value}`,
   );
-  const rulesTab = [...t.querySelectorAll('[role="tab"]')].find((b) => b.textContent.trim() === 'Analysis rules');
+  const rulesTab = [...t.querySelectorAll('[role="tab"]')].find((b) => b.textContent.trim() === 'Parameters');
   click(rulesTab);
   await sleep(20);
   rq.tab = 'rules';
   await sleep(40);
   check(
-    'switching back to Analysis rules keeps the editor mounted, hidden and holding its text',
+    'switching back to Parameters keeps the editor mounted, hidden and holding its text',
     isHidden(paneOf(t, '.stub-zones')) &&
       isShown(paneOf(t, 'section.panel')) &&
       editorInput() === instance &&
