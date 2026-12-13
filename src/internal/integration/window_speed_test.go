@@ -29,8 +29,8 @@ func TestGoldenWindowSpeedMatchesPositionStream(t *testing.T) {
 	var frames []posFrame
 	sink := positionCollector{frames: &frames}
 
-	noGeometry := func(string, []encounter.DoorTrack) (encounter.Occluder, error) {
-		return func(tick int, a, b [3]float64) bool { return false }, nil
+	noGeometry := func(string, []encounter.DoorTrack) (encounter.Occluder, func(), error) {
+		return func(tick int, a, b [3]float64) bool { return false }, func() {}, nil
 	}
 	m, err := extract.Parse(context.Background(), openGoldenDemo(t), extract.ParseOptions{
 		UtilityPrices: models.UtilityPrices(seededPrices), Positions: sink,

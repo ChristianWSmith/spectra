@@ -279,7 +279,7 @@ type Options struct {
 	// the provider binds to the map's door geometry. Encounters are never
 	// derived from the sidecar. A per-map error skips the match's encounter
 	// windows and adds a warning; it never fails the import.
-	WindowOccluder func(mapName string, doors []encounter.DoorTrack) (encounter.Occluder, error)
+	WindowOccluder func(mapName string, doors []encounter.DoorTrack) (encounter.Occluder, func(), error)
 	// AfterImport, when set, is called with the match id after the job's
 	// analyze pass and the ready status, before the job is marked done. It
 	// must not block: the profile-picture fetch (internal/avatars) only
@@ -329,12 +329,12 @@ type Importer struct {
 	parserVersion  string
 	sidecarDir     string
 	copyDir        string
-	copyEnabled    func() bool                                                                   // nil ⇒ copy (the default)
-	concurrency    func() int                                                                    // nil ⇒ 1 (sequential; see Options.Concurrency)
-	computeLock    *sync.Mutex                                                                   // nil ⇒ a private lock (see im.analyze)
-	budget         *budget.Budget                                                                // nil ⇒ unbudgeted (see Options.Budget)
-	afterImport    func(matchID int64)                                                           // nil ⇒ no background step (see Options.AfterImport)
-	windowOccluder func(mapName string, doors []encounter.DoorTrack) (encounter.Occluder, error) // nil ⇒ no encounter windows
+	copyEnabled    func() bool                                                                           // nil ⇒ copy (the default)
+	concurrency    func() int                                                                            // nil ⇒ 1 (sequential; see Options.Concurrency)
+	computeLock    *sync.Mutex                                                                           // nil ⇒ a private lock (see im.analyze)
+	budget         *budget.Budget                                                                        // nil ⇒ unbudgeted (see Options.Budget)
+	afterImport    func(matchID int64)                                                                   // nil ⇒ no background step (see Options.AfterImport)
+	windowOccluder func(mapName string, doors []encounter.DoorTrack) (encounter.Occluder, func(), error) // nil ⇒ no encounter windows
 
 	mu        sync.Mutex
 	cond      *sync.Cond // workers wait for work AND a free slot

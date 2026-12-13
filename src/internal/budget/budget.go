@@ -219,6 +219,8 @@ func New(n int) *Budget {
 // (held jobs start without waiting for the timer); a RAISING never
 // revokes a token a holder already has — it applies to the next grant.
 // No-op on a nil Budget (unbudgeted — see the type doc).
+// Render geometry is shared per map (encounter.GeometryCache), so the memory
+// this gate protects peaks at the sum over distinct in-flight maps, not per import.
 func (b *Budget) SetHeadroom(v int64) {
 	if b == nil {
 		return
