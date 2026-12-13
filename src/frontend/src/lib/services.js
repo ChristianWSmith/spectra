@@ -1000,12 +1000,6 @@ export function getMapZoneValues(mapName, kind, filter) {
     MapService.GetMapZoneValues(mapName, kind, filter || {}),
   );
 }
-export function listSavedFilters() {
-  return metricValues.readRecordIn('library', 'ListSavedFilters', {}, () => AnalyticsService.ListSavedFilters());
-}
-export function saveFilter(name, scope, filterJson) { return AnalyticsService.SaveFilter(name, scope, filterJson); }
-export function deleteSavedFilter(id) { return AnalyticsService.DeleteSavedFilter(id); }
-
 // --- VoiceService (M4) -------------------------------------------------------
 // Bulk PCM/WAV audio does NOT ride the bindings — it is fetched from the
 // HTTP routes /api/sidecar/<id>/voice/pcm|wav (see replay/audio.js).
@@ -1074,30 +1068,6 @@ export function getProfileClutches(steamId) {
   return recordIn(`player:${steamId}`, 'GetProfileClutches', [steamId], {}, () =>
     ProfileService.GetProfileClutches(steamId),
   );
-}
-
-// warmProfile — ProfileLink's HOVER prefetch: fire-and-forget getProfile
-// so the click finds the entry warm (tier 1 of the loading ladder). The
-// warm itself is THROTTLED per steamId — a re-hover inside the window is
-// a no-op, so pointer jitter / enter-leave cycling never refires it;
-// past the window it warms again, which is exactly when a spectra:*
-// flush may have dropped the entry. Warming is KBs and auto-flushes, so
-// a wasted warm is cheap — deliberately NO job bail-out here (unlike
-// Match's analytics warm). Failures are swallowed: the click path reads
-// through getProfile and reports its own error. nowMs is injectable for
-// the test.
-const WARM_PROFILE_TTL_MS = 30_000;
-const WARM_PROFILE_MAX = 256; // bounded FIFO like readCache (hovered ids)
-const profileWarmedAt = new Map(); // steamId -> last warm (ms)
-export function warmProfile(steamId, nowMs) {
-  if (!steamId) return;
-  const now = nowMs == null ? Date.now() : nowMs;
-  const last = profileWarmedAt.get(steamId);
-  if (last != null && now - last < WARM_PROFILE_TTL_MS) return;
-  profileWarmedAt.set(steamId, now);
-  if (profileWarmedAt.size > WARM_PROFILE_MAX)
-    profileWarmedAt.delete(profileWarmedAt.keys().next().value);
-  getProfile(steamId).catch(() => {});
 }
 
 // The landmark feed's filter state lives in the route query
@@ -1955,6 +1925,9 @@ export function saveExport(urlPath, defaultName, extensions) {
 export function getPref(key) {
   return metricValues.readRecordIn('library', 'GetPref', { key }, () => KVStoreService.Get(key));
 }
+// getPrefFresh reads a pref straight from the kvstore, bypassing the read cache: for a
+// value the caller writes itself and re-reads at once (Replay's saved filter list).
+export function getPrefFresh(key) { return KVStoreService.Get(key); }
 export function setPref(key, value) { return KVStoreService.Set(key, value); }
 // deletePref removes a pref so every read falls back to the default — a
 // default choice is stored as its ABSENCE (UI scale medium, e.g.).

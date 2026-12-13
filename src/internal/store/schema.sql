@@ -1265,15 +1265,6 @@ CREATE TABLE IF NOT EXISTS player_career (
 	updated_at DATETIME NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS saved_filters (
-	id INTEGER PRIMARY KEY AUTOINCREMENT,
-	name TEXT NOT NULL,
-	scope TEXT NOT NULL DEFAULT '',
-	filter_json TEXT NOT NULL DEFAULT '',
-	created_at DATETIME NOT NULL,
-	UNIQUE (name, scope)
-);
-
 -- Single-row rules config (plan M3 §3): id is pinned to 1 by CHECK; the
 -- Go GetConfig seeds DefaultConfig on first use (trade 5s / trade-opp
 -- 1000u).

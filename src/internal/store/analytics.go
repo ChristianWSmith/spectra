@@ -157,8 +157,6 @@ func (s *Store) readSettings() (map[string]float64, error) {
 // Per-table column lists (G1): each const is the row WITHOUT the
 // match_id key column — the Replace* INSERT prefixes `match_id, `, the
 // getter selects the list verbatim. Order is the scan/insert order.
-// savedFilterCols has no match_id (saved_filters is library-scoped): the
-// INSERT names it verbatim, the getters prefix `id, `.
 const (
 	analysisConfigCols = `trade_window_s, trade_opp_distance`
 
@@ -204,8 +202,6 @@ const (
 	// (the forced subset of match_trade_opps.opps — schema.sql's
 	// match_trade_forced_opps).
 	matchTradeForcedOppsCols = `steam_id, forced_opps`
-
-	savedFilterCols = `name, scope, filter_json, created_at`
 )
 
 // GetConfig returns the analysis_config row, seeding the defaults on first
@@ -1212,69 +1208,6 @@ func (s *Store) GetRoundPlayerMoney(matchID int64) (map[int]map[string]models.Ro
 		return nil, fmt.Errorf("couldn't load the round money: %w", err)
 	}
 	return out, nil
-}
-
-// ---- saved filters ----
-
-// ListSavedFilters returns all saved filter presets, newest first.
-func (s *Store) ListSavedFilters() ([]models.SavedFilterRow, error) {
-	rows, err := s.db.Query(
-		`SELECT id, ` + savedFilterCols + ` FROM saved_filters ORDER BY created_at DESC, id DESC`,
-	)
-	if err != nil {
-		return nil, fmt.Errorf("couldn't load the saved filters: %w", err)
-	}
-	defer rows.Close()
-	var out []models.SavedFilterRow
-	for rows.Next() {
-		var r models.SavedFilterRow
-		if err := rows.Scan(&r.ID, &r.Name, &r.Scope, &r.FilterJSON, &r.CreatedAt); err != nil {
-			return nil, fmt.Errorf("couldn't load the saved filters: %w", err)
-		}
-		out = append(out, r)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("couldn't load the saved filters: %w", err)
-	}
-	return out, nil
-}
-
-// CreateSavedFilter inserts a preset and returns the stored row. A name
-// already used within the same scope yields a user-facing error.
-func (s *Store) CreateSavedFilter(name, scope, filterJSON string) (models.SavedFilterRow, error) {
-	res, err := s.db.Exec(
-		`INSERT INTO saved_filters (`+savedFilterCols+`) VALUES (?, ?, ?, ?)`,
-		scrub(name), scrub(scope), scrub(filterJSON), time.Now(),
-	)
-	if err != nil {
-		if isUniqueErr(err) {
-			return models.SavedFilterRow{}, fmt.Errorf("a filter named %q already exists in this scope", scrub(name))
-		}
-		return models.SavedFilterRow{}, fmt.Errorf("couldn't save the filter: %w", err)
-	}
-	id, err := res.LastInsertId()
-	if err != nil {
-		return models.SavedFilterRow{}, fmt.Errorf("couldn't save the filter: %w", err)
-	}
-	rows, err := s.ListSavedFilters()
-	if err != nil {
-		return models.SavedFilterRow{}, err
-	}
-	for _, r := range rows {
-		if r.ID == id {
-			return r, nil
-		}
-	}
-	return models.SavedFilterRow{}, ErrNotFound
-}
-
-// DeleteSavedFilter removes one preset; unknown ids yield ErrNotFound.
-func (s *Store) DeleteSavedFilter(id int64) error {
-	res, err := s.db.Exec(`DELETE FROM saved_filters WHERE id = ?`, id)
-	if err != nil {
-		return fmt.Errorf("couldn't delete the saved filter: %w", err)
-	}
-	return affectedOrNotFound(res, "deleting the saved filter")
 }
 
 // ---- career rollup ----

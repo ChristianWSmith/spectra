@@ -62,7 +62,6 @@ var tableNotes = map[string]string{
 	"match_trade_opps":      "per-match stored trade counts per player (opps = trade opportunities, attempts, traded = own deaths avenged, mate_deaths = own deaths with a teammate alive) — written by analytics.Compute under the match's rule version",
 	"death_positions":       "the death-tick positions: the victim (alive 0) at each death and every living participant at that tick (x, y, z NULL when unknown) — the trade-opportunity input",
 	"player_career":         "cross-match career rollup per SteamID64 (rebuilt after imports)",
-	"saved_filters":         "saved analytics filter presets",
 	"analysis_config":       "single-row analysis rule thresholds (trade window, trade-opp radius, rule version; buy thresholds are derived, see buy_loadouts)",
 	"analysis_settings":     "user-settable analysis values keyed by name (blind_floor_ms: the flash blind floor), the rule values the derivation Inputs read; defaults from the thresholds registry",
 	"buy_loadouts":          "the four buy loadout definitions (force/full × T/CT item lists) the side-specific thresholds derive from",

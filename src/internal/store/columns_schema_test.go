@@ -43,7 +43,6 @@ func TestColumnListConstsMatchSchema(t *testing.T) {
 		{"queryHistoryCols", "query_history", queryHistoryCols},
 		{"savedQueryCols", "saved_queries", savedQueryCols},
 		{"reportTemplateCols", "report_templates", reportTemplateCols},
-		{"savedFilterCols", "saved_filters", savedFilterCols},
 		{"chatCols", "chat", chatCols},
 		{"soundEventsCols", "sound_events", soundEventsCols},
 		{"jobsCols", "jobs", jobsCols},
