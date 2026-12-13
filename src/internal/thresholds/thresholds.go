@@ -265,4 +265,31 @@ var All = []Entry{
 		Consumers: Consumers{Go: true}, Axis: AxisCodeConst,
 		Doc: "the loss count both teams start each half at (mp_starting_losses)",
 	},
+	{
+		Name: "THROW_STRENGTH_LEFT", Value: ThrowStrengthLeft, Unit: "m_flThrowStrength",
+		Source:    Source{Kind: KindTuning, Ref: "throw strength buckets (analytics ThrowFacts): a left click reads 1"},
+		Consumers: Consumers{Go: true}, Axis: AxisCodeAnalysis,
+		Doc: "a grenade's m_flThrowStrength at or above this is a full (left-click) throw",
+	},
+	{
+		Name: "THROW_STRENGTH_RIGHT", Value: ThrowStrengthRight, Unit: "m_flThrowStrength",
+		Source:    Source{Kind: KindTuning, Ref: "throw strength buckets (analytics ThrowFacts): a right click reads 0"},
+		Consumers: Consumers{Go: true}, Axis: AxisCodeAnalysis,
+		Doc: "a grenade's m_flThrowStrength at or below this is a lob (right-click) throw; strictly between the two is a middle throw",
+	},
+	{
+		Name: "THROW_VEL_MAX_GAP_TICKS", Value: ThrowVelMaxGapTicks, Unit: "ticks",
+		Source:    Source{Kind: KindTuning, Ref: "throw velocity differencing (analytics ThrowFacts)"},
+		Consumers: Consumers{Go: true}, Axis: AxisCodeAnalysis,
+		Doc: "the widest tick gap between two of a thrower's sampled origins that is differenced into a velocity; wider spans may cross a pause in holding or a teleport",
+	},
 }
+
+// Throw facts (analytics ThrowFacts derives the strength bucket, the direction sector and the
+// speed from the raw sampled values extract stores). The strength edges are the m_flThrowStrength
+// values of a left and a right click.
+const (
+	ThrowStrengthLeft   = 1.0
+	ThrowStrengthRight  = 0.0
+	ThrowVelMaxGapTicks = 4
+)

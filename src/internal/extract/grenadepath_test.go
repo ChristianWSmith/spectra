@@ -80,8 +80,8 @@ func grenadeRowDigest(m *models.ExtractedMatch) (string, map[string]int) {
 	return hex.EncodeToString(sum[:]), counts
 }
 
-// throwFactKeys are the grenade_throw detail keys throwFacts may add.
-var throwFactKeys = []string{"strength", "crouch", "jump", "speed", "dir", "pos", "ang"}
+// throwFactKeys are the grenade_throw detail keys throwFacts may add (the raw import facts).
+var throwFactKeys = []string{"throwStrengthRaw", "crouch", "jump", "pos", "ang", "snapTick", "prevTick", "prevPos"}
 
 // openGoldenDemo opens the repo-root golden demo, sniffing the zstd frame
 // magic and decompressing when present (same rule as the integration

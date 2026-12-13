@@ -959,6 +959,19 @@ CREATE TABLE IF NOT EXISTS grenade_links (
 );
 CREATE INDEX IF NOT EXISTS idx_grenade_links_throw ON grenade_links(match_id, throw_seq);
 
+-- The interpreted facts of one grenade_throw event (analytics.ThrowFacts, written by analyze
+-- beside grenade_links): the strength bucket, the 8-sector direction and the horizontal speed,
+-- each derived from the raw values extract stores in the event's detail_json. NULL = the demo
+-- could not say (no strength, or no velocity sample); a still throw has speed 0 and no dir.
+CREATE TABLE IF NOT EXISTS throw_facts (
+	match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+	seq INTEGER NOT NULL,
+	strength TEXT,
+	dir TEXT,
+	speed REAL,
+	PRIMARY KEY (match_id, seq)
+);
+
 -- Flash → blind pairs (analytics.FlashPairs, written by analyze beside utility_events):
 -- one row per (flash detonation, blind) with the blind inside the detonation's 5 s
 -- window (the window is a code constant, so this table is not rule-versioned). A blind

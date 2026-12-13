@@ -19,7 +19,7 @@
   // The throw contract: one grenade_throw row per throw (throwfacts.js). Joined onto the log rows by
   // the throw tick, the thrower and the kind. A failed read leaves every chip and position off.
   const SQL_THROWS =
-    "SELECT tick, attacker, weapon, detail_json FROM events WHERE match_id = :match_id AND kind = 'grenade_throw'";
+    "SELECT e.tick, e.attacker, e.weapon, CASE WHEN f.seq IS NULL OR NOT json_valid(e.detail_json) THEN e.detail_json ELSE json_patch(e.detail_json, json_object('strength', f.strength, 'dir', f.dir, 'speed', f.speed)) END FROM events e LEFT JOIN throw_facts f ON f.match_id = e.match_id AND f.seq = e.seq WHERE e.match_id = :match_id AND e.kind = 'grenade_throw'";
 
   // Utility view: the grenades, rounds, roster and match facts, loaded once. The
   // log mounts with this frame's context and the same data; the three bar charts read their stored

@@ -74,7 +74,7 @@ func (s *Store) MatchesInListOrder(matchIDs []int64) ([]MatchListOrder, error) {
 // keeps, so the payload is read per returned row, never per scanned row.
 func (s *Store) EventDetailJSON(eventID int64) (string, error) {
 	var d sql.NullString
-	err := s.db.QueryRow(`SELECT detail_json FROM events WHERE id = ?`, eventID).Scan(&d)
+	err := s.db.QueryRow(`SELECT `+throwDetailMerged+` FROM events e`+throwFactsJoin+` WHERE e.id = ?`, eventID).Scan(&d)
 	if err == sql.ErrNoRows {
 		return "", nil
 	}

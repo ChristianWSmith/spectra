@@ -1438,7 +1438,7 @@ func (s *Store) GetEventKeys(f models.EventFilter) ([]models.EventKey, error) {
 // absent).
 func (s *Store) GetEvent(id int64) (*models.EventDetail, error) {
 	det, err := scanEventDetail(s.db.QueryRow(
-		`SELECT `+eventRowCols+`, e.detail_json, e.raw_json`+eventRowFrom+` WHERE e.id = ?`, id,
+		`SELECT `+eventRowCols+`, `+throwDetailMerged+`, e.raw_json`+eventRowFrom+throwFactsJoin+` WHERE e.id = ?`, id,
 	))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
@@ -1496,7 +1496,7 @@ func (s *Store) GetEventDetails(ids []int64) ([]models.EventDetail, error) {
 		part := ids[start:min(start+inListChunk, len(ids))]
 		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(part)), ",")
 		rows, err := s.db.Query(
-			`SELECT `+eventRowCols+`, e.detail_json, e.raw_json`+eventRowFrom+
+			`SELECT `+eventRowCols+`, `+throwDetailMerged+`, e.raw_json`+eventRowFrom+throwFactsJoin+
 				` WHERE e.id IN (`+placeholders+`)`, args64(part)...)
 		if err != nil {
 			return nil, fmt.Errorf("couldn't load the event details: %w", err)

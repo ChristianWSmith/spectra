@@ -1,5 +1,6 @@
-// throwfacts.js — pure reads of a grenade_throw row's throw contract (extract writes
-// it into events.detail_json; every key is absent when the demo cannot say). Also the
+// throwfacts.js — pure reads of a grenade_throw row's throw contract (the interpreted keys
+// come from the throw_facts analysis table, merged into the row's detail_json by the store;
+// every key is absent when the demo cannot say). Also the
 // command that reproduces a throw. No DOM, so node --test imports it raw.
 
 // The utility kind a grenade weapon name pairs as (mirrors models.utilityWeaponKinds).
