@@ -24,13 +24,14 @@
     getPref,
     setPref,
     errText,
+    onLibraryChanged,
   } from '../services.js';
   import { createEngine, SPEEDS } from '../replay/engine.js';
   import { REPLAY_PREF, replaySavedFilters } from '../replay/prefs.js';
   import { startProbeReport } from '../replay/probereport.js';
   import { soundBank } from '../replay/soundbank.js';
   import { rangesForPlayer } from '../replay/encounterwindows.js';
-  import { loadAnalysisStream, windowRows, forgetAnalysisStream, CURRENT } from '../replay/analysisstream.js';
+  import { loadAnalysisStream, refreshAnalysisStream, windowRows, forgetAnalysisStream, CURRENT } from '../replay/analysisstream.js';
   import { loadSoundStream, soundPresenceOf, forgetEventStreams, missingEventStreams } from '../replay/eventstream.js';
   import { radarShowsSlot } from '../replay/teamhide.js';
   import { contentNoticeText } from '../content.js';
@@ -81,12 +82,12 @@
   // THE world dataset (lib/replay/world.js): this view only wires the
   // pushes — loadWorld itself runs in replay/preload.js (the bundle),
   // once the state stream and data.ticks exist.
-  import { pushWorldToRenderer, pushWorldToSfx } from '../replay/world.js';
+  import { loadWorld, pushWorldToRenderer, pushWorldToSfx } from '../replay/world.js';
   // The pre-emptive bundle (the loading ladder — PRODUCT.md "###
   // Defaults"): load() starts the SAME memo Match's tier-1 effect warms
   // and awaits it (start-if-missing — a deep link to #/replay/:id
   // works), and the stage ledger below drives the tier-2 progress chip.
-  import { replayStages, onReplayPreloadProgress, dropRejectedReplayPreload } from '../replay/preload.js';
+  import { replayStages, replayElevation, onReplayPreloadProgress, dropRejectedReplayPreload } from '../replay/preload.js';
   import { progressive } from '../progressive.js';
   import { loadIconManifest, preloadIcons } from '../replay/icons.js';
   import { frameProbe, probeTimed } from '../replay/frameprobe.js';
@@ -2049,7 +2050,11 @@ import { copyText as copyClipboard } from '../clipboard.js';
 
   onMount(() => {
     load();
-    return cleanup;
+    const offLibrary = onLibraryChanged(refreshAnalysis);
+    return () => {
+      offLibrary?.();
+      cleanup();
+    };
   });
 
   // --- Keep-alive activation (App's `active` prop) --------------------------
@@ -2352,6 +2357,37 @@ import { copyText as copyClipboard } from '../clipboard.js';
       soundsPending = false;
       frameProbe.mark('sfx.gate', performance.now() - t0);
     }
+  }
+
+  // Live analysis refresh (SIDECAR-PLAN S5): a library change while this replay
+  // is open re-reads meta.json. Only when the analysis stream's state or
+  // fingerprint moved does it re-read analysis.json and re-apply what the stream
+  // feeds: the enemy-visibility windows (the radar gate), the world (kill credit
+  // and death drops, via loadWorld's overlay merge) and the floors. Refreshes
+  // chain, so overlapping events run one after another.
+  let analysisChain = Promise.resolve();
+  function refreshAnalysis() {
+    analysisChain = analysisChain.then(applyAnalysisRefresh, applyAnalysisRefresh);
+  }
+  async function applyAnalysisRefresh() {
+    if (!live || loading || noSidecar || !data || !meta) return;
+    const r = await refreshAnalysisStream(id).catch(() => null);
+    if (!live || !r || !r.changed) return;
+    enemyVis = windowRows(r.stream);
+    analysisPending = r.stream.state !== CURRENT;
+    pushRadarPresence();
+    const [w, ix] = await Promise.all([
+      loadWorld({ matchId: id, players: meta.players || [], stateIndex, ticks: data.ticks, tickRate: meta.tickRate ?? 0 }).catch(() => null),
+      replayElevation(id).catch(() => null),
+    ]);
+    if (!live) return;
+    if (w) {
+      world = w;
+      if (renderer) pushWorldToRenderer(renderer, world, decoyPlanFor());
+      if (sfx) pushWorldToSfx(sfx, world, decoyPlanFor());
+    }
+    elevation = ix;
+    if (renderer) renderer.setElevation(elevation);
   }
 
   async function load() {

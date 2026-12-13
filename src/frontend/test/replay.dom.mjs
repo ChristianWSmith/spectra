@@ -115,8 +115,12 @@ globalThis.fetch = async (url) => {
   // The analysis stream (analysisstream.js): meta says current, and the
   // analysis document carries the kill-credit fixture (KILL_ROWS) and the
   // enemy-visibility windows section W sets (__enemyVis).
-  if (String(url).endsWith('/meta')) return { ok: true, json: async () => ({ analysis: { state: 'current', fingerprint: 'dom' } }) };
-  if (String(url).endsWith('/analysis')) return { ok: true, json: async () => globalThis.__analysisDoc() };
+  // The meta's analysis block is scripted (section X flips it while a replay is open).
+  if (String(url).endsWith('/meta')) return { ok: true, json: async () => ({ analysis: globalThis.__analysisMeta || { state: 'current', fingerprint: 'dom' } }) };
+  if (String(url).endsWith('/analysis')) {
+    globalThis.__analysisFetches = (globalThis.__analysisFetches || 0) + 1;
+    return { ok: true, json: async () => globalThis.__analysisDoc() };
+  }
   return { ok: true, arrayBuffer: async () => new ArrayBuffer(8) };
 };
 
@@ -650,6 +654,15 @@ export const errText = (e) => (e == null ? 'unknown error' : String((e && e.mess
 // job snapshot to cb synchronously (empty → the library-job bail-out
 // never trips) and returns the unsubscribe.
 export const onEvent = () => () => {};
+// The library-changed subscription records its callbacks, so section X can fire
+// the event by hand (the harness has no Wails event loop).
+globalThis.__libraryListeners = [];
+export const onLibraryChanged = (cb) => {
+  globalThis.__libraryListeners.push(cb);
+  return () => {
+    globalThis.__libraryListeners = globalThis.__libraryListeners.filter((f) => f !== cb);
+  };
+};
 export const subscribeJobProgress = (cb) => {
   cb(new Map());
   return () => {};
@@ -6204,6 +6217,55 @@ check(
   coveredViewRule != null && /display:\s*none/.test(coveredViewRule),
   coveredViewRule ?? 'missing .app-views[inert] rule',
 );
+
+// --- X. live analysis refresh: pending → current while the replay is open ----
+// The analysis stream is pending when the replay opens. A library change while
+// it is open re-reads meta.json: the stream turned current (a new fingerprint),
+// so the note goes, the windows land and analysis.json is fetched ONCE. A second
+// library change with the same fingerprint fetches nothing (the cheap path).
+console.log('X. live refresh: a pending analysis turns current on library-changed, without reopening');
+{
+  globalThis.__analysisMeta = { state: 'pending', fingerprint: 'old' };
+  globalThis.__enemyVis = [];
+  const targetX = document.createElement('div');
+  document.body.appendChild(targetX);
+  const harnessXSrc = `<script>
+    import Replay from './views/Replay.js';
+    let query = $state({});
+  </script>
+  <Replay id={1} {query} nav={() => {}} />`;
+  const harnessXOut = join(dir, 'harnessX.js');
+  svelteCompile(harnessXSrc, 'harnessX.svelte', harnessXOut);
+  const modX = await import(pathToFileURL(harnessXOut).href);
+  resetReplayPreload();
+  // Earlier sections' replays stay mounted (their listeners would consume the
+  // change through the shared stream memo first): only this view is subscribed.
+  globalThis.__libraryListeners = [];
+  const fetchesBefore = globalThis.__analysisFetches || 0;
+  mount(modX.default, { target: targetX });
+  for (let i = 0; i < 6; i++) await sleep();
+  const pendingNote = () => [...targetX.querySelectorAll('[role="status"]')].some((n) => n.textContent.includes('Analysis pending'));
+  check('X: a pending stream shows the analysis-pending note on open', pendingNote());
+  check('X: a pending stream fetches no analysis.json on open', (globalThis.__analysisFetches || 0) === fetchesBefore);
+
+  globalThis.__analysisMeta = { state: 'current', fingerprint: 'new' };
+  globalThis.__enemyVis = [{ steam_id: '76561198000000001', round: 1, start_tick: 100, end_tick: 150 }];
+  const fire = () => globalThis.__libraryListeners.forEach((cb) => cb({}));
+  const fetchesAtFlip = globalThis.__analysisFetches || 0;
+  fire();
+  for (let i = 0; i < 8; i++) await sleep();
+  check('X: the library change makes the stream current: the note goes', !pendingNote());
+  check('X: the flip fetches analysis.json exactly once', (globalThis.__analysisFetches || 0) === fetchesAtFlip + 1);
+
+  const fetchesSteady = globalThis.__analysisFetches || 0;
+  fire();
+  for (let i = 0; i < 8; i++) await sleep();
+  check('X: an unchanged fingerprint re-reads meta only (no analysis.json fetch)', (globalThis.__analysisFetches || 0) === fetchesSteady);
+  check('X: the note stays gone', !pendingNote());
+  globalThis.__analysisMeta = null;
+  delete globalThis.__enemyVis;
+  targetX.remove();
+}
 
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
 console.log(failures ?`\n${failures} FAILURE(S)` : '\nALL PASS');
