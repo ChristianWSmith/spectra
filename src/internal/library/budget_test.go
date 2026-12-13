@@ -165,3 +165,33 @@ func TestShutdownUnblocksTokenWaiter(t *testing.T) {
 		t.Errorf("token-waiting job after Shutdown = %q, want cancelled (the four-outcome table's running row)", j.Status)
 	}
 }
+
+// TestImportWithBudgetOneCompletesEncounterBuild is the self-deadlock check
+// for the import's analyze stage: the import already holds the pool's only
+// token, and its stale EncounterBuild must build under that token, not take a
+// second one (a second acquire on a budget of one parks forever). The job must
+// finish with the encounter stamp current and the token returned to the pool.
+func TestImportWithBudgetOneCompletesEncounterBuild(t *testing.T) {
+	b := budget.New(1)
+	im, st := newTestImporterWith(t, Options{
+		Parse:       fakeParse,
+		Concurrency: func() int { return 1 },
+		Budget:      b,
+	})
+	id := im.Enqueue([]string{writeDemo(t, "enc-budget.dem", "x")})[0]
+	job := waitStatus(t, st, id, models.JobDone)
+	if stale, err := st.EncounterBuildStale(job.MatchID); err != nil || stale {
+		t.Fatalf("EncounterBuildStale after import = %v, %v; want the build to have stamped the match", stale, err)
+	}
+	acquired := make(chan struct{})
+	go func() {
+		b.Acquire()
+		b.Release()
+		close(acquired)
+	}()
+	select {
+	case <-acquired:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the import did not return its work token to the pool")
+	}
+}

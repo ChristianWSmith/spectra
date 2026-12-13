@@ -23,12 +23,13 @@ func TestNoSweepOnImport(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	im := New(Options{
-		Store:         st,
-		Parse:         fakeParse,
-		ParserVersion: "test",
-		SidecarDir:    t.TempDir(),
-		CopyDir:       t.TempDir(),
-		Budget:        budget.New(1),
+		Store:             st,
+		Parse:             fakeParse,
+		ParserVersion:     "test",
+		SidecarDir:        t.TempDir(),
+		CopyDir:           t.TempDir(),
+		Budget:            budget.New(1),
+		EncounterGeometry: noWallsGeometry,
 	})
 	t.Cleanup(im.Shutdown)
 	m, err := createCountMetric(st)

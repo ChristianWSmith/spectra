@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ChristianWSmith/spectra/internal/encounter"
 	"github.com/ChristianWSmith/spectra/internal/extract"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/sidecar"
@@ -57,9 +58,21 @@ func newTestImporterWith(t *testing.T, o Options) (*Importer, *store.Store) {
 	// land in the test's own temp dir.
 	o.SidecarDir = t.TempDir()
 	o.CopyDir = t.TempDir()
+	// The encounter build is an analysis FAILURE without render geometry
+	// (production wires the window-occluder cache). Tests that do not
+	// exercise sight lines get an occluder that blocks nothing.
+	if o.EncounterGeometry == nil {
+		o.EncounterGeometry = noWallsGeometry
+	}
 	im := New(o)
 	t.Cleanup(im.Shutdown) // registered after st.Close → runs first (LIFO)
 	return im, st
+}
+
+// noWallsGeometry is the test render geometry: a map with no occluding
+// surface, so every sight line is clear and the lease has nothing to release.
+func noWallsGeometry(string, []encounter.DoorTrack) (encounter.Occluder, func(), error) {
+	return func(int, [3]float64, [3]float64) bool { return false }, func() {}, nil
 }
 
 // fakeParse reads the stream (proving it is a valid reader), feeds the
