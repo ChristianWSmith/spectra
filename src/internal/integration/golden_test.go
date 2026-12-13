@@ -562,7 +562,7 @@ func runGoldenAnalytics(t *testing.T, m *models.ExtractedMatch, st *store.Store,
 		t.Errorf("round 1 total spent = %d, want > 0 (pistol buys are recorded)", round1Spent)
 	}
 
-	classes, err := st.GetRoundClasses(id)
+	classes, _, err := st.GetRoundClasses(id)
 	if err != nil {
 		t.Fatalf("GetRoundClasses: %v", err)
 	}
@@ -673,7 +673,7 @@ func runGoldenAnalytics(t *testing.T, m *models.ExtractedMatch, st *store.Store,
 		t.Logf("freeze-end loadouts: %d rows over %d distinct items", len(m.RoundFreezeGear), len(items))
 	}
 
-	engs, err := st.GetKillTags(id, "")
+	engs, _, err := st.GetKillTags(id, "")
 	if err != nil {
 		t.Fatalf("GetKillTags: %v", err)
 	}
@@ -686,7 +686,7 @@ func runGoldenAnalytics(t *testing.T, m *models.ExtractedMatch, st *store.Store,
 		killTagsByKind[e.Kind]++
 	}
 
-	utils, err := st.GetUtility(id)
+	utils, _, err := st.GetUtility(id)
 	if err != nil {
 		t.Fatalf("GetUtility: %v", err)
 	}
@@ -711,7 +711,7 @@ func runGoldenAnalytics(t *testing.T, m *models.ExtractedMatch, st *store.Store,
 				u.Round, u.Tick, u.Thrower, u.Kind)
 		}
 	}
-	economy, err := st.GetEconomy(id)
+	economy, _, err := st.GetEconomy(id)
 	if err != nil {
 		t.Fatalf("GetEconomy: %v", err)
 	}

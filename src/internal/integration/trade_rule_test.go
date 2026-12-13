@@ -123,7 +123,7 @@ func TestTradeKillsOpportunityRuleOnDemo(t *testing.T) {
 
 	// The per-kill chips come from the same pass: the stored trade kill tag
 	// rows sum to the per-player trade_kills for every player.
-	chips, err := st.GetKillTags(id, analytics.KindTrade)
+	chips, _, err := st.GetKillTags(id, analytics.KindTrade)
 	if err != nil {
 		t.Fatalf("GetKillTags(trade): %v", err)
 	}

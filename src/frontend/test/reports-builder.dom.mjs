@@ -725,7 +725,7 @@ console.log('H. preview gating — never a fabricated target, the DRAFT body ren
   // Go side's entry check) with ONE plain-domain copy; the preview shows it
   // in its error slot — the same copy the stored render refuses with.
   {
-    const refusal = "This report's data is out of date — the analysis for it is still updating. Try again once it's ready.";
+    const refusal = "this report's data is out of date — the analysis for it is still updating. Try again once it's ready";
     const realDraft = bindings.handlers.RenderReportDraft;
     bindings.handlers.RenderReportDraft = () => Promise.reject(new Error(refusal));
     try {

@@ -618,7 +618,7 @@ func reportTemplatesFor(st *store.Store) ([]report.Template, error) {
 // staleness (renderTemplateDoc's own invariant). Plain user copy — it reaches
 // errText verbatim into the Reports view's error banner and the Builder's
 // draft-preview error slot (no implementation nouns, tier-2 length).
-var errReportOutOfDate = errors.New("This report's data is out of date — the analysis for it is still updating. Try again once it's ready.")
+var errReportOutOfDate = errors.New("this report's data is out of date — the analysis for it is still updating. Try again once it's ready")
 
 // reportScopeBehind resolves a template's scope to the target the behind-set
 // is probed with (store.ScopeBehind): the match scope is that one match, the

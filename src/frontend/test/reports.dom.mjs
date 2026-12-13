@@ -346,7 +346,7 @@ console.log('K. a refused render shows its copy in the error banner and saves no
 {
   viewstate.resetViewState();
   const k = await mountReports();
-  const refusal = "This report's data is out of date — the analysis for it is still updating. Try again once it's ready.";
+  const refusal = "this report's data is out of date — the analysis for it is still updating. Try again once it's ready";
   const before = (globalThis.__downloads || []).length;
   bindings.handlers.RenderReport = () => Promise.reject(new Error(refusal));
   try {
