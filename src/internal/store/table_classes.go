@@ -16,9 +16,6 @@ import "slices"
 var tableClasses = map[string]tableClass{
 	// Source facts (extract writes these; Kind is informational).
 	"events":                    {Kind: kindFact, Readable: true},
-	"encounters":                {Kind: kindFact, Readable: true},
-	"encounter_windows":         {Kind: kindFact, Readable: true},
-	"encounter_window_samples":  {Kind: kindFact, Readable: true},
 	"rounds":                    {Kind: kindFact, Readable: true},
 	"round_economy":             {Kind: kindFact, Readable: true},
 	"chat":                      {Kind: kindFact, Readable: true},
@@ -72,6 +69,16 @@ var tableClasses = map[string]tableClass{
 	"utility_events": {Kind: kindAnalysis, Readable: true, RuleAxis: true, Producers: []string{"Utility"}},
 	"event_zones": {Kind: kindAnalysis, Readable: true, RuleAxis: true, ZoneTouched: true,
 		Producers: []string{"ZoneLinks"}},
+
+	// The import-built encounter tables (library → SaveEncounterWindows, from
+	// the per-frame parse). Not facts: their rows are the encounter build
+	// rule's output, so they are stamped by the EncounterBuild derivation
+	// (encounter.BuildVersion + SMOKE_RADIUS) in the same transaction. Not
+	// analysis either: no rule value rewrites them (no RuleAxis), and Compute
+	// never writes them. A stale stamp is repaired by Reprocess, not Compute.
+	"encounters":               {Kind: kindDerived, Readable: true, Producers: []string{EncounterBuildDerivation}},
+	"encounter_windows":        {Kind: kindDerived, Readable: true, Producers: []string{EncounterBuildDerivation}},
+	"encounter_window_samples": {Kind: kindDerived, Readable: true, Producers: []string{EncounterBuildDerivation}},
 
 	// Analysis writes outside the rule axis: each says why it needs none.
 	"utility_flash_blinds": {Kind: kindAnalysis, Readable: true, Producers: []string{"FlashBlinds"},
@@ -131,8 +138,11 @@ var tableClasses = map[string]tableClass{
 
 // Table kinds (informational: no list filters on them).
 const (
-	kindFact       = "fact"
-	kindAnalysis   = "analysis"
+	kindFact     = "fact"
+	kindAnalysis = "analysis"
+	// kindDerived: written at import by a build rule (not Compute), stamped
+	// under a versioned fingerprint of its own (the encounter tables).
+	kindDerived    = "derived"
 	kindProvenance = "provenance"
 	kindMetric     = "metric"
 	kindRules      = "rules"

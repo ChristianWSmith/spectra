@@ -23,7 +23,7 @@ func TestReplayServiceEnemyVisibility(t *testing.T) {
 	if err := st.SaveEncounterWindows(id, []models.EncounterWindow{
 		{Round: 1, P1: "100", P2: "200", StartTick: 10, EndTick: 20},
 		{Round: 1, P1: "100", P2: "300", StartTick: 15, EndTick: 30},
-	}); err != nil {
+	}, "eb-v1"); err != nil {
 		t.Fatalf("SaveEncounterWindows: %v", err)
 	}
 	rs := &ReplayService{st: st}

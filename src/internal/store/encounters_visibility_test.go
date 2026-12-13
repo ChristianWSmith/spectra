@@ -19,7 +19,7 @@ func TestListEnemyVisibilityMerges(t *testing.T) {
 		{Round: 1, P1: "100", P2: "200", StartTick: 21, EndTick: 25}, // touches: still one range
 		{Round: 1, P1: "100", P2: "400", StartTick: 40, EndTick: 50}, // gap: second range for 100
 		{Round: 2, P1: "100", P2: "200", StartTick: 3, EndTick: 4},
-	}); err != nil {
+	}, testEncounterBuild); err != nil {
 		t.Fatalf("SaveEncounterWindows: %v", err)
 	}
 	got, err := s.ListEnemyVisibility(id, 0)

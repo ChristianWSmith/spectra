@@ -72,7 +72,7 @@ func seedAimMatch(t *testing.T, s *Store, wins []aimWindow, evs []aimEvent) {
 			}},
 		})
 	}
-	if err := s.SaveEncounterWindows(id, mw); err != nil {
+	if err := s.SaveEncounterWindows(id, mw, testEncounterBuild); err != nil {
 		t.Fatalf("SaveEncounterWindows: %v", err)
 	}
 	// saveTestMatch stores a couple of base events; the fixture owns the event table.

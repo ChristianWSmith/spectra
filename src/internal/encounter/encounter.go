@@ -9,6 +9,17 @@ package encounter
 
 import "sort"
 
+// BuildVersion is the manual code version of the encounter build rule (Build,
+// BuildWindows, the smoke gate's wiring in extract, and every constant they
+// read that is not a registry tunable: hullHalfWidth, the eye heights in
+// eyeZ, the Targets box offsets, DoorOriginTolerance). Bump it when the windows
+// or samples the import stores would change for the same demo. The stored
+// encounters carry the EncounterBuild stamp (analytics.Derivations): a bump, or
+// a change to a registry tunable the build reads (SMOKE_RADIUS), makes every
+// match built under the old rule behind, and the fix is a re-parse
+// (Reprocess), because the per-frame parser state is not kept.
+const BuildVersion = 1
+
 // Pos is one participant's sampled position at a frame.
 type Pos struct {
 	X, Y, Z float64

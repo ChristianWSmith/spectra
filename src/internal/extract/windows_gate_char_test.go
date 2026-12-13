@@ -128,7 +128,7 @@ func metricValueDump(t *testing.T, label string, m *models.ExtractedMatch, wins 
 	if err := st.SaveExtracted(id, m); err != nil {
 		t.Fatalf("SaveExtracted(%s): %v", label, err)
 	}
-	if err := st.SaveEncounterWindows(id, wins); err != nil {
+	if err := st.SaveEncounterWindows(id, wins, "eb-v1"); err != nil {
 		t.Fatalf("SaveEncounterWindows(%s): %v", label, err)
 	}
 	if err := st.SetMatchStatus(id, "ready", ""); err != nil {

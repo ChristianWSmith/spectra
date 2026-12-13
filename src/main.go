@@ -333,7 +333,7 @@ func main() {
 	app.RegisterService(application.NewService(&LibraryService{st: st, imp: imp, sc: sc, kvs: kvs, app: app, budget: b}))
 	app.RegisterService(application.NewService(&MatchService{st: st, imp: imp}))
 	app.RegisterService(application.NewService(&ReplayService{st: st, app: app}))
-	analyticsSvc := &AnalyticsService{st: st, app: app, computeLock: computeLock, budget: b}
+	analyticsSvc := &AnalyticsService{st: st, app: app, computeLock: computeLock, budget: b, reprocess: imp.Reprocess}
 	app.RegisterService(application.NewService(analyticsSvc))
 	app.RegisterService(application.NewService(&ProfileService{st: st, app: app}))
 	app.RegisterService(application.NewService(&MapService{st: st, app: app}))
