@@ -287,7 +287,8 @@ func TestTradeForcedOpportunitiesOnDemo(t *testing.T) {
 	}
 	cfg := analytics.ConfigFrom(models.AnalysisConfig{
 		TradeWindowS:     models.DefaultTradeWindowS,
-		TradeOppDistance: models.DefaultTradeOppDistance}, defaultBuy(), 0)
+		TradeOppDistance: models.DefaultTradeOppDistance,
+		VisGridN:         store.DefaultConfig.VisGridN, VisRequired: store.DefaultConfig.VisRequired, VisMinTicks: store.DefaultConfig.VisMinTicks, VisGapTicks: store.DefaultConfig.VisGapTicks, VisMaxDistance: store.DefaultConfig.VisMaxDistance}, defaultBuy(), 0)
 	if err := analytics.Compute(st, id, cfg); err != nil {
 		t.Fatalf("analytics.Compute: %v", err)
 	}
