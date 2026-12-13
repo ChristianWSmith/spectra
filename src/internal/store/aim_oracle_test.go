@@ -305,3 +305,44 @@ func TestAimSeedsMatchTheOldOracle(t *testing.T) {
 		t.Fatalf("the oracle compared %d rows; the fixture no longer exercises the aim seeds", compared)
 	}
 }
+
+// TestAimKnobsReachTheSeedsThroughTheRules pins that the aim settings are live: the same fixture
+// read under a rules pass with a different burst minimum moves the spray rows the rule governs
+// (the seed reads the AimRules outcome, never a constant).
+func TestAimKnobsReachTheSeedsThroughTheRules(t *testing.T) {
+	s := openMem(t)
+	var evs []aimEvent
+	for i := 0; i < 5; i++ {
+		tk := 1000 + 100*i
+		evs = append(evs, aimEvent{tk, 1, "weapon_fire", "600", "", "AK-47", ""})
+		evs = append(evs, aimEvent{tk, 1, "damage", "600", "200", "AK-47", "Chest"})
+	}
+	seedAimMatch(t, s, nil, evs)
+	id := onlyMatchID(t, s)
+	if rows := matchAimRows(t, s, "match_aim_spray_accuracy", id); len(rows) == 0 {
+		t.Fatal("the default burst minimum makes a burst of the five shots; no spray row")
+	}
+	// A minimum above the five shots: no burst, so no spray row.
+	rerunAimRules(t, s, id, AimRuleKnobs{EngageWindowMS: thresholds.AimEngageWindowMS, ShotConeDeg: thresholds.AimShotConeDeg,
+		TTKGraceMS: thresholds.AimTTKKillGraceMS, BurstGapMS: thresholds.BurstGapMS, BurstMinShots: 6})
+	if rows := matchAimRows(t, s, "match_aim_spray_accuracy", id); len(rows) != 0 {
+		t.Fatalf("a burst minimum of 6 still reads a spray row: %v", rows)
+	}
+}
+
+// rerunAimRules writes one match's AimRules outcome under the given knobs (the AimRules
+// derivation's writer, as a settings save and the recompute would).
+func rerunAimRules(t *testing.T, s *Store, id int64, k AimRuleKnobs) {
+	t.Helper()
+	tx, err := s.db.Begin()
+	if err != nil {
+		t.Fatalf("begin: %v", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := ReplaceAimRulesTx(tx, id, k); err != nil {
+		t.Fatalf("aim rules: %v", err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatalf("commit: %v", err)
+	}
+}
