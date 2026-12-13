@@ -16,8 +16,8 @@ import (
 )
 
 // stampCfg is a valid rules input. The fingerprints depend on the rule
-// values, never on a version counter (analytics.Derivations: RuleVersion is
-// not an input), so one config stands in for all of these tests.
+// values alone — a derivation's declared inputs — so one config stands in
+// for all of these tests.
 func stampCfg() Config {
 	return Config{TradeWindowS: 5, Buy: testBuy(20000, 10000)}
 }
