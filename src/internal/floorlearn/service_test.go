@@ -8,7 +8,6 @@ import (
 
 	"github.com/ChristianWSmith/spectra/internal/floors"
 	"github.com/ChristianWSmith/spectra/internal/models"
-	"github.com/ChristianWSmith/spectra/internal/sidecar"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
@@ -60,13 +59,13 @@ func TestTwoMatchesAddUp(t *testing.T) {
 	m2 := addMatch(t, st, "two", "de_test")
 
 	known := Confirmed(f, nil)
-	s1 := Confirm(f, known, "de_test", m1, []sidecar.FrameWithPlayers{standing(8, 8, 0)}, 0, 1)
+	s1 := Confirm(f, known, "de_test", m1, []Frame{standing(8, 8, 0)}, 0, 1)
 	if err := st.AddFloorSpots(s1); err != nil {
 		t.Fatal(err)
 	}
 	stored, _ := st.FloorSpots("de_test")
 	known = Confirmed(f, stored)
-	s2 := Confirm(f, known, "de_test", m2, []sidecar.FrameWithPlayers{standing(328, 8, 0), standing(8, 8, 0)}, 0, 1)
+	s2 := Confirm(f, known, "de_test", m2, []Frame{standing(328, 8, 0), standing(8, 8, 0)}, 0, 1)
 	if err := st.AddFloorSpots(s2); err != nil {
 		t.Fatal(err)
 	}
