@@ -16,7 +16,6 @@
   import ComponentBuilder from './lib/views/ComponentBuilder.svelte';
   import AnalysisPrimitives from './lib/views/AnalysisPrimitives.svelte';
   import SqlConsole from './lib/views/SqlConsole.svelte';
-  import Reports from './lib/views/Reports.svelte';
   import Profiles from './lib/views/Profiles.svelte';
   import Maps from './lib/views/Maps.svelte';
   import MapView from './lib/views/MapView.svelte';
@@ -782,8 +781,6 @@
               <ComponentBuilder {nav} {openDocs} />
             {:else if name === 'zones'}
               <AnalysisPrimitives {nav} {openDocs} query={current ? viewRoute.query || {} : {}} />
-            {:else if name === 'reports'}
-              <Reports {nav} {openDocs} routeId={current ? viewRoute.id || 0 : 0} />
             {/if}
           </div>
         {/if}

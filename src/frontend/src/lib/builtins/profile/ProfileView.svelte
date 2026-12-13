@@ -120,7 +120,7 @@
 {:else if tab === 'economy'}
   <spectra.Child name="profile-economy" />
 {:else if tab === 'reports'}
-  <spectra.Child name="match-reports" props={{ profile: true }} />
+  <spectra.Child name="match-reports" props={{ surface: 'profile' }} />
 {/if}
 
 {#snippet subChild(id)}

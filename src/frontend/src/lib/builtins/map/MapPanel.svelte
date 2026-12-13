@@ -88,7 +88,7 @@
     {:else if current.id === 'xvy'}
       <spectra.Child name="map-xvy" props={{}} />
     {:else if current.id === 'reports'}
-      <spectra.Child name="map-reports" props={{ map: true }} />
+      <spectra.Child name="map-reports" props={{ surface: 'map' }} />
     {:else if current.id === 'positioning'}
       <!-- The Positioning tab's own level: the heatmap card and the zone table, one at a
            time — but BOTH stay mounted once this tab shows, the Profile sub-tab panes'

@@ -1,14 +1,14 @@
 import './compile-worker-node.mjs';
-// jsdom driver for the Reports view (views/Reports.svelte, the builtin Reports
-// component). The stats appendix is retired (owner ruling, 2026-12-03): the
-// view offers the templates and Save, and the saved file is the rendered
-// Markdown body alone.
+// jsdom driver for the Reports builtin (builtins/reports/ReportsView.svelte) on
+// the Match tab's surface. The stats appendix is retired (owner ruling,
+// 2026-12-03): the view offers the templates and Save, and the saved file is
+// the rendered Markdown body alone. The standalone Reports page is gone
+// (owner, 2026-12-13); its Save, refusal and first-paint checks live here.
 //   A. the template grid (scope and origin chips, no format chip), no
 //      appendix surface, and Save writes the Markdown body as a .md file;
 //   H (retired, 2026-12-03): the player picker's statline section pinned
 //      the player scope, which is gone; the picker's compound-per-half
 //      rule is pinned by the match document now (report_test.go);
-//   I. the header `?` opens the guide at the reports section;
 //   J. origin surfacing: builtin + user + plugin cards render, select, and a
 //      stale tplId heals;
 //   K. a render that refuses (its data is out of date) puts the copy in the
@@ -27,8 +27,8 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 // The shared harness (test/profile-harness.mjs) owns the jsdom setup, the Wails
-// stub and the bundler; this driver mounts the standalone Reports surface
-// (views/Reports.svelte), which mounts the builtin Reports component (C5c).
+// stub and the bundler; this driver mounts the builtin Reports component with
+// surface 'match' through the reports-subtabs harness.
 const h = await boot('reports');
 const { bindings, services, escaped } = h;
 const { fire } = await import(pathToFileURL(join('test', 'stubs', 'wails-runtime.mjs')).href);
@@ -51,7 +51,12 @@ bindings.DialogService.WriteFile = (path, b64) => {
 };
 
 const { mount, unmount } = await import('svelte');
-const mod = await import(pathToFileURL(h.bundle(resolve('src/lib/views/Reports.svelte'))).href);
+const mod = await import(pathToFileURL(h.bundle(resolve('test/reports-subtabs.harness.svelte'))).href);
+globalThis.ResizeObserver = globalThis.ResizeObserver || class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
 const viewstate = await import(pathToFileURL(h.bundle(resolve('src/lib/viewstate.svelte.js'))).href); // the panels' copy: one instance
 
 const sleep = (ms = 40) => new Promise((r) => setTimeout(r, ms));
@@ -211,7 +216,7 @@ async function mountReports() {
   }
   root = document.createElement('div');
   document.body.appendChild(root);
-  inst = mount(mod.default, { target: root, props: { nav: () => {}, openDocs: (s) => (globalThis.__docs = [...(globalThis.__docs || []), s]) } });
+  inst = mount(mod.default, { target: root, props: { context: { matchId: 7, steamId: '', mapName: '' }, props: { surface: 'match' }, nav: () => {} } });
   await sleep(120); // mount + the template/match/metrics reads
   return root;
 }
@@ -243,59 +248,31 @@ console.log('A. the template grid offers the match report; Save writes its Markd
   inst = null;
 }
 
-console.log('I. the header `?` opens the guide at the reports section (standalone header only)');
-{
-  // help-buttons wave (2026-11-15): the shared HelpButton is the
-  // standalone header's LAST element, right of the .spacer; embedded
-  // (Match's Reports tab) the header does not render at all — Match's
-  // own header `?` covers that tab.
-  viewstate.resetViewState();
-  const rr = await mountReports();
-  const hdr = rr.querySelector('.view-header');
-  const help = hdr?.querySelector(':scope > button[aria-label="Help for this view"]');
-  check(
-    'the ? is the standalone header’s LAST element, right of the .spacer, shared labels + question glyph',
-    !!help && hdr.lastElementChild === help &&
-      !!hdr.querySelector(':scope > .spacer') &&
-      help.getAttribute('title') === 'Help for this view' &&
-      help.classList.contains('btn') && !!help.querySelector('.codicon-question'),
-    hdr ? [...hdr.children].map((c) => c.className || c.tagName).join(' | ') : 'no header',
-  );
-  const docs0 = (globalThis.__docs || []).length;
-  click(help);
-  await sleep();
-  check(
-    'clicking it opens the guide at the reports section (openDocs)',
-    (globalThis.__docs || []).length === docs0 + 1 && (globalThis.__docs || []).at(-1) === 'reports',
-    JSON.stringify((globalThis.__docs || []).slice(docs0)),
-  );
-}
-
 // W21 (reports-builder, 2026-11-16): the template CARDS' origin
 // surfacing — the Reports builder added user templates to the catalog
 // this view consumes, so every origin must show on its card, a card must
 // be selectable by click (the save below then renders THAT id), and a
 // stored selection naming a template that no longer exists must heal to
 // a live one instead of leaving no template at all.
-console.log('J. origin surfacing: builtin + user + plugin cards render, select, and a stale tplId heals');
+console.log('J. origin surfacing: builtin + user match cards render, select, and an unknown-scope plugin template never shows');
 {
   bindings.handlers.ListReportTemplates = () => [
     { id: 'j-builtin', title: 'J builtin', scope: 'match', origin: 'builtin', body: 'builtin body' },
-    { id: 'j-user', title: 'J user', scope: 'player', origin: 'user', body: 'user body' },
+    { id: 'j-user', title: 'J user', scope: 'match', origin: 'user', body: 'user body' },
     { id: 'j-plugin', title: 'J plugin', scope: 'round', origin: 'plugin', body: 'plugin body' },
   ];
   viewstate.resetViewState();
   const jj = await mountReports();
   const cards = [...jj.querySelectorAll('.rep-tpl')];
   check(
-    'one card per origin renders (builtin + user + plugin)',
-    cards.length === 3,
+    'one card per match-scope origin renders (builtin + user); the unknown-scope plugin card never does',
+    cards.length === 2,
     `${cards.length} cards: ${cards.map((c) => c.querySelector('.rep-tpl-title')?.textContent.trim()).join(', ')}`,
   );
   const origins = cards.map((c) => c.querySelector('.chip.flag')?.textContent.trim());
   check(
-    'every card carries its origin chip — builtin / user / plugin',
-    JSON.stringify(origins) === JSON.stringify(['builtin', 'user', 'plugin']),
+    'every card carries its origin chip — builtin / user',
+    JSON.stringify(origins) === JSON.stringify(['builtin', 'user']),
     JSON.stringify(origins),
   );
   check(
@@ -303,22 +280,22 @@ console.log('J. origin surfacing: builtin + user + plugin cards render, select, 
     cards.every((c) => c.querySelectorAll('.rep-tpl-meta .chip').length === 2),
     cards.map((c) => [...c.querySelectorAll('.rep-tpl-meta .chip')].map((x) => x.textContent.trim()).join('/')).join(' | '),
   );
-  const pluginCard = cards.find(
-    (c) => c.querySelector('.chip.flag')?.textContent.trim() === 'plugin',
+  const userCard = cards.find(
+    (c) => c.querySelector('.chip.flag')?.textContent.trim() === 'user',
   );
-  click(pluginCard);
+  click(userCard);
   await sleep(60);
   check(
-    'clicking the plugin card selects it',
-    pluginCard.getAttribute('aria-pressed') === 'true' && pluginCard.classList.contains('active'),
-    `pressed=${pluginCard.getAttribute('aria-pressed')} active=${pluginCard.classList.contains('active')}`,
+    'clicking the user card selects it',
+    userCard.getAttribute('aria-pressed') === 'true' && userCard.classList.contains('active'),
+    `pressed=${userCard.getAttribute('aria-pressed')} active=${userCard.classList.contains('active')}`,
   );
   const beforeRenders = bindings.calls.filter((c) => c.method === 'RenderReport').length;
   const dl = await saveReport(jj);
   const renders = bindings.calls.filter((c) => c.method === 'RenderReport');
   check(
-    'Save renders THAT selected id (the plugin template) and lands the document',
-    renders.length === beforeRenders + 1 && renders.at(-1).args[0] === 'j-plugin' && !!dl,
+    'Save renders THAT selected id (the user template) and lands the document',
+    renders.length === beforeRenders + 1 && renders.at(-1).args[0] === 'j-user' && !!dl,
     JSON.stringify(renders.slice(beforeRenders).map((c) => c.args[0])),
   );
 
@@ -401,7 +378,7 @@ console.log('First paint: the template grid draws at once and fills in, independ
   };
   root = document.createElement('div');
   document.body.appendChild(root);
-  inst = mount(mod.default, { target: root, props: { nav: () => {}, openDocs: () => {} } });
+  inst = mount(mod.default, { target: root, props: { context: { matchId: 7, steamId: '', mapName: '' }, props: { surface: 'match' }, nav: () => {} } });
   await sleep(40);
   const skelTiles = () => root.querySelectorAll('.rep-skel').length;
   const gridText = () => root.querySelector('.rep-tpl-grid')?.textContent.trim() ?? 'missing';

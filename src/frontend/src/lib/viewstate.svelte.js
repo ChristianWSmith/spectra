@@ -198,8 +198,6 @@ function scrollKey(route) {
       return `replay:${route.id}`;
     case 'explorer':
       return `explorer:${route.id || 0}`;
-    case 'reports':
-      return `reports:${route.id || 0}`;
     case 'builder':
     case 'reportbuilder':
     case 'componentbuilder':

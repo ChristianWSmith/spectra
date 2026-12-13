@@ -350,7 +350,7 @@
     class:warm-hidden={tab !== TAB.reports}
     style:display={paneDisplay(TAB.reports)}
   >
-    <spectra.Child name="match-reports" props={{ embedded: true }} />
+    <spectra.Child name="match-reports" props={{ surface: 'match' }} />
   </div>
 {/if}
 
