@@ -90,7 +90,7 @@ while it moves through its steps. Imports run in the background, so you can keep
 covers the whole import and only moves forward.
 
 - **Remove** takes a queued import out of line. **Cancel** stops one that is running.
-- **Settings → Background work → Parallel work** sets how many heavy tasks (imports, rule re-runs, asset extraction) run at once.
+- **Settings → Background work → Parallel work** sets how many heavy tasks (imports, asset extraction) run at once. Rule re-runs are light work: they run one at a time and do not use these slots.
 
 If an import fails, the file and the reason appear under **Recent import problems**, at the top of the Library.
 
@@ -644,7 +644,7 @@ export const settingsSections = [
 - **Audio & voice** — **Run audio self-test** checks that Spectra can open your audio device. The faders are the same ones the replay uses. Each fader's mute button sets whether that sound starts muted in every replay. The **Volume** popover in a replay only mutes that replay.
 - **Import dirs** — **Add folder…**, **Remove** for each folder, and **Reset to defaults**. The **Copy demos into Spectra's data folder** switch is on by default. See **Importing demos**.
 - **Data** — where Spectra keeps your database, matches and demo copies, with the number and size of the copies, the parser version, and **Free all demo copies**. See **Importing demos**.
-- **Background work** — **Parallel work** sets how many heavy tasks run at once. **Memory headroom** holds new tasks back while free memory is below the amount you set, and the background-work indicator says so. Queued re-runs show as **queued**, and a finished re-run shows **updating profiles** while the profiles are rebuilt.
+- **Background work** — **Parallel work** sets how many heavy tasks run at once. **Memory headroom** holds new tasks back while free memory is below the amount you set, and the background-work indicator says so. Rule re-runs do not show in the indicator; they run one at a time in the background.
 - **CS2 data** — finds your CS2 install and shows the status of the CS2 data: **Ready**, **Missing**, or **Reading…**. **Maps: N selected** opens a list of the maps Spectra reads. **Choose folder…** points Spectra at your install, and **Read CS2 data** reads it again. Re-run it after a CS2 update.
 - **Plugins** — **Build plugin…** packs your own metrics, report templates and components into a plugin file you can share. The save dialog suggests a file name such as my-plugin-1.0.0.json, from the plugin's id and version. Bundling runs the same checks as saving, so a metric that saves can be bundled, including copies of built-in metrics and metrics that use macros. A bundled metric may read built-in metrics and other metrics in the same plugin. A reference to any other metric of yours is refused, with a message to include that metric in the plugin. **Browse…** picks a plugin file, and **Install from path** installs it. Each plugin row shows how many metrics, report templates and components it adds. Enable, disable or remove plugins here. Install only plugins you built or got from someone you trust. Plugins do not update themselves.
 - **Custom CSS** — a stylesheet applied on top of the theme and **UI scale**. Changes apply as you type. **Reset overrides** empties it.`,

@@ -65,7 +65,7 @@ export const settings = {
 
   // Background work panel
   backgroundWorkNote:
-    'Imports, rules re-runs and CS2 data reads share one budget of heavy work on this machine.',
+    'Imports, asset extraction and CS2 data reads share one budget of heavy work on this machine. Rule re-runs are light work and do not count against it.',
   parallelWorkLabel: 'Parallel work',
   parallelWorkHint: 'Tasks running at once. 1 = one at a time. Maximum {max}, this machine’s parallelism.',
   memoryHeadroomLabel: 'Memory headroom',

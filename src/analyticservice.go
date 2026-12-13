@@ -18,7 +18,6 @@ import (
 	sqlite3 "modernc.org/sqlite/lib"
 
 	"github.com/ChristianWSmith/spectra/internal/analytics"
-	"github.com/ChristianWSmith/spectra/internal/budget"
 	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/library"
 	"github.com/ChristianWSmith/spectra/internal/models"
@@ -198,14 +197,6 @@ type AnalyticsService struct {
 	// runner then keeps its private slot (still serialized, just not
 	// across services). Adopted before the first submit (useComputeLock).
 	computeLock *sync.Mutex
-	// budget is the machine-wide work-token pool (internal/budget): each
-	// background run takes ONE token BEFORE the compute slot (token →
-	// lock order, never reversed), so a bulk recompute shares the
-	// machine with imports and asset extraction instead of stacking on
-	// them. Nil in package tests (the no-op every construction site
-	// without wiring gets); main hands ONE shared budget in beside
-	// computeLock (useBudget, before any submit).
-	budget *budget.Budget
 	// reprocess queues a re-parse of one match (the importer's Reprocess).
 	// The recompute batch routes a match whose EncounterBuild stamp is stale
 	// here: Compute cannot rebuild the encounter rows (they come from the
@@ -587,7 +578,11 @@ func (s *AnalyticsService) GetEquipmentCatalog() ([]models.CatalogItem, error) {
 //	  re-cache pre-compute rows and serve them stale.
 //
 // Runs are deduped per match (a second submit while one is in flight is a
-// no-op whose events keep driving the UI) and SERIALIZED on one slot:
+// no-op whose events keep driving the UI), queued FIFO, and drained by ONE
+// runner goroutine (so a bulk batch never parks a goroutine per match).
+// Analysis is LIGHT work: it takes no machine work token (internal/budget
+// is for heavy import / extraction work and does not gate analysis), only
+// the compute slot below. The runs are SERIALIZED on that slot:
 // analytics.Compute ends in store.RebuildCareer, a read-modify-write over
 // EVERY match's player_stats — two overlapping Computes could commit a
 // career rollup built from a pre-recompute snapshot (the store is
@@ -643,25 +638,12 @@ type recomputeRunner struct {
 	// adopts the shared lock main injects through
 	// AnalyticsService.computeLock (useComputeLock, before any submit).
 	slot *sync.Mutex
-	// budget is the machine-wide work-token pool each run draws ONE
-	// token from BEFORE the slot (token → lock order — every
-	// compute-lock holder already owns a token, so the two can never
-	// cycle). nil ⇒ unbudgeted no-op (package tests). Adopted before
-	// the first submit (useBudget), beside useComputeLock.
-	budget *budget.Budget
-	// admit/admitCond bound how many of this runner's runs may be waiting
-	// for or holding a machine work token at once — the ADMISSION BOUND
-	// (enterTokenWait): a bulk batch spawns one goroutine per behind match,
-	// and the budget's wait queue is strictly FIFO, so an unbounded spawn
-	// parks one waiter per match ahead of every later acquirer (the
-	// importer's first job, an asset map job, floorlearn) and nothing else
-	// can start until the batch drains. With the bound, the batch parks at
-	// most budget.Size waiters, so a later acquirer is granted within
-	// Size+1 token releases instead of one-per-match. Protected by mu;
-	// admitCond is created with the budget (useBudget) and Wait releases mu
-	// like any condition variable.
-	admit     int
-	admitCond *sync.Cond
+	// jobs is the FIFO of queued runs not yet started, drained by ONE
+	// runner goroutine (drain) that is alive exactly while draining is
+	// true. A bulk batch therefore holds one goroutine and a slice of
+	// pending jobs, never one parked goroutine per match. Protected by mu.
+	jobs     []runJob
+	draining bool
 	// followUpRunning/followUpPending coordinate the ONE follow-up
 	// coordinator (the pattern the old sweep scheduler used): a kick
 	// while one runs sets the pending flag instead, and the coordinator
@@ -694,62 +676,6 @@ func (r *recomputeRunner) useComputeLock(shared *sync.Mutex) {
 	defer r.mu.Unlock()
 	if r.slot == nil {
 		r.slot = shared
-	}
-}
-
-// useBudget points the runner at the machine-wide work-token pool
-// (wired by main beside the compute lock — see AnalyticsService.budget)
-// before the first run is submitted: from then on every run takes ONE
-// token before its slot. Set-once under mu (mirrors useComputeLock's
-// first-resolution-wins), so a later call never writes a field a
-// spawned run reads. No-op when nothing is wired.
-func (r *recomputeRunner) useBudget(b *budget.Budget) {
-	if b == nil {
-		return
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.budget == nil {
-		r.budget = b
-		r.admitCond = sync.NewCond(&r.mu)
-	}
-}
-
-// enterTokenWait is the ADMISSION BOUND (see recomputeRunner.admit): it
-// blocks until this runner has fewer than budget.Size runs waiting for or
-// holding a machine work token, then counts this one, and returns the
-// matching leave. A nil budget (package tests) admits immediately.
-//
-// The bound is read fresh on every wait, so lowering the parallel-work
-// setting tightens it at once; it is clamped to at least one, because a
-// bound of zero would strand the batch forever. The wait is on this
-// runner's OWN condition (mu is released while waiting), never in the
-// budget's FIFO — that queue is what a later acquirer would otherwise be
-// parked behind — and the order is admit → token → slot, the same
-// token-before-lock order every other holder follows, so the bound cannot
-// introduce a cycle.
-func (r *recomputeRunner) enterTokenWait(b *budget.Budget) func() {
-	if b == nil {
-		return func() {}
-	}
-	r.mu.Lock()
-	if r.admitCond == nil {
-		r.admitCond = sync.NewCond(&r.mu)
-	}
-	limit := b.Size()
-	if limit < 1 {
-		limit = 1
-	}
-	for r.admit >= limit {
-		r.admitCond.Wait()
-	}
-	r.admit++
-	r.mu.Unlock()
-	return func() {
-		r.mu.Lock()
-		r.admit--
-		r.admitCond.Broadcast()
-		r.mu.Unlock()
 	}
 }
 
@@ -818,85 +744,107 @@ func (r *recomputeRunner) markQueued(matchID int64) bool {
 	return true
 }
 
-// spawn runs one already-queued match on a new goroutine: wait for the
-// slot, flip queued → running (emitting analysis-progress), run compute,
-// then flip running → gone and emit analysis-done. batch is nil for a
-// single run; a batch member decrements its shared remaining count after
-// its compute and the one reaching zero runs the batch's deferred career
-// rebuild — still inside this run's slot hold, before its analysis-done
-// leaves (so the UI's last done of the batch implies the rebuild ran).
+// runJob is one queued run waiting for the drain goroutine: compute is the
+// match's work, batch its shared careerBatch (nil for a single run).
+type runJob struct {
+	matchID int64
+	emit    func(name string, payload any)
+	compute func() error
+	batch   *careerBatch
+}
+
+// spawn enqueues one already-queued match. The queued state is announced
+// here, synchronously, so the match shows as queued at the click even
+// while the drain goroutine is busy with earlier runs. The run itself is
+// executed by drain: ONE goroutine works the FIFO, so a bulk batch of N
+// matches costs one goroutine and N queue entries, not N goroutines parked
+// on the compute slot. Light work: the runs take no machine work token
+// (budget) — only the compute slot, shared with the importer's analyze
+// pass (see recomputeRunner.slot).
 func (r *recomputeRunner) spawn(matchID int64, emit func(name string, payload any), compute func() error, batch *careerBatch) {
-	// The queued state is announced here, before the goroutine waits for a
-	// token or the slot, so the match shows as queued at the click. It is
-	// emitted synchronously (not from the goroutine), so a waiting run is
-	// visible at once even while the slot is held.
 	emit(eventAnalysisProgress, AnalysisProgressEvent{
 		MatchID: matchID, Stage: models.StageQueued, Done: 0, Total: 0,
 	})
-	go func() {
-		// Machine-wide work token BEFORE the compute slot (token →
-		// lock order, never reversed — see recomputeRunner.budget). No
-		// cancel signal exists for a queued run, so this is a plain
-		// blocking Acquire; a run waiting for a token stays in
-		// the queued map (it hasn't started). The budget
-		// is read under mu (written only by set-once useBudget); nil
-		// budget (package tests) = no-op.
+	r.mu.Lock()
+	r.jobs = append(r.jobs, runJob{matchID: matchID, emit: emit, compute: compute, batch: batch})
+	start := !r.draining
+	r.draining = true
+	r.mu.Unlock()
+	if start {
+		go r.drain()
+	}
+}
+
+// drain works the job queue until it is empty, then exits (clearing
+// draining under mu, so the next spawn starts a fresh drainer). Jobs run
+// strictly in enqueue order, one at a time.
+func (r *recomputeRunner) drain() {
+	for {
 		r.mu.Lock()
-		b := r.budget
-		r.mu.Unlock()
-		// The ADMISSION BOUND comes first: at most budget.Size of this
-		// runner's runs may sit in the token wait at once, so a bulk
-		// batch can never park more than Size waiters in the shared FIFO
-		// ahead of a later acquirer (the importer's first job, an asset
-		// job, floorlearn). It releases after b.Release below (LIFO), so
-		// the bound covers holding the token too.
-		leave := r.enterTokenWait(b)
-		defer leave()
-		b.Acquire()
-		defer b.Release() // runs after slot.Unlock below (LIFO)
-		slot := r.gate()  // one run at a time — see the serialization rationale
-		slot.Lock()
-		defer slot.Unlock()
-		r.mu.Lock()
-		delete(r.queued, matchID)
-		r.running[matchID] = true
-		r.mu.Unlock()
-		emit(eventAnalysisProgress, AnalysisProgressEvent{
-			MatchID: matchID, Stage: models.StageAnalyze, Done: 0, Total: 0,
-		})
-		err := compute()
-		if batch != nil {
-			r.mu.Lock()
-			batch.remaining--
-			last := batch.remaining == 0 && batch.rebuild != nil
+		if len(r.jobs) == 0 {
+			r.draining = false
 			r.mu.Unlock()
-			if last {
-				// Its own stage, so the dock does not show the last match as
-				// still analyzing while the profiles are rebuilt.
-				emit(eventAnalysisProgress, AnalysisProgressEvent{
-					MatchID: matchID, Stage: models.StageCareer, Done: 0, Total: 0,
-				})
-				// The batch's ONE career rebuild (RebuildCareer is a
-				// full-library rollup — 16-34 s per rebuild at 1,000
-				// matches, so N per-match rebuilds would dominate a bulk
-				// run). A failure rides THIS member's analysis-done: the
-				// members' own passes succeeded and are stamped; the
-				// rollup is what lagged (it self-heals on the next
-				// Compute or match delete).
-				if rbErr := batch.rebuild(); rbErr != nil && err == nil {
-					err = fmt.Errorf("rebuild career: %w", rbErr)
-				}
+			return
+		}
+		job := r.jobs[0]
+		r.jobs[0] = runJob{}
+		r.jobs = r.jobs[1:]
+		r.mu.Unlock()
+		r.run(job)
+	}
+}
+
+// run executes one queued job: take the compute slot, flip queued →
+// running (emitting analysis-progress), run compute, then flip running →
+// gone and emit analysis-done. A batch member decrements its shared
+// remaining count after its compute and the one reaching zero runs the
+// batch's deferred career rebuild — still inside this run's slot hold,
+// before its analysis-done leaves (so the UI's last done of the batch
+// implies the rebuild ran).
+func (r *recomputeRunner) run(job runJob) {
+	matchID, emit, compute, batch := job.matchID, job.emit, job.compute, job.batch
+	slot := r.gate() // one run at a time — see the serialization rationale
+	slot.Lock()
+	defer slot.Unlock()
+	r.mu.Lock()
+	delete(r.queued, matchID)
+	r.running[matchID] = true
+	r.mu.Unlock()
+	emit(eventAnalysisProgress, AnalysisProgressEvent{
+		MatchID: matchID, Stage: models.StageAnalyze, Done: 0, Total: 0,
+	})
+	err := compute()
+	if batch != nil {
+		r.mu.Lock()
+		batch.remaining--
+		last := batch.remaining == 0 && batch.rebuild != nil
+		r.mu.Unlock()
+		if last {
+			// Its own stage, so the dock does not show the last match as
+			// still analyzing while the profiles are rebuilt.
+			emit(eventAnalysisProgress, AnalysisProgressEvent{
+				MatchID: matchID, Stage: models.StageCareer, Done: 0, Total: 0,
+			})
+			// The batch's ONE career rebuild (RebuildCareer is a
+			// full-library rollup — 16-34 s per rebuild at 1,000
+			// matches, so N per-match rebuilds would dominate a bulk
+			// run). A failure rides THIS member's analysis-done: the
+			// members' own passes succeeded and are stamped; the
+			// rollup is what lagged (it self-heals on the next
+			// Compute or match delete).
+			if rbErr := batch.rebuild(); rbErr != nil && err == nil {
+				err = fmt.Errorf("rebuild career: %w", rbErr)
 			}
 		}
-		r.mu.Lock()
-		delete(r.running, matchID)
-		r.mu.Unlock()
-		msg := ""
-		if err != nil {
-			msg = err.Error()
-		}
-		emit(eventAnalysisDone, AnalysisDoneEvent{MatchID: matchID, Error: msg})
-	}()
+	}
+	r.mu.Lock()
+	delete(r.running, matchID)
+	r.mu.Unlock()
+	msg := ""
+	if err != nil {
+		msg = err.Error()
+	}
+	emit(eventAnalysisDone, AnalysisDoneEvent{MatchID: matchID, Error: msg})
 }
 
 // submit queues compute on a new goroutine for matchID and returns false
@@ -964,7 +912,6 @@ func (s *AnalyticsService) RecomputeAnalysis(matchID int64) error {
 	cfg := analytics.ConfigFrom(in.Config, in.Buy, 0)
 	st := s.st
 	s.rc.useComputeLock(s.computeLock) // share the ONE lock with the importer
-	s.rc.useBudget(s.budget)           // + ONE machine work token per run (beside the lock)
 	s.rc.submit(matchID, s.emitEvent, func() error {
 		return analytics.Compute(st, matchID, cfg)
 	})
@@ -1080,7 +1027,6 @@ func (s *AnalyticsService) submitBehindBatch(behind []int64) (RecomputeAllResult
 		return st.RebuildCareerForMatches(ids)
 	}
 	s.rc.useComputeLock(s.computeLock) // share the ONE lock with the importer
-	s.rc.useBudget(s.budget)           // + ONE machine work token per run (beside the lock)
 	submitted, skipped := s.rc.submitBatch(ids, s.emitEvent,
 		func(id int64) error {
 			err := analytics.ComputeForBatch(st, id, cfg)

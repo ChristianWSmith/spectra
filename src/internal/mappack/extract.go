@@ -197,8 +197,8 @@ type extractConfig struct {
 	partProgress func(done, total int)
 	// budget is the machine-wide work-token pool (internal/budget): each
 	// pool worker takes ONE token around its extractOne (a sustained
-	// heavy unit), so map decoding shares the machine with imports and
-	// recomputes instead of stacking on them. nil ⇒ unbudgeted (the
+	// heavy unit), so map decoding shares the machine with imports
+	// instead of stacking on them. nil ⇒ unbudgeted (the
 	// no-op every construction site without the option gets — tests
 	// included); production wires ONE shared budget from main through
 	// WithBudget.

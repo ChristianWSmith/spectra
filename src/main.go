@@ -254,14 +254,15 @@ func main() {
 	// library.concurrencyLimit). computeLock is the ONE
 	// analytics-pass lock shared with AnalyticsService below — an import's
 	// analyze and a background recompute never overlap (RebuildCareer is
-	// a full-library read-modify-write).
+	// a full-library read-modify-write). Analysis is LIGHT work: a
+	// background recompute takes this slot only, never a budget token.
 	//
 	// ONE machine-wide work-token budget (internal/budget): every
-	// sustained heavy unit — an import job, an asset map job, a rules
-	// recompute — takes ONE token for its duration, so overlapping
-	// subsystems share the machine's GOMAXPROCS tokens deterministically
-	// instead of stacking (alone, each still gets ALL tokens). Its size
-	// is the "parallel work" setting (parallel_work pref, clamped
+	// sustained HEAVY unit — an import job, an asset map job — takes ONE
+	// token for its duration, so overlapping heavy subsystems share the
+	// machine's GOMAXPROCS tokens deterministically instead of stacking
+	// (alone, each still gets ALL tokens). Analysis does not draw from it.
+	// Its size is the "parallel work" setting (parallel_work pref, clamped
 	// [1, budget.MachineTokens()]); hand-wired
 	// into every consumer below (services take dependencies by hand);
 	// every token is acquired BEFORE the compute lock, never after.
@@ -333,7 +334,7 @@ func main() {
 	app.RegisterService(application.NewService(&LibraryService{st: st, imp: imp, sc: sc, kvs: kvs, app: app, budget: b}))
 	app.RegisterService(application.NewService(&MatchService{st: st, imp: imp}))
 	app.RegisterService(application.NewService(&ReplayService{st: st, app: app}))
-	analyticsSvc := &AnalyticsService{st: st, app: app, computeLock: computeLock, budget: b, reprocess: imp.Reprocess}
+	analyticsSvc := &AnalyticsService{st: st, app: app, computeLock: computeLock, reprocess: imp.Reprocess}
 	app.RegisterService(application.NewService(analyticsSvc))
 	app.RegisterService(application.NewService(&ProfileService{st: st, app: app}))
 	app.RegisterService(application.NewService(&MapService{st: st, app: app}))
