@@ -287,3 +287,23 @@ func PublishLiveFingerprints(st *store.Store) error {
 	}
 	return st.PublishFingerprintsByRate(fps)
 }
+
+// EnsureMatchRatePublished publishes the live fingerprints when the match's
+// effective tick rate has no published row yet — the import path's publish
+// point. Imports, a rules save and a price extraction are the only writers,
+// and an import is not one of them: a library's first match at a new rate
+// would otherwise be analysed under a rate with no row, and read behind until
+// the next restart or rules save. A rate that is already published costs one
+// probe and nothing else. A new rate's publish counts every derivation as
+// changed (publishFingerprintsTx), so it bumps the analysis-touching metrics
+// once; an unchanged default-rate row is not bumped.
+func EnsureMatchRatePublished(st *store.Store, matchID int64) error {
+	published, err := st.MatchRatePublished(matchID)
+	if err != nil {
+		return err
+	}
+	if published {
+		return nil
+	}
+	return PublishLiveFingerprints(st)
+}
