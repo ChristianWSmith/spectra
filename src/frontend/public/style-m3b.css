@@ -625,6 +625,13 @@ label.filt-lab {
   flex-wrap: wrap;
 }
 
+/* The Reports subtab's containing block for the floating save cluster (.heat-foot, style-m3a.css):
+   the bottom padding keeps the cluster from covering the last template row. */
+.rep-view {
+  position: relative;
+  padding-bottom: 56px;
+}
+
 .rep-targets {
   display: flex;
   gap: 14px;
