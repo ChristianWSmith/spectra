@@ -1514,14 +1514,14 @@ func presenceRaster(srcs []presenceSource, f HeatmapFilter, progress func(stage 
 		emit(stage, int(math.Round(sum*heatmapUnitScale)), len(frac)*heatmapUnitScale)
 	}
 	report()
-	// Whole sidecar stream, decoded with honest per-block progress
-	// (sidecar.LoadProgress = Open → block walk → DecodeFrames per block).
+	// Whole analysis stream, read with honest per-block progress
+	// (asidecar.Open → Frames, one callback per block).
 	load := func(src presenceSource, cb func(done, total int)) ([]asidecar.Frame, bool, error) {
 		dir := filepath.Join(data.MatchesDir(), strconv.FormatInt(src.matchID, 10))
 		r, err := asidecar.Open(dir)
 		if err == nil {
 			var frames []asidecar.Frame
-			if frames, err = r.FramesProgress(math.MinInt32, math.MaxInt32, cb); err == nil {
+			if frames, err = r.Frames(math.MinInt32, math.MaxInt32, cb); err == nil {
 				return frames, true, nil
 			}
 		}

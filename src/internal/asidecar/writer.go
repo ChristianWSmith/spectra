@@ -50,8 +50,9 @@ type Writer struct {
 	tData    [][]byte
 	tTotal   int
 
-	doors  []byte // compressed doors section (nil: none delivered)
-	smokes []byte // compressed smoke section (nil: none delivered)
+	doors           []byte // compressed doors section (nil: none delivered)
+	smokes          []byte // compressed smoke section (nil: none delivered)
+	nDoors, nSmokes int    // counts reported in Meta
 }
 
 // pendingBlock is a block's table row before its byte offset is known.
@@ -86,9 +87,13 @@ type tickPrev struct {
 // Meta summarizes a written analysis file.
 type Meta struct {
 	Path   string
-	Frames int   // frames written (every AddFrame call)
-	Ticks  int   // counted ticks written
-	Keys   int   // distinct player keys
+	Frames int // frames written (every AddFrame call)
+	Ticks  int // counted ticks written
+	Keys   int // distinct player keys
+	// Doors is the number of door tracks stored; Smokes the number of smoke
+	// journals. Zero when the section was not written.
+	Doors  int
+	Smokes int
 	Bytes  int64 // file size
 }
 
@@ -367,6 +372,7 @@ func (w *Writer) AddDoors(tracks []encounter.DoorTrack) error {
 		return fmt.Errorf("asidecar: encode doors: %w", err)
 	}
 	w.doors = compress(raw)
+	w.nDoors = len(tracks)
 	return nil
 }
 
@@ -401,6 +407,7 @@ func (w *Writer) AddSmokeVoxels(recs []extract.SmokeVoxRecord) error {
 		return fmt.Errorf("asidecar: encode smoke voxels: %w", err)
 	}
 	w.smokes = compress(raw)
+	w.nSmokes = len(recs)
 	return nil
 }
 
@@ -465,5 +472,6 @@ func (w *Writer) Close() (Meta, error) {
 		_ = os.Remove(tmp)
 		return Meta{}, fmt.Errorf("asidecar: rename: %w", err)
 	}
-	return Meta{Path: path, Frames: w.fTotal, Ticks: w.tTotal, Keys: len(w.keys), Bytes: int64(len(out))}, nil
+	return Meta{Path: path, Frames: w.fTotal, Ticks: w.tTotal, Keys: len(w.keys),
+		Doors: w.nDoors, Smokes: w.nSmokes, Bytes: int64(len(out))}, nil
 }

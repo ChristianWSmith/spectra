@@ -10,7 +10,6 @@ import (
 
 	"github.com/ChristianWSmith/spectra/internal/encounter"
 	"github.com/ChristianWSmith/spectra/internal/extract"
-	"github.com/ChristianWSmith/spectra/internal/models"
 )
 
 // synthFrames builds a deterministic stream of frames: repeated ticks, empty
@@ -109,7 +108,7 @@ func TestRoundTripFramesExact(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
-	got, err := r.Frames(math.MinInt32, math.MaxInt32)
+	got, err := r.Frames(math.MinInt32, math.MaxInt32, nil)
 	if err != nil {
 		t.Fatalf("Frames: %v", err)
 	}
@@ -134,7 +133,7 @@ func TestFrameRangeAccessByTick(t *testing.T) {
 	}
 	// A window that straddles the first block boundary.
 	from, to := ticks[BlockSize-5], ticks[BlockSize+9]
-	got, err := r.Frames(from, to)
+	got, err := r.Frames(from, to, nil)
 	if err != nil {
 		t.Fatalf("Frames: %v", err)
 	}
@@ -153,7 +152,7 @@ func TestFrameRangeAccessByTick(t *testing.T) {
 		}
 		sameFrame(t, got[j].Players, frames[i])
 	}
-	empty, err := r.Frames(ticks[len(ticks)-1]+10, ticks[len(ticks)-1]+20)
+	empty, err := r.Frames(ticks[len(ticks)-1]+10, ticks[len(ticks)-1]+20, nil)
 	if err != nil || len(empty) != 0 {
 		t.Fatalf("out-of-range read: %d frames, err %v", len(empty), err)
 	}
@@ -177,61 +176,10 @@ func TestWriterDeterministic(t *testing.T) {
 	}
 }
 
-func TestTicksRoundTripAndSpeedRule(t *testing.T) {
-	dir := t.TempDir()
-	w := NewWriter(dir)
-	const rate = 64.0
-	steam := "76561198000000001"
-	// Tick 10 and 11: the player moves 10 units along x in one tick, so the
-	// speed is 10 * 64 = 640. Tick 12 has no sample for the player, so tick 13
-	// carries no speed (the previous counted tick is not the immediate one).
-	steps := []struct {
-		tick  int32
-		x     float64
-		hasPo bool
-	}{{10, 0, true}, {11, 10, true}, {12, 0, false}, {13, 5, true}}
-	for _, s := range steps {
-		samples := []models.TickSample{{SteamID: steam, Weapon: "ak47", HasPosition: s.hasPo, X: s.x, Y: 0, Z: 0, InAir: true}}
-		if !s.hasPo {
-			samples[0].Weapon = ""
-		}
-		if err := w.AddTicks(s.tick, 1, rate, samples); err != nil {
-			t.Fatal(err)
-		}
-	}
-	// A repeated tick is dropped.
-	if err := w.AddTicks(13, 1, rate, nil); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := w.Close(); err != nil {
-		t.Fatal(err)
-	}
-	r, err := Open(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, err := r.Ticks(0, 100)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(got) != 4 || got[0].Tick != 10 || got[1].Tick != 11 || got[2].Tick != 12 || got[3].Tick != 13 {
-		t.Fatalf("ticks: %+v", got)
-	}
-	if len(got[2].Samples) != 0 {
-		t.Fatalf("tick 12 has no positioned sample: %+v", got[2].Samples)
-	}
-	if len(got[0].Samples) != 1 || got[0].Samples[0].HasSpeed {
-		t.Fatalf("first tick must carry no speed: %+v", got[0].Samples)
-	}
-	if s := got[1].Samples[0]; !s.HasSpeed || s.Speed != 640 || s.Weapon != "ak47" || s.SteamID != 76561198000000001 {
-		t.Fatalf("tick 11 sample: %+v", s)
-	}
-	if got[3].Samples[0].HasSpeed {
-		t.Fatalf("tick 13 follows a gap and must carry no speed")
-	}
-}
-
-func TestDoorsAndSmokeRoundTrip(t *testing.T) {
+// TestDoorsAndSmokeCountedInMeta checks the door and smoke sections are written
+// and counted: the analysis file carries them even with no window occluder
+// (their readers come with the analysis consumers that need them).
+func TestDoorsAndSmokeCountedInMeta(t *testing.T) {
 	dir := t.TempDir()
 	w := NewWriter(dir)
 	tracks := []encounter.DoorTrack{{
@@ -251,28 +199,12 @@ func TestDoorsAndSmokeRoundTrip(t *testing.T) {
 	if err := w.AddSmokeVoxels(smokes); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.Close(); err != nil {
-		t.Fatal(err)
-	}
-	r, err := Open(dir)
+	meta, err := w.Close()
 	if err != nil {
 		t.Fatal(err)
 	}
-	gotTracks, err := r.Doors()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(gotTracks) != 1 || gotTracks[0].Origin != tracks[0].Origin ||
-		gotTracks[0].Runs[0] != tracks[0].Runs[0] || gotTracks[0].Gone[0] != tracks[0].Gone[0] {
-		t.Fatalf("doors: %+v", gotTracks)
-	}
-	gotSmokes, err := r.SmokeVoxels()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(gotSmokes) != 1 || gotSmokes[0].DetX != smokes[0].DetX || gotSmokes[0].ExpTick != 900 ||
-		!bytes.Equal(gotSmokes[0].Log, smokes[0].Log) || gotSmokes[0].Cells != nil {
-		t.Fatalf("smokes: %+v", gotSmokes)
+	if meta.Doors != 1 || meta.Smokes != 1 {
+		t.Fatalf("meta doors %d smokes %d, want 1 and 1", meta.Doors, meta.Smokes)
 	}
 }
 

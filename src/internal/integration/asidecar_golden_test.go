@@ -115,7 +115,7 @@ func TestAnalysisSidecarGolden(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open analysis sidecar: %v", err)
 	}
-	got, err := r.Frames(math.MinInt32, math.MaxInt32)
+	got, err := r.Frames(math.MinInt32, math.MaxInt32, nil)
 	if err != nil {
 		t.Fatalf("read frames: %v", err)
 	}
@@ -141,7 +141,7 @@ func TestAnalysisSidecarGolden(t *testing.T) {
 	// Range access returns the same frames as a full read, for a window taken
 	// from the middle of the match.
 	mid := got[len(got)/2].Tick
-	part, err := r.Frames(mid, mid+500)
+	part, err := r.Frames(mid, mid+500, nil)
 	if err != nil {
 		t.Fatalf("range read: %v", err)
 	}
@@ -151,16 +151,8 @@ func TestAnalysisSidecarGolden(t *testing.T) {
 		}
 	}
 
-	doors, err := r.Doors()
-	if err != nil {
-		t.Fatalf("read doors: %v", err)
-	}
-	smokes, err := r.SmokeVoxels()
-	if err != nil {
-		t.Fatalf("read smoke voxels: %v", err)
-	}
 	t.Logf("analysis sidecar: %d frames, %d samples, %d keys, %d door tracks, %d smoke journals, %d bytes (%.2f MB)",
-		meta.Frames, samples, meta.Keys, len(doors), len(smokes), meta.Bytes, float64(meta.Bytes)/(1<<20))
+		meta.Frames, samples, meta.Keys, meta.Doors, meta.Smokes, meta.Bytes, float64(meta.Bytes)/(1<<20))
 }
 
 // sameReplayFiles reports whether the replay sidecar directories hold the same
@@ -249,19 +241,12 @@ func TestAnalysisDoorsWithoutOccluder(t *testing.T) {
 	matchDir := t.TempDir()
 	rec := &recordingAnalysis{Writer: asidecar.NewWriter(matchDir)}
 	parseDemoFileForAnalysis(t, path, t.TempDir(), rec, nil)
-	if _, err := rec.Close(); err != nil {
+	meta, err := rec.Close()
+	if err != nil {
 		t.Fatalf("analysis close: %v", err)
 	}
-	r, err := asidecar.Open(matchDir)
-	if err != nil {
-		t.Fatalf("open analysis sidecar: %v", err)
-	}
-	doors, err := r.Doors()
-	if err != nil {
-		t.Fatalf("read doors: %v", err)
-	}
-	if len(doors) == 0 {
+	if meta.Doors == 0 {
 		t.Fatalf("analysis sidecar has no door tracks without a window occluder")
 	}
-	t.Logf("analysis sidecar without occluder: %d door tracks", len(doors))
+	t.Logf("analysis sidecar without occluder: %d door tracks", meta.Doors)
 }
