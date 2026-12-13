@@ -40,9 +40,14 @@ import (
 // "Analysis-rule derived values": read-time thresholding of rule outputs
 // is forbidden). Saving identical values is a no-op.
 var DefaultConfig = models.AnalysisConfig{
-	TradeWindowS:     models.DefaultTradeWindowS,
-	TradeOppDistance: models.DefaultTradeOppDistance,
-	BlindFloorMS:     thresholds.UtilBlindFloorMS,
+	TradeWindowS:      models.DefaultTradeWindowS,
+	TradeOppDistance:  models.DefaultTradeOppDistance,
+	BlindFloorMS:      thresholds.UtilBlindFloorMS,
+	AimEngageWindowMS: thresholds.AimEngageWindowMS,
+	AimShotConeDeg:    thresholds.AimShotConeDeg,
+	AimTTKGraceMS:     thresholds.AimTTKKillGraceMS,
+	BurstGapMS:        thresholds.BurstGapMS,
+	BurstMinShots:     thresholds.BurstMinShots,
 }
 
 // Setting keys of analysis_settings (user-settable analysis values that are not
@@ -50,7 +55,12 @@ var DefaultConfig = models.AnalysisConfig{
 // (its default from the thresholds registry), a field on models.AnalysisConfig read
 // and written in settingsOf / applySettings below, and a declared derivation Input.
 const (
-	settingBlindFloorMS = "blind_floor_ms"
+	settingBlindFloorMS      = "blind_floor_ms"
+	settingAimEngageWindowMS = "aim_engage_window_ms"
+	settingAimShotConeDeg    = "aim_shot_cone_deg"
+	settingAimTTKGraceMS     = "aim_ttk_grace_ms"
+	settingBurstGapMS        = "burst_gap_ms"
+	settingBurstMinShots     = "burst_min_shots"
 )
 
 // analysisSettingDefaults is every analysis_settings key with its seeded default.
@@ -59,16 +69,33 @@ var analysisSettingDefaults = []struct {
 	value float64
 }{
 	{settingBlindFloorMS, thresholds.UtilBlindFloorMS},
+	{settingAimEngageWindowMS, thresholds.AimEngageWindowMS},
+	{settingAimShotConeDeg, thresholds.AimShotConeDeg},
+	{settingAimTTKGraceMS, thresholds.AimTTKKillGraceMS},
+	{settingBurstGapMS, thresholds.BurstGapMS},
+	{settingBurstMinShots, thresholds.BurstMinShots},
 }
 
 // settingsOf is the analysis_settings row set a config carries.
 func settingsOf(c models.AnalysisConfig) map[string]float64 {
-	return map[string]float64{settingBlindFloorMS: c.BlindFloorMS}
+	return map[string]float64{
+		settingBlindFloorMS:      c.BlindFloorMS,
+		settingAimEngageWindowMS: c.AimEngageWindowMS,
+		settingAimShotConeDeg:    c.AimShotConeDeg,
+		settingAimTTKGraceMS:     c.AimTTKGraceMS,
+		settingBurstGapMS:        c.BurstGapMS,
+		settingBurstMinShots:     c.BurstMinShots,
+	}
 }
 
 // applySettings fills a config's settings fields from the stored rows.
 func applySettings(c *models.AnalysisConfig, vals map[string]float64) {
 	c.BlindFloorMS = vals[settingBlindFloorMS]
+	c.AimEngageWindowMS = vals[settingAimEngageWindowMS]
+	c.AimShotConeDeg = vals[settingAimShotConeDeg]
+	c.AimTTKGraceMS = vals[settingAimTTKGraceMS]
+	c.BurstGapMS = vals[settingBurstGapMS]
+	c.BurstMinShots = vals[settingBurstMinShots]
 }
 
 // readSettings seeds any missing analysis_settings default (ON CONFLICT DO NOTHING,

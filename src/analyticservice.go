@@ -318,12 +318,17 @@ func throttledHeatmapProgress(window time.Duration, emit func(HeatmapProgressEve
 // be priced (prices not extracted yet), and PricesAvailable says whether
 // any equipment price has been extracted at all.
 type AnalysisConfigView struct {
-	TradeWindowS     float64            `json:"tradeWindowS"`
-	TradeOppDistance int                `json:"tradeOppDistance"`
-	BlindFloorMS     float64            `json:"blindFloorMS"`
-	Loadouts         models.BuyLoadouts `json:"loadouts"`
-	Values           *models.BuyValues  `json:"values"`
-	PricesAvailable  bool               `json:"pricesAvailable"`
+	TradeWindowS      float64            `json:"tradeWindowS"`
+	TradeOppDistance  int                `json:"tradeOppDistance"`
+	BlindFloorMS      float64            `json:"blindFloorMS"`
+	AimEngageWindowMS float64            `json:"aimEngageWindowMS"`
+	AimShotConeDeg    float64            `json:"aimShotConeDeg"`
+	AimTTKGraceMS     float64            `json:"aimTTKGraceMS"`
+	BurstGapMS        float64            `json:"burstGapMS"`
+	BurstMinShots     float64            `json:"burstMinShots"`
+	Loadouts          models.BuyLoadouts `json:"loadouts"`
+	Values            *models.BuyValues  `json:"values"`
+	PricesAvailable   bool               `json:"pricesAvailable"`
 	// Changed reports whether THIS SetAnalysisConfig stored new values: a
 	// save the store judged identical returns the stored view with Changed
 	// false (no write, no fingerprint publish, nothing goes behind), so the
@@ -337,10 +342,15 @@ type AnalysisConfigView struct {
 // keep the stored value), so a loadout-only save never has to restate
 // them.
 type AnalysisConfigInput struct {
-	TradeWindowS     *float64            `json:"tradeWindowS"`
-	TradeOppDistance *int                `json:"tradeOppDistance"`
-	BlindFloorMS     *float64            `json:"blindFloorMS"`
-	Loadouts         *models.BuyLoadouts `json:"loadouts"`
+	TradeWindowS      *float64            `json:"tradeWindowS"`
+	TradeOppDistance  *int                `json:"tradeOppDistance"`
+	BlindFloorMS      *float64            `json:"blindFloorMS"`
+	AimEngageWindowMS *float64            `json:"aimEngageWindowMS"`
+	AimShotConeDeg    *float64            `json:"aimShotConeDeg"`
+	AimTTKGraceMS     *float64            `json:"aimTTKGraceMS"`
+	BurstGapMS        *float64            `json:"burstGapMS"`
+	BurstMinShots     *float64            `json:"burstMinShots"`
+	Loadouts          *models.BuyLoadouts `json:"loadouts"`
 }
 
 // GetAnalysisConfig returns the active analysis rules with the four
@@ -363,11 +373,16 @@ func (s *AnalyticsService) analysisView() (AnalysisConfigView, error) {
 		return AnalysisConfigView{}, err
 	}
 	view := AnalysisConfigView{
-		TradeWindowS:     in.Config.TradeWindowS,
-		TradeOppDistance: in.Config.TradeOppDistance,
-		BlindFloorMS:     in.Config.BlindFloorMS,
-		Loadouts:         in.Loadouts,
-		PricesAvailable:  len(prices) > 0,
+		TradeWindowS:      in.Config.TradeWindowS,
+		TradeOppDistance:  in.Config.TradeOppDistance,
+		BlindFloorMS:      in.Config.BlindFloorMS,
+		AimEngageWindowMS: in.Config.AimEngageWindowMS,
+		AimShotConeDeg:    in.Config.AimShotConeDeg,
+		AimTTKGraceMS:     in.Config.AimTTKGraceMS,
+		BurstGapMS:        in.Config.BurstGapMS,
+		BurstMinShots:     in.Config.BurstMinShots,
+		Loadouts:          in.Loadouts,
+		PricesAvailable:   len(prices) > 0,
 	}
 	if values, ok := models.DeriveBuyValues(in.Loadouts, prices); ok {
 		v := values
@@ -405,9 +420,14 @@ func (s *AnalyticsService) SetAnalysisConfig(in AnalysisConfigInput) (AnalysisCo
 		return AnalysisConfigView{}, err
 	}
 	next := models.AnalysisConfig{
-		TradeWindowS:     cur.TradeWindowS,
-		TradeOppDistance: cur.TradeOppDistance,
-		BlindFloorMS:     cur.BlindFloorMS,
+		TradeWindowS:      cur.TradeWindowS,
+		TradeOppDistance:  cur.TradeOppDistance,
+		BlindFloorMS:      cur.BlindFloorMS,
+		AimEngageWindowMS: cur.AimEngageWindowMS,
+		AimShotConeDeg:    cur.AimShotConeDeg,
+		AimTTKGraceMS:     cur.AimTTKGraceMS,
+		BurstGapMS:        cur.BurstGapMS,
+		BurstMinShots:     cur.BurstMinShots,
 	}
 	if in.TradeWindowS != nil {
 		next.TradeWindowS = *in.TradeWindowS
@@ -417,6 +437,21 @@ func (s *AnalyticsService) SetAnalysisConfig(in AnalysisConfigInput) (AnalysisCo
 	}
 	if in.BlindFloorMS != nil {
 		next.BlindFloorMS = *in.BlindFloorMS
+	}
+	if in.AimEngageWindowMS != nil {
+		next.AimEngageWindowMS = *in.AimEngageWindowMS
+	}
+	if in.AimShotConeDeg != nil {
+		next.AimShotConeDeg = *in.AimShotConeDeg
+	}
+	if in.AimTTKGraceMS != nil {
+		next.AimTTKGraceMS = *in.AimTTKGraceMS
+	}
+	if in.BurstGapMS != nil {
+		next.BurstGapMS = *in.BurstGapMS
+	}
+	if in.BurstMinShots != nil {
+		next.BurstMinShots = *in.BurstMinShots
 	}
 	loadouts := cur.Loadouts
 	if in.Loadouts != nil {
@@ -433,6 +468,22 @@ func (s *AnalyticsService) SetAnalysisConfig(in AnalysisConfigInput) (AnalysisCo
 	if !(next.BlindFloorMS >= 0 && next.BlindFloorMS <= thresholds.UtilBlindCapMS) {
 		return AnalysisConfigView{}, fmt.Errorf("blind floor must be between 0 and %d ms (the game's blind cap)", thresholds.UtilBlindCapMS)
 	}
+	// The aim bounds (the same numbers the Analysis Primitives inputs carry).
+	if err := checkAimBound("aim engagement window", "ms", next.AimEngageWindowMS, 0, 5000); err != nil {
+		return AnalysisConfigView{}, err
+	}
+	if err := checkAimBound("aim shot cone", "degrees", next.AimShotConeDeg, 0, 90); err != nil {
+		return AnalysisConfigView{}, err
+	}
+	if err := checkAimBound("aim kill grace", "ms", next.AimTTKGraceMS, 0, 2000); err != nil {
+		return AnalysisConfigView{}, err
+	}
+	if err := checkAimBound("burst gap", "ms", next.BurstGapMS, 0, 2000); err != nil {
+		return AnalysisConfigView{}, err
+	}
+	if err := checkAimBound("burst minimum shots", "shots", next.BurstMinShots, 1, 30); err != nil {
+		return AnalysisConfigView{}, err
+	}
 	prices, err := s.st.EquipmentPrices()
 	if err != nil {
 		return AnalysisConfigView{}, err
@@ -445,6 +496,11 @@ func (s *AnalyticsService) SetAnalysisConfig(in AnalysisConfigInput) (AnalysisCo
 	if next.TradeWindowS == cur.TradeWindowS &&
 		next.TradeOppDistance == cur.TradeOppDistance &&
 		next.BlindFloorMS == cur.BlindFloorMS &&
+		next.AimEngageWindowMS == cur.AimEngageWindowMS &&
+		next.AimShotConeDeg == cur.AimShotConeDeg &&
+		next.AimTTKGraceMS == cur.AimTTKGraceMS &&
+		next.BurstGapMS == cur.BurstGapMS &&
+		next.BurstMinShots == cur.BurstMinShots &&
 		store.SameLoadouts(loadouts, cur.Loadouts) {
 		return cur, nil
 	}
@@ -1716,3 +1772,12 @@ func (s *AnalyticsService) SaveFilter(name, scope, filterJSON string) (models.Sa
 }
 
 func (s *AnalyticsService) DeleteSavedFilter(id int64) error { return s.st.DeleteSavedFilter(id) }
+
+// checkAimBound is the persistence-boundary check of one aim setting: a finite value within
+// [lo, hi] (NaN fails every comparison, so it is refused too).
+func checkAimBound(name, unit string, v, lo, hi float64) error {
+	if !(v >= lo && v <= hi) {
+		return fmt.Errorf("%s must be between %g and %g %s", name, lo, hi, unit)
+	}
+	return nil
+}

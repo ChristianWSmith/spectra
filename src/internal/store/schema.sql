@@ -1089,6 +1089,110 @@ CREATE TABLE IF NOT EXISTS utility_flash_blinds (
 	PRIMARY KEY (match_id, flash_seq, blind_seq)
 );
 
+-- Aim facts (analytics.AimFacts, written by store.ReplaceAimFactsTx): the knob-free facts
+-- of the aim metrics, one producer per table. Seq is events.seq (per match). The metrics read
+-- these and the rule tables below; no aim setting is read here. Columns: aim_shots one row per
+-- live weapon_fire (utility = a grenade throw, in_encounter = a sighting covers the tick,
+-- counter_strafed NULL when the shot has no sampled speed or a known weapon speed); aim_hits one
+-- row per shot with a counted hit (head = any hit to the head); aim_encounters one row per stored
+-- encounter (crosshair_deg = the angle at the sighting, first_damage_tick / first_fire_tick = the
+-- first raw damage and fire ticks from the sighting on, ttd_tick / ttd_weapon = the first raw
+-- damage tick inside the encounter and its first non-world weapon); aim_encounter_shots the live
+-- non-utility shots inside an encounter's sample span with their angle; aim_kills one row per
+-- credited kill with the shooter's first damage tick on the victim before it.
+CREATE TABLE IF NOT EXISTS aim_shots (
+	match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+	seq INTEGER NOT NULL,
+	shooter TEXT NOT NULL,
+	round INTEGER NOT NULL,
+	tick INTEGER NOT NULL,
+	weapon TEXT NOT NULL,
+	utility INTEGER NOT NULL,
+	rate REAL NOT NULL,
+	in_encounter INTEGER NOT NULL,
+	counter_strafed INTEGER,
+	PRIMARY KEY (match_id, seq)
+);
+
+CREATE TABLE IF NOT EXISTS aim_hits (
+	match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+	shooter TEXT NOT NULL,
+	round INTEGER NOT NULL,
+	tick INTEGER NOT NULL,
+	weapon TEXT NOT NULL,
+	head INTEGER NOT NULL,
+	in_encounter INTEGER NOT NULL,
+	PRIMARY KEY (match_id, shooter, round, tick, weapon)
+);
+
+CREATE TABLE IF NOT EXISTS aim_encounters (
+	match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+	encounter_id INTEGER NOT NULL,
+	shooter TEXT NOT NULL,
+	enemy TEXT NOT NULL,
+	round INTEGER NOT NULL,
+	start_tick INTEGER NOT NULL,
+	end_tick INTEGER NOT NULL,
+	rate REAL NOT NULL,
+	crosshair_deg REAL,
+	first_damage_tick INTEGER,
+	first_fire_tick INTEGER,
+	ttd_tick INTEGER,
+	ttd_weapon TEXT,
+	PRIMARY KEY (match_id, encounter_id)
+);
+
+CREATE TABLE IF NOT EXISTS aim_encounter_shots (
+	match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+	encounter_id INTEGER NOT NULL,
+	seq INTEGER NOT NULL,
+	tick INTEGER NOT NULL,
+	crosshair_deg REAL,
+	PRIMARY KEY (match_id, encounter_id, seq)
+);
+
+CREATE TABLE IF NOT EXISTS aim_kills (
+	match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+	seq INTEGER NOT NULL,
+	shooter TEXT NOT NULL,
+	victim TEXT NOT NULL,
+	round INTEGER NOT NULL,
+	kill_tick INTEGER NOT NULL,
+	rate REAL NOT NULL,
+	weapon TEXT NOT NULL,
+	first_damage_tick INTEGER,
+	PRIMARY KEY (match_id, seq)
+);
+
+-- Aim rule outcomes (analytics.AimRules, written by store.ReplaceAimRulesTx): the knob-dependent
+-- interpretation of the facts above under the five aim analysis settings (analysis_settings).
+-- aim_shot_rules.in_burst: the shot is in a run of at least burst_min_shots shots (neighbours closer
+-- than burst_gap_ms). aim_encounter_rules.engaged: the shooter damaged or fired at the enemy within
+-- aim_engage_window_ms of the sighting; first_shot_in_cone_tick: the earliest in-cone shot in that
+-- window (aim_shot_cone_deg). aim_kill_rules.in_grace: an encounter of the pair covers the first
+-- damage tick and ends at most aim_ttk_grace_ms before the kill.
+CREATE TABLE IF NOT EXISTS aim_shot_rules (
+	match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+	seq INTEGER NOT NULL,
+	in_burst INTEGER NOT NULL,
+	PRIMARY KEY (match_id, seq)
+);
+
+CREATE TABLE IF NOT EXISTS aim_encounter_rules (
+	match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+	encounter_id INTEGER NOT NULL,
+	engaged INTEGER NOT NULL,
+	first_shot_in_cone_tick INTEGER,
+	PRIMARY KEY (match_id, encounter_id)
+);
+
+CREATE TABLE IF NOT EXISTS aim_kill_rules (
+	match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+	seq INTEGER NOT NULL,
+	in_grace INTEGER NOT NULL,
+	PRIMARY KEY (match_id, seq)
+);
+
 -- Zone-event linkage: the zone each stored event and grenade row sits in, resolved
 -- against the map's ACTIVE zone set at analyze time (analytics.Compute — written
 -- beside grenade_links, same pass). One row per (match, src, seq, role).
@@ -3112,7 +3216,7 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
  'int',
  'Formula: count(events) of weapon fire, grenade throws excluded, partitioned by weapon. Shots with that weapon in this match, addressed per player, dim = the weapon name.', 'builtin', CURRENT_TIMESTAMP),
 ('match_weapon_hits', 'Hits by weapon', 'Hits',
- 'WITH {{AIM_HITS_CTE_MATCH}} SELECT hx.sh AS subject_key, hx.weapon AS dim, COUNT(*) AS value FROM hx WHERE {{HUMAN:hx.sh}} AND {{NOT_WORLD:hx.weapon}} GROUP BY hx.sh, hx.weapon',
+ 'SELECT hx.shooter AS subject_key, hx.weapon AS dim, COUNT(*) AS value FROM aim_hits AS hx WHERE hx.match_id = :match_id AND {{HUMAN:hx.shooter}} AND {{NOT_WORLD:hx.weapon}} GROUP BY hx.shooter, hx.weapon',
  'int',
  'Formula: count of shots with at least one counted hit (utility and team damage excluded; a multi-pellet shot counts once), partitioned by weapon, addressed per player. dim = the weapon name.', 'builtin', CURRENT_TIMESTAMP),
 ('match_weapon_accuracy', 'Accuracy by weapon', 'Accuracy %',
@@ -3120,7 +3224,7 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
  'percent',
  'Formula: hits / shots, NULL when shots = 0. Hits with that weapon over shots with it in this match, addressed per player, dim = the weapon name.', 'builtin', CURRENT_TIMESTAMP),
 ('match_weapon_head_accuracy', 'Head accuracy by weapon', 'Head accuracy %',
- 'WITH {{AIM_HITS_CTE_MATCH}} SELECT hx.sh AS subject_key, hx.weapon AS dim, 1.0 * SUM(hx.head) / COUNT(*) AS value FROM hx WHERE {{HUMAN:hx.sh}} AND {{NOT_WORLD:hx.weapon}} GROUP BY hx.sh, hx.weapon',
+ 'SELECT hx.shooter AS subject_key, hx.weapon AS dim, 1.0 * SUM(hx.head) / COUNT(*) AS value FROM aim_hits AS hx WHERE hx.match_id = :match_id AND {{HUMAN:hx.shooter}} AND {{NOT_WORLD:hx.weapon}} GROUP BY hx.shooter, hx.weapon',
  'percent',
  'Formula: shots with a counted hit to the head / shots with a counted hit, with that weapon, NULL with none. Shot-level as match head accuracy; addressed per player, dim = the weapon name.', 'builtin', CURRENT_TIMESTAMP),
 ('match_weapon_hs_pct', 'Headshot % by weapon', 'HS %',
@@ -3313,56 +3417,56 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
 -- Fraction, NULL with no judged shots or no weapons rows.
 INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origin, created_at) VALUES
 ('match_counter_strafe_rate', 'Match counter-strafing %', 'Counter-strafe %',
- 'WITH wk(display, weapon_key) AS (VALUES {{WEAPON_KEY_VALUES}}), ev AS (SELECT e.id AS id, e.match_id AS match_id, e.round AS round, e.tick AS tick, e.weapon AS weapon, e.attacker AS steam_id FROM events AS e WHERE e.kind = ''weapon_fire'' AND e.match_id = :match_id AND e.post_match = 0), spd AS (SELECT ev.id AS id, ev.steam_id AS steam_id, ev.weapon AS weapon, MAX(CASE WHEN w.p1 = ev.steam_id THEN s.p1_speed ELSE s.p2_speed END) AS speed FROM ev JOIN encounter_windows AS w ON w.match_id = ev.match_id AND w.round = ev.round AND (w.p1 = ev.steam_id OR w.p2 = ev.steam_id) JOIN encounter_window_samples AS s ON s.window_id = w.id AND s.tick = ev.tick GROUP BY ev.id, ev.steam_id, ev.weapon), judged AS (SELECT spd.steam_id AS steam_id, spd.speed AS speed, wp.max_run_speed * {{CONST:COUNTER_STRAFE_FRACTION}} AS threshold FROM spd JOIN wk ON wk.display = spd.weapon JOIN weapons AS wp ON wp.weapon_key = wk.weapon_key WHERE spd.speed IS NOT NULL) SELECT judged.steam_id AS subject_key, '''' AS dim, 1.0 * SUM(CASE WHEN judged.speed < judged.threshold THEN 1 ELSE 0 END) / COUNT(*) AS value FROM judged WHERE {{HUMAN:judged.steam_id}} GROUP BY judged.steam_id',
+ 'SELECT s.shooter AS subject_key, '''' AS dim, 1.0 * SUM(CASE WHEN s.counter_strafed = 1 THEN 1 ELSE 0 END) / COUNT(s.counter_strafed) AS value FROM aim_shots AS s WHERE s.match_id = :match_id AND {{HUMAN:s.shooter}} AND s.counter_strafed IS NOT NULL GROUP BY s.shooter',
  'percent',
  'Formula: shots fired below the counter-strafe threshold ÷ shots fired with a sampled speed and a known weapon, in this match — addressed per player, over the joined sources.',
  'builtin', CURRENT_TIMESTAMP),
-('career_counter_strafe_rate', 'Counter-strafing %', '', 'WITH wk(display, weapon_key) AS (VALUES {{WEAPON_KEY_VALUES}}), ev AS (SELECT e.id AS id, e.match_id AS match_id, e.round AS round, e.tick AS tick, e.weapon AS weapon FROM events AS e JOIN matches AS m ON m.id = e.match_id AND {{READY_COND:m}} WHERE e.kind = ''weapon_fire'' AND e.attacker = :steam_id AND e.post_match = 0), spd AS (SELECT ev.id AS id, ev.weapon AS weapon, MAX(CASE WHEN w.p1 = :steam_id THEN s.p1_speed ELSE s.p2_speed END) AS speed FROM ev JOIN encounter_windows AS w ON w.match_id = ev.match_id AND w.round = ev.round AND (w.p1 = :steam_id OR w.p2 = :steam_id) JOIN encounter_window_samples AS s ON s.window_id = w.id AND s.tick = ev.tick GROUP BY ev.id, ev.weapon), judged AS (SELECT spd.speed AS speed, wp.max_run_speed * {{CONST:COUNTER_STRAFE_FRACTION}} AS threshold FROM spd JOIN wk ON wk.display = spd.weapon JOIN weapons AS wp ON wp.weapon_key = wk.weapon_key WHERE spd.speed IS NOT NULL) {{CAREER_HEAD}}1.0 * SUM(CASE WHEN judged.speed < judged.threshold THEN 1 ELSE 0 END) / COUNT(*) AS value FROM judged', 'percent', 'Formula: shots fired while horizontal speed is below 0.34 × the weapon''s max run speed ÷ shots fired with a sampled speed and a known weapon. addressed per player.', 'builtin', CURRENT_TIMESTAMP);
+('career_counter_strafe_rate', 'Counter-strafing %', '', 'SELECT :steam_id AS subject_key, '''' AS dim, 1.0 * SUM(CASE WHEN s.counter_strafed = 1 THEN 1 ELSE 0 END) / COUNT(s.counter_strafed) AS value FROM aim_shots AS s JOIN matches AS m ON m.id = s.match_id AND {{READY_COND:m}} WHERE s.shooter = :steam_id AND s.counter_strafed IS NOT NULL', 'percent', 'Formula: shots fired while horizontal speed is below 0.34 × the weapon''s max run speed ÷ shots fired with a sampled speed and a known weapon. addressed per player.', 'builtin', CURRENT_TIMESTAMP);
 
 -- Aim and engagements (DESIGN.md 4.8), profile scope: subject = the player (:steam_id),
 -- all time, one value per player. The encounter is the shot-seeded window (owner ruling
 -- 2026-11-28). Crosshair rows use the stored pitch and yaw (sign and units not yet verified
 -- against a real demo). Counter-strafing is a separate metric and is not here.
 INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origin, created_at) VALUES
-('career_aim_engagements', 'Engagements', '', '{{CAREER_HEAD}}(SELECT COUNT(*) FROM encounters AS e JOIN matches AS m ON m.id = e.match_id AND {{READY_COND:m}} WHERE e.shooter = :steam_id AND e.shooter <> '''' AND {{AIM_ENGAGED}}) AS value',
+('career_aim_engagements', 'Engagements', '', '{{CAREER_HEAD}}(SELECT COUNT(*) FROM aim_encounters AS x JOIN aim_encounter_rules AS r ON r.match_id = x.match_id AND r.encounter_id = x.encounter_id JOIN matches AS m ON m.id = x.match_id AND {{READY_COND:m}} WHERE x.shooter = :steam_id AND x.shooter <> '''' AND r.engaged = 1) AS value',
  'int',
  'Formula: count(encounters where the player damaged the enemy or fired within 2 s of the sighting). addressed per player (profile); the sightings denominator.',
  'builtin', CURRENT_TIMESTAMP),
-('career_aim_ttd_ms', 'Time to damage', '', 'WITH t AS (SELECT e.start_tick AS st, COALESCE(NULLIF(m.tick_rate, 0), {{CONST:UTIL_DEFAULT_TICK_RATE}}) AS rate, (SELECT MIN(d.tick) FROM events AS d WHERE d.match_id = e.match_id AND d.round = e.round AND {{LIVE_EVENT:d:damage}} AND d.attacker = e.shooter AND d.victim = e.enemy AND d.tick >= e.start_tick AND d.tick <= e.end_tick) AS ft FROM encounters AS e JOIN matches AS m ON m.id = e.match_id AND {{READY_COND:m}} WHERE e.shooter = :steam_id AND e.shooter <> '''' AND {{AIM_ENGAGED}}) {{CAREER_HEAD}}AVG(1000.0 * (ft - st) / rate) AS value FROM t WHERE ft IS NOT NULL',
+('career_aim_ttd_ms', 'Time to damage', '', 'WITH t AS (SELECT x.start_tick AS st, x.rate AS rate, x.ttd_tick AS ft FROM aim_encounters AS x JOIN aim_encounter_rules AS r ON r.match_id = x.match_id AND r.encounter_id = x.encounter_id JOIN matches AS m ON m.id = x.match_id AND {{READY_COND:m}} WHERE x.shooter = :steam_id AND x.shooter <> '''' AND r.engaged = 1) {{CAREER_HEAD}}AVG(1000.0 * (ft - st) / rate) AS value FROM t WHERE ft IS NOT NULL',
  'int',
  'Formula: mean(first damage tick − sighting tick, in ms) over the player''s encounters with damage on that enemy, up to the encounter end tick. addressed per player (profile). NULL with none.',
  'builtin', CURRENT_TIMESTAMP),
-('career_aim_ttk_ms', 'Time to kill', '', 'WITH k AS (SELECT e.match_id AS mid, e.round AS rnd, e.victim AS victim, e.tick AS kt, m.tick_rate AS tr FROM events AS e JOIN kill_credit AS kc ON kc.match_id = e.match_id AND kc.seq = e.seq JOIN matches AS m ON m.id = e.match_id AND {{READY_COND:m}} WHERE e.attacker = :steam_id AND e.attacker <> '''' AND kc.counts_as_kill = 1 AND e.victim <> ''''), t AS (SELECT k.mid AS mid, k.rnd AS rnd, k.victim AS victim, k.kt AS kt, COALESCE(NULLIF(k.tr, 0), {{CONST:UTIL_DEFAULT_TICK_RATE}}) AS rate, (SELECT MIN(d.tick) FROM events AS d WHERE d.match_id = k.mid AND d.round = k.rnd AND {{LIVE_EVENT:d:damage}} AND d.attacker = :steam_id AND d.victim = k.victim AND d.tick < k.kt) AS ft FROM k), c AS (SELECT t.kt AS kt, t.rate AS rate, t.ft AS ft FROM t WHERE t.ft IS NOT NULL AND EXISTS (SELECT 1 FROM encounters AS en WHERE en.match_id = t.mid AND en.round = t.rnd AND en.shooter = :steam_id AND en.enemy = t.victim AND en.start_tick <= t.ft AND en.end_tick + {{CONST:AIM_TTK_KILL_GRACE_MS}} * t.rate / 1000.0 >= t.kt)) {{CAREER_HEAD}}AVG(1000.0 * (kt - ft) / rate) AS value FROM c',
+('career_aim_ttk_ms', 'Time to kill', '', 'WITH t AS (SELECT k.kill_tick AS kt, k.rate AS rate, k.first_damage_tick AS ft FROM aim_kills AS k JOIN aim_kill_rules AS r ON r.match_id = k.match_id AND r.seq = k.seq JOIN matches AS m ON m.id = k.match_id AND {{READY_COND:m}} WHERE k.shooter = :steam_id AND k.shooter <> '''' AND k.victim <> '''' AND r.in_grace = 1) {{CAREER_HEAD}}AVG(1000.0 * (kt - ft) / rate) AS value FROM t WHERE ft IS NOT NULL',
  'int',
  'Formula: mean(kill tick − first damage tick, in ms) over the player''s non-team kills of enemies it damaged earlier in one encounter window; one-hit kills excluded. addressed per player (profile).',
  'builtin', CURRENT_TIMESTAMP),
-('career_aim_ttd_ms_by_weapon', 'Time to damage by weapon', '', 'WITH t AS (SELECT e.shooter AS sh, e.start_tick AS st, COALESCE(NULLIF(m.tick_rate, 0), {{CONST:UTIL_DEFAULT_TICK_RATE}}) AS rate, (SELECT MIN(d.tick) FROM events AS d WHERE d.match_id = e.match_id AND d.round = e.round AND {{LIVE_EVENT:d:damage}} AND d.attacker = e.shooter AND d.victim = e.enemy AND d.tick >= e.start_tick AND d.tick <= e.end_tick) AS ft, (SELECT d.weapon FROM events AS d WHERE d.match_id = e.match_id AND d.round = e.round AND {{LIVE_EVENT:d:damage}} AND d.attacker = e.shooter AND d.victim = e.enemy AND d.tick >= e.start_tick AND d.tick <= e.end_tick AND {{NOT_WORLD:d.weapon}} ORDER BY d.tick, d.seq LIMIT 1) AS fw FROM encounters AS e JOIN matches AS m ON m.id = e.match_id AND {{READY_COND:m}} WHERE e.shooter = :steam_id AND e.shooter <> '''' AND {{AIM_ENGAGED}}) SELECT :steam_id AS subject_key, fw AS dim, AVG(1000.0 * (ft - st) / rate) AS value FROM t WHERE ft IS NOT NULL GROUP BY fw',
+('career_aim_ttd_ms_by_weapon', 'Time to damage by weapon', '', 'WITH t AS (SELECT x.start_tick AS st, x.rate AS rate, x.ttd_tick AS ft, x.ttd_weapon AS fw FROM aim_encounters AS x JOIN aim_encounter_rules AS r ON r.match_id = x.match_id AND r.encounter_id = x.encounter_id JOIN matches AS m ON m.id = x.match_id AND {{READY_COND:m}} WHERE x.shooter = :steam_id AND x.shooter <> '''' AND r.engaged = 1) SELECT :steam_id AS subject_key, fw AS dim, AVG(1000.0 * (ft - st) / rate) AS value FROM t WHERE ft IS NOT NULL GROUP BY fw',
  'int',
  'Formula: mean(first damage tick minus sighting tick, in ms) over the encounters up to the encounter end tick, partitioned by the first damaging weapon, addressed per player, dim = the weapon name.', 'builtin', CURRENT_TIMESTAMP),
-('career_aim_ttk_ms_by_weapon', 'Time to kill by weapon', '', 'WITH k AS (SELECT e.attacker AS sh, e.match_id AS mid, e.round AS rnd, e.victim AS victim, e.tick AS kt, e.weapon AS wp, m.tick_rate AS tr FROM events AS e JOIN kill_credit AS kc ON kc.match_id = e.match_id AND kc.seq = e.seq JOIN matches AS m ON m.id = e.match_id AND {{READY_COND:m}} WHERE e.attacker = :steam_id AND e.attacker <> '''' AND kc.counts_as_kill = 1 AND e.victim <> '''' AND {{NOT_WORLD:e.weapon}}), t AS (SELECT k.sh AS sh, k.mid AS mid, k.rnd AS rnd, k.victim AS victim, k.kt AS kt, k.wp AS wp, COALESCE(NULLIF(k.tr, 0), {{CONST:UTIL_DEFAULT_TICK_RATE}}) AS rate, (SELECT MIN(d.tick) FROM events AS d WHERE d.match_id = k.mid AND d.round = k.rnd AND {{LIVE_EVENT:d:damage}} AND d.attacker = k.sh AND d.victim = k.victim AND d.tick < k.kt) AS ft FROM k), c AS (SELECT t.sh AS sh, t.wp AS wp, t.kt AS kt, t.rate AS rate, t.ft AS ft FROM t WHERE t.ft IS NOT NULL AND EXISTS (SELECT 1 FROM encounters AS en WHERE en.match_id = t.mid AND en.round = t.rnd AND en.shooter = t.sh AND en.enemy = t.victim AND en.start_tick <= t.ft AND en.end_tick + {{CONST:AIM_TTK_KILL_GRACE_MS}} * t.rate / 1000.0 >= t.kt)) SELECT :steam_id AS subject_key, wp AS dim, AVG(1000.0 * (kt - ft) / rate) AS value FROM c GROUP BY wp',
+('career_aim_ttk_ms_by_weapon', 'Time to kill by weapon', '', 'WITH t AS (SELECT k.weapon AS wp, k.kill_tick AS kt, k.rate AS rate, k.first_damage_tick AS ft FROM aim_kills AS k JOIN aim_kill_rules AS r ON r.match_id = k.match_id AND r.seq = k.seq JOIN matches AS m ON m.id = k.match_id AND {{READY_COND:m}} WHERE k.shooter = :steam_id AND k.shooter <> '''' AND k.victim <> '''' AND {{NOT_WORLD:k.weapon}} AND r.in_grace = 1) SELECT :steam_id AS subject_key, wp AS dim, AVG(1000.0 * (kt - ft) / rate) AS value FROM t WHERE ft IS NOT NULL GROUP BY wp',
  'int',
  'Formula: mean(kill tick minus first damage tick, in ms) over non-team kills of enemies damaged earlier in the encounter window, partitioned by weapon, addressed per player, dim = the weapon name.', 'builtin', CURRENT_TIMESTAMP),
-('career_aim_ttfs_ms', 'Time to first shot', '', 'WITH fs AS (SELECT e.id AS eid, e.start_tick AS st, COALESCE(NULLIF(m.tick_rate, 0), {{CONST:UTIL_DEFAULT_TICK_RATE}}) AS rate, MIN(f.tick) AS ft FROM encounters AS e JOIN matches AS m ON m.id = e.match_id AND {{READY_COND:m}} JOIN encounter_windows AS w ON w.id = e.window_id JOIN events AS f ON f.match_id = e.match_id AND f.round = e.round AND {{LIVE_EVENT:f:weapon_fire}} AND f.attacker = e.shooter AND f.weapon NOT IN ({{UTILITY_WEAPONS}}) AND f.tick >= e.start_tick AND f.tick <= e.start_tick + {{CONST:AIM_ENGAGE_WINDOW_MS}} * COALESCE(NULLIF(m.tick_rate, 0), {{CONST:UTIL_DEFAULT_TICK_RATE}}) / 1000.0 JOIN encounter_window_samples AS s ON s.window_id = e.window_id AND s.tick = f.tick WHERE e.shooter = :steam_id AND e.shooter <> '''' AND {{AIM_ANGLE}} <= {{CONST:AIM_SHOT_CONE_DEG}} GROUP BY e.id, e.start_tick, m.tick_rate) {{CAREER_HEAD}}AVG(1000.0 * (ft - st) / rate) AS value FROM fs',
+('career_aim_ttfs_ms', 'Time to first shot', '', 'WITH fs AS (SELECT x.start_tick AS st, x.rate AS rate, r.first_shot_in_cone_tick AS ft FROM aim_encounters AS x JOIN aim_encounter_rules AS r ON r.match_id = x.match_id AND r.encounter_id = x.encounter_id JOIN matches AS m ON m.id = x.match_id AND {{READY_COND:m}} WHERE x.shooter = :steam_id AND x.shooter <> '''' AND r.first_shot_in_cone_tick IS NOT NULL) {{CAREER_HEAD}}AVG(1000.0 * (ft - st) / rate) AS value FROM fs',
  'int',
  'Formula: mean(first qualifying shot tick − sighting tick, in ms) over engagements with one; a shot qualifies within 2 s of sighting if view is within 10° of the head. addressed per player (profile).',
  'builtin', CURRENT_TIMESTAMP),
-('career_aim_crosshair_median_deg', 'Crosshair placement (median)', '', 'WITH {{AIM_CROSSHAIR_CTE}}, r AS (SELECT a, ROW_NUMBER() OVER (ORDER BY a) AS rn, COUNT(*) OVER () AS tot FROM ca WHERE a IS NOT NULL) {{CAREER_HEAD}}AVG(a) AS value FROM r WHERE rn IN ((tot + 1) / 2, (tot + 2) / 2)',
+('career_aim_crosshair_median_deg', 'Crosshair placement (median)', '', 'WITH ca AS (SELECT x.crosshair_deg AS a FROM aim_encounters AS x JOIN aim_encounter_rules AS r ON r.match_id = x.match_id AND r.encounter_id = x.encounter_id JOIN matches AS m ON m.id = x.match_id AND {{READY_COND:m}} WHERE x.shooter = :steam_id AND x.shooter <> '''' AND r.engaged = 1), r AS (SELECT a, ROW_NUMBER() OVER (ORDER BY a) AS rn, COUNT(*) OVER () AS tot FROM ca WHERE a IS NOT NULL) {{CAREER_HEAD}}AVG(a) AS value FROM r WHERE rn IN ((tot + 1) / 2, (tot + 2) / 2)',
  'float1',
  'Formula: median angle in degrees between the player''s view and the vector to the enemy''s head, at each sighting tick. addressed per player (profile). Sign and units unverified against a demo.',
  'builtin', CURRENT_TIMESTAMP),
-('career_aim_crosshair_spread_deg', 'Crosshair placement (spread)', '', 'WITH {{AIM_CROSSHAIR_CTE}}, r AS (SELECT a, ROW_NUMBER() OVER (ORDER BY a) AS rn, COUNT(*) OVER () AS tot FROM ca WHERE a IS NOT NULL), q AS (SELECT (SELECT a FROM r WHERE rn = (25 * n + 99) / 100) AS q1, (SELECT a FROM r WHERE rn = (75 * n + 99) / 100) AS q3 FROM (SELECT MAX(tot) AS n FROM r)) {{CAREER_HEAD}}q3 - q1 AS value FROM q',
+('career_aim_crosshair_spread_deg', 'Crosshair placement (spread)', '', 'WITH ca AS (SELECT x.crosshair_deg AS a FROM aim_encounters AS x JOIN aim_encounter_rules AS r ON r.match_id = x.match_id AND r.encounter_id = x.encounter_id JOIN matches AS m ON m.id = x.match_id AND {{READY_COND:m}} WHERE x.shooter = :steam_id AND x.shooter <> '''' AND r.engaged = 1), r AS (SELECT a, ROW_NUMBER() OVER (ORDER BY a) AS rn, COUNT(*) OVER () AS tot FROM ca WHERE a IS NOT NULL), q AS (SELECT (SELECT a FROM r WHERE rn = (25 * n + 99) / 100) AS q1, (SELECT a FROM r WHERE rn = (75 * n + 99) / 100) AS q3 FROM (SELECT MAX(tot) AS n FROM r)) {{CAREER_HEAD}}q3 - q1 AS value FROM q',
  'float1',
  'Formula: interquartile range (75th minus 25th nearest-rank percentile, degrees) of the crosshair placement angles. addressed per player (profile). Sign and units unverified against a demo.',
  'builtin', CURRENT_TIMESTAMP),
-('career_aim_accuracy', 'Accuracy', '', 'WITH {{AIM_HITS_CTE}}, {{AIM_SHOTS_CTE}}, h AS (SELECT COUNT(*) AS n FROM hx), s AS (SELECT COUNT(*) AS n FROM sx) {{CAREER_HEAD}}CASE WHEN (SELECT n FROM s) > 0 THEN 1.0 * (SELECT n FROM h) / (SELECT n FROM s) END AS value',
+('career_aim_accuracy', 'Accuracy', '', 'WITH h AS (SELECT COUNT(*) AS n FROM aim_hits AS hx JOIN matches AS m ON m.id = hx.match_id AND {{READY_COND:m}} WHERE hx.shooter = :steam_id), s AS (SELECT COUNT(*) AS n FROM aim_shots AS sx JOIN matches AS m ON m.id = sx.match_id AND {{READY_COND:m}} WHERE sx.shooter = :steam_id AND sx.utility = 0) {{CAREER_HEAD}}CASE WHEN (SELECT n FROM s) > 0 THEN 1.0 * (SELECT n FROM h) / (SELECT n FROM s) END AS value',
  'percent',
  'Formula: count(counted weapon hits) ÷ count(weapon shots fired), grenade throws excluded. addressed per player (profile). NULL with no shots. Multi-hit shots can exceed 100%.',
  'builtin', CURRENT_TIMESTAMP),
-('career_aim_head_accuracy', 'Head accuracy', '', 'WITH {{AIM_HITS_CTE}}, h AS (SELECT COUNT(*) AS n, SUM(hx.head) AS hs FROM hx) {{CAREER_HEAD}}CASE WHEN n > 0 THEN 1.0 * hs / n END AS value FROM h',
+('career_aim_head_accuracy', 'Head accuracy', '', 'WITH h AS (SELECT COUNT(*) AS n, SUM(hx.head) AS hs FROM aim_hits AS hx JOIN matches AS m ON m.id = hx.match_id AND {{READY_COND:m}} WHERE hx.shooter = :steam_id) {{CAREER_HEAD}}CASE WHEN n > 0 THEN 1.0 * hs / n END AS value FROM h',
  'percent',
  'Formula: count(headshot hits) ÷ count(counted weapon hits) — the headshot share of hits, addressed per player (profile). NULL with no hits. Distinct from the Head share of kills in 4.2.',
  'builtin', CURRENT_TIMESTAMP),
-('career_aim_spray_accuracy', 'Spray accuracy', '', 'WITH {{AIM_HITS_CTE}}, {{AIM_SHOTS_CTE}}, {{AIM_BURST_CTES}}, hb AS (SELECT COUNT(*) AS n FROM hx JOIN sb ON sb.match_id = hx.match_id AND sb.tick = hx.tick), nb AS (SELECT COUNT(*) AS n FROM sb) {{CAREER_HEAD}}1.0 * (SELECT n FROM hb) / (SELECT n FROM nb) AS value',
+('career_aim_spray_accuracy', 'Spray accuracy', '', 'WITH sb AS (SELECT sx.match_id AS match_id, sx.tick AS tick FROM aim_shots AS sx JOIN aim_shot_rules AS br ON br.match_id = sx.match_id AND br.seq = sx.seq JOIN matches AS m ON m.id = sx.match_id AND {{READY_COND:m}} WHERE sx.shooter = :steam_id AND sx.utility = 0 AND br.in_burst = 1), hb AS (SELECT COUNT(*) AS n FROM aim_hits AS hx JOIN matches AS m ON m.id = hx.match_id AND {{READY_COND:m}} JOIN sb ON sb.match_id = hx.match_id AND sb.tick = hx.tick WHERE hx.shooter = :steam_id), nb AS (SELECT COUNT(*) AS n FROM sb) {{CAREER_HEAD}}1.0 * (SELECT n FROM hb) / (SELECT n FROM nb) AS value',
  'percent',
  'Formula: hits on burst shots ÷ burst shots. A burst is 4+ consecutive shots in a round, each under 1 s after the last. Shown only with 30+ burst shots, else NULL. addressed per player (profile).',
  'builtin', CURRENT_TIMESTAMP);
@@ -3372,43 +3476,43 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
 -- same rules with the match, not the player, as the scope: see aim_sql.go). No rifle or pistol
 -- split: no metric seed carries a weapon class rule (counter-strafing reads the weapons table).
 INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origin, created_at) VALUES
-('match_aim_engagements', 'Match engagements', 'Engagements', 'SELECT e.shooter AS subject_key, '''' AS dim, COUNT(*) AS value FROM encounters AS e JOIN matches AS m ON m.id = e.match_id WHERE e.match_id = :match_id AND e.shooter <> '''' AND {{HUMAN:e.shooter}} AND {{AIM_ENGAGED}} GROUP BY e.shooter',
+('match_aim_engagements', 'Match engagements', 'Engagements', 'SELECT x.shooter AS subject_key, '''' AS dim, COUNT(*) AS value FROM aim_encounters AS x JOIN aim_encounter_rules AS r ON r.match_id = x.match_id AND r.encounter_id = x.encounter_id WHERE x.match_id = :match_id AND x.shooter <> '''' AND {{HUMAN:x.shooter}} AND r.engaged = 1 GROUP BY x.shooter',
  'int',
  'Formula: count(encounters in this match where the player damaged the enemy or fired within 2 s of the sighting). addressed per player (no partition).',
  'builtin', CURRENT_TIMESTAMP),
-('match_aim_ttd_ms', 'Match time to damage', 'TTD (ms)', 'WITH t AS (SELECT e.shooter AS sh, e.start_tick AS st, COALESCE(NULLIF(m.tick_rate, 0), {{CONST:UTIL_DEFAULT_TICK_RATE}}) AS rate, (SELECT MIN(d.tick) FROM events AS d WHERE d.match_id = e.match_id AND d.round = e.round AND {{LIVE_EVENT:d:damage}} AND d.attacker = e.shooter AND d.victim = e.enemy AND d.tick >= e.start_tick AND d.tick <= e.end_tick) AS ft FROM encounters AS e JOIN matches AS m ON m.id = e.match_id WHERE e.match_id = :match_id AND e.shooter <> '''' AND {{HUMAN:e.shooter}} AND {{AIM_ENGAGED}}) SELECT sh AS subject_key, '''' AS dim, AVG(1000.0 * (ft - st) / rate) AS value FROM t WHERE ft IS NOT NULL GROUP BY sh',
+('match_aim_ttd_ms', 'Match time to damage', 'TTD (ms)', 'WITH t AS (SELECT x.shooter AS sh, x.start_tick AS st, x.rate AS rate, x.ttd_tick AS ft FROM aim_encounters AS x JOIN aim_encounter_rules AS r ON r.match_id = x.match_id AND r.encounter_id = x.encounter_id WHERE x.match_id = :match_id AND x.shooter <> '''' AND {{HUMAN:x.shooter}} AND r.engaged = 1) SELECT sh AS subject_key, '''' AS dim, AVG(1000.0 * (ft - st) / rate) AS value FROM t WHERE ft IS NOT NULL GROUP BY sh',
  'int',
  'Formula: mean(first damage tick minus sighting tick, in ms) over the match''s encounters where the player damaged the enemy, up to encounter end. addressed per player (no partition). NULL with none.',
  'builtin', CURRENT_TIMESTAMP),
-('match_aim_ttk_ms', 'Match time to kill', 'TTK (ms)', 'WITH k AS (SELECT e.attacker AS sh, e.match_id AS mid, e.round AS rnd, e.victim AS victim, e.tick AS kt, m.tick_rate AS tr FROM events AS e JOIN kill_credit AS kc ON kc.match_id = e.match_id AND kc.seq = e.seq JOIN matches AS m ON m.id = e.match_id WHERE e.match_id = :match_id AND e.attacker <> '''' AND {{HUMAN:e.attacker}} AND kc.counts_as_kill = 1 AND e.victim <> ''''), t AS (SELECT k.sh AS sh, k.mid AS mid, k.rnd AS rnd, k.victim AS victim, k.kt AS kt, COALESCE(NULLIF(k.tr, 0), {{CONST:UTIL_DEFAULT_TICK_RATE}}) AS rate, (SELECT MIN(d.tick) FROM events AS d WHERE d.match_id = k.mid AND d.round = k.rnd AND {{LIVE_EVENT:d:damage}} AND d.attacker = k.sh AND d.victim = k.victim AND d.tick < k.kt) AS ft FROM k), c AS (SELECT t.sh AS sh, t.kt AS kt, t.rate AS rate, t.ft AS ft FROM t WHERE t.ft IS NOT NULL AND EXISTS (SELECT 1 FROM encounters AS en WHERE en.match_id = t.mid AND en.round = t.rnd AND en.shooter = t.sh AND en.enemy = t.victim AND en.start_tick <= t.ft AND en.end_tick + {{CONST:AIM_TTK_KILL_GRACE_MS}} * t.rate / 1000.0 >= t.kt)) SELECT sh AS subject_key, '''' AS dim, AVG(1000.0 * (kt - ft) / rate) AS value FROM c GROUP BY sh',
+('match_aim_ttk_ms', 'Match time to kill', 'TTK (ms)', 'WITH t AS (SELECT k.shooter AS sh, k.kill_tick AS kt, k.rate AS rate, k.first_damage_tick AS ft FROM aim_kills AS k JOIN aim_kill_rules AS r ON r.match_id = k.match_id AND r.seq = k.seq WHERE k.match_id = :match_id AND k.shooter <> '''' AND {{HUMAN:k.shooter}} AND k.victim <> '''' AND r.in_grace = 1) SELECT sh AS subject_key, '''' AS dim, AVG(1000.0 * (kt - ft) / rate) AS value FROM t WHERE ft IS NOT NULL GROUP BY sh',
  'int',
  'Formula: mean(kill tick minus first damage tick, in ms) over the player''s non-team kills in this match of enemies it damaged earlier, in one encounter window. addressed per player (no partition).',
  'builtin', CURRENT_TIMESTAMP),
-('match_aim_ttd_ms_by_weapon', 'Match time to damage by weapon', 'TTD (ms)', 'WITH t AS (SELECT e.shooter AS sh, e.start_tick AS st, COALESCE(NULLIF(m.tick_rate, 0), {{CONST:UTIL_DEFAULT_TICK_RATE}}) AS rate, (SELECT MIN(d.tick) FROM events AS d WHERE d.match_id = e.match_id AND d.round = e.round AND {{LIVE_EVENT:d:damage}} AND d.attacker = e.shooter AND d.victim = e.enemy AND d.tick >= e.start_tick AND d.tick <= e.end_tick) AS ft, (SELECT d.weapon FROM events AS d WHERE d.match_id = e.match_id AND d.round = e.round AND {{LIVE_EVENT:d:damage}} AND d.attacker = e.shooter AND d.victim = e.enemy AND d.tick >= e.start_tick AND d.tick <= e.end_tick AND {{NOT_WORLD:d.weapon}} ORDER BY d.tick, d.seq LIMIT 1) AS fw FROM encounters AS e JOIN matches AS m ON m.id = e.match_id WHERE e.match_id = :match_id AND e.shooter <> '''' AND {{HUMAN:e.shooter}} AND {{AIM_ENGAGED}}) SELECT sh AS subject_key, fw AS dim, AVG(1000.0 * (ft - st) / rate) AS value FROM t WHERE ft IS NOT NULL GROUP BY sh, fw',
+('match_aim_ttd_ms_by_weapon', 'Match time to damage by weapon', 'TTD (ms)', 'WITH t AS (SELECT x.shooter AS sh, x.start_tick AS st, x.rate AS rate, x.ttd_tick AS ft, x.ttd_weapon AS fw FROM aim_encounters AS x JOIN aim_encounter_rules AS r ON r.match_id = x.match_id AND r.encounter_id = x.encounter_id WHERE x.match_id = :match_id AND x.shooter <> '''' AND {{HUMAN:x.shooter}} AND r.engaged = 1) SELECT sh AS subject_key, fw AS dim, AVG(1000.0 * (ft - st) / rate) AS value FROM t WHERE ft IS NOT NULL GROUP BY sh, fw',
  'int',
  'Formula: mean(first damage tick minus sighting tick, in ms) over the encounters in this match, partitioned by the weapon of that first damage. addressed per player, dim = the weapon name.',
  'builtin', CURRENT_TIMESTAMP),
-('match_aim_ttk_ms_by_weapon', 'Match time to kill by weapon', 'TTK (ms)', 'WITH k AS (SELECT e.attacker AS sh, e.match_id AS mid, e.round AS rnd, e.victim AS victim, e.tick AS kt, e.weapon AS wp, m.tick_rate AS tr FROM events AS e JOIN kill_credit AS kc ON kc.match_id = e.match_id AND kc.seq = e.seq JOIN matches AS m ON m.id = e.match_id WHERE e.match_id = :match_id AND e.attacker <> '''' AND {{HUMAN:e.attacker}} AND kc.counts_as_kill = 1 AND e.victim <> '''' AND {{NOT_WORLD:e.weapon}}), t AS (SELECT k.sh AS sh, k.mid AS mid, k.rnd AS rnd, k.victim AS victim, k.kt AS kt, k.wp AS wp, COALESCE(NULLIF(k.tr, 0), {{CONST:UTIL_DEFAULT_TICK_RATE}}) AS rate, (SELECT MIN(d.tick) FROM events AS d WHERE d.match_id = k.mid AND d.round = k.rnd AND {{LIVE_EVENT:d:damage}} AND d.attacker = k.sh AND d.victim = k.victim AND d.tick < k.kt) AS ft FROM k), c AS (SELECT t.sh AS sh, t.wp AS wp, t.kt AS kt, t.rate AS rate, t.ft AS ft FROM t WHERE t.ft IS NOT NULL AND EXISTS (SELECT 1 FROM encounters AS en WHERE en.match_id = t.mid AND en.round = t.rnd AND en.shooter = t.sh AND en.enemy = t.victim AND en.start_tick <= t.ft AND en.end_tick + {{CONST:AIM_TTK_KILL_GRACE_MS}} * t.rate / 1000.0 >= t.kt)) SELECT sh AS subject_key, wp AS dim, AVG(1000.0 * (kt - ft) / rate) AS value FROM c GROUP BY sh, wp',
+('match_aim_ttk_ms_by_weapon', 'Match time to kill by weapon', 'TTK (ms)', 'WITH t AS (SELECT k.shooter AS sh, k.kill_tick AS kt, k.rate AS rate, k.first_damage_tick AS ft, k.weapon AS wp FROM aim_kills AS k JOIN aim_kill_rules AS r ON r.match_id = k.match_id AND r.seq = k.seq WHERE k.match_id = :match_id AND k.shooter <> '''' AND {{HUMAN:k.shooter}} AND k.victim <> '''' AND {{NOT_WORLD:k.weapon}} AND r.in_grace = 1) SELECT sh AS subject_key, wp AS dim, AVG(1000.0 * (kt - ft) / rate) AS value FROM t WHERE ft IS NOT NULL GROUP BY sh, wp',
  'int',
  'Formula: mean(kill tick minus first damage tick, in ms) over the kills this player made of enemies it had damaged earlier, partitioned by the kill weapon. addressed per player, dim = the weapon name.',
  'builtin', CURRENT_TIMESTAMP),
-('match_aim_ttfs_ms', 'Match time to first shot', 'TTFS (ms)', 'WITH fs AS (SELECT e.id AS eid, e.shooter AS sh, e.start_tick AS st, COALESCE(NULLIF(m.tick_rate, 0), {{CONST:UTIL_DEFAULT_TICK_RATE}}) AS rate, MIN(f.tick) AS ft FROM encounters AS e JOIN matches AS m ON m.id = e.match_id JOIN encounter_windows AS w ON w.id = e.window_id JOIN events AS f ON f.match_id = e.match_id AND f.round = e.round AND {{LIVE_EVENT:f:weapon_fire}} AND f.attacker = e.shooter AND f.weapon NOT IN ({{UTILITY_WEAPONS}}) AND f.tick >= e.start_tick AND f.tick <= e.start_tick + {{CONST:AIM_ENGAGE_WINDOW_MS}} * COALESCE(NULLIF(m.tick_rate, 0), {{CONST:UTIL_DEFAULT_TICK_RATE}}) / 1000.0 JOIN encounter_window_samples AS s ON s.window_id = e.window_id AND s.tick = f.tick WHERE e.match_id = :match_id AND e.shooter <> '''' AND {{HUMAN:e.shooter}} AND {{AIM_ANGLE}} <= {{CONST:AIM_SHOT_CONE_DEG}} GROUP BY e.id, e.shooter, e.start_tick, m.tick_rate) SELECT sh AS subject_key, '''' AS dim, AVG(1000.0 * (ft - st) / rate) AS value FROM fs GROUP BY sh',
+('match_aim_ttfs_ms', 'Match time to first shot', 'TTFS (ms)', 'WITH fs AS (SELECT x.shooter AS sh, x.start_tick AS st, x.rate AS rate, r.first_shot_in_cone_tick AS ft FROM aim_encounters AS x JOIN aim_encounter_rules AS r ON r.match_id = x.match_id AND r.encounter_id = x.encounter_id WHERE x.match_id = :match_id AND x.shooter <> '''' AND {{HUMAN:x.shooter}} AND r.first_shot_in_cone_tick IS NOT NULL) SELECT sh AS subject_key, '''' AS dim, AVG(1000.0 * (ft - st) / rate) AS value FROM fs GROUP BY sh',
  'int',
  'Formula: mean(first qualifying shot tick minus sighting tick, in ms) per engagement in this match; a qualifying shot is within 2 s and 10 degrees of the head. addressed per player (no partition).',
  'builtin', CURRENT_TIMESTAMP),
-('match_aim_crosshair_median_deg', 'Match crosshair placement (median)', 'Crosshair median', 'WITH {{AIM_CROSSHAIR_CTE_MATCH}}, r AS (SELECT sh, a, ROW_NUMBER() OVER (PARTITION BY sh ORDER BY a) AS rn, COUNT(*) OVER (PARTITION BY sh) AS tot FROM ca WHERE a IS NOT NULL) SELECT sh AS subject_key, '''' AS dim, AVG(a) AS value FROM r WHERE rn IN ((tot + 1) / 2, (tot + 2) / 2) AND {{HUMAN:r.sh}} GROUP BY sh',
+('match_aim_crosshair_median_deg', 'Match crosshair placement (median)', 'Crosshair median', 'WITH ca AS (SELECT x.shooter AS sh, x.crosshair_deg AS a FROM aim_encounters AS x JOIN aim_encounter_rules AS r ON r.match_id = x.match_id AND r.encounter_id = x.encounter_id WHERE x.match_id = :match_id AND x.shooter <> '''' AND r.engaged = 1), r AS (SELECT sh, a, ROW_NUMBER() OVER (PARTITION BY sh ORDER BY a) AS rn, COUNT(*) OVER (PARTITION BY sh) AS tot FROM ca WHERE a IS NOT NULL) SELECT sh AS subject_key, '''' AS dim, AVG(a) AS value FROM r WHERE rn IN ((tot + 1) / 2, (tot + 2) / 2) AND {{HUMAN:r.sh}} GROUP BY sh',
  'float1',
  'Formula: median degrees between the player view and the enemy head at each sighting tick in this match. addressed per player (no partition). Units unverified against a demo.',
  'builtin', CURRENT_TIMESTAMP),
-('match_aim_accuracy', 'Match accuracy', 'ACC. %', 'WITH {{AIM_HITS_CTE_MATCH}}, {{AIM_SHOTS_CTE_MATCH}}, h AS (SELECT sh, COUNT(*) AS n FROM hx GROUP BY sh), s AS (SELECT sh, COUNT(*) AS n FROM sx GROUP BY sh) SELECT s.sh AS subject_key, '''' AS dim, CASE WHEN s.n > 0 THEN 1.0 * COALESCE(h.n, 0) / s.n END AS value FROM s LEFT JOIN h ON h.sh = s.sh WHERE {{HUMAN:s.sh}}',
+('match_aim_accuracy', 'Match accuracy', 'ACC. %', 'WITH h AS (SELECT hx.shooter AS sh, COUNT(*) AS n FROM aim_hits AS hx WHERE hx.match_id = :match_id GROUP BY hx.shooter), s AS (SELECT sx.shooter AS sh, COUNT(*) AS n FROM aim_shots AS sx WHERE sx.match_id = :match_id AND sx.utility = 0 GROUP BY sx.shooter) SELECT s.sh AS subject_key, '''' AS dim, CASE WHEN s.n > 0 THEN 1.0 * COALESCE(h.n, 0) / s.n END AS value FROM s LEFT JOIN h ON h.sh = s.sh WHERE {{HUMAN:s.sh}}',
  'percent',
  'Formula: count(counted weapon hits) divided by count(weapon shots fired) in this match, grenade throws excluded. addressed per player (no partition). NULL with no shots.',
  'builtin', CURRENT_TIMESTAMP),
-('match_aim_head_accuracy', 'Match head accuracy', 'Head accuracy %', 'WITH {{AIM_HITS_CTE_MATCH}}, h AS (SELECT sh, COUNT(*) AS n, SUM(hx.head) AS hs FROM hx GROUP BY sh) SELECT sh AS subject_key, '''' AS dim, CASE WHEN n > 0 THEN 1.0 * hs / n END AS value FROM h WHERE {{HUMAN:h.sh}}',
+('match_aim_head_accuracy', 'Match head accuracy', 'Head accuracy %', 'WITH h AS (SELECT hx.shooter AS sh, COUNT(*) AS n, SUM(hx.head) AS hs FROM aim_hits AS hx WHERE hx.match_id = :match_id GROUP BY hx.shooter) SELECT sh AS subject_key, '''' AS dim, CASE WHEN n > 0 THEN 1.0 * hs / n END AS value FROM h WHERE {{HUMAN:h.sh}}',
  'percent',
  'Formula: count(headshot hits) divided by count(counted weapon hits) in this match, the headshot share of hits. addressed per player (no partition). NULL with no hits.',
  'builtin', CURRENT_TIMESTAMP),
-('match_aim_spray_accuracy', 'Match spray accuracy', 'Spray accuracy %', 'WITH {{AIM_HITS_CTE_MATCH}}, {{AIM_SHOTS_CTE_MATCH}}, {{AIM_BURST_CTES_MATCH}}, hb AS (SELECT hx.sh AS sh, COUNT(*) AS n FROM hx JOIN sb ON sb.sh = hx.sh AND sb.match_id = hx.match_id AND sb.tick = hx.tick GROUP BY hx.sh), nb AS (SELECT sh, COUNT(*) AS n FROM sb GROUP BY sh) SELECT nb.sh AS subject_key, '''' AS dim, 1.0 * COALESCE(hb.n, 0) / nb.n AS value FROM nb LEFT JOIN hb ON hb.sh = nb.sh WHERE {{HUMAN:nb.sh}}',
+('match_aim_spray_accuracy', 'Match spray accuracy', 'Spray accuracy %', 'WITH sb AS (SELECT sx.shooter AS sh, sx.match_id AS match_id, sx.tick AS tick FROM aim_shots AS sx JOIN aim_shot_rules AS br ON br.match_id = sx.match_id AND br.seq = sx.seq WHERE sx.match_id = :match_id AND sx.utility = 0 AND br.in_burst = 1), hb AS (SELECT hx.shooter AS sh, COUNT(*) AS n FROM aim_hits AS hx JOIN sb ON sb.sh = hx.shooter AND sb.match_id = hx.match_id AND sb.tick = hx.tick WHERE hx.match_id = :match_id GROUP BY hx.shooter), nb AS (SELECT sh, COUNT(*) AS n FROM sb GROUP BY sh) SELECT nb.sh AS subject_key, '''' AS dim, 1.0 * COALESCE(hb.n, 0) / nb.n AS value FROM nb LEFT JOIN hb ON hb.sh = nb.sh WHERE {{HUMAN:nb.sh}}',
  'percent',
  'Formula: hits on burst shots divided by burst shots in this match. A burst is 4 or more consecutive shots in a round, each under 1 s after the last. addressed per player (no partition).',
  'builtin', CURRENT_TIMESTAMP);
@@ -3671,11 +3775,11 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
 -- covers its tick (EXISTS, so overlapping encounters do not double count). Scoped by shooter, not
 -- by enemy. The head variant counts headshot hits over the same shot denominator.
 INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origin, created_at) VALUES
-('career_aim_spotted_accuracy', 'Spotted accuracy', '', 'WITH {{AIM_SPOTTED_HITS_CTE}}, {{AIM_SPOTTED_SHOTS_CTE}}, h AS (SELECT COUNT(*) AS n FROM sph), s AS (SELECT COUNT(*) AS n FROM sps) {{CAREER_HEAD}}CASE WHEN (SELECT n FROM s) > 0 THEN 1.0 * (SELECT n FROM h) / (SELECT n FROM s) END AS value',
+('career_aim_spotted_accuracy', 'Spotted accuracy', '', 'WITH h AS (SELECT COUNT(*) AS n FROM aim_hits AS hx JOIN matches AS m ON m.id = hx.match_id AND {{READY_COND:m}} WHERE hx.shooter = :steam_id AND hx.in_encounter = 1), s AS (SELECT COUNT(*) AS n FROM aim_shots AS sx JOIN matches AS m ON m.id = sx.match_id AND {{READY_COND:m}} WHERE sx.shooter = :steam_id AND sx.utility = 0 AND sx.in_encounter = 1) {{CAREER_HEAD}}CASE WHEN (SELECT n FROM s) > 0 THEN 1.0 * (SELECT n FROM h) / (SELECT n FROM s) END AS value',
  'percent',
  'Formula: count(counted weapon hits in an encounter window) ÷ count(weapon shots fired in an encounter window), grenade throws excluded. addressed per player (profile). NULL with no spotted shots.',
  'builtin', CURRENT_TIMESTAMP),
-('career_aim_spotted_head_accuracy', 'Spotted head accuracy', '', 'WITH {{AIM_SPOTTED_HITS_CTE}}, {{AIM_SPOTTED_SHOTS_CTE}}, h AS (SELECT SUM(sph.head) AS hs FROM sph), s AS (SELECT COUNT(*) AS n FROM sps) {{CAREER_HEAD}}CASE WHEN (SELECT n FROM s) > 0 THEN 1.0 * COALESCE((SELECT hs FROM h), 0) / (SELECT n FROM s) END AS value',
+('career_aim_spotted_head_accuracy', 'Spotted head accuracy', '', 'WITH h AS (SELECT SUM(hx.head) AS hs FROM aim_hits AS hx JOIN matches AS m ON m.id = hx.match_id AND {{READY_COND:m}} WHERE hx.shooter = :steam_id AND hx.in_encounter = 1), s AS (SELECT COUNT(*) AS n FROM aim_shots AS sx JOIN matches AS m ON m.id = sx.match_id AND {{READY_COND:m}} WHERE sx.shooter = :steam_id AND sx.utility = 0 AND sx.in_encounter = 1) {{CAREER_HEAD}}CASE WHEN (SELECT n FROM s) > 0 THEN 1.0 * COALESCE((SELECT hs FROM h), 0) / (SELECT n FROM s) END AS value',
  'percent',
  'Formula: count(headshot hits inside an encounter window) ÷ count(weapon shots fired inside an encounter window), grenade throws excluded. addressed per player (profile). NULL with no spotted shots.',
  'builtin', CURRENT_TIMESTAMP);
@@ -3683,11 +3787,11 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
 -- Spotted accuracy and spotted head accuracy, match scope: the profile rows above per player
 -- of the match (no partition). HUMANS ONLY through the subject guard.
 INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origin, created_at) VALUES
-('match_aim_spotted_accuracy', 'Match spotted accuracy', 'SP. ACC. %', 'WITH {{AIM_SPOTTED_HITS_CTE_MATCH}}, {{AIM_SPOTTED_SHOTS_CTE_MATCH}}, h AS (SELECT sh, COUNT(*) AS n FROM sph GROUP BY sh), s AS (SELECT sh, COUNT(*) AS n FROM sps GROUP BY sh) SELECT s.sh AS subject_key, '''' AS dim, CASE WHEN s.n > 0 THEN 1.0 * COALESCE(h.n, 0) / s.n END AS value FROM s LEFT JOIN h ON h.sh = s.sh WHERE {{HUMAN:s.sh}}',
+('match_aim_spotted_accuracy', 'Match spotted accuracy', 'SP. ACC. %', 'WITH h AS (SELECT hx.shooter AS sh, COUNT(*) AS n FROM aim_hits AS hx WHERE hx.match_id = :match_id AND hx.in_encounter = 1 GROUP BY hx.shooter), s AS (SELECT sx.shooter AS sh, COUNT(*) AS n FROM aim_shots AS sx WHERE sx.match_id = :match_id AND sx.utility = 0 AND sx.in_encounter = 1 GROUP BY sx.shooter) SELECT s.sh AS subject_key, '''' AS dim, CASE WHEN s.n > 0 THEN 1.0 * COALESCE(h.n, 0) / s.n END AS value FROM s LEFT JOIN h ON h.sh = s.sh WHERE {{HUMAN:s.sh}}',
  'percent',
  'Formula: count(counted weapon hits in encounter windows) ÷ count(weapon shots fired in encounter windows) in this match, grenades excluded. addressed per player (no partition). NULL with none.',
  'builtin', CURRENT_TIMESTAMP),
-('match_aim_spotted_head_accuracy', 'Match spotted head accuracy', 'Spotted head accuracy %', 'WITH {{AIM_SPOTTED_HITS_CTE_MATCH}}, {{AIM_SPOTTED_SHOTS_CTE_MATCH}}, h AS (SELECT sh, SUM(sph.head) AS hs FROM sph GROUP BY sh), s AS (SELECT sh, COUNT(*) AS n FROM sps GROUP BY sh) SELECT s.sh AS subject_key, '''' AS dim, CASE WHEN s.n > 0 THEN 1.0 * COALESCE(h.hs, 0) / s.n END AS value FROM s LEFT JOIN h ON h.sh = s.sh WHERE {{HUMAN:s.sh}}',
+('match_aim_spotted_head_accuracy', 'Match spotted head accuracy', 'Spotted head accuracy %', 'WITH h AS (SELECT hx.shooter AS sh, SUM(hx.head) AS hs FROM aim_hits AS hx WHERE hx.match_id = :match_id AND hx.in_encounter = 1 GROUP BY hx.shooter), s AS (SELECT sx.shooter AS sh, COUNT(*) AS n FROM aim_shots AS sx WHERE sx.match_id = :match_id AND sx.utility = 0 AND sx.in_encounter = 1 GROUP BY sx.shooter) SELECT s.sh AS subject_key, '''' AS dim, CASE WHEN s.n > 0 THEN 1.0 * COALESCE(h.hs, 0) / s.n END AS value FROM s LEFT JOIN h ON h.sh = s.sh WHERE {{HUMAN:s.sh}}',
  'percent',
  'Formula: count(headshot hits in encounter windows) ÷ count(weapon shots fired in encounter windows) in this match, grenades excluded. addressed per player (no partition). NULL with none.',
  'builtin', CURRENT_TIMESTAMP);

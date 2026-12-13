@@ -54,7 +54,7 @@ func spliceFragments(seed string) string {
 	for _, f := range schemaFragments {
 		seed = strings.ReplaceAll(seed, f.placeholder, sqlLiteral(f.sql))
 	}
-	return spliceAimFragments(seed)
+	return seed
 }
 
 // sqlLiteral is sql as it sits inside a single-quoted seed literal.

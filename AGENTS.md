@@ -720,7 +720,7 @@ copies all derive from that registry. To add or change a threshold:
 ### Adding a user-settable analysis value (analysis_settings)
 
 A value the owner sets in the Analysis Primitives rules panel (the flash blind floor
-today; aim engagement window, TTK grace, burst gap/minimum and aim cone in later waves)
+today, and the aim engagement window, shot cone, kill grace, burst gap and burst minimum, which the AimRules derivation reads)
 is a row of `analysis_settings(key, value)`, not an `analysis_config` column: a new
 column would not reach an existing database (no ALTER path), a new table does (the
 buy_loadouts precedent). The mechanism, end to end:

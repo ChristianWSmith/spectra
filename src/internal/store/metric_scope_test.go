@@ -98,6 +98,7 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 		rounds, tags        models.MetricRow
 		clutch              models.MetricRow
 		flash               models.MetricRow
+		aimRules, aimFacts  models.MetricRow
 		matchID             int64
 	}
 	build := func(t *testing.T) fixture {
@@ -139,7 +140,11 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 		// behind: the counter-example that keeps these lists honest.
 		f.clutch = touchedMetric(t, s, "clutch_wins", "match", rawCountSQL("clutches", "match"), []string{"clutches"})
 		f.flash = touchedMetric(t, s, "flash_blind_rows", "match", rawCountSQL("utility_flash_blinds", "match"), []string{"utility_flash_blinds"})
-		for _, m := range []models.MetricRow{f.trade, f.tradeDep, f.eco, f.facts, f.distOne, f.rounds, f.tags, f.clutch, f.flash} {
+		// The aim metrics: one reads the AimRules outcome table (the knobs), one the
+		// AimFacts shot table (no setting).
+		f.aimRules = touchedMetric(t, s, "aim_engage_rows", "match", rawCountSQL("aim_encounter_rules", "match"), []string{"aim_encounter_rules"})
+		f.aimFacts = touchedMetric(t, s, "aim_shot_rows", "match", rawCountSQL("aim_shots", "match"), []string{"aim_shots"})
+		for _, m := range []models.MetricRow{f.trade, f.tradeDep, f.eco, f.facts, f.distOne, f.rounds, f.tags, f.clutch, f.flash, f.aimRules, f.aimFacts} {
 			insertFreshMatchRow(t, s, m, f.matchID)
 		}
 		return f
@@ -211,6 +216,24 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 		}{
 			{f.flash, true}, // utility_flash_blinds reads the floor
 			{f.trade, false}, {f.tradeDep, false}, {f.tags, false},
+			{f.eco, false}, {f.facts, false}, {f.distOne, false}, {f.rounds, false}, {f.clutch, false},
+		} {
+			if c := coverageOf(t, f.s, tc.m.ID); c.Behind != tc.behind {
+				t.Errorf("%s behind = %v, want %v (%+v)", tc.m.Name, c.Behind, tc.behind, c)
+			}
+		}
+	})
+
+	t.Run("an aim setting reaches the aim-rule metrics only", func(t *testing.T) {
+		f := build(t)
+		edit(t, f, func(c *models.AnalysisConfig, _ *models.BuyLoadouts) { c.AimEngageWindowMS += 500 })
+		for _, tc := range []struct {
+			m      models.MetricRow
+			behind bool
+		}{
+			{f.aimRules, true},  // aim_encounter_rules reads the engagement window (AimRules)
+			{f.aimFacts, false}, // the knob-free facts do not move
+			{f.flash, false}, {f.trade, false}, {f.tradeDep, false}, {f.tags, false},
 			{f.eco, false}, {f.facts, false}, {f.distOne, false}, {f.rounds, false}, {f.clutch, false},
 		} {
 			if c := coverageOf(t, f.s, tc.m.ID); c.Behind != tc.behind {
@@ -294,6 +317,8 @@ var analysisComputeWrites = []string{
 	"utility_events", "utility_flash_blinds", "grenade_links", "event_zones", "death_utility",
 	"round_loss_bonus", "round_free_pistols",
 	"player_career", "throw_facts",
+	"aim_shots", "aim_hits", "aim_encounters", "aim_encounter_shots", "aim_kills",
+	"aim_shot_rules", "aim_encounter_rules", "aim_kill_rules",
 }
 
 // importStampedWrites are the tables the IMPORT writes under a build rule

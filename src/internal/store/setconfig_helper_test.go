@@ -32,6 +32,7 @@ func testFingerprints(c models.AnalysisConfig, l models.BuyLoadouts) map[string]
 	distance := fmt.Sprint(c.TradeOppDistance)
 	buy := fmt.Sprint(l)
 	floor := fmt.Sprint(c.BlindFloorMS)
+	aim := fmt.Sprint(c.AimEngageWindowMS, c.AimShotConeDeg, c.AimTTKGraceMS, c.BurstGapMS, c.BurstMinShots)
 	return map[string]string{
 		"KillCredit":   "kc-v1",
 		"DamageCredit": "dc-v1",
@@ -48,6 +49,8 @@ func testFingerprints(c models.AnalysisConfig, l models.BuyLoadouts) map[string]
 		"FlashPairs":   "fp-v1",
 		"Utility":      "ut-v1",
 		"FlashBlinds":  "fb-v1|" + floor,
+		"AimFacts":     "af-v1",
+		"AimRules":     "ar-v1|" + aim,
 		"GrenadeLinks": "gl-v1",
 		"ZoneLinks":    "zl-v1",
 		// The import-written EncounterBuild stamp (the encounter build
