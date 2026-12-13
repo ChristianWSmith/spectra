@@ -611,43 +611,51 @@ export function getEnemyVisibility(matchId, round = 0) {
   );
 }
 
-// getReplayMeta is the replay's meta, composed from two reads. The match row and
-// the roster are database reads (the drainer's record routes); the sidecar's
-// meta.json is a sidecar read (its own HTTP route, no drainer). The result has
-// the shape the Go ReplayService.GetReplayMeta returned: sidecar frames/sample
-// rate/tick rate override the match row when the sidecar is present, and the
-// players follow the sidecar slot table (colour when recorded), then the rest of
-// the roster ordered by name then steam id.
+// getReplayMeta is the replay's meta, read from the sidecar alone: meta.json
+// (its own HTTP route, no drainer) carries the frames, sample and tick rates,
+// the slot table and colours, the roster, the map, side switches, team names
+// and the round rows. A match without a sidecar, or a sidecar written before
+// those facts (no roster or rounds), is hasSidecar false: the replay shows its
+// no-sidecar state, and nothing falls back to the database. The players follow
+// the sidecar slot table (colour when recorded), then the rest of the roster
+// ordered by name then steam id.
 export async function getReplayMeta(id) {
-  const [m, refs, sc] = await Promise.all([getMatch(id), getPlayerRefs(id), fetchSidecarMeta(id)]);
+  const sc = await fetchSidecarMeta(id);
   const meta = {
     matchId: id,
-    tickRate: m.tickRate,
-    sampleRate: m.sampleRate,
-    frames: m.positionFrames,
+    tickRate: 0,
+    sampleRate: 0,
+    frames: 0,
     hasSidecar: false,
     players: [],
+    map: '',
+    sideSwitches: 0,
+    teamNames: null,
+    rounds: [],
   };
-  const bySteam = new Map(refs.map((r) => [r.steamId, r]));
-  if (sc) {
-    meta.hasSidecar = true;
-    meta.frames = sc.frames;
-    meta.sampleRate = sc.sampleRate;
-    if (sc.tickRate > 0) meta.tickRate = sc.tickRate;
-    const colors = sc.playerColors || [];
-    (sc.players || []).forEach((steamId, slot) => {
-      const p = { steamId, name: '', side: '', isBot: false };
-      const row = bySteam.get(steamId);
-      if (row) {
-        bySteam.delete(steamId);
-        p.name = row.name;
-        p.side = row.side;
-        p.isBot = row.isBot;
-      }
-      if (slot < colors.length) p.color = colors[slot];
-      meta.players.push(p);
-    });
-  }
+  if (!sc || !Array.isArray(sc.roster) || !Array.isArray(sc.rounds)) return meta;
+  meta.hasSidecar = true;
+  meta.frames = sc.frames;
+  meta.sampleRate = sc.sampleRate;
+  if (sc.tickRate > 0) meta.tickRate = sc.tickRate;
+  meta.map = sc.map || '';
+  meta.sideSwitches = sc.sideSwitches || 0;
+  meta.teamNames = sc.teamNames || null;
+  meta.rounds = sc.rounds;
+  const bySteam = new Map(sc.roster.map((r) => [r.steamId, r]));
+  const colors = sc.playerColors || [];
+  (sc.players || []).forEach((steamId, slot) => {
+    const p = { steamId, name: '', side: '', isBot: false };
+    const row = bySteam.get(steamId);
+    if (row) {
+      bySteam.delete(steamId);
+      p.name = row.name;
+      p.side = row.side;
+      p.isBot = row.isBot;
+    }
+    if (slot < colors.length) p.color = colors[slot];
+    meta.players.push(p);
+  });
   const rest = [...bySteam.values()].sort((a, b) => {
     if (a.name !== b.name) return a.name < b.name ? -1 : 1;
     return a.steamId < b.steamId ? -1 : a.steamId > b.steamId ? 1 : 0;

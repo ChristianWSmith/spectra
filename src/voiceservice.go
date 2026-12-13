@@ -215,7 +215,7 @@ func (s *VoiceService) GetVoicePlayers(matchID int64) ([]VoicePlayer, error) {
 		return nil, err
 	}
 	orderVoiceIndex(idx)
-	return voicePlayerRows(idx, meta.PlayerNames), nil
+	return voicePlayerRows(idx, meta.NamesBySteamID()), nil
 }
 
 // voicePlayerRows maps the index-pass rows onto the binding DTO (roster
@@ -350,7 +350,7 @@ func (s *VoiceService) GetVoiceIndex(matchID int64, buckets, windowTicks int) (V
 		return res, nil
 	}
 	orderVoiceIndex(idx)
-	res.Players = voicePlayerRows(idx, meta.PlayerNames)
+	res.Players = voicePlayerRows(idx, meta.NamesBySteamID())
 	res.Lanes = voiceLanes(meta.DurationTicks, buckets, idx)
 	if windowTicks >= 1 {
 		for _, p := range idx {

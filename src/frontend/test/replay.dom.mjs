@@ -315,6 +315,14 @@ writeFileSync(
     hasSidecar: true,
     tickRate: 64,
     frames: 10,
+    // The match facts meta.json carries (map, side switches, team names).
+    map: '',
+    sideSwitches: 1,
+    teamNames: { ct: 'Alpha', t: 'Bravo' },
+    rounds: [
+      { number: 1, winner: 'ct', winnerTeam: 'a', reason: 'CTWin', bombSite: '', startTick: 0, endTick: 576, freezeEndTick: 64 },
+      { number: 2, winner: 't', winnerTeam: 'b', reason: 'BombDefused', bombSite: 'A', startTick: 640, endTick: 1216, freezeEndTick: 704 },
+    ],
     // Roster for the card columns: 3 finished-ct, 2 finished-t, plus one
     // player with NO final side — grouping must place them left (last-
     // payload fallback finds nothing: the stubbed positions have no mask)
@@ -1088,6 +1096,7 @@ export const fetchVoicePCM = async () => new Float32Array(0);
 writeFileSync(
   join(dir, 'components', 'mapxform.js'),
   `export const loadMapPack = async () => ({ pack: null, transform: null, img: null });
+export const loadMapNotice = async () => null;
 `,
 );
 

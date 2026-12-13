@@ -57,14 +57,8 @@ const rec = (method) => (...args) => {
 // sidecar's meta.json (HTTP). The fixtures below still script the sidecar side
 // in handlers.GetReplayMeta (the meta.json shape, or a ReplayMeta-shaped object
 // with players), and the composition test at the end scripts all three reads.
-MatchService.GetMatch = (id) => {
-  calls.push({ method: 'GetMatch', args: [id] });
-  return Promise.resolve(handlers.GetMatch ? handlers.GetMatch(id) : {});
-};
-MatchService.GetPlayerRefs = (id) => {
-  calls.push({ method: 'GetPlayerRefs', args: [id] });
-  return Promise.resolve(handlers.GetPlayerRefs ? handlers.GetPlayerRefs(id) : []);
-};
+MatchService.GetMatch = rec('GetMatch');
+MatchService.GetPlayerRefs = rec('GetPlayerRefs');
 MatchService.GetTeamNames = rec('GetTeamNames');
 MatchService.GetEvents = rec('GetEvents');
 MatchService.GetChat = rec('GetChat');
@@ -109,6 +103,14 @@ globalThis.fetch = async (url) => {
       frames: scripted.frames,
       players: (scripted.players || []).map((p) => Number(p.steamId)),
       weaponNames: [],
+      // The match facts the sidecar carries (handlers.MatchFacts: map, side
+      // switches, team names, the map-content notice) and the roster.
+      roster: (scripted.players || []).map((p) => ({ steamId: p.steamId, name: p.name || '', side: p.side || '', isBot: !!p.isBot })),
+      map: '',
+      sideSwitches: 0,
+      teamNames: { ct: '', t: '' },
+      rounds: [],
+      ...(handlers.MatchFacts || {}),
     };
     const text = JSON.stringify(meta);
     return { ok: true, status: 200, json: async () => meta, text: async () => text };
@@ -130,9 +132,7 @@ function fresh() {
 test('the elevation fetch is fail-soft: a 404, a throw or a malformed body is null and never fails the load', async () => {
   fresh();
   handlers.GetReplayMeta = () => ({ hasSidecar: true, tickRate: 64, frames: 0, players: [] });
-  handlers.GetMatch = () => ({ map: 'de_nuke', sideSwitches: 1 });
-  handlers.GetRounds = () => [];
-  handlers.GetTeamNames = () => ({ ct: 'Alpha', t: 'Bravo' });
+  handlers.MatchFacts = { map: 'de_nuke', sideSwitches: 1, teamNames: { ct: 'Alpha', t: 'Bravo' } };
   handlers.GetEvents = () => [];
   handlers.GetGenericEvents = () => [];
   handlers.GetChat = () => [];
@@ -166,9 +166,7 @@ test('the elevation fetch is fail-soft: a 404, a throw or a malformed body is nu
 test('the elevation document is read on every open while the pack/meta work happens once', async () => {
   fresh();
   handlers.GetReplayMeta = () => ({ hasSidecar: true, tickRate: 64, frames: 0, players: [] });
-  handlers.GetMatch = () => ({ map: 'de_nuke', sideSwitches: 1 });
-  handlers.GetRounds = () => [];
-  handlers.GetTeamNames = () => ({ ct: 'Alpha', t: 'Bravo' });
+  handlers.MatchFacts = { map: 'de_nuke', sideSwitches: 1, teamNames: { ct: 'Alpha', t: 'Bravo' } };
   handlers.GetEvents = () => [];
   handlers.GetGenericEvents = () => [];
   handlers.GetChat = () => [];
@@ -210,9 +208,7 @@ test('a FULL bundle resolves with ZERO pref reads — prefs are never memoized',
     frames: 0,
     players: [{ steamId: '1', name: 'x', side: 'ct' }],
   });
-  handlers.GetMatch = () => ({ map: 'de_dust2', sideSwitches: 1 });
-  handlers.GetRounds = () => [];
-  handlers.GetTeamNames = () => ({ ct: 'Alpha', t: 'Bravo' });
+  handlers.MatchFacts = { map: 'de_dust2', sideSwitches: 1, teamNames: { ct: 'Alpha', t: 'Bravo' } };
   handlers.GetEvents = () => [];
   handlers.GetGenericEvents = () => [];
   handlers.GetChat = () => [];
@@ -307,9 +303,7 @@ function scriptGrenadeBundle() {
     frames: 0,
     players: [{ steamId: '1', name: 'x', side: 'ct' }],
   });
-  handlers.GetMatch = () => ({ map: 'de_dust2', sideSwitches: 1 });
-  handlers.GetRounds = () => [];
-  handlers.GetTeamNames = () => ({ ct: 'Alpha', t: 'Bravo' });
+  handlers.MatchFacts = { map: 'de_dust2', sideSwitches: 1, teamNames: { ct: 'Alpha', t: 'Bravo' } };
   // The anchor read (DRAW_KINDS → includes grenade_bounce) carries a
   // bounce row + grenade rows (the hydration gate opens); the ids are
   // the denominator. The feed's own conn/blind reads get nothing.
@@ -496,22 +490,21 @@ test('a failing stage surfaces its rejection through the memo, and the surfacing
   }
 });
 
-// getReplayMeta composition: the match row and roster are database reads (the
-// drainer), meta.json is the sidecar read, and the result has the Go shape. The
-// steam ids are written out in full: they exceed 2^53 and must stay exact strings.
-test('getReplayMeta composes the match row, the roster and meta.json into the Go shape', async () => {
+// getReplayMeta reads meta.json alone: the roster, map, side switches, team
+// names and map-content notice are its facts, and the result has the Go shape.
+// The steam ids are written out in full: they exceed 2^53 and must stay exact strings.
+test('getReplayMeta composes meta.json alone into the Go shape', async () => {
   fresh();
   invalidate();
-  handlers.GetMatch = () => ({ tickRate: 64, sampleRate: 64, positionFrames: 100, map: 'de_dust2' });
-  handlers.GetPlayerRefs = () => [
-    { steamId: '76561198000000002', name: 'Bee', side: 't', isBot: false },
-    { steamId: '76561198000000009', name: 'Alpha', side: 'ct', isBot: true },
-    { steamId: '76561198000000007', name: 'Zed', side: 'ct', isBot: false },
-  ];
   const realFetch = globalThis.fetch;
   const sidecarMeta =
     '{"tickRate":128,"sampleRate":64,"frames":50,"encoding":"q16",' +
-    '"players":[76561198000000002,76561198000000005],"playerColors":[3,-1],"createdAt":"2026-01-01T00:00:00Z"}';
+    '"players":[76561198000000002,76561198000000005],"playerColors":[3,-1],"createdAt":"2026-01-01T00:00:00Z",' +
+    '"map":"de_dust2","sideSwitches":1,"teamNames":{"ct":"Alpha","t":"Bravo"},"rounds":[{"number":1,"winner":"ct","reason":"CTWin","startTick":0,"endTick":900,"freezeEndTick":128}],' +
+    '"roster":[' +
+    '{"steamId":"76561198000000002","name":"Bee","side":"t","isBot":false},' +
+    '{"steamId":"76561198000000009","name":"Alpha","side":"ct","isBot":true},' +
+    '{"steamId":"76561198000000007","name":"Zed","side":"ct","isBot":false}]}';
   let respond = { ok: true, status: 200, text: async () => sidecarMeta };
   globalThis.fetch = async (url, ...rest) =>
     String(url).endsWith('/meta') ? respond : realFetch(url, ...rest);
@@ -523,6 +516,10 @@ test('getReplayMeta composes the match row, the roster and meta.json into the Go
       sampleRate: 64,
       frames: 50,
       hasSidecar: true,
+      map: 'de_dust2',
+      sideSwitches: 1,
+      teamNames: { ct: 'Alpha', t: 'Bravo' },
+      rounds: [{ number: 1, winner: 'ct', reason: 'CTWin', startTick: 0, endTick: 900, freezeEndTick: 128 }],
       players: [
         { steamId: '76561198000000002', name: 'Bee', side: 't', isBot: false, color: 3 },
         { steamId: '76561198000000005', name: '', side: '', isBot: false, color: -1 },
@@ -535,16 +532,22 @@ test('getReplayMeta composes the match row, the roster and meta.json into the Go
     const noSidecar = await getReplayMeta(78);
     assert.deepEqual(noSidecar, {
       matchId: 78,
-      tickRate: 64,
-      sampleRate: 64,
-      frames: 100,
+      tickRate: 0,
+      sampleRate: 0,
+      frames: 0,
       hasSidecar: false,
-      players: [
-        { steamId: '76561198000000009', name: 'Alpha', side: 'ct', isBot: true },
-        { steamId: '76561198000000002', name: 'Bee', side: 't', isBot: false },
-        { steamId: '76561198000000007', name: 'Zed', side: 'ct', isBot: false },
-      ],
-    }, 'no sidecar: the match row describes the replay, the roster follows by name');
+      players: [],
+      map: '',
+      sideSwitches: 0,
+      teamNames: null,
+      rounds: [],
+    }, 'no sidecar: the honest empty shape, never a database fallback');
+
+    respond = { ok: true, status: 200, text: async () => '{"tickRate":64,"sampleRate":64,"frames":5,"players":[]}' };
+    assert.equal((await getReplayMeta(79)).hasSidecar, false, 'a sidecar written before the match facts is no replay sidecar');
+    respond = { ok: true, status: 200, text: async () => '{"tickRate":64,"sampleRate":64,"frames":5,"players":[],"roster":[]}' };
+    assert.equal((await getReplayMeta(80)).hasSidecar, false, 'a sidecar without rounds is no replay sidecar');
+    assert.equal(calls.filter((c) => /^(GetMatch|GetPlayerRefs|GetTeamNames)$/.test(c.method)).length, 0, 'no database read');
   } finally {
     globalThis.fetch = realFetch;
   }

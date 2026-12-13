@@ -1164,21 +1164,18 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 		return
 	}
 	// Match facts the voice and replay readers take from the sidecar alone:
-	// the timeline length, the roster names and the voice counts.
-	names := make(map[string]string, len(em.Players))
-	for _, p := range em.Players {
-		names[p.SteamID] = p.Name
+	// the timeline length, the map, side switches, the roster, the team names,
+	// the map-content notice and the voice counts. Each equals what SaveExtracted
+	// stores for the same field (store.Extracted*), so the sidecar and the
+	// database agree at ready.
+	facts := ReplayFacts(em)
+	facts.Voice = &sidecar.VoiceHeader{
+		Chunks:   voiceMeta.Chunks,
+		Players:  voiceMeta.Players,
+		Casters:  voiceMeta.Casters,
+		KeyFound: netKey != nil,
 	}
-	sw.SetMatchFacts(sidecar.MatchFacts{
-		DurationTicks: em.Match.DurationTicks,
-		PlayerNames:   names,
-		Voice: &sidecar.VoiceHeader{
-			Chunks:   voiceMeta.Chunks,
-			Players:  voiceMeta.Players,
-			Casters:  voiceMeta.Casters,
-			KeyFound: netKey != nil,
-		},
-	})
+	sw.SetMatchFacts(facts)
 	meta, err := sw.Close(em.Match.TickRate)
 	if err != nil {
 		cleanupPartial()
@@ -1466,4 +1463,43 @@ func netKeyFromInfoFile(path string) []byte {
 // the matches directory (each match's analysis sidecar) and the geometry.
 func (im *Importer) encounterSource() encbuild.EncounterSource {
 	return encbuild.EncounterSource{MatchesDir: im.sidecarDir, Geometry: im.encounterGeometry}
+}
+
+// ReplayFacts is the match-level facts meta.json carries for the replay (the
+// map, side switches, team names, roster, rounds and the timeline length), built
+// from one extract. Each value equals what SaveExtracted stores for the same
+// field (the store.Extracted* helpers), so the sidecar and the database agree at
+// ready. Availability of static map assets is not a match fact: the replay asks
+// for it at presentation time.
+func ReplayFacts(em *models.ExtractedMatch) sidecar.MatchFacts {
+	ct, t := store.ExtractedTeamNames(em)
+	return sidecar.MatchFacts{
+		DurationTicks: em.Match.DurationTicks,
+		Map:           store.ExtractedMapName(em),
+		SideSwitches:  em.Match.SideSwitches,
+		TeamNames:     sidecar.TeamNames{CT: ct, T: t},
+		Roster:        rosterEntries(store.ExtractedRoster(em)),
+		Rounds:        roundFacts(store.ExtractedRounds(em)),
+	}
+}
+
+// roundFacts converts the stored round rows into the sidecar's round facts.
+func roundFacts(rows []models.Round) []sidecar.RoundFact {
+	out := make([]sidecar.RoundFact, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, sidecar.RoundFact{
+			Number: r.Number, Winner: r.Winner, WinnerTeam: r.WinnerTeam, Reason: r.Reason,
+			BombSite: r.BombSite, StartTick: r.StartTick, EndTick: r.EndTick, FreezeEndTick: r.FreezeEndTick,
+		})
+	}
+	return out
+}
+
+// rosterEntries converts the stored roster rows into the sidecar's entries.
+func rosterEntries(rows []models.PlayerRef) []sidecar.RosterEntry {
+	out := make([]sidecar.RosterEntry, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, sidecar.RosterEntry{SteamID: r.SteamID, Name: r.Name, Side: r.Side, IsBot: r.IsBot})
+	}
+	return out
 }

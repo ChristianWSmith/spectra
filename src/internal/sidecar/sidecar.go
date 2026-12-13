@@ -117,10 +117,30 @@ type Meta struct {
 	// sidecar written before the field.
 	DurationTicks int `json:"durationTicks,omitempty"`
 
-	// PlayerNames maps a player's SteamID (decimal) to the roster name
-	// (MatchFacts). A SteamID with no roster row (casters) has no entry.
-	// Absent in a sidecar written before the field — readers show "".
-	PlayerNames map[string]string `json:"playerNames,omitempty"`
+	// Map is the match's map name as the extract recorded it (MatchFacts).
+	// "" when the demo named none.
+	Map string `json:"map"`
+
+	// SideSwitches is the match's recorded side-switch count (MatchFacts).
+	SideSwitches int `json:"sideSwitches"`
+
+	// TeamNames are the two clan names the demo recorded (MatchFacts), by
+	// side: "" when the demo recorded none (readers show their neutral name).
+	TeamNames TeamNames `json:"teamNames"`
+
+	// Roster is every participant of the match (MatchFacts), in extract
+	// order: identity, final side and the bot flag. It is the replay's
+	// roster and the source of its names. Absent in a sidecar written
+	// before the facts were carried: readers treat that as no replay
+	// sidecar (re-import), never as an empty roster.
+	Roster []RosterEntry `json:"roster,omitempty"`
+
+	// Rounds are the match's round rows in round-number order (MatchFacts):
+	// the replay's round ribbon, counted-round gate and playhead round. Kill
+	// counts are not here (they are analysis output; see RoundFact). Absent in
+	// a sidecar written before the facts were carried: readers treat that as
+	// no replay sidecar (re-import).
+	Rounds []RoundFact `json:"rounds,omitempty"`
 
 	// Voice is the voice presence header (MatchFacts). Nil = a sidecar
 	// written before the header — readers report no voice, never an error.
@@ -137,12 +157,57 @@ type VoiceHeader struct {
 	KeyFound bool `json:"keyFound"`
 }
 
+// TeamNames are the two clan names of a match, by side.
+type TeamNames struct {
+	CT string `json:"ct"`
+	T  string `json:"t"`
+}
+
+// RosterEntry is one participant of a match: the SteamID (decimal string,
+// the stable join key), the roster name, the final side ("ct", "t" or "")
+// and the bot flag.
+type RosterEntry struct {
+	SteamID string `json:"steamId"`
+	Name    string `json:"name"`
+	Side    string `json:"side"`
+	IsBot   bool   `json:"isBot"`
+}
+
+// RoundFact is one round row as the replay reads it: the same JSON names as
+// models.RoundRow for these columns. It carries no kill counts or first
+// kill/death: the kill counts are analysis output (kill_credit), and the replay
+// does not read them yet (S5 owns them).
+type RoundFact struct {
+	Number        int    `json:"number"`
+	Winner        string `json:"winner"`
+	WinnerTeam    string `json:"winnerTeam"`
+	Reason        string `json:"reason"`
+	BombSite      string `json:"bombSite"`
+	StartTick     int    `json:"startTick"`
+	EndTick       int    `json:"endTick"`
+	FreezeEndTick int    `json:"freezeEndTick"`
+}
+
+// NamesBySteamID maps each roster SteamID to its name. A SteamID with no
+// roster row has no entry.
+func (m Meta) NamesBySteamID() map[string]string {
+	names := make(map[string]string, len(m.Roster))
+	for _, r := range m.Roster {
+		names[r.SteamID] = r.Name
+	}
+	return names
+}
+
 // MatchFacts are the match-level facts meta.json carries beside the stream,
 // set on the Writer before Close (SetMatchFacts). Each field maps onto the
 // Meta field of the same name.
 type MatchFacts struct {
 	DurationTicks int
-	PlayerNames   map[string]string
+	Map           string
+	SideSwitches  int
+	TeamNames     TeamNames
+	Roster        []RosterEntry
+	Rounds        []RoundFact
 	Voice         *VoiceHeader
 }
 

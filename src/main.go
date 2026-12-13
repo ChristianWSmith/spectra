@@ -183,6 +183,9 @@ func main() {
 	wireZoneLinkRefresh(st)
 
 	svc := &AppService{kvs: kvs}
+	// The map asset routes answer the map facts they serve (the content notice)
+	// from the pack files and the CS2 install, through the library service.
+	packs := &LibraryService{st: st, kvs: kvs}
 
 	// The asset server doubles as the position-sidecar endpoint (bulk
 	// bytes ride HTTP fetch/Range, decompressed server-side — the
@@ -207,7 +210,7 @@ func main() {
 			return
 		}
 		if p := strings.TrimPrefix(r.URL.Path, "/api/mappack/"); p != r.URL.Path {
-			handleMapPack(st, w, r, p)
+			handleMapPack(packs, w, r, p)
 			return
 		}
 		if p := strings.TrimPrefix(r.URL.Path, "/api/doorgeom/"); p != r.URL.Path {
@@ -299,6 +302,8 @@ func main() {
 	avatarSvc := avatars.Start(avatars.NewFetcher(st, data.AvatarsDir()))
 	defer avatarSvc.Close()
 
+	// The import's map-content notice reads the same map state the library
+	// service does (pack on disk, CS2 install), so it is built before the importer.
 	imp := library.New(library.Options{
 		Store: st,
 		Parse: extract.Parse,
@@ -565,7 +570,8 @@ func runImport(path string) {
 // absent — the frontend falls back to the bundled /maps/ copy
 // (metadata only, no radar art ships; a map with neither renders a
 // plain grid — see frontend/public/maps/README.md).
-func handleMapPack(st *store.Store, w http.ResponseWriter, r *http.Request, p string) {
+func handleMapPack(ls *LibraryService, w http.ResponseWriter, r *http.Request, p string) {
+	st := ls.st
 	if r.Method != http.MethodGet {
 		http.NotFound(w, r)
 		return
@@ -577,6 +583,10 @@ func handleMapPack(st *store.Store, w http.ResponseWriter, r *http.Request, p st
 	}
 	if !validPackName(mapName) {
 		http.NotFound(w, r)
+		return
+	}
+	if file == mapNoticeFile {
+		serveMapNotice(ls, w, r, mapName)
 		return
 	}
 	if !validPackFile(file) {
@@ -593,6 +603,28 @@ func handleMapPack(st *store.Store, w http.ResponseWriter, r *http.Request, p st
 		return
 	}
 	http.ServeFile(w, r, path)
+}
+
+// mapNoticeFile is the map-content notice document beside a map's pack files:
+// /api/mappack/<map>/notice.json answers {"notice": {kind, name, missing} | null}.
+const mapNoticeFile = "notice.json"
+
+// serveMapNotice writes a map's content notice. It is evaluated on every request
+// from the pack on disk and the CS2 install (never the database and never a
+// stored copy), so a notice clears as soon as the pack lands.
+func serveMapNotice(ls *LibraryService, w http.ResponseWriter, r *http.Request, mapName string) {
+	doc, err := json.Marshal(struct {
+		Notice *models.ContentNotice `json:"notice"`
+	}{ls.mapContentNotice(mapName)})
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Length", strconv.Itoa(len(doc)))
+	if _, err := w.Write(doc); err != nil {
+		log.Printf("mappack: write notice: %v", err)
+	}
 }
 
 // serveMapManifest writes a map's meta.json: the map_packs row, with its places taken from the
