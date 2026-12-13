@@ -1,4 +1,12 @@
 {
+  "AimFacts": {
+    "version": 1,
+    "output": "d9ac178633f5e326c9f4b701c84a4ce375b06d5012ad590209dd20bf44d03875"
+  },
+  "AimRules": {
+    "version": 1,
+    "output": "b867d036457e34ffa6d758ede796490f6cdacf271ecd08b543def2253dc927c9"
+  },
   "AliveCounts": {
     "version": 1,
     "output": "df42669c4dc47debe75389ff2ae56da290f64bfcc7dc6835c22aa55463568ebf"

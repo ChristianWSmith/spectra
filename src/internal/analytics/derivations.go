@@ -58,6 +58,16 @@ const (
 	// InBlindFloor is Config.BlindFloorMS: the user-settable flash blind floor (ms,
 	// analysis_settings blind_floor_ms). A change re-fingerprints FlashBlinds only.
 	InBlindFloor = "blind_floor"
+	// InAimEngageWindow is Config.AimEngageWindowMS (ms, analysis_settings aim_engage_window_ms).
+	InAimEngageWindow = "aim_engage_window"
+	// InAimShotCone is Config.AimShotConeDeg (degrees, aim_shot_cone_deg).
+	InAimShotCone = "aim_shot_cone"
+	// InAimTTKGrace is Config.AimTTKGraceMS (ms, aim_ttk_grace_ms).
+	InAimTTKGrace = "aim_ttk_grace"
+	// InBurstGap is Config.BurstGapMS (ms, burst_gap_ms).
+	InBurstGap = "burst_gap"
+	// InBurstMinShots is Config.BurstMinShots (shots, burst_min_shots).
+	InBurstMinShots = "burst_min_shots"
 )
 
 // Derivation is one registry entry.
@@ -133,6 +143,21 @@ var Derivations = []Derivation{
 		Inputs:     []string{InBlindFloor},
 		Thresholds: []string{"UTIL_BLIND_CAP_MS"},
 		Upstream:   []string{"FlashPairs", "Utility", "KillCredit"}, Entry: []string{"FlashBlindRows"}},
+	// AimFacts writes the knob-free aim facts (store.ReplaceAimFactsTx): the shots, the
+	// counted hits, the encounter sighting facts, the in-encounter shots and the kills with their
+	// first damage. It reads the raw events, the encounter tables (EncounterBuild) and the kill
+	// credit; its constants are the counter-strafe fraction and the default tick rate.
+	{Name: "AimFacts", Version: 1,
+		Tables:     []string{"aim_shots", "aim_hits", "aim_encounters", "aim_encounter_shots", "aim_kills"},
+		Thresholds: []string{"COUNTER_STRAFE_FRACTION", "UTIL_DEFAULT_TICK_RATE"},
+		Upstream:   []string{"KillCredit", store.EncounterBuildDerivation}, Entry: []string{"AimFacts"}},
+	// AimRules interprets the facts under the five aim settings (the analysis_settings rows,
+	// declared Inputs): the burst membership of each shot, the engagement and first in-cone shot
+	// of each encounter, and the kill grace of each kill.
+	{Name: "AimRules", Version: 1,
+		Tables:   []string{"aim_shot_rules", "aim_encounter_rules", "aim_kill_rules"},
+		Inputs:   []string{InAimEngageWindow, InAimShotCone, InAimTTKGrace, InBurstGap, InBurstMinShots},
+		Upstream: []string{"AimFacts"}, Entry: []string{"AimRules"}},
 	{Name: "GrenadeLinks", Version: 1, Tables: []string{"grenade_links"},
 		Inputs: []string{InTickRate}, Thresholds: []string{"UTIL_PAIR_WINDOW_S", "UTIL_DEFAULT_TICK_RATE"},
 		Entry: []string{"GrenadeLinks", "grenadeLinkTicks"}},
@@ -194,6 +219,16 @@ func inputValue(name string, cfg Config, zoneHash string) (string, error) {
 		return zoneHash, nil
 	case InBlindFloor:
 		return strconv.FormatFloat(cfg.BlindFloorMS, 'g', -1, 64), nil
+	case InAimEngageWindow:
+		return strconv.FormatFloat(cfg.AimEngageWindowMS, 'g', -1, 64), nil
+	case InAimShotCone:
+		return strconv.FormatFloat(cfg.AimShotConeDeg, 'g', -1, 64), nil
+	case InAimTTKGrace:
+		return strconv.FormatFloat(cfg.AimTTKGraceMS, 'g', -1, 64), nil
+	case InBurstGap:
+		return strconv.FormatFloat(cfg.BurstGapMS, 'g', -1, 64), nil
+	case InBurstMinShots:
+		return strconv.FormatFloat(cfg.BurstMinShots, 'g', -1, 64), nil
 	}
 	return "", fmt.Errorf("derivation input %q has no encoding", name)
 }

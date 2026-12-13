@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/thresholds"
 )
 
 // Aim metrics (DESIGN.md 4.8) on a synthetic match with known answers. The match ticks at
@@ -101,6 +102,32 @@ func seedAimMatch(t *testing.T, s *Store, wins []aimWindow, evs []aimEvent) {
 			}
 			insertKillCredit(t, s, id, 1000+i, counts, 0, death, 0, "")
 		}
+	}
+	writeAimDerivations(t, s, id)
+}
+
+// writeAimDerivations runs the two aim derivations' writers for one match, as analytics.Compute
+// does (AimFacts, then AimRules under the default settings): the aim metrics read their rows.
+func writeAimDerivations(t *testing.T, s *Store, id int64) {
+	t.Helper()
+	tx, err := s.db.Begin()
+	if err != nil {
+		t.Fatalf("begin: %v", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := ReplaceAimFactsTx(tx, id, AimFactConsts{
+		CounterStrafeFraction: thresholds.CounterStrafeFraction, DefaultRate: thresholds.UtilDefaultTickRate,
+	}); err != nil {
+		t.Fatalf("aim facts: %v", err)
+	}
+	if err := ReplaceAimRulesTx(tx, id, AimRuleKnobs{
+		EngageWindowMS: thresholds.AimEngageWindowMS, ShotConeDeg: thresholds.AimShotConeDeg,
+		TTKGraceMS: thresholds.AimTTKKillGraceMS, BurstGapMS: thresholds.BurstGapMS, BurstMinShots: thresholds.BurstMinShots,
+	}); err != nil {
+		t.Fatalf("aim rules: %v", err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatalf("commit: %v", err)
 	}
 }
 

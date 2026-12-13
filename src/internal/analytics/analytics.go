@@ -79,6 +79,12 @@ type Config struct {
 	TickRate         float64
 	// BlindFloorMS is the flash blind floor (ms) the FlashBlinds rule stores (InBlindFloor).
 	BlindFloorMS float64
+	// The aim rules (AimRules reads them: InAim*, InBurst*).
+	AimEngageWindowMS float64
+	AimShotConeDeg    float64
+	AimTTKGraceMS     float64
+	BurstGapMS        float64
+	BurstMinShots     float64
 	// UtilityPrices are the utility grenades' extracted list prices (Buy.UtilityPrices,
 	// canonical names): the DeathUtility derivation's valuation input. Absent = not priced.
 	UtilityPrices map[string]int
@@ -124,12 +130,17 @@ const DefaultTickRate = thresholds.UtilDefaultTickRate
 // caller passes 0 for that reason).
 func ConfigFrom(c models.AnalysisConfig, buy models.BuyRules, tickRate float64) Config {
 	return Config{
-		TradeWindowS:     c.TradeWindowS,
-		Buy:              buy,
-		TradeOppDistance: c.TradeOppDistance,
-		TickRate:         tickRate,
-		BlindFloorMS:     c.BlindFloorMS,
-		UtilityPrices:    buy.UtilityPrices,
+		TradeWindowS:      c.TradeWindowS,
+		Buy:               buy,
+		TradeOppDistance:  c.TradeOppDistance,
+		TickRate:          tickRate,
+		BlindFloorMS:      c.BlindFloorMS,
+		AimEngageWindowMS: c.AimEngageWindowMS,
+		AimShotConeDeg:    c.AimShotConeDeg,
+		AimTTKGraceMS:     c.AimTTKGraceMS,
+		BurstGapMS:        c.BurstGapMS,
+		BurstMinShots:     c.BurstMinShots,
+		UtilityPrices:     buy.UtilityPrices,
 	}
 }
 

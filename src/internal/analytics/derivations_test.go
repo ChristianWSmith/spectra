@@ -63,12 +63,17 @@ func TestDerivationRegistryAgreesWithTableClasses(t *testing.T) {
 // TestConfigFieldsAreMapped until it is mapped (see derivations.go: a
 // value is an input only through its declared name).
 var configInputs = map[string]string{
-	"TradeWindowS":     InTradeWindow,
-	"TradeOppDistance": InTradeDistance,
-	"Buy":              InBuy,
-	"TickRate":         InTickRate,
-	"BlindFloorMS":     InBlindFloor,
-	"UtilityPrices":    InUtilPrices,
+	"TradeWindowS":      InTradeWindow,
+	"TradeOppDistance":  InTradeDistance,
+	"Buy":               InBuy,
+	"TickRate":          InTickRate,
+	"BlindFloorMS":      InBlindFloor,
+	"AimEngageWindowMS": InAimEngageWindow,
+	"AimShotConeDeg":    InAimShotCone,
+	"AimTTKGraceMS":     InAimTTKGrace,
+	"BurstGapMS":        InBurstGap,
+	"BurstMinShots":     InBurstMinShots,
+	"UtilityPrices":     InUtilPrices,
 }
 
 // TestConfigFieldsAreMapped fails when Config grows a field the registry does
@@ -448,7 +453,8 @@ func TestFingerprintTickRateReachesTheTickReaders(t *testing.T) {
 }
 
 // TestFingerprintUpstreamPropagates: a Version bump in KillCredit moves every
-// derivation that consumes it (Clutches, PlayerRounds, DamageCredit, DeathUtility) and nothing else.
+// derivation that consumes it (Clutches, PlayerRounds, DamageCredit, DeathUtility, and the aim
+// facts' kill rows with the rules that read them) and nothing else.
 func TestFingerprintUpstreamPropagates(t *testing.T) {
 	cfg := fingerprintTestConfig()
 	before, err := Fingerprints(cfg, "zh")
@@ -474,7 +480,7 @@ func TestFingerprintUpstreamPropagates(t *testing.T) {
 		}
 	}
 	slices.Sort(got)
-	if want := []string{"AliveCounts", "Clutches", "DamageCredit", "DeathUtility", "FlashBlinds", "KillCredit", "PlayerRounds"}; !reflect.DeepEqual(got, want) {
+	if want := []string{"AimFacts", "AimRules", "AliveCounts", "Clutches", "DamageCredit", "DeathUtility", "FlashBlinds", "KillCredit", "PlayerRounds"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("a KillCredit Version bump moved %v, want %v", got, want)
 	}
 }

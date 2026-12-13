@@ -10,6 +10,21 @@ export const UTIL_BLIND_CAP_MS = 4870;
 // UTIL_DEFAULT_TICK_RATE (ticks/s): tick rate assumed when a match has none recorded
 export const UTIL_DEFAULT_TICK_RATE = 64;
 
+// AIM_ENGAGE_WINDOW_MS (ms): milliseconds after a sighting within which the player must damage or fire at the enemy for an engagement to count (2 s)
+export const AIM_ENGAGE_WINDOW_MS = 2000;
+
+// AIM_SHOT_CONE_DEG (deg): degrees between the shot's view direction and the enemy's head within which a shot counts toward time to first shot
+export const AIM_SHOT_CONE_DEG = 10;
+
+// AIM_TTK_KILL_GRACE_MS (ms): milliseconds after an encounter's last visible tick within which a kill still counts as inside that encounter (time to kill)
+export const AIM_TTK_KILL_GRACE_MS = 250;
+
+// BURST_MIN_SHOTS (shots): consecutive shots by one player in one round that make a burst (spray accuracy)
+export const BURST_MIN_SHOTS = 4;
+
+// BURST_GAP_MS (ms): maximum milliseconds between neighbouring shots inside a burst (spray accuracy)
+export const BURST_GAP_MS = 1000;
+
 // TRADE_WINDOW_S (s): trade-kill window: a teammate kills the killer within this many seconds of the death
 export const TRADE_WINDOW_S = 5;
 

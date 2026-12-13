@@ -26,7 +26,17 @@
   import { onMount, onDestroy } from 'svelte';
   import * as S from '../strings/index.js';
   import { buildHash } from '../router.js';
-  import { TRADE_WINDOW_S, TRADE_OPP_DISTANCE, UTIL_BLIND_FLOOR_MS, UTIL_BLIND_CAP_MS } from '../thresholds.generated.js';
+  import {
+    TRADE_WINDOW_S,
+    TRADE_OPP_DISTANCE,
+    UTIL_BLIND_FLOOR_MS,
+    UTIL_BLIND_CAP_MS,
+    AIM_ENGAGE_WINDOW_MS,
+    AIM_SHOT_CONE_DEG,
+    AIM_TTK_KILL_GRACE_MS,
+    BURST_GAP_MS,
+    BURST_MIN_SHOTS,
+  } from '../thresholds.generated.js';
   import HelpButton from '../components/HelpButton.svelte';
   import LoadBox from '../components/LoadBox.svelte';
   import LoadoutEditor from '../components/LoadoutEditor.svelte';
@@ -96,6 +106,11 @@
     tradeWindowS: TRADE_WINDOW_S,
     tradeOppDistance: TRADE_OPP_DISTANCE,
     blindFloorMS: UTIL_BLIND_FLOOR_MS,
+    aimEngageWindowMS: AIM_ENGAGE_WINDOW_MS,
+    aimShotConeDeg: AIM_SHOT_CONE_DEG,
+    aimTTKGraceMS: AIM_TTK_KILL_GRACE_MS,
+    burstGapMS: BURST_GAP_MS,
+    burstMinShots: BURST_MIN_SHOTS,
     loadouts: null, // {force:{t,ct}, full:{t,ct}} — Item = {id, qty}
     values: null, // derived: {force:{t,ct}, full:{t,ct}, teamForce, teamFull}
     pricesAvailable: false,
@@ -113,7 +128,16 @@
   // (below) and Save rules is the one commit, so they are never pending
   // in cfg. Bump semantics stay server-side (SetAnalysisConfig no-ops an
   // identical save); this only reports them.
-  const CFG_FIELDS = ['tradeWindowS', 'tradeOppDistance', 'blindFloorMS'];
+  const CFG_FIELDS = [
+    'tradeWindowS',
+    'tradeOppDistance',
+    'blindFloorMS',
+    'aimEngageWindowMS',
+    'aimShotConeDeg',
+    'aimTTKGraceMS',
+    'burstGapMS',
+    'burstMinShots',
+  ];
   let cfgPristine = $state(null);
   // A trade value is a number or nothing: a blank or non-numeric field is NaN, is never sent as 0,
   // and blocks Save. A typed 0 is a real 0 (the server judges it).
@@ -124,6 +148,11 @@
     tradeWindowS: [1, 30],
     tradeOppDistance: [0, Infinity],
     blindFloorMS: [0, UTIL_BLIND_CAP_MS],
+    aimEngageWindowMS: [0, 5000],
+    aimShotConeDeg: [0, 90],
+    aimTTKGraceMS: [0, 2000],
+    burstGapMS: [0, 2000],
+    burstMinShots: [1, 30],
   };
   const inRange = (f) => {
     const x = tradeNum(cfg[f]);
@@ -360,6 +389,11 @@
         tradeWindowS: tradeNum(cfg.tradeWindowS),
         tradeOppDistance: tradeNum(cfg.tradeOppDistance),
         blindFloorMS: tradeNum(cfg.blindFloorMS),
+        aimEngageWindowMS: tradeNum(cfg.aimEngageWindowMS),
+        aimShotConeDeg: tradeNum(cfg.aimShotConeDeg),
+        aimTTKGraceMS: tradeNum(cfg.aimTTKGraceMS),
+        burstGapMS: tradeNum(cfg.burstGapMS),
+        burstMinShots: tradeNum(cfg.burstMinShots),
         loadouts: loadoutsNow || undefined,
       });
       if (saved) cfg = { ...cfg, ...saved };
@@ -499,6 +533,31 @@
             bind:value={cfg.blindFloorMS}
           />
           <span class="muted ap-hint">{S.analysisrules.blindFloorHint}</span>
+        </div>
+        <div class="field-col">
+          <label class="field-label" for="ap-aim-engage">{S.analysisrules.aimEngageLabel}</label>
+          <input class="input" id="ap-aim-engage" type="number" min="0" max="5000" step="50" bind:value={cfg.aimEngageWindowMS} />
+          <span class="muted ap-hint">{S.analysisrules.aimEngageHint}</span>
+        </div>
+        <div class="field-col">
+          <label class="field-label" for="ap-aim-cone">{S.analysisrules.aimConeLabel}</label>
+          <input class="input" id="ap-aim-cone" type="number" min="0" max="90" step="1" bind:value={cfg.aimShotConeDeg} />
+          <span class="muted ap-hint">{S.analysisrules.aimConeHint}</span>
+        </div>
+        <div class="field-col">
+          <label class="field-label" for="ap-aim-grace">{S.analysisrules.aimGraceLabel}</label>
+          <input class="input" id="ap-aim-grace" type="number" min="0" max="2000" step="10" bind:value={cfg.aimTTKGraceMS} />
+          <span class="muted ap-hint">{S.analysisrules.aimGraceHint}</span>
+        </div>
+        <div class="field-col">
+          <label class="field-label" for="ap-burst-gap">{S.analysisrules.burstGapLabel}</label>
+          <input class="input" id="ap-burst-gap" type="number" min="0" max="2000" step="10" bind:value={cfg.burstGapMS} />
+          <span class="muted ap-hint">{S.analysisrules.burstGapHint}</span>
+        </div>
+        <div class="field-col">
+          <label class="field-label" for="ap-burst-min">{S.analysisrules.burstMinLabel}</label>
+          <input class="input" id="ap-burst-min" type="number" min="1" max="30" step="1" bind:value={cfg.burstMinShots} />
+          <span class="muted ap-hint">{S.analysisrules.burstMinHint}</span>
         </div>
       </div>
       <!-- The four side-specific buy thresholds (T/CT × force/full): each

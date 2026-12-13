@@ -65,6 +65,16 @@ type AnalysisConfig struct {
 	// (owner, 2026-11-12: read-time thresholding of rule outputs is
 	// forbidden — AGENTS.md "Analysis-rule derived values").
 	TradeOppDistance int `json:"tradeOppDistance"`
+	// The aim rules (analysis_settings; the AimRules derivation reads them):
+	// AimEngageWindowMS is the engagement window after a sighting (ms), AimShotConeDeg
+	// the shot cone (degrees), AimTTKGraceMS the kill grace after an encounter (ms),
+	// BurstGapMS the largest gap inside a burst (ms) and BurstMinShots the shortest
+	// burst (shots). Stored as numbers; the whole-number ones are whole in practice.
+	AimEngageWindowMS float64 `json:"aimEngageWindowMS"`
+	AimShotConeDeg    float64 `json:"aimShotConeDeg"`
+	AimTTKGraceMS     float64 `json:"aimTTKGraceMS"`
+	BurstGapMS        float64 `json:"burstGapMS"`
+	BurstMinShots     float64 `json:"burstMinShots"`
 }
 
 // RoundInfo is one round's summary for the analytics pass (read from the

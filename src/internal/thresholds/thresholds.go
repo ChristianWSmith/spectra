@@ -108,7 +108,7 @@ var All = []Entry{
 	{
 		Name: "COUNTER_STRAFE_FRACTION", Value: CounterStrafeFraction, Unit: "fraction",
 		Source:    Source{Kind: KindGame, Ref: "Player movement speed for accuracy (horizontal vs 3-D)"},
-		Consumers: Consumers{SQL: true}, Axis: AxisMetricConst,
+		Consumers: Consumers{Go: true}, Axis: AxisCodeAnalysis,
 		Doc: "share of a weapon's max run speed below which a shot counts as fired while nearly stopped (counter-strafing)",
 	},
 	{
@@ -132,31 +132,31 @@ var All = []Entry{
 	{
 		Name: "AIM_ENGAGE_WINDOW_MS", Value: AimEngageWindowMS, Unit: "ms",
 		Source:    Source{Kind: KindTuning, Ref: "2 s engagement window (schema.sql aim rows)"},
-		Consumers: Consumers{SQL: true}, Axis: AxisMetricConst,
+		Consumers: Consumers{Go: true, JS: true}, Axis: AxisAnalysisRule,
 		Doc: "milliseconds after a sighting within which the player must damage or fire at the enemy for an engagement to count (2 s)",
 	},
 	{
 		Name: "AIM_SHOT_CONE_DEG", Value: AimShotConeDeg, Unit: "deg",
 		Source:    Source{Kind: KindTuning, Ref: "10° shot cone (schema.sql aim rows)"},
-		Consumers: Consumers{SQL: true}, Axis: AxisMetricConst,
+		Consumers: Consumers{Go: true, JS: true}, Axis: AxisAnalysisRule,
 		Doc: "degrees between the shot's view direction and the enemy's head within which a shot counts toward time to first shot",
 	},
 	{
 		Name: "AIM_TTK_KILL_GRACE_MS", Value: AimTTKKillGraceMS, Unit: "ms",
 		Source:    Source{Kind: KindTuning, Ref: "250 ms kill grace (aim_metrics_test.go)"},
-		Consumers: Consumers{SQL: true}, Axis: AxisMetricConst,
+		Consumers: Consumers{Go: true, JS: true}, Axis: AxisAnalysisRule,
 		Doc: "milliseconds after an encounter's last visible tick within which a kill still counts as inside that encounter (time to kill)",
 	},
 	{
 		Name: "BURST_MIN_SHOTS", Value: BurstMinShots, Unit: "shots",
 		Source:    Source{Kind: KindTuning, Ref: "4-shot burst minimum (schema.sql burst rows)"},
-		Consumers: Consumers{SQL: true}, Axis: AxisMetricConst,
+		Consumers: Consumers{Go: true, JS: true}, Axis: AxisAnalysisRule,
 		Doc: "consecutive shots by one player in one round that make a burst (spray accuracy)",
 	},
 	{
 		Name: "BURST_GAP_MS", Value: BurstGapMS, Unit: "ms",
 		Source:    Source{Kind: KindTuning, Ref: "1 s gap between burst shots (schema.sql burst rows)"},
-		Consumers: Consumers{SQL: true}, Axis: AxisMetricConst,
+		Consumers: Consumers{Go: true, JS: true}, Axis: AxisAnalysisRule,
 		Doc: "maximum milliseconds between neighbouring shots inside a burst (spray accuracy)",
 	},
 	{

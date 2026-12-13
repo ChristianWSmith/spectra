@@ -91,10 +91,10 @@ func ComputeForBatch(st *store.Store, matchID int64, cfg Config) error {
 // rebuildCareer flag is the ONE difference between them (see the two
 // wrappers' docs).
 func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, rebuildCareer bool, progress func(float64)) error {
-	// Progress: the thirteen Replace* steps below are each one unit of the
-	// pass, and the career rebuild (when this pass owns it) is the fourteenth.
+	// Progress: the fifteen Replace* steps below are each one unit of the
+	// pass, and the career rebuild (when this pass owns it) is the sixteenth.
 	// report forwards a fraction only when a callback was supplied.
-	const replaceSteps = 13
+	const replaceSteps = 15
 	const totalSteps = replaceSteps + 1
 	done := 0
 	report := func(f float64) {
@@ -356,6 +356,16 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	if err := stamp("FlashBlinds", func(tx *sql.Tx) error {
 		return store.ReplaceFlashBlindsTx(tx, matchID, FlashBlindRows(flashPairs, utils, evs, sides, cfg))
 	}); err != nil {
+		return err
+	}
+	stepDone()
+	// The aim facts (knob-free) and the aim rule outcomes (the five aim settings) are two
+	// derivations, each its own stamp: AimRules reads the AimFacts rows written just above.
+	if err := stamp("AimFacts", func(tx *sql.Tx) error { return AimFacts(tx, matchID) }); err != nil {
+		return err
+	}
+	stepDone()
+	if err := stamp("AimRules", func(tx *sql.Tx) error { return AimRules(tx, matchID, cfg) }); err != nil {
 		return err
 	}
 	stepDone()

@@ -453,6 +453,48 @@ func TestSetAnalysisConfigReportsChangedOnlyOnChange(t *testing.T) {
 // directions (raising Force can invalidate an existing Full, and
 // trimming Full can invalidate an existing Force), and a rejected save
 // stores nothing.
+// TestSetAnalysisConfigBoundsTheAimSettings pins the persistence-boundary bounds of the five aim
+// settings (the same numbers the Analysis Primitives inputs carry): an out-of-range value is
+// refused and nothing is stored; the bounds' edges are accepted.
+func TestSetAnalysisConfigBoundsTheAimSettings(t *testing.T) {
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	as := &AnalyticsService{st: st}
+	if _, err := as.GetAnalysisConfig(); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	f := func(v float64) *float64 { return &v }
+	bad := []AnalysisConfigInput{
+		{AimEngageWindowMS: f(-1)}, {AimEngageWindowMS: f(5001)},
+		{AimShotConeDeg: f(91)}, {AimShotConeDeg: f(-0.5)},
+		{AimTTKGraceMS: f(2001)}, {BurstGapMS: f(2001)},
+		{BurstMinShots: f(0)}, {BurstMinShots: f(31)},
+	}
+	for _, in := range bad {
+		if _, err := as.SetAnalysisConfig(in); err == nil {
+			t.Errorf("save %+v accepted, want the aim bound refused", in)
+		}
+	}
+	edges := AnalysisConfigInput{
+		AimEngageWindowMS: f(5000), AimShotConeDeg: f(0), AimTTKGraceMS: f(2000),
+		BurstGapMS: f(0), BurstMinShots: f(1),
+	}
+	if _, err := as.SetAnalysisConfig(edges); err != nil {
+		t.Fatalf("edge values refused: %v", err)
+	}
+	got, err := as.GetAnalysisConfig()
+	if err != nil {
+		t.Fatalf("GetAnalysisConfig: %v", err)
+	}
+	if got.AimEngageWindowMS != 5000 || got.AimShotConeDeg != 0 || got.AimTTKGraceMS != 2000 ||
+		got.BurstGapMS != 0 || got.BurstMinShots != 1 {
+		t.Errorf("stored aim settings = %+v, want the accepted edges", got)
+	}
+}
+
 func TestSetAnalysisConfigValidatesFullAgainstForcePerSide(t *testing.T) {
 	st, err := store.Open(":memory:")
 	if err != nil {

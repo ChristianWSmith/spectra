@@ -316,6 +316,11 @@ const HINT_KEYS = {
   'analysisrules.tradeOppHint': 'hint beside the trade-opportunity distance field (what counts)',
   'analysisrules.rangeError': 'error shown when a rule value is outside its accepted range (blocks Save)',
   'analysisrules.blindFloorHint': 'hint beside the flash blind floor field (what counts, default, fixed cap)',
+  'analysisrules.aimEngageHint': 'hint beside the aim engagement window field (what counts as an engagement, default)',
+  'analysisrules.aimConeHint': 'hint beside the aim shot cone field (which shots count toward time to first shot, default)',
+  'analysisrules.aimGraceHint': 'hint beside the aim kill grace field (what kill counts inside an encounter, default)',
+  'analysisrules.burstGapHint': 'hint beside the burst gap field (what makes neighbouring shots one burst, default)',
+  'analysisrules.burstMinHint': 'hint beside the burst minimum field (the shortest burst, default)',
   'analysisrules.loadoutCardsHint': 'footnote under the four loadout threshold cards (one player vs the team of five)',
   'analysisrules.loadoutEditorIntro': 'in-place note under the loadout editor title (what the definition covers)',
 };
