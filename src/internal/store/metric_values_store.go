@@ -359,7 +359,7 @@ func (s *Store) MetricFreshForMatch(matchID int64) (map[int64]int, error) {
 // The ANALYSIS AXIS rides here too (metricValueFreshCond's second conjunct,
 // in the run-record spelling): a match-bound unit (scope.MatchID > 0) of an
 // analysis-dependent metric is fresh only when that match's
-// analyzed_rule_version has reached the probe's rule version. The probe's
+// the match's derivation stamps has reached the probe's rule version. The probe's
 // rule is the adjusted one (0 for a fact-only metric, where the clause is
 // vacuous), so both axes of the freshness test are decided by the one
 // adjusted value — a unit with no match correlates to no row and passes.
@@ -382,12 +382,12 @@ func (s *Store) UnitFresh(metricID int64, version int, touched []string, scope R
 }
 
 // AnalysisPending reports whether the read gate must NOT compute this unit
-// right now: some match the unit POOLS over is still carrying analysis rows
-// from an older rule version than liveRuleVersion (0/never included), and
+// right now: some match the unit POOLS over still carries analysis rows
+// stamped under fingerprints that have since moved, and
 // the metric reads an analysis table. Computing such a unit would store
-// numbers derived from the OLD rule's analysis and stamp them fresh at the
-// live rule — the exact wrong-data case the analysis axis of the freshness
-// test (metricValueFreshCond / UnitFresh) exists to expose. The gate leaves
+// numbers derived from the OLD rules' analysis and stamp them fresh at the
+// live ones — the exact wrong-data case the derivation-stamp axis of the
+// freshness test (metricValueFreshCond / UnitFresh) exists to expose. The gate leaves
 // the unit behind instead, so the cell keeps the honest pending state until
 // the analysis lands (the auto-recompute, the startup reconciler or
 // RecomputeAll).
@@ -395,7 +395,7 @@ func (s *Store) UnitFresh(metricID int64, version int, touched []string, scope R
 // Which matches a unit waits on is its POOL — the ready matches its
 // statement pools over — cut by THE behind-set definition
 // (MatchListFilter.Behind, queries.go: status 'ready' AND
-// analyzed_rule_version below the live rule), so the gate refuses exactly
+// a stamp that is not current), so the gate refuses exactly
 // the units the recovery batch dispatches, no more and no less:
 //
 //   - a match-bound unit (scope.MatchID > 0) waits on its own match;
@@ -414,8 +414,8 @@ func (s *Store) UnitFresh(metricID int64, version int, touched []string, scope R
 // staleness, two answers. Pooling makes the two refuse (and compute)
 // together.
 //
-// The refusal never over-reaches: a fact-only metric (liveRuleVersion <= 0,
-// or a touched set holding no analysis table) is exempt exactly as before,
+// The refusal never over-reaches: a fact-only metric (a touched set
+// holding no analysis table) is exempt exactly as before,
 // and a pool with no behind match probes false and computes. Each pool
 // probe is ONE EXISTS over the pool's own indexes (idx_players_steam,
 // idx_matches_map) — never a pool fetched and iterated in Go. A refused

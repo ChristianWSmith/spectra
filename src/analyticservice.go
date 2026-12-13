@@ -902,7 +902,7 @@ type RecomputeAllResult struct {
 
 // RecomputeAll SUBMITS a background re-run of every match behind the
 // current rules (store.MatchListFilter.Behind: ready AND an older
-// analyzed_rule_version — 0/never counts as behind). The set is resolved
+// the match's derivation stamps — 0/never counts as behind). The set is resolved
 // SERVER-SIDE at submission, so the button can never act on a stale
 // client list; every id goes through the same runner as
 // RecomputeAnalysis — per-match dedupe, the single compute slot, and the
@@ -912,8 +912,8 @@ type RecomputeAllResult struct {
 //
 // Config capture: the rules are read ONCE, before the first submit, and
 // the SAME analytics.Config rides every run of the batch — so every member
-// computes AND stamps one rule_version (a save-rules change mid-batch
-// therefore lands on the next batch, never half of this one).
+// computes against one fingerprint generation (a save-rules change
+// mid-batch therefore lands on the next batch, never half of this one).
 //
 // Follow-up: the batch it just submitted arms the ONE bounded follow-up
 // coordinator (followUpLoop): when the runner drains it re-resolves the
@@ -949,7 +949,7 @@ func (s *AnalyticsService) RecomputeAll() (RecomputeAllResult, error) {
 
 // behindIDs resolves the behind set SERVER-side (the ONE spelling
 // RecomputeAll and the follow-up coordinator share): ready matches whose
-// analyzed_rule_version is older than the live rule version.
+// the match's derivation stamps is older than the live rule version.
 func (s *AnalyticsService) behindIDs() ([]int64, error) {
 	behind, err := s.st.ListMatches("", "", false, store.MatchListFilter{Behind: true})
 	if err != nil {
@@ -1172,7 +1172,7 @@ func (s *AnalyticsService) emitEvent(name string, payload any) {
 // per-side classes come from round_side_classes and the round label from
 // round_classifications (both written by analytics.Compute at analyze
 // time under the run's config), so the rows are uniformly stale until a
-// rules change bumps rule_version → behind → RecomputeAll — never a mix
+// rules change moves the published fingerprints → behind → RecomputeAll — never a mix
 // of new-threshold side chips against old-threshold round chips (AGENTS.md
 // "Analysis-rule derived values"). Loss bonus stays a read-time
 // reconstruction (hardcoded CS2 loss-count rules — not a config rule) and

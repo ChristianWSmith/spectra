@@ -1,7 +1,7 @@
 {
   "Classify": {
-    "version": 1,
-    "output": "de7ca1f1077619d5ee318c507cd2a89c315f6291dba1c4ec33daa235e60d5b59"
+    "version": 2,
+    "output": "b2b077b0d452c05799234cfc223ac83372adb920036a1fea3cc175d3f04fff40"
   },
   "Clutches": {
     "version": 1,
@@ -24,8 +24,8 @@
     "output": "af7125c77d154824659ee5960f32b02d87dccf108a914d7beb6407b4ba1fed8c"
   },
   "PlayerRounds": {
-    "version": 1,
-    "output": "d4dcc10de3cfa4ad362a0cdcf07ea1ce5d3da5c1000301a53b119c0d9be39f77"
+    "version": 2,
+    "output": "393ff5441fa6522247949d92681fcc2c5a0900d2e4262b41d47bd27197e4ad2c"
   },
   "TradeOpps": {
     "version": 1,

@@ -83,7 +83,7 @@ var Derivations = []Derivation{
 		Entry: []string{"KillCredit"}},
 	{Name: "Clutches", Version: 1, Tables: []string{"clutches"},
 		Upstream: []string{"KillCredit"}, Entry: []string{"Clutches"}},
-	{Name: "PlayerRounds", Version: 1, Tables: []string{"player_round_stats"},
+	{Name: "PlayerRounds", Version: 2, Tables: []string{"player_round_stats"},
 		Inputs: []string{InTradeWindow, InTickRate}, Thresholds: []string{"UTIL_DEFAULT_TICK_RATE"},
 		Upstream: []string{"KillCredit"}, Entry: []string{"PlayerRounds"}},
 	{Name: "KillTags", Version: 1, Tables: []string{"kill_tags"},
@@ -92,7 +92,7 @@ var Derivations = []Derivation{
 		Inputs: []string{InTradeWindow, InTradeDistance, InTickRate}, Thresholds: []string{"UTIL_DEFAULT_TICK_RATE"},
 		Upstream: []string{"KillTags"},
 		Entry:    []string{"tradeOppCounts"}},
-	{Name: "Classify", Version: 1, Tables: []string{"round_classifications", "round_side_classes"},
+	{Name: "Classify", Version: 2, Tables: []string{"round_classifications", "round_side_classes"},
 		Inputs: []string{InBuy}, Entry: []string{"Classify"}},
 	// FlashPairs is the in-memory flash → blind pairing (no table of its own):
 	// Utility consumes it, and FlashBlinds writes its rows.

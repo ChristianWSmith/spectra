@@ -297,17 +297,12 @@ func matchListWhere(query string, filters []MatchListFilter) (string, []any) {
 		}
 		if f.Behind {
 			// The behind predicate (see MatchListFilter): an uncorrelated
-			// scalar subquery — one lookup per query, never per row. The
-			// COALESCE wraps the WHOLE subquery (an empty analysis_config
-			// yields no row at all, so a per-row COALESCE would still be
-			// NULL): an unseeded single-row table reads as "no rules saved
-			// yet", standing at store.DefaultConfig.RuleVersion — the value
-			// interpolated here and the same number analysis_config's own
-			// column default seeds — instead of NULL comparisons that
-			// silently match nothing. The interpolation keeps the two from
-			// drifting in code; TestBehindFacetUnseededConfig pins the value.
+			// EXISTS per derivation — one lookup per query, never per row.
 			// Stamp freshness: behind while any stamped derivation is not
-			// current for the match (a stale stamp, or none at all).
+			// current for the match (a stale stamp, or none at all, and a
+			// derivation with no published fingerprint fails closed).
+			// TestBehindFacetUnpublishedFingerprintsFailClosed pins that
+			// arm.
 			conds = append(conds, `NOT `+stampsCurrentSQL("m.id", stampedDerivations)+`
 				AND m.status = ?`)
 			args = append(args, models.StatusReady)

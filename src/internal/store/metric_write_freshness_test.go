@@ -415,7 +415,7 @@ func TestMatchRowCreateWholeBumpsMapShapedMetrics(t *testing.T) {
 	}
 }
 
-// An analyze stamps matches.analyzed_rule_version (SetMatchRuleVersion, the
+// An analyze stamps matches.the match's derivation stamps (the derivation stamps, the
 // ONE writer of the column) — a write to the matches header, so every metric
 // whose touched set holds matches goes behind for the match. The mark is
 // table-granular: a match-bound metric reading another table keeps its fresh

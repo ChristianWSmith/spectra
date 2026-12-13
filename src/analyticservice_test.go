@@ -510,7 +510,8 @@ func TestSetAnalysisConfigValidatesFullAgainstForcePerSide(t *testing.T) {
 // TestTradeOppDistanceChangeRecomputesStoredCounts pins the owner ruling
 // (2026-11-12 — AGENTS.md "Analysis-rule derived values"): the trade-opp
 // distance changes the STORED match_trade_opps counts (analytics gates
-// on it at analyze time), so saving a new radius bumps rule_version —
+// on it at analyze time), so saving a new radius moves the published
+// fingerprints —
 // the analyzed match goes behind — and the re-run rewrites the counts
 // under the new radius, while the reads themselves never threshold.
 // Full loop: run under the seeded 1000u default → save 200u (bump
@@ -710,7 +711,7 @@ func TestTradeOppDistanceChangeRecomputesStoredCounts(t *testing.T) {
 // "all-stored"): the eco thresholds change the STORED round_classifications
 // labels AND the stored per-side round_side_classes (analytics.Classify
 // applies them at analyze time), so saving a new full-buy line bumps
-// rule_version — the analyzed match goes behind — and the re-run rewrites
+// fingerprints — the analyzed match goes behind — and the re-run rewrites
 // the stored classes under the new rules. Between the save and the re-run
 // the read returns the OLD stored classes (uniformly stale, honestly so)
 // — never the new thresholds: that disagreement between the Economy tab's

@@ -76,7 +76,7 @@ func TestConfigFieldsAreMapped(t *testing.T) {
 	ty := reflect.TypeOf(Config{})
 	for i := 0; i < ty.NumField(); i++ {
 		name := ty.Field(i).Name
-		if _, ok := configInputs[name]; !ok && name != "RuleVersion" {
+		if _, ok := configInputs[name]; !ok {
 			t.Errorf("Config.%s has no declared input — map it in configInputs (derivations_test.go) and declare it on the derivations that read it", name)
 		}
 	}

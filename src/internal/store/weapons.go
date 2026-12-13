@@ -39,7 +39,7 @@ func (s *Store) WeaponFacts() ([]WeaponFact, error) {
 // ReplaceWeaponFacts replaces every weapons row with facts, in one transaction, and marks the
 // weapons-touching metrics behind when the set CHANGED (bumpRuleAffectedMetrics over
 // weaponRuleTables — the same marking ApplyExtraction's weapon path makes, WITHOUT a
-// rule_version bump: nothing in the analysis pass reads weapons). An identical set writes
+// fingerprint publish: nothing in the analysis pass reads weapons). An identical set writes
 // nothing at all: no rewrite, no marking. It is the weapons write the startup import of a
 // legacy weapons.json goes through (packsink.go), with the rows read from the file; an empty
 // slice leaves the table empty. The extraction's own weapon write runs inside

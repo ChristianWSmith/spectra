@@ -95,8 +95,7 @@ func TestDerivationOutputsPinned(t *testing.T) {
 // goldenDerivationOutputs stores the golden demo through the real pipeline
 // (parse → SaveExtracted → analytics.Compute) and digests, per per-match
 // derivation, the rows it wrote: the digest of each of its tables, combined in
-// the declared table order. The pass runs under RuleVersion 0 so the rule
-// stamp column every row carries is the same constant for every run.
+// the declared table order.
 func goldenDerivationOutputs(t *testing.T) map[string]string {
 	t.Helper()
 	f, err := os.Open(demoPath) //nolint:gosec // path is the fixed repo-root golden demo

@@ -47,7 +47,7 @@
 //     the playhead; 0 rounds → adr is null (rendered "—", never 0).
 //
 // ONE RULE, NO DRIFT (owner ruling 2026-11-17; the analytics enemy
-// folds landed in the 2026-11-18 rule version bump — store.DefaultConfig.RuleVersion):
+// folds landed in the 2026-11-18 rules change):
 // this playhead fold and the stored numbers state the identical rule:
 // kill / death / assist credit is the stored kill_credit fact the rows
 // carry (analytics/killcredit.go — read here, never re-derived), and the

@@ -149,7 +149,7 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 	// The fixture's match is then stamped at the NEW version: this pin is
 	// about WHICH metrics an edit marks behind (the mark precision, ruling
 	// 26), and the read side carries a second, coarser gate — while a
-	// match's analyzed_rule_version trails the live rule, every
+	// match's the match's derivation stamps trails the live rule, every
 	// analysis-dependent match metric reads behind (pinned by its own test),
 	// which would make every row here "behind" and the precision unobservable.
 	edit := func(t *testing.T, f fixture, change func(*models.AnalysisConfig, *models.BuyLoadouts)) {
@@ -231,7 +231,7 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 	// and analytics compute.go's Trade counts note says so outright — "Both
 	// gate on the trade window and, for the radius-model half, the
 	// opportunity radius (cfg.TradeWindowS, cfg.TradeOppDistance), so a
-	// change to either bumps rule_version → RecomputeAll rewrites these
+	// change to either moves the published fingerprints → RecomputeAll rewrites these
 	// rows." Under-marking serves stale numbers as fresh; over-marking only
 	// costs a recompute of a few metrics that produce identical values.
 	t.Run("trade-opportunity distance reaches match_trade_opps, trade_kill_tags", func(t *testing.T) {

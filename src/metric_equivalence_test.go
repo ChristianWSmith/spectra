@@ -102,11 +102,11 @@ func seedEquivalenceBotMatch(t *testing.T, st *store.Store) {
 	if err := st.SaveExtracted(id, em); err != nil {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
-	// The analyze stage stamps the match's analysis rule version before the
+	// The analyze stage stamps the match's derivations before the
 	// import flips it to ready (see stampReadyAnalyzed in the metrics
 	// fixtures): the fixture stands in for that stage.
 	if err := stampMatchLive(st, id); err != nil {
-		t.Fatalf("SetMatchRuleVersion: %v", err)
+		t.Fatalf("stampMatchLive: %v", err)
 	}
 	if err := st.SetMatchStatus(id, models.StatusReady, ""); err != nil {
 		t.Fatalf("ready: %v", err)

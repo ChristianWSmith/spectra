@@ -273,14 +273,14 @@ func TestCareerMetricsRefuseTogetherThroughRefsAndDirectReads(t *testing.T) {
 }
 
 // The store-side predicate itself, called directly (the gate's unit above
-// exercises the same function through reads). liveRuleVersion 0 — a
-// fact-only probe's adjusted rule — must never refuse, whatever the pool
-// holds, and the touched-set guard is the same one at every scope.
+// exercises the same function through reads). A fact-only probe must
+// never refuse, whatever the pool holds, and the touched-set guard is the
+// same one at every scope.
 func TestAnalysisPendingExemptionsAtPoolScopes(t *testing.T) {
 	f := poolFixture(t)
 	behind := readyMatchIDs(t, f.st)
-	if err := stampMatchStale(f.st, behind[0]); err != nil { // stamp 0 = never analyzed
-		t.Fatalf("SetMatchRuleVersion: %v", err)
+	if err := stampMatchStale(f.st, behind[0]); err != nil { // a stale stamp = not analyzed
+		t.Fatalf("stampMatchStale: %v", err)
 	}
 	scopes := []store.RawScope{{SteamID: poolAliceSID}, {Map: "de_mirage"}, {}}
 	for _, sc := range scopes {

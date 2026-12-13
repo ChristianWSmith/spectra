@@ -113,7 +113,7 @@ func storedCount(t *testing.T, s *Store, metricID int64) int {
 }
 
 // TestMetricCoverageBehindPredicate pins THE clause matrix (design §4's
-// one spelling): absent / metric_version behind / rule_version behind /
+// one spelling): absent / metric_version behind / a stale derivation stamp /
 // all-live, plus the library-empty guards that make an empty library
 // no-data instead of permanent behindness.
 func TestMetricCoverageBehindPredicate(t *testing.T) {

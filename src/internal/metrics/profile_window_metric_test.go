@@ -69,7 +69,7 @@ func seedProfileWindow(t *testing.T, steam string) (*store.Store, *ReadGate) {
 	if _, err := db.Exec(`INSERT INTO players (match_id, steam_id, side) VALUES (7, ?, 'ct')`, otherSteam); err != nil {
 		t.Fatalf("seed other players: %v", err)
 	}
-	// The analyze stage stamps analyzed_rule_version before a match flips to
+	// The analyze stage stamps the match's derivation stamps before a match flips to
 	// ready; these raw-seeded ready matches model analyzed rows, and every
 	// analysis-dependent read — the pool probes of AnalysisPending included —
 	// gates on the stamp.

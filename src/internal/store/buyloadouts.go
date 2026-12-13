@@ -17,7 +17,7 @@ import (
 // against. Neither the derived per-player values nor the derived team
 // thresholds are ever stored: every read re-derives them from these two
 // rows, so an extraction that changes a price shifts the thresholds with
-// no migration (a price change bumps rule_version below → the affected
+// no migration (a price change moves the published fingerprints below → the affected
 // matches go behind → RecomputeAll re-analyzes under the new prices).
 
 // loadoutCols is the buy_loadouts row WITHOUT id (the INSERT names id
@@ -317,7 +317,7 @@ type AnalysisInput struct {
 // loadout item's price is unknown (prices not extracted, or an item the
 // game no longer prices): the classification pass then stores no round
 // classes rather than guessing a threshold (the Economy view shows its
-// honest "unknown" chip), and a later price write bumps rule_version so
+// honest "unknown" chip), and a later price write moves the published fingerprints so
 // the match re-analyzes.
 func (s *Store) GetAnalysisInput() (AnalysisInput, error) {
 	cfg, err := s.GetConfig()

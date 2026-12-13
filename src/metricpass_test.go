@@ -63,7 +63,7 @@ func storedRows(t *testing.T, st *store.Store, metricID int64) int {
 
 // TestBehindPredicateCycle is the behind-predicate PAIR (design §4,
 // pinned like rule_stamp_test.go): a freshly saved metric is behind →
-// computes → fresh; a RULES bump (rule_version + 1, with zero writes of
+// computes → fresh; a RULES edit (moved fingerprints, with zero writes of
 // its own) makes every row fail the predicate → behind again → the next
 // sweep recomputes it → fresh. The same behind set drives
 // GetMetricComputeState's word for it.

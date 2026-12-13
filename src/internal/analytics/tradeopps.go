@@ -25,7 +25,7 @@ import (
 //
 // Both defaults are the constants in internal/models (analytics.go); the
 // store's seeded DefaultConfig and every doc refer to them. The window and
-// the radius are read from analysis_config, so a change bumps rule_version
+// the radius are read from analysis_config, so a change moves the published fingerprints
 // and RecomputeAll rewrites the stored counts.
 //
 // Definitions, with cfg.TradeWindowS (window, in ticks) and
