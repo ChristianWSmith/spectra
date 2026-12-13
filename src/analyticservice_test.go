@@ -267,6 +267,7 @@ func TestRecomputeAnalysisSubmitsInBackground(t *testing.T) {
 	t.Cleanup(func() { _ = st.Close() })
 	as := &AnalyticsService{st: st}
 	id := seedReadyMatch(t, st, 1)
+	stampEncounterBuildLive(t, st, id)
 
 	// Hold the compute slot so the queued state is observable
 	// deterministically (the background goroutine blocks on it). gate()
@@ -640,6 +641,7 @@ func TestTradeOppDistanceChangeRecomputesStoredCounts(t *testing.T) {
 	if err := st.SetMatchStatus(id, models.StatusReady, ""); err != nil {
 		t.Fatalf("ready: %v", err)
 	}
+	stampEncounterBuildLive(t, st, id)
 
 	// The stored "trade opportunities missed" count the Combat column
 	// read through GetCombatStats until W2b (the column now reads the
@@ -832,6 +834,7 @@ func TestEcoThresholdChangeRecomputesStoredClasses(t *testing.T) {
 	if err := st.SetMatchStatus(id, models.StatusReady, ""); err != nil {
 		t.Fatalf("ready: %v", err)
 	}
+	stampEncounterBuildLive(t, st, id)
 
 	// The four reads' staleness flags, at the SERVICE layer: each answers
 	// behind from ITS OWN analysis tables, so the flags move with the rule

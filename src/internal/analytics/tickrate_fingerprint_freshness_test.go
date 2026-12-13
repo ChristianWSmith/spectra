@@ -31,6 +31,15 @@ func seedTickRateMatch(t *testing.T, st *store.Store, name string, tickRate floa
 	if err := st.SaveExtracted(id, em); err != nil {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
+	// Import writes the encounter windows and their EncounterBuild stamp;
+	// Compute never does, so the fixture stands in for the import step.
+	fp, err := EncounterBuildFingerprint()
+	if err != nil {
+		t.Fatalf("EncounterBuildFingerprint: %v", err)
+	}
+	if err := st.SaveEncounterWindows(id, nil, fp); err != nil {
+		t.Fatalf("SaveEncounterWindows: %v", err)
+	}
 	if err := st.SetMatchStatus(id, models.StatusReady, ""); err != nil {
 		t.Fatalf("SetMatchStatus: %v", err)
 	}

@@ -77,6 +77,12 @@ func TestMetricReadableDerivesTheOldAllowlist(t *testing.T) {
 func TestComputeDenialsAreTheReasonedNonAxisWrites(t *testing.T) {
 	var got []string
 	for name, c := range tableClasses {
+		// kindDerived producers (the encounter tables, EncounterBuild) are
+		// written at import by SaveEncounterWindows, never by Compute, so they
+		// are not Compute writes and need no denial reason.
+		if c.Kind == kindDerived {
+			continue
+		}
 		if len(c.Producers) > 0 && !c.RuleAxis {
 			got = append(got, name)
 			if c.Reason == "" {
@@ -84,7 +90,11 @@ func TestComputeDenialsAreTheReasonedNonAxisWrites(t *testing.T) {
 			}
 		}
 	}
-	want := []string{"grenade_links", "match_trade_forced_opps", "player_career", "utility_flash_blinds"}
+	want := []string{
+		"aim_encounter_rules", "aim_encounter_shots", "aim_encounters", "aim_hits", "aim_kill_rules",
+		"aim_kills", "aim_shot_rules", "aim_shots", "grenade_links", "match_trade_forced_opps",
+		"player_career", "round_free_pistols", "round_loss_bonus", "throw_facts", "utility_flash_blinds",
+	}
 	if !reflect.DeepEqual(sortedCopy(got), want) {
 		t.Fatalf("non-axis Compute writes = %v, want %v", sortedCopy(got), want)
 	}
@@ -92,9 +102,20 @@ func TestComputeDenialsAreTheReasonedNonAxisWrites(t *testing.T) {
 
 var wantMetricReadable = map[string]bool{
 	// Source tables.
-	"events":                    true,
-	"kill_tags":                 true,
-	"kill_credit":               true,
+	"events":      true,
+	"kill_tags":   true,
+	"kill_credit": true,
+	// The one which-damage-counts rule (analytics.DamageCredit), the alive
+	// count per side at each counting kill (AliveCounts), the death utility
+	// (DeathUtility), the grenade throw facts (ThrowFacts), the CS2 loss-bonus
+	// level and the free spawn-pistol value per side (LossBonus, FreePistols):
+	// analysis outputs a metric reads, none of them an edit-able rule value.
+	"damage_credit":             true,
+	"round_alive_counts":        true,
+	"death_utility":             true,
+	"throw_facts":               true,
+	"round_loss_bonus":          true,
+	"round_free_pistols":        true,
 	"clutches":                  true,
 	"encounters":                true,
 	"encounter_windows":         true,
@@ -163,6 +184,9 @@ var wantMetricReadable = map[string]bool{
 	"report_templates":   false,
 	"plugins":            false,
 	"analysis_config":    false,
+	// The five aim analysis settings and the blind floor (analysis_settings):
+	// rule values the metric freshness is gated on, denied like analysis_config.
+	"analysis_settings": false,
 	// The buy-threshold rule definitions and their extracted price input
 	// (models.BuyLoadouts / equipment_prices): denied like
 	// analysis_config — a metric must not read the rules its own

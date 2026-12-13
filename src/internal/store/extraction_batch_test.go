@@ -2,7 +2,6 @@ package store
 
 import (
 	"maps"
-	"strings"
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
@@ -159,16 +158,19 @@ func TestWeaponOnlyExtractionMarksOnlyWeaponMetrics(t *testing.T) {
 	}
 }
 
-// TestCounterStrafeMetricTouchesWeapons: the counter-strafing metrics read the weapons table, so
-// a weapon-stat change reaches them (the bump is only as good as the touched set it pushes behind).
-func TestCounterStrafeMetricTouchesWeapons(t *testing.T) {
+// TestCounterStrafeMetricTouchesAimShots: the counter-strafing metrics read the aim_shots table
+// (AimFacts) and no longer the weapons table, so their touched set is aim_shots and matches. A
+// weapon-stat change reaches them through the AimFacts fingerprint (InWeaponSpeeds): the publish
+// bumps the aim_shots readers and the AimFacts stamp goes stale, so the recompute rewrites the
+// flag. Pinned as the touched set the seed reads.
+func TestCounterStrafeMetricTouchesAimShots(t *testing.T) {
 	st := openMem(t)
 	var touched string
 	if err := st.db.QueryRow(`SELECT touched FROM metrics WHERE name = 'career_counter_strafe_rate'`).Scan(&touched); err != nil {
 		t.Fatalf("read touched: %v", err)
 	}
-	if !strings.Contains(touched, "weapons") {
-		t.Errorf("career_counter_strafe_rate touched = %q, want the weapons table listed", touched)
+	if want := "aim_shots,matches"; touched != want {
+		t.Errorf("career_counter_strafe_rate touched = %q, want %q (the aim_shots table, not weapons)", touched, want)
 	}
 }
 

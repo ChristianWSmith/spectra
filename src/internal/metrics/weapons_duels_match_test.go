@@ -143,6 +143,7 @@ func seedWeaponDuelsFixture(t *testing.T, path string) {
 	kill(2100, 2, wdA, wdB, "AK-47", 0)
 	kill(2200, 2, wdB, wdC, "Glock", 1)
 	seedKillCreditAll(t, db)
+	seedAimDerivations(t, db, 1)
 }
 
 func weaponDuelsStore(t *testing.T) *store.Store {
