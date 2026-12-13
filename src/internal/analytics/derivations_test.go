@@ -509,3 +509,34 @@ func TestFingerprintThresholdValueReachesItsReaders(t *testing.T) {
 		t.Fatalf("UTIL_FLASH_WINDOW_S moved %v, want %v", got, want)
 	}
 }
+
+// TestFingerprintPriceChangeMovesOnlyUtilityDerivations: a utility list price
+// change moves the fingerprints of the two derivations that read the price table
+// (DeathUtility's valuation and DeathDrops' tiebreak) and no other.
+func TestFingerprintPriceChangeMovesOnlyUtilityDerivations(t *testing.T) {
+	cfg := fingerprintTestConfig()
+	before, err := Fingerprints(cfg, "zh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	priced := make(map[string]int, len(cfg.UtilityPrices)+1)
+	for k, v := range cfg.UtilityPrices {
+		priced[k] = v
+	}
+	priced["Flashbang"] = priced["Flashbang"] + 50
+	cfg.UtilityPrices = priced
+	after, err := Fingerprints(cfg, "zh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for name := range before {
+		if before[name] != after[name] {
+			got = append(got, name)
+		}
+	}
+	slices.Sort(got)
+	if want := []string{"DeathDrops", "DeathUtility"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("a utility price change moved %v, want %v", got, want)
+	}
+}

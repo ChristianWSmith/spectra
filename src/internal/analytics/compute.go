@@ -91,10 +91,10 @@ func ComputeForBatch(st *store.Store, matchID int64, cfg Config) error {
 // rebuildCareer flag is the ONE difference between them (see the two
 // wrappers' docs).
 func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, rebuildCareer bool, progress func(float64)) error {
-	// Progress: the thirteen Replace* steps below are each one unit of the
-	// pass, and the career rebuild (when this pass owns it) is the fourteenth.
+	// Progress: the fourteen Replace* steps below are each one unit of the
+	// pass, and the career rebuild (when this pass owns it) is the fifteenth.
 	// report forwards a fraction only when a callback was supplied.
-	const replaceSteps = 13
+	const replaceSteps = 14
 	const totalSteps = replaceSteps + 1
 	done := 0
 	report := func(f float64) {
@@ -302,8 +302,21 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	if err != nil {
 		return fmt.Errorf("couldn't load the death inventories: %w", err)
 	}
+	heldUtil, err := st.GetKillHeldUtil(matchID)
+	if err != nil {
+		return fmt.Errorf("couldn't load the kill held utility: %w", err)
+	}
 	if err := stamp("DeathUtility", func(tx *sql.Tx) error {
 		return store.ReplaceDeathUtilityTx(tx, matchID, DeathUtility(cfg, CountedDeaths(evs, credits), inv))
+	}); err != nil {
+		return err
+	}
+	stepDone()
+	// The inferred death drops (death_drops): the death-drop rule run over the
+	// stored kill facts (the kill's last-held utility, its position) and the
+	// death inventories, valued at the same extracted utility prices.
+	if err := stamp("DeathDrops", func(tx *sql.Tx) error {
+		return store.ReplaceDeathDropsTx(tx, matchID, DeathDrops(cfg, evs, inv, heldUtil))
 	}); err != nil {
 		return err
 	}

@@ -2,9 +2,9 @@ package extract
 
 import (
 	"encoding/json"
-	"reflect"
 	"testing"
 
+	"github.com/ChristianWSmith/spectra/internal/analytics"
 	"github.com/ChristianWSmith/spectra/internal/models"
 )
 
@@ -42,156 +42,6 @@ func TestDropCat(t *testing.T) {
 
 // TestInferDeathDrops pins the death-drop rule (the user's stated rules):
 // first primary → first secondary → no gun, ONE util: last-held-this-
-// round (when still carried) → most expensive → none, and a kit when the
-// victim had one (hasKit). Pure table test — the golden diag
-// (TestDiagDropInventoryAtKill) exercises the same code against real
-// inventories.
-func TestInferDeathDrops(t *testing.T) {
-	gun := func(name string, mag, res int) inventoryItem {
-		return inventoryItem{name: name, mag: mag, reserve: res}
-	}
-	nade := func(name string) inventoryItem { return inventoryItem{name: name} }
-
-	cases := []struct {
-		name     string
-		inv      []inventoryItem
-		lastHeld string
-		hasKit   bool
-		want     []dropDecision
-	}{
-		{
-			name: "primary wins over secondary",
-			inv:  []inventoryItem{gun("Glock-18", 20, 120), gun("AK-47", 30, 90), nade("Smoke Grenade")},
-			want: []dropDecision{
-				{name: "AK-47", cat: "gun", mag: 30, reserve: 90},
-				{name: "Smoke Grenade", cat: "util"},
-			},
-		},
-		{
-			name: "first primary in inventory order wins",
-			inv:  []inventoryItem{gun("AWP", 5, 30), gun("AK-47", 17, 90)},
-			want: []dropDecision{{name: "AWP", cat: "gun", mag: 5, reserve: 30}},
-		},
-		{
-			name: "secondary only when no primary",
-			inv:  []inventoryItem{gun("Desert Eagle", 7, 35), gun("USP-S", 12, 24)},
-			want: []dropDecision{{name: "Desert Eagle", cat: "gun", mag: 7, reserve: 35}},
-		},
-		{
-			name: "knife-only death drops no gun",
-			inv:  []inventoryItem{{name: "Knife"}},
-		},
-		{
-			name: "no util in inventory → no util drop",
-			inv:  []inventoryItem{gun("AK-47", 30, 90)},
-			want: []dropDecision{{name: "AK-47", cat: "gun", mag: 30, reserve: 90}},
-		},
-		{
-			name: "last-held util beats price",
-			inv:  []inventoryItem{nade("HE Grenade"), nade("Flashbang"), nade("Incendiary Grenade")},
-			// Flashbang ($200) is the cheapest — held-last still wins.
-			lastHeld: "Flashbang",
-			want:     []dropDecision{{name: "Flashbang", cat: "util"}},
-		},
-		{
-			name:     "last-held util no longer carried → most expensive",
-			inv:      []inventoryItem{nade("Flashbang"), nade("Smoke Grenade")},
-			lastHeld: "HE Grenade", // thrown earlier this round
-			want:     []dropDecision{{name: "Smoke Grenade", cat: "util"}},
-		},
-		{
-			name: "never held a util → most expensive",
-			inv:  []inventoryItem{nade("Flashbang"), nade("Molotov"), nade("HE Grenade")},
-			want: []dropDecision{{name: "Molotov", cat: "util"}},
-		},
-		{
-			name: "price tie keeps the first inventory entry",
-			inv:  []inventoryItem{nade("HE Grenade"), nade("Smoke Grenade")},
-			want: []dropDecision{{name: "HE Grenade", cat: "util"}},
-		},
-		{
-			name: "gun + util together",
-			inv:  []inventoryItem{gun("M4A4", 30, 90), gun("Five-SeveN", 20, 100), nade("Decoy Grenade")},
-			want: []dropDecision{
-				{name: "M4A4", cat: "gun", mag: 30, reserve: 90},
-				{name: "Decoy Grenade", cat: "util"},
-			},
-		},
-		{
-			name: "empty inventory → nothing",
-			inv:  nil,
-		},
-		{
-			// The kit is the ONE decision that ignores the inventory:
-			// hasKit alone produces it, appended after gun/util.
-			name:   "kit only — no inventory needed",
-			inv:    nil,
-			hasKit: true,
-			want:   []dropDecision{{name: "Defuse Kit", cat: "kit"}},
-		},
-		{
-			name:   "kit rides after gun + util",
-			inv:    []inventoryItem{gun("M4A4", 30, 90), nade("Smoke Grenade")},
-			hasKit: true,
-			want: []dropDecision{
-				{name: "M4A4", cat: "gun", mag: 30, reserve: 90},
-				{name: "Smoke Grenade", cat: "util"},
-				{name: "Defuse Kit", cat: "kit"},
-			},
-		},
-		{
-			// hasKit false (T, or a CT who never bought one) → no kit
-			// row, whatever the inventory says.
-			name: "kit false → no kit decision",
-			inv:  []inventoryItem{gun("AK-47", 30, 90)},
-			want: []dropDecision{{name: "AK-47", cat: "gun", mag: 30, reserve: 90}},
-		},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			got := inferDeathDrops(c.inv, c.lastHeld, c.hasKit, dropTestPrices)
-			if !reflect.DeepEqual(got, c.want) {
-				t.Errorf("inferDeathDrops(%v, %q, %v) = %+v, want %+v", c.inv, c.lastHeld, c.hasKit, got, c.want)
-			}
-		})
-	}
-}
-
-// TestInferDeathDropsNeverClassifiesNonItems pins that the util rule can
-// never fire on a non-grenade name even if a caller passes one (the cat
-// split is models.IsUtilityWeapon's — a "util" decision is always a
-// canonical grenade), and that hasKit can only ever yield the kit row.
-func TestInferDeathDropsNeverClassifiesNonItems(t *testing.T) {
-	decisions := inferDeathDrops([]inventoryItem{{name: "C4"}, {name: "Knife"}}, "", true, nil)
-	for _, d := range decisions {
-		if d.cat != "gun" && d.cat != "util" && d.cat != "kit" {
-			t.Fatalf("unexpected cat %q", d.cat)
-		}
-		if d.cat == "util" && !models.IsUtilityWeapon(d.name) {
-			t.Errorf("util decision %q is not a canonical utility weapon", d.name)
-		}
-		if d.cat == "kit" {
-			if !models.IsKit(d.name) {
-				t.Errorf("kit decision %q is not the canonical kit name", d.name)
-			}
-			// A kit carries no ammo — 0/0 on the decision, and the row's
-			// detail_json must stay player/cat/source only (agg.kill
-			// stamps mag/reserve for cat "gun" only).
-			if d.mag != 0 || d.reserve != 0 {
-				t.Errorf("kit decision carries ammo %d/%d, want 0/0", d.mag, d.reserve)
-			}
-		}
-	}
-}
-
-// TestKillEmitsKitDrop pins the kit half of the death-drop contract end
-// to end through agg.kill: hasKit=true yields ONE extra weapon_drop row
-// named "Defuse Kit" with cat "kit", the VICTIM's key and the VICTIM's
-// position at the kill (the same evidence every other death drop uses),
-// and a detail_json of exactly player/cat/source — never mag/reserve (a
-// kit carries no ammo). hasKit=false yields no kit row at all, and the
-// gun/util decisions are byte-identical either way (the kit decision is
-// appended last — drops.go inferDeathDrops).
 func TestKillEmitsKitDrop(t *testing.T) {
 	px, py, pz := 120.0, -340.0, 5.0
 	kill := func(hasKit bool) []models.Event {
@@ -205,7 +55,7 @@ func TestKillEmitsKitDrop(t *testing.T) {
 			posX:       &px,
 			posY:       &py,
 			posZ:       &pz,
-			inv:        []inventoryItem{{name: "M4A4", mag: 30, reserve: 90}},
+			inv:        []analytics.InventoryItem{{Name: "M4A4", Mag: 30, Reserve: 90}},
 			hasKit:     hasKit,
 		})
 		var drops []models.Event
@@ -332,15 +182,3 @@ var dropTestPrices = map[string]int{
 // TestInferDeathDropsUnpricedUtilNotGuessed: with no extracted price for a
 // candidate the price tiebreak is undecidable, so no util drop is inferred
 // (never a $0 or inventory-order guess); a last-held util needs no price.
-func TestInferDeathDropsUnpricedUtilNotGuessed(t *testing.T) {
-	inv := []inventoryItem{{name: "Flashbang"}, {name: "HE Grenade"}}
-	for _, d := range inferDeathDrops(inv, "", false, map[string]int{"Flashbang": 200}) {
-		if d.cat == "util" {
-			t.Errorf("util drop %q inferred with an unpriced candidate", d.name)
-		}
-	}
-	got := inferDeathDrops(inv, "Flashbang", false, nil)
-	if len(got) != 1 || got[0].name != "Flashbang" || got[0].cat != "util" {
-		t.Errorf("last-held util without prices = %+v, want the Flashbang drop", got)
-	}
-}

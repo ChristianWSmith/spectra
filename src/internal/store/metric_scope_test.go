@@ -291,7 +291,7 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 var analysisComputeWrites = []string{
 	"round_classifications", "round_side_classes", "player_round_stats",
 	"kill_tags", "trade_kill_tags", "kill_credit", "damage_credit", "clutches", "round_alive_counts", "match_trade_opps", "match_trade_forced_opps",
-	"utility_events", "utility_flash_blinds", "grenade_links", "event_zones", "death_utility",
+	"utility_events", "utility_flash_blinds", "grenade_links", "event_zones", "death_utility", "death_drops",
 	"round_loss_bonus", "round_free_pistols",
 	"player_career", "throw_facts",
 }

@@ -15,20 +15,20 @@ func deathInventoryRows(tick, round int, steam string, inv []inventoryItem, hasK
 	for i, it := range inv {
 		kind := "knife_or_other"
 		switch {
-		case models.IsPrimaryWeapon(it.name):
+		case models.IsPrimaryWeapon(it.Name):
 			kind = "primary"
-		case models.IsSecondaryWeapon(it.name):
+		case models.IsSecondaryWeapon(it.Name):
 			kind = "secondary"
-		case models.IsUtilityWeapon(it.name):
+		case models.IsUtilityWeapon(it.Name):
 			kind = "util"
 		}
 		row := models.DeathInventoryItem{
 			Tick: tick, Round: round, SteamID: steam,
-			Slot: i, Kind: kind, Item: it.name,
+			Slot: i, Kind: kind, Item: it.Name,
 		}
 		if kind == "primary" || kind == "secondary" {
-			row.Mag = it.mag
-			row.Reserve = it.reserve
+			row.Mag = it.Mag
+			row.Reserve = it.Reserve
 		}
 		out = append(out, row)
 	}

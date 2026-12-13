@@ -15,6 +15,10 @@
     "version": 1,
     "output": "c6b21fd369fddc008a5d9e19359f42580f5037513cd0ae9d858590f6de675340"
   },
+  "DeathDrops": {
+    "version": 1,
+    "output": "901f6ed4210e665c318d1670cd0c1b345ca72f99e556a3d5acb488edae4ea4a3"
+  },
   "DeathUtility": {
     "version": 1,
     "output": "314a72372038b03eaa7192c2aeb383e77f40e8b1cd105122cfbd540e4494419e"
