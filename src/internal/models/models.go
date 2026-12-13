@@ -420,10 +420,6 @@ type Round struct {
 // (m_pInGameMoneyServices.m_iTotalCashSpent) between this round's
 // freeze time end and the previous one (extract.agg.freezeEnd) — money
 // spent on buys, not equipment value.
-// FreePistolValue is the side's held free spawn-issued default-pistol
-// value at the same freeze end (extract.freeSpawnPistolValue): granted,
-// not bought — they count inside equipment value, so net worth includes
-// them (CS2.md "Free spawn-issued default pistol").
 type RoundEconomy struct {
 	MatchID         int64  `json:"matchId"`
 	Round           int    `json:"round"`
@@ -432,12 +428,6 @@ type RoundEconomy struct {
 	MoneySampledSum int    `json:"moneySampledSum"`
 	MoneySamples    int    `json:"moneySamples"`
 	Spent           int    `json:"spent"`
-	FreePistolValue int    `json:"freePistolValue"`
-	// LossCount / LossBonus: the side's team loss count before this round and
-	// the bonus that count pays on a loss (thresholds.LossBonus*). Stamped once
-	// at ingest (rules.ApplyLossBonuses); nil = not stored (NULL).
-	LossCount *int `json:"lossCount"`
-	LossBonus *int `json:"lossBonus"`
 }
 
 // Event is one normalized typed event (events table). Seq is insertion
@@ -670,7 +660,19 @@ type FreezeGearItem struct {
 	SteamID string `json:"steamId"`
 	Item    string `json:"item"`
 	Qty     int    `json:"qty"`
+	// OriginalOwner is the SteamID64 the held item was originally issued or
+	// bought to (the weapon entity's original-owner props). It is recorded only
+	// for a single held instance (Qty 1); '' = not recorded (a quantized row, or
+	// the props were absent). An owner equal to SteamID is a self-owned item;
+	// a different owner means the item was picked up from another player.
+	OriginalOwner string `json:"originalOwner"`
 }
+
+// FreeSpawnPistolItems are the canonical names of the default sidearms the
+// round start issues for free (CS2.md "Free spawn-issued default pistol"):
+// USP-S / P2000 for CT, Glock-18 for T. The analysis values a held one at
+// thresholds.FreePistolValue (analytics.FreePistols).
+var FreeSpawnPistolItems = []string{"USP-S", "P2000", "Glock-18"}
 
 // DeathPosition is one participant's place at a death tick: the victim
 // (Alive false) at the death position, or a living participant (Alive
@@ -750,4 +752,27 @@ type ExtractedMatch struct {
 	// extract.windowCollector). Empty when no occluder was supplied.
 	Windows  []EncounterWindow `json:"windows"`
 	Warnings []string          `json:"warnings"`
+}
+
+// RoundLossBonus is one side's CS2 loss-bonus level for one round
+// (round_loss_bonus, analytics.LossBonus): LossCount is the side's team loss
+// count BEFORE the round (the level a loss this round pays at) and LossBonus
+// is the bonus that count pays on a loss (thresholds.LossBonus*). A side with
+// no row (its round was never counted, or no economy row) reads NULL — never 0.
+type RoundLossBonus struct {
+	Round     int    `json:"round"`
+	Side      string `json:"side"`
+	LossCount int    `json:"lossCount"`
+	LossBonus int    `json:"lossBonus"`
+}
+
+// RoundFreePistols is one side's held free spawn-issued default-pistol value
+// at one freeze end (round_free_pistols, analytics.FreePistols): granted, not
+// bought, and counted INSIDE equipment value (CS2.md "Free spawn-issued
+// default pistol"). Value is thresholds.FreePistolValue per held default
+// pistol whose recorded original owner is the holder (or unrecorded).
+type RoundFreePistols struct {
+	Round int    `json:"round"`
+	Side  string `json:"side"`
+	Value int    `json:"value"`
 }

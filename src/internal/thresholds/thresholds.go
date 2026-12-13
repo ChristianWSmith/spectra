@@ -105,6 +105,11 @@ const (
 	LossBonusStep  = 500
 	LossBonusMax   = 4 // mp_consecutive_loss_max
 	LossBonusStart = 1 // mp_starting_losses
+
+	// FreePistolValue is the equipment value a free spawn-issued default
+	// pistol (USP-S / P2000 / Glock-18) counts at when held at freeze time
+	// end (CS2.md "Free spawn-issued default pistol").
+	FreePistolValue = 200
 )
 
 // All is every threshold, in the order the generated files list them.
@@ -282,6 +287,12 @@ var All = []Entry{
 		Source:    Source{Kind: KindTuning, Ref: "throw velocity differencing (analytics ThrowFacts)"},
 		Consumers: Consumers{Go: true}, Axis: AxisCodeAnalysis,
 		Doc: "the widest tick gap between two of a thrower's sampled origins that is differenced into a velocity; wider spans may cross a pause in holding or a teleport",
+	},
+	{
+		Name: "FREE_PISTOL_VALUE", Value: FreePistolValue, Unit: "$",
+		Source:    Source{Kind: KindGame, Ref: "Free spawn-issued default pistol"},
+		Consumers: Consumers{Go: true}, Axis: AxisCodeConst,
+		Doc: "the equipment value a held free spawn-issued default pistol counts at (the game's price for the sidearm the round start issues)",
 	},
 }
 

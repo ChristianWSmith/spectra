@@ -73,7 +73,7 @@ function lowerFirst(s) {
 // equipment value plus the sampled freeze-end unspent money
 // (round_economy.money_sampled_sum → EconomyRow.Money*). The canonical
 // formulas live in lib/econ.js and are pinned by lib/econ.test.js — net
-// worth can never fall below equipment value. round_economy.free_pistol_value
+// worth can never fall below equipment value. round_free_pistols.value
 // → EconomyRow.FreePistol* records the free spawn-issued default-pistol
 // value held at that same freeze end (granted, not bought, see CS2.md
 // "Free spawn-issued default pistol"); it is stored for reference and is

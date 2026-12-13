@@ -49,6 +49,11 @@ func seedStampedMatch(t *testing.T) (*store.Store, int64) {
 	if err := st.SaveExtracted(id, em); err != nil {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
+	// Import writes the encounter windows and their EncounterBuild stamp;
+	// Compute never does, so the fixture stands in for the import step.
+	if err := st.SaveEncounterWindows(id, nil, fps[store.EncounterBuildDerivation]); err != nil {
+		t.Fatalf("SaveEncounterWindows: %v", err)
+	}
 	// The behind facet only counts ready matches — the state the analyze
 	// stage leaves the match in.
 	if err := st.SetMatchStatus(id, models.StatusReady, ""); err != nil {
@@ -132,6 +137,10 @@ func TestComputeZeroRoundNoOpLeavesMatchCurrent(t *testing.T) {
 	}
 	if err := st.SetMatchStatus(id, models.StatusReady, ""); err != nil {
 		t.Fatalf("SetMatchStatus(ready): %v", err)
+	}
+	// Import's EncounterBuild stamp (zero windows still stamp); Compute never writes it.
+	if err := st.SaveEncounterWindows(id, nil, fps[store.EncounterBuildDerivation]); err != nil {
+		t.Fatalf("SaveEncounterWindows: %v", err)
 	}
 	if stampsCurrent(t, st, id) {
 		t.Fatal("match current before compute, want behind (never analyzed)")

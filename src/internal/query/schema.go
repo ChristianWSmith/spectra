@@ -21,7 +21,7 @@ var tableNotes = map[string]string{
 	"weapons":                  "firearm movement facts from the CS2 install's weapon data, written by extraction: weapon_key (the weapon's key, weapon_ak47), max_run_speed and move_inaccuracy (game units); empty until the CS2 data is read",
 	"extraction_pending":       "at most one row: set when the last CS2 data read promoted its files but its database update failed; the CS2 data counts as incomplete until a later read succeeds",
 	"map_packs":                "extracted map packs, one row per official map: the radar image's size and name, transform, bomb sites, spawns, layers and source as JSON; replaced in place by re-extraction (the zones are the map's extracted zone set)",
-	"round_economy":            "per-round per-side equipment value + money samples + spend (spent = Σ over the side's players of the freeze-time-end delta in the cumulative cash-spent counter; buy classification input) + free spawn-issued default-pistol value held at freeze end (free_pistol_value — granted pistols count inside equipment value, so net worth includes them) + loss_count / loss_bonus (the side's team loss count before the round and the bonus a loss pays on it — CS2 loss-bonus rules, stamped once at ingest; NULL when not stored)",
+	"round_economy":            "per-round per-side equipment value + money samples + spend (spent = Σ over the side's players of the freeze-time-end delta in the cumulative cash-spent counter; buy classification input). The free pistol value and the loss bonus are analysis tables (round_free_pistols, round_loss_bonus)",
 	"events":                   "normalized game events (kill/damage/blind/bomb/…) with tick, actors, weapon flags, positions",
 	"generic_events":           "raw parser events not in the normalized taxonomy (name/tick/payload JSON)",
 	"chat":                     "in-game chat/user messages (with decryption provenance columns)",
@@ -35,6 +35,8 @@ var tableNotes = map[string]string{
 	// M3 analytics (derived rows).
 	"round_classifications": "per-round buy classification with a human explanation",
 	"round_side_classes":    "per-round per-SIDE stored buy class + why (the eco rule's output — full|force|eco|save|pistol) — written by analytics.Compute at analyze time, read verbatim by GetEconomy",
+	"round_loss_bonus":      "per-round per-SIDE CS2 loss-bonus level (analytics.LossBonus, the LossBonus derivation): loss_count = the side's team loss count before the round (+1 per loss, -1 per win, floor 0, cap LOSS_BONUS_MAX, start LOSS_BONUS_START per half) and loss_bonus = the bonus that count pays on a loss (LOSS_BONUS_BASE + LOSS_BONUS_STEP × count) — no row = not stored (NULL on read)",
+	"round_free_pistols":    "per-round per-SIDE value of the free spawn-issued default pistols held at freeze-time end (analytics.FreePistols, the FreePistols derivation): FREE_PISTOL_VALUE per held USP-S/P2000/Glock-18 whose recorded original owner is not another player (picked-up pistols excluded; rebought ones count) — granted, not bought; counted inside equipment value",
 	"player_round_stats":    "per-player per-round stats: KAST components, traded/survived, damage, spend",
 	"damage_credit":         "the one which-damage-counts rule per live damage event (seq = events.seq): counts (the folded damage), team_damage, self_damage, converted (a credited kill of the same tick and pair); no row for post-match damage; written by analyze",
 	"kill_credit":           "the one kill/death/assist credit rule per live kill (seq = events.seq): counts_as_kill, team_kill, counts_as_death, is_leaver_self_kill, assist_kind ('' | plain | flash); no row for post-match kills; written by analyze",
@@ -84,7 +86,7 @@ var tableNotes = map[string]string{
 	// Freeze-end per-player samples: the Hero buy-class input and the loadout
 	// the Economy rounds expansion reads (the same instant, the same key).
 	"round_player_freeze_equip": "per-player equipment value at freeze-time end (the per-player split of the side totals; the Hero buy-class input)",
-	"round_player_freeze_gear":  "per-player loadout at freeze-time end: one row per item type held (canonical item name + quantity) — the gear breakdown behind the Economy rounds expansion",
+	"round_player_freeze_gear":  "per-player loadout at freeze-time end: one row per item type held (canonical item name + quantity; original_owner = the SteamID64 the held item was issued or bought to, '' when not recorded or quantized — the free spawn-issued pistol input) — the gear breakdown behind the Economy rounds expansion",
 }
 
 // columnNotes maps table → column → note.

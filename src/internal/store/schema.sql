@@ -242,16 +242,20 @@ CREATE TABLE IF NOT EXISTS round_player_freeze_equip (
 -- round always pair. A match imported before this table existed has no
 -- rows: its expansion shows the missing-value dash, never a guessed
 -- loadout (reprocessing it is what fills them).
--- NEW TABLE (the round_side_classes / round_player_freeze_equip
--- precedent): the baseline only CREATEs, so a new table reaches every
--- existing database at Open while a new column on an existing table
--- would NOT.
+-- original_owner is the SteamID64 the held item was originally issued or
+-- bought to (the weapon entity's original-owner props), recorded only for a
+-- single held instance (qty 1); '' = not recorded. Owner = holder means
+-- self-owned; a different owner means the item was picked up from another
+-- player (analytics.FreePistols excludes those from the free pistol value).
+-- Pre-release: no migration — a database written before this column is
+-- wiped and re-imported.
 CREATE TABLE IF NOT EXISTS round_player_freeze_gear (
 	match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
 	round INTEGER NOT NULL,
 	steam_id TEXT NOT NULL,
 	item TEXT NOT NULL,
 	qty INTEGER NOT NULL DEFAULT 1,
+	original_owner TEXT NOT NULL DEFAULT '',
 	PRIMARY KEY (match_id, round, steam_id, item)
 );
 
@@ -314,25 +318,12 @@ CREATE TABLE IF NOT EXISTS round_economy (
 	money_sampled_sum INTEGER NOT NULL DEFAULT 0,
 	money_samples INTEGER NOT NULL DEFAULT 0,
 	spent INTEGER NOT NULL DEFAULT 0,
-	-- Held free spawn-issued default-pistol value at this freeze end
-	-- ($200 each — granted, not bought; they count inside equipment
-	-- value, so net worth includes them — CS2.md "Free spawn-issued
-	-- default pistol").
-	free_pistol_value INTEGER NOT NULL DEFAULT 0,
 	-- `team` (metrics expansion §5): the TEAM behind this round's side
 	-- through the sideparity teamKeyAt formula (rules.TeamKeyAt — the
 	-- team's final side; '' for an unknown side), stamped with the row
 	-- at ingest (store.SaveExtracted — ingest-owned column). The
 	-- Economy view's per-team rollups are the same key client-side.
 	team TEXT NOT NULL DEFAULT '',
-	-- The side's TEAM loss count before this round (CS2.md "Loss bonus":
-	-- +1 per loss, -1 per win, floor 0, cap thresholds.LossBonusMax) and the
-	-- bonus that count pays on a loss. Stamped ONCE at ingest
-	-- (extract.applyLossBonuses); NULL = not stored (never 0). A match
-	-- imported before these columns existed reads NULL (pre-release policy:
-	-- stale local data is wiped and re-imported, never migrated).
-	loss_count INTEGER,
-	loss_bonus INTEGER,
 	PRIMARY KEY (match_id, round, side)
 );
 
@@ -523,6 +514,34 @@ CREATE TABLE IF NOT EXISTS round_classifications (
 -- through the sideparity teamKeyAt formula (rules.TeamKeyAt — the team's
 -- final side; '' for an unknown side): this row is side-grained, so it
 -- names one team, unlike the round-grain classification above it.
+-- round_loss_bonus (analytics.LossBonus, the LossBonus derivation): the side's
+-- CS2 loss-bonus level for one counted round — loss_count is the side's TEAM
+-- loss count before the round (+1 per loss, -1 per win, floor 0, cap
+-- thresholds.LossBonusMax), loss_bonus the bonus that count pays on a loss.
+-- A side with no row reads NULL (never 0). Analysis output: rebuilt by the
+-- analyze pass, never written at ingest.
+CREATE TABLE IF NOT EXISTS round_loss_bonus (
+	match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+	round INTEGER NOT NULL,
+	side TEXT NOT NULL,
+	loss_count INTEGER NOT NULL,
+	loss_bonus INTEGER NOT NULL,
+	PRIMARY KEY (match_id, round, side)
+);
+
+-- round_free_pistols (analytics.FreePistols, the FreePistols derivation): the
+-- value of the free spawn-issued default pistols a side held at freeze-time
+-- end (CS2.md "Free spawn-issued default pistol"): $200 per held default
+-- sidearm not recorded as picked up from another player. Granted, not
+-- bought; counted inside equipment value. A side with no row reads 0.
+CREATE TABLE IF NOT EXISTS round_free_pistols (
+	match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+	round INTEGER NOT NULL,
+	side TEXT NOT NULL,
+	value INTEGER NOT NULL DEFAULT 0,
+	PRIMARY KEY (match_id, round, side)
+);
+
 CREATE TABLE IF NOT EXISTS round_side_classes (
 	match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
 	round INTEGER NOT NULL,

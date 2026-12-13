@@ -80,6 +80,14 @@ type Derivation struct {
 
 // Derivations is THE registry. Order is the Compute order.
 var Derivations = []Derivation{
+	// LossBonus and FreePistols read the stored facts only (the counted rounds,
+	// the round sides and the freeze-end loadouts); their rule values are the
+	// thresholds registry's code constants.
+	{Name: "LossBonus", Version: 1, Tables: []string{"round_loss_bonus"},
+		Thresholds: []string{"LOSS_BONUS_BASE", "LOSS_BONUS_STEP", "LOSS_BONUS_MAX", "LOSS_BONUS_START"},
+		Entry:      []string{"LossBonus"}},
+	{Name: "FreePistols", Version: 2, Tables: []string{"round_free_pistols"},
+		Thresholds: []string{"FREE_PISTOL_VALUE"}, Entry: []string{"FreePistols"}},
 	{Name: "KillCredit", Version: 1, Tables: []string{"kill_credit"},
 		Entry: []string{"KillCredit"}},
 	{Name: "DamageCredit", Version: 1, Tables: []string{"damage_credit"},
