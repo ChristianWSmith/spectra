@@ -12,6 +12,7 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/query"
 	"github.com/ChristianWSmith/spectra/internal/store"
+	"github.com/ChristianWSmith/spectra/internal/store/storetest"
 )
 
 // seededStore opens a file store with the synthetic corpus (metrics.
@@ -170,6 +171,7 @@ func TestSessionRefusesMetricStoredTables(t *testing.T) {
 // refused with the metric's own wording.
 func TestSessionMetricRefRunsThroughGate(t *testing.T) {
 	st := seededStore(t)
+	seedReadyHumanMatch(t, st)
 	metrics.InstallReadGate(st)
 	s := query.New(st)
 
@@ -448,4 +450,42 @@ func mustScalar(t *testing.T, st *store.Store, q string) any {
 		t.Fatalf("scalar %q returned %v", q, res.Rows)
 	}
 	return res.Rows[0][0]
+}
+
+// seedReadyHumanMatch stores one READY, analyzed match with one human player.
+// A career metric's console read computes one unit per ready human player, and
+// a unit whose touched analysis is pending reads nothing.
+func seedReadyHumanMatch(t *testing.T, st *store.Store) {
+	t.Helper()
+	em := &models.ExtractedMatch{
+		Match: models.Match{
+			Map: "de_test", TickRate: 64, DurationTicks: 1000, Frames: 100,
+			PlaybackTimeS: 15.625, RealRounds: 1, ExtractedAt: time.Now(), ParseMS: 1,
+			Path: "/d/console-metric.dem", SHA256: "sha-console-metric", Size: 1,
+			ScoreCT: 1, ScoreT: 0, ParserVersion: "v6",
+		},
+		Players: []models.Player{
+			{SteamID: "76561198000000099", Name: "alice", Side: "ct", FinalStatePresent: true},
+		},
+		PlayerStats: []models.PlayerStats{
+			{SteamID: "76561198000000099", Side: "ct", Name: "alice"},
+		},
+		Rounds: []models.Round{{Number: 1, Winner: "ct", StartTick: 0, EndTick: 1000}},
+		RoundSides: []models.RoundPlayerSide{
+			{Round: 1, SteamID: "76561198000000099", Side: "ct"},
+		},
+	}
+	id, err := st.CreateMatchRow(em.Match.Path, em.Match.SHA256, 1)
+	if err != nil {
+		t.Fatalf("CreateMatchRow: %v", err)
+	}
+	if err := st.SaveExtracted(id, em); err != nil {
+		t.Fatalf("SaveExtracted: %v", err)
+	}
+	if err := st.SetMatchStatus(id, models.StatusReady, ""); err != nil {
+		t.Fatalf("SetMatchStatus(ready): %v", err)
+	}
+	// The analyze stage stamps the match; an unstamped match is pending, and
+	// the console read of a career metric waits on pending units (no rows).
+	storetest.StampAnalyzed(t, st, id)
 }
