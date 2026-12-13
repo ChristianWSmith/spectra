@@ -51,8 +51,8 @@
 //               roundCutTick over them — this module never scans them
 //               itself; roundStarts also feeds the round-of-tick lookup below)
 //   buyEnds     Map<round, tick> of that round's `buytime_ended` generic
-//               row (buyEndsFromRows converts the one
-//               getGenericEvents(id, 'buytime_ended', …) call's rows)
+//               row (buyEndsFromRows converts the generic stream's
+//               buytime_ended rows)
 //   tickRate    for the score's seconds term (see LAMBDA)
 //
 // Missing evidence is never guessed: a drop with no position is never
@@ -110,8 +110,8 @@ function dist2(a, b) {
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
-// buyEndsFromRows converts the ONE getGenericEvents(id, 'buytime_ended',
-// …) call's rows ({round, tick}) into the Map<round, tick> that
+// buyEndsFromRows converts the generic stream's buytime_ended rows
+// ({round, tick}) into the Map<round, tick> that
 // buildKitEvidence reads — the fetch itself belongs to the view
 // (Replay.svelte), this is the shape boundary. A round with several
 // rows keeps the FIRST (a round gets one buytime_ended; a duplicate is

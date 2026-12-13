@@ -1558,8 +1558,12 @@ func ReplayEvents(em *models.ExtractedMatch) sidecar.ReplayEvents {
 		if !replayNames[g.Name] {
 			continue
 		}
-		f := sidecar.GenericFact{Name: g.Name, Tick: g.Tick, Round: g.Round}
+		f := sidecar.GenericFact{Name: g.Name, Tick: g.Tick, Round: g.Round, RowID: g.RowID}
 		f.EntityID, f.X, f.Y = replayGenericPayload(g.PayloadJSON)
+		if sidecar.StoresGenericPayload(g.Name) {
+			f.Payload = g.PayloadJSON
+			f.Who, f.Label = LabelGenericEvent(g.Name, g.PayloadJSON)
+		}
 		ev.Generic = append(ev.Generic, f)
 	}
 	return ev

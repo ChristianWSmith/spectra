@@ -28,10 +28,10 @@
     setActiveZoneSet,
     clearActiveZoneSet,
     restoreZoneSet,
-    fetchFloorPayload,
     onEvent,
     errText,
   } from '../services.js';
+  import { fetchFloorPayload } from '../zonefloors.js';
   import {
     zRange,
     floorCandidates,

@@ -568,22 +568,6 @@ func (s *LibraryService) FreeAllDemoCopies() (int64, error) {
 	return freed, nil
 }
 
-// GetGenericEvents returns raw game-event rows for one name ("" = all),
-// round < 0 = all rounds, insertion order, paged by limit/offset — the
-// Replay landmark feed's generic-event source. Every row is labelled by
-// the ONE labeler (eventlabels.go): server_cvar/team payloads are parsed
-// there so no second parser exists in the frontend.
-func (s *LibraryService) GetGenericEvents(id int64, name string, round int, limit int, offset int) ([]models.GenericEvent, error) {
-	rows, err := s.st.GetGenericEvents(id, name, round, limit, offset)
-	if err != nil {
-		return nil, err
-	}
-	for i := range rows {
-		rows[i].Who, rows[i].Label = labelGenericEvent(rows[i].Name, rows[i].PayloadJSON)
-	}
-	return rows, nil
-}
-
 // mapPackOnDisk reports whether a map has an extracted pack (its map_packs row).
 func (s *LibraryService) mapPackOnDisk(name string) bool {
 	if s.st == nil {
