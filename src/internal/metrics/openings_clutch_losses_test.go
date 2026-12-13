@@ -98,8 +98,18 @@ func seedOpeningFixture(t *testing.T, path string) {
 		{450, 3, "untraded", openSteamB1, openSteamA2},
 	}
 	for i, g := range tags {
-		exec(`INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by) VALUES (1, ?, ?, ?, ?, ?, ?, 0, '')`,
-			i, g.tick, g.round, g.kind, g.killer, g.victim)
+		// An opening row carries traded = 1 when a traded row of the same kill exists
+		// (KillTags' stored flag; the opening metrics read it).
+		traded := 0
+		if g.kind == "opening" {
+			for _, h := range tags {
+				if h.kind == "traded" && h.tick == g.tick && h.killer == g.killer && h.victim == g.victim {
+					traded = 1
+				}
+			}
+		}
+		exec(`INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, distance, won_by, traded) VALUES (1, ?, ?, ?, ?, ?, ?, 0, '', ?)`,
+			i, g.tick, g.round, g.kind, g.killer, g.victim, traded)
 	}
 }
 

@@ -1050,7 +1050,7 @@
     },
     {
       "name": "match_opening_best_weapon",
-      "expr": "WITH ok AS (SELECT k.seq AS seq, k.a_steam AS killer, e.weapon AS weapon FROM kill_tags AS k JOIN events AS e ON e.match_id = k.match_id AND e.tick = k.tick AND e.attacker = k.a_steam AND e.victim = k.b_steam AND e.kind = 'kill' WHERE k.match_id = :match_id AND k.kind = 'opening' AND k.a_steam \u003c\u003e '' AND k.b_steam \u003c\u003e ''), wc AS (SELECT killer, weapon, COUNT(DISTINCT seq) AS n FROM ok WHERE weapon \u003c\u003e '' AND {{NOT_WORLD:weapon}} GROUP BY killer, weapon), top AS (SELECT killer, MAX(n) AS m FROM wc GROUP BY killer) SELECT wc.killer AS subject_key, wc.weapon AS dim, wc.n AS value FROM wc JOIN top ON top.killer = wc.killer AND wc.n = top.m WHERE {{HUMAN:wc.killer}}"
+      "expr": "WITH ok AS (SELECT k.seq AS seq, k.a_steam AS killer, k.weapon AS weapon FROM kill_tags AS k WHERE k.match_id = :match_id AND k.kind = 'opening' AND k.a_steam \u003c\u003e '' AND k.b_steam \u003c\u003e ''), wc AS (SELECT killer, weapon, COUNT(DISTINCT seq) AS n FROM ok WHERE weapon \u003c\u003e '' AND {{NOT_WORLD:weapon}} GROUP BY killer, weapon), top AS (SELECT killer, MAX(n) AS m FROM wc GROUP BY killer) SELECT wc.killer AS subject_key, wc.weapon AS dim, wc.n AS value FROM wc JOIN top ON top.killer = wc.killer AND wc.n = top.m WHERE {{HUMAN:wc.killer}}"
     },
     {
       "name": "match_opening_death_rate",
@@ -1270,7 +1270,7 @@
     },
     {
       "name": "match_traded_opening_deaths",
-      "expr": "WITH tod AS (SELECT o.b_steam AS victim FROM kill_tags o JOIN kill_tags t ON t.match_id = o.match_id AND t.round = o.round AND t.tick = o.tick AND t.a_steam = o.a_steam AND t.b_steam = o.b_steam AND t.kind = 'traded' WHERE o.match_id = :match_id AND o.kind = 'opening' AND o.a_steam \u003c\u003e '' AND o.b_steam \u003c\u003e '') SELECT ps.steam_id AS subject_key, '' AS dim, (SELECT COUNT(*) FROM tod WHERE tod.victim = ps.steam_id) AS value FROM player_stats ps WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}"
+      "expr": "WITH tod AS (SELECT o.b_steam AS victim FROM kill_tags o WHERE o.match_id = :match_id AND o.kind = 'opening' AND o.a_steam \u003c\u003e '' AND o.b_steam \u003c\u003e '' AND o.traded = 1) SELECT ps.steam_id AS subject_key, '' AS dim, (SELECT COUNT(*) FROM tod WHERE tod.victim = ps.steam_id) AS value FROM player_stats ps WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}"
     },
     {
       "name": "match_two_k",
@@ -1928,11 +1928,11 @@
     },
     {
       "name": "ALIVE_CTE",
-      "definition": "WITH kt AS (SELECT DISTINCT e.match_id AS match_id, e.round AS round, e.tick AS tick FROM events e JOIN kill_credit kc ON kc.match_id = e.match_id AND kc.seq = e.seq WHERE e.match_id = :match_id AND kc.counts_as_death = 1),\nsd AS (SELECT 'ct' AS side UNION ALL SELECT 't'),\nalv AS (SELECT kt.match_id AS match_id, kt.round AS round, kt.tick AS tick, rs.side AS side, rs.steam_id AS steam_id FROM kt JOIN round_player_sides rs ON rs.match_id = kt.match_id AND rs.round = kt.round LEFT JOIN rounds ro ON ro.match_id = kt.match_id AND ro.number = kt.round WHERE NOT EXISTS (SELECT 1 FROM events k JOIN kill_credit kc ON kc.match_id = k.match_id AND kc.seq = k.seq WHERE k.match_id = kt.match_id AND k.round = kt.round AND kc.counts_as_death = 1 AND k.victim = rs.steam_id AND k.tick \u003c= kt.tick) AND NOT EXISTS (SELECT 1 FROM events dc WHERE dc.match_id = kt.match_id AND dc.kind = 'player_disconnect' AND dc.attacker = rs.steam_id AND dc.tick \u003e= ro.start_tick AND dc.tick \u003c= kt.tick)),\ncnt AS (SELECT kt.match_id AS match_id, kt.round AS round, kt.tick AS tick, sd.side AS side, (SELECT COUNT(*) FROM alv WHERE alv.match_id = kt.match_id AND alv.round = kt.round AND alv.tick = kt.tick AND alv.side = sd.side) AS n FROM kt CROSS JOIN sd)"
+      "definition": "WITH cnt AS (SELECT ac.match_id AS match_id, ac.round AS round, ac.tick AS tick, ac.side AS side, ac.alive AS n FROM round_alive_counts ac WHERE ac.match_id = :match_id)"
     },
     {
       "name": "ALIVE_SET",
-      "definition": "kt AS (SELECT DISTINCT e.match_id AS match_id, e.round AS round, e.tick AS tick FROM events e JOIN kill_credit kc ON kc.match_id = e.match_id AND kc.seq = e.seq WHERE e.match_id IN (SELECT match_id FROM {{1}}) AND kc.counts_as_death = 1),\nsd AS (SELECT 'ct' AS side UNION ALL SELECT 't'),\nalv AS (SELECT kt.match_id AS match_id, kt.round AS round, kt.tick AS tick, rs.side AS side, rs.steam_id AS steam_id FROM kt JOIN round_player_sides rs ON rs.match_id = kt.match_id AND rs.round = kt.round LEFT JOIN rounds ro ON ro.match_id = kt.match_id AND ro.number = kt.round WHERE NOT EXISTS (SELECT 1 FROM events k JOIN kill_credit kc ON kc.match_id = k.match_id AND kc.seq = k.seq WHERE k.match_id = kt.match_id AND k.round = kt.round AND kc.counts_as_death = 1 AND k.victim = rs.steam_id AND k.tick \u003c= kt.tick) AND NOT EXISTS (SELECT 1 FROM events dc WHERE dc.match_id = kt.match_id AND dc.kind = 'player_disconnect' AND dc.attacker = rs.steam_id AND dc.tick \u003e= ro.start_tick AND dc.tick \u003c= kt.tick)),\ncnt AS (SELECT kt.match_id AS match_id, kt.round AS round, kt.tick AS tick, sd.side AS side, (SELECT COUNT(*) FROM alv WHERE alv.match_id = kt.match_id AND alv.round = kt.round AND alv.tick = kt.tick AND alv.side = sd.side) AS n FROM kt CROSS JOIN sd)"
+      "definition": "cnt AS (SELECT ac.match_id AS match_id, ac.round AS round, ac.tick AS tick, ac.side AS side, ac.alive AS n FROM round_alive_counts ac WHERE ac.match_id IN (SELECT match_id FROM {{1}}))"
     },
     {
       "name": "BLIND_CTE",

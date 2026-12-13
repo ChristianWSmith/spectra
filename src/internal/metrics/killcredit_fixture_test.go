@@ -92,7 +92,8 @@ func seedKillCredit(t *testing.T, db *sql.DB, matchID int64) {
 
 // seedClutches replaces one match's clutches rows with analytics.Clutches over
 // the same credit, events and sides the kill credit was written from, and the
-// match's rounds and players. The clutch metrics read the stored rows, so a
+// match's rounds and players; it also replaces the match's round_alive_counts
+// rows with analytics.AliveCounts over the same inputs. The clutch metrics read the stored rows, so a
 // fixture that seeds kill credit (seedKillCredit) gets its clutches too.
 func seedClutches(t *testing.T, db *sql.DB, matchID int64, events []models.Event, sides map[int]map[string]string) {
 	t.Helper()
@@ -136,6 +137,17 @@ func seedClutches(t *testing.T, db *sql.DB, matchID int64, events []models.Event
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, matchID, c.Round, c.SteamID, c.Side, c.Size,
 			c.StartTick, c.EndTick, c.How, b2i(c.Won), c.Equip, c.BombState, c.KillTicks, c.Name); err != nil {
 			t.Fatalf("seedClutches insert round %d: %v", c.Round, err)
+		}
+	}
+	// The alive counts the XvY metrics read (round_alive_counts), the same rule
+	// over the same inputs.
+	if _, err := db.Exec(`DELETE FROM round_alive_counts WHERE match_id = ?`, matchID); err != nil {
+		t.Fatalf("seedAliveCounts clear: %v", err)
+	}
+	for _, a := range analytics.AliveCounts(events, credits, sides, rounds) {
+		if _, err := db.Exec(`INSERT INTO round_alive_counts (match_id, round, tick, seq, side, alive)
+			VALUES (?, ?, ?, ?, ?, ?)`, matchID, a.Round, a.Tick, a.Seq, a.Side, a.Alive); err != nil {
+			t.Fatalf("seedAliveCounts insert round %d tick %d: %v", a.Round, a.Tick, err)
 		}
 	}
 }

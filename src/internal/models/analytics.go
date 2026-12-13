@@ -195,6 +195,12 @@ type KillTag struct {
 	// resolved-at-read zone.
 	KillerZone string `json:"killerZone"`
 	VictimZone string `json:"victimZone"`
+	// Stored on the opening row only (kill_tags.traded / kill_tags.weapon; the
+	// opening metrics read them): Traded is 1 when the opening kill was answered
+	// (a traded row of the same kill exists), Weapon the kill's weapon. Neither
+	// is read back by GetKillTags, so the API never carries them (json "-").
+	Traded bool   `json:"-"`
+	Weapon string `json:"-"`
 }
 
 // Assist kinds of a KillCredit row: plain = a credited assist (the

@@ -77,8 +77,8 @@ func openingStore(t *testing.T) *store.Store {
 	}
 	for _, r := range openingRounds {
 		tick := r.round * 100
-		must(`INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam) VALUES (1, ?, ?, ?, 'opening', ?, ?)`,
-			r.round, tick, r.round, openingSteam(r.killer), openingSteam(r.victim))
+		must(`INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, weapon) VALUES (1, ?, ?, ?, 'opening', ?, ?, ?)`,
+			r.round, tick, r.round, openingSteam(r.killer), openingSteam(r.victim), r.weapon)
 		must(`INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon) VALUES (1, ?, ?, ?, 'kill', ?, ?, ?)`,
 			r.round, tick, r.round, openingSteam(r.killer), openingSteam(r.victim), r.weapon)
 	}

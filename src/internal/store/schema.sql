@@ -851,6 +851,8 @@ CREATE TABLE IF NOT EXISTS kill_tags (
 	b_name TEXT NOT NULL DEFAULT '',
 	distance REAL NOT NULL DEFAULT 0,
 	won_by TEXT NOT NULL DEFAULT '',
+	traded INTEGER NOT NULL DEFAULT 0,
+	weapon TEXT NOT NULL DEFAULT '',
 	PRIMARY KEY (match_id, seq)
 );
 CREATE INDEX IF NOT EXISTS idx_kill_tags_match_kind ON kill_tags(match_id, kind);
@@ -914,6 +916,20 @@ CREATE TABLE IF NOT EXISTS clutches (
 	kill_ticks TEXT NOT NULL,
 	name TEXT NOT NULL,
 	PRIMARY KEY (match_id, round, steam_id, side)
+);
+
+-- Alive counts (analytics.AliveCounts, written by ReplaceAliveCountsTx): one row
+-- per (round, counting kill tick, side) — the players of the side alive after the
+-- kill at tick. seq is the lowest counting death seq at the tick. The XvY metrics
+-- read it through the {{ALIVE_CTE}} / {{ALIVE_SET}} macros (clutch_sql.go).
+CREATE TABLE IF NOT EXISTS round_alive_counts (
+	match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+	round INTEGER NOT NULL,
+	tick INTEGER NOT NULL,
+	seq INTEGER NOT NULL,
+	side TEXT NOT NULL,
+	alive INTEGER NOT NULL,
+	PRIMARY KEY (match_id, round, tick, side)
 );
 
 -- Utility rows: one row per grenade DETONATION paired with its throw.
@@ -2293,9 +2309,9 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
 ('match_opening_success_rate', 'Opening success %', 'Success %', 'WITH op AS (SELECT a_steam AS killer, b_steam AS victim FROM kill_tags WHERE kill_tags.match_id = :match_id AND kind = ''opening'' AND a_steam <> '''' AND b_steam <> '''') , att AS (SELECT ps.steam_id AS sid, (SELECT COUNT(*) FROM op WHERE op.killer = ps.steam_id OR op.victim = ps.steam_id) AS n, (SELECT COUNT(*) FROM op WHERE op.killer = ps.steam_id) AS w FROM player_stats ps WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}) SELECT sid AS subject_key, '''' AS dim, 1.0 * w / n AS value FROM att', 'percent', 'Formula: opening kills ÷ opening attempts — how often the player wins their openings, addressed per player.', 'builtin', CURRENT_TIMESTAMP),
 ('match_opening_death_rate', 'Opening death %', 'Death %', 'WITH op AS (SELECT a_steam AS killer, b_steam AS victim FROM kill_tags WHERE kill_tags.match_id = :match_id AND kind = ''opening'' AND a_steam <> '''' AND b_steam <> '''') , att AS (SELECT ps.steam_id AS sid, (SELECT COUNT(*) FROM op WHERE op.killer = ps.steam_id OR op.victim = ps.steam_id) AS n, (SELECT COUNT(*) FROM op WHERE op.victim = ps.steam_id) AS d FROM player_stats ps WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}) SELECT sid AS subject_key, '''' AS dim, CASE WHEN n > 0 THEN 1.0 * d / n END AS value FROM att', 'percent', 'Formula: opening deaths ÷ opening attempts — how often the player loses their openings, addressed per player; NULL with no attempts.', 'builtin', CURRENT_TIMESTAMP),
 ('match_opening_deaths', 'Opening deaths in match', '', 'WITH op AS (SELECT a_steam AS killer, b_steam AS victim FROM kill_tags WHERE kill_tags.match_id = :match_id AND kind = ''opening'' AND a_steam <> '''' AND b_steam <> '''') SELECT ps.steam_id AS subject_key, '''' AS dim, (SELECT COUNT(*) FROM op WHERE op.victim = ps.steam_id) AS value FROM player_stats ps WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}', 'int', 'Formula: count(kill_tags of kind opening) where the player is the victim — this player opening deaths in this match, addressed per player — the per-match input of the career opening death rate.', 'builtin', CURRENT_TIMESTAMP),
-('match_traded_opening_deaths', 'Traded opening deaths in match', '', 'WITH tod AS (SELECT o.b_steam AS victim FROM kill_tags o JOIN kill_tags t ON t.match_id = o.match_id AND t.round = o.round AND t.tick = o.tick AND t.a_steam = o.a_steam AND t.b_steam = o.b_steam AND t.kind = ''traded'' WHERE o.match_id = :match_id AND o.kind = ''opening'' AND o.a_steam <> '''' AND o.b_steam <> '''') SELECT ps.steam_id AS subject_key, '''' AS dim, (SELECT COUNT(*) FROM tod WHERE tod.victim = ps.steam_id) AS value FROM player_stats ps WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}', 'int', 'Formula: count(opening kill tags with a traded kill tag) where the player is the victim — this player answered opening deaths in this match, addressed per player.', 'builtin', CURRENT_TIMESTAMP),
+('match_traded_opening_deaths', 'Traded opening deaths in match', '', 'WITH tod AS (SELECT o.b_steam AS victim FROM kill_tags o WHERE o.match_id = :match_id AND o.kind = ''opening'' AND o.a_steam <> '''' AND o.b_steam <> '''' AND o.traded = 1) SELECT ps.steam_id AS subject_key, '''' AS dim, (SELECT COUNT(*) FROM tod WHERE tod.victim = ps.steam_id) AS value FROM player_stats ps WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}', 'int', 'Formula: count(opening kill tags with traded = 1) where the player is the victim — this player answered opening deaths in this match, addressed per player.', 'builtin', CURRENT_TIMESTAMP),
 ('match_opening_most_killed', 'Most-killed opponent in openings', '', 'WITH op AS (SELECT a_steam AS killer, b_steam AS victim FROM kill_tags WHERE kill_tags.match_id = :match_id AND kind = ''opening'' AND a_steam <> '''' AND b_steam <> '''') , oc AS (SELECT killer, victim AS opp, COUNT(*) AS n FROM op GROUP BY killer, victim), top AS (SELECT killer, MAX(n) AS m FROM oc GROUP BY killer) SELECT oc.killer AS subject_key, oc.opp AS dim, oc.n AS value FROM oc JOIN top ON top.killer = oc.killer AND oc.n = top.m WHERE {{HUMAN:oc.killer}}', 'int', 'Formula: count(opening kills) by victim — the opponent the player most often opened against successfully, addressed per player, partitioned by opponent; only the tied leaders get a row.', 'builtin', CURRENT_TIMESTAMP),
-('match_opening_best_weapon', 'Best weapon in openings', '', 'WITH ok AS (SELECT k.seq AS seq, k.a_steam AS killer, e.weapon AS weapon FROM kill_tags AS k JOIN events AS e ON e.match_id = k.match_id AND e.tick = k.tick AND e.attacker = k.a_steam AND e.victim = k.b_steam AND e.kind = ''kill'' WHERE k.match_id = :match_id AND k.kind = ''opening'' AND k.a_steam <> '''' AND k.b_steam <> ''''), wc AS (SELECT killer, weapon, COUNT(DISTINCT seq) AS n FROM ok WHERE weapon <> '''' AND {{NOT_WORLD:weapon}} GROUP BY killer, weapon), top AS (SELECT killer, MAX(n) AS m FROM wc GROUP BY killer) SELECT wc.killer AS subject_key, wc.weapon AS dim, wc.n AS value FROM wc JOIN top ON top.killer = wc.killer AND wc.n = top.m WHERE {{HUMAN:wc.killer}}', 'int', 'Formula: count(opening kills) by weapon — the weapon the player most often won openings with, addressed per player, partitioned by weapon; only the tied leaders get a row.', 'builtin', CURRENT_TIMESTAMP);
+('match_opening_best_weapon', 'Best weapon in openings', '', 'WITH ok AS (SELECT k.seq AS seq, k.a_steam AS killer, k.weapon AS weapon FROM kill_tags AS k WHERE k.match_id = :match_id AND k.kind = ''opening'' AND k.a_steam <> '''' AND k.b_steam <> ''''), wc AS (SELECT killer, weapon, COUNT(DISTINCT seq) AS n FROM ok WHERE weapon <> '''' AND {{NOT_WORLD:weapon}} GROUP BY killer, weapon), top AS (SELECT killer, MAX(n) AS m FROM wc GROUP BY killer) SELECT wc.killer AS subject_key, wc.weapon AS dim, wc.n AS value FROM wc JOIN top ON top.killer = wc.killer AND wc.n = top.m WHERE {{HUMAN:wc.killer}}', 'int', 'Formula: count(opening kills) by weapon — the weapon the player most often won openings with, addressed per player, partitioned by weapon; only the tied leaders get a row.', 'builtin', CURRENT_TIMESTAMP);
 
 -- Duels and opening split (DESIGN.md 6.8 Match duels, 5.8 openings by side). Match scope
 -- except career_opening_attempts_by_side (profile scope, subject = the player). The side is

@@ -1,4 +1,8 @@
 {
+  "AliveCounts": {
+    "version": 1,
+    "output": "df42669c4dc47debe75389ff2ae56da290f64bfcc7dc6835c22aa55463568ebf"
+  },
   "Classify": {
     "version": 2,
     "output": "b2b077b0d452c05799234cfc223ac83372adb920036a1fea3cc175d3f04fff40"
@@ -20,8 +24,8 @@
     "output": "8c7c8a5ce1d5f2dfed2e74791a601d1d4a7be7512aa3387666f41cda9573f8ae"
   },
   "KillTags": {
-    "version": 1,
-    "output": "af7125c77d154824659ee5960f32b02d87dccf108a914d7beb6407b4ba1fed8c"
+    "version": 2,
+    "output": "bab8c3327bd5d6a44bf1b145dac76bbe45d8f05200d556f8176ed231c4d04b52"
   },
   "PlayerRounds": {
     "version": 2,

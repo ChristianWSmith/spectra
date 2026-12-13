@@ -59,6 +59,13 @@ const (
 
 	killTagCols = `seq, tick, round, kind, a_steam, a_name, b_steam, b_name, distance, won_by`
 
+	// killTagStoreCols: the kill_tags columns the writer stores: the GetKillTags
+	// columns plus the opening row's traded flag and weapon (never read back).
+	killTagStoreCols = killTagCols + `, traded, weapon`
+
+	// aliveCountCols: the round_alive_counts row without match_id (analytics.AliveCounts).
+	aliveCountCols = `round, tick, seq, side, alive`
+
 	// tradeKillTagCols: the trade_kill_tags row without match_id and kind (every
 	// row is a trade). The GetKillTags union projects it as kind 'trade'.
 	tradeKillTagCols = `seq, tick, round, a_steam, a_name, b_steam, b_name, distance, won_by`
@@ -235,12 +242,12 @@ func (s *Store) ReplaceKillTags(matchID int64, rows []models.KillTag) error {
 // ReplaceKillTagsTx is ReplaceKillTags inside the caller's transaction (WriteDerivation runs it beside the stamp).
 func ReplaceKillTagsTx(tx *sql.Tx, matchID int64, rows []models.KillTag) error {
 	const op = "couldn't save the kill tags"
-	return replaceMatchRowsTx(tx, op, "kill_tags", "match_id, "+killTagCols, matchID, len(rows),
+	return replaceMatchRowsTx(tx, op, "kill_tags", "match_id, "+killTagStoreCols, matchID, len(rows),
 		func(stmt *sql.Stmt, i int) error {
 			r := rows[i]
 			if _, err := stmt.Exec(
 				matchID, i, r.Tick, r.Round, scrub(r.Kind), scrub(r.ASteam), scrub(r.AName),
-				scrub(r.BSteam), scrub(r.BName), r.Distance, scrub(r.WonBy),
+				scrub(r.BSteam), scrub(r.BName), r.Distance, scrub(r.WonBy), b2i(r.Traded), scrub(r.Weapon),
 			); err != nil {
 				return fmt.Errorf("%s: %w", op, err)
 			}
@@ -266,6 +273,26 @@ func ReplaceKillCreditTx(tx *sql.Tx, matchID int64, rows []models.KillCredit) er
 				matchID, r.Seq, b2i(r.CountsAsKill), b2i(r.TeamKill), b2i(r.CountsAsDeath),
 				b2i(r.IsLeaverSelfKill), scrub(r.AssistKind),
 			); err != nil {
+				return fmt.Errorf("%s: %w", op, err)
+			}
+			return nil
+		})
+}
+
+// ReplaceAliveCounts swaps a match's round_alive_counts rows in one transaction.
+func (s *Store) ReplaceAliveCounts(matchID int64, rows []models.AliveCount) error {
+	const op = "couldn't save the alive counts"
+	return s.inTx(op, func(tx *sql.Tx) error { return ReplaceAliveCountsTx(tx, matchID, rows) })
+}
+
+// ReplaceAliveCountsTx writes a match's round_alive_counts rows (analytics.AliveCounts)
+// inside the caller's transaction (WriteDerivation runs it beside the stamp).
+func ReplaceAliveCountsTx(tx *sql.Tx, matchID int64, rows []models.AliveCount) error {
+	const op = "couldn't save the alive counts"
+	return replaceMatchRowsTx(tx, op, "round_alive_counts", "match_id, "+aliveCountCols, matchID, len(rows),
+		func(stmt *sql.Stmt, i int) error {
+			r := rows[i]
+			if _, err := stmt.Exec(matchID, r.Round, r.Tick, r.Seq, scrub(r.Side), r.Alive); err != nil {
 				return fmt.Errorf("%s: %w", op, err)
 			}
 			return nil

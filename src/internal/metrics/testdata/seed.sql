@@ -3355,3 +3355,8 @@ UPDATE player_round_stats SET side = COALESCE((
 	  AND rps.round = player_round_stats.round
 	  AND rps.steam_id = player_round_stats.steam_id), '');
 -- player_round_stats.won was retired by F3: round won is the raw_round_won metric.
+-- The opening kill tag rows carry their traded flag and weapon (kill_tags.traded,
+-- kill_tags.weapon: KillTags writes them on the opening row, from the kill's own
+-- event and the answering traded row of the same kill).
+UPDATE kill_tags SET traded = 1 WHERE kind = 'opening' AND EXISTS (SELECT 1 FROM kill_tags t WHERE t.match_id = kill_tags.match_id AND t.round = kill_tags.round AND t.tick = kill_tags.tick AND t.a_steam = kill_tags.a_steam AND t.b_steam = kill_tags.b_steam AND t.kind = 'traded');
+UPDATE kill_tags SET weapon = COALESCE((SELECT e.weapon FROM events e WHERE e.match_id = kill_tags.match_id AND e.tick = kill_tags.tick AND e.attacker = kill_tags.a_steam AND e.victim = kill_tags.b_steam AND e.kind = 'kill' ORDER BY e.seq LIMIT 1), '') WHERE kind = 'opening';

@@ -1197,7 +1197,7 @@ var builtinSeed = []struct {
 		rows:           0,
 	},
 	{
-		name: "match_traded_opening_deaths", expr: `WITH tod AS (SELECT o.b_steam AS victim FROM kill_tags o JOIN kill_tags t ON t.match_id = o.match_id AND t.round = o.round AND t.tick = o.tick AND t.a_steam = o.a_steam AND t.b_steam = o.b_steam AND t.kind = 'traded' WHERE o.match_id = :match_id AND o.kind = 'opening' AND o.a_steam <> '' AND o.b_steam <> '') SELECT ps.steam_id AS subject_key, '' AS dim, (SELECT COUNT(*) FROM tod WHERE tod.victim = ps.steam_id) AS value FROM player_stats ps WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)`,
+		name: "match_traded_opening_deaths", expr: `WITH tod AS (SELECT o.b_steam AS victim FROM kill_tags o WHERE o.match_id = :match_id AND o.kind = 'opening' AND o.a_steam <> '' AND o.b_steam <> '' AND o.traded = 1) SELECT ps.steam_id AS subject_key, '' AS dim, (SELECT COUNT(*) FROM tod WHERE tod.victim = ps.steam_id) AS value FROM player_stats ps WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)`,
 		scope: "match", partition: "", format: "int", shortName: "",
 		interpretation: "match-scope traded opening deaths: checked per match by the synthetic opening tests (openings_clutch_losses_test.go)",
 		rows:           0,
@@ -1581,7 +1581,7 @@ var builtinSeed = []struct {
 		rows:           0,
 	},
 	{
-		name: "match_opening_best_weapon", expr: `WITH ok AS (SELECT k.seq AS seq, k.a_steam AS killer, e.weapon AS weapon FROM kill_tags AS k JOIN events AS e ON e.match_id = k.match_id AND e.tick = k.tick AND e.attacker = k.a_steam AND e.victim = k.b_steam AND e.kind = 'kill' WHERE k.match_id = :match_id AND k.kind = 'opening' AND k.a_steam <> '' AND k.b_steam <> ''), wc AS (SELECT killer, weapon, COUNT(DISTINCT seq) AS n FROM ok WHERE weapon <> '' AND weapon <> 'World' GROUP BY killer, weapon), top AS (SELECT killer, MAX(n) AS m FROM wc GROUP BY killer) SELECT wc.killer AS subject_key, wc.weapon AS dim, wc.n AS value FROM wc JOIN top ON top.killer = wc.killer AND wc.n = top.m WHERE wc.killer <> '' AND NOT is_bot_key(wc.killer)`,
+		name: "match_opening_best_weapon", expr: `WITH ok AS (SELECT k.seq AS seq, k.a_steam AS killer, k.weapon AS weapon FROM kill_tags AS k WHERE k.match_id = :match_id AND k.kind = 'opening' AND k.a_steam <> '' AND k.b_steam <> ''), wc AS (SELECT killer, weapon, COUNT(DISTINCT seq) AS n FROM ok WHERE weapon <> '' AND weapon <> 'World' GROUP BY killer, weapon), top AS (SELECT killer, MAX(n) AS m FROM wc GROUP BY killer) SELECT wc.killer AS subject_key, wc.weapon AS dim, wc.n AS value FROM wc JOIN top ON top.killer = wc.killer AND wc.n = top.m WHERE wc.killer <> '' AND NOT is_bot_key(wc.killer)`,
 		scope: "match", partition: "weapon", format: "int", shortName: "",
 		interpretation: "per player per match: opening_best_weapon (see the schema row doc)",
 		rows:           0,

@@ -257,7 +257,7 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 
 // analysisComputeWrites is EVERY table analytics.Compute writes, hand-listed
 // from the writers it calls: ReplaceRoundClassifications, ReplaceRoundSideClasses,
-// ReplacePlayerRounds, ReplaceKillTags, ReplaceTradeOpps (match_trade_opps,
+// ReplacePlayerRounds, ReplaceKillTags, ReplaceAliveCounts, ReplaceTradeOpps (match_trade_opps,
 // match_trade_forced_opps, trade_kill_tags), ReplaceUtility, ReplaceGrenadeLinks,
 // ReplaceEventZones (both of its tables) and RebuildCareerFor. It is the
 // oracle the classification
@@ -270,7 +270,7 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 // its Reason. Every entry must exist in the schema.
 var analysisComputeWrites = []string{
 	"round_classifications", "round_side_classes", "player_round_stats",
-	"kill_tags", "trade_kill_tags", "kill_credit", "clutches", "match_trade_opps", "match_trade_forced_opps",
+	"kill_tags", "trade_kill_tags", "kill_credit", "clutches", "round_alive_counts", "match_trade_opps", "match_trade_forced_opps",
 	"utility_events", "utility_flash_blinds", "grenade_links", "event_zones",
 	"player_career", "throw_facts",
 }

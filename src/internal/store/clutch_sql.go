@@ -8,41 +8,28 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/models"
 )
 
-// aliveBodyTemplate is the ONE Go copy of the alive-count substrate (dogfood/PLAN.md
-// rulings 19 and 53): the kill ticks of the match (kt), the two sides (the
-// {{SIDE_DOMAIN}} fragment, sd), the players alive at each kill tick (alv: the
-// roster round_player_sides for the side, minus the players killed in the round
-// at or before the kill tick, or with a player_disconnect from the round start
-// through that tick, inclusive) and the alive count per side per kill tick (cnt).
-// It is general: every XvY count reads it. The clutch rows are not derived here
-// (analytics.Clutches, stored in the clutches table).
-//
-// The body is one comma-free list of CTEs with no WITH: {{SCOPE_E}} is
-// `match_id = :match_id` for the per-match form, or the match ids of a set CTE
-// for the set form (see matchScope). The CTEs carry the columns match_id, round
-// and tick through every key, so one statement reads every counted round of every
-// match in scope. The user macro {{ALIVE_CTE}} is the per-match form with its
-// WITH; {{ALIVE_SET:n}} is the set form.
-const aliveBodyTemplate = `kt AS (SELECT DISTINCT e.match_id AS match_id, e.round AS round, e.tick AS tick FROM events e JOIN kill_credit kc ON kc.match_id = e.match_id AND kc.seq = e.seq WHERE {{SCOPE_E}} AND kc.counts_as_death = 1),
-{{SIDE_DOMAIN}},
-alv AS (SELECT kt.match_id AS match_id, kt.round AS round, kt.tick AS tick, rs.side AS side, rs.steam_id AS steam_id FROM kt JOIN round_player_sides rs ON rs.match_id = kt.match_id AND rs.round = kt.round LEFT JOIN rounds ro ON ro.match_id = kt.match_id AND ro.number = kt.round WHERE NOT EXISTS (SELECT 1 FROM events k JOIN kill_credit kc ON kc.match_id = k.match_id AND kc.seq = k.seq WHERE k.match_id = kt.match_id AND k.round = kt.round AND kc.counts_as_death = 1 AND k.victim = rs.steam_id AND k.tick <= kt.tick) AND NOT EXISTS (SELECT 1 FROM events dc WHERE dc.match_id = kt.match_id AND dc.kind = 'player_disconnect' AND dc.attacker = rs.steam_id AND dc.tick >= ro.start_tick AND dc.tick <= kt.tick)),
-cnt AS (SELECT kt.match_id AS match_id, kt.round AS round, kt.tick AS tick, sd.side AS side, (SELECT COUNT(*) FROM alv WHERE alv.match_id = kt.match_id AND alv.round = kt.round AND alv.tick = kt.tick AND alv.side = sd.side) AS n FROM kt CROSS JOIN sd)`
+// aliveBodyTemplate is the alive-count CTE over the stored round_alive_counts rows
+// (analytics.AliveCounts, written by ReplaceAliveCountsTx): one row per (round,
+// kill tick, side) with the players of that side alive after the kill. The rule
+// (the roster minus the counting deaths at or before the tick, minus the
+// disconnects) is computed at analyze time, never here. The body is one
+// comma-free CTE with no WITH: {{SCOPE}} is `match_id = :match_id` for the
+// per-match form, or the match ids of a set CTE for the set form (see matchScope).
+// The CTE is named cnt and carries the columns match_id, round, tick, side and n.
+// The user macro {{ALIVE_CTE}} is the per-match form with its WITH; {{ALIVE_SET:n}}
+// is the set form.
+const aliveBodyTemplate = `cnt AS (SELECT ac.match_id AS match_id, ac.round AS round, ac.tick AS tick, ac.side AS side, ac.alive AS n FROM round_alive_counts ac WHERE {{SCOPE}})`
 
 // aliveBody is the alive-count body with its match scope written in: the per-match
 // form (set "") binds :match_id, a set name reads the matches of that CTE. The
 // body has no WITH and no trailing comma (see aliveBodyTemplate).
 func aliveBody(set string) string {
-	return strings.NewReplacer("{{SCOPE_E}}", matchScope("e.match_id", set)).Replace(aliveBodyTemplate)
-}
-
-// aliveSQL is aliveBody with its sides CTE written in (the {{SIDE_DOMAIN}} fragment).
-func aliveSQL(set string) string {
-	return strings.ReplaceAll(aliveBody(set), sideDomainPlaceholder, sideDomainSQL)
+	return strings.NewReplacer("{{SCOPE}}", matchScope("ac.match_id", set)).Replace(aliveBodyTemplate)
 }
 
 // AliveCTE is the per-match alive-count CTE (:match_id), with its WITH: the text the
 // {{ALIVE_CTE}} macro expands to. Its last CTE is cnt (match_id, round, tick, side, n).
-var AliveCTE = "WITH " + aliveSQL("")
+var AliveCTE = "WITH " + aliveBody("")
 
 // clutchBody is the clutch CTE over the stored clutches rows (analytics.Clutches,
 // ReplaceClutches): the match scope is written in, the per-match form (set "")
