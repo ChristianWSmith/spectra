@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"flag"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -35,6 +36,12 @@ type goldenEncounterFixture struct {
 // encounterBuildFixturePath pins every golden demo's encounter build.
 const encounterBuildFixturePath = "testdata/encounter_build_golden.json"
 
+// updateEncounterBuild re-pins the fixture from this build. Run it deliberately
+// when the rule changes, and put the measured justification in the commit:
+//
+//	go test ./internal/integration -run '^TestGoldenEncounterBuildMatchesImportBuild$' -update-encounter-build
+var updateEncounterBuild = flag.Bool("update-encounter-build", false, "regenerate testdata/encounter_build_golden.json")
+
 // TestGoldenEncounterBuildMatchesImportBuild parses every golden demo into an
 // analysis sidecar, stores the match, and runs the EncounterBuild derivation
 // over the stored facts. The windows must equal the pinned import-time build
@@ -57,6 +64,7 @@ func TestGoldenEncounterBuildMatchesImportBuild(t *testing.T) {
 		t.Skipf("render cache absent (%v): extract the CS2 assets to run this", err)
 	}
 	cache := encounter.NewGeometryCache(func() string { return dir })
+	repin := map[string]goldenEncounterFixture{}
 	for name, fx := range want {
 		t.Run(name, func(t *testing.T) {
 			path := filepath.Join("..", "..", "..", "golden", name+".dem.zst")
@@ -64,6 +72,10 @@ func TestGoldenEncounterBuildMatchesImportBuild(t *testing.T) {
 				t.Skip(reason)
 			}
 			got := buildGoldenEncounters(t, path, cache.WindowOccluder)
+			if *updateEncounterBuild {
+				repin[name] = goldenEncounterFixture(got)
+				return
+			}
 			if got.Windows != fx.Windows || got.Encounters != fx.Encounters || got.Samples != fx.Samples {
 				t.Fatalf("counts = windows %d encounters %d samples %d, want %d %d %d",
 					got.Windows, got.Encounters, got.Samples, fx.Windows, fx.Encounters, fx.Samples)
@@ -78,6 +90,16 @@ func TestGoldenEncounterBuildMatchesImportBuild(t *testing.T) {
 				}
 			}
 		})
+	}
+	if *updateEncounterBuild && len(repin) == len(want) {
+		raw, err := json.MarshalIndent(repin, "", "  ")
+		if err != nil {
+			t.Fatalf("encode the fixture: %v", err)
+		}
+		if err := os.WriteFile(encounterBuildFixturePath, append(raw, '\n'), 0o644); err != nil { //nolint:gosec // fixed testdata path
+			t.Fatalf("write %s: %v", encounterBuildFixturePath, err)
+		}
+		t.Logf("re-pinned %d golden demos in %s", len(repin), encounterBuildFixturePath)
 	}
 }
 

@@ -10,15 +10,15 @@ package encounter
 import "sort"
 
 // BuildVersion is the manual code version of the encounter build rule (Build,
-// BuildWindows, the smoke gate's wiring in extract, and every constant they
+// BuildWindows, the smoke gate's wiring in encbuild, and every constant they
 // read that is not a registry tunable: hullHalfWidth, the eye heights in
-// eyeZ, the Targets box offsets, DoorOriginTolerance). Bump it when the windows
+// eyeZ, the sample box in hullBox, DoorOriginTolerance). Bump it when the windows
 // or samples the import stores would change for the same demo. The stored
 // encounters carry the EncounterBuild stamp (analytics.Derivations): a bump, or
 // a change to a registry tunable the build reads (SMOKE_RADIUS), makes every
 // match built under the old rule behind, and the fix is a re-parse
 // (Reprocess), because the per-frame parser state is not kept.
-const BuildVersion = 2
+const BuildVersion = 3
 
 // Pos is one participant's sampled position at a frame.
 type Pos struct {
@@ -116,57 +116,47 @@ func eye(p Pos) [3]float64 { return [3]float64{p.X, p.Y, p.Z + eyeZ(p)} }
 // Bounding box (CS:GO/CS2 mapping, sources in S18): 32 units wide, centered on
 // the world origin, standing 72 high and crouching 54. The top of the box is the
 // eye height plus 8 (eye 64 standing, 46 crouching, owner's rule). Width does not
-// follow the eye, which is offset laterally. Targets are the four corners at the
-// top of the box and the four corners at mid height: 8 points per enemy.
+// follow the eye, which is offset laterally. The sample box (hullBox in
+// sampler.go) is built from hullHalfWidth and these heights.
 const hullHalfWidth = 16.0
 
-// Sampler is the visibility method: the enemy's sample points, and a line of
-// sight counts as clear when it reaches any one of them. Its ID and Params are
-// fingerprinted by the EncounterBuild derivation, so a change to either moves
-// the stamp and every match built under the old method goes behind.
+// Sampler is the visibility method: the enemy's sample points as seen from the
+// shooter's eye, and how many of them must be clear for the pair to count as
+// visible. Its ID and Params are fingerprinted by the EncounterBuild derivation,
+// so a change to either moves the stamp and every match built under the old
+// method goes behind.
 type Sampler interface {
-	// ID is the method's stable name (e.g. "hull-corners-v1").
+	// ID is the method's stable name (e.g. "visible-face-grid").
 	ID() string
 	// Params is the method's canonical parameter text ("" when it has none).
 	Params() string
-	// Points returns the enemy's sample points for one tick.
-	Points(p Pos) [][3]float64
+	// Points returns the enemy's sample points for one tick, seen from the
+	// shooter's eye (a method may cull points the eye cannot see).
+	Points(from [3]float64, enemy Pos) [][3]float64
+	// Need is the number of points that must be clear for the pair to count as
+	// visible, capped at the number of points returned for the view.
+	Need() int
 }
 
-// HullCorners is method "hull-corners-v1", today's rule: the 4 corners of the
-// enemy's bounding box at 2 heights (mid height and top), 8 points per enemy.
-type HullCorners struct{}
-
-// ID implements Sampler.
-func (HullCorners) ID() string { return "hull-corners-v1" }
-
-// Params implements Sampler: the rule has no parameters (its box is a game fact).
-func (HullCorners) Params() string { return "" }
-
-// Points implements Sampler.
-func (HullCorners) Points(p Pos) [][3]float64 { return Targets(p) }
-
-// Targets returns the enemy's bounding-box sample points (HullCorners).
-func Targets(p Pos) [][3]float64 {
-	top := eyeZ(p) + 8
-	heights := []float64{top * 0.5, top}
-	out := make([][3]float64, 0, 8)
-	for _, hz := range heights {
-		for _, dx := range []float64{-hullHalfWidth, hullHalfWidth} {
-			for _, dy := range []float64{-hullHalfWidth, hullHalfWidth} {
-				out = append(out, [3]float64{p.X + dx, p.Y + dy, p.Z + hz})
+// anyClear reports whether the shooter's eye reaches at least Need() of the
+// enemy's sample points (capped at the view's point count) without being blocked
+// at tick. It stops as soon as the count is met, or once it cannot be met.
+func anyClear(from [3]float64, enemy Pos, occ Occluder, tick int, s Sampler) bool {
+	pts := s.Points(from, enemy)
+	need := min(s.Need(), len(pts))
+	if need <= 0 {
+		return false
+	}
+	clear := 0
+	for i, t := range pts {
+		if !occ(tick, from, t) {
+			clear++
+			if clear >= need {
+				return true
 			}
 		}
-	}
-	return out
-}
-
-// anyClear reports whether the shooter's eye reaches any of the enemy's sample
-// points without being blocked at tick.
-func anyClear(from [3]float64, enemy Pos, occ Occluder, tick int, s Sampler) bool {
-	for _, t := range s.Points(enemy) {
-		if !occ(tick, from, t) {
-			return true
+		if clear+len(pts)-i-1 < need {
+			return false
 		}
 	}
 	return false

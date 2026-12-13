@@ -72,10 +72,10 @@ func TestMergeFramesDropsRepeatedTick(t *testing.T) {
 	}
 }
 
-// TestDefaultRuleIsTodaysRule pins today's rule text: the fingerprint of the
-// build moves when the method, its parameters or the timeline rules change.
-func TestDefaultRuleIsTodaysRule(t *testing.T) {
-	const want = "method=hull-corners-v1;timeline min=0 gap=0 max=0"
+// TestDefaultRuleIsVisibleFaceGrid pins the default rule text: the fingerprint of
+// the build moves when the method, its parameters or the timeline rules change.
+func TestDefaultRuleIsVisibleFaceGrid(t *testing.T) {
+	const want = "method=visible-face-grid;params=n=2,required=1;timeline min=0 gap=0 max=0"
 	r := DefaultRule()
 	if got := encounter.RuleCanonical(r.Method, r.Timeline); got != want {
 		t.Fatalf("DefaultRule's canonical text = %q, want %q", got, want)

@@ -18,7 +18,7 @@ func TestCharGeometryBlocksSeed(t *testing.T) {
 	}
 	blocked := func(tick int, a, b [3]float64) bool { return true }
 	encs, st := Build(frames, []Shot{{Round: 1, Tick: 101, Shooter: 1}},
-		map[int]Range{1: {Start: 0, End: 200}}, blocked, 0, HullCorners{})
+		map[int]Range{1: {Start: 0, End: 200}}, blocked, 0, DefaultSampler())
 	if st.Seeds != 0 || st.NoLineOfSight != 1 || len(encs) != 0 {
 		t.Fatalf("seeds = %d, no-LOS = %d, encounters = %d; want 0, 1, 0", st.Seeds, st.NoLineOfSight, len(encs))
 	}
@@ -48,7 +48,7 @@ func TestCharWindowStopsAtFirstBlockedFrame(t *testing.T) {
 		}})
 	}
 	encs, st := Build(frames, []Shot{{Round: 1, Tick: 107, Shooter: 1}},
-		map[int]Range{1: {Start: 0, End: 200}}, occ, 0, HullCorners{})
+		map[int]Range{1: {Start: 0, End: 200}}, occ, 0, DefaultSampler())
 	if st.Seeds != 1 || len(encs) != 1 {
 		t.Fatalf("seeds = %d, encounters = %d, want 1, 1", st.Seeds, len(encs))
 	}

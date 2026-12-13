@@ -13,8 +13,9 @@
 // publishes them later).
 //
 // The sampling method (encounter.Sampler) and the timeline rules (Timeline)
-// are the two pluggable parts. Today's method is encounter.HullCorners and the
-// timeline rules are a no-op; the stamp fingerprints both (see analytics).
+// are the two pluggable parts. The default method is the visible-face grid
+// (encounter.DefaultSampler) and the timeline rules are a no-op; the stamp
+// fingerprints both (see analytics).
 package encbuild
 
 import (
@@ -44,15 +45,16 @@ type Inputs struct {
 }
 
 // Rule is the full rule a build runs under: the sampling method and the
-// timeline rules. The zero value of Timeline and HullCorners{} are today's rule.
+// timeline rules. The zero value of Timeline and a nil Method are the default rule.
 type Rule struct {
 	Method   encounter.Sampler
 	Timeline encounter.Timeline
 }
 
-// DefaultRule is today's rule (the 8-point hull corners, no timeline rules).
+// DefaultRule is the default rule (the visible-face grid at N=2, one point
+// required, no timeline rules).
 func DefaultRule() Rule {
-	return Rule{Method: encounter.HullCorners{}, Timeline: encounter.Timeline{}}
+	return Rule{Method: encounter.DefaultSampler(), Timeline: encounter.Timeline{}}
 }
 
 // Result is one build's output: the stored rows, ready for the store write.
@@ -66,9 +68,15 @@ type Result struct {
 // no error), as the import did for a match with no frames.
 func Build(in Inputs, occ encounter.Occluder, rule Rule) (Result, error) {
 	if rule.Method == nil {
-		rule.Method = encounter.HullCorners{}
+		rule.Method = encounter.DefaultSampler()
 	}
 	if err := rule.Timeline.Check(); err != nil {
+		return Result{}, err
+	}
+	// The rule must describe itself: its canonical text (the fingerprint) has to
+	// parse back to a valid method and timeline, so a stored stamp never names a
+	// rule the build did not run.
+	if _, _, err := encounter.ParseRule(encounter.RuleCanonical(rule.Method, rule.Timeline)); err != nil {
 		return Result{}, err
 	}
 	frames := MergeFrames(in.Frames, in.Ticks)
