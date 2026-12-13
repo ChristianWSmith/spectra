@@ -1617,60 +1617,6 @@ func scanEventRow(row interface{ Scan(...any) error }) (models.EventRow, error) 
 	return er, err
 }
 
-// GetGenericEvents returns raw game-event rows for one event name ("" =
-// all names), in insertion order — the landmark feed's generic-event
-// source and the payload inspector's data source. Round < 0 selects all
-// rounds (the shared sentinel); limit <= 0 defaults to 500 (hard cap
-// 5000): payloads are JSON blobs, so callers page (limit + offset) rather
-// than pull a whole match's worth. The optional name/round filters go
-// through the shared whereClause (no optional-placeholder parameter —
-// see TestGetGenericEventsFilterEquivalence).
-// RowID (the table has no primary key) is the record identity the
-// landmark feed selects on.
-func (s *Store) GetGenericEvents(id int64, name string, round int, limit int, offset int) ([]models.GenericEvent, error) {
-	if limit <= 0 {
-		limit = 500
-	}
-	if limit > 5000 {
-		limit = 5000
-	}
-	var w whereClause
-	if name != "" {
-		w.add("name = ?", name)
-	}
-	if round >= 0 {
-		w.add("round = ?", round)
-	}
-	q := `SELECT rowid, name, tick, round, payload_json FROM generic_events
-		WHERE match_id = ?` + w.sql() + ` ORDER BY rowid LIMIT ?`
-	args := make([]any, 0, 1+len(w.args)+1)
-	args = append(args, id)
-	args = append(args, w.bound()...)
-	args = append(args, limit)
-	if offset > 0 {
-		q += ` OFFSET ?`
-		args = append(args, offset)
-	}
-	rows, err := s.db.Query(q, args...)
-	if err != nil {
-		return nil, fmt.Errorf("couldn't load the events: %w", err)
-	}
-	defer rows.Close()
-	var out []models.GenericEvent
-	for rows.Next() {
-		var ge models.GenericEvent
-		ge.MatchID = id
-		if err := rows.Scan(&ge.RowID, &ge.Name, &ge.Tick, &ge.Round, &ge.PayloadJSON); err != nil {
-			return nil, fmt.Errorf("couldn't load the events: %w", err)
-		}
-		out = append(out, ge)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("couldn't load the events: %w", err)
-	}
-	return out, nil
-}
-
 // distinctSideSwitches returns the side-switch counts the matches table
 // holds, each once. A Team filter maps every count through rules.StartSide.
 func (s *Store) distinctSideSwitches() ([]int, error) {

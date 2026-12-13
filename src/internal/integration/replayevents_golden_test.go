@@ -18,9 +18,9 @@ import (
 // TestGoldenReplayEventsEqualDatabase pins the replay event streams the import
 // writes into events.json (library.ReplayEvents) to the store reads Replay used
 // before the stream: on every golden demo, the generic rows, chat lines, sound
-// rows and blind flash durations deep-equal what GetGenericEvents, GetChat,
-// GetSoundEvents and GetBlindFlashDurations return once SaveExtracted has landed.
-// Row order is the database read order. Nothing here is analysis output: the
+// rows and blind flash durations deep-equal what the tables hold once
+// SaveExtracted has landed (raw-SQL oracles below; the store has no read
+// method left for them). Row order is the database read order. Nothing here is analysis output: the
 // kill-credit joins and death drops are not in the stream, and no analysis runs
 // before SaveExtracted, so the check is the pre-analysis state.
 func TestGoldenReplayEventsEqualDatabase(t *testing.T) {
@@ -58,9 +58,9 @@ func TestGoldenReplayEventsEqualDatabase(t *testing.T) {
 		sizes := writeReplaySidecarDocs(t, got, name)
 		t.Logf("%s: documents %v", name, sizes)
 
-		// Chat and blind durations have no production store read left (Replay
-		// was their only reader), so their oracle is the old query itself, run
-		// against the same database file.
+		// Chat, sound, generic and blind durations have no production store read
+		// left (Replay was their only reader), so their oracles are the old
+		// queries themselves, run against the same database file.
 		sqlDB, err := sql.Open("sqlite", filepath.Join(dbDir, "replayevents.db"))
 		if err != nil {
 			t.Fatalf("open database: %v", err)
@@ -70,49 +70,19 @@ func TestGoldenReplayEventsEqualDatabase(t *testing.T) {
 			t.Errorf("%s: chat rows differ from the chat table (got %d, want %d)", name, len(got.Chat), len(wantChat))
 		}
 
-		sounds, err := st.GetSoundEvents(id, 0, 0)
-		if err != nil {
-			t.Fatalf("%s: GetSoundEvents: %v", name, err)
-		}
-		wantSounds := make([]sidecar.SoundFact, 0, len(sounds))
-		for _, s := range sounds {
-			wantSounds = append(wantSounds, sidecar.SoundFact{Tick: s.Tick, Round: s.Round, SteamID: s.SteamID, Kind: s.Kind, Material: s.Material, TeamPrefix: s.TeamPrefix})
-		}
+		wantSounds := querySoundRows(t, sqlDB, id)
 		if !equalOrEmpty(got.Sounds, wantSounds) {
-			t.Errorf("%s: sound rows differ from GetSoundEvents (got %d, want %d)", name, len(got.Sounds), len(wantSounds))
+			t.Errorf("%s: sound rows differ from the sound_events table (got %d, want %d)", name, len(got.Sounds), len(wantSounds))
 		}
 
 		// generic.json: the store rows Replay reads (buy time, the lingering-area
 		// records and the feed's buys), projected to the fields Replay reads with
 		// the same payload rules. The row id is the position in the match's full
-		// generic list (store.ExtractedGenericEvents' RowID), which the store read
-		// reproduces as the position among all of the match's rows.
-		var wantGen []sidecar.GenericFact
-		position := int64(0)
-		for offset := 0; ; offset += 5000 {
-			page, err := st.GetGenericEvents(id, "", -1, 5000, offset)
-			if err != nil {
-				t.Fatalf("%s: GetGenericEvents: %v", name, err)
-			}
-			for _, g := range page {
-				position++
-				if !isReplayGeneric(g.Name) {
-					continue
-				}
-				f := sidecar.GenericFact{Name: g.Name, Tick: g.Tick, Round: g.Round, RowID: position}
-				f.EntityID, f.X, f.Y = oraclePayload(g.PayloadJSON)
-				if sidecar.StoresGenericPayload(g.Name) {
-					f.Payload = g.PayloadJSON
-					f.Who, f.Label = library.LabelGenericEvent(g.Name, g.PayloadJSON)
-				}
-				wantGen = append(wantGen, f)
-			}
-			if len(page) < 5000 {
-				break
-			}
-		}
+		// generic list (store.ExtractedGenericEvents' RowID), which the table
+		// read reproduces as the position among all of the match's rows.
+		wantGen := queryGenericFacts(t, sqlDB, id)
 		if !equalOrEmpty(got.Generic, wantGen) {
-			t.Errorf("%s: generic rows differ from GetGenericEvents (got %d, want %d)", name, len(got.Generic), len(wantGen))
+			t.Errorf("%s: generic rows differ from the generic_events table (got %d, want %d)", name, len(got.Generic), len(wantGen))
 		}
 
 		wantBlinds := queryBlindFlashes(t, sqlDB, id)
@@ -131,6 +101,65 @@ func equalOrEmpty(a, b any) bool {
 		return true
 	}
 	return reflect.DeepEqual(a, b)
+}
+
+// querySoundRows reads the sound_events table in the order the replay used:
+// tick, then insertion order. The fields are the sidecar's sound fact.
+func querySoundRows(t *testing.T, db *sql.DB, matchID int64) []sidecar.SoundFact {
+	t.Helper()
+	rows, err := db.Query(`SELECT tick, round, steam_id, kind, material, team_prefix FROM sound_events WHERE match_id = ? ORDER BY tick, rowid`, matchID)
+	if err != nil {
+		t.Fatalf("query sound rows: %v", err)
+	}
+	defer rows.Close()
+	var out []sidecar.SoundFact
+	for rows.Next() {
+		var f sidecar.SoundFact
+		if err := rows.Scan(&f.Tick, &f.Round, &f.SteamID, &f.Kind, &f.Material, &f.TeamPrefix); err != nil {
+			t.Fatalf("scan sound row: %v", err)
+		}
+		out = append(out, f)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("sound rows: %v", err)
+	}
+	return out
+}
+
+// queryGenericFacts reads the generic_events table in rowid order and keeps
+// the names Replay reads, projected the way the replay's generic source does.
+// RowID is the position among all of the match's rows (not only the kept ones).
+func queryGenericFacts(t *testing.T, db *sql.DB, matchID int64) []sidecar.GenericFact {
+	t.Helper()
+	rows, err := db.Query(`SELECT name, tick, round, payload_json FROM generic_events WHERE match_id = ? ORDER BY rowid`, matchID)
+	if err != nil {
+		t.Fatalf("query generic rows: %v", err)
+	}
+	defer rows.Close()
+	var out []sidecar.GenericFact
+	position := int64(0)
+	for rows.Next() {
+		var name, payload string
+		var tick, round int
+		if err := rows.Scan(&name, &tick, &round, &payload); err != nil {
+			t.Fatalf("scan generic row: %v", err)
+		}
+		position++
+		if !isReplayGeneric(name) {
+			continue
+		}
+		f := sidecar.GenericFact{Name: name, Tick: tick, Round: round, RowID: position}
+		f.EntityID, f.X, f.Y = oraclePayload(payload)
+		if sidecar.StoresGenericPayload(name) {
+			f.Payload = payload
+			f.Who, f.Label = library.LabelGenericEvent(name, payload)
+		}
+		out = append(out, f)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("generic rows: %v", err)
+	}
+	return out
 }
 
 // queryChatRows reads the chat table in the order the replay used: tick, then

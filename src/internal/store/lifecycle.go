@@ -325,9 +325,9 @@ const (
 	// a column default — no writer names it).
 	chatCols = `tick, round, steam_id, name, text, kind, channel`
 
-	// soundEventsCols is the sound_events row WITHOUT match_id (G1); both
-	// SaveExtracted's INSERT and GetSoundEvents' SELECT use this list —
-	// pinned to the DDL by TestColumnListConstsMatchSchema.
+	// soundEventsCols is the sound_events row WITHOUT match_id (G1);
+	// SaveExtracted's INSERT uses this list, pinned to the DDL by
+	// TestColumnListConstsMatchSchema.
 	soundEventsCols = `tick, round, steam_id, kind, material, team_prefix, sos_name`
 )
 
