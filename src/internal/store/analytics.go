@@ -159,7 +159,14 @@ func (s *Store) GetConfig() (models.AnalysisConfig, error) {
 // reached (round_classifications + round_side_classes), because the derived
 // team thresholds are what the classification stores. The derived dollar
 // values themselves are never written (models/buyloadouts.go).
-func (s *Store) SetConfig(c models.AnalysisConfig, loadouts models.BuyLoadouts, fps map[string]string) (models.AnalysisConfig, models.BuyLoadouts, error) {
+//
+// fpsByRate carries ONE fingerprint map per effective tick rate — the rates
+// FingerprintTickRates covers (analytics.LiveFingerprintsByRate builds it) —
+// and publishes them here, in this same transaction: a rule save must move
+// the published fingerprint at EVERY rate, or a non-default-rate match's
+// stamp would keep matching the pre-save row and read fresh under the old
+// rules.
+func (s *Store) SetConfig(c models.AnalysisConfig, loadouts models.BuyLoadouts, fpsByRate map[float64]map[string]string) (models.AnalysisConfig, models.BuyLoadouts, error) {
 	old, err := s.GetConfig()
 	if err != nil {
 		return models.AnalysisConfig{}, models.BuyLoadouts{}, err
@@ -204,11 +211,12 @@ func (s *Store) SetConfig(c models.AnalysisConfig, loadouts models.BuyLoadouts, 
 	if err := s.insertLoadouts(tx, loadouts); err != nil {
 		return models.AnalysisConfig{}, models.BuyLoadouts{}, fmt.Errorf("couldn't save the buy loadouts: %w", err)
 	}
-	// The live fingerprints move with the rules in this same transaction: a
-	// changed derivation bumps every metric touching its tables (by
-	// derivation, publishFingerprintsTx). The rule_version restamp below is
-	// a write only; nothing consults it for freshness any more (PR3 removes it).
-	if err := publishFingerprintsTx(tx, fps); err != nil {
+	// The live fingerprints move with the rules in this same transaction, at
+	// every rate a publish covers: a changed derivation bumps every metric
+	// touching its tables (by derivation and rate, publishFingerprintsTx).
+	// The rule_version restamp below is a write only; nothing consults it for
+	// freshness any more (PR3 removes it).
+	if err := publishFingerprintsTx(tx, fpsByRate); err != nil {
 		return models.AnalysisConfig{}, models.BuyLoadouts{}, err
 	}
 	if valuesChanged && c.RuleVersion != old.RuleVersion {

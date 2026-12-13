@@ -45,7 +45,8 @@ func TestApplyExtractionSplitsPriceAndWeaponChanges(t *testing.T) {
 	}
 	newAk := []WeaponFact{{Key: "weapon_ak47", MaxRunSpeed: 220, MoveInaccuracy: 0.175}}
 	prices := map[string]int{"AK-47": 2700}
-	moved, err = st.ApplyExtraction(ExtractionWrite{WeaponsSet: true, Weapons: newAk, PricesSet: true, Prices: prices})
+	moved, err = st.ApplyExtraction(ExtractionWrite{WeaponsSet: true, Weapons: newAk, PricesSet: true, Prices: prices,
+		Fingerprints: extractionFingerprints(t, st)})
 	if err != nil {
 		t.Fatalf("changed apply: %v", err)
 	}
@@ -60,7 +61,8 @@ func TestApplyExtractionSplitsPriceAndWeaponChanges(t *testing.T) {
 	}
 
 	// A price-only change reports the flag and bumps once more.
-	moved, err = st.ApplyExtraction(ExtractionWrite{PricesSet: true, Prices: map[string]int{"AK-47": 2600}})
+	moved, err = st.ApplyExtraction(ExtractionWrite{PricesSet: true, Prices: map[string]int{"AK-47": 2600},
+		Fingerprints: extractionFingerprints(t, st)})
 	if err != nil {
 		t.Fatalf("price-only apply: %v", err)
 	}
@@ -139,6 +141,10 @@ func TestApplyExtractionIsOneTransaction(t *testing.T) {
 		Weapons:    []WeaponFact{{Key: "weapon_ak47", MaxRunSpeed: 215}},
 		PricesSet:  true,
 		Prices:     map[string]int{"AK-47": 2700},
+		// Carried so the failure lands INSIDE the transaction (the
+		// price-changing write would otherwise be refused up front) and
+		// rolls back with the price rows.
+		Fingerprints: extractionFingerprints(t, st),
 	}
 	if moved, err := st.ApplyExtraction(bad); err == nil {
 		t.Fatal("apply with an invalid pack succeeded, want an error")

@@ -4,14 +4,21 @@ import (
 	"database/sql"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
+
+	"github.com/ChristianWSmith/spectra/internal/thresholds"
 )
 
-// The published live fingerprints: one row per derivation, the fingerprint
-// analytics.Fingerprints gives it under the current rules (the store cannot
-// import analytics, so the analytics service computes the map and hands it
-// in). A publish is the ONLY writer of this table, and it runs in the same
-// transaction as the rule save or price write that moved the fingerprint.
+// The published live fingerprints: one row per (derivation, tick rate), the
+// fingerprint analytics.Fingerprints gives that rate under the current rules
+// (the store cannot import analytics, so the analytics service computes the
+// maps and hands them in). A publish is the ONLY writer of this table, and
+// it runs in the same transaction as the rule save or price write that moved
+// the fingerprint. Every publish covers the rates FingerprintTickRates
+// lists: the library's distinct effective tick rates plus the default —
+// InTickRate is a declared input of several derivations, so one rate's
+// fingerprint says nothing about another's.
 //
 // A derivation whose published fingerprint CHANGES bumps every metric whose
 // touched set holds a table that derivation produces (tablesProducedBy). That
@@ -46,47 +53,141 @@ func tablesProducedBy(derivation string) []string {
 	return out
 }
 
+// defaultTickRate is the published default-rate key and the rate the
+// freshness predicates fall back to for a match with none recorded:
+// thresholds.UtilDefaultTickRate — the same number analytics.DefaultTickRate
+// and analytics.Config.tr() fall back to (the store cannot import analytics,
+// so the registry is the one shared spelling).
+const defaultTickRate = float64(thresholds.UtilDefaultTickRate)
+
+// defaultTickRateSQL is that value as SQL text. The stamp predicates are
+// built as string SQL embedded in queries that carry their own binds, so the
+// interpolated literal — never a placeholder — is their one spelling.
+var defaultTickRateSQL = strconv.FormatFloat(defaultTickRate, 'f', -1, 64)
+
+// matchTickRateSQL is the EFFECTIVE tick rate of the matches table under the
+// given alias: the recorded rate, or the default when it records none (NULL
+// or 0) — the SQL twin of analytics.Config.tr()'s fallback, and the
+// expression FingerprintTickRates enumerates and every freshness predicate
+// equates a published row's tick_rate to. Rates round-trip as IEEE754
+// doubles through SQLite REAL (the publish writes, and the predicate
+// compares, the same float64 the match row holds), so `=` is exact.
+func matchTickRateSQL(alias string) string {
+	return "COALESCE(NULLIF(" + alias + ".tick_rate, 0), " + defaultTickRateSQL + ")"
+}
+
+// FingerprintTickRates are the tick rates every fingerprint publish must
+// cover: every distinct EFFECTIVE rate present in the library (the
+// matchTickRateSQL expression over matches) plus the default itself, so a
+// library of only non-default-rate matches still carries the default row.
+// Sorted ascending.
+func (s *Store) FingerprintTickRates() ([]float64, error) {
+	rows, err := s.db.Query(`SELECT DISTINCT ` + matchTickRateSQL("m") + ` FROM matches AS m`)
+	if err != nil {
+		return nil, fmt.Errorf("couldn't read the library's tick rates: %w", err)
+	}
+	defer rows.Close()
+	seen := map[float64]bool{defaultTickRate: true}
+	for rows.Next() {
+		var rate float64
+		if err := rows.Scan(&rate); err != nil {
+			return nil, fmt.Errorf("couldn't read the library's tick rates: %w", err)
+		}
+		seen[rate] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("couldn't read the library's tick rates: %w", err)
+	}
+	out := make([]float64, 0, len(seen))
+	for rate := range seen {
+		out = append(out, rate)
+	}
+	slices.Sort(out)
+	return out, nil
+}
+
 // PublishFingerprints stores the live fingerprints (derivation → fingerprint)
-// and bumps the metrics a changed derivation reaches. Use it where no rule
-// row is written in the same transaction (a price write, startup).
+// under the DEFAULT tick rate and bumps the metrics a changed derivation
+// reaches. Use it where no rule row is written in the same transaction and
+// the library sits at the default rate (a fixture publish); the production
+// publishes are rate-aware and go through PublishFingerprintsByRate, which
+// routes a default-only map here.
 func (s *Store) PublishFingerprints(fps map[string]string) error {
+	return s.inTx("couldn't publish the analysis fingerprints", func(tx *sql.Tx) error {
+		return publishFingerprintsTx(tx, map[float64]map[string]string{defaultTickRate: fps})
+	})
+}
+
+// PublishFingerprintsByRate stores one fingerprint map per effective tick
+// rate — the rates FingerprintTickRates covers — and bumps the metrics each
+// changed derivation reaches (the union across rates: a table reached at any
+// rate bumps once).
+func (s *Store) PublishFingerprintsByRate(fps map[float64]map[string]string) error {
+	if len(fps) == 1 && fps[defaultTickRate] != nil {
+		// The common publish — one default-rate map, a library with no
+		// other rate — carries through the default-rate entry point.
+		return s.PublishFingerprints(fps[defaultTickRate])
+	}
 	return s.inTx("couldn't publish the analysis fingerprints", func(tx *sql.Tx) error {
 		return publishFingerprintsTx(tx, fps)
 	})
 }
 
-// publishFingerprintsTx is the one publisher, in the caller's transaction.
-// Derivations outside the stamp check are ignored (see stampExcludedDerivations).
-func publishFingerprintsTx(tx *sql.Tx, fps map[string]string) error {
-	names := make([]string, 0, len(fps))
-	for name := range fps {
-		if stampFreshnessDerivation(name) {
-			names = append(names, name)
-		}
-	}
-	slices.Sort(names)
-	old := map[string]string{}
-	rows, err := tx.Query(`SELECT derivation, fingerprint FROM analysis_fingerprints`)
+// publishFingerprintsTx is the one publisher, in the caller's transaction:
+// one row per (derivation, tick rate) of every rate's map. Derivations
+// outside the stamp check are ignored (see stampExcludedDerivations).
+func publishFingerprintsTx(tx *sql.Tx, byRate map[float64]map[string]string) error {
+	old := map[float64]map[string]string{}
+	rows, err := tx.Query(`SELECT derivation, tick_rate, fingerprint FROM analysis_fingerprints`)
 	if err != nil {
 		return fmt.Errorf("couldn't read the analysis fingerprints: %w", err)
 	}
 	for rows.Next() {
 		var name, fp string
-		if err := rows.Scan(&name, &fp); err != nil {
+		var rate float64
+		if err := rows.Scan(&name, &rate, &fp); err != nil {
 			_ = rows.Close()
 			return fmt.Errorf("couldn't read the analysis fingerprints: %w", err)
 		}
-		old[name] = fp
+		if old[rate] == nil {
+			old[rate] = map[string]string{}
+		}
+		old[rate][name] = fp
 	}
 	if err := rows.Err(); err != nil {
 		_ = rows.Close()
 		return fmt.Errorf("couldn't read the analysis fingerprints: %w", err)
 	}
 	_ = rows.Close()
+	rates := make([]float64, 0, len(byRate))
+	for rate := range byRate {
+		rates = append(rates, rate)
+	}
+	slices.Sort(rates)
+	type publishRate struct {
+		rate  float64
+		names []string // the stamp-checked derivations of this rate's map, sorted
+	}
+	publish := make([]publishRate, 0, len(rates))
+	for _, rate := range rates {
+		names := make([]string, 0, len(byRate[rate]))
+		for name := range byRate[rate] {
+			if stampFreshnessDerivation(name) {
+				names = append(names, name)
+			}
+		}
+		slices.Sort(names)
+		publish = append(publish, publishRate{rate: rate, names: names})
+	}
+	// A rate whose rows are new (the library's first publish, or its first
+	// non-default-rate match) counts every derivation as changed — the same
+	// behavior the table had on its first publish: the conservative bump.
 	var changedTables []string
-	for _, name := range names {
-		if prev, ok := old[name]; !ok || prev != fps[name] {
-			changedTables = append(changedTables, tablesProducedBy(name)...)
+	for _, p := range publish {
+		for _, name := range p.names {
+			if prev, ok := old[p.rate][name]; !ok || prev != byRate[p.rate][name] {
+				changedTables = append(changedTables, tablesProducedBy(name)...)
+			}
 		}
 	}
 	if len(changedTables) > 0 {
@@ -96,11 +197,13 @@ func publishFingerprintsTx(tx *sql.Tx, fps map[string]string) error {
 			return err
 		}
 	}
-	for _, name := range names {
-		if _, err := tx.Exec(`INSERT INTO analysis_fingerprints (derivation, fingerprint) VALUES (?, ?)
-			ON CONFLICT(derivation) DO UPDATE SET fingerprint = excluded.fingerprint`,
-			name, fps[name]); err != nil {
-			return fmt.Errorf("couldn't publish the analysis fingerprints: %w", err)
+	for _, p := range publish {
+		for _, name := range p.names {
+			if _, err := tx.Exec(`INSERT INTO analysis_fingerprints (derivation, tick_rate, fingerprint) VALUES (?, ?, ?)
+				ON CONFLICT(derivation, tick_rate) DO UPDATE SET fingerprint = excluded.fingerprint`,
+				name, p.rate, byRate[p.rate][name]); err != nil {
+				return fmt.Errorf("couldn't publish the analysis fingerprints: %w", err)
+			}
 		}
 	}
 	return nil
@@ -150,12 +253,19 @@ func derivationsTouching(touched string) []string {
 }
 
 // stampCurrentSQL is the SQL test "the match's stamp for derivation d equals
-// the live fingerprint": EXISTS over the (match_id, derivation) stamp joined to
-// the published fingerprint. A derivation with no published fingerprint, or no
-// stamp, fails closed. matchExpr is a SQL expression over the match id.
+// the live fingerprint published for the match's OWN tick rate": EXISTS over
+// the (match_id, derivation) stamp joined to the published fingerprint whose
+// tick_rate is the joined match's effective rate (matchTickRateSQL — the
+// rate analytics stamped the match at). A derivation with no published
+// fingerprint for that rate, or no stamp, fails closed. matchExpr is a SQL
+// expression over the match id; its alias must not be fpm (the inner matches
+// join), which is why every call site spells m/mt/v/rd/r.
 func stampCurrentSQL(matchExpr, d string) string {
 	return `EXISTS (SELECT 1 FROM match_derivation_stamps s
-		JOIN analysis_fingerprints f ON f.derivation = s.derivation AND f.fingerprint = s.input_hash
+		JOIN matches fpm ON fpm.id = s.match_id
+		JOIN analysis_fingerprints f ON f.derivation = s.derivation
+			AND f.tick_rate = ` + matchTickRateSQL("fpm") + `
+			AND f.fingerprint = s.input_hash
 		WHERE s.match_id = ` + matchExpr + ` AND s.derivation = '` + d + `')`
 }
 

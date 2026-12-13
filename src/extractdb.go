@@ -6,6 +6,7 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/analytics"
 	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/mappack"
+	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
@@ -23,8 +24,11 @@ type extractBatch struct {
 // only rule bump an extraction makes; see store.ApplyExtraction). An equipment price change
 // bumps rule_version there, the same bump-on-diff the prices always made, now applied with the
 // rest of the run; the frontend reads the flag to kick one background recompute for the matches
-// that now read behind. An empty batch is nothing to write. A non-empty batch with no store is
-// an error, never a silent drop.
+// that now read behind. The prospective fingerprints under the NEW price state are computed
+// BEFORE the write and handed to ApplyExtraction, so the price rows and the fingerprint publish
+// commit in ONE transaction (a separate publish after the commit left a crash window in which
+// results computed under the old prices read as current). An empty batch is nothing to write. A
+// non-empty batch with no store is an error, never a silent drop.
 func applyExtraction(st *store.Store, b *extractBatch) (rulesChanged bool, err error) {
 	if b == nil || (len(b.packs) == 0 && b.weapons == nil) {
 		return false, nil
@@ -41,14 +45,20 @@ func applyExtraction(st *store.Store, b *extractBatch) (rulesChanged bool, err e
 		w.Weapons = weaponFacts(b.weapons.Stats)
 		w.PricesSet = true
 		w.Prices = b.weapons.Prices
+		// The buy thresholds derive from the prices, so the fingerprints the
+		// publish must carry are the ones under the NEW price state: rebuild
+		// the analysis input's Buy from this run's prices (the config and
+		// loadouts are not touched by an extraction).
+		in, err := st.GetAnalysisInput()
+		if err != nil {
+			return false, err
+		}
+		in.Buy = models.DeriveBuyThresholds(in.Loadouts, b.weapons.Prices)
+		if w.Fingerprints, err = analytics.LiveFingerprintsByRate(st, in); err != nil {
+			return false, err
+		}
 	}
-	rulesChanged, err = st.ApplyExtraction(w)
-	if err != nil || !rulesChanged {
-		return rulesChanged, err
-	}
-	// A moved price set moves the buy thresholds, so the live fingerprints
-	// move with it (the classify derivation reads them).
-	return true, analytics.PublishLiveFingerprints(st)
+	return st.ApplyExtraction(w)
 }
 
 // weaponFacts converts the extracted weapon stats into the weapons table's rows.

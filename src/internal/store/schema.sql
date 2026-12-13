@@ -659,14 +659,28 @@ CREATE TABLE IF NOT EXISTS match_derivation_stamps (
 );
 CREATE INDEX IF NOT EXISTS idx_match_derivation_stamps ON match_derivation_stamps(derivation, input_hash, match_id);
 
--- The LIVE fingerprint per analysis derivation under the current rules
--- (analytics.Fingerprints, published by store.PublishFingerprints and by the
--- rule save in the same transaction). A match's stamp is current for a
--- derivation iff it equals this row. Provenance of the rules, not metric-
--- readable.
+-- The LIVE fingerprint per analysis derivation under the current rules,
+-- PER EFFECTIVE TICK RATE (analytics.Fingerprints, published by
+-- store.PublishFingerprintsByRate / the rule save / the extraction's price
+-- write, each in the same transaction as the write that moved the rules).
+-- tick_rate is the rate the fingerprints were computed at: the match's
+-- COALESCE(NULLIF(tick_rate, 0), default), the value analytics.Config.tr()
+-- falls back to when a match records none. The key is (derivation,
+-- tick_rate) because InTickRate is a declared input of several derivations:
+-- their fingerprint differs per rate, and a match's stamp is current iff it
+-- equals the row of the match's OWN rate (a demo at any other rate would
+-- otherwise read out-of-date forever). Rates round-trip as IEEE754 doubles
+-- through SQLite REAL, so the predicates compare them with = exactly.
+-- A SHAPE CHANGE from the former (derivation) key: the baseline only
+-- CREATEs, so an existing database keeps the old shape — pre-release policy
+-- (AGENTS "Version nothing until the first release"): wipe + re-import
+-- (make deep-clean CONFIRM=1), never an ALTER. Provenance of the rules, not
+-- metric-readable.
 CREATE TABLE IF NOT EXISTS analysis_fingerprints (
-	derivation TEXT PRIMARY KEY,
-	fingerprint TEXT NOT NULL
+	derivation TEXT NOT NULL,
+	tick_rate REAL NOT NULL,
+	fingerprint TEXT NOT NULL,
+	PRIMARY KEY (derivation, tick_rate)
 );
 
 -- Stored metric VALUES (owner rulings 2026-11-13): every saved metric is
