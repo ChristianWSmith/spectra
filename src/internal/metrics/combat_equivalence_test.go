@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ChristianWSmith/spectra/internal/analytics"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
@@ -216,6 +217,7 @@ func characterizationFixture(t *testing.T) (*store.Store, int64) {
 		{Round: 1, SteamID: "300", Side: "ct"},
 	}
 	id := saveCombatMatch(t, st, "combat-equiv-a", em)
+	seedCombatKillCredit(t, st, id, em)
 	// The fixture match stands in for a completed import (the analyze stage's
 	// stamp), so an analysis-dependent match metric reads fresh instead of
 	// behind.
@@ -326,7 +328,100 @@ func decisionFixture(t *testing.T) (*store.Store, int64) {
 			{Seq: 5, Tick: 400, Round: 1, Kind: models.EventDamage, Attacker: botSteamID, Victim: "100", Dmg: 10},
 		},
 	}
-	return st, saveCombatMatch(t, st, "combat-equiv-b", em)
+	id := saveCombatMatch(t, st, "combat-equiv-b", em)
+	seedCombatKillCredit(t, st, id, em)
+	return st, id
+}
+
+// seedCombatKillCredit writes the match's kill_credit rows the way ingest does
+// (analytics.KillCredit over the fixture's events and round sides). The seeds
+// read the credited kill, so a fixture that saves kill events must credit them.
+func seedCombatKillCredit(t *testing.T, st *store.Store, matchID int64, em *models.ExtractedMatch) {
+	t.Helper()
+	sides := map[int]map[string]string{}
+	for _, rs := range em.RoundSides {
+		if sides[rs.Round] == nil {
+			sides[rs.Round] = map[string]string{}
+		}
+		sides[rs.Round][rs.SteamID] = rs.Side
+	}
+	if err := st.ReplaceKillCredit(matchID, analytics.KillCredit(em.Events, sides)); err != nil {
+		t.Fatalf("ReplaceKillCredit: %v", err)
+	}
+}
+
+// uncreditedKillFixture: a same-side kill (team kill, zoe on carl, both ct)
+// lands on the damage tick, and dave (unknown side, no round side row)
+// shoots himself on a tick where his self-kill is not credited (attacker =
+// victim is no kill under the rule).
+//
+//   - zoe's damage on amy (40) converts (the credited kill on the same tick);
+//   - zoe's team-kill damage on carl (30) is same-side, so the side gate
+//     keeps it out of both halves: it is neither converted nor unconverted;
+//   - dave's 25 self-damage with the uncredited self-kill on the same tick
+//     must NOT convert: NoKill 25, conversion 0. Before the credit join the
+//     raw kill event counted, so dave read conversion 100.
+func uncreditedKillFixture(t *testing.T) (*store.Store, int64) {
+	t.Helper()
+	st := combatStore(t)
+	em := &models.ExtractedMatch{
+		Match: models.Match{Map: "de_dust2", TickRate: 64},
+		Players: []models.Player{
+			{SteamID: "100", Name: "zoe", Side: "ct"},
+			{SteamID: "200", Name: "amy", Side: "t"},
+			{SteamID: "300", Name: "carl", Side: "ct"},
+			{SteamID: "400", Name: "dave", Side: ""},
+		},
+		PlayerStats: []models.PlayerStats{
+			{SteamID: "100", Name: "zoe", Side: "ct"},
+			{SteamID: "200", Name: "amy", Side: "t"},
+			{SteamID: "300", Name: "carl", Side: "ct"},
+			{SteamID: "400", Name: "dave", Side: ""},
+		},
+		Events: []models.Event{
+			{Seq: 0, Tick: 300, Round: 1, Kind: models.EventDamage, Attacker: "100", Victim: "200", Dmg: 40},
+			{Seq: 1, Tick: 300, Round: 1, Kind: models.EventKill, Attacker: "100", Victim: "200"},
+			{Seq: 2, Tick: 500, Round: 1, Kind: models.EventDamage, Attacker: "100", Victim: "300", Dmg: 30},
+			{Seq: 3, Tick: 500, Round: 1, Kind: models.EventKill, Attacker: "100", Victim: "300"},
+			{Seq: 4, Tick: 600, Round: 1, Kind: models.EventDamage, Attacker: "400", Victim: "400", Dmg: 25},
+			{Seq: 5, Tick: 600, Round: 1, Kind: models.EventKill, Attacker: "400", Victim: "400", Weapon: "hegrenade"},
+		},
+		RoundSides: []models.RoundPlayerSide{
+			{Round: 1, SteamID: "100", Side: "ct"},
+			{Round: 1, SteamID: "200", Side: "t"},
+			{Round: 1, SteamID: "300", Side: "ct"},
+		},
+	}
+	id := saveCombatMatch(t, st, "combat-uncredited", em)
+	seedCombatKillCredit(t, st, id, em)
+	stampMatchAnalyzed(t, st, id)
+	return st, id
+}
+
+// TestCombatSeedsCountOnlyCreditedKills pins that the conversion seeds read
+// the kill rule (kill_credit.counts_as_kill), not a raw kill event: the
+// uncredited self-kill on dave's damage tick is not a conversion.
+func TestCombatSeedsCountOnlyCreditedKills(t *testing.T) {
+	st, id := uncreditedKillFixture(t)
+	noKill := combatPreview(t, st, seedDef(t, st, "match_dmg_no_kill"), "match:"+itoa(id))
+	conv := combatPreview(t, st, seedDef(t, st, "match_kill_conversion"), "match:"+itoa(id))
+
+	if v := noKill["400"].Value; v != 25 {
+		t.Errorf("dmg_no_kill(dave) = %v, want 25 (the uncredited self-kill must not convert his damage)", v)
+	}
+	// No damage converted, so the converted sum is NULL and the ratio is NULL
+	// (ruling 23: a dash, not 0) — the value a credited kill would have moved.
+	if v := conv["400"].Value; !math.IsNaN(v) {
+		t.Errorf("kill_conversion(dave) = %v, want NULL (no credited kill on his damage tick: nothing converts)", v)
+	}
+	if v := conv["100"].Value * 100; math.Abs(v-100) > 1e-9 {
+		t.Errorf("kill_conversion(zoe) × 100 = %v, want 100 (her amy damage converts; the same-side team-kill damage is gated out)", v)
+	}
+	// Her only damage that is not converted is the gated team-kill damage, so
+	// no row survives the gate: NULL (ruling 23), not 0.
+	if v := noKill["100"].Value; !math.IsNaN(v) {
+		t.Errorf("dmg_no_kill(zoe) = %v, want NULL (team-kill damage is same-side, gated out of both halves)", v)
+	}
 }
 
 // TestCombatSeedActorPairAndRosterEquivalence pins the retired SQL's
