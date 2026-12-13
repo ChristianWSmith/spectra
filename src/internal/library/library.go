@@ -40,6 +40,7 @@ import (
 	demoinfocs "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs"
 
 	"github.com/ChristianWSmith/spectra/internal/analytics"
+	"github.com/ChristianWSmith/spectra/internal/asidecar"
 	"github.com/ChristianWSmith/spectra/internal/budget"
 	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/encounter"
@@ -1044,6 +1045,13 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 	// success path Close below wins (a second Close is a harmless error).
 	defer func() { _, _, _ = vw.Close() }()
 
+	// Analysis sidecar (internal/asidecar): the full-precision capture the
+	// encounter build and the analysis readers consume. It lives in its own
+	// subdirectory of the match directory and shares the lifecycle above:
+	// cleanupPartial removes it on any failure, DeleteMatch removes it with
+	// the directory, and Reprocess re-imports it. Written atomically at Close.
+	aw := asidecar.NewWriter(sidecarPath)
+
 	// Chat decryption key: a <demo>.info companion next to the
 	// demo supplies the GC key for svc_EncryptedData. Discovery/extraction
 	// failures never fail the import — the demo simply imports without
@@ -1079,6 +1087,9 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 		// removes state.bin/idx with the rest on any failure below).
 		State: sw,
 		Voice: vw,
+		// The analysis capture (asidecar) rides the same gates, alongside
+		// the replay sinks; it never changes what they receive.
+		Analysis: aw,
 		// Per-tick grenade flight tracks ride the same Writer (tracks.go)
 		// — buffered during the parse, serialized to tracks.json at Close.
 		GrenadePaths: sw,
@@ -1148,6 +1159,12 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 	if cerr != nil {
 		cleanupPartial()
 		im.failJob(jobID, matchID, models.StageStore, cerr.Error(), false)
+		return
+	}
+	// The analysis file closes with the sidecar, before the match is saved.
+	if _, aerr := aw.Close(); aerr != nil {
+		cleanupPartial()
+		im.failJob(jobID, matchID, models.StageStore, aerr.Error(), false)
 		return
 	}
 	// Match facts the voice and replay readers take from the sidecar alone:

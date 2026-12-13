@@ -131,6 +131,31 @@ type RosterSink interface {
 	SetPlayerColors(colors map[uint64]int)
 }
 
+// TickSink receives, once per COUNTED frame (the frames of the counted
+// rounds, the same population the encounter windows read), the tick
+// samples the window builder reads: weapon, in-air, position and the
+// round/tick rate the speed rule needs. Implementations must not retain
+// samples (the slice is reused across frames). An error aborts the parse.
+type TickSink interface {
+	AddTicks(tick int32, round int, tickRate float64, samples []models.TickSample) error
+}
+
+// AnalysisSink is the analysis-owned capture (internal/asidecar): every
+// stream the encounter build and the analysis readers need, delivered on
+// the same gates as the replay streams but to a separate consumer. It is
+// fed alongside, never instead of, the replay sinks: a nil Analysis
+// changes nothing, and the replay sinks see identical calls either way.
+//   - AddFrame: the per-frame alive-player samples (PositionSink's stream).
+//   - AddTicks: the counted-frame tick samples (TickSink).
+//   - AddDoors: the door pose timeline, once at parse end (DoorSink).
+//   - AddSmokeVoxels: the smoke voxel journals, once at parse end (SmokeVoxSink).
+type AnalysisSink interface {
+	PositionSink
+	TickSink
+	DoorSink
+	SmokeVoxSink
+}
+
 // StateSink receives one call per parsed frame with every playing
 // participant's state sample (dead included — hp 0 is evidence). seed is
 // true on the first frame after each round-counter change: sinks emit a
@@ -189,6 +214,10 @@ type ParseOptions struct {
 	// (SmokeVoxSink — smokevox.go). Gated exactly like GrenadePaths.
 	// Nil means no journal capture.
 	SmokeVoxels SmokeVoxSink
+	// Analysis, if non-nil, receives the analysis-owned streams (see
+	// AnalysisSink). Gated exactly like the streams it mirrors; it never
+	// changes what the replay sinks receive.
+	Analysis AnalysisSink
 	// Doors, if non-nil, receives the parse's complete door pose
 	// timeline ONCE at parse end (DoorSink — doors.go): the same
 	// tracks the WindowOccluder call below serves, so the stored
@@ -416,7 +445,7 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 	// Journals are captured when EITHER consumer is wired: the sidecar
 	// sink stores them, and the window stamping reconstructs them (the
 	// marriage — one capture, both readers).
-	voxNeeds := opts.SmokeVoxels != nil || wc != nil
+	voxNeeds := opts.SmokeVoxels != nil || opts.Analysis != nil || wc != nil
 	if voxNeeds {
 		p.RegisterEventHandler(func(e events.SmokeStart) {
 			voxSampler.noteDet(e, p.GameState().IngameTick())
@@ -454,7 +483,7 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 		// whose stored number (build.renumber's dense 1..N) is len(a.rounds).
 		countedFrame := gateOpen && !a.discarding
 		// The encounter windows and the round money need both samples on every counted frame.
-		wantPos := gateOpen && (opts.Positions != nil || countedFrame || wc != nil)
+		wantPos := gateOpen && (opts.Positions != nil || opts.Analysis != nil || countedFrame || wc != nil)
 		wantState := gateOpen && (opts.State != nil || countedFrame || wc != nil)
 		// Per-tick grenade flight tracks (GrenadePathSink): gated exactly
 		// like the row store — a throw row exists only when the gate is
@@ -587,17 +616,25 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 			}
 			wc.add(ingame, frameBuf)
 		}
-		if sink := opts.Positions; gateOpen && sink != nil && sinkErr == nil {
-			// Runs first so the shared slot table locks on position
-			// samples before the state sink (and the tick sink) use it.
+		if gateOpen && (opts.Positions != nil || opts.Analysis != nil) && sinkErr == nil {
 			frameBuf = frameBuf[:0]
 			for i, row := range posBuf {
 				if posOKBuf[i] {
 					frameBuf = append(frameBuf, row)
 				}
 			}
+		}
+		// Runs first so the shared slot table locks on position
+		// samples before the state sink (and the tick sink) use it.
+		if sink := opts.Positions; gateOpen && sink != nil && sinkErr == nil {
 			if err := sink.AddFrame(ingame, frameBuf); err != nil {
 				sinkErr = fmt.Errorf("extract: position sink: %w", err)
+				cancel()
+			}
+		}
+		if sink := opts.Analysis; gateOpen && sink != nil && sinkErr == nil {
+			if err := sink.AddFrame(ingame, frameBuf); err != nil {
+				sinkErr = fmt.Errorf("extract: analysis frame sink: %w", err)
 				cancel()
 			}
 		}
@@ -624,6 +661,12 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 			}
 			if wc != nil {
 				wc.addTicks(ingame, len(a.rounds), p.TickRate(), tickBuf)
+			}
+			if opts.Analysis != nil && sinkErr == nil {
+				if err := opts.Analysis.AddTicks(ingame, len(a.rounds), p.TickRate(), tickBuf); err != nil {
+					sinkErr = fmt.Errorf("extract: analysis tick sink: %w", err)
+					cancel()
+				}
 			}
 			a.noteTickMoney(ingame, len(a.rounds), tickBuf)
 			if opts.countedSamples != nil {
@@ -682,7 +725,7 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 	// marriage ruling, 2026-12-06). Windows are on ⇒ journals are
 	// captured even when no sidecar sink is wired (visibility needs them).
 	var voxRecs []SmokeVoxRecord
-	if opts.SmokeVoxels != nil || wc != nil {
+	if opts.SmokeVoxels != nil || opts.Analysis != nil || wc != nil {
 		voxRecs = voxSampler.finish()
 	}
 
@@ -770,6 +813,11 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 				return nil, fmt.Errorf("extract: smoke voxel sink: %w", err)
 			}
 		}
+		if opts.Analysis != nil {
+			if err := opts.Analysis.AddSmokeVoxels(voxRecs); err != nil {
+				return nil, fmt.Errorf("extract: analysis smoke sink: %w", err)
+			}
+		}
 	}
 	if wc != nil {
 		wc.voxels = voxTLs
@@ -781,6 +829,11 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 		if opts.Doors != nil && len(doorTracks) > 0 {
 			if err := opts.Doors.AddDoors(doorTracks); err != nil {
 				return nil, fmt.Errorf("extract: door sink: %w", err)
+			}
+		}
+		if opts.Analysis != nil && len(doorTracks) > 0 {
+			if err := opts.Analysis.AddDoors(doorTracks); err != nil {
+				return nil, fmt.Errorf("extract: analysis door sink: %w", err)
 			}
 		}
 		if len(wc.frames) > 0 {
