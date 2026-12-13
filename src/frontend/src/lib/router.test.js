@@ -1,6 +1,6 @@
 // Tests for the hash router (parseHash + buildHash): the base route
 // table, every match tab deep-linkable, optional
-// #/explorer/:id + #/reports/:id context ids, query-carrying routes,
+// #/explorer/:id context ids, query-carrying routes,
 // and the legacy raw-event routes resolving to Replay's landmark feed.
 // Run: node --test src/lib/router.test.js   (from frontend/)
 import test from 'node:test';
@@ -120,10 +120,11 @@ test('#/match/:id/round/:n — a round opens on the Rounds tab, expanded (negati
 });
 
 
-test('#/reports/:id carries an optional match context id', () => {
-  assert.deepEqual(parseHash('#/reports/7'), { name: 'reports', id: 7 });
-  assert.deepEqual(parseHash('#/reports'), { name: 'reports' });
-  assert.equal('id' in parseHash('#/reports'), false);
+// The standalone Reports page is gone (owner, 2026-12-13): its hash is an
+// unknown route and falls through to the library default, like any stale hash.
+test('#/reports and #/reports/:id are unknown routes (library default)', () => {
+  assert.deepEqual(parseHash('#/reports'), { name: 'library' });
+  assert.deepEqual(parseHash('#/reports/7'), { name: 'library' });
 });
 
 // The Reports builder is a SIBLING top-level view, never a /reports
@@ -140,8 +141,6 @@ test('#/reportbuilder is its own prefix route (never swallowed by /reports)', ()
     name: 'reportbuilder',
     query: { title: 'abc' },
   });
-  // …and the Reports view keeps its own route untouched.
-  assert.deepEqual(parseHash('#/reports'), { name: 'reports' });
 });
 
 test('#/profiles is a prefix route (the player directory)', () => {
@@ -183,7 +182,6 @@ test('#/timeline/:id (removed deep-link shape) falls through to the library', ()
     '#/player/76561198012345678',
     '#/timeline/42',
     '#/replay/42',
-    '#/reports/42',
     '#/settings',
     '#/builder',
     '#/sql',
@@ -234,7 +232,6 @@ test('prefix routes match with startsWith (extra path stays on the route)', () =
   assert.deepEqual(parseHash('#/settings/foo'), { name: 'settings' });
   assert.deepEqual(parseHash('#/builder'), { name: 'builder' });
   assert.deepEqual(parseHash('#/builder/x/y'), { name: 'builder' });
-  assert.deepEqual(parseHash('#/reports'), { name: 'reports' });
   assert.deepEqual(parseHash('#/profiles'), { name: 'profiles' });
   assert.deepEqual(parseHash('#/sql'), { name: 'sql' });
 });

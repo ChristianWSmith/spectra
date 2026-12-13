@@ -5,7 +5,7 @@ import './compile-worker-node.mjs';
 // round: null }) and the real read services over the scripted Wails stub.
 //
 //   A. Reports: the template grid, the active template, and no match picker
-//      in the embedded tab (the Match view's context is the match);
+//      on the Match tab (the Match view's context is the match);
 //   B. Reports has no stats appendix: a remembered stat pick draws no readout
 //      and the template panel carries no appendix heading (the owner ruling
 //      that retired the appendix);
@@ -86,22 +86,22 @@ function pickKills() {
   viewstate.remember('reports', { tplId: 'match-summary', stats: [1], rawStats: [] });
 }
 
-console.log('A. Reports: the template grid and the embedded tab');
+console.log('A. Reports: the template grid on the Match tab');
 {
   viewstate.resetViewState();
-  const m = await mountComponent(panels['match-reports'], ctx(MATCH), { embedded: true });
+  const m = await mountComponent(panels['match-reports'], ctx(MATCH), { surface: 'match' });
   await sleep(100);
   const tiles = [...m.target.querySelectorAll('.rep-tpl')];
   check('the match template is the one the Match tab offers (the career one is left out)', tiles.length === 1, tiles.map(text).join(' | '));
   check('the first template is the selected one by default', tiles[0] && tiles[0].getAttribute('aria-pressed') === 'true');
-  check('the embedded tab has no match picker (the context is the match)', !m.target.querySelector('#rep-match'));
+  check('the Match tab has no match picker (the context is the match)', !m.target.querySelector('#rep-match'));
   m.cleanup();
 }
 
 console.log('B. Reports has no stats appendix: a remembered stat pick draws no readout');
 {
   pickKills();
-  const m = await mountComponent(panels['match-reports'], ctx(MATCH), { embedded: true });
+  const m = await mountComponent(panels['match-reports'], ctx(MATCH), { surface: 'match' });
   await sleep(150);
   check('no readout for the remembered stat pick', m.target.querySelectorAll('.rep-metric').length === 0);
   check('no stats appendix heading', !text(m.target).includes('Stats appendix'));
@@ -116,19 +116,16 @@ console.log('K. Reports in a Match: the match template is listed (the career tem
     Promise.resolve([
       { id: 'k-match', title: 'K match', scope: 'match', origin: 'builtin' },
       { id: 'k-career', title: 'K career', scope: 'profile', origin: 'builtin' },
+      { id: 'k-round', title: 'K round', scope: 'round', origin: 'plugin' },
     ]);
   const titles = (m) => [...m.target.querySelectorAll('.rep-tpl-title')].map((e) => text(e));
   viewstate.resetViewState();
-  const inMatch = await mountComponent(panels['match-reports'], ctx(MATCH), { embedded: true });
+  const inMatch = await mountComponent(panels['match-reports'], ctx(MATCH), { surface: 'match' });
   await sleep(100);
-  check('in a Match: the match template is listed, the career one is not',
+  check('in a Match: the match template is listed, the career and unknown-scope ones are not',
     JSON.stringify(titles(inMatch)) === JSON.stringify(['K match']), JSON.stringify(titles(inMatch)));
   inMatch.cleanup();
-  const standalone = await mountComponent(panels['match-reports'], ctx(MATCH), { embedded: false });
-  await sleep(100);
-  check('standalone: every template is listed, the career one included',
-    JSON.stringify(titles(standalone)) === JSON.stringify(['K match', 'K career']), JSON.stringify(titles(standalone)));
-  standalone.cleanup();
+  // an unknown-scope template (the plugin round one) never shows on the Match tab either
   bindings.PlatformService.ListReportTemplates = saved;
 }
 

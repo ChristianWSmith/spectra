@@ -31,7 +31,6 @@ export const WARM_VIEWS = [
   'reportbuilder',
   'componentbuilder',
   'zones',
-  'reports',
 ];
 
 // Placement listeners: App subscribes, the builder notifies after a change.

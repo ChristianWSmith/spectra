@@ -463,10 +463,10 @@ If a match has no replay data, the stage says so and offers **Go to Library**. R
     id: 'reports',
     title: 'Reports',
     blocks: `**Reports** turns a match, a map or a player's career into a document. It is a tab on every match, a tab on a
-map's page, and a page of its own with a match picker.
+map's page, and a tab on every player's profile.
 
-- **Report template**: pick **Match report**, **Map report** or **Career report**, plus any template a plugin adds. A match's Reports tab offers only match templates, a map page's Reports tab only map templates, and the Reports page match and career templates.
-- **Subject**: a match report covers one match, a map report covers one map, and a career report covers one player. A match's Reports tab covers that match, a map page's Reports tab that map, and a player's profile covers that player; on the Reports page, pick the player beside the template.
+- **Report template**: each tab offers the templates for what it shows. A match's Reports tab offers only match templates, a map page's Reports tab only map templates, and a player's profile only career templates. A plugin's template shows on the tab of its scope.
+- **Subject**: a match report covers that match, a map report covers that map, and a career report covers that player.
 - **Save report** asks where to save the document. It writes Markdown, with a suggested file name that ends in \`.md\`. The button stays off until there is a match, a map or a player to cover, and it reads *Generating…* while the report is made.
 - **Out of date**: while the analysis behind the match, map or player is still catching up, the report — and the Reports builder's preview of it — refuses to render and says its data is out of date. Try again once it is ready.
 

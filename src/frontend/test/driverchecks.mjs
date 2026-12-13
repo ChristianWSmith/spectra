@@ -1088,11 +1088,14 @@ export const EXPECTED = {
   // entry's old 13, so the floor now carries the true count).
   'reports-map.dom.mjs': 28,
   // reports-subtabs (2026-12-13, the Reports subtabs): NEW at 20 — a NEW driver for the
-  // Reports builtin on the Match, Profile, Map and standalone surfaces: each lists exactly
-  // the compatible registry types (a user template added later appears, a plugin round
-  // template never does), no panel header draws, the save sits in the floating cluster,
-  // and the Map tab drops the covers-this-map note. Measured 20 by a plain run.
-  'reports-subtabs.dom.mjs': 20,
+  // Reports builtin on the Match, Profile and Map surfaces: each lists exactly the
+  // compatible registry types (a user template added later appears), no panel header draws,
+  // the save sits in the floating cluster. The standalone route is gone (owner, 2026-12-13):
+  // the surface is a required prop, and an unknown-scope plugin template never shows.
+  // 20 → 25 (2026-12-13): the standalone surface's checks dropped; the unknown-scope checks
+  // per surface, the unknown-surface section, and the origin / selection / save / heal
+  // section were added. Measured 25 by a plain run.
+  'reports-subtabs.dom.mjs': 25,
   // reports-builder (2026-11-16, w21): NEW at 51 — a NEW driver for the
   // template-authoring view (views/ReportsBuilder.svelte): A the mount
   // shape + the header `?` opening the guide at reports-builder; B the
@@ -1146,7 +1149,9 @@ export const EXPECTED = {
   // reports 17 → 19 (2026-12-13, the report refusal): +2 section K (a render
   // the funnel refuses puts the out-of-date copy verbatim in the error banner,
   // and a refused render saves nothing).
-  'reports.dom.mjs': 19,
+  // reports 19 → 17 (2026-12-13, the standalone page is gone): section I (the standalone
+  // header's `?`) is dropped, the file now mounts ReportsView on the Match surface.
+  'reports.dom.mjs': 17,
   // round-detail 64 → 76 (2026-11-15, round-view C5): header = title only
   // (meta line + buy-class chip moved out — +2 the Round info card pins:
   // renamed card, meta line landed, First kill absence), +2 ribbon pins
@@ -1514,7 +1519,8 @@ export const EXPECTED = {
   // reports-explorer-panels 10 → 8 (2026-12-11, floor re-pin): the floor had
   // drifted above the driver — measured at 8 by a plain run and re-checked at
   // 8 under `node --test` (the liveness probe's mode); both modes agree.
-  'reports-explorer-panels.dom.mjs': 8,
+  // 8 → 7 (2026-12-13): the standalone-route check is dropped with the standalone page.
+  'reports-explorer-panels.dom.mjs': 7,
   // zone-sets: the Zone sets editor — 92 checks at its 2026-12-10 opt-in (the driver had no
   // EXPECTED entry; the count is the executed ok/FAIL lines of a plain run).
   // 92 → 101 (2026-12-10, the open-set re-open ruling — "Re-open when there are no unsaved

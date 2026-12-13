@@ -112,7 +112,6 @@ const VIEW_SECTIONS = {
   'MapView.svelte': 'maps',
   'Profiles.svelte': 'profiles',
   'Replay.svelte': 'replay',
-  'Reports.svelte': 'reports',
   'ReportsBuilder.svelte': 'reports-builder',
   'ComponentBuilder.svelte': 'component-builder',
   'Settings.svelte': 'settings',

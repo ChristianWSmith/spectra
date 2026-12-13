@@ -632,20 +632,6 @@ label.filt-lab {
   padding-bottom: 56px;
 }
 
-.rep-targets {
-  display: flex;
-  gap: 14px;
-  flex-wrap: wrap;
-  align-items: flex-end;
-}
-
-.rep-field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 220px;
-}
-
 .rep-metric {
   flex-wrap: wrap;
 }

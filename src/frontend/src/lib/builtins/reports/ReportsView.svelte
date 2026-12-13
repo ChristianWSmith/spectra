@@ -1,48 +1,49 @@
 <script>
-  import { settledValue } from 'spectra/helpers';
-  import { errText, listedPlayers, seed, remember, S } from 'spectra/helpers';
+  import { errText, seed, remember, S } from 'spectra/helpers';
   import { EmptyNote } from 'spectra/helpers';
   import { ErrorBanner } from 'spectra/helpers';
-  import { PlayerPicker } from 'spectra/helpers';
   import { findTemplate, profileReportTemplates, mapReportTemplates, scopeReportTemplates, reportFilename, targetReady } from 'spectra/helpers';
 
   // The Reports builtin: the template grid and the Save button. It owns the
-  // report's loads and selection. The match is the context's (read-only,
-  // ruling 34); the Match view mounts it with its own id, and the standalone
-  // Reports route mounts it with the picked match. The Reports Builder is a
-  // separate builder and does not use this.
+  // report's loads and selection. The reports live on three surfaces only
+  // (owner ruling, 2026-12-13): the Match view's Reports tab, the Player
+  // Profile's Reports tab and the Map page's Reports tab. Each surface mounts
+  // this component with its own `surface` and offers only its scope:
+  //   match   — a match template, reads the context's match;
+  //   profile — a career template, reads the Profile's player (context.steamId);
+  //   map     — a map template, reads the map page's map (context.mapName).
+  // The Reports Builder is a separate builder and does not use this.
   //
-  // Three scopes (owner ruling, 2026-12-03, extended to maps): a match
-  // template reads the context's match; a profile template reads one
-  // player's career and takes the Profile's player (context.steamId), or a
-  // player picked on the standalone route; a map template reads the map
-  // page's map (context.mapName). Every saved report is Markdown.
-  //
-  // The selection (template, player) restores through the view-state registry
-  // (viewstate.svelte.js): the Match and standalone surfaces share the key
-  // 'reports', the Map tab its own 'reports:map' — a surface's pick is that
-  // surface's working state and never clobbers another's. The busy and error
-  // state stay transient and never restore.
+  // The selection (template) restores through the view-state registry
+  // (viewstate.svelte.js): the Match surface keeps the key 'reports', the Map
+  // tab its own 'reports:map'. The Profile keeps no saved pick. The busy and
+  // error state stay transient and never restore.
 
-  // profile: the Player Profile's Reports tab. The report covers the Profile's player
-  // (context.steamId) and the templates are the career scope only.
-  // map: the Map view's Reports tab. The target is the page's map
-  // (context.mapName) and the templates are the map scope only.
-  let { spectra, context, embedded = false, profile = false, map = false } = $props();
-
+  // SURFACE_TEMPLATES — the one place a surface names its scope. A template of
+  // any other scope (including an unknown one a plugin declares) never shows.
+  const SURFACE_TEMPLATES = {
+    match: (all) => scopeReportTemplates(all, 'match'),
+    profile: profileReportTemplates,
+    map: mapReportTemplates,
+  };
+  // The mount's surface is required and fixed for the component's life. An
+  // unrecognized surface draws nothing rather than guessing a scope.
+  let { spectra, context, surface } = $props();
+  const known = Object.hasOwn(SURFACE_TEMPLATES, surface);
+  if (!known) {
+    console.warn(S.fill(S.reports.unknownSurfaceWarning, { surface: String(surface) }));
+  }
 
   // svelte-ignore state_referenced_locally (intentional seed — the surface is
   // fixed at mount: the Map tab's pick restores under its own key and is
   // written back by the effect below, never re-keyed while mounted)
-  const repSeed = seed(map ? 'reports:map' : 'reports', { tplId: '', steamId: '' });
+  const repSeed = seed(surface === 'map' ? 'reports:map' : 'reports', { tplId: '' });
 
   // The shared model the panels read and write.
   const m = $state({
     templates: [],
     tplId: repSeed.tplId,
     tplError: '',
-    players: [],
-    steamId: repSeed.steamId,
     docError: '',
     rendering: false,
   });
@@ -50,32 +51,16 @@
   // The match is the context's: the view follows it.
   const matchId = $derived(context.matchId || 0);
 
-  // The Profile's and the Map tab keep their own player and template: neither
-  // writes the match Reports' saved selection.
+  // The Match and the Map tab each keep their own saved template. The Profile
+  // keeps none.
   $effect(() => {
-    if (profile || map) return;
-    remember('reports', { tplId: m.tplId, steamId: m.steamId });
-  });
-  $effect(() => {
-    if (!map) return;
-    remember('reports:map', { tplId: m.tplId, steamId: m.steamId });
+    if (surface === 'match') remember('reports', { tplId: m.tplId });
+    else if (surface === 'map') remember('reports:map', { tplId: m.tplId });
   });
 
-  // forThisView — THE scope filter: each surface offers the scope it
-  // renders, so a match template never reaches the Map tab nor a map
-  // template the Match tab. The standalone route offers every scope it has
-  // a subject for (a match and a player).
-  const forThisView = (all) => {
-    if (profile) return profileReportTemplates(all);
-    if (map) return mapReportTemplates(all);
-    if (embedded) return scopeReportTemplates(all, 'match');
-    return (all || []).filter((t) => t.scope !== 'map');
-  };
+  // forThisView — THE scope filter: this surface's templates only.
+  const forThisView = (all) => (known ? SURFACE_TEMPLATES[surface](all || []) : []);
   const offered = $derived(forThisView(m.templates));
-  // On the Profile, the report covers the Profile's player; on the Map tab, the page's map.
-  $effect(() => {
-    if (profile) m.steamId = context.steamId || '';
-  });
   // tplsReady: the template read has settled. Until then the grid draws skeleton tiles, and the empty claim waits.
   let tplsReady = $state(false);
   async function loadTemplates() {
@@ -96,27 +81,13 @@
 
   $effect(() => {
     loadTemplates();
-    if (profile || map) return;
-    // The player picker feeds the profile-scope template on the standalone route.
-    settledValue(spectra.stateful.listPlayers(''))
-      .then((rows) => {
-        m.players = listedPlayers(rows) || [];
-        if (m.players.length && !m.players.some((p) => p.steamId === m.steamId)) {
-          m.steamId = m.players[0].steamId;
-        }
-      })
-      .catch((e) => {
-        // The picker stays hidden until the list loads; the failure is the frame's to show.
-        spectra.report(e);
-      });
   });
 
   // --- the template and subject block ---
   const tpl = $derived(findTemplate(offered, m.tplId));
-  const steamId = $derived(profile ? context.steamId || '' : m.steamId);
-  // The Map tab's target: the page's map (context.mapName), the same
-  // context the map panels read.
-  const mapName = $derived(map ? context.mapName || '' : '');
+  // On the Profile, the report covers the Profile's player; on the Map tab, the page's map.
+  const steamId = $derived(surface === 'profile' ? context.steamId || '' : '');
+  const mapName = $derived(surface === 'map' ? context.mapName || '' : '');
 
   // Save: render the Go template and land the Markdown document through the
   // native save dialog.
@@ -143,6 +114,7 @@
 
 <!-- One subtab is one view: no panel header (owner, 2026-12-13). The save cluster floats bottom-right, the
      heatmap card's own arrangement (style-m3a.css .heat-foot / .heat-float). -->
+{#if known}
 <div class="rep-view">
   {#if m.docError}
     <!-- The one error slot for render + save (cancel stays silent). -->
@@ -180,22 +152,6 @@
       {/if}
     {/each}
   </div>
-  {#if tpl && !profile && !map}
-    <div class="rep-targets">
-      {#if tpl.scope === 'profile'}
-        <div class="rep-field">
-          <label class="field-label" for="rep-player">{S.reports.playerLabel}</label>
-          <PlayerPicker
-            players={m.players}
-            value={m.steamId}
-            id="rep-player"
-            onerror={(e) => spectra.report(e)}
-            onselect={(sid) => (m.steamId = sid)}
-          />
-        </div>
-      {/if}
-    </div>
-  {/if}
   {#if tpl}
     <div class="heat-foot">
       <div class="heat-float">
@@ -204,6 +160,8 @@
     </div>
   {/if}
 </div>
+
+{/if}
 
 {#snippet generate()}
   <button class="btn primary" disabled={m.rendering || !canSave} onclick={render}>

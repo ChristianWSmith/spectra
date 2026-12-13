@@ -95,7 +95,6 @@ function sourcesIn(dir) {
 test('no Reports panel reads a retired preference', () => {
   const files = [
     ...sourcesIn(join(here, 'builtins', 'reports')),
-    [join(here, 'views', 'Reports.svelte'), readFileSync(join(here, 'views', 'Reports.svelte'), 'utf8')],
   ];
   const hits = [];
   for (const [file, src] of files) {

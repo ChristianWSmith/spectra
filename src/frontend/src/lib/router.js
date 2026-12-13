@@ -49,8 +49,7 @@
 //                            (bounds, then arm), re-armed only for a
 //                            distinct range, and dropped from the URL
 //                            when the user edits a bound.
-//   #/reports/:id            optional context id: Reports' match preselect
-//   #/builder | #/sql | #/profiles | #/reports | #/reportbuilder | #/componentbuilder | #/zones[?map&set] | #/settings
+//   #/builder | #/sql | #/profiles | #/reportbuilder | #/componentbuilder | #/zones[?map&set] | #/settings
 //
 // Legacy raw-event routes resolve to the canonical Replay landmark feed
 // with the equivalent scope (the Timeline tab, the Match Chat tab and the
@@ -62,7 +61,7 @@
 //   #/match/:id/context            → #/replay/:id?cat=connects (the only
 //                                     survivor of chat,connects,team_changes)
 //
-// Prefix routes (builder/reportbuilder/componentbuilder/zones/sql/profiles/explorer/reports/
+// Prefix routes (builder/reportbuilder/componentbuilder/zones/sql/profiles/explorer/
 // settings) match with startsWith, so "#/settings/foo" is still Settings;
 // every other shape falls through to the library default.
 
@@ -266,12 +265,6 @@ export function parseHash(hash) {
   // The player directory (the sidebar's Profiles entry) — prefix route,
   // no params; a row click drills into /player/:steamid instead.
   if (path.startsWith('/profiles')) return withQuery({ name: 'profiles' });
-  // Context ids are optional: absent → no id key (the view keeps its own
-  // default), present → {id}. Prefix semantics stay startsWith.
-  if (path.startsWith('/reports')) {
-    const rp = path.match(/^\/reports\/(\d+)/);
-    return withQuery(rp ? { name: 'reports', id: Number(rp[1]) } : { name: 'reports' });
-  }
   if (path.startsWith('/settings')) return withQuery({ name: 'settings' });
   return withQuery({ name: 'library' });
 }
