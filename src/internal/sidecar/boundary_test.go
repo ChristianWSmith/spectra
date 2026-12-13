@@ -1,6 +1,7 @@
 package sidecar_test
 
 import (
+	"go/ast"
 	"go/parser"
 	"go/token"
 	"io/fs"
@@ -96,5 +97,125 @@ func TestReplaySidecarImportersAreReplayOnly(t *testing.T) {
 		if !importers[file] {
 			t.Errorf("replayBoundary lists %s, which no longer imports the replay sidecar; remove the entry", file)
 		}
+	}
+}
+
+// storePath is the import path of the SQLite store.
+const storePath = "github.com/ChristianWSmith/spectra/internal/store"
+
+// replayServingFiles are the Replay-serving Go files, relative to the module
+// root (src/), that must not read the store: Replay reads nothing but the
+// replay sidecar (SIDECAR.md).
+var replayServingFiles = []string{"replayservice.go", "voiceservice.go"}
+
+// replayStoreRatchet names the Replay-serving files that still import the
+// store, with the wave that removes the import. An entry the file no longer
+// needs is stale and fails.
+var replayStoreRatchet = map[string]string{
+	"replayservice.go": "S5: EnemyVisibility reads encounter windows from SQLite; S5 moves them to a replay-owned analysis stream",
+}
+
+// sidecarRouteFunc is the Replay sidecar HTTP route in main.go. Its closure
+// within main.go must not reference the store package.
+const sidecarRouteFunc = "handleSidecar"
+
+// importsPackage reports whether the Go file at path imports importPath.
+func importsPackage(t *testing.T, path, importPath string) bool {
+	t.Helper()
+	f, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.ImportsOnly)
+	if err != nil {
+		t.Fatalf("parse %s: %v", path, err)
+	}
+	for _, imp := range f.Imports {
+		if p, err := strconv.Unquote(imp.Path.Value); err == nil && p == importPath {
+			return true
+		}
+	}
+	return false
+}
+
+// TestReplayServingFilesDoNotImportStore fails when a Replay-serving file
+// imports the store and is not in replayStoreRatchet, and when a ratchet entry
+// names a file that no longer imports it (or is not Replay-serving at all).
+func TestReplayServingFilesDoNotImportStore(t *testing.T) {
+	root := filepath.Join("..", "..")
+	serving := map[string]bool{}
+	for _, f := range replayServingFiles {
+		serving[f] = true
+		imp := importsPackage(t, filepath.Join(root, f), storePath)
+		_, ratcheted := replayStoreRatchet[f]
+		switch {
+		case imp && !ratcheted:
+			t.Errorf("%s imports the store; Replay-serving code reads only the replay sidecar", f)
+		case !imp && ratcheted:
+			t.Errorf("replayStoreRatchet lists %s, which no longer imports the store; remove the entry", f)
+		}
+	}
+	for f := range replayStoreRatchet {
+		if !serving[f] {
+			t.Errorf("replayStoreRatchet lists %s, which is not a Replay-serving file", f)
+		}
+	}
+}
+
+// TestSidecarRouteDoesNotReferenceStore walks main.go's AST from handleSidecar
+// through the package-level functions it calls, and fails on any reference to
+// the store package (a selector on the store import name, in a signature or a
+// body). The walk must reach handleVoice, the voice route it dispatches to, so
+// a broken walk cannot pass by reaching nothing.
+func TestSidecarRouteDoesNotReferenceStore(t *testing.T) {
+	path := filepath.Join("..", "..", "main.go")
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, path, nil, parser.SkipObjectResolution)
+	if err != nil {
+		t.Fatalf("parse main.go: %v", err)
+	}
+	storeName := ""
+	for _, imp := range f.Imports {
+		if p, err := strconv.Unquote(imp.Path.Value); err == nil && p == storePath {
+			storeName = "store"
+			if imp.Name != nil {
+				storeName = imp.Name.Name
+			}
+		}
+	}
+	if storeName == "" {
+		t.Fatal("main.go does not import the store: the check is stale; rewrite it")
+	}
+	decls := map[string]*ast.FuncDecl{}
+	for _, d := range f.Decls {
+		if fd, ok := d.(*ast.FuncDecl); ok && fd.Recv == nil {
+			decls[fd.Name.Name] = fd
+		}
+	}
+	root, ok := decls[sidecarRouteFunc]
+	if !ok {
+		t.Fatalf("main.go has no %s", sidecarRouteFunc)
+	}
+	reached := map[string]bool{sidecarRouteFunc: true}
+	queue := []*ast.FuncDecl{root}
+	for len(queue) > 0 {
+		fd := queue[0]
+		queue = queue[1:]
+		ast.Inspect(fd, func(n ast.Node) bool {
+			switch x := n.(type) {
+			case *ast.SelectorExpr:
+				if id, ok := x.X.(*ast.Ident); ok && id.Name == storeName {
+					t.Errorf("%s: %s references %s.%s; the sidecar route must not read the store",
+						fset.Position(x.Pos()), fd.Name.Name, storeName, x.Sel.Name)
+				}
+			case *ast.CallExpr:
+				if id, ok := x.Fun.(*ast.Ident); ok && !reached[id.Name] {
+					if callee, ok := decls[id.Name]; ok {
+						reached[id.Name] = true
+						queue = append(queue, callee)
+					}
+				}
+			}
+			return true
+		})
+	}
+	if !reached["handleVoice"] {
+		t.Fatalf("the walk from %s did not reach handleVoice: the check reached too little", sidecarRouteFunc)
 	}
 }

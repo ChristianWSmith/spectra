@@ -350,7 +350,7 @@ func main() {
 	app.RegisterService(application.NewService(&ProfileService{st: st, app: app}))
 	app.RegisterService(application.NewService(&MapService{st: st, app: app}))
 	app.RegisterService(application.NewService(&ZoneService{st: st, emit: appEmit(app)}))
-	app.RegisterService(application.NewService(&VoiceService{st: st, app: app}))
+	app.RegisterService(application.NewService(&VoiceService{app: app}))
 	app.RegisterService(application.NewService(metricsSvc))
 	app.RegisterService(application.NewService(&QueryService{st: st, app: app}))
 	app.RegisterService(application.NewService(&ComponentService{st: st}))

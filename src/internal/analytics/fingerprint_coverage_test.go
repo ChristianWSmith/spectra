@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
 // coveragePrices prices every item the default loadouts list, so a loadout
@@ -49,7 +50,7 @@ func TestEveryRuleValueChangeMovesAFingerprint(t *testing.T) {
 		return out
 	}
 
-	baseC := models.AnalysisConfig{TradeWindowS: 5, TradeOppDistance: 1000}
+	baseC := store.DefaultConfig // the real seeded defaults, never a bare literal (a zero vis grid is not a rule)
 	baseL := models.DefaultBuyLoadouts()
 	base := fp(baseC, baseL)
 
