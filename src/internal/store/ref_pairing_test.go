@@ -54,10 +54,10 @@ func pairingDownScopes() []struct {
 		binds map[string]sqlVal
 	}{
 		{"library", map[string]sqlVal{}},
-		{"match", map[string]sqlVal{"match_id": literalVal("7701")}},
-		{"round", map[string]sqlVal{"match_id": literalVal("7701"), "round": literalVal("3")}},
-		{"map", map[string]sqlVal{"map_name": literalVal("'de_pair'")}},
-		{"steam", map[string]sqlVal{"steam_id": literalVal("'u_steam'")}},
+		{"match", map[string]sqlVal{"match_id": {expr: "7701"}}},
+		{"round", map[string]sqlVal{"match_id": {expr: "7701"}, "round": {expr: "3"}}},
+		{"map", map[string]sqlVal{"map_name": {expr: "'de_pair'"}}},
+		{"steam", map[string]sqlVal{"steam_id": {expr: "'u_steam'"}}},
 	}
 }
 

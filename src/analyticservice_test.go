@@ -922,6 +922,31 @@ func waitUntil(t *testing.T, what string, cond func() bool) {
 	}
 }
 
+// matchCurrent is the recompute-completion signal: the behind facet's answer
+// for ONE match — ready AND carrying no stamp that is stale against the
+// published analysis fingerprints (store.MatchListFilter.Behind, the same
+// predicate the library list counts with). A match nothing has analyzed yet
+// reads false, so "still false" also means "never ran".
+func matchCurrent(st *store.Store, matchID int64) (bool, error) {
+	m, err := st.GetMatch(matchID)
+	if err != nil {
+		return false, err
+	}
+	if m.Status != models.StatusReady {
+		return false, nil
+	}
+	behind, err := st.ListMatches("", "", false, store.MatchListFilter{Behind: true})
+	if err != nil {
+		return false, err
+	}
+	for _, row := range behind {
+		if row.ID == matchID {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
 // waitStamp waits until matchID's derivations are all current — the
 // recompute's last store write, so the match's counts are final. The live
 // fingerprints are published first: a test that never saved rules has no
@@ -933,20 +958,18 @@ func waitStamp(t *testing.T, st *store.Store, matchID int64) {
 		t.Fatalf("PublishLiveFingerprints: %v", err)
 	}
 	waitUntil(t, fmt.Sprintf("match %d's analysis stamps to catch up", matchID), func() bool {
-		cur, err := st.MatchStampsCurrent(matchID)
+		cur, err := matchCurrent(st, matchID)
 		return err == nil && cur
 	})
 }
 
-// stampsCurrent is the recompute-completion signal for ONE check: every
-// stamp-checked derivation of the match equals the live published
-// fingerprint (store.MatchStampsCurrent). A match nothing has analyzed yet
-// reads false (no stamps), so "still false" also means "never ran".
+// stampsCurrent runs the matchCurrent check and fails the test on a read
+// error.
 func stampsCurrent(t *testing.T, st *store.Store, matchID int64) bool {
 	t.Helper()
-	cur, err := st.MatchStampsCurrent(matchID)
+	cur, err := matchCurrent(st, matchID)
 	if err != nil {
-		t.Fatalf("MatchStampsCurrent(%d): %v", matchID, err)
+		t.Fatalf("matchCurrent(%d): %v", matchID, err)
 	}
 	return cur
 }

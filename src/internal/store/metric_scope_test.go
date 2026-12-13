@@ -1,7 +1,6 @@
 package store
 
 import (
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -9,9 +8,9 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/models"
 )
 
-// Scope-aware freshness: the rule
-// axis gates on analysis-touching metrics, a rule-value edit recalculates
-// exactly the metrics that touch its analysis table (and their dependents),
+// Scope-aware freshness: a metric's touched set says which data it reads,
+// a rule-value edit's moved fingerprints bump exactly the metrics that
+// touch one of the changed derivation's tables (and their dependents),
 // and a dependency's change marks behind only the dependents bound to the
 // changed unit.
 
@@ -256,112 +255,6 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 	})
 }
 
-// TestAffectedRuleTablesCoversEveryRuleField pins the completeness of the
-// rule→table map: every rule VALUE on AnalysisConfig (everything except
-// RuleVersion, the generation counter itself) must reach at least one
-// analysis table when it changes, and so must the buy loadouts. A new rule
-// field that lands here unmapped fails this pin rather than silently
-// riding only the rule_version bump — though that fallback still degrades
-// conservatively (SetAnalysisConfig bumps the version for any change its
-// compare sees, and SetConfig refuses a value change that did not move it,
-// so the whole library goes behind: over-invalidation, never pre-edit rows
-// served fresh). An unsupported field type fails with instructions to
-// extend the pin — the flip below must be honest for the new kind too.
-func TestAffectedRuleTablesCoversEveryRuleField(t *testing.T) {
-	base := models.AnalysisConfig{
-		TradeWindowS:     models.DefaultTradeWindowS,
-		TradeOppDistance: models.DefaultTradeOppDistance,
-	}
-	rv := reflect.ValueOf(&base).Elem()
-	for i := 0; i < rv.NumField(); i++ {
-		f := rv.Type().Field(i)
-		if f.Name == "RuleVersion" {
-			continue // the generation counter, not a rule value
-		}
-		cur := base
-		field := reflect.ValueOf(&cur).Elem().Field(i)
-		switch field.Kind() {
-		case reflect.Int:
-			field.SetInt(field.Int() + 1)
-		case reflect.Float64:
-			field.SetFloat(field.Float() + 1)
-		default:
-			t.Fatalf("AnalysisConfig.%s: kind %s has no flip here — extend this pin alongside the new field", f.Name, field.Kind())
-		}
-		if got := affectedRuleTables(base, cur, models.DefaultBuyLoadouts(), models.DefaultBuyLoadouts()); len(got) == 0 {
-			t.Errorf("a change to %s reaches no analysis table — map it in affectedRuleTables", f.Name)
-		}
-	}
-	// The loadouts are the other rule input (the four team thresholds
-	// derive from them): a changed definition reaches the round classes.
-	changedLoad := models.DefaultBuyLoadouts()
-	changedLoad.Force.T = append(changedLoad.Force.T, models.LoadoutItem{ID: "AWP", Qty: 1})
-	if got := affectedRuleTables(base, base, models.DefaultBuyLoadouts(), changedLoad); len(got) == 0 {
-		t.Errorf("a buy-loadout change reaches no analysis table, want the round classes")
-	}
-}
-
-// TestAffectedRuleTablesBranchSets pins the EXACT table set of each branch.
-// The completeness pin above only demands ONE table per changed field — the
-// "at least one" floor that let a missing table ship (the distance branch
-// named match_trade_opps alone while the radius also feeds the trade kills
-// and the trade kill tags) — so each branch is asserted here table for
-// table: the trade window its window-folded tables, the
-// trade-opportunity distance match_trade_opps + trade_kill_tags
-// (both gate on cfg.TradeOppDistance, per the Trade counts note in
-// analytics compute.go), and the buy loadouts the round classes.
-func TestAffectedRuleTablesBranchSets(t *testing.T) {
-	base := models.AnalysisConfig{
-		TradeWindowS:     models.DefaultTradeWindowS,
-		TradeOppDistance: models.DefaultTradeOppDistance,
-	}
-	windowed := base
-	windowed.TradeWindowS++
-	distance := base
-	distance.TradeOppDistance += 100
-	changedLoad := models.DefaultBuyLoadouts()
-	changedLoad.Force.T = append(changedLoad.Force.T, models.LoadoutItem{ID: "AWP", Qty: 1})
-	for _, tc := range []struct {
-		name string
-		got  []string
-		want []string
-	}{
-		{
-			name: "trade window",
-			got: affectedRuleTables(base, windowed,
-				models.DefaultBuyLoadouts(), models.DefaultBuyLoadouts()),
-			want: []string{"kill_tags", "match_trade_opps", "player_round_stats", "trade_kill_tags"},
-		},
-		{
-			name: "trade-opportunity distance",
-			got: affectedRuleTables(base, distance,
-				models.DefaultBuyLoadouts(), models.DefaultBuyLoadouts()),
-			want: []string{"match_trade_opps", "trade_kill_tags"},
-		},
-		{
-			name: "buy loadouts",
-			got:  affectedRuleTables(base, base, models.DefaultBuyLoadouts(), changedLoad),
-			want: []string{"round_classifications", "round_side_classes"},
-		},
-	} {
-		counts := map[string]int{}
-		for _, g := range tc.got {
-			counts[g]++
-		}
-		for _, w := range tc.want {
-			if counts[w] == 0 {
-				t.Errorf("%s branch: missing table %q (got %v)", tc.name, w, tc.got)
-			}
-			counts[w]--
-		}
-		for g, n := range counts {
-			if n != 0 {
-				t.Errorf("%s branch: unexpected table %q ×%d (want %v)", tc.name, g, n, tc.want)
-			}
-		}
-	}
-}
-
 // analysisComputeWrites is EVERY table analytics.Compute writes, hand-listed
 // from the writers it calls: ReplaceRoundClassifications, ReplaceRoundSideClasses,
 // ReplacePlayerRounds, ReplaceKillTags, ReplaceTradeOpps (match_trade_opps,
@@ -414,15 +307,16 @@ func TestAnalysisTablesCoverEveryAnalysisWrite(t *testing.T) {
 			t.Errorf("tableClasses gives %q Producers %v, but analytics.Compute does not write it — extend analysisComputeWrites or drop the producer", name, c.Producers)
 		}
 	}
-	// The vocabulary itself must be real tables too (a renamed analysis table
-	// would make analysisTouchedExpr test for a name nothing stores).
-	for _, tbl := range analysisTables {
+	// The rule-axis vocabulary itself must be real tables too (a renamed
+	// analysis table would make a touched set name nothing that stores).
+	axis := classTablesWhere(func(c tableClass) bool { return c.RuleAxis })
+	for _, tbl := range axis {
 		if !schemaHas(tbl) {
-			t.Errorf("analysisTables names %q, which is not a table in the schema", tbl)
+			t.Errorf("the rule axis names %q, which is not a table in the schema", tbl)
 		}
 	}
-	if len(analysisComputeWrites) < 12 || len(analysisTables) < 8 {
-		t.Fatalf("analysisComputeWrites = %d, analysisTables = %d — the hand lists are shorter than the shipped writers", len(analysisComputeWrites), len(analysisTables))
+	if len(analysisComputeWrites) < 12 || len(axis) < 8 {
+		t.Fatalf("analysisComputeWrites = %d, rule axis = %d — the hand lists are shorter than the shipped writers", len(analysisComputeWrites), len(axis))
 	}
 }
 

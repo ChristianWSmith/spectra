@@ -281,28 +281,6 @@ func stampsCurrentSQL(matchExpr string, derivs []string) string {
 	return "(" + strings.Join(parts, " AND ") + ")"
 }
 
-// MatchStampsCurrent reports whether the match is current for EVERY
-// stamp-checked derivation: each of its match_derivation_stamps equals the
-// live published analysis_fingerprints row at the match's own tick rate. A
-// match with no stamps, or with a derivation no fingerprint covers, reads
-// false (fails closed) — the same answer the behind facet gives, for one
-// match. This is the completion signal a recompute test waits on.
-func (s *Store) MatchStampsCurrent(matchID int64) (bool, error) {
-	// One bind per stamp test: stampsCurrentSQL repeats the match expression
-	// once per derivation.
-	args := make([]any, len(stampedDerivations))
-	for i := range args {
-		args[i] = matchID
-	}
-	var n int
-	if err := s.db.QueryRow(
-		`SELECT `+stampsCurrentSQL("?", stampedDerivations), args...,
-	).Scan(&n); err != nil {
-		return false, fmt.Errorf("couldn't read the match's analysis stamps: %w", err)
-	}
-	return n == 1, nil
-}
-
 // rowStampsCurrentSQL is the metric_values row clause for a match-bound row
 // (v.match_id > 0): for every stamped derivation the metric touches (the
 // metric alias m's touched set), the row's match is current for it. Rows with

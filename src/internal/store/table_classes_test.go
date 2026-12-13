@@ -24,7 +24,7 @@ func TestTableListsDeriveTheirOldContents(t *testing.T) {
 		got  []string
 		want []string
 	}{
-		{"analysisTables", analysisTables, []string{
+		{"analysisTables", classTablesWhere(func(c tableClass) bool { return c.RuleAxis }), []string{
 			"clutches", "kill_credit", "kill_tags", "match_trade_opps", "player_round_stats",
 			"round_classifications", "round_side_classes", "utility_events",
 			"event_zones", "trade_kill_tags",
@@ -84,7 +84,7 @@ func TestComputeDenialsAreTheReasonedNonAxisWrites(t *testing.T) {
 			}
 		}
 	}
-	want := []string{"grenade_links", "match_trade_forced_opps", "matches", "player_career", "utility_flash_blinds"}
+	want := []string{"grenade_links", "match_trade_forced_opps", "player_career", "utility_flash_blinds"}
 	if !reflect.DeepEqual(sortedCopy(got), want) {
 		t.Fatalf("non-axis Compute writes = %v, want %v", sortedCopy(got), want)
 	}

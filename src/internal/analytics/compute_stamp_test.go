@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
@@ -48,19 +49,37 @@ func seedStampedMatch(t *testing.T) (*store.Store, int64) {
 	if err := st.SaveExtracted(id, em); err != nil {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
+	// The behind facet only counts ready matches — the state the analyze
+	// stage leaves the match in.
+	if err := st.SetMatchStatus(id, models.StatusReady, ""); err != nil {
+		t.Fatalf("SetMatchStatus(ready): %v", err)
+	}
 	return st, id
 }
 
-// stampsCurrent is the recompute-completion signal: every stamp-checked
-// derivation's stamp equals the live published fingerprint at the match's
-// tick rate (store.MatchStampsCurrent).
+// stampsCurrent is the recompute-completion signal: the behind facet's
+// answer for one match — ready AND carrying no stamp that is stale against
+// the published analysis fingerprints (store.MatchListFilter.Behind, the
+// predicate the library list counts with).
 func stampsCurrent(t *testing.T, st *store.Store, id int64) bool {
 	t.Helper()
-	cur, err := st.MatchStampsCurrent(id)
+	m, err := st.GetMatch(id)
 	if err != nil {
-		t.Fatalf("MatchStampsCurrent(%d): %v", id, err)
+		t.Fatalf("GetMatch(%d): %v", id, err)
 	}
-	return cur
+	if m.Status != models.StatusReady {
+		return false
+	}
+	behind, err := st.ListMatches("", "", false, store.MatchListFilter{Behind: true})
+	if err != nil {
+		t.Fatalf("ListMatches(behind): %v", err)
+	}
+	for _, row := range behind {
+		if row.ID == id {
+			return false
+		}
+	}
+	return true
 }
 
 // TestComputeLeavesMatchCurrent: a fresh successful compute stamps every
@@ -110,6 +129,9 @@ func TestComputeZeroRoundNoOpLeavesMatchCurrent(t *testing.T) {
 	id, err := st.CreateMatchRow("/d/bare.dem", "sha-compute-bare", 1)
 	if err != nil {
 		t.Fatalf("CreateMatchRow: %v", err)
+	}
+	if err := st.SetMatchStatus(id, models.StatusReady, ""); err != nil {
+		t.Fatalf("SetMatchStatus(ready): %v", err)
 	}
 	if stampsCurrent(t, st, id) {
 		t.Fatal("match current before compute, want behind (never analyzed)")

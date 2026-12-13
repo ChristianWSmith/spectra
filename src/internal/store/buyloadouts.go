@@ -240,10 +240,10 @@ func markRuleInputsChangedTx(tx *sql.Tx, tables []string) error {
 
 // SameLoadouts reports whether two definitions are byte-identical (same
 // items, same order, same quantities) — THE no-op compare for the buy
-// loadouts: the save gate a rules edit runs before bumping rule_version
-// (AnalyticsService.SetAnalysisConfig), and the diff input to
-// affectedRuleTables. One canonical helper, so the two layers can never
-// disagree (a save that no-ops in one layer while bumping in the other).
+// loadouts: the save gate a rules edit runs before it publishes anything
+// (AnalyticsService.SetAnalysisConfig). One canonical helper, so the two
+// layers can never disagree (a save that no-ops in one layer while
+// writing in the other).
 func SameLoadouts(a, b models.BuyLoadouts) bool {
 	return sameItems(a.Force.T, b.Force.T) &&
 		sameItems(a.Force.CT, b.Force.CT) &&

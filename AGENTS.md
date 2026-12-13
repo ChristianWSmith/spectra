@@ -417,7 +417,8 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   it references through `metric('…')` (`metric_deps`) is behind. The
   change walks the dependency graph with its scope (`invalidateDependents`).
   An analysis-rule value edit reaches only the analysis tables the rule
-  owns: `affectedRuleTables` names them for the edit, and
+  owns: the changed derivation's tables name them for the edit
+  (`tablesProducedBy` over the published fingerprints), and
   `bumpRuleAffectedMetrics` bumps every metric whose `touched` holds one
   of them, plus their `metric_deps` dependents (`store/analytics.go`
   `SetConfig` — "ruling 26, no stub metrics"; there are no stub metrics).
@@ -535,8 +536,8 @@ After cloning, run `git lfs pull` if the golden demo is needed.
      and Open backfills the seeded ones whose set is empty
      (`backfillTouched`, pinned by `TestBuiltinsDeriveTouchedAtOpen`) —
      that set is the only way an analysis-rule edit reaches a builtin
-     (`affectedRuleTables` → `bumpRuleAffectedMetrics`; there are no
-     stub metrics to declare).
+     (`publishFingerprintsTx` → `tablesProducedBy` →
+     `bumpRuleAffectedMetrics`; there are no stub metrics to declare).
 - **Components (power surface).** A component is Svelte 5 source. User
   components are rows in the `components` table. Builtin components ship
   as source, with ids under the `builtin-` prefix (registry:
