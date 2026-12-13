@@ -10,6 +10,8 @@
 //      when the dependency tree is installed and complete; otherwise the classes
 //      are reported as unchecked (a note), never as dead.
 //   5. keys of module-level object constants never read by key
+//   6. routes the router can parse but no shipped source navigates to, with the
+//      component that only that route renders (the route's exclusive view)
 //
 // Every finding is a candidate, not a verdict. The rules here are the only way
 // to clear one: there is no exception list, allowlist or name list.
@@ -639,6 +641,189 @@ for (const f of srcFiles) {
       finding(5, `  ${rel(f)}:${line}: ${decl[1]}.${key}`)
     }
   }
+}
+
+// ---- 6. routes the router can open that no shipped source navigates to ----
+// A route is the name in a `{ name: '<lit>' }` literal returned by a function that
+// takes a parameter, reads a hash or path, and tests a string (the parser).
+// Its producers are the literals in source that spell the route as a hash or path:
+//   direct:    `/NAME…` or `#/NAME…` (a literal or a template head);
+//   back form: `NAME/…` returned by a function whose result some call site joins
+//              to '/' or '#/' (`'/' + matchPath(id)`), or joined to '/' directly.
+// A literal that is only tested (startsWith, ===, …), an import specifier, or a
+// comment is not a producer, and neither is the parser's own `{ name }` literal.
+// A test file that imports the parser is a parse test, not a producer. A producer
+// found only in other test files is reported as test-only and does not make the
+// route live. A sink fed by a value that is not a literal (a restored hash) adds
+// nothing, so the route stays unreachable. The route's exclusive view is the one
+// component whose only render sits in a `{#if|:else if}` branch testing
+// `name === '<lit>'`. A literal argument of a sink or a wrapper is a producer by
+// the direct rule; a wrapper needs no rule of its own.
+console.log('\n== 6. routes the router can open that no shipped source navigates to')
+const isTestPath = (f) => isTest(f) || /\.test\.[\w.]+$/.test(f)
+const codeCache = new Map()
+// Code of a file with comments blanked (strings kept). Svelte markup comments too.
+function codeOf(f) {
+  if (!codeCache.has(f)) {
+    let s = text.get(f)
+    if (f.endsWith('.svelte')) s = s.replace(/<!--[\s\S]*?-->/g, (c) => c.replace(/[^\n]/g, ' '))
+    codeCache.set(f, maskComments(s))
+  }
+  return codeCache.get(f)
+}
+const lineOf = (src, i) => src.slice(0, i).split('\n').length
+const prodFiles = srcFiles.filter((f) => !isTestPath(f) && !isGenerated(f) && !f.endsWith('.d.ts'))
+const scanFiles = [...prodFiles, ...[...text.keys()].filter((f) => isTestPath(f) && !isGenerated(f))]
+// Function bodies in masked code: { name, params, start, end } with start/end on the braces.
+const FN_RE = /\bfunction\s*\*?\s*([\w$]*)\s*\(([^()]*)\)\s*\{|\b(?:const|let|var)\s+([\w$]+)\s*=\s*(?:async\s+)?\(([^()]*)\)\s*=>\s*\{/g
+function functionsIn(m) {
+  const out = []
+  for (const x of m.matchAll(FN_RE)) {
+    const open = x.index + x[0].length - 1
+    out.push({ name: x[1] ?? x[3] ?? '', params: (x[2] ?? x[4] ?? '').trim(), start: open, end: skipGroup(m, open) })
+  }
+  return out
+}
+function innermostFn(fns, pos) {
+  let best = null
+  for (const f of fns) if (f.start < pos && pos < f.end && (!best || f.start > best.start)) best = f
+  return best
+}
+// String and template literal tokens of masked code: { pos, value } where value is the
+// text before a template's first substitution. Quoted strings end at a newline, so an
+// apostrophe in markup prose cannot swallow the rest of a svelte file.
+function literalTokens(m) {
+  const out = []
+  for (let i = 0; i < m.length; ) {
+    const c = m[i]
+    if (c === '`') {
+      const end = skipTemplate(m, i)
+      const body = m.slice(i + 1, end - 1)
+      const cut = body.indexOf('${')
+      out.push({ pos: i, value: cut < 0 ? body : body.slice(0, cut) })
+      i = end
+    } else if (c === '"' || c === "'") {
+      let j = i + 1
+      while (j < m.length && m[j] !== c && m[j] !== '\n') j += m[j] === '\\' ? 2 : 1
+      out.push({ pos: i, value: m.slice(i + 1, j) })
+      i = m[j] === c ? j + 1 : j
+    } else if (c === '/' && regexStartsAt(m, i)) i = skipRegex(m, i)
+    else i++
+  }
+  return out
+}
+const STRING_TEST_BEFORE = /(?:\b(?:startsWith|endsWith|includes|indexOf|match|test)\(\s*|[=!]==\s*|\bname\s*:\s*)$/
+const IMPORT_BEFORE = /(?:\bfrom|\bimport)\s*\(?\s*$/
+// The parser: `{ name: '<lit>' }` returned from a function that reads a hash or path and tests a string.
+const routes = new Map() // route name -> first parser literal { file, line }
+const parserFiles = new Set()
+for (const f of prodFiles) {
+  const m = codeOf(f)
+  const fns = functionsIn(m)
+  for (const x of m.matchAll(/\{\s*name\s*:\s*(['"])([^'"\n]+)\1/g)) {
+    const fn = innermostFn(fns, x.index)
+    if (!fn || !fn.params) continue
+    const body = m.slice(fn.start, fn.end)
+    if (!/\.(?:startsWith|endsWith|match|test|includes)\(|[=!]==/.test(body) || !/\b(?:hash|path)\b/.test(body)) continue
+    parserFiles.add(f)
+    if (!routes.has(x[2])) routes.set(x[2], { file: f, line: lineOf(m, x.index) })
+  }
+}
+const importsParser = (f) => (edges.get(f) ?? []).some((d) => parserFiles.has(d))
+// Back form: `NAME/` is a route only when it is joined to a leading slash, directly or through
+// the function that returns it (some call site writes '/' + fn(…) or `/${fn(…)}`).
+function backFormJoined(m, t, fns) {
+  const before = m.slice(Math.max(0, t.pos - 40), t.pos)
+  if (/(['"`])#?\/\1\s*\+\s*$/.test(before)) return true
+  if (!/\breturn\s*\(?\s*$/.test(before)) return false
+  const fn = innermostFn(fns, t.pos)
+  if (!fn || !fn.name) return false
+  const id = fn.name.replace(/\$/g, '\\$')
+  const call = new RegExp(`(['"\`])#?\\/\\1\\s*\\+\\s*${id}\\s*\\(|\`#?\\/\\$\\{\\s*${id}\\s*\\(`)
+  return prodFiles.some((g) => call.test(codeOf(g)))
+}
+const producers = new Map([...routes.keys()].map((r) => [r, []]))
+for (const f of scanFiles) {
+  if (isTestPath(f) && importsParser(f)) continue // a parse test
+  const m = codeOf(f)
+  const fns = functionsIn(m)
+  for (const t of literalTokens(m)) {
+    const before = m.slice(Math.max(0, t.pos - 30), t.pos)
+    if (STRING_TEST_BEFORE.test(before) || IMPORT_BEFORE.test(before)) continue
+    let name = null
+    const direct = /^#?\/([A-Za-z][\w-]*)(?=\/|\?|$)/.exec(t.value)
+    if (direct && routes.has(direct[1])) name = direct[1]
+    else {
+      const back = /^([A-Za-z][\w-]*)\//.exec(t.value)
+      if (back && routes.has(back[1]) && backFormJoined(m, t, fns)) name = back[1]
+    }
+    if (name) producers.get(name).push({ file: f, line: lineOf(m, t.pos), test: isTestPath(f) })
+  }
+}
+// The component a `{#if|:else if}` branch renders for `name === '<lit>'`: every component tag
+// inside the branch, up to its `{:else…}` or `{/if}` at the same depth.
+function branchEnd(m, from) {
+  const re = /\{#\w+|\{\/\w+\}|\{:else\b/g
+  re.lastIndex = from
+  let depth = 0
+  for (let x; (x = re.exec(m)); ) {
+    if (x[0].startsWith('{#')) depth++
+    else if (x[0].startsWith('{/')) {
+      if (depth === 0) return x.index
+      depth--
+    } else if (depth === 0) return x.index
+  }
+  return m.length
+}
+const importMaps = new Map()
+function importsOfFile(f) {
+  if (!importMaps.has(f)) {
+    const map = new Map()
+    for (const x of text.get(f).matchAll(/import\s+([^;]*?)\s+from\s*['"]([^'"\n]+)['"]/g)) {
+      const target = resolveSpec(f, x[2])
+      if (!target) continue
+      for (const n of x[1].replace(/[{}]/g, ' ').split(/[\s,]+/)) if (n && n !== 'as' && n !== 'type') map.set(n, target)
+    }
+    importMaps.set(f, map)
+  }
+  return importMaps.get(f)
+}
+const svelteProd = prodFiles.filter((f) => f.endsWith('.svelte'))
+const viewCandidates = []
+for (const f of svelteProd) {
+  const m = codeOf(f)
+  for (const b of m.matchAll(/\{\s*(?:#if|:else\s+if)\s+([^}]*)\}/g)) {
+    const c = /(?:^|[^\w$])(?:[\w$]+\.)*name\s*===\s*(['"])([^'"\n]+)\1/.exec(b[1])
+    if (!c || !routes.has(c[2])) continue
+    const from = b.index + b[0].length
+    const body = m.slice(from, branchEnd(m, from))
+    for (const t of body.matchAll(/<([A-Z][\w$]*)[\s/>]/g)) {
+      const target = importsOfFile(f).get(t[1])
+      if (target) viewCandidates.push({ route: c[2], file: f, pos: from + t.index, comp: t[1], target })
+    }
+  }
+}
+// Every render tag of the component, in the files that import that very module.
+function renderSites(comp, target) {
+  const sites = []
+  for (const g of svelteProd) {
+    if (importsOfFile(g).get(comp) !== target) continue
+    for (const t of codeOf(g).matchAll(new RegExp(`<${comp.replace(/\$/g, '\\$')}[\\s/>]`, 'g'))) sites.push({ file: g, pos: t.index })
+  }
+  return sites
+}
+const exclusiveView = (v) => {
+  const sites = renderSites(v.comp, v.target)
+  return sites.length === 1 && sites[0].file === v.file && sites[0].pos === v.pos
+}
+for (const [route, parsed] of routes) {
+  const all = producers.get(route)
+  if (all.some((p) => !p.test)) continue
+  const view = viewCandidates.find((v) => v.route === route && exclusiveView(v))
+  let s = `  ${rel(parsed.file)}:${parsed.line}: route '${route}' has no producer in shipped source`
+  s += view ? `; exclusive view ${rel(view.target)} (${rel(view.file)}:${lineOf(codeOf(view.file), view.pos)})` : '; no exclusive view'
+  if (all.length) s += `; test-only producer ${rel(all[0].file)}:${all[0].line}`
+  finding(6, s)
 }
 
 // Any finding in any section fails the scan (and so the full suite).
