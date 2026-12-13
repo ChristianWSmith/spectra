@@ -124,6 +124,7 @@ func TestExtractionDeliversPricesWithoutImport(t *testing.T) {
 	if err := st.SetMatchStatus(id, models.StatusReady, ""); err != nil {
 		t.Fatalf("ready: %v", err)
 	}
+	stampEncounterBuildLive(t, st, id)
 	if err := as.RecomputeAnalysis(id); err != nil {
 		t.Fatalf("RecomputeAnalysis: %v", err)
 	}

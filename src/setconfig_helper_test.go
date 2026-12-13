@@ -68,7 +68,7 @@ func stampMatchStale(st *store.Store, matchID int64) error {
 func fingerprintRows(st *store.Store) (string, error) {
 	res, err := st.RunReadOnly(
 		`SELECT derivation || '=' || fingerprint || ';' FROM analysis_fingerprints
-		 ORDER BY derivation, tick_rate`, nil, 1, 0)
+		 ORDER BY derivation, tick_rate`, nil, -1, 0)
 	if err != nil {
 		return "", err
 	}

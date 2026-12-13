@@ -35,6 +35,12 @@ func TestRecoveryAnalysisFailureMarksMatchFailed(t *testing.T) {
 	as := &AnalyticsService{st: st}
 
 	id := seedReadyMatch(t, st, 1)
+	stampEncounterBuildLive(t, st, id)
+	// The startup publish the live fingerprints come from (the match can only
+	// read current against published rows).
+	if err := analytics.PublishLiveFingerprints(st); err != nil {
+		t.Fatalf("PublishLiveFingerprints: %v", err)
+	}
 
 	// Corrupt THIS match's stored rounds through a second connection — a
 	// permanent, data-shaped failure of the analysis pass.
