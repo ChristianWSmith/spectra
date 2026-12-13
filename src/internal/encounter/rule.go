@@ -31,12 +31,12 @@ func (t Timeline) Check() error {
 	return fmt.Errorf("encbuild: timeline rules %s are not implemented (today's rule is the zero value)", t.Canonical())
 }
 
-// Rule is the encounter build rule's identity: the sampling method and the
-// timeline rules. Canonical is its fingerprint text. Today's rule is
-// DefaultRuleCanonical (HullCorners, the zero Timeline).
+// RuleCanonical is the encounter build rule's identity text: the sampling
+// method and its parameters, then the timeline rules. It is the fingerprint
+// text. The default rule is DefaultRuleCanonical.
 func RuleCanonical(m Sampler, t Timeline) string {
 	if m == nil {
-		m = HullCorners{}
+		m = DefaultSampler()
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "method=%s;", m.ID())
@@ -47,5 +47,5 @@ func RuleCanonical(m Sampler, t Timeline) string {
 	return b.String()
 }
 
-// DefaultRuleCanonical is the fingerprint text of today's rule.
-func DefaultRuleCanonical() string { return RuleCanonical(HullCorners{}, Timeline{}) }
+// DefaultRuleCanonical is the fingerprint text of the default rule.
+func DefaultRuleCanonical() string { return RuleCanonical(DefaultSampler(), Timeline{}) }

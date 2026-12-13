@@ -76,37 +76,53 @@ func BuildEncounters(st *store.Store, matchID int64, src EncounterSource) (Resul
 	if src.Geometry == nil {
 		return Result{}, ErrNoEncounterGeometry
 	}
+	in, mapName, err := LoadInputs(st, matchID, src.MatchesDir)
+	if err != nil {
+		return Result{}, err
+	}
+	occ, release, err := src.Geometry(mapName, in.Doors)
+	if err != nil {
+		return Result{}, fmt.Errorf("the render geometry is unavailable: %w", err)
+	}
+	defer release()
+	return Build(in, occ, DefaultRule())
+}
+
+// LoadInputs reads one match's build inputs from its analysis sidecar under
+// matchesDir and the store, and returns them with the match's map name. The
+// geometry is not loaded here: the caller leases it for the map and doors.
+func LoadInputs(st *store.Store, matchID int64, matchesDir string) (Inputs, string, error) {
 	m, err := st.GetMatch(matchID)
 	if err != nil {
-		return Result{}, fmt.Errorf("couldn't load the match: %w", err)
+		return Inputs{}, "", fmt.Errorf("couldn't load the match: %w", err)
 	}
-	dir := filepath.Join(src.MatchesDir, strconv.FormatInt(matchID, 10))
+	dir := filepath.Join(matchesDir, strconv.FormatInt(matchID, 10))
 	r, err := asidecar.Open(dir)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return Result{}, fmt.Errorf("the analysis sidecar is missing: %w", err)
+			return Inputs{}, "", fmt.Errorf("the analysis sidecar is missing: %w", err)
 		}
-		return Result{}, fmt.Errorf("couldn't read the analysis sidecar: %w", err)
+		return Inputs{}, "", fmt.Errorf("couldn't read the analysis sidecar: %w", err)
 	}
 	frames, err := r.Frames(math.MinInt32, math.MaxInt32, nil)
 	if err != nil {
-		return Result{}, fmt.Errorf("couldn't read the frames: %w", err)
+		return Inputs{}, "", fmt.Errorf("couldn't read the frames: %w", err)
 	}
 	ticks, err := r.Ticks(math.MinInt32, math.MaxInt32)
 	if err != nil {
-		return Result{}, fmt.Errorf("couldn't read the tick samples: %w", err)
+		return Inputs{}, "", fmt.Errorf("couldn't read the tick samples: %w", err)
 	}
 	doors, err := r.Doors()
 	if err != nil {
-		return Result{}, fmt.Errorf("couldn't read the doors: %w", err)
+		return Inputs{}, "", fmt.Errorf("couldn't read the doors: %w", err)
 	}
 	journals, err := r.SmokeVoxels()
 	if err != nil {
-		return Result{}, fmt.Errorf("couldn't read the smoke journals: %w", err)
+		return Inputs{}, "", fmt.Errorf("couldn't read the smoke journals: %w", err)
 	}
 	rows, err := st.GetRoundInfos(matchID)
 	if err != nil {
-		return Result{}, fmt.Errorf("couldn't load the rounds: %w", err)
+		return Inputs{}, "", fmt.Errorf("couldn't load the rounds: %w", err)
 	}
 	spans := make([]RoundSpan, len(rows))
 	for i, ri := range rows {
@@ -114,7 +130,7 @@ func BuildEncounters(st *store.Store, matchID int64, src EncounterSource) (Resul
 	}
 	evRows, err := st.GetEvents(models.EventFilter{MatchID: matchID, Limit: store.MaxEventLimit})
 	if err != nil {
-		return Result{}, fmt.Errorf("couldn't load the events: %w", err)
+		return Inputs{}, "", fmt.Errorf("couldn't load the events: %w", err)
 	}
 	events := make([]models.Event, len(evRows))
 	for i, er := range evRows {
@@ -122,7 +138,7 @@ func BuildEncounters(st *store.Store, matchID int64, src EncounterSource) (Resul
 	}
 	generic, err := st.SmokeGenericEvents(matchID, "smokegrenade_detonate", "smokegrenade_expired")
 	if err != nil {
-		return Result{}, err
+		return Inputs{}, "", err
 	}
 	in := Inputs{
 		Frames:   frames,
@@ -134,10 +150,5 @@ func BuildEncounters(st *store.Store, matchID int64, src EncounterSource) (Resul
 		Rounds:   RoundRangesOf(spans, m.DurationTicks),
 		Smokes:   SmokeVolumesOf(events, generic),
 	}
-	occ, release, err := src.Geometry(m.Map, doors)
-	if err != nil {
-		return Result{}, fmt.Errorf("the render geometry is unavailable: %w", err)
-	}
-	defer release()
-	return Build(in, occ, DefaultRule())
+	return in, m.Map, nil
 }
