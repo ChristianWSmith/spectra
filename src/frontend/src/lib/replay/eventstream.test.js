@@ -99,3 +99,31 @@ test('an absent document resolves null and is reported as missing', async () => 
   assert.deepEqual(genericRowsOf(null, 9, 'buytime_ended', -1, 0, 0), []);
   assert.deepEqual(soundPresenceOf(null, 9), { matchId: 9, total: 0, byKind: {} });
 });
+
+// expandRows: the rows.json columns become EventRow-shaped objects keyed by seq.
+// Flags decode to booleans; positions and the entity exist only when present.
+test('expandRows decodes the columns, the flag bits and the optional fields', async () => {
+  const { expandRows } = await import('./eventstream.js');
+  const doc = {
+    s: ['kill', '7656', 'Ann', '7657', 'Bob', '', 'ak47', 'A'],
+    rows: [
+      [5, 900, 2, 0, 1, 2, 3, 4, 5, 5, 6, 1 | 16, 12.5, 5, 100, 7, 1.25, 2.5, null, null, null, null, null],
+      [6, 910, 2, 0, 3, 5, 3, 5, 5, 5, 6, 0, 0, 5, 0, 5, null, null, null, null, null, null, 4242],
+    ],
+  };
+  const [kill, plain] = expandRows(doc);
+  assert.equal(kill.seq, 5);
+  assert.equal(kill.kind, 'kill');
+  assert.equal(kill.attacker, '7656');
+  assert.equal(kill.attackerName, 'Ann');
+  assert.equal(kill.weapon, 'ak47');
+  assert.equal(kill.headshot, true, 'flag bit 1');
+  assert.equal(kill.wallbang, false, 'flag bit 2 clear');
+  assert.equal(kill.postMatch, true, 'flag bit 16');
+  assert.equal(kill.posX, 1.25);
+  assert.equal(kill.posY, 2.5);
+  assert.equal('posZ' in kill, false, 'an absent position stays absent');
+  assert.equal('entity' in kill, false, 'no entity on a kill');
+  assert.equal(plain.entity, 4242, 'a grenade entity rides the row');
+  assert.equal(plain.headshot, false);
+});

@@ -1451,7 +1451,7 @@ func (s *Store) GetEventKeys(f models.EventFilter) ([]models.EventKey, error) {
 	if err != nil {
 		return nil, err
 	}
-	q := `SELECT e.id, e.tick, e.kind` + eventRowFrom +
+	q := `SELECT e.id, e.seq, e.tick, e.kind` + eventRowFrom +
 		` WHERE e.match_id = ?` + w.sql() + ` ORDER BY e.seq, e.sub`
 	args := make([]any, 0, 1+len(w.args))
 	args = append(args, f.MatchID)
@@ -1464,7 +1464,7 @@ func (s *Store) GetEventKeys(f models.EventFilter) ([]models.EventKey, error) {
 	out := make([]models.EventKey, 0, 64)
 	for rows.Next() {
 		var k models.EventKey
-		if err := rows.Scan(&k.ID, &k.Tick, &k.Kind); err != nil {
+		if err := rows.Scan(&k.ID, &k.Seq, &k.Tick, &k.Kind); err != nil {
 			return nil, fmt.Errorf("couldn't load the event keys: %w", err)
 		}
 		out = append(out, k)

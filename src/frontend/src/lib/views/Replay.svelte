@@ -671,7 +671,10 @@ import { copyText as copyClipboard } from '../clipboard.js';
     return getEventKeys(buildFeedQuery(id, f))
       .then((keys) => {
         if (my !== gen) return;
-        markerKeys = new Set((keys || []).map((k) => k.id));
+        // Keyed by events.seq (the world rows carry seq, not a global id). A
+        // death drop shares its kill's seq and never draws a marker, so its
+        // key is left out rather than letting it mark the kill.
+        markerKeys = new Set((keys || []).filter((k) => k.kind !== 'weapon_drop').map((k) => k.seq));
       })
       .catch(() => {
         // Fail-soft: an unreadable answer is an EMPTY marker set (no
@@ -794,7 +797,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
     // answer. (The renderer's WORLD layers stay unfiltered: the map
     // always shows the full spatial context — see the drawNorm comment.)
     for (const l of drawNorm) {
-      if (!markerKeys.has(l.id)) continue; // THE filter answer
+      if (!markerKeys.has(l.seq)) continue; // THE filter answer (keyed by seq)
       // Round rows never draw from the filtered answer: round-start
       // ticks are owned by pass 1 (a second tick at the same position
       // would duplicate it AND re-couple the tick to the filter), and

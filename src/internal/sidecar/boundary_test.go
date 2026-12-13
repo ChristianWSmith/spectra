@@ -29,6 +29,8 @@ var replayBoundary = map[string]string{
 	"voiceservice.go": "voice playback for Replay",
 	// Writer: the import path writes the replay sidecar (writing is allowed).
 	"internal/library/library.go": "writes the replay sidecar at import",
+	// The replay row builder the import runs: reads the store, shapes rows.json.
+	"internal/library/replayrows.go": "builds the replay rows (rows.json) the import writes",
 	// Tests of the Replay-serving and writer code above.
 	"perf_dev_test.go":                                 "voice reader test (Replay)",
 	"voicepcm_test.go":                                 "voice reader test (Replay)",
@@ -39,6 +41,7 @@ var replayBoundary = map[string]string{
 	"internal/integration/asidecar_golden_test.go":     "checks the replay sidecar is unchanged by the analysis capture",
 	"internal/integration/replayfacts_golden_test.go":  "checks the match facts meta.json carries for Replay",
 	"internal/integration/replayevents_golden_test.go": "checks the replay event streams the writer produces against the store reads",
+	"internal/integration/replayrows_golden_test.go":   "checks the replay rows the import writes (rows.json) against the store reads",
 	"sidecar_route_test.go":                            "serves the Replay sidecar routes with an empty store",
 }
 

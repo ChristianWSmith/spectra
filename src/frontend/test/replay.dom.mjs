@@ -108,10 +108,12 @@ globalThis.ResizeObserver = class {
   unobserve() {}
   disconnect() {}
 };
-globalThis.fetch = async () => ({
-  ok: true,
-  arrayBuffer: async () => new ArrayBuffer(8),
-});
+globalThis.fetch = async (url) => {
+  // rows.json (the event stream the world and the connection/blind reads take):
+  // the harness's draw-kind fixtures, columnar as rows.go writes them.
+  if (String(url).endsWith('/rows')) return { ok: true, json: async () => globalThis.__rowsStreamDoc() };
+  return { ok: true, arrayBuffer: async () => new ArrayBuffer(8) };
+};
 
 const errors = [];
 process.on('uncaughtException', (e) => {
@@ -254,6 +256,9 @@ for (const rel of [
   // (a no-op unless the probe is armed, which the harness never does); it
   // imports frameprobe.js beside it — copy both or the view graph fails.
   'probereport.js',
+  // analysisoverlay.js is the analysis overlay the world merges onto the rows
+  // stream (kill credit and death drops; the one S5 seam) — world.js imports it.
+  'analysisoverlay.js',
 ]) {
   writeFileSync(join(dir, 'replay', rel), readFileSync(join('src/lib/replay', rel), 'utf8'));
 }
@@ -359,10 +364,10 @@ writeFileSync(
 // 1000 (the tail, only reachable through the +/-15s transport). Every
 // OTHER read (drawRows, the blind join, the feed) stays empty as before.
 const CONN_ROWS = [
-  { kind: 'player_disconnect', tick: 192, attacker: '76561198000000003' },
-  { kind: 'player_connect', tick: 320, attacker: '76561198000000003' },
-  { kind: 'player_connect', tick: 448, attacker: '76561198000000006' },
-  { kind: 'player_disconnect', tick: 1000, attacker: '76561198000000004' },
+  { seq: 801, kind: 'player_disconnect', tick: 192, attacker: '76561198000000003' },
+  { seq: 802, kind: 'player_connect', tick: 320, attacker: '76561198000000003' },
+  { seq: 803, kind: 'player_connect', tick: 448, attacker: '76561198000000006' },
+  { seq: 804, kind: 'player_disconnect', tick: 1000, attacker: '76561198000000004' },
 ];
 // Defuse-kit evidence rows for the card plumbing: ONE kit pickup (a
 // GAIN for Alpha1 — a buy at the round's start still counts as
@@ -445,6 +450,47 @@ const GROUPS = [
   { rows: KILL_ROWS, kinds: ['kill'] },
   { rows: ROUND_ROWS, kinds: ['round_end'] },
 ];
+// rowsStreamDoc — rows.json for the harness: every GROUPS row in the columnar
+// layout internal/sidecar/rows.go writes (string columns dictionary-coded;
+// the analysis fields are not in it, so the kill rows reach the world through
+// the overlay read above). Only the columns the world reads are set.
+function rowsStreamDoc() {
+  const s = [];
+  const idx = (v) => {
+    const str = v == null ? '' : String(v);
+    let i = s.indexOf(str);
+    if (i < 0) {
+      s.push(str);
+      i = s.length - 1;
+    }
+    return i;
+  };
+  const rows = GROUPS.flatMap((g) => g.rows).map((r) => {
+    const a = new Array(23).fill(null);
+    a[0] = r.seq;
+    a[1] = r.tick;
+    a[2] = r.round ?? 0;
+    a[3] = idx(r.kind);
+    a[4] = idx(r.attacker);
+    a[5] = idx(r.attackerName);
+    a[6] = idx(r.victim);
+    a[7] = idx(r.victimName);
+    a[8] = idx('');
+    a[9] = idx('');
+    a[10] = idx(r.weapon);
+    a[11] = (r.headshot ? 1 : 0);
+    a[12] = 0;
+    a[13] = idx('');
+    a[14] = r.dmg ?? 0;
+    a[15] = idx(r.site);
+    a[16] = r.posX ?? null;
+    a[17] = r.posY ?? null;
+    a[18] = r.posZ ?? null;
+    return a;
+  });
+  return { s, rows };
+}
+globalThis.__rowsStreamDoc = rowsStreamDoc;
 const rowsForKinds = (f) => {
   const kinds = (f && f.kinds) || [];
   if (!kinds.length) return GROUPS.flatMap((g) => g.rows); // empty = all (the store contract)
@@ -508,7 +554,7 @@ export const getEventKeys = (filter) => {
   globalThis.__keyFilters = (globalThis.__keyFilters || []).concat([filter]);
   const rows = matched(filter);
   globalThis.__keyRows = (globalThis.__keyRows || []).concat(rows);
-  return Promise.resolve(rows.map((r) => ({ id: r.id, tick: r.tick, kind: r.kind })));
+  return Promise.resolve(rows.map((r) => ({ id: r.id, seq: r.seq, tick: r.tick, kind: r.kind })));
 };
 export const getEvent = () => Promise.resolve(null);
 // Bulk EventDetail read (world.js's grenade-entity hydration — the STATIC

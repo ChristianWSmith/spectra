@@ -286,6 +286,7 @@ type BBox struct {
 // match" (the replay's scrubber-marker set), never "show me those rows".
 type EventKey struct {
 	ID   int64  `json:"id"`
+	Seq  int    `json:"seq"`
 	Tick int    `json:"tick"`
 	Kind string `json:"kind"`
 }

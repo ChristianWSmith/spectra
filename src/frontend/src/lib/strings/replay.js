@@ -22,7 +22,7 @@ export const replay = {
   eventDataUnavailable:
     'Chat, sounds and buy-time data are unavailable for this match.',
   eventDataUnavailableNote:
-    'This match was imported before its replay event data was stored — run Re-parse on it in the Library, then come back.',
+    'Replay event data is missing — Re-parse this match in the Library.',
   goToLibrary: 'Go to Library',
   frameMismatchLead: 'frame count mismatch: stream has',
   frameMismatchMid: ', meta says',

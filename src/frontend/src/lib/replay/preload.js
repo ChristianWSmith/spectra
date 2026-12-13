@@ -51,12 +51,14 @@ import {
   getReplayMeta,
   getVoicePresence,
   getVoiceIndex,
-  getEvents,
   onAssetsChanged,
   fetchFloorPayload,
 } from '../services.js';
 import { loadState } from './state.js';
-import { loadEventStream, loadSoundStream, chatRowsOf, blindDurationsOf } from './eventstream.js';
+import { loadEventStream, loadRowsStream, loadSoundStream, chatRowsOf, blindDurationsOf } from './eventstream.js';
+
+// The control kinds the card-visibility rule reads (playercard.js indexConnections).
+const CONNECTION_KINDS = new Set(['player_connect', 'player_disconnect', 'bot_takeover']);
 import { loadWorld } from './world.js';
 import { parsePositions } from './engine.js';
 import { voiceWindowTicks } from './voicewindows.js';
@@ -706,20 +708,17 @@ async function loadPackStage(map, entry) {
 // Same fail-soft defaults as the view had (any failure → [] → no overlay,
 // no chat, every card visible — never a load error).
 async function readEvents(id, entry) {
+  // Both the connection and the blind rows come from the rows stream (keyed by
+  // events.seq); the blind durations and the chat come from events.json.
   const docP = loadEventStream(id);
+  const rowsP = loadRowsStream(id);
   const [connRows, blinds, chatLines] = await Promise.all([
-    getEvents({
-      matchId: id,
-      // Control rows: presence (connect/disconnect) AND re-assumption
-      // (bot_takeover) — all three are playercard.js indexConnections'
-      // vocabulary (the card-visibility rule and the coverage window).
-      kinds: ['player_connect', 'player_disconnect', 'bot_takeover'],
-      offset: 0,
-      limit: 0,
-    }).catch(() => []),
+    // Control rows: presence (connect/disconnect) AND re-assumption
+    // (bot_takeover) — the card-visibility rule and the coverage window.
+    rowsP.then((rows) => (rows || []).filter((r) => CONNECTION_KINDS.has(r.kind))),
     (async () => {
       const [rows, doc] = await Promise.all([
-        getEvents({ matchId: id, kinds: ['blind'], offset: 0, limit: 0 }).catch(() => []),
+        rowsP.then((all) => (all || []).filter((r) => r.kind === 'blind')),
         docP,
       ]);
       return { rows: rows || [], durs: blindDurationsOf(doc) };

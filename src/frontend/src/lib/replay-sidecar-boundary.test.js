@@ -49,8 +49,8 @@ const ALLOWED_FETCH_PREFIXES = [
 const SERVICE_RATCHET = {
   getReplayMeta: { wave: 'allowed', reason: 'replay meta from the sidecar meta.json alone (match facts, roster, rounds)' },
   getEvent: { wave: 'S4', reason: 'selected event row from SQLite (global DB ids, kill-credit joins); S4 selection over the event rows' },
-  getEvents: { wave: 'S5', reason: 'event rows from SQLite: draw rows carry kill-credit joins and death-drop unions, the feed reads them with a filter (S4); S5 analysis stream + S4 feed' },
-  getEventDetails: { wave: 'S5', reason: 'drop payloads (death_drops, analysis) and grenade payloads by DB event id from SQLite; S5' },
+  getEvents: { wave: 'S5', reason: 'analysis overlay only (lib/replay/analysisoverlay.js: kill-credit flags and death-drop rows) and the feed list (S4 feed); S5 replaces the overlay with the analysis stream' },
+  getEventDetails: { wave: 'S5', reason: 'death-drop payloads (death_drops, analysis) by DB id from SQLite (world.js); S5 analysis stream' },
   getSoundEvents: { wave: 'S4', reason: 'feed footsteps source from SQLite (feed.js); S4 feed over the events stream' },
   getGenericEvents: { wave: 'S4', reason: 'feed landmark generic rows from SQLite (feed.js); S4 feed over the events stream' },
   getEventKeys: { wave: 'S4', reason: 'scrubber event keys from SQLite; S4 derives them over the S3 rows' },
