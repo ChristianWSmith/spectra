@@ -127,3 +127,12 @@ test('expandRows decodes the columns, the flag bits and the optional fields', as
   assert.equal(plain.entity, 4242, 'a grenade entity rides the row');
   assert.equal(plain.headshot, false);
 });
+
+// genericRowsOf mirrors store.GetGenericEvents paging: the default page is 500,
+// and a limit above 5000 is clamped to 5000 (the same cap the store applies).
+test('genericRowsOf reproduces the store page clamp (500 default, 5000 max)', () => {
+  const rows = Array.from({ length: 6000 }, (_, i) => ({ tick: i, round: 1, name: 'buytime_ended', entityId: 0, x: 0, y: 0 }));
+  assert.equal(genericRowsOf(rows, 9, 'buytime_ended', -1, 0, 0).length, 500);
+  assert.equal(genericRowsOf(rows, 9, 'buytime_ended', -1, 9000, 0).length, 5000);
+  assert.equal(genericRowsOf(rows, 9, 'buytime_ended', -1, 10, 5995).length, 5);
+});
