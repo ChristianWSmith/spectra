@@ -13,7 +13,7 @@ import (
 func TestListEnemyVisibilityMerges(t *testing.T) {
 	s := openMem(t)
 	id := saveTestMatch(t, s, "/d/vis.dem", "sha-vis", time.Now())
-	if err := s.SaveEncounterWindows(id, []models.EncounterWindow{
+	if err := saveEncounterWindowsForTest(s, id, []models.EncounterWindow{
 		{Round: 1, P1: "100", P2: "200", StartTick: 1, EndTick: 10},
 		{Round: 1, P1: "100", P2: "300", StartTick: 5, EndTick: 20},  // overlaps the first: one range for 100
 		{Round: 1, P1: "100", P2: "200", StartTick: 21, EndTick: 25}, // touches: still one range

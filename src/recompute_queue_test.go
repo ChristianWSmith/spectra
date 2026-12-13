@@ -34,7 +34,7 @@ func TestRecomputeBatchNeverOverlapsComputes(t *testing.T) {
 	}
 
 	before := runtime.NumGoroutine()
-	submitted, _ := r.submitBatch(ids,
+	submitted, _ := r.submitBatch(ids, nil,
 		func(string, any) {},
 		func(int64) error {
 			n := inside.Add(1)
@@ -93,7 +93,7 @@ func TestRecomputeTakesNoBudgetToken(t *testing.T) {
 
 	var ran atomic.Int64
 	ids := []int64{1, 2, 3, 4, 5}
-	r.submitBatch(ids,
+	r.submitBatch(ids, nil,
 		func(string, any) {},
 		func(int64) error { ran.Add(1); return nil }, nil)
 

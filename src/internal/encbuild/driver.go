@@ -1,0 +1,143 @@
+package encbuild
+
+import (
+	"database/sql"
+	"errors"
+	"fmt"
+	"math"
+	"os"
+	"path/filepath"
+	"strconv"
+
+	"github.com/ChristianWSmith/spectra/internal/analytics"
+	"github.com/ChristianWSmith/spectra/internal/asidecar"
+	"github.com/ChristianWSmith/spectra/internal/encounter"
+	"github.com/ChristianWSmith/spectra/internal/extract"
+	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/store"
+)
+
+// EncounterGeometry leases the sight-line occluder for one map and its door
+// pose timeline. It is encounter.GeometryCache.WindowOccluder's shape: the
+// release func is deferred by the caller straight after a successful call.
+type EncounterGeometry func(mapName string, doors []encounter.DoorTrack) (encounter.Occluder, func(), error)
+
+// EncounterSource is where the EncounterBuild derivation reads its inputs: the
+// matches directory (each match's analysis sidecar lives under it) and the
+// render geometry. A match with no analysis sidecar, or a map with no
+// geometry, is an analysis FAILURE for that match: the build never skips
+// windows silently.
+type EncounterSource struct {
+	MatchesDir string
+	Geometry   EncounterGeometry
+}
+
+// ErrNoEncounterGeometry is the failure of a build with no geometry wired.
+var ErrNoEncounterGeometry = errors.New("encounter build: no render geometry is wired")
+
+// EncounterBuildStep runs the EncounterBuild derivation for one match when its
+// stamp is stale: it builds the windows from the analysis sidecar and the
+// database facts, then writes the rows and the stamp in ONE transaction
+// (store.WriteDerivation). A current match is left alone. built reports
+// whether a build ran. Callers hold the compute slot; a caller that may be
+// heavy takes its budget token before the slot (see the recompute runner).
+func EncounterBuildStep(st *store.Store, matchID int64, src EncounterSource) (built bool, err error) {
+	stale, err := st.EncounterBuildStale(matchID)
+	if err != nil {
+		return false, err
+	}
+	if !stale {
+		return false, nil
+	}
+	return true, EncounterBuildRun(st, matchID, src)
+}
+
+// EncounterBuildRun builds and stores one match's encounter windows
+// unconditionally (EncounterBuildStep's body, also the import's path).
+func EncounterBuildRun(st *store.Store, matchID int64, src EncounterSource) error {
+	res, err := BuildEncounters(st, matchID, src)
+	if err != nil {
+		return fmt.Errorf("encounter build: %w", err)
+	}
+	fp, err := analytics.EncounterBuildFingerprint()
+	if err != nil {
+		return fmt.Errorf("encounter build: %w", err)
+	}
+	return st.WriteDerivation(matchID, store.EncounterBuildDerivation, fp, func(tx *sql.Tx) error {
+		return store.ReplaceEncounterWindowsTx(tx, matchID, res.Windows)
+	})
+}
+
+// BuildEncounters runs the encounter build rule for one match from its stored
+// facts and returns the rows (nothing is written). The inputs are the analysis
+// sidecar's frames, counted ticks, doors and smoke journals, and the match's
+// rounds, events (shots, smoke rows, HE rows) and map.
+func BuildEncounters(st *store.Store, matchID int64, src EncounterSource) (Result, error) {
+	if src.Geometry == nil {
+		return Result{}, ErrNoEncounterGeometry
+	}
+	m, err := st.GetMatch(matchID)
+	if err != nil {
+		return Result{}, fmt.Errorf("couldn't load the match: %w", err)
+	}
+	dir := filepath.Join(src.MatchesDir, strconv.FormatInt(matchID, 10))
+	r, err := asidecar.Open(dir)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return Result{}, fmt.Errorf("the analysis sidecar is missing: %w", err)
+		}
+		return Result{}, fmt.Errorf("couldn't read the analysis sidecar: %w", err)
+	}
+	frames, err := r.Frames(math.MinInt32, math.MaxInt32, nil)
+	if err != nil {
+		return Result{}, fmt.Errorf("couldn't read the frames: %w", err)
+	}
+	ticks, err := r.Ticks(math.MinInt32, math.MaxInt32)
+	if err != nil {
+		return Result{}, fmt.Errorf("couldn't read the tick samples: %w", err)
+	}
+	doors, err := r.Doors()
+	if err != nil {
+		return Result{}, fmt.Errorf("couldn't read the doors: %w", err)
+	}
+	journals, err := r.SmokeVoxels()
+	if err != nil {
+		return Result{}, fmt.Errorf("couldn't read the smoke journals: %w", err)
+	}
+	rows, err := st.GetRoundInfos(matchID)
+	if err != nil {
+		return Result{}, fmt.Errorf("couldn't load the rounds: %w", err)
+	}
+	spans := make([]RoundSpan, len(rows))
+	for i, ri := range rows {
+		spans[i] = RoundSpan{Number: ri.Number, StartTick: ri.StartTick, EndTick: ri.EndTick}
+	}
+	evRows, err := st.GetEvents(models.EventFilter{MatchID: matchID, Limit: store.MaxEventLimit})
+	if err != nil {
+		return Result{}, fmt.Errorf("couldn't load the events: %w", err)
+	}
+	events := make([]models.Event, len(evRows))
+	for i, er := range evRows {
+		events[i] = models.EventFromRow(er)
+	}
+	generic, err := st.SmokeGenericEvents(matchID, "smokegrenade_detonate", "smokegrenade_expired")
+	if err != nil {
+		return Result{}, err
+	}
+	in := Inputs{
+		Frames:   frames,
+		Ticks:    ticks,
+		Doors:    doors,
+		Journals: journals,
+		HE:       extract.HEBlasts(events),
+		Shots:    ShotsOf(events),
+		Rounds:   RoundRangesOf(spans, m.DurationTicks),
+		Smokes:   SmokeVolumesOf(events, generic),
+	}
+	occ, release, err := src.Geometry(m.Map, doors)
+	if err != nil {
+		return Result{}, fmt.Errorf("the render geometry is unavailable: %w", err)
+	}
+	defer release()
+	return Build(in, occ, DefaultRule())
+}

@@ -4,7 +4,6 @@ import (
 	"context"
 	"io"
 	"os"
-	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -57,15 +56,8 @@ func TestGoldenNukeDoorTimeline(t *testing.T) {
 	}
 	defer dec.Close()
 
-	var got []encounter.DoorTrack
 	sink := &doorCaptureSink{}
 	opts := ParseOptions{
-		WindowOccluder: func(_ string, tracks []encounter.DoorTrack) (encounter.Occluder, func(), error) {
-			got = tracks
-			// A pass-through occluder: this test pins the TIMELINE the
-			// parse collects, not the geometry it is read against.
-			return func(int, [3]float64, [3]float64) bool { return false }, func() {}, nil
-		},
 		// The sidecar stream's ONE delivery (extract.DoorSink): the
 		// same tracks the occluder above receives — the parse's two
 		// timeline consumers can never diverge.
@@ -75,19 +67,17 @@ func TestGoldenNukeDoorTimeline(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse golden de_nuke: %v", err)
 	}
+	got := sink.tracks
 	if sink.tracks == nil {
 		t.Fatal("DoorSink never called: the parse collected a timeline but delivered no stream")
-	}
-	if !reflect.DeepEqual(sink.tracks, got) {
-		t.Fatalf("DoorSink tracks differ from the occluder's:\nsink:    %+v\noccluder: %+v", sink.tracks, got)
 	}
 	for _, w := range m.Warnings {
 		if strings.Contains(w, "sight-line") {
 			t.Errorf("unexpected sight-line warning: %s", w)
 		}
 	}
-	if len(got) != 4 {
-		t.Fatalf("door tracks = %d, want 4 physical doors (de_nuke's lump), keys: %+v", len(got), keys(got))
+	if len(sink.tracks) != 4 {
+		t.Fatalf("door tracks = %d, want 4 physical doors (de_nuke's lump), keys: %+v", len(sink.tracks), keys(sink.tracks))
 	}
 	var runs, states int
 	openPose, maxRun := false, 0

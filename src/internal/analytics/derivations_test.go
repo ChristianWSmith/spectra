@@ -241,9 +241,9 @@ func TestDerivationDeclarationsMatchSource(t *testing.T) {
 			continue
 		}
 		if len(d.Entry) == 0 {
-			// Import-written (EncounterBuild): its code lives in encounter and
-			// extract, outside this package's source walk. Its declared
-			// threshold is pinned by TestEncounterBuildFingerprintFollowsItsInputs.
+			// EncounterBuild: its code lives in encbuild, outside this package's
+			// source walk. Its declared rule input and threshold are pinned by
+			// TestEncounterBuildFingerprintFollowsItsInputs.
 			continue
 		}
 		names, cfgFields, thrConsts := idx.reach(d.Entry)

@@ -1,41 +1,32 @@
 package store
 
 import (
+	"database/sql"
 	"fmt"
 	"sort"
+	"strings"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
 )
 
-// encounterTables are the three tables SaveEncounterWindows rewrites — the
-// ones its deletes and inserts touch, and the ones its mark below covers.
+// encounterTables are the three tables ReplaceEncounterWindowsTx rewrites: the
+// ones its deletes and inserts touch, and the ones its mark covers.
 var encounterTables = []string{"encounter_window_samples", "encounters", "encounter_windows"}
 
 // EncounterBuildDerivation is the derivation name of the encounter build rule:
-// the stamp SaveEncounterWindows writes beside the three tables, and the
-// tables' producer in tableClasses. analytics registers it with its fingerprint
-// (encounter.BuildVersion + SMOKE_RADIUS).
+// the stamp WriteDerivation writes beside the three tables, and the tables'
+// producer in tableClasses. analytics registers it with its fingerprint.
 const EncounterBuildDerivation = "EncounterBuild"
 
-// SaveEncounterWindows replaces a match's encounter windows, their samples and
-// their encounters in one transaction, and stamps the match's EncounterBuild
-// derivation with buildHash (the live EncounterBuild fingerprint, the build
-// rule that produced these rows) in the SAME transaction: a stamp exists
-// exactly when the rows committed. Derived data: a re-run replaces it all.
+// ReplaceEncounterWindowsTx replaces a match's encounter windows, their samples
+// and their encounters inside the caller's transaction. It is the write half
+// of the EncounterBuild derivation: analytics runs it through WriteDerivation,
+// so the stamp commits with the rows. Derived data: a re-run replaces it all.
 //
 // The writer marks the tables it rewrites itself (one markTableWriteBehind per
-// table, the house pattern of replaceMatchRows): the import pipeline runs it
-// immediately after SaveExtracted, which already marked matchDataTables —
-// these three included — so today's order is safe either way, but the mark
-// belongs to the write. Without it a second caller, or a reordered pipeline,
-// would serve the encounter-reading metrics (the match_aim_*/career_aim_*
-// family) stale values as fresh.
-func (s *Store) SaveEncounterWindows(matchID int64, wins []models.EncounterWindow, buildHash string) error {
-	tx, err := s.db.Begin()
-	if err != nil {
-		return fmt.Errorf("saving encounters: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
+// table), so the encounter-reading metrics (the match_aim_*/career_aim_*
+// family) go behind with the write, whoever calls it.
+func ReplaceEncounterWindowsTx(tx *sql.Tx, matchID int64, wins []models.EncounterWindow) error {
 	for _, t := range encounterTables {
 		if _, err := tx.Exec(`DELETE FROM `+t+` WHERE match_id = ?`, matchID); err != nil {
 			return fmt.Errorf("saving encounters: %w", err)
@@ -93,10 +84,7 @@ func (s *Store) SaveEncounterWindows(matchID int64, wins []models.EncounterWindo
 			return fmt.Errorf("saving encounters: %w", err)
 		}
 	}
-	if err := writeStampTx(tx, matchID, EncounterBuildDerivation, buildHash); err != nil {
-		return fmt.Errorf("saving encounters: %w", err)
-	}
-	return tx.Commit()
+	return nil
 }
 
 // nullSpeed and nullWeapon store the not-sampled cases as NULL: a speed that
@@ -193,4 +181,38 @@ func mergeVisibility(rs []EnemyVisibilityRange) []EnemyVisibilityRange {
 		out = append(out, r)
 	}
 	return out
+}
+
+// SmokeGenericEvents returns a match's smoke lifecycle game events (the
+// detonation and expiry rows the smoke volumes pair), in stored row order.
+// The encounter build reads them; no other row of generic_events is needed.
+func (s *Store) SmokeGenericEvents(matchID int64, names ...string) ([]models.GenericEvent, error) {
+	if len(names) == 0 {
+		return nil, nil
+	}
+	marks := make([]string, len(names))
+	args := make([]any, 0, len(names)+1)
+	args = append(args, matchID)
+	for i, n := range names {
+		marks[i] = "?"
+		args = append(args, n)
+	}
+	rows, err := s.db.Query(`SELECT rowid, name, tick, round, payload_json FROM generic_events
+		WHERE match_id = ? AND name IN (`+strings.Join(marks, ",")+`) ORDER BY rowid`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("couldn't load the smoke events: %w", err)
+	}
+	defer rows.Close()
+	var out []models.GenericEvent
+	for rows.Next() {
+		g := models.GenericEvent{MatchID: matchID}
+		if err := rows.Scan(&g.RowID, &g.Name, &g.Tick, &g.Round, &g.PayloadJSON); err != nil {
+			return nil, fmt.Errorf("couldn't load the smoke events: %w", err)
+		}
+		out = append(out, g)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("couldn't load the smoke events: %w", err)
+	}
+	return out, nil
 }

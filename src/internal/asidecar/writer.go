@@ -75,8 +75,15 @@ type tickSample struct {
 	key      uint32
 	weapon   uint32
 	hasSpeed bool
+	inAir    bool
 	speed    uint64
 }
+
+// Tick sample flag bits (the speed-flags byte of a tick group).
+const (
+	tickFlagSpeed = 1 << 0
+	tickFlagAir   = 1 << 1
+)
 
 type tickPrev struct {
 	tick  int32
@@ -259,7 +266,7 @@ func (w *Writer) AddTicks(tick int32, round int, tickRate float64, samples []mod
 			delete(w.prev, s.SteamID)
 			continue
 		}
-		var ts tickSample
+		ts := tickSample{inAir: s.InAir}
 		if p, ok := w.prev[s.SteamID]; ok && w.tHave && p.tick == w.tLast {
 			if v, ok := models.TickSpeed(p.tick, p.round, p.x, p.y, tick, round, s.X, s.Y, tickRate); ok {
 				ts.hasSpeed = true
@@ -344,12 +351,16 @@ func encodeTickBlock(ticks []int32, counts []int, samples []tickSample) []byte {
 		for _, m := range g {
 			b = binary.AppendUvarint(b, uint64(samples[m].weapon))
 		}
+		// Flags per sample: bit 0 hasSpeed, bit 1 in air (the window builder's Air).
 		for _, m := range g {
+			var f byte
 			if samples[m].hasSpeed {
-				b = append(b, 1)
-			} else {
-				b = append(b, 0)
+				f |= tickFlagSpeed
 			}
+			if samples[m].inAir {
+				f |= tickFlagAir
+			}
+			b = append(b, f)
 		}
 		vals := make([]uint64, len(g))
 		for k, m := range g {

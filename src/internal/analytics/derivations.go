@@ -72,6 +72,10 @@ const (
 	InBurstGap = "burst_gap"
 	// InBurstMinShots is Config.BurstMinShots (shots, burst_min_shots).
 	InBurstMinShots = "burst_min_shots"
+	// InEncounterRule is the encounter build rule's canonical text (encbuild.Rule.Canonical:
+	// the sampling method id and parameters, and the timeline rules). The default rule is
+	// the only one wired today; a settings change (W4) moves it.
+	InEncounterRule = "encounter_rule"
 )
 
 // Derivation is one registry entry.
@@ -179,18 +183,20 @@ var Derivations = []Derivation{
 		Entry:      []string{"ThrowFacts"}},
 	{Name: "ZoneLinks", Version: 2, Tables: []string{"event_zones"},
 		Inputs: []string{InZoneSet}, Upstream: []string{"Utility"}, Entry: []string{"ZoneLinks"}},
-	// EncounterBuild is the import-built encounter rule (encounter.Build /
-	// BuildWindows through extract's smoke gate). Written by the importer's
-	// SaveEncounterWindows, NOT by Compute: its stamp rides that transaction,
-	// and a stale stamp routes the match to Reprocess (see RecomputeAll). Its
-	// fingerprint reads no tick rate or rule input, so every rate's published
-	// map carries the same value (freshness joins a match at its own rate).
-	// The thresholds it reads are the registry entries the build consumes
-	// (SMOKE_RADIUS); the rest of the build's constants are code under
-	// encounter.BuildVersion.
+	// EncounterBuild is the encounter build rule (encbuild, run by EncounterBuildStep
+	// from the analysis sidecar and the match's events and rounds). Its rows and its
+	// stamp commit in one transaction (store.WriteDerivation). Its fingerprint reads
+	// the rule (the sampling method and its parameters, the timeline rules: InEncounterRule)
+	// and the SMOKE_RADIUS fallback; the rule's code is encounter.BuildVersion. It runs
+	// before Compute whenever its stamp is stale, so the rows it writes are current when
+	// AimFacts reads them. It reads no tick rate or zone, so every rate's map carries the
+	// same value.
 	{Name: store.EncounterBuildDerivation, Version: encounter.BuildVersion,
 		Tables:     []string{"encounter_window_samples", "encounters", "encounter_windows"},
-		Thresholds: []string{"SMOKE_RADIUS"}},
+		Inputs:     []string{InEncounterRule},
+		Thresholds: []string{"SMOKE_RADIUS"},
+		// Entry is empty: the build's code lives in encbuild (outside this package's walk).
+	},
 	// The rollups below are written by Compute's shared body but are not
 	// per-match derivations: no stamp, and their own invariants are tested
 	// where they live.
@@ -241,6 +247,8 @@ func inputValue(name string, cfg Config, zoneHash string) (string, error) {
 		return strconv.FormatFloat(cfg.BurstGapMS, 'g', -1, 64), nil
 	case InBurstMinShots:
 		return strconv.FormatFloat(cfg.BurstMinShots, 'g', -1, 64), nil
+	case InEncounterRule:
+		return encounter.DefaultRuleCanonical(), nil
 	}
 	return "", fmt.Errorf("derivation input %q has no encoding", name)
 }
@@ -354,9 +362,9 @@ func fingerprintOf(name string, cfg Config, zoneHash string, memo map[string]str
 	return fp, nil
 }
 
-// EncounterBuildFingerprint is the live EncounterBuild fingerprint: the
-// stamp the import writes beside the encounter rows (SaveEncounterWindows).
-// It reads no config, so it is the same under every tick rate and rule set.
+// EncounterBuildFingerprint is the live EncounterBuild fingerprint: the stamp
+// EncounterBuildRun writes beside the encounter rows. It reads no config, so it
+// is the same under every tick rate and rule set.
 func EncounterBuildFingerprint() (string, error) {
 	return fingerprintOf(store.EncounterBuildDerivation, Config{}, "", map[string]string{})
 }

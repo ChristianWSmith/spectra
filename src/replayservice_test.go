@@ -20,7 +20,7 @@ func TestReplayServiceEnemyVisibility(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateMatchRow: %v", err)
 	}
-	if err := st.SaveEncounterWindows(id, []models.EncounterWindow{
+	if err := saveEncounterWindowsForTest(st, id, []models.EncounterWindow{
 		{Round: 1, P1: "100", P2: "200", StartTick: 10, EndTick: 20},
 		{Round: 1, P1: "100", P2: "300", StartTick: 15, EndTick: 30},
 	}, "eb-v1"); err != nil {

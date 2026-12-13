@@ -13,7 +13,6 @@ import (
 	"github.com/klauspost/compress/zstd"
 
 	"github.com/ChristianWSmith/spectra/internal/asidecar"
-	"github.com/ChristianWSmith/spectra/internal/encounter"
 	"github.com/ChristianWSmith/spectra/internal/extract"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/sidecar"
@@ -38,13 +37,11 @@ func (r *recordingAnalysis) AddFrame(tick int32, players []extract.PositionPlaye
 // the analysis sink optionally attached (nil: no analysis capture).
 func parseDemoForAnalysis(t *testing.T, replayDir string, analysis extract.AnalysisSink) {
 	t.Helper()
-	parseDemoFileForAnalysis(t, demoPath, replayDir, analysis, nil)
+	parseDemoFileForAnalysis(t, demoPath, replayDir, analysis)
 }
 
-// parseDemoFileForAnalysis is parseDemoForAnalysis for any golden demo path,
-// with an optional WindowOccluder (nil: no windows, as a bare analysis import).
-func parseDemoFileForAnalysis(t *testing.T, path, replayDir string, analysis extract.AnalysisSink,
-	occluder func(string, []encounter.DoorTrack) (encounter.Occluder, func(), error)) {
+// parseDemoFileForAnalysis is parseDemoForAnalysis for any golden demo path.
+func parseDemoFileForAnalysis(t *testing.T, path, replayDir string, analysis extract.AnalysisSink) {
 	t.Helper()
 	f, err := os.Open(path) //nolint:gosec // fixed repo-root golden demo
 	if err != nil {
@@ -69,10 +66,9 @@ func parseDemoFileForAnalysis(t *testing.T, path, replayDir string, analysis ext
 		t.Fatalf("sidecar writer: %v", err)
 	}
 	em, err := extract.Parse(t.Context(), reader, extract.ParseOptions{
-		UtilityPrices:  models.UtilityPrices(seededPrices),
-		Positions:      w,
-		Analysis:       analysis,
-		WindowOccluder: occluder,
+		UtilityPrices: models.UtilityPrices(seededPrices),
+		Positions:     w,
+		Analysis:      analysis,
 	})
 	if err != nil {
 		t.Fatalf("parse: %v", err)
@@ -240,7 +236,7 @@ func TestAnalysisDoorsWithoutOccluder(t *testing.T) {
 	}
 	matchDir := t.TempDir()
 	rec := &recordingAnalysis{Writer: asidecar.NewWriter(matchDir)}
-	parseDemoFileForAnalysis(t, path, t.TempDir(), rec, nil)
+	parseDemoFileForAnalysis(t, path, t.TempDir(), rec)
 	meta, err := rec.Close()
 	if err != nil {
 		t.Fatalf("analysis close: %v", err)

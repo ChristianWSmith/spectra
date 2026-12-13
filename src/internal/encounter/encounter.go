@@ -18,7 +18,7 @@ import "sort"
 // a change to a registry tunable the build reads (SMOKE_RADIUS), makes every
 // match built under the old rule behind, and the fix is a re-parse
 // (Reprocess), because the per-frame parser state is not kept.
-const BuildVersion = 1
+const BuildVersion = 2
 
 // Pos is one participant's sampled position at a frame.
 type Pos struct {
@@ -120,8 +120,33 @@ func eye(p Pos) [3]float64 { return [3]float64{p.X, p.Y, p.Z + eyeZ(p)} }
 // top of the box and the four corners at mid height: 8 points per enemy.
 const hullHalfWidth = 16.0
 
-// Targets returns the enemy's bounding-box sample points. A line counts as clear
-// when it reaches any of them.
+// Sampler is the visibility method: the enemy's sample points, and a line of
+// sight counts as clear when it reaches any one of them. Its ID and Params are
+// fingerprinted by the EncounterBuild derivation, so a change to either moves
+// the stamp and every match built under the old method goes behind.
+type Sampler interface {
+	// ID is the method's stable name (e.g. "hull-corners-v1").
+	ID() string
+	// Params is the method's canonical parameter text ("" when it has none).
+	Params() string
+	// Points returns the enemy's sample points for one tick.
+	Points(p Pos) [][3]float64
+}
+
+// HullCorners is method "hull-corners-v1", today's rule: the 4 corners of the
+// enemy's bounding box at 2 heights (mid height and top), 8 points per enemy.
+type HullCorners struct{}
+
+// ID implements Sampler.
+func (HullCorners) ID() string { return "hull-corners-v1" }
+
+// Params implements Sampler: the rule has no parameters (its box is a game fact).
+func (HullCorners) Params() string { return "" }
+
+// Points implements Sampler.
+func (HullCorners) Points(p Pos) [][3]float64 { return Targets(p) }
+
+// Targets returns the enemy's bounding-box sample points (HullCorners).
 func Targets(p Pos) [][3]float64 {
 	top := eyeZ(p) + 8
 	heights := []float64{top * 0.5, top}
@@ -138,8 +163,8 @@ func Targets(p Pos) [][3]float64 {
 
 // anyClear reports whether the shooter's eye reaches any of the enemy's sample
 // points without being blocked at tick.
-func anyClear(from [3]float64, enemy Pos, occ Occluder, tick int) bool {
-	for _, t := range Targets(enemy) {
+func anyClear(from [3]float64, enemy Pos, occ Occluder, tick int, s Sampler) bool {
+	for _, t := range s.Points(enemy) {
 		if !occ(tick, from, t) {
 			return true
 		}
@@ -164,7 +189,7 @@ func frameAt(frames []Frame, tick int) int {
 
 // visibleEnemy returns the first enemy of the shooter visible at frame f, or
 // ok=false when none is.
-func visibleEnemy(f Frame, shooter uint64, occ Occluder) (enemy uint64, ok bool) {
+func visibleEnemy(f Frame, shooter uint64, occ Occluder, m Sampler) (enemy uint64, ok bool) {
 	s, present := f.Players[shooter]
 	if !present || s.Side == "" {
 		return 0, false
@@ -181,7 +206,7 @@ func visibleEnemy(f Frame, shooter uint64, occ Occluder) (enemy uint64, ok bool)
 		if id == shooter || p.Side == "" || p.Side == s.Side {
 			continue
 		}
-		if anyClear(se, p, occ, f.Tick) {
+		if anyClear(se, p, occ, f.Tick, m) {
 			return id, true
 		}
 	}
@@ -190,19 +215,19 @@ func visibleEnemy(f Frame, shooter uint64, occ Occluder) (enemy uint64, ok bool)
 
 // pairVisibleAt reports whether the shooter and enemy are both present and
 // the segment between them is clear at frame f.
-func pairVisibleAt(f Frame, shooter, enemy uint64, occ Occluder) bool {
+func pairVisibleAt(f Frame, shooter, enemy uint64, occ Occluder, m Sampler) bool {
 	s, ok1 := f.Players[shooter]
 	e, ok2 := f.Players[enemy]
 	if !ok1 || !ok2 || s.Side == "" || e.Side == "" || s.Side == e.Side {
 		return false
 	}
-	return anyClear(eye(s), e, occ, f.Tick)
+	return anyClear(eye(s), e, occ, f.Tick, m)
 }
 
 // Build returns the encounters for the shots, in shot order. frames must be
 // sorted by Tick. maxHalf bounds how far a window may extend from its seed
 // (ticks, each direction); 0 means no bound beyond the round.
-func Build(frames []Frame, shots []Shot, rounds map[int]Range, occ Occluder, maxHalf int) ([]Encounter, Stats) {
+func Build(frames []Frame, shots []Shot, rounds map[int]Range, occ Occluder, maxHalf int, m Sampler) ([]Encounter, Stats) {
 	sort.Slice(shots, func(i, j int) bool { return shots[i].Tick < shots[j].Tick })
 	var st Stats
 	var out []Encounter
@@ -230,7 +255,7 @@ func Build(frames []Frame, shots []Shot, rounds map[int]Range, occ Occluder, max
 			st.NoLineOfSight++
 			continue
 		}
-		enemy, ok := visibleEnemy(frames[i], sh.Shooter, occ)
+		enemy, ok := visibleEnemy(frames[i], sh.Shooter, occ, m)
 		if !ok {
 			st.NoLineOfSight++
 			continue
@@ -249,14 +274,14 @@ func Build(frames []Frame, shots []Shot, rounds map[int]Range, occ Occluder, max
 		// Backward from the seed frame while the pair stays visible.
 		first := i
 		for k := i - 1; k >= 0 && frames[k].Tick >= lo; k-- {
-			if !pairVisibleAt(frames[k], sh.Shooter, enemy, occ) {
+			if !pairVisibleAt(frames[k], sh.Shooter, enemy, occ, m) {
 				break
 			}
 			first = k
 		}
 		last := i
 		for k := i + 1; k < len(frames) && frames[k].Tick <= hi; k++ {
-			if !pairVisibleAt(frames[k], sh.Shooter, enemy, occ) {
+			if !pairVisibleAt(frames[k], sh.Shooter, enemy, occ, m) {
 				break
 			}
 			last = k

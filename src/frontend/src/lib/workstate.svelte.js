@@ -9,8 +9,9 @@
 // import (App copies the snapshot into its own $state through
 // subscribeWork).
 //
-// The seven sources (owner ruling 2026-11-17 — all of them; hold added
-// 2026-12-07 with the free-memory gate). Analysis is NOT one of them: a
+// The eight sources (owner ruling 2026-11-17 — all of them; hold added
+// 2026-12-07 with the free-memory gate; visibility added with the encounter
+// build moving to analysis). Ordinary analysis is NOT one of them: a
 // background recompute is light work (no budget token, no heavy-work
 // indicator), so its spectra:analysis-* events never drive the pill:
 //   jobs      — spectra:job-progress / job-done through services.js's
@@ -26,6 +27,11 @@
 //               carries no progress point (never in determinate()'s
 //               activeSources); it exists so the pill stays up and can
 //               show its "system memory low" line while work waits.
+//   visibility — spectra:encounter-build (services.js's encounter-build
+//               store): a recompute batch that rebuilds stale encounter
+//               windows. ONE steady state per batch (true at its start,
+//               false at its last member), never per match. Like hold it is
+//               a visibility source only: no progress point.
 //   assets    — runWork-wrapped: services.js's three extractors (the
 //               canonical wrapper layer — covers extractAllAssets callers
 //               AND Replay's direct auto-extract of icons).
@@ -71,7 +77,13 @@
 // (progress 0 = the indeterminate bar per StatusChip's contract). Two
 // determinate stores, or any other active source, shows indeterminate —
 // no invented cross-source math.
-import { subscribeJobProgress, subscribeMetricProgress, subscribeWorkHold, errText } from './services.js';
+import {
+  subscribeJobProgress,
+  subscribeMetricProgress,
+  subscribeWorkHold,
+  subscribeEncounterBuild,
+  errText,
+} from './services.js';
 import { setCompileTracker } from './componentruntime/compileclient.js';
 
 // The settle window: hide only after the aggregate stays empty this long.
@@ -97,6 +109,9 @@ let metricsActive = false;
 // "system memory low" line can be seen, and it lifts dismissal on its
 // 0→N transition like every other source.
 let holdCount = 0;
+// encounterBuildActive — a stale encounter build batch is rebuilding windows
+// (spectra:encounter-build). A visibility source: steady, no progress point.
+let encounterBuildActive = false;
 let jobsSnap = new Map(); // jobId -> payload (determinate read)
 let metricsSnap = new Map(); // metricId -> payload (determinate read)
 
@@ -109,7 +124,7 @@ const subs = new Set();
 let wired = false;
 
 function anyActive() {
-  return jobsActive || metricsActive || wrappedLive > 0 || holdCount > 0;
+  return jobsActive || metricsActive || wrappedLive > 0 || holdCount > 0 || encounterBuildActive;
 }
 
 // The pill's display snapshot. status 'failed' + the held message when an
@@ -132,7 +147,8 @@ function snapshot() {
 // a single entry → that entry's job-wide point + stage; anything else is
 // 0 (StatusChip's indeterminate bar — never a fabricated aggregate).
 function determinate() {
-  const activeSources = (jobsActive ? 1 : 0) + (metricsActive ? 1 : 0) + (wrappedLive > 0 ? 1 : 0);
+  const activeSources =
+    (jobsActive ? 1 : 0) + (metricsActive ? 1 : 0) + (wrappedLive > 0 ? 1 : 0) + (encounterBuildActive ? 1 : 0);
   if (activeSources !== 1) return { progress: 0, stage: '' };
   if (jobsActive && jobsSnap.size === 1) {
     const p = jobsSnap.values().next().value;
@@ -314,6 +330,14 @@ function wire() {
     setHold(n);
     evaluate();
   });
+  // visibility: the encounter-build batch's steady state (services.js's
+  // encounter-build store). Its idle→busy edge re-shows a dismissed pill, like
+  // every other source.
+  subscribeEncounterBuild((on) => {
+    if (on && !encounterBuildActive) clearDismissed();
+    encounterBuildActive = on;
+    evaluate();
+  });
 }
 
 // resetWorkState — the cross-test isolation hook (the resetViewState()
@@ -327,6 +351,7 @@ export function resetWorkState() {
   jobsActive = false;
   metricsActive = false;
   holdCount = 0;
+  encounterBuildActive = false;
   jobsSnap = new Map();
   metricsSnap = new Map();
   dismissed = false;

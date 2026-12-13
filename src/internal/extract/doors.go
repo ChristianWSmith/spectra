@@ -12,8 +12,8 @@ import (
 
 // The demo side of pose-gated door occlusion: a per-door timeline collected
 // while the parse runs, handed to the sight-line occluder at parse end
-// (Parse's WindowOccluder call). Nothing is stored — the timeline lives in
-// memory beside the encounter frames it serves, exactly like they do.
+// (the analysis sink at parse end). The analysis sidecar stores it; the
+// encounter build reads it there.
 //
 // Two rules make the timeline trustworthy (CS2.md, "Door entities in demos"):
 // it is keyed by classname + origin, never by entity index (the demo recycles
@@ -385,10 +385,10 @@ func afterBound(bounds []int, tick int) bool {
 // returned from AddDoors fails the parse (a match whose timeline could
 // not be stored must not ship half a sidecar).
 //
-// The timeline is collected while the window collector runs
-// (ParseOptions.WindowOccluder — every import path wires it), so a
-// parse with no window occluder collects no timeline and delivers
-// nothing: absence is the same answer a door-less demo gives.
+// The timeline is collected when an analysis or a replay door sink is
+// wired (ParseOptions.Analysis / Doors), so a parse with neither collects
+// no timeline and delivers nothing: absence is the same answer a door-less
+// demo gives.
 type DoorSink interface {
 	AddDoors(tracks []encounter.DoorTrack) error
 }

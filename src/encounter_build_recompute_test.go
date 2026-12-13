@@ -2,17 +2,26 @@ package main
 
 import (
 	"database/sql"
-	"errors"
 	"path/filepath"
-	"slices"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/ChristianWSmith/spectra/internal/analytics"
+	"github.com/ChristianWSmith/spectra/internal/budget"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
+// runSeen is what one run's compute saw: whether the compute slot was held and
+// whether the budget token was held (against a budget of one, a held token
+// makes AcquireWait on a closed channel fail).
+type runSeen struct {
+	slotHeld  bool
+	tokenHeld bool
+}
+
 // stampEncounterBuildLive writes the match's EncounterBuild stamp under the
-// live build fingerprint, as the import does beside the encounter rows.
+// live build fingerprint, as a completed build does beside its rows.
 func stampEncounterBuildLive(t *testing.T, st *store.Store, matchID int64) {
 	t.Helper()
 	fp, err := analytics.EncounterBuildFingerprint()
@@ -24,63 +33,83 @@ func stampEncounterBuildLive(t *testing.T, st *store.Store, matchID int64) {
 	}
 }
 
-// A match whose EncounterBuild stamp is stale is routed to Reprocess, never to
-// Compute (Compute cannot rebuild its encounter rows). A match behind only for
-// the Compute derivations still computes.
-func TestRecomputeAllRoutesStaleEncounterBuildToReprocess(t *testing.T) {
-	st, err := store.Open(filepath.Join(t.TempDir(), "testrecomputeallroutesencounterbuild.db"))
-	if err != nil {
-		t.Fatalf("store.Open: %v", err)
+// The encounter build is heavy: a stale match takes ONE budget token before the
+// compute slot, and a current match takes none. Inside the compute the slot is
+// held and, for a heavy run, the token is held too (the token-before-slot order).
+func TestRecomputeRunnerTakesTokenOnlyForStaleEncounterBuilds(t *testing.T) {
+	b := budget.New(1)
+	var r recomputeRunner
+	r.useBudget(b)
+	r.useComputeLock(&sync.Mutex{})
+	seen := map[int64]runSeen{}
+	var mu sync.Mutex
+	done := make(chan struct{}, 2)
+	emit := func(name string, payload any) {
+		if name == eventAnalysisDone {
+			done <- struct{}{}
+		}
 	}
-	t.Cleanup(func() { _ = st.Close() })
-	var reprocessed []int64
-	as := &AnalyticsService{st: st, reprocess: func(id int64) (int64, error) {
-		reprocessed = append(reprocessed, id)
-		return id, nil
-	}}
-
-	stale := seedReadyMatch(t, st, 1)   // never built under the encounter rule
-	compute := seedReadyMatch(t, st, 2) // encounter build current, analysis behind
-	current := seedReadyMatch(t, st, 3) // everything current
-	if err := stampMatchLive(st, current); err != nil {
-		t.Fatalf("stamp current: %v", err)
+	closed := make(chan struct{})
+	close(closed)
+	probe := func(id int64) func() error {
+		return func() error {
+			// The run holds the slot, so a probe TryLock fails; one that
+			// acquires it was not held and must give it back.
+			acquired := r.gate().TryLock()
+			slotHeld := !acquired
+			if acquired {
+				r.gate().Unlock()
+			}
+			// With one token: a free token grants at once, a held one fails on the closed channel.
+			tokenHeld := !b.AcquireWait(closed)
+			if !tokenHeld {
+				b.Release()
+			}
+			mu.Lock()
+			seen[id] = runSeen{slotHeld: slotHeld, tokenHeld: tokenHeld}
+			mu.Unlock()
+			return nil
+		}
 	}
-	stampEncounterBuildLive(t, st, compute)
-
-	res, err := as.RecomputeAll()
-	if err != nil {
-		t.Fatalf("RecomputeAll: %v", err)
+	r.submit(1, true, emit, probe(1))
+	<-done
+	r.submit(2, false, emit, probe(2))
+	<-done
+	if got := seen[1]; !got.slotHeld || !got.tokenHeld {
+		t.Errorf("stale run saw slot=%v token=%v, want both held", got.slotHeld, got.tokenHeld)
 	}
-	want := RecomputeAllResult{Submitted: 1, Reprocessed: 1, Total: 2}
-	if res != want {
-		t.Fatalf("RecomputeAll = %+v, want %+v (stale encounter build → reprocess; analysis-behind → compute)", res, want)
+	if got := seen[2]; !got.slotHeld || got.tokenHeld {
+		t.Errorf("current run saw slot=%v token=%v, want slot held and no token", got.slotHeld, got.tokenHeld)
 	}
-	if !slices.Equal(reprocessed, []int64{stale}) {
-		t.Errorf("reprocess calls = %v, want [%d]", reprocessed, stale)
-	}
-	waitStamp(t, st, compute)
 }
 
-// A refused re-parse (the demo file is missing, say) is counted as skipped and
-// the match stays behind for the next run.
-func TestRecomputeAllCountsRefusedReprocessAsSkipped(t *testing.T) {
-	st, err := store.Open(filepath.Join(t.TempDir(), "testrecomputeallrefusedreprocess.db"))
+// A stale EncounterBuild stamp is no longer a re-parse: the match is queued for
+// analysis (heavy), and a missing analysis sidecar fails that match's run
+// honestly instead of routing it anywhere else.
+func TestRecomputeAllStaleEncounterBuildIsAnalysedNotReprocessed(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "testrecomputeallstaleencounter.db"))
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	as := &AnalyticsService{st: st, reprocess: func(int64) (int64, error) {
-		return 0, errors.New("demo file missing")
-	}}
-	id := seedReadyMatch(t, st, 1)
+	as := &AnalyticsService{st: st, budget: budget.New(1)}
+
+	stale := seedReadyMatch(t, st, 1)
 	res, err := as.RecomputeAll()
 	if err != nil {
 		t.Fatalf("RecomputeAll: %v", err)
 	}
-	if want := (RecomputeAllResult{Skipped: 1, Total: 1}); res != want {
-		t.Fatalf("RecomputeAll = %+v, want %+v", res, want)
+	if want := (RecomputeAllResult{Submitted: 1, Total: 1}); res != want {
+		t.Fatalf("RecomputeAll = %+v, want %+v (a stale encounter build is analysed, never reprocessed)", res, want)
 	}
-	if stale, err := st.EncounterBuildStale(id); err != nil || !stale {
-		t.Errorf("refused match EncounterBuildStale = %v, %v; want still stale", stale, err)
+	deadline := time.Now().Add(10 * time.Second)
+	for as.rc.inFlight() > 0 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if as.rc.inFlight() != 0 {
+		t.Fatal("the stale match's analysis did not finish")
+	}
+	if still, err := st.EncounterBuildStale(stale); err != nil || !still {
+		t.Errorf("EncounterBuildStale after a failed build = %v, %v; want still stale", still, err)
 	}
 }

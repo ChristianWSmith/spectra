@@ -334,7 +334,7 @@ func TestMatchStatusRewriteMarksMatchUnitBehind(t *testing.T) {
 }
 
 // A metric that reads one of the encounter tables goes behind when
-// SaveEncounterWindows rewrites them, with NO SaveExtracted before it: the
+// saveEncounterWindowsForTest rewrites them, with NO SaveExtracted before it: the
 // import pipeline runs the two back to back (SaveExtracted already marked
 // matchDataTables, these three included), so the rewrite's own mark is what a
 // reordered pipeline or a second caller depends on. The mark is table-granular
@@ -354,7 +354,7 @@ func TestEncounterRewriteMarksEncounterReadersBehind(t *testing.T) {
 	if c := coverageOf(t, s, enc.ID); c.Behind {
 		t.Fatalf("encounter metric before the rewrite = %+v, want fresh", c)
 	}
-	if err := s.SaveEncounterWindows(m1, []models.EncounterWindow{{
+	if err := saveEncounterWindowsForTest(s, m1, []models.EncounterWindow{{
 		Round: 1, P1: "100", P2: "200", StartTick: 1, EndTick: 60,
 		Encounters: []models.Encounter{{Shooter: "100", Enemy: "200", StartTick: 1, EndTick: 60, SeedTick: 1}},
 	}}, testEncounterBuild); err != nil {

@@ -20,7 +20,7 @@ type WindowSample struct {
 	// Smoked marks that the eye-to-eye segment between the pair passed
 	// through a live smoke volume (sphere of encounter.SmokeRadius at its
 	// detonation position) at this tick. Computed once at window build time
-	// (extract.windowCollector.build → encounter.SmokedAt) and stored with
+	// (encbuild.Build → encounter.SmokedAt) and stored with
 	// the row; consumers read the stored value — never thresholded at read
 	// time. Blind/flash events play NO part (owner ruling 2026-12-05: smoke
 	// aware, NOT blind aware).

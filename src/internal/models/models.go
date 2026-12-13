@@ -748,10 +748,7 @@ type ExtractedMatch struct {
 	// damage) read from CMsgSosStartSoundEvent — persisted to the
 	// sound_events table by SaveExtracted like every other child.
 	SoundEvents []SoundEvent `json:"soundEvents"`
-	// Windows are the encounter windows, built during the parse (see
-	// extract.windowCollector). Empty when no occluder was supplied.
-	Windows  []EncounterWindow `json:"windows"`
-	Warnings []string          `json:"warnings"`
+	Warnings    []string     `json:"warnings"`
 }
 
 // RoundLossBonus is one side's CS2 loss-bonus level for one round

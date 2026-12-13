@@ -83,10 +83,10 @@ var tableClasses = map[string]tableClass{
 	"event_zones": {Kind: kindAnalysis, Readable: true, RuleAxis: true, ZoneTouched: true,
 		Producers: []string{"ZoneLinks"}},
 
-	// The import-built encounter tables (library → SaveEncounterWindows, from
-	// the per-frame parse). Not facts: their rows are the encounter build
-	// rule's output, so they are stamped by the EncounterBuild derivation
-	// (encounter.BuildVersion + SMOKE_RADIUS) in the same transaction. Not
+	// The encounter tables (encbuild's EncounterBuild step, from the analysis
+	// sidecar). Not facts: their rows are the encounter build rule's output, so
+	// they are stamped by the EncounterBuild derivation (its rule text and
+	// encounter.BuildVersion) in the same transaction. Not
 	// analysis either: no rule value rewrites them (no RuleAxis), and Compute
 	// never writes them. A stale stamp is repaired by Reprocess, not Compute.
 	"encounters":               {Kind: kindDerived, Readable: true, Producers: []string{EncounterBuildDerivation}},
@@ -170,7 +170,7 @@ var tableClasses = map[string]tableClass{
 const (
 	kindFact     = "fact"
 	kindAnalysis = "analysis"
-	// kindDerived: written at import by a build rule (not Compute), stamped
+	// kindDerived: written by a build rule (not Compute), stamped
 	// under a versioned fingerprint of its own (the encounter tables).
 	kindDerived    = "derived"
 	kindProvenance = "provenance"

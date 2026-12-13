@@ -53,7 +53,7 @@ func counterStrafeShot(t *testing.T, st *store.Store, speed float64) int64 {
 	if err != nil {
 		t.Fatalf("EncounterBuildFingerprint: %v", err)
 	}
-	if err := st.SaveEncounterWindows(id, []models.EncounterWindow{{Round: 1, P1: "100", P2: "200", StartTick: 1, EndTick: 60, Samples: samples}}, fp); err != nil {
+	if err := saveEncounterWindowsForTest(st, id, []models.EncounterWindow{{Round: 1, P1: "100", P2: "200", StartTick: 1, EndTick: 60, Samples: samples}}, fp); err != nil {
 		t.Fatalf("SaveEncounterWindows: %v", err)
 	}
 	if err := st.SetMatchStatus(id, models.StatusReady, ""); err != nil {
