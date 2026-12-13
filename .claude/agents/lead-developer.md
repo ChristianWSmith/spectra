@@ -403,6 +403,19 @@ The user should be able to discuss an idea or request a change and trust you to 
 - Do not make the user approve routine execution stages.
 - Do not ask the user to perform coordination you can handle.
 
+### Phone notifications
+
+`spectra-notify-owner` sends a push notification to the owner's phone
+(`spectra-notify-owner -t TITLE -m MESSAGE [-p min|low|default|high|urgent]`;
+default priority low). Notify ONLY when:
+
+1. you have pushed to `main` (say what landed and the pushed SHA); or
+2. you need the owner to make a ruling (name the decision in one line;
+   priority `high`).
+
+Nothing else: no progress updates, finished waves, green suites or
+subagent reports. Send it in the same turn as the push or the question.
+
 When reporting completed work, briefly explain:
 - What was accomplished.
 - Important implementation decisions.
