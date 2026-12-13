@@ -322,21 +322,14 @@ func (s *scan) writerIndex() map[string]map[string]bool {
 		}
 		for _, b := range fn.Blocks {
 			for _, in := range b.Instrs {
-				// A struct built as a value (a composite literal) is stored whole:
-				// that writes every field of the type. A copy of an existing
-				// struct (a load, as a value receiver makes) writes nothing.
-				if st, ok := in.(*ssa.Store); ok && !isLoad(st.Val) {
-					if named, ok := st.Val.Type().(*types.Named); ok {
-						if stt, ok := named.Underlying().(*types.Struct); ok {
-							for i := 0; i < stt.NumFields(); i++ {
-								if fk, ok := s.fieldKey(named, i); ok {
-									addWriter(out, fk, wk)
-								}
-							}
-						}
-					}
-					continue
-				}
+				// A field is written only by a store through its address. A
+				// composite literal builds its value in a temporary and stores each
+				// element through a FieldAddr of that temporary: a keyed literal
+				// stores its keyed fields, an unkeyed literal every field. A
+				// whole-struct Store copies a value built elsewhere (a parameter
+				// spilled to its stack slot, a call result, a zero constant), so it
+				// writes no field of its own: the build site already counted those
+				// writes, in the function that built the value.
 				fa, ok := in.(*ssa.FieldAddr)
 				if !ok || !isWriteAddr(fa) {
 					continue
@@ -422,20 +415,6 @@ func (s *scan) unfedBound(srcCalled map[string]bool, writers map[string]map[stri
 		}
 	}
 	return lines
-}
-
-// addWriter records wk as a writer of field key fk.
-func addWriter(out map[string]map[string]bool, fk, wk string) {
-	if out[fk] == nil {
-		out[fk] = map[string]bool{}
-	}
-	out[fk][wk] = true
-}
-
-// isLoad reports whether v is a load through a pointer (a copy of a struct).
-func isLoad(v ssa.Value) bool {
-	u, ok := v.(*ssa.UnOp)
-	return ok && u.Op == token.MUL
 }
 
 // markProdLiterals marks the fields a production composite literal sets. The
