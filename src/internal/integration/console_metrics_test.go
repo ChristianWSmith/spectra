@@ -196,10 +196,7 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 	emptyOK := map[string]bool{
 		"match_clutches": true, "match_clutch_win_rate": true, "match_clutch_avg_size": true,
 		"match_clutch_avg_equip": true,
-		// The seeded corpus holds no death_drops rows (the drops are inferred
-		// at analyze), so the drop rollup has no subject groups.
-		"match_weapon_drops": true,
-		"career_clutches":    true, "career_clutch_win_rate": true,
+		"career_clutches":        true, "career_clutch_win_rate": true,
 		"match_clutch_wins": true,
 		// The corpus holds no encounter windows, so the match aim rows (DESIGN.md 6.13) have no
 		// rows. Their values are proven on synthetic matches in the store known-answer test.

@@ -1,6 +1,8 @@
 package store
 
 import (
+	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -1934,6 +1936,46 @@ func TestRoundDurationRunsToNextStart(t *testing.T) {
 }
 
 func intPtr(n int) *int { return &n }
+
+// TestMatchWeaponDropsReadsZeroForADropLessPlayer pins the match_weapon_drops
+// known answer: every player who attacks in the match is a subject, a player
+// with no death_drops rows reads 0 (not missing), and a player with drops reads
+// their count.
+func TestMatchWeaponDropsReadsZeroForADropLessPlayer(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "weapon-drops.db"))
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	id, err := s.CreateMatchRow("/demos/weapon-drops.dem", "sha-weapon-drops", 0)
+	if err != nil {
+		t.Fatalf("CreateMatchRow: %v", err)
+	}
+	if err := s.SaveExtracted(id, &models.ExtractedMatch{Events: []models.Event{
+		{Tick: 100, Round: 1, Kind: models.EventKill, Attacker: "100", Victim: "300", Weapon: "ak47"},
+		{Tick: 200, Round: 1, Kind: models.EventKill, Attacker: "300", Victim: "200", Weapon: "awp"},
+	}}); err != nil {
+		t.Fatalf("SaveExtracted: %v", err)
+	}
+	if err := s.ReplaceDeathDrops(id, []models.DeathDrop{
+		{Seq: 0, Round: 1, Tick: 100, SteamID: "300", Kind: "gun", Item: "AK-47", Mag: intPtr(30), Reserve: intPtr(90)},
+	}); err != nil {
+		t.Fatalf("ReplaceDeathDrops: %v", err)
+	}
+	const expr = "SELECT grp AS subject_key, '' AS dim, v AS value FROM (SELECT subj.match_id AS mid, subj.steam_id AS grp, SUM(COALESCE(dd.n, 0)) AS v FROM (SELECT DISTINCT match_id, attacker AS steam_id FROM events WHERE events.match_id = :match_id AND (attacker <> '' AND NOT is_bot_key(events.attacker))) subj LEFT JOIN (SELECT steam_id, COUNT(*) AS n FROM death_drops WHERE death_drops.match_id = :match_id GROUP BY steam_id) dd ON dd.steam_id = subj.steam_id WHERE subj.match_id = :match_id GROUP BY mid, grp ORDER BY mid, grp) WHERE mid = :match_id"
+	res, err := s.QueryMetric(context.Background(), expr, []any{sql.Named("match_id", id)})
+	if err != nil {
+		t.Fatalf("QueryMetric: %v", err)
+	}
+	got := map[string]any{}
+	for _, r := range res.Rows {
+		got[fmt.Sprint(r[0])] = r[2]
+	}
+	want := map[string]any{"100": int64(0), "300": int64(1)}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("match_weapon_drops = %v, want %v (the drop-less attacker reads 0)", got, want)
+	}
+}
 
 // TestEventRowKillCredit pins the kill_credit join on the event read: an
 // analyzed kill carries its stored flags (non-nil, including the false
