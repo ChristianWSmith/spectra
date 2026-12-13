@@ -61,10 +61,7 @@ func TestGoldenReplayRowsEqualDatabase(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: ReadRows: %v", name, err)
 		}
-		decoded, err := sidecar.DecodeRows(raw)
-		if err != nil {
-			t.Fatalf("%s: DecodeRows: %v", name, err)
-		}
+		decoded := decodeRowsJSON(t, raw)
 		t.Logf("%s: %d rows, rows.json %d bytes", name, len(decoded), len(raw))
 
 		want := oracleRows(t, st, id)
@@ -77,6 +74,63 @@ func TestGoldenReplayRowsEqualDatabase(t *testing.T) {
 		}
 		_ = st.Close()
 	}
+}
+
+// decodeRowsJSON reads rows.json back into RowFacts with this test's own
+// reader, the layout sidecar/rows.go documents. Production reads the file in
+// the frontend (expandRows, pinned by eventstream.test.js); this copy exists
+// so the golden check decodes the bytes the import wrote.
+func decodeRowsJSON(t *testing.T, raw []byte) []sidecar.RowFact {
+	t.Helper()
+	var doc struct {
+		S    []string `json:"s"`
+		Rows [][]any  `json:"rows"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatalf("rows.json: %v", err)
+	}
+	str := func(v any) string {
+		f, ok := v.(float64)
+		if !ok || int(f) < 0 || int(f) >= len(doc.S) {
+			t.Fatalf("rows.json: string index %v out of range", v)
+		}
+		return doc.S[int(f)]
+	}
+	num := func(v any) float64 {
+		f, _ := v.(float64)
+		return f
+	}
+	opt := func(v any) *float64 {
+		f, ok := v.(float64)
+		if !ok {
+			return nil
+		}
+		return &f
+	}
+	var out []sidecar.RowFact
+	for _, r := range doc.Rows {
+		if len(r) != 23 {
+			t.Fatalf("rows.json: a row has %d columns, want 23", len(r))
+		}
+		flags := int(num(r[11]))
+		f := sidecar.RowFact{
+			Seq: int(num(r[0])), Tick: int(num(r[1])), Round: int(num(r[2])),
+			Kind: str(r[3]), Attacker: str(r[4]), AttackerName: str(r[5]),
+			Victim: str(r[6]), VictimName: str(r[7]),
+			Assister: str(r[8]), AssisterName: str(r[9]), Weapon: str(r[10]),
+			Headshot: flags&1 != 0, Wallbang: flags&2 != 0, Noscope: flags&4 != 0,
+			AttackerInAir: flags&8 != 0, PostMatch: flags&16 != 0,
+			Distance: num(r[12]), Hitgroup: str(r[13]), Dmg: int(num(r[14])), Site: str(r[15]),
+			PosX: opt(r[16]), PosY: opt(r[17]), PosZ: opt(r[18]),
+			AttackerPosX: opt(r[19]), AttackerPosY: opt(r[20]), AttackerPosZ: opt(r[21]),
+		}
+		if e := opt(r[22]); e != nil {
+			n := int(*e)
+			f.Entity = &n
+		}
+		out = append(out, f)
+	}
+	return out
 }
 
 // oracleRows reads the store the way Replay did (GetEvents over the stream's
