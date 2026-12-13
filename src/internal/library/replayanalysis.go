@@ -202,12 +202,74 @@ func buildAnalysisDoc(st *store.Store, m *models.Match, fp string) (sidecar.Anal
 		return doc, err
 	}
 	doc.Stats = stats
+	kits, err := buildKitStream(st, m, doc.Drops)
+	if err != nil {
+		return doc, err
+	}
+	doc.Kits = kits
 	floors, err := floorsDocument(st, m.Map)
 	if err != nil {
 		return doc, err
 	}
 	doc.Floors = floors
 	return doc, nil
+}
+
+// buildKitStream runs the defuse-kit rule (analytics.DefuseKits) over the match's
+// stored facts: the round starts and the kit pickups (events), the buy-time
+// boundary (generic_events buytime_ended, the first row per round) and the kit
+// death drops (the analysis drops of category kit).
+func buildKitStream(st *store.Store, m *models.Match, drops []sidecar.AnalysisDrop) (sidecar.AnalysisKits, error) {
+	var out sidecar.AnalysisKits
+	rows, err := st.GetEvents(models.EventFilter{MatchID: m.ID, Kinds: []string{models.EventRoundStart, models.EventWeaponPickup}, Limit: store.MaxEventLimit})
+	if err != nil {
+		return out, fmt.Errorf("couldn't read the kit rows: %w", err)
+	}
+	in := analytics.KitInput{BuyEnds: map[int]int{}, TickRate: m.TickRate}
+	for _, r := range rows {
+		switch r.Kind {
+		case models.EventRoundStart:
+			in.RoundStarts = append(in.RoundStarts, analytics.KitRoundStart{Tick: r.Tick, Round: r.Round})
+		case models.EventWeaponPickup:
+			if r.Weapon != models.DefuseKitName {
+				continue
+			}
+			in.Pickups = append(in.Pickups, kitEventOf(r.ID, r.Tick, r.Round, r.Attacker, r.PosX, r.PosY))
+		}
+	}
+	buys, err := st.SmokeGenericEvents(m.ID, "buytime_ended")
+	if err != nil {
+		return out, fmt.Errorf("couldn't read the buy-time rows: %w", err)
+	}
+	for _, g := range buys {
+		if _, ok := in.BuyEnds[g.Round]; !ok {
+			in.BuyEnds[g.Round] = g.Tick
+		}
+	}
+	for _, d := range drops {
+		if d.Cat != "kit" {
+			continue
+		}
+		in.Drops = append(in.Drops, kitEventOf(d.ID, d.Tick, d.Round, d.Attacker, d.PosX, d.PosY))
+	}
+	ev := analytics.DefuseKits(in)
+	for _, h := range ev.Holds {
+		out.Holds = append(out.Holds, sidecar.AnalysisKitHold{SteamID: h.SteamID, From: h.From, To: h.To})
+	}
+	for _, w := range ev.Windows {
+		out.Windows = append(out.Windows, sidecar.AnalysisKitWindow{ID: w.ID, From: w.From, To: w.To})
+	}
+	return out, nil
+}
+
+// kitEventOf is one kit row's evidence: a position only when both coordinates
+// are present (a row without one is never drawn, never claimed).
+func kitEventOf(id int64, tick, round int, steamID string, x, y *float64) analytics.KitEvent {
+	e := analytics.KitEvent{ID: id, Tick: tick, Round: round, SteamID: steamID}
+	if x != nil && y != nil {
+		e.X, e.Y, e.HasPos = *x, *y, true
+	}
+	return e
 }
 
 // buildScoreStats is the producer's live-fold contribution stream (the replay's

@@ -182,7 +182,7 @@ test('SFX_CUE_KINDS ⊆ DRAW_KINDS (the audio half of the draw set)', () => {
   for (const k of built) assert.ok(SFX_CUE_KINDS.includes(k), `cue kind not registered: ${k}`);
 });
 
-test('round-boundary terminators live only in roundcut.js (drops/kits/bomb delegate)', () => {
+test('round-boundary terminators live only in roundcut.js (drops/bomb delegate; kits.js is a lookup)', () => {
   // AGENTS one-canonical-way: no module may scan roundEnds itself for a
   // round terminator — every transient entity's round-scoped visibility
   // ends at roundcut.js roundCutTick (the next round_start, none for the
@@ -191,7 +191,7 @@ test('round-boundary terminators live only in roundcut.js (drops/kits/bomb deleg
   // never its end. The scans below are the hand-rolled round_end-only
   // loops that once let a post-round drop outlive the replay (the
   // golden round-2 deagle).
-  for (const rel of ['drops.js', 'kits.js']) {
+  for (const rel of ['drops.js']) {
     const src = read(rel);
     assert.ok(
       !/for\s*\([^)]*of\s*[^)]*roundEnds/.test(src),

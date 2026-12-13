@@ -5,10 +5,10 @@
 //
 //   OWNS  · the once-per-match fetch: the anchor rows (rows.json, keyed by
 //           events.seq) merged with the analysis overlay (kill credit and
-//           death drops, analysisoverlay.js) + its side channels (the
-//           death-drop payload projection, the per-kill victimHelmet stamp
-//           from the state stream, the buytime_ended boundary the
-//           kit evidence needs, the recorded lingering-area ends
+//           death drops, analysisoverlay.js, and its kits block: the
+//           defuse-kit evidence the producer computed) + its side channels
+//           (the death-drop payload projection, the per-kill victimHelmet
+//           stamp from the state stream, the recorded lingering-area ends
 //           — smokegrenade_expired / inferno_expire paired to their
 //           start rows and stamped as `areaEndTick` — and the per-tick
 //           projectile flight tracks (sidecar tracks.json: the true
@@ -42,7 +42,7 @@ import { loadGenericStream, genericRowsOf, loadRowsStream } from './eventstream.
 import { loadAnalysisOverlay, mergeAnalysis } from './analysisoverlay.js';
 import { normalizeWorld } from './landmarks.js';
 import { slotAliveHelmetAt } from './sfx.js';
-import { buildKitEvidence, buyEndsFromRows } from './kits.js';
+import { buildKitEvidence } from './kits.js';
 import { parseFiresDoc, parseFireOuts, fireCellKey } from './firecells.js';
 import { parseSmokeVoxDoc } from './smokevoxels.js';
 import { parseDoorRuns } from './doors.js';
@@ -81,9 +81,8 @@ const GENERIC_PAGE = 5000;
 
 // loadWorld — the ONE match-static world fetch. Sequential like the
 // inline code it replaces: the anchor read and its side channel first,
-// then the buytime boundary (the kit
-// evidence's second input) and the recorded area ends — so startEngine's
-// pushes always see a complete world.
+// then the recorded area ends — so startEngine's pushes always see a
+// complete world.
 //
 //   matchId   — the match to load.
 //   players   — meta.players (the sidecar slot table): the victimHelmet
@@ -94,7 +93,6 @@ const GENERIC_PAGE = 5000;
 //               helmet null → silence, never a guess.
 //   ticks     — data.ticks: the LAST frame ≤ the kill tick (the stamp's
 //               binary search); null → no stamps.
-//   tickRate  — meta.tickRate: the kit evidence's window arithmetic.
 //   onProgress — accepted for the caller's contract and never called by
 //               this load: the anchor is the rows.json stream (grenade
 //               entities ride it), so no detail read runs and there is no
@@ -110,7 +108,7 @@ export async function loadWorld(opts) {
   }
 }
 
-async function loadWorldBody({ matchId, players, stateIndex, ticks, tickRate }) {
+async function loadWorldBody({ matchId, players, stateIndex, ticks }) {
   // The typed rows: rows.json (keyed by events.seq, import facts only) merged
   // with the analysis overlay (kill credit and death drops, analysisoverlay.js).
   // A missing stream is an empty anchor, as a failed read always was.
@@ -128,15 +126,8 @@ async function loadWorldBody({ matchId, players, stateIndex, ticks, tickRate }) 
   // Grenade entities arrive on the stream rows (rows.json `entity`), so no
   // detail read is needed for them.
   const hydrated = stamped;
-  // buytime_ended — the ONE generic read the defuse-kit evidence needs:
-  // the per-round buy-window boundary that separates a kit bought on the
-  // buy menu from one taken off a dead CT (both are the SAME item_pickup
-  // row — only buytime tells them apart, lib/replay/kits.js). Round -1 =
-  // all rounds in ONE call; limit 0 = the store's default page (500).
-  // Fail-soft: an error → [] → an EMPTY boundary map, and a round with
-  // no row reads as "no buy evidence" (never an invented buy window).
+  // The generic stream: the recorded lingering-area ends read it.
   const genericDoc = await loadGenericStream(matchId);
-  const bt = genericRowsOf(genericDoc, matchId, 'buytime_ended', -1, 0, 0);
   // The recorded lingering-area ends (AREA_END_JOBS): fail-soft like
   // every side channel — a rejected read yields an EMPTY map and every
   // smoke/fire row keeps NO `areaEndTick`, so the renderer falls back to
@@ -164,9 +155,8 @@ async function loadWorldBody({ matchId, players, stateIndex, ticks, tickRate }) 
   const doors = await loadDoors(matchId);
   return buildWorld(
     hydrated,
-    buyEndsFromRows(bt),
+    overlay.kits,
     areaStarts,
-    tickRate,
     tracks,
     fires,
     smokeVox,
@@ -176,12 +166,11 @@ async function loadWorldBody({ matchId, players, stateIndex, ticks, tickRate }) 
 
 // buildWorld — raw (stamped) anchor rows → THE world object: the
 // canonical normalization once (plus the recorded area-end stamp, which
-// needs the bucket normalizeWorld computes) and the match-static kit
-// evidence built from it (all inputs are match-static, so it never
-// rebuilds). kitEv stays null while there is no boundary at all — an
-// unknown answer, never a guessed one — exactly the tri-state the cards
-// read.
-function buildWorld(rawRows, buyEnds, areaStarts, tickRate, tracks, fires, smokeVox, doors) {
+// needs the bucket normalizeWorld computes) and the kit lookup over the
+// producer's kits block (kits.js). kitEv is null while the analysis stream
+// is pending or has no kits block: an unknown answer, never a guessed one,
+// exactly the tri-state the cards read.
+function buildWorld(rawRows, kits, areaStarts, tracks, fires, smokeVox, doors) {
   const fireOuts = (fires && fires.outs) || null;
   const rows = (rawRows || [])
     .map((r) => normalizeWorld(r))
@@ -189,8 +178,7 @@ function buildWorld(rawRows, buyEnds, areaStarts, tickRate, tracks, fires, smoke
     .map((r) => stampFireOut(stampAreaEntity(stampAreaEnd(r, areaStarts), areaStarts), fireOuts));
   return {
     rows,
-    buyEnds: buyEnds || null,
-    kitEv: buyEnds ? buildKitEvidence(rows, buyEnds, tickRate) : null,
+    kitEv: buildKitEvidence(rows, kits),
     // Per-tick projectile flight tracks (loadGrenadeTracks): a Map
     // entityId → [{tick,x,y,z}…], or null when the match has no track
     // stream — the renderer then draws the stored-endpoint chord (never
@@ -542,9 +530,9 @@ export function pushWorldToRenderer(renderer, world, decoyPlan) {
   renderer.setLandmarks(world.rows);
   // Defuse-kit evidence beside the landmarks (the same additive-setter
   // contract): the precomputed [from,to) windows the kit marker reads.
-  // load() always resolves the buytime_ended read BEFORE startEngine,
-  // so the world carries it; the setter still treats null/absent as an
-  // EMPTY window map (no kit marker, never a guessed one).
+  // world.kitEv is null while the analysis stream is pending; the setter
+  // treats null/absent as an EMPTY window map (no kit marker, never a
+  // guessed one).
   renderer.setKitEvidence(world.kitEv);
   renderer.setDecoyPlan(decoyPlan);
 }

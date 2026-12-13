@@ -25,6 +25,8 @@ import (
 //	 "stats":   {"kda": [[seq, tick, killer, victim, assister], ...],
 //	             "dmg": [[seq, tick, attacker, amount], ...],
 //	             "rounds": [[startTick, started], ...]},
+//	 "kits":    {"holds":   [[steamId, fromTick, toTick|null], ...],
+//	             "windows": [[dropId, fromTick, toTick|null], ...]},
 //	 "floors":  <elevation document, or null when the map has no floor file>}
 //
 // kills holds one row per kill event (the kill credit flags; null = not analyzed).
@@ -38,6 +40,10 @@ import (
 // the cumulative count of counted rounds started at each start tick (ADR's
 // denominator: the last row at/before the playhead). Replay sums with tick
 // <= playhead and divides; it applies no rule of its own.
+// kits is the defuse-kit evidence (library analytics.DefuseKits): holds are a
+// player's [from, to) kit-holding ticks (to null = to the match's end), windows
+// the [from, to) ground ticks of each drawable kit death drop, keyed by its drop
+// id. Replay looks these up and applies no rule.
 // floors is the map's elevation document (the same bytes /api/elevation serves).
 const AnalysisName = "analysis.json"
 
@@ -131,6 +137,28 @@ type AnalysisStats struct {
 	Rounds []AnalysisRoundStart
 }
 
+// AnalysisKitHold is one [From, To) interval a player holds a defuse kit; To
+// nil runs to the match's end.
+type AnalysisKitHold struct {
+	SteamID string
+	From    int
+	To      *int
+}
+
+// AnalysisKitWindow is the [From, To) ground-visibility window of one kit death
+// drop (ID is the drop's id); To nil runs to the match's end.
+type AnalysisKitWindow struct {
+	ID   int64
+	From int
+	To   *int
+}
+
+// AnalysisKits is the defuse-kit evidence stream.
+type AnalysisKits struct {
+	Holds   []AnalysisKitHold
+	Windows []AnalysisKitWindow
+}
+
 // AnalysisDoc is the producer's input for analysis.json.
 type AnalysisDoc struct {
 	Fingerprint string
@@ -138,6 +166,7 @@ type AnalysisDoc struct {
 	Drops       []AnalysisDrop
 	Windows     []AnalysisWindow
 	Stats       AnalysisStats
+	Kits        AnalysisKits
 	// Floors is the elevation document as served (nil = the map has none).
 	Floors json.RawMessage
 }
@@ -180,6 +209,14 @@ func EncodeAnalysis(d AnalysisDoc) ([]byte, error) {
 	for _, c := range d.Stats.Rounds {
 		rounds = append(rounds, []any{c.StartTick, c.Started})
 	}
+	holds := make([][]any, 0, len(d.Kits.Holds))
+	for _, h := range d.Kits.Holds {
+		holds = append(holds, []any{h.SteamID, h.From, intOrNil(h.To)})
+	}
+	kitWindows := make([][]any, 0, len(d.Kits.Windows))
+	for _, w := range d.Kits.Windows {
+		kitWindows = append(kitWindows, []any{w.ID, w.From, intOrNil(w.To)})
+	}
 	floors := d.Floors
 	if len(floors) == 0 {
 		floors = json.RawMessage("null")
@@ -189,15 +226,20 @@ func EncodeAnalysis(d AnalysisDoc) ([]byte, error) {
 		Dmg    [][]any `json:"dmg"`
 		Rounds [][]any `json:"rounds"`
 	}
+	type kits struct {
+		Holds   [][]any `json:"holds"`
+		Windows [][]any `json:"windows"`
+	}
 	type doc struct {
 		Fingerprint string          `json:"fingerprint"`
 		Kills       [][]any         `json:"kills"`
 		Drops       [][]any         `json:"drops"`
 		Windows     [][]any         `json:"windows"`
 		Stats       stats           `json:"stats"`
+		Kits        kits            `json:"kits"`
 		Floors      json.RawMessage `json:"floors"`
 	}
-	raw, err := json.Marshal(doc{d.Fingerprint, kills, drops, windows, stats{kda, dmg, rounds}, floors})
+	raw, err := json.Marshal(doc{d.Fingerprint, kills, drops, windows, stats{kda, dmg, rounds}, kits{holds, kitWindows}, floors})
 	if err != nil {
 		return nil, fmt.Errorf("couldn't encode the analysis stream: %w", err)
 	}
