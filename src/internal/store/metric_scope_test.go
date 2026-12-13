@@ -379,7 +379,7 @@ func TestAffectedRuleTablesBranchSets(t *testing.T) {
 var analysisComputeWrites = []string{
 	"round_classifications", "round_side_classes", "player_round_stats",
 	"kill_tags", "trade_kill_tags", "kill_credit", "clutches", "match_trade_opps", "match_trade_forced_opps",
-	"utility_events", "utility_flash_blinds", "grenade_links", "event_zones", "zone_scans",
+	"utility_events", "utility_flash_blinds", "grenade_links", "event_zones",
 	"player_career", "matches",
 }
 

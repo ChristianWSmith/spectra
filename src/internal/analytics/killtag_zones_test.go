@@ -127,8 +127,8 @@ func TestKillTagsServeTheActiveZoneSet(t *testing.T) {
 		t.Fatalf("UpsertExtractedZoneSet: %v", err)
 	}
 	probes.wantProbes(t) // lazy: the write re-derived nothing
-	if _, ok, err := st.ZoneScanHash(id); err != nil || ok {
-		t.Fatalf("fingerprint after the zone-set write = (ok %v, err %v); want dropped by zoneSetChanged's mark", ok, err)
+	if rec, ok, err := st.DerivationStamp(id, "ZoneLinks"); err != nil || !ok || rec == liveLinksFP(t, st, id) {
+		t.Fatalf("fingerprint after the zone-set write = (%q, ok %v, err %v); want present and stale (the live fingerprint moved)", rec, ok, err)
 	}
 
 	// The next read re-links the requested match against the set in force and
@@ -152,7 +152,7 @@ func seedSentinelKillTags(t *testing.T) (*store.Store, int64, *zoneLinkProbe) {
 	t.Helper()
 	st, id := seedLinkedKillTags(t)
 	probes := wireCountingZoneLinks(st)
-	hash := effectiveHash(t, st, "de_cache")
+	hash := liveLinksFP(t, st, id)
 	sentinel := []models.EventZone{
 		{Src: models.EventZoneSrcEvent, Seq: 0, Role: models.EventZoneRoleAttacker, Zone: "sentinel-killer", ZoneKey: 0},
 		{Src: models.EventZoneSrcEvent, Seq: 0, Role: models.EventZoneRoleVictim, Zone: "sentinel-victim", ZoneKey: 0},
@@ -185,8 +185,8 @@ func TestKillTagsSkipReLinkWhenNothingChanged(t *testing.T) {
 	// fingerprintIntact asserts the write's mark left this match's record alone.
 	fingerprintIntact := func(t *testing.T, st *store.Store, id int64) {
 		t.Helper()
-		if _, ok, err := st.ZoneScanHash(id); err != nil || !ok {
-			t.Fatalf("fingerprint after a label-preserving write = (ok %v, err %v); want intact", ok, err)
+		if rec, ok, err := st.DerivationStamp(id, "ZoneLinks"); err != nil || !ok || rec != liveLinksFP(t, st, id) {
+			t.Fatalf("fingerprint after a label-preserving write = (%q, ok %v, err %v); want intact", rec, ok, err)
 		}
 	}
 

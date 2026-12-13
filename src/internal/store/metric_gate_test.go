@@ -57,10 +57,7 @@ func TestMetricReadableSettledList(t *testing.T) {
 		"metric_mark_seq",
 		"jobs", "query_history", "saved_queries",
 		"saved_filters", "report_templates", "plugins", "analysis_config", "layout_placements",
-		"metrics", "metric_deps", "warnings", "player_career", "match_trade_forced_opps", "no_such_table",
-		// The zone-set write hook's per-match fingerprint record: provenance, not
-		// a fact (denied like floor_scans).
-		"zone_scans"}
+		"metrics", "metric_deps", "warnings", "player_career", "match_trade_forced_opps", "no_such_table"}
 	for _, n := range readable {
 		if !metricReadableTable(n) {
 			t.Errorf("%q must be readable", n)

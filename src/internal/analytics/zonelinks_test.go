@@ -2,8 +2,8 @@ package analytics
 
 // The zone-event linkages (schema.sql event_zones): Compute writes them beside
 // grenade_links, resolved against the map's active zone set — and a read that
-// finds the fingerprint (zone_scans) missing or holding another zone set's hash
-// re-links the match (EnsureZoneLinks). A map with no zone set still gets its
+// finds its ZoneLinks stamp missing or not equal to the live fingerprint (which
+// folds in the map's effective zone set) re-links the match (EnsureZoneLinks). A map with no zone set still gets its
 // rows, every zone the honest unknown.
 
 import (
@@ -14,24 +14,6 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
-
-// effectiveHash is the map's effective-set hash composed from the pieces this
-// package may call: ActiveZoneSet (the set a reader resolves against) through
-// ZoneSetZonesHash (the one exported spelling). The map-based variant is
-// store-internal; its agreement with this composition is pinned in store's
-// TestZoneSetHashAgreesWithTheLoadedSet.
-func effectiveHash(t *testing.T, st *store.Store, mapName string) string {
-	t.Helper()
-	set, ok, err := st.ActiveZoneSet(mapName)
-	if err != nil || !ok {
-		t.Fatalf("ActiveZoneSet(%q) = %v, %v", mapName, ok, err)
-	}
-	h, err := store.ZoneSetZonesHash(set.Zones)
-	if err != nil {
-		t.Fatalf("ZoneSetZonesHash: %v", err)
-	}
-	return h
-}
 
 // zoneLinkFixture is a one-round match on de_cache whose events cover every
 // linkage shape: a kill (both parties), a throw and its detonation (the
@@ -140,7 +122,7 @@ func TestComputeWritesZoneLinkages(t *testing.T) {
 	}
 	// The fingerprint was written with the rows, so a later zone-set write can
 	// tell the linkage is stale.
-	if _, ok, err := st.ZoneScanHash(id); err != nil || !ok {
+	if _, ok, err := st.DerivationStamp(id, "ZoneLinks"); err != nil || !ok {
 		t.Fatalf("zone scan record after analyze = ok %v, err %v; want present", ok, err)
 	}
 }
@@ -157,8 +139,8 @@ func TestZoneLinksResolveAgainstTheActiveSet(t *testing.T) {
 	if _, err := st.UpsertExtractedZoneSet("de_cache", zoneLinkSquares()); err != nil {
 		t.Fatalf("UpsertExtractedZoneSet: %v", err)
 	}
-	if _, ok, err := st.ZoneScanHash(id); err != nil || ok {
-		t.Fatalf("zone scan record after a zone-set change = ok %v, err %v; want dropped", ok, err)
+	if rec, ok, err := st.DerivationStamp(id, "ZoneLinks"); err != nil || !ok || rec == liveLinksFP(t, st, id) {
+		t.Fatalf("ZoneLinks stamp after a zone-set change = (%q, ok %v, err %v); want present and stale", rec, ok, err)
 	}
 	rows := EnsureOrFatal(t, st, id)
 	want := map[string]string{
@@ -184,7 +166,7 @@ func TestZoneLinksResolveAgainstTheActiveSet(t *testing.T) {
 	}
 	// A fresh fingerprint serves what is stored: write a marker under the current
 	// hash and the next read must return it untouched instead of re-linking.
-	hash := effectiveHash(t, st, "de_cache")
+	hash := liveLinksFP(t, st, id)
 	marker := []models.EventZone{{Src: models.EventZoneSrcEvent, Seq: 0, Role: models.EventZoneRoleAttacker, Zone: "marker", ZoneKey: 0}}
 	if err := st.ReplaceEventZones(id, marker, hash); err != nil {
 		t.Fatalf("ReplaceEventZones: %v", err)
@@ -208,8 +190,8 @@ func TestZoneLinksResolveAgainstTheActiveSet(t *testing.T) {
 	if err := st.SetActiveZoneSet("de_cache", mine.ID); err != nil {
 		t.Fatalf("SetActiveZoneSet: %v", err)
 	}
-	if _, ok, err := st.ZoneScanHash(id); err != nil || ok {
-		t.Fatalf("zone scan record after selecting another set = ok %v, err %v; want dropped", ok, err)
+	if rec, ok, err := st.DerivationStamp(id, "ZoneLinks"); err != nil || !ok || rec == liveLinksFP(t, st, id) {
+		t.Fatalf("ZoneLinks stamp after selecting another set = (%q, ok %v, err %v); want present and stale", rec, ok, err)
 	}
 	rows = EnsureOrFatal(t, st, id)
 	if len(rows) != len(want) {
@@ -222,6 +204,32 @@ func TestZoneLinksResolveAgainstTheActiveSet(t *testing.T) {
 	}
 }
 
+// liveLinksFP is the ZoneLinks fingerprint a read of match id computes right now:
+// the match's tick rate and the map's effective zone set (none: the empty set).
+func liveLinksFP(t *testing.T, st *store.Store, id int64) string {
+	t.Helper()
+	m, err := st.GetMatch(id)
+	if err != nil {
+		t.Fatalf("GetMatch: %v", err)
+	}
+	zh, err := store.ZoneSetZonesHash(nil)
+	if err != nil {
+		t.Fatalf("ZoneSetZonesHash: %v", err)
+	}
+	if set, ok, err := st.ActiveZoneSet(m.Map); err != nil {
+		t.Fatalf("ActiveZoneSet: %v", err)
+	} else if ok {
+		if zh, err = store.ZoneSetZonesHash(set.Zones); err != nil {
+			t.Fatalf("ZoneSetZonesHash: %v", err)
+		}
+	}
+	fp, err := ZoneLinksFingerprint(m.TickRate, zh)
+	if err != nil {
+		t.Fatalf("ZoneLinksFingerprint: %v", err)
+	}
+	return fp
+}
+
 // EnsureOrFatal is EnsureZoneLinks for a test.
 func EnsureOrFatal(t *testing.T, st *store.Store, id int64) []models.EventZone {
 	t.Helper()
@@ -232,8 +240,8 @@ func EnsureOrFatal(t *testing.T, st *store.Store, id int64) []models.EventZone {
 	return rows
 }
 
-// TestZoneScanFingerprintMatchesTheSetUsedForLinkages pins the invariant the
-// fingerprint exists for: the stored zone_scans hash describes the set the
+// TestZoneLinksStampMatchesTheSetUsedForLinkages pins the invariant the
+// ZoneLinks stamp exists for: the stored fingerprint describes the set the
 // stored rows were RESOLVED AGAINST — derived from that very set
 // (store.ZoneSetZonesHash over the loaded zones), never from a separate hash
 // read a zone-set write could race between. Analyze and the lazy read both
@@ -241,19 +249,16 @@ func EnsureOrFatal(t *testing.T, st *store.Store, id int64) []models.EventZone {
 // its invalidation hook (the aftermath the race would produce: rows and
 // fingerprint of set A while the map now resolves against set B) is repaired
 // by the next read instead of being served.
-func TestZoneScanFingerprintMatchesTheSetUsedForLinkages(t *testing.T) {
+func TestZoneLinksStampMatchesTheSetUsedForLinkages(t *testing.T) {
 	st, id := seedZoneLinkMatch(t)
 	if err := Compute(st, id, stampCfg(1)); err != nil {
 		t.Fatalf("Compute: %v", err)
 	}
 	// Analyze wrote rows resolved against the map's set — absent here, so the
 	// empty content — and stored exactly that hash beside them.
-	emptyHash, err := store.ZoneSetZonesHash(nil)
-	if err != nil {
-		t.Fatalf("ZoneSetZonesHash(nil): %v", err)
-	}
-	if rec, ok, err := st.ZoneScanHash(id); err != nil || !ok || rec != emptyHash {
-		t.Fatalf("fingerprint after analyze = (%q, %v, %v), want the empty-set hash %q", rec, ok, err, emptyHash)
+	emptyFP := liveLinksFP(t, st, id)
+	if rec, ok, err := st.DerivationStamp(id, "ZoneLinks"); err != nil || !ok || rec != emptyFP {
+		t.Fatalf("fingerprint after analyze = (%q, %v, %v), want the empty-set fingerprint %q", rec, ok, err, emptyFP)
 	}
 
 	// A zone set arrives: the hook drops the record, the read re-links, and
@@ -264,8 +269,8 @@ func TestZoneScanFingerprintMatchesTheSetUsedForLinkages(t *testing.T) {
 		t.Fatalf("UpsertExtractedZoneSet: %v", err)
 	}
 	EnsureOrFatal(t, st, id)
-	eff := effectiveHash(t, st, "de_cache")
-	if rec, ok, err := st.ZoneScanHash(id); err != nil || !ok || rec != eff {
+	eff := liveLinksFP(t, st, id)
+	if rec, ok, err := st.DerivationStamp(id, "ZoneLinks"); err != nil || !ok || rec != eff {
 		t.Fatalf("fingerprint after re-link = (%q, %v, %v), want %q", rec, ok, err, eff)
 	}
 
@@ -290,9 +295,9 @@ func TestZoneScanFingerprintMatchesTheSetUsedForLinkages(t *testing.T) {
 		t.Fatalf("ReplaceEventZones (stale record): %v", err)
 	}
 	rowsB := EnsureOrFatal(t, st, id)
-	bHash := effectiveHash(t, st, "de_cache")
-	if rec, ok, err := st.ZoneScanHash(id); err != nil || !ok || rec != bHash {
-		t.Fatalf("fingerprint after repairing the stale record = (%q, %v, %v), want %q (the hash of the set the rows were resolved against)", rec, ok, err, bHash)
+	bFP := liveLinksFP(t, st, id)
+	if rec, ok, err := st.DerivationStamp(id, "ZoneLinks"); err != nil || !ok || rec != bFP {
+		t.Fatalf("fingerprint after repairing the stale record = (%q, %v, %v), want %q (the fingerprint of the set the rows were resolved against)", rec, ok, err, bFP)
 	}
 	for _, r := range rowsB {
 		if r.Zone != "Big" {
@@ -350,5 +355,66 @@ func TestZoneLinksCarryTheEventZ(t *testing.T) {
 	}
 	if got["utility/0/det"] != "high" {
 		t.Errorf("utility det zone = %q, want %q (its z comes from the detonation event)", got["utility/0/det"], "high")
+	}
+}
+
+// TestZoneLinksLazyRerunMatchesFullPass is the parity pin between the two
+// writers of the ZoneLinks derivation. The analyze pass feeds ZoneLinks the
+// utility rows it just computed (Utility's slice order, seq = index); the lazy
+// runner reloads them from storage (GetUtility, ORDER BY seq) and the stored
+// events. A linkage that moved under the reload would name a different
+// utility row for the same role, so: after a full pass, a stale stamp forces a
+// lazy re-run, and the re-run's rows must equal the full pass's rows exactly.
+func TestZoneLinksLazyRerunMatchesFullPass(t *testing.T) {
+	st, id := seedZoneLinkMatch(t)
+	if _, err := st.UpsertExtractedZoneSet("de_cache", zoneLinkSquares()); err != nil {
+		t.Fatalf("UpsertExtractedZoneSet: %v", err)
+	}
+	if err := Compute(st, id, stampCfg(1)); err != nil {
+		t.Fatalf("Compute: %v", err)
+	}
+	full, err := st.EventZoneRows(id)
+	if err != nil {
+		t.Fatalf("EventZoneRows (full pass): %v", err)
+	}
+	if len(full) == 0 {
+		t.Fatal("the full pass wrote no linkages: the fixture does not exercise ZoneLinks")
+	}
+	// Make the stored stamp stale (a fingerprint no live read computes), so the
+	// next read is a lazy re-run over the stored rows and utility.
+	if err := st.ReplaceEventZones(id, nil, "stale-before-rerun"); err != nil {
+		t.Fatalf("ReplaceEventZones (stale): %v", err)
+	}
+	lazy := EnsureOrFatal(t, st, id)
+	if len(lazy) != len(full) {
+		t.Fatalf("lazy re-run wrote %d linkages, full pass %d", len(lazy), len(full))
+	}
+	byKey := map[string]models.EventZone{}
+	for _, r := range full {
+		byKey[zoneLinkKey(r)] = r
+	}
+	for _, r := range lazy {
+		want, ok := byKey[zoneLinkKey(r)]
+		if !ok {
+			t.Errorf("lazy re-run has %s, the full pass does not", zoneLinkKey(r))
+			continue
+		}
+		if r.Zone != want.Zone || r.ZoneKey != want.ZoneKey {
+			t.Errorf("%s = (%q, %d) lazily, (%q, %d) in the full pass",
+				zoneLinkKey(r), r.Zone, r.ZoneKey, want.Zone, want.ZoneKey)
+		}
+	}
+	stored, err := st.EventZoneRows(id)
+	if err != nil {
+		t.Fatalf("EventZoneRows (lazy): %v", err)
+	}
+	if len(stored) != len(full) {
+		t.Fatalf("stored after the lazy re-run = %d rows, full pass %d", len(stored), len(full))
+	}
+	for i := range stored {
+		if stored[i].Src != full[i].Src || stored[i].Seq != full[i].Seq || stored[i].Role != full[i].Role ||
+			stored[i].Zone != full[i].Zone || stored[i].ZoneKey != full[i].ZoneKey {
+			t.Fatalf("stored row %d after the lazy re-run = %+v, full pass %+v", i, stored[i], full[i])
+		}
 	}
 }
