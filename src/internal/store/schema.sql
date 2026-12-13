@@ -998,6 +998,28 @@ CREATE TABLE IF NOT EXISTS utility_events (
 );
 CREATE INDEX IF NOT EXISTS idx_utility_events_player ON utility_events(match_id, thrower);
 
+-- The inferred death drops (analytics.DeathDrops, written by analyze from the kill
+-- event's stored last-held utility, death_inventory and the extracted utility prices):
+-- one row per item a killed player dropped. seq is the KILL event's seq; kind is
+-- gun|util|kit; mag/reserve are the gun's ammo at death (NULL for util and kit); x/y/z
+-- the victim's position at the kill tick (NULL when unknown). Not observed facts: a
+-- drop is inferred, so a price change re-derives the rows.
+CREATE TABLE IF NOT EXISTS death_drops (
+	match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+	seq INTEGER NOT NULL,
+	round INTEGER NOT NULL,
+	tick INTEGER NOT NULL,
+	steam_id TEXT NOT NULL,
+	kind TEXT NOT NULL,
+	item TEXT NOT NULL,
+	mag INTEGER,
+	reserve INTEGER,
+	x REAL,
+	y REAL,
+	z REAL,
+	PRIMARY KEY (match_id, seq, kind)
+);
+
 -- The utility one victim held at one counted death (analytics.DeathUtility, written by analyze
 -- from death_inventory and the extracted utility prices — equipment_prices). Per kind: the count
 -- held, and the count × list price (NULL when the price is not extracted: absence, never $0).

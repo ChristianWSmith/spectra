@@ -13,6 +13,7 @@ import (
 	demoinfocs "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
 
+	"github.com/ChristianWSmith/spectra/internal/analytics"
 	"github.com/ChristianWSmith/spectra/internal/models"
 )
 
@@ -51,8 +52,8 @@ type dropDiagEntry struct {
 	round       int
 	player      string
 	weapon      string // pickup rows only
-	inv         []inventoryItem
-	lastInv     []inventoryItem
+	inv         []analytics.InventoryItem
+	lastInv     []analytics.InventoryItem
 	lastHeld    string
 	aliveAtKill bool
 	hasPos      bool // victim position at the kill (the drop row's evidence)
@@ -114,13 +115,13 @@ func diagDrops(t *testing.T, path string) {
 	round := 0
 	// Per-frame last-known inventory / last-held util / kit possession,
 	// reset every round (the same reset home the production path uses).
-	lastInv := map[uint64][]inventoryItem{}
+	lastInv := map[uint64][]analytics.InventoryItem{}
 	lastHeld := map[uint64]string{}
 	lastKit := map[uint64]bool{}
 
 	p.RegisterEventHandler(func(events.RoundStart) {
 		round++
-		lastInv = map[uint64][]inventoryItem{}
+		lastInv = map[uint64][]analytics.InventoryItem{}
 		lastHeld = map[uint64]string{}
 		lastKit = map[uint64]bool{}
 		seq = append(seq, dropDiagEntry{tick: p.GameState().IngameTick(), typ: "round_start", round: round})
@@ -270,25 +271,25 @@ func diagDrops(t *testing.T, path string) {
 			if len(inv) == 0 {
 				inv = e.lastInv
 			}
-			for _, d := range inferDeathDrops(inv, e.lastHeld, e.hasKit, dropTestPrices) {
-				switch d.cat {
+			for _, d := range analytics.InferDeathDrops(inv, e.lastHeld, e.hasKit, dropTestPrices) {
+				switch d.Cat {
 				case "gun":
 					switch {
-					case models.IsPrimaryWeapon(d.name):
+					case models.IsPrimaryWeapon(d.Name):
 						gunPrimary++
 					default:
 						gunSecondary++
 					}
-					if d.mag > 0 || d.reserve > 0 {
+					if d.Mag > 0 || d.Reserve > 0 {
 						gunWithAmmo++
 					} else {
 						gunNoAmmo++
 					}
-					if d.mag == 0 {
+					if d.Mag == 0 {
 						magEmpty++
 					}
 				case "util":
-					if d.name == e.lastHeld {
+					if d.Name == e.lastHeld {
 						utilLast++
 					} else {
 						utilExpensive++
@@ -299,7 +300,7 @@ func diagDrops(t *testing.T, path string) {
 						kitDropPos++
 					}
 				}
-				drops = append(drops, inferred{round: e.round, tick: e.tick, weapon: d.name})
+				drops = append(drops, inferred{round: e.round, tick: e.tick, weapon: d.Name})
 			}
 		case "pickup":
 			if e.weapon == "Defuse Kit" {
@@ -361,13 +362,13 @@ func diagDrops(t *testing.T, path string) {
 		if len(inv) == 0 {
 			inv = e.lastInv
 		}
-		ds := inferDeathDrops(inv, e.lastHeld, e.hasKit, dropTestPrices)
+		ds := analytics.InferDeathDrops(inv, e.lastHeld, e.hasKit, dropTestPrices)
 		hasGun, hasUtil := false, false
 		for _, d := range ds {
-			if d.cat == "gun" {
+			if d.Cat == "gun" {
 				hasGun = true
 			}
-			if d.cat == "util" {
+			if d.Cat == "util" {
 				hasUtil = true
 			}
 		}
@@ -422,7 +423,7 @@ func diagDrops(t *testing.T, path string) {
 }
 
 // sameItems compares two inventories (names + ammo, in order).
-func sameItems(a, b []inventoryItem) bool {
+func sameItems(a, b []analytics.InventoryItem) bool {
 	if len(a) != len(b) {
 		return false
 	}

@@ -128,6 +128,11 @@ var Derivations = []Derivation{
 		Entry:    []string{"tradeOppCounts"}},
 	{Name: "DeathUtility", Version: 1, Tables: []string{"death_utility"},
 		Inputs: []string{InUtilPrices}, Upstream: []string{"KillCredit"}, Entry: []string{"DeathUtility"}},
+	// DeathDrops is the inferred death-drop rule (the kill's stored last-held utility,
+	// the death inventory, the utility prices' tiebreak). Its inputs are stored facts
+	// and the price table only, so a price change re-derives it and nothing else.
+	{Name: "DeathDrops", Version: 1, Tables: []string{"death_drops"},
+		Inputs: []string{InUtilPrices}, Entry: []string{"DeathDrops"}},
 	{Name: "Classify", Version: 2, Tables: []string{"round_classifications", "round_side_classes"},
 		Inputs: []string{InBuy}, Entry: []string{"Classify"}},
 	// FlashPairs is the in-memory flash → blind pairing (no table of its own):

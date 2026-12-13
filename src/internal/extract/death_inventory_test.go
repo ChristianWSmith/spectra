@@ -4,15 +4,16 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/ChristianWSmith/spectra/internal/analytics"
 	"github.com/ChristianWSmith/spectra/internal/models"
 )
 
 func TestDeathInventoryRows(t *testing.T) {
-	inv := []inventoryItem{
-		{name: "AK-47", mag: 12, reserve: 60},
-		{name: "Glock-18", mag: 17, reserve: 40},
-		{name: "Smoke Grenade"},
-		{name: "Knife"},
+	inv := []analytics.InventoryItem{
+		{Name: "AK-47", Mag: 12, Reserve: 60},
+		{Name: "Glock-18", Mag: 17, Reserve: 40},
+		{Name: "Smoke Grenade"},
+		{Name: "Knife"},
 	}
 	got := deathInventoryRows(1000, 3, "76561190000000001", inv, false)
 	want := []models.DeathInventoryItem{

@@ -168,7 +168,7 @@ const (
 	// and util; detail_json `cat` carries the "gun"|"util" split from
 	// the CANONICAL util set models.IsUtilityWeapon). A weapon_drop row
 	// is inferred at events.Kill (primary → secondary → no gun, plus at
-	// most one util: last-held → most expensive — extract.inferDeathDrops
+	// most one util: last-held → most expensive — analytics.InferDeathDrops
 	// owns the rule) and stores the victim's position at the kill tick;
 	// a weapon_pickup row is the raw item_pickup event restricted to
 	// gun/util items (the picker's position at that tick) — the

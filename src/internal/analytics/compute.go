@@ -59,8 +59,8 @@ func ComputeContext(ctx context.Context, st *store.Store, matchID int64, cfg Con
 
 // ComputeContextProgress is ComputeContext with an optional progress callback.
 // progress, when non-nil, receives a fraction in [0,1] that never decreases during
-// one pass: eleven fractions k/12 after each Replace* step (k = 1..11), then 11/12 just
-// before the career rebuild, then exactly 1 once the rule stamp has landed. A
+// one pass: nineteen fractions k/20 after each stamped Replace* step (k = 1..19), then
+// 19/20 just before the career rebuild, then exactly 1 once the rule stamp has landed. A
 // failed or cancelled pass stops reporting at the step it stopped at (it never
 // reaches 1). nil is safe and behaves exactly like ComputeContext.
 func ComputeContextProgress(ctx context.Context, st *store.Store, matchID int64, cfg Config, progress func(fraction float64)) error {
@@ -91,10 +91,10 @@ func ComputeForBatch(st *store.Store, matchID int64, cfg Config) error {
 // rebuildCareer flag is the ONE difference between them (see the two
 // wrappers' docs).
 func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, rebuildCareer bool, progress func(float64)) error {
-	// Progress: the fifteen Replace* steps below are each one unit of the
-	// pass, and the career rebuild (when this pass owns it) is the sixteenth.
+	// Progress: the nineteen stamped Replace* steps below are each one unit of the
+	// pass (one stepDone per stamp), and the career rebuild (when this pass owns it) is the twentieth.
 	// report forwards a fraction only when a callback was supplied.
-	const replaceSteps = 15
+	const replaceSteps = 19
 	const totalSteps = replaceSteps + 1
 	done := 0
 	report := func(f float64) {
@@ -296,14 +296,28 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	}); err != nil {
 		return err
 	}
+	stepDone()
 	// The utility each counted death held (death_utility): the raw death inventories,
 	// valued at the extracted utility prices the rules carry (Config.Buy.UtilityPrices).
 	inv, err := st.DeathInventory(matchID)
 	if err != nil {
 		return fmt.Errorf("couldn't load the death inventories: %w", err)
 	}
+	heldUtil, err := st.GetKillHeldUtil(matchID)
+	if err != nil {
+		return fmt.Errorf("couldn't load the kill held utility: %w", err)
+	}
 	if err := stamp("DeathUtility", func(tx *sql.Tx) error {
 		return store.ReplaceDeathUtilityTx(tx, matchID, DeathUtility(cfg, CountedDeaths(evs, credits), inv))
+	}); err != nil {
+		return err
+	}
+	stepDone()
+	// The inferred death drops (death_drops): the death-drop rule run over the
+	// stored kill facts (the kill's last-held utility, its position) and the
+	// death inventories, valued at the same extracted utility prices.
+	if err := stamp("DeathDrops", func(tx *sql.Tx) error {
+		return store.ReplaceDeathDropsTx(tx, matchID, DeathDrops(cfg, evs, inv, heldUtil))
 	}); err != nil {
 		return err
 	}
@@ -376,6 +390,7 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	}); err != nil {
 		return err
 	}
+	stepDone()
 	// The interpreted throw facts (throw_facts): the strength bucket, direction sector and speed.
 	if err := stamp("ThrowFacts", func(tx *sql.Tx) error {
 		return store.ReplaceThrowFactsTx(tx, matchID, throwFacts)
@@ -396,6 +411,7 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	}); err != nil {
 		return err
 	}
+	stepDone()
 	if rebuildCareer {
 		// Fraction 11/12 is announced before the rollup starts (the rollup is the
 		// longest step, so the bar holds here until the pass ends).
