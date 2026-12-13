@@ -48,8 +48,6 @@ const ALLOWED_FETCH_PREFIXES = [
 // helpers). The lead reconciles this list with w-sc2-meta at merge.
 const SERVICE_RATCHET = {
   getReplayMeta: { wave: 'allowed', reason: 'replay meta from the sidecar meta.json alone (match facts, roster, rounds)' },
-  getSoundEvents: { wave: 'S4', reason: 'feed footsteps source from SQLite (feed.js); S4 feed over the events stream' },
-  getGenericEvents: { wave: 'S4', reason: 'feed landmark generic rows from SQLite (feed.js); S4 feed over the events stream' },
   saveExport: { wave: 'allowed', reason: 'native save dialog glue (save.js); Go streams the URL through app HTTP routes, no DB read' },
   saveFile: { wave: 'allowed', reason: 'native save dialog, no data read' },
   writeFile: { wave: 'allowed', reason: 'writes the bytes the user chose, no data read' },
@@ -78,16 +76,10 @@ const FETCH_DELEGATED = {
   'src/lib/components/mapxform.js': 'loadMapPack: base is /api/mappack/<map> or the bundled /maps/<map> (static map pack)',
 };
 
-// Replay reads its floors from the analysis stream. services.js still holds the
-// zone editor's floor-picker read (fetchFloorPayload, not Replay): Replay's
-// closure never calls it, and the zone editor is outside the Replay boundary.
-const FETCH_RATCHET = {
-  'services.js:fetchFloorPayload': {
-    head: '/api/elevation/',
-    wave: 'not-replay',
-    reason: 'zone editor floor picker (ZoneSetEditor.svelte), not Replay; Replay reads floors from the analysis stream',
-  },
-};
+// Replay reads its floors from the analysis stream, and the zone editor's floor
+// picker read (zonefloors.js) lives outside services.js, so no fetch is left in
+// the closure's services.js: this table is empty.
+const FETCH_RATCHET = {};
 
 // ---- module walk -----------------------------------------------------------
 

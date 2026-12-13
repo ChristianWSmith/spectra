@@ -82,20 +82,29 @@ func TestGoldenReplayEventsEqualDatabase(t *testing.T) {
 			t.Errorf("%s: sound rows differ from GetSoundEvents (got %d, want %d)", name, len(got.Sounds), len(wantSounds))
 		}
 
-		// generic.json: the store rows Replay reads (buy time and the lingering-area
-		// records), projected to the fields Replay reads with the same payload rules.
+		// generic.json: the store rows Replay reads (buy time, the lingering-area
+		// records and the feed's buys), projected to the fields Replay reads with
+		// the same payload rules. The row id is the position in the match's full
+		// generic list (store.ExtractedGenericEvents' RowID), which the store read
+		// reproduces as the position among all of the match's rows.
 		var wantGen []sidecar.GenericFact
+		position := int64(0)
 		for offset := 0; ; offset += 5000 {
 			page, err := st.GetGenericEvents(id, "", -1, 5000, offset)
 			if err != nil {
 				t.Fatalf("%s: GetGenericEvents: %v", name, err)
 			}
 			for _, g := range page {
+				position++
 				if !isReplayGeneric(g.Name) {
 					continue
 				}
-				f := sidecar.GenericFact{Name: g.Name, Tick: g.Tick, Round: g.Round}
+				f := sidecar.GenericFact{Name: g.Name, Tick: g.Tick, Round: g.Round, RowID: position}
 				f.EntityID, f.X, f.Y = oraclePayload(g.PayloadJSON)
+				if sidecar.StoresGenericPayload(g.Name) {
+					f.Payload = g.PayloadJSON
+					f.Who, f.Label = library.LabelGenericEvent(g.Name, g.PayloadJSON)
+				}
 				wantGen = append(wantGen, f)
 			}
 			if len(page) < 5000 {

@@ -50,7 +50,6 @@
 //     rides the JOB and is applied in normalize(), the fetch reads the
 //     whole match through the shared cache. buildFeedQuery, the paging
 //     rule, the merge and the marker answer were all untouched.
-import { getGenericEvents, getSoundEvents } from '../services.js';
 import {
   enabledSources,
   typedKindsFor,
@@ -59,7 +58,15 @@ import {
   normalizeGeneric,
 } from './landmarks.js';
 import { disconnectSet, isDisconnectSelfKill } from './selfkill.js';
-import { detailOf, loadDetailsStream, loadMetaDocument, loadRowsStream } from './eventstream.js';
+import {
+  detailOf,
+  genericRowsOf,
+  loadDetailsStream,
+  loadGenericStream,
+  loadMetaDocument,
+  loadRowsStream,
+  loadSoundStream,
+} from './eventstream.js';
 import { loadAnalysisOverlay, mergeAnalysis } from './analysisoverlay.js';
 import { filterEventRows } from './rowfilter.js';
 
@@ -263,8 +270,13 @@ const genericSource = {
         round,
       }));
   },
-  fetch(matchId, filter, job, offset) {
-    return getGenericEvents(matchId, job.name, job.round, PAGE + 1, offset);
+  // The generic rows of the replay sidecar (generic.json), paged like the store
+  // read: the job's name and round, the probe page (PAGE + 1) from offset. A match
+  // without its generic stream is unavailable: the read rejects, never an empty list.
+  async fetch(matchId, filter, job, offset) {
+    const rows = await loadGenericStream(matchId);
+    if (!rows) throw new Error('replay generic rows unavailable');
+    return genericRowsOf(rows, matchId, job.name, job.round, PAGE + 1, offset);
   },
   normalize: (row, job) => normalizeGeneric(row, job.catId),
   seqOf: (row) => row.rowId,
@@ -287,11 +299,9 @@ const genericSource = {
 // `rounds` into the effect's dependencies (a second fetch when they
 // arrive — breaking its "re-runs only when the serialized filter
 // changes" contract). Therefore this descriptor:
-//   - reads the WHOLE match `getSoundEvents(matchId, 0, 0)` — the
-//     store's own open-window contract, and the SAME cache key Replay's
-//     sfx `soundRows` read already uses (services.getSoundEvents is a
-//     cachedRead), so a match with footsteps shares ONE DB read between
-//     the feed and the audio path;
+//   - reads the WHOLE match from the sounds stream (loadSoundStream), the
+//     SAME memoized document Replay's sfx read already uses, so a match
+//     with footsteps shares ONE read between the feed and the audio path;
 //   - applies the round scope AND the player scope on the JOB inside
 //     `normalize` (the row carries its own `round`/`steamId`) — exact no
 //     matter when the rounds arrive. The scopes a sound row cannot
@@ -316,8 +326,12 @@ const soundSource = {
         ]
       : [];
   },
-  fetch(matchId) {
-    return getSoundEvents(matchId, 0, 0); // (0, 0) = the whole match
+  // The whole match from sounds.json (the stream the sfx read shares). Absent
+  // stream = unavailable, never an empty list.
+  async fetch(matchId) {
+    const rows = await loadSoundStream(matchId);
+    if (!rows) throw new Error('replay sounds unavailable');
+    return rows;
   },
   normalize(row, job, ctx, index) {
     // The round scope (0 = open on that side) and the player scope

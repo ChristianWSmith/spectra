@@ -66,14 +66,6 @@ func (s *MatchService) GetRounds(id int64) ([]models.RoundRow, error) {
 	return s.st.GetRounds(id)
 }
 
-// GetSoundEvents returns a match's player sounds (footsteps/lands/jumps/
-// fall damage — sound_events) in an INCLUSIVE tick window; either bound
-// <= 0 is open, so (0, 0) reads the whole match (thin delegate over
-// store.GetSoundEvents — its doc owns the exact semantics).
-func (s *MatchService) GetSoundEvents(matchID int64, fromTick, toTick int) ([]models.SoundEvent, error) {
-	return s.st.GetSoundEvents(matchID, fromTick, toTick)
-}
-
 // GetMatchSummary returns ONE match's library-list row (the ListMatches
 // projection for a single id — store.ErrNotFound for an unknown match).
 func (s *MatchService) GetMatchSummary(matchID int64) (models.MatchSummary, error) {
