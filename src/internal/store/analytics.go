@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/thresholds"
 )
 
 // This file is the M3 persistence surface: analysis_config, the per-match
@@ -41,6 +42,64 @@ import (
 var DefaultConfig = models.AnalysisConfig{
 	TradeWindowS:     models.DefaultTradeWindowS,
 	TradeOppDistance: models.DefaultTradeOppDistance,
+	BlindFloorMS:     thresholds.UtilBlindFloorMS,
+}
+
+// Setting keys of analysis_settings (user-settable analysis values that are not
+// analysis_config columns). Adding one: a const here, a row in analysisSettingDefaults
+// (its default from the thresholds registry), a field on models.AnalysisConfig read
+// and written in settingsOf / applySettings below, and a declared derivation Input.
+const (
+	settingBlindFloorMS = "blind_floor_ms"
+)
+
+// analysisSettingDefaults is every analysis_settings key with its seeded default.
+var analysisSettingDefaults = []struct {
+	key   string
+	value float64
+}{
+	{settingBlindFloorMS, thresholds.UtilBlindFloorMS},
+}
+
+// settingsOf is the analysis_settings row set a config carries.
+func settingsOf(c models.AnalysisConfig) map[string]float64 {
+	return map[string]float64{settingBlindFloorMS: c.BlindFloorMS}
+}
+
+// applySettings fills a config's settings fields from the stored rows.
+func applySettings(c *models.AnalysisConfig, vals map[string]float64) {
+	c.BlindFloorMS = vals[settingBlindFloorMS]
+}
+
+// readSettings seeds any missing analysis_settings default (ON CONFLICT DO NOTHING,
+// the same concurrent-first-read rule as the config row) and returns every stored value.
+func (s *Store) readSettings() (map[string]float64, error) {
+	for _, d := range analysisSettingDefaults {
+		if _, err := s.db.Exec(
+			`INSERT INTO analysis_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO NOTHING`,
+			d.key, d.value,
+		); err != nil {
+			return nil, fmt.Errorf("couldn't load the analysis settings: %w", err)
+		}
+	}
+	rows, err := s.db.Query(`SELECT key, value FROM analysis_settings`)
+	if err != nil {
+		return nil, fmt.Errorf("couldn't load the analysis settings: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[string]float64{}
+	for rows.Next() {
+		var k string
+		var v float64
+		if err := rows.Scan(&k, &v); err != nil {
+			return nil, fmt.Errorf("couldn't load the analysis settings: %w", err)
+		}
+		out[k] = v
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("couldn't load the analysis settings: %w", err)
+	}
+	return out, nil
 }
 
 // Per-table column lists (G1): each const is the row WITHOUT the
@@ -91,6 +150,20 @@ const (
 // caller re-reads the row that actually landed; a check-then-insert here
 // would fail all but the first reader with a raw UNIQUE constraint error.
 func (s *Store) GetConfig() (models.AnalysisConfig, error) {
+	c, err := s.getConfigRow()
+	if err != nil {
+		return models.AnalysisConfig{}, err
+	}
+	vals, err := s.readSettings()
+	if err != nil {
+		return models.AnalysisConfig{}, err
+	}
+	applySettings(&c, vals)
+	return c, nil
+}
+
+// getConfigRow reads (seeding on first use) the analysis_config row's trade fields.
+func (s *Store) getConfigRow() (models.AnalysisConfig, error) {
 	var c models.AnalysisConfig
 	err := s.db.QueryRow(
 		`SELECT `+analysisConfigCols+` FROM analysis_config WHERE id = 1`,
@@ -154,6 +227,15 @@ func (s *Store) SetConfig(c models.AnalysisConfig, loadouts models.BuyLoadouts, 
 		c.TradeWindowS, c.TradeOppDistance,
 	); err != nil {
 		return models.AnalysisConfig{}, models.BuyLoadouts{}, fmt.Errorf("couldn't save the analysis rules: %w", err)
+	}
+	for key, v := range settingsOf(c) {
+		if _, err := tx.Exec(
+			`INSERT INTO analysis_settings (key, value) VALUES (?, ?)
+			 ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+			key, v,
+		); err != nil {
+			return models.AnalysisConfig{}, models.BuyLoadouts{}, fmt.Errorf("couldn't save the analysis rules: %w", err)
+		}
 	}
 	if _, err := tx.Exec(`DELETE FROM buy_loadouts WHERE id = 1`); err != nil {
 		return models.AnalysisConfig{}, models.BuyLoadouts{}, fmt.Errorf("couldn't save the buy loadouts: %w", err)

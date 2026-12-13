@@ -27,7 +27,7 @@ func exactSides(rounds []RoundInfo, players []PlayerRef) map[int]map[string]stri
 	return out
 }
 
-var testCfg = Config{TradeWindowS: 5.0, Buy: testBuy(4000, 2000), TickRate: 64}
+var testCfg = Config{TradeWindowS: 5.0, Buy: testBuy(4000, 2000), TickRate: 64, BlindFloorMS: 300}
 
 func ev(seq, tick, round int, kind, attacker, victim string, extra ...func(*models.Event)) models.Event {
 	e := models.Event{Seq: seq, Tick: tick, Round: round, Kind: kind, Attacker: attacker, Victim: victim}

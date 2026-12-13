@@ -3,8 +3,10 @@ package analytics
 import (
 	"encoding/json"
 	"sort"
+	"strconv"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/store"
 	"github.com/ChristianWSmith/spectra/internal/thresholds"
 )
 
@@ -154,11 +156,14 @@ func flashDurations(blindDetails map[int]string) map[int]*int {
 	return out
 }
 
-// FlashBlindRows maps FlashPairs' detonation seqs to the utility_events seq
-// Utility assigned (the slice index store.ReplaceUtility writes), so the stored
-// rows join utility_events on (match_id, seq). A pair whose detonation has no
-// utility row is dropped (cannot happen: every detonation emits one).
-func FlashBlindRows(pairs []models.FlashBlind, utils []models.UtilityEvent) []models.FlashBlind {
+// FlashBlindRows is the utility_flash_blinds row set the FlashBlinds derivation
+// stores: FlashPairs' detonation seqs mapped to the utility_events seq Utility assigned
+// (the slice index store.ReplaceUtility writes), so the rows join utility_events on
+// (match_id, seq); a pair whose detonation has no utility row is dropped (cannot
+// happen: every detonation emits one). The blind rule (ApplyBlindRule) is applied to
+// the mapped rows.
+func FlashBlindRows(pairs []models.FlashBlind, utils []models.UtilityEvent, evs []models.Event,
+	sides map[int]map[string]string, cfg Config) []models.FlashBlind {
 	seqOf := make(map[int]int, len(utils))
 	for i, u := range utils {
 		seqOf[u.DetSeq] = i
@@ -172,5 +177,100 @@ func FlashBlindRows(pairs []models.FlashBlind, utils []models.UtilityEvent) []mo
 		p.FlashSeq = s
 		out = append(out, p)
 	}
+	return ApplyBlindRule(out, evs, sides, cfg)
+}
+
+// ApplyBlindRule computes the blind rule the metrics aggregate, on pairs whose
+// FlashSeq is any stable flash key (the grouping key): the floor flag (Counts, the
+// blind's duration against cfg.BlindFloorMS), the capped (flash, victim) blind time
+// (CappedMS: the group's duration summed, then capped at the game maximum), and the
+// kill that followed the blind inside the detonation's window — the kill's attacker is
+// the thrower (KillerIsThrower), or a teammate of the thrower on the thrower's side
+// (KillerOnThrowerSide). The kills are the counting kills (KillCredit) of evs. A
+// victim dies at most once a round, so a row has at most one kill.
+func ApplyBlindRule(pairs []models.FlashBlind, evs []models.Event, sides map[int]map[string]string, cfg Config) []models.FlashBlind {
+	counted := map[int]bool{}
+	for _, c := range KillCredit(evs, sides) {
+		counted[c.Seq] = c.CountsAsKill
+	}
+	type kill struct {
+		seq, tick int
+		attacker  string
+	}
+	killsByVictim := map[string][]kill{}
+	for _, e := range sortedEvents(evs) {
+		if e.Kind != models.EventKill || e.Victim == "" || !counted[e.Seq] {
+			continue
+		}
+		k := victimRoundKey(e.Victim, e.Round)
+		killsByVictim[k] = append(killsByVictim[k], kill{seq: e.Seq, tick: e.Tick, attacker: e.Attacker})
+	}
+	// The capped blind time per (flash, victim) group: summed, then capped.
+	groupMS := map[[2]string]int{}
+	for _, p := range pairs {
+		groupMS[[2]string{strconv.Itoa(p.FlashSeq), p.Victim}] += blindDurMS(p)
+	}
+	out := make([]models.FlashBlind, 0, len(pairs))
+	for _, p := range pairs {
+		p.Counts = float64(blindDurMS(p)) >= cfg.BlindFloorMS
+		p.CappedMS = min(groupMS[[2]string{strconv.Itoa(p.FlashSeq), p.Victim}], thresholds.UtilBlindCapMS)
+		if p.Victim != "" {
+			roundSides := resolveRoundSides(sides, p.Round)
+			tSide := roundSides[p.Thrower]
+			// A row keeps both kinds of kill in the window: the thrower's own kill
+			// (KillSeq, the blind kill) and a teammate's kill on the thrower's side
+			// (AssistSeq, the flash assist). The first kill of either kind is seq order.
+			for _, k := range killsByVictim[victimRoundKey(p.Victim, p.Round)] {
+				if k.tick < p.BlindTick || k.tick > p.FlashEndTick {
+					continue
+				}
+				if !p.KilledWhileBlind {
+					p.KilledWhileBlind, p.Killer = true, k.attacker
+				}
+				seq := k.seq
+				switch {
+				case k.attacker == p.Thrower && p.KillSeq == nil:
+					p.KillSeq = &seq
+				case k.attacker != p.Thrower && tSide != "" && roundSides[k.attacker] == tSide && p.AssistSeq == nil:
+					p.AssistSeq = &seq
+				}
+			}
+			p.KillerIsThrower = p.KillSeq != nil
+			p.KillerOnThrowerSide = p.AssistSeq != nil
+		}
+		out = append(out, p)
+	}
 	return out
+}
+
+// victimRoundKey keys the kills of one victim in one round.
+func victimRoundKey(victim string, round int) string {
+	return victim + "\x00" + strconv.Itoa(round)
+}
+
+// blindDurMS is the blind's flashDurationMs, a missing duration read as 0.
+func blindDurMS(p models.FlashBlind) int {
+	if p.DurMs == nil {
+		return 0
+	}
+	return *p.DurMs
+}
+
+// ApplyBlindRuleForMatch is ApplyBlindRule over a stored match: the live events and the
+// round sides analyze would read. The fixtures that seed utility rows by hand call it
+// after PairFlashes, so their stored blind rule is the analyze pass's.
+func ApplyBlindRuleForMatch(st *store.Store, matchID int64, pairs []models.FlashBlind, cfg Config) ([]models.FlashBlind, error) {
+	rows, err := loadLiveEvents(st, matchID)
+	if err != nil {
+		return nil, err
+	}
+	evs := make([]models.Event, len(rows))
+	for i, r := range rows {
+		evs[i] = models.EventFromRow(r)
+	}
+	sides, err := st.GetRoundPlayerSides(matchID)
+	if err != nil {
+		return nil, err
+	}
+	return ApplyBlindRule(pairs, evs, sides, cfg), nil
 }

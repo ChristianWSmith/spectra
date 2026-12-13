@@ -418,6 +418,22 @@ func TestSetAnalysisConfigReportsChangedOnlyOnChange(t *testing.T) {
 	if _, err := as.SetAnalysisConfig(AnalysisConfigInput{TradeWindowS: &zero}); err == nil {
 		t.Fatal("invalid trade window accepted")
 	}
+	// The UI bounds, enforced at the service: the trade window is 1..30 s, the distance
+	// is 0 or more, the blind floor is 0..the game's 4870 ms cap.
+	for _, bad := range []float64{0.5, 30.5, 90} {
+		if _, err := as.SetAnalysisConfig(AnalysisConfigInput{TradeWindowS: &bad}); err == nil {
+			t.Fatalf("trade window %v accepted, want the 1..30 s bound", bad)
+		}
+	}
+	dist := -1
+	if _, err := as.SetAnalysisConfig(AnalysisConfigInput{TradeOppDistance: &dist}); err == nil {
+		t.Fatal("negative trade distance accepted")
+	}
+	for _, bad := range []float64{-1, 4871} {
+		if _, err := as.SetAnalysisConfig(AnalysisConfigInput{BlindFloorMS: &bad}); err == nil {
+			t.Fatalf("blind floor %v accepted, want 0..4870 ms", bad)
+		}
+	}
 	got, err := as.GetAnalysisConfig()
 	if err != nil {
 		t.Fatalf("GetAnalysisConfig after a rejected save: %v", err)

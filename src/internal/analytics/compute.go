@@ -296,7 +296,7 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	}
 	stepDone()
 	if err := stamp("FlashBlinds", func(tx *sql.Tx) error {
-		return store.ReplaceFlashBlindsTx(tx, matchID, FlashBlindRows(flashPairs, utils))
+		return store.ReplaceFlashBlindsTx(tx, matchID, FlashBlindRows(flashPairs, utils, evs, sides, cfg))
 	}); err != nil {
 		return err
 	}
