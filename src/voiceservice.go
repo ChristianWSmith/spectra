@@ -11,7 +11,6 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/sidecar"
-	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
 // VoiceService is the M4 control plane for per-match voice data. Bulk audio
@@ -112,7 +111,6 @@ type VoiceIndexResult struct {
 
 // VoiceService — see doc comment above.
 type VoiceService struct {
-	st  *store.Store
 	app *application.App
 }
 
