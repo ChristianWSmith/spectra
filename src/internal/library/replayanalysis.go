@@ -197,12 +197,67 @@ func buildAnalysisDoc(st *store.Store, m *models.Match, fp string) (sidecar.Anal
 			SteamID: w.SteamID, Round: w.Round, StartTick: w.StartTick, EndTick: w.EndTick,
 		})
 	}
+	stats, err := buildScoreStats(st, m.ID)
+	if err != nil {
+		return doc, err
+	}
+	doc.Stats = stats
 	floors, err := floorsDocument(st, m.Map)
 	if err != nil {
 		return doc, err
 	}
 	doc.Floors = floors
 	return doc, nil
+}
+
+// buildScoreStats is the producer's live-fold contribution stream (the replay's
+// K/D/A/ADR at the playhead). Every rule is decided here, with the same stored
+// facts the scoreboard reads (store.GetScoreboard → the match_kills,
+// match_deaths, match_assists and match_total_damage metrics):
+//   - kda: a live kill credits its killer +K when counts_as_kill, its victim +D
+//     when counts_as_death, and its assister +A when assist_kind is 'plain';
+//   - dmg: a live damage event counts when damage_credit counts = 1 (the
+//     enemy-only rule, analytics.DamageCredit), with its capped damage;
+//   - rounds: the counted rounds (every rounds row; the extractor discards
+//     knife/warmup at ingest, see analytics.CountedRounds), cumulative by start
+//     tick — the ADR denominator the scoreboard's match_adr divides by.
+func buildScoreStats(st *store.Store, matchID int64) (sidecar.AnalysisStats, error) {
+	var out sidecar.AnalysisStats
+	kills, err := st.ScoreKills(matchID)
+	if err != nil {
+		return out, err
+	}
+	for _, k := range kills {
+		c := sidecar.AnalysisKDA{Seq: k.Seq, Tick: k.Tick}
+		if k.CountsAsKill {
+			c.Killer = k.Attacker
+		}
+		if k.CountsAsDeath {
+			c.Victim = k.Victim
+		}
+		if k.AssistKind == "plain" {
+			c.Assister = k.Assister
+		}
+		if c.Killer == "" && c.Victim == "" && c.Assister == "" {
+			continue
+		}
+		out.KDA = append(out.KDA, c)
+	}
+	damages, err := st.ScoreDamages(matchID)
+	if err != nil {
+		return out, err
+	}
+	for _, d := range damages {
+		out.Damage = append(out.Damage, sidecar.AnalysisDamage{Seq: d.Seq, Tick: d.Tick, Attacker: d.Attacker, Amount: d.Amount})
+	}
+	rounds, err := st.GetRounds(matchID)
+	if err != nil {
+		return out, fmt.Errorf("couldn't read the rounds: %w", err)
+	}
+	for i, r := range rounds {
+		out.Rounds = append(out.Rounds, sidecar.AnalysisRoundStart{StartTick: r.StartTick, Started: i + 1})
+	}
+	return out, nil
 }
 
 // dropPayload is a drop's detail as the replay reads it: the category, the
