@@ -226,3 +226,141 @@ test('the failure message states the no-exception-lists rule', () => {
   assert.match(r.stderr, /Never add an exception list or an allowlist entry/)
   assert.match(r.stderr, /A flagged item is a candidate, not a verdict/)
 })
+
+// ---- section 6: routes the router can open that no shipped source navigates to ----
+const ROUTE_LINES = (stdout) =>
+  stdout
+    .slice(stdout.indexOf('== 6.'))
+    .split('\n')
+    .filter((l) => /^  /.test(l))
+const PARSER = [
+  'export function parseHash(hash) {',
+  "  const path = hash.replace(/^#/, '')",
+  "  if (path.startsWith('/alpha')) return { name: 'alpha' }",
+  "  if (path.startsWith('/beta')) return { name: 'beta' }",
+  "  return { name: 'alpha' }",
+  '}',
+  '',
+].join('\n')
+const NAV = 'export function nav(hash) {\n  location.hash = hash\n}\n'
+const APP = [
+  '<script>',
+  "  import Alpha from './lib/Alpha.svelte'",
+  "  import Beta from './lib/Beta.svelte'",
+  "  export let name = 'alpha'",
+  '</script>',
+  '',
+  "{#if name === 'alpha'}",
+  '  <Alpha />',
+  "{:else if name === 'beta'}",
+  '  <Beta />',
+  '{/if}',
+  '',
+].join('\n')
+// A clean base: the only producer is nav('/alpha') through the nav wrapper. Each test adds to it.
+function routeFixture(mainExtra = '', more = {}) {
+  return {
+    'src/main.js': "import { parseHash } from './lib/router.js'\nimport { nav } from './lib/nav.js'\nimport App from './App.svelte'\nnav('/alpha')\nconsole.log(parseHash(location.hash), App)\n" + mainExtra,
+    'src/lib/router.js': PARSER,
+    'src/lib/nav.js': NAV,
+    'src/App.svelte': APP,
+    'src/lib/Alpha.svelte': '<p>alpha</p>\n',
+    'src/lib/Beta.svelte': '<p>beta</p>\n',
+    ...more,
+  }
+}
+
+test('a parsed route with no producer and an exclusive view is flagged with the view', () => {
+  const r = runScan(routeFixture())
+  assert.equal(r.status, 1)
+  const lines = ROUTE_LINES(r.stdout)
+  assert.equal(lines.length, 1)
+  assert.match(lines[0], /src\/lib\/router\.js:\d+: route 'beta' has no producer/)
+  assert.match(lines[0], /exclusive view src\/lib\/Beta\.svelte \(src\/App\.svelte:\d+\)/)
+})
+
+test('a route navigated to through a wrapper sink in a non-test file is clean', () => {
+  const r = runScan(routeFixture("nav('/beta')\n"))
+  assert.equal(r.status, 0)
+  assert.deepEqual(ROUTE_LINES(r.stdout), [])
+})
+
+test('a producer only in a test file is reported as test-only and does not make the route live', () => {
+  const r = runScan(routeFixture('', { 'src/lib/nav.test.js': "import { nav } from './nav.js'\nnav('/beta')\n" }))
+  const lines = ROUTE_LINES(r.stdout)
+  assert.equal(lines.length, 1)
+  assert.match(lines[0], /route 'beta' has no producer/)
+  assert.match(lines[0], /test-only producer src\/lib\/nav\.test\.js:2/)
+})
+
+test('a producer only in a comment does not count', () => {
+  const r = runScan(routeFixture("// nav('/beta') was here\n"))
+  const lines = ROUTE_LINES(r.stdout)
+  assert.equal(lines.length, 1)
+  assert.match(lines[0], /route 'beta' has no producer/)
+  assert.doesNotMatch(lines[0], /test-only/)
+})
+
+test('a back-form producer joined to a slash by its call site is clean', () => {
+  const r = runScan(
+    routeFixture("import { betaPath } from './lib/paths.js'\nnav('/' + betaPath(3))\n", {
+      'src/lib/paths.js': "export function betaPath(id) {\n  return 'beta/' + id\n}\n",
+    }),
+  )
+  assert.equal(r.status, 0)
+  assert.deepEqual(ROUTE_LINES(r.stdout), [])
+})
+
+test('a restore sink fed by an untraceable value does not clear the route', () => {
+  const r = runScan(
+    routeFixture("import { restore } from './lib/restore.js'\nrestore({ hash: localStorage.getItem('h') })\n", {
+      'src/lib/restore.js': 'export function restore(c) {\n  location.hash = c.hash\n}\n',
+    }),
+  )
+  const lines = ROUTE_LINES(r.stdout)
+  assert.equal(lines.length, 1)
+  assert.match(lines[0], /route 'beta' has no producer/)
+  assert.equal(r.status, 1)
+})
+
+test("the parser's own name literals and its string tests are not producers", () => {
+  const r = runScan(routeFixture('', { 'src/lib/router.js': PARSER }))
+  const lines = ROUTE_LINES(r.stdout)
+  assert.equal(lines.length, 1)
+  assert.match(lines[0], /route 'beta' has no producer/)
+  assert.doesNotMatch(lines[0], /test-only/)
+})
+
+test('a parse test that imports the parser is not a producer', () => {
+  const r = runScan(
+    routeFixture('', {
+      'src/lib/router.test.js': "import { parseHash } from './router.js'\nparseHash('#/beta')\n",
+    }),
+  )
+  const lines = ROUTE_LINES(r.stdout)
+  assert.equal(lines.length, 1)
+  assert.doesNotMatch(lines[0], /test-only/)
+})
+
+test('a word in UI prose without a leading slash is not a producer', () => {
+  const r = runScan(routeFixture("console.log('beta page', 'Beta tab')\n"))
+  const lines = ROUTE_LINES(r.stdout)
+  assert.equal(lines.length, 1)
+  assert.match(lines[0], /route 'beta' has no producer/)
+})
+
+// A storage key shaped like a back-form route is not a producer: it is never joined to a
+// slash. Known limit: a back-form route whose call result is joined to '/' only through a
+// variable (const p = fn(); '/' + p) is not seen, so that route is reported.
+test('a storage key shaped like a back-form route that never reaches a slash join is not a producer', () => {
+  const r = runScan(routeFixture("localStorage.setItem('beta/settings', '1')\n"))
+  const lines = ROUTE_LINES(r.stdout)
+  assert.equal(lines.length, 1)
+  assert.match(lines[0], /route 'beta' has no producer/)
+})
+
+test('a template-literal head with the route as its first segment is a producer', () => {
+  const r = runScan(routeFixture('nav(`/beta/${3}`)\n'))
+  assert.equal(r.status, 0)
+  assert.deepEqual(ROUTE_LINES(r.stdout), [])
+})
