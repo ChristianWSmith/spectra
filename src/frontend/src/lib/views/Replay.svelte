@@ -1611,6 +1611,17 @@ import { copyText as copyClipboard } from '../clipboard.js';
     });
   }
 
+  // pushWorld — THE world push: the only place pushWorldToRenderer and
+  // pushWorldToSfx are called. `to` picks the consumer ('all' by default):
+  // startEngine pushes the renderer (the sfx engine does not exist yet), the
+  // sfx construction pushes the sfx engine alone, and the live analysis
+  // refresh pushes whichever engines exist. Each consumer is skipped while it
+  // is not built, so every caller reads the same current world and decoy plan.
+  function pushWorld(to = 'all') {
+    if (to !== 'sfx' && renderer) pushWorldToRenderer(renderer, world, decoyPlanFor());
+    if (to !== 'renderer' && sfx) pushWorldToSfx(sfx, world, decoyPlanFor());
+  }
+
   // The fold runs through a CURSOR (replay/livestats.js — its contract,
   // and why the rows/rounds/sideAt identities key it, live there): the
   // rows are tick-sorted, so a forward playhead only folds the rows it
@@ -2385,8 +2396,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
     if (!live) return;
     if (w) {
       world = w;
-      if (renderer) pushWorldToRenderer(renderer, world, decoyPlanFor());
-      if (sfx) pushWorldToSfx(sfx, world, decoyPlanFor());
+      pushWorld();
     }
     elevation = ix;
     if (renderer) renderer.setElevation(elevation);
@@ -2871,12 +2881,12 @@ import { copyText as copyClipboard } from '../clipboard.js';
     renderer.setDoorGeom(doorGeom);
     // The learned elevation index (fail-soft null: no marks).
     renderer.setElevation(elevation);
-    // THE world pushes (landmarks + kit evidence + the decoy plan) — one
-    // call, one world object, ONCE per startEngine (never on a filter
-    // edit: the dataset has no filter dependency). load() always
+    // THE world push for the renderer (landmarks + kit evidence + the decoy
+    // plan) — one call, one world object, ONCE per startEngine (never on a
+    // filter edit: the dataset has no filter dependency). load() always
     // resolves the whole world BEFORE startEngine, so the rows and the
     // kit evidence are complete here.
-    pushWorldToRenderer(renderer, world, decoyPlanFor());
+    pushWorld('renderer');
     renderer.setBlinds(blindRows); // flash-white overlay rows from load()
     renderer.setChat(chatLines); // raw chat rows from load() (round -1)
     // Player-card phase inputs (handoff E): push whatever load() already
@@ -2909,7 +2919,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
       deriveBullets(stateIndex, { ticks: data.ticks, rounds, tickRate: meta?.tickRate }),
     );
     renderer.setBullets(sessionBullets);
-    // (The decoy plan rides pushWorldToRenderer above — the SAME
+    // (The decoy plan rides the pushWorld call above — the SAME
     // derivation for both consumers, engine exists now so resolveFrame
     // resolves; always pushed, so a match without decoys/state clears
     // any rows from a previous push.)
@@ -3083,11 +3093,11 @@ import { copyText as copyClipboard } from '../clipboard.js';
         },
       });
       sfx.setRounds(rounds); // freeze gate + the counted gate + the match-point scoreline for the cue lists
-      // THE world pushes for the sfx engine: the SAME world rows (kill
+      // THE world push for the sfx engine: the SAME world rows (kill
       // rows carry the pre-normalization victimHelmet stamp world.js
       // joined) and the SAME decoy plan the renderer just got — one
       // dataset, two consumers, once per engine construction.
-      pushWorldToSfx(sfx, world, decoyPlanFor());
+      pushWorld('sfx');
       // Player sounds: the presence-gated sound_events rows (load()
       // fetched them only when the match has any) — the footstep cue
       // list is rebuilt from them, gated against the manifest keys.
