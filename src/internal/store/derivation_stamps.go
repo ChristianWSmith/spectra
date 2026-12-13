@@ -66,6 +66,22 @@ func (s *Store) EncounterBuildStale(matchID int64) (bool, error) {
 	return stale, nil
 }
 
+// DerivationsCurrent reports whether the match's stamps for every derivation in
+// derivs are current under the published fingerprints (stampsCurrentSQL). A
+// missing stamp or fingerprint counts as not current (fail closed); an empty
+// derivs list is trivially current.
+func (s *Store) DerivationsCurrent(matchID int64, derivs []string) (bool, error) {
+	args := make([]any, len(derivs))
+	for i := range derivs {
+		args[i] = matchID
+	}
+	var current bool
+	if err := s.db.QueryRow(`SELECT `+stampsCurrentSQL("?", derivs), args...).Scan(&current); err != nil {
+		return false, fmt.Errorf("couldn't read the derivation stamps: %w", err)
+	}
+	return current, nil
+}
+
 // DerivationStamp returns the input hash stamped for one (match, derivation),
 // and false when the derivation never wrote the match.
 func (s *Store) DerivationStamp(matchID int64, derivation string) (string, bool, error) {

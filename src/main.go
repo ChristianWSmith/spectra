@@ -325,7 +325,7 @@ func main() {
 	// (AfterImport), and after CS2 data is read (MapPackService.onCS2Read).
 	// Replay analysis streams (SIDECAR-PLAN S5): a match whose stream is stale
 	// under the stored rules is marked pending before Replay can open it.
-	if err := library.ReconcileAnalysisStreams(st); err != nil {
+	if err := library.ReconcileAnalysisStreams(st, computeLock); err != nil {
 		log.Printf("replay analysis: reconcile: %v", err)
 	}
 	floorSvc := floorlearn.Start(floorlearn.Options{
@@ -365,7 +365,7 @@ func main() {
 	// map). The streams built from the old file are marked pending here, so
 	// Replay shows them honestly until a publish; the floor scan's kick follows.
 	onCS2Read := func() {
-		if err := library.ReconcileAnalysisStreams(st); err != nil {
+		if err := library.ReconcileAnalysisStreams(st, computeLock); err != nil {
 			log.Printf("replay analysis: reconcile after CS2 read: %v", err)
 		}
 		kickFloorScan()

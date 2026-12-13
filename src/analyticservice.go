@@ -590,7 +590,7 @@ func (s *AnalyticsService) SetAnalysisConfig(in AnalysisConfigInput) (AnalysisCo
 	// The published fingerprints moved: every replay analysis stream built under
 	// the old ones is pending now (SIDECAR-PLAN S5). A failure is logged; the
 	// startup reconcile re-marks them.
-	if err := library.ReconcileAnalysisStreams(s.st); err != nil {
+	if err := library.ReconcileAnalysisStreams(s.st, s.computeLock); err != nil {
 		log.Printf("replay analysis: reconcile after a rules save: %v", err)
 	}
 	saved, err := s.analysisView()
