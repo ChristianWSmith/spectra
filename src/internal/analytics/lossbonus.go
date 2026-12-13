@@ -101,11 +101,14 @@ func roundSidesFlipped(exact map[int]map[string]string, prev, cur int) bool {
 // free spawn-issued default pistols held at freeze-time end (CS2.md "Free
 // spawn-issued default pistol"). A held default sidearm (models.FreeSpawnPistolItems)
 // counts thresholds.FreePistolValue each unless its recorded original owner is
-// ANOTHER player: a pistol picked up from a teammate or an opponent was not
-// issued to the holder, so it is not free. An unrecorded owner (”) counts as
-// free, as does a self-owned one (owner == holder); a rebought pistol carries
-// the buyer's own SteamID and so still counts (no demo signal separates it).
-// A gear row whose holder has no side in sides is dropped.
+// known and was NOT on the holder's side that round: a pistol originally owned
+// by an enemy (picked up from a kill) is not this side's free gear, while one
+// whose owner played on the holder's side (a teammate's dropped pistol) still
+// is. An owner absent from the round's roster is not a teammate, so it is
+// excluded. An unrecorded owner (empty) counts as free, as does a self-owned
+// one (owner == holder); a rebought pistol carries the buyer's own SteamID and
+// so still counts (no demo signal separates it). A gear row whose holder has no
+// side in exact is dropped.
 func FreePistols(gear []models.FreezeGearItem, exact map[int]map[string]string) []models.RoundFreePistols {
 	isDefault := make(map[string]bool, len(models.FreeSpawnPistolItems))
 	for _, n := range models.FreeSpawnPistolItems {
@@ -132,8 +135,9 @@ func FreePistols(gear []models.FreezeGearItem, exact map[int]map[string]string) 
 		if side == "" {
 			continue
 		}
-		if g.OriginalOwner != "" && g.OriginalOwner != g.SteamID {
-			continue // picked up from another player
+		if g.OriginalOwner != "" && g.OriginalOwner != g.SteamID &&
+			exact[g.Round][g.OriginalOwner] != side {
+			continue // originally another side's (or absent from the roster): not this side's free gear
 		}
 		values[key{g.Round, side}] += thresholds.FreePistolValue * g.Qty
 	}

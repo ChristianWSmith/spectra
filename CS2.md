@@ -849,19 +849,22 @@ at the end of the section.
   has (golden demo round 13 CT: $600 of cash against $1000 of USP-S →
   4000 < 4400), which the Economy chart forbids — so the chart plots
   equipment + cash and `round_free_pistols.value` (analytics.FreePistols)
-  records the granted-pistol value per side for reference. **Picked-up
-  pistols are excluded**: the demo records each held weapon's original
-  owner (the weapon entity's `m_OriginalOwnerXuidLow/High`, stored per
-  freeze-end gear row as `round_player_freeze_gear.original_owner`). A
-  default sidearm whose original owner is ANOTHER player was picked up
-  from them, not issued to the holder, so it is worth $0 here. Self-owned
-  (owner = holder) and unrecorded owners count at $200. Caveat: a rebought
-  default ($200 buy-back) carries the buyer's own SteamID and so still
-  counts as free — the demo has no purchase signal that separates it, and
-  timing of the pickup is not used. On the golden demo (de_cache) the
-  exclusion moves two pistol-round sides: round 1 CT (a USP-S picked up
-  from a teammate, free value $600 → $400) and round 13 T (a Glock, $800 →
-  $600). **Source** — spectra golden-demo freeze-end
+  records the granted-pistol value per side for reference. **Original
+  owner decides it.** The demo records each held weapon's original owner
+  (the weapon entity's `m_OriginalOwnerXuidLow/High`, stored per freeze-end
+  gear row as `round_player_freeze_gear.original_owner`). A default sidearm
+  counts at $200 when its original owner is unrecorded, is the holder
+  (self-owned), or played on the holder's side that round (a teammate's
+  pistol, e.g. dropped during freeze time, is still that team's free gear).
+  It is worth $0 when its original owner was on the other side that round
+  (an enemy's pistol, picked up from a kill) or is absent from the round's
+  roster. Caveat: a rebought default ($200 buy-back) carries the buyer's own
+  SteamID and so still counts as free — the demo has no purchase signal that
+  separates it, and pickup timing is not used. On the golden demo (de_cache)
+  both held pistols whose owner differs from the holder were teammates, so
+  the pistol-round nets stay at the verified $4000 (round 1 CT: a USP-S
+  owned by a CT teammate; round 13 T: a Glock owned by a T teammate).
+  **Source** — spectra golden-demo freeze-end
   inventory dump (2026-11-05); Counter-Strike Wiki USP-S ("free spawn
   pistol", repurchase for $200),
   https://counterstrike.fandom.com/wiki/USP-S; csbepro Glock-18 guide

@@ -189,7 +189,7 @@ func TestLossBonusNoRowForUncountedRound(t *testing.T) {
 // player does not. Self-owned, unrecorded and rebought (self-owned) pistols
 // count; a pistol on a holder with no side is dropped.
 func TestFreePistolValue(t *testing.T) {
-	sides := map[int]map[string]string{1: {"1": "ct", "2": "t", "3": ""}}
+	sides := map[int]map[string]string{1: {"1": "ct", "2": "t", "3": "", "4": "ct", "5": "t"}}
 	row := func(steam, item, owner string, qty int) models.FreezeGearItem {
 		return models.FreezeGearItem{Round: 1, SteamID: steam, Item: item, Qty: qty, OriginalOwner: owner}
 	}
@@ -201,8 +201,10 @@ func TestFreePistolValue(t *testing.T) {
 		{"none", nil, map[string]int{"ct": 0, "t": 0}},
 		{"self-owned USP-S counts", []models.FreezeGearItem{row("1", "USP-S", "1", 1)}, map[string]int{"ct": 200, "t": 0}},
 		{"unrecorded owner counts", []models.FreezeGearItem{row("1", "USP-S", "", 1)}, map[string]int{"ct": 200, "t": 0}},
-		{"picked up USP-S excluded", []models.FreezeGearItem{row("1", "USP-S", "99", 1)}, map[string]int{"ct": 0, "t": 0}},
-		{"picked up Glock excluded", []models.FreezeGearItem{row("2", "Glock-18", "5", 1)}, map[string]int{"ct": 0, "t": 0}},
+		{"owner absent from roster excluded", []models.FreezeGearItem{row("1", "USP-S", "99", 1)}, map[string]int{"ct": 0, "t": 0}},
+		{"teammate's pistol still counts", []models.FreezeGearItem{row("1", "USP-S", "4", 1)}, map[string]int{"ct": 200, "t": 0}},
+		{"teammate's dropped Glock counts", []models.FreezeGearItem{row("2", "Glock-18", "5", 1)}, map[string]int{"ct": 0, "t": 200}},
+		{"enemy's pistol excluded", []models.FreezeGearItem{row("1", "USP-S", "5", 1)}, map[string]int{"ct": 0, "t": 0}},
 		{"self-owned Glock counts", []models.FreezeGearItem{row("2", "Glock-18", "2", 1)}, map[string]int{"ct": 0, "t": 200}},
 		{"bought pistol never free", []models.FreezeGearItem{row("1", "P250", "", 1)}, map[string]int{"ct": 0, "t": 0}},
 		{"no side dropped", []models.FreezeGearItem{row("3", "P2000", "", 1)}, map[string]int{"ct": 0, "t": 0}},
