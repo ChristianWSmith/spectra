@@ -44,16 +44,19 @@ func newSeededFixture(t *testing.T) *depsFixture {
 		t.Fatalf("LoadSeed: %v", err)
 	}
 	// The corpus is a library of COMPLETED matches: the analyze stage stamps
-	// analyzed_rule_version on each (the seed SQL predates the column), and
-	// every analysis-dependent freshness read gates on it.
-	if _, err := db.Exec(`UPDATE matches SET analyzed_rule_version =
-		COALESCE((SELECT rule_version FROM analysis_config WHERE id = 1), ?)`,
-		store.DefaultConfig.RuleVersion); err != nil {
-		_ = db.Close()
-		t.Fatalf("stamp seed analysis rule: %v", err)
-	}
+	// every derivation on each under the live fingerprints, and every
+	// analysis-dependent freshness read gates on those stamps.
 	if err := db.Close(); err != nil {
 		t.Fatalf("close seed conn: %v", err)
+	}
+	ids, err := f.st.ReadyMatchIDs()
+	if err != nil {
+		t.Fatalf("ReadyMatchIDs: %v", err)
+	}
+	for _, id := range ids {
+		if err := stampMatchLive(f.st, id); err != nil {
+			t.Fatalf("stamp seed match %d: %v", id, err)
+		}
 	}
 	seedEquivalenceBotMatch(t, f.st)
 	return f
@@ -102,11 +105,7 @@ func seedEquivalenceBotMatch(t *testing.T, st *store.Store) {
 	// The analyze stage stamps the match's analysis rule version before the
 	// import flips it to ready (see stampReadyAnalyzed in the metrics
 	// fixtures): the fixture stands in for that stage.
-	cfg, err := st.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	if err := st.SetMatchRuleVersion(id, cfg.RuleVersion); err != nil {
+	if err := stampMatchLive(st, id); err != nil {
 		t.Fatalf("SetMatchRuleVersion: %v", err)
 	}
 	if err := st.SetMatchStatus(id, models.StatusReady, ""); err != nil {

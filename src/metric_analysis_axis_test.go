@@ -52,7 +52,7 @@ func TestMatchMetricReadsBehindUntilItsAnalysisLands(t *testing.T) {
 	}
 	fresh := func(step string, m models.MetricRow) bool {
 		t.Helper()
-		got, err := f.st.MetricFreshForMatch(matchID, live())
+		got, err := f.st.MetricFreshForMatch(matchID)
 		if err != nil {
 			t.Fatalf("%s: MetricFreshForMatch: %v", step, err)
 		}
@@ -91,13 +91,21 @@ func TestMatchMetricReadsBehindUntilItsAnalysisLands(t *testing.T) {
 	// BEFORE the recompute: both analysis metrics read behind — the one the
 	// edit reached and the one only its rule stamp moved — and the value read
 	// serves nothing for them. The fact-only metric is untouched.
-	for _, m := range []models.MetricRow{marked, unreached} {
-		if n := served("before recompute", m); n != 0 {
-			t.Errorf("%s served %d row(s) while its match's analysis is behind the live rule, want none", m.Name, n)
-		}
-		if fresh("before recompute", m) {
-			t.Errorf("%s reads fresh while its match's analysis is behind the live rule", m.Name)
-		}
+	// The stamp model: the edit moved the trade window's derivations only, so
+	// the reached table's match stamp is stale and it reads behind; the
+	// unreached table's derivation (Utility, tick rate only) is still current
+	// and its rows keep serving.
+	if n := served("before recompute", marked); n != 0 {
+		t.Errorf("%s served %d row(s) while its match's analysis is behind, want none", marked.Name, n)
+	}
+	if fresh("before recompute", marked) {
+		t.Errorf("%s reads fresh while its match's analysis is behind", marked.Name)
+	}
+	if n := served("before recompute", unreached); n == 0 {
+		t.Errorf("%s served no row though its derivation did not move", unreached.Name)
+	}
+	if !fresh("before recompute", unreached) {
+		t.Errorf("%s reads behind though its derivation did not move", unreached.Name)
 	}
 	if n := served("before recompute", facts); n == 0 {
 		t.Errorf("the fact-only metric served no row after the rules save, want its row (nothing it reads was computed under the rules)")

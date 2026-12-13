@@ -402,10 +402,6 @@ func TestCombatSeedsSweepFresh(t *testing.T) {
 	if err := eagerAll(context.Background(), st); err != nil {
 		t.Fatalf("eagerAll: %v", err)
 	}
-	cfg, err := st.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
 	res, err := st.RunReadOnly(
 		`SELECT id, name FROM metrics WHERE name IN ('match_dmg_no_kill', 'match_kill_conversion')`,
 		nil, 10, 5000)
@@ -415,7 +411,7 @@ func TestCombatSeedsSweepFresh(t *testing.T) {
 	if len(res.Rows) != 2 {
 		t.Fatalf("combat seeds in schema = %d, want 2", len(res.Rows))
 	}
-	cov, err := st.MetricCoverage(cfg.RuleVersion)
+	cov, err := st.MetricCoverage()
 	if err != nil {
 		t.Fatalf("MetricCoverage: %v", err)
 	}

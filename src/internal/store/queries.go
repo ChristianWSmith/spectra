@@ -8,7 +8,6 @@ import (
 	"math"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
@@ -260,9 +259,9 @@ const matchSummaryFrom = ` FROM matches m` + matchTeamsJoin
 // or id never matches.
 //
 // Behind selects the RE-RUNNABLE set that is stale relative to the
-// analysis rules: matches.analyzed_rule_version < the live
-// analysis_config.rule_version — any older stamp, including 0 (never
-// analyzed) — AND status = 'ready' (a queued/parsing/failed match cannot
+// analysis rules: some stamped derivation of the match is not current (its
+// stamp differs from the live fingerprint, or is missing, as for a match
+// never analyzed) — AND status = 'ready' (a queued/parsing/failed match cannot
 // be re-run, so it is never "behind" for this purpose; the re-run list's
 // status === 'ready' rule). This predicate is THE behind spelling, and it
 // lives here — in matchListWhere, the one WHERE shared by ListMatches,
@@ -314,8 +313,9 @@ func matchListWhere(query string, filters []MatchListFilter) (string, []any) {
 			// column default seeds — instead of NULL comparisons that
 			// silently match nothing. The interpolation keeps the two from
 			// drifting in code; TestBehindFacetUnseededConfig pins the value.
-			conds = append(conds, `m.analyzed_rule_version <
-				COALESCE((SELECT rule_version FROM analysis_config WHERE id = 1), `+strconv.Itoa(DefaultConfig.RuleVersion)+`)
+			// Stamp freshness: behind while any stamped derivation is not
+			// current for the match (a stale stamp, or none at all).
+			conds = append(conds, `NOT `+stampsCurrentSQL("m.id", stampedDerivations)+`
 				AND m.status = ?`)
 			args = append(args, models.StatusReady)
 		}

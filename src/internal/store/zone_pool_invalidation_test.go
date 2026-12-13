@@ -52,7 +52,7 @@ func seedMapFresh(t *testing.T, s *Store, name, mapName string, live int) {
 // 0 means that player's unit reads behind.
 func careerFreshRows(t *testing.T, s *Store, name, steam string, live int) int {
 	t.Helper()
-	got, err := s.MetricFreshForPlayer(steam, live)
+	got, err := s.MetricFreshForPlayer(steam)
 	if err != nil {
 		t.Fatalf("MetricFreshForPlayer: %v", err)
 	}
@@ -63,7 +63,7 @@ func careerFreshRows(t *testing.T, s *Store, name, steam string, live int) int {
 // 0 means that map's unit reads behind.
 func mapFreshRows(t *testing.T, s *Store, name, mapName string, live int) int {
 	t.Helper()
-	got, err := s.MetricFreshForMap(mapName, live)
+	got, err := s.MetricFreshForMap(mapName)
 	if err != nil {
 		t.Fatalf("MetricFreshForMap: %v", err)
 	}

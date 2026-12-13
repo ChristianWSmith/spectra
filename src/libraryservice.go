@@ -306,11 +306,7 @@ func (s *LibraryService) ListMatchesPage(query, sortKey string, desc bool, after
 // and it is the same per-unit answer the match metric states read, so the list
 // and the Match view agree.
 func (s *LibraryService) metricsPendingMatches(ids []int64) (map[int64]bool, error) {
-	cfg, err := s.st.GetConfig()
-	if err != nil {
-		return nil, err
-	}
-	return s.st.MatchesPending(cfg.RuleVersion, ids)
+	return s.st.MatchesPending(ids)
 }
 
 // ListMapNames returns the distinct, non-empty map names in the library

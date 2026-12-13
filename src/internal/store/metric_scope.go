@@ -763,8 +763,6 @@ type freshRead struct {
 	// scopePlayer's steam_id is optional (absent = the whole career bucket).
 	// scopeRef reads the binds the statement itself names.
 	binds map[string]sqlVal
-	// rule is the run's analysis rule version, the freshness stamp's bound.
-	rule sqlVal
 }
 
 // freshValueSQL is THE fresh-value SELECT builder. Every fresh-value read of
@@ -783,7 +781,7 @@ func freshValueSQL(r freshRead) (string, []any) {
 	}
 	bind := func(name string) string { return spell(r.binds[name]) }
 
-	fresh := strings.Replace(metricValueFreshCond, "?", spell(r.rule), 1)
+	fresh := metricValueFreshCond
 
 	var scope string
 	switch r.scope {
@@ -945,7 +943,7 @@ func refScopeSQL(b map[string]sqlVal) string {
 // selects only subject_key, dim and value is unaffected. A statement ranks a
 // player's per-match values with them, the way GetPlayerMetricSeries orders
 // the series.
-func MetricRefSQL(name string, binds []string, ruleVersion int) string {
+func MetricRefSQL(name string, binds []string) string {
 	bs := make(map[string]sqlVal, len(binds))
 	for _, b := range binds {
 		n := strings.TrimPrefix(b, ":")
@@ -955,7 +953,6 @@ func MetricRefSQL(name string, binds []string, ruleVersion int) string {
 		scope:      scopeRef,
 		metricName: name,
 		binds:      bs,
-		rule:       literalVal(fmt.Sprint(ruleVersion)),
 	})
 	return q
 }

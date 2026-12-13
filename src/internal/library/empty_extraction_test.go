@@ -94,11 +94,7 @@ func TestEmptyExtractionNeverStoresReadyMatch(t *testing.T) {
 			// behind predicate owes nothing for it — no metric may read
 			// behind on this store (pre-fix, the stored ready match with
 			// zero metric rows makes every match-scope metric behind).
-			cfg, err := st.GetConfig()
-			if err != nil {
-				t.Fatalf("GetConfig: %v", err)
-			}
-			coverage, err := st.MetricCoverage(cfg.RuleVersion)
+			coverage, err := st.MetricCoverage()
 			if err != nil {
 				t.Fatalf("MetricCoverage: %v", err)
 			}

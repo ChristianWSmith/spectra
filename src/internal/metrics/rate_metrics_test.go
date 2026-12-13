@@ -206,11 +206,7 @@ func rateRun(t *testing.T, st *store.Store, name, subject string) map[string]*fl
 			args = append(args, sql.Named("steam_id", subject))
 		}
 	}
-	cfg, err := st.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	out, err := st.QueryMetric(t.Context(), rewriteRawRefs(expr, g, cfg.RuleVersion), args)
+	out, err := st.QueryMetric(t.Context(), rewriteRawRefs(expr, g), args)
 	if err != nil {
 		t.Fatalf("run %s: %v", name, err)
 	}

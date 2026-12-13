@@ -123,7 +123,6 @@ func TestRefScopeServesExactlyThePairingMatrix(t *testing.T) {
 			scope:      scopeRef,
 			metricName: "pairing_upstream",
 			binds:      down.binds,
-			rule:       literalVal("0"),
 		})
 		// The scopeRef builder returns the reference as an expression
 		// (production embeds it as a subquery); wrap it to run standalone.

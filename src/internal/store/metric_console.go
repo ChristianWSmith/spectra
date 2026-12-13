@@ -91,14 +91,10 @@ func (s *Store) expandConsoleMetrics(q string) (string, error) {
 	if err := s.gateValueRead(ValueReadRequest{Grain: GrainPlayer, MetricIDs: ids}); err != nil {
 		return "", err
 	}
-	cfg, err := s.GetConfig()
-	if err != nil {
-		return "", err
-	}
 	out := q
 	for i := len(refs) - 1; i >= 0; i-- {
 		r := refs[i]
-		out = out[:r.start] + consoleMetricSQL(refIDs[i], cfg.RuleVersion) + out[r.end:]
+		out = out[:r.start] + consoleMetricSQL(refIDs[i]) + out[r.end:]
 	}
 	return out, nil
 }
@@ -107,10 +103,9 @@ func (s *Store) expandConsoleMetrics(q string) (string, error) {
 // career bucket's fresh rows of one metric (freshValueSQL's scopePlayer with
 // no steam bind), projected to subject_key, dim and value. The metric id is
 // written as an integer literal, so the statement carries no arguments.
-func consoleMetricSQL(id int64, ruleVersion int) string {
+func consoleMetricSQL(id int64) string {
 	q, _ := freshValueSQL(freshRead{
 		scope: scopePlayer,
-		rule:  literalVal(fmt.Sprint(ruleVersion)),
 	})
 	return "(SELECT subject_key, dim, value FROM (" + q + ") WHERE metric_id = " + fmt.Sprint(id) + ")"
 }

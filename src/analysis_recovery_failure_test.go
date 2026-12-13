@@ -83,12 +83,8 @@ func TestRecoveryAnalysisFailureMarksMatchFailed(t *testing.T) {
 	// Its pools stopped refusing: the career, map and library probes all
 	// read false (while the match was ready with an old stamp, every one
 	// of them was pending).
-	cfgRow, err := st.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
 	for _, sc := range []store.RawScope{{SteamID: "100"}, {Map: "de_test"}, {}} {
-		pending, err := st.AnalysisPending([]string{"player_stats"}, sc, cfgRow.RuleVersion)
+		pending, err := st.AnalysisPending([]string{"player_stats"}, sc)
 		if err != nil {
 			t.Fatalf("AnalysisPending(%+v): %v", sc, err)
 		}

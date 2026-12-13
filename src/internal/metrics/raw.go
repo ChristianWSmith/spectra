@@ -197,11 +197,11 @@ func RefNames(g Gate) []string {
 // subquery that reads the stored value for the statement's scope (see
 // store.MetricRefSQL). It works from the gate's byte spans, last first, so
 // earlier offsets stay valid.
-func rewriteRawRefs(expr string, g Gate, ruleVersion int) string {
+func rewriteRawRefs(expr string, g Gate) string {
 	out := expr
 	for i := len(g.Refs) - 1; i >= 0; i-- {
 		r := g.Refs[i]
-		out = out[:r.Start] + store.MetricRefSQL(r.Name, g.Binds, ruleVersion) + out[r.End:]
+		out = out[:r.Start] + store.MetricRefSQL(r.Name, g.Binds) + out[r.End:]
 	}
 	return out
 }
@@ -437,7 +437,7 @@ func RunRaw(ctx context.Context, st *store.Store, metricID int64, version, ruleV
 			args = append(args, sql.Named("baseline", scope.Baseline))
 		}
 	}
-	res, err := st.QueryMetric(ctx, rewriteRawRefs(expr, g, ruleVersion), args)
+	res, err := st.QueryMetric(ctx, rewriteRawRefs(expr, g), args)
 	if err != nil {
 		return err
 	}
@@ -544,7 +544,7 @@ func rawKeyText(v any) string {
 // gate); this is the eager reference the equivalence tests compare against. A fresh unit keeps its rows and is not re-run (ruling 20: a run
 // replaces only its own unit's rows). A gate or scope-read error means the
 // metric cannot run at all, so the caller fails it as a whole.
-func SweepUnits(st *store.Store, m models.MetricRow, ruleVersion int) ([]store.RawScope, error) {
+func SweepUnits(st *store.Store, m models.MetricRow) ([]store.RawScope, error) {
 	g, perr, err := GateSQL(m.RunExpr, rawExists(st), engineRawBinds)
 	if err != nil {
 		return nil, err
@@ -566,7 +566,7 @@ func SweepUnits(st *store.Store, m models.MetricRow, ruleVersion int) ([]store.R
 	}
 	out := make([]store.RawScope, 0, len(all))
 	for _, sc := range all {
-		fresh, err := st.UnitFresh(m.ID, m.Version, touched, ruleVersion, sc)
+		fresh, err := st.UnitFresh(m.ID, m.Version, touched, sc)
 		if err != nil {
 			return nil, err
 		}

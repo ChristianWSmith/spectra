@@ -117,13 +117,9 @@ func TestMatchStatusChangeMarksOnlyItsMapUnitBehind(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetMetricByName: %v", err)
 	}
-	cfg, err := st.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
 	touched := []string{"matches"}
 	fresh := func(name string) bool {
-		ok, err := st.UnitFresh(m.ID, m.Version, touched, cfg.RuleVersion, store.RawScope{Map: name})
+		ok, err := st.UnitFresh(m.ID, m.Version, touched, store.RawScope{Map: name})
 		if err != nil {
 			t.Fatalf("UnitFresh(%s): %v", name, err)
 		}
@@ -151,12 +147,8 @@ func TestMapMetricCoverageSettles(t *testing.T) {
 	st := seededStoreWith(t, mapScopeFixtures)
 	InstallReadGate(st)
 	id := lazyMetricID(t, st, "map_matches")
-	cfg, err := st.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
 	behind := func() bool {
-		cov, err := st.MetricCoverage(cfg.RuleVersion)
+		cov, err := st.MetricCoverage()
 		if err != nil {
 			t.Fatalf("MetricCoverage: %v", err)
 		}

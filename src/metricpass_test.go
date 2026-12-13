@@ -21,11 +21,7 @@ import (
 // coverageOf returns one metric's (behind, freshRows) from THE predicate.
 func coverageOf(t *testing.T, st *store.Store, metricID int64) (behind bool, fresh int) {
 	t.Helper()
-	cfg, err := st.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	all, err := st.MetricCoverage(cfg.RuleVersion)
+	all, err := st.MetricCoverage()
 	if err != nil {
 		t.Fatalf("MetricCoverage: %v", err)
 	}

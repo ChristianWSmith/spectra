@@ -1,7 +1,9 @@
 package store
 
 import (
+	"database/sql"
 	"fmt"
+	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
 )
@@ -30,5 +32,17 @@ func testFingerprints(c models.AnalysisConfig, l models.BuyLoadouts) map[string]
 		"FlashBlinds":  "fb-v1",
 		"GrenadeLinks": "gl-v1",
 		"ZoneLinks":    "zl-v1",
+	}
+}
+
+// stampMatchAt stamps every stamped derivation of one match with the given
+// fingerprints, the way Compute writes them (WriteDerivation, no rows needed
+// for the freshness check: the stamp alone is what the predicates read).
+func stampMatchAt(t *testing.T, s *Store, matchID int64, fps map[string]string) {
+	t.Helper()
+	for _, d := range stampedDerivations {
+		if err := s.WriteDerivation(matchID, d, fps[d], func(*sql.Tx) error { return nil }); err != nil {
+			t.Fatalf("WriteDerivation(%s): %v", d, err)
+		}
 	}
 }

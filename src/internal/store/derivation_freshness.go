@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"fmt"
 	"slices"
+	"strings"
 )
 
 // The published live fingerprints: one row per derivation, the fingerprint
@@ -104,3 +105,86 @@ func publishFingerprintsTx(tx *sql.Tx, fps map[string]string) error {
 	}
 	return nil
 }
+
+// stampTables maps each stamped derivation to the tables it produces.
+var stampTables = func() map[string][]string {
+	out := map[string][]string{}
+	for table, producers := range AnalysisProducers() {
+		for _, d := range producers {
+			if stampFreshnessDerivation(d) {
+				out[d] = append(out[d], table)
+			}
+		}
+	}
+	for d := range out {
+		slices.Sort(out[d])
+	}
+	return out
+}()
+
+// stampedDerivations are the per-match derivations the stamp check covers,
+// sorted: every producer of an analysis table except ZoneLinks and the rollups.
+var stampedDerivations = func() []string {
+	out := make([]string, 0, len(stampTables))
+	for d := range stampTables {
+		out = append(out, d)
+	}
+	slices.Sort(out)
+	return out
+}()
+
+// derivationsTouching are the stamped derivations that produce a table of a
+// touched set (the encoded metrics.touched list), sorted. An empty result is a
+// fact-only read: no stamp gates it.
+func derivationsTouching(touched string) []string {
+	var out []string
+	for _, t := range parseTouched(touched) {
+		for _, d := range stampedDerivations {
+			if slices.Contains(stampTables[d], t) {
+				out = append(out, d)
+			}
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// stampCurrentSQL is the SQL test "the match's stamp for derivation d equals
+// the live fingerprint": EXISTS over the (match_id, derivation) stamp joined to
+// the published fingerprint. A derivation with no published fingerprint, or no
+// stamp, fails closed. matchExpr is a SQL expression over the match id.
+func stampCurrentSQL(matchExpr, d string) string {
+	return `EXISTS (SELECT 1 FROM match_derivation_stamps s
+		JOIN analysis_fingerprints f ON f.derivation = s.derivation AND f.fingerprint = s.input_hash
+		WHERE s.match_id = ` + matchExpr + ` AND s.derivation = '` + d + `')`
+}
+
+// stampsCurrentSQL is the conjunction of stampCurrentSQL over derivs ("1" when
+// none): true when the match is current for every derivation in derivs.
+func stampsCurrentSQL(matchExpr string, derivs []string) string {
+	if len(derivs) == 0 {
+		return "1"
+	}
+	parts := make([]string, 0, len(derivs))
+	for _, d := range derivs {
+		parts = append(parts, stampCurrentSQL(matchExpr, d))
+	}
+	return "(" + strings.Join(parts, " AND ") + ")"
+}
+
+// rowStampsCurrentSQL is the metric_values row clause for a match-bound row
+// (v.match_id > 0): for every stamped derivation the metric touches (the
+// metric alias m's touched set), the row's match is current for it. Rows with
+// match_id 0 (career, map, library) carry no match and are judged by their run
+// records and the pool probe instead, so the caller guards them.
+var rowStampsCurrentSQL = func() string {
+	parts := make([]string, 0, len(stampedDerivations))
+	for _, d := range stampedDerivations {
+		touches := make([]string, 0, len(stampTables[d]))
+		for _, t := range stampTables[d] {
+			touches = append(touches, "instr(',' || m.touched || ',', ',"+t+",') > 0")
+		}
+		parts = append(parts, "(NOT ("+strings.Join(touches, " OR ")+") OR "+stampCurrentSQL("v.match_id", d)+")")
+	}
+	return strings.Join(parts, " AND ")
+}()

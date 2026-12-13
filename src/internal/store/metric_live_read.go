@@ -29,10 +29,6 @@ func (s *Store) ReadLiveMetricRows(name string, scope RawScope) ([]RawMetricRow,
 	}); err != nil {
 		return nil, err
 	}
-	cfg, err := s.GetConfig()
-	if err != nil {
-		return nil, err
-	}
 	// Only the live binds the statement reads carry a tag (the unit does the
 	// same), so an unused bind reads as '' whatever the caller passed.
 	used := map[string]bool{}
@@ -51,7 +47,6 @@ func (s *Store) ReadLiveMetricRows(name string, scope RawScope) ([]RawMetricRow,
 		scope:     scopePlayer,
 		metricIDs: []int64{m.ID},
 		binds:     binds,
-		rule:      argVal(cfg.RuleVersion),
 	})
 	rows, err := s.db.Query(q, args...)
 	if err != nil {

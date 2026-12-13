@@ -149,11 +149,7 @@ func (s *MetricsService) CancelMetric(id int64) (bool, error) {
 // ListMetrics (the coverage read's canonical order). No field ever carries
 // a version number.
 func (s *MetricsService) GetMetricComputeState() ([]MetricComputeState, error) {
-	cfg, err := s.st.GetConfig()
-	if err != nil {
-		return nil, err
-	}
-	coverage, err := s.st.MetricCoverage(cfg.RuleVersion)
+	coverage, err := s.st.MetricCoverage()
 	if err != nil {
 		return nil, err
 	}
@@ -194,11 +190,7 @@ func (s *MetricsService) GetMetricStatesBatch(units []MetricStateUnit) ([]Metric
 	if len(units) == 0 {
 		return nil, fmt.Errorf("a metric state unit is required")
 	}
-	cfg, err := s.st.GetConfig()
-	if err != nil {
-		return nil, err
-	}
-	view, err := s.st.LoadUnitCoverage(cfg.RuleVersion)
+	view, err := s.st.LoadUnitCoverage()
 	if err != nil {
 		return nil, err
 	}
@@ -234,7 +226,7 @@ func (s *MetricsService) unitMetricStates(scope, id string, view *store.UnitCove
 		if cover, err = view.ForMatch(matchID); err != nil {
 			return nil, err
 		}
-		if fresh, err = s.st.MetricFreshForMatch(matchID, view.Rule()); err != nil {
+		if fresh, err = s.st.MetricFreshForMatch(matchID); err != nil {
 			return nil, err
 		}
 	case "player":
@@ -244,7 +236,7 @@ func (s *MetricsService) unitMetricStates(scope, id string, view *store.UnitCove
 		if cover, err = view.ForSteam(id); err != nil {
 			return nil, err
 		}
-		if fresh, err = s.st.MetricFreshForPlayer(id, view.Rule()); err != nil {
+		if fresh, err = s.st.MetricFreshForPlayer(id); err != nil {
 			return nil, err
 		}
 	case "map":
@@ -254,7 +246,7 @@ func (s *MetricsService) unitMetricStates(scope, id string, view *store.UnitCove
 		if cover, err = view.ForMap(id); err != nil {
 			return nil, err
 		}
-		if fresh, err = s.st.MetricFreshForMap(id, view.Rule()); err != nil {
+		if fresh, err = s.st.MetricFreshForMap(id); err != nil {
 			return nil, err
 		}
 	default:

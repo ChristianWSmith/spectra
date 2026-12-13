@@ -55,7 +55,6 @@ func bumpRules(t *testing.T, f *depsFixture) int {
 // ones it has not reached yet.
 func stampPool(t *testing.T, f *depsFixture, behind ...int64) {
 	t.Helper()
-	live := ruleVersionOf(t, f.st)
 	ids, err := f.st.ReadyMatchIDs()
 	if err != nil {
 		t.Fatalf("ReadyMatchIDs: %v", err)
@@ -71,7 +70,7 @@ func stampPool(t *testing.T, f *depsFixture, behind ...int64) {
 		if skip {
 			continue
 		}
-		if err := f.st.SetMatchRuleVersion(id, live); err != nil {
+		if err := stampMatchLive(f.st, id); err != nil {
 			t.Fatalf("SetMatchRuleVersion(%d): %v", id, err)
 		}
 	}
@@ -284,19 +283,19 @@ func TestCareerMetricsRefuseTogetherThroughRefsAndDirectReads(t *testing.T) {
 func TestAnalysisPendingExemptionsAtPoolScopes(t *testing.T) {
 	f := poolFixture(t)
 	behind := readyMatchIDs(t, f.st)
-	if err := f.st.SetMatchRuleVersion(behind[0], 0); err != nil { // stamp 0 = never analyzed
+	if err := stampMatchStale(f.st, behind[0]); err != nil { // stamp 0 = never analyzed
 		t.Fatalf("SetMatchRuleVersion: %v", err)
 	}
 	scopes := []store.RawScope{{SteamID: poolAliceSID}, {Map: "de_mirage"}, {}}
 	for _, sc := range scopes {
-		pending, err := f.st.AnalysisPending([]string{"player_stats"}, sc, 0)
+		pending, err := f.st.AnalysisPending([]string{"player_stats"}, sc)
 		if err != nil {
 			t.Fatalf("AnalysisPending(%+v, rule 0): %v", sc, err)
 		}
 		if pending {
 			t.Errorf("AnalysisPending(%+v) with rule 0 = true, want false (a fact-only probe never refuses)", sc)
 		}
-		pending, err = f.st.AnalysisPending([]string{"events"}, sc, 4)
+		pending, err = f.st.AnalysisPending([]string{"events"}, sc)
 		if err != nil {
 			t.Fatalf("AnalysisPending(%+v, facts): %v", sc, err)
 		}

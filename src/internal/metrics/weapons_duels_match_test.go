@@ -181,17 +181,13 @@ func runWeaponDuelsSeed(t *testing.T, st *store.Store, name string) map[string]*
 	if gperr != nil {
 		t.Fatalf("gate %s: %s", name, gperr.Message)
 	}
-	cfg, err := st.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
 	var args []any
 	for _, b := range g.Binds {
 		if b == rawBindMatch {
 			args = append(args, sql.Named("match_id", int64(1)))
 		}
 	}
-	out, err := st.QueryMetric(t.Context(), rewriteRawRefs(expr, g, cfg.RuleVersion), args)
+	out, err := st.QueryMetric(t.Context(), rewriteRawRefs(expr, g), args)
 	if err != nil {
 		t.Fatalf("run %s: %v", name, err)
 	}

@@ -79,19 +79,19 @@ func TestBehindFacet(t *testing.T) {
 	older := saveTestMatch(t, s, "/d/older.dem", "sha-behind-older", base.Add(2*time.Hour))
 	nonReady := saveTestMatch(t, s, "/d/nonready.dem", "sha-behind-nonready", base.Add(3*time.Hour))
 
-	// Live rules at v3: current is AT the version, older is behind it,
-	// never (stamp 0) is behind it.
-	if _, _, err := s.setConfigT(models.AnalysisConfig{
-		TradeWindowS: 5, TradeOppDistance: 1000, RuleVersion: 3,
-	}, models.DefaultBuyLoadouts()); err != nil {
+	// Live rules: current carries every live fingerprint, older carries the
+	// fingerprints of a different trade window (a stale stamp), never has no
+	// stamp at all: the facet reads each as its stamps say.
+	cfg := models.AnalysisConfig{TradeWindowS: 5, TradeOppDistance: 1000, RuleVersion: 3}
+	loadouts := models.DefaultBuyLoadouts()
+	if _, _, err := s.setConfigT(cfg, loadouts); err != nil {
 		t.Fatalf("SetConfig: %v", err)
 	}
-	if err := s.SetMatchRuleVersion(current, 3); err != nil {
-		t.Fatalf("stamp current: %v", err)
-	}
-	if err := s.SetMatchRuleVersion(older, 2); err != nil {
-		t.Fatalf("stamp older: %v", err)
-	}
+	stampMatchAt(t, s, current, testFingerprints(cfg, loadouts))
+	stale := cfg
+	stale.TradeWindowS = 4
+	stampMatchAt(t, s, older, testFingerprints(stale, loadouts))
+	stampMatchAt(t, s, nonReady, testFingerprints(stale, loadouts))
 	// The fourth row is behind by stamp but NOT re-runnable → excluded.
 	if _, err := s.db.Exec(`UPDATE matches SET status = 'queued' WHERE id = ?`, nonReady); err != nil {
 		t.Fatalf("flip non-ready: %v", err)
@@ -132,22 +132,19 @@ func TestBehindFacet(t *testing.T) {
 // nothing, and never an older literal than the default (a literal of
 // DefaultConfig.RuleVersion-1 would drop the below-version row; a higher
 // one would swallow the at-version row — both sides pin the exact value).
-func TestBehindFacetUnseededConfig(t *testing.T) {
+func TestBehindFacetUnpublishedFingerprintsFailClosed(t *testing.T) {
 	s := openMem(t)
 	base := time.Now().Truncate(time.Second)
 	never := saveTestMatch(t, s, "/d/fresh.dem", "sha-behind-fresh", base)
-	below := saveTestMatch(t, s, "/d/below.dem", "sha-behind-below", base.Add(time.Hour))
-	at := saveTestMatch(t, s, "/d/at.dem", "sha-behind-at", base.Add(2*time.Hour))
-	if err := s.SetMatchRuleVersion(below, DefaultConfig.RuleVersion-1); err != nil {
-		t.Fatalf("stamp below: %v", err)
-	}
-	if err := s.SetMatchRuleVersion(at, DefaultConfig.RuleVersion); err != nil {
-		t.Fatalf("stamp at the default: %v", err)
-	}
+	stamped := saveTestMatch(t, s, "/d/stamped.dem", "sha-behind-stamped", base.Add(time.Hour))
+	// Nothing published yet: no live fingerprint exists, so even a stamp
+	// that looks current cannot be current (fail closed).
+	cfg := models.AnalysisConfig{TradeWindowS: 5, TradeOppDistance: 1000, RuleVersion: 3}
+	stampMatchAt(t, s, stamped, testFingerprints(cfg, models.DefaultBuyLoadouts()))
 
 	got := listIDs(t, s, "", MatchListFilter{Behind: true})
-	if len(got) != 2 || got[0] != never || got[1] != below {
-		t.Errorf("behind ids on an unseeded config = %v, want [%d %d] (never + below the default; the at-version row is current)", got, never, below)
+	if len(got) != 2 || got[0] != never || got[1] != stamped {
+		t.Errorf("behind ids with no published fingerprints = %v, want [%d %d]", got, never, stamped)
 	}
 }
 
