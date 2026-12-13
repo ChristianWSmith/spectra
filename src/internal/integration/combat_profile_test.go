@@ -103,6 +103,17 @@ func TestGoldenCombatProfileSurfaces(t *testing.T) {
 			seeded.TradeOppDistance, store.DefaultConfig.TradeOppDistance)
 	}
 	cfg := analytics.ConfigFrom(seeded, defaultBuy(), 0)
+	// Publish the live fingerprints before the compute stamps them: a match
+	// whose stamps have no published fingerprint to match reads behind, and
+	// every metric('…') reference then yields NULL (the freshness predicate
+	// of store.metricValueFreshCond) — the stored trend rows, the folded
+	// per-weapon headshots and the scoreboard's match_kills all read empty.
+	// The startup path publishes once (main.go), so a fixture that only runs
+	// Compute owes the same publish — the pattern runGoldenAnalytics in
+	// golden_test.go established here.
+	if err := analytics.PublishLiveFingerprints(st); err != nil {
+		t.Fatalf("PublishLiveFingerprints: %v", err)
+	}
 	if err := analytics.Compute(st, id, cfg); err != nil {
 		t.Fatalf("analytics.Compute: %v", err)
 	}
