@@ -9,10 +9,11 @@
 //   · the honest ABSENCE: every row that cannot pair carries NO field
 //     (never a stamped 0), including a non-area row sharing the smoke's
 //     round+tick, a cross-round expire and an expire preceding its start;
-//   · the EXPLICIT page (the store's default 500 would truncate a name
-//     the dev pool measured up to 774 rows in one match);
-//   · fail-soft: a rejected read stamps nothing for its pair and never
-//     fails the load.
+//   · the WHOLE stream: the area reads take every generic row of the
+//     generic.json document (no store page, whose default 500 truncated
+//     a name the dev pool measured up to 774 rows in one match);
+//   · fail-soft: a rejected generic.json read stamps nothing and never
+//     fails the load (every area pair rides that one document).
 //
 // Run: node --test src/lib/world-area-ends.test.js (from frontend/; the
 // lib test glob src/lib/*.test.js picks it up too).
@@ -40,6 +41,7 @@ registerHooks({
 
 const bindings = await import('../../test/stubs/bindings.mjs');
 const { loadWorld } = await import('./replay/world.js');
+const { forgetEventStreams } = await import('./replay/eventstream.js');
 
 // The typed anchor rows: every smoke/fire row matches its generic start
 // row on (bucket, round, tick). The kill at the SAME round+tick as the
@@ -87,8 +89,43 @@ function scriptWorld() {
   bindings.handlers.GetEvents = () => ROWS.map((r) => ({ ...r }));
   bindings.handlers.GetEvent = () => null;
   bindings.handlers.GetEventDetails = () => [];
-  bindings.handlers.GetGenericEvents = (id, name) =>
-    (GENERIC[name] || []).map((r) => ({ matchId: id, name, ...r }));
+  forgetEventStreams();
+  for (const k of Object.keys(sidecarDocs)) delete sidecarDocs[k];
+  sidecarDocs['/generic'] = toStreamDoc(GENERIC);
+  installSidecarFetch();
+}
+
+// The sidecar documents the world reads over HTTP (lib/replay/eventstream.js
+// and world.js loadFireCells), keyed by URL suffix. An Error value makes the
+// fetch reject; an absent key answers 404 (a match without the stream).
+const sidecarDocs = {};
+function installSidecarFetch() {
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    for (const [suffix, doc] of Object.entries(sidecarDocs)) {
+      if (!u.endsWith(suffix)) continue;
+      if (doc instanceof Error) throw doc;
+      return { ok: true, json: async () => doc };
+    }
+    return { ok: false, status: 404 };
+  };
+}
+
+// toStreamDoc writes the generic.json document the import would write for
+// named rows: [tick, round, nameIdx, entityId, x, y], with the pairing
+// entityid and the detonation pair read from the payload (null when absent).
+function toStreamDoc(byName) {
+  const names = Object.keys(byName);
+  const rows = [];
+  names.forEach((name, ni) => {
+    for (const r of byName[name]) {
+      const p = JSON.parse(r.payloadJson);
+      const entity = Number.isFinite(p.entityid) ? p.entityid : null;
+      const pos = Number.isFinite(p.x) && Number.isFinite(p.y) ? [p.x, p.y] : [null, null];
+      rows.push([r.tick, r.round, ni, entity, ...pos]);
+    }
+  });
+  return { names, rows };
 }
 
 function load() {
@@ -132,38 +169,35 @@ test('rows that cannot honestly pair carry NO areaEndTick (absent, never a stamp
   assert.equal(byId.get(3).bucket, 'fire', 'the row itself is untouched');
 });
 
-test('the area-end reads pass an EXPLICIT page (the store default 500 would truncate)', async () => {
-  scriptWorld();
-  await load();
-  const areaNames = new Set([
-    'smokegrenade_detonate',
-    'smokegrenade_expired',
-    'inferno_startburn',
-    'inferno_expire',
-  ]);
-  const reads = bindings.calls.filter((c) => c.method === 'GetGenericEvents' && areaNames.has(c.args[1]));
-  assert.equal(reads.length, 4, 'one read per AREA_END_JOBS name');
-  for (const c of reads) {
-    assert.equal(c.args[2], -1, 'round -1 = every round in ONE call');
-    assert.ok(
-      c.args[3] >= 774,
-      `explicit page ≥ the densest measured single-name count (774 rows/match), got ${c.args[3]}`,
-    );
-  }
+test('the area reads take EVERY row of the generic stream (no store page truncates a name)', async () => {
+  // 780 starts of one name in one round: the store's default page (500) would
+  // cut the last one off; the stream is read whole, so its pair still stamps.
+  const N = 780;
+  const det = Array.from({ length: N }, (_, i) => ({
+    rowId: 1000 + i,
+    tick: 10000 + i * 10,
+    round: 1,
+    payloadJson: `{"entityid":${1000 + i}}`,
+  }));
+  const endTick = 10000 + (N - 1) * 10 + 50;
+  const exp = [{ rowId: 5000, tick: endTick, round: 1, payloadJson: `{"entityid":${1000 + N - 1}}` }];
+  const rows = [
+    { id: 900, seq: 1, tick: 10000 + (N - 1) * 10, round: 1, kind: 'grenade', attacker: '1', weapon: 'Smoke Grenade', posX: 0, posY: 0 },
+  ];
+  const world = await loadSlot(rows, { smokegrenade_detonate: det, smokegrenade_expired: exp });
+  assert.equal(rowsById(world).get(900).areaEndTick, endTick, 'the last of 780 starts pairs with its expire');
 });
 
-test('a rejected area-end read fails soft: no stamp for that pair, the load still resolves', async () => {
+test('a rejected generic.json read fails soft: no area stamp at all, the load still resolves', async () => {
   scriptWorld();
-  bindings.handlers.GetGenericEvents = (id, name) => {
-    if (name === 'smokegrenade_expired') return Promise.reject(new Error('read failed'));
-    return (GENERIC[name] || []).map((r) => ({ matchId: id, name, ...r }));
-  };
+  sidecarDocs['/generic'] = new Error('read failed');
+  installSidecarFetch();
   const world = await load();
   const byId = rowsById(world);
   assert.equal(world.rows.length, ROWS.length, 'a failed side channel never fails the load');
   assert.equal('areaEndTick' in byId.get(1), false, 'the smoke stays unstamped (fallback lifetime applies)');
   assert.equal('areaEndTick' in byId.get(4), false, '…for every smoke in that pair');
-  assert.equal(byId.get(2).areaEndTick, 300, 'the fire pair (a different read) still stamps');
+  assert.equal('areaEndTick' in byId.get(2), false, 'the fire pair too: every pair rides the one generic document');
 });
 
 // The fire FLAME-OUT channel (sidecar fires.json `o` → row.fireOutTick):
@@ -176,10 +210,8 @@ test('a rejected area-end read fails soft: no stamp for that pair, the load stil
 // fire row can ever take the stamp.
 const realFetch = globalThis.fetch;
 function stubFires(doc) {
-  globalThis.fetch = async (url) =>
-    String(url).endsWith('/fires')
-      ? { ok: true, json: async () => doc }
-      : { ok: false, status: 404 };
+  sidecarDocs['/fires'] = doc;
+  installSidecarFetch();
 }
 
 test('a fire\'s flame-out stamp rides onto its row through fireEntity; absence stamps nothing', async () => {
@@ -210,8 +242,8 @@ test('a fire\'s flame-out stamp rides onto its row through fireEntity; absence s
 });
 
 test('no fires channel at all → no fireOutTick anywhere (absence is today\'s behavior)', async () => {
-  scriptWorld();
-  const world = await load(); // real fetch → relative URL fails → fail-soft null
+  scriptWorld(); // the fires route answers 404 (no channel)
+  const world = await load();
   for (const r of world.rows) {
     assert.equal('fireOutTick' in r, false, `row ${r.id} must stay unstamped without the channel`);
   }
@@ -225,11 +257,12 @@ test('no fires channel at all → no fireOutTick anywhere (absence is today\'s b
 // nearest position to the typed row's detonation x/y — whatever order the
 // generic rows come back in. Without a usable position the slot stays
 // unknown: no stamp, never a guessed one.
-function loadSlot(rows, generic) {
+function loadSlot(rows, generic, fires = null) {
   scriptWorld();
+  if (fires) sidecarDocs['/fires'] = fires;
   bindings.handlers.GetEvents = () => rows.map((r) => ({ ...r }));
-  bindings.handlers.GetGenericEvents = (id, name) =>
-    (generic[name] || []).map((r) => ({ matchId: id, name, ...r }));
+  sidecarDocs['/generic'] = toStreamDoc(generic);
+  installSidecarFetch();
   return load();
 }
 
@@ -257,9 +290,8 @@ test('two fires on one round+tick: each typed row takes its own entity, end and 
   const endOrders = [ANUBIS_FIRE_ENDS, [...ANUBIS_FIRE_ENDS].reverse()];
   for (const starts of startOrders) {
     for (const ends of endOrders) {
-      stubFires(ANUBIS_FIRES_DOC);
       try {
-        const world = await loadSlot(ANUBIS_FIRE_ROWS, { inferno_startburn: starts, inferno_expire: ends });
+        const world = await loadSlot(ANUBIS_FIRE_ROWS, { inferno_startburn: starts, inferno_expire: ends }, ANUBIS_FIRES_DOC);
         const a = rowsById(world).get(101);
         const b = rowsById(world).get(102);
         assert.equal(a.fireEntity, 158, 'the (166.31, 493.49) fire is entity 158');
