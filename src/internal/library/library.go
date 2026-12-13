@@ -1264,6 +1264,13 @@ func (im *Importer) analyze(ctx context.Context, matchID int64, rep *progressRep
 	im.computeLock.Lock()
 	defer im.computeLock.Unlock()
 	rep.emit(models.StageAnalyze, 0)
+	// An import is a publish point for a tick rate the library has not
+	// published yet (analytics.EnsureMatchRatePublished): the match is stamped
+	// under that rate's fingerprints, which must be on the row before the
+	// pass runs or the match reads behind.
+	if err := analytics.EnsureMatchRatePublished(im.st, matchID); err != nil {
+		return err
+	}
 	return analytics.ComputeContextProgress(ctx, im.st, matchID, analytics.ConfigFrom(cfg, buy, 0), func(f float64) {
 		rep.emit(models.StageAnalyze, f)
 	})

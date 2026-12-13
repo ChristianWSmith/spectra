@@ -26,8 +26,11 @@ import (
 // metric touching one of its tables.
 //
 // ZoneLinks is deliberately NOT published into the freshness path: zone
-// freshness keeps its own mechanism (zone_scans, zoneSetChanged,
-// EnsureZoneLinks) and is not a stamp check. Its fingerprint is dropped here.
+// freshness runs through the ZoneLinks derivation runner instead
+// (analytics.EnsureZoneLinks compares the match's ZoneLinks stamp with the
+// live zone-set fingerprint and re-links on a mismatch; a zone-set write marks
+// the affected matches behind via zoneSetChanged). Its fingerprint is dropped
+// here.
 var stampExcludedDerivations = []string{
 	"ZoneLinks",
 	// Rollups have no per-match stamp (analytics.Derivation.Rollup).
@@ -103,6 +106,23 @@ func (s *Store) FingerprintTickRates() ([]float64, error) {
 	}
 	slices.Sort(out)
 	return out, nil
+}
+
+// MatchRatePublished reports whether the match's EFFECTIVE tick rate has a
+// published fingerprint row (any derivation). A library's first match at a
+// new rate is analysed without a publish point in between (imports are not
+// one), so the import path asks this before analysing and publishes when the
+// rate is missing. One indexed probe per import; the store's own rate
+// expression is the one a publish writes and a freshness predicate reads.
+func (s *Store) MatchRatePublished(matchID int64) (bool, error) {
+	var published bool
+	err := s.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM analysis_fingerprints AS f
+		WHERE f.tick_rate = `+matchTickRateSQL("m")+`)
+		FROM matches AS m WHERE m.id = ?`, matchID).Scan(&published)
+	if err != nil {
+		return false, fmt.Errorf("couldn't read the match's published tick rate: %w", err)
+	}
+	return published, nil
 }
 
 // PublishFingerprints stores the live fingerprints (derivation → fingerprint)
