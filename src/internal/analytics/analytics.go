@@ -125,17 +125,6 @@ func (c Config) playerFull(side string) int {
 // unset.
 const DefaultTickRate = thresholds.UtilDefaultTickRate
 
-// encounterRuleOf is the EncounterBuild rule text a stored config names. A config
-// with no visibility density (VisGridN 0, which the store never holds: its seeded
-// defaults and SetAnalysisConfig's bounds start at 2) names the default rule, so a
-// bare config literal means the defaults rather than an invalid rule.
-func encounterRuleOf(c models.AnalysisConfig) string {
-	if c.VisGridN == 0 {
-		return ""
-	}
-	return encounter.RuleText(c.VisGridN, c.VisRequired, c.VisMinTicks, c.VisGapTicks, c.VisMaxDistance)
-}
-
 // ConfigFrom builds the analytics rules input from a stored config row
 // (models.AnalysisConfig) — the ONE constructor shared by the import
 // pipeline (library.analyze), AnalyticsService.RecomputeAnalysis and
@@ -158,7 +147,7 @@ func ConfigFrom(c models.AnalysisConfig, buy models.BuyRules, tickRate float64) 
 		AimTTKGraceMS:     c.AimTTKGraceMS,
 		BurstGapMS:        c.BurstGapMS,
 		BurstMinShots:     c.BurstMinShots,
-		EncounterRule:     encounterRuleOf(c),
+		EncounterRule:     encounter.RuleText(c.VisGridN, c.VisRequired, c.VisMinTicks, c.VisGapTicks, c.VisMaxDistance),
 		UtilityPrices:     buy.UtilityPrices,
 		WeaponSpeeds:      buy.WeaponSpeeds,
 	}

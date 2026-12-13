@@ -513,6 +513,7 @@ func runGoldenAnalytics(t *testing.T, m *models.ExtractedMatch, st *store.Store,
 	cfg := analytics.ConfigFrom(models.AnalysisConfig{
 		TradeWindowS:     5.0,
 		TradeOppDistance: store.DefaultConfig.TradeOppDistance,
+		VisGridN:         store.DefaultConfig.VisGridN, VisRequired: store.DefaultConfig.VisRequired, VisMinTicks: store.DefaultConfig.VisMinTicks, VisGapTicks: store.DefaultConfig.VisGapTicks, VisMaxDistance: store.DefaultConfig.VisMaxDistance,
 	}, defaultBuy(), 0)
 	start := time.Now()
 	if err := analytics.PublishLiveFingerprints(st); err != nil {
