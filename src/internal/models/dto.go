@@ -236,8 +236,6 @@ type EventFilter struct {
 	DistanceMin  float64 `json:"distanceMin,omitempty"`
 	DistanceMax  float64 `json:"distanceMax,omitempty"`
 	HeadshotOnly bool    `json:"headshotOnly,omitempty"`
-	// BBox is a world-space EITHER-ENDPOINT position filter — see BBox.
-	BBox *BBox `json:"bbox,omitempty"`
 	// KillRole narrows the SteamID clause to ONE endpoint of kind="kill"
 	// rows only: "attacker" = X's kills, "victim" = X's deaths — the FE's
 	// killRoleFor(cats) derivation over the CATEGORY ids (Kills-only /
@@ -246,7 +244,7 @@ type EventFilter struct {
 	// regardless ("involved in" for damage/blinds), and with SteamID
 	// empty the role never fires (a role with no player selected is a
 	// no-op). queryEvents applies it as its own clause, structurally
-	// separate from the round range and the bbox predicate.
+	// separate from the round range.
 	KillRole string `json:"killRole,omitempty"`
 	// Side is the side AT the event's round — the exact per-round
 	// freeze-end sample (round_player_sides), which swaps at halftime —
@@ -264,19 +262,6 @@ type EventFilter struct {
 	// heatmap has no identity notion (its selector is side-at-round), so
 	// Team mirrors Side's ENDPOINTS with the start-side value.
 	Team string `json:"team,omitempty"`
-}
-
-// BBox is a world-coordinate rectangle; an event matches when EITHER of
-// its endpoints falls inside it — the victim/hit position (events.pos_*)
-// OR the attacker position (events.apos_*). The region drill surrounds
-// what the heatmap RASTERIZED, and the kills heatmap plots the KILLER's
-// position (AnalyticsService.GetHeatmap), so a victim-only predicate
-// would drop every non-point-blank kill of a clicked cell.
-type BBox struct {
-	MinX float64 `json:"minX"`
-	MinY float64 `json:"minY"`
-	MaxX float64 `json:"maxX"`
-	MaxY float64 `json:"maxY"`
 }
 
 // ChatRow is one chat line with display name (chat table join players).

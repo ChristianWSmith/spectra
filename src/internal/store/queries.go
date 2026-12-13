@@ -227,7 +227,7 @@ var eventRowJoins = playersJoin(joinLeft, "ap", "e.match_id", "e.attacker", true
 
 // eventRowFrom is the typed-event source: the events rows UNION ALL the
 // death-drop rows (dropsBranch), aliased e, so every eventWhere clause
-// (match, kinds, player, role, side, team, weapon, distance, headshot, bbox,
+// (match, kinds, player, role, side, team, weapon, distance, headshot,
 // rounds) applies to drops exactly as to events.
 var eventRowFrom = ` FROM (` + eventsBranch + ` UNION ALL ` + dropsBranch + `) e
 	` + eventRowJoins
@@ -1129,8 +1129,8 @@ func inList(ids []string) (string, []any) {
 // it — queryEvents (the rows the feed lists) and GetEventKeys (the
 // scrubber-marker answer) — so "what matches" can never drift between
 // the list and the markers: ONE matcher, one clause set (round range,
-// kinds, player, kill-role, side, team, weapon, distance, headshot,
-// bbox). It carries no LIMIT/OFFSET: paging belongs to the caller.
+// kinds, player, kill-role, side, team, weapon, distance, headshot).
+// It carries no LIMIT/OFFSET: paging belongs to the caller.
 //
 // exactRound, when non-nil, replaces the round range with `e.round = ?`
 // for THAT number — the round-detail read must match its round exactly
@@ -1177,9 +1177,8 @@ func (s *Store) eventWhere(f models.EventFilter, exactRound *int) (whereClause, 
 	// attacker OR victim) — and the sid guard means a role with NO player
 	// selected never fires (no-op). "any"/"" (both or neither category
 	// enabled) adds no clause: today's behavior. Structurally separate
-	// from the round-range block above and the bbox either-endpoint
-	// predicate below — the Side/Team clauses (the heatmap mirror) land
-	// between this block and the bbox. The kind literal rides a
+	// from the round-range block above — the Side/Team clauses (the heatmap
+	// mirror) land after this block. The kind literal rides a
 	// placeholder (models.EventKill), so the clause can never drift from
 	// the stored spelling.
 	if ids, _ := playerScope(f); len(ids) > 0 {
@@ -1219,8 +1218,7 @@ func (s *Store) eventWhere(f models.EventFilter, exactRound *int) (whereClause, 
 	// Both literals validate FIRST (only the exact "ct"/"t" spellings —
 	// anything else adds no clause, the KillRole discipline: never a
 	// guessed filter). Structurally separate from the round-range block
-	// above, the kill-role clause and the bbox predicate below — the
-	// blocks compose (side+team+player+role).
+	// above and the kill-role clause — the blocks compose (side+team+player+role).
 	if sv := scrub(f.Side); sv == "ct" || sv == "t" {
 		endpoint := func(role string) (string, []any) {
 			col := "attacker"
@@ -1283,25 +1281,6 @@ func (s *Store) eventWhere(f models.EventFilter, exactRound *int) (whereClause, 
 	}
 	if f.HeadshotOnly {
 		w.add("e.headshot = 1")
-	}
-	if bb := f.BBox; bb != nil {
-		// EITHER endpoint inside the rect = "events touching this region",
-		// parenthesized as a whole so it ANDs with the clauses above.
-		// e.pos_* is the victim/hit position while e.apos_* is the
-		// attacker's (schema.sql events DDL) — and the kills heatmap
-		// RASTERIZES THE ATTACKER POSITION (AnalyticsService.GetHeatmap:
-		// `kind == "kills"` plots AttackerPosX/Y), so a region click
-		// surrounds the KILLER: victim-only matching caught only
-		// point-blank kills, where the victim still stood inside the
-		// killer's ~40u cell. Damage/grenade rows keep their old
-		// behavior through the pos_* half (their apos_* is NULL — SQL
-		// three-valued logic: NULL OR TRUE = TRUE, NULL OR FALSE = NULL,
-		// both NULL = no match), which the bbox tests pin per case.
-		w.add(
-			"((e.pos_x BETWEEN ? AND ? AND e.pos_y BETWEEN ? AND ?) OR (e.apos_x BETWEEN ? AND ? AND e.apos_y BETWEEN ? AND ?))",
-			bb.MinX, bb.MaxX, bb.MinY, bb.MaxY,
-			bb.MinX, bb.MaxX, bb.MinY, bb.MaxY,
-		)
 	}
 	return w, nil
 }

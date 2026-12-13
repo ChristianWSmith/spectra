@@ -1,8 +1,14 @@
-// The frontend filter language over the replay rows, golden-tested against the
-// store's matcher: the fixture (test/fixtures/replay-feed-filter.json) carries the
-// rows.json stream and the SQL oracle's seqs for a fixed filter matrix (written by
-// internal/integration TestGoldenReplayFeedFilterFixture). Run:
-// node --test src/lib/replay/rowfilter.test.js (from frontend/).
+// The frontend filter language over the replay rows. The fixture
+// (test/fixtures/replay-feed-filter.json) is a FROZEN pin: it carries the
+// rows.json stream and the seqs for a fixed filter matrix, generated from the
+// store's SQL matcher (the EventFilter clauses, via the Go test
+// TestGoldenReplayFeedFilterFixture) before that matcher was removed. The
+// frontend now filters the rows itself and no production code sends these
+// filter fields to the store any more (MatchService.GetEvents was removed with
+// the sidecar feed), so there is no live oracle to regenerate from; the Go
+// generator was deleted and this fixture is kept byte for byte as the record of
+// the matrix's expected answers. Run: node --test src/lib/replay/rowfilter.test.js
+// (from frontend/).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
