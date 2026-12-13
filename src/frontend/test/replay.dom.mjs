@@ -210,10 +210,9 @@ for (const rel of [
   // team slider) — Replay imports it beside audio.js; copy it or the view
   // graph fails to link above.
   'voicelevel.js',
-  // kits.js is the defuse-kit evidence Replay builds (buildKitEvidence
-  // over the draw feed + the buytime_ended read) and pushes through
-  // setKitEvidence; it imports drops.js for the position rule — copy
-  // both or the kit graph fails to link above.
+  // kits.js is the defuse-kit lookup over the analysis stream's kits block
+  // (buildKitEvidence) and pushes through setKitEvidence; the renderer
+  // imports drops.js — copy both or the kit graph fails to link above.
   'kits.js', 'drops.js',
   // world.js is THE world dataset module (match-static fetch +
   // normalization + the renderer/sfx pushes) — Replay imports it next
@@ -388,12 +387,12 @@ const CONN_ROWS = [
   { seq: 803, kind: 'player_connect', tick: 448, attacker: '76561198000000006' },
   { seq: 804, kind: 'player_disconnect', tick: 1000, attacker: '76561198000000004' },
 ];
-// Defuse-kit evidence rows for the card plumbing: ONE kit pickup (a
-// GAIN for Alpha1 — a buy at the round's start still counts as
-// possession) plus the round's round_start, so hasKitAt can scope the
-// gain to a round (kits.js roundContaining). The view joins these with
-// its single buytime_ended read below. Every OTHER read (drawRows for
-// the other kinds, the blind join, the feed) stays empty as before.
+// Defuse-kit rows for the card plumbing: ONE kit pickup for Alpha1 (a
+// buy at the round's start still counts as possession) plus the round's
+// round_start. The rule itself runs in the producer; the stream's kits
+// block (see __analysisDoc) carries Alpha1's held interval. These rows
+// feed the draw layer only. Every OTHER read (drawRows for the other
+// kinds, the blind join, the feed) stays empty as before.
 const KIT_ROWS = [
   { id: 900, seq: 900, kind: 'round_start', tick: 0, round: 1 },
   {
@@ -511,11 +510,15 @@ function rowsStreamDoc() {
 }
 globalThis.__rowsStreamDoc = rowsStreamDoc;
 // The analysis document (analysis.json, columnar): the kill-credit columns of
-// the KILL_ROWS fixture, no drops, and the windows section W sets (__enemyVis).
+// the KILL_ROWS fixture, no drops, the kits block, and the windows section W
+// sets (__enemyVis).
 globalThis.__analysisDoc = () => ({
   fingerprint: 'dom',
   kills: KILL_ROWS.map((k) => [k.seq, k.countsAsKill, k.teamKill, k.countsAsDeath, k.isLeaverSelfKill, k.assistKind, false, false, false]),
   drops: [],
+  // The defuse-kit block (the producer's rule): Alpha1 holds a kit from the
+  // round's start to the end of the match; no kit death drops.
+  kits: { holds: [['76561198000000001', 0, null]], windows: [] },
   windows: (globalThis.__enemyVis || []).map((w) => [w.steam_id, w.round, w.start_tick, w.end_tick]),
   // The live K/D/A/ADR contributions (the producer's stats block): no credited
   // kills or counted damage, one counted round started at tick 0.
@@ -2833,7 +2836,7 @@ check(
 );
 // Defuse-kit badge (the card plumbing): the stubbed draw feed carries a
 // kit GAIN for Alpha1 (plus the round's round_start so hasKitAt can
-// scope it), the buytime_ended read supplies the boundary → cardColumns'
+// scope it), the analysis kits block supplies the holder → cardColumns'
 // tri-state `kit` prop → PlayerCard's .pc-kit. No icon in this harness's
 // manifest → the mandatory "Kit" text fallback.
 const kitBadge = (c) => c.querySelector('.pc-kit');

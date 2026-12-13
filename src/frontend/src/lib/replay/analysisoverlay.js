@@ -7,10 +7,12 @@
 //     the events.seq;
 //   · the death-drop rows (weapon_drop), each with its payload (dropCat, dropAmmo).
 //
-// loadAnalysisOverlay returns { kills, drops, pending }. A pending match (the
-// stream is not current) has no kills and no drops and pending true: its kill
-// rows keep null flags, which Replay reads as "not analysed", never as a false
-// answer. Fail-soft: a failed read is pending, never a load error.
+// loadAnalysisOverlay returns { kills, drops, kits, pending }. A pending match
+// (the stream is not current) has no kills, no drops and no kits, and pending
+// true: its kill rows keep null flags, which Replay reads as "not analysed",
+// never as a false answer. kits is the producer's defuse-kit block (kits.js),
+// or null when the stream has none (an older stream). Fail-soft: a failed read
+// is pending, never a load error.
 import { loadAnalysisStream, CURRENT } from './analysisstream.js';
 
 // KILL_OVERLAY_FIELDS are the fields copied onto a kill row. A null flag is
@@ -81,11 +83,11 @@ function unanalysedFields() {
 
 // emptyOverlay is what a pending or failed read gives: no analysis at all.
 function emptyOverlay(pending) {
-  return { kills: new Map(), drops: [], pending };
+  return { kills: new Map(), drops: [], kits: null, pending };
 }
 
 // loadAnalysisOverlay reads one match's analysis stream and returns
-// { kills: Map<seq, fields>, drops: rows, pending }.
+// { kills: Map<seq, fields>, drops: rows, kits, pending }.
 export async function loadAnalysisOverlay(matchId) {
   const stream = await loadAnalysisStream(matchId).catch(() => null);
   if (!stream || stream.state !== CURRENT) return emptyOverlay(true);
@@ -99,7 +101,8 @@ export async function loadAnalysisOverlay(matchId) {
     kills.set(k[0], fields);
   }
   const drops = (stream.doc.drops || []).map(dropRow);
-  return { kills, drops, pending: false };
+  const kits = stream.doc.kits && typeof stream.doc.kits === 'object' ? stream.doc.kits : null;
+  return { kills, drops, kits, pending: false };
 }
 
 // mergeAnalysis joins the overlay onto the import rows: each kill row takes its

@@ -1808,11 +1808,10 @@ import { copyText as copyClipboard } from '../clipboard.js';
             icons: iconMap,
             iconURLs: iconUrls,
             // Defuse-kit possession at the playhead — lib/replay/kits.js
-            // hasKitAt (round-scoped gains/losses over the match-static
-            // kit rows). TRI-STATE for PlayerCard: true/false straight
-            // from the evidence, null while kitEv is not built yet (the
-            // buytime read has not landed) — an unknown is never drawn
-            // as a fact.
+            // hasKitAt, a lookup over the analysis stream's kits block (the
+            // producer's rule). TRI-STATE for PlayerCard: true/false from the
+            // block, null while kitEv is not built yet (the analysis is
+            // pending) — an unknown is never drawn as a fact.
             kit: kitEv ? kitEv.hasKitAt(sid, tick) : null,
             onToggleMute: muteHandlerFor(sid),
             volume: uiVoiceVolPlayer[sid] ?? 100,

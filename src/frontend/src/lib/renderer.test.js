@@ -7184,8 +7184,8 @@ test('defuse ring denominator: kit evidence at the attempt start (5 s vs 10 s)',
   const mk = (ev) => normalizeEvent(ev, {});
   const rows = [
     mk({ id: 1, seq: 1, tick: 0, round: 1, kind: 'round_start' }),
-    // bob grabs a kit at 500 — BEFORE the attempt begins at 600, so
-    // hasKitAt('2', 600) answers true (the rule reads at the START tick).
+    // bob holds a kit from 500 (the stream's holds block, below) — BEFORE
+    // the attempt begins at 600, so hasKitAt('2', 600) answers true.
     mk({ id: 2, seq: 2, tick: 500, round: 1, kind: 'weapon_pickup', attacker: '2', weapon: 'Defuse Kit' }),
     mk({ id: 3, seq: 3, tick: 600, round: 1, kind: 'bomb_defuse_start', attacker: '2' }),
     mk({ id: 4, seq: 4, tick: 920, round: 1, kind: 'bomb_defuse', attacker: '2' }),
@@ -7211,7 +7211,7 @@ test('defuse ring denominator: kit evidence at the attempt start (5 s vs 10 s)',
   // setKitEvidence's ordering note). hasKitAt('2', 600) === true → the
   // 5 s (320-tick) denominator → at 760, (760−600)/320 = 0.5 → half a
   // turn (end angle π/2) — the SAME attempt, the SAME tick.
-  r.setKitEvidence(buildKitEvidence(rows, new Map(), 64));
+  r.setKitEvidence(buildKitEvidence(rows, { holds: [['2', 500, null]], windows: [] }));
   const withKit = at(760);
   assert.ok(withKit, 'the defuse still rings with kit evidence');
   assert.ok(Math.abs(withKit.args[4] - Math.PI / 2) < 1e-9, 'kit at the attempt start → 5 s denominator → half a turn');
@@ -7414,19 +7414,19 @@ test('drop layer: a post-round drop draws in the round-over tail and dies AT the
 // as a gun/util drop (white icon + the elevation indicator behind it,
 // NO ring / NO pulse / NO dash — the dashed-pulse throbber stays the
 // dropped C4's alone) but its OWN evidence: the view pushes
-// lib/replay/kits.js buildKitEvidence through setKitEvidence, so the
-// window is the NEAREST-DEATH back-propagation + buytime rule — never
-// drops.js's best-evidence window, which ANY later same-name pickup
-// closes (a mid-round kit BUY would erase a dropped kit).
+// lib/replay/kits.js buildKitEvidence through setKitEvidence. The window is
+// the producer's (the nearest-death rule runs in analytics.DefuseKits and
+// lands in the analysis stream's kits block) — never drops.js's
+// best-evidence window, which ANY later same-name pickup closes.
 // Rows arrive exactly like Replay.svelte builds them: normalizeEvent
 // over DRAW_KINDS rows carrying the drop detail (dropCat 'kit').
 
 // kitHarness — a store + renderer with `rows` normalized, the kit
-// evidence built from those SAME rows (the real seam: the view builds
-// from drawNorm too) and the kit icon loaded. `layers` → setDropLayers,
-// `buyEnds` → buildKitEvidence's buy boundary, `pack` → setPack (the
-// elevation case).
-function kitHarness(rows, { layers, buyEnds = new Map(), pack, floors } = {}) {
+// evidence built over those SAME rows from the analysis kits block (`kits`:
+// the stream's {holds, windows}; default: every positioned kit drop lies on
+// the ground to the match's end and nobody holds a kit). The icon is loaded.
+// `layers` → setDropLayers, `pack` → setPack (the elevation case).
+function kitHarness(rows, { layers, kits, pack, floors } = {}) {
   headlessGlobals();
   const data = synthStore(1300, 2);
   const engine = createEngine(data, 64);
@@ -7434,7 +7434,13 @@ function kitHarness(rows, { layers, buyEnds = new Map(), pack, floors } = {}) {
   const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
   const norm = rows.map((ev, i) => normalizeEvent({ id: i + 1, seq: i + 1, ...ev }, {}));
   r.setLandmarks(norm);
-  r.setKitEvidence(buildKitEvidence(norm, buyEnds, 64));
+  const block = kits || {
+    holds: [],
+    windows: norm
+      .filter((e) => e.kind === 'weapon_drop' && e.dropCat === 'kit' && Number.isFinite(e.x) && Number.isFinite(e.y))
+      .map((e) => [e.id, e.tick, null]),
+  };
+  r.setKitEvidence(buildKitEvidence(norm, block));
   r.setIcons({ 'Defuse Kit': { width: 32, height: 32, src: 'kit.svg' } });
   if (layers) r.setDropLayers(layers);
   if (pack) r.setPack(pack, { width: 1024, height: 1024, src: 'radar.png' });
@@ -7503,17 +7509,17 @@ test('kit marker: gated by {kits} alone — white icon, NO ring/pulse/dash', () 
   h.r.destroy();
 });
 
-test('kit windows come from the nearest-death evidence (not drops.js)', () => {
-  // Two CTs died with kits; one later pickup stands ON the NEARER
-  // body. drops.js's best-evidence rule would hide BOTH at the pickup
-  // (any later same-name pickup closes the drop) — the kit layer must
-  // keep the far one on the ground to the round end.
+test('kit windows are the stream windows (the producer ran the nearest-death rule, not drops.js)', () => {
+  // Two CTs died with kits; the producer's result says the NEAREST drop
+  // ends at the pickup (tick 500) and the far one stays to the next round.
+  // drops.js's best-evidence rule would hide BOTH at the pickup.
+  // Row ids: round_start 1, near 2, far 3, pickup 4, next round_start 5.
   const near = kitDrop(200, 100, 100, { attacker: '1' });
   const far = kitDrop(250, 600, 600, { attacker: '2' });
-  const pickup = kitPick(500, 100, 100); // 400 ticks after buytime (400)
+  const pickup = kitPick(500, 100, 100);
   const h = kitHarness([kRs(0), near, far, pickup, kRs(1000, 2)], {
     layers: { kits: true },
-    buyEnds: new Map([[1, 400]]),
+    kits: { holds: [], windows: [[2, 200, 500], [3, 250, 1000]] },
   });
 
   let seq = dropSeek(h, 300);
@@ -7521,38 +7527,16 @@ test('kit windows come from the nearest-death evidence (not drops.js)', () => {
 
   seq = dropSeek(h, 500);
   const left = kitBody(seq);
-  assert.equal(left.length, 1, 'the NEAREST drop ends at the pickup; the far one stays (drops.js would leave 0)');
+  assert.equal(left.length, 1, 'the NEAREST drop ends at the pickup; the far one stays');
   const FAR = h.r.worldToScreen(600, 600, 0);
   assert.ok(
     left.every((b) => Math.abs(b.args[1] + b.args[3] / 2 - FAR.x) < 1e-6),
     'the survivor is the FAR drop',
   );
 
-  // Next-round cleanup, then a backward scrub re-derives (nothing sticky).
   assert.equal(kitBody(dropSeek(h, 999)).length, 1, 'the far drop holds to the next round');
   assert.equal(kitBody(dropSeek(h, 1000)).length, 0, 'gone AT the next round_start tick');
   assert.equal(kitBody(dropSeek(h, 300)).length, 2, 'a backwards scrub re-derives both');
-  h.r.destroy();
-});
-
-test('a kit BUY inside buytime never terminates a drop', () => {
-  // Same position, same round — but the pickup lands INSIDE the round's
-  // buytime (ended 600), so it is a purchase and must leave the drop.
-  const rows = [kRs(0), kitDrop(200, 100, 100), kitPick(500, 100, 100), kRs(1000, 2)];
-  const h = kitHarness(rows, { layers: { kits: true }, buyEnds: new Map([[1, 600]]) });
-  assert.equal(kitBody(dropSeek(h, 500)).length, 1, 'still on the ground at the buy');
-  assert.equal(kitBody(dropSeek(h, 999)).length, 1, '…all the way to the next round');
-  assert.equal(kitBody(dropSeek(h, 1000)).length, 0, 'gone AT the next round_start');
-  h.r.destroy();
-});
-
-test('KIT_MATCH_MAX: a far pickup never claims a drop', () => {
-  // 5000 wu away — past the 4096 hard filter, so the drop stays even
-  // though the pickup is the only candidate and well after buytime.
-  const rows = [kRs(0), kitDrop(200, 100, 100), kitPick(500, 5100, 100), kRs(1000, 2)];
-  const h = kitHarness(rows, { layers: { kits: true }, buyEnds: new Map([[1, 400]]) });
-  assert.equal(kitBody(dropSeek(h, 500)).length, 1, 'unmatched → the drop stays to the next round');
-  assert.equal(kitBody(dropSeek(h, 1000)).length, 0, '…and still cleans up at the next round_start');
   h.r.destroy();
 });
 
