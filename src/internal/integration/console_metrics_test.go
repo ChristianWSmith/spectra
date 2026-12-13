@@ -44,7 +44,37 @@ func openSeededLibrary(t *testing.T) *store.Store {
 	}
 	seedLibraryKillCredit(t, st, db)
 	_ = db.Close()
+	stampSeededLibrary(t, st)
 	return st
+}
+
+// stampSeededLibrary is the analyze stage's stamp for the seeded corpus: the
+// live fingerprints are published, and every ready match is stamped with
+// them (the seed SQL writes matches without stamps).
+func stampSeededLibrary(t *testing.T, st *store.Store) {
+	t.Helper()
+	if err := analytics.PublishLiveFingerprints(st); err != nil {
+		t.Fatalf("PublishLiveFingerprints: %v", err)
+	}
+	in, err := st.GetAnalysisInput()
+	if err != nil {
+		t.Fatalf("GetAnalysisInput: %v", err)
+	}
+	fps, err := analytics.LiveFingerprints(in)
+	if err != nil {
+		t.Fatalf("LiveFingerprints: %v", err)
+	}
+	ids, err := st.ReadyMatchIDs()
+	if err != nil {
+		t.Fatalf("ReadyMatchIDs: %v", err)
+	}
+	for _, id := range ids {
+		for d, fp := range fps {
+			if err := st.WriteDerivation(id, d, fp, func(*sql.Tx) error { return nil }); err != nil {
+				t.Fatalf("WriteDerivation(%d, %s): %v", id, d, err)
+			}
+		}
+	}
 }
 
 // seedLibraryKillCredit writes kill_credit for every seeded match with kill

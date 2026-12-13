@@ -138,6 +138,9 @@ func goldenDerivationOutputs(t *testing.T) map[string]string {
 		TradeOppDistance: store.DefaultConfig.TradeOppDistance,
 		RuleVersion:      0,
 	}, defaultBuy(), 0)
+	if err := analytics.PublishLiveFingerprints(gst); err != nil {
+		t.Fatalf("PublishLiveFingerprints: %v", err)
+	}
 	if err := analytics.Compute(gst, gid, cfg); err != nil {
 		t.Fatalf("analytics.Compute: %v", err)
 	}

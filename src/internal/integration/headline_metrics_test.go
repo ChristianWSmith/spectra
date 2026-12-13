@@ -87,6 +87,9 @@ func TestGoldenHeadlineMatchesStoredMetrics(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetConfig: %v", err)
 	}
+	if err := analytics.PublishLiveFingerprints(st); err != nil {
+		t.Fatalf("PublishLiveFingerprints: %v", err)
+	}
 	if err := analytics.Compute(st, id, analytics.ConfigFrom(seeded, defaultBuy(), 0)); err != nil {
 		t.Fatalf("analytics.Compute: %v", err)
 	}

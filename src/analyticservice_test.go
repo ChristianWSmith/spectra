@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ChristianWSmith/spectra/internal/analytics"
 	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/extract"
 	"github.com/ChristianWSmith/spectra/internal/models"
@@ -1106,8 +1107,18 @@ func TestStartupReconciliationRecomputesBehindMatches(t *testing.T) {
 		t.Fatalf("in-flight runs with nothing behind = %d, want 0", as.rc.inFlight())
 	}
 
-	// A ready match never analyzed (stamp 0) is behind the seeded rules.
-	id := seedReadyMatch(t, st, 1)
+	// The startup publish (main) the live fingerprints come from.
+	if err := analytics.PublishLiveFingerprints(st); err != nil {
+		t.Fatalf("PublishLiveFingerprints: %v", err)
+	}
+	// A ready match never analyzed (no stamps) is behind the seeded rules.
+	id, err := st.CreateMatchRow("/d/startup-1.dem", "sha-startup-1", 1)
+	if err != nil {
+		t.Fatalf("CreateMatchRow: %v", err)
+	}
+	if err := st.SetMatchStatus(id, models.StatusReady, ""); err != nil {
+		t.Fatalf("SetMatchStatus: %v", err)
+	}
 	as.reconcileBehindAtStartup()
 	waitStamp(t, st, id, store.DefaultConfig.RuleVersion)
 	waitUntil(t, "the behind set to drain after startup reconciliation", func() bool {
