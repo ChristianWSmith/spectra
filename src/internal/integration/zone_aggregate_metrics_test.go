@@ -84,7 +84,7 @@ func saveAggregateMatch(t *testing.T, st *store.Store, path, sha string, seed in
 	if err := st.SetMatchStatus(id, "ready", ""); err != nil {
 		t.Fatalf("SetMatchStatus(%s): %v", path, err)
 	}
-	if err := st.ReplaceEventZones(id, links, "aggregate-fixture-hash"); err != nil {
+	if err := st.ReplaceEventZones(id, links, zoneLinksStampOf(t, st, id)); err != nil {
 		t.Fatalf("ReplaceEventZones(%s): %v", path, err)
 	}
 	return id

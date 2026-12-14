@@ -8,7 +8,6 @@ package store
 // when the write left the content unchanged.
 
 import (
-	"errors"
 	"testing"
 	"time"
 
@@ -56,37 +55,6 @@ func metricVersion(t *testing.T, s *Store, id int64) int {
 		t.Fatalf("metric version: %v", err)
 	}
 	return v
-}
-
-// TestRefreshZoneLinksSeam: the store hands the match to the installed updater,
-// a store with no updater takes its linkages as stored, an update failure
-// surfaces, and a match that is gone never fails the read.
-func TestRefreshZoneLinksSeam(t *testing.T) {
-	s := openMem(t)
-	id := saveZoneMapMatch(t, s, "de_mirage", "sha-zone-refresh")
-
-	if err := s.RefreshZoneLinks(id); err != nil {
-		t.Fatalf("RefreshZoneLinks with no updater: %v", err)
-	}
-	var got []int64
-	s.SetZoneLinkRefresh(func(matchID int64) error {
-		got = append(got, matchID)
-		return nil
-	})
-	if err := s.RefreshZoneLinks(id); err != nil {
-		t.Fatalf("RefreshZoneLinks: %v", err)
-	}
-	if len(got) != 1 || got[0] != id {
-		t.Fatalf("updater saw %v, want [%d]", got, id)
-	}
-	s.SetZoneLinkRefresh(func(int64) error { return errors.New("relink failed") })
-	if err := s.RefreshZoneLinks(id); err == nil {
-		t.Fatal("an updater failure was swallowed")
-	}
-	s.SetZoneLinkRefresh(func(int64) error { return ErrNotFound })
-	if err := s.RefreshZoneLinks(id); err != nil {
-		t.Fatalf("RefreshZoneLinks over a vanished match: %v", err)
-	}
 }
 
 // TestZoneSetWriteInvalidatesLinkagesAndZoneMetrics is the hook's two
@@ -154,11 +122,10 @@ func TestZoneSetWriteInvalidatesLinkagesAndZoneMetrics(t *testing.T) {
 	if err := s.SetActiveZoneSet("de_mirage", mine.ID); err != nil {
 		t.Fatalf("SetActiveZoneSet: %v", err)
 	}
-	// No delete: the stored stamp stands but no longer matches the map's
-	// effective set (the store's stand-in for the live ZoneLinks fingerprint,
-	// which folds that set in; analytics' runner compares the real one).
-	if got, ok, err := s.DerivationStamp(id, "ZoneLinks"); err != nil || !ok || got != hash {
-		t.Fatalf("de_mirage stamp after the change = (%q, ok %v, err %v); want kept and stale", got, ok, err)
+	// The map's ZoneLinks stamp is deleted: the match reads behind until the
+	// recompute batch re-links it (reads never re-link). The effective hash moved.
+	if _, ok, err := s.DerivationStamp(id, "ZoneLinks"); err != nil || ok {
+		t.Fatalf("de_mirage ZoneLinks stamp after the change = (ok %v, err %v); want deleted", ok, err)
 	}
 	if now, err := effectiveZoneSetHash(s.db, "de_mirage"); err != nil || now == hash {
 		t.Fatalf("de_mirage effective hash after the change = (%q, %v); want it moved off the stamp", now, err)
@@ -172,12 +139,12 @@ func TestZoneSetWriteInvalidatesLinkagesAndZoneMetrics(t *testing.T) {
 	if v := metricVersion(t, s, plainMetric.ID); v != plainBefore {
 		t.Fatalf("metric reading events went behind on a zone write: %d, want %d", v, plainBefore)
 	}
-	// The rows are still there — stale, marked by the missing fingerprint.
-	rows, err := s.EventZoneRows(id)
-	if err != nil {
-		t.Fatalf("EventZoneRows: %v", err)
+	// The rows are still there — stale until the recompute replaces them.
+	var n int
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM event_zones WHERE match_id = ?`, id).Scan(&n); err != nil {
+		t.Fatalf("event_zones count: %v", err)
 	}
-	if len(rows) != 1 {
-		t.Fatalf("linkage rows = %d, want 1 (staleness is the fingerprint, not a delete)", len(rows))
+	if n != 1 {
+		t.Fatalf("linkage rows = %d, want 1 (a zone write deletes the stamp, not the rows)", n)
 	}
 }

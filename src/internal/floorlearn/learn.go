@@ -12,16 +12,60 @@
 package floorlearn
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
 	"math"
 
 	"github.com/ChristianWSmith/spectra/internal/floors"
 	"github.com/ChristianWSmith/spectra/internal/store"
+	"github.com/ChristianWSmith/spectra/internal/thresholds"
 )
 
 // floorFrameRate is the demo frame rate the scan's sample stride is taken
 // from: the analysis sidecar stores one frame per demo frame, at 64 a second
 // (the value is floorlearn's own; it does not import the replay sidecar).
-const floorFrameRate = 64
+const floorFrameRate = thresholds.FloorFrameRate
+
+// FloorLearnVersion is the manual code version of the floor learning rule: which
+// positions confirm a floor (Confirm, Confirmed, the spot rule). Bump it whenever that
+// code changes; it is folded into ScanKey, so a bump rescans every match and republishes
+// the replay analysis streams.
+const FloorLearnVersion = 1
+
+// scanParams are the learning parameters ScanKey folds in. defaultScanParams reads the
+// registry constants; the parameters are a value so a test can move each one.
+type scanParams struct {
+	FrameRate, SamplesPerSecond, Reach, Step float64
+}
+
+func defaultScanParams() scanParams {
+	return scanParams{
+		FrameRate:        floorFrameRate,
+		SamplesPerSecond: SamplesPerSecond,
+		Reach:            Reach,
+		Step:             Step,
+	}
+}
+
+// ScanKey is the floor_scans key of a match scanned against the floor file with hash
+// fileHash: the file hash folded with FloorLearnVersion and every learning parameter. A
+// change to any of them makes a stored record mismatch, so the match is rescanned, and the
+// replay analysis stream fingerprint carries the same key (library streamInputs).
+func ScanKey(fileHash string) string {
+	return scanKey(fileHash, defaultScanParams())
+}
+
+func scanKey(fileHash string, p scanParams) string {
+	h := sha256.New()
+	_, _ = fmt.Fprintf(h, "floor learn version %d\n", FloorLearnVersion)
+	_, _ = fmt.Fprintf(h, "frame rate %v\n", p.FrameRate)
+	_, _ = fmt.Fprintf(h, "samples per second %v\n", p.SamplesPerSecond)
+	_, _ = fmt.Fprintf(h, "reach %v\n", p.Reach)
+	_, _ = fmt.Fprintf(h, "step %v\n", p.Step)
+	_, _ = fmt.Fprintf(h, "floor file %s\n", fileHash)
+	return hex.EncodeToString(h.Sum(nil))
+}
 
 // Frame is one stored frame as floor learning reads it: the players alive at
 // that frame, one entry per SteamID.
@@ -38,10 +82,10 @@ type Player struct {
 const (
 	// SamplesPerSecond is how often a position is judged (8 of the 64 frames
 	// a second the sidecar stores).
-	SamplesPerSecond = 8
+	SamplesPerSecond = thresholds.FloorSamplesPerSecond
 	// Reach is how far (world units, strictly) in x and in y a column centre
 	// may be from the player's feet.
-	Reach = 24
+	Reach = thresholds.FloorReach
 	// Step is the largest vertical gap between a height and the feet.
 	Step = floors.StepHeight
 )

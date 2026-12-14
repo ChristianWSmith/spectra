@@ -3,6 +3,7 @@ package main
 import (
 	"database/sql"
 	"fmt"
+	"reflect"
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/analytics"
@@ -447,10 +448,8 @@ func heatEventZoneSquares() []models.Zone {
 
 // TestHeatEventsCarryStoredZones: a row's zone is the stored linkage of the role it plots
 // (heatZoneRole) — the attacker's position on a kill, the victim's on damage, and a grenade
-// row's own point plus its paired grenade event's side. The read refreshes the linkage first
-// (store.RefreshZoneLinks, the seam main wires to analytics.EnsureZoneLinks), so a match
-// stored before any zone existed resolves against the map's current set instead of showing
-// nothing.
+// row's own point plus its paired grenade event's side. The read serves the stored linkage
+// (reads never write one); analysis writes it in Compute.
 func TestHeatEventsCarryStoredZones(t *testing.T) {
 	st, err := store.Open(t.TempDir() + "/heatzones.db")
 	if err != nil {
@@ -471,12 +470,12 @@ func TestHeatEventsCarryStoredZones(t *testing.T) {
 	if err := st.ReplaceGrenadeLinks(id, []models.GrenadeLink{{ThrowSeq: 2, DetSeq: 3}}); err != nil {
 		t.Fatalf("store links: %v", err)
 	}
-	st.SetZoneLinkRefresh(func(mid int64) error {
-		_, err := analytics.EnsureZoneLinks(st, mid)
-		return err
-	})
 	if _, err := st.UpsertExtractedZoneSet("de_test", heatEventZoneSquares()); err != nil {
 		t.Fatalf("zone set: %v", err)
+	}
+	// Analysis writes the linkages (reads never do): run the pass over the zone set.
+	if err := analytics.Compute(st, id, analytics.Config{}); err != nil {
+		t.Fatalf("analysis pass: %v", err)
 	}
 	filter := HeatmapFilter{RoundFrom: -1, RoundTo: -1}
 	huge := HeatmapBBox{MinX: -1e9, MinY: -1e9, MaxX: 1e9, MaxY: 1e9}
@@ -601,12 +600,11 @@ func TestHeatEventsKillShapedRowsCarryBothSides(t *testing.T) {
 		{Tick: 300, Round: 1, Kind: models.EventDamage, Attacker: "100", Victim: "200", Weapon: "AK-47", Dmg: 30,
 			PosX: pf(150), PosY: pf(150), PosZ: pf(5)},
 	})
-	st.SetZoneLinkRefresh(func(mid int64) error {
-		_, err := analytics.EnsureZoneLinks(st, mid)
-		return err
-	})
 	if _, err := st.UpsertExtractedZoneSet("de_test", killerVictimZoneSquares()); err != nil {
 		t.Fatalf("zone set: %v", err)
+	}
+	if err := analytics.Compute(st, id, analytics.Config{}); err != nil {
+		t.Fatalf("analysis pass: %v", err)
 	}
 	filter := HeatmapFilter{RoundFrom: -1, RoundTo: -1}
 	huge := HeatmapBBox{MinX: -1e9, MinY: -1e9, MaxX: 1e9, MaxY: 1e9}
@@ -736,6 +734,18 @@ func TestHeatEventsGrenadeLinksAreStoredOnly(t *testing.T) {
 		}
 		if len(got.Rows) != 0 || got.Total != 0 {
 			t.Fatalf("flash_thrown: rows=%d total=%d, want a stale match excluded", len(got.Rows), got.Total)
+		}
+		// The raster excludes the same match: its grid equals the grid of no matches.
+		raster, err := matchSetHeatmap(st, []int64{id}, "flash_thrown", filter)
+		if err != nil {
+			t.Fatalf("flash_thrown raster: %v", err)
+		}
+		empty, err := matchSetHeatmap(st, nil, "flash_thrown", filter)
+		if err != nil {
+			t.Fatalf("flash_thrown empty raster: %v", err)
+		}
+		if !reflect.DeepEqual(raster, empty) {
+			t.Fatalf("flash_thrown raster plots a behind match: %+v, want the empty grid %+v", raster, empty)
 		}
 	})
 }

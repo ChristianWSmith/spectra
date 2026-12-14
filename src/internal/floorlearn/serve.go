@@ -8,7 +8,6 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"sync"
 
 	"github.com/ChristianWSmith/spectra/internal/floors"
 	"github.com/ChristianWSmith/spectra/internal/store"
@@ -40,52 +39,36 @@ func LoadFloors(path string) (*floors.File, string, error) {
 	return f, hex.EncodeToString(sum[:]), nil
 }
 
-// Cache holds one elevation document per map. Each entry is keyed by the
-// floor file hash and the spot set, so a repeat open is served from memory and
-// any change to either rebuilds it.
-type Cache struct {
-	mu      sync.Mutex
-	entries map[string]cacheEntry
-}
-
-type cacheEntry struct {
-	key string
-	doc []byte
-}
-
-// Elevation returns the elevation document for one map: the columns whose
-// confirmed heights include two neighbouring heights at least a crouch height
-// apart, each with its confirmed heights ascending, rounded to 0.1 units.
-//
-//	{"cell":16,"offX":8,"offY":8,"columns":[[gx,gy,[z,...]],...]}
-//
-// A column's centre is (gx*cell+offX, gy*cell+offY).
-func (c *Cache) Elevation(mapName string, f *floors.File, floorHash string, spots []store.FloorSpot) ([]byte, error) {
-	key := spotsKey(floorHash, spots)
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if e, ok := c.entries[mapName]; ok && e.key == key {
-		return e.doc, nil
-	}
-	doc, err := buildElevation(f, spots)
-	if err != nil {
-		return nil, err
-	}
-	if c.entries == nil {
-		c.entries = make(map[string]cacheEntry)
-	}
-	c.entries[mapName] = cacheEntry{key: key, doc: doc}
-	return doc, nil
-}
-
-// spotsKey identifies one (floor file, spot set) pair.
-func spotsKey(floorHash string, spots []store.FloorSpot) string {
+// ElevationKey identifies one elevation document: the floor file hash, the spot set and
+// ElevationBuildVersion. The stored document (store.FloorElevation) is current only while
+// its key equals this one; the read serves it and never builds one.
+func ElevationKey(floorHash string, spots []store.FloorSpot) string {
 	h := sha256.New()
+	_, _ = fmt.Fprintf(h, "elevation build version %d\n", ElevationBuildVersion)
 	h.Write([]byte(floorHash))
 	for _, sp := range spots {
 		_, _ = fmt.Fprintf(h, "\n%s %v %v %v", sp.Map, sp.X, sp.Y, sp.Z)
 	}
 	return hex.EncodeToString(h.Sum(nil))
+}
+
+// StoreElevation builds one map's elevation document from its floor file and spots and
+// stores it under ElevationKey, unless the stored document already carries that key. It is
+// the learner's write (Service.Pass): the elevation read serves the row and never builds.
+func StoreElevation(st *store.Store, mapName string, f *floors.File, floorHash string) error {
+	spots, err := st.FloorSpots(mapName)
+	if err != nil {
+		return err
+	}
+	key := ElevationKey(floorHash, spots)
+	if _, ok, err := st.FloorElevation(mapName, key); err != nil || ok {
+		return err
+	}
+	doc, err := BuildElevation(f, spots)
+	if err != nil {
+		return err
+	}
+	return st.SetFloorElevation(mapName, key, doc)
 }
 
 // elevationDoc is the JSON shape of one map's elevation.
@@ -96,7 +79,10 @@ type elevationDoc struct {
 	Columns []any  `json:"columns"`
 }
 
-func buildElevation(f *floors.File, spots []store.FloorSpot) ([]byte, error) {
+// BuildElevation builds the elevation document: the confirmed heights of each column, filtered
+// to the columns with a crouch-height separation (the rule the stored document and the replay
+// stream both carry).
+func BuildElevation(f *floors.File, spots []store.FloorSpot) ([]byte, error) {
 	confirmed := Confirmed(f, spots)
 	doc := elevationDoc{Cell: f.Cell, OffX: f.OffX, OffY: f.OffY, Columns: []any{}}
 	for _, col := range f.Columns {

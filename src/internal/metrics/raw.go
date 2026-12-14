@@ -341,17 +341,6 @@ func RawScopes(st *store.Store, binds []string) ([]store.RawScope, error) {
 	return []store.RawScope{{}}, nil
 }
 
-// touchesZones reports whether a gate's touched set holds the zone-event
-// linkages — the one test for "this run reads event_zones".
-func touchesZones(touched []string) bool {
-	for _, t := range touched {
-		if t == "event_zones" {
-			return true
-		}
-	}
-	return false
-}
-
 // unitStampKey carries the read gate's observation of a unit into RunRaw.
 // The run seam (ReadGate.run) passes a context and nothing else, so the
 // stamp rides the context: the gate takes it after the unit's inputs are
@@ -391,31 +380,10 @@ func RunRaw(ctx context.Context, st *store.Store, metricID int64, version int, e
 	if err := checkRawShape(g.Binds); err != nil {
 		return err
 	}
-	// A statement that reads the zone-event linkages is a request for the zone of
-	// those events, so a stale or missing linkage is updated FIRST (store's
-	// RefreshZoneLinks — the owner's staleness ruling): a match-bound unit never
-	// computes from rows a zone-set write invalidated. A unit WITHOUT a match is
-	// the accepted behaviour (accepted by the owner, 2026-12-10): when its
-	// statement names no match either (the common career case) it computes from
-	// the linkages AS STORED — which may be stale until some match-bound read
-	// re-links that match — and stores the result fresh; refreshing the whole
-	// library there would be the eager behaviour the lazy design avoids, and
-	// refusing the read would take away a capability the owner asked for. Builtins
-	// are unaffected (their match seeds bind :match_id; career and map pools reach
-	// event_zones only through metric('…'), whose read gate makes the upstream
-	// match units fresh first). The exception that costs nothing: a non-match unit
-	// whose statement DOES name matches (a literal match filter — the console's
-	// own rule, store's RefreshZoneLinksForRead) refreshes exactly those, so the
-	// common shapes are strictly better than the accepted baseline.
-	if touchesZones(g.Touched) {
-		if scope.MatchID > 0 {
-			if err := st.RefreshZoneLinks(scope.MatchID); err != nil {
-				return err
-			}
-		} else if err := st.RefreshZoneLinksForRead(expr); err != nil {
-			return err
-		}
-	}
+	// A statement that reads the zone-event linkages reads the stored rows only.
+	// A zone-set edit marked the affected matches' ZoneLinks stamps stale, so
+	// their metric units read behind until the recompute batch re-links them;
+	// this run never writes a linkage.
 	args := make([]any, 0, len(g.Binds))
 	for _, b := range g.Binds {
 		switch b {

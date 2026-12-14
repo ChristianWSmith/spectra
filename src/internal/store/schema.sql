@@ -3939,6 +3939,16 @@ CREATE TABLE IF NOT EXISTS floor_scans (
 	floor_hash TEXT NOT NULL
 );
 
+-- The stored elevation document per map (floorlearn.BuildElevation), written by the floor
+-- learner when a pass changes a map's spots or floor file. elevation_key is
+-- floorlearn.ElevationKey (the floor file hash, the spot set and the builder version): the
+-- elevation read serves the row only while its key is current, and never builds one.
+CREATE TABLE IF NOT EXISTS floor_elevations (
+	map TEXT PRIMARY KEY,
+	elevation_key TEXT NOT NULL,
+	doc BLOB NOT NULL
+);
+
 -- The effective-zone-set hash each match's zone-event linkages were last computed
 -- against (store.EffectiveZoneSetHash): one row per match, the floor_scans shape
 

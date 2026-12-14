@@ -1448,9 +1448,18 @@ export function listZoneSets(mapName, origin) {
 export function getZoneSet(id) {
   return recordIn('library', 'GetZoneSet', [id], { id }, () => ZoneService.GetZoneSet(id));
 }
+// kickZoneRecompute runs after a zone-set write that can move a map's effective
+// set: the store deleted the affected matches' ZoneLinks stamps, so they read
+// behind. The bulk recompute resolves that set server-side (a no-op when nothing
+// is behind), the same one background batch a rules save kicks. Fire-and-forget:
+// the zone write has already landed.
+function kickZoneRecompute() {
+  recomputeAll().catch((e) => console.error('recompute after a zone-set write failed', e));
+}
 export async function saveZoneSet(set) {
   const out = await ZoneService.SaveZoneSet(set);
   invalidate();
+  kickZoneRecompute();
   return out;
 }
 export async function copyZoneSet(id, name) {
@@ -1461,20 +1470,24 @@ export async function copyZoneSet(id, name) {
 export async function deleteZoneSet(id) {
   await ZoneService.DeleteZoneSet(id);
   invalidate();
+  kickZoneRecompute();
 }
 
 // restoreZoneSet drops an extracted set's edits: the set reads its shipped zones again.
 export async function restoreZoneSet(id) {
   await ZoneService.RestoreZoneSet(id);
   invalidate();
+  kickZoneRecompute();
 }
 export async function setActiveZoneSet(mapName, id) {
   await ZoneService.SetActiveZoneSet(mapName, id);
   invalidate();
+  kickZoneRecompute();
 }
 export async function clearActiveZoneSet(mapName) {
   await ZoneService.ClearActiveZoneSet(mapName);
   invalidate();
+  kickZoneRecompute();
 }
 // --- Builtin edits and view placements (owner ruling 43; C5f) ----------------
 // listBuiltinOverrides is the edited builtins ({id, source}); a builtin absent

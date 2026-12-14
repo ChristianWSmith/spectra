@@ -54,11 +54,6 @@ type Store struct {
 	// every metric value read calls it first, so a missing or behind unit is
 	// computed before its rows are served. nil = no gate, rows as stored.
 	gate ValueReadGate
-	// zoneLinkRefresh updates a match's zone-event linkages when a read finds
-	// them missing or stale (main installs analytics.EnsureZoneLinks; the
-	// metric read path calls it before a statement that reads event_zones).
-	// nil = a reader takes the linkages as stored.
-	zoneLinkRefresh func(matchID int64) error
 }
 
 // Open opens (creating the parent directory if needed) the SQLite database

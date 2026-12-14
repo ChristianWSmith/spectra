@@ -17,6 +17,7 @@
 // frontend (a price we do not know is unknown, never guessed).
 
 import { gearCompare, splitGearLines } from './econ.js';
+import { UTIL_CARRY_MAX, UTIL_FLASH_CARRY_MAX } from './thresholds.generated.js';
 
 // The catalog's five categories, in the editor's display order. The last
 // one is the editor's "Miscellaneous" heading (defuse kit + Zeus x27 —
@@ -64,15 +65,13 @@ export function pickerRows(rows, side, draft) {
 // classifies a SIDE, whose buy is what its five players hold).
 export const TEAM_SIZE = 5;
 
-// CS2 carry limits: a player holds at most FOUR grenades in a round, at
-// most TWO of them flashbangs, and at most ONE of every other kind. These
-// are NOT in the extracted game data (checked 2026-12-13: weapons.vdata_c
-// has no grenade cap, its reserve max is 0 for the flashbang and HE, and
-// items_game.txt has no grenade limit key), so they stay here as the
-// stated rule until a source carries them. Every non-utility item (weapons, armor,
-// the defuse kit) is carried one at a max. The flashbang is matched
-// case-insensitively on its canonical id so a catalog spelling difference
-// can never quietly raise the cap.
+// CS2 carry limits (CS2.md "Grenade purchase / carry limits"): a player holds at most
+// UTIL_CARRY_MAX grenades in total and at most UTIL_FLASH_CARRY_MAX of them
+// flashbangs; every other grenade kind is capped at one. They are the registered game
+// facts in thresholds.generated.js (the Go loadout validation reads the same values).
+// Every non-utility item (weapons, armor, the defuse kit) is carried one at a max. The
+// flashbang is matched case-insensitively on its canonical id so a catalog spelling
+// difference can never quietly raise the cap.
 const FLASHBANG_ID = 'flashbang';
 
 // maxQty is the most of `item` one player may hold in the minimum
@@ -84,7 +83,7 @@ const FLASHBANG_ID = 'flashbang';
 // flashbangs correctly report 2, not 1).
 export function maxQty(item) {
   if (!item) return 1;
-  return String(item.id || '').toLowerCase() === FLASHBANG_ID ? 2 : 1;
+  return String(item.id || '').toLowerCase() === FLASHBANG_ID ? UTIL_FLASH_CARRY_MAX : 1;
 }
 
 // qtyOf is how many of `id` the draft carries (0 for an unselected id).
@@ -94,7 +93,7 @@ export function qtyOf(draft, id) {
 }
 
 // The whole-utility ceiling: four grenades, however they are split.
-export const MAX_UTILITY = 4;
+export const MAX_UTILITY = UTIL_CARRY_MAX;
 
 // utilityCount is the total number of grenades in a loadout (each item's
 // qty counted; non-utility items do not count toward the ceiling). The

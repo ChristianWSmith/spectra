@@ -49,11 +49,11 @@ func TestEncounterBuildFingerprintFollowsItsInputs(t *testing.T) {
 
 	// Rate-independent: the same value under the default and a non-default rate.
 	in := models.AnalysisConfig{VisGridN: 2, VisRequired: 1, VisMinTicks: 2, VisGapTicks: 4}
-	atDefault, err := Fingerprints(ConfigFrom(in, models.BuyRules{}, 0), "")
+	atDefault, err := Fingerprints(ConfigFrom(in, models.BuyRules{}, 0))
 	if err != nil {
 		t.Fatalf("Fingerprints(default): %v", err)
 	}
-	at128, err := Fingerprints(ConfigFrom(in, models.BuyRules{}, 128), "")
+	at128, err := Fingerprints(ConfigFrom(in, models.BuyRules{}, 128))
 	if err != nil {
 		t.Fatalf("Fingerprints(128): %v", err)
 	}

@@ -40,7 +40,7 @@ func TestEveryRuleValueChangeMovesAFingerprint(t *testing.T) {
 	}
 	fp := func(c models.AnalysisConfig, l models.BuyLoadouts) map[string]string {
 		t.Helper()
-		out, err := Fingerprints(ConfigFrom(c, buy(l), 0), "")
+		out, err := Fingerprints(ConfigFrom(c, buy(l), 0))
 		if err != nil {
 			t.Fatalf("Fingerprints: %v", err)
 		}
