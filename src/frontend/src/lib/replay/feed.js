@@ -58,6 +58,7 @@ import {
   normalizeGeneric,
 } from './landmarks.js';
 import { isDisconnectSelfKill } from './selfkill.js';
+import { listedPlayers } from '../players.js';
 import {
   detailOf,
   genericRowsOf,
@@ -241,9 +242,11 @@ export async function pickerRoster(matchId) {
     if (r.weapon) weapons.add(r.weapon);
     if (r.countsAsKill === true) kills.set(r.attacker, (kills.get(r.attacker) || 0) + 1);
   }
-  const humans = meta.roster
-    .map((p, i) => ({ steamId: p.steamId, name: p.name, side: p.side, isBot: !!p.isBot, i }))
-    .filter((p) => !p.isBot)
+  // The canonical roster filter (players.js): never re-test isBot inline —
+  // listedPlayers keeps the isBotId synthetic-id backstop a flag-only test drops.
+  // Its index preserves roster order for the kill-count tiebreak.
+  const humans = listedPlayers(meta.roster)
+    .map((p, i) => ({ steamId: p.steamId, name: p.name, side: p.side, i }))
     .sort((a, b) => (kills.get(b.steamId) || 0) - (kills.get(a.steamId) || 0) || a.i - b.i);
   return { players: humans.map(({ steamId, name, side }) => ({ steamId, name, side })), weapons: [...weapons] };
 }
