@@ -32,7 +32,7 @@ func TestPlayerRoundsLeaverDeathAndPresence(t *testing.T) {
 		1: {"K": "ct", "L": "t"}, // L was in round 1 (left mid-round)
 		2: {"K": "ct"},           // L is gone by round 2's freeze end
 	}
-	got := PlayerRounds(events, rounds, players, testCfg, sides, nil)
+	got := testPlayerRounds(events, rounds, players, testCfg, sides, nil)
 
 	var leaver []PlayerRound
 	var kim []PlayerRound
@@ -75,7 +75,7 @@ func TestPlayerRoundsNonLeaverKeepsRowWithoutSample(t *testing.T) {
 		1: {"K": "ct", "J": "t"},
 		2: {"K": "ct"}, // J missing from a sampled round, but J never left
 	}
-	got := PlayerRounds(nil, rounds, players, testCfg, sides, nil)
+	got := testPlayerRounds(nil, rounds, players, testCfg, sides, nil)
 
 	var j []int
 	for _, r := range got {
@@ -110,7 +110,7 @@ func TestPlayerRoundsLeaverPresentUntilDisconnect(t *testing.T) {
 		2: {"K": "ct", "L": "t"},
 		3: {"K": "ct"},
 	}
-	got := PlayerRounds(events, rounds, players, testCfg, sides, nil)
+	got := testPlayerRounds(events, rounds, players, testCfg, sides, nil)
 
 	var l, k []int
 	for _, r := range got {
@@ -148,7 +148,7 @@ func TestPlayerRoundsLeaverSelfKillGivesNoAssist(t *testing.T) {
 		ev(2, 600, 1, models.EventKill, "E", "A"),
 	}
 	sides := map[int]map[string]string{1: {"A": "ct", "E": "t", "L": "t"}}
-	got := PlayerRounds(events, rounds, players, testCfg, sides, nil)
+	got := testPlayerRounds(events, rounds, players, testCfg, sides, nil)
 	byID := map[string]PlayerRound{}
 	for _, r := range got {
 		byID[r.SteamID] = r

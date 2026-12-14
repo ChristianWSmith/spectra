@@ -717,9 +717,9 @@ The registry, in Compute order, with the tables each one writes:
 - `DamageCredit`: `damage_credit` (the which-damage-counts rule and the HP-capped credit `capped_dmg`, replayed from the stored `victim_health`)
 - `Clutches`: `clutches`
 - `AliveCounts`: `round_alive_counts`
-- `PlayerRounds`: `player_round_stats`
-- `KillTags`: `kill_tags`
-- `TradeOpps`: `match_trade_opps`, `match_trade_forced_opps`, `trade_kill_tags`
+- `TradeOpps`: `match_trade_opps`, `match_trade_forced_opps`, `trade_kill_tags` (the ONE trade predicate: `tradeOppCounts` also returns the answered-death set, a death with at least one credited trade row; `PlayerRounds` reads it for KAST "T" and `KillTags` for the traded / untraded rows, so it runs before both)
+- `PlayerRounds`: `player_round_stats` (upstream `KillCredit`, `TradeOpps`; `kill_tier` is the round's stored 2K..5K tier, `analytics.KillTierOf`, and `match_two_k`..`match_five_k` sum it)
+- `KillTags`: `kill_tags` (upstream `TradeOpps`)
 - `DeathUtility`: `death_utility`
 - `DeathDrops`: `death_drops` (the inferred death-drop rule, `analytics/deathdrops_rule.go` `InferDeathDrops`; `analytics/deathdrops.go` builds the rows)
 - `Classify`: `round_classifications`, `round_side_classes` (reads `TeamSides` for the switch indexes and each side's team)
@@ -736,7 +736,7 @@ The registry, in Compute order, with the tables each one writes:
 
 The user-settable inputs, each a declared derivation Input (`inputValue` in `derivations.go`):
 
-- Trade window and trade opportunity distance: `analysis_config.trade_window_s` and `trade_opp_distance` (`schema.sql`, `analysis_config`). Inputs `trade_window` and `trade_distance`, read by `PlayerRounds`, `KillTags` and `TradeOpps`.
+- Trade window and trade opportunity distance: `analysis_config.trade_window_s` and `trade_opp_distance` (`schema.sql`, `analysis_config`). Inputs `trade_window` and `trade_distance`, read by `TradeOpps` only (`PlayerRounds` and `KillTags` read its answered set).
 - Buy loadouts: the `buy_loadouts` table (`store/buyloadouts.go`), valued against `equipment_prices`. Input `buy`, read by `Classify`.
 - Flash blind floor: `analysis_settings` key `blind_floor_ms`. Input `blind_floor`, read by `FlashBlinds`.
 - Aim knobs: `analysis_settings` keys `aim_engage_window_ms`, `aim_shot_cone_deg`, `aim_ttk_grace_ms`, `burst_gap_ms` and `burst_min_shots` (defaults in `analysisSettingDefaults`, `store/analytics.go`). Inputs of the same names, read by `AimRules`.

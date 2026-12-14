@@ -16,9 +16,10 @@ import (
 //	         external-scoreboard convention)
 //	S        survived — no death event for them in the round (a leaver's
 //	         disconnect self-kill is a death)
-//	T        traded — their death was answered: a teammate of theirs killed
-//	         their killer within cfg.TradeWindowS after the death (enemy
-//	         deaths only — a teamkill death is never traded)
+//	T        traded — their death has a credited trade (the ONE trade
+//	         predicate, TradeOpps' answered set: a living human teammate
+//	         killed the killer within cfg.TradeWindowS; enemy deaths only,
+//	         a teamkill death is never traded)
 //	kast     K || A || T || S
 //
 // A disconnect-time World self-kill (killer == victim, weapon World, the
@@ -52,7 +53,21 @@ import (
 // freeze-end side samples; a round without them leaves every side unknown —
 // kills/assists stay permissive (an unknown side never matches) and no
 // trade is claimed.
-func PlayerRounds(events []models.Event, rounds []RoundInfo, players []PlayerRef, cfg Config, sides map[int]map[string]string, money map[int]map[string]models.RoundPlayerMoney) []PlayerRound {
+// KillTierCap is the highest multi-kill tier: a round of five or more counted
+// kills is the 5K tier.
+const KillTierCap = 5
+
+// KillTierOf is the multi-kill tier of a round's counted kills: 0 below two
+// kills, otherwise the kill count capped at KillTierCap. The 2K..5K metrics
+// sum the stored tier, so the cap lives here once.
+func KillTierOf(kills int) int {
+	if kills < 2 {
+		return 0
+	}
+	return min(kills, KillTierCap)
+}
+
+func PlayerRounds(events []models.Event, rounds []RoundInfo, players []PlayerRef, sides map[int]map[string]string, money map[int]map[string]models.RoundPlayerMoney, answered map[DeathKey]bool) []PlayerRound {
 	real := CountedRounds(rounds)
 	if len(real) == 0 {
 		return nil
@@ -74,15 +89,12 @@ func PlayerRounds(events []models.Event, rounds []RoundInfo, players []PlayerRef
 	}
 	leavers := leaverDisconnectKeys(events)
 	sorted := sortedPlayerRefs(players)
-	window := cfg.ticks(cfg.TradeWindowS)
 
 	out := make([]PlayerRound, 0, len(real)*len(sorted))
 	for _, r := range real {
 		teamR := resolveRoundSides(sides, r.Number)
 		roundEvents := byRound[r.Number]
 		var kills, assists, deaths = map[string]int{}, map[string]int{}, map[string]int{}
-		deathTick := map[string]int{}   // victim → death tick
-		killerOf := map[string]string{} // victim → killer
 		for _, e := range roundEvents {
 			switch e.Kind {
 			case models.EventKill:
@@ -101,8 +113,6 @@ func PlayerRounds(events []models.Event, rounds []RoundInfo, players []PlayerRef
 				}
 				if c.CountsAsDeath {
 					deaths[e.Victim]++
-					deathTick[e.Victim] = e.Tick
-					killerOf[e.Victim] = e.Attacker
 				}
 			case models.EventDamage:
 				// Enemy damage only (owner ruling 2026-11-17): both
@@ -111,36 +121,6 @@ func PlayerRounds(events []models.Event, rounds []RoundInfo, players []PlayerRef
 				// same predicate as the events.same_side stamp,
 				// player_stats.total_damage and the replay
 				// playhead's fold in lib/replay/livestats.js).
-			}
-		}
-		// Trades: a death is traded when the victim's killer dies to one of
-		// the victim's teammates within the trade window after the death.
-		// Enemy deaths only (a teamkill death is never tradeable — the
-		// extractor writes no trade record for it and Kill tags anchors
-		// enemy kills only, so KAST "T" stays bijective with trade kills);
-		// an unknown killer side cannot be classified either.
-		traded := map[string]bool{}
-		for victim, dTick := range deathTick {
-			killer := killerOf[victim]
-			if killer == "" {
-				continue
-			}
-			vTeam := teamR[victim]
-			if vTeam == "" {
-				continue
-			}
-			if killerSide := teamR[killer]; killerSide == "" || killerSide == vTeam {
-				continue
-			}
-			for _, e := range roundEvents {
-				if e.Kind != models.EventKill || e.Tick <= dTick || e.Tick-dTick > window {
-					continue
-				}
-				if e.Victim != killer || teamR[e.Attacker] != vTeam || e.Attacker == victim {
-					continue
-				}
-				traded[victim] = true
-				break
 			}
 		}
 		for _, p := range sorted {
@@ -168,7 +148,7 @@ func PlayerRounds(events []models.Event, rounds []RoundInfo, players []PlayerRef
 			k := kills[p.SteamID] > 0
 			a := assists[p.SteamID] > 0
 			s := deaths[p.SteamID] == 0
-			t := traded[p.SteamID]
+			t := answered[DeathKey{r.Number, p.SteamID}]
 			// The round-end money sample for this player-round (absent
 			// → the zero value, i.e. the columns' absence-as-zero
 			// default — see the function doc).
@@ -187,6 +167,7 @@ func PlayerRounds(events []models.Event, rounds []RoundInfo, players []PlayerRef
 				Equip:      rm.Equip,
 				Spent:      rm.Spent,
 				Side:       side,
+				KillTier:   KillTierOf(kills[p.SteamID]),
 			})
 		}
 	}

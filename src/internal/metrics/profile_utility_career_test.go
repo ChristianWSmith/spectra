@@ -26,7 +26,7 @@ import (
 //	career_flash_assists               F 3               M 0
 //	career_self_flashes                F 1               M 0
 //	career_he_damage_per_he            F 40 / 5 = 8      M NULL (no HE)
-//	career_utility_damage_per_round    F 41 / 4 = 10.25  M 0 / 4 = 0
+//	career_utility_damage_per_round    F 40 / 4 = 10  M 0 / 4 = 0 (stored utility_events.damage)
 //	career_flashes_thrown              F 10              M 0
 //
 // Corpus B is the thrown fixture (utility_thrown_test.go header): one match,
@@ -64,7 +64,7 @@ func TestProfileUtilityCareerKnownAnswer(t *testing.T) {
 		{"career_he_damage_per_he", clutchDims(
 			utilSubject+"|", 8.0, utilMate+"|", nil)},
 		{"career_utility_damage_per_round", clutchDims(
-			utilSubject+"|", 10.25, utilMate+"|", 0.0)},
+			utilSubject+"|", 10, utilMate+"|", 0.0)},
 		{"career_flashes_thrown", clutchDims(utilSubject+"|", 10, utilMate+"|", 0)},
 	}
 	for _, c := range cases {

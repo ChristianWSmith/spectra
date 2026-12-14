@@ -80,6 +80,24 @@ func saveAggregateMatch(t *testing.T, st *store.Store, path, sha string, seed in
 	if err := st.SaveExtracted(id, m); err != nil {
 		t.Fatalf("SaveExtracted(%s): %v", path, err)
 	}
+	// The credit rows the zone counts gate on (kill_credit, damage_credit): this
+	// fixture skips Compute, so it writes the counted kills and damage itself.
+	var kcs []models.KillCredit
+	var dcs []models.DamageCredit
+	for i, ev := range events {
+		switch ev.Kind {
+		case models.EventKill:
+			kcs = append(kcs, models.KillCredit{Seq: i, CountsAsKill: true, CountsAsDeath: true})
+		case models.EventDamage:
+			dcs = append(dcs, models.DamageCredit{Seq: i, Counts: true})
+		}
+	}
+	if err := st.ReplaceKillCredit(id, kcs); err != nil {
+		t.Fatalf("ReplaceKillCredit(%s): %v", path, err)
+	}
+	if err := st.ReplaceDamageCredit(id, dcs); err != nil {
+		t.Fatalf("ReplaceDamageCredit(%s): %v", path, err)
+	}
 	storetest.StampAnalyzed(t, st, id)
 	if err := st.SetMatchStatus(id, "ready", ""); err != nil {
 		t.Fatalf("SetMatchStatus(%s): %v", path, err)

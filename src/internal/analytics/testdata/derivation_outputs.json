@@ -56,7 +56,7 @@
     "output": "c919b07a0a21f27b9a199cd0ae4c27d98330f8cbd865a03db6c2b4c8d05f48eb"
   },
   "KillTags": {
-    "version": 2,
+    "version": 3,
     "output": "bab8c3327bd5d6a44bf1b145dac76bbe45d8f05200d556f8176ed231c4d04b52"
   },
   "LossBonus": {
@@ -64,8 +64,8 @@
     "output": "0c51ab757b6baf35fa253eebc2c17a7677cff03b22434a10bdd9564d65a1da9e"
   },
   "PlayerRounds": {
-    "version": 2,
-    "output": "393ff5441fa6522247949d92681fcc2c5a0900d2e4262b41d47bd27197e4ad2c"
+    "version": 4,
+    "output": "572031d7b1afcb2d6d339093d018926aeb842b8012107985d50b3b9679b17348"
   },
   "TeamSides": {
     "version": 2,
@@ -76,7 +76,7 @@
     "output": "329922f84d61dcae8d90b62f457ac56fc87e7c1c6968602b6c25a7ca00deb332"
   },
   "TradeOpps": {
-    "version": 1,
+    "version": 2,
     "output": "7bf90b014999622a72c0f13138a4fa3a8c342b9e711d28effa108106ac624048"
   },
   "Utility": {

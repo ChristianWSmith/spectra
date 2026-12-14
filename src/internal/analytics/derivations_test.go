@@ -410,8 +410,8 @@ func TestFingerprintSensitivity(t *testing.T) {
 	}{
 		{"trade window (declared by PlayerRounds, KillTags, TradeOpps)",
 			func(c *Config) { c.TradeWindowS = 6 }, []string{"KillTags", "PlayerRounds", "TradeOpps"}},
-		{"trade distance (declared by TradeOpps only)",
-			func(c *Config) { c.TradeOppDistance = 900 }, []string{"TradeOpps"}},
+		{"trade distance (declared by TradeOpps; KillTags and PlayerRounds through its upstream)",
+			func(c *Config) { c.TradeOppDistance = 900 }, []string{"KillTags", "PlayerRounds", "TradeOpps"}},
 		{"buy rule (declared by Classify only)",
 			func(c *Config) { c.Buy.Ready = false }, []string{"Classify"}},
 		{"buy thresholds (declared by Classify only)",
@@ -479,7 +479,7 @@ func TestFingerprintUpstreamPropagates(t *testing.T) {
 		}
 	}
 	slices.Sort(got)
-	if want := []string{"AimFacts", "AimRules", "AliveCounts", "Clutches", "DamageCredit", "DeathUtility", "FlashBlinds", "KillCredit", "PlayerRounds"}; !reflect.DeepEqual(got, want) {
+	if want := []string{"AimFacts", "AimRules", "AliveCounts", "Clutches", "DamageCredit", "DeathUtility", "EntryStreaks", "FlashBlinds", "KillCredit", "PlayerRounds"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("a KillCredit Version bump moved %v, want %v", got, want)
 	}
 }
