@@ -107,3 +107,30 @@ func TestResolveFollowsRenumberedFloors(t *testing.T) {
 		t.Fatal("a spot off the lattice centre still resolved")
 	}
 }
+
+// TestScanKeyMovesWithEachInput: the floor_scans key moves when the floor file or any
+// learning parameter moves, so a change rescans the matches it stamped. (The version
+// is a const; the replay stream test pins that the key reaches its fingerprint.)
+func TestScanKeyMovesWithEachInput(t *testing.T) {
+	base := defaultScanParams()
+	want := scanKey("file", base)
+	if got := ScanKey("file"); got != want {
+		t.Fatalf("ScanKey = %s, want the default-parameter key %s", got, want)
+	}
+	moves := map[string]func(p *scanParams){
+		"frame rate":         func(p *scanParams) { p.FrameRate++ },
+		"samples per second": func(p *scanParams) { p.SamplesPerSecond++ },
+		"reach":              func(p *scanParams) { p.Reach++ },
+		"step":               func(p *scanParams) { p.Step++ },
+	}
+	for name, mv := range moves {
+		p := base
+		mv(&p)
+		if scanKey("file", p) == want {
+			t.Errorf("%s does not move the scan key", name)
+		}
+	}
+	if scanKey("file2", base) == want {
+		t.Error("the floor file hash does not move the scan key")
+	}
+}

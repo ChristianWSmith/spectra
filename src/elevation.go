@@ -17,10 +17,6 @@ import (
 // spots from. main sets it once the store is open; nil answers 503.
 var elevationStore atomic.Pointer[store.Store]
 
-// elevationCache keeps each map's elevation document in memory, keyed by its
-// floor file hash and spot set (floorlearn.Cache).
-var elevationCache floorlearn.Cache
-
 // handleElevation serves one map's confirmed elevation:
 //
 //	/api/elevation/<map>   {"cell":16,"offX":n,"offY":n,"columns":[[gx,gy,[z,...]],...]}
@@ -36,17 +32,20 @@ func handleElevation(w http.ResponseWriter, r *http.Request, mapName string) {
 		http.Error(w, "elevation: the store is not open", http.StatusServiceUnavailable)
 		return
 	}
-	serveElevation(w, r, mapName, data.RenderGeometryDir(), st, &elevationCache)
+	serveElevation(w, r, mapName, data.RenderGeometryDir(), st)
 }
 
-// serveElevation is handleElevation's body with the render-geometry directory,
-// the store and the cache injected (parameters for tests).
-func serveElevation(w http.ResponseWriter, r *http.Request, mapName, dir string, st *store.Store, cache *floorlearn.Cache) {
+// serveElevation is handleElevation's body with the render-geometry directory and
+// the store injected (parameters for tests). It serves the stored document (the
+// floor learner's build, store.FloorElevation) while its key matches the floor file
+// and spots; otherwise the document is behind and the read answers 503 rather than
+// building one.
+func serveElevation(w http.ResponseWriter, r *http.Request, mapName, dir string, st *store.Store) {
 	if r.Method != http.MethodGet || !validPackName(mapName) {
 		http.NotFound(w, r)
 		return
 	}
-	f, hash, err := floorlearn.LoadFloors(floorlearn.FloorsPath(dir, mapName))
+	_, hash, err := floorlearn.LoadFloors(floorlearn.FloorsPath(dir, mapName))
 	if errors.Is(err, os.ErrNotExist) {
 		http.NotFound(w, r)
 		return
@@ -60,9 +59,13 @@ func serveElevation(w http.ResponseWriter, r *http.Request, mapName, dir string,
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	doc, err := cache.Elevation(mapName, f, hash, spots)
+	doc, ok, err := st.FloorElevation(mapName, floorlearn.ElevationKey(hash, spots))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if !ok {
+		http.Error(w, "elevation: behind — the floor learner has not built this map's document yet", http.StatusServiceUnavailable)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")

@@ -552,6 +552,9 @@ func (s *AnalyticsService) SetAnalysisConfig(in AnalysisConfigInput) (AnalysisCo
 	if err := validateLoadoutSides(loadouts, sides); err != nil {
 		return AnalysisConfigView{}, err
 	}
+	if err := validateCarryCaps(loadouts); err != nil {
+		return AnalysisConfigView{}, err
+	}
 	// Identical rules → return the stored view as-is: no write, nothing
 	// published, Changed false.
 	if next.TradeWindowS == cur.TradeWindowS &&
@@ -626,6 +629,44 @@ func validateLoadoutSides(l models.BuyLoadouts, sides map[string]string) error {
 		return err
 	}
 	return check(l.Full.CT, "ct", "CT full")
+}
+
+// validateCarryCaps enforces the grenade carry limits (CS2.md "Grenade purchase / carry
+// limits"): one loadout holds at most thresholds.UtilCarryMax grenades in total and at most
+// thresholds.UtilFlashCarryMax flashbangs, and every other grenade kind at most one. The
+// loadout editor enforces the same caps per item; the save re-checks the stored shape.
+func validateCarryCaps(l models.BuyLoadouts) error {
+	check := func(items []models.LoadoutItem, label string) error {
+		total := 0
+		for _, it := range items {
+			if !models.IsUtilityWeapon(it.ID) {
+				continue
+			}
+			if strings.EqualFold(it.ID, "Flashbang") {
+				if it.Qty > thresholds.UtilFlashCarryMax {
+					return fmt.Errorf("the %s loadout holds %d flashbangs — a player carries at most %d", label, it.Qty, thresholds.UtilFlashCarryMax)
+				}
+			} else if it.Qty > 1 {
+				return fmt.Errorf("the %s loadout holds %d %s — a player carries at most one of each grenade kind besides the flashbang", label, it.Qty, it.ID)
+			}
+			total += it.Qty
+		}
+		if total > thresholds.UtilCarryMax {
+			return fmt.Errorf("the %s loadout holds %d grenades — a player carries at most %d", label, total, thresholds.UtilCarryMax)
+		}
+		return nil
+	}
+	for _, c := range []struct {
+		items []models.LoadoutItem
+		label string
+	}{
+		{l.Force.T, "T force"}, {l.Full.T, "T full"}, {l.Force.CT, "CT force"}, {l.Full.CT, "CT full"},
+	} {
+		if err := check(c.items, c.label); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // validateLoadoutThresholds enforces full ≥ force per side on the

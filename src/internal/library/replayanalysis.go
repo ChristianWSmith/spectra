@@ -85,6 +85,10 @@ type streamInputs struct {
 	Thresholds map[string]float64
 	// FloorHash is the map's floor file hash ("" when none).
 	FloorHash string
+	// FloorScan is floorlearn.ScanKey of FloorHash ("" when none): the learned floors
+	// depend on the learning version and parameters as well as the file, so the stream
+	// republishes when any of them moves.
+	FloorScan string
 	// StreamVersion is sidecar.AnalysisStreamVersion; FloorBuilderVersion is
 	// floorlearn.ElevationBuildVersion. They are fields so a test can move them.
 	StreamVersion       int
@@ -104,6 +108,7 @@ func (in streamInputs) fingerprint() string {
 		_, _ = fmt.Fprintf(h, "threshold %s=%s\n", name, strconv.FormatFloat(in.Thresholds[name], 'g', -1, 64))
 	}
 	_, _ = fmt.Fprintf(h, "floors=%s\n", in.FloorHash)
+	_, _ = fmt.Fprintf(h, "floor scan=%s\n", in.FloorScan)
 	return hex.EncodeToString(h.Sum(nil))
 }
 
@@ -138,7 +143,7 @@ func (c analysisFingerprintsByRate) of(st *store.Store, rate float64) (map[strin
 	if err != nil {
 		return nil, err
 	}
-	fps, err := analytics.Fingerprints(analytics.ConfigFrom(in.Config, in.Buy, rate), "")
+	fps, err := analytics.Fingerprints(analytics.ConfigFrom(in.Config, in.Buy, rate))
 	if err != nil {
 		return nil, err
 	}
@@ -407,7 +412,7 @@ func intField(v any) *int {
 // floorsDocument is the map's elevation document as /api/elevation serves it:
 // nil when the map has no floor file.
 func floorsDocument(st *store.Store, mapName string) (json.RawMessage, error) {
-	f, hash, err := floorlearn.LoadFloors(floorlearn.FloorsPath(renderDirFunc(), mapName))
+	f, _, err := floorlearn.LoadFloors(floorlearn.FloorsPath(renderDirFunc(), mapName))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
@@ -418,16 +423,12 @@ func floorsDocument(st *store.Store, mapName string) (json.RawMessage, error) {
 	if err != nil {
 		return nil, err
 	}
-	doc, err := floorCache.Elevation(mapName, f, hash, spots)
+	doc, err := floorlearn.BuildElevation(f, spots)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't build the floors: %w", err)
 	}
 	return doc, nil
 }
-
-// floorCache keeps each map's elevation document for the producer (the same
-// cache shape /api/elevation uses).
-var floorCache floorlearn.Cache
 
 // RepublishMapFloors republishes the analysis stream of every ready match on
 // mapName, after the map's floor spots or floor file changed. Each match is
@@ -519,8 +520,12 @@ func liveStreamInputs(st *store.Store, c analysisFingerprintsByRate, floorHashes
 	if err != nil {
 		return streamInputs{}, err
 	}
+	floorScan := ""
+	if fh != "" {
+		floorScan = floorlearn.ScanKey(fh)
+	}
 	return streamInputs{
-		Derivations: fps, TickRate: mt.TickRate, Thresholds: thr, FloorHash: fh,
+		Derivations: fps, TickRate: mt.TickRate, Thresholds: thr, FloorHash: fh, FloorScan: floorScan,
 		StreamVersion: sidecar.AnalysisStreamVersion, FloorBuilderVersion: floorlearn.ElevationBuildVersion,
 	}, nil
 }

@@ -106,3 +106,30 @@ func (s *Store) MatchesByMap() ([]MatchMap, error) {
 	}
 	return out, rows.Err()
 }
+
+// SetFloorElevation stores one map's elevation document under its key (floorlearn.ElevationKey),
+// replacing the map's previous document.
+func (s *Store) SetFloorElevation(mapName, key string, doc []byte) error {
+	_, err := s.db.Exec(
+		`INSERT INTO floor_elevations (map, elevation_key, doc) VALUES (?, ?, ?)
+		 ON CONFLICT(map) DO UPDATE SET elevation_key = excluded.elevation_key, doc = excluded.doc`,
+		mapName, key, doc)
+	if err != nil {
+		return fmt.Errorf("couldn't save the elevation document: %w", err)
+	}
+	return nil
+}
+
+// FloorElevation returns the stored elevation document of mapName when it was built under key;
+// ok is false when none is stored or the stored one is for other inputs (behind).
+func (s *Store) FloorElevation(mapName, key string) ([]byte, bool, error) {
+	var doc []byte
+	err := s.db.QueryRow(`SELECT doc FROM floor_elevations WHERE map = ? AND elevation_key = ?`, mapName, key).Scan(&doc)
+	if err == nil {
+		return doc, true, nil
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, false, nil
+	}
+	return nil, false, fmt.Errorf("couldn't read the elevation document: %w", err)
+}

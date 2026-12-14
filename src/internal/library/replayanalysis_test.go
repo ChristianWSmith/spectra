@@ -429,6 +429,7 @@ func TestStreamFingerprintMovesWithEachInput(t *testing.T) {
 		TickRate:            64,
 		Thresholds:          map[string]float64{"KIT_LAMBDA": 5, "KIT_MATCH_MAX": 4096},
 		FloorHash:           "floor",
+		FloorScan:           "scan",
 		StreamVersion:       sidecar.AnalysisStreamVersion,
 		FloorBuilderVersion: floorlearn.ElevationBuildVersion,
 	}
@@ -436,6 +437,7 @@ func TestStreamFingerprintMovesWithEachInput(t *testing.T) {
 	cases := map[string]func(in *streamInputs){
 		"stream version":        func(in *streamInputs) { in.StreamVersion++ },
 		"floor builder version": func(in *streamInputs) { in.FloorBuilderVersion++ },
+		"floor scan":            func(in *streamInputs) { in.FloorScan = "scan2" },
 		"tick rate":             func(in *streamInputs) { in.TickRate = 128 },
 		"KIT_LAMBDA":            func(in *streamInputs) { in.Thresholds["KIT_LAMBDA"]++ },
 		"KIT_MATCH_MAX":         func(in *streamInputs) { in.Thresholds["KIT_MATCH_MAX"]++ },
