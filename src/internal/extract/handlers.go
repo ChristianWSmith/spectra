@@ -368,13 +368,11 @@ func registerHandlers(p *demoinfocs.Parser, a *agg) {
 	})
 
 	p.RegisterEventHandler(func(e events.DecoyStart) {
-		// ACTIVATION ≈ rest: the decoy lands ~2 s after the throw and
-		// then makes noise for 15–18 s — this row is the flight's END
-		// (the replay pairs the throw arc to it) and the noise window's
-		// start (the renderer's rest icon), NOT a detonation: it gets
-		// its own kind (models.EventGrenadeLand) so no stat or scrubber
-		// marker mistakes it for an explosion.
-		a.decoyLanded(blastFor(e.GrenadeEvent, "decoy_started", p))
+		// decoy_started is the ACTIVATION, stored as the demo says it:
+		// its own kind (models.EventDecoyActivated), not a detonation, so
+		// no stat or scrubber marker mistakes it for an explosion. Read
+		// as rest by the consumers that need it (the Replay's decoy plan).
+		a.decoyActivated(blastFor(e.GrenadeEvent, "decoy_started", p))
 	})
 
 	p.RegisterEventHandler(func(e events.DecoyExpired) {
@@ -785,22 +783,18 @@ func infernoTypeWeapon(p *demoinfocs.Parser, infernoID int) string {
 	}
 }
 
-// decoyLanded emits the decoy ACTIVATION row (models.EventGrenadeLand —
-// the game's decoy_started event ≈ the projectile coming to rest).
-// The row is the SAME payload agg.grenadeBlast builds (same tick /
-// weapon / thrower / x,y,z / raw-payload pairing via g.source) with only
-// the KIND differing — that one difference is the whole point: no
-// analytics rule, heatmap or scrubber marker may count an ACTIVATION as
-// a detonation, while the replay pairs the throw arc to it as the rest
-// position (lib/replay/decoy.js pairs it with the decoy_detonate row for
-// the noise window). It lives here rather than in agg.go because only
-// this handler needs the alternate kind; cross-reference:
-// models.EventGrenadeLand.
-func (a *agg) decoyLanded(g blastInfo) {
+// decoyActivated emits the decoy ACTIVATION row (models.EventDecoyActivated —
+// the game's decoy_started event). The row is the SAME payload
+// agg.grenadeBlast builds (same tick / weapon / thrower / x,y,z / raw-payload
+// pairing via g.source) with only the KIND differing, so no analytics rule,
+// heatmap or scrubber marker can count an ACTIVATION as a detonation. It lives
+// here rather than in agg.go because only this handler needs the alternate
+// kind; cross-reference: models.EventDecoyActivated.
+func (a *agg) decoyActivated(g blastInfo) {
 	px, py, pz := pos3(g.x, g.y, g.z)
 	a.addEvent(models.Event{
 		Tick:     g.tick,
-		Kind:     models.EventGrenadeLand,
+		Kind:     models.EventDecoyActivated,
 		Attacker: keyStr(g.throwerKey),
 		Weapon:   g.weapon,
 		PosX:     px,

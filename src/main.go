@@ -351,7 +351,7 @@ func main() {
 
 	app.RegisterService(application.NewService(&LibraryService{st: st, imp: imp, sc: sc, kvs: kvs, app: app, budget: b}))
 	app.RegisterService(application.NewService(&MatchService{st: st, imp: imp}))
-	analyticsSvc := &AnalyticsService{st: st, app: app, computeLock: computeLock, budget: b,
+	analyticsSvc := &AnalyticsService{st: st, app: app, computeLock: computeLock,
 		encounters: encbuild.EncounterSource{MatchesDir: data.MatchesDir(), Geometry: renderGeometry.WindowOccluder, MapHash: renderGeometry.ContentHash}}
 	app.RegisterService(application.NewService(analyticsSvc))
 	app.RegisterService(application.NewService(&ProfileService{st: st, app: app}))

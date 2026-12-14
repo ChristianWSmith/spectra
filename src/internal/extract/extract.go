@@ -780,8 +780,10 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 	m := a.build()
 	// Smoke voxel journals: decode → reconstruct → HE carve, once, after
 	// the match (and its HE detonation rows) exists. The materialized
-	// cell deltas ride the records to the sidecar; the timelines join the
-	// window stamping below — one truth for both consumers.
+	// cell deltas ride the records to the sidecar. The timelines this call
+	// returns are discarded here: the encounter build (encbuild) runs
+	// MaterializeSmokeVoxels itself on the stored journals, so both
+	// consumers share one reconstruction.
 	if len(voxRecs) > 0 {
 		MaterializeSmokeVoxels(voxRecs, HEBlasts(m.Events))
 		if opts.SmokeVoxels != nil {
