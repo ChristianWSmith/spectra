@@ -753,6 +753,54 @@ func TestCareerRebuildStoresLongestWinStreak(t *testing.T) {
 	}
 }
 
+// TestMatchStatusRefreshesCareerStreakPool: a match that leaves the ready
+// pool keeps its rows (a failed reprocess deletes nothing) and the rollup's
+// streak folds READY matches only, so the status flip itself must refresh the
+// stored value with no analysis in between — otherwise the record metric
+// keeps serving a streak that counts the match the rest of the system has
+// dropped from every pool.
+func TestMatchStatusRefreshesCareerStreakPool(t *testing.T) {
+	s := openMem(t)
+	day := func(d int) time.Time { return time.Date(2026, 11, d, 12, 0, 0, 0, time.UTC) }
+	var ids []int64
+	for i := 0; i < 3; i++ {
+		id := saveTestMatch(t, s, "/d/streak-pool-"+strconv.Itoa(i)+".dem", "sha-streak-pool-"+strconv.Itoa(i), day(i+1))
+		if _, err := s.db.Exec(`INSERT INTO player_stats (match_id, steam_id, won) VALUES (?, 'S1', 1)`, id); err != nil {
+			t.Fatalf("player_stats: %v", err)
+		}
+		if _, err := s.db.Exec(`INSERT INTO players (match_id, steam_id, name) VALUES (?, 'S1', 's1')`, id); err != nil {
+			t.Fatalf("players: %v", err)
+		}
+		ids = append(ids, id)
+	}
+	rebuildAllCareers(t, s)
+	streak := func() sql.NullInt64 {
+		t.Helper()
+		var v sql.NullInt64
+		if err := s.db.QueryRow(`SELECT longest_win_streak FROM player_career WHERE steam_id = 'S1'`).Scan(&v); err != nil {
+			t.Fatalf("read streak: %v", err)
+		}
+		return v
+	}
+	if got := streak(); !got.Valid || got.Int64 != 3 {
+		t.Fatalf("streak with three ready wins = %+v, want 3", got)
+	}
+	// The first win leaves the pool with its rows intact.
+	if err := s.SetMatchStatus(ids[0], models.StatusFailed, ""); err != nil {
+		t.Fatalf("SetMatchStatus(failed): %v", err)
+	}
+	if got := streak(); !got.Valid || got.Int64 != 2 {
+		t.Errorf("streak after the match left the ready pool = %+v, want 2", got)
+	}
+	// Back in the pool it counts again.
+	if err := s.SetMatchStatus(ids[0], models.StatusReady, ""); err != nil {
+		t.Fatalf("SetMatchStatus(ready): %v", err)
+	}
+	if got := streak(); !got.Valid || got.Int64 != 3 {
+		t.Errorf("streak after the match returned to the ready pool = %+v, want 3", got)
+	}
+}
+
 func TestGetEventsScansPositions(t *testing.T) {
 	s := openMem(t)
 	id, err := s.CreateMatchRow("/d/f.dem", "sha-adv", 1)

@@ -55,6 +55,9 @@ func (s *Store) CreateMatchRow(path, sha string, size int64) (int64, error) {
 }
 
 // SetMatchStatus updates the lifecycle status and error of a match row.
+// Because a status flip moves the match in or out of the ready pools, it also
+// refreshes the career rollup when one exists (see the note at the end): the
+// rollup's stored win streak folds ready matches only.
 func (s *Store) SetMatchStatus(id int64, status, errMsg string) error {
 	tx, err := s.db.Begin()
 	if err != nil {
@@ -96,7 +99,25 @@ func (s *Store) SetMatchStatus(id int64, status, errMsg string) error {
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("couldn't update the match status: %w", err)
 	}
-	return nil
+	// The flip moved the match in or out of every ready pool, and the career
+	// rollup's stored win streak folds READY matches only (CareerRebuild):
+	// refresh the rollup — and the career values it invalidates — the way
+	// DeleteMatch does, or a match that left the pool keeps counting until
+	// some later analysis happens to rebuild the career. Two guards keep
+	// this a no-op where there is nothing to refresh: a match with no roster
+	// contributes no rollup row, and an EMPTY rollup has not been built yet
+	// (the analysis that builds it runs the rebuild itself).
+	if len(players) == 0 {
+		return nil
+	}
+	var built bool
+	if err := s.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM player_career)`).Scan(&built); err != nil {
+		return fmt.Errorf("couldn't refresh the career: %w", err)
+	}
+	if !built {
+		return nil
+	}
+	return s.RebuildCareerFor(players)
 }
 
 // CreateJob inserts a queued job for path and returns its id.
