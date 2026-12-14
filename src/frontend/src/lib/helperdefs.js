@@ -171,6 +171,11 @@ export function buildEconRows(ecoRows, sideRows) {
     teamCT: x[22] || '',
     teamT: x[23] || '',
     winnerTeam: x[24] || '',
+    // The stored money-era start (rounds.money_reset) and the stored net worth per side (round_economy
+    // equip_value + money_sampled_sum); the same fields GetEconomy carries.
+    moneyReset: Number(x[25]) === 1,
+    netWorthCT: known(x[26]),
+    netWorthT: known(x[27]),
   }));
   return rows;
 }
@@ -216,7 +221,10 @@ const SQL_ECON =
   "COALESCE(rsct.verdict, ''), COALESCE(rst.verdict, ''), " +
   'lbct.loss_bonus AS loss_bonus_ct, lbt.loss_bonus AS loss_bonus_t, ' +
   'lbct.loss_count AS loss_count_ct, lbt.loss_count AS loss_count_t, ' +
-  'ct.team AS team_ct, t.team AS team_t, r.winner_team ' +
+  'ct.team AS team_ct, t.team AS team_t, r.winner_team, ' +
+  'r.money_reset, ' +
+  'CASE WHEN ct.match_id IS NULL THEN NULL ELSE ct.equip_value + ct.money_sampled_sum END AS net_ct, ' +
+  'CASE WHEN t.match_id IS NULL THEN NULL ELSE t.equip_value + t.money_sampled_sum END AS net_t ' +
   'FROM rounds r ' +
   "LEFT JOIN round_economy ct ON ct.match_id = r.match_id AND ct.round = r.number AND ct.side = 'ct' " +
   "LEFT JOIN round_economy t ON t.match_id = r.match_id AND t.round = r.number AND t.side = 't' " +

@@ -293,6 +293,12 @@ const sleep = async (ms = 40) => {
   await compileIdle();
 };
 
+// moneyResetAt: whether counted round `number` opens a money era (the Go cadence, rules.MoneyResetIndexes).
+const moneyResetAt = (number) => {
+  const idx = number - 1;
+  return idx === 12 || (idx >= 24 && (idx - 24) % 3 === 0);
+};
+
 let failures = 0;
 function check(name, cond, detail = '') {
   if (cond) console.log('  ok   ' + name);
@@ -582,6 +588,16 @@ const seedValues = (matchID, ids) => {
 // row; exact equivalence of the SEEDED expressions to this oracle is pinned in
 // Go (internal/metrics econ_equivalence_test.go), the rendered strings in
 // section M8. Match-subject rows carry subjectKey ''; team rows the team key.
+// The Rounds pane's expansion reads these stored metrics (MatchRounds: the running round score; RoundGrid: the
+// per-player kill, assist and death counts). The catalog must list them, or the pane shows "No metric named". This
+// harness stores no values for them, so the pane's score and count cells render as dashes.
+const ROUND_PANE_DEFS = Object.freeze([
+  { id: 150, name: 'match_round_score', title: 'Round score', shortName: '', scope: 'match', subject: 'team', format: '', doc: 'Formula: the running round score per side.' },
+  { id: 151, name: 'match_round_player_kills', title: 'Round kills', shortName: '', scope: 'match', subject: 'player', format: 'int', doc: 'Formula: kills per player per round.' },
+  { id: 152, name: 'match_round_player_assists', title: 'Round assists', shortName: '', scope: 'match', subject: 'player', format: 'int', doc: 'Formula: assists per player per round.' },
+  { id: 153, name: 'match_round_player_deaths', title: 'Round deaths', shortName: '', scope: 'match', subject: 'player', format: 'int', doc: 'Formula: deaths per player per round.' },
+]);
+
 const ECON_SEED_DEFS = Object.freeze([
   {
     id: 117, name: 'team_pistol_won', title: 'Pistol rounds won', shortName: '',
@@ -788,7 +804,7 @@ const identitySeedValues = (ids) => {
 const { DatabaseSync } = await import('node:sqlite');
 const STORE_DDL = readFileSync(join(realpathSync(import.meta.dirname), '..', '..', 'internal', 'store', 'schema.sql'), 'utf8');
 function econDb(countedN, switches) {
-  const tables = ['matches', 'rounds', 'round_economy', 'round_loss_bonus', 'round_free_pistols', 'round_classifications', 'round_side_classes', 'round_player_sides', 'round_player_freeze_equip', 'round_player_freeze_gear', 'players', 'player_stats', 'teams', 'events', 'kill_credit'];
+  const tables = ['matches', 'rounds', 'round_entries', 'round_economy', 'round_loss_bonus', 'round_free_pistols', 'round_classifications', 'round_side_classes', 'round_player_sides', 'round_player_freeze_equip', 'round_player_freeze_gear', 'players', 'player_stats', 'teams', 'events', 'kill_credit'];
   const db = new DatabaseSync(':memory:');
   for (const t of tables) {
     const m = new RegExp('CREATE TABLE IF NOT EXISTS ' + t + ' \\([\\s\\S]*?\\n\\);').exec(STORE_DDL);
@@ -817,7 +833,9 @@ function econDb(countedN, switches) {
   cnt.forEach((r, i) => {
     const firstEra = !(switches > 0 && r.number > 12);
     const winnerTeam = r.winner !== 'ct' && r.winner !== 't' ? '' : firstEra ? (r.winner === 'ct' ? 't' : 'ct') : r.winner;
-    run('INSERT INTO rounds (match_id, number, winner, winner_team, start_tick, end_tick, equip_ct, equip_t) VALUES (3, ?, ?, ?, ?, ?, ?, ?)', r.number, r.winner, winnerTeam, r.startTick, r.endTick, r.equipCT, r.equipT);
+    // The stored money-era start (rounds.money_reset, the TeamSides stamp): the money-reset cadence
+    // (rules.MoneyResetIndexes): counted index 12, then 24 and every 3 OT rounds.
+    run('INSERT INTO rounds (match_id, number, winner, winner_team, money_reset, start_tick, end_tick, equip_ct, equip_t) VALUES (3, ?, ?, ?, ?, ?, ?, ?, ?)', r.number, r.winner, winnerTeam, moneyResetAt(r.number) ? 1 : 0, r.startTick, r.endTick, r.equipCT, r.equipT);
     const e = eco[i];
     // The stored team behind each side (round_economy.team, the TeamSides stamp): the team that played the side.
     const teamCT = teamKeyAt('ct', i, cnt.length, switches);
@@ -915,7 +933,7 @@ const dataFor = (countedN, switches = 1) => ({
   // whatever the state map says); an unscripted name resolves [] through
   // the stub, and a section that scripts its own catalog/read replaces
   // both wholesale (the sections below).
-  listMetrics: [...SEED_DEFS, ...ECON_SEED_DEFS, ...IDENTITY_SEED_DEFS, DEATHS_DEF, ECON_ROUND_DEF, ...TEAM_ROLE_DEFS],
+  listMetrics: [...SEED_DEFS, ...ECON_SEED_DEFS, ...IDENTITY_SEED_DEFS, DEATHS_DEF, ECON_ROUND_DEF, ...TEAM_ROLE_DEFS, ...ROUND_PANE_DEFS],
   getMetricValuesForMatch: (matchID, ids) => [
     ...seedValues(matchID, ids),
     ...econSeedValues(ids, countedN, switches),

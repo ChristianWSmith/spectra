@@ -1616,7 +1616,8 @@ console.log('MH. match header (the Match view): the identity draws the header, t
   };
   const matchGate = gate({ id: 7, map: 'de_mirage', playbackTimeS: 2400, patchVersion: '1.37', status: 'ready', scoreCT: 16, scoreT: 9, warningsCount: 0, encryptedMessages: 3 });
   const summaryGate = gate({ ctName: 'Alpha Gaming', tName: 'Bravo Esports' });
-  const voiceGate = gate({ keyFound: false });
+  // An encrypted match without its key is chat-locked (library.go: no key and encrypted messages), so the read carries it.
+  const voiceGate = gate({ keyFound: false, chatLocked: true });
   // The Overview's rosters panel resolves its component through ListBuiltinOverrides, a drainer read. Its compile
   // placeholder (load-busy) is the in-flight load the view holds while the identity loads; the read is held here
   // so the placeholder stays up for the checks, and released before the header's last reads settle.
