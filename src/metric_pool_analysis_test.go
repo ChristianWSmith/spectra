@@ -273,9 +273,12 @@ func TestCareerMetricsRefuseTogetherThroughRefsAndDirectReads(t *testing.T) {
 }
 
 // The store-side predicate itself, called directly (the gate's unit above
-// exercises the same function through reads). A fact-only probe must
-// never refuse, whatever the pool holds, and the touched-set guard is the
-// same one at every scope.
+// exercises the same function through reads). A fact-only probe — an
+// import-fact table with no analysis-owned column — must never refuse,
+// whatever the pool holds, and the touched-set guard is the same one at
+// every scope. The four round tables are the boundary: their round column
+// is analysis-owned (RoundAttribution), so a touched set over them refuses
+// while the pool holds an unattributed match.
 func TestAnalysisPendingExemptionsAtPoolScopes(t *testing.T) {
 	f := poolFixture(t)
 	behind := readyMatchIDs(t, f.st)
@@ -284,8 +287,11 @@ func TestAnalysisPendingExemptionsAtPoolScopes(t *testing.T) {
 	}
 	scopes := []store.RawScope{{SteamID: poolAliceSID}, {Map: "de_mirage"}, {}}
 	for _, sc := range scopes {
-		// players is a pure fact table. player_stats is not: TeamSides writes its
-		// team and won columns, so a probe that reads them is analysis-dependent.
+		// players and weapons are import facts with no analysis-owned
+		// column (tableClasses gives them no Producers), so a touched set
+		// over them never refuses, whatever the pool holds. player_stats is
+		// not one: TeamSides writes its team and won columns, so a probe
+		// that reads them is analysis-dependent.
 		pending, err := f.st.AnalysisPending([]string{"players"}, sc)
 		if err != nil {
 			t.Fatalf("AnalysisPending(%+v, rule 0): %v", sc, err)
@@ -293,12 +299,24 @@ func TestAnalysisPendingExemptionsAtPoolScopes(t *testing.T) {
 		if pending {
 			t.Errorf("AnalysisPending(%+v) with rule 0 = true, want false (a fact-only probe never refuses)", sc)
 		}
-		pending, err = f.st.AnalysisPending([]string{"events"}, sc)
+		pending, err = f.st.AnalysisPending([]string{"weapons"}, sc)
 		if err != nil {
 			t.Fatalf("AnalysisPending(%+v, facts): %v", sc, err)
 		}
 		if pending {
 			t.Errorf("AnalysisPending(%+v) for a fact-only touched set = true, want false", sc)
+		}
+		// The other side of the same rule: the four round tables are NOT
+		// fact-only. The import seeds their round from observed_round, and
+		// RoundAttribution rewrites it at analyze time (tableClasses gives
+		// them that producer), so their stamp gates every reader of them —
+		// events stands for events, generic_events, chat and sound_events.
+		pending, err = f.st.AnalysisPending([]string{"events"}, sc)
+		if err != nil {
+			t.Fatalf("AnalysisPending(%+v, events): %v", sc, err)
+		}
+		if !pending {
+			t.Errorf("AnalysisPending(%+v) over events = false, want true (RoundAttribution owns its round column)", sc)
 		}
 	}
 }
