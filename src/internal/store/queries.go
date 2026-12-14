@@ -237,8 +237,11 @@ var dropRowFrom = ` FROM (` + dropsBranch + `) e
 	` + eventRowJoins
 
 // roundRowSelect joins display names for MVP/first-kill/first-death
-// ("" when the SteamID is absent or unknown). The kill count is NULL for a
-// match with no kill_credit rows (not analyzed): missing, never a zero.
+// ("" when the SteamID is absent or unknown). It carries no kill count: the
+// per-round CREDITED kill count is the round-grain metric round_counted_kills
+// (the Rounds tab's Kills column and the report's Rounds table read it), so the
+// number lives in one place instead of a second copy here (owner ruling
+// 2026-12-14: a statistic is a metric).
 // Every stored round is counted play (knife/warmup rounds are discarded at ingest), so no
 // warmup/pregame columns exist to select.
 //
@@ -256,8 +259,6 @@ var roundRowSelect = `SELECT r.number, r.winner, r.winner_team, r.reason,
 			r.end_tick) - r.start_tick) AS REAL) / m2.tick_rate ELSE 0 END
 		FROM matches m2 WHERE m2.id = r.match_id), 0), r.bomb_site,
 	r.mvp, COALESCE(mp.name, ''), r.mvp_reason, r.equip_ct, r.equip_t,
-	CASE WHEN EXISTS (SELECT 1 FROM kill_credit kc0 WHERE kc0.match_id = r.match_id)
-		THEN (SELECT COUNT(*) FROM events e JOIN kill_credit kc ON kc.match_id = e.match_id AND kc.seq = e.seq WHERE e.match_id = r.match_id AND e.round = r.number AND kc.counts_as_kill = 1) END,
 	COALESCE(re.first_kill_steam, ''), COALESCE(fp.name, ''), COALESCE(re.first_death_steam, ''), COALESCE(dp.name, ''),
 	r.start_tick, r.end_tick, r.freeze_end_tick
 	FROM rounds r
@@ -963,7 +964,7 @@ func scanRoundRow(row interface{ Scan(...any) error }) (models.RoundRow, error) 
 	var rr models.RoundRow
 	err := row.Scan(
 		&rr.Number, &rr.Winner, &rr.WinnerTeam, &rr.Reason, &rr.DurationS, &rr.BombSite,
-		&rr.MVP, &rr.MVPName, &rr.MVPReason, &rr.EquipCT, &rr.EquipT, &rr.Kills,
+		&rr.MVP, &rr.MVPName, &rr.MVPReason, &rr.EquipCT, &rr.EquipT,
 		&rr.FirstKillSteam, &rr.FirstKillName, &rr.FirstDeathSteam, &rr.FirstDeathName,
 		&rr.StartTick, &rr.EndTick, &rr.FreezeEndTick,
 	)
