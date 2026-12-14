@@ -243,6 +243,14 @@ type ExtractAllOutcome struct {
 	// weapons-only change never sets it (it marks metrics behind without
 	// publishing anything).
 	RulesChanged bool `json:"rulesChanged"`
+	// GeometryChanged is set when the run rewrote at least one map's
+	// render and door geometry: those maps' published geometry hashes
+	// moved, so their matches read behind, and the frontend's extractAll
+	// wrapper kicks the SAME one background recompute the rulesChanged
+	// flag does. A run with no geometry step (icons/sounds/weapons only,
+	// a geometry step that wrote nothing, or a run that never promoted)
+	// never sets it.
+	GeometryChanged bool `json:"geometryChanged"`
 }
 
 // ExtractStepOutcome is one step of ExtractAll: its run-order name (the
@@ -292,7 +300,7 @@ func (s *MapPackService) extractAll(cs2Dir string, app *application.App) Extract
 	if s.onCS2Read != nil {
 		s.onCS2Read()
 	}
-	out := ExtractAllOutcome{CS2Dir: rep.CS2Dir, PromoteError: rep.PromoteError, DBError: rep.DBError, RulesChanged: rep.RulesChanged}
+	out := ExtractAllOutcome{CS2Dir: rep.CS2Dir, PromoteError: rep.PromoteError, DBError: rep.DBError, RulesChanged: rep.RulesChanged, GeometryChanged: rep.GeometryChanged}
 	for _, st := range rep.Steps {
 		out.Steps = append(out.Steps, ExtractStepOutcome(st))
 	}

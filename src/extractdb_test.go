@@ -25,6 +25,12 @@ type runFixture struct {
 	weapons    mappack.WeaponData // the weapon payload the weapons step returns
 	weaponErr  error              // when set, the weapons step fails
 	breakIcons bool               // when set, the icons output is removed after it is written, so promote fails
+	// geoMaps is the geometry step's written maps; nil defaults to the one
+	// map the fixture extracts. An empty slice is a run whose geometry step
+	// wrote nothing.
+	geoMaps []string
+	// geoErrors are the geometry step's failures (GeometryOutcome.Errors).
+	geoErrors []string
 	// duringSteps runs inside the weapons read, after the pack step: the database state a step sees.
 	duringSteps func()
 }
@@ -42,7 +48,11 @@ func installRunFixture(t *testing.T, f runFixture) {
 		}
 		writeStagingTestFile(t, filepath.Join(dir, "radar.png"), "radar new")
 		res := []mappack.ExtractResult{{Map: runMap, Record: f.pack}}
-		return res, mappack.GeometryOutcome{Maps: []string{runMap}}, nil, nil
+		geo := mappack.GeometryOutcome{Maps: f.geoMaps, Errors: f.geoErrors}
+		if f.geoMaps == nil {
+			geo.Maps = []string{runMap}
+		}
+		return res, geo, nil, nil
 	}
 	extractIcons = func(cs2Dir, outDir string, opts ...mappack.ExtractOption) ([]string, []string, error) {
 		writeStagingTestFile(t, filepath.Join(outDir, "ak47.svg"), "icons new")
@@ -275,6 +285,54 @@ func TestRunRepublishesMapGeometryHashesAfterPromote(t *testing.T) {
 	}
 	if got := fmt.Sprint(res.Rows[0][0]); got != want {
 		t.Errorf("published geometry hash after the run = %q, want %q (the export's republish)", got, want)
+	}
+}
+
+// TestExtractOutcomeFlagsGeometryOnlyWhenTheGeometryStepWrites pins the
+// outcome flag the frontend's extractAll reads to kick the one background
+// recompute (geometryChanged): it is set only when the run actually rewrote
+// a map's render and door geometry and promoted it — never for a run whose
+// geometry step wrote nothing, and never for a run that failed before
+// promote.
+func TestExtractOutcomeFlagsGeometryOnlyWhenTheGeometryStepWrites(t *testing.T) {
+	geometryRun := func() runFixture {
+		return runFixture{pack: runPack(runMap), weapons: runWeapons()}
+	}
+	cases := []struct {
+		name    string
+		fixture runFixture
+		want    bool
+	}{
+		{name: "the geometry step wrote a map", fixture: geometryRun(), want: true},
+		{name: "the geometry step wrote nothing", fixture: func() runFixture {
+			f := geometryRun()
+			f.geoMaps = []string{}
+			return f
+		}(), want: false},
+		{name: "the geometry step failed before promote", fixture: func() runFixture {
+			f := geometryRun()
+			// A fatal (non map-named) geometry error fails the step, so the
+			// run is never promoted — nothing was written.
+			f.geoErrors = []string{"render: the map resource is missing"}
+			return f
+		}(), want: false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			useTempXDG(t)
+			if err := data.EnsureDirs(); err != nil {
+				t.Fatal(err)
+			}
+			seedRunLive(t, dirsUnder(data.RootDir()))
+			st := openGateStore(t)
+			installRunFixture(t, tc.fixture)
+
+			rep := runCS2Extraction("/fake/cs2", runSelection, nil, nil, st)
+			if rep.GeometryChanged != tc.want {
+				t.Errorf("GeometryChanged = %v, want %v (steps=%+v promote=%q db=%q)",
+					rep.GeometryChanged, tc.want, rep.Steps, rep.PromoteError, rep.DBError)
+			}
+		})
 	}
 }
 
