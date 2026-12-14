@@ -25,7 +25,6 @@ import {
   normTickRate,
   chatClock,
   chatTag,
-  chatLine,
   roundClock,
   DASH,
 } from './fmt.js';
@@ -206,7 +205,7 @@ test('characterization: Match/Builder fmtMetricValue format matrix', () => {
   assert.equal(metricValue('7', 'int'), '—'); // Number.isFinite does NOT coerce
 });
 
-test('characterization: ms → "x.xs" (Utility flashSec / CompareRounds)', () => {
+test('characterization: ms → "x.xs" (Utility flashSec)', () => {
   assert.equal(msVariant(1500), '1.5s');
   assert.equal(msVariant(0), '0.0s');
   assert.equal(msVariant(999), '1.0s'); // rounds up
@@ -229,8 +228,8 @@ test('characterization: the >0 ? :64 tick-rate fallback', () => {
 // fmtMoney is Economy's signed style; fmtMetric's currency branch and the
 // ms/tick-rate helpers follow it. The divergences from the inline variants
 // above are asserted here: EconCurve's "$-5"/"$NaN", the currency
-// branch's kept fractions and ASCII minus, and CompareRounds' inline ms
-// math.
+// branch's kept fractions and ASCII minus, and the ms helper's dash for a
+// non-finite value where the inline style read `NaNs`.
 
 test('fmtMoney renders the signed, rounded, grouped Economy style', () => {
   assert.equal(fmtMoney(0), '$0');
@@ -357,7 +356,7 @@ test('normTickRate is the shared >0 ? :64 fallback', () => {
 // Both go through the one round-relative arithmetic (intoRoundSeconds):
 // (tick − round.startTick) at the match rate with the match-relative
 // fallback — never a negative readout. The chat clock is pinned here as
-// characterization (its cells render in the Replay feed and RoundDetail);
+// characterization (its cell renders in Replay's selected-row detail);
 // roundClock is the Utility rows' round-relative time (the row time is
 // into THAT round, not into the overall game).
 
@@ -389,7 +388,7 @@ test('chatClock: falls back to the match-relative clock (never negative)', () =>
   assert.equal(chatClock({ round: 1, tick: 6960 }, undefined, 64), '1:49');
 });
 
-// --- chat tags / lines (chatTag / chatLine) --------------------------------
+// --- chat tags (chatTag) ----------------------------------------------------
 // THE chat display rule, pinned by the owner's semantics: the bracket is
 // a CHANNEL tag for all chat and a SIDE tag for team chat.
 //   all  → [ALL] regardless of who spoke;
@@ -416,17 +415,6 @@ test('chatTag: system/unknown channel or unresolved side → no bracket', () => 
   assert.equal(chatTag('team', null), '');
   assert.equal(chatTag('saytext', 't'), ''); // unknown channel
   assert.equal(chatTag(undefined, undefined), '');
-});
-
-test('chatLine: composes name + tag + ": " + text (THE display rule)', () => {
-  assert.equal(chatLine('donk666', 'all', 'ct', 'lol'), 'donk666 [ALL]: lol');
-  assert.equal(chatLine('donk666', 'all', 't', 'lol'), 'donk666 [ALL]: lol');
-  assert.equal(chatLine('donk666', 'team', 't', 'lol'), 'donk666 [T]: lol');
-  assert.equal(chatLine('donk666', 'team', 'ct', 'lol'), 'donk666 [CT]: lol');
-  // Unresolved team side → the line still reads, bracket-less.
-  assert.equal(chatLine('donk666', 'team', '', 'lol'), 'donk666: lol');
-  // System row (no name, no channel) → plain text — no bracket, no colon.
-  assert.equal(chatLine('', '', '', 'Match is live'), 'Match is live');
 });
 
 test('roundClock: renders time into the given round', () => {

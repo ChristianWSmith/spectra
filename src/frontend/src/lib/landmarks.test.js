@@ -658,8 +658,6 @@ test('normalizeEvent round policy drops non-counted round categories only', () =
   // The policy does not touch other categories (kills stay in knife rounds).
   const kill = { id: 10, seq: 2, tick: 6, round: -1, kind: 'kill' };
   assert.ok(normalizeEvent(kill, { roundsByNumber: rounds }), 'kills unaffected by policy');
-  // policy:false (CompareRounds) shows every row the user selected.
-  assert.ok(normalizeEvent(win(-1), { roundsByNumber: rounds, policy: false }));
   // and the policy follows lib/rounds.js isCounted exactly.
   assert.equal(isCounted({ number: -1 }), false);
 });

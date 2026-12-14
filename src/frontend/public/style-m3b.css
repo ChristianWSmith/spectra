@@ -331,21 +331,6 @@ label.filt-lab {
 /* Local delta: tighter gap than .toolbar. */
 
 
-/* Round-classification chip (Match Rounds tab, RoundDetail, Compare).
-   LAYOUT + the no-class-key fallback only: the per-class COLOR lives in
-   style-m3a.css's THE buy-class palette (.econ-cls.<key> /
-   .cmp-class.<key> — specificity 0,2,0 beats this rule's 0,1,0
-   regardless of load order), so no palette value is spelled here. */
-.cmp-class {
-  color: var(--accent);
-  border-color: var(--accent-40);
-}
-
-
-
-/* Floating "Compare N" button (Match → Rounds). */
-
-
 
 
 
@@ -1310,36 +1295,29 @@ label.filt-lab {
    The chip text and borders use the light --chip-* tokens (the light theme block above). The
    borders are opaque in the light theme: a 50% border on the light panel fails the 3:1 minimum.
    Dark theme rules are not touched here. */
-[data-theme="light"] .econ-cls.full,
-[data-theme="light"] .cmp-class.full {
+[data-theme="light"] .econ-cls.full {
   border-color: var(--chip-full);
 }
 [data-theme="light"] .comb-kind-chip.opening {
   border-color: var(--chip-amber);
 }
-[data-theme="light"] .econ-cls.force,
-[data-theme="light"] .cmp-class.force {
+[data-theme="light"] .econ-cls.force {
   border-color: var(--chip-force);
 }
 [data-theme="light"] .econ-cls.eco,
-[data-theme="light"] .cmp-class.eco,
 [data-theme="light"] .comb-kind-chip.trade {
   border-color: var(--chip-ok);
 }
-[data-theme="light"] .econ-cls.pistol,
-[data-theme="light"] .cmp-class.pistol {
+[data-theme="light"] .econ-cls.pistol {
   border-color: var(--chip-pistol);
 }
-[data-theme="light"] .econ-cls.hero,
-[data-theme="light"] .cmp-class.hero {
+[data-theme="light"] .econ-cls.hero {
   border-color: var(--chip-hero);
 }
-[data-theme="light"] .econ-cls.anti-eco,
-[data-theme="light"] .cmp-class.anti-eco {
+[data-theme="light"] .econ-cls.anti-eco {
   border-color: var(--chip-anti-eco);
 }
-[data-theme="light"] .econ-cls.bonus,
-[data-theme="light"] .cmp-class.bonus {
+[data-theme="light"] .econ-cls.bonus {
   border-color: var(--chip-bonus);
 }
 [data-theme="light"] .util-kind.he {
@@ -1434,8 +1412,7 @@ label.filt-lab {
 /* Chips whose meaning is in their text (buy class, util kind, kill tag, chip states): the text is
    the theme's text colour and the border is a solid token at full strength, so the hue is a
    border, not the reading. Side and team chips keep their colours (mode-light tokens below). */
-:root[data-colorblind="on"] .econ-cls.full,
-:root[data-colorblind="on"] .cmp-class.full {
+:root[data-colorblind="on"] .econ-cls.full {
   color: var(--text);
   border: 1px solid var(--chip-full);
 }
@@ -1443,35 +1420,29 @@ label.filt-lab {
   color: var(--text);
   border: 1px solid var(--chip-amber);
 }
-:root[data-colorblind="on"] .econ-cls.force,
-:root[data-colorblind="on"] .cmp-class.force {
+:root[data-colorblind="on"] .econ-cls.force {
   color: var(--text);
   border: 1px solid var(--chip-force);
 }
 :root[data-colorblind="on"] .econ-cls.eco,
-:root[data-colorblind="on"] .cmp-class.eco,
 :root[data-colorblind="on"] .comb-kind-chip.trade,
 :root[data-colorblind="on"] .chip.ok {
   color: var(--text);
   border: 1px solid var(--chip-ok);
 }
-:root[data-colorblind="on"] .econ-cls.pistol,
-:root[data-colorblind="on"] .cmp-class.pistol {
+:root[data-colorblind="on"] .econ-cls.pistol {
   color: var(--text);
   border: 1px solid var(--chip-pistol);
 }
-:root[data-colorblind="on"] .econ-cls.hero,
-:root[data-colorblind="on"] .cmp-class.hero {
+:root[data-colorblind="on"] .econ-cls.hero {
   color: var(--text);
   border: 1px solid var(--chip-hero);
 }
-:root[data-colorblind="on"] .econ-cls.anti-eco,
-:root[data-colorblind="on"] .cmp-class.anti-eco {
+:root[data-colorblind="on"] .econ-cls.anti-eco {
   color: var(--text);
   border: 1px solid var(--chip-anti-eco);
 }
-:root[data-colorblind="on"] .econ-cls.bonus,
-:root[data-colorblind="on"] .cmp-class.bonus {
+:root[data-colorblind="on"] .econ-cls.bonus {
   color: var(--text);
   border: 1px solid var(--chip-bonus);
 }

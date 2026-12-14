@@ -273,7 +273,7 @@ test('resolveNavTarget: fixed actions ignore the memory; the memory-backed actio
 // default, the filter still applies).
 
 test('entrySeekTick: an exact ?tick= link is the only position source', () => {
-  // RoundDetail's "Watch round" / Combat's EventPlay / Utility's
+  // The Rounds tab's "Watch round" / Combat's EventPlay / Utility's
   // "replay" / Economy's stat-card drill all stamp an exact
   // tick — the outside-replay buttons seek (never filter), so ?tick= is
   // the dominant real-world entry promise.
@@ -316,7 +316,7 @@ test('entrySeekTick: the round scope NEVER seeks (feed filter, never a position)
   assert.equal(entrySeekTick({ roundFrom: 'x' }), null);
   assert.equal(entrySeekTick({ roundFrom: 'x', roundTo: '7' }), null);
   // The stamped tick beside a scope still lands (the watch-link rule:
-  // Economy's cards, RoundDetail/Combat/Utility's scoped entries all
+  // Economy's cards, Combat's/Utility's scoped entries all
   // stamp roundStartTick this way).
   assert.equal(entrySeekTick({ roundFrom: '7', roundTo: '7', tick: '24500' }), 24500);
 });

@@ -72,7 +72,7 @@ test('every light chip token reaches 4.5:1 on the chip fill (worst surface)', ()
 
 test('light borders are opaque tokens, so the 3:1 border minimum follows from the text bar', () => {
   // A 50%-alpha border would fail 3:1 on the light panel; the light overrides use the token itself.
-  assert.match(css, /\[data-theme="light"\] \.econ-cls\.force,\n\[data-theme="light"\] \.cmp-class\.force \{\n  border-color: var\(--chip-force\);/);
+  assert.match(css, /\[data-theme="light"\] \.econ-cls\.force \{\n  border-color: var\(--chip-force\);/);
 });
 
 test('dark chip tokens keep the dark values the chips showed before the light fix', () => {

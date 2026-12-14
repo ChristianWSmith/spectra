@@ -313,27 +313,17 @@
 }
 
 /* THE buy-class palette — ONE block, ONE set of values (never forked).
-   Consumers: Economy/EconCurve through `econ-cls <class>` and the
-   round-classification chips (Match's Rounds tab, Round detail header,
-   Compare columns + per-side note) through `cmp-class <class>` — those
-   four sites render the RAW class value as an extra class, so the
-   selector lists below cover both spellings from the same declaration.
-   Cascade: these compound selectors are specificity (0,2,0) and beat
-   m3b's flat `.cmp-class { color/border-color }` (0,1,0) by
-   SPECIFICITY, not by load order — m3b loads AFTER this file, but a
-   later file only wins at EQUAL specificity, so the palette always
-   shows. The flat rule stays as the no-class-key fallback.
+   Consumers: Economy/EconCurve through `econ-cls <class>` — those
+   sites render the RAW class value as an extra class.
    The class key is the value itself (models.RoundClassification.label
    and models.EconomyRow.classCT/ClassT are the palette keys:
    pistol|eco|hero|force|full, empty → `unknown` — no label mapping). */
-.econ-cls.full,
-.cmp-class.full {
+.econ-cls.full {
   color: var(--chip-full);
   border-color: color-mix(in srgb, var(--chip-full) 55%, transparent);
 }
 
-.econ-cls.force,
-.cmp-class.force {
+.econ-cls.force {
   color: var(--chip-force);
   border-color: color-mix(in srgb, var(--chip-force) 55%, transparent);
 }
@@ -344,34 +334,29 @@
    eco takes --success (a
    non-side token): green reads "saving money", stays clear of the CT/T
    pair, and the border follows the token (color-mix, the same 55%). */
-.econ-cls.eco,
-.cmp-class.eco {
+.econ-cls.eco {
   color: var(--chip-ok);
   border-color: color-mix(in srgb, var(--chip-ok) 55%, transparent);
 }
 
-.econ-cls.pistol,
-.cmp-class.pistol {
+.econ-cls.pistol {
   color: var(--chip-pistol);
   border-color: color-mix(in srgb, var(--chip-pistol) 60%, transparent);
 }
 
 /* hero — the one-player full buy over an under-funded team: a rose that
    sits between eco's green and force's orange, clear of both. */
-.econ-cls.hero,
-.cmp-class.hero {
+.econ-cls.hero {
   color: var(--chip-hero);
   border-color: color-mix(in srgb, var(--chip-hero) 55%, transparent);
 }
 
-.econ-cls.anti-eco,
-.cmp-class.anti-eco {
+.econ-cls.anti-eco {
   color: var(--chip-anti-eco);
   border-color: color-mix(in srgb, var(--chip-anti-eco) 50%, transparent);
 }
 
-.econ-cls.bonus,
-.cmp-class.bonus {
+.econ-cls.bonus {
   color: var(--chip-bonus);
   border-color: color-mix(in srgb, var(--chip-bonus) 50%, transparent);
 }
@@ -379,10 +364,9 @@
 /* unknown is the empty class — dashed + muted on the CHIP's default
    border (var(--border), the same one .econ-cls.unknown has always
    computed to through .chip). border-color is spelled out because the
-   cmp-class sites carry a flat accent border that would otherwise show
+   chip carries a flat accent border that would otherwise show
    through the dash. */
-.econ-cls.unknown,
-.cmp-class.unknown {
+.econ-cls.unknown {
   color: var(--muted);
   border-color: var(--border);
   border-style: dashed;

@@ -24,8 +24,8 @@ export function intoRoundSeconds(tick, round, tickRate) {
 // offset fall back to a match-relative
 // clock (tick / tickRate) — plain "m:ss", never a negative; keep it
 // simple. The raw tick stays in the cell's title tooltip. This is THE
-// chat clock (the Replay feed's chat rows and RoundDetail's round chat
-// both render it).
+// chat clock: the round-relative clock a chat row's detail cell shows
+// (Replay's selected-row detail, `selected.source === 'chat'`).
 export function chatClock(c, roundByNumber, tickRate) {
   const r = (roundByNumber || new Map()).get(c.round);
   if (r && isCounted(r)) {
@@ -48,10 +48,10 @@ export function chatClock(c, roundByNumber, tickRate) {
 //                    resolved → '' — NO bracket, never a guessed side.
 //
 // [T]/[CT] are the speaker's SIDE (Terrorist/CT), not "team" — shown only
-// for team chat; all chat always reads [ALL]. This and chatLine below are
-// THE chat display rule every surface renders through (the DOM surfaces
-// that link the name compose <ProfileLink> + chatTag + ': ' + text, so
-// the link survives and the line reads identically).
+// for team chat; all chat always reads [ALL]. This is THE chat tag every
+// surface renders through (the DOM surfaces that link the name compose
+// <ProfileLink> + chatTag + ': ' + text, so the link survives and the
+// line reads identically).
 export function chatTag(channel, side) {
   if (channel === 'all') return S.match.chatTagAll;
   if (channel === 'team') {
@@ -60,17 +60,6 @@ export function chatTag(channel, side) {
     if (s === 't') return S.match.chatTagT;
   }
   return '';
-}
-
-// chatLine composes the full chat line — THE one display rule:
-// `<name> [<tag>]: <text>` (e.g. `donk666 [T]: lol`, `donk666 [ALL]: lol`).
-// A nameless/system row (no name and no tag) is plain text — no bracket,
-// no leading colon. The feed export (CSV/JSON `label`) precomposes through
-// this so exported rows read exactly like the UI.
-export function chatLine(name, channel, side, text) {
-  const head = [name, chatTag(channel, side)].filter(Boolean).join(' ');
-  if (!head) return text ?? '';
-  return `${head}: ${text ?? ''}`;
 }
 
 // roundClock renders a tick as time INTO its round ("m:ss") — the
@@ -230,7 +219,7 @@ export function fmtMetric(v, format, key, resolveName) {
 }
 
 // fmtMs renders a millisecond duration as seconds with one decimal
-// ("1.5s") — flash durations in Utility / CompareRounds.
+// ("1.5s") — flash durations in the utility panels and throw log.
 export function fmtMs(ms) {
   const x = ms == null || ms === '' ? NaN : Number(ms);
   if (!Number.isFinite(x)) return DASH;

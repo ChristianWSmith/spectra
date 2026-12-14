@@ -1496,7 +1496,7 @@ check(
 // equal-width flex cells (flex-basis 0 + equal grow), and the stage
 // sits centered under that bar (both TeamColumns share one fixed width;
 // the narrow layout gives the stage the body's whole first line). jsdom
-// has no layout, so the stylesheet rules are the pin (round-detail's
+// has no layout, so the stylesheet rules are the pin (match-rounds'
 // idiom).
 const cssBar = readFileSync('public/style.css', 'utf8');
 check(
@@ -4777,7 +4777,7 @@ check(
   seeksDelta() === 1,
   JSON.stringify(seeksNow().slice(seeksBase.length)),
 );
-// A NEW distinct ?tick= (a RoundDetail/Combat link while alive) applies once.
+// A NEW distinct ?tick= (a Combat link while alive) applies once.
 globalThis.__setQuery({ tick: '256' });
 await sleep();
 const readout4 = () => target4.querySelector('.replay-readout')?.getAttribute('title') || '';

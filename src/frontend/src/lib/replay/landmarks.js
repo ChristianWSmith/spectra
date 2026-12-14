@@ -692,29 +692,26 @@ export { roundsByNumber } from '../rounds.js';
 // normalizeEvent converts one typed EventRow into a landmark row.
 // opts.roundsByNumber + the category's countedOnly rule drop knife /
 // warmup round-win rows from the sparse narrative (a round the lookup
-// does not know is kept — defensive, never invented). opts.policy=false
-// skips the round policy (CompareRounds shows every row the user asked
-// to compare). opts.cats is the ENABLED category set — the row is
-// STAMPED with its enabled claim (rowCategory: kills-only → 'kills',
-// deaths-only → 'deaths', both → 'kills'), which is what the list chips,
-// the export `type` column and the scrubber-marker gate read; absent
-// (every non-feed caller — CompareRounds, the ?sel= detail, the unit
-// fixtures) the stamp is the canonical first claim, exactly as before.
+// does not know is kept — defensive, never invented). opts.cats is the
+// ENABLED category set — the row is STAMPED with its enabled claim
+// (rowCategory: kills-only → 'kills', deaths-only → 'deaths', both →
+// 'kills'), which is what the list chips, the export `type` column and
+// the scrubber-marker gate read; absent (every non-feed caller — the
+// ?sel= detail, the unit fixtures) the stamp is the canonical first
+// claim, exactly as before.
 // Returns null when no category claims the kind (shared claims count —
 // a kill row is never dropped because only Deaths is enabled).
 export function normalizeEvent(ev, opts = {}) {
   const category = rowCategory(ev, opts.cats);
   if (!category) return null;
-  if (opts.policy !== false) {
-    const cat = categoryById(category);
-    if (cat && cat.countedOnly && opts.roundsByNumber) {
-      // The canonical rule is lib/rounds.js isCounted — legacy
-      // tolerance: every stored round is counted since the knife/warmup
-      // discard, but a pre-reprocess negative row must not enter a
-      // counted-only narrative; a round the lookup does not know is kept.
-      const r = opts.roundsByNumber.get(ev.round);
-      if (r && !isCounted(r)) return null;
-    }
+  const cat = categoryById(category);
+  if (cat && cat.countedOnly && opts.roundsByNumber) {
+    // The canonical rule is lib/rounds.js isCounted — legacy
+    // tolerance: every stored round is counted since the knife/warmup
+    // discard, but a pre-reprocess negative row must not enter a
+    // counted-only narrative; a round the lookup does not know is kept.
+    const r = opts.roundsByNumber.get(ev.round);
+    if (r && !isCounted(r)) return null;
   }
   // Note on attribution: the completed plant/defuse/explode rows
   // attribute to the BOMB ENTITY (steamId ''), but the ATTEMPT
@@ -801,8 +798,7 @@ export function normalizeWorld(ev) {
 // concern — lib/fmt.js chatClock — not part of the row.
 // KEPT (not dead): no FEED SOURCE produces chat rows since Q3a cut the
 // chat category, but the chat ROW SHAPE is still vocabulary — the shared
-// LandmarkRow renders it (pinned by landmark-row.dom.mjs), RoundDetail
-// shows the same ChatRow vocabulary through its own round-chat list, and
+// LandmarkRow renders it (pinned by landmark-row.dom.mjs), and
 // a surface that lists chat again just re-registers a source (feed.js'
 // chatSource is the deleted template). Removing this would cascade into
 // LandmarkRow's chat display contract for no product gain.

@@ -155,9 +155,8 @@
 
   // Analytics (M3): the Rounds tab's Class column left THIS view (W3a —
   // the table opens with its far-left watch column instead), so the
-  // per-side buy-class read (store.GetEconomy, the canonical read the
-  // Economy tab and RoundDetail's Economy card still share) is no longer
-  // fetched here — only warmed through the analytics warm below.
+  // per-side buy-class read is not fetched here at all any more — only
+  // the round-classes read is warmed through the analytics warm below.
   // The per-player KAST path (combatBySteam + its fetch + the combatError
   // panel) died with the dogfooding conversion (W2) — KAST% is a pinned
   // metric column now.
@@ -245,13 +244,12 @@
   });
 
   // Tier 1 of the loading ladder (PRODUCT.md "### Defaults"): warm the
-  // per-match ANALYTICS set — this view's own KAST column and round chips
-  // plus the Combat/Utility/Economy tabs' reads — the MOMENT the match
-  // screen opens, so tab switches stop flashing "Loading…" / empty
-  // tables. Fire-and-forget: never awaited, never gates rendering; the
-  // reads below go through services' cachedRead wrappers, so this warm
-  // shares ONE entry per (method, args) with this view's own effects and
-  // with RoundDetail/CompareRounds.
+  // per-match ANALYTICS reads (getRoundClasses, getClutches, getKillTags)
+  // the MOMENT the match screen opens, so tab switches stop flashing
+  // "Loading…" / empty tables. Fire-and-forget: never awaited, never
+  // gates rendering; the reads below go through services' cachedRead
+  // wrappers, so this warm shares ONE entry per (method, args) with the
+  // Combat panels that read the same getters.
   //
   // BAIL-OUT (mirror of preload.js:204-223 libraryJobsActive — READ-ONLY
   // reference, that module owns the replay bundle memo and pulls in the
@@ -332,8 +330,8 @@
   // The rows the Rounds tab reads (team names, sides). The scoreboard panel sorts its own.
   const viewRows = $derived(scoreboard);
 
-  // The origin path for drill-down return trips (?back=…) — RoundDetail,
-  // CompareRounds and Replay's Back button resolve it to this tab (plain
+  // The origin path stamped as a fresh replay entry's ?back= return trip
+  // (openReplay below) — Replay's exit resolves it to this tab (plain
   // #/match/:id for Overview).
   function backPath() {
     return tab === 'Overview' ? `match/${id}` : `match/${id}/${matchTabSlug(tab)}`;

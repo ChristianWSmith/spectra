@@ -2009,13 +2009,10 @@ mark {
   width: fit-content;
 }
 
-/* Centered when the strip stands alone in a view (the match header's
-   round row, and Replay's ribbon cell in its top bar): the wrap hugs
+/* Centered when the strip stands alone: the wrap hugs
    its content, so auto margins center that range in the available
-   width. Scoped to a direct .view child / the top bar's .rp-ribbon
-   cell — RoundDetail lays the strip out inside its .round-nav row
-   between the prev/next buttons, where neither selector matches. */
-.view > .round-strip-wrap,
+   width. Scoped to the top bar's .rp-ribbon cell — a host that lays
+   the strip inside its own row of controls does not match it. */
 .rp-ribbon > .round-strip-wrap {
   margin-inline: auto;
 }
@@ -2419,14 +2416,6 @@ button.rcut.rcut-side-t {
   color: var(--text);
 }
 
-/* --- Round detail ---------------------------------------------------------- */
-
-/* RoundDetail's ribbon row: the strip sits BETWEEN the two icon-only
-   round-transport buttons and the whole row centers in the view. The
-   centering deliberately lives HERE, not on the shared .round-strip-wrap
-   rule above (see its note): as a flex ITEM the strip only needs its row
-   to distribute centered — justify-content centers each wrapped line too
-   (flex-wrap: wrap on narrow windows), so no narrow-width hugging. */
 /* --- Replay (M2) ------------------------------------------------------------ */
 
 /* The view is a ROW: the main column (its FIRST line is the top bar —
@@ -2797,9 +2786,9 @@ button.rcut.rcut-side-t {
      sits above any view chrome (≤ 30) and below .dlg-back (z-60, the
      dialogs). Collapsed state never wears it
      (cover ⟺ replayActive, mini ⟺ !replayActive).
-   COLLAPSED (same-id match/round route): a fixed bottom-right panel, the
-     .cmp-float precedent (fixed right/bottom, z-30 — the .dlg-back
-     backdrop at z-60 stays above it) sized to the frozen frame + the
+   COLLAPSED (same-id match/round route): a fixed bottom-right panel
+     (fixed right/bottom, z-30 — the .dlg-back backdrop at z-60 stays
+     above it) sized to the frozen frame + the
      compact .rp-mini-bar. The whole panel is the expand target (its
      role=button + handlers ride the wrapper in App.svelte) — except its
      close (X), which stopPropagation()s out of both of those handlers —

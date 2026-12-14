@@ -810,24 +810,20 @@ export function recomputeAll() {
 Events.On('spectra:analysis-done', () => invalidate());
 
 // The per-match ANALYTICS family is read-cached like every other repeated
-// read (Match warms all six from its mount effect — services' KAST column
-// and the Rounds tab's side classes then share ONE entry with the
-// Combat/Utility/Economy tabs, Match/CompareRounds collapse onto one
-// getRoundClasses entry and RoundDetail joins the getEconomy entry;
-// flush comes free from the listeners above).
+// read (Match warms getRoundClasses, getClutches and getKillTags from its
+// mount effect — the Combat panels read the same getClutches/getKillTags
+// entries through the read API, so one warm serves the tab that opens
+// next; flush comes free from the listeners above).
 // getPlayerRounds stays uncached: a per-player read with no repeated mount site.
-// Four of these reads carry a staleness flag from the backend and resolve the
-// TUPLE [rows, behind] instead of bare rows: getEconomy, getRoundClasses,
-// getKillTags and getUtility answer [rows, behind], where behind says that
+// Two of these reads carry a staleness flag from the backend and resolve the
+// TUPLE [rows, behind] instead of bare rows: getRoundClasses and getKillTags
+// answer [rows, behind], where behind says that
 // read's own analysis tables are not current for the match — informational
 // (these reads never refuse; a report's refusal is the render path's job).
 // getClutches keeps plain rows.
 // The heatmap reads (getHeatmap, getHeatmapKD, getCareerHeatmap) are uncached too,
 // by owner ruling A: each goes through the drainer's record kind, which dedupes
 // one pass only, so a later pass calls the backend again.
-export function getEconomy(matchId) {
-  return recordRead('GetEconomy', [matchId], matchId, {}, () => AnalyticsService.GetEconomy(matchId));
-}
 export function getRoundClasses(matchId) {
   return recordRead('GetRoundClasses', [matchId], matchId, {}, () => AnalyticsService.GetRoundClasses(matchId));
 }
@@ -837,9 +833,6 @@ export function getClutches(matchId) {
 export function getKillTags(matchId, kind) {
   const k = kind || '';
   return recordRead('GetKillTags', [matchId, k], matchId, { kind: k }, () => AnalyticsService.GetKillTags(matchId, k));
-}
-export function getUtility(matchId) {
-  return recordRead('GetUtility', [matchId], matchId, {}, () => AnalyticsService.GetUtility(matchId));
 }
 export function getHeatmap(matchId, kind, filter) {
   return metricValues.readRecordIn(`match:${matchId}`, 'GetHeatmap', { kind, filter: filter || {} }, () =>

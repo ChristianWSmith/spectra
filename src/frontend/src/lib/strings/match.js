@@ -61,8 +61,9 @@ export const match = {
   rosterOther: 'Other',
 
 
-  // Column heads shared beyond this view: RoundDetail's weapon table +
-  // kill list and the Rounds tab's kill count.
+  // Column heads used by the Rounds tab and its expanded round detail:
+  // colWeapon is the kill list's Weapon column; colKills is both the
+  // kill list's count and the table's kill-count column.
   colWeapon: 'Weapon',
   colKills: 'Kills',
 

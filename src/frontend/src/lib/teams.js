@@ -140,7 +140,7 @@ export function roundCutClasses(winnerSide, winnerTeamSide) {
 // when unknown (never a guessed side). The side is the stored per-round sample
 // (round_player_sides, the import's fact: meta.roundSides in Replay), looked up by
 // the player's SteamID (or, when the row carries only a name, the roster's exact name).
-// It is the side VALUE behind the chat tag (fmt.chatTag via fmt.chatLine: `[T]`/`[CT]`
+// It is the side VALUE behind the chat tag (fmt.chatTag: `[T]`/`[CT]`
 // name the speaker's SIDE). Name colours never read it: they are the team's
 // (playerTeamClass). roundSides is [{round, steamId, side}].
 export function playerSideAt(players, roundSides, roundNumber, steamId, name) {

@@ -219,7 +219,7 @@ export function entryLoopSpanAround(firstTick, lastTick, tickRate) {
 //               and it is why a scope-only URL (a saved/bookmarked
 //               filter, a deep link) lands at that default while its
 //               filter still applies. Watch links from OUTSIDE the
-//               replay (RoundDetail's "Watch round", Combat's
+//               replay (the Rounds tab's watch-round ▶, Combat's
 //               kill tag/clutch ▶, Utility's ▶, Economy's stat-card
 //               drill) stamp
 //               ?tick= EXPLICITLY and never carry a landmark filter —
