@@ -1,7 +1,7 @@
 // workstate.svelte.js — THE background-work aggregate behind the floating
-// bottom-right indicator (App's .wk-pill): which sources are running, the
+// corner indicator (App's .wk-pill): which sources are running, the
 // single display snapshot the pill renders, dismissal, the settle delay,
-// and the held failure line.
+// the metric spool, and the held failure line.
 //
 // Deliberately PLAIN JS despite the .svelte.js name (the viewstate.svelte.js
 // precedent): the module holds NO runes — `node --test` and the jsdom
@@ -20,7 +20,16 @@
 //               canonical metricProgress store (the named metrics' entries
 //               clear on metric-done, so the map empties when every read
 //               that reported has closed); a read that computes a unit
-//               lights it, and the read's close puts it out.
+//               starts it, and the read's close ends it. GATED (owner,
+//               2026-12-13): this indicator exists for heavy work behind
+//               the budget token system, and a read-gate compute is light
+//               read-path work (no token), so metric activity lights the
+//               pill only after METRIC_SPOOL_MS of CONTINUOUS activity —
+//               a first-open burst ends first and never surfaces, a
+//               genuinely heavy user-authored metric does — and while
+//               metrics are the only active source the chip is always
+//               indeterminate with the existing "compute" stage label (a
+//               metric's k/N belongs to that metric's own cell chip).
 //   hold      — spectra:work-hold through services.js's work-hold store:
 //               how many jobs the free-memory gate is holding back. A
 //               VISIBILITY source only — a held job is not running, so it
@@ -69,14 +78,25 @@
 //     Q4) and `dismissed` resets to false, so the next start shows fresh;
 //     an idle pill holding an error does NOT hide until dismissed (Q2);
 //   * dismissWork (the pill's ✕) hides now and clears the held error;
-//     a later failure re-shows it (reportWorkError resets dismissal).
+//     a later failure re-shows it (reportWorkError resets dismissal);
+//   * metrics are the one gated source (owner, 2026-12-13): their
+//     idle→busy edge does NOT lift dismissal and does NOT show the pill
+//     on its own — unspooled metric activity falls through to the idle
+//     branch (a pill left up by a just-finished job still settles away
+//     instead of being pinned by a light burst) and never cancels a
+//     pending hide. The metrics Q3 edge ("a NEW source re-shows a
+//     dismissed pill") moved to the SPOOL EXPIRY: the timer clears
+//     `dismissed` and evaluates.
 //
 // Aggregation for the chip (Q1): determinate progress only when exactly
-// ONE source is active and it is jobs/metrics with a single entry in its
-// store — its job-wide 0..1 point (or done/total) and its stage ride StatusChip
-// (progress 0 = the indeterminate bar per StatusChip's contract). Two
-// determinate stores, or any other active source, shows indeterminate —
-// no invented cross-source math.
+// ONE source is active and it is jobs with a single entry in its store —
+// its job-wide 0..1 point (or done/total) and its stage ride StatusChip
+// (progress 0 = the indeterminate bar per StatusChip's contract). Metrics
+// leave the active-source count AND the figure arm (owner, 2026-12-13):
+// metric work beside a job never blanks the job's point, and metrics as
+// the sole active source render the steady indeterminate "compute" chip.
+// Two determinate stores, or any other active source, shows indeterminate
+// — no invented cross-source math.
 import {
   subscribeJobProgress,
   subscribeMetricProgress,
@@ -93,6 +113,14 @@ import { setCompileTracker } from './componentruntime/compileclient.js';
 // gone after it.
 const SETTLE_MS = 400;
 
+// The metric spool (owner, 2026-12-13): metric work lights the pill only
+// after this long of CONTINUOUS activity. A first-open match's read-gate
+// burst (light, no budget token, sub-second churn) ends before the window
+// and never surfaces; a genuinely heavy user-authored metric keeps the
+// window running and does. Armed on the store's empty→non-empty edge,
+// cleared on non-empty→empty (so a gap restarts the window).
+const METRIC_SPOOL_MS = 2000;
+
 // Wrapped sources: refcounted live runs (concurrent same-source runs
 // never double the display — busy ⇔ count > 0).
 const counts = new Map(); // source -> live run count
@@ -101,6 +129,16 @@ let wrappedLive = 0; // how many wrapped sources currently have count > 0
 // Event-driven sources.
 let jobsActive = false;
 let metricsActive = false;
+// metricsSince — epoch ms when the CURRENT continuous metric burst began
+// (0 = none), the spool's clock. spoolTimer — its one-shot expiry: at
+// METRIC_SPOOL_MS it lifts dismissal (the metrics Q3 edge) and evaluates,
+// which shows the pill through metricsSpooled(). spooled — that expiry
+// has run for the CURRENT burst (set by the timer itself, never
+// re-derived from the wall clock there: a timer edge can land a hair
+// before Date.now() has advanced a full window).
+let metricsSince = 0;
+let spoolTimer = null;
+let spooled = false;
 // holdCount — how many jobs the free-memory gate is holding back right
 // now (spectra:work-hold, services.js's work-hold store). It is a
 // VISIBILITY source, not a progress source: a held job is not running,
@@ -113,7 +151,6 @@ let holdCount = 0;
 // (spectra:encounter-build). A visibility source: steady, no progress point.
 let encounterBuildActive = false;
 let jobsSnap = new Map(); // jobId -> payload (determinate read)
-let metricsSnap = new Map(); // metricId -> payload (determinate read)
 
 let dismissed = false;
 let error = '';
@@ -123,8 +160,28 @@ let hideTimer = null;
 const subs = new Set();
 let wired = false;
 
+// Raw activity: SOME source is running (whatever it is worth showing).
+// Any running source blocks the last-idle dismissal reset.
 function anyActive() {
   return jobsActive || metricsActive || wrappedLive > 0 || holdCount > 0 || encounterBuildActive;
+}
+
+// metricsSpooled — the current metric burst has run continuously for at
+// least METRIC_SPOOL_MS (the spool's whole point: light metric work is
+// invisible until it proves heavy). The window's end is authoritative
+// from its timer (`spooled`); the elapsed clause only covers an
+// event-driven evaluate landing on the far side of the window.
+function metricsSpooled() {
+  return metricsActive && (spooled || (metricsSince > 0 && Date.now() - metricsSince >= METRIC_SPOOL_MS));
+}
+
+// showable — the show branch's predicate: any NON-metric source active OR
+// metrics spooled. Unspooled metric activity is light work: it neither
+// shows the pill nor cancels a pending hide, so a pill left up by a
+// just-finished job still settles away (the idle branch below) instead of
+// being pinned by a first-open burst.
+function showable() {
+  return jobsActive || wrappedLive > 0 || holdCount > 0 || encounterBuildActive || metricsSpooled();
 }
 
 // The pill's display snapshot. status 'failed' + the held message when an
@@ -143,23 +200,22 @@ function snapshot() {
   };
 }
 
-// Determinate read: exactly one active source AND it is jobs/metrics with
-// a single entry → that entry's job-wide point + stage; anything else is
+// Determinate read: exactly one active source AND it is jobs with a
+// single entry → that entry's job-wide point + stage; anything else is
 // 0 (StatusChip's indeterminate bar — never a fabricated aggregate).
+// Metrics never carry a figure here (owner, 2026-12-13): they leave the
+// active-source count and the figure arm, so metric work beside a job
+// leaves the job's point intact, and metrics as the ONLY active source
+// return the steady indeterminate bar with the existing "compute" stage
+// label (their k/N belongs to the metric's own cell chip).
 function determinate() {
   const activeSources =
-    (jobsActive ? 1 : 0) + (metricsActive ? 1 : 0) + (wrappedLive > 0 ? 1 : 0) + (encounterBuildActive ? 1 : 0);
+    (jobsActive ? 1 : 0) + (wrappedLive > 0 ? 1 : 0) + (encounterBuildActive ? 1 : 0);
+  if (metricsActive && activeSources === 0) return { progress: 0, stage: 'compute' };
   if (activeSources !== 1) return { progress: 0, stage: '' };
   if (jobsActive && jobsSnap.size === 1) {
     const p = jobsSnap.values().next().value;
     return { progress: typeof p.progress === 'number' ? p.progress : 0, stage: (p && p.stage) || '' };
-  }
-  if (metricsActive && metricsSnap.size === 1) {
-    const p = metricsSnap.values().next().value;
-    return {
-      progress: p && p.total > 0 ? Math.min(1, p.done / p.total) : 0,
-      stage: (p && p.stage) || '',
-    };
   }
   return { progress: 0, stage: '' };
 }
@@ -180,10 +236,12 @@ function scheduleHide() {
   if (hideTimer != null) return;
   hideTimer = setTimeout(() => {
     hideTimer = null;
-    // The window is a pure "stayed empty" check: any activity or a held
-    // error that arrived meanwhile cancels the hide by keeping the timer
-    // from rescheduling here (evaluate() cleared it on the way in).
-    if (anyActive() || error) return;
+    // The window is a pure "stayed empty" check: any SHOWABLE activity
+    // (a non-metric source, or metric activity that has spooled — an
+    // unspooled light burst deliberately does NOT cancel the hide) or a
+    // held error that arrived meanwhile keeps the timer from
+    // rescheduling here (evaluate() cleared it on the way in).
+    if (showable() || error) return;
     visible = false;
     dismissed = false; // last-idle reset — the next start shows fresh (Q3)
     emit();
@@ -192,7 +250,7 @@ function scheduleHide() {
 
 // The one transition routine — every state mutation ends here.
 function evaluate() {
-  if (anyActive()) {
+  if (showable()) {
     clearHide();
     visible = !dismissed;
   } else if (error) {
@@ -202,8 +260,11 @@ function evaluate() {
     visible = true;
   } else if (visible) {
     scheduleHide(); // idle now, but inside the settle window (Q4)
-  } else {
-    dismissed = false; // already hidden at last-idle: reset for next run (Q3)
+  } else if (!anyActive()) {
+    // Already hidden AND truly idle: reset for the next run (Q3). Light
+    // (unspooled) metric activity does NOT reach this branch — a
+    // dismissal stays lifted until the metrics end or spool out.
+    dismissed = false;
   }
   emit();
 }
@@ -224,7 +285,41 @@ function setJobsActive(next) {
 function setMetricsActive(next) {
   if (next === metricsActive) return;
   metricsActive = next;
-  if (next) clearDismissed();
+  // NO clearDismissed() here (owner, 2026-12-13): the metrics Q3 edge is
+  // the spool's EXPIRY — armSpool's timer below — so a light burst never
+  // re-shows a dismissed pill on its own.
+}
+
+// armSpool / clearSpool — the metric spool's edges, driven only by
+// wire()'s metric callback (empty→non-empty arms, non-empty→empty
+// clears, so a gap in activity restarts the window).
+function armSpool() {
+  metricsSince = Date.now();
+  spooled = false;
+  clearSpoolTimer();
+  const since = metricsSince;
+  spoolTimer = setTimeout(() => {
+    spoolTimer = null;
+    // Only the SAME continuous burst may expire into visibility (a burst
+    // that ended and restarted re-armed with a fresh clock).
+    if (!metricsActive || metricsSince !== since) return;
+    spooled = true; // the window has run — no wall-clock re-derivation
+    clearDismissed(); // the metrics Q3 edge: a heavy metric re-shows it
+    evaluate();
+  }, METRIC_SPOOL_MS);
+}
+
+function clearSpool() {
+  metricsSince = 0;
+  spooled = false;
+  clearSpoolTimer();
+}
+
+function clearSpoolTimer() {
+  if (spoolTimer != null) {
+    clearTimeout(spoolTimer);
+    spoolTimer = null;
+  }
 }
 
 // setHold — the free-memory gate's count. A 0→N transition is a NEW
@@ -318,8 +413,15 @@ function wire() {
     evaluate();
   });
   subscribeMetricProgress((snap) => {
-    metricsSnap = snap;
-    setMetricsActive(snap.size > 0);
+    // The spool's edges (owner, 2026-12-13): empty→non-empty arms the
+    // window, non-empty→empty clears it. Only a REAL flip re-arms — a
+    // second metric joining a burst is a same-source update.
+    const on = snap.size > 0;
+    if (on !== metricsActive) {
+      if (on) armSpool();
+      else clearSpool();
+    }
+    setMetricsActive(on);
     evaluate();
   });
   // hold: the free-memory gate's held-job count (services.js's work-hold
@@ -341,11 +443,12 @@ function wire() {
 }
 
 // resetWorkState — the cross-test isolation hook (the resetViewState()
-// discipline): wipes every source, the dismissal and any pending hide
-// timer, and emits so a mounted App's pill re-renders. The wire stays
-// (event listeners are idempotent for the process).
+// discipline): wipes every source, the dismissal, the metric spool and
+// any pending hide timer, and emits so a mounted App's pill re-renders.
+// The wire stays (event listeners are idempotent for the process).
 export function resetWorkState() {
   clearHide();
+  clearSpool(); // the spool timer + its clock (the cross-test seam)
   counts.clear();
   wrappedLive = 0;
   jobsActive = false;
@@ -353,7 +456,6 @@ export function resetWorkState() {
   holdCount = 0;
   encounterBuildActive = false;
   jobsSnap = new Map();
-  metricsSnap = new Map();
   dismissed = false;
   error = '';
   visible = false;

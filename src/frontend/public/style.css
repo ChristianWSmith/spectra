@@ -3738,23 +3738,26 @@ button.rcut.rcut-side-t {
    ONE aggregated pill for every background source (lib/workstate.svelte.js),
    fixed so it follows the user across views.
    Default position = the window's bottom-RIGHT CORNER (owner 2026-11-17:
-   the W29 build parked the pill permanently at bottom 264px — the dock
+   an earlier build parked the pill permanently at bottom 264px — the dock
    clearance — which read as "way too high, it isn't in the bottom right";
-   right 26px was already correct, so the corner offsets below match
-   .rp-keepalive-mini and .cmp-float — 26px is now the DEFAULT and the
-   clearance below is CONDITIONAL).
-   Corner occupancy (fixed offsets, NO polling and no coupling to either
-   component's internals): the keep-alive block (.rp-keepalive — the
-   collapsed mini-dock AND the expanded cover, App's `alive` flag) and the
-   Compare float (.cmp-float, style-m3b.css) both park at right 26 /
-   bottom 26. While EITHER holds the corner the pill takes the RAISED
-   clearance (bottom 264px): the collapsed dock occupies bottom 26 up
-   through 26 + its 1px borders + the 220px
-   .rp-keepalive-mini .replay-view = 248px, 320px wide from the right, so
-   264 parks the pill's bottom edge 16px above it — one value clears the
-   taller occupant and .cmp-float alike, with no precedence to get wrong.
-   The signal is :has() over the occupants' OWN classes — the same
-   classes this file already positions — so the raise tracks the actual
+   right 26px was already correct, so 26px is the DEFAULT and every
+   clearance below is CONDITIONAL — a permanent offset is never coming
+   back).
+   Corner occupancy (fixed offsets, NO polling and no coupling to the
+   keep-alive's internals): while the keep-alive block is VISIBLE
+   (.rp-keepalive not hidden — the collapsed mini-dock AND the expanded
+   cover, App's `alive` flag) the bottom-right corner is taken, so the pill
+   STEPS ASIDE to the bottom-LEFT (owner, 2026-12-13/14 — this replaces
+   the conditional 264px raise): right auto; left 78px = the 52px
+   .sidebar rail + the same 26px gutter, so the pill floats over the
+   content exactly as it does at bottom-right; bottom 26px; and
+   max-width 100vw − 440px so a narrow window cannot run the pill into
+   the 320px mini dock (78 left + 320 dock + 26 right + 16 gap). The
+   owner's decision set covers BOTH keep-alive states — the expanded
+   cover takes the same bottom-left spot, where the pill rides over the
+   overlay at z 45 > 40 (there is no 264px branch for it).
+   The signal is :has() over the keep-alive's OWN class — the same class
+   this file already positions — so the move tracks the actual
    rendered occupant (present or future), not a mirrored flag; :has() is
    already load-bearing here (see .rp-keepalive-mini
    .replay-main:has(> .replay-body) — supported by both Wails WebView
@@ -3789,11 +3792,17 @@ button.rcut.rcut-side-t {
   flex-basis: 100%;
 }
 
-/* Corner occupied → raise (the block comment above: the keep-alive
-   block or the Compare float holds right 26 / bottom 26; one rule for
-   either or both, so there is no order to get wrong). */
+/* A visible keep-alive holds the bottom-right corner → the pill steps
+   aside to the bottom-LEFT (owner, 2026-12-13/14 — decisions A/B/C:
+   left 78px clears the 52px rail + the 26px gutter, the width cap keeps
+   the pill off the mini dock on narrow windows, and the expanded cover
+   takes the same move). One rule for either keep-alive state, so there
+   is no order or precedence to get wrong. */
 .shell:has(.rp-keepalive:not(.rp-keepalive-hidden)) .wk-pill {
-  bottom: 264px;
+  right: auto;
+  left: 78px; /* .sidebar's 52px + the 26px gutter */
+  bottom: 26px;
+  max-width: calc(100vw - 440px); /* 78 + 320 dock + 26 + 16 gap */
 }
 
 .wk-pill .wk-label {
