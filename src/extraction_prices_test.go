@@ -34,7 +34,7 @@ func TestExtractionDeliversPricesWithoutImport(t *testing.T) {
 		t.Fatalf("store.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	as := &AnalyticsService{st: st}
+	as := newTestAnalytics(t, st)
 
 	// The run's database write, the way a promoted extraction makes it.
 	deliver := func(w mappack.WeaponData) error {

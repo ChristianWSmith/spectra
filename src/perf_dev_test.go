@@ -32,7 +32,7 @@ func TestPerfServiceDevDB(t *testing.T) {
 	}
 	defer func() { _ = st.Close() }()
 
-	as := &AnalyticsService{st: st}
+	as := newTestAnalytics(t, st)
 
 	var t0 time.Time
 	for _, kind := range []string{"presence", "kills"} {
