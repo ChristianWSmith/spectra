@@ -1128,8 +1128,11 @@ func (r *recomputeRunner) submitBatch(ids []int64, stale map[int64]bool, emit fu
 // the current rules and refreshes career rollups — IN THE BACKGROUND: it
 // returns as soon as the run is queued (only the config read is
 // synchronous), and the outcome arrives as spectra:analysis-done. A match
-// already queued or running is a no-op. See the background-recompute
-// block above for the events and the serialization rule.
+// already queued or running is a no-op. A run that fails on the match's own
+// data flips it to FAILED through markAnalysisFailed — the batch's rule, so
+// a deterministic failure is never re-attempted for ever. See the
+// background-recompute block above for the events and the serialization
+// rule.
 func (s *AnalyticsService) RecomputeAnalysis(matchID int64) error {
 	in, err := s.st.GetAnalysisInput()
 	if err != nil {
@@ -1138,17 +1141,34 @@ func (s *AnalyticsService) RecomputeAnalysis(matchID int64) error {
 	cfg := analytics.ConfigFrom(in.Config, in.Buy, 0)
 	st := s.st
 	src := s.encounters
-	// Visibility: a stale EncounterBuild stamp means this run leases render
-	// geometry, so it takes ONE budget token before the compute slot (the
-	// owner exception, 2026-12-14); a current match takes none.
-	stale, err := st.EncounterBuildStale(matchID)
-	if err != nil {
-		return err
+	// Visibility: classify with the SAME call the batch uses (encbuild.Stale),
+	// still BEFORE the slot is taken — token-before-slot is the invariant
+	// either way (the owner exception, 2026-12-14). encbuild.Stale
+	// republishes the map's current geometry hash before it compares
+	// (encbuild.mapHashOf), so after a re-export it reports stale where the
+	// SQL-only probe (store.EncounterBuildStale: stamp vs the PUBLISHED
+	// hash) reads "current" and would run the heavy build with NO token. A
+	// probe error is not "current" either: queue the run as visibility (it
+	// may build inside the slot) and let it fail honestly into
+	// markAnalysisFailed, exactly as a batch member does.
+	stale := true
+	if isStale, err := encbuild.Stale(st, matchID, src); err != nil {
+		log.Printf("recompute: probing match %d's encounter build (%v); queueing it as stale", matchID, err)
+	} else {
+		stale = isStale
 	}
 	s.rc.useComputeLock(s.computeLock) // share the ONE lock with the importer
 	s.rc.useBudget(s.budget)           // + ONE machine work token for a visibility run (beside the lock)
 	s.rc.submit(matchID, stale, s.emitEvent, func() error {
-		return analyseMatch(st, matchID, cfg, src)
+		// The batch's rule, applied to the single run too: a pass that
+		// fails on this match's stored data flips it to FAILED, so a
+		// deterministic failure cannot be re-attempted for ever (the
+		// recovery-path ruling; see markAnalysisFailed).
+		err := analyseMatch(st, matchID, cfg, src)
+		if err != nil {
+			s.markAnalysisFailed(matchID, err)
+		}
+		return err
 	})
 	return nil
 }
@@ -1181,17 +1201,12 @@ func publishReplayAnalysis(st *store.Store, matchID int64) {
 // RecomputeAllResult is RecomputeAll's answer — honest k/N for the
 // "re-run everything behind" button: Submitted runs were queued, Skipped
 // were already queued or running (the runner's per-match dedupe), Total
-// is the behind set resolved at submission (Submitted + Skipped +
-// Reprocessed == Total; Total 0 = nothing is behind). Reprocessed counts the
-// matches whose encounter build stamp is stale: they were queued for a
-// re-parse (Reprocess) instead of a Compute. Skipped also counts a re-parse
-// the importer refused (its demo file is missing, say); such a match stays
-// behind for the next run.
+// is the behind set resolved at submission (Submitted + Skipped ==
+// Total; Total 0 = nothing is behind).
 type RecomputeAllResult struct {
-	Submitted   int `json:"submitted"`
-	Skipped     int `json:"skipped"`
-	Reprocessed int `json:"reprocessed"`
-	Total       int `json:"total"`
+	Submitted int `json:"submitted"`
+	Skipped   int `json:"skipped"`
+	Total     int `json:"total"`
 }
 
 // RecomputeAll SUBMITS a background re-run of every match behind the
@@ -1265,11 +1280,22 @@ func (s *AnalyticsService) submitBehindBatch(behind []int64) (RecomputeAllResult
 	// The stale set drives BOTH the batch's one steady encounter-build state
 	// and the members' budget token (visibility, the owner exception
 	// 2026-12-14); current members take neither.
+	//
+	// The probe is PER MATCH and never aborts the batch: a map with no
+	// render geometry (or an unreadable sidecar) is that MATCH's failure —
+	// its run fails under the slot and markAnalysisFailed takes it out of
+	// the behind set (AGENTS: "a map with no geometry FAILS that match's
+	// analysis"). Returning here instead would drop the whole batch, so the
+	// follow-up and the next launch would re-attempt the same one id for
+	// ever. An unproable id is queued as stale: it may build, so it takes
+	// the token, and token-before-slot holds either way.
 	stale := make(map[int64]bool)
 	for _, id := range behind {
 		isStale, err := encbuild.Stale(s.st, id, s.encounters)
 		if err != nil {
-			return RecomputeAllResult{}, err
+			log.Printf("recompute: probing match %d's encounter build (%v); queueing it as stale", id, err)
+			stale[id] = true
+			continue
 		}
 		stale[id] = isStale
 	}
@@ -1296,10 +1322,9 @@ func (s *AnalyticsService) submitBehindBatch(behind []int64) (RecomputeAllResult
 		rebuild,
 	)
 	return RecomputeAllResult{
-		Submitted:   submitted,
-		Skipped:     skipped,
-		Reprocessed: 0,
-		Total:       len(behind),
+		Submitted: submitted,
+		Skipped:   skipped,
+		Total:     len(behind),
 	}, nil
 }
 
@@ -1409,11 +1434,12 @@ func (s *AnalyticsService) followUpLoop() {
 			return
 		}
 		if rounds >= recomputeFollowUpCap {
-			// Nothing in a running session re-runs a behind set: SetAnalysisConfig
-			// no-ops on unchanged values and no standalone re-run button exists,
-			// so the honest recovery is the next launch's reconciler
-			// (reconcileBehindAtStartup), not Settings.
-			log.Printf("recompute follow-up: %d match(es) still behind after %d batches; stopping here — no in-session re-run reaches them; the next launch's reconciliation re-runs them", len(ids), rounds)
+			// The chain stops — a pathological situation must not spin for
+			// ever. A later rules save (or a zone-set write or an
+			// extraction) that moves the fingerprints submits a fresh chain
+			// of its own, and the honest last resort for whatever is left
+			// is the next launch's reconciler (reconcileBehindAtStartup).
+			log.Printf("recompute follow-up: %d match(es) still behind after %d batches; stopping here — a later rules save submits a fresh chain, and the next launch's reconciliation re-runs what is left", len(ids), rounds)
 			s.rc.stopFollowUp(true)
 			return
 		}
@@ -1470,9 +1496,9 @@ func (s *AnalyticsService) emitEvent(name string, payload any) {
 // time under the run's config), so the rows are uniformly stale until a
 // rules change moves the published fingerprints → behind → RecomputeAll — never a mix
 // of new-threshold side chips against old-threshold round chips (AGENTS.md
-// "Analysis-rule derived values"). Loss bonus stays a read-time
-// reconstruction (hardcoded CS2 loss-count rules — not a config rule) and
-// the inferred flags label it.
+// "Analysis-rule derived values"). The loss bonus is stored as well
+// (round_loss_bonus, the LossBonus derivation's CS2 loss-count walk over
+// code constants — not a config rule) and the inferred flags label it.
 //
 // The second result is the read's behind flag (true = those analysis rows
 // are not current for this match): INFORMATIONAL for callers — this read

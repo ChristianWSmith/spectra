@@ -997,6 +997,15 @@ func TestEcoThresholdChangeRecomputesStoredClasses(t *testing.T) {
 // status) whose stamp stays 0 = never analyzed.
 func seedReadyMatch(t *testing.T, st *store.Store, n int) int64 {
 	t.Helper()
+	return seedReadyMatchOnMap(t, st, n, "de_test")
+}
+
+// seedReadyMatchOnMap is seedReadyMatch with its own map name. The geometry
+// probe (encbuild.Stale, and the run's build) runs per match's map, so a
+// fixture that needs one match whose map has no render geometry seeds it
+// here.
+func seedReadyMatchOnMap(t *testing.T, st *store.Store, n int, mapName string) int64 {
+	t.Helper()
 	path := fmt.Sprintf("/d/bulk/%d.dem", n)
 	sha := fmt.Sprintf("sha-bulk-%03d", n)
 	id, err := st.CreateMatchRow(path, sha, 1)
@@ -1005,7 +1014,7 @@ func seedReadyMatch(t *testing.T, st *store.Store, n int) int64 {
 	}
 	em := &models.ExtractedMatch{
 		Match: models.Match{
-			Map: "de_test", TickRate: 64, DurationTicks: 1000, Frames: 100,
+			Map: mapName, TickRate: 64, DurationTicks: 1000, Frames: 100,
 			PlaybackTimeS: 15.625, RealRounds: 1, ExtractedAt: time.Now(), ParseMS: 1,
 		},
 		Players: []models.Player{
@@ -1150,7 +1159,8 @@ func TestRecomputeAllResolvesBehindSet(t *testing.T) {
 		t.Fatalf("stamp current: %v", err)
 	}
 	// The import stamps the encounter build; these fixtures are behind for
-	// the Compute derivations only (a stale encounter build routes to Reprocess).
+	// the Compute derivations only (a stale encounter build is rebuilt
+	// under the compute slot, not routed anywhere else).
 	for _, id := range []int64{id1, id2, id3} {
 		stampEncounterBuildLive(t, st, id)
 	}
