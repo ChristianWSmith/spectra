@@ -111,16 +111,6 @@ CREATE TABLE IF NOT EXISTS player_stats (
 	name TEXT NOT NULL DEFAULT '',
 	mvps INTEGER NOT NULL DEFAULT 0,
 	score INTEGER NOT NULL DEFAULT 0,
-	entry_kills INTEGER NOT NULL DEFAULT 0,
-	entry_deaths INTEGER NOT NULL DEFAULT 0,
-	-- opening_kills/opening_deaths were RETIRED 2026-11-18: extract
-	-- incremented them in the same first-blood branch as entry_kills/
-	-- entry_deaths (identical stored columns — pinned equal on the
-	-- golden demo), so entry_* is the single attribution and the twins
-	-- had zero readers. Baseline-only schema: this drop rides the
-	-- owner's owed wipe + re-import (make deep-clean CONFIRM=1) —
-	-- there is no migration path by design (AGENTS.md no-versioning).
-	best_streak INTEGER NOT NULL DEFAULT 0,
 	-- Row stamps (metrics expansion §5, 2026-11-17): team is the
 	-- player's TEAM key — the sideparity teamKeyAt vocabulary (the
 	-- team's FINAL side; '' when the side is unknown, so an unknown row
@@ -159,8 +149,6 @@ CREATE TABLE IF NOT EXISTS rounds (
 	equip_t INTEGER NOT NULL DEFAULT 0,
 	bomb_site TEXT NOT NULL DEFAULT '',
 	freeze_end_tick INTEGER NOT NULL DEFAULT 0,
-	first_kill_steam TEXT NOT NULL DEFAULT '',
-	first_death_steam TEXT NOT NULL DEFAULT '',
 	PRIMARY KEY (match_id, number)
 );
 
@@ -895,6 +883,30 @@ CREATE INDEX IF NOT EXISTS idx_trade_kill_tags_player ON trade_kill_tags(match_i
 -- rule (analytics.KillCredit, written by ReplaceKillCredit). Facts are not
 -- copied: readers join events ON (match_id, seq). assist_kind is 'plain' or
 -- 'flash' for a credited assist on a counting kill, '' otherwise.
+-- Entry streaks (analytics.EntryStreaks, written by ReplaceEntryStreaksTx):
+-- round_entries holds each counted round's first kill (the first enemy kill of
+-- the round: the killer and the victim, both by kill_credit's side rule); a round
+-- with no kill has no row. player_streaks holds each player's entry kills and
+-- deaths (the first kill's killer and victim, and the victim of a kill on the
+-- round's first-death player) and best kill streak. Readers LEFT JOIN on
+-- (match_id, steam_id) and COALESCE a missing row to 0.
+CREATE TABLE IF NOT EXISTS round_entries (
+	match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+	round INTEGER NOT NULL,
+	first_kill_steam TEXT NOT NULL,
+	first_death_steam TEXT NOT NULL,
+	PRIMARY KEY (match_id, round)
+);
+
+CREATE TABLE IF NOT EXISTS player_streaks (
+	match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+	steam_id TEXT NOT NULL,
+	entry_kills INTEGER NOT NULL,
+	entry_deaths INTEGER NOT NULL,
+	best_streak INTEGER NOT NULL,
+	PRIMARY KEY (match_id, steam_id)
+);
+
 CREATE TABLE IF NOT EXISTS kill_credit (
 	match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
 	seq INTEGER NOT NULL,
@@ -1702,7 +1714,7 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
  'Formula: sum(total_damage) / the match''s counted rounds (denominator: rounds) — enemy damage per round of the match, addressed per player — never the rounds that player personally played.',
  'builtin', CURRENT_TIMESTAMP),
 ('match_entry_rate', 'Entry%', 'Entry%',
- 'SELECT player_stats.steam_id AS subject_key, '''' AS dim, 1.0*player_stats.entry_kills / NULLIF((SELECT COUNT(*) FROM rounds WHERE match_id = player_stats.match_id), 0) AS value FROM player_stats WHERE player_stats.match_id = :match_id AND {{HUMAN:player_stats.steam_id}}',
+ 'SELECT player_stats.steam_id AS subject_key, '''' AS dim, 1.0*(SELECT COALESCE(es.entry_kills, 0) FROM player_streaks es WHERE es.match_id = player_stats.match_id AND es.steam_id = player_stats.steam_id) / NULLIF((SELECT COUNT(*) FROM rounds WHERE match_id = player_stats.match_id), 0) AS value FROM player_stats WHERE player_stats.match_id = :match_id AND {{HUMAN:player_stats.steam_id}}',
  'percent',
  'Formula: sum(entry_kills) / the match''s rounds (denominator: rounds) — entry (first-blood) kills ÷ the match''s rounds, addressed per player — a percent; at most one first blood per round.',
  'builtin', CURRENT_TIMESTAMP),
@@ -1795,22 +1807,22 @@ fold AS (
  'Formula: sum(enemies_flashed) — enemies blinded by this player''s flashes (each counted once), addressed per player — the Enemies flashed count in the expanded player row.',
  'builtin', CURRENT_TIMESTAMP),
 ('match_entry_kills', 'Opening kills', 'Open K',
- 'SELECT ps.steam_id AS subject_key, '''' AS dim, ps.entry_kills AS value FROM player_stats ps WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}',
+ 'SELECT ps.steam_id AS subject_key, '''' AS dim, (SELECT COALESCE(es.entry_kills, 0) FROM player_streaks es WHERE es.match_id = ps.match_id AND es.steam_id = ps.steam_id) AS value FROM player_stats ps WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}',
  'int',
  'Formula: sum(entry_kills) — round-opening first-blood kills, addressed per player — the scoreboard''s Open K column (same recording as opening kills).',
  'builtin', CURRENT_TIMESTAMP),
 ('match_entry_deaths', 'Opening deaths', 'Open D',
- 'SELECT ps.steam_id AS subject_key, '''' AS dim, ps.entry_deaths AS value FROM player_stats ps WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}',
+ 'SELECT ps.steam_id AS subject_key, '''' AS dim, (SELECT COALESCE(es.entry_deaths, 0) FROM player_streaks es WHERE es.match_id = ps.match_id AND es.steam_id = ps.steam_id) AS value FROM player_stats ps WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}',
  'int',
  'Formula: sum(entry_deaths) — round-opening first-blood victims, addressed per player — the scoreboard''s Open D column, beside Open K.',
  'builtin', CURRENT_TIMESTAMP),
 ('match_entry_plus_minus', 'Opening plus-minus', 'Open +/-',
- 'SELECT ps.steam_id AS subject_key, '''' AS dim, ps.entry_kills - ps.entry_deaths AS value FROM player_stats ps WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}',
+ 'SELECT ps.steam_id AS subject_key, '''' AS dim, (SELECT COALESCE(es.entry_kills, 0) FROM player_streaks es WHERE es.match_id = ps.match_id AND es.steam_id = ps.steam_id) - (SELECT COALESCE(es.entry_deaths, 0) FROM player_streaks es WHERE es.match_id = ps.match_id AND es.steam_id = ps.steam_id) AS value FROM player_stats ps WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}',
  'int',
  'Formula: sum(entry_kills) minus sum(entry_deaths) — opening kills minus opening deaths, addressed per player (no partition) — the scoreboard''s Open +/- column, beside Open D.',
  'builtin', CURRENT_TIMESTAMP),
 ('match_best_streak', 'Best streak', 'Streak',
- 'SELECT player_stats.steam_id AS subject_key, '''' AS dim, player_stats.best_streak AS value FROM player_stats WHERE player_stats.match_id = :match_id AND {{HUMAN:player_stats.steam_id}}',
+ 'SELECT player_stats.steam_id AS subject_key, '''' AS dim, (SELECT COALESCE(es.best_streak, 0) FROM player_streaks es WHERE es.match_id = player_stats.match_id AND es.steam_id = player_stats.steam_id) AS value FROM player_stats WHERE player_stats.match_id = :match_id AND {{HUMAN:player_stats.steam_id}}',
  'int',
  'Formula: max(best_streak) — the longest kill streak the player reached, addressed per player — the scoreboard''s Streak column.',
  'builtin', CURRENT_TIMESTAMP),

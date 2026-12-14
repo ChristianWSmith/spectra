@@ -168,6 +168,11 @@ var Derivations = []Derivation{
 		Entry: []string{"KillCredit"}},
 	{Name: "DamageCredit", Version: 3, Tables: []string{"damage_credit"},
 		Upstream: []string{"KillCredit"}, Entry: []string{"DamageCredit"}},
+	// EntryStreaks is the first-kill, entry and streak rule (round_entries,
+	// player_streaks). It reads the kill credit only: the counted kill decides the
+	// streak and the entry, and the round's sides are inside KillCredit.
+	{Name: "EntryStreaks", Version: 1, Tables: []string{"round_entries", "player_streaks"},
+		Upstream: []string{"KillCredit"}, Entry: []string{"EntryStreaks"}},
 	{Name: "Clutches", Version: 1, Tables: []string{"clutches"},
 		Inputs: []string{InAliveRule}, Upstream: []string{"KillCredit"}, Entry: []string{"Clutches"}},
 	{Name: "AliveCounts", Version: 2, Tables: []string{"round_alive_counts"},

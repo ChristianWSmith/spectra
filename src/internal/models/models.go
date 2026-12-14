@@ -385,11 +385,8 @@ type PlayerStats struct {
 	// FlashAssists are AssistedFlash assists, split out of Assists —
 	// external scoreboards exclude them from the assist column (the game's
 	// own m_iAssists includes them; see models.Round/CS2 knowledge).
-	MVPs        int `json:"mvps"`
-	Score       int `json:"score"`
-	EntryKills  int `json:"entryKills"`
-	EntryDeaths int `json:"entryDeaths"`
-	BestStreak  int `json:"bestStreak"`
+	MVPs  int `json:"mvps"`
+	Score int `json:"score"`
 }
 
 // Round is one round's summary (rounds table). Number is the extractor's
@@ -409,15 +406,13 @@ type Round struct {
 	// EndTick is the tick the round was WON, not the round's end: the round
 	// owns every tick up to the next round's StartTick (the last round up to
 	// the demo's last tick). Scoring reads it; spans and durations do not.
-	EndTick         int    `json:"endTick"`
-	MVP             string `json:"mvp"` // SteamID64, may be empty
-	MVPReason       string `json:"mvpReason"`
-	EquipCT         int    `json:"equipCT"`
-	EquipT          int    `json:"equipT"`
-	BombSite        string `json:"bombSite"` // "A" | "B" | ""
-	FreezeEndTick   int    `json:"freezeEndTick"`
-	FirstKillSteam  string `json:"firstKillSteam"`
-	FirstDeathSteam string `json:"firstDeathSteam"`
+	EndTick       int    `json:"endTick"`
+	MVP           string `json:"mvp"` // SteamID64, may be empty
+	MVPReason     string `json:"mvpReason"`
+	EquipCT       int    `json:"equipCT"`
+	EquipT        int    `json:"equipT"`
+	BombSite      string `json:"bombSite"` // "A" | "B" | ""
+	FreezeEndTick int    `json:"freezeEndTick"`
 }
 
 // RoundEconomy is one side's economy sample for one round

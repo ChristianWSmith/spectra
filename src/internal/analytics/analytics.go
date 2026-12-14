@@ -32,9 +32,10 @@
 //     v1 always-0 placeholder). A player-round without a sample keeps
 //     the columns' absence-as-zero default (disconnected before round
 //     end, or the demo carried no start-account prop).
-//   - Kill tag kinds are opening|trade|traded|untraded; the entry kind is
-//     deferred (player_stats.entry_kills from the extractor already covers
-//     per-player entry attribution). The trade rows are the trade-kill rule
+//   - Kill tag kinds are opening|trade|traded|untraded. The opening row is the
+//     round's first kill with known sides; the scoreboard's entry columns read
+//     EntryStreaks' round_entries (the first counted kill, KillCredit's rule).
+//     The trade rows are the trade-kill rule
 //     of tradeopps.go (one row per credited opportunity, in trade_kill_tags),
 //     the one definition of a trade kill.
 //   - opportunities, attempts, traded deaths and mate deaths

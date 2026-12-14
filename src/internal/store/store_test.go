@@ -71,18 +71,15 @@ func testExtracted(sha string, extractedAt time.Time) *models.ExtractedMatch {
 		PlayerStats: []models.PlayerStats{
 			{SteamID: "100", Side: "ct", Name: "al\x00ice",
 				MVPs: 1, Score: 22,
-				EntryKills: 1,
-				BestStreak: 5,
 			},
 			{SteamID: "200", Side: "t", Name: "bob",
-				Score:       11,
-				EntryDeaths: 1,
+				Score: 11,
 			},
 		},
 		Rounds: []models.Round{
 			{Number: 1, Winner: "ct", Reason: "CTWin", StartTick: 100,
 				EndTick: 7620, MVP: "100", MVPReason: "kill", EquipCT: 25000, EquipT: 20000,
-				FreezeEndTick: 150, FirstKillSteam: "100", FirstDeathSteam: "200"},
+				FreezeEndTick: 150},
 		},
 		RoundEconomy: []models.RoundEconomy{
 			{Round: 1, Side: "ct", EquipValue: 25000, MoneySampledSum: 15000, MoneySamples: 5},
@@ -427,6 +424,13 @@ func TestSaveExtractedRoundtrip(t *testing.T) {
 	// two kill events (seq 0 and seq 2) carry the credit a real analysis stores.
 	insertKillCredit(t, s, id, 0, 1, 0, 1, 0, "")
 	insertKillCredit(t, s, id, 2, 1, 0, 1, 0, "")
+	// The entry streaks are the EntryStreaks derivation's rows (analysis stores them).
+	if _, err := s.db.Exec(`INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (?, 1, '100', '200')`, id); err != nil {
+		t.Fatalf("insert round_entries: %v", err)
+	}
+	if _, err := s.db.Exec(`INSERT INTO player_streaks (match_id, steam_id, entry_kills, entry_deaths, best_streak) VALUES (?, '100', 1, 0, 5), (?, '200', 0, 1, 0)`, id, id); err != nil {
+		t.Fatalf("insert player_streaks: %v", err)
+	}
 
 	rounds, err := s.GetRounds(id)
 	if err != nil {

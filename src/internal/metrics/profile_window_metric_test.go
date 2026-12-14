@@ -49,8 +49,11 @@ func seedProfileWindow(t *testing.T, steam string) (*store.Store, *ReadGate) {
 		if _, err := db.Exec(`INSERT INTO matches (id, path, sha256, size, map, status, side_switches) VALUES (?, ?, ?, 1024, ?, 'ready', 0)`, s.id, "pw-"+string(rune('0'+s.id))+".dem", "pw-sha-"+string(rune('0'+s.id)), s.mp); err != nil {
 			t.Fatalf("seed match: %v", err)
 		}
-		if _, err := db.Exec(`INSERT INTO player_stats (match_id, steam_id, side, won, entry_kills, entry_deaths) VALUES (?, ?, ?, ?, ?, ?)`, s.id, steam, s.side, s.won, s.ek, s.ed); err != nil {
+		if _, err := db.Exec(`INSERT INTO player_stats (match_id, steam_id, side, won) VALUES (?, ?, ?, ?)`, s.id, steam, s.side, s.won); err != nil {
 			t.Fatalf("seed player_stats: %v", err)
+		}
+		if _, err := db.Exec(`INSERT INTO player_streaks (match_id, steam_id, entry_kills, entry_deaths, best_streak) VALUES (?, ?, ?, ?, 0)`, s.id, steam, s.ek, s.ed); err != nil {
+			t.Fatalf("seed player_streaks: %v", err)
 		}
 		// The player row: a write to the match reaches the player through it
 		// (playerIDsOf reads players).
@@ -63,7 +66,7 @@ func seedProfileWindow(t *testing.T, steam string) (*store.Store, *ReadGate) {
 	if _, err := db.Exec(`INSERT INTO matches (id, path, sha256, size, map, status, side_switches) VALUES (7, 'pw-7.dem', 'pw-sha-7', 1024, 'de_mirage', 'ready', 0)`); err != nil {
 		t.Fatalf("seed other match: %v", err)
 	}
-	if _, err := db.Exec(`INSERT INTO player_stats (match_id, steam_id, side, won, entry_kills, entry_deaths) VALUES (7, ?, 'ct', 1, 0, 0)`, otherSteam); err != nil {
+	if _, err := db.Exec(`INSERT INTO player_stats (match_id, steam_id, side, won) VALUES (7, ?, 'ct', 1)`, otherSteam); err != nil {
 		t.Fatalf("seed other player_stats: %v", err)
 	}
 	if _, err := db.Exec(`INSERT INTO players (match_id, steam_id, side) VALUES (7, ?, 'ct')`, otherSteam); err != nil {

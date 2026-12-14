@@ -186,6 +186,10 @@ const (
 	// killCreditCols: the kill_credit row without match_id (seq = events.seq).
 	killCreditCols = `seq, counts_as_kill, team_kill, counts_as_death, is_leaver_self_kill, assist_kind`
 
+	// roundEntryCols and playerStreakCols: the entry-streak rows without match_id.
+	roundEntryCols   = `round, first_kill_steam, first_death_steam`
+	playerStreakCols = `steam_id, entry_kills, entry_deaths, best_streak`
+
 	// damageCreditCols: the damage_credit row without match_id (seq = events.seq).
 	damageCreditCols = `seq, counts, team_damage, self_damage, converted, capped_dmg`
 
@@ -410,6 +414,31 @@ func ReplaceKillCreditTx(tx *sql.Tx, matchID int64, rows []models.KillCredit) er
 				matchID, r.Seq, b2i(r.CountsAsKill), b2i(r.TeamKill), b2i(r.CountsAsDeath),
 				b2i(r.IsLeaverSelfKill), scrub(r.AssistKind),
 			); err != nil {
+				return fmt.Errorf("%s: %w", op, err)
+			}
+			return nil
+		})
+}
+
+// ReplaceEntryStreaksTx writes a match's round_entries and player_streaks rows
+// (analytics.EntryStreaks) inside the caller's transaction (WriteDerivation runs
+// it beside the stamp).
+func ReplaceEntryStreaksTx(tx *sql.Tx, matchID int64, rounds []models.RoundEntry, players []models.PlayerStreak) error {
+	const op = "couldn't save the entry streaks"
+	if err := replaceMatchRowsTx(tx, op, "round_entries", "match_id, "+roundEntryCols, matchID, len(rounds),
+		func(stmt *sql.Stmt, i int) error {
+			r := rounds[i]
+			if _, err := stmt.Exec(matchID, r.Round, scrub(r.FirstKill), scrub(r.FirstDeath)); err != nil {
+				return fmt.Errorf("%s: %w", op, err)
+			}
+			return nil
+		}); err != nil {
+		return err
+	}
+	return replaceMatchRowsTx(tx, op, "player_streaks", "match_id, "+playerStreakCols, matchID, len(players),
+		func(stmt *sql.Stmt, i int) error {
+			p := players[i]
+			if _, err := stmt.Exec(matchID, scrub(p.SteamID), p.EntryKills, p.EntryDeaths, p.BestStreak); err != nil {
 				return fmt.Errorf("%s: %w", op, err)
 			}
 			return nil

@@ -206,8 +206,8 @@ type Clutch struct {
 }
 
 // Kill tag is one kill tags row (kinds: opening|trade|traded|untraded — the
-// entry kind is deferred; extractor entry_kills already covers per-player
-// entry attribution. The trade kind is the trade-kill rule of tradeopps.go).
+// opening kind is the round's first kill, the entry attribution; the trade kind
+// is the trade-kill rule of tradeopps.go).
 type KillTag struct {
 	MatchID  int64   `json:"matchId"`
 	Seq      int     `json:"seq"`
@@ -558,4 +558,21 @@ type DeathDrop struct {
 	X       *float64
 	Y       *float64
 	Z       *float64
+}
+
+// RoundEntry is one round_entries row: the round's first kill (analytics.EntryStreaks).
+// A round with no counted kill has no row.
+type RoundEntry struct {
+	Round      int    `json:"round"`
+	FirstKill  string `json:"firstKill"`
+	FirstDeath string `json:"firstDeath"`
+}
+
+// PlayerStreak is one player_streaks row: the player's entry kills and deaths and
+// best kill streak over the match (analytics.EntryStreaks).
+type PlayerStreak struct {
+	SteamID     string `json:"steamId"`
+	EntryKills  int    `json:"entryKills"`
+	EntryDeaths int    `json:"entryDeaths"`
+	BestStreak  int    `json:"bestStreak"`
 }
