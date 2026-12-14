@@ -3,8 +3,10 @@ package library
 import (
 	"database/sql"
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"sync"
 	"testing"
@@ -16,6 +18,7 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/sidecar"
 	"github.com/ChristianWSmith/spectra/internal/store"
+	"github.com/ChristianWSmith/spectra/internal/thresholds"
 )
 
 // streamFixture is an in-memory store with one ready match whose sidecar
@@ -411,5 +414,105 @@ func TestDropPayloadOf(t *testing.T) {
 	bad := dropPayloadOf(`not json`)
 	if bad.sub != 3 || bad.cat != "" {
 		t.Errorf("unparseable detail: %+v", bad)
+	}
+}
+
+// TestStreamFingerprintMovesWithEachInput: every input the stream's content
+// depends on moves its fingerprint: the stream and floor builder versions, the
+// tick rate, each kit threshold, each stream derivation (DamageCredit included)
+// and the floor file. A stored stream under the old fingerprint is then stale.
+func TestStreamFingerprintMovesWithEachInput(t *testing.T) {
+	base := streamInputs{
+		Derivations: map[string]string{
+			"KillCredit": "kc", "DamageCredit": "dc", "DeathDrops": "dd", store.EncounterBuildDerivation: "eb",
+		},
+		TickRate:            64,
+		Thresholds:          map[string]float64{"KIT_LAMBDA": 5, "KIT_MATCH_MAX": 4096},
+		FloorHash:           "floor",
+		StreamVersion:       sidecar.AnalysisStreamVersion,
+		FloorBuilderVersion: floorlearn.ElevationBuildVersion,
+	}
+	fp := base.fingerprint()
+	cases := map[string]func(in *streamInputs){
+		"stream version":        func(in *streamInputs) { in.StreamVersion++ },
+		"floor builder version": func(in *streamInputs) { in.FloorBuilderVersion++ },
+		"tick rate":             func(in *streamInputs) { in.TickRate = 128 },
+		"KIT_LAMBDA":            func(in *streamInputs) { in.Thresholds["KIT_LAMBDA"]++ },
+		"KIT_MATCH_MAX":         func(in *streamInputs) { in.Thresholds["KIT_MATCH_MAX"]++ },
+		"DamageCredit":          func(in *streamInputs) { in.Derivations["DamageCredit"] = "dc2" },
+		"KillCredit":            func(in *streamInputs) { in.Derivations["KillCredit"] = "kc2" },
+		"DeathDrops":            func(in *streamInputs) { in.Derivations["DeathDrops"] = "dd2" },
+		"EncounterBuild":        func(in *streamInputs) { in.Derivations[store.EncounterBuildDerivation] = "eb2" },
+		"floor file":            func(in *streamInputs) { in.FloorHash = "floor2" },
+	}
+	for name, mut := range cases {
+		in := base
+		in.Derivations = maps.Clone(base.Derivations)
+		in.Thresholds = maps.Clone(base.Thresholds)
+		mut(&in)
+		if in.fingerprint() == fp {
+			t.Errorf("changing %s moved no stream fingerprint", name)
+		}
+	}
+	if !slices.Contains(analysisFingerprintDerivations, "DamageCredit") {
+		t.Errorf("DamageCredit is read by the stats block but not fingerprinted: %v", analysisFingerprintDerivations)
+	}
+}
+
+// TestLiveStreamInputsReadTheRegistry: the live inputs carry the kit thresholds
+// from the registry and DamageCredit's live fingerprint, and AnalysisFingerprint
+// is their fingerprint.
+func TestLiveStreamInputsReadTheRegistry(t *testing.T) {
+	st, id, _ := streamFixture(t)
+	in, err := liveStreamInputs(st, analysisFingerprintsByRate{}, map[string]string{}, id)
+	if err != nil {
+		t.Fatalf("liveStreamInputs: %v", err)
+	}
+	if in.Thresholds["KIT_LAMBDA"] != thresholds.KitLambda || in.Thresholds["KIT_MATCH_MAX"] != thresholds.KitMatchMax {
+		t.Errorf("kit thresholds %v, want the registry's %v and %v", in.Thresholds, thresholds.KitLambda, thresholds.KitMatchMax)
+	}
+	if in.Derivations["DamageCredit"] == "" {
+		t.Errorf("no live DamageCredit fingerprint")
+	}
+	mt, err := st.GetMatch(id)
+	if err != nil {
+		t.Fatalf("GetMatch: %v", err)
+	}
+	if in.TickRate != mt.TickRate || in.StreamVersion != sidecar.AnalysisStreamVersion || in.FloorBuilderVersion != floorlearn.ElevationBuildVersion {
+		t.Errorf("inputs %+v do not carry the match's tick rate and the versions", in)
+	}
+	fp, err := AnalysisFingerprint(st, id)
+	if err != nil {
+		t.Fatalf("AnalysisFingerprint: %v", err)
+	}
+	if fp != in.fingerprint() {
+		t.Errorf("AnalysisFingerprint %q is not the live inputs' fingerprint %q", fp, in.fingerprint())
+	}
+}
+
+// TestStreamVersionBumpRepublishes: a stream built under the previous stream
+// version is not current under the live fingerprint. With every derivation it
+// copies current, the reconcile republishes it under the new fingerprint.
+func TestStreamVersionBumpRepublishes(t *testing.T) {
+	st, id, dir := streamFixture(t)
+	stampDerivations(t, st, id, "")
+	in, err := liveStreamInputs(st, analysisFingerprintsByRate{}, map[string]string{}, id)
+	if err != nil {
+		t.Fatalf("liveStreamInputs: %v", err)
+	}
+	in.StreamVersion--
+	old := in.fingerprint()
+	if err := sidecar.SetAnalysisState(dir, sidecar.AnalysisState{State: sidecar.AnalysisCurrent, Fingerprint: old}); err != nil {
+		t.Fatalf("SetAnalysisState: %v", err)
+	}
+	if err := ReconcileAnalysisStreams(st, nil); err != nil {
+		t.Fatalf("ReconcileAnalysisStreams: %v", err)
+	}
+	live, err := AnalysisFingerprint(st, id)
+	if err != nil {
+		t.Fatalf("AnalysisFingerprint: %v", err)
+	}
+	if s := metaState(t, dir); s == nil || s.State != sidecar.AnalysisCurrent || s.Fingerprint != live || live == old {
+		t.Fatalf("after the version bump: state %+v, want current under %q (was %q)", s, live, old)
 	}
 }

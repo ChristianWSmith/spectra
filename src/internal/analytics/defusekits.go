@@ -3,6 +3,8 @@ package analytics
 import (
 	"math"
 	"sort"
+
+	"github.com/ChristianWSmith/spectra/internal/thresholds"
 )
 
 // The defuse-kit evidence rule: the producer's port of the replay's former
@@ -21,13 +23,14 @@ import (
 // died before one pickup, the pickup claims the nearest death (the score below).
 
 // KitLambda is the time weight of the nearest-death score, in world units per
-// SECOND of delay between the death and the pickup. Distance dominates; the time
-// term only breaks ties between comparably near deaths.
-const KitLambda = 5
+// SECOND of delay between the death and the pickup (thresholds.KitLambda: the
+// registry is the one source). Distance dominates; the time term only breaks
+// ties between comparably near deaths.
+const KitLambda = thresholds.KitLambda
 
-// KitMatchMax is the hard candidate filter (world units, 2D): a pickup further
-// than this from a drop can never have come from it.
-const KitMatchMax = 4096
+// KitMatchMax is the hard candidate filter (world units, 2D; thresholds.KitMatchMax):
+// a pickup further than this from a drop can never have come from it.
+const KitMatchMax = thresholds.KitMatchMax
 
 // KitRoundStart is one round_start row: the round's start tick and number.
 type KitRoundStart struct {

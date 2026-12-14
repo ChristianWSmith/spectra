@@ -18,6 +18,13 @@ import (
 // in one column make a level change worth showing: a full crouch height.
 const separation = floors.CrouchHeight
 
+// ElevationBuildVersion is the manual code version of the elevation document
+// (buildElevation: the confirmed-floor filter, the heights and the separation
+// rule). Bump it when the document's bytes would change for the same floor file
+// and spots. The replay analysis stream folds it into its fingerprint (the
+// stream carries the document), so a bump makes every stored stream stale.
+const ElevationBuildVersion = 1
+
 // LoadFloors reads a floor file and returns it with the SHA-256 of its bytes.
 // os.ErrNotExist (wrapped) when the map has no floor file.
 func LoadFloors(path string) (*floors.File, string, error) {

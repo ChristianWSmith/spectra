@@ -241,6 +241,18 @@ var All = []Entry{
 		Doc: "smoke cloud radius; an approximation (CS:GO documented value), never a measured CS2 constant",
 	},
 	{
+		Name: "KIT_LAMBDA", Value: KitLambda, Unit: "world units per s",
+		Source:    Source{Kind: KindTuning, Ref: "nearest-death score time weight (analytics/defusekits.go kitScore)"},
+		Consumers: Consumers{Go: true}, Axis: AxisCodeAnalysis,
+		Doc: "defuse-kit rule: world units added to a pickup's death-match score per second between the death and the pickup",
+	},
+	{
+		Name: "KIT_MATCH_MAX", Value: KitMatchMax, Unit: "world units",
+		Source:    Source{Kind: KindTuning, Ref: "hard candidate filter (analytics/defusekits.go DefuseKits)"},
+		Consumers: Consumers{Go: true}, Axis: AxisCodeAnalysis,
+		Doc: "defuse-kit rule: a kit pickup further than this (2D) from a kit death drop never claims it",
+	},
+	{
 		Name: "LOSS_BONUS_BASE", Value: LossBonusBase, Unit: "$",
 		Source:    Source{Kind: KindGame, Ref: "Loss bonus"},
 		Consumers: Consumers{Go: true}, Axis: AxisCodeConst,
@@ -289,6 +301,14 @@ var All = []Entry{
 		Doc: "the equipment value a held free spawn-issued default pistol counts at (the game's price for the sidearm the round start issues)",
 	},
 }
+
+// Defuse-kit rule (analytics/defusekits.go: the kit holds and the kit ground windows the replay
+// analysis stream carries). KitLambda is the time weight of the nearest-death score, in world
+// units per second of delay; KitMatchMax is the hard candidate filter (world units, 2D).
+const (
+	KitLambda   = 5
+	KitMatchMax = 4096
+)
 
 // Throw facts (analytics ThrowFacts derives the strength bucket, the direction sector and the
 // speed from the raw sampled values extract stores). The strength edges are the m_flThrowStrength
