@@ -52,7 +52,8 @@ import './compile-worker-node.mjs';
 // only after the settle window (resetting dismissal so the next run
 // shows fresh), a held failure opens the pill with the failed chip and
 // is never settled away (the ✕ dismisses it), and style.css's fixed
-// bottom-right + z-45 ladder are source-pinned (jsdom has no layout —
+// bottom-right corner default, its keep-alive → bottom-left step-aside
+// and the z-45 ladder are source-pinned (jsdom has no layout —
 // the rules are the pin).
 //
 // SCOPE: App's wiring only. The views are inert stubs (Replay's stub
@@ -905,17 +906,20 @@ check('the ✕ dismisses the held failure', !pill());
 
 // Positioning + the z ladder — the RULES are the pin (jsdom has no
 // layout): fixed at the window's bottom-right corner (right 26 /
-// bottom 26) with the CONDITIONAL raise to bottom 264 while an
-// occupant (.rp-keepalive) holds that corner — w30,
-// 2026-11-17 — and 45 between the keep-alive cover (40) and the probe
-// HUD (50).
+// bottom 26) by default, and while a keep-alive (.rp-keepalive, mini OR
+// cover) is visible it STEPS ASIDE to the bottom-LEFT — right auto,
+// left 78 (the 52px rail + the 26px gutter), bottom 26, width-capped
+// for narrow windows (owner decisions A/B/C, 2026-12-13/14 — the
+// conditional 264px raise this replaced is gone) — and 45 between the
+// keep-alive cover (40) and the probe HUD (50).
 check(
-  'style.css: the pill sits at the window corner (fixed right 26px / bottom 26px / z-index 45) and raises to bottom 264px while .rp-keepalive holds the corner',
+  'style.css: the pill sits at the window corner (fixed right 26px / bottom 26px / z-index 45) and steps aside to the bottom-left while .rp-keepalive is visible',
   /\.wk-pill\s*\{[^}]*position:\s*fixed[^}]*right:\s*26px[^}]*bottom:\s*26px[^}]*z-index:\s*45/s.test(cssI) &&
-    /\.shell:has\(\.rp-keepalive:not\(\.rp-keepalive-hidden\)\)\s+\.wk-pill\s*\{\s*bottom:\s*264px;\s*\}/s.test(
+    /\.shell:has\(\.rp-keepalive:not\(\.rp-keepalive-hidden\)\)\s+\.wk-pill\s*\{[^}]*right:\s*auto;[^}]*left:\s*78px;[^}]*bottom:\s*26px;[^}]*max-width:\s*calc\(100vw - 440px\);[^}]*\}/s.test(
       cssI,
-    ),
-  'no corner-default .wk-pill rule or conditional 264px raise rule',
+    ) &&
+    !/\.wk-pill\s*\{[^}]*264px/s.test(cssI),
+  'no corner-default .wk-pill rule, no bottom-left keep-alive step-aside rule, or a 264px raise survived',
 );
 check(
   'style.css: the ladder keeps cover 40 < pill 45 < probe HUD 50 < dialogs 60',

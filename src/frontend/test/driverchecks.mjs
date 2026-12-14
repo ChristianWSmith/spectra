@@ -83,9 +83,11 @@ export const EXPECTED = {
   // dismissal reset at hide; a held failure opens the pill with the
   // failed chip + message and is never settled away, the ✕ dismisses
   // it; and the two style.css source pins — fixed right 26px /
-  // bottom 264px / z-index 45, and the cover 40 < pill 45 < probe 50 <
-  // dialogs 60 ladder). StatusChip became App's first real component
-  // (compiled into the harness as a leaf) — no check of A–H moved.
+  // bottom 26px / z-index 45 with the visible-keep-alive → bottom-left
+  // step-aside (right auto / left 78px / bottom 26px / the width cap),
+  // and the cover 40 < pill 45 < probe 50 < dialogs 60 ladder).
+  // StatusChip became App's first real component (compiled into the
+  // harness as a leaf) — no check of A–H moved.
   // app-dock 97 → 131 (2026-12-10, the pre-warm set): the measured count —
   // +4 is the new warm-set section (one pane per WARM_VIEWS entry, every warm
   // pane hidden while the route is a match, and the Maps directory's and the
@@ -126,12 +128,14 @@ export const EXPECTED = {
   // those two views the handler its HelpButton calls; the view stubs now record
   // the App-passed props, so a missing prop fails instead of a dead button).
   // Measured by a plain run (ALL PASS, 133 ok lines).
-  // app-dock 133 → 135 (2026-12-14, the metric spool): +2 the two spool
-  // pins in section I (a metric burst alone stays hidden inside the 2 s
-  // window; past it the pill shows the steady indeterminate "computing"
-  // chip with no figure). The section's Q3 example moved from
-  // metric-progress to a wrapped scan source (metric work is spooled
-  // now) — same check count.
+  // app-dock 133 → 135 (2026-12-14, the metric spool + the bottom-left
+  // pill): +2 the two spool pins in section I (a metric burst alone stays
+  // hidden inside the 2 s window; past it the pill shows the steady
+  // indeterminate "computing" chip with no figure). The section's Q3
+  // example moved from metric-progress to a wrapped scan source (metric
+  // work is spooled now — same check count) and the two style.css pins
+  // rewrote in place for the corner default + the visible-keep-alive →
+  // bottom-left step-aside (same check count).
   'app-dock.dom.mjs': 135,
   // builder 72 → 95 (2026-11-14, metrics UI-A + B): UI-A rewrote the
   // filter/editor sections (72 → 91 with section J at its base 16) and
