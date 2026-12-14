@@ -1,12 +1,14 @@
 package main
 
 import (
+	"database/sql"
 	"fmt"
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/analytics"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
+	"github.com/ChristianWSmith/spectra/internal/store/storetest"
 )
 
 // heatEventsFixture seeds two career matches with kills, deaths-by-kill,
@@ -39,6 +41,8 @@ func heatEventsFixture(t *testing.T) (*store.Store, []int64) {
 		{Tick: 20, Round: 2, Kind: models.EventGrenade, Attacker: "100", Weapon: "Smoke Grenade",
 			PosX: pf(80), PosY: pf(80), PosZ: pf(400)},
 	})
+	// The grenade rows read only current derivations, so the fixture's matches are analysed.
+	storetest.StampAnalyzedMatches(t, st, []int64{a, b})
 	return st, []int64{b, a}
 }
 
@@ -352,6 +356,11 @@ func TestHeatEventsGrenadePairing(t *testing.T) {
 	}}); err != nil {
 		t.Fatalf("seed utility: %v", err)
 	}
+	// The throw at seq 0 links the detonation at seq 2: the stored link the read takes.
+	if err := st.ReplaceGrenadeLinks(id, []models.GrenadeLink{{ThrowSeq: 0, DetSeq: 2}}); err != nil {
+		t.Fatalf("store links: %v", err)
+	}
+	storetest.StampAnalyzed(t, st, id)
 	all := HeatmapBBox{MinX: -1000, MinY: -1000, MaxX: 1000, MaxY: 1000}
 	filter := HeatmapFilter{RoundFrom: -1, RoundTo: -1}
 
@@ -408,6 +417,7 @@ func TestHeatEventsStoredGrenadeLinkWins(t *testing.T) {
 	if err := st.ReplaceGrenadeLinks(id, []models.GrenadeLink{{ThrowSeq: 1, DetSeq: 2}}); err != nil {
 		t.Fatalf("store links: %v", err)
 	}
+	storetest.StampAnalyzed(t, st, id)
 	all := HeatmapBBox{MinX: -1000, MinY: -1000, MaxX: 1000, MaxY: 1000}
 	got, err := heatEventList(st, []int64{id}, "smoke_det", HeatmapFilter{RoundFrom: -1, RoundTo: -1}, all, 10, 0)
 	if err != nil || len(got.Rows) != 1 {
@@ -457,6 +467,10 @@ func TestHeatEventsCarryStoredZones(t *testing.T) {
 		{Tick: 330, Round: 1, Kind: models.EventGrenade, Attacker: "100", Weapon: "Smoke Grenade",
 			PosX: pf(350), PosY: pf(350), PosZ: pf(5), DetailJSON: `{"entity":7}`},
 	})
+	// The throw at seq 2 links the detonation at seq 3: the stored link the zone roles read.
+	if err := st.ReplaceGrenadeLinks(id, []models.GrenadeLink{{ThrowSeq: 2, DetSeq: 3}}); err != nil {
+		t.Fatalf("store links: %v", err)
+	}
 	st.SetZoneLinkRefresh(func(mid int64) error {
 		_, err := analytics.EnsureZoneLinks(st, mid)
 		return err
@@ -651,4 +665,77 @@ func TestHeatEventsKillShapedRowsCarryBothSides(t *testing.T) {
 		t.Errorf("damage victim side = (zone %q, pos %s), want (hit-spot, 150,150,5)",
 			damage.VictimZone, pointText(damage.VictimPos))
 	}
+}
+
+// flashPairingFixture seeds the pairing fixture of TestHeatEventsGrenadePairing without its links:
+// two flash throws and the detonation of the first (entity 7), with the utility row for the blast.
+func flashPairingFixture(t *testing.T, sha string) (*store.Store, int64) {
+	t.Helper()
+	st, err := store.Open(t.TempDir() + "/heat-" + sha + ".db")
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	id := seedCareerMatch(t, st, sha, []models.Event{
+		{Tick: 100, Round: 1, Kind: models.EventGrenadeThrow, Attacker: "100", Weapon: "Flashbang",
+			PosX: pf(60), PosY: pf(60), PosZ: pf(20), DetailJSON: `{"thrower":"100","pos":[60,60,20],"ang":[0,90],"entity":7}`},
+		{Tick: 102, Round: 1, Kind: models.EventGrenadeThrow, Attacker: "100", Weapon: "Flashbang",
+			PosX: pf(80), PosY: pf(80), PosZ: pf(30), DetailJSON: `{"thrower":"100","pos":[80,80,30],"ang":[0,0],"entity":8}`},
+		{Tick: 150, Round: 1, Kind: models.EventGrenade, Attacker: "100", Weapon: "Flashbang",
+			PosX: pf(70), PosY: pf(70), PosZ: pf(5), DetailJSON: `{"entity":7}`},
+	})
+	if err := st.ReplaceUtility(id, []models.UtilityEvent{{
+		MatchID: id, Seq: 0, Tick: 150, ThrowTick: 102, Round: 1, Thrower: "100", ThrowerName: "alpha",
+		Kind: "flash", ThrowX: pf(80), ThrowY: pf(80), DetX: pf(70), DetY: pf(70),
+		FlashMs: 600, Affected: `["200"]`,
+	}}); err != nil {
+		t.Fatalf("seed utility: %v", err)
+	}
+	return st, id
+}
+
+// TestHeatEventsGrenadeLinksAreStoredOnly: the grenade list reads the stored grenade_links rows and
+// never runs the link rule at read time. A current match with zero stored links has no pairs, even
+// though its entities would link; a match whose derivations are not current is excluded whole,
+// its grenade rows absent, and nothing is recomputed for it.
+func TestHeatEventsGrenadeLinksAreStoredOnly(t *testing.T) {
+	all := HeatmapBBox{MinX: -1000, MinY: -1000, MaxX: 1000, MaxY: 1000}
+	filter := HeatmapFilter{RoundFrom: -1, RoundTo: -1}
+
+	t.Run("current with zero stored links has no pairs", func(t *testing.T) {
+		st, id := flashPairingFixture(t, "ev-zero-links")
+		storetest.StampAnalyzed(t, st, id)
+		det, err := heatEventList(st, []int64{id}, "flash_det", filter, all, 10, 0)
+		if err != nil || len(det.Rows) != 1 {
+			t.Fatalf("flash_det: rows=%d err=%v", len(det.Rows), err)
+		}
+		if r := det.Rows[0]; r.ThrowPos != nil || r.ThrowTick != 0 || r.ThrowDetailJSON != "" {
+			t.Fatalf("det row paired with no stored link: throwPos=%v throwTick=%d", r.ThrowPos, r.ThrowTick)
+		}
+		thrown, err := heatEventList(st, []int64{id}, "flash_thrown", filter, all, 10, 0)
+		if err != nil || len(thrown.Rows) != 2 {
+			t.Fatalf("flash_thrown: rows=%d err=%v", len(thrown.Rows), err)
+		}
+		for _, r := range thrown.Rows {
+			if r.DetPos != nil {
+				t.Fatalf("thrown row detonation = %+v, want none without a stored link", r.DetPos)
+			}
+		}
+	})
+
+	t.Run("stale stamp is excluded whole", func(t *testing.T) {
+		st, id := flashPairingFixture(t, "ev-stale")
+		storetest.StampAnalyzed(t, st, id)
+		// A stamp under an older fingerprint: the GrenadeLinks row is no longer current.
+		if err := st.WriteDerivation(id, "GrenadeLinks", "stale", func(*sql.Tx) error { return nil }); err != nil {
+			t.Fatalf("stale stamp: %v", err)
+		}
+		got, err := heatEventList(st, []int64{id}, "flash_thrown", filter, all, 10, 0)
+		if err != nil {
+			t.Fatalf("flash_thrown: %v", err)
+		}
+		if len(got.Rows) != 0 || got.Total != 0 {
+			t.Fatalf("flash_thrown: rows=%d total=%d, want a stale match excluded", len(got.Rows), got.Total)
+		}
+	})
 }

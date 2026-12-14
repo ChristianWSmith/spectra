@@ -13,7 +13,6 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/metrics"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
-	"github.com/ChristianWSmith/spectra/internal/thresholds"
 )
 
 // HeatmapBBox is the world rectangle a heatmap list read selects. A row is
@@ -186,6 +185,12 @@ func heatEventList(st *store.Store, matchIDs []int64, kind string, f HeatmapFilt
 	if err := validHeatmapKind(kind); err != nil {
 		return HeatmapEventList{}, err
 	}
+	if _, _, ok := grenadeUtilKind(kind); ok {
+		var err error
+		if matchIDs, err = heatGrenadeCurrent(st, matchIDs); err != nil {
+			return HeatmapEventList{}, err
+		}
+	}
 	if limit <= 0 {
 		limit = heatEventListDefault
 	}
@@ -345,11 +350,7 @@ func heatEventList(st *store.Store, matchIDs []int64, kind string, f HeatmapFilt
 		}
 		out.Rosters = ros
 	}
-	tickRate := map[int64]float64{}
-	for _, m := range order {
-		tickRate[m.ID] = m.TickRate
-	}
-	pairs, err := loadGrenadePairs(st, out.Rows, tickRate)
+	pairs, err := loadGrenadePairs(st, out.Rows)
 	if err != nil {
 		return out, err
 	}
@@ -378,8 +379,7 @@ func grenadeUtilKind(kind string) (util string, thrown bool, ok bool) {
 
 // grenadePairs holds, per match of the kept grenade rows, what a grenade row reads from its
 // other side: the utility rows (the blast stats, store.GetUtility), the throw and detonation
-// events by seq, and the throw → detonation link (grenade_links, or the link computed from the
-// events when the match has no stored links yet: the same analytics.GrenadeLinks rule).
+// events by seq, and the throw → detonation link (the stored grenade_links rows only).
 type grenadePairs struct {
 	util       map[int64][]models.UtilityEvent
 	throwBySeq map[int64]map[int]store.MatchEventRow
@@ -388,7 +388,25 @@ type grenadePairs struct {
 	detOfThrow map[int64]map[int]int
 }
 
-func loadGrenadePairs(st *store.Store, rows []HeatmapEventRow, tickRate map[int64]float64) (grenadePairs, error) {
+// heatGrenadeCurrent keeps the matches whose grenade rows can be read honestly: the GrenadeLinks
+// and Utility stamps are both current under the live fingerprints. A behind or never-analysed match
+// is excluded whole (the same fail-closed rule the read gate applies to a behind scope), so its
+// rows are absent from the list rather than paired by a read-time rule. Nothing is recomputed here.
+func heatGrenadeCurrent(st *store.Store, matchIDs []int64) ([]int64, error) {
+	out := make([]int64, 0, len(matchIDs))
+	for _, id := range matchIDs {
+		current, err := st.DerivationsCurrent(id, []string{"GrenadeLinks", "Utility"})
+		if err != nil {
+			return nil, err
+		}
+		if current {
+			out = append(out, id)
+		}
+	}
+	return out, nil
+}
+
+func loadGrenadePairs(st *store.Store, rows []HeatmapEventRow) (grenadePairs, error) {
 	p := grenadePairs{
 		util:       map[int64][]models.UtilityEvent{},
 		throwBySeq: map[int64]map[int]store.MatchEventRow{},
@@ -415,20 +433,11 @@ func loadGrenadePairs(st *store.Store, rows []HeatmapEventRow, tickRate map[int6
 		p.detBySeq[id] = map[int]store.MatchEventRow{}
 		p.throwOfDet[id] = map[int]int{}
 		p.detOfThrow[id] = map[int]int{}
+		// The stored links are the GrenadeLinks derivation's rows. A current match with none
+		// stored has no pairs; the rule is never run at read time.
 		links, err := st.GrenadeLinksOf(id)
 		if err != nil {
 			return p, err
-		}
-		if len(links) == 0 {
-			ents, err := st.GrenadeEntities(id)
-			if err != nil {
-				return p, err
-			}
-			rate := tickRate[id]
-			if rate <= 0 {
-				rate = thresholds.UtilDefaultTickRate
-			}
-			links = analytics.GrenadeLinks(ents, int(heatLinkWindowS*rate+0.5))
 		}
 		for _, l := range links {
 			p.throwOfDet[id][l.DetSeq] = l.ThrowSeq
@@ -451,9 +460,6 @@ func loadGrenadePairs(st *store.Store, rows []HeatmapEventRow, tickRate map[int6
 	}
 	return p, visit(models.EventGrenade, p.detBySeq)
 }
-
-// heatLinkWindowS bounds a throw → detonation link (the registry's UTIL_PAIR_WINDOW_S, shared with analytics.utilPairWindowS).
-const heatLinkWindowS = thresholds.UtilPairWindowS
 
 // blastOf is the utility row of a detonation: the one at the detonation's tick by its thrower of its
 // kind, preferring the row whose blast point is the detonation's own point.
