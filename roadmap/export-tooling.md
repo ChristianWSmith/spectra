@@ -7,10 +7,25 @@
 ## Items in scope
 
 1. **Keyboard shortcut reference** — a documented shortcut table; exists in the demo viewer today, extend app-wide
+   — **partial (2026-12-14):** the user guide carries a "Keyboard
+   shortcuts" table (`frontend/src/lib/docs/manuals/user-guide-content.js`);
+   no `lib/shortcuts.js` registry and no palette dialog (the old
+   CommandPalette no longer exists in the tree).
 2. **CLI / flag-driven scripting** — CLI path argument / "Open with" and all-flags runs; CLI yes, TUI no — scope is a known concern (a CLI that can't do everything the GUI can would be a gargantuan effort)
+   — **not done (2026-12-14):** still only `spectra -import <path>`.
 3. **Parse cache and played-at ordering** — skip-reparse reparse plus library ordering by last-played time
+   — **not done (2026-12-14):** no `played_at` column, no skip path.
 
 ## Current state
+
+**Refreshed 2026-12-14:** the CLI and parse-cache/ordering bullets
+below are unchanged (still one flag, still no `played_at`, still no
+skip — `Reprocess` always reparses). The shortcuts bullet's global
+`Ctrl/⌘K` CommandPalette **no longer exists** (grep is empty), the SQL
+console is now **unbounded** (no row cap, no timeout —
+`src/queryservice.go`, `store.RunConsole`), and the metric/console
+editors are `components/SourceEditor.svelte` (Monaco with a textarea
+fallback) rather than plain textareas.
 
 - **Shortcuts are documented per-surface, never centrally.** The one "shortcut table" is the Replay view's `KBD_HINTS` array (`src/frontend/src/lib/views/Replay.svelte` ~line 2763) — deliberately VIEW-LOCAL (comment says the shortcuts are this view's own; it rides the toolbar's keyboard-icon `title`, one per line) and pinned by `src/frontend/test/replay.dom.mjs` (exactly 10 lines, exact strings). The key *bindings* live in `src/frontend/src/lib/replay/input.js` (Space · `,`/`.` · `←`/`→` · `Shift+←/→` · `[`/`]` · `L` · `F` · `1-9,0` · `X` · `S`, plus its text-entry/range/control-target guard rules) with the map also written out in its header comment — i.e. the same table is duplicated twice today. Everywhere else shortcuts are scattered in footers/tooltips: CommandPalette `Ctrl/⌘K` + footer (`components/CommandPalette.svelte`, window-level keydown), SQL console `Ctrl/Cmd+Enter` (`views/SqlConsole.svelte`), picker footers `↑↓ move · Enter select · Esc close` (`MatchPicker`, `PlayerPicker`, `SuggestInput`, all three with the same footer string), and the canonical Escape/Enter behavior owned by `Dialog.svelte`/`Popover.svelte`/`ConfirmDialog.svelte`. Table/list rows use Enter-to-activate (`Library`, `Match`, `PlayerProfile`, `Profiles`, `LandmarkRow`, `StatCard`, `EconCurve`) — a11y affordances, arguably not "shortcuts". No help view, no `?` binding, no central registry, no global keymap dispatcher; `replay/audio.js`/`sfx.js` keydown listeners are autoplay-unlock, not shortcuts.
 - **CLI: exactly one flag, one proven headless path.** `src/main.go` `flag.Parse()` → `spectra -import <path>` → `runImport()`: `data.EnsureDirs` + `store.Open` + prefs kvstore + `library.New{Parse, ParserVersion, CopyEnabled}` (Emit left nil — `emitEvent` is nil-safe) + `Enqueue` + poll `ListJobs`. Everything the GUI wires (`app` + 15 services) is registered *after* that early return; services take `app` mostly for `spectra:*` events, so the store/importer/report/query layers are app-free by construction. Positional args are ignored (`flag.Args()` unused); there is no `-version`/subcommand structure. **No file association:** `src/build/linux/spectra.desktop` is `Exec=spectra` with no `MimeType`; NSIS/MSIX packaging has no `.dem` association either. **No single-instance plumbing** in the app — but Wails v3 ships it (`application.SingleInstanceOptions{UniqueID, OnSecondInstanceLaunch, ExitCode}`, verified in the pinned module) and it is simply not configured. Drag-and-drop argv-equivalent already exists: `EnableFileDrop` → `spectra:files-dropped` → frontend `importPaths`.
@@ -45,7 +60,7 @@
 ## Existing scaffolding to reuse
 
 - `main.go runImport` — the headless composition template (EnsureDirs → store.Open → kvs → `library.New` → poll); `Importer.emitEvent` nil-safety makes every importer call headless-safe.
-- Go-owned services/layers: `store.ListMatches*` (sort whitelist + keyset), `internal/query.Session` (ro/timeout/row-cap), `internal/report` templates + `renderReportDoc`, `AnalyticsService.RecomputeAnalysis` (parse-free refresh precedent), `library.Importer.Reprocess` (the hook point for the fast-path).
+- Go-owned services/layers: `store.ListMatches*` (sort whitelist + keyset), `internal/query.Session` (ro connection; **2026-12-14: unbounded — no row cap, no timeout, `store.RunConsole`**), `internal/report` templates + `renderReportDoc`, `AnalyticsService.RecomputeAnalysis` (parse-free refresh precedent), `library.Importer.Reprocess` (the hook point for the fast-path).
 - Frontend: `KBD_HINTS` + `input.js` header (wording to reuse verbatim), `CommandPalette` footer/Actions pattern (the reference's delivery vehicle), canonical `Dialog`/`Popover` for the table UI, `MatchPicker`-style footers (the scattered hints the registry consolidates), `services.js cachedRead`/`importPaths` for the argv→import hand-off, `SortTh` for the new sort header.
 - Framework: Wails `SingleInstanceOptions` (second-launch argv forwarding) — no third-party dep.
 - Tests to lean on: `replay.dom.mjs` shortcut pin, `TestColumnListConstsMatchSchema`/`indexes_test.go` (schema ripple), `TestOpenMarksStaleJobsInterrupted` (the multi-process hazard, already pinned as deliberate), queue/dedupe tests in `internal/library` (characterization base for the skip).

@@ -13,10 +13,54 @@ and unverified rank-data semantics/availability.
 ## Items in scope
 
 1. **Composite rating metric** — HLTV Rating 1.0/2.0 reproduction plus our own documented rating, user-extendable
+   — **not done (2026-12-14):** no rating metric exists in
+   `internal/store/schema.sql` (the closest shipped thing is the
+   Overview's stored `match_overview_score` z-sum, not a rating).
 2. **Progress graphs and personal records** — performance over rolling match windows, achievements/personal bests
+   — **partial→done for graphs/records (2026-12-14):**
+   `builtins/profile/TrendPanel.svelte` (stored-metric series, with the
+   career window means `PROFILE_WINDOW_MATCHES` = 20) and
+   `builtins/profile/RecordsPanel.svelte` (five `career_record_*`
+   metrics + the match that set each) ship; **achievements were never
+   built** (no achievement code anywhere).
 3. **Cross-library player overview** — trends, rank history, teammates, head-to-head, benchmarks and achievements for one player across every demo
+   — **partial (2026-12-14):** trends, the
+   `Profiles.svelte` directory, `TeammatesPanel` and `OpponentsPanel`
+   ship; rank history, a head-to-head sub-view, benchmarks and
+   achievements do not.
 
 ## Current state
+
+**Refreshed 2026-12-14:**
+
+- **Metrics are stored values computed on read (the big change).**
+  Definitions are still `metrics` rows (`internal/store/schema.sql`),
+  but `internal/metrics` now gates **raw SQL** (`CheckRawSave` over
+  `GateSQL`), the save expands macros into `run_expr`, values are
+  stored per bound scope and computed by the read gate
+  (`internal/metrics/read_gate.go`) — nothing computes ahead of a
+  read. The "frozen v1 grammar", the row-capped preview, the
+  `trendMetricWhitelist` and "nothing metric-valued is persisted" are
+  all gone; **a composite rating is now expressible as plain SQL**
+  (weighted sums over `metric('…')` references), which removes this
+  report's central constraint (see item 1's path — the grammar-v2
+  worry is dead).
+- **Charting is ECharts now:** `frontend/src/lib/components/EChart.svelte`
+  is THE chart surface for Profile and Match (echarts 6.1.0 in
+  `package.json`, house style + a11y summary); "hand-rolled SVG only"
+  below is obsolete.
+- **Trend reads are metric-based:** `getCareerTrend(steamId, metric,
+  scope)` (`frontend/src/lib/services.js`) takes any stored metric
+  name, not the old `adr|kast|kd|hs` whitelist.
+- **The analytics pass** is the derivations registry
+  (`internal/analytics/derivations.go`) + `RebuildCareer`; the
+  `engagements` table is gone (`kill_tags` + `match_trade_opps`).
+  **Still true:** extract-time `player_stats` columns, `player_career`
+  rollup, rank data in `players.rank/rank_type/wins` (extracted, still
+  never displayed), and `matches` still has no played-at date.
+
+The 2026-11-10 bullets below are historical except where corrected
+above.
 
 - **Metrics are definitions, computed on read.** The `metrics` table
   (`internal/store/schema.sql`, builtin ids 1–7 seeded from PRD §5.16)
@@ -121,9 +165,11 @@ and unverified rank-data semantics/availability.
   owner-chosen formula, documented identically — no new mechanism needed.
 - **"User-extendable":** rides on the *existing* plugin/metric-builder
   surface for component metrics (already shipped), NOT on a new system.
-  The frozen v1 grammar cannot express composites — do **not** fork it
+  ~~The frozen v1 grammar cannot express composites — do **not** fork it
   here; a more expressive YAML/builder direction already exists as its
-  own roadmap item ("User-authored YAML metric rules", Export unit).
+  own roadmap item ("User-authored YAML metric rules", Export unit).~~
+  **(2026-12-14: moot — metrics are raw SQL; a user can author the
+  composite directly in the Builder, and the YAML item is superseded.)**
 
 ### 2. Progress graphs and personal records — **M**
 
@@ -181,6 +227,14 @@ Five sub-surfaces on top of the existing `ProfileService` +
   profile scope) — build once.
 
 ## Existing scaffolding to reuse
+
+**Corrections 2026-12-14:** the "Canonical SQL homes" list
+(`kastPerMatchSQL`/`kastCareerSQL`/`kdPerMatchSQL`/`kdCareerSQL`) is
+**retired** — KAST/K-D are stored metric rows now (those consts
+survive only as test oracles); `store.GetCombatStats` is **gone**;
+`trendMetricWhitelist` and the frozen grammar are **gone** (raw SQL);
+"metric engine + plugin metrics" still exists in raw-SQL form with the
+same origins and the `Formula:` doc default.
 
 - **Metric engine + plugin metrics** (`internal/metrics`, `metrics` table,
   Builder view, `plugin.MetricDef`→`PluginMetricDef`) — component-level
