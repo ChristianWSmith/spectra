@@ -236,7 +236,7 @@ check(
   text(knifeSlot.querySelector('.lm-time')),
 );
 check(
-  'rows without the lookup keep the legacy tick cell (CompareRounds)',
+  'rows without the lookup keep the legacy tick cell',
   killSlot.querySelector('.lm-tick') !== null && text(killSlot.querySelector('.lm-tick')) === '1024',
   text(killSlot.querySelector('.lm-tick')),
 );

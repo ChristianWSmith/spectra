@@ -88,8 +88,8 @@
     name: 'item_purchase',
   };
 
-  // The same generic row without a resolver in the props (CompareRounds
-  // never sees generic rows; Replay always passes one) — stays plain text.
+  // The same generic row without a resolver in the props (Replay always
+  // passes one; this is the no-resolver fallback) — stays plain text.
   const genericUnresolved = { ...generic, key: 'g:2', who: 'dave', label: 'round start' };
   const resolveSteam = (name) => (name === 'alice' ? '76561198012345678' : '');
 

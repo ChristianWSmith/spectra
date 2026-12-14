@@ -979,12 +979,10 @@ const rowsOf = (table) => [...table.querySelectorAll('tbody tr')];
 const headerTexts = (table) =>
   [...table.querySelectorAll('thead th')].map((th) => th.textContent.trim());
 // The Winner cell chip: the `.chip.side` span inside the WINNER column —
-// column 4 of the Rounds table (Watch · Cmp · RD · Winner · …), column 3
-// of the buy-types table (Watch · RD · Winner · …). Both tables gained
-// the far-left watch column (W3a) and the Rounds table lost its Class
-// column (W3a), so the column index matters — the Rounds table's
-// per-side Class cell is gone entirely (RoundDetail/CompareRounds keep
-// the shared .cmp-class palette).
+// column 3 of the buy-types table (Watch · RD · Winner · …), the one
+// table this helper serves. Both tables gained the far-left watch column
+// (W3a), so the column index matters; the Rounds tab's own winner chips
+// are covered by test/match-rounds.dom.mjs (sections A–C).
 // The side chip (CT/T) sits BEFORE the WinnerCell team chip, so the team
 // chip is the cell's last .chip, not its first.
 const winnerChips = (table, winnerCol) =>
@@ -1035,9 +1033,11 @@ check('no split-before row exists', splitRows(table).length === 0, JSON.stringif
 // C2 (W3a): the Rounds tab's Class column and its per-side chip pins
 // are GONE — the table opens with the far-left watch column instead and
 // no longer reads getEconomy at all (the classError alert died with it).
-// The shared .cmp-class PALETTE itself STAYS: RoundDetail's Economy card
-// and CompareRounds still render it, and the cascade checks below pin it
-// exactly as before.
+// The shared .cmp-class PALETTE rules themselves STAY in m3a/m3b, and
+// the cascade checks below pin them exactly as before (the live chips
+// spell the same palette `.econ-cls`; no surface emits `.cmp-class` any
+// more — the Rounds tab's Class column, the round-detail header and the
+// compare columns that did are all gone).
 // jsdom has no cascade — the rules are the pins (same idiom as the
 // stylesheet pins below). The palette must live ONCE, cover every key
 // through `.cmp-class.<key>`, and leave m3b with no per-class value.
