@@ -280,11 +280,18 @@ func derivationsTouching(touched string) []string {
 // expression over the match id; its alias must not be fpm (the inner matches
 // join), which is why every call site spells m/mt/v/rd/r.
 func stampCurrentSQL(matchExpr, d string) string {
+	// EncounterBuild's stamp is "<fingerprint>:<map geometry hash>" (analytics.EncounterBuildStamp):
+	// the SQL side compares the fingerprint prefix. The geometry part is checked
+	// by encbuild.Stale, which knows the map's files; SQL freshness does not see it.
+	match := `s.input_hash = f.fingerprint`
+	if d == EncounterBuildDerivation {
+		match = `substr(s.input_hash, 1, 64) = f.fingerprint`
+	}
 	return `EXISTS (SELECT 1 FROM match_derivation_stamps s
 		JOIN matches fpm ON fpm.id = s.match_id
 		JOIN analysis_fingerprints f ON f.derivation = s.derivation
 			AND f.tick_rate = ` + matchTickRateSQL("fpm") + `
-			AND f.fingerprint = s.input_hash
+			AND ` + match + `
 		WHERE s.match_id = ` + matchExpr + ` AND s.derivation = '` + d + `')`
 }
 

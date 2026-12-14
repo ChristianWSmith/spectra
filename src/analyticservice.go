@@ -1033,7 +1033,7 @@ func (s *AnalyticsService) RecomputeAnalysis(matchID int64) error {
 	cfg := analytics.ConfigFrom(in.Config, in.Buy, 0)
 	st := s.st
 	src := s.encounters
-	stale, err := st.EncounterBuildStale(matchID)
+	stale, err := encbuild.Stale(st, matchID, src)
 	if err != nil {
 		return err
 	}
@@ -1157,7 +1157,7 @@ func (s *AnalyticsService) submitBehindBatch(behind []int64) (RecomputeAllResult
 	// after taking its budget token (heavy). Current members take none.
 	heavy := make(map[int64]bool)
 	for _, id := range behind {
-		stale, err := s.st.EncounterBuildStale(id)
+		stale, err := encbuild.Stale(s.st, id, s.encounters)
 		if err != nil {
 			return RecomputeAllResult{}, err
 		}

@@ -30,6 +30,7 @@ func TestNoSweepOnImport(t *testing.T) {
 		CopyDir:           t.TempDir(),
 		Budget:            budget.New(1),
 		EncounterGeometry: noWallsGeometry,
+		EncounterMapHash:  noWallsMapHash,
 	})
 	t.Cleanup(im.Shutdown)
 	m, err := createCountMetric(st)

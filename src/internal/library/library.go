@@ -281,6 +281,9 @@ type Options struct {
 	// itself builds no windows: it stores the analysis sidecar, and analysis
 	// builds from it. A missing map geometry fails that match's analysis.
 	EncounterGeometry encbuild.EncounterGeometry
+	// EncounterMapHash is the content hash of a map's geometry the EncounterBuild
+	// stamp folds in (encbuild.EncounterSource.MapHash). Nil fails the build.
+	EncounterMapHash func(mapName string) (string, error)
 	// AfterImport, when set, is called with the match id after the job's
 	// analyze pass and the ready status, before the job is marked done. It
 	// must not block: the profile-picture fetch (internal/avatars) only
@@ -336,6 +339,7 @@ type Importer struct {
 	budget            *budget.Budget             // nil ⇒ unbudgeted (see Options.Budget)
 	afterImport       func(matchID int64)        // nil ⇒ no background step (see Options.AfterImport)
 	encounterGeometry encbuild.EncounterGeometry // nil ⇒ an encounter build fails for the match
+	encounterMapHash  func(string) (string, error)
 
 	mu        sync.Mutex
 	cond      *sync.Cond // workers wait for work AND a free slot
@@ -376,6 +380,7 @@ func New(o Options) *Importer {
 		budget:            o.Budget,
 		afterImport:       o.AfterImport,
 		encounterGeometry: o.EncounterGeometry,
+		encounterMapHash:  o.EncounterMapHash,
 		queued:            map[int64]queueItem{},
 		cancels:           map[int64]context.CancelFunc{},
 		cancelled:         map[int64]bool{},
@@ -1492,7 +1497,7 @@ func netKeyFromInfoFile(path string) []byte {
 // encounterSource is where this importer's encounter build reads its inputs:
 // the matches directory (each match's analysis sidecar) and the geometry.
 func (im *Importer) encounterSource() encbuild.EncounterSource {
-	return encbuild.EncounterSource{MatchesDir: im.sidecarDir, Geometry: im.encounterGeometry}
+	return encbuild.EncounterSource{MatchesDir: im.sidecarDir, Geometry: im.encounterGeometry, MapHash: im.encounterMapHash}
 }
 
 // ReplayFacts is the match-level facts meta.json carries for the replay (the

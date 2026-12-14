@@ -66,6 +66,7 @@ func TestSidecarRouteServesWithEmptyStore(t *testing.T) {
 		EncounterGeometry: func(string, []encounter.DoorTrack) (encounter.Occluder, func(), error) {
 			return func(int, [3]float64, [3]float64) bool { return false }, func() {}, nil
 		},
+		EncounterMapHash: func(string) (string, error) { return "no-walls", nil },
 	})
 	t.Cleanup(im.Shutdown)
 
