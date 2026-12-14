@@ -50,8 +50,8 @@ function encodeRecords(records) {
     if (r.mask & STATE_FIELDS.ATTACK) push8(r.attack ? 1 : 0);
     if (r.mask & STATE_FIELDS.MONEY) push16(r.money);
     if (r.mask & STATE_FIELDS.HELMET) push8(r.helmet ? 1 : 0);
-    if (r.mask & STATE_FIELDS.MAIN_MAG) push16(r.mainMag);
-    if (r.mask & STATE_FIELDS.MAIN_RESERVE) push16(r.mainReserve);
+    if (r.mask & STATE_FIELDS.PRIMARY_MAG) push16(r.primaryMag);
+    if (r.mask & STATE_FIELDS.PRIMARY_RESERVE) push16(r.primaryReserve);
     if (r.mask & STATE_FIELDS.RELOADING) push8(r.reloading ? 1 : 0);
   }
   return new Uint8Array(out).buffer;
@@ -69,11 +69,11 @@ test('pinned record bytes decode (layout pin — THE current wire format)', () =
   // hp|money|helmet (0x181 → two-byte uvarint 81 03), hp 57,
   // money 16000 (u16 LE 80 3E), helmet 1.
   // Record D: the main-weapon case — frame 0, slot 0, mask
-  // mainMag|mainReserve (0x600 → uvarint 80 0C), mainMag 30 (1E 00),
-  // mainReserve 90 (5A 00).
+  // primaryMag|primaryReserve (0x600 → uvarint 80 0C), primaryMag 30 (1E 00),
+  // primaryReserve 90 (5A 00).
   // Record E: the reload case — frame 301, slot 2, mask reloading
   // (0x800 → uvarint 80 10), value 1. Values ride in bit order
-  // (mainMag/mainReserve/reloading after helmet), so a record that never
+  // (primaryMag/primaryReserve/reloading after helmet), so a record that never
   // sets 0x200/0x400/0x800 carries no such bytes.
   const bytes = new Uint8Array([
     0xac, 0x02, 0x01, 0x43, 57, 100, 1,
@@ -115,8 +115,8 @@ test('pinned record bytes decode (layout pin — THE current wire format)', () =
     frame: 0,
     slot: 0,
     mask: 0x600,
-    mainMag: 30,
-    mainReserve: 90,
+    primaryMag: 30,
+    primaryReserve: 90,
   });
 
   assert.deepEqual(records[4], {
@@ -129,12 +129,12 @@ test('pinned record bytes decode (layout pin — THE current wire format)', () =
 
 test('round-trip through the test encoder', () => {
   const wire = [
-    { frame: 0, slot: 0, mask: 0xfff, hp: 100, armor: 100, weaponIndex: 1, inventory: [1, 2], magAmmo: 30, reserveAmmo: 90, attack: false, money: 3400, helmet: true, mainMag: 30, mainReserve: 90, reloading: true },
+    { frame: 0, slot: 0, mask: 0xfff, hp: 100, armor: 100, weaponIndex: 1, inventory: [1, 2], magAmmo: 30, reserveAmmo: 90, attack: false, money: 3400, helmet: true, primaryMag: 30, primaryReserve: 90, reloading: true },
     { frame: 10, slot: 0, mask: STATE_FIELDS.HP, hp: 90 },
     { frame: 11, slot: 1, mask: STATE_FIELDS.ATTACK, attack: true },
     { frame: 65536, slot: 3, mask: STATE_FIELDS.MAG_AMMO | STATE_FIELDS.RESERVE_AMMO, magAmmo: 65535, reserveAmmo: 0 },
     { frame: 65537, slot: 0, mask: STATE_FIELDS.MONEY | STATE_FIELDS.HELMET, money: 16000, helmet: false },
-    { frame: 65538, slot: 2, mask: STATE_FIELDS.MAIN_MAG | STATE_FIELDS.MAIN_RESERVE, mainMag: 150, mainReserve: 200 },
+    { frame: 65538, slot: 2, mask: STATE_FIELDS.PRIMARY_MAG | STATE_FIELDS.PRIMARY_RESERVE, primaryMag: 150, primaryReserve: 200 },
   ];
   // The decoder resolves interned indices to names (weapon + inventory);
   // everything else round-trips byte-identically.
@@ -153,11 +153,10 @@ test('round-trip through the test encoder', () => {
 test('malformed streams throw instead of decoding garbage', () => {
   // Truncated hp value.
   assert.throws(() => parseState(new Uint8Array([0x01, 0x00, STATE_FIELDS.HP]).buffer), /truncated record/);
-  // Unknown field bit. (WHY: 0x800 is the legal RELOADING field, so the
-  // first illegal bit is 0x1000 — one past RELOADING — uvarint 80 20;
-  // an unknown bit must fail loudly, never skip; 0x80 is the legal
-  // money field.)
-  assert.throws(() => parseState(new Uint8Array([0x01, 0x00, 0x80, 0x20]).buffer), /unknown field bits/);
+  // Unknown field bit. (WHY: 0x2000 is the last legal field
+  // (secondaryReserve), so the first illegal bit is 0x4000 — uvarint
+  // 80 80 01; an unknown bit must fail loudly, never skip.)
+  assert.throws(() => parseState(new Uint8Array([0x01, 0x00, 0x80, 0x80, 0x01]).buffer), /unknown field bits/);
   // Truncated mask uvarint (mask byte says "more bytes follow").
   assert.throws(() => parseState(new Uint8Array([0x01, 0x00, 0x80]).buffer), /truncated mask varint/);
   // Truncated money value (money mask, stream ends before the u16).
@@ -236,8 +235,10 @@ test('buildStateIndex + stateAt: seeds unknown, deltas last-wins, binary search'
     attack: null,
     money: null,
     helmet: null,
-    mainMag: null,
-    mainReserve: null,
+    primaryMag: null,
+    primaryReserve: null,
+    secondaryMag: null,
+    secondaryReserve: null,
     reloading: null,
   });
   // Out-of-range slot: all null, no throw.

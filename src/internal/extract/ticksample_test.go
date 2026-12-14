@@ -8,7 +8,7 @@ import "testing"
 // when a position was sampled — a dead frame can never hand the windows a
 // position, in-air flag or (downstream) speed.
 func TestTickSampleMerge(t *testing.T) {
-	alive := buildStateSample(76561198000000001, true, 87, 100, 2350, true, "ak47", []string{"ak47"}, 30, 90, 30, 90, false, false)
+	alive := buildStateSample(76561198000000001, true, 87, 100, 2350, true, "ak47", []string{"ak47"}, 30, 90, weaponSlots{primaryMag: 30, primaryReserve: 90}, false, false)
 	alive.Side = "t"
 	pos := PositionPlayer{SteamID: 76561198000000001, X: 1.5, Y: -2.25, Z: 64, Air: true, Side: "t"}
 
@@ -20,7 +20,7 @@ func TestTickSampleMerge(t *testing.T) {
 		t.Errorf("alive position = %+v", got)
 	}
 
-	dead := buildStateSample(0xFF00000000000007, false, 40, 50, 1200, false, "deagle", nil, 0, 0, 0, 0, false, false)
+	dead := buildStateSample(0xFF00000000000007, false, 40, 50, 1200, false, "deagle", nil, 0, 0, weaponSlots{}, false, false)
 	dead.Side = "ct"
 	got = tickSample(dead, PositionPlayer{}, false)
 	if got.Alive || got.Money != 1200 || got.Side != "ct" {

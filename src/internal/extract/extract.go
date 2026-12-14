@@ -65,8 +65,9 @@ type PositionSink interface {
 // change records. Every field is READ from the parser per frame (never
 // arithmetically reconstructed): HP/Armor are pl.Health()/pl.Armor(), the
 // weapon fields are pl.ActiveWeapon()/pl.Weapons() (canonical wepName
-// vocabulary — the same strings events.weapon carries; MainMag/MainReserve
-// are the MAIN — stowed — weapon's ammo, see scanWeapons), Attack is
+// vocabulary — the same strings events.weapon carries; PrimaryMag/Reserve and
+// SecondaryMag/Reserve are the first primary's and secondary's ammo, see
+// scanWeapons), Attack is
 // pl.IsPressingButton(common.ButtonAttack), and Reloading is
 // pl.IsReloading (demoinfocs' live flag: set by the weapon_reload event,
 // cleared when the active weapon changes — a weapon switch CANCELS the
@@ -94,20 +95,22 @@ type PositionSink interface {
 // last-known reload (unlike weapon/ammo, which keep last-known through
 // death: a reload is an ACTION, not equipment state).
 type StatePlayer struct {
-	SteamID     uint64
-	HP          int  // 0..255, forced 0 when !Alive
-	Armor       int  // 0..255 as read (even when !Alive)
-	Money       int  // unspent account $, 0..65535 as read (even when !Alive)
-	Helmet      bool // wearing head armor, as read (even when !Alive)
-	Weapon      string
-	Inventory   []string // canonical names; nil when !Alive
-	MagAmmo     int      // active weapon magazine; 0 when !Alive
-	ReserveAmmo int      // active weapon reserve; 0 when !Alive
-	MainMag     int      // MAIN (stowed) weapon magazine; 0 when !Alive or no firearm carried
-	MainReserve int      // MAIN (stowed) weapon reserve; 0 when !Alive or no firearm carried
-	Attack      bool
-	Reloading   bool // active weapon mid-reload (pl.IsReloading); false when !Alive
-	Alive       bool
+	SteamID          uint64
+	HP               int  // 0..255, forced 0 when !Alive
+	Armor            int  // 0..255 as read (even when !Alive)
+	Money            int  // unspent account $, 0..65535 as read (even when !Alive)
+	Helmet           bool // wearing head armor, as read (even when !Alive)
+	Weapon           string
+	Inventory        []string // canonical names; nil when !Alive
+	MagAmmo          int      // active weapon magazine; 0 when !Alive
+	ReserveAmmo      int      // active weapon reserve; 0 when !Alive
+	PrimaryMag       int      // first primary's magazine (pl.Weapons order); 0 when !Alive or none carried
+	PrimaryReserve   int      // first primary's reserve; 0 when !Alive or none carried
+	SecondaryMag     int      // first secondary's magazine; 0 when !Alive or none carried
+	SecondaryReserve int      // first secondary's reserve; 0 when !Alive or none carried
+	Attack           bool
+	Reloading        bool // active weapon mid-reload (pl.IsReloading); false when !Alive
+	Alive            bool
 	// Side is the identity's team at this frame (sideString: "ct"/"t", ""
 	// when unassigned), sampled alive or dead — a direct read, never
 	// carried forward. The sidecar state stream does not encode it (the
@@ -890,24 +893,20 @@ func sampleStatePlayer(identity, pawn *common.Player) StatePlayer {
 	alive := pawn.IsAlive()
 	var inventory []string
 	weapon, mag, reserve := "", 0, 0
-	mainMag, mainReserve, reloading := 0, 0, false
+	var slots weaponSlots
+	reloading := false
 	if alive {
 		active := pawn.ActiveWeapon()
 		weapon = wepName(active)
-		var main *common.Equipment
-		inventory, main = scanWeapons(pawn.Weapons())
+		inventory, slots = scanWeapons(pawn.Weapons())
 		if active != nil {
 			mag = active.AmmoInMagazine()
 			reserve = active.AmmoReserve()
 		}
-		if main != nil {
-			mainMag = main.AmmoInMagazine()
-			mainReserve = main.AmmoReserve()
-		}
 		reloading = pawn.IsReloading
 	}
 	s := buildStateSample(playerKey(identity), alive, pawn.Health(), pawn.Armor(), identity.Money(), pawn.HasHelmet(),
-		weapon, inventory, mag, reserve, mainMag, mainReserve, pawn.IsPressingButton(common.ButtonAttack), reloading)
+		weapon, inventory, mag, reserve, slots, pawn.IsPressingButton(common.ButtonAttack), reloading)
 	s.Side = sideString(identity.Team)
 	return s
 }
@@ -938,35 +937,41 @@ func tickSample(st StatePlayer, pos PositionPlayer, hasPos bool) models.TickSamp
 }
 
 // scanWeapons walks one participant's weapon list IN ORDER (pl.Weapons()
-// — the same loop order the frontend's `inventory` array is built from,
-// so both sides see the same first-primary/first-secondary) and returns
-// the canonical inventory names plus the MAIN weapon: the first primary,
-// else the first secondary, else nil (NO firearm carried — a knife round
-// or a dropped sidearm yields no main, so the card shows nothing; there
-// is deliberately no starter-pistol fallback here).
-//
-// Frontend twin: loadout.js mainWeaponOf(inventory, { starter: false })
-// — the sets themselves are models.IsPrimaryWeapon/IsSecondaryWeapon
-// (quoted from loadout.js's PRIMARY_WEAPONS/SECONDARY_WEAPONS).
-func scanWeapons(weapons []*common.Equipment) (inventory []string, main *common.Equipment) {
-	var secondary *common.Equipment
+// — the same loop order the frontend's `inventory` array is built from)
+// and returns the canonical inventory names plus the ammo of the first
+// primary and of the first secondary. Which one is the MAIN weapon is Replay's
+// choice (loadout.js mainWeaponOf: the primary, else the secondary), so the
+// import stores both facts and no pick.
+func scanWeapons(weapons []*common.Equipment) (inventory []string, slots weaponSlots) {
+	var primary, secondary *common.Equipment
 	for _, w := range weapons {
 		if w == nil {
 			continue
 		}
 		name := wepName(w)
 		inventory = append(inventory, name)
-		if main == nil && models.IsPrimaryWeapon(name) {
-			main = w // first primary wins, wherever it sits in the order
+		if primary == nil && models.IsPrimaryWeapon(name) {
+			primary = w // first primary wins, wherever it sits in the order
 		}
 		if secondary == nil && models.IsSecondaryWeapon(name) {
 			secondary = w
 		}
 	}
-	if main == nil {
-		main = secondary
+	if primary != nil {
+		slots.primaryMag, slots.primaryReserve = primary.AmmoInMagazine(), primary.AmmoReserve()
 	}
-	return inventory, main
+	if secondary != nil {
+		slots.secondaryMag, slots.secondaryReserve = secondary.AmmoInMagazine(), secondary.AmmoReserve()
+	}
+	return inventory, slots
+}
+
+// weaponSlots is the ammo of the first primary and the first secondary the
+// player carries (zero when the slot is empty). The import stores both; Replay
+// picks the main weapon (loadout.js mainWeaponOf).
+type weaponSlots struct {
+	primaryMag, primaryReserve     int
+	secondaryMag, secondaryReserve int
 }
 
 // buildStateSample is the pure shaping rule the sidecar stream depends on
@@ -983,7 +988,7 @@ func scanWeapons(weapons []*common.Equipment) (inventory []string, main *common.
 // death mid-reload ends the reload). Values are clamped onto the stored
 // wire widths here (u8 HP/armor, u16 money/ammo) so the writer never
 // truncates.
-func buildStateSample(steamID uint64, alive bool, health, armor, money int, helmet bool, weapon string, inventory []string, mag, reserve, mainMag, mainReserve int, attack, reloading bool) StatePlayer {
+func buildStateSample(steamID uint64, alive bool, health, armor, money int, helmet bool, weapon string, inventory []string, mag, reserve int, slots weaponSlots, attack, reloading bool) StatePlayer {
 	s := StatePlayer{
 		SteamID:   steamID,
 		HP:        clampState8(health),
@@ -1001,8 +1006,10 @@ func buildStateSample(steamID uint64, alive bool, health, armor, money int, helm
 	s.Weapon = weapon
 	s.MagAmmo = clampState16(mag)
 	s.ReserveAmmo = clampState16(reserve)
-	s.MainMag = clampState16(mainMag)
-	s.MainReserve = clampState16(mainReserve)
+	s.PrimaryMag = clampState16(slots.primaryMag)
+	s.PrimaryReserve = clampState16(slots.primaryReserve)
+	s.SecondaryMag = clampState16(slots.secondaryMag)
+	s.SecondaryReserve = clampState16(slots.secondaryReserve)
 	if len(inventory) > 0 {
 		s.Inventory = make([]string, len(inventory))
 		copy(s.Inventory, inventory)

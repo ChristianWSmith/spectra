@@ -22,18 +22,18 @@ const (
 // stowed AK's 30/90, sampled by extract.scanWeapons).
 func aliveSample(id uint64, hp int) extract.StatePlayer {
 	return extract.StatePlayer{
-		SteamID:     id,
-		HP:          hp,
-		Armor:       100,
-		Money:       3700,
-		Helmet:      true,
-		Weapon:      "AK-47",
-		Inventory:   []string{"AK-47", "USP-S"},
-		MagAmmo:     30,
-		ReserveAmmo: 90,
-		MainMag:     30,
-		MainReserve: 90,
-		Alive:       true,
+		SteamID:        id,
+		HP:             hp,
+		Armor:          100,
+		Money:          3700,
+		Helmet:         true,
+		Weapon:         "AK-47",
+		Inventory:      []string{"AK-47", "USP-S"},
+		MagAmmo:        30,
+		ReserveAmmo:    90,
+		PrimaryMag:     30,
+		PrimaryReserve: 90,
+		Alive:          true,
 	}
 }
 
@@ -248,17 +248,19 @@ func TestStateStreamExplicit(t *testing.T) {
 	// was dead. Both end NOT reloading: A's run closed on completion
 	// (f10), B's on the death that interrupted it (f9).
 	type recon struct {
-		hp, armor    uint8
-		weapon       string
-		inv          []uint8
-		mag, reserve uint16
-		mainMag      uint16
-		mainReserve  uint16
-		money        uint16
-		helmet       bool
-		attack       bool
-		reloading    bool
-		weaponSeen   bool
+		hp, armor        uint8
+		weapon           string
+		inv              []uint8
+		mag, reserve     uint16
+		primaryMag       uint16
+		primaryReserve   uint16
+		secondaryMag     uint16
+		secondaryReserve uint16
+		money            uint16
+		helmet           bool
+		attack           bool
+		reloading        bool
+		weaponSeen       bool
 	}
 	var ra, rb recon
 	for _, r := range recs {
@@ -285,11 +287,11 @@ func TestStateStreamExplicit(t *testing.T) {
 		if r.Has(StateReserveAmmo) {
 			dst.reserve = r.ReserveAmmo
 		}
-		if r.Has(StateMainMag) {
-			dst.mainMag = r.MainMag
+		if r.Has(StatePrimaryMag) {
+			dst.primaryMag = r.PrimaryMag
 		}
-		if r.Has(StateMainReserve) {
-			dst.mainReserve = r.MainReserve
+		if r.Has(StatePrimaryReserve) {
+			dst.primaryReserve = r.PrimaryReserve
 		}
 		if r.Has(StateAttack) {
 			dst.attack = r.Attack
@@ -303,16 +305,22 @@ func TestStateStreamExplicit(t *testing.T) {
 		if r.Has(StateReloading) {
 			dst.reloading = r.Reloading
 		}
+		if r.Has(StateSecondaryMag) {
+			dst.secondaryMag = r.SecondaryMag
+		}
+		if r.Has(StateSecondaryReserve) {
+			dst.secondaryReserve = r.SecondaryReserve
+		}
 	}
 	if ra.hp != 90 || ra.attack || ra.weapon != "AK-47" || ra.mag != 30 || ra.reserve != 90 ||
-		ra.mainMag != 30 || ra.mainReserve != 90 || ra.money != 3700 || !ra.helmet || ra.reloading {
+		ra.primaryMag != 30 || ra.primaryReserve != 90 || ra.money != 3700 || !ra.helmet || ra.reloading {
 		t.Errorf("A reconstructed = %+v, want hp90/no trigger/AK-47/30/90/main 30/90/$3700/helmet/not reloading", ra)
 	}
 	if len(ra.inv) != 2 {
 		t.Errorf("A inventory = %v, want 2 entries", ra.inv)
 	}
 	if rb.hp != 100 || rb.attack || rb.weapon != "AK-47" || !rb.weaponSeen ||
-		rb.mainMag != 30 || rb.mainReserve != 90 ||
+		rb.primaryMag != 30 || rb.primaryReserve != 90 ||
 		rb.money != 4100 || !rb.helmet || rb.reloading {
 		t.Errorf("B reconstructed = %+v, want hp100/no trigger/last-known AK-47 + main 30/90/$4100 (streamed while dead)/helmet/not reloading (death ended it)", rb)
 	}
@@ -591,7 +599,7 @@ func TestStateAbsentFailsSoft(t *testing.T) {
 // fixtures ARE the layout pin; AGENTS.md). Masks below 0x80 stay
 // single-byte uvarints; the money/helmet mask (0x181), the main mask
 // (0x600) and the reload mask (0x800) are the two-byte cases. Values
-// ride in bit order (mainMag/mainReserve/reloading after helmet), which
+// ride in bit order (primaryMag/primaryReserve/reloading after helmet), which
 // the fixtures pin too.
 func TestStateRecordPinnedBytes(t *testing.T) {
 	s := stateSample{hp: 57, armor: 100, attack: true}
@@ -640,12 +648,12 @@ func TestStateRecordPinnedBytes(t *testing.T) {
 		t.Fatalf("decoded record3 = %+v, want hp57/$16000/helmet", recs3)
 	}
 
-	// main-weapon record: mask mainMag|mainReserve = 0x200|0x400 =
-	// 0x600 → uvarint 80 0C, mainMag 30 → u16 LE 1E 00, mainReserve 90
+	// main-weapon record: mask primaryMag|primaryReserve = 0x200|0x400 =
+	// 0x600 → uvarint 80 0C, primaryMag 30 → u16 LE 1E 00, primaryReserve 90
 	// → 5A 00. (WHY: pins the main-weapon fields — they ride AFTER
 	// helmet in the value order, see the layout doc.)
-	s4 := stateSample{mainMag: 30, mainReserve: 90}
-	got4 := appendStateRecord(nil, 0, 0, StateMainMag|StateMainReserve, s4, func(string) uint8 { return 0 })
+	s4 := stateSample{primaryMag: 30, primaryReserve: 90}
+	got4 := appendStateRecord(nil, 0, 0, StatePrimaryMag|StatePrimaryReserve, s4, func(string) uint8 { return 0 })
 	want4 := []byte{0x00, 0x00, 0x80, 0x0C, 0x1E, 0x00, 0x5A, 0x00}
 	if !bytes.Equal(got4, want4) {
 		t.Fatalf("record4 = %x, want %x", got4, want4)
@@ -654,12 +662,29 @@ func TestStateRecordPinnedBytes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DecodeStateRecords(record4): %v", err)
 	}
-	if len(recs4) != 1 || recs4[0].MainMag != 30 || recs4[0].MainReserve != 90 {
+	if len(recs4) != 1 || recs4[0].PrimaryMag != 30 || recs4[0].PrimaryReserve != 90 {
 		t.Fatalf("decoded record4 = %+v, want main 30/90", recs4)
 	}
 
+	// secondary record: mask secondaryMag|secondaryReserve = 0x1000|0x2000
+	// = 0x3000 → uvarint 80 60, secondaryMag 20 → 14 00, secondaryReserve
+	// 60 → 3C 00. (WHY: the slot ammo the import stores for Replay's pick.)
+	s6 := stateSample{secondaryMag: 20, secondaryReserve: 60}
+	got6 := appendStateRecord(nil, 0, 0, StateSecondaryMag|StateSecondaryReserve, s6, func(string) uint8 { return 0 })
+	want6 := []byte{0x00, 0x00, 0x80, 0x60, 0x14, 0x00, 0x3C, 0x00}
+	if !bytes.Equal(got6, want6) {
+		t.Fatalf("record6 = %x, want %x", got6, want6)
+	}
+	recs6, err := DecodeStateRecords(want6)
+	if err != nil {
+		t.Fatalf("DecodeStateRecords(record6): %v", err)
+	}
+	if len(recs6) != 1 || recs6[0].SecondaryMag != 20 || recs6[0].SecondaryReserve != 60 {
+		t.Fatalf("decoded record6 = %+v, want secondary 20/60", recs6)
+	}
+
 	// reload record: mask reloading = 0x800 → uvarint 80 10, value 1.
-	// (WHY: pins the reloading field — it rides AFTER mainReserve in
+	// (WHY: pins the reloading field — it rides AFTER primaryReserve in
 	// the value order, see the layout doc.)
 	s5 := stateSample{reloading: true}
 	got5 := appendStateRecord(nil, 301, 2, StateReloading, s5, func(string) uint8 { return 0 })
@@ -683,11 +708,10 @@ func TestStateCorrupt(t *testing.T) {
 	if _, err := DecodeStateRecords([]byte{0x01, 0x00, byte(StateHP)}); !errCorrupts(err) {
 		t.Errorf("truncated hp: err = %v, want corrupt", err)
 	}
-	// Unknown field bit. (WHY: 0x800 is the legal reloading field, so
-	// the first illegal bit is 0x1000 — one past StateReloading —
-	// uvarint 80 20; an unknown bit must fail loudly, never skip; 0x80
-	// is the legal money field.)
-	if _, err := DecodeStateRecords([]byte{0x01, 0x00, 0x80, 0x20}); !errCorrupts(err) {
+	// Unknown field bit. (WHY: 0x2000 is the last legal field
+	// (secondaryReserve), so the first illegal bit is 0x4000 — uvarint
+	// 80 80 01; an unknown bit must fail loudly, never skip.)
+	if _, err := DecodeStateRecords([]byte{0x01, 0x00, 0x80, 0x80, 0x01}); !errCorrupts(err) {
 		t.Errorf("unknown bit: err = %v, want corrupt", err)
 	}
 	// Mask wider than u16 (65536 — must not truncate into valid bits).
@@ -748,7 +772,8 @@ func sameStateRecord(a, b StateRecord) bool {
 		a.HP != b.HP || a.Armor != b.Armor || a.Weapon != b.Weapon ||
 		a.MagAmmo != b.MagAmmo || a.ReserveAmmo != b.ReserveAmmo ||
 		a.Attack != b.Attack || a.Money != b.Money || a.Helmet != b.Helmet ||
-		a.MainMag != b.MainMag || a.MainReserve != b.MainReserve ||
+		a.PrimaryMag != b.PrimaryMag || a.PrimaryReserve != b.PrimaryReserve ||
+		a.SecondaryMag != b.SecondaryMag || a.SecondaryReserve != b.SecondaryReserve ||
 		a.Reloading != b.Reloading {
 		return false
 	}

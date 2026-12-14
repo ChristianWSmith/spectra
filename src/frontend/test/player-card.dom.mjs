@@ -22,7 +22,7 @@ import './compile-worker-node.mjs';
 // held-item weapon-row modes: a knife/util/C4 ACTIVE in hand rides INSIDE
 // the MAIN weapon's chip, right after the gun icon (the old .pc-hsep
 // separator is gone for good — markup and CSS), with the MAIN weapon's
-// ammo (v3 mainMag/mainReserve) still right-pinned at the row's edge; a
+// ammo (primaryMag/primaryReserve) still right-pinned at the row's edge; a
 // knife-round inventory renders the bare held icon (no name), and a
 // firearm active renders no held indicator at all — and the RELOAD ring:
 // hidden when reloadProgress is null, a grey track + a dasharray-swept
@@ -782,8 +782,8 @@ const heldBase = {
     magAmmo: 1, // the knife's artifact ammo — must never be displayed
     reserveAmmo: 0,
     inventory: ['AK-47', 'Knife', 'Smoke Grenade', 'Flashbang', 'Flashbang'],
-    mainMag: 30,
-    mainReserve: 90,
+    primaryMag: 30,
+    primaryReserve: 90,
   },
   iconURLs: { ...fullCard.iconURLs, Knife: '/api/icons/knife.svg' },
 };
@@ -877,7 +877,7 @@ check(
 const rootH3 = await show({
   card: {
     ...heldBase,
-    state: { ...heldBase.state, inventory: ['Knife'], mainMag: 0, mainReserve: 0 },
+    state: { ...heldBase.state, inventory: ['Knife'], primaryMag: 0, primaryReserve: 0 },
     onToggleMute: () => {},
   },
 });
@@ -978,8 +978,8 @@ const rootH6 = await show({
       ...heldBase.state,
       weapon: 'Knife',
       inventory: ['M4A1', 'Knife'], // M4A1-S + knife — the reported pair
-      mainMag: 20,
-      mainReserve: 60,
+      primaryMag: 20,
+      primaryReserve: 60,
     },
     iconURLs: { ...heldBase.iconURLs, M4A1: '/api/icons/m4a1_silencer.svg' },
     onToggleMute: () => {},

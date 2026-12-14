@@ -52,15 +52,14 @@ package sidecar
 //	                     like armor, read as-is even when dead (0/false on
 //	                     a dead pawn is the sampled value, not a guess);
 //	                     consumers gate on Alive.
-//	  0x200 mainMag     uint16 LE — the MAIN (stowed) weapon's magazine:
-//	                     the first primary, else the first secondary, of
-//	                     pl.Weapons() order (extract.scanWeapons — the Go
-//	                     twin of loadout.js mainWeaponOf with NO starter
-//	                     fallback). Sampled alive like magAmmo (the death
-//	                     gate suppresses it) and 0/0 when no firearm is
-//	                     carried (knife round / dropped sidearm).
-//	  0x400 mainReserve uint16 LE — the main weapon's reserve ammo; same
-//	                     rules as mainMag.
+//	  0x200 primaryMag  uint16 LE — the magazine of the FIRST primary in
+//	                     pl.Weapons() order (extract.scanWeapons). Sampled
+//	                     alive like magAmmo (the death gate suppresses it);
+//	                     0 when no primary is carried. Replay picks the
+//	                     main weapon (loadout.js mainWeaponOf): the primary
+//	                     when one is carried, else the secondary.
+//	  0x400 primaryReserve uint16 LE — that primary's reserve ammo; same
+//	                     rules as primaryMag.
 //	  0x800 reloading   uint8 0/1 — the ACTIVE weapon is mid-reload
 //	                     (pl.IsReloading, sampled ALIVE only → false on
 //	                     every dead sample). Unlike the weapon/ammo bits
@@ -73,6 +72,14 @@ package sidecar
 //	                     event sets it, a weapon SWITCH clears it
 //	                     (cancellation) and the clip change clears it
 //	                     (completion) — the stream only samples it.
+//	  0x1000 secondaryMag uint16 LE — the magazine of the FIRST secondary
+//	                     in pl.Weapons() order; same rules as primaryMag.
+//	  0x2000 secondaryReserve uint16 LE — that secondary's reserve ammo.
+//
+// The stream stores BOTH slots' ammo (no main-weapon pick at import): Replay
+// shows the primary's ammo when a primary is carried, else the secondary's.
+// The layout has no version field: a stream written before this layout is
+// not readable and the match is re-imported (pre-release policy).
 //
 // NOTE helmet deliberately rides its own bit: it CANNOT be derived from
 // inventory — armor/helmet are pawn item-service props, not equipment
@@ -80,9 +87,9 @@ package sidecar
 // demo: 22 distinct inventory names, no "Kevlar Vest"/"Kevlar + Helmet",
 // while 707,352 alive samples had helmet=true).
 //
-// Values are written in bit order: mainMag/mainReserve/reloading ride
-// after helmet in the value order (a record that carries no main-weapon
-// or reload state simply never sets bits 0x200/0x400/0x800) —
+// Values are written in bit order: the primary and secondary ammo and the
+// reload flag ride after helmet in the value order (a record that carries
+// no weapon ammo or reload state simply never sets bits 0x200 to 0x2000) —
 // TestStateRecordPinnedBytes pins that byte layout.
 //
 // A record is emitted only when a sampled field CHANGED (or on a seed),
@@ -144,24 +151,27 @@ const (
 	StateBlockRecords = 256
 
 	// State field-mask bits (mask uvarint of every record).
-	StateHP          uint16 = 1 << 0
-	StateArmor       uint16 = 1 << 1
-	StateWeapon      uint16 = 1 << 2
-	StateInventory   uint16 = 1 << 3
-	StateMagAmmo     uint16 = 1 << 4
-	StateReserveAmmo uint16 = 1 << 5
-	StateAttack      uint16 = 1 << 6
-	StateMoney       uint16 = 1 << 7
-	StateHelmet      uint16 = 1 << 8
-	StateMainMag     uint16 = 1 << 9
-	StateMainReserve uint16 = 1 << 10
-	StateReloading   uint16 = 1 << 11
+	StateHP               uint16 = 1 << 0
+	StateArmor            uint16 = 1 << 1
+	StateWeapon           uint16 = 1 << 2
+	StateInventory        uint16 = 1 << 3
+	StateMagAmmo          uint16 = 1 << 4
+	StateReserveAmmo      uint16 = 1 << 5
+	StateAttack           uint16 = 1 << 6
+	StateMoney            uint16 = 1 << 7
+	StateHelmet           uint16 = 1 << 8
+	StatePrimaryMag       uint16 = 1 << 9
+	StatePrimaryReserve   uint16 = 1 << 10
+	StateReloading        uint16 = 1 << 11
+	StateSecondaryMag     uint16 = 1 << 12
+	StateSecondaryReserve uint16 = 1 << 13
 	// stateFields is the mask of every defined field bit of THE current
 	// layout; unknown bits are corruption — readers fail loudly, never
 	// skip or guess.
 	stateFields = StateHP | StateArmor | StateWeapon | StateInventory |
 		StateMagAmmo | StateReserveAmmo | StateAttack | StateMoney | StateHelmet |
-		StateMainMag | StateMainReserve | StateReloading
+		StatePrimaryMag | StatePrimaryReserve | StateReloading |
+		StateSecondaryMag | StateSecondaryReserve
 )
 
 // State sidecar file names inside a match directory.
@@ -186,21 +196,23 @@ var ErrNoState = errors.New("this match has no state data")
 // use StateAt-style reconstruction, never zero defaults. Weapon/Inventory
 // hold meta.weaponNames indices.
 type StateRecord struct {
-	Frame       int     // frame index (positions stream frame numbering)
-	Slot        int     // positions sidecar slot
-	Mask        uint16  // present fields
-	HP          uint8   // present iff Mask&StateHP
-	Armor       uint8   // present iff Mask&StateArmor
-	Weapon      uint8   // meta.weaponNames index; present iff Mask&StateWeapon
-	Inventory   []uint8 // name indices; present iff Mask&StateInventory
-	MagAmmo     uint16  // present iff Mask&StateMagAmmo
-	ReserveAmmo uint16  // present iff Mask&StateReserveAmmo
-	Attack      bool    // present iff Mask&StateAttack
-	Money       uint16  // unspent $; present iff Mask&StateMoney
-	Helmet      bool    // present iff Mask&StateHelmet
-	MainMag     uint16  // main (stowed) weapon magazine; present iff Mask&StateMainMag
-	MainReserve uint16  // main (stowed) weapon reserve; present iff Mask&StateMainReserve
-	Reloading   bool    // active weapon mid-reload; present iff Mask&StateReloading
+	Frame            int     // frame index (positions stream frame numbering)
+	Slot             int     // positions sidecar slot
+	Mask             uint16  // present fields
+	HP               uint8   // present iff Mask&StateHP
+	Armor            uint8   // present iff Mask&StateArmor
+	Weapon           uint8   // meta.weaponNames index; present iff Mask&StateWeapon
+	Inventory        []uint8 // name indices; present iff Mask&StateInventory
+	MagAmmo          uint16  // present iff Mask&StateMagAmmo
+	ReserveAmmo      uint16  // present iff Mask&StateReserveAmmo
+	Attack           bool    // present iff Mask&StateAttack
+	Money            uint16  // unspent $; present iff Mask&StateMoney
+	Helmet           bool    // present iff Mask&StateHelmet
+	PrimaryMag       uint16  // first primary's magazine; present iff Mask&StatePrimaryMag
+	PrimaryReserve   uint16  // first primary's reserve; present iff Mask&StatePrimaryReserve
+	Reloading        bool    // active weapon mid-reload; present iff Mask&StateReloading
+	SecondaryMag     uint16  // first secondary's magazine; present iff Mask&StateSecondaryMag
+	SecondaryReserve uint16  // first secondary's reserve; present iff Mask&StateSecondaryReserve
 }
 
 // Has reports whether the record carries field (a State* bit).
@@ -210,17 +222,19 @@ func (r StateRecord) Has(field uint16) bool { return r.Mask&field != 0 }
 // for the current frame. inventory aliases the sample's slice until the
 // record is stored (clone then) — the extract slice is frame-scoped.
 type stateSample struct {
-	hp, armor    uint8
-	weapon       string
-	inventory    []string
-	mag, reserve uint16
-	mainMag      uint16
-	mainReserve  uint16
-	money        uint16
-	attack       bool
-	helmet       bool
-	reloading    bool
-	alive        bool
+	hp, armor        uint8
+	weapon           string
+	inventory        []string
+	mag, reserve     uint16
+	primaryMag       uint16
+	primaryReserve   uint16
+	secondaryMag     uint16
+	secondaryReserve uint16
+	money            uint16
+	attack           bool
+	helmet           bool
+	reloading        bool
+	alive            bool
 }
 
 // newSampleState clamps one frame's sample onto the wire widths. The
@@ -255,8 +269,10 @@ func newSampleState(p extract.StatePlayer) stateSample {
 	}
 	s.mag = u16Clamp(p.MagAmmo)
 	s.reserve = u16Clamp(p.ReserveAmmo)
-	s.mainMag = u16Clamp(p.MainMag)
-	s.mainReserve = u16Clamp(p.MainReserve)
+	s.primaryMag = u16Clamp(p.PrimaryMag)
+	s.primaryReserve = u16Clamp(p.PrimaryReserve)
+	s.secondaryMag = u16Clamp(p.SecondaryMag)
+	s.secondaryReserve = u16Clamp(p.SecondaryReserve)
 	if n := len(p.Inventory); n > 0 {
 		if n > 255 {
 			n = 255 // wire count is a uint8; real inventories are ≤ ~12
@@ -319,11 +335,17 @@ func (prev stateSlot) maskFor(s stateSample, seed bool) uint16 {
 	if full || s.reserve != prev.reserve {
 		m |= StateReserveAmmo
 	}
-	if full || s.mainMag != prev.mainMag {
-		m |= StateMainMag
+	if full || s.primaryMag != prev.primaryMag {
+		m |= StatePrimaryMag
 	}
-	if full || s.mainReserve != prev.mainReserve {
-		m |= StateMainReserve
+	if full || s.primaryReserve != prev.primaryReserve {
+		m |= StatePrimaryReserve
+	}
+	if full || s.secondaryMag != prev.secondaryMag {
+		m |= StateSecondaryMag
+	}
+	if full || s.secondaryReserve != prev.secondaryReserve {
+		m |= StateSecondaryReserve
 	}
 	return m
 }
@@ -469,7 +491,8 @@ func (w *Writer) AddState(seed bool, players []extract.StatePlayer) error {
 			prev := st.last[slot]
 			next.weapon, next.inventory = prev.weapon, prev.inventory
 			next.mag, next.reserve = prev.mag, prev.reserve
-			next.mainMag, next.mainReserve = prev.mainMag, prev.mainReserve
+			next.primaryMag, next.primaryReserve = prev.primaryMag, prev.primaryReserve
+			next.secondaryMag, next.secondaryReserve = prev.secondaryMag, prev.secondaryReserve
 		}
 		st.last[slot] = stateSlot{valid: true, stateSample: next}
 	}
@@ -557,13 +580,13 @@ func appendStateRecord(dst []byte, frame int, slot uint8, mask uint16, s stateSa
 			dst = append(dst, 0)
 		}
 	}
-	// mainMag/mainReserve/reloading are APPENDED after helmet in the
-	// value order — see the layout doc.
-	if mask&StateMainMag != 0 {
-		dst = binary.LittleEndian.AppendUint16(dst, s.mainMag)
+	// The weapon ammo and reloading ride after helmet in bit order — see
+	// the layout doc.
+	if mask&StatePrimaryMag != 0 {
+		dst = binary.LittleEndian.AppendUint16(dst, s.primaryMag)
 	}
-	if mask&StateMainReserve != 0 {
-		dst = binary.LittleEndian.AppendUint16(dst, s.mainReserve)
+	if mask&StatePrimaryReserve != 0 {
+		dst = binary.LittleEndian.AppendUint16(dst, s.primaryReserve)
 	}
 	if mask&StateReloading != 0 {
 		if s.reloading {
@@ -571,6 +594,12 @@ func appendStateRecord(dst []byte, frame int, slot uint8, mask uint16, s stateSa
 		} else {
 			dst = append(dst, 0)
 		}
+	}
+	if mask&StateSecondaryMag != 0 {
+		dst = binary.LittleEndian.AppendUint16(dst, s.secondaryMag)
+	}
+	if mask&StateSecondaryReserve != 0 {
+		dst = binary.LittleEndian.AppendUint16(dst, s.secondaryReserve)
 	}
 	return dst
 }
@@ -727,13 +756,13 @@ func decodeStateRecordAt(b []byte, off int) (StateRecord, int, error) {
 		}
 		r.Helmet = v == 1
 	}
-	if r.Has(StateMainMag) {
-		if r.MainMag, err = u16(); err != nil {
+	if r.Has(StatePrimaryMag) {
+		if r.PrimaryMag, err = u16(); err != nil {
 			return r, 0, err
 		}
 	}
-	if r.Has(StateMainReserve) {
-		if r.MainReserve, err = u16(); err != nil {
+	if r.Has(StatePrimaryReserve) {
+		if r.PrimaryReserve, err = u16(); err != nil {
 			return r, 0, err
 		}
 	}
@@ -746,6 +775,16 @@ func decodeStateRecordAt(b []byte, off int) (StateRecord, int, error) {
 			return r, 0, errCorrupt("bad reloading flag")
 		}
 		r.Reloading = v == 1
+	}
+	if r.Has(StateSecondaryMag) {
+		if r.SecondaryMag, err = u16(); err != nil {
+			return r, 0, err
+		}
+	}
+	if r.Has(StateSecondaryReserve) {
+		if r.SecondaryReserve, err = u16(); err != nil {
+			return r, 0, err
+		}
 	}
 	return r, off, nil
 }
