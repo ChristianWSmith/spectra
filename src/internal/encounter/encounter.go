@@ -7,17 +7,22 @@
 // same shooter is skipped as a seed.
 package encounter
 
-import "sort"
+import (
+	"fmt"
+	"sort"
+)
 
 // BuildVersion is the manual code version of the encounter build rule (Build,
 // BuildWindows, the smoke gate's wiring in encbuild, and every constant they
 // read that is not a registry tunable: hullHalfWidth, the eye heights in
 // eyeZ, the sample box in hullBox, DoorOriginTolerance). Bump it when the windows
-// or samples the import stores would change for the same demo. The stored
+// or samples the build would store change for the same inputs. The stored
 // encounters carry the EncounterBuild stamp (analytics.Derivations): a bump, or
-// a change to a registry tunable the build reads (SMOKE_RADIUS), makes every
-// match built under the old rule behind, and the fix is a re-parse
-// (Reprocess), because the per-frame parser state is not kept.
+// a change to a registry tunable the build reads (SMOKE_RADIUS), or to the
+// geometry constants (GeometryConstantsCanonical, declared as its input), makes
+// every match built under the old rule stale. A stale stamp recomputes from the
+// analysis sidecar and the stored facts (encbuild.EncounterBuildStep), with no
+// re-parse and no Reprocess.
 const BuildVersion = 4
 
 // Pos is one participant's sampled position at a frame.
@@ -106,9 +111,26 @@ type Stats struct {
 // eyeZ is the eye height above the sampled origin (crouching or standing).
 func eyeZ(p Pos) float64 {
 	if p.Duck {
-		return 46
+		return eyeCrouch
 	}
-	return 64
+	return eyeStanding
+}
+
+// The eye heights and the hull's top offset above the eye (see hullBox). They are
+// geometry constants of the build rule: GeometryConstantsCanonical is their fingerprint
+// form, declared as an EncounterBuild input, so a change to any of them moves the stamp.
+const (
+	eyeStanding   = 64.0
+	eyeCrouch     = 46.0
+	hullTopOffset = 8.0
+)
+
+// GeometryConstantsCanonical is the canonical text of the build's code constants
+// that shape its samples (the hull half width, the eye heights, the hull top offset
+// and the door origin tolerance). EncounterBuild declares it as an input.
+func GeometryConstantsCanonical() string {
+	return fmt.Sprintf("hull_half_width=%g;eye_standing=%g;eye_crouch=%g;hull_top_offset=%g;door_origin_tolerance=%g;",
+		hullHalfWidth, eyeStanding, eyeCrouch, hullTopOffset, DoorOriginTolerance)
 }
 
 func eye(p Pos) [3]float64 { return [3]float64{p.X, p.Y, p.Z + eyeZ(p)} }

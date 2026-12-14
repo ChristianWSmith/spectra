@@ -136,6 +136,13 @@ func StageRanges(copies bool) map[string]StageRange {
 	return out
 }
 
+// PlottedEventKinds is THE canonical list of the event kinds a map surface
+// plots: kills, deaths and damage read events, and the per-grenade heatmaps
+// read grenade_throw (the throw origin) and grenade (the blast). Zone linkage
+// (analytics.ZoneLinks) writes rows for exactly these kinds, and the root
+// heatmap test pins the kinds its heatmap registries read to this list.
+var PlottedEventKinds = []string{EventKill, EventDamage, EventGrenadeThrow, EventGrenade}
+
 // Event kinds (events.kind). The timeline filter and round views key off
 // these strings; keep them stable once shipped.
 const (

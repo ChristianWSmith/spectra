@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"maps"
 	"math"
 	"path/filepath"
 	"strconv"
@@ -1033,5 +1034,28 @@ func TestHeatmapPresenceSkipsFreezeTime(t *testing.T) {
 	if empty.Samples != 0 || empty.Max != 0 || len(empty.Cells) != heatmapGridSide*heatmapGridSide {
 		t.Errorf("all-freeze presence = %d samples / max %v / %d cells, want an empty raster",
 			empty.Samples, empty.Max, len(empty.Cells))
+	}
+}
+
+// TestPlottedEventKindsMatchTheHeatmapKinds holds the canonical plotted kind list
+// (models.PlottedEventKinds, which zone linkage reads) to the event kinds the
+// heatmap surfaces actually read: the kills/deaths/damage kinds and every
+// per-grenade kind. A kind added to one side alone fails here.
+func TestPlottedEventKindsMatchTheHeatmapKinds(t *testing.T) {
+	read := map[string]bool{}
+	for _, kind := range []string{"kills", "deaths", "damage"} {
+		ek, _ := eventHeatmapKind(kind)
+		read[ek] = true
+	}
+	for kind := range grenadeHeatmapKinds {
+		ek, _ := eventHeatmapKind(kind)
+		read[ek] = true
+	}
+	want := map[string]bool{}
+	for _, k := range models.PlottedEventKinds {
+		want[k] = true
+	}
+	if !maps.Equal(read, want) {
+		t.Fatalf("heatmap kinds read event kinds %v, models.PlottedEventKinds is %v", read, want)
 	}
 }

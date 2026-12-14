@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"strings"
 
 	"github.com/ChristianWSmith/spectra/internal/store"
 	"github.com/ChristianWSmith/spectra/internal/thresholds"
@@ -90,6 +91,13 @@ func throwStrength(v float64) string {
 // starting at forward and turning left.
 var throwDirNames = [8]string{"f", "fl", "l", "bl", "b", "br", "r", "fr"}
 
+// throwSectorCanonical is the fingerprint form of the sector table (its count and its names):
+// ThrowFacts declares it as its input (InThrowSectors), so a change to the sector count or
+// names moves the fingerprint.
+func throwSectorCanonical() string {
+	return fmt.Sprintf("sectors=%d;names=%s;", len(throwDirNames), strings.Join(throwDirNames[:], ","))
+}
+
 // displacementVelocity differences two sampled feet origins into the horizontal velocity (u/s).
 // ok is false for a non-positive or too-wide tick gap, so a stale pair never reads as a standstill.
 func displacementVelocity(p0, p1 []float64, t0, t1 int, tickRate float64) (vx, vy float64, ok bool) {
@@ -112,9 +120,10 @@ func throwDirection(yaw, vx, vy float64) (string, bool) {
 	fx, fy := math.Cos(rad), math.Sin(rad)
 	lx, ly := -fy, fx
 	ang := math.Atan2(vx*lx+vy*ly, vx*fx+vy*fy)
-	k := int(math.Round(ang/(math.Pi/4))) % 8
+	n := len(throwDirNames)
+	k := int(math.Round(ang/(2*math.Pi/float64(n)))) % n
 	if k < 0 {
-		k += 8
+		k += n
 	}
 	return throwDirNames[k], true
 }

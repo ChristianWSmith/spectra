@@ -11,23 +11,20 @@ package analytics
 
 import (
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
 	"github.com/ChristianWSmith/spectra/internal/zones"
 )
 
-// zoneLinkEventKinds are the event kinds a linkage is written for: exactly the
-// kinds the heatmap list plots (analyticservice.eventHeatmapKind and
-// heatmap.grenadeHeatmapKinds) — kills, deaths and damage read events, the
-// per-grenade kinds read grenade_throw (the throw origin) and grenade (the
-// blast). A kind nobody plots gets no linkage, so the table can never describe
-// a point no surface shows.
-var zoneLinkEventKinds = map[string]bool{
-	models.EventKill:         true,
-	models.EventDamage:       true,
-	models.EventGrenadeThrow: true,
-	models.EventGrenade:      true,
+// zoneLinkKindsCanonical is the fingerprint form of the event kinds a linkage is
+// written for (models.PlottedEventKinds: exactly the kinds the map surfaces plot,
+// so the table never describes a point no surface shows). ZoneLinks declares it
+// as its input (InZoneLinkKinds), so a change to the list moves its fingerprint.
+func zoneLinkKindsCanonical() string {
+	return strings.Join(models.PlottedEventKinds, ",")
 }
 
 // ZoneLinks derives one match's zone-event linkages. events are the match's
@@ -49,7 +46,7 @@ func ZoneLinks(events []models.Event, utils []models.UtilityEvent, zoneList []mo
 		})
 	}
 	for _, e := range events {
-		if !zoneLinkEventKinds[e.Kind] {
+		if !slices.Contains(models.PlottedEventKinds, e.Kind) {
 			continue
 		}
 		switch e.Kind {
