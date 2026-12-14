@@ -166,15 +166,16 @@ func (s *Store) SetEquipmentPrices(prices map[string]int) (bool, error) {
 	if samePrices(old, prices) {
 		return false, nil
 	}
+	// The sides are read before the transaction opens: the write path is one connection.
+	sides, err := s.EquipmentSides()
+	if err != nil {
+		return false, err
+	}
 	tx, err := s.db.Begin()
 	if err != nil {
 		return false, fmt.Errorf("couldn't save the equipment prices: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	sides, err := s.EquipmentSides()
-	if err != nil {
-		return false, err
-	}
 	if err := writePricesTx(tx, prices, sides); err != nil {
 		return false, err
 	}

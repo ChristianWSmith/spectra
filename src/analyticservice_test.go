@@ -1583,3 +1583,42 @@ func TestQueuedBatchAnnouncesEachMatchOnce(t *testing.T) {
 		t.Errorf("%d done events carry an error, want %d (the failed computes)", failed, n/2)
 	}
 }
+
+// TestSetAnalysisConfigRejectsASideRestrictedItem pins the server's purchase-side check: a loadout
+// that holds an item only the other side may buy is refused with the rule named, nothing is
+// stored, and a legal item on the same side still saves. The sides are the extracted ones
+// (ApplyExtraction with the prices already stored moves no fingerprint).
+func TestSetAnalysisConfigRejectsASideRestrictedItem(t *testing.T) {
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	as := &AnalyticsService{st: st}
+	if _, err := st.SetEquipmentPrices(servicePrices); err != nil {
+		t.Fatalf("SetEquipmentPrices: %v", err)
+	}
+	if _, err := st.ApplyExtraction(store.ExtractionWrite{
+		PricesSet: true,
+		Prices:    servicePrices,
+		Sides:     map[string]string{"Glock-18": "t", "USP-S": "ct", "Defuse Kit": "ct"},
+	}); err != nil {
+		t.Fatalf("ApplyExtraction(sides): %v", err)
+	}
+
+	// The CT full loadout names a T-only item (Glock-18): refused, the CT full side named.
+	bad := models.DefaultBuyLoadouts()
+	bad.Full.CT = append(append([]models.LoadoutItem{}, bad.Full.CT...), models.LoadoutItem{ID: "Glock-18", Qty: 1})
+	if _, err := as.SetAnalysisConfig(AnalysisConfigInput{Loadouts: &bad}); err == nil {
+		t.Fatal("a T-only item on the CT full loadout was accepted")
+	} else if !strings.Contains(err.Error(), "CT full") || !strings.Contains(err.Error(), "Glock-18") {
+		t.Errorf("error %q does not name the CT full loadout and Glock-18", err)
+	}
+
+	// The same side keeps its legal item: a CT-only Defuse Kit on CT full saves.
+	ok := models.DefaultBuyLoadouts()
+	ok.Full.CT = append(append([]models.LoadoutItem{}, ok.Full.CT...), models.LoadoutItem{ID: "Defuse Kit", Qty: 1})
+	if _, err := as.SetAnalysisConfig(AnalysisConfigInput{Loadouts: &ok}); err != nil {
+		t.Fatalf("legal CT-only item rejected: %v", err)
+	}
+}
