@@ -65,6 +65,11 @@ const (
 	// CS2 fixed simulation rate (analytics.DefaultTickRate, heat-event fallback).
 	UtilDefaultTickRate = 64
 
+	// ProfileWindowMatches is the career profile's mean window: the last this many ranked
+	// matches (the career_profile_window_mean_20 metric; the window is a stored-metric
+	// constant, not a frontend setting).
+	ProfileWindowMatches = 20
+
 	// Aim metrics (the shared aim SQL in aim_sql.go; schema.sql's aim rows read them). Times are
 	// whole milliseconds, angles whole degrees.
 	AimEngageWindowMS = 2000
@@ -204,6 +209,12 @@ var All = []Entry{
 		Source:    Source{Kind: KindResearch, Ref: "CS2 fixed simulation rate, golden demo"},
 		Consumers: Consumers{Go: true, SQL: true, JS: true}, Axis: AxisMetricConst,
 		Doc: "tick rate assumed when a match has none recorded",
+	},
+	{
+		Name: "PROFILE_WINDOW_MATCHES", Value: ProfileWindowMatches, Unit: "matches",
+		Source:    Source{Kind: KindTuning, Ref: "the career profile's mean window: the last 20 ranked matches"},
+		Consumers: Consumers{Go: true, SQL: true}, Axis: AxisMetricConst,
+		Doc: "how many of a player's most recent ranked matches the career window mean averages over",
 	},
 	{
 		Name: "AIM_ENGAGE_WINDOW_MS", Value: AimEngageWindowMS, Unit: "ms",

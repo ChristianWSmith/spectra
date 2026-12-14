@@ -235,7 +235,7 @@ The built-in list grows with each release, so this chapter does not count it.`,
 - \`{{RATIO_STORED_FLOOR:num:den}}\`: as \`{{RATIO_STORED:num:den}}\`, but the denominator is floored at one, the K/D convention.
 - \`{{ZONE_COUNT:kind}}\`, \`{{MAP_DIM_SUM:name}}\`, \`{{KD_FOLD}}\`: the zone statistics. \`ZONE_COUNT\` is the whole match statement of one heatmap kind over the zone each event sits in — \`kind\` is \`presence\`, \`kills\`, \`deaths\`, \`damage\` or a grenade kind such as \`he_thrown\`; \`MAP_DIM_SUM\` pools one stored per-match metric over a map's matches for each player and dim; \`KD_FOLD\` is the K/D fold over \`k\` and \`d\` CTEs of that shape (kills divided by deaths, floored at one, none with none). Their dim is the map and the zone's place in the map's zone set, joined by a bar, so the same zone name on two maps stays two rows.
 - \`{{WEAPON_KEY_VALUES}}\`: the display-name to weapon-key pairs, as a \`VALUES\` list.
-- \`{{CONST:NAME}}\`: a named engine threshold. The name is \`UTIL_DEFAULT_TICK_RATE\`. The aim metrics read the aim tables (the knob-free facts and the rules under the aim settings), not constants. An unknown name is refused with *unknown macro*.
+- \`{{CONST:NAME}}\`: a named engine threshold. The names are \`UTIL_DEFAULT_TICK_RATE\` and \`PROFILE_WINDOW_MATCHES\` (the career window mean's 20 matches). The aim metrics read the aim tables (the knob-free facts and the rules under the aim settings), not constants. An unknown name is refused with *unknown macro*.
 
 The argument forms above are exact. Some macros only make sense inside the statement shape they are written for (such as
 \`{{TOP_PER_MATCH:col}}\`, which needs its closing macro), so copy a built-in that uses one rather than writing it from this table.

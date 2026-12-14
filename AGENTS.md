@@ -722,7 +722,7 @@ The registry, in Compute order, with the tables each one writes:
 - `KillTags`: `kill_tags` (upstream `TradeOpps`)
 - `DeathUtility`: `death_utility`
 - `DeathDrops`: `death_drops` (the inferred death-drop rule, `analytics/deathdrops_rule.go` `InferDeathDrops`; `analytics/deathdrops.go` builds the rows)
-- `Classify`: `round_classifications`, `round_side_classes` (reads `TeamSides` for the switch indexes and each side's team)
+- `Classify`: `round_classifications`, `round_side_classes` (reads `TeamSides` for the switch indexes and each side's team; `round_side_classes.buy_group` is `saving` for an eco or force side, `analytics.buyGroupOf`, and the eco-and-force metrics read it, never the class list)
 - `FlashPairs`: none (in memory; the flash-to-blind pairing that `Utility` and `FlashBlinds` consume)
 - `Utility`: `utility_events`
 - `FlashBlinds`: `utility_flash_blinds`
@@ -749,6 +749,10 @@ Documented exceptions, each with its reason:
 - **Knife, warmup and pregame round discard is at import.** The extractor drops those rounds in `extract.agg.roundStart`. It is a parse-scope decision and is deliberately not user-settable (owner ruling, 2026-12-13). See the counted-rounds text in the ownership table near the end of the Conventions section.
 - **The team label pick stays in `synthCaptains` (`store/team_captains.go`).** It writes the canonical team names once, so the frontend cannot drift (owner ruling). `lib/teams.js` `pickPlayer` is the frontend twin.
 - **Zone label language stays as it is.** Localization will be handled at the extraction layer later (owner ruling).
+- **Profile window size is a registered metric constant.** `PROFILE_WINDOW_MATCHES` (`thresholds.ProfileWindowMatches`, read by `career_profile_window_mean_20` through `{{CONST:…}}`) is the career window mean's 20 matches. No frontend copy exists to read it, so it is not generated to JS.
+- **Knife is one stored weapon name.** The parser writes `Knife` for every knife model; `models.KnifeWeapon` is that name and the metric seeds spell it through `{{KNIFE_WEAPON:col}}` (replacing the name LIKE patterns the match weapon totals used).
+- **Zone values carry the credit gates.** A zone-value binding reads the same population as its zone count metric: `store.ZoneKindPopulation.Gate` joins `kill_credit.counts_as_kill` (kills), `counts_as_death` (deaths) or `damage_credit.counts` (damage), so `zonevalues.go` and the stored `match_zone_*` rows agree.
+- **Raw event counts stay raw by name.** The `raw_` seeds read event rows before the credit rules (`raw_round_kills_total` is the round-score cross-check), and their docs say so. Aim accuracy (`aimRuleHit`, the aim hit rule) and the utility damage (`utility_events.damage`, the stored paired definition) count their own rule, not `damage_credit`.
 - **Counter-strafe fraction is a game fact, not a setting.** It is the registered threshold `COUNTER_STRAFE_FRACTION` (`thresholds.CounterStrafeFraction`), read by `AimFacts`, and it is not an `analysis_settings` row (owner ruling).
 - **Grenade carry caps are game facts in the registry.** `UTIL_CARRY_MAX` and `UTIL_FLASH_CARRY_MAX` (`thresholds.UtilCarryMax`, `UtilFlashCarryMax`, cited to CS2.md "Grenade purchase / carry limits") are read by `lib/loadoutdefs.js` (generated) and by `validateCarryCaps` in `SetAnalysisConfig`, so the editor and the save agree.
 - **Floor learning constants are registered, and the scan key carries them.** `FLOOR_FRAME_RATE`, `FLOOR_SAMPLES_PER_SECOND`, `FLOOR_REACH` and `FLOOR_STEP_HEIGHT` feed `floorlearn`; `floorlearn.ScanKey` folds `FloorLearnVersion`, those values and the floor file hash into the `floor_scans` record, and the replay analysis stream fingerprint carries the same key (`streamInputs.FloorScan`). A change rescans the matches and republishes their streams.
@@ -778,6 +782,7 @@ Presentation policy (display behaviour over stored values, not game facts; these
 - **Economy verdict label.** `lib/econ.js` `verdictOutcome` shows the stored `underdog` verdict as the word "upset". The verdict is stored (`round_side_classes.verdict`); only the label is display.
 - **Trend rolling mean.** `TrendPanel` draws a rolling mean over `ROLL` (10) rounds or matches. A display smoothing window; the plotted series is stored.
 - **Library scoreline colouring.** `lib/views/Library.svelte` colours a match's score line by its stored winner (`matches.winner_team`). Display only.
+- **Win rate notability.** The career profile's notable win-rate difference is a display rule: the stored `profile_winrate_delta` and `profile_winrate_baseline_sd` (unthresholded, sd 0 for a one-match baseline) are the stored values, and a difference is notable when its absolute value is at least the sd and the sd is above 0. A view that shows the notability applies this rule; no metric SQL does (the former `profile_winrate_notable` thresholded at read time). No view reads the pair yet.
 - **Heatmap region filter sign.** `lib/heatmapshared.js` `regionFilter` picks the K/D sign for a region's filter. Display only.
 
 ### Replay and the replay sidecar are one-to-one (owner, 2026-12-13)
