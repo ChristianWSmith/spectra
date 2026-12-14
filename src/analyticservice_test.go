@@ -212,19 +212,19 @@ func TestRecomputeRunnerLifecycle(t *testing.T) {
 	release := make(chan struct{})
 	ranSecond := make(chan bool, 1)
 
-	if !rc.submit(7, emit, func() error { close(started); <-release; return nil }) {
+	if !rc.submit(7, false, emit, func() error { close(started); <-release; return nil }) {
 		t.Fatal("first submit was deduped")
 	}
 	<-started // run 7 holds the slot and is inside compute()
 
 	// Dedupe: a second submit for the in-flight match never starts a run.
-	if rc.submit(7, emit, func() error { t.Error("duplicate run started"); return nil }) {
+	if rc.submit(7, false, emit, func() error { t.Error("duplicate run started"); return nil }) {
 		t.Error("submit accepted while match 7 is already running")
 	}
 
 	// A different match queues behind the slot: it is announced as queued at
 	// once, and its compute does not start while the slot is held.
-	if !rc.submit(8, emit, func() error { ranSecond <- true; return errors.New("boom") }) {
+	if !rc.submit(8, false, emit, func() error { ranSecond <- true; return errors.New("boom") }) {
 		t.Fatal("second submit was deduped")
 	}
 	if got := events(); len(got) != 3 || got[2].payload != (AnalysisProgressEvent{MatchID: 8, Stage: models.StageQueued}) {
@@ -1349,7 +1349,7 @@ func TestRecomputeRunnerBatchLifecycle(t *testing.T) {
 	// The gate: an in-flight single run holds the slot while the batch
 	// queues behind it.
 	started, release := make(chan struct{}), make(chan struct{})
-	if !rc.submit(99, rec.emit, func() error {
+	if !rc.submit(99, false, rec.emit, func() error {
 		mu.Lock()
 		runs[99]++
 		mu.Unlock()
@@ -1466,7 +1466,7 @@ func TestRecomputeRunnerBatchSkipsInFlight(t *testing.T) {
 	rebuilds := 0
 
 	started, release := make(chan struct{}), make(chan struct{})
-	if !rc.submit(7, rec.emit, func() error {
+	if !rc.submit(7, false, rec.emit, func() error {
 		mu.Lock()
 		runs[7]++
 		mu.Unlock()
@@ -1518,7 +1518,7 @@ func TestQueuedBatchAnnouncesEachMatchOnce(t *testing.T) {
 	rec := &recRecorder{}
 	rc := &recomputeRunner{}
 	started, release := make(chan struct{}), make(chan struct{})
-	if !rc.submit(1000, rec.emit, func() error { close(started); <-release; return nil }) {
+	if !rc.submit(1000, false, rec.emit, func() error { close(started); <-release; return nil }) {
 		t.Fatal("gate submit was deduped")
 	}
 	<-started

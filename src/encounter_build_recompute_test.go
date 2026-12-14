@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/ChristianWSmith/spectra/internal/analytics"
+	"github.com/ChristianWSmith/spectra/internal/budget"
 	"github.com/ChristianWSmith/spectra/internal/encounter"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
@@ -31,15 +32,25 @@ func stampEncounterBuildLive(t *testing.T, st *store.Store, matchID int64) {
 	}
 }
 
-// A stale encounter build is analysis like any other: its run takes only the
-// compute slot (no machine work token), and the batch shows ONE steady
-// spectra:encounter-build state for its stale members.
-func TestRecomputeStaleEncounterBuildTakesNoBudgetToken(t *testing.T) {
+// Visibility analysis is budgeted (owner, 2026-12-14): a run whose
+// encounter windows are stale takes ONE machine work token BEFORE the
+// compute slot — it waits for the token while still QUEUED, holding no
+// slot — and holds the token inside the compute. A current member of the
+// same batch takes the slot and NO token, and the batch still shows ONE
+// steady spectra:encounter-build state for its stale members.
+func TestVisibilityRunTakesTokenBeforeComputeSlot(t *testing.T) {
+	b := budget.New(1)
+	b.SetHeadroom(0) // memory gate off — this pin is about the token, not the gate
+	b.Acquire()      // a fake import holds the only token
 	var r recomputeRunner
+	r.useBudget(b)
 	r.useComputeLock(&sync.Mutex{})
+
 	var mu sync.Mutex
 	var events []EncounterBuildEvent
 	slotHeld := map[int64]bool{}
+	tokenHeld := map[int64]bool{}
+	started := 0
 	done := make(chan struct{}, 2)
 	emit := func(name string, payload any) {
 		switch name {
@@ -51,14 +62,26 @@ func TestRecomputeStaleEncounterBuildTakesNoBudgetToken(t *testing.T) {
 			done <- struct{}{}
 		}
 	}
+	closed := make(chan struct{})
+	close(closed)
 	probe := func(id int64) error {
-		// The run holds the slot, so a probe TryLock fails.
+		// The run holds the slot, so a probe TryLock fails; one that
+		// acquires it was not held and must give it back.
 		acquired := r.gate().TryLock()
+		slot := !acquired
 		if acquired {
 			r.gate().Unlock()
 		}
+		// With one token: a free token grants at once (and must be handed
+		// back), a held one fails on the closed channel.
+		token := !b.AcquireWait(closed)
+		if !token {
+			b.Release()
+		}
 		mu.Lock()
-		slotHeld[id] = !acquired
+		started++
+		slotHeld[id] = slot
+		tokenHeld[id] = token
 		mu.Unlock()
 		return nil
 	}
@@ -66,6 +89,24 @@ func TestRecomputeStaleEncounterBuildTakesNoBudgetToken(t *testing.T) {
 	if submitted != 2 {
 		t.Fatalf("submitted = %d, want 2", submitted)
 	}
+
+	// The token-before-slot order: while the pool's only token is held by
+	// the fake import, the stale run must wait as a QUEUED job — it never
+	// reaches compute and never takes the slot (the reverse order would
+	// hold the slot while parked in the pool's FIFO).
+	time.Sleep(50 * time.Millisecond)
+	mu.Lock()
+	if started != 0 {
+		mu.Unlock()
+		t.Fatalf("%d run(s) started while the pool's only token was held, want 0", started)
+	}
+	mu.Unlock()
+	if !r.gate().TryLock() {
+		t.Fatal("the compute slot is held while the only token is: the run took the slot before the token")
+	}
+	r.gate().Unlock()
+
+	b.Release() // the import finishes — the stale run may now start
 	for i := 0; i < 2; i++ {
 		select {
 		case <-done:
@@ -78,9 +119,83 @@ func TestRecomputeStaleEncounterBuildTakesNoBudgetToken(t *testing.T) {
 	if !slotHeld[1] || !slotHeld[2] {
 		t.Errorf("slot held = %v, want both runs under the compute slot", slotHeld)
 	}
+	if !tokenHeld[1] {
+		t.Errorf("token held = %v, want the stale (visibility) run inside its token", tokenHeld)
+	}
+	if tokenHeld[2] {
+		t.Errorf("token held = %v, want the current run to take no token", tokenHeld)
+	}
 	want := []EncounterBuildEvent{{Active: true, Total: 1}, {Active: false}}
 	if len(events) != len(want) || events[0] != want[0] || events[1] != want[1] {
 		t.Errorf("encounter-build events = %+v, want %+v (one steady state per batch)", events, want)
+	}
+}
+
+// The single-match path (RecomputeAnalysis) marks a run as visibility
+// only when its encounter windows are stale: inside the compute a stale
+// run holds ONE token alongside the slot, a current run holds the slot
+// and no token.
+func TestSingleRunTakesTokenOnlyWhenVisibilityIsStale(t *testing.T) {
+	b := budget.New(1)
+	b.SetHeadroom(0)
+	var r recomputeRunner
+	r.useBudget(b)
+	r.useComputeLock(&sync.Mutex{})
+
+	closed := make(chan struct{})
+	close(closed)
+	var mu sync.Mutex
+	slotHeld := map[int64]bool{}
+	tokenHeld := map[int64]bool{}
+	done := make(chan struct{}, 2)
+	emit := func(name string, payload any) {
+		if name == eventAnalysisDone {
+			done <- struct{}{}
+		}
+	}
+	probe := func(id int64) func() error {
+		return func() error {
+			acquired := r.gate().TryLock()
+			if acquired {
+				r.gate().Unlock()
+			}
+			token := !b.AcquireWait(closed)
+			if !token {
+				b.Release()
+			}
+			mu.Lock()
+			slotHeld[id] = !acquired
+			tokenHeld[id] = token
+			mu.Unlock()
+			return nil
+		}
+	}
+	if !r.submit(1, true, emit, probe(1)) {
+		t.Fatal("the stale submit was deduped")
+	}
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the visibility run did not finish")
+	}
+	if !r.submit(2, false, emit, probe(2)) {
+		t.Fatal("the current submit was deduped")
+	}
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the current run did not finish")
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if !slotHeld[1] || !slotHeld[2] {
+		t.Errorf("slot held = %v, want both runs under the compute slot", slotHeld)
+	}
+	if !tokenHeld[1] {
+		t.Errorf("token held = %v, want the stale (visibility) run inside its token", tokenHeld)
+	}
+	if tokenHeld[2] {
+		t.Errorf("token held = %v, want the current run to take no token", tokenHeld)
 	}
 }
 
