@@ -284,7 +284,9 @@ func TestAnalysisPendingExemptionsAtPoolScopes(t *testing.T) {
 	}
 	scopes := []store.RawScope{{SteamID: poolAliceSID}, {Map: "de_mirage"}, {}}
 	for _, sc := range scopes {
-		pending, err := f.st.AnalysisPending([]string{"player_stats"}, sc)
+		// players is a pure fact table. player_stats is not: TeamSides writes its
+		// team and won columns, so a probe that reads them is analysis-dependent.
+		pending, err := f.st.AnalysisPending([]string{"players"}, sc)
 		if err != nil {
 			t.Fatalf("AnalysisPending(%+v, rule 0): %v", sc, err)
 		}
