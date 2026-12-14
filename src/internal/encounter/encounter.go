@@ -15,15 +15,20 @@ import (
 // BuildVersion is the manual code version of the encounter build rule (Build,
 // BuildWindows, the smoke gate's wiring in encbuild, and every constant they
 // read that is not a registry tunable: hullHalfWidth, the eye heights in
-// eyeZ, the sample box in hullBox, DoorOriginTolerance). Bump it when the windows
-// or samples the build would store change for the same inputs. The stored
-// encounters carry the EncounterBuild stamp (analytics.Derivations): a bump, or
-// a change to a registry tunable the build reads (SMOKE_RADIUS), or to the
-// geometry constants (GeometryConstantsCanonical, declared as its input), makes
-// every match built under the old rule stale. A stale stamp recomputes from the
+// eyeZ, the sample box in hullBox, DoorOriginTolerance). The stored encounters
+// carry the EncounterBuild stamp (analytics.Derivations): a bump, or a change
+// to a registry tunable the build reads (SMOKE_RADIUS), or to the geometry
+// constants (GeometryConstantsCanonical, declared as its input), makes every
+// match built under the old rule stale. A stale stamp recomputes from the
 // analysis sidecar and the stored facts (encbuild.EncounterBuildStep), with no
 // re-parse and no Reprocess.
-const BuildVersion = 7
+//
+// PRE-RELEASE FREEZE (owner, 2026-12-14): frozen at its introduction value of 1
+// until the first release — NO contract version is ever bumped pre-release
+// (developer data is disposable; wipe and re-import instead of declaring
+// staleness). After 1.0, bump it when the windows or samples the build would
+// store change for the same inputs.
+const BuildVersion = 1
 
 // Pos is one participant's sampled position at a frame.
 type Pos struct {
