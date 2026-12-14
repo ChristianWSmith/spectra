@@ -76,6 +76,11 @@ type Lifecycle struct {
 // RuleVersion is the smoke rule's version: bump it when Pair or the cell
 // reconstruction's output changes for the same facts. The replay stream's
 // fingerprint folds it in (library streamInputs.SmokeRule).
+//
+// PRE-RELEASE FREEZE (owner, 2026-12-14): frozen at 1 until the first release — NO
+// contract version is ever bumped pre-release (developer data is disposable; wipe and
+// re-import instead of declaring staleness). After 1.0, bump it when Pair or the cell
+// reconstruction's output changes for the same facts.
 const RuleVersion = 1
 
 // Facts is one match's raw smoke facts as the parser saw them: every
