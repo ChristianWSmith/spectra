@@ -52,11 +52,11 @@ func TestApplyBlindRuleFlags(t *testing.T) {
 func TestBlindFloorIsAnInputOfFlashBlindsOnly(t *testing.T) {
 	base := Config{TickRate: 64, BlindFloorMS: 300}
 	moved := Config{TickRate: 64, BlindFloorMS: 450}
-	before, err := Fingerprints(base, "zh")
+	before, err := Fingerprints(base)
 	if err != nil {
 		t.Fatal(err)
 	}
-	after, err := Fingerprints(moved, "zh")
+	after, err := Fingerprints(moved)
 	if err != nil {
 		t.Fatal(err)
 	}

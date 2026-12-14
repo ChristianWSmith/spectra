@@ -201,8 +201,8 @@ func TestZonePoolMetricsDependOnMatchZoneMetrics(t *testing.T) {
 // metric bump. The fingerprint delete is map-scoped, but the version bump is
 // per METRIC, not per unit: a zone-set edit on de_mirage marks the zone pools
 // behind for every other map and every player too, and they recompute to the
-// same values on their next read (the marks are lazy, and EnsureZoneLinks
-// short-circuits on a matching fingerprint). Scoping the bump to units would
+// same values on their next read (the marks are lazy, and the recompute
+// re-links the matches a zone-set write behind-marked). Scoping the bump to units would
 // add a second cascade path with its own bug surface, so narrowing it is a
 // contract change — caught here rather than silently.
 func TestZoneSetWriteMarksEveryMapAndPlayerBehind(t *testing.T) {

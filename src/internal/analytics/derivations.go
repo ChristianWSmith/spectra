@@ -57,9 +57,6 @@ const (
 	// table's max_run_speed, canonical keys). A change re-fingerprints AimFacts (the
 	// counter-strafe flag it stores) and AimRules through its upstream.
 	InWeaponSpeeds = "weapon_speeds"
-	// InZoneSet is the effective zone set's fingerprint (store.ZoneSetZonesHash):
-	// the zone links resolve against it.
-	InZoneSet = "zone_set"
 	// InBlindFloor is Config.BlindFloorMS: the user-settable flash blind floor (ms,
 	// analysis_settings blind_floor_ms). A change re-fingerprints FlashBlinds only.
 	InBlindFloor = "blind_floor"
@@ -212,7 +209,7 @@ var Derivations = []Derivation{
 	// counted hits, the encounter sighting facts, the in-encounter shots and the kills with their
 	// first damage. It reads the raw events, the encounter tables (EncounterBuild) and the kill
 	// credit; its constants are the counter-strafe fraction and the default tick rate.
-	{Name: "AimFacts", Version: 3,
+	{Name: "AimFacts", Version: 4,
 		Tables:     []string{"aim_shots", "aim_hits", "aim_encounters", "aim_encounter_shots", "aim_kills"},
 		Inputs:     []string{InWeaponSpeeds},
 		Thresholds: []string{"COUNTER_STRAFE_FRACTION", "UTIL_DEFAULT_TICK_RATE"},
@@ -220,7 +217,7 @@ var Derivations = []Derivation{
 	// AimRules interprets the facts under the five aim settings (the analysis_settings rows,
 	// declared Inputs): the burst membership of each shot, the engagement and first in-cone shot
 	// of each encounter, and the kill grace of each kill.
-	{Name: "AimRules", Version: 2,
+	{Name: "AimRules", Version: 3,
 		Tables:   []string{"aim_shot_rules", "aim_encounter_rules", "aim_kill_rules"},
 		Inputs:   []string{InAimEngageWindow, InAimShotCone, InAimTTKGrace, InBurstGap, InBurstMinShots},
 		Upstream: []string{"AimFacts"}, Entry: []string{"AimRules"}},
@@ -236,7 +233,7 @@ var Derivations = []Derivation{
 		Thresholds: []string{"THROW_STRENGTH_LEFT", "THROW_STRENGTH_RIGHT", "THROW_VEL_MAX_GAP_TICKS", "THROW_SNAP_MAX_TICKS", "UTIL_DEFAULT_TICK_RATE"},
 		Entry:      []string{"ThrowFacts"}},
 	{Name: "ZoneLinks", Version: 2, Tables: []string{"event_zones"},
-		Inputs: []string{InZoneSet, InZoneLinkKinds}, Upstream: []string{"Utility"}, Entry: []string{"ZoneLinks"}},
+		Inputs: []string{InZoneLinkKinds}, Upstream: []string{"Utility"}, Entry: []string{"ZoneLinks"}},
 	// EncounterBuild is the encounter build rule (encbuild, run by EncounterBuildStep
 	// from the analysis sidecar and the match's events and rounds). Its rows and its
 	// stamp commit in one transaction (store.WriteDerivation). Its fingerprint reads
@@ -267,9 +264,8 @@ func DerivationNamed(name string) (Derivation, bool) {
 	return Derivation{}, false
 }
 
-// inputValue is the canonical encoding of one declared input's VALUE. zoneHash
-// is the effective zone set's fingerprint (InZoneSet).
-func inputValue(name string, cfg Config, zoneHash string) (string, error) {
+// inputValue is the canonical encoding of one declared input's VALUE.
+func inputValue(name string, cfg Config) (string, error) {
 	if v, ok := codeRuleValue(name); ok {
 		return v, nil
 	}
@@ -290,8 +286,6 @@ func inputValue(name string, cfg Config, zoneHash string) (string, error) {
 		return canonicalPrices(cfg.UtilityPrices), nil
 	case InWeaponSpeeds:
 		return canonicalWeaponSpeeds(cfg.WeaponSpeeds), nil
-	case InZoneSet:
-		return zoneHash, nil
 	case InBlindFloor:
 		return strconv.FormatFloat(cfg.BlindFloorMS, 'g', -1, 64), nil
 	case InAimEngageWindow:
@@ -354,16 +348,16 @@ func thresholdValue(name string) (string, error) {
 }
 
 // Fingerprints returns the fingerprint of every per-match derivation under
-// cfg and the effective zone set's hash (zoneHash, the value ZoneSetZonesHash
-// gives it). Rollups have none. The fingerprint is the hex sha256 of a
+// cfg. Rollups have none. The zone set is not a fingerprint input: a zone-set
+// write deletes the affected matches' ZoneLinks stamps (store zoneSetChanged). The fingerprint is the hex sha256 of a
 // canonical text form (see Fingerprint).
-func Fingerprints(cfg Config, zoneHash string) (map[string]string, error) {
+func Fingerprints(cfg Config) (map[string]string, error) {
 	out := make(map[string]string, len(Derivations))
 	for _, d := range Derivations {
 		if d.Rollup {
 			continue
 		}
-		if _, err := fingerprintOf(d.Name, cfg, zoneHash, out); err != nil {
+		if _, err := fingerprintOf(d.Name, cfg, out); err != nil {
 			return nil, err
 		}
 	}
@@ -372,7 +366,7 @@ func Fingerprints(cfg Config, zoneHash string) (map[string]string, error) {
 
 // fingerprintOf computes (memoised in memo) one derivation's fingerprint,
 // recursing into its upstreams first.
-func fingerprintOf(name string, cfg Config, zoneHash string, memo map[string]string) (string, error) {
+func fingerprintOf(name string, cfg Config, memo map[string]string) (string, error) {
 	if fp, ok := memo[name]; ok {
 		return fp, nil
 	}
@@ -387,7 +381,7 @@ func fingerprintOf(name string, cfg Config, zoneHash string, memo map[string]str
 	inputs := slices.Clone(d.Inputs)
 	slices.Sort(inputs)
 	for _, in := range inputs {
-		v, err := inputValue(in, cfg, zoneHash)
+		v, err := inputValue(in, cfg)
 		if err != nil {
 			return "", err
 		}
@@ -409,7 +403,7 @@ func fingerprintOf(name string, cfg Config, zoneHash string, memo map[string]str
 	ups := slices.Clone(d.Upstream)
 	slices.Sort(ups)
 	for _, u := range ups {
-		fp, err := fingerprintOf(u, cfg, zoneHash, memo)
+		fp, err := fingerprintOf(u, cfg, memo)
 		if err != nil {
 			return "", err
 		}
@@ -425,7 +419,7 @@ func fingerprintOf(name string, cfg Config, zoneHash string, memo map[string]str
 // EncounterBuildFingerprintFor is the EncounterBuild fingerprint under the rule
 // text (encounter.RuleText): the published (global) fingerprint for the rule.
 func EncounterBuildFingerprintFor(rule string) (string, error) {
-	return fingerprintOf(store.EncounterBuildDerivation, Config{EncounterRule: rule}, "", map[string]string{})
+	return fingerprintOf(store.EncounterBuildDerivation, Config{EncounterRule: rule}, map[string]string{})
 }
 
 // EncounterBuildStamp is the stamp one match's EncounterBuild build writes: the
@@ -444,12 +438,10 @@ func EncounterBuildStamp(rule, geometryHash string) (string, error) {
 
 // LiveFingerprints is the live per-derivation fingerprint map the store
 // publishes (store.PublishFingerprints, SetConfig): the fingerprints of the
-// rules in input, under the default tick rate (ConfigFrom with 0). The zone
-// set hash is not passed: ZoneLinks, the one derivation that reads it, is not
-// part of the stamp freshness check (store.stampExcludedDerivations). It is
-// the default-rate entry of LiveFingerprintsByRate's map.
+// rules in input, under the default tick rate (ConfigFrom with 0). It is the
+// default-rate entry of LiveFingerprintsByRate's map.
 func LiveFingerprints(in store.AnalysisInput) (map[string]string, error) {
-	return Fingerprints(ConfigFrom(in.Config, in.Buy, 0), "")
+	return Fingerprints(ConfigFrom(in.Config, in.Buy, 0))
 }
 
 // LiveFingerprintsByRate is the live fingerprint map for EVERY tick rate a
@@ -475,7 +467,7 @@ func LiveFingerprintsByRate(st *store.Store, in store.AnalysisInput) (map[float6
 			out[rate] = fps
 			continue
 		}
-		fps, err := Fingerprints(ConfigFrom(in.Config, in.Buy, rate), "")
+		fps, err := Fingerprints(ConfigFrom(in.Config, in.Buy, rate))
 		if err != nil {
 			return nil, err
 		}

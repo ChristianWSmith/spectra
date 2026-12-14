@@ -766,15 +766,11 @@ func (s *Store) GetRoundClasses(matchID int64) ([]models.RoundClassification, bo
 // multiply-matched event back to ONE row per tag ((match_id, seq) is the
 // tag's key).
 //
-// The match's linkages are refreshed FIRST (store.RefreshZoneLinks — the
-// same liveness fillHeatEventZones applies): a zone-set write invalidates
-// them (zoneSetChanged drops the map's stale fingerprints), and a kill-tag
-// zone cell serves the map's ACTIVE set. The refresh is the lazy probe
-// (main's wireZoneLinkRefresh → analytics.EnsureZoneLinks): once per read,
-// for the one match this read is bound to — never per tag — and it
-// re-derives nothing while the fingerprint still matches. The statement
-// itself still resolves no position; the linkage is data and analytics
-// owns the resolution.
+// The statement reads the stored linkages only (event_zones). A zone-set write
+// deletes the map's ZoneLinks stamps (zoneSetChanged), so a stale linkage
+// reads behind through the metric gate and the recompute batch re-links it;
+// this read never writes. The statement itself resolves no position; the
+// linkage is data and analytics owns the resolution.
 //
 // The behind flag covers this read's two analysis tables (kill_tags and
 // trade_kill_tags): true while they are not current for the match, so the
@@ -784,9 +780,6 @@ func (s *Store) GetKillTags(matchID int64, kind string) ([]models.KillTag, bool,
 	behind, err := s.AnalysisPending([]string{"kill_tags", "trade_kill_tags"}, RawScope{MatchID: matchID})
 	if err != nil {
 		return nil, false, err
-	}
-	if err := s.RefreshZoneLinks(matchID); err != nil {
-		return nil, false, fmt.Errorf("couldn't load the kill tags: %w", err)
 	}
 	// The pinned killTagCols list, qualified for the joins (the const itself
 	// stays the one column-list spelling; "match_id", "tick", "kind" and

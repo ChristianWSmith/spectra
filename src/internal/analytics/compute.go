@@ -179,11 +179,7 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	if err != nil {
 		return fmt.Errorf("couldn't read the zone set: %w", err)
 	}
-	zoneHash, err := store.ZoneSetZonesHash(zoneSet.Zones)
-	if err != nil {
-		return fmt.Errorf("couldn't read the zone set: %w", err)
-	}
-	fps, err := Fingerprints(cfg, zoneHash)
+	fps, err := Fingerprints(cfg)
 	if err != nil {
 		return fmt.Errorf("couldn't fingerprint the derivations: %w", err)
 	}
@@ -394,8 +390,8 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	// grenade row sits in, resolved against the map's ACTIVE zone set HERE — at
 	// analyze time, never at read time. The ZoneLinks stamp is its fingerprint
 	// (fps["ZoneLinks"], which folds in the zone set the rows were resolved against,
-	// the same set EnsureZoneLinks reads), so a later zone-set write makes it
-	// mismatch with no delete (store's zoneSetChanged). A map with no zone set still gets its rows, every zone NULL:
+	// the same set the zone-set write hook reads), so a later zone-set write deletes
+	// the stamp (store's zoneSetChanged). A map with no zone set still gets its rows, every zone NULL:
 	// "no set yet" is a recorded fact, and the first zone set then re-links the
 	// match instead of leaving it unwritten.
 	if err := stamp("ZoneLinks", func(tx *sql.Tx) error {

@@ -32,7 +32,7 @@ func seedStampedMatch(t *testing.T) (*store.Store, int64) {
 		t.Fatalf("store.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	fps, err := Fingerprints(stampCfg(), "")
+	fps, err := Fingerprints(stampCfg())
 	if err != nil {
 		t.Fatalf("Fingerprints: %v", err)
 	}
@@ -123,7 +123,7 @@ func TestComputeZeroRoundNoOpLeavesMatchCurrent(t *testing.T) {
 		t.Fatalf("store.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	fps, err := Fingerprints(stampCfg(), "")
+	fps, err := Fingerprints(stampCfg())
 	if err != nil {
 		t.Fatalf("Fingerprints: %v", err)
 	}
@@ -167,7 +167,7 @@ func TestComputeFailureLeavesMatchBehind(t *testing.T) {
 		t.Fatalf("store.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	fps, err := Fingerprints(stampCfg(), "")
+	fps, err := Fingerprints(stampCfg())
 	if err != nil {
 		t.Fatalf("Fingerprints: %v", err)
 	}
