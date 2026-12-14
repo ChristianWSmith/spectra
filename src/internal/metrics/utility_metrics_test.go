@@ -45,7 +45,8 @@ import (
 // (flash 1: E1 2200 + E2 4000 + E3 min(6000, 4870) = 11070; flash 2: E2 4000
 // + E1 200 = 4200; total 15270 / 10). Blind kills 2. Flash assists 3. Team
 // flashes 1, team flash time 3000 ms, self-flashes 1. HE damage per HE 8.0
-// (40/5). Utility damage per round 10.25 ((40 + 1) / 4).
+// (40/5). Utility damage per round 10 (40 / 4: the stored utility_events.damage;
+// the flashbang's 1 is a blind, not stored utility damage).
 const (
 	utilSubject = "76561198000000101" // F
 	utilMate    = "76561198000000102" // M
@@ -254,6 +255,6 @@ func TestUtilityHEAndEnRouteMetrics(t *testing.T) {
 	wantUtil(t, he, "match_he_damage_per_he", utilSubject, f(8))
 	wantUtil(t, he, "match_he_damage_per_he", utilMate, nil)
 	udr := runUtilSeed(t, st, "match_utility_damage_per_round")
-	wantUtil(t, udr, "match_utility_damage_per_round", utilSubject, f(10.25))
+	wantUtil(t, udr, "match_utility_damage_per_round", utilSubject, f(10))
 	wantUtil(t, udr, "match_utility_damage_per_round", utilMate, f(0))
 }

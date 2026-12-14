@@ -53,7 +53,18 @@ type zoneKindSpec struct {
 	weapons   []string // empty = every event of eventKind
 	role      string
 	subject   string
+	// gate is the credit join of the kind (kill_credit / damage_credit), so a
+	// zone count agrees with the scoreboard's kills, deaths and damage ("" = none).
+	gate string
 }
+
+// The credit gates of the zone counts: the same kill_credit and damage_credit
+// predicates the scoreboard reads (counts_as_kill, counts_as_death, counts).
+const (
+	zoneGateKill   = " JOIN kill_credit AS kcr ON kcr.match_id = e.match_id AND kcr.seq = e.seq AND kcr.counts_as_kill = 1"
+	zoneGateDeath  = " JOIN kill_credit AS kcr ON kcr.match_id = e.match_id AND kcr.seq = e.seq AND kcr.counts_as_death = 1"
+	zoneGateDamage = " JOIN damage_credit AS dcr ON dcr.match_id = e.match_id AND dcr.seq = e.seq AND dcr.counts = 1"
+)
 
 // zoneCountKinds is THE kind → population table of the match-grain zone
 // counts. The grenade ids are "<util>_<flavor>" exactly as heatkinds.js
@@ -61,9 +72,9 @@ type zoneKindSpec struct {
 // "<util>_det" reads grenade (the blast), both keyed by the thrower — the
 // same population main's grenadeHeatmapKinds rasters.
 var zoneCountKinds = map[string]zoneKindSpec{
-	"kills":  {eventKind: models.EventKill, role: "attacker", subject: "e.attacker"},
-	"deaths": {eventKind: models.EventKill, role: "victim", subject: "e.victim"},
-	"damage": {eventKind: models.EventDamage, role: "victim", subject: "e.victim"},
+	"kills":  {eventKind: models.EventKill, role: "attacker", subject: "e.attacker", gate: zoneGateKill},
+	"deaths": {eventKind: models.EventKill, role: "victim", subject: "e.victim", gate: zoneGateDeath},
+	"damage": {eventKind: models.EventDamage, role: "victim", subject: "e.victim", gate: zoneGateDamage},
 
 	"he_thrown":      {eventKind: models.EventGrenadeThrow, weapons: []string{"HE Grenade"}, role: "attacker", subject: "e.attacker"},
 	"he_det":         {eventKind: models.EventGrenade, weapons: []string{"HE Grenade"}, role: "attacker", subject: "e.attacker"},
@@ -155,7 +166,7 @@ func zoneTotalText(kind string) (string, bool) {
 func zoneCountBody(s zoneKindSpec) string {
 	var b strings.Builder
 	b.WriteString(" FROM event_zones AS ez JOIN events AS e ON e.match_id = ez.match_id AND e.seq = ez.seq" +
-		" JOIN matches AS m ON m.id = ez.match_id" +
+		" JOIN matches AS m ON m.id = ez.match_id" + s.gate +
 		" WHERE ez.match_id = :match_id AND ez.src = ''event'' AND ez.role = ''" + s.role + "''" +
 		" AND e.kind = ''" + s.eventKind + "''")
 	if len(s.weapons) > 0 {
