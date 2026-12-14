@@ -11,8 +11,7 @@ import (
 // has two "Banana"), so the extracted zone set would hand several zones the
 // same name and the radar would label them as one. dedupPlaceNames gives every
 // duplicated name its own form while the set is assembled — the ONE funnel
-// (recordFromMeta, which the extractor and the legacy meta.json import both
-// pass through).
+// (recordFromMeta, which the extractor passes through).
 //
 // The rule (owner-ruled):
 //

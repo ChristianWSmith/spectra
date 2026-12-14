@@ -124,9 +124,7 @@ func TestAnyCompleteMapIsReady(t *testing.T) {
 		t.Fatalf("empty data: complete = %v, want none", got)
 	}
 	live := dirsUnder(data.RootDir())
-	if err := st.UpsertMapPack(models.MapPack{Map: "de_dust2", Radar: "{}", Sites: "{}", Spawns: "{}", Source: "{}"}); err != nil {
-		t.Fatal(err)
-	}
+	seedMapPack(t, st, models.MapPack{Map: "de_dust2", Radar: "{}", Sites: "{}", Spawns: "{}", Source: "{}"})
 	writeStagingTestFile(t, filepath.Join(live.Maps, "de_dust2", "radar.png"), "x")
 	if got := completeMaps(st); len(got) != 0 {
 		t.Errorf("pack without geometry: complete = %v, want none", got)

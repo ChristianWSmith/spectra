@@ -34,9 +34,7 @@ func TestMapPackStateFollowsTheExtractorVersion(t *testing.T) {
 		ExtractedAt: time.Now(),
 	}
 	pack.ExtractorVersion = mappack.ExtractorVersion - 1 // an older extractor
-	if err := st.UpsertMapPack(pack); err != nil {
-		t.Fatal(err)
-	}
+	seedMapPack(t, st, pack)
 	if got := ls.mapPackState(name); got != models.MapStale {
 		t.Fatalf("older extractor: state = %q, want stale", got)
 	}
@@ -47,9 +45,7 @@ func TestMapPackStateFollowsTheExtractorVersion(t *testing.T) {
 	}
 
 	pack.ExtractorVersion = mappack.ExtractorVersion
-	if err := st.UpsertMapPack(pack); err != nil {
-		t.Fatal(err)
-	}
+	seedMapPack(t, st, pack)
 	if got := ls.mapPackState(name); got != models.MapFresh {
 		t.Fatalf("current extractor: state = %q, want fresh", got)
 	}
@@ -80,9 +76,7 @@ func TestStalePacksGateTheSetupScreen(t *testing.T) {
 			ExtractedAt:      time.Now(),
 			ExtractorVersion: version,
 		}
-		if err := st.UpsertMapPack(pack); err != nil {
-			t.Fatal(err)
-		}
+		seedMapPack(t, st, pack)
 	}
 	writeRadar := func(name string) {
 		t.Helper()

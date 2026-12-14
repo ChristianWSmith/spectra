@@ -3,8 +3,6 @@ package mappack
 import (
 	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
 	"time"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
@@ -35,10 +33,6 @@ type PackRecord struct {
 // serving the old shape. It travels on the record's Pack
 // (models.MapPack.ExtractorVersion, the map_packs row) and is read back by
 // LibraryService.mapPackState.
-//
-// A legacy meta.json pack (ReadLegacyPack) predates version tracking and is
-// stored as 0: older than every extractor, so it reads as stale and asks for
-// a re-read of the CS2 data.
 const ExtractorVersion = 1
 
 // recordFromMeta turns one map's extracted manifest into its record. The manifest's places become
@@ -150,35 +144,4 @@ func ManifestJSON(p models.MapPack, zones []models.Zone) ([]byte, error) {
 
 func unmarshalField(doc string, v any) error {
 	return json.Unmarshal([]byte(doc), v)
-}
-
-// legacyPackFile is the meta.json a pre-database extraction wrote beside a map's radar image. It is
-// read once, by the startup import, and removed after its rows are saved.
-const legacyPackFile = packMetaJSON
-
-// ReadLegacyPack reads a map directory's legacy meta.json into its record (the startup import). The
-// extraction time is the file's modification time, the only record of it a legacy pack has.
-func ReadLegacyPack(mapDir string) (PackRecord, error) {
-	path := filepath.Join(mapDir, legacyPackFile)
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return PackRecord{}, err
-	}
-	var meta packMeta
-	if err := json.Unmarshal(raw, &meta); err != nil {
-		return PackRecord{}, fmt.Errorf("%s: %w", legacyPackFile, err)
-	}
-	fi, err := os.Stat(path)
-	if err != nil {
-		return PackRecord{}, err
-	}
-	rec, err := recordFromMeta(filepath.Base(mapDir), meta, fi.ModTime())
-	if err != nil {
-		return PackRecord{}, err
-	}
-	// A legacy pack predates extractor version tracking: 0 is older than
-	// every extractor, so it reads as stale and asks for a re-read (see
-	// ExtractorVersion).
-	rec.Pack.ExtractorVersion = 0
-	return rec, nil
 }

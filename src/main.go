@@ -168,10 +168,7 @@ func main() {
 	}
 	defer func() { _ = st.Close() }()
 	// Extraction writes its database payload (map packs, zones, weapon stats,
-	// equipment prices) itself, after each run is promoted (extractdb.go). The
-	// backfill imports the zones of packs on disk that have no extracted zone set yet, once per
-	// start: an install whose packs predate the zone tables needs no re-extraction.
-	backfillLegacyFiles(st, data.MapsDir())
+	// equipment prices) itself, after each run is promoted (extractdb.go).
 	// The live analysis fingerprints under the stored rules: an upgrade that
 	// moved a derivation's Version bumps the metrics it reaches (store.PublishFingerprints).
 	if err := analytics.PublishLiveFingerprints(st); err != nil {

@@ -19,7 +19,6 @@ type MapPack struct {
 	// by (mappack.ExtractorVersion): a row carrying an older one is a STALE
 	// pack — the data is there but was produced by different extraction
 	// rules, so the map-content notice asks for a re-read instead of
-	// pretending the pack is current. 0 is older than every extractor
-	// (a legacy meta.json pack).
+	// pretending the pack is current. 0 is older than every extractor.
 	ExtractorVersion int
 }
