@@ -230,7 +230,7 @@ export function fmtMetric(v, format, key, resolveName) {
 }
 
 // fmtMs renders a millisecond duration as seconds with one decimal
-// ("1.5s") — flash durations in Utility / CompareRounds.
+// ("1.5s") — flash durations in the utility panels and throw log.
 export function fmtMs(ms) {
   const x = ms == null || ms === '' ? NaN : Number(ms);
   if (!Number.isFinite(x)) return DASH;

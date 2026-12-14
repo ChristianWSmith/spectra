@@ -801,11 +801,10 @@ export function recomputeAll() {
 Events.On('spectra:analysis-done', () => invalidate());
 
 // The per-match ANALYTICS family is read-cached like every other repeated
-// read (Match warms all six from its mount effect — services' KAST column
-// and the Rounds tab's side classes then share ONE entry with the
-// Combat/Utility/Economy tabs, Match/CompareRounds collapse onto one
-// getRoundClasses entry and RoundDetail joins the getEconomy entry;
-// flush comes free from the listeners above).
+// read (Match warms getRoundClasses, getClutches and getKillTags from its
+// mount effect — the Combat panels read the same getClutches/getKillTags
+// entries through the read API, so one warm serves the tab that opens
+// next; flush comes free from the listeners above).
 // getPlayerRounds stays uncached: a per-player read with no repeated mount site.
 // Four of these reads carry a staleness flag from the backend and resolve the
 // TUPLE [rows, behind] instead of bare rows: getEconomy, getRoundClasses,

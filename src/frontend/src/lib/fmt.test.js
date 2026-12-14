@@ -206,7 +206,7 @@ test('characterization: Match/Builder fmtMetricValue format matrix', () => {
   assert.equal(metricValue('7', 'int'), '—'); // Number.isFinite does NOT coerce
 });
 
-test('characterization: ms → "x.xs" (Utility flashSec / CompareRounds)', () => {
+test('characterization: ms → "x.xs" (Utility flashSec)', () => {
   assert.equal(msVariant(1500), '1.5s');
   assert.equal(msVariant(0), '0.0s');
   assert.equal(msVariant(999), '1.0s'); // rounds up
@@ -229,8 +229,8 @@ test('characterization: the >0 ? :64 tick-rate fallback', () => {
 // fmtMoney is Economy's signed style; fmtMetric's currency branch and the
 // ms/tick-rate helpers follow it. The divergences from the inline variants
 // above are asserted here: EconCurve's "$-5"/"$NaN", the currency
-// branch's kept fractions and ASCII minus, and CompareRounds' inline ms
-// math.
+// branch's kept fractions and ASCII minus, and the ms helper's dash for a
+// non-finite value where the inline style read `NaNs`.
 
 test('fmtMoney renders the signed, rounded, grouped Economy style', () => {
   assert.equal(fmtMoney(0), '$0');
