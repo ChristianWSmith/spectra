@@ -186,29 +186,21 @@ func (r *Reader) DoorFacts() (doorrule.Facts, error) {
 	return f, nil
 }
 
-// SmokeVoxels returns the stored smoke generations. Cells is left nil: the
-// journal bytes are the stored truth and the cell stream is materialized
-// from them by the reconstruction.
-func (r *Reader) SmokeVoxels() ([]smokerule.SmokeVoxRecord, error) {
+// SmokeFacts returns the stored raw smoke facts (the zero Facts when none
+// were written).
+func (r *Reader) SmokeFacts() (smokerule.Facts, error) {
 	if r.ix.Smokes.Len == 0 {
-		return nil, nil
+		return smokerule.Facts{}, nil
 	}
 	raw, err := r.section(r.ix.Smokes)
 	if err != nil {
-		return nil, err
+		return smokerule.Facts{}, err
 	}
-	var wire []smokeWire
-	if err := json.Unmarshal(raw, &wire); err != nil {
-		return nil, fmt.Errorf("%w: smoke voxels: %v", ErrCorrupt, err)
+	var f smokerule.Facts
+	if err := json.Unmarshal(raw, &f); err != nil {
+		return smokerule.Facts{}, fmt.Errorf("%w: smoke facts: %v", ErrCorrupt, err)
 	}
-	out := make([]smokerule.SmokeVoxRecord, 0, len(wire))
-	for _, s := range wire {
-		out = append(out, smokerule.SmokeVoxRecord{
-			Entity: s.Entity, Round: s.Round, DetTick: s.DetTick, ExpTick: s.ExpTick,
-			DetX: s.Det[0], DetY: s.Det[1], DetZ: s.Det[2], Log: s.Log,
-		})
-	}
-	return out, nil
+	return f, nil
 }
 
 func (r *Reader) section(s section) ([]byte, error) {

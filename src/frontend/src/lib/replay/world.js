@@ -44,8 +44,7 @@ import { normalizeWorld } from './landmarks.js';
 import { slotAliveHelmetAt } from './sfx.js';
 import { buildKitEvidence } from './kits.js';
 import { parseFiresDoc, parseFireOuts, fireCellKey } from './firecells.js';
-import { parseSmokeVoxDoc } from './smokevoxels.js';
-import { parseDoorRuns } from './doors.js';
+import { parseDoorRuns, withDoorSpans } from './doors.js';
 import { frameProbe } from './frameprobe.js';
 
 // AREA_END_JOBS — the recorded lingering-area END pairs stamped onto the
@@ -144,15 +143,14 @@ async function loadWorldBody({ matchId, players, stateIndex, ticks }) {
   // projections of the one document ride together: the cell streams and
   // the per-fire flame-out stamps (`o`).
   const fires = await loadFireCells(matchId);
-  // The per-smoke voxel journals (sidecar smokevoxels.json): the fourth
-  // fail-soft side channel — null (404 / failed read / malformed) → the
-  // renderer draws the fixed-radius smoke circle it draws today.
-  const smokeVox = await loadSmokeVoxels(matchId);
-  // The per-match door pose timeline (sidecar doors.json): the fifth
-  // fail-soft side channel — null (404 / failed read / malformed, e.g.
-  // a demo with no door entities) → the renderer draws every door of
-  // the map at its closed lump pose.
-  const doors = await loadDoors(matchId);
+  // The smoke cells ride the analysis stream (overlay.smokes, the producer's
+  // resolved delta streams). Pending or no cells → null → the renderer draws the
+  // fixed-radius smoke circle; nothing is reconstructed here.
+  const smokeVox = overlay.smokes;
+  // The door pose timeline (sidecar doors.json, fail-soft: null when the demo
+  // had no door entities) with the door state spans from the analysis stream
+  // (overlay.doorSpans, empty while pending) attached by identity.
+  const doors = withDoorSpans(await loadDoors(matchId), overlay.doorSpans);
   return buildWorld(
     hydrated,
     overlay.kits,
@@ -192,14 +190,15 @@ function buildWorld(rawRows, kits, areaStarts, tracks, fires, smokeVox, doors) {
     // document's flame-out stamps are NOT here: they were merged into
     // the fire ROWS by stampFireOut, which is where the end is read.)
     fires: (fires && fires.cells) || null,
-    // Per-smoke voxel journals (loadSmokeVoxels → sidecar
-    // smokevoxels.json): a Map `${round}:${projectileEntity}` → the
-    // smoke's reconstructed cloud steps, or null when the match has no
-    // stream — the renderer then draws the fixed-radius circle (never
-    // a guessed footprint). Same absent = unknown world key.
+    // Per-smoke cell streams (overlay.smokes, analysis.json `smokes`): a Map
+    // `${round}:${projectileEntity}` → the smoke's resolved cloud steps, or null
+    // when the match has no cells (pending included) — the renderer then draws
+    // the fixed-radius circle (never a guessed footprint). Same absent = unknown
+    // world key.
     smokeVoxels: smokeVox || null,
-    // Per-match door pose timeline (loadDoors → sidecar doors.json): the
-    // track list ({c, o, runs}), or null when the match has no stream —
+    // Per-match door pose timeline (loadDoors → sidecar doors.json, with the
+    // analysis door spans attached): the track list ({c, o, runs, gone,
+    // damaged}), or null when the match has no stream —
     // a demo without door entities, or a parse before the stream
     // existed. The renderer then draws the map's doors at their CLOSED
     // LUMP POSE (never a guessed open pose). Same absent = unknown
@@ -257,7 +256,7 @@ function pickAreaStart(areaStarts, row) {
 
 // stampAreaEntity — the START row's entity id on the typed smoke/fire
 // row: BOTH sidecar cell streams (fires.json's inferno cells,
-// smokevoxels.json's smoke journals) are keyed (round, entity), and the
+// analysis.json's smoke cells) are keyed (round, entity), and the
 // id lives only on the generic START row (payload `entityid`; extract
 // stamps the TYPED blast row with the PROJECTILE id instead — handlers.go,
 // why the two differ for startburn). The world reads it from the same
@@ -354,8 +353,8 @@ async function loadGrenadeTracks(matchId) {
 //   · starts — `${bucket}:${round}:${startTick}` → the list of starts in
 //     that slot, each `{tick, entity, x, y, endTick}`: `entity` is the generic
 //     row's `entityid` (the id the sidecar cell streams are keyed by —
-//     loadFireCells → fires.json `fireEntity`, loadSmokeVoxels →
-//     smokevoxels.json `smokeEntity`, both by stampAreaEntity), x/y the
+//     loadFireCells → fires.json `fireEntity`, the analysis smokes →
+//     `smokeEntity`, both by stampAreaEntity), x/y the
 //     payload's detonation position (null when absent), and `endTick`
 //     the recorded end paired to THIS start (null when none paired).
 // Several starts can share one slot (two fires or two smokes on the same
@@ -423,25 +422,6 @@ async function loadFireCells(matchId) {
     const cells = parseFiresDoc(doc);
     if (!cells) return null; // malformed document = absence (its stamps too)
     return { cells, outs: parseFireOuts(doc) };
-  } catch {
-    return null;
-  }
-}
-
-// loadSmokeVoxels — the per-smoke voxel journals (the sidecar's
-// smokevoxels.json through its HTTP route): the smokevoxels.js Map
-// (parse + reconstruction already run) or null. Fail-soft like every
-// side channel — 404 (a parse before the stream existed, or no smoke in
-// a counted round), a rejected read, a malformed document or a log that
-// fails the pinned frame layout all answer null, and the renderer then
-// draws the fixed-radius circle it draws today (never a fabricated
-// footprint).
-async function loadSmokeVoxels(matchId) {
-  try {
-    const res = await fetch(`/api/sidecar/${matchId}/smokevoxels`);
-    if (!res.ok) return null; // 404 = ordinary absence
-    const doc = await res.json();
-    return parseSmokeVoxDoc(doc);
   } catch {
     return null;
   }

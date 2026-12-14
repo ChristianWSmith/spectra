@@ -222,15 +222,9 @@ func LoadInputs(st *store.Store, matchID int64, matchesDir string) (Inputs, stri
 	if err != nil {
 		return Inputs{}, "", fmt.Errorf("couldn't read the tick samples: %w", err)
 	}
-	doorFacts, err := r.DoorFacts()
+	doors, journals, err := ruleFacts(r)
 	if err != nil {
-		return Inputs{}, "", fmt.Errorf("couldn't read the door facts: %w", err)
-	}
-	// The door state rule is applied here, on the raw facts (doorrule.Derive).
-	doors := doorrule.Derive(doorFacts)
-	journals, err := r.SmokeVoxels()
-	if err != nil {
-		return Inputs{}, "", fmt.Errorf("couldn't read the smoke journals: %w", err)
+		return Inputs{}, "", err
 	}
 	rows, err := st.GetRoundInfos(matchID)
 	if err != nil {
@@ -264,4 +258,46 @@ func LoadInputs(st *store.Store, matchID int64, matchesDir string) (Inputs, stri
 		TickRate: m.TickRate,
 	}
 	return in, m.Map, nil
+}
+
+// ruleFacts reads the door and smoke facts from the analysis sidecar and applies
+// the rules to them: the door state rule (doorrule.Derive) and the smoke pairing
+// (smokerule.Pair). Both the encounter build and the replay stream read it.
+func ruleFacts(r *asidecar.Reader) ([]encounter.DoorTrack, []smokerule.SmokeVoxRecord, error) {
+	doorFacts, err := r.DoorFacts()
+	if err != nil {
+		return nil, nil, fmt.Errorf("couldn't read the door facts: %w", err)
+	}
+	smokeFacts, err := r.SmokeFacts()
+	if err != nil {
+		return nil, nil, fmt.Errorf("couldn't read the smoke facts: %w", err)
+	}
+	return doorrule.Derive(doorFacts), smokerule.Pair(smokeFacts.Gens, smokeFacts.Dets, smokeFacts.Exps), nil
+}
+
+// ReplayRuleFacts is the replay stream's view of one match's rule facts: the
+// derived door tracks (pose runs with their destroyed and damaged spans) and the
+// smoke journals with their resolved cell streams (smokerule.MaterializeSmokeVoxels
+// over the match's HE blasts). It reads the analysis sidecar and the match's
+// events; the same rules the encounter build applies.
+func ReplayRuleFacts(st *store.Store, matchID int64, matchesDir string) ([]encounter.DoorTrack, []smokerule.SmokeVoxRecord, error) {
+	dir := filepath.Join(matchesDir, strconv.FormatInt(matchID, 10))
+	r, err := asidecar.Open(dir)
+	if err != nil {
+		return nil, nil, fmt.Errorf("couldn't read the analysis sidecar: %w", err)
+	}
+	doors, journals, err := ruleFacts(r)
+	if err != nil {
+		return nil, nil, err
+	}
+	evRows, err := st.GetEvents(models.EventFilter{MatchID: matchID, Limit: store.MaxEventLimit})
+	if err != nil {
+		return nil, nil, fmt.Errorf("couldn't load the events: %w", err)
+	}
+	events := make([]models.Event, len(evRows))
+	for i, er := range evRows {
+		events[i] = models.EventFromRow(er)
+	}
+	smokerule.MaterializeSmokeVoxels(journals, smokerule.HEBlasts(events))
+	return doors, journals, nil
 }

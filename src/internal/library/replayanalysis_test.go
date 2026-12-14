@@ -13,10 +13,13 @@ import (
 	"time"
 
 	"github.com/ChristianWSmith/spectra/internal/analytics"
+	"github.com/ChristianWSmith/spectra/internal/asidecar"
+	"github.com/ChristianWSmith/spectra/internal/doorrule"
 	"github.com/ChristianWSmith/spectra/internal/floorlearn"
 	"github.com/ChristianWSmith/spectra/internal/floors"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/sidecar"
+	"github.com/ChristianWSmith/spectra/internal/smokerule"
 	"github.com/ChristianWSmith/spectra/internal/store"
 	"github.com/ChristianWSmith/spectra/internal/thresholds"
 )
@@ -55,6 +58,12 @@ func streamFixture(t *testing.T) (*store.Store, int64, string) {
 	}
 	if err := os.WriteFile(filepath.Join(dir, sidecar.MetaName), []byte(`{"tickRate":64,"map":"de_test"}`), 0o644); err != nil {
 		t.Fatal(err)
+	}
+	// Every imported match has an analysis sidecar (the import writes it); an
+	// empty one stands in for it so analysis reads the door and smoke facts
+	// as none, the same as an encounter-free match.
+	if _, err := asidecar.NewWriter(dir).Close(); err != nil {
+		t.Fatalf("asidecar Close: %v", err)
 	}
 	return st, id, dir
 }
@@ -219,9 +228,18 @@ func stampDerivations(t *testing.T, st *store.Store, id int64, stale string) {
 	if err := st.PublishFingerprintsByRate(map[float64]map[string]string{analytics.DefaultTickRate: fps}); err != nil {
 		t.Fatalf("PublishFingerprintsByRate: %v", err)
 	}
+	// EncounterBuild's stamp is its rule fingerprint joined with the map's
+	// geometry hash, so the fixture publishes a hash for the match's map.
+	const geo = "test-geometry"
+	if err := st.PublishMapGeometryHash(mt.Map, geo); err != nil {
+		t.Fatalf("PublishMapGeometryHash: %v", err)
+	}
 	noop := func(*sql.Tx) error { return nil }
 	for _, d := range analysisFingerprintDerivations {
 		hash := fps[d]
+		if d == store.EncounterBuildDerivation {
+			hash += ":" + geo
+		}
 		if d == stale {
 			hash = "stale-" + d
 		}
@@ -435,6 +453,8 @@ func TestStreamFingerprintMovesWithEachInput(t *testing.T) {
 		Thresholds:          map[string]float64{"KIT_LAMBDA": 5, "KIT_MATCH_MAX": 4096},
 		FloorHash:           "floor",
 		FloorScan:           "scan",
+		SmokeRule:           smokerule.RuleVersion,
+		DoorRule:            doorrule.RuleVersion,
 		StreamVersion:       sidecar.AnalysisStreamVersion,
 		FloorBuilderVersion: floorlearn.ElevationBuildVersion,
 	}
@@ -451,6 +471,8 @@ func TestStreamFingerprintMovesWithEachInput(t *testing.T) {
 		"DeathDrops":            func(in *streamInputs) { in.Derivations["DeathDrops"] = "dd2" },
 		"EncounterBuild":        func(in *streamInputs) { in.Derivations[store.EncounterBuildDerivation] = "eb2" },
 		"floor file":            func(in *streamInputs) { in.FloorHash = "floor2" },
+		"smoke rule":            func(in *streamInputs) { in.SmokeRule++ },
+		"door rule":             func(in *streamInputs) { in.DoorRule++ },
 	}
 	for name, mut := range cases {
 		in := base

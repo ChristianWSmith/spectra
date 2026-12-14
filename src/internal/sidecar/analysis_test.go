@@ -6,6 +6,9 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/ChristianWSmith/spectra/internal/encounter"
+	"github.com/ChristianWSmith/spectra/internal/smokevox"
 )
 
 // TestEncodeAnalysisIsDeterministicAndNullsUnanalysed: the same document gives
@@ -77,5 +80,48 @@ func TestSetAnalysisStateKeepsOtherMetaFields(t *testing.T) {
 func TestReadAnalysisAbsentIsErrNoAnalysis(t *testing.T) {
 	if _, err := ReadAnalysis(t.TempDir()); err != ErrNoAnalysis {
 		t.Fatalf("ReadAnalysis on an empty directory: %v, want ErrNoAnalysis", err)
+	}
+}
+
+// TestEncodeAnalysisSmokesAndDoorSpans pins the replay's smoke and door blocks:
+// a smoke's cells are the resolved delta stream in the wire shape (the expiry is
+// null when never observed, the position is 0.1 u), and a door's spans are keyed
+// by its class and 0.01 u origin with [start, end) ticks.
+func TestEncodeAnalysisSmokesAndDoorSpans(t *testing.T) {
+	doc := AnalysisDoc{
+		Smokes: []AnalysisSmoke{{
+			Round: 2, Entity: 7, DetTick: 100, ExpTick: 0,
+			Det:   [3]float64{10.04, -3.26, 0.1},
+			Cells: []smokevox.Delta{{Tick: 100, Added: []smokevox.Cell{1, 2}}, {Tick: 107, Removed: []smokevox.Cell{2}}},
+		}},
+		Doors: []AnalysisDoorSpans{{
+			Class:   "prop_door_rotating",
+			Origin:  [3]float64{1.004, -2.5, 3},
+			Gone:    []encounter.DoorSpan{{Start: 30, End: 40}},
+			Damaged: []encounter.DoorSpan{},
+		}},
+	}
+	raw, err := EncodeAnalysis(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Smokes [][]json.RawMessage `json:"smokes"`
+		Doors  [][]json.RawMessage `json:"doors"`
+	}
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Smokes) != 1 || len(got.Smokes[0]) != 8 {
+		t.Fatalf("smokes = %s, want one 8-column row", raw)
+	}
+	if string(got.Smokes[0][3]) != "null" || string(got.Smokes[0][4]) != "10" || string(got.Smokes[0][5]) != "-3.3" {
+		t.Fatalf("smoke identity/position = %s %s %s", got.Smokes[0][3], got.Smokes[0][4], got.Smokes[0][5])
+	}
+	if want := `[[100,[1,2]],[107,[],[2]]]`; string(got.Smokes[0][7]) != want {
+		t.Fatalf("smoke cells = %s, want %s", got.Smokes[0][7], want)
+	}
+	if len(got.Doors) != 1 || string(got.Doors[0][1]) != "1" || string(got.Doors[0][4]) != "[[30,40]]" || string(got.Doors[0][5]) != "[]" {
+		t.Fatalf("door row = %s", raw)
 	}
 }

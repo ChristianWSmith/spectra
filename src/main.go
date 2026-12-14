@@ -922,10 +922,6 @@ func serveSoundFile(w http.ResponseWriter, r *http.Request, dir, name string) {
 //	                                             (fires.json as JSON;
 //	                                             404 when the match has
 //	                                             no cell stream)
-//	/api/sidecar/<matchID>/smokevoxels           smoke voxel journals
-//	                                             (smokevoxels.json as
-//	                                             JSON; 404 when the match
-//	                                             has no journal stream)
 //	/api/sidecar/<matchID>/events               replay chat and blind
 //	                                             durations (events.json; 404
 //	                                             when the match predates them)
@@ -966,7 +962,7 @@ func handleSidecar(w http.ResponseWriter, r *http.Request, p string) {
 	// (the fire-cell stream's route 404'd at this guard) — fixed while
 	// adding "smokevoxels".
 	if sub != "positions" && sub != "meta" && sub != "voice" && sub != "state" &&
-		sub != "tracks" && sub != "fires" && sub != "smokevoxels" && sub != "doors" &&
+		sub != "tracks" && sub != "fires" && sub != "doors" &&
 		sub != "events" && sub != "sounds" && sub != "generic" && sub != "rows" && sub != "analysis" && sub != "details" {
 		http.NotFound(w, r)
 		return
@@ -1071,26 +1067,6 @@ func handleSidecar(w http.ResponseWriter, r *http.Request, p string) {
 		if _, err := w.Write(doc); err != nil {
 			log.Printf("sidecar: write fires: %v", err)
 		}
-	case "smokevoxels":
-		// Per-smoke voxel journals (sidecar smokevoxels.go): the raw
-		// JSON document (verbatim m_VoxelFrameData logs, base64). A
-		// match without them (a parse before the stream existed, or no
-		// smoke in a counted round) is 404 — absence, and the replay
-		// draws the fixed-radius circle it draws today.
-		doc, err := sidecar.ReadSmokeVoxels(matchDir)
-		if errors.Is(err, sidecar.ErrNoSmokeVoxels) {
-			http.NotFound(w, r)
-			return
-		}
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("Content-Length", strconv.Itoa(len(doc)))
-		if _, err := w.Write(doc); err != nil {
-			log.Printf("sidecar: write smokevoxels: %v", err)
-		}
 	case "events", "sounds", "generic", "rows", "analysis", "details":
 		// The replay's import-time event documents (sidecar events.go): raw JSON,
 		// one per kind. A match imported before the streams existed is 404 —
@@ -1126,11 +1102,10 @@ func handleSidecar(w http.ResponseWriter, r *http.Request, p string) {
 		}
 	case "doors":
 		// The per-match door pose timeline (sidecar doors.go): the raw
-		// JSON document. A match without it (a parse before the stream
+		// JSON document (pose runs only; the door state spans are in
+		// analysis). A match without it (a parse before the stream
 		// existed, or a demo whose entity stream carried no doors — the
-		// common case) is 404 — absence, and the replay draws every
-		// door of the map at its closed lump pose (the occluder's
-		// unknown default, render_policy.go).
+		// common case) is 404 — absence, and Replay shows no door poses.
 		doc, err := sidecar.ReadDoors(matchDir)
 		if errors.Is(err, sidecar.ErrNoDoors) {
 			http.NotFound(w, r)

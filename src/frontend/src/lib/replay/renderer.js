@@ -2054,10 +2054,10 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     fireCells = cells || null;
   }
 
-  // smokeVoxels — the per-match smoke voxel journals (setSmokeVoxels:
-  // world.js loadSmokeVoxels → sidecar smokevoxels.json): a Map
-  // `${round}:${projectileEntity}` → the smoke's reconstructed cloud
-  // steps, or null/absent for no stream (the fixed-radius smoke circle —
+  // smokeVoxels — the per-match smoke cell streams (setSmokeVoxels:
+  // world.js → the analysis stream's smokes, smokevoxels.js): a Map
+  // `${round}:${projectileEntity}` → the smoke's resolved cloud steps,
+  // or null/absent for no cells (pending included) (the fixed-radius smoke circle —
   // today's draw, the chord equivalent).
   let smokeVoxels = null;
 
@@ -3156,17 +3156,16 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       // cloud's edges are too short for a dash to read, so it carries a CT/T letter at its centre.
       const smokeSide = throwerSideAt(l.attacker, l.tick);
       const smokeDash = cbMode && smokeSide === 't';
-      // The SMOKE VOXEL journal (sidecar smokevoxels.json — world.js
-      // loadSmokeVoxels, keyed by round + the detonate row's `entityid`
-      // stamp): the cloud RECONSTRUCTED from the networked simulation
-      // inputs (smokevoxels.js — seed, rejection masks, stop-seeding),
-      // one 20 u cell per filled voxel, z through the same scaleForZ
+      // The SMOKE cell stream (analysis.json `smokes`, world.js → smokevoxels.js,
+      // keyed by round + the detonate row's `entityid` stamp): the cloud the
+      // producer resolved (pairing, reconstruction, HE carve), one 20 u cell
+      // per filled voxel, z through the same scaleForZ
       // path. The cells share ONE path, so overlapping fills composite
       // uniformly; the stroke that follows is the union's SILHOUETTE
       // only (boundary edges — see smokeCellGrid/voxKey and the loop
       // below), never every cell's border. A row
-      // the stream cannot identify (no `smokeEntity` stamp, no journal
-      // for it, an undecodable log) falls through to the fixed-radius
+      // the stream cannot identify (no `smokeEntity` stamp, no cell
+      // stream for it) falls through to the fixed-radius
       // circle below — absence is ordinary, never a guess.
       const vox =
         smokeVoxels && Number.isFinite(l.smokeEntity)
@@ -3174,7 +3173,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
           : null;
       const voxCells = vox ? journalCellsAt(vox, tick) : null;
       // A record the stream cannot identify (no `smokeEntity` stamp, no
-      // journal for it, an undecodable log) falls through to the fixed-
+      // cell stream for it) falls through to the fixed-
       // radius circle below — absence is ordinary, never a guess. Before
       // the first growth step the cloud has not formed yet: the circle
       // (the same sphere fallback visibility uses for that sliver). A

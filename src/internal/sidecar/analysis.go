@@ -5,8 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"math"
 	"os"
 	"path/filepath"
+
+	"github.com/ChristianWSmith/spectra/internal/encounter"
+	"github.com/ChristianWSmith/spectra/internal/smokevox"
 )
 
 // analysis.json is the replay's ANALYSIS stream (SIDECAR-PLAN S5): the analysis
@@ -45,14 +49,24 @@ import (
 // the [from, to) ground ticks of each drawable kit death drop, keyed by its drop
 // id. Replay looks these up and applies no rule.
 // floors is the map's elevation document (the same bytes /api/elevation serves).
+// smokes is one row per smoke generation: round, projectile entity, detonation
+// tick, expiry tick (null when never observed), the detonation position (0.1 u)
+// and cells, the RESOLVED cell delta stream (smokevox: decode, growth, HE carve)
+// as ascending [tick, added?, removed?] entries of Morton indices. Replay draws
+// the cloud from cells and applies no rule of its own. A generation whose journal
+// did not decode carries an empty cells list.
+// doors holds one row per physical door with destroyed (gone) or damaged spans:
+// the class, the origin (0.01 u, the identity the replay matches a door by) and
+// the [start, end) tick spans. Replay matches the spans to the door geometry by
+// the same identity it uses for the pose runs (doors.json), and applies no rule.
 const AnalysisName = "analysis.json"
 
 // AnalysisStreamVersion is the manual format and rule version of analysis.json as
 // the producer (internal/library replayanalysis.go) writes it. Bump it whenever any
 // block's producer code or shape changes (kills, drops, windows, stats, kits,
-// floors). The producer folds it into the stream fingerprint, so a bump marks
+// floors, smokes, doors). The producer folds it into the stream fingerprint, so a bump marks
 // every stored stream stale and reconciles it to a republish (like encounter.BuildVersion).
-const AnalysisStreamVersion = 1
+const AnalysisStreamVersion = 2
 
 // Analysis states recorded in meta.json's analysis block.
 const (
@@ -166,6 +180,28 @@ type AnalysisKits struct {
 	Windows []AnalysisKitWindow
 }
 
+// AnalysisSmoke is one smoke generation's replay cloud: its identity (round and
+// projectile entity), its detonation and expiry ticks and position, and the
+// resolved cell delta stream (smokevox.Delta: a tick, the cells it adds and the
+// cells it removes).
+type AnalysisSmoke struct {
+	Round   int
+	Entity  int
+	DetTick int
+	ExpTick int
+	Det     [3]float64
+	Cells   []smokevox.Delta
+}
+
+// AnalysisDoorSpans is one physical door's destroyed and damaged spans. Origin is
+// the door's identity (classname + origin, the replay's match key).
+type AnalysisDoorSpans struct {
+	Class   string
+	Origin  [3]float64
+	Gone    []encounter.DoorSpan
+	Damaged []encounter.DoorSpan
+}
+
 // AnalysisDoc is the producer's input for analysis.json.
 type AnalysisDoc struct {
 	Fingerprint string
@@ -176,6 +212,8 @@ type AnalysisDoc struct {
 	Kits        AnalysisKits
 	// Floors is the elevation document as served (nil = the map has none).
 	Floors json.RawMessage
+	Smokes []AnalysisSmoke
+	Doors  []AnalysisDoorSpans
 }
 
 // EncodeAnalysis marshals the document into analysis.json bytes. Deterministic:
@@ -228,6 +266,26 @@ func EncodeAnalysis(d AnalysisDoc) ([]byte, error) {
 	if len(floors) == 0 {
 		floors = json.RawMessage("null")
 	}
+	smokes := make([][]any, 0, len(d.Smokes))
+	for _, sm := range d.Smokes {
+		var exp any
+		if sm.ExpTick != 0 {
+			exp = sm.ExpTick
+		}
+		smokes = append(smokes, []any{
+			sm.Round, sm.Entity, sm.DetTick, exp,
+			quantVox(sm.Det[0]), quantVox(sm.Det[1]), quantVox(sm.Det[2]),
+			wireCells(sm.Cells),
+		})
+	}
+	doors := make([][]any, 0, len(d.Doors))
+	for _, dr := range d.Doors {
+		doors = append(doors, []any{
+			dr.Class,
+			quantTrack(float32(dr.Origin[0])), quantTrack(float32(dr.Origin[1])), quantTrack(float32(dr.Origin[2])),
+			spanRows(dr.Gone), spanRows(dr.Damaged),
+		})
+	}
 	type stats struct {
 		KDA    [][]any `json:"kda"`
 		Dmg    [][]any `json:"dmg"`
@@ -245,12 +303,61 @@ func EncodeAnalysis(d AnalysisDoc) ([]byte, error) {
 		Stats       stats           `json:"stats"`
 		Kits        kits            `json:"kits"`
 		Floors      json.RawMessage `json:"floors"`
+		Smokes      [][]any         `json:"smokes"`
+		Doors       [][]any         `json:"doors"`
 	}
-	raw, err := json.Marshal(doc{d.Fingerprint, kills, drops, windows, stats{kda, dmg, rounds}, kits{holds, kitWindows}, floors})
+	raw, err := json.Marshal(doc{d.Fingerprint, kills, drops, windows, stats{kda, dmg, rounds}, kits{holds, kitWindows}, floors, smokes, doors})
 	if err != nil {
 		return nil, fmt.Errorf("couldn't encode the analysis stream: %w", err)
 	}
 	return raw, nil
+}
+
+// wireCells maps a resolved delta stream onto the wire shape: ascending
+// [tick, added, removed] entries of Morton cell indices, the added and removed
+// lists omitted when empty (the smokevoxels.js encoding; see smokevox.Delta).
+func wireCells(deltas []smokevox.Delta) []wireCell {
+	out := make([]wireCell, 0, len(deltas))
+	for _, d := range deltas {
+		e := wireCell{d.Tick}
+		if len(d.Added) > 0 {
+			e = append(e, cellsToInts(d.Added))
+		}
+		if len(d.Removed) > 0 {
+			for len(e) < 2 {
+				e = append(e, []int{})
+			}
+			e = append(e, cellsToInts(d.Removed))
+		}
+		out = append(out, e)
+	}
+	return out
+}
+
+// wireCell is one resolved delta entry: [tick, added?, removed?].
+type wireCell []any
+
+func cellsToInts(cs []smokevox.Cell) []int {
+	out := make([]int, len(cs))
+	for i, c := range cs {
+		out[i] = int(c)
+	}
+	return out
+}
+
+// quantVox rounds a smoke coordinate onto the 0.1 u grid the stream stores.
+func quantVox(v float64) float64 {
+	return math.Round(v*10) / 10
+}
+
+// spanRows is a door's span list as [[start, end], ...] (an empty list stays an
+// empty array, never null).
+func spanRows(spans []encounter.DoorSpan) [][]int {
+	out := make([][]int, 0, len(spans))
+	for _, g := range spans {
+		out = append(out, []int{g.Start, g.End})
+	}
+	return out
 }
 
 func boolOrNil(b *bool) any {

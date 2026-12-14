@@ -34,24 +34,20 @@ import (
 //   - gated exactly like the other sidecar streams (first counted round
 //     on): a smoke outside the counted rounds has no stored row to join.
 //
-// Storage: one record per smoke generation into the per-match sidecar
-// (sidecar smokevoxels.go — the fires stream's sibling), never into
-// SQLite: this is derived replay geometry, and a match without it simply
-// draws the fixed-radius circle it draws today (pre-release policy:
-// absence is ordinary runtime behavior).
+// Storage: the raw facts go to the analysis sidecar (asidecar, AddSmokeFacts);
+// the pairing and the cell reconstruction are analysis's, and the replay's
+// smoke cells are published in analysis.json. Nothing here reaches SQLite.
 //
 // Pairing (detonation/expiry) is done at finish() against the lifecycle
 // events by entity id and tick window — the same rule the format probe's
 // nearestSmokeRec uses — because events may dispatch outside the frames
 // the entity was observable in, and entity ids recycle across rounds.
 
-// SmokeVoxSink receives every captured smoke generation in ONE batch
-// after the parse ends (the log is only final then — the entity must have
-// left the stream or the demo ended). Implementations must not retain the
-// slice's inner slices. An error returned aborts the parse's result,
-// exactly like the other sinks' post-parse deliveries.
-type SmokeVoxSink interface {
-	AddSmokeVoxels(recs []smokerule.SmokeVoxRecord) error
+// SmokeFactSink receives the parse's RAW smoke facts once at parse end
+// (smokerule.Facts: the generations and the lifecycle events). Pairing and the
+// cell reconstruction are analysis's (encbuild).
+type SmokeFactSink interface {
+	AddSmokeFacts(f smokerule.Facts) error
 }
 
 // voxLifeEvent is one lifecycle event (SmokeStart/SmokeExpired) kept for
@@ -163,23 +159,29 @@ func smokeEntity(gs *demoinfocs.GameState, id int) bool {
 	return strings.Contains(proj.Entity.ServerClass().Name(), "SmokeGrenadeProjectile")
 }
 
-// finish hands the capture batch to the smoke rule (smokerule.Pair): the raw
-// generations and lifecycle events are paired there, deterministically ordered
-// (round, entity, detonation tick), so the sidecar's bytes are stable across
-// parses of the same demo.
-func (s *smokeVoxSampler) finish() []smokerule.SmokeVoxRecord {
+// facts returns the capture as raw smoke facts (smokerule.Facts): every
+// generation in creation order and every lifecycle event in event order. The
+// pairing is NOT applied here (smokerule.Pair, run by analysis and by the
+// replay's import sink). A generation's buffer is kept only up to its walked
+// size: Pair reads nothing past it, and a buffer shorter than the size stays
+// short, so the pairing's drops are unchanged.
+func (s *smokeVoxSampler) facts() smokerule.Facts {
 	gens := make([]smokerule.Generation, 0, len(s.gens))
 	for _, g := range s.gens {
 		gens = append(gens, g.raw())
 	}
-	return smokerule.Pair(gens, lifeRecs(s.dets), lifeRecs(s.exps))
+	return smokerule.Facts{Gens: gens, Dets: lifeRecs(s.dets), Exps: lifeRecs(s.exps)}
 }
 
 // raw is the generation's observation as the rule reads it.
 func (g *smokeVoxGen) raw() smokerule.Generation {
+	buf := g.buf
+	if int64(len(buf)) > g.size {
+		buf = buf[:g.size]
+	}
 	return smokerule.Generation{
 		Entity: g.id, Round: g.round, FirstTick: g.firstTick, LastTick: g.lastTick,
-		Size: g.size, Buf: g.buf,
+		Size: g.size, Buf: buf,
 		LastX: g.lastX, LastY: g.lastY, LastZ: g.lastZ, HaveOrigin: g.haveOrigin,
 	}
 }

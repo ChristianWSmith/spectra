@@ -23,7 +23,6 @@ import (
 
 	"github.com/ChristianWSmith/spectra/internal/encounter"
 	"github.com/ChristianWSmith/spectra/internal/models"
-	"github.com/ChristianWSmith/spectra/internal/smokerule"
 )
 
 // ParserVersion is recorded per match (matches.parser_version).
@@ -151,12 +150,12 @@ type TickSink interface {
 //   - AddFrame: the per-frame alive-player samples (PositionSink's stream).
 //   - AddTicks: the counted-frame tick samples (TickSink).
 //   - AddDoorFacts: the raw door facts, once at parse end (DoorFactSink).
-//   - AddSmokeVoxels: the smoke voxel journals, once at parse end (SmokeVoxSink).
+//   - AddSmokeFacts: the raw smoke facts, once at parse end (SmokeFactSink).
 type AnalysisSink interface {
 	PositionSink
 	TickSink
 	DoorFactSink
-	SmokeVoxSink
+	SmokeFactSink
 }
 
 // StateSink receives one call per parsed frame with every playing
@@ -207,11 +206,6 @@ type ParseOptions struct {
 	// firecells.go), labeled with the stored round they belong to.
 	// Gated exactly like GrenadePaths. Nil means no cell stream.
 	FireCells FireCellSink
-	// SmokeVoxels, if non-nil, receives every smoke generation's
-	// m_VoxelFrameData journal VERBATIM in one batch after the parse
-	// (SmokeVoxSink — smokevox.go). Gated exactly like GrenadePaths.
-	// Nil means no journal capture.
-	SmokeVoxels SmokeVoxSink
 	// Analysis, if non-nil, receives the analysis-owned streams (see
 	// AnalysisSink). Gated exactly like the streams it mirrors; it never
 	// changes what the replay sinks receive.
@@ -433,8 +427,7 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 	// Journals are captured when EITHER consumer is wired: the sidecar
 	// sink stores them, and the window stamping reconstructs them (the
 	// marriage — one capture, both readers).
-	voxNeeds := opts.SmokeVoxels != nil || opts.Analysis != nil
-	if voxNeeds {
+	if opts.Analysis != nil {
 		p.RegisterEventHandler(func(e events.SmokeStart) {
 			voxSampler.noteDet(e, p.GameState().IngameTick())
 		})
@@ -493,7 +486,7 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 		// Voxel journals (smokevox.go): same gate and stored round as the
 		// fire cells — a smoke outside the counted rounds has no stored
 		// row to join. The sampler keeps only observable, grown logs.
-		wantSmoke := gateOpen && !a.discarding && voxNeeds && sinkErr == nil
+		wantSmoke := gateOpen && !a.discarding && opts.Analysis != nil && sinkErr == nil
 		smokeRound := len(a.rounds)
 		// Sample once per frame (S11): one target walk, one position read
 		// and one state read per participant, shared by every sink that
@@ -700,10 +693,6 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 	// window stamping — read that one materialization (the owner's
 	// marriage ruling, 2026-12-06). Windows are on ⇒ journals are
 	// captured even when no sidecar sink is wired (visibility needs them).
-	var voxRecs []smokerule.SmokeVoxRecord
-	if opts.SmokeVoxels != nil || opts.Analysis != nil {
-		voxRecs = voxSampler.finish()
-	}
 
 	// Final-state snapshot: end-of-demo roster (provenance flag + scoreboard
 	// overwrites), teams, and header-derived match metadata. The roster is
@@ -777,23 +766,12 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 		opts.OnBuild()
 	}
 	m := a.build()
-	// Smoke voxel journals: decode → reconstruct → HE carve, once, after
-	// the match (and its HE detonation rows) exists. The materialized
-	// cell deltas ride the records to the sidecar. The timelines this call
-	// returns are discarded here: the encounter build (encbuild) runs
-	// smokerule.MaterializeSmokeVoxels itself on the stored journals, so both
-	// consumers share one reconstruction.
-	if len(voxRecs) > 0 {
-		smokerule.MaterializeSmokeVoxels(voxRecs, smokerule.HEBlasts(m.Events))
-		if opts.SmokeVoxels != nil {
-			if err := opts.SmokeVoxels.AddSmokeVoxels(voxRecs); err != nil {
-				return nil, fmt.Errorf("extract: smoke voxel sink: %w", err)
-			}
-		}
-		if opts.Analysis != nil {
-			if err := opts.Analysis.AddSmokeVoxels(voxRecs); err != nil {
-				return nil, fmt.Errorf("extract: analysis smoke sink: %w", err)
-			}
+	// The analysis sink gets the RAW smoke facts (pairing and the cell
+	// reconstruction run on read, in analysis: encbuild.ReplayRuleFacts and
+	// the encounter build).
+	if opts.Analysis != nil {
+		if err := opts.Analysis.AddSmokeFacts(voxSampler.facts()); err != nil {
+			return nil, fmt.Errorf("extract: analysis smoke sink: %w", err)
 		}
 	}
 	// The door timeline's tracks feed every consumer from here: the stored

@@ -4,16 +4,23 @@ import (
 	"context"
 	"testing"
 
+	"github.com/ChristianWSmith/spectra/internal/doorrule"
+	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/smokerule"
 )
 
-// recordingSmokeVoxSink keeps one parse's captured journal batch.
+// recordingSmokeVoxSink keeps one parse's captured journal batch: the raw
+// facts the analysis sink receives, paired the way analysis pairs them.
 type recordingSmokeVoxSink struct {
 	recs []smokerule.SmokeVoxRecord
 }
 
-func (s *recordingSmokeVoxSink) AddSmokeVoxels(recs []smokerule.SmokeVoxRecord) error {
-	s.recs = append(s.recs, recs...)
+func (s *recordingSmokeVoxSink) AddFrame(int32, []PositionPlayer) error         { return nil }
+func (s *recordingSmokeVoxSink) AddTicks(int32, int, []models.TickSample) error { return nil }
+func (s *recordingSmokeVoxSink) AddDoorFacts(doorrule.Facts) error              { return nil }
+
+func (s *recordingSmokeVoxSink) AddSmokeFacts(f smokerule.Facts) error {
+	s.recs = append(s.recs, smokerule.Pair(f.Gens, f.Dets, f.Exps)...)
 	return nil
 }
 
@@ -37,7 +44,7 @@ func TestGoldenSmokeVoxelCapture(t *testing.T) {
 		t.Skip("skipping golden-demo parse in -short mode")
 	}
 	sink := &recordingSmokeVoxSink{}
-	m, err := Parse(context.Background(), openGoldenDemo(t), ParseOptions{SmokeVoxels: sink})
+	m, err := Parse(context.Background(), openGoldenDemo(t), ParseOptions{Analysis: sink})
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
 	}

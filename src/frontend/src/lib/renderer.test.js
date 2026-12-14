@@ -105,7 +105,14 @@ import { isBotId } from './players.js';
 import { createEngine } from './replay/engine.js';
 import { normalizeEvent } from './replay/landmarks.js';
 import { fireCellKey } from './replay/firecells.js';
-import { parseSmokeVoxDoc, mortonEncode, journalCellsAt, smokeVoxKey } from './replay/smokevoxels.js';
+import { parseSmokeVoxRows, mortonEncode, journalCellsAt, smokeVoxKey } from './replay/smokevoxels.js';
+
+// The journal fixtures are written as the producer's smokes entries
+// ({r, e, dt, p, cells}); the analysis row shape is [r, e, dt, exp, x, y, z,
+// cells]. This adapter is the test's only view of the fixture form.
+function parseSmokeVoxDoc(doc) {
+  return parseSmokeVoxRows(doc.smokes.map((s) => [s.r, s.e, s.dt, null, s.p[0], s.p[1], s.p[2], s.cells]));
+}
 import { buildStateIndex } from './replay/state.js';
 // The frame-time probe singleton: renderer draw() samples the raster
 // split through it (the raster sync-probe pin below).
