@@ -124,7 +124,6 @@ const (
 	FloorSamplesPerSecond = 8
 	FloorReach            = 24
 	FloorStepHeight       = 18
-
 	// CrouchHeight is the crouched player hull height (CS2.md "Crouched player
 	// hull height (54 units)"): the clearance a floor column needs above a deck
 	// (internal/floors' clearance probe) and the smallest gap between two floor
@@ -211,14 +210,14 @@ var All = []Entry{
 	{
 		Name: "FLOOR_REACH", Value: FloorReach, Unit: "world units",
 		Source:    Source{Kind: KindTuning, Ref: "floor column reach: a column centre within 24 units of the feet is judged for that player"},
-		Consumers: Consumers{Go: true}, Axis: AxisCodeAnalysis,
-		Doc: "how far (strictly) in x and y a floor column centre may be from a player's feet",
+		Consumers: Consumers{Go: true, JS: true}, Axis: AxisCodeAnalysis,
+		Doc: "how far (strictly) in x and y a floor column centre may be from a player's feet (the replay's elevation touch radius)",
 	},
 	{
 		Name: "FLOOR_STEP_HEIGHT", Value: FloorStepHeight, Unit: "world units",
 		Source:    Source{Kind: KindGame, Ref: "Player step height (walk up without jumping)"},
-		Consumers: Consumers{Go: true}, Axis: AxisCodeAnalysis,
-		Doc: "the largest height change a player walks over without jumping (sv_stepsize)",
+		Consumers: Consumers{Go: true, JS: true}, Axis: AxisCodeAnalysis,
+		Doc: "the largest height change a player walks over without jumping (sv_stepsize); the floor a player stands on is the highest at or below their feet plus this",
 	},
 	{
 		Name: "CROUCH_HEIGHT", Value: CrouchHeight, Unit: "world units",

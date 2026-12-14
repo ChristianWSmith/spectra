@@ -7,6 +7,12 @@ export const UTIL_BLIND_FLOOR_MS = 300;
 // UTIL_BLIND_CAP_MS (ms): per enemy, teammate or self, per flash: summed blind time capped at this (4.87 s)
 export const UTIL_BLIND_CAP_MS = 4870;
 
+// FLOOR_REACH (world units): how far (strictly) in x and y a floor column centre may be from a player's feet (the replay's elevation touch radius)
+export const FLOOR_REACH = 24;
+
+// FLOOR_STEP_HEIGHT (world units): the largest height change a player walks over without jumping (sv_stepsize); the floor a player stands on is the highest at or below their feet plus this
+export const FLOOR_STEP_HEIGHT = 18;
+
 // CROUCH_HEIGHT (world units): crouched player hull height: the clearance a floor deck needs and the smallest gap between two floor heights that can hold a player (54)
 export const CROUCH_HEIGHT = 54;
 

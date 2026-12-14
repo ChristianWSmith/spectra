@@ -5036,16 +5036,18 @@ test('kill feed: suicide rows — self-kill and empty attacker drop the killer f
   r.destroy();
 });
 
-// Disconnect-self-kill artifact suppression (selfkill.js — THE criterion;
-// owner ruling 2026-11-18, the narrow dated exception to "event surfaces
-// record what happened"): at a disconnect the game fires a World
-// self-kill on that player's exact tick. The kill ticker and the death-X
-// marker must show JUST the disconnect line — while a genuine same-tick
-// World self-kill with NO disconnect (a real world-hazard death — the
-// stats fold's negative case) still renders, and a BOT's disconnect
-// behaves identically (the criterion is per-player: whoever's
-// disconnect it is).
-test('kill feed: a disconnect self-kill renders no death line; the disconnect line and a genuine self-kill stay', () => {
+// Disconnect-self-kill artifact suppression (selfkill.js — THE criterion,
+// reading the STORED kill_credit.is_leaver_self_kill flag the analysis
+// overlay stamps on each kill row; owner ruling 2026-11-18, the narrow
+// dated exception to "event surfaces record what happened"): at a
+// disconnect the game fires a World self-kill on that player's exact
+// tick. The kill ticker and the death-X marker must show JUST the
+// disconnect line — while a genuine same-tick World self-kill whose
+// STORED flag reads false (the stats fold's negative case) still
+// renders, a kill whose flag is null (analysis pending) renders too
+// (never read as the artifact), and a BOT's disconnect behaves
+// identically (the flag is per-kill: whoever's disconnect it is).
+test('kill feed: a stored disconnect self-kill renders no death line; the disconnect line and a genuine self-kill stay', () => {
   headlessGlobals();
   const data = synthStore(1300, 2);
   const engine = createEngine(data, 64);
@@ -5053,14 +5055,14 @@ test('kill feed: a disconnect self-kill renders no death line; the disconnect li
   const r = createRenderer(canvas, { engine, data, players: HUD_PLAYERS });
   const mk = (ev) => normalizeEvent(ev, {});
   r.setLandmarks([
-    // the artifact — a human's disconnect self-kill
-    mk({ id: 1, seq: 1, tick: 50, round: 1, kind: 'kill', attacker: '1', attackerName: 'alice', victim: '1', victimName: 'alice', weapon: 'World', posX: 40, posY: 40 }),
+    // the artifact — a human's disconnect self-kill (stored flag true)
+    mk({ id: 1, seq: 1, tick: 50, round: 1, kind: 'kill', attacker: '1', attackerName: 'alice', victim: '1', victimName: 'alice', weapon: 'World', isLeaverSelfKill: true, posX: 40, posY: 40 }),
     mk({ id: 2, seq: 2, tick: 50, round: 1, kind: 'player_disconnect', attacker: '1', attackerName: 'alice' }),
-    // the artifact — a BOT's disconnect self-kill (same criterion)
-    mk({ id: 3, seq: 3, tick: 55, round: 1, kind: 'kill', attacker: '9', attackerName: 'robo', victim: '9', victimName: 'robo', weapon: 'World', posX: 60, posY: 60 }),
+    // the artifact — a BOT's disconnect self-kill (same stored flag)
+    mk({ id: 3, seq: 3, tick: 55, round: 1, kind: 'kill', attacker: '9', attackerName: 'robo', victim: '9', victimName: 'robo', weapon: 'World', isLeaverSelfKill: true, posX: 60, posY: 60 }),
     mk({ id: 4, seq: 4, tick: 55, round: 1, kind: 'player_disconnect', attacker: '9', attackerName: 'robo' }),
-    // genuine world-hazard self-kill, NO disconnect row — still a death
-    mk({ id: 5, seq: 5, tick: 60, round: 1, kind: 'kill', attacker: '2', attackerName: 'bob', victim: '2', victimName: 'bob', weapon: 'World', posX: 50, posY: 50 }),
+    // genuine world-hazard self-kill, STORED flag false — still a death
+    mk({ id: 5, seq: 5, tick: 60, round: 1, kind: 'kill', attacker: '2', attackerName: 'bob', victim: '2', victimName: 'bob', weapon: 'World', isLeaverSelfKill: false, posX: 50, posY: 50 }),
   ]);
   r.setIcons({
     World: { width: 32, height: 32, src: 'world.svg' },
