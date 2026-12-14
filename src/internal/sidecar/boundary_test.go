@@ -34,10 +34,10 @@ var replayBoundary = map[string]string{
 	// The producer of the replay analysis stream and the meta analysis block
 	// (SIDECAR-PLAN S5): writing them after each analysis commit is allowed.
 	"internal/library/replayanalysis.go": "writes the replay analysis stream (analysis.json) and its meta state after each analysis commit",
-	// The post-analysis rewrite of the two round-carrying documents the import
+	// The post-analysis rewrite of the round-carrying documents the import
 	// writes (owner ruling, 2026-12-14): patching them after each analysis
 	// commit is allowed.
-	"internal/library/replayrounds.go": "rewrites rows.json and events.json with the attributed rounds after each analysis commit",
+	"internal/library/replayrounds.go": "rewrites rows.json, events.json, sounds.json and generic.json with the attributed rounds after each analysis commit",
 	// Tests of the Replay-serving and writer code above.
 	"perf_dev_test.go":                                          "voice reader test (Replay)",
 	"voicepcm_test.go":                                          "voice reader test (Replay)",

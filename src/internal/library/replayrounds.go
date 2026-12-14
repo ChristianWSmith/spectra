@@ -9,15 +9,18 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
-// The post-analysis rewrite of the replay's two round-carrying import
-// documents (owner ruling, 2026-12-14).
+// The post-analysis rewrite of the replay's round-carrying import documents
+// (owner ruling, 2026-12-14; the sound and generic extension authorized by the
+// lead the same day — a sidecar doc's round scoping must match the Match view,
+// and feed.js reads sounds.json too).
 //
-// rows.json and events.json are written ONCE at import, BEFORE analysis runs,
-// with the round the import observed at dispatch (observed_round). The
-// RoundAttribution derivation (analysis) moves a boundary row — a row on the
-// start tick of the next stored round — to that round, so the Match view showed
-// the next round while Replay's feed still scoped the row to the previous one.
-// Nothing rewrote these documents; this does, after every run's DB commits.
+// rows.json, events.json, sounds.json and generic.json are written ONCE at
+// import, BEFORE analysis runs, with the round the import observed at dispatch
+// (observed_round). The RoundAttribution derivation (analysis) moves a
+// boundary row — a row on the start tick of the next stored round — to that
+// round, so the Match view showed the next round while Replay's feed still
+// scoped the row to the previous one. Nothing rewrote these documents; this
+// does, after every run's DB commits.
 //
 // Both analysis paths reach it: the import's analyze pass and a recompute both
 // end in PublishAnalysis, which calls RewriteReplayRounds before it writes
@@ -33,28 +36,54 @@ import (
 // run rewrites it.
 //
 // Nothing else changes: rows.json is rebuilt with the same builder the import
-// writes it with (ReplayRows), and events.json keeps every field and row it
-// holds — only its chat rounds are patched (sidecar.RewriteChatRounds), keyed
-// by the chat id. A document the import never wrote stays absent (Replay
-// reports the stream unavailable; absence is its honest answer), and a
-// document whose bytes do not change is not rewritten.
+// writes it with (ReplayRows); the other three keep every field and row they
+// hold — only their round column is patched, keyed the way each block
+// identifies a row (chat id, generic row id, sound row position). A document
+// the import never wrote stays absent (Replay reports the stream unavailable;
+// absence is its honest answer), and a document whose bytes do not change is
+// not written (a patch that moves nothing costs no mtime — the generic patch
+// is a no-op on today's pool, and stays for the identical class).
 
-// RewriteReplayRounds rewrites rows.json and events.json in dir (one match's
-// sidecar directory) with the ATTRIBUTED rounds the store holds for matchID:
-// rows.json from the store read ReplayRows carries, events.json's chat rounds
-// from store.ChatRounds. Both are no-ops when the document is absent or
-// already current. PublishAnalysis calls it after the analysis commit; the
-// goldens call it directly to pin the equivalence (sidecar round == DB
-// attributed round).
+// RewriteReplayRounds rewrites the four round-carrying documents in dir (one
+// match's sidecar directory) with the ATTRIBUTED rounds the store holds for
+// matchID: rows.json from the store read ReplayRows carries, and the chat,
+// sound and generic rounds from store.ChatRounds / store.SoundRounds /
+// store.GenericRounds through the sidecar's per-document patches. Every one is
+// a no-op when the document is absent or already current. PublishAnalysis calls
+// it after the analysis commit; the goldens call it directly to pin the
+// equivalence (sidecar round == DB attributed round).
 func RewriteReplayRounds(st *store.Store, matchID int64, dir string) error {
 	if err := rewriteRowsRounds(st, matchID, dir); err != nil {
 		return err
 	}
-	rounds, err := st.ChatRounds(matchID)
+	return patchRoundDocs(st, matchID, dir)
+}
+
+// patchRoundDocs patches the round column of the three dictionary-coded
+// documents (events.json's chat, sounds.json's rows, generic.json's rows),
+// each keyed the way its own block identifies a row. An absent document is
+// skipped (ErrNoStream: nothing to patch), and the sidecar writes each one
+// only when its bytes moved.
+func patchRoundDocs(st *store.Store, matchID int64, dir string) error {
+	chat, err := st.ChatRounds(matchID)
 	if err != nil {
 		return err
 	}
-	if err := sidecar.RewriteChatRounds(dir, rounds); err != nil && !errors.Is(err, sidecar.ErrNoStream) {
+	if err := sidecar.RewriteChatRounds(dir, chat); err != nil && !errors.Is(err, sidecar.ErrNoStream) {
+		return err
+	}
+	sounds, err := st.SoundRounds(matchID)
+	if err != nil {
+		return err
+	}
+	if err := sidecar.RewriteSoundRounds(dir, sounds); err != nil && !errors.Is(err, sidecar.ErrNoStream) {
+		return err
+	}
+	generic, err := st.GenericRounds(matchID)
+	if err != nil {
+		return err
+	}
+	if err := sidecar.RewriteGenericRounds(dir, generic); err != nil && !errors.Is(err, sidecar.ErrNoStream) {
 		return err
 	}
 	return nil

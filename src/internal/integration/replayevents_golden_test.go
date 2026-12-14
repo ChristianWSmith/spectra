@@ -30,19 +30,16 @@ import (
 //     check is the pre-analysis state — the state a match whose analysis has
 //     not run (or failed) really has on disk;
 //   - post-analysis, after the publish's rewrite
-//     (library.RewriteReplayRounds): the chat rounds on disk equal the chat
-//     table's ATTRIBUTED rounds (RoundAttribution moved the boundary rows to
-//     the next stored round), so Replay's feed scopes a chat line the way the
-//     Match view shows it. Only the chat carries a round in events.json (the
-//     blinds are seq and duration), so only the chat is re-checked. The golden
-//     pool holds no boundary chat line, so the moving case is pinned
-//     non-vacuously by library.TestPublishAnalysisRewritesReplayRounds.
-//
-// sounds.json and generic.json are NOT rewritten after analysis today (their
-// round columns hold the observed rounds until a future ruling) — their pin
-// stays the pre-analysis one. Measured on the golden pool (2026-12-14):
-// sound_events really does move boundary rows (1–4 per demo), so sounds.json
-// is stale after a run; generic_events moves none.
+//     (library.RewriteReplayRounds): the chat, sound and generic rounds on
+//     disk equal the ATTRIBUTED rounds their tables hold (RoundAttribution
+//     moved the boundary rows to the next stored round), so Replay's feed
+//     scopes a row the way the Match view shows it. Only the chat carries a
+//     round in events.json (the blinds are seq and duration); sounds.json's
+//     rows are positional and generic.json's are row-id keyed. The golden pool
+//     holds no boundary chat line (so the moving chat case is pinned
+//     non-vacuously by library.TestPublishAnalysisRewritesReplayRounds) and no
+//     boundary generic row, but it DOES carry boundary sound rows — measured
+//     1–4 per demo — so the sound pin asserts its pool moves.
 func TestGoldenReplayEventsEqualDatabase(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping golden-demo parse in -short mode")
@@ -55,6 +52,8 @@ func TestGoldenReplayEventsEqualDatabase(t *testing.T) {
 		t.Skip("no golden demos present")
 	}
 	movedTotal := 0
+	soundMovedTotal := 0
+	genericMovedTotal := 0
 	for _, path := range files {
 		name := filepath.Base(path)
 		if skip, reason := shouldSkip(path); skip {
@@ -113,7 +112,7 @@ func TestGoldenReplayEventsEqualDatabase(t *testing.T) {
 		_ = sqlDB.Close()
 
 		// Post-analysis: the run attributes the boundary rows and the publish's
-		// rewrite puts the attributed chat rounds on disk.
+		// rewrite puts the attributed chat, sound and generic rounds on disk.
 		cfg := analytics.ConfigFrom(models.AnalysisConfig{
 			TradeWindowS:     5.0,
 			TradeOppDistance: store.DefaultConfig.TradeOppDistance,
@@ -148,6 +147,48 @@ func TestGoldenReplayEventsEqualDatabase(t *testing.T) {
 		}
 		movedTotal += moved
 		t.Logf("%s: %d of %d chat lines rewritten to the attributed round", name, moved, len(rewritten))
+
+		// The same post-analysis check for sounds.json (positional rows: the
+		// rows carry no id) and generic.json (row-id keyed): both round columns
+		// are patched after a run, and both documents must equal the attributed
+		// tables field for field.
+		soundRewritten := readSoundsDoc(t, docDir)
+		genericRewritten := readGenericDoc(t, docDir)
+		sqlDB, err = sql.Open("sqlite", filepath.Join(dbDir, "replayevents.db"))
+		if err != nil {
+			t.Fatalf("open database: %v", err)
+		}
+		wantSoundsAfter := querySoundRows(t, sqlDB, id)
+		wantGenAfter := queryGenericFacts(t, sqlDB, id)
+		_ = sqlDB.Close()
+		if !equalOrEmpty(soundRewritten, wantSoundsAfter) {
+			t.Errorf("%s: rewritten sound rows differ from the attributed sound_events table (got %d, want %d)", name, len(soundRewritten), len(wantSoundsAfter))
+		}
+		if !equalOrEmpty(genericRewritten, wantGenAfter) {
+			t.Errorf("%s: rewritten generic rows differ from the attributed generic_events table (got %d, want %d)", name, len(genericRewritten), len(wantGenAfter))
+		}
+		soundMoved := 0
+		if len(soundRewritten) == len(got.Sounds) {
+			for i := range soundRewritten {
+				if got.Sounds[i].Round != soundRewritten[i].Round {
+					soundMoved++
+				}
+			}
+		}
+		soundMovedTotal += soundMoved
+		t.Logf("%s: %d of %d sound rows rewritten to the attributed round", name, soundMoved, len(soundRewritten))
+		beforeGeneric := map[int64]int{}
+		for _, g := range got.Generic {
+			beforeGeneric[g.RowID] = g.Round
+		}
+		genericMoved := 0
+		for _, g := range genericRewritten {
+			if before, ok := beforeGeneric[g.RowID]; ok && before != g.Round {
+				genericMoved++
+			}
+		}
+		genericMovedTotal += genericMoved
+		t.Logf("%s: %d of %d generic rows rewritten to the attributed round", name, genericMoved, len(genericRewritten))
 		_ = st.Close()
 	}
 	// The golden pool carries NO boundary chat line (a chat line on the next
@@ -157,6 +198,92 @@ func TestGoldenReplayEventsEqualDatabase(t *testing.T) {
 	// which seeds one; this pin still fails if the rewrite drops or corrupts a
 	// chat row. Do not delete the count: a non-zero pool would show here.
 	t.Logf("golden chat lines moved by RoundAttribution: %d", movedTotal)
+	// sound_events DOES carry boundary rows on the golden pool (1–4 per demo,
+	// measured 2026-12-14), so the sound pin asserts its pool moves: a zero
+	// here means the post-analysis sound check proves nothing.
+	if soundMovedTotal == 0 {
+		t.Error("no golden sound row moved round under RoundAttribution: the post-analysis sound pin is vacuous")
+	}
+	// generic_events moves none on today's pool (no generic row sits on a
+	// boundary tick); the patch is byte-compare-gated, so it costs no write and
+	// stays for the identical class. Log only — a non-zero pool would show here.
+	t.Logf("golden generic rows moved by RoundAttribution: %d", genericMovedTotal)
+}
+
+// readSoundsDoc decodes sounds.json from disk — the document the publish's
+// rewrite wrote, dictionaries included (test-local reader: production serves
+// the file as raw JSON and parses it in the frontend).
+func readSoundsDoc(t *testing.T, dir string) []sidecar.SoundFact {
+	t.Helper()
+	raw, err := sidecar.ReadSounds(dir)
+	if err != nil {
+		t.Fatalf("ReadSounds: %v", err)
+	}
+	var doc struct {
+		SteamIDs  []string `json:"steamIds"`
+		Kinds     []string `json:"kinds"`
+		Materials []string `json:"materials"`
+		Teams     []string `json:"teams"`
+		Rows      [][]int  `json:"rows"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatalf("sounds.json: %v", err)
+	}
+	out := make([]sidecar.SoundFact, 0, len(doc.Rows))
+	for _, r := range doc.Rows {
+		if len(r) != 6 {
+			t.Fatalf("sounds.json: a row has %d columns, want 6", len(r))
+		}
+		out = append(out, sidecar.SoundFact{
+			Tick: r[0], Round: r[1], SteamID: doc.SteamIDs[r[2]], Kind: doc.Kinds[r[3]],
+			Material: doc.Materials[r[4]], TeamPrefix: doc.Teams[r[5]],
+		})
+	}
+	return out
+}
+
+// readGenericDoc decodes generic.json from disk — the document the publish's
+// rewrite wrote, projected to the facts the table read reports (the payload
+// rules themselves are pinned by the pre-analysis check above).
+func readGenericDoc(t *testing.T, dir string) []sidecar.GenericFact {
+	t.Helper()
+	raw, err := sidecar.ReadGeneric(dir)
+	if err != nil {
+		t.Fatalf("ReadGeneric: %v", err)
+	}
+	var doc struct {
+		Names []string `json:"names"`
+		Rows  [][]any  `json:"rows"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatalf("generic.json: %v", err)
+	}
+	num := func(v any) float64 {
+		f, _ := v.(float64)
+		return f
+	}
+	out := make([]sidecar.GenericFact, 0, len(doc.Rows))
+	for _, r := range doc.Rows {
+		if len(r) != 8 {
+			t.Fatalf("generic.json: a row has %d columns, want 8", len(r))
+		}
+		f := sidecar.GenericFact{
+			Name: doc.Names[int(num(r[2]))], Tick: int(num(r[0])), Round: int(num(r[1])), RowID: int64(num(r[6])),
+		}
+		if r[3] != nil {
+			v := num(r[3])
+			f.EntityID = &v
+		}
+		if r[4] != nil && r[5] != nil {
+			x, y := num(r[4]), num(r[5])
+			f.X, f.Y = &x, &y
+		}
+		if s, ok := r[7].(string); ok {
+			f.Payload = s
+		}
+		out = append(out, f)
+	}
+	return out
 }
 
 // readEventsChat decodes events.json's chat rows from disk — the document the
