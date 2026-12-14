@@ -159,7 +159,7 @@ var Derivations = []Derivation{
 	// round (analytics.AttributedRound over the observed round the import stored and the rounds' start
 	// ticks). It runs FIRST: every derivation that reads a round consumes its rows. Its one rule input
 	// is the boundary rule's text.
-	{Name: "RoundAttribution", Version: 1, Tables: []string{"events", "generic_events", "chat", "sound_events"},
+	{Name: "RoundAttribution", Version: 2, Tables: []string{"events", "generic_events", "chat", "sound_events"},
 		Inputs: []string{InRoundAttributionRule}, Entry: []string{"attributeRoundRows"}},
 	// TeamSides is the side-switch rule's one application (analytics.TeamSides): every team
 	// key (rounds.winner_team, matches.winner_team, player_stats.team and won, round_economy.team,
@@ -176,9 +176,9 @@ var Derivations = []Derivation{
 		Entry:      []string{"LossBonus"}},
 	{Name: "FreePistols", Version: 2, Tables: []string{"round_free_pistols"},
 		Thresholds: []string{"FREE_PISTOL_VALUE"}, Entry: []string{"FreePistols"}},
-	{Name: "KillCredit", Version: 2, Tables: []string{"kill_credit"},
+	{Name: "KillCredit", Version: 3, Tables: []string{"kill_credit"},
 		Upstream: []string{"RoundAttribution"}, Entry: []string{"KillCredit"}},
-	{Name: "DamageCredit", Version: 3, Tables: []string{"damage_credit"},
+	{Name: "DamageCredit", Version: 4, Tables: []string{"damage_credit"},
 		Upstream: []string{"RoundAttribution", "KillCredit"}, Entry: []string{"DamageCredit"}},
 	// EntryStreaks is the first-kill, entry and streak rule (round_entries,
 	// player_streaks). It reads the kill credit only: the counted kill decides the
@@ -187,7 +187,7 @@ var Derivations = []Derivation{
 		Upstream: []string{"RoundAttribution", "KillCredit"}, Entry: []string{"EntryStreaks"}},
 	{Name: "Clutches", Version: 1, Tables: []string{"clutches"},
 		Inputs: []string{InAliveRule}, Upstream: []string{"RoundAttribution", "KillCredit"}, Entry: []string{"Clutches"}},
-	{Name: "AliveCounts", Version: 2, Tables: []string{"round_alive_counts"},
+	{Name: "AliveCounts", Version: 3, Tables: []string{"round_alive_counts"},
 		Inputs: []string{InAliveRule}, Upstream: []string{"RoundAttribution", "KillCredit"}, Entry: []string{"AliveCounts"}},
 	// TradeOpps is the ONE trade predicate (the credited trade of a death, its
 	// answered set). PlayerRounds (KAST "T") and KillTags (traded / untraded) read
@@ -204,7 +204,7 @@ var Derivations = []Derivation{
 	// DeathDrops is the inferred death-drop rule (the kill's stored last-held utility,
 	// the death inventory, the utility prices' tiebreak). Its inputs are stored facts
 	// and the price table only, so a price change re-derives it and nothing else.
-	{Name: "DeathDrops", Version: 2, Tables: []string{"death_drops"},
+	{Name: "DeathDrops", Version: 3, Tables: []string{"death_drops"},
 		Inputs: []string{InUtilPrices}, Upstream: []string{"RoundAttribution"}, Entry: []string{"DeathDrops"}},
 	// Classify reads each side's team and the switch indexes from TeamSides (no side-switch rule of its own).
 	{Name: "Classify", Version: 3, Tables: []string{"round_classifications", "round_side_classes"},
@@ -222,7 +222,7 @@ var Derivations = []Derivation{
 	// FlashBlinds stores the blind rule (the floor flag, the capped blind time, the
 	// kill that followed the blind): the floor is a declared Input, the cap a declared
 	// threshold, the kill credit an upstream.
-	{Name: "FlashBlinds", Version: 3, Tables: []string{"utility_flash_blinds"},
+	{Name: "FlashBlinds", Version: 4, Tables: []string{"utility_flash_blinds"},
 		Inputs:     []string{InBlindFloor},
 		Thresholds: []string{"UTIL_BLIND_CAP_MS"},
 		Upstream:   []string{"RoundAttribution", "FlashPairs", "Utility", "KillCredit"}, Entry: []string{"FlashBlindRows"}},
@@ -230,7 +230,7 @@ var Derivations = []Derivation{
 	// counted hits, the encounter sighting facts, the in-encounter shots and the kills with their
 	// first damage. It reads the raw events, the encounter tables (EncounterBuild) and the kill
 	// credit; its constants are the counter-strafe fraction and the default tick rate.
-	{Name: "AimFacts", Version: 4,
+	{Name: "AimFacts", Version: 5,
 		Tables:     []string{"aim_shots", "aim_hits", "aim_encounters", "aim_encounter_shots", "aim_kills"},
 		Inputs:     []string{InWeaponSpeeds},
 		Thresholds: []string{"COUNTER_STRAFE_FRACTION", "UTIL_DEFAULT_TICK_RATE"},
@@ -238,22 +238,22 @@ var Derivations = []Derivation{
 	// AimRules interprets the facts under the five aim settings (the analysis_settings rows,
 	// declared Inputs): the burst membership of each shot, the engagement and first in-cone shot
 	// of each encounter, and the kill grace of each kill.
-	{Name: "AimRules", Version: 3,
+	{Name: "AimRules", Version: 4,
 		Tables:   []string{"aim_shot_rules", "aim_encounter_rules", "aim_kill_rules"},
 		Inputs:   []string{InAimEngageWindow, InAimShotCone, InAimTTKGrace, InBurstGap, InBurstMinShots},
 		Upstream: []string{"AimFacts"}, Entry: []string{"AimRules"}},
-	{Name: "GrenadeLinks", Version: 2, Tables: []string{"grenade_links"},
+	{Name: "GrenadeLinks", Version: 3, Tables: []string{"grenade_links"},
 		Inputs: []string{InTickRate}, Thresholds: []string{"UTIL_PAIR_WINDOW_S", "UTIL_DEFAULT_TICK_RATE"},
 		Upstream: []string{"RoundAttribution"}, Entry: []string{"GrenadeLinks", "grenadeLinkTicks"}},
 	// ThrowFacts interprets each grenade throw's raw import facts (strength bucket, direction
 	// sector, speed) and pairs each throw with the thrower's last held-grenade snapshot (the
 	// THROW_SNAP_MAX_TICKS window, the same grenade type). It reads the stored raw values only,
 	// so no upstream.
-	{Name: "ThrowFacts", Version: 3, Tables: []string{"throw_facts"},
+	{Name: "ThrowFacts", Version: 4, Tables: []string{"throw_facts"},
 		Inputs:     []string{InTickRate, InThrowSectors},
 		Thresholds: []string{"THROW_STRENGTH_LEFT", "THROW_STRENGTH_RIGHT", "THROW_VEL_MAX_GAP_TICKS", "THROW_SNAP_MAX_TICKS", "UTIL_DEFAULT_TICK_RATE"},
 		Upstream:   []string{"RoundAttribution"}, Entry: []string{"ThrowFacts"}},
-	{Name: "ZoneLinks", Version: 2, Tables: []string{"event_zones"},
+	{Name: "ZoneLinks", Version: 3, Tables: []string{"event_zones"},
 		Inputs: []string{InZoneLinkKinds}, Upstream: []string{"RoundAttribution", "Utility"}, Entry: []string{"ZoneLinks"}},
 	// EncounterBuild is the encounter build rule (encbuild, run by EncounterBuildStep
 	// from the analysis sidecar and the match's events and rounds). Its rows and its
