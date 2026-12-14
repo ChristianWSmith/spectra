@@ -1,6 +1,7 @@
 package sidecar
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -25,6 +26,13 @@ import (
 // as raw JSON by /api/sidecar/<id>/<name>. An absent document is ErrNoStream: a
 // match imported before the stream existed, which Replay reports as
 // unavailable.
+//
+// After an analysis run the producer patches the round column of the three
+// round-carrying documents (RewriteChatRounds, RewriteSoundRounds,
+// RewriteGenericRounds): the import wrote the round it OBSERVED at dispatch,
+// and RoundAttribution moves the boundary rows to the next stored round (owner
+// ruling, 2026-12-14), so without the patch Replay scoped a boundary row to
+// the previous round while the Match view showed the next one.
 //
 // Row order is the database read order the replay used (chat by tick, sounds by
 // tick then insertion, generic rows in insertion order), so the same demo yields
@@ -237,40 +245,100 @@ func readDocument(dir, name string) (json.RawMessage, error) {
 // ReadEvents returns events.json (chat and blinds) as raw JSON.
 func ReadEvents(dir string) (json.RawMessage, error) { return readDocument(dir, EventsName) }
 
-// RewriteChatRounds rewrites events.json's chat rows with the rounds the map
-// carries, keyed by chat id (the 1-based position in the match). The import
-// writes the round it OBSERVED at dispatch; RoundAttribution (analysis) moves
-// the boundary rows to the next stored round, so the analysis producer calls
-// this after the run's DB commits — the document then agrees with the Match
-// view's round. Every other field and the row order are kept as written: only
-// the round column is patched, and a document whose bytes do not change is not
-// rewritten (no mtime churn on a repeat publish).
-// ErrNoStream when the match has no events.json: nothing to rewrite, and the
-// absence stays the import's honest answer.
-func RewriteChatRounds(dir string, rounds map[int64]int) error {
-	raw, err := readDocument(dir, EventsName)
+// patchDocRounds is the one round-patch driver: it reads one round-carrying
+// document, lets patch reshape it (raw JSON in, raw JSON out), and writes it
+// back ATOMICALLY only when the bytes changed — a document whose rounds are
+// already the attributed ones is not touched (no mtime churn on a repeat
+// publish). ErrNoStream passes through untouched: an absent document is never
+// created (absence is the import's honest answer), and every other error
+// aborts the caller's publish (the match stays honestly pending).
+func patchDocRounds(dir, name string, patch func(raw []byte) ([]byte, error)) error {
+	raw, err := readDocument(dir, name)
 	if err != nil {
 		return err
 	}
-	var doc eventsDoc
-	if err := json.Unmarshal(raw, &doc); err != nil {
-		return fmt.Errorf("couldn't decode the replay events (%s): %w", EventsName, err)
+	out, err := patch(raw)
+	if err != nil {
+		return err
 	}
-	moved := false
-	for i := range doc.Chat {
-		if r, ok := rounds[doc.Chat[i].ID]; ok && r != doc.Chat[i].Round {
-			doc.Chat[i].Round = r
-			moved = true
-		}
-	}
-	if !moved {
+	if bytes.Equal(raw, out) {
 		return nil
 	}
-	out, err := json.Marshal(doc)
-	if err != nil {
-		return fmt.Errorf("couldn't encode the replay events (%s): %w", EventsName, err)
-	}
-	return writeFileAtomic(dir, EventsName, out)
+	return writeFileAtomic(dir, name, out)
+}
+
+// RewriteChatRounds patches events.json's chat rounds, keyed by chat id (the
+// 1-based position in the match). The import writes the round it OBSERVED at
+// dispatch; RoundAttribution (analysis) moves the boundary rows to the next
+// stored round, so the analysis producer calls this after the run's DB
+// commits — the document then agrees with the Match view's round. Every other
+// field and the row order are kept as written: only the round column moves. A
+// chat row the store does not list keeps its round.
+func RewriteChatRounds(dir string, rounds map[int64]int) error {
+	return patchDocRounds(dir, EventsName, func(raw []byte) ([]byte, error) {
+		var doc eventsDoc
+		if err := json.Unmarshal(raw, &doc); err != nil {
+			return nil, fmt.Errorf("couldn't decode the replay events (%s): %w", EventsName, err)
+		}
+		for i := range doc.Chat {
+			if r, ok := rounds[doc.Chat[i].ID]; ok {
+				doc.Chat[i].Round = r
+			}
+		}
+		return json.Marshal(doc)
+	})
+}
+
+// RewriteSoundRounds patches sounds.json's round column, one per row. The rows
+// carry no id (they are dictionary-coded [tick, round, steamIdx, ...]), so the
+// patch is positional over the order the document is written in — tick, then
+// insertion (events.go's header), the order the store read below returns — and
+// it REFUSES to patch when the row counts disagree rather than align the wrong
+// rows: a count mismatch means the document and the store disagree about more
+// than rounds, which is a failure the publish must not paper over.
+func RewriteSoundRounds(dir string, rounds []int) error {
+	return patchDocRounds(dir, SoundsName, func(raw []byte) ([]byte, error) {
+		var doc soundsDoc
+		if err := json.Unmarshal(raw, &doc); err != nil {
+			return nil, fmt.Errorf("couldn't decode the replay sounds: %w", err)
+		}
+		if len(doc.Rows) != len(rounds) {
+			return nil, fmt.Errorf("sounds.json has %d rows, the store %d: refusing to patch rounds", len(doc.Rows), len(rounds))
+		}
+		for i, r := range rounds {
+			if len(doc.Rows[i]) < 2 {
+				return nil, fmt.Errorf("sounds.json row %d has %d columns, want at least 2", i, len(doc.Rows[i]))
+			}
+			doc.Rows[i][1] = r
+		}
+		return json.Marshal(doc)
+	})
+}
+
+// RewriteGenericRounds patches generic.json's round column, keyed by the row
+// id the document stores (the position among the match's generic rows — the
+// key the feed reads rows by). A row the store does not list keeps its round.
+func RewriteGenericRounds(dir string, rounds map[int64]int) error {
+	return patchDocRounds(dir, GenericName, func(raw []byte) ([]byte, error) {
+		var doc genericDoc
+		if err := json.Unmarshal(raw, &doc); err != nil {
+			return nil, fmt.Errorf("couldn't decode the replay generic rows: %w", err)
+		}
+		for i := range doc.Rows {
+			row := doc.Rows[i]
+			if len(row) < 7 {
+				return nil, fmt.Errorf("generic.json row %d has %d columns, want at least 7", i, len(row))
+			}
+			id, ok := row[6].(float64)
+			if !ok {
+				continue
+			}
+			if r, ok := rounds[int64(id)]; ok {
+				row[1] = r
+			}
+		}
+		return json.Marshal(doc)
+	})
 }
 
 // ReadSounds returns sounds.json as raw JSON.

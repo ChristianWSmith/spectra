@@ -33,10 +33,11 @@ import (
 //   - MarkAnalysisPending: an analysis run for the match starts (or the match's
 //     stream fingerprint no longer matches the live rules, see
 //     ReconcileAnalysisStreams). Atomic meta rewrite, state "pending".
-//   - PublishAnalysis: after the run's DB commits. Rewrites rows.json and
-//     events.json with the attributed rounds (RewriteReplayRounds, owner
-//     ruling 2026-12-14 — the import wrote them with the observed rounds
-//     before analysis ran), then writes analysis.json
+//   - PublishAnalysis: after the run's DB commits. Rewrites the four
+//     round-carrying documents (rows.json, events.json, sounds.json,
+//     generic.json — RewriteReplayRounds, owner ruling 2026-12-14 — the
+//     import wrote them with the observed rounds before analysis ran), then
+//     writes analysis.json
 //     (tmp+rename), then meta state "current" with the fingerprint it was built
 //     from. A crash between the steps leaves "pending" (honest), recovered by
 //     the next publish.
@@ -183,10 +184,10 @@ func MarkAnalysisPending(matchID int64) error {
 }
 
 // PublishAnalysis builds the match's analysis stream from the store (after the
-// analysis DB commits) and publishes it: the attributed rounds of rows.json
-// and events.json first (RewriteReplayRounds — a published stream implies both
-// documents are current too), then analysis.json, then the meta state
-// "current" with the fingerprint. A match with no sidecar is skipped.
+// analysis DB commits) and publishes it: the attributed rounds of the four
+// round-carrying documents first (RewriteReplayRounds — a published stream
+// implies those documents are current too), then analysis.json, then the meta
+// state "current" with the fingerprint. A match with no sidecar is skipped.
 func PublishAnalysis(st *store.Store, matchID int64) error {
 	dir := analysisStreamDir(matchID)
 	if _, err := os.Stat(filepath.Join(dir, sidecar.MetaName)); errors.Is(err, os.ErrNotExist) {

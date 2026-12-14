@@ -109,3 +109,56 @@ func (s *Store) ChatRounds(matchID int64) (map[int64]int, error) {
 	}
 	return out, nil
 }
+
+// SoundRounds reads the sound_events table's stored round per row, in the order
+// the sounds document is written (tick, then insertion — the order
+// ExtractedSoundRows produces and the golden pins against `ORDER BY tick,
+// rowid`): sounds.json's rows carry no id, so its patch aligns by position.
+// The round column is the ATTRIBUTED round once analysis has run (see
+// ChatRounds).
+func (s *Store) SoundRounds(matchID int64) ([]int, error) {
+	rows, err := s.db.Query(`SELECT round FROM sound_events WHERE match_id = ? ORDER BY tick, rowid`, matchID)
+	if err != nil {
+		return nil, fmt.Errorf("couldn't read the sound rounds: %w", err)
+	}
+	defer rows.Close()
+	out := make([]int, 0, 64)
+	for rows.Next() {
+		var round int
+		if err := rows.Scan(&round); err != nil {
+			return nil, fmt.Errorf("couldn't read the sound rounds: %w", err)
+		}
+		out = append(out, round)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("couldn't read the sound rounds: %w", err)
+	}
+	return out, nil
+}
+
+// GenericRounds reads the generic_events table's stored round per row, keyed by
+// the row id generic.json stores: the position among the match's rows, which is
+// the table's insertion order (the writer assigned it the same way,
+// store.ExtractedGenericEvents' RowID). The round column is the ATTRIBUTED
+// round once analysis has run (see ChatRounds).
+func (s *Store) GenericRounds(matchID int64) (map[int64]int, error) {
+	rows, err := s.db.Query(`SELECT round FROM generic_events WHERE match_id = ? ORDER BY rowid`, matchID)
+	if err != nil {
+		return nil, fmt.Errorf("couldn't read the generic rounds: %w", err)
+	}
+	defer rows.Close()
+	out := make(map[int64]int)
+	var position int64
+	for rows.Next() {
+		var round int
+		if err := rows.Scan(&round); err != nil {
+			return nil, fmt.Errorf("couldn't read the generic rounds: %w", err)
+		}
+		position++
+		out[position] = round
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("couldn't read the generic rounds: %w", err)
+	}
+	return out, nil
+}
