@@ -25,7 +25,7 @@ func TestMacroSideClassJoinAdoptionRewritesSeeds(t *testing.T) {
 		t.Error("schema.sql still spells the side-class join inline")
 	}
 	s := mustOpenMemory(t)
-	for _, name := range []string{"team_opening_kills", "team_smokes_thrown", "team_clutch_win_rate"} {
+	for _, name := range []string{"team_clutch_wins", "team_clutch_situations", "team_clutch_win_rate"} {
 		var expr, run string
 		if err := s.db.QueryRow(`SELECT expr, run_expr FROM metrics WHERE name = ? AND origin = 'builtin'`, name).Scan(&expr, &run); err != nil {
 			t.Fatalf("%s: %v", name, err)

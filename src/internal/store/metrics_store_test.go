@@ -151,28 +151,18 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	// columns on 2026-11-18 (they duplicated entry_kills/entry_deaths —
 	// one first-blood branch in extract); wins stays plan-owned (Phase 3's
 	// `won` stamp); score stays unseeded (game-internal composite).
-	"match_kills":             {"match", "int", "K"},
-	"match_deaths":            {"match", "int", "D"},
-	"match_mvps":              {"match", "int", "MVPs"},
-	"match_total_damage":      {"match", "int", "DMG"},
-	"match_headshots":         {"match", "int", ""},
-	"match_damage_taken":      {"match", "int", ""},
-	"match_rounds_played":     {"match", "int", ""},
-	"match_flashed_times":     {"match", "int", ""},
-	"match_bomb_plants":       {"match", "int", ""},
-	"match_bomb_defuses":      {"match", "int", ""},
-	"match_money_spent_total": {"match", "int", ""},
-	"career_matches":          {"profile", "int", ""},
-	// addendum — the subject-axis rows (4: 3 match + 1 profile) —
-	// plan §8 (M8/M4 rows), 2026-11-17 (87 builtins / 67 match +
-	// 20 profile). The plan's other two M8 rows (pistol_hold,
-	// avg_equip_gap) were reported NOT expressible in the grammar
-	// here; they land in the grammar addendum below.
-	"team_force_win_rate":       {"match", "percent", ""},
-	"team_pistol_win_rate":      {"match", "percent", ""},
-	"team_eco_win_rate":         {"match", "percent", ""},
-	"team_full_win_rate":        {"match", "percent", ""},
-	"team_hero_win_rate":        {"match", "percent", ""},
+	"match_kills":               {"match", "int", "K"},
+	"match_deaths":              {"match", "int", "D"},
+	"match_mvps":                {"match", "int", "MVPs"},
+	"match_total_damage":        {"match", "int", "DMG"},
+	"match_headshots":           {"match", "int", ""},
+	"match_damage_taken":        {"match", "int", ""},
+	"match_rounds_played":       {"match", "int", ""},
+	"match_flashed_times":       {"match", "int", ""},
+	"match_bomb_plants":         {"match", "int", ""},
+	"match_bomb_defuses":        {"match", "int", ""},
+	"match_money_spent_total":   {"match", "int", ""},
+	"career_matches":            {"profile", "int", ""},
 	"team_buy_class_win_rate":   {"match", "percent", ""},
 	"team_buy_class_rounds":     {"match", "int", ""},
 	"team_buy_class_avg_equip":  {"match", "currency", ""},
@@ -182,41 +172,29 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	"match_round_side_deaths":   {"match", "int", ""},
 	"match_counter_strafe_rate": {"match", "percent", "Counter-strafe %"},
 	// stage 1 of the Match Summary (2026-11-28): team comparison + plus-minus rows.
-	"team_pistol_won":         {"match", "int", ""},
-	"team_eco_force_win_rate": {"match", "percent", ""},
-	"team_clutch_wins":        {"match", "int", "Clutches won"},
-	"team_clutch_situations":  {"match", "int", "Clutch situations"},
-	"team_bomb_plants":        {"match", "int", ""},
-	"team_bomb_defuses":       {"match", "int", ""},
-	"match_plus_minus":        {"match", "int", "+/-"},
-	"match_kpr":               {"match", "float2", ""},
-	"match_dpr":               {"match", "float2", ""},
-	"match_apr":               {"match", "float2", ""},
-	// stage 2 of the Match Summary: the six remaining team metrics and the eight
-	// favourable-signed player z-scores (match_dpr_fz is the DPR sign-flipped one).
-	"team_opening_kills":            {"match", "int", ""},
-	"team_opening_success_rate":     {"match", "percent", ""},
-	"team_trade_rate":               {"match", "percent", ""},
-	"team_utility_damage_per_round": {"match", "float1", ""},
-	"team_flash_assists":            {"match", "int", ""},
-	"team_smokes_thrown":            {"match", "int", ""},
-	"team_he_thrown":                {"match", "int", ""},
-	"team_molotovs_thrown":          {"match", "int", ""},
-	"team_decoys_thrown":            {"match", "int", ""},
-	"team_util_nades":               {"match", "int", ""},
-	"team_round_util_damage":        {"match", "int", ""},
-	"team_round_util_blind_ms":      {"match", "int", ""},
-	"team_round_smokes_thrown":      {"match", "int", ""},
-	"match_team_kills":              {"match", "int", ""},
-	"match_kpr_z":                   {"match", "float2", ""},
-	"match_dpr_fz":                  {"match", "float2", ""},
-	"match_apr_z":                   {"match", "float2", ""},
-	"match_adr_z":                   {"match", "float2", ""},
-	"match_kast_z":                  {"match", "float2", ""},
-	"match_opening_success_z":       {"match", "float2", ""},
-	"match_trade_rate_z":            {"match", "float2", ""},
-	"match_clutch_wins_z":           {"match", "float2", ""},
-	"career_win_pct":                {"profile", "percent", ""},
+	"team_clutch_wins":       {"match", "int", "Clutches won"},
+	"team_clutch_situations": {"match", "int", "Clutch situations"},
+	"match_plus_minus":       {"match", "int", "+/-"},
+	"match_kpr":              {"match", "float2", ""},
+	"match_dpr":              {"match", "float2", ""},
+	"match_apr":              {"match", "float2", ""},
+	// stage 2 of the Match Summary: the utility-total team rows, match_team_kills
+	// and the favourable-signed player z-scores (match_dpr_fz is the DPR
+	// sign-flipped one). The stage's other team rows retired 2026-12-14 with
+	// the deadscan display-root follow-up (no shipped surface read them).
+	"team_round_util_damage":   {"match", "int", ""},
+	"team_round_util_blind_ms": {"match", "int", ""},
+	"team_round_smokes_thrown": {"match", "int", ""},
+	"match_team_kills":         {"match", "int", ""},
+	"match_kpr_z":              {"match", "float2", ""},
+	"match_dpr_fz":             {"match", "float2", ""},
+	"match_apr_z":              {"match", "float2", ""},
+	"match_adr_z":              {"match", "float2", ""},
+	"match_kast_z":             {"match", "float2", ""},
+	"match_opening_success_z":  {"match", "float2", ""},
+	"match_trade_rate_z":       {"match", "float2", ""},
+	"match_clutch_wins_z":      {"match", "float2", ""},
+	"career_win_pct":           {"profile", "percent", ""},
 	// addendum — the M1 identity rows (5, match, format=identity) —
 	// plan §8 (M1 identity row), 2026-11-17 (92 builtins / 72 match +
 	// 20 profile): argmax over the M1 stat, subject pinned by
@@ -332,12 +310,6 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	// the two M8
 	// rows Phase 4 deferred as inexpressible, over the next() round
 	// window and the diff() row difference.
-	// addendum — the view-aggregate relocation rows (2, match scope,
-	// subject=team) — ME8 exception audit, 2026-11-18 (109 builtins /
-	// 76 match + 33 profile): the force card's per-team won/total
-	// count pairs, subject pinned by nonPlayerSubjects below.
-	"team_force_wins":   {"match", "int", ""},
-	"team_force_rounds": {"match", "int", ""},
 	// addendum — the raw-SQL fold seeds (33, match scope, subject=player
 	// or match). Each row is pinned here like the
 	// sugar seeds; the statements run through the raw dispatch (raw_seed_test.go).
@@ -887,13 +859,13 @@ func TestListMetricsPageWindowsTileListOrder(t *testing.T) {
 	}
 
 	ref := metricRowsRef(t, s)
-	if len(ref) != 588 { // 355 builtins (2026-12-14: −1 retired duplicate (match_unused_utility_value — byte-identical to match_unused_utility_total, both career consumers repointed); −107 dead seeds retired by the deadscan dead-metric pass, then −4 retired duplicates; 2026-12-12: + team_role_wins; 2026-12-10: + the 45 zone statistics; + the 30 all-players zone statistics; 2026-12-12: + the economy, round-grid and match-views metrics) + 230 user + 3 plugin
-		t.Fatalf("reference list = %d rows, want 588 (355 builtins + 230 user + 3 plugin)", len(ref))
+	if len(ref) != 567 { // 334 builtins (2026-12-14: −21 team_* seeds with no shipped reader, retired by the deadscan display-root follow-up — the team label construction built display text and rooted nothing; −1 retired duplicate (match_unused_utility_value — byte-identical to match_unused_utility_total, both career consumers repointed); −107 dead seeds retired by the deadscan dead-metric pass, then −4 retired duplicates; 2026-12-12: + team_role_wins; 2026-12-10: + the 45 zone statistics; + the 30 all-players zone statistics; 2026-12-12: + the economy, round-grid and match-views metrics) + 230 user + 3 plugin
+		t.Fatalf("reference list = %d rows, want 567 (334 builtins + 230 user + 3 plugin)", len(ref))
 	}
 	sizes, got := walkMetricPage(t, s, "", "", "", 0, ListMetricsPageSize)
-	// 588 rows, so the windows are 100 x5 + 88 (the last window starts at 500).
-	if len(sizes) != 6 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 100 || sizes[5] != 88 {
-		t.Errorf("window sizes = %v, want [100 100 100 100 100 88] (588 rows; the last window starts at 500)", sizes)
+	// 567 rows, so the windows are 100 x5 + 67 (the last window starts at 500).
+	if len(sizes) != 6 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 100 || sizes[5] != 67 {
+		t.Errorf("window sizes = %v, want [100 100 100 100 100 67] (567 rows; the last window starts at 500)", sizes)
 	}
 	if !sameIDs(metricIDs(got), metricIDs(ref)) {
 		t.Errorf("paged ids diverge from the ListMetrics reference order")
@@ -1172,9 +1144,9 @@ func TestListMetricsPageOriginFilter(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("ReplacePluginMetrics: %v", err)
 	}
-	ref := metricRowsRef(t, s) // 355 builtins + 5 user + 2 plugin
-	if len(ref) != 362 {
-		t.Fatalf("reference = %d rows, want 362 (355 builtins + 5 user + 2 plugin)", len(ref))
+	ref := metricRowsRef(t, s) // 334 builtins + 5 user + 2 plugin
+	if len(ref) != 341 {
+		t.Fatalf("reference = %d rows, want 341 (334 builtins + 5 user + 2 plugin)", len(ref))
 	}
 
 	// Every filter value in ONE window: exactly its checked set, in the
@@ -1234,19 +1206,20 @@ func TestListMetricsPageOriginFilter(t *testing.T) {
 // Builder itself resets to cursor 0 on every toggle).
 func TestListMetricsPageOriginFilterSearchAndCursor(t *testing.T) {
 	s := openMem(t)
-	seedUserMetric(t, s, "my_trade_rate", "My team trade success")
+	seedUserMetric(t, s, "my_clutch_wins", "My team clutches won")
 	seedUserMetric(t, s, "adr_per_round", "ADR per round")
-	ref := metricRowsRef(t, s) // 109 builtins (incl. trade_rate + career_trade_rate) + 2 users
+	ref := metricRowsRef(t, s) // the shipped builtins (incl. team_clutch_wins) + 2 users
 
-	// "team trade success" matches the builtin team_trade_rate title ("Team
-	// trade success %") and the user's title — one term spanning both sides of
-	// the partition. The stored career_trade_rate is titled "Trade %" and the
-	// match-scope trade_rate "Trade success %", so neither is hit. (The old
-	// term "trade rate" matched no builtin: no builtin title carries that
-	// phrase, so the fixture found one row, not two.)
-	hit := filterMetricRef(ref, "team trade success")
+	// "team clutches" matches the builtin team_clutch_wins title ("Team
+	// clutches won") and the user's title — one term spanning both sides of
+	// the partition. The stored team_clutch_situations is titled "Team clutch
+	// situations" and team_clutch_win_rate "Team clutch win %", so neither is
+	// hit (the term is the plural). The fixture's team_trade_rate retired
+	// 2026-12-14 with the deadscan display-root follow-up, which is what moved
+	// this pin off the trade pair.
+	hit := filterMetricRef(ref, "team clutches")
 	if len(hit) != 2 {
-		t.Fatalf(`query fixture: "team trade success" matched %d rows, want 2 (1 builtin + user)`, len(hit))
+		t.Fatalf(`query fixture: "team clutches" matched %d rows, want 2 (1 builtin + user)`, len(hit))
 	}
 	for _, tc := range []struct {
 		filter string
@@ -1254,7 +1227,7 @@ func TestListMetricsPageOriginFilterSearchAndCursor(t *testing.T) {
 	}{
 		{"", 2}, {"builtin", 1}, {"user,plugin", 1}, {"user", 1}, {"plugin", 0}, {"none", 0},
 	} {
-		page, err := s.ListMetricsPage("team trade success", tc.filter, "", 0, 100)
+		page, err := s.ListMetricsPage("team clutches", tc.filter, "", 0, 100)
 		if err != nil {
 			t.Fatalf("ListMetricsPage(q, origin=%q): %v", tc.filter, err)
 		}
@@ -1266,7 +1239,7 @@ func TestListMetricsPageOriginFilterSearchAndCursor(t *testing.T) {
 	}
 	// Case-insensitive on BOTH sides: an upper-case term partitions the
 	// same way (SQLite LIKE's ASCII folding).
-	page, err := s.ListMetricsPage("TEAM TRADE SUCCESS", "user,plugin", "", 0, 100)
+	page, err := s.ListMetricsPage("TEAM CLUTCHES", "user,plugin", "", 0, 100)
 	if err != nil {
 		t.Fatalf("ListMetricsPage(upper, mine): %v", err)
 	}
@@ -1276,7 +1249,7 @@ func TestListMetricsPageOriginFilterSearchAndCursor(t *testing.T) {
 
 	// The composed filtered walk (windows of 1) tiles the composed
 	// reference exactly — filter AND search inside one WHERE.
-	sizes, walked := walkMetricPage(t, s, "team trade success", "user,plugin", "", 0, 1)
+	sizes, walked := walkMetricPage(t, s, "team clutches", "user,plugin", "", 0, 1)
 	want := originFilterMetricRef(hit, "user,plugin")
 	if len(sizes) != len(want) {
 		t.Errorf("composed walk = %d windows for %d matches, want one window per match", len(sizes), len(want))

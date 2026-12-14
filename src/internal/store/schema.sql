@@ -1693,12 +1693,11 @@ CREATE TABLE IF NOT EXISTS builtin_overrides (
 -- INSERT below — plan §8 (M8 rows), 2026-11-17: pistol_hold +
 -- avg_equip_gap, the two M8 rows the Phase 4 grammar finding deferred
 -- as inexpressible, over the next() round window and the diff() row
--- difference) and the view-aggregate relocation addendum (2 rows in
--- their own INSERT below — ME8 exception audit, 2026-11-18:
+-- difference) and the view-aggregate relocation addendum (its 2 rows —
 -- team_force_wins + team_force_rounds, the force card's per-team count
--- pairs the view still computed — the view-aggregate rule's third
--- clause, cited in that block) — 76 match + 33 profile across the
--- whole set). The eighth
+-- pairs the view still computed — retired 2026-12-14 with the deadscan
+-- display-root follow-up; no INSERT below) — 76 match + 33 profile
+-- across the whole set). The eighth
 -- match-scope dogfooding row (kda, w13d's
 -- scoreboard KDA conversion) sits at the END of the first INSERT — row
 -- order here is presentation only (ListMetrics orders builtins by
@@ -2057,31 +2056,6 @@ fold AS (
 -- is Formula-first and states subject + partition (AGENTS tier-2 doc
 -- rule; no doc hard-codes a count).
 INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origin, created_at) VALUES
-('team_force_win_rate', 'Force win %', '',
- '{{TEAM_CLASS_WIN:force}}',
- 'percent',
- 'Formula: force-buy rounds won ÷ that team''s own force-buy rounds — per-team force win rate, addressed per team (no partition), over the joined sources — a percent.',
- 'builtin', CURRENT_TIMESTAMP),
-('team_pistol_win_rate', 'Pistol win %', '',
- '{{TEAM_CLASS_WIN:pistol}}',
- 'percent',
- 'Formula: pistol-buy rounds won ÷ that team''s own pistol-buy rounds — per-team pistol win rate, addressed per team (no partition), over the joined sources — a percent.',
- 'builtin', CURRENT_TIMESTAMP),
-('team_eco_win_rate', 'Eco win %', '',
- '{{TEAM_CLASS_WIN:eco}}',
- 'percent',
- 'Formula: eco-buy rounds won ÷ that team''s own eco-buy rounds — per-team eco win rate, addressed per team (no partition), over the joined sources — a percent.',
- 'builtin', CURRENT_TIMESTAMP),
-('team_full_win_rate', 'Full buy win %', '',
- '{{TEAM_CLASS_WIN:full}}',
- 'percent',
- 'Formula: full-buy rounds won ÷ that team''s own full-buy rounds — per-team full buy win rate, addressed per team (no partition), over the joined sources — a percent.',
- 'builtin', CURRENT_TIMESTAMP),
-('team_hero_win_rate', 'Hero buy win %', '',
- '{{TEAM_CLASS_WIN:hero}}',
- 'percent',
- 'Formula: hero-buy rounds won ÷ that team''s own hero-buy rounds — per-team hero buy win rate, addressed per team (no partition), over the joined sources — a percent.',
- 'builtin', CURRENT_TIMESTAMP),
 ('team_buy_class_win_rate', 'Buy class win %', '',
  'WITH pc AS (SELECT rsc.team AS team, rsc.class AS cls, CASE WHEN rd.winner = rsc.side THEN 1 ELSE 0 END AS won, re.equip_value AS equip FROM round_side_classes AS rsc JOIN rounds AS rd ON rd.match_id = rsc.match_id AND rd.number = rsc.round LEFT JOIN round_economy AS re ON re.match_id = rsc.match_id AND re.round = rsc.round AND re.side = rsc.side WHERE rsc.match_id = :match_id AND rsc.side <> '''' AND rsc.class <> '''' AND rsc.team <> '''' AND rd.winner <> '''') SELECT pc.team AS subject_key, pc.cls AS dim, 1.0 * SUM(pc.won) / COUNT(*) AS value FROM pc GROUP BY pc.team, pc.cls',
  'percent',
@@ -2374,48 +2348,11 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
 ('career_unused_utility_per_round', 'Unused utility per round', '', '{{CAREER_HEAD}}{{RATIO_STORED:match_unused_utility_total:match_rounds}} AS value {{EXISTS_STORED:match_rounds}}', 'currency', 'Formula: sum(list value of utility held at deaths) / sum(rounds recorded) — career unused utility per round, addressed per player; lower is better.', 'builtin', CURRENT_TIMESTAMP)
 ;
 
--- View-aggregate relocation addendum (ME8 exception audit, 2026-11-18):
--- TWO team-subject count builtins — the force card's per-team won /
--- total pairs, the last piece of that card's numbers still computed in
--- the view (the view-aggregate rule's third clause: a value derivable
--- from a stored metric relocates; a pooled ratio seed deliberately does
--- NOT exist here — a zero denominator stores 0, which cannot
--- carry the card's "no force buys" dash, so the honest stored form of
--- the card is its counts). Same INSERT OR IGNORE add-on path (keyed on
--- the UNIQUE name), addressing written explicitly: subject=team,
--- scope=match, no partition, no denominator (a count IS the value).
--- Equivalence with the characterization-pinned Economy card: the
--- sub-line's won/rounds pairs — exact equality to the retired view
--- computation pinned in internal/metrics' econ equivalence test. Every
--- doc is Formula-first, states subject + partition and stays inside the
--- tier-2 doc limit (AGENTS doc rule; no doc hard-codes a count).
-INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origin, created_at) VALUES
-('team_force_wins', 'Force rounds won', '',
- '{{ROLLUP_OPEN}}round_side_classes.match_id AS mid, round_side_classes.team AS grp, SUM(CASE WHEN ((round_side_classes.class = ''force'') AND (rounds.winner = round_side_classes.side)) THEN 1 ELSE 0 END) AS v FROM round_side_classes {{ROUND_CLASS_ROUNDS_JOIN}} WHERE round_side_classes.match_id = :match_id AND (round_side_classes.team <> '''') {{ROLLUP_CLOSE}}',
- 'int',
- 'Formula: count(round_side_classes rows joined to rounds WHERE class = force AND winner = side) — force rounds that team won, addressed per team (no partition), over the joined sources.',
- 'builtin', CURRENT_TIMESTAMP),
-('team_force_rounds', 'Force rounds', '',
- '{{ROLLUP_OPEN}}match_id AS mid, team AS grp, SUM(CASE WHEN (class = ''force'') THEN 1 ELSE 0 END) AS v FROM round_side_classes WHERE round_side_classes.match_id = :match_id AND (team <> '''') {{ROLLUP_CLOSE}}',
- 'int',
- 'Formula: count(round_side_classes rows WHERE class = force) — that team''s own force-buy rounds, addressed per team (no partition).',
- 'builtin', CURRENT_TIMESTAMP);
-
 -- Stage 1 of the Match Summary (DESIGN.md 6.4 M2, owner ruling: no data-confidence
 -- gates, so every row shows its value whenever its denominator is above zero). Team
 -- rows key on round_side_classes.team (the same players across halves); player rows
 -- reuse the kills, deaths and assists counting of the kills, deaths and assists seeds.
 INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origin, created_at) VALUES
-('team_pistol_won', 'Team pistol rounds won', '',
- '{{ROLLUP_OPEN}}round_side_classes.match_id AS mid, round_side_classes.team AS grp, SUM(CASE WHEN ((round_side_classes.class = ''pistol'') AND (rounds.winner = round_side_classes.side)) THEN 1 ELSE 0 END) AS v FROM round_side_classes {{ROUND_CLASS_ROUNDS_JOIN}} WHERE round_side_classes.match_id = :match_id AND (round_side_classes.team <> '''') {{ROLLUP_CLOSE}}',
- 'int',
- 'Formula: count(round_side_classes rows joined to rounds WHERE class = pistol AND winner = side) — pistol rounds that team won, addressed per team (no partition), over the joined sources.',
- 'builtin', CURRENT_TIMESTAMP),
-('team_eco_force_win_rate', 'Team eco and force win %', '',
- '{{ROLLUP_OPEN}}round_side_classes.match_id AS mid, round_side_classes.team AS grp, 1.0*(SUM(CASE WHEN ((round_side_classes.buy_group = ''saving'') AND (rounds.winner = round_side_classes.side)) THEN 1 ELSE 0 END)) / NULLIF((SUM(CASE WHEN (round_side_classes.buy_group = ''saving'') THEN 1 ELSE 0 END)), 0) AS v FROM round_side_classes {{ROUND_CLASS_ROUNDS_JOIN}} WHERE round_side_classes.match_id = :match_id AND (round_side_classes.team <> '''') {{ROLLUP_CLOSE}}',
- 'percent',
- 'Formula: rounds won on eco or force sides ÷ rounds played on them, addressed per team (no partition), over the joined sources — a percent; the force-only rate is team_force_win_rate.',
- 'builtin', CURRENT_TIMESTAMP),
 ('team_clutch_wins', 'Team clutches won', 'Clutches won',
  '{{CLUTCH_CTE}} {{ROLLUP_OPEN}}rps.match_id AS mid, rsc.team AS grp, SUM(c.won) AS v FROM clutch AS c JOIN round_player_sides AS rps ON rps.match_id = :match_id AND rps.round = c.round AND rps.steam_id = c.steam_id {{SIDE_CLASS_JOIN:rsc:rps}} WHERE rsc.team <> '''' {{ROLLUP_CLOSE}}',
  'int',
@@ -2425,16 +2362,6 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
  '{{CLUTCH_CTE}} {{ROLLUP_OPEN}}rps.match_id AS mid, rsc.team AS grp, COUNT(*) AS v FROM clutch AS c JOIN round_player_sides AS rps ON rps.match_id = :match_id AND rps.round = c.round AND rps.steam_id = c.steam_id {{SIDE_CLASS_JOIN:rsc:rps}} WHERE rsc.team <> '''' {{ROLLUP_CLOSE}}',
  'int',
  'Formula: count(clutches) over the team players 1vN situations, addressed per team (no partition), over the joined sources — the denominator of team_clutch_win_rate.',
- 'builtin', CURRENT_TIMESTAMP),
-('team_bomb_plants', 'Team bomb plants', '',
- '{{ROLLUP_OPEN}}rsc.match_id AS mid, rsc.team AS grp, SUM((SELECT COUNT(*) FROM events AS e JOIN round_player_sides AS rps ON rps.match_id = e.match_id AND rps.round = e.round AND rps.steam_id = e.attacker WHERE e.match_id = rsc.match_id AND e.round = rsc.round AND {{LIVE_EVENT:e:bomb_plant}} AND rps.side = rsc.side)) AS v FROM round_side_classes AS rsc WHERE rsc.match_id = :match_id AND (rsc.team <> '''') {{ROLLUP_CLOSE}}',
- 'int',
- 'Formula: count(events WHERE kind = bomb_plant, attacker on that side) — bombs that team planted, addressed per team (no partition), over the joined sources.',
- 'builtin', CURRENT_TIMESTAMP),
-('team_bomb_defuses', 'Team bomb defuses', '',
- '{{ROLLUP_OPEN}}rsc.match_id AS mid, rsc.team AS grp, SUM((SELECT COUNT(*) FROM events AS e JOIN round_player_sides AS rps ON rps.match_id = e.match_id AND rps.round = e.round AND rps.steam_id = e.attacker WHERE e.match_id = rsc.match_id AND e.round = rsc.round AND {{LIVE_EVENT:e:bomb_defuse}} AND rps.side = rsc.side)) AS v FROM round_side_classes AS rsc WHERE rsc.match_id = :match_id AND (rsc.team <> '''') {{ROLLUP_CLOSE}}',
- 'int',
- 'Formula: count(events WHERE kind = bomb_defuse, attacker on that side) — bombs that team defused, addressed per team (no partition), over the joined sources.',
  'builtin', CURRENT_TIMESTAMP),
 ('match_plus_minus', 'Plus-minus', '+/-',
  'SELECT ps.steam_id AS subject_key, '''' AS dim, COALESCE(k.n, 0) - COALESCE(d.n, 0) AS value FROM player_stats ps LEFT JOIN (WITH {{KILLS_CTE}}, {{KILLS_EK}} SELECT match_id, attacker AS steam_id, COUNT(*) AS n FROM ek GROUP BY match_id, attacker) k ON k.match_id = ps.match_id AND k.steam_id = ps.steam_id LEFT JOIN (WITH {{KILLS_CTE}} SELECT match_id, victim AS steam_id, COUNT(*) AS n FROM k WHERE counts_as_death = 1 GROUP BY match_id, victim) d ON d.match_id = ps.match_id AND d.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}',
@@ -2463,36 +2390,6 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
 -- from the round sides). z-scores read the base metric with metric(), joined to the
 -- match's player rows so the statement binds :match_id.
 INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origin, created_at) VALUES
-('team_opening_kills', 'Team opening kills', '', 'WITH op AS (SELECT a_steam AS killer, b_steam AS victim FROM kill_tags WHERE kill_tags.match_id = :match_id AND kind = ''opening'' AND a_steam <> '''' AND b_steam <> ''''), pt AS (SELECT DISTINCT rps.match_id AS match_id, rps.steam_id AS steam_id, rsc.team AS team FROM round_player_sides AS rps {{SIDE_CLASS_JOIN:rsc:rps}} WHERE rps.match_id = :match_id AND rsc.team <> '''' AND {{HUMAN:rps.steam_id}}) {{ROLLUP_OPEN}}pt.match_id AS mid, pt.team AS grp, SUM((SELECT COUNT(*) FROM op WHERE op.killer = pt.steam_id)) AS v FROM pt {{ROLLUP_CLOSE}}', 'int', 'Formula: count(kill_tags rows WHERE kind = opening) by the opening killer, summed over the team players, addressed per team (no partition), over the joined sources.', 'builtin', CURRENT_TIMESTAMP),
-('team_opening_success_rate', 'Team opening success %', '', 'WITH op AS (SELECT a_steam AS killer, b_steam AS victim FROM kill_tags WHERE kill_tags.match_id = :match_id AND kind = ''opening'' AND a_steam <> '''' AND b_steam <> ''''), pt AS (SELECT DISTINCT rps.match_id AS match_id, rps.steam_id AS steam_id, rsc.team AS team FROM round_player_sides AS rps {{SIDE_CLASS_JOIN:rsc:rps}} WHERE rps.match_id = :match_id AND rsc.team <> '''' AND {{HUMAN:rps.steam_id}}) {{ROLLUP_OPEN}}pt.match_id AS mid, pt.team AS grp, 1.0 * SUM((SELECT COUNT(*) FROM op WHERE op.killer = pt.steam_id)) / NULLIF(SUM((SELECT COUNT(*) FROM op WHERE op.killer = pt.steam_id OR op.victim = pt.steam_id)), 0) AS v FROM pt {{ROLLUP_CLOSE}}', 'percent', 'Formula: team opening kills ÷ team opening attempts, summed over the team players (the opening_success_rate counting), addressed per team (no partition), over the joined sources.', 'builtin', CURRENT_TIMESTAMP),
-('team_trade_rate', 'Team trade success %', '', 'WITH pt AS (SELECT DISTINCT rps.match_id AS match_id, rps.steam_id AS steam_id, rsc.team AS team FROM round_player_sides AS rps {{SIDE_CLASS_JOIN:rsc:rps}} WHERE rps.match_id = :match_id AND rsc.team <> '''' AND {{HUMAN:rps.steam_id}}) {{ROLLUP_OPEN}}pt.match_id AS mid, pt.team AS grp, 1.0 * SUM((SELECT COUNT(*) FROM trade_kill_tags tk WHERE tk.match_id = ps.match_id AND tk.a_steam = ps.steam_id)) / NULLIF(SUM(mto.opps), 0) AS v FROM pt JOIN player_stats AS ps ON ps.match_id = pt.match_id AND ps.steam_id = pt.steam_id LEFT JOIN match_trade_opps AS mto ON mto.match_id = ps.match_id AND mto.steam_id = ps.steam_id {{ROLLUP_CLOSE}}', 'percent', 'Formula: count(trade_kill_tags rows by a_steam) ÷ sum(match_trade_opps.opps) over the team players (the trade_rate counting), addressed per team (no partition), over the joined sources.', 'builtin', CURRENT_TIMESTAMP),
-('team_utility_damage_per_round', 'Team utility damage per round', '', 'WITH ud AS (SELECT thrower AS steam_id, SUM(damage) AS dmg FROM utility_events WHERE match_id = :match_id GROUP BY thrower), rp AS (SELECT steam_id, COUNT(*) AS n FROM round_player_sides WHERE match_id = :match_id GROUP BY steam_id), pt AS (SELECT DISTINCT rps.match_id AS match_id, rps.steam_id AS steam_id, rsc.team AS team FROM round_player_sides AS rps {{SIDE_CLASS_JOIN:rsc:rps}} WHERE rps.match_id = :match_id AND rsc.team <> '''' AND {{HUMAN:rps.steam_id}}) {{ROLLUP_OPEN}}pt.match_id AS mid, pt.team AS grp, 1.0 * SUM(COALESCE(ud.dmg, 0)) / NULLIF(MAX((SELECT COUNT(DISTINCT rp.round) FROM round_player_sides AS rp JOIN pt AS p2 ON p2.steam_id = rp.steam_id AND p2.match_id = rp.match_id WHERE rp.match_id = pt.match_id AND p2.team = pt.team)), 0) AS v FROM pt LEFT JOIN ud ON ud.steam_id = pt.steam_id {{ROLLUP_CLOSE}}', 'float1', 'Formula: sum(utility damage) of the team players ÷ rounds the team played (the utility_damage_per_round counting), addressed per team (no partition), over the joined sources.', 'builtin', CURRENT_TIMESTAMP),
-('team_smokes_thrown', 'Team smokes thrown', '',
- 'WITH pt AS (SELECT DISTINCT rps.match_id AS match_id, rps.steam_id AS steam_id, rsc.team AS team FROM round_player_sides AS rps {{SIDE_CLASS_JOIN:rsc:rps}} WHERE rps.match_id = :match_id AND rsc.team <> '''' AND {{HUMAN:rps.steam_id}}), th AS (SELECT thrower AS steam_id, COUNT(*) AS n FROM utility_events WHERE match_id = :match_id AND kind = ''smoke'' GROUP BY thrower) {{ROLLUP_OPEN}}pt.match_id AS mid, pt.team AS grp, SUM(COALESCE(th.n, 0)) AS v FROM pt LEFT JOIN th ON th.steam_id = pt.steam_id {{ROLLUP_CLOSE}}',
- 'int',
- 'Formula: sum(count of utility_events of kind smoke) over the team players (the smokes_thrown counting), addressed per team (no partition), over the joined sources.',
- 'builtin', CURRENT_TIMESTAMP),
-('team_he_thrown', 'Team HE thrown', '',
- 'WITH pt AS (SELECT DISTINCT rps.match_id AS match_id, rps.steam_id AS steam_id, rsc.team AS team FROM round_player_sides AS rps {{SIDE_CLASS_JOIN:rsc:rps}} WHERE rps.match_id = :match_id AND rsc.team <> '''' AND {{HUMAN:rps.steam_id}}), th AS (SELECT thrower AS steam_id, COUNT(*) AS n FROM utility_events WHERE match_id = :match_id AND kind = ''he'' GROUP BY thrower) {{ROLLUP_OPEN}}pt.match_id AS mid, pt.team AS grp, SUM(COALESCE(th.n, 0)) AS v FROM pt LEFT JOIN th ON th.steam_id = pt.steam_id {{ROLLUP_CLOSE}}',
- 'int',
- 'Formula: sum(count of utility_events of kind he) over the team players (the he_thrown counting), addressed per team (no partition), over the joined sources.',
- 'builtin', CURRENT_TIMESTAMP),
-('team_molotovs_thrown', 'Team fire thrown', '',
- 'WITH pt AS (SELECT DISTINCT rps.match_id AS match_id, rps.steam_id AS steam_id, rsc.team AS team FROM round_player_sides AS rps {{SIDE_CLASS_JOIN:rsc:rps}} WHERE rps.match_id = :match_id AND rsc.team <> '''' AND {{HUMAN:rps.steam_id}}), th AS (SELECT thrower AS steam_id, COUNT(*) AS n FROM utility_events WHERE match_id = :match_id AND kind = ''molotov'' GROUP BY thrower) {{ROLLUP_OPEN}}pt.match_id AS mid, pt.team AS grp, SUM(COALESCE(th.n, 0)) AS v FROM pt LEFT JOIN th ON th.steam_id = pt.steam_id {{ROLLUP_CLOSE}}',
- 'int',
- 'Formula: sum(count of utility_events of kind molotov) over the team players (the molotovs_thrown counting), addressed per team (no partition), over the joined sources.',
- 'builtin', CURRENT_TIMESTAMP),
-('team_decoys_thrown', 'Team decoys thrown', '',
- 'WITH pt AS (SELECT DISTINCT rps.match_id AS match_id, rps.steam_id AS steam_id, rsc.team AS team FROM round_player_sides AS rps {{SIDE_CLASS_JOIN:rsc:rps}} WHERE rps.match_id = :match_id AND rsc.team <> '''' AND {{HUMAN:rps.steam_id}}), th AS (SELECT thrower AS steam_id, COUNT(*) AS n FROM utility_events WHERE match_id = :match_id AND kind = ''decoy'' GROUP BY thrower) {{ROLLUP_OPEN}}pt.match_id AS mid, pt.team AS grp, SUM(COALESCE(th.n, 0)) AS v FROM pt LEFT JOIN th ON th.steam_id = pt.steam_id {{ROLLUP_CLOSE}}',
- 'int',
- 'Formula: sum(count of utility_events of kind decoy) over the team players (the decoys_thrown counting), addressed per team (no partition), over the joined sources.',
- 'builtin', CURRENT_TIMESTAMP),
-('team_util_nades', 'Team grenades thrown', '',
- 'WITH pt AS (SELECT DISTINCT rps.match_id AS match_id, rps.steam_id AS steam_id, rsc.team AS team FROM round_player_sides AS rps {{SIDE_CLASS_JOIN:rsc:rps}} WHERE rps.match_id = :match_id AND rsc.team <> '''' AND {{HUMAN:rps.steam_id}}), th AS (SELECT thrower AS steam_id, COUNT(*) AS n FROM utility_events WHERE match_id = :match_id GROUP BY thrower) {{ROLLUP_OPEN}}pt.match_id AS mid, pt.team AS grp, SUM(COALESCE(th.n, 0)) AS v FROM pt LEFT JOIN th ON th.steam_id = pt.steam_id {{ROLLUP_CLOSE}}',
- 'int',
- 'Formula: sum(count of utility_events, every kind — flashes included) over the team players (the match_util_nades counting), addressed per team (no partition), over the joined sources.',
- 'builtin', CURRENT_TIMESTAMP),
-('team_flash_assists', 'Team flash assists', '', 'WITH {{FLASH_PAIR_CTE}}, fa AS (SELECT steam_id, COUNT(*) AS n FROM (SELECT DISTINCT fb.thrower AS steam_id, fb.assist_seq AS assist_seq FROM fb WHERE fb.killer_on_thrower_side = 1 AND COALESCE(fb.t_side, '''') <> '''' AND {{TEAM_FREE:fb}} AND fb.victim <> '''' AND fb.victim <> fb.thrower) GROUP BY steam_id), pt AS (SELECT DISTINCT rps.match_id AS match_id, rps.steam_id AS steam_id, rsc.team AS team FROM round_player_sides AS rps {{SIDE_CLASS_JOIN:rsc:rps}} WHERE rps.match_id = :match_id AND rsc.team <> '''' AND {{HUMAN:rps.steam_id}}) {{ROLLUP_OPEN}}pt.match_id AS mid, pt.team AS grp, SUM(COALESCE(fa.n, 0)) AS v FROM pt LEFT JOIN fa ON fa.steam_id = pt.steam_id {{ROLLUP_CLOSE}}', 'int', 'Formula: sum(flash_assists) over the team players (the flash_assists counting), addressed per team (no partition), over the joined sources.', 'builtin', CURRENT_TIMESTAMP),
 ('match_team_kills', 'Team kills in match', '', 'WITH kv AS (SELECT m.subject_key AS steam_id, m.value AS v FROM metric(''match_kills'') AS m JOIN player_stats AS p ON p.match_id = :match_id AND p.steam_id = m.subject_key) SELECT ps.steam_id AS subject_key, '''' AS dim, SUM(kv.v) AS value FROM player_stats AS ps LEFT JOIN player_stats AS t ON t.match_id = ps.match_id AND t.team = ps.team AND ps.team <> '''' LEFT JOIN kv ON kv.steam_id = t.steam_id WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}} GROUP BY ps.steam_id', 'int', 'Formula: sum(kills) over every player on the same team key in the match, the player included, addressed per player (no partition).', 'builtin', CURRENT_TIMESTAMP),
 ('match_kpr_z', 'Match KPR z-score', '', '{{ZSCORE:match_kpr}}', 'float2', 'Formula: (x - mean) ÷ population sd over the match''s players with a kills per round value; NULL when sd is 0. addressed per player (no partition), over the joined sources.', 'builtin', CURRENT_TIMESTAMP),
 ('match_dpr_fz', 'Match DPR favourable z-score', '', 'WITH b AS (SELECT m.subject_key AS sid, m.value AS x FROM metric(''match_dpr'') AS m JOIN player_stats AS ps ON ps.match_id = :match_id AND ps.steam_id = m.subject_key WHERE m.value IS NOT NULL), mu AS (SELECT AVG(x) AS m FROM b), sd AS (SELECT SQRT(AVG((b.x - mu.m) * (b.x - mu.m))) AS s FROM b, mu) SELECT b.sid AS subject_key, '''' AS dim, CASE WHEN sd.s > 1e-9 THEN (mu.m - b.x) / sd.s END AS value FROM b, mu, sd', 'float2', 'Formula: (mean - x) ÷ population sd over the match''s players, so low deaths per round is high; NULL when sd is 0. addressed per player (no partition), over the joined sources.', 'builtin', CURRENT_TIMESTAMP),
