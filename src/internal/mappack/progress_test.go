@@ -86,12 +86,12 @@ func TestExtractProgress(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		// Two zero calls announce the step: the static table before the token
-		// and the VPK open, then the job list once the map icons are enumerated.
-		if len(calls) < 2 || calls[0] != (call{0, len(extractTableNames)}) || calls[1] != (call{0, len(extractTableNames)}) {
-			t.Fatalf("icons: calls = %v, want the zero announcements {0 %d} twice", calls, len(extractTableNames))
+		// One zero call announces the step before the work token and the
+		// VPK open: the job list is the static table, known upfront.
+		if len(calls) < 1 || calls[0] != (call{0, len(extractTableNames)}) {
+			t.Fatalf("icons: calls = %v, want the zero announcement {0 %d}", calls, len(extractTableNames))
 		}
-		assertProgress(t, "icons", calls[2:], len(extractTableNames))
+		assertProgress(t, "icons", calls[1:], len(extractTableNames))
 	})
 
 	// Sounds: one single-variant canonical sound present (the Galil),

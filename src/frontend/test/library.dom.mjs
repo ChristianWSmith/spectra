@@ -3040,7 +3040,7 @@ console.log('Q. the Map column shows the map logo when extracted, else bare text
     extracted: true,
     count: 2,
     icons: { 'AK-47': '/api/icons/ak47.svg', 'Smoke Grenade': '/api/icons/smokegrenade.svg' },
-    maps: { de_mirage: '/api/icons/map_icon_de_mirage.svg' },
+    maps: { de_mirage: '/api/mappack/de_mirage/logo.svg' },
     mapCount: 1,
     note: '',
   };
@@ -3083,7 +3083,7 @@ console.log('Q. the Map column shows the map logo when extracted, else bare text
     const img = iconTd && iconTd.querySelector('img');
     check(
       'the extracted map renders its logo at the manifest URL',
-      !!img && img.getAttribute('src') === '/api/icons/map_icon_de_mirage.svg',
+      !!img && img.getAttribute('src') === '/api/mappack/de_mirage/logo.svg',
       iconTd ? iconTd.innerHTML : 'no cell',
     );
     check(
@@ -3146,7 +3146,7 @@ console.log('Q2. first-run extraction: the map logo appears on the open Library 
     extracted: true,
     count: 1,
     icons: { 'AK-47': '/api/icons/ak47.svg' },
-    maps: { de_mirage: '/api/icons/map_icon_de_mirage.svg' },
+    maps: { de_mirage: '/api/mappack/de_mirage/logo.svg' },
     mapCount: 1,
     note: '',
   };
@@ -3180,7 +3180,7 @@ console.log('Q2. first-run extraction: the map logo appears on the open Library 
   await sleep(150);
   check(
     'Q2: after first-run extraction the logo <img> appears with no remount',
-    !!cellQ2() && cellQ2().querySelector('img')?.getAttribute('src') === '/api/icons/map_icon_de_mirage.svg',
+    !!cellQ2() && cellQ2().querySelector('img')?.getAttribute('src') === '/api/mappack/de_mirage/logo.svg',
     cellQ2() ? cellQ2().innerHTML : 'no cell',
   );
   delete bindings.handlers.ExtractAll;

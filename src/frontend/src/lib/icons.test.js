@@ -14,7 +14,7 @@ const FULL = {
   extracted: true,
   count: 2,
   icons: { 'AK-47': '/api/icons/ak47.svg', 'Smoke Grenade': '/api/icons/smokegrenade.svg' },
-  maps: { de_mirage: '/api/icons/map_icon_de_mirage.svg' },
+  maps: { de_mirage: '/api/mappack/de_mirage/logo.svg' },
   mapCount: 1,
   note: '',
 };
@@ -58,7 +58,7 @@ test('normalizeManifest carries the maps half (string→string only, frozen, spl
     count: 9,
     icons: { 'AK-47': '/api/icons/ak47.svg' },
     maps: {
-      de_mirage: '/api/icons/map_icon_de_mirage.svg',
+      de_mirage: '/api/mappack/de_mirage/logo.svg',
       bad: 42,
       blank: '',
       nope: null,
@@ -107,7 +107,7 @@ test('iconURL is an exact-match lookup that misses to null', () => {
 
 test('mapIconURL resolves a map name through the maps half and misses to null', () => {
   const m = normalizeManifest(FULL);
-  assert.equal(mapIconURL('de_mirage', m), '/api/icons/map_icon_de_mirage.svg');
+  assert.equal(mapIconURL('de_mirage', m), '/api/mappack/de_mirage/logo.svg');
   // The half is a plain exact-match table: no guessing, no fallbacks.
   assert.equal(mapIconURL('de_dust2', m), null, 'unlisted map → the bare map name');
   assert.equal(mapIconURL('DE_MIRAGE', m), null, 'case variants are not map names');

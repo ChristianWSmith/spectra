@@ -1749,8 +1749,11 @@ at the end of the section.
   32×33, `cs_italy` 31×31) — **square**, colored vector paths, no
   gradients/`<image>`/`<text>`, 4.5–344 KB. Same `.vsvg_c` container as
   the weapon silhouettes (6-byte CRC32 prefix + raw SVG) → decodes with
-  the existing `decodeVSVG`, no new decoder; the map name is the key
-  (extracted file `map_icon_<map>.svg`). Coverage: every
+  the existing `decodeVSVG`, no new decoder; the map name is the key, and
+  Spectra writes it as the map pack's `logo.svg`
+  (`internal/mappack/maplogo.go` — extracted per selected map with the
+  pack, so icon-only entries like `lobby_mapveto`/`rush_001` are never
+  written). Coverage: every
   `resource/overviews/` map has one except alternate-overview variants of
   the same base map; 8 icon-only maps lack an overview. The same dir also
   carries `mapgroup_icon_rush.vsvg_c` (no `map_icon_` stem — not a map

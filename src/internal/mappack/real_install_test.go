@@ -69,6 +69,29 @@ func TestExtractRealCS2Install(t *testing.T) {
 			img.Bounds(), 1024*radarUpscale, 1024*radarUpscale, radarUpscale)
 	}
 
+	// The map's square logo rides the pack: logo.svg beside radar.png
+	// (maplogo.go) — present for every official map the install offers
+	// (probe-verified entries, CS2.md "Map icon logos in a CS2 install").
+	logo, err := os.ReadFile(filepath.Join(probe, packLogoSVG))
+	if err != nil {
+		t.Fatalf("map logo: %v", err)
+	}
+	body := strings.TrimSpace(string(logo))
+	if !strings.HasPrefix(body, "<?xml") && !strings.HasPrefix(body, "<svg") {
+		t.Errorf("%s: payload is not an SVG (head %.16q)", packLogoSVG, body)
+	}
+	if logos := MapLogos(out); logos["de_mirage"] != packLogoSVG {
+		t.Errorf("MapLogos[de_mirage] = %q, want %q", logos["de_mirage"], packLogoSVG)
+	}
+	// A logo the install carries must never surface as a run note.
+	for _, m := range maps {
+		for _, n := range m.Notes {
+			if strings.Contains(n, "map logo") {
+				t.Errorf("%s: unexpected map-logo note %q", m.Map, n)
+			}
+		}
+	}
+
 	// No active-duty map uses the DXT5 radar format (every pool radar is
 	// BGRA), so the block-compression path is covered by TestDecodeVTexDXT5,
 	// not here.
@@ -77,7 +100,8 @@ func TestExtractRealCS2Install(t *testing.T) {
 // TestExtractRealCS2Icons extracts the icon set from a real local CS2
 // install (FindCS2 auto-detects) into a temp dir and checks the
 // contract the frontend keys on: the canonical names the replay stream
-// emits are present, the map-icon family came along, and every written
+// emits are present, no map logo rides this pass (they belong to the
+// pack — TestExtractRealCS2Install), and every written
 // file is a CRC-verified, well-formed SVG. Skipped when CS2 isn't
 // installed (CI never has it — the synthetic fixtures carry the portable
 // coverage). Nothing Valve-derived is kept: output is a temp dir.
@@ -93,16 +117,14 @@ func TestExtractRealCS2Icons(t *testing.T) {
 		t.Fatalf("extract: %v", err)
 	}
 	// A per-name error means the table points at a file the game update
-	// moved/renamed (or the decoder regressed) — surface it. The map-icon
-	// guard problems would land here too, and the real install has none
-	// (every entry is a flat map_icon_<map>.vsvg_c; CS2.md "Map icon
-	// logos in a CS2 install").
+	// moved/renamed (or the decoder regressed) — surface it.
 	if len(errs) > 0 {
 		t.Errorf("per-icon errors: %v", errs)
 	}
 	// Both static families extract (extractTable = the merged set
-	// ExtractIcons walks) AND the map icons the VPK carries — the run's
-	// names are static + maps, so the table is a FLOOR, never the total.
+	// ExtractIcons walks). Map logos are not this pass's work — they ride
+	// the pack (see TestExtractRealCS2Install) — so the run's names are
+	// the table, a FLOOR only because a name can be missing.
 	if len(names) < len(extractTable) {
 		t.Errorf("extracted %d icons, want at least %d (the whole static table)", len(names), len(extractTable))
 	}
@@ -120,12 +142,11 @@ func TestExtractRealCS2Icons(t *testing.T) {
 			t.Errorf("manifest key %q missing (have %d keys)", key, len(files))
 		}
 	}
-	// …and the map-icon family: the map name is the key, the VPK basename
-	// the file (probe-verified entries — de_mirage/de_dust2/de_nuke/
-	// de_cache are all in the install's 26 map_icon_*.vsvg_c).
-	for _, key := range []string{"de_mirage", "de_dust2", "de_nuke", "de_cache"} {
-		if want := "map_icon_" + key + ".svg"; files[key] != want {
-			t.Errorf("map icon %q: IconFiles = %q, want %q", key, files[key], want)
+	// No map ever keys this manifest: the `maps` half is built from the
+	// packs (mappack.MapLogos), never from the icons dir.
+	for name := range files {
+		if strings.HasPrefix(name, "de_") || strings.HasPrefix(name, "cs_") {
+			t.Errorf("map %q listed as an icon key — logos belong to the pack pass", name)
 		}
 	}
 	// Every file: non-empty, re-verifiable through the decoder (CRC +

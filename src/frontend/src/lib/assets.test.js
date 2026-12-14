@@ -198,9 +198,10 @@ test('extractAllAssets: stage labels follow the payloads, finishing after the cl
   assert.equal(out.error, '');
 });
 
-test('extractAllAssets: the icons count is the step count (map logos included)', async () => {
+test('extractAllAssets: the icons count is the step count', async () => {
   bindings.resetCalls();
-  // The Go icons step counts everything it wrote, map logos among them.
+  // The Go icons step counts everything it wrote — the equipment and
+  // notice glyphs (map logos ride the map-pack pass now).
   bindings.handlers.ExtractAll = () => report([
     step('map packs', 1, [], ['de_mirage']),
     step('render geometry', 1),
