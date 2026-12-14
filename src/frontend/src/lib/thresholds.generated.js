@@ -73,8 +73,14 @@ export const CROUCH_JUMP_UNITS = 65;
 // BURST_MIN_SHOTS (shots): consecutive shots by one player in one round that make a burst (spray accuracy)
 export const BURST_MIN_SHOTS = 4;
 
-// VIS_GRID_N (points per edge): points per box edge of each visible face in the encounter visibility grid (2..5); cost grows with N squared
+// VIS_GRID_N (points per edge): points per box edge of each visible face in the encounter visibility grid (bounded by VIS_GRID_N_MIN and VIS_GRID_N_MAX); cost grows with N squared
 export const VIS_GRID_N = 2;
+
+// VIS_GRID_N_MIN (points per edge): smallest visible-face grid density a setting accepts (points per box edge)
+export const VIS_GRID_N_MIN = 2;
+
+// VIS_GRID_N_MAX (points per edge): largest visible-face grid density a setting accepts (points per box edge)
+export const VIS_GRID_N_MAX = 5;
 
 // VIS_REQUIRED (points): visible points a viewer needs on a target for a sighting, capped per view at the points visible
 export const VIS_REQUIRED = 1;
