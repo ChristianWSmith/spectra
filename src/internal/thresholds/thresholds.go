@@ -295,6 +295,12 @@ var All = []Entry{
 		Doc: "the widest tick gap between two of a thrower's sampled origins that is differenced into a velocity; wider spans may cross a pause in holding or a teleport",
 	},
 	{
+		Name: "THROW_SNAP_MAX_TICKS", Value: ThrowSnapMaxTicks, Unit: "ticks",
+		Source:    Source{Kind: KindTuning, Ref: "throw snapshot pairing (analytics ThrowFacts)"},
+		Consumers: Consumers{Go: true}, Axis: AxisCodeAnalysis,
+		Doc: "the widest gap between a grenade throw and the thrower's last held-grenade snapshot that still describes the throw (the same grenade type only)",
+	},
+	{
 		Name: "FREE_PISTOL_VALUE", Value: FreePistolValue, Unit: "$",
 		Source:    Source{Kind: KindGame, Ref: "Free spawn-issued default pistol"},
 		Consumers: Consumers{Go: true}, Axis: AxisCodeConst,
@@ -317,4 +323,5 @@ const (
 	ThrowStrengthLeft   = 1.0
 	ThrowStrengthRight  = 0.0
 	ThrowVelMaxGapTicks = 4
+	ThrowSnapMaxTicks   = 4
 )

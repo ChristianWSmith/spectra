@@ -10,15 +10,13 @@ import (
 // Throw facts are the raw observations of how a grenade was thrown, read from the
 // thrower's pawn at the last FrameDone before the projectile is created (the held
 // grenade, not the projectile, carries the throw strength). Import stores only what
-// the demo sampled: the raw m_flThrowStrength value, the view angles, the feet origin
-// and tick, and the holder's previous sampled origin and tick. Interpretation (the
-// strength bucket, the direction sector, the speed) is the analytics ThrowFacts
-// derivation's. A fact the demo cannot say is absent, never guessed.
-
-// throwFactMaxAge is the widest gap (ticks) between the thrower's snapshot and the
-// throw event that still describes the throw. It picks the snapshot; it is not an
-// interpretation, so it stays here.
-const throwFactMaxAge = 4
+// the demo sampled: the holder's last snapshot (the raw m_flThrowStrength value, the
+// view angles, the feet origin and tick, the grenade type, and the previous sampled
+// origin and tick), and the thrown grenade's type. Import does not decide which
+// snapshot describes the throw: the pairing (the snapshot window and the same-type
+// rule) and the interpretation (the strength bucket, the direction sector, the speed)
+// are the analytics ThrowFacts derivation's. A fact the demo cannot say is absent,
+// never guessed.
 
 // heldGrenade is one grenade holder's state at a FrameDone.
 type heldGrenade struct {
@@ -90,20 +88,23 @@ func (a *agg) noteHeldGrenade(key uint64, h heldGrenade) {
 	a.heldGrenades[key] = h
 }
 
-// throwFacts returns the throw row's raw fact keys from the thrower's last
-// snapshot. nil when there is no snapshot, it is stale, or it is of another
-// grenade type (the held weapon must be the one thrown).
-func (a *agg) throwFacts(key uint64, tick int, eq common.EquipmentType) map[string]any {
+// throwSnapshot returns the throw row's raw fact keys: the thrower's last observed
+// snapshot as it was at the throw, with its grenade type (snapType) beside the thrown
+// grenade's (throwType). nil when the thrower has no snapshot. The snapshot is stored
+// whatever its age or type; ThrowFacts decides whether it describes the throw.
+func (a *agg) throwSnapshot(key uint64, eq common.EquipmentType) map[string]any {
 	h, ok := a.heldGrenades[key]
-	if !ok || h.eq != eq || h.tick > tick || tick-h.tick > throwFactMaxAge {
+	if !ok {
 		return nil
 	}
 	f := map[string]any{
-		"crouch":   h.crouch,
-		"jump":     h.air,
-		"pos":      []float64{h.pos.X, h.pos.Y, h.pos.Z},
-		"ang":      []float64{h.pitch, h.yaw},
-		"snapTick": h.tick,
+		"crouch":    h.crouch,
+		"jump":      h.air,
+		"pos":       []float64{h.pos.X, h.pos.Y, h.pos.Z},
+		"ang":       []float64{h.pitch, h.yaw},
+		"snapTick":  h.tick,
+		"snapType":  int(h.eq),
+		"throwType": int(eq),
 	}
 	if h.strength != nil {
 		f["throwStrengthRaw"] = *h.strength
