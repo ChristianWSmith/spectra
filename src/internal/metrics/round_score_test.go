@@ -3,14 +3,18 @@ package metrics
 import (
 	"testing"
 
+	"github.com/ChristianWSmith/spectra/internal/analytics"
+	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
-// The round-grain scoreline, kill total and side money mean (2026-11-28: the
-// Match round detail reads them as metrics, never a view aggregate). Each
-// statement runs through the sweep's own unit on the synthetic corpus and every
-// stored (match, round) value is compared with an independent oracle written
-// directly against the rounds, events and round_economy tables.
+// The round-grain scoreline, kill total, credited kill count and side money
+// mean (2026-11-28: the Match round detail reads them as metrics, never a view
+// aggregate; 2026-12-14: the Rounds tab's Kills column and the report's Rounds
+// table read round_counted_kills). Each statement runs through the sweep's own
+// unit on the synthetic corpus and every stored (match, round) value is compared
+// with an independent oracle written directly against the rounds, events and
+// round_economy tables.
 
 // roundTeamsSQL stamps every synthetic (round, side) with its team (rows the seed lacks are added): the team that finished CT
 // keeps CT through round 12 and plays T from round 13 (the halftime swap), so the side and the
@@ -160,5 +164,126 @@ func TestRoundKillTotalMatchesOracle(t *testing.T) {
 	}
 	if checked == 0 {
 		t.Fatal("the synthetic corpus has no ready rounds")
+	}
+}
+
+// runRoundCounted runs round_counted_kills over every ready round, force-run:
+// the fixture's own credit write between the two phases below does not mark the
+// stored rows behind the way a derivation write does, so SweepUnits would skip
+// them on the second pass.
+func runRoundCounted(t *testing.T, st *store.Store, m models.MetricRow) {
+	t.Helper()
+	keys, err := st.ReadyRounds()
+	if err != nil {
+		t.Fatalf("ReadyRounds: %v", err)
+	}
+	for _, k := range keys {
+		if err := RunRaw(t.Context(), st, m.ID, m.Version, m.RunExpr, store.RawScope{MatchID: k.MatchID, Round: k.Round}); err != nil {
+			t.Fatalf("RunRaw (match %d round %d): %v", k.MatchID, k.Round, err)
+		}
+	}
+}
+
+// storedRoundCount is the seed's stored value of one round of one match: the
+// number of rows (one) and its value, nil when the round stored NULL.
+func storedRoundCount(t *testing.T, st *store.Store, metricID, matchID int64, round int) (int, *float64) {
+	t.Helper()
+	res, err := st.RunReadOnly(
+		`SELECT value FROM metric_values WHERE metric_id = ? AND match_id = ? AND scope_round = ? AND scope_steam_id = ''`,
+		[]any{metricID, matchID, round}, 5, 5000)
+	if err != nil {
+		t.Fatalf("read stored (match %d round %d): %v", matchID, round, err)
+	}
+	if len(res.Rows) == 0 || res.Rows[0][0] == nil {
+		return len(res.Rows), nil
+	}
+	v := toFloat(res.Rows[0][0])
+	return len(res.Rows), &v
+}
+
+// TestRoundCountedKillsMatchTheRoundQuery pins round_counted_kills to the
+// number its two readers replaced: store.GetRounds' own count (roundRowSelect's
+// COUNT over events x kill_credit — the Rounds tab's SQL_ROUNDS column and the
+// report's Rounds table until 2026-12-14). Both edges of the rule are pinned:
+// a match with NO kill_credit rows (not analyzed) stores NULL for every round —
+// a dash, never a 0, and the round query reports nil for the same rounds — and
+// once credit exists each round's stored value is that query's count of the
+// CREDITED kills (the same-side kill of round 1 is not one).
+func TestRoundCountedKillsMatchTheRoundQuery(t *testing.T) {
+	st := combatStore(t)
+	em := &models.ExtractedMatch{
+		Match:   models.Match{Map: "de_dust2", TickRate: 64},
+		Players: []models.Player{{SteamID: "100", Name: "alice", Side: "ct"}, {SteamID: "200", Name: "bob", Side: "t"}, {SteamID: "300", Name: "carl", Side: "ct"}},
+		Rounds:  []models.Round{{Number: 1, Winner: "ct", StartTick: 50, EndTick: 100}, {Number: 2, Winner: "t", StartTick: 150, EndTick: 200}},
+		RoundSides: []models.RoundPlayerSide{
+			{Round: 1, SteamID: "100", Side: "ct"}, {Round: 1, SteamID: "200", Side: "t"}, {Round: 1, SteamID: "300", Side: "ct"},
+			{Round: 2, SteamID: "100", Side: "ct"}, {Round: 2, SteamID: "200", Side: "t"}, {Round: 2, SteamID: "300", Side: "ct"},
+		},
+		Events: []models.Event{
+			{Seq: 0, Tick: 60, Round: 1, Kind: models.EventKill, Attacker: "100", Victim: "200"}, // cross-side: credited
+			{Seq: 1, Tick: 70, Round: 1, Kind: models.EventKill, Attacker: "100", Victim: "300"}, // same side: no credit
+			{Seq: 2, Tick: 160, Round: 2, Kind: models.EventKill, Attacker: "200", Victim: "100"},
+		},
+	}
+	id := saveCombatMatch(t, st, "sha-round-counted-kills", em)
+	m, err := st.GetMetricByName("round_counted_kills")
+	if err != nil {
+		t.Fatalf("GetMetricByName: %v", err)
+	}
+
+	// Not analyzed: no kill_credit rows, so the seed stores NULL (the dash the
+	// tab and the report draw) and the canonical round query reports nil too.
+	runRoundCounted(t, st, m)
+	rounds, err := st.GetRounds(id)
+	if err != nil {
+		t.Fatalf("GetRounds: %v", err)
+	}
+	if len(rounds) != 2 {
+		t.Fatalf("GetRounds len = %d, want 2", len(rounds))
+	}
+	for _, r := range rounds {
+		if r.Kills != nil {
+			t.Errorf("round %d: the round query counts %d before analysis, want nil", r.Number, *r.Kills)
+		}
+		n, v := storedRoundCount(t, st, m.ID, id, r.Number)
+		if n != 1 || v != nil {
+			t.Errorf("round %d (not analyzed): %d stored rows, value %v, want one NULL row", r.Number, n, v)
+		}
+	}
+
+	// Analyzed: the credit rows exist, so each round stores its CREDITED count —
+	// the same number the canonical round query reports for that round.
+	sides := map[int]map[string]string{}
+	for _, rs := range em.RoundSides {
+		if sides[rs.Round] == nil {
+			sides[rs.Round] = map[string]string{}
+		}
+		sides[rs.Round][rs.SteamID] = rs.Side
+	}
+	if err := st.ReplaceKillCredit(id, analytics.KillCredit(em.Events, sides)); err != nil {
+		t.Fatalf("ReplaceKillCredit: %v", err)
+	}
+	runRoundCounted(t, st, m)
+	rounds, err = st.GetRounds(id)
+	if err != nil {
+		t.Fatalf("GetRounds: %v", err)
+	}
+	want := map[int]float64{1: 1, 2: 1} // round 1's same-side kill earns no credit
+	for _, r := range rounds {
+		if r.Kills == nil {
+			t.Errorf("round %d: the round query has no count after analysis", r.Number)
+			continue
+		}
+		n, v := storedRoundCount(t, st, m.ID, id, r.Number)
+		if n != 1 || v == nil {
+			t.Errorf("round %d: %d stored rows, value %v, want one counted value", r.Number, n, v)
+			continue
+		}
+		if *v != want[r.Number] {
+			t.Errorf("round %d: stored %v, hand count %v", r.Number, *v, want[r.Number])
+		}
+		if *v != float64(*r.Kills) {
+			t.Errorf("round %d: seed %v, the round query %d — the two readers must agree", r.Number, *v, *r.Kills)
+		}
 	}
 }

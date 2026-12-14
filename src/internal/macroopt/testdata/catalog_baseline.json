@@ -1281,6 +1281,10 @@
       "expr": "{{ALIVE_CTE}} SELECT cnt.side AS subject_key, CAST(cnt.tick AS TEXT) AS dim, cnt.n AS value FROM cnt WHERE cnt.match_id = :match_id AND cnt.round = :round ORDER BY cnt.tick, cnt.side"
     },
     {
+      "name": "round_counted_kills",
+      "expr": "WITH {{KILLS_ROUND}},\n{{KILLS_EK}}\nSELECT '' AS subject_key, '' AS dim,\n  CASE WHEN EXISTS (SELECT 1 FROM kill_credit kc0 WHERE kc0.match_id = :match_id)\n    THEN (SELECT COUNT(*) FROM ek) END AS value"
+    },
+    {
       "name": "team_buy_class_avg_equip",
       "expr": "WITH pc AS (SELECT rsc.team AS team, rsc.class AS cls, CASE WHEN rd.winner = rsc.side THEN 1 ELSE 0 END AS won, re.equip_value AS equip FROM round_side_classes AS rsc JOIN rounds AS rd ON rd.match_id = rsc.match_id AND rd.number = rsc.round LEFT JOIN round_economy AS re ON re.match_id = rsc.match_id AND re.round = rsc.round AND re.side = rsc.side WHERE rsc.match_id = :match_id AND rsc.side \u003c\u003e '' AND rsc.class \u003c\u003e '' AND rsc.team \u003c\u003e '' AND rd.winner \u003c\u003e '') SELECT pc.team AS subject_key, pc.cls AS dim, AVG(pc.equip) AS value FROM pc GROUP BY pc.team, pc.cls"
     },

@@ -20,27 +20,38 @@ func itoa(v int64) string { return strconv.FormatInt(v, 10) }
 // sweep. Scope "match:<id>" binds :match_id; "" runs unbound.
 func rawPreviewRows(t *testing.T, st *store.Store, expr, scope string) []store.RawMetricRow {
 	t.Helper()
-	rs := store.RawScope{MatchID: parseTestScope(t, scope)}
+	return rawPreviewScope(t, st, expr, store.RawScope{MatchID: parseTestScope(t, scope)})
+}
+
+// rawPreviewScope is rawPreviewRows' body over a parsed scope: the binds the
+// scope supplies are exactly RunRaw's (rawSuppliedFor), so a ROUND unit
+// (match id + round — the unit a statement that binds :round runs under)
+// supplies both :match_id and :round.
+func rawPreviewScope(t *testing.T, st *store.Store, expr string, rs store.RawScope) []store.RawMetricRow {
+	t.Helper()
 	g, gperr, err := GateSQL(expr, rawExists(st), rawSuppliedFor(rs))
 	if err != nil {
 		t.Fatalf("gate %q: %v", expr, err)
 	}
 	if gperr != nil {
-		t.Fatalf("gate %q (scope %q): %s", expr, scope, gperr.Message)
+		t.Fatalf("gate %q (scope %+v): %s", expr, rs, gperr.Message)
 	}
 	var args []any
 	for _, b := range g.Binds {
-		if b == rawBindMatch {
+		switch b {
+		case rawBindMatch:
 			args = append(args, sql.Named("match_id", rs.MatchID))
+		case rawBindRound:
+			args = append(args, sql.Named("round", rs.Round))
 		}
 	}
 	res, err := st.QueryMetric(t.Context(), expr, args)
 	if err != nil {
-		t.Fatalf("run %q (scope %q): %v", expr, scope, err)
+		t.Fatalf("run %q (scope %+v): %v", expr, rs, err)
 	}
 	rows, err := rawResultRows(res)
 	if err != nil {
-		t.Fatalf("result %q (scope %q): %v", expr, scope, err)
+		t.Fatalf("result %q (scope %+v): %v", expr, rs, err)
 	}
 	return rows
 }
