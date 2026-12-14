@@ -159,6 +159,11 @@ const DENYLIST_EXEMPT = {
       kind: 'sql-code',
       why: 'the same round detail query’s victim-zone linkage join',
     },
+    {
+      text: 'LEFT JOIN round_entries re ON re.match_id = r.match_id AND re.round = r.number ',
+      kind: 'sql-code',
+      why: 'the Rounds tab’s rounds read (SQL_ROUNDS): the first-blood join over the stored round_entries rows (read-only SQL, scoped to the round by r.number)',
+    },
   ],
   'internal/store/query_store.go': [
     {
