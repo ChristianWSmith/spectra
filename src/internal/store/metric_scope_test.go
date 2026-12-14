@@ -303,8 +303,9 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 // match_trade_forced_opps, trade_kill_tags), ReplaceUtility, ReplaceGrenadeLinks,
 // ReplaceEventZones (both of its tables), ReplaceRoundLossBonus, ReplaceRoundFreePistols,
 // ReplaceTeamSidesTx (matches, rounds, player_stats, round_economy, round_player_sides),
-// ReplaceEntryStreaksTx (round_entries, player_streaks), ReplaceDeathUtilityTx and
-// RebuildCareerFor. It is the
+// ReplaceEntryStreaksTx (round_entries, player_streaks), ReplaceDeathUtilityTx,
+// RebuildCareerFor, and AttributeRounds (the round column of events, chat,
+// generic_events and sound_events). It is the
 // oracle the classification
 // (tableClasses in table_classes.go) is checked against, both ways: every name
 // here carries Producers, and every table with Producers is here.
@@ -321,6 +322,8 @@ var analysisComputeWrites = []string{
 	"matches", "rounds", "player_stats", "round_economy", "round_player_sides",
 	"round_entries", "player_streaks",
 	"player_career", "throw_facts",
+	// RoundAttribution rewrites round (analysis-owned) on the four round tables.
+	"events", "chat", "generic_events", "sound_events",
 	"aim_shots", "aim_hits", "aim_encounters", "aim_encounter_shots", "aim_kills",
 	"aim_shot_rules", "aim_encounter_rules", "aim_kill_rules",
 }
