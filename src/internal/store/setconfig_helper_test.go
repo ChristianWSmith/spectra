@@ -33,7 +33,7 @@ func testFingerprints(c models.AnalysisConfig, l models.BuyLoadouts) map[string]
 	buy := fmt.Sprint(l)
 	floor := fmt.Sprint(c.BlindFloorMS)
 	aim := fmt.Sprint(c.AimEngageWindowMS, c.AimShotConeDeg, c.AimTTKGraceMS, c.BurstGapMS, c.BurstMinShots)
-	return map[string]string{
+	fps := map[string]string{
 		"KillCredit":   "kc-v1",
 		"DamageCredit": "dc-v1",
 		"Clutches":     "cl-v1",
@@ -58,6 +58,16 @@ func testFingerprints(c models.AnalysisConfig, l models.BuyLoadouts) map[string]
 		// fingerprint; the store cannot compute it, so tests pin a value).
 		EncounterBuildDerivation: testEncounterBuild,
 	}
+	// Every stamp-checked derivation gets a fingerprint: one the list above
+	// names keeps its value, any other (a derivation added to the registry
+	// later, such as TeamSides was) gets a fixed one. Without this a stamp
+	// for it is published as nothing and every match reads behind.
+	for _, d := range stampedDerivations {
+		if _, ok := fps[d]; !ok {
+			fps[d] = d + "-v1"
+		}
+	}
+	return fps
 }
 
 // testEncounterBuild is the EncounterBuild fingerprint fixtures publish and
