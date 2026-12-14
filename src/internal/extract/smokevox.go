@@ -38,10 +38,10 @@ import (
 // the pairing and the cell reconstruction are analysis's, and the replay's
 // smoke cells are published in analysis.json. Nothing here reaches SQLite.
 //
-// Pairing (detonation/expiry) is done at finish() against the lifecycle
-// events by entity id and tick window — the same rule the format probe's
-// nearestSmokeRec uses — because events may dispatch outside the frames
-// the entity was observable in, and entity ids recycle across rounds.
+// Pairing (detonation/expiry) is analysis's, not the import's: encbuild runs
+// smokerule.Pair over these stored facts on read, against the lifecycle events
+// by entity id and tick window — because events may dispatch outside the
+// frames the entity was observable in, and entity ids recycle across rounds.
 
 // SmokeFactSink receives the parse's RAW smoke facts once at parse end
 // (smokerule.Facts: the generations and the lifecycle events). Pairing and the
@@ -87,7 +87,8 @@ type smokeVoxSampler struct {
 
 const smokeVoxPrefix = "m_VoxelFrameData."
 
-// noteDet / noteExp record the lifecycle events for finish()'s pairing.
+// noteDet / noteExp record the lifecycle events the analysis-side pairing
+// reads (smokerule.Pair, run by encbuild on read).
 func (s *smokeVoxSampler) noteDet(e events.SmokeStart, tick int) {
 	rec := voxLifeEvent{id: e.GrenadeEntityID, tick: tick}
 	if e.Projectile != nil {
@@ -161,10 +162,10 @@ func smokeEntity(gs *demoinfocs.GameState, id int) bool {
 
 // facts returns the capture as raw smoke facts (smokerule.Facts): every
 // generation in creation order and every lifecycle event in event order. The
-// pairing is NOT applied here (smokerule.Pair, run by analysis and by the
-// replay's import sink). A generation's buffer is kept only up to its walked
-// size: Pair reads nothing past it, and a buffer shorter than the size stays
-// short, so the pairing's drops are unchanged.
+// pairing is NOT applied here (smokerule.Pair runs in analysis, on read).
+// A generation's buffer is kept only up to its walked size: Pair reads
+// nothing past it, and a buffer shorter than the size stays short, so the
+// pairing's drops are unchanged.
 func (s *smokeVoxSampler) facts() smokerule.Facts {
 	gens := make([]smokerule.Generation, 0, len(s.gens))
 	for _, g := range s.gens {

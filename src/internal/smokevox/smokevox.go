@@ -44,9 +44,9 @@
 //   - visibility: window stamping walks the eye-line through the
 //     reconstructed cells (Timeline.SegHits, a 3-D DDA over the 20 u
 //     grid) — a sightline through a carved hole at that tick is CLEAR;
-//   - replay: the sidecar's smokevoxels.json carries the timeline's
-//     resolved cell delta stream (Timeline.Deltas), materialized at
-//     import, so the renderer draws the same cells it would have
+//   - replay: analysis.json's `smokes` rows carry the timeline's
+//     resolved cell delta stream (Timeline.Deltas), materialized in
+//     analysis, so the renderer draws the same cells it would have
 //     reconstructed.
 //
 // A smoke with no journal (POV PVS gap, an import before the stream

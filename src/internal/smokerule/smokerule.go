@@ -6,8 +6,8 @@
 //
 // Pure: no parser, no database. The import's capture sampler
 // (extract/smokevox.go) builds the raw Generation and Lifecycle values and
-// calls Pair; the encounter build (encbuild) calls MaterializeSmokeVoxels on
-// the stored journals.
+// stores them; the encounter build (encbuild) calls Pair and
+// MaterializeSmokeVoxels on the stored journals.
 package smokerule
 
 import (
@@ -23,8 +23,9 @@ import (
 // pinned on golden), the expiry tick (0 when the demo never sent
 // SmokeExpired for it), the log bytes verbatim (m_VoxelFrameData walked
 // exactly to m_nVoxelFrameDataSize), and — materialized by
-// MaterializeSmokeVoxels — the resolved cell delta stream the replay
-// stores so the replay draws the SAME cells visibility stamped against.
+// MaterializeSmokeVoxels — the resolved cell delta stream analysis
+// publishes (analysis.json) so the replay draws the SAME cells visibility
+// stamped against.
 type SmokeVoxRecord struct {
 	Entity  int
 	Round   int

@@ -421,8 +421,8 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 	// sampler per Parse call, round-scoped inside.
 	fireSampler := &fireCellSampler{warn: a.note}
 	// Per-smoke voxel journals (smokevox.go): one sampler per Parse call;
-	// its lifecycle events pair at finish() after the parse, so no
-	// buffering (the pairing is window-based, like the format probe's).
+	// they leave as RAW facts at parse end and pair in analysis
+	// (smokerule.Pair on read), so nothing is paired or buffered here.
 	voxSampler := &smokeVoxSampler{}
 	// Journals are captured when EITHER consumer is wired: the sidecar
 	// sink stores them, and the window stamping reconstructs them (the
@@ -684,15 +684,13 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 
 	// Voxel journal capture (smokevox.go): the logs are final only now
 	// (the entities have left the stream, or the demo ended), so the one
-	// batch is finished after the parse — paired with the lifecycle
-	// events by entity id and tick window inside finish(). The batch is
-	// held, not delivered yet: the canonical reconstruction
-	// (internal/smokevox) materializes each record's resolved cell stream
-	// from the match's HE detonations (m.Events, only assembled by
-	// a.build() below), and BOTH consumers — the sidecar sink and the
-	// window stamping — read that one materialization (the owner's
-	// marriage ruling, 2026-12-06). Windows are on ⇒ journals are
-	// captured even when no sidecar sink is wired (visibility needs them).
+	// batch is delivered below as RAW facts. The import pairs nothing: the
+	// lifecycle pairing (smokerule.Pair), the HE-carved cell
+	// materialization (smokerule.MaterializeSmokeVoxels over the match's HE
+	// detonations) and the replay's cells (analysis.json) are analysis's,
+	// applied on read (encbuild). Journals are captured whenever the
+	// analysis sink is wired — the import path always wires it — whatever
+	// any replay sink receives (visibility needs them).
 
 	// Final-state snapshot: end-of-demo roster (provenance flag + scoreboard
 	// overwrites), teams, and header-derived match metadata. The roster is
