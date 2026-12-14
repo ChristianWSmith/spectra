@@ -46,7 +46,7 @@ func TestRoundSeeds(t *testing.T) {
 // player reloads nothing — the sidecar emits that fresh false, so a death
 // mid-reload ends the reload instead of pinning last-known).
 func TestBuildStateSampleDeath(t *testing.T) {
-	dead := buildStateSample(42, false, 0, 100, 3700, true, "AK-47", []string{"AK-47"}, 30, 90, 30, 90, true, true)
+	dead := buildStateSample(42, false, 0, 100, 3700, true, "AK-47", []string{"AK-47"}, 30, 90, weaponSlots{primaryMag: 30, primaryReserve: 90}, true, true)
 	if dead.HP != 0 {
 		t.Errorf("dead HP = %d, want 0 (sampled, not inferred)", dead.HP)
 	}
@@ -63,9 +63,9 @@ func TestBuildStateSampleDeath(t *testing.T) {
 		t.Error("dead Attack = false, want as-read true")
 	}
 	if dead.Weapon != "" || dead.Inventory != nil || dead.MagAmmo != 0 || dead.ReserveAmmo != 0 ||
-		dead.MainMag != 0 || dead.MainReserve != 0 {
+		dead.PrimaryMag != 0 || dead.PrimaryReserve != 0 {
 		t.Errorf("dead weapon fields = %q %v %d %d %d %d, want empty (entity props gone)",
-			dead.Weapon, dead.Inventory, dead.MagAmmo, dead.ReserveAmmo, dead.MainMag, dead.MainReserve)
+			dead.Weapon, dead.Inventory, dead.MagAmmo, dead.ReserveAmmo, dead.PrimaryMag, dead.PrimaryReserve)
 	}
 	if dead.Reloading {
 		t.Error("dead Reloading = true, want false (a dead player reloads nothing)")
@@ -75,15 +75,15 @@ func TestBuildStateSampleDeath(t *testing.T) {
 	}
 
 	inv := []string{"AK-47", "USP-S"}
-	alive := buildStateSample(42, true, 87, 100, 4300, false, "AK-47", inv, 30, 90, 30, 90, false, true)
+	alive := buildStateSample(42, true, 87, 100, 4300, false, "AK-47", inv, 30, 90, weaponSlots{primaryMag: 30, primaryReserve: 90}, false, true)
 	if alive.HP != 87 || alive.Weapon != "AK-47" || alive.MagAmmo != 30 || alive.ReserveAmmo != 90 {
 		t.Errorf("alive sample = %+v", alive)
 	}
 	if !alive.Reloading {
 		t.Error("alive Reloading = false, want the as-read true")
 	}
-	if alive.MainMag != 30 || alive.MainReserve != 90 {
-		t.Errorf("alive main ammo = %d/%d, want 30/90", alive.MainMag, alive.MainReserve)
+	if alive.PrimaryMag != 30 || alive.PrimaryReserve != 90 {
+		t.Errorf("alive primary ammo = %d/%d, want 30/90", alive.PrimaryMag, alive.PrimaryReserve)
 	}
 	if alive.Money != 4300 || alive.Helmet {
 		t.Errorf("alive money/helmet = %d/%v, want 4300/false", alive.Money, alive.Helmet)
@@ -103,7 +103,7 @@ func TestBuildStateSampleDeath(t *testing.T) {
 // negative sentinel (AmmoInMagazine -1) and over-range values never reach
 // the writer unclamped (the MAIN weapon's reads clamp the same way).
 func TestBuildStateSampleClamps(t *testing.T) {
-	s := buildStateSample(1, true, 300, -5, 70000, false, "Negev", nil, -1, 70000, -3, 70001, false, false)
+	s := buildStateSample(1, true, 300, -5, 70000, false, "Negev", nil, -1, 70000, weaponSlots{primaryMag: -3, primaryReserve: 70001}, false, false)
 	if s.HP != 255 {
 		t.Errorf("HP = %d, want 255", s.HP)
 	}
@@ -119,11 +119,11 @@ func TestBuildStateSampleClamps(t *testing.T) {
 	if s.ReserveAmmo != 65535 {
 		t.Errorf("ReserveAmmo = %d, want 65535", s.ReserveAmmo)
 	}
-	if s.MainMag != 0 {
-		t.Errorf("MainMag = %d, want 0 (negative read clamps to 0)", s.MainMag)
+	if s.PrimaryMag != 0 {
+		t.Errorf("PrimaryMag = %d, want 0 (negative read clamps to 0)", s.PrimaryMag)
 	}
-	if s.MainReserve != 65535 {
-		t.Errorf("MainReserve = %d, want 65535 (u16 wire clamp)", s.MainReserve)
+	if s.PrimaryReserve != 65535 {
+		t.Errorf("PrimaryReserve = %d, want 65535 (u16 wire clamp)", s.PrimaryReserve)
 	}
 }
 
@@ -133,47 +133,31 @@ func TestBuildStateSampleClamps(t *testing.T) {
 // round / dropped sidearm) resolves to NO main — never a starter guess
 // (frontend twin: loadout.js mainWeaponOf with starter:false). The
 // inventory itself keeps pl.Weapons() order, names verbatim.
-func TestScanWeaponsMainWeapon(t *testing.T) {
+func TestScanWeaponsSlots(t *testing.T) {
 	eq := func(ty common.EquipmentType) *common.Equipment { return &common.Equipment{Type: ty} }
 	knife := func() *common.Equipment { return eq(common.EqKnife) }
 
-	// Primary wins over an earlier secondary (order in the list decides
-	// nothing but which FIRST primary/secondary each pass picks).
-	inv, main := scanWeapons([]*common.Equipment{knife(), eq(common.EqUSP), eq(common.EqAK47), eq(common.EqGlock)})
+	// Inventory order is preserved. Ammo is read from entity props, so a
+	// Equipment with no entity reads 0 in each slot: this pins the names and
+	// the empty-slot case; the slot choice is the first primary and the first
+	// secondary (extract.scanWeapons), with no main pick in the import.
+	inv, slots := scanWeapons([]*common.Equipment{knife(), eq(common.EqUSP), eq(common.EqAK47), eq(common.EqGlock)})
 	if got := namesOf(inv); got != "Knife,USP-S,AK-47,Glock-18" {
 		t.Errorf("inventory = %q, want pl.Weapons() order preserved", got)
 	}
-	if main == nil || main.Type != common.EqAK47 {
-		t.Errorf("main = %v, want the first primary (AK-47)", main)
+	if slots != (weaponSlots{}) {
+		t.Errorf("slots without entities = %+v, want all 0", slots)
 	}
-
-	// No primary → first secondary.
-	inv, main = scanWeapons([]*common.Equipment{knife(), eq(common.EqDeagle), eq(common.EqUSP)})
-	if got := namesOf(inv); got != "Knife,Desert Eagle,USP-S" {
-		t.Errorf("inventory = %q", got)
-	}
-	if main == nil || main.Type != common.EqDeagle {
-		t.Errorf("main = %v, want the first secondary (Desert Eagle)", main)
-	}
-
-	// Knife round (or a dropped sidearm): no firearm → no main at all,
-	// so the sample carries 0/0 — only consumed when a main exists.
-	inv, main = scanWeapons([]*common.Equipment{knife()})
+	inv, slots = scanWeapons([]*common.Equipment{knife()})
 	if got := namesOf(inv); got != "Knife" {
 		t.Errorf("inventory = %q, want [Knife]", got)
 	}
-	if main != nil {
-		t.Errorf("main = %v, want nil (knife-only inventory carries no main)", main)
+	if slots != (weaponSlots{}) {
+		t.Errorf("knife-only slots = %+v, want all 0", slots)
 	}
-	inv, main = scanWeapons(nil)
-	if len(inv) != 0 || main != nil {
-		t.Errorf("empty weapon list → inventory %v, main %v; want both empty", inv, main)
-	}
-
-	// The resolution feeds buildStateSample: no main → 0/0 on the wire.
-	s := buildStateSample(7, true, 100, 0, 800, false, "Knife", inv, 1, 0, 0, 0, false, false)
-	if s.MainMag != 0 || s.MainReserve != 0 {
-		t.Errorf("knife-round main ammo = %d/%d, want 0/0", s.MainMag, s.MainReserve)
+	inv, slots = scanWeapons(nil)
+	if len(inv) != 0 || slots != (weaponSlots{}) {
+		t.Errorf("empty weapon list → inventory %v, slots %+v; want both empty", inv, slots)
 	}
 }
 

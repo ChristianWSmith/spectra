@@ -30,6 +30,7 @@ const memo = new Map(); // "<matchId>/<name>" → Promise<doc | null>
 const missing = new Set(); // names that answered absent this session
 
 // forgetEventStreams drops every memoized document and the absence record.
+import { labelGenericEvent } from './eventlabels.js';
 export function forgetEventStreams() {
   memo.clear();
   missing.clear();
@@ -134,8 +135,10 @@ function expandSounds(doc) {
 // is rows.json's (internal/sidecar/rows.go): seq, tick, round, kind, attacker,
 // attackerName, victim, victimName, assister, assisterName, weapon, flags,
 // distance, hitgroup, dmg, site, posX, posY, posZ, attackerPosX/Y/Z, entity.
-// Flag bits: 1 headshot, 2 wallbang, 4 noscope, 8 attackerInAir, 16 postMatch.
-const ROW_FLAG = { headshot: 1, wallbang: 2, noscope: 4, attackerInAir: 8, postMatch: 16 };
+// Flag bits: 1 headshot, 2 wallbang, 4 noscope, 8 attackerInAir, 16 postMatch,
+// 32 attackerInAir known. attackerInAir is null (unknown) unless bit 32 is set,
+// so an unknown flag is never read as false.
+const ROW_FLAG = { headshot: 1, wallbang: 2, noscope: 4, postMatch: 16 };
 const ROW_POS = [
   ['posX', 16],
   ['posY', 17],
@@ -168,6 +171,7 @@ export function expandRows(doc) {
       site: str(r[15]),
     };
     for (const [key, idx] of Object.entries(ROW_FLAG)) row[key] = (flags & idx) !== 0;
+    row.attackerInAir = (flags & 32) !== 0 ? (flags & 8) !== 0 : null;
     for (const [key, idx] of ROW_POS) if (r[idx] != null) row[key] = r[idx];
     if (r[22] != null) row.entity = r[22];
     return row;
@@ -178,18 +182,25 @@ export function expandRows(doc) {
 function expandGeneric(doc) {
   const names = Array.isArray(doc.names) ? doc.names : [];
   const rows = Array.isArray(doc.rows) ? doc.rows : [];
-  return rows.map((r) => ({
-    tick: r[0],
-    round: r[1],
-    name: names[r[2]],
-    entityId: r[3],
-    x: r[4],
-    y: r[5],
-    rowId: r[6],
-    payloadJson: r[7] || '',
-    who: r[8] || '',
-    label: r[9] || '',
-  }));
+  return rows.map((r) => {
+    const name = names[r[2]];
+    const payloadJson = r[7] || '';
+    // The display who and label are Replay's, derived from the stored payload
+    // (eventlabels.js); a row with no stored payload has neither.
+    const { who, label } = payloadJson ? labelGenericEvent(name, payloadJson) : { who: '', label: '' };
+    return {
+      tick: r[0],
+      round: r[1],
+      name,
+      entityId: r[3],
+      x: r[4],
+      y: r[5],
+      rowId: r[6],
+      payloadJson,
+      who,
+      label,
+    };
+  });
 }
 
 // genericRowsOf answers the generic read by name and round in stored order

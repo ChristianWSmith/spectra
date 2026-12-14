@@ -162,15 +162,11 @@ func TestNullByteNamesPassThrough(t *testing.T) {
 	}
 }
 
-// TestBombExplodeEventCarriesC4Weapon is the characterization test for
-// agg.bombExploded: the detonation row is the ONLY source of the C4
-// boom's sound (sfx.js grenadeCues keys the manifest lookup on the
-// row's weapon — "C4" → soundTable "C4" → c4_explode1.wav; a weaponless
-// row is dropped as "never invent"), so the stamp is part of the row's
-// contract: kind bomb_explode, Weapon "C4", site + position + detail
-// payload intact, attributed to the current round. Nothing else stamps
-// this row.
-func TestBombExplodeEventCarriesC4Weapon(t *testing.T) {
+// TestBombExplodeEventCarriesNoWeapon pins agg.bombExploded as a fact row:
+// kind bomb_explode, NO weapon (the import stores no stamp for the boom;
+// Replay's sfx.js keys the C4 boom on the kind), site + position + detail
+// payload intact, attributed to the current round.
+func TestBombExplodeEventCarriesNoWeapon(t *testing.T) {
 	a := newAgg()
 	a.roundStart(1000, false, false, 115, "BOMB TARGET")
 	px, py, pz := 12.5, -64.0, 1.25
@@ -183,8 +179,8 @@ func TestBombExplodeEventCarriesC4Weapon(t *testing.T) {
 	if ev.Kind != models.EventBombExplode {
 		t.Errorf("kind = %q, want %q", ev.Kind, models.EventBombExplode)
 	}
-	if ev.Weapon != "C4" {
-		t.Errorf("weapon = %q, want %q (the manifest key the boom plays under)", ev.Weapon, "C4")
+	if ev.Weapon != "" {
+		t.Errorf("weapon = %q, want empty (no stamp; the boom keys on the kind)", ev.Weapon)
 	}
 	if ev.Tick != 3624 || ev.Round != 1 || ev.Site != "B" {
 		t.Errorf("tick/round/site = %d/%d/%q, want 3624/1/B", ev.Tick, ev.Round, ev.Site)
@@ -199,11 +195,11 @@ func TestBombExplodeEventCarriesC4Weapon(t *testing.T) {
 	if detail["site"] != "B" {
 		t.Errorf("detail site = %v, want B", detail["site"])
 	}
-	// Position-less detonations still stamp the weapon (the boom's sound
-	// must not depend on position evidence).
+	// Position-less detonations are still stored as the kind (the boom
+	// keys on bomb_explode, not on the position evidence).
 	a.bombExploded(4000, "", nil, nil, nil)
-	if len(a.events) != 3 || a.events[2].Weapon != "C4" {
-		t.Fatalf("position-less detonation lost the stamp: %+v", a.events)
+	if len(a.events) != 3 || a.events[2].Kind != models.EventBombExplode || a.events[2].PosX != nil {
+		t.Fatalf("position-less detonation row: %+v", a.events)
 	}
 }
 
@@ -301,6 +297,7 @@ func TestRawPayloadPairing(t *testing.T) {
 // never read it): the flag comes from the SAME string stored as raw_json.
 // Absent/malformed payloads read false — a flag is never guessed.
 func TestAttackerInAirFromPairedPayload(t *testing.T) {
+	yes, no := true, false
 	a := newAgg()
 	// Real dispatch order: the typed Kill first, its generic payload right
 	// after (same frame), one pair per death.
@@ -316,10 +313,11 @@ func TestAttackerInAirFromPairedPayload(t *testing.T) {
 	}
 	a.flushRaw()
 
-	want := []bool{true, false, false, false, false}
+	// nil = unknown: a missing key, bad JSON and a non-bool are unknown, not false.
+	want := []*bool{&yes, &no, nil, nil, nil}
 	for i, w := range want {
 		ev := a.events[i]
-		if ev.AttackerInAir != w {
+		if (ev.AttackerInAir == nil) != (w == nil) || (w != nil && *ev.AttackerInAir != *w) {
 			t.Errorf("kill %d (payload %q): attackerInAir = %v, want %v",
 				i, ev.RawJSON, ev.AttackerInAir, w)
 		}
@@ -332,25 +330,55 @@ func TestAttackerInAirFromPairedPayload(t *testing.T) {
 	}
 }
 
-// TestPayloadBoolUnit covers the raw-payload reader directly: only a real
-// JSON `true` reads true; everything else (missing key, non-bool, bad JSON)
-// is false.
-func TestPayloadBoolUnit(t *testing.T) {
+// TestPlayerDeathPayloadNeverCopiedAcrossFrames pins the flush-time fallback
+// rule: only the late-dispatched round kinds (lateDispatchedRaw) stand in the
+// last payload seen when none arrives this frame. A player_death with no
+// payload this frame stays unpaired (NULL flag, empty raw), never a copy of
+// an earlier death's fields.
+func TestPlayerDeathPayloadNeverCopiedAcrossFrames(t *testing.T) {
+	a := newAgg()
+	a.addEvent(models.Event{Tick: 1, Kind: models.EventKill}, "player_death")
+	a.genericEvent("player_death", 1, `{"userid":1,"attackerinair":true}`)
+	a.flushRaw()
+
+	// Frame 2: the death's payload never arrives in this frame.
+	a.addEvent(models.Event{Tick: 2, Kind: models.EventKill}, "player_death")
+	a.flushRaw()
+	if got := a.events[1]; got.RawJSON != "" || got.AttackerInAir != nil {
+		t.Errorf("unpaired death copied another death's fields: raw=%q inAir=%v", got.RawJSON, got.AttackerInAir)
+	}
+
+	// round_start is dispatched late: its payload may arrive a frame before
+	// its typed row, and the last payload stands in.
+	a.genericEvent("round_start", 3, `{"timelimit":115}`)
+	a.flushRaw()
+	a.addEvent(models.Event{Tick: 3, Kind: models.EventRoundStart}, "round_start")
+	a.flushRaw()
+	if got := a.events[2].RawJSON; got != `{"timelimit":115}` {
+		t.Errorf("late round_start raw = %q, want the stored payload", got)
+	}
+}
+
+// TestPayloadFlagUnit covers the raw-payload reader directly: a real JSON
+// bool is returned as is; a missing key, a non-bool or bad JSON is NIL
+// (unknown), never coerced to false.
+func TestPayloadFlagUnit(t *testing.T) {
+	bp := func(b bool) *bool { return &b }
 	cases := []struct {
 		payload string
-		field   string
-		want    bool
+		want    *bool
 	}{
-		{`{"attackerinair":true}`, "attackerinair", true},
-		{`{"attackerinair":false}`, "attackerinair", false},
-		{`{"noscope":true}`, "attackerinair", false},
-		{`{"attackerinair":"true"}`, "attackerinair", false},
-		{`{`, "attackerinair", false},
-		{``, "attackerinair", false},
+		{`{"attackerinair":true}`, bp(true)},
+		{`{"attackerinair":false}`, bp(false)},
+		{`{"noscope":true}`, nil},
+		{`{"attackerinair":"true"}`, nil},
+		{`{`, nil},
+		{``, nil},
 	}
 	for _, c := range cases {
-		if got := payloadBool(c.payload, c.field); got != c.want {
-			t.Errorf("payloadBool(%q, %q) = %v, want %v", c.payload, c.field, got, c.want)
+		got := payloadFlag(c.payload, "attackerinair")
+		if (got == nil) != (c.want == nil) || (got != nil && *got != *c.want) {
+			t.Errorf("payloadFlag(%q) = %v, want %v", c.payload, got, c.want)
 		}
 	}
 }

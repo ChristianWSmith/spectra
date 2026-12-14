@@ -241,10 +241,9 @@ func parseGoldenSmokeDoor(t *testing.T, path string, c *smokeDoorCapture) {
 	}
 	defer zr.Close()
 	if _, err := extract.Parse(context.Background(), zr, extract.ParseOptions{
-		UtilityPrices: models.UtilityPrices(seededPrices),
-		SmokeVoxels:   c,
-		Doors:         c,
-		Analysis:      c,
+		SmokeVoxels: c,
+		Doors:       c,
+		Analysis:    c,
 	}); err != nil {
 		t.Fatalf("extract.Parse: %v", err)
 	}

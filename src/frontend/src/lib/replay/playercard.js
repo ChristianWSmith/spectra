@@ -19,7 +19,7 @@
 import { detonationStyle } from './landmarks.js';
 import { fmtMoney } from '../fmt.js';
 import { isBot, isBotId } from '../players.js';
-import { isFirearm, isHeldItem, mainWeaponOf } from './loadout.js';
+import { isFirearm, isHeldItem, isPrimaryWeapon, mainWeaponOf } from './loadout.js';
 
 // utilityOf groups a state-stream inventory into the player's UTILITY:
 // [{name, count}] in first-seen order — or null when the inventory
@@ -134,16 +134,29 @@ export function mainOf(state) {
   return mainWeaponOf(state.inventory, { starter: false });
 }
 
-// mainAmmoText — the MAIN weapon's "mag / reserve": the stream's v3
-// mainMag/mainReserve fields, sampled from the STOWED weapon (not the
-// active one's artifact ammo — that is what ammoText renders). Same
-// honesty rules as ammoText: no state or both sides unknown → "—", one
-// unknown side renders inline, a real 0 is kept (an empty magazine is a
-// fact).
+// mainAmmoText — the MAIN weapon's "mag / reserve": the stream stores the
+// ammo of the FIRST primary and the FIRST secondary (state.js primaryMag /
+// secondaryMag fields, read from the stowed weapons, not the active one's
+// artifact ammo — that is what ammoText renders). The pick is made here, the
+// same way mainOf picks the name: the primary's pair when a primary is carried,
+// else the secondary's, and 0 / 0 when no firearm is carried (the import's
+// empty-slot value). Same honesty rules as ammoText: no state, or no ammo
+// fields at all → "—", one unknown side renders inline, a real 0 is kept (an
+// empty magazine is a fact).
 export function mainAmmoText(state) {
   if (!state) return '—';
-  const mag = state.mainMag;
-  const res = state.mainReserve;
+  const pairs = [state.primaryMag, state.primaryReserve, state.secondaryMag, state.secondaryReserve];
+  if (pairs.every((v) => v == null)) return '—';
+  const main = mainOf(state);
+  let mag = 0;
+  let res = 0;
+  if (main && isPrimaryWeapon(main)) {
+    mag = state.primaryMag;
+    res = state.primaryReserve;
+  } else if (main) {
+    mag = state.secondaryMag;
+    res = state.secondaryReserve;
+  }
   if (mag == null && res == null) return '—';
   return `${mag ?? '—'} / ${res ?? '—'}`;
 }

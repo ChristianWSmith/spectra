@@ -54,7 +54,7 @@ function dropRow(d) {
     throughSmoke: false,
     attackerBlind: false,
     assistedFlash: false,
-    attackerInAir: false,
+    attackerInAir: null,
     postMatch: !!postMatch,
     distance: 0,
     hitgroup: '',

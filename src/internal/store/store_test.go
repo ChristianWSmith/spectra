@@ -91,7 +91,7 @@ func testExtracted(sha string, extractedAt time.Time) *models.ExtractedMatch {
 		},
 		Events: []models.Event{
 			{Tick: 100, Round: 1, Kind: models.EventKill, Attacker: "100", Victim: "200",
-				Weapon: "ak47", Headshot: true, AttackerInAir: true, Distance: 12.5, Dmg: 100,
+				Weapon: "ak47", Headshot: true, AttackerInAir: pbool(true), Distance: 12.5, Dmg: 100,
 				PosX: pf(123.5), PosY: pf(-456.25), PosZ: pf(12.0),
 				AttackerPosX: pf(10.0), AttackerPosY: pf(20.0), AttackerPosZ: pf(30.0),
 				DetailJSON: `{"k":1}`, RawJSON: `{"r":1}`},
@@ -465,14 +465,14 @@ func TestSaveExtractedRoundtrip(t *testing.T) {
 	e0 := detail.Events[0]
 	if e0.Seq != 0 || e0.Kind != models.EventKill || e0.Attacker != "100" || e0.AttackerName != "alice" ||
 		e0.Victim != "200" || e0.VictimName != "bob" || e0.Weapon != "ak47" || !e0.Headshot ||
-		!e0.AttackerInAir || // the raw-payload-only kill flag round-trips its column
+		e0.AttackerInAir == nil || !*e0.AttackerInAir || // the raw-payload-only kill flag round-trips its column
 		e0.Distance != 12.5 || e0.Dmg != 100 || e0.ID == 0 {
 		t.Errorf("first event mismatch: %+v", e0)
 	}
-	// …and a kill WITHOUT the flag stays false (the column default is 0 —
-	// no payload ⇒ never guessed).
-	if detail.Events[2].AttackerInAir {
-		t.Errorf("third event attackerInAir = true, want false: %+v", detail.Events[2])
+	// …and a kill WITHOUT the flag stays NULL (unknown: no payload ⇒ never
+	// guessed, never false).
+	if detail.Events[2].AttackerInAir != nil {
+		t.Errorf("third event attackerInAir = %v, want unknown (nil): %+v", *detail.Events[2].AttackerInAir, detail.Events[2])
 	}
 
 	// A round number with no rounds row is simply not found — the exact
@@ -506,8 +506,8 @@ func TestSaveExtractedRoundtrip(t *testing.T) {
 	}
 	// The timeline read path (eventRowCols → scanEventRow) carries the
 	// flag too — same column, second scan site.
-	if !all[0].AttackerInAir {
-		t.Errorf("GetEvents[0].AttackerInAir = false, want true (column in eventRowCols/scanEventRow)")
+	if all[0].AttackerInAir == nil || !*all[0].AttackerInAir {
+		t.Errorf("GetEvents[0].AttackerInAir = %v, want true (column in eventRowCols/scanEventRow)", all[0].AttackerInAir)
 	}
 	det, err := eventDetail(s, all[0].ID)
 	if err != nil {
@@ -1683,3 +1683,6 @@ func TestEventRowKillCredit(t *testing.T) {
 		t.Errorf("GetEvent flags = %+v, want the same stored flags as the list", detail.EventRow)
 	}
 }
+
+// pbool is a *bool literal helper for the nullable attacker-in-air flag.
+func pbool(b bool) *bool { return &b }

@@ -107,7 +107,7 @@ func TestReplaySidecar(t *testing.T) {
 		t.Fatalf("sidecar writer: %v", err)
 	}
 	start := time.Now()
-	em, err := extract.Parse(t.Context(), reader, extract.ParseOptions{UtilityPrices: models.UtilityPrices(seededPrices), Positions: w})
+	em, err := extract.Parse(t.Context(), reader, extract.ParseOptions{Positions: w})
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}

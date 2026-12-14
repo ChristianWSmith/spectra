@@ -481,9 +481,11 @@ type Event struct {
 	// AttackerInAir is the player_death payload's `attackerinair` (the
 	// attacker was midair). demoinfocs' events.Kill has NO MidAir field
 	// and dispatches BEFORE the raw GenericGameEvent, so the extractor
-	// derives it from the paired payload at flush time (agg.flushRaw) —
-	// absent payload ⇒ false, never guessed.
-	AttackerInAir bool `json:"attackerInAir"`
+	// derives it from the paired payload at flush time (agg.flushRaw).
+	// NIL = unknown: no paired payload, an unparseable one, a missing key or
+	// a non-bool value. Every other kind also stores NIL (the flag is not
+	// observed there). Never coerced to false.
+	AttackerInAir *bool `json:"attackerInAir"`
 }
 
 // GenericEvent is one raw game-event (generic_events table) — the histogram

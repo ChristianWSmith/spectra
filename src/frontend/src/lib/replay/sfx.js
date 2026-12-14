@@ -312,8 +312,8 @@ export function prefMute(v, bucket) {
 //   kind 'grenade'      → the detonation bucket decides; any non-
 //                         detonation bucket is skipped;
 //   kind 'bomb_explode' → the C4 explosion — the ONE explosive
-//                         detonation the replay renders; row.weapon is
-//                         the canonical key ("C4"). It cues on the C4
+//                         detonation the replay renders; its manifest
+//                         key ("C4") comes from the kind. It cues on the C4
 //                         BUS (bucket 'c4' — the bomb's own fader/mute,
 //                         sfx.js applyGains), every other detonation on
 //                         'utility'.
@@ -346,9 +346,11 @@ export function grenadeCues(rows, rounds) {
       continue; // equips, throws, kills, … make no detonation sound
     }
     // The canonical key the manifest uses: the grenade's weapon for a
-    // detonation, the C4 row's own weapon ("C4") for the explosion —
-    // whatever the row carries, never an invented name.
-    const weapon = row.weapon == null || row.weapon === '' ? null : String(row.weapon);
+    // detonation. The C4 explosion keys on its KIND (bomb_explode → "C4",
+    // the manifest's C4 boom); the import stores no weapon for it.
+    const weapon = kind === 'bomb_explode'
+      ? 'C4'
+      : row.weapon == null || row.weapon === '' ? null : String(row.weapon);
     if (!weapon) continue;
     if (inFreezeTime(rounds, row.tick)) continue;
     const key = `${row.tick}|${weapon}`;

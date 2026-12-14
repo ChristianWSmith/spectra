@@ -158,7 +158,7 @@ func dmgEquivStore(t *testing.T, path string) (*store.Store, int64) {
 	matchesDir := t.TempDir()
 	aw := asidecar.NewWriter(filepath.Join(matchesDir, strconv.FormatInt(gid, 10)))
 	m, err := extract.Parse(context.Background(), reader, extract.ParseOptions{
-		UtilityPrices: models.UtilityPrices(seededPrices), Voice: &countingVoiceSink{}, Analysis: aw,
+		Voice: &countingVoiceSink{}, Analysis: aw,
 	})
 	if err != nil {
 		t.Fatalf("extract.Parse: %v", err)

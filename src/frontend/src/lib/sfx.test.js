@@ -201,22 +201,23 @@ test('grenadeCues dedupes the doubled flashbang dispatch (CS2.md: FlashExplode f
 
 test('grenadeCues includes the C4 explosion via bomb_explode and sorts by tick', () => {
   const cues = grenadeCues([
-    { kind: 'bomb_explode', bucket: 'explode', weapon: 'C4', tick: 900 },
+    { kind: 'bomb_explode', bucket: 'explode', weapon: '', tick: 900 }, // the import stores no weapon for the boom
     row({ tick: 100, bucket: 'he' }),
-    { kind: 'bomb_explode', bucket: 'explode', weapon: '', tick: 50 }, // no weapon → dropped, never invented
+    { kind: 'bomb_explode', bucket: 'explode', tick: 50 }, // the C4 boom keys on the kind, whatever the weapon column holds
+    { kind: 'grenade', bucket: 'he', weapon: '', tick: 60 }, // a grenade with no weapon → dropped, never invented
     { kind: 'bomb_plant', bucket: 'plant', weapon: 'C4', tick: 10 }, // not an explosion
     { kind: 'grenade', bucket: 'he', weapon: 'HE Grenade' }, // no tick → dropped
     null, // hostile input never throws
   ]);
   assert.deepEqual(
     cues.map((c) => `${c.tick}:${c.name}`),
-    ['100:HE Grenade', '900:C4'],
+    ['50:C4', '100:HE Grenade', '900:C4'],
   );
   // Bus migration: the explosion left the UTILITY bus for the C4 bus
   // (its own fader/mute — prefs.go c4_volume), the grenade stays.
   assert.deepEqual(
     cues.map((c) => `${c.tick}:${c.bucket}`),
-    ['100:utility', '900:c4'],
+    ['50:c4', '100:utility', '900:c4'],
   );
 });
 

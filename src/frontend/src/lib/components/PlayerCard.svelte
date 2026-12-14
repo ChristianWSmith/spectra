@@ -167,7 +167,7 @@
   // active (or no state) → the ordinary weapon block; a knife/util/C4 IN
   // HAND → the MAIN weapon's block (icon → reload ring → the held
   // item's icon right AFTER the gun's → ammo) with the MAIN weapon's
-  // ammo (mainMag/mainReserve — never the held item's artifact ammo);
+  // ammo (the main weapon's pair, mainAmmoText — never the held item's artifact ammo);
   // held with NO firearm carried (knife round / dropped sidearm) → the
   // bare held icon only. The row's height and position never change
   // between modes.
@@ -315,7 +315,7 @@
             indicator right AFTER it (no separator between them — the
             chip's 4px gap is the spacing), then the MAIN weapon's ammo
             right-pinned at the row's edge (the stream's
-            mainMag/mainReserve — not the held item's artifact ammo);
+            the main weapon's pair — not the held item's artifact ammo);
          3. held item and NO firearm (knife round / dropped sidearm):
             the bare held icon — no name, no ammo (the row's fixed
             height keeps the stack stable; a held icon missing from the

@@ -167,9 +167,6 @@ func parsePlaneBlob(b []byte) ([][4]float64, error) {
 // product with the origin. A degenerate normal or a zero scale yields nil.
 func worldPlanes(local [][4]float64, p Place) [][4]float64 {
 	scale := p.Scales
-	if scale == [3]float64{} {
-		scale = [3]float64{1, 1, 1}
-	}
 	if scale[0] == 0 || scale[1] == 0 || scale[2] == 0 {
 		return nil
 	}

@@ -194,6 +194,10 @@ writeFileSync(
 // fails to link above.
 for (const rel of [
   'playercard.js', 'playercolor.js', 'livestats.js', 'voiceindex.js',
+  // eventlabels.js is the generic-event labeler eventstream.js imports (the
+  // generic rows' who and label, derived at read time) — copy it or the
+  // eventstream graph fails to link above.
+  'eventlabels.js',
   // voicewindows.js is the pure sparse-window map module audio.js (the
   // audio-real.js copy below re-exports GST_AUDIO_HINT through) imports —
   // copy it or the audio graph fails to link above.

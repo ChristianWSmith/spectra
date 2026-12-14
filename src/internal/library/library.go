@@ -1063,15 +1063,7 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 	// decryption.
 	netKey := netKeyFromInfoFile(item.path)
 
-	// The extracted utility prices the death-drop tiebreak reads (nil until the
-	// game files are extracted: no util drop is then inferred, never a guess).
-	prices, err := im.st.EquipmentPrices()
-	if err != nil {
-		im.failJob(jobID, matchID, models.StageParse, err.Error(), false)
-		return
-	}
 	em, err := im.parse(ctx, reader, extract.ParseOptions{
-		UtilityPrices: models.UtilityPrices(prices),
 		// Frames carry no determinate point mid-parse: a Source 2 demo
 		// only reveals its frame total at the very end (see
 		// extract.ParseOptions.Progress), so bytes read drive the bar.
@@ -1570,7 +1562,6 @@ func ReplayEvents(em *models.ExtractedMatch) sidecar.ReplayEvents {
 		f.EntityID, f.X, f.Y = replayGenericPayload(g.PayloadJSON)
 		if sidecar.StoresGenericPayload(g.Name) {
 			f.Payload = g.PayloadJSON
-			f.Who, f.Label = LabelGenericEvent(g.Name, g.PayloadJSON)
 		}
 		ev.Generic = append(ev.Generic, f)
 	}
@@ -1578,7 +1569,11 @@ func ReplayEvents(em *models.ExtractedMatch) sidecar.ReplayEvents {
 }
 
 // replayGenericPayload extracts the payload fields Replay reads from one generic
-// row, with the frontend's rules (world.js genericEntityId and genericPosition):
+// row, with the frontend's rules (world.js genericEntityId and genericPosition).
+// This coercion stays at the producer as a documented rule: entity id and
+// position are match facts the sidecar stores as typed columns (EntityID, X, Y),
+// not display text. The display label and who are NOT computed here; Replay
+// derives them from the stored payload (lib/replay/eventlabels.js):
 // entityid is a positive number once coerced like JavaScript's Number(); the
 // position needs both x and y to be numbers. Anything else is nil.
 func replayGenericPayload(payload string) (entity, x, y *float64) {

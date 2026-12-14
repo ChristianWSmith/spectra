@@ -139,12 +139,22 @@ test('mainOf: primary ?? secondary ?? null — never an invented starter', () =>
 });
 
 test('mainAmmoText renders the MAIN weapon pair with ammoText honesty', () => {
-  assert.equal(mainAmmoText(st({ mainMag: 30, mainReserve: 90 })), '30 / 90');
-  assert.equal(mainAmmoText(st({ mainMag: 0, mainReserve: 90 })), '0 / 90', 'an empty main magazine is a fact');
-  assert.equal(mainAmmoText(st({ mainMag: null, mainReserve: 90 })), '— / 90', 'one unknown side renders inline');
-  assert.equal(mainAmmoText(st({ mainMag: 30, mainReserve: null })), '30 / —');
-  assert.equal(mainAmmoText(st({ mainMag: null, mainReserve: null })), '—', 'both unknown → plain —');
+  const ak = ['AK-47'];
+  assert.equal(mainAmmoText(st({ inventory: ak, primaryMag: 30, primaryReserve: 90 })), '30 / 90');
+  assert.equal(mainAmmoText(st({ inventory: ak, primaryMag: 0, primaryReserve: 90 })), '0 / 90', 'an empty main magazine is a fact');
+  assert.equal(mainAmmoText(st({ inventory: ak, primaryMag: null, primaryReserve: 90 })), '— / 90', 'one unknown side renders inline');
+  assert.equal(mainAmmoText(st({ inventory: ak, primaryMag: 30, primaryReserve: null })), '30 / —');
+  assert.equal(mainAmmoText(st({ inventory: ak, primaryMag: null, primaryReserve: null })), '—', 'both unknown → plain —');
   assert.equal(mainAmmoText(null), '—', 'no state is never 0 / 0');
+});
+
+test('mainAmmoText picks the primary over the secondary, and the secondary when no primary is carried', () => {
+  const both = st({ inventory: ['USP-S', 'AK-47'], primaryMag: 30, primaryReserve: 90, secondaryMag: 12, secondaryReserve: 24 });
+  assert.equal(mainAmmoText(both), '30 / 90', 'the carried primary is the main weapon');
+  const pistolOnly = st({ inventory: ['Knife', 'USP-S'], primaryMag: 0, primaryReserve: 0, secondaryMag: 12, secondaryReserve: 24 });
+  assert.equal(mainAmmoText(pistolOnly), '12 / 24', 'no primary → the secondary pair');
+  const knifeOnly = st({ inventory: ['Knife'], primaryMag: 0, primaryReserve: 0, secondaryMag: 0, secondaryReserve: 0 });
+  assert.equal(mainAmmoText(knifeOnly), '0 / 0', 'no firearm carried → the import empty-slot 0 / 0');
 });
 
 test("the three weapon-row modes' inputs (held / main / neither)", () => {

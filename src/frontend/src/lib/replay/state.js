@@ -30,14 +30,17 @@
 //     0x040 attack      uint8 0/1
 //     0x080 money       uint16  unspent account (as-read even when dead)
 //     0x100 helmet      uint8 0/1 (as-read even when dead)
-//     0x200 mainMag     uint16  MAIN (stowed) weapon magazine
-//     0x400 mainReserve uint16  MAIN weapon reserve
+//     0x200 primaryMag     uint16  FIRST primary's magazine
+//     0x400 primaryReserve uint16  FIRST primary's reserve
 //     0x800 reloading   uint8 0/1  ACTIVE weapon mid-reload, sampled
 //                         alive-only (a death emits the fresh false)
+//     0x1000 secondaryMag  uint16  FIRST secondary's magazine
+//     0x2000 secondaryReserve uint16  FIRST secondary's reserve
 //   mask is a uvarint: masks < 0x80 stay one byte, masks ≥ 0x80 cost
-//   one extra byte; values ride in bit order, so mainMag/mainReserve/
-//   reloading sit after helmet in the value order (a record that never
-//   sets 0x200/0x400/0x800 carries no such bytes).
+//   one extra byte; values ride in bit order (a record that never sets
+//   0x200 to 0x2000 carries no such bytes). Replay picks the main weapon
+//   (playercard.js mainAmmoText): the primary's ammo when one is carried,
+//   else the secondary's.
 
 // Field-mask bits (mirror internal/sidecar's State* constants).
 export const STATE_FIELDS = {
@@ -50,15 +53,17 @@ export const STATE_FIELDS = {
   ATTACK: 0x040,
   MONEY: 0x080,
   HELMET: 0x100,
-  MAIN_MAG: 0x200,
-  MAIN_RESERVE: 0x400,
+  PRIMARY_MAG: 0x200,
+  PRIMARY_RESERVE: 0x400,
   RELOADING: 0x800,
+  SECONDARY_MAG: 0x1000,
+  SECONDARY_RESERVE: 0x2000,
 };
 
 // The defined field set of THE current layout — anything outside it is
 // corruption: parseState fails loudly on unknown bits (they mean a
 // different/corrupt stream, never a field to skip or guess).
-const STATE_ALL_FIELDS = 0xfff;
+const STATE_ALL_FIELDS = 0x3fff;
 
 // The series every slot index keeps (record key → mask bit), in bit order.
 const SERIES = [
@@ -71,9 +76,11 @@ const SERIES = [
   ['attack', STATE_FIELDS.ATTACK],
   ['money', STATE_FIELDS.MONEY],
   ['helmet', STATE_FIELDS.HELMET],
-  ['mainMag', STATE_FIELDS.MAIN_MAG],
-  ['mainReserve', STATE_FIELDS.MAIN_RESERVE],
+  ['primaryMag', STATE_FIELDS.PRIMARY_MAG],
+  ['primaryReserve', STATE_FIELDS.PRIMARY_RESERVE],
   ['reloading', STATE_FIELDS.RELOADING],
+  ['secondaryMag', STATE_FIELDS.SECONDARY_MAG],
+  ['secondaryReserve', STATE_FIELDS.SECONDARY_RESERVE],
 ];
 
 // parseState decodes an ArrayBuffer of concatenated state records.
@@ -153,13 +160,15 @@ export function parseState(buffer, weaponNames = []) {
       if (v > 1) bad('helmet flag not 0/1');
       rec.helmet = v === 1;
     }
-    if (mask & STATE_FIELDS.MAIN_MAG) rec.mainMag = u16();
-    if (mask & STATE_FIELDS.MAIN_RESERVE) rec.mainReserve = u16();
+    if (mask & STATE_FIELDS.PRIMARY_MAG) rec.primaryMag = u16();
+    if (mask & STATE_FIELDS.PRIMARY_RESERVE) rec.primaryReserve = u16();
     if (mask & STATE_FIELDS.RELOADING) {
       const v = u8();
       if (v > 1) bad('reloading flag not 0/1');
       rec.reloading = v === 1;
     }
+    if (mask & STATE_FIELDS.SECONDARY_MAG) rec.secondaryMag = u16();
+    if (mask & STATE_FIELDS.SECONDARY_RESERVE) rec.secondaryReserve = u16();
     records.push(rec);
   }
   return { records };

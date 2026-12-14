@@ -119,7 +119,7 @@ func decodeRowsJSON(t *testing.T, raw []byte) []sidecar.RowFact {
 			Victim: str(r[6]), VictimName: str(r[7]),
 			Assister: str(r[8]), AssisterName: str(r[9]), Weapon: str(r[10]),
 			Headshot: flags&1 != 0, Wallbang: flags&2 != 0, Noscope: flags&4 != 0,
-			AttackerInAir: flags&8 != 0, PostMatch: flags&16 != 0,
+			AttackerInAir: inAirFlag(flags), PostMatch: flags&16 != 0,
 			Distance: num(r[12]), Hitgroup: str(r[13]), Dmg: int(num(r[14])), Site: str(r[15]),
 			PosX: opt(r[16]), PosY: opt(r[17]), PosZ: opt(r[18]),
 			AttackerPosX: opt(r[19]), AttackerPosY: opt(r[20]), AttackerPosZ: opt(r[21]),
@@ -188,4 +188,14 @@ func oracleEntity(detail string) *int {
 	}
 	e := int(n)
 	return &e
+}
+
+// inAirFlag decodes the replay rows' attacker-in-air bit: unknown (the
+// known bit unset) is nil, never false.
+func inAirFlag(flags int) *bool {
+	if flags&32 == 0 {
+		return nil
+	}
+	v := flags&8 != 0
+	return &v
 }

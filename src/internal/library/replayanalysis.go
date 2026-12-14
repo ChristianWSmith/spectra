@@ -322,7 +322,11 @@ func kitEventOf(id int64, tick, round int, steamID string, x, y *float64) analyt
 // facts the scoreboard reads (store.GetScoreboard → the match_kills,
 // match_deaths, match_assists and match_total_damage metrics):
 //   - kda: a live kill credits its killer +K when counts_as_kill, its victim +D
-//     when counts_as_death, and its assister +A when assist_kind is 'plain';
+//     when counts_as_death, and its assister +A when assist_kind is 'plain'.
+//     This is the producer rule (the scoreboard's match_assists counts plain
+//     assists only): a non-plain assist is kept in the stream with no
+//     assister, and a row that credits nobody (no killer, victim or assister)
+//     is left out, since a live fold of it adds nothing;
 //   - dmg: a live damage event counts when damage_credit counts = 1 (the
 //     enemy-only rule, analytics.DamageCredit), with its capped damage;
 //   - rounds: the counted rounds (every rounds row; the extractor discards
@@ -378,10 +382,11 @@ type dropPayload struct {
 
 // dropPayloadOf parses a death-drop detail the way the replay did
 // (world.js dropPayload): cat is a string, mag and reserve integers or null.
-// The sub order is gun 1, util 2, kit 3 (death_drops order).
+// The sub order is gun 1, util 2, kit 3 (death_drops order). A missing or
+// unknown category sorts last as sub 4 (unknown), never as a kit.
 func dropPayloadOf(detail string) dropPayload {
 	var p map[string]any
-	out := dropPayload{sub: 3}
+	out := dropPayload{sub: 4}
 	if detail == "" || json.Unmarshal([]byte(detail), &p) != nil {
 		return out
 	}
@@ -393,6 +398,8 @@ func dropPayloadOf(detail string) dropPayload {
 		out.sub = 1
 	case "util":
 		out.sub = 2
+	case "kit":
+		out.sub = 3
 	}
 	out.mag = intField(p["mag"])
 	out.reserve = intField(p["reserve"])

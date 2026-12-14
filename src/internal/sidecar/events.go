@@ -112,9 +112,7 @@ type GenericFact struct {
 	RowID    int64 // the 1-based position in the match's extracted generic events (the feed's row key)
 	EntityID *float64
 	X, Y     *float64
-	Payload  string // the payload JSON, for StoresGenericPayload names only
-	Who      string // the labeler's who and label (library.LabelGenericEvent), for StoresGenericPayload names only
-	Label    string
+	Payload  string // the payload JSON, for StoresGenericPayload names only (Replay derives the who and label from it)
 }
 
 // eventsDoc is events.json.
@@ -134,8 +132,9 @@ type soundsDoc struct {
 }
 
 // genericDoc is generic.json: rows are [tick, round, nameIdx, entityId, x, y,
-// rowId, payloadJson, who, label], with null for an absent entity, position or
-// (for the names the feed lists) payload, who and label.
+// rowId, payloadJson], with null for an absent entity, position or (for the
+// names the feed lists) payload. The display label and who are Replay's
+// (lib/replay/eventlabels.js), derived from the stored payload at read time.
 type genericDoc struct {
 	Names []string `json:"names"`
 	Rows  [][]any  `json:"rows"`
@@ -195,7 +194,7 @@ func (w *Writer) writeReplayEvents() error {
 	names := newDictionary()
 	gen := genericDoc{Rows: make([][]any, 0, len(ev.Generic))}
 	for _, g := range ev.Generic {
-		row := []any{g.Tick, g.Round, names.of(g.Name), nil, nil, nil, g.RowID, nil, nil, nil}
+		row := []any{g.Tick, g.Round, names.of(g.Name), nil, nil, nil, g.RowID, nil}
 		if g.EntityID != nil {
 			row[3] = *g.EntityID
 		}
@@ -203,7 +202,7 @@ func (w *Writer) writeReplayEvents() error {
 			row[4], row[5] = *g.X, *g.Y
 		}
 		if StoresGenericPayload(g.Name) {
-			row[7], row[8], row[9] = g.Payload, g.Who, g.Label
+			row[7] = g.Payload
 		}
 		gen.Rows = append(gen.Rows, row)
 	}

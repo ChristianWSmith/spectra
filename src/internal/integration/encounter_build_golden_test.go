@@ -163,8 +163,7 @@ func parseGoldenFile(t *testing.T, path string, analysis extract.AnalysisSink) *
 	}
 	defer zr.Close()
 	m, err := extract.Parse(context.Background(), zr, extract.ParseOptions{
-		UtilityPrices: models.UtilityPrices(seededPrices),
-		Analysis:      analysis,
+		Analysis: analysis,
 	})
 	if err != nil {
 		t.Fatalf("extract.Parse: %v", err)

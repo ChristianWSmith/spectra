@@ -14,7 +14,6 @@ import (
 
 	"github.com/ChristianWSmith/spectra/internal/asidecar"
 	"github.com/ChristianWSmith/spectra/internal/extract"
-	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/sidecar"
 )
 
@@ -66,9 +65,8 @@ func parseDemoFileForAnalysis(t *testing.T, path, replayDir string, analysis ext
 		t.Fatalf("sidecar writer: %v", err)
 	}
 	em, err := extract.Parse(t.Context(), reader, extract.ParseOptions{
-		UtilityPrices: models.UtilityPrices(seededPrices),
-		Positions:     w,
-		Analysis:      analysis,
+		Positions: w,
+		Analysis:  analysis,
 	})
 	if err != nil {
 		t.Fatalf("parse: %v", err)
