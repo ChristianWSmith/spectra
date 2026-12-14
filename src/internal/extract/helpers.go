@@ -365,12 +365,14 @@ func freezeGearOf(weapons []*common.Equipment, kit, helmet bool, armor int) []ge
 }
 
 // utilEquipmentTypes is extract's copy of the utility set: the equipment
-// types whose PLAYER_HURT damage counts as utility damage (h.isUtility →
-// the util_dmg column). The parser gate sees equipment TYPES, not the
-// canonical names models.IsUtilityWeapon keys on (demoinfocs resolves the
-// raw weapon string to a type first), so the two representations are pinned
-// together by TestUtilityWeaponSetsIdentical — a grenade added here must be
-// added to models.utilityWeaponKinds too.
+// types a player's ACTIVE weapon must be for the frame's held-utility note
+// (noteHeldUtil — the death-drop "last held util" rule — and
+// noteHeldGrenade's snapshot, both per-frame from FrameDone). The parser
+// gate sees equipment TYPES, not the canonical names models.IsUtilityWeapon
+// keys on (demoinfocs resolves the raw weapon string to a type first), so
+// the two representations are pinned together by
+// TestUtilityWeaponSetsIdentical — a grenade added here must be added to
+// models.utilityWeaponKinds too.
 var utilEquipmentTypes = []common.EquipmentType{
 	common.EqHE, common.EqMolotov, common.EqIncendiary, common.EqDecoy, common.EqSmoke, common.EqFlash,
 }

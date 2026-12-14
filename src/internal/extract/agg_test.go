@@ -449,42 +449,7 @@ func TestPregameRoundDiscard(t *testing.T) {
 	}
 }
 
-// TestSuicideTeamkillCredit: suicides and teamkills never credit kills or
-// first blood; deaths/suicides/teamkills still count.
-//
-// Re-pinned 2026-11-17 (owner's reconnect-takeover report): a World
-// self-kill's stat application is DEFERRED to flushWorldSelf (the
-// disconnect-time criterion needs the frame's player_disconnect, which
-// may dispatch after the kill), so the flush call below stands in for
-// FrameDone — with no disconnect at tick 10 this is a genuine world
-// suicide and counts exactly as before the ruling.
-func TestSuicideTeamkillCredit(t *testing.T) {
-	a := newAgg()
-	a.roundStart(0, false, false, 115, "BOMB TARGET")
-
-	a.kill(killInfo{
-		tick: 10, real: true, samePlayer: true,
-		killerKey: 1, killerName: "s", killerSide: "ct",
-		victimKey: 1, victimName: "s", victimSide: "ct",
-		weapon: "World",
-	})
-	a.flushWorldSelf() // frame end: no disconnect at tick 10 → real suicide
-
-	a.kill(killInfo{
-		tick: 20, real: true,
-		killerKey: 2, killerName: "tk", killerSide: "ct",
-		victimKey: 3, victimName: "mate", victimSide: "ct",
-		weapon: "M4A1",
-	})
-
-	// First blood still opens on the first real enemy kill.
-	a.kill(killInfo{
-		tick: 30, real: true,
-		killerKey: 4, killerName: "ek", killerSide: "t",
-		victimKey: 5, victimName: "foe", victimSide: "ct",
-		weapon: "AK-47",
-	})
-}
+// TestSuicideTeamkillCredit (removed 2026-12-14) pinned that a suicide and a teamkill credit no kill and open no first blood; import credits nothing — those rules live in the KillCredit and EntryStreaks derivations now.
 
 // TestMVPScanDelta: MVPs come from per-round counter diffs at RoundEnd.
 // Knife (pregame) and warmup rounds are DISCARDED, so their MVP deltas

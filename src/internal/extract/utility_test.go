@@ -12,12 +12,13 @@ import (
 //  1. models.utilityWeaponKinds — canonical NAMES (analytics' util-dmg
 //     attribution and grenade pairing both call into it);
 //  2. utilEquipmentTypes (this package) — EQUIPMENT TYPES for the
-//     PlayerHurt gate, since the parser sees equipment types before
-//     demoinfocs resolves canonical names;
+//     held-utility note (the death-drop "last held util" rule), since the
+//     parser sees equipment types before demoinfocs resolves canonical
+//     names;
 //  3. the canonical names themselves — demoinfocs' EquipmentType.String(),
 //     which is what wepName writes into events.weapon.
 //
-// All three must agree, or a grenade counts as utility damage in one layer
+// All three must agree, or a grenade counts as held utility in one layer
 // and not the other.
 func TestUtilityWeaponSetsIdentical(t *testing.T) {
 	// The CS2 domain fact: exactly six utility grenades (canonical names

@@ -689,9 +689,6 @@ func hurtInfoFor(e events.PlayerHurt, r *remap) hurtInfo {
 		armor:             e.Armor,
 		hitgroup:          hitGroupName(e.HitGroup),
 	}
-	if e.Weapon != nil && isUtilityEquipment(e.Weapon.Type) {
-		h.isUtility = true
-	}
 	if e.Attacker != nil {
 		who, _ := r.pair(e.Attacker)
 		h.attackerKey = playerKey(who)
