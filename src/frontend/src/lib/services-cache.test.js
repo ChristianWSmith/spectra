@@ -270,9 +270,9 @@ test('setAnalysisConfig invalidates on success (mutating wrapper)', async () => 
   bindings.resetCalls();
   bindings.handlers.SetAnalysisConfig = (c) => ({ ...c, changed: true });
   try {
-    const first = services.getEconomy(7);
+    const first = services.getRoundClasses(7);
     await first;
-    assert.equal(bindings.callCount('GetEconomy'), 1);
+    assert.equal(bindings.callCount('GetRoundClasses'), 1);
 
     const saved = await services.setAnalysisConfig({
       tradeWindowS: 6,
@@ -282,10 +282,10 @@ test('setAnalysisConfig invalidates on success (mutating wrapper)', async () => 
     });
     assert.equal(saved.changed, true, 'the wrapper returns the server row untouched');
 
-    const after = services.getEconomy(7);
+    const after = services.getRoundClasses(7);
     assert.notEqual(after, first, 'a rules save must flush the read cache');
     await after;
-    assert.equal(bindings.callCount('GetEconomy'), 2, 'refetch after the save');
+    assert.equal(bindings.callCount('GetRoundClasses'), 2, 'refetch after the save');
   } finally {
     delete bindings.handlers.SetAnalysisConfig;
   }
@@ -446,11 +446,9 @@ test('analytics family is read-cached (item: warm per-match analytics)', async (
   // Same args → the identical promise for every wrapped analytics read
   // (in-flight sharing: Match's warm and the tab reads join one entry).
   const pairs = [
-    ['GetEconomy', services.getEconomy(7), services.getEconomy(7)],
     ['GetRoundClasses', services.getRoundClasses(7), services.getRoundClasses(7)],
     ['GetClutches', services.getClutches(7), services.getClutches(7)],
     ['GetKillTags', services.getKillTags(7, ''), services.getKillTags(7)],
-    ['GetUtility', services.getUtility(7), services.getUtility(7)],
   ];
   for (const [method, a, b] of pairs) {
     assert.equal(a, b, `${method} is a cache hit`);
@@ -461,46 +459,38 @@ test('analytics family is read-cached (item: warm per-match analytics)', async (
   }
 
   // Per-match keying: another match id is a separate entry.
-  await services.getEconomy(8);
-  assert.equal(bindings.callCount('GetEconomy'), 2);
+  await services.getRoundClasses(8);
+  assert.equal(bindings.callCount('GetRoundClasses'), 2);
 
   // A spectra:* data event flushes them like every other cached read.
   fire('spectra:job-done', { jobId: 1 });
   const again = services.getClutches(7);
-  assert.notEqual(again, pairs[2][1], 'event must flush the analytics entry');
+  assert.notEqual(again, pairs[1][1], 'event must flush the analytics entry');
   await again;
   assert.equal(bindings.callCount('GetClutches'), 2);
 });
 
-// The four analytics reads whose Go side carries a staleness flag resolve the TUPLE
+// The analytics reads whose Go side carries a staleness flag resolve the TUPLE
 // [rows, behind] (the binding's own shape, passed through the cache untouched) — the
 // shape CombatKillTags and the component read API destructure. getClutches, which
 // carries no flag, keeps plain rows.
-test('the four flagged analytics reads resolve the [rows, behind] tuple', async () => {
+test('the flagged analytics reads resolve the [rows, behind] tuple', async () => {
   services.invalidate();
   bindings.resetCalls();
-  bindings.handlers.GetEconomy = () => [[{ round: 1 }], true];
   bindings.handlers.GetRoundClasses = () => [[], false];
   bindings.handlers.GetKillTags = () => [[{ seq: 3 }], true];
-  bindings.handlers.GetUtility = () => [[], false];
   bindings.handlers.GetClutches = () => [{ id: 1 }];
   try {
-    const [econ, econBehind] = await services.getEconomy(7);
-    assert.equal(econBehind, true, 'the flag rides beside the rows');
-    assert.equal(econ.length, 1);
     const [classes, classesBehind] = await services.getRoundClasses(7);
     assert.deepEqual(classes, []);
     assert.equal(classesBehind, false);
     const [tags, tagsBehind] = await services.getKillTags(7, '');
-    assert.equal(tagsBehind, true);
+    assert.equal(tagsBehind, true, 'the flag rides beside the rows');
     assert.equal(tags[0].seq, 3);
-    const [utils, utilsBehind] = await services.getUtility(7);
-    assert.deepEqual(utils, []);
-    assert.equal(utilsBehind, false);
     const clutches = await services.getClutches(7);
     assert.equal(clutches.length, 1, 'an unflagged read keeps its rows');
   } finally {
-    for (const m of ['GetEconomy', 'GetRoundClasses', 'GetKillTags', 'GetUtility', 'GetClutches']) {
+    for (const m of ['GetRoundClasses', 'GetKillTags', 'GetClutches']) {
       delete bindings.handlers[m];
     }
   }
