@@ -1,7 +1,9 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"sort"
@@ -9,6 +11,7 @@ import (
 
 	"github.com/ChristianWSmith/spectra/internal/budget"
 	"github.com/ChristianWSmith/spectra/internal/data"
+	"github.com/ChristianWSmith/spectra/internal/encounter"
 	"github.com/ChristianWSmith/spectra/internal/mappack"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
@@ -162,7 +165,18 @@ func runCS2Extraction(cs2Dir string, sel mapSelection, progress func(family, sta
 		rep.PromoteError = fmt.Sprintf("extract: could not apply the new data (previous data kept): %v", err)
 		return rep
 	}
-	// The files are live. The database payload follows in one transaction; on
+	// The files are live: republish the geometry content hash of every map
+	// this run rewrote, so the freshness predicates that compare an
+	// EncounterBuild stamp with map_geometry_hashes see the new geometry at
+	// once (see publishGeometryHashes). Logged, never fatal: the export
+	// itself succeeded, and the next analysis run republishes the hash
+	// anyway (encbuild.mapHashOf).
+	if st != nil && len(render.Items) > 0 {
+		if err := publishGeometryHashes(st, data.RenderGeometryDir(), render.Items); err != nil {
+			log.Printf("extract: republishing the map geometry hashes: %v", err)
+		}
+	}
+	// The database payload follows in one transaction; on
 	// failure the run is recorded as pending so the asset check reports it.
 	// The transaction's answer carries the fingerprints-moved flag (rulesChanged).
 	rulesChanged, err := applyExtraction(st, batch)
@@ -195,6 +209,32 @@ func promoteStaged(run *stagingRun) error {
 		return err
 	}
 	return run.promote(allUnits...)
+}
+
+// publishGeometryHashes republishes the content hash of each named map's
+// render and door geometry (store.PublishMapGeometryHash — the row
+// stampCurrentSQL joins an EncounterBuild stamp against) after an export has
+// written the files. A re-export rewrites <map>.render and <map>.doors, and
+// without this publish nothing moves the hash: the only other writer is
+// encbuild.mapHashOf, which runs DURING an analysis pass, so the map's
+// matches would keep reading fresh on windows built from the old geometry.
+// One content hash per map (encounter.GeometryContentHash reads the two
+// files), and a map whose files did not change publishes the same value
+// again — a no-op upsert. A map that cannot be hashed is reported and the
+// rest are still published.
+func publishGeometryHashes(st *store.Store, renderDir string, maps []string) error {
+	var errs []error
+	for _, name := range maps {
+		h, err := encounter.GeometryContentHash(renderDir, name)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", name, err))
+			continue
+		}
+		if err := st.PublishMapGeometryHash(name, h); err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", name, err))
+		}
+	}
+	return errors.Join(errs...)
 }
 
 func notFoundStep(name string) extractStep {
