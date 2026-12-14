@@ -22,7 +22,7 @@ const (
 	// PlayerWidth is the player hull width (the clearance box is square).
 	PlayerWidth = 32
 	// CrouchHeight is the crouched hull height (the clearance box top).
-	CrouchHeight = 54
+	CrouchHeight = thresholds.CrouchHeight
 	// StepHeight is sv_stepsize: the step band reserved above a standing point
 	// and the largest height change walked over without jumping.
 	StepHeight = thresholds.FloorStepHeight

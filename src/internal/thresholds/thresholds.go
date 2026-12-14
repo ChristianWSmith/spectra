@@ -124,6 +124,11 @@ const (
 	FloorSamplesPerSecond = 8
 	FloorReach            = 24
 	FloorStepHeight       = 18
+	// CrouchHeight is the crouched hull height: the clearance box top the
+	// floor map probes over the step band, and the replay's elevation
+	// split (two floor heights closer than this are one floor —
+	// lib/replay/elevation.js LEVEL_GAP). One game fact, one value.
+	CrouchHeight = 54
 
 	// Trade-kill defaults (AnalysisConfig seeds): the window in seconds and the opportunity
 	// radius in world units.
@@ -183,14 +188,20 @@ var All = []Entry{
 	{
 		Name: "FLOOR_REACH", Value: FloorReach, Unit: "world units",
 		Source:    Source{Kind: KindTuning, Ref: "floor column reach: a column centre within 24 units of the feet is judged for that player"},
-		Consumers: Consumers{Go: true}, Axis: AxisCodeAnalysis,
-		Doc: "how far (strictly) in x and y a floor column centre may be from a player's feet",
+		Consumers: Consumers{Go: true, JS: true}, Axis: AxisCodeAnalysis,
+		Doc: "how far (strictly) in x and y a floor column centre may be from a player's feet (the replay's elevation touch radius)",
 	},
 	{
 		Name: "FLOOR_STEP_HEIGHT", Value: FloorStepHeight, Unit: "world units",
 		Source:    Source{Kind: KindGame, Ref: "Player step height (walk up without jumping)"},
-		Consumers: Consumers{Go: true}, Axis: AxisCodeAnalysis,
-		Doc: "the largest height change a player walks over without jumping (sv_stepsize)",
+		Consumers: Consumers{Go: true, JS: true}, Axis: AxisCodeAnalysis,
+		Doc: "the largest height change a player walks over without jumping (sv_stepsize); the floor a player stands on is the highest at or below their feet plus this",
+	},
+	{
+		Name: "CROUCH_HEIGHT", Value: CrouchHeight, Unit: "world units",
+		Source:    Source{Kind: KindGame, Ref: "Player step height (walk up without jumping)"},
+		Consumers: Consumers{Go: true, JS: true}, Axis: AxisCodeConst,
+		Doc: "a crouched player's hull height: the floor map's clearance top and the replay's elevation level split (two heights this close are one floor)",
 	},
 	{
 		Name: "UTIL_CARRY_MAX", Value: UtilCarryMax, Unit: "grenades",

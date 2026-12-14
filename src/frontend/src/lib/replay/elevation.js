@@ -16,23 +16,30 @@
 // about 20 times a frame and allocates nothing.
 
 import { layerIndexForZ } from './layers.js';
+import { CROUCH_HEIGHT, FLOOR_REACH, FLOOR_STEP_HEIGHT } from '../thresholds.generated.js';
+
+// The three geometry constants below are the threshold registry's values
+// (internal/thresholds — the one home for shared code constants; the Go
+// consumers are internal/floors' clearance probe and floorlearn's scan).
+// Re-exported under their rule names so every reader of this module keeps
+// one import path.
 
 // Two floor heights closer than this are one floor: CS2's crouched player
 // height is 54 units, so nobody can stand between them. Heights at least
 // this far apart belong to different levels (a split at gap >= 54).
-export const LEVEL_GAP = 54;
+export const LEVEL_GAP = CROUCH_HEIGHT;
 
 // The most a player can step up onto a floor without jumping: CS2's step
 // height is 18 units. A floor counts as the one an entity stands on when
 // it is at most 18 units above the entity's feet. Someone jumping, or a
 // decoy at rest, takes the floor below them.
-export const STEP_HEIGHT = 18;
+export const STEP_HEIGHT = FLOOR_STEP_HEIGHT;
 
 // A player's collision box is 32 units wide and a column is 16 wide, so
 // the two overlap (touch) while their centres are less than
 // (32 + 16) / 2 = 24 units apart on an axis. The comparison is strict:
 // exactly 24 apart is not touching.
-export const TOUCH_RADIUS = 24;
+export const TOUCH_RADIUS = FLOOR_REACH;
 
 // Packed column key: gx * KEY_SPAN + gy. KEY_SPAN exceeds the range of
 // gy (validated to |g| < 32768 below), so every (gx, gy) pair, negative
