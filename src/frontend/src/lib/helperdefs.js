@@ -131,7 +131,8 @@ export function roundWinnerTeam(rounds, roundNumber) {
   const r = (rounds || []).find((x) => x.number === n);
   return (r && r.winnerTeam) || '';
 }
-// buildEconRows shapes the economy query's rows (see SQL_ECON) into the view's economy rows. The pistol
+// buildEconRows shapes the economy query's rows (see SQL_ECON) into the view's economy rows. A missing sample is
+// null (a dash), never 0. The pistol
 // flag is the STORED round label (round_classifications.label = 'pistol', analytics.Classify: round 1 and the
 // first round after the first side switch, overtime never), and each side's round verdict is the STORED
 // round_side_classes.verdict; nothing is re-derived here.
@@ -160,9 +161,16 @@ export function buildEconRows(ecoRows, sideRows) {
     pistolRound: x[10] === 'pistol',
     wonCT: x[1] === 'ct',
     wonT: x[1] === 't',
-    // The stored loss bonus per side (round_loss_bonus.loss_bonus); null = not stored.
+    // The stored loss bonus per side (round_loss_bonus.loss_bonus) and its level (loss_count, the
+    // side's loss count before the round, which the pips read); null = not stored.
     lossBonusCT: known(x[18]),
     lossBonusT: known(x[19]),
+    lossLevelCT: known(x[20]),
+    lossLevelT: known(x[21]),
+    // The TEAM behind each side this round (round_economy.team, stamped by the TeamSides derivation).
+    teamCT: x[22] || '',
+    teamT: x[23] || '',
+    winnerTeam: x[24] || '',
   }));
   return rows;
 }
@@ -200,13 +208,15 @@ const SQL_MATCH = 'SELECT side_switches, winner_team FROM matches WHERE id = :ma
 export const SQL_ROUND_SPANS = 'SELECT number, winner, start_tick, end_tick, winner_team FROM rounds WHERE match_id = :match_id ORDER BY number';
 const SQL_ECON =
   'SELECT r.number, r.winner, r.equip_ct, r.equip_t, ' +
-  'COALESCE(ct.money_sampled_sum, 0), COALESCE(t.money_sampled_sum, 0), ' +
-  'COALESCE(ct.spent, 0), COALESCE(t.spent, 0), ' +
-  'COALESCE(fpct.value, 0), COALESCE(fpt.value, 0), ' +
+  'ct.money_sampled_sum AS money_ct, t.money_sampled_sum AS money_t, ' +
+  'ct.spent AS spent_ct, t.spent AS spent_t, ' +
+  'fpct.value AS free_pistol_ct, fpt.value AS free_pistol_t, ' +
   "COALESCE(rc.label, ''), COALESCE(rc.explanation, ''), " +
   "COALESCE(rsct.class, ''), COALESCE(rsct.why, ''), COALESCE(rst.class, ''), COALESCE(rst.why, ''), " +
   "COALESCE(rsct.verdict, ''), COALESCE(rst.verdict, ''), " +
-  'lbct.loss_bonus AS loss_bonus_ct, lbt.loss_bonus AS loss_bonus_t ' +
+  'lbct.loss_bonus AS loss_bonus_ct, lbt.loss_bonus AS loss_bonus_t, ' +
+  'lbct.loss_count AS loss_count_ct, lbt.loss_count AS loss_count_t, ' +
+  'ct.team AS team_ct, t.team AS team_t, r.winner_team ' +
   'FROM rounds r ' +
   "LEFT JOIN round_economy ct ON ct.match_id = r.match_id AND ct.round = r.number AND ct.side = 'ct' " +
   "LEFT JOIN round_economy t ON t.match_id = r.match_id AND t.round = r.number AND t.side = 't' " +
@@ -341,12 +351,10 @@ export { cellState } from './displaystate.js';
 
 // ---- shared helpers (wave 1) ------------------------------------------------
 
-// The default tick rate (CS2's fixed simulation rate), used where a match has no stored one.
-export const DEFAULT_TICK_RATE = 64;
-
-// tickRateOf is a match's stored tick rate, or the default when the stored one is not positive.
+// tickRateOf is a match's stored tick rate, or null when it is not positive: a missing tick rate is no
+// data (every time cell reads a dash, and no replay loop is stamped), never a guessed 64.
 export function tickRateOf(v) {
-  return v > 0 ? v : DEFAULT_TICK_RATE;
+  return v > 0 ? v : null;
 }
 
 // dimKey is the map key of one (subject, dim) pair.

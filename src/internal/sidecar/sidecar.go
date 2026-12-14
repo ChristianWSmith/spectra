@@ -171,6 +171,10 @@ type VoiceHeader struct {
 	Players  int  `json:"players"`
 	Casters  int  `json:"casters"`
 	KeyFound bool `json:"keyFound"`
+	// ChatLocked is the header's chat-lock state: the match carried encrypted chat (EncryptedMessages > 0)
+	// and no decryption key was found on import. Written at import from the extract's counter; a sidecar
+	// written before this field reads false until it is reprocessed.
+	ChatLocked bool `json:"chatLocked"`
 }
 
 // TeamNames are the two clan names of a match, by side.

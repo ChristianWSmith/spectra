@@ -104,7 +104,7 @@
     playerColor = null,
     speaking = false,
     muted = false,
-    alive = true,
+    alive = null,
     dead = false,
     follow = false,
     state = null,

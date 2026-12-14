@@ -816,8 +816,11 @@ function econDb(countedN, switches) {
     const winnerTeam = r.winner !== 'ct' && r.winner !== 't' ? '' : firstEra ? (r.winner === 'ct' ? 't' : 'ct') : r.winner;
     run('INSERT INTO rounds (match_id, number, winner, winner_team, start_tick, end_tick, equip_ct, equip_t) VALUES (3, ?, ?, ?, ?, ?, ?, ?)', r.number, r.winner, winnerTeam, r.startTick, r.endTick, r.equipCT, r.equipT);
     const e = eco[i];
-    run("INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, spent) VALUES (3, ?, 'ct', ?, ?, 0)", r.number, e.equipCT, e.moneyCT);
-    run("INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, spent) VALUES (3, ?, 't', ?, ?, 0)", r.number, e.equipT, e.moneyT);
+    // The stored team behind each side (round_economy.team, the TeamSides stamp): the team that played the side.
+    const teamCT = teamKeyAt('ct', i, cnt.length, switches);
+    const teamT = teamKeyAt('t', i, cnt.length, switches);
+    run("INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, spent, team) VALUES (3, ?, 'ct', ?, ?, 0, ?)", r.number, e.equipCT, e.moneyCT, teamCT);
+    run("INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, spent, team) VALUES (3, ?, 't', ?, ?, 0, ?)", r.number, e.equipT, e.moneyT, teamT);
     run("INSERT INTO round_loss_bonus (match_id, round, side, loss_count, loss_bonus) VALUES (3, ?, 'ct', ?, ?)", r.number, lossStored[i].ct.count, lossStored[i].ct.bonus);
     run("INSERT INTO round_loss_bonus (match_id, round, side, loss_count, loss_bonus) VALUES (3, ?, 't', ?, ?)", r.number, lossStored[i].t.count, lossStored[i].t.bonus);
     run('INSERT INTO round_classifications (match_id, round, label, explanation) VALUES (3, ?, ?, ?)', r.number, e.pistolRound ? 'pistol' : '', e.classWhyCT);

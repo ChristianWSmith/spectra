@@ -59,8 +59,9 @@ test('fmtClock rejects non-finite and negative input', () => {
 test('fmtClock composes with tickSeconds at the match tickrate', () => {
   // 128 tick: 19200 ticks = 150 s → 2:30.
   assert.equal(fmtClock(tickSeconds(19200, 128)), '2:30');
-  // Unknown/invalid tickrate falls back to 64 (tickSeconds contract).
-  assert.equal(fmtClock(tickSeconds(64, 0)), '0:01');
+  // A missing/invalid tickrate is no data: a dash, never a guessed 64.
+  assert.equal(fmtClock(tickSeconds(64, 0)), '—');
+  assert.equal(fmtClock(tickSeconds(64, null)), '—');
 });
 
 test('fmtMatchClock pads the minutes of the m:ss shape to two digits', () => {
@@ -370,8 +371,9 @@ const ROUND_MAP = new Map([
 test('chatClock: "RD{n} m:ss" — time into a counted round', () => {
   // 64 tick: (6960 − 1200) = 5760 ticks = 90 s into round 1.
   assert.equal(chatClock({ round: 1, tick: 6960 }, ROUND_MAP, 64), 'RD1 1:30');
-  // Unknown tickrate falls back to 64 (tickSeconds contract).
-  assert.equal(chatClock({ round: 7, tick: 24500 + 64 * 61 }, ROUND_MAP, 0), 'RD7 1:01');
+  // A missing tickrate reads a dash (no time at a guessed rate).
+  assert.equal(chatClock({ round: 7, tick: 24500 + 64 * 61 }, ROUND_MAP, 0), '—');
+  assert.equal(chatClock({ round: 7, tick: 24500 + 64 * 61 }, ROUND_MAP, 64), 'RD7 1:01');
 });
 
 test('chatClock: falls back to the match-relative clock (never negative)', () => {
@@ -431,8 +433,9 @@ test('roundClock: renders time into the given round', () => {
   // 64 tick: (6960 − 1200) / 64 = 90 s → 1:30 — NOT the match clock.
   assert.equal(roundClock(6960, { number: 1, startTick: 1200 }, 64), '1:30');
   assert.equal(roundClock(24500 + 64 * 30, ROUND_MAP.get(7), 64), '0:30');
-  // Unknown tickrate falls back to 64: (2020 − 100) / 64 = 30 s.
-  assert.equal(roundClock(2020, { number: 1, startTick: 100 }, 0), '0:30');
+  // A missing tickrate reads a dash, never a guessed 64 (the round's seconds are unknowable).
+  assert.equal(roundClock(2020, { number: 1, startTick: 100 }, 0), '—');
+  assert.equal(roundClock(2020, { number: 1, startTick: 100 }, 64), '0:30');
   // A round starting at tick 0 is still a valid start.
   assert.equal(roundClock(320, { number: 1, startTick: 0 }, 64), '0:05');
 });

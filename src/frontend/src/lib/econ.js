@@ -62,22 +62,17 @@ export function econValue(r, key, metric) {
   return metric === 'equip' ? c.equip : c.net;
 }
 
-// lossPips — THE loss-bonus pip count for one side's stored bonus value
-// (the Economy table's Loss CT/T cells render it as a five-slot stack —
-// never re-derived at a call site). The value is round_loss_bonus.loss_bonus,
-// stamped by the LossBonus analysis derivation (base $1400, +$500 per
-// consecutive loss, max 4), so every stored number is one of
-// $1400 / $1900 / $2400 / $2900 / $3400 and the ladder maps straight
-// onto its five rungs: pips = clamp(round((v − 1400) / 500) + 1, 0…5).
-// A missing value (null, undefined, '' or unparseable) is null — not
-// stored, rendered as a dash, never a guessed 0. A stored non-positive
-// number reads ZERO filled pips (the floor).
-export function lossPips(v) {
-  if (v == null || v === '') return null;
-  const n = Number(v);
+// lossPips — THE loss-bonus pip count for one side's stored loss LEVEL (round_loss_bonus.loss_count:
+// the side's team loss count before the round, analytics.LossBonus). The bonus is LOSS_BONUS_BASE +
+// LOSS_BONUS_STEP x level, so the level is the rung: level 0 is $1400 (one pip) and each loss adds one,
+// up to the five pips. The Economy table's Loss cells render it as a five-slot stack; never re-derived
+// from the amount at a call site. A missing level (null, undefined, '' or unparseable) is null: not
+// stored, rendered as a dash, never a guessed 0. A stored level below 0 reads zero pips (the floor).
+export function lossPips(level) {
+  if (level == null || level === '') return null;
+  const n = Number(level);
   if (!Number.isFinite(n)) return null;
-  const p = Math.round((n - 1400) / 500) + 1;
-  return Math.min(5, Math.max(0, p));
+  return Math.min(5, Math.max(0, Math.trunc(n) + 1));
 }
 
 // gearLoadout — one player's freeze-end items as the economy gear table shows them.

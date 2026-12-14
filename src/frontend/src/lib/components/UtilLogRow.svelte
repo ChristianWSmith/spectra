@@ -21,7 +21,7 @@
 
   let {
     r,
-    tickRate = 64,
+    tickRate = null,
     rounds = null,
     cls = '',
     matchLead = null,
@@ -31,7 +31,8 @@
     onReplay = () => {},
   } = $props();
 
-  const effTick = $derived(r.throwTick > 0 ? r.throwTick : r.tick);
+  // The stored throw tick; null when the demo did not record one (the time and replay read a dash, never the detonation tick).
+  const effTick = $derived(r.throwTick > 0 ? r.throwTick : null);
   const name = $derived(r.throwerName || r.thrower);
   const chips = $derived(throwChips(r.throw));
   const cmd = $derived(setposCommand(r.throw?.pos, r.throw?.ang));
@@ -81,6 +82,7 @@
       class="btn small ghost"
       title={r.thrower ? S.utility.watchThrowFollow + name : S.utility.watchThrowTitle}
       aria-label={r.thrower ? S.utility.watchThrowFollow + name : S.utility.watchThrowTitle}
+      disabled={effTick == null}
       onclick={() => onReplay(r, effTick)}
     >
       <span class="codicon codicon-play"></span>
@@ -114,9 +116,9 @@
   {#if showTime}
   <td
     class="mono muted util-tick"
-    title={S.utility.tickPrefix + effTick + S.utility.timeIntoRound + roundIndexLabel(rounds?.get(r.round) ?? r.round)}
+    title={effTick == null ? DASH : S.utility.tickPrefix + effTick + S.utility.timeIntoRound + roundIndexLabel(rounds?.get(r.round) ?? r.round)}
   >
-    {roundClock(effTick, rounds?.get(r.round), tickRate)}
+    {effTick == null ? DASH : roundClock(effTick, rounds?.get(r.round), tickRate)}
   </td>
   {/if}
   <td class="num util-num" title={S.utility.titleDamageDealt}>

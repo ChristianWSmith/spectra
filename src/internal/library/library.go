@@ -1177,6 +1177,8 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 		Players:  voiceMeta.Players,
 		Casters:  voiceMeta.Casters,
 		KeyFound: netKey != nil,
+		// Locked: encrypted chat was seen and no key came with the demo (the chat-lock badge's one state).
+		ChatLocked: netKey == nil && em.Match.EncryptedMessages > 0,
 	}
 	sw.SetMatchFacts(facts)
 	sw.SetReplayEvents(ReplayEvents(em))

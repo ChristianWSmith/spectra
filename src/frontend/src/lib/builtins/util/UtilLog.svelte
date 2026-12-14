@@ -17,7 +17,7 @@
     roundScores = [],
     players = [],
     sideSwitches = 0,
-    tickRate = 64,
+    tickRate = null,
     back = '',
     filt,
     setFilt,
@@ -37,7 +37,8 @@
 
   const origin = () => back || matchTab(context.matchId, 'utility');
   const rbn = $derived(roundsByNumber(rounds));
-  const effTick = (r) => (r.throwTick > 0 ? r.throwTick : r.tick);
+  // The throw tick is the stored throwTick; a missing one is null (a dash), never the detonation tick.
+  const effTick = (r) => (r.throwTick > 0 ? r.throwTick : null);
 
   const kindOptions = $derived([...new Set(rows.map((r) => r.kind).filter(Boolean))].sort());
   // The kinds the kind multi-select leaves out (filt.kindOff; [] = none left out, so every kind is checked
@@ -70,7 +71,11 @@
   const playerCls = (steam, name) => playerTeamClass(players, steam, name);
 
   // The throw's chips (throwfacts.js); each one is shown only when the demo recorded it.
-  const replayRow = (r) => replayAround(spectra, context.matchId, effTick(r), tickRate, { follow: r.thrower, back: origin() });
+  const replayRow = (r) => {
+    const tick = effTick(r);
+    if (tick == null) return;
+    replayAround(spectra, context.matchId, tick, tickRate, { follow: r.thrower, back: origin() });
+  };
 </script>
 
 <div class="util-throwlog" bind:this={root}>
