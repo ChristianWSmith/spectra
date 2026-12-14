@@ -48,7 +48,7 @@ const ASSET_FAMILIES = [
     errors: (by) => by.sounds?.errors || [],
   },
   {
-    // The weapon stats (weapons.json): one unit, announced with a zero call
+    // The weapon stats: one unit, announced with a zero call
     // and closed with done == total (cs2extract.go stepWeapons).
     family: 'weapons',
     failKey: 'weapons',

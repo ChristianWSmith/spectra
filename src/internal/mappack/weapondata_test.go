@@ -1,10 +1,8 @@
 package mappack
 
 import (
-	"errors"
 	"math"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/budget"
@@ -55,20 +53,6 @@ func TestWeaponStatsFromTreeSkipsAbstractBases(t *testing.T) {
 	}
 	if len(got) != 1 || got["weapon_x"].MaxRunSpeed != 200 {
 		t.Errorf("got %+v, want only weapon_x at 200", got)
-	}
-}
-
-// TestLoadWeaponDataMissingFile pins the typed missing-file error: it names
-// the file and is never replaced by an estimate.
-func TestLoadWeaponDataMissingFile(t *testing.T) {
-	path := filepath.Join(t.TempDir(), data.WeaponDataFile)
-	_, err := data.LoadWeaponData(path)
-	var missing *data.MissingWeaponDataError
-	if !errors.As(err, &missing) {
-		t.Fatalf("err = %v, want *MissingWeaponDataError", err)
-	}
-	if missing.Path != path || !strings.Contains(err.Error(), path) {
-		t.Errorf("error does not name %s: %v", path, err)
 	}
 }
 

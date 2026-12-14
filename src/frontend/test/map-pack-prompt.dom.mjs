@@ -345,7 +345,7 @@ click(backdrop());
 await sleep();
 check('backdrop click does not close', open());
 
-console.log('C2. weapon data missing keeps the screen up (weapons.json is part of CS2 data)');
+console.log('C2. weapon data missing keeps the screen up (weapon data is part of CS2 data)');
 globalThis.__stub = withStatus({ weapons: false });
 await maybePrompt();
 check('opens with the rest present', open());
