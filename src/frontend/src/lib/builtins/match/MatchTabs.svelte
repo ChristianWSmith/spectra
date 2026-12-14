@@ -18,7 +18,7 @@
   // supply (see the note at `tab` below).
   import { untrack } from 'svelte';
   import { matchPath, matchTab, S, MATCH_TABS, matchTabSlug, seed, remember, matchKey, matchRecord, SubTabs, PREMOUNT_TAB_STEP_MS, PREMOUNT_SUBTAB_STEP_MS } from 'spectra/helpers';
-  import { withSubHash } from 'spectra/helpers';
+  import { withSubHash, staggerWarm } from 'spectra/helpers';
 
   let {
     spectra,
@@ -43,8 +43,6 @@
     // The sub-tab the URL names for the active tab (#/match/:id/<tab>/<sub>), '' when
     // the URL names none. A sub-tab the user picks is written back into the hash (location.replace).
     sub = '',
-    // A warm mount (lib/warm.js) takes the same staggered pre-mount as any other mount.
-    warm = false,
   } = $props();
 
   // The tab bar is the canonical list from the route table, so a deep
@@ -190,25 +188,22 @@
   // followed by its own sub-tab panels that are not shown, one per PREMOUNT_SUBTAB_STEP_MS.
   // A sub-tab panel therefore mounts after its parent tab's first paint, and no two
   // sub-tab panels are closer than the sub step. The shown sub-tab mounts at once.
+  // The walk itself is the shared staggerWarm (lib/warm.js): the queue is built
+  // untracked at the match change, and the effect's cleanup cancels the pending timer.
   $effect(() => {
     void matchId;
     const queue = untrack(() => premountQueue());
-    let i = 0;
-    let timer = 0;
-    const delayOf = (item) => (item.id === undefined ? PREMOUNT_TAB_STEP_MS : PREMOUNT_SUBTAB_STEP_MS);
-    const step = () => {
-      const item = queue[i++];
-      if (item === undefined) return;
-      if (item.id === undefined) {
-        if (!seen[item.tab]) seen = { ...seen, [item.tab]: true };
-      } else {
-        const k = subPanelKey(item.tab, item.id);
-        if (!subSeen[k]) subSeen = { ...subSeen, [k]: true };
-      }
-      if (queue[i]) timer = setTimeout(step, delayOf(queue[i]));
-    };
-    if (queue[0]) timer = setTimeout(step, delayOf(queue[0]));
-    return () => clearTimeout(timer);
+    return staggerWarm(queue, {
+      delayOf: (item) => (item.id === undefined ? PREMOUNT_TAB_STEP_MS : PREMOUNT_SUBTAB_STEP_MS),
+      apply: (item) => {
+        if (item.id === undefined) {
+          if (!seen[item.tab]) seen = { ...seen, [item.tab]: true };
+        } else {
+          const k = subPanelKey(item.tab, item.id);
+          if (!subSeen[k]) subSeen = { ...subSeen, [k]: true };
+        }
+      },
+    });
   });
   // The pre-mount queue: a tab not yet mounted (the active one excepted), then the sub-tab
   // panels of each tab that are neither shown nor mounted. Built untracked, at the match change.

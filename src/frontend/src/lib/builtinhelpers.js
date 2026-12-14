@@ -7,7 +7,7 @@ export * from './helperdefs.js';
 // reaches it as 'spectra/helpers'; a built-in reaches it the same way. Every name here is
 // listed in BUILTIN_HELPERS (componentruntime/compile.js); a name not listed is not importable.
 export { getPref } from './services.js';
-export { PREMOUNT_TAB_STEP_MS, PREMOUNT_SUBTAB_STEP_MS } from './warm.js';
+export { PREMOUNT_TAB_STEP_MS, PREMOUNT_SUBTAB_STEP_MS, PREMOUNT_ROW_STEP_MS, staggerWarm } from './warm.js';
 export { replayHash } from './nav.js';
 export { combatPanel } from './builtins/match/combatpanel.svelte.js';
 export { matchReads } from './builtins/match/matchreads.svelte.js';

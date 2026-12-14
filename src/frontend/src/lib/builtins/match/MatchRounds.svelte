@@ -1,6 +1,6 @@
 <script>
   import { DataTable } from 'spectra/helpers';
-  import { openReplay, matchPath, entryLoopSpan, openRow, CONTROL_SELECTOR, whileCurrent, S, toggleExpanded, seedExpanded, zoneEpoch } from 'spectra/helpers';
+  import { openReplay, matchPath, entryLoopSpan, openRow, CONTROL_SELECTOR, whileCurrent, S, toggleExpanded, seedExpanded, zoneEpoch, PREMOUNT_ROW_STEP_MS } from 'spectra/helpers';
   import { sideSwitchesOf } from 'spectra/helpers';
   import { roundPlayRange } from 'spectra/helpers';
   import { EmptyNote } from 'spectra/helpers';
@@ -119,8 +119,43 @@
   // before the write must not write its retired labels back afterwards.
   let detailsEpoch = zoneEpoch();
 
-  $effect(() =>
-    whileCurrent((isCurrent) => {
+  // The warm walk's pending step: one timer, owned by ONE walk generation.
+  // cancelWarm supersedes the walk in flight (its step resolves false, so the
+  // loop stops without another read) and takes the timer — the load effect's
+  // cleanup below calls it on unmount and on a match change, and a restart (a
+  // zone-set write) supersedes the walk it replaces. A superseded walk never
+  // registers a timer again (warmStep's generation check), so two walks in
+  // flight cannot share the pending step.
+  let warmGen = 0;
+  let warmTimer = 0;
+  let warmResume = null;
+  function cancelWarm() {
+    warmGen += 1;
+    clearTimeout(warmTimer);
+    warmTimer = 0;
+    const resume = warmResume;
+    warmResume = null;
+    if (resume) resume(false);
+  }
+  // One paced step for the walk of generation `gen`: PREMOUNT_ROW_STEP_MS before
+  // the next round's read, resolving false when the walk was superseded.
+  function warmStep(gen) {
+    return new Promise((resolve) => {
+      if (gen !== warmGen) {
+        resolve(false);
+        return;
+      }
+      warmTimer = setTimeout(() => {
+        warmTimer = 0;
+        warmResume = null;
+        resolve(true);
+      }, PREMOUNT_ROW_STEP_MS);
+      warmResume = resolve;
+    });
+  }
+
+  $effect(() => {
+    const stop = whileCurrent((isCurrent) => {
       const id = context.matchId;
       matchId = id;
       details = {};
@@ -145,8 +180,14 @@
       reads.add('teams', () => spectra.queryAsReady(SQL_TEAMS), { apply: (r) => (teams = r.rows), fail: failed });
       reads.add('switches', () => spectra.queryAsReady(SQL_SWITCHES), { apply: (r) => (switches = sideSwitchesOf(r)), fail: failed });
       reads.add('score', () => readDimUnitAsReady(spectra, 'match_round_score'), { apply: (u) => (score = u) });
-    }),
-  );
+    });
+    // The cleanup stops the warm walk with the load: no round's detail read is
+    // issued after this panel is gone or its match changed.
+    return () => {
+      stop();
+      cancelWarm();
+    };
+  });
 
   // A zone-set write re-runs the held round details: their kill rows carry the
   // ACTIVE set's zone labels (SQL_ROUND_KILLS re-links on the way through the
@@ -255,12 +296,21 @@
     );
   }
 
-  // Warm every round's details, one read at a time, so an expansion is already there.
-  // isCurrent is the load's guard: a view that has gone (or a match that changed) stops the loop.
+  // Warm every round's details, one read at a time and one PREMOUNT_ROW_STEP_MS
+  // step apart, so an expansion is already there without the walk competing with
+  // the reads the table draws from. isCurrent is the load's guard: a view that has
+  // gone (or a match that changed) stops the loop, and the load effect's cleanup
+  // cancels the pending step. Only the walk is paced: the on-demand read a click
+  // starts (toggleRound → ensureDetail) is untouched, so a row opens at once even
+  // while the walk is still going.
   async function prewarm(d, isCurrent) {
-    for (const r of d.rounds) {
-      if (!isCurrent() || matchId !== d.id) return;
-      await ensureDetail(r.number);
+    cancelWarm(); // one walk at a time: a restart (a zone-set write) supersedes the one in flight
+    const gen = warmGen;
+    const rs = d.rounds;
+    for (let i = 0; i < rs.length; i++) {
+      if (gen !== warmGen || !isCurrent() || matchId !== d.id) return;
+      await ensureDetail(rs[i].number);
+      if (i + 1 < rs.length && !(await warmStep(gen))) return;
     }
   }
 

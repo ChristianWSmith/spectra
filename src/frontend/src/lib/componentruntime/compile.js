@@ -395,6 +395,8 @@ export const BUILTIN_HELPERS = Object.freeze({
     SubTabs: 'the second-level tab bar of a view: its items, the selected id and onselect (a component)',
     PREMOUNT_TAB_STEP_MS: 'the step in ms between two pre-mounted tabs (the warm pass’s step)',
     PREMOUNT_SUBTAB_STEP_MS: 'the step in ms between two pre-mounted sub-tab panels',
+    PREMOUNT_ROW_STEP_MS: 'the step in ms between two pre-mounted detail rows of an expandable-row table',
+    staggerWarm: 'the staggered warm walk: apply one item per step over a queue built once by the caller (stepMs or delayOf, apply, isCurrent); returns the cancel the effect cleanup runs',
     ProfileBasis: 'the basis line of a Profile panel: its own text when given, otherwise nothing (a component)',
     ProfileScope: 'the Profile scope controls (window, map, side) and their chips, as a row (a component)',
     rate: 'a 0..1 fraction as an integer percent (one decimal below a denominator of 20)',

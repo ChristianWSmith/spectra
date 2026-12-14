@@ -641,7 +641,13 @@ export const EXPECTED = {
   // click keeping the remembered Rounds pick instead of recording the old route's sub).
   // The rest of the gap is drift other waves left unpinned since the 2026-12-08 measure,
   // so 140 is a measured observation, not 128 + 3.
-  'econ-tables.dom.mjs': 140,
+  // econ-tables 140 → 148 (2026-12-14, the gear warm): +7 section V — every round's
+  // gear reads in the background one PREMOUNT_ROW_STEP_MS step apart with NO row
+  // expanded (checked mid-warm and after the walk), each round read exactly once,
+  // the paced gaps (≥ 120 ms), and a warmed row opening at once with no second read.
+  // Measured by a plain run of the driver (countChecks): 148 ok lines, exit 0, no
+  // FAIL/UNCAUGHT.
+  'econ-tables.dom.mjs': 148,
   // error-banner 7 (2026-12-11, opt-in): the ErrorBanner contract panels rely on
   // (Retry button after the text when onretry is given — one call on click — no
   // button without it, role="alert" text). The driver had no EXPECTED entry; 7 is
@@ -1497,7 +1503,13 @@ export const EXPECTED = {
   // full-width column. The two-detail-parts check was re-named in place (kills
   // first, bomb below — same count); the rest of the gap is drift the floor had
   // lagged, so 40 is a measured observation.
-  'match-rounds.dom.mjs': 40,
+  // match-rounds 40 → 46 (2026-12-14, the paced detail warm): +4 section E4 — the
+  // background walk opens no row, reads the rounds in order one PREMOUNT_ROW_STEP_MS
+  // step apart (gaps ≥ 100 ms), a click expands a round the walk has not reached
+  // within the same settle (its detail rendered, never the loading line), and that
+  // click expands in place with no navigation. The driver executed 42 before the
+  // section landed (the two of drift measured on the same run), so 46 = 42 + 4.
+  'match-rounds.dom.mjs': 46,
   'match-tabs.dom.mjs': 47, // 17 → 47 (2026-12-11, floor re-pin; +2 the Overview frame-chrome pins)
   // profile-panels 21 → 162 (2026-12-11, floor re-pin)
   // profile-panels 164 → 165 (2026-12-12, zones off by default): +1 — the Profile card's

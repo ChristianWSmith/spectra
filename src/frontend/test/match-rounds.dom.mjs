@@ -10,6 +10,8 @@ await warm();
 //   D. the watch button opens the replay at the round's start, looped to its
 //      end, back to the tab (the same route the replay link builds);
 //   E. a round row opens that round's page, back to the tab;
+//   E4. the background warm: one detail read per PREMOUNT_ROW_STEP_MS step, no row
+//       opened by it, and a click expanding a round it has not reached at once;
 //   F. the compare box reports its pick, and the compare button appears at two;
 //   G. the separator class falls after round 12 only;
 //   I. a panel mounted with another match's context reads only that match;
@@ -215,7 +217,15 @@ function storedWinnerTeam(number, side) {
 }
 
 // The component queries, answered for the fixture (a match with no rows answers none).
+// The round-detail kill reads (SQL_ROUND_KILLS: `e.kind = 'kill'`) are recorded with
+// the round they name and the time they were issued — section E4 paces the background
+// warm on them, and no other query of this panel carries that predicate.
+const detailReads = [];
 function answer(sql) {
+  if (sql.includes("e.kind = 'kill'")) {
+    const killRound = /e\.round = (-?\d+)/.exec(sql);
+    detailReads.push({ round: killRound ? Number(killRound[1]) : NaN, at: Date.now() });
+  }
   const m = /\b(?:match_id|id) = (\d+)/.exec(sql);
   const matchId = m ? Number(m[1]) : NaN;
   // The round detail's reads (the expansion): a 64-tick match, no MVP reason, and no kill or bomb rows.
@@ -520,6 +530,37 @@ const r10 = tableRows(root);
 check('match 10: each round shows a dash for kills, never 0', r10.length === 2 && r10[0][8] === '—' && r10[1][8] === '—', JSON.stringify(r10.map((r) => r[8])));
 root = await mountPanel({ source: panels.ROUNDS_SOURCE, context: { matchId: 9, steamId: null, round: null }, props: BACK });
 check('match 9 (analyzed): a stored 0 stays 0', tableRows(root)[0][8] === '0', tableRows(root)[0][8]);
+
+// --- E4. the background warm: every round's detail reads one step apart, the walk opens no row, a click still opens at once ---
+console.log('E4. the round details warm in the background, one per step; no row opens, and a click expands at once');
+{
+  detailReads.length = 0;
+  root = await mountPanel({ source: panels.ROUNDS_SOURCE, context: MATCH, props: BACK });
+  // The walk reads round 1 at once and one round per PREMOUNT_ROW_STEP_MS (150 ms)
+  // after it, so it is a few rounds in by the time this lands.
+  await sleep(1000);
+  check('the warm opens no row (which row expands stays the user’s)', expandRows().length === 0, String(expandRows().length));
+  const paced = detailReads.slice(0, 6);
+  const gaps = paced.slice(1).map((r, i) => r.at - paced[i].at);
+  check(
+    'the warm reads the rounds in order, one step apart (every gap ≥ 100 ms)',
+    paced.length >= 4 && paced.every((r, i) => r.round === i + 1) && gaps.every((g) => g >= 100),
+    `${JSON.stringify(paced.map((r) => `${r.round}@${r.at - paced[0].at}`))} gaps ${JSON.stringify(gaps)}`,
+  );
+  // Mid-warm: a round the walk has NOT reached yet (round 14 needs 13 steps ≈ 1.95 s)
+  // expands at once from its own on-demand read — the walk never delays a click.
+  click(roundRow(14).children[3]);
+  await settle(4);
+  const exp14 = expandRows();
+  check(
+    'a click expands a round the warm has not reached, within the same settle (its detail rendered, never the loading line)',
+    exp14.length === 1 &&
+      exp14[0].querySelectorAll('h3').length === 2 &&
+      !exp14[0].textContent.includes('Loading round'),
+    exp14.length === 1 ? exp14[0].textContent.replace(/\s+/g, ' ').slice(0, 120) : `${exp14.length} expansions`,
+  );
+  check('the row click expands in place: no navigation', navCalls.length === 0, JSON.stringify(navCalls));
+}
 
 // --- I2. the Rounds tab shows only the round table (CR-030): no score chart, no team blocks (match 7) ---
 {
