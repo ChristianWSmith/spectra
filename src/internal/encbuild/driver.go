@@ -11,6 +11,7 @@ import (
 
 	"github.com/ChristianWSmith/spectra/internal/analytics"
 	"github.com/ChristianWSmith/spectra/internal/asidecar"
+	"github.com/ChristianWSmith/spectra/internal/doorrule"
 	"github.com/ChristianWSmith/spectra/internal/encounter"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/smokerule"
@@ -221,10 +222,12 @@ func LoadInputs(st *store.Store, matchID int64, matchesDir string) (Inputs, stri
 	if err != nil {
 		return Inputs{}, "", fmt.Errorf("couldn't read the tick samples: %w", err)
 	}
-	doors, err := r.Doors()
+	doorFacts, err := r.DoorFacts()
 	if err != nil {
-		return Inputs{}, "", fmt.Errorf("couldn't read the doors: %w", err)
+		return Inputs{}, "", fmt.Errorf("couldn't read the door facts: %w", err)
 	}
+	// The door state rule is applied here, on the raw facts (doorrule.Derive).
+	doors := doorrule.Derive(doorFacts)
 	journals, err := r.SmokeVoxels()
 	if err != nil {
 		return Inputs{}, "", fmt.Errorf("couldn't read the smoke journals: %w", err)

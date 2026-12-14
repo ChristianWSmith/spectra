@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 
-	"github.com/ChristianWSmith/spectra/internal/encounter"
+	"github.com/ChristianWSmith/spectra/internal/doorrule"
 	"github.com/ChristianWSmith/spectra/internal/extract"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/smokerule"
@@ -354,19 +354,19 @@ func encodeTickBlock(ticks []int32, rounds []int, counts []int, samples []tickSa
 	return b
 }
 
-// AddDoors stores the parse's complete door pose timeline at full precision
-// (encounter.DoorTrack, JSON-encoded: float64 round-trips exactly). Called
-// once at parse end.
-func (w *Writer) AddDoors(tracks []encounter.DoorTrack) error {
+// AddDoorFacts stores the parse's RAW door facts at full precision
+// (doorrule.Facts, JSON-encoded: float64 round-trips exactly). The state rule
+// is not applied here; encbuild applies it on read. Called once at parse end.
+func (w *Writer) AddDoorFacts(f doorrule.Facts) error {
 	if w.closed {
-		return errors.New("asidecar: AddDoors after Close")
+		return errors.New("asidecar: AddDoorFacts after Close")
 	}
-	raw, err := json.Marshal(tracks)
+	raw, err := json.Marshal(f)
 	if err != nil {
 		return fmt.Errorf("asidecar: encode doors: %w", err)
 	}
 	w.doors = compress(raw)
-	w.nDoors = len(tracks)
+	w.nDoors = len(f.Tracks)
 	return nil
 }
 

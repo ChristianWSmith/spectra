@@ -30,7 +30,15 @@ import (
 // OTHER digest change means a handler or the FrameDone wiring disturbed
 // an existing row — a bug, never an accepted change
 // (characterization-first rule).
-const grenadeRowDigestPin = "d9ddccaac84131232b6f7e1e1cb69f0c9ad7cfb178a7c57fc68c5ac9bed98e36"
+// Re-pinned (2026-12-14) from d9ddccaa: the digest hashes each row's full
+// models.Event JSON, and two later commits moved it without changing any value.
+// 958ff7ed/fbac0d86 changed the Event JSON shape (victimArmor, sameSide,
+// cappedDmg and victimHealth became omitted at zero rather than written), and
+// 02ea0247 stores the unpaired snapshot's snapType and throwType on throw rows
+// (now stripped with the other throw facts). A row-by-row comparison of the
+// golden de_cache rows showed no value change; the decoy kind rename
+// (grenade_land -> decoy_activated, fb52f46f) moves no digested row on de_cache.
+const grenadeRowDigestPin = "ed157bd459c708492db3d1d68c733ed85df92ce3e80e5ceb86b5c07d4eaa8b23"
 
 // grenadeRowDigest hashes the four grenade row kinds and counts them.
 // The throw row's fact keys (throwfacts.go) are stripped before hashing:
@@ -81,7 +89,9 @@ func grenadeRowDigest(m *models.ExtractedMatch) (string, map[string]int) {
 }
 
 // throwFactKeys are the grenade_throw detail keys throwFacts may add (the raw import facts).
-var throwFactKeys = []string{"throwStrengthRaw", "crouch", "jump", "pos", "ang", "snapTick", "prevTick", "prevPos"}
+// snapType and throwType are the snapshot-pairing facts 02ea0247 added (the
+// unpaired snapshot and both grenade types); they are facts, not the baseline.
+var throwFactKeys = []string{"throwStrengthRaw", "crouch", "jump", "pos", "ang", "snapTick", "prevTick", "prevPos", "snapType", "throwType"}
 
 // openGoldenDemo opens the repo-root golden demo, sniffing the zstd frame
 // magic and decompressing when present (same rule as the integration

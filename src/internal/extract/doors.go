@@ -6,6 +6,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/ChristianWSmith/spectra/internal/doorrule"
 	"github.com/ChristianWSmith/spectra/internal/encounter"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
@@ -30,13 +31,10 @@ type doorTimeline struct {
 	tick  int                      // the current frame's tick
 	byID  map[int]*doorObservation // entity index → what that index is doing now
 	list  []encounter.DoorTrack    // physical doors, in first-sight order
-	// openFrom is each physical door's destruction onset (parallel to list):
-	// the tick its entity was deleted, -1 while a door stands at the origin.
-	openFrom []int
-	// dmgFrom is each physical door's damage onset (parallel to list): the
-	// tick its entity's model first differed from the model it was created
-	// with, -1 while the door is intact.
-	dmgFrom []int
+	// events is each physical door's raw deletion and model observations
+	// (parallel to list), in tick order. The state rule (doorrule.Derive)
+	// reads them; the import records them and nothing more.
+	events [][]doorrule.Event
 }
 
 // doorObservation is one entity index's place in its physical door's
@@ -46,10 +44,8 @@ type doorObservation struct {
 	track int // index into doorTimeline.list
 	frame int // frame index of the last observation
 	run   int // index into the track's Runs of the open run
-	// base is the model handle the entity carried when it was first seen
-	// (its creation, for a door seen from its spawn); haveBase is false
-	// until the first model observation of this entity.
-	base     uint64
+	// haveBase is false until the first model observation of this entity
+	// (the generation's baseline handle is that first observation).
 	haveBase bool
 }
 
@@ -132,10 +128,7 @@ func (d *doorTimeline) dropAbsent(present func(id int) bool) {
 		if present(id) {
 			continue
 		}
-		if d.openFrom[o.track] < 0 {
-			d.openFrom[o.track] = d.tick
-		}
-		d.endDamage(o.track, d.tick)
+		d.events[o.track] = append(d.events[o.track], doorrule.Event{Tick: d.tick, Kind: doorrule.Absent})
 		delete(d.byID, id)
 	}
 }
@@ -163,41 +156,18 @@ func modelHandle(ent *st.Entity) (uint64, bool) {
 	return 0, false
 }
 
-// model records one door observation's model handle at tick. Damage is the
-// door's model differing from the one its entity was created with (its
-// first handle seen, per entity generation): the same-first-model swap that
-// the destroyed door steps through (CS2.md, "Destructibility"). The damaged
-// span opens on the first differing handle and ends when the handle is
-// back at the baseline, or at the entity's deletion or respawn (endDamage).
-// A door first seen already damaged (a POV demo joined late) reads intact.
+// model records one door observation's model handle at tick. The first
+// handle of an entity generation is its baseline (First); the state rule
+// reads the handles against it (doorrule.Derive).
 func (d *doorTimeline) model(id int, m uint64, tick int) {
 	o := d.byID[id]
 	if o == nil {
 		return
 	}
-	t := o.track
-	if !o.haveBase {
-		// A new entity generation: its baseline. A span still open from the
-		// previous generation ends here, where the respawn is seen.
-		o.haveBase, o.base = true, m
-		d.endDamage(t, tick)
-		return
-	}
-	if m != o.base {
-		if d.dmgFrom[t] < 0 {
-			d.dmgFrom[t] = tick
-		}
-		return
-	}
-	d.endDamage(t, tick)
-}
-
-// endDamage closes a physical door's open damaged span at tick.
-func (d *doorTimeline) endDamage(t, tick int) {
-	if from := d.dmgFrom[t]; from >= 0 {
-		d.list[t].Damaged = append(d.list[t].Damaged, encounter.DoorSpan{Start: from, End: tick})
-		d.dmgFrom[t] = -1
-	}
+	first := !o.haveBase
+	o.haveBase = true
+	d.events[o.track] = append(d.events[o.track],
+		doorrule.Event{Tick: tick, Kind: doorrule.Model, Handle: m, First: first})
 }
 
 // bodyPositioned reports whether an entity carries the body cell/offset
@@ -251,10 +221,6 @@ func (d *doorTimeline) observe(tick, id int, class string, origin [3]float64, st
 		d.byID[id] = o
 	}
 	t := &d.list[o.track]
-	if from := d.openFrom[o.track]; from >= 0 {
-		t.Gone = append(t.Gone, encounter.DoorSpan{Start: from, End: tick})
-		d.openFrom[o.track] = -1
-	}
 	if o.run >= 0 && o.frame == d.frame-1 &&
 		t.Runs[o.run].State == state && t.Runs[o.run].Yaw == yaw {
 		t.Runs[o.run].End = tick
@@ -276,120 +242,35 @@ func (d *doorTimeline) trackFor(class string, origin [3]float64) int {
 		}
 	}
 	d.list = append(d.list, encounter.DoorTrack{Class: class, Origin: origin})
-	d.openFrom = append(d.openFrom, -1)
-	d.dmgFrom = append(d.dmgFrom, -1)
+	d.events = append(d.events, nil)
 	return len(d.list) - 1
 }
 
-// tracks returns the collected timeline for the parse's occluder, each
-// track's runs in tick order (they are appended in frame order; the sort
-// keeps that guarantee explicit and deterministic).
-//
+// facts returns the parse's raw door facts: each track's pose runs and its
+// deletion and model observations, with the round bounds and the last tick.
+// The import stores these; the state rule is applied where they are read.
+func (d *doorTimeline) facts(starts, ends []int) doorrule.Facts {
+	f := doorrule.Facts{
+		Starts:  append([]int(nil), starts...),
+		Ends:    append([]int(nil), ends...),
+		EndTick: d.tick,
+		Tracks:  make([]doorrule.Track, len(d.list)),
+	}
+	for i := range d.list {
+		f.Tracks[i] = doorrule.Track{
+			Class:  d.list[i].Class,
+			Origin: d.list[i].Origin,
+			Runs:   append([]encounter.DoorRun(nil), d.list[i].Runs...),
+			Events: append([]doorrule.Event(nil), d.events[i]...),
+		}
+	}
+	return f
+}
+
+// tracks returns the timeline with the door state rule applied (doorrule.Derive).
 // starts and ends are the RoundStart and RoundEnd ticks (warmup included).
-// The doors are deleted and recreated at a round start, so a deletion within
-// doorBoundaryWindow of one is that restart's churn: dropped. At a round end
-// the doors go together (see teardown). A span that outlives its round ends
-// at the next boundary, where the restart recreates the doors. A door still
-// missing at the parse's end is destroyed to the last tick.
 func (d *doorTimeline) tracks(starts, ends []int) []encounter.DoorTrack {
-	sort.Ints(starts)
-	sort.Ints(ends)
-	bounds := append(append([]int(nil), starts...), ends...)
-	sort.Ints(bounds)
-	out := make([]encounter.DoorTrack, len(d.list))
-	copy(out, d.list)
-	spans := make([][]encounter.DoorSpan, len(out))
-	dmg := make([][]encounter.DoorSpan, len(out))
-	var onsets []int
-	for i := range out {
-		runs := out[i].Runs
-		sort.SliceStable(runs, func(a, b int) bool { return runs[a].Start < runs[b].Start })
-		spans[i] = append([]encounter.DoorSpan(nil), out[i].Gone...)
-		if from := d.openFrom[i]; from >= 0 {
-			spans[i] = append(spans[i], encounter.DoorSpan{Start: from, End: d.tick + 1})
-		}
-		dmg[i] = append([]encounter.DoorSpan(nil), out[i].Damaged...)
-		if from := d.dmgFrom[i]; from >= 0 {
-			dmg[i] = append(dmg[i], encounter.DoorSpan{Start: from, End: d.tick + 1})
-		}
-		out[i].Damaged = nil
-		for _, g := range spans[i] {
-			onsets = append(onsets, g.Start)
-		}
-		out[i].Gone = nil
-	}
-	sort.Ints(onsets)
-	for i := range out {
-		// A damaged span ends at the door's destruction, deletion or respawn
-		// (set when it closed); it is clamped only at round starts, where the
-		// doors are recreated. A round end alone does not end it.
-		for _, g := range dmg[i] {
-			if g.End <= g.Start {
-				continue
-			}
-			for _, b := range starts {
-				if b > g.Start {
-					g.End = min(g.End, b)
-					break
-				}
-			}
-			out[i].Damaged = append(out[i].Damaged, g)
-		}
-		for _, g := range spans[i] {
-			if g.End <= g.Start || nearBound(starts, g.Start, doorBoundaryWindow) || teardown(ends, onsets, g.Start) {
-				continue
-			}
-			for _, b := range bounds {
-				if b > g.Start {
-					g.End = min(g.End, b)
-					break
-				}
-			}
-			out[i].Gone = append(out[i].Gone, g)
-		}
-	}
-	return out
-}
-
-// doorBoundaryWindow is how close (ticks) a deletion must be to a round
-// boundary to count as that boundary's churn: two seconds at 64 ticks.
-const doorBoundaryWindow = 128
-
-// nearBound reports whether tick lies within window ticks of a bound.
-func nearBound(bounds []int, tick, window int) bool {
-	for _, b := range bounds {
-		if tick-b <= window && b-tick <= window {
-			return true
-		}
-	}
-	return false
-}
-
-// teardown reports whether a deletion just after a round end is that round's
-// teardown: the doors go at the round end together, so a deletion within the
-// window after an end is churn when at least two doors' deletions fall in
-// that window. A lone deletion there is one door going and stays.
-func teardown(ends, onsets []int, tick int) bool {
-	if !afterBound(ends, tick) {
-		return false
-	}
-	n := 0
-	for _, o := range onsets {
-		if o >= tick-doorBoundaryWindow && o <= tick+doorBoundaryWindow && afterBound(ends, o) {
-			n++
-		}
-	}
-	return n >= 2
-}
-
-// afterBound reports whether tick falls within doorBoundaryWindow after a bound.
-func afterBound(bounds []int, tick int) bool {
-	for _, b := range bounds {
-		if tick >= b && tick-b <= doorBoundaryWindow {
-			return true
-		}
-	}
-	return false
+	return doorrule.Derive(d.facts(starts, ends))
 }
 
 // DoorSink receives the parse's COMPLETE door pose timeline in one call
@@ -406,6 +287,13 @@ func afterBound(bounds []int, tick int) bool {
 // demo gives.
 type DoorSink interface {
 	AddDoors(tracks []encounter.DoorTrack) error
+}
+
+// DoorFactSink receives the parse's RAW door facts once at parse end
+// (doorrule.Facts: the pose runs, the deletions and model observations, the
+// round bounds). The state rule is not applied at import.
+type DoorFactSink interface {
+	AddDoorFacts(f doorrule.Facts) error
 }
 
 // doorServerClass normalizes a demo server class name to the entity-lump

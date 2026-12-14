@@ -7,7 +7,7 @@ import (
 	"os"
 	"slices"
 
-	"github.com/ChristianWSmith/spectra/internal/encounter"
+	"github.com/ChristianWSmith/spectra/internal/doorrule"
 	"github.com/ChristianWSmith/spectra/internal/extract"
 	"github.com/ChristianWSmith/spectra/internal/smokerule"
 )
@@ -169,20 +169,21 @@ func (r *Reader) Ticks(from, to int32) ([]TickFrame, error) {
 	return out, nil
 }
 
-// Doors returns the stored door pose timeline (nil when none was written).
-func (r *Reader) Doors() ([]encounter.DoorTrack, error) {
+// DoorFacts returns the stored raw door facts (the zero Facts when none were
+// written: no tracks, no round bounds).
+func (r *Reader) DoorFacts() (doorrule.Facts, error) {
 	if r.ix.Doors.Len == 0 {
-		return nil, nil
+		return doorrule.Facts{}, nil
 	}
 	raw, err := r.section(r.ix.Doors)
 	if err != nil {
-		return nil, err
+		return doorrule.Facts{}, err
 	}
-	var tracks []encounter.DoorTrack
-	if err := json.Unmarshal(raw, &tracks); err != nil {
-		return nil, fmt.Errorf("%w: doors: %v", ErrCorrupt, err)
+	var f doorrule.Facts
+	if err := json.Unmarshal(raw, &f); err != nil {
+		return doorrule.Facts{}, fmt.Errorf("%w: doors: %v", ErrCorrupt, err)
 	}
-	return tracks, nil
+	return f, nil
 }
 
 // SmokeVoxels returns the stored smoke generations. Cells is left nil: the

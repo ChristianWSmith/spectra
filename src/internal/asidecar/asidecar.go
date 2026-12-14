@@ -47,7 +47,7 @@ const (
 	// FileName is the analysis file inside DirName.
 	FileName = "analysis.bin"
 	// Version is the analysis file format version. Bump on any byte-level change.
-	Version = 2
+	Version = 3
 	// BlockSize is the number of frames (and counted tick samples) per block:
 	// the granularity of range access.
 	BlockSize = 512

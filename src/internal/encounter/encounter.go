@@ -23,7 +23,7 @@ import (
 // every match built under the old rule stale. A stale stamp recomputes from the
 // analysis sidecar and the stored facts (encbuild.EncounterBuildStep), with no
 // re-parse and no Reprocess.
-const BuildVersion = 6
+const BuildVersion = 7
 
 // Pos is one participant's sampled position at a frame.
 type Pos struct {
