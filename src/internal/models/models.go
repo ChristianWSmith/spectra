@@ -309,7 +309,8 @@ type Match struct {
 	HalfCT        int     `json:"halfCT"`
 	HalfT         int     `json:"halfT"`
 	SideSwitches  int     `json:"sideSwitches"`
-	// WinnerTeam is the match's winning team key ('ct'|'t', '' tie/unknown), stamped at ingest.
+	// WinnerTeam is the match's winning team key ('ct'|'t', '' tie/unknown),
+	// written by the TeamSides derivation (analysis), never by the import.
 	WinnerTeam     string    `json:"winnerTeam"`
 	EntityClasses  int       `json:"entityClasses"`
 	EndEntityCount int       `json:"endEntityCount"`
@@ -399,7 +400,8 @@ type Round struct {
 	MatchID int64  `json:"matchId"`
 	Number  int    `json:"number"`
 	Winner  string `json:"winner"` // "ct" | "t" | "" (unresolved)
-	// WinnerTeam is the winning round's team key (rules.TeamKeyAt); stamped at ingest.
+	// WinnerTeam is the winning round's team key (rules.TeamKeyAt); written by
+	// the TeamSides derivation (analysis), never by the import.
 	WinnerTeam string `json:"winnerTeam"`
 	Reason     string `json:"reason"` // CTWin | TerroristsWin | BombDefused | TargetBombed | …
 	StartTick  int    `json:"startTick"`

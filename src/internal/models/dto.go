@@ -12,7 +12,8 @@ type MatchSummary struct {
 	Size    int64  `json:"size"`
 	ScoreCT int    `json:"scoreCT"`
 	ScoreT  int    `json:"scoreT"`
-	// WinnerTeam is the match's winning team key ('ct'|'t', '' tie/unknown), stamped at ingest.
+	// WinnerTeam is the match's winning team key ('ct'|'t', '' tie/unknown),
+	// written by the TeamSides derivation (analysis), never by the import.
 	WinnerTeam  string    `json:"winnerTeam"`
 	CTName      string    `json:"ctName"`
 	TName       string    `json:"tName"`

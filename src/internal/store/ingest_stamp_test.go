@@ -294,8 +294,9 @@ func TestIngestWonStampFollowsWinForResult(t *testing.T) {
 // TestIngestWinnerTeamStamps pins the stored winner keys: matches.winner_team
 // is the match's team key and rounds.winner_team each round's winning team
 // (teamKeyForRound — the independent expectation), both written by the
-// extract build and read back through GetMatch, GetRounds and the library
-// summary. A round with no winner stores an empty key.
+// TeamSides derivation (stampTeamSides — analysis, never the import) and read
+// back through GetMatch, GetRounds and the library summary. A round with no
+// winner stores an empty key.
 func TestIngestWinnerTeamStamps(t *testing.T) {
 	s := openMem(t)
 	id := saveTestMatch(t, s, "/d/winner.dem", "sha-winner", time.Now())
