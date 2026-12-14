@@ -186,6 +186,18 @@ timings are unmeasured.
 **New worktrees:** `scripts/new-worktree NAME [BASE]`. It leaves the golden demos out of the
 checkout and links `golden/` to the main checkout's copy, which is read-only by rule.
 
+**Never `git stash` in this repo (owner, 2026-12-14).** `refs/stash` is
+repo-global: it is shared by EVERY worktree, so concurrent stashes collide —
+one agent's `stash pop` has already grabbed another agent's entry and leaked
+its files into the wrong tree (incident, 2026-12-14), and an unrelated owner
+stash lives in this repo whose pop would destroy owner work. Agents do not
+run `stash push/pop/apply/drop` at all (briefs say so; there is no
+per-worktree stash in git to fall back on). For a clean-tree baseline
+comparison, use a detached temp worktree instead —
+`git worktree add --detach /tmp/opencode/<name>-base <sha>` — and remove it
+when done (the lead does the same; scratch work that must survive goes in a
+commit on your own branch, never a stash).
+
 ## Instance isolation (XDG)
 
 All runtime state lives in three XDG dirs, resolved exactly like the app
