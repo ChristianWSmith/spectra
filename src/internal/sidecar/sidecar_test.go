@@ -557,7 +557,7 @@ func TestMatchFactsReplayRoundtrip(t *testing.T) {
 			{SteamID: "76561198000000009", Name: "Alpha", Side: "ct", IsBot: true},
 		},
 		Rounds: []RoundFact{
-			{Number: 1, Winner: "ct", WinnerTeam: "a", Reason: "CTWin", BombSite: "A", StartTick: 0, EndTick: 900, FreezeEndTick: 128},
+			{Number: 1, Winner: "ct", Reason: "CTWin", BombSite: "A", StartTick: 0, EndTick: 900, FreezeEndTick: 128},
 		},
 	}
 	write := func(dir string) []byte {

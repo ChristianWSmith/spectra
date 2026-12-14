@@ -1,6 +1,7 @@
 package store
 
 import (
+	"database/sql"
 	"testing"
 	"time"
 
@@ -74,6 +75,41 @@ func teamKeyForRound(side string, round int) string {
 	return "ct"
 }
 
+// stampTeamSides writes the team keys the TeamSides derivation owns, from the INDEPENDENT
+// expectation above (teamKeyForRound) and the scores: the import no longer writes them, so the
+// stamp assertions below run after this write, the way the analytics pass writes them.
+func stampTeamSides(t *testing.T, s *Store, id int64, em *models.ExtractedMatch) {
+	t.Helper()
+	rows := TeamSidesRows{MatchWinnerTeam: ""}
+	switch {
+	case em.Match.ScoreCT > em.Match.ScoreT:
+		rows.MatchWinnerTeam = "ct"
+	case em.Match.ScoreT > em.Match.ScoreCT:
+		rows.MatchWinnerTeam = "t"
+	}
+	for _, r := range em.Rounds {
+		rows.RoundWinners = append(rows.RoundWinners, TeamKeyRound{Round: r.Number, Team: teamKeyForRound(r.Winner, r.Number)})
+	}
+	for _, e := range em.RoundEconomy {
+		rows.EconSides = append(rows.EconSides, TeamKeySide{Round: e.Round, Side: e.Side, Team: teamKeyForRound(e.Side, e.Round)})
+	}
+	for _, rs := range em.RoundSides {
+		rows.RoundPlayers = append(rows.RoundPlayers, TeamKeyRoundPlayer{Round: rs.Round, SteamID: rs.SteamID, Team: teamKeyForRound(rs.Side, rs.Round)})
+	}
+	for _, ps := range em.PlayerStats {
+		rows.Players = append(rows.Players, TeamKeyPlayer{
+			SteamID: ps.SteamID,
+			Team:    teamKeyForRound(ps.Side, len(em.Rounds)),
+			Won:     models.WinFor(ps.Side, em.Match.ScoreCT, em.Match.ScoreT),
+		})
+	}
+	if err := s.WriteDerivation(id, "TeamSides", "test", func(tx *sql.Tx) error {
+		return ReplaceTeamSidesTx(tx, id, rows)
+	}); err != nil {
+		t.Fatalf("TeamSides write: %v", err)
+	}
+}
+
 // TestIngestRowStamps pins the three ingest-owned stamps end to end.
 func TestIngestRowStamps(t *testing.T) {
 	s := openMem(t)
@@ -82,6 +118,7 @@ func TestIngestRowStamps(t *testing.T) {
 	if err := s.SaveExtracted(id, em); err != nil {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
+	stampTeamSides(t, s, id, em)
 
 	// round_economy: every (round, side) row carries the team behind that
 	// round's side — the Economy view's per-team key, stored.
@@ -230,6 +267,7 @@ func TestIngestWonStampFollowsWinForResult(t *testing.T) {
 			if err := s.SaveExtracted(id, em); err != nil {
 				t.Fatalf("SaveExtracted: %v", err)
 			}
+			stampTeamSides(t, s, id, em)
 			got := map[string]int{}
 			rows, err := s.db.Query(`SELECT steam_id, won FROM player_stats WHERE match_id = ?`, id)
 			if err != nil {
@@ -262,15 +300,11 @@ func TestIngestWinnerTeamStamps(t *testing.T) {
 	s := openMem(t)
 	id := saveTestMatch(t, s, "/d/winner.dem", "sha-winner", time.Now())
 	em := stampFixture("sha-winner", time.Now())
-	em.Match.WinnerTeam = "ct"
-	for i := range em.Rounds {
-		em.Rounds[i].WinnerTeam = teamKeyForRound(em.Rounds[i].Winner, em.Rounds[i].Number)
-	}
 	em.Rounds[0].Winner = ""
-	em.Rounds[0].WinnerTeam = ""
 	if err := s.SaveExtracted(id, em); err != nil {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
+	stampTeamSides(t, s, id, em)
 
 	m, err := s.GetMatch(id)
 	if err != nil {

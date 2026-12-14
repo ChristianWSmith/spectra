@@ -143,6 +143,13 @@ type Derivation struct {
 
 // Derivations is THE registry. Order is the Compute order.
 var Derivations = []Derivation{
+	// TeamSides is the side-switch rule's one application (analytics.TeamSides): every team
+	// key (rounds.winner_team, matches.winner_team, player_stats.team and won, round_economy.team,
+	// round_player_sides.team) and the switch indexes Classify places its pistol rounds with.
+	// It reads the stored sides and scores only, so the switch rule is its one input.
+	{Name: "TeamSides", Version: 1,
+		Tables: []string{"matches", "rounds", "player_stats", "round_economy", "round_player_sides"},
+		Inputs: []string{InSideSwitchRule}, Entry: []string{"TeamSides"}},
 	// LossBonus and FreePistols read the stored facts only (the counted rounds,
 	// the round sides and the freeze-end loadouts); their rule values are the
 	// thresholds registry's code constants.
@@ -175,8 +182,9 @@ var Derivations = []Derivation{
 	// and the price table only, so a price change re-derives it and nothing else.
 	{Name: "DeathDrops", Version: 2, Tables: []string{"death_drops"},
 		Inputs: []string{InUtilPrices}, Entry: []string{"DeathDrops"}},
+	// Classify reads each side's team and the switch indexes from TeamSides (no side-switch rule of its own).
 	{Name: "Classify", Version: 2, Tables: []string{"round_classifications", "round_side_classes"},
-		Inputs: []string{InBuy, InSideSwitchRule}, Entry: []string{"Classify"}},
+		Inputs: []string{InBuy}, Upstream: []string{"TeamSides"}, Entry: []string{"Classify"}},
 	// FlashPairs is the in-memory flash → blind pairing (no table of its own):
 	// Utility consumes it, and FlashBlinds writes its rows.
 	// FlashPairs and Utility share matchedThrows, which consumes GrenadeLinks.
@@ -238,7 +246,7 @@ var Derivations = []Derivation{
 	// The rollups below are written by Compute's shared body but are not
 	// per-match derivations: no stamp, and their own invariants are tested
 	// where they live.
-	{Name: "CareerRebuild", Version: 1, Tables: []string{"player_career"}, Rollup: true},
+	{Name: "CareerRebuild", Version: 1, Tables: []string{"player_career"}, Upstream: []string{"TeamSides"}, Rollup: true},
 }
 
 // DerivationNamed returns the registry entry with the given name.

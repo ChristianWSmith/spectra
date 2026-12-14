@@ -709,6 +709,7 @@ Each value lives in exactly one of three layers, and the flow runs one way:
 
 The registry, in Compute order, with the tables each one writes:
 
+- `TeamSides`: `rounds.winner_team`, `matches.winner_team`, `player_stats.team` and `won`, `round_economy.team`, `round_player_sides.team` (the side-switch rule's ONE application, `analytics/teamsides.go` `TeamSides`; `rules.TeamKeyAt` and `rules.FlipIndexes` are called only there). Its in-memory switch indexes place Classify's pistol rounds and its side teams fill `round_side_classes.team`. The import writes the per-side facts only and leaves these columns to the DEFAULT until analysis runs.
 - `LossBonus`: `round_loss_bonus`
 - `FreePistols`: `round_free_pistols`
 - `KillCredit`: `kill_credit`
@@ -720,7 +721,7 @@ The registry, in Compute order, with the tables each one writes:
 - `TradeOpps`: `match_trade_opps`, `match_trade_forced_opps`, `trade_kill_tags`
 - `DeathUtility`: `death_utility`
 - `DeathDrops`: `death_drops` (the inferred death-drop rule, `analytics/deathdrops_rule.go` `InferDeathDrops`; `analytics/deathdrops.go` builds the rows)
-- `Classify`: `round_classifications`, `round_side_classes`
+- `Classify`: `round_classifications`, `round_side_classes` (reads `TeamSides` for the switch indexes and each side's team)
 - `FlashPairs`: none (in memory; the flash-to-blind pairing that `Utility` and `FlashBlinds` consume)
 - `Utility`: `utility_events`
 - `FlashBlinds`: `utility_flash_blinds`
@@ -730,7 +731,7 @@ The registry, in Compute order, with the tables each one writes:
 - `ThrowFacts`: `throw_facts`
 - `ZoneLinks`: `event_zones`
 - `EncounterBuild`: `encounter_windows`, `encounters`, `encounter_window_samples` (written by `encbuild.EncounterBuildStep` under the compute slot, rows and stamp in one transaction; see the exception below)
-- `CareerRebuild`: `player_career` (a rollup; no per-match stamp)
+- `CareerRebuild`: `player_career` (a rollup; no per-match stamp; upstream `TeamSides`)
 
 The user-settable inputs, each a declared derivation Input (`inputValue` in `derivations.go`):
 
