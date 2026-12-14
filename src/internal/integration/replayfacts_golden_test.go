@@ -116,12 +116,6 @@ func TestGoldenReplayFactsEqualDatabase(t *testing.T) {
 		if !reflect.DeepEqual(got.Rounds, wantRounds) {
 			t.Errorf("%s: rounds differ from GetRounds:\n got %+v\nwant %+v", name, got.Rounds, wantRounds)
 		}
-		for _, r := range rounds {
-			if r.Kills != nil {
-				t.Errorf("%s: round %d has kill counts before analysis ran", name, r.Number)
-				break
-			}
-		}
 		_ = st.Close()
 	}
 }

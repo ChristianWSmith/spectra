@@ -201,15 +201,42 @@ func storedRoundCount(t *testing.T, st *store.Store, metricID, matchID int64, ro
 	return len(res.Rows), &v
 }
 
-// TestRoundCountedKillsMatchTheRoundQuery pins round_counted_kills to the
-// number its two readers replaced: store.GetRounds' own count (roundRowSelect's
-// COUNT over events x kill_credit — the Rounds tab's SQL_ROUNDS column and the
-// report's Rounds table until 2026-12-14). Both edges of the rule are pinned:
-// a match with NO kill_credit rows (not analyzed) stores NULL for every round —
-// a dash, never a 0, and the round query reports nil for the same rounds — and
-// once credit exists each round's stored value is that query's count of the
-// CREDITED kills (the same-side kill of round 1 is not one).
-func TestRoundCountedKillsMatchTheRoundQuery(t *testing.T) {
+// oracleRoundCount is the per-round credited kill count the Rounds tab's
+// SQL_ROUNDS column and the report's Rounds table printed before they read
+// round_counted_kills (owner ruling 2026-12-14: a statistic is a metric, and
+// the store's own copy went with the surfaces): the COUNT over events x
+// kill_credit with counts_as_kill = 1, plus the guard that statement carried —
+// a match with NO kill_credit rows (not analyzed) reports no count at all
+// (nil), never a 0. Spelled out here so the metric stays pinned to the number
+// it replaced instead of to itself.
+func oracleRoundCount(t *testing.T, st *store.Store, matchID int64, round int) *float64 {
+	t.Helper()
+	credit, err := st.RunReadOnly(`SELECT COUNT(*) FROM kill_credit WHERE match_id = ?`, []any{matchID}, 1, 5000)
+	if err != nil {
+		t.Fatalf("oracle kill credit (match %d): %v", matchID, err)
+	}
+	if credit.Rows[0][0].(int64) == 0 {
+		return nil // not analyzed: the old statement's CASE reported nothing
+	}
+	res, err := st.RunReadOnly(
+		`SELECT COUNT(*) FROM events e JOIN kill_credit kc ON kc.match_id = e.match_id AND kc.seq = e.seq
+		 WHERE e.match_id = ? AND e.round = ? AND kc.counts_as_kill = 1`,
+		[]any{matchID, round}, 1, 5000)
+	if err != nil {
+		t.Fatalf("oracle (match %d round %d): %v", matchID, round, err)
+	}
+	v := toFloat(res.Rows[0][0])
+	return &v
+}
+
+// TestRoundCountedKillsMatchesOracle pins round_counted_kills to the number
+// the Rounds tab's Kills column and the report's Rounds table printed before
+// they read the metric (the store's own copy of that count retired with them).
+// Both edges of the rule are pinned: a match with NO kill_credit rows (not
+// analyzed) stores NULL for every round — a dash, never a 0 — and once credit
+// exists each round's stored value is the oracle's count of the CREDITED kills
+// (the same-side kill of round 1 is not one).
+func TestRoundCountedKillsMatchesOracle(t *testing.T) {
 	st := combatStore(t)
 	em := &models.ExtractedMatch{
 		Match:   models.Match{Map: "de_dust2", TickRate: 64},
@@ -232,7 +259,7 @@ func TestRoundCountedKillsMatchTheRoundQuery(t *testing.T) {
 	}
 
 	// Not analyzed: no kill_credit rows, so the seed stores NULL (the dash the
-	// tab and the report draw) and the canonical round query reports nil too.
+	// tab and the report draw) and the oracle reports no count either.
 	runRoundCounted(t, st, m)
 	rounds, err := st.GetRounds(id)
 	if err != nil {
@@ -242,8 +269,8 @@ func TestRoundCountedKillsMatchTheRoundQuery(t *testing.T) {
 		t.Fatalf("GetRounds len = %d, want 2", len(rounds))
 	}
 	for _, r := range rounds {
-		if r.Kills != nil {
-			t.Errorf("round %d: the round query counts %d before analysis, want nil", r.Number, *r.Kills)
+		if got := oracleRoundCount(t, st, id, r.Number); got != nil {
+			t.Errorf("round %d: the oracle counts %v before credit exists, want no count", r.Number, *got)
 		}
 		n, v := storedRoundCount(t, st, m.ID, id, r.Number)
 		if n != 1 || v != nil {
@@ -284,7 +311,7 @@ func TestRoundCountedKillsMatchTheRoundQuery(t *testing.T) {
 	}
 
 	// Analyzed: the credit rows exist, so each round stores its CREDITED count —
-	// the same number the canonical round query reports for that round.
+	// the same number the surfaces printed before they read the metric.
 	sides := map[int]map[string]string{}
 	for _, rs := range em.RoundSides {
 		if sides[rs.Round] == nil {
@@ -302,8 +329,9 @@ func TestRoundCountedKillsMatchTheRoundQuery(t *testing.T) {
 	}
 	want := map[int]float64{1: 1, 2: 1} // round 1's same-side kill earns no credit
 	for _, r := range rounds {
-		if r.Kills == nil {
-			t.Errorf("round %d: the round query has no count after analysis", r.Number)
+		orc := oracleRoundCount(t, st, id, r.Number)
+		if orc == nil {
+			t.Errorf("round %d: the oracle has no count after credit exists", r.Number)
 			continue
 		}
 		n, v := storedRoundCount(t, st, m.ID, id, r.Number)
@@ -314,8 +342,8 @@ func TestRoundCountedKillsMatchTheRoundQuery(t *testing.T) {
 		if *v != want[r.Number] {
 			t.Errorf("round %d: stored %v, hand count %v", r.Number, *v, want[r.Number])
 		}
-		if *v != float64(*r.Kills) {
-			t.Errorf("round %d: seed %v, the round query %d — the two readers must agree", r.Number, *v, *r.Kills)
+		if *v != *orc {
+			t.Errorf("round %d: seed %v, oracle %v — the metric must print the number the surfaces printed", r.Number, *v, *orc)
 		}
 	}
 }
