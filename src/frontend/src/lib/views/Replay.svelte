@@ -738,7 +738,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // a disconnect shows JUST its disconnect line, human or bot). The list
   // renders listRows; the composed feedRows stay raw underneath for the
   // CSV/JSON exports and the ?sel= deep link (records stay records).
-  const listRows = $derived(feedDisplayRows(feedRows, connRows));
+  const listRows = $derived(feedDisplayRows(feedRows));
 
   // The feed count as the rail toggle prints it ("185", "185+" while a
   // page is still loading) — the ONE spelling: the expanded header's

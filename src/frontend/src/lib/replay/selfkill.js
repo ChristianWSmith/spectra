@@ -2,15 +2,14 @@
 //
 // At a disconnect/kick the game fires a World self-kill on that player's
 // exact tick (extract's criterion: same-tick `World` self-kill for the
-// identity that disconnected — agg.disconnectTick / flushWorldSelf; its
-// stored credit is kill_credit.is_leaver_self_kill). The KILL ROW
-// STAYS IN THE EVENTS (records stay records), but it is not a death that
-// happened — it is a disconnect side effect, so surfaces that RENDER a
-// death line suppress it under this ONE predicate while the disconnect
-// line itself renders (owner ruling 2026-11-18: "he gets a self-kill
-// death feed line and then a disconnect line — should be just disconnect.
-// Happens for the bot too" — the criterion is per-PLAYER: whoever's
-// disconnect it is, human or bot).
+// identity that disconnected — agg.disconnectTick / flushWorldSelf). The
+// KILL ROW STAYS IN THE EVENTS (records stay records), but it is not a
+// death that happened — it is a disconnect side effect, so surfaces that
+// RENDER a death line suppress it under this ONE predicate while the
+// disconnect line itself renders (owner ruling 2026-11-18: "he gets a
+// self-kill death feed line and then a disconnect line — should be just
+// disconnect. Happens for the bot too" — the criterion is per-PLAYER:
+// whoever's disconnect it is, human or bot).
 //
 // This is the narrow, dated exception to the "event surfaces record what
 // happened" stance: a disconnect self-kill is not an event-shaped fact
@@ -20,44 +19,22 @@
 //
 // Homes: the stored credit (analytics/killcredit.go — the
 // is_leaver_self_kill flag the playhead stats fold reads, livestats.js)
-// and this module, which owns the render criterion for the surfaces that
-// draw a death line: feed list (feed.js), kill ticker and death marker
-// (renderer.js). The stats fold no longer uses this predicate.
+// computes the criterion ONCE at analyze time; this module is only the
+// RENDER gate that reads the flag back. Replay never re-derives the
+// predicate from the disconnect rows: the flag is the stored counterpart
+// of the rule (Replay sidecar one-to-one ruling), and a kill row whose
+// flag is NULL — the analysis is pending, so the answer is not stored —
+// is never suppressed (fail toward SHOWING, never toward hiding a real
+// death: the same direction an absent disconnect set always had).
 
-// disconnectSet — the (player, tick) disconnect SET built from a match's
-// player_disconnect rows (EventRow.attacker carries the leaver's
-// identity — the same field indexConnections keys). A SET of ticks: a
-// player may disconnect several times and each tick must match on its
-// own. `rows` may be the always-fetched conn rows (the feed list) or any
-// row list carrying kind/tick/attacker (the renderer's world rows).
-export function disconnectSet(rows) {
-  const out = new Map();
-  for (const e of rows || []) {
-    if (!e || e.kind !== 'player_disconnect') continue;
-    const id = String(e.attacker || '');
-    const t = Number(e.tick);
-    if (!id || !Number.isFinite(t)) continue;
-    let set = out.get(id);
-    if (!set) out.set(id, (set = new Set()));
-    set.add(t);
-  }
-  return out;
-}
-
-// isDisconnectSelfKill — THE predicate: is this row a kill that is the
-// disconnect side effect for its own victim? All four must hold:
-// a kill row, attacker === victim (a self-kill), weapon 'World' (the
-// spelling of Go's internal/models WorldWeapon — never vary it), and a
-// player_disconnect for that victim on that exact tick in `set`.
-// Anything else (a genuine world-hazard self-kill with no same-tick
-// disconnect, an attacker≠victim kill, a missing set) is NOT the
-// artifact and renders as before — fail toward SHOWING, never toward
-// hiding a real death.
-export function isDisconnectSelfKill(row, set) {
+// isDisconnectSelfKill — THE predicate: is this row the stored disconnect
+// self-kill artifact? A kill row (the flag exists only on kill rows —
+// mergeAnalysis stamps it there) whose STORED kill_credit flag
+// is_leaver_self_kill reads true. Anything else — a genuine world-hazard
+// self-kill (flag false), an ordinary kill, a non-kill row, or a kill
+// whose flag is null because the analysis is pending — is NOT the
+// artifact and renders as before.
+export function isDisconnectSelfKill(row) {
   if (!row || row.kind !== 'kill') return false;
-  const vic = String(row.victim || '');
-  if (!vic || String(row.attacker || '') !== vic) return false;
-  if (String(row.weapon || '') !== 'World') return false;
-  const t = Number(row.tick);
-  return Number.isFinite(t) ? !!(set && set.get(vic) && set.get(vic).has(t)) : false;
+  return row.isLeaverSelfKill === true;
 }
