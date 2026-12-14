@@ -101,8 +101,10 @@
     done: 'done',
     cancelled: 'cancelled',
     // The metric compute-state vocabulary (stored-metrics design §5) —
-    // the five words GetMetricComputeState serves, rendered through THIS
-    // chip (never a second widget). 'fresh'/'no-data' appear on the
+    // the words a compute state reads as, rendered through THIS chip
+    // (never a second widget): the five Go states (failed, fresh, no-data,
+    // behind, disabled — metriccompute.go) plus processing, which the
+    // progress feed supplies, never Go. 'fresh'/'no-data' appear on the
     // Builder's state surface; value slots render fresh as the number and
     // no-data as the '—'.
     processing: 'processing',
