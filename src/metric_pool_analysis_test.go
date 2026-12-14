@@ -201,14 +201,24 @@ func TestLibraryMetricReadsBehindWhileAnyReadyMatchIsBehind(t *testing.T) {
 // even while the pool holds behind matches. The three metrics are saved
 // but never read before the rules bump, so their first read happens with
 // the pool behind — the read reaches the refusal check itself.
+//
+// The probes read import facts that carry no analysis-owned column
+// (tableClasses gives them no Producers): players, death_positions and
+// round_player_money. events can no longer serve here as of 2026-12-14 —
+// nor can generic_events, chat or sound_events: RoundAttribution rewrites
+// the round the import seeds from observed_round, so a touched set over
+// any of the four refuses while a pooled match is unattributed. This test
+// read events and passed only because bumpRules moves the trade-window
+// fingerprint, which RoundAttribution does not depend on; do not swap it
+// back.
 func TestFactOnlyMetricsNeverRefuseAtPoolScopes(t *testing.T) {
 	f := poolFixture(t)
 	careerFacts := f.save(t, models.MetricRow{Name: "pool_facts_career",
-		Expr: "SELECT :steam_id AS subject_key, '' AS dim, COUNT(*) AS value FROM events"})
+		Expr: "SELECT :steam_id AS subject_key, '' AS dim, COUNT(*) AS value FROM players"})
 	mapFacts := f.save(t, models.MetricRow{Name: "pool_facts_map",
-		Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events e JOIN matches m ON m.id = e.match_id WHERE m.map = :map_name"})
+		Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM death_positions d JOIN matches m ON m.id = d.match_id WHERE m.map = :map_name"})
 	libraryFacts := f.save(t, models.MetricRow{Name: "pool_facts_library",
-		Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events"})
+		Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM round_player_money"})
 
 	bumpRules(t, f)
 	ids := readyMatchIDs(t, f.st)
