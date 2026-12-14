@@ -126,7 +126,13 @@ export const EXPECTED = {
   // those two views the handler its HelpButton calls; the view stubs now record
   // the App-passed props, so a missing prop fails instead of a dead button).
   // Measured by a plain run (ALL PASS, 133 ok lines).
-  'app-dock.dom.mjs': 133,
+  // app-dock 133 → 135 (2026-12-14, the metric spool): +2 the two spool
+  // pins in section I (a metric burst alone stays hidden inside the 2 s
+  // window; past it the pill shows the steady indeterminate "computing"
+  // chip with no figure). The section's Q3 example moved from
+  // metric-progress to a wrapped scan source (metric work is spooled
+  // now) — same check count.
+  'app-dock.dom.mjs': 135,
   // builder 72 → 95 (2026-11-14, metrics UI-A + B): UI-A rewrote the
   // filter/editor sections (72 → 91 with section J at its base 16) and
   // UI-B reworked section J 16 → 20 (pins-only list, help line + empty

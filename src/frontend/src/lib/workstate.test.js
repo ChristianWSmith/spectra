@@ -1,10 +1,12 @@
 // Tests for lib/workstate.svelte.js — the background-work aggregate
-// behind the floating bottom-right indicator: the visibility rule
+// behind the floating corner indicator: the visibility rule
 // (visible ⇔ some source active ∧ not dismissed, plus the held-error
 // override), the per-source refcount of runWork, dismissal, the new-
 // source re-show, the last-idle hide + dismissal reset, the ~400 ms
-// settle window, the held failure line (never hidden), and the
-// determinate-vs-indeterminate aggregation for the chip.
+// settle window, the metric spool (light metric work stays hidden for
+// METRIC_SPOOL_MS of continuous activity, then shows a steady
+// indeterminate "compute" chip), the held failure line (never hidden),
+// and the determinate-vs-indeterminate aggregation for the chip.
 // Run: node --test src/lib/workstate.test.js   (from frontend/)
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -31,6 +33,9 @@ const { fire } = await import('../../test/stubs/wails-runtime.mjs');
 const bindings = await import('../../test/stubs/bindings.mjs');
 
 const SETTLE = 400;
+// workstate's METRIC_SPOOL_MS, mirrored like SETTLE (the constant is
+// module-private; the spool tests wait it out with a real sleep).
+const SPOOL = 2000;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // One subscriber for the whole file — the latest snapshot is the read.
@@ -73,25 +78,60 @@ test('determinate aggregation: one entry only — a second job or another source
   assert.equal(last.progress, 0, 'two determinate entries → indeterminate, no invented aggregate');
   fire('spectra:job-done', { jobId: 2 });
   assert.equal(last.progress, 0.42, 'back to the single live job');
-  // A metric sweep beside the job also makes it two active sources.
+  // Metric work beside the job leaves the job's point intact: metrics
+  // left the active-source count and the figure arm (owner, 2026-12-13).
   fire('spectra:metric-progress', { metricId: 'm1', stage: 'compute', done: 1, total: 4 });
-  assert.equal(last.progress, 0, 'jobs + metrics → indeterminate');
+  assert.equal(last.progress, 0.42, 'metrics beside a job leave the job’s point');
+  assert.equal(last.stage, 'parse', 'the job’s stage rides on, too');
   fire('spectra:metric-done', { metricIds: ['m1'] });
   assert.equal(last.progress, 0.42, 'metrics finished → the job’s point again');
   fire('spectra:job-done', { jobId: 1 });
 });
 
-// A metric's busy entry is cleared by the metric-done that names it, and only
-// by that: a concurrent read's metric still computing keeps the pill up.
-test('metric busy clears after done for the named metrics only', async () => {
+// The metric spool (owner, 2026-12-13): metric work is light read-path
+// work (no budget token), so it lights the pill only after METRIC_SPOOL_MS
+// of CONTINUOUS activity — and while metrics are the only active source
+// the chip is always indeterminate with the existing "compute" stage
+// label (a metric's k/N belongs to that metric's own cell chip).
+test('metric activity spools: hidden inside the window, then a steady indeterminate compute chip', async () => {
   fire('spectra:metric-progress', { metricId: 'm1', stage: 'compute', done: 0, total: 2 });
-  assert.equal(last.visible, true, 'a read computing a unit lights the pill');
-  fire('spectra:metric-progress', { metricId: 'm2', stage: 'compute', done: 0, total: 1 });
+  assert.equal(last.visible, false, 'inside the window a metric burst shows nothing');
+  await sleep(SPOOL + 50);
+  assert.equal(last.visible, true, 'continuous metric activity past the spool shows the pill');
+  assert.equal(last.progress, 0, 'metrics as the sole source are always indeterminate');
+  assert.equal(last.stage, 'compute', 'the existing computing label (no new copy)');
+  // The entry set churns (reads report and close per chunk) — the chip
+  // never turns that into a figure.
+  fire('spectra:metric-progress', { metricId: 'm2', stage: 'compute', done: 1, total: 4 });
   fire('spectra:metric-done', { metricIds: ['m1'] });
-  assert.equal(last.visible, true, 'm2 is still computing — the pill stays up');
+  assert.equal(last.visible, true, 'm2 still computing — the pill stays up');
+  assert.equal(last.progress, 0, 'entry-set churn keeps the bar indeterminate');
+  assert.equal(last.stage, 'compute', 'and the stage label steady');
   fire('spectra:metric-done', { metricIds: ['m2'] });
   await sleep(SETTLE + 50);
-  assert.equal(last.visible, false, 'every reported metric closed → idle');
+  assert.equal(last.visible, false, 'every reported metric closed → settles away');
+});
+
+test('a metric burst shorter than the spool never shows the pill', async () => {
+  fire('spectra:metric-progress', { metricId: 'm1', stage: 'compute', done: 0, total: 2 });
+  fire('spectra:metric-done', { metricIds: ['m1'] });
+  assert.equal(last.visible, false, 'the burst ended inside the window');
+  await sleep(SPOOL + 100);
+  assert.equal(last.visible, false, 'the cleared spool never fires — a light burst never surfaces');
+});
+
+test('a dismissed pill re-shows only at spool expiry (the metrics Q3 edge)', async () => {
+  fire('spectra:metric-progress', { metricId: 'm1', stage: 'compute', done: 0, total: 4 });
+  work.dismissWork();
+  assert.equal(last.visible, false, 'the ✕ hides the pill');
+  fire('spectra:metric-progress', { metricId: 'm2', stage: 'compute', done: 1, total: 4 });
+  fire('spectra:metric-done', { metricIds: ['m1'] });
+  assert.equal(last.visible, false, 'a metric update is a same-source update — no re-show inside the window (Q3)');
+  await sleep(SPOOL + 50);
+  assert.equal(last.visible, true, 'spool expiry lifts the dismissal (the metrics Q3 edge)');
+  fire('spectra:metric-done', { metricIds: ['m2'] });
+  await sleep(SETTLE + 50);
+  assert.equal(last.visible, false, 'and it settles away once the metrics close');
 });
 
 test('runWork refcounts concurrent same-source runs (busy until the LAST one settles)', async () => {

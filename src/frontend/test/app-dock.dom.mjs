@@ -45,7 +45,10 @@ import './compile-worker-node.mjs';
 // App's .wk-pill over lib/workstate.svelte.js — job-progress brings the
 // pill up with its determinate chip point, the ✕ hides the INDICATOR
 // while the job keeps running (same-source updates never re-show a
-// dismissed pill), a NEW source does re-show it, the last job-done hides
+// dismissed pill), a NEW source does re-show it (a non-metric one —
+// metric work sits behind its 2 s spool, pinned below), the metric spool
+// keeps a burst hidden inside its window and then shows the steady
+// indeterminate "computing" chip, the last job-done hides
 // only after the settle window (resetting dismissal so the next run
 // shows fresh), a held failure opens the pill with the failed chip and
 // is never settled away (the ✕ dismisses it), and style.css's fixed
@@ -818,13 +821,17 @@ fire('spectra:job-progress', { jobId: 901, stage: 'parse', progress: 0.7 });
 await sleep();
 check('same-source progress never re-shows a dismissed pill', !pill());
 
-// A NEW source starting re-shows it (Q3).
-fire('spectra:metric-progress', { metricId: 'wk1', stage: 'compute', done: 2, total: 4 });
+// A NEW source starting re-shows it (Q3) — a NON-metric source: metric
+// work sits behind its 2 s spool now (owner 2026-12-13), so it is no
+// longer this edge. The scan run is resolved after the checks below, so
+// it stays a live source across them.
+let releaseScan;
+const scanRun = work.runWork('scan', new Promise((r) => (releaseScan = r)));
 await sleep();
 check('a NEW source re-shows the dismissed pill', !!pill());
 
-fire('spectra:metric-done', { metricIds: ['wk1'] });
-await sleep();
+releaseScan();
+await scanRun;
 check('the pill stays while the job is still live', !!pill());
 fire('spectra:job-done', { jobId: 901 });
 await sleep();
@@ -836,6 +843,24 @@ await sleep();
 check('the next run shows fresh (dismissal reset at hide)', !!pill());
 fire('spectra:job-done', { jobId: 902 });
 await sleep(500);
+
+// The metric spool (owner 2026-12-13): metric work is light read-path
+// work, so a burst alone stays hidden inside the 2 s window; past it the
+// pill shows a STEADY indeterminate bar with the existing "computing"
+// label — never a figure (a metric's k/N belongs to its own cell chip).
+fire('spectra:metric-progress', { metricId: 'wk2', stage: 'compute', done: 1, total: 4 });
+await sleep();
+check('a metric burst alone stays hidden inside the 2 s spool window', !pill());
+await sleep(2100);
+check(
+  'past the spool the pill shows the indeterminate compute chip (no figure)',
+  !!pill() &&
+    !pill()?.querySelector('.chip-bar-fill:not(.indeterminate)') &&
+    (pill()?.querySelector('.chip-pct')?.textContent || '') === 'computing',
+  pill()?.textContent || '',
+);
+fire('spectra:metric-done', { metricIds: ['wk2'] });
+await sleep(500); // settle out before the hold section below
 
 // The free-memory addendum (owner 2026-12-07): while the gate is
 // actually holding a job back, the pill carries its "system memory
