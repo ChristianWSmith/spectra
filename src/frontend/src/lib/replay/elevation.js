@@ -3,8 +3,10 @@
 // Where two floors overlap on one radar picture, a player or item stood
 // on one of them and the mark says which. The floors are not drawn by
 // hand: the server learns them from the players' confirmed stands in
-// the imported matches (GET /api/elevation/<map>, see preload.js) and
-// sends one column per 2D grid cell that has two or more floor heights:
+// the imported matches and Replay reads the document from the analysis
+// stream's `floors` block — the same bytes GET /api/elevation/<map>
+// serves (see preload.js startElevation) — one column per 2D grid cell
+// that has two or more floor heights:
 //   {"cell":16,"offX":<num>,"offY":<num>,"columns":[[gx,gy,[z,...]], ...]}
 // Column (gx,gy) is centred at (gx*cell+offX, gy*cell+offY); z values are
 // floor heights (feet level), ascending. Nothing here is map-specific:

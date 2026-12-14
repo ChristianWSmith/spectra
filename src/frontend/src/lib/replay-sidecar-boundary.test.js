@@ -1,8 +1,8 @@
 // The Replay data boundary RATCHET (SIDECAR.md, owner addendum 2026-12-13):
-// Replay reads nothing but the replay sidecar. Today it still reads SQLite
-// through services.js; this test makes every such dependency explicit and
-// blocks new ones. Later waves (SIDECAR-PLAN.md S2..S6) delete entries; the
-// list shrinks to empty.
+// Replay reads nothing but the replay sidecar. The services.js functions its
+// import closure may use are the PERMANENT allow-list below — none of them a
+// SQLite read — and this test makes every such dependency explicit and blocks
+// new ones.
 //
 // The walk starts at lib/views/Replay.svelte and follows relative imports
 // (static, re-export, side-effect and dynamic `import()`) through JS and
@@ -42,10 +42,10 @@ const ALLOWED_FETCH_PREFIXES = [
   '/maps/', // bundled map transform metadata (static)
 ];
 
-// services.js functions the Replay closure may import, with the wave that
-// removes each one. "allowed" = not a SQLite read (voice already reads the
-// sidecar; prefs are the Wails kvstore; the rest are event glue or pure
-// helpers). The lead reconciles this list with w-sc2-meta at merge.
+// services.js functions the Replay closure may import — the permanent
+// allow-list of NON-SQLite services. Each entry carries its reason:
+// voice already reads the sidecar, prefs are the Wails kvstore, and the
+// rest is event glue or pure helpers.
 const SERVICE_RATCHET = {
   getReplayMeta: { wave: 'allowed', reason: 'replay meta from the sidecar meta.json alone (match facts, roster, rounds)' },
   saveExport: { wave: 'allowed', reason: 'native save dialog glue (save.js); Go streams the URL through app HTTP routes, no DB read' },
