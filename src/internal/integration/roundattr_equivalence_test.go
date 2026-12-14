@@ -110,7 +110,7 @@ var roundAttrTables = []string{"events", "generic_events", "chat", "sound_events
 // where it was dispatched.
 func TestBombHandoutBelongsToTheStartingRound(t *testing.T) {
 	em := &models.ExtractedMatch{
-		Match:   models.Match{Map: "de_test", TickRate: 64},
+		Match: models.Match{Map: "de_test", TickRate: 64},
 		Rounds: []models.Round{
 			{Number: 1, Winner: "t", Reason: "TargetBombed", StartTick: 100, EndTick: 900},
 			{Number: 2, Winner: "ct", Reason: "CTWin", StartTick: 1000, EndTick: 1900},
