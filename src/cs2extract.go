@@ -260,6 +260,7 @@ func stepMapPacks(cs2Dir string, d extractDirs, sel mapSelection, remembered []s
 		batch.packs = append(batch.packs, m.Record)
 	}
 	geoErrs, geoNotes := splitPoolFailures(geo.Errors, sel.Pool, remembered)
+	geoNotes = append(geoNotes, geo.Notes...)
 	render = extractStep{Name: stepNameRender, Count: len(geo.Maps), Items: geo.Maps, Errors: geoErrs, Notes: geoNotes}
 	// A remembered map this run did not re-extract keeps its previous files
 	// (carried over at promote); say so, so the user can see it.

@@ -13,12 +13,12 @@ func TestMapPackReplacesInPlace(t *testing.T) {
 	s := openMem(t)
 	first := models.MapPack{Map: "de_dust2", Radar: `{"file":"radar.png","width":2048,"height":2048}`,
 		Transform: `{"pos_x":-2476,"pos_y":3239,"scale":4.4}`, Sites: `{}`, Spawns: `{}`, Source: `{"note":"a"}`,
-		ExtractedAt: time.Now().Add(-time.Hour)}
+		ExtractedAt: time.Now().Add(-time.Hour), ExtractorVersion: 1}
 	if err := s.UpsertMapPack(first); err != nil {
 		t.Fatalf("insert: %v", err)
 	}
 	second := models.MapPack{Map: "de_dust2", Radar: `{"file":"radar.png","width":2048,"height":2048}`,
-		Sites: `{"a":{"x":0.3,"y":0.4}}`, Spawns: `{}`, Source: `{"note":"b"}`}
+		Sites: `{"a":{"x":0.3,"y":0.4}}`, Spawns: `{}`, Source: `{"note":"b"}`, ExtractorVersion: 2}
 	if err := s.UpsertMapPack(second); err != nil {
 		t.Fatalf("replace: %v", err)
 	}
@@ -28,6 +28,9 @@ func TestMapPackReplacesInPlace(t *testing.T) {
 	}
 	if got.Sites != second.Sites || got.Source != second.Source {
 		t.Errorf("row after re-extraction = %+v, want the second write", got)
+	}
+	if got.ExtractorVersion != second.ExtractorVersion {
+		t.Errorf("extractor_version = %d, want %d (replaced with the row)", got.ExtractorVersion, second.ExtractorVersion)
 	}
 	if got.Transform != "" || got.Layers != "" {
 		t.Errorf("absent transform/layers read back as %q / %q, want empty", got.Transform, got.Layers)

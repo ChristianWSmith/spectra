@@ -1974,6 +1974,18 @@ at the end of the section.
   (2026-12-04); https://docs.rs/cs2-nav/latest/src/cs2_nav/constants.rs.html
   (2026-12-04); https://s2v.app/SchemaExplorer/cs2/convars (2026-12-04).
 
+- **Player hull dimensions (32 wide, 54 crouched)** — the player's collision
+  box is **32 units** wide and **54 units** tall while crouched (72 standing).
+  The floor map's clearance probe is exactly that box: `PlayerWidth` 32 and
+  `CrouchHeight` 54 in `internal/floors` (registered as FLOOR_PLAYER_WIDTH /
+  FLOOR_CROUCH_HEIGHT). cs2-nav's constants carry the same numbers
+  (`PLAYER_WIDTH` 32, `PLAYER_CROUCH_HEIGHT` 54) and cite Valve's mapper's
+  reference for them.
+  **Source** — https://docs.rs/cs2-nav/latest/src/cs2_nav/constants.rs.html
+  (2026-12-14), citing
+  https://developer.valvesoftware.com/wiki/Counter-Strike:_Global_Offensive/Mapper%27s_Reference
+  (2026-12-14).
+
 - **Jump height: 56 moving vs 65 stationary crouch (2026-12-05, owner)** —
   The crouch-jump max (65u) applies only to a STATIONARY vertical jump; a
   normal jump with horizontal travel tops out at **56 units** (owner,

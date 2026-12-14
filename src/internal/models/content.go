@@ -38,12 +38,32 @@ type ContentFacts struct {
 // ContentNotice is one thing a match uses that Spectra cannot fully use.
 // Missing is true when Spectra knows the name but the user's extracted CS2
 // data lacks it (read the CS2 data again); false when Spectra does not know
-// the name at all (a Spectra update is needed).
+// the name at all (a Spectra update is needed). Stale is true for a MAP whose
+// pack exists but was written by an OLDER extractor version: the data is
+// there and a re-read of the CS2 data brings it up to date — neither "not
+// extracted" nor "unsupported". Missing and Stale never both hold.
 type ContentNotice struct {
 	Kind    string `json:"kind"`
 	Name    string `json:"name"`
 	Missing bool   `json:"missing"`
+	Stale   bool   `json:"stale,omitempty"`
 }
+
+// MapState is what a map's extracted data holds, as the notice rule reads it:
+// the pack is absent, present but written by an older extractor version
+// (stale), or present and current. It is the answer to "has this map's data
+// been read by THIS build's extractor".
+type MapState string
+
+const (
+	// MapAbsent: no extracted pack for the map.
+	MapAbsent MapState = "absent"
+	// MapStale: a pack exists, written by an older extractor version — the
+	// notice asks for a re-read of the CS2 data (mappack.ExtractorVersion).
+	MapStale MapState = "stale"
+	// MapFresh: a pack exists and was written by the current extractor.
+	MapFresh MapState = "fresh"
+)
 
 // contentUnnamed is the parser's fallback for a weapon it could not resolve
 // (extract's wepName/throw paths). ContentFacts.Unnamed reports it, so the
@@ -57,22 +77,32 @@ const contentKnife = "Knife"
 
 // EvaluateContent returns the notices for facts, evaluated against the
 // current data: gunDataPresent reports whether the user's weapons data holds a
-// weapons.json key, and mapSupported reports whether a map name is in the
-// supported set. Nothing here is cached, so extracting data later clears a
-// notice and upgrading Spectra changes one, with no re-parse.
+// weapons.json key, mapSupported reports whether a map name is in the
+// supported set, and mapState says whether the map's extracted pack is absent,
+// stale (written by an older extractor) or current. Nothing here is cached, so
+// extracting data later clears a notice and upgrading Spectra changes one,
+// with no re-parse.
 //
 // Non-content names are excluded by the catalogs that already classify them:
 // equipmentExtras holds the Zeus (a non-firearm that can fire) and the gear,
 // so a name there is never a gun; the knife is the one parser name for every
 // knife model; a grenade is content only if it is a utility grenade, which
 // the throw rows of every grenade carry (ContentFacts keeps them out of Guns).
-func EvaluateContent(f ContentFacts, gunDataPresent func(weaponKey string) bool, mapSupported, mapExtracted func(name string) bool) []ContentNotice {
+func EvaluateContent(f ContentFacts, gunDataPresent func(weaponKey string) bool,
+	mapSupported func(name string) bool, mapState func(name string) MapState) []ContentNotice {
 	var out []ContentNotice
 	if m := mapBaseName(f.Map); m != "" {
+		supported := mapSupported(m)
+		state := MapAbsent
+		if supported {
+			state = mapState(m)
+		}
 		switch {
-		case !mapSupported(m):
+		case !supported:
 			out = append(out, ContentNotice{Kind: ContentMap, Name: m})
-		case !mapExtracted(m):
+		case state == MapStale:
+			out = append(out, ContentNotice{Kind: ContentMap, Name: m, Stale: true})
+		case state != MapFresh:
 			out = append(out, ContentNotice{Kind: ContentMap, Name: m, Missing: true})
 		}
 	}

@@ -9,27 +9,31 @@ import (
 
 // TestMapNoticeRouteEqualsEvaluateContent pins the map-content notice the asset
 // route serves (/api/mappack/<map>/notice.json) to models.EvaluateContent for
-// the three map states: unsupported (no pack, the CS2 install offers nothing),
-// missing (the install offers the map, no pack extracted) and extracted (the
-// pack is on disk, so there is no notice).
+// the four map states: unsupported (no pack, the CS2 install offers nothing),
+// missing (the install offers the map, no pack extracted), stale (a pack
+// written by an OLDER extractor version) and extracted (the pack is current,
+// so there is no notice).
 func TestMapNoticeRouteEqualsEvaluateContent(t *testing.T) {
 	const name = "de_dust2"
 	states := []struct {
-		label            string
-		extracted, offer bool
-		want             *models.ContentNotice
+		label string
+		state models.MapState
+		offer bool
+		want  *models.ContentNotice
 	}{
-		{"unsupported", false, false, &models.ContentNotice{Kind: models.ContentMap, Name: name}},
-		{"missing", false, true, &models.ContentNotice{Kind: models.ContentMap, Name: name, Missing: true}},
-		{"extracted", true, false, nil},
+		{"unsupported", models.MapAbsent, false, &models.ContentNotice{Kind: models.ContentMap, Name: name}},
+		{"missing", models.MapAbsent, true, &models.ContentNotice{Kind: models.ContentMap, Name: name, Missing: true}},
+		{"stale", models.MapStale, false, &models.ContentNotice{Kind: models.ContentMap, Name: name, Stale: true}},
+		{"extracted", models.MapFresh, false, nil},
 	}
 	for _, st := range states {
-		extracted := func(string) bool { return st.extracted }
+		present := func(string) bool { return st.state != models.MapAbsent }
+		state := func(string) models.MapState { return st.state }
 		offered := func(string) bool { return st.offer }
-		got := mapNoticeFor(name, extracted, offered)
+		got := mapNoticeFor(name, present, state, offered)
 		var want *models.ContentNotice
 		for _, n := range models.EvaluateContent(models.ContentFacts{Map: name}, func(string) bool { return false },
-			func(n string) bool { return extracted(n) || offered(n) }, extracted) {
+			func(n string) bool { return present(n) || offered(n) }, state) {
 			if n.Kind == models.ContentMap {
 				notice := n
 				want = &notice

@@ -21,14 +21,19 @@ func buildFloorMap(cs2Dir, mapName string) (*floors.File, floors.Stats, error) {
 // writeFloorArtifact builds a map's floor map from its collision geometry and
 // writes outDir/<map>.floors (beside .render and .doors). The decoded shapes
 // are dropped as soon as the build returns, so the map job holds them for one
-// build only.
-func writeFloorArtifact(cs2Dir, mapName, outDir string) error {
-	f, _, err := buildFloorMap(cs2Dir, mapName)
+// build only. It returns a note for the run when the build dropped a
+// walkable face it could not rasterize (floors.Stats.Skipped — the map's
+// floor map is still written, and the finding is reported, never silent).
+func writeFloorArtifact(cs2Dir, mapName, outDir string) (string, error) {
+	f, st, err := buildFloorMap(cs2Dir, mapName)
 	if err != nil {
-		return fmt.Errorf("floors: %w", err)
+		return "", fmt.Errorf("floors: %w", err)
 	}
 	if err := floors.WriteFile(filepath.Join(outDir, mapName+".floors"), f); err != nil {
-		return fmt.Errorf("floors: write: %w", err)
+		return "", fmt.Errorf("floors: write: %w", err)
 	}
-	return nil
+	if st.Skipped > 0 {
+		return fmt.Sprintf("%s: %d walkable face(s) skipped while building the floor map", mapName, st.Skipped), nil
+	}
+	return "", nil
 }

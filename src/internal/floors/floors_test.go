@@ -2,10 +2,12 @@ package floors
 
 import (
 	"bytes"
+	"math"
 	"path/filepath"
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/source2"
+	"github.com/ChristianWSmith/spectra/internal/thresholds"
 )
 
 // quadMesh is a horizontal, up-facing square of two triangles at height z.
@@ -245,4 +247,43 @@ func equalU32(a, b []uint32) bool {
 		}
 	}
 	return true
+}
+
+// TestSkippedWalkableFacesAreCounted: a walkable hull face the rasterizer
+// cannot rasterize — here a corrupt-scale span, far past the 1<<24 cell
+// guard — lands in Stats.Skipped, so the build reports it instead of
+// dropping it silently.
+func TestSkippedWalkableFacesAreCounted(t *testing.T) {
+	const big = float32(100000) // ±100 000 units: (200 000/16)² cells, far past 1<<24
+	h := source2.Hull{
+		Planes:   [][4]float32{{0, 0, 1, 0}},
+		Vertices: []source2.Vec3{{-big, -big, 0}, {big, -big, 0}, {big, big, 0}, {-big, big, 0}},
+		Min:      source2.Vec3{-big, -big, 0},
+		Max:      source2.Vec3{big, big, 0},
+	}
+	_, st, err := Build(Input{Hulls: []source2.Hull{h}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Skipped != 1 {
+		t.Fatalf("Skipped = %d, want 1 (the corrupt-scale walkable face)", st.Skipped)
+	}
+	if st.Surfaces != 0 {
+		t.Fatalf("Surfaces = %d, want 0 (nothing was rasterized)", st.Surfaces)
+	}
+}
+
+// TestCornerFitIsHalfTheCell pins the registry's standability corner offset
+// (thresholds.FloorCornerFit) to the lattice geometry it has to fit inside:
+// placementOffsets stands at ±FloorCornerFit, which must stay within half a
+// cell, or a corner placement would belong to a neighbouring column.
+func TestCornerFitIsHalfTheCell(t *testing.T) {
+	if thresholds.FloorCornerFit != CellSize/2 {
+		t.Fatalf("FloorCornerFit = %v, want CellSize/2 = %v", thresholds.FloorCornerFit, CellSize/2)
+	}
+	for _, off := range placementOffsets[1:] {
+		if math.Abs(off[0]) > CellSize/2 || math.Abs(off[1]) > CellSize/2 {
+			t.Errorf("placement offset %v reaches past half a cell (%v)", off, CellSize/2)
+		}
+	}
 }

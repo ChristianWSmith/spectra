@@ -10,6 +10,7 @@ type Stats struct {
 	Surfaces  int     // walkable surfaces rasterized (before the standable test)
 	Standable int     // surfaces a player can stand on
 	Floors    int     // connected components of the standable surfaces
+	Skipped   int     // walkable faces dropped as degenerate or corrupt-scale (never silent)
 	Seconds   float64 // wall time of the whole build
 }
 
@@ -112,7 +113,8 @@ func build(in Input, dropFaces bool) (*File, Stats, error) {
 		}
 	}
 	f.Floors = uint32(len(floorID))
-	st := Stats{Surfaces: nS, Standable: nStand, Floors: len(floorID), Seconds: time.Since(t0).Seconds()}
+	st := Stats{Surfaces: nS, Standable: nStand, Floors: len(floorID), Skipped: a.skipped,
+		Seconds: time.Since(t0).Seconds()}
 	return f, st, nil
 }
 

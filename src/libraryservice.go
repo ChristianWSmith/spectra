@@ -430,22 +430,55 @@ func (s *LibraryService) GetContentNotices(id int64) ([]models.ContentNotice, er
 		}
 	}
 	hasWeapon := func(k string) bool { return known[k] }
-	mapSupported := func(name string) bool { return s.mapPackOnDisk(name) || s.mapOffered(name) }
-	return models.EvaluateContent(facts, hasWeapon, mapSupported, s.mapPackOnDisk), nil
+	return models.EvaluateContent(facts, hasWeapon, s.mapSupported, s.mapPackState), nil
+}
+
+// mapSupported reports whether Spectra knows a map at all: it has an extracted
+// pack row (current OR stale — a stale pack still means Spectra read this
+// map), or the CS2 install offers it.
+func (s *LibraryService) mapSupported(name string) bool {
+	return s.mapPackState(name) != models.MapAbsent || s.mapOffered(name)
+}
+
+// mapPackState is a map's extraction state (models.MapState): absent with no
+// pack row, stale when the row was written by an OLDER pack extractor
+// (mappack.ExtractorVersion), fresh when it is this build's. A failed read is
+// absent — never a fresh pack this build did not verify.
+func (s *LibraryService) mapPackState(name string) models.MapState {
+	if s.st == nil {
+		return models.MapAbsent
+	}
+	p, ok, err := s.st.MapPack(name)
+	if err != nil {
+		// A failed read is not a current pack: say so, and report absent.
+		slog.Warn("map pack lookup", "map", name, "error", err)
+		return models.MapAbsent
+	}
+	if !ok {
+		return models.MapAbsent
+	}
+	if p.ExtractorVersion == mappack.ExtractorVersion {
+		return models.MapFresh
+	}
+	return models.MapStale
 }
 
 // mapContentNotice is one map's content notice (models.EvaluateContent for the
-// map): the pack is extracted when its radar image is on disk, and the CS2
-// install may offer the map. Nil when the map needs no notice.
+// map): the pack on disk says the map is offered its own data, its stored
+// extractor version says whether that data is current, and the CS2 install may
+// offer the map. Nil when the map needs no notice.
 func (s *LibraryService) mapContentNotice(name string) *models.ContentNotice {
-	return mapNoticeFor(name, mapRadarOnDisk, s.mapOffered)
+	return mapNoticeFor(name, mapRadarOnDisk, s.mapPackState, s.mapOffered)
 }
 
-// mapNoticeFor is the rule behind mapContentNotice: extracted and offered are the
-// two map facts; a map is supported when either holds.
-func mapNoticeFor(name string, extracted, offered func(string) bool) *models.ContentNotice {
-	supported := func(n string) bool { return extracted(n) || offered(n) }
-	for _, n := range models.EvaluateContent(models.ContentFacts{Map: name}, func(string) bool { return false }, supported, extracted) {
+// mapNoticeFor is the rule behind mapContentNotice: present says the pack is
+// on disk, state says whether it is current, offered says the install offers
+// the map. A map is supported when its pack is present or the install offers
+// it; a pack written by an OLDER extractor is STALE — the same notice path,
+// asking for a re-read of the CS2 data instead of an install.
+func mapNoticeFor(name string, present func(string) bool, state func(string) models.MapState, offered func(string) bool) *models.ContentNotice {
+	supported := func(n string) bool { return present(n) || offered(n) }
+	for _, n := range models.EvaluateContent(models.ContentFacts{Map: name}, func(string) bool { return false }, supported, state) {
 		if n.Kind == models.ContentMap {
 			notice := n
 			return &notice
@@ -566,18 +599,4 @@ func (s *LibraryService) FreeAllDemoCopies() (int64, error) {
 		}
 	}
 	return freed, nil
-}
-
-// mapPackOnDisk reports whether a map has an extracted pack (its map_packs row).
-func (s *LibraryService) mapPackOnDisk(name string) bool {
-	if s.st == nil {
-		return false
-	}
-	ok, err := s.st.HasMapPack(name)
-	if err != nil {
-		// A failed read is not a missing pack: say so, and report none (the notice stays).
-		slog.Warn("map pack lookup", "map", name, "error", err)
-		return false
-	}
-	return ok
 }

@@ -132,6 +132,23 @@ const (
 	// split, LEVEL_GAP, and the zone editor's FLOOR_GAP read the JS copy).
 	CrouchHeight = 54
 
+	// Floor build (internal/floors): the clearance box the standability probe
+	// raises (PlayerWidth wide, CrouchHeight tall — CS2.md "Player hull
+	// dimensions (32 wide, 54 crouched)"), the owner-given walkable slope
+	// bound, and the standability corner offset (±half the 16-unit lattice
+	// cell: placementOffsets tries the cell centre and those four corners).
+	FloorPlayerWidth     = 32
+	FloorWalkableNormalZ = 0.7
+	FloorCornerFit       = 8
+
+	// Composed-coverage labelling (internal/mappack render_alpha): the
+	// solid/clear majority point of a draw's mapped footprint, the Wilson
+	// score interval's z the adaptive sampler decides on, and the smallest
+	// sample count that interval may decide on.
+	RenderCoverageThreshold  = 0.5
+	RenderWilsonZ            = 3
+	RenderMinAdaptiveSamples = 16
+
 	// Trade-kill defaults (AnalysisConfig seeds): the window in seconds and the opportunity
 	// radius in world units.
 	TradeWindowS     = 5.0
@@ -208,6 +225,42 @@ var All = []Entry{
 		Source:    Source{Kind: KindGame, Ref: "Crouched player hull height (54 units)"},
 		Consumers: Consumers{Go: true, JS: true}, Axis: AxisCodeConst,
 		Doc: "crouched player hull height: the clearance a floor deck needs and the smallest gap between two floor heights that can hold a player (54)",
+	},
+	{
+		Name: "FLOOR_PLAYER_WIDTH", Value: FloorPlayerWidth, Unit: "world units",
+		Source:    Source{Kind: KindGame, Ref: "Player hull dimensions (32 wide, 54 crouched)"},
+		Consumers: Consumers{Go: true}, Axis: AxisCodeConst,
+		Doc: "player hull width: the square clearance box the floor build's standability probe raises",
+	},
+	{
+		Name: "FLOOR_WALKABLE_NORMAL_Z", Value: FloorWalkableNormalZ, Unit: "normal z",
+		Source:    Source{Kind: KindOwner, Ref: "owner-given slope bound arccos(0.7) is about 45.6 degrees (floors/walkable.go)"},
+		Consumers: Consumers{Go: true}, Axis: AxisCodeConst,
+		Doc: "minimum face-normal z of a walkable surface (arccos(0.7) is about 45.6 degrees)",
+	},
+	{
+		Name: "FLOOR_CORNER_FIT", Value: FloorCornerFit, Unit: "world units",
+		Source:    Source{Kind: KindTuning, Ref: "standability corner placements at half the 16-unit lattice cell (floors/clearance.go placementOffsets)"},
+		Consumers: Consumers{Go: true}, Axis: AxisCodeConst,
+		Doc: "standing-point corner offset inside a lattice cell (plus or minus half the cell) the standability probe tries",
+	},
+	{
+		Name: "RENDER_COVERAGE_THRESHOLD", Value: RenderCoverageThreshold, Unit: "fraction",
+		Source:    Source{Kind: KindOwner, Ref: "composed-coverage label rule, owner-ratified 2026-12-04 (mappack/render_alpha.go)"},
+		Consumers: Consumers{Go: true}, Axis: AxisCodeConst,
+		Doc: "solid iff a draw's mapped footprint is at least this opaque (the composed-coverage label)",
+	},
+	{
+		Name: "RENDER_WILSON_Z", Value: RenderWilsonZ, Unit: "standard deviations",
+		Source:    Source{Kind: KindResearch, Ref: "Wilson score interval z of 3, a ~99.73% two-sided normal band (mappack/render_alpha.go)"},
+		Consumers: Consumers{Go: true}, Axis: AxisCodeConst,
+		Doc: "z of the Wilson score interval the adaptive composed-coverage sampler decides a label on",
+	},
+	{
+		Name: "RENDER_MIN_ADAPTIVE_SAMPLES", Value: RenderMinAdaptiveSamples, Unit: "samples",
+		Source:    Source{Kind: KindTuning, Ref: "smallest sample the Wilson interval may decide on (mappack/render_alpha.go)"},
+		Consumers: Consumers{Go: true}, Axis: AxisCodeConst,
+		Doc: "smallest sample count the Wilson interval may decide a material's composed-coverage label on",
 	},
 	{
 		Name: "UTIL_CARRY_MAX", Value: UtilCarryMax, Unit: "grenades",

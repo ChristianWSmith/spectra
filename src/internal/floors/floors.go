@@ -20,7 +20,7 @@ const (
 	// lattice points can never both sit inside one player's footprint.
 	CellSize = 16
 	// PlayerWidth is the player hull width (the clearance box is square).
-	PlayerWidth = 32
+	PlayerWidth = thresholds.FloorPlayerWidth
 	// CrouchHeight is the crouched hull height (the clearance box top).
 	CrouchHeight = thresholds.CrouchHeight
 	// StepHeight is sv_stepsize: the step band reserved above a standing point
@@ -28,7 +28,7 @@ const (
 	StepHeight = thresholds.FloorStepHeight
 	// WalkableNormalZ is the minimum face-normal z of a walkable surface
 	// (arccos(0.7) is about 45.6 degrees).
-	WalkableNormalZ = 0.7
+	WalkableNormalZ = thresholds.FloorWalkableNormalZ
 	// SurfaceDedupe merges candidate planes closer than this (world units).
 	SurfaceDedupe = 0.01
 )
@@ -82,6 +82,11 @@ type Analysis struct {
 	bvhs     []*source2.BVH
 	// keep is Input.Keep (nil keeps every cell).
 	keep Keeper
+	// skipped counts walkable faces the rasterizer dropped without
+	// rasterizing them — degenerate geometry or a corrupt-scale span (see
+	// rasterizeMeshSurfaces, rasterizeHullFaces, rasterizeRing). Counted,
+	// never silent: build reports it as Stats.Skipped.
+	skipped int
 	// triOrig[mesh][tri] is the input index of a kept triangle, and hullOrig[h]
 	// the input index of a kept hull: provenance for SurfaceDedupe's tie-break
 	// stays the input's order when geometry was dropped. Nil when nothing was.

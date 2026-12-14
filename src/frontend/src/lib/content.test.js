@@ -39,6 +39,16 @@ test('a supported map whose data is not read asks for a re-read, not an update',
   assert.doesNotMatch(text, /Spectra update/);
 });
 
+test('a map pack read by an older Spectra is named as stale and asks for the same re-read', () => {
+  const text = contentNoticeText({ kind: 'map', name: 'de_dust2', stale: true });
+  assert.match(text, /de_dust2/);
+  assert.match(text, /older version of Spectra/);
+  assert.match(text, /CS2 data/);
+  assert.doesNotMatch(text, /Spectra update/);
+  // A stale pack is not reported as never extracted.
+  assert.doesNotMatch(text, /isn't extracted/);
+});
+
 test('an unknown kind yields no line', () => {
   assert.equal(contentNoticeText({ kind: 'other', name: 'x' }), '');
 });

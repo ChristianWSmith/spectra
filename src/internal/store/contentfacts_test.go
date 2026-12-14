@@ -51,7 +51,7 @@ func TestContentFactsReadCountedRowsOnly(t *testing.T) {
 	// Through the evaluation: only the unsupported map, the unsupported firearm
 	// and the unsupported grenade are notices (no data is read yet, so the
 	// known AK-47 is Missing too).
-	got := models.EvaluateContent(f, func(string) bool { return false }, func(string) bool { return false }, func(string) bool { return true })
+	got := models.EvaluateContent(f, func(string) bool { return false }, func(string) bool { return false }, func(string) models.MapState { return models.MapFresh })
 	want := []models.ContentNotice{
 		{Kind: models.ContentMap, Name: "de_new"},
 		{Kind: models.ContentGun, Name: "AK-47", Missing: true},

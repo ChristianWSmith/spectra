@@ -5,6 +5,7 @@ import (
 	"sort"
 
 	"github.com/ChristianWSmith/spectra/internal/source2"
+	"github.com/ChristianWSmith/spectra/internal/thresholds"
 )
 
 // Stage 2 (trimmed) — the hull and mesh clearance probe that decides whether
@@ -284,11 +285,13 @@ func (a *Analysis) hullHit(mn, mx [3]float64) bool {
 
 // placementOffsets are the standing-point candidates inside one cell, in
 // probe order: the node centre (the historical placement), then the four
-// corners. CellSize/2 keeps every placement inside the cell it belongs to.
+// corners at ±FloorCornerFit. FloorCornerFit is half the lattice cell
+// (CellSize/2), so every placement stays inside the cell it belongs to —
+// pinned by TestCornerFitIsHalfTheCell.
 var placementOffsets = [][2]float64{
 	{0, 0}, // checked by the caller first; kept for a uniform list
-	{-CellSize / 2, -CellSize / 2},
-	{-CellSize / 2, CellSize / 2},
-	{CellSize / 2, -CellSize / 2},
-	{CellSize / 2, CellSize / 2},
+	{-thresholds.FloorCornerFit, -thresholds.FloorCornerFit},
+	{-thresholds.FloorCornerFit, thresholds.FloorCornerFit},
+	{thresholds.FloorCornerFit, -thresholds.FloorCornerFit},
+	{thresholds.FloorCornerFit, thresholds.FloorCornerFit},
 }
