@@ -324,6 +324,12 @@ CREATE TABLE IF NOT EXISTS events (
 	match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
 	seq INTEGER NOT NULL,
 	tick INTEGER NOT NULL DEFAULT 0,
+	-- observed_round: the round OPEN when the row was dispatched (import fact).
+	-- round: the ATTRIBUTED round, analysis-owned (the RoundAttribution derivation,
+	-- analytics.AttributedRound). The import seeds it with observed_round; a row
+	-- on the start tick of the next stored round moves to that round in analysis
+	-- (kill and damage rows keep theirs). Every reader of round reads this.
+	observed_round INTEGER NOT NULL DEFAULT 0,
 	round INTEGER NOT NULL DEFAULT 0,
 	kind TEXT NOT NULL DEFAULT '',
 	attacker TEXT NOT NULL DEFAULT '',
@@ -378,6 +384,9 @@ CREATE TABLE IF NOT EXISTS generic_events (
 	match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
 	name TEXT NOT NULL DEFAULT '',
 	tick INTEGER NOT NULL DEFAULT 0,
+	-- observed_round / round: as events (observed_round is the import fact; round is
+	-- analysis-owned, the RoundAttribution derivation).
+	observed_round INTEGER NOT NULL DEFAULT 0,
 	round INTEGER NOT NULL DEFAULT 0,
 	payload_json TEXT NOT NULL DEFAULT ''
 );
@@ -386,6 +395,7 @@ CREATE TABLE IF NOT EXISTS chat (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,
 	match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
 	tick INTEGER NOT NULL DEFAULT 0,
+	observed_round INTEGER NOT NULL DEFAULT 0,
 	round INTEGER NOT NULL DEFAULT 0,
 	steam_id TEXT NOT NULL DEFAULT '',
 	name TEXT NOT NULL DEFAULT '',
@@ -444,6 +454,7 @@ CREATE INDEX IF NOT EXISTS idx_chat_match_tick ON chat(match_id, tick);
 CREATE TABLE IF NOT EXISTS sound_events (
 	match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
 	tick INTEGER NOT NULL DEFAULT 0,
+	observed_round INTEGER NOT NULL DEFAULT 0,
 	round INTEGER NOT NULL DEFAULT 0,
 	steam_id TEXT NOT NULL DEFAULT '',
 	kind TEXT NOT NULL DEFAULT '',

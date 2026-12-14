@@ -467,28 +467,25 @@ func (a *agg) roundStart(tick int, warmup, pregame bool, timeLimit int, objectiv
 	}, "round_start")
 }
 
-// claimBoundary gives every row on the round's start tick to the round now
-// starting. The game dispatches some of them (C4 hand-out, round-prestart and
-// -poststart raw events, item and step rows) before RoundStart in the same
-// frame, so they were stamped with the round before. A round that is not
-// stored takes its boundary rows with it. Kill and damage rows keep the round
-// they were counted in: the round's first-kill, entry and per-round stats
-// were already credited there, so moving the row alone would make them
-// disagree. No such row sits on a start tick in the golden demos (de_nuke,
-// de_dust2), so the exception is defensive.
+// claimBoundary runs at every RoundStart. The rows on the round's start tick
+// that the game dispatches before RoundStart (C4 hand-out, round-prestart and
+// -poststart raw events, item and step rows) belong to the NEXT round by the
+// attribution rule, but the import keeps each row's round as it was open at
+// dispatch (round, stored as observed_round). The analysis RoundAttribution
+// derivation moves them (analytics.AttributedRound), so this function only
+// DROPS them when the round starting is not stored: a discarded round takes its
+// boundary rows with it, the same parse-scope discard as knife, warmup and
+// pregame. Kill and damage rows are never dropped.
 func (a *agg) claimBoundary(tick int, counted bool) {
-	next := a.currentRound + 1
+	if counted {
+		return
+	}
 	keep := func(kind string) bool {
 		return kind == models.EventKill || kind == models.EventDamage
 	}
 	drop := make(map[int]bool)
 	for i := len(a.events) - 1; i >= 0 && a.events[i].Tick == tick; i-- {
-		if keep(a.events[i].Kind) {
-			continue
-		}
-		if counted {
-			a.events[i].Round = next
-		} else {
+		if !keep(a.events[i].Kind) {
 			drop[i] = true
 		}
 	}
@@ -514,21 +511,9 @@ func (a *agg) claimBoundary(tick int, counted bool) {
 		}
 		a.frameTyped = fw
 	}
-	if !counted {
-		a.generic = trimTickTail(a.generic, tick, func(g models.GenericEvent) int { return g.Tick })
-		a.chatRows = trimTickTail(a.chatRows, tick, func(c models.Chat) int { return c.Tick })
-		a.soundEvents = trimTickTail(a.soundEvents, tick, func(s models.SoundEvent) int { return s.Tick })
-		return
-	}
-	for i := len(a.generic) - 1; i >= 0 && a.generic[i].Tick == tick; i-- {
-		a.generic[i].Round = next
-	}
-	for i := len(a.chatRows) - 1; i >= 0 && a.chatRows[i].Tick == tick; i-- {
-		a.chatRows[i].Round = next
-	}
-	for i := len(a.soundEvents) - 1; i >= 0 && a.soundEvents[i].Tick == tick; i-- {
-		a.soundEvents[i].Round = next
-	}
+	a.generic = trimTickTail(a.generic, tick, func(g models.GenericEvent) int { return g.Tick })
+	a.chatRows = trimTickTail(a.chatRows, tick, func(c models.Chat) int { return c.Tick })
+	a.soundEvents = trimTickTail(a.soundEvents, tick, func(s models.SoundEvent) int { return s.Tick })
 }
 
 // trimTickTail drops the rows at the end of a tick-ordered slice that sit on

@@ -316,7 +316,9 @@ const (
 
 	roundEconomyCols = `round, side, equip_value, money_sampled_sum, money_samples, spent`
 
-	eventCols = `seq, tick, round, kind, attacker, victim, assister, weapon,
+	// round and observed_round are both the import's round open at dispatch: analysis
+	// (RoundAttribution) rewrites round to the attributed round and leaves observed_round.
+	eventCols = `seq, tick, round, observed_round, kind, attacker, victim, assister, weapon,
 		headshot, wallbang, noscope, through_smoke, attacker_blind, attacker_inair, assisted_flash, distance,
 		hitgroup, dmg, victim_health, victim_armor, site, detail_json, raw_json, pos_x, pos_y, pos_z, apos_x, apos_y, apos_z, post_match`
 
@@ -546,7 +548,7 @@ func (s *Store) SaveExtracted(matchID int64, em *models.ExtractedMatch) error {
 
 	eventsStmt, err := tx.Prepare(
 		`INSERT INTO events (match_id, ` + eventCols + `)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 	)
 	if err != nil {
 		return fmt.Errorf("saving the match data: %w", err)
@@ -554,7 +556,7 @@ func (s *Store) SaveExtracted(matchID int64, em *models.ExtractedMatch) error {
 	defer eventsStmt.Close()
 	for i, e := range em.Events {
 		if _, err := eventsStmt.Exec(
-			matchID, i, e.Tick, e.Round, scrub(e.Kind), scrub(e.Attacker), scrub(e.Victim),
+			matchID, i, e.Tick, e.Round, e.Round, scrub(e.Kind), scrub(e.Attacker), scrub(e.Victim),
 			scrub(e.Assister), scrub(e.Weapon), b2i(e.Headshot), b2i(e.Wallbang), b2i(e.Noscope),
 			b2i(e.ThroughSmoke), b2i(e.AttackerBlind), nb2i(e.AttackerInAir), b2i(e.AssistedFlash), e.Distance, scrub(e.Hitgroup),
 			e.Dmg, e.VictimHealth, e.VictimArmor, scrub(e.Site), scrub(e.DetailJSON), scrub(e.RawJSON),
@@ -566,40 +568,40 @@ func (s *Store) SaveExtracted(matchID int64, em *models.ExtractedMatch) error {
 	}
 
 	genericStmt, err := tx.Prepare(
-		`INSERT INTO generic_events (match_id, name, tick, round, payload_json) VALUES (?, ?, ?, ?, ?)`,
+		`INSERT INTO generic_events (match_id, name, tick, round, observed_round, payload_json) VALUES (?, ?, ?, ?, ?, ?)`,
 	)
 	if err != nil {
 		return fmt.Errorf("saving the match data: %w", err)
 	}
 	defer genericStmt.Close()
 	for _, g := range em.GenericEvents {
-		if _, err := genericStmt.Exec(matchID, scrub(g.Name), g.Tick, g.Round, scrub(g.PayloadJSON)); err != nil {
+		if _, err := genericStmt.Exec(matchID, scrub(g.Name), g.Tick, g.Round, g.Round, scrub(g.PayloadJSON)); err != nil {
 			return fmt.Errorf("saving the match data: %w", err)
 		}
 	}
 
 	chatStmt, err := tx.Prepare(
-		`INSERT INTO chat (match_id, ` + chatCols + `) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		`INSERT INTO chat (match_id, observed_round, ` + chatCols + `) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 	)
 	if err != nil {
 		return fmt.Errorf("saving the match data: %w", err)
 	}
 	defer chatStmt.Close()
 	for _, c := range em.Chat {
-		if _, err := chatStmt.Exec(matchID, c.Tick, c.Round, scrub(c.SteamID), scrub(c.Name), scrub(c.Text), scrub(c.Kind), scrub(c.Channel)); err != nil {
+		if _, err := chatStmt.Exec(matchID, c.Round, c.Tick, c.Round, scrub(c.SteamID), scrub(c.Name), scrub(c.Text), scrub(c.Kind), scrub(c.Channel)); err != nil {
 			return fmt.Errorf("saving the match data: %w", err)
 		}
 	}
 
 	soundStmt, err := tx.Prepare(
-		`INSERT INTO sound_events (match_id, ` + soundEventsCols + `) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		`INSERT INTO sound_events (match_id, observed_round, ` + soundEventsCols + `) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 	)
 	if err != nil {
 		return fmt.Errorf("saving the match data: %w", err)
 	}
 	defer soundStmt.Close()
 	for _, se := range em.SoundEvents {
-		if _, err := soundStmt.Exec(matchID, se.Tick, se.Round, scrub(se.SteamID), scrub(se.Kind), scrub(se.Material), scrub(se.TeamPrefix), scrub(se.SOSName)); err != nil {
+		if _, err := soundStmt.Exec(matchID, se.Round, se.Tick, se.Round, scrub(se.SteamID), scrub(se.Kind), scrub(se.Material), scrub(se.TeamPrefix), scrub(se.SOSName)); err != nil {
 			return fmt.Errorf("saving the match data: %w", err)
 		}
 	}

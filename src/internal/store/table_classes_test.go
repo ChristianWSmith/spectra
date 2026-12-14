@@ -96,9 +96,11 @@ func TestComputeDenialsAreTheReasonedNonAxisWrites(t *testing.T) {
 		"aim_kills", "aim_shot_rules", "aim_shots", "grenade_links", "match_trade_forced_opps",
 		"matches", "player_career", "player_stats", "round_economy", "round_free_pistols", "round_loss_bonus",
 		"round_player_sides", "rounds", "throw_facts", "utility_flash_blinds",
+		// The round columns (RoundAttribution writes round; observed_round is the import's).
+		"chat", "events", "generic_events", "sound_events",
 	}
-	if !reflect.DeepEqual(sortedCopy(got), want) {
-		t.Fatalf("non-axis Compute writes = %v, want %v", sortedCopy(got), want)
+	if !reflect.DeepEqual(sortedCopy(got), sortedCopy(want)) {
+		t.Fatalf("non-axis Compute writes = %v, want %v", sortedCopy(got), sortedCopy(want))
 	}
 }
 

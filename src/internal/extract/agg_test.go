@@ -814,8 +814,9 @@ func TestDisconnectSelfKillCountsAsDeath(t *testing.T) {
 }
 
 // Rows on a round's start tick that the game dispatches before RoundStart
-// belong to the round starting there; a discarded round takes them away.
-// Kill rows stay with the round whose stats they were credited to.
+// keep the round that was open at dispatch (Round, stored as observed_round) at import: the
+// attribution to the round starting there is analytics.AttributedRound
+// (TestAttributedRound). A discarded round takes its boundary rows away.
 func TestBoundaryRowsFollowNextRound(t *testing.T) {
 	a := newAgg()
 	a.roundStart(1000, false, false, 115, "BOMB TARGET")
@@ -829,16 +830,17 @@ func TestBoundaryRowsFollowNextRound(t *testing.T) {
 		if ev.Tick != 2000 {
 			continue
 		}
-		want := 2
-		if ev.Kind == models.EventKill {
-			want = 1
+		// The import keeps the observed round (round 1 was open at dispatch) for every
+		// row on the start tick; the next round's claim is analysis's.
+		if ev.Kind == models.EventRoundStart {
+			continue // the new round's own start row: it was dispatched after roundStart
 		}
-		if ev.Round != want {
-			t.Errorf("%s on start tick: round = %d, want %d", ev.Kind, ev.Round, want)
+		if ev.Round != 1 {
+			t.Errorf("%s on start tick: observed round = %d, want 1 (the round open at dispatch)", ev.Kind, ev.Round)
 		}
 	}
-	if len(a.generic) != 1 || a.generic[0].Round != 2 {
-		t.Errorf("generic prestart round = %+v, want round 2", a.generic)
+	if len(a.generic) != 1 || a.generic[0].Round != 1 {
+		t.Errorf("generic prestart round = %+v, want round 1 (the round open at dispatch; analysis moves it)", a.generic)
 	}
 
 	// A discarded next round takes its boundary rows with it.

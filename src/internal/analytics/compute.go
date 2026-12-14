@@ -119,6 +119,15 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	if err != nil {
 		return fmt.Errorf("couldn't load the economy: %w", err)
 	}
+	// RoundAttribution runs first: every read of events.round below (the live
+	// events, the derivations' inputs) sees the attributed round. It is the
+	// registry's first stamp, so it reports the pass's first unit here (the
+	// stamp closure below is defined after the reads it needs).
+	if err := AttributeRounds(st, matchID); err != nil {
+		return fmt.Errorf("couldn't attribute the event rounds: %w", err)
+	}
+	done++
+	report(float64(done) / float64(totalSteps))
 	events, err := loadLiveEvents(st, matchID)
 	if err != nil {
 		return fmt.Errorf("couldn't load the events: %w", err)

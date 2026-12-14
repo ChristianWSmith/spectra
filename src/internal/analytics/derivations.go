@@ -97,6 +97,9 @@ const (
 	// the formula and gates EncounterBuild derives each sample's speed with from the stored
 	// positions. A code rule, so codeRuleValue supplies it.
 	InTickSpeedRule = "tick_speed_rule"
+	// InRoundAttributionRule is the round attribution boundary rule's canonical text
+	// (roundAttributionCanonical): the rows a next-round start tick claims and the rows it keeps.
+	InRoundAttributionRule = "round_attribution_rule"
 )
 
 // codeRuleValue is the canonical text of a declared input whose value is a code rule's
@@ -119,6 +122,8 @@ func codeRuleValue(name string) (value string, ok bool) {
 		return encounter.GeometryConstantsCanonical(), true
 	case InTickSpeedRule:
 		return encounter.SpeedRuleCanonical(), true
+	case InRoundAttributionRule:
+		return roundAttributionCanonical(), true
 	}
 	return "", false
 }
@@ -150,6 +155,12 @@ type Derivation struct {
 
 // Derivations is THE registry. Order is the Compute order.
 var Derivations = []Derivation{
+	// RoundAttribution moves each event, generic event, chat line and sound event to its attributed
+	// round (analytics.AttributedRound over the observed round the import stored and the rounds' start
+	// ticks). It runs FIRST: every derivation that reads a round consumes its rows. Its one rule input
+	// is the boundary rule's text.
+	{Name: "RoundAttribution", Version: 1, Tables: []string{"events", "generic_events", "chat", "sound_events"},
+		Inputs: []string{InRoundAttributionRule}, Entry: []string{"attributeRoundRows"}},
 	// TeamSides is the side-switch rule's one application (analytics.TeamSides): every team
 	// key (rounds.winner_team, matches.winner_team, player_stats.team and won, round_economy.team,
 	// round_player_sides.team) and the switch indexes Classify places its pistol rounds with.
@@ -166,35 +177,35 @@ var Derivations = []Derivation{
 	{Name: "FreePistols", Version: 2, Tables: []string{"round_free_pistols"},
 		Thresholds: []string{"FREE_PISTOL_VALUE"}, Entry: []string{"FreePistols"}},
 	{Name: "KillCredit", Version: 2, Tables: []string{"kill_credit"},
-		Entry: []string{"KillCredit"}},
+		Upstream: []string{"RoundAttribution"}, Entry: []string{"KillCredit"}},
 	{Name: "DamageCredit", Version: 3, Tables: []string{"damage_credit"},
-		Upstream: []string{"KillCredit"}, Entry: []string{"DamageCredit"}},
+		Upstream: []string{"RoundAttribution", "KillCredit"}, Entry: []string{"DamageCredit"}},
 	// EntryStreaks is the first-kill, entry and streak rule (round_entries,
 	// player_streaks). It reads the kill credit only: the counted kill decides the
 	// streak and the entry, and the round's sides are inside KillCredit.
 	{Name: "EntryStreaks", Version: 1, Tables: []string{"round_entries", "player_streaks"},
-		Upstream: []string{"KillCredit"}, Entry: []string{"EntryStreaks"}},
+		Upstream: []string{"RoundAttribution", "KillCredit"}, Entry: []string{"EntryStreaks"}},
 	{Name: "Clutches", Version: 1, Tables: []string{"clutches"},
-		Inputs: []string{InAliveRule}, Upstream: []string{"KillCredit"}, Entry: []string{"Clutches"}},
+		Inputs: []string{InAliveRule}, Upstream: []string{"RoundAttribution", "KillCredit"}, Entry: []string{"Clutches"}},
 	{Name: "AliveCounts", Version: 2, Tables: []string{"round_alive_counts"},
-		Inputs: []string{InAliveRule}, Upstream: []string{"KillCredit"}, Entry: []string{"AliveCounts"}},
+		Inputs: []string{InAliveRule}, Upstream: []string{"RoundAttribution", "KillCredit"}, Entry: []string{"AliveCounts"}},
 	// TradeOpps is the ONE trade predicate (the credited trade of a death, its
 	// answered set). PlayerRounds (KAST "T") and KillTags (traded / untraded) read
 	// that set, so it sits before them in Compute order.
 	{Name: "TradeOpps", Version: 2, Tables: []string{"match_trade_opps", "match_trade_forced_opps", "trade_kill_tags"},
 		Inputs: []string{InTradeWindow, InTradeDistance, InTickRate}, Thresholds: []string{"UTIL_DEFAULT_TICK_RATE"},
-		Entry: []string{"tradeOppCounts"}},
+		Upstream: []string{"RoundAttribution"}, Entry: []string{"tradeOppCounts"}},
 	{Name: "PlayerRounds", Version: 4, Tables: []string{"player_round_stats"},
-		Upstream: []string{"KillCredit", "TradeOpps"}, Entry: []string{"PlayerRounds"}},
+		Upstream: []string{"RoundAttribution", "KillCredit", "TradeOpps"}, Entry: []string{"PlayerRounds"}},
 	{Name: "KillTags", Version: 3, Tables: []string{"kill_tags"},
-		Upstream: []string{"TradeOpps"}, Entry: []string{"KillTags"}},
+		Upstream: []string{"RoundAttribution", "TradeOpps"}, Entry: []string{"KillTags"}},
 	{Name: "DeathUtility", Version: 1, Tables: []string{"death_utility"},
-		Inputs: []string{InUtilPrices}, Upstream: []string{"KillCredit"}, Entry: []string{"DeathUtility"}},
+		Inputs: []string{InUtilPrices}, Upstream: []string{"RoundAttribution", "KillCredit"}, Entry: []string{"DeathUtility"}},
 	// DeathDrops is the inferred death-drop rule (the kill's stored last-held utility,
 	// the death inventory, the utility prices' tiebreak). Its inputs are stored facts
 	// and the price table only, so a price change re-derives it and nothing else.
 	{Name: "DeathDrops", Version: 2, Tables: []string{"death_drops"},
-		Inputs: []string{InUtilPrices}, Entry: []string{"DeathDrops"}},
+		Inputs: []string{InUtilPrices}, Upstream: []string{"RoundAttribution"}, Entry: []string{"DeathDrops"}},
 	// Classify reads each side's team and the switch indexes from TeamSides (no side-switch rule of its own).
 	{Name: "Classify", Version: 3, Tables: []string{"round_classifications", "round_side_classes"},
 		Inputs: []string{InBuy}, Upstream: []string{"TeamSides"}, Entry: []string{"Classify"}},
@@ -203,18 +214,18 @@ var Derivations = []Derivation{
 	// FlashPairs and Utility share matchedThrows, which consumes GrenadeLinks.
 	{Name: "FlashPairs", Version: 1, Inputs: []string{InTickRate},
 		Thresholds: []string{"UTIL_FLASH_WINDOW_S", "UTIL_PAIR_WINDOW_S", "UTIL_DEFAULT_TICK_RATE"},
-		Upstream:   []string{"GrenadeLinks"}, Entry: []string{"FlashPairs"}},
+		Upstream:   []string{"RoundAttribution", "GrenadeLinks"}, Entry: []string{"FlashPairs"}},
 	{Name: "Utility", Version: 1, Tables: []string{"utility_events"},
 		Inputs:     []string{InTickRate},
 		Thresholds: []string{"UTIL_BURN_WINDOW_S", "UTIL_HE_WINDOW_S", "UTIL_PAIR_WINDOW_S", "UTIL_DEFAULT_TICK_RATE"},
-		Upstream:   []string{"FlashPairs", "GrenadeLinks"}, Entry: []string{"Utility"}},
+		Upstream:   []string{"RoundAttribution", "FlashPairs", "GrenadeLinks"}, Entry: []string{"Utility"}},
 	// FlashBlinds stores the blind rule (the floor flag, the capped blind time, the
 	// kill that followed the blind): the floor is a declared Input, the cap a declared
 	// threshold, the kill credit an upstream.
 	{Name: "FlashBlinds", Version: 3, Tables: []string{"utility_flash_blinds"},
 		Inputs:     []string{InBlindFloor},
 		Thresholds: []string{"UTIL_BLIND_CAP_MS"},
-		Upstream:   []string{"FlashPairs", "Utility", "KillCredit"}, Entry: []string{"FlashBlindRows"}},
+		Upstream:   []string{"RoundAttribution", "FlashPairs", "Utility", "KillCredit"}, Entry: []string{"FlashBlindRows"}},
 	// AimFacts writes the knob-free aim facts (store.ReplaceAimFactsTx): the shots, the
 	// counted hits, the encounter sighting facts, the in-encounter shots and the kills with their
 	// first damage. It reads the raw events, the encounter tables (EncounterBuild) and the kill
@@ -223,7 +234,7 @@ var Derivations = []Derivation{
 		Tables:     []string{"aim_shots", "aim_hits", "aim_encounters", "aim_encounter_shots", "aim_kills"},
 		Inputs:     []string{InWeaponSpeeds},
 		Thresholds: []string{"COUNTER_STRAFE_FRACTION", "UTIL_DEFAULT_TICK_RATE"},
-		Upstream:   []string{"KillCredit", store.EncounterBuildDerivation}, Entry: []string{"AimFacts"}},
+		Upstream:   []string{"RoundAttribution", "KillCredit", store.EncounterBuildDerivation}, Entry: []string{"AimFacts"}},
 	// AimRules interprets the facts under the five aim settings (the analysis_settings rows,
 	// declared Inputs): the burst membership of each shot, the engagement and first in-cone shot
 	// of each encounter, and the kill grace of each kill.
@@ -233,7 +244,7 @@ var Derivations = []Derivation{
 		Upstream: []string{"AimFacts"}, Entry: []string{"AimRules"}},
 	{Name: "GrenadeLinks", Version: 2, Tables: []string{"grenade_links"},
 		Inputs: []string{InTickRate}, Thresholds: []string{"UTIL_PAIR_WINDOW_S", "UTIL_DEFAULT_TICK_RATE"},
-		Entry: []string{"GrenadeLinks", "grenadeLinkTicks"}},
+		Upstream: []string{"RoundAttribution"}, Entry: []string{"GrenadeLinks", "grenadeLinkTicks"}},
 	// ThrowFacts interprets each grenade throw's raw import facts (strength bucket, direction
 	// sector, speed) and pairs each throw with the thrower's last held-grenade snapshot (the
 	// THROW_SNAP_MAX_TICKS window, the same grenade type). It reads the stored raw values only,
@@ -241,9 +252,9 @@ var Derivations = []Derivation{
 	{Name: "ThrowFacts", Version: 3, Tables: []string{"throw_facts"},
 		Inputs:     []string{InTickRate, InThrowSectors},
 		Thresholds: []string{"THROW_STRENGTH_LEFT", "THROW_STRENGTH_RIGHT", "THROW_VEL_MAX_GAP_TICKS", "THROW_SNAP_MAX_TICKS", "UTIL_DEFAULT_TICK_RATE"},
-		Entry:      []string{"ThrowFacts"}},
+		Upstream:   []string{"RoundAttribution"}, Entry: []string{"ThrowFacts"}},
 	{Name: "ZoneLinks", Version: 2, Tables: []string{"event_zones"},
-		Inputs: []string{InZoneLinkKinds}, Upstream: []string{"Utility"}, Entry: []string{"ZoneLinks"}},
+		Inputs: []string{InZoneLinkKinds}, Upstream: []string{"RoundAttribution", "Utility"}, Entry: []string{"ZoneLinks"}},
 	// EncounterBuild is the encounter build rule (encbuild, run by EncounterBuildStep
 	// from the analysis sidecar and the match's events and rounds). Its rows and its
 	// stamp commit in one transaction (store.WriteDerivation). Its fingerprint reads
@@ -256,6 +267,7 @@ var Derivations = []Derivation{
 		Tables:     []string{"encounter_window_samples", "encounters", "encounter_windows"},
 		Inputs:     []string{InEncounterRule, InEncounterConstants, InTickSpeedRule},
 		Thresholds: []string{"SMOKE_RADIUS", "DOOR_BOUNDARY_WINDOW"},
+		Upstream:   []string{"RoundAttribution"},
 		// Entry is empty: the build's code lives in encbuild (outside this package's walk).
 	},
 	// The rollups below are written by Compute's shared body but are not
