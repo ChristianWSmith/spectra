@@ -233,6 +233,9 @@ function fixtures() {
     // A game-hull zone: its planes span z 100 to 200 (the hull's height), as a zone from the game has.
     2: [{ name: 'Hull', label: 'Hull', polygon: square(0, 0), zMin: null, zMax: null,
       planes: [[1, 0, 0, 100], [-1, 0, 0, 0], [0, 1, 0, 100], [0, -1, 0, 0], [0, 0, 1, 200], [0, 0, -1, -100]],
+      // The zone read carries the hull's height span (models.HullZRange over the planes).
+      hullZMin: 100,
+      hullZMax: 200,
       centroid: [50, 50, 150] }],
   };
   saveCalls.length = 0;
