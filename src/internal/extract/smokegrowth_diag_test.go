@@ -12,6 +12,7 @@ import (
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/option"
 
+	"github.com/ChristianWSmith/spectra/internal/smokerule"
 	"github.com/ChristianWSmith/spectra/internal/smokevox"
 )
 
@@ -107,21 +108,21 @@ func TestSmokeGrowthEvidence(t *testing.T) {
 		if g.size <= 0 || int64(len(g.buf)) < g.size {
 			continue
 		}
-		det := nearestVoxEvent(voxSampler.dets, g, -64, 0)
-		sm := growthSmoke{Entity: g.id, Round: g.round, DetTick: det.tick, FirstTick: g.firstTick, LastTick: g.lastTick}
-		if det.tick == 0 {
+		det := smokerule.NearestLifecycle(lifeRecs(voxSampler.dets), g.raw(), -64, 0)
+		sm := growthSmoke{Entity: g.id, Round: g.round, DetTick: det.Tick, FirstTick: g.firstTick, LastTick: g.lastTick}
+		if det.Tick == 0 {
 			sm.DetTick = g.firstTick
 		}
-		if det.hasPos {
-			sm.Det = [3]float64{det.x, det.y, det.z}
+		if det.HasPos {
+			sm.Det = [3]float64{det.X, det.Y, det.Z}
 		} else if g.haveOrigin {
 			sm.Det = [3]float64{g.lastX, g.lastY, g.lastZ}
 			sm.DetFromObs = true
 		} else {
 			continue
 		}
-		if exp := nearestVoxEvent(voxSampler.exps, g, 0, 64); exp.tick != 0 {
-			sm.ExpTick = exp.tick
+		if exp := smokerule.NearestLifecycle(lifeRecs(voxSampler.exps), g.raw(), 0, 64); exp.Tick != 0 {
+			sm.ExpTick = exp.Tick
 		}
 		log := g.buf[:g.size]
 		sm.Size = int(g.size)

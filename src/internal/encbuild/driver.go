@@ -12,8 +12,8 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/analytics"
 	"github.com/ChristianWSmith/spectra/internal/asidecar"
 	"github.com/ChristianWSmith/spectra/internal/encounter"
-	"github.com/ChristianWSmith/spectra/internal/extract"
 	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/smokerule"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
@@ -254,7 +254,7 @@ func LoadInputs(st *store.Store, matchID int64, matchesDir string) (Inputs, stri
 		Ticks:    ticks,
 		Doors:    doors,
 		Journals: journals,
-		HE:       extract.HEBlasts(events),
+		HE:       smokerule.HEBlasts(events),
 		Shots:    ShotsOf(events),
 		Rounds:   RoundRangesOf(spans, m.DurationTicks),
 		Smokes:   SmokeVolumesOf(events, generic),

@@ -23,6 +23,7 @@ import (
 
 	"github.com/ChristianWSmith/spectra/internal/encounter"
 	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/smokerule"
 )
 
 // ParserVersion is recorded per match (matches.parser_version).
@@ -701,7 +702,7 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 	// window stamping — read that one materialization (the owner's
 	// marriage ruling, 2026-12-06). Windows are on ⇒ journals are
 	// captured even when no sidecar sink is wired (visibility needs them).
-	var voxRecs []SmokeVoxRecord
+	var voxRecs []smokerule.SmokeVoxRecord
 	if opts.SmokeVoxels != nil || opts.Analysis != nil {
 		voxRecs = voxSampler.finish()
 	}
@@ -782,10 +783,10 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 	// the match (and its HE detonation rows) exists. The materialized
 	// cell deltas ride the records to the sidecar. The timelines this call
 	// returns are discarded here: the encounter build (encbuild) runs
-	// MaterializeSmokeVoxels itself on the stored journals, so both
+	// smokerule.MaterializeSmokeVoxels itself on the stored journals, so both
 	// consumers share one reconstruction.
 	if len(voxRecs) > 0 {
-		MaterializeSmokeVoxels(voxRecs, HEBlasts(m.Events))
+		smokerule.MaterializeSmokeVoxels(voxRecs, smokerule.HEBlasts(m.Events))
 		if opts.SmokeVoxels != nil {
 			if err := opts.SmokeVoxels.AddSmokeVoxels(voxRecs); err != nil {
 				return nil, fmt.Errorf("extract: smoke voxel sink: %w", err)

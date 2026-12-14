@@ -9,6 +9,7 @@ import (
 
 	"github.com/ChristianWSmith/spectra/internal/encounter"
 	"github.com/ChristianWSmith/spectra/internal/extract"
+	"github.com/ChristianWSmith/spectra/internal/smokerule"
 )
 
 // Reader serves one match's analysis file with range access. It
@@ -187,7 +188,7 @@ func (r *Reader) Doors() ([]encounter.DoorTrack, error) {
 // SmokeVoxels returns the stored smoke generations. Cells is left nil: the
 // journal bytes are the stored truth and the cell stream is materialized
 // from them by the reconstruction.
-func (r *Reader) SmokeVoxels() ([]extract.SmokeVoxRecord, error) {
+func (r *Reader) SmokeVoxels() ([]smokerule.SmokeVoxRecord, error) {
 	if r.ix.Smokes.Len == 0 {
 		return nil, nil
 	}
@@ -199,9 +200,9 @@ func (r *Reader) SmokeVoxels() ([]extract.SmokeVoxRecord, error) {
 	if err := json.Unmarshal(raw, &wire); err != nil {
 		return nil, fmt.Errorf("%w: smoke voxels: %v", ErrCorrupt, err)
 	}
-	out := make([]extract.SmokeVoxRecord, 0, len(wire))
+	out := make([]smokerule.SmokeVoxRecord, 0, len(wire))
 	for _, s := range wire {
-		out = append(out, extract.SmokeVoxRecord{
+		out = append(out, smokerule.SmokeVoxRecord{
 			Entity: s.Entity, Round: s.Round, DetTick: s.DetTick, ExpTick: s.ExpTick,
 			DetX: s.Det[0], DetY: s.Det[1], DetZ: s.Det[2], Log: s.Log,
 		})

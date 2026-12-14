@@ -14,6 +14,7 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/encounter"
 	"github.com/ChristianWSmith/spectra/internal/extract"
 	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/smokerule"
 	"github.com/klauspost/compress/zstd"
 )
 
@@ -47,11 +48,11 @@ type smokeDoorFixture struct {
 // smokeDoorCapture collects the import's smoke journals (with the resolved
 // cells the import materialized) and the door tracks it hands to the sinks.
 type smokeDoorCapture struct {
-	smokes []extract.SmokeVoxRecord
+	smokes []smokerule.SmokeVoxRecord
 	doors  []encounter.DoorTrack
 }
 
-func (c *smokeDoorCapture) AddSmokeVoxels(recs []extract.SmokeVoxRecord) error {
+func (c *smokeDoorCapture) AddSmokeVoxels(recs []smokerule.SmokeVoxRecord) error {
 	c.smokes = append(c.smokes[:0:0], recs...)
 	return nil
 }
@@ -64,7 +65,7 @@ func (c *smokeDoorCapture) AddDoors(tracks []encounter.DoorTrack) error {
 // smokeDoorDigest reduces one parse's captured outputs to the fixture shape.
 func smokeDoorDigest(t *testing.T, c *smokeDoorCapture) smokeDoorFixture {
 	t.Helper()
-	smokes := append([]extract.SmokeVoxRecord(nil), c.smokes...)
+	smokes := append([]smokerule.SmokeVoxRecord(nil), c.smokes...)
 	sort.Slice(smokes, func(i, j int) bool {
 		if smokes[i].Round != smokes[j].Round {
 			return smokes[i].Round < smokes[j].Round
