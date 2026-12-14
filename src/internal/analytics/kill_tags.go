@@ -6,10 +6,10 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/models"
 )
 
-// Kill tag kinds produced by v1. The entry kind is
-// DEFERRED: extractor player_stats.entry_kills already carries per-player
-// entry attribution, and a position-based "committed onto site" rule needs
-// map packs the pure pass does not own (documented re-scope).
+// Kill tag kinds produced by v1. The opening kind is the round's first kill
+// (the entry attribution the scoreboard reads through EntryStreaks). A
+// position-based "committed onto site" entry rule needs map packs the pure
+// pass does not own, so it stays out (documented re-scope).
 const (
 	KindOpening  = "opening"
 	KindTrade    = "trade"

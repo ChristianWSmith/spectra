@@ -280,6 +280,15 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 		return err
 	}
 	stepDone()
+	// The entry streaks (round_entries, player_streaks): the first kill, the entry
+	// kills and deaths and the best streak, over the counted kills (EntryStreaks).
+	if err := stamp("EntryStreaks", func(tx *sql.Tx) error {
+		rounds, players := EntryStreaks(evs, credits)
+		return store.ReplaceEntryStreaksTx(tx, matchID, rounds, players)
+	}); err != nil {
+		return err
+	}
+	stepDone()
 	// The damage credit (damage_credit): one row per live damage event, the
 	// which-damage-counts rule every damage metric folds (DamageCredit reads the
 	// kill credit for the converted flag).

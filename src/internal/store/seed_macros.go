@@ -183,7 +183,7 @@ const teamFreeText = "NOT (COALESCE(a_side, '''') <> '''' AND a_side = v_side)"
 // count (readyMatchCond), so the window, its baseline and their deltas pool exactly the
 // matches map_matches counts — a match that left the ready pool disappears from them until it
 // finishes. It is written for a seed's own quoting context, hence sqlLiteral.
-var profileWindowMineText = "mine AS ( SELECT ps.match_id AS match_id, ps.won AS won, ps.entry_kills AS entry_kills, ps.entry_deaths AS entry_deaths, ROW_NUMBER() OVER ( ORDER BY (m.patch_version = 0) DESC, m.patch_version DESC, m.extracted_at DESC, m.id DESC ) AS rn FROM player_stats ps JOIN matches m ON m.id = ps.match_id WHERE ps.steam_id = :steam_id AND " + sqlLiteral(readyMatchCond) + " AND (:map = ''all'' OR m.map = :map) AND (:side = ''all'' OR ps.side = :side) )"
+var profileWindowMineText = "mine AS ( SELECT ps.match_id AS match_id, ps.won AS won, (SELECT COALESCE(es.entry_kills, 0) FROM player_streaks es WHERE es.match_id = ps.match_id AND es.steam_id = ps.steam_id) AS entry_kills, (SELECT COALESCE(es.entry_deaths, 0) FROM player_streaks es WHERE es.match_id = ps.match_id AND es.steam_id = ps.steam_id) AS entry_deaths, ROW_NUMBER() OVER ( ORDER BY (m.patch_version = 0) DESC, m.patch_version DESC, m.extracted_at DESC, m.id DESC ) AS rn FROM player_stats ps JOIN matches m ON m.id = ps.match_id WHERE ps.steam_id = :steam_id AND " + sqlLiteral(readyMatchCond) + " AND (:map = ''all'' OR m.map = :map) AND (:side = ''all'' OR ps.side = :side) )"
 
 // tradeOppsJoinText is the player's trade-opportunity row, joined to its player-stats row.
 const tradeOppsJoinText = "LEFT JOIN match_trade_opps mto ON mto.match_id = ps.match_id AND mto.steam_id = ps.steam_id"

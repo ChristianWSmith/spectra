@@ -88,7 +88,7 @@ func dmgEquivCapture(t *testing.T, st *store.Store, id int64, demo string) dmgEq
 	for _, r := range run(dmgEquivCapSQL["capCounted"], id) {
 		get(fmt.Sprint(r[0])).CapCounted = toInt64(r[1])
 	}
-	for _, r := range run(`SELECT steam_id, entry_kills, entry_deaths, best_streak FROM player_stats WHERE match_id = ? ORDER BY steam_id`, id) {
+	for _, r := range run(`SELECT ps.steam_id, COALESCE(es.entry_kills, 0), COALESCE(es.entry_deaths, 0), COALESCE(es.best_streak, 0) FROM player_stats ps LEFT JOIN player_streaks es ON es.match_id = ps.match_id AND es.steam_id = ps.steam_id WHERE ps.match_id = ? ORDER BY ps.steam_id`, id) {
 		p := get(fmt.Sprint(r[0]))
 		p.EntryKills, p.EntryDeaths, p.BestStreak = toInt64(r[1]), toInt64(r[2]), toInt64(r[3])
 	}
@@ -101,7 +101,7 @@ func dmgEquivCapture(t *testing.T, st *store.Store, id int64, demo string) dmgEq
 	for _, k := range keys {
 		out.Players = append(out.Players, *byAttacker[k])
 	}
-	for _, r := range run(`SELECT number, first_kill_steam, first_death_steam FROM rounds WHERE match_id = ? ORDER BY number`, id) {
+	for _, r := range run(`SELECT r.number, COALESCE(re.first_kill_steam, ''), COALESCE(re.first_death_steam, '') FROM rounds r LEFT JOIN round_entries re ON re.match_id = r.match_id AND re.round = r.number WHERE r.match_id = ? ORDER BY r.number`, id) {
 		out.Rounds = append(out.Rounds, dmgEquivRound{Number: toInt64(r[0]), FirstKill: fmt.Sprint(r[1]), FirstDeath: fmt.Sprint(r[2])})
 	}
 	return out

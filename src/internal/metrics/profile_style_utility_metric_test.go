@@ -137,7 +137,7 @@ func seedStyleTwoMatches(t *testing.T) (*store.Store, *ReadGate) {
 		{styleR, "t", "Bravo"},
 	} {
 		exec(`INSERT INTO players (match_id, steam_id, name, is_bot, side) VALUES (2, ?, ?, 0, ?)`, p.steam, p.steam, p.side)
-		exec(`INSERT INTO player_stats (match_id, steam_id, side, name, mvps, score, entry_kills, team) VALUES (2, ?, ?, ?, 0, 0, 0, ?)`,
+		exec(`INSERT INTO player_stats (match_id, steam_id, side, name, mvps, score, team) VALUES (2, ?, ?, ?, 0, 0, ?)`,
 			p.steam, p.side, p.steam, p.team)
 	}
 	exec(`INSERT INTO player_round_stats (match_id, round, steam_id) VALUES (2, 1, ?)`, styleP)

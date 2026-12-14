@@ -55,7 +55,9 @@ var tableClasses = map[string]tableClass{
 		RuleFields: []string{ruleTradeWindow, ruleTradeDistance}, Producers: []string{"TradeOpps"}},
 	// The one stored kill / team-kill / death / assist credit rule (one row per
 	// live kill event; analytics.KillCredit). Rule-versioned analysis output.
-	"kill_credit": {Kind: kindAnalysis, Readable: true, RuleAxis: true, Producers: []string{"KillCredit"}},
+	"kill_credit":    {Kind: kindAnalysis, Readable: true, RuleAxis: true, Producers: []string{"KillCredit"}},
+	"round_entries":  {Kind: kindAnalysis, Readable: true, RuleAxis: true, Producers: []string{"EntryStreaks"}},
+	"player_streaks": {Kind: kindAnalysis, Readable: true, RuleAxis: true, Producers: []string{"EntryStreaks"}},
 	// The one which-damage-counts rule (one row per live damage event;
 	// analytics.DamageCredit). Rule-versioned analysis output.
 	"damage_credit": {Kind: kindAnalysis, Readable: true, RuleAxis: true, Producers: []string{"DamageCredit"}},

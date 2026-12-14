@@ -297,7 +297,7 @@ var builtinSeed = []struct {
 		// retired opening_kills column); the preview runs at library
 		// scope, so the value is the career 3i over the seed's `rounds`
 		// denominator (72 career rounds) = i/24 per player.
-		name: "match_entry_rate", expr: "SELECT player_stats.steam_id AS subject_key, '' AS dim, 1.0*player_stats.entry_kills / NULLIF((SELECT COUNT(*) FROM rounds WHERE match_id = player_stats.match_id), 0) AS value FROM player_stats WHERE player_stats.match_id = :match_id AND player_stats.steam_id <> '' AND NOT is_bot_key(player_stats.steam_id)",
+		name: "match_entry_rate", expr: "SELECT player_stats.steam_id AS subject_key, '' AS dim, 1.0*(SELECT COALESCE(es.entry_kills, 0) FROM player_streaks es WHERE es.match_id = player_stats.match_id AND es.steam_id = player_stats.steam_id) / NULLIF((SELECT COUNT(*) FROM rounds WHERE match_id = player_stats.match_id), 0) AS value FROM player_stats WHERE player_stats.match_id = :match_id AND player_stats.steam_id <> '' AND NOT is_bot_key(player_stats.steam_id)",
 		scope: "match", format: "percent", shortName: "Entry%",
 		interpretation: "entry (first-blood) kills per round (corpus: career 3i / 72 rounds)",
 		rows:           8,
@@ -490,26 +490,26 @@ var builtinSeed = []struct {
 		rows:           8, wantAll: 0, wantLabels: eightLabels,
 	},
 	{
-		name: "match_entry_kills", expr: "SELECT ps.steam_id AS subject_key, '' AS dim, ps.entry_kills AS value FROM player_stats ps WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)",
+		name: "match_entry_kills", expr: "SELECT ps.steam_id AS subject_key, '' AS dim, (SELECT COALESCE(es.entry_kills, 0) FROM player_streaks es WHERE es.match_id = ps.match_id AND es.steam_id = ps.steam_id) AS value FROM player_stats ps WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)",
 		scope: "match", format: "int", shortName: "Open K",
 		interpretation: "first bloods (corpus: entry_kills = i per match × 3 matches = 3i — the 2026-11-18 swap of the retired opening_kills column)",
 		rows:           8, wantValues: []float64{3, 6, 9, 12, 15, 18, 21, 24}, wantLabels: eightLabels,
 	},
 	{
-		name: "match_entry_deaths", expr: "SELECT ps.steam_id AS subject_key, '' AS dim, ps.entry_deaths AS value FROM player_stats ps WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)",
+		name: "match_entry_deaths", expr: "SELECT ps.steam_id AS subject_key, '' AS dim, (SELECT COALESCE(es.entry_deaths, 0) FROM player_streaks es WHERE es.match_id = ps.match_id AND es.steam_id = ps.steam_id) AS value FROM player_stats ps WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)",
 		scope: "match", format: "int", shortName: "Open D",
 		interpretation: "first-blood victims (column absent → 0)",
 		rows:           8, wantAll: 0, wantLabels: eightLabels,
 	},
 	{
 		// Open +/-: the corpus's opening deaths are 0, so it equals the opening kills (3i).
-		name: "match_entry_plus_minus", expr: "SELECT ps.steam_id AS subject_key, '' AS dim, ps.entry_kills - ps.entry_deaths AS value FROM player_stats ps WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)",
+		name: "match_entry_plus_minus", expr: "SELECT ps.steam_id AS subject_key, '' AS dim, (SELECT COALESCE(es.entry_kills, 0) FROM player_streaks es WHERE es.match_id = ps.match_id AND es.steam_id = ps.steam_id) - (SELECT COALESCE(es.entry_deaths, 0) FROM player_streaks es WHERE es.match_id = ps.match_id AND es.steam_id = ps.steam_id) AS value FROM player_stats ps WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)",
 		scope: "match", format: "int", shortName: "Open +/-",
 		interpretation: "Formula: sum(entry_kills) minus sum(entry_deaths) — opening kills minus opening deaths, addressed per player (no partition) — the scoreboard's Open +/- column, beside Open D.",
 		rows:           8, wantValues: []float64{3, 6, 9, 12, 15, 18, 21, 24}, wantLabels: eightLabels,
 	},
 	{
-		name: "match_best_streak", expr: "SELECT player_stats.steam_id AS subject_key, '' AS dim, player_stats.best_streak AS value FROM player_stats WHERE player_stats.match_id = :match_id AND player_stats.steam_id <> '' AND NOT is_bot_key(player_stats.steam_id)",
+		name: "match_best_streak", expr: "SELECT player_stats.steam_id AS subject_key, '' AS dim, (SELECT COALESCE(es.best_streak, 0) FROM player_streaks es WHERE es.match_id = player_stats.match_id AND es.steam_id = player_stats.steam_id) AS value FROM player_stats WHERE player_stats.match_id = :match_id AND player_stats.steam_id <> '' AND NOT is_bot_key(player_stats.steam_id)",
 		scope: "match", format: "int", shortName: "Streak",
 		interpretation: "longest streak (column absent → 0); one player_stats row per subject-match, so max == the stored value",
 		rows:           8, wantAll: 0, wantLabels: eightLabels,
@@ -960,7 +960,7 @@ var builtinSeed = []struct {
 	// engine-side pins (emission, refusal set,
 	// filtered pool, empty pool) live in argmax_test.go.
 	{
-		name: "match_top_fragger", expr: "SELECT '' AS subject_key, '' AS dim, v AS value, idkey AS idkey FROM (SELECT mid, grp, idkey, v FROM (SELECT match_id AS mid, match_id AS grp, steam_id AS idkey, kills AS v, ROW_NUMBER() OVER (PARTITION BY match_id ORDER BY kills DESC, steam_id ASC) AS rn FROM (SELECT ps.match_id, ps.steam_id, ps.side, ps.name, ps.mvps, ps.score, ps.entry_kills, ps.entry_deaths, ps.best_streak, ps.team, ps.won, ps.map, COALESCE(f.kills, 0) AS kills\n  FROM player_stats ps\n  LEFT JOIN (WITH k AS (SELECT e.match_id, e.round, e.attacker, e.victim, e.assister, e.weapon, e.headshot, kc.counts_as_kill, kc.team_kill, kc.counts_as_death, kc.is_leaver_self_kill, kc.assist_kind FROM events e JOIN kill_credit kc ON kc.match_id = e.match_id AND kc.seq = e.seq WHERE e.match_id = :match_id),\nek AS (SELECT * FROM k WHERE counts_as_kill = 1),\nfold AS (\n    SELECT match_id, attacker AS steam_id, 'kills' AS f, COUNT(*) AS n FROM ek GROUP BY match_id, attacker\n  )\n  SELECT match_id, steam_id, SUM(CASE WHEN f = 'kills' THEN n END) AS kills FROM fold GROUP BY match_id, steam_id) f ON f.match_id = ps.match_id AND f.steam_id = ps.steam_id\n  WHERE ps.match_id = :match_id) player_stats WHERE player_stats.match_id = :match_id AND (player_stats.steam_id <> '' AND NOT is_bot_key(player_stats.steam_id))) WHERE rn = 1 ORDER BY mid, grp) WHERE mid = :match_id",
+		name: "match_top_fragger", expr: "SELECT '' AS subject_key, '' AS dim, v AS value, idkey AS idkey FROM (SELECT mid, grp, idkey, v FROM (SELECT match_id AS mid, match_id AS grp, steam_id AS idkey, kills AS v, ROW_NUMBER() OVER (PARTITION BY match_id ORDER BY kills DESC, steam_id ASC) AS rn FROM (SELECT ps.match_id, ps.steam_id, ps.side, ps.name, ps.mvps, ps.score, (SELECT COALESCE(es.entry_kills, 0) FROM player_streaks es WHERE es.match_id = ps.match_id AND es.steam_id = ps.steam_id) AS entry_kills, (SELECT COALESCE(es.entry_deaths, 0) FROM player_streaks es WHERE es.match_id = ps.match_id AND es.steam_id = ps.steam_id) AS entry_deaths, (SELECT COALESCE(es.best_streak, 0) FROM player_streaks es WHERE es.match_id = ps.match_id AND es.steam_id = ps.steam_id) AS best_streak, ps.team, ps.won, ps.map, COALESCE(f.kills, 0) AS kills\n  FROM player_stats ps\n  LEFT JOIN (WITH k AS (SELECT e.match_id, e.round, e.attacker, e.victim, e.assister, e.weapon, e.headshot, kc.counts_as_kill, kc.team_kill, kc.counts_as_death, kc.is_leaver_self_kill, kc.assist_kind FROM events e JOIN kill_credit kc ON kc.match_id = e.match_id AND kc.seq = e.seq WHERE e.match_id = :match_id),\nek AS (SELECT * FROM k WHERE counts_as_kill = 1),\nfold AS (\n    SELECT match_id, attacker AS steam_id, 'kills' AS f, COUNT(*) AS n FROM ek GROUP BY match_id, attacker\n  )\n  SELECT match_id, steam_id, SUM(CASE WHEN f = 'kills' THEN n END) AS kills FROM fold GROUP BY match_id, steam_id) f ON f.match_id = ps.match_id AND f.steam_id = ps.steam_id\n  WHERE ps.match_id = :match_id) player_stats WHERE player_stats.match_id = :match_id AND (player_stats.steam_id <> '' AND NOT is_bot_key(player_stats.steam_id))) WHERE rn = 1 ORDER BY mid, grp) WHERE mid = :match_id",
 		scope: "match", subject: "match", format: "identity", shortName: "",
 		interpretation: "the match's leading fragger by stored kills (corpus: Heidi, 16 kills, over the 8-player pool)",
 		rows:           3, wantValues: []float64{16, 16, 16}, wantLabels: "Heidi,Heidi,Heidi",
