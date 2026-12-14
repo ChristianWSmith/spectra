@@ -40,6 +40,32 @@ func stampFreshnessDerivation(name string) bool {
 	return name != "" && !slices.Contains(stampExcludedDerivations, name)
 }
 
+// PublishedFingerprints reads the published fingerprint rows: tick rate →
+// derivation → fingerprint.
+func (s *Store) PublishedFingerprints() (map[float64]map[string]string, error) {
+	res, err := s.db.Query(`SELECT derivation, tick_rate, fingerprint FROM analysis_fingerprints`)
+	if err != nil {
+		return nil, fmt.Errorf("couldn't read the analysis fingerprints: %w", err)
+	}
+	defer func() { _ = res.Close() }()
+	out := map[float64]map[string]string{}
+	for res.Next() {
+		var name, fp string
+		var rate float64
+		if err := res.Scan(&name, &rate, &fp); err != nil {
+			return nil, fmt.Errorf("couldn't read the analysis fingerprints: %w", err)
+		}
+		if out[rate] == nil {
+			out[rate] = map[string]string{}
+		}
+		out[rate][name] = fp
+	}
+	if err := res.Err(); err != nil {
+		return nil, fmt.Errorf("couldn't read the analysis fingerprints: %w", err)
+	}
+	return out, nil
+}
+
 // tablesProducedBy are the tables whose producers name the derivation, sorted.
 func tablesProducedBy(derivation string) []string {
 	var out []string

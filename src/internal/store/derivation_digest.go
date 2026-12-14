@@ -19,14 +19,18 @@ func (s *Store) MatchTableDigest(table string, matchID int64) (string, int, erro
 	if c, ok := tableClasses[table]; !ok || len(c.Producers) == 0 {
 		return "", 0, fmt.Errorf("table %q is not an analysis table", table)
 	}
-	// The matches table is keyed by its own id, and only its analysis column is digested: the
-	// rest of the header (the demo path, a temp directory in tests) is not derivation output.
-	// Every other analysis table is keyed by match_id and digested whole.
-	query := `SELECT * FROM ` + table + ` WHERE match_id = ?`
+	// The matches table is keyed by its own id; every other analysis table carries match_id.
+	key := "match_id"
 	if table == "matches" {
-		query = `SELECT id, winner_team FROM matches WHERE id = ?`
+		key = "id"
 	}
-	rows, err := s.db.Query(query, matchID)
+	// A table with Owned columns is digested over those alone: its other columns are
+	// ingest output (the demo path, timestamps) that no derivation writes.
+	sel := "*"
+	if owned := tableClasses[table].Owned; len(owned) > 0 {
+		sel = strings.Join(owned, ", ")
+	}
+	rows, err := s.db.Query(`SELECT `+sel+` FROM `+table+` WHERE `+key+` = ?`, matchID)
 	if err != nil {
 		return "", 0, fmt.Errorf("couldn't read %s: %w", table, err)
 	}

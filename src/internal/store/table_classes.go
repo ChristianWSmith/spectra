@@ -16,12 +16,12 @@ import "slices"
 var tableClasses = map[string]tableClass{
 	// Source facts (extract writes these; Kind is informational).
 	"events": {Kind: kindFact, Readable: true},
-	"rounds": {Kind: kindFact, Readable: true, Producers: []string{"TeamSides"},
+	"rounds": {Kind: kindFact, Readable: true, Producers: []string{"TeamSides"}, Owned: []string{"winner_team", "money_reset"},
 		Reason: "the side-switch rule (analytics TeamSides, store.ReplaceTeamSidesTx) fills this team key at analyze time; the import leaves it to the DEFAULT, so no import row carries a team (winner_team)"},
-	"round_economy": {Kind: kindFact, Readable: true, Producers: []string{"TeamSides"},
+	"round_economy": {Kind: kindFact, Readable: true, Producers: []string{"TeamSides"}, Owned: []string{"team"},
 		Reason: "the side-switch rule (analytics TeamSides, store.ReplaceTeamSidesTx) fills this team key at analyze time; the import leaves it to the DEFAULT, so no import row carries a team (team)"},
 	"chat": {Kind: kindFact, Readable: true},
-	"round_player_sides": {Kind: kindFact, Readable: true, Producers: []string{"TeamSides"},
+	"round_player_sides": {Kind: kindFact, Readable: true, Producers: []string{"TeamSides"}, Owned: []string{"team"},
 		Reason: "the side-switch rule (analytics TeamSides, store.ReplaceTeamSidesTx) fills this team key at analyze time; the import leaves it to the DEFAULT, so no import row carries a team (team)"},
 	"round_player_freeze_equip": {Kind: kindFact, Readable: true},
 	// The freeze-end loadout snapshot beside the values above: a fact table
@@ -36,7 +36,7 @@ var tableClasses = map[string]tableClass{
 	// pass's own outputs are stamped per derivation — match_derivation_stamps),
 	// so it carries no Producers; metrics that read it go behind through the
 	// match-write path (markTableWriteBehind on 'matches').
-	"matches": {Kind: kindFact, Readable: true, Producers: []string{"TeamSides"},
+	"matches": {Kind: kindFact, Readable: true, Producers: []string{"TeamSides"}, Owned: []string{"winner_team"},
 		Reason: "the side-switch rule (analytics TeamSides, store.ReplaceTeamSidesTx) fills this team key at analyze time; the import leaves it to the DEFAULT, so no import row carries a team (winner_team)"},
 	"players": {Kind: kindFact, Readable: true},
 	"teams":   {Kind: kindFact, Readable: true},
@@ -69,7 +69,7 @@ var tableClasses = map[string]tableClass{
 	"round_alive_counts": {Kind: kindAnalysis, Readable: true, RuleAxis: true, Producers: []string{"AliveCounts"}},
 	// player_stats is an ingest fact again: its trade_kills column (an
 	// analysis output) is retired, the trade kills are the trade_kill_tags rows.
-	"player_stats": {Kind: kindFact, Readable: true, Producers: []string{"TeamSides"},
+	"player_stats": {Kind: kindFact, Readable: true, Producers: []string{"TeamSides"}, Owned: []string{"team", "won"},
 		Reason: "the side-switch rule (analytics TeamSides, store.ReplaceTeamSidesTx) fills this team key at analyze time; the import leaves it to the DEFAULT, so no import row carries a team (team, won)"},
 	"player_round_stats": {Kind: kindAnalysis, Readable: true, RuleAxis: true,
 		RuleFields: []string{ruleTradeWindow}, Producers: []string{"PlayerRounds"}},
@@ -219,6 +219,11 @@ type tableClass struct {
 	// Producers name the analytics.Compute derivations that write this table
 	// (compute.go). Empty for tables Compute does not write.
 	Producers []string
+	// Owned are the columns the Producers write (a fact table's derivation
+	// columns, e.g. a team key). Empty means every column is derivation output.
+	// The golden-output digest covers only Owned, so ingest columns (timestamps,
+	// the import's own values) cannot move a derivation's pin.
+	Owned []string
 }
 
 // classTablesWhere is the sorted list of the tables whose class keep accepts.
