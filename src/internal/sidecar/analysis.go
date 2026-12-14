@@ -71,11 +71,16 @@ import (
 const AnalysisName = "analysis.json"
 
 // AnalysisStreamVersion is the manual format and rule version of analysis.json as
-// the producer (internal/library replayanalysis.go) writes it. Bump it whenever any
-// block's producer code or shape changes (kills, drops, windows, stats, kits,
-// floors, smokes, doors, teams). The producer folds it into the stream fingerprint, so a bump marks
-// every stored stream stale and reconciles it to a republish (like encounter.BuildVersion).
-const AnalysisStreamVersion = 3
+// the producer (internal/library replayanalysis.go) writes it. The producer folds
+// it into the stream fingerprint, so a bump marks every stored stream stale and
+// reconciles it to a republish (like encounter.BuildVersion).
+//
+// PRE-RELEASE FREEZE (owner, 2026-12-14): frozen at its introduction value of 1
+// until the first release — NO contract version is ever bumped pre-release
+// (developer data is disposable; wipe and re-import instead of declaring
+// staleness). After 1.0, bump it whenever any block's producer code or shape
+// changes (kills, drops, windows, stats, kits, floors, smokes, doors, teams).
+const AnalysisStreamVersion = 1
 
 // Analysis states recorded in meta.json's analysis block.
 const (
