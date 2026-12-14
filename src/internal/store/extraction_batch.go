@@ -29,7 +29,10 @@ type ExtractionWrite struct {
 	Weapons    []WeaponFact
 	WeaponsSet bool
 	Prices     map[string]int
-	PricesSet  bool
+	// Sides is each priced item's purchase side (equipment_prices.sides), delivered with the
+	// prices: a side change alone is written too, with no fingerprint (it feeds no analysis).
+	Sides     map[string]string
+	PricesSet bool
 	// Fingerprints are the prospective analysis fingerprints for every tick
 	// rate a publish covers (analytics.LiveFingerprintsByRate), computed by
 	// the caller from the NEW price state BEFORE the write: they commit in
@@ -72,13 +75,18 @@ func (s *Store) ApplyExtraction(w ExtractionWrite) (rulesChanged bool, err error
 	}
 	// Every read happens before the transaction opens: the write path is one
 	// connection.
-	pricesChanged := false
+	pricesChanged, sidesChanged := false, false
 	if w.PricesSet && len(w.Prices) > 0 {
 		old, err := s.EquipmentPrices()
 		if err != nil {
 			return false, err
 		}
 		pricesChanged = !samePrices(old, w.Prices)
+		oldSides, err := s.EquipmentSides()
+		if err != nil {
+			return false, err
+		}
+		sidesChanged = !sameSides(oldSides, w.Sides)
 	}
 	if pricesChanged && w.Fingerprints == nil {
 		// The crash window this parameter exists for: price rows without
@@ -104,10 +112,12 @@ func (s *Store) ApplyExtraction(w ExtractionWrite) (rulesChanged bool, err error
 			return false, err
 		}
 	}
-	if pricesChanged {
-		if err := writePricesTx(tx, w.Prices); err != nil {
+	if pricesChanged || sidesChanged {
+		if err := writePricesTx(tx, w.Prices, w.Sides); err != nil {
 			return false, err
 		}
+	}
+	if pricesChanged {
 		// The rule-input marking: prices move the round classes (see the function doc).
 		if err := markRuleInputsChangedTx(tx, priceRuleTables); err != nil {
 			return false, err

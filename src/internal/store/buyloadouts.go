@@ -29,6 +29,10 @@ const loadoutCols = `force_t, force_ct, full_t, full_ct`
 // extracted buy price).
 const equipmentPriceCols = `name, price`
 
+// equipmentSideCols is the equipment_prices side column (canonical equipment id → the side that
+// may buy it: 't', 'ct', or ” for both).
+const equipmentSideCols = `name, sides`
+
 // GetLoadouts returns the buy-loadout definitions, seeding the defaults on
 // first use (single-row table: id = 1). The seed is an UPSERT MISS with the
 // same shape as GetConfig's — concurrent first reads can all miss the
@@ -162,12 +166,17 @@ func (s *Store) SetEquipmentPrices(prices map[string]int) (bool, error) {
 	if samePrices(old, prices) {
 		return false, nil
 	}
+	// The sides are read before the transaction opens: the write path is one connection.
+	sides, err := s.EquipmentSides()
+	if err != nil {
+		return false, err
+	}
 	tx, err := s.db.Begin()
 	if err != nil {
 		return false, fmt.Errorf("couldn't save the equipment prices: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	if err := writePricesTx(tx, prices); err != nil {
+	if err := writePricesTx(tx, prices, sides); err != nil {
 		return false, err
 	}
 	if err := markRuleInputsChangedTx(tx, priceRuleTables); err != nil {
@@ -183,9 +192,10 @@ func (s *Store) SetEquipmentPrices(prices map[string]int) (bool, error) {
 // (the four team thresholds are derived from the prices).
 var priceRuleTables = ruleFieldTables(rulePrices)
 
-// writePricesTx replaces the equipment_prices rows with prices, in the caller's transaction. An
-// empty set is the caller's to skip (it is never a wipe).
-func writePricesTx(tx *sql.Tx, prices map[string]int) error {
+// writePricesTx replaces the equipment_prices rows with prices and their sides, in the caller's
+// transaction. An empty price set is the caller's to skip (it is never a wipe). An item with no
+// entry in sides keeps the empty side (both sides).
+func writePricesTx(tx *sql.Tx, prices map[string]int, sides map[string]string) error {
 	if _, err := tx.Exec(`DELETE FROM equipment_prices`); err != nil {
 		return fmt.Errorf("couldn't save the equipment prices: %w", err)
 	}
@@ -202,7 +212,7 @@ func writePricesTx(tx *sql.Tx, prices map[string]int) error {
 			continue // no price is absence, never "$0"
 		}
 		if _, err := tx.Exec(
-			`INSERT INTO equipment_prices (name, price) VALUES (?, ?)`, scrub(name), price,
+			`INSERT INTO equipment_prices (name, price, sides) VALUES (?, ?, ?)`, scrub(name), price, sides[name],
 		); err != nil {
 			return fmt.Errorf("couldn't save the equipment prices: %w", err)
 		}
@@ -265,6 +275,22 @@ func sameItems(a, b []models.LoadoutItem) bool {
 }
 
 // samePrices reports whether two price tables hold the same priced set.
+// sameSides reports whether two side maps hold the same purchase side for every item (an absent
+// item and an empty side are the same: both sides).
+func sameSides(a, b map[string]string) bool {
+	for k, v := range a {
+		if b[k] != v {
+			return false
+		}
+	}
+	for k, v := range b {
+		if a[k] != v {
+			return false
+		}
+	}
+	return true
+}
+
 func samePrices(a, b map[string]int) bool {
 	if len(a) != len(b) {
 		return false
@@ -275,6 +301,29 @@ func samePrices(a, b map[string]int) bool {
 		}
 	}
 	return true
+}
+
+// EquipmentSides returns the stored purchase side of each priced equipment item, keyed by
+// canonical id: "t" or "ct" for a one-side item, "" for both sides. Empty map before any
+// extraction (no side is known, and the caller treats an unknown side as allowed).
+func (s *Store) EquipmentSides() (map[string]string, error) {
+	rows, err := s.db.Query(`SELECT ` + equipmentSideCols + ` FROM equipment_prices`)
+	if err != nil {
+		return nil, fmt.Errorf("couldn't load the equipment sides: %w", err)
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var name, side string
+		if err := rows.Scan(&name, &side); err != nil {
+			return nil, fmt.Errorf("couldn't load the equipment sides: %w", err)
+		}
+		out[name] = side
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("couldn't load the equipment sides: %w", err)
+	}
+	return out, nil
 }
 
 // EquipmentPrices returns the stored extracted prices, keyed by canonical
