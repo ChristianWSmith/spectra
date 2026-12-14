@@ -58,6 +58,7 @@ The reserved binds are \`:match_id\`, \`:steam_id\` and \`:round\`. The engine s
 - **Match facts:** \`rounds\`, \`events\`, \`kill_tags\` (the kill tags), \`utility_events\`, \`chat\`, \`sound_events\`, \`round_player_money\`, \`round_player_freeze_equip\`, \`round_player_freeze_gear\`, \`death_inventory\`, \`death_positions\`, \`encounters\`, \`encounter_windows\`, \`encounter_window_samples\`.
 - **Map and weapon reference:** \`weapons\`.
 - **Per-player and per-round statistics:** \`player_stats\`, \`player_round_stats\`, \`round_economy\`, \`round_player_sides\`, \`round_classifications\`, \`round_side_classes\`, \`match_trade_opps\`.
+- **Career totals:** \`player_career\` — one row per player across the library: the name they play under, matches played, wins and the longest win streak.
 - **The raw event payload:** \`generic_events\`. Its \`payload_json\` keys come from the game's own event schema, so a statement that reads one key can break after a parser change.
 
 Everything else is closed to a statement: the app's own tables (metric and component definitions, reports, saved queries, saved filters, plugins, the analysis rule table) and the metric store itself. A metric reaches stored values only through \`metric('name')\`, which reads a saved metric's stored value for the same match, player or round (see [Other metrics](#metric-references)).
