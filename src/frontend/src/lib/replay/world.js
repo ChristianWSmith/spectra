@@ -17,7 +17,8 @@
 //           — no claim gate, no round policy, no category stamp: the
 //           feed's rules never reach the world);
 //         · the world PUSHES at startEngine: renderer.setGrenadeTracks
-//           + setLandmarks + setKitEvidence + setDecoyPlan, and the sfx
+//           + setLandmarks + setKitEvidence + setBombActions +
+//           setAliveCounts + setDecoyPlan, and the sfx
 //           engine's setLandmarks + setDecoyPlan — both halves take the
 //           SAME world object, so the two consumers can never see
 //           different rows.
@@ -151,7 +152,7 @@ async function loadWorldBody({ matchId, players, stateIndex, ticks }) {
   // had no door entities) with the door state spans from the analysis stream
   // (overlay.doorSpans, empty while pending) attached by identity.
   const doors = withDoorSpans(await loadDoors(matchId), overlay.doorSpans);
-  return buildWorld(
+  const world = buildWorld(
     hydrated,
     overlay.kits,
     areaStarts,
@@ -160,6 +161,10 @@ async function loadWorldBody({ matchId, players, stateIndex, ticks }) {
     smokeVox,
     doors,
   );
+  // The producer's attempt pairing and alive counts ride the world the rest
+  // of the analysis overlay does (the kitEv pattern): empty while the
+  // stream is pending — no rings, and the HUD keeps its frame-state read.
+  return { ...world, bombActions: overlay.bomb, aliveCounts: overlay.alive };
 }
 
 // buildWorld — raw (stamped) anchor rows → THE world object: the
@@ -514,6 +519,11 @@ export function pushWorldToRenderer(renderer, world, decoyPlan) {
   // treats null/absent as an EMPTY window map (no kit marker, never a
   // guessed one).
   renderer.setKitEvidence(world.kitEv);
+  // The producer's attempt pairing and the alive-count block ride the
+  // world beside it (the same fail-soft contract: absent/pending → no
+  // rings, and the HUD keeps its frame-state read — never a guess).
+  renderer.setBombActions(world.bombActions);
+  renderer.setAliveCounts(world.aliveCounts);
   renderer.setDecoyPlan(decoyPlan);
 }
 

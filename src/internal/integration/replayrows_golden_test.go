@@ -109,8 +109,8 @@ func decodeRowsJSON(t *testing.T, raw []byte) []sidecar.RowFact {
 	}
 	var out []sidecar.RowFact
 	for _, r := range doc.Rows {
-		if len(r) != 23 {
-			t.Fatalf("rows.json: a row has %d columns, want 23", len(r))
+		if len(r) != 24 {
+			t.Fatalf("rows.json: a row has %d columns, want 24", len(r))
 		}
 		flags := int(num(r[11]))
 		f := sidecar.RowFact{
@@ -127,6 +127,9 @@ func decodeRowsJSON(t *testing.T, raw []byte) []sidecar.RowFact {
 		if e := opt(r[22]); e != nil {
 			n := int(*e)
 			f.Entity = &n
+		}
+		if r[23] != nil { // null = no cat (a non-pickup row)
+			f.Cat = str(r[23])
 		}
 		out = append(out, f)
 	}
@@ -162,13 +165,17 @@ func oracleRows(t *testing.T, st *store.Store, matchID int64) []sidecar.RowFact 
 			PosX: e.PosX, PosY: e.PosY, PosZ: e.PosZ,
 			AttackerPosX: e.AttackerPosX, AttackerPosY: e.AttackerPosY, AttackerPosZ: e.AttackerPosZ,
 		}
-		if e.Kind == "grenade" || e.Kind == "grenade_throw" || e.Kind == "grenade_bounce" {
+		if e.Kind == "grenade" || e.Kind == "grenade_throw" || e.Kind == "grenade_bounce" || e.Kind == "weapon_pickup" {
 			dets, err := st.GetEventDetails([]int64{e.ID})
 			if err != nil {
 				t.Fatalf("GetEventDetails: %v", err)
 			}
 			if len(dets) == 1 {
-				f.Entity = oracleEntity(dets[0].DetailJSON)
+				if e.Kind == "weapon_pickup" {
+					f.Cat = oraclePickupCat(dets[0].DetailJSON)
+				} else {
+					f.Entity = oracleEntity(dets[0].DetailJSON)
+				}
 			}
 		}
 		out = append(out, f)
@@ -188,6 +195,16 @@ func oracleEntity(detail string) *int {
 	}
 	e := int(n)
 	return &e
+}
+
+// oraclePickupCat is library.pickupCat: the detail's string cat, else "".
+func oraclePickupCat(detail string) string {
+	var p map[string]any
+	if detail == "" || json.Unmarshal([]byte(detail), &p) != nil {
+		return ""
+	}
+	cat, _ := p["cat"].(string)
+	return cat
 }
 
 // inAirFlag decodes the replay rows' attacker-in-air bit: unknown (the

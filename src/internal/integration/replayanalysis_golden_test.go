@@ -118,6 +118,7 @@ func TestGoldenReplayAnalysisStreamEqualsDatabase(t *testing.T) {
 			Smokes [][]any         `json:"smokes"`
 			Doors  [][]any         `json:"doors"`
 			Teams  [][]any         `json:"teams"`
+			Alive  [][]any         `json:"alive"`
 		}
 		if err := json.Unmarshal(raw, &got); err != nil {
 			t.Fatalf("%s: stream is not JSON: %v", name, err)
@@ -149,6 +150,11 @@ func TestGoldenReplayAnalysisStreamEqualsDatabase(t *testing.T) {
 		}
 		checkSmokeDoorBlocks(t, root, id, name, got.Smokes, got.Doors)
 		checkTeamBlock(t, st, id, name, got.Teams)
+		// The alive block is the AliveCounts derivation's rows verbatim.
+		wantAlive := expectedAliveColumns(t, st, id)
+		if !reflect.DeepEqual(got.Alive, wantAlive) {
+			t.Errorf("%s: alive counts differ from the store (got %d, want %d rows)", name, len(got.Alive), len(wantAlive))
+		}
 		t.Logf("%s: %d kills, %d drops, %d windows, %d smokes, %d doors, analysis.json %d bytes", name, len(got.Kills), len(got.Drops), len(got.Windows), len(got.Smokes), len(got.Doors), len(raw))
 		_ = st.Close()
 	}
@@ -255,6 +261,72 @@ func expectedKillColumns(t *testing.T, st *store.Store, id int64) [][]any {
 // expectedDropColumns is the death-drop rows as the store reads them (weapon_drop
 // events and their details), in the stream's column order. sub is the drop's
 // category order (gun 1, util 2, kit 3).
+// expectedAliveColumns is the AliveCounts derivation's stored rows as the
+// stream's alive block carries them: [round, tick, seq, side, alive].
+func expectedAliveColumns(t *testing.T, st *store.Store, id int64) [][]any {
+	t.Helper()
+	rows, err := st.ListAliveCounts(id)
+	if err != nil {
+		t.Fatalf("ListAliveCounts: %v", err)
+	}
+	out := [][]any{}
+	for _, r := range rows {
+		out = append(out, roundTrip(t, []any{r.Round, r.Tick, r.Seq, r.Side, r.Alive}))
+	}
+	return out
+}
+
+// storeDropWindows runs the producer's drop-window rule over the store's// rows (the same reads library.attachDropWindows makes) — the oracle the
+// analysis-stream test appends to its drops columns. The RULE itself is
+// pinned against the JS by frontend streamrules.test.js and the analytics
+// unit tests; this pins the producer's wiring: the same inputs, attached
+// to the same drops.
+func storeDropWindows(t *testing.T, st *store.Store, id int64) map[int64]analytics.DropWindow {
+	t.Helper()
+	rows, err := st.GetEvents(models.EventFilter{MatchID: id, Kinds: []string{models.EventRoundStart, models.EventWeaponPickup}, Limit: store.MaxEventLimit})
+	if err != nil {
+		t.Fatalf("GetEvents window rows: %v", err)
+	}
+	in := analytics.DropWindowInput{}
+	var pickupIDs []int64
+	for _, r := range rows {
+		switch r.Kind {
+		case models.EventRoundStart:
+			in.RoundStarts = append(in.RoundStarts, r.Tick)
+		case models.EventWeaponPickup:
+			pickupIDs = append(pickupIDs, r.ID)
+		}
+	}
+	if len(pickupIDs) > 0 {
+		dets, err := st.GetEventDetails(pickupIDs)
+		if err != nil {
+			t.Fatalf("GetEventDetails pickups: %v", err)
+		}
+		byID := map[int64]string{}
+		for _, d := range dets {
+			byID[d.ID] = d.DetailJSON
+		}
+		for _, r := range rows {
+			if r.Kind != models.EventWeaponPickup {
+				continue
+			}
+			in.Pickups = append(in.Pickups, analytics.DropWinPickup{Tick: r.Tick, Round: r.Round, Weapon: r.Weapon, Cat: oraclePickupCat(byID[r.ID])})
+		}
+	}
+	dropRows, err := st.GetEvents(models.EventFilter{MatchID: id, Kinds: []string{models.EventWeaponDrop}, Limit: store.MaxEventLimit})
+	if err != nil {
+		t.Fatalf("GetEvents weapon_drop: %v", err)
+	}
+	for _, r := range dropRows {
+		in.Drops = append(in.Drops, analytics.DropWinDrop{ID: r.ID, Tick: r.Tick, Round: r.Round, Weapon: r.Weapon, X: r.PosX, Y: r.PosY})
+	}
+	out := map[int64]analytics.DropWindow{}
+	for _, w := range analytics.DropWindows(in) {
+		out[w.ID] = w
+	}
+	return out
+}
+
 func expectedDropColumns(t *testing.T, st *store.Store, id int64) [][]any {
 	t.Helper()
 	rows, err := st.GetEvents(models.EventFilter{MatchID: id, Kinds: []string{models.EventWeaponDrop}, Limit: store.MaxEventLimit})
@@ -277,6 +349,7 @@ func expectedDropColumns(t *testing.T, st *store.Store, id int64) [][]any {
 		byID[d.ID] = d.DetailJSON
 	}
 	out := [][]any{}
+	wins := storeDropWindows(t, st, id)
 	for _, r := range rows {
 		var p struct {
 			Cat     string `json:"cat"`
@@ -293,9 +366,19 @@ func expectedDropColumns(t *testing.T, st *store.Store, id int64) [][]any {
 		case "util":
 			sub = 2
 		}
+		// The window columns the producer attaches (null from, null to =
+		// no window / unbounded); the rule over the store rows is
+		// storeDropWindows (pinned against the JS by streamrules.test.js).
+		var winFrom, winTo any
+		if w, ok := wins[r.ID]; ok {
+			winFrom = w.From
+			if w.To != nil {
+				winTo = *w.To
+			}
+		}
 		out = append(out, roundTrip(t, []any{
 			r.Seq, sub, r.ID, r.Tick, r.Round, r.Attacker, r.AttackerName, r.Weapon, r.PostMatch,
-			r.PosX, r.PosY, r.PosZ, p.Cat, p.Mag, p.Reserve,
+			r.PosX, r.PosY, r.PosZ, p.Cat, p.Mag, p.Reserve, winFrom, winTo,
 		}))
 	}
 	return out

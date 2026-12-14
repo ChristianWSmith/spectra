@@ -96,7 +96,8 @@ import {
   trackVerts,
   flightPointAt,
 } from './replay/renderer.js';
-import { dropEvidenceAt, dropWindow } from './replay/drops.js';
+import { dropEvidenceAt, dropWindow, buildDropWindows } from './replay/drops.js';
+import { actionIntervals } from './replay/bomb.js';
 import { buildKitEvidence } from './replay/kits.js';
 import { buildElevation } from './replay/elevation.js';
 // The canonical synthetic-bot-id shape (the disconnect-line bot pin
@@ -7071,12 +7072,17 @@ test('plant/defuse progress ring: red arc on the planter, growing, seek-safe', (
   });
   r.resize();
   const mk = (ev) => normalizeEvent(ev, {});
-  r.setLandmarks([
+  const rows = [
     mk({ id: 1, seq: 1, tick: 100, round: 1, kind: 'bomb_plant_begin', attacker: '1' }),
     mk({ id: 2, seq: 2, tick: 300, round: 1, kind: 'bomb_plant', attacker: '1' }),
     mk({ id: 3, seq: 3, tick: 600, round: 1, kind: 'bomb_defuse_start', attacker: '2' }),
     mk({ id: 4, seq: 4, tick: 920, round: 1, kind: 'bomb_defuse', attacker: '2' }),
-  ]);
+  ];
+  r.setLandmarks(rows);
+  // The producer's pairing (the analysis stream's bomb block) arrives
+  // through setBombActions: the renderer pairs nothing (the JS reference
+  // computes here what analytics.ActionIntervals stores there).
+  r.setBombActions(actionIntervals(rows));
   const at = (tick) => {
     const mark = canvas.log.length;
     engine.seekTick(tick);
@@ -7152,10 +7158,12 @@ test('an aborted attempt’s ring stops at the abort tick (no completion)', () =
   });
   r.resize();
   const mk = (ev) => normalizeEvent(ev, {});
-  r.setLandmarks([
+  const rows = [
     mk({ id: 1, seq: 1, tick: 100, round: 1, kind: 'bomb_plant_begin', attacker: '1' }),
     mk({ id: 2, seq: 2, tick: 150, round: 1, kind: 'bomb_plant_abort', attacker: '1' }),
-  ]);
+  ];
+  r.setLandmarks(rows);
+  r.setBombActions(actionIntervals(rows));
   const at = (tick) => {
     const mark = canvas.log.length;
     engine.seekTick(tick);
@@ -7195,7 +7203,7 @@ test('defuse ring denominator: kit evidence at the attempt start (5 s vs 10 s)',
     mk({ id: 1, seq: 1, tick: 0, round: 1, kind: 'round_start' }),
     // bob holds a kit from 500 (the stream's holds block, below) — BEFORE
     // the attempt begins at 600, so hasKitAt('2', 600) answers true.
-    mk({ id: 2, seq: 2, tick: 500, round: 1, kind: 'weapon_pickup', attacker: '2', weapon: 'Defuse Kit' }),
+    mk({ id: 2, seq: 2, tick: 500, round: 1, kind: 'weapon_pickup', attacker: '2', weapon: 'Defuse Kit', cat: 'kit' }),
     mk({ id: 3, seq: 3, tick: 600, round: 1, kind: 'bomb_defuse_start', attacker: '2' }),
     mk({ id: 4, seq: 4, tick: 920, round: 1, kind: 'bomb_defuse', attacker: '2' }),
   ];
@@ -7211,6 +7219,7 @@ test('defuse ring denominator: kit evidence at the attempt start (5 s vs 10 s)',
   // BEFORE setKitEvidence: no hasKitAt → conservative 10 s (640 ticks)
   // → at 760, (760−600)/640 = 0.25 → a quarter turn (end angle 0).
   r.setLandmarks(rows);
+  r.setBombActions(actionIntervals(rows)); // the producer's pairing (stream `bomb`)
   const noKit = at(760);
   assert.ok(noKit, 'the defuse rings before any kit evidence arrives');
   assert.ok(Math.abs(noKit.args[4] - 0) < 1e-9, 'no kit evidence → 10 s denominator → a quarter turn');
@@ -7256,7 +7265,7 @@ function dropHarness({ layers, frames = 1300, extraRows = [] } = {}) {
   const canvas = recordingCanvas();
   const r = createRenderer(canvas, { engine, data, players });
   const mk = (ev) => normalizeEvent(ev, {});
-  r.setLandmarks([
+  const baseRows = [
     mk({
       id: 1, seq: 1, tick: 100, round: 1, kind: 'weapon_drop', attacker: '2',
       weapon: 'AK-47', posX: 80, posY: 80,
@@ -7266,12 +7275,25 @@ function dropHarness({ layers, frames = 1300, extraRows = [] } = {}) {
       id: 2, seq: 2, tick: 120, round: 1, kind: 'weapon_drop', attacker: '2',
       weapon: 'HE Grenade', posX: 20, posY: 20, dropCat: 'util',
     }),
-    // Someone takes the AK at tick 300 (same name, same round).
-    mk({ id: 3, seq: 3, tick: 300, round: 1, kind: 'weapon_pickup', attacker: '1', weapon: 'AK-47', posX: 80, posY: 80 }),
+    // Someone takes the AK at tick 300 (same name, same round; the
+    // stored cat is what admits it to the drop layer — drops.js).
+    mk({ id: 3, seq: 3, tick: 300, round: 1, kind: 'weapon_pickup', attacker: '1', weapon: 'AK-47', posX: 80, posY: 80, cat: 'gun' }),
     mk({ id: 4, seq: 4, tick: 500, round: 1, kind: 'round_end' }),
     mk({ id: 5, seq: 5, tick: 550, round: 2, kind: 'round_start' }),
     ...extraRows.map((row, i) => mk({ id: 10 + i, seq: 10 + i, ...row })),
-  ]);
+  ];
+  // The stored windows the producer writes (the analysis stream's drops
+  // block): the JS reference computes them here exactly as
+  // analytics.DropWindows does there — the renderer reads `win` and runs
+  // no window rule (pinned by the equivalence test).
+  const wins = buildDropWindows({
+    drops: baseRows.filter((r) => r.kind === 'weapon_drop'),
+    pickups: baseRows.filter((r) => r.kind === 'weapon_pickup'),
+    roundStarts: baseRows.filter((r) => r.kind === 'round_start'),
+  });
+  r.setLandmarks(
+    baseRows.map((row) => (row.kind === 'weapon_drop' && wins.has(row) ? { ...row, win: wins.get(row) } : row)),
+  );
   r.setIcons({
     // Deliberately NON-square gun art: 48×24 → 28×14 at
     // DROP_GUN_ICON_PX = 14 (aspect preserved, never squashed).
@@ -7468,7 +7490,7 @@ const kitDrop = (tick, x, y, over = {}) => ({
 });
 const kitPick = (tick, x, y, over = {}) => ({
   kind: 'weapon_pickup', tick, round: 1, attacker: '1', weapon: 'Defuse Kit',
-  posX: x, posY: y, posZ: 0, ...over,
+  posX: x, posY: y, posZ: 0, cat: 'kit', ...over,
 });
 const kRs = (tick, round = 1) => ({ kind: 'round_start', tick, round });
 const kRe = (tick, round = 1) => ({ kind: 'round_end', tick, round });
@@ -8427,11 +8449,12 @@ test('drops: the precomputed window answers exactly what dropEvidenceAt answers'
       { kind: 'weapon_drop', round: 2, tick: 820, weapon: 'Nova', x: 60, y: 60 }, // AFTER round 2's end (800): post-round
     ],
     pickups: [
-      { kind: 'weapon_pickup', round: 1, tick: 50, weapon: 'AK-47' }, // BEFORE the drop — no effect
-      { kind: 'weapon_pickup', round: 1, tick: 300, weapon: 'AK-47' }, // hides the AK
-      { kind: 'weapon_pickup', round: 1, tick: 500, weapon: 'Molotov' }, // wrong name — never hides
-      { kind: 'weapon_pickup', round: 2, tick: 650, weapon: 'AWP' }, // wrong round — never hides
-      { kind: 'weapon_pickup', round: 1, tick: 950, weapon: 'Glock-18' }, // wrong round — never hides
+      { kind: 'weapon_pickup', round: 1, tick: 50, weapon: 'AK-47', cat: 'gun' }, // BEFORE the drop — no effect
+      { kind: 'weapon_pickup', round: 1, tick: 300, weapon: 'AK-47', cat: 'gun' }, // hides the AK
+      { kind: 'weapon_pickup', round: 1, tick: 500, weapon: 'Molotov', cat: 'util' }, // wrong name — never hides
+      { kind: 'weapon_pickup', round: 2, tick: 650, weapon: 'AWP', cat: 'gun' }, // wrong round — never hides
+      { kind: 'weapon_pickup', round: 1, tick: 950, weapon: 'Glock-18', cat: 'gun' }, // wrong round — never hides
+      { kind: 'weapon_pickup', round: 1, tick: 200, weapon: 'AK-47', cat: 'other' }, // not a drop-layer pickup — never hides
     ],
     roundEnds: [
       { kind: 'round_end', round: 1, tick: 600 },
@@ -9780,12 +9803,14 @@ test('colorblind: the defuse arc is dashed, the plant arc stays solid', () => {
   const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
   r.resize();
   const mk = (ev) => normalizeEvent(ev, {});
-  r.setLandmarks([
+  const ringRows = [
     mk({ id: 1, seq: 1, tick: 100, round: 1, kind: 'bomb_plant_begin', attacker: '1' }),
     mk({ id: 2, seq: 2, tick: 300, round: 1, kind: 'bomb_plant', attacker: '1' }),
     mk({ id: 3, seq: 3, tick: 600, round: 1, kind: 'bomb_defuse_start', attacker: '2' }),
     mk({ id: 4, seq: 4, tick: 920, round: 1, kind: 'bomb_defuse', attacker: '2' }),
-  ]);
+  ];
+  r.setLandmarks(ringRows);
+  r.setBombActions(actionIntervals(ringRows));
   try {
     const ringsAt = (tick, color) => {
       const mark = canvas.log.length;

@@ -25,7 +25,7 @@
     onLibraryChanged,
   } from '../services.js';
   import { createEngine, SPEEDS } from '../replay/engine.js';
-  import { detailOf, loadDetailsStream } from '../replay/eventstream.js';
+  import { detailOf, loadDetailsStream, loadRowsStream } from '../replay/eventstream.js';
   import { REPLAY_PREF, replaySavedFilters } from '../replay/prefs.js';
   import { startProbeReport } from '../replay/probereport.js';
   import { soundBank } from '../replay/soundbank.js';
@@ -197,6 +197,10 @@ import { copyText as copyClipboard } from '../clipboard.js';
   //                    the renderer instead of re-deriving pack fields
   let data = $state(null); // parsed position store
   let rounds = $state([]);
+  // Round → the round_start row's stored timeLimit payload (the round
+  // clock's budget). Plain (not $state): hudFor reads it on every tick's
+  // paint, and a late arrival lands before playback starts.
+  let timeLimits = new Map();
   // The stored round sides (meta.roundSides) and the analysis teams rows, as the one
   // lookup module (lib/replay/sides.js) the renderer, the columns and the decoy plan read.
   const sideIdx = $derived(sideIndex({ rounds, roundSides, teams: analysisTeams }));
@@ -1362,6 +1366,9 @@ import { copyText as copyClipboard } from '../clipboard.js';
             freezeEndTick: r.freezeEndTick,
             endTick: r.endTick,
             bombSite: r.bombSite || '',
+            // The round_start payload's stored seconds (undefined when the
+            // stream has none → the renderer's ROUND_TIME_S fallback).
+            timeLimit: timeLimits.get(r.number),
           }
         : null,
       tickRate: meta?.tickRate,
@@ -2563,6 +2570,32 @@ import { copyText as copyClipboard } from '../clipboard.js';
           // The DEFAULT entry tick (no explicit ?tick=): resolved from the
           // first counted round, once rounds have landed.
           entryDefaultTick = defaultEntryTick();
+          maybeStart();
+        },
+      });
+      // The round clock budget: the round_start rows' stored timeLimit
+      // payload (detail_json `timeLimit`), read once through the memoized
+      // sidecar documents. Fail-soft: no rows, no payload or a failed read
+      // leaves the map empty and the clock keeps the renderer's
+      // ROUND_TIME_S fallback — a stored value only ever refines it.
+      reads.add('timeLimits', () => Promise.all([loadRowsStream(id), loadDetailsStream(id)]).catch(() => null), {
+        apply: (pair) => {
+          const map = new Map();
+          const [rows, details] = pair || [];
+          if (rows && details) {
+            for (const r of rows) {
+              if (r.kind !== 'round_start') continue;
+              const raw = detailOf(details, r.seq).detailJson;
+              if (!raw) continue;
+              try {
+                const p = JSON.parse(raw);
+                if (p && Number.isFinite(p.timeLimit)) map.set(r.round, p.timeLimit);
+              } catch {
+                /* an unparseable payload answers nothing */
+              }
+            }
+          }
+          timeLimits = map;
           maybeStart();
         },
       });

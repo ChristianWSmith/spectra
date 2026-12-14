@@ -25,6 +25,18 @@ export const UTIL_FLASH_CARRY_MAX = 2;
 // UTIL_DEFAULT_TICK_RATE (ticks/s): tick rate assumed when a match has none recorded
 export const UTIL_DEFAULT_TICK_RATE = 64;
 
+// PLANT_DURATION_S (s): fixed game duration of a plant attempt (200 ticks at 64 — the ring's denominator, never the observed span)
+export const PLANT_DURATION_S = 3.125;
+
+// DEFUSE_DURATION_S (s): fixed game duration of a defuse attempt without a kit (640 ticks at 64)
+export const DEFUSE_DURATION_S = 10;
+
+// DEFUSE_KIT_DURATION_S (s): fixed game duration of a defuse attempt with a kit (320 ticks at 64); an unanswerable kit reads as no kit
+export const DEFUSE_KIT_DURATION_S = 5;
+
+// C4_TIMER_S (s): planted C4 timer — bombEndTick's fallback when no terminator row is loaded (never a cap over a present row)
+export const C4_TIMER_S = 40;
+
 // AIM_ENGAGE_WINDOW_MS (ms): milliseconds after a sighting within which the player must damage or fire at the enemy for an engagement to count (2 s)
 export const AIM_ENGAGE_WINDOW_MS = 2000;
 

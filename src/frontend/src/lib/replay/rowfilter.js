@@ -25,9 +25,15 @@
 // (analysisoverlay.js) before filtering. The merged list must be in seq order.
 // A kind in neither list throws RowFilterUnsupported.
 //
+// A weapon_pickup row's membership follows its stored cat (drops.js
+// pickupInLayer): an "other" acquisition matches no filter, so the +N rows
+// every item_pickup now stores never reach the feed.
+//
 // Ordering and paging: the rows stream is kept in the store's read order
 // (seq, then sub), so the filtered list is already ordered; offset and
 // limit slice it the way eventWhere's LIMIT/OFFSET do.
+
+import { pickupInLayer } from './drops.js';
 
 
 // ROW_KINDS mirrors sidecar.ReplayRowKinds (internal/sidecar/rows.go). The
@@ -174,6 +180,10 @@ function matcherFor(filter, facts) {
   const sidePred = (r) => (steam) => index.sideAt.get(`${r.round}\u0001${steam}`) === sideValue;
   const teamPred = (r) => (steam) => teamOfPlayerIn(index, r.round, steam) === teamValue;
   return (r) => {
+    // A weapon_pickup row's FILTER membership follows its stored cat
+    // (drops.js pickupInLayer): an "other" acquisition (knife, C4,
+    // armour) matches no filter, so it never reaches the feed.
+    if (!pickupInLayer(r)) return false;
     if (sideOn && !endpointScope(r, scrub(f.killRole), sidePred(r))) return false;
     if (teamOn && !endpointScope(r, scrub(f.killRole), teamPred(r))) return false;
     if (roundFrom !== 0 && !(r.round >= roundFrom)) return false;

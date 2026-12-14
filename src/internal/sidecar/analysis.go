@@ -24,18 +24,24 @@ import (
 //	 "kills":   [[seq, countsAsKill, teamKill, countsAsDeath, isLeaverSelfKill,
 //	              assistKind, throughSmoke, attackerBlind, assistedFlash], ...],
 //	 "drops":   [[seq, sub, id, tick, round, attacker, attackerName, weapon,
-//	              postMatch, posX, posY, posZ, cat, mag, reserve], ...],
+//	              postMatch, posX, posY, posZ, cat, mag, reserve,
+//	              winFrom, winTo], ...],
 //	 "windows": [[steamId, round, startTick, endTick], ...],
 //	 "stats":   {"kda": [[seq, tick, killer, victim, assister], ...],
 //	             "dmg": [[seq, tick, attacker, amount], ...],
 //	             "rounds": [[startTick, started], ...]},
 //	 "kits":    {"holds":   [[steamId, fromTick, toTick|null], ...],
 //	             "windows": [[dropId, fromTick, toTick|null], ...]},
-//	 "floors":  <elevation document, or null when the map has no floor file>}
+//	 "floors":  <elevation document, or null when the map has no floor file>,
+//	 "bomb":    [[action, startTick, endTick, closedBy, steamId, round], ...],
+//	 "alive":   [[round, tick, seq, side, alive], ...]}
 //
 // kills holds one row per kill event (the kill credit flags; null = not analyzed).
-// drops holds one row per death_drops row, ordered (seq, sub). windows are the
-// merged encounter-visibility ranges (round, then start tick, per player).
+// drops holds one row per death_drops row, ordered (seq, sub); winFrom/winTo is
+// that drop's ground-visibility window (the producer's rule, analytics.DropWindows):
+// null winFrom = no window (a position-less drop is never drawn), winTo null =
+// unbounded (the last round with no pickup). windows are the merged
+// encounter-visibility ranges (round, then start tick, per player).
 // stats is the live scoreboard fold's contribution stream (the player card's
 // K/D/A/ADR at the playhead). The producer decides every rule (library
 // BuildAnalysisDoc): kda holds one row per credited live kill (killer = the
@@ -48,6 +54,16 @@ import (
 // player's [from, to) kit-holding ticks (to null = to the match's end), windows
 // the [from, to) ground ticks of each drawable kit death drop, keyed by its drop
 // id. Replay looks these up and applies no rule.
+// bomb is the plant/defuse ATTEMPT pairing (library analytics.ActionIntervals —
+// begin → completion | abort | round end, actor-gated, next-begin capped):
+// the producer pairs, Replay reads pairs (the ring's fraction is the fixed game
+// duration, bomb.js actionDurationTicks over the thresholds registry — never
+// the attempt's own span).
+// alive is the AliveCounts derivation's stored rows verbatim (round, kill tick,
+// seq, side, alive count): the HUD's per-side alive flank reads the last row at
+// or before the playhead in the current round and derives nothing (a playhead
+// before the round's first counting kill has no row — the HUD falls back to its
+// frame-state read there).
 // floors is the map's elevation document (the same bytes /api/elevation serves).
 // smokes is one row per smoke generation: round, projectile entity, detonation
 // tick, expiry tick (null when never observed), the detonation position (0.1 u)
@@ -75,6 +91,13 @@ const AnalysisName = "analysis.json"
 // block's producer code or shape changes (kills, drops, windows, stats, kits,
 // floors, smokes, doors, teams). The producer folds it into the stream fingerprint, so a bump marks
 // every stored stream stale and reconciles it to a republish (like encounter.BuildVersion).
+//
+// The stream's SHAPE grew on 2026-12-14 (drop windows on the drops rows, the
+// bomb attempt-pairing block, the alive-counts block) with the version LEFT AT
+// ITS BASELINE: per AGENTS.md "Versioning: build the machinery, freeze every
+// VALUE until release", no contract version is bumped before the first release —
+// a stored stream without the new blocks simply reads as current until the next
+// wipe/reprocess (the owner's accepted disposable-data tradeoff).
 const AnalysisStreamVersion = 3
 
 // Analysis states recorded in meta.json's analysis block.
@@ -108,7 +131,9 @@ type AnalysisKill struct {
 
 // AnalysisDrop is one death_drops row as the replay reads it. Cat, Mag and
 // Reserve are the drop's payload (the detail the replay shows); Mag and
-// Reserve are nil for a non-gun drop.
+// Reserve are nil for a non-gun drop. WinFrom/WinTo is the drop's stored
+// ground-visibility window (analytics.DropWindows): WinFrom nil = no window,
+// WinTo nil = unbounded (JS Infinity).
 type AnalysisDrop struct {
 	Seq          int
 	Sub          int
@@ -125,6 +150,28 @@ type AnalysisDrop struct {
 	Cat          string
 	Mag          *int
 	Reserve      *int
+	WinFrom      *int
+	WinTo        *int
+}
+
+// AnalysisAction is one paired plant/defuse attempt (analytics.ActionIntervals).
+type AnalysisAction struct {
+	Action   string
+	Start    int
+	End      int
+	ClosedBy string
+	SteamID  string
+	Round    int
+}
+
+// AnalysisAliveCount is one round_alive_counts row (the AliveCounts
+// derivation's output) as the replay's HUD flank reads it.
+type AnalysisAliveCount struct {
+	Round int
+	Tick  int
+	Seq   int
+	Side  string
+	Alive int
 }
 
 // AnalysisWindow is one merged enemy-visibility range of a player.
@@ -236,6 +283,8 @@ type AnalysisDoc struct {
 	Smokes []AnalysisSmoke
 	Doors  []AnalysisDoorSpans
 	Teams  []AnalysisTeamRound
+	Bomb   []AnalysisAction
+	Alive  []AnalysisAliveCount
 }
 
 // EncodeAnalysis marshals the document into analysis.json bytes. Deterministic:
@@ -258,6 +307,7 @@ func EncodeAnalysis(d AnalysisDoc) ([]byte, error) {
 			r.Seq, r.Sub, r.ID, r.Tick, r.Round, r.Attacker, r.AttackerName, r.Weapon, r.PostMatch,
 			optFloat(r.PosX), optFloat(r.PosY), optFloat(r.PosZ),
 			r.Cat, intOrNil(r.Mag), intOrNil(r.Reserve),
+			intOrNil(r.WinFrom), intOrNil(r.WinTo),
 		})
 	}
 	windows := make([][]any, 0, len(d.Windows))
@@ -328,6 +378,8 @@ func EncodeAnalysis(d AnalysisDoc) ([]byte, error) {
 		Smokes      [][]any         `json:"smokes"`
 		Doors       [][]any         `json:"doors"`
 		Teams       [][]any         `json:"teams"`
+		Bomb        [][]any         `json:"bomb"`
+		Alive       [][]any         `json:"alive"`
 	}
 	teams := make([][]any, 0, len(d.Teams))
 	for _, t := range d.Teams {
@@ -337,7 +389,15 @@ func EncodeAnalysis(d AnalysisDoc) ([]byte, error) {
 		}
 		teams = append(teams, []any{t.Round, t.TeamOnCT, t.TeamOnT, t.Winner, score, t.MatchPointCT, t.MatchPointT})
 	}
-	raw, err := json.Marshal(doc{d.Fingerprint, kills, drops, windows, stats{kda, dmg, rounds}, kits{holds, kitWindows}, floors, smokes, doors, teams})
+	bomb := make([][]any, 0, len(d.Bomb))
+	for _, a := range d.Bomb {
+		bomb = append(bomb, []any{a.Action, a.Start, a.End, a.ClosedBy, a.SteamID, a.Round})
+	}
+	alive := make([][]any, 0, len(d.Alive))
+	for _, c := range d.Alive {
+		alive = append(alive, []any{c.Round, c.Tick, c.Seq, c.Side, c.Alive})
+	}
+	raw, err := json.Marshal(doc{d.Fingerprint, kills, drops, windows, stats{kda, dmg, rounds}, kits{holds, kitWindows}, floors, smokes, doors, teams, bomb, alive})
 	if err != nil {
 		return nil, fmt.Errorf("couldn't encode the analysis stream: %w", err)
 	}

@@ -38,9 +38,9 @@
     "start_failed": 4,
     "weapon_drop": 273,
     "weapon_fire": 3880,
-    "weapon_pickup": 1030
+    "weapon_pickup": 1405
   },
-  "eventTotal": 8237,
+  "eventTotal": 8612,
   "eventKindsDistinct": 22,
   "genericDistinct": 43,
   "genericTotal": 20647,

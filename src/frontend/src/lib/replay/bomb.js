@@ -1,32 +1,43 @@
 // Canonical bomb (C4) lifecycle module — THE one place the replay-time
 // bomb state machine lives:
 //
-//   1. bombEndTick    — how long a PLANTED C4 marker stays on the map:
+//  1. bombEndTick    — how long a PLANTED C4 marker stays on the map:
 //                      plant → first same-round terminator (detonation,
 //                      defuse), capped by the NEXT round's start (see
-//                      killEndTick), with the 40 s C4 timer as the
-//                      fallback when NO terminator row is loaded — never
-//                      a cap over a present row (the recorded
-//                      plant → blast interval is 41 s; see bombEndTick).
+//                      killEndTick), with the C4 timer (the registry's
+//                      C4_TIMER_S, 40 s) as the fallback when NO
+//                      terminator row is loaded — never a cap over a
+//                      present row (the recorded plant → blast interval
+//                      is 41 s; see bombEndTick).
 //                      The round's win is not a terminator: the C4 keeps
 //                      ticking and explodes after it.
 //
 //   2. bombEvidenceAt — the DROPPED-C4 reconstruction rule (below).
 //
 //   3. actionIntervals / actionDurationTicks / actionProgressAt — the
-//                      plant/defuse ATTEMPT lifecycle (below): begin →
-//                      completion | abort | round-end fallback, the one
-//                      interval rule behind the renderer's progress
-//                      rings (and the row taxonomy ACTION_KINDS that
-//                      the sfx cue points read). The interval bounds the
-//                      ring's VISIBILITY; the ring's FRACTION is elapsed
-//                      over the fixed game duration (actionDurationTicks
-//                      — 10 s / 5 s defuse by kit, 3.125 s plant), never
-//                      over the attempt's own observed span (a fake
-//                      defuse aborts in 3–152 ticks and would race to
-//                      full otherwise). Sibling of bombEndTick, never a
-//                      part of it — that one is the PLANTED-MARKER
-//                      lifetime, this one is the ARMING/DEFUSING window.
+//                      plant/defuse ATTEMPT lifecycle: begin →
+//                      completion | abort | round-end fallback. The
+//                      PAIRING (actionIntervals) is the producer's
+//                      interpretation (the throw-snapshot precedent):
+//                      analytics.ActionIntervals runs it and the
+//                      analysis stream's `bomb` block carries the
+//                      stored intervals — the renderer's progress rings
+//                      read the stored pairs through setBombActions and
+//                      pair nothing; actionIntervals here stays as the
+//                      reference the equivalence pins run against
+//                      (src/lib/bomb.test.js and
+//                      test/fixtures/stream-rule-inputs.json via
+//                      streamrules.test.js). The interval bounds the
+//                      ring's VISIBILITY; the ring's FRACTION is
+//                      elapsed over the fixed game duration
+//                      (actionDurationTicks — the thresholds registry's
+//                      DEFUSE_KIT_DURATION_S / DEFUSE_DURATION_S /
+//                      PLANT_DURATION_S), never over the attempt's own
+//                      observed span (a fake defuse aborts in 3–152
+//                      ticks and would race to full otherwise).
+//                      Sibling of bombEndTick, never a part of it — that
+//                      one is the PLANTED-MARKER lifetime, this one the
+//                      ARMING/DEFUSING window.
 //
 // All are pure functions over pre-bucketed landmark rows (lib/replay/
 // landmarks.js normalizeEvent output: kind / round / tick plus x/y/z
@@ -37,17 +48,20 @@
 // pickup player's position on bomb_pickup (extract agg.bombDropped /
 // bombPickedUp).
 //
-// Deliberately NO Go twin: internal/analytics bombStateAt classifies
-// STATE for clutches (planted|carried|dropped|none) from the same
-// events and has no position need — a second position implementation
-// would be a layer with no consumer (AGENTS.md "one canonical way").
-// The dropped-C4 evidence is stored, not derived, on the Go side, so
-// there is no rule left to twin.
+// The bomb STATE twin (internal/analytics bombStateAt: planted|carried|
+// dropped|none for clutches) has no position need, so the stored rules
+// above and it never duplicate a rule (AGENTS.md "one canonical way").
 //
 // Unit-tested by src/lib/bomb.test.js (the lib test glob
 // src/lib/*.test.js picks it up).
 import { nextRoundStartTick, roundCutTick } from './roundcut.js';
-import { UTIL_DEFAULT_TICK_RATE } from '../thresholds.generated.js';
+import {
+  UTIL_DEFAULT_TICK_RATE,
+  PLANT_DURATION_S,
+  DEFUSE_DURATION_S,
+  DEFUSE_KIT_DURATION_S,
+  C4_TIMER_S,
+} from '../thresholds.generated.js';
 
 // hasBombPos reports whether a row carries a usable world position
 // (normalizeEvent aliases posX/posY → x/y; missing evidence stays
@@ -86,11 +100,11 @@ export function bombEndTick(plant, tr, explodes, defuses, roundStarts) {
   };
   consider(explodes);
   consider(defuses);
-  // No same-round terminator rows loaded → the C4 timer (40 s) is the
-  // hard fallback. Present rows are evidence, never capped: the 41 s
-  // recorded plant → blast (above) would otherwise truncate before the
-  // real explosion.
-  if (end === null) end = plant.tick + 40 * tr;
+  // No same-round terminator rows loaded → the C4 timer (the registry's
+  // C4_TIMER_S, 40 s) is the hard fallback. Present rows are evidence,
+  // never capped: the 41 s recorded plant → blast (above) would
+  // otherwise truncate before the real explosion.
+  if (end === null) end = plant.tick + C4_TIMER_S * tr;
   // The next round's start (rows are chronological, so the earliest
   // start strictly after the plant IS the next round's). Strictly after,
   // like killEndTick: a round_start on the plant's own tick is the
@@ -194,7 +208,13 @@ function actionActor(row) {
 
 // actionIntervals — THE plant/defuse ATTEMPT interval rule (sibling of
 // bombEndTick, which is the PLANTED-MARKER lifetime — never a part of
-// it). For every begin row, end = the earliest COMPLETION inside the
+// it). THE PRODUCER RUNS THIS RULE: analytics.ActionIntervals (port of
+// this function, internal/analytics/bombactions.go) pairs the attempts
+// and the analysis stream's `bomb` block carries the stored intervals
+// (the renderer's rings read them through setBombActions); this copy is
+// the reference the equivalence pins run against (bomb.test.js and
+// test/fixtures/stream-rule-inputs.json via streamrules.test.js).
+// For every begin row, end = the earliest COMPLETION inside the
 // attempt window — a completed plant/defuse always wins, completion
 // overrides any cancel (the spec's rule) — else the earliest ABORT in
 // the window, else the round-end fallback: that round's round_end at or
@@ -329,8 +349,8 @@ export function actionIntervals(rows) {
 // ordering note there).
 export function actionDurationTicks(action, hasKit, tickRate) {
   const tr = tickRate > 0 ? tickRate : UTIL_DEFAULT_TICK_RATE;
-  if (action === 'defuse') return (hasKit === true ? 5 : 10) * tr;
-  if (action === 'plant') return 3.125 * tr;
+  if (action === 'defuse') return (hasKit === true ? DEFUSE_KIT_DURATION_S : DEFUSE_DURATION_S) * tr;
+  if (action === 'plant') return PLANT_DURATION_S * tr;
   return null; // unknown family — no ring rather than a guessed duration
 }
 

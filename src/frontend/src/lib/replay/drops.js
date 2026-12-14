@@ -7,9 +7,13 @@
 //     reconstruction) but its OWN module: bomb.js is the C4
 //     lifecycle's home, this one is the death-drop layer's.
 //   dropWindow(d, ev) / buildDropWindows(ev) — the SAME rule as a
-//     precomputed visibility window per row (the renderer's per-frame
-//     lookup — pure, evaluated once in setLandmarks; see the notes on
-//     dropWindow for the equivalence proof).
+//     precomputed visibility window per row. THE PRODUCER RUNS IT:
+//     analytics.DropWindows (the port) stores each window on the
+//     analysis stream's drops row (winFrom/winTo) and the renderer reads
+//     the stored window (setLandmarks) — these functions are the pinned
+//     reference the equivalence runs against (src/lib/drops.test.js and
+//     test/fixtures/stream-rule-inputs.json via streamrules.test.js;
+//     see the notes on dropWindow for the equivalence proof).
 //
 // Rule, over an evidence bundle of pre-bucketed landmark rows
 // { drops, pickups, roundStarts } (landmarks.js
@@ -24,6 +28,8 @@
 //        so a previous round's drop can never anchor the current frame;
 //     3. a weapon_pickup of the SAME weapon name in the SAME round with
 //        d.tick < pickup ≤ T → null (somebody took it off the ground);
+//        only a drop-layer pickup counts (pickupInLayer — its stored
+//        cat is gun/util/kit, never "other");
 //     4. d carries a stored position → visible AT that position
 //        ({state: 'dropped'}); no position → null (draw nothing, never
 //        extrapolate).
@@ -62,6 +68,26 @@
 // only its own item terminators (the same-name pickup) and MINs the two.
 import { roundCutTick } from './roundcut.js';
 
+// DROP_PICKUP_CATS — the item_pickup categories that BELONG to the drop
+// layer and the drops feed: the classification extract stamps on every
+// stored pickup row (extract dropCat: "gun"|"util"|"kit"|"other"). A
+// row classified "other" — knife, C4, armour, every unknown name — is
+// the import's fact that an item changed hands and nothing more: it
+// never draws, never terminates a drop window and never enters the feed
+// (its membership follows its stored cat, never a re-derivation).
+export const DROP_PICKUP_CATS = ['gun', 'util', 'kit'];
+
+// pickupInLayer — THE membership test for a weapon_pickup row: its
+// stored cat decides. Non-pickup rows pass untouched (the gate is about
+// pickups only), and an absent cat fails: an unknown category is never
+// guessed into the layer. Pure — the three consumers (landmarks.js
+// rowCategory/normalizeWorld, rowfilter.js's matcher, this module's
+// window rule) share it, so the layer and the filter can never disagree.
+export function pickupInLayer(row) {
+  if (!row || row.kind !== 'weapon_pickup') return true;
+  return DROP_PICKUP_CATS.includes(row.cat);
+}
+
 // hasDropPos reports whether a row carries a usable world position
 // (normalizeEvent aliases posX/posY → x/y; missing evidence stays
 // null — the zero-vector convention of extract's posPtrs). Same rule
@@ -96,7 +122,12 @@ export function dropEvidenceAt(ev, tick) {
 
   // Pickup termination: a same-name pickup in the drop's round after
   // the drop and at/before T means the item is carried — not ground.
+  // Membership follows the pickup's stored cat (pickupInLayer): an
+  // "other" acquisition never terminates a drop (it cannot share a
+  // drop's name anyway — the classification is name-derived — so this
+  // gate pins the rule, it does not change an answer).
   for (const p of e.pickups || []) {
+    if (!pickupInLayer(p)) continue;
     if (!p || !Number.isFinite(p.tick)) continue;
     if (p.round !== d.round || p.weapon !== d.weapon) continue;
     if (p.tick <= d.tick || p.tick > tick) continue;
@@ -114,7 +145,9 @@ export function dropEvidenceAt(ev, tick) {
 // pickups/boundary lists for every row on every frame —
 // drawDrops' per-frame cost is then an O(1) window test).
 //
-// Equivalence (pinned by the sweep in src/lib/renderer.test.js): for a
+// Equivalence (pinned by src/lib/replay/streamrules.test.js against the
+// producer's stored windows, and by the sweep in src/lib/renderer.test.js
+// for the pair): for a
 // bundle whose drops entry is exactly this row — the renderer's ONE-row
 // query shape, see the module header —
 //     dropEvidenceAt({drops:[d], …}, tick) !== null
@@ -140,6 +173,7 @@ export function dropWindow(d, ev) {
   const cut = roundCutTick(d, e.roundStarts);
   let to = cut !== null ? cut : Infinity;
   for (const p of e.pickups || []) {
+    if (!pickupInLayer(p)) continue; // membership follows the stored cat
     if (!p || !Number.isFinite(p.tick)) continue;
     if (p.round !== d.round || p.weapon !== d.weapon) continue;
     if (p.tick <= d.tick) continue;

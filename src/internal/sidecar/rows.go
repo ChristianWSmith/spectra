@@ -24,13 +24,17 @@ import (
 //	{"s": [strings...],          dictionary: steam ids, names, kinds, weapons...
 //	 "rows": [[seq, tick, round, kind, attacker, attackerName, victim, victimName,
 //	           assister, assisterName, weapon, flags, distance, hitgroup, dmg,
-//	           site, posX, posY, posZ, apX, apY, apZ, entity], ...]}
+//	           site, posX, posY, posZ, apX, apY, apZ, entity, cat], ...]}
 //
 // String columns are indexes into "s" ("" is its own entry). flags is a bit set
 // (rowFlagHeadshot, rowFlagWallbang, rowFlagNoscope, rowFlagAttackerInAir,
 // rowFlagPostMatch, rowFlagAttackerInAirKnown). Position columns and entity are
 // null when absent. rowFlagAttackerInAir means true only when
 // rowFlagAttackerInAirKnown is set; without it the flag is unknown (null).
+// cat is the weapon_pickup row's stored classification (detail_json cat:
+// "gun"|"util"|"kit"|"other" — extract dropCat) and null on every other kind:
+// the drop layer and the drops feed filter a pickup row by it, so it rides the
+// row stream instead of a detail read (lib/replay/drops.js DROP_PICKUP_CATS).
 const RowsName = "rows.json"
 
 const (
@@ -73,6 +77,9 @@ type RowFact struct {
 	AttackerPosY  *float64
 	AttackerPosZ  *float64
 	Entity        *int
+	// Cat is a weapon_pickup row's stored classification ("gun"|"util"|"kit"
+	//|"other", extract dropCat); "" on every other kind, encoded as null.
+	Cat string
 }
 
 // rowsDoc is rows.json.
@@ -110,6 +117,12 @@ func EncodeRows(rows []RowFact) ([]byte, error) {
 		if r.Entity != nil {
 			entity = *r.Entity
 		}
+		// cat rides only the pickup rows: null everywhere else (the column
+		// is that row's stored classification, never a guess).
+		var cat any
+		if r.Cat != "" {
+			cat = dict.of(r.Cat)
+		}
 		doc.Rows = append(doc.Rows, []any{
 			r.Seq, r.Tick, r.Round, dict.of(r.Kind),
 			dict.of(r.Attacker), dict.of(r.AttackerName), dict.of(r.Victim), dict.of(r.VictimName),
@@ -117,7 +130,7 @@ func EncodeRows(rows []RowFact) ([]byte, error) {
 			flags, r.Distance, dict.of(r.Hitgroup), r.Dmg, dict.of(r.Site),
 			optFloat(r.PosX), optFloat(r.PosY), optFloat(r.PosZ),
 			optFloat(r.AttackerPosX), optFloat(r.AttackerPosY), optFloat(r.AttackerPosZ),
-			entity,
+			entity, cat,
 		})
 	}
 	doc.S = dict.list

@@ -11,8 +11,10 @@ import (
 	"testing"
 )
 
-// sampleRows is the rows.json fixture's content: a kill with a position and a
-// grenade with an entity, so every column kind is written at least once.
+// sampleRows is the rows.json fixture's content: a kill with a position, a
+// grenade with an entity and a weapon pickup with its stored cat, so every
+// column kind is written at least once (null included: the non-pickup rows
+// carry no cat).
 func sampleRows() []RowFact {
 	x, y, z := 1.5, -2.25, 0.0
 	airTrue := true
@@ -22,6 +24,7 @@ func sampleRows() []RowFact {
 			Weapon: "ak47", Headshot: true, PostMatch: true, Distance: 12.5, Dmg: 100, Site: "A",
 			PosX: &x, PosY: &y, PosZ: &z, AttackerPosX: &x, Entity: nil},
 		{Seq: 2, Tick: 20, Round: 1, Kind: "grenade", Attacker: "76561198000000001", Weapon: "Smoke Grenade", AttackerInAir: &airTrue, Wallbang: true, Entity: &ent},
+		{Seq: 3, Tick: 30, Round: 1, Kind: "weapon_pickup", Attacker: "76561198000000002", Weapon: "AK-47", Cat: "gun"},
 	}
 }
 
@@ -50,17 +53,25 @@ func TestRowsRoundTrip(t *testing.T) {
 
 // TestRowsFixtureMatchesEncoder pins the committed fixture to EncodeRows, so
 // the frontend's expandRows test reads exactly what the import writes.
+// Regenerate deliberately with ROWS_FIXTURE_UPDATE=1.
 func TestRowsFixtureMatchesEncoder(t *testing.T) {
 	want, err := EncodeRows(sampleRows())
 	if err != nil {
 		t.Fatal(err)
+	}
+	if os.Getenv("ROWS_FIXTURE_UPDATE") != "" {
+		if err := os.WriteFile(rowsFixture, want, 0o644); err != nil { //nolint:gosec // test fixture
+			t.Fatalf("write fixture: %v", err)
+		}
+		t.Logf("wrote %s", rowsFixture)
+		return
 	}
 	got, err := os.ReadFile(rowsFixture)
 	if err != nil {
 		t.Fatalf("read fixture: %v", err)
 	}
 	if string(got) != string(want) {
-		t.Fatalf("rows fixture drifted from EncodeRows; regenerate %s:\n got %s\nwant %s", rowsFixture, got, want)
+		t.Fatalf("rows fixture drifted from EncodeRows; regenerate %s (ROWS_FIXTURE_UPDATE=1):\n got %s\nwant %s", rowsFixture, got, want)
 	}
 }
 
@@ -92,8 +103,8 @@ func decodeRowsForTest(raw []byte) ([]RowFact, error) {
 	}
 	out := make([]RowFact, 0, len(doc.Rows))
 	for _, r := range doc.Rows {
-		if len(r) != 23 {
-			return nil, fmt.Errorf("replay rows: a row has %d columns, want 23", len(r))
+		if len(r) != 24 {
+			return nil, fmt.Errorf("replay rows: a row has %d columns, want 24", len(r))
 		}
 		var f RowFact
 		f.Seq, f.Tick, f.Round = int(num(r[0])), int(num(r[1])), int(num(r[2]))
@@ -144,6 +155,11 @@ func decodeRowsForTest(raw []byte) ([]RowFact, error) {
 		if e := optNum(r[22]); e != nil {
 			n := int(*e)
 			f.Entity = &n
+		}
+		if r[23] != nil { // null = no cat (a non-pickup row)
+			if f.Cat, err = str(r[23]); err != nil {
+				return nil, err
+			}
 		}
 		out = append(out, f)
 	}

@@ -162,5 +162,15 @@ test('expandRows reads the committed rows.json fixture the Go encoder writes', a
       headshot: false, wallbang: true, noscope: false, attackerInAir: true, postMatch: false,
       entity: 42,
     },
+    {
+      // The pickup row carries its stored cat (the only row with one):
+      // the column is null everywhere else, so no other row gains it.
+      seq: 3, tick: 30, round: 1, kind: 'weapon_pickup',
+      attacker: '76561198000000002', attackerName: '',
+      victim: '', victimName: '', assister: '', assisterName: '', weapon: 'AK-47',
+      distance: 0, hitgroup: '', dmg: 0, site: '',
+      headshot: false, wallbang: false, noscope: false, attackerInAir: null, postMatch: false,
+      cat: 'gun',
+    },
   ]);
 });

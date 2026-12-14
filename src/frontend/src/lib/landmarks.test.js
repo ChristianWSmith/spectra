@@ -246,7 +246,9 @@ test('DRAW_KINDS ⊆ claimed kinds (the draw fetch can never outrun the registry
 
 test('normalizeWorld: every DRAW_KINDS kind yields a row — the world path has NO claim gate', () => {
   for (const k of DRAW_KINDS) {
-    const row = normalizeWorld({ id: 7, seq: 1, tick: 64, round: 1, kind: k, weapon: 'ak47' });
+    // A weapon_pickup row carries its stored cat (extract dropCat); the
+    // fixtures elsewhere build real rows the same way.
+    const row = normalizeWorld({ id: 7, seq: 1, tick: 64, round: 1, kind: k, weapon: 'ak47', ...(k === 'weapon_pickup' ? { cat: 'gun' } : {}) });
     assert.ok(row, `normalizeWorld dropped ${k}`);
     assert.equal(row.key, 'e:1'); // keyed by seq, not the DB id
     assert.equal(row.source, 'event');
@@ -256,6 +258,12 @@ test('normalizeWorld: every DRAW_KINDS kind yields a row — the world path has 
     // contract pins that no lib/replay consumer references `.category`).
     assert.equal('category' in row, false, `world row carries a category stamp: ${k}`);
   }
+  // A pickup's LAYER membership follows its stored cat: an "other"
+  // acquisition normalizes (the world path never drops a row) but keeps
+  // no bucket — it never joins the drop layer's pickup list.
+  const other = normalizeWorld({ id: 7, seq: 1, tick: 64, round: 1, kind: 'weapon_pickup', weapon: 'Knife', cat: 'other' });
+  assert.ok(other, 'an "other" pickup still normalizes for the world');
+  assert.equal(other.bucket, '', 'an "other" pickup belongs to no layer');
   // The gate normalizeEvent KEEPS (the feed's) is gone on the world path:
   // a kind no category claims still normalizes for the world, still
   // drops from the feed — deleting a category can never kill a world
@@ -289,11 +297,19 @@ test('enabledClaimOf ⇔ cats.has(rowCategory) — the marker-gate equivalence',
   ];
   for (const kind of LANDMARK_KINDS) {
     for (const cats of catSets) {
-      const stamped = cats.includes(rowCategory({ kind }, cats));
+      // weapon_pickup rows are gated a second time by their stored cat
+      // (rowCategory's pickupInLayer): the equivalence is over a row the
+      // layer admits, so the fixture row carries a drop-layer cat.
+      const row = kind === 'weapon_pickup' ? { kind, cat: 'gun' } : { kind };
+      const stamped = cats.includes(rowCategory(row, cats));
       const gated = enabledClaimOf(kind, cats) != null;
       assert.equal(gated, stamped, `${kind} @ ${JSON.stringify(cats)}`);
     }
   }
+  // The ROW-level gate is additive and lives only in rowCategory: an
+  // "other" pickup claims no category even though its kind has one
+  // (enabledClaimOf answers the kind, never the row's cat).
+  assert.equal(rowCategory({ kind: 'weapon_pickup', cat: 'other' }, ['drops']), null, 'an "other" pickup is in no feed category');
   // No cats at all (defensive): the stamp falls back to the canonical
   // claim but the predicate says "no" — a gate must never open on an
   // absent filter, which is exactly why the gate asks the predicate.
@@ -607,9 +623,13 @@ test('normalizeEvent tags the row, keeps source fields and drops unknown kinds',
   assert.equal(wdr.bucket, 'wdrop');
   assert.equal(wdr.steamId, '1', 'the dropper keeps its key (not a bomb-entity row)');
   assert.equal(
-    normalizeEvent({ ...ev, kind: 'weapon_pickup', weapon: 'AK-47' }, {}).bucket,
+    normalizeEvent({ ...ev, kind: 'weapon_pickup', weapon: 'AK-47', cat: 'gun' }, {}).bucket,
     'wpickup',
   );
+  // …but an "other" acquisition (knife, C4, armour — stored by extract
+  // since every item_pickup is kept) claims no category: the feed never
+  // lists it, while the world path buckets it '' (see normalizeWorld).
+  assert.equal(normalizeEvent({ ...ev, kind: 'weapon_pickup', weapon: 'Knife', cat: 'other' }, {}), null, 'an "other" pickup is no feed row');
   // The plant/defuse ATTEMPT lifecycle keeps the actor's key (the
   // renderer resolves it to the dot its ring surrounds), while a
   // COMPLETED plant still attributes to the bomb entity (steamId '').
