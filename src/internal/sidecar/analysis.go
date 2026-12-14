@@ -87,18 +87,21 @@ import (
 const AnalysisName = "analysis.json"
 
 // AnalysisStreamVersion is the manual format and rule version of analysis.json as
-// the producer (internal/library replayanalysis.go) writes it. Bump it whenever any
-// block's producer code or shape changes (kills, drops, windows, stats, kits,
-// floors, smokes, doors, teams). The producer folds it into the stream fingerprint, so a bump marks
-// every stored stream stale and reconciles it to a republish (like encounter.BuildVersion).
+// the producer (internal/library replayanalysis.go) writes it. The producer folds
+// it into the stream fingerprint, so a bump marks every stored stream stale and
+// reconciles it to a republish (like encounter.BuildVersion).
+//
+// PRE-RELEASE FREEZE (owner, 2026-12-14): frozen at its introduction value of 1
+// until the first release — NO contract version is ever bumped pre-release
+// (developer data is disposable; wipe and re-import instead of declaring
+// staleness). After 1.0, bump it whenever any block's producer code or shape
+// changes (kills, drops, windows, stats, kits, floors, smokes, doors, teams).
 //
 // The stream's SHAPE grew on 2026-12-14 (drop windows on the drops rows, the
 // bomb attempt-pairing block, the alive-counts block) with the version LEFT AT
-// ITS BASELINE: per AGENTS.md "Versioning: build the machinery, freeze every
-// VALUE until release", no contract version is bumped before the first release —
-// a stored stream without the new blocks simply reads as current until the next
-// wipe/reprocess (the owner's accepted disposable-data tradeoff).
-const AnalysisStreamVersion = 3
+// ITS BASELINE — a stored stream without the new blocks reads as current until
+// the next wipe/reprocess (the owner's accepted disposable-data tradeoff).
+const AnalysisStreamVersion = 1
 
 // Analysis states recorded in meta.json's analysis block.
 const (
