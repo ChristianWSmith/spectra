@@ -206,6 +206,32 @@ func TestTeamNames(t *testing.T) {
 	}
 }
 
+// roundsCell is one cell of the Rounds table: the row whose first cell is the
+// round number, split into its columns (col is 0-based; 7 is the Kills column,
+// "Round | Winner | Reason | Duration | Site | MVP | First blood | Kills | Score").
+func roundsCell(t *testing.T, doc, round string, col int) string {
+	t.Helper()
+	in := false
+	for _, ln := range strings.Split(doc, "\n") {
+		if strings.HasPrefix(ln, "## ") {
+			if in {
+				break
+			}
+			in = strings.TrimSpace(ln) == "## Rounds"
+			continue
+		}
+		if !in || !strings.HasPrefix(ln, "| ") {
+			continue
+		}
+		cells := strings.Split(strings.TrimSuffix(strings.TrimPrefix(ln, "| "), " |"), " | ")
+		if len(cells) >= col+1 && cells[0] == round {
+			return cells[col]
+		}
+	}
+	t.Fatalf("the Rounds table has no row %s", round)
+	return ""
+}
+
 func TestRenderMatchSnapshot(t *testing.T) {
 	st, err := store.Open(":memory:")
 	if err != nil {
@@ -258,6 +284,13 @@ func TestRenderMatchSnapshot(t *testing.T) {
 			t.Errorf("match.md missing %q\n---\n%s", want, out)
 		}
 	}
+	// The Rounds table's Kills column is the round-grain metric
+	// round_counted_kills (the CREDITED count): this fixture is not analyzed, so
+	// the metric stores NULL for every round and the cell draws the dash — the
+	// report computes no count of its own (ruling 23: never a fabricated 0).
+	if got := roundsCell(t, out, "1", 7); got != "—" {
+		t.Errorf("unanalyzed match.md rounds row 1 kills = %q, want the dash", got)
+	}
 	// After the analyze pass (what the import pipeline runs) the SAME
 	// report carries the stored label next to the stored side classes:
 	// round 1 is the index-0 pistol round, rounds 2-5 are full buys on
@@ -281,6 +314,17 @@ func TestRenderMatchSnapshot(t *testing.T) {
 		store.RawScope{MatchID: id}, []store.RawMetricRow{{SubjectKey: "A00", Value: &killsV}}); err != nil {
 		t.Fatalf("ReplaceRawMetricValues(match_kills): %v", err)
 	}
+	// The Rounds table's Kills cell reads the STORED round_counted_kills row of
+	// that round (round grain: one unit per round), seeded here the same way.
+	countDef, err := st.GetMetricByName("round_counted_kills")
+	if err != nil {
+		t.Fatalf("GetMetricByName(round_counted_kills): %v", err)
+	}
+	count := 3.0
+	if err := st.ReplaceRawMetricValues(countDef.ID, countDef.Version,
+		store.RawScope{MatchID: id, Round: 1}, []store.RawMetricRow{{Value: &count}}); err != nil {
+		t.Fatalf("ReplaceRawMetricValues(round_counted_kills): %v", err)
+	}
 	analyzedData, err := BuildMatchData(st, id)
 	if err != nil {
 		t.Fatalf("BuildMatchData (post-analyze): %v", err)
@@ -303,6 +347,12 @@ func TestRenderMatchSnapshot(t *testing.T) {
 	}
 	if got := scoreboardRow(analyzed, "player0"); !strings.HasPrefix(got, "| player0 | 10 | ") {
 		t.Errorf("analyzed match.md scoreboard row for player0 = %q; want kills 10", got)
+	}
+	if got := roundsCell(t, analyzed, "1", 7); got != "3" {
+		t.Errorf("analyzed match.md rounds row 1 kills = %q, want the stored round_counted_kills value 3", got)
+	}
+	if got := roundsCell(t, analyzed, "2", 7); got != "—" {
+		t.Errorf("analyzed match.md rounds row 2 kills = %q, want the dash (no stored row for that round)", got)
 	}
 	// Stability: re-rendering the same data is byte-identical.
 	again, err := Render(tpl.ID, tpl.Body, data)
