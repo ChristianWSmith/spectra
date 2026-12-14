@@ -28,6 +28,14 @@ export const WEAPON_TYPE_ORDER = Object.freeze(['rifle', 'smg', 'heavy', 'sniper
 export const WORLD_WEAPON = 'World';
 export const isWorldWeapon = (name) => name === WORLD_WEAPON;
 
+// KNIFE_WEAPON / isKnifeWeapon — the frontend TWIN of Go's internal/models
+// KnifeWeapon (content.go contentKnife): THE stored weapon name of every knife
+// model, and the name the metric seeds' {{KNIFE_WEAPON:…}} macro expands to.
+// Exact-match on the canonical name, the way isWorldWeapon matches the stored
+// spelling above: a statistic partitioned by weapon names the knife exactly.
+export const KNIFE_WEAPON = 'Knife';
+export const isKnifeWeapon = (name) => name === KNIFE_WEAPON;
+
 export const isGrenade = (name) => GRENADES.has(name);
 
 // groupWeapons: a player's weapons grouped by type, in WEAPON_TYPE_ORDER, as [{type, weapons}]. Grenades are

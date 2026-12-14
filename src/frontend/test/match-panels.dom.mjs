@@ -486,11 +486,13 @@ for (const [weapon, players] of Object.entries(WEAPON)) {
 }
 // The player-level weapon totals (the summary cells, match_weapon_total_*): the sums of the per-weapon rows
 // with the World pseudo-weapon left out, as the stored metric never has its row; the rates are over the
-// weapons with kills (hs %) or shots (accuracy), as the stored metric gates them.
+// weapons with kills (hs %) or shots (accuracy), as the stored metric gates them. The idle-knife gate is
+// the stored knife name, the same one the seed macro and the view spell (models.KnifeWeapon).
+const { isKnifeWeapon } = await import(pathToFileURL(resolve('src/lib/weapontypes.js')).href);
 const WEAPON_TOTALS = {};
 for (const [weapon, players] of Object.entries(WEAPON)) {
   if (weapon === 'World') continue;
-  const knife = /knife|bayonet|karambit|daggers/i.test(weapon);
+  const knife = isKnifeWeapon(weapon);
   for (const [steam, stats] of Object.entries(players)) {
     // An idle knife (no damage) is hidden by the view and left out of the stored totals.
     if (knife && (stats.match_weapon_damage ?? 0) <= 0) continue;

@@ -2,7 +2,7 @@
   import { PendingDot, Slot } from 'spectra/helpers';
   import { ProfileLink, TeamBlock } from 'spectra/helpers';
   import { markBestFn, bestDimMarks, isBestDim, dimNumber, metricTitle, teamBlocks, sortedRoster, directionNames, metricCatalog } from 'spectra/helpers';
-  import { whileCurrent, progressive, S, fmtMetric, isSteam, isKnife, groupWeapons, weaponTypeLabel, isWorldWeapon } from 'spectra/helpers';
+  import { whileCurrent, progressive, S, fmtMetric, isSteam, isKnifeWeapon, groupWeapons, weaponTypeLabel, isWorldWeapon } from 'spectra/helpers';
   import { matchReads, teamClass, unitAsReady, readDimUnitAsReady, PENDING_UNIT, dimPres, cellValue, matchPres, MetricTd } from 'spectra/helpers';
   import { WeaponCell, liveIconManifest } from 'spectra/helpers';
   // The expandable-row mechanism (rowexpand.js — functions, not a component, by
@@ -78,9 +78,13 @@
   // The players: CT, then T, then anyone with no side; within a side, by name. Empty until the roster arrives.
   const players = $derived(roster ? sortedRoster(roster) : []);
   const teamNames = $derived(teamReads.names);
+  // The idle-knife rule of the stored match weapon totals (their seed gates it with
+  // the {{KNIFE_WEAPON:…}} macro): a knife that did no damage was only swung, so it
+  // is left out. The knife is the STORED name (isKnifeWeapon), spelled exactly as
+  // the totals spell it.
   const idleKnife = (steam, weapon) => {
     const u = byWeapon.get('match_weapon_damage');
-    return isKnife(weapon) && u.state === 'fresh' && !(u.map.get(steam + '\u0001' + weapon) > 0);
+    return isKnifeWeapon(weapon) && u.state === 'fresh' && !(u.map.get(steam + '\u0001' + weapon) > 0);
   };
   // Whether every weapon column has arrived: until then the weapon list is not known (no "no weapons" note).
   const weaponsReady = $derived(DIM_COLUMNS.every((c) => byWeapon.get(c.metric) !== PENDING_UNIT && byWeapon.has(c.metric)));
