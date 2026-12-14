@@ -43,13 +43,31 @@ func StampAnalyzedMatches(t testing.TB, st *store.Store, matchIDs []int64) {
 		if err != nil {
 			t.Fatalf("Fingerprints(match %d): %v", matchID, err)
 		}
+		// EncounterBuild's stamp folds in its map's geometry hash, as the build
+		// writes it (encbuild.EncounterBuildRun): publish the hash for the match's
+		// map and stamp "<fingerprint>:<hash>".
+		m, err := st.GetMatch(matchID)
+		if err != nil {
+			t.Fatalf("GetMatch(match %d): %v", matchID, err)
+		}
+		if err := st.PublishMapGeometryHash(m.Map, MapGeometryHash); err != nil {
+			t.Fatalf("PublishMapGeometryHash(%s): %v", m.Map, err)
+		}
 		for d, fp := range fps {
-			if err := st.WriteDerivation(matchID, d, fp, func(*sql.Tx) error { return nil }); err != nil {
+			stamp := fp
+			if d == store.EncounterBuildDerivation {
+				stamp += ":" + MapGeometryHash
+			}
+			if err := st.WriteDerivation(matchID, d, stamp, func(*sql.Tx) error { return nil }); err != nil {
 				t.Fatalf("WriteDerivation(match %d, %s): %v", matchID, d, err)
 			}
 		}
 	}
 }
+
+// MapGeometryHash is the map geometry hash the fixtures publish for every map;
+// the EncounterBuild stamps they write fold it in.
+const MapGeometryHash = "fixture-geometry"
 
 // matchTickRate is the rate a match's fingerprints are computed under: its
 // recorded tick rate when it has one, else the default (the same fallback
