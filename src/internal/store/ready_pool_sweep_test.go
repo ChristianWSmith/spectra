@@ -40,13 +40,14 @@ import (
 
 // staticPoolExempt names the metric-readable tables a pooled statement may
 // read WITHOUT the ready predicate, by declaration: `weapons` is reference
-// data (no match_id — its rows belong to the weapon list, not a match), and
-// the zone tables are map-keyed (a row belongs to a map's zone set). Every
-// other readable table is match-keyed — each row belongs to exactly one
-// match — so a statement that folds one of them counts matches, and only
-// ready matches count (the owner ruling). The set is declared rather than
-// derived because "these rows are not a match's" is a fact about the schema
-// the code states once, here.
+// data (no match_id — its rows belong to the weapon list, not a match), the
+// zone tables are map-keyed (a row belongs to a map's zone set), and
+// `player_career` is the cross-match career rollup (one row per player; the
+// rollup builder folds the ready pool into it). Every other readable table
+// is match-keyed — each row belongs to exactly one match — so a statement
+// that folds one of them counts matches, and only ready matches count (the
+// owner ruling). The set is declared rather than derived because "these rows
+// are not a match's" is a fact about the schema the code states once, here.
 var staticPoolExempt = map[string]bool{
 	"weapons":                 true,
 	"zone_sets":               true,
@@ -54,6 +55,12 @@ var staticPoolExempt = map[string]bool{
 	"zone_set_overrides":      true,
 	"zone_set_override_zones": true,
 	"map_zone_selection":      true,
+	// player_career is the cross-match career rollup: one row per PLAYER
+	// (no match_id), so a statement reading it counts players, not matches.
+	// Its ready filtering happens where the rollup is built — the stored win
+	// streak folds ready matches only (rebuildCareer), which is what keeps a
+	// reader of that column on the owner's "only ready matches count" ruling.
+	"player_career": true,
 }
 
 // matchKeyedPoolTables are the tables a statement reads its facts from when
