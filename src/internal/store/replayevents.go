@@ -2,6 +2,7 @@ package store
 
 import (
 	"encoding/json"
+	"fmt"
 	"sort"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
@@ -80,4 +81,31 @@ func ExtractedBlindFlashes(em *models.ExtractedMatch) []BlindFlash {
 		out = append(out, BlindFlash{Seq: i, Ms: int(num)})
 	}
 	return out
+}
+
+// ChatRounds reads the chat table's stored round per row, keyed by the chat id
+// events.json carries (the 1-based position in the match). The round column is
+// the ATTRIBUTED round once analysis has run (RoundAttribution moves the
+// boundary rows to the next stored round); until then it is the round the
+// import observed, which is what events.json holds. The analysis producer
+// (library.RewriteReplayRounds) patches the document with these values.
+func (s *Store) ChatRounds(matchID int64) (map[int64]int, error) {
+	rows, err := s.db.Query(`SELECT id, round FROM chat WHERE match_id = ?`, matchID)
+	if err != nil {
+		return nil, fmt.Errorf("couldn't read the chat rounds: %w", err)
+	}
+	defer rows.Close()
+	out := make(map[int64]int)
+	for rows.Next() {
+		var id int64
+		var round int
+		if err := rows.Scan(&id, &round); err != nil {
+			return nil, fmt.Errorf("couldn't read the chat rounds: %w", err)
+		}
+		out[id] = round
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("couldn't read the chat rounds: %w", err)
+	}
+	return out, nil
 }
