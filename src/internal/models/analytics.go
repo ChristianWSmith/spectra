@@ -22,11 +22,12 @@ const (
 	DefaultTradeOppDistance = thresholds.TradeOppDistance
 )
 
-// The accepted trade-window range in seconds (inclusive). The Analysis Primitives
-// input carries the same bounds; SetAnalysisConfig enforces them.
+// The accepted trade-window range in seconds (inclusive), from the threshold
+// registry (the ONE written copy). The Analysis Primitives input carries the
+// same bounds; SetAnalysisConfig enforces them.
 const (
-	MinTradeWindowS = 1.0
-	MaxTradeWindowS = 30.0
+	MinTradeWindowS = thresholds.TradeWindowMinS
+	MaxTradeWindowS = thresholds.TradeWindowMaxS
 )
 
 // AnalysisConfig is the single-row analysis_config: the

@@ -129,6 +129,10 @@ const (
 	// radius in world units.
 	TradeWindowS     = 5.0
 	TradeOppDistance = 1000
+	// The accepted trade-window range in seconds, inclusive: SetAnalysisConfig's check and
+	// the Analysis Primitives input both read it here.
+	TradeWindowMinS = 1.0
+	TradeWindowMaxS = 30.0
 
 	// SmokeRadius is the smoke cloud radius in world units. 144 is the CS:GO-documented value;
 	// CS2's is unpublished, so it is an approximation (see encounter.SmokeRadius).
@@ -353,6 +357,18 @@ var All = []Entry{
 		Source:    Source{Kind: KindOwner, Ref: "trade-kill rule defaults (tradeopps.go)"},
 		Consumers: Consumers{Go: true, JS: true}, Axis: AxisAnalysisRule,
 		Doc: "trade-kill window: a teammate kills the killer within this many seconds of the death",
+	},
+	{
+		Name: "TRADE_WINDOW_MIN_S", Value: TradeWindowMinS, Unit: "s",
+		Source:    Source{Kind: KindTuning, Ref: "trade window bounds (analyticservice SetAnalysisConfig, Analysis Primitives input)"},
+		Consumers: Consumers{Go: true, JS: true}, Axis: AxisCodeConst,
+		Doc: "smallest trade window a setting accepts",
+	},
+	{
+		Name: "TRADE_WINDOW_MAX_S", Value: TradeWindowMaxS, Unit: "s",
+		Source:    Source{Kind: KindTuning, Ref: "trade window bounds (analyticservice SetAnalysisConfig, Analysis Primitives input)"},
+		Consumers: Consumers{Go: true, JS: true}, Axis: AxisCodeConst,
+		Doc: "largest trade window a setting accepts",
 	},
 	{
 		Name: "TRADE_OPP_DISTANCE", Value: TradeOppDistance, Unit: "world units",

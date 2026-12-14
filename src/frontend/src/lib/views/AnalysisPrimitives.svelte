@@ -42,6 +42,8 @@
     BURST_GAP_MAX_MS,
     BURST_MIN_SHOTS_MIN,
     BURST_MIN_SHOTS_MAX,
+    TRADE_WINDOW_MIN_S,
+    TRADE_WINDOW_MAX_S,
     VIS_GRID_N,
     VIS_REQUIRED,
     VIS_MIN_TICKS,
@@ -163,10 +165,11 @@
   // A trade value is a number or nothing: a blank or non-numeric field is NaN, is never sent as 0,
   // and blocks Save. A typed 0 is a real 0 (the server judges it).
   const tradeNum = (x) => (x == null || String(x).trim() === '' ? NaN : Number(x));
-  // The bounds are the server's (models.MinTradeWindowS..MaxTradeWindowS, distance >= 0,
-  // the blind floor 0..the game's blind cap); SetAnalysisConfig enforces the same.
+  // The bounds are the registry's (thresholds TRADE_WINDOW_MIN_S..TRADE_WINDOW_MAX_S,
+  // distance >= 0, the blind floor 0..the game's blind cap); SetAnalysisConfig enforces
+  // the same bounds (models.MinTradeWindowS reads the registry too).
   const CFG_RANGE = {
-    tradeWindowS: [1, 30],
+    tradeWindowS: [TRADE_WINDOW_MIN_S, TRADE_WINDOW_MAX_S],
     tradeOppDistance: [0, Infinity],
     blindFloorMS: [0, UTIL_BLIND_CAP_MS],
     aimEngageWindowMS: [0, AIM_ENGAGE_WINDOW_MAX_MS],
@@ -528,8 +531,8 @@
             class="input"
             id="ap-trade"
             type="number"
-            min="1"
-            max="30"
+            min={TRADE_WINDOW_MIN_S}
+            max={TRADE_WINDOW_MAX_S}
             step="0.5"
             bind:value={cfg.tradeWindowS}
           />
