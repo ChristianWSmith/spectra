@@ -93,7 +93,8 @@ func TestComputeDenialsAreTheReasonedNonAxisWrites(t *testing.T) {
 	want := []string{
 		"aim_encounter_rules", "aim_encounter_shots", "aim_encounters", "aim_hits", "aim_kill_rules",
 		"aim_kills", "aim_shot_rules", "aim_shots", "grenade_links", "match_trade_forced_opps",
-		"player_career", "round_free_pistols", "round_loss_bonus", "throw_facts", "utility_flash_blinds",
+		"matches", "player_career", "player_stats", "round_economy", "round_free_pistols", "round_loss_bonus",
+		"round_player_sides", "rounds", "throw_facts", "utility_flash_blinds",
 	}
 	if !reflect.DeepEqual(sortedCopy(got), want) {
 		t.Fatalf("non-axis Compute writes = %v, want %v", sortedCopy(got), want)

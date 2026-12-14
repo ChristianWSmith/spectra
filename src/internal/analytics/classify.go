@@ -115,7 +115,7 @@ func buyVerdict(own, opp string) string {
 // (index 0) and the first round after the FIRST side switch (flips[0], the
 // second half's pistol, index 12 under MR12). Overtime is never a pistol
 // round, so a flip at or past rules.RegulationRounds does not count. flips
-// is rules.FlipIndexes over the match's counted rounds.
+// is TeamSidesOutput.Flips (the side-switch derivation's counted indexes).
 func pistolRound(idx int, flips []int) bool {
 	if idx == 0 {
 		return true
@@ -134,8 +134,9 @@ func pistolRound(idx int, flips []int) bool {
 // the weaker side; both sides' reasoning lands in the explanation, and
 // each side's class is judged against ITS OWN thresholds. Each side row also
 // carries its round verdict (buyVerdict: favorite | underdog | even, "" when
-// either class is unknown). switches is the match's recorded side switch
-// count (rules.FlipIndexes places the pistol switch). freeze carries
+// either class is unknown). flips are the side-switch indexes the TeamSides
+// derivation stores (TeamSidesOutput.Flips: they place the pistol rounds).
+// freeze carries
 // that round's per-player freeze-end equipment values (by side — the Hero
 // input); an absent round counts zero qualifying players, so a Hero claim
 // needs stored per-player samples and never a guess.
@@ -143,7 +144,7 @@ func pistolRound(idx int, flips []int) bool {
 //
 // The returned side rows are ordered round ASC, then ct before t, for a
 // deterministic insert order.
-func Classify(eco []RoundEconomyView, rounds []RoundInfo, freeze map[int]map[string][]int, cfg Config, switches int) ([]Classification, []RoundSideClass) {
+func Classify(eco []RoundEconomyView, rounds []RoundInfo, freeze map[int]map[string][]int, cfg Config, flips []int) ([]Classification, []RoundSideClass) {
 	// No usable prices → no thresholds → NO classes stored (never a guessed
 	// threshold): every row stays absent and the Economy view shows its
 	// honest "unknown" chip until prices land and a rule bump re-analyzes
@@ -169,7 +170,6 @@ func Classify(eco []RoundEconomyView, rounds []RoundInfo, freeze map[int]map[str
 	real := CountedRounds(rounds)
 	out := make([]Classification, 0, len(real))
 	sides := make([]RoundSideClass, 0, 2*len(real))
-	flips := rules.FlipIndexes(len(real), switches)
 	for idx, r := range real {
 		ctEquip, tEquip := r.EquipCT, r.EquipT
 		if ctEquip == 0 {

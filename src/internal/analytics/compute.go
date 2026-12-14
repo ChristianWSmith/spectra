@@ -6,7 +6,6 @@ import (
 	"fmt"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
-	"github.com/ChristianWSmith/spectra/internal/rules"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
@@ -59,8 +58,8 @@ func ComputeContext(ctx context.Context, st *store.Store, matchID int64, cfg Con
 
 // ComputeContextProgress is ComputeContext with an optional progress callback.
 // progress, when non-nil, receives a fraction in [0,1] that never decreases during
-// one pass: nineteen fractions k/20 after each stamped Replace* step (k = 1..19), then
-// 19/20 just before the career rebuild, then exactly 1 once the rule stamp has landed. A
+// one pass: twenty fractions k/21 after each stamped Replace* step (k = 1..20), then
+// 20/21 just before the career rebuild, then exactly 1 once the rule stamp has landed. A
 // failed or cancelled pass stops reporting at the step it stopped at (it never
 // reaches 1). nil is safe and behaves exactly like ComputeContext.
 func ComputeContextProgress(ctx context.Context, st *store.Store, matchID int64, cfg Config, progress func(fraction float64)) error {
@@ -91,10 +90,10 @@ func ComputeForBatch(st *store.Store, matchID int64, cfg Config) error {
 // rebuildCareer flag is the ONE difference between them (see the two
 // wrappers' docs).
 func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, rebuildCareer bool, progress func(float64)) error {
-	// Progress: the nineteen stamped Replace* steps below are each one unit of the
+	// Progress: the twenty stamped Replace* steps below are each one unit of the
 	// pass (one stepDone per stamp), and the career rebuild (when this pass owns it) is the twentieth.
 	// report forwards a fraction only when a callback was supplied.
-	const replaceSteps = 19
+	const replaceSteps = 20
 	const totalSteps = replaceSteps + 1
 	done := 0
 	report := func(f float64) {
@@ -148,6 +147,12 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	if err != nil {
 		return fmt.Errorf("couldn't load the round sides: %w", err)
 	}
+	// Each player's final side (player_stats), the input of the side-switch derivation's
+	// team and won keys.
+	playerSides, err := st.GetPlayerStatSides(matchID)
+	if err != nil {
+		return fmt.Errorf("couldn't load the player sides: %w", err)
+	}
 	// Round-end per-player money samples (player_round_stats' money
 	// columns) — ingest-owned rows, same absence-as-zero convention as
 	// the sides above when a player-round has no sample.
@@ -183,32 +188,13 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 		return fmt.Errorf("couldn't fingerprint the derivations: %w", err)
 	}
 
-	classes, sideClasses := Classify(eco, rounds, freeze, cfg, m.SideSwitches)
-	// Team stamp (metrics expansion §5): round_side_classes is a
-	// side-grained row — it names ONE team, unlike the round-grain
-	// classification above — so it carries the sideparity teamKeyAt key
-	// (the team's final side; '' for an unknown side, excluded from
-	// team-subject grouping rather than guessed). Stamped HERE, beside
-	// the class that owns the row (the rule-stamp convention: stored at
-	// analyze time, rules bump ⇒ recompute). The ingest-owned tables
-	// (round_economy, round_player_sides, player_stats) take their
-	// stamps with the row at SaveExtracted; `rounds` — a row that
-	// contains BOTH teams — is deliberately never stamped. The counted
-	// index is the round's position among the stored counted rounds
-	// (extract's knife/warmup discard numbers them densely from 1 — the
-	// map keeps a non-dense fixture honest too); a side class for a
-	// round no stored round carries gets no team, never a guessed one.
-	countedIndex := make(map[int]int, len(rounds))
-	for i, r := range rounds {
-		countedIndex[r.Number] = i
-	}
+	// The side-switch derivation (TeamSides): the only place a side becomes a team. Classify
+	// places its pistol rounds with the switch indexes it stores, and round_side_classes takes
+	// each side's team key from it.
+	teamSides := TeamSides(rounds, eco, sides, playerSides, m.SideSwitches, m.ScoreCT, m.ScoreT)
+	classes, sideClasses := Classify(eco, rounds, freeze, cfg, teamSides.Flips)
 	for i := range sideClasses {
-		idx, ok := countedIndex[sideClasses[i].Round]
-		if !ok {
-			sideClasses[i].Team = ""
-			continue
-		}
-		sideClasses[i].Team = rules.TeamKeyAt(sideClasses[i].Side, idx, len(rounds), m.SideSwitches)
+		sideClasses[i].Team = teamSides.SideTeam(sideClasses[i].Round, sideClasses[i].Side)
 	}
 	// The kill credit (kill_credit): one row per live kill event, the rule
 	// PlayerRounds' kills / assists / deaths also read (killCreditOf).
@@ -258,6 +244,12 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 		}
 		return st.WriteDerivation(matchID, name, fps[name], write)
 	}
+	if err := stamp("TeamSides", func(tx *sql.Tx) error {
+		return store.ReplaceTeamSidesTx(tx, matchID, teamSides.Rows)
+	}); err != nil {
+		return err
+	}
+	stepDone()
 	if err := stamp("Classify", func(tx *sql.Tx) error {
 		if err := store.ReplaceRoundClassificationsTx(tx, matchID, classes); err != nil {
 			return err

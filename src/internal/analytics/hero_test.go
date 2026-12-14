@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/ChristianWSmith/spectra/internal/rules"
 )
 
 // heroCfg is the shared rule set of the Hero pins: the real default-derived
@@ -129,7 +131,7 @@ func TestClassifyHeroSides(t *testing.T) {
 		2: {"ct": {3800, 1100, 1100, 1100, 1100}, "t": {3000, 1250, 1250, 1250, 1250}},
 		3: {"ct": {3900, 3900, 200, 200, 400}, "t": {3900, 3900, 150, 150, 300}},
 	}
-	classes, sides := Classify(nil, rounds, freeze, cfg, 1)
+	classes, sides := Classify(nil, rounds, freeze, cfg, rules.FlipIndexes(len(rounds), 1))
 	if len(classes) != 3 || len(sides) != 6 {
 		t.Fatalf("rows = %d classes / %d side classes, want 3/6", len(classes), len(sides))
 	}
@@ -172,7 +174,7 @@ func TestClassifyHeroSides(t *testing.T) {
 	}
 	// A match with NO stored per-player samples classifies exactly as
 	// before Hero existed: zero qualifying players everywhere, no hero.
-	_, noFreeze := Classify(nil, rounds, nil, cfg, 1)
+	_, noFreeze := Classify(nil, rounds, nil, cfg, rules.FlipIndexes(len(rounds), 1))
 	for _, s := range noFreeze {
 		if s.Class == "hero" {
 			t.Errorf("no freeze-equip rows but round %d side %s classifies hero", s.Round, s.Side)

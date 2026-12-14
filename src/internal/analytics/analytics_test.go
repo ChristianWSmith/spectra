@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/rules"
 )
 
 func pf(v float64) *float64 { return &v }
@@ -94,7 +95,7 @@ func TestClassifyPistolAndLabels(t *testing.T) {
 		{Number: 2, Winner: "ct", EquipCT: 5200, EquipT: 1400},
 		{Number: 3, Winner: "t", EquipCT: 2500, EquipT: 4200},
 	}
-	got, gotSides := Classify(nil, rounds, nil, testCfg, 1)
+	got, gotSides := Classify(nil, rounds, nil, testCfg, rules.FlipIndexes(len(rounds), 1))
 	if len(got) != 3 {
 		t.Fatalf("len = %d, want 3", len(got))
 	}
@@ -141,7 +142,7 @@ func pistolLabels(n, switches int) []string {
 	for i := 0; i < n; i++ {
 		rounds = append(rounds, RoundInfo{Number: i + 1, Winner: "ct", EquipCT: 5000, EquipT: 4500})
 	}
-	got, _ := Classify(nil, rounds, nil, testCfg, switches)
+	got, _ := Classify(nil, rounds, nil, testCfg, rules.FlipIndexes(len(rounds), switches))
 	out := make([]string, len(got))
 	for i, c := range got {
 		out[i] = c.Label
@@ -212,7 +213,7 @@ func TestClassifyStoresVerdict(t *testing.T) {
 		{Number: 1, Winner: "ct", EquipCT: 800, EquipT: 800},
 		{Number: 2, Winner: "ct", EquipCT: 5000, EquipT: 800},
 	}
-	_, sides := Classify(nil, rounds, nil, testCfg, 1)
+	_, sides := Classify(nil, rounds, nil, testCfg, rules.FlipIndexes(len(rounds), 1))
 	want := map[string]string{"1/ct": "even", "1/t": "even", "2/ct": "favorite", "2/t": "underdog"}
 	for _, s := range sides {
 		key := fmt.Sprintf("%d/%s", s.Round, s.Side)

@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
-	"github.com/ChristianWSmith/spectra/internal/rules"
 )
 
 // GetMatchBySHA reports the id of the match previously imported from a demo
@@ -307,14 +306,17 @@ func scanJob(row interface{ Scan(...any) error }) (models.Job, error) {
 // eventRowCols, roundRowSelect, GetScoreboard), so they are named here for
 // the schema test to pin against the DDL instead.
 const (
+	// The import's INSERT lists (the team keys — player_stats.team and won, rounds.winner_team,
+	// round_economy.team, round_player_sides.team — are the TeamSides derivation's, so the import
+	// names every other column and leaves those to their DEFAULT).
 	playerStatsCols = `steam_id, side, name, mvps, score, entry_kills, entry_deaths,
-		best_streak, team, won, map`
+		best_streak, map`
 
-	roundCols = `number, winner, winner_team, reason, start_tick, end_tick,
+	roundCols = `number, winner, reason, start_tick, end_tick,
 		mvp, mvp_reason, equip_ct, equip_t, bomb_site, freeze_end_tick,
 		first_kill_steam, first_death_steam`
 
-	roundEconomyCols = `round, side, equip_value, money_sampled_sum, money_samples, spent, team`
+	roundEconomyCols = `round, side, equip_value, money_sampled_sum, money_samples, spent`
 
 	eventCols = `seq, tick, round, kind, attacker, victim, assister, weapon,
 		headshot, wallbang, noscope, through_smoke, attacker_blind, attacker_inair, assisted_flash, distance,
@@ -406,49 +408,14 @@ func (s *Store) SaveExtracted(matchID int64, em *models.ExtractedMatch) error {
 		}
 	}
 
-	// Ingest-owned row stamps (metrics expansion §5): these three
-	// tables are written ONLY by SaveExtracted, so their stamps travel
-	// WITH the row they describe — a reprocess re-stamps them with the
-	// row, and a rules bump never rewrites them (they are match facts,
-	// not analysis-rule outputs). team resolves every round-scoped side
-	// through the sideparity teamKeyAt formula over THIS extract's own
-	// side switches and counted rounds (rules.TeamKeyAt — the same key
-	// the Economy view derives client-side; unknown side ⇒ '' ⇒ the row
-	// drops out of team-subject grouping, never a guessed team).
-	// player_stats' team runs its final side through the same formula:
-	// under the teamKeyAt vocabulary a team's key IS its final side, so
-	// the round-scoped parity mapping collapses to the row's own side
-	// (and a non-side value normalizes to ''). won comes from
-	// models.WinFor — the ONE win predicate — over the stored score (tie
-	// or unknown side is not a win); map is the match row's map.
-	counted := len(em.Rounds)
-	switches := em.Match.SideSwitches
-	// The counted index of a stored round (position among the extract's
-	// counted rounds — the same length RoundStrip feeds flipIndexes, and
-	// the dense 1..N numbering makes it round-1; the map keeps the
-	// synthetic non-dense fixture honest too).
-	countedIndex := make(map[int]int, counted)
-	for i, r := range em.Rounds {
-		countedIndex[r.Number] = i
-	}
-	teamOfRound := func(side string, round int) string {
-		idx, ok := countedIndex[round]
-		if !ok {
-			return "" // a row for a round the extract never stored carries no team — never guessed
-		}
-		return rules.TeamKeyAt(side, idx, counted, switches)
-	}
-	// A whole-match row's team: its final side IS the team key under the
-	// teamKeyAt vocabulary, and the last counted round's index resolves
-	// it through the same formula (any era does — the mapping is
-	// identity at the final era).
-	teamOfPlayer := func(side string) string {
-		return rules.TeamKeyAt(side, counted-1, counted, switches)
-	}
+	// The team keys (player_stats.team and won, rounds.winner_team, matches.winner_team,
+	// round_economy.team, round_player_sides.team) are NOT written here: they apply the
+	// side-switch rule, which is analysis (the TeamSides derivation writes them with its
+	// stamp, store.ReplaceTeamSidesTx). Import stores the per-side facts only.
 
 	statsStmt, err := tx.Prepare(
 		`INSERT INTO player_stats (match_id, ` + playerStatsCols + `)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 	)
 	if err != nil {
 		return fmt.Errorf("saving the match data: %w", err)
@@ -458,7 +425,6 @@ func (s *Store) SaveExtracted(matchID int64, em *models.ExtractedMatch) error {
 		if _, err := statsStmt.Exec(
 			matchID, scrub(ps.SteamID), scrub(ps.Side), scrub(ps.Name), ps.MVPs, ps.Score,
 			ps.EntryKills, ps.EntryDeaths, ps.BestStreak,
-			teamOfPlayer(ps.Side), b2i(models.WinFor(ps.Side, em.Match.ScoreCT, em.Match.ScoreT)),
 			scrub(em.Match.Map),
 		); err != nil {
 			return fmt.Errorf("saving the match data: %w", err)
@@ -467,7 +433,7 @@ func (s *Store) SaveExtracted(matchID int64, em *models.ExtractedMatch) error {
 
 	roundsStmt, err := tx.Prepare(
 		`INSERT INTO rounds (match_id, ` + roundCols + `)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 	)
 	if err != nil {
 		return fmt.Errorf("saving the match data: %w", err)
@@ -475,7 +441,7 @@ func (s *Store) SaveExtracted(matchID int64, em *models.ExtractedMatch) error {
 	defer roundsStmt.Close()
 	for _, r := range em.Rounds {
 		if _, err := roundsStmt.Exec(
-			matchID, r.Number, scrub(r.Winner), scrub(r.WinnerTeam), scrub(r.Reason), r.StartTick, r.EndTick,
+			matchID, r.Number, scrub(r.Winner), scrub(r.Reason), r.StartTick, r.EndTick,
 			scrub(r.MVP), scrub(r.MVPReason), r.EquipCT, r.EquipT,
 			scrub(r.BombSite), r.FreezeEndTick, scrub(r.FirstKillSteam), scrub(r.FirstDeathSteam),
 		); err != nil {
@@ -484,14 +450,14 @@ func (s *Store) SaveExtracted(matchID int64, em *models.ExtractedMatch) error {
 	}
 
 	sidesStmt, err := tx.Prepare(
-		`INSERT INTO round_player_sides (match_id, round, steam_id, side, team) VALUES (?, ?, ?, ?, ?)`,
+		`INSERT INTO round_player_sides (match_id, round, steam_id, side) VALUES (?, ?, ?, ?)`,
 	)
 	if err != nil {
 		return fmt.Errorf("saving the match data: %w", err)
 	}
 	defer sidesStmt.Close()
 	for _, rs := range em.RoundSides {
-		if _, err := sidesStmt.Exec(matchID, rs.Round, scrub(rs.SteamID), scrub(rs.Side), teamOfRound(rs.Side, rs.Round)); err != nil {
+		if _, err := sidesStmt.Exec(matchID, rs.Round, scrub(rs.SteamID), scrub(rs.Side)); err != nil {
 			return fmt.Errorf("saving the match data: %w", err)
 		}
 	}
@@ -569,14 +535,14 @@ func (s *Store) SaveExtracted(matchID int64, em *models.ExtractedMatch) error {
 
 	econStmt, err := tx.Prepare(
 		`INSERT INTO round_economy (match_id, ` + roundEconomyCols + `)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
 	)
 	if err != nil {
 		return fmt.Errorf("saving the match data: %w", err)
 	}
 	defer econStmt.Close()
 	for _, e := range em.RoundEconomy {
-		if _, err := econStmt.Exec(matchID, e.Round, scrub(e.Side), e.EquipValue, e.MoneySampledSum, e.MoneySamples, e.Spent, teamOfRound(e.Side, e.Round)); err != nil {
+		if _, err := econStmt.Exec(matchID, e.Round, scrub(e.Side), e.EquipValue, e.MoneySampledSum, e.MoneySamples, e.Spent); err != nil {
 			return fmt.Errorf("saving the match data: %w", err)
 		}
 	}
@@ -673,7 +639,7 @@ func (s *Store) SaveExtracted(matchID int64, em *models.ExtractedMatch) error {
 		`UPDATE matches SET `+strings.Join(set, ", ")+` WHERE id = ?`,
 		scrub(m.Map), m.PatchVersion, m.TickRate, m.DurationTicks, m.PlaybackTimeS, m.Frames,
 		scrub(m.ServerName), scrub(m.ClientName), scrub(m.GameDir), scrub(m.NetProto), b2i(m.IsPOV),
-		m.RealRounds, m.ScoreCT, m.ScoreT, m.HalfCT, m.HalfT, m.SideSwitches, scrub(m.WinnerTeam),
+		m.RealRounds, m.ScoreCT, m.ScoreT, m.HalfCT, m.HalfT, m.SideSwitches,
 		m.EntityClasses, m.EndEntityCount, scrub(m.ParserVersion), m.ExtractedAt, m.ParseMS,
 		m.WarningsCount, models.StatusParsing, "", m.EncryptedMessages, matchID,
 	)

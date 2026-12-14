@@ -196,7 +196,6 @@ type RosterEntry struct {
 type RoundFact struct {
 	Number        int    `json:"number"`
 	Winner        string `json:"winner"`
-	WinnerTeam    string `json:"winnerTeam"`
 	Reason        string `json:"reason"`
 	BombSite      string `json:"bombSite"`
 	StartTick     int    `json:"startTick"`

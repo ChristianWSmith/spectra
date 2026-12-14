@@ -93,8 +93,8 @@ func TestColumnListConstsMatchSchema(t *testing.T) {
 			t.Errorf("matchOwnedElsewhere: %q is not a column of matches", c)
 		}
 	}
-	if len(matchOwnedElsewhere) != 7 {
-		t.Errorf("matchOwnedElsewhere has %d entries, want 7 (id/path/sha256/size + 3 sidecar)", len(matchOwnedElsewhere))
+	if len(matchOwnedElsewhere) != 8 {
+		t.Errorf("matchOwnedElsewhere has %d entries, want 8 (id/path/sha256/size + 3 sidecar + winner_team, the TeamSides derivation's)", len(matchOwnedElsewhere))
 	}
 }
 

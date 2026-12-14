@@ -40,6 +40,8 @@ var matchColumnsSQL = strings.Join(matchColumns, ", ")
 var matchOwnedElsewhere = map[string]bool{
 	"id": true, "path": true, "sha256": true, "size": true,
 	"sample_rate": true, "position_frames": true, "position_encoding": true,
+	// winner_team is the TeamSides derivation's (store.ReplaceTeamSidesTx), not the import's.
+	"winner_team": true,
 }
 
 // Event limits: DefaultEventLimit is what GetEvents applies when the caller
