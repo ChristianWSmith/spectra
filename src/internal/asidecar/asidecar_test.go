@@ -10,6 +10,7 @@ import (
 
 	"github.com/ChristianWSmith/spectra/internal/encounter"
 	"github.com/ChristianWSmith/spectra/internal/extract"
+	"github.com/ChristianWSmith/spectra/internal/smokerule"
 )
 
 // synthFrames builds a deterministic stream of frames: repeated ticks, empty
@@ -191,7 +192,7 @@ func TestDoorsAndSmokeCountedInMeta(t *testing.T) {
 	if err := w.AddDoors(tracks); err != nil {
 		t.Fatal(err)
 	}
-	smokes := []extract.SmokeVoxRecord{{
+	smokes := []smokerule.SmokeVoxRecord{{
 		Entity: 42, Round: 3, DetTick: 500, ExpTick: 900,
 		DetX: 1.0000000000000002, DetY: -7.25, DetZ: 0.1,
 		Log: []byte{0, 1, 2, 255, 128},

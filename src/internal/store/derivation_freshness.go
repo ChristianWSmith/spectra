@@ -25,14 +25,11 @@ import (
 // is the invariant freshness rests on: every derivation change bumps every
 // metric touching one of its tables.
 //
-// ZoneLinks is deliberately NOT published into the freshness path: zone
-// freshness runs through the ZoneLinks derivation runner instead
-// (analytics.EnsureZoneLinks compares the match's ZoneLinks stamp with the
-// live zone-set fingerprint and re-links on a mismatch; a zone-set write marks
-// the affected matches behind via zoneSetChanged). Its fingerprint is dropped
-// here.
+// ZoneLinks is an ordinary stamped derivation: its fingerprint is the rules
+// and the code only (the zone set is not an input). A zone-set write deletes
+// the map's ZoneLinks stamps (zoneSetChanged), so those matches read behind
+// until the recompute batch re-links them.
 var stampExcludedDerivations = []string{
-	"ZoneLinks",
 	// Rollups have no per-match stamp (analytics.Derivation.Rollup).
 	"CareerRebuild",
 }

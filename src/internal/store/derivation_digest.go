@@ -24,8 +24,8 @@ func (s *Store) MatchTableDigest(table string, matchID int64) (string, int, erro
 	if table == "matches" {
 		key = "id"
 	}
-	// A table with Owned columns is digested over those alone: its other columns
-	// are ingest output (timestamps, the import's values) that no derivation writes.
+	// A table with Owned columns is digested over those alone: its other columns are
+	// ingest output (the demo path, timestamps) that no derivation writes.
 	sel := "*"
 	if owned := tableClasses[table].Owned; len(owned) > 0 {
 		sel = strings.Join(owned, ", ")

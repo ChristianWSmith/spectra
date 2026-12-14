@@ -104,6 +104,22 @@ const (
 	UtilHEWindowS    = 4.0
 	UtilFlashWindowS = 5.0
 
+	// Grenade carry limits (game facts, Competitive/Premier/Wingman: CS2.md "Grenade purchase /
+	// carry limits"): a player holds at most UtilCarryMax grenades in total and at most
+	// UtilFlashCarryMax flashbangs. The loadout editor (lib/loadoutdefs.js) and the loadout
+	// validation (analyticservice SetAnalysisConfig) read them.
+	UtilCarryMax      = 4
+	UtilFlashCarryMax = 2
+
+	// Floor learning (internal/floorlearn): the sidecar's stored frame rate, the scan's
+	// judged positions per second, the column reach in world units, and the step height
+	// the floor map walks (the game fact, sv_stepsize). Every value is folded into the
+	// floor_scans key (floorlearn.ScanKey) and the replay analysis stream fingerprint.
+	FloorFrameRate        = 64
+	FloorSamplesPerSecond = 8
+	FloorReach            = 24
+	FloorStepHeight       = 18
+
 	// Trade-kill defaults (AnalysisConfig seeds): the window in seconds and the opportunity
 	// radius in world units.
 	TradeWindowS     = 5.0
@@ -146,6 +162,42 @@ var All = []Entry{
 		Source:    Source{Kind: KindOwner, Ref: "4.87 s blind cap (game maximum)"},
 		Consumers: Consumers{Go: true, JS: true}, Axis: AxisCodeAnalysis,
 		Doc: "per enemy, teammate or self, per flash: summed blind time capped at this (4.87 s)",
+	},
+	{
+		Name: "FLOOR_FRAME_RATE", Value: FloorFrameRate, Unit: "frames/s",
+		Source:    Source{Kind: KindResearch, Ref: "sidecar position stream: one stored frame per demo frame at 64 a second"},
+		Consumers: Consumers{Go: true}, Axis: AxisCodeAnalysis,
+		Doc: "frame rate the floor scan's sample stride is taken from",
+	},
+	{
+		Name: "FLOOR_SAMPLES_PER_SECOND", Value: FloorSamplesPerSecond, Unit: "samples/s",
+		Source:    Source{Kind: KindTuning, Ref: "floor scan sample rate: 8 of the 64 stored frames a second, a chosen cost/coverage trade"},
+		Consumers: Consumers{Go: true}, Axis: AxisCodeAnalysis,
+		Doc: "how often a player's position is judged for a floor (per second of demo)",
+	},
+	{
+		Name: "FLOOR_REACH", Value: FloorReach, Unit: "world units",
+		Source:    Source{Kind: KindTuning, Ref: "floor column reach: a column centre within 24 units of the feet is judged for that player"},
+		Consumers: Consumers{Go: true}, Axis: AxisCodeAnalysis,
+		Doc: "how far (strictly) in x and y a floor column centre may be from a player's feet",
+	},
+	{
+		Name: "FLOOR_STEP_HEIGHT", Value: FloorStepHeight, Unit: "world units",
+		Source:    Source{Kind: KindGame, Ref: "Player step height (walk up without jumping)"},
+		Consumers: Consumers{Go: true}, Axis: AxisCodeAnalysis,
+		Doc: "the largest height change a player walks over without jumping (sv_stepsize)",
+	},
+	{
+		Name: "UTIL_CARRY_MAX", Value: UtilCarryMax, Unit: "grenades",
+		Source:    Source{Kind: KindGame, Ref: "Grenade purchase / carry limits (per player, per round)"},
+		Consumers: Consumers{Go: true, JS: true}, Axis: AxisCodeConst,
+		Doc: "most grenades one player may hold in a loadout, however they are split (Competitive: 4)",
+	},
+	{
+		Name: "UTIL_FLASH_CARRY_MAX", Value: UtilFlashCarryMax, Unit: "flashbangs",
+		Source:    Source{Kind: KindGame, Ref: "Grenade purchase / carry limits (per player, per round)"},
+		Consumers: Consumers{Go: true, JS: true}, Axis: AxisCodeConst,
+		Doc: "most flashbangs one player may hold in a loadout (Competitive: 2); every other grenade kind is capped at one",
 	},
 	{
 		Name: "UTIL_DEFAULT_TICK_RATE", Value: UtilDefaultTickRate, Unit: "ticks/s",

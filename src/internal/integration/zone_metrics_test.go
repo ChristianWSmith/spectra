@@ -151,7 +151,7 @@ func TestGoldenZoneMetricsCompute(t *testing.T) {
 	if err := st.ReplaceEventZones(nukeID, []models.EventZone{
 		{Src: models.EventZoneSrcEvent, Seq: 0, Role: models.EventZoneRoleAttacker, Zone: sharedLabel, ZoneKey: 0},
 		{Src: models.EventZoneSrcEvent, Seq: 0, Role: models.EventZoneRoleVictim, Zone: sharedLabel, ZoneKey: 0},
-	}, "zone-fixture-hash"); err != nil {
+	}, zoneLinksStampOf(t, st, nukeID)); err != nil {
 		t.Fatalf("ReplaceEventZones: %v", err)
 	}
 
@@ -285,3 +285,14 @@ func TestGoldenZoneMetricsCompute(t *testing.T) {
 }
 
 func fptr(v float64) *float64 { return &v }
+
+// zoneLinksStampOf is the ZoneLinks stamp analysis wrote for the match: a fixture that replaces
+// the linkage rows keeps it, so the match stays current for ZoneLinks.
+func zoneLinksStampOf(t *testing.T, st *store.Store, id int64) string {
+	t.Helper()
+	fp, ok, err := st.DerivationStamp(id, store.ZoneLinksDerivation)
+	if err != nil || !ok {
+		t.Fatalf("ZoneLinks stamp of match %d = (%q, %v, %v); want the analysis stamp", id, fp, ok, err)
+	}
+	return fp
+}

@@ -53,9 +53,9 @@ func TestElevationContractShape(t *testing.T) {
 		t.Fatal(err)
 	}
 	st := elevationStoreWithSpots(t)
-	var cache floorlearn.Cache
+	learnElevation(t, st, dir)
 	w := httptest.NewRecorder()
-	serveElevation(w, httptest.NewRequest(http.MethodGet, "/api/elevation/de_test", nil), "de_test", dir, st, &cache)
+	serveElevation(w, httptest.NewRequest(http.MethodGet, "/api/elevation/de_test", nil), "de_test", dir, st)
 	if w.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", w.Code)
 	}
@@ -93,7 +93,6 @@ func TestElevationContractShape(t *testing.T) {
 func TestElevationNotFoundAndBadName(t *testing.T) {
 	dir := t.TempDir()
 	st := elevationStoreWithSpots(t)
-	var cache floorlearn.Cache
 	cases := []struct {
 		name, method, mapName string
 		wantCode              int
@@ -105,35 +104,54 @@ func TestElevationNotFoundAndBadName(t *testing.T) {
 	}
 	for _, c := range cases {
 		w := httptest.NewRecorder()
-		serveElevation(w, httptest.NewRequest(c.method, "/api/elevation/"+c.mapName, nil), c.mapName, dir, st, &cache)
+		serveElevation(w, httptest.NewRequest(c.method, "/api/elevation/"+c.mapName, nil), c.mapName, dir, st)
 		if w.Code != c.wantCode {
 			t.Errorf("%s: status = %d, want %d", c.name, w.Code, c.wantCode)
 		}
 	}
 }
 
-// A repeat open with the same floor file and spots is served from the cache,
-// and a changed spot set is rebuilt.
-func TestElevationCacheFollowsInputs(t *testing.T) {
+// learnElevation stands in for the floor learner's pass: it stores the map's document from the
+// floor file in dir and the store's spots.
+func learnElevation(t *testing.T, st *store.Store, dir string) {
+	t.Helper()
+	f, hash, err := floorlearn.LoadFloors(floorlearn.FloorsPath(dir, "de_test"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := floorlearn.StoreElevation(st, "de_test", f, hash); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The read serves the stored document only while its key matches the floor file and spots: a
+// map the learner has not built is behind (503, never built by the read), a spot on an already
+// confirmed floor keeps the document, and a new confirmed floor is behind until the learner
+// stores the rebuilt document.
+func TestElevationServesTheStoredDocument(t *testing.T) {
 	dir := t.TempDir()
 	if err := floors.WriteFile(filepath.Join(dir, "de_test.floors"), elevationFixture()); err != nil {
 		t.Fatal(err)
 	}
 	st := elevationStoreWithSpots(t)
-	var cache floorlearn.Cache
-	get := func() string {
+	get := func() (int, string) {
 		w := httptest.NewRecorder()
-		serveElevation(w, httptest.NewRequest(http.MethodGet, "/api/elevation/de_test", nil), "de_test", dir, st, &cache)
-		return w.Body.String()
+		serveElevation(w, httptest.NewRequest(http.MethodGet, "/api/elevation/de_test", nil), "de_test", dir, st)
+		return w.Code, w.Body.String()
 	}
-	first := get()
-	if get() != first {
-		t.Fatal("a repeat open changed the document")
+	if code, _ := get(); code != http.StatusServiceUnavailable {
+		t.Fatalf("before the learner stores a document: status %d, want 503 (behind)", code)
+	}
+	learnElevation(t, st, dir)
+	code, first := get()
+	if code != http.StatusOK {
+		t.Fatalf("after the learner stores it: status %d, want 200", code)
 	}
 	if err := st.AddFloorSpots([]store.FloorSpot{{Map: "de_test", X: 8, Y: 8, Z: 0, MatchID: 2}}); err != nil {
 		t.Fatal(err)
 	}
-	if get() != first {
+	learnElevation(t, st, dir)
+	if _, again := get(); again != first {
 		// A spot on an already confirmed floor must not change the output.
 		t.Fatal("a spot on an already confirmed floor changed the document")
 	}
@@ -142,7 +160,11 @@ func TestElevationCacheFollowsInputs(t *testing.T) {
 	if err := st.AddFloorSpots([]store.FloorSpot{{Map: "de_test", X: 56, Y: 8, Z: 128, MatchID: 2}}); err != nil {
 		t.Fatal(err)
 	}
-	if get() == first {
+	if code, _ := get(); code != http.StatusServiceUnavailable {
+		t.Fatalf("a new confirmed floor before the rebuild: status %d, want 503 (behind)", code)
+	}
+	learnElevation(t, st, dir)
+	if _, rebuilt := get(); rebuilt == first {
 		t.Fatal("a new confirmed floor did not rebuild the document")
 	}
 }

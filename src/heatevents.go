@@ -579,11 +579,10 @@ func heatZoneRole(kind string) string {
 // filled — read only when that side carries a position, so an unpaired row
 // keeps the dash it showed before).
 //
-// The linkages of every match the page reads are refreshed FIRST
-// (store.RefreshZoneLinks): a zone-set write invalidates them, and a request
-// for the zone of an event serves the map's current set — exactly the liveness
-// the resolution it replaced had. Nothing resolves a zone here: the linkage is
-// data and analytics owns the resolution (the owner's ruling).
+// The page reads the stored linkages only: a zone-set write deletes the
+// affected matches' ZoneLinks stamps, and the recompute batch re-links them
+// (reads never write). Nothing resolves a zone here: the linkage is data and
+// analytics owns the resolution (the owner's ruling).
 func fillHeatEventZones(st *store.Store, rows []HeatmapEventRow) error {
 	// One ask per row: the roles its table reads — a kill-shaped row reads
 	// BOTH parties (the killer and victim zone columns), a grenade row its own
@@ -619,9 +618,6 @@ func fillHeatEventZones(st *store.Store, rows []HeatmapEventRow) error {
 		perMatch[r.MatchID] = append(perMatch[r.MatchID], a)
 	}
 	for matchID, asks := range perMatch {
-		if err := st.RefreshZoneLinks(matchID); err != nil {
-			return err
-		}
 		keys := make([]store.EventZoneKey, 0, 3*len(asks))
 		attackerKey := func(seq int) store.EventZoneKey {
 			return store.EventZoneKey{Seq: seq, Role: models.EventZoneRoleAttacker}

@@ -7,6 +7,12 @@ export const UTIL_BLIND_FLOOR_MS = 300;
 // UTIL_BLIND_CAP_MS (ms): per enemy, teammate or self, per flash: summed blind time capped at this (4.87 s)
 export const UTIL_BLIND_CAP_MS = 4870;
 
+// UTIL_CARRY_MAX (grenades): most grenades one player may hold in a loadout, however they are split (Competitive: 4)
+export const UTIL_CARRY_MAX = 4;
+
+// UTIL_FLASH_CARRY_MAX (flashbangs): most flashbangs one player may hold in a loadout (Competitive: 2); every other grenade kind is capped at one
+export const UTIL_FLASH_CARRY_MAX = 2;
+
 // UTIL_DEFAULT_TICK_RATE (ticks/s): tick rate assumed when a match has none recorded
 export const UTIL_DEFAULT_TICK_RATE = 64;
 

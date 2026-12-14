@@ -60,10 +60,8 @@ func New(st *store.Store) *Session { return &Session{st: st} }
 // the caller records the run explicitly through RecordHistory. A statement
 // carrying parameters is refused with errStatementParams (this session
 // supplies no values — see below). A statement that reads the zone-event
-// linkages names the matches it reads through its own filter, so each one
-// is re-linked first (store's RefreshZoneLinksForRead — the staleness
-// ruling the metric read path shares): a zone-set edit can never be
-// answered with stale zone labels. The result is models.QueryResult
+// linkages reads the stored rows only: a zone-set edit marks the affected
+// matches behind, and the read never writes. The result is models.QueryResult
 // (row-major JSON scalars + timing + an Err string instead of a rejected
 // call, so history can record failures too). Truncated is never set —
 // there is no cap to hit.
@@ -80,11 +78,7 @@ func (s *Session) Run(ctx context.Context, sqlText string) models.QueryResult {
 	if store.HasParameters(sqlText) {
 		err = errStatementParams
 	} else if err = store.ValidateConsoleReadSQL(sqlText); err != nil {
-		// The statement's own gate runs BEFORE the zone-linkage refresh
-		// below: a statement that will be refused re-links nothing, so the
-		// failure path carries no needless mark-behind. RunConsole applies
-		// the same gate again on its way to execution; this is it, run early.
-	} else if err = s.st.RefreshZoneLinksForRead(sqlText); err == nil {
+	} else {
 		res, err = s.st.RunConsole(ctx, sqlText, nil)
 	}
 	out := models.QueryResult{
@@ -122,9 +116,8 @@ func (s *Session) RecordHistory(sqlText string, ms int64, rows int, ok bool) {
 // only, never a component's read. Parameters are refused
 // exactly as Run refuses them (this path supplies no values either). The
 // component gate refuses the stored-value tables (store.ReadUnbounded).
-// A statement that reads the zone-event linkages re-links the matches it
-// names first, exactly as Run does (store's RefreshZoneLinksForRead): the
-// throw log's zone column can never serve a zone a zone-set edit retired.
+// A statement that reads the zone-event linkages reads the stored rows, as Run
+// does; a zone-set edit has already marked those matches behind.
 func (s *Session) ComponentRead(sqlText string) models.QueryResult {
 	var (
 		res store.ROResult
@@ -133,9 +126,7 @@ func (s *Session) ComponentRead(sqlText string) models.QueryResult {
 	if store.HasParameters(sqlText) {
 		err = errStatementParams
 	} else if err = store.ValidateComponentReadSQL(sqlText); err != nil {
-		// Validation before the refresh, exactly as Run does: a statement
-		// that will be refused re-links nothing.
-	} else if err = s.st.RefreshZoneLinksForRead(sqlText); err == nil {
+	} else {
 		res, err = s.st.ReadUnbounded(sqlText, nil)
 	}
 	out := models.QueryResult{

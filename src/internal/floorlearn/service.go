@@ -41,8 +41,8 @@ type Options struct {
 
 // Service scans matches against their map's floor file in the background: one
 // goroutine, one match at a time, interruptible. Kick asks for a pass; a
-// pass scans every match whose recorded floor hash differs from its map's
-// current hash, or that has none.
+// pass scans every match whose recorded scan key (ScanKey of its map's floor file
+// hash) differs from the current one, or that has none.
 type Service struct {
 	o      Options
 	kick   chan struct{}
@@ -106,6 +106,21 @@ func (s *Service) Pass(ctx context.Context) (int, error) {
 	scanned := 0
 	changed := map[string]bool{} // maps whose spots a scan stored this pass
 	defer func() {
+		// The learned spots (and the floor file) define the elevation document: store it
+		// before the republish, so every reader finds it current.
+		for mapName, h := range hashes {
+			if h == "" {
+				continue
+			}
+			f, hash, err := LoadFloors(s.floorPath(mapName))
+			if err != nil {
+				slog.Error("floorlearn: elevation: floor file", "map", mapName, "error", err)
+				continue
+			}
+			if err := StoreElevation(s.o.Store, mapName, f, hash); err != nil {
+				slog.Error("floorlearn: elevation", "map", mapName, "error", err)
+			}
+		}
 		if s.o.Republish == nil {
 			return
 		}
@@ -138,7 +153,8 @@ func (s *Service) Pass(ctx context.Context) (int, error) {
 			slog.Error("floorlearn: scan record", "match", m.ID, "error", err)
 			continue
 		}
-		if has && rec == h {
+		key := ScanKey(h)
+		if has && rec == key {
 			continue
 		}
 		if !s.waitIdle(ctx) {
@@ -160,7 +176,7 @@ func (s *Service) Pass(ctx context.Context) (int, error) {
 		if !s.acquire(ctx) {
 			return scanned, ctx.Err()
 		}
-		stored, err := s.scanMatch(ctx, m, f, h)
+		stored, err := s.scanMatch(ctx, m, f, key)
 		s.release()
 		if stored > 0 {
 			// Spots stored before an interruption or a failure are still floors
@@ -181,12 +197,12 @@ func (s *Service) Pass(ctx context.Context) (int, error) {
 // scanMatch confirms the floors one match stands on and records its scan. A
 // missing or broken sidecar is logged and recorded, so it is not retried every
 // start. Spots are saved per chunk, so an interrupted scan keeps its progress.
-func (s *Service) scanMatch(ctx context.Context, m store.MatchMap, f *floors.File, hash string) (int, error) {
+func (s *Service) scanMatch(ctx context.Context, m store.MatchMap, f *floors.File, key string) (int, error) {
 	dir := filepath.Join(s.o.MatchesDir, fmt.Sprint(m.ID))
 	r, err := asidecar.Open(dir)
 	if err != nil {
 		slog.Info("floorlearn: no usable position sidecar; match recorded", "match", m.ID, "error", err)
-		return 0, s.o.Store.SetFloorScanHash(m.ID, hash)
+		return 0, s.o.Store.SetFloorScanHash(m.ID, key)
 	}
 	total := r.FrameCount()
 	existing, err := s.o.Store.FloorSpots(m.Map)
@@ -218,7 +234,7 @@ func (s *Service) scanMatch(ctx context.Context, m store.MatchMap, f *floors.Fil
 		}
 		added += len(spots)
 	}
-	return added, s.o.Store.SetFloorScanHash(m.ID, hash)
+	return added, s.o.Store.SetFloorScanHash(m.ID, key)
 }
 
 // waitIdle blocks while imports run. It returns false when ctx ends first.

@@ -2,20 +2,18 @@ package analytics
 
 // Zone-event linkages (schema.sql event_zones): which zone each stored event and
 // grenade row sits in, resolved against the map's ACTIVE zone set. The rows are
-// written HERE, at analyze time, beside grenade_links — never at read time — and
-// a read that finds them missing or resolved against a different zone set
-// recomputes them (EnsureZoneLinks, the grenade_links lazy twin in heatevents.go).
+// written HERE, at analyze time, beside grenade_links — never at read time. A
+// zone-set write deletes the map's ZoneLinks stamps (store zoneSetChanged), so
+// the next recompute batch re-links those matches; a read only reads the rows.
 // The resolution rule itself is zones.ZoneAt, byte-identical to the frontend's
 // zonefootprint.js zoneAt and pinned by the shared vectors
 // (models/testdata/zone_vectors.json).
 
 import (
-	"fmt"
 	"slices"
 	"strings"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
-	"github.com/ChristianWSmith/spectra/internal/store"
 	"github.com/ChristianWSmith/spectra/internal/zones"
 )
 
@@ -168,75 +166,4 @@ func sameLinkPoint(a, b *float64) bool {
 		return a == nil && b == nil
 	}
 	return *a == *b
-}
-
-// ZoneLinksFingerprint is the ZoneLinks derivation's fingerprint for a match
-// whose tick rate is tickRate and whose effective zone set hashes to zoneHash
-// (store.ZoneSetZonesHash). It is the value Compute stamps beside the rows
-// (fps["ZoneLinks"]) and the value the lazy runner compares the stored stamp
-// against, so both paths share one spelling: the derivation's Version, its
-// InZoneSet input and its upstream Utility chain (which reads the tick rate).
-// Compute fills an unset tick rate from the match row; so does the runner.
-func ZoneLinksFingerprint(tickRate float64, zoneHash string) (string, error) {
-	return fingerprintOf(store.ZoneLinksDerivation, Config{TickRate: tickRate}, zoneHash, map[string]string{})
-}
-
-// EnsureZoneLinks is THE single-match ZoneLinks runner: every refresh path
-// (the read probes behind store.RefreshZoneLinks, the metric and query reads,
-// GetKillTags) lands here. It computes the match's live ZoneLinks fingerprint
-// from the map's effective zone set and compares it with the stored
-// (match, 'ZoneLinks') stamp. Equal: the stored rows are served as they are.
-// Otherwise it loads the stored events (the live, non-post-match rows) and the
-// stored utility rows, runs ZoneLinks over them, and writes the rows plus the
-// new stamp in one transaction (store.ReplaceEventZones → WriteDerivation). The
-// zone-set write needs no delete: an edited set changes the live fingerprint, so
-// every stored stamp of its map mismatches and the next read re-links.
-//
-// The set is loaded FIRST and the fingerprint derived from the very zones the
-// rows are resolved against, so a zone-set write landing around this call leaves
-// the stored stamp describing the set these rows came from, and the next read
-// re-links.
-func EnsureZoneLinks(st *store.Store, matchID int64) ([]models.EventZone, error) {
-	m, err := st.GetMatch(matchID)
-	if err != nil {
-		return nil, err
-	}
-	set, _, err := st.ActiveZoneSet(m.Map)
-	if err != nil {
-		return nil, fmt.Errorf("couldn't read the zone set: %w", err)
-	}
-	zoneHash, err := store.ZoneSetZonesHash(set.Zones)
-	if err != nil {
-		return nil, fmt.Errorf("couldn't read the zone set: %w", err)
-	}
-	fp, err := ZoneLinksFingerprint(m.TickRate, zoneHash)
-	if err != nil {
-		return nil, fmt.Errorf("couldn't fingerprint the zone linkages: %w", err)
-	}
-	stamped, has, err := st.DerivationStamp(matchID, store.ZoneLinksDerivation)
-	if err != nil {
-		return nil, err
-	}
-	if has && stamped == fp {
-		return st.EventZoneRows(matchID)
-	}
-	events, err := loadLiveEvents(st, matchID)
-	if err != nil {
-		return nil, fmt.Errorf("couldn't load the events: %w", err)
-	}
-	evs := make([]models.Event, len(events))
-	for i, er := range events {
-		evs[i] = models.EventFromRow(er)
-	}
-	// The behind flag is the render refusal's to act on (renderTemplateDoc);
-	// this linkage refresh reads the rows as they are.
-	utils, _, err := st.GetUtility(matchID)
-	if err != nil {
-		return nil, fmt.Errorf("couldn't load the utility: %w", err)
-	}
-	rows := ZoneLinks(evs, utils, set.Zones)
-	if err := st.ReplaceEventZones(matchID, rows, fp); err != nil {
-		return nil, err
-	}
-	return rows, nil
 }

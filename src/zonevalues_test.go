@@ -133,7 +133,7 @@ func seedZoneValueMatch(t *testing.T, st *store.Store) int64 {
 	if err := st.SetMatchStatus(id, models.StatusReady, ""); err != nil {
 		t.Fatalf("ready: %v", err)
 	}
-	if err := st.ReplaceEventZones(id, zoneValueLinks(), "zone-values-fixture"); err != nil {
+	if err := st.ReplaceEventZones(id, zoneValueLinks(), zoneLinksStampOf(t, st, id)); err != nil {
 		t.Fatalf("ReplaceEventZones: %v", err)
 	}
 	return id
@@ -556,7 +556,7 @@ func seedZonePoolMatch(t *testing.T, st *store.Store, sha, mapName string, ready
 		{Src: models.EventZoneSrcEvent, Seq: 0, Role: models.EventZoneRoleAttacker, Zone: "z", ZoneKey: zoneKey},
 		{Src: models.EventZoneSrcEvent, Seq: 0, Role: models.EventZoneRoleVictim, Zone: "z", ZoneKey: zoneKey},
 	}
-	if err := st.ReplaceEventZones(id, links, sha); err != nil {
+	if err := st.ReplaceEventZones(id, links, zoneLinksStampOf(t, st, id)); err != nil {
 		t.Fatalf("ReplaceEventZones(%s): %v", sha, err)
 	}
 	return id
@@ -690,4 +690,15 @@ func TestMapZoneValuesPoolMatchesReadyMapMatches(t *testing.T) {
 	if _, err := ms.GetMapZoneValues("workshop/5/de_x", "kills", zoneEmptyFilter()); err == nil {
 		t.Fatal("workshop id: err = nil, want the not-a-map-id error")
 	}
+}
+
+// zoneLinksStampOf is the ZoneLinks stamp analysis wrote for the match: a fixture that replaces
+// the linkage rows keeps it, so the match stays current for ZoneLinks.
+func zoneLinksStampOf(t *testing.T, st *store.Store, id int64) string {
+	t.Helper()
+	fp, ok, err := st.DerivationStamp(id, store.ZoneLinksDerivation)
+	if err != nil || !ok {
+		t.Fatalf("ZoneLinks stamp of match %d = (%q, %v, %v); want the analysis stamp", id, fp, ok, err)
+	}
+	return fp
 }

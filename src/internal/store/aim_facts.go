@@ -118,10 +118,10 @@ func aimFactStatements(speeds map[string]float64) []string {
 		"INSERT INTO aim_encounters (match_id, encounter_id, shooter, enemy, round, start_tick, end_tick, rate, crosshair_deg, first_damage_tick, first_fire_tick, ttd_tick, ttd_weapon) " +
 			"SELECT e.match_id, e.id, e.shooter, e.enemy, e.round, e.start_tick, e.end_tick, " + rateExpr + ", " +
 			fmt.Sprintf(aimAngleAt, "e.start_tick") + ", " +
-			"(SELECT MIN(d.tick) FROM events AS d WHERE d.match_id = e.match_id AND d.round = e.round AND d.kind = 'damage' AND d.post_match = 0 AND d.attacker = e.shooter AND d.victim = e.enemy AND d.tick >= e.start_tick), " +
-			"(SELECT MIN(f.tick) FROM events AS f WHERE f.match_id = e.match_id AND f.round = e.round AND f.kind = 'weapon_fire' AND f.post_match = 0 AND f.attacker = e.shooter AND f.tick >= e.start_tick), " +
-			"(SELECT MIN(d.tick) FROM events AS d WHERE d.match_id = e.match_id AND d.round = e.round AND d.kind = 'damage' AND d.post_match = 0 AND d.attacker = e.shooter AND d.victim = e.enemy AND d.tick >= e.start_tick AND d.tick <= e.end_tick), " +
-			"(SELECT d.weapon FROM events AS d WHERE d.match_id = e.match_id AND d.round = e.round AND d.kind = 'damage' AND d.post_match = 0 AND d.attacker = e.shooter AND d.victim = e.enemy AND d.tick >= e.start_tick AND d.tick <= e.end_tick AND d.weapon <> '" + models.WorldWeapon + "' ORDER BY d.tick, d.seq LIMIT 1) " +
+			"(SELECT MIN(d.tick) FROM events AS d WHERE d.match_id = e.match_id AND d.round = e.round AND d.kind = 'damage' AND d.post_match = 0 AND d.attacker = e.shooter AND d.victim = e.enemy AND d.tick >= e.start_tick AND d.weapon NOT IN (" + aimUtilityList + ")), " +
+			"(SELECT MIN(f.tick) FROM events AS f WHERE f.match_id = e.match_id AND f.round = e.round AND f.kind = 'weapon_fire' AND f.post_match = 0 AND f.attacker = e.shooter AND f.tick >= e.start_tick AND f.weapon NOT IN (" + aimUtilityList + ")), " +
+			"(SELECT MIN(d.tick) FROM events AS d WHERE d.match_id = e.match_id AND d.round = e.round AND d.kind = 'damage' AND d.post_match = 0 AND d.attacker = e.shooter AND d.victim = e.enemy AND d.tick >= e.start_tick AND d.tick <= e.end_tick AND d.weapon NOT IN (" + aimUtilityList + ")), " +
+			"(SELECT d.weapon FROM events AS d WHERE d.match_id = e.match_id AND d.round = e.round AND d.kind = 'damage' AND d.post_match = 0 AND d.attacker = e.shooter AND d.victim = e.enemy AND d.tick >= e.start_tick AND d.tick <= e.end_tick AND d.weapon <> '" + models.WorldWeapon + "' AND d.weapon NOT IN (" + aimUtilityList + ") ORDER BY d.tick, d.seq LIMIT 1) " +
 			"FROM encounters AS e JOIN matches AS m ON m.id = e.match_id WHERE e.match_id = :match_id",
 
 		// aim_encounter_shots: the live non-utility shots inside the encounter's sample span, with
@@ -136,7 +136,7 @@ func aimFactStatements(speeds map[string]float64) []string {
 		// aim_kills: the credited kills with the shooter's first damage on the victim before each.
 		"INSERT INTO aim_kills (match_id, seq, shooter, victim, round, kill_tick, rate, weapon, first_damage_tick) " +
 			"SELECT e.match_id, e.seq, e.attacker, e.victim, e.round, e.tick, " + rateExpr + ", e.weapon, " +
-			"(SELECT MIN(d.tick) FROM events AS d WHERE d.match_id = e.match_id AND d.round = e.round AND d.kind = 'damage' AND d.post_match = 0 AND d.attacker = e.attacker AND d.victim = e.victim AND d.tick < e.tick) " +
+			"(SELECT MIN(d.tick) FROM events AS d WHERE d.match_id = e.match_id AND d.round = e.round AND d.kind = 'damage' AND d.post_match = 0 AND d.attacker = e.attacker AND d.victim = e.victim AND d.tick < e.tick AND d.weapon NOT IN (" + aimUtilityList + ")) " +
 			"FROM events AS e JOIN kill_credit AS kc ON kc.match_id = e.match_id AND kc.seq = e.seq JOIN matches AS m ON m.id = e.match_id " +
 			"WHERE e.match_id = :match_id AND e.attacker <> '' AND kc.counts_as_kill = 1 AND e.victim <> ''",
 	}

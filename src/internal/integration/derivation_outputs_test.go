@@ -184,15 +184,7 @@ func goldenDerivationOutputs(t *testing.T) map[string]string {
 		t.Fatalf("GetMatch: %v", err)
 	}
 	cfg.TickRate = mrow.TickRate
-	zoneSet, _, err := gst.ActiveZoneSet(mrow.Map)
-	if err != nil {
-		t.Fatalf("ActiveZoneSet: %v", err)
-	}
-	zoneHash, err := store.ZoneSetZonesHash(zoneSet.Zones)
-	if err != nil {
-		t.Fatalf("ZoneSetZonesHash: %v", err)
-	}
-	fps, err := analytics.Fingerprints(cfg, zoneHash)
+	fps, err := analytics.Fingerprints(cfg)
 	if err != nil {
 		t.Fatalf("Fingerprints: %v", err)
 	}
@@ -206,11 +198,8 @@ func goldenDerivationOutputs(t *testing.T) map[string]string {
 			t.Fatalf("stamp %s: %v", d.Name, err)
 		}
 		// EncounterBuild's stamp is "<fingerprint>:<map geometry hash>" (analytics.EncounterBuildStamp);
-		// the pin checks the fingerprint, the geometry hash is the map's own.
-		if d.Name == "EncounterBuild" {
-			stamp, _, _ = strings.Cut(stamp, ":")
-		}
-		if !ok || stamp != fps[d.Name] {
+		// the rule fingerprint is the part this pin compares.
+		if fp, _, _ := strings.Cut(stamp, ":"); !ok || fp != fps[d.Name] {
 			t.Errorf("derivation %s stamp = %q (written %v), want its fingerprint %q", d.Name, stamp, ok, fps[d.Name])
 		}
 		h := sha256.New()

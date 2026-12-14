@@ -39,7 +39,7 @@ func StampAnalyzedMatches(t testing.TB, st *store.Store, matchIDs []int64) {
 		t.Fatalf("PublishLiveFingerprints: %v", err)
 	}
 	for _, matchID := range matchIDs {
-		fps, err := analytics.Fingerprints(analytics.ConfigFrom(in.Config, in.Buy, matchTickRate(t, st, matchID)), "")
+		fps, err := analytics.Fingerprints(analytics.ConfigFrom(in.Config, in.Buy, matchTickRate(t, st, matchID)))
 		if err != nil {
 			t.Fatalf("Fingerprints(match %d): %v", matchID, err)
 		}

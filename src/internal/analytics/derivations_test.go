@@ -258,8 +258,8 @@ func TestDerivationDeclarationsMatchSource(t *testing.T) {
 		}
 		wantInputs := map[string]bool{}
 		for _, in := range d.Inputs {
-			if _, code := codeRuleValue(in); in == InZoneSet || code {
-				continue // not Config fields: the zone set is passed in, the code rules are constants
+			if _, code := codeRuleValue(in); code {
+				continue // not Config fields: the code rules are constants
 			}
 			wantInputs[in] = true
 		}
@@ -343,14 +343,14 @@ func fingerprintTestConfig() Config {
 }
 
 // changedDerivations is the sorted set of derivations whose fingerprint differs
-// between two configs (both computed against the same zone hash).
-func changedDerivations(t *testing.T, a, b Config, zoneA, zoneB string) []string {
+// between two configs.
+func changedDerivations(t *testing.T, a, b Config) []string {
 	t.Helper()
-	fa, err := Fingerprints(a, zoneA)
+	fa, err := Fingerprints(a)
 	if err != nil {
 		t.Fatalf("fingerprints (a): %v", err)
 	}
-	fb, err := Fingerprints(b, zoneB)
+	fb, err := Fingerprints(b)
 	if err != nil {
 		t.Fatalf("fingerprints (b): %v", err)
 	}
@@ -368,12 +368,12 @@ func changedDerivations(t *testing.T, a, b Config, zoneA, zoneB string) []string
 // time (no map-order dependence) and every per-match derivation has one.
 func TestFingerprintsAreDeterministic(t *testing.T) {
 	cfg := fingerprintTestConfig()
-	first, err := Fingerprints(cfg, "zh")
+	first, err := Fingerprints(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for i := 0; i < 50; i++ {
-		again, err := Fingerprints(cfg, "zh")
+		again, err := Fingerprints(cfg)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -406,30 +406,24 @@ func TestFingerprintSensitivity(t *testing.T) {
 	cases := []struct {
 		name   string
 		mutate func(*Config)
-		zone   string
 		want   []string
 	}{
 		{"trade window (declared by PlayerRounds, KillTags, TradeOpps)",
-			func(c *Config) { c.TradeWindowS = 6 }, "", []string{"KillTags", "PlayerRounds", "TradeOpps"}},
+			func(c *Config) { c.TradeWindowS = 6 }, []string{"KillTags", "PlayerRounds", "TradeOpps"}},
 		{"trade distance (declared by TradeOpps only)",
-			func(c *Config) { c.TradeOppDistance = 900 }, "", []string{"TradeOpps"}},
+			func(c *Config) { c.TradeOppDistance = 900 }, []string{"TradeOpps"}},
 		{"buy rule (declared by Classify only)",
-			func(c *Config) { c.Buy.Ready = false }, "", []string{"Classify"}},
+			func(c *Config) { c.Buy.Ready = false }, []string{"Classify"}},
 		{"buy thresholds (declared by Classify only)",
-			func(c *Config) { c.Buy.Thresholds.FullT = 19000 }, "", []string{"Classify"}},
-		{"zone set (declared by ZoneLinks only)", func(c *Config) {}, "zh2", []string{"ZoneLinks"}},
+			func(c *Config) { c.Buy.Thresholds.FullT = 19000 }, []string{"Classify"}},
 		{"weapon max run speed (declared by AimFacts; AimRules through its upstream)",
-			func(c *Config) { c.WeaponSpeeds = map[string]float64{"weapon_ak47": 215} }, "", []string{"AimFacts", "AimRules"}},
+			func(c *Config) { c.WeaponSpeeds = map[string]float64{"weapon_ak47": 215} }, []string{"AimFacts", "AimRules"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			mut := base
 			tc.mutate(&mut)
-			zoneAfter := "zh"
-			if tc.zone != "" {
-				zoneAfter = tc.zone
-			}
-			got := changedDerivations(t, base, mut, "zh", zoneAfter)
+			got := changedDerivations(t, base, mut)
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Fatalf("changed = %v, want %v", got, tc.want)
 			}
@@ -444,7 +438,7 @@ func TestFingerprintTickRateReachesTheTickReaders(t *testing.T) {
 	base := fingerprintTestConfig()
 	mut := base
 	mut.TickRate = 128
-	got := changedDerivations(t, base, mut, "zh", "zh")
+	got := changedDerivations(t, base, mut)
 	for _, must := range []string{"PlayerRounds", "KillTags", "TradeOpps", "FlashPairs", "Utility", "GrenadeLinks"} {
 		if !slices.Contains(got, must) {
 			t.Errorf("tick rate change left %s unchanged; changed = %v", must, got)
@@ -462,7 +456,7 @@ func TestFingerprintTickRateReachesTheTickReaders(t *testing.T) {
 // facts' kill rows with the rules that read them) and nothing else.
 func TestFingerprintUpstreamPropagates(t *testing.T) {
 	cfg := fingerprintTestConfig()
-	before, err := Fingerprints(cfg, "zh")
+	before, err := Fingerprints(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -474,7 +468,7 @@ func TestFingerprintUpstreamPropagates(t *testing.T) {
 			Derivations[i].Version++
 		}
 	}
-	after, err := Fingerprints(cfg, "zh")
+	after, err := Fingerprints(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -494,7 +488,7 @@ func TestFingerprintUpstreamPropagates(t *testing.T) {
 // moves exactly the derivations that declare it.
 func TestFingerprintThresholdValueReachesItsReaders(t *testing.T) {
 	cfg := fingerprintTestConfig()
-	before, err := Fingerprints(cfg, "zh")
+	before, err := Fingerprints(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -505,7 +499,7 @@ func TestFingerprintThresholdValueReachesItsReaders(t *testing.T) {
 			t.Cleanup(func() { thresholds.All[i].Value = old })
 		}
 	}
-	after, err := Fingerprints(cfg, "zh")
+	after, err := Fingerprints(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -538,7 +532,7 @@ func TestFingerprintWeaponSpeedMovesOnlyAimDerivations(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			mut := base
 			mut.WeaponSpeeds = speeds
-			got := changedDerivations(t, base, mut, "zh", "zh")
+			got := changedDerivations(t, base, mut)
 			want := []string{"AimFacts", "AimRules"}
 			if name == "no change" {
 				want = nil
@@ -555,7 +549,7 @@ func TestFingerprintWeaponSpeedMovesOnlyAimDerivations(t *testing.T) {
 // (DeathUtility's valuation and DeathDrops' tiebreak) and no other.
 func TestFingerprintPriceChangeMovesOnlyUtilityDerivations(t *testing.T) {
 	cfg := fingerprintTestConfig()
-	before, err := Fingerprints(cfg, "zh")
+	before, err := Fingerprints(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -565,7 +559,7 @@ func TestFingerprintPriceChangeMovesOnlyUtilityDerivations(t *testing.T) {
 	}
 	priced["Flashbang"] = priced["Flashbang"] + 50
 	cfg.UtilityPrices = priced
-	after, err := Fingerprints(cfg, "zh")
+	after, err := Fingerprints(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -595,7 +589,7 @@ func fingerprintsWithout(t *testing.T, cfg Config, derivation, input string) map
 			Derivations[i].Inputs = slices.DeleteFunc(slices.Clone(Derivations[i].Inputs), func(s string) bool { return s == input })
 		}
 	}
-	out, err := Fingerprints(cfg, "zh")
+	out, err := Fingerprints(cfg)
 	if err != nil {
 		t.Fatalf("fingerprints without %s.%s: %v", derivation, input, err)
 	}
@@ -608,7 +602,7 @@ func fingerprintsWithout(t *testing.T, cfg Config, derivation, input string) map
 // fingerprints: removing it from a reader moves exactly that reader.
 func TestCodeRuleInputsMoveTheirReaders(t *testing.T) {
 	cfg := fingerprintTestConfig()
-	declared, err := Fingerprints(cfg, "zh")
+	declared, err := Fingerprints(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -642,7 +636,7 @@ func TestCodeRuleInputsMoveTheirReaders(t *testing.T) {
 			t.Errorf("declaring %s on %s moved %v, want %v", tc.input, tc.reader, got, want)
 		}
 	}
-	if v, err := inputValue(InSideSwitchRule, cfg, "zh"); err != nil || v != rules.SideSwitchCanonical() {
+	if v, err := inputValue(InSideSwitchRule, cfg); err != nil || v != rules.SideSwitchCanonical() {
 		t.Fatalf("side-switch input = %q (%v), want the rules canonical text", v, err)
 	}
 }

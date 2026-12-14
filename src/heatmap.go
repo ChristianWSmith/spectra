@@ -572,6 +572,15 @@ func matchSetHeatmap(st *store.Store, matchIDs []int64, kind string, f HeatmapFi
 		}
 		return presenceRaster(srcs, f, nil, true)
 	}
+	// A grenade kind plots the GrenadeLinks and Utility rows: a match whose stamps are not
+	// current under the live fingerprints is excluded whole, exactly as heatEventList excludes
+	// it, so the raster and the event list agree about which matches are behind.
+	if _, _, ok := grenadeUtilKind(kind); ok {
+		var err error
+		if matchIDs, err = heatGrenadeCurrent(st, matchIDs); err != nil {
+			return HeatmapGrid{}, err
+		}
+	}
 	sides := map[int64]map[int]map[string]string{}
 	if f.Team != "" {
 		for _, id := range matchIDs {

@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"sort"
 
-	"github.com/ChristianWSmith/spectra/internal/extract"
+	"github.com/ChristianWSmith/spectra/internal/smokerule"
 	"github.com/ChristianWSmith/spectra/internal/smokevox"
 )
 
@@ -84,7 +84,7 @@ type wireSmokeVoxels struct {
 // AddSmokeVoxels buffers one parse's smoke journal batch
 // (extract.SmokeVoxSink). The caller's slice is consumed immediately,
 // never retained beyond the copy of the records' logs it makes here.
-func (w *Writer) AddSmokeVoxels(recs []extract.SmokeVoxRecord) error {
+func (w *Writer) AddSmokeVoxels(recs []smokerule.SmokeVoxRecord) error {
 	if w.closed {
 		return errors.New("cannot add smoke voxel journals after the writer is closed")
 	}
@@ -107,7 +107,7 @@ func (w *Writer) writeSmokeVoxels() error {
 		}
 		return nil
 	}
-	recs := append([]extract.SmokeVoxRecord(nil), w.smokeVox...)
+	recs := append([]smokerule.SmokeVoxRecord(nil), w.smokeVox...)
 	// (round, entity, detTick) order regardless of delivery order — the
 	// writer is the determinism boundary for the document's bytes.
 	sort.SliceStable(recs, func(i, j int) bool {

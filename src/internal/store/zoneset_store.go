@@ -761,12 +761,10 @@ func encodeZoneSetZones(zones []models.Zone) ([]byte, error) {
 }
 
 // ZoneSetZonesHash is the content hash of a set's zones a caller already holds —
-// effectiveZoneSetHash's value computed without re-querying. analytics feeds it
-// into the ZoneLinks fingerprint (InZoneSet) computed from THE SAME loaded set
-// (EnsureZoneLinks, Compute), so a zone-set write landing between two reads can
-// never stamp rows under another set's fingerprint: the stored stamp always
-// describes the set the rows were resolved against, and a later read that sees a
-// different effective set computes a different fingerprint and re-links.
+// effectiveZoneSetHash's value computed without re-querying. The ZoneLinks
+// fingerprint does not fold it in (a zone-set write deletes the stamps instead,
+// markZoneLinksBehind), so this hash is the zone-set identity the effective-set
+// comparison in zoneSetChanged reads.
 func ZoneSetZonesHash(zones []models.Zone) (string, error) {
 	content, err := encodeZoneSetZones(zones)
 	if err != nil {
@@ -904,12 +902,11 @@ func captureZoneSetSnapshot(q zoneQueryer, mapName string) (zoneSetSnapshot, err
 // halves move independently:
 //
 //   - METRIC BUMP (the full set) ← the EFFECTIVE hash changed: the set every reader of
-//     that map resolves against moved. Nothing is deleted: the ZoneLinks fingerprint
-//     folds in the effective hash, so every stored ZoneLinks stamp of the map's matches
-//     now mismatches the live fingerprint and the next read re-links it (the staleness
-//     mark IS the stamp). Every zone-touching metric goes behind through
-//     bumpRuleAffectedMetrics with zoneSetTouchedTables (the linkages AND the
-//     definition tables).
+//     that map resolves against moved. The map's ZoneLinks stamps are DELETED
+//     (markZoneLinksBehind): a match without its ZoneLinks stamp reads behind, and the
+//     recompute batch re-links it (reads never write a linkage). Every zone-touching
+//     metric goes behind through bumpRuleAffectedMetrics with zoneSetTouchedTables (the
+//     linkages AND the definition tables).
 //   - METRIC BUMP ONLY ← the DEFINITION hash changed while the effective set did not:
 //     an unselected set saved or deleted, a selection cleared to the same fallback, a
 //     re-extraction while another set is selected, an extracted-set rename. Nothing
@@ -933,8 +930,8 @@ func captureZoneSetSnapshot(q zoneQueryer, mapName string) (zoneSetSnapshot, err
 // whole-metric in UNITS: the bump is to metrics.version, so every unit of those metrics
 // reads behind — every other map's rows and every player's career rows, on maps no write
 // touched, recompute to the same values on their next read. The map-scoped half is the stamp
-// mismatch above; the metric bump deliberately is not (marks are lazy freshness
-// checks, EnsureZoneLinks short-circuits on a matching fingerprint, and zone-set edits are
+// deletion above; the metric bump deliberately is not (marks are lazy freshness
+// checks, and zone-set edits are
 // rare — scoping the bump to units would add a second cascade path with its own bug
 // surface; breadth pinned by TestZoneSetWriteMarksEveryMapAndPlayerBehind). Zone writes are
 // not match writes, so markMatchWritesBehind never fires for them — this hook is that
@@ -945,10 +942,27 @@ func zoneSetChanged(tx *sql.Tx, mapName string, before zoneSetSnapshot) error {
 		return err
 	}
 	if after.effective != before.effective {
+		if err := markZoneLinksBehind(tx, mapName); err != nil {
+			return err
+		}
 		return bumpRuleAffectedMetrics(tx, zoneSetTouchedTables)
 	}
 	if after.definition != before.definition {
 		return bumpRuleAffectedMetrics(tx, zoneSetDefinitionTables)
+	}
+	return nil
+}
+
+// markZoneLinksBehind deletes the ZoneLinks stamp of every match on mapName, so
+// each reads behind (DerivationsCurrent / behindCond fail closed on a missing
+// stamp) and the recompute batch (RecomputeAll) re-links it under the map's new
+// effective zone set. The stored event_zones rows stay until that recompute
+// replaces them. It runs in zoneSetChanged's transaction.
+func markZoneLinksBehind(tx *sql.Tx, mapName string) error {
+	if _, err := tx.Exec(`DELETE FROM match_derivation_stamps
+		WHERE derivation = ? AND match_id IN (SELECT id FROM matches WHERE map = ?)`,
+		ZoneLinksDerivation, mapName); err != nil {
+		return fmt.Errorf("couldn't mark the zone linkages behind: %w", err)
 	}
 	return nil
 }

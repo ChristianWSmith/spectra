@@ -855,9 +855,9 @@ func TestZoneSetWriteHookAcrossWritePaths(t *testing.T) {
 
 			got, ok, err := s.DerivationStamp(matchID, "ZoneLinks")
 			if tc.changed {
-				// No delete: the stamp stands, stale against the moved effective set.
-				if err != nil || !ok || got != hash {
-					t.Fatalf("fingerprint after a changing write = (%q, %v, %v); want kept (no delete) and stale", got, ok, err)
+				// The changing write deletes the map's ZoneLinks stamp: the match reads behind.
+				if err != nil || ok {
+					t.Fatalf("fingerprint after a changing write = (%q, %v, %v); want deleted", got, ok, err)
 				}
 				if now, err := effectiveZoneSetHash(s.db, mapName); err != nil || now == hash {
 					t.Fatalf("effective hash after a changing write = (%q, %v); want it moved off the stamp", now, err)
