@@ -3,8 +3,6 @@ package sidecar
 import (
 	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
 )
 
 // rows.json is the replay's typed-event stream for the draw kinds (the
@@ -149,19 +147,19 @@ func optFloat(p *float64) any {
 	return *p
 }
 
-// WriteRows writes rows.json into a match's sidecar directory. The import
-// writes it after the store has the match's events (the rows are the store's
-// draw-kind reads), so a match whose write failed or never ran has no document
-// and Replay reports the stream unavailable.
+// WriteRows writes rows.json into a match's sidecar directory, atomically (a
+// temp file and a rename): a reader never catches a torn document, and a crash
+// leaves the previous rows (or none). The import writes it after the store has
+// the match's events (the rows are the store's draw-kind reads), so a match
+// whose write failed or never ran has no document and Replay reports the stream
+// unavailable — and the post-analysis rewrite (library.RewriteReplayRounds)
+// only rewrites a document that exists.
 func WriteRows(dir string, rows []RowFact) error {
 	raw, err := EncodeRows(rows)
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(dir, RowsName), raw, 0o644); err != nil { //nolint:gosec // per-match sidecar file
-		return fmt.Errorf("couldn't write the replay rows: %w", err)
-	}
-	return nil
+	return writeFileAtomic(dir, RowsName, raw)
 }
 
 // ReadRows returns rows.json as raw JSON; ErrNoStream when the directory lacks it.
