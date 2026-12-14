@@ -14,8 +14,8 @@ import (
 
 // This file is the M3 persistence surface: analysis_config, the per-match
 // derived-row replace/getters (round_classifications, player_round_stats,
-// clutches, kill tags, utility_events), the economy view with loss-bonus
-// reconstruction, combat stats computed from stored rows, saved-filter
+// clutches, kill tags, utility_events), the economy view over the stored
+// loss-bonus rows (round_loss_bonus), combat stats computed from stored rows, saved-filter
 // presets and the player_career rollup. Every string write passes scrub.
 
 // DefaultConfig is the seeded analysis_config row (configurable
@@ -938,8 +938,10 @@ func (s *Store) GetUtility(matchID int64) ([]models.UtilityEvent, bool, error) {
 }
 
 // GetEconomy returns the per-round economy view: rounds ⋈ round_economy ⋈
-// round_classifications ⋈ round_side_classes with loss-bonus
-// reconstruction applied. Every stored round is counted play — the
+// round_classifications ⋈ round_side_classes, LEFT JOINed to the stored
+// round_free_pistols and round_loss_bonus rows — the loss bonus in
+// particular is a STORED value (the LossBonus derivation's rows), not a
+// read-time reconstruction. Every stored round is counted play — the
 // extractor discards knife/warmup rounds at ingest (extract.agg.roundStart),
 // so the counted-rounds predicate that used to sit in this query's WHERE
 // (`warmup = 0 AND pregame = 0`) is dead and went away with the columns

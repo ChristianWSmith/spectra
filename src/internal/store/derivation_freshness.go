@@ -35,7 +35,8 @@ var stampExcludedDerivations = []string{
 }
 
 // stampFreshnessDerivation reports whether a derivation takes part in the
-// stamp freshness check (a per-match derivation other than ZoneLinks).
+// stamp freshness check (a per-match derivation other than the rollups in
+// stampExcludedDerivations).
 func stampFreshnessDerivation(name string) bool {
 	return name != "" && !slices.Contains(stampExcludedDerivations, name)
 }
@@ -280,7 +281,8 @@ var stampTables = func() map[string][]string {
 }()
 
 // stampedDerivations are the per-match derivations the stamp check covers,
-// sorted: every producer of an analysis table except ZoneLinks and the rollups.
+// sorted: every producer of an analysis table except the rollups
+// (stampExcludedDerivations).
 var stampedDerivations = func() []string {
 	out := make([]string, 0, len(stampTables))
 	for d := range stampTables {
