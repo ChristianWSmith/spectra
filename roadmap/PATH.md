@@ -122,7 +122,9 @@ Replay (both reports: feasibility high):
   map pack (`src/packsink.go`), `ZoneSetEditor.svelte` authors them,
   and the `ZoneLinks` derivation stores `event_zones`
   (`internal/analytics/zonelinks.go`). The D1 meta-key path below is
-  superseded for zones.
+  superseded for zones. (Gap: the report's live per-team occupancy
+  overlay at the playhead does not exist — Replay draws no zones; zone
+  *values* are team-filterable in the Positioning/Map zone tables.)
 - [ ] **Smart Mode playback** · M · [replay-playback](replay-playback.md)
   — frontend-only; dwell hysteresis protects audio; suspend during
   capture (rule 4).
@@ -430,7 +432,9 @@ STT (medium — runtime/licensing choice).
 **Effort figures are the 2026-11-10 estimates** and do not account for
 the metric-pipeline rewrite (raw SQL + read gate), the derivations
 registry, or the component system that landed afterwards — re-estimate
-an item when you pick it up. **Status pass 2026-12-14:** of the 49 tracked lines, 9 are done (the
+an item when you pick it up.
+
+**Status pass 2026-12-14:** of the 49 tracked lines, 9 are done (the
 YAML-metrics item among them superseded by the raw-SQL pipeline), 6
 partial, 1 still blocked, 33 not done (including the D1–D10 decisions
 line).

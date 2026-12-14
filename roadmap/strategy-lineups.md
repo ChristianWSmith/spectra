@@ -22,7 +22,11 @@ follow or deliberately diverge from that precedent; **(b)**
 `CommandPalette` (cited as a nav action host) is gone from the tree;
 **(c)** per-tick grenade flight paths are now stored
 (`internal/extract/grenadepath.go`, `utility_events.trajectory_ref`),
-which strengthens the "stored trajectory verts" record shape below.
+which strengthens the "stored trajectory verts" record shape below;
+**(d)** the `Heatmaps.svelte` view cited below no longer exists — the
+no-engine radar precedent lives on as `components/HeatmapLayer.svelte`
+plus the builtin panels (`builtins/match/HeatmapsPanel.svelte`,
+`builtins/map/`), and the pack reader (`mapxform.js`) is unchanged.
 
 ## Current state
 
