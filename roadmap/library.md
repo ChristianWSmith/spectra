@@ -7,7 +7,32 @@
 ## Items in scope
 
 1. **Workspaces** — the library reconceptualized as a unit that can be opened, modified, closed, exported
+   — **not done (2026-12-14):** no session indirection, no workspace
+   registry; one library per XDG instance as before.
 2. **Storage management tools** — manual self-management plus eventual automation, extending the existing free-copy idea
+   — **partial (2026-12-14):** per-match Free copy, bulk
+   `FreeAllDemoCopies`, `DeleteMatch` and the Settings → Data panel
+   (paths + `GetDataInfo` count/bytes of `DemosDir`) ship; the size
+   dashboard (db/sidecar bytes), filtered bulk frees, retention
+   automation and VACUUM do not.
+
+**Refresh 2026-12-14 (architecture that arrived after this report):**
+
+- **XDG instance isolation is now built-in** — every runtime state dir
+  resolves through `adrg/xdg`, the make targets select
+  `<repo>/.xdg/{config,data,cache}` for dev instances, and `PERSONAL=1`
+  targets the real install (AGENTS.md "Instance isolation"). Workspaces
+  should compose with this rather than reinvent it: an XDG relocation
+  already moves prefs + db + sidecars + assets together.
+- **Import workers now take machine work tokens** — the importer's
+  bounded worker pool is a `internal/budget` token pool (one token per
+  claimed job, `parallel_work` pref resizes it), and visibility analysis
+  takes a token before the compute slot. Any workspace switch must
+  drain tokens like jobs (the quiescing risk below).
+- **Line numbers in this report are 2026-11-10's** (`main.go:110`,
+  `main.go:180–195`); re-locate them before editing.
+- Still true: one db per instance, single writer, `store.Open` restart
+  repair, services bound once at `App.Run`, free-copy primitives.
 
 ## Current state
 

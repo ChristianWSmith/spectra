@@ -7,24 +7,71 @@
 ## Items in scope
 
 1. **Kill and damage matrices** — first-class matrix tables
+   — **done (2026-12-14):** `match_kill_matrix`/`match_killed_by_matrix`
+   builtins + `builtins/match/CombatDuels.svelte`
 2. **Clutch step-by-step breakdown** — dedicated 1vX replay mode
+   — **not done (2026-12-14):** the Combat clutches list exists
+   (`CombatClutches.svelte`), Replay has no step mode
 3. **Per-match side-split table** — CT/T rounds, kills, deaths, ADR, KAST per player per match
+   — **done (2026-12-14):** `match_side_*` metrics read by
+   `MatchScoreboard.svelte`; the ADR basis resolved to HP-capped
+   (`match_side_adr` = `capped_dmg` per round)
 4. **Exact opening success rate** — opening kills whose round was later won
+   — **partial (2026-12-14):** `match_opening_success_rate` shipped
+   with a *different* definition (opening kills ÷ opening attempts);
+   the round-won-after-opening fold was never built
 5. **Unused utility value** — money lost on death from unthrown grenades, with an explicit price table
+   — **done (2026-12-14):** `death_utility` derivation +
+   `match_unused_utility_*` metrics; the price table is now the
+   extracted `equipment_prices` (the pinned `models.UtilityPrice`
+   const this report cites was retired)
 6. **Per-player blind-time aggregate** — total and average enemy flash seconds per player
+   — **done (2026-12-14):** `match_enemy_blind_ms`,
+   `career_enemy_blind_time_per_flash`
 7. **Grenades thrown by type** — per-player counts per grenade type
+   — **done (2026-12-14):** `match_flashes/smokes/he/molotovs/decoys_thrown`
 8. **Per-throw grenade effectiveness** — damage, enemies and teammates blinded with blind seconds, kills of blinded enemies
+   — **done (2026-12-14):** `utility_flash_blinds` (per-flash victims,
+   team split via `killer_on_thrower_side`/team-free macros) feeding
+   `match_enemies_blinded_per_flash`, `match_enemy_blind_time_per_flash`,
+   `match_blind_kills`
+
+**Architecture deltas since 2026-11-10 (2026-12-14):** metrics are raw
+SQL with stored values and a read gate (the "Builder/metrics
+whitelist" bullet below is gone); `store.kastPerMatchSQL`/
+`kdPerMatchSQL`/`GetCombatStats` were retired (KAST/K-D now read
+stored metric rows); the `engagements` table became `kill_tags` +
+`match_trade_opps`/`trade_kill_tags`; `analytics.Compute` now walks
+the derivations registry (`internal/analytics/derivations.go`); match
+tabs are now Overview/Scoreboard/Rounds/Economy/Combat/Utility/
+Positioning/Aim/Reports as builtin components
+(`router.js MATCH_TABS`, `builtins/panels.js`).
 
 ## Current state
 
 - **Extract** (`internal/extract`): every kill/damage/blind/throw/detonation row lands in `events` (kind `kill|damage|blind|grenade_throw|grenade|weapon_drop|…`) with attacker/victim/weapon/`dmg`, world positions (`pos_*`/`apos_*`), `detail_json` payloads. Blind rows carry `flashDurationMs` (agg.blind); damage rows carry `health` (victim HP after the hit) + `damageTaken`; kill rows carry `nearDist` + killer/victim/assister names. The **enemy-blind credit rule** (cross-team, unknown side permissive, warmup/pregame gated) lives in `agg.blind` → `player_stats.enemies_flashed`; the **HP-capped, enemy-only** damage basis (ADR) lives in `agg.hurt`/`capDamage` → `player_stats.total_damage`/`adr`. The victim's **full inventory at the kill tick** is read authoritatively (`extract/drops.go` `dropInventory`, characterized 1174/1174) but **only the single inferred drop row is stored** (`weapon_drop`, at most one util).
-- **Store** (`internal/store`): `schema.sql` baseline tables — `player_stats` (incl. `opening_kills/opening_deaths`, `enemies_flashed`, `utility_damage`, `kills_by_weapon`), `player_round_stats` (per-round K/A/D/traded/KAST/`dmg`/`util_dmg`), `rounds` (`winner`, `first_kill_steam`, `first_death_steam`, warmup/pregame), `round_player_sides` (exact per-round freeze-end sides), `engagements` (`kind = opening|trade|untraded`, distance, `won_by` = killer's team), `clutches` (size, start/end tick, `kill_ticks` JSON, `replay_anchor`, `won`), `utility_events` (thrower, kind, `damage`, `flash_ms`, `affected` = JSON victim SteamIDs, det position), `player_career` (incl. `openings`/`opener_wins`). Canonical SQL consts in `queries.go` (`kastPerMatchSQL`/`kdPerMatchSQL` + career twins, `playersJoin`, `HumanOnly`/`HumanOnlyBySteamID`, `eventRowCols`), pinned rules in `GetCombatStats` (`TestGetCombatStatsSQLDecisions`), narrow payload side channels `GetBlindFlashDetails`/`GetBlindFlashDurations` (`json_extract` over `detail_json` is an established idiom).
-- **Analytics** (`internal/analytics`, run at import stage `"analyze"` + `RecomputeAnalysis`): `Compute` → `Classify`, `PlayerRounds`, `Clutches`, `Engagements`, `Utility` → `Replace*` writers + `RebuildCareer`. `Utility()` already pairs throw↔detonation per row and attributes damage (burn/HE windows) and blind ms (5 s flash window), but does **not** side-split `affected` (it never receives `sides`) and does not track kills of blinded victims. `Engagements` already emits per-round `opening` rows with `won_by`. Career `opener_wins` is today just `SUM(player_stats.opening_kills)` — **not** "opening kill whose round was won" (the profile's OpeningRate is kills ÷ (kills+deaths), a duel win rate; see `definitions.js`).
-- **Prices:** `models.UtilityPrice` is THE pinned canonical grenade price table (HE 300 / flash 200 / smoke 300 / molotov 400 / incendiary 500 / decoy 50, `TestUtilityPricesPinned`) — item 5's "explicit price table" exists; no other layer may re-derive prices (`econ.js` prices no gear).
-- **Frontend:** Match view tabs are the canonical list `router.js MATCH_TABS` (Overview/Scoreboard/Rounds/Economy/Utility/Combat/Heatmaps/Reports/Details). Existing surfaces: Scoreboard table (`GetScoreboard` + `SortTh`, KAST% column sourced from `getCombatStats`), Utility view (per-round `utility_events` rows + team damage/flash rollups), Combat view (engagements table with filters + WON clutches card with a per-row "watch in the replay" deep link), PlayerProfile (StatCards + per-match history + trends), Reports (Go templates + metrics appendix), Builder/metrics whitelist, SQL console (any new table is queryable for free). Replay entry is one system: `nav.replayHash(id, filter, {tick, loop, sel, back})` + `entrySeekTick`/`entryLoopSpan`; engine already has frame `step(±1)`.
+- **Store** (`internal/store`): **(2026-12-14 corrections: the
+  `kastPerMatchSQL`/`kdPerMatchSQL` consts and `GetCombatStats` are
+  retired — KAST/K-D are stored metric rows; the `engagements` table
+  is gone, replaced by `kill_tags` + `match_trade_opps`/
+  `trade_kill_tags`; `player_career` now folds stored per-match metric
+  rows, not raw SUMs of `player_stats`.)** `schema.sql` baseline tables — `player_stats` (incl. `opening_kills/opening_deaths`, `enemies_flashed`, `utility_damage`, `kills_by_weapon`), `player_round_stats` (per-round K/A/D/traded/KAST/`dmg`/`util_dmg`), `rounds` (`winner`, `first_kill_steam`, `first_death_steam`, warmup/pregame), `round_player_sides` (exact per-round freeze-end sides), `kill_tags`/`match_trade_opps` (openings/trades with distance and `won_by`, replacing `engagements`), `clutches` (size, start/end tick, `kill_ticks` JSON, `replay_anchor`, `won`), `utility_events` (thrower, kind, `damage`, `flash_ms`, `affected` = JSON victim SteamIDs, det position), `player_career`. Canonical SQL consts in `queries.go` (`playersJoin`, `HumanOnly`/`HumanOnlyBySteamID`, `eventRowCols`), narrow payload side channels `GetBlindFlashDetails`/`GetBlindFlashDurations` (`json_extract` over `detail_json` is an established idiom).
+- **Analytics** (`internal/analytics`, run at import stage `"analyze"` + `RecomputeAnalysis`): `Compute` walks the derivations registry (`internal/analytics/derivations.go`, Compute order, fingerprints per derivation). **(2026-12-14: the utility claims below were fixed — `Utility` + `FlashPairs`/`FlashBlinds` now pair throws↔detonations↔blinds, side-split victims through team-free predicates, cap blind time at 4.87 s and attribute kills of blinded enemies; `Engagements` became `TradeOpps` + `KillTags`. Career `career_opener_wins` is still `SUM(entry_kills)` — not "opening kill whose round was won", so item 4's gap stands.)** `Utility()` already pairs throw↔detonation per row and attributes damage (burn/HE windows) and blind ms (5 s flash window), but does **not** side-split `affected` (it never receives `sides`) and does not track kills of blinded victims. `Engagements` already emits per-round `opening` rows with `won_by`. Career `opener_wins` is today just `SUM(player_stats.opening_kills)` — **not** "opening kill whose round was won" (the profile's OpeningRate is kills ÷ (kills+deaths), a duel win rate; see `definitions.js`).
+- **Prices:** **(2026-12-14: `models.UtilityPrice` was retired —
+  grenade prices are extracted game data (`equipment_prices`) read
+  through `models.UtilityPrices`.)** ~~`models.UtilityPrice` is THE pinned canonical grenade price table (HE 300 / flash 200 / smoke 300 / molotov 400 / incendiary 500 / decoy 50, `TestUtilityPricesPinned`) — item 5's "explicit price table" exists; no other layer may re-derive prices (`econ.js` prices no gear).~~
+- **Frontend:** Match view tabs are the canonical list `router.js MATCH_TABS` (now Overview/Scoreboard/Rounds/Economy/Combat/Utility/Positioning/Aim/Reports — **2026-12-14**, rendered as builtin components via `builtins/panels.js`). Existing surfaces: Scoreboard table (`GetScoreboard` + `SortTh`, KAST% and the side columns sourced from stored metrics), Utility view (per-round `utility_events` rows + team damage/flash rollups), Combat view (kill tags/clutches/trades/duels panels), PlayerProfile (StatCards + per-match history + trends + records), Reports (Go templates + save-to-file), Builder (raw-SQL metric editor), SQL console (any new table is queryable for free). Replay entry is one system: `nav.replayHash(id, filter, {tick, loop, sel, back})` + `entrySeekTick`/`entryLoopSpan`; engine already has frame `step(±1)`.
 - **Positions:** stored per-event (kills/hurts/blinds/throws), full 64 Hz sidecar exists — but **none of these eight items needs positions** (the only distance consumer is the sibling `stats-advanced` unit).
 
 ## Implementation path
+
+**Status note 2026-12-14:** items 1, 3, 5, 6, 7 and 8 **shipped** (see
+Items in scope) — their paths below are historical record. Item 4's
+round-won opening fold and item 2's clutch step mode remain open;
+correct their scaffolding as noted: `GetCombatStats`/`kastPerMatchSQL`
+are retired (use `kill_tags` and stored metric seeds), and the price
+table is extracted `equipment_prices` (`models.UtilityPrices`), not
+`models.UtilityPrice`.
 
 ### 1. Kill and damage matrices — LoE: S
 - New store read: `GROUP BY attacker, victim` over `events kind='kill'` (counts) and `kind='damage'` (Σ `dmg`, optionally HP-capped via `health` — document whichever) for one match; rows/cols = roster, cells = value + N, unknown/empty honest. Base rows humans-only via `HumanOnly` (it is an aggregate surface); note the deliberate bot-name exception for event-shaped cells if we ever show raw kill-feed rows.

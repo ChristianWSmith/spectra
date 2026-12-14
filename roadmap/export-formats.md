@@ -7,16 +7,39 @@
 ## Items in scope
 
 1. **Whole-match stats file export** — 34 CSV tables / JSON / CSDM per demo, JSON envelope + flat CSV, and profile export to Markdown/JSON
+   — **partial (2026-12-14):** reports (match/map/career Markdown) are
+   now saveable to file from the Reports view
+   (`builtins/reports/ReportsView.svelte`); no CSV/JSON bundle, no CSDM.
 2. **Position / trajectory export** — per-frame entity positions plus always-on per-second samples
+   — **not done (2026-12-14).**
 3. **XLSX / PDF / TXT export** — document formats beyond CSV
+   — **not done (2026-12-14)** — no excelize/pdf dependency anywhere.
 
 ## Current state
 
+**Refreshed 2026-12-14 (the console and reports changed):**
+
+- **The SQL console is unbounded now** — `store.RunConsole` has **no
+  row cap and no timeout** (`src/queryservice.go`), so the "console
+  cannot serve an uncapped dump" caveat below is obsolete as a *technical*
+  limit; a bundle route is still worth building for the catalog +
+  determinism reasons, not the cap.
+- **Reports save to file** — the Reports view has a Save report button
+  (`ReportsView.svelte` → `spectra.saveText`), and report templates now
+  cover match, map and career scopes (`internal/report/templates/`,
+  `ReportsBuilder.svelte`).
+- **The table inventory grew** — the schema now also carries zone sets,
+  aim facts/rules, trade tables, kill tags, derivation stamps,
+  component/layout tables and more; pin any new count against
+  `st.Schema()` rather than the "26 tables" figure below.
+
+Original report (2026-11-10), kept for history:
+
 **Export machinery that exists today**
 
-- **SQL console CSV/JSON** — `SqlConsole.svelte` exports the last result via `lib/csv.js` `toCSV` (RFC 4180, CRLF, canonical semantics) → `lib/download.js` → `lib/save.js` (native `SaveFile` + `WriteFile`, bytes cross bindings base64). Caveat: results are capped at `store.DefaultRowLimit = 5000` rows and 5 s (`internal/query`), so the console path **cannot** serve an uncapped whole-match dump.
+- **SQL console CSV/JSON** — `SqlConsole.svelte` exports the last result via `lib/csv.js` `toCSV` (RFC 4180, CRLF, canonical semantics) → `lib/download.js` → `lib/save.js` (native `SaveFile` + `WriteFile`, bytes cross bindings base64). ~~Caveat: results are capped at `store.DefaultRowLimit = 5000` rows and 5 s (`internal/query`), so the console path **cannot** serve an uncapped whole-match dump.~~ **(2026-12-14: the console is now unbounded — no row cap, no timeout; the cap no longer argues against it.)**
 - **Replay feed CSV/JSON** — `Replay.svelte` export menu (`landmarkExportRows` → `toCSV` / `JSON.stringify`), the one event-feed export.
-- **Templated reports** — `internal/report`: Go `text/template` builtins `match.md`, `match.html`, `player.md`, `round.md` (scopes match|player|round), data maps `MatchReport`/`PlayerReport`/`RoundReport` built from store getters, rendered by `PlatformService.RenderReport`; plugin templates can register too. **The Reports view renders in-app only — no save-to-file button exists** (`compositeText()` is displayed, never downloaded), although the Go side has `GET /api/export/<matchID>/report` (attachment) already.
+- **Templated reports** — `internal/report`: Go `text/template` builtins `match.md`, `match.html`, `player.md`, `round.md` (scopes match|player|round), data maps `MatchReport`/`PlayerReport`/`RoundReport` built from store getters, rendered by `PlatformService.RenderReport`; plugin templates can register too. ~~The Reports view renders in-app only — no save-to-file button exists (`compositeText()` is displayed, never downloaded)~~ **(2026-12-14: the Reports view now saves the rendered document to file — `builtins/reports/ReportsView.svelte` `spectra.saveText`; map and career report scopes were added too)**, and the Go side still has `GET /api/export/<matchID>/report` (attachment).
 - **Heavy-download routes + save plumbing** — `main.go` `handleExport`: `/api/export/library.db` (WAL-checkpointed DB copy) and `/api/export/<matchID>/report`; `lib/save.js` `saveExportURL` → `DialogService.SaveExport` (native dialog, then Go fetches the URL straight to disk — no base64 round-trip). **As searched, no frontend view currently calls `saveExportURL`** — the pipe is laid but unwired.
 - **Not present in Go**: no `encoding/csv`, no `archive/zip`, no xlsx/pdf library anywhere in `go.mod`/`package.json` (frontend deps are codicons + wails runtime only).
 

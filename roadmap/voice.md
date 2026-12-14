@@ -8,7 +8,24 @@
 
 1. **Voice comms analysis** — analyze in-demo voice comms; the main
    differentiator (voice comms with potential voice analysis)
+   — **not done (2026-12-14):** no talk-time/overlap/density metrics
+   exist (slice a); no STT, no transcript (slice c). The capture/
+   storage/serve/playback infrastructure below is unchanged and still
+   accurate.
 2. **Coach voice support** — blocked on a golden demo containing a coach
+   — **still blocked (2026-12-14):** the golden pool still has no
+   coach-bearing demo.
+
+**Refresh 2026-12-14:** everything in "Current state" verified against
+the tree — voice capture (`extract/voice.go`), the opus+idx sidecar,
+`VoiceService` reads, the `/api/sidecar/<id>/voice/{pcm,wav}` routes,
+`lib/replay/audio.js` playback and the Settings placeholder line all
+stand as written. Two notes for implementers: comms metrics should be
+**stored metrics** (raw SQL over a SQLite projection, or a derivation
+if you store one — the "view-level aggregate" wording below predates
+the read-gate rule: a statistic more than one surface shows is a
+metric), and job/queue semantics may have grown since 2026-11-10 —
+re-read `models.Job` before designing the transcribe job.
 
 ## Current state
 

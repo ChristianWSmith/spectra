@@ -6,23 +6,102 @@
 
 ## Items in scope
 
+*(All four still not done as of 2026-12-14 — verified against the
+tree: no pattern rows, no condition/decision vocabulary, no stance
+classifier, no moments engine.)*
+
 1. **Player habit / pattern mining** — predictability index, roles with reasons, stable patterns with confidence intervals and tunable thresholds
 2. **Conditions → actions frequency tables** — each round rendered as "conditions → decision"
 3. **Duel stance and distance analysis** — peek-vs-hold classification and duel results by distance bucket
-4. **Self-review mistake moments** — untraded deaths, isolated deaths, unused grenades ($ lost), re-peeks, each with a `demo_gototick` jump
+4. **Self-review mistake moments** — untraded deaths, isolated deaths, unused grenades ($ lost), re-peeks, each with a `demo_gototick` jump.
+   *(2026-12-14: the unused-grenades half shipped as the `death_utility`
+   derivation + `match_unused_utility_*` metrics — new detectors must
+   consume it, per de-confliction rule 1; the moments surface itself is
+   unbuilt.)*
 
 ## Current state
 
-- **Pass structure:** extract → `SaveExtracted` → library worker stage `"analyze"` runs `analytics.Compute` per match (pure-DB read of rounds/economy/events/players/sides → `Classify`, `PlayerRounds`, `Clutches`, `Engagements`, `Utility` → `Replace*` writers + `RebuildCareer`). `AnalyticsService.RecomputeAnalysis` re-runs it on demand. This is THE canonical home for new per-match derived rows; career-scale rollups follow the `RebuildCareer` pattern (seconds at 1k matches with the Tier-1 indexes).
-- **Conditions already stored:** per-round per-side equip/money (`round_economy`), buy classification with required explanation (`round_classifications` — label/confidence/explanation, the transparent-rules precedent), score/winner/reason/bomb_site/first-kill (`rounds`), exact per-round sides (`round_player_sides`), per-player per-round K/D/traded/KAST/equip (`player_round_stats`), economy view + per-side buy classes (`analytics/classify.go`, thresholds from `analysis_config`), clutches, `engagements` (opening/trade/untraded with distance and won_by).
-- **Distances:** every kill stores `events.distance` (demoinfocs `player_death.Distance`) plus both world positions (`pos_*`/`apos_*`); `engagements.distance` copies it; kill `detail_json.nearDist` is the extract-time nearest-living-teammate-of-victim distance behind `TradeOppMissed` (CS2.md documents the Leetify trade-opportunity reading).
-- **Positions:** `internal/sidecar` — `positions.bin` at full 64 Hz: x/y/z (1 u quantized), **view yaw**, airborne/ducking/side flags per player per frame; `state.bin` sparse stream: hp, armor, active weapon, **full inventory**, ammo, **attack-button held**, money, helmet, reloading. Presence mirrored in `matches.sample_rate/position_frames`. Go whole-stream readers already exist: `sidecar.Load` in `AnalyticsService.heatmapPresence` and `internal/spatial` (spacing/spread series — its package doc records that **pattern detectors were descoped in M5** pending map-region polygons; polygon-free position patterns remain open).
-- **Statistics machinery:** `internal/metrics` custom-metric engine — frozen v1 grammar over whitelisted sources (events, engagements, rounds, player_stats, player_round_stats, round_economy, clutches, utility_events, chat), `group_by`, stddev/percentile/median/ratio, Value-0-with-N honesty, Builder UI with builtin/user/plugin origins. No confidence-interval or probability helpers exist anywhere — Wilson/binomial CI code would be new (stdlib-only, per dependency minimalism).
-- **Tick jump:** solved, no engine work. `nav.replayHash(matchId, filter, {tick, loop, sel, back})` + `entrySeekTick`/`entryLoopRange`/`entryLoopAround` are the one entry point; the Combat tab already deep-links engagement rows into Replay with ±10 s loops; `LandmarkRow` carries a per-row seek button. `demo_gototick` is an in-game console command (no CS2.md entry) — its in-app analog is the `?tick=` Replay entry seek.
-- **Trade/untraded rule:** one owner — `analytics/engagements.go`, window from `analysis_config` (CS2.md pins the 5 s HLTV/KAST definition).
-- **Frontend surfaces:** Match tabs (Rounds classification chips, Economy, Combat's engagement table with distance-in-metres and seek links), PlayerProfile (career/trends), Reports, Builder; canonical event-row renderer `lib/components/LandmarkRow.svelte`.
+**Refreshed 2026-12-14** — the analysis/metric architecture moved since
+this report was written (2026-11-10); the bullets below describe
+today's tree.
+
+- **Pass structure (unchanged in shape, new registry):** extract →
+  `SaveExtracted` → library worker stage `"analyze"` runs
+  `analytics.Compute` per match, which now walks **one derivations
+  registry** (`internal/analytics/derivations.go` — `Derivations` in
+  Compute order, each with declared inputs and a sha256 fingerprint;
+  a code/value change moves only the matches stamped under the old
+  fingerprint via `match_derivation_stamps`). The rows this report's
+  items would extend are the registry's: `RoundAttribution`,
+  `TeamSides`, `KillCredit`, `TradeOpps`, `PlayerRounds`, `KillTags`,
+  `Classify`, `Utility`, `FlashBlinds`, `AimFacts`/`AimRules`,
+  `EncounterBuild`, `CareerRebuild`, … (the full table is in
+  `AGENTS.md`). `AnalyticsService.RecomputeAnalysis` still re-runs a
+  match on demand, and `RebuildCareer` still rolls career rows up.
+  Adding a derived row means adding a derivation with a fingerprint —
+  never a read-time computation of a rule output.
+- **Conditions already stored (still true):** per-round per-side
+  equip/money (`round_economy`), buy classification with required
+  explanation (`round_classifications` — label/confidence/explanation,
+  the transparent-rules precedent), score/winner/reason/bomb_site
+  (`rounds`), exact per-round sides (`round_player_sides`), per-player
+  per-round K/D/traded/KAST/equip (`player_round_stats`), economy view
+  + per-side buy classes (`analytics/classify.go`), clutches, and the
+  opening/trade tags above (`kill_tags`).
+- **The `engagements` table is gone.** Opening/trade/untraded rows
+  became `kill_tags` (kind opening|trade|…, with `distance` and
+  `won_by`) plus `match_trade_opps` / `match_trade_forced_opps` /
+  `trade_kill_tags` (the `TradeOpps` derivation,
+  `internal/analytics/tradeopps.go` — the one trade predicate, window
+  from `analysis_config`). Cite those, not `analytics/engagements.go`,
+  when this report says "engagements".
+- **Distances:** `events.distance` still exists, and `kill_tags`
+  carries `distance` per tagged kill; `detail_json.nearDist` is gone
+  with the old trade-opportunity path (the radius model replaced it).
+- **Positions:** the 64 Hz position sidecar and sparse `state.bin`
+  are unchanged (yaw byte, side bits, attack bit as documented below),
+  but **`internal/spatial` no longer exists** — the spacing/spread
+  series it held were removed; sidecar readers today are
+  `sidecar.Load` in `heatmapPresence`, the encounter build
+  (`internal/encbuild`) and the floor/zone pipelines.
+- **Statistics machinery (the big change):** `internal/metrics` no
+  longer has a "frozen v1 grammar over whitelisted sources". Metrics
+  are **raw SQL with stored values**: macro form in `expr`, expanded
+  SQL in `run_expr`, saved through the one gate
+  (`internal/metrics` `CheckRawSave` over `GateSQL`), executed on the
+  read-only connection, computed **on read** by the read gate
+  (`internal/metrics/read_gate.go` — no sweep, no scheduler) with
+  freshness per unit (`store.MetricCoverage`). Consequences for this
+  report's items: any new aggregate is a builtin metric seed in
+  `internal/store/schema.sql` (macro style, see
+  `AGENTS.md` builtin conventions), a user can express any cross-tab
+  themselves in the Builder or SQL console, and there is no
+  "grammar v2" question anymore — joins and composites are plain SQL.
+  There are still no confidence-interval helpers anywhere (a Wilson
+  helper would still be new code).
+- **Thresholds:** tunable analysis values live in
+  `internal/thresholds` (`All` registry) and `analysis_settings` rows
+  (`store/analytics.go`), edited in `views/AnalysisPrimitives.svelte`;
+  the YAML long-term home named below is dead (PATH.md D5).
+- **Tick jump, trade rule, surfaces:** unchanged in substance —
+  `nav.replayHash`/`entrySeekTick` remain the one entry point; match
+  tabs are now Overview/Scoreboard/Rounds/Economy/Combat/Utility/
+  Positioning/Aim/Reports (`router.js MATCH_TABS`) rendered as
+  builtin components (`builtins/panels.js`), and PlayerProfile gained
+  trend and records panels.
 
 ## Implementation path
+
+**Corrections 2026-12-14 (read first):** item 4's unused-grenades
+detector has **already shipped** as `death_utility` (prices from
+extracted `equipment_prices`, not `models.UtilityPrice`); the
+`TradeOppMissed`/`store.GetCombatStats` proxies below are **gone**
+(the trade rule is `analytics/tradeopps.go` + `kill_tags`/
+`match_trade_opps`); `internal/spatial` is **gone**; "new SQL consts
+beside KAST/K-D in `queries.go`" is now "new builtin metric seeds in
+`schema.sql`"; thresholds ride `internal/thresholds` +
+`analysis_settings`, and `analysis_config` keeps only the trade
+window/distance and buy loadouts. The rest of each path still applies.
 
 ### 1. Player habit / pattern mining — LoE: L
 - **Features, v1 = DB-only:** weapon mix (`player_stats.kills_by_weapon`), opening/entry/trade rates, utility usage counts, site lean (`rounds.bomb_site` + plant events), save/commit and side habits — career aggregates as new SQL consts beside the KAST/K-D per-match/career consts in `store/queries.go`, humans-only via `HumanOnly`/`HumanOnlyBySteamID`.
@@ -53,6 +132,19 @@ Four detectors, one moments surface:
 - **Moments list + jump:** derived match-scope rows `{kind, tick, round, player, why, severity}` written alongside `Compute`; UI is a Moments panel (PlayerProfile self-review scope + Match Reports) with rows on the `LandmarkRow` seek affordance and a "watch" action = `replayHash(id, filter, {tick, loop: entryLoopAround(tick)})` — the jump itself is done; the work is detection + vocabulary. Must share one detector vocabulary with the roadmap's "Automatic mistake flagging" (built-ins + user-extendable) instead of growing a second rule layer.
 
 ## Existing scaffolding to reuse
+
+**Corrections 2026-12-14:** `store.GetCombatStats` and
+`analytics/engagements.go` are **gone** (trade/opening rules live in
+`analytics/tradeopps.go` + `analytics/kill_tags.go`; the SQL
+`kastPerMatchSQL`/`kdPerMatchSQL` consts are retired to test oracles);
+`models.UtilityPrice` is **gone** (prices come from extracted
+`equipment_prices` via `models.UtilityPrices`); `internal/spatial` is
+**gone**; the `internal/metrics` "whitelist sources" phrasing below
+means the save gate's table allowlist (`internal/store/metric_gate.go`)
+under raw SQL; thresholds are `internal/thresholds` +
+`analysis_settings`, not ad-hoc `analysis_config` columns (the columns
+that remain are the trade window/distance and the buy loadouts).
+Everything else in this list still exists as written.
 
 - `analytics.Compute` + `ConfigFrom` + `analysis_config` (thresholds, validation, `rule_version`, explicit recompute) — the whole config/recompute contract for items 1–4.
 - `analytics/classify.go` buy-class labels with required `why` strings; `round_classifications` label/confidence/explanation columns — the transparency template for every new classification (stance, condition/decision, pattern, moment).

@@ -7,9 +7,26 @@
 ## Items in scope
 
 1. **Rule-driven highlight detection** — aces, clutches, no-scopes, spray transfers, ninja defuses each with its tick, assembled into reels
+   — **not done (2026-12-14):** no moments/reels tables, no highlight
+   surface.
 2. **Automatic mistake flagging** — flags such as dying while holding a nade, self-flash, teamkill, unused defuse kit, molotov-in-smoke; built-ins, but user-extendable
+   — **not done (2026-12-14).**
 
 ## Current state
+
+**Refreshed 2026-12-14:** the derivability inventory below still holds
+(kill flags, drops, clutches, blind rows are all still stored — note
+`weapon_drop`'s kill-time inventory now also feeds the shipped
+`death_utility` derivation, which the mistake-flag set must reuse per
+de-confliction rule 1). Two architectural claims changed: **(a)** the
+"User-extendable rule machinery" bullet's *frozen v1 aggregate grammar*
+is gone — metrics are raw SQL (see `export-metrics.md`'s refresh), so
+a sibling flag schema is still needed for *per-tick seek-target*
+predicates, but the "grammar can't express it" framing and the YAML
+rules-dir dependency are both dead (D5); **(b)** `analytics.Compute`
+is now the derivations registry (`internal/analytics/derivations.go`)
+with fingerprints — a moments detector should be a registered
+derivation, not an ad-hoc Compute call.
 
 **Highlight rules — already derivable from stored data (no new detector):**
 
@@ -25,7 +42,7 @@
 
 **Mistake flags — derivability inventory:**
 
-- **Dying while holding a nade:** authoritative kill-time inventory is already stamped at extract — `weapon_drop` rows with `detail_json.cat = "util"` (`src/internal/extract/drops.go`, THE one drop rule; 1174/1174 kills verified intact inventory). **This is the same computation as stats-advanced item 4's "unused grenades ($ lost)" — one implementation, price from `models.UtilityPrice`.**
+- **Dying while holding a nade:** authoritative kill-time inventory is already stamped at extract — `weapon_drop` rows with `detail_json.cat = "util"` (`src/internal/extract/drops.go`, THE one drop rule; 1174/1174 kills verified intact inventory). **This is the same computation as stats-advanced item 4's "unused grenades ($ lost)" — one implementation, price from `models.UtilityPrice` (2026-12-14: that table is retired; the shipped `death_utility` derivation prices from extracted `equipment_prices` — reuse it).**
 - **Unused defuse kit:** same drops read, `cat = "kit"` (kit possession from the pawn's `m_bHasDefuser` at the death tick — CS2.md pins kits as non-inventory). Predicate: "died owning a kit" (observational; "unused" = never defused that round is checkable from `bomb_defuse` rows).
 - **Teamkill:** kill events where attacker/victim share the round's side via `round_player_sides` (extract already excludes teamkills from credit; per-tick flag is a read-side derivation). A round without side samples yields **unknown, never a guessed flag** (honest-metrics / no-fallback policy).
 - **Self-flash:** `blind` events store both attacker and victim keys (`agg.blind`) — `attacker == victim` is the flag.
@@ -33,7 +50,7 @@
 
 **Surfacing today:** no moments/highlights/reels surface exists. Existing patterns: `LandmarkRow` seek rows (Combat deep-links engagements/clutches into Replay with ±10 s loops via `nav.replayHash` + `entryLoopAround`), `EventFlags.svelte` per-kill badges, the Replay feed's one categorization (`lib/replay/landmarks.js` — raw events only), and an in-app WebM clip recorder in `Replay.svelte` (MediaRecorder over the canvas, loop range or 10 s from playhead) — a single-window stopgap, not the full video export.
 
-**User-extendable rule machinery:** `internal/metrics` is a **frozen v1 aggregate grammar** (`from <table>: agg…`, whitelisted columns, `group_by`, Value-0-with-N honesty) — it cannot express per-tick predicates or emit a seek target, so flags need a **sibling declarative rule schema**, not metric expressions. Precedents: `metrics/seed.go` builtin origins, `round_classifications` required explanation strings, `analysis_config` thresholds + `rule_version` + `RecomputeAnalysis`.
+**User-extendable rule machinery:** ~~`internal/metrics` is a **frozen v1 aggregate grammar** (`from <table>: agg…`, whitelisted columns, `group_by`, Value-0-with-N honesty)~~ **(obsolete 2026-12-14 — metrics are raw SQL with stored values)** — it still cannot emit a per-tick seek target, so flags need a **sibling declarative rule schema**, not metric expressions. Precedents: builtin seeding (`internal/store/schema.sql` seeds + `metrics/seed.go`), `round_classifications` required explanation strings, `internal/thresholds` + `analysis_settings` (the threshold registry replaced ad-hoc `analysis_config` columns) and `RecomputeAnalysis`.
 
 ## Implementation path
 

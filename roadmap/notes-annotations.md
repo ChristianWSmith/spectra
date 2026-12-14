@@ -16,22 +16,32 @@ team chat may be encrypted — CS2.md).
 ## Items in scope
 
 1. **Bookmarks with notes** — save moments and notes during review, incl. an
-   in-game chat-command bookmark trigger
-2. **Voice notes** — audio annotations attached to a round
+   in-game chat-command bookmark trigger — **not done (2026-12-14)**
+2. **Voice notes** — audio annotations attached to a round — **not done
+   (2026-12-14)** (no `getUserMedia`/recording code exists; D10 still
+   unprobed)
 3. **Demo notes with autosave** — notes kept on a demo with autosave and
-   keyboard shortcuts
-4. **Tag store** — persistent tags with suggested tags
+   keyboard shortcuts — **not done (2026-12-14)**
+4. **Tag store** — persistent tags with suggested tags — **not done
+   (2026-12-14)** (no tag tables; `kill_tags` is the trade/opening rule
+   table, unrelated)
+
+**Refresh 2026-12-14:** this report's architecture still holds. Two
+name fixes: the failed-parse cleanup is `cleanupPartial` in
+`internal/library/library.go` (was `cleanupSidecar`), and
+`CommandPalette` (mentioned once below as a jump-list idea) no longer
+exists in the tree.
 
 ## Current state
 
 **Nothing exists.** Grep for bookmark/note/tag across Go and frontend finds
-only ROADMAP.md and the sibling research docs — no table, no service, no UI.
+only the roadmap docs — no table, no service, no UI.
 
 **Storage decision context — sidecar vs SQLite.** `internal/sidecar` is the
 *extraction-time, single-writer* home of derived parse output:
 `sidecar.NewWriter` truncates positions/state files on every reprocess,
 `library.go` wipes `voice/` before each parse and does `os.RemoveAll` of the
-whole match dir on a **failed** parse (`cleanupSidecar`), and match delete
+whole match dir on a **failed** parse (`cleanupPartial`), and match delete
 (`libraryservice.go` Remove) does `os.RemoveAll(matches/<id>/)`. User
 authored annotations must therefore NOT live under `matches/<id>/`: they
 would be destroyed by a failed reprocess and are not parse output. SQLite is
@@ -204,8 +214,9 @@ home for tag suggestions.
 - `saved_filters`/`saved_queries`/`metrics` — SQLite user-row precedents;
   `cachedRead` in `services.js` — read caching + `spectra:*` invalidation
   for the new reads (mutations flush the cache per the canonical rule).
-- `Dialog`/`Popover` — note editors; `CommandPalette` — optional bookmark
-  jump list later.
+- `Dialog`/`Popover` — note editors; ~~`CommandPalette` — optional bookmark
+  jump list later~~ **(2026-12-14: the CommandPalette is gone from the
+  tree; a bookmark jump list needs another vehicle).**
 
 ## Dependencies & overlaps
 
@@ -250,7 +261,7 @@ home for tag suggestions.
   in-game). The feature must degrade honestly (no chat → no trigger) and
   should be documented, not promised universally.
 - **Reprocess-failure wipe:** anything stored under `matches/<id>/` dies
-  with `cleanupSidecar` — voice notes and any future user files belong in
+  with `cleanupPartial` — voice notes and any future user files belong in
   sibling data-dir locations with explicit delete hooks.
 - **Marker/visibility coupling:** bolting bookmarks onto `landmarks.js`
   category gating would hide them when feed chips are off — keep a separate
