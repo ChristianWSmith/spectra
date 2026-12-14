@@ -949,10 +949,11 @@ Canonical homes (extend these, don't fork them):
   `round_classifications` and per side in `round_side_classes`; the
   retired read-time fill `EconomyRows` survives only as the oracle in
   `internal/analytics/eco_equivalence_test.go`);
-  the combat damage conversions live as the `match_dmg_no_kill` /
+  the combat damage conversions were the `match_dmg_no_kill` /
   `match_kill_conversion` builtin seeds (raw SQL after the SQL port; owner,
-  2026-11-17); the retired `store.GetCombatStats` SQL survives only as
-  the reference oracle in `internal/metrics/combat_equivalence_test.go`;
+  2026-11-17; both retired 2026-12-14 as no longer surfaced on any
+  live surface — the conversion rule itself stays in the
+  `DamageCredit` derivation, whose rows other metrics still read);
   counted
   rounds — the ONLY rounds: the extractor discards knife/warmup/
   post-match rounds at ingest (`extract.agg.roundStart`), so every stored

@@ -20,13 +20,13 @@ var tableClasses = map[string]tableClass{
 	// (analytics.AttributeRounds) rewrites round to the attributed round before any reader
 	// runs. Every consumer reads round.
 	"events": {Kind: kindFact, Readable: true, Producers: []string{"RoundAttribution"}, Owned: []string{"round"},
-		Reason: "the import seeds round with observed_round (the round open at dispatch); RoundAttribution (analytics.AttributeRounds) moves boundary rows to the next round at analyze time"},
+		Reason: "the import sets round to observed_round (the round open at dispatch); RoundAttribution (analytics.AttributeRounds) moves boundary rows to the next round at analyze time"},
 	"rounds": {Kind: kindFact, Readable: true, Producers: []string{"TeamSides"}, Owned: []string{"winner_team", "money_reset"},
 		Reason: "the side-switch rule (analytics TeamSides, store.ReplaceTeamSidesTx) fills this team key at analyze time; the import leaves it to the DEFAULT, so no import row carries a team (winner_team)"},
 	"round_economy": {Kind: kindFact, Readable: true, Producers: []string{"TeamSides"}, Owned: []string{"team"},
 		Reason: "the side-switch rule (analytics TeamSides, store.ReplaceTeamSidesTx) fills this team key at analyze time; the import leaves it to the DEFAULT, so no import row carries a team (team)"},
 	"chat": {Kind: kindFact, Readable: true, Producers: []string{"RoundAttribution"}, Owned: []string{"round"},
-		Reason: "the import seeds round with observed_round; RoundAttribution (analytics.AttributeRounds) moves boundary rows to the next round at analyze time"},
+		Reason: "the import sets round to observed_round; RoundAttribution (analytics.AttributeRounds) moves boundary rows to the next round at analyze time"},
 	"round_player_sides": {Kind: kindFact, Readable: true, Producers: []string{"TeamSides"}, Owned: []string{"team"},
 		Reason: "the side-switch rule (analytics TeamSides, store.ReplaceTeamSidesTx) fills this team key at analyze time; the import leaves it to the DEFAULT, so no import row carries a team (team)"},
 	"round_player_freeze_equip": {Kind: kindFact, Readable: true},
@@ -38,7 +38,7 @@ var tableClasses = map[string]tableClass{
 	"death_positions":          {Kind: kindFact, Readable: true},
 	"weapons":                  {Kind: kindFact, Readable: true},
 	"sound_events": {Kind: kindFact, Readable: true, Producers: []string{"RoundAttribution"}, Owned: []string{"round"},
-		Reason: "the import seeds round with observed_round; RoundAttribution (analytics.AttributeRounds) moves boundary rows to the next round at analyze time"},
+		Reason: "the import sets round to observed_round; RoundAttribution (analytics.AttributeRounds) moves boundary rows to the next round at analyze time"},
 	// matches: the match header. analytics.Compute does not write it (the
 	// pass's own outputs are stamped per derivation — match_derivation_stamps),
 	// so it carries no Producers; metrics that read it go behind through the
@@ -49,7 +49,7 @@ var tableClasses = map[string]tableClass{
 	"teams":   {Kind: kindFact, Readable: true},
 	// The raw payload escape hatch (owner, 2026-11-20; 03 §2).
 	"generic_events": {Kind: kindFact, Readable: true, Producers: []string{"RoundAttribution"}, Owned: []string{"round"},
-		Reason: "the import seeds round with observed_round; RoundAttribution (analytics.AttributeRounds) moves boundary rows to the next round at analyze time"},
+		Reason: "the import sets round to observed_round; RoundAttribution (analytics.AttributeRounds) moves boundary rows to the next round at analyze time"},
 
 	// Analysis-owned tables: the rule axis (RuleAxis) and the rule-input
 	// bump maps (RuleFields). Producers are the Compute derivations that

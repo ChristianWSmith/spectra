@@ -86,7 +86,7 @@
     },
     {
       "name": "career_avg_util_damage",
-      "expr": "{{CAREER_HEAD}}(SELECT CASE WHEN COUNT(*) = COUNT(value) THEN AVG(value) END FROM metric('match_utility_weapon_damage')) AS value"
+      "expr": "{{CAREER_HEAD}}(SELECT CASE WHEN COUNT(*) = COUNT(value) THEN AVG(value) END FROM metric('match_util_dmg')) AS value"
     },
     {
       "name": "career_blind_kills",
@@ -446,7 +446,7 @@
     },
     {
       "name": "career_utility_damage_per_round",
-      "expr": "{{CAREER_HEAD}}{{RATIO_STORED:match_utility_damage:match_rounds}} AS value {{EXISTS_STORED:match_rounds}}"
+      "expr": "{{CAREER_HEAD}}{{RATIO_STORED:match_util_dmg:match_rounds}} AS value {{EXISTS_STORED:match_rounds}}"
     },
     {
       "name": "career_utility_enabled_kill_share",
@@ -845,10 +845,6 @@
       "expr": "SELECT ps.steam_id AS subject_key, '' AS dim, COALESCE(f.n, 0) AS value FROM player_stats ps LEFT JOIN (SELECT thrower AS steam_id, COUNT(*) AS n FROM utility_events WHERE match_id = :match_id AND kind = 'decoy' GROUP BY thrower) f ON f.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}"
     },
     {
-      "name": "match_dmg_no_kill",
-      "expr": "{{ROLLUP_OPEN}}events.match_id AS mid, events.attacker AS grp, SUM(CASE WHEN (({{LIVE_EVENT:events:damage}}) AND (dc.converted = 0) AND (dc.team_damage = 0)) THEN events.dmg END) AS v FROM events LEFT JOIN damage_credit AS dc ON dc.match_id = events.match_id AND dc.seq = events.seq WHERE events.match_id = :match_id AND ({{HUMAN:events.attacker:events.attacker}}) {{ROLLUP_CLOSE}}"
-    },
-    {
       "name": "match_dpr",
       "expr": "SELECT ps.steam_id AS subject_key, '' AS dim, 1.0 * COALESCE(d.n, 0) / NULLIF(r.n, 0) AS value FROM player_stats ps LEFT JOIN (WITH {{KILLS_CTE}} SELECT match_id, victim AS steam_id, COUNT(*) AS n FROM k WHERE counts_as_death = 1 GROUP BY match_id, victim) d ON d.match_id = ps.match_id AND d.steam_id = ps.steam_id LEFT JOIN (SELECT match_id, steam_id, COUNT(*) AS n FROM round_player_sides WHERE match_id = :match_id GROUP BY match_id, steam_id) r ON r.match_id = ps.match_id AND r.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}"
     },
@@ -963,10 +959,6 @@
     {
       "name": "match_kda",
       "expr": "SELECT ps.steam_id AS subject_key, '' AS dim, 1.0*(COALESCE(f.kills, 0) + COALESCE(f.assists, 0)) / NULLIF(MAX(COALESCE(f.deaths, 0), 1), 0) AS value FROM player_stats ps LEFT JOIN (WITH {{KILLS_CTE}}, {{KILLS_EK}}, {{KILLS_AK}} SELECT match_id, steam_id, SUM(CASE WHEN f = 'kills' THEN n END) AS kills, SUM(CASE WHEN f = 'deaths' THEN n END) AS deaths, SUM(CASE WHEN f = 'assists' THEN n END) AS assists FROM (SELECT match_id, attacker AS steam_id, 'kills' AS f, COUNT(*) AS n FROM ek GROUP BY match_id, attacker UNION ALL SELECT match_id, victim AS steam_id, 'deaths' AS f, COUNT(*) AS n FROM k WHERE counts_as_death = 1 GROUP BY match_id, victim UNION ALL SELECT match_id, assister AS steam_id, 'assists' AS f, COUNT(*) AS n FROM ak WHERE assist_kind = 'plain' GROUP BY match_id, assister) GROUP BY match_id, steam_id) {{PLAYER_FOLD_JOIN}} WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}"
-    },
-    {
-      "name": "match_kill_conversion",
-      "expr": "{{ROLLUP_OPEN}}events.match_id AS mid, events.attacker AS grp, 1.0*(SUM(CASE WHEN (({{LIVE_EVENT:events:damage}}) AND dc.converted = 1 AND (dc.team_damage = 0)) THEN events.dmg END)) / NULLIF((SUM(CASE WHEN (({{LIVE_EVENT:events:damage}}) AND (dc.team_damage = 0)) THEN events.dmg END)), 0) AS v FROM events LEFT JOIN damage_credit AS dc ON dc.match_id = events.match_id AND dc.seq = events.seq WHERE events.match_id = :match_id AND ({{HUMAN:events.attacker:events.attacker}}) {{ROLLUP_CLOSE}}"
     },
     {
       "name": "match_kill_matrix",
@@ -1345,16 +1337,8 @@
       "expr": "{{ROLLUP_OPEN}}match_id AS mid, thrower AS grp, COUNT(*) AS v FROM utility_events WHERE utility_events.match_id = :match_id AND ({{HUMAN:thrower:utility_events.thrower}}) {{ROLLUP_CLOSE}}"
     },
     {
-      "name": "match_utility_damage",
-      "expr": "WITH ud AS (SELECT thrower AS steam_id, SUM(damage) AS dmg FROM utility_events WHERE match_id = :match_id GROUP BY thrower) SELECT ps.steam_id AS subject_key, '' AS dim, COALESCE(ud.dmg, 0) AS value FROM player_stats ps LEFT JOIN ud ON ud.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}"
-    },
-    {
       "name": "match_utility_damage_per_round",
       "expr": "WITH ud AS (SELECT thrower AS steam_id, SUM(damage) AS dmg FROM utility_events WHERE match_id = :match_id GROUP BY thrower), rp AS (SELECT steam_id, COUNT(*) AS n FROM round_player_sides WHERE match_id = :match_id GROUP BY steam_id) SELECT ps.steam_id AS subject_key, '' AS dim, CASE WHEN COALESCE(rp.n, 0) \u003e 0 THEN 1.0 * (COALESCE(ud.dmg, 0)) / rp.n END AS value FROM player_stats ps LEFT JOIN rp ON rp.steam_id = ps.steam_id LEFT JOIN ud ON ud.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}"
-    },
-    {
-      "name": "match_utility_weapon_damage",
-      "expr": "SELECT ps.steam_id AS subject_key, '' AS dim, COALESCE(ud.dmg, 0) AS value FROM player_stats ps LEFT JOIN (SELECT thrower AS steam_id, SUM(damage) AS dmg FROM utility_events WHERE match_id = :match_id GROUP BY thrower) ud ON ud.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}"
     },
     {
       "name": "match_weapon_accuracy",

@@ -388,7 +388,7 @@ var builtinSeed = []struct {
 	},
 	{
 		// D12: the stored utility_events.damage of the corpus (the utility damage rule, 2026-12).
-		name: "career_avg_util_damage", expr: "SELECT :steam_id AS subject_key, '' AS dim, (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN AVG(value) END FROM metric('match_utility_weapon_damage')) AS value",
+		name: "career_avg_util_damage", expr: "SELECT :steam_id AS subject_key, '' AS dim, (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN AVG(value) END FROM metric('match_util_dmg')) AS value",
 		scope: "profile", format: "float1", shortName: "Util",
 		interpretation: "event-derived over the corpus events (the retired player_stats literal is not the truth)",
 		rows:           8, wantValues: []float64{60.0, 60.0, 60.0, 60.0, 60.0, 60.0, 60.0, 60.0}, wantLabels: eightLabels,
@@ -611,7 +611,7 @@ var builtinSeed = []struct {
 	},
 	{
 		name: "match_util_dmg", expr: "SELECT grp AS subject_key, '' AS dim, v AS value FROM (SELECT match_id AS mid, thrower AS grp, SUM(damage) AS v FROM utility_events WHERE utility_events.match_id = :match_id AND (thrower <> '' AND NOT is_bot_key(utility_events.thrower)) GROUP BY mid, grp ORDER BY mid, grp) WHERE mid = :match_id",
-		scope: "match", format: "int", shortName: "",
+		scope: "match", format: "int", shortName: "Util",
 		interpretation: "paired detonation damage (corpus: 180 per subject)",
 		rows:           8, wantAll: 180, wantLabels: eightLabels,
 	},
@@ -685,44 +685,6 @@ var builtinSeed = []struct {
 		rows:           8, wantValues: []float64{0, 18, 0, 18, 18, 0, 18, 0},
 		wantLabels: eightLabels,
 	},
-	// ---- addendum: the M3 combat-damage conversions (match) —
-	// plan §7 M3/§8, the 2026-11-17 re-pin (EIGHTY-THREE builtins /
-	// 64 match + 19 profile after the same day's owner Option A
-	// count-addendum extension).
-	{
-		// The corpus's damage and kill rows never share a tick (kills
-		// at round*3000+{0..40}, damage at +{100..119}), so NOTHING
-		// converts: every damage point is unconverted damage. Per
-		// subject the corpus deals 9900 damage over the three
-		// identical matches (3 × 3300: each player holds each damage
-		// position three times). The corpus's events carry no
-		// same_side stamp (DEFAULT 0 = enemy/unknown), so the wave-B
-		// enemy gate changes nothing here — 9900 stands. N (the
-		// subject's own event rows — the kill/blind distribution is
-		// not uniform across subjects) is deliberately not asserted
-		// not asserted, like untraded_deaths above; the ME0 value
-		// semantics pin in combat_equivalence_test.go.
-		name:  "match_dmg_no_kill",
-		expr:  "SELECT grp AS subject_key, '' AS dim, v AS value FROM (SELECT events.match_id AS mid, events.attacker AS grp, SUM(CASE WHEN ((events.kind = 'damage' AND events.post_match = 0) AND (dc.converted = 0) AND (dc.team_damage = 0)) THEN events.dmg END) AS v FROM events LEFT JOIN damage_credit AS dc ON dc.match_id = events.match_id AND dc.seq = events.seq WHERE events.match_id = :match_id AND (events.attacker <> '' AND NOT is_bot_key(events.attacker)) GROUP BY mid, grp ORDER BY mid, grp) WHERE mid = :match_id",
-		scope: "match", format: "int", shortName: "",
-		interpretation: "enemy damage that never converted into a kill (corpus: no shared tick → all damage, 9900)",
-		rows:           8, wantAll: 9900, wantLabels: eightLabels,
-	},
-	{
-		// Same corpus truth from the other side: the converted half
-		// sums to 0 for everyone, so the ratio is exactly 0 (a real
-		// 0 beside N — the denominator never vanishes). The wave-B
-		// enemy gate sits in BOTH halves of the ratio and is a no-op
-		// on this side-less corpus (every row stamps DEFAULT 0).
-		// The interesting conversion semantics (same-tick actor pair)
-		// are pinned in combat_equivalence_test.go against the
-		// retired SQL's gated values.
-		name:  "match_kill_conversion",
-		expr:  "SELECT grp AS subject_key, '' AS dim, v AS value FROM (SELECT events.match_id AS mid, events.attacker AS grp, 1.0*(SUM(CASE WHEN ((events.kind = 'damage' AND events.post_match = 0) AND dc.converted = 1 AND (dc.team_damage = 0)) THEN events.dmg END)) / NULLIF((SUM(CASE WHEN ((events.kind = 'damage' AND events.post_match = 0) AND (dc.team_damage = 0)) THEN events.dmg END)), 0) AS v FROM events LEFT JOIN damage_credit AS dc ON dc.match_id = events.match_id AND dc.seq = events.seq WHERE events.match_id = :match_id AND (events.attacker <> '' AND NOT is_bot_key(events.attacker)) GROUP BY mid, grp ORDER BY mid, grp) WHERE mid = :match_id",
-		scope: "match", format: "percent", shortName: "",
-		interpretation: "share of this player's enemy damage that converts into kills (corpus: 0 — no shared tick)",
-		rows:           8, wantAll: 0, wantLabels: eightLabels,
-	},
 	// ---- addendum: the Option A count addendum (16 match + 6 profile
 	// rows) — owner Option A extension, 2026-11-17 (EIGHTY-THREE
 	// builtins / 64 match + 19 profile; the plan's §8 does not list
@@ -755,12 +717,6 @@ var builtinSeed = []struct {
 		scope: "match", format: "int", shortName: "DMG",
 		interpretation: "damage dealt (corpus: 300i)",
 		rows:           8, wantValues: []float64{300, 600, 900, 1200, 1500, 1800, 2100, 2400}, wantLabels: eightLabels,
-	},
-	{
-		name: "match_utility_weapon_damage", expr: "SELECT ps.steam_id AS subject_key, '' AS dim, COALESCE(ud.dmg, 0) AS value FROM player_stats ps LEFT JOIN (SELECT thrower AS steam_id, SUM(damage) AS dmg FROM utility_events WHERE match_id = :match_id GROUP BY thrower) ud ON ud.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)",
-		scope: "match", format: "int", shortName: "Util",
-		interpretation: "scoreboard Util total (corpus: column absent → 0)",
-		rows:           8, wantAll: 0, wantLabels: eightLabels,
 	},
 	{
 		name: "match_headshots", expr: "SELECT ps.steam_id AS subject_key, '' AS dim, COALESCE(f.headshots, 0) AS value FROM player_stats ps LEFT JOIN (WITH k AS (SELECT e.match_id, e.round, e.attacker, e.victim, e.assister, e.weapon, e.headshot, kc.counts_as_kill, kc.team_kill, kc.counts_as_death, kc.is_leaver_self_kill, kc.assist_kind FROM events e JOIN kill_credit kc ON kc.match_id = e.match_id AND kc.seq = e.seq WHERE e.match_id = :match_id), ek AS (SELECT * FROM k WHERE counts_as_kill = 1) SELECT match_id, attacker AS steam_id, SUM(headshot) AS headshots FROM ek GROUP BY match_id, attacker) f ON f.match_id = ps.match_id AND f.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)",
@@ -1246,12 +1202,6 @@ var builtinSeed = []struct {
 		rows:           0,
 	},
 	{
-		name: "match_utility_damage", expr: "WITH ud AS (SELECT thrower AS steam_id, SUM(damage) AS dmg FROM utility_events WHERE match_id = :match_id GROUP BY thrower) SELECT ps.steam_id AS subject_key, '' AS dim, COALESCE(ud.dmg, 0) AS value FROM player_stats ps LEFT JOIN ud ON ud.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)",
-		scope: "match", format: "int", shortName: "",
-		interpretation: "Utility damage by F on the utility fixture: 41 (HE 40 + en-route 1)",
-		rows:           0,
-	},
-	{
 		name: "match_unused_utility_value", expr: "SELECT ps.steam_id AS subject_key, '' AS dim, CASE WHEN f.deaths IS NULL THEN 0 ELSE f.util END AS value FROM player_stats ps LEFT JOIN (SELECT match_id, steam_id, COUNT(*) AS deaths, CASE WHEN COUNT(*) = COUNT(util_value) THEN SUM(util_value) END AS util FROM death_utility WHERE match_id = :match_id GROUP BY match_id, steam_id) f ON f.match_id = ps.match_id AND f.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)",
 		scope: "match", format: "currency", shortName: "",
 		interpretation: "list value of utility held at each death; the thrown fixture (utility_thrown_test.go) is the known answer",
@@ -1342,7 +1292,7 @@ var builtinSeed = []struct {
 		rows:           8, wantAll: 20,
 	},
 	{
-		name: "career_utility_damage_per_round", expr: "SELECT :steam_id AS subject_key, '' AS dim, 1.0 * (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_utility_damage')) / NULLIF((SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_rounds')), 0) AS value WHERE EXISTS (SELECT 1 FROM metric('match_rounds'))",
+		name: "career_utility_damage_per_round", expr: "SELECT :steam_id AS subject_key, '' AS dim, 1.0 * (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_util_dmg')) / NULLIF((SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_rounds')), 0) AS value WHERE EXISTS (SELECT 1 FROM metric('match_rounds'))",
 		scope: "profile", format: "float1", shortName: "",
 		interpretation: "2.5 utility damage per round for each of the eight humans",
 		rows:           8, wantAll: 2.5,

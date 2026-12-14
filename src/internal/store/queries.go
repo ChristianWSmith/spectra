@@ -788,7 +788,7 @@ func (s *Store) GetMatch(id int64) (*models.Match, error) {
 // cells and its sort read (the builtin fold seeds; raw_* are the rounds
 // played and the per-weapon kill counts, which have no builtin twin).
 var scoreboardMetrics = []string{"match_kills", "match_deaths", "match_assists", "match_adr", "match_total_damage",
-	"match_utility_weapon_damage", "match_raw_rounds_played", "match_kills_by_weapon"}
+	"match_util_dmg", "match_raw_rounds_played", "match_kills_by_weapon"}
 
 // GetScoreboard returns one match's roster rows (bots excluded — HumanOnly),
 // with the fold cells read from the stored metric values for the match
@@ -837,7 +837,7 @@ func (s *Store) GetScoreboard(id int64, sortKey string, desc bool) ([]models.Pla
 		out[i].Assists = metricIntPtr(v, "match_assists")
 		out[i].ADR = metricFloatPtr(v, "match_adr")
 		out[i].TotalDamage = metricIntPtr(v, "match_total_damage")
-		out[i].UtilityDamage = metricIntPtr(v, "match_utility_weapon_damage")
+		out[i].UtilityDamage = metricIntPtr(v, "match_util_dmg")
 		out[i].RoundsPlayed = metricIntPtr(v, "match_raw_rounds_played")
 		kb := weapons[sid]
 		if kb == nil {

@@ -13,7 +13,7 @@ import (
 // per-match inputs for F are: flash successes 2, enemies blinded 4, enemy blind
 // time 15270 ms, flashes thrown 10, HE damage 40 over five HE, utility damage
 // 41 (HE 40 + en-route 1), blind kills 2, flash assists 3, self-flashes 1. M
-// threw no flashes and no HE, and M's utility damage is 0.
+// threw no flashes and no HE, so M has no stored utility damage row.
 //
 // With one match, each career ratio is the per-match numerator over the
 // per-match denominator (sum over one match). Expected:
@@ -26,7 +26,7 @@ import (
 //	career_flash_assists               F 3               M 0
 //	career_self_flashes                F 1               M 0
 //	career_he_damage_per_he            F 40 / 5 = 8      M NULL (no HE)
-//	career_utility_damage_per_round    F 40 / 4 = 10  M 0 / 4 = 0 (stored utility_events.damage)
+//	career_utility_damage_per_round    F 40 / 4 = 10  M NULL (no utility thrown — the same dash as career_he_damage_per_he)
 //	career_flashes_thrown              F 10              M 0
 //
 // Corpus B is the thrown fixture (utility_thrown_test.go header): one match,
@@ -64,7 +64,7 @@ func TestProfileUtilityCareerKnownAnswer(t *testing.T) {
 		{"career_he_damage_per_he", clutchDims(
 			utilSubject+"|", 8.0, utilMate+"|", nil)},
 		{"career_utility_damage_per_round", clutchDims(
-			utilSubject+"|", 10, utilMate+"|", 0.0)},
+			utilSubject+"|", 10, utilMate+"|", nil)},
 		{"career_flashes_thrown", clutchDims(utilSubject+"|", 10, utilMate+"|", 0)},
 	}
 	for _, c := range cases {
