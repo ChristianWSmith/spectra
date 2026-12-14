@@ -23,6 +23,11 @@ import (
 // RuleVersion is the door state rule's version: bump it when Derive's output
 // changes for the same facts. The replay stream's fingerprint folds it in
 // (library streamInputs.DoorRule).
+//
+// PRE-RELEASE FREEZE (owner, 2026-12-14): frozen at 1 until the first release — NO
+// contract version is ever bumped pre-release (developer data is disposable; wipe and
+// re-import instead of declaring staleness). After 1.0, bump it when Derive's output
+// changes for the same facts.
 const RuleVersion = 1
 
 // EventKind is one raw door observation kind other than a pose run.
