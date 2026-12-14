@@ -60,6 +60,11 @@ func EncounterBuildStep(st *store.Store, matchID int64, src EncounterSource) (bu
 // EncounterBuildRun builds and stores one match's encounter windows
 // unconditionally (EncounterBuildStep's body, also the import's path).
 func EncounterBuildRun(st *store.Store, matchID int64, src EncounterSource) error {
+	// The build reads events.round (shots, smoke and HE rows, the tick speed), so the
+	// RoundAttribution derivation runs first (the EncounterBuild fingerprint names it upstream).
+	if err := analytics.AttributeRounds(st, matchID); err != nil {
+		return fmt.Errorf("encounter build: %w", err)
+	}
 	// The geometry hash is read before the build, so the stamp names the geometry
 	// the rows were built against (a re-export during the build leaves a stale stamp).
 	geo, err := mapHashOf(st, matchID, src)
