@@ -778,6 +778,7 @@ Presentation policy (display behaviour over stored values, not game facts; these
 - **Economy verdict label.** `lib/econ.js` `verdictOutcome` shows the stored `underdog` verdict as the word "upset". The verdict is stored (`round_side_classes.verdict`); only the label is display.
 - **Trend rolling mean.** `TrendPanel` draws a rolling mean over `ROLL` (10) rounds or matches. A display smoothing window; the plotted series is stored.
 - **Library scoreline colouring.** `lib/views/Library.svelte` colours a match's score line by its stored winner (`matches.winner_team`). Display only.
+- **Win rate notability.** The career profile's notable win-rate difference is a display rule: the stored `profile_winrate_delta` and `profile_winrate_baseline_sd` (unthresholded, sd 0 for a one-match baseline) are the stored values, and a difference is notable when its absolute value is at least the sd and the sd is above 0. A view that shows the notability applies this rule; no metric SQL does (the former `profile_winrate_notable` thresholded at read time). No view reads the pair yet.
 - **Heatmap region filter sign.** `lib/heatmapshared.js` `regionFilter` picks the K/D sign for a region's filter. Display only.
 
 ### Replay and the replay sidecar are one-to-one (owner, 2026-12-13)

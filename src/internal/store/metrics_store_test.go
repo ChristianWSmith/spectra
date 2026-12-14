@@ -334,10 +334,10 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	"profile_window_matches":   {"profile", "int", ""},
 	"profile_baseline_winrate": {"profile", "percent", ""},
 	// Lazy metrics phase 4 steps 5-6: the profile baseline delta cells as live-scope metrics (scope profile, binds :steam_id, :window, :map, :side, :baseline).
-	"profile_winrate_delta":   {"profile", "percent", ""},
-	"profile_winrate_notable": {"profile", "int", ""},
-	"profile_kast_delta":      {"profile", "percent", ""},
-	"profile_opening_delta":   {"profile", "percent", ""},
+	"profile_winrate_delta":       {"profile", "percent", ""},
+	"profile_winrate_baseline_sd": {"profile", "percent", ""},
+	"profile_kast_delta":          {"profile", "percent", ""},
+	"profile_opening_delta":       {"profile", "percent", ""},
 	// Lazy metrics phase 4 steps 7-8: the P3 style and P7 utility baseline delta cells as live-scope metrics (scope profile, binds :steam_id, :window, :map, :side, :baseline).
 	"profile_style_trade_involvement_per_round":  {"profile", "float2", ""},
 	"profile_style_kill_after_death_share":       {"profile", "percent", ""},

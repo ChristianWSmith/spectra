@@ -160,22 +160,35 @@ func TestProfileWinRateDeltaKnownAnswers(t *testing.T) {
 	}
 }
 
-// TestProfileWinRateNotableKnownAnswers (was TestProfileWinRateNotableMetricEqualsLive):
-// the notable flag for every scope of deltaScopes, NULL included. Known answers:
-// window 1 against all_other is 0 (the window rate 1.0 is 0.4 from the baseline's
-// 0.6, under one population sd of 0.49), window 2 against all_other is 1 (0.5
-// from 0.5, a full sd).
-func TestProfileWinRateNotableKnownAnswers(t *testing.T) {
-	deltaCheck(t, "profile_winrate_notable", "notable flag", func(r deltaKnownRow) *float64 { return r.notable })
+// TestProfileWinRateBaselineSdKnownAnswers: the stored baseline sd is unthresholded
+// (profile_winrate_baseline_sd), and the notability decision is applied here as the
+// display rule documents it: |delta| >= sd with sd > 0. Known answers: window 1
+// against all_other has sd sqrt(0.24) = 0.49 (baseline mean 0.6), window 2 against
+// all_other has sd 0.5. The notable column of deltaKnown is the decision's expected value.
+func TestProfileWinRateBaselineSdKnownAnswers(t *testing.T) {
 	st, _ := seedDeltaCells(t, steamSets)
-	flag := func(window string) *float64 {
-		return deltaMetricValue(t, st, "profile_winrate_notable", deltaScope(LiveScope{SteamID: steamSets, Window: window, Map: "all", Side: "all", Baseline: "all_other"}))
+	for i, lc := range deltaKnownScopes() {
+		sd := deltaMetricValue(t, st, "profile_winrate_baseline_sd", deltaScope(lc))
+		delta := deltaMetricValue(t, st, "profile_winrate_delta", deltaScope(lc))
+		want := deltaKnown[i].notable
+		if sd == nil || delta == nil {
+			sameOptFloat(t, "notable flag", lc, nil, want)
+			continue
+		}
+		var notable *float64
+		if *sd > 1e-9 {
+			notable = pf(0)
+			if math.Abs(*delta) >= *sd-1e-9 {
+				notable = pf(1)
+			}
+		}
+		sameOptFloat(t, "notable flag", lc, notable, want)
 	}
-	if v := flag("1"); v == nil || *v != 0 {
-		t.Fatalf("notable (1 vs all_other) = %v, want 0", v)
+	if v := deltaMetricValue(t, st, "profile_winrate_baseline_sd", deltaScope(LiveScope{SteamID: steamSets, Window: "1", Map: "all", Side: "all", Baseline: "all_other"})); v == nil || math.Abs(*v-math.Sqrt(0.24)) > 1e-9 {
+		t.Fatalf("baseline sd (1 vs all_other) = %v, want sqrt(0.24)", v)
 	}
-	if v := flag("2"); v == nil || *v != 1 {
-		t.Fatalf("notable (2 vs all_other) = %v, want 1", v)
+	if v := deltaMetricValue(t, st, "profile_winrate_baseline_sd", deltaScope(LiveScope{SteamID: steamSets, Window: "2", Map: "all", Side: "all", Baseline: "all_other"})); v == nil || math.Abs(*v-0.5) > 1e-9 {
+		t.Fatalf("baseline sd (2 vs all_other) = %v, want 0.5", v)
 	}
 }
 
