@@ -16,11 +16,15 @@
 // about 20 times a frame and allocates nothing.
 
 import { layerIndexForZ } from './layers.js';
+import { CROUCH_HEIGHT } from '../thresholds.generated.js';
 
 // Two floor heights closer than this are one floor: CS2's crouched player
 // height is 54 units, so nobody can stand between them. Heights at least
-// this far apart belong to different levels (a split at gap >= 54).
-export const LEVEL_GAP = 54;
+// this far apart belong to different levels (a split at gap >= 54). The
+// value is the registered threshold CROUCH_HEIGHT (CS2.md "Crouched player
+// hull height (54 units)"), the same constant the floor map's clearance
+// probe reads in Go (internal/floors CrouchHeight).
+export const LEVEL_GAP = CROUCH_HEIGHT;
 
 // The most a player can step up onto a floor without jumping: CS2's step
 // height is 18 units. A floor counts as the one an entity stands on when

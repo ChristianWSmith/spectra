@@ -125,6 +125,13 @@ const (
 	FloorReach            = 24
 	FloorStepHeight       = 18
 
+	// CrouchHeight is the crouched player hull height (CS2.md "Crouched player
+	// hull height (54 units)"): the clearance a floor column needs above a deck
+	// (internal/floors' clearance probe) and the smallest gap between two floor
+	// heights that can hold a player between them (the replay's elevation level
+	// split, LEVEL_GAP, and the zone editor's FLOOR_GAP read the JS copy).
+	CrouchHeight = 54
+
 	// Trade-kill defaults (AnalysisConfig seeds): the window in seconds and the opportunity
 	// radius in world units.
 	TradeWindowS     = 5.0
@@ -191,6 +198,12 @@ var All = []Entry{
 		Source:    Source{Kind: KindGame, Ref: "Player step height (walk up without jumping)"},
 		Consumers: Consumers{Go: true}, Axis: AxisCodeAnalysis,
 		Doc: "the largest height change a player walks over without jumping (sv_stepsize)",
+	},
+	{
+		Name: "CROUCH_HEIGHT", Value: CrouchHeight, Unit: "world units",
+		Source:    Source{Kind: KindGame, Ref: "Crouched player hull height (54 units)"},
+		Consumers: Consumers{Go: true, JS: true}, Axis: AxisCodeConst,
+		Doc: "crouched player hull height: the clearance a floor deck needs and the smallest gap between two floor heights that can hold a player (54)",
 	},
 	{
 		Name: "UTIL_CARRY_MAX", Value: UtilCarryMax, Unit: "grenades",
