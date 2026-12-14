@@ -31,17 +31,19 @@ type ZoneEventRow struct {
 // streamed like ForEachEventsForMatches so a wide pool never builds one
 // unbounded result. Only src = 'event' linkages with a stored zone key
 // are visited (the utility-src throw/det linkages are a different
-// population the zone counts never read); eventKind "" visits every event
-// kind (presence), otherwise e.kind must equal it. The role filter is the
+// population the zone counts never read); pop.EventKind "" visits every
+// event kind (presence), otherwise e.kind must equal it, and pop.Gate
+// joins the same credit table the zone count metric joins (kill_credit or
+// damage_credit), so a zone value counts only the credited rows. The role filter is the
 // caller's — the admit rule needs the role to name the party anyway. Ids
 // are read in chunks of careerMatchChunk, visit gets one chunk's rows per
 // call ordered by (match id, seq), and there is no row cap: the batch is
 // the bounded unit of memory. A visit error stops the walk and is
 // returned.
-func (s *Store) ForEachZoneEventsForMatches(matchIDs []int64, eventKind string, visit func([]ZoneEventRow) error) error {
+func (s *Store) ForEachZoneEventsForMatches(matchIDs []int64, pop ZoneKindPopulation, visit func([]ZoneEventRow) error) error {
 	for start := 0; start < len(matchIDs); start += careerMatchChunk {
 		end := min(start+careerMatchChunk, len(matchIDs))
-		rows, err := s.queryZoneEventsForMatches(matchIDs[start:end], eventKind)
+		rows, err := s.queryZoneEventsForMatches(matchIDs[start:end], pop)
 		if err != nil {
 			return err
 		}
@@ -55,26 +57,28 @@ func (s *Store) ForEachZoneEventsForMatches(matchIDs []int64, eventKind string, 
 // queryZoneEventsForMatches is one chunk of ForEachZoneEventsForMatches:
 // the event-row projection (eventRowCols/eventRowFrom — the one scan
 // EventRow owns) with the linkage and map columns led in front of it.
-func (s *Store) queryZoneEventsForMatches(matchIDs []int64, eventKind string) ([]ZoneEventRow, error) {
+func (s *Store) queryZoneEventsForMatches(matchIDs []int64, pop ZoneKindPopulation) ([]ZoneEventRow, error) {
 	if len(matchIDs) == 0 {
 		return nil, nil
 	}
 	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(matchIDs)), ",")
 	kindCond := ""
-	if eventKind != "" {
+	if pop.EventKind != "" {
 		kindCond = " AND e.kind = ?"
 	}
+	// The population's credit gate (zoneGateJoin) is the join the zone count metrics carry, so a
+	// zone value counts the same kills, deaths and damage as the scoreboard.
 	q := `SELECT m.map, ez.role, ez.zone_key, e.match_id, ` + eventRowCols + eventRowFrom +
 		` JOIN event_zones ez ON ez.match_id = e.match_id AND ez.seq = e.seq AND e.sub = 0` +
-		` JOIN matches m ON m.id = e.match_id` +
+		` JOIN matches m ON m.id = e.match_id` + zoneGateJoin(pop.Gate) +
 		` WHERE e.match_id IN (` + placeholders + `) AND ez.src = 'event' AND ez.zone_key IS NOT NULL` + kindCond +
 		` ORDER BY e.match_id, e.seq`
 	args := make([]any, 0, len(matchIDs)+1)
 	for _, id := range matchIDs {
 		args = append(args, id)
 	}
-	if eventKind != "" {
-		args = append(args, eventKind)
+	if pop.EventKind != "" {
+		args = append(args, pop.EventKind)
 	}
 	rows, err := s.db.Query(q, args...)
 	if err != nil {

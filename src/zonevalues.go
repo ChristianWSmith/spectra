@@ -268,7 +268,7 @@ func zoneTallyForMatches(st *store.Store, matchIDs []int64, kind string, f Heatm
 		return nil, fmt.Errorf("unknown zone type %q", kind)
 	}
 	t := make(zoneTally)
-	err := st.ForEachZoneEventsForMatches(matchIDs, pop.EventKind, func(batch []store.ZoneEventRow) error {
+	err := st.ForEachZoneEventsForMatches(matchIDs, pop, func(batch []store.ZoneEventRow) error {
 		for _, zr := range batch {
 			subject, ok := admitZoneRow(zr, kind, pop, f, sideAt)
 			if !ok {
