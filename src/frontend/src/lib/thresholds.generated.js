@@ -76,6 +76,12 @@ export const BURST_GAP_MS = 1000;
 // TRADE_WINDOW_S (s): trade-kill window: a teammate kills the killer within this many seconds of the death
 export const TRADE_WINDOW_S = 5;
 
+// TRADE_WINDOW_MIN_S (s): smallest trade window a setting accepts
+export const TRADE_WINDOW_MIN_S = 1;
+
+// TRADE_WINDOW_MAX_S (s): largest trade window a setting accepts
+export const TRADE_WINDOW_MAX_S = 30;
+
 // TRADE_OPP_DISTANCE (world units): trade-opportunity radius in world units (inclusive) around the death position
 export const TRADE_OPP_DISTANCE = 1000;
 

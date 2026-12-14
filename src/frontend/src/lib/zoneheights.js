@@ -138,6 +138,14 @@ export function validateRange(zMin, zMax) {
 // A column's centre is (gx*cell+offX, gy*cell+offY). Heights closer than FLOOR_GAP
 // are one floor and collapse to their lowest value. Returns [] when the body is
 // unusable or nothing is near the point.
+//
+// A candidate carries its HEIGHT and nothing else: the served document lists a
+// column's confirmed heights and no floor id, so z is the floor's identity and
+// seedFloor/nearestFloor need no id. The <map>.floors file does number its floors,
+// but those ids are deliberately never served or stored — re-extraction renumbers
+// them (floorlearn: "a spot is a place, never a floor id") — and this body is the
+// replay's document too (replay/elevation.js reads [gx, gy, zs]). Surfacing ids
+// would be a document contract change, not a view fix.
 export function floorCandidates(payload, point, radius = FLOOR_SEARCH_RADIUS) {
   if (!payload || typeof payload !== 'object') return [];
   const { cell, offX, offY, columns } = payload;
