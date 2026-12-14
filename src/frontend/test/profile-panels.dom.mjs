@@ -88,15 +88,16 @@ const DEFS = [
   { id: 175, name: 'career_aim_spotted_accuracy', title: 'Spotted accuracy', scope: 'profile', format: 'percent', doc: '' },
   { id: 176, name: 'career_aim_spotted_head_accuracy', title: 'Spotted head accuracy', scope: 'profile', format: 'percent', doc: '' },
   { id: 110, name: 'career_profile_window_mean_20', title: 'Mean over last 20 matches', scope: 'profile', format: 'float2', doc: '' },
-  // P11 teammates and matchups (dim = partner or opponent steam id).
-  { id: 120, name: 'career_teammate_win_with', title: 'Round win % with a teammate', scope: 'profile', format: 'percent', doc: 'with formula' },
+  // P11 teammates and matchups (dim = partner or opponent steam id). The pair metrics
+  // carry the catalog direction the schema's UPDATE at Open seeds (the diff tone reads it).
+  { id: 120, name: 'career_teammate_win_with', title: 'Round win % with a teammate', scope: 'profile', format: 'percent', doc: 'with formula', direction: 'higher' },
   { id: 121, name: 'career_teammate_win_without', title: 'Round win % without a teammate', scope: 'profile', format: 'percent', doc: 'without formula' },
   { id: 125, name: 'career_teammate_matches', title: 'Matches together with a teammate', scope: 'profile', format: 'int', doc: 'matches doc' },
   { id: 122, name: 'career_matchup_kills', title: 'Kills of opponent', scope: 'profile', format: 'int', doc: 'kills doc' },
   { id: 123, name: 'career_matchup_deaths', title: 'Deaths to opponent', scope: 'profile', format: 'int', doc: 'deaths doc' },
   { id: 124, name: 'career_matchup_kd', title: 'Matchup K/D', scope: 'profile', format: 'float2', doc: 'kd doc' },
   { id: 126, name: 'career_matchup_matches', title: 'Matches against opponent', scope: 'profile', format: 'int', doc: 'matches doc' },
-  { id: 127, name: 'career_opponent_win_with', title: 'Round win % against an opponent', scope: 'profile', format: 'percent', doc: 'opponent with formula' },
+  { id: 127, name: 'career_opponent_win_with', title: 'Round win % against an opponent', scope: 'profile', format: 'percent', doc: 'opponent with formula', direction: 'higher' },
   { id: 128, name: 'career_opponent_win_without', title: 'Round win % without an opponent', scope: 'profile', format: 'percent', doc: 'opponent without formula' },
   // P13 records (all time, no partition; the value is the record).
   { id: 130, name: 'career_record_most_kills', title: 'Most kills in a match', scope: 'profile', format: 'int', doc: '' },

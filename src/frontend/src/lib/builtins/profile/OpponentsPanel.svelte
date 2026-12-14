@@ -48,6 +48,14 @@
   function diffOf(sid) {
     return pairDiff(rawValue(WITH, sid), rawValue(WITHOUT, sid));
   }
+  // The difference's tone reads the catalog direction of the "with" metric
+  // (metrics.direction): a lower-is-better metric flips the sign first, and a metric
+  // with no direction carries no colour — the scoreboard's signed-cell rule.
+  function diffToneOf(d) {
+    const dir = defs.get(WITH)?.direction;
+    if (dir !== 'higher' && dir !== 'lower') return '';
+    return diffTone(dir === 'lower' ? -d : d);
+  }
 
   // The sort value of one opponent for a key: the name, the diff, or a stored metric.
   // A missing value sorts last (sortRows).
@@ -86,7 +94,7 @@
             <MetricTd pres={cellFor(WITH, sid)} format={cellFormat(defs, WITH)} />
             <MetricTd pres={cellFor(WITHOUT, sid)} format={cellFormat(defs, WITHOUT)} />
             <td class="num" title={S.profilePanels.diffTitle}>
-              {#if d == null}<Slot read={NODATA_READ} />{:else}<span class={diffTone(d)}>{signedFmt1(d)} {S.profilePanels.diffUnit}</span>{/if}
+              {#if d == null}<Slot read={NODATA_READ} />{:else}<span class={diffToneOf(d)}>{signedFmt1(d)} {S.profilePanels.diffUnit}</span>{/if}
             </td>
           </tr>
         {:else}
