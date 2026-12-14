@@ -64,6 +64,121 @@ func TestReachableMetricsFollowsEdgesOutOfLiveRowsOnly(t *testing.T) {
 	}
 }
 
+// A template literal protects its prefix family ONLY when the string it
+// builds is a metric NAME — an argument of a metric read, a batch read or
+// the metric catalog's computed-key lookup. The zone panels construct
+// their metric names that way (MatchZones and ProfileZones bind a variable
+// the lookup reads lines later; MapZones builds the name inside the
+// lookup), so the zone families stay unchecked.
+func TestMetricNameTemplatesProtectTheirFamily(t *testing.T) {
+	cases := []struct {
+		name string
+		src  string
+		want []string
+	}{
+		{
+			name: "match zones: a bound variable the catalog lookup reads",
+			src: "const metricName = $derived(player ? `match_zone_${kind}` : `match_zone_all_${kind}`);\n" +
+				"const format = $derived((catalog.get(metricName) || {}).format || 'int');\n",
+			want: []string{"match_zone_", "match_zone_all_"},
+		},
+		{
+			name: "career zones: the same binding, one line of construction",
+			src: "const metricName = $derived(`career_zone_${kind}`);\n" +
+				"const format = $derived((catalog.get(metricName) || {}).format || 'int');\n",
+			want: []string{"career_zone_"},
+		},
+		{
+			name: "map zones: the name built inside the lookup",
+			src:  "const format = $derived((catalog.get(`map_zone_all_${kind}`) || {}).format || 'int');\n",
+			want: []string{"map_zone_all_"},
+		},
+		{
+			name: "a metric read takes the constructed name directly",
+			src:  "return spectra.metric(`zone_${kind}`);\n",
+			want: []string{"zone_"},
+		},
+		{
+			name: "a batch read takes the constructed name in its array",
+			src:  "const reads = await readMetrics(spectra, [`zone_${kind}`], errText);\n",
+			want: []string{"zone_"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := metricNameHeads(tc.src)
+			for _, w := range tc.want {
+				if !containsStr(got, w) {
+					t.Errorf("metric-name heads = %v, want %q among them", got, w)
+				}
+			}
+		})
+	}
+}
+
+// A template that only builds display text protects nothing: the team
+// label construction (`team_${p.name}` in teams.js, a return value a view
+// renders) must leave every team_ seed checked, so an unread one is a
+// finding. A head seen in BOTH positions stays protected — a display use
+// never revokes a name use.
+func TestDisplayTemplatesProtectNoFamily(t *testing.T) {
+	seeds := []string{"team_kills", "team_deaths"}
+	display := "export function synthTeamName(players, side) {\n" +
+		"  const p = pickPlayer(players, side);\n" +
+		"  return p ? `team_${p.name}` : '';\n" +
+		"}\n"
+	if heads := metricNameHeads(display); len(heads) != 0 {
+		t.Fatalf("a display construction reported metric-name heads %v", heads)
+	}
+	if fam := dynamicFamilies(metricNameHeads(display), seeds); len(fam) != 0 {
+		t.Errorf("display heads produced families %v, want none", fam)
+	}
+	both := display + "const n = `team_${kind}`;\nspectra.metric(n);\n"
+	fam := dynamicFamilies(metricNameHeads(both), seeds)
+	for _, n := range seeds {
+		if fam[n] != "team_" {
+			t.Errorf("%s = %q, want the team_ family (a name use protects the whole head)", n, fam[n])
+		}
+	}
+}
+
+// Chrome copy under the strings catalog is docs-class: the copy a surface
+// MAY render documents user-facing text, so a metric name living in it is
+// evidence (the docs-only bin), never a root. A mention in any other
+// shipped source stays a root.
+func TestChromeCopyMentionsAreDocsNotRoots(t *testing.T) {
+	set := map[string]bool{"team_pistol_won": true, "match_kills": true}
+	roots, docs := rootMentions(corpusFile{
+		path: "frontend/src/lib/strings/economy.js",
+		text: "cardPairDoc: `... pistol rounds won (team_pistol_won) ...`",
+	}, set)
+	if len(roots) != 0 {
+		t.Errorf("chrome copy produced roots %v, want none", roots)
+	}
+	if len(docs) != 1 || docs[0] != "team_pistol_won" {
+		t.Errorf("chrome copy docs = %v, want [team_pistol_won]", docs)
+	}
+	roots, docs = rootMentions(corpusFile{
+		path: "frontend/src/lib/builtins/match/MatchOverview.svelte",
+		text: "const k = 'match_kills';",
+	}, set)
+	if len(roots) != 1 || roots[0] != "match_kills" {
+		t.Errorf("a shipped surface's mention = roots %v, want [match_kills]", roots)
+	}
+	if len(docs) != 0 {
+		t.Errorf("a shipped surface's mention produced docs %v, want none", docs)
+	}
+}
+
+func containsStr(in []string, want string) bool {
+	for _, s := range in {
+		if s == want {
+			return true
+		}
+	}
+	return false
+}
+
 // Every evidence bin is reported, and a name the fixpoint reaches is not.
 func TestDeadMetricsBinsEveryEvidenceShape(t *testing.T) {
 	rows := []metricRow{

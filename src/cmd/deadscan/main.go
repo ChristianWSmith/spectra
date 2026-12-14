@@ -39,9 +39,10 @@
 //
 // The builtin catalog (builtins.go): a seed metric no shipped source and no
 // live metric reads, two seeds whose expanded statements are identical, and
-// a builtin report template no surface mounts. A dynamic construction the
-// scanner cannot enumerate makes a whole prefix family a stderr note, never
-// a finding.
+// a builtin report template no surface mounts. A dynamic construction that
+// feeds a metric name the scanner cannot enumerate makes a whole prefix
+// family a stderr note, never a finding; one that only builds display text
+// protects nothing.
 package main
 
 import (
