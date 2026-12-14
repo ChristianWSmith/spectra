@@ -2176,6 +2176,68 @@ console.log('U. a tab click never records the OLD route’s sub as the new tab�
     stripActive(root, 'Rounds') === 'Round events', String(stripActive(root, 'Rounds')));
 }
 
+// ---------------------------------------------------------------------------
+// Section V: the gear warm — every round's gear reads in the background, one
+// PREMOUNT_ROW_STEP_MS step apart, with NO row expanded. The warm loads DATA
+// only: which row expands stays the user's and the route's (?round=N seeds
+// `open`, section T), a round opened mid-warm is never read twice
+// (gearStarted), and a warmed row opens at once with no second read.
+console.log('V. the economy rounds table warms every round’s gear in the background, one step apart, with no row expanded');
+{
+  const gearReads = [];
+  const base = dataFor(13);
+  const data = {
+    ...base,
+    componentQuery: (sql) => {
+      // The gear read only (SQL_GEAR's `f` alias), with the round it names.
+      if (sql.includes('round_player_freeze_equip') && /f\.round = -?\d+/.test(sql)) {
+        const m = /f\.round = (-?\d+)/.exec(sql);
+        gearReads.push({ round: m ? Number(m[1]) : NaN, at: Date.now() });
+      }
+      return base.componentQuery(sql);
+    },
+  };
+  root = await showMatch(data, { routeTab: 'Economy', routeSub: 'rounds' });
+  await sleep(700);
+  const tableMid = root.querySelector('.econ-table');
+  check(
+    'mid-warm: no row is expanded (the warm never opens a row)',
+    !!tableMid && tableMid.querySelectorAll('tr[aria-expanded="true"]').length === 0,
+    tableMid ? String(tableMid.querySelectorAll('tr[aria-expanded="true"]').length) : 'no .econ-table',
+  );
+  // 13 rounds × 150 ms ≈ 1.95 s, so the walk has finished its last round by now.
+  await sleep(2400);
+  const tableV = root.querySelector('.econ-table');
+  check(
+    'after the warm: still no row expanded',
+    !!tableV && tableV.querySelectorAll('tr[aria-expanded="true"]').length === 0,
+    tableV ? String(tableV.querySelectorAll('tr[aria-expanded="true"]').length) : 'no .econ-table',
+  );
+  const readRounds = [...new Set(gearReads.map((r) => r.round))].sort((a, b) => a - b);
+  check(
+    'every round’s gear reads in the background (rounds 1…13)',
+    readRounds.length === 13 && readRounds.every((n, i) => n === i + 1),
+    JSON.stringify(readRounds),
+  );
+  check('each round reads exactly once (a warm load is never issued twice)', gearReads.length === 13, String(gearReads.length));
+  const gaps = gearReads.slice(1).map((r, i) => r.at - gearReads[i].at);
+  check(
+    'the warm paces the reads one step apart (every gap ≥ 120 ms)',
+    gaps.length === 12 && gaps.every((g) => g >= 120),
+    JSON.stringify(gaps),
+  );
+  // A warmed row opens at once — its data has been there since the walk passed it.
+  clickEl(rowFor(tableV, 1));
+  await sleep();
+  const gear1 = rowsOf(tableV).filter((tr) => tr.classList.contains('econ-gear-row'));
+  check(
+    'a warmed row opens immediately, with its loadout (alice’s AK-47)',
+    gear1.length === 1 && gear1[0].textContent.includes('AK-47') && gear1[0].textContent.includes('alice'),
+    gear1.length === 1 ? gear1[0].textContent.replace(/\s+/g, ' ').slice(0, 140) : `${gear1.length} expansions`,
+  );
+  check('opening a warmed row issues no second read', gearReads.length === 13, String(gearReads.length));
+}
+
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
 if (inst) unmount(inst);
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');

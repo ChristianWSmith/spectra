@@ -18,7 +18,7 @@
   import LoadBox from '../components/LoadBox.svelte';
   import { buildHash } from '../router.js';
   import { PROFILE_SCOPE_DEFAULTS, parseProfileScope, profileScopeQuery } from '../profilescope.js';
-  import { PREMOUNT_TAB_STEP_MS, PREMOUNT_SUBTAB_STEP_MS } from '../warm.js';
+  import { PREMOUNT_TAB_STEP_MS, PREMOUNT_SUBTAB_STEP_MS, staggerWarm } from '../warm.js';
 
   // The named tabs (R-G): Overview, Aim, Utility, Combat, Economy, Playstyle, Matches,
   // Reports. The tab is the route's `tab` query key; an unknown or absent value (an old
@@ -169,22 +169,20 @@
     void steamId;
     if (!steamId || profileError) return;
     const queue = untrack(() => premountQueue());
-    let i = 0;
-    let timer = 0;
-    const delayOf = (item) => (item.id === undefined ? PREMOUNT_TAB_STEP_MS : PREMOUNT_SUBTAB_STEP_MS);
-    const step = () => {
-      const item = queue[i++];
-      if (item === undefined) return;
-      if (item.id === undefined) {
-        if (!seen[item.tab]) seen = { ...seen, [item.tab]: true };
-      } else {
-        const k = `${item.tab}/${item.id}`;
-        if (!subSeen[k]) subSeen = { ...subSeen, [k]: true };
-      }
-      if (queue[i]) timer = setTimeout(step, delayOf(queue[i]));
-    };
-    if (queue[0]) timer = setTimeout(step, delayOf(queue[0]));
-    return () => clearTimeout(timer);
+    // The walk is the shared staggerWarm (lib/warm.js): one item per step on the
+    // setTimeout chain, the queue built once above, and this effect's cleanup
+    // cancelling the pending timer (unmount, or a new player's stagger).
+    return staggerWarm(queue, {
+      delayOf: (item) => (item.id === undefined ? PREMOUNT_TAB_STEP_MS : PREMOUNT_SUBTAB_STEP_MS),
+      apply: (item) => {
+        if (item.id === undefined) {
+          if (!seen[item.tab]) seen = { ...seen, [item.tab]: true };
+        } else {
+          const k = `${item.tab}/${item.id}`;
+          if (!subSeen[k]) subSeen = { ...subSeen, [k]: true };
+        }
+      },
+    });
   });
 
   // Return trip: where the button points, and how to name it (the default

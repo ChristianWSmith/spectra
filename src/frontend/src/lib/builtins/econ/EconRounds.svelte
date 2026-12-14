@@ -5,6 +5,7 @@
   import { EmptyNote } from 'spectra/helpers';
   import { WinnerCell, SideChip, sideClassOf, teamClass, PENDING_READ, valueRead, zipLongest } from 'spectra/helpers';
   import { openRow, CONTROL_SELECTOR, toggleExpanded, seedExpanded, loadThen, openPlayer, WeaponCell } from 'spectra/helpers';
+  import { staggerWarm, PREMOUNT_ROW_STEP_MS } from 'spectra/helpers';
   import {
   fmtInt,
   fmtMoney,
@@ -165,29 +166,55 @@
 
   // The gear read runs as rows expand (a URL-seeded expansion loads the same
   // way): one read per round, kept for the panel's life, applied only while the
-  // inputs that started it still hold (loadThen's isCurrent gate).
+  // inputs that started it still hold (loadThen's isCurrent gate). warmGear is
+  // THE load — an opened row and the background warm below both go through it,
+  // and gearStarted keeps a round to one read however many start it.
+  function warmGear(round) {
+    const matchId = context.matchId;
+    if (matchId == null || gearStarted.has(round)) return;
+    gearStarted.add(round);
+    gear = { ...gear, [round]: { state: 'pending', value: null, error: '' } };
+    loadThen(
+      gearCurrent,
+      Promise.all([
+        spectra.queryAsReady(SQL_GEAR, { match_id: matchId, round }),
+        spectra.metricAsReady('raw_round_econ_series', { match_id: matchId, round }),
+      ]),
+      ([res, econ]) => {
+        gear = { ...gear, [round]: gearState(res.rows, sideTotals(econ)) };
+      },
+      (e) => {
+        spectra.report(e);
+        gear = { ...gear, [round]: { state: 'failed', value: null, error: errText(e) } };
+      },
+    );
+  }
+
   $effect(() => {
     const rounds = open;
+    for (const round of rounds) warmGear(round);
+  });
+
+  // The background warm (owner request): every round's gear reads one
+  // PREMOUNT_ROW_STEP_MS step after the previous, starting when the rows arrive,
+  // so a row the user opens renders at once — in a hidden pre-mounted sub-tab
+  // too, which is the point of the warm. It reads DATA ONLY: which row is
+  // expanded stays the user's and the route's (?round=N seeds `open` below), so
+  // the warm never opens a row. A round opened mid-warm is not read twice
+  // (gearStarted), a round warmed before it is opened is already there, and the
+  // queue is built once here: a walk the rows' next arrival replaces is
+  // cancelled by this effect's cleanup and resumes over what gearStarted has
+  // not started yet.
+  $effect(() => {
+    const list = rows.map((r) => r.round); // tracked: the walk starts when the rows arrive
     const matchId = context.matchId;
-    for (const round of rounds) {
-      if (matchId == null || gearStarted.has(round)) continue;
-      gearStarted.add(round);
-      gear = { ...gear, [round]: { state: 'pending', value: null, error: '' } };
-      loadThen(
-        gearCurrent,
-        Promise.all([
-          spectra.queryAsReady(SQL_GEAR, { match_id: matchId, round }),
-          spectra.metricAsReady('raw_round_econ_series', { match_id: matchId, round }),
-        ]),
-        ([res, econ]) => {
-          gear = { ...gear, [round]: gearState(res.rows, sideTotals(econ)) };
-        },
-        (e) => {
-          spectra.report(e);
-          gear = { ...gear, [round]: { state: 'failed', value: null, error: errText(e) } };
-        },
-      );
-    }
+    if (matchId == null || list.length === 0) return;
+    const queue = list.filter((n) => !gearStarted.has(n));
+    return staggerWarm(queue, {
+      stepMs: PREMOUNT_ROW_STEP_MS,
+      apply: warmGear,
+      isCurrent: () => gearCurrent(),
+    });
   });
 
   // The URL asks a round open (?round=N), seeded once its rows are here; a user's
