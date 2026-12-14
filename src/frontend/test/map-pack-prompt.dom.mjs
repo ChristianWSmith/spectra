@@ -1,10 +1,12 @@
 import './compile-worker-node.mjs';
 import { copyClosure } from './copy-closure.mjs';
 // jsdom driver for MapPackPrompt: the REQUIRED first-run CS2 data screen
-// (IMPLEMENTATION.md Part 5). Gate logic (any kind missing → open; Map data
+// (IMPLEMENTATION.md Part 5). Gate logic (any kind missing → open; a stale
+// map pack → open even with every kind present; Map data
 // needs the map packs AND the map shapes), the not-found variant (only
 // "Choose folder…"), no dismissal of any kind (no "Not now", Escape and
-// backdrop do nothing), the screen staying open until the read finishes,
+// backdrop do nothing), the screen staying open until the read finishes
+// and the pack reads current,
 // the active binding App uses to hide the work pill, and failures staying
 // on the screen.
 //
@@ -96,7 +98,8 @@ writeFileSync(
   `const stub = () => globalThis.__stub;
 
 // The Go status carries the one completeness answer (MapPackStatus.complete),
-// derived here from its per-family flags the way assetgate.go does.
+// derived here from its per-family flags the way assetgate.go does, and the
+// pack staleness answer (MapPackStatus.stalePacks) rides the status verbatim.
 export async function getMapPackStatus() {
   const s = stub().status;
   return { ...s, complete: !!(s.packs && s.shapes && s.icons && s.sounds && s.weapons) };
@@ -236,7 +239,8 @@ const maybePrompt = async () => {
   await sleep();
 };
 
-// Everything present: maps WITH shapes, icons, sounds.
+// Everything present: maps WITH shapes, icons, sounds — and every pack
+// written by this build's extractor (stalePacks false).
 const allPresent = () => ({
   status: {
     found: true,
@@ -248,6 +252,7 @@ const allPresent = () => ({
     packs: true,
     icons: true,
     sounds: true,
+    stalePacks: false,
   },
   icons: { extracted: true, count: 120, icons: {} },
   sounds: { extracted: true, count: 45, sounds: {} },
@@ -271,11 +276,47 @@ const withStatus = (patch, base = allPresent()) => ({
   status: { ...base.status, ...patch },
 });
 
-console.log('A. every kind present → no screen, not active');
+console.log('A. every kind present, every pack fresh → no screen, not active');
 globalThis.__stub = allPresent();
 await maybePrompt();
 check('closed', !open());
 check('active is false (work pill shown)', globalThis.__active() === false);
+
+console.log('A2. a stale map pack reopens the screen with every kind present, and the read clears it');
+globalThis.__stub = withStatus({ stalePacks: true });
+await maybePrompt();
+check('opens for the stale pack', open());
+check('active is true (work pill hidden)', globalThis.__active() === true);
+check(
+  'CS2 data reads Outdated (every part is present)',
+  kindStates().includes('CS2 data Outdated'),
+  JSON.stringify(kindStates()),
+);
+check('actions: Choose folder… and Read CS2 data', actionLabels().join('|') === 'Choose folder…|Read CS2 data', actionLabels().join('|'));
+key(panel(), 'Escape');
+click(backdrop());
+await sleep();
+check('no dismissal for a stale pack either', open());
+// The read brings the pack up to date: the run rewrites it with this build's
+// extractor, so the next probe reads no staleness (Go: mapPackStateOf over
+// mappack.ExtractorVersion).
+globalThis.__stub.extractAll = async () => {
+  globalThis.__stub.status = { ...globalThis.__stub.status, stalePacks: false };
+  return {
+    cs2Dir: '',
+    steps: [
+      { name: 'map packs', count: 1, items: ['de_mirage'], errors: [] },
+      { name: 'render geometry', count: 1, items: [], errors: [] },
+      { name: 'icons', count: 120, items: [], errors: [] },
+      { name: 'sounds', count: 45, items: [], errors: [] },
+      { name: 'weapons', count: 62, items: [], errors: [] },
+    ],
+  };
+};
+click(primary());
+await sleep(120);
+check('closes once the pack reads fresh', !open());
+check('active is false after the read', globalThis.__active() === false);
 
 console.log('B. maps without map shapes → the screen opens (Map data is incomplete)');
 globalThis.__stub = withStatus({ shapes: false });

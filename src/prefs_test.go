@@ -104,10 +104,11 @@ func TestRetiredKnifeWarmupRoundsPrefGone(t *testing.T) {
 }
 
 // Removal pin for the retired prompt-suppression pref: the launch prompt
-// is presence-driven (it re-opens on EVERY launch until the assets
-// exist — "Not now" is session-only), so there is deliberately no
-// durable declined/done state to store. If this fails, someone is
-// reintroducing a suppression pref — don't; change the gate instead.
+// gate is recomputed on EVERY launch (it re-opens while an asset is
+// missing or an extracted pack is stale — "Not now" is session-only), so
+// there is deliberately no durable declined/done state to store. If this
+// fails, someone is reintroducing a suppression pref — don't; change the
+// gate instead.
 func TestRetiredPromptSuppressionPrefGone(t *testing.T) {
 	src, err := os.ReadFile("prefs.go")
 	if err != nil {
@@ -115,7 +116,7 @@ func TestRetiredPromptSuppressionPrefGone(t *testing.T) {
 	}
 	for _, retired := range []string{"mappack_prompt_state", "prefsMapPackPromptKey"} {
 		if strings.Contains(string(src), retired) {
-			t.Errorf("prefs.go mentions %q — the prompt gate is presence-driven; nothing about it may be persisted", retired)
+			t.Errorf("prefs.go mentions %q — the prompt gate is recomputed every launch; nothing about it may be persisted", retired)
 		}
 	}
 }

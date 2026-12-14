@@ -1,15 +1,18 @@
 <script>
   // The required first-run CS2 data screen (IMPLEMENTATION.md Part 5, 5.2).
   // It gates the library: it opens whenever any of the kinds is
-  // missing, cannot be dismissed (no "Not now", no Escape, no backdrop
-  // close), and stays open until reading finishes with everything present.
+  // missing OR any extracted map pack is stale (read by an older
+  // version of Spectra — MapPackStatus.stalePacks), cannot be dismissed
+  // (no "Not now", no Escape, no backdrop close), and stays open until
+  // reading finishes with everything present AND current.
   // Two variants: "Counter-Strike 2 not found" (the only action is "Choose
   // folder…") and "Found Counter-Strike 2" (the one action reads the data).
   // A probe error (the probe itself rejects, not "not found") also offers
   // "Retry", which re-runs the same probe.
   // One status, "CS2 data": Ready only when every part is present (map data,
-  // icons, sounds and weapon data), since import needs all of it. A missing
-  // part after a CS2 update or a deleted data directory returns the same screen.
+  // icons, sounds and weapon data) and no pack is stale, since import needs
+  // all of it. A missing part after a CS2 update or a deleted data directory
+  // returns the same screen, and so does a pack read by an older Spectra.
   // While this screen is open, App hides the floating work indicator: the
   // read is foreground work, shown here (`active` is bound by App).
   import {
@@ -33,6 +36,10 @@
   let probeFailed = $state(false); // the probe itself rejected → Retry is offered
   let status = $state(null); // MapPackStatus once loaded
   let kinds = $state({ maps: false, icons: false, sounds: false, weapons: false });
+  // At least one extracted map pack was read by an older version of Spectra
+  // (MapPackStatus.stalePacks): the kinds are all present, but the data is
+  // out of date, which keeps the screen up on its own.
+  let stalePack = $state(false);
   let busy = $state(false);
   let error = $state('');
   // Findings that do not fail the run (an optional map that did not read); each
@@ -47,7 +54,18 @@
   let mapNone = $state('');
 
   const allReady = $derived(kinds.maps && kinds.icons && kinds.sounds && kinds.weapons);
-  const cs2Text = $derived(busy ? S.common.cs2StateReading : allReady ? S.common.cs2StateReady : S.common.cs2StateMissing);
+  // The one status word: reading while a run goes, Missing while a kind is
+  // absent, Outdated while a pack needs a re-read even though every kind is
+  // present (the state that holds this screen open on its own), else Ready.
+  const cs2Text = $derived(
+    busy
+      ? S.common.cs2StateReading
+      : !allReady
+        ? S.common.cs2StateMissing
+        : stalePack
+          ? S.common.cs2StateStale
+          : S.common.cs2StateReady,
+  );
 
   // The one overall value and its details line (assets.js): the same
   // numbers Settings shows, never a per-kind bar.
@@ -64,8 +82,9 @@
     return off;
   });
 
-  // refresh probes the four kinds. The screen opens (or stays open) until
-  // allReady; the map data part needs the map packs AND the map shapes (status.shapes).
+  // refresh probes the four kinds and the pack staleness. The screen opens
+  // (or stays open) until every kind is present AND no pack is stale; the
+  // map data part needs the map packs AND the map shapes (status.shapes).
   async function refresh() {
     let st = null;
     try {
@@ -78,6 +97,7 @@
       notFound = true;
       probeFailed = true;
       kinds = { maps: false, icons: false, sounds: false, weapons: false };
+      stalePack = false;
       error = `Couldn’t check the CS2 data: ${errText(e)}`;
       active = true;
       return;
@@ -90,10 +110,15 @@
       sounds: !!st && st.sounds === true,
       weapons: !!st && st.weapons === true,
     };
+    // Staleness rides the same status (MapPackStatus.stalePacks): a pack
+    // read by an older version of Spectra is out of date even though every
+    // kind is present, and the same "Read CS2 data" run clears it.
+    stalePack = !!st && st.stalePacks === true;
     // skipFirstRunPrompt is the developer-only -skip-first-run-prompt flag
     // (MapPackStatus): it hides the prompt for this launch only. The kinds
     // above still report the true state, and nothing is extracted or stored.
-    if (!!st && (st.complete === true || st.skipFirstRunPrompt === true)) {
+    // Otherwise the screen closes only when the data is complete AND current.
+    if (!!st && (st.skipFirstRunPrompt === true || (st.complete === true && !stalePack))) {
       active = false;
       return;
     }

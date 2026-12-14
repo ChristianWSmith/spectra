@@ -20,9 +20,9 @@ const (
 	// prefsMapPackCS2PathKey holds a manually chosen CS2 folder (empty =
 	// auto-detect through Steam). Written through
 	// MapPackService.SetCS2Dir — the prompt-state pref that used to sit
-	// beside it is GONE on purpose: the launch prompt is presence-driven
-	// (it re-opens every launch until the assets exist), so there is
-	// nothing to persist but the folder.
+	// beside it is GONE on purpose: the launch prompt is computed fresh
+	// every launch (it re-opens while an asset is missing or an extracted
+	// pack is stale), so there is nothing to persist but the folder.
 	prefsMapPackCS2PathKey = "mappack_cs2_path"
 
 	// prefsMapsOnKey and prefsMapsOffKey hold the user's map deltas: the maps

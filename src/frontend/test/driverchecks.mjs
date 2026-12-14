@@ -856,7 +856,14 @@ export const EXPECTED = {
   // indicator) and the no-result-line absences. The busy-button /
   // Not-now / Escape / backdrop / busy-cleared pins RE-PINNED IN PLACE
   // over a reopen-mid-run (same shapes, same counts); A–E/H untouched.
-  'map-pack-prompt.dom.mjs': 43,
+  // map-pack-prompt 43 → 76 (2026-12-14, the stale-pack setup gate): the
+  // floor had lagged its driver (69 checks were already executing), so this
+  // is a re-pin to the measured count PLUS the new section A2 (+7): a stale
+  // map pack reopens the screen with every kind present (open, work pill
+  // hidden, the status reading Outdated, the same two actions, Escape and
+  // backdrop still doing nothing) and the read clearing the staleness closes
+  // it again (active false). Measured by a plain run (ALL PASS, 76 ok lines).
+  'map-pack-prompt.dom.mjs': 76,
   // maps is NEW at 6 (2026-12-11, the Maps header `?`): the Maps directory had
   // no driver of its own (the SQL console's precedent: a view header with no
   // surface driver gets one for the shared HelpButton's mount coverage) —

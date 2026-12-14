@@ -151,7 +151,8 @@ export const common = {
   mapPackRetry: 'Retry', // re-runs the CS2 probe after a probe error (not shown for not-found)
   mapPackExtracting: 'Reading CS2 data…', // the read button, busy
   mapPackExtractAll: 'Read CS2 data', // the read button, idle (the verb is "Read", not "Extract")
-  // The CS2 data as one status (Ready, Missing, Reading…) on the screen and in Settings.
+  // The CS2 data as one status (Ready, Missing, Reading…) on the screen and in
+  // Settings; Outdated on the screen when a pack needs a re-read (stale).
   cs2DataName: 'CS2 data', // the whole set the read produces
   // The map list (components/MapChoices.svelte): one shared control in the first-run
   // prompt and in Settings > CS2 data.
@@ -171,6 +172,7 @@ export const common = {
   mapChoiceApplies: 'Applies at the next read. Turning a map off keeps its data.',
   cs2StateReady: 'Ready', // all of the CS2 data is present
   cs2StateMissing: 'Missing', // some of the CS2 data is not present yet
+  cs2StateStale: 'Outdated', // every part is present but a map pack was read by an older Spectra
   cs2StateReading: 'Reading…', // the CS2 data is being read right now
   cs2ReadDone: 'CS2 data read.', // the result line after a successful read
   cs2Finishing: 'Finishing…', // after the last step, while the read is applied

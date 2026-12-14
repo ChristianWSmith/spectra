@@ -1691,7 +1691,7 @@ export function getMapPackStatus() {
 // setCS2Dir validates + persists a manually chosen CS2 folder — the
 // second half of chooseCS2Dir, used by both "Choose folder…" buttons.
 // (The old setMapPackPromptState(state, path) is gone with the retired
-// prompt-state pref: the launch prompt is presence-driven.)
+// prompt-state pref: the launch prompt's gate is computed on every read.)
 export function setCS2Dir(path) {
   return MapPackService.SetCS2Dir(path || '');
 }
