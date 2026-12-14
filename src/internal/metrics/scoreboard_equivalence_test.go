@@ -104,12 +104,12 @@ func TestCareerOpeningEquivalence(t *testing.T) {
 	}
 	humansOnly := ` WHERE steam_id <> ''
 		AND NOT EXISTS (SELECT 1 FROM players p
-			WHERE p.match_id = player_stats.match_id AND p.steam_id = player_stats.steam_id AND p.is_bot = 1)`
+			WHERE p.match_id = player_streaks.match_id AND p.steam_id = player_streaks.steam_id AND p.is_bot = 1)`
 	wantOpen := oracle(t, st,
-		`SELECT steam_id, SUM(entry_kills + entry_deaths) FROM player_stats`+humansOnly+
+		`SELECT steam_id, SUM(entry_kills + entry_deaths) FROM player_streaks`+humansOnly+
 			` GROUP BY steam_id`)
 	wantWins := oracle(t, st,
-		`SELECT steam_id, SUM(entry_kills) FROM player_stats`+humansOnly+
+		`SELECT steam_id, SUM(entry_kills) FROM player_streaks`+humansOnly+
 			` GROUP BY steam_id`)
 
 	for i := 1; i <= 8; i++ {

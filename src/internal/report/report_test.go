@@ -98,7 +98,6 @@ func seedMatch(t *testing.T, st *store.Store) int64 {
 			Number: r, Winner: winner, WinnerTeam: winner, Reason: winner + "Win",
 			StartTick: (r - 1) * 400, EndTick: r*400 - 1, FreezeEndTick: (r-1)*400 + 30,
 			MVP: "A00", MVPReason: "kill", EquipCT: 24000, EquipT: 21000,
-			FirstKillSteam: "A00", FirstDeathSteam: "A05",
 		})
 		em.RoundEconomy = append(em.RoundEconomy,
 			models.RoundEconomy{Round: r, Side: "ct", EquipValue: 24000, MoneySampledSum: 19500, MoneySamples: 5},

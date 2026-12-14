@@ -713,6 +713,7 @@ The registry, in Compute order, with the tables each one writes:
 - `LossBonus`: `round_loss_bonus`
 - `FreePistols`: `round_free_pistols`
 - `KillCredit`: `kill_credit`
+- `EntryStreaks`: `round_entries`, `player_streaks` (the first kill per round, and each player's entry kills, entry deaths and best kill streak; upstream `KillCredit`)
 - `DamageCredit`: `damage_credit` (the which-damage-counts rule and the HP-capped credit `capped_dmg`, replayed from the stored `victim_health`)
 - `Clutches`: `clutches`
 - `AliveCounts`: `round_alive_counts`

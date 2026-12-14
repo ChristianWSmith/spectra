@@ -258,12 +258,13 @@ var roundRowSelect = `SELECT r.number, r.winner, r.winner_team, r.reason,
 	r.mvp, COALESCE(mp.name, ''), r.mvp_reason, r.equip_ct, r.equip_t,
 	CASE WHEN EXISTS (SELECT 1 FROM kill_credit kc0 WHERE kc0.match_id = r.match_id)
 		THEN (SELECT COUNT(*) FROM events e JOIN kill_credit kc ON kc.match_id = e.match_id AND kc.seq = e.seq WHERE e.match_id = r.match_id AND e.round = r.number AND kc.counts_as_kill = 1) END,
-	r.first_kill_steam, COALESCE(fp.name, ''), r.first_death_steam, COALESCE(dp.name, ''),
+	COALESCE(re.first_kill_steam, ''), COALESCE(fp.name, ''), COALESCE(re.first_death_steam, ''), COALESCE(dp.name, ''),
 	r.start_tick, r.end_tick, r.freeze_end_tick
 	FROM rounds r
+	LEFT JOIN round_entries re ON re.match_id = r.match_id AND re.round = r.number
 	` + playersJoin(joinLeft, "mp", "r.match_id", "r.mvp", true) + `
-	` + playersJoin(joinLeft, "fp", "r.match_id", "r.first_kill_steam", true) + `
-	` + playersJoin(joinLeft, "dp", "r.match_id", "r.first_death_steam", true) + `
+	` + playersJoin(joinLeft, "fp", "r.match_id", "re.first_kill_steam", true) + `
+	` + playersJoin(joinLeft, "dp", "r.match_id", "re.first_death_steam", true) + `
 	WHERE r.match_id = ?`
 
 // matchSummaryCols/matchSummaryFrom are the library-list projection and its
@@ -797,9 +798,10 @@ var scoreboardMetrics = []string{"match_kills", "match_deaths", "match_assists",
 func (s *Store) GetScoreboard(id int64, sortKey string, desc bool) ([]models.PlayerStatsRow, error) {
 	rows, err := s.db.Query(
 		`SELECT ps.steam_id, p.name, p.is_bot, p.side, p.final_state_present,
-			ps.entry_kills, ps.mvps, ps.score
+			COALESCE(es.entry_kills, 0), ps.mvps, ps.score
 		FROM player_stats ps
 		`+playersJoin(joinInner, "p", "ps.match_id", "ps.steam_id", false)+`
+		LEFT JOIN player_streaks es ON es.match_id = ps.match_id AND es.steam_id = ps.steam_id
 		WHERE ps.match_id = ? AND `+HumanOnly("p")+`
 		ORDER BY p.name ASC`,
 		id,

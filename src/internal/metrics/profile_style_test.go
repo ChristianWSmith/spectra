@@ -125,7 +125,7 @@ func seedStyleFixture(t *testing.T, path string) {
 	}
 	for _, p := range players {
 		exec(`INSERT INTO players (match_id, steam_id, name, is_bot, side) VALUES (1, ?, ?, 0, ?)`, p.steam, p.steam, p.side)
-		exec(`INSERT INTO player_stats (match_id, steam_id, side, name, mvps, score, entry_kills, team) VALUES (1, ?, ?, ?, 0, 0, 0, ?)`,
+		exec(`INSERT INTO player_stats (match_id, steam_id, side, name, mvps, score, team) VALUES (1, ?, ?, ?, 0, 0, ?)`,
 			p.steam, p.side, p.steam, p.team)
 	}
 	// match_trade_opps: the traded column is the traded-death count; opps

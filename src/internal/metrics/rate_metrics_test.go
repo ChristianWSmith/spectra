@@ -102,7 +102,7 @@ func seedRateFixture(t *testing.T, path string) {
 	exec(`INSERT INTO matches (id, path, sha256, size, map, status, side_switches) VALUES (1, 'rate1.dem', 'rate-sha-1', 1024, 'de_a', 'ready', 0)`)
 	for _, who := range []string{rateSubject, rateMate, rateO1, rateO2} {
 		exec(`INSERT INTO players (match_id, steam_id, name, is_bot, side) VALUES (1, ?, ?, 0, '')`, who, who)
-		exec(`INSERT INTO player_stats (match_id, steam_id, side, name, mvps, score, entry_kills, map) VALUES (1, ?, '', ?, 0, 0, 0, 'de_a')`, who, who)
+		exec(`INSERT INTO player_stats (match_id, steam_id, side, name, mvps, score, map) VALUES (1, ?, '', ?, 0, 0, 'de_a')`, who, who)
 	}
 	for r := 1; r <= 26; r++ {
 		winner := "ct"
@@ -136,7 +136,7 @@ func seedRateFixture(t *testing.T, path string) {
 	exec(`INSERT INTO matches (id, path, sha256, size, map, status, side_switches) VALUES (3, 'rate3.dem', 'rate-sha-3', 1024, 'de_c', 'ready', 0)`)
 	for _, who := range []string{rateSubject, rateO1} {
 		exec(`INSERT INTO players (match_id, steam_id, name, is_bot, side) VALUES (3, ?, ?, 0, '')`, who, who)
-		exec(`INSERT INTO player_stats (match_id, steam_id, side, name, mvps, score, entry_kills, map) VALUES (3, ?, '', ?, 0, 0, 0, 'de_c')`, who, who)
+		exec(`INSERT INTO player_stats (match_id, steam_id, side, name, mvps, score, map) VALUES (3, ?, '', ?, 0, 0, 'de_c')`, who, who)
 	}
 	for r, winner := range []string{"ct", "t"} {
 		exec(`INSERT INTO rounds (match_id, number, winner) VALUES (3, ?, ?)`, r+1, winner)
