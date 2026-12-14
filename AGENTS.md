@@ -486,7 +486,7 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   ADRs). Per-match metrics store additive components.
 - **Round grain, capped damage, post-match and clutches.** Round-grain
   metrics are keyed by `:round`. Damage metrics read the capped damage
-  credit per hit (`capped_dmg`). Events stamped `post_match` are excluded
+  credit per hit (`damage_credit.capped_dmg`, the DamageCredit derivation). Events stamped `post_match` are excluded
   from event-derived folds. The clutch family is seeded builtins over the
   CTE `clutch` that `clutchBodyTemplate` builds inside each statement
   (`internal/store/clutch_sql.go`), scoped `:match_id`; career clutches
@@ -713,7 +713,7 @@ The registry, in Compute order, with the tables each one writes:
 - `LossBonus`: `round_loss_bonus`
 - `FreePistols`: `round_free_pistols`
 - `KillCredit`: `kill_credit`
-- `DamageCredit`: `damage_credit`
+- `DamageCredit`: `damage_credit` (the which-damage-counts rule and the HP-capped credit `capped_dmg`, replayed from the stored `victim_health`)
 - `Clutches`: `clutches`
 - `AliveCounts`: `round_alive_counts`
 - `PlayerRounds`: `player_round_stats`

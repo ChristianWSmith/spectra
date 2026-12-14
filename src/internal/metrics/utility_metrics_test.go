@@ -131,7 +131,7 @@ func seedUtilityFixture(t *testing.T, path string) {
 	kill(1400, 1, utilMate, utilE2)
 
 	// En-route hit: F's Flashbang on E1 for 1, between throw (990) and detonation (1000).
-	exec(`INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, dmg, capped_dmg) VALUES (1, ?, 995, 1, 'damage', ?, ?, 'Flashbang', 1, 1)`,
+	exec(`INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, dmg) VALUES (1, ?, 995, 1, 'damage', ?, ?, 'Flashbang', 1)`,
 		nextSeq(), utilSubject, utilE1)
 	// The HE damage (40) is in utility_events.damage (post-detonation window).
 	seedKillCreditAll(t, db)

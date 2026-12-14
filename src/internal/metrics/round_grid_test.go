@@ -16,7 +16,9 @@ import (
 // Round 2: A (ct), C (t); B and D are absent (no player_round_stats row).
 //   - A kills B with C assisting (no flash): C gets one assist.
 //   - A kills D with C assisting, the kill flash-credited: C gets no assist for it.
-//   - A's damage to B is 100 raw, capped to 60 at B's health; A's damage to D is 40.
+//   - A's damage to B is 100 raw; B is at full health, so the HP cap credits all 100
+//     (the stamp was hand-set to 60 before the cap moved to analysis, which no replay of
+//     this round produces); A's damage to D is 40.
 //   - B's damage to A is 30 (not capped).
 //   - Round 2: A deals 45 to C (capped 45); C deals 25 to A.
 //   - C leaves in round 2: the World self-kill on the disconnect tick is a death for C.
@@ -33,16 +35,16 @@ INSERT INTO player_round_stats (match_id, round, steam_id, name, traded, kast, m
  (1, 1, '76561198000000004', 'Dee', 0, 0, 8000, 3500, 2000),
  (1, 2, '76561198000000001', 'Ann', 0, 1, 8000, 3500, 2000),
  (1, 2, '76561198000000003', 'Cy', 0, 0, 8000, 3500, 2000);
-INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, assister, weapon, assisted_flash, dmg, capped_dmg) VALUES
- (1, 0, 100, 1, 'damage', '76561198000000001', '76561198000000002', '', 'ak47', 0, 100, 60),
- (1, 1, 110, 1, 'damage', '76561198000000002', '76561198000000001', '', 'glock', 0, 30, 30),
- (1, 2, 120, 1, 'damage', '76561198000000001', '76561198000000004', '', 'ak47', 0, 40, 40),
- (1, 3, 200, 1, 'kill', '76561198000000001', '76561198000000002', '76561198000000003', 'ak47', 0, 0, 0),
- (1, 4, 300, 1, 'kill', '76561198000000001', '76561198000000004', '76561198000000003', 'ak47', 1, 0, 0),
- (1, 5, 520, 2, 'damage', '76561198000000001', '76561198000000003', '', 'ak47', 0, 45, 45),
- (1, 6, 530, 2, 'damage', '76561198000000003', '76561198000000001', '', 'awp', 0, 25, 25),
- (1, 7, 700, 2, 'player_disconnect', '76561198000000003', '', '', '', 0, 0, 0),
- (1, 8, 700, 2, 'kill', '76561198000000003', '76561198000000003', '', 'World', 0, 0, 0);
+INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, assister, weapon, assisted_flash, dmg) VALUES
+ (1, 0, 100, 1, 'damage', '76561198000000001', '76561198000000002', '', 'ak47', 0, 100),
+ (1, 1, 110, 1, 'damage', '76561198000000002', '76561198000000001', '', 'glock', 0, 30),
+ (1, 2, 120, 1, 'damage', '76561198000000001', '76561198000000004', '', 'ak47', 0, 40),
+ (1, 3, 200, 1, 'kill', '76561198000000001', '76561198000000002', '76561198000000003', 'ak47', 0, 0),
+ (1, 4, 300, 1, 'kill', '76561198000000001', '76561198000000004', '76561198000000003', 'ak47', 1, 0),
+ (1, 5, 520, 2, 'damage', '76561198000000001', '76561198000000003', '', 'ak47', 0, 45),
+ (1, 6, 530, 2, 'damage', '76561198000000003', '76561198000000001', '', 'awp', 0, 25),
+ (1, 7, 700, 2, 'player_disconnect', '76561198000000003', '', '', '', 0, 0),
+ (1, 8, 700, 2, 'kill', '76561198000000003', '76561198000000003', '', 'World', 0, 0);
 `
 
 // roundGridStore opens a file-backed store holding only the round grid fixture.
@@ -102,13 +104,13 @@ func TestRoundGridRows(t *testing.T) {
 		dee = "76561198000000004"
 	)
 	expect := map[string]want{
-		ann + "|1": {100, 2, 0, 0},
+		ann + "|1": {140, 2, 0, 0},
 		ben + "|1": {30, 0, 0, 1},
 		cy + "|1":  {0, 0, 1, 0},
 		dee + "|1": {0, 0, 0, 1},
 		ann + "|2": {45, 0, 0, 0},
 		cy + "|2":  {25, 0, 0, 1},
-		"|max":     {100, 0, 0, 0}, // the max row carries no per-player columns; checked by value only
+		"|max":     {140, 0, 0, 0}, // the max row carries no per-player columns; checked by value only
 	}
 	seen := map[string]bool{}
 	for _, r := range res.Rows {

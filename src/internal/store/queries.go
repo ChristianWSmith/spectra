@@ -182,7 +182,7 @@ const eventRowCols = `e.id, e.seq, e.tick, e.round, e.kind,
 	e.attacker, COALESCE(ap.name, ''), e.victim, COALESCE(vp.name, ''),
 	e.assister, COALESCE(asp.name, ''),
 	e.weapon, e.headshot, e.wallbang, e.noscope, e.through_smoke,
-	e.attacker_blind, e.attacker_inair, e.assisted_flash, e.distance, e.hitgroup, e.dmg, e.site,
+	e.attacker_blind, e.attacker_inair, e.assisted_flash, e.distance, e.hitgroup, e.dmg, e.victim_health, e.victim_armor, e.site,
 	e.pos_x, e.pos_y, e.pos_z, e.apos_x, e.apos_y, e.apos_z, e.post_match,
 	kc.counts_as_kill, kc.team_kill, kc.counts_as_death, kc.is_leaver_self_kill, kc.assist_kind`
 
@@ -190,7 +190,7 @@ const eventRowCols = `e.id, e.seq, e.tick, e.round, e.kind,
 // Every row is sub 0: the kill, damage, blind and every other stored event.
 const eventsBranch = `SELECT id, seq, 0 AS sub, match_id, tick, round, kind, attacker, victim, assister, weapon,
 	headshot, wallbang, noscope, through_smoke, attacker_blind, post_match, attacker_inair, assisted_flash,
-	distance, hitgroup, dmg, capped_dmg, site, detail_json, raw_json, pos_x, pos_y, pos_z, apos_x, apos_y, apos_z
+	distance, hitgroup, dmg, victim_health, victim_armor, site, detail_json, raw_json, pos_x, pos_y, pos_z, apos_x, apos_y, apos_z
 	FROM events`
 
 // dropsBranch projects death_drops into the same row shape as a weapon_drop
@@ -208,7 +208,7 @@ const dropsBranch = `SELECT -d.rowid AS id, d.seq AS seq,
 	d.steam_id AS attacker, '' AS victim, '' AS assister, d.item AS weapon,
 	0 AS headshot, 0 AS wallbang, 0 AS noscope, 0 AS through_smoke, 0 AS attacker_blind,
 	COALESCE((SELECT k.post_match FROM events k WHERE k.match_id = d.match_id AND k.seq = d.seq AND k.kind = '` + models.EventKill + `'), 0) AS post_match,
-	0 AS attacker_inair, 0 AS assisted_flash, 0.0 AS distance, '' AS hitgroup, 0 AS dmg, 0 AS capped_dmg, '' AS site,
+	0 AS attacker_inair, 0 AS assisted_flash, 0.0 AS distance, '' AS hitgroup, 0 AS dmg, 0 AS victim_health, 0 AS victim_armor, '' AS site,
 	CASE WHEN d.kind = 'gun'
 		THEN json_object('cat', d.kind, 'player', COALESCE((SELECT p.name FROM players p WHERE p.match_id = d.match_id AND p.steam_id = d.steam_id), ''), 'mag', d.mag, 'reserve', d.reserve, 'source', 'victim')
 		ELSE json_object('cat', d.kind, 'player', COALESCE((SELECT p.name FROM players p WHERE p.match_id = d.match_id AND p.steam_id = d.steam_id), ''), 'source', 'victim')
@@ -1164,7 +1164,7 @@ func scanEventDetail(row interface{ Scan(...any) error }) (models.EventDetail, e
 		&d.ID, &d.Seq, &d.Tick, &d.Round, &d.Kind, &d.Attacker, &d.AttackerName,
 		&d.Victim, &d.VictimName, &d.Assister, &d.AssisterName, &d.Weapon, &d.Headshot,
 		&d.Wallbang, &d.Noscope, &d.ThroughSmoke, &d.AttackerBlind, &d.AttackerInAir, &d.AssistedFlash,
-		&d.Distance, &d.Hitgroup, &d.Dmg, &d.Site, &d.PosX, &d.PosY, &d.PosZ,
+		&d.Distance, &d.Hitgroup, &d.Dmg, &d.VictimHealth, &d.VictimArmor, &d.Site, &d.PosX, &d.PosY, &d.PosZ,
 		&d.AttackerPosX, &d.AttackerPosY, &d.AttackerPosZ, &d.PostMatch,
 		&d.CountsAsKill, &d.TeamKill, &d.CountsAsDeath, &d.IsLeaverSelfKill, &d.AssistKind,
 		&d.DetailJSON, &d.RawJSON,
@@ -1349,7 +1349,7 @@ func scanEventRow(row interface{ Scan(...any) error }) (models.EventRow, error) 
 		&er.ID, &er.Seq, &er.Tick, &er.Round, &er.Kind, &er.Attacker, &er.AttackerName,
 		&er.Victim, &er.VictimName, &er.Assister, &er.AssisterName, &er.Weapon, &er.Headshot,
 		&er.Wallbang, &er.Noscope, &er.ThroughSmoke, &er.AttackerBlind, &er.AttackerInAir, &er.AssistedFlash,
-		&er.Distance, &er.Hitgroup, &er.Dmg, &er.Site, &er.PosX, &er.PosY, &er.PosZ,
+		&er.Distance, &er.Hitgroup, &er.Dmg, &er.VictimHealth, &er.VictimArmor, &er.Site, &er.PosX, &er.PosY, &er.PosZ,
 		&er.AttackerPosX, &er.AttackerPosY, &er.AttackerPosZ, &er.PostMatch,
 		&er.CountsAsKill, &er.TeamKill, &er.CountsAsDeath, &er.IsLeaverSelfKill, &er.AssistKind,
 	)

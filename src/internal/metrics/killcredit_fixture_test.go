@@ -40,7 +40,7 @@ func seedKillCreditAll(t *testing.T, db *sql.DB) {
 // seedKillCredit replaces one match's kill_credit rows (see seedKillCreditAll).
 func seedKillCredit(t *testing.T, db *sql.DB, matchID int64) {
 	t.Helper()
-	erows, err := db.Query(`SELECT seq, tick, round, kind, attacker, victim, assister, weapon, headshot, assisted_flash
+	erows, err := db.Query(`SELECT seq, tick, round, kind, attacker, victim, assister, weapon, headshot, assisted_flash, dmg, victim_health
 		FROM events WHERE match_id = ? AND post_match = 0 ORDER BY seq`, matchID)
 	if err != nil {
 		t.Fatalf("seedKillCredit events: %v", err)
@@ -50,7 +50,7 @@ func seedKillCredit(t *testing.T, db *sql.DB, matchID int64) {
 		var e models.Event
 		var headshot, flash int
 		if err := erows.Scan(&e.Seq, &e.Tick, &e.Round, &e.Kind, &e.Attacker, &e.Victim, &e.Assister,
-			&e.Weapon, &headshot, &flash); err != nil {
+			&e.Weapon, &headshot, &flash, &e.Dmg, &e.VictimHealth); err != nil {
 			t.Fatalf("seedKillCredit scan event: %v", err)
 		}
 		e.Headshot, e.AssistedFlash = headshot != 0, flash != 0
@@ -86,9 +86,9 @@ func seedKillCredit(t *testing.T, db *sql.DB, matchID int64) {
 		t.Fatalf("seedDamageCredit clear: %v", err)
 	}
 	for _, r := range analytics.DamageCredit(events, sides, credits) {
-		if _, err := db.Exec(`INSERT INTO damage_credit (match_id, seq, counts, team_damage, self_damage, converted)
-			VALUES (?, ?, ?, ?, ?, ?)`, matchID, r.Seq, b2i(r.Counts), b2i(r.TeamDamage),
-			b2i(r.SelfDamage), b2i(r.Converted)); err != nil {
+		if _, err := db.Exec(`INSERT INTO damage_credit (match_id, seq, counts, team_damage, self_damage, converted, capped_dmg)
+			VALUES (?, ?, ?, ?, ?, ?, ?)`, matchID, r.Seq, b2i(r.Counts), b2i(r.TeamDamage),
+			b2i(r.SelfDamage), b2i(r.Converted), r.Capped); err != nil {
 			t.Fatalf("seedDamageCredit insert seq %d: %v", r.Seq, err)
 		}
 	}

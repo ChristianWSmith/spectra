@@ -465,26 +465,12 @@ type Event struct {
 	Distance      float64 `json:"distance"`
 	Hitgroup      string  `json:"hitgroup"`
 	Dmg           int     `json:"dmg"`
-	// SameSide is the damage row's side stamp (owner ruling 2026-11-17):
-	// true iff attacker and victim sides were BOTH known and EQUAL at the
-	// event — the exact predicate extract's enemy-damage gate applies
-	// (agg.go "count ENEMY damage only"), so false covers enemy AND
-	// unknown (the permissive rule: an unknown side counts as enemy).
-	// Stamped at ingest (extract.agg.hurt); non-damage rows keep the
-	// zero value.
-	SameSide bool `json:"sameSide"`
-	// CappedDmg is the damage row's HP-capped credit stamp (owner ruling
-	// 2026-11-17 "fix the metric until they match"; M7 weapon-damage gate
-	// escalation, 2026-11-18): the value extract.agg.capDamage credits
-	// this hit — raw dmg clamped to the victim's remaining HP in event
-	// order — and 0 for a hit that is NOT stats-eligible (post-match
-	// play, agg.hurt's `real` gate). The query-time fold cannot replay
-	// that order (§6.5 forbids joining rounds into a weapon partition),
-	// so the fact is row-local at ingest. The enemy gate is NOT baked
-	// in: it stays on the SameSide stamp + the actor columns, exactly
-	// where every other damage seed reads it. Stamped at ingest
-	// (extract.agg.hurt); non-damage rows keep the zero value.
-	CappedDmg int `json:"cappedDmg"`
+	// VictimHealth and VictimArmor are the victim's health and armor AFTER
+	// the hit, as the demo's player_hurt reports them (damage rows only;
+	// non-damage rows keep the zero value). The HP-capped credit is not
+	// stored here: analytics.DamageCredit replays it over these facts.
+	VictimHealth int `json:"victimHealth"`
+	VictimArmor  int `json:"victimArmor"`
 	// PostMatch is set at ingest when the row fell outside the real period (the
 	// post-match tail); the event-derived folds exclude it (store post_match).
 	PostMatch    bool     `json:"postMatch"`
