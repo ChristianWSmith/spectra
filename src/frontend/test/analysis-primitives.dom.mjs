@@ -306,21 +306,25 @@ const RULES = {
   },
   pricesAvailable: true,
 };
+// The equipment catalog the loadout editor offers from. Each row carries the extracted
+// purchase side (`side`, items_game.txt used_by_classes — the same data GetEquipmentCatalog
+// returns; lib/loadoutdefs.test.js holds the canonical T/CT lists): an unsided row reads as
+// buyable on BOTH sides, so the side filter has to be given the real sides.
 const EQUIPMENT = [
-  { id: 'Galil AR', category: 'primary', price: 1800 },
-  { id: 'AK-47', category: 'primary', price: 2700 },
-  { id: 'MP9', category: 'primary', price: 1250 },
-  { id: 'Glock-18', category: 'secondary', price: 200 },
-  { id: 'Kevlar + Helmet', category: 'armor', price: 1000 },
-  { id: 'Flashbang', category: 'utility', price: 200 },
-  { id: 'Smoke Grenade', category: 'utility', price: 300 },
-  { id: 'HE Grenade', category: 'utility', price: 300 },
-  { id: 'Decoy Grenade', category: 'utility', price: 50 },
-  { id: 'Molotov', category: 'utility', price: 400 },
-  { id: 'Defuse Kit', category: 'kit', price: 400 },
+  { id: 'Galil AR', category: 'primary', price: 1800, side: 't' },
+  { id: 'AK-47', category: 'primary', price: 2700, side: 't' },
+  { id: 'MP9', category: 'primary', price: 1250, side: 'ct' },
+  { id: 'Glock-18', category: 'secondary', price: 200, side: 't' },
+  { id: 'Kevlar + Helmet', category: 'armor', price: 1000, side: '' },
+  { id: 'Flashbang', category: 'utility', price: 200, side: '' },
+  { id: 'Smoke Grenade', category: 'utility', price: 300, side: '' },
+  { id: 'HE Grenade', category: 'utility', price: 300, side: '' },
+  { id: 'Decoy Grenade', category: 'utility', price: 50, side: '' },
+  { id: 'Molotov', category: 'utility', price: 400, side: 't' },
+  { id: 'Defuse Kit', category: 'kit', price: 400, side: 'ct' },
   // The Miscellaneous category's second item: buyable on BOTH sides, so
   // the T-side editor still has a row under that heading.
-  { id: 'Zeus x27', category: 'kit', price: 200 },
+  { id: 'Zeus x27', category: 'kit', price: 200, side: '' },
 ];
 // setConfigImpl: section C runs the default (a real change — the answer
 // reports changed); section D scripts the no-op answer (the server's

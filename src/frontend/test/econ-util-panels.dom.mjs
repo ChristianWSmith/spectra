@@ -157,14 +157,17 @@ const ROUNDS = [
   [4, 't', 4000, 4900, 't'],
 ];
 
-// The economy rows the economy query returns (20 columns, see helperdefs.js SQL_ECON): number, winner, equip ct/t,
+// The economy rows the economy query returns (28 columns, see helperdefs.js SQL_ECON): number, winner, equip ct/t,
 // money ct/t, spent ct/t, free pistol ct/t, label, explanation, class ct/why, class t/why, verdict ct/t
-// (the stored round verdicts: the CT class against the T class and the reverse), stored loss bonus ct/t.
+// (the stored round verdicts: the CT class against the T class and the reverse), stored loss bonus ct/t,
+// the stored loss count per side (loss_pips reads level + 1), the team on each side this round
+// (round_economy.team), the winner's team side (rounds.winner_team), the money-era flag and the
+// per-side net worth (equip + money). No side switch: both teams held their starting side all match.
 const ECON = [
-  [1, 'ct', 4000, 2000, 500, 300, 0, 0, 0, 0, 'pistol', 'pistol round', 'full', 'full buy', 'eco', 'eco below force', 'favorite', 'underdog', 1900, 1900],
-  [2, 't', 1000, 3000, 200, 100, 0, 0, 0, 0, '', '', 'eco', '', 'full', '', 'underdog', 'favorite', 1400, 2400],
-  [3, 'ct', 3500, 2500, 0, 0, 0, 0, 0, 0, '', '', 'force', '', 'force', '', 'even', 'even', 1900, 1900],
-  [4, 't', 2000, 4500, 0, 0, 0, 0, 0, 0, '', '', 'full', '', 'full', '', 'even', 'even', 1400, 2400],
+  [1, 'ct', 4000, 2000, 500, 300, 0, 0, 0, 0, 'pistol', 'pistol round', 'full', 'full buy', 'eco', 'eco below force', 'favorite', 'underdog', 1900, 1900, 1, 1, 'ct', 't', 'ct', 0, 4500, 2300],
+  [2, 't', 1000, 3000, 200, 100, 0, 0, 0, 0, '', '', 'eco', '', 'full', '', 'underdog', 'favorite', 1400, 2400, 0, 2, 'ct', 't', 't', 0, 1200, 3100],
+  [3, 'ct', 3500, 2500, 0, 0, 0, 0, 0, 0, '', '', 'force', '', 'force', '', 'even', 'even', 1900, 1900, 1, 1, 'ct', 't', 'ct', 0, 3500, 2500],
+  [4, 't', 2000, 4500, 0, 0, 0, 0, 0, 0, '', '', 'full', '', 'full', '', 'even', 'even', 1400, 2400, 0, 2, 'ct', 't', 't', 0, 2000, 4500],
 ];
 
 // The utility rows (16 columns, see builtins/util/Utility.svelte SQL_UTIL): seq, tick, throw
@@ -187,6 +190,8 @@ const METRIC_IDS = [
   'team_buy_class_win_rate', 'team_buy_class_rounds', 'team_buy_class_avg_equip',
   'team_role_win_rate', 'team_role_rounds', 'team_role_wins',
   'team_round_util_damage', 'team_round_util_blind_ms', 'team_round_smokes_thrown',
+  // The summary's stored waste total (UtilSummary): the catalog must carry it, or the read fails.
+  'match_unused_utility_total',
 ];
 // The team-by-round utility metrics the charts read: one row per (team's final side, round), 0 included,
 // the Go statements' counting over the UTIL rows (damage column 11, flash_ms column 12, kind column 6).
@@ -263,7 +268,9 @@ let computeStates = [];
 // match and round, the compute state, and the component queries answered from
 // the fixture by the SQL each panel runs.
 function answer(sql) {
-  const matchId = Number((/match_id = (\d+)/.exec(sql) || [])[1]);
+  // The match id the statement is bound to: most reads bind `match_id`, the match fact
+  // reads (SQL_MATCH) bind the matches table's own `id` column.
+  const matchId = Number(((/match_id = (\d+)/.exec(sql) || / id = (\d+)/.exec(sql)) || [])[1]);
   if (matchId !== MATCH) return { columns: ['x'], rows: [] };
   if (/round_economy/.test(sql)) return { columns: ['c'], rows: ECON.map((r) => [...r]) };
   if (/score_ct, score_t, side_switches FROM matches/.test(sql)) return { columns: ['a', 'b', 'c'], rows: [[2, 1, 0]] };
@@ -273,6 +280,9 @@ function answer(sql) {
   if (/number, winner, start_tick, end_tick, winner_team FROM rounds/.test(sql)) return { columns: ['a'], rows: ROUNDS.map((r) => [...r]) };
   if (/^SELECT round, steam_id, side FROM round_player_sides/.test(sql)) return { columns: ['a'], rows: [] };
   if (/FROM utility_events/.test(sql)) return { columns: ['a'], rows: UTIL.map((r) => [...r]) };
+  // The throw contract (grenade_throw rows merged with throw_facts): this fixture records none,
+  // so every throw chip and setpos is off (a failed read would read the same, but honestly).
+  if (/grenade_throw/.test(sql)) return { columns: ['tick', 'attacker', 'weapon', 'detail'], rows: [] };
   if (/FROM teams/.test(sql)) return { columns: ['side', 'name'], rows: TEAMS.map((r) => [...r]) };
   if (/FROM player_stats ps/.test(sql)) {
     const rows = ROSTER.map((r) => [...r]).sort((a, b) => b[3] - a[3] || (a[1] < b[1] ? -1 : 1));
@@ -519,8 +529,8 @@ const nadeCells = (li) => ({
 check('row 1: the flash by Alpha, into round 1 at 0:10, blind 2.5s, 2 affected, throw position dashed (no map pack)',
   JSON.stringify(nadeCells(nades[0])) === JSON.stringify({ kind: 'flash', name: 'Alpha', clock: '0:10', damage: '—', blind: '2.5s', aff: '2 aff', coord: '—' }),
   JSON.stringify(nadeCells(nades[0])));
-check('row 2: the unpaired throw falls back to its detonation tick (0:03), 45 damage, throw position dashed',
-  JSON.stringify(nadeCells(nades[1])) === JSON.stringify({ kind: 'he', name: 'Charlie', clock: '0:03', damage: '45 dmg', blind: '—', aff: '—', coord: '—' }),
+check('row 2: a throw with no stored throw tick reads a dash clock (never the detonation tick), 45 damage, throw position dashed',
+  JSON.stringify(nadeCells(nades[1])) === JSON.stringify({ kind: 'he', name: 'Charlie', clock: '—', damage: '45 dmg', blind: '—', aff: '—', coord: '—' }),
   JSON.stringify(nadeCells(nades[1])));
 // CR-062: no round select; every round is listed. Rounds expand independently (rowexpand.js): opening
 // round 2 keeps round 1 open, and round 2 is closed again before the filter checks below.
