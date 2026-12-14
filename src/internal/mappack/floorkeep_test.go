@@ -143,6 +143,36 @@ func ring(paint map[[2]int]uint8, x0, y0, x1, y1 int) {
 	}
 }
 
+// keptPixels keeps an enclosed transparent area: the flood starts at the
+// image border and walks clear pixels four-directionally, so a transparent
+// pocket inside the painted footprint is never reached (kept), while the
+// transparent exterior is (culled). Direct pin of the kept-pixel step, with
+// the synthetic image the keeper tests drive through newRadarKeeper.
+func TestKeptPixelsKeepsEnclosedTransparency(t *testing.T) {
+	const w, h = 16, 16
+	paint := make([]bool, w*h)
+	// A closed square outline of painted pixels from (4,4) to (11,11).
+	for x := 4; x <= 11; x++ {
+		paint[4*w+x], paint[11*w+x] = true, true
+	}
+	for y := 4; y <= 11; y++ {
+		paint[y*w+4], paint[y*w+11] = true, true
+	}
+	kept := keptPixels(paint, w, h)
+	if !kept[7*w+7] {
+		t.Error("transparent pixel enclosed by paint: want kept, got culled")
+	}
+	if kept[0] {
+		t.Error("clear border pixel: want culled (the flood reaches it)")
+	}
+	if kept[1*w+1] {
+		t.Error("clear pixel open to the border: want culled")
+	}
+	if !kept[4*w+4] {
+		t.Error("painted pixel: want kept")
+	}
+}
+
 // Clear pixels enclosed by paint are not outside, so their cells are kept.
 func TestKeeperEnclosedClearPocketIsKept(t *testing.T) {
 	paint := map[[2]int]uint8{}
