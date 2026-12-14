@@ -216,9 +216,6 @@ type agg struct {
 	// weapon (handlers.go FrameDone) and reset in roundStart alongside
 	// the other per-round state (ONE home: roundStart).
 	lastHeldUtil map[uint64]string
-	// utilPrices are the extracted utility prices the death-drop tiebreak reads
-	// (ParseOptions.UtilityPrices); nil = none extracted.
-	utilPrices map[string]int
 
 	// pendingWorldSelf holds World self-kills awaiting their stat
 	// application: flushWorldSelf counts them at frame end (the victim's
@@ -386,6 +383,9 @@ func (a *agg) setFinalTeam(side string, t teamFinal) {
 func (a *agg) setHalfPending() { a.halfPending = true }
 
 func (a *agg) sideSwitch() { a.sideSwitches++ }
+
+// note records an extraction diagnostic that has no parser type id.
+func (a *agg) note(message string) { a.warnings = append(a.warnings, message) }
 
 func (a *agg) warn(typeID int, message string) {
 	a.warnings = append(a.warnings, fmt.Sprintf("[type=%d] %s", typeID, message))
@@ -1350,19 +1350,14 @@ func (a *agg) bombDefuseAborted(tick int, key uint64, name string) {
 	}, "")
 }
 
-// bombExploded records the C4 detonation. Weapon "C4" is THE canonical
-// manifest key for the row (mappack soundTable "C4" → c4_explode1.wav):
-// without it sfx.js grenadeCues drops the weaponless row ("no weapon →
-// dropped, never invent") and the C4 boom never plays — the row's
-// explosion sound is the ONE consumer of this stamp. Side effect for
-// existing libraries: the weapon column is part of the row, so an
-// already-imported match needs ONE re-import to boom (pre-release
-// policy — no backfill).
+// bombExploded records the C4 detonation. It carries no weapon: the
+// explosion is the bomb_explode kind, and Replay's sfx.js keys the C4
+// boom on that kind (the manifest's "C4" key is a sound name, not a
+// game fact stored here).
 func (a *agg) bombExploded(tick int, site string, px, py, pz *float64) {
 	a.addEvent(models.Event{
 		Tick:       tick,
 		Kind:       models.EventBombExplode,
-		Weapon:     "C4",
 		Site:       site,
 		PosX:       px,
 		PosY:       py,
@@ -1573,6 +1568,18 @@ func (a *agg) genericEvent(name string, tick int, payload string) {
 	})
 }
 
+// lateDispatchedRaw names the typed kinds whose raw game event can arrive in a
+// frame other than their typed row: events.RoundStart dispatches at the END of
+// the frame (extract.go, the voice gate note), so its round payload may only
+// reach the parse one frame later. Only these kinds fall back to the last
+// payload seen. Every other kind pairs with its own frame's payload or with
+// nothing (NULL): a per-event payload such as player_death's copied from
+// another death would be another event's fact.
+var lateDispatchedRaw = map[string]bool{
+	"round_start": true,
+	"round_end":   true,
+}
+
 // flushRaw pairs this frame's typed event rows with this frame's raw payloads
 // (both in chronological order) and resets the frame buffers. Called at every
 // FrameDone and once after the parse ends.
@@ -1585,9 +1592,10 @@ func (a *agg) flushRaw() {
 			switch {
 			case n < len(q):
 				a.pairRaw(w.idx, w.name, q[n])
-			case len(q) == 0:
-				// No payload this frame: fall back to the last one seen
-				// (cross-frame dispatch, e.g. datatables-driven round events).
+			case len(q) == 0 && lateDispatchedRaw[w.name]:
+				// No payload this frame, for a kind whose game event is
+				// dispatched late (lateDispatchedRaw): the last payload seen
+				// stands in for it.
 				if r := a.rawLatest[w.name]; r != "" {
 					a.pairRaw(w.idx, w.name, r)
 				}
@@ -1610,12 +1618,12 @@ func (a *agg) flushRaw() {
 // BEFORE the events.GenericGameEvent for the same game event (all 170
 // golden deaths: kill-first, generic-first 0), and events.Kill has no MidAir
 // field at all. The raw payload is the ground truth, so the flag is derived
-// from the SAME string stored as raw_json — an absent/unparseable payload
-// reads false (fail soft, never guessed), and only "player_death" is
-// consulted (the source a.kill tags its rows with).
+// from the SAME string stored as raw_json. A row with no payload this frame,
+// or an unparseable payload or key, stays NIL (unknown, never false), and
+// only "player_death" is consulted (the source a.kill tags its rows with).
 func (a *agg) pairRaw(idx int, name, payload string) {
 	a.events[idx].RawJSON = payload
 	if name == "player_death" {
-		a.events[idx].AttackerInAir = payloadBool(payload, "attackerinair")
+		a.events[idx].AttackerInAir = payloadFlag(payload, "attackerinair")
 	}
 }

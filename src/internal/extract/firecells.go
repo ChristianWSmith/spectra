@@ -113,6 +113,9 @@ type fireCellState struct {
 type fireCellSampler struct {
 	round int
 	state map[fireCellKey]fireCellState
+	// warn receives a diagnostic for a value that arrived with a type the
+	// rule cannot read (the cell is skipped, never read as a default).
+	warn func(message string)
 }
 
 // frame returns this frame's changed cell samples for round `round`, in
@@ -151,7 +154,11 @@ func (s *fireCellSampler) frame(round, tick int, gs *demoinfocs.GameState) []Fir
 		if !ok {
 			continue // count never sent → unobservable frame, not "0 cells"
 		}
-		n, _ := cv.Any.(int32)
+		n, isInt := cv.Any.(int32)
+		if !isInt {
+			s.report(fmt.Sprintf("inferno %d: m_fireCount is %T, not int32; frame skipped", id, cv.Any))
+			continue
+		}
 		if n <= 0 {
 			continue
 		}
@@ -160,7 +167,11 @@ func (s *fireCellSampler) frame(round, tick int, gs *demoinfocs.GameState) []Fir
 			if !ok {
 				continue // flag never sent → no state, no diff across the gap
 			}
-			burning, _ := fv.Any.(bool)
+			burning, isBool := fv.Any.(bool)
+			if !isBool {
+				s.report(fmt.Sprintf("inferno %d cell %d: m_bFireIsBurning is %T, not bool; cell skipped", id, i, fv.Any))
+				continue
+			}
 			pos, ok := fireCellPos(ent, i)
 			if !ok {
 				continue // no absolute position → nothing honest to draw
@@ -186,12 +197,21 @@ func (s *fireCellSampler) frame(round, tick int, gs *demoinfocs.GameState) []Fir
 	return out
 }
 
+// report forwards a diagnostic to the parse's warnings (nil-safe).
+func (s *fireCellSampler) report(message string) {
+	if s.warn != nil {
+		s.warn(message)
+	}
+}
+
 // fireCellPos resolves one cell's absolute world position: the
 // networked m_firePositions.NNNN when present (the golden demo resolves
-// every cell that way — 0 origin+delta fallbacks), else origin +
-// the m_fireX/Y/ZDelta.NNNN offsets — the same fallback
-// common.Inferno.Fires() applies. ok=false means neither path produced
-// a value (never a guessed position).
+// every cell that way), else origin + the m_fireX/Y/ZDelta.NNNN offsets.
+// The offset path needs ALL THREE deltas, each an int32. demoinfocs'
+// Inferno.Fires() reads a missing delta as 0; this rule does not: a
+// missing or mistyped delta would place the cell on a guessed axis, so
+// the cell has no position (ok=false, no row). ok=false also when
+// neither path produced a value.
 func fireCellPos(ent *st.Entity, i int32) ([3]float32, bool) {
 	suffix := fmt.Sprintf("%04d", i)
 	if pv, ok := ent.PropertyValue("m_firePositions." + suffix); ok {
@@ -199,22 +219,22 @@ func fireCellPos(ent *st.Entity, i int32) ([3]float32, bool) {
 			return [3]float32{float32(v.X), float32(v.Y), float32(v.Z)}, true
 		}
 	}
-	dv, dok := ent.PropertyValue("m_fireXDelta." + suffix)
-	if !dok {
-		return [3]float32{}, false
-	}
-	dx, _ := dv.Any.(int32)
-	var dy, dz int32
-	if pv, ok := ent.PropertyValue("m_fireYDelta." + suffix); ok {
-		dy, _ = pv.Any.(int32)
-	}
-	if pv, ok := ent.PropertyValue("m_fireZDelta." + suffix); ok {
-		dz, _ = pv.Any.(int32)
+	var d [3]int32
+	for k, axis := range [3]string{"X", "Y", "Z"} {
+		pv, ok := ent.PropertyValue("m_fire" + axis + "Delta." + suffix)
+		if !ok {
+			return [3]float32{}, false
+		}
+		v, isInt := pv.Any.(int32)
+		if !isInt {
+			return [3]float32{}, false
+		}
+		d[k] = v
 	}
 	o := ent.Position()
 	return [3]float32{
-		float32(o.X) + float32(dx),
-		float32(o.Y) + float32(dy),
-		float32(o.Z) + float32(dz),
+		float32(o.X) + float32(d[0]),
+		float32(o.Y) + float32(d[1]),
+		float32(o.Z) + float32(d[2]),
 	}, true
 }

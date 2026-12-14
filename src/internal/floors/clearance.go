@@ -113,7 +113,7 @@ func deriveEdges(h source2.Hull) [][3]float64 {
 // interior? Separating-axis test over the hull's face planes, the box's
 // face normals, and the hull-edge × box-axis cross products. Hulls without
 // a vertex blob fall back to conservative AABB overlap (over-blocking,
-// reported — never under-blocking).
+// never under-blocking).
 func boxHitsHull(mn, mx [3]float64, h *source2.Hull, edges [][3]float64) bool {
 	// Project the hull's vertices (or bounds) once for the box-axis and
 	// cross-product tests.
@@ -210,9 +210,6 @@ func (a *Analysis) probeRange(x, y, bottom, top float64) bool {
 	// Meshes, in index order (deterministic reason reporting).
 	for i := range a.bvhs {
 		b := a.bvhs[i]
-		if b == nil {
-			continue
-		}
 		mbMin := a.Meshes[i].Min
 		mbMax := a.Meshes[i].Max
 		if float64(mbMin[0]) >= mx[0] || float64(mbMax[0]) <= mn[0] ||

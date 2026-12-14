@@ -208,7 +208,7 @@ const dropsBranch = `SELECT -d.rowid AS id, d.seq AS seq,
 	d.steam_id AS attacker, '' AS victim, '' AS assister, d.item AS weapon,
 	0 AS headshot, 0 AS wallbang, 0 AS noscope, 0 AS through_smoke, 0 AS attacker_blind,
 	COALESCE((SELECT k.post_match FROM events k WHERE k.match_id = d.match_id AND k.seq = d.seq AND k.kind = '` + models.EventKill + `'), 0) AS post_match,
-	0 AS attacker_inair, 0 AS assisted_flash, 0.0 AS distance, '' AS hitgroup, 0 AS dmg, 0 AS victim_health, 0 AS victim_armor, '' AS site,
+	NULL AS attacker_inair, 0 AS assisted_flash, 0.0 AS distance, '' AS hitgroup, 0 AS dmg, 0 AS victim_health, 0 AS victim_armor, '' AS site,
 	CASE WHEN d.kind = 'gun'
 		THEN json_object('cat', d.kind, 'player', COALESCE((SELECT p.name FROM players p WHERE p.match_id = d.match_id AND p.steam_id = d.steam_id), ''), 'mag', d.mag, 'reserve', d.reserve, 'source', 'victim')
 		ELSE json_object('cat', d.kind, 'player', COALESCE((SELECT p.name FROM players p WHERE p.match_id = d.match_id AND p.steam_id = d.steam_id), ''), 'source', 'victim')

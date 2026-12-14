@@ -412,8 +412,13 @@ func TestDropPayloadOf(t *testing.T) {
 		t.Errorf("kit sub = %d, want 3", kit.sub)
 	}
 	bad := dropPayloadOf(`not json`)
-	if bad.sub != 3 || bad.cat != "" {
+	if bad.sub != 4 || bad.cat != "" {
 		t.Errorf("unparseable detail: %+v", bad)
+	}
+	// An unknown category sorts as unknown (4), never as a kit (3).
+	unknown := dropPayloadOf(`{"cat":"knife"}`)
+	if unknown.sub != 4 || unknown.cat != "knife" {
+		t.Errorf("unknown category: %+v, want sub 4", unknown)
 	}
 }
 

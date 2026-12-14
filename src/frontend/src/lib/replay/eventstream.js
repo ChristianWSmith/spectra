@@ -134,8 +134,10 @@ function expandSounds(doc) {
 // is rows.json's (internal/sidecar/rows.go): seq, tick, round, kind, attacker,
 // attackerName, victim, victimName, assister, assisterName, weapon, flags,
 // distance, hitgroup, dmg, site, posX, posY, posZ, attackerPosX/Y/Z, entity.
-// Flag bits: 1 headshot, 2 wallbang, 4 noscope, 8 attackerInAir, 16 postMatch.
-const ROW_FLAG = { headshot: 1, wallbang: 2, noscope: 4, attackerInAir: 8, postMatch: 16 };
+// Flag bits: 1 headshot, 2 wallbang, 4 noscope, 8 attackerInAir, 16 postMatch,
+// 32 attackerInAir known. attackerInAir is null (unknown) unless bit 32 is set,
+// so an unknown flag is never read as false.
+const ROW_FLAG = { headshot: 1, wallbang: 2, noscope: 4, postMatch: 16 };
 const ROW_POS = [
   ['posX', 16],
   ['posY', 17],
@@ -168,6 +170,7 @@ export function expandRows(doc) {
       site: str(r[15]),
     };
     for (const [key, idx] of Object.entries(ROW_FLAG)) row[key] = (flags & idx) !== 0;
+    row.attackerInAir = (flags & 32) !== 0 ? (flags & 8) !== 0 : null;
     for (const [key, idx] of ROW_POS) if (r[idx] != null) row[key] = r[idx];
     if (r[22] != null) row.entity = r[22];
     return row;

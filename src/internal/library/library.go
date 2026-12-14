@@ -1063,15 +1063,7 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 	// decryption.
 	netKey := netKeyFromInfoFile(item.path)
 
-	// The extracted utility prices the death-drop tiebreak reads (nil until the
-	// game files are extracted: no util drop is then inferred, never a guess).
-	prices, err := im.st.EquipmentPrices()
-	if err != nil {
-		im.failJob(jobID, matchID, models.StageParse, err.Error(), false)
-		return
-	}
 	em, err := im.parse(ctx, reader, extract.ParseOptions{
-		UtilityPrices: models.UtilityPrices(prices),
 		// Frames carry no determinate point mid-parse: a Source 2 demo
 		// only reveals its frame total at the very end (see
 		// extract.ParseOptions.Progress), so bytes read drive the bar.

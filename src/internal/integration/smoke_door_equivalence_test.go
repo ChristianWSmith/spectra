@@ -13,7 +13,6 @@ import (
 
 	"github.com/ChristianWSmith/spectra/internal/encounter"
 	"github.com/ChristianWSmith/spectra/internal/extract"
-	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/smokerule"
 	"github.com/klauspost/compress/zstd"
 )
@@ -194,9 +193,8 @@ func parseGoldenSmokeDoor(t *testing.T, path string, c *smokeDoorCapture) {
 	}
 	defer zr.Close()
 	if _, err := extract.Parse(context.Background(), zr, extract.ParseOptions{
-		UtilityPrices: models.UtilityPrices(seededPrices),
-		SmokeVoxels:   c,
-		Doors:         c,
+		SmokeVoxels: c,
+		Doors:       c,
 	}); err != nil {
 		t.Fatalf("extract.Parse: %v", err)
 	}

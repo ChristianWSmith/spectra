@@ -153,8 +153,8 @@ type EventRow struct {
 	AttackerPosY *float64 `json:"attackerPosY,omitempty"`
 	AttackerPosZ *float64 `json:"attackerPosZ,omitempty"`
 	// AttackerInAir mirrors events.attacker_inair — the payload-only
-	// kill flag (see models.Event.AttackerInAir).
-	AttackerInAir bool `json:"attackerInAir"`
+	// kill flag (see models.Event.AttackerInAir); nil = unknown.
+	AttackerInAir *bool `json:"attackerInAir"`
 	// PostMatch mirrors events.post_match: the row fell in the post-match
 	// tail. The analytics pass drops such rows at load (loadLiveEvents).
 	PostMatch bool `json:"postMatch"`

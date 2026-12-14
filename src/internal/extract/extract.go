@@ -185,14 +185,10 @@ type StateSink interface {
 // <demo>.info companion (demoinfocs.MatchInfoDecryptionKey) and enables
 // decryption of svc_EncryptedData net-messages during the parse.
 type ParseOptions struct {
-	// UtilityPrices are the extracted utility list prices (models.UtilityPrices of
-	// equipment_prices), the most-expensive tiebreak of the death-drop rule. Nil or
-	// partial = not extracted: a drop that needs an unpriced price is not inferred.
-	UtilityPrices map[string]int
-	Progress      func(done, total int)
-	Positions     PositionSink
-	State         StateSink
-	Voice         VoiceSink
+	Progress  func(done, total int)
+	Positions PositionSink
+	State     StateSink
+	Voice     VoiceSink
 	// countedSamples, if non-nil, receives every counted frame's merged samples
 	// (the tick stream the analysis sidecar stores). It is a test seam.
 	countedSamples func(tick int32, round int, tickRate float64, players []models.TickSample)
@@ -251,7 +247,6 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 	defer func() { _ = p.Close() }()
 
 	a := newAgg()
-	a.utilPrices = opts.UtilityPrices
 	registerHandlers(p, a)
 
 	// sinkErr carries a failing Position/Voice sink's error out of the
@@ -427,7 +422,7 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 	grenSampler := &grenadePathSampler{}
 	// Per-frame inferno cell states (firecells.go): same shape — one
 	// sampler per Parse call, round-scoped inside.
-	fireSampler := &fireCellSampler{}
+	fireSampler := &fireCellSampler{warn: a.note}
 	// Per-smoke voxel journals (smokevox.go): one sampler per Parse call;
 	// its lifecycle events pair at finish() after the parse, so no
 	// buffering (the pairing is window-based, like the format probe's).

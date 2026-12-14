@@ -28,7 +28,9 @@ import (
 //
 // String columns are indexes into "s" ("" is its own entry). flags is a bit set
 // (rowFlagHeadshot, rowFlagWallbang, rowFlagNoscope, rowFlagAttackerInAir,
-// rowFlagPostMatch). Position columns and entity are null when absent.
+// rowFlagPostMatch, rowFlagAttackerInAirKnown). Position columns and entity are
+// null when absent. rowFlagAttackerInAir means true only when
+// rowFlagAttackerInAirKnown is set; without it the flag is unknown (null).
 const RowsName = "rows.json"
 
 const (
@@ -37,6 +39,7 @@ const (
 	rowFlagNoscope
 	rowFlagAttackerInAir
 	rowFlagPostMatch
+	rowFlagAttackerInAirKnown
 )
 
 // RowFact is one draw-kind event row Replay reads, without analysis fields.
@@ -58,7 +61,7 @@ type RowFact struct {
 	Headshot      bool
 	Wallbang      bool
 	Noscope       bool
-	AttackerInAir bool
+	AttackerInAir *bool // nil = unknown (the store's NULL)
 	PostMatch     bool
 	Distance      float64
 	Hitgroup      string
@@ -94,8 +97,11 @@ func EncodeRows(rows []RowFact) ([]byte, error) {
 		if r.Noscope {
 			flags |= rowFlagNoscope
 		}
-		if r.AttackerInAir {
-			flags |= rowFlagAttackerInAir
+		if r.AttackerInAir != nil {
+			flags |= rowFlagAttackerInAirKnown
+			if *r.AttackerInAir {
+				flags |= rowFlagAttackerInAir
+			}
 		}
 		if r.PostMatch {
 			flags |= rowFlagPostMatch

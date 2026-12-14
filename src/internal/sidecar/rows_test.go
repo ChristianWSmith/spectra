@@ -15,12 +15,13 @@ import (
 // grenade with an entity, so every column kind is written at least once.
 func sampleRows() []RowFact {
 	x, y, z := 1.5, -2.25, 0.0
+	airTrue := true
 	ent := 42
 	return []RowFact{
 		{Seq: 1, Tick: 10, Round: 1, Kind: "kill", Attacker: "76561198000000001", AttackerName: "a", Victim: "76561198000000002", VictimName: "b",
 			Weapon: "ak47", Headshot: true, PostMatch: true, Distance: 12.5, Dmg: 100, Site: "A",
 			PosX: &x, PosY: &y, PosZ: &z, AttackerPosX: &x, Entity: nil},
-		{Seq: 2, Tick: 20, Round: 1, Kind: "grenade", Attacker: "76561198000000001", Weapon: "Smoke Grenade", AttackerInAir: true, Wallbang: true, Entity: &ent},
+		{Seq: 2, Tick: 20, Round: 1, Kind: "grenade", Attacker: "76561198000000001", Weapon: "Smoke Grenade", AttackerInAir: &airTrue, Wallbang: true, Entity: &ent},
 	}
 }
 
@@ -125,7 +126,10 @@ func decodeRowsForTest(raw []byte) ([]RowFact, error) {
 		f.Headshot = flags&rowFlagHeadshot != 0
 		f.Wallbang = flags&rowFlagWallbang != 0
 		f.Noscope = flags&rowFlagNoscope != 0
-		f.AttackerInAir = flags&rowFlagAttackerInAir != 0
+		if flags&rowFlagAttackerInAirKnown != 0 {
+			inAir := flags&rowFlagAttackerInAir != 0
+			f.AttackerInAir = &inAir
+		}
 		f.PostMatch = flags&rowFlagPostMatch != 0
 		f.Distance = num(r[12])
 		if f.Hitgroup, err = str(r[13]); err != nil {

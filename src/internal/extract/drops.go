@@ -34,8 +34,8 @@ import (
 //   - UTIL: at most ONE grenade: the last util the victim EQUIPPED this
 //     round (agg.lastHeldUtil — the per-frame active-weapon sample) if it
 //     is still in the inventory, else the MOST EXPENSIVE util in the
-//     inventory (the extracted utility prices, ParseOptions.UtilityPrices;
-//     no util drop when a candidate is unpriced), else no util drop.
+//     inventory (priced by analytics from the stored equipment prices,
+//     not by the extractor; no util drop when a candidate is unpriced), else no util drop.
 //   - KIT: a defuse kit when the victim HAD one at the kill tick
 //     (hasKit — read by the handler from the pawn's
 //     m_pItemServices.m_bHasDefuser, NOT from Weapons(): the kit is not

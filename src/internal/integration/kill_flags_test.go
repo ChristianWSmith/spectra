@@ -60,7 +60,7 @@ func TestGoldenKillAttackerInAirMatchesRawPayload(t *testing.T) {
 		t.Skip(reason)
 	}
 
-	m, err := extract.Parse(context.Background(), openGoldenDemo(t), extract.ParseOptions{UtilityPrices: models.UtilityPrices(seededPrices)})
+	m, err := extract.Parse(context.Background(), openGoldenDemo(t), extract.ParseOptions{})
 	if err != nil {
 		t.Fatalf("extract.Parse: %v", err)
 	}
@@ -97,13 +97,18 @@ func TestGoldenKillAttackerInAirMatchesRawPayload(t *testing.T) {
 		if want {
 			truePayload++
 		}
-		if e.AttackerInAir {
+		if e.AttackerInAir == nil {
+			mismatched++
+			t.Errorf("kill tick=%d seq=%d: typed attackerInAir is NULL, raw_json.attackerinair = %v", e.Tick, e.Seq, want)
+			continue
+		}
+		if *e.AttackerInAir {
 			trueTyped++
 		}
-		if e.AttackerInAir != want {
+		if *e.AttackerInAir != want {
 			mismatched++
 			t.Errorf("kill tick=%d seq=%d: typed attackerInAir = %v, raw_json.attackerinair = %v",
-				e.Tick, e.Seq, e.AttackerInAir, want)
+				e.Tick, e.Seq, *e.AttackerInAir, want)
 		}
 	}
 

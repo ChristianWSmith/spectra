@@ -185,6 +185,14 @@ func b2i(b bool) int64 {
 	return 0
 }
 
+// nb2i is b2i for a nullable flag: nil (unknown) is stored as NULL.
+func nb2i(b *bool) any {
+	if b == nil {
+		return nil
+	}
+	return b2i(*b)
+}
+
 // i2b is b2i's inverse for scanned INTEGER columns (0/1 → bool).
 func i2b(v int64) bool { return v != 0 }
 

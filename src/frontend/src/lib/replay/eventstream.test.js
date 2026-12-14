@@ -151,7 +151,7 @@ test('expandRows reads the committed rows.json fixture the Go encoder writes', a
       victim: '76561198000000002', victimName: 'b',
       assister: '', assisterName: '', weapon: 'ak47',
       distance: 12.5, hitgroup: '', dmg: 100, site: 'A',
-      headshot: true, wallbang: false, noscope: false, attackerInAir: false, postMatch: true,
+      headshot: true, wallbang: false, noscope: false, attackerInAir: null, postMatch: true,
       posX: 1.5, posY: -2.25, posZ: 0, attackerPosX: 1.5,
     },
     {
