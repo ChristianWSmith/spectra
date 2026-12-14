@@ -1189,12 +1189,12 @@ check('one team block per side, each headed by its team name (Alpha Squad, then 
 // The summary totals the counts over the player's weapons (the per-weapon rows below) and derives HS % and
 // accuracy from those totals.
 // The time columns (CR3-070, the merged Aim table) carry the player's match-scope time totals as the summary.
-// The damage-per-round column is per weapon, so its summary cell is blank (no player total of it).
+// The damage-per-round column's summary is the player's ADR (match_adr): damage per round IS ADR.
 const SUMMARY = [
-  ['Alpha', '800', '', '7', '4', '57.1%', '46', '21', '45.7%', '50%', '350', '900'],
-  ['Bravo', '340', '', '2', '1', '50%', '34', '10', '29.4%', '25%', '420', '980'],
-  ['Charlie', '420', '', '4', '3', '75%', '40', '12', '30%', '40%', '300', '850'],
-  ['Delta', '90', '', '1', '0', '0%', '5', '1', '20%', '0%', 'no-data dot', '960'],
+  ['Alpha', '800', '90.5', '7', '4', '57.1%', '46', '21', '45.7%', '50%', '350', '900'],
+  ['Bravo', '340', '64.2', '2', '1', '50%', '34', '10', '29.4%', '25%', '420', '980'],
+  ['Charlie', '420', '80.0', '4', '3', '75%', '40', '12', '30%', '40%', '300', '850'],
+  ['Delta', '90', '30.0', '1', '0', '0%', '5', '1', '20%', '0%', 'no-data dot', '960'],
 ];
 check('collapsed by default: one summary row per player, the name then the totals, and no weapon rows',
   JSON.stringify(summaryRows()) === JSON.stringify(SUMMARY) && weaponRowsAll().length === 0, JSON.stringify(summaryRows()));
@@ -1202,10 +1202,11 @@ check('collapsed by default: one summary row per player, the name then the total
 // contributes to no total and renders as no row (isWorldWeapon).
 check('a World row in the fixture reaches no summary total (Alpha stays at the 7 real kills)',
   summaryRows()[0][3] === '7', summaryRows()[0][3]);
-// The count and rate summaries carry no mark; the two time summaries are the player-level aim marks (lowest wins): Charlie on both.
-check('the summary rows mark only the time totals (Charlie, time to damage and time to kill) and the head accuracy (Alpha)',
-  [...root.querySelectorAll('tbody tr.player-row td.best')].every((td) => [9, 10, 11].includes([...td.parentElement.children].indexOf(td))) &&
-  [...root.querySelectorAll('tbody tr.player-row td.best')].map((td) => text(td.parentElement.children[0])).join('|') === 'Alpha|Charlie|Charlie',
+// The count and rate summaries carry no mark; the ADR and head accuracy summaries are higher-is-better
+// (Alpha on both), the two time summaries are the player-level aim marks (lowest wins): Charlie on both.
+check('the summary rows mark the ADR and head accuracy (Alpha) and the time totals (Charlie, time to damage and time to kill)',
+  [...root.querySelectorAll('tbody tr.player-row td.best')].every((td) => [2, 9, 10, 11].includes([...td.parentElement.children].indexOf(td))) &&
+  [...root.querySelectorAll('tbody tr.player-row td.best')].map((td) => text(td.parentElement.children[0])).join('|') === 'Alpha|Alpha|Charlie|Charlie',
   [...root.querySelectorAll('tbody tr.player-row td.best')].map((td) => text(td.parentElement.children[0])).join('|'));
 // The expand toggle is the ROW itself (rowexpand.js): a click on the row — never
 // on its controls — flips it. One player is open at a time, so each expansion is
@@ -1276,9 +1277,9 @@ check('Damage: the highest within each weapon (Alpha, AK-47; Alpha, AWP)', weapo
 // Fifteen count and rate marks (one per weapon per column, two on the AK-47 shots), four time marks within the weapons
 // (the lowest per weapon: AK-47 and AWP on each time column) and the two summary time marks.
 check('the per-weapon head accuracy marks are within each weapon: Alpha (AWP), Charlie (AK-47), in row order', weaponBestOf('Head accuracy %') === 'Alpha/AWP|Charlie/AK-47', weaponBestOf('Head accuracy %'));
-check('the best marks: fifteen count and rate marks, two damage-per-round marks (AK-47 Alpha, AWP Delta), six time and head marks within the weapons (two per time column, two per-weapon head accuracy), three on the summaries (Charlie on both time totals, Alpha on the head accuracy), one on Bravo\'s knife damage and one on its hits: twenty-eight',
+check('the best marks: fifteen count and rate marks, two damage-per-round marks (AK-47 Alpha, AWP Delta), six time and head marks within the weapons (two per time column, two per-weapon head accuracy), four on the summaries (Alpha on the ADR and the head accuracy, Charlie on both time totals), one on Bravo\'s knife damage and one on its hits: twenty-nine',
   root.querySelectorAll('tbody tr.player-row td.best').length +
-    Object.values(snap).reduce((n, rows) => n + rows.reduce((m, r) => m + r.cells.filter((c) => c.best).length, 0), 0) === 28,
+    Object.values(snap).reduce((n, rows) => n + rows.reduce((m, r) => m + r.cells.filter((c) => c.best).length, 0), 0) === 29,
   String(root.querySelectorAll('tbody tr.player-row td.best').length +
     Object.values(snap).reduce((n, rows) => n + rows.reduce((m, r) => m + r.cells.filter((c) => c.best).length, 0), 0)));
 
@@ -1505,8 +1506,8 @@ check('grouped by team, then player: one team header per side, and no weapon hea
   JSON.stringify([...aimSub.querySelectorAll('tr.team-head th')].map((th) => text(th))));
 check('collapsed: one summary row per weapon player with the player totals and time values (dashes where absent), and no weapon rows',
   JSON.stringify(subPlayerRows()) === JSON.stringify(SUMMARY) && subWeaponRows().length === 0, JSON.stringify(subPlayerRows()));
-check('the summary row marks the player-level best (Charlie, time to damage and time to kill), the existing aggregate',
-  subBest('TTD (ms)') === '' && [...aimSub.querySelectorAll('tbody tr.player-row td.best')].map((td) => text(td.parentElement.children[0])).join('|') === 'Alpha|Charlie|Charlie',
+check('the summary row marks the player-level best: the ADR and head accuracy (Alpha), the time totals (Charlie, time to damage and time to kill), the existing aggregate',
+  subBest('TTD (ms)') === '' && [...aimSub.querySelectorAll('tbody tr.player-row td.best')].map((td) => text(td.parentElement.children[0])).join('|') === 'Alpha|Alpha|Charlie|Charlie',
   [...aimSub.querySelectorAll('tbody tr.player-row td.best')].map((td) => text(td.parentElement.children[0])).join('|'));
 await subOpen('Alpha');
 await subOpen('Bravo');
