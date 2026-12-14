@@ -199,6 +199,10 @@ const (
 	utilityCols = `seq, tick, throw_tick, round, thrower, thrower_name, kind, throw_x, throw_y, det_x, det_y,
 		damage, flash_ms, affected, site, trajectory_ref`
 
+	// playerCareerCols is the rollup's identity columns — GetCareer's read
+	// and rebuildCareer's INSERT. longest_win_streak (schema.sql) is written
+	// by rebuildCareer's own UPDATE, so it is deliberately not in this list:
+	// the profile read does not serve it (the record metric does).
 	playerCareerCols = `steam_id, name, matches, wins, updated_at`
 
 	matchTradeOppsCols = `steam_id, opps, attempts, traded, mate_deaths`
@@ -1248,13 +1252,15 @@ func (s *Store) RebuildCareerFor(steamIDs []string) error {
 	return s.rebuildCareer(steamIDs)
 }
 
-// rebuildCareer recomputes the whole player_career table — raw counts
-// only: identity, name, match and win counts, all from player_stats ⋈
-// matches. Full rebuild in one transaction — at the practice scale (100
+// rebuildCareer recomputes the whole player_career table — identity, name,
+// match and win counts, all from player_stats ⋈ matches, plus the stored
+// longest win streak (the ONE cross-match fold a metric cannot build from
+// per-match components; owner ruling 2026-12-14, see the streak statement
+// below). Full rebuild in one transaction — at the practice scale (100
 // matches) this is well under the 5 s budget and is the only writer of
-// the table, so it cannot drift. Every DERIVED career number (ADR, K/D,
-// HS%, KAST%, openings, trades, clutches) is a stored metric row, never
-// a column here: clearing the career metric bucket below (the same
+// the table, so it cannot drift. Every other DERIVED career number (ADR,
+// K/D, HS%, KAST%, openings, trades, clutches) is a stored metric row,
+// never a column here: clearing the career metric bucket below (the same
 // transaction) is what makes the sweep re-derive them from the rows this
 // rebuild just refreshed.
 //
@@ -1321,6 +1327,41 @@ func (s *Store) rebuildCareer(steamIDs []string) error {
 	if err != nil {
 		return fmt.Errorf("couldn't rebuild the career: %w", err)
 	}
+	// The streak is the rollup's ONE cross-match fold a metric cannot build
+	// from per-match components (a run's boundaries live in the sequence, not
+	// in any single match), so it is STORED here and the record metric reads
+	// this column instead of re-running the run-length walk at read time
+	// (owner ruling, 2026-12-14). It is computed with the rule
+	// career_record_longest_win_streak's statement used, over the whole
+	// library at once: ready matches only (readyMatchCond), the record order
+	// ((patch_version = 0) ASC → patch ASC → COALESCE(extracted_at,
+	// imported_at) ASC → id ASC), the stored player_stats.won flag, and NULL
+	// with no wins (MAX over no rows). The players join is the rollup's own
+	// (rebuildCareer inserts humans only), and a subject with no row here is
+	// a subject the metric reads as NULL — the old statement's "no wins" case.
+	_, err = tx.Exec(
+		`WITH ord AS (
+			SELECT ps.steam_id AS steam_id, ps.won AS won,
+				ROW_NUMBER() OVER (PARTITION BY ps.steam_id
+					ORDER BY (m.patch_version = 0), m.patch_version,
+						COALESCE(m.extracted_at, m.imported_at), m.id) AS rn
+			FROM player_stats ps
+			JOIN matches m ON m.id = ps.match_id AND m.` + readyMatchCond + `
+		), grp AS (
+			SELECT steam_id, won,
+				rn - ROW_NUMBER() OVER (PARTITION BY steam_id, won ORDER BY rn) AS g
+			FROM ord
+		), st AS (
+			SELECT steam_id, COUNT(*) AS n
+			FROM grp WHERE won = 1
+			GROUP BY steam_id, g
+		)
+		UPDATE player_career
+		SET longest_win_streak = (SELECT MAX(st.n) FROM st WHERE st.steam_id = player_career.steam_id)`,
+	)
+	if err != nil {
+		return fmt.Errorf("couldn't rebuild the career: %w", err)
+	}
 	// Source-data axis for the stored metrics (design §4): the career values
 	// of the changed players were computed over inputs that just changed.
 	// They are cleared in the SAME transaction, so a crash can never leave
@@ -1369,7 +1410,11 @@ func careerSteamIDs(tx *sql.Tx) ([]string, error) {
 
 // invalidateCareerValues clears the career-grain (match_id = 0) values and run
 // records a rollup change reaches. Only metrics whose touched set holds a match-data table (matchDataTables: the
-// tables a match write or delete changes, the matches header included) are
+// tables a match write or delete changes, the matches header included) or the
+// rollup's own table (tablesProducedBy("CareerRebuild") — player_career: a
+// metric that reads it directly is reached by THIS rebuild and by nothing
+// else, since a rollup takes no derivation stamp and no fingerprint publish
+// and player_career is no match table) are
 // reached. A metric bound to
 // steam_id loses only the rows and runs of the changed players (its units are
 // per player, so the others stay fresh), and any other career metric (a
@@ -1409,9 +1454,12 @@ func invalidateCareerValues(tx *sql.Tx, steamIDs []string) error {
 		args[i] = scrub(id)
 	}
 	in := strings.Join(ph, ",")
+	// The rollup's own table: reaching the metrics that read it is this
+	// rebuild's job alone (see the doc comment).
+	rollup := tablesProducedBy("CareerRebuild")
 	for _, c := range list {
-		if c.touched != "" && !touchesAnyOf(c.touched, matchDataTables()) {
-			continue // reads none of the changed tables: this metric's units stay fresh
+		if c.touched != "" && !touchesAnyOf(c.touched, matchDataTables()) && !touchesAnyOf(c.touched, rollup) {
+			continue // reads none of the tables this rebuild moves: this metric's units stay fresh
 		}
 		if perPlayer(c.expr) {
 			if len(steamIDs) == 0 {

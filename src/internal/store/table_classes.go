@@ -137,8 +137,8 @@ var tableClasses = map[string]tableClass{
 		Reason: "the live fingerprint per analysis derivation under the current rules: provenance the stamp freshness reads, not metric-readable"},
 	"map_geometry_hashes": {Kind: kindProvenance,
 		Reason: "the content hash of each map's render and door geometry the EncounterBuild stamp folds in: provenance the stamp freshness reads, not metric-readable"},
-	"player_career": {Kind: kindAnalysis, Producers: []string{"CareerRebuild"},
-		Reason: "the raw-count rollup of player_stats' base columns — no rule value rewrites a column it reads — and not metric-readable"},
+	"player_career": {Kind: kindAnalysis, Readable: true, Producers: []string{"CareerRebuild"},
+		Reason: "the rollup of player_stats' base columns plus the stored win streak — no rule value rewrites a column it reads (the streak folds the stored won flags and the match order, never a rule value), so it carries no rule axis; metric-readable by owner ruling (2026-12-14) so career_record_longest_win_streak reads the stored rollup instead of re-running the run-length walk at read time"},
 
 	// Map zone sets: user data a metric may aggregate over (owner ruling,
 	// 2026-12-10). Every write to them is a zone-set write (ZoneTouched; the

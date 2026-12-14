@@ -691,6 +691,116 @@ func TestCareerRebuildMath(t *testing.T) {
 	}
 }
 
+// TestCareerRebuildStoresLongestWinStreak pins the rollup's stored streak
+// (owner ruling 2026-12-14): career_record_longest_win_streak reads
+// player_career now, so CareerRebuild must fold exactly what the retired
+// read-time walk produced — the stored player_stats.won flag over READY
+// matches only (a match that left the ready pool keeps its rows and must not
+// count), NULL with no wins. The record ORDER (patch, unknown last, then
+// import time, then id) is pinned by
+// TestRecordLongestWinStreakAllTimeInPatchThenImportOrder; this fixture's
+// matches share one patch and ascend by import time, so insertion order is
+// that order.
+func TestCareerRebuildStoresLongestWinStreak(t *testing.T) {
+	s := openMem(t)
+	day := func(d int) time.Time { return time.Date(2026, 11, d, 12, 0, 0, 0, time.UTC) }
+	wins := []int{1, 0, 1, 1, 1}
+	var ids []int64
+	for i, won := range wins {
+		id := saveTestMatch(t, s, "/d/streak-store-"+strconv.Itoa(i)+".dem", "sha-streak-store-"+strconv.Itoa(i), day(i+1))
+		if _, err := s.db.Exec(`INSERT INTO player_stats (match_id, steam_id, won) VALUES (?, 'S1', ?), (?, 'S2', 0)`,
+			id, won, id); err != nil {
+			t.Fatalf("player_stats: %v", err)
+		}
+		if _, err := s.db.Exec(`INSERT INTO players (match_id, steam_id, name) VALUES (?, 'S1', 's1'), (?, 'S2', 's2')`,
+			id, id); err != nil {
+			t.Fatalf("players: %v", err)
+		}
+		ids = append(ids, id)
+	}
+	// The third match (a win) left the ready pool with its rows intact — the
+	// failed-reprocess shape — so the fold must drop it: S1 reads W L W W (a
+	// run of two), not W L W W W (three).
+	if err := s.SetMatchStatus(ids[2], models.StatusFailed, ""); err != nil {
+		t.Fatalf("SetMatchStatus(failed): %v", err)
+	}
+	rebuildAllCareers(t, s)
+
+	streak := func(steam string) sql.NullInt64 {
+		t.Helper()
+		var v sql.NullInt64
+		if err := s.db.QueryRow(`SELECT longest_win_streak FROM player_career WHERE steam_id = ?`, steam).Scan(&v); err != nil {
+			t.Fatalf("read streak(%s): %v", steam, err)
+		}
+		return v
+	}
+	if got := streak("S1"); !got.Valid || got.Int64 != 2 {
+		t.Errorf("S1 longest_win_streak = %+v, want 2 (the failed match's win dropped)", got)
+	}
+	// No wins reads NULL — the record metric's dash — never 0.
+	if got := streak("S2"); got.Valid {
+		t.Errorf("S2 longest_win_streak = %+v, want NULL (no wins)", got)
+	}
+	// The rollup's own match count keeps its pool (every match with rows,
+	// ready or not): only the streak folds the ready pool, exactly as the
+	// statement it replaced did.
+	alice, err := s.GetCareer("S1")
+	if err != nil {
+		t.Fatalf("GetCareer(S1): %v", err)
+	}
+	if alice.Matches != len(wins) {
+		t.Errorf("S1 career matches = %d, want %d", alice.Matches, len(wins))
+	}
+}
+
+// TestMatchStatusRefreshesCareerStreakPool: a match that leaves the ready
+// pool keeps its rows (a failed reprocess deletes nothing) and the rollup's
+// streak folds READY matches only, so the status flip itself must refresh the
+// stored value with no analysis in between — otherwise the record metric
+// keeps serving a streak that counts the match the rest of the system has
+// dropped from every pool.
+func TestMatchStatusRefreshesCareerStreakPool(t *testing.T) {
+	s := openMem(t)
+	day := func(d int) time.Time { return time.Date(2026, 11, d, 12, 0, 0, 0, time.UTC) }
+	var ids []int64
+	for i := 0; i < 3; i++ {
+		id := saveTestMatch(t, s, "/d/streak-pool-"+strconv.Itoa(i)+".dem", "sha-streak-pool-"+strconv.Itoa(i), day(i+1))
+		if _, err := s.db.Exec(`INSERT INTO player_stats (match_id, steam_id, won) VALUES (?, 'S1', 1)`, id); err != nil {
+			t.Fatalf("player_stats: %v", err)
+		}
+		if _, err := s.db.Exec(`INSERT INTO players (match_id, steam_id, name) VALUES (?, 'S1', 's1')`, id); err != nil {
+			t.Fatalf("players: %v", err)
+		}
+		ids = append(ids, id)
+	}
+	rebuildAllCareers(t, s)
+	streak := func() sql.NullInt64 {
+		t.Helper()
+		var v sql.NullInt64
+		if err := s.db.QueryRow(`SELECT longest_win_streak FROM player_career WHERE steam_id = 'S1'`).Scan(&v); err != nil {
+			t.Fatalf("read streak: %v", err)
+		}
+		return v
+	}
+	if got := streak(); !got.Valid || got.Int64 != 3 {
+		t.Fatalf("streak with three ready wins = %+v, want 3", got)
+	}
+	// The first win leaves the pool with its rows intact.
+	if err := s.SetMatchStatus(ids[0], models.StatusFailed, ""); err != nil {
+		t.Fatalf("SetMatchStatus(failed): %v", err)
+	}
+	if got := streak(); !got.Valid || got.Int64 != 2 {
+		t.Errorf("streak after the match left the ready pool = %+v, want 2", got)
+	}
+	// Back in the pool it counts again.
+	if err := s.SetMatchStatus(ids[0], models.StatusReady, ""); err != nil {
+		t.Fatalf("SetMatchStatus(ready): %v", err)
+	}
+	if got := streak(); !got.Valid || got.Int64 != 3 {
+		t.Errorf("streak after the match returned to the ready pool = %+v, want 3", got)
+	}
+}
+
 func TestGetEventsScansPositions(t *testing.T) {
 	s := openMem(t)
 	id, err := s.CreateMatchRow("/d/f.dem", "sha-adv", 1)

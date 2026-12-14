@@ -1820,9 +1820,9 @@ var builtinSeed = []struct {
 		wantValues:     []float64{math.NaN(), math.NaN(), math.NaN(), 0, math.NaN(), math.NaN(), math.NaN(), 0}, // NULL with no clutch rows; 0 where the player had clutches but won none
 	},
 	{
-		name: "career_record_longest_win_streak", expr: `WITH ord AS (SELECT ps.won AS won, ROW_NUMBER() OVER (ORDER BY (mt.patch_version = 0), mt.patch_version, COALESCE(mt.extracted_at, mt.imported_at), mt.id) AS rn FROM player_stats ps JOIN matches mt ON mt.id = ps.match_id AND mt.status = 'ready' WHERE ps.steam_id = :steam_id), grp AS (SELECT won, rn - ROW_NUMBER() OVER (PARTITION BY won ORDER BY rn) AS g FROM ord), st AS (SELECT COUNT(*) AS n FROM grp WHERE won = 1 GROUP BY g) SELECT :steam_id AS subject_key, '' AS dim, (SELECT MAX(n) FROM st) AS value`,
+		name: "career_record_longest_win_streak", expr: `SELECT :steam_id AS subject_key, '' AS dim, (SELECT pc.longest_win_streak FROM player_career pc WHERE pc.steam_id = :steam_id) AS value`,
 		scope: "profile", format: "int", shortName: "",
-		interpretation: "longest run of consecutive won matches, patch then import order (all time)",
+		interpretation: "the stored career rollup's longest run of consecutive won matches (CareerRebuild folds it in the record order: patch then import then id, ready matches only); the corpus carries no career rollup row, so it reads NULL like the old statement's no-wins answer",
 		rows:           8,
 		wantAll:        math.NaN(), // no corpus match is won (win_pct 0 for every player), so the streak is NULL
 	},

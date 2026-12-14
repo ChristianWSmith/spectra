@@ -508,12 +508,13 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   origin filter skips `plugin` too, and unlike user SQL they ship to other
   users, so a plugin's pooled statement carries the identical footgun with
   no author present to add the predicate. Users may read the metric-readable
-  tables on the allowlist, which include `players`. Every other table is
+  tables on the allowlist, which include `players` and `player_career` (the
+  career rollup, owner ruling 2026-12-14). Every other table is
   denied, including `metric_values`, `metric_runs`, `metric_deps`,
   `metrics`, `components`, `layout_placements`, `builtin_overrides`,
   `jobs`, `query_history`, `saved_queries`, `saved_filters`,
   `report_templates`, `plugins`, `analysis_config`, `warnings`,
-  `player_career`, `voice_presence` (voice stays in the sidecar), and
+  `voice_presence` (voice stays in the sidecar), and
   `sqlite_*`. Metrics reach other metrics only through `metric('…')`.
 - **Builtin conventions (rigid; enforced by the builtin test suite, not
   by a compiler):**

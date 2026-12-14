@@ -1293,15 +1293,23 @@ CREATE TABLE IF NOT EXISTS event_zones (
 );
 
 -- Cross-match career rollup: NOT per-match (no match_id, no FK) — rebuilt
--- in full from player_stats ⋈ matches; raw counts only (identity, name,
--- match and win counts — every derived career number is a stored metric
--- row). steam_id (the SteamID64 string) is the stable identity key (plan
--- M1 identity notes).
+-- in full from player_stats ⋈ matches. Identity, name and the match and win
+-- counts are raw; longest_win_streak is the ONE number a metric folds across
+-- matches and cannot read as a per-match component (owner ruling, 2026-12-14:
+-- the career streak is STORED here, so the record metric reads this column
+-- instead of re-running the run-length walk at read time). Every other
+-- derived career number is a stored metric row. steam_id (the SteamID64
+-- string) is the stable identity key (plan M1 identity notes).
 CREATE TABLE IF NOT EXISTS player_career (
 	steam_id TEXT PRIMARY KEY,
 	name TEXT NOT NULL DEFAULT '',
 	matches INTEGER NOT NULL DEFAULT 0,
 	wins INTEGER NOT NULL DEFAULT 0,
+	-- Longest run of consecutive won matches in the record order (patch,
+	-- unknown last; then import time; then id), ready matches only; NULL with
+	-- no wins — the exact value career_record_longest_win_streak used to
+	-- compute over player_stats ⋈ matches at read time.
+	longest_win_streak INTEGER,
 	updated_at DATETIME NOT NULL
 );
 
@@ -3326,7 +3334,7 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
  'int',
  'Formula: max(clutches won) over matches — the most 1vN clutches the player won in one match, all time, addressed per player (no partition); NULL with no matches.',
  'builtin', CURRENT_TIMESTAMP),
-('career_record_longest_win_streak', 'Longest win streak', '', 'WITH ord AS (SELECT ps.won AS won, ROW_NUMBER() OVER (ORDER BY (mt.patch_version = 0), mt.patch_version, COALESCE(mt.extracted_at, mt.imported_at), mt.id) AS rn FROM player_stats ps JOIN matches mt ON mt.id = ps.match_id AND {{READY_COND:mt}} WHERE ps.steam_id = :steam_id), grp AS (SELECT won, rn - ROW_NUMBER() OVER (PARTITION BY won ORDER BY rn) AS g FROM ord), st AS (SELECT COUNT(*) AS n FROM grp WHERE won = 1 GROUP BY g) {{CAREER_HEAD}}(SELECT MAX(n) FROM st) AS value',
+('career_record_longest_win_streak', 'Longest win streak', '', '{{CAREER_HEAD}}(SELECT pc.longest_win_streak FROM player_career pc WHERE pc.steam_id = :steam_id) AS value',
  'int',
  'Formula: longest run of consecutive won matches — all time, matches ordered by patch (unknown patch last), then import time, then id; addressed per player (no partition); NULL with no wins.',
  'builtin', CURRENT_TIMESTAMP),

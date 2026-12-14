@@ -202,7 +202,11 @@ var wantMetricReadable = map[string]bool{
 	"metrics":          false,
 	"metric_deps":      false,
 	"component_refs":   false,
-	"player_career":    false,
+	// The career rollup (CareerRebuild): readable by owner ruling
+	// (2026-12-14), so the career win-streak record reads the stored column
+	// instead of re-running the run-length walk at read time. Still no rule
+	// axis — no rule value rewrites a column it reads.
+	"player_career": true,
 	// Forced trade opportunities — provenance of the forced subset of
 	// match_trade_opps.opps (which already includes it). No metric needs
 	// the split: denied like app state; flip deliberately if a breakdown
