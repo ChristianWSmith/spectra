@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"log/slog"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -440,27 +439,11 @@ func (s *LibraryService) mapSupported(name string) bool {
 	return s.mapPackState(name) != models.MapAbsent || s.mapOffered(name)
 }
 
-// mapPackState is a map's extraction state (models.MapState): absent with no
-// pack row, stale when the row was written by an OLDER pack extractor
-// (mappack.ExtractorVersion), fresh when it is this build's. A failed read is
-// absent — never a fresh pack this build did not verify.
+// mapPackState is a map's extraction state (models.MapState): the content
+// notices' read of THE shared rule, mapPackStateOf (packstate.go), which the
+// setup screen's staleness gate reads too.
 func (s *LibraryService) mapPackState(name string) models.MapState {
-	if s.st == nil {
-		return models.MapAbsent
-	}
-	p, ok, err := s.st.MapPack(name)
-	if err != nil {
-		// A failed read is not a current pack: say so, and report absent.
-		slog.Warn("map pack lookup", "map", name, "error", err)
-		return models.MapAbsent
-	}
-	if !ok {
-		return models.MapAbsent
-	}
-	if p.ExtractorVersion == mappack.ExtractorVersion {
-		return models.MapFresh
-	}
-	return models.MapStale
+	return mapPackStateOf(s.st, name)
 }
 
 // mapContentNotice is one map's content notice (models.EvaluateContent for the

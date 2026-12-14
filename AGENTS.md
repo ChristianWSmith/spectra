@@ -985,9 +985,12 @@ Canonical homes (extend these, don't fork them):
   `### Defaults`): `MapPackPrompt.maybePrompt` opens whenever any kind is
   missing — Map data (map packs AND `Shapes` from `MapPackStatus`: at least
   one map is complete, pack plus render geometry), `icons.extracted`,
-  `sounds.extracted` — every launch, and it cannot be dismissed (no
+  `sounds.extracted` — OR an extracted map pack is stale
+  (`MapPackStatus.stalePacks`, the pack state the content notices read;
+  `stalePacks` in `src/packstate.go` keeps the packs a read refreshes) —
+  every launch, and it cannot be dismissed (no
   "Not now", no Escape, no backdrop). It stays open until reading ends
-  with all kinds present; App's `setupActive` binding hides the work pill
+  with all kinds present and no pack stale; App's `setupActive` binding hides the work pill
   meanwhile. No suppression pref exists (`mappack_prompt_state` is
   retired, pinned gone by `TestRetiredPromptSuppressionPrefGone`). **Asset extractors serialize:** `internal/mappack.extractMu`
   is locked at the entry of `ExtractMapPacks`/`ExtractIcons`/`ExtractSounds`

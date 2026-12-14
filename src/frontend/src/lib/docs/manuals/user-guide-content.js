@@ -51,7 +51,9 @@ ship with Spectra.
 - **Retry** appears only when Spectra could not check your install. It runs the check again.
 - Spectra reads defuse maps only. The Active Duty maps are on by default. Use the **Maps: N selected** button here or in
   **Settings → CS2 data** to turn other maps on or off. It opens a list of the same choices. A map you turn off keeps its data but stops being refreshed.
-- Read the CS2 data again after each CS2 update. It is safe to repeat.
+- Read the CS2 data again after each CS2 update. It is safe to repeat. The screen also opens
+  by itself after a Spectra update, when some map data was read by an older version of Spectra; **Read CS2 data**
+  brings it up to date and closes the screen.
 
 **2. Import a demo.** See **Importing demos** below.
 

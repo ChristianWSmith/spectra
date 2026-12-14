@@ -13,14 +13,15 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/services/kvstore"
 )
 
-// TestMapPackStatusIsPresenceOnly pins the launch-prompt contract on the
-// Go side: MapPackStatus carries only presence signals (found/path/
-// manual/maps) — NO promptState field. The gate is presence-driven in
-// the frontend (any missing asset family re-opens the prompt every
-// launch), so a durable suppression value has nowhere to live: even a
+// TestMapPackStatusCarriesNoPromptState pins the launch-prompt contract on
+// the Go side: MapPackStatus answers the gate from state computed on every
+// read (found/path/manual/maps, and whether an extracted pack is stale) —
+// NO promptState field. The gate is computed in the frontend (any missing
+// asset family OR any stale pack re-opens the screen every launch), so a
+// durable suppression value has nowhere to live: even a
 // stale mappack_prompt_state pref left in a dev kvstore is simply
 // ignored.
-func TestMapPackStatusIsPresenceOnly(t *testing.T) {
+func TestMapPackStatusCarriesNoPromptState(t *testing.T) {
 	kvs := kvstore.New()
 	if err := kvs.Set("mappack_prompt_state", "declined"); err != nil {
 		t.Fatal(err)
@@ -51,7 +52,7 @@ func TestMapPackStatusIsPresenceOnly(t *testing.T) {
 		}
 	}
 	if _, ok := got["promptState"]; ok {
-		t.Errorf("MapPackStatus must not carry promptState (presence-driven gate): %s", raw)
+		t.Errorf("MapPackStatus must not carry promptState (the gate is computed on every read): %s", raw)
 	}
 }
 

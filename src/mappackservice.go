@@ -117,10 +117,11 @@ func throttledStage(window time.Duration, emit func(AssetProgressEvent), family,
 
 // MapPackService is the frontend-facing radar map-pack surface: detect a
 // local CS2 install, extract official radar images + transforms from the
-// user's own pak01_dir.vpk into the app data dir, and report the
-// presence signals the launch prompt keys on (which packs are already
-// extracted). Valve IP never ships in releases — extraction runs locally
-// on demand (frontend/public/maps/README.md acquisition posture).
+// user's own pak01_dir.vpk into the app data dir, and report the signals
+// the launch prompt keys on (which packs are already extracted, and
+// whether one of them is stale). Valve IP never ships in releases —
+// extraction runs locally on demand (frontend/public/maps/README.md
+// acquisition posture).
 type MapPackService struct {
 	app *application.App
 	kvs *kvstore.KVStoreService
@@ -150,9 +151,12 @@ type MapPackService struct {
 
 // MapPackStatus reports what the frontend needs to decide whether to
 // prompt: whether CS2 was found, where, which packs are already
-// extracted. The prompt gate is presence-driven — it opens whenever any
-// asset family is missing (icons and sounds ride GetIconManifest /
-// GetSoundManifest) — so there is deliberately no prompt-state field.
+// extracted, and whether an extracted pack is stale. The prompt gate
+// reads presence (it opens whenever any asset family is missing — icons
+// and sounds ride GetIconManifest / GetSoundManifest) AND staleness
+// (StalePacks, computed from the same pack state the content notices
+// read). Both answers are computed on every read, so there is
+// deliberately no prompt-state field to store a decision in.
 type MapPackStatus struct {
 	Found  bool     `json:"found"`
 	Path   string   `json:"path"`   // detected or manually chosen CS2 dir
@@ -173,6 +177,12 @@ type MapPackStatus struct {
 	Packs  bool `json:"packs"`
 	Icons  bool `json:"icons"`
 	Sounds bool `json:"sounds"`
+	// StalePacks is true when at least one map's pack was written by an OLDER
+	// pack extractor (mappack.ExtractorVersion): the data is present —
+	// Complete may well be true — but out of date, so the required setup
+	// screen reopens for a re-read (stalePacks, over the same map state the
+	// content notices read). Never stored: a read computes it.
+	StalePacks bool `json:"stalePacks"`
 	// Complete is the one answer the launch gate and Settings key on: every
 	// family above is complete (assetsComplete). The frontend reads this
 	// field and does not recompute completeness from the file listing.
@@ -196,6 +206,9 @@ func (s *MapPackService) GetMapPackStatus() (MapPackStatus, error) {
 		return MapPackStatus{}, err
 	}
 	c := checkAssets(s.st)
+	// Staleness is a per-read answer over the map state the content notices
+	// read (stalePacks): the maps whose pack an extraction run refreshes.
+	_, off := savedMapDeltas(s.kvs)
 	return MapPackStatus{
 		Found:              path != "",
 		Path:               path,
@@ -206,6 +219,7 @@ func (s *MapPackService) GetMapPackStatus() (MapPackStatus, error) {
 		Packs:              c.Packs,
 		Icons:              c.Icons,
 		Sounds:             c.Sounds,
+		StalePacks:         len(stalePacks(s.st, off)) > 0,
 		Complete:           c.complete(),
 		SkipFirstRunPrompt: s.skipFirstRunPrompt,
 	}, nil
