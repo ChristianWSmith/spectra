@@ -1825,3 +1825,55 @@ func (s *Store) GetPlayerHistory(steamID string) ([]models.ProfileHistoryRow, er
 }
 
 // ---- profile read models (side splits, trade opportunities) ----
+
+// GetRoundTeamSides returns the TeamSides rows of round_player_sides as round →
+// side → team key ('ct' | 't' for the team's final side). A side whose players
+// name more than one team (no single answer) or no team is left out: a guessed team
+// is never stored, and the caller shows the round's side as unknown.
+func (s *Store) GetRoundTeamSides(matchID int64) (map[int]map[string]string, error) {
+	rows, err := s.db.Query(
+		`SELECT round, side, team, COUNT(*) FROM round_player_sides
+		 WHERE match_id = ? AND side IN ('ct', 't') AND team <> ''
+		 GROUP BY round, side, team`, matchID,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("couldn't load the round teams: %w", err)
+	}
+	defer rows.Close()
+	type pair struct {
+		round int
+		side  string
+	}
+	out := map[int]map[string]string{}
+	ambiguous := map[pair]bool{}
+	for rows.Next() {
+		var (
+			round int
+			side  string
+			team  string
+			n     int
+		)
+		if err := rows.Scan(&round, &side, &team, &n); err != nil {
+			return nil, fmt.Errorf("couldn't load the round teams: %w", err)
+		}
+		p := pair{round, side}
+		if ambiguous[p] {
+			continue
+		}
+		if _, ok := out[round][side]; ok {
+			delete(out[round], side)
+			ambiguous[p] = true
+			continue
+		}
+		m := out[round]
+		if m == nil {
+			m = map[string]string{}
+			out[round] = m
+		}
+		m[side] = team
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("couldn't load the round teams: %w", err)
+	}
+	return out, nil
+}

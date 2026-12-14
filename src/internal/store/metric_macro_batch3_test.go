@@ -41,7 +41,9 @@ func TestMacroAdoptionBatch3RewrittenRowsUseMacros(t *testing.T) {
 		macro   string
 		runText string
 	}{
-		{"match_two_k", "{{FOLD_PIVOT:two_k}}", "SELECT match_id, steam_id, SUM(CASE WHEN f = 'two_k' THEN n END) AS two_k FROM fold GROUP BY match_id, steam_id"},
+		// The kill_tier change moved 2K onto the stored tier (kill_tier = 2 per round),
+		// no longer the fold pivot.
+		{"match_two_k", "prs.kill_tier = 2", "AS n FROM player_round_stats AS prs WHERE prs.match_id = :match_id AND prs.kill_tier = 2 GROUP BY prs.steam_id"},
 		{"match_clutches", "{{CLUTCH_STAT:COUNT(*)}}", "SELECT c.steam_id AS subject_key, '' AS dim, COUNT(*) AS value FROM clutch c WHERE c.steam_id <> '' AND NOT is_bot_key(c.steam_id) GROUP BY c.steam_id"},
 		{"match_kast", "{{ROLLUP_OPEN}}", "SELECT grp AS subject_key, '' AS dim, v AS value FROM (SELECT "},
 		{"match_round_score", "{{SIDE_DOMAIN}}", "sd AS (SELECT 'ct' AS side UNION ALL SELECT 't')"},

@@ -117,6 +117,7 @@ func TestGoldenReplayAnalysisStreamEqualsDatabase(t *testing.T) {
 			Floors json.RawMessage `json:"floors"`
 			Smokes [][]any         `json:"smokes"`
 			Doors  [][]any         `json:"doors"`
+			Teams  [][]any         `json:"teams"`
 		}
 		if err := json.Unmarshal(raw, &got); err != nil {
 			t.Fatalf("%s: stream is not JSON: %v", name, err)
@@ -147,6 +148,7 @@ func TestGoldenReplayAnalysisStreamEqualsDatabase(t *testing.T) {
 			t.Errorf("%s: floors %.40s with floor file present=%v", name, got.Floors, hasFloors)
 		}
 		checkSmokeDoorBlocks(t, root, id, name, got.Smokes, got.Doors)
+		checkTeamBlock(t, st, id, name, got.Teams)
 		t.Logf("%s: %d kills, %d drops, %d windows, %d smokes, %d doors, analysis.json %d bytes", name, len(got.Kills), len(got.Drops), len(got.Windows), len(got.Smokes), len(got.Doors), len(raw))
 		_ = st.Close()
 	}
@@ -350,4 +352,66 @@ func checkSmokeDoorBlocks(t *testing.T, root string, id int64, name string, smok
 	if len(doors) != withSpans {
 		t.Errorf("%s: %d door rows, want %d (doors with destroyed or damaged spans)", name, len(doors), withSpans)
 	}
+}
+
+// wantMatchPointRounds is the teams block's clinch rounds per golden: the rounds whose
+// pre-round TEAM scoreline is one win from the match (rules.MatchPoint). Pinned from the
+// stored rounds (rounds.winner_team), the same rounds the replay's former side-based
+// scoreline gave on five of the seven goldens: it counted round winners by SIDE, which
+// is no team's score once the sides switch, so inferno alone agrees with it.
+var wantMatchPointRounds = map[string][]int{
+	"de_ancient.dem.zst": {24, 28, 29},
+	"de_anubis.dem.zst":  {14},
+	"de_cache.dem.zst":   {20, 21, 22, 23},
+	"de_dust2.dem.zst":   {17},
+	"de_inferno.dem.zst": {24},
+	"de_mirage.dem.zst":  {18},
+	"de_nuke.dem.zst":    {24, 28},
+}
+
+// checkTeamBlock compares the teams block with the stored TeamSides rows: one row per
+// stored round, the team on each side (round_player_sides.team), the winning team
+// (rounds.winner_team), and the clinch rounds pinned per golden.
+func checkTeamBlock(t *testing.T, st *store.Store, id int64, name string, teams [][]any) {
+	t.Helper()
+	rounds, err := st.GetRounds(id)
+	if err != nil {
+		t.Fatalf("%s: GetRounds: %v", name, err)
+	}
+	sides, err := st.GetRoundTeamSides(id)
+	if err != nil {
+		t.Fatalf("%s: GetRoundTeamSides: %v", name, err)
+	}
+	if len(teams) != len(rounds) {
+		t.Fatalf("%s: teams block has %d rows, want %d (one per stored round)", name, len(teams), len(rounds))
+	}
+	var clinch []int
+	for i, r := range rounds {
+		row := teams[i]
+		round, _ := row[0].(float64)
+		if int(round) != r.Number {
+			t.Errorf("%s: teams row %d is round %v, want %d", name, i, row[0], r.Number)
+		}
+		if got, want := str(row[1]), sides[r.Number]["ct"]; got != want {
+			t.Errorf("%s: round %d team on CT = %q, stored %q", name, r.Number, got, want)
+		}
+		if got, want := str(row[2]), sides[r.Number]["t"]; got != want {
+			t.Errorf("%s: round %d team on T = %q, stored %q", name, r.Number, got, want)
+		}
+		if got := str(row[3]); got != r.WinnerTeam {
+			t.Errorf("%s: round %d winner = %q, stored winner_team %q", name, r.Number, got, r.WinnerTeam)
+		}
+		if row[5] == true || row[6] == true {
+			clinch = append(clinch, r.Number)
+		}
+	}
+	want := wantMatchPointRounds[name]
+	if !reflect.DeepEqual(clinch, want) {
+		t.Errorf("%s: match-point rounds = %v, want %v", name, clinch, want)
+	}
+}
+
+func str(v any) string {
+	s, _ := v.(string)
+	return s
 }

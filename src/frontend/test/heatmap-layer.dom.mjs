@@ -267,7 +267,7 @@ writeFileSync(
   }).js.code,
 );
 mkdirSync(join(dir, 'replay'), { recursive: true });
-copyClosure({ dir, entries: ['heatkinds.js', 'heatselect.js', 'rounds.js', 'sideparity.js', 'replay/landmarks.js'] });
+copyClosure({ dir, entries: ['heatkinds.js', 'heatselect.js', 'rounds.js', 'replay/landmarks.js'] });
 compileTo(
   // plumbing (Strings Stage 3): the component imports the strings catalog
   // — resolve it from the real tree (the compiled file sits in components/).

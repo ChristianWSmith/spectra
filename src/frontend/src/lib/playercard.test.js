@@ -25,6 +25,7 @@ import {
   utilityOf,
   weaponName,
 } from './replay/playercard.js';
+import { sideIndex } from './replay/sides.js';
 
 // The state stream's shape for one slot at one frame (state.js
 // slotStateAt): every key present, null = unknown — never zero.
@@ -361,6 +362,18 @@ const nukeRoster = [
 ];
 const nukeIdx = () => indexConnections(nukeConnRows);
 
+// The side resolver Replay injects for coverage: the side a roster slot's player STORED for the round
+// at the tick (meta.roundSides through lib/replay/sides.js). Presence never reads the roster row's side,
+// because that is the FINAL side. One round covers these fixtures, so a stored side is the side the
+// player held through the whole gap.
+const ONE_ROUND = [{ number: 1, startTick: 0 }];
+const roundOne = (sides) => Object.entries(sides).map(([steamId, side]) => ({ round: 1, steamId, side }));
+const storedSideOf = (roster, rounds, roundSides) => {
+  const si = sideIndex({ rounds, roundSides, teams: [] });
+  return (slot, tick) => si.playerSide(String(roster[slot]?.steamId ?? ''), si.roundOfTick(tick));
+};
+const nukeSide = storedSideOf(nukeRoster, ONE_ROUND, roundOne({ [K3SH]: 'ct', [OTHER]: 't', [CREW]: 'ct' }));
+
 test('presentAt: a human slot keeps connectedAt exactly', () => {
   const idx = nukeIdx();
   assert.equal(presentAt(idx, nukeRoster, 0, 23466), true);
@@ -375,17 +388,17 @@ test('presentAt: a human slot keeps connectedAt exactly', () => {
 
 test('presentAt: the substitute bot is listed ONLY inside the gap it covers', () => {
   const idx = nukeIdx();
-  assert.equal(presentAt(idx, nukeRoster, 2, 25154), false, 'before its connect');
-  assert.equal(presentAt(idx, nukeRoster, 2, 25155), true, 'connects while Kr3sh is out');
-  assert.equal(presentAt(idx, nukeRoster, 2, 28800), true, 'still covering');
+  assert.equal(presentAt(idx, nukeRoster, 2, 25154, nukeSide), false, 'before its connect');
+  assert.equal(presentAt(idx, nukeRoster, 2, 25155, nukeSide), true, 'connects while Kr3sh is out');
+  assert.equal(presentAt(idx, nukeRoster, 2, 28800, nukeSide), true, 'still covering');
   // At 28801 BOTH rows land: Crew's own disconnect (condition 1 — the
   // bot left) and Kr3sh's reconnect. The assertion holds via the BOT's
   // disconnect: since the 2026-11-18 criterion move Kr3sh's reconnect
   // alone would NOT have ended coverage (no re-assumption row here).
-  assert.equal(presentAt(idx, nukeRoster, 2, 28801), false, "the bot's own disconnect ends it");
-  assert.equal(presentAt(idx, nukeRoster, 2, 0), false, 'never present before its connect');
+  assert.equal(presentAt(idx, nukeRoster, 2, 28801, nukeSide), false, "the bot's own disconnect ends it");
+  assert.equal(presentAt(idx, nukeRoster, 2, 0, nukeSide), false, 'never present before its connect');
   // Scrubbing back is pure — never sticky.
-  assert.equal(presentAt(idx, nukeRoster, 2, 25154), false);
+  assert.equal(presentAt(idx, nukeRoster, 2, 25154, nukeSide), false);
 });
 
 test('presentAt: a bot with no bracketing human disconnect is never listed', () => {
@@ -399,31 +412,44 @@ test('presentAt: a bot with no bracketing human disconnect is never listed', () 
     { steamId: K3SH, name: 'Kr3shProSkuf', side: 'ct' },
     { steamId: '18374686479671623699', name: 'DemoRecorder', side: 'ct', isBot: true },
   ];
+  const rosterSide = storedSideOf(roster, ONE_ROUND, roundOne({ [K3SH]: 'ct', '18374686479671623699': 'ct' }));
   for (const tick of [0, 23467, 25155, 28800, 40000]) {
-    assert.equal(presentAt(idx, roster, 1, tick), false, `recorder visible at ${tick}`);
+    assert.equal(presentAt(idx, roster, 1, tick, rosterSide), false, `recorder visible at ${tick}`);
   }
   // A bot with NO connection rows at all is not a substitute either.
   const noRows = [{ steamId: '18374686479671623698', name: 'mystery', side: 'ct', isBot: true }];
-  assert.equal(presentAt(idx, [...roster, ...noRows], 2, 28800), false);
+  const all = [...roster, ...noRows];
+  const allSide = storedSideOf(all, ONE_ROUND, roundOne({ [K3SH]: 'ct', '18374686479671623699': 'ct', '18374686479671623698': 'ct' }));
+  assert.equal(presentAt(idx, all, 2, 28800, allSide), false);
 });
 
-test('presentAt: the pairing requires the SAME side, both sides known', () => {
+test('presentAt: the pairing requires the SAME stored side, both sides known', () => {
   const idx = nukeIdx();
-  // Same rows, but the leaver is on the other side → no pairing.
-  const crossed = [
-    { steamId: K3SH, name: 'Kr3shProSkuf', side: 't' },
-    { steamId: OTHER, name: 'tside', side: 't' },
-    { steamId: CREW, name: 'Crew', side: 'ct', isBot: true },
-  ];
-  assert.equal(presentAt(idx, crossed, 2, 26000), false, 'opposite-side leaver never pairs');
-  // An unknown side fails the pairing rather than guessing one.
-  const unknown = [
-    { steamId: K3SH, name: 'Kr3shProSkuf', side: '' },
-    { steamId: CREW, name: 'Crew', side: 'ct', isBot: true },
-  ];
-  assert.equal(presentAt(idx, unknown, 1, 26000), false, 'unknown side → not listed');
+  // The leaver's stored side at the anchor is the other side → no pairing.
+  const crossedSide = storedSideOf(nukeRoster, ONE_ROUND, roundOne({ [K3SH]: 't', [OTHER]: 't', [CREW]: 'ct' }));
+  assert.equal(presentAt(idx, nukeRoster, 2, 26000, crossedSide), false, 'opposite-side leaver never pairs');
+  // An unknown stored side (no roundSides row for the leaver) fails the pairing rather than guessing one.
+  const unknownSide = storedSideOf(nukeRoster, ONE_ROUND, roundOne({ [CREW]: 'ct' }));
+  assert.equal(presentAt(idx, nukeRoster, 2, 26000, unknownSide), false, 'unknown side → not listed');
   // The T-side human never leaves → never justifies the bot.
-  assert.equal(presentAt(idx, nukeRoster, 1, 26000), true, 'control: the human is in');
+  assert.equal(presentAt(idx, nukeRoster, 1, 26000, nukeSide), true, 'control: the human is in');
+});
+
+test('presentAt: the pairing reads the stored side, never the roster row', () => {
+  // The roster rows are FINAL sides. Here they say the pair opposed each other (leaver ct, bot t),
+  // yet the stored sides at the anchor put both on t: the pair is listed.
+  const finals = [
+    { steamId: K3SH, name: 'Kr3shProSkuf', side: 'ct' },
+    { steamId: OTHER, name: 'tside', side: 't' },
+    { steamId: CREW, name: 'Crew', side: 't', isBot: true },
+  ];
+  const storedT = storedSideOf(finals, ONE_ROUND, roundOne({ [K3SH]: 't', [OTHER]: 't', [CREW]: 't' }));
+  assert.equal(presentAt(nukeIdx(), finals, 2, 26000, storedT), true, 'stored anchor sides pair despite the finals');
+  // The reverse: final sides that agree do not pair when the stored sides at the anchor split.
+  const splitSide = storedSideOf(nukeRoster, ONE_ROUND, roundOne({ [K3SH]: 't', [OTHER]: 't', [CREW]: 'ct' }));
+  assert.equal(presentAt(nukeIdx(), nukeRoster, 2, 26000, splitSide), false, 'agreeing finals never pair a split anchor');
+  // No resolver: no stored side is read, so nothing pairs (the roster row is never a fallback).
+  assert.equal(presentAt(nukeIdx(), nukeRoster, 2, 26000), false, 'no resolver → no side evidence');
 });
 
 test('presentAt: bot-ness falls back to the synthetic id when the flag is absent', () => {
@@ -433,8 +459,8 @@ test('presentAt: bot-ness falls back to the synthetic id when the flag is absent
     const { isBot: _drop, ...rest } = p;
     return rest;
   });
-  assert.equal(presentAt(nukeIdx(), noFlag, 2, 26000), true, 'still the substitute rule');
-  assert.equal(presentAt(nukeIdx(), noFlag, 2, 40000), false, 'and still never after the gap');
+  assert.equal(presentAt(nukeIdx(), noFlag, 2, 26000, nukeSide), true, 'still the substitute rule');
+  assert.equal(presentAt(nukeIdx(), noFlag, 2, 40000, nukeSide), false, 'and still never after the gap');
 });
 
 test('presentAt: missing data never hides a human card, and never fakes the exception', () => {
@@ -528,7 +554,8 @@ test('reloadProgress: the stream ending mid-reload clamps to 0 (duration unknown
 // final-side comparison could never match, even though both were on the
 // SAME team (t) when the pairing formed. presentAt therefore judges the
 // side AT THE ANCHOR (the bot's join tick) through the injected sideAt
-// resolver; the roster side stays the resolver's fallback.
+// resolver (Replay: the frame bits, then the stored round side). The
+// roster row's side is never read.
 const LEAVER = '76561198000000011';
 const SUBBOT = '18374686479671623694';
 const flipRoster = [
@@ -544,8 +571,8 @@ const flipConn = () =>
 
 test('presentAt: sides are judged at the coverage anchor, not from final sides', () => {
   const idx = flipConn();
-  // Legacy (no resolver): the final sides disagree → never listed —
-  // the exact hole the owner hit.
+  // No resolver: no side evidence → never listed. The final sides (which
+  // disagree here, the exact hole the owner hit) are not read at all.
   assert.equal(presentAt(idx, flipRoster, 1, 1001), false, 'final sides alone cannot pair');
   // With a resolver: both parties were t AT THE ANCHOR → listed.
   const anchorSides = [];
@@ -609,7 +636,7 @@ test('presentAt: a blank roster row resolves through the anchor sides', () => {
   // No resolver → no side evidence → fails toward NOT listed (never
   // guessed), exactly as before.
   assert.equal(presentAt(idx, blank, 1, 1001), false, 'blank side never guesses');
-  // The resolver supplies both anchor sides from the position stream.
+  // The resolver supplies both anchor sides (Replay: frame bits, then the stored round side).
   assert.equal(
     presentAt(idx, blank, 1, 1001, () => 't'),
     true,

@@ -127,6 +127,12 @@ func TestScopeBehindAgreesWithBehindFacet(t *testing.T) {
 	if _, err := s.db.Exec(`UPDATE matches SET map = 'de_dust2' WHERE id = ?`, current); err != nil {
 		t.Fatalf("rename to de_dust2: %v", err)
 	}
+	// The current match's EncounterBuild stamp folds in its map's geometry hash;
+	// a map with no published hash fails closed (behind), so publish it for the
+	// renamed map as the build would have.
+	if err := s.PublishMapGeometryHash("de_dust2", testGeometryHash); err != nil {
+		t.Fatalf("publish de_dust2 geometry: %v", err)
+	}
 	for _, tc := range []struct {
 		mapName string
 		want    bool

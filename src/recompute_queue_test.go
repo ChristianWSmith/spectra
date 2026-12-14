@@ -78,10 +78,12 @@ func TestRecomputeBatchNeverOverlapsComputes(t *testing.T) {
 	}
 }
 
-// TestRecomputeTakesNoBudgetToken pins that analysis is not budgeted: a
-// machine work-token pool of size 1, fully held by a fake import, does not
-// stop a recompute batch from completing. The import's token is never
-// released during the batch.
+// TestRecomputeTakesNoBudgetToken pins that a run with NO visibility work
+// is not budgeted: a machine work-token pool of size 1, fully held by a
+// fake import, does not stop a recompute batch from completing. The
+// import's token is never released during the batch (the pool is wired
+// into the runner, so this pins the token-less path, not an unbudgeted
+// test seam).
 func TestRecomputeTakesNoBudgetToken(t *testing.T) {
 	b := budget.New(1)
 	b.SetHeadroom(0)
@@ -89,6 +91,7 @@ func TestRecomputeTakesNoBudgetToken(t *testing.T) {
 	defer b.Release()
 
 	r := &recomputeRunner{}
+	r.useBudget(b)
 	r.useComputeLock(&sync.Mutex{})
 
 	var ran atomic.Int64

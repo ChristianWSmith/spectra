@@ -28,6 +28,7 @@ func TestTableListsDeriveTheirOldContents(t *testing.T) {
 			"clutches", "kill_credit", "kill_tags", "match_trade_opps", "player_round_stats",
 			"round_classifications", "round_side_classes", "utility_events",
 			"event_zones", "trade_kill_tags", "damage_credit", "round_alive_counts", "death_utility", "death_drops",
+			"round_entries", "player_streaks",
 		}},
 		{"zoneSetTouchedTables", zoneSetTouchedTables, []string{
 			"event_zones", "zone_sets", "zone_set_zones", "zone_set_overrides",
@@ -114,6 +115,8 @@ var wantMetricReadable = map[string]bool{
 	// level and the free spawn-pistol value per side (LossBonus, FreePistols):
 	// analysis outputs a metric reads, none of them an edit-able rule value.
 	"damage_credit":             true,
+	"round_entries":             true,
+	"player_streaks":            true,
 	"round_alive_counts":        true,
 	"death_utility":             true,
 	"death_drops":               true,
@@ -219,8 +222,9 @@ var wantMetricReadable = map[string]bool{
 	// may read — unlike the engine's own tables below).
 	"event_zones": true,
 	// Learned floors behind the replay's elevation marks: app state.
-	"floor_spots": false,
-	"floor_scans": false,
+	"floor_spots":      false,
+	"floor_scans":      false,
+	"floor_elevations": false,
 	// The zone-set WRITE hook's per-match record of which effective zone set its
 	// linkages were computed against (store zoneSetChanged): provenance of the
 	// linkage, not a fact a metric reads — denied like floor_scans.

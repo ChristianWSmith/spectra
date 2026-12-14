@@ -9,7 +9,7 @@
 // primary/secondary SPLIT is the frontend twin of the Go rule
 // (internal/models/weapons.go: IsPrimaryWeapon/IsSecondaryWeapon —
 // extract computes the state stream's stowed main-weapon ammo with it;
-// the two must classify identically, cf. the sideparity Go/JS twins).
+// the two must classify identically, cf. the Go loadout classifier).
 
 import { detonationStyle } from './landmarks.js';
 

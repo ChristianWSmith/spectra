@@ -34,7 +34,7 @@ func TestExtractionDeliversPricesWithoutImport(t *testing.T) {
 		t.Fatalf("store.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	as := &AnalyticsService{st: st}
+	as := newTestAnalytics(t, st)
 
 	// The run's database write, the way a promoted extraction makes it.
 	deliver := func(w mappack.WeaponData) error {
@@ -192,6 +192,12 @@ func TestExtractionDeliversPricesWithoutImport(t *testing.T) {
 
 	// …and the recompute brings it current under the new prices (the same
 	// contract the old import-time sync provided — now extraction's alone).
+	// The first run's stamps land before its runner slot is released, and a
+	// submit for a match still in flight is a no-op by design, so wait for the
+	// runner to go idle first.
+	waitUntil(t, "the first analysis run to release its slot", func() bool {
+		return as.rc.inFlight() == 0
+	})
 	if err := as.RecomputeAnalysis(id); err != nil {
 		t.Fatalf("RecomputeAnalysis (after price change): %v", err)
 	}

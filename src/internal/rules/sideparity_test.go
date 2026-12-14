@@ -8,12 +8,9 @@ import (
 	"testing"
 )
 
-// The cross-language fixture: the SAME JSON is asserted here and by
-// frontend/src/lib/sideparity.test.js (node --test), so the Go formula
-// and the frontend RoundStrip (frontend/src/lib/sideparity.js) can never
-// drift apart again. Go's production consumer of side parity is
-// rules.OtherSide; FlipIndexes is pinned here
-// for the frontend twin.
+// The side-parity fixture (testdata/sideparity.json) pins the Go rule: FlipIndexes,
+// sideInEra and TeamKeyAt over every case. Replay has no JavaScript twin any more: it reads
+// the stored team rows of the analysis stream, which TeamSides writes through TeamKeyAt.
 type sideparityCase struct {
 	Rounds    int      `json:"rounds"`
 	Switches  int      `json:"switches"`
@@ -136,10 +133,9 @@ func TestOtherSide(t *testing.T) {
 // side behind the ct side of counted round i — and the t side resolves
 // to the other team. This is the pin that keeps rules.TeamKeyAt (the
 // source of the stored `team` column on round_economy /
-// round_player_sides / round_side_classes) and frontend sideparity.js
-// teamKeyAt (the Economy view's per-team rollups) from drifting apart:
-// a stamp that moved here while the JS stayed would silently re-key the
-// Economy view's force/lost detail lines. Unknown sides resolve to the
+// round_player_sides / round_side_classes) and the stored rows the views read from
+// drifting apart: a stamp that moved here would silently re-key the Economy view's
+// force/lost detail lines. Unknown sides resolve to the
 // empty key — a stamped row then carries no team and drops out of
 // team-subject grouping, never a guessed team (the sideparity rule).
 func TestTeamKeyAtFixture(t *testing.T) {
@@ -165,7 +161,7 @@ func TestTeamKeyAtFixture(t *testing.T) {
 		}
 	}
 	// The exclusion rule at the stamp's edge: anything but ct/t yields
-	// the EMPTY key (the JS twin's null) — missing data is never a team.
+	// the EMPTY key — missing data is never a team.
 	for _, side := range []string{"", "CT", "ct2"} {
 		if got := TeamKeyAt(side, 0, 24, 1); got != "" {
 			t.Errorf("TeamKeyAt(%q, 0, 24, 1) = %q, want \"\"", side, got)

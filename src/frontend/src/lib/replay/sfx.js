@@ -1044,87 +1044,6 @@ export function bombAnnouncerCues(rows, rounds) {
 // 'announcer' bus per the product spec (bus choice — no new gain, no
 // new pref, no new event).
 
-// matchPointBefore — THE clinch predicate: given the scoreline BEFORE a
-// counted round ({ct, t} round wins), is either side ONE WIN from
-// taking the match? The CS2 MR12 + MR3-overtime rule (CS2.md "MR12
-// regulation + MR3 overtime"; predicate sources: CS wiki Competitive +
-// Overtime pages and Valve's MR12 statement via HLTV, all retrieved
-// 2026-11-09 — see the CS2.md draft in the work report):
-//   REGULATION — first to 13 round wins, capped at 24 rounds: a side at
-//     12 with the opponent at ≤11 is one win from 13 (so 12-X is a
-//     point for EITHER side). 12-12 is NOT a point: regulation ends
-//     there and the match goes to overtime (or ends tied where there is
-//     none), so no round ever starts at 12-12 needing only a 13th win.
-//   OVERTIME — after 12-12 the match plays MR3 blocks of 6 rounds,
-//     first to 4 block wins takes it: inside the CURRENT block a side at
-//     3 block wins (opponent ≤2) is one win from 4 — the first block's
-//     point scorelines are 15-X (X ≤14, never 15-15), the second block's
-//     18-X after a tied 3-3. A block that reaches 3-3 is COMPLETE:
-//     CS2 Premier ends the match there (draw) and other configurations
-//     start a fresh 0-0 block — so a round starting at block 3-3 is
-//     never a point either way. Completed ties are unwound from the
-//     overall scoreline by subtracting 3 per side per tie (each tied
-//     block awarded both sides exactly 3).
-// Non-MR12 formats (Wingman MR8 first-to-9, legacy MR15 first-to-16)
-// are OUTSIDE this rule: Wingman never reaches these scorelines (always
-// silent), while an MR15 demo could cue falsely at 12-11 / 15-X — the
-// product targets CS2 MR12. An unreachable, negative or non-finite
-// scoreline returns false (never a guess). Pure — unit-tested by
-// src/lib/sfx.test.js.
-export function matchPointBefore(ct, t) {
-  if (!Number.isFinite(ct) || !Number.isFinite(t) || ct < 0 || t < 0) return false;
-  if (ct <= 12 && t <= 12) {
-    if (ct === 12 && t <= 11) return true;
-    if (t === 12 && ct <= 11) return true;
-    return false; // below 12-12, or exactly 12-12 (overtime / tie follows)
-  }
-  if (ct < 12 || t < 12) return false; // unreachable scoreline → no cue
-  let a = ct - 12;
-  let b = t - 12;
-  while (a >= 3 && b >= 3) {
-    a -= 3; // a completed 3-3 OT block: +3 to each side, next block 0-0
-    b -= 3;
-  }
-  return (a === 3 && b <= 2) || (b === 3 && a <= 2);
-}
-
-// scorelineBefore — the scoreline BEFORE counted round `number`
-// ({ct, t}), or null when it cannot be resolved: a match-point decision
-// must never run on a guess (the roundEndCues silence convention).
-// Rounds are numbered in time order (extract's renumber), so
-// "number < n" is "played before this round"; knife/warmup rows drop
-// out through lib/rounds.js isCounted — the SAME counted gate
-// roundEndCues applies. A prior counted round resolves only with a
-// winner ('ct' / 't') or as a SETTLED draw (winner '' + reason 'Draw'
-// + endTick > 0 — roundEndCues' draw evidence, awarding neither side);
-// anything else (unknown winner, a draw with no end tick) makes the
-// whole scoreline unknown → null → silence.
-// Cross-reference: rounds.js scoreThrough is THE display scoreline
-// aggregate (it counts an unknown winner for NEITHER side on purpose —
-// a HUD readout may render partial data); a CLINCH decision may not,
-// hence this walk instead of a scoreThrough call. Pure.
-function scorelineBefore(rounds, number) {
-  let ct = 0;
-  let t = 0;
-  for (const r of rounds || []) {
-    if (!r || !Number.isFinite(r.number) || !isCounted(r) || r.number >= number) continue;
-    const winner = String(r.winner || '');
-    if (winner === 'ct') ct++;
-    else if (winner === 't') t++;
-    else if (
-      winner === '' &&
-      String(r.reason || '') === 'Draw' &&
-      Number.isFinite(r.endTick) &&
-      r.endTick > 0
-    ) {
-      // A settled draw awards neither side a round — resolved, keep counting.
-    } else {
-      return null; // unresolvable round → the scoreline is unknown
-    }
-  }
-  return { ct, t };
-}
-
 // matchPointCues — the match-POINT cue list: drawNorm round_start rows
 // JOINED to the GetRounds rows, the same roundEndCues shape (the
 // round_start event row is stamped at the SAME tick as the round row's
@@ -1134,11 +1053,13 @@ function scorelineBefore(rounds, number) {
 // so the cue fires exactly where freeze begins). One cue per match-point
 // round, so consecutive match-point rounds (12-X stays a point until
 // clinched) each get their own line:
-//   counted round, resolvable pre-round scoreline, one win from
-//     clinching (matchPointBefore) → 'matchpoint', bucket 'announcer'
-//   unknown round / knife/warmup (isCounted) / unresolvable scoreline
-//     (scorelineBefore) → NO cue, never a guess
-//   rows or rounds absent (setRounds has not arrived) → silence
+//   counted round whose teams-block row (the analysis stream, setTeams)
+//     carries a clinch flag → 'matchpoint', bucket 'announcer'. The flag is
+//     rules.MatchPoint over the stored TEAM scoreline (Go); this cue reads it
+//     and derives nothing (no side-based scoreline, no clinch rule here)
+//   unknown round / knife/warmup (isCounted) → NO cue
+//   no teams row for the round (analysis pending, or the scoreline unresolved)
+//     or rounds absent (setRounds has not arrived) → silence, never a guess
 // NO freeze gate, deliberately: unlike every other cue list here this
 // cue SITS at freeze start, so inFreezeTime (which opens the round's
 // window on this very tick) would always drop it. Deduped by (tick|name)
@@ -1156,8 +1077,10 @@ function scorelineBefore(rounds, number) {
 // stinger). Ordinary non-jump crossings keep their existing
 // re-fire-per-crossing behaviour — loops included; only the jump path
 // consults the set.
-export function matchPointCues(rows, rounds) {
+export function matchPointCues(rows, rounds, teams) {
   const byNumber = roundsByNumber(rounds);
+  const byRound = new Map();
+  for (const t of teams || []) if (t && Number.isFinite(t.round)) byRound.set(t.round, t);
   const seen = new Set();
   const out = [];
   for (const row of rows || []) {
@@ -1165,8 +1088,10 @@ export function matchPointCues(rows, rounds) {
     if (String(row.kind || '') !== 'round_start') continue;
     const rnd = byNumber.get(row.round);
     if (!rnd || !isCounted(rnd)) continue; // unknown or knife/warmup round → silence
-    const score = scorelineBefore(rounds, rnd.number);
-    if (!score || !matchPointBefore(score.ct, score.t)) continue;
+    const t = byRound.get(rnd.number);
+    // The clinch flags are the analysis stream's (teams block, rules.MatchPoint over the
+    // stored team scoreline). No row (pending, or the round is not in the stream) is silence.
+    if (!t || !(t.matchPointCT || t.matchPointT)) continue;
     const key = `${row.tick}|matchpoint`;
     if (seen.has(key)) continue;
     seen.add(key);
@@ -1533,6 +1458,7 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
   // Cue inputs (pushed by the Replay at its load/engine push sites).
   let landmarkRows = []; // drawNorm — the ONE source of util + knife cues
   let rounds = null; // GetRounds rows — the freeze gate (rounds.js)
+  let teams = []; // the analysis stream's teams rows (analysisstream.js teamRows) — the clinch flags
   let utilCues = []; // grenadeCues + bounceCues merged (rebuildCues) — tick-sorted
   let throwHits = []; // throwCues(landmarkRows, rounds) — tick-sorted
   let soundEvents = []; // setSoundEvents — the sound_events rows (footsteps…)
@@ -2262,7 +2188,7 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
     // match-point sub-list is kept separately too — the jump path
     // (deliberate exception #2) selects from it without scanning every
     // announcer cue.
-    matchPointList = matchPointCues(landmarkRows, rounds);
+    matchPointList = matchPointCues(landmarkRows, rounds, teams);
     announcerCues = [
       ...bombAnnouncerCues(landmarkRows, rounds),
       ...roundEndCues(landmarkRows, rounds),
@@ -2304,6 +2230,13 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
     // (silence until this arrives).
     setRounds(rs) {
       rounds = rs || null;
+      cuesDirty = true;
+    },
+    // setTeams hands over the analysis stream's teams rows (analysisstream.js
+    // teamRows; [] while the analysis is pending). The match-point cue reads
+    // its clinch flags from them and plays nothing without them.
+    setTeams(rs) {
+      teams = Array.isArray(rs) ? rs : [];
       cuesDirty = true;
     },
     // setSoundEvents pushes the match's sound_events rows (the Replay

@@ -88,11 +88,10 @@ const svelteCompile = (src, filename, out) => {
   return out;
 };
 
-// Plain ESM deps of RoundStrip → local copies (sideparity.js imports
-// ./rounds.js and teams.js imports ./sideparity.js — the copies keep
-// their own relative imports and resolve inside this directory). No
-// kvstore stand-in: RoundStrip reads no preference key anymore.
-for (const f of ['rounds.js', 'sideparity.js', 'teams.js', 'router.js']) {
+// Plain ESM deps of RoundStrip → local copies (the copies keep their own
+// relative imports and resolve inside this directory). No kvstore stand-in:
+// RoundStrip reads no preference key anymore.
+for (const f of ['rounds.js', 'teams.js', 'router.js']) {
   writeFileSync(join(dir, f), readFileSync(join('src/lib', f), 'utf8'));
 }
 // RoundStrip reaches builtinhelpers.js (DASH) and its closure; services.js is the scripted stub.
@@ -101,7 +100,6 @@ copyClosure({ dir, entries: ['builtinhelpers.js'] });
 // RoundStrip → rewrite its ../ imports to the local copies; the strings
 // catalog resolves from the real tree (Strings Stage 3 plumbing).
 const rsSrc = readFileSync('src/lib/components/RoundStrip.svelte', 'utf8')
-  .replace("from '../sideparity.js'", "from './sideparity.js'")
   .replace("from '../teams.js'", "from './teams.js'")
   .replace("from '../rounds.js'", "from './rounds.js'")
   .replace("from '../router.js'", "from './router.js'")
@@ -124,11 +122,35 @@ const target = document.createElement('div');
 document.body.appendChild(target);
 
 let inst = null;
+// The teams rows the stream would carry for these rounds: the team on each side of each
+// round and the winning team (the TeamSides output). A test-side stand-in for the stored
+// rows: counted rounds (number >= 1) in order, era = the side switches reached so far
+// (switch 1 after counted round 12, then 27 and every 3), the team keys are the final sides.
+function teamRowsFor(rounds, switches) {
+  const counted = rounds.filter((r) => r.number >= 1).map((r) => r.number);
+  const flips = [];
+  for (let k = 1; k <= switches; k++) {
+    const idx = k === 1 ? 12 : 27 + 3 * (k - 2);
+    if (idx > 0 && idx < counted.length) flips.push(idx);
+  }
+  const eraOf = (idx) => flips.filter((f) => f <= idx).length;
+  const ctSideIn = (era) => ((Math.abs(Math.max(1, switches + 1) - 1 - era) % 2 === 0) ? 'ct' : 't');
+  return rounds.map((r) => {
+    const idx = counted.indexOf(r.number);
+    const era = idx < 0 ? 0 : eraOf(idx);
+    const ctSide = ctSideIn(era); // the side the team that finished CT held in this round
+    const teamOnCT = ctSide === 'ct' ? 'ct' : 't';
+    const teamOnT = teamOnCT === 'ct' ? 't' : 'ct';
+    const winner = r.winner === 'ct' ? teamOnCT : r.winner === 't' ? teamOnT : '';
+    return { round: r.number, teamOnCT, teamOnT, winner, scoreBefore: null, matchPointCT: false, matchPointT: false };
+  });
+}
+
 async function showStrip(rounds, opts = {}) {
   if (inst) unmount(inst);
   globalThis.__rounds = rounds;
   globalThis.__current = opts.current || 0;
-  globalThis.__sideSwitches = opts.sideSwitches ?? 1;
+  globalThis.__teams = teamRowsFor(rounds, opts.sideSwitches ?? 1);
   inst = mount(mod.default, { target });
   await sleep();
 }
@@ -212,7 +234,7 @@ check('every row still renders', cells().length === 7, String(cells().length));
 
 console.log('D. parity: arrows follow the FULL round list, legacy rows included');
 await showStrip(legacy);
-// sideAtRound over the full list: with only FOUR counted rounds the
+// the stored sides over the full list: with only FOUR counted rounds the
 // recorded switch (which lands after counted round 12) has not happened
 // yet, so every cell reads era 0 — the team above (which FINISHED CT)
 // played T in all of them. The legacy pre-match rows must not shift any

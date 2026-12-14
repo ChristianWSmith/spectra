@@ -1,7 +1,7 @@
 import { warm, compileIdle } from './compile-worker-node.mjs';
 await warm();
 // jsdom driver for Utility: the damage bars' design-language channels
-// (COLOR = the side each team held IN THAT round via sideparity.sideAtRound,
+// (COLOR = the side each team held IN THAT round via the stored round sides,
 // with the era flip visible across the halftime switch; PATTERN = team
 // identity: retired by owner ruling R-F, team colour only, no stripe overlay), the blind-time chart's TWIN channels and its honest
 // label (C8), the owner's zero → em-dash rule (damage / affected / blind
@@ -9,8 +9,8 @@ await warm();
 // coordinate carve-out over the THROW origin (dashes only when BOTH
 // components are 0 — an unpaired row has no origin and dashes), the
 // throw-based cells (a paired row's clock/tooltip/▶ stamp/labels show the
-// PAIRED THROW's tick, an unpaired row falls back to the detonation's —
-// never an interpolated throw time), the dead site column's removal
+// PAIRED THROW's tick, an unpaired row dashes — never the detonation's tick
+// and never an interpolated throw time), the dead site column's removal
 // (markup + CSS), the retired events button, the icon-only throw ▶ as the
 // row's LEADING cell (tick + the loop-length loop — LOOP_SECS, 5 s — + the thrower as the camera follow — never a filter), the
 // C9 hint-line removal, and the C7 consolidation: ONE card carrying the
@@ -248,7 +248,7 @@ function buildDb() {
   evSeq = 0;
   db.prepare("INSERT INTO matches (id, sha256, tick_rate, side_switches) VALUES (?, 'fixture', ?, ?)").run(match.id, match.tickRate, match.sideSwitches);
   for (const r of rounds) {
-    db.prepare('INSERT INTO rounds (match_id, number, winner, start_tick, end_tick) VALUES (?, ?, ?, ?, ?)').run(match.id, r.number, r.winner, r.startTick, r.endTick);
+    db.prepare('INSERT INTO rounds (match_id, number, winner, winner_team, start_tick, end_tick) VALUES (?, ?, ?, ?, ?, ?)').run(match.id, r.number, r.winner, winnerTeamOf(r), r.startTick, r.endTick);
   }
   for (const p of scoreboard) {
     db.prepare('INSERT INTO players (match_id, steam_id, name, side, is_bot) VALUES (?, ?, ?, ?, 0)').run(match.id, p.steamId, p.name, p.side);
@@ -303,6 +303,13 @@ const rounds = Array.from({ length: 13 }, (_, i) => ({
   endTick: (i + 1) * 2000 - 500,
   freezeEndTick: i * 2000 + 160,
 }));
+// The winning team (rounds.winner_team, stamped at ingest): the team on the winning side that round. Through
+// the one switch after round 12 the CT side was the other team, so a CT win before it is the T team's; after it
+// the sides are back to the final sides (the same rule as runningScoreRows).
+function winnerTeamOf(r) {
+  if (r.winner !== 'ct' && r.winner !== 't') return '';
+  return r.number <= 12 ? (r.winner === 'ct' ? 't' : 'ct') : r.winner;
+}
 const scoreboard = [
   { steamId: 'A', name: 'alice', side: 'ct', kills: 1 },
   { steamId: 'B', name: 'bob', side: 't', kills: 1 },
@@ -314,9 +321,8 @@ const scoreboard = [
 // renders). Every row carries its THROW-side facts in the store's row
 // order (effective throw tick within a round): row 1 is the UNPAIRED
 // fallback (throwTick 0 + zeroed throw coordinates — exactly what the
-// service sends when no throw paired: its tick cells fall back to the
-// detonation tick and its place cell dashes, never an interpolated throw
-// time). The paired rows' detX/detY deliberately DIFFER from their
+// service sends when no throw paired: its tick cells dash, never the
+// detonation tick nor an interpolated throw time, and its place cell dashes). The paired rows' detX/detY deliberately DIFFER from their
 // throwX/throwY, so a pin over the rendered cell proves the THROW
 // position is what shows and the stored detonation coordinates never do.
 const rows = [
@@ -597,9 +603,8 @@ check(
 );
 
 console.log("H. the throw ▶ seeks + follows the THROWER (icon-only, no filter)");
-// The FIRST row is the UNPAIRED fixture row (throwTick 0): its stamp
-// therefore reads the detonation tick — the honest fallback, never an
-// interpolated throw time (the paired row's own cells are pinned in H2).
+// The FIRST row is the UNPAIRED fixture row (throwTick 0): with no stored throw tick the
+// ▶ has no tick to seek to, so it navigates nowhere (the paired row's ▶ is pinned in H2).
 const throwBtn = $('.util-nade .util-actions button');
 check('a throw ▶ rendered', !!throwBtn, 'no .util-actions button');
 check(
@@ -613,21 +618,17 @@ check(
   throwBtn?.getAttribute('aria-label') === 'Watch this throw — follow alice',
   throwBtn?.getAttribute('aria-label'),
 );
+const navsBeforeThrow = (globalThis.__nav || []).length;
 throwBtn.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
 await sleep();
 const navThrow = (globalThis.__nav || [])[(globalThis.__nav || []).length - 1];
 check(
-  'throw ▶ stamps tick + the loop-length loop + follow=thrower, no filter',
-  !!navThrow &&
-    navThrow.includes('tick=1500') &&
-    navThrow.includes('loop=1180,1820') &&
-    navThrow.includes('follow=A') &&
-    !navThrow.includes('cat=') &&
-    !navThrow.includes('roundFrom'),
-  navThrow || 'no navigation',
+  'throw ▶ on an unpaired row (no stored throw tick) navigates nowhere: no detonation tick is invented',
+  (globalThis.__nav || []).length === navsBeforeThrow,
+  navThrow ?? 'no navigation',
 );
 
-console.log('H2. throw-based cells: a paired row shows its THROW tick, an unpaired row falls back to the detonation’s');
+console.log('H2. throw-based cells: a paired row shows its THROW tick, an unpaired row dashes (never the detonation’s)');
 const cellRow = (i) => $$('.util-nade')[i];
 // The flash row pairs throw 1650 with detonation 1700 — every throw-based
 // cell must read 1650, and the clock discriminates (0:26 vs 0:27).
@@ -657,13 +658,13 @@ check(
     !navPaired.includes('tick=1700'),
   navPaired || 'no navigation',
 );
-// The unpaired row's own clock/tooltip (its stamp + loop are the H pins
-// above): the detonation tick stays, no throw time is invented.
+// The unpaired row's own clock/tooltip (its ▶ is pinned in H above): with no stored throw tick the
+// clock and tooltip dash (UtilLogRow effTick), and the detonation tick is never shown in their place.
 const unpairedTick = cellRow(0)?.querySelector('.util-tick');
 check(
-  'unpaired row (no throw tick): clock + tooltip keep the detonation tick (0:23 / "tick 1500 …")',
-  unpairedTick?.textContent.trim() === '0:23' &&
-    unpairedTick?.getAttribute('title') === 'tick 1500 — time into round 1',
+  'unpaired row (no throw tick): clock + tooltip dash (— / —), never the detonation tick (0:23 / "tick 1500 …")',
+  unpairedTick?.textContent.trim() === '—' &&
+    unpairedTick?.getAttribute('title') === '—',
   `${unpairedTick?.textContent} [${unpairedTick?.getAttribute('title')}]`,
 );
 

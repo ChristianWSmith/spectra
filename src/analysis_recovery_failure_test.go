@@ -32,7 +32,7 @@ func TestRecoveryAnalysisFailureMarksMatchFailed(t *testing.T) {
 		t.Fatalf("store.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	as := &AnalyticsService{st: st}
+	as := newTestAnalytics(t, st)
 
 	id := seedReadyMatch(t, st, 1)
 	stampEncounterBuildLive(t, st, id)
@@ -128,7 +128,7 @@ func TestRecoveryAnalysisInfrastructureFailureKeepsMatchReady(t *testing.T) {
 		t.Fatalf("store.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	as := &AnalyticsService{st: st}
+	as := newTestAnalytics(t, st)
 
 	id := seedReadyMatch(t, st, 1)
 

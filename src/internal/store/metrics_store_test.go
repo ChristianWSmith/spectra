@@ -23,7 +23,7 @@ import (
 // their current generation (metric_values), never definitions.
 var metricColumnsContract = []string{
 	"id", "name", "title", "short_name", "expr", "run_expr", "format", "doc", "origin",
-	"plugin_id", "touched", "version", "created_at", "held", "enabled",
+	"plugin_id", "touched", "version", "created_at", "held", "enabled", "direction", "career_twin",
 }
 
 // schemaSeededBuiltins is the schema.sql seed's per-row contract: every

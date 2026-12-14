@@ -24,7 +24,7 @@ globalThis.fetch = (url, opts) =>
 // jsdom driver for the match-details table consistency pass: the Rounds
 // tab table and the Economy buy-types table (the far-left watch columns
 // and their round-level ▶ stamping, side-colored TEAM names in the
-// Winner cells via sideparity.winnerTeamKey + components/WinnerCell,
+// Winner cells via components/WinnerCell,
 // the loss-bonus pip stacks, the `.split-before` side-switch boundary
 // row via rounds.separatorFlags, the retired yellow pistol pip) and the
 // EconCurve per-money-era stroke colors (one <path> per team per money
@@ -74,10 +74,24 @@ const { compile, compileModule } = await import('svelte/compiler');
 const { readFileSync, writeFileSync, mkdirSync, readdirSync, statSync, realpathSync } = await import('node:fs');
 const { dirname, join, normalize, relative } = await import('node:path');
 const { pathToFileURL } = await import('node:url');
-// The stored-row oracle below resolves per-team keys with the REAL
-// side-parity module (the same teamKeyAt the retired view computation
-// called and the stored team stamps are written through).
-const { teamKeyAt } = await import('../src/lib/sideparity.js');
+// The stored-row oracle below resolves per-team keys with the TeamSides side-switch
+// rule (rules.TeamKeyAt in Go, pinned by internal/rules sideparity_test.go): the team
+// key of the side a round's row names, 'ct' | 't' for the team's FINAL side, null for
+// an unknown side. A test-only oracle; the product reads the stored team stamps.
+const teamKeyAt = (side, index, counted, switches) => {
+  if (side !== 'ct' && side !== 't') return null;
+  const n = Math.trunc(counted);
+  const s = Math.max(0, Math.trunc(switches));
+  let era = 0;
+  for (let k = 1; k <= s; k++) {
+    const flip = k === 1 ? 12 : 27 + 3 * (k - 2);
+    if (flip > 0 && flip < n && flip <= index) era++;
+  }
+  const eras = Math.max(1, s + 1);
+  const flipped = Math.abs(eras - 1 - era) % 2 === 1;
+  const ctSide = flipped ? 't' : 'ct'; // the side the final-CT team held in this era
+  return ctSide === side ? 'ct' : 't';
+};
 
 const dom = new JSDOM('<!doctype html><html><body></body></html>', {
   pretendToBeVisual: true,

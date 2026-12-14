@@ -81,8 +81,22 @@ const testEncounterBuild = "eb-v1"
 // for the freshness check: the stamp alone is what the predicates read).
 func stampMatchAt(t *testing.T, s *Store, matchID int64, fps map[string]string) {
 	t.Helper()
+	m, err := s.GetMatch(matchID)
+	if err != nil {
+		t.Fatalf("GetMatch: %v", err)
+	}
+	// EncounterBuild's stamp is "<fingerprint>:<map geometry hash>" (the import
+	// writes it that way), so publish the map's hash and fold it in, as the
+	// EncounterBuild step does.
+	if err := s.PublishMapGeometryHash(m.Map, testGeometryHash); err != nil {
+		t.Fatalf("PublishMapGeometryHash: %v", err)
+	}
 	for _, d := range stampedDerivations {
-		if err := s.WriteDerivation(matchID, d, fps[d], func(*sql.Tx) error { return nil }); err != nil {
+		stamp := fps[d]
+		if d == EncounterBuildDerivation {
+			stamp += ":" + testGeometryHash
+		}
+		if err := s.WriteDerivation(matchID, d, stamp, func(*sql.Tx) error { return nil }); err != nil {
 			t.Fatalf("WriteDerivation(%s): %v", d, err)
 		}
 	}

@@ -18,6 +18,8 @@
 //   smokes   [round, entity, detTick, expTick|null, x, y, z, cells] (smokevoxels.js)
 //   doors    [class, x, y, z, gone, damaged] (doors.js parseDoorSpans)
 //   floors   the elevation document (null when the map has no floor file)
+//   teams    [round, teamOnCT, teamOnT, winner, scoreBefore|null, matchPointCT,
+//             matchPointT] per counted round (the TeamSides rows, team keys 'ct' | 't')
 //
 // Each document is fetched once per Replay session (memoized per match);
 // forgetAnalysisStream clears it when a Replay opens, so a republished stream is
@@ -110,4 +112,25 @@ export function windowRows(stream) {
 export function floorDocument(stream) {
   if (!stream || stream.state !== CURRENT) return null;
   return stream.doc.floors || null;
+}
+
+// teamRows is the teams block as one object per counted round, in round order:
+// { round, teamOnCT, teamOnT, winner, scoreBefore, matchPointCT, matchPointT }.
+// teamOnCT / teamOnT are the team keys holding the CT and T sides that round
+// ('' = unknown); winner is the winning team key ('' = a draw or unknown);
+// scoreBefore is [wins of the team keyed 'ct', wins of the team keyed 't'] before
+// the round, or null when unresolvable; matchPointCT / matchPointT say that team is
+// one round win from the match. Pending answers no rows: nothing here is a guess.
+export function teamRows(stream) {
+  if (!stream || stream.state !== CURRENT) return [];
+  const rows = Array.isArray(stream.doc.teams) ? stream.doc.teams : [];
+  return rows.map((t) => ({
+    round: t[0],
+    teamOnCT: t[1] || '',
+    teamOnT: t[2] || '',
+    winner: t[3] || '',
+    scoreBefore: Array.isArray(t[4]) ? [t[4][0], t[4][1]] : null,
+    matchPointCT: t[5] === true,
+    matchPointT: t[6] === true,
+  }));
 }

@@ -21,7 +21,7 @@
   //                  (CompareRounds' compact sequence) the legacy tick
   //                  cell renders unchanged
   //   tickRate     — match tick rate for the time cell (null or 0 → a dash, never a guessed rate)
-  //   players, sideSwitches, rounds — optional side inputs for chat rows'
+  //   players, roundSides — optional side inputs for chat rows'
   //                  channel tag (fmt.chatTag + teams.playerSideAt): the
   //                  [ALL]/[T]/[CT] bracket after the speaker's name.
   //                  Without them (CompareRounds' compact sequence) team
@@ -54,8 +54,7 @@
     roundByNumber = null,
     tickRate = null,
     players = null,
-    sideSwitches = 0,
-    rounds = null,
+    roundSides = null,
     onselect = () => {},
     onseek = () => {},
     seekTitle = '',
@@ -92,7 +91,7 @@
   // never a guess); system rows (channel '') never get one.
   const chatTagText = $derived(
     row.source === 'chat'
-      ? chatTag(row.channel || '', playerSideAt(players, sideSwitches, rounds, row.round, row.steamId, row.who))
+      ? chatTag(row.channel || '', playerSideAt(players, roundSides, row.round, row.steamId, row.who))
       : '',
   );
 

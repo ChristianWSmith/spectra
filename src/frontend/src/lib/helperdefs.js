@@ -7,7 +7,7 @@
 // this one module: a compiled builtin imports the names it uses from here, and
 // componentruntime/compile.js's BUILTIN_HELPERS registry lists which names a
 // builtin may take (a user component takes none). Each name is the canonical
-// function of its module (lib/fmt.js, rounds.js, sideparity.js, teams.js,
+// function of its module (lib/fmt.js, rounds.js, teams.js,
 // econ.js, nav.js), imported and re-exported here; this module holds no second
 // implementation. chatTag comes from fmt.js and is re-exported above. builtinhelpers.test.js pins
 // the re-exports.
@@ -33,10 +33,9 @@ import { progressive } from './progressive.js';
 import { barRow, bySide, econColumns, econValue, gearLoadout, gearLoadoutLines, isKnife, lossPips, BUY_CLASSES } from './econ.js';
 import { asTick, entryLoopAround, entryLoopSpan, isSteam, openProfile, replayHash } from './nav.js';
 import { moneyResetIndexes, roundEndTick, roundIndexLabel, roundScoreAt, roundScoreLabel, roundStartTick, scoreThrough, separatorAfter, separatorFlags } from './rounds.js';
-import { eraOf, flipIndexes, sideAtRound, sideInEra, startSideFor, teamKeyAt, winnerTeamKey } from './sideparity.js';
 import { synthTeamName, teamNames, teamClass, roundCutClasses, scoreline } from './teams.js';
 import { roundPlayRange } from './rounds.js';
-export { econColumns, econValue, gearLoadout, gearLoadoutLines, entryLoopAround, entryLoopSpan, eraOf, flipIndexes, isKnife, isSteam, lossPips, moneyResetIndexes, roundEndTick, roundIndexLabel, roundScoreAt, roundScoreLabel, roundStartTick, scoreThrough, separatorAfter, separatorFlags, sideAtRound, sideInEra, startSideFor, synthTeamName, teamKeyAt, teamNames, teamClass, roundCutClasses, winnerTeamKey, scoreline };
+export { econColumns, econValue, gearLoadout, gearLoadoutLines, entryLoopAround, entryLoopSpan, isKnife, isSteam, lossPips, moneyResetIndexes, roundEndTick, roundIndexLabel, roundScoreAt, roundScoreLabel, roundStartTick, scoreThrough, separatorAfter, separatorFlags, synthTeamName, teamNames, teamClass, roundCutClasses, scoreline };
 // mapPath is the route of one map's page (#/map/:name), null for a name with
 // no valid map id — the map cell of a match row links through it.
 export { mapPath } from './maps.js';

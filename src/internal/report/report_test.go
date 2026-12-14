@@ -243,13 +243,15 @@ func TestRenderMatchSnapshot(t *testing.T) {
 	for _, want := range []string{
 		"Alpha 3 – 2 Bravo", // team names, never the sides (sides switch)
 		"player0", "player9",
-		"| 1 | Alpha | ctWin |", // rounds table row: winner is the team name, reason the stored reason
 		"| Round | Winner | CT buy | T buy |",
+		// The winner column is analysis-owned (rounds.winner_team, TeamSides): an
+		// unanalysed match shows the dash here and the team name after analyze
+		// (see the post-analyze rows below).
 		// Unanalyzed fixture = the pre-change-DB statement: no stored
 		// round label and no stored side classes render as the dash —
 		// the retired read-time fill would have shown "full" here
 		// (behavior change, 2026-11-12: report rows are stored reads).
-		"| 1 | Alpha | — | — | 24000 | 21000 |",
+		"| 1 | — | — | — | 24000 | 21000 |",
 		"vtest-1",
 	} {
 		if !strings.Contains(out, want) {
@@ -288,6 +290,7 @@ func TestRenderMatchSnapshot(t *testing.T) {
 		t.Fatalf("Render (post-analyze): %v", err)
 	}
 	for _, want := range []string{
+		"| 1 | Alpha | ctWin |",           // rounds table row: winner is the team name (rounds.winner_team, analysis-owned), reason the stored reason
 		"| 1 | Alpha | pistol | pistol |", // round 1: stored label + stored side classes
 		"| 2 | Bravo | full | full |",     // round 2: a full buy on both sides
 	} {
