@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/ChristianWSmith/spectra/internal/analytics"
 	"github.com/ChristianWSmith/spectra/internal/library"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/sidecar"
@@ -13,12 +14,22 @@ import (
 )
 
 // TestGoldenReplayRowsEqualDatabase pins the replay row stream (rows.json)
-// to the store reads Replay used before it: on every golden demo, the rows
-// written to disk, decoded, deep-equal the store's GetEvents for
-// sidecar.ReplayRowKinds projected to the fields Replay reads, compared by seq
-// and in the store's order. The read happens after SaveExtracted and before any
-// analysis, so the kill-credit fields are absent and are not in the stream.
-// weapon_drop rows (death_drops, analysis) never appear in it.
+// to the store reads in BOTH states it ships in (owner ruling, 2026-12-14):
+//
+//   - pre-analysis, the import's own write: the rows carry the round the import
+//     OBSERVED at dispatch — the state a match whose analysis has not run (or
+//     failed) really has on disk;
+//   - post-analysis, the publish rewrite (library.RewriteReplayRounds, which
+//     PublishAnalysis runs after every run's DB commits): the rows carry the
+//     ATTRIBUTED round RoundAttribution wrote, so sidecar round == DB
+//     attributed round and the feed scopes a boundary row the way the Match
+//     view shows it.
+//
+// On every golden demo the rows written to disk, decoded, deep-equal the
+// store's GetEvents for sidecar.ReplayRowKinds projected to the fields Replay
+// reads, compared by seq and in the store's order. The kill-credit fields are
+// absent and are not in the stream; weapon_drop rows (death_drops, analysis)
+// never appear in it.
 func TestGoldenReplayRowsEqualDatabase(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping golden-demo parse in -short mode")
@@ -30,6 +41,7 @@ func TestGoldenReplayRowsEqualDatabase(t *testing.T) {
 	if len(files) == 0 {
 		t.Skip("no golden demos present")
 	}
+	movedTotal := 0
 	for _, path := range files {
 		name := filepath.Base(path)
 		if skip, reason := shouldSkip(path); skip {
@@ -50,6 +62,7 @@ func TestGoldenReplayRowsEqualDatabase(t *testing.T) {
 			t.Fatalf("%s: SaveExtracted: %v", name, err)
 		}
 
+		// Pre-analysis: the import's write, carrying the observed rounds.
 		got, err := library.ReplayRows(st, id)
 		if err != nil {
 			t.Fatalf("%s: ReplayRows: %v", name, err)
@@ -72,7 +85,46 @@ func TestGoldenReplayRowsEqualDatabase(t *testing.T) {
 		if !reflect.DeepEqual(decoded, want) {
 			t.Errorf("%s: rows.json differs from the store reads (got %d, want %d rows)", name, len(decoded), len(want))
 		}
+
+		// Post-analysis: the analysis run attributes the boundary rows, and the
+		// publish's rewrite is what puts the attributed rounds on disk.
+		cfg := analytics.ConfigFrom(models.AnalysisConfig{
+			TradeWindowS:     5.0,
+			TradeOppDistance: store.DefaultConfig.TradeOppDistance,
+			VisGridN:         store.DefaultConfig.VisGridN, VisRequired: store.DefaultConfig.VisRequired, VisMinTicks: store.DefaultConfig.VisMinTicks, VisGapTicks: store.DefaultConfig.VisGapTicks, VisMaxDistance: store.DefaultConfig.VisMaxDistance,
+		}, defaultBuy(), 0)
+		if err := analytics.Compute(st, id, cfg); err != nil {
+			t.Fatalf("%s: analytics.Compute: %v", name, err)
+		}
+		if err := library.RewriteReplayRounds(st, id, dbDir); err != nil {
+			t.Fatalf("%s: RewriteReplayRounds: %v", name, err)
+		}
+		rawAfter, err := sidecar.ReadRows(dbDir)
+		if err != nil {
+			t.Fatalf("%s: ReadRows (after analysis): %v", name, err)
+		}
+		decodedAfter := decodeRowsJSON(t, rawAfter)
+		wantAfter := oracleRows(t, st, id)
+		if !reflect.DeepEqual(decodedAfter, wantAfter) {
+			t.Errorf("%s: rows.json after analysis differs from the attributed store reads (got %d, want %d rows)", name, len(decodedAfter), len(wantAfter))
+		}
+		moved := 0
+		if len(decodedAfter) == len(decoded) {
+			for i := range decodedAfter {
+				if decoded[i].Round != decodedAfter[i].Round {
+					moved++
+				}
+			}
+		}
+		movedTotal += moved
+		t.Logf("%s: %d of %d rows rewritten to the attributed round", name, moved, len(decodedAfter))
 		_ = st.Close()
+	}
+	// Non-vacuity: the rewrite exists because boundary rows really move on the
+	// golden pool. A zero here means the pin proves nothing — investigate the
+	// attribution rule (or the demo pool) rather than deleting this.
+	if movedTotal == 0 {
+		t.Error("no golden row moved round under RoundAttribution: the post-analysis pin is vacuous")
 	}
 }
 
