@@ -38,33 +38,50 @@ const (
 // is spelled as GLOB. A map that is not official is no map unit.
 const officialMapSQL = `mt.map GLOB 'de_*' AND length(mt.map) > 3 AND mt.map NOT GLOB '*[^a-z0-9_]*'`
 
+// bindInfo is a statement's bind classification: its shape (see bindShape)
+// plus whether it binds :match_id — the flag that says the statement's units
+// are keyed to a match, which is what makes a FAILED match's refusal its own
+// (the failed-match state read asks it of every metric of the unit's match).
+type bindInfo struct {
+	shape      bindShape
+	matchBound bool
+}
+
 // classifyBinds is the one spelling of a statement's bind shape, shared by the
 // library coverage (rawBehind) and the per-unit read.
 func classifyBinds(expr string) bindShape {
+	return analyzeBinds(expr).shape
+}
+
+// analyzeBinds is classifyBinds with the :match_id flag: ONE parse answers
+// both, so a coverage load classifies each statement once.
+func analyzeBinds(expr string) bindInfo {
 	st, gerr := AnalyzeMetricSQL(expr, nil)
 	if gerr != nil {
-		return bindUnparsed
+		return bindInfo{shape: bindUnparsed}
 	}
 	used := map[string]bool{}
 	for _, b := range st.Binds {
 		used[b] = true
 	}
+	var shape bindShape
 	switch {
 	case used[":match_id"] && !used[":steam_id"] && !used[":round"]:
-		return bindMatch
+		shape = bindMatch
 	case used[":steam_id"] && (used[":match_id"] || used[":round"]):
-		return bindConstBehind
+		shape = bindConstBehind
 	case used[":round"] && !used[":match_id"]:
-		return bindConstBehind
+		shape = bindConstBehind
 	case used[":steam_id"]:
-		return bindSteam
+		shape = bindSteam
 	case used[":round"]:
-		return bindRound
+		shape = bindRound
 	case used[":map_name"]:
-		return bindMap
+		shape = bindMap
 	default:
-		return bindLibrary
+		shape = bindLibrary
 	}
+	return bindInfo{shape: shape, matchBound: used[":match_id"]}
 }
 
 // libraryMissing is the library-wide Behind word of a shape: true when some
@@ -117,11 +134,17 @@ func (s *Store) libraryMissing(shape bindShape, metricID int64, version int, der
 
 // UnitCoverage is ONE metric's coverage answer for ONE unit: Behind is the
 // unit's own answer, Enabled is the metric's flag (a disabled metric is never
-// behind).
+// behind), and AnalysisFailed is the ONE refusal that is terminal: the unit is
+// keyed to a match whose analysis FAILED (matches.status 'failed'), so its
+// analysis-dependent rows cannot arrive until someone reprocesses the match
+// (store.AnalysisPending refuses the unit for exactly that reason; the state
+// reads word it failed with the reprocess reason instead of pending —
+// metriccompute.go's computeState).
 type UnitCoverage struct {
-	MetricID int64
-	Enabled  bool
-	Behind   bool
+	MetricID       int64
+	Enabled        bool
+	Behind         bool
+	AnalysisFailed bool
 }
 
 // unitMetric is one metric's shared part of the per-unit read.
@@ -130,6 +153,10 @@ type unitMetric struct {
 	version int
 	shape   bindShape // set only for an enabled metric with a known touched set
 	enabled bool
+	// matchBound is true when the statement binds :match_id: its units are
+	// keyed to a match, so a FAILED match's refusal is its own (ForMatch's
+	// AnalysisFailed flag).
+	matchBound bool
 	// fixed is the answer for every unit when the metric has no per-unit
 	// probe (disabled, touched unknown, unparsed, the constant shapes, and the
 	// library-wide round and library shapes).
@@ -204,7 +231,8 @@ func (s *Store) LoadUnitCoverage() (*UnitCoverageView, error) {
 			m.fixed = true
 		default:
 			m.derivs = derivationsTouching(r.touched)
-			m.shape = classifyBinds(r.expr)
+			info := analyzeBinds(r.expr)
+			m.shape, m.matchBound = info.shape, info.matchBound
 			switch m.shape {
 			case bindUnparsed, bindConstBehind:
 				m.fixed = true
@@ -239,7 +267,19 @@ func (v *UnitCoverageView) libraryWord(i int) (bool, error) {
 // the metric (the per-unit spelling of staleMatchUnits). A :steam_id metric has
 // no per-match list, so it keeps its library-wide word, as the scoped read
 // always did. Every other metric keeps its shared answer.
+//
+// The match's own analysis verdict rides along (AnalysisFailed): a match whose
+// analysis FAILED refuses every match-bound, analysis-dependent unit of it
+// forever (the read gate's AnalysisPending refusal, which never clears without
+// a reprocess), so those units report the terminal refusal instead of the
+// pending word the other refusals keep. Every other unit — a ready match
+// waiting on its analysis, a fact-only metric, a career or library unit — is
+// answered exactly as before.
 func (v *UnitCoverageView) ForMatch(matchID int64) ([]UnitCoverage, error) {
+	failed, err := v.s.matchAnalysisFailed(matchID)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]UnitCoverage, 0, len(v.metrics))
 	for i, m := range v.metrics {
 		behind := m.fixed
@@ -253,9 +293,53 @@ func (v *UnitCoverageView) ForMatch(matchID int64) ([]UnitCoverage, error) {
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, UnitCoverage{MetricID: m.id, Enabled: m.enabled, Behind: behind})
+		// The failed-match refusal, asked only when it can answer true: the
+		// match failed, the unit is keyed to it, and its metric reads an
+		// analysis table (the same three conditions store.AnalysisPending's
+		// match branch refuses on).
+		analysisFailed := false
+		if failed && m.matchBound && len(m.derivs) > 0 {
+			analysisFailed, err = v.s.matchUnitRefused(matchID, m.derivs)
+			if err != nil {
+				return nil, err
+			}
+		}
+		out = append(out, UnitCoverage{
+			MetricID: m.id, Enabled: m.enabled, Behind: behind, AnalysisFailed: analysisFailed,
+		})
 	}
 	return out, nil
+}
+
+// matchAnalysisFailed reports whether the match exists and its analysis has
+// FAILED — matches.status 'failed', the terminal state a failed import or a
+// failed analysis pass leaves (models.StatusFailed). No analysis row can
+// arrive for such a match until it is reprocessed.
+func (s *Store) matchAnalysisFailed(matchID int64) (bool, error) {
+	var failed bool
+	if err := s.db.QueryRow(
+		`SELECT EXISTS (SELECT 1 FROM matches WHERE id = ? AND status = 'failed')`, matchID,
+	).Scan(&failed); err != nil {
+		return false, fmt.Errorf("couldn't read the match's analysis state: %w", err)
+	}
+	return failed, nil
+}
+
+// matchUnitRefused is store.AnalysisPending's MATCH branch for ONE metric's
+// derivation set: the match exists and is not current for every derivation the
+// metric touches, which is exactly why the read gate refuses this match-bound
+// unit (scope.MatchID > 0). It is only asked of a match whose analysis failed
+// (matchAnalysisFailed) — the one refusal of that branch that never clears on
+// its own.
+func (s *Store) matchUnitRefused(matchID int64, derivs []string) (bool, error) {
+	var refused bool
+	if err := s.db.QueryRow(
+		`SELECT EXISTS (SELECT 1 FROM matches m WHERE m.id = ? AND NOT `+stampsCurrentSQL("m.id", derivs)+`)`,
+		matchID,
+	).Scan(&refused); err != nil {
+		return false, fmt.Errorf("couldn't read the match's analysis refusal: %w", err)
+	}
+	return refused, nil
 }
 
 // ForMap answers every metric for ONE official map (mapName): a :map_name
