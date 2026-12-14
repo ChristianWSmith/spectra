@@ -10,7 +10,7 @@
 //     apply: (list) => (clutches = list),
 //   });
 
-import { playerTeamClass, openReplay, matchTab, errText, whileCurrent, progressive, onceReporter, DEFAULT_TICK_RATE } from '../../helperdefs.js';
+import { playerTeamClass, openReplay, matchTab, errText, whileCurrent, progressive, onceReporter } from '../../helperdefs.js';
 import { combatSideReads } from './combatdata.js';
 
 export function combatPanel(getSpectra, getMatchId, { read, apply, reloadOn = null }) {
@@ -20,7 +20,7 @@ export function combatPanel(getSpectra, getMatchId, { read, apply, reloadOn = nu
   let rounds = $state([]);
   let matchWinner = $state('');
   let roundScores = $state([]);
-  let tickRate = $state(DEFAULT_TICK_RATE);
+  let tickRate = $state(null);
   // The list is pending until its read settles (the panel draws its frame and a pending marker at once).
   let listPending = $state(true);
   // The name colour class of a player (the team colour, never the side): by steam id, else by name.
@@ -44,7 +44,7 @@ export function combatPanel(getSpectra, getMatchId, { read, apply, reloadOn = nu
       rounds = [];
       matchWinner = '';
       roundScores = [];
-      tickRate = DEFAULT_TICK_RATE;
+      tickRate = null;
       // One failure is the panel's error and one report to the frame, however many of its reads fail.
       const report = onceReporter(getSpectra(), isCurrent);
       const fail = (msg, slot) => {

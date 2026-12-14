@@ -163,10 +163,11 @@ export function parseClock(str) {
   return h * 3600 + m * 60 + sec;
 }
 
-// tickSeconds converts demo ticks to seconds at the match tickrate
-// (tickrate <= 0 falls back to 64 — CS2's standard).
+// tickSeconds converts demo ticks to seconds at the match tickrate. A missing or non-positive rate is NaN,
+// which fmtClock renders as a dash: time is never shown at a guessed rate.
 export function tickSeconds(ticks, tickRate) {
-  return ticks / normTickRate(tickRate);
+  const r = Number(tickRate);
+  return r > 0 ? ticks / r : NaN;
 }
 
 // normTickRate normalizes a match tick rate: anything absent, non-numeric

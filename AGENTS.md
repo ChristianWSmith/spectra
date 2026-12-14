@@ -765,7 +765,17 @@ Documented exceptions, each with its reason:
 Replay presentation policy (display behaviour, not game facts; it stays in Replay):
 - **Decoy fake-gunshot schedule** is a display effect. `lib/replay/decoy.js` `decoyShotSchedule` generates the noise cadence after the decoy's activation; no game event is the shot.
 - **Round cut.** `lib/replay/roundcut.js` cuts lingering smoke and fire at the next `round_start`. This is display policy, and no module cuts an entity at `round_end`.
+- **Footstep sound fallback.** `lib/replay/sfx.js` plays a footstep sound with a fixed volume and default when a fader is unset (`MUTE_DEFAULTS`). A Replay sound effect; the step events are stored.
+- **C4 beep curve.** `lib/replay/sfx.js` schedules the C4 beep cadence after the planted event, like the decoy shots (`lib/replay/decoy.js`). A Replay sound effect; no game event is the beep.
 - **Presence excludes freeze time.** This is part of the definition of presence (dwell time), not a display choice. The rule is `analyticservice.go` `inFreezeTime` (the Go twin) and `lib/rounds.js` `inFreezeTime` (the frontend twin). Each side has its own pinning test with the same cases (`heatmap_kinds_test.go` `TestInFreezeTimeWindowRule` and `lib/rounds.test.js` `inFreezeTime`); no single test runs both implementations against one shared fixture.
+
+Presentation policy (display behaviour over stored values, not game facts; these stay in the frontend and are listed here so the rule is written down, owner ruling 2026-12-13):
+- **Opponents and Teammates with-vs-without diff.** The panel subtracts two stored metric values to show the difference's sign and size. The values are stored; only the subtraction and its colour (`diffTone`) are display.
+- **Heatmap zone K/D split.** `components/HeatmapCard.svelte` colours a zone's K/D red or green by `signedRampCss` (`lib/heatramp.js`) at 1.0. A display threshold; the K/D itself is stored.
+- **Economy verdict label.** `lib/econ.js` `verdictOutcome` shows the stored `underdog` verdict as the word "upset". The verdict is stored (`round_side_classes.verdict`); only the label is display.
+- **Trend rolling mean.** `TrendPanel` draws a rolling mean over `ROLL` (10) rounds or matches. A display smoothing window; the plotted series is stored.
+- **Library scoreline colouring.** `lib/views/Library.svelte` colours a match's score line by its stored winner (`matches.winner_team`). Display only.
+- **Heatmap region filter sign.** `lib/heatmapshared.js` `regionFilter` picks the K/D sign for a region's filter. Display only.
 
 ### Replay and the replay sidecar are one-to-one (owner, 2026-12-13)
 

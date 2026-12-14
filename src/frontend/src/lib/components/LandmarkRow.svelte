@@ -20,7 +20,7 @@
   //                  (roundIndexLabel / the match clock); without it
   //                  (CompareRounds' compact sequence) the legacy tick
   //                  cell renders unchanged
-  //   tickRate     — match tick rate for the time cell (0 → 64 via fmt)
+  //   tickRate     — match tick rate for the time cell (null or 0 → a dash, never a guessed rate)
   //   players, sideSwitches, rounds — optional side inputs for chat rows'
   //                  channel tag (fmt.chatTag + teams.playerSideAt): the
   //                  [ALL]/[T]/[CT] bracket after the speaker's name.
@@ -52,7 +52,7 @@
     nav = () => {},
     resolveSteam = null,
     roundByNumber = null,
-    tickRate = 0,
+    tickRate = null,
     players = null,
     sideSwitches = 0,
     rounds = null,

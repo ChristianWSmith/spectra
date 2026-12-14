@@ -2,7 +2,6 @@
 // name/chip to #/player/:steamid. One Steam-id test, one navigation.
 import { buildHash, matchTabSlug, parseHash } from './router.js';
 import { serializeLandmarkFilter } from './replay/landmarks.js';
-import { normTickRate } from './fmt.js';
 
 // isSteam reports whether a name/id field holds a 17-digit Steam id
 // (bots, empty and malformed names are not linkable).
@@ -156,7 +155,9 @@ export const LOOP_SECS = 5;
 export function entryLoopAround(tick, tickRate) {
   const t = asTick(tick);
   if (!Number.isFinite(t) || t < 0) return undefined;
-  const half = Math.round(LOOP_SECS * normTickRate(tickRate));
+  // No stored tick rate: the window cannot be stated in ticks, so no loop (never a guessed rate).
+  if (!(Number(tickRate) > 0)) return undefined;
+  const half = Math.round(LOOP_SECS * Number(tickRate));
   return entryLoopSpan(Math.max(0, Math.round(t - half)), Math.round(t + half));
 }
 
@@ -176,7 +177,8 @@ export function entryLoopSpanAround(firstTick, lastTick, tickRate) {
   if (!Number.isFinite(first) || !Number.isFinite(last) || first < 0 || last < 0 || first > last) {
     return undefined;
   }
-  const half = Math.round(LOOP_SECS * normTickRate(tickRate));
+  if (!(Number(tickRate) > 0)) return undefined;
+  const half = Math.round(LOOP_SECS * Number(tickRate));
   return entryLoopSpan(Math.max(0, Math.round(first - half)), Math.round(last + half));
 }
 

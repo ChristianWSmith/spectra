@@ -444,7 +444,7 @@
           {S.match.patchLabel} {fmtPatch(match.patchVersion)}
           · <StatusChip status={match.status || 'ready'} title={match.error || ''} />
           <span class="voice-slot" class:pending={voicePending}>
-            {#if voice && !voice.keyFound && (match.encryptedMessages || 0) > 0}
+            {#if voice && voice.chatLocked}
               <span
                 class="chip voice-badge idle"
                 title={S.match.encryptedChatTitle}

@@ -558,10 +558,9 @@ test('entryLoopAround anchors an event at LOOP_SECS (5 s)', () => {
   // The lower bound floors at 0 (never negative); the upper keeps full
   // width — the range is never reshaped to the round.
   assert.equal(entryLoopAround(100, 64), '0,420');
-  // An absent/invalid tick rate is the engine's own 64 fallback
-  // (fmt.normTickRate), not a zero-width anchor.
-  assert.equal(entryLoopAround(10640, 0), '10320,10960');
-  assert.equal(entryLoopAround(10640, undefined), '10320,10960');
+  // An absent/invalid tick rate states no window in ticks: no loop (never a guessed 64, never zero-width).
+  assert.equal(entryLoopAround(10640, 0), undefined);
+  assert.equal(entryLoopAround(10640, undefined), undefined);
   // No tick, no promise (null would coerce to 0 — never a bound).
   assert.equal(entryLoopAround(undefined, 64), undefined);
   assert.equal(entryLoopAround(null, 64), undefined);
@@ -583,8 +582,8 @@ test('entryLoopSpanAround pads the loop length onto BOTH ends of a long-event sp
   assert.equal(entryLoopSpanAround(100, 5000, 64), '0,5320');
   // An absent/invalid tick rate falls back to the engine's 64
   // (fmt.normTickRate), never a zero-width pad.
-  assert.equal(entryLoopSpanAround(10640, 20000, 0), '10320,20320');
-  assert.equal(entryLoopSpanAround(10640, 20000, undefined), '10320,20320');
+  assert.equal(entryLoopSpanAround(10640, 20000, 0), undefined);
+  assert.equal(entryLoopSpanAround(10640, 20000, undefined), undefined);
   // 128-tick matches scale the width with the match rate (5 s → 640).
   assert.equal(entryLoopSpanAround(10640, 20000, 128), '10000,20640');
 });

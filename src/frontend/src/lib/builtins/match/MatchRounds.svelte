@@ -23,7 +23,7 @@
     valueRead,
     NODATA_READ,
     replayAround,
-    DEFAULT_TICK_RATE,
+    tickRateOf,
   } from 'spectra/helpers';
   import { WinnerCell, SideChip } from 'spectra/helpers';
   import { readDimUnitAsReady, PENDING_UNIT, dimPres, fmtMetric, progressive } from 'spectra/helpers';
@@ -208,11 +208,8 @@
       }
     }
     return {
-      // Fallback to 64 (CS2's fixed simulation rate), kept by owner ruling R11 and documented here.
-      // It applies only when the demo has no stored tickrate: the stored value is 0 (the parser found
-      // no ServerInfo and no playback time), or the match row is missing. It is not a guess for 128-tick
-      // demos. A stored -1 is truthy and passes through unchanged. Display code normalises <= 0 to 64 too.
-      tickRate: Number((mrows.rows[0] || [0])[0]) || DEFAULT_TICK_RATE,
+      // The stored tick rate, or null when it is not positive (no stored rate: the time cells read a dash).
+      tickRate: tickRateOf(Number((mrows.rows[0] || [0])[0])),
       // The round's metric value: a read that is not fresh shows a dash, never a guessed zero.
       killTotal: scalarOf(killTotal),
       alive: aliveAt,

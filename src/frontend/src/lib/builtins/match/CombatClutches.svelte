@@ -171,8 +171,9 @@
     if (u.state !== 'fresh') return { read: u, title: u.error || '' };
     const vals = PIE_SIDES.map((k) => ({ key: k, r: cellValue(u, k) }));
     if (!vals.every((v) => Number.isFinite(v.r) && v.r >= 0 && v.r <= 1)) return { read: NODATA_READ, title: '' };
-    const ranked = [...vals].sort((a, b) => b.r - a.r);
-    const ordered = matchWinner ? [vals.find((v) => v.key === matchWinner), vals.find((v) => v.key !== matchWinner)] : ranked;
+    // The winner's ring is the outer one when the match has a winner; with no stored winner (a tie or an
+    // unsettled match) the rings keep the side order, never a guess from the rates.
+    const ordered = matchWinner ? [vals.find((v) => v.key === matchWinner), vals.find((v) => v.key !== matchWinner)] : vals;
     const rings = ordered.map((v, i) => {
       const r = RING_RADII[i];
       const s = ringSlices([v.r], r, 1)[0];

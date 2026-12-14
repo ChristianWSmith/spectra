@@ -44,6 +44,9 @@ type VoicePresence struct {
 	// KeyFound: a parseable <demo>.info companion supplied the chat
 	// decryption key on import (chat.decrypted flows from it).
 	KeyFound bool `json:"keyFound"`
+	// ChatLocked is the one chat-lock state the header badge shows: encrypted chat with no key (the
+	// sidecar's voice header, written at import). False for a match without a voice header.
+	ChatLocked bool `json:"chatLocked"`
 	// OutSampleRate is the PCM decode rate served by the HTTP route.
 	OutSampleRate int `json:"outSampleRate"` // 16000
 	// Decoder identifies the pinned pure-Go decoder (Settings/status).
@@ -167,6 +170,7 @@ func (s *VoiceService) GetVoicePresence(matchID int64) (VoicePresence, error) {
 		PlayerCount:   v.Players,
 		CasterCount:   v.Casters,
 		KeyFound:      v.KeyFound,
+		ChatLocked:    v.ChatLocked,
 		OutSampleRate: models.VoiceOutSampleRate,
 		Decoder:       voiceDecoderName,
 	}, nil
