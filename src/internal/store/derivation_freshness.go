@@ -40,12 +40,6 @@ func stampFreshnessDerivation(name string) bool {
 	return name != "" && !slices.Contains(stampExcludedDerivations, name)
 }
 
-// StampChecked reports whether a derivation's fingerprint is published for the
-// stamp freshness check (exported for the analytics registry's publish test).
-func StampChecked(name string) bool {
-	return stampFreshnessDerivation(name)
-}
-
 // PublishedFingerprints reads the published fingerprint rows: tick rate →
 // derivation → fingerprint.
 func (s *Store) PublishedFingerprints() (map[float64]map[string]string, error) {

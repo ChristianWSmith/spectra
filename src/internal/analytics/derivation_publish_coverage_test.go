@@ -7,9 +7,11 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
-// Every registry entry the stamp check covers has a published fingerprint
-// after the live publish step: the publish walks the registry itself, so a
-// derivation added to Derivations is published with no list to update.
+// Every per-match registry entry has a published fingerprint after the live
+// publish step: the publish walks the registry itself, so a derivation added to
+// Derivations is published with no list to update. The exclusions are the
+// rollups and ZoneLinks, which the store does not stamp-check
+// (store.stampExcludedDerivations).
 func TestEveryRegistryEntryIsPublished(t *testing.T) {
 	st, err := store.Open(filepath.Join(t.TempDir(), "publish.db"))
 	if err != nil {
@@ -25,7 +27,7 @@ func TestEveryRegistryEntryIsPublished(t *testing.T) {
 	}
 	checked := 0
 	for _, d := range Derivations {
-		if d.Rollup || !store.StampChecked(d.Name) {
+		if d.Rollup || d.Name == "ZoneLinks" {
 			continue
 		}
 		checked++
@@ -34,6 +36,6 @@ func TestEveryRegistryEntryIsPublished(t *testing.T) {
 		}
 	}
 	if checked == 0 {
-		t.Fatal("no stamp-checked registry entries: the registry or the stamp exclusions changed")
+		t.Fatal("no per-match registry entries: the registry changed shape")
 	}
 }
