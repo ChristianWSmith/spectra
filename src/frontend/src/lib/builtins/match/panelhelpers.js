@@ -218,12 +218,20 @@ export function valueRead(v) {
   return v == null ? NODATA_READ : { state: 'value', value: v, error: '' };
 }
 
-// unitRead is one cell of a unit as its read: pending while the unit is in flight, failed with its error,
-// else the subject's stored value or no data.
+// unitRead is one cell of a unit as its read, through THE presentation
+// (metricstate.js metricPresentation — the one state ladder): pending while the
+// unit is in flight or owed (processing, or behind with no stored row — the
+// grey dot, never the yellow no-data dot), failed with its error, else the
+// subject's stored value or the no-data read. The read keeps the error text the
+// presentation never carries.
 export function unitRead(u, key) {
-  if (!u || u.pending || u.state === 'processing') return PENDING_READ;
-  if (u.state === 'failed') return { state: 'failed', value: null, error: u.error };
-  return u.map.has(key) ? { state: 'value', value: u.map.get(key), error: '' } : NODATA_READ;
+  if (!u || u.pending) return PENDING_READ;
+  const row = u.map && u.map.has(key) ? { value: u.map.get(key) } : null;
+  const p = metricPresentation(u.state, row, false);
+  if (p.kind === 'value') return { state: 'value', value: p.value, error: '' };
+  if (p.kind === 'nodata') return NODATA_READ;
+  if (p.kind === 'pending') return PENDING_READ;
+  return { state: p.state, value: null, error: u.error };
 }
 
 // metricTitle is a cell's or header's tooltip: its formula (the catalog doc, else the metric name) plus the
