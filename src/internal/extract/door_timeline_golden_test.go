@@ -10,11 +10,14 @@ import (
 
 	"github.com/klauspost/compress/zstd"
 
+	"github.com/ChristianWSmith/spectra/internal/doorrule"
 	"github.com/ChristianWSmith/spectra/internal/encounter"
+	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/smokerule"
 )
 
 // doorCaptureSink is the extract.DoorSink test double: it records the
-// one delivery so a test can compare it against the occluder's tracks.
+// one delivery so a test can compare it against the raw facts.
 type doorCaptureSink struct {
 	tracks []encounter.DoorTrack
 }
@@ -24,11 +27,24 @@ func (s *doorCaptureSink) AddDoors(tracks []encounter.DoorTrack) error {
 	return nil
 }
 
+// doorFactsSink is the extract.AnalysisSink test double's door half: it keeps
+// the raw facts the analysis sink receives, so the test can apply the door
+// state rule the way analysis does (doorrule.Derive on read).
+type doorFactsSink struct {
+	facts *doorrule.Facts
+}
+
+func (s *doorFactsSink) AddFrame(int32, []PositionPlayer) error         { return nil }
+func (s *doorFactsSink) AddTicks(int32, int, []models.TickSample) error { return nil }
+func (s *doorFactsSink) AddDoorFacts(f doorrule.Facts) error            { s.facts = &f; return nil }
+func (s *doorFactsSink) AddSmokeFacts(smokerule.Facts) error            { return nil }
+
 // End-to-end (demo → timeline): the golden de_nuke parse must hand the
-// occluder one track per PHYSICAL door — the demo's 112 door entity
+// replay stream one track per PHYSICAL door — the demo's 112 door entity
 // instances (indices recycled as doors enter and re-enter the PVS) collapse
 // to de_nuke's four lump doors — each with runs carrying the states and
-// poses the stream transmitted.
+// poses the stream transmitted; the door state rule over the same parse's
+// facts yields the destroyed and damaged spans analysis derives.
 //
 // Skip-if-absent: needs the LFS-pulled golden de_nuke demo; skips in -short
 // (it parses the whole demo, like the other golden tests).
@@ -57,11 +73,13 @@ func TestGoldenNukeDoorTimeline(t *testing.T) {
 	defer dec.Close()
 
 	sink := &doorCaptureSink{}
+	facts := &doorFactsSink{}
 	opts := ParseOptions{
-		// The sidecar stream's ONE delivery (extract.DoorSink): the
-		// same tracks the occluder above receives — the parse's two
-		// timeline consumers can never diverge.
-		Doors: sink,
+		// The sidecar stream's ONE delivery (extract.DoorSink): the pose
+		// runs the replay stores. The door state rule is analysis's — the
+		// facts the analysis sink keeps below are what it reads.
+		Doors:    sink,
+		Analysis: facts,
 	}
 	m, err := Parse(context.Background(), dec, opts)
 	if err != nil {
@@ -119,12 +137,19 @@ func TestGoldenNukeDoorTimeline(t *testing.T) {
 	if !openPose {
 		t.Error("no run observed an open yaw (±90): pose never left the closed pose")
 	}
+	// The spans the state rule derives from the same parse's facts
+	// (doorrule.Derive on read — analysis): the replay stream itself is
+	// pose only.
+	if facts.facts == nil {
+		t.Fatal("analysis door facts never delivered")
+	}
+	derived := doorrule.Derive(*facts.facts)
 	// Destroyed spans: the top-layer door (257,-1310,-416) is deleted alone at
 	// tick 63893, twenty-one ticks after its round ended, and no door stands
 	// at its origin again before the next round start.
 	var destroyed int
 	topDestroyed := false
-	for _, tr := range got {
+	for _, tr := range derived {
 		for _, g := range tr.Gone {
 			destroyed++
 			if g.End <= g.Start {
@@ -147,7 +172,7 @@ func TestGoldenNukeDoorTimeline(t *testing.T) {
 	// so one span runs 61959 to 63893 across its round end).
 	var damaged, firstDamaged int
 	topDamaged := false
-	for _, tr := range got {
+	for _, tr := range derived {
 		for _, g := range tr.Damaged {
 			damaged++
 			if g.Start == 22342 {

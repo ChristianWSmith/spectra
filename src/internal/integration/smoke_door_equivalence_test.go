@@ -20,10 +20,11 @@ import (
 	"github.com/klauspost/compress/zstd"
 )
 
-// smokeDoorFixturePath pins every golden demo's smoke cells and door states as
-// the import produces them today. The pin is the equivalence baseline for moving
-// the smoke reconstruction and the door state rule from import into analysis:
-// after the move, the analysis-side outputs must reproduce these digests exactly.
+// smokeDoorFixturePath is the committed baseline: every golden demo's smoke
+// cells and door states as the analysis-side rules produce them over the
+// import's raw facts (the import stores facts and pose only — the smoke
+// reconstruction and the door state rule both run in analysis). The digests
+// must keep reproducing exactly.
 const smokeDoorFixturePath = "testdata/smoke_door_golden.json"
 
 // updateSmokeDoor re-pins the fixture from the current outputs. Run it
@@ -47,8 +48,10 @@ type smokeDoorFixture struct {
 	DoorSample  []string `json:"door_sample"`
 }
 
-// smokeDoorCapture collects the import's smoke journals (with the resolved
-// cells the import materialized) and the door tracks it hands to the sinks.
+// smokeDoorCapture collects what the import's sinks receive: the raw smoke
+// and door facts (the analysis sinks) and the pose tracks (the DoorSink).
+// The oracle applies the analysis rules over them (smokerule.Pair,
+// doorrule.Derive).
 type smokeDoorCapture struct {
 	smokes     []smokerule.SmokeVoxRecord
 	events     []models.Event
@@ -80,6 +83,20 @@ func (c *smokeDoorCapture) AddDoorFacts(f doorrule.Facts) error {
 func (c *smokeDoorCapture) AddDoors(tracks []encounter.DoorTrack) error {
 	c.doors = append(c.doors[:0:0], tracks...)
 	return nil
+}
+
+// poseTracks strips the door state rule's spans, leaving the pose runs the
+// replay stream stores (sidecar/doors.go writes Class, Origin and Runs only),
+// and drops a track with no pose evidence (AddDoors does the same).
+func poseTracks(ts []encounter.DoorTrack) []encounter.DoorTrack {
+	out := make([]encounter.DoorTrack, 0, len(ts))
+	for _, tr := range ts {
+		if len(tr.Runs) == 0 {
+			continue
+		}
+		out = append(out, encounter.DoorTrack{Class: tr.Class, Origin: tr.Origin, Runs: tr.Runs})
+	}
+	return out
 }
 
 // sameTrackSet reports whether two track lists hold the same tracks, in any order.
@@ -185,8 +202,7 @@ func TestGoldenSmokeDoorOutputsPinned(t *testing.T) {
 			c := &smokeDoorCapture{}
 			parseGoldenSmokeDoor(t, path, c)
 			// The analysis path: the raw facts, through the rule the encounter
-			// build applies. It must reproduce the replay path's tracks (the
-			// Doors sink, which the import derives with the same rule).
+			// build applies.
 			if c.facts == nil {
 				t.Fatal("analysis door facts not delivered")
 			}
@@ -201,8 +217,12 @@ func TestGoldenSmokeDoorOutputsPinned(t *testing.T) {
 			c.smokes = smokerule.Pair(c.smokeFacts.Gens, c.smokeFacts.Dets, c.smokeFacts.Exps)
 			smokerule.MaterializeSmokeVoxels(c.smokes, smokerule.HEBlasts(c.events))
 			derived := doorrule.Derive(*c.facts)
-			if !sameTrackSet(t, c.doors, derived) {
-				t.Fatalf("doorrule.Derive(raw facts) differs from the replay tracks")
+			// The replay stream (the Doors sink) carries the POSE only — the
+			// import applies no rule — so its tracks must be the derived
+			// tracks with the rule's spans stripped (the writer stores Class,
+			// Origin and Runs).
+			if !sameTrackSet(t, c.doors, poseTracks(derived)) {
+				t.Fatalf("the replay tracks differ from the derived pose runs")
 			}
 			c.doors = derived
 			got := smokeDoorDigest(t, c)

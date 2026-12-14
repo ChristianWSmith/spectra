@@ -510,9 +510,9 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 			ingame = int32(gs.IngameTick())
 			if doorTL != nil {
 				// The door timeline runs on every frame the parse delivers
-				// (ungated): the occluder queries it only at window ticks,
-				// which are a subset of these, and a door absent from the
-				// stream must be known as absent there.
+				// (ungated): the encounter build reads the stored facts only
+				// at window ticks, which are a subset of these, and a door
+				// absent from the stream must be known as absent there.
 				doorTL.beginFrame(int(ingame))
 				doorTL.observeEntities(gs.Entities())
 			}
@@ -772,13 +772,14 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 			return nil, fmt.Errorf("extract: analysis smoke sink: %w", err)
 		}
 	}
-	// The door timeline's tracks feed every consumer from here: the stored
-	// replay stream (the DoorSink — doors.json, the replay's animated
-	// leaves), the analysis stream, and the sight-line occluder. One slice,
-	// one sort — they can never disagree about a pose.
+	// The door timeline's POSE runs feed the replay stream (the DoorSink —
+	// doors.json, the replay's animated leaves): the raw observations, no
+	// rule applied. The analysis sink gets the same timeline as RAW facts
+	// below, and the encounter build applies the door state rule on read
+	// (doorrule.Derive), so every consumer reads one timeline.
 	var doorTracks []encounter.DoorTrack
 	if doorTL != nil {
-		doorTracks = doorTL.tracks(a.doorStarts, a.doorEnds)
+		doorTracks = doorTL.tracks()
 	}
 	// The analysis sink gets the RAW facts (encbuild applies the rule on read).
 	if opts.Analysis != nil && doorTL != nil {
@@ -787,7 +788,7 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 		}
 	}
 	// The replay door sink: written whenever the timeline was collected
-	// (the same tracks the analysis sink carries).
+	// (the same pose the analysis facts carry).
 	if opts.Doors != nil && len(doorTracks) > 0 {
 		if err := opts.Doors.AddDoors(doorTracks); err != nil {
 			return nil, fmt.Errorf("extract: door sink: %w", err)

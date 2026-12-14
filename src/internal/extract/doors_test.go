@@ -3,8 +3,14 @@ package extract
 import (
 	"testing"
 
+	"github.com/ChristianWSmith/spectra/internal/doorrule"
 	"github.com/ChristianWSmith/spectra/internal/encounter"
 )
+
+// The pose tests below read what the replay stream stores (doorTimeline
+// tracks — the raw pose runs, no rule applied); the state tests read the
+// door state rule over the facts the import stores (doorrule.Derive, which
+// analysis applies on read — the import itself applies no rule).
 
 // TestDoorTimelineRunsAreFrameContiguous pins how the timeline records a
 // door: one run per continuous stretch of frames with the same state and
@@ -28,7 +34,7 @@ func TestDoorTimelineRunsAreFrameContiguous(t *testing.T) {
 	d.beginFrame(106) // ...and comes back under a NEW entity index
 	d.observe(106, 9, "prop_door_rotating", origin, 2, 90)
 
-	tracks := d.tracks(nil, nil)
+	tracks := d.tracks()
 	if len(tracks) != 1 {
 		t.Fatalf("tracks = %d, want 1 physical door", len(tracks))
 	}
@@ -80,7 +86,7 @@ func TestDoorTimelineKeysSurviveRecycledIndices(t *testing.T) {
 	d.beginFrame(4)
 	d.observe(4, 9, "prop_door_rotating", doorA, 0, 0)
 
-	tracks := d.tracks(nil, nil)
+	tracks := d.tracks()
 	if len(tracks) != 2 {
 		t.Fatalf("tracks = %d, want 2 physical doors", len(tracks))
 	}
@@ -114,7 +120,7 @@ func TestDoorTimelineOriginSeparatesSameClassDoors(t *testing.T) {
 	d.observe(1, 5, "prop_door_rotating", [3]float64{0, 0, 0}, 0, 0)
 	d.observe(1, 6, "prop_door_rotating", [3]float64{0, 0.5, 0}, 0, 0) // the same door
 	d.observe(1, 7, "prop_door_rotating", [3]float64{400, 0, 0}, 0, 0)
-	tracks := d.tracks(nil, nil)
+	tracks := d.tracks()
 	if len(tracks) != 2 {
 		t.Fatalf("tracks = %d, want 2 (a 0.5-unit offset folds, a 400-unit one does not)", len(tracks))
 	}
@@ -164,7 +170,7 @@ func TestDoorTimelineDestroyedUntilParseEnd(t *testing.T) {
 	d.beginFrame(1200)
 	d.dropAbsent(func(int) bool { return false })
 	d.beginFrame(1500)
-	got := d.tracks([]int{0}, []int{5000})[0].Gone
+	got := doorrule.Derive(d.facts([]int{0}, []int{5000}))[0].Gone
 	want := []encounter.DoorSpan{{Start: 1200, End: 1501}}
 	if len(got) != 1 || got[0] != want[0] {
 		t.Fatalf("gone = %+v, want %+v", got, want)
@@ -181,7 +187,7 @@ func TestDoorTimelineRespawnEndsDestroyed(t *testing.T) {
 	d.observe(1300, 7, "prop_door_rotating", origin, 0, 0)
 	d.beginFrame(1400)
 	d.observe(1400, 7, "prop_door_rotating", origin, 0, 0)
-	got := d.tracks([]int{0}, []int{5000})[0].Gone
+	got := doorrule.Derive(d.facts([]int{0}, []int{5000}))[0].Gone
 	if len(got) != 1 || got[0] != (encounter.DoorSpan{Start: 1200, End: 1300}) {
 		t.Fatalf("gone = %+v, want [1200,1300)", got)
 	}
@@ -196,7 +202,7 @@ func TestDoorTimelineRoundBoundaryChurnDropped(t *testing.T) {
 	d.beginFrame(5010)
 	d.dropAbsent(func(int) bool { return false })
 	d.beginFrame(5050)
-	if got := d.tracks([]int{5000}, nil)[0].Gone; len(got) != 0 {
+	if got := doorrule.Derive(d.facts([]int{5000}, nil))[0].Gone; len(got) != 0 {
 		t.Fatalf("restart churn kept as destruction: %+v", got)
 	}
 
@@ -212,7 +218,7 @@ func TestDoorTimelineRoundBoundaryChurnDropped(t *testing.T) {
 	e.beginFrame(1012)
 	e.dropAbsent(func(int) bool { return false })
 	e.beginFrame(3000)
-	for i, tr := range e.tracks(nil, []int{1005}) {
+	for i, tr := range doorrule.Derive(e.facts(nil, []int{1005})) {
 		if len(tr.Gone) != 0 {
 			t.Fatalf("door %d: teardown kept as destruction: %+v", i, tr.Gone)
 		}
@@ -225,7 +231,7 @@ func TestDoorTimelineRoundBoundaryChurnDropped(t *testing.T) {
 	f.beginFrame(1200)
 	f.dropAbsent(func(int) bool { return false })
 	f.beginFrame(9000)
-	got := f.tracks([]int{1400}, []int{1100})[0].Gone
+	got := doorrule.Derive(f.facts([]int{1400}, []int{1100}))[0].Gone
 	if len(got) != 1 || got[0] != (encounter.DoorSpan{Start: 1200, End: 1400}) {
 		t.Fatalf("gone = %+v, want the span cut at the next round start [1200,1400)", got)
 	}
@@ -259,7 +265,7 @@ func TestDoorTimelineDamageSpanEndsAtDeletion(t *testing.T) {
 	d.beginFrame(1050)
 	d.dropAbsent(func(int) bool { return false })
 	d.beginFrame(9000)
-	got := d.tracks([]int{}, []int{})[0].Damaged
+	got := doorrule.Derive(d.facts([]int{}, []int{}))[0].Damaged
 	if len(got) != 1 || got[0] != (encounter.DoorSpan{Start: 1020, End: 1050}) {
 		t.Fatalf("damaged = %+v, want [1020,1050)", got)
 	}
@@ -275,7 +281,7 @@ func TestDoorTimelineDamageReturnsToBaseline(t *testing.T) {
 	d.beginFrame(1030)
 	d.observe(1030, 5, "prop_door_rotating", origin, 0, 0)
 	d.model(5, 100, 1030)
-	got := d.tracks(nil, nil)[0].Damaged
+	got := doorrule.Derive(d.facts(nil, nil))[0].Damaged
 	if len(got) != 1 || got[0] != (encounter.DoorSpan{Start: 1020, End: 1030}) {
 		t.Fatalf("damaged = %+v, want [1020,1030)", got)
 	}
@@ -298,7 +304,7 @@ func TestDoorTimelineDamageBaselinePerGeneration(t *testing.T) {
 	d.beginFrame(1050)
 	d.observe(1050, 9, "prop_door_rotating", origin, 0, 0)
 	d.model(9, 200, 1050)
-	got := d.tracks(nil, nil)[0].Damaged
+	got := doorrule.Derive(d.facts(nil, nil))[0].Damaged
 	if len(got) != 1 || got[0] != (encounter.DoorSpan{Start: 1020, End: 1030}) {
 		t.Fatalf("damaged = %+v, want only the first generation's [1020,1030)", got)
 	}
@@ -314,10 +320,10 @@ func TestDoorTimelineDamageClampsAtRoundStart(t *testing.T) {
 	d.beginFrame(3000)
 	d.observe(3000, 5, "prop_door_rotating", origin, 0, 0)
 	d.model(5, 200, 3000)
-	if got := d.tracks(nil, []int{1500})[0].Damaged; len(got) != 1 || got[0] != (encounter.DoorSpan{Start: 1020, End: 3001}) {
+	if got := doorrule.Derive(d.facts(nil, []int{1500}))[0].Damaged; len(got) != 1 || got[0] != (encounter.DoorSpan{Start: 1020, End: 3001}) {
 		t.Fatalf("round end must not end damage; got %+v", got)
 	}
-	if got := d.tracks([]int{1400}, nil)[0].Damaged; len(got) != 1 || got[0] != (encounter.DoorSpan{Start: 1020, End: 1400}) {
+	if got := doorrule.Derive(d.facts([]int{1400}, nil))[0].Damaged; len(got) != 1 || got[0] != (encounter.DoorSpan{Start: 1020, End: 1400}) {
 		t.Fatalf("round start must end damage at 1400; got %+v", got)
 	}
 }
