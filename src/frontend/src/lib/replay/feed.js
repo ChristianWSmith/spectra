@@ -515,9 +515,7 @@ export async function fetchEntryRow(matchId, seq, cats) {
 // Moved here from landmarks.js: this shapes the FEED's rows for CSV
 // output (feed output shape, not the row vocabulary). Q3a removed the
 // chat half WITH the chat source — no chat row can reach a feed export
-// any more, so `details` is the row's own label for every source (the
-// chat-LINE rule itself lives in fmt.chatLine, which no feed row
-// reaches).
+// any more, so `details` is the row's own label for every source.
 
 // landmarkExportRows flattens the loaded feed into canonical CSV
 // columns (time, round, source, type, event, player, details, weapon,

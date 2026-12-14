@@ -25,7 +25,6 @@ import {
   normTickRate,
   chatClock,
   chatTag,
-  chatLine,
   roundClock,
   DASH,
 } from './fmt.js';
@@ -389,7 +388,7 @@ test('chatClock: falls back to the match-relative clock (never negative)', () =>
   assert.equal(chatClock({ round: 1, tick: 6960 }, undefined, 64), '1:49');
 });
 
-// --- chat tags / lines (chatTag / chatLine) --------------------------------
+// --- chat tags (chatTag) ----------------------------------------------------
 // THE chat display rule, pinned by the owner's semantics: the bracket is
 // a CHANNEL tag for all chat and a SIDE tag for team chat.
 //   all  → [ALL] regardless of who spoke;
@@ -416,17 +415,6 @@ test('chatTag: system/unknown channel or unresolved side → no bracket', () => 
   assert.equal(chatTag('team', null), '');
   assert.equal(chatTag('saytext', 't'), ''); // unknown channel
   assert.equal(chatTag(undefined, undefined), '');
-});
-
-test('chatLine: composes name + tag + ": " + text (THE display rule)', () => {
-  assert.equal(chatLine('donk666', 'all', 'ct', 'lol'), 'donk666 [ALL]: lol');
-  assert.equal(chatLine('donk666', 'all', 't', 'lol'), 'donk666 [ALL]: lol');
-  assert.equal(chatLine('donk666', 'team', 't', 'lol'), 'donk666 [T]: lol');
-  assert.equal(chatLine('donk666', 'team', 'ct', 'lol'), 'donk666 [CT]: lol');
-  // Unresolved team side → the line still reads, bracket-less.
-  assert.equal(chatLine('donk666', 'team', '', 'lol'), 'donk666: lol');
-  // System row (no name, no channel) → plain text — no bracket, no colon.
-  assert.equal(chatLine('', '', '', 'Match is live'), 'Match is live');
 });
 
 test('roundClock: renders time into the given round', () => {

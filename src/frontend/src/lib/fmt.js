@@ -48,10 +48,10 @@ export function chatClock(c, roundByNumber, tickRate) {
 //                    resolved → '' — NO bracket, never a guessed side.
 //
 // [T]/[CT] are the speaker's SIDE (Terrorist/CT), not "team" — shown only
-// for team chat; all chat always reads [ALL]. This and chatLine below are
-// THE chat display rule every surface renders through (the DOM surfaces
-// that link the name compose <ProfileLink> + chatTag + ': ' + text, so
-// the link survives and the line reads identically).
+// for team chat; all chat always reads [ALL]. This is THE chat tag every
+// surface renders through (the DOM surfaces that link the name compose
+// <ProfileLink> + chatTag + ': ' + text, so the link survives and the
+// line reads identically).
 export function chatTag(channel, side) {
   if (channel === 'all') return S.match.chatTagAll;
   if (channel === 'team') {
@@ -60,17 +60,6 @@ export function chatTag(channel, side) {
     if (s === 't') return S.match.chatTagT;
   }
   return '';
-}
-
-// chatLine composes the full chat line — THE one display rule:
-// `<name> [<tag>]: <text>` (e.g. `donk666 [T]: lol`, `donk666 [ALL]: lol`).
-// A nameless/system row (no name and no tag) is plain text — no bracket,
-// no leading colon. The feed export (CSV/JSON `label`) precomposes through
-// this so exported rows read exactly like the UI.
-export function chatLine(name, channel, side, text) {
-  const head = [name, chatTag(channel, side)].filter(Boolean).join(' ');
-  if (!head) return text ?? '';
-  return `${head}: ${text ?? ''}`;
 }
 
 // roundClock renders a tick as time INTO its round ("m:ss") — the

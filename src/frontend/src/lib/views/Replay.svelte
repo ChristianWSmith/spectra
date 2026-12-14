@@ -1100,7 +1100,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
   }
 
   // The export is the FEED's rows only (Q3a: no chat can reach it — the
-  // chat-line composition stays in fmt.chatLine, outside the export).
+  // chat line is composed by the row's own renderer, not here).
   function exportCSV() {
     closeExport();
     return download(
