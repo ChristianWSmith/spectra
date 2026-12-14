@@ -237,17 +237,17 @@ func expectedSeqs(rows []sidecar.RowFact, f oracleFilter, facts teamFacts) []int
 		}) {
 			continue
 		}
-		if f.roundFrom != 0 && !(r.Round >= f.roundFrom) {
+		if f.roundFrom != 0 && r.Round < f.roundFrom {
 			continue
 		}
-		if f.roundTo != 0 && !(r.Round <= f.roundTo) {
+		if f.roundTo != 0 && r.Round > f.roundTo {
 			continue
 		}
 		if len(f.kinds) > 0 && !f.kinds[r.Kind] {
 			continue
 		}
 		if f.restricted {
-			if len(f.ids) == 0 || !(inIDs(r.Attacker) || inIDs(r.Victim)) {
+			if len(f.ids) == 0 || (!inIDs(r.Attacker) && !inIDs(r.Victim)) {
 				continue
 			}
 		}
