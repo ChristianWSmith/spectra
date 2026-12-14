@@ -1329,7 +1329,12 @@ CREATE TABLE IF NOT EXISTS buy_loadouts (
 -- threshold).
 CREATE TABLE IF NOT EXISTS equipment_prices (
 	name TEXT PRIMARY KEY,
-	price INTEGER NOT NULL
+	price INTEGER NOT NULL,
+	-- sides: the side that may BUY the item, from items_game.txt used_by_classes ('t', 'ct'),
+	-- '' for both sides. Written with the prices (writePricesTx); the buy-loadout editor and the
+	-- server's side check read it (EquipmentSides). It feeds no analysis value, so it moves no
+	-- fingerprint.
+	sides TEXT NOT NULL DEFAULT '' CHECK (sides IN ('', 't', 'ct'))
 );
 
 -- Communications: the voice presence header + encrypted-chat provenance.

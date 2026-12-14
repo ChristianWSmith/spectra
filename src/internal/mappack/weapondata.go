@@ -160,6 +160,9 @@ func firstNumber(v any) (float64, bool) {
 type WeaponData struct {
 	Stats  map[string]data.WeaponStats
 	Prices map[string]int
+	// Sides is each priced loadout item's purchase side from items_game.txt: "t", "ct", or ""
+	// for both sides (equipmentSidesFromText).
+	Sides map[string]string
 }
 
 // ExtractWeaponData reads the weapon stats AND the equipment prices from the CS2 install:
@@ -189,5 +192,27 @@ func ExtractWeaponData(cs2Dir string, opts ...ExtractOption) (WeaponData, error)
 	if err != nil {
 		return WeaponData{}, err
 	}
-	return WeaponData{Stats: stats, Prices: prices}, nil
+	sides, err := equipmentSidesFromItems(cs2Dir)
+	if err != nil {
+		return WeaponData{}, err
+	}
+	return WeaponData{Stats: stats, Prices: prices, Sides: sides}, nil
+}
+
+// equipmentSidesFromItems reads scripts/items/items_game.txt from the CS2 install (cs2 is the
+// csgo directory) and returns each loadout item's purchase side.
+func equipmentSidesFromItems(cs2 string) (map[string]string, error) {
+	v, err := openVPK(filepath.Join(cs2, "pak01_dir.vpk"))
+	if err != nil {
+		return nil, err
+	}
+	defer v.close()
+	raw, found, err := v.read(itemsGameEntry)
+	if err != nil {
+		return nil, fmt.Errorf("items_game: read %s: %w", itemsGameEntry, err)
+	}
+	if !found {
+		return nil, fmt.Errorf("items_game: %s not in pak01_dir.vpk", itemsGameEntry)
+	}
+	return equipmentSidesFromText(raw, models.EquipmentKeys)
 }

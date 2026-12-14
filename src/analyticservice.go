@@ -549,6 +549,13 @@ func (s *AnalyticsService) SetAnalysisConfig(in AnalysisConfigInput) (AnalysisCo
 	if err := validateLoadoutThresholds(loadouts, prices); err != nil {
 		return AnalysisConfigView{}, err
 	}
+	sides, err := s.st.EquipmentSides()
+	if err != nil {
+		return AnalysisConfigView{}, err
+	}
+	if err := validateLoadoutSides(loadouts, sides); err != nil {
+		return AnalysisConfigView{}, err
+	}
 	// Identical rules → return the stored view as-is: no write, nothing
 	// published, Changed false.
 	if next.TradeWindowS == cur.TradeWindowS &&
@@ -601,6 +608,30 @@ func (s *AnalyticsService) SetAnalysisConfig(in AnalysisConfigInput) (AnalysisCo
 	return saved, nil
 }
 
+// validateLoadoutSides enforces the game's purchase restriction: a T loadout may not hold an item
+// only CT may buy, and a CT loadout may not hold a T-only item (the extracted sides). An item with
+// no extracted side is allowed (the side is unknown, never guessed as restricted).
+func validateLoadoutSides(l models.BuyLoadouts, sides map[string]string) error {
+	check := func(items []models.LoadoutItem, side, label string) error {
+		for _, it := range items {
+			if !models.ItemSideAllowed(sides[it.ID], side) {
+				return fmt.Errorf("the %s loadout can't buy %s — only the other side can", label, it.ID)
+			}
+		}
+		return nil
+	}
+	if err := check(l.Force.T, "t", "T force"); err != nil {
+		return err
+	}
+	if err := check(l.Full.T, "t", "T full"); err != nil {
+		return err
+	}
+	if err := check(l.Force.CT, "ct", "CT force"); err != nil {
+		return err
+	}
+	return check(l.Full.CT, "ct", "CT full")
+}
+
 // validateLoadoutThresholds enforces full ≥ force per side on the
 // CALCULATED values, each side against its own numbers only. The message
 // names the side and the loadout to adjust (tier-2 hint length).
@@ -633,7 +664,11 @@ func (s *AnalyticsService) GetEquipmentCatalog() ([]models.CatalogItem, error) {
 	if err != nil {
 		return nil, err
 	}
-	return models.EquipmentCatalog(prices), nil
+	sides, err := s.st.EquipmentSides()
+	if err != nil {
+		return nil, err
+	}
+	return models.EquipmentCatalog(prices, sides), nil
 }
 
 // --- Background recompute ----------------------------------------------------

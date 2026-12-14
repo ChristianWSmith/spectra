@@ -259,6 +259,9 @@ type CatalogItem struct {
 	ID       string `json:"id"`
 	Category string `json:"category"`
 	Price    int    `json:"price"`
+	// Side is the side that may BUY the item: "t" or "ct" (one side only), "" for both sides
+	// (items_game.txt used_by_classes, see mappack).
+	Side string `json:"side"`
 }
 
 // catalogCategories lists each id in a stable order, grouped by category
@@ -302,19 +305,27 @@ func catalogCategories() []CatalogItem {
 	return out
 }
 
-// EquipmentCatalog returns every loadout-able item with its CURRENT price,
+// EquipmentCatalog returns every loadout-able item with its CURRENT price and purchase side,
 // grouped primary → secondary → armor → utility → kit. An item whose price
 // the extraction has not produced is OMITTED (never a fabricated "$0"):
 // with no extracted prices the catalog is empty, which is the honest
 // "prices unavailable" signal beside AnalysisConfigView.PricesAvailable.
-func EquipmentCatalog(prices map[string]int) []CatalogItem {
+func EquipmentCatalog(prices map[string]int, sides map[string]string) []CatalogItem {
 	out := catalogCategories()
 	kept := out[:0]
 	for _, c := range out {
 		if price, ok := prices[c.ID]; ok && price > 0 {
 			c.Price = price
+			c.Side = sides[c.ID]
 			kept = append(kept, c)
 		}
 	}
 	return kept
+}
+
+// ItemSideAllowed reports whether side ("t" or "ct") may BUY an item whose extracted purchase side
+// is itemSide ("" for both sides). This is the one rule both the server check and the editor's
+// pre-flight apply; the editor reads the same extracted side.
+func ItemSideAllowed(itemSide, side string) bool {
+	return itemSide == "" || itemSide == side
 }
