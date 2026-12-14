@@ -125,6 +125,18 @@ func (s *Store) MatchRatePublished(matchID int64) (bool, error) {
 	return published, nil
 }
 
+// PublishMapGeometryHash stores a map's current geometry content hash
+// (map_geometry_hashes), the value every EncounterBuild stamp of that map's
+// matches must carry. A changed hash makes those stamps read stale (stampCurrentSQL).
+func (s *Store) PublishMapGeometryHash(mapName, hash string) error {
+	_, err := s.db.Exec(`INSERT INTO map_geometry_hashes (map, hash) VALUES (?, ?)
+		ON CONFLICT(map) DO UPDATE SET hash = excluded.hash`, mapName, hash)
+	if err != nil {
+		return fmt.Errorf("couldn't publish the map geometry hash: %w", err)
+	}
+	return nil
+}
+
 // PublishFingerprints stores the live fingerprints (derivation → fingerprint)
 // under the DEFAULT tick rate and bumps the metrics a changed derivation
 // reaches. Use it where no rule row is written in the same transaction and
@@ -280,12 +292,36 @@ func derivationsTouching(touched string) []string {
 // expression over the match id; its alias must not be fpm (the inner matches
 // join), which is why every call site spells m/mt/v/rd/r.
 func stampCurrentSQL(matchExpr, d string) string {
+	// EncounterBuild's stamp is "<fingerprint>:<map geometry hash>" (analytics.EncounterBuildStamp).
+	// The map's current hash is the published map_geometry_hashes row of the
+	// match's own map, so a re-exported map's matches read stale here too; a map
+	// with no published hash fails closed (the EncounterBuild step publishes it).
 	return `EXISTS (SELECT 1 FROM match_derivation_stamps s
 		JOIN matches fpm ON fpm.id = s.match_id
 		JOIN analysis_fingerprints f ON f.derivation = s.derivation
 			AND f.tick_rate = ` + matchTickRateSQL("fpm") + `
-			AND f.fingerprint = s.input_hash
-		WHERE s.match_id = ` + matchExpr + ` AND s.derivation = '` + d + `')`
+		` + stampGeometryJoin(d) + `
+		WHERE s.match_id = ` + matchExpr + ` AND s.derivation = '` + d + `'
+			AND s.input_hash = ` + stampValueSQL(d) + `)`
+}
+
+// stampValueSQL is the stamp value a current stamp of derivation d equals: the
+// published fingerprint, joined with the match's map's geometry hash for
+// EncounterBuild.
+func stampValueSQL(d string) string {
+	if d == EncounterBuildDerivation {
+		return `f.fingerprint || ':' || g.hash`
+	}
+	return `f.fingerprint`
+}
+
+// stampGeometryJoin is the join that supplies the map geometry hash (EncounterBuild
+// only). A derivation without it joins nothing.
+func stampGeometryJoin(d string) string {
+	if d == EncounterBuildDerivation {
+		return `JOIN map_geometry_hashes g ON g.map = fpm.map`
+	}
+	return ""
 }
 
 // stampsCurrentSQL is the conjunction of stampCurrentSQL over derivs ("1" when

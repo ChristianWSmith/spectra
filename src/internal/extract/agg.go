@@ -99,19 +99,17 @@ type moneyEndSample struct {
 // rounds are discarded at ingest (see agg.roundStart), so the stored set
 // holds counted play only.
 type roundInfo struct {
-	number          int
-	winner          string
-	reason          string
-	startTick       int
-	endTick         int
-	mvp             string
-	mvpReason       string
-	equipCT         int
-	equipT          int
-	bombSite        string
-	freezeEndTick   int
-	firstKillSteam  string
-	firstDeathSteam string
+	number        int
+	winner        string
+	reason        string
+	startTick     int
+	endTick       int
+	mvp           string
+	mvpReason     string
+	equipCT       int
+	equipT        int
+	bombSite      string
+	freezeEndTick int
 }
 
 // playerAgg is one participant's accumulator (models.Player + models.PlayerStats
@@ -129,10 +127,6 @@ type playerAgg struct {
 	finalAlive    bool
 	mvps          int
 	score         int
-	entryKills    int
-	entryDeaths   int
-	killStreak    int
-	bestStreak    int
 }
 
 func newPlayerAgg(name string, bot bool) *playerAgg {
@@ -976,7 +970,7 @@ func (a *agg) kill(k killInfo) {
 	// Victim bookkeeping: every real death counts (incl. suicides and
 	// teamkills — the scoreboard's D column does too).
 	if k.victimKey != 0 {
-		a.ensure(k.victimKey, k.victimName).killStreak = 0
+		a.ensure(k.victimKey, k.victimName)
 	}
 
 	// Killer credit requires a real ENEMY kill: no credit for world/no
@@ -991,35 +985,6 @@ func (a *agg) kill(k killInfo) {
 	}
 	if sameSide(k.killerSide, k.victimSide) {
 		return
-	}
-
-	// First blood of the round: entry attribution (a detector, item 21).
-	if n := len(a.rounds); n > 0 {
-		r := &a.rounds[n-1]
-		if r.firstKillSteam == "" {
-			r.firstKillSteam = keyStr(k.killerKey)
-			r.firstDeathSteam = keyStr(k.victimKey)
-			kp.entryKills++
-		}
-	}
-
-	kp.killStreak++
-	if kp.killStreak > kp.bestStreak {
-		kp.bestStreak = kp.killStreak
-	}
-
-	// Entry death: the first-blood victim. (The opening_deaths twin
-	// was incremented in this same branch until it was retired with
-	// its column on 2026-11-18 — identical stored columns.)
-	if n := len(a.rounds); n > 0 {
-		r := &a.rounds[n-1]
-		if r.firstDeathSteam != "" && r.firstDeathSteam == keyStr(k.victimKey) {
-			vp := a.players[k.victimKey]
-			if vp == nil {
-				vp = a.ensure(k.victimKey, k.victimName)
-			}
-			vp.entryDeaths++
-		}
 	}
 
 }
@@ -1040,7 +1005,7 @@ func (a *agg) flushWorldSelf() {
 		if p.victimKey == 0 {
 			continue
 		}
-		a.ensure(p.victimKey, p.victimName).killStreak = 0
+		a.ensure(p.victimKey, p.victimName)
 	}
 	a.pendingWorldSelf = a.pendingWorldSelf[:0]
 }

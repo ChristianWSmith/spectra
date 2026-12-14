@@ -71,7 +71,7 @@ func TestGoldenReplayAnalysisStreamEqualsDatabase(t *testing.T) {
 		if err := st.SaveExtracted(id, m); err != nil {
 			t.Fatalf("%s: SaveExtracted: %v", name, err)
 		}
-		src := encbuild.EncounterSource{MatchesDir: root, Geometry: cache.WindowOccluder}
+		src := encbuild.EncounterSource{MatchesDir: root, Geometry: cache.WindowOccluder, MapHash: cache.ContentHash}
 		if err := encbuild.EncounterBuildRun(st, id, src); err != nil {
 			t.Fatalf("%s: EncounterBuildRun: %v", name, err)
 		}

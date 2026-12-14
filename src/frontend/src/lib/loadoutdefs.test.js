@@ -40,6 +40,17 @@ const CATALOG = [
   { id: 'Decoy Grenade', category: 'utility', price: 50 },
   { id: 'Defuse Kit', category: 'kit', price: 400 },
 ];
+
+// The extracted purchase side (items_game.txt used_by_classes, verified 2026-12-13): the
+// catalog carries it as `side`, so the picker and sideAllowed read the same data.
+const T_SIDE = ['Glock-18', 'Tec-9', 'Galil AR', 'AK-47', 'SG 553', 'G3SG1', 'MAC-10', 'Sawed-Off', 'Molotov'];
+const CT_SIDE = ['P2000', 'USP-S', 'Five-SeveN', 'FAMAS', 'M4A4', 'M4A1', 'AUG', 'SCAR-20', 'MP9', 'MAG-7',
+  'Incendiary Grenade', 'Defuse Kit'];
+for (const row of CATALOG) {
+  if (T_SIDE.includes(row.id)) row.side = 't';
+  else if (CT_SIDE.includes(row.id)) row.side = 'ct';
+}
+const rowOf = (id) => ({ id, side: T_SIDE.includes(id) ? 't' : CT_SIDE.includes(id) ? 'ct' : '' });
 const byId = catalogMap(CATALOG);
 
 test('the category order the editor renders in is fixed and complete', () => {
@@ -211,29 +222,24 @@ test('the team threshold is five players’ worth of one loadout', () => {
 
 // --- side restrictions, sorting, radio behavior, picker enforcement -------
 
-test('sideAllowed: the cited T-only / CT-only purchase set (CS2.md)', () => {
-  for (const id of ['AK-47', 'Galil AR', 'Molotov', 'Tec-9', 'Glock-18', 'MAC-10', 'Sawed-Off', 'SG 553', 'G3SG1']) {
-    assert.equal(sideAllowed(id, 't'), true, id);
-    assert.equal(sideAllowed(id, 'ct'), false, id);
+test('sideAllowed: reads the extracted side; an unsided row is allowed on both', () => {
+  for (const id of T_SIDE) {
+    assert.equal(sideAllowed(rowOf(id), 't'), true, id);
+    assert.equal(sideAllowed(rowOf(id), 'ct'), false, id);
   }
-  for (const id of ['M4A1', 'M4A4', 'FAMAS', 'Incendiary Grenade', 'Defuse Kit', 'MP9', 'MAG-7', 'Five-SeveN', 'USP-S', 'AUG', 'SCAR-20', 'P2000']) {
-    assert.equal(sideAllowed(id, 'ct'), true, id);
-    assert.equal(sideAllowed(id, 't'), false, id);
+  for (const id of CT_SIDE) {
+    assert.equal(sideAllowed(rowOf(id), 'ct'), true, id);
+    assert.equal(sideAllowed(rowOf(id), 't'), false, id);
   }
-  // Both sides: the Zeus (a player may buy it on either side), both armor
-  // sets, the both-side guns and the shared grenades.
-  for (const id of ['Zeus x27', 'Kevlar Vest', 'Kevlar + Helmet', 'AWP', 'SSG 08', 'P250', 'Desert Eagle', 'Flashbang', 'Smoke Grenade', 'HE Grenade', 'Decoy Grenade', 'Nova', 'UMP-45']) {
-    assert.equal(sideAllowed(id, 't'), true, id);
-    assert.equal(sideAllowed(id, 'ct'), true, id);
+  // Both sides (no extracted side): the Zeus, the armor sets, the shared guns and grenades.
+  for (const id of ['Zeus x27', 'Kevlar Vest', 'Kevlar + Helmet', 'AWP', 'Flashbang', 'Smoke Grenade', 'HE Grenade']) {
+    assert.equal(sideAllowed(rowOf(id), 't'), true, id);
+    assert.equal(sideAllowed(rowOf(id), 'ct'), true, id);
   }
-  // Fail-open by construction (owner question, 2026-12-07): the sets are
-  // DENYLISTS, so an id in neither set — a weapon Valve ships tomorrow —
-  // is offered to BOTH sides. An unlisted id can never be filtered in
-  // either direction; the synthetic id can never collide with a real one.
-  for (const id of ['__unlisted_weapon__']) {
-    assert.equal(sideAllowed(id, 't'), true, id);
-    assert.equal(sideAllowed(id, 'ct'), true, id);
-  }
+  // A row with no side field at all is offered to both sides (an unknown side is never restricted).
+  assert.equal(sideAllowed({ id: '__unsided__' }, 't'), true);
+  assert.equal(sideAllowed({ id: '__unsided__' }, 'ct'), true);
+  assert.equal(sideAllowed(null, 't'), true);
 });
 
 test('pickerRows: side-filtered and sorted price high → low within a category', () => {

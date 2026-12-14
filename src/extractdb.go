@@ -46,6 +46,7 @@ func applyExtraction(st *store.Store, b *extractBatch) (rulesChanged bool, err e
 		w.Weapons = weaponFacts(b.weapons.Stats)
 		w.PricesSet = true
 		w.Prices = b.weapons.Prices
+		w.Sides = b.weapons.Sides
 		// The buy thresholds derive from the prices, so the fingerprints the
 		// publish must carry are the ones under the NEW price state: rebuild
 		// the analysis input's Buy from this run's prices (the config and

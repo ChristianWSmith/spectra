@@ -38,6 +38,7 @@ func newImporterWithCopyDir(t *testing.T, copyDir string) (*Importer, *store.Sto
 		SidecarDir:        t.TempDir(),
 		CopyDir:           copyDir,
 		EncounterGeometry: noWallsGeometry,
+		EncounterMapHash:  noWallsMapHash,
 	})
 	t.Cleanup(im.Shutdown)
 	return im, st
@@ -62,6 +63,9 @@ func newCopyTestImporter(t *testing.T, copyDir string, o Options) (*Importer, *s
 	o.CopyDir = copyDir
 	if o.EncounterGeometry == nil {
 		o.EncounterGeometry = noWallsGeometry
+	}
+	if o.EncounterMapHash == nil {
+		o.EncounterMapHash = noWallsMapHash
 	}
 	im := New(o)
 	t.Cleanup(im.Shutdown)

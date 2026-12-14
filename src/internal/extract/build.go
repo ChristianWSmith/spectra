@@ -91,33 +91,28 @@ func (a *agg) build() *models.ExtractedMatch {
 		})
 
 		out.PlayerStats = append(out.PlayerStats, models.PlayerStats{
-			SteamID:     steam,
-			Side:        p.side,
-			Name:        p.name,
-			MVPs:        p.mvps,
-			Score:       p.score,
-			EntryKills:  p.entryKills,
-			EntryDeaths: p.entryDeaths,
-			BestStreak:  p.bestStreak,
+			SteamID: steam,
+			Side:    p.side,
+			Name:    p.name,
+			MVPs:    p.mvps,
+			Score:   p.score,
 		})
 	}
 
 	out.Rounds = make([]models.Round, 0, len(a.rounds))
 	for _, r := range a.rounds {
 		out.Rounds = append(out.Rounds, models.Round{
-			Number:          r.number,
-			Winner:          r.winner,
-			Reason:          r.reason,
-			StartTick:       r.startTick,
-			EndTick:         r.endTick,
-			MVP:             r.mvp,
-			MVPReason:       r.mvpReason,
-			EquipCT:         r.equipCT,
-			EquipT:          r.equipT,
-			BombSite:        r.bombSite,
-			FreezeEndTick:   r.freezeEndTick,
-			FirstKillSteam:  r.firstKillSteam,
-			FirstDeathSteam: r.firstDeathSteam,
+			Number:        r.number,
+			Winner:        r.winner,
+			Reason:        r.reason,
+			StartTick:     r.startTick,
+			EndTick:       r.endTick,
+			MVP:           r.mvp,
+			MVPReason:     r.mvpReason,
+			EquipCT:       r.equipCT,
+			EquipT:        r.equipT,
+			BombSite:      r.bombSite,
+			FreezeEndTick: r.freezeEndTick,
 		})
 	}
 

@@ -217,3 +217,45 @@ func TestApplyExtractionIsOneTransaction(t *testing.T) {
 		t.Error("pending record kept after a complete apply, want it cleared")
 	}
 }
+
+// TestApplyExtractionWritesSidesWithoutMovingRules pins the sides write: the extracted purchase
+// sides are stored with the prices, a side-only change lands with NO fingerprint move (sides feed
+// no analysis value), and a write with no sides reads back empty (both sides).
+func TestApplyExtractionWritesSidesWithoutMovingRules(t *testing.T) {
+	st := openMem(t)
+	prices := map[string]int{"AK-47": 2700, "MP9": 1250}
+	if _, err := st.ApplyExtraction(ExtractionWrite{PricesSet: true, Prices: prices,
+		Sides: map[string]string{"AK-47": "t", "MP9": "ct"}, Fingerprints: extractionFingerprints(t, st)}); err != nil {
+		t.Fatalf("first extraction: %v", err)
+	}
+	got, err := st.EquipmentSides()
+	if err != nil {
+		t.Fatalf("EquipmentSides: %v", err)
+	}
+	if got["AK-47"] != "t" || got["MP9"] != "ct" {
+		t.Fatalf("sides = %v, want AK-47 t and MP9 ct", got)
+	}
+
+	before := publishedFps(t, st)
+	moved, err := st.ApplyExtraction(ExtractionWrite{PricesSet: true, Prices: prices,
+		Sides: map[string]string{"AK-47": "t", "MP9": ""}})
+	if err != nil {
+		t.Fatalf("side-only extraction: %v", err)
+	}
+	if moved {
+		t.Error("a side-only change reported a moved rule fingerprint")
+	}
+	if !maps.Equal(before, publishedFps(t, st)) {
+		t.Error("a side-only change moved the published fingerprints")
+	}
+	got, err = st.EquipmentSides()
+	if err != nil {
+		t.Fatalf("EquipmentSides: %v", err)
+	}
+	if got["MP9"] != "" {
+		t.Errorf("MP9 side = %q after a both-sides write, want empty", got["MP9"])
+	}
+	if p, err := st.EquipmentPrices(); err != nil || p["AK-47"] != 2700 {
+		t.Errorf("prices after a side-only write = %v (%v), want unchanged", p, err)
+	}
+}

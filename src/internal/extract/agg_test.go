@@ -102,76 +102,6 @@ func TestRoundStateMachine(t *testing.T) {
 	}
 }
 
-func TestEntryOpeningAttribution(t *testing.T) {
-	a := newAgg()
-	a.roundStart(0, false, false, 115, "BOMB TARGET")
-
-	a.kill(killInfo{
-		tick: 128, real: true,
-		killerKey: 10, killerName: "entry", killerSide: "ct",
-		victimKey: 20, victimName: "firstdead", victimSide: "t",
-		weapon: "AK-47",
-	})
-
-	kp, vp := a.players[10], a.players[20]
-	if kp == nil || kp.entryKills != 1 {
-		t.Fatalf("first-blood killer entry kills = %+v, want 1", kp)
-	}
-	if vp == nil || vp.entryDeaths != 1 {
-		t.Fatalf("first-blood victim entry deaths = %+v, want 1", vp)
-	}
-	r := a.rounds[0]
-	if r.firstKillSteam != "10" || r.firstDeathSteam != "20" {
-		t.Fatalf("first blood = %s killed %s, want 10 killed 20", r.firstKillSteam, r.firstDeathSteam)
-	}
-
-	// Later kills do not re-attribute first blood.
-	a.kill(killInfo{
-		tick: 256, real: true,
-		killerKey: 11, killerName: "second", killerSide: "ct",
-		victimKey: 21, victimName: "seconddead", victimSide: "t",
-		weapon: "AK-47",
-	})
-	if p := a.players[11]; p == nil || p.entryKills != 0 {
-		t.Fatalf("second kill must not count as entry: %+v", p)
-	}
-	if p := a.players[21]; p == nil || p.entryDeaths != 0 {
-		t.Fatalf("second death must not count as entry death: %+v", p)
-	}
-}
-
-func TestStreakAcrossDeaths(t *testing.T) {
-	a := newAgg()
-	a.roundStart(0, false, false, 115, "BOMB TARGET")
-
-	kill := func(killer, victim uint64, tick int) {
-		a.kill(killInfo{
-			tick: tick, real: true,
-			killerKey: killer, killerName: "k", killerSide: "ct",
-			victimKey: victim, victimName: "v", victimSide: "t",
-			weapon: "AK-47",
-		})
-	}
-
-	kill(1, 2, 10)
-	kill(1, 3, 20)
-	if p := a.players[1]; p.killStreak != 2 || p.bestStreak != 2 {
-		t.Fatalf("after 2 kills streak=%d best=%d, want 2/2", p.killStreak, p.bestStreak)
-	}
-
-	kill(4, 1, 30) // player 1 dies
-	if p := a.players[1]; p.killStreak != 0 || p.bestStreak != 2 {
-		t.Fatalf("on death streak=%d best=%d, want 0/2 (best preserved)", p.killStreak, p.bestStreak)
-	}
-
-	kill(1, 5, 40)
-	kill(1, 6, 50)
-	kill(1, 7, 60)
-	if p := a.players[1]; p.killStreak != 3 || p.bestStreak != 3 {
-		t.Fatalf("after comeback streak=%d best=%d, want 3/3 (best tracks across deaths)", p.killStreak, p.bestStreak)
-	}
-}
-
 func TestNullByteNamesPassThrough(t *testing.T) {
 	a := newAgg()
 
@@ -511,9 +441,6 @@ func TestSuicideTeamkillCredit(t *testing.T) {
 		weapon: "World",
 	})
 	a.flushWorldSelf() // frame end: no disconnect at tick 10 → real suicide
-	if r := a.rounds[0]; r.firstKillSteam != "" || r.firstDeathSteam != "" {
-		t.Fatalf("suicide must not open the round's first blood: %+v", r)
-	}
 
 	a.kill(killInfo{
 		tick: 20, real: true,
@@ -529,9 +456,6 @@ func TestSuicideTeamkillCredit(t *testing.T) {
 		victimKey: 5, victimName: "foe", victimSide: "ct",
 		weapon: "AK-47",
 	})
-	if r := a.rounds[0]; r.firstKillSteam != "4" || r.firstDeathSteam != "5" {
-		t.Fatalf("first blood = %q killed %q, want 4 killed 5", r.firstKillSteam, r.firstDeathSteam)
-	}
 }
 
 // TestMVPScanDelta: MVPs come from per-round counter diffs at RoundEnd.
@@ -844,9 +768,6 @@ func TestDisconnectSelfKillCountsAsDeath(t *testing.T) {
 	a.disconnect(10, 1, "l")
 	a.flushWorldSelf()
 
-	if r := a.rounds[0]; r.firstKillSteam != "" || r.firstDeathSteam != "" {
-		t.Fatalf("leaver self-kill opened first blood: %+v", r)
-	}
 	if p := a.players[1]; p == nil || p.side != "t" {
 		t.Fatalf("leaver side not observed: %+v", p)
 	}

@@ -6,7 +6,8 @@
 //
 // The backend stays the validation authority: SetAnalysisConfig rejects a
 // config whose Full value falls below its Force value on a side, computed
-// from the CURRENT extracted prices. These helpers are the editor's
+// from the CURRENT extracted prices, and a loadout holding an item the
+// extracted purchase side forbids on that side. These helpers are the editor's
 // pre-flight block (stop an obviously inconsistent save before it goes)
 // and the client-side display arithmetic — never a second authority.
 //
@@ -34,52 +35,16 @@ export function isRadioCategory(cat) {
 }
 
 // --- Side purchase restrictions -------------------------------------------
-// Which side may BUY each item (CS2 facts, cited): scripts/weapons.vdata_c
-// carries NO team field (a full KV3 key dump of weapon_ak47/item_defuser
-// shows only price/gear-slot/weapon-type/taxonomy — local probe 2026-12-07),
-// so the restriction lives here as a cited constant set, recorded in
-// CS2.md "Team purchase restrictions (which side may BUY which item)"
-// (counterstrike.fandom.com/wiki/Buy_menu, cs2.gs/weapons,
-// pickorban.com/games/cs2/weapons, csdb.gg/weapons — retrieved 2026-12-07).
-// Ids are the canonical catalog ids (models.EquipmentKeys spellings).
-// Everything not named below is purchasable by BOTH sides — including the
-// Zeus x27, both armor sets and the flashbang / HE / smoke / decoy. Only
-// PURCHASE is side-restricted: a picked-up weapon may be used by either side.
+// Which side may BUY each item is game data: the extraction reads items_game.txt's
+// used_by_classes blocks and the catalog carries the result as `side` ('t', 'ct', or
+// '' / absent for both sides). Nothing here restates the set. An item with no side
+// is allowed (an unknown side is never treated as restricted); the server applies
+// the same rule on save (validateLoadoutSides).
 
-const T_ONLY = new Set([
-  'Glock-18',
-  'Tec-9',
-  'Galil AR',
-  'AK-47',
-  'SG 553',
-  'G3SG1',
-  'MAC-10',
-  'Sawed-Off',
-  'Molotov',
-]);
-
-const CT_ONLY = new Set([
-  'P2000',
-  'USP-S',
-  'Five-SeveN',
-  'FAMAS',
-  'M4A4',
-  'M4A1',
-  'AUG',
-  'SCAR-20',
-  'MP9',
-  'MAG-7',
-  'Incendiary Grenade',
-  'Defuse Kit',
-]);
-
-// sideAllowed reports whether `side` ('t' | 'ct') may PURCHASE `id`. An id
-// outside both sets is a both-sides item; an unknown id is treated as
-// allowed (the picker offers what the catalog holds — no silent hiding of
-// something we have no restriction record for).
-export function sideAllowed(id, side) {
-  if (side === 'ct') return !T_ONLY.has(id);
-  return !CT_ONLY.has(id);
+// sideAllowed reports whether `side` ('t' | 'ct') may PURCHASE the catalog row `row`.
+export function sideAllowed(row, side) {
+  const own = row && row.side;
+  return !own || own === side;
 }
 
 // pickerRows is THE picker's offer list for one category: items the edited
@@ -90,7 +55,7 @@ export function sideAllowed(id, side) {
 // sort is stable), never a fabricated value.
 export function pickerRows(rows, side, draft) {
   const out = (rows || []).filter(
-    (r) => r && (sideAllowed(r.id, side) || qtyOf(draft, r.id) > 0),
+    (r) => r && (sideAllowed(r, side) || qtyOf(draft, r.id) > 0),
   );
   return out.sort((a, b) => (Number(b.price) || 0) - (Number(a.price) || 0));
 }
@@ -99,9 +64,12 @@ export function pickerRows(rows, side, draft) {
 // classifies a SIDE, whose buy is what its five players hold).
 export const TEAM_SIZE = 5;
 
-// CS2 carry limits (CS2.md "grenade purchase limits"): a player holds at
-// most FOUR grenades in a round, at most TWO of them flashbangs, and at
-// most ONE of every other kind. Every non-utility item (weapons, armor,
+// CS2 carry limits: a player holds at most FOUR grenades in a round, at
+// most TWO of them flashbangs, and at most ONE of every other kind. These
+// are NOT in the extracted game data (checked 2026-12-13: weapons.vdata_c
+// has no grenade cap, its reserve max is 0 for the flashbang and HE, and
+// items_game.txt has no grenade limit key), so they stay here as the
+// stated rule until a source carries them. Every non-utility item (weapons, armor,
 // the defuse kit) is carried one at a max. The flashbang is matched
 // case-insensitively on its canonical id so a catalog spelling difference
 // can never quietly raise the cap.

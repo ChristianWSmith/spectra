@@ -38,7 +38,7 @@ func TestProfileScopeMatchIDs(t *testing.T) {
 		if _, err := db.Exec(`INSERT INTO matches (id, path, sha256, size, map, status, side_switches) VALUES (?, ?, ?, 1024, ?, 'ready', 0)`, s.id, "ids-"+string(rune('0'+s.id))+".dem", "ids-sha-"+string(rune('0'+s.id)), s.mp); err != nil {
 			t.Fatalf("seed match: %v", err)
 		}
-		if _, err := db.Exec(`INSERT INTO player_stats (match_id, steam_id, side, won, entry_kills, entry_deaths) VALUES (?, ?, ?, 1, 0, 0)`, s.id, steam, s.side); err != nil {
+		if _, err := db.Exec(`INSERT INTO player_stats (match_id, steam_id, side, won) VALUES (?, ?, ?, 1)`, s.id, steam, s.side); err != nil {
 			t.Fatalf("seed player_stats: %v", err)
 		}
 	}

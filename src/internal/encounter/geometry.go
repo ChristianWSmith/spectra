@@ -1,6 +1,9 @@
 package encounter
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
@@ -33,6 +36,9 @@ type GeometryCache struct {
 
 	mu      sync.Mutex
 	entries map[string]*geometryEntry // the current version per map name
+
+	hashMu sync.Mutex
+	hashes map[string]geometryHash // the content hash per map name (ContentHash's memo)
 }
 
 // geometryEntry is one loaded version of one map.
@@ -164,6 +170,64 @@ func (c *GeometryCache) WindowOccluder(mapName string, tracks []DoorTrack) (Occl
 		return nil, nil, err
 	}
 	return l.Occluder(tracks), l.Release, nil
+}
+
+// ContentHash is the content hash of one map's render and door geometry files
+// (GeometryContentHash over the cache's directory). The EncounterBuild stamp
+// folds it in, so a re-exported map's matches go stale. A memo keyed by the
+// files' stamps keeps a batch of matches from re-reading the same large file.
+func (c *GeometryCache) ContentHash(mapName string) (string, error) {
+	dir := c.dir()
+	renderPath := filepath.Join(dir, mapName+".render")
+	doorsPath := filepath.Join(dir, mapName+".doors")
+	id := geometryID{render: stampOf(renderPath), doors: stampOf(doorsPath)}
+	c.hashMu.Lock()
+	defer c.hashMu.Unlock()
+	if memo, ok := c.hashes[mapName]; ok && memo.id == id {
+		return memo.hash, nil
+	}
+	h, err := GeometryContentHash(dir, mapName)
+	if err != nil {
+		return "", err
+	}
+	if c.hashes == nil {
+		c.hashes = map[string]geometryHash{}
+	}
+	c.hashes[mapName] = geometryHash{id: id, hash: h}
+	return h, nil
+}
+
+// geometryHash is one memoized content hash, valid while its files' stamps match.
+type geometryHash struct {
+	id   geometryID
+	hash string
+}
+
+// GeometryContentHash is the sha256 (hex) over a map's render and door files
+// in dir, each prefixed by its name and length so the two cannot be confused.
+// A missing doors file is a map with no doors (LoadDoorGeometry's rule), hashed
+// as absent. A missing render file is an error: the build cannot run without it.
+func GeometryContentHash(dir, mapName string) (string, error) {
+	h := sha256.New()
+	for _, suffix := range []string{".render", ".doors"} {
+		b, err := os.ReadFile(filepath.Join(dir, mapName+suffix))
+		if err != nil && (suffix == ".render" || !os.IsNotExist(err)) {
+			return "", fmt.Errorf("couldn't read the %s geometry: %w", suffix, err)
+		}
+		if os.IsNotExist(err) {
+			if _, err := fmt.Fprintf(h, "%s absent\n", suffix); err != nil {
+				return "", err
+			}
+			continue
+		}
+		if _, err := fmt.Fprintf(h, "%s %d\n", suffix, len(b)); err != nil {
+			return "", err
+		}
+		if _, err := h.Write(b); err != nil {
+			return "", err
+		}
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
 // GeometryLease keeps one loaded map version resident. Occluder results stay

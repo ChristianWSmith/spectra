@@ -4,7 +4,7 @@ package store
 // projects from player_stats (`SELECT ps.match_id … ps.map,`). The wrapper's
 // fold columns (`COALESCE(f.X, 0) AS X`) follow it in each metric. schema.sql
 // holds playerStatsColsPlaceholder for it; applySchema splices this text in.
-const playerStatsColsSQL = "SELECT ps.match_id, ps.steam_id, ps.side, ps.name, ps.mvps, ps.score, ps.entry_kills, ps.entry_deaths, ps.best_streak, ps.team, ps.won, ps.map,"
+const playerStatsColsSQL = "SELECT ps.match_id, ps.steam_id, ps.side, ps.name, ps.mvps, ps.score, (SELECT COALESCE(es.entry_kills, 0) FROM player_streaks es WHERE es.match_id = ps.match_id AND es.steam_id = ps.steam_id) AS entry_kills, (SELECT COALESCE(es.entry_deaths, 0) FROM player_streaks es WHERE es.match_id = ps.match_id AND es.steam_id = ps.steam_id) AS entry_deaths, (SELECT COALESCE(es.best_streak, 0) FROM player_streaks es WHERE es.match_id = ps.match_id AND es.steam_id = ps.steam_id) AS best_streak, ps.team, ps.won, ps.map,"
 
 // playerStatsColsPlaceholder marks the preamble inside a schema.sql metric expr.
 const playerStatsColsPlaceholder = "{{PLAYER_STATS_COLS}}"

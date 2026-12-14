@@ -172,6 +172,11 @@ var Derivations = []Derivation{
 		Entry: []string{"KillCredit"}},
 	{Name: "DamageCredit", Version: 3, Tables: []string{"damage_credit"},
 		Upstream: []string{"KillCredit"}, Entry: []string{"DamageCredit"}},
+	// EntryStreaks is the first-kill, entry and streak rule (round_entries,
+	// player_streaks). It reads the kill credit only: the counted kill decides the
+	// streak and the entry, and the round's sides are inside KillCredit.
+	{Name: "EntryStreaks", Version: 1, Tables: []string{"round_entries", "player_streaks"},
+		Upstream: []string{"KillCredit"}, Entry: []string{"EntryStreaks"}},
 	{Name: "Clutches", Version: 1, Tables: []string{"clutches"},
 		Inputs: []string{InAliveRule}, Upstream: []string{"KillCredit"}, Entry: []string{"Clutches"}},
 	{Name: "AliveCounts", Version: 2, Tables: []string{"round_alive_counts"},
@@ -427,9 +432,23 @@ func fingerprintOf(name string, cfg Config, zoneHash string, memo map[string]str
 }
 
 // EncounterBuildFingerprintFor is the EncounterBuild fingerprint under the rule
-// text (encounter.RuleText): the stamp a build under that rule writes.
+// text (encounter.RuleText): the published (global) fingerprint for the rule.
 func EncounterBuildFingerprintFor(rule string) (string, error) {
 	return fingerprintOf(store.EncounterBuildDerivation, Config{EncounterRule: rule}, "", map[string]string{})
+}
+
+// EncounterBuildStamp is the stamp one match's EncounterBuild build writes: the
+// global fingerprint under rule, then the content hash of that match's map's
+// render and door geometry (encounter.GeometryCache.ContentHash). The two are
+// joined as "<fingerprint>:<geometry hash>", so the fingerprint is the first 64
+// characters (stampCurrentSQL reads it there). A build under the same rule on a
+// re-exported map therefore writes a different stamp and goes stale.
+func EncounterBuildStamp(rule, geometryHash string) (string, error) {
+	fp, err := EncounterBuildFingerprintFor(rule)
+	if err != nil {
+		return "", err
+	}
+	return fp + ":" + geometryHash, nil
 }
 
 // LiveFingerprints is the live per-derivation fingerprint map the store

@@ -35,6 +35,8 @@ func testFingerprints(c models.AnalysisConfig, l models.BuyLoadouts) map[string]
 	aim := fmt.Sprint(c.AimEngageWindowMS, c.AimShotConeDeg, c.AimTTKGraceMS, c.BurstGapMS, c.BurstMinShots)
 	return map[string]string{
 		"KillCredit":   "kc-v1",
+		"EntryStreaks": "es-v1",
+		"TeamSides":    "ts-v1",
 		"DamageCredit": "dc-v1",
 		"Clutches":     "cl-v1",
 		"DeathUtility": "du-v1",

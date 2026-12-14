@@ -1,0 +1,202 @@
+package integration_test
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"flag"
+	"os"
+	"path/filepath"
+	"sort"
+	"testing"
+
+	"github.com/ChristianWSmith/spectra/internal/encounter"
+	"github.com/ChristianWSmith/spectra/internal/extract"
+	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/klauspost/compress/zstd"
+)
+
+// smokeDoorFixturePath pins every golden demo's smoke cells and door states as
+// the import produces them today. The pin is the equivalence baseline for moving
+// the smoke reconstruction and the door state rule from import into analysis:
+// after the move, the analysis-side outputs must reproduce these digests exactly.
+const smokeDoorFixturePath = "testdata/smoke_door_golden.json"
+
+// updateSmokeDoor re-pins the fixture from the current outputs. Run it
+// deliberately and put the justification in the commit:
+//
+//	go test ./internal/integration -run '^TestGoldenSmokeDoorOutputsPinned$' -update-smoke-door
+var updateSmokeDoor = flag.Bool("update-smoke-door", false, "regenerate testdata/smoke_door_golden.json")
+
+// smokeDoorFixture is one demo's pinned outputs: a count and digest per output
+// stream, plus the first few full samples so a digest change is explainable.
+type smokeDoorFixture struct {
+	Smokes      int      `json:"smokes"`
+	SmokeCells  int      `json:"smoke_cells"`
+	SmokeSHA256 string   `json:"smoke_sha256"`
+	Doors       int      `json:"doors"`
+	DoorSpans   int      `json:"door_spans"`
+	GoneSpans   int      `json:"gone_spans"`
+	DamageSpans int      `json:"damaged_spans"`
+	DoorSHA256  string   `json:"door_sha256"`
+	SmokeSample []string `json:"smoke_sample"`
+	DoorSample  []string `json:"door_sample"`
+}
+
+// smokeDoorCapture collects the import's smoke journals (with the resolved
+// cells the import materialized) and the door tracks it hands to the sinks.
+type smokeDoorCapture struct {
+	smokes []extract.SmokeVoxRecord
+	doors  []encounter.DoorTrack
+}
+
+func (c *smokeDoorCapture) AddSmokeVoxels(recs []extract.SmokeVoxRecord) error {
+	c.smokes = append(c.smokes[:0:0], recs...)
+	return nil
+}
+
+func (c *smokeDoorCapture) AddDoors(tracks []encounter.DoorTrack) error {
+	c.doors = append(c.doors[:0:0], tracks...)
+	return nil
+}
+
+// smokeDoorDigest reduces one parse's captured outputs to the fixture shape.
+func smokeDoorDigest(t *testing.T, c *smokeDoorCapture) smokeDoorFixture {
+	t.Helper()
+	smokes := append([]extract.SmokeVoxRecord(nil), c.smokes...)
+	sort.Slice(smokes, func(i, j int) bool {
+		if smokes[i].Round != smokes[j].Round {
+			return smokes[i].Round < smokes[j].Round
+		}
+		return smokes[i].Entity < smokes[j].Entity
+	})
+	var fx smokeDoorFixture
+	h := sha256.New()
+	fx.Smokes = len(smokes)
+	for i, r := range smokes {
+		fx.SmokeCells += len(r.Cells)
+		b, err := json.Marshal(struct {
+			Round, Entity, DetTick, ExpTick int
+			Det                             [3]float64
+			Cells                           any
+		}{r.Round, r.Entity, r.DetTick, r.ExpTick, [3]float64{r.DetX, r.DetY, r.DetZ}, r.Cells})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = h.Write(b)
+		if i < 2 {
+			fx.SmokeSample = append(fx.SmokeSample, string(b))
+		}
+	}
+	fx.SmokeSHA256 = hex.EncodeToString(h.Sum(nil))
+
+	// Track order is not pinned: the door timeline's tracks are created as the
+	// entities are observed, and two parses of one demo have listed the same
+	// tracks in different orders (the digest was not stable run to run). The
+	// digest sorts each track's canonical JSON, so it pins the set of tracks.
+	var tracks [][]byte
+	for _, d := range c.doors {
+		fx.DoorSpans += len(d.Runs)
+		fx.GoneSpans += len(d.Gone)
+		fx.DamageSpans += len(d.Damaged)
+		b, err := json.Marshal(d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tracks = append(tracks, b)
+	}
+	sort.Slice(tracks, func(i, j int) bool { return string(tracks[i]) < string(tracks[j]) })
+	dh := sha256.New()
+	fx.Doors = len(tracks)
+	for i, b := range tracks {
+		_, _ = dh.Write(b)
+		if i < 2 {
+			fx.DoorSample = append(fx.DoorSample, string(b))
+		}
+	}
+	fx.DoorSHA256 = hex.EncodeToString(dh.Sum(nil))
+	return fx
+}
+
+// TestGoldenSmokeDoorOutputsPinned parses every golden demo and pins the smoke
+// cells per smoke and the door spans per door that the import produces.
+func TestGoldenSmokeDoorOutputsPinned(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping golden-demo parses in -short mode")
+	}
+	names := []string{"de_ancient", "de_anubis", "de_cache", "de_dust2", "de_inferno", "de_mirage", "de_nuke"}
+	repin := map[string]smokeDoorFixture{}
+	var want map[string]smokeDoorFixture
+	if !*updateSmokeDoor {
+		raw, err := os.ReadFile(smokeDoorFixturePath)
+		if err != nil {
+			t.Fatalf("read fixture: %v", err)
+		}
+		if err := json.Unmarshal(raw, &want); err != nil {
+			t.Fatalf("parse fixture: %v", err)
+		}
+	}
+	for _, name := range names {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join("..", "..", "..", "golden", name+".dem.zst")
+			if skip, reason := shouldSkip(path); skip {
+				t.Skip(reason)
+			}
+			c := &smokeDoorCapture{}
+			parseGoldenSmokeDoor(t, path, c)
+			got := smokeDoorDigest(t, c)
+			if *updateSmokeDoor {
+				repin[name] = got
+				return
+			}
+			fx, ok := want[name]
+			if !ok {
+				t.Fatalf("no pin for %s", name)
+			}
+			if got.Smokes != fx.Smokes || got.SmokeCells != fx.SmokeCells || got.SmokeSHA256 != fx.SmokeSHA256 {
+				t.Errorf("smoke outputs: smokes %d cells %d sha %s; want %d %d %s",
+					got.Smokes, got.SmokeCells, got.SmokeSHA256, fx.Smokes, fx.SmokeCells, fx.SmokeSHA256)
+			}
+			if got.Doors != fx.Doors || got.DoorSpans != fx.DoorSpans || got.GoneSpans != fx.GoneSpans ||
+				got.DamageSpans != fx.DamageSpans || got.DoorSHA256 != fx.DoorSHA256 {
+				t.Errorf("door outputs: doors %d runs %d gone %d damaged %d sha %s; want %d %d %d %d %s",
+					got.Doors, got.DoorSpans, got.GoneSpans, got.DamageSpans, got.DoorSHA256,
+					fx.Doors, fx.DoorSpans, fx.GoneSpans, fx.DamageSpans, fx.DoorSHA256)
+			}
+		})
+	}
+	if *updateSmokeDoor && len(repin) == len(names) {
+		raw, err := json.MarshalIndent(repin, "", "  ")
+		if err != nil {
+			t.Fatalf("encode the fixture: %v", err)
+		}
+		if err := os.WriteFile(smokeDoorFixturePath, append(raw, '\n'), 0o644); err != nil { //nolint:gosec // fixed testdata path
+			t.Fatalf("write %s: %v", smokeDoorFixturePath, err)
+		}
+		t.Logf("re-pinned %d golden demos in %s", len(repin), smokeDoorFixturePath)
+	}
+}
+
+// parseGoldenSmokeDoor parses one golden demo with the smoke and door sinks
+// attached (the same sink wiring the import uses).
+func parseGoldenSmokeDoor(t *testing.T, path string, c *smokeDoorCapture) {
+	t.Helper()
+	f, err := os.Open(path) //nolint:gosec // fixed repo-root golden demo
+	if err != nil {
+		t.Fatalf("open golden demo: %v", err)
+	}
+	defer func() { _ = f.Close() }()
+	zr, err := zstd.NewReader(f)
+	if err != nil {
+		t.Fatalf("zstd.NewReader: %v", err)
+	}
+	defer zr.Close()
+	if _, err := extract.Parse(context.Background(), zr, extract.ParseOptions{
+		UtilityPrices: models.UtilityPrices(seededPrices),
+		SmokeVoxels:   c,
+		Doors:         c,
+	}); err != nil {
+		t.Fatalf("extract.Parse: %v", err)
+	}
+}

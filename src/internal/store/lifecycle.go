@@ -309,12 +309,10 @@ const (
 	// The import's INSERT lists (the team keys — player_stats.team and won, rounds.winner_team,
 	// round_economy.team, round_player_sides.team — are the TeamSides derivation's, so the import
 	// names every other column and leaves those to their DEFAULT).
-	playerStatsCols = `steam_id, side, name, mvps, score, entry_kills, entry_deaths,
-		best_streak, map`
+	playerStatsCols = `steam_id, side, name, mvps, score, map`
 
 	roundCols = `number, winner, reason, start_tick, end_tick,
-		mvp, mvp_reason, equip_ct, equip_t, bomb_site, freeze_end_tick,
-		first_kill_steam, first_death_steam`
+		mvp, mvp_reason, equip_ct, equip_t, bomb_site, freeze_end_tick`
 
 	roundEconomyCols = `round, side, equip_value, money_sampled_sum, money_samples, spent`
 
@@ -415,7 +413,7 @@ func (s *Store) SaveExtracted(matchID int64, em *models.ExtractedMatch) error {
 
 	statsStmt, err := tx.Prepare(
 		`INSERT INTO player_stats (match_id, ` + playerStatsCols + `)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
 	)
 	if err != nil {
 		return fmt.Errorf("saving the match data: %w", err)
@@ -424,7 +422,6 @@ func (s *Store) SaveExtracted(matchID int64, em *models.ExtractedMatch) error {
 	for _, ps := range em.PlayerStats {
 		if _, err := statsStmt.Exec(
 			matchID, scrub(ps.SteamID), scrub(ps.Side), scrub(ps.Name), ps.MVPs, ps.Score,
-			ps.EntryKills, ps.EntryDeaths, ps.BestStreak,
 			scrub(em.Match.Map),
 		); err != nil {
 			return fmt.Errorf("saving the match data: %w", err)
@@ -433,7 +430,7 @@ func (s *Store) SaveExtracted(matchID int64, em *models.ExtractedMatch) error {
 
 	roundsStmt, err := tx.Prepare(
 		`INSERT INTO rounds (match_id, ` + roundCols + `)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 	)
 	if err != nil {
 		return fmt.Errorf("saving the match data: %w", err)
@@ -443,7 +440,7 @@ func (s *Store) SaveExtracted(matchID int64, em *models.ExtractedMatch) error {
 		if _, err := roundsStmt.Exec(
 			matchID, r.Number, scrub(r.Winner), scrub(r.Reason), r.StartTick, r.EndTick,
 			scrub(r.MVP), scrub(r.MVPReason), r.EquipCT, r.EquipT,
-			scrub(r.BombSite), r.FreezeEndTick, scrub(r.FirstKillSteam), scrub(r.FirstDeathSteam),
+			scrub(r.BombSite), r.FreezeEndTick,
 		); err != nil {
 			return fmt.Errorf("saving the match data: %w", err)
 		}

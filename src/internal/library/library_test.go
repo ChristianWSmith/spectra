@@ -64,6 +64,9 @@ func newTestImporterWith(t *testing.T, o Options) (*Importer, *store.Store) {
 	if o.EncounterGeometry == nil {
 		o.EncounterGeometry = noWallsGeometry
 	}
+	if o.EncounterMapHash == nil {
+		o.EncounterMapHash = noWallsMapHash
+	}
 	im := New(o)
 	t.Cleanup(im.Shutdown) // registered after st.Close → runs first (LIFO)
 	return im, st
@@ -74,6 +77,10 @@ func newTestImporterWith(t *testing.T, o Options) (*Importer, *store.Store) {
 func noWallsGeometry(string, []encounter.DoorTrack) (encounter.Occluder, func(), error) {
 	return func(int, [3]float64, [3]float64) bool { return false }, func() {}, nil
 }
+
+// noWallsMapHash is the fixture geometry's content hash (a constant: the
+// fixture map has no files).
+func noWallsMapHash(string) (string, error) { return "no-walls", nil }
 
 // fakeParse reads the stream (proving it is a valid reader), feeds the
 // progress + position sinks the pipeline wired up, and returns a minimal

@@ -55,7 +55,9 @@ var tableClasses = map[string]tableClass{
 		RuleFields: []string{ruleTradeWindow, ruleTradeDistance}, Producers: []string{"TradeOpps"}},
 	// The one stored kill / team-kill / death / assist credit rule (one row per
 	// live kill event; analytics.KillCredit). Rule-versioned analysis output.
-	"kill_credit": {Kind: kindAnalysis, Readable: true, RuleAxis: true, Producers: []string{"KillCredit"}},
+	"kill_credit":    {Kind: kindAnalysis, Readable: true, RuleAxis: true, Producers: []string{"KillCredit"}},
+	"round_entries":  {Kind: kindAnalysis, Readable: true, RuleAxis: true, Producers: []string{"EntryStreaks"}},
+	"player_streaks": {Kind: kindAnalysis, Readable: true, RuleAxis: true, Producers: []string{"EntryStreaks"}},
 	// The one which-damage-counts rule (one row per live damage event;
 	// analytics.DamageCredit). Rule-versioned analysis output.
 	"damage_credit": {Kind: kindAnalysis, Readable: true, RuleAxis: true, Producers: []string{"DamageCredit"}},
@@ -125,6 +127,8 @@ var tableClasses = map[string]tableClass{
 		Reason: "the per-(match, derivation) fingerprint each analytics derivation wrote beside its rows: provenance, not metric-readable (no metric reads a stamp)"},
 	"analysis_fingerprints": {Kind: kindProvenance,
 		Reason: "the live fingerprint per analysis derivation under the current rules: provenance the stamp freshness reads, not metric-readable"},
+	"map_geometry_hashes": {Kind: kindProvenance,
+		Reason: "the content hash of each map's render and door geometry the EncounterBuild stamp folds in: provenance the stamp freshness reads, not metric-readable"},
 	"player_career": {Kind: kindAnalysis, Producers: []string{"CareerRebuild"},
 		Reason: "the raw-count rollup of player_stats' base columns — no rule value rewrites a column it reads — and not metric-readable"},
 
