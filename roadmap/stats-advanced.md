@@ -92,6 +92,17 @@ today's tree.
 
 ## Implementation path
 
+**Corrections 2026-12-14 (read first):** item 4's unused-grenades
+detector has **already shipped** as `death_utility` (prices from
+extracted `equipment_prices`, not `models.UtilityPrice`); the
+`TradeOppMissed`/`store.GetCombatStats` proxies below are **gone**
+(the trade rule is `analytics/tradeopps.go` + `kill_tags`/
+`match_trade_opps`); `internal/spatial` is **gone**; "new SQL consts
+beside KAST/K-D in `queries.go`" is now "new builtin metric seeds in
+`schema.sql`"; thresholds ride `internal/thresholds` +
+`analysis_settings`, and `analysis_config` keeps only the trade
+window/distance and buy loadouts. The rest of each path still applies.
+
 ### 1. Player habit / pattern mining — LoE: L
 - **Features, v1 = DB-only:** weapon mix (`player_stats.kills_by_weapon`), opening/entry/trade rates, utility usage counts, site lean (`rounds.bomb_site` + plant events), save/commit and side habits — career aggregates as new SQL consts beside the KAST/K-D per-match/career consts in `store/queries.go`, humans-only via `HumanOnly`/`HumanOnlyBySteamID`.
 - **Detectors:** new pure functions in `internal/analytics` emitting pattern rows `{feature, observed rate, N, CI, support, threshold, why}` — Wilson intervals in a small new Go helper; "stable" = support ≥ min-N plus a CI-width/exclusion criterion; `why` strings follow the `buyClass`/`round_classifications` explanation requirement.

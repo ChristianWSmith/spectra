@@ -7,10 +7,33 @@
 ## Items in scope
 
 1. **Localization** — Russian/English UI; later — start with the most commonly spoken languages in CS2 and work down
+   — **not done (2026-12-14):** no i18n dependency, no locale pref, no
+   dictionary module; every locale still resolves to English.
+
+**Refresh 2026-12-14 (the string landscape changed under this
+report):**
+
+- **Chrome copy now HAS a canonical home:** user-facing chrome strings
+  live in `frontend/src/lib/strings/` (one catalog, `index.js` is the
+  only import path, `fill()` the composer), pinned mechanically by
+  `frontend/src/lib/strings-audit.test.js` — plus the tiered-length
+  rules (≤70/≤200 chars) and verb-like input-hint rules from AGENTS.
+  The localization sweep's hardest problem (strings scattered across
+  views) is largely solved for *chrome*: Phase 2 now starts from the
+  catalog, not from 39 Svelte files. Glossary (`definitions.js`),
+  guide prose (`lib/docs/`) and seed `doc` tooltips are separate
+  surfaces with their own rules.
+- **CommandPalette is gone** (cited below as a string surface); the
+  counts in "Current state" (39 Svelte files, ~1,400 literals,
+  `Replay.svelte` line refs) are 2026-11-10 measurements — re-measure
+  before sizing the sweep.
+- Still true: zero i18n infra, no language pref, `lang="en"`
+  hard-coded, English-in-DB policy for stored strings, the
+  `StatusChip` display-layer boundary.
 
 ## Current state
 
-- **Zero i18n infrastructure.** No i18n dependency (`frontend/package.json` = svelte, vite, codicons, wails runtime only), no locale pref (`prefs.go` has no language key), no `<html lang>` handling beyond the hard-coded `lang="en"` in `frontend/index.html`, no dictionary module anywhere (`rg` for i18n/locale/dictionary: no hits outside roadmap docs). Every string is a hard-coded literal.
+- **Zero i18n infrastructure.** No i18n dependency (`frontend/package.json` = svelte, vite, codicons, wails runtime **plus echarts/monaco/marked/dompurify — 2026-12-14, still no i18n package**), no locale pref (`prefs.go` has no language key), no `<html lang>` handling beyond the hard-coded `lang="en"` in `frontend/index.html`, no dictionary module anywhere (`rg` for i18n/locale/dictionary: no hits outside roadmap docs). Every string is a hard-coded literal. **(2026-12-14: chrome strings are no longer scattered literals — they live in `frontend/src/lib/strings/`, see the refresh note; the catalog is still English-only.)**
 - **Frontend string surface (the bulk), grep-estimated ~1,400 translatable literals:**
   - **39 Svelte files / 16,826 LOC** (12,243 in `lib/views/` + 4,427 in `lib/components/`): ~998 prose string literals (quoted, containing a space, excluding `class=` attrs), ~465 text-node fragments, ~294 `title`/`placeholder`/`aria-label` attributes. Heaviest: `Replay.svelte` (3,880 LOC), `Settings.svelte` (1,273), `Match.svelte` (1,265).
   - **`lib/*.js` non-test: ~627 quoted strings with spaces** (labels, error text, hints) — incl. `landmarks.js` (643 LOC, ~226 strings — THE event categorization labels), `definitions.js` (193 LOC: `GLOSSARY` = 10 long-form entries + ~14 derived tooltip consts + `ENG_KIND_TITLES`), `nav.js` `NAV_ACTIONS` (5 labels, also the CommandPalette Actions section), `fmt.js` (272 LOC — mostly format symbols, `[ALL]`/`[T]`/`[CT]` chat tags, `—` placeholders), `csv.js` (no headers — headers are built at call sites).

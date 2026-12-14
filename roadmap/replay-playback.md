@@ -8,8 +8,19 @@
 
 1. **Smart Mode playback** — auto speed-up of idle moments with slow-motion on
    frags/flashes, plus hover-to-pause and ¼×–2× presets
+   — **not done (2026-12-14):** no auto-speed policy module exists in
+   `lib/replay/` (the camera's `smart` mode is unrelated; grep for
+   smartspeed/auto-speed/policy is empty).
 2. **Floating damage numbers** — damage numerals rendered over the victim
    during replay
+   — **not done (2026-12-14):** no damage-numeral draw pass in
+   `replay/renderer.js`.
+
+**Refresh 2026-12-14:** the engine/clip/speed facts below all verify
+as written (`SPEEDS`, `setSpeed`, `skipFreeze`, `startClip` forcing
+1×, the `skip_freeze` pref pattern). Drift to note: line numbers have
+moved (`startClip` is now ~L3523, `KBD_HINTS` ~L3885) and
+`renderer.js` is 5.8k lines (was ≈4.1k).
 
 ## Current state
 

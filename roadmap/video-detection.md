@@ -42,7 +42,7 @@ derivation, not an ad-hoc Compute call.
 
 **Mistake flags — derivability inventory:**
 
-- **Dying while holding a nade:** authoritative kill-time inventory is already stamped at extract — `weapon_drop` rows with `detail_json.cat = "util"` (`src/internal/extract/drops.go`, THE one drop rule; 1174/1174 kills verified intact inventory). **This is the same computation as stats-advanced item 4's "unused grenades ($ lost)" — one implementation, price from `models.UtilityPrice`.**
+- **Dying while holding a nade:** authoritative kill-time inventory is already stamped at extract — `weapon_drop` rows with `detail_json.cat = "util"` (`src/internal/extract/drops.go`, THE one drop rule; 1174/1174 kills verified intact inventory). **This is the same computation as stats-advanced item 4's "unused grenades ($ lost)" — one implementation, price from `models.UtilityPrice` (2026-12-14: that table is retired; the shipped `death_utility` derivation prices from extracted `equipment_prices` — reuse it).**
 - **Unused defuse kit:** same drops read, `cat = "kit"` (kit possession from the pawn's `m_bHasDefuser` at the death tick — CS2.md pins kits as non-inventory). Predicate: "died owning a kit" (observational; "unused" = never defused that round is checkable from `bomb_defuse` rows).
 - **Teamkill:** kill events where attacker/victim share the round's side via `round_player_sides` (extract already excludes teamkills from credit; per-tick flag is a read-side derivation). A round without side samples yields **unknown, never a guessed flag** (honest-metrics / no-fallback policy).
 - **Self-flash:** `blind` events store both attacker and victim keys (`agg.blind`) — `attacker == victim` is the flag.

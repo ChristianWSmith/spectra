@@ -7,11 +7,23 @@
 ## Items in scope
 
 1. **Strategic board / tactic editor** — drag-and-drop players and grenades, drawn paths, timings, save/load of tactics, snapshot import from a viewer frame; far down the road
+   — **not done (2026-12-14)**
+
+**Refresh 2026-12-14:** still greenfield (no board/tactic code, no
+drag-and-drop in the frontend). Two deltas that change the plan's
+starting point: **(a)** a map-only view DOES exist now — the Maps
+pillar (`#/maps` list + `#/map/:name` `views/MapView.svelte`, a
+surface with a builtin `MapPanel`) — so the board's route/nav work
+should extend that pillar rather than invent one; **(b)** per-map
+user-authored data EXISTS: zone sets live in the DB
+(`zone_sets`/`zone_set_zones` + overrides, `internal/store/zoneset_store.go`),
+which is the precedent the "one policy" discussion below must answer
+to. `lib/draw/` still does not exist (notes-drawings unbuilt).
 
 ## Current state
 
-- **Greenfield.** No board/tactic/strategy code anywhere (`grep -i 'strategy|tactic|board'` over `src/` hits only unrelated words), and **no drag-and-drop anywhere in the frontend** (no `draggable`/`dataTransfer`/`dragstart` — the only pointer-drag precedent is the replay camera in `replay/input.js`). No per-map user-authored data of any kind exists yet (lineups and callout zones are roadmap-only; `schema.sql` has no tactic/lineup/zone table).
-- **No map-only view exists.** Every radar surface today hangs off a match: Heatmaps is a `MATCH_TABS` entry, Replay is `#/replay/:id`. A board is a new top-level route (`#/board`-style prefix route) plus a `NAV_ACTIONS` sidebar/palette entry — the routing/nav wiring is mechanical (`lib/router.js` `parseHash`, `App.svelte` route switch, `nav.js`).
+- **Greenfield.** No board/tactic/strategy code anywhere (`grep -i 'strategy|tactic|board'` over `src/` hits only unrelated words), and **no drag-and-drop anywhere in the frontend** (no `draggable`/`dataTransfer`/`dragstart` — the only pointer-drag precedent is the replay camera in `replay/input.js`). ~~No per-map user-authored data of any kind exists yet (lineups and callout zones are roadmap-only; `schema.sql` has no tactic/lineup/zone table).~~ **(2026-12-14: zone sets now exist — `schema.sql` has `zone_sets`/`zone_set_zones`/`zone_set_overrides`/`map_zone_selection`.)**
+- **~~No map-only view exists.~~** **(2026-12-14: false now — the Maps pillar owns `#/maps` and `#/map/:name`.)** Every radar surface today hangs off a match: Heatmaps is a `MATCH_TABS` entry, Replay is `#/replay/:id`. A board is a new top-level route (`#/board`-style prefix route) plus a `NAV_ACTIONS` sidebar/palette entry — the routing/nav wiring is mechanical (`lib/router.js` `parseHash`, `App.svelte` route switch, `nav.js`).
 - **The static-canvas precedent is `HeatmapLayer.svelte`**, not the replay renderer: radar image + overlay on one `<canvas>`, all world↔image math through `mapxform.js` `makeTransform`/`loadMapPack` (the ONE pack reader), device-pixel backing, click→world mapping, no-pack fallback grid. `replay/renderer.js` (≈4.1k lines) is the draw-pipeline reference but is engine/tick-coupled — the board should be a light new canvas component modeled on HeatmapLayer, not a renderer fork.
 - **Icons exist** for grenade tokens: `/api/icons/manifest.json` (IconService → `internal/mappack/icons.go`) serves extracted SVG silhouettes keyed by canonical equipment names ("Smoke Grenade", "HE Grenade", …) with a fail-soft text-label fallback (`lib/replay/icons.js`). Player tokens: `lib/replay/playercolor.js` (radar colors) + name/steamId from the sidecar `meta.players` slot table — but the renderer's `drawPlayers` dot style is not exported, so the board reimplements a simple dot/label (small).
 - **Snapshot inputs exist per tick**: `engine.js` `frameForTick`/`lerpAt(slot, {x,y,z,yaw,alive})` + `state.tick` give player transforms at the current frame; grenade flights are reconstructible from `grenade_throw` event rows (world positions + projectile entity id in `detail_json` — the exact join `renderer.js` L494–543 documents). So "capture a viewer frame" is a pure frontend read — **no draw feed needed**; the board consumes replay *state*, and drawn paths come from the shared geometry module instead.

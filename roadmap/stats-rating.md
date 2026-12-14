@@ -117,6 +117,17 @@ above.
 
 ## Implementation path
 
+**Corrections 2026-12-14:** `store.kastPerMatchSQL`,
+`trendMetricWhitelist`, `GetCombatStats` and the "frozen v1 grammar
+cannot express composites" constraint are all **gone** — KAST/K-D are
+stored metric rows, trends read any stored metric, and a composite is
+plain SQL over `metric('…')` references (the Builder authors it). Item
+1's placement choice collapses to "a builtin metric seed in
+`schema.sql` (option a's benefits without a new column)"; item 2's
+records half shipped (`RecordsPanel.svelte`), achievements did not;
+item 3's teammates/opponents half shipped
+(`TeammatesPanel`/`OpponentsPanel`), rank/H2H/benchmarks did not.
+
 ### 1. Composite rating metric — **M** (up to a week)
 
 - **Step 0 (documentation obligation, do first):** CS2.md has *no* rating

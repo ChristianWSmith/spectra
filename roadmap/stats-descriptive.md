@@ -65,6 +65,14 @@ Positioning/Aim/Reports as builtin components
 
 ## Implementation path
 
+**Status note 2026-12-14:** items 1, 3, 5, 6, 7 and 8 **shipped** (see
+Items in scope) — their paths below are historical record. Item 4's
+round-won opening fold and item 2's clutch step mode remain open;
+correct their scaffolding as noted: `GetCombatStats`/`kastPerMatchSQL`
+are retired (use `kill_tags` and stored metric seeds), and the price
+table is extracted `equipment_prices` (`models.UtilityPrices`), not
+`models.UtilityPrice`.
+
 ### 1. Kill and damage matrices — LoE: S
 - New store read: `GROUP BY attacker, victim` over `events kind='kill'` (counts) and `kind='damage'` (Σ `dmg`, optionally HP-capped via `health` — document whichever) for one match; rows/cols = roster, cells = value + N, unknown/empty honest. Base rows humans-only via `HumanOnly` (it is an aggregate surface); note the deliberate bot-name exception for event-shaped cells if we ever show raw kill-feed rows.
 - New DTO (`models`) + `AnalyticsService.GetMatrix(matchID, kind)` beside `GetCombatStats`; no schema change, no extract change.

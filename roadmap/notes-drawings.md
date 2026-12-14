@@ -7,6 +7,16 @@
 ## Items in scope
 
 1. **Drawing / telestration** — pens, shapes, paths and arrows over the map, some pinned to the demo clock or to a player and persisted as sidecars
+   — **not done (2026-12-14):** no `lib/draw/` module, no tool
+   palette, no renderer drawing pass, no drawings persistence.
+
+**Refresh 2026-12-14:** still greenfield as written. Name/number
+drift: the failed-parse cleanup is `cleanupPartial` in
+`internal/library/library.go` (was `cleanupSidecar`, and the cited
+line numbers have moved); `ROADMAP.md` (cited below) no longer exists —
+the roadmap lives in `roadmap/`; `renderer.js` is 5.8k lines (was
+≈4.1k). The D2 cleanup-contract hazard is unchanged and still the top
+decision.
 
 ## Current state
 
@@ -35,7 +45,7 @@
 
 ### 4. Persistence (sidecar)
 - New file `matches/<id>/drawings.json` + a small Go surface (extend `MatchService` or a new `AnnotationService`): `GetDrawings(matchID)` / `SaveDrawings(matchID, json)` over generated bindings (regenerated per build), loaded in `Replay.load()`, saved debounced-on-change. Fail-soft read (missing file = no drawings), exactly like a missing sidecar.
-- **Deliberate contract fix alongside it:** the parse-failure `cleanupSidecar` (and reprocess wipe) must not destroy user-authored files — either move drawings out of the wiped set, preserve/restore them around reprocess, or accept-and-document that a *failed* parse costs drawings (recommendation: preserve; they cannot be re-imported).
+- **Deliberate contract fix alongside it:** the parse-failure `cleanupPartial` (and reprocess wipe) must not destroy user-authored files — either move drawings out of the wiped set, preserve/restore them around reprocess, or accept-and-document that a *failed* parse costs drawings (recommendation: preserve; they cannot be re-imported).
 - Alternative rejected-for-now: a SQLite table (precedents exist) — the roadmap says sidecar, the per-match dir is the natural home, and it keeps match delete/deep-clean semantics free; but coordinate with the annotations unit before fixing the home (see Overlaps).
 
 ### 5. UI + tests

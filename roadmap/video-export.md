@@ -8,8 +8,20 @@
 
 1. **Full video export** — WebM/MP4/GIF of arbitrary windows with HUD and drawings
    burned in, frame-rate choices, headless CLI; worth, but
-   not if licensing blocks us
+   not if licensing blocks us — **not done (2026-12-14):** the live
+   WebM clip recorder below is still the only exporter (no GIF, no
+   frame-rate control, no headless path).
 2. **MP4 clip export** — in/out points to a short MP4 with map drawings burned in
+   — **not done (2026-12-14)** — D6 (the MP4 probe) never ran; no MP4
+   mime, no ffmpeg anywhere.
+
+**Refresh 2026-12-14:** the recorder/loop-range/engine facts below all
+still hold; correct the drift — `renderer.js` is now **5.8k lines**
+(was ≈4.1k), `engine.js` is 484 lines, line numbers (`startClip`
+~L2471 → now ~L3523, toolbar tooltip L3478) have moved, and "frontend
+deps are only codicons + wails runtime" is no longer true (`echarts`,
+`monaco-editor`, `marked`, `dompurify` joined `package.json` — the
+dependency-minimism point still stands, just with a longer list).
 
 ## Current state
 
