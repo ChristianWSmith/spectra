@@ -1429,9 +1429,19 @@ import { copyText as copyClipboard } from '../clipboard.js';
   //     retroactively change which team the pair was on when the
   //     pairing formed (owner report 2026-11-17: bvcket finished ct, his
   //     round-12 substitute finished t, and no covering bot's card ever
-  //     showed). Out of range / no payload frame → '' (presentAt falls
-  //     back to the roster side).
+  //     showed). No payload frame → the player's stored round side
+  //     (sideIdx.playerSide: never the roster's final side).
   function sideAtCoverage(slot, tick) {
+    const bits = sideBitsAtAnchor(slot, tick);
+    if (bits) return bits;
+    // The side the player STORED for the anchor's round (meta.roundSides): a bot
+    // the position stream carries no bits for still has its round's side.
+    return sideIdx.playerSide(String(players[slot]?.steamId ?? ''), sideIdx.roundOfTick(Number(tick)));
+  }
+
+  // sideBitsAtAnchor — the per-frame side bits of one slot at the anchor (see
+  // sideAtCoverage): '' when the slot carries no payload frame at or before it.
+  function sideBitsAtAnchor(slot, tick) {
     const d = data;
     if (!d || !d.slots || !d.ticks || !d.masks) return '';
     if (!Number.isInteger(slot) || slot < 0 || slot >= d.slots.length) return '';
@@ -1582,10 +1592,9 @@ import { copyText as copyClipboard } from '../clipboard.js';
   //     startEngine pushes; the load-time push has none → null → the
   //     plan carries no shots, never a guessed weapon — startEngine
   //     re-pushes the real one);
-  //   - sideAt: sideAtTick's frame bits, then the final-side table — the
-  //     SAME fallback the renderer's throwerSideAt/sideAtFrame applies
-  //     (sideFromFlags(bits, finalSide)), so the icon tint and the
-  //     flight tint can never disagree.
+  //   - sideAt: sideAtTick's frame bits, then the player's STORED side in
+  //     the tick's round (sideIdx.playerSide, meta.roundSides) — never the
+  //     roster's final side — so the icon tint and the flight tint agree.
   function decoyPlanFor() {
     return buildDecoyPlan(drawNorm, rounds, {
       stateIndex,

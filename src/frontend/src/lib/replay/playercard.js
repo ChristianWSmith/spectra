@@ -316,16 +316,17 @@ export function controlAt(events, tick) {
 //     connects before any human has left, so condition 2 can never hold
 //     for it → never listed. Sides are judged AT THE COVERAGE ANCHOR —
 //     the tick the bot joined, the moment the pairing forms — through
-//     the optional `sideAt` resolver `(slot, tick) => side` the view
-//     injects: the canonical per-frame side rule over the position
-//     stream, with the roster's FINAL side as its fallback. Roster
-//     sides alone are FINAL sides, and a halftime flip makes a coverage
-//     pair disagree on them (the repro: bvcket finished ct while Rebel,
-//     his round-12 substitute, finished t — so the card never showed
-//     ANY covering bot; owner report 2026-11-17, the card/marker/trail/
-//     camera invariant). Without a resolver the roster side is used as
-//     before. An unknown side on EITHER party fails the pairing rather
-//     than guessing one (fail toward NOT listing the bot).
+//     the `sideAt` resolver `(slot, tick) => side` the view injects: the
+//     side that slot's player HELD at that tick (Replay: the per-frame
+//     side bits, then the player's STORED round side, meta.roundSides).
+//     The roster row's side is never read: it is the FINAL side, and a
+//     halftime flip makes a coverage pair disagree on it (the repro:
+//     bvcket finished ct while Rebel, his round-12 substitute, finished
+//     t — so the card never showed ANY covering bot; owner report
+//     2026-11-17, the card/marker/trail/camera invariant). No resolver,
+//     or one with no side, fails the pairing: an unknown side on EITHER
+//     party fails it rather than guessing one (fail toward NOT listing
+//     the bot).
 //
 // NO recorded event at/before `tick` (the roster-derived initial state):
 // the bot is NOT listed — condition 2 needs the bot's RECORDED connect
@@ -352,15 +353,11 @@ export function presentAt(index, roster, slot, tick, sideAt) {
   const joined = stateAt(events, t);
   if (!joined) return false; // no recorded join evidence at this playhead
   if (!joined.connected) return false; // recorded disconnect → out of the match
-  // Coverage-time sides (header): the resolver reads each party's side
-  // AT THE ANCHOR (the bot's join — where the pairing forms); the
-  // roster's final side is its fallback. No resolver → roster sides
-  // exactly as before.
-  const sideOf = (i, row) => {
-    const resolved = typeof sideAt === 'function' ? sideAt(i, joined.tick) : '';
-    return resolved || row.side || '';
-  };
-  const pSide = sideOf(slot, p);
+  // Coverage-time sides: the resolver reads each party's side AT THE
+  // ANCHOR (the bot's join — where the pairing forms). No resolver →
+  // no side evidence → the pairing cannot pass.
+  const sideOf = (i) => (typeof sideAt === 'function' ? sideAt(i, joined.tick) || '' : '');
+  const pSide = sideOf(slot);
   if (!pSide) return false; // no side evidence for the bot → pairing cannot pass (never guessed)
   const rostered = Array.isArray(roster) ? roster : [];
   for (let qi = 0; qi < rostered.length; qi++) {
@@ -369,7 +366,7 @@ export function presentAt(index, roster, slot, tick, sideAt) {
     const qid = q.steamId != null ? String(q.steamId) : '';
     if (qid === sid) continue;
     if (isBot(q)) continue; // a bot never justifies another bot
-    const qSide = sideOf(qi, q);
+    const qSide = sideOf(qi);
     if (!qSide || qSide !== pSide) continue; // same side at the anchor, known
     // Coverage = the bracketing human is NOT in control (controlAt —
     // reconnect deliberately does not end it; bot_takeover does). No
