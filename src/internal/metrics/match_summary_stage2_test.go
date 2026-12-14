@@ -93,8 +93,9 @@ func TestMatchZScoreKnownAnswer(t *testing.T) {
 }
 
 // TestStage2TeamSumsMatchPlayers checks the team rollups against their player metrics on
-// the two classified corpus matches: the team flash assists and the team opening kills sum
-// to the match's per-player totals (the rollup partitions the players, it adds nothing).
+// the two classified corpus matches: team clutches won sum to the match's per-player
+// clutch totals (the rollup partitions the players, it adds nothing). The stage's
+// team_flash_assists / team_opening_kills pins retired with those seeds 2026-12-14.
 func TestStage2TeamSumsMatchPlayers(t *testing.T) {
 	st := seededStore(t)
 	ids, err := st.RunReadOnly(`SELECT id FROM matches ORDER BY id`, nil, 10, 5000)
@@ -102,7 +103,7 @@ func TestStage2TeamSumsMatchPlayers(t *testing.T) {
 		t.Fatalf("list matches: %v (%d rows)", err, len(ids.Rows))
 	}
 	for _, mid := range []int64{ids.Rows[1][0].(int64), ids.Rows[2][0].(int64)} {
-		for _, pair := range [][2]string{{"team_flash_assists", "match_flash_assists"}} {
+		for _, pair := range [][2]string{{"team_clutch_wins", "match_clutch_wins"}} {
 			_, teamVals := stage1Rows(t, st, pair[0], mid)
 			if len(teamVals) != 2 {
 				t.Fatalf("%s match %d rows = %d, want 2 teams", pair[0], mid, len(teamVals))

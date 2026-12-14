@@ -57,29 +57,12 @@ func TestStage1TeamAndPlusMinusKnownAnswers(t *testing.T) {
 	}
 	m1, m2, m3 := ids.Rows[0][0].(int64), ids.Rows[1][0].(int64), ids.Rows[2][0].(int64)
 
-	// Team comparison: one row per team (ct, t) on the classified matches; match 1 has none.
+	// Team comparison on the classified matches: the clutch rows are the corpus
+	// clutch CTE's own counts (observed, not hand-derived): no clutch is won, and
+	// the two teams hold 2 and 1 situations. The stage's eco/force, bomb and
+	// pistol team rows retired 2026-12-14 with the deadscan display-root follow-up.
 	for _, mid := range []int64{m2, m3} {
-		subs, vals := stage1Rows(t, st, "team_eco_force_win_rate", mid)
-		if len(subs) != 2 || math.Abs(vals[0]-1.0/3) > 1e-9 || math.Abs(vals[1]-2.0/3) > 1e-9 {
-			t.Errorf("team_eco_force_win_rate match %d = %v %v, want ct 1/3, t 2/3", mid, subs, vals)
-		}
-		for _, name := range []string{"team_bomb_plants", "team_bomb_defuses"} {
-			subs, vals = stage1Rows(t, st, name, mid)
-			if len(subs) != 2 || vals[0] != 0 || vals[1] != 0 {
-				t.Errorf("%s match %d = %v %v, want ct 0, t 0", name, mid, subs, vals)
-			}
-		}
-	}
-	for _, name := range []string{"team_eco_force_win_rate"} {
-		if subs, _ := stage1Rows(t, st, name, m1); len(subs) != 0 {
-			t.Errorf("%s match 1 rows = %v, want none (no classification rows)", name, subs)
-		}
-	}
-	for _, mid := range []int64{m2, m3} {
-		// Pistol rounds are not in the corpus, so pistol wins are 0 per team. The
-		// clutch values are the corpus clutch CTE's own counts (observed, not hand-derived):
-		// no clutch is won, and the two teams hold 2 and 1 situations.
-		for _, name := range []string{"team_pistol_won", "team_clutch_wins"} {
+		for _, name := range []string{"team_clutch_wins"} {
 			if subs, vals := stage1Rows(t, st, name, mid); len(subs) != 2 || vals[0] != 0 || vals[1] != 0 {
 				t.Errorf("%s match %d = %v %v, want ct 0, t 0", name, mid, subs, vals)
 			}

@@ -3,11 +3,14 @@ package main
 // Builtin catalog reachability: the metric seeds, the report templates and
 // their scopes. Classification is by reference, never by name: a builtin is
 // live when a shipped source names it (a root) or when a live builtin's
-// stored statement reads it (an edge), and a dynamic construction the
-// scanner cannot enumerate makes a whole prefix family unchecked — a note,
-// never a finding. The four rules printed on failure apply here too: no
-// allowlist, no name list, no special case; a false positive and a missed
-// dead builtin are both scanner bugs.
+// stored statement reads it (an edge), and a dynamic construction that
+// feeds a metric-NAME position makes a whole prefix family unchecked — a
+// note, never a finding. A template that only builds display text (a
+// label, a heading) names no metric and protects nothing, and chrome copy
+// under the strings catalog documents a metric the way a document does —
+// evidence, never a root. The four rules printed on failure apply here
+// too: no allowlist, no name list, no special case; a false positive and
+// a missed dead builtin are both scanner bugs.
 //
 // The three sections this file prints:
 //   - Go 3. dead builtin metrics
@@ -97,12 +100,96 @@ func mentions(text string, names map[string]bool, skipMeta bool) []string {
 	return out
 }
 
-// templateHeads is the text before the first ${ of every template literal in
-// src — the dynamic head a construction site completes at run time. A head
-// that prefixes at least two seed names makes that whole family
-// unenumerable (the `zone_${kind}` trap), so the family is unchecked.
-func templateHeads(src string) []string {
-	var out []string
+// templateSite is one template literal in a shipped source: the dynamic
+// head a construction site completes at run time, and whether the string it
+// builds reaches a metric-NAME position. Only a name position protects a
+// family: a construction that feeds display text names no metric.
+type templateSite struct {
+	head       string
+	metricName bool
+}
+
+// callNameRe matches the identifier an argument list belongs to when its
+// arguments are metric names: a metric read (`metric(…)`), a batch read
+// (`readMetrics(…)`), or a computed-key lookup (`.get(…)` — the metric
+// catalog's own shape). Anything else — a label, a heading, a plain object
+// — builds display text and protects nothing.
+var callNameRe = regexp.MustCompile(`(?:\bmetric|\breadMetrics|\.get)$`)
+
+// metricNameUseRe matches the text immediately before an identifier when
+// the identifier is read as a metric name: inside the argument list of one
+// of the three positions, with no ')' between the opener and the name.
+var metricNameUseRe = regexp.MustCompile(`(?:\bmetric\s*\(|\.get\s*\(\s*|\breadMetrics\s*\()[^)]*$`)
+
+// assignRe finds a declaration binding in the text of a template's own
+// line before the site, so a construction bound to a variable can be
+// followed to its use (the `const metricName = …` shape, where the read
+// sits lines away from the construction).
+var assignRe = regexp.MustCompile(`(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*`)
+
+// enclosingCall names the call a constructed string is an argument of: the
+// text before the innermost '(' that encloses off, walking back at most
+// bound bytes. A ')' closes a nested call, a ';' ends the statement — the
+// string is then not inside a call's arguments at all.
+func enclosingCall(src string, off int) (string, bool) {
+	depth := 0
+	for i := off - 1; i >= 0 && off-i <= 512; i-- {
+		switch src[i] {
+		case ')':
+			depth++
+		case ';':
+			return "", false
+		case '(':
+			if depth == 0 {
+				return src[max(0, i-40):i], true
+			}
+			depth--
+		}
+	}
+	return "", false
+}
+
+// usesMetricName reports whether v is read as a metric name anywhere in
+// src: every whole-word occurrence of it (wordRe, so `metricName2` never
+// matches `metricName`) whose preceding text sits inside one of the three
+// name positions.
+func usesMetricName(src string, v string) bool {
+	for _, m := range wordRe.FindAllStringIndex(src, -1) {
+		if src[m[0]:m[1]] != v {
+			continue
+		}
+		before := strings.TrimRight(src[max(0, m[0]-120):m[0]], " \t\r\n")
+		if metricNameUseRe.MatchString(before) {
+			return true
+		}
+	}
+	return false
+}
+
+// inMetricNamePosition decides whether the template literal starting at
+// off in src builds a metric name. Directly: it is an argument of one of
+// the three name positions. Otherwise through the variable its own line
+// binds it to, when that variable is read in one of them anywhere in the
+// same file. A construction with neither is display text. Both signals
+// together are conservative: a head seen in either position protects its
+// family — never a false positive.
+func inMetricNamePosition(src string, off int) bool {
+	if call, ok := enclosingCall(src, off); ok && callNameRe.MatchString(strings.TrimRight(call, " \t")) {
+		return true
+	}
+	lineStart := strings.LastIndex(src[:off], "\n") + 1
+	var v string
+	for _, m := range assignRe.FindAllStringSubmatch(src[lineStart:off], -1) {
+		v = m[1]
+	}
+	return v != "" && usesMetricName(src, v)
+}
+
+// templateSites is every template literal in src with a non-empty head —
+// the text before its first ${ — paired with whether the constructed
+// string sits in a metric-name position.
+func templateSites(src string) []templateSite {
+	var out []templateSite
 	for i := 0; i < len(src); i++ {
 		if src[i] != '`' {
 			continue
@@ -120,7 +207,7 @@ func templateHeads(src string) []string {
 		body := src[i+1 : j]
 		if k := strings.Index(body, "${"); k > 0 {
 			if head := body[:k]; head != "" {
-				out = append(out, head)
+				out = append(out, templateSite{head: head, metricName: inMetricNamePosition(src, i)})
 			}
 		}
 		i = j
@@ -128,10 +215,24 @@ func templateHeads(src string) []string {
 	return out
 }
 
+// metricNameHeads are the heads of every construction that feeds a
+// metric-name position. A head seen in both positions stays here — a
+// display use never revokes a name use.
+func metricNameHeads(src string) []string {
+	var out []string
+	for _, s := range templateSites(src) {
+		if s.metricName {
+			out = append(out, s.head)
+		}
+	}
+	return out
+}
+
 // dynamicFamilies maps each seed name that a template head prefixes to that
-// head, for every head that prefixes at least two seed names. A family is
-// derived from the corpus and the seed list alone — never from names this
-// repository is known to have.
+// head, for every head that prefixes at least two seed names. The heads are
+// metric-name heads only (metricNameHeads): a construction that builds
+// display text protects no family. A family is derived from the corpus and
+// the seed list alone — never from names this repository is known to have.
 func dynamicFamilies(heads []string, names []string) map[string]string {
 	out := map[string]string{}
 	for _, head := range heads {
@@ -202,6 +303,29 @@ func refIfBuiltin(byName map[string]metricRow, twin string) string {
 		return ""
 	}
 	return twin
+}
+
+// isChromeCopy reports whether a shipped source is chrome copy: the
+// strings catalog, the user-facing text a surface MAY render. A metric
+// name living there documents the copy — evidence like a document, never a
+// root (no surface reads a metric through a label).
+func isChromeCopy(path string) bool {
+	return strings.Contains(path, "/lib/strings/")
+}
+
+// rootMentions splits one shipped source's whole-word mentions of seed
+// names into roots (a shipped read of the metric) and docs-class evidence
+// (chrome copy). Test code never reaches this split; it is counted as test
+// hits.
+func rootMentions(f corpusFile, nameSet map[string]bool) (roots, docs []string) {
+	for _, n := range mentions(f.text, nameSet, true) {
+		if isChromeCopy(f.path) {
+			docs = append(docs, n)
+			continue
+		}
+		roots = append(roots, n)
+	}
+	return roots, docs
 }
 
 // deadMetrics is every builtin row the fixpoint did not reach, binned by
@@ -426,16 +550,23 @@ func scanBuiltins(root string, jsDirs []string) *builtinScan {
 	prod, test, docs := collectCorpus(root, jsDirs)
 
 	// Roots: a whole-word mention in shipped code. Test and document
-	// mentions are evidence, never roots.
+	// mentions are evidence, never roots — and so is chrome copy: the
+	// strings catalog is the copy a surface MAY render, so a metric name
+	// living in it is documentation of user-facing text, docs-class.
 	prodHits := map[string]int{}
+	docFiles := map[string][]string{}
 	var heads []string
 	for _, f := range prod {
-		for _, n := range mentions(f.text, nameSet, true) {
+		roots, docs := rootMentions(f, nameSet)
+		for _, n := range roots {
 			prodHits[n]++
+		}
+		for _, n := range docs {
+			docFiles[n] = append(docFiles[n], f.path)
 		}
 		if strings.HasSuffix(f.path, ".js") || strings.HasSuffix(f.path, ".svelte") ||
 			strings.HasSuffix(f.path, ".mjs") || strings.HasSuffix(f.path, ".ts") {
-			heads = append(heads, templateHeads(f.text)...)
+			heads = append(heads, metricNameHeads(f.text)...)
 		}
 	}
 	testHits := map[string]int{}
@@ -444,7 +575,6 @@ func scanBuiltins(root string, jsDirs []string) *builtinScan {
 			testHits[n]++
 		}
 	}
-	docFiles := map[string][]string{}
 	for _, f := range docs {
 		for _, n := range mentions(f.text, nameSet, false) {
 			docFiles[n] = append(docFiles[n], f.path)
@@ -457,6 +587,8 @@ func scanBuiltins(root string, jsDirs []string) *builtinScan {
 			roots[n] = true
 		}
 	}
+	// A family is unenumerable only from a construction that BUILDS a
+	// metric name; heads of display-text constructions are dropped here.
 	families := dynamicFamilies(heads, names)
 	for _, n := range names {
 		if head, ok := families[n]; ok {
@@ -616,7 +748,7 @@ func (b *builtinScan) print() int {
 		fmt.Println(l)
 	}
 	for _, head := range sortedKeys(b.familyHeads) {
-		fmt.Fprintf(os.Stderr, "deadscan: dynamic metric family %q (%d members) is unenumerable from the construction site: %s. Unchecked — a note, never a finding.\n",
+		fmt.Fprintf(os.Stderr, "deadscan: dynamic metric family %q (%d members) is unenumerable from its metric-name construction site: %s. Unchecked — a note, never a finding.\n",
 			head, len(b.familyHeads[head]), strings.Join(b.familyHeads[head], ", "))
 	}
 	for _, n := range b.notes {

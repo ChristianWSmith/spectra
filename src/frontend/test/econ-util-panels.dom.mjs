@@ -184,9 +184,7 @@ const UTIL = [
 // The stored values the economy and utility metrics hold for this match (the
 // values a metric's SQL produces; the fixture gives them, the panels read them).
 const METRIC_IDS = [
-  'team_pistol_won', 'team_force_wins', 'team_force_rounds',
   'match_round_side_deaths', 'unrelated_probe',
-  'team_force_win_rate', 'team_pistol_win_rate', 'team_eco_win_rate', 'team_full_win_rate',
   'team_buy_class_win_rate', 'team_buy_class_rounds', 'team_buy_class_avg_equip',
   'team_role_win_rate', 'team_role_rounds', 'team_role_wins',
   'team_round_util_damage', 'team_round_util_blind_ms', 'team_round_smokes_thrown',
@@ -238,22 +236,7 @@ const BUY_VALUES = [
   ['team_role_wins', 'ct', 'favorite', 1], ['team_role_wins', 'ct', 'underdog', 0], ['team_role_wins', 'ct', 'even', 1],
   ['team_role_wins', 't', 'favorite', 1], ['team_role_wins', 't', 'underdog', 0], ['team_role_wins', 't', 'even', 0],
 ];
-const MATCH_VALUES = [
-  ['team_pistol_won', 'ct', 1],
-  ['team_pistol_won', 't', 0],
-  ['team_force_wins', 'ct', 1],
-  ['team_force_wins', 't', 0],
-  ['team_force_rounds', 'ct', 1],
-  ['team_force_rounds', 't', 1],
-  ['team_force_win_rate', 'ct', 1],
-  ['team_force_win_rate', 't', 0],
-  ['team_pistol_win_rate', 'ct', 1],
-  ['team_pistol_win_rate', 't', 0],
-  // Eco: Beta has no stored eco rate (a dash for that team).
-  ['team_eco_win_rate', 'ct', 0.5],
-  ['team_full_win_rate', 'ct', 0.25],
-  ['team_full_win_rate', 't', 0.75],
-];
+const MATCH_VALUES = [];
 // Round deaths: round → side → value. Round 4 has no stored row (a dash).
 const ROUND_DEATHS = {
   1: { ct: 3, t: 4 },

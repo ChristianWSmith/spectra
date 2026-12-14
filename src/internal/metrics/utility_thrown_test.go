@@ -41,14 +41,6 @@ import (
 //	unused_he_at_death         A 0 / 2 = 0
 //	unused_incendiary_at_death A 0 / 2 = 0
 //	(B has no deaths, so every per-kind value is NULL: a dash.)
-//
-// Team footers (rolled up over each team's players, subject = team name):
-//
-//	team_smokes_thrown    Alpha 3, Bravo 1
-//	team_he_thrown        Alpha 2, Bravo 0
-//	team_molotovs_thrown  Alpha 0, Bravo 1
-//	team_decoys_thrown    Alpha 1, Bravo 0
-//	team_util_nades       Alpha 6, Bravo 2 (every kind: smokes, HE, molotovs, decoys)
 const (
 	thrownA = "76561198000000201"
 	thrownB = "76561198000000202"
@@ -190,26 +182,5 @@ func TestUtilityUnusedItemTotalsKnownAnswer(t *testing.T) {
 		got := runUtilSeed(t, st, c.name)
 		wantUtil(t, got, c.name, thrownA, c.want)
 		wantUtil(t, got, c.name, thrownB, f(0))
-	}
-}
-
-func TestUtilityThrownTeamFootersKnownAnswer(t *testing.T) {
-	st := thrownStore(t)
-	f := func(v float64) *float64 { return &v }
-	cases := []struct {
-		name  string
-		alpha float64
-		bravo float64
-	}{
-		{"team_smokes_thrown", 3, 1},
-		{"team_he_thrown", 2, 0},
-		{"team_molotovs_thrown", 0, 1},
-		{"team_decoys_thrown", 1, 0},
-		{"team_util_nades", 6, 2},
-	}
-	for _, c := range cases {
-		got := runUtilSeed(t, st, c.name)
-		wantUtil(t, got, c.name, "Alpha", f(c.alpha))
-		wantUtil(t, got, c.name, "Bravo", f(c.bravo))
 	}
 }

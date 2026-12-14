@@ -1281,14 +1281,6 @@
       "expr": "{{ALIVE_CTE}} SELECT cnt.side AS subject_key, CAST(cnt.tick AS TEXT) AS dim, cnt.n AS value FROM cnt WHERE cnt.match_id = :match_id AND cnt.round = :round ORDER BY cnt.tick, cnt.side"
     },
     {
-      "name": "team_bomb_defuses",
-      "expr": "{{ROLLUP_OPEN}}rsc.match_id AS mid, rsc.team AS grp, SUM((SELECT COUNT(*) FROM events AS e JOIN round_player_sides AS rps ON rps.match_id = e.match_id AND rps.round = e.round AND rps.steam_id = e.attacker WHERE e.match_id = rsc.match_id AND e.round = rsc.round AND {{LIVE_EVENT:e:bomb_defuse}} AND rps.side = rsc.side)) AS v FROM round_side_classes AS rsc WHERE rsc.match_id = :match_id AND (rsc.team \u003c\u003e '') {{ROLLUP_CLOSE}}"
-    },
-    {
-      "name": "team_bomb_plants",
-      "expr": "{{ROLLUP_OPEN}}rsc.match_id AS mid, rsc.team AS grp, SUM((SELECT COUNT(*) FROM events AS e JOIN round_player_sides AS rps ON rps.match_id = e.match_id AND rps.round = e.round AND rps.steam_id = e.attacker WHERE e.match_id = rsc.match_id AND e.round = rsc.round AND {{LIVE_EVENT:e:bomb_plant}} AND rps.side = rsc.side)) AS v FROM round_side_classes AS rsc WHERE rsc.match_id = :match_id AND (rsc.team \u003c\u003e '') {{ROLLUP_CLOSE}}"
-    },
-    {
       "name": "team_buy_class_avg_equip",
       "expr": "WITH pc AS (SELECT rsc.team AS team, rsc.class AS cls, CASE WHEN rd.winner = rsc.side THEN 1 ELSE 0 END AS won, re.equip_value AS equip FROM round_side_classes AS rsc JOIN rounds AS rd ON rd.match_id = rsc.match_id AND rd.number = rsc.round LEFT JOIN round_economy AS re ON re.match_id = rsc.match_id AND re.round = rsc.round AND re.side = rsc.side WHERE rsc.match_id = :match_id AND rsc.side \u003c\u003e '' AND rsc.class \u003c\u003e '' AND rsc.team \u003c\u003e '' AND rd.winner \u003c\u003e '') SELECT pc.team AS subject_key, pc.cls AS dim, AVG(pc.equip) AS value FROM pc GROUP BY pc.team, pc.cls"
     },
@@ -1313,72 +1305,12 @@
       "expr": "{{CLUTCH_CTE}} {{ROLLUP_OPEN}}rps.match_id AS mid, rsc.team AS grp, SUM(c.won) AS v FROM clutch AS c JOIN round_player_sides AS rps ON rps.match_id = :match_id AND rps.round = c.round AND rps.steam_id = c.steam_id {{SIDE_CLASS_JOIN:rsc:rps}} WHERE rsc.team \u003c\u003e '' {{ROLLUP_CLOSE}}"
     },
     {
-      "name": "team_decoys_thrown",
-      "expr": "WITH pt AS (SELECT DISTINCT rps.match_id AS match_id, rps.steam_id AS steam_id, rsc.team AS team FROM round_player_sides AS rps {{SIDE_CLASS_JOIN:rsc:rps}} WHERE rps.match_id = :match_id AND rsc.team \u003c\u003e '' AND {{HUMAN:rps.steam_id}}), th AS (SELECT thrower AS steam_id, COUNT(*) AS n FROM utility_events WHERE match_id = :match_id AND kind = 'decoy' GROUP BY thrower) {{ROLLUP_OPEN}}pt.match_id AS mid, pt.team AS grp, SUM(COALESCE(th.n, 0)) AS v FROM pt LEFT JOIN th ON th.steam_id = pt.steam_id {{ROLLUP_CLOSE}}"
-    },
-    {
-      "name": "team_eco_force_win_rate",
-      "expr": "{{ROLLUP_OPEN}}round_side_classes.match_id AS mid, round_side_classes.team AS grp, 1.0*(SUM(CASE WHEN ((round_side_classes.buy_group = 'saving') AND (rounds.winner = round_side_classes.side)) THEN 1 ELSE 0 END)) / NULLIF((SUM(CASE WHEN (round_side_classes.buy_group = 'saving') THEN 1 ELSE 0 END)), 0) AS v FROM round_side_classes {{ROUND_CLASS_ROUNDS_JOIN}} WHERE round_side_classes.match_id = :match_id AND (round_side_classes.team \u003c\u003e '') {{ROLLUP_CLOSE}}"
-    },
-    {
-      "name": "team_eco_win_rate",
-      "expr": "{{TEAM_CLASS_WIN:eco}}"
-    },
-    {
-      "name": "team_flash_assists",
-      "expr": "WITH {{FLASH_PAIR_CTE}}, fa AS (SELECT steam_id, COUNT(*) AS n FROM (SELECT DISTINCT fb.thrower AS steam_id, fb.assist_seq AS assist_seq FROM fb WHERE fb.killer_on_thrower_side = 1 AND COALESCE(fb.t_side, '') \u003c\u003e '' AND {{TEAM_FREE:fb}} AND fb.victim \u003c\u003e '' AND fb.victim \u003c\u003e fb.thrower) GROUP BY steam_id), pt AS (SELECT DISTINCT rps.match_id AS match_id, rps.steam_id AS steam_id, rsc.team AS team FROM round_player_sides AS rps {{SIDE_CLASS_JOIN:rsc:rps}} WHERE rps.match_id = :match_id AND rsc.team \u003c\u003e '' AND {{HUMAN:rps.steam_id}}) {{ROLLUP_OPEN}}pt.match_id AS mid, pt.team AS grp, SUM(COALESCE(fa.n, 0)) AS v FROM pt LEFT JOIN fa ON fa.steam_id = pt.steam_id {{ROLLUP_CLOSE}}"
-    },
-    {
       "name": "team_flash_time",
       "expr": "WITH {{FLASH_PAIR_CTE}}, tt AS (SELECT steam_id, SUM(d) AS ms FROM (SELECT DISTINCT thrower AS steam_id, fseq, victim, capped_ms AS d FROM fb WHERE victim \u003c\u003e '' AND victim \u003c\u003e thrower AND COALESCE(a_side, '') \u003c\u003e '' AND a_side = v_side) GROUP BY steam_id) SELECT ps.steam_id AS subject_key, '' AS dim, COALESCE(tt.ms, 0) AS value FROM player_stats ps LEFT JOIN tt ON tt.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}"
     },
     {
       "name": "team_flashes",
       "expr": "WITH {{FLASH_PAIR_CTE}}, tb AS (SELECT DISTINCT thrower AS steam_id, victim, btick, dur FROM fb WHERE victim \u003c\u003e '' AND victim \u003c\u003e thrower AND COALESCE(a_side, '') \u003c\u003e '' AND a_side = v_side AND floor_ok = 1), tf AS (SELECT steam_id, COUNT(*) AS n FROM tb GROUP BY steam_id) SELECT ps.steam_id AS subject_key, '' AS dim, COALESCE(tf.n, 0) AS value FROM player_stats ps LEFT JOIN tf ON tf.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}"
-    },
-    {
-      "name": "team_force_rounds",
-      "expr": "{{ROLLUP_OPEN}}match_id AS mid, team AS grp, SUM(CASE WHEN (class = 'force') THEN 1 ELSE 0 END) AS v FROM round_side_classes WHERE round_side_classes.match_id = :match_id AND (team \u003c\u003e '') {{ROLLUP_CLOSE}}"
-    },
-    {
-      "name": "team_force_win_rate",
-      "expr": "{{TEAM_CLASS_WIN:force}}"
-    },
-    {
-      "name": "team_force_wins",
-      "expr": "{{ROLLUP_OPEN}}round_side_classes.match_id AS mid, round_side_classes.team AS grp, SUM(CASE WHEN ((round_side_classes.class = 'force') AND (rounds.winner = round_side_classes.side)) THEN 1 ELSE 0 END) AS v FROM round_side_classes {{ROUND_CLASS_ROUNDS_JOIN}} WHERE round_side_classes.match_id = :match_id AND (round_side_classes.team \u003c\u003e '') {{ROLLUP_CLOSE}}"
-    },
-    {
-      "name": "team_full_win_rate",
-      "expr": "{{TEAM_CLASS_WIN:full}}"
-    },
-    {
-      "name": "team_he_thrown",
-      "expr": "WITH pt AS (SELECT DISTINCT rps.match_id AS match_id, rps.steam_id AS steam_id, rsc.team AS team FROM round_player_sides AS rps {{SIDE_CLASS_JOIN:rsc:rps}} WHERE rps.match_id = :match_id AND rsc.team \u003c\u003e '' AND {{HUMAN:rps.steam_id}}), th AS (SELECT thrower AS steam_id, COUNT(*) AS n FROM utility_events WHERE match_id = :match_id AND kind = 'he' GROUP BY thrower) {{ROLLUP_OPEN}}pt.match_id AS mid, pt.team AS grp, SUM(COALESCE(th.n, 0)) AS v FROM pt LEFT JOIN th ON th.steam_id = pt.steam_id {{ROLLUP_CLOSE}}"
-    },
-    {
-      "name": "team_hero_win_rate",
-      "expr": "{{TEAM_CLASS_WIN:hero}}"
-    },
-    {
-      "name": "team_molotovs_thrown",
-      "expr": "WITH pt AS (SELECT DISTINCT rps.match_id AS match_id, rps.steam_id AS steam_id, rsc.team AS team FROM round_player_sides AS rps {{SIDE_CLASS_JOIN:rsc:rps}} WHERE rps.match_id = :match_id AND rsc.team \u003c\u003e '' AND {{HUMAN:rps.steam_id}}), th AS (SELECT thrower AS steam_id, COUNT(*) AS n FROM utility_events WHERE match_id = :match_id AND kind = 'molotov' GROUP BY thrower) {{ROLLUP_OPEN}}pt.match_id AS mid, pt.team AS grp, SUM(COALESCE(th.n, 0)) AS v FROM pt LEFT JOIN th ON th.steam_id = pt.steam_id {{ROLLUP_CLOSE}}"
-    },
-    {
-      "name": "team_opening_kills",
-      "expr": "WITH op AS (SELECT a_steam AS killer, b_steam AS victim FROM kill_tags WHERE kill_tags.match_id = :match_id AND kind = 'opening' AND a_steam \u003c\u003e '' AND b_steam \u003c\u003e ''), pt AS (SELECT DISTINCT rps.match_id AS match_id, rps.steam_id AS steam_id, rsc.team AS team FROM round_player_sides AS rps {{SIDE_CLASS_JOIN:rsc:rps}} WHERE rps.match_id = :match_id AND rsc.team \u003c\u003e '' AND {{HUMAN:rps.steam_id}}) {{ROLLUP_OPEN}}pt.match_id AS mid, pt.team AS grp, SUM((SELECT COUNT(*) FROM op WHERE op.killer = pt.steam_id)) AS v FROM pt {{ROLLUP_CLOSE}}"
-    },
-    {
-      "name": "team_opening_success_rate",
-      "expr": "WITH op AS (SELECT a_steam AS killer, b_steam AS victim FROM kill_tags WHERE kill_tags.match_id = :match_id AND kind = 'opening' AND a_steam \u003c\u003e '' AND b_steam \u003c\u003e ''), pt AS (SELECT DISTINCT rps.match_id AS match_id, rps.steam_id AS steam_id, rsc.team AS team FROM round_player_sides AS rps {{SIDE_CLASS_JOIN:rsc:rps}} WHERE rps.match_id = :match_id AND rsc.team \u003c\u003e '' AND {{HUMAN:rps.steam_id}}) {{ROLLUP_OPEN}}pt.match_id AS mid, pt.team AS grp, 1.0 * SUM((SELECT COUNT(*) FROM op WHERE op.killer = pt.steam_id)) / NULLIF(SUM((SELECT COUNT(*) FROM op WHERE op.killer = pt.steam_id OR op.victim = pt.steam_id)), 0) AS v FROM pt {{ROLLUP_CLOSE}}"
-    },
-    {
-      "name": "team_pistol_win_rate",
-      "expr": "{{TEAM_CLASS_WIN:pistol}}"
-    },
-    {
-      "name": "team_pistol_won",
-      "expr": "{{ROLLUP_OPEN}}round_side_classes.match_id AS mid, round_side_classes.team AS grp, SUM(CASE WHEN ((round_side_classes.class = 'pistol') AND (rounds.winner = round_side_classes.side)) THEN 1 ELSE 0 END) AS v FROM round_side_classes {{ROUND_CLASS_ROUNDS_JOIN}} WHERE round_side_classes.match_id = :match_id AND (round_side_classes.team \u003c\u003e '') {{ROLLUP_CLOSE}}"
     },
     {
       "name": "team_role_rounds",
@@ -1403,22 +1335,6 @@
     {
       "name": "team_round_util_damage",
       "expr": "{{TEAM_ROUND_UTIL:SUM(ue.damage)}}"
-    },
-    {
-      "name": "team_smokes_thrown",
-      "expr": "WITH pt AS (SELECT DISTINCT rps.match_id AS match_id, rps.steam_id AS steam_id, rsc.team AS team FROM round_player_sides AS rps {{SIDE_CLASS_JOIN:rsc:rps}} WHERE rps.match_id = :match_id AND rsc.team \u003c\u003e '' AND {{HUMAN:rps.steam_id}}), th AS (SELECT thrower AS steam_id, COUNT(*) AS n FROM utility_events WHERE match_id = :match_id AND kind = 'smoke' GROUP BY thrower) {{ROLLUP_OPEN}}pt.match_id AS mid, pt.team AS grp, SUM(COALESCE(th.n, 0)) AS v FROM pt LEFT JOIN th ON th.steam_id = pt.steam_id {{ROLLUP_CLOSE}}"
-    },
-    {
-      "name": "team_trade_rate",
-      "expr": "WITH pt AS (SELECT DISTINCT rps.match_id AS match_id, rps.steam_id AS steam_id, rsc.team AS team FROM round_player_sides AS rps {{SIDE_CLASS_JOIN:rsc:rps}} WHERE rps.match_id = :match_id AND rsc.team \u003c\u003e '' AND {{HUMAN:rps.steam_id}}) {{ROLLUP_OPEN}}pt.match_id AS mid, pt.team AS grp, 1.0 * SUM((SELECT COUNT(*) FROM trade_kill_tags tk WHERE tk.match_id = ps.match_id AND tk.a_steam = ps.steam_id)) / NULLIF(SUM(mto.opps), 0) AS v FROM pt JOIN player_stats AS ps ON ps.match_id = pt.match_id AND ps.steam_id = pt.steam_id LEFT JOIN match_trade_opps AS mto ON mto.match_id = ps.match_id AND mto.steam_id = ps.steam_id {{ROLLUP_CLOSE}}"
-    },
-    {
-      "name": "team_util_nades",
-      "expr": "WITH pt AS (SELECT DISTINCT rps.match_id AS match_id, rps.steam_id AS steam_id, rsc.team AS team FROM round_player_sides AS rps {{SIDE_CLASS_JOIN:rsc:rps}} WHERE rps.match_id = :match_id AND rsc.team \u003c\u003e '' AND {{HUMAN:rps.steam_id}}), th AS (SELECT thrower AS steam_id, COUNT(*) AS n FROM utility_events WHERE match_id = :match_id GROUP BY thrower) {{ROLLUP_OPEN}}pt.match_id AS mid, pt.team AS grp, SUM(COALESCE(th.n, 0)) AS v FROM pt LEFT JOIN th ON th.steam_id = pt.steam_id {{ROLLUP_CLOSE}}"
-    },
-    {
-      "name": "team_utility_damage_per_round",
-      "expr": "WITH ud AS (SELECT thrower AS steam_id, SUM(damage) AS dmg FROM utility_events WHERE match_id = :match_id GROUP BY thrower), rp AS (SELECT steam_id, COUNT(*) AS n FROM round_player_sides WHERE match_id = :match_id GROUP BY steam_id), pt AS (SELECT DISTINCT rps.match_id AS match_id, rps.steam_id AS steam_id, rsc.team AS team FROM round_player_sides AS rps {{SIDE_CLASS_JOIN:rsc:rps}} WHERE rps.match_id = :match_id AND rsc.team \u003c\u003e '' AND {{HUMAN:rps.steam_id}}) {{ROLLUP_OPEN}}pt.match_id AS mid, pt.team AS grp, 1.0 * SUM(COALESCE(ud.dmg, 0)) / NULLIF(MAX((SELECT COUNT(DISTINCT rp.round) FROM round_player_sides AS rp JOIN pt AS p2 ON p2.steam_id = rp.steam_id AND p2.match_id = rp.match_id WHERE rp.match_id = pt.match_id AND p2.team = pt.team)), 0) AS v FROM pt LEFT JOIN ud ON ud.steam_id = pt.steam_id {{ROLLUP_CLOSE}}"
     }
   ],
   "macros": [
@@ -1575,10 +1491,6 @@
       "definition": "SELECT grp AS subject_key, '' AS dim, v AS value FROM (SELECT "
     },
     {
-      "name": "ROUND_CLASS_ROUNDS_JOIN",
-      "definition": "LEFT JOIN rounds ON round_side_classes.match_id = rounds.match_id AND round_side_classes.round = rounds.number"
-    },
-    {
       "name": "ROUND_TEAM_WINS",
       "definition": "rt AS (SELECT rd.number AS number, rd.winner_team AS wteam, CASE WHEN rd.winner IN ('ct', 't') AND rd.winner_team NOT IN ('ct', 't') THEN 1 ELSE 0 END AS unk FROM rounds AS rd WHERE rd.match_id = :match_id AND rd.number \u003e= 1)"
     },
@@ -1593,10 +1505,6 @@
     {
       "name": "SUM_STORED",
       "definition": "(SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('{{1}}'))"
-    },
-    {
-      "name": "TEAM_CLASS_WIN",
-      "definition": "SELECT grp AS subject_key, '' AS dim, v AS value FROM (SELECT round_side_classes.match_id AS mid, round_side_classes.team AS grp, 1.0*(SUM(CASE WHEN ((round_side_classes.class = '{{1}}') AND (rounds.winner = round_side_classes.side)) THEN 1 ELSE 0 END)) / NULLIF((SUM(CASE WHEN (round_side_classes.class = '{{1}}') THEN 1 ELSE 0 END)), 0) AS v FROM round_side_classes LEFT JOIN rounds ON round_side_classes.match_id = rounds.match_id AND round_side_classes.round = rounds.number WHERE round_side_classes.match_id = :match_id AND (round_side_classes.team \u003c\u003e '') GROUP BY mid, grp ORDER BY mid, grp) WHERE mid = :match_id"
     },
     {
       "name": "TEAM_FREE",
