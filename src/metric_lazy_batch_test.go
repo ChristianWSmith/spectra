@@ -29,6 +29,16 @@ func seedBatchMatch(t *testing.T, f *depsFixture, sha string) {
 	if err := f.st.SaveExtracted(id, em); err != nil {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
+	// The analyze stage stamps the match's derivations before the import
+	// flips it to ready (library.go's importer runs analytics.Compute first
+	// and calls SetMatchStatus ready afterwards), so a ready match always
+	// carries current stamps. Without them the read gate refuses the match's
+	// units as AnalysisPending — the events rows' round attribution is
+	// analysis-owned — and the metric would stay behind forever. The stamp
+	// stands in for that stage, as it does in the seeded corpus.
+	if err := stampMatchLive(f.st, id); err != nil {
+		t.Fatalf("stampMatchLive: %v", err)
+	}
 	if err := f.st.SetMatchStatus(id, models.StatusReady, ""); err != nil {
 		t.Fatalf("ready: %v", err)
 	}
