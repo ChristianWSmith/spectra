@@ -111,7 +111,8 @@ func TestEveryBuiltinPassesTheGate(t *testing.T) {
 	}
 	// The exact count is pinned by store.TestBuiltinsDeriveTouchedAtOpen; this
 	// is only the anti-vacuity floor. 2026-12-14: the deadscan dead-metric pass
-	// retired 107 unread seeds, so the catalog is 356 and the floor follows it.
+	// retired 107 unread seeds, so the catalog is 355 (2026-12-14: the duplicate
+	// match_unused_utility_value retired — byte-identical to match_unused_utility_total) and the floor follows it.
 	const floor = 350
 	builtins, liveScope := 0, 0
 	var refused []string

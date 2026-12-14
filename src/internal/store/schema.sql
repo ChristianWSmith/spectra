@@ -2330,11 +2330,6 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
  'int',
  'Formula: sum(utility_events.damage) of kind he — damage to enemies from this player HE detonations in this match, addressed per player — the numerator of the career HE damage per HE.',
  'builtin', CURRENT_TIMESTAMP),
-('match_unused_utility_value', 'Unused utility value at deaths', '',
- 'SELECT ps.steam_id AS subject_key, '''' AS dim, CASE WHEN f.deaths IS NULL THEN 0 ELSE f.util END AS value FROM player_stats ps LEFT JOIN (SELECT match_id, steam_id, COUNT(*) AS deaths, CASE WHEN COUNT(*) = COUNT(util_value) THEN SUM(util_value) END AS util FROM death_utility WHERE match_id = :match_id GROUP BY match_id, steam_id) {{PLAYER_FOLD_JOIN}} WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}',
- 'currency',
- 'Formula: sum of the list prices of utility held at each counted death, addressed per player — the numerator of the career unused utility per round.',
- 'builtin', CURRENT_TIMESTAMP),
 ('match_unused_smoke_total', 'Unused smoke value (total)', '',
  'SELECT ps.steam_id AS subject_key, '''' AS dim, CASE WHEN f.deaths IS NULL THEN 0 ELSE f.util END AS value FROM player_stats ps {{UNUSED_UTIL_FOLD:SMOKE}} WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}',
  'currency',
@@ -2373,10 +2368,10 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
 ('career_avg_flash_assists', 'Average flash assists', '', '{{CAREER_HEAD}}1.0 * {{SUM_STORED:match_flash_assists}} / NULLIF((SELECT COUNT(*) FROM metric(''match_won'')), 0) AS value {{EXISTS_STORED:match_flash_assists}}', 'float1', 'Formula: sum(flash assists) / count(matches) — career flash assists ÷ matches played, addressed per player (no partition) — the per-match average.', 'builtin', CURRENT_TIMESTAMP),
 ('career_he_damage_per_he', 'HE damage per HE', '', '{{CAREER_HEAD}}{{RATIO_STORED:match_he_damage:match_he_thrown}} AS value {{EXISTS_STORED:match_he_thrown}}', 'float1', 'Formula: sum(HE damage) / sum(HE thrown) — career damage to enemies per HE detonation, addressed per player.', 'builtin', CURRENT_TIMESTAMP),
 ('career_utility_damage_per_round', 'Utility damage per round', '', '{{CAREER_HEAD}}{{RATIO_STORED:match_util_dmg:match_rounds}} AS value {{EXISTS_STORED:match_rounds}}', 'float1', 'Formula: sum(utility damage) / sum(rounds recorded) — career HE, molotov and incendiary damage plus en-route hits per round, addressed per player.', 'builtin', CURRENT_TIMESTAMP),
-('career_unused_utility_value_per_death', 'Unused utility per death', '', '{{CAREER_HEAD}}{{RATIO_STORED:match_unused_utility_value:match_deaths}} AS value {{EXISTS_STORED:match_unused_utility_value}}',
+('career_unused_utility_value_per_death', 'Unused utility per death', '', '{{CAREER_HEAD}}{{RATIO_STORED:match_unused_utility_total:match_deaths}} AS value {{EXISTS_STORED:match_unused_utility_total}}',
  'currency',
  'Formula: sum(list value of utility held at deaths) / sum(deaths) — career unused utility per death, addressed per player; lower is better.', 'builtin', CURRENT_TIMESTAMP),
-('career_unused_utility_per_round', 'Unused utility per round', '', '{{CAREER_HEAD}}{{RATIO_STORED:match_unused_utility_value:match_rounds}} AS value {{EXISTS_STORED:match_rounds}}', 'currency', 'Formula: sum(list value of utility held at deaths) / sum(rounds recorded) — career unused utility per round, addressed per player; lower is better.', 'builtin', CURRENT_TIMESTAMP)
+('career_unused_utility_per_round', 'Unused utility per round', '', '{{CAREER_HEAD}}{{RATIO_STORED:match_unused_utility_total:match_rounds}} AS value {{EXISTS_STORED:match_rounds}}', 'currency', 'Formula: sum(list value of utility held at deaths) / sum(rounds recorded) — career unused utility per round, addressed per player; lower is better.', 'builtin', CURRENT_TIMESTAMP)
 ;
 
 -- View-aggregate relocation addendum (ME8 exception audit, 2026-11-18):

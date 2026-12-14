@@ -182,12 +182,15 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list builtins: %v", err)
 	}
-	// 356 builtins: 2026-12-14 the deadscan dead-metric pass retired 107 seeds
+	// 355 builtins: 2026-12-14 the deadscan dead-metric pass retired 107 seeds
 	// with no shipped reader (and four retired duplicates earlier the same day)
 	// (match_utility_weapon_damage, match_utility_damage,
-	// match_dmg_no_kill, match_kill_conversion); 2026-12-12 team_role_wins joins the team role rows.
-	if len(res.Rows) != 356 {
-		t.Fatalf("builtins = %d, want 356", len(res.Rows))
+	// match_dmg_no_kill, match_kill_conversion), then the duplicate
+	// match_unused_utility_value the same day (byte-identical to
+	// match_unused_utility_total; both career consumers repointed);
+	// 2026-12-12 team_role_wins joins the team role rows.
+	if len(res.Rows) != 355 {
+		t.Fatalf("builtins = %d, want 355", len(res.Rows))
 	}
 	scopes := map[string]int{}
 	// A seed over an EMPTY primary or an empty corpus table honestly
@@ -348,9 +351,11 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 	// 2026-12-14: −4 retired duplicates, all match scope (match_utility_weapon_damage, match_utility_damage,
 	// match_dmg_no_kill, match_kill_conversion). 2026-12-14, the deadscan dead-metric pass: −107 seeds with
 	// no shipped reader (33 match, 33 profile, 15 map — the per-player map zone pools — and 26 with no
-	// scope bind of their own): 226 match.
-	if scopes["match"] != 226 || scopes["profile"] != 104 || scopes["map"] != 25 {
-		t.Errorf("scope split = %d match / %d profile / %d map, want 226 / 104 / 25", scopes["match"], scopes["profile"], scopes["map"])
+	// scope bind of their own): 226 match. 2026-12-14: −1 retired duplicate, match
+	// scope (match_unused_utility_value — byte-identical to match_unused_utility_total):
+	// 225 match.
+	if scopes["match"] != 225 || scopes["profile"] != 104 || scopes["map"] != 25 {
+		t.Errorf("scope split = %d match / %d profile / %d map, want 225 / 104 / 25", scopes["match"], scopes["profile"], scopes["map"])
 	}
 }
 
