@@ -42,6 +42,28 @@ var goldenCaptureQueries = map[string]string{
 	"util_damage":     "SELECT COALESCE(SUM(damage),0) FROM utility_events WHERE match_id = ?",
 	"flash_blinds":    "SELECT COUNT(*) FROM utility_flash_blinds WHERE match_id = ?",
 	"flash_counted":   "SELECT COUNT(*) FROM utility_flash_blinds WHERE match_id = ? AND counts = 1",
+	// The multi-kill tiers (2K..5K): tier_old_N is the rounds with N counted kills
+	// by the human attackers, counted from kill_credit as the metrics did before the
+	// stored tier (5 is five or more); tier_new_N is the stored kill_tier. The two
+	// must agree on every golden match.
+	"tier_old_2": tierOldQuery("= 2"),
+	"tier_old_3": tierOldQuery("= 3"),
+	"tier_old_4": tierOldQuery("= 4"),
+	"tier_old_5": tierOldQuery(">= 5"),
+	"tier_new_2": "SELECT COUNT(*) FROM player_round_stats WHERE match_id = ?1 AND kill_tier = 2",
+	"tier_new_3": "SELECT COUNT(*) FROM player_round_stats WHERE match_id = ?1 AND kill_tier = 3",
+	"tier_new_4": "SELECT COUNT(*) FROM player_round_stats WHERE match_id = ?1 AND kill_tier = 4",
+	"tier_new_5": "SELECT COUNT(*) FROM player_round_stats WHERE match_id = ?1 AND kill_tier = 5",
+}
+
+// tierOldQuery counts the (attacker, round) pairs whose counted kills satisfy cmp
+// (the pre-stored-tier multi-kill rule). Human attackers only: those with a
+// per-round row, the HUMAN filter the metrics applied.
+func tierOldQuery(cmp string) string {
+	return "SELECT COUNT(*) FROM (SELECT e.attacker AS a, e.round AS r, COUNT(*) AS c FROM events e " +
+		"JOIN kill_credit kc ON kc.match_id = e.match_id AND kc.seq = e.seq " +
+		"WHERE e.match_id = ?1 AND kc.counts_as_kill = 1 AND e.attacker IN (SELECT steam_id FROM player_round_stats WHERE match_id = ?1) " +
+		"GROUP BY e.attacker, e.round) WHERE c " + cmp
 }
 
 // goldenCaptureSummary reads the stored totals of every match in the analysis

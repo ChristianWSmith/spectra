@@ -718,7 +718,7 @@ The registry, in Compute order, with the tables each one writes:
 - `Clutches`: `clutches`
 - `AliveCounts`: `round_alive_counts`
 - `TradeOpps`: `match_trade_opps`, `match_trade_forced_opps`, `trade_kill_tags` (the ONE trade predicate: `tradeOppCounts` also returns the answered-death set, a death with at least one credited trade row; `PlayerRounds` reads it for KAST "T" and `KillTags` for the traded / untraded rows, so it runs before both)
-- `PlayerRounds`: `player_round_stats` (upstream `KillCredit`, `TradeOpps`)
+- `PlayerRounds`: `player_round_stats` (upstream `KillCredit`, `TradeOpps`; `kill_tier` is the round's stored 2K..5K tier, `analytics.KillTierOf`, and `match_two_k`..`match_five_k` sum it)
 - `KillTags`: `kill_tags` (upstream `TradeOpps`)
 - `DeathUtility`: `death_utility`
 - `DeathDrops`: `death_drops` (the inferred death-drop rule, `analytics/deathdrops_rule.go` `InferDeathDrops`; `analytics/deathdrops.go` builds the rows)

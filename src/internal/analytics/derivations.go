@@ -184,7 +184,7 @@ var Derivations = []Derivation{
 	{Name: "TradeOpps", Version: 2, Tables: []string{"match_trade_opps", "match_trade_forced_opps", "trade_kill_tags"},
 		Inputs: []string{InTradeWindow, InTradeDistance, InTickRate}, Thresholds: []string{"UTIL_DEFAULT_TICK_RATE"},
 		Entry: []string{"tradeOppCounts"}},
-	{Name: "PlayerRounds", Version: 3, Tables: []string{"player_round_stats"},
+	{Name: "PlayerRounds", Version: 4, Tables: []string{"player_round_stats"},
 		Upstream: []string{"KillCredit", "TradeOpps"}, Entry: []string{"PlayerRounds"}},
 	{Name: "KillTags", Version: 3, Tables: []string{"kill_tags"},
 		Upstream: []string{"TradeOpps"}, Entry: []string{"KillTags"}},

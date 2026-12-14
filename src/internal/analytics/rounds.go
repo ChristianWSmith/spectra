@@ -53,6 +53,20 @@ import (
 // freeze-end side samples; a round without them leaves every side unknown —
 // kills/assists stay permissive (an unknown side never matches) and no
 // trade is claimed.
+// KillTierCap is the highest multi-kill tier: a round of five or more counted
+// kills is the 5K tier.
+const KillTierCap = 5
+
+// KillTierOf is the multi-kill tier of a round's counted kills: 0 below two
+// kills, otherwise the kill count capped at KillTierCap. The 2K..5K metrics
+// sum the stored tier, so the cap lives here once.
+func KillTierOf(kills int) int {
+	if kills < 2 {
+		return 0
+	}
+	return min(kills, KillTierCap)
+}
+
 func PlayerRounds(events []models.Event, rounds []RoundInfo, players []PlayerRef, sides map[int]map[string]string, money map[int]map[string]models.RoundPlayerMoney, answered map[DeathKey]bool) []PlayerRound {
 	real := CountedRounds(rounds)
 	if len(real) == 0 {
@@ -153,6 +167,7 @@ func PlayerRounds(events []models.Event, rounds []RoundInfo, players []PlayerRef
 				Equip:      rm.Equip,
 				Spent:      rm.Spent,
 				Side:       side,
+				KillTier:   KillTierOf(kills[p.SteamID]),
 			})
 		}
 	}

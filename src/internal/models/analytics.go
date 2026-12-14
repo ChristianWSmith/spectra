@@ -184,6 +184,10 @@ type PlayerRoundStat struct {
 	// Side is the player's freeze-end side sample for this round
 	// (round_player_sides' exact value; "" = no sample — never guessed).
 	Side string `json:"side"`
+	// KillTier is the round's multi-kill tier of this player: min(counted
+	// kills, 5) at two kills or more, 0 below (the 2K..5K tiers; a five-kill
+	// round and any longer one are the 5K tier).
+	KillTier int `json:"killTier"`
 	// Won is 1 when rounds.winner equals Side (the per-round twin of
 	// player_stats.won; 0 for an unknown side or undecided round).
 }

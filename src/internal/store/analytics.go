@@ -168,7 +168,7 @@ const (
 
 	roundFreePistolsCols = `round, side, value`
 
-	playerRoundCols = `round, steam_id, name, traded, kast, money_start, equip, spent, side`
+	playerRoundCols = `round, steam_id, name, traded, kast, money_start, equip, spent, side, kill_tier`
 
 	killTagCols = `seq, tick, round, kind, a_steam, a_name, b_steam, b_name, distance, won_by`
 
@@ -365,7 +365,7 @@ func ReplacePlayerRoundsTx(tx *sql.Tx, matchID int64, rows []models.PlayerRoundS
 			if _, err := stmt.Exec(
 				matchID, r.Round, scrub(r.SteamID), scrub(r.Name),
 				b2i(r.Traded), b2i(r.KAST),
-				r.MoneyStart, r.Equip, r.Spent, scrub(r.Side),
+				r.MoneyStart, r.Equip, r.Spent, scrub(r.Side), r.KillTier,
 			); err != nil {
 				return fmt.Errorf("%s: %w", op, err)
 			}

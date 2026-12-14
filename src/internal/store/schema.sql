@@ -555,6 +555,10 @@ CREATE TABLE IF NOT EXISTS player_round_stats (
 	-- assumes for player_round_stats; without it no per-round stat (KAST,
 	-- damage, kills) could be partitioned by side (§6.5).
 	side TEXT NOT NULL DEFAULT '',
+	-- kill_tier: the player's multi-kill tier this round, min(counted kills, 5)
+	-- at two kills or more, 0 below (analytics.KillTierOf, written by PlayerRounds).
+	-- The 2K..5K metrics sum it.
+	kill_tier INTEGER NOT NULL DEFAULT 0,
 	PRIMARY KEY (match_id, round, steam_id)
 );
 CREATE INDEX IF NOT EXISTS idx_player_round_stats_player ON player_round_stats(match_id, steam_id);
@@ -1853,48 +1857,24 @@ fold AS (
  'Formula: max(best_streak) — the longest kill streak the player reached, addressed per player — the scoreboard''s Streak column.',
  'builtin', CURRENT_TIMESTAMP),
 ('match_two_k', '2K', '2K',
- 'SELECT ps.steam_id AS subject_key, '''' AS dim, COALESCE(f.two_k, 0) AS value FROM player_stats ps LEFT JOIN (WITH {{KILLS_CTE}},
-{{KILLS_EK}},
-{{KILLS_EKR}},
-fold AS (
-    SELECT match_id, attacker AS steam_id, ''two_k'' AS f, SUM(CASE WHEN c = 2 THEN 1 ELSE 0 END) AS n FROM ekr GROUP BY match_id, attacker
-  )
-  {{FOLD_PIVOT:two_k}}) {{PLAYER_FOLD_JOIN}} WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}',
+ 'SELECT ps.steam_id AS subject_key, '''' AS dim, COALESCE(f.n, 0) AS value FROM player_stats ps LEFT JOIN (SELECT prs.steam_id AS steam_id, COUNT(*) AS n FROM player_round_stats AS prs WHERE prs.match_id = :match_id AND prs.kill_tier = 2 GROUP BY prs.steam_id) f ON f.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}',
  'int',
- 'Formula: sum(two_k) — rounds with exactly 2 kills (one tier each), addressed per player — the scoreboard''s 2K column.',
+ 'Formula: count(rounds with exactly 2 counted kills, the stored kill_tier = 2) — addressed per player — the scoreboard''s 2K column.',
  'builtin', CURRENT_TIMESTAMP),
 ('match_three_k', '3K', '3K',
- 'SELECT ps.steam_id AS subject_key, '''' AS dim, COALESCE(f.three_k, 0) AS value FROM player_stats ps LEFT JOIN (WITH {{KILLS_CTE}},
-{{KILLS_EK}},
-{{KILLS_EKR}},
-fold AS (
-    SELECT match_id, attacker AS steam_id, ''three_k'' AS f, SUM(CASE WHEN c = 3 THEN 1 ELSE 0 END) AS n FROM ekr GROUP BY match_id, attacker
-  )
-  {{FOLD_PIVOT:three_k}}) {{PLAYER_FOLD_JOIN}} WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}',
+ 'SELECT ps.steam_id AS subject_key, '''' AS dim, COALESCE(f.n, 0) AS value FROM player_stats ps LEFT JOIN (SELECT prs.steam_id AS steam_id, COUNT(*) AS n FROM player_round_stats AS prs WHERE prs.match_id = :match_id AND prs.kill_tier = 3 GROUP BY prs.steam_id) f ON f.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}',
  'int',
- 'Formula: sum(three_k) — rounds with exactly 3 kills (one tier each), addressed per player — the scoreboard''s 3K column.',
+ 'Formula: count(rounds with exactly 3 counted kills, the stored kill_tier = 3) — addressed per player — the scoreboard''s 3K column.',
  'builtin', CURRENT_TIMESTAMP),
 ('match_four_k', '4K', '4K',
- 'SELECT ps.steam_id AS subject_key, '''' AS dim, COALESCE(f.four_k, 0) AS value FROM player_stats ps LEFT JOIN (WITH {{KILLS_CTE}},
-{{KILLS_EK}},
-{{KILLS_EKR}},
-fold AS (
-    SELECT match_id, attacker AS steam_id, ''four_k'' AS f, SUM(CASE WHEN c = 4 THEN 1 ELSE 0 END) AS n FROM ekr GROUP BY match_id, attacker
-  )
-  {{FOLD_PIVOT:four_k}}) {{PLAYER_FOLD_JOIN}} WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}',
+ 'SELECT ps.steam_id AS subject_key, '''' AS dim, COALESCE(f.n, 0) AS value FROM player_stats ps LEFT JOIN (SELECT prs.steam_id AS steam_id, COUNT(*) AS n FROM player_round_stats AS prs WHERE prs.match_id = :match_id AND prs.kill_tier = 4 GROUP BY prs.steam_id) f ON f.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}',
  'int',
- 'Formula: sum(four_k) — rounds with exactly 4 kills (one tier each), addressed per player — the scoreboard''s 4K column.',
+ 'Formula: count(rounds with exactly 4 counted kills, the stored kill_tier = 4) — addressed per player — the scoreboard''s 4K column.',
  'builtin', CURRENT_TIMESTAMP),
 ('match_five_k', '5K', '5K',
- 'SELECT ps.steam_id AS subject_key, '''' AS dim, COALESCE(f.five_k, 0) AS value FROM player_stats ps LEFT JOIN (WITH {{KILLS_CTE}},
-{{KILLS_EK}},
-{{KILLS_EKR}},
-fold AS (
-    SELECT match_id, attacker AS steam_id, ''five_k'' AS f, SUM(CASE WHEN c >= 5 THEN 1 ELSE 0 END) AS n FROM ekr GROUP BY match_id, attacker
-  )
-  {{FOLD_PIVOT:five_k}}) {{PLAYER_FOLD_JOIN}} WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}',
+ 'SELECT ps.steam_id AS subject_key, '''' AS dim, COALESCE(f.n, 0) AS value FROM player_stats ps LEFT JOIN (SELECT prs.steam_id AS steam_id, COUNT(*) AS n FROM player_round_stats AS prs WHERE prs.match_id = :match_id AND prs.kill_tier = 5 GROUP BY prs.steam_id) f ON f.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}',
  'int',
- 'Formula: sum(five_k) — rounds with exactly 5 kills (a five-kill round counts only here), addressed per player — the scoreboard''s 5K column.',
+ 'Formula: count(rounds with five or more counted kills, stored as the 5K kill_tier) — addressed per player — the scoreboard''s 5K column.',
  'builtin', CURRENT_TIMESTAMP),
 ('match_rounds_with_assist', 'Assist rounds', '',
  'SELECT prs.steam_id AS subject_key, '''' AS dim, SUM(CASE WHEN COALESCE(f.assists, 0) > 0 THEN 1 ELSE 0 END) AS value FROM player_round_stats prs LEFT JOIN (WITH {{KILLS_CTE}}, {{KILLS_AK}} SELECT match_id, round, assister AS steam_id, COUNT(*) AS assists FROM ak WHERE assist_kind = ''plain'' GROUP BY match_id, round, assister) {{PLAYER_ROUND_FOLD_JOIN}} WHERE prs.match_id = :match_id AND {{HUMAN:prs.steam_id}} GROUP BY prs.steam_id',
