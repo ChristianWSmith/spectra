@@ -148,7 +148,7 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	// 4.5 career clutch averages (2026-12-01): the match clutch size and equip totals are the
 	// numerators; the career averages are pooled over every clutch (sum / clutches).
 	"match_util_nades":    {"match", "int", ""},
-	"match_util_dmg":      {"match", "int", ""},
+	"match_util_dmg":      {"match", "int", "Util"},
 	"match_util_flash_ms": {"match", "int", ""},
 	"match_weapon_drops":  {"match", "int", ""},
 	// inferred set — profile scope (1).
@@ -160,12 +160,11 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	"career_opening_rate":   {"profile", "percent", ""},
 	"career_openings":       {"profile", "int", ""},
 	"career_opener_wins":    {"profile", "int", ""},
-	// addendum — the M3 combat-damage conversions (2, match): plan
-	// §7 M3/§8's 2026-11-17 re-pin (61 builtins / 48 match + 13
-	// profile). Friendly fire never became a seed — its tombstone is
-	// combat_equivalence_test.go's header.
-	"match_dmg_no_kill":     {"match", "int", ""},
-	"match_kill_conversion": {"match", "percent", ""},
+	// (the M3 combat-damage conversions, match_dmg_no_kill and
+	// match_kill_conversion, retired 2026-12-14 — unsurfaced, like the
+	// duplicate utility seeds retired the same day; friendly fire never
+	// became a seed — owner ruling 2026-11-17, its fold pinned by
+	// playercard.test.js)
 	// addendum — the Option A count addendum (22: 16 match raw-count
 	// rows + 6 profile) — owner Option A extension, 2026-11-17 (at that
 	// re-pin: 83 builtins / 64 match + 19 profile). The
@@ -177,7 +176,6 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	"match_deaths":                {"match", "int", "D"},
 	"match_mvps":                  {"match", "int", "MVPs"},
 	"match_total_damage":          {"match", "int", "DMG"},
-	"match_utility_weapon_damage": {"match", "int", "Util"},
 	"match_headshots":             {"match", "int", ""},
 	"match_teamkills":             {"match", "int", ""},
 	"match_damage_taken":          {"match", "int", ""},
@@ -401,7 +399,6 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	"match_enemies_blinded":         {"match", "int", ""},
 	"match_enemy_blind_ms":          {"match", "int", ""},
 	"match_he_damage":               {"match", "int", ""},
-	"match_utility_damage":          {"match", "int", ""},
 	"match_unused_utility_value":    {"match", "currency", ""},
 	"match_unused_smoke_total":      {"match", "currency", ""},
 	"match_unused_he_total":         {"match", "currency", ""},
@@ -998,13 +995,13 @@ func TestListMetricsPageWindowsTileListOrder(t *testing.T) {
 	}
 
 	ref := metricRowsRef(t, s)
-	if len(ref) != 700 { // 467 builtins (2026-12-12: + team_role_wins; 2026-12-10: + the 45 zone statistics; + the 30 all-players zone statistics; 2026-12-12: + the economy, round-grid and match-views metrics) + 230 user + 3 plugin
-		t.Fatalf("reference list = %d rows, want 700 (467 builtins + 230 user + 3 plugin)", len(ref))
+	if len(ref) != 696 { // 463 builtins (2026-12-14: −4 retired duplicates; 2026-12-12: + team_role_wins; 2026-12-10: + the 45 zone statistics; + the 30 all-players zone statistics; 2026-12-12: + the economy, round-grid and match-views metrics) + 230 user + 3 plugin
+		t.Fatalf("reference list = %d rows, want 696 (463 builtins + 230 user + 3 plugin)", len(ref))
 	}
 	sizes, got := walkMetricPage(t, s, "", "", "", 0, ListMetricsPageSize)
-	// 700 rows, so the windows are 100 x7 (the last window starts at 600).
-	if len(sizes) != 7 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 100 || sizes[5] != 100 || sizes[6] != 100 {
-		t.Errorf("window sizes = %v, want [100 100 100 100 100 100 100] (700 rows; the last window starts at 600)", sizes)
+	// 696 rows, so the windows are 100 x6 + 96 (the last window starts at 600).
+	if len(sizes) != 7 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 100 || sizes[5] != 100 || sizes[6] != 96 {
+		t.Errorf("window sizes = %v, want [100 100 100 100 100 100 96] (696 rows; the last window starts at 600)", sizes)
 	}
 	if !sameIDs(metricIDs(got), metricIDs(ref)) {
 		t.Errorf("paged ids diverge from the ListMetrics reference order")
@@ -1101,7 +1098,7 @@ func TestListMetricsPageCursorPositions(t *testing.T) {
 	for i := range 250 {
 		seedUserMetric(t, s, fmt.Sprintf("c%03d", i), "")
 	}
-	ref := metricIDs(metricRowsRef(t, s)) // 467 builtins + 250 users
+	ref := metricIDs(metricRowsRef(t, s)) // 463 builtins + 250 users
 
 	// Cursor leaving exactly the last 500 rows in order: the store caps a
 	// window at 500 rows, so the remainder must fit under the cap.
@@ -1282,9 +1279,9 @@ func TestListMetricsPageOriginFilter(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("ReplacePluginMetrics: %v", err)
 	}
-	ref := metricRowsRef(t, s) // 467 builtins + 5 user + 2 plugin
-	if len(ref) != 474 {
-		t.Fatalf("reference = %d rows, want 474 (467 builtins + 5 user + 2 plugin)", len(ref))
+	ref := metricRowsRef(t, s) // 463 builtins + 5 user + 2 plugin
+	if len(ref) != 470 {
+		t.Fatalf("reference = %d rows, want 470 (463 builtins + 5 user + 2 plugin)", len(ref))
 	}
 
 	// Every filter value in ONE window: exactly its checked set, in the

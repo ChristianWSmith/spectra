@@ -473,7 +473,7 @@ func TestReportCompoundCellsComposePerHalf(t *testing.T) {
 	streakDef, flashDef := def("match_best_streak"), def("match_enemies_flashed")
 	adrDef, hsDef, kdDef := def("match_adr"), def("match_hs_pct"), def("match_kd")
 	killsDef, deathsDef := def("match_kills"), def("match_deaths")
-	roundsDef, mvpsDef, utilDef := def("match_rounds_played"), def("match_mvps"), def("match_utility_weapon_damage")
+	roundsDef, mvpsDef, utilDef := def("match_rounds_played"), def("match_mvps"), def("match_util_dmg")
 
 	insert := func(d models.MetricRow, version int, steamID string, v float64) {
 		t.Helper()

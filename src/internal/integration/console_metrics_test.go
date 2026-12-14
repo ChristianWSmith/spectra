@@ -182,9 +182,11 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list builtins: %v", err)
 	}
-	// 467 builtins: 2026-12-12 team_role_wins joins the team role rows.
-	if len(res.Rows) != 467 {
-		t.Fatalf("builtins = %d, want 467", len(res.Rows))
+	// 463 builtins: 2026-12-14 four retired duplicates leave the set
+	// (match_utility_weapon_damage, match_utility_damage,
+	// match_dmg_no_kill, match_kill_conversion); 2026-12-12 team_role_wins joins the team role rows.
+	if len(res.Rows) != 463 {
+		t.Fatalf("builtins = %d, want 463", len(res.Rows))
 	}
 	scopes := map[string]int{}
 	// A seed over an EMPTY primary or an empty corpus table honestly
@@ -350,8 +352,10 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 	// + the 30 all-players zone statistics (15 heatmap kinds x match and map scope).
 	// 2026-12-12: + the 13 match-views and economy metrics (match scope): the six economy and round-grid
 	// metrics, the side ratios, the weapon totals and the overview score. 2026-12-12: + team_role_wins (match scope).
-	if scopes["match"] != 263 || scopes["profile"] != 137 || scopes["map"] != 40 {
-		t.Errorf("scope split = %d match / %d profile / %d map, want 263 / 137 / 40", scopes["match"], scopes["profile"], scopes["map"])
+	// 2026-12-14: −4 retired duplicates, all match scope (match_utility_weapon_damage, match_utility_damage,
+	// match_dmg_no_kill, match_kill_conversion): 259 match.
+	if scopes["match"] != 259 || scopes["profile"] != 137 || scopes["map"] != 40 {
+		t.Errorf("scope split = %d match / %d profile / %d map, want 259 / 137 / 40", scopes["match"], scopes["profile"], scopes["map"])
 	}
 }
 

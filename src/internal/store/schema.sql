@@ -1663,10 +1663,8 @@ CREATE TABLE IF NOT EXISTS builtin_overrides (
 -- trade_rate
 -- (the original owner ruling), the dogfooding set (seven more match-
 -- scope rows and nine profile-scope rows), the inferred set (42
--- rows: 38 match / 4 profile), the M3 combat-damage addendum (2
--- match rows, dmg_no_kill + kill_conversion — plan §7 M3/§8, the
--- 2026-11-17 count re-pin), the Option A count addendum (22 rows:
--- 16 match raw-count rows + 6 profile rows — owner Option A
+-- rows: 38 match / 4 profile), the Option A count addendum (21 rows:
+-- 15 match raw-count rows + 6 profile rows — owner Option A
 -- extension, 2026-11-17) and the subject-axis addendum (4 rows —
 -- plan §8 (M8/M4 rows), 2026-11-17: lost_equip + win_pct restate the
 -- Economy/profile cards' Formula titles, the two team rows are the
@@ -1716,8 +1714,8 @@ CREATE TABLE IF NOT EXISTS builtin_overrides (
 -- bind :match_id (one run per ready match, so the stored rows are per
 -- match); profile rows run library-wide (match_id 0). The bot predicate
 -- (store.HumanOnlyBySteamID's SQL form) is in every statement. A NULL value
--- means no data and shows as a dash (ruling 23). dmg_no_kill, kill_conversion
--- and match_weapon_damage read round_player_sides (S09). They are checked at
+-- means no data and shows as a dash (ruling 23). match_weapon_damage
+-- reads round_player_sides (S09). They are checked at
 -- the owner's wipe gate, not before it (ruling 24).
 INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origin, created_at) VALUES
 ('match_trade_rate', 'Trade success %', 'Trade success %',
@@ -1811,9 +1809,9 @@ ORDER BY p.steam_id',
  'Formula: avg(enemies_flashed) — the player''s mean enemies-flashed count per match over their career, addressed per player.',
  'builtin', CURRENT_TIMESTAMP),
 ('career_avg_util_damage', 'Avg util damage', 'Util',
- '{{CAREER_HEAD}}(SELECT CASE WHEN COUNT(*) = COUNT(value) THEN AVG(value) END FROM metric(''match_utility_weapon_damage'')) AS value',
+ '{{CAREER_HEAD}}(SELECT CASE WHEN COUNT(*) = COUNT(value) THEN AVG(value) END FROM metric(''match_util_dmg'')) AS value',
  'float1',
- 'Formula: avg(utility_damage) — the player''s mean utility damage per match over their career, addressed per player.',
+ 'Formula: avg(utility_damage) — the player''s mean utility damage per match over their career (a match with no grenade detonation carries no value), addressed per player.',
  'builtin', CURRENT_TIMESTAMP),
 ('career_clutch_win_rate', 'Clutch win %', 'CW%', '{{CAREER_HEAD}}{{RATIO_STORED:match_clutch_wins:match_clutches}} AS value {{EXISTS_STORED:match_clutches}}', 'percent', 'Formula: sum(clutches won) / sum(clutches) — the share of the player''s career clutches won (shown as a percent), addressed per player — the profile''s win share.', 'builtin', CURRENT_TIMESTAMP),
 ('career_hs_pct', 'HS%', 'HS%',
@@ -1921,7 +1919,7 @@ fold AS (
  'int',
  'Formula: count(utility_events) — grenade detonations credited to this player''s throws (one per detonation), addressed per player — the per-throw list stays a replay detail.',
  'builtin', CURRENT_TIMESTAMP),
-('match_util_dmg', 'Util damage (paired)', '',
+('match_util_dmg', 'Util damage (paired)', 'Util',
  '{{ROLLUP_OPEN}}match_id AS mid, thrower AS grp, SUM(damage) AS v FROM utility_events WHERE utility_events.match_id = :match_id AND ({{HUMAN:thrower:utility_events.thrower}}) {{ROLLUP_CLOSE}}',
  'int',
  'Formula: sum(utility_events.damage) — damage this player''s grenades dealt inside their burn window, addressed per player — hits outside a grenade''s window don''t count.',
@@ -1957,37 +1955,13 @@ fold AS (
 ('career_opening_attempt_pct', 'Opening attempts %', '', '{{CAREER_HEAD}}{{RATIO_STORED:match_opening_attempts:match_rounds}} AS value {{EXISTS_STORED:match_rounds}}', 'percent', 'Formula: sum(opening attempts) / sum(rounds recorded) — career opening engagements as a percent of rounds recorded, addressed per player.', 'builtin', CURRENT_TIMESTAMP),
 ('career_opening_death_rate', 'Opening deaths per round', '', '{{CAREER_HEAD}}{{RATIO_STORED:match_opening_deaths:match_rounds}} AS value {{EXISTS_STORED:match_rounds}}', 'percent', 'Formula: sum(opening deaths) / sum(rounds recorded) — career opening deaths per round, addressed per player — a percent.', 'builtin', CURRENT_TIMESTAMP),
 ('career_traded_opening_death_rate', 'Traded opening death %', '', '{{CAREER_HEAD}}{{RATIO_STORED:match_traded_opening_deaths:match_opening_deaths}} AS value {{EXISTS_STORED:match_opening_deaths}}', 'percent', 'Formula: sum(traded opening deaths) / sum(opening deaths) — career opening deaths answered inside the trade window, addressed per player — a percent, NULL with no opening deaths.', 'builtin', CURRENT_TIMESTAMP),
--- ---- addendum: the M3 combat-damage conversions (2 rows, match
--- scope, 2026-11-17 — plan §7 M3 / §8): Damage-no-kill and Kill
--- conversion % left the retired store.GetCombatStats SQL for the
--- EXISTS construct (plan §6.2/D7 — same-tick, same-attacker, same-
--- victim kill detection spelled in the expression). Scale:
--- kill_conversion is a percent in the engine's
--- 0..1 convention (the retired read-DTO carried 0..100); the
--- equivalence test pins value × 100 == the retired number.
--- Enemy gate (owner ruling 2026-11-17): both rows filter
--- same_side = 0, the ingest stamp's permissive enemy rule (both
--- sides known and equal → same-side, else enemy) — the same
--- predicate as player_stats.total_damage. Same-side damage leaves
--- BOTH halves of kill_conversion (numerator and denominator); an
--- unknown side stamps 0 and still counts, in parity.
-('match_dmg_no_kill', 'Damage no kill', '',
- '{{ROLLUP_OPEN}}events.match_id AS mid, events.attacker AS grp, SUM(CASE WHEN (({{LIVE_EVENT:events:damage}}) AND (dc.converted = 0) AND (dc.team_damage = 0)) THEN events.dmg END) AS v FROM events LEFT JOIN damage_credit AS dc ON dc.match_id = events.match_id AND dc.seq = events.seq WHERE events.match_id = :match_id AND ({{HUMAN:events.attacker:events.attacker}}) {{ROLLUP_CLOSE}}',
- 'int',
- 'Formula: sum(events.dmg over enemy damage events WHERE no same-tick, same-actor kill exists) — damage that did not convert into a kill, addressed per player.',
- 'builtin', CURRENT_TIMESTAMP),
-('match_kill_conversion', 'Kill conversion %', '',
- '{{ROLLUP_OPEN}}events.match_id AS mid, events.attacker AS grp, 1.0*(SUM(CASE WHEN (({{LIVE_EVENT:events:damage}}) AND dc.converted = 1 AND (dc.team_damage = 0)) THEN events.dmg END)) / NULLIF((SUM(CASE WHEN (({{LIVE_EVENT:events:damage}}) AND (dc.team_damage = 0)) THEN events.dmg END)), 0) AS v FROM events LEFT JOIN damage_credit AS dc ON dc.match_id = events.match_id AND dc.seq = events.seq WHERE events.match_id = :match_id AND ({{HUMAN:events.attacker:events.attacker}}) {{ROLLUP_CLOSE}}',
- 'percent',
- 'Formula: sum(events.dmg with a same-tick, same-actor kill) / sum(events.dmg), both over enemy damage — the share of this player''s damage that converts into kills, addressed per player — a percent.',
- 'builtin', CURRENT_TIMESTAMP),
--- ---- addendum: the Option A count addendum (22 rows — owner Option
+-- ---- addendum: the Option A count addendum (21 rows — owner Option
 -- A extension, 2026-11-17: the metrics system IS the gameplay-
 -- statistics layer, so every raw gameplay-stat column that is sum-
 -- expressible converts to a count seed; exclusions are the stated
 -- (a)–(e) kinds — identity columns, JSON blobs, existing canonical
--- seeds, plan-owned wins, derived formulas). 16 match rows over the
--- raw player_stats columns (the scoreboard's K/D/MVPs/DMG/Util
+-- seeds, plan-owned wins, derived formulas). 15 match rows over the
+-- raw player_stats columns (the scoreboard's K/D/MVPs/DMG
 -- columns among them) + 6 profile rows: the career twins of the
 -- scoreboard five and the career match count. score stays UNSEEDED
 -- (game-internal composite — its sum has no honest reading); the
@@ -2019,11 +1993,6 @@ fold AS (
   {{FOLD_PIVOT:total_damage}}) {{PLAYER_FOLD_JOIN}} WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}',
  'int',
  'Formula: sum(total_damage) — damage this player dealt, addressed per player — the scoreboard''s DMG column (ADR divides the same total by rounds).',
- 'builtin', CURRENT_TIMESTAMP),
-('match_utility_weapon_damage', 'Utility damage', 'Util',
- 'SELECT ps.steam_id AS subject_key, '''' AS dim, COALESCE(ud.dmg, 0) AS value FROM player_stats ps LEFT JOIN (SELECT thrower AS steam_id, SUM(damage) AS dmg FROM utility_events WHERE match_id = :match_id GROUP BY thrower) ud ON ud.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}',
- 'int',
- 'Formula: sum(utility_events.damage) — the stored paired utility damage this player dealt (the one utility damage definition), addressed per player.',
  'builtin', CURRENT_TIMESTAMP),
 ('match_headshots', 'Headshots', '',
  'SELECT ps.steam_id AS subject_key, '''' AS dim, COALESCE(f.headshots, 0) AS value FROM player_stats ps LEFT JOIN (WITH {{KILLS_CTE}}, {{KILLS_EK}} SELECT match_id, attacker AS steam_id, SUM(headshot) AS headshots FROM ek GROUP BY match_id, attacker) {{PLAYER_FOLD_JOIN}} WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}',
@@ -2652,11 +2621,6 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
  'int',
  'Formula: sum(utility_events.damage) of kind he — damage to enemies from this player HE detonations in this match, addressed per player — the numerator of the career HE damage per HE.',
  'builtin', CURRENT_TIMESTAMP),
-('match_utility_damage', 'Utility damage (HE, fire and en-route)', '',
- 'WITH ud AS (SELECT thrower AS steam_id, SUM(damage) AS dmg FROM utility_events WHERE match_id = :match_id GROUP BY thrower) SELECT ps.steam_id AS subject_key, '''' AS dim, COALESCE(ud.dmg, 0) AS value FROM player_stats ps LEFT JOIN ud ON ud.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}',
- 'int',
- 'Formula: sum(utility_events.damage) — the paired utility damage this player dealt in this match (the stored paired damage, every grenade kind), addressed per player — the numerator of the career utility damage per round.',
- 'builtin', CURRENT_TIMESTAMP),
 ('match_unused_utility_value', 'Unused utility value at deaths', '',
  'SELECT ps.steam_id AS subject_key, '''' AS dim, CASE WHEN f.deaths IS NULL THEN 0 ELSE f.util END AS value FROM player_stats ps LEFT JOIN (SELECT match_id, steam_id, COUNT(*) AS deaths, CASE WHEN COUNT(*) = COUNT(util_value) THEN SUM(util_value) END AS util FROM death_utility WHERE match_id = :match_id GROUP BY match_id, steam_id) {{PLAYER_FOLD_JOIN}} WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}',
  'currency',
@@ -2702,7 +2666,7 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
 ('career_avg_flash_assists', 'Average flash assists', '', '{{CAREER_HEAD}}1.0 * {{SUM_STORED:match_flash_assists}} / NULLIF((SELECT COUNT(*) FROM metric(''match_won'')), 0) AS value {{EXISTS_STORED:match_flash_assists}}', 'float1', 'Formula: sum(flash assists) / count(matches) — career flash assists ÷ matches played, addressed per player (no partition) — the per-match average of career_flash_assists.', 'builtin', CURRENT_TIMESTAMP),
 ('career_self_flashes', 'Self-flashes', '', '{{CAREER_HEAD}}{{SUM_STORED:match_self_flashes}} AS value {{EXISTS_STORED:match_self_flashes}}', 'int', 'Formula: sum(self-flashes) — career blinds the flashes of the player applied to the player, addressed per player. Cost metric (lower is better).', 'builtin', CURRENT_TIMESTAMP),
 ('career_he_damage_per_he', 'HE damage per HE', '', '{{CAREER_HEAD}}{{RATIO_STORED:match_he_damage:match_he_thrown}} AS value {{EXISTS_STORED:match_he_thrown}}', 'float1', 'Formula: sum(HE damage) / sum(HE thrown) — career damage to enemies per HE detonation, addressed per player.', 'builtin', CURRENT_TIMESTAMP),
-('career_utility_damage_per_round', 'Utility damage per round', '', '{{CAREER_HEAD}}{{RATIO_STORED:match_utility_damage:match_rounds}} AS value {{EXISTS_STORED:match_rounds}}', 'float1', 'Formula: sum(utility damage) / sum(rounds recorded) — career HE, molotov and incendiary damage plus en-route hits per round, addressed per player.', 'builtin', CURRENT_TIMESTAMP),
+('career_utility_damage_per_round', 'Utility damage per round', '', '{{CAREER_HEAD}}{{RATIO_STORED:match_util_dmg:match_rounds}} AS value {{EXISTS_STORED:match_rounds}}', 'float1', 'Formula: sum(utility damage) / sum(rounds recorded) — career HE, molotov and incendiary damage plus en-route hits per round, addressed per player.', 'builtin', CURRENT_TIMESTAMP),
 ('career_unused_utility_value_per_death', 'Unused utility per death', '', '{{CAREER_HEAD}}{{RATIO_STORED:match_unused_utility_value:match_deaths}} AS value {{EXISTS_STORED:match_unused_utility_value}}',
  'currency',
  'Formula: sum(list value of utility held at deaths) / sum(deaths) — career unused utility per death, addressed per player; lower is better.', 'builtin', CURRENT_TIMESTAMP),
@@ -4051,7 +4015,7 @@ CREATE TABLE IF NOT EXISTS map_packs (
 -- direction: the side a larger value favours. The views read it (the best marks, the tone class).
 -- Neutral (the column default) is every metric no view marks and no meaning makes obvious.
 UPDATE metrics SET direction = 'higher' WHERE origin = 'builtin' AND name IN (
-	'match_kills', 'match_assists', 'match_total_damage', 'match_utility_weapon_damage', 'match_adr',
+	'match_kills', 'match_assists', 'match_total_damage', 'match_adr',
 	'match_kast', 'match_hs_pct', 'match_kd', 'match_kda', 'match_plus_minus', 'match_two_k',
 	'match_three_k', 'match_four_k', 'match_five_k', 'match_entry_rate', 'match_entry_kills',
 	'match_entry_plus_minus', 'match_trade_kills', 'match_best_streak', 'match_aim_head_accuracy',

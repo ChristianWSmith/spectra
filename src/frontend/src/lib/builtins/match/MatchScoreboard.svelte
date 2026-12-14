@@ -14,7 +14,7 @@
     ['match_deaths', null, 'int'],
     ['match_assists', null, 'int'],
     ['match_total_damage', null, 'int'],
-    ['match_utility_weapon_damage', null, 'int'],
+    ['match_util_dmg', null, 'int'],
     ['match_adr', null, 'float1'],
     ['match_kast', S.match.scoreKast, 'percent'],
     ['match_hs_pct', S.match.scoreHs, 'percent'],

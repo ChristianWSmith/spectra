@@ -55,7 +55,7 @@ var matchScoreboardCols = []matchScoreCol{
 	{"match_deaths", "Deaths", "int"},
 	{"match_assists", "Assists", "int"},
 	{"match_total_damage", "Damage", "int"},
-	{"match_utility_weapon_damage", "Utility damage", "int"},
+	{"match_util_dmg", "Utility damage", "int"},
 	{"match_adr", "ADR", "float1"},
 	{"match_kast", "KAST %", "percent"},
 	{"match_hs_pct", "HS %", "percent"},

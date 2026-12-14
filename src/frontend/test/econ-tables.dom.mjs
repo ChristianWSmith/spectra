@@ -555,7 +555,7 @@ const SEED_FIELDS = Object.freeze({
   match_kills: ['kills', 101, 'K', 'int'],
   match_deaths: ['deaths', 102, 'D', 'int'],
   match_total_damage: ['totalDamage', 103, 'DMG', 'int'],
-  match_utility_weapon_damage: ['utilityDamage', 104, 'Util', 'int'],
+  match_util_dmg: ['utilityDamage', 104, 'Util', 'int'],
   match_mvps: ['mvps', 105, 'MVPs', 'int'],
   match_assists: ['assists', 117, 'A', 'int'],
   match_adr: ['adr', 118, 'ADR', 'float1'],

@@ -48,7 +48,7 @@ export const DEFAULT_RANKS = Object.freeze({
     match_kills: -8,
     match_deaths: -7,
     match_total_damage: -5,
-    match_utility_weapon_damage: -3,
+    match_util_dmg: -3,
     match_mvps: -2,
     match_assists: 1,
     match_adr: 2,

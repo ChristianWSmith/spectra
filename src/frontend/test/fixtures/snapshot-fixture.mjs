@@ -25,15 +25,15 @@ const PLAYERS = [
 ];
 
 const STATS = {
-  [ALPHA]: { match_kills: 20, match_deaths: 10, match_assists: 3, match_adr: 90.5, match_total_damage: 1800, match_utility_weapon_damage: 150, match_mvps: 2, match_entry_kills: 4, match_entry_deaths: 1, match_kast: 0.75, match_hs_pct: 0.5, match_kd: 2, match_kda: 2.3, match_two_k: 2, match_three_k: 1, match_four_k: 0, match_five_k: 0, match_trade_kills: 2, match_best_streak: 3 },
-  [BRAVO]: { match_kills: 12, match_deaths: 14, match_assists: 1, match_adr: 64.2, match_total_damage: 1100, match_utility_weapon_damage: 1200, match_mvps: 0, match_entry_kills: 0, match_entry_deaths: 2, match_kast: 0.6, match_hs_pct: 0.25, match_kd: 0.86, match_kda: 0.93, match_two_k: 1, match_three_k: 0, match_four_k: 0, match_five_k: 0, match_trade_kills: 0, match_best_streak: 1 },
-  [CHARLIE]: { match_kills: 20, match_deaths: 15, match_assists: 4, match_adr: 80, match_total_damage: 1500, match_utility_weapon_damage: 300, match_mvps: 1, match_entry_kills: 1, match_entry_deaths: 3, match_kast: 0.7, match_hs_pct: 0.4, match_kd: 1.33, match_kda: 1.6, match_two_k: 3, match_three_k: 0, match_four_k: 0, match_five_k: 0, match_trade_kills: 1, match_best_streak: 2 },
-  [DELTA]: { match_kills: 5, match_deaths: 16, match_assists: 0, match_adr: 30, match_total_damage: 500, match_utility_weapon_damage: 40, match_mvps: 0, match_entry_kills: 0, match_entry_deaths: 1, match_kast: 0.4, match_hs_pct: 0, match_kd: 0.31, match_kda: 0.31, match_two_k: 0, match_three_k: 0, match_four_k: 0, match_five_k: 0, match_trade_kills: 0, match_best_streak: 0 },
-  [ECHO]: { match_kills: 3, match_deaths: 4, match_assists: 0, match_adr: 10, match_total_damage: 200, match_utility_weapon_damage: 0, match_mvps: 0, match_entry_kills: 0, match_entry_deaths: 0, match_kast: 0.2, match_hs_pct: 0, match_kd: 0.75, match_kda: 0.75, match_two_k: 0, match_three_k: 0, match_four_k: 0, match_five_k: 0, match_best_streak: 0 },
+  [ALPHA]: { match_kills: 20, match_deaths: 10, match_assists: 3, match_adr: 90.5, match_total_damage: 1800, match_util_dmg: 150, match_mvps: 2, match_entry_kills: 4, match_entry_deaths: 1, match_kast: 0.75, match_hs_pct: 0.5, match_kd: 2, match_kda: 2.3, match_two_k: 2, match_three_k: 1, match_four_k: 0, match_five_k: 0, match_trade_kills: 2, match_best_streak: 3 },
+  [BRAVO]: { match_kills: 12, match_deaths: 14, match_assists: 1, match_adr: 64.2, match_total_damage: 1100, match_util_dmg: 1200, match_mvps: 0, match_entry_kills: 0, match_entry_deaths: 2, match_kast: 0.6, match_hs_pct: 0.25, match_kd: 0.86, match_kda: 0.93, match_two_k: 1, match_three_k: 0, match_four_k: 0, match_five_k: 0, match_trade_kills: 0, match_best_streak: 1 },
+  [CHARLIE]: { match_kills: 20, match_deaths: 15, match_assists: 4, match_adr: 80, match_total_damage: 1500, match_util_dmg: 300, match_mvps: 1, match_entry_kills: 1, match_entry_deaths: 3, match_kast: 0.7, match_hs_pct: 0.4, match_kd: 1.33, match_kda: 1.6, match_two_k: 3, match_three_k: 0, match_four_k: 0, match_five_k: 0, match_trade_kills: 1, match_best_streak: 2 },
+  [DELTA]: { match_kills: 5, match_deaths: 16, match_assists: 0, match_adr: 30, match_total_damage: 500, match_util_dmg: 40, match_mvps: 0, match_entry_kills: 0, match_entry_deaths: 1, match_kast: 0.4, match_hs_pct: 0, match_kd: 0.31, match_kda: 0.31, match_two_k: 0, match_three_k: 0, match_four_k: 0, match_five_k: 0, match_trade_kills: 0, match_best_streak: 0 },
+  [ECHO]: { match_kills: 3, match_deaths: 4, match_assists: 0, match_adr: 10, match_total_damage: 200, match_util_dmg: 0, match_mvps: 0, match_entry_kills: 0, match_entry_deaths: 0, match_kast: 0.2, match_hs_pct: 0, match_kd: 0.75, match_kda: 0.75, match_two_k: 0, match_three_k: 0, match_four_k: 0, match_five_k: 0, match_best_streak: 0 },
 };
 
 const DEF_NAMES = [
-  'match_kills', 'match_deaths', 'match_assists', 'match_adr', 'match_total_damage', 'match_utility_weapon_damage', 'match_mvps', 'match_entry_kills', 'match_entry_deaths',
+  'match_kills', 'match_deaths', 'match_assists', 'match_adr', 'match_total_damage', 'match_util_dmg', 'match_mvps', 'match_entry_kills', 'match_entry_deaths',
   'match_kast', 'match_hs_pct', 'match_kd', 'match_kda', 'match_two_k', 'match_three_k', 'match_four_k', 'match_five_k', 'match_trade_kills', 'match_best_streak',
   'match_top_fragger',
 ];
