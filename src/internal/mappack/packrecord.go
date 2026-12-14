@@ -25,23 +25,21 @@ type PackRecord struct {
 }
 
 // ExtractorVersion is the version of the pack EXTRACTOR that wrote a record.
-// Bump it whenever extraction changes what a pack holds — a new manifest
-// field, a different transform, another hull rule — so a pack written by an
-// older extractor is surfaced as stale (models.MapState, the map-content
-// notice) instead of silently serving the old shape. It travels on the
-// record's Pack (models.MapPack.ExtractorVersion, the map_packs row) and is
-// read back by LibraryService.mapPackState.
+// PRE-RELEASE FREEZE (owner, 2026-12-14): versions are frozen at 1 until
+// the first release — NO subsystem's contract version is ever bumped
+// pre-release (developer data is disposable; wipe and re-extract instead of
+// declaring staleness). After 1.0, bump whenever extraction changes what a
+// pack holds — a new manifest field, a different transform, another hull
+// rule, an added file — so a pack written by an older extractor is surfaced
+// as stale (models.MapState, the map-content notice) instead of silently
+// serving the old shape. It travels on the record's Pack
+// (models.MapPack.ExtractorVersion, the map_packs row) and is read back by
+// LibraryService.mapPackState.
 //
 // A legacy meta.json pack (ReadLegacyPack) predates version tracking and is
 // stored as 0: older than every extractor, so it reads as stale and asks for
 // a re-read of the CS2 data.
-//
-// v2 (2026-12-14): a pack now carries the map's square logo (logo.svg,
-// extracted beside radar.png and loading.png — see maplogo.go). A pack the
-// v1 extractor wrote has no logo, so it reads stale and the notice asks for
-// a re-read of the CS2 data, which writes it; that re-read is also what
-// clears the stale state on an existing install.
-const ExtractorVersion = 2
+const ExtractorVersion = 1
 
 // recordFromMeta turns one map's extracted manifest into its record. The manifest's places become
 // the zones — after dedupPlaceNames gives every duplicated place name its own form (the radar

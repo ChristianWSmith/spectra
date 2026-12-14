@@ -1005,13 +1005,25 @@ Canonical homes (extend these, don't fork them):
   throttle) — never a second job event or progress widget. `ListJobs`
   returns the **200 most recent** jobs (display cap only; the `jobs`
   table is never pruned — pruning is Tier 2).
-- **Version nothing until the first release — no versioned migrations,
-  no versioned contracts, no legacy-data fallbacks** (the engineering
-  application of PRODUCT.md **Breaking changes** — at-will before the
-  first release): until we've cut our first release the repo versions NOTHING
-  it invented — no format-version constants or keys, no compat gates, no
-  "reprocess on version mismatch" branches, no version-history comments.
-  Every contract (the DB schema, the sidecar streams, map-pack meta) is
+- **Versioning: build the machinery, freeze every VALUE until release —
+  no versioned migrations, no versioned contracts, no legacy-data
+  fallbacks** (the engineering application of PRODUCT.md **Breaking
+  changes** — at-will before the first release). Versioning MACHINERY is
+  acceptable and even encouraged where it earns its keep (owner,
+  2026-12-14): version constants, staleness detection and fingerprint
+  stamps — `mappack.ExtractorVersion`, the sidecar stream versions,
+  derivation fingerprints, `floorlearn.ScanKey`, the rule versions — all
+  stay. What is frozen is every VALUE: until the first release no
+  contract version is ever BUMPED — zero exceptions, and no agent bumps
+  one on its own initiative (owner, 2026-12-14). Every version sits at
+  its baseline and stays there, because there is no installed base to
+  protect: developer data is disposable, stale reads are cleared by wipe
+  + re-import, never by a version move. After 1.0, bump versions as the
+  changes warrant — that is when the machinery starts earning its keep.
+  Until then the repo also versions NOTHING else it invented — no
+  format-version keys, no compat gates, no "reprocess on version
+  mismatch" branches, no version-history comments. Every contract (the
+  DB schema, the sidecar streams, map-pack meta) is
   described ONCE as THE current layout: the schema is one baseline
   `internal/store/schema.sql` applied on every Open — there is no
   `schema_version` table and no upgrade path, so stale local data (a dev
@@ -1023,8 +1035,8 @@ Canonical homes (extend these, don't fork them):
   2026-11-12) — never add ensure-column/ALTER paths, and never contort
   the schema to dodge a re-import. Structural corruption guards (mask-legality,
   truncation, monotonicity, frame-count consistency) are NOT version
-  machinery — they stay. Reintroducing versioning (migrations, format
-  ladders) is a deliberate first-release decision. Data missing a
+  machinery — they stay. Versioned migrations and format ladders remain
+  a deliberate first-release decision. Data missing a
   required input (exact per-round sides, player final side, stored
   positions) yields unknown/skipped rows — never a guessed
   parity/recovery fallback. Do not reintroduce `RecoverSides`, a
