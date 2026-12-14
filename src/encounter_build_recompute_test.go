@@ -2,6 +2,7 @@ package main
 
 import (
 	"database/sql"
+	"errors"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -10,6 +11,7 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/analytics"
 	"github.com/ChristianWSmith/spectra/internal/budget"
 	"github.com/ChristianWSmith/spectra/internal/encounter"
+	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
@@ -237,4 +239,137 @@ func TestRecomputeAllStaleEncounterBuildIsAnalysedNotReprocessed(t *testing.T) {
 	if still, err := st.EncounterBuildStale(stale); err != nil || !still {
 		t.Errorf("EncounterBuildStale after a failed build = %v, %v; want still stale", still, err)
 	}
+}
+
+// One map's geometry that cannot be probed is that MATCH's failure, never the
+// batch's: the unproable id is queued anyway (so its run fails under the slot
+// and markAnalysisFailed takes it out of the behind set) and every other id
+// still runs. The batch used to return on the first probe error, which
+// submitted nothing — the follow-up and every later launch then re-attempted
+// the same one id for ever.
+func TestRecomputeAllQueuesTheRestWhenOneMapsGeometryCannotBeProbed(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "recomputeallprobegeometry.db"))
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+
+	src := testEncounterSource(t)
+	src.MapHash = func(m string) (string, error) {
+		if m == "de_no_geometry" {
+			return "", errors.New("the render geometry is unavailable")
+		}
+		return testMapGeometryHash, nil
+	}
+	as := &AnalyticsService{st: st, encounters: src}
+
+	// The match whose map probes fine: its encounter build is current, so
+	// its run only computes — it must finish current.
+	idOK := seedReadyMatch(t, st, 1)
+	stampEncounterBuildLive(t, st, idOK)
+	// The match whose map has no render geometry: its probe fails.
+	idBad := seedReadyMatchOnMap(t, st, 2, "de_no_geometry")
+
+	res, err := as.RecomputeAll()
+	if err != nil {
+		t.Fatalf("RecomputeAll = %v; one unproable map must not abort the batch", err)
+	}
+	if want := (RecomputeAllResult{Submitted: 2, Total: 2}); res != want {
+		t.Fatalf("RecomputeAll = %+v, want %+v (both ids queued)", res, want)
+	}
+	waitUntil(t, "the batch to drain", func() bool { return as.rc.inFlight() == 0 })
+	waitFollowUpIdle(t, as)
+
+	if !stampsCurrent(t, st, idOK) {
+		t.Error("the match whose map probes fine did not finish current")
+	}
+	m, err := st.GetMatch(idBad)
+	if err != nil {
+		t.Fatalf("GetMatch: %v", err)
+	}
+	if m.Status != models.StatusFailed {
+		t.Errorf("unproable match status = %q, want %q (a map with no geometry fails that match)", m.Status, models.StatusFailed)
+	}
+	n, err := st.CountMatches("", store.MatchListFilter{Behind: true})
+	if err != nil {
+		t.Fatalf("CountMatches(Behind): %v", err)
+	}
+	if n != 0 {
+		t.Errorf("behind matches after the batch = %d, want 0 (the failed one left the set)", n)
+	}
+	// No re-attempt: the next batch resolves an empty set.
+	again, err := as.RecomputeAll()
+	if err != nil {
+		t.Fatalf("second RecomputeAll: %v", err)
+	}
+	if again.Total != 0 {
+		t.Errorf("second RecomputeAll total = %d, want 0", again.Total)
+	}
+}
+
+// The single-match path (RecomputeAnalysis) classifies visibility with the
+// SAME call the batch uses (encbuild.Stale), which republishes the map's
+// current geometry hash before it compares. After a re-export the SQL-only
+// probe (store.EncounterBuildStale: stamp vs the PUBLISHED hash) reads
+// "current", and the run would then build the heavy windows with NO token —
+// the misclassification the owner's visibility exception forbids.
+func TestSingleRecomputeClassifiesAReexportedMapAsVisibility(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "singlerecomputereexport.db"))
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+
+	src := testEncounterSource(t)
+	// The files on disk hash to this — what a re-export leaves behind.
+	const reexportedHash = "geometry-after-reexport"
+	src.MapHash = func(string) (string, error) { return reexportedHash, nil }
+	as := &AnalyticsService{st: st, encounters: src}
+
+	id := seedReadyMatch(t, st, 1)
+	// The published row and the match's stamp still name the OLD geometry.
+	if err := analytics.PublishLiveFingerprints(st); err != nil {
+		t.Fatalf("PublishLiveFingerprints: %v", err)
+	}
+	if err := st.PublishMapGeometryHash("de_test", "geometry-before-reexport"); err != nil {
+		t.Fatalf("PublishMapGeometryHash: %v", err)
+	}
+	fp, err := analytics.EncounterBuildFingerprintFor(encounter.DefaultRuleCanonical())
+	if err != nil {
+		t.Fatalf("EncounterBuildFingerprintFor: %v", err)
+	}
+	if err := st.WriteDerivation(id, store.EncounterBuildDerivation, fp+":geometry-before-reexport", func(*sql.Tx) error { return nil }); err != nil {
+		t.Fatalf("stamp the encounter build: %v", err)
+	}
+	// THE MISCLASSIFICATION, pinned as the setup: the SQL-only probe reads
+	// current against the stale published hash.
+	if stale, err := st.EncounterBuildStale(id); err != nil || stale {
+		t.Fatalf("EncounterBuildStale = %v, %v; want false (the probe the old classification used)", stale, err)
+	}
+
+	// One machine token, held by a fake import: a run classified visibility
+	// parks on it while still queued (before the compute slot), a run
+	// classified current takes the slot at once and runs.
+	b := budget.New(1)
+	b.SetHeadroom(0)
+	b.Acquire()
+	as.budget = b
+
+	if err := as.RecomputeAnalysis(id); err != nil {
+		t.Fatalf("RecomputeAnalysis: %v", err)
+	}
+	deadline := time.Now().Add(300 * time.Millisecond)
+	for time.Now().Before(deadline) {
+		if as.rc.inFlight() == 0 {
+			t.Fatal("the run completed while the only token was held: it was classified current and ran unbudgeted")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !as.rc.gate().TryLock() {
+		t.Fatal("the compute slot is held while the only token is: the run took the slot before the token")
+	}
+	as.rc.gate().Unlock()
+
+	b.Release()
+	waitUntil(t, "the reexported map's run to drain", func() bool { return as.rc.inFlight() == 0 })
 }

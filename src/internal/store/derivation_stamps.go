@@ -28,8 +28,12 @@ func (s *Store) inTx(op string, fn func(tx *sql.Tx) error) error {
 // write runs its Replace*Tx writers and the match_derivation_stamps row for
 // (matchID, derivation) is upserted with inputHash in the SAME transaction, so
 // a stamp exists exactly when every output row of that derivation committed
-// (a failing write leaves neither). The stamp is provenance for the fingerprint
-// freshness (analytics.Fingerprints); no reader consults it yet.
+// (a failing write leaves neither). The stamp is what the freshness readers
+// compare against the published fingerprints: the behind facet and the metric
+// freshness predicates (stampCurrentSQL / stampsCurrentSQL in
+// derivation_freshness.go), DerivationsCurrent (the replay analysis stream's
+// currency check and the heat-event reads) and encbuild.Stale's
+// DerivationStamp comparison.
 func (s *Store) WriteDerivation(matchID int64, derivation, inputHash string, write func(tx *sql.Tx) error) error {
 	const op = "couldn't save the derivation"
 	return s.inTx(op, func(tx *sql.Tx) error {
@@ -54,9 +58,14 @@ func writeStampTx(tx *sql.Tx, matchID int64, derivation, inputHash string) error
 }
 
 // EncounterBuildStale reports whether the match's EncounterBuild stamp is not
-// current under the live fingerprint (a missing stamp counts: fail closed).
-// Such a match cannot be repaired by Compute — its encounter rows come from the
-// import's per-frame parse — so the recompute runner routes it to Reprocess.
+// current under the live fingerprint and the map's PUBLISHED geometry hash
+// (a missing stamp counts: fail closed). It compares rows only: the
+// recompute runner's visibility classification goes through encbuild.Stale,
+// which republishes the map's current hash first, so a re-exported map's
+// matches read stale there even before this query sees the new hash. Such a
+// match is NOT routed anywhere else: its windows are rebuilt from the
+// analysis sidecar under the compute slot (encbuild.EncounterBuildStep), and
+// a match with no geometry fails that run.
 func (s *Store) EncounterBuildStale(matchID int64) (bool, error) {
 	var stale bool
 	err := s.db.QueryRow(`SELECT NOT `+stampCurrentSQL("?", EncounterBuildDerivation), matchID).Scan(&stale)

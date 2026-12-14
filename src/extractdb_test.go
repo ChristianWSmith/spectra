@@ -2,12 +2,14 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/data"
+	"github.com/ChristianWSmith/spectra/internal/encounter"
 	"github.com/ChristianWSmith/spectra/internal/mappack"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
@@ -219,6 +221,60 @@ func TestRunPromoteFailureWritesNoRows(t *testing.T) {
 	}
 	if got := readStagingTestFile(t, filepath.Join(live.Maps, "de_dust2", "meta.json")); got != "maps old" {
 		t.Errorf("live map data after a failed promote = %q, want the previous data", got)
+	}
+}
+
+// TestRunRepublishesMapGeometryHashesAfterPromote: the run's completion
+// point for the render geometry — once the staged files are live, every map
+// the geometry step rewrote gets its content hash republished
+// (publishGeometryHashes), so that map's matches read behind instead of
+// keeping an EncounterBuild stamp that names the old geometry.
+func TestRunRepublishesMapGeometryHashesAfterPromote(t *testing.T) {
+	useTempXDG(t)
+	if err := data.EnsureDirs(); err != nil {
+		t.Fatal(err)
+	}
+	live := dirsUnder(data.RootDir())
+	seedRunLive(t, live)
+	st := openGateStore(t)
+	installRunFixture(t, runFixture{pack: runPack(runMap), weapons: runWeapons()})
+
+	// The map's render geometry in the LIVE data (the fixture's geometry
+	// step reports the map as written; the carried-over files survive
+	// promote).
+	renderDir := data.RenderGeometryDir()
+	if err := os.MkdirAll(renderDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(renderDir, runMap+".render"), []byte("render geometry"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(renderDir, runMap+".doors"), []byte("door geometry"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// What an earlier export published: a different value, so the run's
+	// republish is observable.
+	if err := st.PublishMapGeometryHash(runMap, "geometry-before-this-run"); err != nil {
+		t.Fatalf("PublishMapGeometryHash: %v", err)
+	}
+
+	rep := runCS2Extraction("/fake/cs2", runSelection, nil, nil, st)
+	if rep.anyFailed() || rep.PromoteError != "" || rep.DBError != "" {
+		t.Fatalf("run failed: steps=%+v promote=%q db=%q", rep.Steps, rep.PromoteError, rep.DBError)
+	}
+	want, err := encounter.GeometryContentHash(renderDir, runMap)
+	if err != nil {
+		t.Fatalf("GeometryContentHash: %v", err)
+	}
+	res, err := st.RunReadOnly(`SELECT hash FROM map_geometry_hashes WHERE map = ?`, []any{runMap}, -1, 0)
+	if err != nil {
+		t.Fatalf("read the published hash: %v", err)
+	}
+	if len(res.Rows) != 1 {
+		t.Fatalf("published geometry hash rows for %s = %d, want 1", runMap, len(res.Rows))
+	}
+	if got := fmt.Sprint(res.Rows[0][0]); got != want {
+		t.Errorf("published geometry hash after the run = %q, want %q (the export's republish)", got, want)
 	}
 }
 

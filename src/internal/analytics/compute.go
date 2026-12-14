@@ -58,8 +58,10 @@ func ComputeContext(ctx context.Context, st *store.Store, matchID int64, cfg Con
 
 // ComputeContextProgress is ComputeContext with an optional progress callback.
 // progress, when non-nil, receives a fraction in [0,1] that never decreases during
-// one pass: twenty fractions k/21 after each stamped Replace* step (k = 1..20), then
-// 20/21 just before the career rebuild, then exactly 1 once the rule stamp has landed. A
+// one pass: one fraction k/(N+1) after each stamped Replace* step (k = 1..N,
+// N = the unit count compute derives from the registry — see compute's
+// progress note), then N/(N+1) just before the career rebuild, then exactly 1
+// once every step has committed. A
 // failed or cancelled pass stops reporting at the step it stopped at (it never
 // reaches 1). nil is safe and behaves exactly like ComputeContext.
 func ComputeContextProgress(ctx context.Context, st *store.Store, matchID int64, cfg Config, progress func(fraction float64)) error {
@@ -393,9 +395,11 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	// The zone-event linkages (event_zones): the zone each stored event and
 	// grenade row sits in, resolved against the map's ACTIVE zone set HERE — at
 	// analyze time, never at read time. The ZoneLinks stamp is its fingerprint
-	// (fps["ZoneLinks"], which folds in the zone set the rows were resolved against,
-	// the same set the zone-set write hook reads), so a later zone-set write deletes
-	// the stamp (store's zoneSetChanged). A map with no zone set still gets its rows, every zone NULL:
+	// (fps["ZoneLinks"]: the rules and the code only — the zone set is NOT a
+	// fingerprint input, see analytics.Fingerprints), so a zone-set write
+	// cannot move it and instead DELETES the affected matches' stamps
+	// (store's zoneSetChanged / markZoneLinksBehind): those matches read
+	// behind until the recompute batch re-links them. A map with no zone set still gets its rows, every zone NULL:
 	// "no set yet" is a recorded fact, and the first zone set then re-links the
 	// match instead of leaving it unwritten.
 	if err := stamp("ZoneLinks", func(tx *sql.Tx) error {
@@ -404,7 +408,8 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 		return err
 	}
 	if rebuildCareer {
-		// Fraction 11/12 is announced before the rollup starts (the rollup is the
+		// The last stamp's fraction (N/(N+1), N the registry-derived unit
+		// count) is announced before the rollup starts (the rollup is the
 		// longest step, so the bar holds here until the pass ends).
 		report(float64(done) / float64(totalSteps))
 		steamIDs := make([]string, 0, len(players))
