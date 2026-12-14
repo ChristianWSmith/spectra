@@ -53,6 +53,26 @@ test('failed wins over a row (no fresh row exists on a failure, but never a numb
   assert.deepEqual(metricPresentation('failed', ROW, true), { kind: 'chip', state: 'failed' });
 });
 
+// The failed-match refusal (owner ruling): a match-bound unit of a match whose analysis failed
+// reports `failed` with the reprocess reason instead of the pending word every other refusal
+// keeps (metriccompute.go AnalysisFailedReason). The reason rides the state entry's error, so it
+// renders wherever a failure's text already renders — the tooltip — and never a new UI.
+const FAILED_MATCH_REASON = 'analysis failed — reprocess this match';
+
+test('a failed-analysis unit renders the failed chip with the reprocess reason', () => {
+  assert.deepEqual(metricPresentation('failed', null, false), { kind: 'chip', state: 'failed' });
+  assert.equal(metricStateWord('failed', null, false), 'failed');
+  assert.equal(metricStateTitle('failed', FAILED_MATCH_REASON), FAILED_MATCH_REASON);
+  // Tier-1 copy: short, domain wording, and digit-free like every state title
+  // (no version can reach a tooltip).
+  assert.ok(FAILED_MATCH_REASON.length <= 70, 'tier-1 length');
+  assert.ok(!/\d/.test(FAILED_MATCH_REASON), `state title carries a digit: ${FAILED_MATCH_REASON}`);
+  // The refusals it replaces keep their words: behind is the grey pending
+  // dot, no-data the yellow dot.
+  assert.deepEqual(metricPresentation('behind', null, false), { kind: 'pending' });
+  assert.deepEqual(metricPresentation('no-data', null, false), { kind: 'nodata' });
+});
+
 test('fresh renders the VALUE and nothing else (no sample size)', () => {
   assert.deepEqual(metricPresentation('fresh', ROW, true), {
     kind: 'value',

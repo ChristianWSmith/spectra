@@ -188,7 +188,8 @@ A number that is not there shows a coloured dot instead:
 
 - **Yellow**: no data for this player.
 - **Grey**: the value is still being worked out. The dot pulses while it loads.
-- **Red**: the calculation failed. Hover over the dot to read why.
+- **Red**: the calculation failed. Hover over the dot to read why. A match whose analysis failed reads red
+with *analysis failed — reprocess this match*: only reprocessing that match works its values out again.
 
 # The tabs
 

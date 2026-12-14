@@ -13,7 +13,13 @@
 //               lieu of EVERYTHING (never a stale number, never bare
 //               no-data mid-flight)
 //   failed      the last attempt failed and no fresh row exists (the
-//               error text rides the state entry, never a stamp)
+//               error text rides the state entry, never a stamp). Two
+//               reasons arrive: a cancelled run, and — for a match-bound
+//               unit of a match whose ANALYSIS FAILED — the reprocess
+//               reason the Go state read reports (metriccompute.go
+//               AnalysisFailedReason), which the read gate refuses for
+//               good. Both render the same red dot; only the tooltip
+//               names which.
 //   fresh       a fresh row came back from the canonical read → the
 //               value (title = formula + n)
 //   no-data     the metric is fresh for this unit but has no row for
