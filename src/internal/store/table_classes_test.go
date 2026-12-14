@@ -207,6 +207,7 @@ var wantMetricReadable = map[string]bool{
 	// The published live fingerprints the stamps are compared against: app
 	// state like the stamps themselves, never a metric input.
 	"analysis_fingerprints": false,
+	"map_geometry_hashes":   false,
 	// Avatar fetch bookkeeping (requested_at, status per steam_id): app
 	// state, not a match fact.
 	"player_avatars": false,

@@ -83,15 +83,15 @@ func EncounterBuildRun(st *store.Store, matchID int64, src EncounterSource) erro
 // match's map's geometry (analytics.EncounterBuildStamp). A missing stamp is
 // stale. A map with no geometry, or no hash wired, is an error, not "current".
 func Stale(st *store.Store, matchID int64, src EncounterSource) (bool, error) {
-	// The rule-level check first (the stamp's fingerprint prefix against the
-	// published fingerprint); the geometry check below adds the map's files.
-	ruleStale, err := st.EncounterBuildStale(matchID)
-	if err != nil || ruleStale {
-		return ruleStale, err
-	}
+	// The expected stamp first: it reads the map's files and publishes the hash
+	// (mapHashOf), so the SQL check below compares against the current hash.
 	want, err := expectedStamp(st, matchID, src)
 	if err != nil {
 		return false, err
+	}
+	ruleStale, err := st.EncounterBuildStale(matchID)
+	if err != nil || ruleStale {
+		return ruleStale, err
 	}
 	got, ok, err := st.DerivationStamp(matchID, store.EncounterBuildDerivation)
 	if err != nil {
@@ -125,6 +125,11 @@ func mapHashOf(st *store.Store, matchID int64, src EncounterSource) (string, err
 	h, err := src.MapHash(m.Map)
 	if err != nil {
 		return "", fmt.Errorf("the render geometry is unavailable: %w", err)
+	}
+	// Publish it, so the SQL freshness check (store.stampCurrentSQL) sees the
+	// map's current hash: a re-exported map's matches go stale for metrics too.
+	if err := st.PublishMapGeometryHash(m.Map, h); err != nil {
+		return "", err
 	}
 	return h, nil
 }
