@@ -3,14 +3,16 @@ package main
 import "testing"
 
 // TestValidPackFile pins the /api/mappack file whitelist: meta.json and
-// the extractor's radar image spellings pass; every path-segment or
-// non-radar attempt fails (the whitelist is what keeps a crafted URL
-// inside the pack dir — dropping it for the multi-floor layer images
-// must not reopen ".." or an arbitrary filename).
+// the extractor's radar image spellings pass, as do the fixed
+// background (loading.png) and logo (logo.svg) names; every
+// path-segment or non-radar attempt fails (the whitelist is what keeps a
+// crafted URL inside the pack dir — dropping it for the multi-floor
+// layer images must not reopen ".." or an arbitrary filename).
 func TestValidPackFile(t *testing.T) {
 	valid := []string{
 		"meta.json",
 		"loading.png",
+		"logo.svg",
 		"radar.png",
 		"radar_lower.png",
 		"radar_upper_r.png",
@@ -37,6 +39,8 @@ func TestValidPackFile(t *testing.T) {
 		"radar_upper.Png", // case
 		"radar_a-b.png",   // '-' not allowed
 		"loading2.png",    // only the fixed background name passes, no prefix
+		"logo.png",        // the logo is SVG only, and the fixed name is logo.svg
+		"logo.svg.bak",    // suffix spoof
 	}
 	for _, f := range invalid {
 		if validPackFile(f) {

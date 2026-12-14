@@ -1196,9 +1196,9 @@ console.log('L. CS2 data re-reads when an extraction closes, whichever surface s
     JSON.stringify(before),
   );
   // The Go side now holds finished data: map 1 complete pack, 5 sounds
-  // complete. The icon table is NOT complete (only the 2 map logos are on
-  // disk), so the Icons row must show the missing state, never the logo
-  // count (the retired mapCount fallback).
+  // complete. The icon table is NOT complete (the manifest carries map
+  // logos only — count 0), so the Icons row must show the missing state,
+  // never the logo count (the retired mapCount fallback).
   mpStatusMock = { found: true, path: '/cs2', manual: false, maps: ['de_mirage'], shapes: true, packs: true, icons: false, sounds: true };
   iconManifestMock = { extracted: true, count: 0, mapCount: 2, icons: {}, maps: { a: '', b: '' }, note: '' };
   soundManifestMock = { count: 5, note: '' };

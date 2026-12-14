@@ -729,8 +729,11 @@ func TestExtractMapPacks(t *testing.T) {
 	}
 	const w, h = 8, 8
 	radar := buildVTex(t, w, h, vtexFormatBGRA8888, bgraPix(w, h), true)
+	const logoSVG = `<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><path d="M0 0h32v32H0z"/></svg>` + "\n"
 	buildVPK(t, csgo, map[string][]byte{
 		"panorama/images/overheadmaps/de_dust2_radar_psd.vtex_c": radar,
+		// The map's square logo rides the pack (maplogo.go).
+		mapIconPrefix + mapIconFilePrefix + "de_dust2" + iconSuffix: buildVSVG(t, logoSVG),
 		"resource/overviews/de_dust2.txt": []byte(`"de_dust2"
 {
 	"pos_x"		"-100"
@@ -765,6 +768,21 @@ func TestExtractMapPacks(t *testing.T) {
 	}
 	if maps[0].Record.Pack.Map != "de_dust2" || maps[0].Record.Pack.Radar == "" || maps[0].Record.Pack.Sites == "" {
 		t.Errorf("pack record = %+v, want the de_dust2 manifest fields", maps[0].Record.Pack)
+	}
+	// The pack carries the map's square logo beside the radar, byte-
+	// identical to the install's payload, and a logo that is there never
+	// surfaces as a run note (maplogo.go).
+	logo, err := os.ReadFile(filepath.Join(out, "de_dust2", packLogoSVG))
+	if err != nil {
+		t.Fatalf("map logo: %v", err)
+	}
+	if string(logo) != logoSVG {
+		t.Errorf("%s = %q, want %q", packLogoSVG, logo, logoSVG)
+	}
+	for _, n := range maps[0].Notes {
+		if strings.Contains(n, "map logo") {
+			t.Errorf("unexpected map-logo note %q", n)
+		}
 	}
 
 	// PNG decodes at radarUpscale × the logical size (the source vtex

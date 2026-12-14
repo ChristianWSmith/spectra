@@ -407,7 +407,8 @@ var (
 	extractSounds = mappack.ExtractSounds
 )
 
-// stepIcons extracts the equipment and map icons into outDir. opts carry the
+// stepIcons extracts the equipment and death-notice icons into outDir (map
+// logos are pack content — stepMapPacks). opts carry the
 // budget (and any test seam); progress is forwarded to mappack.WithProgress.
 func stepIcons(cs2Dir, outDir string, progress func(done, total int), opts ...mappack.ExtractOption) extractStep {
 	if cs2Dir == "" {

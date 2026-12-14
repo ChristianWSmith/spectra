@@ -36,7 +36,8 @@ const ASSET_FAMILIES = [
   {
     family: 'icons',
     failKey: 'icons',
-    // The step's count is everything it wrote (equipment, notice and map logos).
+    // The step's count is everything it wrote (equipment and notice
+    // glyphs — the map logos ride the map-pack pass, one per map).
     count: (by) => by.icons?.count || 0,
     errors: (by) => by.icons?.errors || [],
   },

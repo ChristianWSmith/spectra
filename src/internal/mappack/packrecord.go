@@ -35,7 +35,13 @@ type PackRecord struct {
 // A legacy meta.json pack (ReadLegacyPack) predates version tracking and is
 // stored as 0: older than every extractor, so it reads as stale and asks for
 // a re-read of the CS2 data.
-const ExtractorVersion = 1
+//
+// v2 (2026-12-14): a pack now carries the map's square logo (logo.svg,
+// extracted beside radar.png and loading.png — see maplogo.go). A pack the
+// v1 extractor wrote has no logo, so it reads stale and the notice asks for
+// a re-read of the CS2 data, which writes it; that re-read is also what
+// clears the stale state on an existing install.
+const ExtractorVersion = 2
 
 // recordFromMeta turns one map's extracted manifest into its record. The manifest's places become
 // the zones — after dedupPlaceNames gives every duplicated place name its own form (the radar

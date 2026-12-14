@@ -71,10 +71,11 @@ const (
 type ExtractResult struct {
 	Map  string `json:"map"`
 	File string `json:"file"` // radar.png path
-	// Notes are non-failing per-map findings of the pack pass (currently
-	// the loading-screen background: a missing/undecodable slide is a
-	// note, never an error). The caller folds them into the run's
-	// "map packs" step notes.
+	// Notes are non-failing per-map findings of the pack pass: the
+	// loading-screen background (a slide the install lacks is a note) and
+	// the map's square logo (skipped silently when the install has none;
+	// a logo it has but cannot decode or write is a note). Never an
+	// error. The caller folds them into the run's "map packs" step notes.
 	Notes []string `json:"notes,omitempty"`
 	// Record is the map's pack record (the manifest and its zones): the caller
 	// the caller writes it to the store after promote (extractBatch, extractdb.go). Not part of the JSON.
@@ -454,8 +455,9 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 	packErr := make([]error, len(jobs)) // nil = the map extracted
 	packRec := make([]PackRecord, len(jobs))
 	// packNotes holds each map's non-failing pack-pass findings (the
-	// loading-screen background): folded into ExtractResult.Notes and from
-	// there into the run's "map packs" step notes. Never an error.
+	// loading-screen background, the map's square logo): folded into
+	// ExtractResult.Notes and from there into the run's "map packs" step
+	// notes. Never an error.
 	packNotes := make([][]string, len(jobs))
 	geoErr := make([]error, len(jobs)) // nil = the geometry was written
 	// geoNote holds each geometry job's non-failing findings (the floor
@@ -501,12 +503,18 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 			}
 			packRec[i], packErr[i] = extractOne(v, job.mapName, job.radarPath, outDir, &cfg)
 			if packErr[i] == nil {
-				// The tile background (loading.png) rides the same job and
-				// token, right beside the pack write: best-effort, and a
-				// missing/undecodable slide is a NOTE for the run (never an
-				// error) — see extractLoadingScreen.
-				if note := extractLoadingScreen(v, job.mapName, filepath.Join(outDir, job.mapName)); note != "" {
-					packNotes[i] = []string{note}
+				// The tile background (loading.png) and the map's square
+				// logo (logo.svg) ride the same job and token, right beside
+				// the pack write: both best-effort, never an error — a
+				// missing slide is noted, a logo the install has no copy of
+				// is skipped silently, and either file failing to decode or
+				// write is noted (extractLoadingScreen, extractMapLogo).
+				dir := filepath.Join(outDir, job.mapName)
+				if note := extractLoadingScreen(v, job.mapName, dir); note != "" {
+					packNotes[i] = append(packNotes[i], note)
+				}
+				if note := extractMapLogo(v, job.mapName, dir); note != "" {
+					packNotes[i] = append(packNotes[i], note)
 				}
 			}
 			tickPart(mapPartPack)

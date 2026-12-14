@@ -5,14 +5,18 @@
 // serves them at /api/icons/<file>.svg, and describes what's available at
 // /api/icons/manifest.json — {"extracted", "count",
 // "icons": {"<canonical name>": "/api/icons/<file>.svg"},
-// "maps": {"<map name>": "/api/icons/map_icon_<map>.svg"}}. icons keys
+// "maps": {"<map name>": "/api/mappack/<map>/logo.svg"}}. icons keys
 // are the canonical demoinfocs equipment names — the exact strings the
 // replay state stream's weapon/inventory fields carry ("AK-47", "Smoke
 // Grenade", "Kevlar + Helmet", …), so lookup is one exact-match hit
 // against data the stream already produced; maps keys are MAP names
 // ("de_mirage"), the Library's map column's lookup. The two halves stay
 // split: count === icons size (the map logos are ~1.75 MB the Replay
-// preload never draws — they ride their own key, mapCount).
+// preload never draws — they ride their own key, mapCount), and they come
+// from different extractions — the icons pass writes `icons`, the map
+// pack pass writes each map's logo.svg beside its radar, so `maps` only
+// lists the maps this run extracted (a map without a logo resolves to
+// null and shows its bare name).
 //
 // TEXT-LABEL FALLBACK: iconURL()/mapIconURL()/preloadIcons() return null
 // for a name with no icon (no CS2 install, extraction not run yet, file

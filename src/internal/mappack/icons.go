@@ -25,12 +25,12 @@ import (
 // 'throughsmoke', 'wallbang', 'airborne', 'suicide', 'explosion', plus
 // the kill feed's 'disconnect' line glyph) — non-equipment keys, so they
 // live in their own table and never join iconTable
-// (TestIconTableCanonicalNames pins that one to the demoinfocs enum). A
-// THIRD family rides the same pipeline: the game's per-map square logos
-// (mapIconPrefix → map_icon_<map>.svg), keyed by MAP NAME rather than by
-// any table — enumerated from the VPK per install, so it has no static
-// reverse index — for the Library's map column (CS2.md "Map icon logos
-// in a CS2 install"). Assets the UI needs but has no
+// (TestIconTableCanonicalNames pins that one to the demoinfocs enum).
+// The game's per-map square logos are NOT part of this pass: they are
+// map content, extracted per selected map into that map's own pack
+// (maplogo.go) — this pass walked the whole install and so wrote logos
+// for maps Spectra does not support and the user never selected.
+// Assets the UI needs but has no
 // canonical name for (planted_c4, knife variants) are NOT extracted: the
 // frontend tints/chooses per render site — that includes the radar
 // elevation marks (T / ⊥), which renderer.js draws from canvas paths
@@ -58,20 +58,6 @@ const (
 	// stay the default for every other key.
 	iconRasterSuffix = ".vtex_c"
 	iconRasterExt    = ".png"
-	// mapIconPrefix is the THIRD family's dir: the game's per-map square
-	// logos at panorama/images/map_icons/map_icon_<map>.vsvg_c — 26 files
-	// in the 2026-11-16 probe of pak01_dir.vpk, square (32×32, two night
-	// variants 32×33, cs_italy 31×31), and the SAME 6-byte CRC32 + SVG
-	// container as the equipment silhouettes, so decodeVSVG decodes them
-	// with no new decoder (CS2.md "Map icon logos in a CS2 install").
-	mapIconPrefix = "panorama/images/map_icons/"
-	// mapIconFilePrefix is the stem BOTH sides of this family share: the
-	// VPK basename (map_icon_<map>.vsvg_c) and the extracted file
-	// (map_icon_<map>.svg). Keeping the stem verbatim means a map icon
-	// can never collide with an equipment/notice stem in the one
-	// extracted-files namespace, and the name stays inside the
-	// ValidIconFileBase whitelist the /api/icons route enforces.
-	mapIconFilePrefix = "map_icon_"
 )
 
 // iconTable is the ONE canonical-name → VPK-basename table (keys are
@@ -289,98 +275,11 @@ func iconVPKPath(name string) string {
 	return iconPrefix + iconTable[name] + iconSourceSuffix(name)
 }
 
-// mapIconFile is the extracted file name for a map icon key: the VPK
-// basename's stem kept verbatim (map_icon_de_mirage.svg), so the name is
-// namespaced away from every equipment/notice stem and stays whitelist
-// safe (ValidIconFileBase).
-func mapIconFile(key string) string {
-	return mapIconFilePrefix + key + iconExt
-}
-
-// mapIconKeyProblem is THE map-icon guard, shared by both halves of the
-// family (the extraction path deriving a key from a VPK path, and the
-// listing path deriving one from an extracted file name): a map name is
-// servable only when its file passes the /api/icons whitelist
-// (ValidIconFileBase — lowercase, no path segments, ≤64 bytes) and the
-// key does not collide with the static extractTable's manifest-key
-// namespace (a collision would silently shadow a canonical name in the
-// one flat manifest). Returns "" when servable, else the problem the
-// caller reports before skipping — an unservable file is never written
-// and never listed.
-func mapIconKeyProblem(key string) string {
-	if key == "" {
-		return "map icon file has an empty map name"
-	}
-	if !ValidIconFileBase(mapIconFile(key)) {
-		return "map icon file name is not servable"
-	}
-	if _, dup := extractTable[key]; dup {
-		return "map name already used by an icon key"
-	}
-	return ""
-}
-
-// mapIconKey derives a map icon's manifest key (the map name, e.g.
-// "de_mirage") from its VPK path under mapIconPrefix. Two miss shapes:
-//
-//	("", "")      the entry is not a map icon (no map_icon_ stem) —
-//	              skipped silently, it is another asset in that dir
-//	              (the install ships e.g. mapgroup_icon_rush.vsvg_c);
-//	("", problem) it IS a map icon but cannot be served — a subdirectory
-//	              entry or a key mapIconKeyProblem rejects. The caller
-//	              reports the problem and skips it.
-func mapIconKey(path string) (key string, problem string) {
-	rest, ok := strings.CutPrefix(path, mapIconPrefix)
-	if !ok {
-		return "", "" // not under the map-icons dir (defensive)
-	}
-	stem, ok := strings.CutSuffix(rest, iconSuffix)
-	if !ok {
-		return "", "" // not a compiled SVG — not this family's asset
-	}
-	if strings.Contains(stem, "/") {
-		return "", "map icon sits in a subdirectory"
-	}
-	stem, ok = strings.CutPrefix(stem, mapIconFilePrefix)
-	if !ok {
-		return "", "" // another asset in the dir — not a map icon
-	}
-	if problem = mapIconKeyProblem(stem); problem != "" {
-		return "", problem
-	}
-	return stem, ""
-}
-
-// mapIconFileKey derives the map name from an EXTRACTED file name
-// ("map_icon_de_mirage.svg" → "de_mirage"), or "" when the name is not
-// a servable map icon (the same mapIconKeyProblem guard, so IconFiles
-// only ever lists files the /api/icons route will actually serve).
-func mapIconFileKey(file string) string {
-	stem, ok := strings.CutPrefix(file, mapIconFilePrefix)
-	if !ok || !strings.HasSuffix(stem, iconExt) {
-		return ""
-	}
-	key := strings.TrimSuffix(stem, iconExt)
-	if mapIconKeyProblem(key) != "" {
-		return ""
-	}
-	return key
-}
-
-// IsMapIconFile reports whether an extracted file name belongs to the
-// map-icon family — the routing predicate buildIconManifest splits the
-// flat IconFiles listing with (map icons → IconManifest.Maps, everything
-// else → Icons).
-func IsMapIconFile(file string) bool {
-	return mapIconFileKey(file) != ""
-}
-
 // iconJob is ONE ExtractIcons attempt: the manifest key it writes under
-// (a canonical equipment/notice name or a map name), the file it writes,
+// (a canonical equipment or death-notice name), the file it writes,
 // and the VPK path it reads. The whole job list is built before the loop
 // so the progress denominator counts exactly what this run attempts —
-// the static table (sorted) plus the map icons the VPK actually carries
-// (v.names is sorted too).
+// the static table, sorted.
 type iconJob struct {
 	name    string // manifest key
 	file    string // extracted file name (<base>.svg, or <base>.png for a raster key)
@@ -389,13 +288,13 @@ type iconJob struct {
 }
 
 // ExtractIcons extracts every icon the manifest serves — the static
-// extractTable (equipment silhouettes + death-notice glyphs) AND every
-// map icon the VPK carries (mapIconPrefix) — from the CS2 install at
-// cs2Dir into outDir (created if needed) as <basename>.svg files.
-// Idempotent — re-running after a game update refreshes the icons. A
-// canonical name whose file is missing from the VPK lands in errs (the
-// manifest simply omits it); a map-icon entry that cannot be served is
-// reported and skipped the same way; only a failure to open the VPK
+// extractTable (equipment silhouettes + death-notice glyphs) — from the
+// CS2 install at cs2Dir into outDir (created if needed) as
+// <basename>.svg files. Map logos are NOT this pass's work: they are map
+// content, extracted per selected map into that map's own pack
+// (extractMapLogo). Idempotent — re-running after a game update refreshes
+// the icons. A canonical name whose file is missing from the VPK lands in
+// errs (the manifest simply omits it); only a failure to open the VPK
 // itself is fatal. Returns the canonical names written, sorted for
 // determinism. opts.Progress, when set, fires once per job attempted
 // (ExtractOption), against the full job count known before the first
@@ -407,9 +306,9 @@ func ExtractIcons(cs2Dir, outDir string, opts ...ExtractOption) (names []string,
 	for _, opt := range opts {
 		opt(&cfg)
 	}
-	// Announce the step before the work token is awaited and the VPK opened:
-	// a zero call against the static part of the job list (the map icons are
-	// enumerated after the open, and restate the total then).
+	// Announce the step before the work token is awaited and the VPK
+	// opened: the job list is the static table, known upfront, so the
+	// denominator is honest from the first call.
 	if cfg.progress != nil {
 		cfg.progress(0, len(extractTableNames))
 	}
@@ -429,10 +328,6 @@ func ExtractIcons(cs2Dir, outDir string, opts ...ExtractOption) (names []string,
 		return nil, nil, err
 	}
 
-	// The job list is complete BEFORE the loop (after openVPK — the map
-	// half is enumerated from the VPK's own tree), so the progress
-	// denominator is honest from the first call. Map entries that cannot
-	// be served are reported here and never become jobs.
 	jobs := make([]iconJob, 0, len(extractTableNames))
 	for _, name := range extractTableNames {
 		jobs = append(jobs, iconJob{
@@ -441,20 +336,6 @@ func ExtractIcons(cs2Dir, outDir string, opts ...ExtractOption) (names []string,
 			vpkPath: iconVPKPath(name),
 			raster:  rasterIconKeys[name],
 		})
-	}
-	for _, path := range v.names(mapIconPrefix, iconSuffix) {
-		key, problem := mapIconKey(path)
-		if problem != "" {
-			errs = append(errs, fmt.Sprintf("%s: %s", path, problem))
-			continue
-		}
-		if key == "" {
-			continue // another asset in the dir — not a map icon
-		}
-		jobs = append(jobs, iconJob{name: key, file: mapIconFile(key), vpkPath: path})
-	}
-	if cfg.progress != nil {
-		cfg.progress(0, len(jobs))
 	}
 	for i, job := range jobs {
 		if msg := extractIcon(v, outDir, job); msg != "" {
@@ -522,13 +403,12 @@ func encodeRasterPNG(data []byte) ([]byte, error) {
 }
 
 // IconFiles lists the extracted icons in dir: manifest key → filename
-// ("ak47.svg", "blind_kill.svg" — both static families resolve through
-// the one reverse index; "map_icon_de_mirage.svg" resolves through the
-// map-icon pattern instead, since that family's set is enumerated per
-// install and has no static index), rebuilt from a fresh directory
-// listing on every call so the served manifest never goes stale. Files
-// that are neither table-known nor a servable map icon (strays, older
-// game versions, the retired elevation glyphs) are ignored.
+// ("ak47.svg", "blind_kill.svg" — both families resolve through the one
+// reverse index), rebuilt from a fresh directory listing on every call so
+// the served manifest never goes stale. Files that are not table-known
+// (strays, older game versions, the retired elevation glyphs — and the
+// map logos an older extractor left here; they are pack content now, see
+// maplogo.go) are ignored.
 func IconFiles(dir string) map[string]string {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -541,13 +421,6 @@ func IconFiles(dir string) map[string]string {
 		}
 		if name, ok := iconFileToName[e.Name()]; ok {
 			out[name] = e.Name()
-			continue
-		}
-		// The map-icon family: a pattern branch, so the static reverse
-		// index stays exactly extractTable (TestNoElevIconTable pins
-		// that 1:1) while map icons still list for the manifest.
-		if key := mapIconFileKey(e.Name()); key != "" {
-			out[key] = e.Name()
 		}
 	}
 	return out
@@ -585,8 +458,8 @@ func decodeVSVG(data []byte) ([]byte, error) {
 
 // MissingIcons returns the canonical names of the equipment and death-notice
 // icon table (the names ExtractIcons writes) that have no extracted file in
-// dir. An empty result means the icon table is complete. Map logos are not
-// part of the table and are not checked here.
+// dir. An empty result means the icon table is complete. Map logos are pack
+// content (maplogo.go), not table entries, and are not checked here.
 func MissingIcons(dir string) []string {
 	var missing []string
 	for _, name := range extractTableNames {
@@ -615,7 +488,7 @@ func writeFileAtomic(path string, data []byte) error {
 
 // IconContentType is the Content-Type the /api/icons route serves an
 // extracted icon file with, chosen by extension: image/png for a raster
-// icon, image/svg+xml for the silhouettes and map logos. Call it only on a
+// icon, image/svg+xml for the silhouettes and glyphs. Call it only on a
 // name ValidIconFileBase accepts.
 func IconContentType(file string) string {
 	if strings.HasSuffix(file, iconRasterExt) {

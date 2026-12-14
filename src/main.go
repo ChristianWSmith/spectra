@@ -568,6 +568,8 @@ func runImport(path string) {
 //	/api/mappack/<map>/radar.png    decoded radar image
 //	/api/mappack/<map>/radar_*.png  multi-floor layer images (layers[])
 //	/api/mappack/<map>/loading.png  the map tile's blurred, dimmed background
+//	/api/mappack/<map>/logo.svg     the map's square logo (the icon manifest's
+//	                                `maps` half points here)
 //
 // Paths are strictly validated (map = [a-z0-9_]+, file = validPackFile)
 // so a crafted URL can't escape the data dir. 404 when the pack is
@@ -751,6 +753,9 @@ func validPackFile(file string) bool {
 	if file == "loading.png" { // the map tile's background (mappack packLoadingPNG)
 		return true
 	}
+	if file == "logo.svg" { // the map's square logo (mappack packLogoSVG)
+		return true
+	}
 	if len(file) < len("radar.png") || len(file) > 64 || !strings.HasSuffix(file, ".png") {
 		return false
 	}
@@ -787,7 +792,7 @@ func handleIcons(w http.ResponseWriter, r *http.Request, p string) {
 	}
 	if p == "manifest.json" {
 		w.Header().Set("Content-Type", "application/json")
-		if err := json.NewEncoder(w).Encode(buildIconManifest(data.IconsDir())); err != nil {
+		if err := json.NewEncoder(w).Encode(buildIconManifest(data.IconsDir(), data.MapsDir())); err != nil {
 			log.Printf("icons: write manifest: %v", err)
 		}
 		return
