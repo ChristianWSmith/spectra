@@ -240,7 +240,7 @@ func TestZoneValuesMatchStoredZoneMetrics(t *testing.T) {
 	t.Cleanup(func() { _ = st.Close() })
 	matchID := seedZoneValueMatch(t, st)
 	metrics.InstallReadGate(st)
-	as := &AnalyticsService{st: st}
+	as := newTestAnalytics(t, st)
 
 	for _, kind := range zoneValueKinds() {
 		t.Run(kind, func(t *testing.T) {
@@ -301,7 +301,7 @@ func TestZoneValuesRoundRangeSelectsRounds(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	matchID := seedZoneValueMatch(t, st)
-	as := &AnalyticsService{st: st}
+	as := newTestAnalytics(t, st)
 
 	// Round 1 only: the round-2 kill (its own zone key) drops out.
 	rows, err := as.GetZoneValues(matchID, "kills", HeatmapFilter{RoundFrom: 1, RoundTo: 1})
@@ -336,7 +336,7 @@ func TestZoneValuesTeamUsesStoredRoundSides(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	matchID := seedZoneValueMatch(t, st)
-	as := &AnalyticsService{st: st}
+	as := newTestAnalytics(t, st)
 
 	// ct: the round-1 kills by 100; 200's kill (t) and the unsided
 	// round-2 kill drop.
@@ -384,7 +384,7 @@ func TestZoneValuesPlayerFiltersAdmitCorrectly(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	matchID := seedZoneValueMatch(t, st)
-	as := &AnalyticsService{st: st}
+	as := newTestAnalytics(t, st)
 
 	rows, err := as.GetZoneValues(matchID, "kills", HeatmapFilter{RoundFrom: -1, RoundTo: -1, SteamID: "100"})
 	if err != nil {
@@ -445,7 +445,7 @@ func TestZoneValuesZBandFiltersEventHeight(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	matchID := seedZoneValueMatch(t, st)
-	as := &AnalyticsService{st: st}
+	as := newTestAnalytics(t, st)
 
 	lo, hi := 10.0, 20.0
 	band := func(includeUnknown bool) HeatmapFilter {
@@ -504,7 +504,7 @@ func TestZoneValuesRejectUnknownKind(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	matchID := seedZoneValueMatch(t, st)
-	as := &AnalyticsService{st: st}
+	as := newTestAnalytics(t, st)
 
 	if _, err := as.GetZoneValues(matchID, "bogus", zoneEmptyFilter()); err == nil {
 		t.Fatal("unknown kind: err = nil, want the unknown-zone-type error")

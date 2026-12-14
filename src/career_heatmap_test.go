@@ -175,7 +175,7 @@ func TestCareerPresenceMatchesMatchRaster(t *testing.T) {
 	}
 
 	filter := HeatmapFilter{RoundFrom: -1, RoundTo: -1, SteamID: "100"}
-	as := &AnalyticsService{st: st}
+	as := newTestAnalytics(t, st)
 	match, err := as.GetHeatmap(id, "presence", filter)
 	if err != nil {
 		t.Fatalf("GetHeatmap(presence): %v", err)

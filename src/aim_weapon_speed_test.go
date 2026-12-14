@@ -91,6 +91,9 @@ func TestWeaponSpeedChangeReachesCounterStrafeShots(t *testing.T) {
 	if err := analytics.PublishLiveFingerprints(st); err != nil {
 		t.Fatalf("PublishLiveFingerprints: %v", err)
 	}
+	// The import stamps the encounter build (its stamp is current here, so the
+	// match reads current only when that stamp is written too).
+	stampEncounterBuildLive(t, st, id)
 	computeNow := func() {
 		t.Helper()
 		in, err := st.GetAnalysisInput()

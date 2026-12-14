@@ -35,8 +35,21 @@ func stampMatchLive(st *store.Store, matchID int64) error {
 	if err := st.PublishFingerprints(fps); err != nil {
 		return err
 	}
+	m, err := st.GetMatch(matchID)
+	if err != nil {
+		return err
+	}
+	// EncounterBuild's stamp folds in the map's geometry hash, as the build
+	// writes it (encbuild.EncounterBuildRun), so publish it first.
+	if err := st.PublishMapGeometryHash(m.Map, testMapGeometryHash); err != nil {
+		return err
+	}
 	for d, fp := range fps {
-		if err := st.WriteDerivation(matchID, d, fp, func(*sql.Tx) error { return nil }); err != nil {
+		stamp := fp
+		if d == store.EncounterBuildDerivation {
+			stamp += ":" + testMapGeometryHash
+		}
+		if err := st.WriteDerivation(matchID, d, stamp, func(*sql.Tx) error { return nil }); err != nil {
 			return err
 		}
 	}

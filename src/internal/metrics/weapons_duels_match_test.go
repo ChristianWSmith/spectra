@@ -111,7 +111,13 @@ func seedWeaponDuelsFixture(t *testing.T, path string) {
 			fireTicks[k] = append(fireTicks[k], tick)
 		}
 	}
-	dmg := func(who, victim, weapon string, capped, n int) {
+	// health is each player's HP as player_hurt would report it after the
+	// latest hit (every player starts the round at 100). The damage rows carry
+	// it as victim_health, so the HP-capped credit replays the way it does on a
+	// real import: a hit on a victim with less HP left than the damage is capped
+	// to that HP (the AWP's 100 on B leaves 0, so B's later hits credit 0).
+	health := map[string]int{}
+	dmg := func(who, victim, weapon string, raw, n int) {
 		k := who + "|" + weapon
 		for i := 0; i < n; i++ {
 			q := fireTicks[k]
@@ -119,7 +125,15 @@ func seedWeaponDuelsFixture(t *testing.T, path string) {
 				t.Fatalf("damage %s -> %s with %s: no unmatched fire row left", who, victim, weapon)
 			}
 			fireTicks[k] = q[1:]
-			insert(q[0], 1, "damage", who, victim, weapon, 0, capped)
+			hp, ok := health[victim]
+			if !ok {
+				hp = 100
+			}
+			hp = max(0, hp-raw)
+			health[victim] = hp
+			seq++
+			exec(`INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, headshot, dmg, victim_health) VALUES (1, ?, ?, 1, 'damage', ?, ?, ?, 0, ?, ?)`,
+				seq, q[0], who, victim, weapon, raw, hp)
 		}
 	}
 	fire(wdA, "AK-47", 5)

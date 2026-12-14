@@ -91,7 +91,11 @@ const metricsTableDDL = `CREATE TABLE IF NOT EXISTS metrics (
 	held INTEGER NOT NULL DEFAULT 0,
 	-- 0 = disabled: the row, its values and edges stay, but nothing computes it (SetMetricEnabled).
 	enabled INTEGER NOT NULL DEFAULT 1,
+	-- The side a larger value favours: higher | lower | neutral (neutral = no side; the default for
+	-- user and plugin rows). Best marks and tone classes read it from the catalog, never a view set.
 	direction TEXT NOT NULL DEFAULT 'neutral',
+	-- The career (profile) metric whose value is this match metric's window mean ('' = none). The
+	-- trend panel's window line reads it from the catalog.
 	career_twin TEXT NOT NULL DEFAULT ''
 )`
 

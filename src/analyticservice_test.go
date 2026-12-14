@@ -262,7 +262,7 @@ func TestRecomputeAnalysisSubmitsInBackground(t *testing.T) {
 		t.Fatalf("store.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	as := &AnalyticsService{st: st}
+	as := newTestAnalytics(t, st)
 	id := seedReadyMatch(t, st, 1)
 	stampEncounterBuildLive(t, st, id)
 
@@ -324,7 +324,7 @@ func TestSetAnalysisConfigReportsChangedOnlyOnChange(t *testing.T) {
 		t.Fatalf("store.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	as := &AnalyticsService{st: st}
+	as := newTestAnalytics(t, st)
 
 	// Seeds the config row AND the default loadout definitions.
 	cur, err := as.GetAnalysisConfig()
@@ -460,7 +460,7 @@ func TestSetAnalysisConfigBoundsTheAimSettings(t *testing.T) {
 		t.Fatalf("store.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	as := &AnalyticsService{st: st}
+	as := newTestAnalytics(t, st)
 	if _, err := as.GetAnalysisConfig(); err != nil {
 		t.Fatalf("seed: %v", err)
 	}
@@ -502,7 +502,7 @@ func TestSetAnalysisConfigBoundsTheVisibilitySettings(t *testing.T) {
 		t.Fatalf("store.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	as := &AnalyticsService{st: st}
+	as := newTestAnalytics(t, st)
 	if _, err := as.GetAnalysisConfig(); err != nil {
 		t.Fatalf("seed: %v", err)
 	}
@@ -536,7 +536,7 @@ func TestSetAnalysisConfigValidatesFullAgainstForcePerSide(t *testing.T) {
 		t.Fatalf("store.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	as := &AnalyticsService{st: st}
+	as := newTestAnalytics(t, st)
 	if _, err := st.SetEquipmentPrices(servicePrices); err != nil {
 		t.Fatalf("SetEquipmentPrices: %v", err)
 	}
@@ -615,7 +615,7 @@ func TestTradeOppDistanceChangeRecomputesStoredCounts(t *testing.T) {
 		t.Fatalf("store.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	as := &AnalyticsService{st: st}
+	as := newTestAnalytics(t, st)
 
 	em := &models.ExtractedMatch{
 		Match: models.Match{
@@ -819,7 +819,7 @@ func TestEcoThresholdChangeRecomputesStoredClasses(t *testing.T) {
 		t.Fatalf("store.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	as := &AnalyticsService{st: st}
+	as := newTestAnalytics(t, st)
 	// The thresholds derive from these prices (rule-input change: the first
 	// set moves the published fingerprints, before the first run below).
 	if _, err := st.SetEquipmentPrices(servicePrices); err != nil {
@@ -1133,7 +1133,7 @@ func TestRecomputeAllResolvesBehindSet(t *testing.T) {
 		t.Fatalf("store.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	as := &AnalyticsService{st: st}
+	as := newTestAnalytics(t, st)
 
 	id1 := seedReadyMatch(t, st, 1)
 	id2 := seedReadyMatch(t, st, 2)
@@ -1273,7 +1273,7 @@ func TestStartupReconciliationRecomputesBehindMatches(t *testing.T) {
 		t.Fatalf("store.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	as := &AnalyticsService{st: st}
+	as := newTestAnalytics(t, st)
 
 	// Nothing behind yet: the goroutine's count query finds an empty set
 	// and returns without arming anything.
@@ -1594,7 +1594,7 @@ func TestSetAnalysisConfigRejectsASideRestrictedItem(t *testing.T) {
 		t.Fatalf("store.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	as := &AnalyticsService{st: st}
+	as := newTestAnalytics(t, st)
 	if _, err := st.SetEquipmentPrices(servicePrices); err != nil {
 		t.Fatalf("SetEquipmentPrices: %v", err)
 	}

@@ -90,20 +90,19 @@ func ComputeForBatch(st *store.Store, matchID int64, cfg Config) error {
 // rebuildCareer flag is the ONE difference between them (see the two
 // wrappers' docs).
 func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, rebuildCareer bool, progress func(float64)) error {
-	// Progress: the twenty stamped Replace* steps below are each one unit of the
-	// pass (one stepDone per stamp), and the career rebuild (when this pass owns it) is the twentieth.
-	// report forwards a fraction only when a callback was supplied.
-	const replaceSteps = 20
-	const totalSteps = replaceSteps + 1
+	// Progress: each stamped derivation is one unit of the pass (stamp reports
+	// it once its rows and stamp have committed), and the career rebuild (when
+	// this pass owns it) is the last unit. The unit count is derived from the
+	// registry (computeStampedNames), never hand-kept, and the progress test pins
+	// that the units written match it. report forwards a fraction only when a
+	// callback was supplied.
+	stamped := computeStampedNames()
+	totalSteps := len(stamped) + 1
 	done := 0
 	report := func(f float64) {
 		if progress != nil {
 			progress(f)
 		}
-	}
-	stepDone := func() {
-		done++
-		report(float64(done) / totalSteps)
 	}
 	m, err := st.GetMatch(matchID)
 	if err != nil {
@@ -235,19 +234,23 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	// come from the ONE Classify pass above (same config, same inputs), so the
 	// round chips and the Economy tab's side chips can never disagree — and
 	// neither is ever re-derived at read time (AGENTS.md "Analysis-rule derived
-	// values"). Progress: one unit per Replace* step (compute's replaceSteps), the two derivations below included.
+	// values"). Progress: one unit per stamp (see compute's progress note).
 	stamp := func(name string, write func(tx *sql.Tx) error) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		return st.WriteDerivation(matchID, name, fps[name], write)
+		if err := st.WriteDerivation(matchID, name, fps[name], write); err != nil {
+			return err
+		}
+		done++
+		report(float64(done) / float64(totalSteps))
+		return nil
 	}
 	if err := stamp("TeamSides", func(tx *sql.Tx) error {
 		return store.ReplaceTeamSidesTx(tx, matchID, teamSides.Rows)
 	}); err != nil {
 		return err
 	}
-	stepDone()
 	if err := stamp("Classify", func(tx *sql.Tx) error {
 		if err := store.ReplaceRoundClassificationsTx(tx, matchID, classes); err != nil {
 			return err
@@ -256,7 +259,6 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	}); err != nil {
 		return err
 	}
-	stepDone()
 	// The CS2 loss-bonus level per side (round_loss_bonus) and the held free
 	// spawn-issued pistol value per side (round_free_pistols): both derived
 	// here from the stored facts, never at ingest or read time.
@@ -265,19 +267,16 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	}); err != nil {
 		return err
 	}
-	stepDone()
 	if err := stamp("FreePistols", func(tx *sql.Tx) error {
 		return store.ReplaceRoundFreePistolsTx(tx, matchID, FreePistols(gear, sides))
 	}); err != nil {
 		return err
 	}
-	stepDone()
 	if err := stamp("KillCredit", func(tx *sql.Tx) error {
 		return store.ReplaceKillCreditTx(tx, matchID, credits)
 	}); err != nil {
 		return err
 	}
-	stepDone()
 	// The entry streaks (round_entries, player_streaks): the first kill, the entry
 	// kills and deaths and the best streak, over the counted kills (EntryStreaks).
 	if err := stamp("EntryStreaks", func(tx *sql.Tx) error {
@@ -286,7 +285,6 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	}); err != nil {
 		return err
 	}
-	stepDone()
 	// The damage credit (damage_credit): one row per live damage event, the
 	// which-damage-counts rule every damage metric folds (DamageCredit reads the
 	// kill credit for the converted flag).
@@ -295,7 +293,6 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	}); err != nil {
 		return err
 	}
-	stepDone()
 	// The utility each counted death held (death_utility): the raw death inventories,
 	// valued at the extracted utility prices the rules carry (Config.Buy.UtilityPrices).
 	inv, err := st.DeathInventory(matchID)
@@ -311,7 +308,6 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	}); err != nil {
 		return err
 	}
-	stepDone()
 	// The inferred death drops (death_drops): the death-drop rule run over the
 	// stored kill facts (the kill's last-held utility, its position) and the
 	// death inventories, valued at the same extracted utility prices.
@@ -320,7 +316,6 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	}); err != nil {
 		return err
 	}
-	stepDone()
 	// The 1vN clutch situations (clutches): derived from the kill credit, the
 	// live events, the round sides and the rounds, the rule the clutch readers share.
 	if err := stamp("Clutches", func(tx *sql.Tx) error {
@@ -328,7 +323,6 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	}); err != nil {
 		return err
 	}
-	stepDone()
 	// The alive count per side at each counting kill tick (round_alive_counts):
 	// the same alive rule Clutches reads (alive.go), stored for the XvY metrics.
 	if err := stamp("AliveCounts", func(tx *sql.Tx) error {
@@ -336,19 +330,16 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	}); err != nil {
 		return err
 	}
-	stepDone()
 	if err := stamp("PlayerRounds", func(tx *sql.Tx) error {
 		return store.ReplacePlayerRoundsTx(tx, matchID, prs)
 	}); err != nil {
 		return err
 	}
-	stepDone()
 	if err := stamp("KillTags", func(tx *sql.Tx) error {
 		return store.ReplaceKillTagsTx(tx, matchID, engs)
 	}); err != nil {
 		return err
 	}
-	stepDone()
 	// Trade counts — the ONE writer of match_trade_opps (with the forced
 	// provenance beside it in match_trade_forced_opps) and of the trade kills
 	// (trade_kill_tags), both from tradeOppCounts. All three tables and the
@@ -359,29 +350,24 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	}); err != nil {
 		return fmt.Errorf("couldn't save the trade opportunities: %w", err)
 	}
-	stepDone()
 	if err := stamp("Utility", func(tx *sql.Tx) error {
 		return store.ReplaceUtilityTx(tx, matchID, utils)
 	}); err != nil {
 		return err
 	}
-	stepDone()
 	if err := stamp("FlashBlinds", func(tx *sql.Tx) error {
 		return store.ReplaceFlashBlindsTx(tx, matchID, FlashBlindRows(flashPairs, utils, evs, sides, cfg))
 	}); err != nil {
 		return err
 	}
-	stepDone()
 	// The aim facts (knob-free) and the aim rule outcomes (the five aim settings) are two
 	// derivations, each its own stamp: AimRules reads the AimFacts rows written just above.
 	if err := stamp("AimFacts", func(tx *sql.Tx) error { return AimFacts(tx, matchID, cfg) }); err != nil {
 		return err
 	}
-	stepDone()
 	if err := stamp("AimRules", func(tx *sql.Tx) error { return AimRules(tx, matchID, cfg) }); err != nil {
 		return err
 	}
-	stepDone()
 	// The throw → detonation link of every grenade (grenade_links), from the projectile entity id
 	// both events carry. The heatmap list's multi-match rows read it.
 	if err := stamp("GrenadeLinks", func(tx *sql.Tx) error {
@@ -389,14 +375,12 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	}); err != nil {
 		return err
 	}
-	stepDone()
 	// The interpreted throw facts (throw_facts): the strength bucket, direction sector and speed.
 	if err := stamp("ThrowFacts", func(tx *sql.Tx) error {
 		return store.ReplaceThrowFactsTx(tx, matchID, throwFacts)
 	}); err != nil {
 		return err
 	}
-	stepDone()
 	// The zone-event linkages (event_zones): the zone each stored event and
 	// grenade row sits in, resolved against the map's ACTIVE zone set HERE — at
 	// analyze time, never at read time. The ZoneLinks stamp is its fingerprint
@@ -410,11 +394,10 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	}); err != nil {
 		return err
 	}
-	stepDone()
 	if rebuildCareer {
 		// Fraction 11/12 is announced before the rollup starts (the rollup is the
 		// longest step, so the bar holds here until the pass ends).
-		report(float64(replaceSteps) / totalSteps)
+		report(float64(done) / float64(totalSteps))
 		steamIDs := make([]string, 0, len(players))
 		for _, p := range players {
 			steamIDs = append(steamIDs, p.SteamID)

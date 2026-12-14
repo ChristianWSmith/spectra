@@ -264,6 +264,22 @@ var Derivations = []Derivation{
 	{Name: "CareerRebuild", Version: 1, Tables: []string{"player_career"}, Upstream: []string{"TeamSides"}, Rollup: true},
 }
 
+// computeStampedNames is the per-match derivations Compute stamps, in registry
+// (Compute) order: every entry that writes tables, is not a rollup, and is not
+// EncounterBuild (the encounter build step writes its own stamp). compute's
+// progress total is its length plus the career rebuild, so the progress
+// bar's units track the registry and never a hand-kept count.
+func computeStampedNames() []string {
+	out := make([]string, 0, len(Derivations))
+	for _, d := range Derivations {
+		if len(d.Tables) == 0 || d.Rollup || d.Name == store.EncounterBuildDerivation {
+			continue
+		}
+		out = append(out, d.Name)
+	}
+	return out
+}
+
 // DerivationNamed returns the registry entry with the given name.
 func DerivationNamed(name string) (Derivation, bool) {
 	for _, d := range Derivations {

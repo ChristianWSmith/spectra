@@ -96,7 +96,7 @@ func twoKills() []models.Event {
 // heatmaps come out identical.
 func TestHeatmapKindsUseAttackerPosition(t *testing.T) {
 	st, id := seedHeatmapMatch(t, twoKills())
-	as := &AnalyticsService{st: st}
+	as := newTestAnalytics(t, st)
 	none := HeatmapFilter{RoundFrom: -1, RoundTo: -1}
 	kills, err := as.GetHeatmap(id, "kills", none)
 	if err != nil {
@@ -140,7 +140,7 @@ func TestHeatmapKindsUseAttackerPosition(t *testing.T) {
 // single-cell dot.
 func TestHeatmapKernelRadiates(t *testing.T) {
 	st, id := seedHeatmapMatch(t, twoKills()[:1])
-	as := &AnalyticsService{st: st}
+	as := newTestAnalytics(t, st)
 	g, err := as.GetHeatmap(id, "kills", HeatmapFilter{RoundFrom: -1, RoundTo: -1})
 	if err != nil {
 		t.Fatalf("GetHeatmap(kills): %v", err)
@@ -178,7 +178,7 @@ func TestHeatmapKernelRadiates(t *testing.T) {
 // populations' bounds.
 func TestHeatmapKDSignedField(t *testing.T) {
 	st, id := seedHeatmapMatch(t, twoKills())
-	as := &AnalyticsService{st: st}
+	as := newTestAnalytics(t, st)
 	kd, err := as.GetHeatmapKD(id, HeatmapFilter{RoundFrom: -1, RoundTo: -1})
 	if err != nil {
 		t.Fatalf("GetHeatmapKD: %v", err)
@@ -218,7 +218,7 @@ func TestHeatmapKDSignedField(t *testing.T) {
 // and deaths kinds would select, reused via heatmapEvents.
 func TestHeatmapKDPlayerFilter(t *testing.T) {
 	st, id := seedHeatmapMatch(t, twoKills())
-	as := &AnalyticsService{st: st}
+	as := newTestAnalytics(t, st)
 	kd, err := as.GetHeatmapKD(id, HeatmapFilter{RoundFrom: -1, RoundTo: -1, SteamID: "100"})
 	if err != nil {
 		t.Fatalf("GetHeatmapKD: %v", err)
@@ -243,7 +243,7 @@ func TestHeatmapKDPlayerFilter(t *testing.T) {
 // "no filter".
 func TestHeatmapKDSteamIDsFilter(t *testing.T) {
 	st, id := seedHeatmapMatch(t, twoKills())
-	as := &AnalyticsService{st: st}
+	as := newTestAnalytics(t, st)
 	kd := func(f HeatmapFilter) HeatmapGrid {
 		t.Helper()
 		g, err := as.GetHeatmapKD(id, f)
@@ -266,7 +266,7 @@ func TestHeatmapKDSteamIDsFilter(t *testing.T) {
 // raster (zero bounds, no signal) rather than an error.
 func TestHeatmapKDEmpty(t *testing.T) {
 	st, id := seedHeatmapMatch(t, nil)
-	as := &AnalyticsService{st: st}
+	as := newTestAnalytics(t, st)
 	kd, err := as.GetHeatmapKD(id, HeatmapFilter{RoundFrom: -1, RoundTo: -1})
 	if err != nil {
 		t.Fatalf("GetHeatmapKD: %v", err)
@@ -461,7 +461,7 @@ func cutKind(id string) (flavor, util string, ok bool) {
 // event kind's position.
 func TestHeatmapGrenadeKinds(t *testing.T) {
 	st, id := seedHeatmapMatch(t, grenadeEvents())
-	as := &AnalyticsService{st: st}
+	as := newTestAnalytics(t, st)
 	none := HeatmapFilter{RoundFrom: -1, RoundTo: -1}
 	samplesOf := func(kind string) HeatmapGrid {
 		t.Helper()
@@ -537,7 +537,7 @@ func TestHeatmapGrenadeKinds(t *testing.T) {
 // grenade landed), by SteamID and by that player's exact per-round side.
 func TestHeatmapGrenadeThrowerFilter(t *testing.T) {
 	st, id := seedHeatmapMatch(t, grenadeEvents())
-	as := &AnalyticsService{st: st}
+	as := newTestAnalytics(t, st)
 
 	byPlayer := func(kind, steamID string) HeatmapGrid {
 		t.Helper()
@@ -652,7 +652,7 @@ func TestSampleHeatmapCellBilinear(t *testing.T) {
 // exclusive — z == zMax belongs to the next band, not this one.
 func TestHeatmapEventBandFilter(t *testing.T) {
 	st, id := seedHeatmapMatch(t, twoKills())
-	as := &AnalyticsService{st: st}
+	as := newTestAnalytics(t, st)
 	killGrid := func(kind string, f HeatmapFilter) HeatmapGrid {
 		t.Helper()
 		g, err := as.GetHeatmap(id, kind, f)
@@ -728,7 +728,7 @@ func TestHeatmapEventBandUnknownZ(t *testing.T) {
 			AttackerPosX: pf(200), AttackerPosY: pf(200)},
 	}
 	st, id := seedHeatmapMatch(t, events)
-	as := &AnalyticsService{st: st}
+	as := newTestAnalytics(t, st)
 	gridOf := func(kind string, f HeatmapFilter) HeatmapGrid {
 		t.Helper()
 		g, err := as.GetHeatmap(id, kind, f)
@@ -780,7 +780,7 @@ func TestHeatmapEventBandUnknownZ(t *testing.T) {
 func TestHeatmapPresenceBandFilter(t *testing.T) {
 	useTempXDG(t)
 	st, id := seedHeatmapMatch(t, nil)
-	as := &AnalyticsService{st: st}
+	as := newTestAnalytics(t, st)
 
 	// 100 frames @ tick = frame index: player 100 stands at (0,0,z=0),
 	// player 200 at (100,0,z=200) — 200 sits above the [0,100) band.
@@ -859,7 +859,7 @@ func TestHeatmapGridCarriesKernelPad(t *testing.T) {
 			heatmapPad, heatmapKernelReach, heatmapKernelSigmas, heatmapSigmaWorld)
 	}
 	st, id := seedHeatmapMatch(t, twoKills())
-	as := &AnalyticsService{st: st}
+	as := newTestAnalytics(t, st)
 	none := HeatmapFilter{RoundFrom: -1, RoundTo: -1}
 
 	kills, err := as.GetHeatmap(id, "kills", none)
@@ -997,7 +997,7 @@ func TestHeatmapPresenceSkipsFreezeTime(t *testing.T) {
 		{Number: 1, Winner: "ct", StartTick: 0, FreezeEndTick: 40, EndTick: 200},
 	})
 	writeFrames(t, id, 40)
-	as := &AnalyticsService{st: st}
+	as := newTestAnalytics(t, st)
 	g, err := as.GetHeatmap(id, "presence", HeatmapFilter{RoundFrom: -1, RoundTo: -1})
 	if err != nil {
 		t.Fatalf("GetHeatmap(presence): %v", err)
@@ -1026,7 +1026,7 @@ func TestHeatmapPresenceSkipsFreezeTime(t *testing.T) {
 		{Number: 1, Winner: "ct", StartTick: 0, FreezeEndTick: 500, EndTick: 600},
 	})
 	writeFrames(t, id2, 500)
-	as2 := &AnalyticsService{st: st2}
+	as2 := newTestAnalytics(t, st2)
 	empty, err := as2.GetHeatmap(id2, "presence", HeatmapFilter{RoundFrom: -1, RoundTo: -1})
 	if err != nil {
 		t.Fatalf("GetHeatmap(presence, all-freeze): %v", err)

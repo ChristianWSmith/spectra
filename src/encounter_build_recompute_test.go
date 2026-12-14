@@ -13,7 +13,8 @@ import (
 )
 
 // stampEncounterBuildLive writes the match's EncounterBuild stamp under the
-// live build fingerprint, as a completed build does beside its rows. The live
+// live build fingerprint and the map's geometry hash, as a completed build does
+// beside its rows. The live
 // fingerprints are published first (the app does this at startup and on every
 // rule save): a stamp is current only against a published fingerprint, so
 // without it the match reads stale and the run would build its windows.
@@ -26,7 +27,15 @@ func stampEncounterBuildLive(t *testing.T, st *store.Store, matchID int64) {
 	if err != nil {
 		t.Fatalf("EncounterBuildFingerprint: %v", err)
 	}
-	if err := st.WriteDerivation(matchID, store.EncounterBuildDerivation, fp, func(*sql.Tx) error { return nil }); err != nil {
+	m, err := st.GetMatch(matchID)
+	if err != nil {
+		t.Fatalf("GetMatch: %v", err)
+	}
+	// The stamp names the map's geometry hash too (encbuild.EncounterBuildRun).
+	if err := st.PublishMapGeometryHash(m.Map, testMapGeometryHash); err != nil {
+		t.Fatalf("PublishMapGeometryHash: %v", err)
+	}
+	if err := st.WriteDerivation(matchID, store.EncounterBuildDerivation, fp+":"+testMapGeometryHash, func(*sql.Tx) error { return nil }); err != nil {
 		t.Fatalf("stamp the encounter build: %v", err)
 	}
 }
@@ -93,7 +102,7 @@ func TestRecomputeAllStaleEncounterBuildIsAnalysedNotReprocessed(t *testing.T) {
 		t.Fatalf("store.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	as := &AnalyticsService{st: st}
+	as := newTestAnalytics(t, st)
 
 	stale := seedReadyMatch(t, st, 1)
 	res, err := as.RecomputeAll()
