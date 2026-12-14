@@ -7,9 +7,10 @@
 //
 // Equivalence is golden-tested: src/lib/replay/rowfilter.test.js replays a
 // fixed filter matrix over the committed fixture
-// frontend/test/fixtures/replay-feed-filter.json, and the Go test
-// internal/integration TestGoldenReplayFeedFilterFixture regenerates that
-// fixture from the store's own GetEvents (the SQL oracle) and fails on drift.
+// frontend/test/fixtures/replay-feed-filter.json. The team cases are checked
+// by the Go test internal/integration TestGoldenReplayFeedFilterTeamCases,
+// an oracle built from the stored tables (round_player_sides.team against the
+// round_economy team↔side map); the rest of the matrix is a frozen pin.
 //
 // Side reads the match facts meta.json carries (roundSides): the side AT the
 // event's round (round_player_sides). Team reads the analysis stream's teams

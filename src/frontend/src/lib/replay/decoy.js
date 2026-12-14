@@ -172,9 +172,9 @@ export function buildDecoyPlan(rows, rounds, opts = {}) {
 
     const throwerId = land.steamId || land.attacker || '';
     const slot = slotOfSteam(players, throwerId);
-    // The canonical side rule is the CALLER's (Replay passes the same
-    // sideAt the player cards use — frame bits, then the final-side
-    // table); absent → '' → the starter leg is suppressed, never guessed.
+    // The canonical side rule is the CALLER's (Replay passes a sideAt
+    // over the frame bits, then the player's stored round side — never the
+    // final side); absent → '' → the starter leg is suppressed, never guessed.
     const side = typeof sideAt === 'function' ? String(sideAt(throwerId, land.tick) || '') : '';
 
     let weapon = null;
