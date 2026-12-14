@@ -1429,7 +1429,9 @@ CREATE TABLE IF NOT EXISTS equipment_prices (
 -- the three opening-duel rows) — plus the M3 combat-damage addendum
 -- (dmg_no_kill + kill_conversion, plan §7 M3; 2026-11-17 re-pin of the
 -- FIFTY-NINE count and the scope split it sanctions: the plan's §8
--- seed list names both rows as numeric match seeds) — plus the Option
+-- seed list names both rows as numeric match seeds — both seeds were
+-- retired 2026-12-14 as no longer surfaced on any live surface, and
+-- the conversion rule itself lives in the DamageCredit derivation) — plus the Option
 -- A count addendum (22 rows: 16 match raw player_stats count rows + 6
 -- profile rows — owner Option A extension, 2026-11-17, an owner
 -- amendment the plan's §8 does not list) — plus the subject-axis

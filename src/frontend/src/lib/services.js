@@ -1757,14 +1757,18 @@ function notifyAssetsChanged() {
 // MapPackService.ExtractAll, which runs the same runCS2Extraction the CLI
 // runs (map packs + render geometry, icons, sounds, weapons). Resolves with
 // the step report {cs2Dir, steps: [{name, count, items, errors}],
-// rulesChanged}. The icon and sound memos and the read cache reset when the
-// run ends (success or failure), then onAssetsChanged listeners fire.
+// rulesChanged, geometryChanged}. The icon and sound memos and the read
+// cache reset when the run ends (success or failure), then onAssetsChanged
+// listeners fire.
 // rulesChanged means the run MOVED the analysis rule version (a changed
 // equipment-price set): analyzed matches now read behind the new rules, so
 // exactly one background recompute is kicked AFTER the run ends and the
-// caches above have flushed. A weapons-only change sets no flag — it marks
-// metrics behind without moving the version (they compute on their next
-// read), and no match goes behind.
+// caches above have flushed. geometryChanged means the run REWROTE at least
+// one map's render and door geometry: the published map geometry hash moved
+// with it, so that map's matches read behind too and the SAME kick runs for
+// them. A weapons-only or icons/sounds-only change sets no flag — it marks
+// metrics behind without moving anything a match's analysis reads, and no
+// match goes behind.
 export function extractAll(cs2Dir) {
   const ended = () => {
     resetIconManifest();
@@ -1780,15 +1784,18 @@ export function extractAll(cs2Dir) {
     MapPackService.ExtractAll(cs2Dir || '').then(
       (r) => {
         ended();
-        if (r && r.rulesChanged) {
-          // The submission itself is cheap and its errors are not the
-          // extraction's: the batch runs in the background either way
-          // (per-match analysis-done events drive the UI), so a rejection
-          // here is logged, never surfaced through the run's result.
+        if (r && (r.rulesChanged || r.geometryChanged)) {
+          // One kick for both flags (the rules save and the geometry
+          // re-export reach the same behind set): the submission itself is
+          // cheap and its errors are not the extraction's: the batch runs
+          // in the background either way (per-match analysis-done events
+          // drive the UI), so a rejection here is logged, never surfaced
+          // through the run's result.
           // There is NO in-session recovery for that rejection: nothing else
-          // kicks the batch (SetAnalysisConfig no-ops on unchanged values and
-          // there is no standalone re-run control), so a rejected kick leaves
-          // the matches behind until the next launch's startup reconciliation.
+          // kicks the batch (SetAnalysisConfig no-ops on unchanged values
+          // and there is no standalone re-run control), so a rejected kick
+          // leaves the matches behind until the next launch's startup
+          // reconciliation.
           recomputeAll().catch((e) => console.error('recompute after extraction failed', e));
         }
         return r;

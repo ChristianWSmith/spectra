@@ -81,6 +81,15 @@ type extractReport struct {
 	// publishing anything (see store.ApplyExtraction), and a failed apply
 	// reports false.
 	RulesChanged bool
+	// GeometryChanged is set when the run rewrote at least one map's
+	// render and door geometry (the geometry step wrote maps and the run
+	// promoted): the published map geometry hashes moved
+	// (publishGeometryHashes), so those maps' matches now read behind and
+	// the frontend's extractAll wrapper kicks the same one background
+	// recompute for them. An icons/sounds/weapons-only run, a geometry
+	// step that wrote nothing, and a run that never promoted all report
+	// false.
+	GeometryChanged bool
 }
 
 // anyFailed reports whether any step has errors. A run with any failed step
@@ -171,6 +180,7 @@ func runCS2Extraction(cs2Dir string, sel mapSelection, progress func(family, sta
 	// once (see publishGeometryHashes). Logged, never fatal: the export
 	// itself succeeded, and the next analysis run republishes the hash
 	// anyway (encbuild.mapHashOf).
+	rep.GeometryChanged = len(render.Items) > 0
 	if st != nil && len(render.Items) > 0 {
 		if err := publishGeometryHashes(st, data.RenderGeometryDir(), render.Items); err != nil {
 			log.Printf("extract: republishing the map geometry hashes: %v", err)

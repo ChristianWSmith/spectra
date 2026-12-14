@@ -103,6 +103,23 @@ func TestExtractAllReportShape(t *testing.T) {
 	if len(wire.Steps) != len(cs2ExtractOrder) || wire.Steps[len(wire.Steps)-1].Name != stepNameWeapons {
 		t.Errorf("wire steps = %+v, want %d steps ending in weapons", wire.Steps, len(cs2ExtractOrder))
 	}
+
+	// The outcome's two recompute triggers ride the wire under their
+	// lower-camel keys: extractAll reads geometryChanged beside
+	// rulesChanged to decide whether to kick the one background recompute.
+	var flat map[string]any
+	if err := json.Unmarshal(raw, &flat); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"rulesChanged", "geometryChanged"} {
+		if _, ok := flat[key]; !ok {
+			got := make([]string, 0, len(flat))
+			for k := range flat {
+				got = append(got, k)
+			}
+			t.Errorf("outcome wire keys = %v, want %q", got, key)
+		}
+	}
 }
 
 // TestMissingRadarPackFailsTheRun pins ruling 1: a supported map with no radar

@@ -1276,6 +1276,33 @@ test('onAssetsChanged fires after each extraction run ends, and unsubscribes', a
   }
 });
 
+// extractAll kicks exactly ONE background recompute when the run moved
+// something a match's analysis reads: the analysis rules (rulesChanged) or
+// a map's render and door geometry (geometryChanged — the export republishes
+// that map's geometry hash, so its matches read behind). The two flags share
+// the SAME kick; a run that moved neither (icons/sounds/weapons only, or a
+// geometry step that wrote nothing) kicks none.
+test('extractAll kicks one recompute when the rules or a map moved, none otherwise', async () => {
+  const kicksFor = async (outcome) => {
+    bindings.resetCalls();
+    bindings.handlers.ExtractAll = () => outcome;
+    try {
+      await services.extractAll('/cs2');
+      return bindings.callCount('RecomputeAll');
+    } finally {
+      delete bindings.handlers.ExtractAll;
+    }
+  };
+  assert.equal(await kicksFor({ cs2Dir: '/cs2', steps: [] }), 0, 'nothing moved → no kick');
+  assert.equal(await kicksFor({ cs2Dir: '/cs2', steps: [], rulesChanged: true }), 1, 'rulesChanged → one kick');
+  assert.equal(await kicksFor({ cs2Dir: '/cs2', steps: [], geometryChanged: true }), 1, 'geometryChanged → one kick');
+  assert.equal(
+    await kicksFor({ cs2Dir: '/cs2', steps: [], rulesChanged: true, geometryChanged: true }),
+    1,
+    'both flags → still ONE kick',
+  );
+});
+
 test('closing the window (common:WindowClosing) stops the value drainer', async () => {
   assert.ok(listenerCount('common:WindowClosing') >= 1, 'the close event has a listener');
   fire('common:WindowClosing', null);
