@@ -11,10 +11,13 @@ import (
 )
 
 // ThrowFacts interprets each grenade throw's raw import facts (the grenade_throw detail_json
-// extract stores: the m_flThrowStrength value, the view angles ang = [pitch, yaw], the feet
-// origin pos at snapTick and the holder's previous origin prevPos at prevTick) into the
-// throw_facts row: the strength bucket, the 45° direction sector of the horizontal velocity
-// relative to the view yaw, and the horizontal speed. The velocity differences the two
+// extract stores: the thrower's last observed snapshot, with the m_flThrowStrength value, the
+// view angles ang = [pitch, yaw], the feet origin pos at snapTick, the holder's previous origin
+// prevPos at prevTick and the grenade type snapType, beside the thrown grenade's throwType)
+// into the throw_facts row: the strength bucket, the 45° direction sector of the horizontal
+// velocity relative to the view yaw, and the horizontal speed. The snapshot describes the throw
+// only when it is of the thrown grenade's type and at most thresholds.ThrowSnapMaxTicks before
+// the throw (pairSnapshot); otherwise the throw has no snapshot facts. The velocity differences the two
 // origins over their tick gap, which must be positive and at most thresholds.ThrowVelMaxGapTicks.
 // A value the raw facts cannot support is absent, never guessed: a still throw has speed 0 and
 // no direction. Every row is written, so a throw with no derived value still has its row.
@@ -22,10 +25,11 @@ func ThrowFacts(rows []store.ThrowRaw, cfg Config) ([]store.ThrowFact, error) {
 	tickRate := cfg.tr()
 	out := make([]store.ThrowFact, 0, len(rows))
 	for _, r := range rows {
-		raw, err := parseRawThrow(r.DetailJSON)
+		stored, err := parseRawThrow(r.DetailJSON)
 		if err != nil {
 			return nil, fmt.Errorf("throw seq %d: %w", r.Seq, err)
 		}
+		raw, _ := pairSnapshot(stored, r.Tick)
 		f := store.ThrowFact{Seq: r.Seq}
 		if raw.Strength != nil {
 			f.Strength = throwStrength(*raw.Strength)
@@ -45,14 +49,32 @@ func ThrowFacts(rows []store.ThrowRaw, cfg Config) ([]store.ThrowFact, error) {
 	return out, nil
 }
 
-// rawThrow is the import facts of one grenade_throw detail_json, as extract writes them.
+// rawThrow is the import facts of one grenade_throw detail_json, as extract writes them: the
+// thrower's observed snapshot (its fields) and the grenade types of the snapshot and the throw.
 type rawThrow struct {
-	Strength *float64  `json:"throwStrengthRaw"`
-	Pos      []float64 `json:"pos"`
-	Ang      []float64 `json:"ang"`
-	SnapTick *int      `json:"snapTick"`
-	PrevPos  []float64 `json:"prevPos"`
-	PrevTick *int      `json:"prevTick"`
+	Strength  *float64  `json:"throwStrengthRaw"`
+	Pos       []float64 `json:"pos"`
+	Ang       []float64 `json:"ang"`
+	SnapTick  *int      `json:"snapTick"`
+	PrevPos   []float64 `json:"prevPos"`
+	PrevTick  *int      `json:"prevTick"`
+	SnapType  *int      `json:"snapType"`
+	ThrowType *int      `json:"throwType"`
+}
+
+// pairSnapshot picks the snapshot that describes a throw at throwTick: the thrower's last
+// observed snapshot when it is of the thrown grenade's type and at most
+// thresholds.ThrowSnapMaxTicks before the throw. ok is false when the throw has no such
+// snapshot, and the returned raw throw is then empty (no facts).
+func pairSnapshot(r rawThrow, throwTick int) (rawThrow, bool) {
+	if r.SnapTick == nil || r.SnapType == nil || r.ThrowType == nil {
+		return rawThrow{}, false
+	}
+	gap := throwTick - *r.SnapTick
+	if *r.SnapType != *r.ThrowType || gap < 0 || gap > thresholds.ThrowSnapMaxTicks {
+		return rawThrow{}, false
+	}
+	return r, true
 }
 
 // parseRawThrow reads one detail_json. An empty or non-object payload is an empty raw throw

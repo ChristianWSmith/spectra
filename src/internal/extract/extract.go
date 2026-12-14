@@ -136,7 +136,7 @@ type RosterSink interface {
 // round/tick rate the speed rule needs. Implementations must not retain
 // samples (the slice is reused across frames). An error aborts the parse.
 type TickSink interface {
-	AddTicks(tick int32, round int, tickRate float64, samples []models.TickSample) error
+	AddTicks(tick int32, round int, samples []models.TickSample) error
 }
 
 // AnalysisSink is the analysis-owned capture (internal/asidecar): every
@@ -640,7 +640,7 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 				tickBuf = append(tickBuf, tickSample(st, posBuf[i], posOKBuf[i]))
 			}
 			if opts.Analysis != nil && sinkErr == nil {
-				if err := opts.Analysis.AddTicks(ingame, len(a.rounds), p.TickRate(), tickBuf); err != nil {
+				if err := opts.Analysis.AddTicks(ingame, len(a.rounds), tickBuf); err != nil {
 					sinkErr = fmt.Errorf("extract: analysis tick sink: %w", err)
 					cancel()
 				}

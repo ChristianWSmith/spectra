@@ -486,7 +486,7 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   ADRs). Per-match metrics store additive components.
 - **Round grain, capped damage, post-match and clutches.** Round-grain
   metrics are keyed by `:round`. Damage metrics read the capped damage
-  credit per hit (`capped_dmg`). Events stamped `post_match` are excluded
+  credit per hit (`damage_credit.capped_dmg`, the DamageCredit derivation). Events stamped `post_match` are excluded
   from event-derived folds. The clutch family is seeded builtins over the
   CTE `clutch` that `clutchBodyTemplate` builds inside each statement
   (`internal/store/clutch_sql.go`), scoped `:match_id`; career clutches
@@ -703,16 +703,17 @@ After cloning, run `git lfs pull` if the golden demo is needed.
 
 Each value lives in exactly one of three layers, and the flow runs one way:
 
-- **Import stores facts only.** `internal/extract` and `store.SaveExtracted` write what the demo and the extracted game data say: events, positions, inventory samples, equipment prices. The exceptions are listed below.
+- **Import stores facts only.** `internal/extract` and `store.SaveExtracted` write what the demo and the extracted game data say: events, positions, inventory samples, equipment prices. The analysis sidecar holds counted positions at full precision, never speed (the speed is derived in analysis, `encounter.TickSpeed`). Throw snapshots are stored unpaired: the holder's last snapshot whatever its age or grenade type, with `snapType` and `throwType`, and `analytics.ThrowFacts` (`pairSnapshot`, window `THROW_SNAP_MAX_TICKS`) decides whether it describes the throw. The exceptions are listed below.
 - **Analysis derivations hold every interpretation.** `internal/analytics/derivations.go` is THE registry (`Derivations`, in Compute order). `analytics.Compute` runs each derivation and stamps its output per match (`store.WriteDerivation`, `match_derivation_stamps`) in the same transaction as its rows. A derivation's fingerprint (`analytics.Fingerprints`) is a sha256 over its name, its manual `Version`, the canonical value of each declared input, each declared threshold entry, and its upstream fingerprints. A change moves only the matches stamped under the old fingerprint.
 - **Metrics only aggregate.** Metric SQL reads the stored derivation rows. It never reads a rule value or a setting, and it never thresholds a rule output at read time (see the ownership table row "Analysis-rule derived values" in the Conventions section).
 
 The registry, in Compute order, with the tables each one writes:
 
+- `TeamSides`: `rounds.winner_team`, `matches.winner_team`, `player_stats.team` and `won`, `round_economy.team`, `round_player_sides.team` (the side-switch rule's ONE application, `analytics/teamsides.go` `TeamSides`; `rules.TeamKeyAt` and `rules.FlipIndexes` are called only there). Its in-memory switch indexes place Classify's pistol rounds and its side teams fill `round_side_classes.team`. The import writes the per-side facts only and leaves these columns to the DEFAULT until analysis runs.
 - `LossBonus`: `round_loss_bonus`
 - `FreePistols`: `round_free_pistols`
 - `KillCredit`: `kill_credit`
-- `DamageCredit`: `damage_credit`
+- `DamageCredit`: `damage_credit` (the which-damage-counts rule and the HP-capped credit `capped_dmg`, replayed from the stored `victim_health`)
 - `Clutches`: `clutches`
 - `AliveCounts`: `round_alive_counts`
 - `PlayerRounds`: `player_round_stats`
@@ -720,7 +721,7 @@ The registry, in Compute order, with the tables each one writes:
 - `TradeOpps`: `match_trade_opps`, `match_trade_forced_opps`, `trade_kill_tags`
 - `DeathUtility`: `death_utility`
 - `DeathDrops`: `death_drops` (the inferred death-drop rule, `analytics/deathdrops_rule.go` `InferDeathDrops`; `analytics/deathdrops.go` builds the rows)
-- `Classify`: `round_classifications`, `round_side_classes`
+- `Classify`: `round_classifications`, `round_side_classes` (reads `TeamSides` for the switch indexes and each side's team)
 - `FlashPairs`: none (in memory; the flash-to-blind pairing that `Utility` and `FlashBlinds` consume)
 - `Utility`: `utility_events`
 - `FlashBlinds`: `utility_flash_blinds`
@@ -730,7 +731,7 @@ The registry, in Compute order, with the tables each one writes:
 - `ThrowFacts`: `throw_facts`
 - `ZoneLinks`: `event_zones`
 - `EncounterBuild`: `encounter_windows`, `encounters`, `encounter_window_samples` (written by `encbuild.EncounterBuildStep` under the compute slot, rows and stamp in one transaction; see the exception below)
-- `CareerRebuild`: `player_career` (a rollup; no per-match stamp)
+- `CareerRebuild`: `player_career` (a rollup; no per-match stamp; upstream `TeamSides`)
 
 The user-settable inputs, each a declared derivation Input (`inputValue` in `derivations.go`):
 
@@ -743,7 +744,7 @@ To add one, follow [Adding a user-settable analysis value (analysis_settings)](#
 
 Documented exceptions, each with its reason:
 
-- **Encounter windows are built in analysis, from the analysis sidecar.** The import writes only the analysis sidecar (`<match dir>/analysis/analysis.bin`: full-precision frames, counted tick samples, door pose timeline, smoke voxel journals). The `EncounterBuild` derivation (`internal/encbuild`: `EncounterBuildStep` runs it when the stamp is stale, `BuildEncounters` loads the stored facts, `Build` is the pure rule) reads that sidecar plus the match's rounds, events and map, and leases the render geometry (`encbuild.EncounterGeometry`). Its fingerprint is the rule text (`encounter.RuleCanonical`: the sampling method id and parameters, the timeline rules), the `SMOKE_RADIUS` fallback and `encounter.BuildVersion`. The stamp is the fingerprint plus the content hash of THIS match's map's render and door geometry (`analytics.EncounterBuildStamp`, written as `<fingerprint>:<geometry hash>`; `encounter.GeometryCache.ContentHash`). `encbuild.Stale` compares it with the match's own map's current hash, so a re-exported map's matches go stale; the SQL freshness check (`stampCurrentSQL`) reads only the fingerprint prefix, so metric freshness does not see a geometry-only change until the match is analysed again. A missing analysis sidecar or a map with no geometry FAILS that match's analysis; windows are never skipped silently. A stale stamp recomputes (no Reprocess). Rows and stamp commit in one transaction (`store.WriteDerivation`, `store.ReplaceEncounterWindowsTx`). The step runs under the compute slot before `Compute`, so `AimFacts` reads current rows. Analysis takes no machine work token, only the compute slot: a recompute batch with stale builds runs them under that slot like any other member, and shows one steady `spectra:encounter-build` state per batch. **Bump `encounter.BuildVersion` whenever the build rule's code changes.**
+- **Encounter windows are built in analysis, from the analysis sidecar.** The import writes only the analysis sidecar (`<match dir>/analysis/analysis.bin`: full-precision frames, counted tick samples, door pose timeline, smoke voxel journals). The `EncounterBuild` derivation (`internal/encbuild`: `EncounterBuildStep` runs it when the stamp is stale, `BuildEncounters` loads the stored facts, `Build` is the pure rule) reads that sidecar plus the match's rounds, events and map, and leases the render geometry (`encbuild.EncounterGeometry`). Its fingerprint is the rule text (`encounter.RuleCanonical`: the sampling method id and parameters, the timeline rules), the `SMOKE_RADIUS` fallback, the tick-speed rule (`encounter.SpeedRuleCanonical`, input `tick_speed_rule`) and `encounter.BuildVersion`. The stamp is the fingerprint plus the content hash of THIS match's map's render and door geometry (`analytics.EncounterBuildStamp`, written as `<fingerprint>:<geometry hash>`; `encounter.GeometryCache.ContentHash`). `encbuild.Stale` compares it with the match's own map's current hash, so a re-exported map's matches go stale; the SQL freshness check (`stampCurrentSQL`) reads only the fingerprint prefix, so metric freshness does not see a geometry-only change until the match is analysed again. The speed reads the match's own tick rate (a match fact, not a setting). A missing analysis sidecar or a map with no geometry FAILS that match's analysis; windows are never skipped silently. A stale stamp recomputes (no Reprocess). Rows and stamp commit in one transaction (`store.WriteDerivation`, `store.ReplaceEncounterWindowsTx`). The step runs under the compute slot before `Compute`, so `AimFacts` reads current rows. Analysis takes no machine work token, only the compute slot: a recompute batch with stale builds runs them under that slot like any other member, and shows one steady `spectra:encounter-build` state per batch. **Bump `encounter.BuildVersion` whenever the build rule's code changes.**
 - **Knife, warmup and pregame round discard is at import.** The extractor drops those rounds in `extract.agg.roundStart`. It is a parse-scope decision and is deliberately not user-settable (owner ruling, 2026-12-13). See the counted-rounds text in the ownership table near the end of the Conventions section.
 - **The team label pick stays in `synthCaptains` (`store/team_captains.go`).** It writes the canonical team names once, so the frontend cannot drift (owner ruling). `lib/teams.js` `pickPlayer` is the frontend twin.
 - **Zone label language stays as it is.** Localization will be handled at the extraction layer later (owner ruling).
@@ -764,7 +765,17 @@ Documented exceptions, each with its reason:
 Replay presentation policy (display behaviour, not game facts; it stays in Replay):
 - **Decoy fake-gunshot schedule** is a display effect. `lib/replay/decoy.js` `decoyShotSchedule` generates the noise cadence after the decoy's activation; no game event is the shot.
 - **Round cut.** `lib/replay/roundcut.js` cuts lingering smoke and fire at the next `round_start`. This is display policy, and no module cuts an entity at `round_end`.
+- **Footstep sound fallback.** `lib/replay/sfx.js` plays a footstep sound with a fixed volume and default when a fader is unset (`MUTE_DEFAULTS`). A Replay sound effect; the step events are stored.
+- **C4 beep curve.** `lib/replay/sfx.js` schedules the C4 beep cadence after the planted event, like the decoy shots (`lib/replay/decoy.js`). A Replay sound effect; no game event is the beep.
 - **Presence excludes freeze time.** This is part of the definition of presence (dwell time), not a display choice. The rule is `analyticservice.go` `inFreezeTime` (the Go twin) and `lib/rounds.js` `inFreezeTime` (the frontend twin). Each side has its own pinning test with the same cases (`heatmap_kinds_test.go` `TestInFreezeTimeWindowRule` and `lib/rounds.test.js` `inFreezeTime`); no single test runs both implementations against one shared fixture.
+
+Presentation policy (display behaviour over stored values, not game facts; these stay in the frontend and are listed here so the rule is written down, owner ruling 2026-12-13):
+- **Opponents and Teammates with-vs-without diff.** The panel subtracts two stored metric values to show the difference's sign and size. The values are stored; only the subtraction and its colour (`diffTone`) are display.
+- **Heatmap zone K/D split.** `components/HeatmapCard.svelte` colours a zone's K/D red or green by `signedRampCss` (`lib/heatramp.js`) at 1.0. A display threshold; the K/D itself is stored.
+- **Economy verdict label.** `lib/econ.js` `verdictOutcome` shows the stored `underdog` verdict as the word "upset". The verdict is stored (`round_side_classes.verdict`); only the label is display.
+- **Trend rolling mean.** `TrendPanel` draws a rolling mean over `ROLL` (10) rounds or matches. A display smoothing window; the plotted series is stored.
+- **Library scoreline colouring.** `lib/views/Library.svelte` colours a match's score line by its stored winner (`matches.winner_team`). Display only.
+- **Heatmap region filter sign.** `lib/heatmapshared.js` `regionFilter` picks the K/D sign for a region's filter. Display only.
 
 ### Replay and the replay sidecar are one-to-one (owner, 2026-12-13)
 

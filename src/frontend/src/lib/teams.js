@@ -19,7 +19,7 @@
 // file's fixture is src/lib/teams.test.js — same inputs/outputs, same
 // tie-break. Keep them in sync or the labels diverge per surface.
 
-import { sideAtRound, teamKeyAt } from './sideparity.js';
+import { sideAtRound } from './sideparity.js';
 import { match as matchStrings } from './strings/index.js';
 import { DASH } from './fmt.js';
 
@@ -151,11 +151,14 @@ export function playerSideAt(players, sideSwitches, rounds, roundNumber, steamId
 }
 
 
-// cutClassesOf is one round's corner-cut ribbon classes: the winning team's final side upper-left and the
-// side it played lower-right (index is the round's place among count counted rounds).
-export function cutClassesOf(winner, index, count, sideSwitches) {
+// cutClassesOf is one round's corner-cut ribbon classes from the STORED round fields: `winner` is the side
+// that won (rounds.winner) and `winnerTeam` the winning team's final side (rounds.winner_team, stamped by the
+// TeamSides derivation). The lower-right half is the side that won; the upper-left is the team's colour.
+// A missing winner_team leaves that half neutral (never a parity guess).
+export function cutClassesOf(winner, winnerTeam) {
   const side = winner === 'ct' || winner === 't' ? winner : '';
-  return roundCutClasses(side, side ? teamKeyAt(side, index, count, sideSwitches) : '');
+  const team = winnerTeam === 'ct' || winnerTeam === 't' ? winnerTeam : '';
+  return roundCutClasses(side, team);
 }
 
 // The team blocks of a player list: CT, then T, then anyone with no side (side ''), each block

@@ -203,7 +203,7 @@ func characterizationFixture(t *testing.T) (*store.Store, int64) {
 			// events (the feed records what happened) but is STAMPED
 			// SameSide — the enemy gate drops it (owner ruling
 			// 2026-11-17).
-			{Seq: 3, Tick: 30, Round: 1, Kind: models.EventDamage, Attacker: "100", Victim: "300", Dmg: 10, SameSide: true},
+			{Seq: 3, Tick: 30, Round: 1, Kind: models.EventDamage, Attacker: "100", Victim: "300", Dmg: 10},
 		},
 	}
 	// The same-side gate is a per-round side join over

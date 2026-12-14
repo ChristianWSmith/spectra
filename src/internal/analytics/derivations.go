@@ -94,6 +94,10 @@ const (
 	// InEncounterConstants is the encounter build's geometry constants (encounter.GeometryConstantsCanonical):
 	// the hull, the eye heights and the door tolerance the build samples with.
 	InEncounterConstants = "encounter_constants"
+	// InTickSpeedRule is the tick-speed rule's canonical text (encounter.SpeedRuleCanonical):
+	// the formula and gates EncounterBuild derives each sample's speed with from the stored
+	// positions. A code rule, so codeRuleValue supplies it.
+	InTickSpeedRule = "tick_speed_rule"
 )
 
 // codeRuleValue is the canonical text of a declared input whose value is a code rule's
@@ -112,6 +116,8 @@ func codeRuleValue(name string) (value string, ok bool) {
 		return zoneLinkKindsCanonical(), true
 	case InEncounterConstants:
 		return encounter.GeometryConstantsCanonical(), true
+	case InTickSpeedRule:
+		return encounter.SpeedRuleCanonical(), true
 	}
 	return "", false
 }
@@ -143,6 +149,13 @@ type Derivation struct {
 
 // Derivations is THE registry. Order is the Compute order.
 var Derivations = []Derivation{
+	// TeamSides is the side-switch rule's one application (analytics.TeamSides): every team
+	// key (rounds.winner_team, matches.winner_team, player_stats.team and won, round_economy.team,
+	// round_player_sides.team) and the switch indexes Classify places its pistol rounds with.
+	// It reads the stored sides and scores only, so the switch rule is its one input.
+	{Name: "TeamSides", Version: 1,
+		Tables: []string{"matches", "rounds", "player_stats", "round_economy", "round_player_sides"},
+		Inputs: []string{InSideSwitchRule}, Entry: []string{"TeamSides"}},
 	// LossBonus and FreePistols read the stored facts only (the counted rounds,
 	// the round sides and the freeze-end loadouts); their rule values are the
 	// thresholds registry's code constants.
@@ -153,7 +166,7 @@ var Derivations = []Derivation{
 		Thresholds: []string{"FREE_PISTOL_VALUE"}, Entry: []string{"FreePistols"}},
 	{Name: "KillCredit", Version: 2, Tables: []string{"kill_credit"},
 		Entry: []string{"KillCredit"}},
-	{Name: "DamageCredit", Version: 2, Tables: []string{"damage_credit"},
+	{Name: "DamageCredit", Version: 3, Tables: []string{"damage_credit"},
 		Upstream: []string{"KillCredit"}, Entry: []string{"DamageCredit"}},
 	{Name: "Clutches", Version: 1, Tables: []string{"clutches"},
 		Inputs: []string{InAliveRule}, Upstream: []string{"KillCredit"}, Entry: []string{"Clutches"}},
@@ -175,8 +188,9 @@ var Derivations = []Derivation{
 	// and the price table only, so a price change re-derives it and nothing else.
 	{Name: "DeathDrops", Version: 2, Tables: []string{"death_drops"},
 		Inputs: []string{InUtilPrices}, Entry: []string{"DeathDrops"}},
+	// Classify reads each side's team and the switch indexes from TeamSides (no side-switch rule of its own).
 	{Name: "Classify", Version: 2, Tables: []string{"round_classifications", "round_side_classes"},
-		Inputs: []string{InBuy, InSideSwitchRule}, Entry: []string{"Classify"}},
+		Inputs: []string{InBuy}, Upstream: []string{"TeamSides"}, Entry: []string{"Classify"}},
 	// FlashPairs is the in-memory flash → blind pairing (no table of its own):
 	// Utility consumes it, and FlashBlinds writes its rows.
 	// FlashPairs and Utility share matchedThrows, which consumes GrenadeLinks.
@@ -214,31 +228,33 @@ var Derivations = []Derivation{
 		Inputs: []string{InTickRate}, Thresholds: []string{"UTIL_PAIR_WINDOW_S", "UTIL_DEFAULT_TICK_RATE"},
 		Entry: []string{"GrenadeLinks", "grenadeLinkTicks"}},
 	// ThrowFacts interprets each grenade throw's raw import facts (strength bucket, direction
-	// sector, speed). It reads the stored raw values only, so no upstream.
-	{Name: "ThrowFacts", Version: 2, Tables: []string{"throw_facts"},
+	// sector, speed) and pairs each throw with the thrower's last held-grenade snapshot (the
+	// THROW_SNAP_MAX_TICKS window, the same grenade type). It reads the stored raw values only,
+	// so no upstream.
+	{Name: "ThrowFacts", Version: 3, Tables: []string{"throw_facts"},
 		Inputs:     []string{InTickRate, InThrowSectors},
-		Thresholds: []string{"THROW_STRENGTH_LEFT", "THROW_STRENGTH_RIGHT", "THROW_VEL_MAX_GAP_TICKS", "UTIL_DEFAULT_TICK_RATE"},
+		Thresholds: []string{"THROW_STRENGTH_LEFT", "THROW_STRENGTH_RIGHT", "THROW_VEL_MAX_GAP_TICKS", "THROW_SNAP_MAX_TICKS", "UTIL_DEFAULT_TICK_RATE"},
 		Entry:      []string{"ThrowFacts"}},
 	{Name: "ZoneLinks", Version: 2, Tables: []string{"event_zones"},
 		Inputs: []string{InZoneSet, InZoneLinkKinds}, Upstream: []string{"Utility"}, Entry: []string{"ZoneLinks"}},
 	// EncounterBuild is the encounter build rule (encbuild, run by EncounterBuildStep
 	// from the analysis sidecar and the match's events and rounds). Its rows and its
 	// stamp commit in one transaction (store.WriteDerivation). Its fingerprint reads
-	// the rule (the sampling method and its parameters, the timeline rules: InEncounterRule)
-	// and the SMOKE_RADIUS fallback; the rule's code is encounter.BuildVersion. It runs
-	// before Compute whenever its stamp is stale, so the rows it writes are current when
-	// AimFacts reads them. It reads no tick rate or zone, so every rate's map carries the
-	// same value.
+	// the rule (the sampling method and its parameters, the timeline rules: InEncounterRule),
+	// the SMOKE_RADIUS fallback, the tick-speed rule (InTickSpeedRule) and the code's
+	// encounter.BuildVersion. It runs before Compute whenever its stamp is stale, so the rows
+	// it writes are current when AimFacts reads them. It reads the match's own tick rate (a
+	// match fact, not a setting) and no zone, so every rate's map carries the same value.
 	{Name: store.EncounterBuildDerivation, Version: encounter.BuildVersion,
 		Tables:     []string{"encounter_window_samples", "encounters", "encounter_windows"},
-		Inputs:     []string{InEncounterRule, InEncounterConstants},
+		Inputs:     []string{InEncounterRule, InEncounterConstants, InTickSpeedRule},
 		Thresholds: []string{"SMOKE_RADIUS"},
 		// Entry is empty: the build's code lives in encbuild (outside this package's walk).
 	},
 	// The rollups below are written by Compute's shared body but are not
 	// per-match derivations: no stamp, and their own invariants are tested
 	// where they live.
-	{Name: "CareerRebuild", Version: 1, Tables: []string{"player_career"}, Rollup: true},
+	{Name: "CareerRebuild", Version: 1, Tables: []string{"player_career"}, Upstream: []string{"TeamSides"}, Rollup: true},
 }
 
 // DerivationNamed returns the registry entry with the given name.

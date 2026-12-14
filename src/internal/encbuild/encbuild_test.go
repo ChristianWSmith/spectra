@@ -13,7 +13,10 @@ import (
 // frame, a tick with no frame, and a frame with no tick sample keep the zero
 // values, exactly as the parse-time collector left them.
 func TestMergeFramesMirrorsCollectorMerge(t *testing.T) {
+	// Tick 9 positions player 1 at the origin; tick 10 is 250/64 u away, so at 64 Hz
+	// its speed is exactly 250 u/s. Tick 11 is another 250/64 u on, the same speed.
 	speed := 250.0
+	step := speed / 64
 	frames := []asidecar.Frame{
 		{Tick: 10, Players: []extract.PositionPlayer{
 			{SteamID: 1, X: 1, Y: 2, Z: 3, Yaw: 90, Pitch: -5, Duck: true, Side: "t"},
@@ -27,16 +30,19 @@ func TestMergeFramesMirrorsCollectorMerge(t *testing.T) {
 		}},
 	}
 	ticks := []asidecar.TickFrame{
-		{Tick: 10, Samples: []asidecar.TickSample{
-			{SteamID: 1, Weapon: "AK-47", HasSpeed: true, Speed: speed},
-			{SteamID: 2, Weapon: "", InAir: true},
-			{SteamID: 99, Weapon: "ghost"}, // not in the frame: changes nothing
+		{Tick: 9, Round: 1, Samples: []asidecar.TickSample{
+			{SteamID: 1, X: 0, Y: 0},
 		}},
-		{Tick: 11, Samples: []asidecar.TickSample{
-			{SteamID: 1, Weapon: "M4A1", InAir: true},
+		{Tick: 10, Round: 1, Samples: []asidecar.TickSample{
+			{SteamID: 1, Weapon: "AK-47", X: step, Y: 0},
+			{SteamID: 2, Weapon: "", InAir: true, X: 1, Y: 1},
+			{SteamID: 99, Weapon: "ghost", X: 1, Y: 1}, // not in the frame: changes nothing
+		}},
+		{Tick: 11, Round: 1, Samples: []asidecar.TickSample{
+			{SteamID: 1, Weapon: "M4A1", InAir: true, X: 2 * step, Y: 0},
 		}},
 	}
-	got := MergeFrames(frames, ticks)
+	got := MergeFrames(frames, ticks, 64)
 	if len(got) != 3 {
 		t.Fatalf("frames = %d, want 3", len(got))
 	}
@@ -47,8 +53,8 @@ func TestMergeFramesMirrorsCollectorMerge(t *testing.T) {
 	if p2 := got[0].Players[2]; !p2.Air || p2.Speed != nil || p2.Weapon != "" {
 		t.Errorf("tick 10 player 2 = %+v, want in air, no speed, no weapon", p2)
 	}
-	if p := got[1].Players[1]; p.Weapon != "M4A1" || !p.Air || p.Speed != nil {
-		t.Errorf("tick 11 player 1 = %+v, want M4A1 in air, no speed", p)
+	if p := got[1].Players[1]; p.Weapon != "M4A1" || !p.Air || p.Speed == nil || *p.Speed != speed {
+		t.Errorf("tick 11 player 1 = %+v, want M4A1 in air, speed %v", p, speed)
 	}
 	if p := got[2].Players[2]; p.Air || p.Weapon != "" || p.Speed != nil {
 		t.Errorf("tick 12 player 2 = %+v, want no tick sample applied", p)
@@ -63,7 +69,7 @@ func TestMergeFramesDropsRepeatedTick(t *testing.T) {
 		{Tick: 5, Players: []extract.PositionPlayer{{SteamID: 1, X: 2}}},
 	}
 	ticks := []asidecar.TickFrame{{Tick: 5, Samples: []asidecar.TickSample{{SteamID: 1, Weapon: "knife", InAir: true}}}}
-	got := MergeFrames(frames, ticks)
+	got := MergeFrames(frames, ticks, 64)
 	if len(got) != 1 {
 		t.Fatalf("frames = %d, want 1 (repeat dropped)", len(got))
 	}

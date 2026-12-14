@@ -6,7 +6,6 @@
   import {
   fmtMoney,
   moneyResetIndexes,
-  teamKeyAt,
   teamClass,
   econColumns,
   econValue,
@@ -19,7 +18,6 @@
   const src = economySource(() => ({ spectra, context, given }));
   const rows = $derived(src.rows);
   const names = $derived(src.names);
-  const sideSwitches = $derived(src.sideSwitches);
 
   const W = 1000;
   const H = 220;
@@ -38,11 +36,12 @@
     const tr = [];
     for (let i = 0; i < n; i++) {
       const r = rows[i];
-      const ctKey = teamKeyAt('ct', i, n, sideSwitches);
+      // The team that finished CT (stored round_economy.team of the CT side) is the team-a series.
+      const ctKey = r.teamCT;
       const ctVal = econValue(r, 'ct', metric);
       const tVal = econValue(r, 't', metric);
-      const a = ctKey === 'ct' ? ctVal : tVal;
-      const b = ctKey === 'ct' ? tVal : ctVal;
+      const a = ctKey === 'ct' ? ctVal : ctKey === 't' ? tVal : null;
+      const b = ctKey === 'ct' ? tVal : ctKey === 't' ? ctVal : null;
       ct.push(a);
       tr.push(b);
     }
@@ -121,7 +120,7 @@
   const openRound = (round) => openEconRoundsTab(spectra, context.matchId, round);
 
   // The strip button's cut (the shared .rcut look, lib/teams.js cutClassesOf).
-  const cutOf = (r, i) => cutClassesOf(r.winner, i, n, sideSwitches);
+  const cutOf = (r) => cutClassesOf(r.winner, r.winnerTeam);
 
   function onMove(e) {
     if (n <= 0) return;

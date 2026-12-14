@@ -265,6 +265,10 @@ type DamageCredit struct {
 	TeamDamage bool `json:"teamDamage"`
 	SelfDamage bool `json:"selfDamage"`
 	Converted  bool `json:"converted"`
+	// Capped is the HP-capped credit of this hit: the raw damage clamped to
+	// the victim's remaining HP, replayed per round in seq order
+	// (analytics.DamageCredit). It is the value the damage folds sum.
+	Capped int `json:"capped"`
 }
 
 // UtilityEvent is one utility_events row: a grenade throw paired with its

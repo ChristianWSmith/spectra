@@ -20,8 +20,8 @@
     "output": "7c392b1e38ce683e6f8523fd128143c26358ee8c973ccc47efe6de47bc29b2c6"
   },
   "DamageCredit": {
-    "version": 2,
-    "output": "a06e42416f8459e72490a35be0d998e08146dc309de733b2e6558a85639462dd"
+    "version": 3,
+    "output": "132fac8ce9ee8ddf2aa3df5de55c316d30c3d872b9facd321fd0e90e61c3779b"
   },
   "DeathDrops": {
     "version": 2,
@@ -32,7 +32,7 @@
     "output": "314a72372038b03eaa7192c2aeb383e77f40e8b1cd105122cfbd540e4494419e"
   },
   "EncounterBuild": {
-    "version": 4,
+    "version": 5,
     "output": "356c23a64d24827f899a41856436f05b4a198f1b5c7230c0da6ef6d15edd42a5"
   },
   "FlashBlinds": {
@@ -64,7 +64,7 @@
     "output": "393ff5441fa6522247949d92681fcc2c5a0900d2e4262b41d47bd27197e4ad2c"
   },
   "ThrowFacts": {
-    "version": 2,
+    "version": 3,
     "output": "329922f84d61dcae8d90b62f457ac56fc87e7c1c6968602b6c25a7ca00deb332"
   },
   "TradeOpps": {

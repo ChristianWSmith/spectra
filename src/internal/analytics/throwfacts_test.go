@@ -1,6 +1,7 @@
 package analytics
 
 import (
+	"fmt"
 	"math"
 	"testing"
 
@@ -101,15 +102,15 @@ func TestDisplacementVelocity(t *testing.T) {
 func TestThrowFactsInterpretsRawValues(t *testing.T) {
 	rows := []store.ThrowRaw{
 		// A moving throw: 1 tick apart, 250 u/s to +Y at yaw 0 is "l".
-		{Seq: 1, DetailJSON: `{"thrower":"a","throwStrengthRaw":1,"crouch":false,"jump":false,` +
-			`"pos":[0,250,0],"ang":[0,0],"snapTick":51,"prevTick":50,"prevPos":[0,0,0]}`},
+		{Seq: 1, Tick: 51, DetailJSON: `{"thrower":"a","throwStrengthRaw":1,"crouch":false,"jump":false,` +
+			`"pos":[0,250,0],"ang":[0,0],"snapTick":51,"snapType":3,"throwType":3,"prevTick":50,"prevPos":[0,0,0]}`},
 		// A still throw: a sample with no origin movement, no direction, speed 0.
-		{Seq: 2, DetailJSON: `{"throwStrengthRaw":0.5,"pos":[1,2,3],"ang":[0,90],"snapTick":10,"prevTick":9,"prevPos":[1,2,3]}`},
+		{Seq: 2, Tick: 10, DetailJSON: `{"throwStrengthRaw":0.5,"pos":[1,2,3],"ang":[0,90],"snapTick":10,"snapType":3,"throwType":3,"prevTick":9,"prevPos":[1,2,3]}`},
 		// A throw with no strength and no previous sample: every derived value absent.
-		{Seq: 3, DetailJSON: `{"pos":[1,2,3],"ang":[0,90],"snapTick":10}`},
+		{Seq: 3, Tick: 10, DetailJSON: `{"pos":[1,2,3],"ang":[0,90],"snapTick":10,"snapType":3,"throwType":3}`},
 		// A stale pair (gap over thresholds.ThrowVelMaxGapTicks): no speed, no direction.
-		{Seq: 4, DetailJSON: `{"throwStrengthRaw":0,"pos":[9,9,9],"ang":[0,0],"snapTick":30,"prevTick":10,"prevPos":[0,0,0]}`},
-		{Seq: 5, DetailJSON: ``},
+		{Seq: 4, Tick: 30, DetailJSON: `{"throwStrengthRaw":0,"pos":[9,9,9],"ang":[0,0],"snapTick":30,"snapType":3,"throwType":3,"prevTick":10,"prevPos":[0,0,0]}`},
+		{Seq: 5, Tick: 30, DetailJSON: ``},
 	}
 	got, err := ThrowFacts(rows, Config{TickRate: 64})
 	if err != nil {
@@ -135,5 +136,30 @@ func TestThrowFactsInterpretsRawValues(t *testing.T) {
 	}
 	if _, err := ThrowFacts([]store.ThrowRaw{{Seq: 9, DetailJSON: `{"pos":`}}, Config{TickRate: 64}); err == nil {
 		t.Error("a malformed payload must be an error")
+	}
+}
+
+// The pairing: the thrower's last snapshot describes the throw only within
+// thresholds.ThrowSnapMaxTicks before it and only when it is of the thrown grenade's type.
+func TestThrowFactsPairsSnapshot(t *testing.T) {
+	const snap = `"throwStrengthRaw":1,"pos":[0,0,0],"ang":[0,0],"snapTick":100,"snapType":%d,"throwType":%d`
+	row := func(seq int64, tick int, snapType, throwType int) store.ThrowRaw {
+		return store.ThrowRaw{Seq: seq, Tick: tick, DetailJSON: "{" + fmt.Sprintf(snap, snapType, throwType) + "}"}
+	}
+	rows := []store.ThrowRaw{
+		row(1, 100, 3, 3), // same tick, same type: paired
+		row(2, 100+thresholds.ThrowSnapMaxTicks, 3, 3),   // widest window: paired
+		row(3, 100+thresholds.ThrowSnapMaxTicks+1, 3, 3), // one tick too late: not paired
+		row(4, 99, 3, 3),  // snapshot after the throw: not paired
+		row(5, 100, 3, 4), // another grenade type: not paired
+	}
+	got, err := ThrowFacts(rows, Config{TickRate: 64})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []string{"left", "left", "", "", ""} {
+		if got[i].Strength != want {
+			t.Errorf("throw %d strength = %q; want %q", rows[i].Seq, got[i].Strength, want)
+		}
 	}
 }

@@ -109,7 +109,7 @@ func TestGoldenReplayFactsEqualDatabase(t *testing.T) {
 		wantRounds := make([]sidecar.RoundFact, 0, len(rounds))
 		for _, r := range rounds {
 			wantRounds = append(wantRounds, sidecar.RoundFact{
-				Number: r.Number, Winner: r.Winner, WinnerTeam: r.WinnerTeam, Reason: r.Reason,
+				Number: r.Number, Winner: r.Winner, Reason: r.Reason,
 				BombSite: r.BombSite, StartTick: r.StartTick, EndTick: r.EndTick, FreezeEndTick: r.FreezeEndTick,
 			})
 		}

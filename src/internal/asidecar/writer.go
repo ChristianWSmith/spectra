@@ -38,12 +38,11 @@ type Writer struct {
 	fData    [][]byte
 	fTotal   int
 
-	// Tick stream: pending counted ticks and the speed rule's state
-	// (mirrors extract's window collector addTicks, exactly).
-	prev     map[string]tickPrev
+	// Tick stream: pending counted ticks (tick, round, positioned samples).
 	tHave    bool
 	tLast    int32
 	tTicks   []int32
+	tRounds  []int
 	tCounts  []int
 	tSamples []tickSample
 	tBlocks  []pendingBlock
@@ -69,27 +68,18 @@ type frameSample struct {
 	flags               byte
 }
 
-// tickSample is one positioned counted sample: the weapon index and the
-// horizontal speed (hasSpeed false means no speed was derivable — NULL, not 0).
+// tickSample is one positioned counted sample: the weapon index, the in-air flag and the
+// feet position at full precision (float64 bits). The speed is not stored: the EncounterBuild
+// derivation computes it from consecutive positions (encounter.TickSpeed).
 type tickSample struct {
-	key      uint32
-	weapon   uint32
-	hasSpeed bool
-	inAir    bool
-	speed    uint64
+	key    uint32
+	weapon uint32
+	inAir  bool
+	x, y   uint64
 }
 
-// Tick sample flag bits (the speed-flags byte of a tick group).
-const (
-	tickFlagSpeed = 1 << 0
-	tickFlagAir   = 1 << 1
-)
-
-type tickPrev struct {
-	tick  int32
-	round int
-	x, y  float64
-}
+// Tick sample flag bits (the flags byte of a tick group).
+const tickFlagAir = 1 << 0
 
 // Meta summarizes a written analysis file.
 type Meta struct {
@@ -111,7 +101,6 @@ func NewWriter(matchDir string) *Writer {
 		path:   Path(matchDir),
 		keyIdx: make(map[uint64]uint32),
 		wIdx:   make(map[string]uint32),
-		prev:   make(map[string]tickPrev),
 	}
 }
 
@@ -248,12 +237,10 @@ func encodeFrameBlock(ticks []int32, counts []int, samples []frameSample) []byte
 	return b
 }
 
-// AddTicks stores one counted frame's tick samples: the weapon and the
-// horizontal speed the window builder reads. The speed rule is extract's
-// addTicks rule verbatim (previous positioned sample of the same player, on
-// the immediately preceding counted tick, same round), so the stored value
-// equals the one the window samples carry. A repeated tick is dropped.
-func (w *Writer) AddTicks(tick int32, round int, tickRate float64, samples []models.TickSample) error {
+// AddTicks stores one counted frame's tick samples: the round, and each positioned player's
+// weapon, in-air flag and feet position at full precision. The speed is derived by the
+// analysis (encounter.TickSpeed), never stored here. A repeated tick is dropped.
+func (w *Writer) AddTicks(tick int32, round int, samples []models.TickSample) error {
 	if w.closed {
 		return errors.New("asidecar: AddTicks after Close")
 	}
@@ -263,17 +250,9 @@ func (w *Writer) AddTicks(tick int32, round int, tickRate float64, samples []mod
 	start := len(w.tSamples)
 	for _, s := range samples {
 		if !s.HasPosition {
-			delete(w.prev, s.SteamID)
 			continue
 		}
-		ts := tickSample{inAir: s.InAir}
-		if p, ok := w.prev[s.SteamID]; ok && w.tHave && p.tick == w.tLast {
-			if v, ok := models.TickSpeed(p.tick, p.round, p.x, p.y, tick, round, s.X, s.Y, tickRate); ok {
-				ts.hasSpeed = true
-				ts.speed = math.Float64bits(v)
-			}
-		}
-		w.prev[s.SteamID] = tickPrev{tick: tick, round: round, x: s.X, y: s.Y}
+		ts := tickSample{inAir: s.InAir, x: math.Float64bits(s.X), y: math.Float64bits(s.Y)}
 		key, err := strconv.ParseUint(s.SteamID, 10, 64)
 		if err != nil {
 			continue
@@ -283,6 +262,7 @@ func (w *Writer) AddTicks(tick int32, round int, tickRate float64, samples []mod
 		w.tSamples = append(w.tSamples, ts)
 	}
 	w.tTicks = append(w.tTicks, tick)
+	w.tRounds = append(w.tRounds, round)
 	w.tCounts = append(w.tCounts, len(w.tSamples)-start)
 	w.tLast, w.tHave = tick, true
 	w.tTotal++
@@ -296,21 +276,24 @@ func (w *Writer) flushTicks() {
 	if len(w.tTicks) == 0 {
 		return
 	}
-	raw := encodeTickBlock(w.tTicks, w.tCounts, w.tSamples)
+	raw := encodeTickBlock(w.tTicks, w.tRounds, w.tCounts, w.tSamples)
 	w.tBlocks = append(w.tBlocks, pendingBlock{first: w.tTicks[0], last: w.tTicks[len(w.tTicks)-1], n: len(w.tTicks)})
 	w.tData = append(w.tData, compress(raw))
-	w.tTicks, w.tCounts, w.tSamples = w.tTicks[:0], w.tCounts[:0], w.tSamples[:0]
+	w.tTicks, w.tRounds, w.tCounts, w.tSamples = w.tTicks[:0], w.tRounds[:0], w.tCounts[:0], w.tSamples[:0]
 }
 
-// encodeTickBlock lays out one tick block: tick deltas, per-tick counts, then
-// one group per player (key index, member count, tick deltas, slots within
-// the tick, weapon indices, speed flags, speed bits as XOR planes).
-func encodeTickBlock(ticks []int32, counts []int, samples []tickSample) []byte {
+// encodeTickBlock lays out one tick block: tick deltas, per-tick rounds and counts, then
+// one group per player (key index, member count, tick deltas, slots within the tick,
+// weapon indices, air flags, X and Y positions as XOR planes).
+func encodeTickBlock(ticks []int32, rounds []int, counts []int, samples []tickSample) []byte {
 	b := binary.AppendUvarint(nil, uint64(len(ticks)))
 	var prev int64
 	for _, t := range ticks {
 		b = binary.AppendVarint(b, int64(t)-prev)
 		prev = int64(t)
+	}
+	for _, r := range rounds {
+		b = binary.AppendUvarint(b, uint64(r))
 	}
 	for _, c := range counts {
 		b = binary.AppendUvarint(b, uint64(c))
@@ -351,22 +334,21 @@ func encodeTickBlock(ticks []int32, counts []int, samples []tickSample) []byte {
 		for _, m := range g {
 			b = binary.AppendUvarint(b, uint64(samples[m].weapon))
 		}
-		// Flags per sample: bit 0 hasSpeed, bit 1 in air (the window builder's Air).
+		// Flags per sample: bit 0 in air (the window builder's Air).
 		for _, m := range g {
 			var f byte
-			if samples[m].hasSpeed {
-				f |= tickFlagSpeed
-			}
 			if samples[m].inAir {
 				f |= tickFlagAir
 			}
 			b = append(b, f)
 		}
-		vals := make([]uint64, len(g))
+		xs := make([]uint64, len(g))
+		ys := make([]uint64, len(g))
 		for k, m := range g {
-			vals[k] = samples[m].speed
+			xs[k], ys[k] = samples[m].x, samples[m].y
 		}
-		b = appendPlanes(b, vals, 8)
+		b = appendPlanes(b, xs, 8)
+		b = appendPlanes(b, ys, 8)
 	}
 	return b
 }

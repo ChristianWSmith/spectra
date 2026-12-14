@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/rules"
 )
 
 // testBuy is the shared threshold pair for tests that do not exercise the
@@ -93,11 +94,11 @@ func TestBuyClassIsSideSpecific(t *testing.T) {
 		{Number: 2, EquipCT: 30000, EquipT: 30000},
 	}
 	cfg.Buy.Ready = false
-	if classes, sides := Classify(nil, rounds, nil, cfg, 1); len(classes) != 0 || len(sides) != 0 {
+	if classes, sides := Classify(nil, rounds, nil, cfg, rules.FlipIndexes(len(rounds), 1)); len(classes) != 0 || len(sides) != 0 {
 		t.Errorf("Classify with unavailable prices = %d/%d rows, want none", len(classes), len(sides))
 	}
 	cfg.Buy.Ready = true
-	if classes, sides := Classify(nil, rounds, nil, cfg, 1); len(classes) != 2 || len(sides) != 4 {
+	if classes, sides := Classify(nil, rounds, nil, cfg, rules.FlipIndexes(len(rounds), 1)); len(classes) != 2 || len(sides) != 4 {
 		t.Errorf("Classify with prices = %d/%d rows, want 2/4", len(classes), len(sides))
 	}
 }

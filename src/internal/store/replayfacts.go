@@ -54,7 +54,6 @@ func ExtractedRounds(em *models.ExtractedMatch) []models.Round {
 		out = append(out, models.Round{
 			Number:        r.Number,
 			Winner:        scrub(r.Winner),
-			WinnerTeam:    scrub(r.WinnerTeam),
 			Reason:        scrub(r.Reason),
 			StartTick:     r.StartTick,
 			EndTick:       r.EndTick,

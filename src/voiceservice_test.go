@@ -54,6 +54,35 @@ func voiceFixtureHeader() sidecar.Meta {
 	}
 }
 
+// TestGetVoicePresenceChatLockedIsTheStoredState pins that the header badge reads the sidecar's one
+// stored chat-lock state (written at import), never a rule of its own: the stored value passes through.
+func TestGetVoicePresenceChatLockedIsTheStoredState(t *testing.T) {
+	_, id := newVoiceFixture(t)
+	svc := &VoiceService{}
+	h := voiceFixtureHeader()
+	h.Voice.KeyFound = false
+	h.Voice.ChatLocked = true
+	writeVoiceHeader(t, id, h)
+	writeVoiceSidecar(t, id)
+	p, err := svc.GetVoicePresence(id)
+	if err != nil {
+		t.Fatalf("GetVoicePresence: %v", err)
+	}
+	if !p.ChatLocked {
+		t.Errorf("ChatLocked = false, want the stored true")
+	}
+	h.Voice.ChatLocked = false
+	h.Voice.KeyFound = true
+	writeVoiceHeader(t, id, h)
+	p, err = svc.GetVoicePresence(id)
+	if err != nil {
+		t.Fatalf("GetVoicePresence: %v", err)
+	}
+	if p.ChatLocked {
+		t.Errorf("ChatLocked = true, want the stored false")
+	}
+}
+
 // writeVoiceHeader writes a match's sidecar meta.json — the header the voice
 // reads take their tick rate, duration, names and presence from. A meta with
 // zero fields models a sidecar written before those fields existed.

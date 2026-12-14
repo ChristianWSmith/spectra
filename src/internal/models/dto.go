@@ -140,6 +140,8 @@ type EventRow struct {
 	Distance      float64  `json:"distance"`
 	Hitgroup      string   `json:"hitgroup"`
 	Dmg           int      `json:"dmg"`
+	VictimHealth  int      `json:"victimHealth"`
+	VictimArmor   int      `json:"victimArmor"`
 	Site          string   `json:"site"`
 	PosX          *float64 `json:"posX,omitempty"`
 	PosY          *float64 `json:"posY,omitempty"`
@@ -190,7 +192,7 @@ func EventFromRow(r EventRow) Event {
 		Noscope: r.Noscope, ThroughSmoke: r.ThroughSmoke,
 		AttackerBlind: r.AttackerBlind, AttackerInAir: r.AttackerInAir,
 		AssistedFlash: r.AssistedFlash,
-		Distance:      r.Distance, Hitgroup: r.Hitgroup, Dmg: r.Dmg, Site: r.Site,
+		Distance:      r.Distance, Hitgroup: r.Hitgroup, Dmg: r.Dmg, VictimHealth: r.VictimHealth, VictimArmor: r.VictimArmor, Site: r.Site,
 		PosX: r.PosX, PosY: r.PosY, PosZ: r.PosZ,
 		AttackerPosX: r.AttackerPosX, AttackerPosY: r.AttackerPosY, AttackerPosZ: r.AttackerPosZ,
 		PostMatch: r.PostMatch,

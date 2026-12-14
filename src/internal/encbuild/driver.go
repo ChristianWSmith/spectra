@@ -253,6 +253,7 @@ func LoadInputs(st *store.Store, matchID int64, matchesDir string) (Inputs, stri
 		Shots:    ShotsOf(events),
 		Rounds:   RoundRangesOf(spans, m.DurationTicks),
 		Smokes:   SmokeVolumesOf(events, generic),
+		TickRate: m.TickRate,
 	}
 	return in, m.Map, nil
 }

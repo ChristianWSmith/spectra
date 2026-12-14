@@ -1182,6 +1182,8 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 		Players:  voiceMeta.Players,
 		Casters:  voiceMeta.Casters,
 		KeyFound: netKey != nil,
+		// Locked: encrypted chat was seen and no key came with the demo (the chat-lock badge's one state).
+		ChatLocked: netKey == nil && em.Match.EncryptedMessages > 0,
 	}
 	sw.SetMatchFacts(facts)
 	sw.SetReplayEvents(ReplayEvents(em))
@@ -1622,7 +1624,7 @@ func roundFacts(rows []models.Round) []sidecar.RoundFact {
 	out := make([]sidecar.RoundFact, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, sidecar.RoundFact{
-			Number: r.Number, Winner: r.Winner, WinnerTeam: r.WinnerTeam, Reason: r.Reason,
+			Number: r.Number, Winner: r.Winner, Reason: r.Reason,
 			BombSite: r.BombSite, StartTick: r.StartTick, EndTick: r.EndTick, FreezeEndTick: r.FreezeEndTick,
 		})
 	}
