@@ -101,6 +101,30 @@ test('an absent document resolves null and is reported as missing', async () => 
   assert.deepEqual(soundPresenceOf(null, 9), { matchId: 9, total: 0, byKind: {} });
 });
 
+// An unreadable body (torn or invalid JSON) resolves null AND counts as
+// missing, like a 404: the memo keeps the null for the whole session, so
+// without this the view would show an empty default instead of saying the data
+// is unavailable. The sidecar writes temp+rename now (internal/sidecar), which
+// shrinks the window; this keeps the report honest for a body that cannot be
+// read anyway (a body that parses but is not a document reads the same way).
+test('an unreadable document resolves null and is reported as missing', async () => {
+  forgetEventStreams();
+  globalThis.fetch = async () => ({
+    ok: true,
+    status: 200,
+    json: async () => {
+      throw new SyntaxError('unexpected end of JSON input');
+    },
+  });
+  assert.equal(await loadEventStream(9), null);
+  assert.deepEqual(missingEventStreams(), ['events']);
+
+  forgetEventStreams();
+  globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => null });
+  assert.equal(await loadEventStream(9), null);
+  assert.deepEqual(missingEventStreams(), ['events']);
+});
+
 // expandRows: the rows.json columns become EventRow-shaped objects keyed by seq.
 // Flags decode to booleans; positions and the entity exist only when present.
 test('expandRows decodes the columns, the flag bits and the optional fields', async () => {

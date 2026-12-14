@@ -210,16 +210,15 @@ func (w *Writer) writeReplayEvents() error {
 	return w.writeDocument(GenericName, gen)
 }
 
-// writeDocument marshals one document into the match directory.
+// writeDocument marshals one document into the match directory, atomically (a
+// temp file and a rename): a reader never catches a torn document, and a crash
+// leaves the previous document (or none).
 func (w *Writer) writeDocument(name string, doc any) error {
 	raw, err := json.Marshal(doc)
 	if err != nil {
 		return fmt.Errorf("couldn't encode the replay events (%s): %w", name, err)
 	}
-	if err := os.WriteFile(filepath.Join(w.dir, name), raw, 0o644); err != nil { //nolint:gosec // per-match sidecar file
-		return fmt.Errorf("couldn't write the replay events (%s): %w", name, err)
-	}
-	return nil
+	return writeFileAtomic(w.dir, name, raw)
 }
 
 // readDocument returns one replay event document as raw JSON; ErrNoStream when
@@ -237,6 +236,42 @@ func readDocument(dir, name string) (json.RawMessage, error) {
 
 // ReadEvents returns events.json (chat and blinds) as raw JSON.
 func ReadEvents(dir string) (json.RawMessage, error) { return readDocument(dir, EventsName) }
+
+// RewriteChatRounds rewrites events.json's chat rows with the rounds the map
+// carries, keyed by chat id (the 1-based position in the match). The import
+// writes the round it OBSERVED at dispatch; RoundAttribution (analysis) moves
+// the boundary rows to the next stored round, so the analysis producer calls
+// this after the run's DB commits — the document then agrees with the Match
+// view's round. Every other field and the row order are kept as written: only
+// the round column is patched, and a document whose bytes do not change is not
+// rewritten (no mtime churn on a repeat publish).
+// ErrNoStream when the match has no events.json: nothing to rewrite, and the
+// absence stays the import's honest answer.
+func RewriteChatRounds(dir string, rounds map[int64]int) error {
+	raw, err := readDocument(dir, EventsName)
+	if err != nil {
+		return err
+	}
+	var doc eventsDoc
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return fmt.Errorf("couldn't decode the replay events (%s): %w", EventsName, err)
+	}
+	moved := false
+	for i := range doc.Chat {
+		if r, ok := rounds[doc.Chat[i].ID]; ok && r != doc.Chat[i].Round {
+			doc.Chat[i].Round = r
+			moved = true
+		}
+	}
+	if !moved {
+		return nil
+	}
+	out, err := json.Marshal(doc)
+	if err != nil {
+		return fmt.Errorf("couldn't encode the replay events (%s): %w", EventsName, err)
+	}
+	return writeFileAtomic(dir, EventsName, out)
+}
 
 // ReadSounds returns sounds.json as raw JSON.
 func ReadSounds(dir string) (json.RawMessage, error) { return readDocument(dir, SoundsName) }

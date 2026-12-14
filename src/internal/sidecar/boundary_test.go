@@ -34,6 +34,10 @@ var replayBoundary = map[string]string{
 	// The producer of the replay analysis stream and the meta analysis block
 	// (SIDECAR-PLAN S5): writing them after each analysis commit is allowed.
 	"internal/library/replayanalysis.go": "writes the replay analysis stream (analysis.json) and its meta state after each analysis commit",
+	// The post-analysis rewrite of the two round-carrying documents the import
+	// writes (owner ruling, 2026-12-14): patching them after each analysis
+	// commit is allowed.
+	"internal/library/replayrounds.go": "rewrites rows.json and events.json with the attributed rounds after each analysis commit",
 	// Tests of the Replay-serving and writer code above.
 	"perf_dev_test.go":                                          "voice reader test (Replay)",
 	"voicepcm_test.go":                                          "voice reader test (Replay)",
@@ -48,6 +52,7 @@ var replayBoundary = map[string]string{
 	"internal/integration/replayrows_golden_test.go":            "checks the replay rows the import writes (rows.json) against the store reads",
 	"sidecar_route_test.go":                                     "serves the Replay sidecar routes with an empty store",
 	"internal/library/replayanalysis_test.go":                   "checks the analysis stream the producer writes (analysis.json and its meta state)",
+	"internal/library/replayrounds_test.go":                     "checks the post-analysis rewrite of rows.json and events.json",
 	"internal/integration/replayanalysis_golden_test.go":        "checks the analysis stream the producer writes against the store reads",
 	"internal/integration/replayfeedfilter_golden_test.go":      "regenerates and checks the feed-filter fixture Replay's row filter replays over rows.json",
 	"internal/integration/replayfeedfilter_team_golden_test.go": "checks the feed-filter fixture's team cases against the stored tables",

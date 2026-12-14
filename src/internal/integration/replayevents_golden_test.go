@@ -10,19 +10,39 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ChristianWSmith/spectra/internal/analytics"
 	"github.com/ChristianWSmith/spectra/internal/library"
+	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/sidecar"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
 // TestGoldenReplayEventsEqualDatabase pins the replay event streams the import
-// writes into events.json (library.ReplayEvents) to the store reads Replay used
-// before the stream: on every golden demo, the generic rows, chat lines, sound
-// rows and blind flash durations deep-equal what the tables hold once
-// SaveExtracted has landed (raw-SQL oracles below; the store has no read
-// method left for them). Row order is the database read order. Nothing here is analysis output: the
-// kill-credit joins and death drops are not in the stream, and no analysis runs
-// before SaveExtracted, so the check is the pre-analysis state.
+// writes into events.json (library.ReplayEvents) to the store reads in BOTH
+// states the document ships in (owner ruling, 2026-12-14):
+//
+//   - pre-analysis, as the import writes it: the generic rows, chat lines,
+//     sound rows and blind flash durations deep-equal what the tables hold
+//     once SaveExtracted has landed (raw-SQL oracles below; the store has no
+//     read method left for them). Row order is the database read order.
+//     Nothing here is analysis output: the kill-credit joins and death drops
+//     are not in the stream, and no analysis runs before SaveExtracted, so the
+//     check is the pre-analysis state — the state a match whose analysis has
+//     not run (or failed) really has on disk;
+//   - post-analysis, after the publish's rewrite
+//     (library.RewriteReplayRounds): the chat rounds on disk equal the chat
+//     table's ATTRIBUTED rounds (RoundAttribution moved the boundary rows to
+//     the next stored round), so Replay's feed scopes a chat line the way the
+//     Match view shows it. Only the chat carries a round in events.json (the
+//     blinds are seq and duration), so only the chat is re-checked. The golden
+//     pool holds no boundary chat line, so the moving case is pinned
+//     non-vacuously by library.TestPublishAnalysisRewritesReplayRounds.
+//
+// sounds.json and generic.json are NOT rewritten after analysis today (their
+// round columns hold the observed rounds until a future ruling) — their pin
+// stays the pre-analysis one. Measured on the golden pool (2026-12-14):
+// sound_events really does move boundary rows (1–4 per demo), so sounds.json
+// is stale after a run; generic_events moves none.
 func TestGoldenReplayEventsEqualDatabase(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping golden-demo parse in -short mode")
@@ -34,6 +54,7 @@ func TestGoldenReplayEventsEqualDatabase(t *testing.T) {
 	if len(files) == 0 {
 		t.Skip("no golden demos present")
 	}
+	movedTotal := 0
 	for _, path := range files {
 		name := filepath.Base(path)
 		if skip, reason := shouldSkip(path); skip {
@@ -55,7 +76,7 @@ func TestGoldenReplayEventsEqualDatabase(t *testing.T) {
 		}
 
 		got := library.ReplayEvents(m)
-		sizes := writeReplaySidecarDocs(t, got, name)
+		sizes, docDir := writeReplaySidecarDocs(t, got, name)
 		t.Logf("%s: documents %v", name, sizes)
 
 		// Chat, sound, generic and blind durations have no production store read
@@ -90,8 +111,71 @@ func TestGoldenReplayEventsEqualDatabase(t *testing.T) {
 			t.Errorf("%s: blind durations differ from the events table:\n got %+v\nwant %+v", name, got.Blinds, wantBlinds)
 		}
 		_ = sqlDB.Close()
+
+		// Post-analysis: the run attributes the boundary rows and the publish's
+		// rewrite puts the attributed chat rounds on disk.
+		cfg := analytics.ConfigFrom(models.AnalysisConfig{
+			TradeWindowS:     5.0,
+			TradeOppDistance: store.DefaultConfig.TradeOppDistance,
+			VisGridN:         store.DefaultConfig.VisGridN, VisRequired: store.DefaultConfig.VisRequired, VisMinTicks: store.DefaultConfig.VisMinTicks, VisGapTicks: store.DefaultConfig.VisGapTicks, VisMaxDistance: store.DefaultConfig.VisMaxDistance,
+		}, defaultBuy(), 0)
+		if err := analytics.Compute(st, id, cfg); err != nil {
+			t.Fatalf("%s: analytics.Compute: %v", name, err)
+		}
+		if err := library.RewriteReplayRounds(st, id, docDir); err != nil {
+			t.Fatalf("%s: RewriteReplayRounds: %v", name, err)
+		}
+		rewritten, err := readEventsChat(t, docDir)
+		if err != nil {
+			t.Fatalf("%s: read rewritten events.json: %v", name, err)
+		}
+		sqlDB, err = sql.Open("sqlite", filepath.Join(dbDir, "replayevents.db"))
+		if err != nil {
+			t.Fatalf("open database: %v", err)
+		}
+		wantChatAfter := queryChatRows(t, sqlDB, id)
+		_ = sqlDB.Close()
+		if !equalOrEmpty(rewritten, wantChatAfter) {
+			t.Errorf("%s: rewritten chat rows differ from the attributed chat table (got %d, want %d)", name, len(rewritten), len(wantChatAfter))
+		}
+		moved := 0
+		if len(rewritten) == len(got.Chat) {
+			for i := range rewritten {
+				if got.Chat[i].Round != rewritten[i].Round {
+					moved++
+				}
+			}
+		}
+		movedTotal += moved
+		t.Logf("%s: %d of %d chat lines rewritten to the attributed round", name, moved, len(rewritten))
 		_ = st.Close()
 	}
+	// The golden pool carries NO boundary chat line (a chat line on the next
+	// round's start tick under the previous round), so movedTotal is 0 here and
+	// the equality above would not notice a broken rewrite. The non-vacuous pin
+	// for the moving case is library.TestPublishAnalysisRewritesReplayRounds,
+	// which seeds one; this pin still fails if the rewrite drops or corrupts a
+	// chat row. Do not delete the count: a non-zero pool would show here.
+	t.Logf("golden chat lines moved by RoundAttribution: %d", movedTotal)
+}
+
+// readEventsChat decodes events.json's chat rows from disk — the document the
+// publish's rewrite wrote (test-local reader: production serves the file as
+// raw JSON and parses it in the frontend).
+func readEventsChat(t *testing.T, dir string) ([]sidecar.ChatFact, error) {
+	t.Helper()
+	raw, err := sidecar.ReadEvents(dir)
+	if err != nil {
+		return nil, err
+	}
+	var doc struct {
+		Chat   []sidecar.ChatFact  `json:"chat"`
+		Blinds []sidecar.BlindFact `json:"blinds"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return nil, err
+	}
+	return doc.Chat, nil
 }
 
 // equalOrEmpty compares two row lists (slices of one row type), treating nil
@@ -263,10 +347,12 @@ func oraclePayload(payload string) (entity, x, y *float64) {
 }
 
 // writeReplaySidecarDocs writes the import payload through the sidecar writer
-// (one empty match directory) and returns each document's on-disk size. When
-// REPLAY_STREAM_DUMP names a directory, the documents are copied there under
-// the demo's name, for measuring the frontend decode.
-func writeReplaySidecarDocs(t *testing.T, ev sidecar.ReplayEvents, demo string) map[string]int64 {
+// (one match directory) and returns each document's on-disk size plus the
+// directory, so a test can run the post-analysis rewrite against the very
+// documents the import wrote. When REPLAY_STREAM_DUMP names a directory, the
+// documents are copied there under the demo's name, for measuring the frontend
+// decode.
+func writeReplaySidecarDocs(t *testing.T, ev sidecar.ReplayEvents, demo string) (map[string]int64, string) {
 	t.Helper()
 	dir := t.TempDir()
 	w, err := sidecar.NewWriter(dir, 0)
@@ -291,5 +377,5 @@ func writeReplaySidecarDocs(t *testing.T, ev sidecar.ReplayEvents, demo string) 
 			}
 		}
 	}
-	return out
+	return out, dir
 }
