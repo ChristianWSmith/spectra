@@ -36,8 +36,14 @@
 // for the career grain, rows in the bucket (the reads are per-unit, so
 // both grains spell it as "rows for this metric > 0").
 
-// The five state words — the complete vocabulary (GetMetricComputeState
-// on the Go side; this module is the display twin).
+// The state vocabulary. These five are the DESIGN's display states
+// (processing, failed, fresh, no-data, behind); the reads may also carry
+// `disabled` (stored, never computed), which has its copy in STATE_TITLES
+// below and, with no row, reads as no-data here. GetMetricComputeState on
+// the Go side answers five words — failed, fresh, no-data, behind and
+// disabled (metriccompute.go) — so `processing` is NOT one of them: it
+// comes from the progress feed (spectra:metric-progress through
+// liveMetricState), never from Go. This module is the display twin.
 import * as S from './strings/index.js';
 
 export const METRIC_STATES = ['processing', 'failed', 'fresh', 'no-data', 'behind'];

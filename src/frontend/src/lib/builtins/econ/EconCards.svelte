@@ -1,6 +1,6 @@
 <script>
   import { Slot } from 'spectra/helpers';
-  import { economySource, whileCurrent, progressive, errText, S, fmtMetric, teamClass, readDimUnitAsReady, cellValue, dimKey, barRow } from 'spectra/helpers';
+  import { economySource, whileCurrent, progressive, errText, S, fmtMetric, teamClass, readDimUnitAsReady, cellValue, dimKey, barRow, unitRead, PENDING_READ } from 'spectra/helpers';
   import { StatCard, CardPile } from 'spectra/helpers';
   // The Economy overview cards (the Economy overview sub-tab, under the curve): one paired card per buy
   // class (Pistol, Eco, Hero, Force, Full buy), each with a win-rate bar per team, then, on a line of
@@ -53,43 +53,30 @@
 
   // A buy-class card's bars: one row per team, the team's stored win rate in the class scaled to the full
   // bar. A missing rate shows a dash and an empty bar.
-  // Each team's bar reads as a state object for its Slot: pending until the metric arrives (or while it is
-  // calculating), failed when it failed, no data for a team with no stored rate in the class.
+  // Each team's bar reads through THE state ladder (unitRead → metricstate.js metricPresentation): pending
+  // until the metric arrives or while it is calculating (or behind with nothing stored — the grey dot),
+  // failed when it failed, no data for a team with no stored rate in the class.
   function buyBars(dim) {
     const u = reads.team_buy_class_win_rate;
-    return ['ct', 't'].map((team) => {
-      const v = teamVal('team_buy_class_win_rate', team, dim);
-      const read =
-        u === undefined || u.state === 'processing'
-          ? { state: 'pending', value: null, error: '' }
-          : u.state === 'failed'
-            ? { state: 'failed', value: null, error: u.error }
-            : v == null
-              ? { state: 'nodata', value: null, error: '' }
-              : { state: 'value', value: v, error: '' };
-      return { team, read, ...barRow(v) };
-    });
+    return ['ct', 't'].map((team) => ({
+      team,
+      read: unitRead(u, dimKey(team, dim)),
+      ...barRow(teamVal('team_buy_class_win_rate', team, dim)),
+    }));
   }
   const percentText = (v) => fmtMetric(v, 'percent');
 
   // A rate card's bars: one row per team, its stored win rate in the role (team_role_win_rate, dim = role),
   // scaled to the full bar. Its title reads the stored wins in the role (team_role_wins) over the stored rounds
   // in the role (team_role_rounds). A team with no stored rate in the role shows a dash and an empty bar; a read
-  // still in flight is pending.
+  // still in flight is pending — and so is the card while the economy source's own rows are still loading.
   function rateBars(role) {
     const u = reads.team_role_win_rate;
     return ['ct', 't'].map((team) => {
       const v = teamVal('team_role_win_rate', team, role);
       const n = teamVal('team_role_rounds', team, role);
       const w = teamVal('team_role_wins', team, role);
-      const read =
-        src.pending || u === undefined || u.state === 'processing'
-          ? { state: 'pending', value: null, error: '' }
-          : u.state === 'failed'
-            ? { state: 'failed', value: null, error: u.error }
-            : v == null
-              ? { state: 'nodata', value: null, error: '' }
-              : { state: 'value', value: v, error: '' };
+      const read = src.pending ? PENDING_READ : unitRead(u, dimKey(team, role));
       const title =
         v == null || w == null || n == null || n <= 0
           ? ''

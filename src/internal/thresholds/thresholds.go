@@ -96,7 +96,12 @@ const (
 	// Encounter visibility defaults (the EncounterBuild rule; owner addendum 2026-12-13,
 	// ANALYSIS-VISIBILITY.md): the visible-face grid density and points required, and the
 	// timeline rules (ticks; distance in world units, 0 = off).
-	VisGridN       = 2
+	VisGridN = 2
+	// VisGridNMin/VisGridNMax are the accepted bounds of that density: the sampler's
+	// validation (encounter.NewVisibleFaceGrid), the SetAnalysisConfig check and the
+	// Analysis Primitives inputs all read them here.
+	VisGridNMin    = 2
+	VisGridNMax    = 5
 	VisRequired    = 1
 	VisMinTicks    = 2
 	VisGapTicks    = 4
@@ -385,7 +390,19 @@ var All = []Entry{
 		Name: "VIS_GRID_N", Value: VisGridN, Unit: "points per edge",
 		Source:    Source{Kind: KindTuning, Ref: "visible-face grid N=2 (owner addendum 2026-12-13)"},
 		Consumers: Consumers{Go: true, JS: true}, Axis: AxisAnalysisRule,
-		Doc: "points per box edge of each visible face in the encounter visibility grid (2..5); cost grows with N squared",
+		Doc: "points per box edge of each visible face in the encounter visibility grid (bounded by VIS_GRID_N_MIN and VIS_GRID_N_MAX); cost grows with N squared",
+	},
+	{
+		Name: "VIS_GRID_N_MIN", Value: VisGridNMin, Unit: "points per edge",
+		Source:    Source{Kind: KindTuning, Ref: "visible-face grid bounds (encounter/sampler.go NewVisibleFaceGrid, the SetAnalysisConfig check, the Analysis Primitives inputs)"},
+		Consumers: Consumers{Go: true, JS: true}, Axis: AxisCodeConst,
+		Doc: "smallest visible-face grid density a setting accepts (points per box edge)",
+	},
+	{
+		Name: "VIS_GRID_N_MAX", Value: VisGridNMax, Unit: "points per edge",
+		Source:    Source{Kind: KindTuning, Ref: "visible-face grid bounds (encounter/sampler.go NewVisibleFaceGrid, the SetAnalysisConfig check, the Analysis Primitives inputs)"},
+		Consumers: Consumers{Go: true, JS: true}, Axis: AxisCodeConst,
+		Doc: "largest visible-face grid density a setting accepts (points per box edge)",
 	},
 	{
 		Name: "VIS_REQUIRED", Value: VisRequired, Unit: "points",

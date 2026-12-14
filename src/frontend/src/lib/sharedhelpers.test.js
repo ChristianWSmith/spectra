@@ -103,6 +103,15 @@ test('unitRead is pending, failed, the stored value, or no data', () => {
   assert.deepEqual(unitRead({ state: 'failed', error: 'x', map: new Map() }, 'a'), { state: 'failed', value: null, error: 'x' });
   assert.deepEqual(unitRead({ state: 'fresh', map: new Map([['a', 2]]) }, 'a'), { state: 'value', value: 2, error: '' });
   assert.equal(unitRead({ state: 'fresh', map: new Map() }, 'a'), NODATA_READ);
+  // The canonical ladder (metricstate.js metricPresentation): a unit owed a
+  // compute with no stored row is the grey pending dot, never the yellow
+  // no-data dot — the state the hand-rolled ladder got wrong. A row present
+  // shows its value in any state (processing carries no rows in practice).
+  assert.equal(unitRead({ state: 'behind', map: new Map() }, 'a'), PENDING_READ);
+  assert.equal(unitRead({ state: 'processing', map: new Map() }, 'a'), PENDING_READ);
+  assert.deepEqual(unitRead({ state: 'processing', map: new Map([['a', 2]]) }, 'a'), { state: 'value', value: 2, error: '' });
+  assert.deepEqual(unitRead({ state: 'behind', map: new Map([['a', 2]]) }, 'a'), { state: 'value', value: 2, error: '' });
+  assert.equal(unitRead({ state: 'no-data', map: new Map() }, 'a'), NODATA_READ);
 });
 
 test('metricTitle is the formula or the metric name, then the error, after an optional label', () => {

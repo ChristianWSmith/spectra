@@ -20,6 +20,7 @@
     roundOf,
     reportSlot,
     scalarOf,
+    settledValue,
     valueRead,
     NODATA_READ,
     replayAround,
@@ -169,13 +170,28 @@
       if (id == null) return;
       const reads = progressive({ isCurrent });
       const failed = reportSlot(spectra);
-      reads.add('rounds', () => spectra.queryAsReady(SQL_ROUNDS), {
-        apply: (r) => {
-          rounds = r.rows.map(roundOf);
-          prewarm({ id, rounds }, isCurrent);
+      // The rounds' rows (SQL_ROUNDS) and their DURATION both land before the
+      // table draws: the span is the store's one rule (getRounds → roundRowSelect,
+      // start of a round to the start of the next), joined onto the row by round
+      // number — this tab never computes a duration itself. A round the span read
+      // does not name renders the dash.
+      reads.add(
+        'rounds',
+        () =>
+          Promise.all([spectra.queryAsReady(SQL_ROUNDS), settledValue(spectra.stateful.getRounds(id))]).then(
+            ([q, spanRows]) => ({
+              rows: q.rows,
+              spans: new Map((spanRows || []).map((r) => [r.number, r.durationS])),
+            }),
+          ),
+        {
+          apply: ({ rows, spans }) => {
+            rounds = rows.map(roundOf).map((r) => ({ ...r, durationS: spans.has(r.number) ? spans.get(r.number) : null }));
+            prewarm({ id, rounds }, isCurrent);
+          },
+          fail: failed,
         },
-        fail: failed,
-      });
+      );
       reads.add('roster', () => spectra.queryAsReady(SQL_ROSTER), { apply: (r) => (roster = r.rows), fail: failed });
       reads.add('teams', () => spectra.queryAsReady(SQL_TEAMS), { apply: (r) => (teams = r.rows), fail: failed });
       reads.add('switches', () => spectra.queryAsReady(SQL_SWITCHES), { apply: (r) => (switches = sideSwitchesOf(r)), fail: failed });

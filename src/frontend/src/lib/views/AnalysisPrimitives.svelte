@@ -45,6 +45,8 @@
     TRADE_WINDOW_MIN_S,
     TRADE_WINDOW_MAX_S,
     VIS_GRID_N,
+    VIS_GRID_N_MIN,
+    VIS_GRID_N_MAX,
     VIS_REQUIRED,
     VIS_MIN_TICKS,
     VIS_GAP_TICKS,
@@ -177,7 +179,7 @@
     aimTTKGraceMS: [0, AIM_TTK_KILL_GRACE_MAX_MS],
     burstGapMS: [0, BURST_GAP_MAX_MS],
     burstMinShots: [BURST_MIN_SHOTS_MIN, BURST_MIN_SHOTS_MAX],
-    visGridN: [2, 5],
+    visGridN: [VIS_GRID_N_MIN, VIS_GRID_N_MAX],
     visRequired: [1, Infinity],
     visMinTicks: [0, Infinity],
     visGapTicks: [0, Infinity],
@@ -603,7 +605,7 @@
         <div class="ap-rules">
         <div class="field-col">
           <label class="field-label" for="ap-vis-grid">{S.analysisrules.visGridLabel}</label>
-          <input class="input" id="ap-vis-grid" type="number" min="2" max="5" step="1" bind:value={cfg.visGridN} />
+          <input class="input" id="ap-vis-grid" type="number" min={VIS_GRID_N_MIN} max={VIS_GRID_N_MAX} step="1" bind:value={cfg.visGridN} />
           <span class="muted ap-hint">{S.analysisrules.visGridHint}</span>
         </div>
         <div class="field-col">

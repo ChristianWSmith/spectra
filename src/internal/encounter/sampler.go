@@ -4,12 +4,17 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/ChristianWSmith/spectra/internal/thresholds"
 )
 
-// Bounds of the visible-face grid's density: N points per box edge.
+// Bounds of the visible-face grid's density: N points per box edge. The
+// values are the threshold registry's (VIS_GRID_N_MIN / VIS_GRID_N_MAX), the
+// one place they are written — the Analysis Primitives inputs read the same
+// entries through thresholds.generated.js.
 const (
-	MinGridN = 2
-	MaxGridN = 5
+	MinGridN = thresholds.VisGridNMin
+	MaxGridN = thresholds.VisGridNMax
 )
 
 // VisibleFaceGrid is method "visible-face-grid": the enemy's sample points are
@@ -47,9 +52,12 @@ func NewVisibleFaceGrid(n, required int) (VisibleFaceGrid, error) {
 	return VisibleFaceGrid{N: n, Required: required}, nil
 }
 
-// DefaultSampler is the default visibility method: the visible-face grid at N=2
-// with one point required.
-func DefaultSampler() Sampler { return VisibleFaceGrid{N: 2, Required: 1} }
+// DefaultSampler is the default visibility method: the visible-face grid at
+// the registry's default density (VIS_GRID_N) with its required points
+// (VIS_REQUIRED).
+func DefaultSampler() Sampler {
+	return VisibleFaceGrid{N: thresholds.VisGridN, Required: thresholds.VisRequired}
+}
 
 // ID implements Sampler.
 func (VisibleFaceGrid) ID() string { return "visible-face-grid" }

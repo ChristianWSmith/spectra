@@ -17,12 +17,16 @@
 //
 // The slot is updated in place. A slot settles once; a later word is ignored.
 //
-// Metric reads (metric()) return MetricRead, not raw values. wordOfMetricRead maps its five state words:
+// Metric reads (metric()) return MetricRead, not raw values. wordOfMetricRead maps the state
+// words: the five Go compute states (fresh, no-data, behind, failed, disabled — metriccompute.go),
+// plus `processing`, which the progress feed supplies (never a Go word), plus `not-applicable`,
+// which metric() decides for a cross-scope read:
 //   fresh      -> value (the bound player's value, else the unit's rows; an empty payload is nodata)
 //   no-data    -> nodata
 //   behind     -> pending  (owner ruling: a behind metric with no stored row shows the grey pending dot, as processing does)
 //   processing -> pending  (the slot waits; done does not settle)
 //   failed     -> failed   (error = read.error)
+//   disabled   -> failed   (error = the metric-disabled copy: stored, never computed)
 //   not-applicable -> not-applicable (a cross-scope read; metric() decides it by notApplicableFor, no error)
 // Raw resolved values (the record reads, the SQL reads) map by the nodata rule: null, undefined or [] is
 // nodata, anything else is value. A SQL read's value is the QueryRead; its nodata rule is "no rows".

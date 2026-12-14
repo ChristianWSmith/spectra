@@ -50,8 +50,14 @@ export const SQL_ROUND_CHAT =
 export const SQL_SWITCHES = 'SELECT side_switches FROM matches WHERE id = :match_id';
 // The stored team scores of a match: score_ct and score_t, one row.
 export const SQL_MATCH_SCORES = 'SELECT score_ct, score_t FROM matches WHERE id = :match_id';
+// SQL_ROUNDS is the Rounds tab's row read. It carries NO duration: the round
+// span is the store's one rule (internal/store/queries.go roundRowSelect —
+// start of the round to the start of the next, never from end_tick, which is
+// the tick the round was WON), served by getRounds, and the tab joins it onto
+// these rows by round number. Every other column here is display data the
+// canonical read does not shape for the panel.
 export const SQL_ROUNDS =
-  "SELECT r.number, r.winner, r.reason, (CAST(r.end_tick - r.start_tick AS REAL) / (SELECT m.tick_rate FROM matches m WHERE m.id = r.match_id)), r.bomb_site, r.mvp, COALESCE(mp.name, ''), " +
+  "SELECT r.number, r.winner, r.reason, r.bomb_site, r.mvp, COALESCE(mp.name, ''), " +
   "COALESCE(re.first_kill_steam, ''), COALESCE(fp.name, ''), COALESCE(re.first_death_steam, ''), COALESCE(dp.name, ''), " +
   "CASE WHEN EXISTS (SELECT 1 FROM kill_credit kc0 WHERE kc0.match_id = r.match_id) " +
   "THEN (SELECT COUNT(*) FROM events e JOIN kill_credit kc ON kc.match_id = e.match_id AND kc.seq = e.seq WHERE e.match_id = r.match_id AND e.round = r.number AND kc.counts_as_kill = 1) END, " +
@@ -154,23 +160,23 @@ export function dimPres(u, subject, dim) {
 // {placeholder} fill for catalog copy: the strings catalog's fill.
 export const fill = S.fill;
 
-// The round row of a rounds read, shaped for the panel.
+// The round row of a rounds read, shaped for the panel (SQL_ROUNDS' columns;
+// durationS is joined on from getRounds by the panel, see SQL_ROUNDS).
 const ROUND_SPEC = {
   number: [0, 'raw'],
   winner: [1, 'str'],
   reason: [2, 'str'],
-  durationS: [3, 'num'],
-  bombSite: [4, 'str'],
-  mvp: [5, 'str'],
-  mvpName: [6, 'str'],
-  firstKillSteam: [7, 'str'],
-  firstKillName: [8, 'str'],
-  firstDeathSteam: [9, 'str'],
-  firstDeathName: [10, 'str'],
-  kills: [11, 'nullcount'],
-  startTick: [12, 'num'],
-  endTick: [13, 'num'],
-  winnerTeam: [14, 'str'],
+  bombSite: [3, 'str'],
+  mvp: [4, 'str'],
+  mvpName: [5, 'str'],
+  firstKillSteam: [6, 'str'],
+  firstKillName: [7, 'str'],
+  firstDeathSteam: [8, 'str'],
+  firstDeathName: [9, 'str'],
+  kills: [10, 'nullcount'],
+  startTick: [11, 'num'],
+  endTick: [12, 'num'],
+  winnerTeam: [13, 'str'],
 };
 export function roundOf(r) {
   return rowOf(r, ROUND_SPEC);
@@ -212,12 +218,20 @@ export function valueRead(v) {
   return v == null ? NODATA_READ : { state: 'value', value: v, error: '' };
 }
 
-// unitRead is one cell of a unit as its read: pending while the unit is in flight, failed with its error,
-// else the subject's stored value or no data.
+// unitRead is one cell of a unit as its read, through THE presentation
+// (metricstate.js metricPresentation — the one state ladder): pending while the
+// unit is in flight or owed (processing, or behind with no stored row — the
+// grey dot, never the yellow no-data dot), failed with its error, else the
+// subject's stored value or the no-data read. The read keeps the error text the
+// presentation never carries.
 export function unitRead(u, key) {
-  if (!u || u.pending || u.state === 'processing') return PENDING_READ;
-  if (u.state === 'failed') return { state: 'failed', value: null, error: u.error };
-  return u.map.has(key) ? { state: 'value', value: u.map.get(key), error: '' } : NODATA_READ;
+  if (!u || u.pending) return PENDING_READ;
+  const row = u.map && u.map.has(key) ? { value: u.map.get(key) } : null;
+  const p = metricPresentation(u.state, row, false);
+  if (p.kind === 'value') return { state: 'value', value: p.value, error: '' };
+  if (p.kind === 'nodata') return NODATA_READ;
+  if (p.kind === 'pending') return PENDING_READ;
+  return { state: p.state, value: null, error: u.error };
 }
 
 // metricTitle is a cell's or header's tooltip: its formula (the catalog doc, else the metric name) plus the

@@ -23,7 +23,6 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/budget"
 	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/encbuild"
-	"github.com/ChristianWSmith/spectra/internal/encounter"
 	"github.com/ChristianWSmith/spectra/internal/library"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
@@ -529,11 +528,13 @@ func (s *AnalyticsService) SetAnalysisConfig(in AnalysisConfigInput) (AnalysisCo
 	if err := checkAimBound("burst minimum shots", "shots", next.BurstMinShots, thresholds.BurstMinShotsMin, thresholds.BurstMinShotsMax); err != nil {
 		return AnalysisConfigView{}, err
 	}
-	// The visibility bounds: the grid's points per edge (encounter.MinGridN..MaxGridN),
-	// at least one point required (the cap per view is the runtime's), and the timeline
-	// rules are counts that are never negative (0 = off for min, gap and distance).
-	if next.VisGridN < encounter.MinGridN || next.VisGridN > encounter.MaxGridN {
-		return AnalysisConfigView{}, fmt.Errorf("visibility grid density must be between %d and %d points per edge", encounter.MinGridN, encounter.MaxGridN)
+	// The visibility bounds: the grid's points per edge (the registry's
+	// VIS_GRID_N_MIN..VIS_GRID_N_MAX, the same entries the sampler validates and
+	// the Analysis Primitives inputs show), at least one point required (the cap
+	// per view is the runtime's), and the timeline rules are counts that are never
+	// negative (0 = off for min, gap and distance).
+	if next.VisGridN < thresholds.VisGridNMin || next.VisGridN > thresholds.VisGridNMax {
+		return AnalysisConfigView{}, fmt.Errorf("visibility grid density must be between %d and %d points per edge", thresholds.VisGridNMin, thresholds.VisGridNMax)
 	}
 	if next.VisRequired < 1 {
 		return AnalysisConfigView{}, errors.New("visibility points required must be at least 1")

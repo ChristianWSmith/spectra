@@ -442,8 +442,9 @@
             </td>
           </tr>
         {/each}
-        <!-- The totals: the sum of the rows SHOWN above (never the stored side
-             total), so a bot-laden match cannot disagree with the table. -->
+        <!-- The totals: the STORED side totals of the round (sideTotals, the
+             raw_round_econ_series metric — round_economy.equip_value, bots
+             included), never a sum of the rows shown above. -->
         <tr class="econ-gear-totals">
           <td class="econ-gear-ct">{DASH}<span class="sr-only">{S.economy.gearTotal}</span></td>
           <td class="num mono econ-gear-ct">{L.total == null ? DASH : fmtMoney(L.total)}</td>
