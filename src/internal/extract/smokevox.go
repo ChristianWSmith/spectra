@@ -1,15 +1,13 @@
 package extract
 
 import (
-	"sort"
 	"strings"
 
 	demoinfocs "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 
-	"github.com/ChristianWSmith/spectra/internal/models"
-	"github.com/ChristianWSmith/spectra/internal/smokevox"
+	"github.com/ChristianWSmith/spectra/internal/smokerule"
 )
 
 // Per-smoke voxel journal capture: CSmokeGrenadeProjectile's
@@ -47,38 +45,13 @@ import (
 // nearestSmokeRec uses — because events may dispatch outside the frames
 // the entity was observable in, and entity ids recycle across rounds.
 
-// SmokeVoxRecord is one smoke generation's captured journal: the stored
-// round it lived in, its entity id, the detonation tick and position
-// (world = det + (cell − 15.5)·20 per axis, 20 u cells — the mapping
-// pinned on golden), the expiry tick (0 when the demo never sent
-// SmokeExpired for it), the log bytes verbatim (m_VoxelFrameData
-// walked exactly to m_nVoxelFrameDataSize), and — materialized after the
-// parse by the canonical reconstruction (internal/smokevox: decode →
-// growth → HE carve) — the resolved cell delta stream the sidecar stores
-// so the replay draws the SAME cells visibility stamped against.
-type SmokeVoxRecord struct {
-	Entity  int
-	Round   int
-	DetTick int
-	ExpTick int
-	DetX    float64
-	DetY    float64
-	DetZ    float64
-	Log     []byte
-	// Cells is the resolved +cell/−cell delta stream (smokevox.Delta,
-	// ticks ascending). nil when the journal did not decode — the replay
-	// then falls back to reconstructing from Log, and visibility fell
-	// back to the sphere.
-	Cells []smokevox.Delta
-}
-
 // SmokeVoxSink receives every captured smoke generation in ONE batch
 // after the parse ends (the log is only final then — the entity must have
 // left the stream or the demo ended). Implementations must not retain the
 // slice's inner slices. An error returned aborts the parse's result,
 // exactly like the other sinks' post-parse deliveries.
 type SmokeVoxSink interface {
-	AddSmokeVoxels(recs []SmokeVoxRecord) error
+	AddSmokeVoxels(recs []smokerule.SmokeVoxRecord) error
 }
 
 // voxLifeEvent is one lifecycle event (SmokeStart/SmokeExpired) kept for
@@ -190,79 +163,34 @@ func smokeEntity(gs *demoinfocs.GameState, id int) bool {
 	return strings.Contains(proj.Entity.ServerClass().Name(), "SmokeGrenadeProjectile")
 }
 
-// finish pairs every generation with its lifecycle events and returns the
-// capture batch, deterministically ordered (round, entity, detonation
-// tick) so the sidecar's bytes are stable across parses of the same demo.
-// A generation with no log bytes, or with no detonation position anywhere
-// (event origin or observable origin), is dropped — the replay cannot
-// place cells without them, and guessing is forbidden.
-func (s *smokeVoxSampler) finish() []SmokeVoxRecord {
-	out := make([]SmokeVoxRecord, 0, len(s.gens))
+// finish hands the capture batch to the smoke rule (smokerule.Pair): the raw
+// generations and lifecycle events are paired there, deterministically ordered
+// (round, entity, detonation tick), so the sidecar's bytes are stable across
+// parses of the same demo.
+func (s *smokeVoxSampler) finish() []smokerule.SmokeVoxRecord {
+	gens := make([]smokerule.Generation, 0, len(s.gens))
 	for _, g := range s.gens {
-		if g.size <= 0 || int64(len(g.buf)) < g.size {
-			continue // never observed a log frame
-		}
-		det := nearestVoxEvent(s.dets, g, -64, 0)
-		rec := SmokeVoxRecord{
-			Entity:  g.id,
-			Round:   g.round,
-			DetTick: det.tick,
-			DetX:    det.x,
-			DetY:    det.y,
-			DetZ:    det.z,
-			Log:     append([]byte(nil), g.buf[:g.size]...),
-		}
-		if det.tick == 0 {
-			// No SmokeStart inside the window: the log's first frame is
-			// pinned to detonation +[0..4] ticks on golden, so the first
-			// observable tick IS the detonation for pairing purposes.
-			rec.DetTick = g.firstTick
-		}
-		if !det.hasPos {
-			if !g.haveOrigin {
-				continue // no honest position: never a guessed one
-			}
-			rec.DetX, rec.DetY, rec.DetZ = g.lastX, g.lastY, g.lastZ
-		}
-		if exp := nearestVoxEvent(s.exps, g, 0, 64); exp.tick != 0 {
-			rec.ExpTick = exp.tick
-		}
-		out = append(out, rec)
+		gens = append(gens, g.raw())
 	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].Round != out[j].Round {
-			return out[i].Round < out[j].Round
-		}
-		if out[i].Entity != out[j].Entity {
-			return out[i].Entity < out[j].Entity
-		}
-		return out[i].DetTick < out[j].DetTick
-	})
-	return out
+	return smokerule.Pair(gens, lifeRecs(s.dets), lifeRecs(s.exps))
 }
 
-// nearestVoxEvent pairs a generation with the lifecycle event of the same
-// entity id inside the tick window [g.firstTick+lo, g.lastTick+hi],
-// preferring the closest to the generation's start — the format probe's
-// nearestSmokeRec rule. Returns a zero-valued event when nothing pairs.
-func nearestVoxEvent(recs []voxLifeEvent, g *smokeVoxGen, lo, hi int) voxLifeEvent {
-	best, bestD := voxLifeEvent{}, int(^uint(0)>>1)
-	for _, r := range recs {
-		if r.id != g.id || r.tick < 0 {
-			continue
-		}
-		if r.tick < g.firstTick+lo || r.tick > g.lastTick+hi {
-			continue
-		}
-		d := r.tick - g.firstTick
-		if d < 0 {
-			d = -d
-		}
-		if d < bestD {
-			best, bestD = r, d
-		}
+// raw is the generation's observation as the rule reads it.
+func (g *smokeVoxGen) raw() smokerule.Generation {
+	return smokerule.Generation{
+		Entity: g.id, Round: g.round, FirstTick: g.firstTick, LastTick: g.lastTick,
+		Size: g.size, Buf: g.buf,
+		LastX: g.lastX, LastY: g.lastY, LastZ: g.lastZ, HaveOrigin: g.haveOrigin,
 	}
-	return best
+}
+
+// lifeRecs converts the captured lifecycle events to the rule's form.
+func lifeRecs(recs []voxLifeEvent) []smokerule.Lifecycle {
+	out := make([]smokerule.Lifecycle, 0, len(recs))
+	for _, r := range recs {
+		out = append(out, smokerule.Lifecycle{Entity: r.id, Tick: r.tick, X: r.x, Y: r.y, Z: r.z, HasPos: r.hasPos})
+	}
+	return out
 }
 
 // smokeVoxNumProp reads a numeric entity prop as int64 (the same value
@@ -371,60 +299,4 @@ func smokeVoxByteVal(v any) (byte, bool) {
 	default:
 		return 0, false
 	}
-}
-
-// SmokeVoxKey joins a captured journal to its window-build volume: the
-// stored round plus the projectile entity id — the SAME key the replay's
-// journal map uses (smokeVoxKey(round, entity) in smokevoxels.js), so the
-// stamped visibility and the drawn cells address one smoke identically.
-type SmokeVoxKey struct {
-	Round, Entity int
-}
-
-// MaterializeSmokeVoxels runs the canonical reconstruction
-// (internal/smokevox) over every captured journal: decode → growth → HE
-// carve, once, after the match's detonation rows exist. Each record gains
-// its resolved cell delta stream (the sidecar's `cells` field), and the
-// returned map gives the window stamping the SAME timelines — the owner's
-// marriage ruling (2026-12-06): visibility and the replay's voxel
-// propagation are one truth. A journal that does not decode keeps Cells
-// nil (the replay falls back to reconstructing from Log; visibility falls
-// back to the sphere) — absence is ordinary, never a guess.
-func MaterializeSmokeVoxels(recs []SmokeVoxRecord, blasts []smokevox.Blast) map[SmokeVoxKey]*smokevox.Timeline {
-	out := make(map[SmokeVoxKey]*smokevox.Timeline, len(recs))
-	for i := range recs {
-		r := &recs[i]
-		frames, err := smokevox.DecodeLog(r.Log)
-		if err != nil || len(frames) == 0 {
-			continue
-		}
-		tl := smokevox.Reconstruct(frames, r.DetTick)
-		if tl == nil {
-			continue
-		}
-		tl.Det = [3]float64{r.DetX, r.DetY, r.DetZ}
-		tl.ExpTick = r.ExpTick
-		tl.ApplyBlasts(blasts)
-		r.Cells = tl.Deltas()
-		out[SmokeVoxKey{Round: r.Round, Entity: r.Entity}] = tl
-	}
-	return out
-}
-
-// HEBlasts is the carve's input: the match's HE detonation rows only
-// (owner ruling 2026-12-06: HE `grenadeBlast` rows, C4 excluded v1).
-// A row with no position cannot place a carve sphere — skipped, never a
-// guessed origin.
-func HEBlasts(events []models.Event) []smokevox.Blast {
-	var out []smokevox.Blast
-	for _, e := range events {
-		if e.Kind != models.EventGrenade || models.UtilityWeaponKind(e.Weapon) != "he" {
-			continue
-		}
-		if e.PosX == nil || e.PosY == nil || e.PosZ == nil {
-			continue
-		}
-		out = append(out, smokevox.Blast{Tick: e.Tick, X: *e.PosX, Y: *e.PosY, Z: *e.PosZ})
-	}
-	return out
 }

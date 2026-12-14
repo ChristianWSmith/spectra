@@ -3,14 +3,16 @@ package extract
 import (
 	"context"
 	"testing"
+
+	"github.com/ChristianWSmith/spectra/internal/smokerule"
 )
 
 // recordingSmokeVoxSink keeps one parse's captured journal batch.
 type recordingSmokeVoxSink struct {
-	recs []SmokeVoxRecord
+	recs []smokerule.SmokeVoxRecord
 }
 
-func (s *recordingSmokeVoxSink) AddSmokeVoxels(recs []SmokeVoxRecord) error {
+func (s *recordingSmokeVoxSink) AddSmokeVoxels(recs []smokerule.SmokeVoxRecord) error {
 	s.recs = append(s.recs, recs...)
 	return nil
 }

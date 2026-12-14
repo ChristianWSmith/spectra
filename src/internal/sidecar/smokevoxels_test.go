@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/ChristianWSmith/spectra/internal/extract"
+	"github.com/ChristianWSmith/spectra/internal/smokerule"
 )
 
 // The smoke voxel journal stream (smokevoxels.go): one JSON document of
@@ -22,7 +22,7 @@ func TestSmokeVoxelJournalsRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewWriter: %v", err)
 	}
-	recs := []extract.SmokeVoxRecord{
+	recs := []smokerule.SmokeVoxRecord{
 		{Entity: 7, Round: 2, DetTick: 100, ExpTick: 1512,
 			DetX: 12.34, DetY: -5.67, DetZ: 4.0, Log: []byte{0x01, 0x02, 0x03}},
 		{Entity: 9, Round: 1, DetTick: 50, Log: []byte{0xff, 0x00, 0x7f}},
@@ -91,7 +91,7 @@ func TestSmokeVoxelJournalsAbsence(t *testing.T) {
 // Determinism: the same capture batch in any delivery order yields the
 // same document bytes (the writer sorts (round, entity, detTick)).
 func TestSmokeVoxelJournalsDeterministic(t *testing.T) {
-	recs := []extract.SmokeVoxRecord{
+	recs := []smokerule.SmokeVoxRecord{
 		{Entity: 4, Round: 3, DetTick: 200, DetX: 1.5, Log: []byte{1, 2, 3, 4}},
 		{Entity: 4, Round: 1, DetTick: 60, DetX: -2, Log: []byte{9, 8}},
 		{Entity: 2, Round: 1, DetTick: 70, DetX: 7.25, ExpTick: 999, Log: []byte{5}},
@@ -103,9 +103,9 @@ func TestSmokeVoxelJournalsDeterministic(t *testing.T) {
 		if err != nil {
 			t.Fatalf("NewWriter: %v", err)
 		}
-		order := []extract.SmokeVoxRecord{recs[0], recs[1], recs[2]}
+		order := []smokerule.SmokeVoxRecord{recs[0], recs[1], recs[2]}
 		if i == 1 {
-			order = []extract.SmokeVoxRecord{recs[2], recs[0], recs[1]}
+			order = []smokerule.SmokeVoxRecord{recs[2], recs[0], recs[1]}
 		}
 		if err := w.AddSmokeVoxels(order); err != nil {
 			t.Fatalf("AddSmokeVoxels: %v", err)

@@ -24,8 +24,8 @@ import (
 
 	"github.com/ChristianWSmith/spectra/internal/asidecar"
 	"github.com/ChristianWSmith/spectra/internal/encounter"
-	"github.com/ChristianWSmith/spectra/internal/extract"
 	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/smokerule"
 	"github.com/ChristianWSmith/spectra/internal/smokevox"
 )
 
@@ -37,7 +37,7 @@ type Inputs struct {
 	Frames   []asidecar.Frame
 	Ticks    []asidecar.TickFrame
 	Doors    []encounter.DoorTrack
-	Journals []extract.SmokeVoxRecord
+	Journals []smokerule.SmokeVoxRecord
 	HE       []smokevox.Blast
 	Shots    []encounter.Shot
 	Rounds   map[int]encounter.Range
@@ -173,15 +173,15 @@ func applyTick(f *encounter.Frame, tf asidecar.TickFrame, speeds []*float64) {
 
 // joinedSmokes pairs each smoke volume with its reconstructed voxel timeline
 // by (round, entity); an unjoined volume keeps the sphere fallback.
-func joinedSmokes(smokes []encounter.SmokeVolume, journals []extract.SmokeVoxRecord, he []smokevox.Blast) []encounter.SmokeVolume {
+func joinedSmokes(smokes []encounter.SmokeVolume, journals []smokerule.SmokeVoxRecord, he []smokevox.Blast) []encounter.SmokeVolume {
 	out := append([]encounter.SmokeVolume(nil), smokes...)
 	if len(journals) == 0 {
 		return out
 	}
-	recs := append([]extract.SmokeVoxRecord(nil), journals...)
-	tls := extract.MaterializeSmokeVoxels(recs, he)
+	recs := append([]smokerule.SmokeVoxRecord(nil), journals...)
+	tls := smokerule.MaterializeSmokeVoxels(recs, he)
 	for i := range out {
-		if tl := tls[extract.SmokeVoxKey{Round: out[i].Round, Entity: out[i].Entity}]; tl != nil {
+		if tl := tls[smokerule.SmokeVoxKey{Round: out[i].Round, Entity: out[i].Entity}]; tl != nil {
 			out[i].Cells = tl
 		}
 	}

@@ -13,6 +13,7 @@ import (
 
 	"github.com/ChristianWSmith/spectra/internal/encounter"
 	"github.com/ChristianWSmith/spectra/internal/extract"
+	"github.com/ChristianWSmith/spectra/internal/smokerule"
 )
 
 // Writer appends sampled frames to a match's positions.bin in ≤256-frame
@@ -68,7 +69,7 @@ type Writer struct {
 	// smokeVox are the per-smoke voxel journals (smokevoxels.go): the
 	// parse's one capture batch, serialized once to smokevoxels.json by
 	// Close.
-	smokeVox []extract.SmokeVoxRecord
+	smokeVox []smokerule.SmokeVoxRecord
 
 	// doorTracks is the parse's door pose timeline (doors.go): buffered
 	// from the ONE AddDoors call at parse end, serialized once to

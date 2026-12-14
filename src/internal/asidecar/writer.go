@@ -13,6 +13,7 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/encounter"
 	"github.com/ChristianWSmith/spectra/internal/extract"
 	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/smokerule"
 )
 
 // Writer buffers one match's analysis streams during the parse and writes
@@ -371,7 +372,7 @@ func (w *Writer) AddDoors(tracks []encounter.DoorTrack) error {
 
 // smokeWire is one smoke generation as the analysis file stores it: the
 // journal bytes verbatim plus the detonation and expiry facts. The resolved
-// cell stream (extract.SmokeVoxRecord.Cells) is not stored; it is
+// cell stream (smokerule.SmokeVoxRecord.Cells) is not stored; it is
 // materialized from Log by the canonical reconstruction.
 type smokeWire struct {
 	Entity  int        `json:"e"`
@@ -384,7 +385,7 @@ type smokeWire struct {
 
 // AddSmokeVoxels stores every smoke generation's voxel journal. Called once
 // at parse end.
-func (w *Writer) AddSmokeVoxels(recs []extract.SmokeVoxRecord) error {
+func (w *Writer) AddSmokeVoxels(recs []smokerule.SmokeVoxRecord) error {
 	if w.closed {
 		return errors.New("asidecar: AddSmokeVoxels after Close")
 	}

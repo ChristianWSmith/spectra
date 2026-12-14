@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/klauspost/compress/zstd"
@@ -204,7 +205,9 @@ func goldenDerivationOutputs(t *testing.T) map[string]string {
 		if err != nil {
 			t.Fatalf("stamp %s: %v", d.Name, err)
 		}
-		if !ok || stamp != fps[d.Name] {
+		// The stored stamp is "<fingerprint>:<geometry hash>" for EncounterBuild
+		// (encbuild.Stamp); only the fingerprint part is compared here.
+		if fp, _, _ := strings.Cut(stamp, ":"); !ok || fp != fps[d.Name] {
 			t.Errorf("derivation %s stamp = %q (written %v), want its fingerprint %q", d.Name, stamp, ok, fps[d.Name])
 		}
 		h := sha256.New()
