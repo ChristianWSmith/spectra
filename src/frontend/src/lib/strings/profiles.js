@@ -166,7 +166,7 @@ export const profiles = {
   // P2 trend (DESIGN 5.6): the chart, its legend, tooltip and outcome strip.
   trendLegendMatch: 'Match',
   trendLegendRolling: 'Rolling mean, last {n}',
-  trendLegendWindow: 'Window mean',
+  trendLegendWindow: 'Career (all time)',
   trendNotEnough: 'Not enough matches for a trend yet',
   trendSummary: '{label} trend: {min} to {max}',
   trendTip: '{map} · CT {ct} – T {t} · {result}',
