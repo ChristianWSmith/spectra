@@ -7,6 +7,9 @@ export const UTIL_BLIND_FLOOR_MS = 300;
 // UTIL_BLIND_CAP_MS (ms): per enemy, teammate or self, per flash: summed blind time capped at this (4.87 s)
 export const UTIL_BLIND_CAP_MS = 4870;
 
+// CROUCH_HEIGHT (world units): crouched player hull height: the clearance a floor deck needs and the smallest gap between two floor heights that can hold a player (54)
+export const CROUCH_HEIGHT = 54;
+
 // UTIL_CARRY_MAX (grenades): most grenades one player may hold in a loadout, however they are split (Competitive: 4)
 export const UTIL_CARRY_MAX = 4;
 

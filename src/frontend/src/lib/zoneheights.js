@@ -10,15 +10,16 @@
 // The two step sizes are the registered movement heights (thresholds JUMP_UNITS and CROUCH_JUMP_UNITS,
 // CS2.md "Jump height: 56 moving vs 65 stationary crouch"): a normal jump tops out at 56 units, a
 // stationary crouch jump at 65. Do not add other step sizes here.
-import { JUMP_UNITS, CROUCH_JUMP_UNITS } from './thresholds.generated.js';
+import { JUMP_UNITS, CROUCH_JUMP_UNITS, CROUCH_HEIGHT } from './thresholds.generated.js';
 
 // A floor's columns within this radius (world units) of a point are its candidates.
 // Columns are 16 units wide on a grid of `cell` units; 128 covers a room's worth.
 export const FLOOR_SEARCH_RADIUS = 128;
 
 // Two heights at least this far apart are different floors (CS2's crouched player
-// height, the same split the replay uses: replay/elevation.js LEVEL_GAP).
-const FLOOR_GAP = 54;
+// height, the same split the replay uses: replay/elevation.js LEVEL_GAP). The value is the
+// registered threshold CROUCH_HEIGHT (CS2.md "Crouched player hull height (54 units)").
+const FLOOR_GAP = CROUCH_HEIGHT;
 
 // The primitives, in the order the buttons show them.
 export const PRIMITIVES = [

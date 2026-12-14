@@ -2675,3 +2675,21 @@ at the end of the section.
   (0 matches, 2026-12-12) +
   https://pkg.go.dev/github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common#Player
   (2026-12-12).
+
+- **Crouched player hull height (54 units)** — **Answer** — a crouched
+  player's collision hull is **54 units** tall (standing hull 72, width and
+  depth 32). So a crouched player needs 54 units of vertical clearance, and
+  two floor heights less than 54 apart cannot hold a player between them —
+  the basis of the floor map's clearance probe (`floors.CrouchHeight`) and
+  the replay's elevation level split (`LEVEL_GAP`, the same value the zone
+  editor's floor gap uses). In code the value is registered once as the
+  threshold `CROUCH_HEIGHT` (`thresholds.CrouchHeight`).
+  **Source** —
+  https://docs.rs/cs2-nav/latest/src/cs2_nav/constants.rs.html
+  (`PLAYER_CROUCH_HEIGHT: f64 = 54.0`, beside `PLAYER_HEIGHT: 72.0` and
+  `PLAYER_WIDTH: 32.0`, the file citing Valve's CS:GO Mapper's Reference;
+  retrieved 2026-12-14); Valve Developer Community, *Counter-Strike: Global
+  Offensive Mapper's Reference* (player dimensions: 72 standing, 54
+  crouched, 32 wide), as quoted at
+  https://www.worldofleveldesign.com/categories/csgo-tutorials/csgo-sdk-beginner-03-scale-dimension-proportion.php
+  (2013-02-05, retrieved 2026-12-14).

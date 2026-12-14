@@ -18,6 +18,13 @@
 // "verticalsections"), and exactly ONE band claims that value: the one
 // whose zMin it is. Never both.
 //
+// This module is THE rule (the elevation/layer rule's canonical home).
+// The server-side sample pass restates it cell for cell in Go —
+// HeatmapFilter.zInBand (src/analyticservice.go, cited on HeatmapFilter)
+// — because a heatmap raster or a zone-value read is computed there; it
+// must agree with this function, and heatmap_kinds_test.go pins THAT twin
+// against these cases so a divergence fails in Go too.
+//
 // Missing/invalid Z (null/undefined/NaN), or a Z outside every band,
 // falls back to the DEFAULT layer — index 0, the order the extractor
 // writes (default first). Never throws, never guesses a non-default

@@ -292,6 +292,19 @@ func zoneTallyForMatches(st *store.Store, matchIDs []int64, kind string, f Heatm
 // (zoneKDFoldText); every other kind runs once. An empty match set is an
 // empty result, never an error (what a scope that selects nothing — or a
 // map with no ready matches — serves).
+//
+// Why this layer exists beside the stored zone metrics (the
+// duplication question): the stored match_zone_<kind> / career_zone_<kind>
+// / map_zone_<kind> family is THE statistic — same population, same
+// credit gates, same folds — but a stored value is keyed only by
+// (subject, dim), so it cannot answer a HeatmapFilter (round range,
+// player list, side-at-round, z band) at read time, and those predicates
+// ARE the zone panels' controls (MatchZones / ProfileZones / MapZones
+// fire this read on Generate). This read serves that filtered surface and
+// nothing else: with an empty filter it must equal the stored rows
+// cell-for-cell, which TestZoneValuesMatchStoredZoneMetrics pins for
+// every zone kind and both grains. An unfiltered surface reads the
+// metric, never this.
 func zoneValuesForMatches(st *store.Store, matchIDs []int64, kind string, f HeatmapFilter) ([]ZoneValue, error) {
 	if err := validZoneValuesKind(kind); err != nil {
 		return nil, err
