@@ -1,5 +1,20 @@
 # User-authored YAML metric rules — roadmap research
 
+> **Status: SUPERSEDED (2026-12-14).** The metric engine this report
+> describes ("frozen v1 aggregate grammar") no longer exists: metrics
+> are **raw SQL with stored values**, authored directly in the Builder
+> (`frontend/src/lib/views/Builder.svelte` over
+> `components/SourceEditor.svelte`, Monaco), validated by the one save
+> gate (`internal/metrics` `CheckRawSave` over `GateSQL`), expanded
+> through macros (`internal/store/ExpandMetricMacros`), and computed on
+> read by the read gate (`AGENTS.md` metric pipeline; no sweep, no
+> eager compute). User-authored metric rules therefore exist natively —
+> a YAML layer would be a weaker second expression language, and the
+> owner retires that direction (PATH.md D5). **Do not build this item
+> as written.** The report below is kept as the historical record; its
+> "Current state" section has been refreshed where claims would
+> otherwise mislead (claims that were true at writing are marked).
+
 **Unit:** export-metrics · **Priority tier:** P1 · **Date:** 2026-11-10
 **LoE (aggregate):** M — YAML schema + validation, a user rules dir with
 disk→DB sync, export/import, and the thresholds home reuse four existing
@@ -23,6 +38,48 @@ choice, not capability.
    YAML authoring for power users with export/import
 
 ## Current state
+
+**Refreshed 2026-12-14 (the metric pipeline changed underneath this
+report):** definitions are still rows in `metrics` (`internal/store/schema.sql`),
+but everything about *how they run* moved —
+
+- **Raw SQL, stored values, read gate.** A metric's `expr` is a macro
+  form the editor shows; the save gate expands it to `run_expr` (the
+  expanded SQL that runs) through `internal/store/ExpandMetricMacros`.
+  Values are **stored** per bound scope (`internal/store/metric_scope.go`)
+  and computed when a read asks for them by the read gate
+  (`internal/metrics/read_gate.go` — no sweep, no eager compute, no
+  row cap, no timeout; metric SQL runs on the read-only connection).
+  Freshness is tracked per unit (`store.MetricCoverage`, behind
+  predicate) and reached through `metric('…')` references
+  (`metric_deps`), not a `denominator` field.
+- **The grammar is gone.** `metrics.Compile`/`whitelist.go`'s frozen
+  v1 aggregate language and its nine whitelisted sources were retired
+  with the SQL port; the allowlist that remains is the *table*
+  allowlist the save gate enforces (`internal/store/metric_gate.go`).
+  The gap list below (no joins, no cross-source, no arithmetic between
+  aggregations) no longer applies — user SQL has all of it, plus
+  macros (`{{HUMAN:…}}`, `{{CONST:…}}`, `{{CAREER_HEAD}}`, …) and the
+  reserved binds `:match_id` / `:steam_id` / `:round`.
+- **The Builder is a source editor, not a form.** `Builder.svelte`
+  edits through `components/SourceEditor.svelte` (Monaco, with a
+  textarea fallback) with a debounced live check
+  (`ValidateExpr` → the same save gate) and a preview; save derives
+  touched tables and re-derives `metric_deps`
+  (`store.SaveMetricWithDeps`). Builtins are seeded rows
+  (`schema.sql`) that may be overridden in place (`builtin_overrides`).
+- **Thresholds moved too.** Tunable analysis values are
+  `thresholds.All` registry entries (`internal/thresholds`, generated
+  into `frontend/src/lib/thresholds.generated.js`) and
+  `analysis_settings` rows — never YAML fields, never a metrics-table
+  column.
+- **Still true:** origins are `builtin|user|plugin` (plugins ship
+  metric rows through `ReplacePluginMetrics`), there is still no YAML
+  anywhere in application code, and export/import of *rulesets* was
+  never built (the one residual gap, if anyone still wants it).
+
+What follows is the 2026-11-10 analysis, kept for history; treat its
+"Current state" bullets as describing that date unless flagged above.
 
 - **Metric definitions are DB rows, evaluated on read.** The `metrics`
   table (`internal/store/schema.sql`, column list pinned by a coordination
