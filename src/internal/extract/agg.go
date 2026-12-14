@@ -203,12 +203,6 @@ type agg struct {
 	// (which that event fires before — see freezeEnd).
 	halfPending bool
 
-	// victimHP tracks each participant's current-round health so damage
-	// can be capped at the victim's remaining HP (external ADR basis —
-	// overkill is not damage dealt). Reset every RoundStart; seeded from
-	// the player_hurt `health` field (HP after the hit).
-	victimHP map[uint64]int
-
 	ctTeam teamFinal
 	tTeam  teamFinal
 
@@ -333,7 +327,6 @@ func newAgg() *agg {
 		players:       make(map[uint64]*playerAgg),
 		finalPresent:  make(map[uint64]bool),
 		participation: make(map[uint64]map[int]bool),
-		victimHP:      make(map[uint64]int),
 		lastMVP:       make(map[uint64]int),
 		lastSpent:     make(map[uint64]int),
 		lastHeldUtil:  make(map[uint64]string),
@@ -444,7 +437,7 @@ func (a *agg) applyFinal(finals []finalPlayer) {
 // (extract.roundSeeds) read it, and build.renumber then renumbers the
 // stored (counted) rounds onto the dense 1..N numbering.
 //
-// Per-round state (roundKills, victimHP, lastHeldUtil) is
+// Per-round state (roundKills, lastHeldUtil) is
 // reset at EVERY round start, counted or not — roundStart is the ONE
 // round-reset home, and a discarded round still closes a stretch of play
 // the next round must not inherit.
@@ -466,8 +459,6 @@ func (a *agg) roundStart(tick int, warmup, pregame bool, timeLimit int, objectiv
 			startTick: tick,
 		})
 	}
-	// Health resets with the round: every player spawns back at 100 HP.
-	a.victimHP = make(map[uint64]int)
 	// The last-held util is a PER-ROUND fact (the death-drop rule scopes
 	// it to the round the death happens in) — cleared with the rest of
 	// the per-round state here, the ONE round-reset home.
@@ -1071,6 +1062,7 @@ type hurtInfo struct {
 	healthDamage      int
 	healthDamageTaken int
 	health            int
+	armor             int
 	hitgroup          string
 	// Victim hit position at handler time (nil when unknown).
 	posX, posY, posZ *float64
@@ -1083,46 +1075,20 @@ func (a *agg) hurt(h hurtInfo) {
 	// Every PlayerHurt of a counted round becomes an event; stat
 	// accumulation below is additionally gated on real (post-match).
 	//
-	// same is the ONE side computation of this row: it stamps the event
-	// (SameSide) AND gates the attacker's stat below — true iff both
-	// sides were known and equal at the event (extract.sameSide), so
-	// false covers enemy AND unknown (owner ruling 2026-11-17: damage
-	// stats differentiate enemy damage; FF stays an accounting quantity
-	// inside expressions/filters). The "count ENEMY damage only" gate
-	// reads the identical predicate — a strict known-and-different rule
-	// would desynchronize the stamp from total_damage.
-	same := sameSide(h.attackerSide, h.victimSide)
-	// capped is the row's HP-capped credit stamp (owner ruling 2026-11-17
-	// "fix the metric until they match"; M7 weapon-damage gate
-	// escalation, 2026-11-18): the exact value the per-weapon damage
-	// fold credits for THIS hit, stamped where the cap replay already
-	// runs with full event order (capDamage below). Every stats-eligible
-	// hit runs the replay — team/world hits drain HP too — but only
-	// `real` play credits: a post-match hit stamps 0 and never touches
-	// the HP replay (the fold's `real` gate; §6.5 blocks joining rounds
-	// into a weapon partition, so the fact must be row-local). The enemy
-	// gate is deliberately NOT stamped here: SameSide + the actor
-	// columns carry it, exactly where every other damage seed reads it.
-	capped := 0
-	if h.real {
-		// Health bookkeeping for EVERY real hit (team/world damage drains HP
-		// too) — the returned credit is capped at the victim's remaining HP.
-		capped = a.capDamage(h.victimKey, h.healthDamage, h.health)
-	}
 	a.addEvent(models.Event{
-		Tick:      h.tick,
-		Kind:      models.EventDamage,
-		PostMatch: !h.real,
-		Attacker:  keyStr(h.attackerKey),
-		Victim:    keyStr(h.victimKey),
-		Weapon:    h.weapon,
-		Dmg:       h.healthDamage,
-		SameSide:  same,
-		CappedDmg: capped,
-		Hitgroup:  h.hitgroup,
-		PosX:      h.posX,
-		PosY:      h.posY,
-		PosZ:      h.posZ,
+		Tick:         h.tick,
+		Kind:         models.EventDamage,
+		PostMatch:    !h.real,
+		Attacker:     keyStr(h.attackerKey),
+		Victim:       keyStr(h.victimKey),
+		Weapon:       h.weapon,
+		Dmg:          h.healthDamage,
+		VictimHealth: h.health,
+		VictimArmor:  h.armor,
+		Hitgroup:     h.hitgroup,
+		PosX:         h.posX,
+		PosY:         h.posY,
+		PosZ:         h.posZ,
 		DetailJSON: detailJSON(map[string]any{
 			"attacker":    h.attackerName,
 			"victim":      h.victimName,
@@ -1130,44 +1096,6 @@ func (a *agg) hurt(h hurtInfo) {
 		}),
 	}, "player_hurt")
 
-}
-
-// capDamage credits one hit at most the victim's remaining HP — external
-// ADR/total-damage boards do not count overkill (a 115-damage AWP hit on
-// a 10-HP player dealt 10 damage). HP is tracked per round, starting at
-// 100, and updated from the player_hurt `health` field (the victim's HP
-// AFTER the hit), which is authoritative — simulating `before - dmg`
-// drifts (events the extractor does not model, e.g. world damage).
-// Returns the damage credit for this hit (0 when the victim is already
-// down or the hit is outside a tracked victim).
-func (a *agg) capDamage(victim uint64, dmg, healthAfter int) int {
-	if victim == 0 || dmg <= 0 {
-		return 0
-	}
-	before, ok := a.victimHP[victim]
-	if !ok {
-		before = 100
-	}
-	dealt := dmg
-	switch {
-	case before <= 0:
-		dealt = 0
-	case dealt > before:
-		dealt = before
-	}
-	after := healthAfter
-	if after < 0 {
-		after = 0
-	}
-	if after == 0 {
-		// `health` is 0 both for a kill and for an absent field: trust the
-		// field only when the simulation agrees the victim went down.
-		if sim := before - dmg; sim > 0 {
-			after = sim
-		}
-	}
-	a.victimHP[victim] = after
-	return dealt
 }
 
 // shot counts one fired shot and stores its typed weapon_fire row. Both

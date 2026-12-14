@@ -688,6 +688,7 @@ func hurtInfoFor(e events.PlayerHurt, r *remap) hurtInfo {
 		healthDamage:      e.HealthDamage,
 		healthDamageTaken: e.HealthDamageTaken,
 		health:            e.Health,
+		armor:             e.Armor,
 		hitgroup:          hitGroupName(e.HitGroup),
 	}
 	if e.Weapon != nil && isUtilityEquipment(e.Weapon.Type) {

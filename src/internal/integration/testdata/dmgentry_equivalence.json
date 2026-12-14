@@ -1,0 +1,1448 @@
+[
+ {
+  "demo": "de_ancient",
+  "players": [
+   {
+    "steam": "",
+    "capAll": 48,
+    "capCounted": 0,
+    "entryKills": 0,
+    "entryDeaths": 0,
+    "bestStreak": 0
+   },
+   {
+    "steam": "76561198093386355",
+    "capAll": 2144,
+    "capCounted": 2144,
+    "entryKills": 1,
+    "entryDeaths": 1,
+    "bestStreak": 3
+   },
+   {
+    "steam": "76561198306129511",
+    "capAll": 1884,
+    "capCounted": 1884,
+    "entryKills": 2,
+    "entryDeaths": 3,
+    "bestStreak": 6
+   },
+   {
+    "steam": "76561198333158396",
+    "capAll": 1475,
+    "capCounted": 1467,
+    "entryKills": 0,
+    "entryDeaths": 4,
+    "bestStreak": 4
+   },
+   {
+    "steam": "76561198386265483",
+    "capAll": 3152,
+    "capCounted": 3152,
+    "entryKills": 7,
+    "entryDeaths": 1,
+    "bestStreak": 5
+   },
+   {
+    "steam": "76561198831555354",
+    "capAll": 1905,
+    "capCounted": 1905,
+    "entryKills": 1,
+    "entryDeaths": 2,
+    "bestStreak": 8
+   },
+   {
+    "steam": "76561198875633179",
+    "capAll": 2701,
+    "capCounted": 2700,
+    "entryKills": 5,
+    "entryDeaths": 1,
+    "bestStreak": 5
+   },
+   {
+    "steam": "76561199009233593",
+    "capAll": 1525,
+    "capCounted": 1525,
+    "entryKills": 2,
+    "entryDeaths": 4,
+    "bestStreak": 2
+   },
+   {
+    "steam": "76561199063238565",
+    "capAll": 1969,
+    "capCounted": 1935,
+    "entryKills": 0,
+    "entryDeaths": 2,
+    "bestStreak": 5
+   },
+   {
+    "steam": "76561199100725838",
+    "capAll": 2622,
+    "capCounted": 2595,
+    "entryKills": 6,
+    "entryDeaths": 7,
+    "bestStreak": 5
+   },
+   {
+    "steam": "76561199180257046",
+    "capAll": 2940,
+    "capCounted": 2940,
+    "entryKills": 5,
+    "entryDeaths": 4,
+    "bestStreak": 8
+   }
+  ],
+  "rounds": [
+   {
+    "number": 1,
+    "firstKill": "76561199100725838",
+    "firstDeath": "76561199009233593"
+   },
+   {
+    "number": 2,
+    "firstKill": "76561198875633179",
+    "firstDeath": "76561199063238565"
+   },
+   {
+    "number": 3,
+    "firstKill": "76561199100725838",
+    "firstDeath": "76561199180257046"
+   },
+   {
+    "number": 4,
+    "firstKill": "76561198386265483",
+    "firstDeath": "76561199100725838"
+   },
+   {
+    "number": 5,
+    "firstKill": "76561198306129511",
+    "firstDeath": "76561198333158396"
+   },
+   {
+    "number": 6,
+    "firstKill": "76561198875633179",
+    "firstDeath": "76561198333158396"
+   },
+   {
+    "number": 7,
+    "firstKill": "76561198093386355",
+    "firstDeath": "76561199009233593"
+   },
+   {
+    "number": 8,
+    "firstKill": "76561199100725838",
+    "firstDeath": "76561198386265483"
+   },
+   {
+    "number": 9,
+    "firstKill": "76561199180257046",
+    "firstDeath": "76561198306129511"
+   },
+   {
+    "number": 10,
+    "firstKill": "76561199100725838",
+    "firstDeath": "76561199009233593"
+   },
+   {
+    "number": 11,
+    "firstKill": "76561198875633179",
+    "firstDeath": "76561199009233593"
+   },
+   {
+    "number": 12,
+    "firstKill": "76561198831555354",
+    "firstDeath": "76561199180257046"
+   },
+   {
+    "number": 13,
+    "firstKill": "76561199180257046",
+    "firstDeath": "76561198306129511"
+   },
+   {
+    "number": 14,
+    "firstKill": "76561198306129511",
+    "firstDeath": "76561198333158396"
+   },
+   {
+    "number": 15,
+    "firstKill": "76561199009233593",
+    "firstDeath": "76561198831555354"
+   },
+   {
+    "number": 16,
+    "firstKill": "76561198875633179",
+    "firstDeath": "76561198333158396"
+   },
+   {
+    "number": 17,
+    "firstKill": "76561199180257046",
+    "firstDeath": "76561199100725838"
+   },
+   {
+    "number": 18,
+    "firstKill": "76561199100725838",
+    "firstDeath": "76561199063238565"
+   },
+   {
+    "number": 19,
+    "firstKill": "76561198386265483",
+    "firstDeath": "76561198875633179"
+   },
+   {
+    "number": 20,
+    "firstKill": "76561198386265483",
+    "firstDeath": "76561199100725838"
+   },
+   {
+    "number": 21,
+    "firstKill": "76561198386265483",
+    "firstDeath": "76561199100725838"
+   },
+   {
+    "number": 22,
+    "firstKill": "76561199100725838",
+    "firstDeath": "76561199180257046"
+   },
+   {
+    "number": 23,
+    "firstKill": "76561198875633179",
+    "firstDeath": "76561199180257046"
+   },
+   {
+    "number": 24,
+    "firstKill": "76561198386265483",
+    "firstDeath": "76561198306129511"
+   },
+   {
+    "number": 25,
+    "firstKill": "76561198386265483",
+    "firstDeath": "76561199100725838"
+   },
+   {
+    "number": 26,
+    "firstKill": "76561199180257046",
+    "firstDeath": "76561198093386355"
+   },
+   {
+    "number": 27,
+    "firstKill": "76561199180257046",
+    "firstDeath": "76561199100725838"
+   },
+   {
+    "number": 28,
+    "firstKill": "76561198386265483",
+    "firstDeath": "76561198831555354"
+   },
+   {
+    "number": 29,
+    "firstKill": "76561199009233593",
+    "firstDeath": "76561199100725838"
+   }
+  ]
+ },
+ {
+  "demo": "de_anubis",
+  "players": [
+   {
+    "steam": "76561198053126645",
+    "capAll": 1144,
+    "capCounted": 1144,
+    "entryKills": 0,
+    "entryDeaths": 3,
+    "bestStreak": 3
+   },
+   {
+    "steam": "76561198121850609",
+    "capAll": 1319,
+    "capCounted": 1309,
+    "entryKills": 3,
+    "entryDeaths": 1,
+    "bestStreak": 5
+   },
+   {
+    "steam": "76561198138272114",
+    "capAll": 1306,
+    "capCounted": 1303,
+    "entryKills": 2,
+    "entryDeaths": 0,
+    "bestStreak": 4
+   },
+   {
+    "steam": "76561198148227267",
+    "capAll": 1083,
+    "capCounted": 1083,
+    "entryKills": 0,
+    "entryDeaths": 1,
+    "bestStreak": 7
+   },
+   {
+    "steam": "76561198168694063",
+    "capAll": 1433,
+    "capCounted": 1433,
+    "entryKills": 2,
+    "entryDeaths": 0,
+    "bestStreak": 3
+   },
+   {
+    "steam": "76561198386265483",
+    "capAll": 1785,
+    "capCounted": 1785,
+    "entryKills": 3,
+    "entryDeaths": 2,
+    "bestStreak": 9
+   },
+   {
+    "steam": "76561198813130822",
+    "capAll": 560,
+    "capCounted": 560,
+    "entryKills": 1,
+    "entryDeaths": 2,
+    "bestStreak": 1
+   },
+   {
+    "steam": "76561199027106648",
+    "capAll": 880,
+    "capCounted": 880,
+    "entryKills": 1,
+    "entryDeaths": 2,
+    "bestStreak": 2
+   },
+   {
+    "steam": "76561199057429019",
+    "capAll": 940,
+    "capCounted": 940,
+    "entryKills": 2,
+    "entryDeaths": 2,
+    "bestStreak": 4
+   },
+   {
+    "steam": "76561199090292046",
+    "capAll": 550,
+    "capCounted": 550,
+    "entryKills": 0,
+    "entryDeaths": 1,
+    "bestStreak": 1
+   }
+  ],
+  "rounds": [
+   {
+    "number": 1,
+    "firstKill": "76561198138272114",
+    "firstDeath": "76561198813130822"
+   },
+   {
+    "number": 2,
+    "firstKill": "76561199057429019",
+    "firstDeath": "76561198121850609"
+   },
+   {
+    "number": 3,
+    "firstKill": "76561198168694063",
+    "firstDeath": "76561199027106648"
+   },
+   {
+    "number": 4,
+    "firstKill": "76561198138272114",
+    "firstDeath": "76561198053126645"
+   },
+   {
+    "number": 5,
+    "firstKill": "76561198121850609",
+    "firstDeath": "76561199057429019"
+   },
+   {
+    "number": 6,
+    "firstKill": "76561198386265483",
+    "firstDeath": "76561199090292046"
+   },
+   {
+    "number": 7,
+    "firstKill": "76561198813130822",
+    "firstDeath": "76561198386265483"
+   },
+   {
+    "number": 8,
+    "firstKill": "76561198121850609",
+    "firstDeath": "76561198053126645"
+   },
+   {
+    "number": 9,
+    "firstKill": "76561198386265483",
+    "firstDeath": "76561199057429019"
+   },
+   {
+    "number": 10,
+    "firstKill": "76561199057429019",
+    "firstDeath": "76561198386265483"
+   },
+   {
+    "number": 11,
+    "firstKill": "76561199027106648",
+    "firstDeath": "76561198148227267"
+   },
+   {
+    "number": 12,
+    "firstKill": "76561198386265483",
+    "firstDeath": "76561199027106648"
+   },
+   {
+    "number": 13,
+    "firstKill": "76561198168694063",
+    "firstDeath": "76561198813130822"
+   },
+   {
+    "number": 14,
+    "firstKill": "76561198121850609",
+    "firstDeath": "76561198053126645"
+   }
+  ]
+ },
+ {
+  "demo": "de_cache",
+  "players": [
+   {
+    "steam": "",
+    "capAll": 162,
+    "capCounted": 0,
+    "entryKills": 0,
+    "entryDeaths": 0,
+    "bestStreak": 0
+   },
+   {
+    "steam": "76561197968389863",
+    "capAll": 2051,
+    "capCounted": 2051,
+    "entryKills": 2,
+    "entryDeaths": 2,
+    "bestStreak": 5
+   },
+   {
+    "steam": "76561198050922008",
+    "capAll": 1503,
+    "capCounted": 1502,
+    "entryKills": 4,
+    "entryDeaths": 4,
+    "bestStreak": 3
+   },
+   {
+    "steam": "76561198061660686",
+    "capAll": 1671,
+    "capCounted": 1667,
+    "entryKills": 2,
+    "entryDeaths": 3,
+    "bestStreak": 7
+   },
+   {
+    "steam": "76561198136696922",
+    "capAll": 1157,
+    "capCounted": 1127,
+    "entryKills": 0,
+    "entryDeaths": 3,
+    "bestStreak": 4
+   },
+   {
+    "steam": "76561198210730700",
+    "capAll": 2026,
+    "capCounted": 1982,
+    "entryKills": 2,
+    "entryDeaths": 3,
+    "bestStreak": 7
+   },
+   {
+    "steam": "76561198296382419",
+    "capAll": 2689,
+    "capCounted": 2688,
+    "entryKills": 2,
+    "entryDeaths": 0,
+    "bestStreak": 4
+   },
+   {
+    "steam": "76561198296417934",
+    "capAll": 1602,
+    "capCounted": 1597,
+    "entryKills": 1,
+    "entryDeaths": 2,
+    "bestStreak": 3
+   },
+   {
+    "steam": "76561198372023214",
+    "capAll": 1447,
+    "capCounted": 1446,
+    "entryKills": 2,
+    "entryDeaths": 3,
+    "bestStreak": 3
+   },
+   {
+    "steam": "76561198386265483",
+    "capAll": 1921,
+    "capCounted": 1877,
+    "entryKills": 7,
+    "entryDeaths": 2,
+    "bestStreak": 5
+   },
+   {
+    "steam": "76561199063899602",
+    "capAll": 1233,
+    "capCounted": 1180,
+    "entryKills": 1,
+    "entryDeaths": 1,
+    "bestStreak": 4
+   }
+  ],
+  "rounds": [
+   {
+    "number": 1,
+    "firstKill": "76561198386265483",
+    "firstDeath": "76561198296417934"
+   },
+   {
+    "number": 2,
+    "firstKill": "76561198050922008",
+    "firstDeath": "76561198210730700"
+   },
+   {
+    "number": 3,
+    "firstKill": "76561198372023214",
+    "firstDeath": "76561198061660686"
+   },
+   {
+    "number": 4,
+    "firstKill": "76561198386265483",
+    "firstDeath": "76561198136696922"
+   },
+   {
+    "number": 5,
+    "firstKill": "76561198296382419",
+    "firstDeath": "76561198296417934"
+   },
+   {
+    "number": 6,
+    "firstKill": "76561198210730700",
+    "firstDeath": "76561198050922008"
+   },
+   {
+    "number": 7,
+    "firstKill": "76561199063899602",
+    "firstDeath": "76561198050922008"
+   },
+   {
+    "number": 8,
+    "firstKill": "76561197968389863",
+    "firstDeath": "76561198210730700"
+   },
+   {
+    "number": 9,
+    "firstKill": "76561198050922008",
+    "firstDeath": "76561198372023214"
+   },
+   {
+    "number": 10,
+    "firstKill": "76561198386265483",
+    "firstDeath": "76561198136696922"
+   },
+   {
+    "number": 11,
+    "firstKill": "76561198061660686",
+    "firstDeath": "76561198210730700"
+   },
+   {
+    "number": 12,
+    "firstKill": "76561198061660686",
+    "firstDeath": "76561198372023214"
+   },
+   {
+    "number": 13,
+    "firstKill": "76561198050922008",
+    "firstDeath": "76561198386265483"
+   },
+   {
+    "number": 14,
+    "firstKill": "76561198386265483",
+    "firstDeath": "76561198061660686"
+   },
+   {
+    "number": 15,
+    "firstKill": "76561198386265483",
+    "firstDeath": "76561198050922008"
+   },
+   {
+    "number": 16,
+    "firstKill": "76561198296382419",
+    "firstDeath": "76561198050922008"
+   },
+   {
+    "number": 17,
+    "firstKill": "76561198386265483",
+    "firstDeath": "76561198061660686"
+   },
+   {
+    "number": 18,
+    "firstKill": "76561197968389863",
+    "firstDeath": "76561198372023214"
+   },
+   {
+    "number": 19,
+    "firstKill": "76561198210730700",
+    "firstDeath": "76561197968389863"
+   },
+   {
+    "number": 20,
+    "firstKill": "76561198296417934",
+    "firstDeath": "76561198386265483"
+   },
+   {
+    "number": 21,
+    "firstKill": "76561198050922008",
+    "firstDeath": "76561199063899602"
+   },
+   {
+    "number": 22,
+    "firstKill": "76561198372023214",
+    "firstDeath": "76561197968389863"
+   },
+   {
+    "number": 23,
+    "firstKill": "76561198386265483",
+    "firstDeath": "76561198136696922"
+   }
+  ]
+ },
+ {
+  "demo": "de_dust2",
+  "players": [
+   {
+    "steam": "",
+    "capAll": 41,
+    "capCounted": 0,
+    "entryKills": 0,
+    "entryDeaths": 0,
+    "bestStreak": 0
+   },
+   {
+    "steam": "18374686479671623692",
+    "capAll": 0,
+    "capCounted": 0,
+    "entryKills": 0,
+    "entryDeaths": 0,
+    "bestStreak": 0
+   },
+   {
+    "steam": "76561198292327418",
+    "capAll": 1251,
+    "capCounted": 1251,
+    "entryKills": 1,
+    "entryDeaths": 3,
+    "bestStreak": 4
+   },
+   {
+    "steam": "76561198315290266",
+    "capAll": 944,
+    "capCounted": 944,
+    "entryKills": 2,
+    "entryDeaths": 2,
+    "bestStreak": 2
+   },
+   {
+    "steam": "76561198386265483",
+    "capAll": 2283,
+    "capCounted": 2265,
+    "entryKills": 3,
+    "entryDeaths": 2,
+    "bestStreak": 4
+   },
+   {
+    "steam": "76561198433525683",
+    "capAll": 1258,
+    "capCounted": 1258,
+    "entryKills": 4,
+    "entryDeaths": 0,
+    "bestStreak": 3
+   },
+   {
+    "steam": "76561198990338333",
+    "capAll": 1227,
+    "capCounted": 1227,
+    "entryKills": 2,
+    "entryDeaths": 2,
+    "bestStreak": 2
+   },
+   {
+    "steam": "76561199027445502",
+    "capAll": 1169,
+    "capCounted": 1169,
+    "entryKills": 0,
+    "entryDeaths": 1,
+    "bestStreak": 3
+   },
+   {
+    "steam": "76561199063238565",
+    "capAll": 2223,
+    "capCounted": 2208,
+    "entryKills": 2,
+    "entryDeaths": 1,
+    "bestStreak": 8
+   },
+   {
+    "steam": "76561199101647865",
+    "capAll": 915,
+    "capCounted": 915,
+    "entryKills": 2,
+    "entryDeaths": 1,
+    "bestStreak": 1
+   },
+   {
+    "steam": "76561199112319728",
+    "capAll": 1638,
+    "capCounted": 1638,
+    "entryKills": 0,
+    "entryDeaths": 2,
+    "bestStreak": 4
+   },
+   {
+    "steam": "76561199468525897",
+    "capAll": 977,
+    "capCounted": 977,
+    "entryKills": 1,
+    "entryDeaths": 3,
+    "bestStreak": 2
+   }
+  ],
+  "rounds": [
+   {
+    "number": 1,
+    "firstKill": "76561198315290266",
+    "firstDeath": "76561198990338333"
+   },
+   {
+    "number": 2,
+    "firstKill": "76561198386265483",
+    "firstDeath": "76561198292327418"
+   },
+   {
+    "number": 3,
+    "firstKill": "76561198315290266",
+    "firstDeath": "76561199112319728"
+   },
+   {
+    "number": 4,
+    "firstKill": "76561199468525897",
+    "firstDeath": "76561199101647865"
+   },
+   {
+    "number": 5,
+    "firstKill": "76561198433525683",
+    "firstDeath": "76561199063238565"
+   },
+   {
+    "number": 6,
+    "firstKill": "76561198292327418",
+    "firstDeath": "76561199027445502"
+   },
+   {
+    "number": 7,
+    "firstKill": "76561198386265483",
+    "firstDeath": "76561198990338333"
+   },
+   {
+    "number": 8,
+    "firstKill": "76561198433525683",
+    "firstDeath": "76561198386265483"
+   },
+   {
+    "number": 9,
+    "firstKill": "76561198990338333",
+    "firstDeath": "76561198315290266"
+   },
+   {
+    "number": 10,
+    "firstKill": "76561198990338333",
+    "firstDeath": "76561199468525897"
+   },
+   {
+    "number": 11,
+    "firstKill": "76561198386265483",
+    "firstDeath": "76561199112319728"
+   },
+   {
+    "number": 12,
+    "firstKill": "76561198433525683",
+    "firstDeath": "76561198315290266"
+   },
+   {
+    "number": 13,
+    "firstKill": "76561199063238565",
+    "firstDeath": "76561198292327418"
+   },
+   {
+    "number": 14,
+    "firstKill": "76561199101647865",
+    "firstDeath": "76561199468525897"
+   },
+   {
+    "number": 15,
+    "firstKill": "76561199101647865",
+    "firstDeath": "76561198386265483"
+   },
+   {
+    "number": 16,
+    "firstKill": "76561199063238565",
+    "firstDeath": "76561198292327418"
+   },
+   {
+    "number": 17,
+    "firstKill": "76561198433525683",
+    "firstDeath": "76561199468525897"
+   }
+  ]
+ },
+ {
+  "demo": "de_inferno",
+  "players": [
+   {
+    "steam": "",
+    "capAll": 50,
+    "capCounted": 0,
+    "entryKills": 0,
+    "entryDeaths": 0,
+    "bestStreak": 0
+   },
+   {
+    "steam": "18374686479671623692",
+    "capAll": 0,
+    "capCounted": 0,
+    "entryKills": 0,
+    "entryDeaths": 0,
+    "bestStreak": 0
+   },
+   {
+    "steam": "76561198071096426",
+    "capAll": 1950,
+    "capCounted": 1950,
+    "entryKills": 3,
+    "entryDeaths": 2,
+    "bestStreak": 5
+   },
+   {
+    "steam": "76561198127013457",
+    "capAll": 2535,
+    "capCounted": 2535,
+    "entryKills": 4,
+    "entryDeaths": 3,
+    "bestStreak": 8
+   },
+   {
+    "steam": "76561198324653207",
+    "capAll": 1639,
+    "capCounted": 1639,
+    "entryKills": 0,
+    "entryDeaths": 2,
+    "bestStreak": 2
+   },
+   {
+    "steam": "76561198363755558",
+    "capAll": 2325,
+    "capCounted": 2325,
+    "entryKills": 2,
+    "entryDeaths": 1,
+    "bestStreak": 6
+   },
+   {
+    "steam": "76561198856830947",
+    "capAll": 2336,
+    "capCounted": 2336,
+    "entryKills": 2,
+    "entryDeaths": 3,
+    "bestStreak": 5
+   },
+   {
+    "steam": "76561198877800161",
+    "capAll": 1787,
+    "capCounted": 1787,
+    "entryKills": 3,
+    "entryDeaths": 3,
+    "bestStreak": 4
+   },
+   {
+    "steam": "76561199050039097",
+    "capAll": 1385,
+    "capCounted": 1385,
+    "entryKills": 2,
+    "entryDeaths": 1,
+    "bestStreak": 3
+   },
+   {
+    "steam": "76561199063238565",
+    "capAll": 2349,
+    "capCounted": 2346,
+    "entryKills": 4,
+    "entryDeaths": 2,
+    "bestStreak": 4
+   },
+   {
+    "steam": "76561199205863685",
+    "capAll": 1660,
+    "capCounted": 1660,
+    "entryKills": 1,
+    "entryDeaths": 5,
+    "bestStreak": 4
+   },
+   {
+    "steam": "76561199235199664",
+    "capAll": 2032,
+    "capCounted": 2032,
+    "entryKills": 3,
+    "entryDeaths": 2,
+    "bestStreak": 6
+   }
+  ],
+  "rounds": [
+   {
+    "number": 1,
+    "firstKill": "76561198127013457",
+    "firstDeath": "76561199235199664"
+   },
+   {
+    "number": 2,
+    "firstKill": "76561198877800161",
+    "firstDeath": "76561198363755558"
+   },
+   {
+    "number": 3,
+    "firstKill": "76561198071096426",
+    "firstDeath": "76561198127013457"
+   },
+   {
+    "number": 4,
+    "firstKill": "76561198856830947",
+    "firstDeath": "76561199063238565"
+   },
+   {
+    "number": 5,
+    "firstKill": "76561199063238565",
+    "firstDeath": "76561198071096426"
+   },
+   {
+    "number": 6,
+    "firstKill": "76561198877800161",
+    "firstDeath": "76561198127013457"
+   },
+   {
+    "number": 7,
+    "firstKill": "76561198127013457",
+    "firstDeath": "76561199050039097"
+   },
+   {
+    "number": 8,
+    "firstKill": "76561198856830947",
+    "firstDeath": "76561198324653207"
+   },
+   {
+    "number": 9,
+    "firstKill": "76561199063238565",
+    "firstDeath": "76561198856830947"
+   },
+   {
+    "number": 10,
+    "firstKill": "76561199063238565",
+    "firstDeath": "76561198856830947"
+   },
+   {
+    "number": 11,
+    "firstKill": "76561199235199664",
+    "firstDeath": "76561199205863685"
+   },
+   {
+    "number": 12,
+    "firstKill": "76561198071096426",
+    "firstDeath": "76561199063238565"
+   },
+   {
+    "number": 13,
+    "firstKill": "76561199050039097",
+    "firstDeath": "76561199205863685"
+   },
+   {
+    "number": 14,
+    "firstKill": "76561199235199664",
+    "firstDeath": "76561199205863685"
+   },
+   {
+    "number": 15,
+    "firstKill": "76561198071096426",
+    "firstDeath": "76561199205863685"
+   },
+   {
+    "number": 16,
+    "firstKill": "76561199205863685",
+    "firstDeath": "76561198071096426"
+   },
+   {
+    "number": 17,
+    "firstKill": "76561199235199664",
+    "firstDeath": "76561199205863685"
+   },
+   {
+    "number": 18,
+    "firstKill": "76561199063238565",
+    "firstDeath": "76561198877800161"
+   },
+   {
+    "number": 19,
+    "firstKill": "76561199050039097",
+    "firstDeath": "76561198127013457"
+   },
+   {
+    "number": 20,
+    "firstKill": "76561198127013457",
+    "firstDeath": "76561198856830947"
+   },
+   {
+    "number": 21,
+    "firstKill": "76561198363755558",
+    "firstDeath": "76561199235199664"
+   },
+   {
+    "number": 22,
+    "firstKill": "76561198877800161",
+    "firstDeath": "76561198324653207"
+   },
+   {
+    "number": 23,
+    "firstKill": "76561198127013457",
+    "firstDeath": "76561198877800161"
+   },
+   {
+    "number": 24,
+    "firstKill": "76561198363755558",
+    "firstDeath": "76561198877800161"
+   }
+  ]
+ },
+ {
+  "demo": "de_mirage",
+  "players": [
+   {
+    "steam": "",
+    "capAll": 8,
+    "capCounted": 0,
+    "entryKills": 0,
+    "entryDeaths": 0,
+    "bestStreak": 0
+   },
+   {
+    "steam": "76561198017986754",
+    "capAll": 669,
+    "capCounted": 669,
+    "entryKills": 0,
+    "entryDeaths": 3,
+    "bestStreak": 3
+   },
+   {
+    "steam": "76561198045056482",
+    "capAll": 1132,
+    "capCounted": 1132,
+    "entryKills": 1,
+    "entryDeaths": 2,
+    "bestStreak": 6
+   },
+   {
+    "steam": "76561198071096426",
+    "capAll": 1591,
+    "capCounted": 1591,
+    "entryKills": 2,
+    "entryDeaths": 4,
+    "bestStreak": 4
+   },
+   {
+    "steam": "76561198093386355",
+    "capAll": 1932,
+    "capCounted": 1932,
+    "entryKills": 4,
+    "entryDeaths": 0,
+    "bestStreak": 5
+   },
+   {
+    "steam": "76561198260456957",
+    "capAll": 1330,
+    "capCounted": 1330,
+    "entryKills": 2,
+    "entryDeaths": 3,
+    "bestStreak": 3
+   },
+   {
+    "steam": "76561198332853593",
+    "capAll": 1276,
+    "capCounted": 1274,
+    "entryKills": 1,
+    "entryDeaths": 1,
+    "bestStreak": 3
+   },
+   {
+    "steam": "76561198386265483",
+    "capAll": 2788,
+    "capCounted": 2779,
+    "entryKills": 5,
+    "entryDeaths": 1,
+    "bestStreak": 14
+   },
+   {
+    "steam": "76561198831555354",
+    "capAll": 1145,
+    "capCounted": 1145,
+    "entryKills": 1,
+    "entryDeaths": 3,
+    "bestStreak": 2
+   },
+   {
+    "steam": "76561199044598928",
+    "capAll": 1118,
+    "capCounted": 1118,
+    "entryKills": 1,
+    "entryDeaths": 1,
+    "bestStreak": 2
+   },
+   {
+    "steam": "76561199063238565",
+    "capAll": 1438,
+    "capCounted": 1438,
+    "entryKills": 1,
+    "entryDeaths": 0,
+    "bestStreak": 4
+   }
+  ],
+  "rounds": [
+   {
+    "number": 1,
+    "firstKill": "76561199044598928",
+    "firstDeath": "76561198260456957"
+   },
+   {
+    "number": 2,
+    "firstKill": "76561198093386355",
+    "firstDeath": "76561198071096426"
+   },
+   {
+    "number": 3,
+    "firstKill": "76561198093386355",
+    "firstDeath": "76561198045056482"
+   },
+   {
+    "number": 4,
+    "firstKill": "76561198071096426",
+    "firstDeath": "76561198831555354"
+   },
+   {
+    "number": 5,
+    "firstKill": "76561198093386355",
+    "firstDeath": "76561198071096426"
+   },
+   {
+    "number": 6,
+    "firstKill": "76561198045056482",
+    "firstDeath": "76561198017986754"
+   },
+   {
+    "number": 7,
+    "firstKill": "76561198332853593",
+    "firstDeath": "76561198045056482"
+   },
+   {
+    "number": 8,
+    "firstKill": "76561198386265483",
+    "firstDeath": "76561198332853593"
+   },
+   {
+    "number": 9,
+    "firstKill": "76561198386265483",
+    "firstDeath": "76561198831555354"
+   },
+   {
+    "number": 10,
+    "firstKill": "76561198386265483",
+    "firstDeath": "76561198260456957"
+   },
+   {
+    "number": 11,
+    "firstKill": "76561198386265483",
+    "firstDeath": "76561198017986754"
+   },
+   {
+    "number": 12,
+    "firstKill": "76561198386265483",
+    "firstDeath": "76561198831555354"
+   },
+   {
+    "number": 13,
+    "firstKill": "76561198831555354",
+    "firstDeath": "76561199044598928"
+   },
+   {
+    "number": 14,
+    "firstKill": "76561198093386355",
+    "firstDeath": "76561198071096426"
+   },
+   {
+    "number": 15,
+    "firstKill": "76561198260456957",
+    "firstDeath": "76561198386265483"
+   },
+   {
+    "number": 16,
+    "firstKill": "76561199063238565",
+    "firstDeath": "76561198017986754"
+   },
+   {
+    "number": 17,
+    "firstKill": "76561198260456957",
+    "firstDeath": "76561198071096426"
+   },
+   {
+    "number": 18,
+    "firstKill": "76561198071096426",
+    "firstDeath": "76561198260456957"
+   }
+  ]
+ },
+ {
+  "demo": "de_nuke",
+  "players": [
+   {
+    "steam": "",
+    "capAll": 254,
+    "capCounted": 0,
+    "entryKills": 0,
+    "entryDeaths": 0,
+    "bestStreak": 0
+   },
+   {
+    "steam": "18374686479671623692",
+    "capAll": 0,
+    "capCounted": 0,
+    "entryKills": 0,
+    "entryDeaths": 0,
+    "bestStreak": 0
+   },
+   {
+    "steam": "76561198060413355",
+    "capAll": 1732,
+    "capCounted": 1732,
+    "entryKills": 3,
+    "entryDeaths": 2,
+    "bestStreak": 3
+   },
+   {
+    "steam": "76561198067285210",
+    "capAll": 1849,
+    "capCounted": 1816,
+    "entryKills": 1,
+    "entryDeaths": 2,
+    "bestStreak": 6
+   },
+   {
+    "steam": "76561198067705522",
+    "capAll": 2290,
+    "capCounted": 2290,
+    "entryKills": 2,
+    "entryDeaths": 4,
+    "bestStreak": 4
+   },
+   {
+    "steam": "76561198211675604",
+    "capAll": 1087,
+    "capCounted": 1087,
+    "entryKills": 2,
+    "entryDeaths": 2,
+    "bestStreak": 2
+   },
+   {
+    "steam": "76561198350812086",
+    "capAll": 2132,
+    "capCounted": 2101,
+    "entryKills": 4,
+    "entryDeaths": 4,
+    "bestStreak": 6
+   },
+   {
+    "steam": "76561198372023214",
+    "capAll": 2801,
+    "capCounted": 2776,
+    "entryKills": 1,
+    "entryDeaths": 3,
+    "bestStreak": 7
+   },
+   {
+    "steam": "76561198386265483",
+    "capAll": 3466,
+    "capCounted": 3462,
+    "entryKills": 6,
+    "entryDeaths": 1,
+    "bestStreak": 7
+   },
+   {
+    "steam": "76561198860037339",
+    "capAll": 2728,
+    "capCounted": 2728,
+    "entryKills": 2,
+    "entryDeaths": 3,
+    "bestStreak": 6
+   },
+   {
+    "steam": "76561198875704109",
+    "capAll": 1663,
+    "capCounted": 1659,
+    "entryKills": 2,
+    "entryDeaths": 3,
+    "bestStreak": 2
+   },
+   {
+    "steam": "76561199073438844",
+    "capAll": 1672,
+    "capCounted": 1670,
+    "entryKills": 5,
+    "entryDeaths": 4,
+    "bestStreak": 4
+   }
+  ],
+  "rounds": [
+   {
+    "number": 1,
+    "firstKill": "76561198060413355",
+    "firstDeath": "76561198875704109"
+   },
+   {
+    "number": 2,
+    "firstKill": "76561198860037339",
+    "firstDeath": "76561198060413355"
+   },
+   {
+    "number": 3,
+    "firstKill": "76561198860037339",
+    "firstDeath": "76561198067285210"
+   },
+   {
+    "number": 4,
+    "firstKill": "76561198386265483",
+    "firstDeath": "76561198067705522"
+   },
+   {
+    "number": 5,
+    "firstKill": "76561198875704109",
+    "firstDeath": "76561198067285210"
+   },
+   {
+    "number": 6,
+    "firstKill": "76561198875704109",
+    "firstDeath": "76561199073438844"
+   },
+   {
+    "number": 7,
+    "firstKill": "76561198386265483",
+    "firstDeath": "76561198211675604"
+   },
+   {
+    "number": 8,
+    "firstKill": "76561199073438844",
+    "firstDeath": "76561198067705522"
+   },
+   {
+    "number": 9,
+    "firstKill": "76561198386265483",
+    "firstDeath": "76561198860037339"
+   },
+   {
+    "number": 10,
+    "firstKill": "76561198060413355",
+    "firstDeath": "76561198860037339"
+   },
+   {
+    "number": 11,
+    "firstKill": "76561199073438844",
+    "firstDeath": "76561198875704109"
+   },
+   {
+    "number": 12,
+    "firstKill": "76561198386265483",
+    "firstDeath": "76561198211675604"
+   },
+   {
+    "number": 13,
+    "firstKill": "76561198350812086",
+    "firstDeath": "76561198386265483"
+   },
+   {
+    "number": 14,
+    "firstKill": "76561199073438844",
+    "firstDeath": "76561198875704109"
+   },
+   {
+    "number": 15,
+    "firstKill": "76561198067705522",
+    "firstDeath": "76561198060413355"
+   },
+   {
+    "number": 16,
+    "firstKill": "76561198372023214",
+    "firstDeath": "76561198067705522"
+   },
+   {
+    "number": 17,
+    "firstKill": "76561199073438844",
+    "firstDeath": "76561198350812086"
+   },
+   {
+    "number": 18,
+    "firstKill": "76561198350812086",
+    "firstDeath": "76561198372023214"
+   },
+   {
+    "number": 19,
+    "firstKill": "76561198211675604",
+    "firstDeath": "76561198372023214"
+   },
+   {
+    "number": 20,
+    "firstKill": "76561198060413355",
+    "firstDeath": "76561198350812086"
+   },
+   {
+    "number": 21,
+    "firstKill": "76561198067705522",
+    "firstDeath": "76561199073438844"
+   },
+   {
+    "number": 22,
+    "firstKill": "76561198386265483",
+    "firstDeath": "76561198067705522"
+   },
+   {
+    "number": 23,
+    "firstKill": "76561198386265483",
+    "firstDeath": "76561198350812086"
+   },
+   {
+    "number": 24,
+    "firstKill": "76561198211675604",
+    "firstDeath": "76561199073438844"
+   },
+   {
+    "number": 25,
+    "firstKill": "76561198067285210",
+    "firstDeath": "76561198350812086"
+   },
+   {
+    "number": 26,
+    "firstKill": "76561198350812086",
+    "firstDeath": "76561199073438844"
+   },
+   {
+    "number": 27,
+    "firstKill": "76561198350812086",
+    "firstDeath": "76561198372023214"
+   },
+   {
+    "number": 28,
+    "firstKill": "76561199073438844",
+    "firstDeath": "76561198860037339"
+   }
+  ]
+ }
+]

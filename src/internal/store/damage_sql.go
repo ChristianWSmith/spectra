@@ -7,14 +7,14 @@ import "strings"
 // which-damage-counts rule, analytics.DamageCredit) and to the attacker's and
 // victim's sides. `dmg` carries the full column set and the credit flags
 // (dc_counts, dc_team, dc_self, dc_converted); `edmg` is the counted damage
-// (dc_counts = 1) that metrics fold (sum of capped_dmg, hit counts, utility by
+// (dc_counts = 1) that metrics fold (sum of capped_dmg, the damage_credit column, hit counts, utility by
 // weapon, damage taken). A metric reads only the columns it needs from edmg. set "" is the per-match form
 // (:match_id); a set name is the set form (see matchScope).
 //
 // schema.sql holds damagePlaceholder where the pair goes (the metric's own
 // `WITH dmg AS (...), edmg AS (...)`); applySchema splices this text in.
 func damageCountedCTEOver(set string) string {
-	return `dmg AS (SELECT e.match_id, e.round, e.attacker, e.victim, e.weapon, e.capped_dmg, e.detail_json, sa.side AS a_side, sv.side AS v_side, dc.counts AS dc_counts, dc.team_damage AS dc_team, dc.self_damage AS dc_self, dc.converted AS dc_converted FROM events e JOIN damage_credit dc ON dc.match_id = e.match_id AND dc.seq = e.seq {{SIDE_JOIN:sa:e:attacker}} {{SIDE_JOIN:sv:e:victim}} WHERE ` + matchScope("e.match_id", set) + ` AND {{LIVE_EVENT:e:damage}}), edmg AS (SELECT * FROM dmg WHERE dc_counts = 1)`
+	return `dmg AS (SELECT e.match_id, e.round, e.attacker, e.victim, e.weapon, dc.capped_dmg, e.detail_json, sa.side AS a_side, sv.side AS v_side, dc.counts AS dc_counts, dc.team_damage AS dc_team, dc.self_damage AS dc_self, dc.converted AS dc_converted FROM events e JOIN damage_credit dc ON dc.match_id = e.match_id AND dc.seq = e.seq {{SIDE_JOIN:sa:e:attacker}} {{SIDE_JOIN:sv:e:victim}} WHERE ` + matchScope("e.match_id", set) + ` AND {{LIVE_EVENT:e:damage}}), edmg AS (SELECT * FROM dmg WHERE dc_counts = 1)`
 }
 
 // damageCountedCTE is the per-match counted-damage fold (:match_id).
@@ -26,7 +26,7 @@ const damagePlaceholder = "{{DAMAGE_CTE}}"
 // damageRoundCTE is the counted-damage pair of one round: the counted-damage rule
 // of damageCountedCTE restricted to the round bound as :round (raw_round_dmg and
 // raw_round_util_dmg read it as their WITH list, then aggregate it per player).
-const damageRoundCTE = `dmg AS ( SELECT e.round, e.attacker, e.victim, e.weapon, e.capped_dmg, e.detail_json, sa.side AS a_side, sv.side AS v_side, dc.counts AS dc_counts FROM events e JOIN damage_credit dc ON dc.match_id = e.match_id AND dc.seq = e.seq {{SIDE_JOIN:sa:e:attacker}} {{SIDE_JOIN:sv:e:victim}} WHERE e.match_id = :match_id AND {{LIVE_EVENT:e:damage}} AND e.round = :round ), edmg_r AS ( SELECT * FROM dmg WHERE dc_counts = 1 )`
+const damageRoundCTE = `dmg AS ( SELECT e.round, e.attacker, e.victim, e.weapon, dc.capped_dmg, e.detail_json, sa.side AS a_side, sv.side AS v_side, dc.counts AS dc_counts FROM events e JOIN damage_credit dc ON dc.match_id = e.match_id AND dc.seq = e.seq {{SIDE_JOIN:sa:e:attacker}} {{SIDE_JOIN:sv:e:victim}} WHERE e.match_id = :match_id AND {{LIVE_EVENT:e:damage}} AND e.round = :round ), edmg_r AS ( SELECT * FROM dmg WHERE dc_counts = 1 )`
 
 // damageRoundPlaceholder marks the round-grain counted-damage pair inside a schema.sql metric expr.
 const damageRoundPlaceholder = "{{DAMAGE_ROUND_CTE}}"

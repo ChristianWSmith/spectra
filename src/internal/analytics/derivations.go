@@ -153,7 +153,7 @@ var Derivations = []Derivation{
 		Thresholds: []string{"FREE_PISTOL_VALUE"}, Entry: []string{"FreePistols"}},
 	{Name: "KillCredit", Version: 2, Tables: []string{"kill_credit"},
 		Entry: []string{"KillCredit"}},
-	{Name: "DamageCredit", Version: 2, Tables: []string{"damage_credit"},
+	{Name: "DamageCredit", Version: 3, Tables: []string{"damage_credit"},
 		Upstream: []string{"KillCredit"}, Entry: []string{"DamageCredit"}},
 	{Name: "Clutches", Version: 1, Tables: []string{"clutches"},
 		Inputs: []string{InAliveRule}, Upstream: []string{"KillCredit"}, Entry: []string{"Clutches"}},

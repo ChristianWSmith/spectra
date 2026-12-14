@@ -149,8 +149,8 @@ func seedStyleTwoMatches(t *testing.T) (*store.Store, *ReadGate) {
 		{styleQ, styleR, 20},
 		{styleR, styleP, 10},
 	} {
-		exec(`INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, dmg, capped_dmg) VALUES (2, ?, ?, 1, 'damage', ?, ?, 'AK-47', ?, ?)`,
-			seq+1, 100+seq, d.attacker, d.victim, d.dmg, d.dmg)
+		exec(`INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, dmg) VALUES (2, ?, ?, 1, 'damage', ?, ?, 'AK-47', ?)`,
+			seq+1, 100+seq, d.attacker, d.victim, d.dmg)
 	}
 	// P's one kill of match 2, a trade kill: the kill-after-death cell needs a
 	// subject kill in the window (match 2 has none in the fixture above).
