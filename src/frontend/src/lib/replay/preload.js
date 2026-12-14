@@ -343,7 +343,8 @@ export function replayElevation(matchId) {
   return entry ? startElevation(entry, matchId, false) : Promise.resolve(null);
 }
 
-// startElevation — the learned elevation document (GET /api/elevation/<map>,
+// startElevation — the learned elevation document (the analysis stream's
+// `floors` block — the same bytes GET /api/elevation/<map> serves;
 // replay/elevation.js) read FRESH ON EVERY OPEN: one promise per
 // replayStages call, deliberately never stored on the memo entry.
 //
@@ -362,9 +363,9 @@ export function replayElevation(matchId) {
 // its writer (the extractor) announces onAssetsChanged, which the flush
 // list above already covers.
 //
-// Cost: one local round trip per replay open (the first open paid this GET
+// Cost: one local round trip per replay open (the first open paid this read
 // inside the pack stage before; a repeat open now gains exactly one read).
-// The raw fetch starts as soon as the map name is known — concurrent with
+// The raw read starts as soon as the map name is known — concurrent with
 // the pack load, the point the pack stage used to start it at — and the
 // index is built from the MEMOIZED pack's layers, so no pack work repeats.
 // Fail-soft exactly like the door geometry: a 404, a rejected read or a
@@ -447,9 +448,10 @@ export function dropRejectedReplayPreload(id) {
 //   positions  positions fetch + parsePositions — the parsed store, or null
 //   world      loadWorld — after state AND positions; null when gated
 //   events     conn/blind/chat rows — {connRows, blinds, chatLines} or null
-// The primes (cachedRead warm-ups: match, rounds, team names, voice presence,
-// sound presence and events) and the voice index prime are internal: they
-// only warm keys the view's own cachedRead reads hit.
+// The primes (cachedRead warm-ups: voice presence and sound presence) and the
+// voice index prime are internal: they only warm keys the view's own
+// cachedRead reads hit. (The map name is a meta.json fact, read from the meta
+// gate — not primed here.)
 // call(fn) runs a service read so that a synchronous throw becomes a
 // rejection (the old async buildBundle did this implicitly).
 const call = (fn) => new Promise((res) => res(fn()));

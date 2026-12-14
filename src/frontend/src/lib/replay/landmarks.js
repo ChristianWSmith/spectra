@@ -53,7 +53,9 @@ export const LANDMARK_KINDS = [
   'bomb_pickup',
   // The plant/defuse ATTEMPT lifecycle (mirror of models.EventKind): a
   // begin/start opens an attempt the completion or the *_abort cancel
-  // closes (lib/replay/bomb.js actionIntervals owns the pairing).
+  // closes (the PRODUCER's pairing, the analysis stream's `bomb` block —
+  // analytics.ActionIntervals — which the renderer reads through
+  // setBombActions; bomb.js actionIntervals is only its test oracle).
   'bomb_plant_begin',
   'bomb_plant_abort',
   'bomb_defuse_start',
@@ -447,8 +449,9 @@ export function scrubberMarkerClass(bucket) {
 // 'plant'/'defuse' (those feed the planted-C4 beep scheduler and the
 // world markers) nor drawable-world rows — scrubberMarkerClass returns
 // '' for all four, so one plant/defuse still makes ONE scrubber marker
-// (at its completion tick). The renderer's progress rings read the ROWS
-// (lib/replay/bomb.js actionIntervals), not these buckets' geometry.
+// (at its completion tick). The renderer's progress rings read the
+// PRODUCER'S stored pairs (the analysis stream `bomb` block, delivered
+// through setBombActions), not these buckets' geometry.
 export function drawBucket(kind, weapon) {
   const k = String(kind || '').toLowerCase();
   if (k === 'kill') return 'kill';

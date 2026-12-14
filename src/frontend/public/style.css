@@ -3392,12 +3392,6 @@ button.rcut.rcut-side-t {
   font-size: 0.9em;
 }
 
-/* Compact rows (CompareRounds' narrow columns) drop the secondary
-   text — the sequence reads tick/round/category/primary only. */
-.lm-compact .lm-sec {
-  display: none;
-}
-
 .lm-detail {
   flex: 0 0 auto;
   border-top: 1px solid var(--divider);

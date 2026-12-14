@@ -628,18 +628,20 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   the card. Inner cards (several panels in one component) are still panels.
   A component that mounts nested frames (a composer) gets a transparent frame
   panel (`.frame-composer`): its children are the cards.
-- **The frame owns the loading state (rule).** While a component reads, the
-  frame's panel gets the `builtin-busy` class and `aria-busy`, keeps its last
-  rendered height (`componentruntime/sizememory.js`, by name; persisted as the
-  `layout_sizes` preference and loaded at startup),
-  and fades its content in place (`visibility`). A throbber is drawn in CSS
-  (`public/style.css`) on each busy leaf panel, centered on it. The frame
-  counts reads: `spectra.metric`, `spectra.query` and `spectra.metricsByMatch`
-  count automatically, and a load run through a component's own services is
-  wrapped in `spectra.track(promise)`. A pure composer (nested frames, no
-  reads of its own) is never busy. Every component renders at all times and
-  keeps its last data while the next load runs (no clearing at the start of a
-  load).
+- **The frame keeps the body visible (rule).** A read never holds a mounted
+  component: `spectra.metric`, `spectra.query` and `spectra.metricsByMatch`
+  are plain reads whose slots fill in as they settle (`lib/progressive.js`,
+  each slot drawing its own pending marker), and `spectra.track(promise)` is
+  a pass-through that holds nothing, so `spectra.busy` is always false
+  (`ComponentFrame`). The frame's `LoadBox` is busy only while the component
+  COMPILES — the placeholder holds the component's remembered height with the
+  spinner over it — and once the content is up a swap of the same content
+  identity keeps the old data in place until the new arrives. Every box
+  holds its last rendered height by name (`componentruntime/sizememory.js`,
+  persisted as the `layout_sizes` preference and loaded at startup), so a
+  re-mount reserves the space its last render had. Every component renders
+  at all times and keeps its last data while the next load runs (no clearing
+  at the start of a load); a failure lands in the frame's error banner.
 - **A builtin's UI is written in its `.svelte` file (rule).** Markup,
   classes, styles and layout fixes for a builtin go in its `.svelte`
   source, never in a JS module that holds Svelte as a template string.
@@ -819,11 +821,11 @@ Not exceptions. These go INTO the replay sidecar:
 - match facts written at import;
 - floors (learned floors and confirmed floor spots);
 - analysis results Replay shows (encounter windows, kill credit, death drops, the smoke cells, the door destroyed and damaged spans). The producer rewrites a small replay-owned analysis stream atomically after each analysis DB commit, and `meta.json` carries `analysis: pending|current`.
-- canonical rules (the K/D/A/ADR fold, kit matching), which are computed by the producer and never re-applied in the frontend.
+- canonical rules (the K/D/A/ADR fold, kit matching), which are computed by the producer and re-applied in the frontend only by Replay's playhead-bounded live values (PRODUCT.md **Replay exemption** — bounded by the playhead, never stored); no other surface folds them again.
 
 The replay analysis stream fingerprint (`internal/library/replayanalysis.go`, `streamInputs.fingerprint`) covers: the live fingerprints of `KillCredit`, `DamageCredit`, `DeathDrops`, `EncounterBuild` and `TeamSides` (every derivation whose rows the stream reads, `analysisFingerprintDerivations`); the match's tick rate; the kit thresholds `KIT_LAMBDA` and `KIT_MATCH_MAX` (`analysisStreamThresholds`); the map's floor file hash; `sidecar.AnalysisStreamVersion` (the stream format and producer rule version); `floorlearn.ElevationBuildVersion` (the floor builder); and `smokerule.RuleVersion` and `doorrule.RuleVersion` (the smoke cell and door state rules, applied on the raw facts). Bump the version constants when a block's producer code or shape changes, and the rule version when its rule changes. A new store read in `buildAnalysisDoc` needs its derivation added to the list.
 
-The stream's contents (`internal/sidecar/analysis.go`, `analysis.json`): `kills`, `drops`, `windows`, `stats`, `kits`, `floors`, `smokes` (one row per smoke generation: round, entity, detonation and expiry ticks, position, and the resolved cell delta stream the replay draws) and `doors` (one row per door with destroyed or damaged spans, keyed by classname and origin) and `teams` (one row per counted round, the TeamSides output: `[round, teamOnCT, teamOnT, winnerTeam, scoreBefore|null, matchPointCT, matchPointT]`, team keys `'ct' | 't'` (the team's final side). `teamOnCT`/`teamOnT` are the team on each side that round (`round_player_sides.team`), `winnerTeam` is `rounds.winner_team`, `scoreBefore` the team scoreline before the round (null once a round has no settled verdict), and the clinch flags are `rules.MatchPoint` over that scoreline, the one copy of the regulation and overtime rule). Replay reads the round's side and team from `teams` (and the player's side from `meta.roundSides`, round_player_sides) and derives nothing: the side-switch rule lives only in the TeamSides derivation. The replay's pose timeline stays in `doors.json` (the raw pose runs, `sidecar/doors.go`): the replay's door state is the analysis's, and its pose is the demo's. The import's replay stream no longer carries smoke cells (`smokevoxels.json` is gone) nor derived door spans. Replay shows no smoke cell and no door state while the analysis is pending (the cloud falls back to the fixed circle, and doors draw at their pose with no state). While it is pending the teams rows are absent: no match-point stinger, no team filter, no team side, no HUD score; the player's side in a round still comes from `meta.roundSides`.
+The stream's contents (`internal/sidecar/analysis.go`, `analysis.json`): `kills`, `drops`, `windows`, `stats`, `kits`, `floors`, `smokes` (one row per smoke generation: round, entity, detonation and expiry ticks, position, and the resolved cell delta stream the replay draws) and `doors` (one row per door with destroyed or damaged spans, keyed by classname and origin) and `teams` (one row per counted round, the TeamSides output: `[round, teamOnCT, teamOnT, winnerTeam, scoreBefore|null, matchPointCT, matchPointT]`, team keys `'ct' | 't'` (the team's final side). `teamOnCT`/`teamOnT` are the team on each side that round (`round_player_sides.team`), `winnerTeam` is `rounds.winner_team`, `scoreBefore` the team scoreline before the round (null once a round has no settled verdict), and the clinch flags are `rules.MatchPoint` over that scoreline, the one copy of the regulation and overtime rule) and `bomb` (the plant/defuse attempt pairing, `analytics.ActionIntervals`: `[action, startTick, endTick, closedBy, steamId, round]` — begin → completion | abort | round end, actor-gated, next-begin capped; the producer pairs, Replay reads pairs) and `alive` (the `AliveCounts` derivation's stored rows verbatim: `[round, tick, seq, side, alive]`, the HUD's per-side alive flank). Replay reads the round's side and team from `teams` (and the player's side from `meta.roundSides`, round_player_sides) and derives nothing: the side-switch rule lives only in the TeamSides derivation. The replay's pose timeline stays in `doors.json` (the raw pose runs, `sidecar/doors.go`): the replay's door state is the analysis's, and its pose is the demo's. The import's replay stream no longer carries smoke cells (`smokevoxels.json` is gone) nor derived door spans. Replay shows no smoke cell and no door state while the analysis is pending (the cloud falls back to the fixed circle, and doors draw at their pose with no state). While it is pending the teams rows are absent: no match-point stinger, no team filter, no team side, no HUD score; the player's side in a round still comes from `meta.roundSides`.
 
 Enforced by:
 - `internal/sidecar/boundary_test.go`, covering importers and Replay-serving code with no store access;
@@ -928,14 +930,14 @@ Canonical homes (extend these, don't fork them):
 | View-local state (non-nav) | `frontend/src/lib/viewstate.svelte.js` `seed`/`remember` — THE process-scoped registry (process-lifetime only; never web storage, never URL state); match-scoped keys `matchKey`, navigation arbitration `arbitrate` (pure, `(prev, route) → next`), test hook `resetViewState()` |
 | Generic-payload labels | `lib/replay/eventlabels.js` — THE one labeler, Replay-side (display text is Replay's; import stores the raw payload only) |
 | User-facing chrome copy | `frontend/src/lib/strings/` — THE catalog (free chrome copy; `index.js` is the only import path, `fill()` the only composer) + mechanical pin `frontend/src/lib/strings-audit.test.js` |
-| Event-row renderer | `lib/components/LandmarkRow.svelte` — the one row for the Replay feed AND CompareRounds' compact sequence |
+| Event-row renderer | `lib/components/LandmarkRow.svelte` — the one row for the Replay feed |
 | Dialogs / popovers | `lib/components/Dialog.svelte`, `lib/components/Popover.svelte` — Escape/outside-click/focus-return; busy-gating stays with the consumer |
 | Search suggestions | `lib/components/SuggestInput.svelte` — the ONE suggestion dropdown; sources `store.ListMapNames` + `ProfileService.ListPlayers` |
 | Sort headers / stat cells | `lib/components/SortTh.svelte`, `lib/components/StatCard.svelte` — markup only; each view keeps its own sort state and backend |
 | Match pickers | `lib/components/MatchPicker.svelte` — Explorer, Reports, Builder all use it |
 | Radar coordinate transform | `lib/components/mapxform.js` `makeTransform` — THE pack→transform reader; camera/no-pack bounds fallback stay renderer-only |
 | AudioContext resume retry | `frontend/src/lib/replay/audioresume.js` — THE gesture-retry home: the document pointerdown/keydown capture listeners, `tryResume`'s `RESUME_MS` race, the bounded gesture-free backoff and the early `primeAudioContext()` (load()-entry construction inside the opening click's activation window); consumed by BOTH engines — `replay/audio.js` (voice) and `replay/sfx.js` (sound effects) — which keep only their outcomes (`onRunning`/`onClosed`/`onFailure`) and guards |
-| Round-boundary terminators | `lib/replay/roundcut.js` `roundCutTick` — no module scans `roundEnds`/`roundStarts` itself; every transient entity's round-scoped visibility ends at that composition MIN'd with its own terminators (P2 buckets keep the ratified `nextRoundStartTick`-only rule in `ROUND_POLICY`) |
+| Round-boundary terminators | `lib/replay/roundcut.js` `roundCutTick` — no module scans `roundEnds`/`roundStarts` itself; every transient entity's round-scoped visibility ends at that composition MIN'd with its own terminators (P2 buckets keep the ratified `nextRoundStartTick`-only rule in `ROUND_POLICY`) — test-only oracles for producer rules are exempt and must stay unreferenced by production |
 | CS2 asset extraction (families, step order, outcome wording) | `frontend/src/lib/assets.js` `extractAllAssets` — Settings and MapPackPrompt both delegate; views own only their busy/progress/refresh rendering |
 | CS2 extracted-data change | `frontend/src/lib/services.js` `onAssetsChanged(cb)` (returns its unsubscribe) — fired by `extractAll` when a run ends, success or failure, after the icon/sound memos and the read cache reset. A view holding a value read from extracted CS2 data subscribes and re-reads on the signal. The run's OTHER signal is `rulesChanged` (`ExtractAllOutcome`): `extractAll` kicks exactly one background recompute after the run — **Freshness**. The icon manifest holder is `frontend/src/lib/iconmanifest.svelte.js` `liveIconManifest()` (read `.value`; builtins reach it as `spectra/helpers`). Never add a one-time load of the manifest or the analysis prices |
 | Job progress | `models.Job` — job-wide 0..1 (0 = indeterminate, never "0%") with the stage→range table beside the stage constants in `internal/models`; the emitter is `internal/library`'s progressReporter; render only through `StatusChip` (no second bar) |
@@ -1107,7 +1109,8 @@ Canonical homes (extend these, don't fork them):
   channels, the world normalization and the renderer/sfx pushes); radar
   layer assignment → `lib/replay/layers.js` (the band convention);
   elevation marks → `lib/replay/elevation.js` (the above/below rule over
-  the learned floors served by `GET /api/elevation/<map>`: levels split
+  the learned floors the analysis stream's `floors` block carries — the
+  same bytes `GET /api/elevation/<map>` serves: levels split
   at 54u, 18u step height, 24u touch box, nearest column; no hand-drawn
   boxes, no per-map numbers; the renderer's `flightSplits` owns
   floor-crossing flight splits).
@@ -1133,9 +1136,11 @@ Canonical homes (extend these, don't fork them):
   round-strip arrow); no pattern possible → the team's own colour
   (`--team-a` / `--team-b`, A/B by the side it finished on, via `teams.teamClass` /
   `playerTeamClass`, R5); never pattern TEXT (no underline/strikethrough
-  differentiation); never hard-code the hexes outside `renderer.js`'s
-  documented `CT_COLOR`/`T_COLOR`; an unresolvable side stays
-  `''`/neutral, never a guessed color. A ROUND BUTTON (the replay/match
+  differentiation); never hard-code the side hexes: canvas side colour
+  goes through `renderer.js` `teamColor()` → `sideTone()` → `stageTones()`
+  over the `--stage-ct`/`--stage-t` chart tokens (with the `STAGE_FALLBACK`
+  table), and a side the renderer cannot resolve takes `OTHER_COLOR` there;
+  elsewhere an unresolvable side stays `''`/neutral, never a guessed color. A ROUND BUTTON (the replay/match
   ribbon, the Economy strip, the Utility ribbons) is cut corner to corner:
   the upper-left half is the winning TEAM, the lower-right half the SIDE it
   played (`teams.roundCutClasses`, the `.rcut` class in `style.css`); both

@@ -939,6 +939,13 @@ func serveSoundFile(w http.ResponseWriter, r *http.Request, dir, name string) {
 //	/api/sidecar/<matchID>/generic               replay generic rows: buy
 //	                                             time and lingering areas
 //	                                             (generic.json; 404 likewise)
+//	/api/sidecar/<matchID>/analysis              the replay analysis
+//	                                             stream (analysis.json as
+//	                                             JSON; 404 when the match
+//	                                             is not analyzed yet)
+//	/api/sidecar/<matchID>/details               per-event detail payloads
+//	                                             (details.json; 404
+//	                                             likewise)
 //	/api/sidecar/<matchID>/doors                  door pose timeline
 //	                                             (doors.json as JSON;
 //	                                             404 when the match
